@@ -921,26 +921,33 @@ private theorem golden_arith {p q x y J D N m : ℕ} (hx : 0 < x)
 /-- A step towards [Arora and Barak, Remark 5.14][AroraBarak07], not that remark, which also covers
 machines with random access and has a space exponent that tends to `1`. **The bound up to the golden
 ratio for sets of formulas.** Let `L` agree with satisfiability on formulas of width three, and let
-`0 < q ≤ p` with `p ^ 2 < p * q + q ^ 2`, that is, `p / q` below the golden ratio. There is `Q > 0`
-such that `L` is not decided by a deterministic multitape machine in time `O(n ^ (p / q))` and work
-space `O(n ^ (1 / Q))`, where `n` is the length of the code of the formula. This applies to `SAT`
-and to `3SAT`. -/
+`p ^ 2 < p * q + q ^ 2`, that is, `p / q` below the golden ratio (this forces `q > 0`). There is
+`Q > 0` such that `L` is not decided by a deterministic multitape machine in time `O(n ^ (p / q))`
+and work space `O(n ^ (1 / Q))`, where `n` is the length of the code of the formula. This applies to
+`SAT` and to `3SAT`. On a sequential input tape it is not a frontier bound: crossing-sequence
+arguments already give `T · S = Ω(n ^ 2)` there. -/
 public theorem exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt {L : Set (CNF ℕ)}
-    (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {p q : ℕ} (hq : 0 < q)
-    (hqp : q ≤ p) (hgap : p ^ 2 < p * q + q ^ 2) :
+    (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {p q : ℕ}
+    (hgap : p ^ 2 < p * q + q ^ 2) :
     ∃ Q : ℕ, 0 < Q ∧ ∀ {t s : ℕ → ℕ} {Ct Cs : ℕ}, (∀ n, t n ^ q ≤ Ct * (n + 1) ^ p) →
       (∀ n, s n ^ Q ≤ Cs * (n + 1)) → L ∉ TISP encCNF t s := by
+  have hq : 0 < q := Nat.pos_of_ne_zero fun h => by simp [h] at hgap
+  -- an exponent `p / q` below one is covered by the exponent one
+  wlog hqp : q ≤ p generalizing p
+  · have hpq : p ≤ q := (Nat.lt_of_not_le hqp).le
+    obtain ⟨Q, hQ, h⟩ := this (p := q) (by nlinarith only [Nat.mul_pos hq hq]) le_rfl
+    refine ⟨Q, hQ, fun {_ _ Ct _} ht hs => h (Ct := Ct) (fun n => ?_) hs⟩
+    exact (ht n).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos n) hpq))
   have hp : 1 ≤ p := hq.trans_le hqp
   -- scale the exponents, so that one more in the numerator keeps the gap
   set J := 2 * p + 2 with hJ
   have hJ0 : 0 < J := Nat.succ_pos _
   have hqJ : 0 < q * J := Nat.mul_pos hq hJ0
-  have hqpJ : q * J ≤ p * J + 1 := (Nat.mul_le_mul_right J hqp).trans (Nat.le_succ _)
   have hgapJ : (p * J + 1) ^ 2 < (p * J + 1) * (q * J) + (q * J) ^ 2 := by
     have h1 := Nat.mul_le_mul_right (J ^ 2) (show p ^ 2 + 1 ≤ p * q + q ^ 2 by omega)
     have h2 : J ^ 2 = 2 * p * J + 2 * J := by rw [hJ]; ring
     nlinarith [Nat.zero_le (q * J)]
-  obtain ⟨x, y, hx, hy, hxy, hsim⟩ := exists_TISP_succ_pow_subset_NTIME_succ_pow hqJ hqpJ hgapJ
+  obtain ⟨x, y, hx, hy, hxy, hsim⟩ := exists_TISP_succ_pow_subset_NTIME_succ_pow hgapJ
   set M := 3 * J + 2 * x with hM
   have hM0 : 0 < M := by omega
   refine ⟨q * M, Nat.mul_pos hq hM0, ?_⟩
@@ -981,19 +988,16 @@ public theorem exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt {L : Set (CNF 
     · refine Nat.pow_le_pow_right (Nat.succ_pos n) ?_
       have : 2 * m * (1 * 1 + 1) = 4 * m := by ring
       omega
-  exact hA' (hsimN N hN0 encBits hA2)
+  exact hA' (hsimN N encBits hA2)
 
-/-- Rational exponents for a real exponent below the golden ratio: there are `0 < q ≤ p` with
+/-- Rational exponents for a real exponent below the golden ratio: there are `p` and `q > 0` with
 `p ^ 2 < p * q + q ^ 2` and `c ≤ p / q`. -/
 private theorem exists_nat_exponents_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
-    ∃ p q : ℕ, 0 < q ∧ q ≤ p ∧ p ^ 2 < p * q + q ^ 2 ∧ c ≤ (p : ℝ) / q := by
+    ∃ p q : ℕ, 0 < q ∧ p ^ 2 < p * q + q ^ 2 ∧ c ≤ (p : ℝ) / q := by
   obtain ⟨p, q, hq, hlo, hhi⟩ :=
-    exists_nat_div_nat_btwn ((zero_le_one : (0 : ℝ) ≤ 1).trans (le_max_left 1 c))
-      (max_lt Real.one_lt_goldenRatio hc)
+    exists_nat_div_nat_btwn (le_max_left 0 c) (max_lt Real.goldenRatio_pos hc)
   have hq0 : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  have hqp : q ≤ p := by
-    exact_mod_cast (one_le_div hq0).mp ((le_max_left 1 c).trans hlo.le)
-  refine ⟨p, q, hq, hqp, ?_, (le_max_right 1 c).trans hlo.le⟩
+  refine ⟨p, q, hq, ?_, (le_max_right 0 c).trans hlo.le⟩
   -- `x ^ 2 < x + 1` for `0 ≤ x < φ`
   set x : ℝ := p / q with hx
   have hx0 : 0 ≤ x := by positivity
@@ -1011,13 +1015,14 @@ private theorem exists_nat_exponents_of_lt_goldenRatio {c : ℝ} (hc : c < Real.
 multitape machines here, **for every real `c < φ` there is `d > 0` such that `SAT` is not decided by
 a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`**. The remark states
 this for machines with random access to their tapes too, and adds that `d` approaches `1` from below
-as `c` approaches `1` from above; neither is proved here. -/
+as `c` approaches `1` from above; neither is proved here. On a sequential input tape the bound is
+not a frontier bound: crossing-sequence arguments already give `T · S = Ω(n ^ 2)` there. -/
 public theorem exists_SAT_notMem_TISP_rpow_of_lt_goldenRatio {c : ℝ} (hc : c < Real.goldenRatio) :
     ∃ d : ℝ, 0 < d ∧
       SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
-  obtain ⟨p, q, hq, hqp, hgap, hcp⟩ := exists_nat_exponents_of_lt_goldenRatio hc
+  obtain ⟨p, q, hq, hgap, hcp⟩ := exists_nat_exponents_of_lt_goldenRatio hc
   obtain ⟨Q, hQ, hmain⟩ := exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt (L := SAT)
-    (fun _ _ => mem_SAT) hq hqp hgap
+    (fun _ _ => mem_SAT) hgap
   refine ⟨1 / Q, by positivity, hmain (Ct := 1) (Cs := 1) (fun n => ?_) fun n => ?_⟩
   · rw [Nat.one_mul]
     rcases le_total c 0 with h | h

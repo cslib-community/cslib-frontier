@@ -46,5 +46,4 @@ example : ∃ d : ℝ, 0 < d ∧ SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ (1
 example : ∃ Q : ℕ, 0 < Q ∧ ∀ {t s : ℕ → ℕ} {Ct Cs : ℕ}, (∀ n, t n ^ 2 ≤ Ct * (n + 1) ^ 3) →
     (∀ n, s n ^ Q ≤ Cs * (n + 1)) → ThreeSAT ∉ TISP encCNF t s :=
   exists_notMem_TISP_of_mem_iff_satisfiable_of_sq_lt (L := ThreeSAT)
-    (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) (p := 3) (q := 2) (by decide) (by decide)
-    (by decide)
+    (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) (p := 3) (q := 2) (by decide)

@@ -21,6 +21,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.EncLen
 
@@ -164,29 +166,12 @@ private lemma lookStep_cost_le (d : Desc) (dL c : ℕ)
       x.2.1.workTapes.length ≤ (eCfg x.2.1).length := by
     have h1 := length_le_length_encList eTape x.2.1.workTapes
     constructor <;> enc_len [eCfg_apply]
-  have hword : x.1.1.length ≤ (eParam x.1).length ∧ x.1.2 ≤ (eParam x.1).length := by
-    rw [length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
-    omega
   have houts : x.2.2.length ≤ (encList encUnary x.2.2).length :=
     length_le_length_encList encUnary x.2.2
   have hquery : (encProd eParam encNat (x.1, x.2.1.inputPos)).length ≤ 2 * n := by
     rw [length_encProd]
     dsimp only
     omega
-  have hsym : (eSym (wordLook (x.1, x.2.1.inputPos))).length ≤ 3 * n + 1 := by
-    have h1 := length_inputSymbol_le (x.1.1.map eBit) x.2.1.inputPos
-    have h2 : (encList encUnary (x.1.1.map eBit)).length ≤ (x.1.1.map eBit).length * 3 :=
-      length_encList_le encUnary _ (b := 1) fun a ha => by
-        obtain ⟨b, -, rfl⟩ := List.mem_map.mp ha
-        cases b <;> simp only [encUnary_apply, List.length_replicate] <;> decide
-    rw [List.length_map] at h2
-    exact h1.trans (by omega)
-  have hctx : (eWCtx ((d, x.2.1), wordLook (x.1, x.2.1.inputPos))).length + 1 ≤
-      (4 * D + 12) * (n + 1) := by
-    have : (eWCtx ((d, x.2.1), wordLook (x.1, x.2.1.inputPos))).length + 1 ≤
-        4 * D + 12 + 5 * n := by
-      enc_len [eWCtx]
-    nlinarith only [this]
   have hw : wTime ((d, x.2.1), wordLook (x.1, x.2.1.inputPos)) ≤
       ((W + 1) * (D + 1) * (4 * D + 12) + 1) * (n + 1) ^ 2 := by
     have h1 : x.2.1.workTapes.length + d.table.length + 1 ≤ (W + 1) * (n + 1) := by
@@ -194,8 +179,14 @@ private lemma lookStep_cost_le (d : Desc) (dL c : ℕ)
       nlinarith only [this]
     have h2 : ((encNat x.2.1.inputPos).length + 1) ^ 2 ≤ (n + 1) ^ 2 :=
       Nat.pow_le_pow_left (by omega) 2
-    have h3 := Nat.mul_le_mul (Nat.mul_le_mul h1 (le_refl (D + 1))) hctx
-    refine (Nat.add_le_add h3 h2).trans (le_of_eq ?_)
+    have h3 : 4 * D + 2 * (eCfg x.2.1).length + 12 ≤ (4 * D + 12) * (n + 1) := by
+      have : 2 * (eCfg x.2.1).length ≤ n := by omega
+      nlinarith only [this]
+    have h4 : wTime ((d, x.2.1), wordLook (x.1, x.2.1.inputPos)) ≤
+        (W + 1) * (n + 1) * (D + 1) * (4 * D + 2 * (eCfg x.2.1).length + 12) +
+          ((encNat x.2.1.inputPos).length + 1) ^ 2 :=
+      wTime_le_of_tapes_add_table_le d x.2.1 _ (length_eSym_inputSymbol_le _ _) h1
+    refine h4.trans ((Nat.add_le_add (Nat.mul_le_mul_left _ h3) h2).trans (le_of_eq ?_))
     ring
   have htime : lookStepTime d wordLook
       (fun q => ((encProd eParam encNat q).length + 1) ^ dL)
@@ -307,20 +298,11 @@ private def blockStep (d : Desc) (e : ℕ) (x : (List Bool × ℕ) × (SCfg × L
     SCfg × List ℕ :=
   (guardStep d x.1)^[blockLen e x.1] x.2
 
-private lemma ofBits_replicate_true_add_one (n : ℕ) :
-    ofBits (List.replicate n true) + 1 = 2 ^ n := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.replicate_succ, ofBits, List.foldr_cons, ← ofBits, Nat.bit_val, pow_succ,
-      Bool.toNat_true]
-    omega
-
 private lemma blockLen_bounds {e : ℕ} (he : 0 < e) (p : List Bool × ℕ) :
     p.2 ^ e ≤ blockLen e p ∧ blockLen e p + 1 ≤ 2 ^ e * (p.2 + 1) ^ e := by
-  have h := ofBits_replicate_true_add_one (e * (p.2 + 1).size)
-  rw [Nat.mul_comm, pow_mul, Nat.mul_comm] at h
-  change blockLen e p + 1 = _ at h
+  have h : blockLen e p + 1 = (2 ^ (p.2 + 1).size) ^ e := by
+    rw [← pow_mul, Nat.mul_comm _ e, blockLen, ofBits_eq_lsbValue]
+    exact Cslib.BitString.lsbValue_replicate_true _
   have hlow : p.2 + 2 ≤ 2 ^ (p.2 + 1).size := Nat.lt_size_self (p.2 + 1)
   have hhigh : 2 ^ (p.2 + 1).size ≤ 2 * (p.2 + 1) := by
     have := (polynomialPaddingPower_bounds 1 p.2).2
@@ -384,7 +366,7 @@ private lemma block_term_le {m e k₀ K ℓ n : ℕ} (hK : k₀ + 2 ≤ K)
 private lemma claim_time_arith {m Y P cnt rep blk st tst a b c e f : ℕ}
     (hP : P ≤ m) (hY : m + 1 ≤ Y) (hcnt : cnt ≤ a * Y) (hrep : rep ≤ e * Y) (hblk : blk ≤ b * Y)
     (hst : st ≤ 2 * m + 1) (htst : tst ≤ f * Y) :
-    m + (m + P) + cnt + rep + (m + m) + blk + st + m + tst ≤
+    m + P + cnt + rep + (m + m) + blk + st + m + tst ≤
       (40 + a + b + c + 2 * e + f) * (Y + 1) := by
   nlinarith [Nat.zero_le (c * Y), Nat.zero_le (e * Y)]
 
@@ -392,7 +374,7 @@ private lemma claim_time_arith {m Y P cnt rep blk st tst a b c e f : ℕ}
 private lemma claim_space_arith {m Y P cnt rep pw bits st tst a b c e f : ℕ}
     (hP : P ≤ m) (hY : m + 1 ≤ Y) (hcnt : cnt ≤ a * Y) (hrep : rep ≤ e * Y) (hpw : pw ≤ c * Y)
     (hbits : bits ≤ e * Y) (hst : st ≤ 2 * m + 1) (htst : tst ≤ f * Y) :
-    m + (m + P) + cnt + rep + (m + m) + pw + (2 * m + 1) + bits + st + m + tst ≤
+    m + P + cnt + rep + (m + m) + pw + (2 * m + 1) + bits + st + m + tst ≤
       (40 + a + b + c + 2 * e + f) * (Y + 1) := by
   nlinarith [Nat.zero_le (b * Y), Nat.zero_le (e * Y)]
 
@@ -424,8 +406,7 @@ private lemma length_iterate_claim_le (d : Desc)
 private lemma claim_facts {d : Desc} {e : ℕ} (k₁ k₂ : ℕ) (he : 0 < e)
     (x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool))) :
     (eParam x.1).length ≤ (eClaim x).length ∧
-    ((encProd encUnary encUnary (e, x.1.2)).length + 1) ^ k₁ ≤
-      (2 * e + 2) ^ k₁ * ((eClaim x).length + 1) ^ k₁ ∧
+    (x.1.2 + 1) ^ k₁ ≤ 1 * ((eClaim x).length + 1) ^ k₁ ∧
     (List.replicate (e * (x.1.2 + 1).size) true).length ≤ e * ((eClaim x).length + 1) ∧
     blockLen e x.1 + 1 ≤ 2 ^ e * ((eClaim x).length + 1) ^ e ∧
     (encNat (blockLen e x.1)).length ≤ e * ((eClaim x).length + 1) ∧
@@ -440,16 +421,12 @@ private lemma claim_facts {d : Desc} {e : ℕ} (k₁ k₂ : ℕ) (he : 0 < e)
   have hR' : x.1.2 ≤ (eParam x.1).length := by
     rw [length_encProd, encUnary_apply, List.length_replicate]; omega
   have hRm : x.1.2 ≤ m := by omega
-  have hpair : (encProd encUnary encUnary (e, x.1.2)).length + 1 ≤ (2 * e + 2) * (m + 1) := by
-    rw [length_encProd, encUnary_apply, encUnary_apply, List.length_replicate,
-      List.length_replicate]
-    nlinarith
   have hword : (List.replicate (e * (x.1.2 + 1).size) true).length ≤ e * (m + 1) := by
     rw [List.length_replicate]
     exact Nat.mul_le_mul_left _ ((Nat.size_le.2 Nat.lt_two_pow_self).trans (by omega))
   refine ⟨by omega, ?_, hword, ?_, (length_encNat_ofBits_le _).trans hword,
     length_iterate_claim_le d x _, ?_⟩
-  · rw [← mul_pow]; exact Nat.pow_le_pow_left hpair _
+  · rw [Nat.one_mul]; exact Nat.pow_le_pow_left (by omega) _
   · exact (blockLen_bounds he x.1).2.trans
       (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
   · have hresult : (eState (blockStep d e (x.1, x.2.1))).length ≤ 2 * m + 1 := by
@@ -473,20 +450,13 @@ private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0
           x.2.2.2} ∈
       TISP eClaim (fun m => (m + 1) ^ (e + K)) fun m => (m + 1) ^ K := by
   obtain ⟨k₀, hstep⟩ := exists_guardStep_inO
-  have hcount : ComputableInPolyTime (fun y : ℕ × ℕ => y.1 * (y.2 + 1).size)
-      (encProd encUnary encUnary) encUnary :=
-    ComputableInPolyTime.unary_mul' (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)) (.const 1)))
-  obtain ⟨k₁, _, hcount⟩ := hcount.exists_degree
+  obtain ⟨k₁, -, hcount⟩ := exists_computableInO_replicate_size
   obtain ⟨k₂, _, htest⟩ := wrongBit_polyTime.exists_degree
   refine ⟨k₀ + k₁ + k₂ + 3, fun d e he => ?_⟩
   -- the counter
   have hR := (ComputableInO.snd encBits encUnary).comp'
     (ComputableInO.fst eParam (encProd eState (encProd encUnary encBits)))
-  have hword := (hcount.inO.comp'
-      ((ComputableInO.const (encIn := eClaim) (encMid := encUnary) e).prod hR)).of_enc_eq
-    (encC := encBits)
+  have hword := ((hcount e 0).comp' hR).of_enc_eq (encC := encBits)
     (g := fun x : (List Bool × ℕ) × ((SCfg × List ℕ) × (ℕ × List Bool)) =>
       List.replicate (e * (x.1.2 + 1).size) true) fun _ => rfl
   have hn := ComputableInO.bitsToNat.comp' hword
@@ -516,7 +486,7 @@ private theorem exists_claim_mem_TISP : ∃ K : ℕ, ∀ (d : Desc) (e : ℕ), 0
         x.2.2.1).take 1 ≠ x.2.2.2) = true} := by
     ext x; exact decide_eq_true_iff.symm
   rw [hset, mem_TISP_iff_computableInO, indicator_eq_iff.mpr fun _ => Iff.rfl]
-  refine hfinal.mono (40 + (2 * e + 2) ^ k₁ + 2 ^ e * (2 ^ k₀ + 2 + (e + 1) ^ 2) + 2 ^ k₀ +
+  refine hfinal.mono (40 + 1 + 2 ^ e * (2 ^ k₀ + 2 + (e + 1) ^ 2) + 2 ^ k₀ +
     2 * e + 6 ^ k₂) (fun x => ?_) fun x => ?_
   · obtain ⟨hP, hcnt, hrep, hlen, hbits, hfirst, htest⟩ := hfacts x
     set m := (eClaim x).length with hm
@@ -561,14 +531,8 @@ private lemma honest_length {k : ℕ} {State : Type} [Fintype State] (eSt : Stat
   have hfaith : ∀ q ≤ (p.1.map eBit).length + 1,
       wordLook (p, q) = inputSymbol (p.1.map eBit) q := fun _ _ => rfl
   rw [lookStep_iterate_eq_stepOut d wordLook hfaith]
-  obtain ⟨hc, hout, -⟩ := honest_bounds eSt M hM j
-  have hinv := inv_iterate d (p.1.map eBit) j
+  obtain ⟨hc, hlist, -⟩ := honest_bounds eSt M hM j
   set s := (stepOut d (p.1.map eBit))^[j] (init d, [])
-  have hlist : (encList encUnary s.2).length ≤ 2 * D + 1 := by
-    have h := length_encList_le encUnary s.2 (b := D) fun o ho => by
-      simpa only [encUnary_apply, List.length_replicate] using hinv.2.2 o ho
-    have : s.2.length * (2 * D + 1) ≤ 1 * (2 * D + 1) := Nat.mul_le_mul_right _ hout
-    omega
   set n := p.1.length with hn
   set Y := (n + 1) ^ N with hY
   have hnY : n + 1 ≤ Y := Nat.le_self_pow hN.ne' _
@@ -981,20 +945,30 @@ private theorem exists_ratio_step {p q x y K N₁ y' : ℕ} (hq : 0 < q) (hqp : 
   have := le_of_mul_le_mul_left hfinal (show (0 : ℤ) < x by exact_mod_cast hx)
   exact_mod_cast this
 
-/-- **Simulations up to the golden ratio.** Let `p / q ≥ 1` be below the golden ratio, that is
-`p ^ 2 < p q + q ^ 2`. There are exponents `x` and `y` with `y / x < q / p`, depending only on `p`
-and `q`, such that if nondeterministic linear time is in deterministic time `t'` with
-`t' m = O(m ^ (p / q))`, then every problem decided in time `(n + 1) ^ (N x)` and space
-`(n + 1) ^ N`, for `N > 0`, is in nondeterministic time `(n + 1) ^ (N y)`. This is Fortnow and
-van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek2007]) for multitape machines,
-with a deterministic hypothesis. -/
-theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hq : 0 < q) (hqp : q ≤ p)
-    (hgap : p ^ 2 < p * q + q ^ 2) :
+/-- **Simulations up to the golden ratio.** Let `p / q` be below the golden ratio, that is
+`p ^ 2 < p q + q ^ 2` (which forces `q > 0`). There are exponents `x` and `y` with
+`y / x < q / p`, depending only on `p` and `q`, such that if nondeterministic linear time is in
+deterministic time `t'` with `t' m = O(m ^ (p / q))`, then every problem decided in time
+`(n + 1) ^ (N x)` and space `(n + 1) ^ N` is in nondeterministic time `(n + 1) ^ (N y)`. This is
+Fortnow and van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek2007]) for multitape
+machines, with a deterministic hypothesis. On a sequential input tape its consequence for
+satisfiability is not a frontier bound: crossing-sequence arguments already give
+`T · S = Ω(n ^ 2)` there. -/
+theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hgap : p ^ 2 < p * q + q ^ 2) :
     ∃ x y : ℕ, 0 < x ∧ 0 < y ∧ y * p < x * q ∧
       ∀ {t' : ℕ → ℕ} {C : ℕ}, (∀ m, t' m ^ q ≤ C * (m + 1) ^ p) →
-      NTIME encBits id ⊆ DTIME encBits t' → ∀ N, 0 < N → ∀ {α : Type} (enc : α ↪ List Bool),
+      NTIME encBits id ⊆ DTIME encBits t' → ∀ N {α : Type} (enc : α ↪ List Bool),
         TISP enc (fun n => (n + 1) ^ (N * x)) (fun n => (n + 1) ^ N) ⊆
           NTIME enc fun n => (n + 1) ^ (N * y) := by
+  have hq : 0 < q := Nat.pos_of_ne_zero fun h => by simp [h] at hgap
+  -- an exponent `p / q` below one is covered by the exponent one
+  wlog hqp : q ≤ p generalizing p
+  · have hpq : p ≤ q := (Nat.lt_of_not_le hqp).le
+    obtain ⟨x, y, hx, hy, hxy, h⟩ :=
+      this (p := q) (by nlinarith only [Nat.mul_pos hq hq]) le_rfl
+    refine ⟨x, y, hx, hy, (Nat.mul_le_mul_left y hpq).trans_lt hxy, fun {_ C} ht' => ?_⟩
+    exact h (C := C) fun m =>
+      (ht' m).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.succ_pos m) hpq))
   obtain ⟨K, hK⟩ := exists_claim_mem_TISP
   have hp : 0 < p := hq.trans_le hqp
   set G := 2 * p * (p + q) with hG
@@ -1025,7 +999,11 @@ theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hq : 0 < q) (hqp
       exact exists_ratio_step hq hqp hgap hx (Nat.le_of_not_lt hlt) (by rw [hN₁, hG])
         (by omega) h
   obtain ⟨x, y, hx, hy, hsim, h | h⟩ := key G
-  · exact ⟨x, y, hx, hy, h, fun ht' hN => hsim ht' hN⟩
+  · refine ⟨x, y, hx, hy, h, fun ht' hN N α enc => ?_⟩
+    rcases Nat.eq_zero_or_pos N with rfl | hN0
+    · simp only [Nat.zero_mul]
+      exact TISP_subset_DTIME.trans DTIME_subset_NTIME
+    · exact hsim ht' hN N hN0 enc
   · have := Nat.mul_pos hG0 hy
     omega
 

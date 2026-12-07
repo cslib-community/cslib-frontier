@@ -22,7 +22,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
 import Mathlib.Data.Nat.Size
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -84,7 +83,7 @@ section Honest
 variable {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State)
 
 /-- An input symbol of a word of bits is encoded within two bits. -/
-private lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
+lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
     (eSym (inputSymbol (y.map eBit) q)).length ≤ 2 := by
   unfold inputSymbol
   split_ifs
@@ -98,13 +97,16 @@ private lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
         List.length_replicate] <;> decide
 
 /-- **Honest configurations.** Along the simulation of the description of a machine within the
-space `s`, the configuration is encoded within `O(s + log n)` bits, at most one symbol is
-emitted while the machine computes a single bit, and the input head stays on the input. -/
+space `s`, the configuration is encoded within `O(s + log n)` bits, the emitted symbols (at most
+one, while the machine computes a single bit) within `2 D + 1` bits for a description of length
+`D`, and the input head stays on the input. -/
 lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
     (hM : M.ComputesInTimeAndSpace y [b] T s) (j : ℕ) :
     (eCfg ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).1).length ≤
         (12 * descLen (desc eS eBit M) + 40) * (s + (encNat y.length).length + 2) ∧
-      ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2.length ≤ 1 ∧
+      (encList encUnary
+          ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).2).length ≤
+        2 * descLen (desc eS eBit M) + 1 ∧
       ((stepOut (desc eS eBit M) (y.map eBit))^[j] (init (desc eS eBit M), [])).1.inputPos ≤
         y.length + 1 := by
   set d := desc eS eBit M
@@ -120,23 +122,29 @@ lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
     simp only [List.length_map] at hc
     change (eCfg (run d (y.map eBit) j)).length ≤ _
     nlinarith
-  · rw [hout, List.length_map]
-    simpa using (hM.output_runFrom_prefix j).length_le
+  · have hlen : ((stepOut d (y.map eBit))^[j] (init d, [])).2.length ≤ 1 := by
+      rw [hout, List.length_map]
+      simpa using (hM.output_runFrom_prefix j).length_le
+    have h := length_encList_le encUnary ((stepOut d (y.map eBit))^[j] (init d, [])).2
+      (b := descLen d) fun o ho => by
+        simpa only [encUnary_apply, List.length_replicate] using
+          (inv_iterate d (y.map eBit) j).2.2 o ho
+    have := Nat.mul_le_mul_right (2 * descLen d + 1) hlen
+    omega
   · simpa using (inv_iterate d (y.map eBit) j).1.inputPos
 
 /-- The time of a step without the input, in the length of the description, of the configuration
-and of the position of the input head. -/
-private lemma wTime_le (d : Desc) (c : SCfg) (o : Option ℕ) (ho : (eSym o).length ≤ 2)
-    (hk : c.workTapes.length ≤ descLen d) :
-    wTime ((d, c), o) ≤ (2 * descLen d + 1) * (descLen d + 1) *
-      (4 * descLen d + 2 * (eCfg c).length + 12) + ((encNat c.inputPos).length + 1) ^ 2 := by
-  have ht := table_le d
+and of the position of the input head, for any bound `K` on the number of work tapes and table
+entries. -/
+lemma wTime_le_of_tapes_add_table_le (d : Desc) (c : SCfg) (o : Option ℕ)
+    (ho : (eSym o).length ≤ 2) {K : ℕ} (hK : c.workTapes.length + d.table.length + 1 ≤ K) :
+    wTime ((d, c), o) ≤ K * (descLen d + 1) * (4 * descLen d + 2 * (eCfg c).length + 12) +
+      ((encNat c.inputPos).length + 1) ^ 2 := by
   have hl : (eWCtx ((d, c), o)).length + 1 ≤ 4 * descLen d + 2 * (eCfg c).length + 12 := by
     enc_len [eWCtx, descLen]
   unfold wTime
   simp only [WCtx.cfg, WCtx.desc]
-  have h₁ : c.workTapes.length + d.table.length + 1 ≤ 2 * descLen d + 1 := by omega
-  have h₂ := Nat.mul_le_mul (Nat.mul_le_mul h₁ (le_refl ((eDesc d).length + 1))) hl
+  have h₂ := Nat.mul_le_mul (Nat.mul_le_mul hK (le_refl ((eDesc d).length + 1))) hl
   exact Nat.add_le_add_right h₂ _
 
 /-- The constant of the cost of honest steps, for a description of length `D`. -/
@@ -163,24 +171,20 @@ private lemma honest_cost {π : Type} {encP : π ↪ List Bool} {look : π × �
   have hlook' : ∀ q ≤ (y.map eBit).length + 1, look (p, q) = inputSymbol (y.map eBit) q := by
     simpa only [List.length_map] using hlook
   rw [lookStep_iterate_eq_stepOut (desc eS eBit M) look (x := y.map eBit) hlook' j]
-  obtain ⟨hc, hout, hpos⟩ := honest_bounds eS M hM j
+  obtain ⟨hc, hlist, hpos⟩ := honest_bounds eS M hM j
   have hinv := inv_iterate (desc eS eBit M) (y.map eBit) j
   set d := desc eS eBit M
   set c := (stepOut d (y.map eBit))^[j] (init d, [])
   have htapes : c.1.workTapes.length ≤ descLen d := hinv.1.tapes
+  have houts : c.2.length ≤ 2 * descLen d + 1 := (length_le_length_encList _ _).trans hlist
   have hsym : (eSym (look (p, c.1.inputPos))).length ≤ 2 := by
     rw [hlook _ hpos]; exact length_eSym_inputSymbol_le y _
-  have hw := wTime_le d c.1 _ hsym htapes
+  have hw := wTime_le_of_tapes_add_table_le d c.1 _ hsym (K := 2 * descLen d + 1)
+    (by have := table_le d; omega)
   have hposE : (encNat c.1.inputPos).length ≤ (encNat y.length).length + 1 :=
     (length_encNat_mono hpos).trans
       (length_encNat_add_le y.length 1)
   have hL' := hL _ hpos
-  have hlist : (encList encUnary c.2).length ≤ 2 * descLen d + 1 := by
-    have h := length_encList_le encUnary c.2 (b := descLen d) fun o ho => by
-      simpa only [encUnary_apply, List.length_replicate] using hinv.2.2 o ho
-    have : c.2.length * (2 * descLen d + 1) ≤ 1 * (2 * descLen d + 1) :=
-      Nat.mul_le_mul_right _ hout
-    omega
   have hsq : ((encNat c.1.inputPos).length + 1) ^ 2 ≤
       4 * ((encNat y.length).length + 1) ^ 2 := by
     have h₁ : ((encNat c.1.inputPos).length + 1) ^ 2 ≤ ((encNat y.length).length + 2) ^ 2 :=
@@ -695,45 +699,6 @@ theorem mem_TISP_of_virtualRun {π : Type} [Inhabited π] {eP : π ↪ List Bool
     nlinarith
 
 end
-
-/-- `e * |n + 1| + s` ones, for `e` and `s` that are not part of the input, are written within a
-degree that depends on neither. -/
-private theorem exists_computableInO_replicate_size : ∃ c : ℕ, 0 < c ∧ ∀ e s : ℕ,
-    ComputableInO (fun n : ℕ => List.replicate (e * (n + 1).size + s) true) encUnary encBits
-      (fun n => (n + 1) ^ c) fun n => (n + 1) ^ c := by
-  have hsize : ComputableInPolyTime (fun y : (ℕ × ℕ) × ℕ => (y.2 + 1).size)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (.const 1))
-  have hcount : ComputableInPolyTime
-      (fun y : (ℕ × ℕ) × ℕ => y.1.1 * (y.2 + 1).size + y.1.2)
-      (encProd (encProd encUnary encUnary) encUnary) encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (by polytime) hsize)
-      (by polytime)
-  obtain ⟨d, _, hd⟩ := hcount.exists_degree
-  refine ⟨d + 1, Nat.succ_pos _, fun e s => ?_⟩
-  have hid : ComputableInO (fun n : ℕ => n) encUnary encUnary (fun n => (encUnary n).length)
-      fun n => (encUnary n).length := ComputableInO.of_eq fun _ => rfl
-  have hpair := (ComputableInO.const (encIn := encUnary) (encMid := encProd encUnary encUnary)
-    (e, s)).prod hid
-  refine ((hd.inO.comp' hpair).of_enc_eq (encC := encBits)
-    (g := fun n : ℕ => List.replicate (e * (n + 1).size + s) true) fun _ => rfl).mono
-    ((4 * e + 2 * s + 4) ^ d + 2) (fun n => ?_) fun n => ?_
-  all_goals
-    have hlen : (encProd (encProd encUnary encUnary) encUnary ((e, s), n)).length =
-        4 * e + 2 * s + 3 + n := by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      omega
-    have h1 : (4 * e + 2 * s + 3 + n + 1) ^ d ≤ (4 * e + 2 * s + 4) ^ d * (n + 1) ^ d := by
-      rw [← mul_pow]
-      exact Nat.pow_le_pow_left (by nlinarith) _
-    have h2 : (n + 1) ^ d ≤ (n + 1) ^ (d + 1) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)
-    have h3 : n + 1 ≤ (n + 1) ^ (d + 1) := Nat.le_self_pow (by omega) _
-    have h4 := Nat.mul_le_mul_left ((4 * e + 2 * s + 4) ^ d) h2
-    have h5 := Nat.zero_le ((4 * e + 2 * s + 4) ^ d)
-    simp only [encUnary_apply, List.length_replicate, hlen]
-    nlinarith
 
 /-- The cost of the run on a virtual input, as one polynomial: the sum of the lengths of the
 input, the space and time of the symbol lookups, the length of the virtual input and the length of
