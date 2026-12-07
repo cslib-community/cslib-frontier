@@ -964,34 +964,44 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         rowField (lineOut (y.regs rN) (y.regs rI) L tr).row c) ∧
       ∀ a, a ≠ y.regs rLit + y.regs rI → (a < y.regs rRow + 3 * (y.regs rN + y.regs rI) ∨
         y.regs rRow + 3 * (y.regs rN + y.regs rI) + 3 ≤ a) → z.mem a = y.mem a := by
+  obtain ⟨y₁, he₁, hm₁, hr₁, hT₁, hX0₁, hX1₁, hA₁⟩ : ∃ y₁, ExecWithin w readBlk y y₁ 6 ∧
+      y₁.mem = y.mem ∧
+      (∀ i : Fin 24, i ≠ rT → i ≠ rX0 → i ≠ rX1 → i ≠ rA → y₁.regs i = y.regs i) ∧
+      y₁.regs rT = tr.tag ∧ y₁.regs rX0 = tr.left ∧ y₁.regs rX1 = tr.right ∧
+      y₁.regs rA = y.regs rA + 3 := by
+    refine WP.exists_execWithin ?_
+    unfold readBlk
+    wram_exec [hone, htr₀, htr₁, htr₂]
+    exact ⟨rfl, fun i h1 h2 h3 h4 => by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp⟩
+  have r₁ : ∀ i : Fin 24, i.val < 17 → i ≠ rA → y₁.regs i = y.regs i := fun i hi hiA =>
+    hr₁ i (ne_of_lt_val hi) (ne_of_lt_val hi)
+      (ne_of_lt_val hi) hiA
   set n := y.regs rN with hn_def
   set j := y.regs rI with hj_def
   set R := y.regs rRow + 3 * (n + j) with hR_def
   set o := lineOut n j L tr with ho_def
-  refine WP.exists_execWithin ?_
-  unfold lineBody
-  wram_exec * -split [readBlk, hone, htr₀, htr₁, htr₂]
-  refine WP.cut (fun y₂ t₂ => t₂ ≤ 61 ∧
-      (∀ i : Fin 24, i.val < 16 → y₂.regs i =
-        ((((((y.set rT tr.tag).set rA (y.regs rA + 1)).set rX0 tr.left).set rA
-          (y.regs rA + 1 + 1)).set rX1 tr.right).set rA (y.regs rA + 1 + 1 + 1)).regs i) ∧
+  have hbr : ∃ y₂, ExecWithin w (.branch (.lt rT r16) fnBlk conBlk) y₁ y₂ 61 ∧
+      (∀ i : Fin 24, i.val < 16 → y₂.regs i = y₁.regs i) ∧
       y₂.regs rC = o.lit ∧ y₂.regs rG = y.regs rG + (if o.row.isSome then y.regs rP else 0) ∧
       (∀ c < 3, y₂.mem (R + c) = rowField o.row c) ∧
-      ∀ a, (a < R ∨ R + 3 ≤ a) → y₂.mem a = y.mem a) ?_ ?_
-  · by_cases ht : tr.tag < 16
-    · obtain ⟨_, hfn, _⟩ := hok
-      obtain ⟨ha₀, ha₁⟩ := hfn ht
+      ∀ a, (a < R ∨ R + 3 ≤ a) → y₂.mem a = y.mem a := by
+    refine WP.exists_execWithin ?_
+    by_cases ht : tr.tag < 16
+    · obtain ⟨ha₀, ha₁⟩ := hok.2.1 ht
       have hlook (x) (hx : n ≤ x) (hxj : x < n + j) :
           y.mem (x - n + y.regs rLit) = L.getD (x - n) 0 := hL _ (by omega)
       have hwl (x) (hx : x < n + j) : wireLit n L x + 1 ≤ W := by
         unfold wireLit
         split_ifs <;> first | omega | exact hLb _ (by omega)
       wram_exec * [ht, fnBlk]
-      wram_call (exec_litX0 (L := L) (W := W)) with z₁ ⟨m₁, f₁, v₁⟩
+      wram_call (exec_litX0 (L := L) (W := W))
+        with z₁ ⟨m₁, f₁, v₁⟩
       case hm =>
         wram_simp *
         exact (hlook tr.left · ha₀)
-      wram_call (exec_litX1 (L := L) (W := W)) with z₂ ⟨m₂, f₂, v₂⟩
+      wram_call (exec_litX1 (L := L) (W := W))
+        with z₂ ⟨m₂, f₂, v₂⟩
       case hm =>
         wram_simp *
         exact (hlook tr.right · ha₁)
@@ -1001,11 +1011,10 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         wram_simp * [ho_def, lineOut, ht, hn_def, hj_def]
       have hR₃ : z₃.regs rRow + 3 * (z₃.regs rN + z₃.regs rI) = R := by
         wram_simp * [hR_def, hn_def, hj_def]
-      have hm₃ : z₃.mem = y.mem := by mem_frame
+      have hm₃ : z₃.mem = y.mem := m₃.trans (m₂.trans (m₁.trans hm₁))
       have hz₃ (c) (hc : c < 3) :
           z₃.mem (z₃.regs rRow + 3 * (z₃.regs rN + z₃.regs rI) + c) = 0 := by
-        rw [hR₃, hm₃]
-        exact hz c hc
+        rw [hR₃, hm₃]; exact hz c hc
       wram_call (exec_classBlk (W := W))
           [absorbNeg_lt ht (wireLit n L tr.left) (wireLit n L tr.right),
             hwl _ ha₀, hwl _ ha₁, hz₃]
@@ -1026,15 +1035,17 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         regs_frame
       · wram_simp * [ho, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero]
       · wram_simp * [ho, hz c hc, rowField]
-  · rintro y₂ t₂ ⟨ht₂, f₂, vC₂, vG₂, vR₂, vF₂⟩
-    wram_exec * [storeBlk]
-    refine ⟨fun i hi => ?_, by wram_simp * [f₂ rA (by decide)],
-      by wram_simp * [f₂ rI (by decide), hj_def], by wram_simp * [f₂ rP (by decide)],
-      by regs_frame, by wram_simp [f₂ rLit (by decide), f₂ rI (by decide), hj_def],
-      fun c hc => ?_, fun a ha hR => ?_⟩
-    · wram_simp (disch := refine ne_of_lt_val hi ?_; decide) [f₂ i (by omega)]
-    · wram_simp [f₂ rLit (by decide), f₂ rI (by decide), hj_def, vR₂ c hc]
-    · wram_simp [f₂ rLit (by decide), f₂ rI (by decide), hj_def, ha, vF₂ a hR]
+  obtain ⟨y₂, he₂, f₂, vC₂, vG₂, vR₂, vF₂⟩ := hbr
+  refine WP.exists_execWithin ?_
+  unfold lineBody
+  refine WP.seq (WP.of_execWithin he₁ (WP.seq (WP.of_execWithin he₂ ?_)))
+  wram_exec * [storeBlk]
+  refine ⟨fun i hi => ?_, by wram_simp *, by wram_simp * [hj_def], by wram_simp *, by regs_frame,
+    by wram_simp, fun c hc => ?_, fun a ha hR => ?_⟩
+  · wram_simp (disch := refine ne_of_lt_val hi ?_; decide)
+      [f₂ i (by omega), r₁ i (by omega) (ne_of_lt_val hi)]
+  · wram_simp [vR₂ c hc]
+  · wram_simp [ha, vF₂ a hR]
 
 /-- One `phi` row `2 ^ i` per parameter. -/
 private def phiBody : Code .standard 24 := ram[
@@ -1098,256 +1109,6 @@ private theorem rowField_getD (o : Option GateRow) :
       rowField o 2 = (o.getD ⟨0, 0, 0⟩).right := by
   cases o <;> exact ⟨rfl, rfl, rfl⟩
 
-/-- Base address of the packed state built by `initCode`. -/
-private def initBase (C : Circuit (fullSignature 2 Bool) n 1) : ℕ := 4 + 3 * C.size
-/-- First gate-row address of the packed state built by `initCode`. -/
-private def initRow (C : Circuit (fullSignature 2 Bool) n 1) : ℕ := initBase C + 5
-/-- First `phi`-row address of the packed state built by `initCode`. -/
-private def initPhi (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  initRow C + 3 * (n + C.size) + (5 * n + 7 * C.size)
-/-- Scratch literal-table base address used by `initCode`. -/
-private def initTop (C : Circuit (fullSignature 2 Bool) n 1) : ℕ :=
-  initPhi C + n + 2 * (n + C.size)
-
-/-- Linear equations relating the address anchors of `initCode` for `omega` and `fits`. -/
-private theorem initAddrs_eq (C : Circuit (fullSignature 2 Bool) n 1) :
-    initBase C = 4 + 3 * C.size ∧ initRow C = initBase C + 5 ∧
-      initPhi C = initRow C + 3 * (n + C.size) + (5 * n + 7 * C.size) ∧
-      initTop C = initPhi C + n + 2 * (n + C.size) ∧ workEnd C = initTop C + C.size :=
-  ⟨rfl, rfl, rfl, rfl, by
-    rw [workEnd_eq]
-    dsimp only [initBase, initRow, initPhi, initTop]
-    omega⟩
-
-/-- The 13 constant and layout registers (`r.val < 13`) set by `setup` and kept across both loops of
-`initCode`. -/
-private structure InitRegs (C : Circuit (fullSignature 2 Bool) n 1) (y : Data 24) : Prop where
-  eN : y.regs rN = n
-  eS : y.regs rS = C.size
-  eOne : y.regs rOne = 1
-  eZero : y.regs rZero = 0
-  eTwo : y.regs rTwo = 2
-  eThree : y.regs rThree = 3
-  eFour : y.regs rFour = 4
-  eFive : y.regs rFive = 5
-  e16 : y.regs r16 = 16
-  eRow : y.regs rRow = initRow C
-  eLit : y.regs rLit = initTop C
-  ePhi : y.regs rPhi = initPhi C
-  eBase : y.regs rBase = initBase C
-
-private theorem InitRegs.of_eq {C : Circuit (fullSignature 2 Bool) n 1} {x y : Data 24}
-    (hx : InitRegs C x) (h : ∀ r : Fin 24, r.val < 13 → y.regs r = x.regs r) : InitRegs C y := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _⟩ := hx
-  constructor <;> exact (h _ (by decide)).trans ‹_›
-
-private theorem fits_initWork (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
-    (hw : FitsWidth C w) : Fits w (2 ^ w - 1) ∧ initTop C + C.size ≤ 2 ^ w - 1 := by
-  have hWE : workEnd C < 2 ^ w := fits_workEnd C hw
-  obtain ⟨-, -, -, -, hEnd⟩ := initAddrs_eq C
-  exact ⟨Nat.sub_lt (Nat.two_pow_pos w) Nat.one_pos, by omega⟩
-
-private theorem fits_two_pow_add (C : Circuit (fullSignature 2 Bool) n 1) {w k : ℕ}
-    (hw : FitsWidth C w) (hk : k ≤ n + C.size) : 2 ^ k + 2 ^ k ≤ 2 ^ w - 1 := by
-  have hwN : n + C.size + 2 ≤ w := hw.1
-  have hpow := Nat.pow_le_pow_right (n := 2) two_pos (show k + 2 ≤ w by omega)
-  rw [pow_succ, pow_succ] at hpow
-  omega
-
-/-- Phases 1–3 of `initCode` (`setup`, the `phi` loop, and `mid`): sets up the 13 fixed registers,
-writes the parameter mask `2 ^ n - 1` at `initBase C` and `2 ^ i` at `initPhi C + i`, and hands the
-resulting state to the continuation `rest`. -/
-private theorem wp_initSetupPhiMid (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
-    (hw : FitsWidth C w) {rest : Code .standard 24} {Q : Data 24 → ℕ → Prop}
-    (hcont : ∀ y₂ : Data 24, InitRegs C y₂ → y₂.regs rP = 2 ^ n → y₂.regs rG = 0 →
-      y₂.regs rI = 0 → y₂.regs rA = 3 → y₂.mem (initBase C) = 2 ^ n - 1 →
-      (∀ i < n, y₂.mem (initPhi C + i) = 2 ^ i) →
-      (∀ a < initBase C, y₂.mem a = (Data.init (encode C) : Data 24).mem a) →
-      (∀ a, initBase C < a → a < initPhi C → y₂.mem a = 0) →
-      (∀ a, (a < initBase C ∨ workEnd C ≤ a) →
-        y₂.mem a = (Data.init (encode C) : Data 24).mem a) →
-      WP w rest y₂ fun y T => Q y (6 * n + 34 + T)) :
-    WP w (.seq setup (.seq (.loop (.lt rI rN) phiBody) (.seq mid rest))) (.init (encode C)) Q := by
-  obtain ⟨hB, hRow, hPh, hT, hEnd⟩ := initAddrs_eq C
-  obtain ⟨hW, hWt⟩ := fits_initWork C hw
-  have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide : 16 < 2 ^ 5)
-    (Nat.pow_le_pow_right two_pos (by have := hw.2; omega))
-  let m₀ := (Data.init (encode C) : Data 24).mem
-  obtain ⟨hi1, hi2, hi0⟩ := init_encode_header (r := 24) C
-  obtain ⟨y₀, he₀, hm₀, hR₀, eP₀, eG₀, eI₀⟩ : ∃ y₀, ExecWithin w setup (.init (encode C)) y₀ 28 ∧
-      y₀.mem = m₀ ∧ InitRegs C y₀ ∧ y₀.regs rP = 1 ∧ y₀.regs rG = 0 ∧ y₀.regs rI = 0 := by
-    refine WP.exists_execWithin ?_
-    wram_exec [setup, hi1, hi2]
-    refine ⟨rfl, ?_, by wram_simp, by wram_simp, by wram_simp⟩
-    constructor
-    all_goals wram_simp
-    all_goals omega
-  let P₁ (i : ℕ) (y : Data 24) : Prop :=
-    (∀ r : Fin 24, r.val < 13 → y.regs r = y₀.regs r) ∧ y.regs rP = 2 ^ i ∧ y.regs rG = 0 ∧
-      (∀ k < i, y.mem (initPhi C + k) = 2 ^ k) ∧
-      ∀ a, ¬(initPhi C ≤ a ∧ a < initPhi C + i) → y.mem a = m₀ a
-  obtain ⟨y₁, he₁, ⟨hr₁, hP₁, hG₁, hphi₁, hf₁⟩, -⟩ := ExecWithin.loop_count
-    (body := phiBody) (index := rI) (limit := rN) (N := n) (T := 4) (w := w) P₁
-    (fun y hy => (hy.1 rN (by decide)).trans hR₀.eN)
-    (fun y ⟨hr, hp, hg, hm, hf⟩ hlt => by
-      have hR : InitRegs C y := hR₀.of_eq hr
-      have := fits_two_pow_add C hw (k := y.regs rI) (by omega)
-      refine WP.exists_execWithin ?_
-      wram_exec * [phiBody, hp, hR.ePhi, hR.eOne]
-      obtain ⟨hm', hf'⟩ := prefix_write_step (e := fun k => 2 ^ k) hm hf rfl
-      refine ⟨⟨fun i hi => by
-        wram_simp (disch := refine ne_of_lt_val hi ?_; decide) [hr i hi],
-        ?_, by regs_frame, hm', hf'⟩, by wram_simp⟩
-      wram_simp
-      rw [pow_succ]
-      ring)
-    (by rw [eI₀]; omega)
-    (by
-      rw [eI₀]
-      exact ⟨fun _ _ => rfl, eP₀, eG₀, fun _ hk => absurd hk (Nat.not_lt_zero _),
-        fun _ _ => by rw [hm₀]⟩)
-  have hR₁ : InitRegs C y₁ := hR₀.of_eq hr₁
-  have := fits_two_pow_add C hw (k := n) (by omega)
-  refine WP.seq (WP.of_execWithin he₀ (WP.seq (WP.of_execWithin he₁ ?_)))
-  wram_exec * [mid, hP₁, hR₁.eOne, hR₁.eBase]
-  refine (hcont _ (hR₁.of_eq fun i hi => by wram_simp (disch := refine ne_of_lt_val hi ?_; decide))
-    (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
-    (fun i hi => by wram_simp [hphi₁ i hi])
-    (fun a ha => by wram_simp [hf₁ a (by omega), m₀])
-    (fun a h1 h2 => by wram_simp [hf₁ a (by omega), m₀, hi0 a (by omega)])
-    (fun a ha => by wram_simp [hf₁ a (by omega), m₀])).mono fun y T hQ => ?_
-  convert hQ using 1
-  rw [eI₀]
-  omega
-
-/-- Phase 4 of `initCode` (the line loop): decodes all `C.size` lines into the literal scratch
-table at `initTop C`, the binary gate rows from `initRow C + 3 * n`, and the gate mask in `rG`. -/
-private theorem exec_initLineLoop (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ}
-    (hw : FitsWidth C w) (y₂ : Data 24) (hR₂ : InitRegs C y₂) (hP₂ : y₂.regs rP = 2 ^ n)
-    (hG₂ : y₂.regs rG = 0) (hI₂ : y₂.regs rI = 0) (hA₂ : y₂.regs rA = 3)
-    (hm₁in : ∀ a < initBase C, y₂.mem a = (Data.init (encode C) : Data 24).mem a)
-    (hm₁z : ∀ a, initBase C < a → a < initPhi C → y₂.mem a = 0) :
-    ∃ y₃, ExecWithin w (.loop (.lt rI rS) lineBody) y₂ y₃ (73 * C.size + 2) ∧ InitRegs C y₃ ∧
-      y₃.regs rA = 3 + 3 * C.size ∧ y₃.regs rG = gmask C C.size ∧
-      (∀ j < C.size, y₃.mem (initTop C + j) = ((outs C).getD j ⟨0, none⟩).lit) ∧
-      (∀ j < C.size, ∀ c < 3, y₃.mem (initRow C + 3 * (n + j) + c) =
-        rowField ((outs C).getD j ⟨0, none⟩).row c) ∧
-      ∀ a, ¬(initTop C ≤ a ∧ a < initTop C + C.size) →
-        ¬(initRow C + 3 * n ≤ a ∧ a < initRow C + 3 * (n + C.size)) → y₃.mem a = y₂.mem a := by
-  obtain ⟨hB, hRow, hPh, hT, -⟩ := initAddrs_eq C
-  have hw5 : 5 ≤ w := le_trans (by decide) hw.2
-  obtain ⟨hW, hWt⟩ := fits_initWork C hw
-  obtain ⟨hitr, -⟩ := init_encode_lines (r := 24) C
-  obtain ⟨htl, hok⟩ := progWords_ok C.program
-  let Q (k : ℕ) (y : Data 24) : Prop :=
-    InitRegs C y ∧ y.regs rA = 3 + 3 * k ∧ y.regs rP = 2 ^ (n + k) ∧ y.regs rG = gmask C k ∧
-      (∀ j < k, y.mem (initTop C + j) = ((outs C).getD j ⟨0, none⟩).lit) ∧
-      (∀ j < k, ∀ c < 3, y.mem (initRow C + 3 * (n + j) + c) =
-        rowField ((outs C).getD j ⟨0, none⟩).row c) ∧
-      ∀ a, ¬(initTop C ≤ a ∧ a < initTop C + k) →
-        ¬(initRow C + 3 * n ≤ a ∧ a < initRow C + 3 * (n + k)) → y.mem a = y₂.mem a
-  obtain ⟨y₃, he₃, ⟨hR₃, hA₃, -, hG₃, hlit₃, hrow₃, hf₃⟩, -⟩ := ExecWithin.loop_count
-    (body := lineBody) (index := rI) (limit := rS) (N := C.size) (T := 71) (w := w) Q
-    (fun y hy => hy.1.eS)
-    (fun y ⟨hR, hA, hp, hg, hlit, hrw, hf⟩ hlt => by
-      set k := y.regs rI with hk
-      have hin (a) (ha : a < initBase C) : y.mem a = (Data.init (encode C) : Data 24).mem a :=
-        (hf a (by omega) (by omega)).trans (hm₁in a ha)
-      have hgm := gmask_add C k
-      have hpk := fits_two_pow_add C hw (k := n + k) (by omega)
-      obtain ⟨t₀, t₁, t₂⟩ := hitr k hlt
-      have hL (j) (hj : j < k) :
-          y.mem (j + initTop C) = (((outs C).take k).map DecodedLine.lit).getD j 0 := by
-        rw [Nat.add_comm, hlit j hj, getD_take_outs C hj]
-      have hLb (j) (hj : j < k) :
-          (((outs C).take k).map DecodedLine.lit).getD j 0 + 1 ≤ 2 ^ w - 1 := by
-        have : ((outs C).getD j ⟨0, none⟩).lit < 2 * (n + C.size) + 4 := code_lt C (by omega)
-        rw [getD_take_outs C hj]
-        omega
-      have hzero (c) (hc : c < 3) :
-          y.mem (y.regs rRow + 3 * (y.regs rN + y.regs rI) + c) = 0 := by
-        rw [hR.eRow, hR.eN, ← hk, hf _ (by omega) (by omega), hm₁z _ (by omega) (by omega)]
-      refine WP.exists_execWithin ?_
-      wram_call (exec_lineBody (L := ((outs C).take k).map DecodedLine.lit)
-          (tr := (progWords C.program).getD k ⟨0, 0, 0⟩) (W := 2 ^ w - 1))
-        [hR.eN, hR.eOne, hR.eZero, hR.eTwo, hR.eThree, hR.eFour, hR.eFive, hR.e16, hR.eRow, hR.eLit,
-          (hin (3 + 3 * k) (by omega)).trans t₀, (hin (3 + 3 * k + 1) (by omega)).trans t₁,
-          (hin (3 + 3 * k + 1 + 1) (by omega)).trans (by simpa only [Nat.add_assoc] using t₂),
-          hok k hlt, hL, hLb, hzero] with z ⟨rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩
-      simp only [hR.eN, hR.eLit, hR.eRow, ← hk,
-        ← getD_decodeLines _ (htl.symm ▸ hlt)] at Gz litz rowz fz
-      refine ⟨by omega, ⟨hR.of_eq rz, by rw [Az, hA, Nat.mul_succ, Nat.add_assoc],
-        by rw [Pz, hp, ← Nat.add_assoc, pow_succ, Nat.mul_two],
-        by rw [Gz, hg, hp, gmask, gmask, Finset.sum_range_succ], fun j hj => ?_,
-        fun j hj c hc => ?_, fun a _ _ => (fz a (by omega) (by omega)).trans
-          (hf a (by omega) (by omega))⟩, Iz⟩
-      · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
-        · exact (fz _ (by omega) (by omega)).trans (hlit j hj)
-        · exact litz
-      · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
-        · exact (fz _ (by omega) (by omega)).trans (hrw j hj c hc)
-        · exact rowz c hc)
-    (hI₂ ▸ Nat.zero_le _)
-    (by
-      rw [hI₂]
-      exact ⟨hR₂, hA₂, by rw [hP₂, Nat.add_zero], hG₂.trans rfl,
-        fun _ hj => absurd hj (Nat.not_lt_zero _), fun _ hj => absurd hj (Nat.not_lt_zero _),
-        fun _ _ _ => rfl⟩)
-  exact ⟨y₃, he₃.mono (by omega), hR₃, hA₃, hG₃, hlit₃, hrow₃, hf₃⟩
-
-/-- Assemble `Stored (layout C) (initialPacked C) mem` from the final memory facts established by
-`initCode`: header words, decoded binary gate rows, `phi` rows, and zero elsewhere below `phi`. -/
-private theorem stored_initialPacked_of_mem (C : Circuit (fullSignature 2 Bool) n 1) {mem : ℕ → ℕ}
-    (hbase : mem (initBase C) = 2 ^ n - 1) (hgate : mem (initBase C + 2) = gmask C C.size)
-    (hout : mem (initBase C + 3) = litCode (initialState C).out)
-    (hrows : ∀ j < C.size, ∀ c < 3, mem (initRow C + 3 * (n + j) + c) =
-      rowField ((outs C).getD j ⟨0, none⟩).row c)
-    (hphi : ∀ i < n, mem (initPhi C + i) = 2 ^ i)
-    (hzero : ∀ a, initBase C < a ∧ a ≠ initBase C + 2 ∧ a ≠ initBase C + 3 ∧ a < initPhi C ∧
-      ¬(initRow C + 3 * n ≤ a ∧ a < initRow C + 3 * (n + C.size)) → mem a = 0) :
-    Stored (layout C) (initialPacked C) mem := by
-  obtain ⟨hB, hRow, hPh, -, -⟩ := initAddrs_eq C
-  refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
-    (fun k hk => absurd hk (by simp [initialPacked]))
-  · change mem (initBase C) = maskOf (Finset.range n)
-    rw [hbase, maskOf_range]
-  · exact hzero _ (by dsimp only [layout]; omega)
-  · change mem (initBase C + 2) = maskOf (initialState C).gates
-    rw [hgate, maskOf_gates]
-    rfl
-  · exact hout
-  · exact hzero _ (by dsimp only [layout]; omega)
-  · have hJN : J < n + C.size := by simpa [initialPacked, nameBound] using hJ
-    have hrowJ : (initialPacked C).gateRows.getD J ⟨0, 0, 0⟩ =
-        if J ∈ (initialState C).gates then rowOf ((initialState C).gate J) else ⟨0, 0, 0⟩ := by
-      rw [List.getD_eq_getElem _ _ hJ]
-      simp [initialPacked]
-    have hcell (c) : mem ((layout C).rowAddr J c) = mem (initRow C + 3 * J + c) :=
-      congrArg mem (by simp only [Layout.rowAddr, layout]; omega)
-    simp only [hcell, hrowJ]
-    rcases Nat.lt_or_ge J n with hJn | hJn
-    · have hJg : J ∉ (initialState C).gates := fun h => by
-        have := mem_gates_ofCircuitBinary h
-        omega
-      simp only [hJg, ↓reduceIte]
-      exact ⟨hzero _ (by omega), hzero _ (by omega), hzero _ (by omega)⟩
-    · obtain ⟨j, rfl⟩ : ∃ j, J = n + j := ⟨J - n, by omega⟩
-      have hj : j < C.size := by omega
-      obtain ⟨h0, h1, h2⟩ := rowField_getD ((outs C).getD j ⟨0, none⟩).row
-      rw [hrows j hj 0 (by decide), hrows j hj 1 (by decide), hrows j hj 2 (by decide), h0, h1,
-        h2, getD_outs C hj]
-      split_ifs <;> exact ⟨rfl, rfl, rfl⟩
-  · have heE : e < 5 * n + 7 * C.size := by simpa [initialPacked, eqnBound] using he
-    rw [show (layout C).eqnAddr e = initRow C + 3 * (n + C.size) + e by
-        simp only [Layout.eqnAddr, layout, nameBound]; omega,
-      hzero _ (by omega)]
-    simp [initialPacked]
-  · have hin : i < n := by simpa [initialPacked] using hi
-    rw [show (layout C).phiAddr i = initPhi C + i by
-        simp only [Layout.phiAddr, layout, nameBound, eqnBound]; omega,
-      hphi i hin, List.getD_eq_getElem _ _ hi]
-    simp [initialPacked]
-
 /-- **Charged decoding and initial state.** At every admitted width, `initCode` runs from the
 input `encode C` in at most `initTime C = 6 n + 73 C.size + 50` instructions (in the library's
 Word-RAM cost model, every load, store, arithmetic and bitwise operation, branch and loop test
@@ -1359,46 +1120,226 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       Stored (layout C) (initialPacked C) y.mem ∧
       ∀ a, (a < (layout C).base ∨ workEnd C ≤ a) →
         y.mem a = (Data.init (encode C) : Data 24).mem a := by
-  obtain ⟨hB, hRow, hPh, hT, hEnd⟩ := initAddrs_eq C
-  obtain ⟨hW, hWt⟩ := fits_initWork C hw
-  obtain ⟨-, hiout⟩ := init_encode_lines (r := 24) C
+  have hWE : workEnd C < 2 ^ w := fits_workEnd C hw
+  obtain ⟨hwN, hw7⟩ := hw
+  have hw5 : 5 ≤ w := by omega
+  let m₀ := (Data.init (encode C) : Data 24).mem
+  obtain ⟨hi1, hi2, hi0⟩ := init_encode_header (r := 24) C
+  obtain ⟨hitr, hiout⟩ := init_encode_lines (r := 24) C
+  obtain ⟨htl, hok⟩ := progWords_ok C.program
+  set s := C.size with hs
+  change n + s + 2 ≤ w at hwN
+  set base := 4 + 3 * s with hbase
+  set row := base + 5 with hrow
+  set phi := row + 3 * (n + s) + (5 * n + 7 * s) with hphi
+  set top := phi + n + 2 * (n + s) with htop
+  let W := 2 ^ w - 1
+  have hW : Fits w W := Nat.sub_lt (Nat.two_pow_pos w) Nat.one_pos
+  have hWt : top + s ≤ W := by rw [workEnd_eq] at hWE; dsimp only [W]; omega
+  have hpw (k) (hk : k ≤ n + s) : 2 ^ k + 2 ^ k ≤ W := by
+    have hpow := Nat.pow_le_pow_right (n := 2) two_pos (show k + 2 ≤ w by omega)
+    rw [pow_succ, pow_succ] at hpow
+    dsimp only [W]; omega
+  -- setup
+  obtain ⟨y₀, he₀, hm₀, eN, eS, eOne, eZero, eTwo, eThree, eFour, eFive, e16, eRow, eLit, ePhi,
+      eBase, eP₀, eG₀, eI₀⟩ : ∃ y₀, ExecWithin w setup (.init (encode C)) y₀ 28 ∧ y₀.mem = m₀ ∧
+      y₀.regs rN = n ∧ y₀.regs rS = s ∧ y₀.regs rOne = 1 ∧ y₀.regs rZero = 0 ∧
+      y₀.regs rTwo = 2 ∧ y₀.regs rThree = 3 ∧ y₀.regs rFour = 4 ∧ y₀.regs rFive = 5 ∧
+      y₀.regs r16 = 16 ∧ y₀.regs rRow = row ∧ y₀.regs rLit = top ∧ y₀.regs rPhi = phi ∧
+      y₀.regs rBase = base ∧ y₀.regs rP = 1 ∧ y₀.regs rG = 0 ∧ y₀.regs rI = 0 := by
+    refine WP.exists_execWithin ?_
+    wram_exec [setup, hi1, hi2]
+    refine ⟨rfl, ?_⟩
+    repeat' apply And.intro
+    all_goals wram_simp
+    all_goals omega
+  -- the `phi` rows
+  let P₁ (i : ℕ) (y : Data 24) : Prop :=
+    (∀ r : Fin 24, r.val < 13 → y.regs r = y₀.regs r) ∧ y.regs rP = 2 ^ i ∧ y.regs rG = 0 ∧
+      (∀ k < i, y.mem (phi + k) = 2 ^ k) ∧ ∀ a, ¬(phi ≤ a ∧ a < phi + i) → y.mem a = m₀ a
+  obtain ⟨y₁, he₁, ⟨hr₁, hP₁, hG₁, hphi₁, hf₁⟩, hI₁⟩ := ExecWithin.loop_count
+    (body := phiBody) (index := rI) (limit := rN) (N := n) (T := 4) (w := w) P₁
+    (fun y hy => (hy.1 rN (by decide)).trans eN)
+    (fun y hy hlt => by
+      obtain ⟨hr, hp, hg, hm, hf⟩ := hy
+      have hlt' : y.regs rI < n := hlt
+      have := hpw (y.regs rI) (by omega)
+      refine WP.exists_execWithin ?_
+      wram_exec * [phiBody, hp]
+      obtain ⟨hm', hf'⟩ := prefix_write_step (e := fun k => 2 ^ k) hm hf rfl
+      refine ⟨⟨?_, by wram_simp; rw [pow_succ]; ring, by regs_frame, hm', hf'⟩, by wram_simp⟩
+      intro i hi
+      wram_simp (disch := refine ne_of_lt_val hi ?_; decide) [hr i hi])
+    (by rw [eI₀]; omega)
+    (by rw [eI₀]; exact ⟨fun _ _ => rfl, eP₀, eG₀, fun k hk => absurd hk (Nat.not_lt_zero _),
+      fun a _ => by rw [hm₀]⟩)
+  -- the parameter mask, start of the line loop
+  have := hpw n (by omega)
+  obtain ⟨y₂, he₂, hm₂, hr₂, hP₂, hG₂, hI₂, hA₂⟩ : ∃ y₂, ExecWithin w mid y₁ y₂ 4 ∧
+      y₂.mem = Function.update y₁.mem base (2 ^ n - 1) ∧
+      (∀ r : Fin 24, r.val < 13 → y₂.regs r = y₁.regs r) ∧ y₂.regs rP = 2 ^ n ∧
+      y₂.regs rG = 0 ∧ y₂.regs rI = 0 ∧ y₂.regs rA = 3 := by
+    refine WP.exists_execWithin ?_
+    wram_exec * [mid, hP₁]
+    refine ⟨by wram_simp, fun i hi => ?_, by regs_frame, by regs_frame, by wram_simp, by wram_simp⟩
+    wram_simp (disch := refine ne_of_lt_val hi ?_; decide)
+  -- memory before the line loop
+  have hm₁in : ∀ a, a < base → y₂.mem a = m₀ a := fun a ha => by
+    rw [hm₂, Function.update_of_ne (by omega), hf₁ a (by omega)]
+  have hm₁z : ∀ a, base < a → a < phi → y₂.mem a = 0 := fun a h1 h2 => by
+    rw [hm₂, Function.update_of_ne (by omega), hf₁ a (by omega)]
+    exact hi0 a (by omega)
+  -- the line loop
+  let Q (k : ℕ) (y : Data 24) : Prop :=
+    (∀ r : Fin 24, r.val < 13 → y.regs r = y₀.regs r) ∧ y.regs rA = 3 + 3 * k ∧
+      y.regs rP = 2 ^ (n + k) ∧ y.regs rG = gmask C k ∧
+      (∀ j < k, y.mem (top + j) = ((outs C).getD j ⟨0, none⟩).lit) ∧
+      (∀ j < k, ∀ c < 3, y.mem (row + 3 * (n + j) + c) =
+        rowField ((outs C).getD j ⟨0, none⟩).row c) ∧
+      ∀ a, ¬(top ≤ a ∧ a < top + k) → ¬(row + 3 * n ≤ a ∧ a < row + 3 * (n + k)) →
+        y.mem a = y₂.mem a
+  obtain ⟨y₃, he₃, ⟨hr₃, hA₃, hP₃, hG₃, hlit₃, hrow₃, hf₃⟩, hI₃⟩ := ExecWithin.loop_count
+    (body := lineBody) (index := rI) (limit := rS) (N := s) (T := 71) (w := w) Q
+    (fun y hy => (hy.1 rS (by decide)).trans eS)
+    (fun y hy hlt => by
+      obtain ⟨hr, hA, hp, hg, hlit, hrw, hf⟩ := hy
+      set k := y.regs rI with hk
+      have hks : k < s := hlt
+      have hin : ∀ a, a < base → y.mem a = m₀ a := fun a ha => by
+        rw [hf a (by omega) (by omega), hm₁in a ha]
+      have hNy : y.regs rN = n := by regs_frame
+      have hRy : y.regs rRow = row := by regs_frame
+      have hLy : y.regs rLit = top := by regs_frame
+      have hgm := gmask_add C k
+      have hpk := hpw (n + k) (by omega)
+      obtain ⟨t₀, t₁, t₂⟩ := hitr k hks
+      have hL (j) (hj : j < k) :
+          y.mem (j + top) = (((outs C).take k).map DecodedLine.lit).getD j 0 := by
+        rw [Nat.add_comm, hlit j hj, getD_take_outs C hj]
+      have hLb (j) (hj : j < k) : (((outs C).take k).map DecodedLine.lit).getD j 0 + 1 ≤ W := by
+        rw [getD_take_outs C hj]
+        have := code_lt C (show j < C.size by omega)
+        change _ < 2 * (n + s) + 4 at this
+        omega
+      have hzero (c) (hc : c < 3) : y.mem (y.regs rRow + 3 * (y.regs rN + y.regs rI) + c) = 0 := by
+        rw [hRy, hNy, ← hk, hf _ (by omega) (by omega), hm₁z _ (by omega) (by omega)]
+      refine WP.exists_execWithin ?_
+      wram_call (exec_lineBody (L := ((outs C).take k).map DecodedLine.lit)
+          (tr := (progWords C.program).getD k ⟨0, 0, 0⟩) (W := W))
+        [show y.mem (3 + 3 * k) = _ from (hin _ (by omega)).trans t₀,
+          show y.mem (3 + 3 * k + 1) = _ from (hin _ (by omega)).trans t₁,
+          show y.mem (3 + 3 * k + 1 + 1) = _ from
+            (hin _ (by omega)).trans (by simpa only [Nat.add_assoc] using t₂),
+          hok k hks, hL, hLb, hzero] with z ⟨rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩
+      have hlo : lineOut n k (((outs C).take k).map DecodedLine.lit)
+          ((progWords C.program).getD k ⟨0, 0, 0⟩) = (outs C).getD k ⟨0, none⟩ :=
+        (getD_decodeLines _ (by rw [htl]; exact hks)).symm
+      simp only [hNy, hLy, hRy, ← hk, hlo] at Gz litz rowz fz
+      refine ⟨by omega, ⟨fun r hr' => (rz r hr').trans (hr r hr'), by rw [Az, hA]; ring,
+        by rw [Pz, hp, ← Nat.add_assoc, pow_succ]; ring,
+        by rw [Gz, hg, hp, gmask, gmask, Finset.sum_range_succ], fun j hj => ?_,
+        fun j hj c hc => ?_, fun a ha1 ha2 => ?_⟩, Iz⟩
+      · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
+        · rw [fz _ (by omega) (by omega)]; exact hlit j hj
+        · exact litz
+      · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
+        · rw [fz _ (by omega) (by omega)]; exact hrw j hj c hc
+        · exact rowz c hc
+      · rw [fz a (by omega) (by omega)]
+        exact hf a (by omega) (by omega))
+    (by rw [hI₂]; omega)
+    (by
+      rw [hI₂]
+      refine ⟨fun r hr => (hr₂ r hr).trans (hr₁ r hr), by rw [hA₂], by rw [hP₂, Nat.add_zero], by
+        rw [hG₂]; rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
+        fun j hj => absurd hj (Nat.not_lt_zero _), fun _ _ _ => rfl⟩)
+  -- the output literal and the gate mask
+  have hin₃ : ∀ a, a < base → y₃.mem a = m₀ a := fun a ha => by
+    rw [hf₃ a (by omega) (by omega), hm₁in a ha]
   have hwo := Wire.toNat_lt (C.outputs 0)
-  refine WP.exists_execWithin ?_
-  unfold initCode
-  refine wp_initSetupPhiMid C hw fun y₂ hR₂ hP₂ hG₂ hI₂ hA₂ hbase₂ hphi₂ hin₂ hz₂ hout₂ => ?_
-  wram_call (exec_initLineLoop C hw y₂ hR₂ hP₂ hG₂ hI₂ hA₂ hin₂ hz₂)
-    with y₃ ⟨hR₃, hA₃, hG₃, hlit₃, hrow₃, hf₃⟩
-  have hout_in : y₃.mem (3 + 3 * C.size) = (C.outputs 0).toNat :=
-    (hf₃ _ (by omega) (by omega)).trans ((hin₂ _ (by omega)).trans hiout)
+  have hn₃ : y₃.regs rN = n := by regs_frame
+  have hl₃ : y₃.regs rLit = top := by regs_frame
   have hlookup (hge : n ≤ (C.outputs 0).toNat) :
-      y₃.mem ((C.outputs 0).toNat - n + initTop C) =
+      y₃.mem ((C.outputs 0).toNat - n + top) =
         ((outs C).map DecodedLine.lit).getD ((C.outputs 0).toNat - n) 0 := by
     rw [Nat.add_comm, hlit₃ _ (by omega)]
     exact (List.getD_map (l := outs C) (d := ⟨0, none⟩) DecodedLine.lit).symm
-  wram_exec * [final₁, hA₃, hout_in]
-  wram_call (exec_litX0 (L := (outs C).map DecodedLine.lit) (W := 2 ^ w - 1))
-      [hR₃.eN, hR₃.eFour, hR₃.eLit] with y₅ ⟨hm₅, hr₅, hX₅⟩
-  · have hout : y₅.regs rX0 = litCode (initialState C).out := by
-      rw [hX₅]
-      wram_simp * [hR₃.eN, out_eq]
-    wram_exec * [final₂, hout, hR₃.eBase, hR₃.eTwo, hR₃.eThree, hG₃]
-    have hkeep (a : ℕ) (h2 : a ≠ initBase C + 2) (h3 : a ≠ initBase C + 3) :
-        ((((y₅.set rV (initBase C + 3)).write (initBase C + 3)
-          (litCode (initialState C).out)).set rV (initBase C + 2)).write (initBase C + 2)
-          (gmask C C.size)).mem a = y₃.mem a := by mem_frame
-    refine ⟨by simp only [initTime]; omega,
-      stored_initialPacked_of_mem C
-        (by rw [hkeep _ (by omega) (by omega), hf₃ _ (by omega) (by omega), hbase₂])
-        (by wram_simp) (by wram_simp)
-        (fun j hj c hc => (hkeep _ (by omega) (by omega)).trans (hrow₃ j hj c hc))
-        (fun i hi => by
-          rw [hkeep _ (by omega) (by omega), hf₃ _ (by omega) (by omega), hphi₂ i hi])
-        (fun a ⟨h1, h2, h3, h4, h5⟩ => by rw [hkeep a h2 h3, hf₃ a (by omega) h5, hz₂ a h1 h4]),
-      fun a ha => by
-        dsimp only [layout] at ha
-        rw [hkeep a (by omega) (by omega), hf₃ a (by omega) (by omega),
-          hout₂ a (by omega)]⟩
-  · wram_simp * [hR₃.eN, hR₃.eLit]
-    exact hlookup
+  obtain ⟨y₆, hefinal, hmem₂, hmem₃, hmemo⟩ : ∃ z, ExecWithin w
+      (.seq final₁ (.seq litX0 final₂)) y₃ z 11 ∧ z.mem (base + 2) = gmask C s ∧
+      z.mem (base + 3) = litCode (initialState C).out ∧
+      ∀ a, a ≠ base + 2 → a ≠ base + 3 → z.mem a = y₃.mem a := by
+    -- Later register and memory reads start from the completed line scan.
+    clear! y₁ y₂
+    refine WP.exists_execWithin ?_
+    wram_exec * [final₁, (hin₃ _ (show 3 + 3 * s < base by omega)).trans hiout]
+    wram_call (exec_litX0 (L := (outs C).map DecodedLine.lit) (W := W))
+      with y₅ ⟨hm₅, hr₅, hX₅⟩
+    · have hout : y₅.regs rX0 = litCode (initialState C).out := by
+        rw [hX₅]; wram_simp * [out_eq]
+      wram_exec * [final₂, hout]
+      exact ⟨by wram_simp, by wram_simp, by mem_frame⟩
+    · wram_simp *
+      exact hlookup
+  refine ⟨y₆, (he₀.seq (he₁.seq (he₂.seq (he₃.seq hefinal)))).mono ?_, ?_⟩
+  · rw [eI₀, hI₂]; simp only [initTime, Nat.sub_zero]; omega
+  -- The remaining memory and frame goals are independent of widths and setup registers.
+  clear! w y₀
+  have hrest₀ : y₃.mem base = 2 ^ n - 1 := by
+    rw [hf₃ base (by omega) (by omega), hm₂, Function.update_self]
+  have hrestz : ∀ a, base < a → a < phi → ¬(row + 3 * n ≤ a ∧ a < row + 3 * (n + s)) →
+      y₃.mem a = 0 := fun a h1 h2 h3 => by
+    rw [hf₃ a (by omega) h3, hm₁z _ h1 h2]
+  have hkeep (a) (ha : base + 4 ≤ a) : y₆.mem a = y₃.mem a := hmemo a (by omega) (by omega)
+  constructor
+  · refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
+      (fun k hk => absurd hk (by simp [initialPacked]))
+    · change y₆.mem base = maskOf (Finset.range n)
+      rw [hmemo base (by omega) (by omega), hrest₀, maskOf_range]
+    · change y₆.mem (base + 1) = 0
+      rw [hmemo (base + 1) (by omega) (by omega), hrestz _ (by omega) (by omega) (by omega)]
+    · change y₆.mem (base + 2) = maskOf (initialState C).gates
+      rw [hmem₂, maskOf_gates]; rfl
+    · exact hmem₃
+    · change y₆.mem (base + 4) = 0
+      rw [hkeep _ le_rfl, hrestz _ (by omega) (by omega) (by omega)]
+    · have hJN : J < n + s := by simpa [initialPacked, nameBound] using hJ
+      have hrowJ : (initialPacked C).gateRows.getD J ⟨0, 0, 0⟩ =
+          if J ∈ (initialState C).gates then rowOf ((initialState C).gate J) else ⟨0, 0, 0⟩ := by
+        rw [List.getD_eq_getElem _ _ hJ]; simp [initialPacked]
+      have hcell (c) : y₆.mem ((layout C).rowAddr J c) = y₃.mem (row + 3 * J + c) := by
+        have haddr : (layout C).rowAddr J c = row + 3 * J + c := by
+          simp only [Layout.rowAddr, layout]; omega
+        rw [haddr]
+        exact hkeep _ (by omega)
+      simp only [hcell, hrowJ]
+      rcases Nat.lt_or_ge J n with hJn | hJn
+      · have hJg : J ∉ (initialState C).gates := fun h => by
+          have := mem_gates_ofCircuitBinary h; omega
+        simp only [hJg, ↓reduceIte]
+        exact ⟨hrestz _ (by omega) (by omega) (by omega), hrestz _ (by omega) (by omega)
+          (by omega), hrestz _ (by omega) (by omega) (by omega)⟩
+      · obtain ⟨j, rfl⟩ : ∃ j, J = n + j := ⟨J - n, by omega⟩
+        have hj : j < s := by omega
+        obtain ⟨h0, h1, h2⟩ := rowField_getD ((outs C).getD j ⟨0, none⟩).row
+        rw [hrow₃ j hj 0 (by decide), hrow₃ j hj 1 (by decide), hrow₃ j hj 2 (by decide), h0, h1,
+          h2, getD_outs C hj]
+        split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+    · have heE : e < 5 * n + 7 * s := by simpa [initialPacked, eqnBound] using he
+      have : (layout C).eqnAddr e = row + 3 * (n + s) + e := by
+        simp only [Layout.eqnAddr, layout, nameBound]; omega
+      rw [this, hkeep _ (by omega), hrestz _ (by omega) (by omega) (by omega)]
+      simp [initialPacked]
+    · have hin : i < n := by simpa [initialPacked] using hi
+      have : (layout C).phiAddr i = phi + i := by
+        simp only [Layout.phiAddr, layout, nameBound, eqnBound]; omega
+      rw [this, hkeep _ (by omega), hf₃ _ (by omega) (by omega), hm₂,
+        Function.update_of_ne (by omega), hphi₁ i hin, List.getD_eq_getElem _ _ hi]
+      simp [initialPacked]
+  · intro a ha
+    have hb : (layout C).base = base := rfl
+    have he : workEnd C = top + s := by rw [workEnd_eq]; omega
+    rw [hb, he] at ha
+    rw [hmemo a (by omega) (by omega), hf₃ a (by omega) (by omega), hm₂,
+      Function.update_of_ne (by omega), hf₁ a (by omega)]
 
 end Cslib.Algorithms.WordRAM.Refuter4n
