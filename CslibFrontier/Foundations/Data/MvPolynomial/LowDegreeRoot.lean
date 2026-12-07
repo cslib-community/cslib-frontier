@@ -1,20 +1,24 @@
 /-
 Copyright (c) 2026 Aviv Bar Natan. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Aviv Bar Natan
+Authors: Aviv Bar Natan, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
+public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import CslibFrontier.Foundations.Data.MvPolynomial.TruncateTotalDegree
+public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.RingTheory.MvPolynomial.Ideal
 import Mathlib.Algebra.MvPolynomial.Funext
+import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
+import Mathlib.Algebra.Polynomial.Roots
 
 /-!
 # A closed formula for the low-degree part of a root
@@ -50,6 +54,12 @@ small formula of constant depth has a small formula of constant depth.
 * `MvPolynomial.truncateTotalDegree_root_eq`: the formula for a simple root at the origin.
 * `MvPolynomial.exists_shift_eq_truncate_sum_of_root`: the formula for any root of a nonzero
   polynomial, after differentiating in `y` and shifting.
+* `MvPolynomial.totalDegree_root_le`: a polynomial root in the last variable of a nonzero
+  polynomial has total degree at most that of the polynomial.
+* `MvPolynomial.sum_homogeneousComponent_eq_sum_lagrange_scale`,
+  `MvPolynomial.lastVariableEquiv_shift`,
+  `MvPolynomial.lastVariableEquiv_factorial_smul_coeff_of_addLast`: algebraic identities shared by
+  formula and circuit root interpolation.
 
 ## References
 
@@ -196,5 +206,166 @@ theorem exists_shift_eq_truncate_sum_of_root [CharZero F]
     ((totalDegree_C α).trans_le (Nat.zero_le D))
   rw [← truncateTotalDegree_root_eq hf₁0 hQroot hder D, truncateTotalDegree_eq_self hdeg, hf₁,
     add_sub_cancel]
+
+/-! ### Degree bound and interpolation identities for roots -/
+
+/-- The homogeneous components of degree at most `D` sum to the truncation to total degree `D`. -/
+theorem sum_homogeneousComponent_eq_truncateTotalDegree (D : ℕ) (p : MvPolynomial σ F) :
+    ∑ k ∈ range (D + 1), homogeneousComponent k p = truncateTotalDegree D p := by
+  ext d
+  simp [coeff_homogeneousComponent, coeff_truncateTotalDegree]
+
+/-- Scaling the variables by `c` multiplies the homogeneous component of degree `k` by `c ^ k`. -/
+private theorem aeval_C_mul_X_eq_sum {n r : ℕ} {p : MvPolynomial (Fin n) F}
+    (hr : p.totalDegree ≤ r) (c : F) :
+    aeval (fun i : Fin n => C c * X i) p =
+      ∑ k ∈ range (r + 1), C c ^ k * homogeneousComponent k p := by
+  calc aeval (fun i : Fin n => C c * X i) p
+      = ∑ s ∈ p.support, C c ^ s.degree * monomial s (p.coeff s) := by
+        conv_lhs => rw [← p.support_sum_monomial_coeff, map_sum]
+        refine sum_congr rfl fun s _ => ?_
+        rw [aeval_monomial, algebraMap_eq, monomial_eq, Finsupp.prod, Finsupp.prod]
+        simp only [mul_pow, prod_mul_distrib, prod_pow_eq_pow_sum, Finsupp.degree_apply]
+        ring
+    _ = ∑ k ∈ range (r + 1), C c ^ k * homogeneousComponent k p := by
+        rw [← sum_fiberwise_of_maps_to
+          (fun s hs => mem_range_succ_iff.2 ((le_totalDegree hs).trans hr))]
+        refine sum_congr rfl fun k _ => ?_
+        rw [homogeneousComponent_apply, mul_sum]
+        exact sum_congr rfl fun s hs => by rw [(mem_filter.1 hs).2]
+
+/-- In characteristic zero, the sum of the homogeneous components of degree at most `d` of a
+polynomial `p` of total degree at most `r` is a Lagrange linear combination of `p` with its
+variables scaled by `0, 1, …, r`. -/
+theorem sum_homogeneousComponent_eq_sum_lagrange_scale [CharZero F] {n r : ℕ}
+    {p : MvPolynomial (Fin n) F} (hr : p.totalDegree ≤ r) (d : ℕ) :
+    ∑ k ∈ range (d + 1), homogeneousComponent k p =
+      ∑ j ∈ range (r + 1),
+        (∑ i ∈ range (d + 1),
+          (Lagrange.basis (range (r + 1)) (fun j : ℕ => (j : F)) j).coeff i) •
+          aeval (fun i : Fin n => C (j : F) * X i) p := by
+  let Q : Polynomial (MvPolynomial (Fin n) F) :=
+    ∑ k ∈ range (r + 1), Polynomial.C (homogeneousComponent k p) * Polynomial.X ^ k
+  have hQdeg : Q.natDegree < #(range (r + 1)) :=
+    (card_range (r + 1)).symm ▸ Nat.lt_succ_of_le (Polynomial.natDegree_sum_le_of_forall_le _ _
+      fun _ hk => (Polynomial.natDegree_C_mul_X_pow_le _ _).trans (mem_range_succ_iff.1 hk))
+  have hQcoeff (k : ℕ) : Q.coeff k = homogeneousComponent k p := by
+    simp only [Q, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow,
+      mul_ite, mul_one, mul_zero, sum_ite_eq, mem_range]
+    split_ifs with h
+    exacts [rfl, (homogeneousComponent_eq_zero _ _ (by omega)).symm]
+  have hQeval (c : F) : Q.eval (C c) = aeval (fun i : Fin n => C c * X i) p := by
+    rw [aeval_C_mul_X_eq_sum hr, Polynomial.eval_finsetSum]
+    exact sum_congr rfl fun k _ => by
+      rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, mul_comm]
+  simp only [← hQcoeff, Lagrange.coeff_eq_sum_coeff_basis_smul_eval (v := fun j : ℕ => (j : F))
+    Nat.cast_injective.injOn hQdeg, algebraMap_eq, hQeval, smul_eq_C_mul]
+  rw [sum_comm]
+  refine sum_congr rfl fun j _ => ?_
+  rw [map_sum, sum_mul]
+
+/-- Shifting `x` by `x₀` and the last variable `y` by `α` shifts the univariate polynomial by
+`α` after shifting its coefficients by `x₀`. -/
+theorem lastVariableEquiv_shift {n : ℕ} (x₀ : Fin n → F) (α : F)
+    (p : MvPolynomial (Fin (n + 1)) F) :
+    lastVariableEquiv F n (shift (Fin.lastCases α x₀) p) =
+      Polynomial.taylor (C α) ((lastVariableEquiv F n p).map (shift x₀ : _ →ₐ[F] _).toRingHom) := by
+  have h : (lastVariableEquiv F n).toRingHom.comp
+      (shift (Fin.lastCases α x₀) : _ →ₐ[F] MvPolynomial (Fin (n + 1)) F).toRingHom =
+      (Polynomial.taylorAlgHom (C α)).toRingHom.comp ((Polynomial.mapRingHom
+        (shift x₀ : _ →ₐ[F] MvPolynomial (Fin n) F).toRingHom).comp
+        (lastVariableEquiv F n).toRingHom) :=
+    ringHom_ext (fun a => by simp) fun i => by
+      refine Fin.lastCases ?_ (fun k => ?_) i <;>
+        simp [lastVariableEquiv_X_last, lastVariableEquiv_X_castSucc, shift_X]
+  exact RingHom.congr_fun h p
+
+/-- Substituting `y + t` for the last variable `y` (with `t` a fresh last variable) and extracting
+`j!` times the coefficient of `t ^ j` computes the `j`-th derivative in `y`. -/
+theorem lastVariableEquiv_factorial_smul_coeff_of_addLast {n : ℕ}
+    {sub : Fin (n + 1) → MvPolynomial (Fin (n + 2)) F}
+    (hlast : sub (Fin.last n) = X (Fin.last n).castSucc + X (Fin.last (n + 1)))
+    (hcast : ∀ k : Fin n, sub k.castSucc = X k.castSucc.castSucc)
+    (j : ℕ) (p : MvPolynomial (Fin (n + 1)) F) :
+    lastVariableEquiv F n ((j.factorial : F) •
+      (lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
+      Polynomial.derivative^[j] (lastVariableEquiv F n p) := by
+  have hhom : (Polynomial.mapRingHom (lastVariableEquiv F n).toRingHom).comp
+      ((lastVariableEquiv F (n + 1)).toRingHom.comp
+        (aeval sub : MvPolynomial (Fin (n + 1)) F →ₐ[F] MvPolynomial (Fin (n + 2)) F).toRingHom) =
+      (Polynomial.taylorAlgHom (Polynomial.X :
+        Polynomial (MvPolynomial (Fin n) F))).toRingHom.comp
+        ((Polynomial.mapRingHom Polynomial.C).comp (lastVariableEquiv F n).toRingHom) :=
+    ringHom_ext (fun a => by simp) fun u => by
+      refine Fin.lastCases ?_ (fun k => ?_) u
+      · simp [hlast, lastVariableEquiv_X_last, lastVariableEquiv_X_castSucc, add_comm]
+      · simp [hcast k, lastVariableEquiv_X_castSucc]
+  have hj := congrArg (fun q => q.coeff j) (RingHom.congr_fun hhom p)
+  simp only [AlgHom.toRingHom_eq_coe, RingHom.coe_comp, Function.comp_apply, RingHom.coe_coe,
+    Polynomial.coe_mapRingHom, Polynomial.coeff_map, Polynomial.taylorAlgHom_apply,
+    Polynomial.taylor_coeff, Polynomial.hasseDeriv_map, Polynomial.eval_map,
+    Polynomial.eval₂_C_X] at hj
+  change lastVariableEquiv F n ((lastVariableEquiv F (n + 1) (aeval sub p)).coeff j) =
+    (Polynomial.hasseDeriv j) (lastVariableEquiv F n p) at hj
+  rw [smul_eq_C_mul, map_mul, lastVariableEquiv_C, hj, ← Polynomial.factorial_smul_hasseDeriv,
+    LinearMap.smul_apply, nsmul_eq_mul, map_natCast, map_natCast]
+
+/-- Multivariate specialization of `exists_shift_eq_truncate_sum_of_root` via
+`lastVariableEquiv`. -/
+theorem exists_shift_eq_truncate_sum_of_aeval_lastCases [CharZero F] {n : ℕ}
+    {Q : MvPolynomial (Fin (n + 1)) F} (hQ : Q ≠ 0) {f : MvPolynomial (Fin n) F}
+    (hroot : aeval (Fin.lastCases f X) Q = 0) :
+    ∃ (j : ℕ) (x₀ : Fin n → F),
+      constantCoeff ((Polynomial.taylor (C (eval x₀ f))
+        ((Polynomial.derivative^[j] (lastVariableEquiv F n Q)).map
+          (shift x₀ : _ →ₐ[F] _).toRingHom)).coeff 1) ≠ 0 ∧
+      ∀ D : ℕ, f.totalDegree ≤ D →
+        shift x₀ f = C (eval x₀ f) + truncateTotalDegree D (∑ m ∈ range (2 * (D + 1)),
+          ((m : F) + 1)⁻¹ • ((Polynomial.X - Polynomial.C (C (constantCoeff
+            ((Polynomial.taylor (C (eval x₀ f))
+              ((Polynomial.derivative^[j] (lastVariableEquiv F n Q)).map
+                (shift x₀ : _ →ₐ[F] _).toRingHom)).coeff 1))⁻¹) *
+            Polynomial.taylor (C (eval x₀ f))
+              ((Polynomial.derivative^[j] (lastVariableEquiv F n Q)).map
+                (shift x₀ : _ →ₐ[F] _).toRingHom)) ^ (m + 1)).coeff m) :=
+  exists_shift_eq_truncate_sum_of_root
+    (fun h => hQ ((lastVariableEquiv F n).injective (h.trans (map_zero _).symm)))
+    (by rwa [eval_lastVariableEquiv])
+
+/-- Over an integral domain `R`, a polynomial `g` that is a root of a nonzero polynomial `Q` in its
+last variable (`Q (x, g) = 0`) has total degree at most `Q.totalDegree`, since the monic linear
+factor `y - g (x)` divides `Q` in `R[x][y]`. -/
+theorem totalDegree_root_le {R : Type*} [CommRing R] [IsDomain R] {k : ℕ}
+    {Q : MvPolynomial (Fin (k + 1)) R} (hQ : Q ≠ 0)
+    {g : MvPolynomial (Fin k) R} (hroot : aeval (Fin.lastCases g X) Q = 0) :
+    g.totalDegree ≤ Q.totalDegree := by
+  have heval : (lastVariableEquiv R k Q).eval g = 0 := by rwa [eval_lastVariableEquiv]
+  obtain ⟨H, hH⟩ := Polynomial.dvd_iff_isRoot.mpr heval
+  set A : MvPolynomial (Fin (k + 1)) R := X (Fin.last k) - rename Fin.castSucc g
+  have hLA : lastVariableEquiv R k A = Polynomial.X - Polynomial.C g := by
+    have hren : (lastVariableEquiv R k).toRingHom.comp
+        (rename Fin.castSucc : MvPolynomial (Fin k) R →ₐ[R] _).toRingHom = Polynomial.C :=
+      ringHom_ext (fun a => by simp) fun i => by simp [lastVariableEquiv_X_castSucc]
+    rw [map_sub, lastVariableEquiv_X_last]
+    exact congrArg (Polynomial.X - ·) (RingHom.congr_fun hren g)
+  have hQeq : Q = A * (lastVariableEquiv R k).symm H := by
+    apply (lastVariableEquiv R k).injective
+    rw [map_mul, hLA, (lastVariableEquiv R k).apply_symm_apply, hH]
+  have hQ0' : A * (lastVariableEquiv R k).symm H ≠ 0 := hQeq ▸ hQ
+  have hdegQ : A.totalDegree ≤ Q.totalDegree := by
+    rw [hQeq, totalDegree_mul_of_isDomain (left_ne_zero_of_mul hQ0') (right_ne_zero_of_mul hQ0')]
+    exact Nat.le_add_right _ _
+  have hspec : aeval (Fin.lastCases (0 : MvPolynomial (Fin k) R) X) A = -g := by
+    simp only [A, map_sub, aeval_X, Fin.lastCases_last, aeval_rename, zero_sub]
+    have hfun : ((fun i => Fin.lastCases (0 : MvPolynomial (Fin k) R) X i) ∘ Fin.castSucc) = X :=
+      _root_.funext fun (i : Fin k) => by simp
+    rw [hfun, aeval_X_left_apply]
+  have hdegG : g.totalDegree ≤ A.totalDegree := by
+    rw [← totalDegree_neg, ← hspec]
+    refine totalDegree_aeval_le (fun u => ?_) A
+    refine Fin.lastCases ?_ (fun i => ?_) u
+    · simp
+    · simpa only [Fin.lastCases_castSucc] using (totalDegree_X i).le
+  exact hdegG.trans hdegQ
 
 end MvPolynomial

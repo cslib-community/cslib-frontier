@@ -27,8 +27,9 @@ wiring, with no gates.
 When the intermediate states are needed as well, the orbit prefix can be retained within the same
 budget: `Synthesis.orbit` makes every state `(c.eval I)^[j] (init x)` with `j ≤ t` available at
 cost `t * c.size`, sharing each state with every later construction (`Synthesis.stages`,
-`Synthesis.steps`). This uses one copy of `c` per transition, applied to wires that are already
-available.
+`Synthesis.steps`). `Synthesis.orbitGrid` first retains an orbit of one circuit and then an orbit
+of a second circuit from every retained state, using one circuit copy per edge of a spanning tree
+of the grid.
 
 The signature and the carrier are arbitrary. Sizes bound circuits; they do not certify the running
 time of any construction of them.
@@ -46,6 +47,8 @@ time of any construction of them.
   also with costs, at most `t` times that of one copy.
 * `Cslib.Circuits.Synthesis.steps`: a sequence of constructions adds its costs.
 * `Cslib.Circuits.Synthesis.orbit`: retain an orbit prefix with one circuit per transition.
+* `Cslib.Circuits.Synthesis.orbitGrid`: retain a rectangular grid of composed iterates, sharing
+  each orbit prefix.
 
 ## References
 
@@ -165,6 +168,34 @@ theorem orbit {s : Set ((Fin n → U) → U)} {m : ℕ} (c : Circuit σ m m)
       (fun i x => (c.eval I)^[j] (init x) i)
       fun i => Or.inr (subset_stages _ le_rfl ⟨i, rfl⟩)
     simpa only [Function.iterate_succ_apply'] using h
+
+/-- Retain the grid of `r` iterates of `c₀` from each of the first `t + 1` states of `c₁`.
+The initial `c₁` orbit is shared by all rows, and every row shares its own prefixes. The two
+circuits need not commute. -/
+theorem orbitGrid {s : Set ((Fin n → U) → U)} {m : ℕ} (c₀ c₁ : Circuit σ m m)
+    (init : (Fin n → U) → Fin m → U) (hinit : ∀ bit, (fun x => init x bit) ∈ s)
+    (r t : ℕ) :
+    Synthesis I s
+      (⋃ i : Fin (r + 1), ⋃ j : Fin (t + 1),
+        Set.range fun bit x => (c₀.eval I)^[i.val] ((c₁.eval I)^[j.val] (init x)) bit)
+      (t * c₁.size + (t + 1) * (r * c₀.size)) := by
+  let first := stages (fun j => Set.range fun bit x => (c₁.eval I)^[j] (init x) bit) t
+  let rows := fun j : Fin (t + 1) =>
+    stages (fun i => Set.range fun bit x =>
+      (c₀.eval I)^[i] ((c₁.eval I)^[j.val] (init x)) bit) r
+  have hfirst : Synthesis I s first (t * c₁.size) := orbit c₁ init hinit t
+  have hrows : Synthesis I (s ∪ first) (⋃ j, rows j) ((t + 1) * (r * c₀.size)) := by
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, Nat.nsmul_eq_mul] using
+      iUnion (I := I) (s := s ∪ first) rows (fun _ => r * c₀.size) fun j =>
+        orbit (I := I) (s := s ∪ first) c₀ (fun x => (c₁.eval I)^[j.val] (init x))
+          (fun bit => Or.inr (subset_stages
+            (fun k => Set.range fun b x => (c₁.eval I)^[k] (init x) b)
+            (Nat.le_of_lt_succ j.isLt) ⟨bit, rfl⟩)) r
+  refine (hfirst.trans hrows).mono Set.Subset.rfl ?_ le_rfl
+  intro f hf
+  obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hf
+  obtain ⟨j, hj⟩ := Set.mem_iUnion.mp hi
+  exact Set.mem_iUnion.mpr ⟨j, subset_stages _ (Nat.le_of_lt_succ i.isLt) hj⟩
 
 end Synthesis
 

@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Pebbling.Blocking
+public import Mathlib.Data.Fintype.Sigma
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Black pebbling of pyramids
@@ -184,5 +186,53 @@ theorem blackPebblingPrice_pyramid {h : ℕ} (v : PyramidVertex h) (hv : v.level
 theorem blackPebblingPrice_pyramid_top {h : ℕ} (hh : h ≠ 0) :
     blackPebblingPrice (pyramid h) (PyramidVertex.top h) = h + 2 :=
   blackPebblingPrice_pyramid _ hh
+
+/-- Decidable adjacency on `pyramid h`. -/
+instance PyramidVertex.instDecidableRelAdj (h : ℕ) : DecidableRel (pyramid h).Adj := fun u v =>
+  decidable_of_iff (v.level = u.level + 1 ∧ (u.pos = v.pos ∨ u.pos = v.pos + 1)) pyramid_adj.symm
+
+private def PyramidVertex.equivSigma (h : ℕ) :
+    PyramidVertex h ≃ Σ l : Fin (h + 1), Fin (h + 1 - l.val) where
+  toFun v :=
+    ⟨⟨v.level, by have := v.le; omega⟩,
+     ⟨v.pos, by change v.pos < h + 1 - v.level; have := v.le; omega⟩⟩
+  invFun p := ⟨p.1.val, p.2.val, by have := p.2.isLt; omega⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- `PyramidVertex h` is finite, with cardinality `(h + 1) * (h + 2) / 2`. -/
+instance PyramidVertex.instFintype (h : ℕ) : Fintype (PyramidVertex h) :=
+  Fintype.ofEquiv (Σ l : Fin (h + 1), Fin (h + 1 - l.val))
+    { toFun := fun p => ⟨p.1.val, p.2.val, by have := p.2.isLt; omega⟩
+      invFun := fun v =>
+        ⟨⟨v.level, by have := v.le; omega⟩,
+         ⟨v.pos, by change v.pos < h + 1 - v.level; have := v.le; omega⟩⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+
+private theorem sum_range_sub_eq_tri : ∀ h : ℕ,
+    ∑ l ∈ Finset.range (h + 1), (h + 1 - l) = (h + 1) * (h + 2) / 2
+  | 0 => by simp
+  | h + 1 => by
+    rw [Finset.sum_range_succ' (f := fun l => h + 2 - l) (h + 1)]
+    have hsub : ∀ l ∈ Finset.range (h + 1), h + 2 - (l + 1) = h + 1 - l := fun _ _ => by omega
+    rw [Finset.sum_congr rfl hsub, sum_range_sub_eq_tri h, Nat.sub_zero]
+    obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (h + 1)
+    have hm' : (h + 1) * (h + 2) = 2 * m := by
+      rw [show h + 2 = h + 1 + 1 by omega, hm, Nat.two_mul]
+    have hnum : (h + 2) * (h + 3) = 2 * (m + (h + 2)) := by
+      have : (h + 2) * (h + 3) = (h + 1) * (h + 2) + 2 * (h + 2) := by
+        simp only [Nat.mul_add, Nat.add_mul]
+        omega
+      omega
+    rw [hm', hnum, Nat.mul_div_cancel_left _ (by decide), Nat.mul_div_cancel_left _ (by decide)]
+
+/-- Exact vertex count of the pyramid `Π_h`: `|V(Π_h)| = (h + 1) * (h + 2) / 2`. -/
+theorem PyramidVertex.card (h : ℕ) :
+    Fintype.card (PyramidVertex h) = (h + 1) * (h + 2) / 2 := by
+  rw [Fintype.card_congr (PyramidVertex.equivSigma h), Fintype.card_sigma]
+  simp only [Fintype.card_fin]
+  rw [Fin.sum_univ_eq_sum_range (fun l => h + 1 - l) (h + 1)]
+  exact sum_range_sub_eq_tri h
 
 end Cslib.Pebbling
