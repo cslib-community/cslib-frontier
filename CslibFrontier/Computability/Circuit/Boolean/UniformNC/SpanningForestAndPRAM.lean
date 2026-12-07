@@ -159,8 +159,10 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
   any static-write synchronous `CREW` schedule under reachable-state non-overflow
   (`CREWScheduleFits`).
 * `Cslib.Circuits.Boolean.ParallelMSF.crewRunMem_pointerJump_eq_iterate`,
-  `Cslib.Circuits.Boolean.ParallelMSF.pointerJump_converges_in_log_rounds`: `2^R`-doubling and
-  `O(log n)`-round rooted-forest flattening of parallel pointer-jumping [ChongHanLam2001].
+  `Cslib.Circuits.Boolean.ParallelMSF.pointerJump_converges_in_log_rounds`: intermediate
+  `2^R`-doubling and `O(log n)`-round rooted-forest flattening step by parallel pointer-jumping
+  (after [ChongHanLam2001]; does not prove Chong–Han–Lam's `O(log n)`-time `EREW` PRAM MST
+  algorithm, which remains open).
 * `Cslib.Circuits.Boolean.ParallelMSF.mem_LUniformNC_succ_of_uniformBoolCREWFamily`:
   write-resolution OR-tree compilation of `O((log₂ n)^k)`-stage `L`-uniform static-addressing
   1-bit Boolean `CREW` schedules into `LogspaceUniformNC (k + 1)` (after [StockmeyerVishkin1984]
@@ -3573,10 +3575,11 @@ theorem crewRunMem_pointerJump_eq_iterate {n R : ℕ}
   have := hfold (List.finRange R) mem hdom v.val v.isLt
   simpa only [crewRunMem, pointerJumpSchedule, List.length_finRange] using this
 
-/-- **`O(log n)`-round rooted-forest flattening by parallel pointer-jumping** [ChongHanLam2001]:
-if every vertex in `[0, n)` reaches a root (`mem r = r`) within `n` parent steps, then
-`Nat.size n` rounds of `CREW` pointer-jumping map every vertex to its root with work
-`n * Nat.size n`. -/
+/-- **Intermediate `O(log n)`-round rooted-forest flattening step by parallel pointer-jumping**
+(a standard PRAM forest-contraction subroutine, after [ChongHanLam2001]; does not prove
+Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm, which remains open): if every
+vertex in `[0, n)` reaches a root (`mem r = r`) within `n` parent steps, then `Nat.size n` rounds
+of `CREW` pointer-jumping map every vertex to its root with work `n * Nat.size n`. -/
 theorem pointerJump_converges_in_log_rounds {n : ℕ}
     (mem : ℕ → ℕ) (hdom : ∀ v < n, mem v < n)
     (hroot : ∀ v < n, ∃ k ≤ n, mem (mem^[k] v) = mem^[k] v) :

@@ -232,8 +232,10 @@ Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.l
 
 Eric Allender and Mitsunori Ogihara.
 "Relationships among PL, #L, and the Determinant."
-*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
-Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here).
+*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`).
+DOI: [10.1051/ita/1996300100011](https://doi.org/10.1051/ita/1996300100011).
+Inspected official NUMDAM PDF https://www.numdam.org/item/ITA_1996__30_1_1_0.pdf (SHA-256 `087687af0e0856d8a65ebc26bc65c02d785a6c9f5cc749cd0fb07b1035d5e3b4`) on 2026-12-07 UTC for §1 Theorem 1 (printed p. 2, PDF p. 3: `GapL` equals logspace many-one reducibility to integer determinant) and §5 Theorem 14 and accompanying remark (printed p. 12, PDF p. 13: singular integer matrices are `C=L`-complete under logspace many-one reductions and `NL ⊆ C=L` via `NL = coNL`).
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here), and by [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `integer-determinant-singularity-nl-hard`) for the `NL`-hardness half (`STCONᶜ ≤_L intMatDetZero` and `A ∈ NL → A ≤_L intMatDetZero`).
 
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
@@ -772,8 +774,8 @@ Paul W. Beame, Stephen A. Cook and H. James Hoover.
 "Log Depth Circuits for Division and Related Problems."
 *SIAM Journal on Computing* 15(4), 994–1003, 1986 (bibliography key `BeameCookHoover1986`).
 DOI: [10.1137/0215070](https://doi.org/10.1137/0215070).
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) for constant-depth Chinese-remainder iterated multiplication and reciprocal modular reduction in `TC⁰`.
+Inspected author copy https://homes.cs.washington.edu/~beame/papers/division.pdf (SHA-256 `ea9036f748229d44ffa54844d0dd3c6b6d39f94f71410cbdfe0e15a01cf31a06`) on 2026-12-07 UTC for §4 Theorem 4.2 (pp. 996–997, discrete-log iterated product modulo small prime powers), §5 Lemma 5.1 and Theorems 5.2–5.3 (pp. 997–999, Chinese remaindering and CRT iterated product), and §8 Theorem 8.1 steps (e), (5)–(6) and Theorem 8.2 (p. 1001, precomputed-reciprocal modular reduction and iterated product).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-iterated-multiplication` and `tc0-fixed-modulus-subset-product`) alongside [reiftate1992](#reiftate1992) for nonuniform constant-depth threshold circuits for Chinese-remainder iterated multiplication and reciprocal modular reduction in `TC⁰`.
 
 <a id="beameriis1998"></a>
 ## beameriis1998
@@ -913,6 +915,16 @@ Stuart J. Berkowitz.
 Technical Report, Department of Computer Science, University of Toronto, 1982 (bibliography key `Berkowitz1982`).
 Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the technical report in this pass.
 Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) for zero-negation slice inverters (`berkowitz_slice_inverter`).
+
+<a id="berkowitz1984"></a>
+## berkowitz1984
+
+Stuart J. Berkowitz.
+"On Computing the Determinant in Small Parallel Time Using a Small Number of Processors."
+*Information Processing Letters* 18(3), 147–150, 30 March 1984 (bibliography key `Berkowitz1984`).
+DOI: [10.1016/0020-0190(84)90018-8](https://doi.org/10.1016/0020-0190(84)90018-8).
+Inspected published PDF scan https://cs.uwaterloo.ca/~r5olivei/courses/2021-winter-cs487/berkowitz-paper.pdf (SHA-256 `c7522d07fbbc3b350f48f5e2613d639e1d6cb2b66c21f2c359321176384739e0`) on 2026-12-07 UTC for the Abstract (p. 147) and §3 Claims 1–2, equation (*), and Theorem 5 (pp. 148–150: lower-triangular Toeplitz product `(p_0, ..., p_n)^T = ∏ C_i`, logspace-uniform `O(log² n)`-depth determinant over an arbitrary commutative ring with unity).
+Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) for the algebraic Toeplitz identity over arbitrary `[CommRing K]` and `L`-uniform `NC²` Boolean circuits for the six integer determinant decision languages.
 
 <a id="bermangaray1989"></a>
 ## bermangaray1989
@@ -1236,6 +1248,16 @@ Allan Borodin.
 *Computational Complexity and the Existence of Complexity Gaps*.
 Journal of the ACM 19(1), 158–174, 1972. https://doi.org/10.1145/321679.321691 . Bibliographic metadata checked on 2026-11-07; the manual attributes only the gap theorem and the almost-everywhere class convention to this paper.
 
+<a id="borodin1977"></a>
+## borodin1977
+
+Allan Borodin.
+"On Relating Time and Space to Size and Depth."
+*SIAM Journal on Computing* 6(4), 733–744, December 1977 (bibliography key `Borodin1977`).
+DOI: [10.1137/0206054](https://doi.org/10.1137/0206054).
+Inspected author copy http://www.cs.toronto.edu/~bor/Papers/relating-time-space-size-depth.pdf (SHA-256 `aa959119ea1243a37c05f321d1ab733b4ddca9078ce098c1723af0642429a525`) on 2026-12-07 UTC for §2 Theorem 2 and Remark (pp. 734–735: nondeterministic `S(n)`-space machines have uniform `O(S(n)²)`-depth circuits) and §3 Lemma 1 and Theorem 4 (p. 738: uniform depth-`S(n)` circuits lie in `DSPACE(S(n))`).
+Cited in [BerkowitzDeterminant.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/BerkowitzDeterminant.lean) (registered as `berkowitz-determinant-logspace-uniform-nc2`) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`).
+
 <a id="borodinelyaniv98"></a>
 ## borodinelyaniv98
 
@@ -1353,6 +1375,15 @@ L. M. Brégman.
 Bibliographic data from secondary sources; the paper was not inspected.
 The manual credits it only with the statement of the bound `per A ≤ ∏ i, (r i)! ^ (1 / r i)` for 0/1 matrices.
 
+<a id="brent1974"></a>
+## brent1974
+
+Richard P. Brent.
+"The Parallel Evaluation of General Arithmetic Expressions."
+*Journal of the ACM* 21(2), 201–206, April 1974 (bibliography key `Brent1974`).
+Inspected author copy https://maths-people.anu.edu.au/~brent/pd/rpb022.pdf (SHA-256 `17548bc480968bc0255562d73e33590df7d92a431e9219074d90c2ec44744756`) on 2026-12-07 UTC for §4 Lemma 2 (p. 204: a computation of time `t` and `q` unit-time operations can be executed in time `t + (q - t) / p` on `p` processors).
+Cited in [Brent.lean](../CslibFrontier/Algorithms/Lean/Scheduling/Brent.lean) and [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `brent-crew-work-span-scheduling`).
+
 <a id="brier50"></a>
 ## brier50
 
@@ -1469,7 +1500,7 @@ Samuel R. Buss.
 *Proceedings of the 19th Annual ACM Symposium on Theory of Computing (STOC 1987)*, 123–131, ACM, 1987 (bibliography key `Buss1987Formula`).
 DOI: [10.1145/28395.28409](https://doi.org/10.1145/28395.28409).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) for Boolean formula evaluation and balancing.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
 
 <a id="buss1993"></a>
 ## buss1993
@@ -1478,7 +1509,7 @@ Samuel R. Buss.
 "Algorithms for Boolean formula evaluation and for tree-contraction."
 In *Arithmetic, Proof Theory, and Computational Complexity* (Peter Clote and Jan Krajíček, eds.), Oxford Logic Guides 23, 95–115, Oxford University Press, 1993 (bibliography key `Buss1993`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) for Boolean formula evaluation and heavy-path tree contraction.
+Cited in [FormulaBalance.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/FormulaBalance.lean) as context for the intermediate combinatorial/flat-specification step (no `ALOGTIME` or `NC¹` circuit bound is proved there).
 
 <a id="busspitassi1998"></a>
 ## busspitassi1998
@@ -1848,7 +1879,7 @@ Ka Wong Chong, Yijie Han and Tak Wah Lam.
 *Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
 DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) for `O(log n)`-round parallel pointer-jumping forest flattening.
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="christensensinclair1987"></a>
 ## christensensinclair1987
@@ -4702,6 +4733,15 @@ Nikolai Krivulin.
 *Complete Solution of a Constrained Tropical Optimization Problem with Application to Location Analysis*.
 RAMiCS 2014, LNCS 8428, pp. 362–378. https://doi.org/10.1007/978-3-319-06251-8_22 . Equation (4), p. 367, and Corollary 4.5, p. 371, were checked in the published proceedings at https://www.cs.cornell.edu/courses/cs6861/2024sp/Papers/ramics14.pdf . Setting both input vectors equal gives the finite-dimensional antecedent of the repair-radius formula; `BoundedPotential/Repair.lean` instead proves its statements using real path suprema on arbitrary types.
 
+<a id="kruskal1956"></a>
+## kruskal1956
+
+Joseph B. Kruskal, Jr. "On the Shortest Spanning Subtree of a Graph and the Traveling Salesman Problem."
+*Proceedings of the American Mathematical Society* 7(1), 48–50, February 1956 (bibliography key `Kruskal1956`).
+DOI: [10.1090/S0002-9939-1956-0078686-7](https://doi.org/10.1090/S0002-9939-1956-0078686-7).
+Inspected JSTOR PDF scan https://www.cmat.edu.uy/~marclan/TAG/Sellanes/Kruskal.pdf (SHA-256 `2f6272b08ac5e6466a7fdd2a513a992564408103d26cdcbc1388ee04238aedc7`) on 2026-12-07 UTC for Construction A and the Main Theorem (pp. 48–50, PDF pp. 2–4: uniqueness and optimality of the greedy minimum spanning tree on connected graphs with distinct positive edge lengths).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf`) alongside [nisantashma1995](#nisantashma1995) for the cycle-property threshold characterization of the canonical tie-broken minimum spanning forest.
+
 <a id="ks08"></a>
 ## ks08
 
@@ -5716,6 +5756,16 @@ Theorem 3.1(1), p. 6 bounds the probability that a probabilistic polynomial-time
 Claim 3.1 counts seed pairs to bound binding failure by `2⁻ⁿ`.
 Theorem 3.1(2) states the strict inequality.
 
+<a id="naorreingold2004"></a>
+## naorreingold2004
+
+Moni Naor and Omer Reingold.
+"Number-Theoretic Constructions of Efficient Pseudo-Random Functions."
+*Journal of the ACM* 51(2), 231–262, 2004 (bibliography key `NaorReingold2004`).
+DOI: [10.1145/972639.972643](https://doi.org/10.1145/972639.972643).
+Inspected author copy https://omereingold.wordpress.com/wp-content/uploads/2014/10/gdh.pdf (SHA-256 `1aacf6b53191de09f0cbb5a3f4e2f0e724dc594c8375cbc3c30e7d6b5a976885`) on 2026-12-07 UTC for §4.3 Theorem 4.5 (printed p. 21, PDF p. 22: evaluating the DDH-based PRF in `TC⁰` via two fixed-modulus subset products).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-fixed-modulus-subset-product`) for the single fixed-modulus subset-product `TC⁰` arithmetic core (`exists_modSubsetProd_circuit`).
+
 <a id="naorshamir94"></a>
 ## naorshamir94
 
@@ -5816,8 +5866,8 @@ Noam Nisan and Amnon Ta-Shma.
 "Symmetric logspace is closed under complement."
 *Proceedings of the 27th Annual ACM Symposium on Theory of Computing (STOC 1995)*, 140–146, 1995 (bibliography key `NisanTaShma1995`); journal version in *Chicago Journal of Theoretical Computer Science*, 1995, article 1.
 DOI: [10.1145/225058.225101](https://doi.org/10.1145/225058.225101).
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
+Inspected official CJTCS 1995 Article 1 PDF https://cjtcs.cs.uchicago.edu/articles/1995/1/cj95-01.pdf (SHA-256 `514d59380dca5185897b003fc17e4530911e1bf2226593cf1b7561bb799213f7`) on 2026-12-07 UTC for §2.3 Lemma 2.4 and Claim 2.4.1 (pp. 5–6, PDF pp. 7–8: lexicographically first spanning forest edge membership via non-connectivity in strictly lighter subgraphs, reducing spanning forest to `USTCON`).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `threshold-cycle-property-msf` and `msf-in-logspace-and-nc2`) alongside [reingold2008](#reingold2008) for deterministic logspace minimum spanning forest computation.
 
 <a id="nisanwigderson94"></a>
 ## nisanwigderson94
@@ -6781,8 +6831,8 @@ John H. Reif and Stephen R. Tate.
 "On Threshold Circuits and Polynomial Computation."
 *SIAM Journal on Computing* 21(5), 896–908, 1992 (bibliography key `ReifTate1992`).
 DOI: [10.1137/0221053](https://doi.org/10.1137/0221053).
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) alongside [beamecookhoover1986](#beamecookhoover1986) for constant-depth threshold circuits for iterated multiplication and modular reduction.
+Inspected author copy https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf (also mirrored at https://srtate.github.io/old/papers/thresh.pdf; SHA-256 `7790120e7b2289cd77d1597b06ca3403f68823cab12fa499e905a03a2670b15d`) on 2026-12-07 UTC for §3 Theorem 3.2 and Corollary 3.3 (p. 4, polynomial-size constant-depth threshold circuits for integer quotient/remainder and finite-field simulation) and §5.1 Lemma 5.1 (p. 6, iterated sum) and Lemma 5.5 (pp. 8–9, CRT/discrete-log iterated product and reciprocal modular reduction in constant-depth threshold circuits).
+Cited in [IteratedArithmetic.lean](../CslibFrontier/Computability/Circuit/Boolean/Threshold/IteratedArithmetic.lean) (registered as `tc0-iterated-addition`, `tc0-iterated-multiplication`, and `tc0-fixed-modulus-subset-product`) alongside [beamecookhoover1986](#beamecookhoover1986).
 
 <a id="reingold2008"></a>
 ## reingold2008
@@ -6791,7 +6841,8 @@ Omer Reingold.
 “Undirected Connectivity in Log-Space.”
 *Journal of the ACM* 55(4), Article 17 (2008).
 DOI: https://doi.org/10.1145/1391289.1391291.
-Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf.
+Author copy dated 2008-05-03 inspected: https://omereingold.wordpress.com/wp-content/uploads/2014/10/sl.pdf (SHA-256 `06abf4280421624b276e1834f88505acec865817a67d7e7268efa4f33037e08b`, §4 Theorem 4.1 p. 12: `USTCON ∈ L`).
+Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) (registered as `msf-in-logspace-and-nc2`) alongside [nisantashma1995](#nisantashma1995) and [borodin1977](#borodin1977).
 
 <a id="reingoldwestbrooksleator1994"></a>
 ## reingoldwestbrooksleator1994

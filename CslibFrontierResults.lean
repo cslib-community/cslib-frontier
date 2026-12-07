@@ -31,6 +31,7 @@ import CslibFrontierResults.Entries.CuttingPlanesInterpolation
 import CslibFrontierResults.Entries.KellyMechanism
 import CslibFrontierResults.Entries.NOFMatrixMultiplication
 import CslibFrontierResults.Entries.ODonnellMajorityStability
+import CslibFrontierResults.Entries.IteratedArithmetic
 import CslibFrontierResults.Entries.IncidenceCNFUpperBound
 import CslibFrontierResults.Entries.NaiveBLS
 import CslibFrontierResults.Entries.DictionaryLowerBound
@@ -55,6 +56,7 @@ import CslibFrontierResults.Entries.BenSassonSudanReedSolomon
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
 import CslibFrontierResults.Entries.AdlerPLL
+import CslibFrontierResults.Entries.SpanningForestAndPRAM
 import CslibFrontierResults.Entries.SubspaceRankEntropy
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
@@ -96,6 +98,7 @@ import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.UniversalRelation
 import CslibFrontierResults.Entries.YaoNextBit
 import CslibFrontierResults.Entries.ChvatalRank
+import CslibFrontierResults.Entries.BerkowitzDeterminant
 import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest

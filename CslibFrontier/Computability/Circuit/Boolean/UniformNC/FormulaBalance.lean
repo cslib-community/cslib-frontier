@@ -16,10 +16,13 @@ import Mathlib.Data.Nat.Size
 /-!
 # Heavy-path dyadic formula balancing and flat Boolean specification for `FormulaValue`
 
-This module formalizes the combinatorial heavy-path dyadic balancing and non-recursive flat
-Boolean specification for evaluating prefix-encoded De Morgan formulas (and monotone formulas)
-directly on raw `n`-bit words, following [Buss][Buss1987Formula], [Buss][Buss1993],
-[Lynch][Lynch1977], and [Spira][Spira1971]:
+This module formalizes an **intermediate combinatorial and flat-specification step** toward
+Boolean formula balancing and evaluation (after [Buss][Buss1987Formula], [Buss][Buss1993],
+[Lynch][Lynch1977], and [Spira][Spira1971]); it does **not** prove an `ALOGTIME` or `NC¹`
+circuit or complexity bound (the circuit/complexity endpoints remain open). Concretely, this
+module builds the combinatorial heavy-path dyadic balancing and non-recursive flat Boolean
+specification for evaluating prefix-encoded De Morgan formulas (and monotone formulas) directly on
+raw `n`-bit words:
 
 1. Exact arity-balance characterization of prefix De Morgan formula token streams.
 2. Heavy-path dyadic embedding into a fixed complete binary tree of height
@@ -5324,8 +5327,10 @@ private theorem nodeEvalB_root_eq_eval {n : ℕ} (w : BitString n) (x : FormulaV
     hflat_mem (fun q _ hno => hflat_none q fun e he => by simpa using hno e he)]
   rfl
 
-/-- **Exact specification equivalence for `FormulaValue`**:
-`evalSpec false w = true` iff `List.ofFn w ∈ encFormulaValue '' FormulaValue`. -/
+/-- **Intermediate flat-specification step for `FormulaValue`** (after [Buss1987Formula;
+Buss1993; Lynch1977; Spira1971]; no `ALOGTIME` or `NC¹` circuit or complexity bound is proved
+here, leaving the circuit/complexity endpoint open): `evalSpec false w = true` iff
+`List.ofFn w ∈ encFormulaValue '' FormulaValue`. -/
 theorem evalSpec_eq_true_iff {n : ℕ} (w : BitString n) :
     evalSpec false w = true ↔ List.ofFn w ∈ encFormulaValue '' FormulaValue := by
   simp only [evalSpec, Bool.not_false, Bool.true_or, Bool.and_true, Bool.and_eq_true,
@@ -5337,8 +5342,10 @@ theorem evalSpec_eq_true_iff {n : ℕ} (w : BitString n) :
   · rintro ⟨x, hev, hx⟩
     exact ⟨⟨x, hx⟩, by rw [nodeEvalB_root_eq_eval w x hx]; exact hev⟩
 
-/-- **Exact specification equivalence for `MonotoneFormulaValue`**:
-`evalSpec true w = true` iff `List.ofFn w ∈ encFormulaValue '' MonotoneFormulaValue`. -/
+/-- **Intermediate flat-specification step for `MonotoneFormulaValue`** (after [Buss1987Formula;
+Buss1993; Lynch1977; Spira1971]; no `ALOGTIME` or `NC¹` circuit or complexity bound is proved
+here, leaving the circuit/complexity endpoint open): `evalSpec true w = true` iff
+`List.ofFn w ∈ encFormulaValue '' MonotoneFormulaValue`. -/
 theorem evalSpec_monotone_eq_true_iff {n : ℕ} (w : BitString n) :
     evalSpec true w = true ↔ List.ofFn w ∈ encFormulaValue '' MonotoneFormulaValue := by
   simp only [evalSpec, Bool.not_true, Bool.false_or, Bool.and_eq_true,

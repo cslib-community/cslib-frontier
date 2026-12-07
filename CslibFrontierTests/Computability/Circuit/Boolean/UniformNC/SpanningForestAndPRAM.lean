@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
@@ -17,7 +16,7 @@ set_option linter.privateModule false
 /-!
 # Witness and Boundary Tests for `SpanningForestAndPRAM`
 
-Exercises every public definition and theorem in
+Concrete witness, boundary, and encoding-layout tests for
 `CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM`:
 
 1. **Adversarial tie-breaking boundary witnesses**: explicit `(0, m - 1)` key collision breaking
