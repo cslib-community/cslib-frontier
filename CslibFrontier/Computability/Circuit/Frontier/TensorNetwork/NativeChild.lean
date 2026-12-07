@@ -554,26 +554,18 @@ theorem retainedPort_spec (v : {v // group v = g}) {j : ℕ}
   have hsrcr := DescribedNetwork.srcFin_lt hD
   have htgtr := DescribedNetwork.le_tgtFin hD
   by_cases hvr : (v.val : ℕ) < r
-  · have hs : D.srcFin hD ⟨j, hjm⟩ = v.val := hends.resolve_right fun h => by
-      have := htgtr ⟨j, hjm⟩
-      rw [h] at this
-      omega
-    have hg : group (D.srcFin hD ⟨j, hjm⟩) = g := hs ▸ v.property
-    refine ⟨.inl ⟨⟨j, hjm⟩, hg⟩, ?_, ?_⟩
-    · simp only [retainedPort, dite_eq_left hjm, ite_eq_left hvr, dite_eq_left hg]
-    · have := childEdgeOf_src (D.srcFin hD) (D.tgtFin hD) group g hsrcr ⟨j, hjm⟩ hg
-      rw [show ((v.val : Fin _) : ℕ) = (D.srcFin hD ⟨j, hjm⟩ : ℕ) by rw [hs]]
-      exact this.symm
-  · have ht : D.tgtFin hD ⟨j, hjm⟩ = v.val := hends.resolve_left fun h => by
-      have := hsrcr ⟨j, hjm⟩
-      rw [h] at this
-      exact hvr this
-    have hg : group (D.tgtFin hD ⟨j, hjm⟩) = g := ht ▸ v.property
-    refine ⟨.inr ⟨⟨j, hjm⟩, hg⟩, ?_, ?_⟩
-    · simp only [retainedPort, dite_eq_left hjm, ite_eq_right hvr, dite_eq_left hg]
-    · have := childEdgeOf_tgt (D.srcFin hD) (D.tgtFin hD) group g htgtr ⟨j, hjm⟩ hg
-      rw [show ((v.val : Fin _) : ℕ) = (D.tgtFin hD ⟨j, hjm⟩ : ℕ) by rw [ht]]
-      exact this.symm
+  · have hs : D.srcFin hD ⟨j, hjm⟩ = v.val :=
+      hends.resolve_right fun h => by have := htgtr ⟨j, hjm⟩; omega
+    refine ⟨.inl ⟨⟨j, hjm⟩, hs ▸ v.property⟩, by
+      simp only [retainedPort, dite_eq_left hjm, ite_eq_left hvr, dite_eq_left (hs ▸ v.property)],
+      ?_⟩
+    simpa only [hs] using (childEdgeOf_src _ _ group g hsrcr ⟨j, hjm⟩ (hs ▸ v.property)).symm
+  · have ht : D.tgtFin hD ⟨j, hjm⟩ = v.val := hends.resolve_left fun h => hvr (h ▸ hsrcr ⟨j, hjm⟩)
+    refine ⟨.inr ⟨⟨j, hjm⟩, ht ▸ v.property⟩,
+      by simp only [retainedPort, dite_eq_left hjm, ite_eq_right hvr,
+        dite_eq_left (ht ▸ v.property)],
+      ?_⟩
+    simpa only [ht] using (childEdgeOf_tgt _ _ group g htgtr ⟨j, hjm⟩ (ht ▸ v.property)).symm
 
 /-- **The ports of the packet vertex `q`**: the child edges of packet `q`, in increasing order of
 their numbers. -/
@@ -776,37 +768,27 @@ theorem mem_filterMap_retainedPort (x : {v // group v = g})
   rw [List.mem_filterMap]
   rcases c with ⟨e, he⟩ | ⟨e, he⟩
   · simp only [childSrc, Sum.elim_inl, Sum.inl.injEq, Subtype.ext_iff]
-    constructor
-    · rintro ⟨j, hj, hc⟩
-      simp only [retainedPort] at hc
-      split_ifs at hc with hjm hxr hg hg <;>
-        simp only [Option.some.injEq, Sum.inl.injEq, reduceCtorEq,
-          Subtype.mk.injEq] at hc
-      subst hc
-      rcases (DescribedNetwork.mem_ports_iff hD x.val ⟨j, hjm⟩).mp hj with h | h
-      · exact h
-      · exact absurd (h ▸ htgtr ⟨j, hjm⟩) (not_le_of_gt hxr)
-    · intro hs
-      refine ⟨e.val, (DescribedNetwork.mem_ports_iff hD x.val e).mpr (Or.inl hs), ?_⟩
-      have hxr : (x.val : ℕ) < r := hs ▸ hsrcr e
-      simp only [retainedPort, dite_eq_left e.isLt, ite_eq_left hxr, Fin.eta]
-      rw [dite_eq_left he]
+    refine ⟨fun ⟨j, hj, hc⟩ => ?_, fun hs =>
+      ⟨e.val, (DescribedNetwork.mem_ports_iff hD x.val e).mpr (Or.inl hs), by
+        have hxr : (x.val : ℕ) < r := hs ▸ hsrcr e
+        simp only [retainedPort, dite_eq_left e.isLt, ite_eq_left hxr, Fin.eta, dite_eq_left he]⟩⟩
+    simp only [retainedPort] at hc
+    split_ifs at hc with hjm hxr hg hg <;>
+      simp only [Option.some.injEq, Sum.inl.injEq, reduceCtorEq, Subtype.mk.injEq] at hc
+    subst hc
+    exact ((DescribedNetwork.mem_ports_iff hD x.val ⟨j, hjm⟩).mp hj).resolve_right
+      fun h => absurd (h ▸ htgtr ⟨j, hjm⟩) (not_le_of_gt hxr)
   · simp only [childSrc, Sum.elim_inr, Sum.inl.injEq, Subtype.ext_iff]
-    constructor
-    · rintro ⟨j, hj, hc⟩
-      simp only [retainedPort] at hc
-      split_ifs at hc with hjm hxr hg hg <;>
-        simp only [Option.some.injEq, Sum.inr.injEq, reduceCtorEq,
-          Subtype.mk.injEq] at hc
-      subst hc
-      rcases (DescribedNetwork.mem_ports_iff hD x.val ⟨j, hjm⟩).mp hj with h | h
-      · exact absurd (h ▸ hsrcr ⟨j, hjm⟩) hxr
-      · exact h
-    · intro ht
-      refine ⟨e.val, (DescribedNetwork.mem_ports_iff hD x.val e).mpr (Or.inr ht), ?_⟩
-      have hxr : ¬ (x.val : ℕ) < r := by have := htgtr e; rw [ht] at this; omega
-      simp only [retainedPort, dite_eq_left e.isLt, ite_eq_right hxr, Fin.eta]
-      rw [dite_eq_left he]
+    refine ⟨fun ⟨j, hj, hc⟩ => ?_, fun ht =>
+      ⟨e.val, (DescribedNetwork.mem_ports_iff hD x.val e).mpr (Or.inr ht), by
+        have hxr : ¬ (x.val : ℕ) < r := by have := htgtr e; omega
+        simp only [retainedPort, dite_eq_left e.isLt, ite_eq_right hxr, Fin.eta, dite_eq_left he]⟩⟩
+    simp only [retainedPort] at hc
+    split_ifs at hc with hjm hxr hg hg <;>
+      simp only [Option.some.injEq, Sum.inr.injEq, reduceCtorEq, Subtype.mk.injEq] at hc
+    subst hc
+    exact ((DescribedNetwork.mem_ports_iff hD x.val ⟨j, hjm⟩).mp hj).resolve_left
+      fun h => absurd (h ▸ hsrcr ⟨j, hjm⟩) hxr
 
 /-- A retained port names its parent edge. -/
 theorem val_of_retainedPort_eq_some {x : {v // group v = g}} {j : ℕ}
@@ -874,19 +856,38 @@ section Rows
 variable {a i : ℕ} (hK : 64 ^ a ≤ D.numEdges) (hia : i < a)
 
 include hD hK hia in
-/-- **The native child is rows-first**, with its retained vertices as its rows. -/
-theorem isRowsFirstBipartite_nativeChild (pt : ℕ) (t : ℤ) (ζ β : List ℕ) (g : Fin 64) :
-    (nativeChild fl a i pt t ζ r D (nativeParentPacking r a D) β g).IsRowsFirstBipartite
-      (childRows r i D (nativeParentPacking r a D) g) := by
-  have hgroups := groupsOf_eq hD hK hia
+/-- Specialization of `nativeChild_eq` to `nativeParentPacking r a D`. -/
+private theorem nativeChild_nativeParentPacking_eq (pt : ℕ) (t : ℤ) (ζ β : List ℕ) (g : Fin 64)
+    {group : Fin D.vertices.length → Fin 64}
+    {packet : Fin D.numEdges → Fin (parentPacking hD a).numPackets}
+    (hgroup : group = packingGroup (parentSide r) (parentPacking hD a) ⟨i, hia⟩)
+    (hpacket : packet = (parentPacking hD a).packet) :
+    nativeChild fl a i pt t ζ r D (nativeParentPacking r a D) β g =
+      ⟨(members fun e => group (D.srcFin hD e) = g).length +
+          (members fun e => group (D.tgtFin hD e) = g).length,
+        List.ofFn fun c =>
+          ((numberedPorts hD group packet g
+                ((childVertexEquiv (P := (parentPacking hD a).numPackets) group g).symm c)).map
+              fun e => (childEdgeEquiv (D.srcFin hD) (D.tgtFin hD) group g e : ℕ),
+            numberedDesc hD group packet (fun e => ((parentPacking hD a).slot e : ℕ)) g
+              fl a i pt t ζ β
+              ((childVertexEquiv (P := (parentPacking hD a).numPackets) group g).symm c))⟩ := by
+  subst hgroup hpacket
   have hpk1 : (nativeParentPacking r a D).2.1 = (parentPacking hD a).numPackets := by
     rw [nativeParentPacking_eq hD hK]
   have hpk2 : (nativeParentPacking r a D).2.2 = List.ofFn fun e =>
       (((parentPacking hD a).packet e : ℕ), ((parentPacking hD a).slot e : ℕ)) := by
     rw [nativeParentPacking_eq hD hK]
-  rw [childRows, hgroups, count_ofFn_group,
-    nativeChild_eq hD _ (parentPacking hD a).packet (fun e => ((parentPacking hD a).slot e : ℕ)) g
-      fl a i pt t ζ β _ hgroups hpk1 hpk2]
+  exact nativeChild_eq hD _ (parentPacking hD a).packet (fun e => ((parentPacking hD a).slot e : ℕ))
+    g fl a i pt t ζ β _ (groupsOf_eq hD hK hia) hpk1 hpk2
+
+include hD hK hia in
+/-- **The native child is rows-first**, with its retained vertices as its rows. -/
+theorem isRowsFirstBipartite_nativeChild (pt : ℕ) (t : ℤ) (ζ β : List ℕ) (g : Fin 64) :
+    (nativeChild fl a i pt t ζ r D (nativeParentPacking r a D) β g).IsRowsFirstBipartite
+      (childRows r i D (nativeParentPacking r a D) g) := by
+  rw [childRows, groupsOf_eq hD hK hia, count_ofFn_group,
+    nativeChild_nativeParentPacking_eq hD hK hia pt t ζ β g rfl rfl]
   -- The incidence of the numbered child, with zero tensors.
   let N : TensorNetwork ℕ Bool
       (ChildVertex (packingGroup (parentSide r) (parentPacking hD a) ⟨i, hia⟩) g
@@ -1004,17 +1005,9 @@ theorem contraction_nativeChild :
         (nodePrecision p h a (Fintype.card (Fin D.numEdges)) (padicValInt 2 t))) β)
       g).contraction := by
   have hia : iₜ < a := padicValInt_lt_of_taperMult_pos hq hua
-  have hgroups : groupsOf r iₜ D.vertices.length (nativeParentPacking r a D).1 =
-      List.ofFn fun v => ((S₀).group v : ℕ) := by
-    rw [parentSplitting_group]
-    exact groupsOf_eq hD hK hia
-  have hpk1 : (nativeParentPacking r a D).2.1 = (parentPacking hD a).numPackets := by
-    rw [nativeParentPacking_eq hD hK]
-  have hpk2 : (nativeParentPacking r a D).2.2 =
-      List.ofFn fun e => (((S₀).packet e : ℕ), ((parentPacking hD a).slot e : ℕ)) := by
-    rw [nativeParentPacking_eq hD hK, parentSplitting_packet]
-  rw [nativeChild_eq hD _ _ (fun e => ((parentPacking hD a).slot e : ℕ)) g
-    fl a _ _ t ζ β _ hgroups hpk1 hpk2]
+  rw [nativeChild_nativeParentPacking_eq hD hK hia ptₜ t ζ β g
+    (parentSplitting_group hirr hD ev (p := p) hua ht hq ζ)
+    (parentSplitting_packet hirr hD ev (p := p) hua ht hq ζ)]
   refine DescribedNetwork.contraction_eq_of_ports _ _ _ _ _ _ ?_
   rintro (v | q) y
   · exact entry_numbered_inl hirr hD ev hua ht hq ζ β g v y
@@ -1039,14 +1032,7 @@ theorem desc_of_mem_nativeChild (hD : D.IsRowsFirstBipartite r) {fl : List ℕ} 
     (∃ w ∈ D.vertices, v.2 = w.2) ∨
       ∃ q tags, v.2 = .inr (packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q) ∧
         (∀ y ∈ tags, y.2 < 2 ^ a) ∧ ((tags.filter (·.1)).map (·.2)).Nodup := by
-  have hgroups := groupsOf_eq hD hK hia
-  have hpk1 : (nativeParentPacking r a D).2.1 = (parentPacking hD a).numPackets := by
-    rw [nativeParentPacking_eq hD hK]
-  have hpk2 : (nativeParentPacking r a D).2.2 = List.ofFn fun e =>
-      (((parentPacking hD a).packet e : ℕ), ((parentPacking hD a).slot e : ℕ)) := by
-    rw [nativeParentPacking_eq hD hK]
-  rw [nativeChild_eq hD _ (parentPacking hD a).packet (fun e => ((parentPacking hD a).slot e : ℕ))
-    g fl a i pt t ζ β _ hgroups hpk1 hpk2] at hv
+  rw [nativeChild_nativeParentPacking_eq hD hK hia pt t ζ β g rfl rfl] at hv
   simp only [List.mem_ofFn] at hv
   obtain ⟨c, rfl⟩ := hv
   rcases hc : (childVertexEquiv (P := (parentPacking hD a).numPackets)
