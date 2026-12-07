@@ -1288,6 +1288,44 @@ class FetchReviewPostsTests(unittest.TestCase):
             ["gh", "api", "repos/o/r/collaborators/reader/permission"],
             ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
 
+    def test_github_bot_accounts_skip_permission_lookup_while_non_bots_fail_closed(self) -> None:
+        comments = [
+            {"id": 1, "html_url": "u1", "created_at": "2026-11-25T04:10:00Z", "body": "ok",
+             "user": {"login": "writer", "type": "User"}},
+            {"id": 2, "html_url": "u2", "created_at": "2026-11-25T04:15:00Z", "body": "bot note",
+             "user": {"login": "Copilot", "type": "Bot"}},
+        ]
+        reviews = [
+            {"id": 3, "html_url": "u3", "submitted_at": "2026-11-25T04:05:00Z",
+             "state": "COMMENTED", "body": "review",
+             "user": {"login": "Copilot", "type": "Bot"}},
+            {"id": 4, "html_url": "u4", "submitted_at": "2026-11-25T04:20:00Z",
+             "state": "COMMENTED", "body": "legacy", "user": {"login": "app[bot]"}},
+        ]
+        with patch.object(queue_pr.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 0, json.dumps(comments), ""),
+                subprocess.CompletedProcess([], 0, json.dumps(reviews), ""),
+                permission("none"), permission("write")]) as run:
+            posts = REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+        self.assertEqual(posts, [
+            queue_pr.ReviewPost("u3", "2026-11-25T04:05:00Z", "review", "Copilot", False),
+            queue_pr.ReviewPost("u1", "2026-11-25T04:10:00Z", "ok", "writer", True),
+            queue_pr.ReviewPost("u2", "2026-11-25T04:15:00Z", "bot note", "Copilot", False),
+            queue_pr.ReviewPost("u4", "2026-11-25T04:20:00Z", "legacy", "app[bot]", False)])
+        self.assertEqual([c.args[0] for c in run.call_args_list], [
+            ["gh", "api", "--paginate", "repos/o/r/issues/12/comments?per_page=100"],
+            ["gh", "api", "--paginate", "repos/o/r/pulls/12/reviews?per_page=100"],
+            ["gh", "api", "repos/o/r/collaborators/app%5Bbot%5D/permission"],
+            ["gh", "api", "repos/o/r/collaborators/writer/permission"]])
+        # Without type == "Bot", a 404 still fails closed.
+        for user in ({"login": "Copilot", "type": "User"}, {"login": "Copilot"}):
+            with self.subTest(user=user), patch.object(queue_pr.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, "[]", ""),
+                    subprocess.CompletedProcess([], 0, json.dumps([
+                        {**reviews[0], "user": user}]), ""),
+                    NOT_A_USER]), self.assertRaises(queue_pr.GhError):
+                REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+
     def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
         # A 404 is no exception: it does not show that the account is gone, so its records must
         # not be dropped.
