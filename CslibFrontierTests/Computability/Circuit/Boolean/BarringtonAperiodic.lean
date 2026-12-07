@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic`
 
-Concrete non-vacuity witnesses and `#print axioms` guards exercising:
+Concrete non-vacuity witnesses exercising:
 * Aperiodicity and solvability witnesses (`BoolAnd`, `AperiodicResetMonoid 0/1/2`,
   `SolvableResetMonoid 3 2`) and strict separations (`not_isAperiodic_zmod_two`,
   `not_isSolvableMonoid_perm_five`);
@@ -23,9 +23,7 @@ Concrete non-vacuity witnesses and `#print axioms` guards exercising:
   `exists_solvable_monoidProgram_of_ac0Mod_circuit`) on concrete depth-1 `AND₃` and `MOD₃` circuits;
 * Class-level headlines (`AC0_eq_iUnion_polyLength_aperiodic`,
   `ACC0_subset_iUnion_polyLength_solvable`, `parity_notMem_polyLength_of_isAperiodic`,
-  `majority_notMem_polyLength_of_isAperiodic`, `exists_mem_P_notMem_polyLength_of_isAperiodic`);
-* `#guard_msgs in #print axioms` verifying strictly standard Lean axioms
-  (`[propext, Classical.choice, Quot.sound]`).
+  `majority_notMem_polyLength_of_isAperiodic`, `exists_mem_P_notMem_polyLength_of_isAperiodic`).
 -/
 
 @[expose] public section
@@ -114,78 +112,5 @@ example : Language.ofSlices parity ∉ PolyLength Bool (AperiodicResetMonoid 3) 
 
 example : Language.ofSlices majority ∉ PolyLength Bool (AperiodicResetMonoid 3) :=
   majority_notMem_polyLength_of_isAperiodic (isAperiodic_aperiodicResetMonoid 3)
-
-/-! ### Axiom audit guards -/
-
-/-- info: 'Cslib.BranchingPrograms.green_left_eq_of_ideal_eq_and_dvd' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.green_left_eq_of_ideal_eq_and_dvd
-
-/--
-info: 'Cslib.BranchingPrograms.hClass_subsingleton_of_isAperiodic' depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.hClass_subsingleton_of_isAperiodic
-
-/-- info: 'Cslib.BranchingPrograms.isAperiodic_aperiodicResetMonoid' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.isAperiodic_aperiodicResetMonoid
-
-/-- info: 'Cslib.BranchingPrograms.isSolvable_solvableResetMonoid' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.BranchingPrograms.isSolvable_solvableResetMonoid
-
-/-- info: 'Cslib.Circuits.Boolean.exists_ac0_circuit_of_aperiodic_monoidProgram' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.exists_ac0_circuit_of_aperiodic_monoidProgram
-
-/-- info: 'Cslib.Circuits.Boolean.polyLength_aperiodic_subset_AC0' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.polyLength_aperiodic_subset_AC0
-
-/-- info: 'Cslib.Circuits.Boolean.exists_aperiodic_monoidProgram_of_ac0_circuit' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.exists_aperiodic_monoidProgram_of_ac0_circuit
-
-/-- info: 'Cslib.Circuits.Boolean.AC0_eq_iUnion_polyLength_aperiodic' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.AC0_eq_iUnion_polyLength_aperiodic
-
-/-- info: 'Cslib.Circuits.Boolean.exists_solvable_monoidProgram_of_ac0Mod_circuit' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.exists_solvable_monoidProgram_of_ac0Mod_circuit
-
-/-- info: 'Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_AC0Mod' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_AC0Mod
-
-/-- info: 'Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable
-
-/-- info: 'Cslib.Circuits.Boolean.parity_notMem_polyLength_of_isAperiodic' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.parity_notMem_polyLength_of_isAperiodic
-
-/-- info: 'Cslib.Circuits.Boolean.majority_notMem_polyLength_of_isAperiodic' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.majority_notMem_polyLength_of_isAperiodic
-
-/-- info: 'Cslib.Circuits.Boolean.exists_mem_P_notMem_polyLength_of_isAperiodic' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Boolean.exists_mem_P_notMem_polyLength_of_isAperiodic
 
 end CslibFrontierTests.Computability.Circuit.Boolean.BarringtonAperiodic

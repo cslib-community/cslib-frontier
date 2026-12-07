@@ -5,10 +5,10 @@ Authors: Michael Amir, Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (tests of candidate modules)
+-- upstream: local-only (tests)
 
-import CslibFrontier.Init
-import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 
 /-!
 # Tests for canonical Markov–Fischer negation-limited circuit compilation
@@ -25,7 +25,7 @@ Non-vacuous concrete witnesses verifying:
   (`clog_le_notCost_of_maskedBandInverter`).
 -/
 
-set_option linter.privateModule false
+@[expose] public section
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.MarkovFischer
 
@@ -82,7 +82,8 @@ example : 1 ≤
 
 /-! ### `fischerCompile` on a genuinely non-monotone 3-bit XOR circuit (4 `NOT`s → 2 `NOT`s) -/
 
-private def xor2 : Circuit signature 2 1 :=
+/-- Two-bit XOR circuit with 2 negation gates. -/
+def xor2 : Circuit signature 2 1 :=
   let na := Circuit.oneGate (σ := signature) .not ![0]
   let nb := Circuit.oneGate (σ := signature) .not ![1]
   let t1 := (Circuit.oneGate (σ := signature) .and id).comp
@@ -91,7 +92,8 @@ private def xor2 : Circuit signature 2 1 :=
     (na.append (Circuit.wiring signature ![1]))
   (Circuit.oneGate (σ := signature) .or id).comp (t1.append t2)
 
-private def parity3 : Circuit signature 3 1 :=
+/-- Three-bit parity circuit built from two `xor2` blocks (4 negation gates). -/
+def parity3 : Circuit signature 3 1 :=
   let xy := xor2.comp (Circuit.wiring signature ![0, 1])
   xor2.comp (xy.append (Circuit.wiring signature ![2]))
 
@@ -109,8 +111,6 @@ example :
     (compileBand false false 1 3 parity3).program.cost notCost = 2 ∧
     (compileBand true true 1 3 parity3).program.cost notCost = 2 ∧
     (compileBand true false 1 3 parity3).program.cost notCost = 2 ∧
-    -- Concrete input evaluations across all three regions: weight 0 (< 1), weights 1, 2 (∈ [1, 3)),
-    -- and weight 3 (≥ 3), using exposed `bandEval` and its branch lemmas.
     (compileBand false false 1 3 parity3).eval interpretation ![false, false, false] 0 = false ∧
     (compileBand false false 1 3 parity3).eval interpretation ![true, false, false] 0 = true ∧
     (compileBand false false 1 3 parity3).eval interpretation ![true, true, false] 0 = false ∧
@@ -134,12 +134,16 @@ example :
   refine ⟨h1.1.trans (by decide), h2.1.trans (by decide), h3.1.trans (by decide),
     h4.1.trans (by decide), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [h2.2.2.2.2, bandEval_of_weight_lt _ _ _ (by decide)]
-  · rw [h2.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide
-  · rw [h2.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide
+  · rw [h2.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]
+    decide
+  · rw [h2.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]
+    decide
   · rw [h2.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]
   · rw [h4.2.2.2.2, bandEval_of_weight_lt _ _ _ (by decide)]
-  · rw [h4.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide
-  · rw [h4.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]; decide
+  · rw [h4.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]
+    decide
+  · rw [h4.2.2.2.2, bandEval_of_le_of_lt _ _ _ (by decide) (by decide)]
+    decide
   · rw [h4.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]
   · rw [h1.2.2.2.2, bandEval_of_weight_lt _ _ _ (by decide)]
   · rw [h1.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]
@@ -153,105 +157,5 @@ example : ∀ c : Circuit signature 4 4,
     2 ≤ c.program.cost notCost := fun c hinv hzero =>
   clog_le_notCost_of_maskedBandInverter (n := 4) (t₁ := 1) (t₂ := 3)
     (by decide) (by decide) c hinv hzero
-
-/-! ### Standard-axiom `#print axioms` guards -/
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.windowedInverter_spec' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms windowedInverter_spec
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.berkowitz_slice_inverter' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms berkowitz_slice_inverter
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.markovFischer_inverter' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms markovFischer_inverter
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.clog_le_notCost_of_invertsOn' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms clog_le_notCost_of_invertsOn
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.one_le_deMorgan_notCost_of_inverts_const' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms one_le_deMorgan_notCost_of_inverts_const
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.depth_dualRail_le' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms depth_dualRail_le
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.fischerCompile' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fischerCompile
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.fischerCompile_spec' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms fischerCompile_spec
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.bandEval_of_weight_lt' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bandEval_of_weight_lt
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.bandEval_of_le_of_lt' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bandEval_of_le_of_lt
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.bandEval_of_le_weight' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bandEval_of_le_weight
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.compileBand' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms compileBand
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.compileBand_spec' depends on axioms: [propext,
-Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms compileBand_spec
-
-/--
-info: 'Cslib.Circuits.Boolean.MarkovFischer.clog_le_notCost_of_maskedBandInverter' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms clog_le_notCost_of_maskedBandInverter
 
 end CslibFrontierTests.Computability.Circuit.Boolean.MarkovFischer

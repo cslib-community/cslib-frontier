@@ -114,23 +114,13 @@ private theorem eval_restrictedClause (S : Finset (Fin n)) (a : S → Bool) (x :
     Finset.mem_attach, true_and, Function.comp_apply, Literal.eval, beq_iff_eq, Bool.eq_not_iff,
     ne_eq]
 
-/-- Extend a partial assignment `a : S → U` by a default symbol `u₀` outside `S`. -/
-@[expose] def extendWith {U : Type*} (u₀ : U) (S : Finset (Fin n)) (a : S → U) : Fin n → U :=
-  fun i => if hi : i ∈ S then a ⟨i, hi⟩ else u₀
-
-/-- `extendWith u₀ S a` agrees with `a` on every coordinate of `S`. -/
-theorem extendWith_mem {U : Type*} (u₀ : U) (S : Finset (Fin n)) (a : S → U) (i : S) :
-    extendWith u₀ S a i.val = a i := by
-  simp [extendWith, i.property]
-
 /-- Extend a partial assignment `a : S → Bool` by `false` outside `S`. -/
-@[expose] def extendOn (S : Finset (Fin n)) (a : S → Bool) : BitString n :=
-  extendWith false S a
+private def extendOn (S : Finset (Fin n)) (a : S → Bool) : BitString n :=
+  fun i => if hi : i ∈ S then a ⟨i, hi⟩ else false
 
-/-- `extendOn S a` agrees with `a` on every coordinate of `S`. -/
-theorem extendOn_mem (S : Finset (Fin n)) (a : S → Bool)
-    (i : S) : extendOn S a i.val = a i :=
-  extendWith_mem false S a i
+private theorem extendOn_mem (S : Finset (Fin n)) (a : S → Bool) (i : S) :
+    extendOn S a i.val = a i := by
+  simp [extendOn, i.property]
 
 /-- `K`-CNF over the coordinates in `S` computing a Boolean function `h` that depends only on `S`.
 It emits one clause of width `#S` for each falsifying assignment on `S`. -/
@@ -205,12 +195,11 @@ section ConcreteReduction
 variable {σ : Signature} {U : Type*} {n g : ℕ}
 
 /-- Topological key on `Wire n g`: inputs map to `0`, gate `j` maps to `j.val + 1`. -/
-@[expose] def wireRank : Wire n g → ℕ
+private def wireRank : Wire n g → ℕ
   | .input _ => 0
   | .gate j => j.val + 1
 
-/-- Every input wire of gate `j` has strictly smaller `wireRank` than `.gate j`. -/
-theorem wireRank_lines_lt (p : Program σ n g) (j : Fin g)
+private theorem wireRank_lines_lt (p : Program σ n g) (j : Fin g)
     (a : Fin (σ.Arity (p.lines j).op)) :
     wireRank ((p.lines j).wires a) < wireRank (n := n) (.gate j) := by
   cases hw : (p.lines j).wires a with
@@ -219,7 +208,7 @@ theorem wireRank_lines_lt (p : Program σ n g) (j : Fin g)
 
 /-- Residual wire evaluation given fixed values `y` on cut wires `T`: reading a wire in `T`
 returns its guessed value immediately without descending further. -/
-def residualEval (p : Program σ n g) (I : Interpretation σ U)
+private def residualEval (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) (w : Wire n g) : U :=
   if h : w ∈ T then y ⟨w, h⟩
   else
@@ -231,35 +220,30 @@ decreasing_by exact wireRank_lines_lt p j a
 
 /-- Local gate consistency value at wire `w`: evaluates `w` from its children under `residualEval`
 without short-circuiting at `w` itself. -/
-@[expose] def gateCheck (p : Program σ n g) (I : Interpretation σ U)
+private def gateCheck (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) : Wire n g → U
   | .input i => x i
   | .gate j => I (p.lines j).op fun a => residualEval p I T y x ((p.lines j).wires a)
 
-/-- Reading a cut wire `w ∈ T` under `residualEval` returns its guessed value `y ⟨w, hw⟩`. -/
-theorem residualEval_of_mem (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_of_mem (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {w : Wire n g} (hw : w ∈ T) :
     residualEval p I T y x w = y ⟨w, hw⟩ := by
   rw [residualEval, dite_eq_left hw]
 
-/-- Reading an uncut input wire under `residualEval` returns `x i`. -/
-theorem residualEval_of_notMem_input (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_of_notMem_input (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {i : Fin n}
     (hw : Wire.input i ∉ T) :
     residualEval p I T y x (.input i) = x i := by
   rw [residualEval, dite_eq_right hw]
 
-/-- Reading an uncut gate wire under `residualEval` evaluates the gate on its children. -/
-theorem residualEval_of_notMem_gate (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_of_notMem_gate (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U) {j : Fin g}
     (hw : Wire.gate j ∉ T) :
     residualEval p I T y x (.gate j) =
       I (p.lines j).op fun a => residualEval p I T y x ((p.lines j).wires a) := by
   rw [residualEval, dite_eq_right hw]
 
-/-- Evaluating `residualEval` with the true circuit trace on the cut wires recovers `p.trace`
-at every wire. -/
-theorem residualEval_trace (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_trace (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (x : Fin n → U) (u : Wire n g) :
     residualEval p I T (fun t => p.trace I x t.val) x u = p.trace I x u := by
   refine p.wire_induction
@@ -273,9 +257,7 @@ theorem residualEval_trace (p : Program σ n g) (I : Interpretation σ U)
     · rw [residualEval_of_notMem_gate _ _ _ _ _ h, p.trace_gate]
       exact congrArg (I (p.lines j).op) (funext ih)
 
-/-- Evaluating `gateCheck` with the true circuit trace on the cut wires recovers `p.trace` at
-every wire. -/
-theorem gateCheck_trace (p : Program σ n g) (I : Interpretation σ U)
+private theorem gateCheck_trace (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (x : Fin n → U) (w : Wire n g) :
     gateCheck p I T (fun t => p.trace I x t.val) x w = p.trace I x w := by
   cases w with
@@ -287,9 +269,7 @@ theorem gateCheck_trace (p : Program σ n g) (I : Interpretation σ U)
     rw [p.trace_gate]
     exact congrArg (I (p.lines j).op) (funext fun a => residualEval_trace p I T x _)
 
-/-- Any cut-wire assignment `y : T → U` passing all local `gateCheck` equations agrees with the
-circuit trace `p.trace I x` on every wire (hence uniquely equals `fun t => p.trace I x t.val`). -/
-theorem residualEval_eq_trace_of_gateCheck (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_eq_trace_of_gateCheck (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x : Fin n → U)
     (hcons : ∀ t : T, gateCheck p I T y x t.val = y t) (u : Wire n g) :
     residualEval p I T y x u = p.trace I x u := by
@@ -322,7 +302,7 @@ private theorem trace_eq_true_iff_exists_cutAssign (p : Program σ n g) (I : Int
     exact hw
 
 /-- Cone of input coordinates influencing `residualEval p I T y · w`: stops at cut wires in `T`. -/
-def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n g) :
+private def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n g) :
     Finset (Fin n) :=
   if w ∈ T then ∅
   else
@@ -332,20 +312,17 @@ def residualDep (p : Program σ n g) (T : Finset (Wire n g)) (w : Wire n g) :
 termination_by wireRank w
 decreasing_by exact wireRank_lines_lt p j a
 
-/-- A cut wire `w ∈ T` has empty residual input dependency cone. -/
-theorem residualDep_of_mem (p : Program σ n g) (T : Finset (Wire n g)) {w : Wire n g}
+private theorem residualDep_of_mem (p : Program σ n g) (T : Finset (Wire n g)) {w : Wire n g}
     (hw : w ∈ T) : residualDep p T w = ∅ := by
   unfold residualDep
   exact ite_eq_left hw
 
-/-- An uncut input wire `.input i ∉ T` has singleton residual input dependency `{i}`. -/
-theorem residualDep_of_notMem_input (p : Program σ n g) (T : Finset (Wire n g))
+private theorem residualDep_of_notMem_input (p : Program σ n g) (T : Finset (Wire n g))
     {i : Fin n} (hw : Wire.input i ∉ T) : residualDep p T (.input i) = {i} := by
   unfold residualDep
   exact ite_eq_right hw
 
-/-- An uncut gate wire `.gate j ∉ T` has residual dependency equal to the union of its inputs. -/
-theorem residualDep_of_notMem_gate (p : Program σ n g) (T : Finset (Wire n g))
+private theorem residualDep_of_notMem_gate (p : Program σ n g) (T : Finset (Wire n g))
     {j : Fin g} (hw : Wire.gate j ∉ T) :
     residualDep p T (.gate j) =
       Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a) := by
@@ -353,19 +330,12 @@ theorem residualDep_of_notMem_gate (p : Program σ n g) (T : Finset (Wire n g))
   exact ite_eq_right hw
 
 /-- Cone of input coordinates influencing `gateCheck p I T y · w`. -/
-@[expose] def gateCheckDep (p : Program σ n g) (T : Finset (Wire n g)) :
+private def gateCheckDep (p : Program σ n g) (T : Finset (Wire n g)) :
     Wire n g → Finset (Fin n)
   | .input i => {i}
   | .gate j => Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a)
 
-/-- Defining equation for `gateCheckDep` on a gate wire `.gate j`. -/
-theorem gateCheckDep_gate (p : Program σ n g) (T : Finset (Wire n g)) (j : Fin g) :
-    gateCheckDep p T (.gate j) =
-      Finset.univ.biUnion fun a => residualDep p T ((p.lines j).wires a) := by
-  rfl
-
-/-- `residualEval` depends on `x` only through the input cone `residualDep p T w`. -/
-theorem residualEval_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
+private theorem residualEval_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x x' : Fin n → U) (w : Wire n g)
     (h : ∀ i ∈ residualDep p T w, x i = x' i) :
     residualEval p I T y x w = residualEval p I T y x' w := by
@@ -386,8 +356,7 @@ theorem residualEval_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
       rw [residualDep_of_notMem_gate _ _ hm]
       exact Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, hi⟩
 
-/-- `gateCheck` depends on `x` only through the input cone `gateCheckDep p T w`. -/
-theorem gateCheck_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
+private theorem gateCheck_congr_on_dep (p : Program σ n g) (I : Interpretation σ U)
     (T : Finset (Wire n g)) (y : T → U) (x x' : Fin n → U) (w : Wire n g)
     (h : ∀ i ∈ gateCheckDep p T w, x i = x' i) :
     gateCheck p I T y x w = gateCheck p I T y x' w := by
@@ -451,76 +420,66 @@ private theorem card_dep_le_two_pow_grading (hσ : ∀ op : σ.Op, σ.Arity op �
       (gateCheckDep C.program (F.image Prod.fst) u).card ≤ 2 ^ g' u)
     (fun i _ => ?_) (fun j ih hj => ?_) w
   · have hpos : 1 ≤ 2 ^ g' (.input i) := Nat.one_le_pow _ _ (by decide)
-    refine ⟨?_, ?_⟩
-    · by_cases hm : Wire.input i ∈ F.image Prod.fst
-      · rw [residualDep_of_mem _ _ hm]; simp
-      · rw [residualDep_of_notMem_input _ _ hm]; simpa using hpos
-    · simpa [gateCheckDep] using hpos
+    refine ⟨?_, by simpa [gateCheckDep] using hpos⟩
+    by_cases hm : Wire.input i ∈ F.image Prod.fst
+    · rw [residualDep_of_mem _ _ hm]
+      simp
+    · rw [residualDep_of_notMem_input _ _ hm]
+      simpa using hpos
   · have hj' : C.program.depths j ≤ C.depth := hj
+    have hchild_lt : ∀ a : Fin (σ.Arity (C.program.lines j).op),
+        (C.program.lines j).wires a ∉ F.image Prod.fst →
+        g' ((C.program.lines j).wires a) < g' (.gate j) := by
+      intro a hmem
+      have hedge : ((C.program.lines j).wires a, Wire.gate j) ∈ activeEdges C := by
+        simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
+          true_and, Finset.mem_image]
+        exact ⟨j, hj', a, rfl⟩
+      exact hg'.2 _
+        (Finset.mem_sdiff.mpr ⟨hedge, fun hF => hmem (Finset.mem_image.mpr ⟨_, hF, rfl⟩)⟩)
     have hchild : (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
         residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card ≤
         2 ^ g' (.gate j) := by
       by_cases hg0 : g' (.gate j) = 0
-      · have hempty : ∀ a : Fin (σ.Arity (C.program.lines j).op),
-            residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a) = ∅ := by
-          intro a
-          by_cases hmem : (C.program.lines j).wires a ∈ F.image Prod.fst
-          · exact residualDep_of_mem _ _ hmem
-          · have hedge : ((C.program.lines j).wires a, Wire.gate j) ∈ activeEdges C := by
-              simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
-                true_and, Finset.mem_image]
-              exact ⟨j, hj', a, rfl⟩
-            have hnotF : ((C.program.lines j).wires a, Wire.gate j) ∉ F := fun hF =>
-              hmem (Finset.mem_image.mpr ⟨_, hF, rfl⟩)
-            have hlt : g' ((C.program.lines j).wires a) < g' (.gate j) :=
-              hg'.2 _ (Finset.mem_sdiff.mpr ⟨hedge, hnotF⟩)
-            omega
+      · have hempty : ∀ a,
+            residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a) = ∅ :=
+          fun a => by
+            by_cases hmem : (C.program.lines j).wires a ∈ F.image Prod.fst
+            · exact residualDep_of_mem _ _ hmem
+            · have := hchild_lt a hmem
+              omega
         have hzero : (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
             residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)) = ∅ := by
           ext v
           simp [hempty]
         rw [hzero]
         simp
-      · have hgpos : 1 ≤ g' (.gate j) := Nat.pos_of_ne_zero hg0
-        have hper : ∀ a : Fin (σ.Arity (C.program.lines j).op),
+      · have hper : ∀ a : Fin (σ.Arity (C.program.lines j).op),
             (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card ≤
-              2 ^ (g' (.gate j) - 1) := by
-          intro a
+              2 ^ (g' (.gate j) - 1) := fun a => by
           by_cases hmem : (C.program.lines j).wires a ∈ F.image Prod.fst
-          · rw [residualDep_of_mem _ _ hmem]; simp
-          · have hedge : ((C.program.lines j).wires a, Wire.gate j) ∈ activeEdges C := by
-              simp only [activeEdges, Finset.mem_biUnion, Finset.mem_filter, Finset.mem_univ,
-                true_and, Finset.mem_image]
-              exact ⟨j, hj', a, rfl⟩
-            have hnotF : ((C.program.lines j).wires a, Wire.gate j) ∉ F := fun hF =>
-              hmem (Finset.mem_image.mpr ⟨_, hF, rfl⟩)
-            have hlt : g' ((C.program.lines j).wires a) < g' (.gate j) :=
-              hg'.2 _ (Finset.mem_sdiff.mpr ⟨hedge, hnotF⟩)
-            have hwa : C.program.wireDepths ((C.program.lines j).wires a) ≤ C.depth :=
-              (Nat.le_of_lt (C.program.wireDepths_lines_lt j a)).trans hj'
+          · rw [residualDep_of_mem _ _ hmem]
+            simp
+          · have hlt := hchild_lt a hmem
+            have hwa := (Nat.le_of_lt (C.program.wireDepths_lines_lt j a)).trans hj'
             exact (ih a hwa).1.trans (Nat.pow_le_pow_right (by decide) (by omega))
         calc (Finset.univ.biUnion fun a : Fin (σ.Arity (C.program.lines j).op) =>
                 residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card
-            ≤ ∑ a : Fin (σ.Arity (C.program.lines j).op),
-                (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card :=
+            ≤ ∑ a, (residualDep C.program (F.image Prod.fst) ((C.program.lines j).wires a)).card :=
               Finset.card_biUnion_le
           _ ≤ ∑ _ : Fin (σ.Arity (C.program.lines j).op), 2 ^ (g' (.gate j) - 1) :=
               Finset.sum_le_sum fun a _ => hper a
           _ = σ.Arity (C.program.lines j).op * 2 ^ (g' (.gate j) - 1) := by simp
           _ ≤ 2 * 2 ^ (g' (.gate j) - 1) := Nat.mul_le_mul_right _ (hσ _)
-          _ = 2 ^ g' (.gate j) := by
-              rw [← pow_succ', Nat.sub_add_cancel hgpos]
+          _ = 2 ^ g' (.gate j) := by rw [← pow_succ', Nat.sub_add_cancel (Nat.pos_of_ne_zero hg0)]
     refine ⟨?_, hchild⟩
     by_cases hm : Wire.gate j ∈ F.image Prod.fst
-    · rw [residualDep_of_mem _ _ hm]; simp
-    · rw [residualDep_of_notMem_gate _ _ hm]; exact hchild
+    · rw [residualDep_of_mem _ _ hm]
+      simp
+    · rw [residualDep_of_notMem_gate _ _ hm]
+      exact hchild
 
-/-- **Valiant cut-wire extraction**: for any fan-in-`≤ 2` circuit `C : Circuit σ n 1` with
-`C.depth < 2 ^ k`, `r ≤ k`, and `0 < k`, there exists a cut set `T : Finset (Wire n C.size)` of
-cardinality at most `(2 * r * C.size) / k` consisting of active wires such that every active wire
-has residual and gate-check input cones of cardinality at most `2 ^ (2 ^ (k - r) - 1)`
-[Valiant1977], [Jukna, Lemma 1.4][Jukna2012]. -/
-theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
+private theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
     (C : Circuit σ n 1) {k r : ℕ} (hk : C.depth < 2 ^ k) (hr : r ≤ k) (hk_pos : 0 < k) :
     ∃ T : Finset (Wire n C.size),
       T.card ≤ (2 * r * C.size) / k ∧
@@ -553,11 +512,7 @@ theorem exists_cutWires_of_fanIn_le_two (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2
     obtain ⟨h1, h2⟩ := card_dep_le_two_pow_grading hσ C hg' w hw
     exact ⟨h1.trans hpow, h2.trans hpow⟩
 
-/-- **Cut-wire to depth-3 reduction:** given any cut set `T : Finset (Wire n C.size)` whose output
-residual dependency and cut-wire gate-check dependencies each have cardinality at most `K`,
-`C.eval I · 0` is computed by a depth-3 `OR ∘ AND ∘ OR` formula `F : AltFormula n 3` with bottom
-clause width at most `K` and size at most `1 + 2 ^ T.card * (1 + (T.card + 1) * 2 ^ K)`. -/
-theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
+private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
     (C : Circuit σ n 1) (T : Finset (Wire n C.size)) {K : ℕ}
     (hout : (residualDep C.program T (C.outputs 0)).card ≤ K)
     (hT : ∀ t : T, (gateCheckDep C.program T t.val).card ≤ K) :
@@ -729,16 +684,13 @@ private theorem le_two_pow_of_mul_log_le {n m q : ℕ} (hq : 4 ≤ q) (hm : max 
     _ ≤ 2 ^ (4 * m) := Nat.pow_le_pow_right (by decide) (by omega)
     _ ≤ n := hn_ge
 
-/-- Elementary upper bound `1 + 2 ^ B * (1 + (B + 1) * 2 ^ K_w) ≤ 2 ^ (2 * B + K_w + 2)` on
-Valiant depth-3 formula size. -/
-theorem valiant_size_pow_bound (B K_w : ℕ) :
+private theorem valiant_size_pow_bound (B K_w : ℕ) :
     1 + 2 ^ B * (1 + (B + 1) * 2 ^ K_w) ≤ 2 ^ (2 * B + K_w + 2) := by
-  have hB1 : B + 1 ≤ 2 ^ B := Nat.lt_two_pow_self
   have h1 : 1 + (B + 1) * 2 ^ K_w ≤ 2 ^ (B + K_w + 1) := by
     have hpos : 1 ≤ (B + 1) * 2 ^ K_w := Nat.mul_pos (Nat.succ_pos B) (Nat.pow_pos (by decide))
-    calc 1 + (B + 1) * 2 ^ K_w
-        ≤ 2 * ((B + 1) * 2 ^ K_w) := by omega
-      _ ≤ 2 * (2 ^ B * 2 ^ K_w) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hB1)
+    calc 1 + (B + 1) * 2 ^ K_w ≤ 2 * ((B + 1) * 2 ^ K_w) := by omega
+      _ ≤ 2 * (2 ^ B * 2 ^ K_w) :=
+          Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ Nat.lt_two_pow_self)
       _ = 2 ^ (B + K_w + 1) := by rw [← pow_add, ← pow_succ']
   have hpos2 : 1 ≤ 2 ^ B * (1 + (B + 1) * 2 ^ K_w) :=
     Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.zero_lt_one.trans_le (Nat.le_add_right 1 _))
@@ -746,6 +698,83 @@ theorem valiant_size_pow_bound (B K_w : ℕ) :
       ≤ 2 * (2 ^ B * (1 + (B + 1) * 2 ^ K_w)) := by omega
     _ ≤ 2 * (2 ^ B * 2 ^ (B + K_w + 1)) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ h1)
     _ = 2 ^ (2 * B + K_w + 2) := by rw [← pow_add, ← pow_succ']; congr 1; omega
+
+private theorem valiant_linear_log_kw_bounds {c_d' q r n : ℕ} {ε : ℝ}
+    (hc_d : 1 ≤ c_d') (hq4 : 4 ≤ q) (hq_inv : ((q : ℝ)⁻¹) ≤ ε)
+    (hr_pow : 6 * c_d' * q ≤ 2 ^ r)
+    (hn_qm : 2 ^ (q * max 5 (3 * q)) ≤ n) (hn_r : 2 ^ (2 ^ r) ≤ n) :
+    let D := c_d' * (Nat.log 2 (n + 1) + 1)
+    let k := Nat.log 2 (D + 1) + 1
+    let K_w := 2 ^ (2 ^ (k - r) - 1)
+    let L2 := Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1
+    r ≤ k ∧ K_w ≤ ⌊(n : ℝ) ^ ε⌋₊ ∧ L2 ≤ 2 * k ∧ (K_w + 2) * L2 ≤ n := by
+  set D := c_d' * (Nat.log 2 (n + 1) + 1)
+  set k := Nat.log 2 (D + 1) + 1
+  set K_w := 2 ^ (2 ^ (k - r) - 1)
+  set L2 := Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1
+  have hn4 : 4 ≤ n := (by decide : 4 ≤ 2 ^ 20).trans
+    ((Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul hq4 (le_max_left 5 _))).trans hn_qm)
+  have hlog_qm : q * max 5 (3 * q) ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_qm
+  have hlog_r : 2 ^ r ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_r
+  have hD_lo : Nat.log 2 (n + 1) + 1 ≤ D := Nat.le_mul_of_pos_left _ hc_d
+  have hr_le_k : r ≤ k := Nat.le_succ_of_le <| Nat.le_log_of_pow_le one_lt_two <| by
+    have := Nat.log_mono_right (b := 2) (by omega : n ≤ n + 1)
+    omega
+  let m : ℕ := Nat.log 2 n / q
+  have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 :=
+    (Nat.log_mono_right (by omega : n + 1 ≤ n * 2)).trans_eq
+      (Nat.log_mul_base one_lt_two (by omega))
+  have hlog_ge2 : 2 ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn4
+  have h2k_le : 2 ^ k ≤ 6 * c_d' * Nat.log 2 n := by
+    have h1 := Nat.pow_log_le_self 2 (by omega : D + 1 ≠ 0)
+    have h2 : 2 ^ k ≤ 2 * (D + 1) := by
+      rw [show k = Nat.log 2 (D + 1) + 1 from rfl, pow_succ']
+      omega
+    have h3 : D + 1 ≤ 3 * c_d' * Nat.log 2 n := by
+      have hmul := Nat.mul_le_mul_left c_d'
+        (by omega : Nat.log 2 (n + 1) + 1 ≤ 2 * Nat.log 2 n)
+      have hc : 1 ≤ c_d' * Nat.log 2 n := Nat.mul_pos hc_d (by omega)
+      dsimp only [D]
+      linarith
+    linarith
+  have hkr_le_m : 2 ^ (k - r) ≤ m := by
+    rw [Nat.le_div_iff_mul_le (by omega : 0 < q)]
+    refine Nat.le_of_mul_le_mul_left ?_ (by omega : 0 < 6 * c_d')
+    calc (6 * c_d') * (2 ^ (k - r) * q) = (6 * c_d' * q) * 2 ^ (k - r) := by ring
+      _ ≤ 2 ^ r * 2 ^ (k - r) := Nat.mul_le_mul_right _ hr_pow
+      _ = 2 ^ k := by rw [← pow_add, Nat.add_sub_cancel' hr_le_k]
+      _ ≤ 6 * c_d' * Nat.log 2 n := h2k_le
+  have hKw_le_2m : K_w ≤ 2 ^ m :=
+    Nat.pow_le_pow_right (by decide) ((Nat.sub_le _ 1).trans hkr_le_m)
+  refine ⟨hr_le_k, ?_, ?_, ?_⟩
+  · have hKw_pow : K_w ^ q ≤ n := calc K_w ^ q
+      _ ≤ (2 ^ m) ^ q := Nat.pow_le_pow_left hKw_le_2m q
+      _ = 2 ^ (m * q) := (pow_mul 2 m q).symm
+      _ ≤ 2 ^ Nat.log 2 n := Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ _)
+      _ ≤ n := Nat.pow_log_le_self 2 (by omega)
+    refine Nat.le_floor ?_
+    have hpow := Real.rpow_le_rpow (by positivity) (by exact_mod_cast hKw_pow : (K_w : ℝ) ^ q ≤ n)
+      (by positivity : (0 : ℝ) ≤ (q : ℝ)⁻¹)
+    rw [Real.pow_rpow_inv_natCast (Nat.cast_nonneg K_w) (by omega : q ≠ 0)] at hpow
+    exact hpow.trans
+      (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n)) hq_inv)
+  · have h1 : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 :=
+      (Nat.log_mono_right (by omega : n + 2 ≤ (n + 1) * 2)).trans_eq
+        (Nat.log_mul_base one_lt_two (Nat.succ_ne_zero n))
+    have h2 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 :=
+      (Nat.log_mono_right (by omega : Nat.log 2 (n + 2) + 2 ≤ (D + 1) * 2)).trans_eq
+        (Nat.log_mul_base one_lt_two (Nat.succ_ne_zero D))
+    omega
+  · have hm_ge : max 5 (3 * q) ≤ m :=
+      (Nat.le_div_iff_mul_le (by omega : 0 < q)).mpr (by simpa [mul_comm] using hlog_qm)
+    have hq_mul_lt : Nat.log 2 n < q * (m + 1) := by
+      have hdiv := Nat.div_add_mod (Nat.log 2 n) q
+      have hmod := Nat.mod_lt (Nat.log 2 n) (by omega : 0 < q)
+      dsimp only [m]
+      linarith
+    exact (Nat.mul_le_mul_right L2 (Nat.add_le_add_right hKw_le_2m 2)).trans
+      (le_two_pow_of_mul_log_le hq4 hm_ge
+        (by simpa [mul_comm] using Nat.div_mul_le_self (Nat.log 2 n) q) hq_mul_lt)
 
 /-- **Valiant (1977) asymptotic depth reduction for `O(n)`-size, `O(log n)`-depth circuits:**
 over any fan-in-`≤ 2` Boolean signature `σ` (`B₂` or De Morgan), every language with linear-size,
@@ -772,141 +801,45 @@ theorem valiant_depth_reduction_linear_log
   have hq_inv : ((q : ℝ)⁻¹) ≤ ε := by
     have hq_ge : (1 : ℝ) / ε ≤ (q : ℝ) :=
       (Nat.le_ceil _).trans (by exact_mod_cast le_max_right 4 ⌈(1 : ℝ) / ε⌉₊)
-    have hq_pos : (0 : ℝ) < (q : ℝ) := by positivity
     rw [one_div] at hq_ge
-    exact (inv_le_comm₀ hq_pos hε).mpr hq_ge
+    exact (inv_le_comm₀ (by positivity : (0 : ℝ) < (q : ℝ)) hε).mpr hq_ge
   let r : ℕ := Nat.clog 2 (6 * c_d' * q) + 1
   have hr_pow : 6 * c_d' * q ≤ 2 ^ r :=
     (Nat.le_pow_clog one_lt_two _).trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ _))
-  let m₀ : ℕ := max 5 (3 * q)
-  let N₀ : ℕ := max (2 ^ (q * m₀)) (2 ^ (2 ^ r))
-  refine ⟨16 * r * c_s + 2, Filter.eventually_atTop.mpr ⟨N₀, fun n hn => ?_⟩⟩
-  have hn_qm : 2 ^ (q * m₀) ≤ n := (le_max_left _ _).trans hn
-  have hn_r : 2 ^ (2 ^ r) ≤ n := (le_max_right _ _).trans hn
-  have hn4 : 4 ≤ n :=
-    (by decide : 4 ≤ 2 ^ 20).trans
-      ((Nat.pow_le_pow_right (by decide) (by have : 5 ≤ m₀ := le_max_left _ _; nlinarith)).trans
-        hn_qm)
-  have hlog_qm : q * m₀ ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_qm
-  have hlog_r : 2 ^ r ≤ Nat.log 2 n := Nat.le_log_of_pow_le one_lt_two hn_r
+  refine ⟨16 * r * c_s + 2,
+    Filter.eventually_atTop.mpr ⟨max (2 ^ (q * max 5 (3 * q))) (2 ^ (2 ^ r)), fun n hn => ?_⟩⟩
+  have hn_qm : 2 ^ (q * max 5 (3 * q)) ≤ n := (le_max_left _ _).trans hn
+  have hn4 : 4 ≤ n := (by decide : 4 ≤ 2 ^ 20).trans
+    ((Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul hq4 (le_max_left 5 _))).trans hn_qm)
+  obtain ⟨hr_le_k, hKw_width, hL2_le_2k, hKw2_mul⟩ :=
+    valiant_linear_log_kw_bounds hc_d hq4 hq_inv hr_pow hn_qm ((le_max_right _ _).trans hn)
   obtain ⟨C, hcomp, hsz, hdep₀⟩ := hC n
-  have hdep : C.depth ≤ c_d' * (Nat.log 2 (n + 1) + 1) :=
-    hdep₀.trans (Nat.mul_le_mul_right _ (le_max_right 1 c_d))
   let D : ℕ := c_d' * (Nat.log 2 (n + 1) + 1)
   let k : ℕ := Nat.log 2 (D + 1) + 1
-  have hk_pos : 0 < k := Nat.succ_pos _
-  have hk_gt : C.depth < 2 ^ k :=
-    lt_of_le_of_lt hdep ((Nat.lt_succ_self D).trans (Nat.lt_pow_succ_log_self one_lt_two (D + 1)))
-  have hD_ge : 2 ^ r ≤ D + 1 := by
-    have h1 : Nat.log 2 n ≤ Nat.log 2 (n + 1) := Nat.log_mono_right (Nat.le_succ n)
-    have h2 : Nat.log 2 (n + 1) + 1 ≤ D := Nat.le_mul_of_pos_left _ hc_d
-    omega
-  have hr_le_k : r ≤ k := by
-    have h1 : r ≤ Nat.log 2 (D + 1) := Nat.le_log_of_pow_le one_lt_two hD_ge
-    omega
+  have hk_gt : C.depth < 2 ^ k := lt_of_le_of_lt
+    (hdep₀.trans (Nat.mul_le_mul_right _ (le_max_right 1 c_d)))
+    ((Nat.lt_succ_self D).trans (Nat.lt_pow_succ_log_self one_lt_two (D + 1)))
   obtain ⟨B, F, hB_le, hF_w, hF_sz, hF_ev⟩ :=
-    exists_depthThree_valiant_of_fanIn_le_two hσ C hk_gt hr_le_k hk_pos
-  -- Bound `2 ^ (k - r) ≤ m := Nat.log 2 n / q`
-  let m : ℕ := Nat.log 2 n / q
-  have hm_ge : m₀ ≤ m := by
-    rw [Nat.le_div_iff_mul_le (by omega : 0 < q)]
-    simpa [mul_comm] using hlog_qm
-  have hlog_n1 : Nat.log 2 (n + 1) ≤ Nat.log 2 n + 1 := by
-    have h1 : n + 1 < 2 ^ (Nat.log 2 n + 2) := by
-      have := Nat.lt_pow_succ_log_self one_lt_two n
-      have h2 : 2 ^ (Nat.log 2 n + 1) ≥ 2 := by
-        have := Nat.log_pos one_lt_two (by omega : 1 < n)
-        exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right (by decide) (by omega))
-      rw [pow_succ]
-      omega
-    have := Nat.log_lt_of_lt_pow (by omega) h1
-    omega
-  have hlog_pos : 1 ≤ Nat.log 2 n := Nat.log_pos one_lt_two (by omega)
-  have h2k_le : 2 ^ k ≤ 6 * c_d' * Nat.log 2 n := by
-    have h1 : 2 ^ Nat.log 2 (D + 1) ≤ D + 1 := Nat.pow_log_le_self 2 (Nat.succ_ne_zero D)
-    have h2 : 2 ^ k ≤ 2 * (D + 1) := by
-      rw [show k = Nat.log 2 (D + 1) + 1 from rfl, pow_succ']
-      exact Nat.mul_le_mul_left 2 h1
-    have h3 : D + 1 ≤ 3 * c_d' * Nat.log 2 n := by
-      dsimp only [D]
-      nlinarith
-    calc 2 ^ k ≤ 2 * (D + 1) := h2
-      _ ≤ 2 * (3 * c_d' * Nat.log 2 n) := Nat.mul_le_mul_left 2 h3
-      _ = 6 * c_d' * Nat.log 2 n := by ring
-  have hkr_le_m : 2 ^ (k - r) ≤ m := by
-    rw [Nat.le_div_iff_mul_le (by omega : 0 < q)]
-    have hmul : (6 * c_d') * (2 ^ (k - r) * q) ≤ (6 * c_d') * Nat.log 2 n := by
-      calc (6 * c_d') * (2 ^ (k - r) * q)
-          = (6 * c_d' * q) * 2 ^ (k - r) := by ring
-        _ ≤ 2 ^ r * 2 ^ (k - r) := Nat.mul_le_mul_right _ hr_pow
-        _ = 2 ^ k := by rw [← pow_add, Nat.add_sub_cancel' hr_le_k]
-        _ ≤ 6 * c_d' * Nat.log 2 n := h2k_le
-    exact Nat.le_of_mul_le_mul_left hmul (by omega)
+    exists_depthThree_valiant_of_fanIn_le_two (I := I) hσ C hk_gt hr_le_k (Nat.succ_pos _)
   let K_w : ℕ := 2 ^ (2 ^ (k - r) - 1)
-  have hKw_le_2m : K_w ≤ 2 ^ m := Nat.pow_le_pow_right (by decide) (by omega)
-  -- Bottom width `K_w ≤ ⌊n ^ ε⌋₊` via `K_w ^ q ≤ n`
-  have hKw_pow_le : K_w ^ q ≤ n := by
-    calc K_w ^ q ≤ (2 ^ m) ^ q := Nat.pow_le_pow_left hKw_le_2m q
-      _ = 2 ^ (m * q) := (pow_mul 2 m q).symm
-      _ ≤ 2 ^ Nat.log 2 n := Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ _)
-      _ ≤ n := Nat.pow_log_le_self 2 (by omega)
-  have hKw_width : K_w ≤ ⌊(n : ℝ) ^ ε⌋₊ := by
-    refine Nat.le_floor ?_
-    have hreal : ((K_w : ℝ) ^ (q : ℕ)) ≤ (n : ℝ) := by exact_mod_cast hKw_pow_le
-    have hroot : (K_w : ℝ) ≤ (n : ℝ) ^ ((q : ℝ)⁻¹) := by
-      have hpow := Real.rpow_le_rpow (by positivity) hreal (by positivity : (0 : ℝ) ≤ (q : ℝ)⁻¹)
-      rwa [Real.pow_rpow_inv_natCast (Nat.cast_nonneg K_w) (by omega : q ≠ 0)] at hpow
-    exact hroot.trans (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (by omega : 1 ≤ n))
-      hq_inv)
-  -- Exponent size bound `2 * B + K_w + 2 ≤ (16 * r * c_s + 2) * n / L2`
   let L2 : ℕ := Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1
-  have hL2_pos : 0 < L2 := Nat.succ_pos _
-  have hL2_le_2k : L2 ≤ 2 * k := by
-    have hlog2 : Nat.log 2 (n + 2) ≤ Nat.log 2 (n + 1) + 1 := by
-      have h1 : n + 2 ≤ (n + 1) * 2 := by omega
-      calc Nat.log 2 (n + 2) ≤ Nat.log 2 ((n + 1) * 2) := Nat.log_mono_right h1
-        _ = Nat.log 2 (n + 1) + 1 := Nat.log_mul_base one_lt_two (Nat.succ_ne_zero n)
-    have h2 : Nat.log 2 (n + 2) + 2 ≤ (D + 1) * 2 := by
-      have : Nat.log 2 (n + 1) + 1 ≤ D := Nat.le_mul_of_pos_left _ hc_d
-      omega
-    have h3 : Nat.log 2 (Nat.log 2 (n + 2) + 2) ≤ Nat.log 2 (D + 1) + 1 := by
-      calc Nat.log 2 (Nat.log 2 (n + 2) + 2)
-          ≤ Nat.log 2 ((D + 1) * 2) := Nat.log_mono_right h2
-        _ = Nat.log 2 (D + 1) + 1 := Nat.log_mul_base one_lt_two (Nat.succ_ne_zero D)
-    dsimp only [L2, k]
-    omega
   have hB_mul : B * L2 ≤ 8 * r * c_s * n := by
-    have hBk : B * k ≤ 2 * r * C.size := (Nat.le_div_iff_mul_le hk_pos).mp hB_le
+    have hBk : B * k ≤ 2 * r * C.size := (Nat.le_div_iff_mul_le (Nat.succ_pos _)).mp hB_le
     calc B * L2 ≤ B * (2 * k) := Nat.mul_le_mul_left B hL2_le_2k
       _ = 2 * (B * k) := by ring
-      _ ≤ 2 * (2 * r * C.size) := Nat.mul_le_mul_left 2 hBk
-      _ ≤ 2 * (2 * r * (c_s * (n + 1))) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ hsz)
+      _ ≤ 2 * (2 * r * (c_s * (n + 1))) :=
+          Nat.mul_le_mul_left 2 (hBk.trans (Nat.mul_le_mul_left _ hsz))
       _ ≤ 2 * (2 * r * (c_s * (2 * n))) :=
           Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega)))
       _ = 8 * r * c_s * n := by ring
-  have hKw2_mul : (K_w + 2) * L2 ≤ n := by
-    have hq_mul_lt : Nat.log 2 n < q * (m + 1) := by
-      have hdiv := Nat.div_add_mod (Nat.log 2 n) q
-      have hmod := Nat.mod_lt (Nat.log 2 n) (by omega : 0 < q)
-      dsimp only [m]
-      nlinarith
-    have hq_mul_le : q * m ≤ Nat.log 2 n := by
-      simpa [mul_comm] using Nat.div_mul_le_self (Nat.log 2 n) q
-    exact (Nat.mul_le_mul_right L2 (Nat.add_le_add_right hKw_le_2m 2)).trans
-      (le_two_pow_of_mul_log_le hq4 hm_ge hq_mul_le hq_mul_lt)
-  have hF_sz_pow : AltFormula.size F ≤ 2 ^ (2 * B + K_w + 2) :=
-    hF_sz.trans (valiant_size_pow_bound B K_w)
   have hexp_le : 2 * B + K_w + 2 ≤ (16 * r * c_s + 2) * n / L2 := by
-    rw [Nat.le_div_iff_mul_le hL2_pos]
-    calc (2 * B + K_w + 2) * L2
-        = 2 * (B * L2) + (K_w + 2) * L2 := by ring
+    rw [Nat.le_div_iff_mul_le (Nat.succ_pos _)]
+    calc (2 * B + K_w + 2) * L2 = 2 * (B * L2) + (K_w + 2) * L2 := by ring
       _ ≤ 2 * (8 * r * c_s * n) + n := Nat.add_le_add (Nat.mul_le_mul_left 2 hB_mul) hKw2_mul
-      _ = (16 * r * c_s + 1) * n := by ring
-      _ ≤ (16 * r * c_s + 2) * n := Nat.mul_le_mul_right n (by omega)
+      _ ≤ (16 * r * c_s + 2) * n := by linarith
   refine ⟨F, fun a ha c hc => (hF_w a ha c hc).trans hKw_width,
-    hF_sz_pow.trans (Nat.pow_le_pow_right (by decide) hexp_le), fun x => ?_⟩
-  rw [hF_ev x]
-  exact congrFun (hcomp x) 0
+    (hF_sz.trans (valiant_size_pow_bound B K_w)).trans (Nat.pow_le_pow_right (by decide) hexp_le),
+    fun x => (hF_ev x).trans (congrFun (hcomp x) 0)⟩
 
 private theorem not_linear_size_log_depth_of_depthThree_lb
     {σ : Signature} {I : Interpretation σ Bool} (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)

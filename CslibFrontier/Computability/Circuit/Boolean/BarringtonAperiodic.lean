@@ -34,10 +34,8 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the **Barrington–Thérien (1988)** algebraic characterization of nonuniform
 `AC⁰` by finite aperiodic (group-free) monoids, together with the finite solvable-monoid inclusion
-for `AC⁰[q]` and `ACC⁰` (upgraded to the two-way equality `ACC0_eq_iUnion_polyLength_solvable` in
-`CslibFrontier.Computability.Circuit.Boolean.BarringtonTherienACC0`) and the resulting
-unconditional lower bounds against all finite aperiodic monoid programs
-[BarringtonTherien1988, Section 4, Theorems 4 & 5]:
+for `AC⁰[q]` and `ACC⁰` and the resulting unconditional lower bounds against all finite aperiodic
+monoid programs [BarringtonTherien1988, Section 4, Theorems 4 & 5]:
 
 1. **Aperiodic and solvable finite monoids** (`IsAperiodicMonoid`, `LocalMonoid`,
    `IsSolvableMonoid`):
@@ -99,11 +97,8 @@ unconditional lower bounds against all finite aperiodic monoid programs
 * `Cslib.Circuits.Boolean.exists_solvable_monoidProgram_of_ac0Mod_circuit`,
   `Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_AC0Mod`,
   `Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_ACC0`,
-  `Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable`: solvable-**monoid** inclusion
-  for `AC⁰[q]` and `ACC⁰` (distinct from solvable-**group** `polyLength_solvable_subset_ACC0` in
-  `CslibFrontier.Computability.Circuit.Boolean.BarringtonSolvable`; the matching solvable-monoid
-  converse and exact equality live in
-  `CslibFrontier.Computability.Circuit.Boolean.BarringtonTherienACC0`).
+  `Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable`: solvable-monoid inclusion
+  for `AC⁰[q]` and `ACC⁰`.
 * `Cslib.Circuits.Boolean.parity_notMem_polyLength_of_isAperiodic`,
   `Cslib.Circuits.Boolean.majority_notMem_polyLength_of_isAperiodic`,
   `Cslib.Circuits.Boolean.exists_mem_P_notMem_polyLength_of_isAperiodic`: unconditional lower
@@ -133,8 +128,7 @@ for every `m : M`, there exists `t : ℕ` with `m ^ (t + 1) = m ^ t`
 @[expose] def IsAperiodicMonoid (M : Type*) [Monoid M] : Prop :=
   ∀ m : M, ∃ t : ℕ, m ^ (t + 1) = m ^ t
 
-/-- Once `m ^ (t + 1) = m ^ t`, all higher powers agree with `m ^ t`. -/
-theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
+private theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
     (h : m ^ (t + 1) = m ^ t) : ∀ k : ℕ, t ≤ k → m ^ k = m ^ t := by
   intro k hk
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hk
@@ -441,98 +435,54 @@ theorem isSolvable (hM : IsSolvableMonoid M) : IsSolvableMonoid (ShiftReset M) :
   intro e he
   cases e with
   | reset m₀ =>
-    have hsub : Subsingleton (LocalMonoid (ShiftReset.reset m₀) he) := by
-      refine ⟨fun x y => ?_⟩
-      have hx : x.val = .reset m₀ := by
-        have h := x.property.2
-        cases hxv : x.val with
-        | shift _ => rw [hxv] at h; exact h.symm
-        | reset _ => rw [hxv] at h; exact h.symm
-      have hy : y.val = .reset m₀ := by
-        have h := y.property.2
-        cases hyv : y.val with
-        | shift _ => rw [hyv] at h; exact h.symm
-        | reset _ => rw [hyv] at h; exact h.symm
-      exact LocalMonoid.ext (hx.trans hy.symm)
+    have hval (x : LocalMonoid (ShiftReset.reset m₀) he) : x.val = .reset m₀ := by
+      have h := x.property.2
+      cases hxv : x.val <;> (rw [hxv] at h; exact h.symm)
     have : Subsingleton (Units (LocalMonoid (ShiftReset.reset m₀) he)) :=
-      ⟨fun u v => Units.ext (Subsingleton.elim _ _)⟩
+      ⟨fun u v => Units.ext (LocalMonoid.ext ((hval u.val).trans (hval v.val).symm))⟩
     infer_instance
   | shift m₀ =>
-    have hm₀ : m₀ * m₀ = m₀ := by
-      change ShiftReset.shift (m₀ * m₀) = ShiftReset.shift m₀ at he
-      exact ShiftReset.shift.inj he
+    have hm₀ : m₀ * m₀ = m₀ := ShiftReset.shift.inj he
     have _ : Group.IsSolvable (Units (LocalMonoid m₀ hm₀)) := hM m₀ hm₀
-    have hnot_reset : ∀ (u : Units (LocalMonoid (ShiftReset.shift m₀) he)),
+    have hnot_reset (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) :
         ∃ m : M, u.val.val = .shift m := by
-      intro u
       cases hu : u.val.val with
       | shift m => exact ⟨m, rfl⟩
       | reset r =>
-        have hmul := congrArg Subtype.val u.val_inv
-        change u.val.val * u.inv.val = ShiftReset.shift m₀ at hmul
+        have hmul : u.val.val * u.inv.val = ShiftReset.shift m₀ := congrArg Subtype.val u.val_inv
         rw [hu] at hmul
-        cases hv : u.inv.val with
-        | shift b => rw [hv] at hmul; cases hmul
-        | reset b => rw [hv] at hmul; cases hmul
-    have hnot_reset_inv : ∀ (u : Units (LocalMonoid (ShiftReset.shift m₀) he)),
-        ∃ m : M, u.inv.val = .shift m := fun u => hnot_reset u⁻¹
+        cases hv : u.inv.val <;> (rw [hv] at hmul; cases hmul)
     let toM (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) : M :=
       match u.val.val with | .shift m => m | .reset m => m
-    let toMInv (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) : M :=
-      match u.inv.val with | .shift m => m | .reset m => m
-    have hshift_val (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) :
+    have hshift (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) :
         u.val.val = .shift (toM u) := by
       obtain ⟨m, hm⟩ := hnot_reset u
       simp only [toM, hm]
-    have hshift_inv (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) :
-        u.inv.val = .shift (toMInv u) := by
-      obtain ⟨m, hm⟩ := hnot_reset_inv u
-      simp only [toMInv, hm]
+    let toLoc (u : Units (LocalMonoid (ShiftReset.shift m₀) he)) : LocalMonoid m₀ hm₀ :=
+      ⟨toM u,
+        ShiftReset.shift.inj (by have h := u.val.property.1; rwa [hshift u] at h),
+        ShiftReset.shift.inj (by have h := u.val.property.2; rwa [hshift u] at h)⟩
+    have hmul_toM (u v : Units (LocalMonoid (ShiftReset.shift m₀) he)) :
+        toM (u * v) = toM u * toM v := by
+      have huv : (u * v).val.val = .shift (toM u * toM v) := by
+        change u.val.val * v.val.val = _
+        rw [hshift u, hshift v]
+        rfl
+      simp only [toM, huv]
     let φ : Units (LocalMonoid (ShiftReset.shift m₀) he) →* Units (LocalMonoid m₀ hm₀) :=
       { toFun := fun u =>
-          ⟨⟨toM u,
-            by
-              have h1 := u.val.property.1
-              rw [hshift_val u] at h1
-              exact ShiftReset.shift.inj h1,
-            by
-              have h2 := u.val.property.2
-              rw [hshift_val u] at h2
-              exact ShiftReset.shift.inj h2⟩,
-           ⟨toMInv u,
-            by
-              have h1 := u.inv.property.1
-              rw [hshift_inv u] at h1
-              exact ShiftReset.shift.inj h1,
-            by
-              have h2 := u.inv.property.2
-              rw [hshift_inv u] at h2
-              exact ShiftReset.shift.inj h2⟩,
-           LocalMonoid.ext (by
-              have h3 := congrArg Subtype.val u.val_inv
-              change u.val.val * u.inv.val = ShiftReset.shift m₀ at h3
-              rw [hshift_val u, hshift_inv u] at h3
-              exact ShiftReset.shift.inj h3),
-           LocalMonoid.ext (by
-              have h4 := congrArg Subtype.val u.inv_val
-              change u.inv.val * u.val.val = ShiftReset.shift m₀ at h4
-              rw [hshift_val u, hshift_inv u] at h4
-              exact ShiftReset.shift.inj h4)⟩
+          ⟨toLoc u, toLoc u⁻¹,
+            LocalMonoid.ext (by
+              change toM u * toM u⁻¹ = m₀
+              rw [← hmul_toM, mul_inv_cancel]),
+            LocalMonoid.ext (by
+              change toM u⁻¹ * toM u = m₀
+              rw [← hmul_toM, inv_mul_cancel])⟩
         map_one' := Units.ext (LocalMonoid.ext rfl)
-        map_mul' := fun u v => by
-          apply Units.ext
-          apply LocalMonoid.ext
-          change toM (u * v) = toM u * toM v
-          have huv : (u * v).val.val = .shift (toM u * toM v) := by
-            change u.val.val * v.val.val = _
-            rw [hshift_val u, hshift_val v]
-            rfl
-          simp only [toM, huv] }
-    have hinj : Injective φ := fun u v huv => by
-      apply Units.ext
-      apply LocalMonoid.ext
-      rw [hshift_val u, hshift_val v]
-      exact congrArg ShiftReset.shift (congrArg (fun w => w.val.val) huv)
+        map_mul' := fun u v => Units.ext (LocalMonoid.ext (hmul_toM u v)) }
+    have hinj : Injective φ := fun u v huv => Units.ext (LocalMonoid.ext (by
+      rw [hshift u, hshift v]
+      exact congrArg ShiftReset.shift (congrArg (fun w => w.val.val) huv)))
     exact Group.isSolvable_of_isSolvable_injective hinj
 
 end ShiftReset
@@ -678,81 +628,48 @@ theorem isSolvable [Finite M] (hN : IsSolvableMonoid N) (hM : IsSolvableMonoid M
          LocalMonoid.ext (congrArg (fun p : LocalMonoid e he => p.val.trans) u.inv_val)⟩
       map_one' := Units.ext (LocalMonoid.ext rfl)
       map_mul' := fun _ _ => Units.ext (LocalMonoid.ext rfl) }
-  -- Fixed points of `e.trans.apply`
   let Fix : Type _ := {y : M // e.trans.apply y = y}
   have _ : Fintype Fix := inferInstanceAs (Fintype {y : M // e.trans.apply y = y})
   have hg₀_idem : ∀ y : Fix, e.update y.val * e.update y.val = e.update y.val := fun y => by
     have h := congrFun (congrArg ResetWreath.update he) y.val
-    rw [mul_update, y.property] at h
-    exact h
-  have hFix_solv : ∀ y : Fix,
-      Group.IsSolvable (Units (LocalMonoid (e.update y.val) (hg₀_idem y))) :=
+    rwa [mul_update, y.property] at h
+  have _ : ∀ y : Fix, Group.IsSolvable (Units (LocalMonoid (e.update y.val) (hg₀_idem y))) :=
     fun y => hN (e.update y.val) (hg₀_idem y)
   have _ : Group.IsSolvable (∀ y : Fix, Units (LocalMonoid (e.update y.val) (hg₀_idem y))) :=
     isSolvable_pi_of_finite
-  -- Embed `π.ker` injectively into the product of maximal subgroups over `Fix`
+  have htr (u : π.ker) : u.val.val.val.trans = e.trans :=
+    congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) u.property
+  let toLoc (u : π.ker) (y : Fix) : LocalMonoid (e.update y.val) (hg₀_idem y) :=
+    ⟨u.val.val.val.update y.val,
+      by have h := congrFun (congrArg ResetWreath.update u.val.val.property.1) y.val
+         rwa [mul_update, y.property] at h,
+      by have h := congrFun (congrArg ResetWreath.update u.val.val.property.2) y.val
+         rwa [mul_update, htr u, y.property] at h⟩
+  have hmul_upd (u v : π.ker) (y : Fix) :
+      (u * v).val.val.val.update y.val =
+        u.val.val.val.update y.val * v.val.val.val.update y.val := by
+    change (u.val.val.val * v.val.val.val).update y.val = _
+    rw [mul_update, htr u, y.property]
   let ψ : π.ker →* (∀ y : Fix, Units (LocalMonoid (e.update y.val) (hg₀_idem y))) :=
     { toFun := fun u y =>
-        have htr : u.val.val.val.trans = e.trans :=
-          congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) u.property
-        have htr_inv : u.val.inv.val.trans = e.trans := by
-          have huinv : (u⁻¹).val.val.val.trans = e.trans :=
-            congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) u⁻¹.property
-          exact huinv
-        ⟨⟨u.val.val.val.update y.val,
-          by
-            have h := congrFun (congrArg ResetWreath.update u.val.val.property.1) y.val
-            rw [mul_update, y.property] at h
-            exact h,
-          by
-            have h := congrFun (congrArg ResetWreath.update u.val.val.property.2) y.val
-            rw [mul_update, htr, y.property] at h
-            exact h⟩,
-         ⟨u.val.inv.val.update y.val,
-          by
-            have h := congrFun (congrArg ResetWreath.update u.val.inv.property.1) y.val
-            rw [mul_update, y.property] at h
-            exact h,
-          by
-            have h := congrFun (congrArg ResetWreath.update u.val.inv.property.2) y.val
-            rw [mul_update, htr_inv, y.property] at h
-            exact h⟩,
-         LocalMonoid.ext (by
-            have h := congrFun (congrArg (fun p : LocalMonoid e he =>
-                p.val.update) u.val.val_inv) y.val
-            change u.val.val.val.update y.val *
-                u.val.inv.val.update (u.val.val.val.trans.apply y.val) = e.update y.val at h
-            rw [htr, y.property] at h
-            exact h),
-         LocalMonoid.ext (by
-            have h := congrFun (congrArg (fun p : LocalMonoid e he =>
-                p.val.update) u.val.inv_val) y.val
-            change u.val.inv.val.update y.val *
-                u.val.val.val.update (u.val.inv.val.trans.apply y.val) = e.update y.val at h
-            rw [htr_inv, y.property] at h
-            exact h)⟩
+        ⟨toLoc u y, toLoc u⁻¹ y,
+          LocalMonoid.ext (by
+            change u.val.val.val.update y.val * u⁻¹.val.val.val.update y.val = e.update y.val
+            rw [← hmul_upd, mul_inv_cancel]
+            rfl),
+          LocalMonoid.ext (by
+            change u⁻¹.val.val.val.update y.val * u.val.val.val.update y.val = e.update y.val
+            rw [← hmul_upd, inv_mul_cancel]
+            rfl)⟩
       map_one' := funext fun _ => Units.ext (LocalMonoid.ext rfl)
-      map_mul' := fun u v => funext fun y => by
-        apply Units.ext
-        apply LocalMonoid.ext
-        have htr : u.val.val.val.trans = e.trans :=
-          congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) u.property
-        change (u.val.val.val * v.val.val.val).update y.val =
-            u.val.val.val.update y.val * v.val.val.val.update y.val
-        rw [mul_update, htr, y.property] }
+      map_mul' := fun u v => funext fun y => Units.ext (LocalMonoid.ext (hmul_upd u v y)) }
   have hψ_inj : Injective ψ := fun u v huv => by
     apply Subtype.ext
     apply Units.ext
     apply LocalMonoid.ext
-    have htr_u : u.val.val.val.trans = e.trans :=
-      congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) u.property
-    have htr_v : v.val.val.val.trans = e.trans :=
-      congrArg (fun w : Units (LocalMonoid e.trans hs₀) => w.val.val) v.property
-    apply ResetWreath.ext _ (htr_u.trans htr_v.symm)
+    apply ResetWreath.ext _ ((htr u).trans (htr v).symm)
     funext cur
-    have hfix_mem : e.trans.apply (e.trans.apply cur) = e.trans.apply cur := by
-      rw [← ShiftReset.apply_mul, hs₀]
-    let y : Fix := ⟨e.trans.apply cur, hfix_mem⟩
+    let y : Fix := ⟨e.trans.apply cur, by rw [← ShiftReset.apply_mul, hs₀]⟩
     have hy_eq : u.val.val.val.update y.val = v.val.val.val.update y.val :=
       congrArg (fun w => w.val.val) (congrFun huv y)
     have hu_cur := congrFun (congrArg ResetWreath.update u.val.val.property.1) cur
@@ -868,8 +785,7 @@ section GreenStructure
 
 variable {M : Type*} [Monoid M]
 
-/-- Every element of a finite monoid has a positive idempotent power `b ^ k * b ^ k = b ^ k`. -/
-theorem exists_idempotent_pow [Finite M] (b : M) :
+private theorem exists_idempotent_pow [Finite M] (b : M) :
     ∃ k : ℕ, 0 < k ∧ b ^ k * b ^ k = b ^ k := by
   obtain ⟨i, j, hne, hij⟩ := Finite.exists_ne_map_eq_of_infinite (fun n : ℕ => b ^ (n + 1))
   wlog hlt : i < j generalizing i j
@@ -941,42 +857,30 @@ theorem green_right_eq_of_ideal_eq_and_dvd [Finite M] {x y : M}
     (hright : ∃ v : M, x = y * v)
     (hideal : ∀ m : M, (∃ a b : M, m = a * x * b) ↔ (∃ a b : M, m = a * y * b)) :
     ∀ m : M, (∃ v : M, m = x * v) ↔ (∃ v : M, m = y * v) := by
-  obtain ⟨v, hvx⟩ := hright
-  have hy_in : ∃ a b : M, y = a * x * b := (hideal y).2 ⟨1, 1, by simp only [one_mul, mul_one]⟩
-  obtain ⟨a, b, hyab⟩ := hy_in
-  let d : M := v * b
-  have hayd : a * y * d = y := by
-    calc a * y * d = a * (y * v) * b := by dsimp only [d]; simp only [mul_assoc]
-      _ = a * x * b := by rw [← hvx]
-      _ = y := hyab.symm
-  have hpow : ∀ k : ℕ, a ^ k * y * d ^ k = y := fun k => by
-    induction k with
-    | zero => simp only [pow_zero, one_mul, mul_one]
-    | succ k ih =>
-      rw [pow_succ, pow_succ', mul_assoc (a ^ k) a y, mul_assoc (a ^ k) (a * y) (d * d ^ k),
-        ← mul_assoc (a * y) d (d ^ k), hayd, ← mul_assoc, ih]
-  obtain ⟨k, hk_pos, hak⟩ := exists_idempotent_pow a
-  have hay : a ^ k * y = y := by
-    calc a ^ k * y = a ^ k * (a ^ k * y * d ^ k) := by rw [hpow k]
-      _ = (a ^ k * a ^ k) * y * d ^ k := by simp only [mul_assoc]
-      _ = a ^ k * y * d ^ k := by rw [hak]
-      _ = y := hpow k
-  have hax : a ^ k * x = x := by rw [hvx, ← mul_assoc, hay]
-  obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk_pos.ne'
-  have hy_dvd : ∃ w : M, y = x * w := by
-    refine ⟨b * d ^ k', ?_⟩
-    calc y = a ^ (k' + 1) * y * d ^ (k' + 1) := (hpow (k' + 1)).symm
-      _ = (a ^ (k' + 1) * (y * v)) * (b * d ^ k') := by
-          rw [pow_succ' d k']; dsimp only [d]; simp only [mul_assoc]
-      _ = (a ^ (k' + 1) * x) * (b * d ^ k') := by rw [← hvx]
-      _ = x * (b * d ^ k') := by rw [hax]
-  obtain ⟨w, hwy⟩ := hy_dvd
+  have : Finite Mᵐᵒᵖ := Finite.of_equiv M MulOpposite.opEquiv
+  have hL := green_left_eq_of_ideal_eq_and_dvd (M := Mᵐᵒᵖ)
+    (x := MulOpposite.op x) (y := MulOpposite.op y)
+    (let ⟨v, hv⟩ := hright; ⟨MulOpposite.op v, by rw [hv, MulOpposite.op_mul]⟩)
+    (fun m => by
+      have hm := hideal m.unop
+      constructor <;> rintro ⟨a, b, hab⟩
+      · obtain ⟨a', b', h'⟩ := hm.1 ⟨b.unop, a.unop, by
+          have := congrArg MulOpposite.unop hab
+          simpa [mul_assoc] using this⟩
+        exact ⟨MulOpposite.op b', MulOpposite.op a',
+          MulOpposite.unop_injective (by simpa [mul_assoc] using h')⟩
+      · obtain ⟨a', b', h'⟩ := hm.2 ⟨b.unop, a.unop, by
+          have := congrArg MulOpposite.unop hab
+          simpa [mul_assoc] using this⟩
+        exact ⟨MulOpposite.op b', MulOpposite.op a',
+          MulOpposite.unop_injective (by simpa [mul_assoc] using h')⟩)
   intro m
-  constructor
-  · rintro ⟨t, rfl⟩
-    exact ⟨v * t, by rw [hvx, mul_assoc]⟩
-  · rintro ⟨t, rfl⟩
-    exact ⟨w * t, by rw [hwy, mul_assoc]⟩
+  have hLm := hL (MulOpposite.op m)
+  constructor <;> rintro ⟨v, hv⟩
+  · obtain ⟨u, hu⟩ := hLm.1 ⟨MulOpposite.op v, by rw [hv, MulOpposite.op_mul]⟩
+    exact ⟨u.unop, by simpa using congrArg MulOpposite.unop hu⟩
+  · obtain ⟨u, hu⟩ := hLm.2 ⟨MulOpposite.op v, by rw [hv, MulOpposite.op_mul]⟩
+    exact ⟨u.unop, by simpa using congrArg MulOpposite.unop hu⟩
 
 /-- **`H`-class triviality for aperiodic monoids** [BarringtonTherien1988, Sections 3–4]:
 in an aperiodic monoid, two elements generating the same principal left ideal and the same
@@ -1041,40 +945,36 @@ section IdealStratification
 
 variable [Fintype M] [DecidableEq M]
 
-/-- Principal left ideal `M x`. -/
-@[expose] def leftIdeal (x : M) : Finset M :=
+private def leftIdeal (x : M) : Finset M :=
   Finset.univ.image fun u : M => u * x
 
-/-- Principal right ideal `x M`. -/
-@[expose] def rightIdeal (x : M) : Finset M :=
+private def rightIdeal (x : M) : Finset M :=
   Finset.univ.image fun v : M => x * v
 
-/-- Principal two-sided ideal `M x M`. -/
-@[expose] def twoSidedIdeal (x : M) : Finset M :=
+private def twoSidedIdeal (x : M) : Finset M :=
   (Finset.univ ×ˢ Finset.univ).image fun p : M × M => p.1 * x * p.2
 
-/-- Ideal rank `rk x := #(M x M)`. -/
-@[expose] def idealRank (x : M) : ℕ :=
+private def idealRank (x : M) : ℕ :=
   (twoSidedIdeal x).card
 
-theorem mem_leftIdeal_iff {m x : M} : m ∈ leftIdeal x ↔ ∃ u : M, m = u * x := by
+private theorem mem_leftIdeal_iff {m x : M} : m ∈ leftIdeal x ↔ ∃ u : M, m = u * x := by
   simp only [leftIdeal, Finset.mem_image, Finset.mem_univ, true_and, eq_comm]
 
-theorem mem_rightIdeal_iff {m x : M} : m ∈ rightIdeal x ↔ ∃ v : M, m = x * v := by
+private theorem mem_rightIdeal_iff {m x : M} : m ∈ rightIdeal x ↔ ∃ v : M, m = x * v := by
   simp only [rightIdeal, Finset.mem_image, Finset.mem_univ, true_and, eq_comm]
 
-theorem mem_twoSidedIdeal_iff {m x : M} :
+private theorem mem_twoSidedIdeal_iff {m x : M} :
     m ∈ twoSidedIdeal x ↔ ∃ a b : M, m = a * x * b := by
   simp only [twoSidedIdeal, Finset.mem_image, Finset.mem_product, Finset.mem_univ, true_and,
     Prod.exists, eq_comm]
 
-theorem self_mem_twoSidedIdeal (x : M) : x ∈ twoSidedIdeal x :=
+private theorem self_mem_twoSidedIdeal (x : M) : x ∈ twoSidedIdeal x :=
   mem_twoSidedIdeal_iff.2 ⟨1, 1, by simp only [one_mul, mul_one]⟩
 
-theorem one_le_idealRank (x : M) : 1 ≤ idealRank x :=
+private theorem one_le_idealRank (x : M) : 1 ≤ idealRank x :=
   Finset.card_pos.2 ⟨x, self_mem_twoSidedIdeal x⟩
 
-theorem idealRank_le_card (x : M) : idealRank x ≤ Fintype.card M :=
+private theorem idealRank_le_card (x : M) : idealRank x ≤ Fintype.card M :=
   Finset.card_le_univ _
 
 private theorem twoSidedIdeal_one : twoSidedIdeal (1 : M) = Finset.univ := by
@@ -1082,16 +982,16 @@ private theorem twoSidedIdeal_one : twoSidedIdeal (1 : M) = Finset.univ := by
   simp only [mem_twoSidedIdeal_iff, Finset.mem_univ, iff_true]
   exact ⟨m, 1, by simp only [mul_one]⟩
 
-theorem idealRank_one : idealRank (1 : M) = Fintype.card M := by
+private theorem idealRank_one : idealRank (1 : M) = Fintype.card M := by
   simp only [idealRank, twoSidedIdeal_one, Finset.card_univ]
 
-theorem twoSidedIdeal_mul_subset_left (a b : M) :
+private theorem twoSidedIdeal_mul_subset_left (a b : M) :
     twoSidedIdeal (a * b) ⊆ twoSidedIdeal a := by
   intro m hm
   obtain ⟨u, v, rfl⟩ := mem_twoSidedIdeal_iff.1 hm
   exact mem_twoSidedIdeal_iff.2 ⟨u, b * v, by simp only [mul_assoc]⟩
 
-theorem twoSidedIdeal_mul_subset_right (a b : M) :
+private theorem twoSidedIdeal_mul_subset_right (a b : M) :
     twoSidedIdeal (a * b) ⊆ twoSidedIdeal b := by
   intro m hm
   obtain ⟨u, v, rfl⟩ := mem_twoSidedIdeal_iff.1 hm
@@ -1103,7 +1003,7 @@ private theorem idealRank_mul_le_left (a b : M) : idealRank (a * b) ≤ idealRan
 private theorem idealRank_mul_le_right (a b : M) : idealRank (a * b) ≤ idealRank b :=
   Finset.card_le_card (twoSidedIdeal_mul_subset_right a b)
 
-theorem leftIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank b) :
+private theorem leftIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank b) :
     leftIdeal (a * b) = leftIdeal b := by
   have hideal : twoSidedIdeal (a * b) = twoSidedIdeal b :=
     Finset.eq_of_subset_of_card_le (twoSidedIdeal_mul_subset_right a b) h.ge
@@ -1112,7 +1012,7 @@ theorem leftIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank
   exact green_left_eq_of_ideal_eq_and_dvd ⟨a, rfl⟩
     (fun z => by rw [← mem_twoSidedIdeal_iff, ← mem_twoSidedIdeal_iff, hideal]) m
 
-theorem rightIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank a) :
+private theorem rightIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank a) :
     rightIdeal (a * b) = rightIdeal a := by
   have hideal : twoSidedIdeal (a * b) = twoSidedIdeal a :=
     Finset.eq_of_subset_of_card_le (twoSidedIdeal_mul_subset_left a b) h.ge
@@ -1121,14 +1021,16 @@ theorem rightIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRan
   exact green_right_eq_of_ideal_eq_and_dvd ⟨b, rfl⟩
     (fun z => by rw [← mem_twoSidedIdeal_iff, ← mem_twoSidedIdeal_iff, hideal]) m
 
-theorem idealRank_mul_eq_of_leftIdeal_eq {x y : M} (h : leftIdeal x = leftIdeal y) (a : M) :
-    idealRank (x * a) = idealRank (y * a) := by
+private theorem idealRank_mul_eq_of_leftIdeal_eq {x y : M} (h : leftIdeal x = leftIdeal y)
+    (a : M) : idealRank (x * a) = idealRank (y * a) := by
   obtain ⟨u, hux⟩ := mem_leftIdeal_iff.1 (h ▸ mem_leftIdeal_iff.2 ⟨1, (one_mul x).symm⟩)
   obtain ⟨w, hwy⟩ := mem_leftIdeal_iff.1 (h.symm ▸ mem_leftIdeal_iff.2 ⟨1, (one_mul y).symm⟩)
   have h1 : idealRank (x * a) ≤ idealRank (y * a) := by
-    rw [hux, mul_assoc]; exact idealRank_mul_le_right u (y * a)
+    rw [hux, mul_assoc]
+    exact idealRank_mul_le_right u (y * a)
   have h2 : idealRank (y * a) ≤ idealRank (x * a) := by
-    rw [hwy, mul_assoc]; exact idealRank_mul_le_right w (x * a)
+    rw [hwy, mul_assoc]
+    exact idealRank_mul_le_right w (x * a)
   exact le_antisymm h1 h2
 
 private theorem eq_of_leftIdeal_eq_rightIdeal_eq (hM : IsAperiodicMonoid M) {x y : M}
@@ -1151,21 +1053,20 @@ private theorem idealRank_eq_card_iff_eq_one (hM : IsAperiodicMonoid M) (x : M) 
   · rintro rfl
     exact idealRank_one
 
-/-- Interval product `∏_{t = i}^{j - 1} a t` for a sequence `a : Fin L → M`. -/
-@[expose] def segProd {L : ℕ} (a : Fin L → M) (i j : ℕ) : M :=
+private def segProd {L : ℕ} (a : Fin L → M) (i j : ℕ) : M :=
   (((List.ofFn a).take j).drop i).prod
 
 omit [Fintype M] [DecidableEq M] in
-theorem segProd_self {L : ℕ} (a : Fin L → M) (i : ℕ) : segProd a i i = 1 := by
+private theorem segProd_self {L : ℕ} (a : Fin L → M) (i : ℕ) : segProd a i i = 1 := by
   simp only [segProd, List.drop_eq_nil_iff.2 (List.length_take_le i (List.ofFn a)), List.prod_nil]
 
 omit [Fintype M] [DecidableEq M] in
-theorem segProd_full {L : ℕ} (a : Fin L → M) : segProd a 0 L = (List.ofFn a).prod := by
+private theorem segProd_full {L : ℕ} (a : Fin L → M) : segProd a 0 L = (List.ofFn a).prod := by
   dsimp only [segProd]
   rw [List.drop_zero, List.take_of_length_le (by rw [List.length_ofFn])]
 
 omit [Fintype M] [DecidableEq M] in
-theorem segProd_mul_segProd {L : ℕ} (a : Fin L → M) {i k j : ℕ}
+private theorem segProd_mul_segProd {L : ℕ} (a : Fin L → M) {i k j : ℕ}
     (hik : i ≤ k) (hkj : k ≤ j) :
     segProd a i k * segProd a k j = segProd a i j := by
   dsimp only [segProd]
@@ -1180,7 +1081,7 @@ theorem segProd_mul_segProd {L : ℕ} (a : Fin L → M) {i k j : ℕ}
   rw [← h2, ← h3, List.take_append_drop]
 
 omit [Fintype M] [DecidableEq M] in
-theorem segProd_succ_right {L : ℕ} (a : Fin L → M) {i r : ℕ} (hir : i ≤ r) (hr : r < L) :
+private theorem segProd_succ_right {L : ℕ} (a : Fin L → M) {i r : ℕ} (hir : i ≤ r) (hr : r < L) :
     segProd a i (r + 1) = segProd a i r * a ⟨r, hr⟩ := by
   rw [← segProd_mul_segProd a hir (Nat.le_succ r)]
   congr 1
@@ -1190,21 +1091,34 @@ theorem segProd_succ_right {L : ℕ} (a : Fin L → M) {i r : ℕ} (hir : i ≤ 
       (by simp only [List.length_ofFn]; exact hr)
     rwa [List.getElem_ofFn] at h
   have hlen : ((List.ofFn a).take r).length = r := by
-    simp only [List.length_take, List.length_ofFn]; omega
+    simp only [List.length_take, List.length_ofFn]
+    omega
   rw [htake, List.drop_append_of_le_length hlen.ge, List.drop_eq_nil_iff.2 hlen.le,
     List.nil_append, List.prod_singleton]
 
 omit [Fintype M] [DecidableEq M] in
-theorem segProd_succ_left {L : ℕ} (a : Fin L → M) {u j : ℕ} (huj : u < j) (hj : j ≤ L) :
+private theorem segProd_succ_left {L : ℕ} (a : Fin L → M) {u j : ℕ} (huj : u < j) (hj : j ≤ L) :
     segProd a u j = a ⟨u, lt_of_lt_of_le huj hj⟩ * segProd a (u + 1) j := by
   rw [← segProd_mul_segProd a (Nat.le_succ u) huj,
     segProd_succ_right a le_rfl (lt_of_lt_of_le huj hj), segProd_self, one_mul]
 
-theorem idealRank_segProd_mono_sub {L : ℕ} (a : Fin L → M) {i i' j' j : ℕ}
+private theorem idealRank_segProd_mono_sub {L : ℕ} (a : Fin L → M) {i i' j' j : ℕ}
     (h1 : i ≤ i') (h2 : i' ≤ j') (h3 : j' ≤ j) :
     idealRank (segProd a i j) ≤ idealRank (segProd a i' j') := by
   rw [← segProd_mul_segProd a h1 (h2.trans h3), ← segProd_mul_segProd a h2 h3]
   exact (idealRank_mul_le_right _ _).trans (idealRank_mul_le_left _ _)
+
+private theorem leftIdeal_segProd_eq_of_rank_eq {L : ℕ} (a : Fin L → M) {i u j : ℕ}
+    (hiu : i ≤ u) (huj : u ≤ j) (hrk : idealRank (segProd a i j) = idealRank (segProd a u j)) :
+    leftIdeal (segProd a i j) = leftIdeal (segProd a u j) := by
+  rw [← segProd_mul_segProd a hiu huj]
+  exact leftIdeal_eq_of_mul_rank_eq (by rw [segProd_mul_segProd a hiu huj, hrk])
+
+private theorem rightIdeal_segProd_eq_of_rank_eq {L : ℕ} (a : Fin L → M) {i r j : ℕ}
+    (hir : i ≤ r) (hrj : r ≤ j) (hrk : idealRank (segProd a i j) = idealRank (segProd a i r)) :
+    rightIdeal (segProd a i j) = rightIdeal (segProd a i r) := by
+  rw [← segProd_mul_segProd a hir hrj]
+  exact rightIdeal_eq_of_mul_rank_eq (by rw [segProd_mul_segProd a hir hrj, hrk])
 
 omit [Fintype M] [DecidableEq M] in
 private theorem segProd_eq_one_iff [Finite M] (hM : IsAperiodicMonoid M) {L : ℕ} (a : Fin L → M)
@@ -1232,9 +1146,7 @@ private theorem segProd_eq_one_iff [Finite M] (hM : IsAperiodicMonoid M) {L : �
         ih (by omega) (fun t h1 h2 => hall t h1 (by omega)),
         hall ⟨i + d, by omega⟩ (Nat.le_add_right i d) (by dsimp only; omega), one_mul]
 
-/-- Existence of the first prefix drop index `r ∈ [i, j)` whenever `idealRank (segProd a i j) ≤ s`
-and `s < |M|`. -/
-theorem exists_first_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
+private theorem exists_first_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
     (hs : s < Fintype.card M) (hij : i ≤ j) (hle : idealRank (segProd a i j) ≤ s) :
     ∃ r : ℕ, i ≤ r ∧ r < j ∧ s < idealRank (segProd a i r) ∧
       idealRank (segProd a i (r + 1)) ≤ s := by
@@ -1251,9 +1163,7 @@ theorem exists_first_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
     · exact ⟨i + d, Nat.le_add_right i d, by omega, Nat.lt_of_not_le hprev,
         by rwa [← add_assoc] at hle⟩
 
-/-- Existence of the last suffix drop index `u ∈ [i, j)` whenever `idealRank (segProd a i j) ≤ s`
-and `s < |M|`. -/
-theorem exists_last_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
+private theorem exists_last_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
     (hs : s < Fintype.card M) (hij : i ≤ j) (hle : idealRank (segProd a i j) ≤ s) :
     ∃ u : ℕ, i ≤ u ∧ u < j ∧ s < idealRank (segProd a (u + 1) j) ∧
       idealRank (segProd a u j) ≤ s := by
@@ -1272,11 +1182,117 @@ theorem exists_last_drop {L : ℕ} (a : Fin L → M) {s i j : ℕ}
         by rwa [show i + (d + 1) = (i + 1) + d by omega]⟩
     · exact ⟨i, le_rfl, by omega, Nat.lt_of_not_le hnext, hle⟩
 
-/-- **Exact stratum-`s` contraction characterization** for a finite aperiodic monoid:
-for `s < |M|`, `i ≤ j ≤ L`, and `idealRank m = s`, `segProd a i j = m` holds iff there exist a
-first-drop index `r ∈ [i, j)` whose drop value `y` lies in `m`'s `R`-class, a suffix-drop value
-`z` at `j` in `m`'s `L`-class, and every intermediate step `t ∈ (r, j)` keeps its shortest
-rank-`≤ s` suffix `q(t)` at rank `s` after multiplying by `a t`. -/
+private theorem segProd_eq_iff_stratum_mp {L : ℕ} (a : Fin L → M)
+    {s : ℕ} (hs : s < Fintype.card M) {i j : ℕ} (hij : i ≤ j) (hj : j ≤ L)
+    {m : M} (hm : idealRank m = s) (heq : segProd a i j = m) :
+    ∃ r : Fin L, i ≤ r.val ∧ r.val < j ∧
+      (∃ y : M, idealRank y = s ∧ rightIdeal y = rightIdeal m ∧
+        s < idealRank (segProd a i r.val) ∧ segProd a i r.val * a r = y) ∧
+      (∃ z : M, idealRank z = s ∧ leftIdeal z = leftIdeal m ∧
+        ∃ l : Fin L, l.val < j ∧ s < idealRank (segProd a (l.val + 1) j) ∧
+          a l * segProd a (l.val + 1) j = z) ∧
+      (∀ t : Fin L, r.val < t.val → t.val < j →
+        ∃ y : M, idealRank y ≤ s ∧ idealRank (y * a t) = s ∧
+          ∃ u : Fin L, u.val < t.val ∧ s < idealRank (segProd a (u.val + 1) t.val) ∧
+            a u * segProd a (u.val + 1) t.val = y) := by
+  have hrk_ij : idealRank (segProd a i j) = s := heq ▸ hm
+  obtain ⟨r, hir, hrj, hr_gt, hr_le⟩ := exists_first_drop a hs hij hrk_ij.le
+  let rFin : Fin L := ⟨r, lt_of_lt_of_le hrj hj⟩
+  have hy_rk : idealRank (segProd a i (r + 1)) = s :=
+    le_antisymm hr_le (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (hir.trans (Nat.le_succ r)) hrj)
+  have hy_R : rightIdeal (segProd a i (r + 1)) = rightIdeal m :=
+    (heq ▸ rightIdeal_segProd_eq_of_rank_eq a (hir.trans (Nat.le_succ r)) hrj
+      (hrk_ij.trans hy_rk.symm)).symm
+  obtain ⟨l, hil, hlj, hl_gt, hl_le⟩ := exists_last_drop a hs hij hrk_ij.le
+  let lFin : Fin L := ⟨l, lt_of_lt_of_le hlj hj⟩
+  have hz_rk : idealRank (segProd a l j) = s :=
+    le_antisymm hl_le (hrk_ij ▸ idealRank_segProd_mono_sub a hil (Nat.le_of_lt hlj) le_rfl)
+  have hz_L : leftIdeal (segProd a l j) = leftIdeal m :=
+    (heq ▸ leftIdeal_segProd_eq_of_rank_eq a hil (Nat.le_of_lt hlj)
+      (hrk_ij.trans hz_rk.symm)).symm
+  refine ⟨rFin, hir, hrj,
+    ⟨segProd a i (r + 1), hy_rk, hy_R, hr_gt, (segProd_succ_right a hir rFin.isLt).symm⟩,
+    ⟨segProd a l j, hz_rk, hz_L, lFin, hlj, hl_gt, (segProd_succ_left a hlj hj).symm⟩,
+    fun t hrt htj => ?_⟩
+  have hrt' : r < t.val := hrt
+  have ht_rk : idealRank (segProd a i t.val) = s :=
+    le_antisymm
+      (hy_rk ▸ idealRank_segProd_mono_sub a le_rfl (hir.trans (Nat.le_succ r)) hrt')
+      (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (by omega) (Nat.le_of_lt htj))
+  have ht1_rk : idealRank (segProd a i (t.val + 1)) = s :=
+    le_antisymm
+      (ht_rk ▸ idealRank_segProd_mono_sub a le_rfl (by omega) (Nat.le_succ _))
+      (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (by omega) htj)
+  obtain ⟨u, hiu, hut, hu_gt, hu_le⟩ := exists_last_drop a hs (by omega) ht_rk.le
+  have hqt_rk : idealRank (segProd a u t.val) = s :=
+    le_antisymm hu_le (ht_rk ▸ idealRank_segProd_mono_sub a hiu (Nat.le_of_lt hut) le_rfl)
+  have hqt_L : leftIdeal (segProd a i t.val) = leftIdeal (segProd a u t.val) :=
+    leftIdeal_segProd_eq_of_rank_eq a hiu (Nat.le_of_lt hut) (ht_rk.trans hqt_rk.symm)
+  refine ⟨segProd a u t.val, hu_le, ?_, ⟨u, lt_of_lt_of_le hut (Nat.le_of_lt t.isLt)⟩, hut, hu_gt,
+    (segProd_succ_left a hut (Nat.le_of_lt t.isLt)).symm⟩
+  rw [← idealRank_mul_eq_of_leftIdeal_eq hqt_L (a t),
+    ← segProd_succ_right a (by omega) t.isLt, ht1_rk]
+
+private theorem segProd_eq_iff_stratum_mpr (hM : IsAperiodicMonoid M) {L : ℕ} (a : Fin L → M)
+    {s : ℕ} {i j : ℕ} (hij : i ≤ j) (hj : j ≤ L) {m : M}
+    (h : ∃ r : Fin L, i ≤ r.val ∧ r.val < j ∧
+      (∃ y : M, idealRank y = s ∧ rightIdeal y = rightIdeal m ∧
+        s < idealRank (segProd a i r.val) ∧ segProd a i r.val * a r = y) ∧
+      (∃ z : M, idealRank z = s ∧ leftIdeal z = leftIdeal m ∧
+        ∃ l : Fin L, l.val < j ∧ s < idealRank (segProd a (l.val + 1) j) ∧
+          a l * segProd a (l.val + 1) j = z) ∧
+      (∀ t : Fin L, r.val < t.val → t.val < j →
+        ∃ y : M, idealRank y ≤ s ∧ idealRank (y * a t) = s ∧
+          ∃ u : Fin L, u.val < t.val ∧ s < idealRank (segProd a (u.val + 1) t.val) ∧
+            a u * segProd a (u.val + 1) t.val = y)) :
+    segProd a i j = m := by
+  rcases h with ⟨r, hir, hrj, ⟨y, hy_rk, hy_R, -, hy_eq⟩,
+    ⟨z, hz_rk, hz_L, l, hlj, hl_gt, hz_eq⟩, hsteps⟩
+  have hprod_r1 : segProd a i (r.val + 1) = y := by rw [segProd_succ_right a hir r.isLt, hy_eq]
+  have hrk_all : ∀ k : ℕ, r.val + 1 + k ≤ j → idealRank (segProd a i (r.val + 1 + k)) = s := by
+    intro k
+    induction k with
+    | zero => intro _; rw [add_zero, hprod_r1, hy_rk]
+    | succ k ih =>
+      intro hk_le
+      let tVal := r.val + 1 + k
+      have hrt : r.val < tVal := by omega
+      have htj : tVal < j := by omega
+      let tFin : Fin L := ⟨tVal, lt_of_lt_of_le htj hj⟩
+      have ht_rk : idealRank (segProd a i tVal) = s := ih (by omega)
+      obtain ⟨q, hq_le, hqa_rk, u, hut, hu_gt, hq_eq⟩ := hsteps tFin hrt htj
+      have hq_prod : segProd a u.val tVal = q := by
+        rw [segProd_succ_left a hut (Nat.le_of_lt tFin.isLt), hq_eq]
+      have hiu : i ≤ u.val := by
+        by_contra hlt
+        have hsub := idealRank_segProd_mono_sub a (by omega : u.val + 1 ≤ i)
+          (hir.trans (Nat.le_of_lt hrt)) le_rfl
+        change s < idealRank (segProd a (u.val + 1) tVal) at hu_gt
+        omega
+      have hq_rk : idealRank (segProd a u.val tVal) = s :=
+        le_antisymm (hq_prod ▸ hq_le)
+          (ht_rk ▸ idealRank_segProd_mono_sub a hiu (Nat.le_of_lt hut) le_rfl)
+      have hL_eq := leftIdeal_segProd_eq_of_rank_eq a hiu (Nat.le_of_lt hut)
+        (ht_rk.trans hq_rk.symm)
+      rw [show r.val + 1 + (k + 1) = tVal + 1 by omega,
+        segProd_succ_right a (hir.trans (Nat.le_of_lt hrt)) tFin.isLt,
+        idealRank_mul_eq_of_leftIdeal_eq hL_eq (a tFin), hq_prod, hqa_rk]
+  have hrk_ij : idealRank (segProd a i j) = s := by
+    have h := hrk_all (j - (r.val + 1)) (by omega)
+    rwa [Nat.add_sub_of_le hrj] at h
+  have hR_ij : rightIdeal (segProd a i j) = rightIdeal m :=
+    (rightIdeal_segProd_eq_of_rank_eq a (hir.trans (Nat.le_succ r.val)) hrj
+      (by rw [hrk_ij, hprod_r1, hy_rk])).trans (hprod_r1.symm ▸ hy_R)
+  have hil : i ≤ l.val := by
+    by_contra hlt
+    have hsub := idealRank_segProd_mono_sub a (by omega : l.val + 1 ≤ i) hij le_rfl
+    omega
+  have hprod_lj : segProd a l.val j = z := by rw [segProd_succ_left a hlj hj, hz_eq]
+  have hL_ij : leftIdeal (segProd a i j) = leftIdeal m :=
+    (leftIdeal_segProd_eq_of_rank_eq a hil (Nat.le_of_lt hlj)
+      (by rw [hrk_ij, hprod_lj, hz_rk])).trans (hprod_lj.symm ▸ hz_L)
+  exact eq_of_leftIdeal_eq_rightIdeal_eq hM hL_ij hR_ij
+
 private theorem segProd_eq_iff_stratum (hM : IsAperiodicMonoid M) {L : ℕ} (a : Fin L → M)
     {s : ℕ} (hs : s < Fintype.card M) {i j : ℕ} (hij : i ≤ j) (hj : j ≤ L)
     {m : M} (hm : idealRank m = s) :
@@ -1290,116 +1306,8 @@ private theorem segProd_eq_iff_stratum (hM : IsAperiodicMonoid M) {L : ℕ} (a :
         (∀ t : Fin L, r.val < t.val → t.val < j →
           ∃ y : M, idealRank y ≤ s ∧ idealRank (y * a t) = s ∧
             ∃ u : Fin L, u.val < t.val ∧ s < idealRank (segProd a (u.val + 1) t.val) ∧
-              a u * segProd a (u.val + 1) t.val = y) := by
-  constructor
-  · intro heq
-    have hrk_ij : idealRank (segProd a i j) = s := heq ▸ hm
-    obtain ⟨r, hir, hrj, hr_gt, hr_le⟩ := exists_first_drop a hs hij hrk_ij.le
-    let rFin : Fin L := ⟨r, lt_of_lt_of_le hrj hj⟩
-    have hy_eq : segProd a i r * a rFin = segProd a i (r + 1) :=
-      (segProd_succ_right a hir rFin.isLt).symm
-    have hy_rk : idealRank (segProd a i (r + 1)) = s :=
-      le_antisymm hr_le
-        (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (hir.trans (Nat.le_succ r)) hrj)
-    have hy_R : rightIdeal (segProd a i (r + 1)) = rightIdeal m := by
-      rw [← heq, ← segProd_mul_segProd a (hir.trans (Nat.le_succ r)) hrj]
-      exact (rightIdeal_eq_of_mul_rank_eq (by
-        rw [segProd_mul_segProd a (hir.trans (Nat.le_succ r)) hrj, hrk_ij, hy_rk])).symm
-    obtain ⟨l, hil, hlj, hl_gt, hl_le⟩ := exists_last_drop a hs hij hrk_ij.le
-    let lFin : Fin L := ⟨l, lt_of_lt_of_le hlj hj⟩
-    have hz_eq : a lFin * segProd a (l + 1) j = segProd a l j :=
-      (segProd_succ_left a hlj hj).symm
-    have hz_rk : idealRank (segProd a l j) = s :=
-      le_antisymm hl_le (hrk_ij ▸ idealRank_segProd_mono_sub a hil (Nat.le_of_lt hlj) le_rfl)
-    have hz_L : leftIdeal (segProd a l j) = leftIdeal m := by
-      rw [← heq, ← segProd_mul_segProd a hil (Nat.le_of_lt hlj)]
-      exact (leftIdeal_eq_of_mul_rank_eq (by
-        rw [segProd_mul_segProd a hil (Nat.le_of_lt hlj), hrk_ij, hz_rk])).symm
-    refine ⟨rFin, hir, hrj,
-      ⟨segProd a i (r + 1), hy_rk, hy_R, hr_gt, hy_eq⟩,
-      ⟨segProd a l j, hz_rk, hz_L, lFin, hlj, hl_gt, hz_eq⟩,
-      fun t hrt htj => ?_⟩
-    have hrt' : r < t.val := hrt
-    have ht_rk : idealRank (segProd a i t.val) = s :=
-      le_antisymm
-        (hy_rk ▸ idealRank_segProd_mono_sub a le_rfl (hir.trans (Nat.le_succ r)) hrt')
-        (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (by omega) (Nat.le_of_lt htj))
-    have ht1_rk : idealRank (segProd a i (t.val + 1)) = s :=
-      le_antisymm
-        (ht_rk ▸ idealRank_segProd_mono_sub a le_rfl (by omega) (Nat.le_succ _))
-        (hrk_ij ▸ idealRank_segProd_mono_sub a le_rfl (by omega) htj)
-    obtain ⟨u, hiu, hut, hu_gt, hu_le⟩ := exists_last_drop a hs (by omega) ht_rk.le
-    let uFin : Fin L := ⟨u, lt_of_lt_of_le hut (Nat.le_of_lt t.isLt)⟩
-    have hqt_eq : a uFin * segProd a (u + 1) t.val = segProd a u t.val :=
-      (segProd_succ_left a hut (Nat.le_of_lt t.isLt)).symm
-    have hqt_rk : idealRank (segProd a u t.val) = s :=
-      le_antisymm hu_le (ht_rk ▸ idealRank_segProd_mono_sub a hiu (Nat.le_of_lt hut) le_rfl)
-    have hqt_L : leftIdeal (segProd a i t.val) = leftIdeal (segProd a u t.val) := by
-      rw [← segProd_mul_segProd a hiu (Nat.le_of_lt hut)]
-      exact leftIdeal_eq_of_mul_rank_eq (by
-        rw [segProd_mul_segProd a hiu (Nat.le_of_lt hut), ht_rk, hqt_rk])
-    refine ⟨segProd a u t.val, hu_le, ?_, uFin, hut, hu_gt, hqt_eq⟩
-    rw [← idealRank_mul_eq_of_leftIdeal_eq hqt_L (a t),
-      ← segProd_succ_right a (by omega) t.isLt, ht1_rk]
-  · rintro ⟨r, hir, hrj, ⟨y, hy_rk, hy_R, -, hy_eq⟩,
-      ⟨z, hz_rk, hz_L, l, hlj, hl_gt, hz_eq⟩, hsteps⟩
-    have hprod_r1 : segProd a i (r.val + 1) = y := by
-      rw [segProd_succ_right a hir r.isLt, hy_eq]
-    -- Show by induction on `k` that `idealRank (segProd a i (r + 1 + k)) = s` up to `j`
-    have hrk_all : ∀ k : ℕ, r.val + 1 + k ≤ j → idealRank (segProd a i (r.val + 1 + k)) = s := by
-      intro k
-      induction k with
-      | zero =>
-        intro _
-        rw [add_zero, hprod_r1, hy_rk]
-      | succ k ih =>
-        intro hk_le
-        let tVal := r.val + 1 + k
-        have hrt : r.val < tVal := by omega
-        have htj : tVal < j := by omega
-        let tFin : Fin L := ⟨tVal, lt_of_lt_of_le htj hj⟩
-        have ht_rk : idealRank (segProd a i tVal) = s := ih (by omega)
-        obtain ⟨q, hq_le, hqa_rk, u, hut, hu_gt, hq_eq⟩ := hsteps tFin hrt htj
-        have hq_prod : segProd a u.val tVal = q := by
-          rw [segProd_succ_left a hut (Nat.le_of_lt tFin.isLt), hq_eq]
-        -- Must have `i ≤ u.val` since `rk(prod(u + 1, t)) > s = rk(prod(i, t))`
-        have hiu : i ≤ u.val := by
-          by_contra hlt
-          have hu1_le : u.val + 1 ≤ i := by omega
-          have hsub := idealRank_segProd_mono_sub a hu1_le (hir.trans (Nat.le_of_lt hrt)) le_rfl
-          change s < idealRank (segProd a (u.val + 1) tVal) at hu_gt
-          omega
-        have hq_rk : idealRank (segProd a u.val tVal) = s :=
-          le_antisymm (hq_prod ▸ hq_le)
-            (ht_rk ▸ idealRank_segProd_mono_sub a hiu (Nat.le_of_lt hut) le_rfl)
-        have hL_eq : leftIdeal (segProd a i tVal) = leftIdeal (segProd a u.val tVal) := by
-          rw [← segProd_mul_segProd a hiu (Nat.le_of_lt hut)]
-          exact leftIdeal_eq_of_mul_rank_eq (by
-            rw [segProd_mul_segProd a hiu (Nat.le_of_lt hut), ht_rk, hq_rk])
-        rw [show r.val + 1 + (k + 1) = tVal + 1 by omega,
-          segProd_succ_right a (hir.trans (Nat.le_of_lt hrt)) tFin.isLt,
-          idealRank_mul_eq_of_leftIdeal_eq hL_eq (a tFin), hq_prod, hqa_rk]
-    have hrk_ij : idealRank (segProd a i j) = s := by
-      have h := hrk_all (j - (r.val + 1)) (by omega)
-      rwa [Nat.add_sub_of_le hrj] at h
-    -- `rightIdeal (segProd a i j) = rightIdeal y = rightIdeal m`
-    have hR_ij : rightIdeal (segProd a i j) = rightIdeal m := by
-      rw [← hy_R, ← hprod_r1, ← segProd_mul_segProd a (hir.trans (Nat.le_succ r.val)) hrj]
-      exact rightIdeal_eq_of_mul_rank_eq (by
-        rw [segProd_mul_segProd a (hir.trans (Nat.le_succ r.val)) hrj, hrk_ij, hprod_r1, hy_rk])
-    -- `i ≤ l.val` since `idealRank (segProd a (l + 1) j) > s = idealRank (segProd a i j)`
-    have hil : i ≤ l.val := by
-      by_contra hlt
-      have hl1_le : l.val + 1 ≤ i := by omega
-      have hsub := idealRank_segProd_mono_sub a hl1_le hij le_rfl
-      omega
-    have hprod_lj : segProd a l.val j = z := by
-      rw [segProd_succ_left a hlj hj, hz_eq]
-    have hL_ij : leftIdeal (segProd a i j) = leftIdeal m := by
-      rw [← hz_L, ← hprod_lj, ← segProd_mul_segProd a hil (Nat.le_of_lt hlj)]
-      exact leftIdeal_eq_of_mul_rank_eq (by
-        rw [segProd_mul_segProd a hil (Nat.le_of_lt hlj), hrk_ij, hprod_lj, hz_rk])
-    exact eq_of_leftIdeal_eq_rightIdeal_eq hM hL_ij hR_ij
+              a u * segProd a (u.val + 1) t.val = y) :=
+  ⟨segProd_eq_iff_stratum_mp a hs hij hj hm, segProd_eq_iff_stratum_mpr hM a hij hj⟩
 
 end IdealStratification
 
@@ -1547,6 +1455,45 @@ private theorem depth_instrEqCirc_le [DecidableEq M] {n : ℕ} (I : Instruction 
   · exact (Unbounded.depth_notCircuit_le _).trans (by rw [Circuit.depth_wiring])
   · exact Unbounded.depth_constCircuit_le false
 
+private theorem eval_pi_equiv {α : Type*} [Fintype α] {n : ℕ}
+    (e : α ≃ Fin (Fintype.card α)) (f : α → Circuit Unbounded.signature n 1)
+    (x : BitString n) (a : α) :
+    (Circuit.pi fun idx => f (e.symm idx)).eval Unbounded.interpretation x (e a) =
+      (f a).eval Unbounded.interpretation x 0 := by
+  rw [Circuit.eval_pi]
+  simp only [Equiv.symm_apply_apply]
+
+private theorem size_pi_equiv {α : Type*} [Fintype α] {n : ℕ}
+    (e : α ≃ Fin (Fintype.card α)) (f : α → Circuit Unbounded.signature n 1) :
+    (Circuit.pi fun idx => f (e.symm idx)).size = ∑ a : α, (f a).size := by
+  rw [Circuit.size_pi, Equiv.sum_comp e.symm (fun a => (f a).size)]
+
+private theorem card_fiber_filter_sum_le {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β]
+    (f : α → β) (P : α → Prop) [DecidablePred P] :
+    (∑ y : β, #(Finset.univ.filter fun p : α => P p ∧ f p = y)) ≤ Fintype.card α := by
+  have hle : (∑ y : β, #(Finset.univ.filter fun p : α => P p ∧ f p = y)) ≤
+      ∑ y : β, #(Finset.univ.filter fun p : α => f p = y) :=
+    Finset.sum_le_sum fun y _ => Finset.card_le_card fun p hp =>
+      Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hp).2.2⟩
+  refine hle.trans ?_
+  rw [← Finset.card_eq_sum_card_fiberwise (f := f) (t := Finset.univ)
+    (fun _ _ => Finset.mem_univ _), Finset.card_univ]
+
+private theorem eval_unbOrOfAnds_two {α : Type*} {n : ℕ} (S : Finset α)
+    (w₁ w₂ : α → Fin n) (v : BitString n) :
+    (unbOrOfAnds S fun p => [w₁ p, w₂ p]).eval Unbounded.interpretation v 0 =
+      decide (∃ p ∈ S, v (w₁ p) = true ∧ v (w₂ p) = true) := by
+  rw [eval_unbOrOfAnds, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+  constructor
+  · rintro ⟨p, hp, hall⟩
+    exact ⟨p, hp, hall _ List.mem_cons_self, hall _ (List.mem_cons_of_mem _ List.mem_cons_self)⟩
+  · rintro ⟨p, hp, h1, h2⟩
+    refine ⟨p, hp, fun w hw => ?_⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with rfl | rfl
+    · exact h1
+    · exact h2
+
 end UnboundedCombinators
 
 /-- Shared wire bus type across ideal-rank strata for a length-`L` program over `M`. -/
@@ -1566,8 +1513,6 @@ private def GoodAtStratum {M : Type*} [Monoid M] [Fintype M] [DecidableEq M] {n 
       C.eval Unbounded.interpretation x (e0 (Sum.inr (i, j, m))) =
         decide (i.val ≤ j.val ∧ thresh ≤ idealRank m ∧ segProd (aFn x) i.val j.val = m))
 
-/-- Base stratum circuit (`thresh = |M|`) for a length-`L` program over a finite aperiodic monoid.
-Has depth `≤ 2` and size `≤ L * |M| + (L + 1) * (L + 1) * |M|`. -/
 private theorem aperiodic_base_layer {M : Type*} [Monoid M] [Fintype M] [DecidableEq M]
     (hM : IsAperiodicMonoid M) {n : ℕ} (P : MonoidProgram (Fin n) Bool M)
     (e0 : AperiodicBus M P.toList.length ≃
@@ -1581,109 +1526,478 @@ private theorem aperiodic_base_layer {M : Type*} [Monoid M] [Fintype M] [Decidab
   let L : ℕ := P.toList.length
   let cM : ℕ := Fintype.card M
   let aFn : BitString n → Fin L → M := fun x t => (P.toList[t.val]).eval x
-  let B0 : ℕ := Fintype.card (AperiodicBus M L)
-  let EqBus := Fin L × M
-  let eEq : EqBus ≃ Fin (Fintype.card EqBus) := Fintype.equivFin EqBus
-  let eqLayer : Circuit Unbounded.signature n (Fintype.card EqBus) :=
+  let eEq : (Fin L × M) ≃ Fin (Fintype.card (Fin L × M)) := Fintype.equivFin (Fin L × M)
+  let eqLayer : Circuit Unbounded.signature n (Fintype.card (Fin L × M)) :=
     Circuit.pi fun idx => instrEqCirc (P.toList[(eEq.symm idx).1.val]) (eEq.symm idx).2
   have heqLayer_eval (x : BitString n) (t : Fin L) (m : M) :
       eqLayer.eval Unbounded.interpretation x (eEq (t, m)) = decide (aFn x t = m) := by
-    dsimp only [eqLayer]
-    rw [Circuit.eval_pi]
-    dsimp only
-    simp only [Equiv.symm_apply_apply]
+    rw [eval_pi_equiv eEq (fun p => instrEqCirc (P.toList[p.1.val]) p.2)]
     exact eval_instrEqCirc (P.toList[t.val]) m x 0
-  have heqLayer_depth : eqLayer.depth ≤ 1 :=
-    Circuit.depth_pi_le _ fun _ => depth_instrEqCirc_le _ _
+  have heqLayer_depth : eqLayer.depth ≤ 1 := Circuit.depth_pi_le _ fun _ => depth_instrEqCirc_le _ _
   have heqLayer_size : eqLayer.size ≤ L * cM := by
-    dsimp only [eqLayer]
-    rw [Circuit.size_pi]
-    calc ∑ idx : Fin (Fintype.card EqBus),
-            (instrEqCirc (P.toList[(eEq.symm idx).1.val]) (eEq.symm idx).2).size
-        ≤ ∑ _ : Fin (Fintype.card EqBus), 1 :=
-          Finset.sum_le_sum fun _ _ => size_instrEqCirc_le _ _
-      _ = Fintype.card EqBus := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-          smul_eq_mul, mul_one]
-      _ = L * cM := by simp only [EqBus, Fintype.card_prod, Fintype.card_fin, cM]
-  let baseTopGate (b : AperiodicBus M L) : Circuit Unbounded.signature (Fintype.card EqBus) 1 :=
-    match b with
+    rw [size_pi_equiv eEq (fun p => instrEqCirc (P.toList[p.1.val]) p.2)]
+    refine (Finset.sum_le_sum fun _ _ => size_instrEqCirc_le _ _).trans ?_
+    simp [cM]
+  let baseTopGate : AperiodicBus M L → Circuit Unbounded.signature (Fintype.card (Fin L × M)) 1
     | Sum.inl p => Circuit.wiring Unbounded.signature fun _ => eEq p
     | Sum.inr (i, j, m) =>
       if i.val ≤ j.val ∧ m = 1 then
         unbAndList (((List.finRange L).filter fun t => i.val ≤ t.val ∧ t.val < j.val).map
           fun t => eEq (t, 1))
-      else
-        Unbounded.constCircuit (Signature.Hom.id _) false
-  let baseTop : Circuit Unbounded.signature (Fintype.card EqBus) B0 :=
-    Circuit.pi fun idx => baseTopGate (e0.symm idx)
-  let baseCirc : Circuit Unbounded.signature n B0 := baseTop.comp eqLayer
-  refine ⟨baseCirc, ?_, ?_, ?_⟩
-  · intro x
-    constructor
-    · intro t m
-      dsimp only [baseCirc, baseTop]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      exact heqLayer_eval x t m
-    · intro i j m
-      dsimp only [baseCirc, baseTop]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [baseTopGate]
-      split_ifs with hijm
-      · obtain ⟨hij, rfl⟩ := hijm
-        rw [eval_unbAndList, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-        rw [segProd_eq_one_iff hM (aFn x) hij (Nat.le_of_lt_succ j.isLt)]
-        constructor
-        · intro hall
-          refine ⟨hij, idealRank_one.ge, fun t hit htj => ?_⟩
-          have hmem : eEq (t, 1) ∈ ((List.finRange L).filter
-              fun t => i.val ≤ t.val ∧ t.val < j.val).map fun t => eEq (t, 1) :=
-            List.mem_map.2 ⟨t, List.mem_filter.2 ⟨List.mem_finRange t,
-              decide_eq_true ⟨hit, htj⟩⟩, rfl⟩
-          have ht := hall _ hmem
-          rw [heqLayer_eval, decide_eq_true_iff] at ht
-          exact ht
-        · rintro ⟨-, -, hall⟩ w hw
-          obtain ⟨t, ht_mem, rfl⟩ := List.mem_map.1 hw
-          have ht_cond := decide_eq_true_iff.1 (List.mem_filter.1 ht_mem).2
-          rw [heqLayer_eval, decide_eq_true_iff]
-          exact hall t ht_cond.1 ht_cond.2
-      · rw [Unbounded.eval_constCircuit]
-        symm
-        refine decide_eq_false fun ⟨hij, hrk, _⟩ => hijm ⟨hij, ?_⟩
-        exact (idealRank_eq_card_iff_eq_one hM m).1 (le_antisymm (idealRank_le_card m) hrk)
-  · have h1 := Circuit.depth_comp_le baseTop eqLayer
-    have h2 : baseTop.depth ≤ 1 := Circuit.depth_pi_le _ fun idx => by
+      else Unbounded.constCircuit (Signature.Hom.id _) false
+  let baseTop := Circuit.pi fun idx => baseTopGate (e0.symm idx)
+  refine ⟨baseTop.comp eqLayer, fun x => ⟨fun t m => ?_, fun i j m => ?_⟩, ?_, ?_⟩
+  · rw [Circuit.eval_comp, eval_pi_equiv e0 baseTopGate]
+    exact heqLayer_eval x t m
+  · rw [Circuit.eval_comp, eval_pi_equiv e0 baseTopGate]
+    dsimp only [baseTopGate]
+    split_ifs with hijm
+    · obtain ⟨hij, rfl⟩ := hijm
+      rw [eval_unbAndList, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff,
+        segProd_eq_one_iff hM (aFn x) hij (Nat.le_of_lt_succ j.isLt)]
+      constructor
+      · intro hall
+        refine ⟨hij, idealRank_one.ge, fun t hit htj => ?_⟩
+        have hmem : eEq (t, 1) ∈ ((List.finRange L).filter
+            fun t => i.val ≤ t.val ∧ t.val < j.val).map fun t => eEq (t, 1) :=
+          List.mem_map.2
+            ⟨t, List.mem_filter.2 ⟨List.mem_finRange t, decide_eq_true ⟨hit, htj⟩⟩, rfl⟩
+        simpa only [heqLayer_eval, decide_eq_true_iff] using hall _ hmem
+      · rintro ⟨-, -, hall⟩ w hw
+        obtain ⟨t, ht_mem, rfl⟩ := List.mem_map.1 hw
+        have hc := decide_eq_true_iff.1 (List.mem_filter.1 ht_mem).2
+        simpa only [heqLayer_eval, decide_eq_true_iff] using hall t hc.1 hc.2
+    · rw [Unbounded.eval_constCircuit]
+      symm
+      refine decide_eq_false fun ⟨hij, hrk, _⟩ => hijm ⟨hij, ?_⟩
+      exact (idealRank_eq_card_iff_eq_one hM m).1 (le_antisymm (idealRank_le_card m) hrk)
+  · refine (Circuit.depth_comp_le baseTop eqLayer).trans ?_
+    have htop_d : baseTop.depth ≤ 1 := Circuit.depth_pi_le _ fun idx => by
       rcases e0.symm idx with _ | ⟨i, j, m⟩
-      · dsimp only [baseTopGate]; rw [Circuit.depth_wiring]; exact Nat.zero_le 1
+      · dsimp only [baseTopGate]
+        rw [Circuit.depth_wiring]
+        exact Nat.zero_le 1
       · dsimp only [baseTopGate]
         split_ifs
         · exact (depth_unbAndList _).le
         · exact Unbounded.depth_constCircuit_le false
-    dsimp only [baseCirc]
     omega
-  · dsimp only [baseCirc]
-    rw [Circuit.size_comp]
-    have htop : baseTop.size ≤ (L + 1) * (L + 1) * cM := by
-      dsimp only [baseTop]
-      rw [Circuit.size_pi,
-        Equiv.sum_comp e0.symm (fun b : AperiodicBus M L => (baseTopGate b).size),
-        Fintype.sum_sum_type]
-      have hleft : (∑ p : Fin L × M, (baseTopGate (Sum.inl p)).size) = 0 := by
-        simp only [baseTopGate, Circuit.size_wiring, Finset.sum_const_zero]
-      rw [hleft, zero_add]
+  · rw [Circuit.size_comp, size_pi_equiv e0 baseTopGate, Fintype.sum_sum_type]
+    have hleft : (∑ p : Fin L × M, (baseTopGate (Sum.inl p)).size) = 0 := by
+      simp [baseTopGate]
+    have hright : (∑ p : Fin (L + 1) × Fin (L + 1) × M, (baseTopGate (Sum.inr p)).size) ≤
+        (L + 1) * (L + 1) * cM :=
       calc ∑ p : Fin (L + 1) × Fin (L + 1) × M, (baseTopGate (Sum.inr p)).size
-          ≤ ∑ _ : Fin (L + 1) × Fin (L + 1) × M, 1 := Finset.sum_le_sum fun p _ => by
+          ≤ ∑ _p : Fin (L + 1) × Fin (L + 1) × M, 1 := Finset.sum_le_sum fun p _ => by
             rcases p with ⟨i, j, m⟩
             dsimp only [baseTopGate]
-            split_ifs <;> simp only [size_unbAndList, Unbounded.size_constCircuit, le_rfl]
-        _ = (L + 1) * (L + 1) * cM := by
-            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
-              smul_eq_mul, mul_one, mul_assoc, cM]
-    exact Nat.add_le_add heqLayer_size htop
+            split_ifs <;> simp [size_unbAndList]
+        _ = (L + 1) * (L + 1) * cM := by simp [cM, mul_assoc]
+    rw [hleft, zero_add]
+    exact Nat.add_le_add heqLayer_size hright
+
+private abbrev AperiodicBus1 (M : Type*) (L : ℕ) : Type _ :=
+  AperiodicBus M L ⊕ (Fin (L + 1) × M) ⊕ (Fin (L + 1) × Fin L × M)
+
+private abbrev AperiodicBus2 (M : Type*) (L : ℕ) : Type _ :=
+  AperiodicBus M L ⊕ Fin L ⊕ (Fin (L + 1) × Fin L × M) ⊕ (Fin (L + 1) × M)
+
+private theorem aperiodic_step_sub1 {M : Type*} [Monoid M] [Fintype M] [DecidableEq M] {n L : ℕ}
+    (e0 : AperiodicBus M L ≃ Fin (Fintype.card (AperiodicBus M L)))
+    (e1 : AperiodicBus1 M L ≃ Fin (Fintype.card (AperiodicBus1 M L)))
+    (aFn : BitString n → Fin L → M) (s : ℕ) :
+    let cM := Fintype.card M
+    ∃ sub1 : Circuit Unbounded.signature
+        (Fintype.card (AperiodicBus M L)) (Fintype.card (AperiodicBus1 M L)),
+      sub1.depth ≤ 2 ∧
+      sub1.size ≤ (L + 1) * (L * cM ^ 2 + cM) + (L + 1) * L * (cM ^ 2 + cM) ∧
+      ∀ (prev : Circuit Unbounded.signature n (Fintype.card (AperiodicBus M L))),
+        GoodAtStratum e0 aFn (s + 1) prev →
+        ∀ x : BitString n,
+          (∀ b0, (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inl b0)) =
+            prev.eval Unbounded.interpretation x (e0 b0)) ∧
+          (∀ (t : Fin (L + 1)) (y : M),
+            (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inr (Sum.inl (t, y)))) =
+              decide (∃ u : Fin L, u.val < t.val ∧
+                s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
+                aFn x u * segProd (aFn x) (u.val + 1) t.val = y)) ∧
+          (∀ (i : Fin (L + 1)) (r : Fin L) (y : M), i.val ≤ r.val →
+            (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inr (Sum.inr (i, r, y)))) =
+              decide (s < idealRank (segProd (aFn x) i.val r.val) ∧
+                segProd (aFn x) i.val r.val * aFn x r = y)) := by
+  classical
+  set cM := Fintype.card M
+  let qFilt (t : Fin (L + 1)) (y : M) : Finset (Fin L × M × M) :=
+    Finset.univ.filter fun p => (p.1.val < t.val ∧ s < idealRank p.2.1) ∧ p.2.2 * p.2.1 = y
+  let pLFilt (y : M) : Finset (M × M) :=
+    Finset.univ.filter fun p => s < idealRank p.1 ∧ p.1 * p.2 = y
+  let sub1Gate : AperiodicBus1 M L →
+      Circuit Unbounded.signature (Fintype.card (AperiodicBus M L)) 1
+    | Sum.inl b0 => Circuit.wiring Unbounded.signature fun _ => e0 b0
+    | Sum.inr (Sum.inl (t, y)) =>
+      unbOrOfAnds (qFilt t y) fun p =>
+        [e0 (Sum.inr (⟨p.1.val + 1, by omega⟩, t, p.2.1)), e0 (Sum.inl (p.1, p.2.2))]
+    | Sum.inr (Sum.inr (i, r, y)) =>
+      unbOrOfAnds (pLFilt y) fun p =>
+        [e0 (Sum.inr (i, ⟨r.val, by omega⟩, p.1)), e0 (Sum.inl (r, p.2))]
+  let sub1 := Circuit.pi fun idx => sub1Gate (e1.symm idx)
+  refine ⟨sub1, ?_, ?_, fun prev hprev x => ?_⟩
+  · refine Circuit.depth_pi_le _ fun idx => ?_
+    rcases e1.symm idx with _ | ⟨_, _⟩ | ⟨_, _, _⟩
+    · dsimp only [sub1Gate]
+      rw [Circuit.depth_wiring]
+      exact Nat.zero_le 2
+    · exact depth_unbOrOfAnds_le _ _
+    · exact depth_unbOrOfAnds_le _ _
+  · have h0 : (∑ b0 : AperiodicBus M L, (sub1Gate (Sum.inl b0)).size) = 0 := by simp [sub1Gate]
+    rw [size_pi_equiv e1 sub1Gate, Fintype.sum_sum_type, h0, zero_add, Fintype.sum_sum_type]
+    have hq : (∑ p : Fin (L + 1) × M, (sub1Gate (Sum.inr (Sum.inl p))).size) ≤
+        (L + 1) * (L * cM ^ 2 + cM) := by
+      rw [Fintype.sum_prod_type]
+      calc ∑ t : Fin (L + 1), ∑ y : M, (sub1Gate (Sum.inr (Sum.inl (t, y)))).size
+          ≤ ∑ _t : Fin (L + 1), (L * cM ^ 2 + cM) := Finset.sum_le_sum fun t _ => by
+            simp only [sub1Gate, size_unbOrOfAnds, Finset.sum_add_distrib, Finset.sum_const,
+              Finset.card_univ, smul_eq_mul, mul_one]
+            have hfib := card_fiber_filter_sum_le (f := fun p : Fin L × M × M => p.2.2 * p.2.1)
+              (P := fun p => p.1.val < t.val ∧ s < idealRank p.2.1)
+            simp only [Fintype.card_prod, Fintype.card_fin] at hfib
+            simpa only [sq] using Nat.add_le_add_right hfib cM
+        _ = (L + 1) * (L * cM ^ 2 + cM) := by simp
+    have hpL : (∑ p : Fin (L + 1) × Fin L × M, (sub1Gate (Sum.inr (Sum.inr p))).size) ≤
+        (L + 1) * L * (cM ^ 2 + cM) := by
+      rw [Fintype.sum_prod_type]
+      calc ∑ i : Fin (L + 1), ∑ p : Fin L × M, (sub1Gate (Sum.inr (Sum.inr (i, p)))).size
+          ≤ ∑ _i : Fin (L + 1), (L * (cM ^ 2 + cM)) := Finset.sum_le_sum fun i _ => by
+            rw [Fintype.sum_prod_type]
+            calc ∑ r : Fin L, ∑ y : M, (sub1Gate (Sum.inr (Sum.inr (i, r, y)))).size
+                ≤ ∑ _r : Fin L, (cM ^ 2 + cM) := Finset.sum_le_sum fun r _ => by
+                  simp only [sub1Gate, size_unbOrOfAnds, Finset.sum_add_distrib, Finset.sum_const,
+                    Finset.card_univ, smul_eq_mul, mul_one]
+                  have hfib := card_fiber_filter_sum_le (f := fun p : M × M => p.1 * p.2)
+                    (P := fun p => s < idealRank p.1)
+                  simp only [Fintype.card_prod] at hfib
+                  simpa only [sq] using Nat.add_le_add_right hfib cM
+              _ = L * (cM ^ 2 + cM) := by simp
+        _ = (L + 1) * L * (cM ^ 2 + cM) := by simp [mul_assoc]
+    exact Nat.add_le_add hq hpL
+  · obtain ⟨hprev_eq, hprev_W⟩ := hprev x
+    refine ⟨fun b0 => by rw [Circuit.eval_comp, eval_pi_equiv e1 sub1Gate]; rfl,
+      fun t y => ?_, fun i r y hir => ?_⟩
+    · rw [Circuit.eval_comp, eval_pi_equiv e1 sub1Gate]
+      dsimp only [sub1Gate]
+      rw [eval_unbOrOfAnds_two, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      constructor
+      · rintro ⟨⟨u, m₁, m₂⟩, hp_mem, h1, h2⟩
+        have hp := (Finset.mem_filter.1 hp_mem).2
+        rw [hprev_W, decide_eq_true_iff] at h1
+        rw [hprev_eq, decide_eq_true_iff] at h2
+        exact ⟨u, hp.1.1, h1.2.2 ▸ hp.1.2, by rw [h2, h1.2.2]; exact hp.2⟩
+      · rintro ⟨u, hut, hgt, heq⟩
+        refine ⟨(u, segProd (aFn x) (u.val + 1) t.val, aFn x u),
+          Finset.mem_filter.2 ⟨Finset.mem_univ _, ⟨hut, hgt⟩, heq⟩, ?_, ?_⟩
+        · rw [hprev_W, decide_eq_true_iff]
+          exact ⟨hut, hgt, rfl⟩
+        · rw [hprev_eq, decide_eq_true_iff]
+    · rw [Circuit.eval_comp, eval_pi_equiv e1 sub1Gate]
+      dsimp only [sub1Gate]
+      rw [eval_unbOrOfAnds_two, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      constructor
+      · rintro ⟨⟨m₁, m₂⟩, hp_mem, h1, h2⟩
+        have hp := (Finset.mem_filter.1 hp_mem).2
+        rw [hprev_W, decide_eq_true_iff] at h1
+        rw [hprev_eq, decide_eq_true_iff] at h2
+        exact ⟨h1.2.2 ▸ hp.1, by rw [h1.2.2, h2]; exact hp.2⟩
+      · rintro ⟨hgt, heq⟩
+        refine ⟨(segProd (aFn x) i.val r.val, aFn x r),
+          Finset.mem_filter.2 ⟨Finset.mem_univ _, hgt, heq⟩, ?_, ?_⟩
+        · rw [hprev_W, decide_eq_true_iff]
+          exact ⟨hir, hgt, rfl⟩
+        · rw [hprev_eq, decide_eq_true_iff]
+
+private theorem aperiodic_step_sub2 {M : Type*} [Monoid M] [Fintype M] [DecidableEq M] {n L : ℕ}
+    (e1 : AperiodicBus1 M L ≃ Fin (Fintype.card (AperiodicBus1 M L)))
+    (e2 : AperiodicBus2 M L ≃ Fin (Fintype.card (AperiodicBus2 M L)))
+    (aFn : BitString n → Fin L → M) (s : ℕ) :
+    let cM := Fintype.card M
+    ∃ sub2 : Circuit Unbounded.signature
+        (Fintype.card (AperiodicBus1 M L)) (Fintype.card (AperiodicBus2 M L)),
+      sub2.depth ≤ 2 ∧
+      sub2.size ≤ L * (cM ^ 2 + 1) + (L + 1) * L * cM + (L + 1) * cM ∧
+      ∀ (x : BitString n) (v1 : BitString (Fintype.card (AperiodicBus1 M L))),
+        (∀ t m, v1 (e1 (Sum.inl (Sum.inl (t, m)))) = decide (aFn x t = m)) →
+        (∀ (t : Fin (L + 1)) (y : M),
+          v1 (e1 (Sum.inr (Sum.inl (t, y)))) =
+            decide (∃ u : Fin L, u.val < t.val ∧
+              s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
+              aFn x u * segProd (aFn x) (u.val + 1) t.val = y)) →
+        (∀ (i : Fin (L + 1)) (r : Fin L) (y : M), i.val ≤ r.val →
+          v1 (e1 (Sum.inr (Sum.inr (i, r, y)))) =
+            decide (s < idealRank (segProd (aFn x) i.val r.val) ∧
+              segProd (aFn x) i.val r.val * aFn x r = y)) →
+        let v2 := sub2.eval Unbounded.interpretation v1
+        (∀ b0, v2 (e2 (Sum.inl b0)) = v1 (e1 (Sum.inl b0))) ∧
+        (∀ t : Fin L, v2 (e2 (Sum.inr (Sum.inl t))) =
+          decide (∃ y : M, idealRank y ≤ s ∧ idealRank (y * aFn x t) = s ∧
+            ∃ u : Fin L, u.val < t.val ∧ s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
+              aFn x u * segProd (aFn x) (u.val + 1) t.val = y)) ∧
+        (∀ (i : Fin (L + 1)) (r : Fin L) (m : M), i.val ≤ r.val →
+          v2 (e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m))))) =
+            decide (∃ y : M, idealRank y = s ∧ rightIdeal y = rightIdeal m ∧
+              s < idealRank (segProd (aFn x) i.val r.val) ∧
+              segProd (aFn x) i.val r.val * aFn x r = y)) ∧
+        (∀ (j : Fin (L + 1)) (m : M),
+          v2 (e2 (Sum.inr (Sum.inr (Sum.inr (j, m))))) =
+            decide (∃ z : M, idealRank z = s ∧ leftIdeal z = leftIdeal m ∧
+              ∃ l : Fin L, l.val < j.val ∧ s < idealRank (segProd (aFn x) (l.val + 1) j.val) ∧
+                aFn x l * segProd (aFn x) (l.val + 1) j.val = z)) := by
+  classical
+  set cM := Fintype.card M
+  let okFilt : Finset (M × M) :=
+    Finset.univ.filter fun p => idealRank p.1 ≤ s ∧ idealRank (p.1 * p.2) = s
+  let rightFilt (m : M) : Finset M :=
+    Finset.univ.filter fun y => idealRank y = s ∧ rightIdeal y = rightIdeal m
+  let leftFilt (m : M) : Finset M :=
+    Finset.univ.filter fun z => idealRank z = s ∧ leftIdeal z = leftIdeal m
+  let sub2Gate : AperiodicBus2 M L →
+      Circuit Unbounded.signature (Fintype.card (AperiodicBus1 M L)) 1
+    | Sum.inl b0 => Circuit.wiring Unbounded.signature fun _ => e1 (Sum.inl b0)
+    | Sum.inr (Sum.inl t) =>
+      unbOrOfAnds okFilt fun p =>
+        [e1 (Sum.inr (Sum.inl (⟨t.val, by omega⟩, p.1))), e1 (Sum.inl (Sum.inl (t, p.2)))]
+    | Sum.inr (Sum.inr (Sum.inl (i, r, m))) =>
+      unbOrSet (rightFilt m) fun y => e1 (Sum.inr (Sum.inr (i, r, y)))
+    | Sum.inr (Sum.inr (Sum.inr (j, m))) =>
+      unbOrSet (leftFilt m) fun z => e1 (Sum.inr (Sum.inl (j, z)))
+  let sub2 := Circuit.pi fun idx => sub2Gate (e2.symm idx)
+  refine ⟨sub2, ?_, ?_, fun x v1 hv1_eq hv1_qIs hv1_pLAt => ?_⟩
+  · refine Circuit.depth_pi_le _ fun idx => ?_
+    rcases e2.symm idx with _ | _ | ⟨_, _, _⟩ | ⟨_, _⟩
+    · dsimp only [sub2Gate]
+      rw [Circuit.depth_wiring]
+      exact Nat.zero_le 2
+    · exact depth_unbOrOfAnds_le _ _
+    · dsimp only [sub2Gate]
+      rw [depth_unbOrSet]
+      omega
+    · dsimp only [sub2Gate]
+      rw [depth_unbOrSet]
+      omega
+  · have h0 : (∑ b0 : AperiodicBus M L, (sub2Gate (Sum.inl b0)).size) = 0 := by simp [sub2Gate]
+    rw [size_pi_equiv e2 sub2Gate, Fintype.sum_sum_type, h0, zero_add, Fintype.sum_sum_type,
+      Fintype.sum_sum_type]
+    have hok : (∑ t : Fin L, (sub2Gate (Sum.inr (Sum.inl t))).size) ≤ L * (cM ^ 2 + 1) := by
+      have hcard : #okFilt ≤ cM ^ 2 := by
+        simpa [sq, cM] using Finset.card_le_univ okFilt
+      simp only [sub2Gate, size_unbOrOfAnds, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+        smul_eq_mul]
+      exact Nat.mul_le_mul_left L (Nat.add_le_add_right hcard 1)
+    have hpLR : (∑ p : Fin (L + 1) × Fin L × M,
+        (sub2Gate (Sum.inr (Sum.inr (Sum.inl p)))).size) = (L + 1) * L * cM := by
+      simp [sub2Gate, size_unbOrSet, cM, mul_assoc]
+    have hqL : (∑ p : Fin (L + 1) × M,
+        (sub2Gate (Sum.inr (Sum.inr (Sum.inr p)))).size) = (L + 1) * cM := by
+      simp [sub2Gate, size_unbOrSet, cM]
+    rw [hpLR, hqL]
+    omega
+  · refine ⟨fun b0 => by rw [eval_pi_equiv e2 sub2Gate]; rfl, fun t => ?_,
+      fun i r m hir => ?_, fun j m => ?_⟩
+    · rw [eval_pi_equiv e2 sub2Gate]
+      dsimp only [sub2Gate]
+      rw [eval_unbOrOfAnds_two, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      constructor
+      · rintro ⟨⟨y, m₃⟩, hp_mem, h1, h2⟩
+        have hp := (Finset.mem_filter.1 hp_mem).2
+        rw [hv1_qIs, decide_eq_true_iff] at h1
+        rw [hv1_eq, decide_eq_true_iff] at h2
+        exact ⟨y, hp.1, h2 ▸ hp.2, h1⟩
+      · rintro ⟨y, hy_le, hya_rk, hu⟩
+        refine ⟨(y, aFn x t), Finset.mem_filter.2 ⟨Finset.mem_univ _, hy_le, hya_rk⟩, ?_, ?_⟩
+        · rw [hv1_qIs, decide_eq_true_iff]
+          exact hu
+        · rw [hv1_eq, decide_eq_true_iff]
+    · rw [eval_pi_equiv e2 sub2Gate]
+      dsimp only [sub2Gate]
+      rw [eval_unbOrSet, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      constructor
+      · rintro ⟨y, hy_mem, hy_val⟩
+        have hy := (Finset.mem_filter.1 hy_mem).2
+        rw [hv1_pLAt i r y hir, decide_eq_true_iff] at hy_val
+        exact ⟨y, hy.1, hy.2, hy_val.1, hy_val.2⟩
+      · rintro ⟨y, hy_rk, hy_R, hgt, heq⟩
+        refine ⟨y, Finset.mem_filter.2 ⟨Finset.mem_univ _, hy_rk, hy_R⟩, ?_⟩
+        rw [hv1_pLAt i r y hir, decide_eq_true_iff]
+        exact ⟨hgt, heq⟩
+    · rw [eval_pi_equiv e2 sub2Gate]
+      dsimp only [sub2Gate]
+      rw [eval_unbOrSet, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      constructor
+      · rintro ⟨z, hz_mem, hz_val⟩
+        have hz := (Finset.mem_filter.1 hz_mem).2
+        rw [hv1_qIs, decide_eq_true_iff] at hz_val
+        exact ⟨z, hz.1, hz.2, hz_val⟩
+      · rintro ⟨z, hz_rk, hz_L, hl⟩
+        refine ⟨z, Finset.mem_filter.2 ⟨Finset.mem_univ _, hz_rk, hz_L⟩, ?_⟩
+        rw [hv1_qIs, decide_eq_true_iff]
+        exact hl
+
+private theorem aperiodic_step_sub3 {M : Type*} [Monoid M] [Fintype M] [DecidableEq M]
+    (hM : IsAperiodicMonoid M) {n L : ℕ}
+    (e0 : AperiodicBus M L ≃ Fin (Fintype.card (AperiodicBus M L)))
+    (e2 : AperiodicBus2 M L ≃ Fin (Fintype.card (AperiodicBus2 M L)))
+    (aFn : BitString n → Fin L → M) {s : ℕ} (hs_lt : s < Fintype.card M) :
+    ∃ sub3 : Circuit Unbounded.signature
+        (Fintype.card (AperiodicBus2 M L)) (Fintype.card (AperiodicBus M L)),
+      sub3.depth ≤ 2 ∧
+      sub3.size ≤ (L + 1) * (L + 1) * Fintype.card M * (L + 1) ∧
+      ∀ (x : BitString n) (v2 : BitString (Fintype.card (AperiodicBus2 M L))),
+        (∀ t m, v2 (e2 (Sum.inl (Sum.inl (t, m)))) = decide (aFn x t = m)) →
+        (∀ (i j : Fin (L + 1)) (m : M),
+          v2 (e2 (Sum.inl (Sum.inr (i, j, m)))) =
+            decide (i.val ≤ j.val ∧ s + 1 ≤ idealRank m ∧ segProd (aFn x) i.val j.val = m)) →
+        (∀ t : Fin L, v2 (e2 (Sum.inr (Sum.inl t))) =
+          decide (∃ y : M, idealRank y ≤ s ∧ idealRank (y * aFn x t) = s ∧
+            ∃ u : Fin L, u.val < t.val ∧ s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
+              aFn x u * segProd (aFn x) (u.val + 1) t.val = y)) →
+        (∀ (i : Fin (L + 1)) (r : Fin L) (m : M), i.val ≤ r.val →
+          v2 (e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m))))) =
+            decide (∃ y : M, idealRank y = s ∧ rightIdeal y = rightIdeal m ∧
+              s < idealRank (segProd (aFn x) i.val r.val) ∧
+              segProd (aFn x) i.val r.val * aFn x r = y)) →
+        (∀ (j : Fin (L + 1)) (m : M),
+          v2 (e2 (Sum.inr (Sum.inr (Sum.inr (j, m))))) =
+            decide (∃ z : M, idealRank z = s ∧ leftIdeal z = leftIdeal m ∧
+              ∃ l : Fin L, l.val < j.val ∧ s < idealRank (segProd (aFn x) (l.val + 1) j.val) ∧
+                aFn x l * segProd (aFn x) (l.val + 1) j.val = z)) →
+        (∀ t m, sub3.eval Unbounded.interpretation v2 (e0 (Sum.inl (t, m))) =
+          decide (aFn x t = m)) ∧
+        (∀ (i j : Fin (L + 1)) (m : M),
+          sub3.eval Unbounded.interpretation v2 (e0 (Sum.inr (i, j, m))) =
+            decide (i.val ≤ j.val ∧ s ≤ idealRank m ∧ segProd (aFn x) i.val j.val = m)) := by
+  classical
+  let rFilt (i j : Fin (L + 1)) : Finset (Fin L) :=
+    Finset.univ.filter fun r => i.val ≤ r.val ∧ r.val < j.val
+  let sub3Gate : AperiodicBus M L →
+      Circuit Unbounded.signature (Fintype.card (AperiodicBus2 M L)) 1
+    | Sum.inl p => Circuit.wiring Unbounded.signature fun _ => e2 (Sum.inl (Sum.inl p))
+    | Sum.inr (i, j, m) =>
+      if s < idealRank m then
+        Circuit.wiring Unbounded.signature fun _ => e2 (Sum.inl (Sum.inr (i, j, m)))
+      else if idealRank m = s then
+        unbOrOfAnds (rFilt i j) fun r =>
+          e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m)))) ::
+          e2 (Sum.inr (Sum.inr (Sum.inr (j, m)))) ::
+          (((List.finRange L).filter fun t => r.val < t.val ∧ t.val < j.val).map
+            fun t => e2 (Sum.inr (Sum.inl t)))
+      else Unbounded.constCircuit (Signature.Hom.id _) false
+  let sub3 := Circuit.pi fun idx => sub3Gate (e0.symm idx)
+  refine ⟨sub3, ?_, ?_, fun x v2 hv2_eq hv2_W hv2_ok hv2_pLR hv2_qL => ?_⟩
+  · refine Circuit.depth_pi_le _ fun idx => ?_
+    rcases e0.symm idx with _ | ⟨i, j, m⟩
+    · dsimp only [sub3Gate]
+      rw [Circuit.depth_wiring]
+      exact Nat.zero_le 2
+    · dsimp only [sub3Gate]
+      split_ifs
+      · rw [Circuit.depth_wiring]
+        exact Nat.zero_le 2
+      · exact depth_unbOrOfAnds_le _ _
+      · exact (Unbounded.depth_constCircuit_le false).trans (by omega)
+  · rw [size_pi_equiv e0 sub3Gate, Fintype.sum_sum_type]
+    have h0 : (∑ p : Fin L × M, (sub3Gate (Sum.inl p)).size) = 0 := by simp [sub3Gate]
+    rw [h0, zero_add]
+    calc ∑ p : Fin (L + 1) × Fin (L + 1) × M, (sub3Gate (Sum.inr p)).size
+        ≤ ∑ _p : Fin (L + 1) × Fin (L + 1) × M, (L + 1) := Finset.sum_le_sum fun p _ => by
+          rcases p with ⟨i, j, m⟩
+          dsimp only [sub3Gate]
+          split_ifs
+          · simp
+          · rw [size_unbOrOfAnds]
+            have hcard : #(rFilt i j) ≤ L := by simpa using Finset.card_le_univ (rFilt i j)
+            omega
+          · simp
+      _ = (L + 1) * (L + 1) * Fintype.card M * (L + 1) := by simp [mul_assoc]
+  · refine ⟨fun t m => by rw [eval_pi_equiv e0 sub3Gate]; exact hv2_eq t m, fun i j m => ?_⟩
+    rw [eval_pi_equiv e0 sub3Gate]
+    dsimp only [sub3Gate]
+    split_ifs with hgt heq_s
+    · change v2 (e2 (Sum.inl (Sum.inr (i, j, m)))) = _
+      rw [hv2_W, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
+      exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, by omega, h3⟩, fun ⟨h1, _, h3⟩ => ⟨h1, hgt, h3⟩⟩
+    · rw [eval_unbOrOfAnds, Bool.eq_iff_iff]
+      simp only [decide_eq_true_eq]
+      by_cases hij : i.val ≤ j.val
+      · rw [segProd_eq_iff_stratum hM (aFn x) hs_lt hij (Nat.le_of_lt_succ j.isLt) heq_s]
+        constructor
+        · rintro ⟨r, hr_mem, hall⟩
+          have hr := (Finset.mem_filter.1 hr_mem).2
+          have h1 := hall _ List.mem_cons_self
+          have h2 := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
+          rw [hv2_pLR i r m hr.1, decide_eq_true_iff] at h1
+          rw [hv2_qL j m, decide_eq_true_iff] at h2
+          refine ⟨hij, by omega, r, hr.1, hr.2, h1, h2, fun t hrt htj => ?_⟩
+          have ht_mem : e2 (Sum.inr (Sum.inl t)) ∈
+              e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m)))) ::
+              e2 (Sum.inr (Sum.inr (Sum.inr (j, m)))) ::
+              (((List.finRange L).filter fun t => r.val < t.val ∧ t.val < j.val).map
+                fun t => e2 (Sum.inr (Sum.inl t))) :=
+            List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_map.2
+              ⟨t, List.mem_filter.2 ⟨List.mem_finRange t, decide_eq_true ⟨hrt, htj⟩⟩, rfl⟩))
+          simpa only [hv2_ok, decide_eq_true_iff] using hall _ ht_mem
+        · rintro ⟨-, -, r, hir, hrj, h1, h2, hsteps⟩
+          refine ⟨r, Finset.mem_filter.2 ⟨Finset.mem_univ _, hir, hrj⟩, fun w hw => ?_⟩
+          simp only [List.mem_cons] at hw
+          rcases hw with rfl | rfl | hw_tail
+          · rw [hv2_pLR i r m hir, decide_eq_true_iff]
+            exact h1
+          · rw [hv2_qL j m, decide_eq_true_iff]
+            exact h2
+          · obtain ⟨t, ht_mem, rfl⟩ := List.mem_map.1 hw_tail
+            have hc := decide_eq_true_iff.1 (List.mem_filter.1 ht_mem).2
+            rw [hv2_ok, decide_eq_true_iff]
+            exact hsteps t hc.1 hc.2
+      · exact ⟨fun ⟨r, hr_mem, _⟩ => by have := (Finset.mem_filter.1 hr_mem).2; omega,
+          fun ⟨h1, _, _⟩ => absurd h1 hij⟩
+    · rw [Unbounded.eval_constCircuit]
+      symm
+      exact decide_eq_false fun ⟨_, hrk, _⟩ => by omega
+
+private theorem aperiodic_step_size_bound (cM L : ℕ) :
+    ((L + 1) * (L * cM ^ 2 + cM) + (L + 1) * L * (cM ^ 2 + cM)) +
+      (L * (cM ^ 2 + 1) + (L + 1) * L * cM + (L + 1) * cM) +
+      (L + 1) * (L + 1) * cM * (L + 1) ≤ 5 * (cM + 1) ^ 2 * (L + 1) ^ 3 := by
+  have hc_le : cM ≤ (cM + 1) ^ 2 := by rw [sq]; nlinarith
+  have hc2_le : cM ^ 2 + cM ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
+  have hc21_le : cM ^ 2 + 1 ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
+  have hL_le_cube : L ≤ (L + 1) ^ 3 :=
+    (Nat.le_succ L).trans (Nat.le_self_pow (by decide) (L + 1))
+  have hLL_le_sq : (L + 1) * L ≤ (L + 1) ^ 2 := by
+    rw [sq]
+    exact Nat.mul_le_mul_left (L + 1) (Nat.le_succ L)
+  have hsq_le_cube : (L + 1) ^ 2 ≤ (L + 1) ^ 3 :=
+    Nat.pow_le_pow_right (Nat.succ_pos L) (by decide)
+  have h1a : (L + 1) * (L * cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
+    have hinner : L * cM ^ 2 + cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 2 :=
+      calc L * cM ^ 2 + cM
+          ≤ L * (cM + 1) ^ 2 + (cM + 1) ^ 2 :=
+            Nat.add_le_add (Nat.mul_le_mul_left L (Nat.pow_le_pow_left (Nat.le_succ cM) 2)) hc_le
+        _ = (L + 1) * (cM + 1) ^ 2 := by ring
+        _ ≤ (L + 1) ^ 2 * (cM + 1) ^ 2 :=
+            Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) (L + 1))
+        _ = (cM + 1) ^ 2 * (L + 1) ^ 2 := mul_comm _ _
+    exact (Nat.mul_le_mul_left (L + 1) hinner).trans_eq (by ring)
+  have h1b : (L + 1) * L * (cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
+    (Nat.mul_le_mul (hLL_le_sq.trans hsq_le_cube) hc2_le).trans_eq (mul_comm _ _)
+  have h2a : L * (cM ^ 2 + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
+    (Nat.mul_le_mul hL_le_cube hc21_le).trans_eq (mul_comm _ _)
+  have h2b : (L + 1) * L * cM + (L + 1) * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
+    calc (L + 1) * L * cM + (L + 1) * cM
+        = (L + 1) ^ 2 * cM := by ring
+      _ ≤ (L + 1) ^ 3 * (cM + 1) ^ 2 := Nat.mul_le_mul hsq_le_cube hc_le
+      _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := mul_comm _ _
+  have h3 : (L + 1) * (L + 1) * cM * (L + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 :=
+    (show (L + 1) * (L + 1) * cM * (L + 1) = cM * (L + 1) ^ 3 by ring) ▸
+      Nat.mul_le_mul_right _ hc_le
+  linarith
 
 /-- Single ideal-rank stratum step (`s + 1 → s` for `1 ≤ s < |M|`), adding depth `≤ 6` and size
 `≤ 5 * (|M| + 1) ^ 2 * (L + 1) ^ 3`. -/
@@ -1699,465 +2013,30 @@ private theorem aperiodic_step_layer {M : Type*} [Monoid M] [Fintype M] [Decidab
       ∀ prev : Circuit Unbounded.signature n B0,
         GoodAtStratum e0 aFn (s + 1) prev → GoodAtStratum e0 aFn s (stepCirc.comp prev) := by
   classical
-  set cM : ℕ := Fintype.card M
-  let B0 : ℕ := Fintype.card (AperiodicBus M L)
-  -- Sublayer 1: Bus0 ⊕ qIs(t, y) ⊕ pLAt(i, r, y)
-  let Bus1 := AperiodicBus M L ⊕ (Fin (L + 1) × M) ⊕ (Fin (L + 1) × Fin L × M)
-  let e1 : Bus1 ≃ Fin (Fintype.card Bus1) := Fintype.equivFin Bus1
-  let B1 : ℕ := Fintype.card Bus1
-  let qFilt (t : Fin (L + 1)) (y : M) : Finset (Fin L × M × M) :=
-    Finset.univ.filter fun p => p.1.val < t.val ∧ s < idealRank p.2.1 ∧ p.2.2 * p.2.1 = y
-  let pLFilt (y : M) : Finset (M × M) :=
-    Finset.univ.filter fun p => s < idealRank p.1 ∧ p.1 * p.2 = y
-  let sub1Gate (b : Bus1) : Circuit Unbounded.signature B0 1 :=
-    match b with
-    | Sum.inl b0 => Circuit.wiring Unbounded.signature fun _ => e0 b0
-    | Sum.inr (Sum.inl (t, y)) =>
-      unbOrOfAnds (qFilt t y) fun p =>
-        [e0 (Sum.inr (⟨p.1.val + 1, by omega⟩, t, p.2.1)), e0 (Sum.inl (p.1, p.2.2))]
-    | Sum.inr (Sum.inr (i, r, y)) =>
-      unbOrOfAnds (pLFilt y) fun p =>
-        [e0 (Sum.inr (i, ⟨r.val, by omega⟩, p.1)), e0 (Sum.inl (r, p.2))]
-  let sub1 : Circuit Unbounded.signature B0 B1 := Circuit.pi fun idx => sub1Gate (e1.symm idx)
-  have hsub1_depth : sub1.depth ≤ 2 := Circuit.depth_pi_le _ fun idx => by
-    rcases e1.symm idx with b0 | ⟨t, y⟩ | ⟨i, r, y⟩
-    · dsimp only [sub1Gate]; rw [Circuit.depth_wiring]; exact Nat.zero_le 2
-    · exact depth_unbOrOfAnds_le _ _
-    · exact depth_unbOrOfAnds_le _ _
-  have hsub1_size : sub1.size ≤
-      (L + 1) * (L * cM ^ 2 + cM) + (L + 1) * L * (cM ^ 2 + cM) := by
-    dsimp only [sub1]
-    rw [Circuit.size_pi, Equiv.sum_comp e1.symm (fun b : Bus1 => (sub1Gate b).size),
-      Fintype.sum_sum_type]
-    have h0 : (∑ b0 : AperiodicBus M L, (sub1Gate (Sum.inl b0)).size) = 0 := by
-      simp only [sub1Gate, Circuit.size_wiring, Finset.sum_const_zero]
-    rw [h0, zero_add, Fintype.sum_sum_type]
-    have hq : (∑ p : Fin (L + 1) × M, (sub1Gate (Sum.inr (Sum.inl p))).size) ≤
-        (L + 1) * (L * cM ^ 2 + cM) := by
-      rw [Fintype.sum_prod_type]
-      have hrw : ∀ t : Fin (L + 1),
-          (∑ y : M, (sub1Gate (Sum.inr (Sum.inl (t, y)))).size) = ∑ y : M, (#(qFilt t y) + 1) :=
-        fun t => Finset.sum_congr rfl fun y _ => size_unbOrOfAnds _ _
-      simp only [hrw]
-      calc ∑ t : Fin (L + 1), ∑ y : M, (#(qFilt t y) + 1)
-          ≤ ∑ _ : Fin (L + 1), (L * cM ^ 2 + cM) := Finset.sum_le_sum fun t _ => by
-            rw [Finset.sum_add_distrib]
-            have hones : (∑ _ : M, 1) = cM := by
-              simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one, cM]
-            rw [hones]
-            have hfib : (∑ y : M, #(qFilt t y)) ≤ L * cM ^ 2 := by
-              have hle : ∑ y : M, #(qFilt t y) ≤
-                  ∑ y : M, #(Finset.univ.filter fun p : Fin L × M × M => p.2.2 * p.2.1 = y) :=
-                Finset.sum_le_sum fun y _ => Finset.card_le_card fun p hp =>
-                  Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hp).2.2.2⟩
-              refine hle.trans ?_
-              rw [← Finset.card_eq_sum_card_fiberwise (f := fun p : Fin L × M × M => p.2.2 * p.2.1)
-                (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
-              simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin, sq, cM]
-              exact le_rfl
-            omega
-        _ = (L + 1) * (L * cM ^ 2 + cM) := by
-            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    have hpL : (∑ p : Fin (L + 1) × Fin L × M, (sub1Gate (Sum.inr (Sum.inr p))).size) ≤
-        (L + 1) * L * (cM ^ 2 + cM) := by
-      rw [Fintype.sum_prod_type]
-      have hrw : ∀ i : Fin (L + 1),
-          (∑ p : Fin L × M, (sub1Gate (Sum.inr (Sum.inr (i, p)))).size) =
-            ∑ r : Fin L, ∑ y : M, (#(pLFilt y) + 1) := fun i => by
-        rw [Fintype.sum_prod_type]
-        exact Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun y _ => size_unbOrOfAnds _ _
-      simp only [hrw]
-      calc ∑ i : Fin (L + 1), ∑ r : Fin L, ∑ y : M, (#(pLFilt y) + 1)
-          ≤ ∑ _ : Fin (L + 1), L * (cM ^ 2 + cM) := Finset.sum_le_sum fun _ _ => by
-            calc ∑ r : Fin L, ∑ y : M, (#(pLFilt y) + 1)
-                ≤ ∑ _ : Fin L, (cM ^ 2 + cM) := Finset.sum_le_sum fun _ _ => by
-                  rw [Finset.sum_add_distrib]
-                  have hones : (∑ _ : M, 1) = cM := by
-                    simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul, mul_one, cM]
-                  rw [hones]
-                  have hfib : (∑ y : M, #(pLFilt y)) ≤ cM ^ 2 := by
-                    have hle : ∑ y : M, #(pLFilt y) ≤
-                        ∑ y : M, #(Finset.univ.filter fun p : M × M => p.1 * p.2 = y) :=
-                      Finset.sum_le_sum fun y _ => Finset.card_le_card fun p hp =>
-                        Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hp).2.2⟩
-                    refine hle.trans ?_
-                    rw [← Finset.card_eq_sum_card_fiberwise (f := fun p : M × M => p.1 * p.2)
-                      (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
-                    simp only [Finset.card_univ, Fintype.card_prod, sq, cM]
-                    exact le_rfl
-                  omega
-              _ = L * (cM ^ 2 + cM) := by
-                  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-        _ = (L + 1) * L * (cM ^ 2 + cM) := by
-            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
-    exact Nat.add_le_add hq hpL
-  -- Sublayer 2: Bus0 ⊕ okStep(t) ⊕ pLRight(i, r, m) ⊕ qLeft(j, m)
-  let Bus2 := AperiodicBus M L ⊕ Fin L ⊕ (Fin (L + 1) × Fin L × M) ⊕ (Fin (L + 1) × M)
-  let e2 : Bus2 ≃ Fin (Fintype.card Bus2) := Fintype.equivFin Bus2
-  let B2 : ℕ := Fintype.card Bus2
-  let okFilt : Finset (M × M) :=
-    Finset.univ.filter fun p => idealRank p.1 ≤ s ∧ idealRank (p.1 * p.2) = s
-  let rightFilt (m : M) : Finset M :=
-    Finset.univ.filter fun y => idealRank y = s ∧ rightIdeal y = rightIdeal m
-  let leftFilt (m : M) : Finset M :=
-    Finset.univ.filter fun z => idealRank z = s ∧ leftIdeal z = leftIdeal m
-  let sub2Gate (b : Bus2) : Circuit Unbounded.signature B1 1 :=
-    match b with
-    | Sum.inl b0 => Circuit.wiring Unbounded.signature fun _ => e1 (Sum.inl b0)
-    | Sum.inr (Sum.inl t) =>
-      unbOrOfAnds okFilt fun p =>
-        [e1 (Sum.inr (Sum.inl (⟨t.val, by omega⟩, p.1))), e1 (Sum.inl (Sum.inl (t, p.2)))]
-    | Sum.inr (Sum.inr (Sum.inl (i, r, m))) =>
-      unbOrSet (rightFilt m) fun y => e1 (Sum.inr (Sum.inr (i, r, y)))
-    | Sum.inr (Sum.inr (Sum.inr (j, m))) =>
-      unbOrSet (leftFilt m) fun z => e1 (Sum.inr (Sum.inl (j, z)))
-  let sub2 : Circuit Unbounded.signature B1 B2 := Circuit.pi fun idx => sub2Gate (e2.symm idx)
-  have hsub2_depth : sub2.depth ≤ 2 := Circuit.depth_pi_le _ fun idx => by
-    rcases e2.symm idx with b0 | t | ⟨i, r, m⟩ | ⟨j, m⟩
-    · dsimp only [sub2Gate]; rw [Circuit.depth_wiring]; exact Nat.zero_le 2
-    · exact depth_unbOrOfAnds_le _ _
-    · dsimp only [sub2Gate]; rw [depth_unbOrSet]; omega
-    · dsimp only [sub2Gate]; rw [depth_unbOrSet]; omega
-  have hsub2_size : sub2.size ≤
-      L * (cM ^ 2 + 1) + (L + 1) * L * cM + (L + 1) * cM := by
-    dsimp only [sub2]
-    rw [Circuit.size_pi, Equiv.sum_comp e2.symm (fun b : Bus2 => (sub2Gate b).size),
-      Fintype.sum_sum_type]
-    have h0 : (∑ b0 : AperiodicBus M L, (sub2Gate (Sum.inl b0)).size) = 0 := by
-      simp only [sub2Gate, Circuit.size_wiring, Finset.sum_const_zero]
-    rw [h0, zero_add, Fintype.sum_sum_type, Fintype.sum_sum_type]
-    have hok : (∑ t : Fin L, (sub2Gate (Sum.inr (Sum.inl t))).size) ≤ L * (cM ^ 2 + 1) := by
-      have hcard : #okFilt ≤ cM ^ 2 := by
-        calc #okFilt ≤ Fintype.card (M × M) := Finset.card_le_univ _
-          _ = cM ^ 2 := by simp only [Fintype.card_prod, sq, cM]
-      have hrw : (∑ t : Fin L, (sub2Gate (Sum.inr (Sum.inl t))).size) =
-          ∑ _ : Fin L, (#okFilt + 1) :=
-        Finset.sum_congr rfl fun _ _ => size_unbOrOfAnds _ _
-      rw [hrw]
-      calc ∑ _ : Fin L, (#okFilt + 1)
-          ≤ ∑ _ : Fin L, (cM ^ 2 + 1) := Finset.sum_le_sum fun _ _ => Nat.add_le_add_right hcard 1
-        _ = L * (cM ^ 2 + 1) := by
-            simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-    have hpLR : (∑ p : Fin (L + 1) × Fin L × M,
-        (sub2Gate (Sum.inr (Sum.inr (Sum.inl p)))).size) = (L + 1) * L * cM := by
-      simp only [sub2Gate, size_unbOrSet, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
-        Fintype.card_fin, smul_eq_mul, mul_one, mul_assoc, cM]
-    have hqL : (∑ p : Fin (L + 1) × M,
-        (sub2Gate (Sum.inr (Sum.inr (Sum.inr p)))).size) = (L + 1) * cM := by
-      simp only [sub2Gate, size_unbOrSet, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
-        Fintype.card_fin, smul_eq_mul, mul_one, cM]
-    omega
-  -- Sublayer 3: Bus0 (updated at `idealRank m = s`)
-  let rFilt (i j : Fin (L + 1)) : Finset (Fin L) :=
-    Finset.univ.filter fun r => i.val ≤ r.val ∧ r.val < j.val
-  let sub3Gate (b : AperiodicBus M L) : Circuit Unbounded.signature B2 1 :=
-    match b with
-    | Sum.inl p => Circuit.wiring Unbounded.signature fun _ => e2 (Sum.inl (Sum.inl p))
-    | Sum.inr (i, j, m) =>
-      if s < idealRank m then
-        Circuit.wiring Unbounded.signature fun _ => e2 (Sum.inl (Sum.inr (i, j, m)))
-      else if idealRank m = s then
-        unbOrOfAnds (rFilt i j) fun r =>
-          e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m)))) ::
-          e2 (Sum.inr (Sum.inr (Sum.inr (j, m)))) ::
-          (((List.finRange L).filter fun t => r.val < t.val ∧ t.val < j.val).map
-            fun t => e2 (Sum.inr (Sum.inl t)))
-      else
-        Unbounded.constCircuit (Signature.Hom.id _) false
-  let sub3 : Circuit Unbounded.signature B2 B0 := Circuit.pi fun idx => sub3Gate (e0.symm idx)
-  have hsub3_depth : sub3.depth ≤ 2 := Circuit.depth_pi_le _ fun idx => by
-    rcases e0.symm idx with _ | ⟨i, j, m⟩
-    · dsimp only [sub3Gate]; rw [Circuit.depth_wiring]; exact Nat.zero_le 2
-    · dsimp only [sub3Gate]
-      split_ifs
-      · rw [Circuit.depth_wiring]; exact Nat.zero_le 2
-      · exact depth_unbOrOfAnds_le _ _
-      · exact (Unbounded.depth_constCircuit_le false).trans (by omega)
-  have hsub3_size : sub3.size ≤ (L + 1) * (L + 1) * cM * (L + 1) := by
-    dsimp only [sub3]
-    rw [Circuit.size_pi, Equiv.sum_comp e0.symm (fun b : AperiodicBus M L => (sub3Gate b).size),
-      Fintype.sum_sum_type]
-    have h0 : (∑ p : Fin L × M, (sub3Gate (Sum.inl p)).size) = 0 := by
-      simp only [sub3Gate, Circuit.size_wiring, Finset.sum_const_zero]
-    rw [h0, zero_add]
-    calc ∑ p : Fin (L + 1) × Fin (L + 1) × M, (sub3Gate (Sum.inr p)).size
-        ≤ ∑ _ : Fin (L + 1) × Fin (L + 1) × M, (L + 1) := Finset.sum_le_sum fun p _ => by
-          rcases p with ⟨i, j, m⟩
-          dsimp only [sub3Gate]
-          split_ifs
-          · rw [Circuit.size_wiring]; exact Nat.zero_le _
-          · rw [size_unbOrOfAnds]
-            have hcard : #(rFilt i j) ≤ L := by
-              calc #(rFilt i j) ≤ Fintype.card (Fin L) := Finset.card_le_univ _
-                _ = L := Fintype.card_fin L
-            omega
-          · rw [Unbounded.size_constCircuit]; omega
-      _ = (L + 1) * (L + 1) * cM * (L + 1) := by
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_prod, Fintype.card_fin,
-            smul_eq_mul, mul_assoc, cM]
-  -- Compose `stepCirc = sub3.comp (sub2.comp sub1)`
-  let stepCirc : Circuit Unbounded.signature B0 B0 := sub3.comp (sub2.comp sub1)
-  refine ⟨stepCirc, ?_, ?_, ?_⟩
+  let e1 : AperiodicBus1 M L ≃ Fin (Fintype.card (AperiodicBus1 M L)) := Fintype.equivFin _
+  let e2 : AperiodicBus2 M L ≃ Fin (Fintype.card (AperiodicBus2 M L)) := Fintype.equivFin _
+  obtain ⟨sub1, hd1, hs1, he1⟩ := aperiodic_step_sub1 e0 e1 aFn s
+  obtain ⟨sub2, hd2, hs2, he2⟩ := aperiodic_step_sub2 e1 e2 aFn s
+  obtain ⟨sub3, hd3, hs3, he3⟩ := aperiodic_step_sub3 hM e0 e2 aFn hs_lt
+  refine ⟨sub3.comp (sub2.comp sub1), ?_, ?_, fun prev hprev x => ?_⟩
   · have h1 := Circuit.depth_comp_le sub3 (sub2.comp sub1)
     have h2 := Circuit.depth_comp_le sub2 sub1
-    dsimp only [stepCirc]
     omega
-  · have hsz : stepCirc.size = sub1.size + sub2.size + sub3.size := by
-      dsimp only [stepCirc]
-      rw [Circuit.size_comp, Circuit.size_comp]
-    -- Elementary polynomial size bounds (zero degree-3 `nlinarith`)
-    have hc_le : cM ≤ (cM + 1) ^ 2 := by rw [sq]; nlinarith
-    have hc2_le : cM ^ 2 + cM ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
-    have hc21_le : cM ^ 2 + 1 ≤ (cM + 1) ^ 2 := by rw [sq, sq]; nlinarith
-    have hL_le_cube : L ≤ (L + 1) ^ 3 :=
-      (Nat.le_succ L).trans (Nat.le_self_pow (by decide) (L + 1))
-    have hLL_le_sq : (L + 1) * L ≤ (L + 1) ^ 2 := by
-      rw [sq]; exact Nat.mul_le_mul_left (L + 1) (Nat.le_succ L)
-    have hsq_le_cube : (L + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-      Nat.pow_le_pow_right (Nat.succ_pos L) (by decide)
-    have h1a : (L + 1) * (L * cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-      have hinner : L * cM ^ 2 + cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 2 := by
-        have ha : L * cM ^ 2 ≤ L * (cM + 1) ^ 2 :=
-          Nat.mul_le_mul_left L (Nat.pow_le_pow_left (Nat.le_succ cM) 2)
-        have hb : L * (cM + 1) ^ 2 + (cM + 1) ^ 2 = (L + 1) * (cM + 1) ^ 2 := by ring
-        have hd : (L + 1) * (cM + 1) ^ 2 ≤ (L + 1) ^ 2 * (cM + 1) ^ 2 :=
-          Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) (L + 1))
-        calc L * cM ^ 2 + cM ≤ L * (cM + 1) ^ 2 + (cM + 1) ^ 2 := Nat.add_le_add ha hc_le
-          _ = (L + 1) * (cM + 1) ^ 2 := hb
-          _ ≤ (L + 1) ^ 2 * (cM + 1) ^ 2 := hd
-          _ = (cM + 1) ^ 2 * (L + 1) ^ 2 := mul_comm _ _
-      calc (L + 1) * (L * cM ^ 2 + cM)
-          ≤ (L + 1) * ((cM + 1) ^ 2 * (L + 1) ^ 2) := Nat.mul_le_mul_left _ hinner
-        _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := by ring
-    have h1b : (L + 1) * L * (cM ^ 2 + cM) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-      calc (L + 1) * L * (cM ^ 2 + cM)
-          ≤ (L + 1) ^ 3 * (cM + 1) ^ 2 :=
-            Nat.mul_le_mul (hLL_le_sq.trans hsq_le_cube) hc2_le
-        _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := mul_comm _ _
-    have h2a : L * (cM ^ 2 + 1) ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-      calc L * (cM ^ 2 + 1) ≤ (L + 1) ^ 3 * (cM + 1) ^ 2 := Nat.mul_le_mul hL_le_cube hc21_le
-        _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := mul_comm _ _
-    have h2b : (L + 1) * L * cM + (L + 1) * cM ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-      have hfac : (L + 1) * L + (L + 1) = (L + 1) ^ 2 := by ring
-      calc (L + 1) * L * cM + (L + 1) * cM
-          = ((L + 1) * L + (L + 1)) * cM := by ring
-        _ = (L + 1) ^ 2 * cM := by rw [hfac]
-        _ ≤ (L + 1) ^ 3 * (cM + 1) ^ 2 := Nat.mul_le_mul hsq_le_cube hc_le
-        _ = (cM + 1) ^ 2 * (L + 1) ^ 3 := mul_comm _ _
-    have h3 : sub3.size ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := by
-      calc sub3.size ≤ (L + 1) * (L + 1) * cM * (L + 1) := hsub3_size
-        _ = cM * (L + 1) ^ 3 := by ring
-        _ ≤ (cM + 1) ^ 2 * (L + 1) ^ 3 := Nat.mul_le_mul_right _ hc_le
-    rw [hsz]
-    linarith
-  · intro prev hprev x
+  · rw [Circuit.size_comp, Circuit.size_comp]
+    exact (Nat.add_le_add (Nat.add_le_add hs1 hs2) hs3).trans
+      (aperiodic_step_size_bound (Fintype.card M) L)
+  · obtain ⟨hv1_0, hv1_q, hv1_p⟩ := he1 prev hprev x
     obtain ⟨hprev_eq, hprev_W⟩ := hprev x
-    let v2 : BitString B2 := (sub2.comp (sub1.comp prev)).eval Unbounded.interpretation x
-    have hv1_bus0 : ∀ b0 : AperiodicBus M L,
-        (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inl b0)) =
-          prev.eval Unbounded.interpretation x (e0 b0) := fun b0 => by
-      dsimp only [sub1]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      rfl
-    have hv1_qIs : ∀ (t : Fin (L + 1)) (y : M),
-        (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inr (Sum.inl (t, y)))) =
-          decide (∃ u : Fin L, u.val < t.val ∧
-            s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
-            aFn x u * segProd (aFn x) (u.val + 1) t.val = y) := fun t y => by
-      dsimp only [sub1]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub1Gate]
-      rw [eval_unbOrOfAnds, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨⟨u, m₁, m₂⟩, hp_mem, hall⟩
-        have hp := (Finset.mem_filter.1 hp_mem).2
-        have h1 := hall _ List.mem_cons_self
-        have h2 := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
-        rw [hprev_W, decide_eq_true_iff] at h1
-        rw [hprev_eq, decide_eq_true_iff] at h2
-        exact ⟨u, hp.1, by rw [h1.2.2]; exact hp.2.1, by rw [h2, h1.2.2]; exact hp.2.2⟩
-      · rintro ⟨u, hut, hgt, heq⟩
-        refine ⟨(u, segProd (aFn x) (u.val + 1) t.val, aFn x u),
-          Finset.mem_filter.2 ⟨Finset.mem_univ _, hut, hgt, heq⟩, ?_⟩
-        intro w hw
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl
-        · rw [hprev_W, decide_eq_true_iff]
-          exact ⟨hut, hgt, rfl⟩
-        · rw [hprev_eq, decide_eq_true_iff]
-    have hv1_pLAt : ∀ (i : Fin (L + 1)) (r : Fin L) (y : M), i.val ≤ r.val →
-        (sub1.comp prev).eval Unbounded.interpretation x (e1 (Sum.inr (Sum.inr (i, r, y)))) =
-          decide (s < idealRank (segProd (aFn x) i.val r.val) ∧
-            segProd (aFn x) i.val r.val * aFn x r = y) := fun i r y hir => by
-      dsimp only [sub1]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub1Gate]
-      rw [eval_unbOrOfAnds, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨⟨m₁, m₂⟩, hp_mem, hall⟩
-        have hp := (Finset.mem_filter.1 hp_mem).2
-        have h1 := hall _ List.mem_cons_self
-        have h2 := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
-        rw [hprev_W, decide_eq_true_iff] at h1
-        rw [hprev_eq, decide_eq_true_iff] at h2
-        exact ⟨by rw [h1.2.2]; exact hp.1, by rw [h1.2.2, h2]; exact hp.2⟩
-      · rintro ⟨hgt, heq⟩
-        refine ⟨(segProd (aFn x) i.val r.val, aFn x r),
-          Finset.mem_filter.2 ⟨Finset.mem_univ _, hgt, heq⟩, ?_⟩
-        intro w hw
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl
-        · rw [hprev_W, decide_eq_true_iff]
-          exact ⟨hir, hgt, rfl⟩
-        · rw [hprev_eq, decide_eq_true_iff]
-    have hv2_bus0 : ∀ b0 : AperiodicBus M L,
-        v2 (e2 (Sum.inl b0)) = prev.eval Unbounded.interpretation x (e0 b0) := fun b0 => by
-      dsimp only [v2, sub2]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      exact hv1_bus0 b0
-    have hv2_okStep : ∀ t : Fin L,
-        v2 (e2 (Sum.inr (Sum.inl t))) =
-          decide (∃ y : M, idealRank y ≤ s ∧ idealRank (y * aFn x t) = s ∧
-            ∃ u : Fin L, u.val < t.val ∧
-              s < idealRank (segProd (aFn x) (u.val + 1) t.val) ∧
-              aFn x u * segProd (aFn x) (u.val + 1) t.val = y) := fun t => by
-      dsimp only [v2, sub2]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub2Gate]
-      rw [eval_unbOrOfAnds, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨⟨y, m₃⟩, hp_mem, hall⟩
-        have hp := (Finset.mem_filter.1 hp_mem).2
-        have h1 := hall _ List.mem_cons_self
-        have h2 := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
-        rw [hv1_qIs, decide_eq_true_iff] at h1
-        rw [hv1_bus0, hprev_eq, decide_eq_true_iff] at h2
-        exact ⟨y, hp.1, by rw [h2]; exact hp.2, h1⟩
-      · rintro ⟨y, hy_le, hya_rk, hu⟩
-        refine ⟨(y, aFn x t), Finset.mem_filter.2 ⟨Finset.mem_univ _, hy_le, hya_rk⟩, ?_⟩
-        intro w hw
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-        rcases hw with rfl | rfl
-        · rw [hv1_qIs, decide_eq_true_iff]; exact hu
-        · rw [hv1_bus0, hprev_eq, decide_eq_true_iff]
-    have hv2_pLRight : ∀ (i : Fin (L + 1)) (r : Fin L) (m : M), i.val ≤ r.val →
-        v2 (e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m))))) =
-          decide (∃ y : M, idealRank y = s ∧ rightIdeal y = rightIdeal m ∧
-            s < idealRank (segProd (aFn x) i.val r.val) ∧
-            segProd (aFn x) i.val r.val * aFn x r = y) := fun i r m hir => by
-      dsimp only [v2, sub2]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub2Gate]
-      rw [eval_unbOrSet, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨y, hy_mem, hy_val⟩
-        have hy := (Finset.mem_filter.1 hy_mem).2
-        rw [hv1_pLAt i r y hir, decide_eq_true_iff] at hy_val
-        exact ⟨y, hy.1, hy.2, hy_val.1, hy_val.2⟩
-      · rintro ⟨y, hy_rk, hy_R, hgt, heq⟩
-        refine ⟨y, Finset.mem_filter.2 ⟨Finset.mem_univ _, hy_rk, hy_R⟩, ?_⟩
-        rw [hv1_pLAt i r y hir, decide_eq_true_iff]
-        exact ⟨hgt, heq⟩
-    have hv2_qLeft : ∀ (j : Fin (L + 1)) (m : M),
-        v2 (e2 (Sum.inr (Sum.inr (Sum.inr (j, m))))) =
-          decide (∃ z : M, idealRank z = s ∧ leftIdeal z = leftIdeal m ∧
-            ∃ l : Fin L, l.val < j.val ∧
-              s < idealRank (segProd (aFn x) (l.val + 1) j.val) ∧
-              aFn x l * segProd (aFn x) (l.val + 1) j.val = z) := fun j m => by
-      dsimp only [v2, sub2]
-      rw [Circuit.eval_comp, Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub2Gate]
-      rw [eval_unbOrSet, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-      constructor
-      · rintro ⟨z, hz_mem, hz_val⟩
-        have hz := (Finset.mem_filter.1 hz_mem).2
-        rw [hv1_qIs, decide_eq_true_iff] at hz_val
-        exact ⟨z, hz.1, hz.2, hz_val⟩
-      · rintro ⟨z, hz_rk, hz_L, hl⟩
-        refine ⟨z, Finset.mem_filter.2 ⟨Finset.mem_univ _, hz_rk, hz_L⟩, ?_⟩
-        rw [hv1_qIs, decide_eq_true_iff]
-        exact hl
-    have hcomp_eq : (stepCirc.comp prev).eval Unbounded.interpretation x =
-        sub3.eval Unbounded.interpretation v2 := by
-      simp only [stepCirc, v2, Circuit.eval_comp]
-    constructor
-    · intro t m
-      rw [hcomp_eq]
-      dsimp only [sub3]
-      rw [Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      change v2 (e2 (Sum.inl (Sum.inl (t, m)))) = _
-      rw [hv2_bus0, hprev_eq]
-    · intro i j m
-      rw [hcomp_eq]
-      dsimp only [sub3]
-      rw [Circuit.eval_pi]
-      dsimp only
-      rw [Equiv.symm_apply_apply]
-      dsimp only [sub3Gate]
-      split_ifs with hgt heq_s
-      · change v2 (e2 (Sum.inl (Sum.inr (i, j, m)))) = _
-        rw [hv2_bus0, hprev_W, Bool.eq_iff_iff, decide_eq_true_iff, decide_eq_true_iff]
-        constructor
-        · rintro ⟨h1, h2, h3⟩; exact ⟨h1, by omega, h3⟩
-        · rintro ⟨h1, _, h3⟩; exact ⟨h1, hgt, h3⟩
-      · rw [eval_unbOrOfAnds, Bool.eq_iff_iff]
-        simp only [decide_eq_true_eq]
-        by_cases hij : i.val ≤ j.val
-        · rw [segProd_eq_iff_stratum hM (aFn x) hs_lt hij (Nat.le_of_lt_succ j.isLt) heq_s]
-          constructor
-          · rintro ⟨r, hr_mem, hall⟩
-            have hr := (Finset.mem_filter.1 hr_mem).2
-            have h1 := hall _ List.mem_cons_self
-            have h2 := hall _ (List.mem_cons_of_mem _ List.mem_cons_self)
-            rw [hv2_pLRight i r m hr.1, decide_eq_true_iff] at h1
-            rw [hv2_qLeft j m, decide_eq_true_iff] at h2
-            refine ⟨hij, by omega, r, hr.1, hr.2, h1, h2, fun t hrt htj => ?_⟩
-            have ht_mem : e2 (Sum.inr (Sum.inl t)) ∈
-                e2 (Sum.inr (Sum.inr (Sum.inl (i, r, m)))) ::
-                e2 (Sum.inr (Sum.inr (Sum.inr (j, m)))) ::
-                (((List.finRange L).filter fun t => r.val < t.val ∧ t.val < j.val).map
-                  fun t => e2 (Sum.inr (Sum.inl t))) :=
-              List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_map.2
-                ⟨t, List.mem_filter.2 ⟨List.mem_finRange t,
-                  decide_eq_true ⟨hrt, htj⟩⟩, rfl⟩))
-            have ht := hall _ ht_mem
-            rw [hv2_okStep, decide_eq_true_iff] at ht
-            exact ht
-          · rintro ⟨-, -, r, hir, hrj, h1, h2, hsteps⟩
-            refine ⟨r, Finset.mem_filter.2 ⟨Finset.mem_univ _, hir, hrj⟩, fun w hw => ?_⟩
-            simp only [List.mem_cons] at hw
-            rcases hw with rfl | rfl | hw_tail
-            · rw [hv2_pLRight i r m hir, decide_eq_true_iff]; exact h1
-            · rw [hv2_qLeft j m, decide_eq_true_iff]; exact h2
-            · obtain ⟨t, ht_mem, rfl⟩ := List.mem_map.1 hw_tail
-              have ht_cond := decide_eq_true_iff.1 (List.mem_filter.1 ht_mem).2
-              rw [hv2_okStep, decide_eq_true_iff]
-              exact hsteps t ht_cond.1 ht_cond.2
-        · constructor
-          · rintro ⟨r, hr_mem, -⟩
-            have hr := (Finset.mem_filter.1 hr_mem).2
-            omega
-          · rintro ⟨h1, -, -⟩
-            exact absurd h1 hij
-      · rw [Unbounded.eval_constCircuit]
-        symm
-        exact decide_eq_false fun ⟨_, hrk, _⟩ => by omega
+    obtain ⟨hv2_0, hv2_ok, hv2_pLR, hv2_qL⟩ := he2 x
+      ((sub1.comp prev).eval Unbounded.interpretation x)
+      (fun t m => by rw [hv1_0, hprev_eq]) hv1_q hv1_p
+    have hcomp : ((sub3.comp (sub2.comp sub1)).comp prev).eval Unbounded.interpretation x =
+        sub3.eval Unbounded.interpretation (sub2.eval Unbounded.interpretation
+          ((sub1.comp prev).eval Unbounded.interpretation x)) := by
+      simp only [Circuit.eval_comp]
+    rw [hcomp]
+    exact he3 x _ (fun t m => by rw [hv2_0, hv1_0, hprev_eq])
+      (fun i j m => by rw [hv2_0, hv1_0, hprev_W]) hv2_ok hv2_pLR hv2_qL
 
 /-- **Barrington–Thérien forward simulation (`PolyLength(Aperiodic) ⊆ AC⁰`)**
 [BarringtonTherien1988, Section 4, Theorem 4]: every program `P` of length `L` over a finite
@@ -2326,6 +2205,108 @@ private theorem length_prod_embed_readReset_le {N M : Type*} [Monoid N] [Monoid 
   rw [pow_succ']
   nlinarith
 
+/-- Unified `ResetWreath` step compiling an `AND` (`isAnd = true`) or `OR` (`isAnd = false`) gate
+from deduplicated child wire programs into any outer accumulator `N` equipped with a `BoolAnd`
+retraction `(π, ιN)`. -/
+private theorem exists_resetWreath_boolAnd_of_children {N M : Type*} [Monoid N] [Monoid M]
+    {n g d : ℕ} (i₀ : Fin n) (π : N →* BoolAnd) (ιN : BoolAnd → N) (hπι : ∀ b, π (ιN b) = b)
+    (m : ℕ) (wires : Fin m → Wire n g) (evalWire : BitString n → Wire n g → Bool)
+    (Pu : {u // u ∈ (Finset.univ.image wires)} → MonoidProgram (Fin n) Bool M)
+    (Su : {u // u ∈ (Finset.univ.image wires)} → Set M)
+    (hPu : ∀ u, (Pu u).Decides (Su u) (fun x => evalWire x u.val))
+    (hlenu : ∀ u, (Pu u).toList.length ≤ (n + g + 2) ^ (d + 1)) (isAnd : Bool) :
+    ∃ (Q : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S : Set (ResetWreath N M)),
+      Q.Decides S (fun x =>
+        if isAnd then decide (∀ a : Fin m, evalWire x (wires a) = true)
+        else decide (∃ a : Fin m, evalWire x (wires a) = true)) ∧
+      Q.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  classical
+  let ws : Finset (Wire n g) := Finset.univ.image wires
+  have hws_card : #ws ≤ n + g := by
+    calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
+      _ = n + g := by simp only [Wire.card]
+  let fn : ws → M → N := fun u s =>
+    ιN ⟨if isAnd then decide (s ∈ Su u) else decide (s ∉ Su u)⟩
+  let items := ws.attach.toList.map fun u => (Pu u, fn u)
+  let Q : MonoidProgram (Fin n) Bool (ResetWreath N M) :=
+    (items.map fun r =>
+      r.1.map ResetWreath.embed *
+        FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset r.2))).prod
+  refine ⟨Q, {e | π (e.update 1) = ⟨isAnd⟩}, fun x => ?_,
+    length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
+  have heval := (ResetWreath.eval_prod_embed_readReset (N := N) i₀ items x).1
+  change _ ↔ π ((Q.eval x).update 1) = ⟨isAnd⟩
+  rw [heval, map_list_prod]
+  have hmap : (items.map fun p => p.2 (p.1.eval x)).map π =
+      ws.attach.toList.map fun u =>
+        ⟨if isAnd then decide ((Pu u).eval x ∈ Su u) else decide ((Pu u).eval x ∉ Su u)⟩ := by
+    simp only [items, fn, List.map_map]
+    refine List.map_congr_left fun u _ => ?_
+    simp only [Function.comp_apply, hπι]
+  have hprod (f : ws → BoolAnd) :
+      ((ws.attach.toList.map f).prod).val = true ↔ ∀ u : ws, (f u).val = true := by
+    simp [BoolAnd.list_prod_val_eq_true]
+  rw [hmap]
+  cases isAnd
+  · simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq, BoolAnd.ext_iff,
+      Bool.eq_false_iff, ne_eq, hprod]
+    push Not
+    constructor
+    · rintro ⟨a, ha⟩
+      have hmem : wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
+      exact ⟨⟨wires a, hmem⟩, (hPu ⟨wires a, hmem⟩ x).1 ha⟩
+    · rintro ⟨u, hu⟩
+      obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
+      exact ⟨a, ha.symm ▸ (hPu u x).2 hu⟩
+  · simp only [↓reduceIte, decide_eq_true_eq, BoolAnd.ext_iff, hprod]
+    constructor
+    · intro hall u
+      obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
+      exact (hPu u x).1 (ha ▸ hall a)
+    · intro hall a
+      have hmem : wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
+      exact (hPu ⟨wires a, hmem⟩ x).2 (hall ⟨wires a, hmem⟩)
+
+private theorem exists_boolAnd_program_of_wire_zero {σ : Signature} {I : Interpretation σ Bool}
+    {n g : ℕ} (p : Program σ n g) (w : Wire n g) (hw : p.wireDepths w ≤ 0) :
+    ∃ (P : MonoidProgram (Fin n) Bool BoolAnd) (S : Set BoolAnd),
+      P.Decides S (fun x => p.trace I x w) ∧ P.toList.length ≤ (n + g + 2) ^ 1 := by
+  cases w with
+  | input i =>
+    refine ⟨FreeMonoid.of (Instruction.cond i ⟨true⟩ ⟨false⟩), {⟨true⟩}, fun x => ?_, ?_⟩
+    · change x i = true ↔
+        (bif x i then (⟨true⟩ : BoolAnd) else ⟨false⟩) ∈ ({⟨true⟩} : Set BoolAnd)
+      cases x i <;> decide
+    · change 1 ≤ (n + g + 2) ^ 1
+      rw [pow_one]
+      omega
+  | gate k =>
+    have hpos : 0 < p.depths k := p.depths_pos k
+    rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire, Program.depthsWith_one] at hw
+    omega
+
+private theorem embed_program_step {N M : Type*} [Monoid N] [Monoid M] {n g d : ℕ}
+    {f : BitString n → Bool} {P : MonoidProgram (Fin n) Bool M} {S : Set M}
+    (hPS : P.Decides S f) (hlen : P.toList.length ≤ (n + g + 2) ^ (d + 1)) :
+    ∃ (P' : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S' : Set (ResetWreath N M)),
+      P'.Decides S' f ∧ P'.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  refine ⟨P.map ResetWreath.embed, ResetWreath.embed '' S,
+    hPS.map ResetWreath.embed_injective, ?_⟩
+  rw [MonoidProgram.length_map]
+  exact hlen.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
+
+private theorem compl_program_step {N M : Type*} [Monoid N] [Monoid M] {n g d : ℕ}
+    {f : BitString n → Bool} {P : MonoidProgram (Fin n) Bool M} {S : Set M}
+    (hPS : P.Decides S f) (hlen : P.toList.length ≤ (n + g + 2) ^ (d + 1)) :
+    ∃ (P' : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S' : Set (ResetWreath N M)),
+      P'.Decides S' (fun x => !(f x)) ∧ P'.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  refine ⟨P.map ResetWreath.embed, (ResetWreath.embed '' S)ᶜ, fun x => ?_, ?_⟩
+  · dsimp only
+    rw [Set.mem_compl_iff, ← (hPS.map (ResetWreath.embed_injective (N := N))) x]
+    cases f x <;> decide
+  · rw [MonoidProgram.length_map]
+    exact hlen.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
+
 /-- Every wire of depth `≤ d` in an `AC⁰` program on `n > 0` inputs is decided by a program over
 `AperiodicResetMonoid d` of length at most `(n + g + 2) ^ (d + 1)`. -/
 private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
@@ -2339,22 +2320,7 @@ private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
   let i₀ : Fin n := ⟨0, hn⟩
   intro d
   induction d with
-  | zero =>
-    intro w hw
-    cases w with
-    | input i =>
-      refine ⟨FreeMonoid.of (Instruction.cond i ⟨true⟩ ⟨false⟩), {⟨true⟩}, fun x => ?_, ?_⟩
-      · change x i = true ↔
-          (bif x i then (⟨true⟩ : BoolAnd) else ⟨false⟩) ∈ ({⟨true⟩} : Set BoolAnd)
-        cases x i <;> decide
-      · change 1 ≤ (n + g + 2) ^ 1
-        rw [pow_one]
-        omega
-    | gate k =>
-      have hpos : 0 < p.depths k := p.depths_pos k
-      rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire,
-        Program.depthsWith_one] at hw
-      omega
+  | zero => exact fun w hw => exists_boolAnd_program_of_wire_zero p w hw
   | succ d ih =>
     intro w hw
     change ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)))
@@ -2363,10 +2329,7 @@ private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
       P.toList.length ≤ (n + g + 2) ^ (d + 2)
     by_cases hle : p.wireDepths w ≤ d
     · obtain ⟨P, S, hPS, hlen⟩ := ih w hle
-      refine ⟨P.map ResetWreath.embed, ResetWreath.embed '' S,
-        hPS.map ResetWreath.embed_injective, ?_⟩
-      rw [MonoidProgram.length_map]
-      exact hlen.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
+      exact embed_program_step hPS hlen
     · cases w with
       | input i =>
         rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_input] at hle
@@ -2387,89 +2350,39 @@ private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
           change p.eval Unbounded.interpretation x k = _
           rw [← p.lines_eval Unbounded.interpretation x k]
           rfl
+        have hboolGate (isAnd : Bool)
+            (hsem : ∀ x, p.trace Unbounded.interpretation x (.gate k) =
+              if isAnd then decide (∀ a, p.trace Unbounded.interpretation x (line.wires a) = true)
+              else decide (∃ a, p.trace Unbounded.interpretation x (line.wires a) = true)) :
+            ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)))
+              (S : Set (ResetWreath BoolAnd (AperiodicResetMonoid d))),
+              P.Decides S (fun x => p.trace Unbounded.interpretation x (.gate k)) ∧
+              P.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+          let ws : Finset (Wire n g) := Finset.univ.image line.wires
+          have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
+            obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
+            exact hchild a
+          choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
+          obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
+            (MonoidHom.id BoolAnd) id (fun _ => rfl) _ line.wires
+            (p.trace Unbounded.interpretation) Pu Su hPu hlenu isAnd
+          exact ⟨Q, S, fun x => by simpa only [hsem x] using hQ x, hlen⟩
         cases hop : line.op with
         | not =>
           let a₀ : Fin (Unbounded.signature.Arity line.op) :=
             ⟨0, by rw [hop]; exact Nat.zero_lt_one⟩
           obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (line.wires a₀) (hchild a₀)
-          refine ⟨P₀.map ResetWreath.embed, (ResetWreath.embed '' S₀)ᶜ, fun x => ?_, ?_⟩
-          · dsimp only
-            rw [htrace x, Unbounded.interpretation_of_op_eq_not hop, Set.mem_compl_iff]
-            have hdec := (hP₀.map (ResetWreath.embed_injective (N := BoolAnd))) x
-            have ha0 : line.wires ⟨0, by simp [hop]⟩ = line.wires a₀ := rfl
-            rw [ha0, ← hdec]
-            cases p.trace Unbounded.interpretation x (line.wires a₀) <;> decide
-          · rw [MonoidProgram.length_map]
-            exact hlen₀.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
+          obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := BoolAnd) hP₀ hlen₀
+          refine ⟨P', S', fun x => ?_, hlen'⟩
+          simpa only [htrace x, Unbounded.interpretation_of_op_eq_not hop] using hP' x
         | and m =>
-          let ws : Finset (Wire n g) := Finset.univ.image line.wires
-          have hws_card : #ws ≤ n + g := by
-            calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
-              _ = n + g := by simp only [Wire.card]
-          have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-            obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-            exact hchild a
-          choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-          let fn : ws → AperiodicResetMonoid d → BoolAnd := fun u s => ⟨decide (s ∈ Su u)⟩
-          let items : List (MonoidProgram (Fin n) Bool (AperiodicResetMonoid d) ×
-              (AperiodicResetMonoid d → BoolAnd)) :=
-            ws.attach.toList.map fun u => (Pu u, fn u)
-          let Q : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)) :=
-            (items.map fun q =>
-              q.1.map ResetWreath.embed *
-                FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset q.2))).prod
-          refine ⟨Q, {e | e.update 1 = ⟨true⟩}, fun x => ?_,
-            length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
-          dsimp only
-          rw [htrace x, Unbounded.interpretation_of_op_eq_and hop]
-          have heval := (ResetWreath.eval_prod_embed_readReset (N := BoolAnd) i₀ items x).1
-          change _ ↔ (Q.eval x).update 1 = ⟨true⟩
-          rw [heval, BoolAnd.ext_iff, BoolAnd.list_prod_val_eq_true]
-          simp only [items, fn, List.map_map, List.mem_map, Finset.mem_toList, Finset.mem_attach,
-            true_and, forall_exists_index, forall_apply_eq_imp_iff, Function.comp_apply,
-            decide_eq_true_eq]
-          constructor
-          · intro hall u
-            obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
-            exact (hPu u x).1 (ha ▸ hall a)
-          · intro hall a
-            have hmem : line.wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
-            exact (hPu ⟨line.wires a, hmem⟩ x).2 (hall ⟨line.wires a, hmem⟩)
+          exact hboolGate true fun x => by
+            rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_and hop]
+            simp only [↓reduceIte, decide_eq_true_eq]
         | or m =>
-          let ws : Finset (Wire n g) := Finset.univ.image line.wires
-          have hws_card : #ws ≤ n + g := by
-            calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
-              _ = n + g := by simp only [Wire.card]
-          have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-            obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-            exact hchild a
-          choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-          let fn : ws → AperiodicResetMonoid d → BoolAnd := fun u s => ⟨decide (s ∉ Su u)⟩
-          let items : List (MonoidProgram (Fin n) Bool (AperiodicResetMonoid d) ×
-              (AperiodicResetMonoid d → BoolAnd)) :=
-            ws.attach.toList.map fun u => (Pu u, fn u)
-          let Q : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)) :=
-            (items.map fun q =>
-              q.1.map ResetWreath.embed *
-                FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset q.2))).prod
-          refine ⟨Q, {e | e.update 1 = ⟨false⟩}, fun x => ?_,
-            length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
-          dsimp only
-          rw [htrace x, Unbounded.interpretation_of_op_eq_or hop]
-          have heval := (ResetWreath.eval_prod_embed_readReset (N := BoolAnd) i₀ items x).1
-          change _ ↔ (Q.eval x).update 1 = ⟨false⟩
-          rw [heval, BoolAnd.ext_iff, Bool.eq_false_iff, ne_eq, BoolAnd.list_prod_val_eq_true]
-          simp only [items, fn, List.map_map, List.mem_map, Finset.mem_toList, Finset.mem_attach,
-            true_and, forall_exists_index, forall_apply_eq_imp_iff, Function.comp_apply,
-            decide_eq_true_eq]
-          push Not
-          constructor
-          · rintro ⟨a, ha⟩
-            have hmem : line.wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
-            exact ⟨⟨line.wires a, hmem⟩, (hPu ⟨line.wires a, hmem⟩ x).1 ha⟩
-          · rintro ⟨u, hu⟩
-            obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
-            exact ⟨a, ha.symm ▸ (hPu u x).2 hu⟩
+          exact hboolGate false fun x => by
+            rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_or hop]
+            simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
 
 /-- **Barrington–Thérien converse compiler (`AC⁰ → AperiodicResetMonoid d`)**
 [BarringtonTherien1988, Section 4, Theorem 4]: any unbounded fan-in Boolean circuit `C` of depth
@@ -2527,6 +2440,116 @@ theorem AC0_eq_iUnion_polyLength_aperiodic :
 
 /-! #### 5b. Solvable-monoid simulation of `AC⁰[q]` and `ACC⁰` -/
 
+private theorem prod_ofAdd_mult_eq {q m : ℕ} {α : Type*} [DecidableEq α]
+    (wires : Fin m → α) (pred : α → Bool) :
+    let ws : Finset α := Finset.univ.image wires
+    let mult (u : α) : ℕ := (Finset.univ.filter fun a : Fin m => wires a = u).card
+    ((ws.attach.toList.map fun u =>
+      if pred u.val = true then Multiplicative.ofAdd ((mult u.val : ℕ) : ZMod (max q 1))
+      else 1).prod) =
+      Multiplicative.ofAdd
+        (((Finset.univ.filter fun a : Fin m => pred (wires a) = true).card : ℕ) :
+          ZMod (max q 1)) := by
+  intro ws mult
+  have hof : ∀ l : List (ZMod (max q 1)),
+      (l.map Multiplicative.ofAdd).prod = Multiplicative.ofAdd l.sum := fun l => by
+    induction l with
+    | nil => rfl
+    | cons a tl iht => rw [List.map_cons, List.prod_cons, List.sum_cons, iht, ofAdd_add]
+  have hmap_eq : (ws.attach.toList.map fun u =>
+      if pred u.val = true then Multiplicative.ofAdd ((mult u.val : ℕ) : ZMod (max q 1))
+      else 1) =
+      (ws.attach.toList.map fun u =>
+        if pred u.val = true then ((mult u.val : ℕ) : ZMod (max q 1)) else 0).map
+          Multiplicative.ofAdd := by
+    rw [List.map_map]
+    refine List.map_congr_left fun u _ => ?_
+    dsimp only [Function.comp_apply]
+    split_ifs <;> rfl
+  rw [hmap_eq, hof]
+  congr 1
+  have htoList : (ws.attach.toList.map fun u =>
+      if pred u.val = true then ((mult u.val : ℕ) : ZMod (max q 1)) else 0).sum =
+      ((∑ u ∈ ws, if pred u = true then mult u else 0 : ℕ) : ZMod (max q 1)) := by
+    have h1 : (ws.attach.toList.map fun u =>
+        if pred u.val = true then ((mult u.val : ℕ) : ZMod (max q 1)) else 0).sum =
+        ∑ u ∈ ws.attach,
+          if pred u.val = true then ((mult u.val : ℕ) : ZMod (max q 1)) else 0 := by
+      simp only [Finset.sum_eq_multiset_sum, ← Finset.coe_toList, Multiset.map_coe,
+        Multiset.sum_coe]
+    rw [h1, ← Finset.sum_attach ws (fun u => if pred u = true then mult u else 0), Nat.cast_sum]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    split_ifs <;> simp only [Nat.cast_zero]
+  rw [htoList]
+  congr 1
+  symm
+  rw [Finset.card_eq_sum_card_fiberwise (f := wires) (t := ws)
+    (fun a _ => Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩)]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  split_ifs with hu
+  · dsimp only [mult]
+    congr 1
+    ext a
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
+    rintro rfl
+    exact hu
+  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro a ha
+    have htr := (Finset.mem_filter.1 ha).2
+    rintro rfl
+    exact hu htr
+
+private theorem exists_resetWreath_modGate_of_children {q n g d m : ℕ} (hq : 1 ≤ q) (i₀ : Fin n)
+    (wires : Fin m → Wire n g) (evalWire : BitString n → Wire n g → Bool)
+    (Pu : {u // u ∈ Finset.univ.image wires} →
+      MonoidProgram (Fin n) Bool (SolvableResetMonoid q d))
+    (Su : {u // u ∈ Finset.univ.image wires} → Set (SolvableResetMonoid q d))
+    (hPu : ∀ u, (Pu u).Decides (Su u) (fun x => evalWire x u.val))
+    (hlenu : ∀ u, (Pu u).toList.length ≤ (n + g + 2) ^ (d + 1)) :
+    ∃ (Q : MonoidProgram (Fin n) Bool (SolvableResetMonoid q (d + 1)))
+      (S : Set (SolvableResetMonoid q (d + 1))),
+      Q.Decides S (fun x =>
+        decide ((Finset.univ.filter fun a : Fin m => evalWire x (wires a) = true).card % q ≠ 0)) ∧
+      Q.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  classical
+  have hmaxq : max q 1 = q := Nat.max_eq_left hq
+  let Nq := BoolAnd × Multiplicative (ZMod (max q 1))
+  let ws : Finset (Wire n g) := Finset.univ.image wires
+  have hws_card : #ws ≤ n + g := by
+    calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
+      _ = n + g := by simp only [Wire.card]
+  let mult (u : Wire n g) : ℕ := (Finset.univ.filter fun a : Fin m => wires a = u).card
+  let fn : ws → SolvableResetMonoid q d → Nq := fun u s =>
+    (1, if s ∈ Su u then Multiplicative.ofAdd ((mult u.val : ℕ) : ZMod (max q 1)) else 1)
+  let items := ws.attach.toList.map fun u => (Pu u, fn u)
+  let Q : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)) :=
+    (items.map fun r =>
+      r.1.map ResetWreath.embed *
+        FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset r.2))).prod
+  refine ⟨Q, {e | (e.update 1).2 ≠ 1}, fun x => ?_,
+    length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
+  have heval := (ResetWreath.eval_prod_embed_readReset (N := Nq) i₀ items x).1
+  change decide _ = true ↔ ((Q.eval x).update 1).2 ≠ 1
+  rw [decide_eq_true_eq, heval]
+  let vals : List Nq := items.map fun r => r.2 (r.1.eval x)
+  have hsnd : vals.prod.2 = (vals.map Prod.snd).prod :=
+    map_list_prod (MonoidHom.snd BoolAnd (Multiplicative (ZMod (max q 1)))) vals
+  change _ ↔ vals.prod.2 ≠ 1
+  rw [hsnd]
+  have hcongr : vals.map Prod.snd = ws.attach.toList.map fun u =>
+      if evalWire x u.val = true then Multiplicative.ofAdd ((mult u.val : ℕ) : ZMod (max q 1))
+      else 1 := by
+    simp only [vals, items, fn, List.map_map]
+    refine List.map_congr_left fun u _ => ?_
+    dsimp only [Function.comp_apply]
+    by_cases hu : evalWire x u.val = true
+    · simp only [hu, (hPu u x).1 hu, ↓reduceIte]
+    · have hsu : (Pu u).eval x ∉ Su u := fun h => hu ((hPu u x).2 h)
+      simp only [hu, hsu, Bool.false_eq_true, ↓reduceIte]
+  rw [hcongr, prod_ofAdd_mult_eq wires (evalWire x), ← ofAdd_zero]
+  simp only [ne_eq, Equiv.apply_eq_iff_eq, ZMod.natCast_eq_zero_iff, hmaxq,
+    Nat.dvd_iff_mod_eq_zero]
+
 /-- Every wire of depth `≤ d` in an `AC⁰[q]` program (`q ≥ 1`) on `n > 0` inputs is decided by a
 program over `SolvableResetMonoid q d` of length at most `(n + g + 2) ^ (d + 1)`. -/
 private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn : 0 < n)
@@ -2538,26 +2561,10 @@ private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn
         P.toList.length ≤ (n + g + 2) ^ (d + 1) := by
   classical
   let i₀ : Fin n := ⟨0, hn⟩
-  have hmaxq : max q 1 = q := Nat.max_eq_left hq
   let Nq := BoolAnd × Multiplicative (ZMod (max q 1))
   intro d
   induction d with
-  | zero =>
-    intro w hw
-    cases w with
-    | input i =>
-      refine ⟨FreeMonoid.of (Instruction.cond i ⟨true⟩ ⟨false⟩), {⟨true⟩}, fun x => ?_, ?_⟩
-      · change x i = true ↔
-          (bif x i then (⟨true⟩ : BoolAnd) else ⟨false⟩) ∈ ({⟨true⟩} : Set BoolAnd)
-        cases x i <;> decide
-      · change 1 ≤ (n + g + 2) ^ 1
-        rw [pow_one]
-        omega
-    | gate k =>
-      have hpos : 0 < p.depths k := p.depths_pos k
-      rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire,
-        Program.depthsWith_one] at hw
-      omega
+  | zero => exact fun w hw => exists_boolAnd_program_of_wire_zero p w hw
   | succ d ih =>
     intro w hw
     change ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)))
@@ -2566,10 +2573,7 @@ private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn
       P.toList.length ≤ (n + g + 2) ^ (d + 2)
     by_cases hle : p.wireDepths w ≤ d
     · obtain ⟨P, S, hPS, hlen⟩ := ih w hle
-      refine ⟨P.map ResetWreath.embed, ResetWreath.embed '' S,
-        hPS.map ResetWreath.embed_injective, ?_⟩
-      rw [MonoidProgram.length_map]
-      exact hlen.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
+      exact embed_program_step hPS hlen
     · cases w with
       | input i =>
         rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_input] at hle
@@ -2590,257 +2594,52 @@ private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn
           change p.eval (Unbounded.extInterpretation (modGate q)) x k = _
           rw [← p.lines_eval (Unbounded.extInterpretation (modGate q)) x k]
           rfl
-        rcases hop : line.op with op | m
-        · cases op with
+        rcases line with ⟨op', wires'⟩
+        dsimp only at hchild htrace
+        cases op' with
+        | ac op0 =>
+          cases op0 with
           | not =>
-            let a₀ : Fin (Unbounded.extSignature.Arity line.op) :=
-              ⟨0, by rw [hop]; exact Nat.zero_lt_one⟩
-            obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (line.wires a₀) (hchild a₀)
-            refine ⟨P₀.map ResetWreath.embed, (ResetWreath.embed '' S₀)ᶜ, fun x => ?_, ?_⟩
-            · dsimp only
-              rw [htrace x]
-              have hnot : Unbounded.extInterpretation (modGate q) line.op
-                  (fun a => p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a)) =
-                  !(p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a₀)) := by
-                rcases line with ⟨op', wires'⟩
-                dsimp only at hop a₀ ⊢
-                cases hop
-                rfl
-              have hdec := (hP₀.map (ResetWreath.embed_injective (N := Nq))) x
-              rw [hnot, Set.mem_compl_iff, ← hdec]
-              cases p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a₀) <;> decide
-            · rw [MonoidProgram.length_map]
-              exact hlen₀.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
-          | and m =>
-            let ws : Finset (Wire n g) := Finset.univ.image line.wires
-            have hws_card : #ws ≤ n + g := by
-              calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
-                _ = n + g := by simp only [Wire.card]
+            obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (wires' 0) (hchild 0)
+            obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := Nq) hP₀ hlen₀
+            refine ⟨P', S', fun x => ?_, hlen'⟩
+            simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_not]
+              using hP' x
+          | and m | or m =>
+            let ws : Finset (Wire n g) := Finset.univ.image wires'
             have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
               obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
               exact hchild a
             choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-            let fn : ws → SolvableResetMonoid q d → Nq := fun u s => (⟨decide (s ∈ Su u)⟩, 1)
-            let items : List (MonoidProgram (Fin n) Bool (SolvableResetMonoid q d) ×
-                (SolvableResetMonoid q d → Nq)) :=
-              ws.attach.toList.map fun u => (Pu u, fn u)
-            let Q : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)) :=
-              (items.map fun r =>
-                r.1.map ResetWreath.embed *
-                  FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset r.2))).prod
-            refine ⟨Q, {e | (e.update 1).1 = ⟨true⟩}, fun x => ?_,
-              length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
-            dsimp only
-            rw [htrace x]
-            have hand_iff : Unbounded.extInterpretation (modGate q) line.op
-                (fun a => p.trace (Unbounded.extInterpretation (modGate q)) x
-                  (line.wires a)) = true ↔
-                ∀ a, p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a) = true := by
-              rcases line with ⟨op', wires'⟩
-              dsimp only at hop ⊢
-              cases hop
-              simp only [Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
-                decide_eq_true_eq]
-            rw [hand_iff]
-            have heval := (ResetWreath.eval_prod_embed_readReset (N := Nq) i₀ items x).1
-            change _ ↔ ((Q.eval x).update 1).1 = ⟨true⟩
-            rw [heval]
-            let vals : List Nq := items.map fun r => r.2 (r.1.eval x)
-            have hfst : vals.prod.1 = (vals.map Prod.fst).prod :=
-              map_list_prod (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) vals
-            change _ ↔ vals.prod.1 = ⟨true⟩
-            rw [hfst, BoolAnd.ext_iff, BoolAnd.list_prod_val_eq_true]
-            simp only [vals, items, fn, List.map_map, List.mem_map, Finset.mem_toList,
-              Finset.mem_attach, true_and, forall_exists_index, forall_apply_eq_imp_iff,
-              Function.comp_apply, decide_eq_true_eq]
-            constructor
-            · intro hall u
-              obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
-              exact (hPu u x).1 (ha ▸ hall a)
-            · intro hall a
-              have hmem : line.wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
-              exact (hPu ⟨line.wires a, hmem⟩ x).2 (hall ⟨line.wires a, hmem⟩)
-          | or m =>
-            let ws : Finset (Wire n g) := Finset.univ.image line.wires
-            have hws_card : #ws ≤ n + g := by
-              calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
-                _ = n + g := by simp only [Wire.card]
-            have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-              obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-              exact hchild a
-            choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-            let fn : ws → SolvableResetMonoid q d → Nq := fun u s => (⟨decide (s ∉ Su u)⟩, 1)
-            let items : List (MonoidProgram (Fin n) Bool (SolvableResetMonoid q d) ×
-                (SolvableResetMonoid q d → Nq)) :=
-              ws.attach.toList.map fun u => (Pu u, fn u)
-            let Q : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)) :=
-              (items.map fun r =>
-                r.1.map ResetWreath.embed *
-                  FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset r.2))).prod
-            refine ⟨Q, {e | (e.update 1).1 = ⟨false⟩}, fun x => ?_,
-              length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
-            dsimp only
-            rw [htrace x]
-            have hor_iff : Unbounded.extInterpretation (modGate q) line.op
-                (fun a => p.trace (Unbounded.extInterpretation (modGate q)) x
-                  (line.wires a)) = true ↔
-                ∃ a, p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a) = true := by
-              rcases line with ⟨op', wires'⟩
-              dsimp only at hop ⊢
-              cases hop
-              simp only [Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
-                decide_eq_true_eq]
-            rw [hor_iff]
-            have heval := (ResetWreath.eval_prod_embed_readReset (N := Nq) i₀ items x).1
-            change _ ↔ ((Q.eval x).update 1).1 = ⟨false⟩
-            rw [heval]
-            let vals : List Nq := items.map fun r => r.2 (r.1.eval x)
-            have hfst : vals.prod.1 = (vals.map Prod.fst).prod :=
-              map_list_prod (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) vals
-            change _ ↔ vals.prod.1 = ⟨false⟩
-            rw [hfst, BoolAnd.ext_iff, Bool.eq_false_iff, ne_eq, BoolAnd.list_prod_val_eq_true]
-            simp only [vals, items, fn, List.map_map, List.mem_map, Finset.mem_toList,
-              Finset.mem_attach, true_and, forall_exists_index, forall_apply_eq_imp_iff,
-              Function.comp_apply, decide_eq_true_eq]
-            push Not
-            constructor
-            · rintro ⟨a, ha⟩
-              have hmem : line.wires a ∈ ws := Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩
-              exact ⟨⟨line.wires a, hmem⟩, (hPu ⟨line.wires a, hmem⟩ x).1 ha⟩
-            · rintro ⟨u, hu⟩
-              obtain ⟨a, -, ha⟩ := Finset.mem_image.1 u.property
-              exact ⟨a, ha.symm ▸ (hPu u x).2 hu⟩
-        · -- `MOD_q` gate `.gate m`: deduplicate wires with multiplicity modulo `q`
-          let ws : Finset (Wire n g) := Finset.univ.image line.wires
-          have hws_card : #ws ≤ n + g := by
-            calc #ws ≤ Fintype.card (Wire n g) := Finset.card_le_univ _
-              _ = n + g := by simp only [Wire.card]
+            first
+            | (obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
+                (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
+                (fun _ => rfl) m wires' (p.trace (Unbounded.extInterpretation (modGate q)))
+                Pu Su hPu hlenu true
+               refine ⟨Q, S, fun x => ?_, hlen⟩
+               simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
+                 ↓reduceIte] using hQ x)
+            | (obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
+                (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
+                (fun _ => rfl) m wires' (p.trace (Unbounded.extInterpretation (modGate q)))
+                Pu Su hPu hlenu false
+               refine ⟨Q, S, fun x => ?_, hlen⟩
+               simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
+                 Bool.false_eq_true, ↓reduceIte] using hQ x)
+        | gate m =>
+          let ws : Finset (Wire n g) := Finset.univ.image wires'
           have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
             obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
             exact hchild a
           choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-          let mult (u : Wire n g) : ℕ :=
-            (Finset.univ.filter fun a : Fin (Unbounded.extSignature.Arity line.op) =>
-              line.wires a = u).card
-          let fn : ws → SolvableResetMonoid q d → Nq := fun u s =>
-            (1, if s ∈ Su u then Multiplicative.ofAdd ((mult u.val : ℕ) : ZMod (max q 1)) else 1)
-          let items : List (MonoidProgram (Fin n) Bool (SolvableResetMonoid q d) ×
-              (SolvableResetMonoid q d → Nq)) :=
-            ws.attach.toList.map fun u => (Pu u, fn u)
-          let Q : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)) :=
-            (items.map fun r =>
-              r.1.map ResetWreath.embed *
-                FreeMonoid.of (Instruction.const i₀ (ResetWreath.readReset r.2))).prod
-          refine ⟨Q, {e | (e.update 1).2 ≠ 1}, fun x => ?_,
-            length_prod_embed_readReset_le i₀ ws hws_card Pu hlenu fn⟩
+          obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_modGate_of_children hq i₀ wires'
+            (p.trace (Unbounded.extInterpretation (modGate q))) Pu Su hPu hlenu
+          dsimp only [SolvableResetMonoid] at Q S hQ hlen
+          refine ⟨Q, S, fun x => ?_, hlen⟩
           dsimp only
-          rw [htrace x]
-          have hmod_iff : Unbounded.extInterpretation (modGate q) line.op
-              (fun a => p.trace (Unbounded.extInterpretation (modGate q)) x
-                (line.wires a)) = true ↔
-              (Finset.univ.filter fun a : Fin (Unbounded.extSignature.Arity line.op) =>
-                p.trace (Unbounded.extInterpretation (modGate q)) x
-                  (line.wires a) = true).card % q ≠ 0 := by
-            rcases line with ⟨op', wires'⟩
-            dsimp only at hop ⊢
-            cases hop
-            simp only [Unbounded.extInterpretation_gate, modGate, decide_eq_true_eq]
-          rw [hmod_iff]
-          have heval := (ResetWreath.eval_prod_embed_readReset (N := Nq) i₀ items x).1
-          change _ ↔ ((Q.eval x).update 1).2 ≠ 1
-          rw [heval]
-          let vals : List Nq := items.map fun r => r.2 (r.1.eval x)
-          have hsnd : vals.prod.2 = (vals.map Prod.snd).prod :=
-            map_list_prod (MonoidHom.snd BoolAnd (Multiplicative (ZMod (max q 1)))) vals
-          change _ ↔ vals.prod.2 ≠ 1
-          rw [hsnd]
-          -- Express the multiplicative list product as `ofAdd` of the sum over `ws`
-          have hprod_eq : (vals.map Prod.snd).prod =
-              Multiplicative.ofAdd
-                (((Finset.univ.filter fun a : Fin (Unbounded.extSignature.Arity line.op) =>
-                  p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a) = true).card :
-                    ℕ) : ZMod (max q 1)) := by
-            have hofAdd : (vals.map Prod.snd).prod =
-                Multiplicative.ofAdd
-                  ((ws.attach.toList.map fun u =>
-                    if p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true then
-                      ((mult u.val : ℕ) : ZMod (max q 1))
-                    else 0).sum) := by
-              have hmap_eq : vals.map Prod.snd =
-                  (ws.attach.toList.map fun u =>
-                    if p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true then
-                      ((mult u.val : ℕ) : ZMod (max q 1))
-                    else 0).map Multiplicative.ofAdd := by
-                simp only [vals, items, fn, List.map_map]
-                refine List.map_congr_left fun u _ => ?_
-                dsimp only [Function.comp_apply]
-                by_cases hu : p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true
-                · have hsu : (Pu u).eval x ∈ Su u := (hPu u x).1 hu
-                  simp only [hu, hsu, ↓reduceIte]
-                · have hsu : (Pu u).eval x ∉ Su u := fun h => hu ((hPu u x).2 h)
-                  simp only [hu, hsu, ↓reduceIte]
-                  rfl
-              have hof : ∀ l : List (ZMod (max q 1)),
-                  (l.map Multiplicative.ofAdd).prod = Multiplicative.ofAdd l.sum := fun l => by
-                induction l with
-                | nil => rfl
-                | cons a tl iht =>
-                  rw [List.map_cons, List.prod_cons, List.sum_cons, iht, ofAdd_add]
-              rw [hmap_eq, hof]
-            rw [hofAdd]
-            congr 1
-            have hsum_finset : (ws.attach.toList.map fun u =>
-                if p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true then
-                  ((mult u.val : ℕ) : ZMod (max q 1))
-                else 0).sum =
-                ((∑ u ∈ ws,
-                  if p.trace (Unbounded.extInterpretation (modGate q)) x u = true then
-                    mult u
-                  else 0 : ℕ) : ZMod (max q 1)) := by
-              have htoList : (ws.attach.toList.map fun u =>
-                  if p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true then
-                    ((mult u.val : ℕ) : ZMod (max q 1))
-                  else 0).sum =
-                  ∑ u ∈ ws.attach,
-                    if p.trace (Unbounded.extInterpretation (modGate q)) x u.val = true then
-                      ((mult u.val : ℕ) : ZMod (max q 1))
-                    else 0 := by
-                simp only [Finset.sum_eq_multiset_sum, ← Finset.coe_toList, Multiset.map_coe,
-                  Multiset.sum_coe]
-              rw [htoList]
-              rw [← Finset.sum_attach ws (fun u =>
-                if p.trace (Unbounded.extInterpretation (modGate q)) x u = true then
-                  mult u
-                else 0)]
-              rw [Nat.cast_sum]
-              refine Finset.sum_congr rfl fun u _ => ?_
-              split_ifs <;> simp only [Nat.cast_zero]
-            rw [hsum_finset]
-            congr 1
-            have hcard_eq :
-                (Finset.univ.filter fun a : Fin (Unbounded.extSignature.Arity line.op) =>
-                  p.trace (Unbounded.extInterpretation (modGate q)) x
-                    (line.wires a) = true).card =
-                ∑ u ∈ ws, if p.trace (Unbounded.extInterpretation (modGate q)) x u = true then
-                  mult u else 0 := by
-              rw [Finset.card_eq_sum_card_fiberwise (f := line.wires) (t := ws)
-                (fun a _ => Finset.mem_image.2 ⟨a, Finset.mem_univ _, rfl⟩)]
-              refine Finset.sum_congr rfl fun u _ => ?_
-              split_ifs with hu
-              · congr 1
-                ext a
-                simp only [Finset.mem_filter, Finset.mem_univ, true_and, and_iff_right_iff_imp]
-                rintro rfl
-                exact hu
-              · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-                intro a ha
-                have htr := (Finset.mem_filter.1 ha).2
-                rintro rfl
-                exact hu htr
-            rw [hcard_eq]
-          rw [hprod_eq, ← ofAdd_zero]
-          simp only [ne_eq, Equiv.apply_eq_iff_eq, ZMod.natCast_eq_zero_iff, hmaxq,
-            Nat.dvd_iff_mod_eq_zero]
+          rw [htrace x, Unbounded.extInterpretation_gate, modGate]
+          convert hQ x
+          rfl
 
 /-- **Solvable-monoid compiler for `AC⁰[q]` circuits**
 [BarringtonTherien1988, Section 4, Theorem 5]: for any modulus `q ≥ 1`, any `AC⁰[q]` circuit `C`
@@ -2892,10 +2691,7 @@ theorem exists_solvableMonoid_polyLength_of_mem_ACC0 {L : Language Bool} (hL : L
   obtain ⟨q, -, hLq⟩ := mem_ACC0_iff.1 hL
   exact exists_solvableMonoid_polyLength_of_mem_AC0Mod hLq
 
-/-- **`ACC⁰ ⊆ ⋃_{M solvable} PolyLength Bool M`** (over finite solvable *monoids*; cf. solvable
-*groups* in `CslibFrontier.Computability.Circuit.Boolean.BarringtonSolvable` and the exact
-equality `ACC0_eq_iUnion_polyLength_solvable` in
-`CslibFrontier.Computability.Circuit.Boolean.BarringtonTherienACC0`)
+/-- **`ACC⁰ ⊆ ⋃_{M solvable} PolyLength Bool M`** (over finite solvable monoids)
 [BarringtonTherien1988, Section 4, Theorem 5]. -/
 theorem ACC0_subset_iUnion_polyLength_solvable :
     ACC0 ⊆ ⋃ M : FiniteSolvableMonoid, PolyLength Bool M.Carrier := by
