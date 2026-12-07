@@ -216,10 +216,12 @@ class CiStateTests(unittest.TestCase):
 
 class RunTests(unittest.TestCase):
     def run_job(self, *, exists=True, ci=("success", "u"), merge=None, pin=False, pushed=None,
-                dry_run=False):
+                dry_run=False, token="t0ken", require_token=True):
         """Run with Git and GitHub replaced: `merge` and `pushed` are the errors those steps
-        raise, `pin` whether the pin moves. Returns the log, the reported problems and `green`,
-        and the commands that would have changed GitHub."""
+        raise, `pin` whether the pin moves. The credential inputs are explicit (by default
+        those of a scheduled run with its secret), so the outcome does not depend on whether
+        the tests themselves run in GitHub Actions. Returns the log, the reported problems and
+        `green`, and the commands that would have changed GitHub."""
         heads = iter([OLD, NEW if (pin or (merge is None and not exists)) else OLD])
         commands = []
 
@@ -246,8 +248,10 @@ class RunTests(unittest.TestCase):
                 mock.patch.object(bump_next, "ci_state", return_value=ci), \
                 mock.patch.object(bump_next, "report", report):
             log, updated = bump_next.run("o/r", pathlib.Path("/nonexistent/tree"),
-                                         dry_run=dry_run, pin=True, root=ROOT)
+                                         dry_run=dry_run, pin=True, token=token,
+                                         require_token=require_token, root=ROOT)
         reported["updated"] = updated
+        reported["push_token"] = push.call_args.args[2] if push.called else None
         dispatched = any(command[:3] == ["gh", "workflow", "run"] for command in commands)
         return log, reported, push.called, dispatched
 
@@ -295,46 +299,108 @@ class RunTests(unittest.TestCase):
         for kwargs in ({"merge": bump_next.Failure("conflict")}, {"ci": ("failure", "u")}):
             self.assertTrue(self.run_job(**kwargs)[1]["updated"])
 
-    def test_actions_run_without_a_token_does_no_work_and_reports_it(self) -> None:
-        for environment, expected in (({"GITHUB_ACTIONS": "true", "PUSH_TOKEN": ""}, False),
-                                      ({"GITHUB_ACTIONS": "true", "PUSH_TOKEN": "t"}, True),
-                                      ({"GITHUB_ACTIONS": "", "PUSH_TOKEN": ""}, True)):
-            with mock.patch.dict("os.environ", {"GH_TOKEN": "workflow-token", **environment}):
-                log, reported, pushed, dispatched = self.run_job(pin=True)
-            self.assertEqual(reported["updated"], expected, environment)
-            if not expected:
-                self.assertEqual(reported["problems"], ["token"])
-                self.assertFalse(pushed or dispatched)
-                self.assertEqual(log[0], "no PUSH_TOKEN: nothing was merged, pinned or pushed")
-        # A dry run needs no token.
-        with mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "PUSH_TOKEN": ""}):
-            self.assertTrue(self.run_job(pin=True, dry_run=True)[1]["updated"])
-
-    def test_dry_run_pushes_and_dispatches_nothing(self) -> None:
-        log, _, pushed, dispatched = self.run_job(pin=True, dry_run=True)
+    def test_required_token_missing_does_no_work_and_reports_it(self) -> None:
+        log, reported, pushed, dispatched = self.run_job(pin=True, token="")
+        self.assertFalse(reported["updated"])
+        self.assertEqual(reported["problems"], ["token"])
         self.assertFalse(pushed or dispatched)
-        self.assertIn(f"would push {NEW} to bump/next", log)
+        self.assertEqual(log[0], "no PUSH_TOKEN: nothing was merged, pinned or pushed")
+
+    def test_permitted_credential_cases_push(self) -> None:
+        # A scheduled run with its secret, and a maintainer's run with their own credentials.
+        for token, require_token in (("t0ken", True), ("", False), ("t0ken", False)):
+            with self.subTest(token=token, require_token=require_token):
+                _, reported, pushed, dispatched = self.run_job(
+                    pin=True, token=token, require_token=require_token)
+                self.assertTrue(reported["updated"] and pushed and dispatched)
+                self.assertEqual(reported["push_token"], token)
+        # A dry run needs no token.
+        self.assertTrue(self.run_job(pin=True, dry_run=True, token="")[1]["updated"])
+
+    def test_outcome_does_not_depend_on_the_callers_environment(self) -> None:
+        for environment in ({"GITHUB_ACTIONS": "true", "PUSH_TOKEN": ""},
+                            {"GITHUB_ACTIONS": "", "PUSH_TOKEN": "other"}):
+            with mock.patch.dict("os.environ", environment):
+                self.assertEqual(self.run_job(pin=True)[1]["push_token"], "t0ken")
+                self.assertFalse(self.run_job(pin=True, token="")[1]["updated"])
+                self.assertTrue(
+                    self.run_job(pin=True, token="", require_token=False)[1]["updated"])
 
 
 class PushTests(unittest.TestCase):
-    def test_token_goes_only_on_the_push_command(self) -> None:
+    TOKEN = "ghp_t0kenValue123"
+    ENCODED = bump_next.basic_auth(TOKEN)
+
+    def test_token_reaches_git_through_its_environment_never_argv(self) -> None:
         done = subprocess.CompletedProcess([], 0, "", "")
-        with mock.patch.object(bump_next, "sh", return_value=done) as sh, \
-                mock.patch.dict("os.environ", {"PUSH_TOKEN": "t0ken", "GH_TOKEN": "other"}):
-            bump_next.push(ROOT, "o/r")
-        command = sh.call_args.args[0]
-        self.assertEqual(command[-3:], ["push", "https://github.com/o/r.git",
-                                        "HEAD:refs/heads/bump/next"])
-        self.assertNotIn("--force", command)
-        self.assertTrue(any("extraheader" in part for part in command))
+        with mock.patch.object(bump_next.subprocess, "run", return_value=done) as run, \
+                mock.patch.dict("os.environ", {"GIT_TRACE": "1", "GIT_CURL_VERBOSE": "1",
+                                               "GIT_CONFIG_COUNT": "1", "GH_TOKEN": "other"}):
+            bump_next.push(ROOT, "o/r", self.TOKEN)
+        command, env = run.call_args.args[0], run.call_args.kwargs["env"]
+        self.assertEqual(command, ["git", "push", "https://github.com/o/r.git",
+                                   "HEAD:refs/heads/bump/next"])
+        self.assertNotIn(self.TOKEN, " ".join(command))
+        self.assertNotIn(self.ENCODED, " ".join(command))
+        # One more configuration entry after the caller's, and no tracing of the header.
+        self.assertEqual(env["GIT_CONFIG_COUNT"], "2")
+        self.assertEqual(env["GIT_CONFIG_KEY_1"], "http.https://github.com/.extraheader")
+        self.assertEqual(env["GIT_CONFIG_VALUE_1"], f"AUTHORIZATION: basic {self.ENCODED}")
+        self.assertNotIn("GIT_TRACE", env)
+        self.assertNotIn("GIT_CURL_VERBOSE", env)
 
     def test_workflow_token_is_never_used_to_push(self) -> None:
         done = subprocess.CompletedProcess([], 0, "", "")
-        with mock.patch.object(bump_next, "sh", return_value=done) as sh, \
+        with mock.patch.object(bump_next.subprocess, "run", return_value=done) as run, \
                 mock.patch.dict("os.environ", {"PUSH_TOKEN": "", "GH_TOKEN": "workflow-token",
                                                "GITHUB_TOKEN": "workflow-token"}):
             bump_next.push(ROOT, "o/r")
-        self.assertFalse(any("extraheader" in part for part in sh.call_args.args[0]))
+        env = run.call_args.kwargs["env"]
+        self.assertFalse(any(key.startswith("GIT_CONFIG_") for key in env))
+
+    def assert_clean(self, text: str) -> None:
+        self.assertNotIn(self.TOKEN, text)
+        self.assertNotIn(self.ENCODED, text)
+
+    def test_timeout_message_has_neither_the_token_nor_its_encoding(self) -> None:
+        def timed_out(command, **kwargs):
+            # What Python raises: its text repeats the whole command.
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        with mock.patch.object(bump_next.subprocess, "run", timed_out), \
+                mock.patch.dict("os.environ", {"PUSH_TOKEN": self.TOKEN}):
+            with self.assertRaises(bump_next.Failure) as raised:
+                bump_next.push(ROOT, "o/r", self.TOKEN)
+        self.assertEqual(str(raised.exception),
+                         "`git push https://github.com/o/r.git` timed out after 600 s")
+        self.assert_clean(str(raised.exception))
+        self.assertIsNone(raised.exception.__cause__)
+        self.assertTrue(raised.exception.__suppress_context__)
+
+    def test_whole_run_prints_nothing_secret_when_the_push_times_out_or_echoes(self) -> None:
+        echoed = subprocess.CompletedProcess(
+            [], 1, "", f"fatal: header AUTHORIZATION: basic {self.ENCODED} for {self.TOKEN}")
+
+        def timed_out(command, **kwargs):
+            raise subprocess.TimeoutExpired([*command, self.ENCODED], kwargs["timeout"])
+
+        for behaviour in (timed_out, lambda command, **kwargs: echoed, OSError(self.TOKEN),
+                          subprocess.TimeoutExpired(["git", self.ENCODED], 1)):
+            printed = []
+            patch = (mock.patch.object(bump_next, "run", side_effect=behaviour)
+                     if isinstance(behaviour, Exception)
+                     else mock.patch.object(bump_next.subprocess, "run", behaviour))
+            with patch, mock.patch.dict("os.environ", {"PUSH_TOKEN": self.TOKEN}), \
+                    mock.patch("builtins.print",
+                               lambda *args, **kwargs: printed.append(" ".join(map(str, args)))):
+                if isinstance(behaviour, Exception):
+                    self.assertEqual(bump_next.main(["--dry-run"]), 1)
+                else:
+                    with self.assertRaises(bump_next.Failure) as raised:
+                        bump_next.push(ROOT, "o/r", self.TOKEN)
+                    printed.append(str(raised.exception))
+            self.assertTrue(printed)
+            self.assert_clean("\n".join(printed))
 
     def test_ruleset_rejection_names_the_role_the_token_needs(self) -> None:
         failed = subprocess.CompletedProcess(

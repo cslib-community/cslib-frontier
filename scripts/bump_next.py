@@ -34,8 +34,11 @@ credentials push. A missing token and a rejected push are reported in the issue 
 else, and also fail the run, since the branch can then no longer follow `main`.
 
 `lake update` elaborates the dependencies' Lake configurations, so it runs without the GitHub
-tokens in its environment, and the push passes its token on the command line of that one
-`git push` instead of storing it in the repository's configuration.
+tokens in its environment. The push gives Git its token through `GIT_CONFIG_*` environment
+variables of that one `git push`: it is neither stored in the repository's configuration nor
+put on a command line, which a timeout or an error message would repeat. Every failure this
+script reports, in the issue or on standard error, passes through `redact`, which removes the
+tokens of `TOKEN_VARIABLES` and their Basic-authentication encodings.
 
 `--dry-run` does everything locally and reports what it would push, dispatch and write to the
 issue. `--no-pin` only merges `main`. Exit status: 0 when the run completed and could update the
@@ -81,14 +84,38 @@ NO_TOKEN = (
     "with `contents: write` and `workflows: write` (.github/workflows/bump-next.yml).")
 
 
+def basic_auth(token: str) -> str:
+    return base64.b64encode(f"x-access-token:{token}".encode()).decode()
+
+
+def redact(text: str) -> str:
+    """`text` without the tokens in this process's environment or their encodings."""
+    for variable in TOKEN_VARIABLES:
+        if token := os.environ.get(variable):
+            for secret in (basic_auth(token), token):
+                text = text.replace(secret, "***")
+    return text
+
+
 class Failure(Exception):
-    """A step failed in a way the tracking issue reports."""
+    """A step failed in a way the tracking issue reports. Its text is redacted."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(redact(message))
 
 
 def sh(command: list[str], *, cwd: Path, env: dict | None = None,
        timeout: int = 3600) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True,
-                          timeout=timeout)
+    """Run a command. A timeout or a command that cannot start is a `Failure` naming only the
+    command's first words: the exception Python raises would repeat every argument."""
+    try:
+        return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise Failure(f"`{' '.join(command[:3])}` timed out after {timeout} s") from None
+    except OSError as error:
+        raise Failure(f"`{' '.join(command[:3])}` could not run: "
+                      f"{error.strerror or type(error).__name__}") from None
 
 
 def out(command: list[str], *, cwd: Path, env: dict | None = None, timeout: int = 3600) -> str:
@@ -185,15 +212,25 @@ def merge_main(tree: Path) -> None:
                   f"and pushes the merge. Conflicting files:\n\n{shown}")
 
 
-def push(tree: Path, repo: str) -> None:
-    """Push the checkout's head to the branch, without force, with `PUSH_TOKEN` when it is set
-    and the caller's own Git credentials otherwise."""
-    command = ["git"]
-    if token := os.environ.get("PUSH_TOKEN"):
-        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-        command += ["-c", f"http.https://github.com/.extraheader=AUTHORIZATION: basic {basic}"]
-    result = sh(command + ["push", f"https://github.com/{repo}.git",
-                           f"HEAD:refs/heads/{BRANCH}"], cwd=tree, timeout=600)
+def push_env(token: str) -> dict:
+    """The environment of the push: with `token`, Git's authorization header as one more
+    `GIT_CONFIG_*` entry, and no tracing that would print it."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("GIT_TRACE", "GIT_CURL_VERBOSE"))}
+    if token:
+        count = int(env.get("GIT_CONFIG_COUNT") or 0)
+        env.update({"GIT_CONFIG_COUNT": str(count + 1),
+                    f"GIT_CONFIG_KEY_{count}": "http.https://github.com/.extraheader",
+                    f"GIT_CONFIG_VALUE_{count}": f"AUTHORIZATION: basic {basic_auth(token)}",
+                    "GIT_TERMINAL_PROMPT": "0"})
+    return env
+
+
+def push(tree: Path, repo: str, token: str = "") -> None:
+    """Push the checkout's head to the branch, without force, with `token` when it is given and
+    the caller's own Git credentials otherwise."""
+    result = sh(["git", "push", f"https://github.com/{repo}.git", f"HEAD:refs/heads/{BRANCH}"],
+                cwd=tree, env=push_env(token), timeout=600)
     if result.returncode != 0:
         detail = (result.stderr.strip() or result.stdout.strip())[-1500:]
         lowered = detail.lower()
@@ -274,15 +311,19 @@ def report(repo: str, problems: list[tuple[str, str]], *, green: bool, head: str
     return f"commented on #{issue['number']}"
 
 
-def run(repo: str, tree: Path, *, dry_run: bool, pin: bool,
-        root: Path = ROOT) -> tuple[list[str], bool]:
+def run(repo: str, tree: Path, *, dry_run: bool, pin: bool, token: str = "",
+        require_token: bool = False, root: Path = ROOT) -> tuple[list[str], bool]:
     """One run, in the detached worktree `tree` that this function creates; returns its log and
-    whether it could update the branch (false after a `BLOCKING` problem)."""
+    whether it could update the branch (false after a `BLOCKING` problem).
+
+    `token` is the push credential and `require_token` says that a run without one must not
+    start (`main` sets it in GitHub Actions). Both are arguments, so that nothing here depends
+    on the environment the caller happens to run in.
+    """
     log: list[str] = []
     problems: list[tuple[str, str]] = []
     remote = f"https://github.com/{repo}.git"
-    if (not dry_run and os.environ.get("GITHUB_ACTIONS") == "true"
-            and not os.environ.get("PUSH_TOKEN")):
+    if not dry_run and require_token and not token:
         # Without a token the push below would fall back to nothing that the ruleset admits.
         log.append("no PUSH_TOKEN: nothing was merged, pinned or pushed")
         log.append(report(repo, [("token", NO_TOKEN)], green=False, head="", cwd=root,
@@ -325,7 +366,7 @@ def run(repo: str, tree: Path, *, dry_run: bool, pin: bool,
             log.append(f"would push {head} to {BRANCH}")
         else:
             try:
-                push(tree, repo)
+                push(tree, repo, token)
                 log.append(f"pushed {head} to {BRANCH}")
             except Failure as error:
                 problems.append(("push", str(error)))
@@ -359,21 +400,30 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--repo must be OWNER/NAME")
     tree = Path(tempfile.mkdtemp(prefix="bump-next-")) / "tree"
     try:
-        log, updated = run(args.repo, tree, dry_run=args.dry_run, pin=not args.no_pin)
+        log, updated = run(args.repo, tree, dry_run=args.dry_run, pin=not args.no_pin,
+                           token=os.environ.get("PUSH_TOKEN", ""),
+                           require_token=os.environ.get("GITHUB_ACTIONS") == "true")
         for line in log:
             print(line)
         if not updated:
             print(f"bump_next: {BRANCH} could not be updated; see the issue \"{ISSUE_TITLE}\"",
                   file=sys.stderr)
             return NOT_UPDATED
-    except (Failure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except Failure as error:
         print(f"bump_next: {error}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        # Not a message this script wrote: say what kind of error it was, and redact the rest.
+        print(f"bump_next: {type(error).__name__}: {redact(str(error))}", file=sys.stderr)
         return 1
     finally:
         if args.keep_worktree:
             print(f"worktree kept at {tree}")
         elif tree.exists():
-            sh(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT)
+            try:
+                sh(["git", "worktree", "remove", "--force", str(tree)], cwd=ROOT)
+            except Failure as error:
+                print(f"bump_next: {error}", file=sys.stderr)
     return 0
 
 
