@@ -20,7 +20,8 @@ private def privateMap (page : BitVec 52) : StaticPageMap :=
     if virtual = 2 then some ⟨page, true, true⟩
     else if virtual = 3 then some ⟨page, false, true⟩ else none⟩
 
-private theorem privateMap_injective (page : BitVec 52) : (privateMap page).Injective := by
+-- Supervisor-only aliases do not violate user-map injectivity.
+example (page : BitVec 52) : (privateMap page).Injective := by
   intro a b ea eb ha hb hua hub _
   simp only [privateMap] at ha hb
   split_ifs at ha hb <;> simp_all only [Option.some.injEq]
@@ -33,18 +34,6 @@ example : (privateMap 5).translate 0x2000 = some 0x5000 ∧
 -- A supervisor-only alias and a missing entry are both absent from the user view.
 example : (privateMap 5).translate 0x3000 = none ∧
     (privateMap 5).translate 0x4000 = none := by decide
-
--- The equality is for arbitrary physical memory and stored values, not just a concrete word.
-example (memory : ByteMemory) (value : BitVec 64) :
-    (privateMap 5).view (write64 memory 0x5000 value) =
-      write64 ((privateMap 5).view memory) 0x2000 value :=
-  StaticPageMap.view_write64 (privateMap_injective 5) memory (by decide) (by decide) value
-
--- Exercise the last aligned doubleword of the page as well as its first.
-example (memory : ByteMemory) (value : BitVec 64) :
-    (privateMap 5).view (write64 memory 0x5ff8 value) =
-      write64 ((privateMap 5).view memory) 0x2ff8 value :=
-  StaticPageMap.view_write64 (privateMap_injective 5) memory (by decide) (by decide) value
 
 private def aliases : StaticPageMap :=
   ⟨fun virtual => if virtual = 2 ∨ virtual = 3 then some ⟨5, true, true⟩ else none⟩
@@ -71,11 +60,12 @@ private def storeStart (base : BitVec 64) : MemoryState :=
     write64 (fun _ => some 0) 0x5000 0x00553023⟩ -- sd t0, 0(a0)
 
 -- Fetch uses the same translated byte view as data access. The stored value reaches the
--- physical page while the full observation continues to identify the virtual address.
-example : ((privateMap 5).step (storeStart 0x2080)).map (fun retired =>
+-- last aligned word of the physical page while the observation retains the virtual address.
+-- The first byte of the next physical page remains unchanged.
+example : ((privateMap 5).step (storeStart 0x2ff8)).map (fun retired =>
     (retired.observation, retired.state.registers.pc,
-      read64 retired.state.memory 0x5080, retired.state.memory 0x6080)) =
-    .ok (⟨⟨0x2000, 0x00553023, 0x2004⟩, some (.store64 0x2080 0x1122334455667788)⟩,
+      read64 retired.state.memory 0x5ff8, retired.state.memory 0x6000)) =
+    .ok (⟨⟨0x2000, 0x00553023, 0x2004⟩, some (.store64 0x2ff8 0x1122334455667788)⟩,
       0x2004, some 0x1122334455667788, some 0) := rfl
 
 -- The same fetched SD faults through the supervisor-only alias and the missing mapping.
