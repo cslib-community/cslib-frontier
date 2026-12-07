@@ -183,7 +183,7 @@ theorem not_semiHonestSecure_send_false :
   have h := hind compareEnvironment isPPT_compareEnvironment
   simp only [realGame_compareEnvironment, idealGame_compareEnvironment] at h
   refine not_negligible_const ?_ h
-  rw [Ne, nndist_eq_zero]
+  rw [Ne, nnDist_eq_zero]
   intro heq
   have h2 := congrArg (fun x : ℝ≥0 => (x : ℝ)) heq
   norm_num [Game.succProbability, PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat] at h2

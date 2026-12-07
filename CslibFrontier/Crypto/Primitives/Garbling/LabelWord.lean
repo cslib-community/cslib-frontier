@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Label
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+public import CslibFrontier.Probability.BitString.List
 
 /-!
 # Garbling labels as words
@@ -24,7 +24,9 @@ labels is the XOR of their words (`labelBits_add`).
 This module also reads labels back from words. `labelEquiv k` identifies `(k + 2)`-bit strings
 with labels, splitting off the last bit as the colour, and `labelOfWord k word` is the label of the
 first `k + 2` bits of `word`, padded with `false`. On a word of `k + 2` bits, `labelBits` undoes it
-(`labelBits_labelOfWord`).
+(`labelBits_labelOfWord`), and in general `labelBits (labelOfWord k word)` pads or truncates `word`
+to `k + 2` bits (`labelBits_labelOfWord_eq_take`). Uniform `(n * (k + 2))`-bit coins map row-wise
+through `labelOfWord` to `n` uniform labels (`uniformList_map_labelOfWord`).
 
 ## Main definitions
 
@@ -34,8 +36,13 @@ first `k + 2` bits of `word`, padded with `false`. On a word of `k + 2` bits, `l
 
 ## Main results
 
+* `Cslib.Crypto.Garbling.labelBits_zero`: the word of the zero label is `k + 2` `false` bits.
 * `Cslib.Crypto.Garbling.labelBits_labelOfWord`: the word of the label of a `(k + 2)`-bit word is
   that word.
+* `Cslib.Crypto.Garbling.labelBits_labelOfWord_eq_take`: the word of the label of any word is its
+  first `k + 2` bits, padded with `false`.
+* `Cslib.Crypto.Garbling.uniformList_map_labelOfWord`: uniform `(n * (k + 2))`-bit coins give `n`
+  uniform labels via `labelOfWord`.
 -/
 
 public section
@@ -66,6 +73,14 @@ theorem labelBits_add {k : ℕ} (x y : BitString (k + 1) × Bool) :
   simp only [labelBits_apply, Prod.fst_add, Prod.snd_add, BitString.ofFn_add]
   rw [List.zipWith_append (by simp)]
   simp [Bool.add_eq_xor]
+
+/-- The zero label as a word: `k + 2` `false` bits. -/
+theorem labelBits_zero (k : ℕ) :
+    labelBits (0 : BitString (k + 1) × Bool) = List.replicate (k + 2) false := by
+  rw [labelBits_apply, List.eq_replicate_iff]
+  refine ⟨by simp, fun b hb => ?_⟩
+  simp only [List.mem_append, List.mem_ofFn, List.mem_singleton] at hb
+  rcases hb with ⟨_, rfl⟩ | rfl <;> rfl
 
 /-- The colour of a label word is its last bit. -/
 theorem getD_labelBits {k : ℕ} (label : BitString (k + 1) × Bool) :
@@ -102,6 +117,11 @@ theorem labelBits_labelOfWord {k : ℕ} {word : List Bool} (hword : word.length 
     labelBits (labelOfWord k word) = word := by
   rw [labelOfWord, labelBits_labelEquiv, BitString.ofFn_ofList hword]
 
+/-- The word of the label of any word is its first `k + 2` bits, padded with `false`. -/
+theorem labelBits_labelOfWord_eq_take (k : ℕ) (word : List Bool) :
+    labelBits (labelOfWord k word) = (word ++ List.replicate (k + 2) false).take (k + 2) := by
+  rw [labelOfWord, labelBits_labelEquiv, BitString.ofFn_ofList_eq_take]
+
 /-- The key of the label of a `(k + 2)`-bit word is its first `k + 1` bits. -/
 theorem ofFn_labelOfWord_fst {k : ℕ} {word : List Bool} (hword : word.length = k + 2) :
     List.ofFn (labelOfWord k word).1 = word.take (k + 1) := by
@@ -110,5 +130,18 @@ theorem ofFn_labelOfWord_fst {k : ℕ} {word : List Bool} (hword : word.length =
 /-- The colour of the label of a word is its bit `k + 1`. -/
 theorem labelOfWord_snd (k : ℕ) (word : List Bool) :
     (labelOfWord k word).2 = word.getD (k + 1) false := rfl
+
+/-- Uniform `(n * (k + 2))`-bit coins map row-wise through `labelOfWord` to `n` uniform
+labels. -/
+theorem uniformList_map_labelOfWord (k n : ℕ) :
+    (BitString.uniformList (n * (k + 2))).map
+        (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
+      Probability.PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) := by
+  have hcomp : (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
+      ((Equiv.arrowCongr (Equiv.refl (Fin n)) (labelEquiv k)) : _ → _) ∘
+        fun word i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (Equiv.refl (Fin n) i)
+          word) := rfl
+  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
+    Probability.PMF.uniformOfFintype_map_equiv]
 
 end Cslib.Crypto.Garbling

@@ -127,7 +127,7 @@ theorem val_entry_inl (p : ℕ) (fl table : List ℕ) (bs : List Bool) :
     (Nat.eq_zero_or_pos _).imp id fun h => ⟨_, (Nat.succ_pred_eq_of_pos h).symm⟩
   · have := subsingleton_of_length_eq_zero (p := p) h
     exact Subsingleton.elim _ _
-  · rw [entry_inl, tableEntry, val, he, Finset.sum_range_succ',
+  · rw [entry_inl, tableEntry, val, modVal, he, Finset.sum_range_succ',
       Finset.sum_eq_zero fun i _ => by rw [List.getD_cons_succ, List.getD_nil]; simp]
     simp
 

@@ -858,12 +858,12 @@ class CheckHygieneCLITests(unittest.TestCase):
 
     def test_explicit_path_checks_citations_against_the_repository_bibliography(self) -> None:
         cited = self.root / "Cited.lean"
-        cited.write_text("/-- [Sipser2013], [BussHay1991] -/\ntheorem t : True := trivial\n",
+        cited.write_text("/-- [Sipser2013], [MissingBibSentinel9999] -/\ntheorem t : True := trivial\n",
                          encoding="utf-8")
         result = self.run_checker(cited)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
-        self.assertIn(f"ERROR: {cited}:1: docstring cites `BussHay1991`", result.stderr)
+        self.assertIn(f"ERROR: {cited}:1: docstring cites `MissingBibSentinel9999`", result.stderr)
         self.assertNotIn("Sipser2013", result.stderr)
 
     def test_parallel_and_sequential_jobs_produce_identical_errors(self) -> None:

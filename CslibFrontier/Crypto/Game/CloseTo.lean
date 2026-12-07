@@ -32,7 +32,7 @@ This module connects the two interfaces in both directions:
 
 Unlike `CslibFrontier.Crypto.Game.Statistical`, which identifies `Game.advantage` with the
 finite-PMF
-metric `nndist`, these bridges require no `Fintype` instance on `α` and apply directly to word
+metric `nnDist`, these bridges require no `Fintype` instance on `α` and apply directly to word
 ensembles `PMF (List Bool)` and protocol transcripts.
 
 ## Main results
@@ -44,6 +44,8 @@ ensembles `PMF (List Bool)` and protocol transcripts.
   `Cslib.Crypto.Game.coe_advantage_bind_le_of_closeTo`,
   `Cslib.Crypto.Game.advantage_bind_le_of_closeTo`: postprocessing `CloseTo` by a deterministic or
   randomized Boolean distinguisher bounds `Game.advantage`.
+* `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_of_notMem_le`: uniform first-stage agreement
+  outside a finite bad set bounds `Game.advantage`.
 * `Cslib.Crypto.Game.closeTo_advantage_map_decide_lt`: the deterministic likelihood test bounds
   `CloseTo` without finiteness ([BonehShoup2023], Theorem 3.10, p. 83).
 * `Cslib.Crypto.Game.closeTo_of_coe_advantage_decide_le`,
@@ -78,7 +80,7 @@ theorem closeTo_iff_coe_advantage_le {game1 game2 : Game} {ε : ℝ≥0∞} :
     CloseTo game1 game2 ε ↔ (advantage game1 game2 : ℝ≥0∞) ≤ ε := by
   have hadv : (advantage game1 game2 : ℝ≥0∞) =
       max (game1 true - game2 true) (game2 true - game1 true) := by
-    rw [advantage, NNReal.nndist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
+    rw [advantage, NNReal.nnDist_eq, ENNReal.coe_max, ENNReal.coe_sub, ENNReal.coe_sub,
       coe_succProbability_ennreal, coe_succProbability_ennreal]
   constructor
   · intro h
@@ -223,3 +225,36 @@ theorem CloseTo.bind_right_tsum {α β : Type} (μ : PMF α) {f g : α → PMF �
     (by simp only [mul_add, tsum_add])
 
 end Cslib.Probability
+
+namespace Cslib.Crypto.Game
+
+open Probability
+open scoped ENNReal NNReal
+
+/-- If two families of games `g₁, g₂ : α → Game` agree outside a finite set `bad : Finset α`,
+averaging them over `PMF.uniformOfFintype α` differs in advantage by at most
+`bad.card / Fintype.card α`. -/
+theorem advantage_bind_uniformOfFintype_of_notMem_le {α : Type} [Fintype α] [Nonempty α]
+    (bad : Finset α) (g₁ g₂ : α → Game) (hagree : ∀ a, a ∉ bad → g₁ a = g₂ a) :
+    advantage ((PMF.uniformOfFintype α).bind g₁)
+      ((PMF.uniformOfFintype α).bind g₂) ≤ (bad.card : ℝ≥0) / Fintype.card α := by
+  classical
+  have hclose : CloseTo ((PMF.uniformOfFintype α).bind g₁)
+      ((PMF.uniformOfFintype α).bind g₂)
+      (∑' a : α, (PMF.uniformOfFintype α) a * if a ∈ bad then (1 : ℝ≥0∞) else 0) := by
+    refine CloseTo.bind_right_tsum (PMF.uniformOfFintype α) fun a _ => ?_
+    by_cases ha : a ∈ bad
+    · simp only [ha, ↓reduceIte]
+      exact closeTo_iff_advantage_le.mpr (advantage_le_one (g₁ a) (g₂ a))
+    · simp only [ha, ↓reduceIte, hagree a ha, CloseTo.refl]
+  have hsum : (∑' a : α, (PMF.uniformOfFintype α) a * if a ∈ bad then (1 : ℝ≥0∞) else 0) =
+      (((bad.card : ℝ≥0) / Fintype.card α : ℝ≥0) : ℝ≥0∞) := by
+    rw [tsum_fintype]
+    simp only [PMF.uniformOfFintype_apply, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]
+    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+      ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv, mul_comm]
+  rw [hsum] at hclose
+  exact closeTo_iff_advantage_le.mp hclose
+
+end Cslib.Crypto.Game

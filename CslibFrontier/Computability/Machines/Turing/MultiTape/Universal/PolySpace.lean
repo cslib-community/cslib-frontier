@@ -339,9 +339,8 @@ work tapes. -/
 /-- Update per-tape head excursion bounds `(leftMax, rightMax)` from the current work-tape head
 positions. -/
 @[expose] def updateBounds (tapes : List Tape) (bounds : List (ℕ × ℕ)) : List (ℕ × ℕ) :=
-  (tapes.zip bounds).map fun p =>
-    let b := p.2
-    (max b.1 (-p.1.head).toNat, max b.2 p.1.head.toNat)
+  (tapes.zip bounds).map fun (t, l, r) =>
+    (max l (-t.head).toNat, max r t.head.toNat)
 
 /-- Total number of visited work-tape cells represented by per-tape excursion bounds
 `bounds : List (ℕ × ℕ)`, where an excursion interval `[ -l, r ]` covers `l + r + 1` cells. -/
@@ -464,15 +463,14 @@ enc_structure eSpaceLoopState : SpaceLoopState where
 
 /-- Initial state for `spaceBoundedUniversal (d, x, t, s)`. -/
 @[expose] def spaceLoopInit (i : Desc × List ℕ × ℕ × ℕ) : SpaceLoopState :=
-  let rest := i.2
-  let ts := rest.2
-  { desc := i.1
-    input := rest.1
-    space := ts.2
-    cfg := init i.1
+  let (d, x, _, s) := i
+  { desc := d
+    input := x
+    space := s
+    cfg := init d
     output := []
-    bounds := initBounds i.1
-    withinSpace := decide (i.1.tapes ≤ ts.2) }
+    bounds := initBounds d
+    withinSpace := decide (d.tapes ≤ s) }
 
 /-- One step of visited-space bounded simulation: if `st.withinSpace` holds, compute the next
 simulated configuration and updated excursion bounds; if the resulting visited cell count
@@ -495,9 +493,8 @@ otherwise freeze the state and record `withinSpace := false`. -/
 `spaceLoopInit i` and return the first two output symbols together with whether the run stayed
 within `s` visited work-tape cells and halted. -/
 @[expose] def spaceBoundedUniversal (i : Desc × List ℕ × ℕ × ℕ) : List ℕ × Bool :=
-  let rest := i.2
-  let ts := rest.2
-  let final := spaceLoopStep^[ts.1] (spaceLoopInit i)
+  let (_, _, t, _) := i
+  let final := spaceLoopStep^[t] (spaceLoopInit i)
   (final.output, final.withinSpace && final.cfg.state.isNone)
 
 /-- Characterization of `spaceLoopStep^[k] (spaceLoopInit (d, x, t, s))`:

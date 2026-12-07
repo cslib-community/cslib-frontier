@@ -806,7 +806,6 @@ specification `⟨HashFamily.Op U, HashFamily.Result m, ValidOpSeq, Contract⟩`
   encode := H.encode
   decode := H.decode
   bounded hinv t ht := (hinv.2 t ht).1
-  arguments_fit o _ := H.arguments_fit o
   clear_nodup := by exact H.clear_nodup_subroutineCode
   params_not_clear := by exact H.params_not_clear_subroutineCode
   incCur_eval {x} hone hfit := by

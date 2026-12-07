@@ -37,7 +37,7 @@ advantage. -/
 private theorem apply_true_le_add_advantage (game1 game2 : Game) :
     game1 true ≤ game2 true + (advantage game1 game2 : ℝ≥0∞) := by
   have h : game1.succProbability ≤ game2.succProbability + advantage game1 game2 := by
-    rw [advantage, NNReal.nndist_eq]
+    rw [advantage, NNReal.nnDist_eq]
     exact tsub_le_iff_left.mp (le_max_left _ _)
   calc game1 true = (game1.succProbability : ℝ≥0∞) :=
         (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm

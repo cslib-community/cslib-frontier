@@ -10,7 +10,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Po
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Loop
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 
 /-!
 Scoped standard-three-axiom and environment-linter audit of stored declarations in the new
@@ -19,7 +19,7 @@ This supplements the ordinary-import geometric regression clients; it is not an 
 mathematical review or a proof of the outstanding realization equivalence.
 -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   let targets : List Name :=

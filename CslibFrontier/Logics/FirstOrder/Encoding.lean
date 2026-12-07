@@ -96,6 +96,12 @@ structure Vocabulary (L : Language.{u, v}) where
 /-- An input over finite structures: a cardinality and a list of truth tables. -/
 abbrev EncodedStructure : Type := ℕ × List (List Bool)
 
+/-- The universe cardinality of an encoded finite structure. -/
+abbrev EncodedStructure.card (a : EncodedStructure) : ℕ := a.1
+
+/-- The relation truth tables of an encoded finite structure. -/
+abbrev EncodedStructure.tables (a : EncodedStructure) : List (List Bool) := a.2
+
 /-- The binary encoding of inputs: the cardinality in unary, then the framed list of raw truth
 tables. -/
 abbrev encStructure : EncodedStructure ↪ List Bool :=

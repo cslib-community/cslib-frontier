@@ -14,15 +14,19 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# An upper bound on the central binomial coefficient
+# Bounds on the central binomial coefficient
 
-`C(2n, n) ^ 2 (2n + 1) ≤ 16 ^ n`, that is `C(2n, n) ≤ 4 ^ n / √(2n + 1)`
-(`Nat.centralBinom_sq_mul_le`). Mathlib's `Nat.four_pow_le_two_mul_add_one_mul_centralBinom` is the
-matching lower bound `4 ^ n ≤ (2n + 1) C(2n, n)`.
+Upper and lower bounds on the central binomial coefficient `C(2n, n)`:
+* `C(2n, n) ^ 2 (2n + 1) ≤ 16 ^ n`, that is `C(2n, n) ≤ 4 ^ n / √(2n + 1)`
+  (`Nat.centralBinom_sq_mul_le`).
+* `16 ^ n ≤ (4n + 1) C(2n, n) ^ 2`, that is `4 ^ n / √(4n + 1) ≤ C(2n, n)`
+  (`Nat.sixteen_pow_le_mul_centralBinom_sq`), sharpening Mathlib's
+  `Nat.four_pow_le_two_mul_add_one_mul_centralBinom` (`4 ^ n ≤ (2n + 1) C(2n, n)`).
 
 ## Main results
 
 * `Nat.centralBinom_sq_mul_le`: `C(2n, n) ^ 2 (2n + 1) ≤ 16 ^ n`.
+* `Nat.sixteen_pow_le_mul_centralBinom_sq`: `16 ^ n ≤ (4n + 1) C(2n, n) ^ 2`.
 -/
 
 public section
@@ -45,5 +49,24 @@ theorem centralBinom_sq_mul_le (n : ℕ) : n.centralBinom ^ 2 * (2 * n + 1) ≤ 
       _ = 16 * (n + 1) ^ 2 * (n.centralBinom ^ 2 * (2 * n + 1)) := by ring
       _ ≤ 16 * (n + 1) ^ 2 * 16 ^ n := Nat.mul_le_mul_left _ ih
       _ = (n + 1) ^ 2 * 16 ^ (n + 1) := by ring
+
+/-- `16 ^ n ≤ (4 * n + 1) * C(2n, n) ^ 2`, that is `4 ^ n / √(4n + 1) ≤ C(2n, n)`. -/
+theorem sixteen_pow_le_mul_centralBinom_sq (n : ℕ) :
+    16 ^ n ≤ (4 * n + 1) * n.centralBinom ^ 2 := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have h := Nat.succ_mul_centralBinom_succ n
+    refine Nat.le_of_mul_le_mul_left (c := (n + 1) ^ 2) ?_ (by positivity)
+    calc (n + 1) ^ 2 * 16 ^ (n + 1)
+        = 16 * (n + 1) ^ 2 * 16 ^ n := by ring
+      _ ≤ 16 * (n + 1) ^ 2 * ((4 * n + 1) * n.centralBinom ^ 2) :=
+          Nat.mul_le_mul_left _ ih
+      _ = (16 * (n + 1) ^ 2 * (4 * n + 1)) * n.centralBinom ^ 2 := by ring
+      _ ≤ ((4 * (n + 1) + 1) * (2 * (2 * n + 1)) ^ 2) * n.centralBinom ^ 2 :=
+          Nat.mul_le_mul_right _ (by nlinarith)
+      _ = (4 * (n + 1) + 1) * (2 * (2 * n + 1) * n.centralBinom) ^ 2 := by ring
+      _ = (4 * (n + 1) + 1) * ((n + 1) * (n + 1).centralBinom) ^ 2 := by rw [← h]
+      _ = (n + 1) ^ 2 * ((4 * (n + 1) + 1) * (n + 1).centralBinom ^ 2) := by ring
 
 end Nat

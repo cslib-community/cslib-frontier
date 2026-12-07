@@ -328,8 +328,10 @@ through the installed nginx configuration. Probe and delta each consume an uploa
 keep the existing rate/connection limits and watch for retry-induced 429s before changing them.
 The CI metric lists planned body bytes for each protocol request, excluding automatic curl
 retransmissions, HTTP/TLS overhead and response bytes; the usage journal still reports response
-bytes, not upload bytes. Two inventory/mapping transfers and server digest reads remain even
-when no archive payload is needed. Preparation/staging is unchanged.
+bytes, not upload bytes. Two inventory/mapping transfers and per-object `Lstat`/`safeFile` checks
+remain even when no archive payload is needed; unchanged retained objects reuse the server's
+in-memory stat-stamped SHA-256 digest cache, while full disk reads happen only on cold start or
+when a file's stat metadata changes. Preparation/staging is unchanged.
 
 Rollback means restoring the saved binary/configuration and permissions, removing only these
 new unit drop-ins if necessary, inspecting any queue policy before restoring a saved one, running `nginx -t` and restarting

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Languages.CombinatoryLogic.Defs
 public import Cslib.Languages.LambdaCalculus.LocallyNameless.Untyped.FullBeta
-public import Cslib.Foundations.Relation.Termination
+import Cslib.Foundations.Relation.Termination
 
 /-!
 # Interpreting SKI combinators as lambda terms
@@ -25,11 +25,19 @@ The interpretations of `S` and `K` follow [Selinger2013], §5.5, printed page 41
 indices in place of named binders and the identity combinator added as a primitive. The operational
 simulation is a library integration proof connecting the two existing reduction relations.
 
+## Main definitions
+
+* `SKI.toLambda`: interpretation into locally nameless lambda terms.
+
 ## Main results
 
 * `Red.toLambda`: each SKI step has a nonempty beta-reduction simulation.
 * `MRed.toLambda`: finite SKI reductions are preserved by interpretation.
 * `sn_of_toLambda`: strong normalization is reflected by the interpretation.
+
+## References
+
+* [Selinger2013], §5.5, Definition (Translations between combinatory logic and lambda calculus).
 -/
 
 public section
@@ -65,56 +73,83 @@ theorem toLambda_lc (t : SKI) : (t.toLambda : Term Var).LC := by
 
 open Term
 
+private theorem toLambda_lcAt (t : SKI) : LcAt 0 (t.toLambda : Term Var) := by
+  induction t <;> simp_all [toLambda]
+
 /-- Interpreted `I` acts as the identity on every locally closed lambda term. -/
 theorem toLambda_I_app (M : Term Var) (hM : M.LC) :
     FullBeta ((I.toLambda : Term Var).app M) M :=
   .base (.beta (toLambda_lc I) hM)
 
-variable [HasFresh Var]
-
-/-- Interpreted `K` discards its second argument by beta reduction. -/
-theorem toLambda_K_app (M N : Term Var) (hM : M.LC) (hN : N.LC) :
-    Relation.TransGen FullBeta (((K.toLambda : Term Var).app M).app N) M := by
-  have hM₁ := lcAt_le M 0 1 (by decide) ((lcAt_iff_LC M).mpr hM)
-  have hlam : M.abs.LC := (lcAt_iff_LC _).mp (by simpa only [LcAt] using hM₁)
+private theorem toLambda_K_app_lcAt (M N : Term Var) (hM : M.LC) (hN : N.LC)
+    (hM₀ : LcAt 0 M) : Relation.TransGen FullBeta (((K.toLambda : Term Var).app M).app N) M := by
+  have hMopen (k : Nat) (T : Term Var) : openRec k T M = M :=
+    lcAt_openRec_above_lcAt M T 0 k (Nat.zero_le k) hM₀
+  have hlam : M.abs.LC := by
+    refine .abs ∅ _ fun x _ => ?_
+    simpa only [open', hMopen] using hM
   have first : FullBeta ((K.toLambda : Term Var).app M) M.abs :=
     .base (.beta (toLambda_lc K) hM)
   have second : FullBeta (M.abs.app N) M := by
-    simpa only [open', open_lc _ _ _ hM] using Xi.base (Beta.beta hlam hN)
+    simpa only [open', hMopen] using Xi.base (Beta.beta hlam hN)
   exact (Relation.TransGen.single (.appR hN first)).tail second
 
-/-- Interpreted `S` distributes its third argument by beta reduction. -/
-theorem toLambda_S_app (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC) :
+/-- Interpreted `K` discards its second argument by beta reduction. -/
+theorem toLambda_K_app [HasFresh Var] (M N : Term Var) (hM : M.LC) (hN : N.LC) :
+    Relation.TransGen FullBeta (((K.toLambda : Term Var).app M).app N) M :=
+  toLambda_K_app_lcAt M N hM hN ((lcAt_iff_LC M).mpr hM)
+
+private theorem toLambda_S_app_lcAt (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC)
+    (hM₀ : LcAt 0 M) (hN₀ : LcAt 0 N) :
     Relation.TransGen FullBeta ((((S.toLambda : Term Var).app M).app N).app P)
       ((M.app P).app (N.app P)) := by
   let firstBody : Term Var :=
     .abs (.abs (.app (.app M (.bvar 0)) (.app (.bvar 1) (.bvar 0))))
   let secondBody : Term Var := .abs (.app (.app M (.bvar 0)) (.app N (.bvar 0)))
-  have hMdepth (k : Nat) := lcAt_le M 0 k (Nat.zero_le k) ((lcAt_iff_LC M).mpr hM)
-  have hNdepth (k : Nat) := lcAt_le N 0 k (Nat.zero_le k) ((lcAt_iff_LC N).mpr hN)
+  have hMopen (k : Nat) (T : Term Var) : openRec k T M = M :=
+    lcAt_openRec_above_lcAt M T 0 k (Nat.zero_le k) hM₀
+  have hNopen (k : Nat) (T : Term Var) : openRec k T N = N :=
+    lcAt_openRec_above_lcAt N T 0 k (Nat.zero_le k) hN₀
   have hfirst : firstBody.LC := by
-    apply (lcAt_iff_LC _).mp
-    simp [firstBody, LcAt, hMdepth]
+    refine .abs ∅ _ fun y _ => ?_
+    change LC (.abs (.app (.app (openRec 1 (.fvar y) M) (.bvar 0))
+      (.app (.fvar y) (.bvar 0))))
+    rw [hMopen]
+    refine .abs ∅ _ fun z _ => ?_
+    change LC (.app (.app (openRec 0 (.fvar z) M) (.fvar z)) (.app (.fvar y) (.fvar z)))
+    rw [hMopen]
+    exact .app (.app hM (.fvar z)) (.app (.fvar y) (.fvar z))
   have hsecond : secondBody.LC := by
-    apply (lcAt_iff_LC _).mp
-    simp [secondBody, LcAt, hMdepth, hNdepth]
+    refine .abs ∅ _ fun z _ => ?_
+    change LC (.app (.app (openRec 0 (.fvar z) M) (.fvar z))
+      (.app (openRec 0 (.fvar z) N) (.fvar z)))
+    rw [hMopen, hNopen]
+    exact .app (.app hM (.fvar z)) (.app hN (.fvar z))
   have first : FullBeta ((S.toLambda : Term Var).app M) firstBody :=
     .base (.beta (toLambda_lc S) hM)
   have second : FullBeta (firstBody.app N) secondBody := by
-    simpa [firstBody, secondBody, open', openRec, open_lc, hM] using
+    simpa [firstBody, secondBody, open', openRec, hMopen] using
       Xi.base (Beta.beta hfirst hN)
   have third : FullBeta (secondBody.app P) ((M.app P).app (N.app P)) := by
-    simpa [secondBody, open', openRec, open_lc, hM, hN] using
+    simpa [secondBody, open', openRec, hMopen, hNopen] using
       Xi.base (Beta.beta hsecond hP)
   exact ((Relation.TransGen.single (.appR hP (.appR hN first))).tail
     (.appR hP second)).tail third
+
+/-- Interpreted `S` distributes its third argument by beta reduction. -/
+theorem toLambda_S_app [HasFresh Var] (M N P : Term Var) (hM : M.LC) (hN : N.LC) (hP : P.LC) :
+    Relation.TransGen FullBeta ((((S.toLambda : Term Var).app M).app N).app P)
+      ((M.app P).app (N.app P)) :=
+  toLambda_S_app_lcAt M N P hM hN hP ((lcAt_iff_LC M).mpr hM) ((lcAt_iff_LC N).mpr hN)
 
 /-- Every SKI reduction is simulated by a nonempty sequence of full beta reductions. -/
 theorem Red.toLambda {t u : SKI} (h : Red t u) :
     Relation.TransGen FullBeta (t.toLambda : Term Var) u.toLambda := by
   induction h with
-  | red_S x y z => exact toLambda_S_app _ _ _ (toLambda_lc x) (toLambda_lc y) (toLambda_lc z)
-  | red_K x y => exact toLambda_K_app _ _ (toLambda_lc x) (toLambda_lc y)
+  | red_S x y z =>
+    exact toLambda_S_app_lcAt _ _ _ (toLambda_lc x) (toLambda_lc y) (toLambda_lc z)
+      (toLambda_lcAt x) (toLambda_lcAt y)
+  | red_K x y => exact toLambda_K_app_lcAt _ _ (toLambda_lc x) (toLambda_lc y) (toLambda_lcAt x)
   | red_I x => exact .single (toLambda_I_app _ (toLambda_lc x))
   | red_head x x' y _ ih =>
     exact ih.lift (p := @FullBeta Var) (fun M => M.app y.toLambda)

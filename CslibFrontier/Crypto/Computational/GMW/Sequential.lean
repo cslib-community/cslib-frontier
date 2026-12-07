@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulation
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
-public import CslibFrontier.Crypto.Computational.GMW.Soundness
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Computational.GMW.Soundness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
@@ -27,9 +27,9 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Sequential soundness amplification for the 3-copy GMW zero-knowledge protocol
@@ -68,7 +68,9 @@ length. In both cases the witnesses are valid `ThreeSAT` witnesses.
 * `Cslib.Crypto.GMW.isPPTOn_gmwSeqInteract`: `gmwSeqInteract` is `IsPPTOn`.
 * `Cslib.Crypto.GMW.acceptProb_gmwSeqVerifier_gmwSeqProver`: perfect completeness
   (`acceptProb = 1`).
-* `Cslib.Crypto.GMW.acceptProb_replicate_all_le`, `Cslib.Crypto.GMW.acceptProb_gmwSeqVerifier_le`:
+* `Cslib.Crypto.GMW.acceptProb_replicate_all_succ_eq_tsum`,
+  `Cslib.Crypto.GMW.acceptProb_replicate_all_le_within`,
+  `Cslib.Crypto.GMW.acceptProb_replicate_all_le`, `Cslib.Crypto.GMW.acceptProb_gmwSeqVerifier_le`:
   sequential soundness amplification (`acceptProb ≤ (1 / 3) ^ (k n)`).
 -/
 
@@ -377,12 +379,9 @@ private theorem eval_bind_replicate_runSeq_gmwVerifier {α : Type}
   | zero => simp [OracleComp.replicate]
   | succ K ih =>
     simp only [pmf_norm, OracleComp.replicate_succ, map_bind, runSeq_bind, runSeq_map,
-      Functor.map_map, Prod.map_fst]
-    refine congrArg (PMF.bind _) (funext fun coins => ?_)
-    simp only [pmf_norm, runSeq_gmwVerifier]
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind _) (funext fun p => by
-      simpa only [pmf_norm] using congrArg (PMF.map (List.cons p.1)) ih)
+      Functor.map_map, Prod.map_fst, runSeq_gmwVerifier]
+    pmf_swap with coins p
+    simpa only [pmf_norm] using congrArg (PMF.map (List.cons p.1)) ih
 
 /-- **Completeness of the sequentially amplified GMW protocol.** When
 `ThreeSAT.verifier (f a, w) = true`, `gmwSeqProver` makes `gmwSeqVerifier` accept with
@@ -411,6 +410,69 @@ theorem acceptProb_gmwSeqVerifier_gmwSeqProver {α : Type} {generator : List Boo
   simp only [pmf_norm] at h
   simp [acceptProb, run_gmwSeqProver_fst, gmwSeqVerifier, runSeq_map, Prod.map_fst, pmf_norm, h]
 
+/-- One-step state-threaded decomposition for the acceptance probability of `(k + 1)`-fold
+sequential repetition of `verifier`. -/
+theorem acceptProb_replicate_all_succ_eq_tsum {Operation : Type}
+    (verifier : WordOracleComp Operation Bool) (P : Prover Operation) (k : ℕ) :
+    acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) P =
+      ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) *
+        acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier)
+          { P with init := st } := by
+  have hbind : ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) =
+      (verifier >>= fun b =>
+        (fun bs => b && bs.all id) <$> OracleComp.replicate k verifier) := by
+    simp [OracleComp.replicate_succ, map_bind, Functor.map_map]
+  rw [hbind, acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith_bind,
+    tsum_prod', tsum_bool]
+  have hfalse (s' : P.State) :
+      ProbOracleComp.acceptProbWith P.respond
+        ((fun bs => false && bs.all id) <$> OracleComp.replicate k verifier) s' = 0 := by
+    refine acceptProb_eq_zero ⟨P.State, s', P.respond⟩ fun x hx => ?_
+    obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (Prover.run_map _ _ _ _ ▸ hx)
+    rfl
+  simp only [hfalse, mul_zero, tsum_zero, zero_add]
+  refine tsum_congr fun st => ?_
+  simp [Bool.true_and, acceptProb_eq_acceptProbWith]
+
+/-- **State-invariant sequential soundness amplification for interactive proofs.** If provers
+satisfying an invariant `Adm` (closed under reachable accepting next states `(true, st)`) make
+`verifier` accept with probability at most `c`, then running `verifier` `k` times sequentially and
+accepting iff all `k` executions accept has soundness error at most `c ^ k` against every prover
+satisfying `Adm`. -/
+theorem acceptProb_replicate_all_le_within {Operation : Type}
+    {verifier : WordOracleComp Operation Bool} {c : ℝ≥0∞}
+    (Adm : Prover Operation → Prop)
+    (hInit : ∀ P : Prover Operation, ∀ st : P.State, Adm P →
+      (true, st) ∈ (P.run verifier P.init).support → Adm { P with init := st })
+    (hV : ∀ P : Prover Operation, Adm P → acceptProb verifier P ≤ c) :
+    ∀ k (P : Prover Operation), Adm P →
+      acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P ≤ c ^ k := by
+  intro k P hP
+  induction k generalizing P with
+  | zero =>
+    rw [acceptProb_eq_acceptProbWith]
+    simpa [OracleComp.replicate] using
+      ProbOracleComp.acceptProbWith_le_one P.respond (pure true) P.init
+  | succ k ih =>
+    rw [acceptProb_replicate_all_succ_eq_tsum]
+    calc
+      ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) *
+          acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier)
+            { P with init := st }
+        ≤ ∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st) * c ^ k := by
+          refine tsum_le_tsum fun st => ?_
+          by_cases hmem : (true, st) ∈ (P.run verifier P.init).support
+          · exact mul_le_mul_right (ih { P with init := st } (hInit P st hP hmem)) _
+          · have hzero : ProbOracleComp.runWith P.respond verifier P.init (true, st) = 0 := by
+              rw [← Prover.run_eq_runWith]
+              exact (PMF.apply_eq_zero_iff _ _).mpr hmem
+            simp [hzero]
+      _ = (∑' st : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, st)) * c ^ k :=
+          ENNReal.tsum_mul_right
+      _ = acceptProb verifier P * c ^ k := by rw [acceptProb_eq_tsum, Prover.run_eq_runWith]
+      _ ≤ c * c ^ k := mul_le_mul_left (hV P hP) _
+      _ = c ^ (k + 1) := (pow_succ' c k).symm
+
 /-- **Sequential soundness amplification for interactive proofs.** If no stateful prover makes
 `verifier` accept with probability greater than `c`, then running `verifier` `k` times sequentially
 and accepting iff all `k` executions accept has soundness error at most `c ^ k` against every
@@ -419,41 +481,9 @@ theorem acceptProb_replicate_all_le {Operation : Type}
     {verifier : WordOracleComp Operation Bool} {c : ℝ≥0∞}
     (hV : ∀ P : Prover Operation, acceptProb verifier P ≤ c)
     (k : ℕ) (P : Prover Operation) :
-    acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P ≤ c ^ k := by
-  induction k generalizing P with
-  | zero =>
-    rw [acceptProb_eq_acceptProbWith]
-    simpa [OracleComp.replicate] using
-      ProbOracleComp.acceptProbWith_le_one P.respond (pure true) P.init
-  | succ k ih =>
-    have hbind : ((fun bs => bs.all id) <$> OracleComp.replicate (k + 1) verifier) =
-        (verifier >>= fun b =>
-          (fun bs => b && bs.all id) <$> OracleComp.replicate k verifier) := by
-      simp [OracleComp.replicate_succ, map_bind, Functor.map_map]
-    rw [hbind, acceptProb_eq_acceptProbWith, ProbOracleComp.acceptProbWith_bind,
-      tsum_prod', tsum_bool]
-    have hfalse (s' : P.State) :
-        ProbOracleComp.acceptProbWith P.respond
-          ((fun bs => false && bs.all id) <$> OracleComp.replicate k verifier) s' = 0 := by
-      refine acceptProb_eq_zero ⟨P.State, s', P.respond⟩ fun x hx => ?_
-      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp (Prover.run_map _ _ _ _ ▸ hx)
-      rfl
-    have htrue (s' : P.State) :
-        ProbOracleComp.acceptProbWith P.respond
-          ((fun bs => true && bs.all id) <$> OracleComp.replicate k verifier) s' ≤ c ^ k := by
-      simpa [Bool.true_and, acceptProb_eq_acceptProbWith] using ih ⟨P.State, s', P.respond⟩
-    simp only [hfalse, mul_zero, tsum_zero, zero_add]
-    calc
-      ∑' a : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, a) *
-          ProbOracleComp.acceptProbWith P.respond
-            ((fun bs => true && bs.all id) <$> OracleComp.replicate k verifier) a
-        ≤ ∑' a : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, a) * c ^ k :=
-          tsum_le_tsum fun a => mul_le_mul_right (htrue a) _
-      _ = (∑' a : P.State, ProbOracleComp.runWith P.respond verifier P.init (true, a)) * c ^ k :=
-          ENNReal.tsum_mul_right
-      _ = acceptProb verifier P * c ^ k := by rw [acceptProb_eq_tsum, Prover.run_eq_runWith]
-      _ ≤ c * c ^ k := mul_le_mul_left (hV P) _
-      _ = c ^ (k + 1) := (pow_succ' c k).symm
+    acceptProb ((fun bs => bs.all id) <$> OracleComp.replicate k verifier) P ≤ c ^ k :=
+  acceptProb_replicate_all_le_within (fun _ => True) (fun _ _ _ _ => trivial)
+    (fun Q _ => hV Q) k P trivial
 
 /-- **Soundness of the sequentially amplified GMW protocol.** When `f a ∉ ThreeSAT` and
 `3 * m + 1 ≤ length m` for all `m`, no unbounded stateful prover `P` makes `gmwSeqVerifier`
@@ -893,9 +923,8 @@ theorem eval_replicate_runSeq_sessionStep {k : ℕ} {Control : Type}
     simp only [Bool.cond_false] at htwo
     simp only [realSessionStep, bind_assoc, bind_map_left, htwo, ProbComp.eval_bind,
       ProbComp.eval_map]
-    refine congrArg (PMF.bind _) (funext fun coins => (PMF.bind_comm _ _ _).trans ?_)
-    exact congrArg (PMF.bind _) (funext fun p => by
-      simpa only [ProbComp.eval_bind, ProbComp.eval_map] using ih p.1)
+    pmf_swap with coins p
+    simpa only [ProbComp.eval_bind, ProbComp.eval_map] using ih p.1
 
 /-- `gmwSeqInteract` on a clocked machine run `machine.runOracle T word` has the exact same output
 distribution as `K` iterations of `realSessionStep` followed by `finishSessionRun`. -/
