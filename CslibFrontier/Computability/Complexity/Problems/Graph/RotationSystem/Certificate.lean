@@ -170,7 +170,9 @@ private noncomputable def tablePerm (G : Graph) (c : RotationCertificate)
   Equiv.ofBijective (tableMap G c h)
     ⟨tableMap_injective h, Finite.surjective_of_injective (tableMap_injective h)⟩
 
-private theorem sameCycle_iff_bounded {α : Type} [Fintype α]
+/-- Two elements of a finite type lie in the same cycle of a permutation iff one is reached
+from the other in strictly fewer than `Fintype.card α` iterates. -/
+theorem sameCycle_iff_bounded {α : Type*} [Fintype α]
     (f : Equiv.Perm α) (d e : α) :
     f.SameCycle d e ↔ ∃ k < Fintype.card α, f^[k] d = e := by
   classical

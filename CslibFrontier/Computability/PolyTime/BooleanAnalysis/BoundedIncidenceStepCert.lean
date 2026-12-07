@@ -88,7 +88,9 @@ section StageHelpers
 
 open ComputableInPolyTime
 
-private abbrev encJet : JetRows ↪ List Bool := encList (encList encIntBin)
+/-- Bit-list encoding of a `JetRows` table: a framed list of rows, each a framed list of
+signed-binary integers. -/
+abbrev encJet : JetRows ↪ List Bool := encList (encList encIntBin)
 
 /-- Bit-list encoding of a precollected `(eq, rowsCoeffs)` pair: the equation's monomial lists
 (binary variable indices) framed before its nested signed-binary replacement-row table. -/
@@ -362,7 +364,9 @@ private theorem computableInPolyTime_checkRestrictedGroup {α : Type} {encIn : �
   have hgetU := bitsGetDWithInput (hug.comp hx) hj false
   exact bi_allWith hrange (bi_bool_not_or hgetE hgetU)
 
-private theorem computableInPolyTime_buildEqRowTables {α : Type} {encIn : α ↪ List Bool}
+/-- `buildEqRowTables` is computable in polynomial time when `n'` is encoded in unary, `eqs'`
+via `encSparseSystem`, and `data` via `encReplacementDesignData`. -/
+theorem computableInPolyTime_buildEqRowTables {α : Type} {encIn : α ↪ List Bool}
     {n' : α → ℕ} {eqs' : α → List (List (List ℕ))} {data : α → ReplacementDesignData}
     (hn' : ComputableInPolyTime n' encIn encUnary)
     (heqs : ComputableInPolyTime eqs' encIn encSparseSystem)
@@ -381,7 +385,9 @@ private theorem computableInPolyTime_buildEqRowTables {α : Type} {encIn : α �
     unary_to_binary.comp (snd e1 encUnary)
   exact mapWithInput hrf (mapWithInput hrn (computableInPolyTime_lookupReplacementRow hd2 hf2 hv2))
 
-private theorem computableInPolyTime_groupEquationsAt {α : Type} {encIn : α ↪ List Bool}
+/-- `groupEquationsAt` is computable in polynomial time when `(t, g)` are encoded in unary and
+the equation, factor-group, and row tables are encoded as nested lists. -/
+theorem computableInPolyTime_groupEquationsAt {α : Type} {encIn : α ↪ List Bool}
     {eqs' : α → List (List (List ℕ))} {factorGroups : α → List (List ℕ)}
     {eqRowTables : α → List (List (List (List ℤ)))} {t g : α → ℕ}
     (heqs : ComputableInPolyTime eqs' encIn encSparseSystem)
@@ -411,7 +417,7 @@ private theorem computableInPolyTime_groupEquationsAt {α : Type} {encIn : α �
 `CommonCountingAccum.computableInO_streamGroupJetSum`. -/
 theorem computableInPolyTime_evalGroupFactorJet :
     ComputableInPolyTime evalGroupFactorJet
-      (encProd encGroupEvalCtx (encProd encUnary encBits)) (encList (encList encIntBin)) := by
+      (encProd encGroupEvalCtx (encProd encUnary encBits)) encJet := by
   unfold evalGroupFactorJet
   let eIn := encProd encGroupEvalCtx (encProd encUnary encBits)
   have hchk2 : ComputableInPolyTime
@@ -470,49 +476,19 @@ private theorem min_length_le_maxGroupDim {n' r_u g : ℕ} {vGroups_t : List (Li
     (l := 0 :: (List.range r_u).map (fun g => min (2 * n') (vGroups_t.getD g []).length))
     (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨g, List.mem_range.mpr hg, rfl⟩))
 
-private theorem maxGroupDim_le_maxAllGroupDim {n' Q_u r_u t : ℕ}
+/-- The node-local maximum clamped group dimension at any node `t < Q_u` is bounded by
+`maxAllGroupDim`. -/
+theorem maxGroupDim_le_maxAllGroupDim {n' Q_u r_u t : ℕ}
     {varGroups : List (List (List ℕ))} (ht : t < Q_u) :
     maxGroupDim n' r_u (varGroups.getD t []) ≤ maxAllGroupDim n' Q_u r_u varGroups :=
   List.le_max_of_mem
     (l := 0 :: (List.range Q_u).map (fun t => maxGroupDim n' r_u (varGroups.getD t [])))
     (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨t, List.mem_range.mpr ht, rfl⟩))
 
-private theorem foldl_optAddJet_spec (J ℓ j M : ℕ) (f : ℕ → Option JetRows)
-    (hf : ∀ i < j, ∀ y, f i = some y → ∀ j' < J, ∀ u' < ℓ, (rowEntry y j' u').natAbs ≤ M) :
-    let res := (List.range j).foldl
-      (fun acc i => (f i).elim acc (fun y => addJet J ℓ acc y)) (zeroJet J ℓ)
-    IsTableShape J ℓ res ∧ ∀ j' < J, ∀ u' < ℓ, (rowEntry res j' u').natAbs ≤ j * M := by
-  induction j with
-  | zero =>
-    exact ⟨isTableShape_zeroJet J ℓ, fun _ _ _ _ => by
-      simp only [List.range_zero, List.foldl_nil, rowEntry_zeroJet, Int.natAbs_zero, Nat.zero_mul,
-        le_rfl]⟩
-  | succ k ih =>
-    obtain ⟨hsh, hbd⟩ := ih fun i hi => hf i (by omega)
-    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    cases hfk : f k with
-    | none =>
-      exact ⟨hsh, fun j' hj' u' hu' =>
-        (hbd j' hj' u' hu').trans (Nat.mul_le_mul_right M (Nat.le_succ k))⟩
-    | some y =>
-      refine ⟨isTableShape_addJet J ℓ _ y, fun j' hj' u' hu' => ?_⟩
-      rw [Option.elim_some, rowEntry_addJet _ _ hj' hu']
-      exact (Int.natAbs_add_le _ _).trans
-        ((Nat.add_le_add (hbd j' hj' u' hu') (hf k (by omega) y hfk j' hj' u' hu')).trans_eq
-          (by ring))
-
-private theorem length_encJetRows_foldl_optAddJet_le {J ℓ j N M : ℕ} {f : ℕ → Option JetRows}
-    (hj : j ≤ N)
-    (hf : ∀ i < j, ∀ y, f i = some y → ∀ j' < J, ∀ u' < ℓ, (rowEntry y j' u').natAbs ≤ M) :
-    (encJet ((List.range j).foldl
-      (fun acc i => (f i).elim acc (fun y => addJet J ℓ acc y)) (zeroJet J ℓ))).length ≤
-      J * (2 * (ℓ * (2 * (N.size + M.size) + 3)) + 1) := by
-  obtain ⟨hsh, hbd⟩ := foldl_optAddJet_spec J ℓ j M f hf
-  exact CommonCountingAccum.length_encJetRows_le_of_size_le hsh fun j' hj' u' hu' =>
-    (Nat.size_le_size ((hbd j' hj' u' hu').trans (Nat.mul_le_mul_right M hj))).trans
-      (Nat.size_mul_le N M)
-
-private theorem exists_computableInO_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
+/-- Mapping a `ComputableInO` function with `PolyBounded` workspace and uniform per-index time
+bound `R x` over `List.range (m x)` runs in `(m x + 1) * (R x + P x)` time and `P x` workspace
+for a `PolyBounded` overhead `P`. -/
+theorem exists_computableInO_mapRange {ι γ δ : Type} {encIn : ι ↪ List Bool}
     {encC : γ ↪ List Bool} {encB : δ ↪ List Bool} {m : ι → ℕ} {ctx : ι → γ} {f : γ × ℕ → δ}
     (hm : ComputableInPolyTime m encIn encUnary) (hctx : ComputableInPolyTime ctx encIn encC)
     {Tf Sf : γ × ℕ → ℕ} (hSf : PolyBounded (fun p => (encProd encC encUnary p).length) Sf)
@@ -660,7 +636,7 @@ theorem exists_computableInO_measPayload :
     ∃ P : List ℤ × MeasStepCtx → ℕ,
       PolyBounded (fun wc => (encProd (encList encIntBin) encMeasStepCtx wc).length) P ∧
       ComputableInO evalMeasPayload (encProd (encList encIntBin) encMeasStepCtx)
-        (encSilentOption (encList (encList encIntBin)))
+        (encSilentOption encJet)
         (fun wc =>
           let ctx := wc.2
           (ctx.numGroups * (2 ^ maxGroupDim ctx.numVars ctx.numGroups ctx.varGroups + 1) + 1) *

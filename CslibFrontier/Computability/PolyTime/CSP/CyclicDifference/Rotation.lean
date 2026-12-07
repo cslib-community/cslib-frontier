@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
-import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
-import all CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Certificate
+import Mathlib.Data.List.GetD
 
 /-!
 # Actual white-successor table and the polygon rotation
@@ -70,21 +69,12 @@ theorem idxOf_variable (cert : Graph.RotationCertificate)
     (h : verifyRotation (incidenceGraph F) cert = true) (o : F.Occurrence) :
     cert.successor.idxOf (2 * incidenceEdgeIndex o) =
       2 * incidenceEdgeIndex ((variablePermutation (decode _ cert h)).symm o) := by
-  let r := decode (incidenceGraph F) cert h
-  let p := (variablePermutation r).symm o
-  have hi : 2 * incidenceEdgeIndex p < cert.successor.length := by
-    rw [(verifyRotation_parts h).2.1]
-    have := incidenceEdgeIndex_lt p
-    omega
-  have he : cert.successor.getD (2 * incidenceEdgeIndex p) 0 =
-      2 * incidenceEdgeIndex o := by
-    have he := index_decode_rotate h (incidenceDart p false)
-    rw [rotate_incidenceDart_false, show variablePermutation r p = o from
-      (variablePermutation r).apply_symm_apply o] at he
-    simpa only [Graph.Dart.index, incidenceDart, Bool.toNat_false, Nat.add_zero] using he.symm
-  rw [List.getD_eq_getElem _ _ hi] at he
-  rw [← he]
-  exact (verifyRotation_parts h).2.2.1.idxOf_getElem _ _
+  have hsymm : (decode (incidenceGraph F) cert h).rotate.symm (incidenceDart o false) =
+      incidenceDart ((variablePermutation (decode _ cert h)).symm o) false := by
+    rw [Equiv.symm_apply_eq, rotate_incidenceDart_false, Equiv.apply_symm_apply]
+  have hi := (index_decode_rotate_symm h (incidenceDart o false)).symm
+  rw [hsymm] at hi
+  simpa only [Graph.Dart.index, incidenceDart, Bool.toNat_false, Nat.add_zero] using hi
 
 /-- The executed white table is exactly the polygon's backward-dart face successor. -/
 theorem getD_whiteTable (cert : Graph.RotationCertificate)

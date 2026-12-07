@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceSemantics
-public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
+import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert
 import CslibFrontier.Tactic.EncLen
-import all CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncidenceStepCert
 import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchAsymptotics
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
@@ -43,8 +42,8 @@ bounded-incidence, bounded-width $\mathbb{F}_2$ polynomial-system branch evaluat
 (§§3.4–3.5, §4.7, §§5.3–5.5, Proposition 5.3, and Appendix B.2–B.3, pp. 24–26, 34–35, 37–39,
 48–50).
 
-The certificate reuses the private encodings and polynomial-time lemmas of
-`BoundedIncidenceStepCert`, which this module completes and reads through `import all`.
+The certificate builds on the stage encodings and step certificates of
+`BoundedIncidenceStepCert`.
 
 ## Main definitions
 
@@ -293,7 +292,8 @@ private theorem mul_inner_add_absorb {A B p q ov r : ℕ}
   have hAB : 1 ≤ A * B := Nat.mul_pos hA hB
   calc A * (B * p + q) + ov
       ≤ A * (B * (p + q)) + A * B * ov :=
-        Nat.add_le_add (Nat.mul_le_mul_left A (absorb_step_add B p q hB))
+        Nat.add_le_add (Nat.mul_le_mul_left A
+          ((Nat.add_le_add_left (Nat.le_mul_of_pos_left q hB) _).trans_eq (Nat.mul_add B p q).symm))
           (Nat.le_mul_of_pos_left ov hAB)
     _ = A * B * (p + q + ov) := by ring
     _ ≤ A * B * r := Nat.mul_le_mul_left _ hr
@@ -446,6 +446,41 @@ private theorem exists_measVisit_cert
     NativeCertificate.prod_time, NativeCertificate.comp_time, NativeCertificate.snd_time,
     NativeCertificate.linear_time, NativeCertificate.option_time, Function.comp_apply] at hov ⊢
   exact (le_of_eq (by ring)).trans (Nat.add_le_add_left hov _)
+
+private theorem foldl_optAddJet_spec (J ℓ j M : ℕ) (f : ℕ → Option JetRows)
+    (hf : ∀ i < j, ∀ y, f i = some y → ∀ j' < J, ∀ u' < ℓ, (rowEntry y j' u').natAbs ≤ M) :
+    let res := (List.range j).foldl
+      (fun acc i => (f i).elim acc (fun y => addJet J ℓ acc y)) (zeroJet J ℓ)
+    IsTableShape J ℓ res ∧ ∀ j' < J, ∀ u' < ℓ, (rowEntry res j' u').natAbs ≤ j * M := by
+  induction j with
+  | zero =>
+    exact ⟨isTableShape_zeroJet J ℓ, fun _ _ _ _ => by
+      simp only [List.range_zero, List.foldl_nil, rowEntry_zeroJet, Int.natAbs_zero, Nat.zero_mul,
+        le_rfl]⟩
+  | succ k ih =>
+    obtain ⟨hsh, hbd⟩ := ih fun i hi => hf i (by omega)
+    simp only [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    cases hfk : f k with
+    | none =>
+      exact ⟨hsh, fun j' hj' u' hu' =>
+        (hbd j' hj' u' hu').trans (Nat.mul_le_mul_right M (Nat.le_succ k))⟩
+    | some y =>
+      refine ⟨isTableShape_addJet J ℓ _ y, fun j' hj' u' hu' => ?_⟩
+      rw [Option.elim_some, rowEntry_addJet _ _ hj' hu']
+      exact (Int.natAbs_add_le _ _).trans
+        ((Nat.add_le_add (hbd j' hj' u' hu') (hf k (by omega) y hfk j' hj' u' hu')).trans_eq
+          (by ring))
+
+private theorem length_encJetRows_foldl_optAddJet_le {J ℓ j N M : ℕ} {f : ℕ → Option JetRows}
+    (hj : j ≤ N)
+    (hf : ∀ i < j, ∀ y, f i = some y → ∀ j' < J, ∀ u' < ℓ, (rowEntry y j' u').natAbs ≤ M) :
+    (encJet ((List.range j).foldl
+      (fun acc i => (f i).elim acc (fun y => addJet J ℓ acc y)) (zeroJet J ℓ))).length ≤
+      J * (2 * (ℓ * (2 * (N.size + M.size) + 3)) + 1) := by
+  obtain ⟨hsh, hbd⟩ := foldl_optAddJet_spec J ℓ j M f hf
+  exact CommonCountingAccum.length_encJetRows_le_of_size_le hsh fun j' hj' u' hu' =>
+    (Nat.size_le_size ((hbd j' hj' u' hu').trans (Nat.mul_le_mul_right M hj))).trans
+      (Nat.size_mul_le N M)
 
 private theorem measFold_encJet_bound
     (co1 do1 : ℕ) (ho1_le : ∀ wc : List ℤ × MeasStepCtx,
@@ -794,7 +829,7 @@ private theorem computableInPolyTime_branchClamped :
       congrArg encUnary (Nat.min_eq_right (Nat.div_le_self _ _)).symm
   exact ⟨hn', by fun_prop, by fun_prop, hQu, hRu, hru, hA₀u, hDcap, hq,
     computableInPolyTime_withNeutralScopesListWithInput
-      (bi_mapWithId (computableInPolyTime_equationVars.comp (snd _ _)) (by fun_prop)) hn'⟩
+      (mapWithInput (by fun_prop) (computableInPolyTime_equationVars.comp (snd _ _))) hn'⟩
 
 private def prepScheduleParams (inp : BranchEvalInput) : BalancedSchedules.ScheduleParams :=
   let aug := branchAugScopes inp
@@ -1008,7 +1043,8 @@ private theorem exists_computableInO_evalDesignStage :
         (Nat.succ_le_succ (Nat.mul_le_mul_left _ (Nat.succ_le_succ hpow_le)))
       exact ((Nat.add_comm _ _).le.trans
         (Nat.add_le_add_right (Nat.mul_le_mul_right _ hKt_le) _)).trans
-        ((absorb_step_add _ _ _ hK_pos).trans
+        (((Nat.add_le_add_left (Nat.le_mul_of_pos_left _ hK_pos) _).trans_eq
+          (Nat.mul_add ..).symm).trans
           (Nat.mul_le_mul_left _ (by dsimp only [Pn_iter]; omega)))
   obtain ⟨P_core, hPcore_pb, hcore⟩ := exists_computableInO_pairPost (eα := eID)
     (A := fun p => branchQ_u p.1 + 1) (B := designNodeFactor) (p := Pn_iter) (q := Pm_nodes)
