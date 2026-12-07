@@ -152,41 +152,13 @@ theorem forallSepDist_self {α : Type*} (x : List α) : forallSepDist x x = 0 :=
     exact h.2.ne rfl
   rw [forallSepDist, hempty, Nat.sInf_empty]
 
-private def reindexDFA {α σ τ : Type*} (M : DFA α σ) (e : σ ≃ τ) : DFA α τ where
-  step q a := e (M.step (e.symm q) a)
-  start := e M.start
-  accept := e.symm ⁻¹' M.accept
-
-private theorem evalFrom_reindexDFA {α σ τ : Type*} (M : DFA α σ) (e : σ ≃ τ)
-    (q : τ) (w : List α) :
-    (reindexDFA M e).evalFrom q w = e (M.evalFrom (e.symm q) w) := by
-  induction w generalizing q with
-  | nil => simp [DFA.evalFrom_nil]
-  | cons a w ih =>
-    simp only [DFA.evalFrom_cons]
-    change (reindexDFA M e).evalFrom (e (M.step (e.symm q) a)) w = _
-    rw [ih, e.symm_apply_apply]
-
 theorem forallSepDist_le_of_forallSeparates {α : Type*} {σ : Type*} [Fintype σ] {M : DFA α σ}
     {x y : List α} (h : ForallSeparates M x y) : forallSepDist x y ≤ Fintype.card σ := by
-  let e : σ ≃ Fin (Fintype.card σ) := (Fintype.equivFin σ)
-  refine Nat.sInf_le ⟨Fin (Fintype.card σ), inferInstance, reindexDFA M e, Fintype.card_fin _, ?_⟩
+  let e : σ ≃ Fin (Fintype.card σ) := Fintype.equivFin σ
+  refine Nat.sInf_le ⟨Fin (Fintype.card σ), inferInstance, DFA.reindex e M, Fintype.card_fin _, ?_⟩
   intro q heq
-  rw [evalFrom_reindexDFA, evalFrom_reindexDFA] at heq
+  rw [DFA.evalFrom_reindex, DFA.evalFrom_reindex] at heq
   exact h (e.symm q) (e.injective heq)
-
-private theorem forallSepDist_map_le {α β : Type*} (f : α → β) {x y : List α}
-    (hsep : ∃ (σ : Type) (_ : Fintype σ) (M : DFA β σ),
-      ForallSeparates M (x.map f) (y.map f)) :
-    forallSepDist x y ≤ forallSepDist (x.map f) (y.map f) := by
-  rcases hsep with ⟨σ₀, inst₀, M₀, hM₀⟩
-  have hne : {m : ℕ | ∃ (σ : Type) (_ : Fintype σ) (M : DFA β σ),
-      Fintype.card σ = m ∧ ForallSeparates M (x.map f) (y.map f)}.Nonempty :=
-    ⟨Fintype.card σ₀, σ₀, inst₀, M₀, rfl, hM₀⟩
-  rcases Nat.sInf_mem hne with ⟨σ, inst, M, hcard, hM⟩
-  conv_rhs => unfold forallSepDist
-  rw [← hcard]
-  exact forallSepDist_le_of_forallSeparates ((forallSeparates_comap_iff f M x y).mpr hM)
 
 theorem maxForallSepDist_le {α : Type*} {n k : ℕ}
     (hk : ∀ x y : List α, x.length = n → y.length = n → x ≠ y → forallSepDist x y ≤ k) :
@@ -456,7 +428,7 @@ end HornerAutomata
 section LinearUpperBound
 
 private theorem exists_prime_nonroot_sub_binaryPoly {s t : List Bool}
-    (hlen : s.length = t.length) (hne : s ≠ t) (hn2 : 2 ≤ s.length) :
+    (hlen : s.length = t.length) (hne : s ≠ t) (hn : 1 ≤ s.length) :
     ∃ p : ℕ, p.Prime ∧ ∃ b : ℕ,
       b < p ∧ p ≤ 2 * s.length ∧
         ¬ (binaryPoly s).eval (b : ℤ) ≡ (binaryPoly t).eval (b : ℤ) [ZMOD (p : ℤ)] := by
@@ -504,22 +476,11 @@ private theorem exists_hornerDFA_existsSeparates_of_ne_aux {s t : List Bool}
       b < m ∧ m ≤ 2 * s.length ∧ ExistsSeparates (hornerDFA b m hm) s t := by
   cases s with
   | nil => exact absurd (List.eq_nil_of_length_eq_zero hlen.symm).symm hne
-  | cons a s' =>
-    cases s' with
-    | nil =>
-      cases t with
-      | nil => cases hlen
-      | cons c t' =>
-        have ht' : t' = [] := List.length_eq_zero_iff.mp (by simpa using hlen.symm)
-        subst ht'
-        refine ⟨2, by decide, 1, by decide, le_rfl, ?_⟩
-        rw [hornerDFA_existsSeparates_iff 1 2 (by decide) (by rfl : [a].length = [c].length)]
-        cases a <;> cases c <;> simp_all [binaryPoly_singleton, Int.ModEq]
-    | cons _ _ =>
-      obtain ⟨p, hp, b, hbp, hp2n, hnmod⟩ :=
-        exists_prime_nonroot_sub_binaryPoly hlen hne (by simp)
-      exact ⟨p, hp.pos, b, hbp, hp2n,
-        (hornerDFA_existsSeparates_iff b p hp.pos hlen).mpr hnmod⟩
+  | cons _ _ =>
+    obtain ⟨p, hp, b, hbp, hp2n, hnmod⟩ :=
+      exists_prime_nonroot_sub_binaryPoly hlen hne (by simp)
+    exact ⟨p, hp.pos, b, hbp, hp2n,
+      (hornerDFA_existsSeparates_iff b p hp.pos hlen).mpr hnmod⟩
 
 private theorem exists_hornerDFA_existsSeparates_of_length_ne {s t : List Bool}
     (hlen : s.length ≠ t.length) :
@@ -721,9 +682,16 @@ theorem forallSepDist_spec {α : Type*} {x y : List α} (hne : x ≠ y) :
       exact ⟨Fintype.card σ, σ, inst, M, rfl, hM⟩
   obtain ⟨σ, inst, M, hcard, hM⟩ := Nat.sInf_mem hne_set
   let e : σ ≃ Fin (forallSepDist x y) := (Fintype.equivFin σ).trans (finCongr hcard)
-  refine ⟨reindexDFA M e, fun q heq ↦ ?_⟩
-  rw [evalFrom_reindexDFA, evalFrom_reindexDFA] at heq
+  refine ⟨DFA.reindex e M, fun q heq ↦ ?_⟩
+  rw [DFA.evalFrom_reindex, DFA.evalFrom_reindex] at heq
   exact hM (e.symm q) (e.injective heq)
+
+private theorem forallSepDist_map_le {α β : Type*} (f : α → β) {x y : List α}
+    (hne : x.map f ≠ y.map f) :
+    forallSepDist x y ≤ forallSepDist (x.map f) (y.map f) := by
+  obtain ⟨M, hM⟩ := forallSepDist_spec hne
+  exact (forallSepDist_le_of_forallSeparates ((forallSeparates_comap_iff f M x y).mpr hM)).trans_eq
+    (Fintype.card_fin _)
 
 theorem two_le_forallSepDist {α : Type*} {x y : List α} (hne : x ≠ y) :
     2 ≤ forallSepDist x y := by
@@ -737,12 +705,10 @@ theorem forallSepDist_le_hornerSepDist {α : Type*} {x y : List α}
   · subst hne; simp
   · obtain ⟨f, hmap_ne⟩ := exists_bool_proj_ne hlen hne
     have hmap_len : (x.map f).length = (y.map f).length := by simp [hlen]
-    obtain ⟨m, hm, b, _, _, hsep⟩ := ((horner_separation_tfae hmap_len).out 1 3).mp hmap_ne
-    have hle_map := forallSepDist_map_le f ⟨Fin m, inferInstance, hornerDFA b m hm, hsep⟩
-    have hle_hd := forallSepDist_le_hornerDist hmap_len
     have hle_hs := hornerDist_le_hornerSepDist hmap_len
     simp only [List.length_map] at hle_hs
-    exact hle_map.trans (hle_hd.trans hle_hs)
+    exact (forallSepDist_map_le f hmap_ne).trans
+      ((forallSepDist_le_hornerDist hmap_len).trans hle_hs)
 
 theorem maxForallSepDist_le_hornerSepDist (α : Type*) (n : ℕ) :
     maxForallSepDist α n ≤ hornerSepDist n :=
@@ -773,16 +739,14 @@ theorem maxForallSepDist_eq_bool (α : Type*) [Nontrivial α] (n : ℕ) :
     (maxForallSepDist_le fun s t hs ht hst ↦ ?_)
   · obtain ⟨f, hmap_ne⟩ := exists_bool_proj_ne (hx.trans hy.symm) hxy
     have hmap_len : (x.map f).length = (y.map f).length := by simp [hx, hy]
-    obtain ⟨σ, inst, M, _, hM⟩ := exists_forallSep_of_length_eq_ne hmap_len hmap_ne
-    exact (forallSepDist_map_le f ⟨σ, inst, M, hM⟩).trans
+    exact (forallSepDist_map_le f hmap_ne).trans
       (by simpa [hx] using forallSepDist_le_maxForallSepDist hmap_len)
   · let g : Bool → α := fun b ↦ if b then a₁ else a₀
     have hg_inj : Function.Injective g := fun b₁ b₂ hb ↦ by
       cases b₁ <;> cases b₂ <;> simp_all [g, ha.symm]
     have hmap_ne : s.map g ≠ t.map g := fun heq ↦ hst (List.map_injective_iff.mpr hg_inj heq)
     have hmap_len : (s.map g).length = (t.map g).length := by simp [hs, ht]
-    obtain ⟨σ, inst, M, _, hM⟩ := exists_forallSep_of_length_eq_ne hmap_len hmap_ne
-    exact (forallSepDist_map_le g ⟨σ, inst, M, hM⟩).trans
+    exact (forallSepDist_map_le g hmap_ne).trans
       (by simpa [hs] using forallSepDist_le_maxForallSepDist hmap_len)
 
 end AlphabetIndependence
