@@ -48,8 +48,11 @@ puts the problem in `Σ₂TIME((n + 1) ^ (N N₁ y))`
 `c y / (x + y)` with `c = p / q`, which is below `y / x` by a fixed amount as long as
 `y / x ≥ 1 / c` and `c ^ 2 < c + 1`.
 
-This is the induction of [Fortnow, Lipton, van Melkebeek and Viglas]
-[FortnowLiptonVanMelkebeekViglas2005], for multitape machines.
+This is the induction of Fortnow and van Melkebeek, as in [van Melkebeek, Lemma 4.1]
+[VanMelkebeek2007]: the exponents `α` of its recurrence `α' = c α / (1 + α)` are the ratios `y / x`
+here. The survey states it for machines with random access, subpolynomial space and the weaker
+hypothesis that nondeterministic linear time is in co-nondeterministic time `n ^ c`; here the
+machines are multitape machines, the space is polynomial, and the hypothesis is deterministic.
 
 ## Main results
 
@@ -57,8 +60,8 @@ This is the induction of [Fortnow, Lipton, van Melkebeek and Viglas]
 
 ## References
 
-* [L. Fortnow, R. Lipton, D. van Melkebeek, A. Viglas, *Time-Space Lower Bounds for
-  Satisfiability*][FortnowLiptonVanMelkebeekViglas2005]
+* [D. van Melkebeek, *A Survey of Lower Bounds for Satisfiability and Related Problems*]
+  [VanMelkebeek2007]
 -/
 
 public section
@@ -978,9 +981,9 @@ private theorem exists_ratio_step {p q x y K N₁ y' : ℕ} (hq : 0 < q) (hqp : 
 `p ^ 2 < p q + q ^ 2`. There are exponents `x` and `y` with `y / x < q / p`, depending only on `p`
 and `q`, such that if nondeterministic linear time is in deterministic time `t'` with
 `t' m = O(m ^ (p / q))`, then every problem decided in time `(n + 1) ^ (N x)` and space
-`(n + 1) ^ N`, for `N > 0`, is in nondeterministic time `(n + 1) ^ (N y)`. This is the induction in
-the time–space lower bound for satisfiability of [Fortnow, Lipton, van Melkebeek and
-Viglas][FortnowLiptonVanMelkebeekViglas2005]. -/
+`(n + 1) ^ N`, for `N > 0`, is in nondeterministic time `(n + 1) ^ (N y)`. This is Fortnow and
+van Melkebeek's induction ([van Melkebeek, Lemma 4.1][VanMelkebeek2007]) for multitape machines,
+with a deterministic hypothesis. -/
 theorem exists_TISP_succ_pow_subset_NTIME_succ_pow {p q : ℕ} (hq : 0 < q) (hqp : q ≤ p)
     (hgap : p ^ 2 < p * q + q ^ 2) :
     ∃ x y : ℕ, 0 < x ∧ 0 < y ∧ y * p < x * q ∧
