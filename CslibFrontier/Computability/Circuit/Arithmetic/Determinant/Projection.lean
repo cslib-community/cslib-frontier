@@ -133,6 +133,15 @@ def IsSubstABP (k : ℕ) (P : MvPolynomial σ K) : Prop :=
     IsSubstMatrix N ∧ (∀ i j, j ≤ i → N i j = 0) ∧
       q = Pi.single 0 1 + q ᵥ* N ∧ q (Fin.last (k + 1)) = P
 
+/-- Unfolding characterization of `IsSubstABP`. -/
+theorem isSubstABP_iff {k : ℕ} {P : MvPolynomial σ K} :
+    IsSubstABP k P ↔
+      ∃ (N : Matrix (Fin (k + 2)) (Fin (k + 2)) (MvPolynomial σ K))
+        (q : Fin (k + 2) → MvPolynomial σ K),
+        IsSubstMatrix N ∧ (∀ i j, j ≤ i → N i j = 0) ∧
+          q = Pi.single 0 1 + q ᵥ* N ∧ q (Fin.last (k + 1)) = P := by
+  rfl
+
 namespace IsSubstABP
 
 private theorem pathSum_zero {R : Type*} [CommRing R] {k : ℕ}

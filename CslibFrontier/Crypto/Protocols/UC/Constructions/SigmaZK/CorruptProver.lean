@@ -498,36 +498,28 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       (dummyAdversary 2 (RoutedNetQ 2 (ZKInput X W) (SigmaZKFullNetQ X T E Z))
         (RoutedNetR (ZKOutput X) (SigmaZKFullNetR X T E Z)))
       (sigmaZKSim cfg simComp) ({0} : Finset (Fin 2)) Env κ z ≤ α κ := by
-  have hreal := exec_real_eq_runWith cfg ({0} : Finset (Fin 2)) Env κ z
-  have hideal := exec_ideal_eq_runWith cfg simComp ({0} : Finset (Fin 2)) Env κ z
-  have hmidR := runWith_midC0_real cfg κ (Env κ z)
-  have hmidI := runWith_midC0_ideal cfg (simComp := simComp) κ (Env κ z)
   have hiub : ProbOracleComp.IdenticalUntilBad
       (OracleComp.withBadFlag (midC0FlagStep cfg κ false))
       (OracleComp.withBadFlag (midC0FlagStep cfg κ true)) OracleComp.FlagBad := by
     apply ProbOracleComp.identicalUntilBad_withBadFlag
     intro q s a s'
-    rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | _))
-    · fin_cases i
-      · rfl
-      · cases inp with
-        | prove _ _ => rfl
-        | query => cases s with
-          | done _ ox _ _ => cases ox with
-            | none => rfl
-            | some x =>
-              classical
-              by_cases hex : ∃ w, cfg.rel w x <;> simp [midC0FlagStep, hex]
-          | idle | pending _ | opened _ _ _ _ _ => rfl
-    · rfl
-    · cases oq with
-      | initChallenge | readCommit | readResp | deliverResp _ => rfl
-      | deliverCommit _ _ => cases s <;> rfl
-    · rfl
+    rcases q with ⟨i, inp⟩ | _ | oq | _ <;> try rfl
+    · fin_cases i <;> try rfl
+      cases inp <;> try rfl
+      cases s with
+      | done _ ox _ _ =>
+        cases ox with
+        | none => rfl
+        | some x =>
+          classical
+          by_cases hex : ∃ w, cfg.rel w x <;> simp [midC0FlagStep, hex]
+      | _ => rfl
+    · cases oq <;> try rfl
+      cases s <;> rfl
   have hbad : (ProbOracleComp.runWith (OracleComp.withBadFlag (midC0FlagStep cfg κ false))
       (Env κ z) (.idle, false)).toOuterMeasure {x | OracleComp.FlagBad x.2} ≤ (α κ : ℝ≥0∞) := by
     have h := oneShotBad_aux (step := midC0FlagStep cfg κ false) (good := goodC0 cfg κ)
-      (armed := armedC0) (ε := (α κ : ℝ≥0∞)) (hstep := ?_) (Env κ z) .idle false (fun _ => trivial)
+      (armed := armedC0) (ε := (α κ : ℝ≥0∞)) ?_ (Env κ z) .idle false (fun _ => trivial)
     · simpa [armedC0] using h
     · intro q s hs
       have hstay : ∀ {r} {P : Prop}, midC0FlagStep cfg κ false q s = PMF.pure (r, (s, false)) →
@@ -537,86 +529,61 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
         fun h => Or.inl (h ▸ pureSafeStep hs id)
       rcases q with ⟨i, inp⟩ | (⟨_, _⟩ | (oq | rq))
       · fin_cases i
-        · exact hstay (by simp only [Fin.zero_eta, Fin.isValue, midC0FlagStep, midC0Step,
-            Fin.reduceEq, ↓reduceIte, PMF.pure_map]; rfl)
+        · exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
         · cases inp with
-          | prove _ _ =>
-            exact hstay (by simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, midC0Step,
-              ↓reduceIte, PMF.pure_map]; rfl)
+          | prove _ _ => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
           | query =>
             cases s with
-            | idle | pending _ | opened _ _ _ _ _ =>
-              exact hstay (by simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, midC0Step,
-                ↓reduceIte, PMF.pure_map]; rfl)
             | done _ ox _ _ =>
               cases ox with
-              | none =>
-                exact hstay (by simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, midC0Step,
-                  ↓reduceIte, PMF.pure_map]; rfl)
+              | none => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
               | some x =>
                 have hex : ∃ w, cfg.rel w x := hs
-                exact hstay (by simp only [Fin.mk_one, Fin.isValue, midC0FlagStep, hex,
-                  not_true_eq_false, decide_false]; rfl)
+                exact hstay (r := some (.verified x)) (by simp [midC0FlagStep, hex])
+            | _ => exact hstay (r := none) (by simp [midC0FlagStep, midC0Step, PMF.pure_map])
       · exact hstay (PMF.pure_map _ _)
       · cases oq with
         | initChallenge =>
           cases s with
           | idle =>
-            left; simp only [midC0FlagStep, midC0Step, PMF.pure_map]
+            left
+            simp only [midC0FlagStep, midC0Step, PMF.pure_map]
             exact pureSafeStep trivial fun _ => rfl
-          | pending _ | opened _ _ _ _ _ | done _ _ _ _ => exact hstay (PMF.pure_map _ _)
+          | _ => exact hstay (PMF.pure_map _ _)
         | readCommit | readResp => exact hstay (PMF.pure_map _ _)
         | deliverCommit x t =>
           cases s with
           | pending recDel =>
             right
             refine ⟨rfl, ?_, ?_⟩
-            · rintro ⟨a, ⟨s', b⟩⟩ hy hb
+            · intro y hy hb
               simp only [midC0FlagStep, PMF.mem_support_map_iff] at hy
-              rcases hy with ⟨e, _, heq⟩
-              injection heq with _ h2; injection h2 with hs' hb'
-              subst hs'; subst hb
-              refine ⟨?_, rfl⟩
-              simp only [decide_eq_false_iff_not, not_and] at hb'
-              by_cases hex : ∃ w, cfg.rel w x
-              · exact Or.inl hex
-              · exact Or.inr (hb' hex)
+              rcases hy with ⟨e, _, rfl⟩
+              simp only [decide_eq_false_iff_not, not_and] at hb
+              exact ⟨or_iff_not_imp_left.mpr hb, rfl⟩
             · simp only [midC0FlagStep, PMF.toOuterMeasure_map_apply]
-              let S : Set E := {e | (¬ ∃ w, cfg.rel w x) ∧ ∃ z, (cfg.proto κ).Accepts x t e z}
-              have hpre : (fun e : E =>
-                  ((.inr (.inl .ack) :
-                      ExecSpec W X T E Z (.inr (.inr (.inl (.deliverCommit x t))))),
-                   (MidC0State.opened e x t recDel false,
-                    (Classical.propDecidable
-                      ((¬ ∃ w, cfg.rel w x) ∧ ∃ z, (cfg.proto κ).Accepts x t e z)).decide))) ⁻¹'
-                  {y | OracleComp.FlagBad y.2} = S := by
-                ext e; simp [S, OracleComp.FlagBad]
-              rw [hpre]
-              apply toOuterMeasure_subsingleton_le (cfg.sampleChallenge κ).eval _ hatom
+              refine toOuterMeasure_subsingleton_le (cfg.sampleChallenge κ).eval ?_ hatom
               intro e₁ he₁ e₂ he₂
+              simp only [Set.mem_preimage, Set.mem_ofPred_eq, OracleComp.FlagBad,
+                decide_eq_true_eq] at he₁ he₂
               by_contra hne
-              obtain ⟨extract, hss⟩ := hsound
-              obtain ⟨z₁, hz₁⟩ := he₁.2
-              obtain ⟨z₂, hz₂⟩ := he₂.2
-              exact he₁.1 (hss.exists_witness hne hz₁ hz₂)
-          | idle | opened _ _ _ _ _ | done _ _ _ _ => exact hstay (PMF.pure_map _ _)
+              obtain ⟨_, hss⟩ := hsound
+              exact he₁.1 (hss.exists_witness hne he₁.2.choose_spec he₂.2.choose_spec)
+          | _ => exact hstay (PMF.pure_map _ _)
         | deliverResp z =>
           cases s with
-          | idle | pending _ | done _ _ _ _ => exact hstay (PMF.pure_map _ _)
           | opened e x t recDel opDel =>
             left
             simp only [midC0FlagStep, midC0Step, PMF.pure_map]
             refine pureSafeStep ?_ fun h => (Bool.false_ne_true h).elim
-            by_cases hvf : (cfg.proto κ).verify x t e z = true
-            · simp only [hvf, ↓reduceIte, goodC0]
-              exact hs.elim id fun hno => (hno ⟨z, hvf⟩).elim
-            · simp [hvf, goodC0]
+            split_ifs with hvf
+            · exact hs.elim id fun hno => (hno ⟨z, hvf⟩).elim
+            · trivial
+          | _ => exact hstay (PMF.pure_map _ _)
       · left
         obtain ⟨hg, ha⟩ := midC0StepRouted_preserves cfg κ rq s hs
         simp only [midC0FlagStep, midC0Step, PMF.pure_map]
         exact pureSafeStep hg (by rw [ha]; exact id)
-  have hcloseFlag := hiub.closeTo_run (Env κ z) (.idle, false) |>.mono hbad
-  have hcloseFst := hcloseFlag.map Prod.fst
   have hmarg (isIdeal : Bool) :
       (ProbOracleComp.runWith (OracleComp.withBadFlag (midC0FlagStep cfg κ isIdeal))
         (Env κ z) (.idle, false)).map Prod.fst =
@@ -625,10 +592,10 @@ theorem advantage_sigmaZK_C0 [DecidableRel cfg.rel] [DecidableEq X] [DecidableEq
       (midC0Step cfg κ isIdeal) (midC0FlagStep_map_fst cfg κ isIdeal) (Env κ z) .idle false
     simpa [PMF.map_comp, Function.comp_def] using congrArg (PMF.map Prod.fst) this
   unfold advantage
-  rw [← Game.closeTo_iff_advantage_le]
-  simp only [Finset.mem_singleton, decide_true] at hideal
-  rw [hreal, hideal, ← hmidR, ← hmidI, ← hmarg false, ← hmarg true]
-  exact hcloseFst
+  rw [← Game.closeTo_iff_advantage_le, exec_real_eq_runWith, exec_ideal_eq_runWith]
+  simp only [Finset.mem_singleton, decide_true]
+  rw [← runWith_midC0_real cfg κ, ← runWith_midC0_ideal cfg κ, ← hmarg false, ← hmarg true]
+  exact ((hiub.closeTo_run (Env κ z) (.idle, false)).mono hbad).map Prod.fst
 
 end
 

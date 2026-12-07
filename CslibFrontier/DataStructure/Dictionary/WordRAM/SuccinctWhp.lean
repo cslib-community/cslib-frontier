@@ -474,11 +474,6 @@ private theorem not_readsWidth_loadVecUpTo {m : ℕ} (reg : Fin m → Fin rWhp) 
     simp only [loadVecUpTo, Code.ReadsWidth, Op.ReadsWidth, or_false]
     exact ih (by omega)
 
-private theorem not_readsWidth_resampleCode (w w₀ c_tab d b_char M_out : ℕ) :
-    ¬(BitPackedDoubleTabulation.resampleCode w w₀ c_tab d b_char M_out).ReadsWidth := by
-  simp [BitPackedDoubleTabulation.resampleCode, Tabulation.randFillLoop, Tabulation.randFillBody,
-    Code.readsWidth_rename, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin]
-
 private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
     ¬(initSetupCode c U V w n_max).ReadsWidth := by
   unfold initSetupCode
@@ -490,7 +485,8 @@ private theorem not_readsWidth_initSetupCode (c U V w n_max : ℕ) :
       (by decide)
     simp [initLargeCode, setResampleBaseCode, resampleBktCode, resampleFpCode,
       loadCoreParamsCode, initFastCode, Code.ReadsWidth, Code.readsWidth_rename,
-      Op.ReadsWidth, Op.exactBin, not_readsWidth_resampleCode, hload, hfast]
+      Op.ReadsWidth, Op.exactBin, BitPackedDoubleTabulation.not_readsWidth_resampleCode, hload,
+      hfast]
 
 private theorem not_readsWidth_opCode (c U V w n_max : ℕ) :
     ¬(opCode c U V w n_max).ReadsWidth := by
@@ -951,7 +947,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     have hsp : whpSpace c U V w n_max = largeSpaceWhp c U V w n_max := ite_eq_right hsm
     have henv : WhpLargeEnv c U V w n_max w base := ⟨hc, hw, rfl, hth, hnU, hU, hV, hfit⟩
-    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU
+    have hw0_le : w0Whp U ≤ w := w0Whp_le_w hw hU.le
     have hlog_w := log_n_max_lt_w hth hnU hU
     have hlog_ge := log_ge_mul_ell hth
     have hell := Dynamic.one_le_logLogFactor n_max
@@ -1437,9 +1433,8 @@ theorem initTime_impl_le {c U V w n_max base : ℕ}
   · omega
   · have hth : whpThreshold c ≤ n_max := Nat.le_of_not_lt hsm
     obtain ⟨htb1, htb2, htb3, _, _, _⟩ := sublinear_table_bits_le hth
-    have hM_le : numBucketsWhp n_max ≤ n_max := by
-      have hL12 : 1 ≤ (slabScale n_max) ^ 12 := Nat.one_le_pow 12 _ (slabScale_pos n_max)
-      exact (Nat.le_mul_of_pos_right _ hL12).trans (numBucketsWhp_mul_scale_pow12_le hth)
+    have hM_le : numBucketsWhp n_max ≤ n_max :=
+      numBucketsWhp_le ((whpThreshold_pos c).trans_le hth)
     have hps_le : poolSizeWhp n_max ≤ n_max := Nat.sub_le _ _
     have htw : BitPackedDoubleTabulation.topWords w (cTabWhp c) (dTabWhp c) (bCharWhp n_max) ≤
         n_max + 2 :=

@@ -21,10 +21,17 @@ threat model becomes required, revisit authenticated provenance and reader verif
 rather than treating a server-side ledger as protection against a compromised writer.
 
 Incremental publication preserves this contract: the probe is an authenticated hint, and the
-commit checks the complete mapping/inventory and SHA-256 of every omitted retained object
-while holding the publication/GC lock. A missing object fails the commit before mapping
-installation. The probe creates no reservation, durable digest commitment or authorization to
-skip validation. Its response is not proof that an archive will remain available.
+commit checks the complete mapping/inventory and verifies every omitted retained object while
+holding the publication/GC lock. A missing object fails the commit before mapping installation.
+The probe creates no reservation, durable digest commitment or authorization to skip validation.
+Its response is not proof that an archive will remain available. To avoid re-hashing unchanged
+immutable public files on every probe and commit, the server keeps a volatile in-memory SHA-256
+cache keyed by each object's full `syscall.Stat_t` metadata `(Dev, Ino, Size, Mtim, Ctim, Mode,
+Uid, Gid)` after `Lstat` and `safeFile` checks, bounded by the live public store and evicted on
+GC or deletion. This catches file removal, replacement (new inode), truncation, `chmod`/`chown`,
+symlink substitution and normal writes because those metadata fields change; silent underlying
+storage bitrot that alters file bytes without changing filesystem metadata is detected only on a
+cache miss (for example, on cold start after a server restart).
 
 ## If a publisher, origin or restored output is compromised
 

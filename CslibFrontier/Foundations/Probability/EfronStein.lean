@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.Finset.Expect
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Data.Finset.Variance
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -146,16 +147,6 @@ theorem expect_sq_sub_expect_le_sum_expect_sq_sub_update {n : ℕ} {Y : Type u} 
     calc _ ≤ ∑ i : Fin n, 𝔼 q, (g q - 𝔼 b, g (q.1, update q.2 i b)) ^ 2 +
           𝔼 p, (f p - 𝔼 b, f (p.1, update p.2 0 b)) ^ 2 := add_le_add (ih g) hhead
       _ = _ := by rw [add_comm]; simp only [htail]
-
-private theorem expect_expect_sq_sub_eq {R : Type*} [Fintype R] [Nonempty R] (f : R → ℝ) :
-    (𝔼 x, 𝔼 y, (f x - f y) ^ 2) = 2 * (𝔼 x, (f x - 𝔼 y, f y) ^ 2) := by
-  have h (y : R) : (𝔼 x, (f x - f y) ^ 2) =
-      (𝔼 x, (f x - 𝔼 z, f z) ^ 2) + (f y - 𝔼 z, f z) ^ 2 := by
-    rw [expect_sub_sq_eq f]
-    ring
-  rw [expect_comm]
-  simp only [h, expect_add_distrib, Fintype.expect_const]
-  ring
 
 /-- The mean square distance between independent uniform tuples is bounded by the sum of
 the mean square distances for resampling one coordinate at a time. -/

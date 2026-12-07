@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -322,19 +323,6 @@ private theorem symm_eq_of_bid_eq {ι : Type*} {M : Mechanism ι}
   have h := hSym (Equiv.swap i j) b i hb
   simpa only [hcomp, Equiv.swap_apply_left] using h
 
-/-- Number of indices in `Fin n` with value strictly below `k ≤ n`. -/
-private theorem card_filter_val_lt {n k : ℕ} (hkn : k ≤ n) :
-    (univ.filter fun i : Fin n => i.val < k).card = k := by
-  have heq : (univ.filter fun i : Fin n => i.val < k) =
-      (Finset.range k).attach.image
-        fun x => ⟨x.val, lt_of_lt_of_le (Finset.mem_range.1 x.property) hkn⟩ := by
-    ext i
-    simp only [mem_filter, mem_univ, true_and, mem_image, mem_attach, Subtype.exists]
-    exact ⟨fun hi => ⟨i.val, Finset.mem_range.2 hi, Fin.ext rfl⟩,
-      fun ⟨_, hx, h⟩ => h ▸ Finset.mem_range.1 hx⟩
-  rw [heq, Finset.card_image_of_injective _ fun _ _ hab => Subtype.ext (congrArg Fin.val hab),
-    Finset.card_attach, Finset.card_range]
-
 /-- Inductive dichotomy for symmetric deterministic DSIC, IR mechanisms on `twoValProfile n k h`:
 for any `m ≤ n` and `1 ≤ h`, either at some stage `k < m` every `1`-bidder loses and total profit
 is at most `k`, or at stage `m` every bidder pays at most `1` and total profit is at most `n`. -/
@@ -377,7 +365,7 @@ private theorem symmetric_twoVal_dichotomy {n m : ℕ} (hmn : m ≤ n) {h : ℝ}
                   Finset.sum_le_sum fun i _ => hbound i
               _ = ((univ.filter fun i : Fin n => i.val < k).card : ℝ) := by
                   simp only [Finset.sum_boole]
-              _ = (k : ℝ) := by rw [card_filter_val_lt hkn.le]
+              _ = (k : ℝ) := by rw [Fin.card_filter_val_lt_of_le hkn.le]
           · right
             have hpay_ik : M.payment (twoValProfile n (k + 1) h) ik ≤ 1 := by
               rw [← twoValProfile_update_succ n hkn h, ← hbik]
@@ -418,7 +406,7 @@ private theorem mul_le_singlePriceProfitOn_twoVal {n m r : ℕ} (hrm : r ≤ m) 
     {h : ℝ} (hh : 1 ≤ h) :
     (m : ℝ) * h ≤ singlePriceProfitOn r (univ : Finset (Fin n)) (twoValProfile n m h) := by
   let W : Finset (Fin n) := univ.filter fun i => i.val < m
-  have hWcard : W.card = m := card_filter_val_lt hmn
+  have hWcard : W.card = m := Fin.card_filter_val_lt_of_le hmn
   have hle := mul_card_le_singlePriceProfitOn (m := r) (s := univ) (W := W)
     (b := twoValProfile n m h) (p := h)
     (fun i _ => twoValProfile_nonneg n m hh i) (subset_univ _) (hWcard ▸ hrm)

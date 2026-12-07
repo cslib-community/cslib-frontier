@@ -239,14 +239,21 @@ theorem formulaSize_le_of_andreevBlock_nonempty {h : BooleanFunction b}
 
 /-! ### Andreev's reduction and explicit formula lower bound -/
 
-/-- **Andreev's reduction theorem**: for every `b`-bit Boolean function `h`, `1 ≤ b`, `1 ≤ r ≤ m`,
-and `2 * b ≤ 2 ^ r`, the formula size of `andreev b m` satisfies
-`(L(h) - 2 * b * r) ^ 2 * m ^ 3 ≤ 4 * L(andreev b m) ^ 2 * r ^ 3`
-[Andreev1987], [Jukna, Theorem 6.14][Jukna2012]. -/
-theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
-    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) :
-    (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 ≤
-      4 * formulaSize (andreev b m) ^ 2 * r ^ 3 := by
+/-- **Generic Andreev reduction from dense-subset formula shrinkage**: given a `b`-bit function `h`,
+`1 ≤ b`, `1 ≤ r ≤ m`, `2 * b ≤ 2 ^ r`, and a shrinkage guarantee on every half-dense subset
+`A ⊆ ρ₀.extensions (b * r)` of `ρ₀ = andreevFixTable b m h` producing a restriction `ρ ∈ A` with
+`(a * L((andreev b m)↾ρ) - d) ^ p * |ρ₀.free| ^ q ≤ c * L((andreev b m)↾ρ₀) ^ p * (b * r) ^ q`,
+the same inequality transfers to `(a * L(h) - d) ^ p * m ^ q ≤ c * L(andreev b m) ^ p * r ^ q`. -/
+theorem formulaSize_sub_pow_mul_pow_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
+    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) (a c d p q : ℕ)
+    (hshrink : ∀ {A : Finset (PartialAssignment (Fin (2 ^ b + b * m)))},
+      1 ≤ b * r → b * r ≤ #(andreevFixTable b m h).free →
+      A ⊆ (andreevFixTable b m h).extensions (b * r) →
+      #((andreevFixTable b m h).extensions (b * r)) ≤ 2 * #A →
+      ∃ ρ ∈ A,
+        (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p * (#(andreevFixTable b m h).free) ^ q ≤
+          c * formulaSize (andreev b m ∘ (andreevFixTable b m h).fill) ^ p * (b * r) ^ q) :
+    (a * formulaSize h - d) ^ p * m ^ q ≤ c * formulaSize (andreev b m) ^ p * r ^ q := by
   set ρ₀ := andreevFixTable b m h
   set k := b * r
   have hk1 : 1 ≤ k := Nat.mul_pos hb hr1
@@ -256,27 +263,39 @@ theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb 
   have hAcard : #(ρ₀.extensions k) ≤ 2 * #A :=
     PartialAssignment.card_extensions_le_two_mul_card_filter_forall_nonempty ρ₀ hb hfree₀
       (andreevBlock_subset_free_andreevFixTable b m h) (card_andreevBlock b m) hbr
-  obtain ⟨ρ, hρA, hshrink⟩ := exists_mem_formulaSize_sub_sq_le (andreev b m) ρ₀ hk1 hk
-    (filter_subset _ _) hAcard
+  obtain ⟨ρ, hρA, hρ_bound⟩ := hshrink hk1 hk (filter_subset _ _) hAcard
   obtain ⟨hρ_ext, hblocks⟩ := mem_filter.1 hρA
   have hproj : formulaSize h ≤ formulaSize (andreev b m ∘ ρ.fill) :=
     formulaSize_le_of_andreevBlock_nonempty (PartialAssignment.mem_extensions.1 hρ_ext).1 hblocks
   have hle₀ : formulaSize (andreev b m ∘ ρ₀.fill) ≤ formulaSize (andreev b m) :=
     formulaSize_comp_fill_le (andreev b m) ρ₀
   have hsub_le :
-      (formulaSize h - 2 * b * r) ^ 2 ≤ (formulaSize (andreev b m ∘ ρ.fill) - 2 * k) ^ 2 :=
-    mul_assoc 2 b r ▸ Nat.pow_le_pow_left (Nat.sub_le_sub_right hproj (2 * k)) 2
-  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hb 3)
-  calc (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 * b ^ 3
-      = (formulaSize h - 2 * b * r) ^ 2 * (#ρ₀.free) ^ 3 := by
-          rw [hfree₀]
-          ring
-    _ ≤ (formulaSize (andreev b m ∘ ρ.fill) - 2 * k) ^ 2 * (#ρ₀.free) ^ 3 := by gcongr
-    _ ≤ 4 * formulaSize (andreev b m ∘ ρ₀.fill) ^ 2 * k ^ 3 := hshrink
-    _ ≤ 4 * formulaSize (andreev b m) ^ 2 * k ^ 3 := by gcongr
-    _ = 4 * formulaSize (andreev b m) ^ 2 * r ^ 3 * b ^ 3 := by
+      (a * formulaSize h - d) ^ p ≤ (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p :=
+    Nat.pow_le_pow_left (Nat.sub_le_sub_right (Nat.mul_le_mul_left a hproj) d) p
+  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hb q)
+  calc (a * formulaSize h - d) ^ p * m ^ q * b ^ q
+      = (a * formulaSize h - d) ^ p * (#ρ₀.free) ^ q := by
+          rw [hfree₀, mul_assoc, ← mul_pow, mul_comm m b]
+    _ ≤ (a * formulaSize (andreev b m ∘ ρ.fill) - d) ^ p * (#ρ₀.free) ^ q := by gcongr
+    _ ≤ c * formulaSize (andreev b m ∘ ρ₀.fill) ^ p * k ^ q := hρ_bound
+    _ ≤ c * formulaSize (andreev b m) ^ p * k ^ q := by gcongr
+    _ = c * formulaSize (andreev b m) ^ p * r ^ q * b ^ q := by
           dsimp only [k]
-          ring
+          rw [mul_pow, mul_comm (b ^ q), ← mul_assoc]
+
+/-- **Andreev's reduction theorem**: for every `b`-bit Boolean function `h`, `1 ≤ b`, `1 ≤ r ≤ m`,
+and `2 * b ≤ 2 ^ r`, the formula size of `andreev b m` satisfies
+`(L(h) - 2 * b * r) ^ 2 * m ^ 3 ≤ 4 * L(andreev b m) ^ 2 * r ^ 3`
+[Andreev1987], [Jukna, Theorem 6.14][Jukna2012]. -/
+theorem formulaSize_sub_sq_mul_pow_three_le_andreev (h : BooleanFunction b) (hb : 1 ≤ b)
+    {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) :
+    (formulaSize h - 2 * b * r) ^ 2 * m ^ 3 ≤
+      4 * formulaSize (andreev b m) ^ 2 * r ^ 3 := by
+  simpa only [one_mul, mul_assoc] using
+    formulaSize_sub_pow_mul_pow_le_andreev h hb hr1 hrm hbr 1 4 (2 * (b * r)) 2 3
+      fun hk1 hk hAsub hAcard => by
+        simpa only [one_mul] using
+          exists_mem_formulaSize_sub_sq_le (andreev b m) (andreevFixTable b m h) hk1 hk hAsub hAcard
 
 /-- Specialization of Andreev's reduction to `r = Nat.log 2 b + 2`, for which `2 * b ≤ 2 ^ r`
 always holds. -/

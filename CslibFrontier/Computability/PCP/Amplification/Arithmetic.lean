@@ -83,7 +83,7 @@ theorem walkLength_eq :
 theorem gain :
     2 ≤ Amplification.gain 840 (Fintype.card SelectedAlphabet)
         (Fintype.card (AffinePlaneFamilyLabel (ZMod 257) 257))
-        walkLength killRate (1 - 9 / (400 * (257 : ℝ) ^ 16)) gap := by
+        walkLength killRate (1 - 3 / (10 * (257 : ℝ) ^ 8)) gap := by
   rw [card_affinePlaneFamilyLabel (ZMod.finEquiv 257).toEquiv.symm, card_alphabet_composeSelected,
     killRate_def, walkLength_def]
   norm_num [Amplification.gain, retention, gap]

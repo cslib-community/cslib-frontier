@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Foundations.Data.BitString.List.LowBits
 public import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
@@ -269,20 +268,20 @@ inductive BinaryControl where
   | emit (word : BitString 8) (index : Fin 8)
   deriving Fintype
 
+private def binaryControlView : BinaryControl →
+    (Fin 8 × BitString 8) ⊕
+      ((BitString 8 × Fin 8 × BitString 8) ⊕ (BitString 8 × Fin 8))
+  | .left index word => .inl (index, word)
+  | .right left index word => .inr (.inl (left, index, word))
+  | .emit word index => .inr (.inr (word, index))
+
+private theorem binaryControlView_injective : Function.Injective binaryControlView := by
+  intro left right h
+  cases left <;> cases right <;> simp_all [binaryControlView]
+
 /-- Constructive numeric encoding of every fixed-width binary-operation control state. -/
-def binaryControlEncoding : BinaryControl ↪ ℕ := by
-  let view : BinaryControl →
-      (Fin 8 × BitString 8) ⊕
-        ((BitString 8 × Fin 8 × BitString 8) ⊕ (BitString 8 × Fin 8))
-    | .left index word => .inl (index, word)
-    | .right left index word => .inr (.inl (left, index, word))
-    | .emit word index => .inr (.inr (word, index))
-  have hview : Function.Injective view := by
-    intro left right h
-    cases left <;> cases right <;> simp_all [view]
-  exact (⟨view, hview⟩ : BinaryControl ↪
-      (Fin 8 × BitString 8) ⊕
-        ((BitString 8 × Fin 8 × BitString 8) ⊕ (BitString 8 × Fin 8))).trans
+def binaryControlEncoding : BinaryControl ↪ ℕ :=
+  (Function.Embedding.mk binaryControlView binaryControlView_injective).trans
     (NativeCompiler.sumStateEncoding
       (NativeCompiler.prodStateEncoding Fin.valEmbedding wordStateEncoding)
       (NativeCompiler.sumStateEncoding
@@ -367,9 +366,6 @@ private theorem step_binaryCfg (f : Byte × Byte → Byte) (input : List Bool)
 
 private abbrev zeroWord : BitString 8 := fun _ => false
 
--- `decide` checks the 256 byte values; its proof term has a deeper reduction spine than the
--- default elaborator limit even though the finite check is small.
-set_option maxRecDepth 2048 in
 private theorem loadedWord_eq (a : Byte) :
     Function.update
       (Function.update
@@ -386,8 +382,9 @@ private theorem loadedWord_eq (a : Byte) :
           5 (a.val.testBit 5))
         6 (a.val.testBit 6))
       7 (a.val.testBit 7) = (BitString.equivFin 8).symm a := by
-  revert a
-  decide
+  funext i
+  rw [BitString.equivFin_symm_apply]
+  fin_cases i <;> simp [Function.update, Nat.testBit_zero]
 
 private theorem readLeft_eight (f : Byte × Byte → Byte) (input : Byte × Byte) :
     (binaryCoreTable f).toTM.step^[8]

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.Linear
 public import Mathlib.Algebra.Order.Floor.Div
 public import Mathlib.Data.Matrix.Mul
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Algebra.GroupWithZero.Units.Fintype
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
@@ -217,12 +218,6 @@ theorem finrank_residualLinear_add_one {ι F : Type*} [Fintype ι] [Field F] [Fi
 
 /-! ### The Griesmer bound -/
 
-private theorem ceilDiv_ceilDiv {d a b : ℕ} (ha : 0 < a) (hb : 0 < b) :
-    (d ⌈/⌉ a) ⌈/⌉ b = d ⌈/⌉ (a * b) := by
-  refine eq_of_forall_ge_iff fun c => ?_
-  rw [ceilDiv_le_iff_le_mul hb, ceilDiv_le_iff_le_mul ha,
-    ceilDiv_le_iff_le_mul (Nat.mul_pos ha hb), mul_assoc]
-
 private theorem sum_ceilDiv_pow_le_card_of_finrank {F : Type*} [Field F] [Fintype F]
     [DecidableEq F] :
     ∀ (k : ℕ) {ι : Type*} [Fintype ι] (C : Submodule F (ι → F)),
@@ -265,7 +260,7 @@ private theorem sum_ceilDiv_pow_le_card_of_finrank {F : Type*} [Field F] [Fintyp
     have htower :
         ∑ i ∈ range k, d ⌈/⌉ Fintype.card F ^ (i + 1) =
           ∑ i ∈ range k, (d ⌈/⌉ Fintype.card F) ⌈/⌉ Fintype.card F ^ i :=
-      sum_congr rfl fun i _ => by rw [ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
+      sum_congr rfl fun i _ => by rw [Nat.ceilDiv_ceilDiv hq_pos (pow_pos hq_pos i), pow_succ']
     have hcard_zero := card_zero_subtype_add_hammingNorm c
     rw [sum_range_succ', pow_zero, ceilDiv_one, htower]
     omega

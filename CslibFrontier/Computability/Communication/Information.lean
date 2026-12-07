@@ -546,6 +546,16 @@ like `PublicCoin.internalInfoCost`. -/
 noncomputable def externalInfoCost (π : PublicCoin X Y Z) (μ : PMF (X × Y)) : ℝ≥0∞ :=
   ∑' p, π p * ENNReal.ofReal (Communication.externalInfoCost (p.transcriptLaw μ))
 
+theorem internalInfoCost_eq (π : PublicCoin X Y Z) (μ : PMF (X × Y)) :
+    π.internalInfoCost μ =
+      ∑' p, π p * ENNReal.ofReal (Communication.internalInfoCost (p.transcriptLaw μ)) := by
+  rw [internalInfoCost]
+
+theorem externalInfoCost_eq (π : PublicCoin X Y Z) (μ : PMF (X × Y)) :
+    π.externalInfoCost μ =
+      ∑' p, π p * ENNReal.ofReal (Communication.externalInfoCost (p.transcriptLaw μ)) := by
+  rw [externalInfoCost]
+
 @[simp] theorem internalInfoCost_pure (p : Protocol X Y Z) (μ : PMF (X × Y)) :
     internalInfoCost (PMF.pure p) μ =
       ENNReal.ofReal (Communication.internalInfoCost (p.transcriptLaw μ)) := by
