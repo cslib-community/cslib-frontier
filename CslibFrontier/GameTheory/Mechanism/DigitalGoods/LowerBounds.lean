@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
 import CslibFrontier.Foundations.Data.Fin.CardFilter
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Finset.Sort
@@ -444,8 +445,7 @@ theorem card_le_of_isCompetitive_symmetric {ι : Type*} [Fintype ι] [DecidableE
       hbench.trans (hcompk.trans (mul_le_mul_of_nonneg_left hsum hComp'.1))
     interval_cases k
     · norm_num at hle
-      have : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hcard
-      linarith
+      cast_linarith only [hle, hcard]
     · simpa only [Nat.cast_one, mul_one] using hle
   · have hbench : (2 : ℝ) * h ≤ optimalProfitTwo (twoValProfile n 2 h) := by
       simpa only [Nat.cast_ofNat] using mul_le_singlePriceProfitOn_twoVal le_rfl hcard hh1
@@ -986,9 +986,7 @@ private theorem sum_inv_sq_ge {a b : ℕ} (ha : 1 ≤ a) (hab : a ≤ b) :
     field_simp
     ring
   rw [hdiff]
-  refine one_div_le_one_div_of_le (by positivity) ?_
-  push_cast
-  nlinarith
+  exact one_div_le_one_div_of_le (by positivity) (by cast_nlinarith only [hspos])
 
 /-- Telescoping upper bound `∑_{s ∈ Icc a b} 1 / s³ ≤ 1 / (2 (a - 1) a)` for `2 ≤ a ≤ b`. -/
 private theorem sum_inv_cube_le {a b : ℕ} (ha : 2 ≤ a) (hab : a ≤ b) :
@@ -1007,9 +1005,7 @@ private theorem sum_inv_cube_le {a b : ℕ} (ha : 2 ≤ a) (hab : a ≤ b) :
     have hs2 : 2 ≤ s := ha.trans (mem_Icc.1 hs).1
     have hs_sub : ((s - 1 : ℕ) : ℝ) = (s : ℝ) - 1 := by
       rw [Nat.cast_sub (by omega : 1 ≤ s), Nat.cast_one]
-    have hsm1 : (0 : ℝ) < (s : ℝ) - 1 := by
-      have : (2 : ℝ) ≤ (s : ℝ) := by exact_mod_cast hs2
-      linarith
+    have hsm1 : (0 : ℝ) < (s : ℝ) - 1 := by cast_linarith only [hs2]
     have hspos : (0 : ℝ) < (s : ℝ) := by linarith
     have hsp1 : (0 : ℝ) < (s : ℝ) + 1 := by linarith
     rw [hs_sub]
@@ -1068,7 +1064,7 @@ theorem two_le_of_isCompetitive_two {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hUnit : IsUnitAlloc M.allocation) {β : ℝ}
     (hComp : IsCompetitive optimalProfitTwo (fun b => ∑ i, M.payment b i) β) :
     2 ≤ β := by
-  suffices h : (4 : ℝ) ≤ (2 : ℕ) * β by push_cast at h; linarith
+  suffices h : (4 : ℝ) ≤ (2 : ℕ) * β by cast_linarith only [h]
   refine le_mul_of_equalRevGrid_lower_bound hcard hDSIC hIR hUnit hComp (c := 4)
     fun m N hm hN => ?_
   have hmpos : (0 : ℝ) < m := by exact_mod_cast hm
@@ -1130,9 +1126,9 @@ theorem two_le_of_isCompetitive_two {ι : Type*} [Fintype ι] [DecidableEq ι]
     (by positivity : (0 : ℝ) ≤ 2 * m)
   rw [mul_sub, mul_one_div, mul_one_div] at hsq
   have h1 : 2 - 2 / (m : ℝ) ≤ 2 * (m : ℝ) / ((m + 1 : ℕ) : ℝ) := by
-    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; push_cast; nlinarith
+    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; cast_nlinarith only [hmpos]
   have h2 : 2 * (m : ℝ) / ((m + N + 1 : ℕ) : ℝ) ≤ 2 / (m : ℝ) := by
-    rw [div_le_div_iff₀ (by positivity) hmpos]; push_cast; nlinarith
+    rw [div_le_div_iff₀ (by positivity) hmpos]; cast_nlinarith only [hmpos, hNR]
   rw [hshift, show (4 : ℝ) / m = 2 / m + 2 / m by ring]
   linarith
 
@@ -1156,10 +1152,9 @@ private theorem equalRev_tail_ge {m N k r : ℕ} (hm : 0 < m) (hk : 0 < k) (hr1 
     filter_congr fun a _ => by rw [← hq]; omega
   rw [← Finset.sum_filter, hfilt, sum_equalRevWeight_tail N (q - m) (by rw [← hq] at hr2; omega)]
   have hqpos : (0 : ℝ) < q := by exact_mod_cast hm.trans_le hmq
-  have hkqR : (k : ℝ) * q ≤ r + k := by exact_mod_cast (by omega : k * q ≤ r + k)
   simp only [gridVal, Nat.add_sub_cancel' hmq, one_div_div]
   rw [div_le_div_iff₀ (by positivity) hqpos]
-  nlinarith [(Nat.cast_pos.2 hm : (0 : ℝ) < m)]
+  cast_nlinarith only [show k * q ≤ r + k by omega, hm]
 
 /-- Algebraic identity for the union of "at least 2 of 3 are in `A`" and "all 3 are in `B`" when
 `A ⊆ B` on a product space: with `p = Pr[A]` and `q = Pr[B]`, the probability equals
@@ -1206,7 +1201,7 @@ theorem thirteen_div_six_le_of_isCompetitive_three {ι : Type*} [Fintype ι] [De
     (hUnit : IsUnitAlloc M.allocation) {β : ℝ}
     (hComp : IsCompetitive optimalProfitTwo (fun b => ∑ i, M.payment b i) β) :
     (13 : ℝ) / 6 ≤ β := by
-  suffices h : (13 : ℝ) / 2 ≤ (3 : ℕ) * β by push_cast at h; linarith
+  suffices h : (13 : ℝ) / 2 ≤ (3 : ℕ) * β by cast_linarith only [h]
   refine le_mul_of_equalRevGrid_lower_bound hcard hDSIC hIR hUnit hComp (c := 12)
     fun m N hm hN => ?_
   have hmpos : (0 : ℝ) < m := by exact_mod_cast hm
@@ -1289,7 +1284,7 @@ theorem thirteen_div_six_le_of_isCompetitive_three {ι : Type*} [Fintype ι] [De
       have := equalRev_tail_ge (k := 2) hm (by norm_num) (by omega) hr2
       push_cast at this
       refine le_trans (div_le_div_of_nonneg_left (by positivity) (by positivity) ?_) this
-      simp only [s]; push_cast; linarith
+      simp only [s]; cast_linarith only
     have hq0 : q0 ≤ q := by
       have := equalRev_tail_ge (N := N) (k := 3) (r := r) hm (by norm_num) (by omega) (by omega)
       simpa only [q0, s, Nat.cast_add, Nat.cast_ofNat] using this
@@ -1331,13 +1326,12 @@ theorem thirteen_div_six_le_of_isCompetitive_three {ι : Type*} [Fintype ι] [De
   rw [mul_sub, mul_one_div, mul_one_div] at hsq
   rw [mul_one_div] at hcu
   have h1 : 4 - 6 / (m : ℝ) ≤ 12 * (m : ℝ) / ((3 * m + 4 : ℕ) : ℝ) := by
-    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; push_cast; nlinarith
+    rw [sub_div' hmpos.ne', div_le_div_iff₀ hmpos (by positivity)]; cast_nlinarith only [hmpos]
   have h2 : 12 * (m : ℝ) / ((2 * (m + N) + 3 + 1 : ℕ) : ℝ) ≤ 6 / (m : ℝ) := by
-    rw [div_le_div_iff₀ (by positivity) hmpos]; push_cast; nlinarith
+    rw [div_le_div_iff₀ (by positivity) hmpos]; cast_nlinarith only [hmpos, hNR]
   have h3 : 9 * (m : ℝ) ^ 2 / (2 * ((3 * m + 4 - 1 : ℕ) : ℝ) * ((3 * m + 4 : ℕ) : ℝ)) ≤ 1 / 2 := by
     rw [show 3 * m + 4 - 1 = 3 * m + 3 by omega, div_le_div_iff₀ (by positivity) (by norm_num)]
-    push_cast
-    nlinarith
+    cast_nlinarith only [hmpos]
   rw [show (12 : ℝ) / m = 6 / m + 6 / m by ring]
   linarith
 

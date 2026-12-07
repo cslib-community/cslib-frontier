@@ -417,59 +417,55 @@ private theorem _root_.IsMultiaffine.exists_eq_zero_iff_corners
 
 /-! ### Finite unions of affine half-lines on `[0, 1]` (at most 2 intervals) -/
 
+private noncomputable def affineRightEnd (a b : ℝ) : ℝ :=
+  open Classical in if 0 ≤ b then 1 else a / (a - b)
+
+private noncomputable def affineLeftEnd (a b : ℝ) : ℝ :=
+  open Classical in if 0 ≤ a then 0 else -a / (b - a)
+
+private theorem affineRightEnd_mem_Icc {a b : ℝ} (ha : 0 ≤ a) :
+    0 ≤ affineRightEnd a b ∧ affineRightEnd a b ≤ 1 := by
+  unfold affineRightEnd
+  split_ifs with hb
+  · exact ⟨zero_le_one, le_rfl⟩
+  · exact ⟨div_nonneg ha (by linarith), (div_le_one (by linarith)).mpr (by linarith)⟩
+
+private theorem affineLeftEnd_mem_Icc {a b : ℝ} (hb : 0 ≤ b) :
+    0 ≤ affineLeftEnd a b ∧ affineLeftEnd a b ≤ 1 := by
+  unfold affineLeftEnd
+  split_ifs with ha
+  · exact ⟨le_rfl, zero_le_one⟩
+  · exact ⟨div_nonneg (by linarith) (by linarith),
+      (div_le_one (by linarith)).mpr (by linarith)⟩
+
 /-- Given values `a e = h e 0` and `b e = h e 1` of affine functions `h e w = (1 - w) * a e +
 w * b e` indexed by a finite type `E`, returns a list of **at most 2** nonempty closed subintervals
 of `[0, 1]` whose union equals `{w ∈ [0, 1] | ∃ e : E, 0 ≤ (1 - w) * a e + w * b e}`. -/
 private noncomputable def affineUnionNonneg {E : Type*} [Fintype E] (a b : E → ℝ) :
-    List UnitClosedInterval := by
-  classical
+    List UnitClosedInterval :=
+  open Classical in
   let L : Finset E := Finset.univ.filter fun e => 0 ≤ a e
   let R : Finset E := Finset.univ.filter fun e => 0 ≤ b e
-  let rightEnd (e : E) : ℝ := if 0 ≤ b e then 1 else a e / (a e - b e)
-  let leftEnd (e : E) : ℝ := if 0 ≤ a e then 0 else -a e / (b e - a e)
   let leftInt : List UnitClosedInterval :=
     if hL : L.Nonempty then
-      let hi := L.sup' hL rightEnd
-      have hhi0 : 0 ≤ hi := by
-        obtain ⟨e₀, he₀⟩ := hL
-        have ha₀ : 0 ≤ a e₀ := (Finset.mem_filter.mp he₀).2
-        have hre : 0 ≤ rightEnd e₀ := by
-          dsimp only [rightEnd]
-          split_ifs with hb
-          · exact zero_le_one
-          · exact div_nonneg ha₀ (by linarith)
-        exact hre.trans (Finset.le_sup' rightEnd he₀)
-      have hhi1 : hi ≤ 1 := by
-        refine Finset.sup'_le hL _ fun e he => ?_
-        have ha : 0 ≤ a e := (Finset.mem_filter.mp he).2
-        dsimp only [rightEnd]
-        split_ifs with hb
-        · exact le_rfl
-        · exact (div_le_one (by linarith)).mpr (by linarith)
-      [⟨0, hi, le_rfl, hhi0, hhi1⟩]
+      let hi := L.sup' hL fun e => affineRightEnd (a e) (b e)
+      [⟨0, hi, le_rfl,
+        let ⟨_, he₀⟩ := hL
+        (affineRightEnd_mem_Icc (Finset.mem_filter.mp he₀).2).1.trans
+          (Finset.le_sup' (fun e => affineRightEnd (a e) (b e)) he₀),
+        Finset.sup'_le hL _ fun _ he => (affineRightEnd_mem_Icc (Finset.mem_filter.mp he).2).2⟩]
     else []
   let rightInt : List UnitClosedInterval :=
     if hR : R.Nonempty then
-      let lo := R.inf' hR leftEnd
-      have hlo0 : 0 ≤ lo := by
-        refine Finset.le_inf' hR _ fun e he => ?_
-        have hb : 0 ≤ b e := (Finset.mem_filter.mp he).2
-        dsimp only [leftEnd]
-        split_ifs with ha
-        · exact le_rfl
-        · exact div_nonneg (by linarith) (by linarith)
-      have hlo1 : lo ≤ 1 := by
-        obtain ⟨e₀, he₀⟩ := hR
-        have hb₀ : 0 ≤ b e₀ := (Finset.mem_filter.mp he₀).2
-        have hle : leftEnd e₀ ≤ 1 := by
-          dsimp only [leftEnd]
-          split_ifs with ha
-          · exact zero_le_one
-          · exact (div_le_one (by linarith)).mpr (by linarith)
-        exact (Finset.inf'_le leftEnd he₀).trans hle
-      [⟨lo, 1, hlo0, hlo1, le_rfl⟩]
+      let lo := R.inf' hR fun e => affineLeftEnd (a e) (b e)
+      [⟨lo, 1,
+        Finset.le_inf' hR _ fun _ he => (affineLeftEnd_mem_Icc (Finset.mem_filter.mp he).2).1,
+        let ⟨_, he₀⟩ := hR
+        (Finset.inf'_le (fun e => affineLeftEnd (a e) (b e)) he₀).trans
+          (affineLeftEnd_mem_Icc (Finset.mem_filter.mp he₀).2).2,
+        le_rfl⟩]
     else []
-  exact leftInt ++ rightInt
+  leftInt ++ rightInt
 
 private theorem affineUnionNonneg_length_le {E : Type*} [Fintype E] (a b : E → ℝ) :
     (affineUnionNonneg a b).length ≤ 2 := by
@@ -486,11 +482,11 @@ private theorem mem_affineUnionNonneg_iff {E : Type*} [Fintype E] (a b : E → �
   dsimp only
   set L : Finset E := Finset.univ.filter fun e => 0 ≤ a e
   set R : Finset E := Finset.univ.filter fun e => 0 ≤ b e
-  let rightEnd (e : E) : ℝ := if 0 ≤ b e then 1 else a e / (a e - b e)
-  let leftEnd (e : E) : ℝ := if 0 ≤ a e then 0 else -a e / (b e - a e)
+  let rightEnd (e : E) : ℝ := affineRightEnd (a e) (b e)
+  let leftEnd (e : E) : ℝ := affineLeftEnd (a e) (b e)
   have hright_eval {e : E} (ha : 0 ≤ a e) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
       x ≤ rightEnd e ↔ 0 ≤ (1 - x) * a e + x * b e := by
-    dsimp only [rightEnd]
+    dsimp only [rightEnd, affineRightEnd]
     split_ifs with hb
     · exact ⟨fun _ => by nlinarith, fun _ => hx1⟩
     · have hpos : 0 < a e - b e := by linarith
@@ -498,7 +494,7 @@ private theorem mem_affineUnionNonneg_iff {E : Type*} [Fintype E] (a b : E → �
       constructor <;> intro h <;> nlinarith
   have hleft_eval {e : E} (hb : 0 ≤ b e) {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
       leftEnd e ≤ x ↔ 0 ≤ (1 - x) * a e + x * b e := by
-    dsimp only [leftEnd]
+    dsimp only [leftEnd, affineLeftEnd]
     split_ifs with ha
     · exact ⟨fun _ => by nlinarith, fun _ => hx0⟩
     · have hpos : 0 < b e - a e := by linarith
@@ -532,12 +528,8 @@ private theorem mem_affineUnionNonneg_iff {E : Type*} [Fintype E] (a b : E → �
       have hL : L.Nonempty := ⟨e, heL⟩
       refine ⟨⟨0, L.sup' hL rightEnd, le_rfl, ?_, ?_⟩, ?_, ?_⟩
       · exact (hw0.trans ((hright_eval ha hw0 hw1).mpr he)).trans (Finset.le_sup' rightEnd heL)
-      · refine Finset.sup'_le hL _ fun e' he' => ?_
-        have ha' : 0 ≤ a e' := (Finset.mem_filter.mp he').2
-        dsimp only [rightEnd]
-        split_ifs with hb'
-        · exact le_rfl
-        · exact (div_le_one (by linarith)).mpr (by linarith)
+      · exact Finset.sup'_le hL _ fun _ he' =>
+          (affineRightEnd_mem_Icc (Finset.mem_filter.mp he').2).2
       · rw [List.mem_append]; left
         split_ifs with hL'
         · exact List.mem_singleton.mpr rfl
@@ -555,12 +547,8 @@ private theorem mem_affineUnionNonneg_iff {E : Type*} [Fintype E] (a b : E → �
       have heR : e ∈ R := Finset.mem_filter.mpr ⟨Finset.mem_univ e, hb⟩
       have hR : R.Nonempty := ⟨e, heR⟩
       refine ⟨⟨R.inf' hR leftEnd, 1, ?_, ?_, le_rfl⟩, ?_, ?_⟩
-      · refine Finset.le_inf' hR _ fun e' he' => ?_
-        have hb' : 0 ≤ b e' := (Finset.mem_filter.mp he').2
-        dsimp only [leftEnd]
-        split_ifs with ha'
-        · exact le_rfl
-        · exact div_nonneg (by linarith) (by linarith)
+      · exact Finset.le_inf' hR _ fun _ he' =>
+          (affineLeftEnd_mem_Icc (Finset.mem_filter.mp he').2).1
       · exact (Finset.inf'_le leftEnd heR).trans (((hleft_eval hb hw0 hw1).mpr he).trans hw1)
       · rw [List.mem_append]; right
         split_ifs with hR'
@@ -835,10 +823,10 @@ rectangles covering all `(w, v)` with `v ∈ I_v` for which `v` is a best respon
 some `u` in the upstream box `∏ c, (τ c).vInt`. -/
 private noncomputable def stepRectsForTuple (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) {v : ι} (hv : v ≠ r)
-    (τ : UpstreamNeighbors hT r v → UnitClosedRect) : List UnitClosedRect := by
-  classical
+    (τ : UpstreamNeighbors hT r v → UnitClosedRect) : List UnitClosedRect :=
+  open Classical in
   match UnitClosedInterval.interList (Finset.univ.toList.map fun c => (τ c).wInt) with
-  | none => exact []
+  | none => []
   | some Iv =>
     let lo : UpstreamNeighbors hT r v → ℝ := fun c => (τ c).vInt.lo
     let hi : UpstreamNeighbors hT r v → ℝ := fun c => (τ c).vInt.hi
@@ -856,7 +844,7 @@ private noncomputable def stepRectsForTuple (M : GraphicalGame ι (fun _ => Bool
       if Iv.mem 0 then wLe.map fun W => ⟨W, UnitClosedInterval.singleton 0 le_rfl zero_le_one⟩
       else []
     let rMid : List UnitClosedRect := wEq.map fun W => ⟨W, Iv⟩
-    exact r1 ++ r0 ++ rMid
+    r1 ++ r0 ++ rMid
 
 private theorem stepRectsForTuple_length_le (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) {v : ι} (hv : v ≠ r)
@@ -1069,9 +1057,9 @@ theorem mem_exactTreeNashTable_iff_treePassTable (M : GraphicalGame ι (fun _ =>
 
 /-- Number of vertices in the upstream subtree `UP_G(v) = hT.treeSide v (hT.parent r v)` for
 `v ≠ r`. -/
-@[expose] noncomputable def subtreeCard {G : SimpleGraph ι} (hT : G.IsTree) (r v : ι) : ℕ := by
-  classical
-  exact (Finset.univ.filter fun z : ι => z ∈ hT.treeSide v (hT.parent r v)).card
+@[expose] noncomputable def subtreeCard {G : SimpleGraph ι} (hT : G.IsTree) (r v : ι) : ℕ :=
+  open Classical in
+  (Finset.univ.filter fun z : ι => z ∈ hT.treeSide v (hT.parent r v)).card
 
 omit [DecidableEq ι] in
 /-- Distinct upstream neighbors of any vertex `v` in a rooted tree have pairwise disjoint
@@ -1153,10 +1141,10 @@ theorem exactTreeNashTable_length_le (M : GraphicalGame ι (fun _ => Bool))
 produces at most `3` closed subintervals of `[0, 1]` (`{1}`, `{0}`, and `I_r`). -/
 private noncomputable def rootIntervalsForTuple (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι)
-    (τ : UpstreamNeighbors hT r r → UnitClosedRect) : List UnitClosedInterval := by
-  classical
+    (τ : UpstreamNeighbors hT r r → UnitClosedRect) : List UnitClosedInterval :=
+  open Classical in
   match UnitClosedInterval.interList (Finset.univ.toList.map fun c => (τ c).wInt) with
-  | none => exact []
+  | none => []
   | some Ir =>
     let lo : UpstreamNeighbors hT r r → ℝ := fun c => (τ c).vInt.lo
     let hi : UpstreamNeighbors hT r r → ℝ := fun c => (τ c).vInt.hi
@@ -1170,7 +1158,7 @@ private noncomputable def rootIntervalsForTuple (M : GraphicalGame ι (fun _ => 
       if Ir.mem 0 ∧ hasLe then [UnitClosedInterval.singleton 0 le_rfl zero_le_one] else []
     let iMid : List UnitClosedInterval :=
       if hasLe ∧ hasGe then [Ir] else []
-    exact i1 ++ i0 ++ iMid
+    i1 ++ i0 ++ iMid
 
 private theorem rootIntervalsForTuple_length_le (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι)
@@ -1384,23 +1372,22 @@ theorem exactTreeNashRootTable_ne_nil (M : GraphicalGame ι (fun _ => Bool))
 /-- Exact rational-preserving witness extraction on a hypercube box for a multiaffine payoff
 difference `g`. -/
 private noncomputable def extractBoxWitness {α : Type*} [Fintype α] [DecidableEq α]
-    (g : (α → ℝ) → ℝ) (lo hi : α → ℝ) (pv : ℝ) : α → ℝ := by
-  classical
+    (g : (α → ℝ) → ℝ) (lo hi : α → ℝ) (pv : ℝ) : α → ℝ :=
+  open Classical in
   let corners : List (α → Bool) := Finset.univ.toList
-  exact
-    if pv = 1 then
-      match corners.find? fun e => decide (0 ≤ g (boxCorner lo hi e)) with
-      | some e => boxCorner lo hi e
-      | none => lo
-    else if pv = 0 then
-      match corners.find? fun e => decide (g (boxCorner lo hi e) ≤ 0) with
-      | some e => boxCorner lo hi e
-      | none => lo
-    else
-      match corners.find? fun e => decide (g (boxCorner lo hi e) ≤ 0),
-          corners.find? fun e => decide (0 ≤ g (boxCorner lo hi e)) with
-      | some e₁, some e₂ => edgeWalkZero g lo hi e₁ e₂
-      | _, _ => lo
+  if pv = 1 then
+    match corners.find? fun e => decide (0 ≤ g (boxCorner lo hi e)) with
+    | some e => boxCorner lo hi e
+    | none => lo
+  else if pv = 0 then
+    match corners.find? fun e => decide (g (boxCorner lo hi e) ≤ 0) with
+    | some e => boxCorner lo hi e
+    | none => lo
+  else
+    match corners.find? fun e => decide (g (boxCorner lo hi e) ≤ 0),
+        corners.find? fun e => decide (0 ≤ g (boxCorner lo hi e)) with
+    | some e₁, some e₂ => edgeWalkZero g lo hi e₁ e₂
+    | _, _ => lo
 
 /-- Shared existence helper for `List.find?` on a list containing a satisfying witness. -/
 private theorem exists_find?_eq_some {α : Type*} (L : List α) (p : α → Bool)
@@ -1465,114 +1452,121 @@ private structure ExactNodeChoice (M : GraphicalGame ι (fun _ => Bool)) (hT : M
     (r : ι) (i : ι) where
   prob : ℝ
   upstream : UpstreamNeighbors hT r i → ℝ
-  valid_rect : ∀ c : UpstreamNeighbors hT r i,
-    ∃ R ∈ exactTreeNashTable M hT r c.val, R.mem prob (upstream c)
+
+/-- Select the first matching upstream rectangle tuple and extract a witness in its box. -/
+private noncomputable def pickUpstreamWitness {α : Type*} [Fintype α] [DecidableEq α]
+    (tuples : List (α → UnitClosedRect)) (pred : (α → UnitClosedRect) → Prop)
+    (g : (α → ℝ) → ℝ) (pv : ℝ) : α → ℝ :=
+  open Classical in
+  match tuples.find? fun τ => decide (pred τ) with
+  | some τ => extractBoxWitness g (fun c => (τ c).vInt.lo) (fun c => (τ c).vInt.hi) pv
+  | none => fun _ => 0
+
+private theorem pickUpstreamWitness_spec {α : Type*} [Fintype α] [DecidableEq α]
+    {tuples : List (α → UnitClosedRect)} {pred : (α → UnitClosedRect) → Prop}
+    {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {pv : ℝ}
+    (hex : ∃ τ ∈ tuples, pred τ)
+    (hpred : ∀ τ ∈ tuples, pred τ →
+      ∃ u : α → ℝ, (∀ c, (τ c).vInt.mem (u c)) ∧
+        ((pv = 1 ∧ 0 ≤ g u) ∨ (pv = 0 ∧ g u ≤ 0) ∨ g u = 0)) :
+    ∃ τ ∈ tuples, pred τ ∧
+      (∀ c, (τ c).vInt.mem (pickUpstreamWitness tuples pred g pv c)) ∧
+      ((pv = 1 ∧ 0 ≤ g (pickUpstreamWitness tuples pred g pv)) ∨
+        (pv = 0 ∧ g (pickUpstreamWitness tuples pred g pv) ≤ 0) ∨
+        g (pickUpstreamWitness tuples pred g pv) = 0) := by
+  classical
+  obtain ⟨τ, hfind⟩ := exists_find?_eq_some tuples _ <|
+    let ⟨τ₀, hτ₀, hp₀⟩ := hex; ⟨τ₀, hτ₀, decide_eq_true hp₀⟩
+  have hτ_mem : τ ∈ tuples := List.mem_of_find?_eq_some hfind
+  have hτ_ok : pred τ := by simpa using List.find?_some hfind
+  have hbox := extractBoxWitness_spec hg (fun c => (τ c).vInt.lo_le_hi) (hpred τ hτ_mem hτ_ok)
+  refine ⟨τ, hτ_mem, hτ_ok, ?_⟩
+  simpa only [pickUpstreamWitness, hfind, UnitClosedInterval.mem] using hbox
 
 /-- Root selection step for `ExactTreeNash`. -/
 private noncomputable def exactRootChoice (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) : ExactNodeChoice M hT r r :=
+  let pr : ℝ := match exactTreeNashRootTable M hT r with | I :: _ => I.lo | [] => 0
+  ⟨pr, pickUpstreamWitness
+    (fintypePiList fun c : UpstreamNeighbors hT r r => exactTreeNashTable M hT r c.val)
+    (fun τ => ∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr)
+    (fun u => M.binaryPayoffDiff r (assembleRootScalarNeighbors hT r u)) pr⟩
+
+private theorem exactRootChoice_spec (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) :
-    { nc : ExactNodeChoice M hT r r //
-      M.IsBestResponse r (boolMixed nc.prob)
-        (assembleRootNeighbors (S := fun _ => Bool) hT r fun c => boolMixed (nc.upstream c)) } := by
-  classical
-  let tuples := fintypePiList fun c : UpstreamNeighbors hT r r => exactTreeNashTable M hT r c.val
-  let pr : ℝ :=
-    match exactTreeNashRootTable M hT r with
-    | I :: _ => I.lo
-    | [] => 0
+    (∀ c : UpstreamNeighbors hT r r,
+      ∃ R ∈ exactTreeNashTable M hT r c.val,
+        R.mem (exactRootChoice M hT r).prob ((exactRootChoice M hT r).upstream c)) ∧
+    M.IsBestResponse r (boolMixed (exactRootChoice M hT r).prob)
+      (assembleRootNeighbors (S := fun _ => Bool) hT r fun c =>
+        boolMixed ((exactRootChoice M hT r).upstream c)) := by
+  let pr := (exactRootChoice M hT r).prob
   have hpr_mem : ∃ I ∈ exactTreeNashRootTable M hT r, I.mem pr := by
     have hne := M.exactTreeNashRootTable_ne_nil hT r
     cases htab : exactTreeNashRootTable M hT r with
     | nil => exact absurd htab hne
-    | cons I rest =>
-      refine ⟨I, List.mem_cons_self .., ?_⟩
-      change I.mem (match exactTreeNashRootTable M hT r with | J :: _ => J.lo | [] => 0)
-      rw [htab]
-      exact I.mem_lo
-  have hτ_ex : ∃ τ ∈ tuples, ∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr := by
-    obtain ⟨I, hI, hIpr⟩ := hpr_mem
-    rw [exactTreeNashRootTable, List.mem_flatMap] at hI
-    obtain ⟨τ, hτ, hIτ⟩ := hI
-    exact ⟨τ, hτ, I, hIτ, hIpr⟩
-  have hfind : ∃ τ, (tuples.find? fun τ =>
-      decide (∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr)) = some τ :=
-    exists_find?_eq_some tuples _ <|
-      let ⟨τ₀, hτ₀, hI₀⟩ := hτ_ex
-      ⟨τ₀, hτ₀, decide_eq_true hI₀⟩
-  let τ := hfind.choose
-  have hτ_find : (tuples.find? fun τ =>
-      decide (∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr)) = some τ := hfind.choose_spec
-  have hτ_mem : τ ∈ tuples := List.mem_of_find?_eq_some hτ_find
-  have hτ_ok : ∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr := by
-    simpa using List.find?_some hτ_find
-  have hspec := (mem_rootIntervalsForTuple_iff M hT r τ).mp hτ_ok
-  let g := fun u : UpstreamNeighbors hT r r → ℝ =>
-    M.binaryPayoffDiff r (assembleRootScalarNeighbors hT r u)
-  let lo : UpstreamNeighbors hT r r → ℝ := fun c => (τ c).vInt.lo
-  let hi' : UpstreamNeighbors hT r r → ℝ := fun c => (τ c).vInt.hi
-  let u := extractBoxWitness g lo hi' pr
-  have hu_spec := extractBoxWitness_spec (isMultiaffine_binaryPayoffDiff_root M hT r)
-    (fun c => (τ c).vInt.lo_le_hi) (pv := pr) <| by
-      obtain ⟨u₀, hu₀, hbr₀⟩ := hspec.2.2
+    | cons I _ =>
+      exact ⟨I, List.mem_cons_self .., by simp only [pr, exactRootChoice, htab]; exact I.mem_lo⟩
+  obtain ⟨I, hI, hIpr⟩ := hpr_mem
+  rw [exactTreeNashRootTable, List.mem_flatMap] at hI
+  obtain ⟨τ₀, hτ₀, hIτ₀⟩ := hI
+  obtain ⟨τ, hτ_mem, hτ_ok, hu_box, hu_br⟩ := pickUpstreamWitness_spec
+    (pred := fun τ => ∃ I ∈ rootIntervalsForTuple M hT r τ, I.mem pr) (pv := pr)
+    (isMultiaffine_binaryPayoffDiff_root M hT r) ⟨τ₀, hτ₀, I, hIτ₀, hIpr⟩ fun τ _ hτ => by
+      have hs := (mem_rootIntervalsForTuple_iff M hT r τ).mp hτ
+      obtain ⟨u₀, hu₀, hbr₀⟩ := hs.2.2
       rw [← boolMixed_assembleRootScalarNeighbors,
-        isBestResponse_boolMixed_iff M r hspec.1.1 hspec.1.2] at hbr₀
+        isBestResponse_boolMixed_iff M r hs.1.1 hs.1.2] at hbr₀
       exact ⟨u₀, hu₀, hbr₀⟩
-  refine ⟨⟨pr, u, fun c =>
-    ⟨τ c, (mem_fintypePiList_iff _ _).mp hτ_mem c, hspec.2.1 c, hu_spec.1 c⟩⟩, ?_⟩
+  have hspec := (mem_rootIntervalsForTuple_iff M hT r τ).mp hτ_ok
+  refine ⟨fun c => ⟨τ c, (mem_fintypePiList_iff _ _).mp hτ_mem c, hspec.2.1 c, hu_box c⟩, ?_⟩
   rw [← boolMixed_assembleRootScalarNeighbors,
     isBestResponse_boolMixed_iff M r hspec.1.1 hspec.1.2]
-  exact hu_spec.2
+  exact hu_br
 
 /-- Non-root selection step for `ExactTreeNash`. -/
 private noncomputable def exactChildChoice (M : GraphicalGame ι (fun _ => Bool))
-    (hT : M.graph.IsTree) (r : ι) {i : ι} (hi : i ≠ r) (pw pi : ℝ)
+    (hT : M.graph.IsTree) (r : ι) {i : ι} (hi : i ≠ r) (pw pi : ℝ) :
+    ExactNodeChoice M hT r i :=
+  ⟨pi, pickUpstreamWitness
+    (fintypePiList fun c : UpstreamNeighbors hT r i => exactTreeNashTable M hT r c.val)
+    (fun τ => ∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi)
+    (fun u => M.binaryPayoffDiff i (assembleScalarNeighbors hT r hi pw u)) pi⟩
+
+private theorem exactChildChoice_spec (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) {i : ι} (hi : i ≠ r) {pw pi : ℝ}
     (htab_i : ∃ R ∈ exactTreeNashTable M hT r i, R.mem pw pi) :
-    { nc : ExactNodeChoice M hT r i //
-      nc.prob = pi ∧
-      M.IsBestResponse i (boolMixed pi)
-        (assembleNeighbors (S := fun _ => Bool) hT r hi (boolMixed pw)
-          fun c => boolMixed (nc.upstream c)) } := by
-  classical
-  let tuples := fintypePiList fun c : UpstreamNeighbors hT r i => exactTreeNashTable M hT r c.val
-  have hτ_ex : ∃ τ ∈ tuples, ∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi := by
-    obtain ⟨R, hR, hRmem⟩ := htab_i
-    rw [exactTreeNashTable] at hR
-    simp only [hi, ↓reduceDIte, List.mem_flatMap] at hR
-    obtain ⟨τ, hτ, hRτ⟩ := hR
-    exact ⟨τ, hτ, R, hRτ, hRmem⟩
-  have hfind : ∃ τ, (tuples.find? fun τ =>
-      decide (∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi)) = some τ :=
-    exists_find?_eq_some tuples _ <|
-      let ⟨τ₀, hτ₀, hR₀⟩ := hτ_ex
-      ⟨τ₀, hτ₀, decide_eq_true hR₀⟩
-  let τ := hfind.choose
-  have hτ_find : (tuples.find? fun τ =>
-      decide (∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi)) = some τ := hfind.choose_spec
-  have hτ_mem : τ ∈ tuples := List.mem_of_find?_eq_some hτ_find
-  have hτ_ok : ∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi := by
-    simpa using List.find?_some hτ_find
-  have hspec := (mem_stepRectsForTuple_iff M hT r hi τ).mp hτ_ok
-  let g := fun u : UpstreamNeighbors hT r i → ℝ =>
-    M.binaryPayoffDiff i (assembleScalarNeighbors hT r hi pw u)
-  let lo : UpstreamNeighbors hT r i → ℝ := fun c => (τ c).vInt.lo
-  let hi' : UpstreamNeighbors hT r i → ℝ := fun c => (τ c).vInt.hi
-  let u := extractBoxWitness g lo hi' pi
-  have hu_spec := extractBoxWitness_spec (isMultiaffine_binaryPayoffDiff_upstream M hT r hi pw)
-    (fun c => (τ c).vInt.lo_le_hi) (pv := pi) <| by
-      obtain ⟨u₀, hu₀, hbr₀⟩ := hspec.2.2.2
+    (∀ c : UpstreamNeighbors hT r i,
+      ∃ R ∈ exactTreeNashTable M hT r c.val,
+        R.mem pi ((exactChildChoice M hT r hi pw pi).upstream c)) ∧
+    M.IsBestResponse i (boolMixed pi)
+      (assembleNeighbors (S := fun _ => Bool) hT r hi (boolMixed pw) fun c =>
+        boolMixed ((exactChildChoice M hT r hi pw pi).upstream c)) := by
+  obtain ⟨R, hR, hRmem⟩ := htab_i
+  rw [exactTreeNashTable] at hR
+  simp only [hi, ↓reduceDIte, List.mem_flatMap] at hR
+  obtain ⟨τ₀, hτ₀, hRτ₀⟩ := hR
+  obtain ⟨τ, hτ_mem, hτ_ok, hu_box, hu_br⟩ := pickUpstreamWitness_spec
+    (pred := fun τ => ∃ R ∈ stepRectsForTuple M hT r hi τ, R.mem pw pi) (pv := pi)
+    (isMultiaffine_binaryPayoffDiff_upstream M hT r hi pw) ⟨τ₀, hτ₀, R, hRτ₀, hRmem⟩
+    fun τ _ hτ => by
+      have hs := (mem_stepRectsForTuple_iff M hT r hi τ).mp hτ
+      obtain ⟨u₀, hu₀, hbr₀⟩ := hs.2.2.2
       rw [← boolMixed_assembleScalarNeighbors,
-        isBestResponse_boolMixed_iff M i hspec.2.1.1 hspec.2.1.2] at hbr₀
+        isBestResponse_boolMixed_iff M i hs.2.1.1 hs.2.1.2] at hbr₀
       exact ⟨u₀, hu₀, hbr₀⟩
-  refine ⟨⟨pi, u, fun c =>
-    ⟨τ c, (mem_fintypePiList_iff _ _).mp hτ_mem c, hspec.2.2.1 c, hu_spec.1 c⟩⟩, rfl, ?_⟩
+  have hspec := (mem_stepRectsForTuple_iff M hT r hi τ).mp hτ_ok
+  refine ⟨fun c => ⟨τ c, (mem_fintypePiList_iff _ _).mp hτ_mem c, hspec.2.2.1 c, hu_box c⟩, ?_⟩
   rw [← boolMixed_assembleScalarNeighbors,
     isBestResponse_boolMixed_iff M i hspec.2.1.1 hspec.2.1.2]
-  exact hu_spec.2
+  exact hu_br
 
+omit [Fintype ι] [DecidableEq ι] in
 private def ExactNodeChoice.ofEq {M : GraphicalGame ι (fun _ => Bool)} {hT : M.graph.IsTree}
     {r i j : ι} (h : i = j) (nc : ExactNodeChoice M hT r j) : ExactNodeChoice M hT r i :=
   h ▸ nc
 
+omit [Fintype ι] [DecidableEq ι] in
 @[simp] private theorem ExactNodeChoice.ofEq_rfl {M : GraphicalGame ι (fun _ => Bool)}
     {hT : M.graph.IsTree} {r i : ι} (nc : ExactNodeChoice M hT r i) :
     ExactNodeChoice.ofEq rfl nc = nc := rfl
@@ -1580,15 +1574,28 @@ private def ExactNodeChoice.ofEq {M : GraphicalGame ι (fun _ => Bool)} {hT : M.
 private noncomputable def exactTreeNashNode (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) (i : ι) : ExactNodeChoice M hT r i :=
   if hi : i = r then
-    ExactNodeChoice.ofEq hi (exactRootChoice M hT r).val
+    ExactNodeChoice.ofEq hi (exactRootChoice M hT r)
   else
     let par := exactTreeNashNode M hT r (hT.parent r i)
-    let ci : UpstreamNeighbors hT r (hT.parent r i) := ⟨i, hi, rfl⟩
-    (exactChildChoice M hT r hi par.prob (par.upstream ci) (par.valid_rect ci)).val
+    exactChildChoice M hT r hi par.prob (par.upstream ⟨i, hi, rfl⟩)
 termination_by (hT.pathTo r i).length
 decreasing_by
   have hstep := hT.length_pathTo_parent r hi
   omega
+
+private theorem exactTreeNashNode_root (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) :
+    exactTreeNashNode M hT r r = exactRootChoice M hT r := by
+  rw [exactTreeNashNode]
+  simp
+
+private theorem exactTreeNashNode_ne (M : GraphicalGame ι (fun _ => Bool))
+    (hT : M.graph.IsTree) (r : ι) {i : ι} (hi : i ≠ r) :
+    exactTreeNashNode M hT r i =
+      exactChildChoice M hT r hi (exactTreeNashNode M hT r (hT.parent r i)).prob
+        ((exactTreeNashNode M hT r (hT.parent r i)).upstream ⟨i, hi, rfl⟩) := by
+  conv_lhs => rw [exactTreeNashNode]
+  simp only [hi, ↓reduceDIte]
 
 /-- Probability of playing `false` assigned to player `i` by `ExactTreeNash`
 ([Kearns2007], §7.3.2 & Theorem 7.6, p. 168). -/
@@ -1609,44 +1616,47 @@ theorem exactTreeNash_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) :
     M.toCostGame.IsMixedNash (M.exactTreeNash hT r) := by
   have hup_eq : ∀ i : ι, (fun c : UpstreamNeighbors hT r i => exactTreeNashProb M hT r c.val) =
-      (exactTreeNashNode M hT r i).upstream := by
-    intro i
+      (exactTreeNashNode M hT r i).upstream := fun i => by
     funext ⟨c, hc_ne, hc_par⟩
     subst hc_par
-    unfold exactTreeNashProb
-    rw [exactTreeNashNode]
-    simp only [hc_ne, ↓reduceDIte]
-    exact (exactChildChoice M hT r hc_ne _ _ _).property.1
-  rw [M.isMixedNash_toCostGame_iff_local]
-  intro i
-  rcases eq_or_ne i r with rfl | hir
-  · have hnode : exactTreeNashNode M hT i i = (exactRootChoice M hT i).val := by
-      rw [exactTreeNashNode]; simp
-    have hnbr : (fun j : M.graph.neighborSet i => M.exactTreeNash hT i j.val) =
-        assembleRootNeighbors (S := fun _ => Bool) hT i
-          (fun c => boolMixed ((exactRootChoice M hT i).val.upstream c)) := by
-      rw [← hnode, ← hup_eq i]
-      exact (assembleRootNeighbors_restrict (S := fun _ => Bool) hT i (M.exactTreeNash hT i)).symm
-    rw [hnbr, exactTreeNash, exactTreeNashProb, hnode]
-    exact (exactRootChoice M hT i).property
-  · let ch := exactChildChoice M hT r hir (exactTreeNashNode M hT r (hT.parent r i)).prob
-      ((exactTreeNashNode M hT r (hT.parent r i)).upstream ⟨i, hir, rfl⟩)
-      ((exactTreeNashNode M hT r (hT.parent r i)).valid_rect ⟨i, hir, rfl⟩)
-    have hnode : exactTreeNashNode M hT r i = ch.val := by
-      conv_lhs => rw [exactTreeNashNode]
-      simp only [hir, ↓reduceDIte, ch]
-    have hprob : exactTreeNashProb M hT r i =
-        (exactTreeNashNode M hT r (hT.parent r i)).upstream ⟨i, hir, rfl⟩ := by
-      rw [exactTreeNashProb, hnode]
-      exact ch.property.1
-    have hnbr : (fun j : M.graph.neighborSet i => M.exactTreeNash hT r j.val) =
-        assembleNeighbors (S := fun _ => Bool) hT r hir
-          (boolMixed (exactTreeNashNode M hT r (hT.parent r i)).prob)
-          (fun c => boolMixed (ch.val.upstream c)) := by
-      rw [← hnode, ← hup_eq i]
-      exact (assembleNeighbors_restrict (S := fun _ => Bool) hT r hir (M.exactTreeNash hT r)).symm
-    rw [hnbr, exactTreeNash, hprob]
-    exact ch.property.2
+    rw [exactTreeNashProb, exactTreeNashNode_ne M hT r hc_ne]
+    rfl
+  have hinv : ∀ i : ι,
+      (∀ c : UpstreamNeighbors hT r i,
+        ∃ R ∈ exactTreeNashTable M hT r c.val,
+          R.mem (exactTreeNashNode M hT r i).prob ((exactTreeNashNode M hT r i).upstream c)) ∧
+      M.IsBestResponse i (M.exactTreeNash hT r i)
+        (fun j : M.graph.neighborSet i => M.exactTreeNash hT r j.val) := by
+    intro i
+    let depth (z : ι) := (hT.pathTo r z).length
+    induction i using (_root_.measure depth).wf.induction with
+    | h i ih =>
+      rcases eq_or_ne i r with rfl | hir
+      · have hnode := exactTreeNashNode_root M hT i
+        have hnbr : (fun j : M.graph.neighborSet i => M.exactTreeNash hT i j.val) =
+            assembleRootNeighbors (S := fun _ => Bool) hT i
+              (fun c => boolMixed ((exactRootChoice M hT i).upstream c)) := by
+          rw [← hnode, ← hup_eq i]
+          exact (assembleRootNeighbors_restrict (S := fun _ => Bool) hT i
+            (M.exactTreeNash hT i)).symm
+        rw [hnbr, exactTreeNash, exactTreeNashProb, hnode]
+        exact exactRootChoice_spec M hT i
+      · have hlt : depth (hT.parent r i) < depth i := by
+          have hstep := hT.length_pathTo_parent r hir
+          dsimp only [depth]
+          omega
+        have hpar := (ih (hT.parent r i) hlt).1 ⟨i, hir, rfl⟩
+        have hnode := exactTreeNashNode_ne M hT r hir
+        have hnbr : (fun j : M.graph.neighborSet i => M.exactTreeNash hT r j.val) =
+            assembleNeighbors (S := fun _ => Bool) hT r hir
+              (boolMixed (exactTreeNashNode M hT r (hT.parent r i)).prob)
+              (fun c => boolMixed ((exactTreeNashNode M hT r i).upstream c)) := by
+          rw [← hup_eq i]
+          exact (assembleNeighbors_restrict (S := fun _ => Bool) hT r hir
+            (M.exactTreeNash hT r)).symm
+        rw [hnbr, exactTreeNash, exactTreeNashProb, hnode]
+        exact exactChildChoice_spec M hT r hir hpar
+  exact M.isMixedNash_toCostGame_iff_local.mpr fun i => (hinv i).2
 
 /-- Representation step underlying [Kearns2007], Theorem 7.6 (p. 168). A profile `p` is a mixed
 Nash equilibrium of `M.toCostGame` if and only if it consists of valid mixed strategies,
@@ -1756,17 +1766,16 @@ private theorem isRat_affineUnionNonneg {E : Type*} [Fintype E] {a b : E → ℝ
     (hI : I ∈ affineUnionNonneg a b) : IsRat I.lo ∧ IsRat I.hi := by
   classical
   unfold affineUnionNonneg at hI
-  dsimp only at hI
   rw [List.mem_append] at hI
   rcases hI with hL | hR
   · split_ifs at hL with hne
     · simp only [List.mem_singleton] at hL; subst hL
       obtain ⟨e, _, heq⟩ := Finset.exists_mem_eq_sup' hne
-        (fun e => if 0 ≤ b e then (1 : ℝ) else a e / (a e - b e))
+        (fun e => affineRightEnd (a e) (b e))
       refine ⟨isRat_zero, ?_⟩
       change IsRat ((Finset.univ.filter fun e => 0 ≤ a e).sup' hne
-        fun e => if 0 ≤ b e then (1 : ℝ) else a e / (a e - b e))
-      rw [heq]
+        fun e => affineRightEnd (a e) (b e))
+      rw [heq]; unfold affineRightEnd
       split_ifs
       · exact isRat_one
       · exact isRat_div (ha e) (isRat_sub (ha e) (hb e))
@@ -1774,11 +1783,11 @@ private theorem isRat_affineUnionNonneg {E : Type*} [Fintype E] {a b : E → ℝ
   · split_ifs at hR with hne
     · simp only [List.mem_singleton] at hR; subst hR
       obtain ⟨e, _, heq⟩ := Finset.exists_mem_eq_inf' hne
-        (fun e => if 0 ≤ a e then (0 : ℝ) else -a e / (b e - a e))
+        (fun e => affineLeftEnd (a e) (b e))
       refine ⟨?_, isRat_one⟩
       change IsRat ((Finset.univ.filter fun e => 0 ≤ b e).inf' hne
-        fun e => if 0 ≤ a e then (0 : ℝ) else -a e / (b e - a e))
-      rw [heq]
+        fun e => affineLeftEnd (a e) (b e))
+      rw [heq]; unfold affineLeftEnd
       split_ifs
       · exact isRat_zero
       · exact isRat_div (isRat_neg (ha e)) (isRat_sub (hb e) (ha e))
@@ -1938,50 +1947,18 @@ private theorem isRat_exactTreeNashRootTable {M : GraphicalGame ι (fun _ => Boo
             ((mem_fintypePiList_iff _ _).mp hτ c)).1) (Option.mem_def.mpr hIr)
       · simp at hmid
 
-private theorem exactRootChoice_isRat {M : GraphicalGame ι (fun _ => Bool)}
-    (hrat : ∀ i u, IsRat (M.localPayoff i u)) (hT : M.graph.IsTree) (r : ι) :
-    IsRat (exactRootChoice M hT r).val.prob ∧
-      ∀ c : UpstreamNeighbors hT r r, IsRat ((exactRootChoice M hT r).val.upstream c) := by
+private theorem isRat_pickUpstreamWitness {α : Type*} [Fintype α] [DecidableEq α]
+    {tuples : List (α → UnitClosedRect)} {pred : (α → UnitClosedRect) → Prop}
+    {g : (α → ℝ) → ℝ} (hg_rat : ∀ q, (∀ j, IsRat (q j)) → IsRat (g q))
+    (htuples : ∀ τ ∈ tuples, ∀ c, IsRat (τ c).vInt.lo ∧ IsRat (τ c).vInt.hi)
+    (pv : ℝ) (c : α) : IsRat (pickUpstreamWitness tuples pred g pv c) := by
   classical
-  unfold exactRootChoice
-  dsimp only
-  constructor
-  · cases htab : exactTreeNashRootTable M hT r with
-    | nil => exact isRat_zero
-    | cons I rest =>
-      exact (isRat_exactTreeNashRootTable hrat hT r (htab ▸ List.mem_cons_self ..)).1
-  · intro c
-    generalize_proofs hfind
-    have hτ_mem := List.mem_of_find?_eq_some hfind.choose_spec
-    have hτ_rat : ∀ d : UpstreamNeighbors hT r r,
-        IsRat (hfind.choose d).vInt.lo ∧ IsRat (hfind.choose d).vInt.hi := fun d =>
-      (isRat_exactTreeNashTable hrat hT r d.val ((mem_fintypePiList_iff _ _).mp hτ_mem d)).2
-    exact isRat_extractBoxWitness
-      (fun q hq => isRat_binaryPayoffDiff hrat r fun j => hq _)
-      (fun d => (hτ_rat d).1) (fun d => (hτ_rat d).2) _ c
-
-private theorem exactChildChoice_isRat {M : GraphicalGame ι (fun _ => Bool)}
-    (hrat : ∀ i u, IsRat (M.localPayoff i u)) (hT : M.graph.IsTree) (r : ι) {i : ι} (hi : i ≠ r)
-    {pw pi : ℝ} (hpw : IsRat pw) (hpi : IsRat pi)
-    (htab : ∃ R ∈ exactTreeNashTable M hT r i, R.mem pw pi) :
-    IsRat (exactChildChoice M hT r hi pw pi htab).val.prob ∧
-      ∀ c : UpstreamNeighbors hT r i,
-        IsRat ((exactChildChoice M hT r hi pw pi htab).val.upstream c) := by
-  classical
-  unfold exactChildChoice
-  dsimp only
-  refine ⟨hpi, fun c => ?_⟩
-  generalize_proofs hfind
-  have hτ_mem := List.mem_of_find?_eq_some hfind.choose_spec
-  have hτ_rat : ∀ d : UpstreamNeighbors hT r i,
-      IsRat (hfind.choose d).vInt.lo ∧ IsRat (hfind.choose d).vInt.hi := fun d =>
-    (isRat_exactTreeNashTable hrat hT r d.val ((mem_fintypePiList_iff _ _).mp hτ_mem d)).2
-  exact isRat_extractBoxWitness
-    (fun q hq => isRat_binaryPayoffDiff hrat i fun j => by
-      unfold assembleScalarNeighbors; split_ifs
-      · exact hpw
-      · exact hq _)
-    (fun d => (hτ_rat d).1) (fun d => (hτ_rat d).2) _ c
+  unfold pickUpstreamWitness
+  cases hfind : tuples.find? fun τ => decide (pred τ) with
+  | none => exact isRat_zero
+  | some τ =>
+    have hτ := htuples τ (List.mem_of_find?_eq_some hfind)
+    exact isRat_extractBoxWitness hg_rat (fun d => (hτ d).1) (fun d => (hτ d).2) pv c
 
 /-- **Rationality of `ExactTreeNash` over rational payoffs**: if every local payoff of a finite
 binary tree graphical game `M` is rational, then every strategy coordinate of `M.exactTreeNash`
@@ -1989,6 +1966,10 @@ is rational (yielding a rational exact mixed Nash equilibrium). -/
 theorem exactTreeNash_rational (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree) (r : ι)
     (hrat : ∀ i u, M.localPayoff i u ∈ Set.range ((↑) : ℚ → ℝ)) (i : ι) (b : Bool) :
     M.exactTreeNash hT r i b ∈ Set.range ((↑) : ℚ → ℝ) := by
+  have htuples_rat : ∀ (v : ι) (τ : UpstreamNeighbors hT r v → UnitClosedRect),
+      τ ∈ (fintypePiList fun c : UpstreamNeighbors hT r v => exactTreeNashTable M hT r c.val) →
+      ∀ c, IsRat (τ c).vInt.lo ∧ IsRat (τ c).vInt.hi := fun v τ hτ c =>
+    (isRat_exactTreeNashTable hrat hT r c.val ((mem_fintypePiList_iff _ _).mp hτ c)).2
   have hnode_rat : ∀ k : ι,
       IsRat (exactTreeNashNode M hT r k).prob ∧
         ∀ c : UpstreamNeighbors hT r k, IsRat ((exactTreeNashNode M hT r k).upstream c) := by
@@ -1997,23 +1978,28 @@ theorem exactTreeNash_rational (M : GraphicalGame ι (fun _ => Bool)) (hT : M.gr
     induction k using (_root_.measure depth).wf.induction with
     | h k ih =>
       rcases eq_or_ne k r with rfl | hkr
-      · have hnode : exactTreeNashNode M hT k k = (exactRootChoice M hT k).val := by
-          rw [exactTreeNashNode]; simp
-        rw [hnode]
-        exact exactRootChoice_isRat hrat hT k
+      · rw [exactTreeNashNode_root]
+        refine ⟨?_, fun c => isRat_pickUpstreamWitness
+          (fun q hq => isRat_binaryPayoffDiff hrat k fun j => hq _) (htuples_rat k) _ c⟩
+        cases htab : exactTreeNashRootTable M hT k with
+        | nil =>
+          simp only [exactRootChoice, htab]
+          exact isRat_zero
+        | cons I _ =>
+          simp only [exactRootChoice, htab]
+          exact (isRat_exactTreeNashRootTable hrat hT k (htab ▸ List.mem_cons_self ..)).1
       · have hlt : depth (hT.parent r k) < depth k := by
-          dsimp only [depth]
           have hstep := hT.length_pathTo_parent r hkr
+          dsimp only [depth]
           omega
         have hpar_rat := ih (hT.parent r k) hlt
-        have hnode : exactTreeNashNode M hT r k =
-            (exactChildChoice M hT r hkr (exactTreeNashNode M hT r (hT.parent r k)).prob
-              ((exactTreeNashNode M hT r (hT.parent r k)).upstream ⟨k, hkr, rfl⟩)
-              ((exactTreeNashNode M hT r (hT.parent r k)).valid_rect ⟨k, hkr, rfl⟩)).val := by
-          conv_lhs => rw [exactTreeNashNode]
-          simp only [hkr, ↓reduceDIte]
-        rw [hnode]
-        exact exactChildChoice_isRat hrat hT r hkr hpar_rat.1 (hpar_rat.2 ⟨k, hkr, rfl⟩) _
+        rw [exactTreeNashNode_ne M hT r hkr]
+        refine ⟨hpar_rat.2 ⟨k, hkr, rfl⟩, fun c => isRat_pickUpstreamWitness
+          (fun q hq => isRat_binaryPayoffDiff hrat k fun j => by
+            unfold assembleScalarNeighbors
+            split_ifs
+            exacts [hpar_rat.1, hq _])
+          (htuples_rat k) _ c⟩
   cases b
   · exact (hnode_rat i).1
   · exact isRat_sub isRat_one (hnode_rat i).1

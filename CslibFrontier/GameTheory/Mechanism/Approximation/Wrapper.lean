@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Floor.Ring
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -214,8 +215,8 @@ theorem univ_mem [Fintype M] (p : SingleValuePlayer M) : Finset.univ ∈ p.desir
   exact p.upward_closed hs (Finset.subset_univ s)
 
 /-- Valuation `vᵢ(s) ∈ {0, v̄ᵢ}` induced by a single-value player. -/
-@[expose] noncomputable def eval (p : SingleValuePlayer M) (s : Finset M) : ℝ := by
-  classical exact if s ∈ p.desired then p.value else 0
+@[expose] noncomputable def eval (p : SingleValuePlayer M) (s : Finset M) : ℝ :=
+  open Classical in if s ∈ p.desired then p.value else 0
 
 theorem eval_of_mem {p : SingleValuePlayer M} {s : Finset M} (hs : s ∈ p.desired) :
     p.eval s = p.value := by
@@ -256,12 +257,14 @@ bundles. -/
 /-- Social welfare of allocation `alloc` on player subset `X`, given scalar values `val` and
 desired-bundle collections `des`. -/
 @[expose] noncomputable def welfareOn {N M : Type*} (X : Finset N) (val : N → ℝ)
-    (des : N → Set (Finset M)) (alloc : N → Finset M) : ℝ := by
-  classical exact ∑ i ∈ X, if alloc i ∈ des i then val i else 0
+    (des : N → Set (Finset M)) (alloc : N → Finset M) : ℝ :=
+  open Classical in ∑ i ∈ X, if alloc i ∈ des i then val i else 0
 
 private noncomputable def feasibleAllocs (N M : Type*) [Fintype N] [Fintype M] :
-    Finset (N → Finset M) := by
-  classical exact Finset.univ.filter IsFeasibleAlloc
+    Finset (N → Finset M) :=
+  open Classical in
+  let _ : DecidableEq N := Classical.decEq N
+  Finset.univ.filter IsFeasibleAlloc
 
 private theorem feasibleAllocs_nonempty (N M : Type*) [Fintype N] [Fintype M] :
     (feasibleAllocs N M).Nonempty := by
@@ -473,8 +476,8 @@ state remains stationary. -/
 
 /-- The first termination iteration `J` (or `0` if the wrapper does not terminate). -/
 @[expose] noncomputable def termRound [Fintype N] [DecidableEq N] (P : WrapperProc N M Strat)
-    (σ : N → Strat) : ℕ := by
-  classical exact if h : Terminates P σ then Nat.find h else 0
+    (σ : N → Strat) : ℕ :=
+  open Classical in if h : Terminates P σ then Nat.find h else 0
 
 namespace WrapperProc
 
@@ -483,22 +486,20 @@ variable [Fintype N] [DecidableEq N]
 /-- Final bundle allocation produced by the wrapper (Definition 12.36, p. 322): winners `i ∈ W_J`
 receive `s_i^J`, all others receive `∅`; non-terminating profiles yield `∅`. -/
 @[expose] noncomputable def alloc (P : WrapperProc N M Strat) (σ : N → Strat) (i : N) : Finset M :=
-  by
-    classical
-    exact if Terminates P σ then
-      let stJ := wrapperState P σ (termRound P σ)
-      if i ∈ stJ.winners then stJ.bundle i else ∅
-    else ∅
+  open Classical in
+  if Terminates P σ then
+    let stJ := wrapperState P σ (termRound P σ)
+    if i ∈ stJ.winners then stJ.bundle i else ∅
+  else ∅
 
 /-- Final payment charged by the wrapper (Definition 12.36, p. 322): winners `i ∈ W_J` pay `v_i^J`,
 all others pay `0`; non-terminating profiles charge `0`. -/
 @[expose] noncomputable def payment (P : WrapperProc N M Strat) (σ : N → Strat) (i : N) : ℝ :=
-  by
-    classical
-    exact if Terminates P σ then
-      let stJ := wrapperState P σ (termRound P σ)
-      if i ∈ stJ.winners then (stJ.val i : ℝ) else 0
-    else 0
+  open Classical in
+  if Terminates P σ then
+    let stJ := wrapperState P σ (termRound P σ)
+    if i ∈ stJ.winners then (stJ.val i : ℝ) else 0
+  else 0
 
 /-- Quasilinear utility of player `i` with true single-value valuation `p` under profile `σ`. -/
 @[expose] noncomputable def utility (P : WrapperProc N M Strat) (σ : N → Strat)
@@ -884,7 +885,7 @@ private theorem val_le_of_not_double_above {P : WrapperProc N M Strat} {σ : N �
       · exact ih
       · by_contra hgt
         exact Bool.false_ne_true
-          ((hno _ _ _ _ (by push_cast at hgt; linarith)).symm.trans h2)
+          ((hno _ _ _ _ (by cast_linarith only [hgt])).symm.trans h2)
       · simp only [Nat.cast_zero]; linarith
 
 /-- If player `i` always keeps a desired bundle and never bids above `p.value`, her wrapper
@@ -1186,9 +1187,9 @@ theorem WrapperProc.termRound_le_of_isProperOn {P : WrapperProc N M Strat} {σ :
       · exact Finset.mem_union_right _
           (Finset.mem_filter.2 ⟨ht, doubled_of_notW i₂ (fun h2 => hnotBothW ⟨h1, h2⟩) hi₂L⟩)
       · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨ht, doubled_of_notW i₁ h1 hi₁L⟩)
-    have hsum_prev : 2 * B ≤ doublingCount P σ i₁ (2 * B) + doublingCount P σ i₂ (2 * B) :=
-      (Finset.card_range _).symm.trans_le
-        ((Finset.card_le_card hsub).trans (Finset.card_union_le _ _))
+    have hsum_prev : 2 * B ≤ doublingCount P σ i₁ (2 * B) + doublingCount P σ i₂ (2 * B) := by
+      clear hnotDisj hnotDisj'
+      finset_card [doublingCount, Finset.card_range (2 * B)]
     have hstep1 := doublingCount_succ P σ i₁ (2 * B)
     have hstep2 := doublingCount_succ P σ i₂ (2 * B)
     have hle1 := doublingCount_le_of_val_lt hlt_pow i₁ (2 * B + 1)
@@ -1238,9 +1239,8 @@ p. 323): `S_i|_{s_i} = {b ∈ S_i | b ⊆ s_i}`. -/
 
 /-- The iteration at which player `i` retires (or `0` if `i` never retires). -/
 @[expose] noncomputable def retireRound (P : WrapperProc N M Strat) (σ : N → Strat) (i : N) : ℕ :=
-  by
-    classical
-    exact if h : ∃ j, i ∈ (wrapperState P σ (j + 1)).losers then Nat.find h else 0
+  open Classical in
+  if h : ∃ j, i ∈ (wrapperState P σ (j + 1)).losers then Nat.find h else 0
 
 /-- Desired-bundle collection of the union retired virtual instance `R̄ = ⋃_{j < J} R_j(v̄, S̄)`
 ([Lavi2007], p. 324): each retired player `i` keeps desired bundles contained in `s_i^{r_i}`
