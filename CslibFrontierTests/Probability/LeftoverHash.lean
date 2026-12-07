@@ -62,7 +62,8 @@ theorem toeplitzLinearExt_leftover_hash_128_64 {n : ℕ} (source : PMF (BitStrin
         fun a x => BitString.toeplitzLinearExt n 64 x a)
       ((PMF.uniformOfFintype (BitString (64 + n - 1))).bind fun s =>
         (PMF.uniformOfFintype (BitString 64)).map (s, ·)) ≤ 1 / 2 ^ 33 :=
-  (BitString.toeplitzLinearExt_leftover_hash n 64 hk).trans_eq sqrt_two_rpow_sub
+  ((BitString.isTwoUniversal_toeplitzLinear n 64).leftover_hash_two_pow (by simp) hk).trans_eq
+    sqrt_two_rpow_sub
 
 /-- Multiplying by a uniformly random Boolean `64 × n` matrix is a strong extractor for 128 bits
 of min-entropy with error `2⁻³³`. -/
@@ -86,6 +87,6 @@ example : (128 : ℝ) ≤ minEntropy (PMF.uniformOfFintype (BitString 128)) := b
 example : IsTwoUniversal (PMF.uniformOfFintype (ZMod 5 × ZMod 5)) fun p (x : ZMod 5) =>
     p.1 * x + p.2 :=
   have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
-  isTwoUniversal_mul_add
+  isPairwiseIndependentHash_mul_add.isTwoUniversal
 
 end CslibFrontierTests.Probability.LeftoverHash
