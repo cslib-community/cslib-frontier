@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
-import Mathlib.Tactic.NormNum
 
 /-!
 # Client Witnesses for `LocalHamiltonian`

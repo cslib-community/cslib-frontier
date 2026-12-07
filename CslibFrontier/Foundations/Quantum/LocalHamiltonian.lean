@@ -387,13 +387,6 @@ theorem zeta8_mul_star : zeta8 * star zeta8 = 1 := by
       _ = 2 := by rw [Complex.I_sq]; norm_num
   rw [hnum, div_self two_ne_zero]
 
-private theorem zeta8_sq : zeta8 ^ 2 = Complex.I := by
-  rw [sq, zeta8, div_mul_div_comm, sqrt_two_mul_self_complex]
-  have hnum : (1 + Complex.I) * (1 + Complex.I) = 2 * Complex.I := by
-    calc (1 + Complex.I) * (1 + Complex.I) = 1 + 2 * Complex.I + Complex.I ^ 2 := by ring
-      _ = 2 * Complex.I := by rw [Complex.I_sq]; ring
-  rw [hnum, mul_div_cancel_left₀ _ two_ne_zero]
-
 /-- Diagonal entries of the `T`-gate twist `∏_{q ∈ S} diag(1, ζ₈)_q` on basis string `x`. -/
 @[expose] noncomputable def tTwistDiag {n : ℕ} (S : Finset (Fin n)) (x : Fin n → Bool) : ℂ :=
   ∏ q ∈ S, if x q then zeta8 else 1

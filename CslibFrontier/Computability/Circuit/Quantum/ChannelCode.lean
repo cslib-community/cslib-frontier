@@ -17,7 +17,6 @@ import all CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import all CslibFrontier.Computability.Circuit.Quantum.RealEncoding
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
