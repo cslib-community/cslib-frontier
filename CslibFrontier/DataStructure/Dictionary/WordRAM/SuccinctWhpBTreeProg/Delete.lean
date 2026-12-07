@@ -34,8 +34,8 @@ certificates for `btreeDelete`.
   `framedTriple_btreeDeleteLayout`, `realizesBounded_btreeDeleteLayout`: layout-level exact
   refinement, `memoryCost ≤ 274`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeDeleteGenProg_spec`,
-  `realizesBounded_btreeDeleteGen`, `realizes_btreeDeleteGen`: backward-compatible static
-  `SuccinctWhp` specification and realization certificates.
+  `realizes_btreeDeleteGen`: backward-compatible static `SuccinctWhp` specification and
+  realization certificates.
 -/
 
 public section

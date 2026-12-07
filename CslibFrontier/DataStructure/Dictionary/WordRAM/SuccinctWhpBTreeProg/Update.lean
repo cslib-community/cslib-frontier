@@ -34,8 +34,8 @@ certificates for `btreeUpdate`.
   `framedTriple_btreeUpdateLayout`, `realizesBounded_btreeUpdateLayout`: layout-level exact
   refinement, `memoryCost ≤ 274`, confinement, and `RealizesBounded .exact`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.btreeUpdateGenProg_spec`,
-  `realizesBounded_btreeUpdateGen`, `realizes_btreeUpdateGen`: backward-compatible static
-  `SuccinctWhp` specification and realization certificates.
+  `realizes_btreeUpdateGen`: backward-compatible static `SuccinctWhp` specification and
+  realization certificates.
 -/
 
 public section
