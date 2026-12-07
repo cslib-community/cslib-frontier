@@ -1016,16 +1016,6 @@ private theorem matchCfgB_step {kB : ℕ} {StateB : Type} [Fintype StateB]
         Fin.valEmbedding_apply] at hout
       rw [hout]
 
-private theorem polynomial_bound_eval (p : Polynomial ℕ) :
-    ∃ C D, ∀ n, p.eval n ≤ C * (n + 1) ^ D := by
-  refine ⟨∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i, p.natDegree, fun n => ?_⟩
-  rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
-  refine Finset.sum_le_sum fun i hi => ?_
-  have hi_le : i ≤ p.natDegree := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
-  exact Nat.mul_le_mul_left _
-    ((Nat.pow_le_pow_left (Nat.le_succ n) i).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos n) hi_le))
-
 private theorem log2_add_one_le_of_le_mul_pow {M A D L : ℕ} (h : M ≤ A * (L + 1) ^ D) :
     Nat.log2 M + 1 ≤ (Nat.size (A + 1) + 2 * D + 1) * (Nat.log2 L + 1) := by
   have h1 : 1 ≤ (L + 1) ^ D := Nat.one_le_pow D (L + 1) (Nat.succ_pos L)
@@ -2193,15 +2183,15 @@ theorem LogSpaceReducible.mem_CL {α β : Type} {encA : α ↪ List Bool} {encB 
   let dB := desc eSB Fin.valEmbedding (stripCatTM tmB)
   let pF : Polynomial ℕ := Polynomial.C cF_len * (Polynomial.X + 1) ^ dF_len
   let pX : Polynomial ℕ := pB.comp pF
-  obtain ⟨AX, DX, hpX⟩ := polynomial_bound_eval pX
+  obtain ⟨CX, hpX⟩ := exists_natPoly_eval_le_mul_pow pX
   let Ks := dB_sp * (Nat.size (cF_len + 1) + 2 * dF_len + 1)
   let cB_const := 2 * descLen dB + 3 + 2 * (encNat 2).length + 1 +
     3 * (2 * descLen dB + 5) * 2 * (kB * (2 * Ks + 1)) + kB + (eCfg (init dB)).length
   let cF_const := 2 * descLen dF + 3 + 4 + 1 + 3 * (2 * descLen dF + 5) * 2 * cF + dF.tapes
   let cLen := Nat.size cF_len + 2 * dF_len + 1
   let cLen1 := Nat.size (cF_len + 1) + 2 * dF_len + 1
-  let cCX := Nat.size AX + 2 * DX + 1
-  let cCX1 := Nat.size (AX + 1) + 2 * DX + 1
+  let cCX := Nat.size (CX + 1) + 2 * pX.natDegree + 1
+  let cCX1 := Nat.size (CX + 1 + 1) + 2 * pX.natDegree + 1
   let cL := 2 * cLen + 2 * cLen1 + 2 * cCX + 2 * cCX1 + 2 * cB_const + 2 * cF_const +
     4 + 2 + 2 * cLen1 + 16
   refine (reduceStepMachine dF dB pB).mem_CL (reduceStep_inSpace dF dB pB) cL pX fun a τ hτ => ?_

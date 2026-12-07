@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.List.UnaryCode
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Catalytic.TransparentProgram
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -769,21 +770,6 @@ private theorem reaches_catRead_toReg {w : List Bool} {B lbl onT onF next dst id
       Option.getD_some, Bool.toNat_true] at hs ⊢
     exact hs.trans (reaches_assign_step cat hlT hiT hB hlen rfl)
 
-private theorem forall_mem_set_le {l : List ℕ} {B i v : ℕ}
-    (hl : ∀ x ∈ l, x ≤ B) (hv : v ≤ B) : ∀ x ∈ l.set i v, x ≤ B := by
-  intro x hx
-  rcases List.mem_or_eq_of_mem_set hx with hx | rfl
-  · exact hl x hx
-  · exact hv
-
-private theorem getD_set_eq {l : List ℕ} {i v : ℕ} (hi : i < l.length) :
-    (l.set i v).getD i 0 = v := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-private theorem getD_set_ne {l : List ℕ} {i j v : ℕ} (hne : i ≠ j) :
-    (l.set i v).getD j 0 = l.getD j 0 := by
-  simp [List.getD_eq_getElem?_getD, List.getElem?_set_ne hne]
-
 private theorem fin_sum_ite_ge_step {m : ℕ} {M : Type*} [AddCommMonoid M]
     (f : Fin m → M) {k : ℕ} (hk : k < m) :
     f ⟨k, hk⟩ + (∑ j : Fin m, if k + 1 ≤ j.val then f j else 0) =
@@ -855,10 +841,11 @@ private theorem reaches_forLoop {w : List Bool} {B lHead lBody lInc lExit idxReg
       simp [-List.getD_eq_getElem?_getD, hreg1 idxReg le_rfl, hix, rg2]
     rw [hexI] at hsI
     have hrg2_lt : ∀ i < idxReg, rg2.getD i 0 = rg.getD i 0 := fun i hi => by
-      rw [getD_set_ne (by omega), hreg1 i (by omega)]
+      rw [List.getD_set_ne (by omega), hreg1 i (by omega)]
     obtain ⟨rg', ct', htail, hB', hlen', hreg', hCI', hRel'⟩ :=
-      ih (k + 1) rg2 ct1 (by omega) (forall_mem_set_le hB1 (by omega)) (by simp [rg2, hlen1])
-        (by rw [hrg2_lt boundReg hbound_lt, hbd]) (by rw [getD_set_eq (by omega)])
+      ih (k + 1) rg2 ct1 (by omega) (List.forall_mem_set_of_forall_mem hB1 (by omega))
+        (by simp [rg2, hlen1])
+        (by rw [hrg2_lt boundReg hbound_lt, hbd]) (by rw [List.getD_set_self (by omega)])
         (hRegInv rg rg2 hrg2_lt hRI) hCI1
     exact ⟨rg', ct', ((hsH.trans hrunB).trans hsI).trans htail, hB', hlen',
       fun i hi => by rw [hreg' i hi, hrg2_lt i hi], hCI', hstepRel ct' hRel'⟩
@@ -900,12 +887,12 @@ private theorem reaches_forLoop_init
   have hex0 : matPowThresholdCatProgram.exec w ⟨lInit, rg, ct⟩ = ⟨lHead, rg0, ct⟩ := by
     rw [exec_assign hInit]; simp [-List.getD_eq_getElem?_getD, rg0]
   rw [hex0] at hs0
-  have hrg0_lt : ∀ i < idxReg, rg0.getD i 0 = rg.getD i 0 := fun i hi => getD_set_ne (by omega)
+  have hrg0_lt : ∀ i < idxReg, rg0.getD i 0 = rg.getD i 0 := fun i hi => List.getD_set_ne (by omega)
   obtain ⟨rg', ct', hloop, hB', hlen', hreg', hCI', hRel'⟩ :=
     reaches_forLoop hlHead hlInc hHead hInc hidx hbound_lt hboundB RegInv hRegInv CatInv Rel
       hRel_done hbody bound 0 rg0 ct (Nat.zero_add bound)
-      (forall_mem_set_le hB (Nat.zero_le _)) (by simp [rg0, hlen])
-      (by rw [hrg0_lt boundReg hbound_lt, hbd]) (by rw [getD_set_eq (by omega)])
+      (List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)) (by simp [rg0, hlen])
+      (by rw [hrg0_lt boundReg hbound_lt, hbd]) (by rw [List.getD_set_self (by omega)])
       (hRegInv rg rg0 hrg0_lt hRI) hCI
   exact ⟨rg', ct', hs0.trans hloop, hB', hlen', fun i hi => by rw [hreg' i hi, hrg0_lt i hi],
     hCI', hRel'⟩
@@ -1059,14 +1046,14 @@ private theorem reaches_rippleBlock {w : List Bool} {B base ret n d m dst u v : 
       have hs6 := reaches_assign_step (w := w) cat1 (by omega) hi6 hB hlen (v := p + 1) (by
         simp [-List.getD_eq_getElem?_getD, h27])
       obtain ⟨regs', cat', hrest, hB', hlen', hreg', hclen', hent', hoth'⟩ :=
-        ih (p + 1) (regs.set 27 (p + 1)) cat1 (by omega) (forall_mem_set_le hB (by omega))
-          (by simp [hlen])
-          (by rw [getD_set_ne (by decide), h0]) (by rw [getD_set_ne (by decide), h8])
-          (by rw [getD_set_ne (by decide), h18]) (by rw [getD_set_ne (by decide), h21])
-          (by rw [getD_set_ne (by decide), h22]) (by rw [getD_set_ne (by decide), h23])
-          (by rw [getD_set_eq (by omega)]) (by omega)
+        ih (p + 1) (regs.set 27 (p + 1)) cat1 (by omega)
+          (List.forall_mem_set_of_forall_mem hB (by omega)) (by simp [hlen])
+          (by rw [List.getD_set_ne (by decide), h0]) (by rw [List.getD_set_ne (by decide), h8])
+          (by rw [List.getD_set_ne (by decide), h18]) (by rw [List.getD_set_ne (by decide), h21])
+          (by rw [List.getD_set_ne (by decide), h22]) (by rw [List.getD_set_ne (by decide), h23])
+          (by rw [List.getD_set_self (by omega)]) (by omega)
       refine ⟨regs', cat', hstep.trans (hs6.trans hrest), hB', hlen',
-        fun i hi => by rw [hreg' i hi, getD_set_ne hi.symm], hclen'.trans hcat1_len, ?_,
+        fun i hi => by rw [hreg' i hi, List.getD_set_ne hi.symm], hclen'.trans hcat1_len, ?_,
         fun idx hidx => (hoth' idx hidx).trans (hcat1_other idx hidx)⟩
       have hob : entryBits n m cat dst u v ⟨p, hpm⟩ = sgn := hcont
       cases sgn
@@ -1142,13 +1129,14 @@ private theorem reaches_leafBitStep (I : MatPowThresholdInstance) {B d m dst u v
       (show matPowThresholdCatProgram.instr 80 = _ from rfl) hB hlen (v := 0) rfl
     obtain ⟨rgB, ctB, hrip, hBB, hlenB, hregB, hclB, hentB, hothB⟩ :=
       reaches_rippleBlock (w := I.encode) codeAt_ripple85 (by omega) hdst hu hv hmB sgn
-        m 0 (rg.set 27 0) ct (by omega) (forall_mem_set_le hB (Nat.zero_le _)) (by simp [hlen])
-        (by rw [getD_set_ne (by decide), h0]) (by rw [getD_set_ne (by decide), h8])
-        (by rw [getD_set_ne (by decide), h18]) (by rw [getD_set_ne (by decide), h21])
-        (by rw [getD_set_ne (by decide), h22]) (by rw [getD_set_ne (by decide), h23])
-        (by rw [getD_set_eq (by omega)]) hCI
+        m 0 (rg.set 27 0) ct (by omega)
+        (List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)) (by simp [hlen])
+        (by rw [List.getD_set_ne (by decide), h0]) (by rw [List.getD_set_ne (by decide), h8])
+        (by rw [List.getD_set_ne (by decide), h18]) (by rw [List.getD_set_ne (by decide), h21])
+        (by rw [List.getD_set_ne (by decide), h22]) (by rw [List.getD_set_ne (by decide), h23])
+        (by rw [List.getD_set_self (by omega)]) hCI
     refine ⟨rgB, ctB, (hs79.trans hs80).trans hrip, hBB, hlenB,
-      fun i hi => by rw [hregB i (by omega), getD_set_ne (by omega)], hclB,
+      fun i hi => by rw [hregB i (by omega), List.getD_set_ne (by omega)], hclB,
       fun r' u' v' => ?_, fun idx hidx => hothB idx fun b hb =>
         ne_of_gt ((flatAddr_lt hdst hu hv hb).trans_le hidx)⟩
     by_cases hmeq : r'.val = dst ∧ u'.val = u ∧ v'.val = v
@@ -1194,36 +1182,36 @@ private theorem reaches_leafEntry (I : MatPowThresholdInstance) {B d m dst u v :
     (show matPowThresholdCatProgram.instr 78 = _ from rfl) hB hlen (v := 0) rfl
   obtain ⟨rgA, ctA, hb0, hBA, hlenA, hregA, hclA, hmatA, hothA⟩ :=
     reaches_leafBitStep I hdst hu hv hmB sgn 0 (rg.set 24 0) ct
-      (forall_mem_set_le hB (Nat.zero_le _)) (by simp [hlen])
-      (by rw [getD_set_ne (by decide), h0]) (by rw [getD_set_ne (by decide), h5])
-      (by rw [getD_set_ne (by decide), h8]) (by rw [getD_set_ne (by decide), h18])
-      (by rw [getD_set_ne (by decide), h21]) (by rw [getD_set_ne (by decide), h22])
-      (by rw [getD_set_ne (by decide), h23]) (by rw [getD_set_eq (by omega)]; rfl) hCI
+      (List.forall_mem_set_of_forall_mem hB (Nat.zero_le _)) (by simp [hlen])
+      (by rw [List.getD_set_ne (by decide), h0]) (by rw [List.getD_set_ne (by decide), h5])
+      (by rw [List.getD_set_ne (by decide), h8]) (by rw [List.getD_set_ne (by decide), h18])
+      (by rw [List.getD_set_ne (by decide), h21]) (by rw [List.getD_set_ne (by decide), h22])
+      (by rw [List.getD_set_ne (by decide), h23]) (by rw [List.getD_set_self (by omega)]; rfl) hCI
   have hrgA_lt24 (i : ℕ) (hi : i < 24) : rgA.getD i 0 = rg.getD i 0 := by
-    rw [hregA i (by omega), getD_set_ne (by omega)]
+    rw [hregA i (by omega), List.getD_set_ne (by omega)]
   have hs81a := reaches_lt_eq (w := I.encode) ctA (by omega)
     (show matPowThresholdCatProgram.instr 81 = _ from rfl) hBA hlenA (dst := 82) (by
       simp [-List.getD_eq_getElem?_getD, hregA 24 le_rfl,
-        getD_set_eq (show 24 < rg.length by omega)])
+        List.getD_set_self (show 24 < rg.length by omega)])
   have hs82 := reaches_assign_step (w := I.encode) ctA (by omega)
     (show matPowThresholdCatProgram.instr 82 = _ from rfl) hBA hlenA (v := 1) rfl
   obtain ⟨rgB, ctB, hb1, hBB, hlenB, hregB, hclB, hmatB, hothB⟩ :=
     reaches_leafBitStep I hdst hu hv hmB sgn 1 (rgA.set 24 1) ctA
-      (forall_mem_set_le hBA h1B) (by simp [hlenA])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 0 (by omega), h0])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 5 (by omega), h5])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 8 (by omega), h8])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 18 (by omega), h18])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 21 (by omega), h21])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 22 (by omega), h22])
-      (by rw [getD_set_ne (by decide), hrgA_lt24 23 (by omega), h23])
-      (by rw [getD_set_eq (by omega)]; rfl) (by rw [hclA]; exact hCI)
+      (List.forall_mem_set_of_forall_mem hBA h1B) (by simp [hlenA])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 0 (by omega), h0])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 5 (by omega), h5])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 8 (by omega), h8])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 18 (by omega), h18])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 21 (by omega), h21])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 22 (by omega), h22])
+      (by rw [List.getD_set_ne (by decide), hrgA_lt24 23 (by omega), h23])
+      (by rw [List.getD_set_self (by omega)]; rfl) (by rw [hclA]; exact hCI)
   have hs81b := reaches_lt_eq (w := I.encode) ctB (by omega)
     (show matPowThresholdCatProgram.instr 81 = _ from rfl) hBB hlenB (dst := 83) (by
       simp [-List.getD_eq_getElem?_getD, hregB 24 le_rfl,
-        getD_set_eq (show 24 < rgA.length by omega)])
+        List.getD_set_self (show 24 < rgA.length by omega)])
   refine ⟨rgB, ctB, ((((hs78.trans hb0).trans hs81a).trans hs82).trans hb1).trans hs81b,
-    hBB, hlenB, fun i hi => by rw [hregB i (by omega), getD_set_ne (by omega), hrgA_lt24 i hi],
+    hBB, hlenB, fun i hi => by rw [hregB i (by omega), List.getD_set_ne (by omega), hrgA_lt24 i hi],
     hclB.trans hclA, fun r' u' v' => ?_,
     fun idx hidx => (hothB idx hidx).trans (hothA idx hidx)⟩
   rw [hmatB, hmatA, add_assoc]
@@ -1450,31 +1438,35 @@ private theorem reaches_addMul_loopBJ {w : List Bool} {B n d m dst regA regB u v
             · obtain ⟨rg1, ct1, hrip, hB1, hlen1, hreg1, hcl1, hent1, hoth1⟩ :=
                 reaches_rippleBlock (w := w) codeAt_ripple110 (by omega) hdst hu hv hmB sgn
                   (m - (bi + bj)) (bi + bj) (rg.set 27 (bi + bj)) ct (by omega)
-                  (forall_mem_set_le hB_ (by omega)) (by simp [hlen_])
-                  (by rw [getD_set_ne (by decide), h0_]) (by rw [getD_set_ne (by decide), h8_])
-                  (by rw [getD_set_ne (by decide), h18_]) (by rw [getD_set_ne (by decide), h21_])
-                  (by rw [getD_set_ne (by decide), h22_]) (by rw [getD_set_ne (by decide), h23_])
-                  (by rw [getD_set_eq (by omega)]) hCI
+                  (List.forall_mem_set_of_forall_mem hB_ (by omega)) (by simp [hlen_])
+                  (by rw [List.getD_set_ne (by decide), h0_])
+                  (by rw [List.getD_set_ne (by decide), h8_])
+                  (by rw [List.getD_set_ne (by decide), h18_])
+                  (by rw [List.getD_set_ne (by decide), h21_])
+                  (by rw [List.getD_set_ne (by decide), h22_])
+                  (by rw [List.getD_set_ne (by decide), h23_])
+                  (by rw [List.getD_set_self (by omega)]) hCI
               refine ⟨rg1, ct1, (hs107.trans hs108).trans hrip, hB1, hlen1,
-                fun i hi => by rw [hreg1 i (by omega), getD_set_ne (by omega)], hcl1, hoth1, ?_⟩
+                fun i hi => by rw [hreg1 i (by omega), List.getD_set_ne (by omega)],
+                hcl1, hoth1, ?_⟩
               rw [hent1]
               cases sgn <;> simp [ofBits_rippleAddBit, ofBits_rippleSubBit, sub_eq_add_neg]
             · let r110 := rg.set 27 (bi + bj)
-              have hB110 : ∀ x ∈ r110, x ≤ B := forall_mem_set_le hB_ (by omega)
+              have hB110 : ∀ x ∈ r110, x ≤ B := List.forall_mem_set_of_forall_mem hB_ (by omega)
               have hlen110 : r110.length = 28 := by simp [r110, hlen_]
               have hs110 := reaches_lt_eq (w := w) ct (by omega)
                 (show matPowThresholdCatProgram.instr 110 = _ from rfl)
                 hB110 hlen110 (dst := 109) (by
                   simp [-List.getD_eq_getElem?_getD, r110,
-                    getD_set_eq (show 27 < rg.length by omega),
-                    getD_set_ne (show 27 ≠ 8 by decide), h8_, hsum])
+                    List.getD_set_self (show 27 < rg.length by omega),
+                    List.getD_set_ne (show 27 ≠ 8 by decide), h8_, hsum])
               have hpow0 : (2 ^ (bi + bj) : ZMod (2 ^ m)) = 0 := by
                 have hcast : ((2 ^ (bi + bj) : ℕ) : ZMod (2 ^ m)) = 0 :=
                   (ZMod.natCast_eq_zero_iff _ _).mpr (Nat.pow_dvd_pow 2 (by omega))
                 simpa using hcast
               exact ⟨rg.set 27 (bi + bj), ct, (hs107.trans hs108).trans hs110,
-                forall_mem_set_le hB_ (by omega), by simp [hlen_],
-                fun i hi => getD_set_ne (by omega), rfl, fun _ _ => rfl, by simp [hpow0]⟩
+                List.forall_mem_set_of_forall_mem hB_ (by omega), by simp [hlen_],
+                fun i hi => List.getD_set_ne (by omega), rfl, fun _ _ => rfl, by simp [hpow0]⟩
         obtain ⟨rg1, ct1, hst1, hB1, hlen1, hreg1, hcl1, hoth1, hof1⟩ := hstep1
         have hentB := entryBits_pres_of_onlyDst hu hv hwk hv hdb.symm hoth1
         refine ⟨rg1, ct1, hst1, hB1, hlen1, hreg1, by rw [hcl1]; exact hCI,
@@ -1879,28 +1871,30 @@ private theorem reaches_matPow_succ_even (I : MatPowThresholdInstance)
         (v := if opSgn then 1 else 0) (by
           simp [-List.getD_eq_getElem?_getD, h58_17, hsgn_div, hsub, opSgn, hdiv])
       exact hs60.trans hs62
-  have hB63 : ∀ x ∈ r63, x ≤ B := forall_mem_set_le hB58 (by cases opSgn <;> simp; omega)
+  have hB63 : ∀ x ∈ r63, x ≤ B :=
+    List.forall_mem_set_of_forall_mem hB58 (by cases opSgn <;> simp; omega)
   have hlen63 : r63.length = 28 := by simp [r63, hlen58]
   let r92 := r63.set 15 (encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest))
   have hs63 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 63 = _ from rfl) hB63 hlen63
     (v := encodeStack (⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)) (by
-      simp [-List.getD_eq_getElem?_getD, r63, getD_set_ne (show 21 ≠ 15 by decide),
-        getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17, hnext_enc])
+      simp [-List.getD_eq_getElem?_getD, r63, List.getD_set_ne (show 21 ≠ 15 by decide),
+        List.getD_set_ne (show 21 ≠ 17 by decide), h58_15, h58_17, hnext_enc])
   obtain ⟨regs', cat', hmul, hB', hlen', hreg', hcl', hmat', hoth'⟩ :=
     reaches_addMulBlock (w := I.encode) dstFin.isLt (by omega) (by omega) hdisj.1 hdisj.2 hnB
-      hm2B opSgn r92 cat (forall_mem_set_le hB63 (encodeStack_push_le h37B hrest))
+      hm2B opSgn r92 cat (List.forall_mem_set_of_forall_mem hB63 (encodeStack_push_le h37B hrest))
       (by simp [r92, hlen63])
-      (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h0])
-      (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h8])
-      (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h58_18])
-      (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h58_19])
-      (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h58_20])
-      (by rw [getD_set_ne (by decide), getD_set_eq (by omega)]) hclen
+      (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h0])
+      (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h8])
+      (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h58_18])
+      (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h58_19])
+      (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h58_20])
+      (by rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)]) hclen
   exact ⟨regs', cat', (((hs58.trans hs59).trans hto63).trans hs63).trans hmul, hB', hlen',
-    fun i hi => by rw [hreg' i (by omega), getD_set_ne (by omega), getD_set_ne (by omega)],
-    by rw [hreg' 15 (by omega), getD_set_eq (by omega)],
-    by rw [hreg' 16 (by omega), getD_set_ne (by decide), getD_set_ne (by decide), h58_16],
+    fun i hi => by
+      rw [hreg' i (by omega), List.getD_set_ne (by omega), List.getD_set_ne (by omega)],
+    by rw [hreg' 15 (by omega), List.getD_set_self (by omega)],
+    by rw [hreg' 16 (by omega), List.getD_set_ne (by decide), List.getD_set_ne (by decide), h58_16],
     hcl', hmat', hoth'⟩
 
 /-- Odd phase (`ph ∈ {1, 3, 5, 7}`) of `reaches_matPow_oneStep_succ`: pushes the child call frame
@@ -1939,12 +1933,13 @@ private theorem reaches_matPow_succ_odd (I : MatPowThresholdInstance)
   have hs64 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 64 = _ from rfl) hB58 hlen58 (v := s1) (by
       simp [-List.getD_eq_getElem?_getD, h58_15, h58_17, hnext_enc, s1])
-  have hB65 : ∀ x ∈ r65, x ≤ B := forall_mem_set_le hB58 (encodeStack_push_le h37B hrest)
+  have hB65 : ∀ x ∈ r65, x ≤ B :=
+    List.forall_mem_set_of_forall_mem hB58 (encodeStack_push_le h37B hrest)
   have hlen65 : r65.length = 28 := by simp [r65, hlen58]
   let s2 := encodeStack (⟨cw, cs, ⟨0, by decide⟩⟩ :: ⟨wT, sgn, ⟨ph + 1, by omega⟩⟩ :: rest)
   have hs2_eq : s1 * 37 + ccode = s2 := by simp [s1, s2, hcc, encodeStack]
-  have h65_15 : r65.getD 15 0 = s1 := by rw [getD_set_eq (by omega)]
-  have h65_ph : r65.getD 17 0 % 9 = ph := by rw [getD_set_ne (by decide), h58_17, hph_m]
+  have h65_15 : r65.getD 15 0 = s1 := by rw [List.getD_set_self (by omega)]
+  have h65_ph : r65.getD 17 0 % 9 = ph := by rw [List.getD_set_ne (by decide), h58_17, hph_m]
   have hto72 : matPowThresholdCatProgram.Reaches I.encode (matPowThresholdCatProgram.Running B)
       ⟨65, r65, cat⟩ ⟨72, r65.set 15 s2, cat⟩ := by
     have hbr_lt (l lT lF k : ℕ) (hl : l ≤ 117)
@@ -1971,16 +1966,18 @@ private theorem reaches_matPow_succ_odd (I : MatPowThresholdInstance)
         (hbr_lt 67 70 71 7 (by omega) rfl)).trans (hpush72 71 (by omega) rfl)
   let r72 := r65.set 15 s2
   have hB72 : ∀ x ∈ r72, x ≤ B :=
-    forall_mem_set_le hB65 (encodeStack_push_le h37B (by simp; omega))
+    List.forall_mem_set_of_forall_mem hB65 (encodeStack_push_le h37B (by simp; omega))
   have hlen72 : r72.length = 28 := by simp [r72, hlen65]
   have hs72 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 72 = _ from rfl) hB72 hlen72 (v := rest.length + 1) (by
-      simp [-List.getD_eq_getElem?_getD, r72, r65, getD_set_ne (show 15 ≠ 16 by decide), h58_16])
+      simp [-List.getD_eq_getElem?_getD, r72, r65,
+        List.getD_set_ne (show 15 ≠ 16 by decide), h58_16])
   exact ⟨r72.set 16 (rest.length + 1), (((hs58.trans hs59).trans hs64).trans hto72).trans hs72,
-    forall_mem_set_le hB72 (by omega), by simp [hlen72],
-    fun i hi => by rw [getD_set_ne (by omega), getD_set_ne (by omega), getD_set_ne (by omega)],
-    by rw [getD_set_ne (by decide), getD_set_eq (by omega)],
-    by rw [getD_set_eq (by omega)]⟩
+    List.forall_mem_set_of_forall_mem hB72 (by omega), by simp [hlen72],
+    fun i hi => by
+      rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), List.getD_set_ne (by omega)],
+    by rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)],
+    by rw [List.getD_set_self (by omega)]⟩
 
 private theorem matPowIterStep_succ_eq {n m : ℕ} (A : Matrix (Fin n) (Fin n) (ZMod (2 ^ m)))
     (d k' : ℕ) (wT sgn : Bool) {ph : ℕ} (hph : ph < 9) (rest : List MatPowFrame)
@@ -2043,28 +2040,29 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B d m
   have hs56 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 56 = _ from rfl) hB54 hlen54 (v := 2 * k' + 1) (by
       simp [-List.getD_eq_getElem?_getD, h6, h54_16, hk])
-  have hB57 : ∀ x ∈ r57, x ≤ B := forall_mem_set_le hB54 (by omega)
+  have hB57 : ∀ x ∈ r57, x ≤ B := List.forall_mem_set_of_forall_mem hB54 (by omega)
   have hlen57 : r57.length = 28 := by simp [r57, hlen54]
   let r58 := r57.set 20 (2 * k' + 2)
   have hs57 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 57 = _ from rfl) hB57 hlen57 (v := 2 * k' + 2) (by
-      simp [-List.getD_eq_getElem?_getD, r57, getD_set_ne (show 19 ≠ 6 by decide),
-        getD_set_ne (show 19 ≠ 16 by decide), h6, h54_16, hk])
-  have hB58 : ∀ x ∈ r58, x ≤ B := forall_mem_set_le hB57 (by omega)
+      simp [-List.getD_eq_getElem?_getD, r57, List.getD_set_ne (show 19 ≠ 6 by decide),
+        List.getD_set_ne (show 19 ≠ 16 by decide), h6, h54_16, hk])
+  have hB58 : ∀ x ∈ r58, x ≤ B := List.forall_mem_set_of_forall_mem hB57 (by omega)
   have hlen58 : r58.length = 28 := by simp [r58, hlen57]
   have h58_lt15 (i : ℕ) (hi : i < 15) : r58.getD i 0 = r54.getD i 0 := by
-    simp only [r58, r57, getD_set_ne (show 20 ≠ i by omega), getD_set_ne (show 19 ≠ i by omega)]
+    simp only [r58, r57, List.getD_set_ne (show 20 ≠ i by omega),
+      List.getD_set_ne (show 19 ≠ i by omega)]
   have h58_15 : r58.getD 15 0 = encodeStack rest := by
-    rw [getD_set_ne (by decide), getD_set_ne (by decide), h54_15]
+    rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h54_15]
   have h58_16 : r58.getD 16 0 = rest.length := by
-    rw [getD_set_ne (by decide), getD_set_ne (by decide), h54_16]
+    rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h54_16]
   have h58_17 : r58.getD 17 0 = encodeFrame f := by
-    rw [getD_set_ne (by decide), getD_set_ne (by decide), h54_17]
+    rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h54_17]
   have h58_18 : r58.getD 18 0 = (matPowTarget d rest.length f.whichTarget).val := by
-    rw [getD_set_ne (by decide), getD_set_ne (by decide), h54_18]
+    rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h54_18]
   have h58_19 : r58.getD 19 0 = 2 * k' + 1 := by
-    rw [getD_set_ne (by decide), getD_set_eq (by omega)]
-  have h58_20 : r58.getD 20 0 = 2 * k' + 2 := by rw [getD_set_eq (by omega)]
+    rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)]
+  have h58_20 : r58.getD 20 0 = 2 * k' + 2 := by rw [List.getD_set_self (by omega)]
   have hpre58 := (hs54.trans hs56).trans hs57
   rcases f with ⟨wT, sgn, ⟨ph, hph⟩⟩
   have hres_def := matPowIterStep_succ_eq (I.toMatrix (ZMod (2 ^ m))) d k' wT sgn hph rest hk
@@ -2109,9 +2107,9 @@ private theorem reaches_matPow_oneStep_succ (I : MatPowThresholdInstance) {B d m
     rw [hres_def]
     simp only [hph8, ↓reduceDIte]
     exact ⟨r58.set 16 (rest.length - 1), cat, (hpre58.trans hs58).trans hs73,
-      forall_mem_set_le hB58 (by omega), by simp [hlen58],
-      fun i hi => by rw [getD_set_ne (by omega), h58_lt15 i hi],
-      by rw [getD_set_ne (by decide), h58_15], fun _ => by rw [getD_set_eq (by omega)],
+      List.forall_mem_set_of_forall_mem hB58 (by omega), by simp [hlen58],
+      fun i hi => by rw [List.getD_set_ne (by omega), h58_lt15 i hi],
+      by rw [List.getD_set_ne (by decide), h58_15], fun _ => by rw [List.getD_set_self (by omega)],
       rfl, rfl, fun _ _ => rfl⟩
 
 /-- Compute `matPowTarget d rest.length f.whichTarget` into register `18` (`49 → 54`). -/
@@ -2196,20 +2194,22 @@ private theorem reaches_matPow_leaf_step (I : MatPowThresholdInstance) {B d m : 
     (v := if f.sign then 1 else 0) (by simp [-List.getD_eq_getElem?_getD, h54_17, hsgn_div])
   obtain ⟨r73, cat', hleaf, hB73, hlen73, hreg73, hcl', hmat', hoth'⟩ :=
     reaches_leafBlock I dstFin.isLt hnB (by omega) (by omega) f.sign r74 cat
-      (forall_mem_set_le hB54 (by cases f.sign <;> simp; omega)) (by simp [r74, hlen54])
-      (by rw [getD_set_ne (by decide), h0]) (by rw [getD_set_ne (by decide), h5])
-      (by rw [getD_set_ne (by decide), h8]) (by rw [getD_set_ne (by decide), h54_18])
-      (by rw [getD_set_eq (by omega)]) hclen
+      (List.forall_mem_set_of_forall_mem hB54 (by cases f.sign <;> simp; omega))
+      (by simp [r74, hlen54])
+      (by rw [List.getD_set_ne (by decide), h0]) (by rw [List.getD_set_ne (by decide), h5])
+      (by rw [List.getD_set_ne (by decide), h8]) (by rw [List.getD_set_ne (by decide), h54_18])
+      (by rw [List.getD_set_self (by omega)]) hclen
   have hs73 := reaches_assign_step (w := I.encode) cat' (by omega)
     (show matPowThresholdCatProgram.instr 73 = _ from rfl) hB73 hlen73 (v := rest.length - 1) (by
       simp [-List.getD_eq_getElem?_getD, hreg73 16 (by omega), r74,
-        getD_set_ne (show 21 ≠ 16 by decide), h54_16])
+        List.getD_set_ne (show 21 ≠ 16 by decide), h54_16])
   refine ⟨r73.set 16 (rest.length - 1), cat', ((hs54.trans hs55).trans hleaf).trans hs73,
-    forall_mem_set_le hB73 (by omega), by simp [hlen73],
-    fun i hi => by rw [getD_set_ne (by omega), hreg73 i (by omega), getD_set_ne (by omega)],
-    by rw [hres_eq, getD_set_ne (by decide), hreg73 15 (by omega),
-      getD_set_ne (by decide), h54_15],
-    fun _ => by rw [hres_eq, getD_set_eq (by omega)],
+    List.forall_mem_set_of_forall_mem hB73 (by omega), by simp [hlen73],
+    fun i hi => by
+      rw [List.getD_set_ne (by omega), hreg73 i (by omega), List.getD_set_ne (by omega)],
+    by rw [hres_eq, List.getD_set_ne (by decide), hreg73 15 (by omega),
+      List.getD_set_ne (by decide), h54_15],
+    fun _ => by rw [hres_eq, List.getD_set_self (by omega)],
     hcl', by rw [hres_eq]; exact hmat', hoth'⟩
 
 private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B d m : ℕ}
@@ -2249,21 +2249,22 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B d m : �
   have hs47 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 47 = _ from rfl) hB hlen (v := encodeFrame f) (by
       simp [-List.getD_eq_getElem?_getD, h15, encodeStack_cons_mod])
-  have hB48 : ∀ x ∈ r48, x ≤ B := forall_mem_set_le hB hfB
+  have hB48 : ∀ x ∈ r48, x ≤ B := List.forall_mem_set_of_forall_mem hB hfB
   have hlen48 : r48.length = 28 := by simp [r48, hlen]
   let r49 := r48.set 15 (encodeStack rest)
   have hs48 := reaches_assign_step (w := I.encode) cat (by omega)
     (show matPowThresholdCatProgram.instr 48 = _ from rfl) hB48 hlen48 (v := encodeStack rest) (by
-      simp [-List.getD_eq_getElem?_getD, r48, getD_set_ne (show 17 ≠ 15 by decide), h15,
+      simp [-List.getD_eq_getElem?_getD, r48, List.getD_set_ne (show 17 ≠ 15 by decide), h15,
         encodeStack_cons_div])
-  have hB49 : ∀ x ∈ r49, x ≤ B := forall_mem_set_le hB48 hrest_B
+  have hB49 : ∀ x ∈ r49, x ≤ B := List.forall_mem_set_of_forall_mem hB48 hrest_B
   have hlen49 : r49.length = 28 := by simp [r49, hlen48]
   have h49_lt15 (i : ℕ) (hi : i < 15) : r49.getD i 0 = regs.getD i 0 := by
-    simp only [r49, r48, getD_set_ne (show 15 ≠ i by omega), getD_set_ne (show 17 ≠ i by omega)]
+    simp only [r49, r48, List.getD_set_ne (show 15 ≠ i by omega),
+      List.getD_set_ne (show 17 ≠ i by omega)]
   have h49_16 : r49.getD 16 0 = rest.length := by
-    rw [getD_set_ne (by decide), getD_set_ne (by decide), h16]
+    rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h16]
   have h49_17 : r49.getD 17 0 = encodeFrame f := by
-    rw [getD_set_ne (by decide), getD_set_eq (by omega)]
+    rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)]
   have hwT_div : encodeFrame f / 18 = if f.whichTarget then 1 else 0 := by
     have := f.phase.isLt
     unfold encodeFrame
@@ -2280,10 +2281,11 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B d m : �
   let r54 := r49.set 18 dstFin.val
   have hto54 := reaches_matPow_target (w := I.encode) f rest hrest r49 cat hB49 hlen49
     (by rw [h49_lt15 6 (by omega), h6]) h49_16 h49_17 hwT_div
-  have hB54 : ∀ x ∈ r54, x ≤ B := forall_mem_set_le hB49 (by have := dstFin.isLt; omega)
+  have hB54 : ∀ x ∈ r54, x ≤ B :=
+    List.forall_mem_set_of_forall_mem hB49 (by have := dstFin.isLt; omega)
   have hlen54 : r54.length = 28 := by simp [r54, hlen49]
   have h54_lt15 (i : ℕ) (hi : i < 15) : r54.getD i 0 = regs.getD i 0 := by
-    rw [getD_set_ne (show 18 ≠ i by omega), h49_lt15 i hi]
+    rw [List.getD_set_ne (show 18 ≠ i by omega), h49_lt15 i hi]
   have hpre54 := ((hs46.trans hs47).trans hs48).trans hto54
   cases hk : d - rest.length with
   | zero =>
@@ -2291,9 +2293,10 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B d m : �
       reaches_matPow_leaf_step I hnB hm2B hdB f rest hrest hk r54 cat hB54 hlen54
         (by rw [h54_lt15 0 (by omega), h0]) (by rw [h54_lt15 5 (by omega), h5])
         (by rw [h54_lt15 6 (by omega), h6]) (by rw [h54_lt15 8 (by omega), h8])
-        (by rw [getD_set_ne (by decide), getD_set_eq (by omega)])
-        (by rw [getD_set_ne (by decide), h49_16]) (by rw [getD_set_ne (by decide), h49_17])
-        (by rw [getD_set_eq (by omega)]) hsgn_div hclen
+        (by rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)])
+        (by rw [List.getD_set_ne (by decide), h49_16])
+        (by rw [List.getD_set_ne (by decide), h49_17])
+        (by rw [List.getD_set_self (by omega)]) hsgn_div hclen
     exact ⟨rg', ct', hpre54.trans hrun, hB', hlen',
       fun i hi => by rw [hreg' i hi, h54_lt15 i hi], h15', h16', hcl', hmat', hoth'⟩
   | succ k' =>
@@ -2301,9 +2304,10 @@ private theorem reaches_matPow_oneStep (I : MatPowThresholdInstance) {B d m : �
       reaches_matPow_oneStep_succ I hnB hm2B hdB h37B f rest hrest hk r54 cat hB54 hlen54
         (by rw [h54_lt15 0 (by omega), h0]) (by rw [h54_lt15 5 (by omega), h5])
         (by rw [h54_lt15 6 (by omega), h6]) (by rw [h54_lt15 8 (by omega), h8])
-        (by rw [getD_set_ne (by decide), getD_set_eq (by omega)])
-        (by rw [getD_set_ne (by decide), h49_16]) (by rw [getD_set_ne (by decide), h49_17])
-        (by rw [getD_set_eq (by omega)]) hsgn_div hph_mod hclen
+        (by rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)])
+        (by rw [List.getD_set_ne (by decide), h49_16])
+        (by rw [List.getD_set_ne (by decide), h49_17])
+        (by rw [List.getD_set_self (by omega)]) hsgn_div hph_mod hclen
     exact ⟨rg', ct', hpre54.trans hrun, hB', hlen',
       fun i hi => by rw [hreg' i hi, h54_lt15 i hi], h15', h16', hcl', hmat', hoth'⟩
 
@@ -2422,7 +2426,8 @@ private theorem reaches_count_inRead {w : List Bool} {B lbl rIdx target : ℕ}
     have hs2 := step_of_instr (w := w) (lbl + 1) regs cat hB hlen (by omega) hnh2
     rw [hstep_inc regs cat j hInv hget] at hs2
     have htail := ih (j + 1) (regs.set rIdx (j + 1)) cat (by omega) (hInv_set regs (j + 1) hInv)
-      (forall_mem_set_le hB (by omega)) (by simp [hlen]) (getD_set_eq (by omega))
+      (List.forall_mem_set_of_forall_mem hB (by omega)) (by simp [hlen])
+      (List.getD_set_self (by omega))
     rw [List.set_set] at htail
     exact (hs1.trans hs2).trans htail
 
@@ -2486,21 +2491,22 @@ private theorem reaches_clog_loop {w : List Bool} {B lbl rTarget rLog rPow targe
       rw [exec_assign hi1]
       simp [-List.getD_eq_getElem?_getD, hL, r1]
     rw [hex1] at hs1
-    have hB1 : ∀ x ∈ r1, x ≤ B := forall_mem_set_le hB (by omega)
+    have hB1 : ∀ x ∈ r1, x ≤ B := List.forall_mem_set_of_forall_mem hB (by omega)
     have hlen1 : r1.length = 28 := by simp [r1, hlen]
     let r2 := r1.set rPow (2 ^ (k + 1))
     have hs2 := step_of_instr (w := w) (lbl + 2) r1 cat hB1 hlen1 (by omega) (by rw [hi2]; trivial)
     have hex2 : matPowThresholdCatProgram.exec w ⟨lbl + 2, r1, cat⟩ = ⟨lbl, r2, cat⟩ := by
       have hmul : 2 * 2 ^ k = 2 ^ (k + 1) := by rw [pow_succ]; ring
       rw [exec_assign hi2]
-      simp [-List.getD_eq_getElem?_getD, r1, getD_set_ne hneLP, hP, hmul, r2]
+      simp [-List.getD_eq_getElem?_getD, r1, List.getD_set_ne hneLP, hP, hmul, r2]
     rw [hex2] at hs2
     have hpk1 : 2 ^ (k + 1) ≤ B :=
       (Nat.pow_le_pow_right (by omega) (by omega)).trans hpB
-    have htail := ih (k + 1) r2 cat (by omega) (forall_mem_set_le hB1 hpk1) (by simp [r2, hlen1])
-      (by rw [getD_set_ne hnePT, getD_set_ne hneLT, hT])
-      (by rw [getD_set_ne hneLP.symm, getD_set_eq (by omega)])
-      (by rw [getD_set_eq (by omega)])
+    have htail := ih (k + 1) r2 cat (by omega) (List.forall_mem_set_of_forall_mem hB1 hpk1)
+      (by simp [r2, hlen1])
+      (by rw [List.getD_set_ne hnePT, List.getD_set_ne hneLT, hT])
+      (by rw [List.getD_set_ne hneLP.symm, List.getD_set_self (by omega)])
+      (by rw [List.getD_set_self (by omega)])
     have heq : (r2.set rLog (Nat.clog 2 target)).set rPow (2 ^ Nat.clog 2 target) =
         (regs.set rLog (Nat.clog 2 target)).set rPow (2 ^ Nat.clog 2 target) := by
       refine List.ext_getElem (by simp [r2, r1]) fun i hi1 hi2 => ?_
@@ -2554,26 +2560,28 @@ private theorem reaches_matPow_call (I : MatPowThresholdInstance) {B d m l0 c15 
   let rB := rA.set 16 0
   let rC := rB.set 14 c14
   have hs0 := reaches_assign_step (w := I.encode) ctIn (by omega) hi0 hBIn hlenIn rfl
-  have hBA : ∀ x ∈ rA, x ≤ B := forall_mem_set_le hBIn hc15B
+  have hBA : ∀ x ∈ rA, x ≤ B := List.forall_mem_set_of_forall_mem hBIn hc15B
   have hlenA : rA.length = 28 := by simp [rA, hlenIn]
   have hs1 := reaches_assign_step (w := I.encode) ctIn (by omega) hi1 hBA hlenA rfl
-  have hBB : ∀ x ∈ rB, x ≤ B := forall_mem_set_le hBA (Nat.zero_le _)
+  have hBB : ∀ x ∈ rB, x ≤ B := List.forall_mem_set_of_forall_mem hBA (Nat.zero_le _)
   have hlenB : rB.length = 28 := by simp [rB, hlenA]
   have hs2 := reaches_assign_step (w := I.encode) ctIn (by omega) hi2 hBB hlenB rfl
   have hC_lt14 (i : ℕ) (hi : i < 14) : rC.getD i 0 = rgIn.getD i 0 := by
     simp only [rC, rB, rA]
-    rw [getD_set_ne (by omega), getD_set_ne (by omega), getD_set_ne (by omega)]
+    rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), List.getD_set_ne (by omega)]
   obtain ⟨rgOut, ctOut, hmp, hBOut, hlenOut, hregOut, hclOut, hmatOut, hothOut⟩ :=
-    reaches_matPow I hnB hm2B hdB h37B topSign rC ctIn (forall_mem_set_le hBB hc14B)
+    reaches_matPow I hnB hm2B hdB h37B topSign rC ctIn (List.forall_mem_set_of_forall_mem hBB hc14B)
       (by simp [rC, hlenB]) (by rw [hC_lt14 0 (by omega), hIn0])
       (by rw [hC_lt14 5 (by omega), hIn5]) (by rw [hC_lt14 6 (by omega), hIn6])
       (by rw [hC_lt14 8 (by omega), hIn8])
       (by simp only [rC, rB, rA]
-          rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_eq (by omega), hc15])
-      (by simp only [rC, rB]; rw [getD_set_ne (by decide), getD_set_eq (by omega)]) hctIn
+          rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+            List.getD_set_self (by omega), hc15])
+      (by simp only [rC, rB]
+          rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)]) hctIn
   exact ⟨rgOut, ctOut, ((hs0.trans hs1).trans hs2).trans hmp, hBOut, hlenOut,
     fun i hi => by rw [hregOut i (by omega), hC_lt14 i hi],
-    by rw [hregOut 14 (by omega), getD_set_eq (by omega)], hclOut, hmatOut, hothOut⟩
+    by rw [hregOut 14 (by omega), List.getD_set_self (by omega)], hclOut, hmatOut, hothOut⟩
 
 /-- When bit `bitIdx` cannot trigger the strict threshold `2 ^ thr < val` (either it is `0`, below
 `thr`, or at `thr` with no lower bit set), `ansProp (bitIdx + 1) ↔ ansProp bitIdx`. -/
@@ -2664,10 +2672,11 @@ private theorem reaches_outerBit_threshold (I : MatPowThresholdInstance) {B bitI
       have hlo1 : loProp (bitIdx + 1) := ⟨jFin, by simp [jFin], hlt_thr, htbT⟩
       have hans_eq : ansProp (bitIdx + 1) ↔ ansProp bitIdx :=
         ansProp_step_iff (Or.inr (Or.inl hlt_thr))
-      exact ⟨rg33.set 12 1, (hs33.trans hs34).trans hs35, forall_mem_set_le hB33 (by omega),
-        by simp [hlen33], fun i hi => getD_set_ne (by omega),
-        by rw [getD_set_eq (by omega), ite_eq_left hlo1],
-        by rw [getD_set_ne (by decide), h13]; exact if_congr hans_eq.symm rfl rfl⟩
+      exact ⟨rg33.set 12 1, (hs33.trans hs34).trans hs35,
+        List.forall_mem_set_of_forall_mem hB33 (by omega),
+        by simp [hlen33], fun i hi => List.getD_set_ne (by omega),
+        by rw [List.getD_set_self (by omega), ite_eq_left hlo1],
+        by rw [List.getD_set_ne (by decide), h13]; exact if_congr hans_eq.symm rfl rfl⟩
     · have hs34 := reaches_lt_eq (w := I.encode) catPlus (by omega)
         (show matPowThresholdCatProgram.instr 34 = _ from rfl) hB33 hlen33 (dst := 36) (by
           simp [-List.getD_eq_getElem?_getD, h9, h4, hlt_thr])
@@ -2686,10 +2695,11 @@ private theorem reaches_outerBit_threshold (I : MatPowThresholdInstance) {B bitI
             rg39.getD 13 0 = (if ansProp (bitIdx + 1) then 1 else 0) :=
         let hs38 := reaches_assign_step (w := I.encode) catPlus (by omega)
           (show matPowThresholdCatProgram.instr 38 = _ from rfl) hB33 hlen33 (v := 1) rfl
-        ⟨rg33.set 13 1, hpre.trans hs38, forall_mem_set_le hB33 (by omega), by simp [hlen33],
-          fun i hi => getD_set_ne (by omega),
-          by rw [getD_set_ne (by decide), h12]; exact if_congr hlo_eq.symm rfl rfl,
-          by rw [getD_set_eq (by omega), ite_eq_left hans1]⟩
+        ⟨rg33.set 13 1, hpre.trans hs38, List.forall_mem_set_of_forall_mem hB33 (by omega),
+          by simp [hlen33],
+          fun i hi => List.getD_set_ne (by omega),
+          by rw [List.getD_set_ne (by decide), h12]; exact if_congr hlo_eq.symm rfl rfl,
+          by rw [List.getD_set_self (by omega), ite_eq_left hans1]⟩
       by_cases hgt_thr : I.thr < bitIdx
       · have hs36 := reaches_lt_eq (w := I.encode) catPlus (by omega)
           (show matPowThresholdCatProgram.instr 36 = _ from rfl) hB33 hlen33 (dst := 38) (by
@@ -2751,7 +2761,8 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
   have h28_31 := reaches_catRead_toReg (w := I.encode) (by omega) (by omega) (by omega)
     (show matPowThresholdCatProgram.instr 28 = _ from rfl) rfl rfl hB27a hlen27a
     (by simp [addrExpr, flatAddr, -List.getD_eq_getElem?_getD, h0, h1, h2, h8, h9]) haddr_lt
-  have hB31 : ∀ x ∈ rg31, x ≤ B := forall_mem_set_le hB27a (by cases after <;> simp; omega)
+  have hB31 : ∀ x ∈ rg31, x ≤ B :=
+    List.forall_mem_set_of_forall_mem hB27a (by cases after <;> simp; omega)
   have hlen31 : rg31.length = 28 := by simp [rg31, hlen27a]
   let rg32 := rg31.set 26 xBit.toNat
   have hs31 := reaches_assign_step (w := I.encode) catPlus (by omega)
@@ -2761,10 +2772,11 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
           simp only [xBit, extractBit, after, hsnap, carryCur]
           rw [hafter]]
         exact bool_xor3_toNat after snap carryCur
-      simp [-List.getD_eq_getElem?_getD, rg31, getD_set_eq (show 25 < rg27a.length by omega),
-        getD_set_ne (show 25 ≠ 10 by decide), getD_set_ne (show 25 ≠ 11 by decide),
+      simp [-List.getD_eq_getElem?_getD, rg31, List.getD_set_self (show 25 < rg27a.length by omega),
+        List.getD_set_ne (show 25 ≠ 10 by decide), List.getD_set_ne (show 25 ≠ 11 by decide),
         h10, h11, carryCur, hxf])
-  have hB32 : ∀ x ∈ rg32, x ≤ B := forall_mem_set_le hB31 (by cases xBit <;> simp; omega)
+  have hB32 : ∀ x ∈ rg32, x ≤ B :=
+    List.forall_mem_set_of_forall_mem hB31 (by cases xBit <;> simp; omega)
   have hlen32 : rg32.length = 28 := by simp [rg32, hlen31]
   have hs32 := reaches_assign_step (w := I.encode) catPlus (by omega)
     (show matPowThresholdCatProgram.instr 32 = _ from rfl) hB32 hlen32 (v := carryNext.toNat) (by
@@ -2773,22 +2785,25 @@ private theorem reaches_outerBit_extract (I : MatPowThresholdInstance) {B bitIdx
           simp [carryNext, extractCarry, hsnap, xBit, extractBit, carryCur]]
         exact bool_maj3_toNat snap xBit carryCur
       simp [-List.getD_eq_getElem?_getD, rg32, rg31,
-        getD_set_eq (show 26 < (rg27a.set 25 after.toNat).length by simp [hlen27a]),
-        getD_set_ne (show 26 ≠ 10 by decide), getD_set_ne (show 26 ≠ 11 by decide),
-        getD_set_ne (show 25 ≠ 10 by decide), getD_set_ne (show 25 ≠ 11 by decide),
+        List.getD_set_self (show 26 < (rg27a.set 25 after.toNat).length by simp [hlen27a]),
+        List.getD_set_ne (show 26 ≠ 10 by decide), List.getD_set_ne (show 26 ≠ 11 by decide),
+        List.getD_set_ne (show 25 ≠ 10 by decide), List.getD_set_ne (show 25 ≠ 11 by decide),
         h10, h11, carryCur, hcf])
   refine ⟨((hs27a.trans h28_31).trans hs31).trans hs32,
-    forall_mem_set_le hB32 (by cases carryNext <;> simp; omega), by simp [rg33, hlen27a],
+    List.forall_mem_set_of_forall_mem hB32 (by cases carryNext <;> simp; omega),
+    by simp [rg33, hlen27a],
     fun i hi => by
       simp only [rg33]
-      rw [getD_set_ne (by omega), getD_set_ne (by omega), getD_set_ne (by omega)],
-    by simp only [rg33]; rw [getD_set_eq (by simp [hlen27a])],
+      rw [List.getD_set_ne (by omega), List.getD_set_ne (by omega), List.getD_set_ne (by omega)],
+    by simp only [rg33]; rw [List.getD_set_self (by simp [hlen27a])],
     by simp only [rg33]
-       rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_ne (by decide)],
+       rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+         List.getD_set_ne (by decide)],
     by simp only [rg33]
-       rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_ne (by decide)],
+       rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+         List.getD_set_ne (by decide)],
     by simp only [rg33]
-       rw [getD_set_ne (by decide), getD_set_eq (by simp [hlen27a])]⟩
+       rw [List.getD_set_ne (by decide), List.getD_set_self (by simp [hlen27a])]⟩
 
 /-- Restore the catalytic tape from `catPlus` back to `τ` by subtracting `A ^ (2 ^ d)` and
 incrementing the bit index register `9` (`39 → 20`). -/
@@ -2839,8 +2854,9 @@ private theorem reaches_outerBit_restore (I : MatPowThresholdInstance) {B bitIdx
     (show matPowThresholdCatProgram.instr 42 = _ from rfl) hB27b hlen27b (v := bitIdx + 1) (by
       simp [-List.getD_eq_getElem?_getD, hreg27b 9 (by omega), h9])
   exact ⟨rg27b.set 9 (bitIdx + 1), (hmp_sub.trans hs27b).trans hs42,
-    forall_mem_set_le hB27b (by omega), by simp [hlen27b],
-    fun i hi hne => by rw [getD_set_ne hne.symm, hreg27b i hi], by rw [getD_set_eq (by omega)]⟩
+    List.forall_mem_set_of_forall_mem hB27b (by omega), by simp [hlen27b],
+    fun i hi hne => by rw [List.getD_set_ne hne.symm, hreg27b i hi],
+    by rw [List.getD_set_self (by omega)]⟩
 
 private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
     (hnB : I.n ≤ B) (hm2B : 2 * I.bitWidth ≤ B) (hdB : 2 * Nat.clog 2 I.steps + 2 ≤ B)
@@ -2898,9 +2914,10 @@ private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
     have h21_24 := reaches_catRead_toReg (w := I.encode) (by omega) (by omega) (by omega)
       (show matPowThresholdCatProgram.instr 21 = _ from rfl) rfl rfl hB_ hlen_
       (by simp [addrExpr, flatAddr, -List.getD_eq_getElem?_getD, h0_, h1_, h2_, h8_, h9_]) haddr_lt
-    have hB24 : ∀ x ∈ rg24, x ≤ B := forall_mem_set_le hB_ (by cases snap <;> simp; omega)
+    have hB24 : ∀ x ∈ rg24, x ≤ B :=
+      List.forall_mem_set_of_forall_mem hB_ (by cases snap <;> simp; omega)
     have hlen24 : rg24.length = 28 := by simp [rg24, hlen_]
-    have h24_lt10 (i : ℕ) (hi : i < 10) : rg24.getD i 0 = rg.getD i 0 := getD_set_ne (by omega)
+    have h24_lt10 (i : ℕ) (hi : i < 10) : rg24.getD i 0 = rg.getD i 0 := List.getD_set_ne (by omega)
     obtain ⟨rg27a, catPlus, hmp_plus, hB27a, hlen27a, hreg27a, h27a_14, hcl_plus, hmat_plus,
         hoth_plus⟩ :=
       reaches_matPow_call I (l0 := 24) (c15 := 10) (c14 := 0) hnB hm2B hdB h37B true (by omega)
@@ -2921,8 +2938,8 @@ private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
         hlen27a (by rw [h27a_lt10 0 (by omega), h0_]) (by rw [h27a_lt10 1 (by omega), h1_])
         (by rw [h27a_lt10 2 (by omega), h2_]) (by rw [h27a_lt10 8 (by omega), h8_])
         (by rw [h27a_lt10 9 (by omega), h9_])
-        (by rw [hreg27a 10 (by omega), getD_set_eq (by omega)])
-        (by rw [hreg27a 11 (by omega), getD_set_ne (by decide), h11_]) h27a_14
+        (by rw [hreg27a 10 (by omega), List.getD_set_self (by omega)])
+        (by rw [hreg27a 11 (by omega), List.getD_set_ne (by decide), h11_]) h27a_14
         (by rw [hcl_plus]; exact haddr_lt) hafter_bits
     have h33_lt10 (i : ℕ) (hi : i < 10) : _ = rg.getD i 0 :=
       (h33_lt10' i hi).trans (h27a_lt10 i hi)
@@ -2931,8 +2948,8 @@ private theorem reaches_outerBit (I : MatPowThresholdInstance) {B : ℕ}
         (extractBit baseVal.val (baseVal + powVal).val bitIdx)
         (extractBit_zmod_add baseVal powVal jFin) _ catPlus hB33 hlen33
         (by rw [h33_lt10 4 (by omega), h4_]) (by rw [h33_lt10 9 (by omega), h9_]) h33_26
-        (by rw [h33_12', hreg27a 12 (by omega), getD_set_ne (by decide), h12_])
-        (by rw [h33_13', hreg27a 13 (by omega), getD_set_ne (by decide), h13_])
+        (by rw [h33_12', hreg27a 12 (by omega), List.getD_set_ne (by decide), h12_])
+        (by rw [h33_13', hreg27a 13 (by omega), List.getD_set_ne (by decide), h13_])
     have h39_lt10 (i : ℕ) (hi : i < 10) : rg39.getD i 0 = rg.getD i 0 := by
       rw [h39_lt12 i (by omega), h33_lt10 i hi]
     obtain ⟨rgNext, hrest39, hBN, hlenN, hN_pres, hN_9⟩ :=
@@ -3022,10 +3039,10 @@ private theorem reaches_read_header (I : MatPowThresholdInstance) {B : ℕ} (τ 
     rw [List.mem_replicate] at hx
     rw [hx.2]
     exact Nat.zero_le _
-  have hBn : ∀ x ∈ r_n, x ≤ B := forall_mem_set_le hB0 (by omega)
-  have hBns : ∀ x ∈ r_ns, x ≤ B := forall_mem_set_le hBn (by omega)
-  have hBnst : ∀ x ∈ r_nst, x ≤ B := forall_mem_set_le hBns (by omega)
-  have hBnsts : ∀ x ∈ r_nsts, x ≤ B := forall_mem_set_le hBnst (by omega)
+  have hBn : ∀ x ∈ r_n, x ≤ B := List.forall_mem_set_of_forall_mem hB0 (by omega)
+  have hBns : ∀ x ∈ r_ns, x ≤ B := List.forall_mem_set_of_forall_mem hBn (by omega)
+  have hBnst : ∀ x ∈ r_nst, x ≤ B := List.forall_mem_set_of_forall_mem hBns (by omega)
+  have hBnsts : ∀ x ∈ r_nsts, x ≤ B := List.forall_mem_set_of_forall_mem hBnst (by omega)
   have hstep_field (lbl rIdx target off : ℕ) (addr : CounterProgram.Expr) (Inv : List ℕ → Prop)
       (hInv_set : ∀ regs v, Inv regs → Inv (regs.set rIdx v))
       (hiRead : matPowThresholdCatProgram.instr lbl = .inRead addr (lbl + 1) (lbl + 2) (lbl + 2))
@@ -3052,53 +3069,56 @@ private theorem reaches_read_header (I : MatPowThresholdInstance) {B : ℕ} (τ 
     (fun j hj => by simpa using I.getElem?_encode_n hj)
     (by omega) (by omega) (by omega) r0 trivial hB0 (by simp [r0]) (by simp [r0])
   have hread_s := hstep_field 2 1 I.s (I.n + 1) _ (fun rg => rg.getD 0 0 = I.n)
-    (fun _ _ h => by rw [getD_set_ne (by decide), h]) rfl rfl
+    (fun _ _ h => by rw [List.getD_set_ne (by decide), h]) rfl rfl
     (fun _ _ h0 hj => by simp [-List.getD_eq_getElem?_getD, h0, hj])
     (fun j hj => I.getElem?_encode_s hj)
     (by omega) (by omega) (by omega) r_n (by simp [r_n, r0]) hBn
     (by simp [r_n, r0]) (by simp [r_n, r0])
   have hread_t := hstep_field 4 2 I.t (I.n + I.s + 2) _
     (fun rg => rg.getD 0 0 = I.n ∧ rg.getD 1 0 = I.s)
-    (fun _ _ ⟨h0, h1⟩ => ⟨by rw [getD_set_ne (by decide), h0], by rw [getD_set_ne (by decide), h1]⟩)
+    (fun _ _ ⟨h0, h1⟩ =>
+      ⟨by rw [List.getD_set_ne (by decide), h0], by rw [List.getD_set_ne (by decide), h1]⟩)
     rfl rfl (fun _ _ ⟨h0, h1⟩ hj => by simp [-List.getD_eq_getElem?_getD, h0, h1, hj])
     (fun j hj => I.getElem?_encode_t hj) (by omega) (by omega) (by omega) r_ns
-    ⟨by rw [getD_set_ne (by decide), getD_set_eq (by simp [r0])],
-      by rw [getD_set_eq (by simp [r_n, r0])]⟩ hBns
+    ⟨by rw [List.getD_set_ne (by decide), List.getD_set_self (by simp [r0])],
+      by rw [List.getD_set_self (by simp [r_n, r0])]⟩ hBns
     (by simp [r_ns, r_n, r0]) (by simp [r_ns, r_n, r0])
   have hread_steps := hstep_field 6 3 I.steps (I.n + I.s + I.t + 3) _
     (fun rg => rg.getD 0 0 = I.n ∧ rg.getD 1 0 = I.s ∧ rg.getD 2 0 = I.t)
-    (fun _ _ ⟨h0, h1, h2⟩ => ⟨by rw [getD_set_ne (by decide), h0],
-      by rw [getD_set_ne (by decide), h1], by rw [getD_set_ne (by decide), h2]⟩)
+    (fun _ _ ⟨h0, h1, h2⟩ => ⟨by rw [List.getD_set_ne (by decide), h0],
+      by rw [List.getD_set_ne (by decide), h1], by rw [List.getD_set_ne (by decide), h2]⟩)
     rfl rfl (fun _ _ ⟨h0, h1, h2⟩ hj => by simp [-List.getD_eq_getElem?_getD, h0, h1, h2, hj])
     (fun j hj => I.getElem?_encode_steps hj) (by omega) (by omega) (by omega) r_nst
-    ⟨by rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_eq (by simp [r0])],
-      by rw [getD_set_ne (by decide), getD_set_eq (by simp [r_n, r0])],
-      by rw [getD_set_eq (by simp [r_ns, r_n, r0])]⟩ hBnst
+    ⟨by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+          List.getD_set_self (by simp [r0])],
+      by rw [List.getD_set_ne (by decide), List.getD_set_self (by simp [r_n, r0])],
+      by rw [List.getD_set_self (by simp [r_ns, r_n, r0])]⟩ hBnst
     (by simp [r_nst, r_ns, r_n, r0]) (by simp [r_nst, r_ns, r_n, r0])
   have hread_thr := hstep_field 8 4 I.thr (I.n + I.s + I.t + I.steps + 4) _
     (fun rg => rg.getD 0 0 = I.n ∧ rg.getD 1 0 = I.s ∧ rg.getD 2 0 = I.t ∧ rg.getD 3 0 = I.steps)
-    (fun _ _ ⟨h0, h1, h2, h3⟩ => ⟨by rw [getD_set_ne (by decide), h0],
-      by rw [getD_set_ne (by decide), h1], by rw [getD_set_ne (by decide), h2],
-      by rw [getD_set_ne (by decide), h3]⟩)
+    (fun _ _ ⟨h0, h1, h2, h3⟩ => ⟨by rw [List.getD_set_ne (by decide), h0],
+      by rw [List.getD_set_ne (by decide), h1], by rw [List.getD_set_ne (by decide), h2],
+      by rw [List.getD_set_ne (by decide), h3]⟩)
     rfl rfl
     (fun _ _ ⟨h0, h1, h2, h3⟩ hj => by simp [-List.getD_eq_getElem?_getD, h0, h1, h2, h3, hj])
     (fun j hj => I.getElem?_encode_thr hj) (by omega) (by omega) (by omega) r_nsts
-    ⟨by rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_ne (by decide),
-          getD_set_eq (by simp [r0])],
-      by rw [getD_set_ne (by decide), getD_set_ne (by decide), getD_set_eq (by simp [r_n, r0])],
-      by rw [getD_set_ne (by decide), getD_set_eq (by simp [r_ns, r_n, r0])],
-      by rw [getD_set_eq (by simp [r_nst, r_ns, r_n, r0])]⟩ hBnsts
+    ⟨by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+          List.getD_set_ne (by decide), List.getD_set_self (by simp [r0])],
+      by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide),
+          List.getD_set_self (by simp [r_n, r0])],
+      by rw [List.getD_set_ne (by decide), List.getD_set_self (by simp [r_ns, r_n, r0])],
+      by rw [List.getD_set_self (by simp [r_nst, r_ns, r_n, r0])]⟩ hBnsts
     (by simp [r_nsts, r_nst, r_ns, r_n, r0]) (by simp [r_nsts, r_nst, r_ns, r_n, r0])
   refine ⟨(((hread_n.trans hread_s).trans hread_t).trans hread_steps).trans hread_thr,
-    forall_mem_set_le hBnsts (by omega), by simp, ?_, ?_, ?_, ?_,
-    by rw [getD_set_eq (by simp)]⟩
-  · repeat rw [getD_set_ne (by decide)]
-    exact getD_set_eq (by simp)
-  · repeat rw [getD_set_ne (by decide)]
-    exact getD_set_eq (by simp)
-  · repeat rw [getD_set_ne (by decide)]
-    exact getD_set_eq (by simp)
-  · rw [getD_set_ne (by decide), getD_set_eq (by simp)]
+    List.forall_mem_set_of_forall_mem hBnsts (by omega), by simp, ?_, ?_, ?_, ?_,
+    by rw [List.getD_set_self (by simp)]⟩
+  · repeat rw [List.getD_set_ne (by decide)]
+    exact List.getD_set_self (by simp)
+  · repeat rw [List.getD_set_ne (by decide)]
+    exact List.getD_set_self (by simp)
+  · repeat rw [List.getD_set_ne (by decide)]
+    exact List.getD_set_self (by simp)
+  · rw [List.getD_set_ne (by decide), List.getD_set_self (by simp)]
 
 /-- Compute `headerLen`, `d`, `2 ^ d`, `⌈log₂ n⌉`, `2 ^ ⌈log₂ n⌉`, and `bitWidth` (`10 → 20`). -/
 private theorem reaches_setup_params (I : MatPowThresholdInstance) {B : ℕ} (τ : List Bool)
@@ -3126,64 +3146,69 @@ private theorem reaches_setup_params (I : MatPowThresholdInstance) {B : ℕ} (τ
     (show matPowThresholdCatProgram.instr 10 = _ from rfl) hB10 hlen10 (v := I.headerLen) (by
       simp [-List.getD_eq_getElem?_getD, h10_0, h10_1, h10_2, h10_3, h10_4,
         MatPowThresholdInstance.headerLen])
-  have hB11 : ∀ x ∈ r11, x ≤ B := forall_mem_set_le hB10 hhdrB
+  have hB11 : ∀ x ∈ r11, x ≤ B := List.forall_mem_set_of_forall_mem hB10 hhdrB
   have hlen11 : r11.length = 28 := by simp [r11, hlen10]
   let r12 := r11.set 7 1
   have hs11 := reaches_assign_step (w := I.encode) τ (by omega)
     (show matPowThresholdCatProgram.instr 11 = _ from rfl) hB11 hlen11 (v := 1) rfl
-  have hB12 : ∀ x ∈ r12, x ≤ B := forall_mem_set_le hB11 (by omega)
+  have hB12 : ∀ x ∈ r12, x ≤ B := List.forall_mem_set_of_forall_mem hB11 (by omega)
   have hlen12 : r12.length = 28 := by simp [r12, hlen11]
   have hclog_steps := reaches_clog_loop (w := I.encode) (B := B) (lbl := 12)
     (rTarget := 3) (rLog := 6) (rPow := 7) (target := I.steps) (by omega) rfl rfl rfl
     (by omega) (by omega) (by decide) (by decide) (by decide) h2dB (by omega)
     d 0 r12 τ (Nat.zero_add d) hB12 hlen12
-    (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h10_3])
-    (by rw [getD_set_ne (by decide), getD_set_ne (by decide), h10_6])
-    (by rw [getD_set_eq (by omega)]; rfl)
+    (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h10_3])
+    (by rw [List.getD_set_ne (by decide), List.getD_set_ne (by decide), h10_6])
+    (by rw [List.getD_set_self (by omega)]; rfl)
   let r15 := (r12.set 6 d).set 7 (2 ^ d)
-  have hB15 : ∀ x ∈ r15, x ≤ B := forall_mem_set_le (forall_mem_set_le hB12 (by omega)) h2dB
+  have hB15 : ∀ x ∈ r15, x ≤ B :=
+    List.forall_mem_set_of_forall_mem
+      (List.forall_mem_set_of_forall_mem hB12 (by omega)) h2dB
   have hlen15 : r15.length = 28 := by simp [r15, hlen12]
   let r16 := r15.set 25 1
   have hs15 := reaches_assign_step (w := I.encode) τ (by omega)
     (show matPowThresholdCatProgram.instr 15 = _ from rfl) hB15 hlen15 (v := 1) rfl
-  have hB16 : ∀ x ∈ r16, x ≤ B := forall_mem_set_le hB15 (by omega)
+  have hB16 : ∀ x ∈ r16, x ≤ B := List.forall_mem_set_of_forall_mem hB15 (by omega)
   have hlen16 : r16.length = 28 := by simp [r16, hlen15]
   have hclog_n := reaches_clog_loop (w := I.encode) (B := B) (lbl := 16)
     (rTarget := 0) (rLog := 24) (rPow := 25) (target := I.n) (by omega) rfl rfl rfl
     (by omega) (by omega) (by decide) (by decide) (by decide) h2clogNB hclogNB
     clogN 0 r16 τ (Nat.zero_add clogN) hB16 hlen16
-    (by simp only [r16, r15, r12, r11]; repeat rw [getD_set_ne (by decide)]
+    (by simp only [r16, r15, r12, r11]; repeat rw [List.getD_set_ne (by decide)]
         exact h10_0)
-    (by simp only [r16, r15, r12, r11]; repeat rw [getD_set_ne (by decide)]
+    (by simp only [r16, r15, r12, r11]; repeat rw [List.getD_set_ne (by decide)]
         exact h10_24)
-    (by rw [getD_set_eq (by omega)]; rfl)
+    (by rw [List.getD_set_self (by omega)]; rfl)
   let r19 := (r16.set 24 clogN).set 25 (2 ^ clogN)
-  have hB19 : ∀ x ∈ r19, x ≤ B := forall_mem_set_le (forall_mem_set_le hB16 hclogNB) h2clogNB
+  have hB19 : ∀ x ∈ r19, x ≤ B :=
+    List.forall_mem_set_of_forall_mem
+      (List.forall_mem_set_of_forall_mem hB16 hclogNB) h2clogNB
   have hlen19 : r19.length = 28 := by simp [r19, hlen16]
   have h19_4 : r19.getD 4 0 = I.thr := by
     simp only [r19, r16, r15, r12, r11]
-    repeat rw [getD_set_ne (by decide)]
+    repeat rw [List.getD_set_ne (by decide)]
     exact h10_4
   have h19_7 : r19.getD 7 0 = 2 ^ d := by
     simp only [r19, r16, r15]
-    repeat rw [getD_set_ne (by decide)]
-    exact getD_set_eq (by simp [hlen12])
-  have h19_24 : r19.getD 24 0 = clogN := by rw [getD_set_ne (by decide), getD_set_eq (by omega)]
+    repeat rw [List.getD_set_ne (by decide)]
+    exact List.getD_set_self (by simp [hlen12])
+  have h19_24 : r19.getD 24 0 = clogN := by
+    rw [List.getD_set_ne (by decide), List.getD_set_self (by omega)]
   let r20 := r19.set 8 I.bitWidth
   have hs19 := reaches_assign_step (w := I.encode) τ (by omega)
     (show matPowThresholdCatProgram.instr 19 = _ from rfl) hB19 hlen19 (v := I.bitWidth) (by
       simp [-List.getD_eq_getElem?_getD, h19_7, h19_24, h19_4, MatPowThresholdInstance.bitWidth,
         d, clogN])
   refine ⟨r20, ((((hs10.trans hs11).trans hclog_steps).trans hs15).trans hclog_n).trans hs19,
-    forall_mem_set_le hB19 (by omega), by simp [r20, hlen19], ?_, ?_, ?_, ?_, ?_, ?_,
-    by rw [getD_set_eq (by omega)], ?_, ?_, ?_, ?_⟩ <;>
-    (simp only [r20, r19, r16, r15, r12, r11]; repeat rw [getD_set_ne (by decide)])
+    List.forall_mem_set_of_forall_mem hB19 (by omega), by simp [r20, hlen19],
+    ?_, ?_, ?_, ?_, ?_, ?_, by rw [List.getD_set_self (by omega)], ?_, ?_, ?_, ?_⟩ <;>
+    (simp only [r20, r19, r16, r15, r12, r11]; repeat rw [List.getD_set_ne (by decide)])
   · exact h10_0
   · exact h10_1
   · exact h10_2
   · exact h10_4
-  · exact getD_set_eq (by simp [hlen10])
-  · exact getD_set_eq (by simp [hlen10])
+  · exact List.getD_set_self (by simp [hlen10])
+  · exact List.getD_set_self (by simp [hlen10])
   · exact h10_9
   · exact h10_11
   · exact h10_12
