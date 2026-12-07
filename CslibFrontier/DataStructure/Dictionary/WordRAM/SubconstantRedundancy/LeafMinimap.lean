@@ -73,9 +73,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open Cslib.Tactic
 open Finset
 
-private theorem mul_add_lt_mul {a b c d : ℕ} (ha : a < b) (hc : c < d) : a * d + c < b * d :=
-  Nat.mul_comm a d ▸ Nat.mul_add_lt_mul_of_lt_of_lt ha hc
-
 private theorem replaceDigitBaseK_spec {n K : ℕ} (sv : Fin n → Fin K) (r : Fin n) (kNew : Fin K) :
     (sv r).val * K ^ r.val ≤ (finFunctionFinEquiv sv).val ∧
     ((finFunctionFinEquiv sv).val - (sv r).val * K ^ r.val) + kNew.val * K ^ r.val =
@@ -189,7 +186,8 @@ theorem MinimapTablesRep.congr {mem' : ℕ → ℕ} (h : MinimapTablesRep e X sc
     subTab_eq := fun subIdx u =>
       have hsub := h.subTabOff_eq
       (mm_congr_read heq (count := (e.uLeaf.choose e.nLeaf) * e.uLeaf) (by omega)
-        (mul_add_lt_mul subIdx.isLt u.isLt) (by omega)).trans (h.subTab_eq subIdx u) }
+        (Nat.mul_comm subIdx.val e.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt subIdx.isLt u.isLt)
+        (by omega)).trans (h.subTab_eq subIdx u) }
 
 private theorem MinimapTablesRep.subEntryBits_pos (htab : MinimapTablesRep e X scheme mem) :
     1 ≤ e.subEntryBits := by
@@ -229,7 +227,7 @@ theorem MinimapTablesRep.header_add_mul_lt_pow (htab : MinimapTablesRep e X sche
     {sp sub : ℕ} (hsp : sp < (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf)
     (hsub : sub < e.uLeaf.choose e.nLeaf) :
     sp + (Spillover.spillUniv X e.nLeaf) ^ e.nLeaf * sub < 2 ^ e.hdrBits :=
-  (Nat.add_comm _ _ ▸ Nat.mul_comm _ sub ▸ mul_add_lt_mul hsub hsp).trans_le htab.hdrUniv_le_pow
+  (Nat.add_comm _ _ ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub hsp).trans_le htab.hdrUniv_le_pow
 
 private theorem minimap_hdr_update_spec (htab : MinimapTablesRep e X scheme mem)
     (hdr : Fin (Minimap.headerUniv e.uLeaf e.nLeaf X e.nLeaf))
@@ -440,7 +438,8 @@ private theorem mm_subTab_off_lt {totalBits subIdx u : ℕ} {e : MinimapEnv}
     (hsub_lt : subIdx < e.uLeaf.choose e.nLeaf) (hu_lt : u < e.uLeaf) (hseb1 : 1 ≤ e.subEntryBits)
     (hso_eq : e.subTabOff = mmSubTabOff e) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.subTabOff + (subIdx * e.uLeaf + u) * e.subEntryBits < totalBits := by
-  have := StrideOmega.mul_add_le_of_lt (s := e.subEntryBits) (mul_add_lt_mul hsub_lt hu_lt)
+  have := StrideOmega.mul_add_le_of_lt (s := e.subEntryBits)
+    (Nat.mul_comm subIdx e.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub_lt hu_lt)
   unfold mmLookupEndOff at htab_bd
   rw [← hso_eq] at htab_bd
   omega
@@ -1109,7 +1108,8 @@ theorem realizes_minimapOverwriteGen :
          have hbU_bd := hctx.slot_bd bU
          obtain ⟨hold_le, _, hhdr'_lt⟩ := minimap_hdr_update_spec hctx.tables_rep enc.header rU
            (Spillover.encode ctx.env.nLeaf ⟨entry.quot * ctx.spill.valBound + entry.val,
-             mul_add_lt_mul hq_lt hv_lt⟩).1
+             Nat.mul_comm entry.quot ctx.spill.valBound ▸
+               Nat.mul_add_lt_mul_of_lt_of_lt hq_lt hv_lt⟩).1
          have h2w : 2 ^ ctx.env.hdrBits ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hhdr_w
          have hpowR_val := (hctx.tables_rep.powK_eq rU.val rU.isLt.le).trans
            (congrArg (· ^ rU.val) hctx.tables_rep.spillRadix_eq)

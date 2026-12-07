@@ -42,7 +42,7 @@ abbrev testInitRep : MinimapReplaceLayout :=
 
 /-- Concrete `MinimapInitEnv` fixture for native tests (`chooseUn = 6`). -/
 abbrev testInitEnv : MinimapInitEnv :=
-  { mm := testInitMm, rep := testInitRep, chooseUn := 6, chooseOff := 100 }
+  { ctx := { env := testInitMm, layout := testInitRep }, chooseUn := 6, chooseOff := 100 }
 
 private def testMem0 : ℕ → ℕ := fun a => if a = 80 then 42 else 0
 
@@ -103,7 +103,8 @@ theorem test_native_initPowK :
       (src : Fin 16 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode env ∧ memoryState frontier x = s₀ ∧
       ExecWithin 64 c x y (C * (memoryCost (initPowKProg env) s₀ + 1)) ∧
-      (∀ k ≤ 2, readBitsAt 5 (200 + k * 16) 16 64 y.mem = env.mm.spillRadix ^ k) ∧
+      (∀ k ≤ 2,
+        readBitsAt 5 (200 + k * 16) 16 64 y.mem = env.ctx.env.spillRadix ^ k) ∧
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := initPowKProg_framedTriple (X := 2) (env := testInitEnv) (s := ⟨testMem0, 90⟩)
     testValid4 testState0_wf
@@ -133,7 +134,7 @@ theorem test_native_initChoose :
       (src : Fin 16 → Fin r) (c : Code .exact r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.regs ∘ src = WordEncoding.encode env ∧ memoryState frontier x = s₀ ∧
       ExecWithin 64 c x y (C * (memoryCost (initChooseProg env) s₀ + 1)) ∧
-      ChooseTabRep env.mm env.rep env.chooseOff y.mem ∧
+      ChooseTabRep env.ctx.env env.ctx.layout env.chooseOff y.mem ∧
       y.mem 80 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := initChooseProg_framedTriple (X := 2) (env := testInitEnv) (s := ⟨testMem0, 90⟩)
     testValid4 testState0_wf

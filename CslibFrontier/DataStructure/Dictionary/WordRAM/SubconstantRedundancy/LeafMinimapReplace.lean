@@ -37,9 +37,10 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 ## Main definitions
 
 * `evalRelocStep`, `evalRelocOps`: pure relocation micro-instruction interpreter.
-* `MinimapReplaceLayout`, `MinimapReplaceLayout.Valid`, `mmTransMetaOff`, `mmRelocOff`,
-  `mmTablesEndOff`, `MinimapTransRep`, `MinimapReplaceCtx`: transition/relocation table layout,
-  validity predicate, offsets, invariant, and bundled leaf-replacement context.
+* `MinimapReplaceLayout`, `MinimapReplaceLayout.Valid`, `MinimapTablesCtx`, `encMinimapTablesCtx`,
+  `MinimapTablesCtx.Valid`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`, `MinimapTransRep`,
+  `MinimapReplaceCtx`: transition/relocation table layout, validity predicates, shared table
+  context, offsets, invariant, and bundled leaf-replacement context.
 * `RelocArgs`, `RelocState`, `RelocValid`: register records and validity bundle for the
   slot-relocation loop.
 * `minimapRelocStepProg`, `MinimapRelocStepPre`, `minimapRelocLoopProg`: bounded `iterate`
@@ -150,6 +151,26 @@ theorem MinimapReplaceLayout.Valid.two_le_slotBits {e : MinimapEnv} {l : Minimap
   have hpow := Nat.pow_le_pow_right two_pos hle1
   have := hv.two_nLeaf_lt_slotBits
   omega
+
+/-- Combined lookup, transition, and relocation table context bundling `MinimapEnv` and
+`MinimapReplaceLayout`. -/
+structure MinimapTablesCtx where
+  /-- Base lookup-table descriptor (`9` words). -/
+  env : MinimapEnv
+  /-- Transition/relocation layout descriptor (`5` words). -/
+  layout : MinimapReplaceLayout
+  deriving DecidableEq
+
+/-- Faithful 14-word encoding of `MinimapTablesCtx`. -/
+word_enc_structure encMinimapTablesCtx : MinimapTablesCtx where
+  env : encMinimapEnv, layout : encMinimapReplaceLayout
+
+instance : WordEncoding MinimapTablesCtx := ⟨14, encMinimapTablesCtx⟩
+
+/-- Combined parameter, bit-width, and layout-offset validity predicate for `MinimapTablesCtx`. -/
+structure MinimapTablesCtx.Valid (ctx : MinimapTablesCtx) (X : ℕ) : Prop extends
+    toEnvValid : MinimapEnv.Valid ctx.env X,
+    toReplaceValid : MinimapReplaceLayout.Valid ctx.env ctx.layout
 
 /-- Pure representation invariant certifying that `transSub`, `transMeta`, and `relocTab` encode
 post-replacement subset indices, new ranks/slots, bounded instruction counts `≤ 8 * rounds + 12`,
@@ -1055,16 +1076,14 @@ private theorem realizes_spliceBaseKGen :
        omega)
 
 private structure TransQuery where
-  env : MinimapEnv
-  layout : MinimapReplaceLayout
+  ctx : MinimapTablesCtx
   subIdx : ℕ
   rOld : ℕ
   xNew : ℕ
   deriving DecidableEq
 
 private word_enc_structure encTransQuery : TransQuery where
-  env : encMinimapEnv, layout : encMinimapReplaceLayout, subIdx : wordWords, rOld : wordWords,
-  xNew : wordWords
+  ctx : encMinimapTablesCtx, subIdx : wordWords, rOld : wordWords, xNew : wordWords
 
 private instance : WordEncoding TransQuery := ⟨17, encTransQuery⟩
 
@@ -1082,13 +1101,13 @@ private word_enc_structure encTransResult : TransResult where
 private instance : WordEncoding TransResult := ⟨5, encTransResult⟩
 
 private def minimapReadTransGenProg (q : TransQuery) : Memory.Prog TransResult := do
-  let row ← pure ((q.subIdx * q.env.nLeaf + q.rOld) * q.env.uLeaf + q.xNew)
-  let subIdx' ← readBitsAtGenProg
-    ⟨q.env.streamBase, q.layout.transSubOff + row * q.layout.subBits, q.layout.subBits, q.env.w⟩
-  let metaBits ← pure (3 * q.layout.slotBits)
-  let metaVal ← readBitsAtGenProg
-    ⟨q.env.streamBase, q.layout.transMetaOff + row * metaBits, metaBits, q.env.w⟩
-  let mRad ← pure (2 * q.env.nLeaf + 1)
+  let e := q.ctx.env
+  let l := q.ctx.layout
+  let row ← pure ((q.subIdx * e.nLeaf + q.rOld) * e.uLeaf + q.xNew)
+  let subIdx' ← readBitsAtGenProg ⟨e.streamBase, l.transSubOff + row * l.subBits, l.subBits, e.w⟩
+  let metaBits ← pure (3 * l.slotBits)
+  let metaVal ← readBitsAtGenProg ⟨e.streamBase, l.transMetaOff + row * metaBits, metaBits, e.w⟩
+  let mRad ← pure (2 * e.nLeaf + 1)
   let rNew ← pure (metaVal % mRad)
   let qMeta ← pure (metaVal / mRad)
   let bNew ← pure (qMeta % mRad)
@@ -1096,14 +1115,16 @@ private def minimapReadTransGenProg (q : TransQuery) : Memory.Prog TransResult :
   pure ⟨row, subIdx', rNew, bNew, numOps⟩
 
 private def MinimapReadTransPre (w : ℕ) (q : TransQuery) (s : Memory.State) : Prop :=
+  let e := q.ctx.env
+  let l := q.ctx.layout
   ∃ totalBits,
-    q.env.w = w ∧ 1 ≤ q.layout.subBits ∧ q.layout.subBits ≤ w ∧
-    1 ≤ q.layout.slotBits ∧ 3 * q.layout.slotBits ≤ w ∧ 2 * q.env.nLeaf + 1 < 2 ^ w ∧
-    q.subIdx < q.env.uLeaf.choose q.env.nLeaf ∧ q.rOld < q.env.nLeaf ∧ q.xNew < q.env.uLeaf ∧
-    q.layout.transSubOff = mmLookupEndOff q.env ∧
-    q.layout.transMetaOff = mmTransMetaOff q.env q.layout ∧
-    mmTablesEndOff q.env q.layout ≤ totalBits ∧ Fits w totalBits ∧
-    q.env.streamBase + packedWords totalBits 1 w ≤ s.frontier
+    e.w = w ∧ 1 ≤ l.subBits ∧ l.subBits ≤ w ∧
+    1 ≤ l.slotBits ∧ 3 * l.slotBits ≤ w ∧ 2 * e.nLeaf + 1 < 2 ^ w ∧
+    q.subIdx < e.uLeaf.choose e.nLeaf ∧ q.rOld < e.nLeaf ∧ q.xNew < e.uLeaf ∧
+    l.transSubOff = mmLookupEndOff e ∧
+    l.transMetaOff = mmTransMetaOff e l ∧
+    mmTablesEndOff e l ≤ totalBits ∧ Fits w totalBits ∧
+    e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
 private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : MinimapEnv}
     {l : MinimapReplaceLayout} (hsub : subIdx < e.uLeaf.choose e.nLeaf) (hrOld : rOld < e.nLeaf)
@@ -1130,19 +1151,21 @@ private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : Minima
   omega
 
 private theorem minimapReadTrans_framedTriple {w totalBits : ℕ} {q : TransQuery} {s : Memory.State}
-    (hew : q.env.w = w) (hsb1 : 1 ≤ q.layout.subBits) (hsub_w : q.layout.subBits ≤ w)
-    (hslb1 : 1 ≤ q.layout.slotBits) (hsub_lt : q.subIdx < q.env.uLeaf.choose q.env.nLeaf)
-    (hrOld_lt : q.rOld < q.env.nLeaf) (hxNew_lt : q.xNew < q.env.uLeaf)
-    (htso : q.layout.transSubOff = mmLookupEndOff q.env)
-    (htmo : q.layout.transMetaOff = mmTransMetaOff q.env q.layout)
-    (htab_bd : mmTablesEndOff q.env q.layout ≤ totalBits)
-    (hfr : q.env.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
-    let row := (q.subIdx * q.env.nLeaf + q.rOld) * q.env.uLeaf + q.xNew
-    let subIdx' := readBitsAt q.env.streamBase (q.layout.transSubOff + row * q.layout.subBits)
-      q.layout.subBits w s.mem
-    let metaVal := readBitsAt q.env.streamBase
-      (q.layout.transMetaOff + row * (3 * q.layout.slotBits)) (3 * q.layout.slotBits) w s.mem
-    let mRad := 2 * q.env.nLeaf + 1
+    (hew : q.ctx.env.w = w) (hsb1 : 1 ≤ q.ctx.layout.subBits)
+    (hsub_w : q.ctx.layout.subBits ≤ w) (hslb1 : 1 ≤ q.ctx.layout.slotBits)
+    (hsub_lt : q.subIdx < q.ctx.env.uLeaf.choose q.ctx.env.nLeaf)
+    (hrOld_lt : q.rOld < q.ctx.env.nLeaf) (hxNew_lt : q.xNew < q.ctx.env.uLeaf)
+    (htso : q.ctx.layout.transSubOff = mmLookupEndOff q.ctx.env)
+    (htmo : q.ctx.layout.transMetaOff = mmTransMetaOff q.ctx.env q.ctx.layout)
+    (htab_bd : mmTablesEndOff q.ctx.env q.ctx.layout ≤ totalBits)
+    (hfr : q.ctx.env.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
+    let e := q.ctx.env
+    let l := q.ctx.layout
+    let row := (q.subIdx * e.nLeaf + q.rOld) * e.uLeaf + q.xNew
+    let subIdx' := readBitsAt e.streamBase (l.transSubOff + row * l.subBits) l.subBits w s.mem
+    let metaVal := readBitsAt e.streamBase (l.transMetaOff + row * (3 * l.slotBits))
+      (3 * l.slotBits) w s.mem
+    let mRad := 2 * e.nLeaf + 1
     Memory.FramedTriple w s (minimapReadTransGenProg q) 4 ∅ fun out t =>
       out = ⟨row, subIdx', metaVal % mRad, (metaVal / mRad) % mRad,
         (metaVal / mRad) / mRad⟩ ∧ t = s := by
@@ -1152,11 +1175,13 @@ private theorem minimapReadTrans_framedTriple {w totalBits : ℕ} {q : TransQuer
   dsimp only [minimapReadTransGenProg]
   simp only [pure_bind]
   refine (readBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
-    (a := ⟨q.env.streamBase, q.layout.transSubOff + _ * q.layout.subBits, q.layout.subBits,
-      q.env.w⟩) (s := s) hew hw hts_lt hfr).call_eq (c₂ := 2) subset_rfl ?_
+    (a := ⟨q.ctx.env.streamBase, q.ctx.layout.transSubOff + _ * q.ctx.layout.subBits,
+      q.ctx.layout.subBits, q.ctx.env.w⟩) (s := s) hew hw hts_lt hfr).call_eq (c₂ := 2)
+    subset_rfl ?_
   refine (readBitsAtGenProg_framedTriple (w := w) (totalBits := totalBits)
-    (a := ⟨q.env.streamBase, q.layout.transMetaOff + _ * (3 * q.layout.slotBits),
-      3 * q.layout.slotBits, q.env.w⟩) (s := s) hew hw htm_lt hfr).call_eq (c₂ := 0) subset_rfl ?_
+    (a := ⟨q.ctx.env.streamBase, q.ctx.layout.transMetaOff + _ * (3 * q.ctx.layout.slotBits),
+      3 * q.ctx.layout.slotBits, q.ctx.env.w⟩) (s := s) hew hw htm_lt hfr).call_eq (c₂ := 0)
+    subset_rfl ?_
   exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
 private theorem realizes_minimapReadTransGen :
@@ -1167,27 +1192,29 @@ private theorem realizes_minimapReadTransGen :
     clear hwords
     obtain ⟨totalBits, rfl, hsb1, hsub_w, hslb1, hmeta_w, h2n1,
       hsub_lt, hrOld_lt, hxNew_lt, htso_eq, htmo_eq, htab_bd, hfit_tb, hfr⟩ := h
-    have hw_pos : 0 < d.env.w := by omega
+    have hw_pos : 0 < d.ctx.env.w := by omega
     obtain ⟨hrow_lt, htso_lt, htmo_lt⟩ :=
       trans_row_offs_lt hsub_lt hrOld_lt hxNew_lt hsb1 hslb1 htso_eq htmo_eq htab_bd
-    set row := (d.subIdx * d.env.nLeaf + d.rOld) * d.env.uLeaf + d.xNew
-    have hrow_le_sub : row ≤ row * d.layout.subBits := Nat.le_mul_of_pos_right _ hsb1
-    have hsr_le_row : d.subIdx * d.env.nLeaf + d.rOld ≤
-        (d.subIdx * d.env.nLeaf + d.rOld) * d.env.uLeaf :=
+    set row := (d.subIdx * d.ctx.env.nLeaf + d.rOld) * d.ctx.env.uLeaf + d.xNew
+    have hrow_le_sub : row ≤ row * d.ctx.layout.subBits := Nat.le_mul_of_pos_right _ hsb1
+    have hsr_le_row : d.subIdx * d.ctx.env.nLeaf + d.rOld ≤
+        (d.subIdx * d.ctx.env.nLeaf + d.rOld) * d.ctx.env.uLeaf :=
       Nat.le_mul_of_pos_right _ (by omega)
-    have hsub_le_sr : d.subIdx ≤ d.subIdx * d.env.nLeaf :=
+    have hsub_le_sr : d.subIdx ≤ d.subIdx * d.ctx.env.nLeaf :=
       Nat.le_mul_of_pos_right _ (by omega)
-    have hmeta_lt_pow : 3 * d.layout.slotBits < 2 ^ d.env.w := hmeta_w.trans_lt Nat.lt_two_pow_self
-    set metaVal := readBitsAt d.env.streamBase
-      (d.layout.transMetaOff + row * (3 * d.layout.slotBits)) (3 * d.layout.slotBits) d.env.w s.mem
-    have hmeta_lt_w : metaVal < 2 ^ d.env.w :=
+    have hmeta_lt_pow : 3 * d.ctx.layout.slotBits < 2 ^ d.ctx.env.w :=
+      hmeta_w.trans_lt Nat.lt_two_pow_self
+    set metaVal := readBitsAt d.ctx.env.streamBase
+      (d.ctx.layout.transMetaOff + row * (3 * d.ctx.layout.slotBits))
+      (3 * d.ctx.layout.slotBits) d.ctx.env.w s.mem
+    have hmeta_lt_w : metaVal < 2 ^ d.ctx.env.w :=
       (readBitsAt_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hmeta_w)
-    have hm_div : metaVal / (2 * d.env.nLeaf + 1) ≤ metaVal := Nat.div_le_self _ _
-    have hm_mod : metaVal % (2 * d.env.nLeaf + 1) ≤ metaVal := Nat.mod_le _ _
-    have hm_div2 : metaVal / (2 * d.env.nLeaf + 1) / (2 * d.env.nLeaf + 1) ≤
-        metaVal / (2 * d.env.nLeaf + 1) := Nat.div_le_self _ _
-    have hm_mod2 : metaVal / (2 * d.env.nLeaf + 1) % (2 * d.env.nLeaf + 1) ≤
-        metaVal / (2 * d.env.nLeaf + 1) := Nat.mod_le _ _
+    have hm_div : metaVal / (2 * d.ctx.env.nLeaf + 1) ≤ metaVal := Nat.div_le_self _ _
+    have hm_mod : metaVal % (2 * d.ctx.env.nLeaf + 1) ≤ metaVal := Nat.mod_le _ _
+    have hm_div2 : metaVal / (2 * d.ctx.env.nLeaf + 1) / (2 * d.ctx.env.nLeaf + 1) ≤
+        metaVal / (2 * d.ctx.env.nLeaf + 1) := Nat.div_le_self _ _
+    have hm_mod2 : metaVal / (2 * d.ctx.env.nLeaf + 1) % (2 * d.ctx.env.nLeaf + 1) ≤
+        metaVal / (2 * d.ctx.env.nLeaf + 1) := Nat.mod_le _ _
     repeat rw [clientState_readBitsAtGenProg] at *
     dsimp only [BitAccessPre, Fits] at *
   all_goals first
@@ -1343,7 +1370,7 @@ def minimapReplaceGenProg : MinimapReplaceCtx × (ℕ × LeafEntry) → Memory.P
     else
       let kPowN ← readBitsAtGenProg
         ⟨e.streamBase, e.mmTabBitOff + e.nLeaf * e.hdrBits, e.hdrBits, e.w⟩
-      let tr ← minimapReadTransGenProg ⟨e, l, hdr / kPowN, lkp.rank, newEntry.key⟩
+      let tr ← minimapReadTransGenProg ⟨⟨e, l⟩, hdr / kPowN, lkp.rank, newEntry.key⟩
       let sw ← packLeafSpilloverGenProg (ctx.leaf.spill, (newEntry.quot, newEntry.val))
       let spillIdx' ← minimapUpdateSpillGenProg
         ⟨e, lkp.rank, tr.rNew, sw.spill, hdr % kPowN⟩
@@ -1864,7 +1891,7 @@ private structure ReplaceAux (w totalBits Q V : ℕ) (ctx : MinimapReplaceCtx)
   mod_hdr : enc.header.val % (Spillover.spillUniv (Q * V) ctx.leaf.env.nLeaf) ^ ctx.leaf.env.nLeaf =
     (repSpillIdx enc).val
   tr_ft : Memory.FramedTriple w s
-    (minimapReadTransGenProg ⟨ctx.leaf.env, ctx.layout, (repSubIdx enc).val,
+    (minimapReadTransGenProg ⟨⟨ctx.leaf.env, ctx.layout⟩, (repSubIdx enc).val,
       (repROld hxOld).val, xNew.val⟩)
     4 ∅ fun out t =>
       out = ⟨repRow (xNew := xNew) hxOld,
@@ -1911,9 +1938,9 @@ private theorem minimapReadTrans_of_eq {w totalBits : ℕ} {e : MinimapEnv}
       (l.transMetaOff + ((sI * e.nLeaf + rO) * e.uLeaf + xN) * (3 * l.slotBits))
       (3 * l.slotBits) w s.mem / (2 * e.nLeaf + 1) % (2 * e.nLeaf + 1) = bN) :
     let row := (sI * e.nLeaf + rO) * e.uLeaf + xN
-    Memory.FramedTriple w s (minimapReadTransGenProg ⟨e, l, sI, rO, xN⟩) 4 ∅ fun out t =>
+    Memory.FramedTriple w s (minimapReadTransGenProg ⟨⟨e, l⟩, sI, rO, xN⟩) 4 ∅ fun out t =>
       out = ⟨row, sub', rN, bN, repNumOps e l w row s.mem⟩ ∧ t = s := by
-  refine (minimapReadTrans_framedTriple (q := ⟨e, l, sI, rO, xN⟩) hew hsb1 hsub_w hslb1
+  refine (minimapReadTrans_framedTriple (q := ⟨⟨e, l⟩, sI, rO, xN⟩) hew hsb1 hsub_w hslb1
     hsI hrO hxN htso htmo htab_bd hfr).mono le_rfl fun out t ⟨ho, ht⟩ => ?_
   dsimp only at ho
   rw [hsub, hrN, hbN] at ho
@@ -2140,7 +2167,7 @@ private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCt
     BitAccessPre w ⟨ctx.leaf.env.streamBase,
       ctx.leaf.env.mmTabBitOff + ctx.leaf.env.nLeaf * ctx.leaf.env.hdrBits,
       ctx.leaf.env.hdrBits, ctx.leaf.env.w⟩ s ∧
-    MinimapReadTransPre w ⟨ctx.leaf.env, ctx.layout, (repSubIdx enc).val,
+    MinimapReadTransPre w ⟨⟨ctx.leaf.env, ctx.layout⟩, (repSubIdx enc).val,
       (repROld hxOld).val, xNew.val⟩ s ∧
     PackLeafSpilloverPre w (ctx.leaf.spill, (q, v)) s ∧
     (Memory.spec 0).clientState s (packLeafSpilloverGenProg (ctx.leaf.spill, (q, v))) = s ∧

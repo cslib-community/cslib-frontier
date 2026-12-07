@@ -31,8 +31,7 @@ initialization stages.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.writeRegion`: word
   footprint modified during `powK` and `chooseTab` initialization.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.Valid`: parameter,
-  bit-width, and slice-disjointness validity predicate extending `MinimapEnv.Valid` and
-  `MinimapReplaceLayout.Valid`.
+  bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`.
 
 ## References
 
@@ -65,10 +64,8 @@ structure ChooseTabRep (e : MinimapEnv) (l : MinimapReplaceLayout) (chooseOff : 
 /-- Runtime descriptor for shared leaf minimap table initialization (`powK` and persistent
 `chooseTab`). -/
 structure MinimapInitEnv where
-  /-- Base lookup-table descriptor (`9` words). -/
-  mm : MinimapEnv
-  /-- Transition/relocation layout descriptor (`5` words). -/
-  rep : MinimapReplaceLayout
+  /-- Shared lookup, transition, and relocation table context (`14` words). -/
+  ctx : MinimapTablesCtx
   /-- Cached binomial count `uLeaf.choose nLeaf`. -/
   chooseUn : ℕ
   /-- Bit offset of persistent `(uLeaf + 1) * (nLeaf + 1)` Pascal table (`subBits` bits). -/
@@ -77,66 +74,66 @@ structure MinimapInitEnv where
 
 /-- Faithful 16-word encoding of `MinimapInitEnv`. -/
 word_enc_structure encMinimapInitEnv : MinimapInitEnv where
-  mm : encMinimapEnv, rep : encMinimapReplaceLayout, chooseUn : wordWords, chooseOff : wordWords
+  ctx : encMinimapTablesCtx, chooseUn : wordWords, chooseOff : wordWords
 
 instance : WordEncoding MinimapInitEnv := ⟨16, encMinimapInitEnv⟩
 
 /-- End bit offset of the persistent Pascal table `chooseTab`. -/
 @[expose] def MinimapInitEnv.chooseEndBit (env : MinimapInitEnv) : ℕ :=
-  env.chooseOff + (env.mm.uLeaf + 1) * (env.mm.nLeaf + 1) * env.rep.subBits
+  env.chooseOff + (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits
 
 /-- Highest bit offset touched by shared `powK` and `chooseTab` initialization. -/
 @[expose] def MinimapInitEnv.writeEndBit (env : MinimapInitEnv) : ℕ :=
-  max (mmTablesEndOff env.mm env.rep) env.chooseEndBit
+  max (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
 
 /-- Word footprint modified during shared `powK` and `chooseTab` initialization. -/
 @[expose] def MinimapInitEnv.writeRegion (env : MinimapInitEnv) : Set ℕ :=
-  Set.Ico env.mm.streamBase (env.mm.streamBase + packedWords env.writeEndBit 1 env.mm.w)
+  Set.Ico env.ctx.env.streamBase
+    (env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w)
 
 /-- Layout, parameter, bit-width, and slice-disjointness validity predicate for shared `powK`
 and `chooseTab` initialization. -/
 structure MinimapInitEnv.Valid (env : MinimapInitEnv) (X : ℕ) (frontier : ℕ) : Prop extends
-    toEnvValid : MinimapEnv.Valid env.mm X,
-    toReplaceValid : MinimapReplaceLayout.Valid env.mm env.rep where
+    toCtxValid : MinimapTablesCtx.Valid env.ctx X where
   /-- Half-universe invariant `2 * nLeaf ≤ uLeaf` ensuring `m.choose j ≤ chooseUn`. -/
-  two_mul_nLeaf_le_uLeaf : 2 * env.mm.nLeaf ≤ env.mm.uLeaf
+  two_mul_nLeaf_le_uLeaf : 2 * env.ctx.env.nLeaf ≤ env.ctx.env.uLeaf
   /-- Cached `chooseUn` equals `uLeaf.choose nLeaf`. -/
-  chooseUn_eq : env.chooseUn = env.mm.uLeaf.choose env.mm.nLeaf
+  chooseUn_eq : env.chooseUn = env.ctx.env.uLeaf.choose env.ctx.env.nLeaf
   /-- Binomial indices `< chooseUn` fit strictly in `subBits` bits. -/
-  chooseUn_lt_pow : env.chooseUn < 2 ^ env.rep.subBits
+  chooseUn_lt_pow : env.chooseUn < 2 ^ env.ctx.layout.subBits
   /-- `uLeaf + nLeaf` fits strictly in a `w`-bit machine word. -/
-  uLeaf_add_nLeaf_lt_pow : env.mm.uLeaf + env.mm.nLeaf < 2 ^ env.mm.w
+  uLeaf_add_nLeaf_lt_pow : env.ctx.env.uLeaf + env.ctx.env.nLeaf < 2 ^ env.ctx.env.w
   /-- Lookup/transition/relocation tables and persistent `chooseTab` occupy disjoint bit
   intervals. -/
   tables_choose_disjoint :
-    DisjointIntervals env.mm.mmTabBitOff (mmTablesEndOff env.mm env.rep)
+    DisjointIntervals env.ctx.env.mmTabBitOff (mmTablesEndOff env.ctx.env env.ctx.layout)
       env.chooseOff env.chooseEndBit
   /-- Total bit length fits in a machine word. -/
-  writeEndBit_fits : Fits env.mm.w env.writeEndBit
+  writeEndBit_fits : Fits env.ctx.env.w env.writeEndBit
   /-- Allocated bitstream words lie strictly below `frontier`. -/
-  frontier_le : env.mm.streamBase + packedWords env.writeEndBit 1 env.mm.w ≤ frontier
+  frontier_le : env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w ≤ frontier
 
 /-- Machine word width `w` is at least `6` under `MinimapInitEnv.Valid`. -/
 theorem MinimapInitEnv.Valid.six_le_w {env : MinimapInitEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 6 ≤ env.mm.w := by
+    (hv : env.Valid X fr) : 6 ≤ env.ctx.env.w := by
   have := hv.toReplaceValid.two_le_slotBits hv.nLeaf_pos
   have := hv.three_slotBits_le_w
   omega
 
 /-- Machine word width `w` is positive under `MinimapInitEnv.Valid`. -/
 theorem MinimapInitEnv.Valid.w_pos {env : MinimapInitEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 0 < env.mm.w := by
+    (hv : env.Valid X fr) : 0 < env.ctx.env.w := by
   have := hv.six_le_w
   omega
 
 private theorem MinimapInitEnv.Valid.chooseUn_ge_two {env : MinimapInitEnv} {X fr : ℕ}
     (hv : env.Valid X fr) : 2 ≤ env.chooseUn := by
   rw [hv.chooseUn_eq]
-  have h1 : 1 ≤ env.mm.nLeaf := hv.nLeaf_pos
-  have h2 : 2 ≤ env.mm.uLeaf := by
+  have h1 : 1 ≤ env.ctx.env.nLeaf := hv.nLeaf_pos
+  have h2 : 2 ≤ env.ctx.env.uLeaf := by
     have := hv.two_mul_nLeaf_le_uLeaf
     omega
-  have h3 := Cslib.choose_le_choose_of_le_of_le_half (n := env.mm.uLeaf) h1 (by
+  have h3 := Cslib.choose_le_choose_of_le_of_le_half (n := env.ctx.env.uLeaf) h1 (by
     have := hv.two_mul_nLeaf_le_uLeaf
     omega)
   rw [Nat.choose_one_right] at h3
@@ -144,9 +141,9 @@ private theorem MinimapInitEnv.Valid.chooseUn_ge_two {env : MinimapInitEnv} {X f
 
 /-- Subset index width `subBits` is positive under `MinimapInitEnv.Valid`. -/
 theorem MinimapInitEnv.Valid.subBits_pos {env : MinimapInitEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 1 ≤ env.rep.subBits := by
+    (hv : env.Valid X fr) : 1 ≤ env.ctx.layout.subBits := by
   by_contra h0
-  have : env.rep.subBits = 0 := by omega
+  have : env.ctx.layout.subBits = 0 := by omega
   have hlt := hv.chooseUn_lt_pow
   rw [this, pow_zero] at hlt
   have := hv.chooseUn_ge_two
@@ -154,13 +151,14 @@ theorem MinimapInitEnv.Valid.subBits_pos {env : MinimapInitEnv} {X fr : ℕ}
 
 /-- Header bit width `hdrBits` is positive under `MinimapInitEnv.Valid`. -/
 theorem MinimapInitEnv.Valid.hdrBits_pos {env : MinimapInitEnv} {X fr : ℕ}
-    (hv : env.Valid X fr) : 1 ≤ env.mm.hdrBits := by
+    (hv : env.Valid X fr) : 1 ≤ env.ctx.env.hdrBits := by
   by_contra h0
-  have hhb : env.mm.hdrBits = 0 := by omega
-  have hu : 2 ≤ Minimap.headerUniv env.mm.uLeaf env.mm.nLeaf X env.mm.nLeaf := by
+  have hhb : env.ctx.env.hdrBits = 0 := by omega
+  have hu : 2 ≤ Minimap.headerUniv env.ctx.env.uLeaf env.ctx.env.nLeaf X env.ctx.env.nLeaf := by
     dsimp only [Minimap.headerUniv]
-    have hc : 2 ≤ env.mm.uLeaf.choose env.mm.nLeaf := hv.chooseUn_eq ▸ hv.chooseUn_ge_two
-    have hp : 1 ≤ (Spillover.spillUniv X env.mm.nLeaf) ^ env.mm.nLeaf :=
+    have hc : 2 ≤ env.ctx.env.uLeaf.choose env.ctx.env.nLeaf :=
+      hv.chooseUn_eq ▸ hv.chooseUn_ge_two
+    have hp : 1 ≤ (Spillover.spillUniv X env.ctx.env.nLeaf) ^ env.ctx.env.nLeaf :=
       Nat.one_le_pow _ _ (hv.spillRadix_eq ▸ hv.spillRadix_pos)
     nlinarith
   have := hv.hdrUniv_le_pow
@@ -169,14 +167,16 @@ theorem MinimapInitEnv.Valid.hdrBits_pos {env : MinimapInitEnv} {X fr : ℕ}
 
 /-- Powers `spillRadix ^ r` for `r ≤ nLeaf` fit strictly inside `hdrBits` bits. -/
 theorem MinimapInitEnv.Valid.spillRadix_pow_lt_hdrBits {env : MinimapInitEnv} {X fr r : ℕ}
-    (hv : env.Valid X fr) (hr : r ≤ env.mm.nLeaf) :
-    env.mm.spillRadix ^ r < 2 ^ env.mm.hdrBits := by
-  have hc : 2 ≤ env.mm.uLeaf.choose env.mm.nLeaf := hv.chooseUn_eq ▸ hv.chooseUn_ge_two
-  have hp : env.mm.spillRadix ^ r ≤ env.mm.spillRadix ^ env.mm.nLeaf :=
+    (hv : env.Valid X fr) (hr : r ≤ env.ctx.env.nLeaf) :
+    env.ctx.env.spillRadix ^ r < 2 ^ env.ctx.env.hdrBits := by
+  have hc : 2 ≤ env.ctx.env.uLeaf.choose env.ctx.env.nLeaf := hv.chooseUn_eq ▸ hv.chooseUn_ge_two
+  have hp : env.ctx.env.spillRadix ^ r ≤ env.ctx.env.spillRadix ^ env.ctx.env.nLeaf :=
     Nat.pow_le_pow_right hv.spillRadix_pos hr
-  have hpos : 1 ≤ env.mm.spillRadix ^ env.mm.nLeaf := Nat.one_le_pow _ _ hv.spillRadix_pos
-  have hhu : Minimap.headerUniv env.mm.uLeaf env.mm.nLeaf X env.mm.nLeaf =
-      env.mm.uLeaf.choose env.mm.nLeaf * env.mm.spillRadix ^ env.mm.nLeaf := by
+  have hpos : 1 ≤ env.ctx.env.spillRadix ^ env.ctx.env.nLeaf :=
+    Nat.one_le_pow _ _ hv.spillRadix_pos
+  have hhu : Minimap.headerUniv env.ctx.env.uLeaf env.ctx.env.nLeaf X env.ctx.env.nLeaf =
+      env.ctx.env.uLeaf.choose env.ctx.env.nLeaf *
+        env.ctx.env.spillRadix ^ env.ctx.env.nLeaf := by
     simp [Minimap.headerUniv, hv.spillRadix_eq]
   have := hv.hdrUniv_le_pow
   nlinarith
