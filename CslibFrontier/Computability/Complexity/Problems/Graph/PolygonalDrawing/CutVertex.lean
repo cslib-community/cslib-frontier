@@ -151,7 +151,7 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
       hfresh away hinterval E hEnds hrotate hG hH marked
     obtain ⟨t, ht, htagree⟩ := solveSplit E s hdecl hH hback hsep hsmall (fun root {_} hroute =>
       hR.of_cutInterval_subdrawing s E a b hab hproper hrotate root hH _ hback hroute)
-    exact rejoin t ht htagree
+    exact rejoin t (by assumption) htagree
   · classical
     obtain ⟨a, b, ha, hb, hdisc⟩ := hports
     subst v
@@ -212,17 +212,13 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
         (g d).vertex = (g f).vertex ↔ d.vertex = f.vertex := by
       rw [hgv, hgv]
     let u := (t.mergeVertices c k hck).transport g hcoord
-    have hjoin (d : Dart H) : e.symm ((t.rotate * Equiv.swap c k) d) = u.rotate (e.symm d) := by
-      have hgm (x : Dart H) : g (m x) = e.symm x := by
-        simp only [g, Equiv.trans_apply, Equiv.symm_apply_apply]
-      change e.symm ((t.rotate * Equiv.swap c k) d) =
-        g.permCongr (t.mergeVertices c k hck).rotate (e.symm d)
-      rw [← hgm d, Equiv.permCongr_apply, g.symm_apply_apply,
-        RotationSystem.rotate_mergeVertices, Equiv.permCongr_apply, m.symm_apply_apply, hgm]
-    obtain ⟨u', hu', hu'agree⟩ := t.exists_numericalGenusZero_agreeing_on_of_join_swap t u
-      hH hG (by assumption) c k (hc ▸ hk ▸ fun h => hsep h.symm) e.symm (fun _ => rfl) hjoin
-      marked (fun _ _ => rfl)
-    refine ⟨u', hu', fun d hmd => (hu'agree d hmd).trans ?_⟩
+    have hgrev : ∀ d, g d.reverse = (g d).reverse := fun _ => rfl
+    have hnot : ¬SameComponent H c.vertex k.vertex := hc ▸ hk ▸ fun h => hsep h.symm
+    refine ⟨u, ?_, fun d hmd => ?_⟩
+    · with_reducible
+        exact (t.mergeVertices c k hck).numericalGenusZero_transport g hcoord hgrev
+          (RotationSystem.mergeGraph_endpoints_declared c k hH) hG
+          (t.numericalGenusZero_mergeVertices_of_not_sameComponent hH ht c k hck hnot)
     have hd : d.vertex ≠ a.vertex := fun he => hm (he ▸ hmd)
     have hnc : e d ≠ c := fun he => hd ((congrArg Dart.vertex (e.injective he)).trans hb)
     have hnk : e d ≠ k := fun he => hd (congrArg Dart.vertex (e.injective he))
@@ -235,11 +231,10 @@ theorem HasRegularContacts.exists_numericalGenusZero_of_cutVertex {G : Graph}
     have hrot := hR.rotate_eq_of_equiv hQ e d hfiber (fun x _ => hdir x)
     have htd : t.rotate (e d) = s.rotate (e d) :=
       htagree (e d) (by simpa only [Function.comp_apply, hlabel] using hmd)
-    calc
-      u.rotate d = u.rotate (e.symm (e d)) := congrArg u.rotate (e.symm_apply_apply d).symm
-      _ = e.symm ((t.rotate * Equiv.swap c k) (e d)) := (hjoin (e d)).symm
-      _ = e.symm (t.rotate (e d)) := by
-        rw [Equiv.Perm.mul_apply, Equiv.swap_apply_of_ne_of_ne hnc hnk]
-      _ = r.rotate d := by rw [htd, ← hrot, e.symm_apply_apply]
+    change g ((t.mergeVertices c k hck).rotate (m (e d))) = r.rotate d
+    rw [t.rotate_mergeVertices_other c k (e d) hck hnc hnk,
+      show g (m (t.rotate (e d))) = e.symm (t.rotate (e d)) by
+        simp only [g, Equiv.trans_apply, Equiv.symm_apply_apply],
+      htd, ← hrot, e.symm_apply_apply]
 
 end Cslib.Complexity.Graph.PolygonalDrawing

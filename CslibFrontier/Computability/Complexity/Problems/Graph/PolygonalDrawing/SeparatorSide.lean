@@ -451,7 +451,7 @@ private theorem HasRegularContacts.exists_separatorComponent_payload {G : Graph}
       have hv' := (congrArg Dart.vertex (Prod.ext h rfl : t.rotate d.val = (0, _))).symm.trans
         (t.vertex_rotate d.val)
       rw [marker_vertex] at hv'
-      split_ifs at hv'
+      split at hv'
       · exact hdv hv'.symm
       · exact hdu hv'.symm
     refine ⟨ha, ?_⟩
@@ -587,9 +587,9 @@ private theorem exists_direct_separatorPiece {G : Graph} (r : RotationSystem G)
     have hd : d.1 ≠ m.1 := show (1 : Fin 2) ≠ 0 from by decide
     simp only [List.filterMap_cons, dite_eq_left hd, List.filterMap_nil]
     rfl
-  · intro d _ hu hv
-    rw [separatorBigon_vertex] at hu hv
-    cases hd : d.val.2 <;> simp_all
+  · rintro ⟨⟨i, _ | _⟩, _⟩ _ hu hv
+    · exact (hu (separatorBigon_vertex u v.val (i, false))).elim
+    · exact (hv (separatorBigon_vertex u v.val (i, true))).elim
 
 /-- The two-vertex separator step for an even-crossing drawing. Two distinct declared
 components after deletion supply exterior paths for all component markers. Applying

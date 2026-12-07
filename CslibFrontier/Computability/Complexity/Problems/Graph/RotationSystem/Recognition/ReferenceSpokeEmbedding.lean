@@ -146,7 +146,8 @@ theorem exists_subdivision_embedding_with_reference_spokes {I : FixedRotationInp
   have hbound (d : Dart I.graph) (hd : fixed d.vertex) {x : ℂ}
       (hx : x ∈ (spoke d).support) (ho : x ∉ Metric.ball (D.vertex d.vertex) ρ) :
       x = D.cutPort ρ d :=
-    Set.mem_singleton_iff.mp ((hspoke d hd).2.2.2.2 ▸ (show x ∈ _ \ _ from ⟨hx, ho⟩))
+    let ⟨_, _, _, _, hb⟩ := hspoke d hd
+    Set.mem_singleton_iff.mp (hb ▸ (show x ∈ _ \ _ from ⟨hx, ho⟩))
   have hportClosed (d : Dart I.graph) : D.cutPort ρ d ∈ Metric.closedBall (D.vertex d.vertex) ρ :=
     Metric.mem_closedBall.mpr (hD.dist_cutPort hρ.1.le d).le
   have hportOutside (d : Dart I.graph) : D.cutPort ρ d ∉ Metric.ball (D.vertex d.vertex) ρ := by
@@ -161,7 +162,7 @@ theorem exists_subdivision_embedding_with_reference_spokes {I : FixedRotationInp
     by_contra fun hne => Set.disjoint_left.mp (hdisj u hu v hv hne) hxu hxv
   have hsimple (e : SubEdge I) : (F.route e).IsSimple := by
     by_cases he : changed e
-    · have hs := (hspoke (endDart I e) he.2).2.2.2.1
+    · obtain ⟨_, _, _, hs, _⟩ := hspoke (endDart I e) he.2
       simp only [F, route, ite_eq_left he, orientSpoke]
       split <;> first | exact hs.reverse | exact hs
     · exact (show F.route e = E.route e from hkeep he).symm ▸ hE.simple e
