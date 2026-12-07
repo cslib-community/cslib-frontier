@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.HalfBlockPRP.CCA
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Probability.BitString
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -25,26 +22,47 @@ This module lifts the security and impossibility results of
 * **Unconditional ideal Strong-PRP CCA bound (`halfBlockCipher_ideal_indistinguishableWithin`):**
   every `Q`-query CCA adversary sees an ideal strong PRP bound of
   `Q.choose 2 * 2⁻ⁿ + 2 * Q.choose 2 * 2⁻²ⁿ` under `Game.WithinQueries`.
-* **Conditional Strong-PRP → IND-CCA2 step helpers (`#5285`, `#11120`):**
-  `halfBlockCipher_cca_indistinguishableWithin_of_reduction_le`,
-  `halfBlockCipher_cca_indistinguishableWithin_queries_of_reduction_le`, and
-  `halfBlockCipher_cca_indistinguishableWithin_pptQueries_of_reduction_le` are **conditional
-  reduction step helpers** taking an explicit Strong-PRP `Game.IndistinguishableWithin` hypothesis
-  without making hidden runtime or description-size assumptions.
-* **Unconditional `0`-query ciphertext-unforgeability break
-  (`not_halfBlockCipher_encForge_succWithin`):**
-  `F.allOnesForger` makes `0` queries (`IsQueryBounded ... 0`) and breaks `encForgeGame` with
-  probability `1`.
+* **Conditional Strong-PRP → IND-CCA2 step helper (`#4088`, `#5285`, `#5293`, `#11120`):**
+  `halfBlockCipher_cca_indistinguishableWithin_of_reduction_le` is a **conditional algebraic
+  reduction step helper** taking an explicit reduction-admissibility hypothesis `hred`, with no
+  encoded TM/Word-RAM running-time or `#5285` description-size certificate. In particular, under
+  `#5285`, instantiating `Within` / `WithinPRP` with unbounded-description computational classes
+  (such as `IsOraclePPT`, `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not by
+  itself yield satisfiable computational bounds or an asymptotic adversary schedule.
+* **Zero-query ciphertext-unforgeability budget (`isQueryBounded_allOnesForger`):**
+  `F.allOnesForger` makes `0` external encryption queries (pairing with parent
+  `BlockCipher.eval_encForgeGame_halfBlockCipher_allOnesForger`).
 * **Unconditional `q`-query nonce-collision CCA2 attack (`halfBlockRepeatNonceAdv`):**
   a uniform oracle-PPT (`IsOraclePPT encBool`) `q`-query chosen-ciphertext distinguisher (using
   only `q n` encryption queries) achieves exact CCA advantage `1 - (1 - 2⁻ⁿ) ^ (q n - 1)` for
   every block cipher `F` (`1 ≤ n`, `1 ≤ q n`). At `q n = 2`, its advantage equals `2⁻ⁿ`,
   matching the leading `Q.choose 2 * 2⁻ⁿ` term of `halfBlockCipher_ideal_indistinguishableWithin`.
+  Compose with `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt` to refute concrete bounds.
+
+## Main definitions
+
+* `Cslib.Crypto.halfBlockRepeatNonceAdv`: `q n`-query encryption-only nonce-collision CCA
+  distinguisher against `BlockCipher.halfBlockCipher`.
+
+## Main results
+
+* `Cslib.Crypto.halfBlockCipher_ideal_indistinguishableWithin`: unconditional ideal Strong-PRP CCA
+  bound under `Game.WithinQueries`.
+* `Cslib.Crypto.halfBlockCipher_cca_indistinguishableWithin_of_reduction_le`: conditional
+  Strong-PRP → IND-CCA2 reduction step helper.
+* `Cslib.Crypto.isQueryBounded_allOnesForger`: zero-query budget for `BlockCipher.allOnesForger`.
+* `Cslib.Crypto.isQueryBounded_halfBlockRepeatNonceAdv`,
+  `Cslib.Crypto.isOraclePPT_halfBlockRepeatNonceAdv`,
+  `Cslib.Crypto.advantage_ccaGame_halfBlockCipher_repeatNonceAdv`,
+  `Cslib.Crypto.halfBlockCipher_repeatNonce_twoQueries_eq`: query/PPT certificates, exact
+  `q`-query nonce-collision CCA advantage, and `q = 2` tightness witness.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 9.5, Exercise 9.5 (CCA2 security and ciphertext-integrity failure of `halfBlockCipher`).
+  Section 9.13, Exercise 9.12(a) (p. 394) and Section 9.2.3, remark after Theorem 9.1 (p. 363).
+* [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, Exercises 5.8 and 5.9
+  (p. 165)][KatzLindell2020].
 -/
 
 public section
@@ -75,11 +93,14 @@ theorem halfBlockCipher_ideal_indistinguishableWithin :
   push_cast
   exact h
 
-/-- **Conditional Strong-PRP → IND-CCA2 step helper (`#5285`, `#11120`):** given a concrete
-Strong-PRP bound `(WithinPRP, ε)` for `F`, a query budget `qBound n r`, and a resource map `mapRes`
-embedding `ccaToStrongPRPAdversary bit adv` into `WithinPRP`, `(F.halfBlockCipher hblock).ccaGame`
-is concretely `Within`-indistinguishable with loss
-`2 * ε n (mapRes n r) + q.choose 2 * 2⁻ⁿ + 2 * q.choose 2 * 2⁻²ⁿ`. -/
+/-- **Conditional Strong-PRP → IND-CCA2 step helper (`#4088`, `#5285`, `#11120`):** given a
+concrete Strong-PRP bound `(WithinPRP, ε)` for `F`, a query budget `qBound n r`, and a resource map
+`mapRes` embedding `ccaToStrongPRPAdversary bit adv` into `WithinPRP`,
+`(F.halfBlockCipher hblock).ccaGame` is concretely `Within`-indistinguishable with loss
+`2 * ε n (mapRes n r) + q.choose 2 * 2⁻ⁿ + 2 * q.choose 2 * 2⁻²ⁿ`. Under `#5285`, instantiating
+`Within` or `WithinPRP` with unbounded-description computational classes (such as `IsOraclePPT`,
+`Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not yield satisfiable computational
+bounds or an asymptotic adversary schedule. -/
 theorem halfBlockCipher_cca_indistinguishableWithin_of_reduction_le
     (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
     {Resource ResourcePRP : Type*}
@@ -104,83 +125,25 @@ theorem halfBlockCipher_cca_indistinguishableWithin_of_reduction_le
           2 * ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2) := by
   intro n r adv hw
   have hcca := F.advantage_ccaGame_halfBlockCipher_le hblock adv n (qBound n r) (hq n r adv hw)
-  have h0 : (Game.advantage
-      (ProbComp.eval (F.strongPRPRealGame (ccaToStrongPRPAdversary false adv) n))
-      (ProbComp.eval (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary false adv) n)) :
+  have hbit (bit : Bool) : (Game.advantage
+      (ProbComp.eval (F.strongPRPRealGame (ccaToStrongPRPAdversary bit adv) n))
+      (ProbComp.eval (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary bit adv) n)) :
         ℝ) ≤ ε n (mapRes n r) :=
-    NNReal.coe_le_coe.mpr (hprp n (mapRes n r) (ccaToStrongPRPAdversary false adv)
-      (hred n r adv false hw))
-  have h1 : (Game.advantage
-      (ProbComp.eval (F.strongPRPRealGame (ccaToStrongPRPAdversary true adv) n))
-      (ProbComp.eval (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary true adv) n)) :
-        ℝ) ≤ ε n (mapRes n r) :=
-    NNReal.coe_le_coe.mpr (hprp n (mapRes n r) (ccaToStrongPRPAdversary true adv)
-      (hred n r adv true hw))
+    NNReal.coe_le_coe.mpr (hprp n (mapRes n r) (ccaToStrongPRPAdversary bit adv)
+      (hred n r adv bit hw))
   apply NNReal.coe_le_coe.mp
   calc (Game.advantage ((F.halfBlockCipher hblock).ccaGame adv false n).eval
           ((F.halfBlockCipher hblock).ccaGame adv true n).eval : ℝ)
-      ≤ (Game.advantage (F.strongPRPRealGame (ccaToStrongPRPAdversary false adv) n).eval
-            (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary false adv) n).eval : ℝ) +
-          (Game.advantage (F.strongPRPRealGame (ccaToStrongPRPAdversary true adv) n).eval
-            (strongPRPIdealGame F.blockLen (ccaToStrongPRPAdversary true adv) n).eval : ℝ) +
-          (↑((qBound n r).choose 2) * (2 ^ n)⁻¹ +
-            2 * ↑((qBound n r).choose 2) * (2 ^ n)⁻¹ ^ 2) := hcca
+      ≤ _ := hcca
     _ ≤ (ε n (mapRes n r) : ℝ) + (ε n (mapRes n r) : ℝ) +
           (↑((qBound n r).choose 2) * (2 ^ n)⁻¹ +
-            2 * ↑((qBound n r).choose 2) * (2 ^ n)⁻¹ ^ 2) := by gcongr
+            2 * ↑((qBound n r).choose 2) * (2 ^ n)⁻¹ ^ 2) := by
+        gcongr
+        exacts [hbit false, hbit true]
     _ = ((2 * ε n (mapRes n r) + ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
           2 * ((qBound n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2 : ℝ≥0) : ℝ) := by
         push_cast
         ring
-
-/-- Conditional Strong-PRP → IND-CCA2 step helper under pure query budgets
-(`Game.WithinQueries`). -/
-theorem halfBlockCipher_cca_indistinguishableWithin_queries_of_reduction_le
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {ResourcePRP : Type*}
-    {WithinPRP : ℕ → ResourcePRP → StrongPRPDistinguisher → Prop}
-    (mapRes : ℕ → ℕ → ResourcePRP)
-    {ε : ℕ → ResourcePRP → ℝ≥0}
-    (hred : ∀ n Q adv bit, Game.WithinQueries n Q adv →
-      WithinPRP n (mapRes n Q) (ccaToStrongPRPAdversary bit adv))
-    (hprp : Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (F.strongPRPRealGame adv n))
-      (fun adv n => ProbComp.eval (strongPRPIdealGame F.blockLen adv n))
-      WithinPRP ε) :
-    Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv false n))
-      (fun adv n => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv true n))
-      Game.WithinQueries
-      (fun n Q =>
-        2 * ε n (mapRes n Q) + (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
-          2 * (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2) :=
-  halfBlockCipher_cca_indistinguishableWithin_of_reduction_le F hblock
-    Game.WithinQueries (fun _ Q => Q) mapRes (fun _ _ _ hw => hw) hred hprp
-
-/-- Conditional Strong-PRP → IND-CCA2 step helper preserving both query budgets
-(`isQueryBounded_ccaToStrongPRPAdversary`) and uniform strict oracle-PPT
-(`isOraclePPT_ccaToStrongPRPAdversary`). -/
-theorem halfBlockCipher_cca_indistinguishableWithin_pptQueries_of_reduction_le
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hprp : Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (F.strongPRPRealGame adv n))
-      (fun adv n => ProbComp.eval (strongPRPIdealGame F.blockLen adv n))
-      (fun n Q adv => Game.WithinQueries n Q adv ∧ IsOraclePPT encBool adv) ε) :
-    Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv false n))
-      (fun adv n => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv true n))
-      (fun n Q adv => Game.WithinQueries n Q adv ∧ IsOraclePPT encBool adv)
-      (fun n Q =>
-        2 * ε n Q + (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
-          2 * (Q.choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ ^ 2) :=
-  halfBlockCipher_cca_indistinguishableWithin_of_reduction_le F hblock
-    (fun n Q adv => Game.WithinQueries n Q adv ∧ IsOraclePPT encBool adv)
-    (fun _ Q => Q) (fun _ Q => Q) (fun _ _ _ hw => hw.1)
-    (fun n _ adv bit hw =>
-      ⟨isQueryBounded_ccaToStrongPRPAdversary bit adv n [] hw.1,
-        isOraclePPT_ccaToStrongPRPAdversary hw.2 bit⟩)
-    hprp
 
 end IdealAndConditional
 
@@ -190,36 +153,6 @@ section ZeroQueryEncForge
 theorem isQueryBounded_allOnesForger (F : BlockCipher) (n : ℕ) (aux : List Bool) :
     (F.allOnesForger n aux).IsQueryBounded 0 :=
   OracleComp.IsCostBounded.pure _ 0
-
-/-- **Unconditional `0`-query ciphertext-unforgeability break (`encForgeGame`):** every admissible
-`Within` class containing `F.allOnesForger` fails any bound `ε n r < 1`. -/
-theorem not_halfBlockCipher_encForge_succWithin_zeroQuery
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {Resource : Type*} (Within : ℕ → Resource → CIAdversary → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (n : ℕ) (r : Resource)
-    (hw : Within n r F.allOnesForger) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).encForgeGame adv m))
-      Within ε := by
-  intro hs
-  have hle := hs n r F.allOnesForger hw
-  dsimp only at hle
-  rw [F.eval_encForgeGame_halfBlockCipher_allOnesForger hblock n] at hle
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hle
-  exact not_lt_of_ge hle hlt
-
-/-- **Unconditional oracle-PPT and query-bounded `encForgeGame` refutation:** for every query
-budget `Q : ℕ` (including `Q = 0`) and security parameter `n`,
-`(F.halfBlockCipher hblock).encForgeGame` breaks any `(Game.WithinQueries ∧ IsOraclePPT encBits)`
-bound `ε n Q < 1`. -/
-theorem not_halfBlockCipher_encForge_succWithin_pptQueries
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    (ε : ℕ → ℕ → ℝ≥0) (n Q : ℕ) (hlt : ε n Q < 1) :
-    ¬ Game.SuccWithin
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).encForgeGame adv m))
-      (fun m Q' adv => Game.WithinQueries m Q' adv ∧ IsOraclePPT encBits adv) ε :=
-  not_halfBlockCipher_encForge_succWithin_zeroQuery F hblock _ ε n Q
-    ⟨(isQueryBounded_allOnesForger F n []).mono (Nat.zero_le Q), F.isOraclePPT_allOnesForger⟩ hlt
 
 end ZeroQueryEncForge
 
@@ -330,16 +263,27 @@ private theorem repeatNoncePair_components (n : ℕ) (diffSecond : Bool) :
   · simp [repeatNoncePair]
   · simp [repeatNoncePair]
 
+private theorem halfBlock_encrypt_inj (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
+    {n : ℕ} {b1 b2 : Bool} {k r r0 : List Bool} (hk : k.length = F.keyLen n) (hr : r.length = n)
+    (hr0 : r0.length = n)
+    (heq : F.encrypt n k (r ++ List.replicate n b1) =
+      F.encrypt n k (r0 ++ List.replicate n b2)) :
+    r ++ List.replicate n b1 = r0 ++ List.replicate n b2 := by
+  have hx : (r ++ List.replicate n b1).length = F.blockLen n := by
+    simp only [List.length_append, List.length_replicate, hblock n, hr]
+    omega
+  have hy : (r0 ++ List.replicate n b2).length = F.blockLen n := by
+    simp only [List.length_append, List.length_replicate, hblock n, hr0]
+    omega
+  have hdec := congrArg (F.decrypt n k) heq
+  rwa [F.decrypt_encrypt n k _ hk hx, F.decrypt_encrypt n k _ hk hy] at hdec
+
 private theorem halfBlock_encrypt_false_ne_true (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} (hn : 1 ≤ n)
     {k r r0 : List Bool} (hk : k.length = F.keyLen n) (hr : r.length = n) (hr0 : r0.length = n) :
     F.encrypt n k (r ++ List.replicate n true) ≠ F.encrypt n k (r0 ++ List.replicate n false) := by
   intro heq
-  have hx : (r ++ List.replicate n true).length = F.blockLen n := by simp [hblock n, hr]; omega
-  have hy : (r0 ++ List.replicate n false).length = F.blockLen n := by simp [hblock n, hr0]; omega
-  have hdec := congrArg (F.decrypt n k) heq
-  rw [F.decrypt_encrypt n k _ hk hx, F.decrypt_encrypt n k _ hk hy] at hdec
-  have hdrop := congrArg (List.drop n) hdec
+  have hdrop := congrArg (List.drop n) (halfBlock_encrypt_inj F hblock hk hr hr0 heq)
   rw [List.drop_append_of_le_length hr.symm.le, List.drop_append_of_le_length hr0.symm.le,
     List.drop_eq_nil_of_le hr.le, List.drop_eq_nil_of_le hr0.le,
     List.nil_append, List.nil_append] at hdrop
@@ -353,7 +297,10 @@ private theorem halfBlock_take_encrypt (F : BlockCipher) (hblock : ∀ n, F.bloc
     (hmsg : msg.length = n) :
     List.take (2 * n) (F.encrypt n k (r ++ msg)) = F.encrypt n k (r ++ msg) :=
   List.take_of_length_le (by
-    rw [F.length_encrypt n k _ hk (by simp [hblock n, hr, hmsg]; omega), hblock n])
+    have hlen : (r ++ msg).length = F.blockLen n := by
+      simp only [List.length_append, hblock n, hr, hmsg]
+      omega
+    rw [F.length_encrypt n k _ hk hlen, hblock n])
 
 private theorem halfBlock_encrypt_eq_iff (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ}
@@ -362,12 +309,7 @@ private theorem halfBlock_encrypt_eq_iff (F : BlockCipher)
       r = r0 := by
   constructor
   · intro heq
-    have hx : (r ++ List.replicate n false).length = F.blockLen n := by simp [hblock n, hr]; omega
-    have hy : (r0 ++ List.replicate n false).length = F.blockLen n := by
-      simp [hblock n, hr0]; omega
-    have hdec := congrArg (F.decrypt n k) heq
-    rw [F.decrypt_encrypt n k _ hk hx, F.decrypt_encrypt n k _ hk hy] at hdec
-    exact List.append_cancel_right hdec
+    exact List.append_cancel_right (halfBlock_encrypt_inj F hblock hk hr hr0 heq)
   · intro h
     subst h
     rfl
@@ -435,22 +377,6 @@ private theorem eval_ccaGame_halfBlockCipher_repeatNonceAdv_true
       List.length_ofFn m _ p hp
     rw [← hpt] at hfalse
     cases hfalse
-
-private theorem sum_erase_inv_pow_two (n : ℕ) (f0 : Fin n → Bool) :
-    ∑ _f ∈ Finset.univ.erase f0, ((2 : ℝ≥0∞) ^ n)⁻¹ =
-      ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-  have hnn : ∑ _f ∈ Finset.univ.erase f0, ((2 : ℝ≥0) ^ n)⁻¹ = 1 - ((2 : ℝ≥0) ^ n)⁻¹ := by
-    apply eq_tsub_of_add_eq
-    rw [add_comm, Finset.add_sum_erase Finset.univ (fun _ => ((2 : ℝ≥0) ^ n)⁻¹)
-      (Finset.mem_univ f0)]
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
-      mul_inv_cancel₀ (by positivity : (2 : ℝ≥0) ^ n ≠ 0)]
-  calc ∑ _f ∈ Finset.univ.erase f0, ((2 : ℝ≥0∞) ^ n)⁻¹
-      = (((∑ _f ∈ Finset.univ.erase f0, ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0)) : ℝ≥0∞) := by
-          push_cast
-          rfl
-    _ = ((1 - ((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ≥0∞) := congrArg _ hnn
 
 private theorem runWith_repeatNonce_ccaFalse_true (F : BlockCipher)
     (hblock : ∀ n, F.blockLen n = 2 * n) {n : ℕ} (k c0 : List Bool) (m : ℕ)
@@ -555,8 +481,15 @@ private theorem runWith_repeatNonce_ccaFalse_miss (F : BlockCipher)
         beq_false_of_ne henc
       simp only [hbeq]
       rw [ih]
-    rw [hhit, zero_add, Finset.sum_congr rfl hmiss, ← Finset.sum_mul, sum_erase_inv_pow_two,
-      ← pow_succ']
+    have hne : (2 : ℝ≥0∞) ^ n ≠ 0 := pow_ne_zero n two_ne_zero
+    rw [hhit, zero_add, Finset.sum_congr rfl hmiss, ← Finset.sum_mul, pow_succ']
+    congr 1
+    rw [Finset.sum_const, Finset.card_erase_of_mem (Finset.mem_univ f0), Finset.card_univ,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul,
+      ENNReal.natCast_sub (2 ^ n) 1, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one,
+      ENNReal.sub_mul (fun _ _ => ENNReal.inv_ne_top.mpr hne),
+      ENNReal.mul_inv_cancel hne (by finiteness), one_mul]
+    simp [ENNReal.coe_sub, ENNReal.coe_inv (pow_ne_zero n two_ne_zero)]
 
 private theorem eval_repeatNonceAdv_false_key
     (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
@@ -682,40 +615,6 @@ theorem halfBlockCipher_repeatNonce_twoQueries_eq
     rw [inv_le_one₀ (by positivity)]
     exact_mod_cast Nat.one_le_pow n 2 (by decide)
   simp [tsub_tsub_cancel_of_le hle]
-
-/-- **Unconditional `q`-query CCA2 lower bound against `halfBlockCipher`:** no `Within`-security
-bound `ε` strictly below `1 - (1 - 2⁻ⁿ) ^ (q n - 1)` holds when `halfBlockRepeatNonceAdv q` is
-admissible. -/
-theorem not_halfBlockCipher_cca_indistinguishableWithin
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {Resource : Type*} (q : ℕ → ℕ)
-    (Within : ℕ → Resource → CCAAdversary → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n : ℕ) (r : Resource) (hn : 1 ≤ n) (hq : 1 ≤ q n)
-    (hw : Within n r (halfBlockRepeatNonceAdv q))
-    (hlt : ε n r < 1 - (1 - ((2 : ℝ≥0) ^ n)⁻¹) ^ (q n - 1)) :
-    ¬ Game.IndistinguishableWithin
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv false m))
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv true m))
-      Within ε := by
-  intro hind
-  have hle := hind n r (halfBlockRepeatNonceAdv q) hw
-  rw [advantage_ccaGame_halfBlockCipher_repeatNonceAdv F hblock q hn hq] at hle
-  exact not_lt_of_ge hle hlt
-
-/-- **Unconditional oracle-PPT and query-bounded CCA2 lower bound against `halfBlockCipher`:** for
-every polynomial-time query schedule `q` (`1 ≤ q n`), `halfBlockRepeatNonceAdv q` breaks any
-`(Game.WithinQueries ∧ IsOraclePPT encBool)` bound strictly below `1 - (1 - 2⁻ⁿ) ^ (q n - 1)`. -/
-theorem not_halfBlockCipher_cca_indistinguishableWithin_pptQueries
-    (F : BlockCipher) (hblock : ∀ n, F.blockLen n = 2 * n)
-    {q : ℕ → ℕ} (hqPoly : ComputableInPolyTime q encUnary encUnary)
-    (ε : ℕ → ℕ → ℝ≥0) (n : ℕ) (hn : 1 ≤ n) (hq : 1 ≤ q n)
-    (hlt : ε n (q n) < 1 - (1 - ((2 : ℝ≥0) ^ n)⁻¹) ^ (q n - 1)) :
-    ¬ Game.IndistinguishableWithin
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv false m))
-      (fun adv m => ProbComp.eval ((F.halfBlockCipher hblock).ccaGame adv true m))
-      (fun n Q adv => Game.WithinQueries n Q adv ∧ IsOraclePPT encBool adv) ε :=
-  not_halfBlockCipher_cca_indistinguishableWithin F hblock q _ ε n (q n) hn hq
-    ⟨isQueryBounded_halfBlockRepeatNonceAdv q n [], isOraclePPT_halfBlockRepeatNonceAdv hqPoly⟩ hlt
 
 end RepeatNonceAttack
 

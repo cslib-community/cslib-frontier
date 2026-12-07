@@ -374,6 +374,36 @@ theorem not_oneTimeINDCCA_of_maul (E : SymmetricCipher) {maul : ℕ → List Boo
     (fun _ => by simp [Game.succProbability]) n₀
     fun n hn bit k hk ct hct => (hmaul n hn bit k hk ct hct).imp_right Or.inl
 
+/-- `maulCIAdversary` issues at most `1` encryption-oracle query. -/
+theorem isQueryBounded_maulCIAdversary
+    (maul : ℕ → List Bool → List Bool) (bit : Bool) (ctBound : ℕ → ℕ) (n : ℕ) (x : List Bool) :
+    ProbOracleComp.IsQueryBounded (maulCIAdversary maul bit ctBound n x) 1 := by
+  unfold maulCIAdversary
+  have hq : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+      (List.take (ctBound n) <$> ProbOracleComp.query ((), List.replicate n bit)) 1 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+  simpa [Nat.add_zero] using hq.bind fun ct => OracleComp.IsCostBounded.pure (maul n ct) 0
+
+/-- `maulCCAAdversary` issues at most `2` oracle queries (`1` challenge encryption and `1`
+decryption). -/
+theorem isQueryBounded_maulCCAAdversary
+    (maul : ℕ → List Bool → List Bool) (target : Bool) (ctBound : ℕ → ℕ) (n : ℕ) (x : List Bool) :
+    ProbOracleComp.IsQueryBounded (maulCCAAdversary maul target ctBound n x) 2 := by
+  unfold maulCCAAdversary
+  dsimp only
+  have hq0 : ProbOracleComp.IsQueryBounded (spec := fun _ : Bool × List Bool => List Bool)
+      (List.take (ctBound n) <$> ProbOracleComp.query (false, encProd encBits encBits
+        (List.replicate n false, List.replicate n true))) 1 :=
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+  change ProbOracleComp.IsQueryBounded _ (1 + 1)
+  exact hq0.bind fun ct => by
+    have hq1 : ProbOracleComp.IsQueryBounded (spec := fun _ : Bool × List Bool => List Bool)
+        (List.take (n + 1) <$> ProbOracleComp.query (true, maul n ct)) 1 :=
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    exact hq1.bind fun reply =>
+      OracleComp.IsCostBounded.pure
+        (reply == encSilentOption encBits (some (List.replicate n target))) 0
+
 end SymmetricCipher
 
 end Cslib.Crypto

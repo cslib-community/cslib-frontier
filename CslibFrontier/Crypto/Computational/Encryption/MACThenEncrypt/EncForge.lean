@@ -372,4 +372,34 @@ theorem encForge_macThenEncrypt (E : SymmetricCipher) (M : MACScheme)
   exact succProbability_encForgeGame_macThenEncrypt_le E M ptLen hptLenPoly hmsgLen hpairLen
     tagBound adversary n (htagBound n)
 
+/-- **`mteToMACForger` preserves query budgets (`q → q`):** each encryption query triggers at most
+one MAC signing query inside `mteToMACHandler`. -/
+theorem isQueryBounded_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
+    (ptLen tagBound : ℕ → ℕ) (adv : CIAdversary) (q n : ℕ) (x : List Bool)
+    (hq : ProbOracleComp.IsQueryBounded (adv n []) q) :
+    ProbOracleComp.IsQueryBounded (mteToMACForger E M ptLen tagBound adv n x) q := by
+  unfold mteToMACForger
+  have hke : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+      (ProbOracleComp.sample (E.keyGen (ptLen n))) 0 :=
+    ProbOracleComp.IsQueryBounded.sample _
+  have hhandler : ∀ ke req (s : Unit), ProbOracleComp.IsQueryBounded
+      ((mteToMACHandler E n (ptLen n) (tagBound n) ke req).run s) 1 := fun ke req s => by
+    unfold mteToMACHandler
+    dsimp only [StateT.run]
+    split_ifs
+    · have htag : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+          (List.take (tagBound n) <$> ProbOracleComp.query ((), req.2)) 1 :=
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+      change ProbOracleComp.IsQueryBounded _ (1 + 0)
+      refine htag.bind fun tag => ?_
+      have hs : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+          (ProbOracleComp.sample
+            (E.encrypt (ptLen n) ke (encProd encBits encBits (req.2, tag)))) 0 :=
+        ProbOracleComp.IsQueryBounded.sample _
+      simpa [Nat.zero_add] using hs.bind fun ct => OracleComp.IsCostBounded.pure (ct, ()) 0
+    · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
+  simpa [Nat.zero_add] using hke.bind fun ke =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (ProbOracleComp.IsCostBounded.run_interpret (hhandler ke) hq ())
+
 end Cslib.Crypto

@@ -9,11 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA.FromSingle
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Probabilistic.Parameter
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.BitString
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -21,25 +16,48 @@ import CslibFrontier.Tactic.PPT
 
 This module lifts the Theorem 11.1 hybrid reduction of
 `CslibFrontier/Crypto/Computational/Encryption/LoRCPA/FromSingle.lean` ([BonehShoup2023],
-§11.3.2, Theorem 11.1) to concrete `Game.IndistinguishableWithin` step helpers, proves
-unconditional `0`-query indistinguishability, and constructs an explicit `IsPPT` partial-leakage
-cipher (`leakyBitEncrypt`) separating `1`-query semantic security (`≤ 2⁻ᵏ` against unbounded
+§11.3.2, Theorem 11.1) to conditional concrete `Game.IndistinguishableWithin` step helpers, proves
+unconditional `0`-query and `1`-query identities, and constructs an explicit `IsPPTOn`
+partial-leakage encryption function `(leakyKeyGen, leakyBitEncrypt)` for `gameOn`/`lorGameOn`
+(not a decryptable cipher) separating `1`-query semantic security (`≤ 2⁻ᵏ` against unbounded
 single-challenge adversaries) from `q`-query LoR-CPA (`1 - (1 - 2⁻ᵏ)^q`).
 
-## Model and scope (`#5285`, `#11120`)
+## Model and scope (`#4088`, `#5285`, `#11120`)
 
-* `lorCPA_indistinguishableWithin_of_cut_reduction_le`,
-  `lorCPA_indistinguishableWithin_const_of_cut_reduction_le`,
-  `lorCPA_indistinguishableWithin_dyadic_of_reduction_le`, and
-  `lorCPA_twoMul_of_reduction_le` are **conditional concrete hybrid step
-  helpers** (`#5285`, `#11120`): they assume an explicit single-challenge
-  `Game.IndistinguishableWithin` bound `(WithinS, ε)` and a resource map from `LoRAdversaryOf`
-  budgets `WithinL` into `WithinS`, making no hidden runtime or description-size claim about
-  arbitrary `Within` predicates.
-* `lorCPA_zeroQueries_indistinguishableWithin`,
-  `leakyBitEncrypt_singleChallenge_indistinguishableWithin`,
-  `advantage_lorGame_leakyBitEncrypt_eq`, and
-  `not_lorCPA_leakyBitEncrypt_indistinguishableWithin` are **unconditional** mathematical results.
+* `lorCPA_indistinguishableWithin_of_cut_reduction_le` and
+  `lorCPA_indistinguishableWithin_dyadic_of_reduction_le` are **conditional algebraic concrete
+  hybrid step helpers** taking an explicit reduction-admissibility hypothesis (`hcut` / `hred`),
+  with no encoded TM/Word-RAM running-time or `#5285` description-size certificate (`#4088`,
+  `#5285`, `#5293`, `#11120`). In particular, under `#5285`, instantiating `WithinS` / `WithinL`
+  with unbounded-description computational classes (such as `IsPPT`, `IsOraclePPT`,
+  `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not by itself yield satisfiable
+  computational bounds or an asymptotic adversary schedule.
+* `eval_lorGameOn_zeroQueries`, `lorCPA_zeroQueries_indistinguishableWithin`,
+  `advantage_lorGameOn_oneQuery_eq`, `leakyBitEncrypt_singleChallenge_indistinguishableWithin`,
+  and `advantage_lorGame_leakyBitEncrypt_eq` are **unconditional** mathematical results (compose
+  `advantage_lorGame_leakyBitEncrypt_eq` with `Game.IndistinguishableWithin.not_of_lt` to refute
+  concrete bounds strictly below `1 - (1 - 2⁻ᵏ) ^ Q n`).
+
+## Main definitions
+
+* `Cslib.Crypto.Encryption.leakyKeyGen`, `Cslib.Crypto.Encryption.leakyBitEncrypt`: partial-leakage
+  bit encryption function leaking `[b]` with probability `2⁻ᵏ` and `[]` otherwise.
+* `Cslib.Crypto.Encryption.lorAnyLeakAdversary`: `q`-query OR-detector querying `(false, true)`.
+
+## Main results
+
+* `Cslib.Crypto.Encryption.eval_lorGameOn_zeroQueries`,
+  `Cslib.Crypto.Encryption.lorCPA_zeroQueries_indistinguishableWithin`,
+  `Cslib.Crypto.Encryption.advantage_lorGameOn_oneQuery_eq`: unconditional `0`- and `1`-query
+  LoR-CPA identities.
+* `Cslib.Crypto.Encryption.lorCPA_indistinguishableWithin_of_cut_reduction_le`,
+  `Cslib.Crypto.Encryption.lorCPA_indistinguishableWithin_dyadic_of_reduction_le`: conditional
+  Theorem 11.1 hybrid and dyadic reduction step helpers.
+* `Cslib.Crypto.Encryption.isPPTOn_leakyBitEncrypt`,
+  `Cslib.Crypto.Encryption.leakyBitEncrypt_singleChallenge_indistinguishableWithin`,
+  `Cslib.Crypto.Encryption.lorAnyLeakAdversary_isPPT`,
+  `Cslib.Crypto.Encryption.advantage_lorGame_leakyBitEncrypt_eq`: quantitative single-challenge vs.
+  `q`-query LoR-CPA separation.
 
 ## References
 
@@ -103,44 +121,10 @@ theorem advantage_lorGameOn_oneQuery_eq {Msg : Type}
           (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary 0) false n))
         (ProbComp.eval
           (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary 0) true n)) := by
-  have hzero : 0 < Q n := hQ ▸ Nat.one_pos
-  have huni := @advantage_lorGameOn_eq_uniform Msg valid keyGen encrypt Q adversary n ⟨hzero.ne'⟩
-  have hside (b : Bool) (hne : Nonempty (Fin (Q n))) :
-      (@PMF.uniformOfFintype (Fin (Q n)) _ hne).bind (fun i =>
-        ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary (i : ℕ))
-          b n)) =
-        ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary 0)
-          b n) := by
-    calc (@PMF.uniformOfFintype (Fin (Q n)) _ hne).bind (fun i =>
-          ProbComp.eval (gameOn valid keyGen encrypt
-            (lorToSingleAt valid encrypt Q adversary (i : ℕ)) b n))
-        = (@PMF.uniformOfFintype (Fin (Q n)) _ hne).bind (fun _ =>
-            ProbComp.eval (gameOn valid keyGen encrypt
-              (lorToSingleAt valid encrypt Q adversary 0) b n)) := by
-            congr 1
-            funext i
-            have hi0 : (i : ℕ) = 0 := Nat.lt_one_iff.mp (hQ ▸ i.isLt)
-            rw [hi0]
-      _ = ProbComp.eval (gameOn valid keyGen encrypt
-            (lorToSingleAt valid encrypt Q adversary 0) b n) := PMF.bind_const _ _
-  have hscale : (Q n : ℝ≥0) = 1 := by simp [hQ]
-  calc
-    Game.advantage
-        (ProbComp.eval (lorGameOn valid keyGen encrypt Q adversary false n))
-        (ProbComp.eval (lorGameOn valid keyGen encrypt Q adversary true n))
-      = (Q n : ℝ≥0) * Game.advantage
-          ((@PMF.uniformOfFintype (Fin (Q n)) _ ⟨⟨0, hzero⟩⟩).bind fun i =>
-            ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary i)
-              false n))
-          ((@PMF.uniformOfFintype (Fin (Q n)) _ ⟨⟨0, hzero⟩⟩).bind fun i =>
-            ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary i)
-              true n)) := huni
-    _ = Game.advantage
-          (ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary 0)
-            false n))
-          (ProbComp.eval (gameOn valid keyGen encrypt (lorToSingleAt valid encrypt Q adversary 0)
-            true n)) := by
-        rw [hscale, one_mul, hside false _, hside true _]
+  have hgap := lorHybridGameOn_step_gap valid keyGen encrypt Q adversary 0 n
+  rw [eval_lorHybridGameOn_zero, show (0 + 1 : ℕ) = Q n by omega,
+    eval_lorHybridGameOn_of_le valid keyGen encrypt Q adversary le_rfl] at hgap
+  exact NNReal.coe_injective (by simpa only [Game.coe_advantage] using congrArg abs hgap)
 
 end BaseQueryIdentities
 
@@ -148,10 +132,13 @@ end BaseQueryIdentities
 
 section ConcreteHybridReductions
 
-/-- Conditional concrete Theorem 11.1 step helper (cut-by-cut hybrid, `#5285`, `#11120`): if
-`gameOn` is concretely `(WithinS, ε)`-indistinguishable and `WithinL n r adv` embeds every hybrid
+/-- Conditional concrete Theorem 11.1 step helper (cut-by-cut hybrid, `#4088`, `#5285`, `#11120`):
+if `gameOn` is concretely `(WithinS, ε)`-indistinguishable and `WithinL n r adv` embeds every hybrid
 cut `lorToSingleAt valid encrypt Q adv i` (`i < Q n`) into `WithinS n (mapRes n r i)`, then
-`lorGameOn` has advantage at most `∑ i ∈ Finset.range (Q n), ε n (mapRes n r i)`. -/
+`lorGameOn` has advantage at most `∑ i ∈ Finset.range (Q n), ε n (mapRes n r i)`. Under `#5285`,
+instantiating `WithinS` or `WithinL` with unbounded-description computational classes (such as
+`IsPPT`, `IsOraclePPT`, `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not yield
+satisfiable computational bounds or an asymptotic adversary schedule. -/
 theorem lorCPA_indistinguishableWithin_of_cut_reduction_le
     {Msg : Type} {ResourceS ResourceL : Type*}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -188,34 +175,11 @@ theorem lorCPA_indistinguishableWithin_of_cut_reduction_le
   simpa only [eval_lorHybridGameOn_zero,
     eval_lorHybridGameOn_of_le valid keyGen encrypt Q adv le_rfl] using hhyb n r adv hw
 
-/-- Conditional concrete Theorem 11.1 step helper with uniform cut-resource bound (`Q n * ε`),
-using `#5285`/`#11120` finite-transfer scope. -/
-theorem lorCPA_indistinguishableWithin_const_of_cut_reduction_le
-    {Msg : Type} {ResourceS ResourceL : Type*}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (Q : ℕ → ℕ)
-    {WithinS : ℕ → ResourceS → AdversaryOf Msg → Prop}
-    {WithinL : ℕ → ResourceL → LoRAdversaryOf Msg → Prop}
-    (mapRes : ℕ → ResourceL → ResourceS)
-    {ε : ℕ → ResourceS → ℝ≥0}
-    (hcut : ∀ n r adv i, i < Q n → WithinL n r adv →
-      WithinS n (mapRes n r) (lorToSingleAt valid encrypt Q adv i))
-    (hsingle : Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (gameOn valid keyGen encrypt adv false n))
-      (fun adv n => ProbComp.eval (gameOn valid keyGen encrypt adv true n))
-      WithinS ε) :
-    Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (lorGameOn valid keyGen encrypt Q adv false n))
-      (fun adv n => ProbComp.eval (lorGameOn valid keyGen encrypt Q adv true n))
-      WithinL (fun n r => Q n * ε n (mapRes n r)) := by
-  simpa [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using
-    lorCPA_indistinguishableWithin_of_cut_reduction_le valid keyGen encrypt Q
-      (fun n r _ => mapRes n r) hcut hsingle
-
 /-- Conditional concrete Theorem 11.1 step helper via the PPT-certified reduction `lorToSingle`
-(`dyadicSize (Q n) * ε`, `#5285`, `#11120`). -/
+(`dyadicSize (Q n) * ε`, `#4088`, `#5285`, `#11120`). Under `#5285`, instantiating `WithinS` or
+`WithinL` with unbounded-description computational classes (such as `IsPPT`, `IsOraclePPT`,
+`Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`) does not yield satisfiable computational
+bounds or an asymptotic adversary schedule. -/
 theorem lorCPA_indistinguishableWithin_dyadic_of_reduction_le
     {Msg : Type} {ResourceS ResourceL : Type*}
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -240,33 +204,6 @@ theorem lorCPA_indistinguishableWithin_dyadic_of_reduction_le
   rw [advantage_lorGameOn_eq]
   exact mul_le_mul_of_nonneg_left
     (hsingle n (mapRes n r) (lorToSingle valid encrypt Q adv) (hred n r adv hw)) zero_le
-
-/-- Linearized `2 * (Q n + 1) * ε` conditional step helper, derived from
-`lorCPA_indistinguishableWithin_dyadic_of_reduction_le` via `dyadicSize_le`. -/
-theorem lorCPA_indistinguishableWithin_twoMul_of_reduction_le
-    {Msg : Type} {ResourceS ResourceL : Type*}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (Q : ℕ → ℕ)
-    {WithinS : ℕ → ResourceS → AdversaryOf Msg → Prop}
-    {WithinL : ℕ → ResourceL → LoRAdversaryOf Msg → Prop}
-    (mapRes : ℕ → ResourceL → ResourceS)
-    {ε : ℕ → ResourceS → ℝ≥0}
-    (hred : ∀ n r adv, WithinL n r adv →
-      WithinS n (mapRes n r) (lorToSingle valid encrypt Q adv))
-    (hsingle : Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (gameOn valid keyGen encrypt adv false n))
-      (fun adv n => ProbComp.eval (gameOn valid keyGen encrypt adv true n))
-      WithinS ε) :
-    Game.IndistinguishableWithin
-      (fun adv n => ProbComp.eval (lorGameOn valid keyGen encrypt Q adv false n))
-      (fun adv n => ProbComp.eval (lorGameOn valid keyGen encrypt Q adv true n))
-      WithinL (fun n r => 2 * (Q n + 1) * ε n (mapRes n r)) := by
-  refine (lorCPA_indistinguishableWithin_dyadic_of_reduction_le valid keyGen encrypt Q
-    mapRes hred hsingle).mono fun n r => ?_
-  gcongr
-  exact_mod_cast dyadicSize_le (Q n)
 
 end ConcreteHybridReductions
 
@@ -301,12 +238,12 @@ theorem isPPTOn_leakyBitEncrypt (k : ℕ) :
     polytime
   simpa only [leakyBitEncrypt, bind_pure_comp, Function.comp_def] using hsample.map_with hcb
 
-private theorem eval_leakyBitEncrypt_eq_finFun (k : ℕ) (n : ℕ) (pk : List Bool) (b : Bool)
+private theorem eval_leakyBitEncrypt_eq_finFun (k : ℕ) (n : ℕ) (pk : List Bool) (b out : Bool)
     (next : List Bool → PMF Bool) :
-    ((ProbComp.eval (leakyBitEncrypt k n pk b)).bind next) true =
-      ((2 : ℝ≥0∞) ^ k)⁻¹ * (next [b]) true +
+    ((ProbComp.eval (leakyBitEncrypt k n pk b)).bind next) out =
+      ((2 : ℝ≥0∞) ^ k)⁻¹ * (next [b]) out +
         ∑ _r ∈ Finset.univ.erase (fun _ : Fin k => false),
-          ((2 : ℝ≥0∞) ^ k)⁻¹ * (next []) true := by
+          ((2 : ℝ≥0∞) ^ k)⁻¹ * (next []) out := by
   let z0 : Fin k → Bool := fun _ => false
   rw [leakyBitEncrypt, ProbComp.eval_bind, BitString.eval_sampleList, PMF.bind_bind,
     BitString.uniformList, PMF.map]
@@ -333,7 +270,9 @@ theorem leakyBitEncrypt_singleChallenge_indistinguishableWithin (k : ℕ)
       (fun _ (_ : Unit) _ => True) (fun _ _ => ((2 : ℝ≥0) ^ k)⁻¹) := by
   intro n _ adv _
   let eps : ℝ≥0 := ((2 : ℝ≥0) ^ k)⁻¹
-  have heps : (eps : ℝ≥0∞) = ((2 : ℝ≥0∞) ^ k)⁻¹ := by push_cast [eps]; rfl
+  have heps : (eps : ℝ≥0∞) = ((2 : ℝ≥0∞) ^ k)⁻¹ := by
+    push_cast [eps]
+    rfl
   simp only [gameOn, leakyKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
   refine Game.advantage_bind_le_nnreal _ _ _ fun c => ?_
   by_cases hv : valid n [] (ChoiceOut.msg₀ c) (ChoiceOut.msg₁ c) = true
@@ -381,9 +320,15 @@ outputs `true` iff `[true]` appears in the ciphertext transcript. -/
 
 /-- Uniform strict PPT certificate for `lorAnyLeakAdversary`. -/
 theorem lorAnyLeakAdversary_isPPT : LoRAdversaryOf.IsPPT encBool lorAnyLeakAdversary where
-  start := by dsimp only [lorAnyLeakAdversary]; ppt
-  query := by dsimp only [lorAnyLeakAdversary]; ppt
-  guess := by dsimp only [lorAnyLeakAdversary]; ppt
+  start := by
+    dsimp only [lorAnyLeakAdversary]
+    ppt
+  query := by
+    dsimp only [lorAnyLeakAdversary]
+    ppt
+  guess := by
+    dsimp only [lorAnyLeakAdversary]
+    ppt
   state_growth := ⟨fun _ => 0, .const 0, fun _ _ _ _ h => by
     simp only [lorAnyLeakAdversary, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
     subst h
@@ -454,82 +399,37 @@ private theorem lorRun_leaky_true_hit_eq_zero (k n q : ℕ) (tr : List (List Boo
   rw [hpin'] at hpf
   cases hpf
 
-private theorem nat_sub_one_mul_inv_pow_two (k : ℕ) :
-    ((2 ^ k - 1 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ k)⁻¹ =
-      ((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-  have hpos : (2 : ℝ≥0) ^ k ≠ 0 := by positivity
-  have h2 : ((2 ^ k - 1 : ℕ) : ℝ≥0) + 1 = (2 : ℝ≥0) ^ k := by
-    exact_mod_cast Nat.sub_add_cancel (Nat.one_le_pow k 2 (by decide))
-  have hsub : ((2 ^ k - 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ k)⁻¹ = 1 - ((2 : ℝ≥0) ^ k)⁻¹ := by
-    have hsub1 : ((2 ^ k - 1 : ℕ) : ℝ≥0) = (2 : ℝ≥0) ^ k - 1 := eq_tsub_of_add_eq h2
-    rw [hsub1, tsub_mul, mul_inv_cancel₀ hpos, one_mul]
-  calc (((2 ^ k - 1 : ℕ) : ℝ≥0∞)) * ((2 : ℝ≥0∞) ^ k)⁻¹
-      = ((((2 ^ k - 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-          push_cast
-          rfl
-    _ = ((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) := congrArg _ hsub
-
 private theorem eval_lorRun_leaky_true_miss (k n q : ℕ) (st : List Bool) (tr : List (List Bool))
     (htr : [true] ∉ tr) :
     ((ProbComp.eval (lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q (st, tr))).bind
         fun p => PMF.pure (p.2.contains [true])) false =
       ((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ q := by
   induction q generalizing st tr with
-  | zero =>
-    simp [lorRun, lorRunOn, OracleComp.iterate_zero, htr]
+  | zero => simp [lorRun, lorRunOn, OracleComp.iterate_zero, htr]
   | succ q ih =>
-    have hstep_eq : lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true (q + 1) (st, tr) =
+    have hstep : lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true (q + 1) (st, tr) =
         lorStepOn (fun _ _ _ _ => true) (leakyBitEncrypt k) lorAnyLeakAdversary n [] true
           (st, tr) >>=
-          lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q := by
-      unfold lorRun lorRunOn
-      exact OracleComp.iterate_succ_bind _ _ _
-    have houter :
-        (ProbComp.eval (lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true (q + 1)
-          (st, tr))).bind (fun p => PMF.pure (p.2.contains [true])) =
-        (PMF.uniformOfFintype (Fin k → Bool)).bind fun r =>
-          (ProbComp.eval (lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q
-            ([], (if List.ofFn r == List.replicate k false then [true] else []) :: tr))).bind
-              fun p => PMF.pure (p.2.contains [true]) := by
-      have hstep_pmf : ProbComp.eval
-          (lorStepOn (fun _ _ _ _ => true) (leakyBitEncrypt k) lorAnyLeakAdversary n [] true
-            (st, tr)) =
-          (PMF.uniformOfFintype (Fin k → Bool)).map fun r =>
-            ([], (if List.ofFn r == List.replicate k false then [true] else []) :: tr) := by
-        have hq : lorAnyLeakAdversary.query n st tr = pure ((false, true), []) := rfl
-        simp only [lorStepOn, hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          leakyBitEncrypt, BitString.eval_sampleList, BitString.uniformList, PMF.map,
-          Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-      rw [hstep_eq, ProbComp.eval_bind, PMF.bind_bind, hstep_pmf, PMF.map, PMF.bind_bind]
-      simp only [Function.comp_def, PMF.pure_bind]
-    rw [houter, PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-      Nat.cast_pow, Nat.cast_ofNat]
-    let z0 : Fin k → Bool := fun _ => false
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ z0)]
-    have h0 : List.ofFn z0 = List.replicate k false := by simp [z0]
-    have h0Term : ((2 : ℝ≥0∞) ^ k)⁻¹ *
-        ((ProbComp.eval (lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q
-          ([], (if List.ofFn z0 == List.replicate k false then [true] else []) :: tr))).bind
-            fun p => PMF.pure (p.2.contains [true])) false = 0 := by
-      have hbeq0 : (List.ofFn z0 == List.replicate k false) = true := beq_iff_eq.mpr h0
-      simp only [hbeq0, ↓reduceIte]
-      rw [lorRun_leaky_true_hit_eq_zero, mul_zero]
-    have hmiss : ∀ r ∈ Finset.univ.erase z0,
-        ((2 : ℝ≥0∞) ^ k)⁻¹ * ((ProbComp.eval (lorRun (leakyBitEncrypt k) lorAnyLeakAdversary
-          n [] true q ([], (if List.ofFn r == List.replicate k false then [true] else []) ::
-            tr))).bind fun p => PMF.pure (p.2.contains [true])) false =
-          ((2 : ℝ≥0∞) ^ k)⁻¹ * ((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) ^ q := fun r hr => by
-      have hne : r ≠ z0 := (Finset.mem_erase.mp hr).1
-      have hneList : List.ofFn r ≠ List.replicate k false := fun heq =>
-        hne (List.ofFn_injective (heq.trans h0.symm))
-      have hnot : [true] ∉ [] :: tr := by simp [htr]
-      have hbeq : (List.ofFn r == List.replicate k false) = false := beq_false_of_ne hneList
-      simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-      rw [ih [] ([] :: tr) hnot]
-    rw [h0Term, zero_add, Finset.sum_congr rfl hmiss, Finset.sum_const, nsmul_eq_mul,
-      Finset.card_erase_of_mem (Finset.mem_univ z0), Finset.card_univ, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, ← mul_assoc, nat_sub_one_mul_inv_pow_two, ← pow_succ']
+          lorRun (leakyBitEncrypt k) lorAnyLeakAdversary n [] true q :=
+      OracleComp.iterate_succ_bind _ _ _
+    have hq : lorAnyLeakAdversary.query n st tr = pure ((false, true), []) := rfl
+    rw [hstep, lorStepOn, hq]
+    simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    rw [eval_leakyBitEncrypt_eq_finFun, lorRun_leaky_true_hit_eq_zero, mul_zero, zero_add,
+      ih [] ([] :: tr) (by simp [htr]), ← Finset.sum_mul]
+    have htot : ((2 : ℝ≥0∞) ^ k)⁻¹ +
+        ∑ _r ∈ Finset.univ.erase (fun _ : Fin k => false), ((2 : ℝ≥0∞) ^ k)⁻¹ = 1 := by
+      simpa [PMF.uniformOfFintype_apply] using
+        (Finset.add_sum_erase Finset.univ (PMF.uniformOfFintype (Fin k → Bool))
+          (Finset.mem_univ (fun _ : Fin k => false))).trans
+          ((tsum_fintype _).symm.trans (PMF.uniformOfFintype (Fin k → Bool)).tsum_coe)
+    have hrest : ∑ _r ∈ Finset.univ.erase (fun _ : Fin k => false), ((2 : ℝ≥0∞) ^ k)⁻¹ =
+        ((1 - ((2 : ℝ≥0) ^ k)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+      have hne : (2 : ℝ≥0∞) ^ k ≠ 0 := pow_ne_zero k two_ne_zero
+      simpa [ENNReal.coe_sub, ENNReal.coe_inv (pow_ne_zero k two_ne_zero)] using
+        (ENNReal.sub_eq_of_eq_add (ENNReal.inv_ne_top.mpr hne)
+          (htot.symm.trans (add_comm _ _))).symm
+    rw [hrest, ← pow_succ']
 
 /-- Exact `q`-query LoR-CPA advantage of `lorAnyLeakAdversary` against `leakyBitEncrypt k`:
 `(Q n)` independent trials each succeed with probability `2⁻ᵏ`, yielding exact advantage
@@ -568,34 +468,6 @@ theorem advantage_lorGame_leakyBitEncrypt_eq (k : ℕ) (Q : ℕ → ℕ) (n : �
   change Game.advantage p0 p1 = _
   rw [Game.advantage, hp0_succ, hp1_succ, NNReal.nndist_eq, zero_tsub, tsub_zero]
   exact max_eq_right zero_le
-
-/-- **Unconditional `q`-query LoR-CPA lower bound (separation witness):** no bound `ε` strictly
-below `1 - (1 - 2⁻ᵏ) ^ Q n` at any `(n, r)` admitting `lorAnyLeakAdversary` can hold for
-`leakyBitEncrypt k`, even though `leakyBitEncrypt k` is unconditionally `2⁻ᵏ`-indistinguishable
-for all single-challenge adversaries. -/
-theorem not_lorCPA_leakyBitEncrypt_indistinguishableWithin {Resource : Type*} (k : ℕ) (Q : ℕ → ℕ)
-    (Within : ℕ → Resource → LoRAdversary → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n : ℕ) (r : Resource) (hw : Within n r lorAnyLeakAdversary)
-    (hlt : ε n r < 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ Q n) :
-    ¬ Game.IndistinguishableWithin
-      (fun adv m => ProbComp.eval (lorGame leakyKeyGen (leakyBitEncrypt k) Q adv false m))
-      (fun adv m => ProbComp.eval (lorGame leakyKeyGen (leakyBitEncrypt k) Q adv true m))
-      Within ε := by
-  intro hind
-  have hle := hind n r lorAnyLeakAdversary hw
-  rw [advantage_lorGame_leakyBitEncrypt_eq] at hle
-  exact not_lt_of_ge hle hlt
-
-/-- **Unconditional PPT `q`-query LoR-CPA counterexample:** against uniform strict PPT
-adversaries (`LoRAdversaryOf.IsPPT`), `leakyBitEncrypt k` breaks any bound strictly below
-`1 - (1 - 2⁻ᵏ) ^ Q n`. -/
-theorem not_lorCPA_leakyBitEncrypt_isPPT (k : ℕ) (Q : ℕ → ℕ) (ε : ℕ → Unit → ℝ≥0) (n : ℕ)
-    (hlt : ε n () < 1 - (1 - ((2 : ℝ≥0) ^ k)⁻¹) ^ Q n) :
-    ¬ Game.IndistinguishableWithin
-      (fun adv m => ProbComp.eval (lorGame leakyKeyGen (leakyBitEncrypt k) Q adv false m))
-      (fun adv m => ProbComp.eval (lorGame leakyKeyGen (leakyBitEncrypt k) Q adv true m))
-      (fun _ (_ : Unit) adv => LoRAdversaryOf.IsPPT encBool adv) ε :=
-  not_lorCPA_leakyBitEncrypt_indistinguishableWithin k Q _ ε n () lorAnyLeakAdversary_isPPT hlt
 
 end LeakyBitSeparation
 

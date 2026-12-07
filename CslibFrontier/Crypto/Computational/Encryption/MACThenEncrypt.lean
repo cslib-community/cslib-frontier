@@ -999,4 +999,54 @@ theorem PseudorandomFunction.prfMacThenEncryptExtend_counterexample
     (prfMAC_pair_length family hprf.polyTime hprf.length_eq)
     hprf.indcpa_prfCipher hprf.sufCma_prfMAC
 
+/-- **`mteToCPAAdversary` preserves query budgets (`q → q`):** simulating an `n`-bit-message CPA
+adversary against `macThenEncrypt E M ptLen` at `m` makes at most `q` oracle queries whenever
+`ptLen (GeneratorReindex.parameter ptLen m) = m` implies
+`adv (GeneratorReindex.parameter ptLen m) []` makes at most `q` queries. -/
+theorem isQueryBounded_mteToCPAAdversary (M : MACScheme) (ptLen ctBound : ℕ → ℕ)
+    (adv : OracleDistinguisher) (q m : ℕ) (x : List Bool)
+    (hq : ptLen (GeneratorReindex.parameter ptLen m) = m →
+      ProbOracleComp.IsQueryBounded (adv (GeneratorReindex.parameter ptLen m) []) q) :
+    ProbOracleComp.IsQueryBounded (mteToCPAAdversary M ptLen ctBound adv m x) q := by
+  unfold mteToCPAAdversary
+  dsimp only
+  split_ifs with hmatch
+  · have hkm : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+        (ProbOracleComp.sample (M.keyGen (GeneratorReindex.parameter ptLen m))) 0 :=
+      ProbOracleComp.IsQueryBounded.sample _
+    rw [← Nat.zero_add q]
+    refine hkm.bind fun km => ?_
+    rw [← OracleComp.substitute_eq_interpret]
+    change ProbOracleComp.IsQueryBounded
+      (ProbOracleComp.simulate
+        (mteToCPAHandler M (GeneratorReindex.parameter ptLen m) (ctBound m) km)
+        (adv (GeneratorReindex.parameter ptLen m) [])) q
+    refine (hq (beq_iff_eq.mp hmatch)).simulate fun req => ?_
+    unfold mteToCPAHandler
+    dsimp only
+    split_ifs
+    · have hs0 : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+          (ProbOracleComp.sample (M.sign km (undelimit req.2))) 0 :=
+        ProbOracleComp.IsQueryBounded.sample _
+      have hs1 : ProbOracleComp.IsQueryBounded (spec := fun _ : Unit × List Bool => List Bool)
+          (ProbOracleComp.sample (M.sign km (dropDelimited req.2))) 0 :=
+        ProbOracleComp.IsQueryBounded.sample _
+      simpa [Nat.zero_add] using hs0.bind fun _ => hs1.bind fun _ =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+    · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le 1)
+  · exact OracleComp.IsCostBounded.mono (OracleComp.IsCostBounded.pure _ _) (Nat.zero_le q)
+
+/-- `macThenEncryptExtendCIAdversary` issues at most `1` encryption-oracle query. -/
+theorem isQueryBounded_macThenEncryptExtendCIAdversary
+    (ctBound : ℕ → ℕ) (n : ℕ) (x : List Bool) :
+    ProbOracleComp.IsQueryBounded (macThenEncryptExtendCIAdversary ctBound n x) 1 :=
+  SymmetricCipher.isQueryBounded_maulCIAdversary _ false ctBound n x
+
+/-- `macThenEncryptExtendCCAAdversary` issues at most `2` oracle queries (`1` challenge encryption
+and `1` decryption). -/
+theorem isQueryBounded_macThenEncryptExtendCCAAdversary
+    (ctBound : ℕ → ℕ) (n : ℕ) (x : List Bool) :
+    ProbOracleComp.IsQueryBounded (macThenEncryptExtendCCAAdversary ctBound n x) 2 :=
+  SymmetricCipher.isQueryBounded_maulCCAAdversary _ true ctBound n x
+
 end Cslib.Crypto
