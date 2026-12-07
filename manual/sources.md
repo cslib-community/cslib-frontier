@@ -1816,6 +1816,14 @@ cslib-frontier contributors.
 Individual declarations are linked in the text.
 The repository bibliography records mathematical sources; attribution here reports those source annotations unless independent verification is explicitly stated.
 
+<a id="cook1973"></a>
+## cook1973
+
+Stephen A. Cook.
+"A Hierarchy for Nondeterministic Time Complexity."
+*Journal of Computer and System Sciences* 7(4), 343–353, 1973. https://doi.org/10.1016/S0022-0000(73)80028-5 . Bibliographic metadata only (`references.bib`, key `Cook1973`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [LinearNondeterministicTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/LinearNondeterministicTime.lean) as historical background on nondeterministic time hierarchies.
+
 <a id="cook74"></a>
 ## cook74
 
@@ -2597,6 +2605,14 @@ Lance Fortnow and Rahul Santhanam.
 "Infeasibility of Instance Compression and Succinct PCPs for NP."
 *Journal of Computer and System Sciences* 77(1), 91–106, 2011. https://doi.org/10.1016/j.jcss.2010.06.007 . Bibliographic data from the DOI record.
 The paper was not inspected in this pass; the manual cites the statement of its distillation theorem through [Bodlaender, Jansen and Kratsch](#bodlaenderjansenkratsch2014), Theorem 2.
+
+<a id="fortnowvanmelkebeek2000"></a>
+## fortnowvanmelkebeek2000
+
+Lance Fortnow and Dieter van Melkebeek.
+"Time-Space Tradeoffs for Nondeterministic Computation."
+*Proceedings of the 15th Annual IEEE Conference on Computational Complexity (CCC 2000)*, 2–13, 2000. https://doi.org/10.1109/CCC.2000.856730 . Bibliographic metadata only (`references.bib`, key `FortnowVanMelkebeek2000`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Nepomnjascii.lean) alongside [nepomnjascii1970](#nepomnjascii1970) for the `TISP(n^k, n^(1 - ε)) ⊆ Σ_c TIME(n) ⊆ ATIME(n)` trade-off via recursive block alternation.
 
 <a id="franklwilson1981"></a>
 ## franklwilson1981
@@ -3465,6 +3481,14 @@ The library does not formalize Theorem 6.2.
 It proves an original information-theoretic bound in a restricted model (plain model, one online round, deterministic online client, perfect notions as identical view laws) by the counting argument in the proof of Theorem 6.2 (`Scheme.correct_le_card_div_two_pow`; `Scheme.correct_le_two_pow_sub` gives `ε ≤ 2 ^ (s - k)`, matching the v3 threshold; `Scheme.batchSPIR_limitation` uses the v1 threshold; all with a `2 ≤ n` guard that the zero-storage scheme at `n = k = 1, s = 0` shows is needed), using the transcript-independence step of that proof (`Scheme.eval_onlineTranscript_eq`).
 It also has an online-randomized variant with an explicit `Fintype.card Ω` factor (`RandomizedScheme.correct_le_card_mul_card_div_two_pow`, not in the source), the first Section 6.3 toy with an ideal setup (`toyScheme`: `2 ^ n * n!` client states, perfect correctness and data privacy, privacy on injective batches only, and the repeated-query counterexample for `2 ≤ k` and `2 ≤ n`), and a coordinate-wise variant `parallelToyScheme`, not in the source, which shows the hypotheses are jointly satisfiable for every `n` and `k`.
 Not formalized: Theorem 6.2 itself, Lemma 6.3, Theorem 6.4, the PRF inner-product toy and Sections 6.4–6.5 (Theorem 6.5).
+
+<a id="hopcroftpaulvaliant1977"></a>
+## hopcroftpaulvaliant1977
+
+John Hopcroft, Wolfgang Paul and Leslie Valiant.
+"On Time Versus Space."
+*Journal of the ACM* 24(2), 332–337, 1977. https://doi.org/10.1145/322003.322015 . Bibliographic metadata only (`references.bib`, key `HopcroftPaulValiant1977`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [PPSTSpeedup.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/PPSTSpeedup.lean) for the block-graph decomposition of multi-tape Turing machine computations underlying the `Σ₄TIME` speedup.
 
 <a id="howardmalkhispiegelman17"></a>
 ## howardmalkhispiegelman17
@@ -5269,6 +5293,15 @@ E. I. Nechiporuk.
 Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcomplement) (Reference [6], pp. 1, 3) and [juknasergeev2013](#juknasergeev2013) (§3.3, p. 32); neither the Russian original nor the translation was inspected directly (locator not verified).
 [Rectifier/Basic.lean](../CslibFrontier/Computability/Circuit/Rectifier/Basic.lean) proves `|A| ≤ (K - 1)^2 · OR(A)` and its `2`-free consequence `OR(A) = OR_d(A) = |A|` (`1 ≤ d`), checked against [juknasergeev2013](#juknasergeev2013) (§3.3, Theorem 3.9, pp. 32–33, taking `k = l = K - 1`); [sergeev2014orcomplement](#sergeev2014orcomplement) quotes the weaker denominator `K^2` on p. 3 and records the `2`-free consequence on p. 1.
 
+<a id="nepomnjascii1970"></a>
+## nepomnjascii1970
+
+Valery A. Nepomnjascii.
+"Rudimentary Predicates and Turing Calculations."
+*Soviet Mathematics — Doklady* 11(6), 1462–1465, 1970 (English translation of *Doklady Akademii Nauk SSSR* 195(2), 282–284, 1970).
+Bibliographic metadata only (`references.bib`, key `Nepomnjascii1970`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Nepomnjascii.lean) for Nepomnjascii's theorem `TISP(n^k, n^(1 - ε)) ⊆ Σ_c TIME(n) ⊆ ATIME(n)`.
+
 <a id="nielsenchuang2010"></a>
 ## nielsenchuang2010
 
@@ -6034,6 +6067,14 @@ The library's key is `Parkes2007`.
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
 Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean).
 
+<a id="paulpippengerszemereditrotter1983"></a>
+## paulpippengerszemereditrotter1983
+
+Wolfgang J. Paul, Nicholas Pippenger, Endre Szemerédi and William T. Trotter.
+"On Determinism Versus Non-Determinism and Related Problems."
+*Proceedings of the 24th Annual Symposium on Foundations of Computer Science (FOCS)*, 429–438, IEEE, 1983. https://doi.org/10.1109/SFCS.1983.39 . Bibliographic metadata only (`references.bib`, key `PaulPippengerSzemerediTrotter1983`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [PPSTSegregator.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/PPSTSegregator.lean), [PPSTSpeedup.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/PPSTSpeedup.lean), and [LinearNondeterministicTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/LinearNondeterministicTime.lean) for the multi-pushdown graph `log*` segregator theorem, the `DTIME(t) ⊆ Σ₄TIME(n + t / log* t)` speedup, and the `log*`-gap linear nondeterministic time hierarchy.
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
@@ -6602,6 +6643,14 @@ Its core uses weak blocking, the strict core of the housing-market modules.
 Its claim on p. 255 that the core and the strict core coincide under strict preferences is refuted by a checked three-agent market in `CslibFrontierTests/HousingMarket.lean`.
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-24 and 2026-11-29 for §10.2 (single-peaked preferences over `[0, 1]`, Lemma 10.1, pp. 245–246; Theorem 10.2 and Eq. (10.1), footnote 6, pp. 247–250; Definition 10.3 and Theorem 10.4, pp. 250–251; §10.2.2 minimum-peak individual-rationality uniqueness, p. 252) and Exercises 10.1–10.5 (pp. 264–265), formalized in [SinglePeaked/Basic.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Basic.lean), [SinglePeaked/Ching.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Ching.lean), [FacilityLocation/PhantomMedian.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/PhantomMedian.lean), [FacilityLocation/ThreeLeafTree.lean](../CslibFrontier/GameTheory/Mechanism/FacilityLocation/ThreeLeafTree.lean), and [SinglePeaked/Tree.lean](../CslibFrontier/GameTheory/SocialChoice/SinglePeaked/Tree.lean) (closing the full ordinal tree-single-peaked preference characterization of Exercise 10.5, p. 265, and lifting [schummervohra02](#schummervohra02) Theorem 1 to ordinal tree-single-peaked preferences).
 The same university-hosted PDF (`https://www.cs.cmu.edu/~sandholm/cs15-892F13/algorithmic-game-theory.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) was consulted on 2026-11-30 for §10.4.3 (pp. 261–262, non-bipartite stable roommates model and `4`-agent nonexistence example, noting the printed p. 262 typo `2, 1, 4` in column `≻_4`), formalized in [StableMatching/Roommates.lean](../CslibFrontier/Algorithms/Lean/StableMatching/Roommates.lean) (with parity obstruction, `n = 2` uniqueness, bipartite embedding via `Instance.toRoommates`, and nonexistence for all `n ≥ 4`, part of [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789)).
+
+<a id="seiferasfischermeyer1978"></a>
+## seiferasfischermeyer1978
+
+Joel I. Seiferas, Michael J. Fischer and Albert R. Meyer.
+"Separating Nondeterministic Time Complexity Classes."
+*Journal of the ACM* 25(1), 146–167, 1978. https://doi.org/10.1145/322047.322061 . Bibliographic metadata only (`references.bib`, key `SeiferasFischerMeyer1978`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [LinearNondeterministicTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/LinearNondeterministicTime.lean) alongside [zak1983](#zak1983) for sharp nondeterministic time hierarchy separations (`NTIME(id) ⊂ NTIME(n · g(n))`).
 
 <a id="selaherlihypetrank2021"></a>
 ## selaherlihypetrank2021
@@ -7502,6 +7551,14 @@ Daniel H. Younger.
 "Recognition and Parsing of Context-Free Languages in Time n³."
 *Information and Control* 10(2), 189–208, 1967. https://doi.org/10.1016/S0019-9958(67)80007-X . Bibliographic metadata was checked on 2026-11-08; the article body was not inspected.
 It is cited, with [Kasami 1965](#kasami65), as an original source of the CYK algorithm.
+
+<a id="zak1983"></a>
+## zak1983
+
+Stanislav Žák.
+"A Turing Machine Time Hierarchy."
+*Theoretical Computer Science* 26(3), 327–333, 1983. https://doi.org/10.1016/0304-3975(83)90015-4 . Bibliographic metadata only (`references.bib`, key `Zak1983`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited in [LinearNondeterministicTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/LinearNondeterministicTime.lean) for lazy diagonalization proving `NTIME(id) ⊂ NTIME(n · g(n))` and in particular `NTIME(id) ⊂ NTIME(n · (log* n + 1))`.
 
 <a id="zelikovsky1993"></a>
 ## zelikovsky1993

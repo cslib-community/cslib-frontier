@@ -113,6 +113,7 @@ import CslibFrontierResults.Entries.ODonnellSpectralConcentration
 import CslibFrontierResults.Entries.TensorFlattening
 import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.SequentialShattering
+import CslibFrontierResults.Entries.Nepomnjascii
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
 import CslibFrontierResults.Entries.NoncommutativeDeterminant
@@ -144,6 +145,7 @@ import CslibFrontierResults.Entries.NonCooperativeComputation
 import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE
 import CslibFrontierResults.Entries.ParityPTF
 import CslibFrontierResults.Entries.CountingContainments
+import CslibFrontierResults.Entries.PPSTSpeedup
 import CslibFrontierResults.Entries.NNFDeterministicPartition
 import CslibFrontierResults.Entries.FGLSS
 import CslibFrontierResults.Registry
@@ -195,6 +197,7 @@ import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.InductionNS
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
 import CslibFrontierResults.Entries.CAT0Quadrilateral
+import CslibFrontierResults.Entries.LinearNondeterministicTime
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole

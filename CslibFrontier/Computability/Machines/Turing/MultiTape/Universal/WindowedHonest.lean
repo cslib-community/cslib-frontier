@@ -35,7 +35,7 @@ namespace Turing.MultiTapeTM.Universal.Windowed
 /-! ### Honest trims succeed -/
 
 /-- A work tape is no longer than its configuration. -/
-private lemma length_tape_le_eCfg {c : SCfg} {t : Tape} (ht : t ∈ c.workTapes) :
+lemma length_tape_le_eCfg {c : SCfg} {t : Tape} (ht : t ∈ c.workTapes) :
     t.left.length + t.right.length ≤ (eCfg c).length := by
   have h₁ := length_encList_sublist eTape (List.singleton_sublist.mpr ht)
   have h₂ := length_le_length_encList eSym t.left
@@ -121,7 +121,7 @@ theorem honest_winv (d : Desc) (x : List ℕ) (bl : ℕ) {r E : ℕ} (hx : listM
 /-! ### The costs of honest steps -/
 
 /-- The size of a window satisfying the honest invariant. -/
-private lemma winBound_le (D r : ℕ) :
+lemma winBound_le (D r : ℕ) :
     winBound D (D + 2) 0 (2 * r + 1) ≤ 96 * (D + 1) ^ 2 * (r + 1) := by
   simp only [winBound]
   nlinarith [Nat.zero_le (r * D ^ 2), Nat.zero_le (r * D), Nat.zero_le (D ^ 2)]

@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Deterministic
@@ -206,12 +206,12 @@ private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {
     omega
 
 /-- At most as many words are framed in `E` as `E` has bits. -/
-private theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
+theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
   fun_induction frames E with
   | case1 => simp -- []
   | case2 E hE ih => -- undelimit E :: frames (dropDelimited E)
     have := length_dropDelimited_lt hE
-    rw [frames_of_ne_nil hE, List.length_cons]
+    rw [List.length_cons]
     omega
 
 /-! ### The cost of the verifier -/

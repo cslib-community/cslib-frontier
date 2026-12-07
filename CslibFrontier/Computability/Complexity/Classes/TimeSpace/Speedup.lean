@@ -74,7 +74,7 @@ section Honest
 variable {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ) (M : MultiTapeTM k Bool State)
 
 /-- An input symbol of a word of bits is encoded within two bits. -/
-private lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
+lemma length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
     (eSym (inputSymbol (y.map eBit) q)).length ≤ 2 := by
   unfold inputSymbol
   split_ifs
@@ -116,7 +116,7 @@ lemma honest_bounds {y : List Bool} {b : Bool} {T s : ℕ}
 
 /-- The time of a step without the input, in the length of the description, of the configuration
 and of the position of the input head. -/
-private lemma wTime_le (d : Desc) (c : SCfg) (o : Option ℕ) (ho : (eSym o).length ≤ 2)
+lemma wTime_le (d : Desc) (c : SCfg) (o : Option ℕ) (ho : (eSym o).length ≤ 2)
     (hk : c.workTapes.length ≤ descLen d) :
     wTime ((d, c), o) ≤ (2 * descLen d + 1) * (descLen d + 1) *
       (4 * descLen d + 2 * (eCfg c).length + 12) + ((encNat c.inputPos).length + 1) ^ 2 := by

@@ -498,7 +498,7 @@ private theorem mem_SigmaTwoTIME_of_windowedRun {α : Type} {enc : α ↪ List B
 /-! ### `TISP(t, s) ⊆ Σ₂TIME(√((t + 1)(n + s + 1)) · log)` -/
 
 /-- The square root of a multiple of a square. -/
-private lemma sqrt_mul_sq_add_one_le (K N : ℕ) (hK : 1 ≤ K) :
+lemma sqrt_mul_sq_add_one_le (K N : ℕ) (hK : 1 ≤ K) :
     Nat.sqrt (K ^ 2 * N) + 1 ≤ K * (Nat.sqrt N + 1) := by
   refine Nat.succ_le_of_lt (Nat.sqrt_lt'.mpr ?_)
   have h := Nat.lt_succ_sqrt' N
