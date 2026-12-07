@@ -16,13 +16,12 @@ public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
-import CslibFrontier.Logics.Propositional.CuttingPlanes.Pigeonhole
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.MvPolynomial.Variables
 import Mathlib.Data.Fintype.CardEmbedding
+import Mathlib.RingTheory.MvPolynomial.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -502,21 +501,9 @@ section BridgeHelpers
 
 variable {σ R : Type*} [CommRing R]
 
-private theorem X_injective [Nontrivial R] :
-    Function.Injective (X (R := R) : σ → MvPolynomial σ R) := by
-  intro u v h
-  classical
-  have hc := congrArg (fun p : MvPolynomial σ R => p.coeff (Finsupp.single u 1)) h
-  rw [MvPolynomial.coeff_X, MvPolynomial.coeff_X] at hc
-  by_contra huv
-  have hne : Finsupp.single v 1 ≠ Finsupp.single u 1 := fun hs => by
-    have := congrArg (fun f : σ →₀ ℕ => f u) hs
-    simp [huv] at this
-  simp [hne] at hc
-
 private theorem one_sub_X_injective [Nontrivial R] :
     Function.Injective (fun v => (1 - X v : MvPolynomial σ R)) := fun u v h =>
-  X_injective (by linear_combination -h : (X u : MvPolynomial σ R) = X v)
+  MvPolynomial.X_injective (by linear_combination -h : (X u : MvPolynomial σ R) = X v)
 
 private theorem X_ne_one_sub_X [Nontrivial R] (u v : σ) :
     (X u : MvPolynomial σ R) ≠ 1 - X v := fun h => by
@@ -723,12 +710,6 @@ private theorem totalDegree_eqTerm_junta_le {σ R : Type*} [CommRing R] (pos neg
     (hv : (X v ^ 2 - X v : MvPolynomial σ R).totalDegree ≤ 2) :
     (h * (X v ^ 2 - X v)).totalDegree ≤ #pos + #neg + 1 :=
   (totalDegree_mul _ _).trans (by omega)
-
-private theorem totalDegree_boolAxiom_le {σ R : Type*} [CommRing R] (v : σ) :
-    (X v ^ 2 - X v : MvPolynomial σ R).totalDegree ≤ 2 := by
-  refine (totalDegree_sub _ _).trans (max_le ?_ ((totalDegree_X_le v).trans (by omega)))
-  rw [sq]
-  exact (totalDegree_mul _ _).trans (add_le_add (totalDegree_X_le v) (totalDegree_X_le v))
 
 variable {σ R : Type*} [CommRing R] [LinearOrder R] [DecidableEq σ]
 
@@ -941,7 +922,7 @@ private theorem decomp_neg_juntaPoly_mul_lit [Fintype σ] {φ : CNF σ} (x : σ 
   rw [hid]
   exact decomp_eqTerm rest v
     ((totalDegree_eqTerm_junta_le pos neg rest v hne hrest_deg
-      (totalDegree_boolAxiom_le v)).trans (by omega))
+      (SOS.Psatz.totalDegree_X_sq_sub_X_le v)).trans (by omega))
 
 private theorem decomp_juntaPoly_mul_clause [IsStrictOrderedRing R] [Fintype σ] {φ : CNF σ}
     {c : Clause σ} (hc : c ∈ φ) {pos neg : Finset σ} (hdisj : Disjoint pos neg)
@@ -1144,7 +1125,7 @@ private theorem taut_prod_deg [DecidableEq σ] {S : Finset (Literal σ)} {v : σ
   have h1 : (-(∏ l ∈ S', litNegPoly (R := R) l)).totalDegree ≤ #S' := by
     rw [totalDegree_neg]
     exact totalDegree_prod_litNegPoly_le S'
-  have h2 := SheraliAdams.totalDegree_boolAxiom_le (R := R) v
+  have h2 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) v
   have hcard := card_erase_compl_pair hv1 hv2
   calc ((-(∏ l ∈ S', litNegPoly (R := R) l)) * (X v ^ 2 - X v)).totalDegree
       ≤ (-(∏ l ∈ S', litNegPoly (R := R) l)).totalDegree +
@@ -1195,7 +1176,7 @@ private theorem decomp_prod_litNegPoly_mul_lit {φ : CNF σ} {w : ℕ}
       refine (totalDegree_mul _ _).trans ?_
       have h_er := (totalDegree_prod_litNegPoly_le (R := R) (S₁.erase a')).trans
         (by rw [card_erase_of_mem ha'])
-      have hax := SheraliAdams.totalDegree_boolAxiom_le (R := R) a'.1
+      have hax := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) a'.1
       have hpos : 1 ≤ #S₁ := card_pos.2 ⟨a', ha'⟩
       omega
     rw [hprod1]
@@ -1267,7 +1248,7 @@ private theorem decomp_negJunta_mul_clause {φ : CNF σ} {w : ℕ} {c : Clause �
         rw [totalDegree_neg]
         exact totalDegree_prod_litNegPoly_le S'
       have h2 := Ineq.totalDegree_toPoly_le (R := R) c.toIneq
-      have h3 := SheraliAdams.totalDegree_boolAxiom_le (R := R) v
+      have h3 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) v
       have hcard : #S' + 2 = #c.toFinset := card_erase_compl_pair hv1 hv2
       have hcw' : #c.toFinset ≤ w := hcw
       have h12 : (-(∏ l ∈ S', litNegPoly (R := R) l) * c.toIneq.toPoly).totalDegree ≤ #S' + 1 :=
@@ -1307,7 +1288,7 @@ private theorem decomp_neg_negJunta_mul_lit {φ : CNF σ} {w : ℕ} {c : Clause 
       (X l.1 ^ 2 - X l.1)).totalDegree ≤ w + 1 := by
     have h1 := (totalDegree_prod_litNegPoly_le (R := R) (c.toFinset.erase l)).trans
       (by rw [card_erase_of_mem hl])
-    have h2 := SheraliAdams.totalDegree_boolAxiom_le (R := R) l.1
+    have h2 := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) l.1
     have hpos : 1 ≤ #c.toFinset := card_pos.2 ⟨l, hl⟩
     have hcw' : #c.toFinset ≤ w := hcw
     exact (totalDegree_mul _ _).trans (by omega)
@@ -1345,7 +1326,7 @@ private theorem decomp_neg_litNegPoly_mul {φ : CNF σ} {w : ℕ} {a : Literal �
             c.width - 1 := by
           rw [totalDegree_neg]
           exact (totalDegree_prod_litNegPoly_le _).trans (le_of_eq (card_erase_of_mem hac))
-        have h2' := SheraliAdams.totalDegree_boolAxiom_le (R := R) a.1
+        have h2' := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) a.1
         have hpos : 1 ≤ c.width := card_pos.2 ⟨a, hac⟩
         exact (totalDegree_mul _ _).trans (by omega)
       rw [hid]
@@ -1985,7 +1966,7 @@ private theorem php_decomp_hole_cancel [LinearOrder R] [IsStrictOrderedRing R] {
     omega
   have heq_deg : (Q * (X (phpPair hm hk i f) ^ 2 - X (phpPair hm hk i f))).totalDegree ≤ n + 1 :=
     (totalDegree_mul _ _).trans (by
-      have := totalDegree_boolAxiom_le (R := R) (phpPair hm hk i f)
+      have := SOS.Psatz.totalDegree_X_sq_sub_X_le (R := R) (phpPair hm hk i f)
       omega)
   have hterm_deg : #(phpPos hm hk f) + #(∅ : Finset (Fin m × Fin n)) +
       ((CNF.holeClause (⟨i.val, Nat.lt_of_lt_of_le i.isLt (hk.trans hm.le)⟩) pk

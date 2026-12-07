@@ -173,36 +173,12 @@ private theorem totalDegree_listSum_le {σ R : Type*} [CommRing R]
     exact (totalDegree_add _ _).trans
       (max_le (h a List.mem_cons_self) (ih fun p hp => h p (List.mem_cons_of_mem _ hp)))
 
-private theorem totalDegree_finsetSum_le {ι σ R : Type*} [CommRing R] (s : Finset ι)
-    (f : ι → MvPolynomial σ R) {d : ℕ} (h : ∀ i ∈ s, (f i).totalDegree ≤ d) :
-    (∑ i ∈ s, f i).totalDegree ≤ d := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a t ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (totalDegree_add _ _).trans
-      (max_le (h a (mem_insert_self a t)) (ih fun i hi => h i (mem_insert_of_mem hi)))
-
-private theorem totalDegree_finsetProd_le_card {ι σ R : Type*} [CommRing R] (s : Finset ι)
-    (f : ι → MvPolynomial σ R) (hf : ∀ i ∈ s, (f i).totalDegree ≤ 1) :
-    (∏ i ∈ s, f i).totalDegree ≤ #s :=
-  (totalDegree_finsetProd s f).trans <|
-    (Finset.sum_le_sum hf).trans (by simp)
-
 private theorem totalDegree_X_sq_sub_one_le {σ R : Type*} [CommRing R] (v : σ) :
     (X v ^ 2 - 1 : MvPolynomial σ R).totalDegree ≤ 2 :=
   (totalDegree_sub _ _).trans (max_le (by
     rw [sq]
     exact (totalDegree_mul _ _).trans (add_le_add (totalDegree_X_le v) (totalDegree_X_le v)))
     (by simp))
-
-private theorem totalDegree_boolAxiom_le {σ R : Type*} [CommRing R] (v : σ) :
-    (X v ^ 2 - X v : MvPolynomial σ R).totalDegree ≤ 2 :=
-  (totalDegree_sub _ _).trans (max_le (by
-    rw [sq]
-    exact (totalDegree_mul _ _).trans (add_le_add (totalDegree_X_le v) (totalDegree_X_le v)))
-    ((totalDegree_X_le v).trans (by decide)))
 
 private noncomputable def scaleSubst {σ R : Type*} [CommRing R] (D : ℕ) :
     MvPolynomial σ R →ₗ[R] MvPolynomial σ R :=
@@ -253,7 +229,7 @@ private theorem scaleSubst_one_sub_X {D : ℕ} (hD : 1 ≤ D) (v : σ) :
 private theorem scaleSubst_totalDegree_le (D : ℕ) (p : MvPolynomial σ R) :
     (scaleSubst D p).totalDegree ≤ p.totalDegree := by
   conv_lhs => rw [p.as_sum, map_sum]
-  refine totalDegree_finsetSum_le p.support _ fun α hα => ?_
+  refine MvPolynomial.totalDegree_finsetSum_le fun α hα => ?_
   rw [scaleSubst_monomial]
   refine (totalDegree_mul _ _).trans ?_
   rw [totalDegree_C, zero_add]
@@ -309,7 +285,8 @@ private theorem scaleSubst_finsetProd_one (S : Finset (MvPolynomial σ R))
   | empty => simp [scaleSubst_one]
   | insert a t ha ih =>
     have hdeg_prod : (∏ f ∈ t, f).totalDegree ≤ #t :=
-      totalDegree_finsetProd_le_card t id fun f hf => hS f (mem_insert_of_mem hf)
+      (totalDegree_finsetProd_le_card_mul (s := t) (f := id) (d := 1) fun f hf =>
+        hS f (mem_insert_of_mem hf)).trans_eq (mul_one _)
     rw [Finset.prod_insert ha, Finset.prod_insert ha, Finset.card_insert_of_notMem ha,
       Nat.add_comm #t 1, scaleSubst_mul (hS a (mem_insert_self a t)) hdeg_prod,
       ih fun f hf => hS f (mem_insert_of_mem hf)]
@@ -653,6 +630,16 @@ private theorem totalDegree_pmDual_le (a : E → Bool) (i : E) :
   · exact (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_X_le i))
   · exact (totalDegree_add _ _).trans (max_le (by simp) (totalDegree_X_le i))
 
+private theorem totalDegree_prod_pmLit_le (a : E → Bool) (S : Finset E) :
+    (∏ i ∈ S, pmLit (R := R) a i).totalDegree ≤ #S :=
+  (totalDegree_finsetProd_le_card_mul (d := 1) fun i _ =>
+    totalDegree_pmLit_le a i).trans_eq (mul_one _)
+
+private theorem totalDegree_prod_pmDual_le (a : E → Bool) (S : Finset E) :
+    (∏ i ∈ S, pmDual (R := R) a i).totalDegree ≤ #S :=
+  (totalDegree_finsetProd_le_card_mul (d := 1) fun i _ =>
+    totalDegree_pmDual_le a i).trans_eq (mul_one _)
+
 private theorem pmLit_add_pmDual (a : E → Bool) (i : E) :
     pmLit (R := R) a i + pmDual a i = 2 := by
   dsimp only [pmLit, pmDual]
@@ -687,7 +674,8 @@ private theorem pmCube_sq_sub_pow_two (F : List (MvPolynomial E R))
   induction S using Finset.induction_on with
   | empty => simpa using eqIdealDeg_zero F 0
   | insert x t hx ih =>
-    have hPt := totalDegree_finsetProd_le_card t g fun i _ => hg_deg i
+    have hPt : (∏ i ∈ t, g i).totalDegree ≤ #t :=
+      (totalDegree_finsetProd_le_card_mul (d := 1) fun i _ => hg_deg i).trans_eq (mul_one _)
     have hid : (∏ i ∈ insert x t, g i) ^ 2 - C ((2 : R) ^ #(insert x t)) * ∏ i ∈ insert x t, g i =
         (g x ^ 2 - C (2 : R) * g x) * (∏ i ∈ t, g i) ^ 2 +
           (C (2 : R) * g x) * ((∏ i ∈ t, g i) ^ 2 - C ((2 : R) ^ #t) * ∏ i ∈ t, g i) := by
@@ -713,10 +701,8 @@ private noncomputable def pmMix (a : E → Bool) (B T : Finset E) : MvPolynomial
 
 private theorem totalDegree_pmMix_le (a : E → Bool) {B T : Finset E} (hT : T ⊆ B) :
     (pmMix (R := R) a B T).totalDegree ≤ #B := by
-  have h1 := totalDegree_finsetProd_le_card T (pmLit (R := R) a) fun i _ =>
-    totalDegree_pmLit_le a i
-  have h2 := totalDegree_finsetProd_le_card (B \ T) (pmDual (R := R) a) fun j _ =>
-    totalDegree_pmDual_le a j
+  have h1 := totalDegree_prod_pmLit_le (R := R) a T
+  have h2 := totalDegree_prod_pmDual_le (R := R) a (B \ T)
   have hcard := card_sdiff_add_card_eq_card hT
   exact (totalDegree_mul _ _).trans (by omega)
 
@@ -763,10 +749,8 @@ private theorem eqIdealDeg_pmMix_sq_sub (F : List (MvPolynomial E R))
     rw [pmMix, hpow, C_mul]
     ring
   rw [hid]
-  have hP1 := totalDegree_finsetProd_le_card T (pmLit (R := R) a) fun i _ =>
-    totalDegree_pmLit_le a i
-  have hP2 := totalDegree_finsetProd_le_card (B \ T) (pmDual (R := R) a) fun j _ =>
-    totalDegree_pmDual_le a j
+  have hP1 := totalDegree_prod_pmLit_le (R := R) a T
+  have hP2 := totalDegree_prod_pmDual_le (R := R) a (B \ T)
   have hdeg1 : 2 * #T + ((∏ j ∈ B \ T, pmDual (R := R) a j) ^ 2).totalDegree ≤ 2 * #B := by
     have hsq := (totalDegree_pow (∏ j ∈ B \ T, pmDual (R := R) a j) 2).trans
       (Nat.mul_le_mul_left 2 hP2)
@@ -804,10 +788,8 @@ private theorem eqIdealDeg_pmLit_mul_pmMix (F : List (MvPolynomial E R))
         _ = (1 * (X i ^ 2 - 1)) * rest := by rw [pmLit_sq_sub_two]
         _ = rest * (X i ^ 2 - 1) := by ring
     rw [hid]
-    have h1 := totalDegree_finsetProd_le_card (T.erase i) (pmLit (R := R) a) fun i' _ =>
-      totalDegree_pmLit_le a i'
-    have h2 := totalDegree_finsetProd_le_card (B \ T) (pmDual (R := R) a) fun j _ =>
-      totalDegree_pmDual_le a j
+    have h1 := totalDegree_prod_pmLit_le (R := R) a (T.erase i)
+    have h2 := totalDegree_prod_pmDual_le (R := R) a (B \ T)
     have hce := card_erase_of_mem hiT
     have hpos : 1 ≤ #T := card_pos.2 ⟨i, hiT⟩
     have hrest_deg : rest.totalDegree ≤ #B - 1 := (totalDegree_mul _ _).trans (by omega)
@@ -827,10 +809,8 @@ private theorem eqIdealDeg_pmLit_mul_pmMix (F : List (MvPolynomial E R))
         _ = ((-1) * (X i ^ 2 - 1)) * rest := by rw [pmLit_mul_pmDual]
         _ = (-rest) * (X i ^ 2 - 1) := by ring
     rw [hid]
-    have h1 := totalDegree_finsetProd_le_card T (pmLit (R := R) a) fun i' _ =>
-      totalDegree_pmLit_le a i'
-    have h2 := totalDegree_finsetProd_le_card ((B \ T).erase i) (pmDual (R := R) a) fun j _ =>
-      totalDegree_pmDual_le a j
+    have h1 := totalDegree_prod_pmLit_le (R := R) a T
+    have h2 := totalDegree_prod_pmDual_le (R := R) a ((B \ T).erase i)
     have hce := card_erase_of_mem hiBT
     have hpos : 1 ≤ #(B \ T) := card_pos.2 ⟨i, hiBT⟩
     have hrest_deg : (-rest).totalDegree ≤ #B - 1 := by
@@ -883,10 +863,10 @@ private theorem eqIdealDeg_prod_X_mul_pmDual (F : List (MvPolynomial E R))
       rw [X_mul_pmDual_sub]
       exact eqIdealDeg_of_mem _ _ (hX x)
         ((totalDegree_C_mul_le _ _).trans (totalDegree_X_sq_sub_one_le x))
-    have hPX := totalDegree_finsetProd_le_card t (fun i => (X i : MvPolynomial E R)) fun i _ =>
-      totalDegree_X_le i
-    have hPD := totalDegree_finsetProd_le_card t (pmDual (R := R) a) fun i _ =>
-      totalDegree_pmDual_le a i
+    have hPX : (∏ i ∈ t, (X i : MvPolynomial E R)).totalDegree ≤ #t :=
+      (totalDegree_finsetProd_le_card_mul (d := 1) fun i _ =>
+        totalDegree_X_le i).trans_eq (mul_one _)
+    have hPD := totalDegree_prod_pmDual_le (R := R) a t
     have hdeg1 : 2 + ((∏ i ∈ t, (X i : MvPolynomial E R)) * ∏ i ∈ t, pmDual a i).totalDegree ≤
         2 * #(insert x t) := by
       have hmul := (totalDegree_mul _ _).trans (add_le_add hPX hPD)
@@ -962,8 +942,7 @@ private theorem eqIdealDeg_neg_two_prod_pmDual {F : List (MvPolynomial E R)}
       _ = _ := by ring
   rw [hid_par]
   have h1 := eqIdealDeg_mul_left (C ((-1 : R) ^ (!b).toNat)) hPXD
-  have hPD_deg := totalDegree_finsetProd_le_card B (pmDual (R := R) a) fun i _ =>
-    totalDegree_pmDual_le a i
+  have hPD_deg := totalDegree_prod_pmDual_le (R := R) a B
   have hpar_deg : (ParitySystem.parityPoly R B b).totalDegree ≤ #B :=
     ParitySystem.totalDegree_parityPoly_le B b
   have hPD_c : (C ((-1 : R) ^ (!b).toNat) * ∏ i ∈ B, pmDual a i).totalDegree ≤ #B :=
@@ -1200,7 +1179,7 @@ private theorem sosDecomp_scaleSubst_eqTerm [LinearOrder R] [IsStrictOrderedRing
       simp only [eval_sub, eval_pow, eval_X, map_zero] at hev
       exact (two_ne_zero (α := R)) (by linear_combination hev)
     have hdeg_ax : (X e ^ 2 - X e : MvPolynomial E R).totalDegree = 2 := by
-      refine le_antisymm (totalDegree_boolAxiom_le e) ?_
+      refine le_antisymm (SOS.Psatz.totalDegree_X_sq_sub_X_le e) ?_
       have hcoeff : ((X e ^ 2 - X e : MvPolynomial E R).coeff (Finsupp.single e 2)) ≠ 0 := by
         rw [AddMonoidAlgebra.coeff_sub_apply, X_pow_eq_monomial]
         simp
@@ -1238,7 +1217,8 @@ private theorem sosDecomp_scaleSubst_summand [LinearOrder R] [IsStrictOrderedRin
   have hbase_deg : (C t.weight * t.base ^ 2).totalDegree ≤ 2 * b :=
     (totalDegree_C_mul_le _ _).trans (totalDegree_pow _ _)
   have hprod_deg : (∏ f ∈ t.factors, f).totalDegree ≤ s :=
-    totalDegree_finsetProd_le_card t.factors id fun f hf => (hineq f (hfac hf)).1.le
+    (totalDegree_finsetProd_le_card_mul (s := t.factors) (f := id) (d := 1) fun f hf =>
+      (hineq f (hfac hf)).1.le).trans_eq (mul_one _)
   have hshift : d = (2 * b + s) + (d - (2 * b + s)) := by omega
   have hs_le : s ≤ d := by omega
   have hpoly_eq : scaleSubst d t.toPoly =
