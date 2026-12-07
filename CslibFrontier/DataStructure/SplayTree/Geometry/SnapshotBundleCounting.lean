@@ -259,9 +259,8 @@ private theorem child_bands_eq_of_pairClass_eq (B : ParentBundling X D d G E)
   have hdiv₁ : sourceBand G (D * d) a.1 = sourceBand G (D * d) b.1 := congrArg Prod.fst hp
   have hdiv₂ : sourceBand G (D * d) a.2 = sourceBand G (D * d) b.2 := congrArg Prod.fst hq
   simp only [sourceBand_mul] at hdiv₁ hdiv₂
-  have hmod₁ := congrArg (fun z => z.2.1) h
-  have hmod₂ := congrArg (fun z => z.2.2) h
-  simp only [pairClass] at hmod₁ hmod₂
+  have hmod₁ : sourceBand G D a.1 % d = sourceBand G D b.1 % d := congrArg (fun z => z.2.1) h
+  have hmod₂ : sourceBand G D a.2 % d = sourceBand G D b.2 % d := congrArg (fun z => z.2.2) h
   exact ⟨by rw [← Nat.mod_add_div (sourceBand G D a.1) d, hmod₁, hdiv₁, Nat.mod_add_div],
     by rw [← Nat.mod_add_div (sourceBand G D a.2) d, hmod₂, hdiv₂, Nat.mod_add_div]⟩
 
@@ -410,7 +409,7 @@ private theorem exists_contactCharge (B : ParentBundling X D d G E) [NeZero d]
     (mem_local_bundle_at hb₁ hbe hbLoc)
     (mem_local_bundle_at hp₂ rfl (B.assigned_vertex hp₂))
     (mem_local_bundle_at hb₂ rfl hbLoc)
-    haRank hbRank has₁ hbs₂.symm hvisA hvisB hvisP hpos hA.1 hB.1 hA.2 hB.2
+    haRank hbRank has₁ hbs₂.symm hpos hA.1 hB.1 hA.2 hB.2
     ((uniformBandLast_lt_first hpl).trans_le hP.1) hnorig
   exact ⟨(p.2.1, t), htmem, rfl,
     (uniformTimeBand_eq_iff hE.width_pos (lt_of_lt_of_le hpos htlo)).mpr ⟨htlo, hthi⟩⟩

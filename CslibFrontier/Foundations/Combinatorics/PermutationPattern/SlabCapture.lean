@@ -37,8 +37,6 @@ dichotomy.
 
 ## Main results
 
-* `Cslib.PermutationPattern.columnPatternInflation_apply_pair`: block evaluation identity for
-  `columnPatternInflation`.
 * `Cslib.PermutationPattern.card_markers_le_of_slab_capture_or_conflict`: rectangular marker
   count bound combining conflict deletion and column-pattern avoidance.
 -/
@@ -58,7 +56,7 @@ width `a`, and row blocks have height `h`. -/
   fun x => finProdFinEquiv
     (π.symm (finProdFinEquiv.symm x).1, Q (finProdFinEquiv.symm x).2)
 
-@[simp] theorem columnPatternInflation_apply_pair {k h a : ℕ}
+private theorem columnPatternInflation_apply_pair {k h a : ℕ}
     (π : Equiv.Perm (Fin k)) (Q : Fin a → Fin h) (i : Fin k) (b : Fin a) :
     columnPatternInflation π Q (finProdFinEquiv (π i, b)) =
       finProdFinEquiv (i, Q b) := by

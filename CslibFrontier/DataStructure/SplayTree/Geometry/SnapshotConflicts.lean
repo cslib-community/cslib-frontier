@@ -10,11 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
 public import CslibFrontier.DataStructure.SplayTree.Geometry.DatedBarrier
-public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.SlabCapture
+public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.ColumnPattern
 public import CslibFrontier.Foundations.Data.Finset.Rank
 public import Mathlib.Data.Fintype.Sigma
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
+import CslibFrontier.Foundations.Combinatorics.PermutationPattern.SlabCapture
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
@@ -95,15 +97,11 @@ structure RepresentativeRowGeometry {n : ℕ} {B V : Type*} [LinearOrder B]
   /-- Every group member's previous date lies inside its virtual row's time band. -/
   source_bounds : ∀ r p, p ∈ groups r →
     first (band r) ≤ colHeightBelow G p.1 p.2 ∧ colHeightBelow G p.1 p.2 ≤ last (band r)
-  /-- Every group member's receipt lies strictly after its virtual row's time band. -/
-  after_band : ∀ r p, p ∈ groups r → last (band r) < p.2
   /-- Every group member's target key lies in its virtual row's key chunk. -/
   target_in_chunk : ∀ r p, p ∈ groups r → p.1 ∈ keys r
   /-- Distinct members of the same group have disjoint rightward rays. -/
   rays_disjoint : ∀ r p, p ∈ groups r → ∀ q, q ∈ groups r → p ≠ q →
     RightRaysDisjoint X p q
-  /-- Distinct virtual rows in the same time band have disjoint key chunks. -/
-  chunks_disjoint : ∀ r s, band r = band s → r ≠ s → Disjoint (keys r) (keys s)
 
 /-- Identifying data of a representative conflict between an outer row, inner row, and inner key
 pair. -/
@@ -196,34 +194,65 @@ private theorem not_two_conflicts_in_increasing_inner_bands {n : ℕ} {B V : Typ
   · rw [hpFkey, hhigh]; exact le_of_lt hhighe
   · exact hempty
 
+/-! ### Seven-marker conflicts and chunk geometry -/
+
+/-- A source-row system whose key sets are the ordered chunks of all touched keys in a convex
+spatial region. -/
+structure RepresentativeChunkGeometry {n : ℕ} {B V : Type*}
+    [LinearOrder B] [LinearOrder V]
+    (X : List (Fin n)) (G : History n) (band : V → B) (first last : B → ℤ)
+    (keys : V → Finset (Fin n)) (groups : V → Finset (Point n))
+    (region : V → Finset (Fin n)) (k : ℕ) (chunkIndex : V → ℕ) : Prop
+    extends RepresentativeRowGeometry X G band first last keys groups where
+  /-- Virtual rows map monotonically to time bands. -/
+  band_mono : Monotone band
+  /-- Every time band starts at a positive integer row. -/
+  first_pos : ∀ D, 0 < first D
+  /-- Each spatial region is key-interval convex. -/
+  region_convex : ∀ r a, a ∈ region r → ∀ e, e ∈ region r →
+    ∀ x, keyBetween a e x → x ∈ region r
+  /-- Each row's key set is the `chunkIndex r`-th chunk of touched keys in its slab and region. -/
+  chunk_eq : ∀ r, keys r = Finset.orderedChunk
+    (touchedKeysInSlab G (first (band r)) (last (band r)) (region r)) k (chunkIndex r)
+  /-- Earlier virtual rows within the same time band occupy strictly smaller keys. -/
+  same_time_keys_order : ∀ r s, r < s → band r = band s →
+    ∀ x ∈ keys r, ∀ y ∈ keys s, x < y
+
 /-- The outer virtual row and inner exact key pair uniquely determine the inner virtual row. -/
-private theorem representativeConflict_inner_unique {n : ℕ} {B V : Type*} [LinearOrder B]
+private theorem representativeConflict_inner_unique {n : ℕ} {B V : Type*}
+    [LinearOrder B] [LinearOrder V]
     {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
     {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (geometry : RepresentativeRowGeometry X G band first last keys groups)
+    {region : V → Finset (Fin n)} {k : ℕ} {chunkIndex : V → ℕ}
+    (geometry : RepresentativeChunkGeometry X G band first last keys groups region k chunkIndex)
     {c d : RepresentativeConflict V n}
     (hc : IsRepresentativeConflict X band last keys groups c)
     (hd : IsRepresentativeConflict X band last keys groups d)
     (houter : c.outer = d.outer) (hlow : c.low = d.low) (hhigh : c.high = d.high) :
     c.inner = d.inner := by
   rcases lt_trichotomy (band c.inner) (band d.inner) with hlt | heq | hgt
-  · exact (not_two_conflicts_in_increasing_inner_bands geometry hc hd houter hlow hhigh hlt).elim
+  · exact (not_two_conflicts_in_increasing_inner_bands geometry.toRepresentativeRowGeometry
+      hc hd houter hlow hhigh hlt).elim
   · by_contra hne
     obtain ⟨pF, hpF, hpFkey⟩ := hc.high_inner
     obtain ⟨qF, hqF, hqFkey⟩ := hd.high_inner
     have hcKey : c.high ∈ keys c.inner := hpFkey ▸ geometry.target_in_chunk _ _ hpF
     have hdKey : c.high ∈ keys d.inner :=
       hhigh.symm ▸ (hqFkey ▸ geometry.target_in_chunk _ _ hqF)
-    exact Finset.disjoint_left.mp (geometry.chunks_disjoint _ _ heq hne) hcKey hdKey
-  · exact (not_two_conflicts_in_increasing_inner_bands geometry hd hc
-      houter.symm hlow.symm hhigh.symm hgt).elim
+    rcases lt_or_gt_of_ne hne with hlt | hgt
+    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hlt heq _ hcKey _ hdKey)
+    · exact lt_irrefl _ (geometry.same_time_keys_order _ _ hgt heq.symm _ hdKey _ hcKey)
+  · exact (not_two_conflicts_in_increasing_inner_bands geometry.toRepresentativeRowGeometry
+      hd hc houter.symm hlow.symm hhigh.symm hgt).elim
 
 /-- A chunk of at most `k` exact keys contributes at most `k²` conflicts per virtual row. -/
-private theorem card_representativeConflicts_le {n : ℕ} {B V : Type*} [LinearOrder B] [Fintype V]
+private theorem card_representativeConflicts_le {n : ℕ} {B V : Type*}
+    [LinearOrder B] [LinearOrder V] [Fintype V]
     {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
     {keys : V → Finset (Fin n)} {groups : V → Finset (Point n)}
-    (geometry : RepresentativeRowGeometry X G band first last keys groups)
-    {k : ℕ} (hkeys : ∀ r, (keys r).card ≤ k) :
+    {region : V → Finset (Fin n)} {k : ℕ} {chunkIndex : V → ℕ}
+    (geometry : RepresentativeChunkGeometry X G band first last keys groups region k chunkIndex)
+    (hkeys : ∀ r, (keys r).card ≤ k) :
     (representativeConflicts X band last keys groups).card ≤ Fintype.card V * (k * k) := by
   classical
   let S := representativeConflicts X band last keys groups
@@ -250,30 +279,6 @@ private theorem card_representativeConflicts_le {n : ℕ} {B V : Type*} [LinearO
     S.card ≤ ∑ r : V, (keys r).card * (keys r).card := hcard
     _ ≤ ∑ _r : V, k * k := Finset.sum_le_sum fun r _ => Nat.mul_le_mul (hkeys r) (hkeys r)
     _ = Fintype.card V * (k * k) := by simp
-
-/-! ### Seven-marker conflicts and chunk geometry -/
-
-/-- A source-row system whose key sets are the ordered chunks of all touched keys in a convex
-spatial region. -/
-structure RepresentativeChunkGeometry {n : ℕ} {B V : Type*}
-    [LinearOrder B] [LinearOrder V]
-    (X : List (Fin n)) (G : History n) (band : V → B) (first last : B → ℤ)
-    (keys : V → Finset (Fin n)) (groups : V → Finset (Point n))
-    (region : V → Finset (Fin n)) (k : ℕ) (chunkIndex : V → ℕ) : Prop
-    extends RepresentativeRowGeometry X G band first last keys groups where
-  /-- Virtual rows map monotonically to time bands. -/
-  band_mono : Monotone band
-  /-- Every time band starts at a positive integer row. -/
-  first_pos : ∀ D, 0 < first D
-  /-- Each spatial region is key-interval convex. -/
-  region_convex : ∀ r a, a ∈ region r → ∀ e, e ∈ region r →
-    ∀ x, keyBetween a e x → x ∈ region r
-  /-- Each row's key set is the `chunkIndex r`-th chunk of touched keys in its slab and region. -/
-  chunk_eq : ∀ r, keys r = Finset.orderedChunk
-    (touchedKeysInSlab G (first (band r)) (last (band r)) (region r)) k (chunkIndex r)
-  /-- Earlier virtual rows within the same time band occupy strictly smaller keys. -/
-  same_time_keys_order : ∀ r s, r < s → band r = band s →
-    ∀ x ∈ keys r, ∀ y ∈ keys s, x < y
 
 private theorem seven_marker_disjoint_of_labels {n d : ℕ} {B V : Type*} [LinearOrder B]
     {X : List (Fin n)} {G : History n} {band : V → B} {first last : B → ℤ}
@@ -531,6 +536,6 @@ theorem card_seven_markers_le {n d s : ℕ}
       rw [geometry.chunk_eq r]
       exact Finset.card_orderedChunk_le _ hk _
     simpa only [Fintype.card_coe, Nat.mul_comm] using
-      card_representativeConflicts_le geometry.toRepresentativeRowGeometry hkeys
+      card_representativeConflicts_le geometry hkeys
 
 end Cslib.DataStructure.SplayTree.Geometry

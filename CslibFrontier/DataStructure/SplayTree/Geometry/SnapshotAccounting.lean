@@ -62,68 +62,35 @@ private theorem card_nonoriginalsWithoutSource_le_keyCount {n : ℕ} {X : List (
       simpa only [Fintype.card_fin] using
         Finset.card_le_univ ((nonoriginalsWithoutSource X G).image Prod.fst)
 
-open scoped Classical in
-/-- Nonoriginal points of `G` with a positive previous date that fail `IsStrictlyVisible X G`. -/
-private noncomputable def tiedMarks {n : ℕ} (X : List (Fin n)) (G : History n) : Finset (Point n) :=
-  G.filter fun p =>
-    p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p
-
-private theorem mem_tiedMarks {n : ℕ} {X : List (Fin n)} {G : History n} {p : Point n} :
-    p ∈ tiedMarks X G ↔
-      p ∈ G ∧ p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p := by
-  classical
-  exact Finset.mem_filter
-
-/-- Count strictly visible and tied marks separately after allowing each key its first nonoriginal
-mark. -/
-private theorem card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks {n : ℕ}
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) :
-    G.card ≤ X.length + n + (strictlyVisible X G).card + (tiedMarks X G).card := by
-  classical
-  have hsub : G ⊆ initialGrid X ∪ nonoriginalsWithoutSource X G ∪
-      strictlyVisible X G ∪ tiedMarks X G := by
-    intro p hp
-    simp only [Finset.mem_union, Finset.mem_filter, nonoriginalsWithoutSource,
-      mem_strictlyVisible, mem_tiedMarks]
-    have hnonneg : 0 ≤ colHeightBelow G p.1 p.2 := colHeightBelow_nonneg _ _ _
-    by_cases hi : p ∈ initialGrid X
-    · exact Or.inl (Or.inl (Or.inl hi))
-    by_cases hrep : IsStrictlyVisible X G p
-    · exact Or.inl (Or.inr ⟨hp, hrep⟩)
-    by_cases hpos : 0 < colHeightBelow G p.1 p.2
-    · exact Or.inr ⟨hp, hi, hpos, hrep⟩
-    · exact Or.inl (Or.inl (Or.inr ⟨hp, hi, by omega⟩))
-  have ha := Finset.card_union_le (initialGrid X) (nonoriginalsWithoutSource X G)
-  have hb := Finset.card_union_le (initialGrid X ∪ nonoriginalsWithoutSource X G)
-    (strictlyVisible X G)
-  have hc := Finset.card_union_le
-    (initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G) (tiedMarks X G)
-  rw [card_initialGrid] at ha
-  have hd := card_nonoriginalsWithoutSource_le_keyCount hG
-  exact (Finset.card_le_card hsub).trans (hc.trans (Nat.add_le_add_right
-    (hb.trans (Nat.add_le_add_right (ha.trans (Nat.add_le_add_left hd _)) _)) _))
-
-/-- The positive-grid cost pays for at most one original per request, at most one nonoriginal
-without a positive predecessor per key, and the remaining strictly visible points. -/
-private theorem card_grid_le_length_add_keyCount_add_representatives {n : ℕ}
-    {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G)
-    (hstrict : ∀ p ∈ G, p ∉ initialGrid X → 0 < colHeightBelow G p.1 p.2 →
-      IsStrictlyVisible X G p) :
-    G.card ≤ X.length + n + (strictlyVisible X G).card := by
-  have hempty : tiedMarks X G = ∅ := by
-    apply Finset.eq_empty_iff_forall_notMem.mpr
-    intro p hp
-    obtain ⟨hg, hi, hpos, hnon⟩ := mem_tiedMarks.mp hp
-    exact hnon (hstrict p hg hi hpos)
-  simpa [hempty] using card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks hG
-
+/-- A weakly visible history in which every nonoriginal point with a positive previous contact
+is strictly visible has size at most `2 * X.length + (strictlyVisible X G).card`. -/
 theorem card_grid_le_twice_length_add_representatives {n : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (hstrict : ∀ p ∈ G, p ∉ initialGrid X → 0 < colHeightBelow G p.1 p.2 →
       IsStrictlyVisible X G p) :
     G.card ≤ 2 * X.length + (strictlyVisible X G).card := by
-  have h := card_grid_le_length_add_keyCount_add_representatives hG hstrict
-  omega
+  classical
+  have hsub : G ⊆ initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G := by
+    intro p hp
+    simp only [Finset.mem_union, Finset.mem_filter, nonoriginalsWithoutSource, mem_strictlyVisible]
+    have hnonneg : 0 ≤ colHeightBelow G p.1 p.2 := colHeightBelow_nonneg _ _ _
+    by_cases hi : p ∈ initialGrid X
+    · exact Or.inl (Or.inl hi)
+    by_cases hpos : 0 < colHeightBelow G p.1 p.2
+    · exact Or.inr ⟨hp, hstrict p hp hi hpos⟩
+    · exact Or.inl (Or.inr ⟨hp, hi, by omega⟩)
+  calc
+    G.card ≤ (initialGrid X ∪ nonoriginalsWithoutSource X G ∪ strictlyVisible X G).card :=
+      Finset.card_le_card hsub
+    _ ≤ (initialGrid X ∪ nonoriginalsWithoutSource X G).card + (strictlyVisible X G).card :=
+      Finset.card_union_le _ _
+    _ ≤ (initialGrid X).card + (nonoriginalsWithoutSource X G).card + (strictlyVisible X G).card :=
+      Nat.add_le_add_right (Finset.card_union_le _ _) _
+    _ ≤ X.length + n + (strictlyVisible X G).card := by
+      rw [card_initialGrid]
+      exact Nat.add_le_add_right
+        (Nat.add_le_add_left (card_nonoriginalsWithoutSource_le_keyCount hG) _) _
+    _ = 2 * X.length + (strictlyVisible X G).card := by rw [two_mul, hlen]
 
 /-! ### Initial unit-width representative families -/
 
@@ -230,40 +197,24 @@ private theorem initialCoarseFamily_admissible {n : ℕ} (X : List (Fin n)) (G :
 private theorem card_leftwardNonoriginal_eq_reflect {n : ℕ} (X : List (Fin n)) (G : History n) :
     ((nonoriginalSourceRepresentatives X G).filter fun p => p.1 < accessColAt X p).card =
       (initialCoarseFamily (X.map Fin.rev) (reflectHistory G)).card := by
+  have hmem (p : Point n) :
+      reflectPoint p ∈ initialCoarseFamily (X.map Fin.rev) (reflectHistory G) ↔
+        p ∈ (nonoriginalSourceRepresentatives X G).filter fun p => p.1 < accessColAt X p := by
+    have heq : colPred (reflectHistory G) (reflectPoint p) = reflectPoint (colPred G p) :=
+      Prod.ext rfl (colHeightBelow_reflectHistory G p.1 p.2)
+    rw [mem_initialCoarseFamily, mem_nonoriginalSourceRepresentatives,
+      strictlyVisible_reflectHistory, initialGrid_reflect, heq, mem_reflectHistory,
+      mem_reflectHistory, accessColAt_reflect]
+    simp only [Finset.mem_filter, mem_nonoriginalSourceRepresentatives, reflectPoint,
+      Fin.rev_lt_rev]
   refine Finset.card_bij (fun p _ => reflectPoint p) ?_ ?_ ?_
   · intro p hp
-    obtain ⟨hmem, hlt⟩ := Finset.mem_filter.mp hp
-    obtain ⟨hvis, hnot⟩ := mem_nonoriginalSourceRepresentatives.mp hmem
-    refine mem_initialCoarseFamily.mpr ⟨mem_nonoriginalSourceRepresentatives.mpr ⟨?_, ?_⟩, ?_⟩
-    · rw [strictlyVisible_reflectHistory]
-      exact Finset.mem_image_of_mem _ hvis
-    · intro hgrid
-      rw [initialGrid_reflect] at hgrid
-      apply hnot
-      have heq : reflectPoint (colPred G p) = colPred (reflectHistory G) (reflectPoint p) :=
-        Prod.ext rfl (colHeightBelow_reflectHistory G p.1 p.2).symm
-      rw [← heq, mem_reflectHistory] at hgrid
-      exact hgrid
-    · rw [accessColAt_reflect, reflectPoint]
-      exact Fin.rev_lt_rev.mpr hlt
+    exact (hmem p).mpr hp
   · intro p _ q _ heq
     exact reflectPoint_injective n heq
   · intro q hq
     obtain ⟨p, rfl⟩ := Function.Involutive.surjective reflectPoint_reflectPoint q
-    obtain ⟨hmem, hlt⟩ := mem_initialCoarseFamily.mp hq
-    obtain ⟨hvis, hnot⟩ := mem_nonoriginalSourceRepresentatives.mp hmem
-    refine ⟨p, Finset.mem_filter.mpr ⟨mem_nonoriginalSourceRepresentatives.mpr ⟨?_, ?_⟩, ?_⟩, rfl⟩
-    · rw [strictlyVisible_reflectHistory, mem_reflectHistory] at hvis
-      exact hvis
-    · intro hgrid
-      apply hnot
-      rw [initialGrid_reflect]
-      have heq : colPred (reflectHistory G) (reflectPoint p) = reflectPoint (colPred G p) :=
-        Prod.ext rfl (colHeightBelow_reflectHistory G p.1 p.2)
-      rw [heq, mem_reflectHistory]
-      exact hgrid
-    · rw [accessColAt_reflect, reflectPoint] at hlt
-      exact Fin.rev_lt_rev.mp hlt
+    exact ⟨p, (hmem p).mp hq, rfl⟩
 
 /-- The two width-one admissible families cover all strictly visible points with nonoriginal
 sources. -/

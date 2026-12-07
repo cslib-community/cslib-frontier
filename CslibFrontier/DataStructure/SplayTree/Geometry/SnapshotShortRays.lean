@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
-public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotDiscardCounting
+public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.MarcusTardos
 public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.DataStructure.SplayTree.Geometry.DatedBarrier
+import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotDiscardCounting
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
 import CslibFrontier.Foundations.Data.Finset.FiberImage

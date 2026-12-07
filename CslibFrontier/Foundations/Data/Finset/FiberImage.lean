@@ -40,19 +40,13 @@ theorem sum_card_image_filter_eq_card_image_prod {α β γ : Type*}
     simp only [P, image_image, Function.comp_def]
   have hfibre (b : β) : ((S.filter fun x => f x = b).image g).card =
       (P.filter fun p => p.1 = b).card := by
-    apply card_bij (fun y _ => (b, y))
-    · intro y hy
-      obtain ⟨x, hx, hgx⟩ := mem_image.mp hy
-      obtain ⟨hxS, hfx⟩ := mem_filter.mp hx
-      exact mem_filter.mpr ⟨mem_image.mpr ⟨x, hxS, Prod.ext hfx hgx⟩, rfl⟩
-    · intro y _ z _ heq
-      exact congrArg Prod.snd heq
-    · intro p hp
-      obtain ⟨hpP, hpb⟩ := mem_filter.mp hp
-      obtain ⟨x, hxS, hxp⟩ := mem_image.mp hpP
-      have hfx : f x = b := (congrArg Prod.fst hxp).trans hpb
-      have hgx : g x = p.2 := congrArg Prod.snd hxp
-      exact ⟨p.2, mem_image.mpr ⟨x, mem_filter.mpr ⟨hxS, hfx⟩, hgx⟩, Prod.ext hpb.symm rfl⟩
+    have himg : (P.filter fun p => p.1 = b).image Prod.snd =
+        (S.filter fun x => f x = b).image g := by
+      rw [Finset.filter_image, Finset.image_image]
+      rfl
+    rw [← himg]
+    exact Finset.card_image_of_injOn fun _ hp _ hq h =>
+      Prod.ext ((mem_filter.mp hp).2.trans (mem_filter.mp hq).2.symm) h
   calc
     _ = ∑ b ∈ P.image Prod.fst, (P.filter fun p => p.1 = b).card := by
       rw [hproj]

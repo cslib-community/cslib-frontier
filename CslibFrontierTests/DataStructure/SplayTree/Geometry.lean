@@ -15,9 +15,9 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
 /-!
 # Tests for `SearchTree.Traversal` and `SplayTree.Geometry`
 
-Checked witnesses for BST inorder/preorder traversals, `Avoids231` negative instances, zero-based
-`depth`, Greedy BST outward-record vs empty-rectangle equivalence, `initialHeights` execution, and
-`WeaklyVisible` / `IsStrictlyVisible` boundaries.
+Checked witnesses for BST inorder/preorder traversals, `AvoidsListPattern pattern231` negative
+instances, zero-based `depth`, Greedy BST outward-record vs empty-rectangle equivalence,
+`initialHeights` execution, and `WeaklyVisible` / `IsStrictlyVisible` boundaries.
 -/
 
 public section
@@ -25,6 +25,7 @@ public section
 namespace Cslib.DataStructure.SplayTree.Geometry.Tests
 
 open Cslib.DataStructure.SearchTree
+open Cslib.PermutationPattern
 open Cslib.DataStructure.SplayTree.Geometry
 
 /-- Concrete 3-node ordered BST on `Fin 3` rooted at `1` with children `0` and `2`. -/
@@ -38,9 +39,10 @@ example : Ordered sampleTree := by
 theorem sampleTree_preorder_eq : preorder sampleTree = [1, 0, 2] := rfl
 
 /-- Negative witness: `[1, 2, 0]` contains the pattern `231` at indices `(0, 1, 2)`. -/
-theorem not_avoids231_example : ¬ Avoids231 ([1, 2, 0] : List (Fin 3)) := fun h =>
-  h (i := 0) (j := 1) (k := 2) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide)
+theorem not_avoids231_example :
+    ¬ AvoidsListPattern pattern231 ([1, 2, 0] : List (Fin 3)) := fun h =>
+  h ⟨Fin.val, id, Fin.val_strictMono, strictMono_id, fun i => by
+    match i with | 0 => rfl | 1 => rfl | 2 => rfl⟩
 
 /-- Depth checks on `sampleTree`: root `1` has depth `0`, leaves `0` and `2` have depth `1`. -/
 example : depth sampleTree 1 = 0 := rfl

@@ -58,16 +58,12 @@ private theorem card_touchedKeysInSlab_le {n : ℕ} (G : History n) (lo hi : ℤ
     (touchedKeysInSlab G lo hi region).card ≤
       (G.filter fun p => lo ≤ p.2 ∧ p.2 ≤ hi ∧ p.1 ∈ region).card := by
   classical
-  let box := G.filter fun p => lo ≤ p.2 ∧ p.2 ≤ hi ∧ p.1 ∈ region
-  have heq : touchedKeysInSlab G lo hi region = box.image Prod.fst := by
-    ext x
-    rw [mem_touchedKeysInSlab]
-    simp only [Finset.mem_image, box, Finset.mem_filter]
-    constructor
-    · rintro ⟨hx, t, hlo, hhi, hmem⟩
-      exact ⟨(x, t), ⟨hmem, hlo, hhi, hx⟩, rfl⟩
-    · rintro ⟨p, ⟨hp, hlo, hhi, hx⟩, hkey⟩
-      exact ⟨hkey ▸ hx, p.2, hlo, hhi, by simpa only [← hkey] using hp⟩
+  have heq : touchedKeysInSlab G lo hi region =
+      (G.filter fun p => lo ≤ p.2 ∧ p.2 ≤ hi ∧ p.1 ∈ region).image Prod.fst := by
+    rw [touchedKeysInSlab, ← Finset.filter_mem_eq_inter, Finset.filter_image, Finset.filter_filter]
+    congr 1
+    ext p
+    simp only [Finset.mem_filter, and_assoc]
   rw [heq]
   exact Finset.card_image_le
 

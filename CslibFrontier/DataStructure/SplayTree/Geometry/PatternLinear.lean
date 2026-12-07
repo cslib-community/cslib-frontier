@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.CoarseProfile
-public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
+public import CslibFrontier.DataStructure.SplayTree.Geometry.History
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotAccounting
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotGridStep
 import Mathlib.Tactic.Linarith
@@ -22,10 +22,14 @@ This module connects list-level permutation pattern avoidance (`ContainsListPatt
 multiscale profile recurrence via `rightwardGridStep_of_avoidsPermutation`, and establishes:
 
 1. `weaklyVisible_linear`: linear bounds `G.card ≤ C * n` for weakly visible grids on
-   pattern-avoiding access sequences with additive initial accounting.
+   pattern-avoiding access sequences with `X.length = n` and additive initial accounting.
 2. `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`: uniform `O_s(n)` bounds for
    ordinary Geometric Greedy on pattern-avoiding sequences of length `n` (allowing repeated keys),
-   from any initial history represented below row `1`.
+   from any initial history represented below row `1` (generalizing empty and initial-BST states).
+
+Adapted from:
+https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
+(definitions at lines 24–66 and 160–230, theorems at lines 357–383 and 406–411).
 
 ## Main results
 
@@ -236,36 +240,22 @@ private theorem strictPreviousRecord_of_mem_greedyPositiveGridFrom {n : ℕ}
   simpa only [greedyPositiveGridFrom, Nat.add_comm 1 k, ← hrow] using
     hr.2 (by simpa only [greedyPositiveGridFrom, Nat.add_comm 1 k, ← hrow] using hpos)
 
-/-- Strictly visible points of `greedyPositiveGridFrom` are precisely the positive-row nonoriginal
-touches with a positive previous contact at the same key. -/
-private theorem mem_strictlyVisible_greedyPositiveGridFrom_iff {n : ℕ}
+/-- Nonoriginal positive-source points of `greedyPositiveGridFrom` are strictly visible. -/
+private theorem isStrictlyVisible_of_mem_greedyPositiveGridFrom {n : ℕ}
     {initial : History n} {heights : HeightState n}
     (rep : Represents initial heights) (below : HistoryBelow initial 1)
-    (X : List (Fin n)) {p : Point n} :
-    let G := greedyPositiveGridFrom initial heights X
-    p ∈ strictlyVisible X G ↔ p ∈ G ∧ p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 := by
-  intro G
-  rw [mem_strictlyVisible, IsStrictlyVisible]
-  constructor
-  · rintro ⟨hp, i, hi, hrow, hrec⟩
-    refine ⟨hp, ?_, hrec.2.1⟩
-    intro hinit
-    obtain ⟨j, _, heq⟩ := mem_initialGrid_iff.mp hinit
-    have hij : i = j := by
-      have hrow' : p.2 = ((j + 1 : ℕ) : ℤ) := congrArg Prod.snd heq
-      omega
-    subst hij
-    exact hrec.1 (congrArg Prod.fst heq)
-  · rintro ⟨hp, hp0, hpos⟩
-    obtain ⟨k, hk, hrow, _⟩ := weaklyVisible_greedyPositiveGridFrom rep below X p hp
-    have hneq : p.1 ≠ X[k]'hk := by
-      intro heq
-      apply hp0
-      exact mem_initialGrid_iff.mpr ⟨k, hk, Prod.ext heq hrow⟩
-    have hrec := strictPreviousRecord_of_mem_greedyPositiveGridFrom rep below hp
-      (by simpa only [accessColAt_eq_getElem X hk hrow] using hneq) hpos
-    rw [accessColAt_eq_getElem X hk hrow] at hrec
-    exact ⟨hp, k, hk, hrow, hrec⟩
+    {X : List (Fin n)} {p : Point n}
+    (hp : p ∈ greedyPositiveGridFrom initial heights X)
+    (hp0 : p ∉ initialGrid X)
+    (hpos : 0 < colHeightBelow (greedyPositiveGridFrom initial heights X) p.1 p.2) :
+    IsStrictlyVisible X (greedyPositiveGridFrom initial heights X) p := by
+  obtain ⟨k, hk, hrow, _⟩ := weaklyVisible_greedyPositiveGridFrom rep below X p hp
+  have hneq : p.1 ≠ X[k]'hk := fun heq =>
+    hp0 (mem_initialGrid_iff.mpr ⟨k, hk, Prod.ext heq hrow⟩)
+  have hrec := strictPreviousRecord_of_mem_greedyPositiveGridFrom rep below hp
+    (by simpa only [accessColAt_eq_getElem X hk hrow] using hneq) hpos
+  rw [accessColAt_eq_getElem X hk hrow] at hrec
+  exact ⟨k, hk, hrow, hrec⟩
 
 private theorem card_greedyPositiveGridFrom {n : ℕ} (initial : History n) (heights : HeightState n)
     (below : HistoryBelow initial 1) (X : List (Fin n)) :
@@ -279,8 +269,7 @@ private theorem greedyPositiveGridFrom_card_le {n : ℕ} (initial : History n)
       3 * X.length + twoDirectionProfile X 1 (greedyPositiveGridFrom initial heights X) := by
   have hgrid := card_grid_le_twice_length_add_representatives
     (weaklyVisible_greedyPositiveGridFrom rep below X) hlen fun p hp hp0 hpos =>
-      (mem_strictlyVisible.mp
-        ((mem_strictlyVisible_greedyPositiveGridFrom_iff rep below X).mpr ⟨hp, hp0, hpos⟩)).2
+      isStrictlyVisible_of_mem_greedyPositiveGridFrom rep below hp hp0 hpos
   have hrep := card_representatives_le_length_add_twoDirectionProfile_one X
     (greedyPositiveGridFrom initial heights X)
   omega

@@ -94,21 +94,20 @@ private theorem mem_occupiedColumns {α β : Type*} [DecidableEq α] [DecidableE
   simp only [occupiedColumns, Finset.mem_image, Finset.mem_filter, Prod.exists]
   exact ⟨fun ⟨_, _, ⟨hp, hb⟩, rfl⟩ => hb ▸ hp, fun hp => ⟨x, r, ⟨hp, rfl⟩, rfl⟩⟩
 
+private theorem injOn_fst_filter_snd_eq {α β : Type*} [DecidableEq β]
+    (occupied : Finset (α × β)) (r : β) :
+    Set.InjOn Prod.fst (↑(occupied.filter fun q => q.2 = r) : Set (α × β)) :=
+  fun _ hp _ hq h =>
+    Prod.ext h ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm)
+
 private theorem gapIndex_eq_card_filter {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) (x : α) :
     gapIndex occupied r x = (occupied.filter fun p => p.2 = r ∧ p.1 < x).card := by
   change ((occupiedColumns occupied r).filter (· < x)).card = _
-  apply Finset.card_bij (fun z _ => (z, r))
-  · intro z hz
-    obtain ⟨hzO, hzx⟩ := Finset.mem_filter.mp hz
-    exact Finset.mem_filter.mpr ⟨mem_occupiedColumns.mp hzO, rfl, hzx⟩
-  · intro _ _ _ _ heq
-    exact congrArg Prod.fst heq
-  · intro p hp
-    obtain ⟨hpO, hpr, hpx⟩ := Finset.mem_filter.mp hp
-    have hpcol : p.1 ∈ occupiedColumns occupied r :=
-      mem_occupiedColumns.mpr (by simpa only [← hpr] using hpO)
-    exact ⟨p.1, Finset.mem_filter.mpr ⟨hpcol, hpx⟩, Prod.ext rfl hpr.symm⟩
+  rw [occupiedColumns, Finset.filter_image,
+    Finset.card_image_of_injOn
+      ((injOn_fst_filter_snd_eq occupied r).mono (Finset.filter_subset _ _)),
+    Finset.filter_filter]
 
 theorem gapIndex_mono {α β : Type*} [LinearOrder α] [DecidableEq β]
     (occupied : Finset (α × β)) (r : β) : Monotone (gapIndex occupied r) :=
@@ -316,11 +315,8 @@ gap indices, some possibly unattained. -/
     (Finset.range ((occupiedColumns O u).card + 1)).image fun g => (u, g)
 
 private theorem card_occupiedColumns_eq {O : Finset (ℕ × ℕ)} (u : ℕ) :
-    (occupiedColumns O u).card = (O.filter fun q => q.2 = u).card := by
-  unfold occupiedColumns
-  apply Finset.card_image_of_injOn
-  intro p hp q hq heq
-  exact Prod.ext heq ((Finset.mem_filter.mp hp).2.trans (Finset.mem_filter.mp hq).2.symm)
+    (occupiedColumns O u).card = (O.filter fun q => q.2 = u).card :=
+  Finset.card_image_of_injOn (injOn_fst_filter_snd_eq O u)
 
 /-- The number of available gap slots is at most one per time band plus one per occupied cell. -/
 theorem card_uniformGapSlots_le (O : Finset (ℕ × ℕ)) (b : ℕ) :

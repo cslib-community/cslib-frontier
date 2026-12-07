@@ -17,11 +17,17 @@ import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 /-!
 # Linear Geometric Greedy bound on BST preorder traversals
 
-This module bridges `SearchTree.Avoids231` and `SearchTree.Ordered.avoids231_preorder` to
+This module bridges `SearchTree.Ordered.avoids231_preorder` to
 `PermutationPattern.AvoidsPermutation pattern231 (initialGrid (SearchTree.preorder u))`, and
 derives the uniform `O(n)` bound `exists_greedy_traversal_linear` for ordinary Geometric Greedy
-on the preorder traversal of any full `Ordered` BST `u : BinaryTree (Fin n)`, starting from any
-initial tree `t : BinaryTree (Fin n)`.
+on the preorder traversal of any full `Ordered` BST `u : BinaryTree (Fin n)` (so
+`(preorder u).length = n`), starting from any initial tree `t : BinaryTree (Fin n)` (and even
+more generally for any initial history below row `1` and arbitrary `X.length = n` access lists
+with repeated keys in `PatternLinear`).
+
+Adapted from:
+https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
+(definitions at lines 24–66 and 160–230, theorems at lines 357–383 and 406–411).
 
 ## Main results
 
@@ -38,22 +44,10 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 open Cslib.DataStructure.SearchTree
 open Cslib.PermutationPattern
 
-/-- List-level `231`-avoidance implies `pattern231`-avoidance on `initialGrid`. -/
-private theorem avoidsPermutation231_of_avoids231 {n : ℕ} {xs : List (Fin n)} (h : Avoids231 xs) :
-    AvoidsPermutation pattern231 (initialGrid xs) := by
-  rw [avoidsPermutation_initialGrid_iff]
-  rintro ⟨t, key, htime, hkey, hmem⟩
-  obtain ⟨h0, hk0⟩ := List.getElem?_eq_some_iff.mp (hmem 0)
-  obtain ⟨h1, hk1⟩ := List.getElem?_eq_some_iff.mp (hmem 1)
-  obtain ⟨h2, hk2⟩ := List.getElem?_eq_some_iff.mp (hmem 2)
-  refine h h0 h1 h2 (htime (by decide)) (htime (by decide)) ⟨?_, ?_⟩
-  · simpa only [hk2, hk0] using hkey (by decide : pattern231 2 < pattern231 0)
-  · simpa only [hk0, hk1] using hkey (by decide : pattern231 0 < pattern231 1)
-
 /-- Every preorder traversal of an `Ordered` BST avoids `pattern231` on `initialGrid`. -/
 theorem avoidsPermutation231_preorder {n : ℕ} {u : BinaryTree (Fin n)} (hu : Ordered u) :
     AvoidsPermutation pattern231 (initialGrid (preorder u)) :=
-  avoidsPermutation231_of_avoids231 hu.avoids231_preorder
+  (avoidsPermutation_initialGrid_iff pattern231 (preorder u)).mpr hu.avoids231_preorder
 
 /-- One uniform constant bounds positive-row Geometric Greedy touches on the preorder traversal
 of any full `Ordered` BST `u : BinaryTree (Fin n)`, starting from any initial tree `t`. -/

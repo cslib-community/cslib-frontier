@@ -103,11 +103,13 @@ theorem image_orderedRank (s : Finset α) : s.image (orderedRank s) = range s.ca
 
 /-! ### Contiguous ordered chunks -/
 
-/-- Chunk index `Finset.orderedRank W x / k` for chunk size `k`. -/
+/-- Chunk index `Finset.orderedRank W x / k` for chunk size `k`. When `k = 0`, every element
+receives chunk index `0` because `· / 0 = 0` in `ℕ`. -/
 @[expose] def orderedChunkIndex (W : Finset α) (k : ℕ) (x : α) : ℕ :=
   W.orderedRank x / k
 
-/-- Contiguous `i`-th chunk of `W` of size at most `k`. -/
+/-- Contiguous `i`-th chunk of `W` of size at most `k`. At `k = 0`, `orderedChunk W 0 0 = W`
+(even when `W` is nonempty) and `orderedChunk W 0 (i + 1) = ∅`. -/
 @[expose] def orderedChunk (W : Finset α) (k i : ℕ) : Finset α :=
   W.filter fun x => orderedChunkIndex W k x = i
 

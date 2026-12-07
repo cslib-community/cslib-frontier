@@ -205,33 +205,10 @@ private theorem markerRowGroups_time_and_vertex {n : ℕ} {X : List (Fin n)} {G 
     simpa only [markerRowGap_id] using congrArg markerRowGap h
   exact ⟨ht, Prod.ext ht hg⟩
 
-private theorem markerRowGroups_after_band {n : ℕ} {X : List (Fin n)} {G : History n}
-    (hG : WeaklyVisible X G) {D k : ℕ} {region : Finset (Fin n)} {E : Finset (Point n)}
-    (hE : IsCoarseRightwardFamily X D G E)
-    {r : MarkerVirtualRowId} {p : Point n} (hp : p ∈ markerRowGroups X G D k region E r) :
-    uniformBandLast D (markerRowTime r) < p.2 := by
-  have hpE := (Finset.mem_filter.mp hp).1
-  have hpG := strictlyVisible_subset X G (hE.subset_strictlyVisible hpE)
-  have hpos := (hG.row_bounds hpG).1
-  have hreceipt := (uniformTimeBand_eq_iff hE.width_pos (by omega : 0 < p.2)).mp rfl
-  have hlt := hE.receipt_after p hpE
-  rw [(markerRowGroups_time_and_vertex hp).1] at hlt
-  exact lt_of_lt_of_le (uniformBandLast_lt_first hlt) hreceipt.1
-
-private theorem markerRowGroups_chunks_disjoint {n : ℕ} (X : List (Fin n)) (G : History n)
-    (D k : ℕ) (region : Finset (Fin n))
-    {r s : MarkerVirtualRowId} (ht : markerRowTime r = markerRowTime s) (hne : r ≠ s) :
-    Disjoint (markerRowKeys X G D k region r) (markerRowKeys X G D k region s) := by
-  apply Finset.disjoint_left.mpr
-  intro x hx hy
-  rcases lt_or_gt_of_ne hne with hrs | hsr
-  · exact lt_irrefl x (markerRowKeys_order hrs ht hx hy)
-  · exact lt_irrefl x (markerRowKeys_order hsr ht.symm hy hx)
-
 /-- The source-gap/chunk partition of an actual family supplies every local geometric field
 required by the seven-marker conflict argument. -/
 private theorem representativeChunkGeometry_markerVirtualRows {n : ℕ} {X : List (Fin n)}
-    {G : History n} (hG : WeaklyVisible X G) {D k : ℕ} {E : Finset (Point n)}
+    {G : History n} {D k : ℕ} {E : Finset (Point n)}
     (hE : IsCoarseRightwardFamily X D G E) {region : Finset (Fin n)}
     (hconvex : ∀ a ∈ region, ∀ e ∈ region, ∀ x, keyBetween a e x → x ∈ region)
     (hregion : ∀ p ∈ E, p.1 ∈ region) :
@@ -249,7 +226,6 @@ private theorem representativeChunkGeometry_markerVirtualRows {n : ℕ} {X : Lis
     have hpos :=
       (strictlyVisible_strictRecord (hE.subset_strictlyVisible (Finset.mem_filter.mp hp).1)).2.1
     exact (uniformTimeBand_eq_iff hE.width_pos hpos).mp (markerRowGroups_time_and_vertex hp).1
-  after_band _ _ hp := markerRowGroups_after_band hG hE hp
   target_in_chunk _ _ hp := by
     have hpE := (Finset.mem_filter.mp hp).1
     rw [← (Finset.mem_filter.mp hp).2]
@@ -257,8 +233,6 @@ private theorem representativeChunkGeometry_markerVirtualRows {n : ℕ} {X : Lis
   rays_disjoint _ p hp q hq hpq := hE.rays_disjoint p (Finset.mem_filter.mp hp).1 q
     (Finset.mem_filter.mp hq).1 hpq
     ((markerRowGroups_time_and_vertex hp).2.trans (markerRowGroups_time_and_vertex hq).2.symm)
-  chunks_disjoint _ _ ht hne :=
-    markerRowGroups_chunks_disjoint X G D k region ht (fun h => hne (Subtype.ext h))
   band_mono _ _ hrs := (Prod.Lex.toLex_le_toLex'.mp hrs).1
   first_pos u := by dsimp [uniformBandFirst]; positivity
   region_convex _ := markerGapRegion_convex X D hconvex _ _
@@ -375,7 +349,7 @@ private theorem card_coarseMarkerPiece_le {n s : ℕ}
   have hlast : Monotone (uniformBandLast D) := fun a b hab => by
     unfold uniformBandLast
     exact_mod_cast Nat.mul_le_mul_right D (Nat.succ_le_succ hab)
-  have hgeom := representativeChunkGeometry_markerVirtualRows (k := k) hG hE
+  have hgeom := representativeChunkGeometry_markerVirtualRows (k := k) hE
     (uniformKeyRegion_convex n (D * d) K) hR
   have h := card_seven_markers_le hG hgeom hk hlast (localChildBand_monotone D d K)
     column hrule hinj π havoid
@@ -384,27 +358,30 @@ private theorem card_coarseMarkerPiece_le {n s : ℕ}
     exact sum_card_markerRowGroups X G D k R E
   rw [hM] at h
   have hV := card_markerVirtualRows_le (X := X) (G := G) (D := D) (k := k) E R
-  let C := markerPieceConstant s - 1
-  have hC : markerPieceConstant s = C + 1 := rfl
+  have hV' : Fintype.card V ≤
+      (E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k := by
+    dsimp only [V, MarkerVirtualRows, R, markerPieceTouchedCount]
+    rw [Fintype.card_coe]
+    exact hV
   have hlog : (Nat.log 2 d + 1) ^ (s * 7 - 1) ≤ Multiscale.logFactor (s * 7 - 1) d := by
     refine Nat.pow_le_pow_left ?_ _
     have hmono := Nat.log_mono_right (b := 2) (show d ≤ 2 * d by omega)
     omega
-  calc
-    E.card ≤ (C + 1) * ((E.image (sourceVertex X D G)).card +
-        markerPieceTouchedCount X G D d K E / k) +
-        (k * k) * (C * d * Multiscale.logFactor (s * 7 - 1) d) := by
-      refine h.trans (Nat.add_le_add ?_ (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hlog)))
-      exact Nat.mul_le_mul_left _
-        (by simpa only [Fintype.card_coe, R, markerPieceTouchedCount] using hV)
-    _ ≤ markerPieceConstant s * _ := by
-      rw [hC, Nat.mul_add (C + 1) ((E.image (sourceVertex X D G)).card +
-        markerPieceTouchedCount X G D d K E / k)]
-      refine Nat.add_le_add_left ?_ _
-      calc
-        (k * k) * (C * d * Multiscale.logFactor (s * 7 - 1) d) =
-            C * (k * k * d * Multiscale.logFactor (s * 7 - 1) d) := by ring
-        _ ≤ (C + 1) * _ := Nat.mul_le_mul_right _ (Nat.le_succ C)
+  have hcoeff : columnPatternRectangularConstant (s * 2) (s * 7) ≤ markerPieceConstant s :=
+    Nat.le_succ _
+  have h1 := Nat.mul_le_mul_left (markerPieceConstant s) hV'
+  have h2 := Nat.mul_le_mul_left (k * k)
+    (Nat.mul_le_mul (Nat.mul_le_mul_right d hcoeff) hlog)
+  change E.card ≤ markerPieceConstant s * Fintype.card V +
+    k * k * (columnPatternRectangularConstant (s * 2) (s * 7) * d *
+      (Nat.log 2 d + 1) ^ (s * 7 - 1)) at h
+  have hmul : markerPieceConstant s *
+      ((E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k +
+        k * k * d * Multiscale.logFactor (s * 7 - 1) d) =
+      markerPieceConstant s *
+        ((E.image (sourceVertex X D G)).card + markerPieceTouchedCount X G D d K E / k) +
+      k * k * (markerPieceConstant s * d * Multiscale.logFactor (s * 7 - 1) d) := by ring
+  omega
 
 /-- Summing `markerPieceTouchedCount` over pieces with distinct `(sourceVertex, parentKeyBand)`
 pairs charges every fine-grid point at most once. -/

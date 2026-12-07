@@ -335,8 +335,6 @@ theorem exists_touch_of_interior_shared_bundle {n : ℕ}
     (hc₀₁ : extendedRepresentativeRight c₀ < extendedRepresentativeRight c₁)
     (hc₁₂ : extendedRepresentativeRight c₁ < extendedRepresentativeRight c₂)
     (hsource₀₁ : source p₀ = source p₁) (hsource₁₂ : source q₁ = source q₂)
-    (hvis₀ : p₀ ∈ strictlyVisible X G) (hvis₂ : p₂ ∈ strictlyVisible X G)
-    (hvisq : q₁ ∈ strictlyVisible X G)
     {lo hi : ℤ} (hlo : 0 < lo)
     (hp₀lo : lo ≤ colHeightBelow G p₀.1 p₀.2) (hp₂lo : lo ≤ colHeightBelow G p₂.1 p₂.2)
     (hp₀hi : colHeightBelow G p₀.1 p₀.2 ≤ hi) (hp₂hi : colHeightBelow G p₂.1 p₂.2 ≤ hi)
@@ -351,9 +349,10 @@ theorem exists_touch_of_interior_shared_bundle {n : ℕ}
   have hright' : q₁.1 < p₂.1 := by
     change 2 * (q₁.1.val : ℤ) < 2 * (p₂.1.val : ℤ) at hright
     exact_mod_cast (by omega : (q₁.1.val : ℤ) < (p₂.1.val : ℤ))
-  have hpos₀ := (strictlyVisible_strictRecord hvis₀).2.1
-  have hpos₂ := (strictlyVisible_strictRecord hvis₂).2.1
-  have hposq := (strictlyVisible_strictRecord hvisq).2.1
+  have hpos₀ : 0 < colHeightBelow G p₀.1 p₀.2 := lt_of_lt_of_le hlo hp₀lo
+  have hpos₂ : 0 < colHeightBelow G p₂.1 p₂.2 := lt_of_lt_of_le hlo hp₂lo
+  have hposq : 0 < colHeightBelow G q₁.1 q₁.2 :=
+    lt_of_lt_of_le hlo (hp₀lo.trans (hp₀hi.trans hqh.le))
   exact exists_touch_in_earlier_slab hG hlo hleft' hright'
     (colHeightBelow_mem_of_pos hpos₀).1 (colHeightBelow_mem_of_pos hpos₂).1
     hp₀lo hp₂lo hp₀hi hp₂hi (colHeightBelow_mem_of_pos hposq).1 hqh hempty

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SearchTree.Cost
+public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Pairwise
@@ -17,9 +18,10 @@ import Mathlib.Data.List.Pairwise
 # Inorder, preorder, and depth for binary search trees
 
 This module extends `Cslib.DataStructure.SearchTree` with inorder and preorder traversals of
-`BinaryTree α`, the root-zero search depth `depth t x = searchVisits x t - 1`, and the `231`
-pattern-avoidance predicate `Avoids231`. It stays in a separate topic module so clients that only
-use `SearchTree.Basic` do not inherit list-traversal dependencies.
+`BinaryTree α`, the root-zero search depth `depth t x = searchVisits x t - 1`, and `pattern231`
+avoidance (`AvoidsListPattern pattern231`) for BST preorder traversals. It stays in a separate
+topic module so clients that only use `SearchTree.Basic` do not inherit list-traversal
+dependencies.
 
 ## Main definitions
 
@@ -27,8 +29,6 @@ use `SearchTree.Basic` do not inherit list-traversal dependencies.
 * `Cslib.DataStructure.SearchTree.preorder`: root-left-right traversal.
 * `Cslib.DataStructure.SearchTree.depth`: zero-based root-to-key search depth reusing
   `SearchTree.searchVisits`.
-* `Cslib.DataStructure.SearchTree.Avoids231`: absence of indices `i < j < k` with
-  `xs[k] < xs[i] < xs[j]`.
 
 ## Main results
 
@@ -37,7 +37,7 @@ use `SearchTree.Basic` do not inherit list-traversal dependencies.
 * `Cslib.DataStructure.SearchTree.preorder_perm_inorder`: `preorder t` is a permutation of
   `inorder t`.
 * `Cslib.DataStructure.SearchTree.Ordered.avoids231_preorder`: every preorder traversal of an
-  `Ordered` binary search tree avoids the permutation pattern `231`.
+  `Ordered` binary search tree satisfies `AvoidsListPattern pattern231`.
 -/
 
 public section
@@ -174,14 +174,16 @@ end OrderedTree
 
 /-! ### `231`-avoidance of BST preorder traversals -/
 
+open Cslib.PermutationPattern
+
 /-- A list avoids the permutation pattern `231` when no indices `i < j < k` satisfy
 `xs[k] < xs[i] < xs[j]`. -/
-@[expose] def Avoids231 {α : Type*} [LT α] (xs : List α) : Prop :=
+private def Avoids231 {α : Type*} [LT α] (xs : List α) : Prop :=
   ∀ ⦃i j k : ℕ⦄ (hi : i < xs.length) (hj : j < xs.length) (hk : k < xs.length),
     i < j → j < k → ¬ (xs[k]'hk < xs[i]'hi ∧ xs[i]'hi < xs[j]'hj)
 
 /-- Concatenating two `231`-avoiding lists with strictly separated values preserves `Avoids231`. -/
-theorem avoids231_append {α : Type*} [Preorder α] {xs ys : List α}
+private theorem avoids231_append {α : Type*} [Preorder α] {xs ys : List α}
     (hxs : Avoids231 xs) (hys : Avoids231 ys) (hsplit : ∀ x ∈ xs, ∀ y ∈ ys, x < y) :
     Avoids231 (xs ++ ys) := by
   intro i j k hi hj hk hij hjk ⟨hki, hij_val⟩
@@ -207,7 +209,7 @@ theorem avoids231_append {α : Type*} [Preorder α] {xs ys : List α}
 
 /-- Prepending `r` to a `231`-avoiding list preserves `Avoids231` when elements greater than `r`
 form a suffix. -/
-theorem avoids231_cons {α : Type*} [Preorder α] {r : α} {xs : List α} (hxs : Avoids231 xs)
+private theorem avoids231_cons {α : Type*} [Preorder α] {r : α} {xs : List α} (hxs : Avoids231 xs)
     (hpart : ∀ j k (hj : j < xs.length) (hk : k < xs.length),
       j < k → r < xs[j]'hj → r < xs[k]'hk) :
     Avoids231 (r :: xs) := by
@@ -225,9 +227,20 @@ theorem avoids231_cons {α : Type*} [Preorder α] {r : α} {xs : List α} (hxs :
     simp only [List.getElem_cons_succ] at hij_val hki
     exact hxs (by omega) (by omega) (by omega) (by omega) (by omega) ⟨hki, hij_val⟩
 
-/-- Every preorder traversal of an `Ordered` binary search tree avoids `231`. -/
+private theorem avoidsListPattern231_of_avoids231 {α : Type*} [Preorder α] {xs : List α}
+    (h : Avoids231 xs) : AvoidsListPattern pattern231 xs := by
+  rintro ⟨t, key, htime, hkey, hmem⟩
+  obtain ⟨h0, hk0⟩ := List.getElem?_eq_some_iff.mp (hmem 0)
+  obtain ⟨h1, hk1⟩ := List.getElem?_eq_some_iff.mp (hmem 1)
+  obtain ⟨h2, hk2⟩ := List.getElem?_eq_some_iff.mp (hmem 2)
+  refine h h0 h1 h2 (htime (by decide)) (htime (by decide)) ⟨?_, ?_⟩
+  · simpa only [hk2, hk0] using hkey (by decide : pattern231 2 < pattern231 0)
+  · simpa only [hk0, hk1] using hkey (by decide : pattern231 0 < pattern231 1)
+
+/-- Every preorder traversal of an `Ordered` binary search tree avoids `pattern231`. -/
 theorem Ordered.avoids231_preorder {α : Type*} [LinearOrder α] {t : BinaryTree α}
-    (ht : Ordered t) : Avoids231 (preorder t) := by
+    (ht : Ordered t) : AvoidsListPattern pattern231 (preorder t) := by
+  apply avoidsListPattern231_of_avoids231
   induction t with
   | nil =>
     intro _ _ _ hi

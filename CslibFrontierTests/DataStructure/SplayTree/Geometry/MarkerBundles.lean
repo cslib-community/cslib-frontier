@@ -8,9 +8,9 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
-public import CslibFrontier.Foundations.Combinatorics.IntervalBundling
-public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
+import CslibFrontier.Foundations.Combinatorics.IntervalBundling
+import Mathlib.Data.Fin.VecNotation
 import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotDiscardCounting
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
@@ -23,11 +23,11 @@ import CslibFrontier.Foundations.Combinatorics.PermutationPattern.SlabCapture
 Concrete computed witnesses (`decide`) for `IntervalBundling`, `markersInColour`,
 `conflictsInColour`, `conflictSurvivors`, `columnPatternInflation`,
 `ColumnPatternSlabCaptureOrConflict`, `sevenColumnPattern`, `localChildBand`, `SameEmptyGap`,
-`uniformGapSlots`, `representativesInKeyBand`, `IsParentFilteredFamily`, `sourceCell`, and
-`representativesInSourceCell`.
+`uniformGapSlots`, `representativesInKeyBand`, `IsCoarseRightwardFamily`,
+`IsParentFilteredFamily`, `sourceCell`, and `representativesInSourceCell`.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace Cslib.DataStructure.SplayTree.Geometry.Tests
 
@@ -38,7 +38,7 @@ open Cslib.DataStructure.SplayTree.Geometry
 
 /-- Sample concrete `IntervalBundling` witness on `(0, 3]`, `(1, 4]`, and `(3, 5]` with
 two disjoint selected representatives `{0, 2}`. -/
-@[expose] def sampleIntervalBundling :
+private def sampleIntervalBundling :
     IntervalBundling ({0, 1, 2} : Finset (Fin 3)) ![0, 1, 3] ![3, 4, 5] where
   representatives := {0, 2}
   representatives_subset := by decide
@@ -48,7 +48,17 @@ two disjoint selected representatives `{0, 2}`. -/
   representative_fixed := by decide
   representatives_disjoint := by decide
 
-example : sampleIntervalBundling.representatives.card = 2 := by decide
+example :
+    (∀ x ∈ ({0, 1, 2} : Finset (Fin 3)),
+      sampleIntervalBundling.assign x ∈ sampleIntervalBundling.representatives ∧
+      ![0, 1, 3] x < ![3, 4, 5] (sampleIntervalBundling.assign x) ∧
+      ![3, 4, 5] (sampleIntervalBundling.assign x) ≤ ![3, 4, 5] x) ∧
+    (∀ p ∈ sampleIntervalBundling.representatives,
+      ∀ q ∈ sampleIntervalBundling.representatives,
+        p ≠ q → ![3, 4, 5] p ≤ ![0, 1, 3] q ∨ ![3, 4, 5] q ≤ ![0, 1, 3] p) :=
+  ⟨fun x hx => ⟨sampleIntervalBundling.assign_mem x hx,
+      sampleIntervalBundling.contains_assigned x hx⟩,
+    sampleIntervalBundling.representatives_disjoint⟩
 
 /-- Concrete `Finset` evaluations of `markersInColour`, `conflictsInColour`, and
 `conflictSurvivors` on a 3-marker, 2-colour instance with one monochromatic and one bichromatic
@@ -71,17 +81,50 @@ example :
     f 0 = 2 ∧ f 1 = 3 ∧ f 2 = 0 ∧ f 3 = 1 := by
   decide
 
-/-- Concrete `ColumnPatternSlabCaptureOrConflict` witness exercising the conflict branch when no
-original point lies in the half-open slab `(0, 1]`. -/
+/-- Concrete `ColumnPatternSlabCaptureOrConflict` witness with an empty conflict graph
+(`I := Empty`) that genuinely exercises half-open slab capture
+`(bandEnd (rows 0), bandEnd (rows 1)] = (1, 2]`, together with a negative check showing `1` fails
+the strict lower endpoint. -/
 example :
-    ColumnPatternSlabCaptureOrConflict (α := Fin 2) (β := Fin 2) (V := Fin 2)
-      (M := Fin 2) (I := Fin 1) (![0, 1] : Fin 2 → Fin 2) id id {(1, 0)}
-      ![0, 1] ![0, 1] ![(0, 1)] ![0] := by
-  intro rows cols hrows hcols _
-  have hr0 : rows 0 = 0 := by have := hrows (by decide : (0 : Fin 2) < 1); omega
-  have hr1 : rows 1 = 1 := by have := hrows (by decide : (0 : Fin 2) < 1); omega
-  have hc0 : cols 0 = 0 := by have := hcols (by decide : (0 : Fin 2) < 1); omega
-  exact Or.inr ⟨0, ⟨0, hr0.symm⟩, ⟨1, hr1.symm⟩, 0, hc0.symm, hr0.symm⟩
+    ColumnPatternSlabCaptureOrConflict (α := Fin 2) (β := Fin 3) (V := Fin 2)
+      (M := Fin 2) (I := Empty) (![0, 1] : Fin 2 → Fin 2) id (![1, 2] : Fin 2 → Fin 3)
+      {(0, 2)} ![0, 1] ![0, 1] Empty.elim Empty.elim ∧
+    ¬ ColumnPatternSlabCaptureOrConflict (α := Fin 2) (β := Fin 3) (V := Fin 2)
+      (M := Fin 2) (I := Empty) (![0, 1] : Fin 2 → Fin 2) id (![1, 2] : Fin 2 → Fin 3)
+      {(0, 1)} ![0, 1] ![0, 1] Empty.elim Empty.elim := by
+  constructor
+  · intro rows cols hrows hcols _
+    have hr0 : rows ⊥ = 0 := by
+      have := hrows (by decide : (0 : Fin 2) < 1)
+      change rows 0 = 0
+      omega
+    have hr1 : rows ⊤ = 1 := by
+      have := hrows (by decide : (0 : Fin 2) < 1)
+      change rows 1 = 1
+      omega
+    have hc0 : cols ⊥ = 0 := by
+      have := hcols (by decide : (0 : Fin 2) < 1)
+      change cols 0 = 0
+      omega
+    have hc1 : cols ⊤ = 1 := by
+      have := hcols (by decide : (0 : Fin 2) < 1)
+      change cols 1 = 1
+      omega
+    refine Or.inl ⟨(0, 2), by decide, ?_, ?_, ?_, ?_⟩
+    · rw [hc0]; decide
+    · rw [hc1]; decide
+    · rw [hr0]; decide
+    · rw [hr1]; decide
+  · intro h
+    rcases h id id strictMono_id strictMono_id
+        (fun j => match j with | 0 => by decide | 1 => by decide) with
+      ⟨p, hp, _, _, hlo, _⟩ | ⟨i, _⟩
+    · simp only [Finset.mem_singleton] at hp
+      subst hp
+      change ![1, 2] (0 : Fin 2) < 1 at hlo
+      revert hlo
+      decide
+    · exact Empty.elim i
 
 /-- Shape and values of `sevenColumnPattern : Fin 7 → Fin 2`. -/
 example :
@@ -103,13 +146,35 @@ example :
   dsimp only [SameEmptyGap]
   decide
 
-/-- Concrete non-empty `IsParentFilteredFamily` witness across two parent key bands. -/
+/-- Concrete non-empty witness satisfying both `IsCoarseRightwardFamily` (with shared child
+`sourceVertex` and disjoint rightward rays) and `IsParentFilteredFamily`. -/
 example :
-    let X : List (Fin 6) := [0, 0, 0, 0]
-    let G : History 6 := {(2, 1), (4, 1), (2, 3), (4, 3)}
-    let E : Finset (Point 6) := {(2, 3), (4, 3)}
-    IsParentFilteredFamily X 1 2 G E :=
-  ⟨by decide, by decide, by decide⟩
+    let X : List (Fin 8) := [0, 4, 0, 4]
+    let G : History 8 := {(2, 1), (6, 1), (2, 3), (6, 4)}
+    let E : Finset (Point 8) := {(2, 3), (6, 4)}
+    IsCoarseRightwardFamily X 1 G E ∧
+    IsParentFilteredFamily X 1 2 G E ∧
+    sourceVertex X 1 G (2, 3) = sourceVertex X 1 G (6, 4) := by
+  intro X G E
+  refine ⟨⟨by decide, ?_, by decide, by decide, by decide, ?_, by decide⟩,
+    ⟨by decide, by decide, by decide⟩, by decide⟩
+  · intro p hp
+    rw [mem_strictlyVisible]
+    simp only [E, Finset.mem_insert, Finset.mem_singleton] at hp
+    rcases hp with rfl | rfl
+    · refine ⟨by decide, 2, by decide, rfl, by decide, by decide, fun y hy hne => ?_⟩
+      have hy' : y = 0 ∨ y = 1 := by decide +revert
+      rcases hy' with rfl | rfl <;> decide
+    · refine ⟨by decide, 3, by decide, rfl, by decide, by decide, fun y hy hne => ?_⟩
+      have hy' : y = 4 ∨ y = 5 := by decide +revert
+      rcases hy' with rfl | rfl <;> decide
+  · intro p hp q hq hpq _
+    simp only [E, Finset.mem_insert, Finset.mem_singleton] at hp hq
+    rcases hp with rfl | rfl <;> rcases hq with rfl | rfl
+    · exact (hpq rfl).elim
+    · exact Or.inl (by decide)
+    · exact Or.inr (by decide)
+    · exact (hpq rfl).elim
 
 /-- Concrete `sourceCell` and `representativesInSourceCell` evaluations on a non-empty history. -/
 example :
