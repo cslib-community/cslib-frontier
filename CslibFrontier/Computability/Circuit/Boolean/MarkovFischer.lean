@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter
 public import CslibFrontier.Computability.Circuit.Monotone.DualRail
 import CslibFrontier.Computability.Circuit.CompositionDepth
-import CslibFrontier.Computability.Circuit.Encoding.Layer
+import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import Mathlib.Data.List.GetD
 
@@ -50,8 +50,6 @@ negation gates [Markov1958], `2 * c.size + O(n log² n)` size, and `c.depth + O(
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.MarkovFischer.depth_dualRail_le`: `Monotone.dualRail` preserves circuit
-  depth (`(Monotone.dualRail c).depth ≤ c.depth`).
 * `Cslib.Circuits.Boolean.MarkovFischer.fischerCompile_spec`: exact `notCost = Nat.clog 2 (n + 1)`
   [Markov1958] via [Fischer1975]'s dual-rail scheme (originally `2 * c.size + O(n² log² n)` size),
   with `2 * c.size + O(n log² n)` size/binary cost and `c.depth + O(log² n)` depth from this
@@ -82,140 +80,7 @@ open Cslib.BitString
 open Cslib.Circuits
 open Cslib.Circuits.Boolean
 
-/-! ### Depth and cost helpers for `Monotone.dualRail` -/
-
-private def railDepths (ds : List ℕ) : List ℕ :=
-  0 :: ds.flatMap fun d => [d, d]
-
-private theorem length_railDepths (ds : List ℕ) :
-    (railDepths ds).length = 2 * ds.length + 1 := by
-  induction ds with
-  | nil => rfl
-  | cons d ds ih =>
-    simp only [railDepths, List.flatMap_cons, List.cons_append, List.nil_append,
-      List.length_cons] at ih ⊢
-    omega
-
-private theorem railDepths_append (ds : List ℕ) (v : ℕ) :
-    railDepths (ds ++ [v]) = railDepths ds ++ [v, v] := by
-  simp [railDepths]
-
-private theorem railDepths_replicate_zero (n : ℕ) :
-    railDepths (List.replicate n 0) = List.replicate (2 * n + 1) 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.replicate_succ, show 2 * (n + 1) + 1 = (2 * n + 1) + 2 by omega]
-    simp only [railDepths, List.flatMap_cons, List.cons_append, List.nil_append] at ih ⊢
-    rw [show List.replicate (2 * n + 1 + 2) 0 = 0 :: 0 :: List.replicate (2 * n + 1) 0 by
-      simp [List.replicate_succ, show 2 * n + 1 + 2 = (2 * n + 1 + 1) + 1 by rfl]]
-    rw [← ih]
-
-private theorem getD_flatMap_dup (ds : List ℕ) {w : ℕ} (hw : w < ds.length) :
-    (ds.flatMap fun d => [d, d]).getD (2 * w) 0 = ds.getD w 0 ∧
-      (ds.flatMap fun d => [d, d]).getD (2 * w + 1) 0 = ds.getD w 0 := by
-  induction ds generalizing w with
-  | nil => simp at hw
-  | cons d ds ih =>
-    rcases w with _ | w
-    · simp
-    · have hmul : 2 * (w + 1) = 2 * w + 1 + 1 := by omega
-      rw [List.flatMap_cons, hmul]
-      simpa [List.getD_cons_succ] using ih (by simpa using hw)
-
-private theorem getD_railDepths (ds : List ℕ) (b : Bool) {w : ℕ} (hw : w < ds.length) :
-    (railDepths ds).getD (Monotone.railWire b w) 0 = ds.getD w 0 := by
-  cases b
-  · exact (getD_flatMap_dup ds hw).2
-  · exact (getD_flatMap_dup ds hw).1
-
-private theorem evalCode_pair_depth {σ : Signature} (I : Interpretation σ ℕ)
-    (vs : List ℕ) (g₁ g₂ : σ.Op × List ℕ) (h₂ : ∀ i ∈ g₂.2, i < vs.length) :
-    evalCode I 0 vs [g₁, g₂] = vs ++
-      [I g₁.1 fun a => g₁.2[a.val]?.elim 0 (vs.getD · 0),
-       I g₂.1 fun a => g₂.2[a.val]?.elim 0 (vs.getD · 0)] := by
-  rw [show [g₁, g₂] = [g₁] ++ [g₂] from rfl, evalCode_append_singleton,
-    show [g₁] = [] ++ [g₁] from rfl, evalCode_append_singleton, evalCode_nil]
-  have hv : (fun a : Fin (σ.Arity g₂.1) => g₂.2[a.val]?.elim 0
-      ((vs ++ [I g₁.1 fun a => g₁.2[a.val]?.elim 0 (vs.getD · 0)]).getD · 0)) =
-      fun a => g₂.2[a.val]?.elim 0 (vs.getD · 0) := by
-    funext a
-    rcases ha : g₂.2[a.val]? with _ | i
-    · rfl
-    · simp only [Option.elim]
-      rw [List.getD_append _ _ _ _ (h₂ i (List.mem_of_getElem? ha))]
-  rw [hv]
-  simp
-
-private theorem evalCode_depth_dualCode (ds : List ℕ) {gates : List (Boolean.Op × List ℕ)}
-    (h : Program.IsCodeFrom Boolean.signature ds.length 0 gates) :
-    evalCode (depthInterpretation (σ := Monotone.signature) fun _ => 1) 0
-      (railDepths ds) (Monotone.dualCode gates) =
-    railDepths (evalCode (depthInterpretation (σ := Boolean.signature) fun _ => 1) 0 ds gates) := by
-  induction gates using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton gates g ih =>
-    rw [Program.isCodeFrom_append] at h
-    obtain ⟨hgates, ⟨⟨hlen, hlt⟩, -⟩⟩ := h
-    rw [Monotone.dualCode_append, evalCode_append, ih hgates, evalCode_append_singleton,
-      show Monotone.dualCode [g] = Monotone.dualGates g by simp [Monotone.dualCode]]
-    set vs := evalCode (depthInterpretation (σ := Boolean.signature) fun _ => 1) 0 ds gates
-    have hlv : vs.length = ds.length + gates.length := length_evalCode _ _ _ _
-    have hlr : (railDepths vs).length = 2 * vs.length + 1 := length_railDepths vs
-    have hmem {i : ℕ} (hi : i ∈ g.2) : i < vs.length := by
-      have := hlt i hi; omega
-    rcases g with ⟨op, args⟩
-    cases op with
-    | const _ =>
-      obtain rfl : args = [] := List.length_eq_zero_iff.1 hlen
-      rw [railDepths_append]
-      simp only [Monotone.dualGates]
-      rw [evalCode_pair_depth _ _ _ _ (by simp)]
-      simp [depthInterpretation]
-    | not =>
-      obtain ⟨a, rfl⟩ := List.length_eq_one_iff.1 hlen
-      have ha : a < vs.length := hmem (List.mem_singleton_self a)
-      have hTa := getD_railDepths vs true ha
-      have hFa := getD_railDepths vs false ha
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa
-      rw [railDepths_append]
-      simp only [Monotone.dualGates, List.getD_cons_zero]
-      rw [evalCode_pair_depth _ _ _ _ (by simp [Monotone.railWire]; omega)]
-      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa]
-    | and | or =>
-      obtain ⟨a, b, rfl⟩ := List.length_eq_two.1 hlen
-      have ha : a < vs.length := hmem (by simp)
-      have hb : b < vs.length := hmem (by simp)
-      have hTa := getD_railDepths vs true ha
-      have hFa := getD_railDepths vs false ha
-      have hTb := getD_railDepths vs true hb
-      have hFb := getD_railDepths vs false hb
-      simp only [List.getD_eq_getElem?_getD] at hTa hFa hTb hFb
-      rw [railDepths_append]
-      simp only [Monotone.dualGates, List.getD_cons_zero, List.getD_cons_succ]
-      rw [evalCode_pair_depth _ _ _ _ (by simp [Monotone.railWire]; omega)]
-      simp [depthInterpretation, Fin.foldl_succ, hTa, hFa, hTb, hFb]
-
-/-- `Monotone.dualRail` does not increase circuit depth: every gate translates to two parallel
-monotone gates reading the positive/negative rails of its original arguments. -/
-theorem depth_dualRail_le {n m : ℕ} (c : Circuit signature n m) :
-    (Monotone.dualRail c).depth ≤ c.depth := by
-  rw [← Circuit.depthWith_one, ← Circuit.depthWith_one, Circuit.depthWith_le_iff]
-  intro j
-  change (Monotone.dualRail c).program.wireDepthsWith (fun _ => 1)
-      ((Monotone.dualRail c).outputs j) ≤ c.depthWith (fun _ => 1)
-  rw [← (Monotone.dualRail c).getD_evalCode_depthInterpretation (fun _ => 1) j,
-    Monotone.code_dualRail, ← railDepths_replicate_zero n,
-    evalCode_depth_dualCode _ (by simpa only [List.length_replicate] using c.isCodeFrom_code)]
-  have hout : ((Monotone.dualRail c).outputs j).toNat =
-      Monotone.railWire true (c.outputs j).toNat := by
-    have h := congrArg (fun code => code.2[j.val]?) (Monotone.code_dualRail c)
-    simpa [Circuit.code] using h
-  rw [hout, getD_railDepths _ true (by
-    rw [length_evalCode, List.length_replicate]
-    exact c.toNat_outputs_lt j),
-    c.getD_evalCode_depthInterpretation (fun _ => 1) j]
-  exact (Circuit.depthWith_le_iff _ _).1 le_rfl j
+/-! ### Cost and wiring helpers for `Monotone.dualRail` -/
 
 private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.signature n g) :
     (p.mapOp Monotone.toDeMorgan).cost notCost = 0 := by
@@ -224,18 +89,6 @@ private theorem cost_notCost_mapOp_toDeMorgan {n g : ℕ} (p : Program Monotone.
   | gate p line ih =>
     rw [Program.mapOp_gate, Program.cost_gate, ih, Nat.zero_add, Line.mapOp_op]
     cases line.op <;> rfl
-
-private theorem cost_binaryCost_mapOp_toDeMorgan_le {n g : ℕ} (p : Program Monotone.signature n g) :
-    (p.mapOp Monotone.toDeMorgan).cost binaryCost ≤ g := by
-  induction p with
-  | empty => exact Nat.le_refl 0
-  | gate p line ih =>
-    rcases line with ⟨op, ws⟩
-    rw [Program.mapOp_gate, Program.cost_gate, Line.mapOp_op]
-    cases op with
-    | const _ => change (p.mapOp Monotone.toDeMorgan).cost binaryCost + 0 ≤ _; omega
-    | and => change (p.mapOp Monotone.toDeMorgan).cost binaryCost + 1 ≤ _; omega
-    | or => change (p.mapOp Monotone.toDeMorgan).cost binaryCost + 1 ≤ _; omega
 
 private def mkRailWiring (n : ℕ) : Fin (2 * n + 1) → Fin (n + n + 1) := fun j =>
   if hj0 : j.val = 0 then ⟨n + n, by omega⟩
@@ -272,23 +125,6 @@ private theorem eval_mkRailWiring {n : ℕ} (x inv : BitString n)
       List.getD_eq_getElem _ _ (by simp only [List.length_ofFn]; exact hi),
       List.getElem_ofFn]
 
-private def constOneGate (b : Bool) : Circuit signature 0 1 :=
-  Circuit.oneGate (σ := signature) (.const b) id
-
-private theorem cost_constOne (b : Bool) (cost : Boolean.Op → ℕ) :
-    (constOneGate b).program.cost cost = cost (.const b) := by
-  simp [constOneGate, Circuit.oneGate]
-
-private theorem depth_constOne (b : Bool) : (constOneGate b).depth = 1 := by
-  cases b <;> decide
-
-private theorem eval_constOne (b : Bool) (x : BitString 0) :
-    (constOneGate b).eval interpretation x 0 = b := by
-  cases b <;> rfl
-
-private def and2 : Circuit signature 2 1 := Circuit.oneGate (σ := signature) .and id
-private def or2 : Circuit signature 2 1 := Circuit.oneGate (σ := signature) .or id
-
 private theorem dualRail_mapOp_stats {n m : ℕ} (c : Circuit signature n m) :
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).size = 2 * c.size ∧
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).program.cost notCost = 0 ∧
@@ -296,15 +132,9 @@ private theorem dualRail_mapOp_stats {n m : ℕ} (c : Circuit signature n m) :
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).depth ≤ c.depth :=
   ⟨by rw [Circuit.size_mapOp, Monotone.size_dualRail],
    cost_notCost_mapOp_toDeMorgan _,
-   (cost_binaryCost_mapOp_toDeMorgan_le (Monotone.dualRail c).program).trans_eq
+   (((Monotone.dualRail c).program.mapOp Monotone.toDeMorgan).cost_binaryCost_le).trans_eq
      (Monotone.size_dualRail c),
-   by rw [Circuit.depth_mapOp]; exact depth_dualRail_le c⟩
-
-private theorem eval_and2 (x : BitString 2) : and2.eval interpretation x 0 = (x 0 && x 1) :=
-  rfl
-
-private theorem eval_or2 (x : BitString 2) : or2.eval interpretation x 0 = (x 0 || x 1) :=
-  rfl
+   by rw [Circuit.depth_mapOp]; exact Monotone.depth_dualRail_le c⟩
 
 /-! ### General multi-output dual-rail negation-limited circuit compilation -/
 
@@ -316,7 +146,7 @@ feeding the dual-rail monotone translation `Monotone.dualRail c` embedded back i
 def fischerCompile {n m : ℕ} (c : Circuit signature n m) : Circuit signature n m :=
   let inv := windowedInverter n 0 (n + 1)
   let cTrue : Circuit signature n 1 :=
-    (constOneGate true).comp (Circuit.wiring signature Fin.elim0)
+    (Circuit.oneGate (σ := signature) (.const true) id).comp (Circuit.wiring signature Fin.elim0)
   let prep : Circuit signature n (n + n + 1) :=
     ((Circuit.id signature n).append inv).append cTrue
   let mono : Circuit signature (2 * n + 1) m :=
@@ -353,34 +183,36 @@ theorem fischerCompile_spec {n m : ℕ} (c : Circuit signature n m) :
           ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).program.cost f := by
     unfold fischerCompile
     simp only [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
-      Circuit.id, cost_constOne, Nat.zero_add, Nat.add_zero]
+      Circuit.cost_program_oneGate, Circuit.id, Nat.zero_add, Nat.add_zero]
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [cost_fc notCost, notCost_const, hnot, hmono_not]
     simp only [Nat.add_zero]
   · rw [cost_fc binaryCost, binaryCost_const]
     linarith [hbin, hmono_bin]
   · unfold fischerCompile
-    simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring, Circuit.id, hmono_sz]
-    have hc1 : (constOneGate true).size = 1 := rfl
+    simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring, Circuit.size_oneGate,
+      Circuit.id, hmono_sz]
     omega
   · unfold fischerCompile
     refine (Circuit.depth_comp_le _ _).trans ?_
     have hprep : (((Circuit.id signature n).append (windowedInverter n 0 (n + 1))).append
-        ((constOneGate true).comp (Circuit.wiring signature Fin.elim0))).depth ≤
+        ((Circuit.oneGate (σ := signature) (.const true) id).comp
+          (Circuit.wiring signature Fin.elim0))).depth ≤
         Nat.clog 2 n ^ 2 + 2 * Nat.clog 2 n +
           Nat.clog 2 (n + 1) * (Nat.clog 2 (n + 1) + 7) / 2 + 1 :=
       (Circuit.depth_append_le _ _).trans (max_le
         ((Circuit.depth_append_le _ _).trans (max_le (by simp [Circuit.id]) hd))
         ((Circuit.depth_comp_le _ _).trans
-          (by simp only [depth_constOne, Circuit.depth_wiring]; omega)))
+          (by simp only [Circuit.depth_oneGate, Circuit.depth_wiring]; omega)))
     have h2 := (Circuit.depth_comp_le (Circuit.wiring signature (mkRailWiring n)) _).trans
       (by simp only [Circuit.depth_wiring, Nat.zero_add]; exact hprep)
     omega
   · intro x; funext j
     simp only [fischerCompile, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
       Circuit.id, Function.comp_id]
-    have hct : (constOneGate true).eval interpretation (x ∘ Fin.elim0) = fun _ => true :=
-      funext fun i => by fin_cases i; exact eval_constOne true _
+    have hct : (Circuit.oneGate (σ := signature) (.const true) id).eval interpretation
+        (x ∘ Fin.elim0) = fun _ => true :=
+      funext fun i => by fin_cases i; simp [Circuit.eval_oneGate, interpretation]
     rw [hct, eval_mkRailWiring x _ (fun i => congrFun (hev x) i),
       Circuit.eval_mapOp (I := Monotone.interpretation), Monotone.eval_dualRail]
 
@@ -434,19 +266,21 @@ private def thrWire (n k : ℕ) : Fin (n + (n + 2 + 2 ^ Nat.clog 2 n) + 2) :=
 /-- Two-gate monotone combiner wiring `(a0, z1, thr1, thr2, rH)` into the exact boundary
 combination for `(needLo, needHi)`. -/
 private def bandCombiner (needLo needHi : Bool) : Circuit signature 5 1 :=
+  let gAnd : Circuit signature 2 1 := Circuit.oneGate (σ := signature) .and id
+  let gOr : Circuit signature 2 1 := Circuit.oneGate (σ := signature) .or id
   match needLo, needHi with
   | false, false =>
-      let inner := and2.comp (Circuit.wiring signature ![2, 4])
-      or2.comp ((Circuit.wiring signature fun _ : Fin 1 => (3 : Fin 5)).append inner)
+      let inner := gAnd.comp (Circuit.wiring signature ![2, 4])
+      gOr.comp ((Circuit.wiring signature fun _ : Fin 1 => (3 : Fin 5)).append inner)
   | false, true =>
-      let inner := and2.comp (Circuit.wiring signature ![1, 4])
-      and2.comp ((Circuit.wiring signature fun _ : Fin 1 => (2 : Fin 5)).append inner)
+      let inner := gAnd.comp (Circuit.wiring signature ![1, 4])
+      gAnd.comp ((Circuit.wiring signature fun _ : Fin 1 => (2 : Fin 5)).append inner)
   | true, false =>
-      let inner := or2.comp (Circuit.wiring signature ![3, 4])
-      or2.comp ((Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 5)).append inner)
+      let inner := gOr.comp (Circuit.wiring signature ![3, 4])
+      gOr.comp ((Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 5)).append inner)
   | true, true =>
-      let inner := and2.comp (Circuit.wiring signature ![1, 4])
-      or2.comp ((Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 5)).append inner)
+      let inner := gAnd.comp (Circuit.wiring signature ![1, 4])
+      gOr.comp ((Circuit.wiring signature fun _ : Fin 1 => (0 : Fin 5)).append inner)
 
 private theorem bandCombiner_spec (needLo needHi : Bool) :
     (bandCombiner needLo needHi).size = 2 ∧
@@ -462,12 +296,12 @@ private theorem bandCombiner_spec (needLo needHi : Bool) :
   cases needLo <;> cases needHi <;>
     refine ⟨by decide, by decide, by decide, by decide, fun v => ?_⟩
   all_goals
-    simp only [bandCombiner, Circuit.eval_comp, eval_and2, eval_or2, Circuit.eval_append,
-      Circuit.eval_wiring]
+    simp only [bandCombiner, Circuit.eval_comp, Circuit.eval_oneGate, Circuit.eval_append,
+      Circuit.eval_wiring, interpretation, id_eq]
     have h0 : (0 : Fin (1 + 1)) = Fin.castAdd 1 0 := rfl
     have h1 : (1 : Fin (1 + 1)) = Fin.natAdd 1 0 := rfl
     rw [h0, Fin.append_left, h1, Fin.append_right]
-    simp only [eval_and2, eval_or2, Function.comp_apply,
+    simp only [Circuit.eval_oneGate, interpretation, id_eq, Function.comp_apply,
       Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_fin_one]
 
 private theorem bandCombiner_correct (cLo cHi : Bool) {n t₁ t₂ wt : ℕ}
@@ -603,8 +437,10 @@ def compileBand {n : ℕ} (cLo cHi : Bool) (t₁ t₂ : ℕ) (cH : Circuit signa
   let P := 2 ^ Nat.clog 2 n
   let bundle := windowedInverterBundle n t₁' t₂'
   let consts : Circuit signature n 2 :=
-    ((constOneGate false).comp (Circuit.wiring signature Fin.elim0)).append
-      ((constOneGate true).comp (Circuit.wiring signature Fin.elim0))
+    ((Circuit.oneGate (σ := signature) (.const false) id).comp
+        (Circuit.wiring signature Fin.elim0)).append
+      ((Circuit.oneGate (σ := signature) (.const true) id).comp
+        (Circuit.wiring signature Fin.elim0))
   let base : Circuit signature n (n + (n + 2 + P) + 2) :=
     ((Circuit.id signature n).append bundle).append consts
   let rH : Circuit signature (n + (n + 2 + P) + 2) 1 :=
@@ -618,6 +454,20 @@ def compileBand {n : ℕ} (cLo cHi : Bool) (t₁ t₂ : ℕ) (cH : Circuit signa
       thrWire n t₂]
   (bandCombiner needLo needHi).comp ((meta4.append rH).comp base)
 
+private theorem bandExt_bounds {n t₁ t₂ : ℕ} (cLo cHi : Bool)
+    (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) :
+    bandLowerExt t₁ cLo ≤ t₁ ∧ t₂ ≤ bandUpperExt n t₂ cHi ∧
+    bandLowerExt t₁ cLo < bandUpperExt n t₂ cHi ∧ bandUpperExt n t₂ cHi ≤ n + 1 := by
+  have h1 : bandLowerExt t₁ cLo ≤ t₁ := by dsimp only [bandLowerExt]; split_ifs <;> omega
+  have h2 : t₂ ≤ bandUpperExt n t₂ cHi := by dsimp only [bandUpperExt]; split_ifs <;> omega
+  have h3 : bandUpperExt n t₂ cHi ≤ n + 1 := by
+    dsimp only [bandUpperExt]
+    split_ifs with h
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      omega
+    · omega
+  exact ⟨h1, h2, by omega, h3⟩
+
 private theorem compileBand_eval {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
     (ht₁ : t₁ < t₂) (ht₂ : t₂ ≤ n + 1) (cH : Circuit signature n 1) (x : BitString n) :
     (compileBand cLo cHi t₁ t₂ cH).eval interpretation x 0 =
@@ -626,22 +476,17 @@ private theorem compileBand_eval {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
   set needHi := !cHi && decide (t₂ ≤ n)
   set t₁' := bandLowerExt t₁ cLo
   set t₂' := bandUpperExt n t₂ cHi
-  have ht1'_le : t₁' ≤ t₁ := by dsimp only [t₁', bandLowerExt]; split_ifs <;> omega
-  have ht2_le : t₂ ≤ t₂' := by dsimp only [t₂', bandUpperExt]; split_ifs <;> omega
-  have ht2'_le : t₂' ≤ n + 1 := by
-    dsimp only [t₂', bandUpperExt]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      omega
-    · omega
+  obtain ⟨ht1'_le, ht2_le, ht12', ht2'_le⟩ := bandExt_bounds cLo cHi ht₁ ht₂
   obtain ⟨_, _, _, _, hinv, hind, hroot⟩ :=
-    windowedInverterBundle_spec (by omega : t₁' < t₂') ht2'_le
+    windowedInverterBundle_spec (t₁ := t₁') (t₂ := t₂') ht12' ht2'_le
   obtain ⟨_, _, _, _, hcev⟩ := bandCombiner_spec needLo needHi
   set P := 2 ^ Nat.clog 2 n
   let bv := (windowedInverterBundle n t₁' t₂').eval interpretation x
   let baseVec : BitString (n + (n + 2 + P) + 2) := Fin.append (Fin.append x bv) ![false, true]
-  have hcv : Fin.append ((constOneGate false).eval interpretation (x ∘ Fin.elim0))
-      ((constOneGate true).eval interpretation (x ∘ Fin.elim0)) = ![false, true] := by
+  have hcv : Fin.append
+      ((Circuit.oneGate (σ := signature) (.const false) id).eval interpretation (x ∘ Fin.elim0))
+      ((Circuit.oneGate (σ := signature) (.const true) id).eval interpretation (x ∘ Fin.elim0)) =
+      ![false, true] := by
     funext i
     fin_cases i <;> rfl
   let rHVal : Bool :=
@@ -720,16 +565,9 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
   set needHi := !cHi && decide (t₂ ≤ n)
   set t₁' := bandLowerExt t₁ cLo
   set t₂' := bandUpperExt n t₂ cHi
-  have ht1'_le : t₁' ≤ t₁ := by dsimp only [t₁', bandLowerExt]; split_ifs <;> omega
-  have ht2_le : t₂ ≤ t₂' := by dsimp only [t₂', bandUpperExt]; split_ifs <;> omega
-  have ht2'_le : t₂' ≤ n + 1 := by
-    dsimp only [t₂', bandUpperExt]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      omega
-    · omega
+  obtain ⟨_, _, ht12', ht2'_le⟩ := bandExt_bounds cLo cHi ht₁ ht₂
   obtain ⟨hnot, hbin, hsz, hd, _, _, _⟩ :=
-    windowedInverterBundle_spec (by omega : t₁' < t₂') ht2'_le
+    windowedInverterBundle_spec (t₁ := t₁') (t₂ := t₂') ht12' ht2'_le
   obtain ⟨hcsz, hcbin, hcnot, hcd, _⟩ := bandCombiner_spec needLo needHi
   obtain ⟨hmono_sz, hmono_not, hmono_bin, hmono_d⟩ := dualRail_mapOp_stats cH
   have cost_cb (f : Boolean.Op → ℕ) :
@@ -740,7 +578,7 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
           (bandCombiner needLo needHi).program.cost f := by
     unfold compileBand
     simp only [Circuit.cost_program_comp, Circuit.cost_program_append, Circuit.cost_program_wiring,
-      Circuit.id, cost_constOne, Nat.zero_add]
+      Circuit.cost_program_oneGate, Circuit.id, Nat.zero_add]
     rfl
   refine ⟨?_, ?_, ?_, ?_, fun x => compileBand_eval cLo cHi ht₁ ht₂ cH x⟩
   · rw [cost_cb notCost, notCost_const, notCost_const, hnot, hmono_not, hcnot]
@@ -748,15 +586,16 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
   · rw [cost_cb binaryCost, binaryCost_const, binaryCost_const, hcbin]
     linarith [hbin, hmono_bin]
   · unfold compileBand
-    simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring, Circuit.id]
-    have hc0 : (constOneGate false).size = 1 := rfl
-    have hc1 : (constOneGate true).size = 1 := rfl
+    simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring, Circuit.size_oneGate,
+      Circuit.id]
     erw [hcsz, hmono_sz, hsz]
     linarith [hbin]
   · unfold compileBand
     have hconst_d : ∀ b : Bool,
-        ((constOneGate b).comp (Circuit.wiring signature (Fin.elim0 : Fin 0 → Fin n))).depth ≤ 1 :=
-      fun b => (Circuit.depth_comp_le _ _).trans (by rw [depth_constOne, Circuit.depth_wiring])
+        ((Circuit.oneGate (σ := signature) (.const b) id).comp
+          (Circuit.wiring signature (Fin.elim0 : Fin 0 → Fin n))).depth ≤ 1 :=
+      fun b => (Circuit.depth_comp_le _ _).trans
+        (by rw [Circuit.depth_oneGate, Circuit.depth_wiring])
     have hdual_d : (((Monotone.dualRail cH).mapOp Monotone.toDeMorgan).comp
         (Circuit.wiring signature (bandToDualWiring n))).depth ≤ cH.depth :=
       (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero]; exact hmono_d)
@@ -788,18 +627,16 @@ theorem clog_le_notCost_of_maskedBandInverter {n t₁ t₂ : ℕ} (ht₁ : t₁ 
       ∀ i : Fin n, c.eval interpretation x i = false) :
     Nat.clog 2 (t₂ - t₁ + 1) ≤ c.program.cost notCost := by
   let chain : Fin (t₂ - t₁ + 1) → BitString n := fun r i => decide (i.val < t₁ + r.val)
-  refine clog_le_notCost_of_chain_drop c chain (fun a b hab i hi => ?_) (fun a b hab => ?_)
-  · simp only [chain, decide_eq_true_eq] at hi ⊢
-    omega
-  · have ha_lt : t₁ + a.val < t₂ := by have := b.isLt; omega
-    refine ⟨⟨t₁ + a.val, by omega⟩, ?_, ?_⟩
-    · have hwa : weight (chain a) = t₁ + a.val := weight_decide_lt (by omega)
-      rw [hinv (chain a) (by omega) (by omega)]
-      simp [chain]
-    · have hwb : weight (chain b) = t₁ + b.val := weight_decide_lt (by omega)
-      by_cases hlt : t₁ + b.val < t₂
-      · rw [hinv (chain b) (by omega) (by omega)]
-        simp [chain, hab]
-      · exact hzero (chain b) (by have := b.isLt; omega) _
+  have hwt (r : Fin (t₂ - t₁ + 1)) : weight (chain r) = t₁ + r.val :=
+    weight_decide_lt (by have := r.isLt; omega)
+  refine clog_le_notCost_of_chain_drop c chain
+    (fun _ _ hab _ hi => decide_eq_true (by have := of_decide_eq_true hi; omega))
+    (fun a b hab => ⟨⟨t₁ + a.val, by have := b.isLt; omega⟩, ?_, ?_⟩)
+  · rw [hinv (chain a) (by rw [hwt]; omega) (by rw [hwt]; have := b.isLt; omega)]
+    simp [chain]
+  · by_cases hlt : t₁ + b.val < t₂
+    · rw [hinv (chain b) (by rw [hwt]; omega) (by rw [hwt]; exact hlt)]
+      simp [chain, hab]
+    · exact hzero (chain b) (by rw [hwt]; have := b.isLt; omega) _
 
 end Cslib.Circuits.Boolean.MarkovFischer

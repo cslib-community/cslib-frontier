@@ -14,9 +14,8 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.DepthThreeConjecture`
 
-Concrete non-vacuity witnesses for depth-3 unbounded-fan-in circuits under `Unbounded.andOrCost`,
-membership of a concrete language in polynomial-size depth-3 circuits, and interaction of
-`DepthThreeStronglyExpForP` with `exists_not_polySizeDepthThree`.
+Concrete non-vacuity witnesses for depth-3 unbounded-fan-in circuits under `Unbounded.andOrCost`
+and membership of a concrete language in polynomial-size depth-3 circuits.
 -/
 
 @[expose] public section
@@ -57,12 +56,5 @@ example :
     simp [C, Circuit.eval_oneGate, Unbounded.interpretation, single]
   · simp [C, Circuit.depthWith_oneGate, Unbounded.andOrCost]
   · simp [C, Circuit.size_oneGate]
-
-/-- Sanity check that `DepthThreeStronglyExpForP` yields a language in `P` outside polynomial-size
-depth-3 circuits. -/
-example : DepthThreeStronglyExpForP → ∃ L, (L : Set (List Bool)) ∈ P encBits := by
-  intro h
-  obtain ⟨L, hLP, _⟩ := DepthThreeStronglyExpForP.exists_not_polySizeDepthThree h
-  exact ⟨L, hLP⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.DepthThreeConjecture

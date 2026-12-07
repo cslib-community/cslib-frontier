@@ -17,9 +17,11 @@ import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Parallel
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Replication
+import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -167,24 +169,6 @@ private theorem depth_parallel_le {n m p q : ℕ}
   · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
   · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
 
-private theorem depth_parallelFamily_le {n m k : ℕ} (cs : Fin k → Circuit signature n m) {d : ℕ}
-    (hd : ∀ j, (cs j).depth ≤ d) :
-    (Circuit.parallelFamily cs).depth ≤ d := by
-  induction k with
-  | zero => simp [Circuit.parallelFamily]
-  | succ k ih =>
-    unfold Circuit.parallelFamily
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, Nat.zero_add]
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    rw [Circuit.depth_wiring, Nat.add_zero]
-    exact (depth_parallel_le _ _).trans
-      (max_le (ih _ fun j => hd j.castSucc) (hd (Fin.last k)))
-
-private theorem depth_replicate_le {n m : ℕ} (c : Circuit signature n m) (k : ℕ) :
-    (c.replicate k).depth ≤ c.depth :=
-  depth_parallelFamily_le _ fun _ => le_rfl
-
 private theorem depth_comp_wiring_le {n m p : ℕ} (c : Circuit signature m p)
     (s : Fin m → Fin n) : (c.comp (Circuit.wiring signature s)).depth ≤ c.depth :=
   (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero])
@@ -207,7 +191,8 @@ private theorem depth_wiring_replicate_wiring_le {n m r a b : ℕ}
     (sOut : Fin b → Fin (r * m)) (c : Circuit signature n m) (sIn : Fin (r * n) → Fin a) :
     ((Circuit.wiring signature sOut).comp
       ((c.replicate r).comp (Circuit.wiring signature sIn))).depth ≤ c.depth :=
-  (depth_wiring_comp_le _ _).trans ((depth_comp_wiring_le _ _).trans (depth_replicate_le _ _))
+  (depth_wiring_comp_le _ _).trans
+    ((depth_comp_wiring_le _ _).trans (Circuit.depth_replicate_le _ _))
 
 private def constPair (n : ℕ) : Circuit signature n (n + 2) :=
   (Circuit.id signature n).append
@@ -533,7 +518,7 @@ private theorem oeMergeLayer_spec (m : ℕ) (hm : 2 ≤ m) :
     refine (depth_wiring_comp_le _ _).trans ((Circuit.depth_append_le _ _).trans (max_le ?_ ?_))
     · simp only [Circuit.depth_wiring, Nat.zero_le]
     · exact (depth_comp_wiring_le _ _).trans
-        ((depth_replicate_le _ _).trans (by rw [depth_maxMin]))
+        ((Circuit.depth_replicate_le _ _).trans (by rw [depth_maxMin]))
   · intro ev od E O hE hO hEm hOE hEO j
     have hL (k : Fin m) : Fin.append ev od ⟨k.val, by omega⟩ = ev k :=
       Fin.append_left ev od k
@@ -637,6 +622,36 @@ private theorem oeMerge_stride_append {q : ℕ} (a b : BitString (2 ^ (q + 1))) 
       have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
       omega⟩
 
+private def oeMergeSplit (q : ℕ) :
+    Fin (2 ^ q + 2 ^ q + (2 ^ q + 2 ^ q)) → Fin (2 ^ (q + 1) + 2 ^ (q + 1)) :=
+  let m := 2 ^ (q + 1)
+  have hm : m = 2 * 2 ^ q := by dsimp only [m]; rw [pow_succ, Nat.mul_comm]
+  Fin.addCases
+    (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val, by omega⟩ : Fin (m + m)))
+      (fun i => ⟨m + 2 * i.val, by omega⟩))
+    (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val + 1, by omega⟩ : Fin (m + m)))
+      (fun i => ⟨m + (2 * i.val + 1), by omega⟩))
+
+private theorem oeMerge_split_half {q : ℕ} (a b : BitString (2 ^ (q + 1))) (isOdd : Bool) :
+    (Fin.append a b ∘ oeMergeSplit q) ∘
+      (if isOdd then Fin.natAdd (2 ^ q + 2 ^ q) else Fin.castAdd (2 ^ q + 2 ^ q)) =
+    Fin.append
+      (fun i : Fin (2 ^ q) =>
+        a ⟨2 * i.val + isOdd.toNat, by
+          have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
+          cases isOdd <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩)
+      (fun i : Fin (2 ^ q) =>
+        b ⟨2 * i.val + isOdd.toNat, by
+          have : 2 ^ (q + 1) = 2 * 2 ^ q := by rw [pow_succ, Nat.mul_comm]
+          cases isOdd <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega⟩) :=
+  funext fun i => by
+    cases isOdd
+    · simpa only [oeMergeSplit, Function.comp_apply, Bool.false_eq_true, ↓reduceIte,
+        Fin.addCases_left, Bool.toNat_false, Nat.add_zero] using
+        congrFun (oeMerge_stride_append a b 0 (by omega)) i
+    · simpa only [oeMergeSplit, Function.comp_apply, ↓reduceIte, Fin.addCases_right,
+        Bool.toNat_true] using congrFun (oeMerge_stride_append a b 1 le_rfl) i
+
 private theorem oeMerge_spec (q : ℕ) :
     (oeMerge q).size = 2 * (q * 2 ^ q + 1) ∧
     (oeMerge q).program.cost binaryCost = 2 * (q * 2 ^ q + 1) ∧
@@ -706,27 +721,13 @@ private theorem oeMerge_spec (q : ℕ) :
     · intro a b u v hu hv ha hb j
       simp only [oeMerge, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_parallel,
         Function.comp_apply]
-      have hEvEq : (Fin.append a b ∘ Fin.addCases
-          (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val, by omega⟩ : Fin (m + m)))
-            (fun i => ⟨m + 2 * i.val, by omega⟩))
-          (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val + 1, by omega⟩ : Fin (m + m)))
-            (fun i => ⟨m + (2 * i.val + 1), by omega⟩))) ∘ Fin.castAdd (2 ^ q + 2 ^ q) =
-          Fin.append (fun i : Fin (2 ^ q) => a ⟨2 * i.val + 0, by omega⟩)
-            (fun i : Fin (2 ^ q) => b ⟨2 * i.val + 0, by omega⟩) := by
-        funext i
-        simpa only [Function.comp_apply, Fin.addCases_left, Nat.add_zero] using
-          congrFun (oeMerge_stride_append a b 0 (by omega)) i
-      have hOdEq : (Fin.append a b ∘ Fin.addCases
-          (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val, by omega⟩ : Fin (m + m)))
-            (fun i => ⟨m + 2 * i.val, by omega⟩))
-          (Fin.addCases (fun i : Fin (2 ^ q) => (⟨2 * i.val + 1, by omega⟩ : Fin (m + m)))
-            (fun i => ⟨m + (2 * i.val + 1), by omega⟩))) ∘ Fin.natAdd (2 ^ q + 2 ^ q) =
-          Fin.append (fun i : Fin (2 ^ q) => a ⟨2 * i.val + 1, by omega⟩)
-            (fun i : Fin (2 ^ q) => b ⟨2 * i.val + 1, by omega⟩) := by
-        funext i
-        simpa only [Function.comp_apply, Fin.addCases_right] using
-          congrFun (oeMerge_stride_append a b 1 le_rfl) i
-      rw [hEvEq, hOdEq]
+      change (oeMergeLayer m _).eval interpretation (Fin.append
+        ((oeMerge q).eval interpretation ((Fin.append a b ∘ oeMergeSplit q) ∘ Fin.castAdd _))
+        ((oeMerge q).eval interpretation ((Fin.append a b ∘ oeMergeSplit q) ∘ Fin.natAdd _))) _ = _
+      rw [show (Fin.append a b ∘ oeMergeSplit q) ∘ Fin.castAdd _ = _ from
+            oeMerge_split_half a b false,
+          show (Fin.append a b ∘ oeMergeSplit q) ∘ Fin.natAdd _ = _ from
+            oeMerge_split_half a b true]
       have hres := heL _ _ ((u + 1) / 2 + (v + 1) / 2) (u / 2 + v / 2)
         (he _ _ _ _ (by omega) (by omega)
           (isDesc_stride ha 0 (by omega)) (isDesc_stride hb 0 (by omega)))
@@ -735,7 +736,7 @@ private theorem oeMerge_spec (q : ℕ) :
         (by omega) (by omega) (by omega)
         (Fin.cast (by rw [pow_succ, Nat.mul_comm]) j)
       have hsum : (u + 1) / 2 + (v + 1) / 2 + (u / 2 + v / 2) = u + v := by omega
-      simpa only [hsum, Fin.val_cast] using hres
+      simpa only [hsum, Fin.val_cast, Bool.toNat_false, Bool.toNat_true] using hres
 
 private theorem pow_split {q ℓ : ℕ} (h : ℓ < q) :
     2 ^ (q - 1 - ℓ) * 2 ^ (ℓ + 1) = 2 ^ q := by
@@ -1360,20 +1361,6 @@ private theorem topDownInvert_spec (q m : ℕ) (hm : m ≤ q) :
 
 /-! ### Arithmetic bounds for the Batcher stage -/
 
-private theorem two_mul_sum_range (q : ℕ) :
-    2 * ∑ ℓ ∈ Finset.range q, ℓ = q * (q - 1) := by
-  induction q with
-  | zero => simp
-  | succ q ih =>
-    rw [Finset.sum_range_succ, Nat.mul_add, ih]
-    cases q <;> simp; ring
-
-private theorem two_mul_sum_range_succ (q : ℕ) :
-    2 * ∑ ℓ ∈ Finset.range q, (ℓ + 1) = q * (q + 1) := by
-  induction q with
-  | zero => simp
-  | succ q ih => rw [Finset.sum_range_succ, Nat.mul_add, ih]; ring
-
 private theorem sum_pow_sub_le (q : ℕ) :
     ∑ ℓ ∈ Finset.range q, 2 ^ (q - ℓ) ≤ 2 * 2 ^ q := by
   suffices h : ∑ ℓ ∈ Finset.range q, 2 ^ (q - ℓ) + 2 = 2 * 2 ^ q by omega
@@ -1395,18 +1382,20 @@ private theorem batcher_size_sum_le (q : ℕ) :
       (∑ ℓ ∈ Finset.range q, (4 * (ℓ + 1) * 2 ^ q + 2 * 2 ^ (q - ℓ))) ≤
     (5 * 2 ^ q * q ^ 2 + 3 * 2 ^ q * q) / 2 + 6 * 2 ^ q := by
   simp_rw [Finset.sum_add_distrib, ← Finset.sum_mul, ← Finset.mul_sum]
-  have h1 := two_mul_sum_range q
-  have h2 := two_mul_sum_range_succ q
+  have h1 : (∑ ℓ ∈ Finset.range q, ℓ) * 2 = q * (q - 1) := Finset.sum_range_id_mul_two q
+  have h2 : (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 = (q + 1) * q := by
+    simpa only [Finset.sum_range_succ', Nat.add_zero, Nat.add_sub_cancel] using
+      Finset.sum_range_id_mul_two (q + 1)
   have h3 := sum_pow_sub_le q
   have hlin : 2 * ((∑ ℓ ∈ Finset.range q, ℓ) * 2 ^ q +
       4 * (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q) ≤
       5 * 2 ^ q * q ^ 2 + 3 * 2 ^ q * q := by
     have ha : 2 * ((∑ ℓ ∈ Finset.range q, ℓ) * 2 ^ q) = q * (q - 1) * 2 ^ q := by
-      calc _ = (2 * ∑ ℓ ∈ Finset.range q, ℓ) * 2 ^ q := by ring
+      calc _ = ((∑ ℓ ∈ Finset.range q, ℓ) * 2) * 2 ^ q := by ring
         _ = q * (q - 1) * 2 ^ q := by rw [h1]
-    have hb : 2 * (4 * (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q) = 4 * (q * (q + 1)) * 2 ^ q := by
-      calc _ = 4 * (2 * ∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q := by ring
-        _ = 4 * (q * (q + 1)) * 2 ^ q := by rw [h2]
+    have hb : 2 * (4 * (∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2 ^ q) = 4 * ((q + 1) * q) * 2 ^ q := by
+      calc _ = 4 * ((∑ ℓ ∈ Finset.range q, (ℓ + 1)) * 2) * 2 ^ q := by ring
+        _ = 4 * ((q + 1) * q) * 2 ^ q := by rw [h2]
     rw [Nat.mul_add, ha, hb]
     cases q with
     | zero => simp
@@ -1999,29 +1988,6 @@ private theorem binaryWeightInverter_spec (w : ℕ) (hw : 1 ≤ w) :
 
 /-! ### Windowed truncated Markov–Fischer inverter -/
 
-private def zeroPad (n P : ℕ) (x : BitString n) : BitString P :=
-  fun j => if h : j.val < n then x ⟨j.val, h⟩ else false
-
-private theorem weight_zeroPad {n P : ℕ} (hnP : n ≤ P) (x : BitString n) :
-    weight (zeroPad n P x) = weight x := by
-  unfold weight
-  refine Finset.card_bij
-    (fun j hj => ⟨j.val, by
-      have h := (Finset.mem_filter.1 hj).2
-      dsimp only [zeroPad] at h
-      split_ifs at h with hjn
-      exact hjn⟩)
-    (fun j hj => by
-      have h := (Finset.mem_filter.1 hj).2
-      dsimp only [zeroPad] at h
-      split_ifs at h with hjn
-      exact Finset.mem_filter.2 ⟨Finset.mem_univ _, h⟩)
-    (fun _ _ _ _ hab => Fin.ext (by simpa only [Fin.mk.injEq] using hab))
-    (fun j hj => ⟨⟨j.val, lt_of_lt_of_le j.isLt hnP⟩,
-      Finset.mem_filter.2 ⟨Finset.mem_univ _, by
-        simp only [zeroPad, j.isLt, ↓reduceDIte, (Finset.mem_filter.1 hj).2]⟩,
-      Fin.ext rfl⟩)
-
 private def bundleWithWidth (n t₁ t₂ w : ℕ) :
     Circuit signature n (n + 2 + 2 ^ Nat.clog 2 n) :=
   let p := Nat.clog 2 n
@@ -2092,7 +2058,7 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
     let p := Nat.clog 2 n
     let P := 2 ^ p
     let w := t₂ - t₁
-    let xPad : BitString P := zeroPad n P x
+    let xPad : BitString P := zeroExtend (d' := P) x
     let lvls := (sortLevels p p le_rfl).eval interpretation xPad
     let u := min (w - 1) (weight x - t₁)
     let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
@@ -2120,8 +2086,8 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
   set w := t₂ - t₁
   have hnP : n ≤ P := Nat.le_pow_clog (by decide) n
   obtain ⟨_, _, _, _, heS⟩ := sortLevels_spec p p le_rfl
-  let xPad : BitString P := zeroPad n P x
-  have hwt : weight xPad = weight x := weight_zeroPad hnP x
+  let xPad : BitString P := zeroExtend (d' := P) x
+  have hwt : weight xPad = weight x := weight_zeroExtend hnP x
   let lvls := (sortLevels p p le_rfl).eval interpretation xPad
   have hsRoot : ∀ j : Fin P,
       lvls ⟨p * 2 ^ p + j.val, by
@@ -2143,7 +2109,7 @@ private theorem bundle_stage1_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht
       · exact eval_constPair_false n x
       · exact eval_constPair_true n x
     | right j =>
-      simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right, zeroPad]
+      simp only [Function.comp_apply, Fin.addCases_right, Fin.append_right, zeroExtend]
       split_ifs with hjn
       · exact eval_constPair_left n x ⟨j.val, hjn⟩
       · exact eval_constPair_false n x
@@ -2183,7 +2149,7 @@ private theorem bundle_downInp_top_comp {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂
     (x : BitString n) (hlo : t₁ ≤ weight x) (hhi : weight x < t₂) :
     let p := Nat.clog 2 n
     let w := t₂ - t₁
-    let xPad : BitString (2 ^ p) := zeroPad n (2 ^ p) x
+    let xPad : BitString (2 ^ p) := zeroExtend (d' := 2 ^ p) x
     let lvls := (sortLevels p p le_rfl).eval interpretation xPad
     let u := min (w - 1) (weight x - t₁)
     let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
@@ -2254,7 +2220,7 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
   obtain ⟨_, _, _, _, heS⟩ := sortLevels_spec p p le_rfl
   obtain ⟨_, _, _, _, heD⟩ := topDownInvert_spec p p le_rfl
   obtain ⟨hPadEval, hS1, hFeed2, _, _⟩ := bundle_stage1_eval ht₁ ht₂ x
-  let xPad : BitString P := zeroPad n P x
+  let xPad : BitString P := zeroExtend (d' := P) x
   let lvls := (sortLevels p p le_rfl).eval interpretation xPad
   let u := min (w - 1) (weight x - t₁)
   let gVec : BitString (w - 1) := fun d => decide (d.val + 1 ≤ u)
@@ -2303,7 +2269,7 @@ private theorem bundle_inv_eval {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂
   simp only [Nat.mul_one, pow_zero, Nat.add_zero, Fin.val_zero,
     blockWeight_zero xPad ⟨i.val, lt_of_lt_of_le i.isLt hnP⟩] at hDown
   have hxPad_i : xPad ⟨i.val, lt_of_lt_of_le i.isLt hnP⟩ = x i := by
-    simp only [xPad, zeroPad, i.isLt, ↓reduceDIte]
+    simp only [xPad, zeroExtend, i.isLt, ↓reduceDIte]
   rw [hxPad_i] at hDown
   have hres : (windowedInverterBundle n t₁ t₂).eval interpretation x
       ⟨i.val, lt_of_lt_of_le i.isLt (Nat.le_trans (Nat.le_add_right n 2)
@@ -2549,12 +2515,6 @@ theorem windowedInverter_spec {n t₁ t₂ : ℕ} (ht₁ : t₁ < t₂) (ht₂ :
 
 /-! ### Exact Markov pigeonhole sharpness and classical corollaries -/
 
-private theorem trace_gate_castSucc_gate {σ : Signature} {n k : ℕ} {U : Type*}
-    (I : Interpretation σ U) (q : Program σ n k) (line : Line σ n k)
-    (x : Fin n → U) (j : Fin k) :
-    (q.gate line).trace I x (.gate j.castSucc) = q.trace I x (.gate j) :=
-  Program.trace_gate_castSucc (interpretation := I) q line x (.gate j)
-
 private theorem isChain_ofFn_le {n : ℕ} :
     ∀ {w : ℕ} (chain : Fin w → BitString n),
       (∀ a b : Fin w, a.val < b.val → ∀ i : Fin n, chain a i = true → chain b i = true) →
@@ -2671,8 +2631,8 @@ theorem one_le_deMorgan_notCost_of_inverts_const {n : ℕ} (hn : 1 ≤ n) (b : B
       | gate j =>
         induction j using Fin.lastCases with
         | cast j' =>
-          rw [trace_gate_castSucc_gate]
-          exact ih (by omega) (.gate j')
+          exact (Program.trace_gate_castSucc (interpretation := DeMorgan.interpretation)
+            q line _ (.gate j')).trans (ih (by omega) (.gate j'))
         | last =>
           rcases line with ⟨op, ws⟩
           cases op with

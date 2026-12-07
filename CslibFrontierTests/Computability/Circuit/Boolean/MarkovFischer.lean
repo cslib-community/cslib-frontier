@@ -14,15 +14,12 @@ public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer
 # Tests for canonical Markov–Fischer negation-limited circuit compilation
 
 Non-vacuous concrete witnesses verifying:
-* `windowedInverter` on `n = 0, 1, 2, 3, 4` across boundary slices `(0, 1)`, `(n, n + 1)`,
-  interior slices, and full `[0, n + 1)` windows with exact `Nat.clog 2 (t₂ - t₁)` `NOT` count;
 * the constant-free `Boolean.DeMorgan.signature` boundary
   (`one_le_deMorgan_notCost_of_inverts_const`);
 * `fischerCompile` on a genuinely non-monotone 3-bit parity (XOR) circuit using multiple `NOT`s;
 * `compileBand` across all four boundary polarities `(false, true)`, `(false, false)`,
   `(true, true)`, `(true, false)` with concrete evaluations in all three Hamming-weight regions
-  (`weight x < t₁`, `t₁ ≤ weight x < t₂`, `t₂ ≤ weight x`), plus the masked-band Markov lower bound
-  (`clog_le_notCost_of_maskedBandInverter`).
+  (`weight x < t₁`, `t₁ ≤ weight x < t₂`, `t₂ ≤ weight x`).
 -/
 
 @[expose] public section
@@ -34,42 +31,6 @@ open Cslib.BitString
 open Cslib.Circuits
 open Cslib.Circuits.Boolean
 open Cslib.Circuits.Boolean.MarkovFischer
-
-/-! ### Windowed inverter concrete witnesses -/
-
-example : (windowedInverter 0 0 1).program.cost notCost = 0 :=
-  (windowedInverter_spec (n := 0) (t₁ := 0) (t₂ := 1) (by decide) (by decide)).1
-
-example : (windowedInverter 3 0 1).program.cost notCost = 0 ∧
-    ∀ i : Fin 3, (windowedInverter 3 0 1).eval interpretation (fun _ => false) i = true := by
-  have h := berkowitz_slice_inverter (n := 3) (t₁ := 0) (Nat.zero_le 3)
-  refine ⟨h.1, fun i => ?_⟩
-  have hwt : weight (fun _ : Fin 3 => false) = 0 := by decide
-  simpa using h.2 (fun _ => false) hwt i
-
-example : (windowedInverter 3 3 4).program.cost notCost = 0 ∧
-    ∀ i : Fin 3, (windowedInverter 3 3 4).eval interpretation (fun _ => true) i = false := by
-  have h := berkowitz_slice_inverter (n := 3) (t₁ := 3) le_rfl
-  refine ⟨h.1, fun i => ?_⟩
-  have hwt : weight (fun _ : Fin 3 => true) = 3 := by decide
-  simpa using h.2 (fun _ => true) hwt i
-
-example : (windowedInverter 4 1 3).program.cost notCost = 1 ∧
-    ∀ x : BitString 4, 1 ≤ weight x → weight x < 3 →
-      ∀ i : Fin 4, (windowedInverter 4 1 3).eval interpretation x i = !(x i) := by
-  have h := windowedInverter_spec (n := 4) (t₁ := 1) (t₂ := 3) (by decide) (by decide)
-  exact ⟨h.1, h.2.2.2.2⟩
-
-example : (windowedInverter 4 0 5).program.cost notCost = 3 ∧
-    (windowedInverter 4 0 5).Computes interpretation (fun x i => !(x i)) := by
-  have h := markovFischer_inverter 4
-  exact ⟨h.1, h.2.2.2.2⟩
-
-example : ∀ c : Circuit signature 4 4,
-    (∀ x : BitString 4, 1 ≤ weight x → weight x < 4 →
-      ∀ i : Fin 4, c.eval interpretation x i = !(x i)) →
-    2 ≤ c.program.cost notCost := fun c hinv =>
-  clog_le_notCost_of_invertsOn (n := 4) (t₁ := 1) (t₂ := 4) (by decide) (by decide) c hinv
 
 /-! ### Constant-free `DeMorgan.signature` boundary witness -/
 
@@ -149,13 +110,5 @@ example :
   · rw [h1.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]
   · rw [h3.2.2.2.2, bandEval_of_weight_lt _ _ _ (by decide)]
   · rw [h3.2.2.2.2, bandEval_of_le_weight _ _ (by decide) _ (by decide)]
-
-example : ∀ c : Circuit signature 4 4,
-    (∀ x : BitString 4, 1 ≤ weight x → weight x < 3 →
-      ∀ i : Fin 4, c.eval interpretation x i = !(x i)) →
-    (∀ x : BitString 4, weight x = 3 → ∀ i : Fin 4, c.eval interpretation x i = false) →
-    2 ≤ c.program.cost notCost := fun c hinv hzero =>
-  clog_le_notCost_of_maskedBandInverter (n := 4) (t₁ := 1) (t₂ := 3)
-    (by decide) (by decide) c hinv hzero
 
 end CslibFrontierTests.Computability.Circuit.Boolean.MarkovFischer

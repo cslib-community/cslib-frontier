@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import Cslib.Computability.Languages.Slice
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 
 /-!
 # Strongly exponential depth-three circuit lower bound conjecture for `P`
@@ -79,39 +79,24 @@ theorem DepthThreeStronglyExpForP.exists_not_polySizeDepthThree
   refine ⟨L, hLP, ?_⟩
   rintro ⟨s, hs, hC⟩
   obtain ⟨K, d, hsd⟩ := polynomiallyBounded_iff_le.1 hs
-  have hexp : Tendsto (fun n : ℕ => ((K * (n + 1) ^ d : ℕ) : ℝ) / (2 : ℝ) ^ (c * (n : ℝ)))
-      atTop (nhds 0) := by
-    have hbase : (1 : ℝ) < (2 : ℝ) ^ c := Real.one_lt_rpow (by norm_num) hc
-    have h1 := isLittleO_pow_exp_pos_mul_atTop (k := d) (Real.log_pos hbase)
-    have h2 : Tendsto (fun n : ℕ => ((n + 1 : ℕ) : ℝ) ^ d / ((2 : ℝ) ^ c) ^ n) atTop (nhds 0) := by
-      have hshift : Tendsto (fun n : ℕ => ((n : ℝ) ^ d) / Real.exp (Real.log ((2 : ℝ) ^ c) * n))
-          atTop (nhds 0) := h1.tendsto_div_nhds_zero.comp tendsto_natCast_atTop_atTop
-      have hcomp := (hshift.comp (tendsto_add_atTop_nat 1)).const_mul ((2 : ℝ) ^ c)
-      simp only [mul_zero] at hcomp
-      refine hcomp.congr fun n => ?_
-      have hpos : (0 : ℝ) < (2 : ℝ) ^ c := Real.rpow_pos_of_pos (by norm_num) c
-      simp only [Function.comp_apply]
-      rw [Real.exp_mul, Real.exp_log hpos, Real.rpow_natCast, pow_succ]
-      field_simp
-    have hmul := h2.const_mul (K : ℝ)
-    simp only [mul_zero] at hmul
-    refine hmul.congr fun n => ?_
-    have hpow : ((2 : ℝ) ^ c) ^ n = (2 : ℝ) ^ (c * (n : ℝ)) := by
-      rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    rw [hpow]
-    push_cast
-    ring
-  have hev : ∀ᶠ n : ℕ in atTop,
-      ((K * (n + 1) ^ d : ℕ) : ℝ) / (2 : ℝ) ^ (c * (n : ℝ)) < 1 :=
-    hexp.eventually (gt_mem_nhds zero_lt_one)
-  obtain ⟨n, hnN, hlt⟩ := (eventually_ge_atTop N |>.and hev).exists
+  obtain ⟨m, hm⟩ := exists_nat_one_div_lt hc
+  have hev := Nat.eventually_mul_add_one_pow_le_pow_div K d (m + 1) one_lt_two (Nat.succ_pos m)
+  obtain ⟨n, hnN, hpow⟩ := (eventually_ge_atTop N |>.and hev).exists
   obtain ⟨C, hComp, hDepth, hSize⟩ := hC n
   have hgt := hlb n hnN C hComp hDepth
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (c * (n : ℝ)) := Real.rpow_pos_of_pos (by norm_num) _
-  have hle : (C.size : ℝ) ≤ ((K * (n + 1) ^ d : ℕ) : ℝ) := by
-    exact_mod_cast hSize.trans (hsd n)
-  have hlt' : ((K * (n + 1) ^ d : ℕ) : ℝ) < (2 : ℝ) ^ (c * (n : ℝ)) :=
-    (div_lt_one hpos).1 hlt
+  have hle : (C.size : ℝ) ≤ (2 : ℝ) ^ (n / (m + 1) : ℕ) := by
+    exact_mod_cast (hSize.trans (hsd n)).trans hpow
+  have hexp : ((n / (m + 1) : ℕ) : ℝ) ≤ c * (n : ℝ) := by
+    have hdiv : ((n / (m + 1) : ℕ) : ℝ) * (m + 1 : ℝ) ≤ (n : ℝ) := by
+      exact_mod_cast Nat.div_mul_le_self n (m + 1)
+    have hpos : (0 : ℝ) < (m + 1 : ℝ) := by positivity
+    calc ((n / (m + 1) : ℕ) : ℝ)
+        ≤ (n : ℝ) / (m + 1 : ℝ) := (le_div_iff₀ hpos).2 hdiv
+      _ = (1 / ((m : ℝ) + 1)) * (n : ℝ) := by ring
+      _ ≤ c * (n : ℝ) := mul_le_mul_of_nonneg_right hm.le (Nat.cast_nonneg n)
+  have hmono : (2 : ℝ) ^ (n / (m + 1) : ℕ) ≤ (2 : ℝ) ^ (c * (n : ℝ)) := by
+    rw [← Real.rpow_natCast]
+    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp
   linarith
 
 end Cslib.Circuits.Boolean

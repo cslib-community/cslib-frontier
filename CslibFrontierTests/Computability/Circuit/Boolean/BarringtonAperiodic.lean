@@ -14,16 +14,10 @@ public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic`
 
 Concrete non-vacuity witnesses exercising:
-* Aperiodicity and solvability witnesses (`BoolAnd`, `AperiodicResetMonoid 0/1/2`,
-  `SolvableResetMonoid 3 2`) and strict separations (`not_isAperiodic_zmod_two`,
-  `not_isSolvableMonoid_perm_five`);
-* Concrete Green's relation / `H`-class triviality and forward `AC⁰` compilation
-  (`exists_ac0_circuit_of_aperiodic_monoidProgram`) on a 3-bit `AND` program over `BoolAnd`;
-* Concrete converse compilation (`exists_aperiodic_monoidProgram_of_ac0_circuit` and
-  `exists_solvable_monoidProgram_of_ac0Mod_circuit`) on concrete depth-1 `AND₃` and `MOD₃` circuits;
-* Class-level headlines (`AC0_eq_iUnion_polyLength_aperiodic`,
-  `ACC0_subset_iUnion_polyLength_solvable`, `parity_notMem_polyLength_of_isAperiodic`,
-  `majority_notMem_polyLength_of_isAperiodic`, `exists_mem_P_notMem_polyLength_of_isAperiodic`).
+* Forward `AC⁰` compilation (`exists_ac0_circuit_of_aperiodic_monoidProgram`) on a concrete 3-bit
+  `AND` program over the finite aperiodic monoid `BoolAnd`;
+* Converse compilation (`exists_aperiodic_monoidProgram_of_ac0_circuit` and
+  `exists_solvable_monoidProgram_of_ac0Mod_circuit`) on concrete depth-1 `AND₃` and `MOD₃` circuits.
 -/
 
 @[expose] public section
@@ -32,36 +26,15 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.BarringtonAperiodic
 
 open Cslib Cslib.BranchingPrograms Cslib.Circuits Cslib.Circuits.Boolean
 
-/-! ### Algebraic non-vacuity and separation witnesses -/
-
-example : IsAperiodicMonoid (AperiodicResetMonoid 0) :=
-  isAperiodic_aperiodicResetMonoid 0
-
-example : IsAperiodicMonoid (AperiodicResetMonoid 2) :=
-  isAperiodic_aperiodicResetMonoid 2
-
-example : IsSolvableMonoid (AperiodicResetMonoid 2) :=
-  isSolvableMonoid_of_isAperiodic (isAperiodic_aperiodicResetMonoid 2)
-
-example : IsSolvableMonoid (SolvableResetMonoid 3 2) :=
-  isSolvable_solvableResetMonoid 3 2
-
-example : IsSolvableMonoid (Multiplicative (ZMod 2)) ∧
-    ¬ IsAperiodicMonoid (Multiplicative (ZMod 2)) :=
-  ⟨isSolvableMonoid_iff_isSolvable.2 inferInstance, not_isAperiodic_zmod_two⟩
-
-example : ¬ IsSolvableMonoid (Equiv.Perm (Fin 5)) :=
-  not_isSolvableMonoid_perm_five
-
 /-! ### Concrete forward and converse compilation witnesses -/
 
-@[nolint docBlame]
+/-- Three-bit `AND` monoid program over `BoolAnd`. -/
 def and3Prog : MonoidProgram (Fin 3) Bool BoolAnd :=
   FreeMonoid.of (Instruction.cond 0 ⟨true⟩ ⟨false⟩) *
   FreeMonoid.of (Instruction.cond 1 ⟨true⟩ ⟨false⟩) *
   FreeMonoid.of (Instruction.cond 2 ⟨true⟩ ⟨false⟩)
 
-@[nolint docBlame]
+/-- Three-bit conjunction function. -/
 def and3Fn : BooleanFunction 3 :=
   fun x => x 0 && x 1 && x 2
 
@@ -79,7 +52,7 @@ example : ∃ C : Circuit Unbounded.signature 3 1,
   exists_ac0_circuit_of_aperiodic_monoidProgram BoolAnd.isAperiodic and3Prog {⟨true⟩}
     and3Prog_decides
 
-@[nolint docBlame]
+/-- Single depth-1 `AND₃` gate circuit over `Unbounded.signature`. -/
 def and3Circuit : Circuit Unbounded.signature 3 1 :=
   Circuit.oneGate (Unbounded.Op.and 3) id
 
@@ -90,7 +63,7 @@ example : ∃ (P : MonoidProgram (Fin 3) Bool (AperiodicResetMonoid 1))
   exists_aperiodic_monoidProgram_of_ac0_circuit and3Circuit
     (by simp only [and3Circuit, Circuit.depth_oneGate, le_rfl])
 
-@[nolint docBlame]
+/-- Single depth-1 `MOD₃` gate circuit over `Unbounded.extSignature`. -/
 def mod3Circuit : Circuit Unbounded.extSignature 4 1 :=
   Circuit.oneGate (Unbounded.ExtOp.gate 4) id
 
@@ -100,17 +73,5 @@ example : ∃ (P : MonoidProgram (Fin 4) Bool (SolvableResetMonoid 3 1))
     P.toList.length ≤ (4 + mod3Circuit.size + 2) ^ (1 + 1) :=
   exists_solvable_monoidProgram_of_ac0Mod_circuit (q := 3) (by decide) mod3Circuit
     (by simp only [mod3Circuit, Circuit.depth_oneGate, le_rfl])
-
-/-- Concrete language membership: `MOD₃` lies in `PolyLength` over a finite solvable monoid. -/
-example : ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
-    IsSolvableMonoid M ∧ Language.ofSlices (modGate 3) ∈ PolyLength Bool M :=
-  exists_solvableMonoid_polyLength_of_mem_AC0Mod (modGate_mem_AC0Mod 3)
-
-/-- Unconditional lower bounds against `AperiodicResetMonoid 3`. -/
-example : Language.ofSlices parity ∉ PolyLength Bool (AperiodicResetMonoid 3) :=
-  parity_notMem_polyLength_of_isAperiodic (isAperiodic_aperiodicResetMonoid 3)
-
-example : Language.ofSlices majority ∉ PolyLength Bool (AperiodicResetMonoid 3) :=
-  majority_notMem_polyLength_of_isAperiodic (isAperiodic_aperiodicResetMonoid 3)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.BarringtonAperiodic

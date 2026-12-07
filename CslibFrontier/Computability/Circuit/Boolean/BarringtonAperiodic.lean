@@ -374,16 +374,13 @@ variable {M : Type*} [Monoid M]
   | .shift m, cur => cur * m
   | .reset m, _ => m
 
-/-- Multiplication on `ShiftReset M` matching left-to-right composition of `apply`. -/
-@[expose] def mulOp : ShiftReset M → ShiftReset M → ShiftReset M
-  | .shift a, .shift b => .shift (a * b)
-  | .shift _, .reset b => .reset b
-  | .reset a, .shift b => .reset (a * b)
-  | .reset _, .reset b => .reset b
-
 instance : Monoid (ShiftReset M) where
   one := .shift 1
-  mul := mulOp
+  mul
+    | .shift a, .shift b => .shift (a * b)
+    | .shift _, .reset b => .reset b
+    | .reset a, .shift b => .reset (a * b)
+    | .reset _, .reset b => .reset b
   mul_assoc a b c := by
     cases a <;> cases b <;> cases c <;>
       first | rfl | exact congrArg ShiftReset.shift (mul_assoc _ _ _)
@@ -1003,23 +1000,25 @@ private theorem idealRank_mul_le_left (a b : M) : idealRank (a * b) ≤ idealRan
 private theorem idealRank_mul_le_right (a b : M) : idealRank (a * b) ≤ idealRank b :=
   Finset.card_le_card (twoSidedIdeal_mul_subset_right a b)
 
+private theorem mem_twoSidedIdeal_iff_of_subset_rank_eq {x y : M}
+    (hsub : twoSidedIdeal x ⊆ twoSidedIdeal y) (hr : idealRank x = idealRank y) (z : M) :
+    (∃ u v : M, z = u * x * v) ↔ (∃ u v : M, z = u * y * v) := by
+  have heq : twoSidedIdeal x = twoSidedIdeal y := Finset.eq_of_subset_of_card_le hsub hr.ge
+  rw [← mem_twoSidedIdeal_iff, ← mem_twoSidedIdeal_iff, heq]
+
 private theorem leftIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank b) :
-    leftIdeal (a * b) = leftIdeal b := by
-  have hideal : twoSidedIdeal (a * b) = twoSidedIdeal b :=
-    Finset.eq_of_subset_of_card_le (twoSidedIdeal_mul_subset_right a b) h.ge
-  ext m
-  rw [mem_leftIdeal_iff, mem_leftIdeal_iff]
-  exact green_left_eq_of_ideal_eq_and_dvd ⟨a, rfl⟩
-    (fun z => by rw [← mem_twoSidedIdeal_iff, ← mem_twoSidedIdeal_iff, hideal]) m
+    leftIdeal (a * b) = leftIdeal b :=
+  Finset.ext fun m => by
+    rw [mem_leftIdeal_iff, mem_leftIdeal_iff]
+    exact green_left_eq_of_ideal_eq_and_dvd ⟨a, rfl⟩
+      (mem_twoSidedIdeal_iff_of_subset_rank_eq (twoSidedIdeal_mul_subset_right a b) h) m
 
 private theorem rightIdeal_eq_of_mul_rank_eq {a b : M} (h : idealRank (a * b) = idealRank a) :
-    rightIdeal (a * b) = rightIdeal a := by
-  have hideal : twoSidedIdeal (a * b) = twoSidedIdeal a :=
-    Finset.eq_of_subset_of_card_le (twoSidedIdeal_mul_subset_left a b) h.ge
-  ext m
-  rw [mem_rightIdeal_iff, mem_rightIdeal_iff]
-  exact green_right_eq_of_ideal_eq_and_dvd ⟨b, rfl⟩
-    (fun z => by rw [← mem_twoSidedIdeal_iff, ← mem_twoSidedIdeal_iff, hideal]) m
+    rightIdeal (a * b) = rightIdeal a :=
+  Finset.ext fun m => by
+    rw [mem_rightIdeal_iff, mem_rightIdeal_iff]
+    exact green_right_eq_of_ideal_eq_and_dvd ⟨b, rfl⟩
+      (mem_twoSidedIdeal_iff_of_subset_rank_eq (twoSidedIdeal_mul_subset_left a b) h) m
 
 private theorem idealRank_mul_eq_of_leftIdeal_eq {x y : M} (h : leftIdeal x = leftIdeal y)
     (a : M) : idealRank (x * a) = idealRank (y * a) := by
@@ -2307,6 +2306,94 @@ private theorem compl_program_step {N M : Type*} [Monoid N] [Monoid M] {n g d : 
   · rw [MonoidProgram.length_map]
     exact hlen.trans (Nat.pow_le_pow_right (by omega) (Nat.le_succ _))
 
+private theorem exists_resetWreath_program_of_wire_step
+    {σ : Signature} {I : Interpretation σ Bool} {N M : Type} [Monoid N] [Monoid M]
+    {n g d : ℕ} (p : Program σ n g)
+    (ih : ∀ u : Wire n g, p.wireDepths u ≤ d →
+      ∃ (P : MonoidProgram (Fin n) Bool M) (S : Set M),
+        P.Decides S (fun x => p.trace I x u) ∧ P.toList.length ≤ (n + g + 2) ^ (d + 1))
+    (hgate : ∀ (k : Fin g) (line : Line σ n g), line = p.lines k →
+      (∀ a : Fin (σ.Arity line.op), p.wireDepths (line.wires a) ≤ d) →
+      (∀ x : BitString n,
+        p.trace I x (.gate k) = I line.op (fun a => p.trace I x (line.wires a))) →
+      ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S : Set (ResetWreath N M)),
+        P.Decides S (fun x => p.trace I x (.gate k)) ∧ P.toList.length ≤ (n + g + 2) ^ (d + 2))
+    (w : Wire n g) (hw : p.wireDepths w ≤ d + 1) :
+    ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S : Set (ResetWreath N M)),
+      P.Decides S (fun x => p.trace I x w) ∧ P.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  by_cases hle : p.wireDepths w ≤ d
+  · obtain ⟨P, S, hPS, hlen⟩ := ih w hle
+    exact embed_program_step hPS hlen
+  · cases w with
+    | input i =>
+      rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_input] at hle
+      exact absurd (Nat.zero_le d) hle
+    | gate k =>
+      refine hgate k (p.lines k) rfl (fun a => ?_) (fun x => ?_)
+      · have hlt := p.wireDepths_lines_lt k a
+        rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire,
+          Program.depthsWith_one] at hw
+        omega
+      · change p.eval I x k = _
+        rw [← p.lines_eval I x k]
+        rfl
+
+private theorem exists_children_programs
+    {σ : Signature} {I : Interpretation σ Bool} {M : Type} [Monoid M]
+    {n g d m : ℕ} (p : Program σ n g) (wires : Fin m → Wire n g)
+    (hchild : ∀ a, p.wireDepths (wires a) ≤ d)
+    (ih : ∀ u : Wire n g, p.wireDepths u ≤ d →
+      ∃ (P : MonoidProgram (Fin n) Bool M) (S : Set M),
+        P.Decides S (fun x => p.trace I x u) ∧ P.toList.length ≤ (n + g + 2) ^ (d + 1)) :
+    let ws : Finset (Wire n g) := Finset.univ.image wires
+    ∃ (Pu : ws → MonoidProgram (Fin n) Bool M) (Su : ws → Set M),
+      (∀ u : ws, (Pu u).Decides (Su u) (fun x => p.trace I x u.val)) ∧
+      (∀ u : ws, (Pu u).toList.length ≤ (n + g + 2) ^ (d + 1)) := by
+  classical
+  let ws : Finset (Wire n g) := Finset.univ.image wires
+  have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
+    obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
+    exact hchild a
+  choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
+  exact ⟨Pu, Su, hPu, hlenu⟩
+
+private theorem exists_resetWreath_boolGate_of_children
+    {σ : Signature} {I : Interpretation σ Bool} {N M : Type} [Monoid N] [Monoid M]
+    {n g d m : ℕ} (p : Program σ n g) (i₀ : Fin n)
+    (proj : N →* BoolAnd) (lift : BoolAnd → N) (hproj : ∀ b, proj (lift b) = b)
+    (wires : Fin m → Wire n g) (hchild : ∀ a, p.wireDepths (wires a) ≤ d)
+    (ih : ∀ u : Wire n g, p.wireDepths u ≤ d →
+      ∃ (P : MonoidProgram (Fin n) Bool M) (S : Set M),
+        P.Decides S (fun x => p.trace I x u) ∧ P.toList.length ≤ (n + g + 2) ^ (d + 1))
+    (isAnd : Bool) {f : BitString n → Bool}
+    (hsem : ∀ x, f x =
+      if isAnd then decide (∀ a, p.trace I x (wires a) = true)
+      else decide (∃ a, p.trace I x (wires a) = true)) :
+    ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath N M)) (S : Set (ResetWreath N M)),
+      P.Decides S f ∧ P.toList.length ≤ (n + g + 2) ^ (d + 2) := by
+  obtain ⟨Pu, Su, hPu, hlenu⟩ := exists_children_programs p wires hchild ih
+  obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀ proj lift hproj m wires
+    (p.trace I) Pu Su hPu hlenu isAnd
+  exact ⟨Q, S, fun x => by simpa only [hsem x] using hQ x, hlen⟩
+
+private theorem exists_monoidProgram_of_circuit_of_wire
+    {σ : Signature} {I : Interpretation σ Bool} {M : Type} [Monoid M] {d n : ℕ}
+    (C : Circuit σ n 1) (hd : C.depth ≤ d)
+    (hwire : 0 < n → ∀ w : Wire n C.size, C.program.wireDepths w ≤ d →
+      ∃ (P : MonoidProgram (Fin n) Bool M) (S : Set M),
+        P.Decides S (fun x => C.program.trace I x w) ∧
+        P.toList.length ≤ (n + C.size + 2) ^ (d + 1)) :
+    ∃ (P : MonoidProgram (Fin n) Bool M) (S : Set M),
+      P.Decides S (fun x => C.eval I x 0) ∧
+      P.toList.length ≤ (n + C.size + 2) ^ (d + 1) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · exact ⟨1, _, MonoidProgram.decides_one _, Nat.zero_le _⟩
+  · have hdep : C.program.wireDepths (C.outputs 0) ≤ d := by
+      have h := C.wireDepthsWith_outputs_le_depthWith 1 0
+      rw [Program.wireDepthsWith_one, Circuit.depthWith_one] at h
+      exact h.trans hd
+    exact hwire hn (C.outputs 0) hdep
+
 /-- Every wire of depth `≤ d` in an `AC⁰` program on `n > 0` inputs is decided by a program over
 `AperiodicResetMonoid d` of length at most `(n + g + 2) ^ (d + 1)`. -/
 private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
@@ -2316,73 +2403,29 @@ private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
         (S : Set (AperiodicResetMonoid d)),
         P.Decides S (fun x => p.trace Unbounded.interpretation x w) ∧
         P.toList.length ≤ (n + g + 2) ^ (d + 1) := by
-  classical
   let i₀ : Fin n := ⟨0, hn⟩
   intro d
   induction d with
   | zero => exact fun w hw => exists_boolAnd_program_of_wire_zero p w hw
   | succ d ih =>
-    intro w hw
-    change ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)))
-      (S : Set (ResetWreath BoolAnd (AperiodicResetMonoid d))),
-      P.Decides S (fun x => p.trace Unbounded.interpretation x w) ∧
-      P.toList.length ≤ (n + g + 2) ^ (d + 2)
-    by_cases hle : p.wireDepths w ≤ d
-    · obtain ⟨P, S, hPS, hlen⟩ := ih w hle
-      exact embed_program_step hPS hlen
-    · cases w with
-      | input i =>
-        rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_input] at hle
-        exact absurd (Nat.zero_le d) hle
-      | gate k =>
-        let line := p.lines k
-        have hchild : ∀ a : Fin (Unbounded.signature.Arity line.op),
-            p.wireDepths (line.wires a) ≤ d := fun a => by
-          have hlt := p.wireDepths_lines_lt k a
-          rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire,
-            Program.depthsWith_one] at hw
-          dsimp only [line]
-          omega
-        have htrace (x : BitString n) :
-            p.trace Unbounded.interpretation x (.gate k) =
-              Unbounded.interpretation line.op
-                (fun a => p.trace Unbounded.interpretation x (line.wires a)) := by
-          change p.eval Unbounded.interpretation x k = _
-          rw [← p.lines_eval Unbounded.interpretation x k]
-          rfl
-        have hboolGate (isAnd : Bool)
-            (hsem : ∀ x, p.trace Unbounded.interpretation x (.gate k) =
-              if isAnd then decide (∀ a, p.trace Unbounded.interpretation x (line.wires a) = true)
-              else decide (∃ a, p.trace Unbounded.interpretation x (line.wires a) = true)) :
-            ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath BoolAnd (AperiodicResetMonoid d)))
-              (S : Set (ResetWreath BoolAnd (AperiodicResetMonoid d))),
-              P.Decides S (fun x => p.trace Unbounded.interpretation x (.gate k)) ∧
-              P.toList.length ≤ (n + g + 2) ^ (d + 2) := by
-          let ws : Finset (Wire n g) := Finset.univ.image line.wires
-          have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-            obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-            exact hchild a
-          choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-          obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
-            (MonoidHom.id BoolAnd) id (fun _ => rfl) _ line.wires
-            (p.trace Unbounded.interpretation) Pu Su hPu hlenu isAnd
-          exact ⟨Q, S, fun x => by simpa only [hsem x] using hQ x, hlen⟩
-        cases hop : line.op with
-        | not =>
-          let a₀ : Fin (Unbounded.signature.Arity line.op) :=
-            ⟨0, by rw [hop]; exact Nat.zero_lt_one⟩
-          obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (line.wires a₀) (hchild a₀)
-          obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := BoolAnd) hP₀ hlen₀
-          refine ⟨P', S', fun x => ?_, hlen'⟩
-          simpa only [htrace x, Unbounded.interpretation_of_op_eq_not hop] using hP' x
-        | and m =>
-          exact hboolGate true fun x => by
-            rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_and hop]
-            simp only [↓reduceIte, decide_eq_true_eq]
-        | or m =>
-          exact hboolGate false fun x => by
-            rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_or hop]
-            simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
+    refine exists_resetWreath_program_of_wire_step p ih fun k line _ hchild htrace => ?_
+    cases hop : line.op with
+    | not =>
+      let a₀ : Fin (Unbounded.signature.Arity line.op) := ⟨0, by rw [hop]; exact Nat.zero_lt_one⟩
+      obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (line.wires a₀) (hchild a₀)
+      obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := BoolAnd) hP₀ hlen₀
+      exact ⟨P', S', fun x => by
+        simpa only [htrace x, Unbounded.interpretation_of_op_eq_not hop] using hP' x, hlen'⟩
+    | and m =>
+      exact exists_resetWreath_boolGate_of_children p i₀ (MonoidHom.id BoolAnd) id (fun _ => rfl)
+        line.wires hchild ih true fun x => by
+          rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_and hop]
+          simp only [↓reduceIte, decide_eq_true_eq]
+    | or m =>
+      exact exists_resetWreath_boolGate_of_children p i₀ (MonoidHom.id BoolAnd) id (fun _ => rfl)
+        line.wires hchild ih false fun x => by
+          rw [htrace x, Bool.eq_iff_iff, Unbounded.interpretation_of_op_eq_or hop]
+          simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
 
 /-- **Barrington–Thérien converse compiler (`AC⁰ → AperiodicResetMonoid d`)**
 [BarringtonTherien1988, Section 4, Theorem 4]: any unbounded fan-in Boolean circuit `C` of depth
@@ -2393,14 +2436,9 @@ theorem exists_aperiodic_monoidProgram_of_ac0_circuit {d n : ℕ}
     ∃ (P : MonoidProgram (Fin n) Bool (AperiodicResetMonoid d))
       (S : Set (AperiodicResetMonoid d)),
       P.Decides S (fun x => C.eval Unbounded.interpretation x 0) ∧
-      P.toList.length ≤ (n + C.size + 2) ^ (d + 1) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact ⟨1, _, MonoidProgram.decides_one _, Nat.zero_le _⟩
-  · have hdep : C.program.wireDepths (C.outputs 0) ≤ d := by
-      have h := C.wireDepthsWith_outputs_le_depthWith 1 0
-      rw [Program.wireDepthsWith_one, Circuit.depthWith_one] at h
-      exact h.trans hd
-    exact exists_aperiodic_program_of_wire hn C.program d (C.outputs 0) hdep
+      P.toList.length ≤ (n + C.size + 2) ^ (d + 1) :=
+  exists_monoidProgram_of_circuit_of_wire C hd fun hn =>
+    exists_aperiodic_program_of_wire hn C.program d
 
 /-- **Barrington–Thérien characterization of `AC⁰` (existential form)**
 [BarringtonTherien1988, Section 4, Theorem 4]: a language belongs to `AC⁰` if and only if it is
@@ -2566,80 +2604,40 @@ private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn
   induction d with
   | zero => exact fun w hw => exists_boolAnd_program_of_wire_zero p w hw
   | succ d ih =>
-    intro w hw
-    change ∃ (P : MonoidProgram (Fin n) Bool (ResetWreath Nq (SolvableResetMonoid q d)))
-      (S : Set (ResetWreath Nq (SolvableResetMonoid q d))),
-      P.Decides S (fun x => p.trace (Unbounded.extInterpretation (modGate q)) x w) ∧
-      P.toList.length ≤ (n + g + 2) ^ (d + 2)
-    by_cases hle : p.wireDepths w ≤ d
-    · obtain ⟨P, S, hPS, hlen⟩ := ih w hle
-      exact embed_program_step hPS hlen
-    · cases w with
-      | input i =>
-        rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_input] at hle
-        exact absurd (Nat.zero_le d) hle
-      | gate k =>
-        let line := p.lines k
-        have hchild : ∀ a : Fin (Unbounded.extSignature.Arity line.op),
-            p.wireDepths (line.wires a) ≤ d := fun a => by
-          have hlt := p.wireDepths_lines_lt k a
-          rw [← Program.wireDepthsWith_one, Program.wireDepthsWith_gateWire,
-            Program.depthsWith_one] at hw
-          dsimp only [line]
-          omega
-        have htrace (x : BitString n) :
-            p.trace (Unbounded.extInterpretation (modGate q)) x (.gate k) =
-              Unbounded.extInterpretation (modGate q) line.op
-                (fun a => p.trace (Unbounded.extInterpretation (modGate q)) x (line.wires a)) := by
-          change p.eval (Unbounded.extInterpretation (modGate q)) x k = _
-          rw [← p.lines_eval (Unbounded.extInterpretation (modGate q)) x k]
-          rfl
-        rcases line with ⟨op', wires'⟩
-        dsimp only at hchild htrace
-        cases op' with
-        | ac op0 =>
-          cases op0 with
-          | not =>
-            obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (wires' 0) (hchild 0)
-            obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := Nq) hP₀ hlen₀
-            refine ⟨P', S', fun x => ?_, hlen'⟩
-            simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_not]
-              using hP' x
-          | and m | or m =>
-            let ws : Finset (Wire n g) := Finset.univ.image wires'
-            have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-              obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-              exact hchild a
-            choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-            first
-            | (obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
-                (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
-                (fun _ => rfl) m wires' (p.trace (Unbounded.extInterpretation (modGate q)))
-                Pu Su hPu hlenu true
-               refine ⟨Q, S, fun x => ?_, hlen⟩
-               simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
-                 ↓reduceIte] using hQ x)
-            | (obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_boolAnd_of_children i₀
-                (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
-                (fun _ => rfl) m wires' (p.trace (Unbounded.extInterpretation (modGate q)))
-                Pu Su hPu hlenu false
-               refine ⟨Q, S, fun x => ?_, hlen⟩
-               simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
-                 Bool.false_eq_true, ↓reduceIte] using hQ x)
-        | gate m =>
-          let ws : Finset (Wire n g) := Finset.univ.image wires'
-          have hws_dep : ∀ u ∈ ws, p.wireDepths u ≤ d := fun u hu => by
-            obtain ⟨a, -, rfl⟩ := Finset.mem_image.1 hu
-            exact hchild a
-          choose Pu Su hPu hlenu using fun u : ws => ih u.val (hws_dep u.val u.property)
-          obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_modGate_of_children hq i₀ wires'
-            (p.trace (Unbounded.extInterpretation (modGate q))) Pu Su hPu hlenu
-          dsimp only [SolvableResetMonoid] at Q S hQ hlen
-          refine ⟨Q, S, fun x => ?_, hlen⟩
-          dsimp only
-          rw [htrace x, Unbounded.extInterpretation_gate, modGate]
-          convert hQ x
-          rfl
+    refine exists_resetWreath_program_of_wire_step (N := Nq) p ih fun k line _ hchild htrace => ?_
+    rcases line with ⟨op', wires'⟩
+    dsimp only at hchild htrace
+    cases op' with
+    | ac op0 =>
+      cases op0 with
+      | not =>
+        obtain ⟨P₀, S₀, hP₀, hlen₀⟩ := ih (wires' 0) (hchild 0)
+        obtain ⟨P', S', hP', hlen'⟩ := compl_program_step (N := Nq) hP₀ hlen₀
+        exact ⟨P', S', fun x => by
+          simpa only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_not]
+            using hP' x, hlen'⟩
+      | and m =>
+        exact exists_resetWreath_boolGate_of_children p i₀
+          (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
+          (fun _ => rfl) wires' hchild ih true fun x => by
+            simp only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_and,
+              ↓reduceIte]
+      | or m =>
+        exact exists_resetWreath_boolGate_of_children p i₀
+          (MonoidHom.fst BoolAnd (Multiplicative (ZMod (max q 1)))) (fun b => (b, 1))
+          (fun _ => rfl) wires' hchild ih false fun x => by
+            simp only [htrace x, Unbounded.extInterpretation_ac, Unbounded.interpretation_or,
+              Bool.false_eq_true, ↓reduceIte]
+    | gate m =>
+      obtain ⟨Pu, Su, hPu, hlenu⟩ := exists_children_programs p wires' hchild ih
+      obtain ⟨Q, S, hQ, hlen⟩ := exists_resetWreath_modGate_of_children hq i₀ wires'
+        (p.trace (Unbounded.extInterpretation (modGate q))) Pu Su hPu hlenu
+      dsimp only [SolvableResetMonoid] at Q S hQ hlen
+      refine ⟨Q, S, fun x => ?_, hlen⟩
+      dsimp only
+      rw [htrace x, Unbounded.extInterpretation_gate, modGate]
+      convert hQ x
+      rfl
 
 /-- **Solvable-monoid compiler for `AC⁰[q]` circuits**
 [BarringtonTherien1988, Section 4, Theorem 5]: for any modulus `q ≥ 1`, any `AC⁰[q]` circuit `C`
@@ -2650,14 +2648,9 @@ theorem exists_solvable_monoidProgram_of_ac0Mod_circuit {q d n : ℕ} (hq : 1 �
     ∃ (P : MonoidProgram (Fin n) Bool (SolvableResetMonoid q d))
       (S : Set (SolvableResetMonoid q d)),
       P.Decides S (fun x => C.eval (Unbounded.extInterpretation (modGate q)) x 0) ∧
-      P.toList.length ≤ (n + C.size + 2) ^ (d + 1) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact ⟨1, _, MonoidProgram.decides_one _, Nat.zero_le _⟩
-  · have hdep : C.program.wireDepths (C.outputs 0) ≤ d := by
-      have h := C.wireDepthsWith_outputs_le_depthWith 1 0
-      rw [Program.wireDepthsWith_one, Circuit.depthWith_one] at h
-      exact h.trans hd
-    exact exists_solvable_program_of_wire hq hn C.program d (C.outputs 0) hdep
+      P.toList.length ≤ (n + C.size + 2) ^ (d + 1) :=
+  exists_monoidProgram_of_circuit_of_wire C hd fun hn =>
+    exists_solvable_program_of_wire hq hn C.program d
 
 /-- Every language in `AC⁰[q]` (for any modulus `q : ℕ`, including `q = 0, 1`) is decided by
 polynomial-length programs over some finite solvable monoid
@@ -2709,16 +2702,16 @@ theorem parity_notMem_polyLength_of_isAperiodic {M : Type*} [Monoid M] [Finite M
   fun h => parity_notMem_AC0 (polyLength_aperiodic_subset_AC0 hM h)
 
 /-- **Majority is not decided by polynomial-length programs over any finite aperiodic monoid**
-[BarringtonTherien1988, Section 4, Theorem 4], [FurstSaxeSipser1984, Section 3]. -/
+[BarringtonTherien1988, Section 4, Theorem 4], [FurstSaxeSipser1984]. -/
 theorem majority_notMem_polyLength_of_isAperiodic {M : Type*} [Monoid M] [Finite M]
     (hM : IsAperiodicMonoid M) : Language.ofSlices majority ∉ PolyLength Bool M :=
   fun h => majority_notMem_AC0 (polyLength_aperiodic_subset_AC0 hM h)
 
 /-- **Unconditional separation `P ⊄ ⋃_{M aperiodic} PolyLength Bool M`**: parity lies in `P` and
 escapes polynomial-length programs over every finite aperiodic monoid simultaneously. -/
-theorem exists_mem_P_notMem_polyLength_of_isAperiodic :
+theorem exists_mem_P_notMem_polyLength_of_isAperiodic.{u} :
     ∃ L : Language Bool, (L : Set (List Bool)) ∈ P encBits ∧
-      ∀ (M : Type) [Monoid M] [Finite M], IsAperiodicMonoid M → L ∉ PolyLength Bool M :=
+      ∀ (M : Type u) [Monoid M] [Finite M], IsAperiodicMonoid M → L ∉ PolyLength Bool M :=
   ⟨Language.ofSlices parity, parity_mem_P,
     fun _ _ _ hM => parity_notMem_polyLength_of_isAperiodic hM⟩
 

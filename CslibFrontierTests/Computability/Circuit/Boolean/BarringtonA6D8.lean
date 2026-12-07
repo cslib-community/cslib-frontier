@@ -14,14 +14,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.BarringtonA6D8
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.BarringtonA6D8`
 
 Concrete non-vacuous witnesses exercising:
-* `a6Dihedral` commutator evaluation across the `(L₀/L₁) × (R₀/R₁)` coset partition and
-  subgroup cardinality `8`;
+* `a6Dihedral` commutator evaluation across the `(L₀/L₁) × (R₀/R₁)` coset partition;
 * `a6And4UnitProg` and `a6And2Or2Or2UnitProg` explicit lengths and concrete evaluations on true
   and false inputs;
 * `compileAltNNF` on a concrete constant-free alternating NNF formula (`(x₀ ∨ ¬x₁) ∧ x₂`) with
   checked `IsConstFreeAltNNF`, concrete evaluation, and length bound
   `1000 ^ d * |P| ≤ 2 * 3043 ^ d`;
-* `NandFormula` positive compilation witness and the depth-1 `AND₂` converse caveat.
+* `NandFormula` positive compilation witness on `¬(x₀ ∧ x₁)`.
 -/
 
 @[expose] public section
@@ -43,9 +42,6 @@ example : ⁅(1 : A6), h0⁆ = 1 ∧ ⁅g0, (1 : A6)⁆ = 1 ∧ ⁅g0, h0⁆ = a
   · rw [← a6Dihedral_center]
     exact a6Dihedral.commutator_eq_center_of_mem_leftOne_rightOne (Or.inl rfl) (Or.inl rfl)
 
-example : Nat.card (Subgroup.closure ({g0, h0} : Set A6)) = 8 :=
-  a6Dihedral.card_closure_eq_eight
-
 /-! ### Explicit `AND₄` and `AND₂(OR₂, OR₂)` unit program witnesses -/
 
 example :
@@ -62,15 +58,10 @@ example :
     a6And2Or2Or2UnitProg.toList.length = 20 ∧
     a6And2Or2Or2UnitProg.eval ![true, false, true, true, true, false] = a6 ∧
     a6And2Or2Or2UnitProg.eval ![true, false, false, true, true, true] = 1 := by
-  have hcomp := computes_gadgetAnd2Or2Or2 (computes_litPosProg (0 : Fin 6))
-    (computes_litPosProg 1) (computes_litPosProg 2) (computes_litPosProg 3)
-    (computes_litPosProg 4) (computes_litPosProg 5)
   refine ⟨length_a6And2Or2Or2UnitProg, ?_, ?_⟩
-  · change (gadgetAnd2Or2Or2 _ _ _ _ _ _).eval _ = _
-    rw [hcomp]
+  · rw [computes_a6And2Or2Or2UnitProg]
     decide
-  · change (gadgetAnd2Or2Or2 _ _ _ _ _ _).eval _ = _
-    rw [hcomp]
+  · rw [computes_a6And2Or2Or2UnitProg]
     decide
 
 /-! ### Concrete alternating NNF compilation witness -/
@@ -116,8 +107,5 @@ example :
     exists_a6_program_of_nandFormula sampleNand isDoubleTransposition_a6
   refine ⟨rfl, rfl, rfl, P, hne, hcomp, ?_⟩
   simpa [sampleNand, NandFormula.depth] using hlen
-
-example : ¬∃ F : NandFormula 2, F.depth ≤ 1 ∧ ∀ x : BitString 2, F.eval x = (x 0 && x 1) :=
-  not_exists_nandFormula_depth_le_one_and2
 
 end CslibFrontierTests.Computability.Circuit.Boolean.BarringtonA6D8

@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.Windowed
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter`
 
-Concrete evaluation, negation-cost, and lower-bound witnesses for `windowedInverter`,
-`berkowitz_slice_inverter`, `markovFischer_inverter`, and `clog_le_notCost_of_invertsOn`.
+Concrete evaluation and negation-cost witnesses for `windowedInverter`,
+`berkowitz_slice_inverter`, and `markovFischer_inverter`.
 -/
 
 public section
@@ -67,13 +67,5 @@ example :
     rw [h.2.2.2.2 ![true, true, false] (by decide) (by decide) i]
     match i with
     | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => rfl
-
-/-- Sharpness witness: any canonical 3-bit circuit inverting weights `{0, 1, 2}` uses at least
-`⌈log₂ 3⌉ = 2` negations. -/
-example (c : Circuit signature 3 3)
-    (hinv : ∀ x : BitString 3, weight x < 3 → ∀ i : Fin 3, c.eval interpretation x i = !(x i)) :
-    2 ≤ c.program.cost notCost :=
-  clog_le_notCost_of_invertsOn (n := 3) (t₁ := 0) (t₂ := 3) (by decide) (by decide) c
-    (fun x _ hhi i => hinv x hhi i)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter

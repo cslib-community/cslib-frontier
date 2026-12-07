@@ -67,9 +67,11 @@ and the De Morgan basis `Boolean.signature`) to a depth-3 `OR ∘ AND ∘ OR` al
   fan-in-`≤ 2` circuit-to-depth-3 reduction.
 * `Cslib.Circuits.Boolean.valiant_depth_reduction_linear_log`: asymptotic `2 ^ O(n / log log n)`
   depth-3 reduction for `O(n)`-size, `O(log n)`-depth circuits.
-* `Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_depthThree_lb`,
+* `Cslib.Circuits.Boolean.not_linear_size_log_depth_of_depthThree_lb`,
+  `Cslib.Circuits.Boolean.not_linear_size_log_depth_b2_of_depthThree_lb`,
   `Cslib.Circuits.Boolean.not_linear_size_log_depth_deMorgan_of_depthThree_lb`: linear-size
-  log-depth (`SIZE-DEPTH(O(n), O(log n))`) `B₂` and De Morgan lower-bound transfer criteria.
+  log-depth (`SIZE-DEPTH(O(n), O(log n))`) fan-in-`≤ 2`, `B₂`, and De Morgan lower-bound transfer
+  criteria.
 
 ## References
 
@@ -841,7 +843,12 @@ theorem valiant_depth_reduction_linear_log
     (hF_sz.trans (valiant_size_pow_bound B K_w)).trans (Nat.pow_le_pow_right (by decide) hexp_le),
     fun x => (hF_ev x).trans (congrFun (hcomp x) 0)⟩
 
-private theorem not_linear_size_log_depth_of_depthThree_lb
+/-- **General fan-in-`≤ 2` linear-size log-depth lower-bound transfer criterion (Valiant's
+program):** if for some `ε > 0` and every constant `K`, infinitely many slices `L.slice n` cannot
+be computed by any depth-3 `AltFormula n 3` with bottom fan-in `≤ ⌊n ^ ε⌋₊` and size
+`≤ 2 ^ (K * n / (Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1))`, then `L` has no `O(n)`-size,
+`O(log n)`-depth circuit family over any fan-in-`≤ 2` signature `σ` [Valiant1977]. -/
+theorem not_linear_size_log_depth_of_depthThree_lb
     {σ : Signature} {I : Interpretation σ Bool} (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
     (L : Language Bool) {ε : ℝ} (hε : 0 < ε)
     (hlb : ∀ K : ℕ, ∃ᶠ n : ℕ in atTop, ∀ F : AltFormula n 3,
