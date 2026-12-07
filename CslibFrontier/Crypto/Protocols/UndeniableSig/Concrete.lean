@@ -20,9 +20,9 @@ protocol (`Cslib.Crypto.Protocols.UndeniableSig`; Chaum–van Antwerpen CRYPTO 1
 CRYPTO 1990).
 
 For prime-order groups `q n`, a cheating signer attempting to confirm a forgery
-`z n ≠ sign (x n) (μ n • g n)` succeeds against one challenge-response exchange (`D : G n → G n`)
-with probability at most `(q n : ℝ≥0)⁻¹` (`undeniableCheat_succWithin`), and across `k n` parallel
-challenges against any correlated cheating strategy
+`z n ≠ sign (x n) (μ n • g n)` succeeds against any deterministic one-round strategy
+(`D : G n → G n`) with probability at most `(q n : ℝ≥0)⁻¹` (`undeniableCheat_succWithin`), and
+across `k n` parallel challenges against any non-adaptive deterministic strategy
 `D : (Fin (k n) → G n) → Fin (k n) → G n` with probability at most `((q n : ℝ≥0)⁻¹) ^ (k n)`
 (`undeniableParallelCheat_succWithin`), matched exactly by honest `sign` responses
 (`undeniableParallelCheat_succProbability_honest`). When `z n = sign (x n) (μ n • g n)`, honest
@@ -34,10 +34,10 @@ adaptive game-level challenge-hiding indistinguishability between `undeniableCha
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UndeniableSig.undeniableCheatGame`: one-round cheating-signer
-  confirmation experiment against strategy `D n : G n → G n`.
+* `Cslib.Crypto.Protocols.UndeniableSig.undeniableCheatGame`: deterministic one-round
+  cheating-signer confirmation experiment against strategy `D n : G n → G n`.
 * `Cslib.Crypto.Protocols.UndeniableSig.undeniableParallelCheatGame`: `k n`-round parallel
-  confirmation experiment against arbitrary cheating strategy
+  confirmation experiment against non-adaptive deterministic cheating strategy
   `D n : (Fin (k n) → G n) → Fin (k n) → G n`.
 * `Cslib.Crypto.Protocols.UndeniableSig.undeniableChallengeRealGame`,
   `Cslib.Crypto.Protocols.UndeniableSig.undeniableChallengeSimGame`: adaptive challenge-hiding
@@ -45,10 +45,11 @@ adaptive game-level challenge-hiding indistinguishability between `undeniableCha
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UndeniableSig.undeniableCheat_succWithin`: one-round confirmation
-  soundness bounded by `(q n : ℝ≥0)⁻¹` over arbitrary `{Resource, Within}`.
+* `Cslib.Crypto.Protocols.UndeniableSig.undeniableCheat_succWithin`: one-round deterministic
+  confirmation soundness bounded by `(q n : ℝ≥0)⁻¹` over arbitrary `{Resource, Within}`.
 * `Cslib.Crypto.Protocols.UndeniableSig.undeniableParallelCheat_succWithin`: `k n`-round parallel
-  confirmation soundness against arbitrary cheating strategies bounded by `((q n : ℝ≥0)⁻¹) ^ (k n)`.
+  confirmation soundness against non-adaptive deterministic strategies bounded by
+  `((q n : ℝ≥0)⁻¹) ^ (k n)`.
 * `Cslib.Crypto.Protocols.UndeniableSig.undeniableParallelCheat_succProbability_honest`: tightness
   witness showing honest `sign` responses match a forgery with exact probability
   `((q n : ℝ≥0)⁻¹) ^ (k n)`.
@@ -71,31 +72,13 @@ variable {q : ℕ → ℕ} [∀ n, NeZero (q n)] {G : ℕ → Type}
   [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
   (g : ∀ n, G n) (μ x : ∀ n, ZMod (q n)) (z : ∀ n, G n)
 
-/-- One-round Chaum–van Antwerpen challenge-response experiment: the verifier samples uniform
-`a, b : ZMod (q n)` and accepts if signer strategy `D n` outputs
+/-- Deterministic one-round Chaum–van Antwerpen challenge-response experiment: the verifier
+samples uniform `a, b : ZMod (q n)` and accepts if signer strategy `D n` outputs
 `challenge (x n • g n) (z n) a b` on input `challenge (g n) (μ n • g n) a b`. -/
 @[expose] noncomputable def undeniableCheatGame (D : ∀ n, G n → G n) (n : ℕ) : Game :=
   (PMF.uniformOfFintype (ZMod (q n))).bind fun a =>
     (PMF.uniformOfFintype (ZMod (q n))).map fun b =>
       decide (D n (challenge (g n) (μ n • g n) a b) = challenge (x n • g n) (z n) a b)
-
-/-- **One-round confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`, every
-deterministic signer strategy succeeds with probability at most `(q n : ℝ≥0)⁻¹`, under arbitrary
-`{Resource, Within}`. -/
-theorem undeniableCheat_succWithin [∀ n, Fact (q n).Prime] {Resource : Type*}
-    (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
-    (Within : ℕ → Resource → (∀ n, G n → G n) → Prop) :
-    Game.SuccWithin (undeniableCheatGame g μ x z) Within (fun n _ => (q n : ℝ≥0)⁻¹) := by
-  intro n _ D _
-  have hle : undeniableCheatGame g μ x z D n true ≤ (q n : ℝ≥0∞)⁻¹ := by
-    have hpmf := bind_decide_challenge_pmf_le (g n) (μ n) (x n) (hz n)
-      fun c => PMF.pure (some (D n c))
-    simpa [undeniableCheatGame, ← PMF.bind_pure_comp] using hpmf
-  have hne0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero
-  have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ∞ := ENNReal.inv_ne_top.mpr hne0
-  have hnn : (((q n : ℝ≥0∞)⁻¹).toNNReal) = (q n : ℝ≥0)⁻¹ := by
-    simp [ENNReal.toNNReal_inv]
-  exact (ENNReal.toNNReal_mono htop hle).trans_eq hnn
 
 /-- Necessity of the forgery hypothesis: when `z n = sign (x n) (μ n • g n)` (an honest signature,
 not a forgery), `sign (x n)` succeeds with probability `1`, refuting any `SuccWithin` bound
@@ -120,32 +103,15 @@ theorem not_undeniableCheat_succWithin_honest {Resource : Type*}
     simpa [Game.succProbability, htrue] using hbound
   exact hlt.not_ge h1
 
-/-- `k n`-round parallel confirmation experiment against an arbitrary cheating signer strategy
-`D n : (Fin (k n) → G n) → Fin (k n) → G n` receiving `k n` independent challenges
-`fun i => challenge (g n) (μ n • g n) (a i) (b i)`. -/
+/-- `k n`-round parallel confirmation experiment against a non-adaptive deterministic cheating
+signer strategy `D n : (Fin (k n) → G n) → Fin (k n) → G n` receiving `k n` independent
+challenges `fun i => challenge (g n) (μ n • g n) (a i) (b i)`. -/
 @[expose] noncomputable def undeniableParallelCheatGame (k : ℕ → ℕ)
     (D : ∀ n, (Fin (k n) → G n) → Fin (k n) → G n) (n : ℕ) : Game :=
   (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).bind fun a =>
     (PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).map fun b =>
       decide (D n (fun i => challenge (g n) (μ n • g n) (a i) (b i)) =
         fun i => challenge (x n • g n) (z n) (a i) (b i))
-
-/-- **`k`-round parallel confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`,
-every parallel cheating strategy `D n : (Fin (k n) → G n) → Fin (k n) → G n` succeeds across `k n`
-rounds with probability at most `((q n : ℝ≥0)⁻¹) ^ (k n)`, under arbitrary `{Resource, Within}`. -/
-theorem undeniableParallelCheat_succWithin [∀ n, Fact (q n).Prime] {Resource : Type*} (k : ℕ → ℕ)
-    (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
-    (Within : ℕ → Resource → (∀ n, (Fin (k n) → G n) → Fin (k n) → G n) → Prop) :
-    Game.SuccWithin (undeniableParallelCheatGame g μ x z k) Within
-      (fun n _ => ((q n : ℝ≥0)⁻¹) ^ k n) := by
-  intro n _ D _
-  have hle := bind_map_decide_parallel_challenge_le (g n) (μ n) (x n) (hz n) (k n) (D n)
-  have hcoe : (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal = ((q n : ℝ≥0)⁻¹) ^ k n := by
-    simp [ENNReal.toNNReal_pow, ENNReal.toNNReal_inv]
-  have htop : (((q n : ℝ≥0∞)⁻¹) ^ k n) ≠ ∞ :=
-    ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr
-      (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero))
-  exact (ENNReal.toNNReal_mono htop hle).trans_eq hcoe
 
 /-- Exactness of `undeniableParallelCheat_succWithin`: responding with honest `sign (x n)` on
 every challenge matches a forgery `z n ≠ sign (x n) (μ n • g n)` with probability exactly
@@ -175,6 +141,50 @@ theorem undeniableParallelCheat_succProbability_honest (k : ℕ → ℕ) {n : �
   simp [Game.succProbability, heq]
 
 end Soundness
+
+section SoundnessPrime
+
+variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G : ℕ → Type}
+  [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
+  (g : ∀ n, G n) (μ x : ∀ n, ZMod (q n)) (z : ∀ n, G n)
+
+/-- **One-round confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`, every
+deterministic signer strategy succeeds with probability at most `(q n : ℝ≥0)⁻¹`, under arbitrary
+`{Resource, Within}`. -/
+theorem undeniableCheat_succWithin {Resource : Type*}
+    (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
+    (Within : ℕ → Resource → (∀ n, G n → G n) → Prop) :
+    Game.SuccWithin (undeniableCheatGame g μ x z) Within (fun n _ => (q n : ℝ≥0)⁻¹) := by
+  intro n _ D _
+  have hle : undeniableCheatGame g μ x z D n true ≤ (q n : ℝ≥0∞)⁻¹ := by
+    have hpmf := bind_decide_challenge_pmf_le (g n) (μ n) (x n) (hz n)
+      fun c => PMF.pure (some (D n c))
+    simpa [undeniableCheatGame, ← PMF.bind_pure_comp] using hpmf
+  have hne0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero
+  have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ∞ := ENNReal.inv_ne_top.mpr hne0
+  have hnn : (((q n : ℝ≥0∞)⁻¹).toNNReal) = (q n : ℝ≥0)⁻¹ := by
+    simp [ENNReal.toNNReal_inv]
+  exact (ENNReal.toNNReal_mono htop hle).trans_eq hnn
+
+/-- **`k`-round parallel confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`,
+every non-adaptive deterministic cheating strategy `D n : (Fin (k n) → G n) → Fin (k n) → G n`
+succeeds across `k n` rounds with probability at most `((q n : ℝ≥0)⁻¹) ^ (k n)`, under arbitrary
+`{Resource, Within}`. -/
+theorem undeniableParallelCheat_succWithin {Resource : Type*} (k : ℕ → ℕ)
+    (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
+    (Within : ℕ → Resource → (∀ n, (Fin (k n) → G n) → Fin (k n) → G n) → Prop) :
+    Game.SuccWithin (undeniableParallelCheatGame g μ x z k) Within
+      (fun n _ => ((q n : ℝ≥0)⁻¹) ^ k n) := by
+  intro n _ D _
+  have hle := bind_map_decide_parallel_challenge_le (g n) (μ n) (x n) (hz n) (k n) (D n)
+  have hcoe : (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal = ((q n : ℝ≥0)⁻¹) ^ k n := by
+    simp [ENNReal.toNNReal_pow, ENNReal.toNNReal_inv]
+  have htop : (((q n : ℝ≥0∞)⁻¹) ^ k n) ≠ ∞ :=
+    ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr
+      (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero))
+  exact (ENNReal.toNNReal_mono htop hle).trans_eq hcoe
+
+end SoundnessPrime
 
 section ChallengeHiding
 

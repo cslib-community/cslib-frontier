@@ -323,8 +323,7 @@ theorem bind_map_decide_parallel_challenge_le (g : G) (μ x : ZMod q) {z : G}
     rw [← PMF.bind_pure_comp]
     refine congrArg _ (funext fun b => congrArg PMF.pure (decide_eq_decide.mpr ?_))
     have h₁ : (fun i => challenge g (μ • g) (a i) (b i)) =
-        fun i => (a i * μ + b i) • g := funext fun i => by
-      simp only [challenge]; module
+        fun i => (a i * μ + b i) • g := funext fun i => challenge_smul g μ (a i) (b i)
     have h₂ : (fun i => challenge (x • g) z (a i) (b i)) =
         fun i => a i • (z - sign x (μ • g)) + (a i * μ + b i) • x • g :=
       funext fun i => by simp only [challenge, sign]; module

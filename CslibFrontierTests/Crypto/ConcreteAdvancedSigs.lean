@@ -193,9 +193,8 @@ private theorem undeniable_zmod7_challenge_unblinded_refutation :
       undeniableUnblindedGame
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   refine Game.IndistinguishableWithin.not_of_lt 0 () undeniableChallengeDistinguisher trivial ?_
-  rw [Game.advantage, succProbability_undeniableChallengeReal,
+  rw [← NNReal.coe_lt_coe, Game.coe_advantage, succProbability_undeniableChallengeReal,
     succProbability_undeniableUnblinded]
-  rw [← NNReal.coe_lt_coe, coe_nndist, NNReal.dist_eq]
   norm_num
 
 /-! ### 3. Camenisch–Lysyanskaya Scheme A over `ZMod 7` -/

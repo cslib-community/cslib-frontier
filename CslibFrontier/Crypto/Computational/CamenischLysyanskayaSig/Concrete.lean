@@ -50,14 +50,6 @@ namespace Cslib.Crypto.CamenischLysyanskayaSig
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-section Concrete
-
-variable {q : ℕ → ℕ} [∀ n, NeZero (q n)]
-  {G₁ : ℕ → Type} {G₂ GT : ℕ → Type*}
-  [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
-  [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
-  [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (q n)) (GT n)]
-
 /-- Uniform scalar re-randomization distribution of signature `σ` over `t ← (ZMod q)ˣ`. -/
 @[expose] noncomputable def rerandDist (q₀ : ℕ) [NeZero q₀] {G₁₀ : Type*}
     [AddCommGroup G₁₀] [Module (ZMod q₀) G₁₀] (σ : Sig G₁₀) : PMF (Sig G₁₀) :=
@@ -80,6 +72,14 @@ structure ValidSigPair {q₀ : ℕ} {G₁₀ G₂₀ GT₀ : Type*}
   /-- Validity proof for `σ₂`. -/
   hσ₂ : P.Verify (P.publicKey sk) m σ₂
 
+section Concrete
+
+variable {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+  {G₁ : ℕ → Type} {G₂ GT : ℕ → Type*}
+  [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
+  [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
+  [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (q n)) (GT n)]
+
 /-- Adaptive multi-query re-randomization unlinkability game parameterized by challenge bit
 `b : Bool`: queries `pair` of valid signatures on a common message receive `rerandDist pair.σ₁` when
 `b = false` and `rerandDist pair.σ₂` when `b = true`. -/
@@ -92,11 +92,21 @@ structure ValidSigPair {q₀ : ℕ} {G₁₀ G₂₀ GT₀ : Type*}
       rerandDist (q n) (if b then req.σ₂ else req.σ₁))
     (A n)
 
+end Concrete
+
+section Prime
+
+variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
+  {G₁ : ℕ → Type} {G₂ GT : ℕ → Type*}
+  [∀ n, AddCommGroup (G₁ n)] [∀ n, Module (ZMod (q n)) (G₁ n)]
+  [∀ n, AddCommGroup (G₂ n)] [∀ n, Module (ZMod (q n)) (G₂ n)]
+  [∀ n, AddCommGroup (GT n)] [∀ n, Module (ZMod (q n)) (GT n)]
+
 /-- **Perfect (`ε = 0`) game-level adaptive re-randomization unlinkability**: lift of
 `Params.map_rerand_eq_map_rerand` showing `clRerandOracleGame P sk false` and
 `clRerandOracleGame P sk true` are indistinguishable with advantage `0` under arbitrary
 `{Resource, Within}`. -/
-theorem clRerandOracle_indistinguishableWithin [∀ n, Fact (q n).Prime] {Resource : Type*}
+theorem clRerandOracle_indistinguishableWithin {Resource : Type*}
     (P : ∀ n, Params (q n) (G₁ n) (G₂ n) (GT n))
     (hnd : ∀ n (u : G₁ n), (P n).pair u (P n).g₂ = 0 → u = 0)
     (hgen : ∀ n (u : G₁ n), ∃ k : ZMod (q n), u = k • (P n).g₁)
@@ -118,6 +128,6 @@ theorem clRerandOracle_indistinguishableWithin [∀ n, Fact (q n).Prime] {Resour
   intro n _ A _
   simp [heq]
 
-end Concrete
+end Prime
 
 end Cslib.Crypto.CamenischLysyanskayaSig
