@@ -57,14 +57,12 @@ This module complements those results with the `∨₂`-substituted family `Peb_
 ## Main results
 
 - `orPebblingCNF_length`, `width_le_of_mem_orPebblingCNF`, `eval_orPebblingCNF_eq_true_iff`,
-  `not_satisfiable_orPebblingCNF_of_topo`, `not_satisfiable_orPebblingCNF`,
-  `mem_vars_orPebblingCNF_iff`, `card_vars_orPebblingCNF`: exact clause count, width bound
-  `≤ d + 2`, semantics, unsatisfiability, and exact variable count `2 * verts.length` for general
-  DAGs.
+  `not_satisfiable_orPebblingCNF_of_topo`, `mem_vars_orPebblingCNF_iff`,
+  `card_vars_orPebblingCNF`: exact clause count, width bound `≤ d + 2`, semantics,
+  unsatisfiability, and exact variable count `2 * verts.length` for general DAGs.
 - `exists_refutation_orPebblingCNF`, `refutableInSize_orPebblingCNF`,
-  `refutableInWidth_orPebblingCNF`, `refutableInSize_orPebblingCNF_of_wellFounded`,
-  `refutableInWidth_orPebblingCNF_of_wellFounded`: linear-size, constant-width general Resolution
-  refutations on topologically ordered or well-founded bounded-indegree DAGs.
+  `refutableInWidth_orPebblingCNF`: linear-size, constant-width general Resolution refutations on
+  topologically ordered bounded-indegree DAGs.
 - `blackPebblable_of_findsFalsifiedClause_orPebblingCNF`,
   `blackPebblingPrice_le_rank_add_one_orPebblingCNF`,
   `blackPebblingPrice_le_strahler_add_one_orPebblingCNF`,
@@ -320,23 +318,6 @@ theorem not_satisfiable_orPebblingCNF_of_topo {V : Type*}
           simp
         exact hverts v hv_mem (fun u hu => hprev u (htopo l₁ v l₂ hsplit' u hu))
   have hs_true : orVal σ sink = true := hall verts [] (by simp) sink hsink
-  simp [hs_true] at hsfalse
-
-/-- Any `orPebblingCNF` on a well-founded digraph whose vertex list `verts` is closed under
-`preds`, contains `sink`, and has `preds` sound for `G.Adj` is unsatisfiable. -/
-theorem not_satisfiable_orPebblingCNF {V : Type*} {G : Digraph V}
-    (hwf : WellFounded G.Adj) {verts : List V} {preds : V → List V} {sink : V}
-    (hclosed : ∀ v ∈ verts, ∀ u ∈ preds v, u ∈ verts) (hsink : sink ∈ verts)
-    (hpreds : ∀ u v, u ∈ preds v → G.Adj u v) :
-    ¬ (orPebblingCNF verts preds sink).Satisfiable := by
-  rintro ⟨σ, hσ⟩
-  obtain ⟨hverts, hsfalse⟩ := (eval_orPebblingCNF_eq_true_iff σ verts preds sink).1 hσ
-  have hall : ∀ v : V, v ∈ verts → orVal σ v = true := by
-    intro v
-    refine hwf.induction (C := fun x => x ∈ verts → orVal σ x = true) v ?_
-    intro w ih hw
-    exact hverts w hw (fun u hu => ih u (hpreds u w hu) (hclosed w hw u hu))
-  have hs_true : orVal σ sink = true := hall sink hsink
   simp [hs_true] at hsfalse
 
 /-! ### Cook's Pyramid `Π_h`: Predecessors, Vertex Enumeration, Clause Count, Width, and Unsat -/
@@ -1003,167 +984,6 @@ theorem refutableInWidth_orPebblingCNF (verts : List V) (preds : V → List V) (
   exact ⟨ls, hproof, hnil, hw⟩
 
 end GeneralUpper
-
-/-- Appending a new element `v ∈ S \ done` whose predecessors all lie in `done` preserves
-`Nodup`, membership in `S`, and topological ordering. -/
-private theorem topo_append_singleton {V : Type*} (preds : V → List V) {S : Finset V}
-    {done : List V} {v : V} (hnodup : done.Nodup) (hsub : ∀ w ∈ done, w ∈ S)
-    (htopo : IsTopoOrdered done preds) (hvS : v ∈ S) (hvNot : v ∉ done)
-    (hv_preds : ∀ u ∈ preds v, u ∈ done) :
-    (done ++ [v]).Nodup ∧ (∀ w ∈ done ++ [v], w ∈ S) ∧ IsTopoOrdered (done ++ [v]) preds := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [List.nodup_append]
-    refine ⟨hnodup, List.nodup_singleton v, ?_⟩
-    intro a ha b hb hab
-    simp only [List.mem_singleton] at hb
-    subst hb
-    subst hab
-    exact hvNot ha
-  · intro w hw
-    rcases List.mem_append.mp hw with hw_d | hw_v
-    · exact hsub w hw_d
-    · simp only [List.mem_singleton] at hw_v
-      subst hw_v
-      exact hvS
-  · intro l₁ w l₂ heq
-    cases l₂ using List.reverseRecOn with
-    | nil =>
-        have hleft : done = l₁ := List.append_inj_left' heq rfl
-        have hright : v = w := List.singleton_inj.mp (List.append_inj_right' heq rfl)
-        subst hleft
-        subst hright
-        exact hv_preds
-    | append_singleton ys z =>
-        have hcons : l₁ ++ w :: (ys ++ [z]) = (l₁ ++ w :: ys) ++ [z] := by
-          simp only [List.append_assoc, List.cons_append]
-        rw [hcons] at heq
-        exact htopo l₁ w ys (List.append_inj_left' heq rfl)
-
-/-- Helper producing a topologically ordered list covering a finite `preds`-closed set `S`
-whenever the predecessor relation is well-founded. -/
-private theorem exists_topo_list_of_wellFounded {V : Type*} (preds : V → List V)
-    (hwf : WellFounded (fun u v => u ∈ preds v)) (S : Finset V)
-    (hclosed : ∀ v ∈ S, ∀ u ∈ preds v, u ∈ S) :
-    ∀ (k : ℕ) (done : List V),
-      done.Nodup →
-      (∀ v ∈ done, v ∈ S) →
-      IsTopoOrdered done preds →
-      S.card - done.length ≤ k →
-      ∃ out : List V,
-        out.Nodup ∧
-        out.length = S.card ∧
-        (∀ v, v ∈ out ↔ v ∈ S) ∧
-        IsTopoOrdered out preds := by
-  classical
-  intro k
-  induction k with
-  | zero =>
-      intro done hnodup hsub htopo hrem
-      have hcard : done.toFinset.card = done.length := List.toFinset_card_of_nodup hnodup
-      have hfin_sub : done.toFinset ⊆ S := fun v hv => hsub v (List.mem_toFinset.mp hv)
-      have hle : done.length ≤ S.card := by
-        rw [← hcard]
-        exact Finset.card_le_card hfin_sub
-      have heq_set : done.toFinset = S := Finset.eq_of_subset_of_card_le hfin_sub (by omega)
-      refine ⟨done, hnodup, by omega, ?_, htopo⟩
-      intro v
-      rw [← heq_set, List.mem_toFinset]
-  | succ k ih =>
-      intro done hnodup hsub htopo hrem
-      by_cases hfull : ∀ v ∈ S, v ∈ done
-      · have hcard : done.toFinset.card = done.length := List.toFinset_card_of_nodup hnodup
-        have hfin_sub : done.toFinset ⊆ S := fun v hv => hsub v (List.mem_toFinset.mp hv)
-        have hS_sub : S ⊆ done.toFinset := fun v hv => List.mem_toFinset.mpr (hfull v hv)
-        have heq_set : done.toFinset = S := Finset.Subset.antisymm hfin_sub hS_sub
-        refine ⟨done, hnodup, ?_, fun v => ⟨hsub v, hfull v⟩, htopo⟩
-        rw [← hcard, heq_set]
-      · push Not at hfull
-        let remSet : Set V := {v | v ∈ S ∧ v ∉ done}
-        have hne : remSet.Nonempty := by
-          obtain ⟨v, hvS, hvNot⟩ := hfull
-          exact ⟨v, hvS, hvNot⟩
-        let v := hwf.min remSet hne
-        obtain ⟨hvS, hvNot⟩ := hwf.min_mem remSet hne
-        have hv_preds : ∀ u ∈ preds v, u ∈ done := by
-          intro u hu
-          have huS : u ∈ S := hclosed v hvS u hu
-          by_contra huNot
-          exact hwf.not_lt_min remSet ⟨huS, huNot⟩ hu
-        obtain ⟨hnodup', hsub', htopo'⟩ :=
-          topo_append_singleton preds hnodup hsub htopo hvS hvNot hv_preds
-        have hrem' : S.card - (done ++ [v]).length ≤ k := by
-          simp only [List.length_append, List.length_singleton]
-          omega
-        exact ih (done ++ [v]) hnodup' hsub' htopo' hrem'
-
-section GeneralUpperWellFounded
-
-variable {V : Type*} [DecidableEq V]
-
-private theorem exists_refutation_orPebblingCNF_of_wellFounded (verts : List V)
-    (preds : V → List V) (sink : V) (d : ℕ)
-    (hwf : WellFounded (fun u v => u ∈ preds v))
-    (hclosed : ∀ v ∈ verts, ∀ u ∈ preds v, u ∈ verts)
-    (hsink : sink ∈ verts)
-    (hdeg : ∀ v ∈ verts, (preds v).length ≤ d) :
-    ∃ ls : List (Clause (V × Bool)),
-      (orPebblingCNF verts preds sink).IsProof ls ∧
-      [] ∈ ls ∧
-      ls.length ≤ (3 * 2 ^ d - 2) * verts.length + 4 ∧
-      (∀ c ∈ ls, c.width ≤ d + 2) := by
-  have hclosedS : ∀ v ∈ verts.toFinset, ∀ u ∈ preds v, u ∈ verts.toFinset := by
-    intro v hv u hu
-    exact List.mem_toFinset.mpr (hclosed v (List.mem_toFinset.mp hv) u hu)
-  obtain ⟨out, _, hout_len, hout_mem, hout_topo⟩ :=
-    exists_topo_list_of_wellFounded preds hwf verts.toFinset hclosedS verts.toFinset.card []
-      List.nodup_nil (by simp) (by intro l₁ v l₂ h; cases l₁ <;> cases h) (by simp)
-  have hsink_out : sink ∈ out := (hout_mem sink).mpr (List.mem_toFinset.mpr hsink)
-  have hdeg_out : ∀ v ∈ out, (preds v).length ≤ d := fun v hv =>
-    hdeg v (List.mem_toFinset.mp ((hout_mem v).mp hv))
-  obtain ⟨ls, hproof, hnil, hlen, hw⟩ :=
-    exists_refutation_orPebblingCNF out preds sink d hout_topo hsink_out hdeg_out
-  have hsub_cnf : orPebblingCNF out preds sink ⊆ orPebblingCNF verts preds sink := by
-    intro c hc
-    rcases List.mem_append.mp hc with hflat | hs
-    · obtain ⟨v, hv_out, hcv⟩ := List.mem_flatMap.mp hflat
-      have hv_verts : v ∈ verts := List.mem_toFinset.mp ((hout_mem v).mp hv_out)
-      exact List.mem_append_left _ (List.mem_flatMap.mpr ⟨v, hv_verts, hcv⟩)
-    · exact List.mem_append_right _ hs
-  have hsum := sum_orPebbling_cost_le out preds d hdeg_out
-  have hout_le : out.length ≤ verts.length := by
-    rw [hout_len]
-    exact List.toFinset_card_le verts
-  have hmul : (3 * 2 ^ d - 2) * out.length ≤ (3 * 2 ^ d - 2) * verts.length :=
-    Nat.mul_le_mul_left _ hout_le
-  exact ⟨ls, hproof.mono hsub_cnf, hnil, by omega, hw⟩
-
-/-- Linear-size general Resolution upper bound for `orPebblingCNF` on any (not necessarily ordered)
-well-founded bounded-indegree DAG whose vertex list is closed under `preds`. -/
-theorem refutableInSize_orPebblingCNF_of_wellFounded (verts : List V) (preds : V → List V)
-    (sink : V) (d : ℕ)
-    (hwf : WellFounded (fun u v => u ∈ preds v))
-    (hclosed : ∀ v ∈ verts, ∀ u ∈ preds v, u ∈ verts)
-    (hsink : sink ∈ verts)
-    (hdeg : ∀ v ∈ verts, (preds v).length ≤ d) :
-    (orPebblingCNF verts preds sink).RefutableInSize ((3 * 2 ^ d - 2) * verts.length + 4) := by
-  obtain ⟨ls, hproof, hnil, hlen, _⟩ :=
-    exists_refutation_orPebblingCNF_of_wellFounded verts preds sink d hwf hclosed hsink hdeg
-  exact ⟨ls, hproof, hnil, hlen⟩
-
-/-- Constant-width general Resolution upper bound for `orPebblingCNF` on any (not necessarily
-ordered) well-founded bounded-indegree DAG whose vertex list is closed under `preds`. -/
-theorem refutableInWidth_orPebblingCNF_of_wellFounded (verts : List V) (preds : V → List V)
-    (sink : V) (d : ℕ)
-    (hwf : WellFounded (fun u v => u ∈ preds v))
-    (hclosed : ∀ v ∈ verts, ∀ u ∈ preds v, u ∈ verts)
-    (hsink : sink ∈ verts)
-    (hdeg : ∀ v ∈ verts, (preds v).length ≤ d) :
-    (orPebblingCNF verts preds sink).RefutableInWidth (d + 2) := by
-  obtain ⟨ls, hproof, hnil, _, hw⟩ :=
-    exists_refutation_orPebblingCNF_of_wellFounded verts preds sink d hwf hclosed hsink hdeg
-  exact ⟨ls, hproof, hnil, hw⟩
-
-end GeneralUpperWellFounded
 
 section PyramidUpper
 

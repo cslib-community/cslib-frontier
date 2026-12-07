@@ -216,6 +216,13 @@ theorem PyramidVertex.two_mul_count (h : ℕ) :
     2 * PyramidVertex.count h = (h + 1) * (h + 2) :=
   Nat.mul_div_cancel' (Nat.two_dvd_mul_add_one (h + 1))
 
+/-- Every pyramid of height at least `1` has at least `3` vertices. -/
+theorem PyramidVertex.three_le_count {h : ℕ} (hh : 1 ≤ h) : 3 ≤ PyramidVertex.count h := by
+  have hmul : 6 ≤ (h + 1) * (h + 2) :=
+    Nat.mul_le_mul (show 2 ≤ h + 1 by omega) (show 3 ≤ h + 2 by omega)
+  dsimp only [PyramidVertex.count]
+  omega
+
 /-- Closed-form top-down triangular index `(h - v.level) * (h - v.level + 1) / 2 + v.pos` of a
 pyramid vertex `v`. -/
 @[expose] def PyramidVertex.index {h : ℕ} (v : PyramidVertex h) : ℕ :=
@@ -230,7 +237,7 @@ theorem PyramidVertex.index_lt {h : ℕ} (v : PyramidVertex h) :
   exact lt_of_le_of_lt h1 (tri_add_lt_of_lt (by omega))
 
 /-- `PyramidVertex.index` is injective on `PyramidVertex h`. -/
-theorem PyramidVertex.index_injective (h : ℕ) :
+private theorem PyramidVertex.index_injective (h : ℕ) :
     Function.Injective (PyramidVertex.index (h := h)) := by
   intro u v huv
   have hu := u.le
