@@ -28,10 +28,11 @@ import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 Neither `SAT` nor `ThreeSAT` is decided by a deterministic multitape machine in time
 `O(n ^ (p / q))` and work space `O(n ^ (r / q))` when `p ^ 2 + 2 * p * r < 2 * q ^ 2`, where `n` is
 the length of the code of the formula. This includes the bound `SAT ∉ TISP(n ^ 1.1, n ^ 0.1)` of
-[Arora and Barak, Theorem 5.13][AroraBarak09]. It also gives, for every `c < √2`, a bound
+[Arora and Barak, Theorem 5.13][AroraBarak07]. It also gives, for every `c < √2`, a bound
 `SAT ∉ TISP(n ^ c, n ^ d)` with some `d > 0`. These last bounds are a step towards the theorem of
 [Lipton and Viglas][LiptonViglas1999], not that theorem: its machines have random access, and the
-machines here are multitape machines.
+machines here are multitape machines. Theorem 5.13 is stated for Turing machines; that it also holds
+for machines with random access to their tapes (Remark 5.14 there) is not proved here.
 
 The argument is that for nondeterministic linear time
 (`Cslib.Complexity.not_NTIME_linear_subset_TISP`), with the quasi-linear Cook–Levin reduction in
@@ -44,12 +45,12 @@ a bit of the code is computed from the instance and its position.
 ## Main results
 
 * `Cslib.Complexity.not_SAT_mem_TISP`, `Cslib.Complexity.not_ThreeSAT_mem_TISP`.
-* `Cslib.Complexity.exists_not_SAT_mem_TISP_rpow`,
-  `Cslib.Complexity.exists_not_ThreeSAT_mem_TISP_rpow`.
+* `Cslib.Complexity.exists_not_SAT_mem_TISP_rpow`.
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft
+  2007-01-08][AroraBarak07]
 * [R. J. Lipton, A. Viglas, *On the complexity of SAT*][LiptonViglas1999]
 * [D. van Melkebeek, *A Survey of Lower Bounds for Satisfiability and Related Problems*]
   [VanMelkebeek2007]
@@ -845,7 +846,7 @@ public theorem not_ThreeSAT_mem_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq
   not_mem_TISP_of_threeCNF (L := ThreeSAT) (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) hq hqp hgap
     ht hs
 
-/-- **Time–space lower bound for `SAT`** ([Arora and Barak, Theorem 5.13][AroraBarak09], for all
+/-- **Time–space lower bound for `SAT`** ([Arora and Barak, Theorem 5.13][AroraBarak07], for all
 rational exponents with `p ^ 2 + 2 * p * r < 2 * q ^ 2`): for positive `q ≤ p`, `SAT` is not decided
 by a deterministic multitape machine in time `O(n ^ (p / q))` and work space `O(n ^ (r / q))`,
 where `n` is the length of the code of the formula. -/
@@ -853,15 +854,6 @@ public theorem not_SAT_mem_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 
     (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2) (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p)
     (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) : SAT ∉ TISP encCNF t s :=
   not_mem_TISP_of_threeCNF (fun _ _ => mem_SAT) hq hqp hgap ht hs
-
-/-- A step towards the theorem of [Lipton and Viglas][LiptonViglas1999], not that theorem, whose
-machines have random access: for every real `c < √2` there is `d > 0` such that `ThreeSAT` is not
-decided by a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`. -/
-public theorem exists_not_ThreeSAT_mem_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
-    ∃ d : ℝ, 0 < d ∧
-      ThreeSAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
-  obtain ⟨p, q, hq, hqp, hgap, ht, hs⟩ := exists_nat_exponents_of_lt_sqrt_two hc
-  exact ⟨1 / q, by positivity, not_ThreeSAT_mem_TISP hq hqp hgap ht hs⟩
 
 /-- A step towards the theorem of [Lipton and Viglas][LiptonViglas1999], not that theorem, whose
 machines have random access: for every real `c < √2` there is `d > 0` such that `SAT` is not decided
