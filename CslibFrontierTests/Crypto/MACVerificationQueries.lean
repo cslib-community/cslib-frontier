@@ -212,6 +212,27 @@ theorem eval_sufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
     cases b <;> simp
   rw [hcongr, PMF.bind_const]
 
+/-- The same accepted verification earns no win with message freshness. -/
+theorem eval_eufCmaVqGame_twoTagMAC_flipSignedTagVqForger (n : ℕ) :
+    (twoTagMAC.eufCmaVqGame flipSignedTagVqForger n).eval = PMF.pure false := by
+  simp only [MACScheme.eufCmaVqGame, vqForgeExperimentWithFreshness,
+    ProbOracleComp.eval_runState, VqForger.toTyped, flipSignedTagVqForger, twoTagMAC, pmf_norm]
+  simp [OracleComp.interpret_bind, OracleComp.interpret_map,
+    ProbOracleComp.interpret_query, vqOracleWithFreshness, Signer.restrict, Signer.ofSign,
+    freshMessage, encProd_apply, encBits_apply, runWith_norm, pmf_norm]
+
+/-- A fresh-message verification credits a valid tag and rejects an invalid tag. -/
+theorem eval_eufCmaVqGame_twoTagMAC_freshMessage :
+    let check (tag : List Bool) : VqForger := fun _ _ => do
+      let _ ← ProbOracleComp.query (true, encProd encBits encBits ([false], tag))
+      return ()
+    (twoTagMAC.eufCmaVqGame (check [true]) 1).eval = PMF.pure true ∧
+      (twoTagMAC.eufCmaVqGame (check []) 1).eval = PMF.pure false := by
+  simp only [MACScheme.eufCmaVqGame, vqForgeExperimentWithFreshness,
+    ProbOracleComp.eval_runState, VqForger.toTyped, twoTagMAC, pmf_norm]
+  simp [ProbOracleComp.interpret_query,
+    vqOracleWithFreshness, freshMessage, encProd_apply, encBits_apply, runWith_norm, pmf_norm]
+
 theorem not_sufCmaVq_twoTagMAC : ¬ twoTagMAC.SUFCMAVq := by
   intro hsec
   have hneg := hsec.negligible flipSignedTagVqForger isOraclePPT_flipSignedTagVqForger
