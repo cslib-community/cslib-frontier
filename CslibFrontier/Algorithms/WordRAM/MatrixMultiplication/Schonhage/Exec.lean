@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Controller
-import Mathlib.Tactic.Ring
 
+import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Copy
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 

@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -323,9 +324,8 @@ private theorem schnorrHonestTranscript_eq_bind_uniform (d : F.Desc) (α : ZMod 
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun z =>
           (F.encode d (z • F.generator d - (ofBits c : ZMod (F.order d)) • (α • F.generator d)),
             c, z.val.bits) := by
-  simp only [schnorrHonestTranscript, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun c => ?_)
+  simp only [schnorrHonestTranscript, pmf_norm]
+  pmf_swap with c
   conv_lhs =>
     rw [← PMF.uniformOfFintype_map_sub_right ((ofBits c : ZMod (F.order d)) * α)]
   rw [PMF.bind_map, ← PMF.bind_pure_comp]

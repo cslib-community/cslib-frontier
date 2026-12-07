@@ -21,6 +21,7 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 ## Main definitions
 
 * `Cslib.BinaryField.powerMulTable`: the power-basis multiplication table for a supplied modulus.
+* `Cslib.BinaryField.modulusBasis`: the ordered power basis for a supplied monic binary modulus.
 * `Cslib.BinaryField.fieldTable`: the multiplication table in degree `w`.
 * `Cslib.BinaryField.powerWord`: coordinate powering by repeated multiplication against a table.
 * `Cslib.BinaryField.exactOrder`: test a proposed positive multiplicative order from coordinates.
@@ -28,6 +29,8 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 
 ## Main results
 
+* `Cslib.BinaryField.fieldOfBits_modulusBasis`: decoding uses the modulus-degree prefix.
+* `Cslib.BinaryField.isMulTable_modulusBasis`: the computed table multiplies in this basis.
 * `Cslib.BinaryField.isMulTable_powerMulTable`: correctness for any power basis and monic modulus
   vanishing at its generator.
 * `Cslib.BinaryField.isMulTable_fieldTable`: correctness of the table for every nonzero degree.
@@ -153,6 +156,46 @@ theorem fieldOfBits_eq_aeval_of_powers {A : Type*} [CommSemiring A] [Algebra (ZM
     fieldOfBits b a = aeval α (polyOfBits a) := by
   simp only [fieldOfBits, ofBits, aeval_polyOfBits, ha, Finset.sum_range, hb]
 
+/-- Power-basis decoding evaluates the fixed-width view of an arbitrary coefficient word. -/
+theorem fieldOfBits_eq_aeval_listRow_of_powers {A : Type*}
+    [CommSemiring A] [Algebra (ZMod 2) A] {n : ℕ}
+    (α : A) (b : Module.Basis (Fin n) (ZMod 2) A) (hb : ∀ i, b i = α ^ i.val)
+    (word : List Bool) :
+    fieldOfBits b word = aeval α (polyOfBits (listRow n 0 word)) := by
+  rw [← fieldOfBits_eq_aeval_of_powers _ _ hb (length_listRow _ _ _), listRow_zero,
+    fieldOfBits_ofFn_eq_basisEquivBits_symm, basisEquivBits_symm_apply]
+  rfl
+
+/-- The power basis for the quotient by the binary modulus with lower coefficients `l`
+and leading coefficient one. -/
+noncomputable def modulusBasis (l : List Bool) :
+    Module.Basis (Fin l.length) (ZMod 2) (AdjoinRoot (polyOfBits (l ++ [true]))) :=
+  (AdjoinRoot.powerBasis' (monic_of_ne_zero (polyOfBits_ne_zero_of_mem (by simp)))).basis.reindex
+    (finCongr (natDegree_polyOfBits_append_true l))
+
+/-- Basis vector `i` is the `i`-th power of the quotient generator. -/
+theorem modulusBasis_apply (l : List Bool) (i : Fin l.length) :
+    modulusBasis l i = AdjoinRoot.root (polyOfBits (l ++ [true])) ^ i.val := by
+  rw [modulusBasis, Module.Basis.reindex_apply, PowerBasis.basis_eq_pow]
+  rfl
+
+/-- Decoding a word takes the modulus-degree prefix and evaluates it in the quotient.
+Missing coefficients are zero. -/
+theorem fieldOfBits_modulusBasis (l word : List Bool) :
+    fieldOfBits (modulusBasis l) word =
+      AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits (word.take l.length)) := by
+  rw [fieldOfBits_eq_aeval_listRow_of_powers _ _ (modulusBasis_apply l), AdjoinRoot.aeval_eq]
+  simp only [listRow, Nat.zero_mul, List.drop_zero, List.take_append, List.take_replicate,
+    polyOfBits_append, polyOfBits_replicate_false, mul_zero, add_zero]
+
+/-- The executable table multiplies in the supplied modulus's basis when the modulus is
+irreducible. -/
+theorem isMulTable_modulusBasis (l : List Bool)
+    [Fact (Irreducible (polyOfBits (l ++ [true])))] :
+    IsMulTable (modulusBasis l) (powerMulTable (l ++ [true])) :=
+  isMulTable_powerMulTable rfl _ (by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]) _
+    (modulusBasis_apply l)
+
 /-- A power in coordinates, starting at the unit and multiplying `i` times by `x`. -/
 def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
   (fun z => fieldMul tab z x)^[i] [true]
@@ -211,19 +254,11 @@ private theorem exactOrder_root_iff {l : List Bool}
       orderOf (AdjoinRoot.root (polyOfBits (l ++ [true]))) = d := by
   let p := polyOfBits (l ++ [true])
   let : Fact (Irreducible p) := ⟨hirr⟩
-  have hp : p.Monic := monic_of_ne_zero hirr.ne_zero
   have hdeg : p.natDegree = l.length := natDegree_polyOfBits_append_true l
-  let b := (AdjoinRoot.powerBasis' hp).basis.reindex (finCongr hdeg)
-  let α := AdjoinRoot.root p
-  have hb (i : Fin l.length) : b i = α ^ i.val := by
-    rw [Module.Basis.reindex_apply, (AdjoinRoot.powerBasis' hp).basis_eq_pow]
-    rfl
   have hl : 0 < l.length := hdeg ▸ hirr.natDegree_pos
-  have hz : aeval α p = 0 := by rw [AdjoinRoot.aeval_eq, AdjoinRoot.mk_self]
-  have htab := isMulTable_powerMulTable rfl α hz b hb
-  rw [exactOrder_iff htab (fieldOfBits_one_of_powers hl α b hb) hd,
-    fieldOfBits_eq_aeval_of_powers α b hb (length_modBits l _), AdjoinRoot.aeval_eq,
-    mk_polyOfBits_modBits]
+  rw [exactOrder_iff (isMulTable_modulusBasis l)
+    (fieldOfBits_one_of_powers hl _ _ (modulusBasis_apply l)) hd, fieldOfBits_modulusBasis,
+    List.take_of_length_le (length_modBits l _).le, mk_polyOfBits_modBits]
   rw [show polyOfBits [false, true] = X from (polyOfBits_bits 2).trans polyOfCode_two,
     AdjoinRoot.mk_X]
 

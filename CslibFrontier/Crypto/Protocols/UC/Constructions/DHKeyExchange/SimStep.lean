@@ -157,7 +157,9 @@ def optQueryBackdoor (F : DecodablePrimeOrderGroupFamily)
         ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
           ((), (dhIdealNetPort F descDecoder).query (.inr b)))) := by rfl
 
-private theorem dhFlushBackdoor_eq_slots (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+/-- Backdoor query list emitted by `dhFlushBackdoor` equals the concatenated slot option lists of
+`dhFlushSlots`. -/
+theorem dhFlushBackdoor_eq_slots (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
     (d : F.Desc) (e : DhExps) (auth : DuplexState) :
     let slots := dhFlushSlots F C d e auth
     dhFlushBackdoor F C d e auth = slots.1.toList ++ slots.2.toList := by

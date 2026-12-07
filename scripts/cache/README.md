@@ -272,10 +272,10 @@ next push to `main` saves a missing packages entry again.
 differ from `main`'s, so it would need its own packages entry and snapshot, about 7.6 GB next to
 `main`'s 7.6 GB and the other entries (measured December 6, 2026: 5.3 GiB and 2.3 GiB for the two
 `.lake` entries of `main`, 10.3 GB in all against the 10 GB limit), and GitHub would evict entries
-that `main`'s jobs are reading. Builds there start from the Mathlib cache and whatever the remote
-cache still matches, and a pull request into the branch (and no other) is not held by the
-cold-cache gate, which waits for a snapshot that only `main` saves. The daily run on the branch uses the standard
-runner.
+that `main`'s jobs are reading. Builds there start from the Mathlib cache and the
+[bump bucket](#the-bumpnext-bucket), and a pull request into the branch (and no other) is not
+held by the cold-cache gate, which waits for a snapshot that only `main` saves. The daily run on
+the branch uses the standard runner.
 
 Every job restores the packages, then the build snapshot, then its handoff, which replaces that
 build. The repository variable `SPLIT_LAKE_RESTORE` (`pr` for pull requests, `all` for pull
@@ -537,6 +537,82 @@ Lake can reuse its immutable artifact cache, but expect dependency downloads and
 independent package checkouts, and compilation when outputs are unavailable. This option cannot
 be combined with `--copy-cslib` or `--copy-packages`.
 
+## The bump/next bucket
+
+`bump/next` (policy/build-and-files.md, "The bump/next branch") is `main` on the next pins, so
+nothing `main` has published matches its modules after a Mathlib or toolchain change, and the
+Actions cache has no room for a second snapshot. Its outputs go to a second bucket,
+`gs://complexitylib-bump-cache` in the same Google Cloud project, with the layout of the main
+bucket (`a0/…` archives, `r0/…/<commit>.jsonl` mappings). Lean CI does nothing with it until the
+repository variable `BUMP_CACHE_BUCKET` is set.
+
+| Who | Does what | How |
+| --- | --- | --- |
+| The daily manual run of Lean CI on `bump/next` | writes | After every check has passed, the build job stages its outputs as `main` does; the separate job `publish-bump-cache` verifies that staged publication and uploads it. It is the only job of the workflow that requests the writer identity. |
+| A run on `bump/next`, or a pull request into it | reads | The remote-cache step asks the bump bucket before the configured origins (`COMPLEXITYLIB_CACHE_EXTRA_URLS`), for ancestors of the checkout as usual: earlier heads of `bump/next` are ancestors. |
+| The first builds of `main` on new pins | read | See below. |
+| Everything else (pull requests into `main`, merge groups, local checkouts) | nothing | They neither read nor write it. |
+
+**`main` after a bump.** The commit that lands a bump is a new revision, so no ancestor of it has
+outputs on the new pins at any origin, and the first build of `main` compiles the library from
+scratch. The step *Restore build outputs published by bump/next* runs in a push build of `main`
+only when no build snapshot matched its pins and no merge-group handoff was installed. It fetches
+the five newest first-parent commits of `bump/next`, keeps those whose `lean-toolchain` and
+`lake-manifest.json` are byte-identical to the checkout's (a commit that cannot be read is
+dropped), and asks the bump bucket, and no other origin, for their mappings, newest first
+(`restore.py --origin … --from-branch bump/next --missing`). The mapping passes the same checks
+as any other before Lake sees it, only outputs that `.lake` lacks are downloaded, and Lake reuses
+one only where a module's input hash matches: modules whose source or imports differ between
+`bump/next` and `main` are compiled. `main` publishes its own results to the main origins as
+before, so the bump bucket is read by at most the first builds after each bump, until `main` has
+saved a snapshot.
+
+Set the repository variable `DISABLE_BUMP_CACHE_ON_MAIN` to `1` or `true` to skip the step
+without a commit. The switch stops later builds of `main` from asking the bump bucket, and that
+is all it does. Outputs that an earlier successful build of `main` reused from the bucket are by
+then part of that build's `.lake/build` snapshot in the Actions cache, of its merge-queue
+successors' handoffs, and of what it published to the main GCS bucket and to MIT, under `main`'s
+own revision; later builds, pull requests and local checkouts load them from there like any
+other output of `main`. The switch does not recall them. If outputs from `bump/next` are
+suspected, follow the [recovery procedure](../../tools/cache-origin/SECURITY.md#if-a-publisher-origin-or-restored-output-is-compromised),
+which covers the bump bucket, its writer and the runs that read it.
+
+A miss, a closed bucket (HTTP 403), a malformed mapping, a branch that cannot be fetched or a
+timeout whose processes were confirmed stopped costs time and nothing else: the build compiles
+what is missing. The one exception is the script's exit status 125, which says that it could
+not confirm that its downloader stopped; the next step then fails the job, as after the ancestor
+handoff, so that no build starts beside a cache writer that may still be running. When `bump/next` is on other pins the step makes no request. This is the rule
+that the incident of November 17, 2026 taught, applied more strictly: outputs built on other
+pins match nothing, so they are never downloaded.
+
+Tests and results files are not `module` files, and their input hashes cover more of each
+dependency's outputs. A run that compiles its dependencies itself, as every run on `bump/next`
+and the first build of `main` do (neither has a packages entry in the Actions cache), may
+therefore find the published test outputs stale and compile those; the library's modules are
+unaffected ([#9983](https://github.com/cslib-community/cslib-frontier/issues/9983)). How much
+of a published set the first build of `main` reuses has not been measured.
+
+**Writer.** `bump-cache-writer` can create and read objects in the bump bucket and nothing else.
+Its Workload Identity pool, `github-bump`, is separate from the main writer's pool `github`: the
+main writer admits every identity of its pool that carries this repository's id, so a second
+provider in that pool would have let `bump/next` impersonate it. The provider `bump-next` admits
+only tokens of this repository with ref `refs/heads/bump/next` and event `workflow_dispatch`,
+which is how `scripts/bump_next.py` and a maintainer start Lean CI on the branch. The provider
+checks those three claims and nothing else: it does not identify a job or a workflow file. In
+Lean CI, `publish-bump-cache` is the only job that asks for the identity, because it is the only
+one granted `id-token: write`; but a manual run uses the workflow files of the branch it runs on,
+so any workflow on `bump/next` that granted a job that permission would be admitted too. Whoever
+can push to `bump/next` therefore controls what is published; that is why pushes there are
+restricted (see the trust section).
+
+**Limits.** The bucket has its own egress alert (10 GB per hour by default), notification channel,
+Pub/Sub topic and kill switch, which remove public read from the bump bucket only. A second kill
+switch for the bump bucket listens on the main topic, so reaching the project's budget, or the
+main bucket's alert, closes the bump bucket too. Nothing that happens to the bump bucket closes
+the main one, with one exception that the shared project makes unavoidable: its cost counts
+towards the project's single budget, and reaching that budget closes both. Mappings expire after
+30 days; a maintainer may empty the bucket whenever no bump is in progress.
+
 ## Trust and privacy
 
 Downloaded `.olean` files are trusted by Lean: imported modules are not re-checked by the
@@ -553,6 +629,25 @@ but have different publication credentials and operators:
   job step. MIT fallback also trusts that credential and the MIT origin operator, as described
   in the migration section below.
   Lake checks every downloaded artifact against the hash recorded in its mapping.
+
+The bump bucket widens this in one place. Outputs there are built by Lean CI on `bump/next`,
+whose head is not `main`, and the first builds of `main` on new pins import them
+([The bump/next bucket](#the-bumpnext-bucket)). An output is reused only for an identical input
+hash, so unreviewed source cannot enter `main` through it. But Lean code runs at build time, and
+a manual run uses the branch's own workflow file, so whoever can change `bump/next` could make
+its CI publish forged outputs for genuine input hashes, and `main` would import them unchecked.
+The bump bucket is therefore as trustworthy as the control over what reaches `bump/next`:
+the daily job and accounts with the admin or maintain role, which push to it or merge pull
+requests they have read (policy/build-and-files.md, "The bump/next branch"), enforced by the
+`bump/*` ruleset. Its writer's provider admits `workflow_dispatch` runs of this repository on
+`refs/heads/bump/next`, whichever job or workflow file of that branch asks, and the writer
+cannot write to the main bucket. Pull requests into `main`, merge groups and local checkouts
+never ask the bump bucket, but they are not isolated from it: once a build of `main` has reused
+its outputs, `main` saves them in its snapshot and publishes them to the main GCS bucket and to
+MIT as its own, and every reader of those gets them. `DISABLE_BUMP_CACHE_ON_MAIN` stops further
+lookups without a commit and recalls nothing; the
+[recovery procedure](../../tools/cache-origin/SECURITY.md#if-a-publisher-origin-or-restored-output-is-compromised)
+treats a compromise of `bump/next`, its runs or its bucket as a compromise of every origin.
 
 Merge-gating CI also reuses these outputs. Lean CI on pull requests, merge-queue groups and
 `main` pushes restores modules that earlier `main` runs uploaded instead of compiling them, so a
@@ -753,6 +848,32 @@ creates, in order (each step can be rerun alone, e.g. `setup-gcs.sh alert`):
 | `variables` | prints the `gh variable set` commands for the three repository variables |
 
 CI skips the upload until the repository variable `LAKE_CACHE_BUCKET` is set.
+
+**Bump bucket setup.** `PROJECT=<id> PROFILE=bump ALERT_EMAIL=<address> scripts/cache/setup-gcs.sh`
+runs in the existing project and leaves the main bucket, its writer, its identity pool and its
+alert untouched ([The bump/next bucket](#the-bumpnext-bucket)). The target is named by
+`BUMP_BUCKET` (default `complexitylib-bump-cache`), never by `BUCKET`, which in this profile
+still names the main bucket. The script stops when the two names are equal. Beyond that it
+changes the target in only two cases: the bucket existed, its IAM policy was read in full and
+the main writer has no access to it; or this run created it. A lookup that fails proves neither,
+so the `bucket` step then has to create the bucket, and a creation that fails (the bucket
+exists after all) ends the run before any update or grant. The `writer` and `killswitch` steps
+run alone make the same check:
+
+| Step | Creates |
+| --- | --- |
+| `bucket` | `gs://complexitylib-bump-cache`, as the main bucket but with mappings expiring after 30 days |
+| `writer` | the identity pool `github-bump`, its provider `bump-next` (this repository, `refs/heads/bump/next`, `workflow_dispatch`) and the `bump-cache-writer` service account (create + read on the bump bucket only) |
+| `killswitch` | the topic `bump-cache-limits`, a function that removes public read from the bump bucket on a message there, and a second one that does so on the main topic (budget reached, or the main alert) |
+| `alert` | an alert on more than 10 GB sent per hour from the bump bucket, to its own kill switch and `ALERT_EMAIL` |
+| `variables` | prints the `gh variable set` commands for `BUMP_CACHE_BUCKET`, `BUMP_CACHE_SERVICE_ACCOUNT` and `BUMP_CACHE_WIF_PROVIDER` |
+
+Run the main profile's `budget` step first if the topic `lake-cache-limits` does not exist. After
+the bump bucket's kill switch fires, check its egress graph and function log, then restore public
+read with the command below on `gs://complexitylib-bump-cache`. To stop further builds of `main`
+asking the bucket, set `DISABLE_BUMP_CACHE_ON_MAIN`; to stop every further read and write, delete
+`BUMP_CACHE_BUCKET`. Neither recalls outputs that `main` has already reused and republished
+([The bump/next bucket](#the-bumpnext-bucket)).
 
 **Costs.** Storage is small: each `main` push uploads only modules whose outputs changed. CI
 downloads only what its restored `.lake` lacks: nothing when the Actions cache is current, about
