@@ -1475,31 +1475,68 @@ theorem two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
   have hsub : Cslib.Pebbling.blackPebblingPrice G sink - 1 ≤ t.rank := by omega
   exact (Nat.pow_le_pow_right (by omega) hsub).trans t.two_pow_rank_le_leafCount
 
-/-- Tree-like Resolution lower bound on Cook's height-`h` pyramid `Π_h`: for `h ≥ 1`, every
+/-- Base-case DPLL leaf lower bound at `h = 0`: every vertex clause is satisfied by `fun _ => true`
+and every sink clause is satisfied by `fun _ => false`, so no single-leaf decision tree can find a
+falsified clause of `pyramidOrPebblingCNF 0`. -/
+private theorem two_le_leafCount_pyramidOrPebblingCNF_zero
+    {t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex 0 × Bool)
+      (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex 0 × Bool))}
+    (ht : t.FindsFalsifiedClause (pyramidOrPebblingCNF 0)) :
+    2 ≤ t.leafCount := by
+  cases t with
+  | leaf c =>
+    obtain ⟨hc_mem, hc_false⟩ := ht (fun _ => false)
+    obtain ⟨_, hc_true⟩ := ht (fun _ => true)
+    simp only [DecisionTree.eval_leaf] at hc_mem hc_false hc_true
+    rcases List.mem_append.mp hc_mem with hc_vert | hc_sink
+    · rcases List.mem_flatMap.mp hc_vert with ⟨v, _, hcv⟩
+      have hlit := (Clause.eval_eq_false_iff (fun _ => true) c).1 hc_true _
+        (mem_vertexOrClauses_pos hcv false)
+      cases hlit
+    · simp only [sinkOrClauses, List.mem_cons, List.not_mem_nil, or_false] at hc_sink
+      rcases hc_sink with rfl | rfl <;>
+        exact Bool.noConfusion ((Clause.eval_eq_false_iff (fun _ => false) _).1 hc_false _
+          List.mem_cons_self)
+  | node _ t₀ t₁ =>
+    have h0 : 1 ≤ t₀.leafCount := Nat.one_le_two_pow.trans t₀.two_pow_rank_le_leafCount
+    have h1 : 1 ≤ t₁.leafCount := Nat.one_le_two_pow.trans t₁.two_pow_rank_le_leafCount
+    simp only [DecisionTree.leafCount]
+    omega
+
+/-- Tree-like Resolution lower bound on Cook's height-`h` pyramid `Π_h`: for every `h : ℕ`, every
 tree-like refutation `d` of `pyramidOrPebblingCNF h` satisfies `2 ^ (h + 2) ≤ d.size + 1`
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004]. -/
-theorem two_pow_le_size_add_one_pyramidOrPebblingCNF {h : ℕ} (hh : 1 ≤ h)
+theorem two_pow_le_size_add_one_pyramidOrPebblingCNF {h : ℕ}
     (d : (pyramidOrPebblingCNF h).Derivation []) :
     2 ^ (h + 2) ≤ d.size + 1 := by
-  have hlb := two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
-    (G := Cslib.Pebbling.pyramid h)
-    (fun u v hadj => (PyramidVertex.mem_preds_iff_adj h u v).2 hadj) d
-  rwa [Cslib.Pebbling.blackPebblingPrice_pyramid_top (by omega)] at hlb
+  cases h with
+  | zero =>
+    have hleaf := two_le_leafCount_pyramidOrPebblingCNF_zero d.findsFalsifiedClause_toDecisionTree
+    have h2 := d.two_mul_leafCount_toDecisionTree
+    omega
+  | succ h' =>
+    have hlb := two_pow_blackPebblingPrice_le_size_add_one_orPebblingCNF
+      (G := Cslib.Pebbling.pyramid (h' + 1))
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) d
+    rwa [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
 
-/-- DPLL search-tree leaf lower bound on Cook's height-`h` pyramid `Π_h`: for `h ≥ 1`, every
+/-- DPLL search-tree leaf lower bound on Cook's height-`h` pyramid `Π_h`: for every `h : ℕ`, every
 decision tree `t` finding a falsified clause of `pyramidOrPebblingCNF h` satisfies
 `2 ^ (h + 1) ≤ t.leafCount` [Cook1974, BenSassonImpagliazzoWigderson2004]. -/
-theorem two_pow_le_leafCount_pyramidOrPebblingCNF {h : ℕ} (hh : 1 ≤ h)
+theorem two_pow_le_leafCount_pyramidOrPebblingCNF {h : ℕ}
     (t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex h × Bool)
       (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex h × Bool)))
     (ht : t.FindsFalsifiedClause (pyramidOrPebblingCNF h)) :
     2 ^ (h + 1) ≤ t.leafCount := by
-  have hlb := two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
-    (G := Cslib.Pebbling.pyramid h)
-    (fun u v hadj => (PyramidVertex.mem_preds_iff_adj h u v).2 hadj) ht
-  rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (by omega)] at hlb
-  have hsub : h + 2 - 1 = h + 1 := by omega
-  rwa [hsub] at hlb
+  cases h with
+  | zero => exact two_le_leafCount_pyramidOrPebblingCNF_zero ht
+  | succ h' =>
+    have hlb := two_pow_blackPebblingPrice_sub_one_le_leafCount_orPebblingCNF
+      (G := Cslib.Pebbling.pyramid (h' + 1))
+      (fun u v hadj => (PyramidVertex.mem_preds_iff_adj (h' + 1) u v).2 hadj) ht
+    rw [Cslib.Pebbling.blackPebblingPrice_pyramid_top (Nat.succ_ne_zero h')] at hlb
+    have hsub : h' + 1 + 2 - 1 = h' + 1 + 1 := by omega
+    rwa [hsub] at hlb
 
 section RelabelTransfers
 
@@ -1710,8 +1747,8 @@ private theorem cnf_separation_relabel_of_equiv {V W : Type*} [DecidableEq V] [D
 /-- Main theorem (Tree-like vs. General Resolution exponential separation via `Peb_{Π_h}[∨₂]`):
 for every height `h : ℕ`, `pyramidOrPebblingCNF h` is an unsatisfiable 4-CNF of exact length
 `2 * h ^ 2 + 3 * h + 3` admitting a linear-size (`≤ 5 * h ^ 2 + 6 * h + 5`), width-`4` general
-Resolution refutation, whereas for every `h ≥ 1`, every tree-like Resolution refutation has size
-at least `2 ^ (h + 2) - 1` and every DPLL search tree has at least `2 ^ (h + 1)` leaves
+Resolution refutation, whereas every tree-like Resolution refutation has size at least
+`2 ^ (h + 2) - 1` and every DPLL search tree has at least `2 ^ (h + 1)` leaves
 [Cook1974, BonetEstebanGalesiJohannsen2000, BenSassonImpagliazzoWigderson2004, Nordstrom2015]. -/
 theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
     ¬ (pyramidOrPebblingCNF h).Satisfiable ∧
@@ -1719,18 +1756,17 @@ theorem pyramid_or_pebbling_tree_vs_general_resolution_separation (h : ℕ) :
     (∀ c ∈ pyramidOrPebblingCNF h, c.width ≤ 4) ∧
     (pyramidOrPebblingCNF h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
     (pyramidOrPebblingCNF h).RefutableInWidth 4 ∧
-    (1 ≤ h →
-      (∀ d : (pyramidOrPebblingCNF h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
-      (∀ t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex h × Bool)
-              (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex h × Bool)),
-        t.FindsFalsifiedClause (pyramidOrPebblingCNF h) → 2 ^ (h + 1) ≤ t.leafCount)) :=
+    (∀ d : (pyramidOrPebblingCNF h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
+    (∀ t : Cslib.DecisionTree (Cslib.Pebbling.PyramidVertex h × Bool)
+            (Cslib.Logic.PL.Clause (Cslib.Pebbling.PyramidVertex h × Bool)),
+      t.FindsFalsifiedClause (pyramidOrPebblingCNF h) → 2 ^ (h + 1) ≤ t.leafCount) :=
   ⟨not_satisfiable_pyramidOrPebblingCNF h,
     pyramidOrPebblingCNF_length h,
     fun _ hc => width_le_four_pyramidOrPebblingCNF h hc,
     refutableInSize_pyramidOrPebblingCNF h,
     refutableInWidth_pyramidOrPebblingCNF h,
-    fun hh => ⟨two_pow_le_size_add_one_pyramidOrPebblingCNF hh,
-      two_pow_le_leafCount_pyramidOrPebblingCNF hh⟩⟩
+    two_pow_le_size_add_one_pyramidOrPebblingCNF,
+    two_pow_le_leafCount_pyramidOrPebblingCNF⟩
 
 /-- Unconditional `Fin ((h + 1) * (h + 2))`-indexed separation theorem for
 `pyramidOrPebblingCNFFin h`
@@ -1741,28 +1777,13 @@ theorem pyramidOrPebblingCNFFin_separation (h : ℕ) :
     (∀ c ∈ pyramidOrPebblingCNFFin h, c.width ≤ 4) ∧
     (pyramidOrPebblingCNFFin h).RefutableInSize (5 * h ^ 2 + 6 * h + 5) ∧
     (pyramidOrPebblingCNFFin h).RefutableInWidth 4 ∧
-    (1 ≤ h →
-      (∀ d : (pyramidOrPebblingCNFFin h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
-      (∀ t : DecisionTree (Fin ((h + 1) * (h + 2))) (Clause (Fin ((h + 1) * (h + 2)))),
-        t.FindsFalsifiedClause (pyramidOrPebblingCNFFin h) → 2 ^ (h + 1) ≤ t.leafCount)) := by
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, hlb⟩ :=
+    (∀ d : (pyramidOrPebblingCNFFin h).Derivation [], 2 ^ (h + 2) ≤ d.size + 1) ∧
+    (∀ t : DecisionTree (Fin ((h + 1) * (h + 2))) (Clause (Fin ((h + 1) * (h + 2)))),
+      t.FindsFalsifiedClause (pyramidOrPebblingCNFFin h) → 2 ^ (h + 1) ≤ t.leafCount) := by
+  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ :=
     pyramid_or_pebbling_tree_vs_general_resolution_separation h
-  obtain ⟨hunsatF, hlenF, hwidF, hsizeF, hrwidF, htreeF, hdpllF⟩ :=
-    cnf_separation_relabel_of_equiv (pyramidOrVarEquiv h)
-      (B_tree := if 1 ≤ h then 2 ^ (h + 2) else 0)
-      (B_dpll := if 1 ≤ h then 2 ^ (h + 1) else 0)
-      hunsat hlen hwid hsize hrwid
-      (fun d => by
-        split_ifs with hh
-        · exact (hlb hh).1 d
-        · exact Nat.zero_le _)
-      (fun t ht => by
-        split_ifs with hh
-        · exact (hlb hh).2 t ht
-        · exact Nat.zero_le _)
-  refine ⟨hunsatF, hlenF, hwidF, hsizeF, hrwidF, fun hh => ?_⟩
-  simp only [hh, ↓reduceIte] at htreeF hdpllF
-  exact ⟨htreeF, hdpllF⟩
+  exact cnf_separation_relabel_of_equiv (pyramidOrVarEquiv h)
+    hunsat hlen hwid hsize hrwid htree hdpll
 
 /-- Unconditional asymptotic superpolynomial separation on `Fin ((h + 1) * (h + 2))`:
 for every polynomial `C * N ^ k`, all sufficiently large pyramids yield unsatisfiable 4-CNFs on
@@ -1785,9 +1806,7 @@ theorem pyramidOrPebblingCNFFin_superpolynomial_separation (k C : ℕ) :
   rcases exists_superpoly_pyramid_threshold k C with ⟨h₀, hh₀, hdom⟩
   refine ⟨h₀, hh₀, ?_⟩
   intro h hh
-  have hh1 : 1 ≤ h := le_trans hh₀ hh
-  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, hlb⟩ := pyramidOrPebblingCNFFin_separation h
-  obtain ⟨htree, hdpll⟩ := hlb hh1
+  obtain ⟨hunsat, hlen, hwid, hsize, hrwid, htree, hdpll⟩ := pyramidOrPebblingCNFFin_separation h
   have hgt := hdom h hh
   refine ⟨hunsat, ?_, hwid, ?_, hrwid, ?_, ?_⟩
   · rw [hlen]
