@@ -10,9 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.XorFormula
 public import CslibFrontier.Computability.Kolmogorov.MKtP
 import CslibFrontier.Computability.Kolmogorov.Incompressibility
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
-# `Gap-MKtP` in a local Formula-XOR class
+# `Gap-MKtP` and `MKtP` in local Formula-XOR classes
 
 This module proves the \[OPS19\] Gap-MKtP bullet of
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 63]: for every `β > 0` and every
@@ -39,12 +40,21 @@ Compared with the source:
 
 Source locator: ECCC TR19-168, Appendix A.2, Proposition 63, fifth bullet (p. 52).
 
+It also proves the upper half of the source's locality barrier for its first magnification
+frontier, [ChenHiraharaOliveiraPichRajgopalSanthanam2020, Proposition 39 (A1O), p. 70:26] (ITCS
+2020 numbering): `MKtP[n ^ c, 2 n ^ c]`, with `N = 2 ^ n`, has AND-O-XOR circuits of size
+`N ^ 1.01` whose oracle gates have fan-in `poly(n)`. `localAndXorClass_MKtPAt` is stronger: it
+decides the language `Kt ≤ s` itself, so that no gap is needed, for every `s N = N ^ o(1)`, with
+`N ^ (1 + o(1))` leaves.
+
 ## Main results
 
 * `Cslib.Kolmogorov.localXorFormulaClass_gapMKtP`: `Gap-MKtP[s₁, s₂]` is in
   `[N, s₁ N + 6 size N + 6, 1]–Formula-XOR[N (s₁ N + 6 size N + 6) + 1]`.
 * `Cslib.Kolmogorov.localXorFormulaClass_gapMKtP_linear`: it is in
   `[N, 7 s₁ N + 12, 1]–Formula-XOR[N (7 s₁ N + 12) + 1]`.
+* `Cslib.Kolmogorov.localAndXorClass_MKtPAt`: if `s N = N ^ o(1)`, the language `Kt ≤ s` has
+  AND-O-XOR circuits with oracle gates of fan-in `s N + 6 size N + 6` and `N ^ (1 + o(1))` leaves.
 
 ## References
 
@@ -58,7 +68,7 @@ public section
 
 namespace Cslib.Kolmogorov
 
-open Circuits.Boolean DescriptionMethod
+open Filter Circuits.Boolean DescriptionMethod
 
 /-- At most `2 ^ (k + 1)` words of length `N` have `Kt` at most `k`. -/
 private theorem ncard_setOf_levinKt_ofFn_le (N k : ℕ) :
@@ -134,5 +144,44 @@ theorem localXorFormulaClass_gapMKtP_linear {s₁ s₂ : ℕ → ℕ} (hs : ∀ 
     · have := (clog_two_length_le_levinKt (List.ofFn x)).trans ((ofFn_mem_yesSet_iff s₁ x).1 hx)
       rwa [List.length_ofFn, ENat.natCast_le_natCast] at this
     · rfl
+
+/-- **Proposition 39 (A1O)**
+[ChenHiraharaOliveiraPichRajgopalSanthanam2020, Section 5.1.1, p. 70:26]. If `s N = N ^ o(1)`,
+then the language of strings with `Kt` at most `s` is in the local AND-O-XOR class with, at input
+length `N`,
+- at most `N / 2 + 1` oracle gates, the fan-in of the output conjunction,
+- each of fan-in at most `s N + 6 size N + 6`, which is `poly(log N)` when `s` is,
+- at most one oracle gate on any path,
+- at most `S N = N ^ (1 + o(1))` leaves, parities and constants.
+
+The source states this for the promise problem `MKtP[n ^ c, 2 n ^ c]` with `N = 2 ^ n`, with
+`N ^ 1.01` gates: take `s N = (log₂ N) ^ c` and shrink the sets of yes- and no-instances
+(`OracleModel.LocalClass.anti`). Each parity gate is a leaf of the formula, so the gates of the
+circuit (parities, oracle gates and the conjunction) are at most the leaves plus the oracle gates
+plus one. The arguments of an oracle gate are parities and constants. One oracle language serves
+all lengths, and no bound on its complexity is claimed. -/
+theorem localAndXorClass_MKtPAt {s : ℕ → ℕ}
+    (hs : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (s N : ℝ) ≤ (N : ℝ) ^ ε) :
+    ∃ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (S N : ℝ) ≤ (N : ℝ) ^ (1 + ε)) ∧
+      LocalAndXorClass (fun N => N / 2 + 1) (fun N => s N + 6 * Nat.size N + 6) (fun _ => 1) S
+        (MKtPAt s) (MKtPAt s)ᶜ := by
+  have hk : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, ((s N + 1 : ℕ) : ℝ) ≤ (N : ℝ) ^ ε := by
+    intro ε hε
+    filter_upwards [hs _ (half_pos hε), eventually_gt_atTop 0,
+      ((tendsto_rpow_atTop (half_pos hε)).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop 2]
+      with N hsN hN h2
+    have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
+      rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
+    rw [Function.comp_apply] at h2
+    push_cast
+    rw [hsplit]
+    nlinarith
+  refine ⟨_, (eventually_andXor_bounds hk).2, ?_⟩
+  refine (localAndXorClass_of_ncard_le (Yes := MKtPAt s) (No := (MKtPAt s)ᶜ)
+    (k := fun N => s N + 1) disjoint_compl_right fun N => ?_).mono le_rfl
+      (fun N => (by omega : s N + 1 + 6 * Nat.size N + 5 ≤ s N + 6 * Nat.size N + 6)) le_rfl le_rfl
+  refine le_of_eq_of_le (congrArg Set.ncard (Set.ext fun x => ?_))
+    (ncard_setOf_levinKt_ofFn_le N (s N))
+  exact GapMKtP.mem_yesSet_iff.symm.trans (ofFn_mem_yesSet_iff s x)
 
 end Cslib.Kolmogorov

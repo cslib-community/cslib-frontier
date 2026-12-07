@@ -694,36 +694,21 @@ private theorem card_upLeft_hit_le {X : Finset (α × β)} {I : Finset (Rect α 
     let QL := (S.image Rect.top).filter fun q => q.1 < r.1 ∧ r.2 < q.2
     S.card ≤ QR.card + QL.card + 6 := by
   intro S QR QL
+  let I' : Finset (Rect αᵒᵈ β) := I
   let r' : αᵒᵈ × β := r
-  let S' : Finset (Rect αᵒᵈ β) :=
-    (I : Finset (Rect αᵒᵈ β)).filter fun R => R.Contains r' ∧ R.bot.1 < R.top.1
-  let PL' : Finset (αᵒᵈ × β) := (S'.image Rect.bot).filter fun p => p.1 < r'.1 ∧ p.2 < r'.2
-  let PR' : Finset (αᵒᵈ × β) := (S'.image Rect.top).filter fun q => r'.1 < q.1 ∧ r'.2 < q.2
-  have hdual : S'.card ≤ PL'.card + PR'.card + 6 := card_upRight_hit_le (α := αᵒᵈ) hI.dualX hr
-  have hS_mem : ∀ R : Rect α β, (R : Rect αᵒᵈ β) ∈ S' ↔ R ∈ S := fun R =>
-    ⟨fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
-      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mp h2, h3⟩,
-     fun h => let ⟨h1, h2, h3⟩ := Finset.mem_filter.mp h
-      Finset.mem_filter.mpr ⟨h1, (Rect.contains_dualX (α := α) R r).mpr h2, h3⟩⟩
-  have hSc : S'.card = S.card := Finset.card_nbij (fun R : Rect αᵒᵈ β => (R : Rect α β))
-    (fun R h => (hS_mem R).mp h) (fun _ _ _ _ h => h) (fun R h => ⟨R, (hS_mem R).mpr h, rfl⟩)
-  have hproj : ∀ (f : Rect α β → α × β) (f' : Rect αᵒᵈ β → αᵒᵈ × β)
-      (_ : ∀ R : Rect α β, (f' R : α × β) = f R) (P : α × β → Prop) (P' : αᵒᵈ × β → Prop)
-      [DecidablePred P] [DecidablePred P'] (_ : ∀ p : α × β, P' p ↔ P p),
-      ((S'.image f').filter P').card = ((S.image f).filter P).card :=
-    fun f f' hf P P' _ _ hP => Finset.card_nbij (fun p : αᵒᵈ × β => (p : α × β))
-      (fun p h => by
-        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
-        exact Finset.mem_filter.mpr
-          ⟨(hf R).symm ▸ Finset.mem_image_of_mem f ((hS_mem R).mp hRS), (hP _).mp h1⟩)
-      (fun _ _ _ _ h => h)
-      (fun p h => by
-        obtain ⟨hp, h1⟩ := Finset.mem_filter.mp h; obtain ⟨R, hRS, rfl⟩ := Finset.mem_image.mp hp
-        exact ⟨f' R, Finset.mem_filter.mpr
-          ⟨Finset.mem_image_of_mem f' ((hS_mem R).mpr hRS), (hP _).mpr ((hf R).symm ▸ h1)⟩, hf R⟩)
-  have hQR : PL'.card = QR.card := hproj Rect.bot Rect.bot (fun _ => rfl) _ _ fun _ => Iff.rfl
-  have hQL : PR'.card = QL.card := hproj Rect.top Rect.top (fun _ => rfl) _ _ fun _ => Iff.rfl
-  omega
+  let S' : Finset (Rect αᵒᵈ β) := S
+  let QR' : Finset (αᵒᵈ × β) := QR
+  let QL' : Finset (αᵒᵈ × β) := QL
+  have hdual := card_upRight_hit_le (α := αᵒᵈ) (I := I') (r := r') hI.dualX hr
+  dsimp only at hdual
+  have hS : (I'.filter fun R => R.Contains r' ∧ R.bot.1 < R.top.1) = S' :=
+    @Finset.filter_congr _ _ _ _ _ _ fun R _ => and_congr (Rect.contains_dualX (α := α) R r) Iff.rfl
+  rw [hS] at hdual
+  have hQR : ((S'.image Rect.bot).filter fun p => p.1 < r'.1 ∧ p.2 < r'.2) = QR' :=
+    Finset.filter_congr_decidable _ _ _
+  have hQL : ((S'.image Rect.top).filter fun q => r'.1 < q.1 ∧ r'.2 < q.2) = QL' :=
+    Finset.filter_congr_decidable _ _ _
+  rwa [hQR, hQL] at hdual
 
 private theorem not_xLo_split_inInterior {X : Finset (α × β)} {I : Finset (Rect α β)}
     (hI : IndependentRects X I) {R₀ R₁ : Rect α β} (h0 : R₀ ∈ I) (h1 : R₁ ∈ I)

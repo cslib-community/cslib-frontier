@@ -398,6 +398,81 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("`outsider-1`", rendered)
 
 
+class DeclaredDependencyTests(unittest.TestCase):
+    """`Depends-on:` lines in PR descriptions (scripts/queue_depends.py)."""
+
+    def setUp(self):
+        bodies = {30: "Depends-on: #90", 31: "Depends-on: #90, #33", 32: "Depends-on: #91\n",
+                  33: "", 34: "Depends-on: #92 and #35", 35: "Depends-on: soon",
+                  36: "Depends-on: #93"}
+        pulls = [{**pr(n, draft=n == 36), "body": body} for n, body in bodies.items()]
+        timelines = {n: [approve(n)] for n in bodies}
+        timelines[35].append({"event": "added_to_merge_queue", "created_at": stamp(2)})
+        self.routes = routes(
+            pulls, timelines, checks={30: runs(), 33: runs()},
+            mergeable={30: {"mergeable": True}, 33: {"mergeable": True}},
+            extra={f"repos/{REPO}/pulls/90": {"state": "closed", "merged_at": stamp(5),
+                                              "base": {"ref": "main"}},
+                   f"repos/{REPO}/pulls/91": {"state": "closed", "merged_at": None,
+                                              "base": {"ref": "main"}},
+                   f"repos/{REPO}/pulls/93": {"state": "closed", "merged_at": stamp(5),
+                                              "base": {"ref": "feat/lower"}}})
+        self.gh = fake_github(self.routes)
+        self.report = tr.build_report(self.gh, NOW, sleep=lambda s: None)
+        self.depends = {e["number"]: e for e in self.report["depends"]}
+
+    def test_only_prs_with_lines_are_listed_with_their_dependencies(self):
+        self.assertEqual({n: e["depends"] for n, e in self.depends.items()},
+                         {30: [90], 31: [90, 33], 32: [91], 34: [92, 35], 35: [], 36: [93]})
+        self.assertTrue(self.depends[36]["draft"])
+
+    def test_merged_dependencies_leave_the_pr_ready_to_queue(self):
+        self.assertEqual(self.depends[30]["waiting"], [])
+        self.assertEqual([e["number"] for e in self.report["ready"]], [30, 33])
+
+    def test_waiting_reasons_name_each_state(self):
+        self.assertEqual(len(self.depends[31]["waiting"]), 1)
+        self.assertIn("#33 is still open", self.depends[31]["waiting"][0])
+        self.assertIn("#91 was closed without merging", self.depends[32]["waiting"][0])
+        missing, queued = self.depends[34]["waiting"]
+        self.assertIn("#92, which is not a pull request", missing)
+        self.assertIn("#35 is in the merge queue", queued)
+        self.assertIn("is not a list of `#N`", self.depends[35]["waiting"][0])
+        self.assertIn("#93 merged into `feat/lower`, not `main`", self.depends[36]["waiting"][0])
+
+    def test_an_approved_pr_that_waits_is_not_ready(self):
+        blocked = {e["number"]: e["reasons"] for e in self.report["blocked"]}
+        self.assertEqual(sorted(blocked), [31, 32, 34])
+        self.assertEqual(blocked[31], self.depends[31]["waiting"])
+
+    def test_each_closed_dependency_costs_one_call_and_open_ones_none(self):
+        asked = sorted(endpoint for _, endpoint, _ in self.gh._run.calls
+                       if "/pulls/9" in endpoint)
+        # #90 is read once although two PRs name it; #33 and #35 are open and cost nothing.
+        self.assertEqual(asked, [f"repos/{REPO}/pulls/{n}" for n in (90, 91, 92, 93)])
+
+    def test_other_read_failures_stop_the_report(self):
+        failing = dict(self.routes)
+        failing[f"repos/{REPO}/pulls/91"] = gr.GitHubError("HTTP 502", 502)
+        with self.assertRaises(gr.GitHubError):
+            tr.build_report(fake_github(failing), NOW, sleep=lambda s: None)
+
+    def test_render_splits_merged_from_waiting(self):
+        text = tr.render(self.report)
+        self.assertIn("## Declared dependencies (6)", text)
+        self.assertIn("### Dependencies all merged (1)", text)
+        self.assertIn("| [#30](https://x/pull/30) PR 30 | #90 | queue it once it is listed "
+                      "under Ready to queue |", text)
+        self.assertIn("### Waiting (5)", text)
+        self.assertIn("| [#36](https://x/pull/36) PR 36 (draft) | #93 |", text)
+
+    def test_no_lines_no_calls_and_an_empty_section(self):
+        gh = fake_github(routes([pr(40)], {40: []}))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        self.assertEqual(report["depends"], [])
+        self.assertIn("## Declared dependencies (0)", tr.render(report))
+
+
 class CheckStateTests(unittest.TestCase):
     def test_latest_run_from_the_required_app_decides(self):
         run = runs()["check_runs"][0]

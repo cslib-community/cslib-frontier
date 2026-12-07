@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Real
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteInterior
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
+import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 
 set_option linter.privateModule false
 
