@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import CslibFrontier.Foundations.Data.BitString.Block
-public import CslibFrontier.Foundations.Data.BitString.Enumeration
 public import CslibFrontier.Foundations.Data.Code.HintDecoding
 public import CslibFrontier.Foundations.Data.Code.LocalListDecoding
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
@@ -27,6 +26,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -107,16 +107,16 @@ local notation "𝔅" => BinaryField.basis
 /-! ### 1. Basic Coordinate Operations over `BinaryField w` -/
 
 /-- Zero word of width `w`. -/
-@[expose] def bfZero (w : ℕ) : List Bool := List.replicate w false
+private def bfZero (w : ℕ) : List Bool := List.replicate w false
 
 /-- Unit word `1` of width `w` (for `w ≥ 1`). -/
-@[expose] def bfOne (w : ℕ) : List Bool := (true :: List.replicate w false).take w
+private def bfOne (w : ℕ) : List Bool := (true :: List.replicate w false).take w
 
 /-- Coordinate addition (XOR) of width `w`. -/
-@[expose] def bfAdd (w : ℕ) (a b : List Bool) : List Bool := BitString.listXor w [a, b]
+private def bfAdd (w : ℕ) (a b : List Bool) : List Bool := BitString.listXor w [a, b]
 
 /-- Test whether the first `w` coordinates of `a` are all `false`. -/
-@[expose] def bfIsZero (w : ℕ) (a : List Bool) : Bool :=
+private def bfIsZero (w : ℕ) (a : List Bool) : Bool :=
   (List.range w).all fun j => !a.getD j false
 
 /-- Coordinate power `a ^ e` computed by `e` table multiplications. -/
@@ -138,22 +138,24 @@ private theorem natCast_eq_ite_charTwo {F : Type*} [Ring F] [CharP F 2] (k : ℕ
   rw [CharP.cast_eq_mod F 2 k]
   rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h]
 
-@[simp] theorem length_bfZero (w : ℕ) : (bfZero w).length = w := List.length_replicate
+@[local simp] private theorem length_bfZero (w : ℕ) : (bfZero w).length = w :=
+  List.length_replicate
 
-@[simp] theorem length_bfOne (w : ℕ) : (bfOne w).length = w := by
+@[local simp] private theorem length_bfOne (w : ℕ) : (bfOne w).length = w := by
   simp [bfOne]
 
-@[simp] theorem length_bfAdd (w : ℕ) (a b : List Bool) : (bfAdd w a b).length = w :=
+@[local simp] private theorem length_bfAdd (w : ℕ) (a b : List Bool) : (bfAdd w a b).length = w :=
   BitString.length_listXor w [a, b]
 
-theorem fieldOfBits_bfZero {w : ℕ} (hw : w ≠ 0) : fieldOfBits (𝔅 hw) (bfZero w) = 0 := by
+private theorem fieldOfBits_bfZero {w : ℕ} (hw : w ≠ 0) : fieldOfBits (𝔅 hw) (bfZero w) = 0 := by
   rw [bfZero, fieldOfBits_basis]
   have h0 : (fun j : Fin w => (List.replicate w false).getD j false) = fun _ => false := by
-    funext j; simp [List.getD_eq_getElem?_getD, j.isLt]
+    funext j
+    simp [List.getD_eq_getElem?_getD, j.isLt]
   rw [h0]
   exact map_zero (BinaryField.equivBits hw).symm
 
-theorem fieldOfBits_bfOne {w : ℕ} (hw : w ≠ 0) : fieldOfBits (𝔅 hw) (bfOne w) = 1 := by
+private theorem fieldOfBits_bfOne {w : ℕ} (hw : w ≠ 0) : fieldOfBits (𝔅 hw) (bfOne w) = 1 := by
   rw [← fieldOfBits_one hw, fieldOfBits_basis, fieldOfBits_basis]
   congr 1
   funext ⟨j, hj⟩
@@ -163,12 +165,12 @@ theorem fieldOfBits_bfOne {w : ℕ} (hw : w ≠ 0) : fieldOfBits (𝔅 hw) (bfOn
       List.getElem?_cons_succ, List.getElem?_replicate, show m < w by omega, ↓reduceIte,
       Option.getD_some, List.getElem?_nil, Option.getD_none]
 
-theorem fieldOfBits_bfAdd {w : ℕ} (hw : w ≠ 0) (a b : List Bool) :
+private theorem fieldOfBits_bfAdd {w : ℕ} (hw : w ≠ 0) (a b : List Bool) :
     fieldOfBits (𝔅 hw) (bfAdd w a b) = fieldOfBits (𝔅 hw) a + fieldOfBits (𝔅 hw) b := by
   rw [bfAdd, fieldOfBits_listXor]
   simp
 
-theorem bfIsZero_eq_true_iff {w : ℕ} (hw : w ≠ 0) (a : List Bool) :
+private theorem bfIsZero_eq_true_iff {w : ℕ} (hw : w ≠ 0) (a : List Bool) :
     bfIsZero w a = true ↔ fieldOfBits (𝔅 hw) a = 0 := by
   rw [bfIsZero, List.all_eq_true, fieldOfBits_basis, ← map_zero (BinaryField.equivBits hw).symm,
     (BinaryField.equivBits hw).symm.injective.eq_iff]
@@ -1036,6 +1038,46 @@ private theorem polyOfList_bfTryDeg_vanish {w d D j : ℕ} (hw : 2 ≤ w)
     fieldOfBits_bfPow hw0, idx, fieldOfBits_enumList_equivFin hw0 t]
   ring
 
+private theorem dotProduct_bfSudanRows_eq_zero_of_isInterpolant {w d D j : ℕ} (hw0 : w ≠ 0)
+    (wVals : List (List Bool)) {Q₀ : (BinaryField w)[X][Y]}
+    (hsupp : ∀ a b, (Q₀.coeff b).coeff a ≠ 0 → (a, b) ∈ bfMonomialsUpTo d D j)
+    (hQ₀_van : ∀ t : BinaryField w,
+      Q₀.evalEval t
+        (fieldOfBits (𝔅 hw0) (wVals.getD (BitString.equivFin w (BinaryField.equivBits hw0 t)) []))
+        = 0) :
+    let mons := bfMonomialsUpTo d D j
+    let u : Fin mons.length → BinaryField w := fun col =>
+      (Q₀.coeff (mons[col.val]'col.isLt).2).coeff (mons[col.val]'col.isLt).1
+    ∀ row ∈ bfSudanRows (fieldTable w) w d D j wVals,
+      (fun col : Fin mons.length => fieldOfBits (𝔅 hw0) (row.getD col [])) ⬝ᵥ u = 0 := by
+  intro mons u row hrow
+  simp only [bfSudanRows, List.mem_map, List.mem_range] at hrow
+  obtain ⟨idx, hidx, rfl⟩ := hrow
+  set t : BinaryField w := (BinaryField.equivBits hw0).symm
+    ((BitString.equivFin w).symm ⟨idx, BitString.length_enumList w ▸ hidx⟩)
+  have hidx_t : (BitString.equivFin w (BinaryField.equivBits hw0 t) : ℕ) = idx := by simp [t]
+  have hQ0_van : Q₀.evalEval t
+      (fieldOfBits (𝔅 hw0) (wVals.getD (BitString.equivFin w (BinaryField.equivBits hw0 t)) [])) =
+      0 := hQ₀_van t
+  rw [Sudan.eq_bivariateOf (M := Sudan.monomialsUpTo d D j)
+    (fun a b hab => mem_bfMonomialsUpTo_iff.1 (hsupp a b hab)), Sudan.evalEval_bivariateOf]
+    at hQ0_van
+  rw [← hQ0_van, dotProduct]
+  have htoFin : mons.toFinset = Sudan.monomialsUpTo d D j := by
+    ext m
+    simp [mons, mem_bfMonomialsUpTo_iff]
+  rw [← htoFin, List.sum_toFinset _ (nodup_bfMonomialsUpTo d D j), ← Fin.sum_univ_getElem]
+  refine Finset.sum_equiv (finCongr (List.length_map _)).symm (fun _ => by simp) fun col _ => ?_
+  rw [List.getD_eq_getElem _ [] (by simp [mons])]
+  simp only [List.getElem_map, fieldOfBits_fieldMul (isMulTable_fieldTable hw0),
+    fieldOfBits_bfPow hw0, u, finCongr_symm, finCongr_apply, Fin.val_cast]
+  have hxi : fieldOfBits (𝔅 hw0) ((BitString.enumList w).getD idx []) = t := by
+    rw [← hidx_t]
+    exact fieldOfBits_enumList_equivFin hw0 t
+  rw [hxi]
+  simp only [hidx_t]
+  ring
+
 private theorem bfTryDeg_ne_zero_of_isInterpolant {w d D j : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
     (wVals : List (List Bool)) {Q₀ : (BinaryField w)[X][Y]}
     (hQ₀ : Sudan.IsInterpolant id (fun t =>
@@ -1044,8 +1086,6 @@ private theorem bfTryDeg_ne_zero_of_isInterpolant {w d D j : ℕ} (hw : 2 ≤ w)
     (hdeg₀ : Q₀.natDegree ≤ j) :
     (!((bfTryDeg (fieldTable w) w d D j wVals).2.all (bfIsZero w))) = true := by
   have hw0 : w ≠ 0 := by omega
-  let wf : BinaryField w → BinaryField w := fun t =>
-    fieldOfBits (𝔅 hw0) (wVals.getD (BitString.equivFin w (BinaryField.equivBits hw0 t)) [])
   obtain ⟨hQ₀_nz, hQ₀_wd, hQ₀_van⟩ := hQ₀
   have hsp := bfKernelVec_spec hw (bfSudanRows_length (tab := fieldTable w) (w := w) (d := d)
     (D := D) (j := j) (wVals := wVals))
@@ -1060,37 +1100,19 @@ private theorem bfTryDeg_ne_zero_of_isInterpolant {w d D j : ℕ} (hw : 2 ≤ w)
     exact ⟨⟨by omega, by nlinarith, hwd⟩, hble⟩
   have hu_nz : u ≠ 0 := by
     obtain ⟨b, hb⟩ : ∃ b, Q₀.coeff b ≠ 0 :=
-      not_forall.1 fun h => hQ₀_nz (by ext b : 2; simp [h b])
+      not_forall.1 fun h => hQ₀_nz (by
+        ext b : 2
+        simp [h b])
     obtain ⟨a, ha⟩ : ∃ a, (Q₀.coeff b).coeff a ≠ 0 :=
-      not_forall.1 fun h => hb (by ext a; simp [h a])
+      not_forall.1 fun h => hb (by
+        ext a
+        simp [h a])
     obtain ⟨col, hcol, hcol_eq⟩ := List.mem_iff_getElem.1 (hsupp a b ha)
     intro hu0
     have := congrFun hu0 ⟨col, hcol⟩
     simp only [u, hcol_eq, Pi.zero_apply] at this
     exact ha this
-  have hu_ker : ∀ row ∈ bfSudanRows (fieldTable w) w d D j wVals,
-      (fun col : Fin mons.length => fieldOfBits (𝔅 hw0) (row.getD col [])) ⬝ᵥ u = 0 := by
-    intro row hrow
-    simp only [bfSudanRows, List.mem_map, List.mem_range] at hrow
-    obtain ⟨idx, hidx, rfl⟩ := hrow
-    set t : BinaryField w := (BinaryField.equivBits hw0).symm
-      ((BitString.equivFin w).symm ⟨idx, BitString.length_enumList w ▸ hidx⟩)
-    have hidx_t : (BitString.equivFin w (BinaryField.equivBits hw0 t) : ℕ) = idx := by simp [t]
-    have hQ0_van : Q₀.evalEval t (wf t) = 0 := hQ₀_van t
-    rw [Sudan.eq_bivariateOf (M := Sudan.monomialsUpTo d D j)
-      (fun a b hab => mem_bfMonomialsUpTo_iff.1 (hsupp a b hab)), Sudan.evalEval_bivariateOf]
-      at hQ0_van
-    rw [← hQ0_van, dotProduct]
-    have htoFin : mons.toFinset = Sudan.monomialsUpTo d D j := by
-      ext m; simp [mons, mem_bfMonomialsUpTo_iff]
-    rw [← htoFin, List.sum_toFinset _ (nodup_bfMonomialsUpTo d D j), ← Fin.sum_univ_getElem]
-    refine Finset.sum_equiv (finCongr (List.length_map _)).symm (fun _ => by simp) fun col _ => ?_
-    rw [List.getD_eq_getElem _ [] (by simp [mons])]
-    simp only [List.getElem_map, fieldOfBits_fieldMul (isMulTable_fieldTable hw0),
-      fieldOfBits_bfPow hw0, u, finCongr_symm, finCongr_apply, Fin.val_cast]
-    have hxi : fieldOfBits (𝔅 hw0) ((BitString.enumList w).getD idx []) = t := by
-      rw [← hidx_t]; exact fieldOfBits_enumList_equivFin hw0 t
-    rw [hxi]; simp only [wf, hidx_t]; ring
+  have hu_ker := dotProduct_bfSudanRows_eq_zero_of_isInterpolant hw0 wVals hsupp hQ₀_van
   have hvf_nz := hsp.2.2.2 ⟨u, hu_nz, hu_ker⟩
   rw [Bool.not_eq_true', Bool.eq_false_iff]
   intro hall
@@ -1432,6 +1454,47 @@ private theorem card_goodLine_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤
     _ ≤ #normDirs * (D - d) := by
         rw [sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ (card_filter_le _ _)
 
+private theorem card_filter_bfLineListDecode_ne_pt_le {w m d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
+    (hn : 2 ^ w < #(Sudan.monomials d D)) (hDq : D < 2 ^ w)
+    {p : (Fin m → BinaryField w) → BinaryField w} (hp : p ∈ reedMuller (BinaryField w) m d)
+    (evalG : List (List Bool) → List Bool)
+    (hevalG_ext : ∀ xs ys : List (List Bool),
+      listsToPoint m (by omega : w ≠ 0) xs = listsToPoint m (by omega) ys → evalG xs = evalG ys)
+    (x : Fin m → BinaryField w) :
+    let hw0 : w ≠ 0 := by omega
+    let g : (Fin m → BinaryField w) → BinaryField w :=
+      fun y => fieldOfBits (𝔅 hw0) (evalG (pointToLists hw0 y))
+    let A : Finset (Fin m → BinaryField w) := {y | g y = p y}
+    let normDirs : Finset (Fin m → BinaryField w) := univ.filter fun v => firstNonzero v = 1
+    #{z : Fin m → BinaryField w |
+      fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
+        (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
+        (pointToLists hw0 x)) ≠ p x} ≤
+      1 + #{u : Fin m → BinaryField w | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} +
+        #normDirs * (D - d) := by
+  classical
+  intro hw0 g A normDirs
+  have hsub : ({z : Fin m → BinaryField w |
+      fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
+        (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
+        (pointToLists hw0 x)) ≠ p x} : Finset _) ⊆
+      ({x} : Finset _) ∪ ({z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} : Finset _) ∪
+        ({z | z ≠ x ∧ D < lineAgree A x (z - x) ∧
+          fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
+            (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
+            (pointToLists hw0 x)) ≠ p x} : Finset _) := by
+    intro z hz
+    simp only [mem_filter, mem_univ, true_and, mem_union, mem_singleton, ← not_le] at hz ⊢
+    tauto
+  have hshift : #{z : Fin m → BinaryField w | z ≠ x ∧ lineAgree A x (z - x) ≤ D} =
+      #{u : Fin m → BinaryField w | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} := by
+    simp only [card_eq_sum_ones, sum_filter]
+    exact Fintype.sum_equiv (Equiv.subRight x) _ _ fun z => by
+      simp [Equiv.subRight_apply, sub_ne_zero]
+  exact (card_le_card hsub).trans ((card_union_le _ _).trans (add_le_add
+    ((card_union_le _ _).trans_eq (by rw [card_singleton, hshift]))
+    (card_goodLine_bfLineListDecode_ne_le hw hd hn hDq hp evalG hevalG_ext x)))
+
 /-- **Expected error of `bfLineListDecode` over random advice points `z`**: exact analogue of
 `LocalListDecoding.sum_card_filter_lineListDecode_ne_le` for the executable decoder. -/
 theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (hd : 1 ≤ d)
@@ -1458,33 +1521,6 @@ theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (h
   let g : (Fin m → F) → F := fun x => fieldOfBits (𝔅 hw0) (evalG (pointToLists hw0 x))
   let A : Finset (Fin m → F) := {y | g y = p y}
   let normDirs : Finset (Fin m → F) := univ.filter fun v => firstNonzero v = 1
-  have hbad_pt (x : Fin m → F) :
-      #{z : Fin m → F |
-        fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
-          (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
-          (pointToLists hw0 x)) ≠ p x} ≤
-      1 + #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} +
-        #normDirs * (D - d) := by
-    have hsub : ({z : Fin m → F |
-        fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
-          (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
-          (pointToLists hw0 x)) ≠ p x} : Finset _) ⊆
-        ({x} : Finset _) ∪ ({z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} : Finset _) ∪
-          ({z | z ≠ x ∧ D < lineAgree A x (z - x) ∧
-            fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
-              (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
-              (pointToLists hw0 x)) ≠ p x} : Finset _) := by
-      intro z hz
-      simp only [mem_filter, mem_univ, true_and, mem_union, mem_singleton, ← not_le] at hz ⊢
-      tauto
-    have hshift : #{z : Fin m → F | z ≠ x ∧ lineAgree A x (z - x) ≤ D} =
-        #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} := by
-      simp only [card_eq_sum_ones, sum_filter]
-      exact Fintype.sum_equiv (Equiv.subRight x) _ _ fun z => by
-        simp [Equiv.subRight_apply, sub_ne_zero]
-    exact (card_le_card hsub).trans ((card_union_le _ _).trans (add_le_add
-      ((card_union_le _ _).trans_eq (by rw [card_singleton, hshift]))
-      (card_goodLine_bfLineListDecode_ne_le hw hd hn hDq hp evalG hevalG_ext x)))
   have hswap : (∑ z : Fin m → F, #{x : Fin m → F |
       fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
         (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
@@ -1493,7 +1529,8 @@ theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (h
         fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
           (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
           (pointToLists hw0 x)) ≠ p x} := by
-    simp only [card_eq_sum_ones, sum_filter]; exact sum_comm
+    simp only [card_eq_sum_ones, sum_filter]
+    exact sum_comm
   have hS₂ : (∑ x : Fin m → F, #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)}) =
       #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} := by
     simp only [card_eq_sum_ones, sum_filter, Fintype.sum_prod_type]
@@ -1505,7 +1542,14 @@ theorem sum_card_filter_bfLineListDecode_ne_le {w m d D : ℕ} (hw : 2 ≤ w) (h
         xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
       (2 ^ w) ^ m * (#normDirs * (D - d)) := by
     rw [hswap]
-    refine (Finset.sum_le_sum fun x _ => hbad_pt x).trans ?_
+    refine (Finset.sum_le_sum fun x _ =>
+      show #{z : Fin m → F |
+          fieldOfBits (𝔅 hw0) (bfLineListDecode (fieldTable w) w m d D evalG
+            (pointToLists hw0 z) (List.ofFn (BinaryField.equivBits hw0 (p z)))
+            (pointToLists hw0 x)) ≠ p x} ≤
+        1 + #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} +
+          #normDirs * (D - d) from
+        card_filter_bfLineListDecode_ne_pt_le hw hd hn hDq hp evalG hevalG_ext x).trans ?_
     simp only [F, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fun,
       Fintype.card_fin, BinaryField.card hw0, smul_eq_mul, mul_one, hS₂]
     exact le_rfl
@@ -1951,24 +1995,24 @@ open ComputableInPolyTime
 variable {α : Type} {input : α ↪ List Bool}
 
 /-- Zero word is polynomial-time in unary width. -/
-@[fun_prop]
-theorem computableInPolyTime_bfZero {w : α → ℕ}
+@[local fun_prop]
+private theorem computableInPolyTime_bfZero {w : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary) :
     ComputableInPolyTime (fun x => bfZero (w x)) input encBits := by
   unfold bfZero
   fun_prop
 
 /-- Unit word is polynomial-time in unary width. -/
-@[fun_prop]
-theorem computableInPolyTime_bfOne {w : α → ℕ}
+@[local fun_prop]
+private theorem computableInPolyTime_bfOne {w : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary) :
     ComputableInPolyTime (fun x => bfOne (w x)) input encBits := by
   unfold bfOne
   fun_prop
 
 /-- Coordinate addition is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_bfAdd {w : α → ℕ} {a b : α → List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_bfAdd {w : α → ℕ} {a b : α → List Bool}
     (hw : ComputableInPolyTime w input encUnary)
     (ha : ComputableInPolyTime a input encBits)
     (hb : ComputableInPolyTime b input encBits) :
@@ -1977,8 +2021,8 @@ theorem computableInPolyTime_bfAdd {w : α → ℕ} {a b : α → List Bool}
   fun_prop
 
 /-- Zero test is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_bfIsZero {w : α → ℕ} {a : α → List Bool}
+@[local fun_prop]
+private theorem computableInPolyTime_bfIsZero {w : α → ℕ} {a : α → List Bool}
     (hw : ComputableInPolyTime w input encUnary)
     (ha : ComputableInPolyTime a input encBits) :
     ComputableInPolyTime (fun x => bfIsZero (w x) (a x)) input encBool := by
@@ -2169,7 +2213,7 @@ private theorem computableInPolyTime_bfMonomialsUpTo {d D j : α → ℕ}
   fun_prop
 
 /-- Computing `2 ^ w` in unary when `2 ^ w` is polynomially bounded in input length. -/
-theorem computableInPolyTime_two_pow_of_polyBounded {w : α → ℕ}
+private theorem computableInPolyTime_two_pow_of_polyBounded {w : α → ℕ}
     (hw : ComputableInPolyTime w input encUnary)
     (h2w : PolyBounded (fun x => (input x).length) (fun x => 2 ^ w x)) :
     ComputableInPolyTime (fun x => 2 ^ w x) input encUnary := by
