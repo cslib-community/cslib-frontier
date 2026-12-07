@@ -11480,6 +11480,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Seed
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.FastSimulation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Realize
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Bounds
+public import CslibFrontier.Computability.BranchingProgram.MatrixMultiplicationTimeSpace
 public import CslibFrontier.GameTheory.Reputation.PeerPrediction
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.SLTowers
 public import CslibFrontier.Computability.Circuit.Encoding.EvaluationTime
