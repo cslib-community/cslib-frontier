@@ -70,12 +70,6 @@ local notation "rPack" w:arg w₀:arg b:arg b':arg =>
 
 /-! ## Section 1: Pure limb-arithmetic and trinomial-reduction lemmas -/
 
-/-- Packing `n` all-zero `c`-bit limbs produces `0`. -/
-theorem packLimbs_zero_fn (c n : ℕ) : packLimbs c n (fun _ => 0) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp only [packLimbs, ih, Nat.zero_and, Nat.zero_shiftLeft, Nat.xor_zero]
-
 /-- Bounds and `c`-bit limb split of `clmul u v` when `u, v < 2 ^ c` and `c ≤ b`. -/
 theorem clmul_limb_bounds {b c u v : ℕ} (hc_le : c ≤ b)
     (hu : u < 2 ^ c) (hv : v < 2 ^ c) :
