@@ -263,7 +263,7 @@ example
 
 /-- **Co-CDH fails for every fixed group and companion**, since `CoCDH` implies `DiscreteLog` and
 guessing `0` succeeds with constant probability `1 / q`. -/
-theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
+public theorem not_coCdh_const (F : PrimeOrderGroupFamily) (C : F.Companion) (d : F.Desc) :
     ¬ F.CoCDH C fun _ => PMF.pure d := by
   intro hCoCDH
   have hneg := hCoCDH.discreteLog (guessZero F) (guessZero_isPPT F)
