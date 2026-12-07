@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteFaces
-import all CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Certificate
 
 /-!
 # Parity of the actual compiled black and white scopes
