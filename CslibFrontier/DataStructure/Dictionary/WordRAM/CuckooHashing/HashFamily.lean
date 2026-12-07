@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Computability.WordRAM.RegisterFrame
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
-public import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Probability.PMF.Map
 public import CslibFrontier.Probability.PMF.UniformSubset
 public import CslibFrontier.Probability.Uniform

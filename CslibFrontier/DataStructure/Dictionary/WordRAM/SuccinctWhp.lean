@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHeal
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
