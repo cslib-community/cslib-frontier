@@ -64,12 +64,12 @@ private theorem isQueryBounded_prfMultiHandler
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
 
 /-- Each hybrid reduction `prfMultiReduction family t j adversary` preserves the adversary's
-external query budget `1:1`. -/
+external query budget `1:1` for arbitrary auxiliary input `aux`. -/
 theorem isQueryBounded_prfMultiReduction
     (family : List Bool → List Bool → List Bool) (t j n q : ℕ)
-    (adversary : MultiKeyDistinguisher t)
-    (hq : (adversary n []).IsQueryBounded q) :
-    (prfMultiReduction family t j adversary n []).IsQueryBounded q := by
+    (adversary : MultiKeyDistinguisher t) (aux : List Bool)
+    (hq : (adversary n aux).IsQueryBounded q) :
+    (prfMultiReduction family t j adversary n aux).IsQueryBounded q := by
   unfold prfMultiReduction
   have hbind : (do
       let key ← ProbOracleComp.sample (BitString.sampleList (t * n))
@@ -77,7 +77,7 @@ theorem isQueryBounded_prfMultiReduction
         (OracleComp.sumHandler
           (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
           (prfMultiHandler family t j n key))
-        (adversary n [])).run []).IsQueryBounded (0 + q) := by
+        (adversary n aux)).run []).IsQueryBounded (0 + q) := by
     refine (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (t * n))).bind
       fun key => ?_
     refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
@@ -112,7 +112,7 @@ theorem indistinguishableWithin_multiKey_withinQueries
           (ProbComp.eval (prfIdealGame id id (prfMultiReduction family t j adversary) n))
       ≤ ∑ _j ∈ Finset.range t, ε n q :=
         Finset.sum_le_sum fun j _ => hPRF n q (prfMultiReduction family t j adversary)
-          (isQueryBounded_prfMultiReduction family t j n q adversary hq)
+          (isQueryBounded_prfMultiReduction family t j n q adversary [] hq)
     _ = (t : ℝ≥0) * ε n q := by
         simp [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
 

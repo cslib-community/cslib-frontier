@@ -323,6 +323,24 @@ private theorem test_constZeroGen_doubleHybrid_splice_ge :
   rw [not_constZeroGen_ggm_at_one] at hdb
   simpa using hdb
 
+example (m : ℕ) (challenge : List Bool) :
+    GGM.spliceDistinguisher constZeroGen zeroQueryTester 0 0 1 m challenge =
+      spliceTest (BitString.sampleList (2 * m)) (constZeroGen <$> BitString.sampleList m)
+        0 0 (GGM.sampleGame constZeroGen zeroQueryTester m 0) challenge :=
+  rfl
+
+example (aux : List Bool) :
+    (prfMultiReduction xorMaskPRF 4 0
+      (fun (_ : ℕ) (a : List Bool) => do
+        let reply ← ProbOracleComp.query ((⟨0, by decide⟩ : Fin 4), a)
+        pure (decide (reply = a))) 1 aux).IsQueryBounded 1 := by
+  let adv : MultiKeyDistinguisher 4 := fun _ a => do
+    let reply ← ProbOracleComp.query ((⟨0, by decide⟩ : Fin 4), a)
+    pure (decide (reply = a))
+  refine isQueryBounded_prfMultiReduction xorMaskPRF 4 0 1 1 adv aux ?_
+  exact (ProbOracleComp.IsQueryBounded.query ((⟨0, by decide⟩ : Fin 4), aux)).bind fun _ =>
+    OracleComp.IsCostBounded.pure _ 0
+
 private def constZeroPRF (_ query : List Bool) : List Bool :=
   List.replicate query.length false
 
