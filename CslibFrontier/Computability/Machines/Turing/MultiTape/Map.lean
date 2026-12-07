@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: vendored crei:crei/tidy-universal @7f7c0696 (unsubmitted)
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 
 /-!
@@ -84,10 +85,6 @@ public lemma Action.apply_map (a : Action k Symbol State) (c : Cfg k Symbol Stat
 
 namespace MultiTapeTM
 
-/-- The halting action, which leaves every tape alone. -/
-@[expose] public def haltAction : Action k Symbol State :=
-  ⟨0, fun _ => (none, 0), none, none⟩
-
 /-- `tm` with renamed states and symbols: on renamed states and symbols it acts as `tm`, elsewhere
 it halts. -/
 @[expose] public noncomputable def map (tm : MultiTapeTM k Symbol State) :
@@ -96,7 +93,7 @@ it halts. -/
     match Function.partialInv eS q, Function.partialInv (Option.map eY) i,
       Function.partialInv (fun w : Fin k → Option Symbol => Option.map eY ∘ w) w with
     | some q, some i, some w => (tm.tr q i w).map eS eY
-    | _, _, _ => haltAction
+    | _, _, _ => Action.idle none
 
 variable (tm : MultiTapeTM k Symbol State)
 
