@@ -89,6 +89,17 @@ conflicting files and the first prefix where each overlaps. GitHub can reorder t
 the snapshot. The check fetches missing Git objects, leaves branches and the queue untouched,
 and exits 0 for a clean textual merge, 1 for a conflict and 2 for an incomplete check.
 
+`queue_pr.py` also reads the PR description for
+[`Depends-on: #N` lines](../../policy/review.md#declared-dependencies) and does not enqueue until
+every named PR has merged into `main`. To see what a PR is waiting for without queueing it:
+
+```bash
+python3 scripts/queue_depends.py <PR>
+```
+
+It exits 0 when the PR declares no dependency or all have merged, 1 when it must wait or a line is
+not a list of `#N` numbers, and 2 when GitHub could not be read.
+
 On every run, just before enqueueing, `queue_pr.py` also reads the PR's comments and submitted
 reviews for review records: whole lines, outside fenced code blocks, with times written
 `YYYY-MM-DDTHH:MMZ`. It refuses while a `HOLD owner=<id> until=<time> reason=<text>` line is in
@@ -136,6 +147,11 @@ A dependency upgrade lands under a queue freeze, through the queue with `--jump`
 `python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
 reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
+Between upgrades, the daily job keeps `bump/next` at `main` plus the next cslib pin. Maintainers,
+and agents working under their accounts, repair it by pushing to the branch; anyone else sends a
+pull request into it that a maintainer merges. What needs a person is in the open issue
+"ci: bump/next needs attention" ([policy](../../policy/build-and-files.md#the-bumpnext-branch)).
+
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
 
@@ -218,7 +234,10 @@ PRs blocked by checks, conflicts or holds; stacked PRs whose lower PR has landed
 whose head moved after the approval, which need a restack or `scripts/check_restack.py` first;
 expired `HOLD` lines; review claims that expired without a verdict; and PRs (draft or ready)
 released to coordinators by their author (`RELEASED`) that no authorized coordinator or returning
-author has taken over (`TAKEOVER`). The report never queues.
+author has taken over (`TAKEOVER`). **Declared dependencies** lists open PRs whose description has
+`Depends-on: #N` lines, those whose dependencies have all merged apart from those still waiting,
+with the reason; an approved PR that is still waiting appears among the blocked ones. The report
+never queues.
 The non-author who queues still reads the PR and runs `queue_pr.py` as above.
 
 ```bash

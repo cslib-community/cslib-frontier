@@ -77,12 +77,12 @@ theorem exists_bijective_submatrixRobust (n : ℕ) :
   rw [Module.finrank_fin_fun, Matrix.finrank_range_mulVecLin] at hrank
   -- `M = N - E`, where `E` factors through `ker M`.
   have hE : E.rank ≤ Module.finrank (ZMod 2) (LinearMap.ker fM) := by
-    rw [← Matrix.finrank_range_mulVecLin, ← Matrix.toLin'_apply', Matrix.toLin'_toMatrix']
+    rw [← Matrix.finrank_range_mulVecLin, LinearMap.mulVecLin_toMatrix']
     exact (Submodule.finrank_mono (LinearMap.range_comp_le_range
       ((LinearMap.ker fM).projectionOnto C_dom hC_dom) (C_cod.subtype ∘ₗ φ.toLinearMap))).trans
       (LinearMap.finrank_range_le _)
   have hMeq : M = N - E := by
-    rw [← map_sub, add_sub_cancel_right]; exact (LinearMap.toMatrix'_toLin' M).symm
+    rw [← map_sub, add_sub_cancel_right]; exact (Matrix.toMatrix'_mulVecLin M).symm
   have hsub := rank_sub_le (N.submatrix (Subtype.val : S → Fin n) (Subtype.val : T → Fin n))
     (E.submatrix Subtype.val Subtype.val)
   change ((N - E).submatrix _ _).rank ≤ _ at hsub

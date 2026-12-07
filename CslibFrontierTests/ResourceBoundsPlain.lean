@@ -8,6 +8,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Complexity.Parameterized
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree
 import CslibFrontier.Tactic.PolyTime

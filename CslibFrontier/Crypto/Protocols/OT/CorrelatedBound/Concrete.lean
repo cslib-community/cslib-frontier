@@ -165,7 +165,7 @@ private theorem pmf_eq_of_advantage_eqViewDistinguisher_zero {α : Type}
     simp only [eqViewDistinguisher, ProbComp.eval_pure]
     exact bind_pure_decide_eq_apply_true' r v₀
   have hadv := hzero v₀
-  rw [Game.advantage, nndist_eq_zero, Game.succProbability, Game.succProbability] at hadv
+  rw [Game.advantage, nnDist_eq_zero, Game.succProbability, Game.succProbability] at hadv
   have hnn := (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
     (PMF.apply_ne_top _ _)).mp hadv
   simpa only [hev] using hnn

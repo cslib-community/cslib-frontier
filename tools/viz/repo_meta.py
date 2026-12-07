@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import unicodedata
 
 import history as h
 
@@ -111,10 +112,24 @@ _BLACKBOARD_MAP = {
     "R": "ℝ", "N": "ℕ", "Z": "ℤ", "Q": "ℚ", "C": "ℂ", "F": "𝔽", "E": "𝔼", "P": "ℙ", "B": "𝔹",
 }
 _MATHBB_RE = re.compile(r"\\mathbb\s*\{([A-Z])\}")
+# A styling command's argument may itself hold brace groups, as in `\emph{J. R. B{\"u}chi}`; allow
+# two levels of them, since `clean_tex` would otherwise leave the bare command word behind.
+_BRACED_ARG = r"(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*"
 _STYLE_CMD_RE = re.compile(
     r"\\(?:emph|textit|textbf|textrm|textsc|texttt|textsf|textnormal|text|"
-    r"mathrm|mathsf|mathbf|mathit|mathtt|mathcal|mathbb|mathfrak|operatorname|mbox)\s*\{([^{}]*)\}"
+    r"mathrm|mathsf|mathbf|mathit|mathtt|mathcal|mathbb|mathfrak|operatorname|mbox)\s*\{("
+    + _BRACED_ARG + r")\}"
 )
+# Math accents (`\tilde{O}`, `\bar d`) become a combining mark on a single letter; a longer
+# argument is only unwrapped. The lookahead keeps `\dot` from matching `\dots`.
+_MATH_ACCENT_MARKS = {
+    "tilde": "\u0303", "widetilde": "\u0303", "bar": "\u0304", "overline": "\u0304",
+    "hat": "\u0302", "widehat": "\u0302", "vec": "\u20d7", "dot": "\u0307", "ddot": "\u0308",
+}
+_MATH_ACCENT_RE = re.compile(
+    r"\\(" + "|".join(_MATH_ACCENT_MARKS) + r")(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z]))"
+)
+_PMOD_RE = re.compile(r"\\pmod(?![A-Za-z])\s*(?:\{([^{}]*)\}|([A-Za-z0-9]))")
 _SUB_CMD_RE = re.compile(r"\\textsubscript\s*\{([^{}]*)\}")
 _SUP_CMD_RE = re.compile(r"\\textsuperscript\s*\{([^{}]*)\}")
 _CTRL_WORD_RE = re.compile(r"\\([A-Za-z]+)(?![A-Za-z])")
@@ -129,6 +144,13 @@ _IACR_IN_TEXT_RE = re.compile(r"\bePrint\s+(?:Archive,?\s*(?:Report\s*)?)?(\d{4}
 def _fmt_sub(m: re.Match) -> str:
     txt = m.group(1).strip()
     return txt.translate(_SUBSCRIPT_MAP) if all(c in "0123456789+-=()aehijklmnoprstuvx" for c in txt) else f"_{txt}"
+
+
+def _fmt_math_accent(m: re.Match) -> str:
+    arg = (m.group(2) if m.group(2) is not None else m.group(3)).strip()
+    if len(arg) != 1:
+        return "{" + arg + "}"
+    return unicodedata.normalize("NFC", arg + _MATH_ACCENT_MARKS[m.group(1)])
 
 
 def _fmt_sup(m: re.Match) -> str:
@@ -164,6 +186,8 @@ def clean_tex(raw: str) -> str:
 
     s = _PUNCT_ACCENT_RE.sub(_rep_acc, s)
     s = _LETTER_ACCENT_RE.sub(_rep_acc, s)
+    s = _MATH_ACCENT_RE.sub(_fmt_math_accent, s)
+    s = _PMOD_RE.sub(lambda m: f"(mod {m.group(1) or m.group(2)})", s).replace(r"\bmod", r"\mod")
     s = _SUB_CMD_RE.sub(_fmt_sub, s)
     s = _SUP_CMD_RE.sub(_fmt_sup, s)
     s = _MATHBB_RE.sub(lambda m: _BLACKBOARD_MAP.get(m.group(1), m.group(1)), s)

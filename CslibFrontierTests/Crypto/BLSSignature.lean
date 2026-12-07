@@ -338,7 +338,7 @@ public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) 
   simp only [Game.advantage, succProbability_dbdhRealGame_dbdhIdentityTest,
     succProbability_dbdhRandomGame_dbdhIdentityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
   have hr : ((P.G₀.order d : ℝ))⁻¹ = ((P.G₀.order d : ℝ))⁻¹ ^ 2 := by

@@ -27,6 +27,11 @@ and rereads it on the mutation side just before enqueueing. A changed body, comm
 review or inline thread stops the enqueue so the reviewer can reread and rerun. Check events and
 reactions are not discussion changes.
 
+It refuses while a pull request named on a `Depends-on: #N` line of the PR description has not
+merged into the same base, or when such a line is not a list of `#N` numbers
+(`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"). The description is read
+for this with the review records, just before enqueueing, after any wait and queue replay.
+
 On every run, just before enqueueing, it reads the PR's comments and submitted reviews for review
 records, each a whole line outside fenced code blocks:
 - `HOLD owner=ID until=YYYY-MM-DDTHH:MMZ reason=TEXT`, in force until `until` passes or its owner
@@ -1011,6 +1016,24 @@ query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
 }"""
 
 
+def dependency_refusal(owner: str, name: str, number: int) -> str | None:
+    """Why the PR's `Depends-on:` lines keep it out of the queue, or `None`
+    (`scripts/queue_depends.py`, imported here because that module imports this one)."""
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import queue_depends
+    # When this file runs under another module name, `queue_depends` raises the `GhError` of the
+    # `queue_pr` it imported, which `main` would not catch.
+    imported_gh_error = getattr(getattr(queue_depends, "queue_pr", None), "GhError", GhError)
+    try:
+        return queue_depends.refusal(owner, name, number, graphql=gh_graphql)
+    except GhError:
+        raise
+    except imported_gh_error as error:
+        raise GhError(str(error)) from error
+
+
 def _oid(value: str) -> str:
     if not re.fullmatch(r"[0-9a-f]{40}", value):
         raise ValueError("expected a full lowercase commit SHA")
@@ -1441,6 +1464,10 @@ def main(argv: list[str] | None = None) -> int:
                     refusals.append(missing)
             elif missing is not None and changes_library(owner, name, args.pr):
                 refusals.append(missing)
+        # Read here, at the last gate before the mutation, so that a line added to the
+        # description at any earlier point of this run is seen.
+        if (waiting := dependency_refusal(owner, name, args.pr)) is not None:
+            refusals.append(waiting)
         if advisories:
             print(f"Advisory: comments since the approval of {args.sha[:12]} mention a hold "
                   "that is not a HOLD line; check that none is still in force:")

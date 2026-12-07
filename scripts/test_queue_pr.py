@@ -39,6 +39,10 @@ def setUpModule() -> None:
         patcher = patch.object(queue_pr, target, return_value=value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
+    # Nor do they see `Depends-on:` lines in the description (scripts/test_queue_depends.py).
+    depends = patch.object(queue_pr, "dependency_refusal", return_value=None)
+    depends.start()
+    unittest.addModuleCleanup(depends.stop)
 
 
 def check_run(name: str = "ci-checks", status: str = "COMPLETED",

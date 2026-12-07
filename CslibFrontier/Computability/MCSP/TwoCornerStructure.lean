@@ -346,7 +346,7 @@ theorem mul_card_le_of_inter_req (p : Program signature n g) (root : Wire n g)
     (hc : ∀ k ∈ V, c ≤ (req p root k ∩ S).card) :
     c * V.card ≤ S.card + shared p root := by
   calc
-    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, mul_comm]
     _ ≤ ∑ k ∈ V, (req p root k ∩ S).card := Finset.sum_le_sum hc
     _ ≤ S.card + shared p root := sum_card_inter_req_le p root V S
 /-- Subset of requested states with value `b`. -/
@@ -1251,7 +1251,7 @@ private theorem card_children_le_of_requests (p : Program signature n g) (root :
     _ ≤ _ := Finset.card_le_card hsub
     _ ≤ ∑ k ∈ parents, (reqCorner p root b k).card := Finset.card_biUnion_le
     _ ≤ ∑ _k ∈ parents, 2 := Finset.sum_le_sum fun k _ => card_reqCorner_le p root b k
-    _ = _ := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    _ = _ := by simp [Finset.sum_const, mul_comm]
 
 /-- Add one opposite-corner request for each extra gate whose chosen edge is fresh. -/
 private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wire n g)
@@ -1471,7 +1471,7 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
     rw [Finset.sum_union hDisj]
     calc
       _ = (∑ _k ∈ D, (2 : ℕ)) + ∑ _k ∈ Side, (1 : ℕ) := by
-        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+        simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hZ) (Finset.sum_le_sum hSide)
   have hCover : Z.card ≤ D.card + (Z ∩ badGates p root).card + T.card :=
     card_cover_sdiff_union Z (badGates p root) T

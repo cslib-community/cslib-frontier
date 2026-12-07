@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 
-import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Word
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
@@ -157,49 +156,37 @@ private theorem Block.toList_eq_two {α : Type*} {j : ℕ} {b : Block α j} (h :
     b.toList = List.ofFn (b.slots 0) ++ List.ofFn (b.slots 1) := by
   simp [Block.toList, h, List.finRange_succ]
 
-/-- Push a single cell onto the front of a level-0 block (safe whenever `b.cnt < 5`). -/
-private def Block.push0 {α : Type*} (a : α) (b : Block α 0) : Block α 0 where
+/-- Push a chunk onto the front of a block (safe whenever `b.cnt < 5`). -/
+private def Block.push {α : Type*} {j : ℕ} (c : Chunk α j) (b : Block α j) : Block α j where
   cnt := if h : b.cnt.val < 5 then ⟨b.cnt.val + 1, by omega⟩ else b.cnt
-  slots r :=
-    match r with
-    | ⟨0, _⟩ => fun _ => a
+  slots
+    | ⟨0, _⟩ => c
     | ⟨1, _⟩ => b.slots 0
     | ⟨2, _⟩ => b.slots 1
     | ⟨3, _⟩ => b.slots 2
     | ⟨4, _⟩ => b.slots 3
 
-/-- Pop the front cell of a level-0 block (safe whenever `1 ≤ b.cnt`). -/
-private def Block.pop0 {α : Type*} (b : Block α 0) : Block α 0 where
+/-- Pop the front chunk of a block (safe whenever `1 ≤ b.cnt`). -/
+private def Block.pop {α : Type*} {j : ℕ} (b : Block α j) : Block α j where
   cnt := if b.cnt.val > 0 then ⟨b.cnt.val - 1, by omega⟩ else b.cnt
-  slots r :=
-    match r with
+  slots
     | ⟨0, _⟩ => b.slots 1
     | ⟨1, _⟩ => b.slots 2
     | ⟨2, _⟩ => b.slots 3
     | ⟨3, _⟩ => b.slots 4
     | ⟨4, _⟩ => b.slots 4
 
-private theorem Block.toList_push0 {α : Type*} (a : α) {b : Block α 0} (hb : b.cnt.val ≤ 4) :
-    (b.push0 a).toList = a :: b.toList := by
-  rcases b with ⟨c, s⟩
-  fin_cases c
-  · simp [Block.toList, Block.push0, List.finRange_succ]
-  · simp [Block.toList, Block.push0, List.finRange_succ]
-  · simp [Block.toList, Block.push0, List.finRange_succ]
-  · simp [Block.toList, Block.push0, List.finRange_succ]
-  · simp [Block.toList, Block.push0, List.finRange_succ]
-  · simp at hb
+private theorem Block.toList_push {α : Type*} {j : ℕ} (c : Chunk α j) {b : Block α j}
+    (hb : b.cnt.val ≤ 4) : (b.push c).toList = List.ofFn c ++ b.toList := by
+  rcases b with ⟨cnt, s⟩
+  fin_cases cnt <;> first | (dsimp only at hb; omega) |
+    simp [Block.toList, Block.push, List.finRange_succ]
 
-private theorem Block.toList_pop0 {α : Type*} {b : Block α 0} (hb : 1 ≤ b.cnt.val) :
-    b.toList = b.slots 0 0 :: b.pop0.toList := by
-  rcases b with ⟨c, s⟩
-  fin_cases c
-  · simp at hb
-  · simp [Block.toList, Block.pop0, List.finRange_succ]
-  · simp [Block.toList, Block.pop0, List.finRange_succ]
-  · simp [Block.toList, Block.pop0, List.finRange_succ]
-  · simp [Block.toList, Block.pop0, List.finRange_succ]
-  · simp [Block.toList, Block.pop0, List.finRange_succ]
+private theorem Block.toList_pop {α : Type*} {j : ℕ} {b : Block α j} (hb : 1 ≤ b.cnt.val) :
+    b.toList = List.ofFn (b.slots 0) ++ b.pop.toList := by
+  rcases b with ⟨cnt, s⟩
+  fin_cases cnt <;> first | (dsimp only at hb; omega) |
+    simp [Block.toList, Block.pop, List.finRange_succ]
 
 private def rebalanceFstCnt (cb : Fin 6) : Fin 6 :=
   match cb with
@@ -214,24 +201,25 @@ private def rebalanceFstSlots {α : Type*} {j : ℕ} (cb : Fin 6) (sb : Fin 5 �
   | ⟨3, _⟩ => sb 3
   | ⟨4, _⟩ => sb 4
 
-private def rebalanceSndCnt (cb cp : Fin 6) : Fin 6 :=
-  if cb.val ≤ 1 then
-    if cp.val > 0 then ⟨cp.val - 1, by omega⟩ else cp
-  else if cb.val ≥ 4 then
-    if h : cp.val < 5 then ⟨cp.val + 1, by omega⟩ else cp
-  else cp
+private def rebalanceSnd {α : Type*} {j : ℕ} (cb : Fin 6) (sb : Fin 5 → Chunk α j)
+    (p : Block α (j + 1)) : Block α (j + 1) :=
+  if cb.val ≤ 1 then p.pop
+  else if cb.val = 4 then p.push (mergeChunk (sb 2) (sb 3))
+  else if cb.val = 5 then p.push (mergeChunk (sb 3) (sb 4))
+  else p
 
-private def rebalanceSndSlots {α : Type*} {j : ℕ} (cb : Fin 6) (sb : Fin 5 → Chunk α j)
-    (sp : Fin 5 → Chunk α (j + 1)) : Fin 5 → Chunk α (j + 1)
-  | ⟨0, _⟩ =>
-    if cb.val ≤ 1 then sp 1
-    else if cb.val = 4 then mergeChunk (sb 2) (sb 3)
-    else if cb.val = 5 then mergeChunk (sb 3) (sb 4)
-    else sp 0
-  | ⟨1, _⟩ => if cb.val ≤ 1 then sp 2 else if cb.val ≥ 4 then sp 0 else sp 1
-  | ⟨2, _⟩ => if cb.val ≤ 1 then sp 3 else if cb.val ≥ 4 then sp 1 else sp 2
-  | ⟨3, _⟩ => if cb.val ≤ 1 then sp 4 else if cb.val ≥ 4 then sp 2 else sp 3
-  | ⟨4, _⟩ => if cb.val ≥ 4 then sp 3 else sp 4
+private theorem rebalanceSnd_slots_mid {α : Type*} {j : ℕ} (cb : Fin 6)
+    (sb : Fin 5 → Chunk α j) (p : Block α (j + 1)) (r : Fin 3) :
+    (rebalanceSnd cb sb p).slots ⟨r.val + 1, by omega⟩ =
+      if cb.val ≤ 1 then p.slots ⟨r.val + 2, by omega⟩
+      else if 4 ≤ cb.val then p.slots ⟨r.val, by omega⟩
+      else p.slots ⟨r.val + 1, by omega⟩ := by
+  fin_cases r <;> fin_cases cb <;> rfl
+
+private theorem rebalanceSnd_slots_four {α : Type*} {j : ℕ} (cb : Fin 6)
+    (sb : Fin 5 → Chunk α j) (p : Block α (j + 1)) :
+    (rebalanceSnd cb sb p).slots 4 = if 4 ≤ cb.val then p.slots 3 else p.slots 4 := by
+  fin_cases cb <;> rfl
 
 /-- Rebalance adjacent levels `j` and `j + 1`: borrows `1` parent chunk (split into `2` child
 chunks) when `b.cnt ∈ {0, 1}`, leaves unchanged when `b.cnt ∈ {2, 3}`, and merges `2` child chunks
@@ -239,7 +227,7 @@ into `1` parent chunk pushed onto the front of `p` when `b.cnt ∈ {4, 5}`. -/
 private def rebalancePair {α : Type*} {j : ℕ} (b : Block α j) (p : Block α (j + 1)) :
     Block α j × Block α (j + 1) :=
   (⟨rebalanceFstCnt b.cnt, rebalanceFstSlots b.cnt b.slots (p.slots 0)⟩,
-   ⟨rebalanceSndCnt b.cnt p.cnt, rebalanceSndSlots b.cnt b.slots p.slots⟩)
+   rebalanceSnd b.cnt b.slots p)
 
 private theorem rebalancePair_cnt_fst {α : Type*} {j : ℕ} (b : Block α j) (p : Block α (j + 1)) :
     2 ≤ (rebalancePair b p).1.cnt.val ∧ (rebalancePair b p).1.cnt.val ≤ 3 := by
@@ -250,22 +238,34 @@ private theorem rebalancePair_cnt_snd {α : Type*} {j : ℕ} (b : Block α j) (p
     (hp1 : 1 ≤ p.cnt.val) (hp4 : p.cnt.val ≤ 4) :
     p.cnt.val - 1 ≤ (rebalancePair b p).2.cnt.val ∧
       (rebalancePair b p).2.cnt.val ≤ p.cnt.val + 1 := by
-  rcases b with ⟨cb, sb⟩
-  rcases p with ⟨cp, sp⟩
-  fin_cases cb <;> fin_cases cp <;> simp [rebalancePair, rebalanceSndCnt] at hp1 hp4 ⊢
+  simp only [rebalancePair, rebalanceSnd]
+  split_ifs <;> simp [Block.pop, Block.push, show 0 < p.cnt.val by omega,
+    show p.cnt.val < 5 by omega] <;> omega
 
 private theorem rebalancePair_toList {α : Type*} {j : ℕ} (b : Block α j) (p : Block α (j + 1))
     (hp1 : 1 ≤ p.cnt.val) (hp4 : p.cnt.val ≤ 4) :
     (rebalancePair b p).1.toList ++ (rebalancePair b p).2.toList = b.toList ++ p.toList := by
   rcases b with ⟨cb, sb⟩
-  rcases p with ⟨cp, sp⟩
-  have hsplit := ofFn_splitChunk (sp 0)
-  have hm4 := ofFn_mergeChunk (sb 2) (sb 3)
-  have hm5 := ofFn_mergeChunk (sb 3) (sb 4)
-  fin_cases cb <;> fin_cases cp <;>
-    simp [rebalancePair, rebalanceFstCnt, rebalanceFstSlots, rebalanceSndCnt,
-      rebalanceSndSlots, Block.toList, List.finRange_succ, hsplit, hm4, hm5,
-      List.append_assoc] at hp1 hp4 ⊢
+  have hpop := Block.toList_pop (b := p) hp1
+  have hsplit := ofFn_splitChunk (p.slots 0)
+  have hpush (c : Chunk α (j + 1)) := Block.toList_push c hp4
+  fin_cases cb
+  · simp only [rebalancePair, rebalanceSnd, Nat.zero_le, ↓reduceIte]
+    rw [hpop, ← hsplit]
+    simp [rebalanceFstCnt, rebalanceFstSlots, Block.toList, List.finRange_succ, List.append_assoc]
+  · simp only [rebalancePair, rebalanceSnd, le_refl, ↓reduceIte]
+    rw [hpop, ← hsplit]
+    simp [rebalanceFstCnt, rebalanceFstSlots, Block.toList, List.finRange_succ, List.append_assoc]
+  · simp [rebalancePair, rebalanceFstCnt, rebalanceFstSlots, rebalanceSnd, Block.toList,
+      List.finRange_succ]
+  · simp [rebalancePair, rebalanceFstCnt, rebalanceFstSlots, rebalanceSnd, Block.toList,
+      List.finRange_succ]
+  · have h4 : rebalanceSnd ⟨4, by omega⟩ sb p = p.push (mergeChunk (sb 2) (sb 3)) := rfl
+    simp only [rebalancePair, h4, hpush, ofFn_mergeChunk]
+    simp [rebalanceFstCnt, rebalanceFstSlots, Block.toList, List.finRange_succ, List.append_assoc]
+  · have h5 : rebalanceSnd ⟨5, by omega⟩ sb p = p.push (mergeChunk (sb 3) (sb 4)) := rfl
+    simp only [rebalancePair, h5, hpush, ofFn_mergeChunk]
+    simp [rebalanceFstCnt, rebalanceFstSlots, Block.toList, List.finRange_succ, List.append_assoc]
 
 /-- A one-sided hierarchical half-tape of height `K` (levels `0, …, K`). -/
 private abbrev HalfTape (α : Type*) (K : ℕ) : Type _ := (j : Fin (K + 1)) → Block α j
@@ -706,17 +706,27 @@ private structure HierTape (α : Type*) (K : ℕ) where
 private def HierTape.ValidAt {α : Type*} {K : ℕ} (t : ℕ) (ht : HierTape α K) : Prop :=
   ht.left.ValidAt t ∧ ht.right.ValidAt t
 
+/-- Shift level `0` of a half-tape according to `m`: pop on `.neg`, push `w` on `.pos`, keep on
+`.zero`. -/
+private def HalfTape.shift0 {α : Type*} {K : ℕ} (ht : HalfTape α K) (w : α) :
+    SignType → HalfTape α K
+  | .zero => ht
+  | .neg => ht.update0 (ht 0).pop
+  | .pos => ht.update0 ((ht 0).push fun _ => w)
+
 /-- Write `w` at the head and move by `m ∈ {-1, 0, +1}` (updating only level `0`). -/
 private def HierTape.shift {α : Type*} {K : ℕ} (ht : HierTape α K) (w : α) (m : SignType) :
     HierTape α K :=
-  match m with
-  | .zero => { ht with head := w }
-  | .pos  => { head := (ht.right 0).slots 0 0,
-               left := ht.left.update0 ((ht.left 0).push0 w),
-               right := ht.right.update0 (ht.right 0).pop0 }
-  | .neg  => { head := (ht.left 0).slots 0 0,
-               left := ht.left.update0 (ht.left 0).pop0,
-               right := ht.right.update0 ((ht.right 0).push0 w) }
+  { head := match m with
+      | .zero => w
+      | .pos => (ht.right 0).slots 0 0
+      | .neg => (ht.left 0).slots 0 0
+    left := ht.left.shift0 w m
+    right := ht.right.shift0 w (-m) }
+
+private theorem HierTape.shift_head_zero {α : Type*} {K : ℕ} (ht : HierTape α K) :
+    ht.shift ht.head .zero = ht := by
+  cases ht; rfl
 
 /-- Rebalance both halves of a `HierTape` at step `stepNum`. -/
 private def HierTape.rebalance {α : Type*} {K : ℕ} (stepNum : ℕ) (ht : HierTape α K) :
@@ -730,17 +740,59 @@ private def HierTape.evalAt {α : Type*} {K : ℕ} (bL bR : α) (ht : HierTape �
   else if 0 < d then ht.right.toList.getD (d.toNat - 1) bR
   else ht.left.toList.getD ((-d).toNat - 1) bL
 
+private theorem HierTape.evalAt_init {α : Type*} {K : ℕ} (h bL bR : α) (fL fR : ℕ → α) (d : ℤ) :
+    HierTape.evalAt bL bR
+      { head := h, left := initHalfTape fL bL K, right := initHalfTape fR bR K } d =
+    if d = 0 then h
+    else if 0 < d then
+      if d.toNat - 1 < 2 * (2 ^ (K + 1) - 1) then fR (d.toNat - 1) else bR
+    else
+      if (-d).toNat - 1 < 2 * (2 ^ (K + 1) - 1) then fL ((-d).toNat - 1) else bL := by
+  simp only [HierTape.evalAt, toList_initHalfTape]
+  split_ifs with hd0 hdpos hlt hlt' <;> simp [List.getD_eq_getElem?_getD, *]
+
 private theorem HalfTape.toList_cons_pop0 {α : Type*} {K : ℕ} (ht : HalfTape α K)
     (hpos : 1 ≤ (ht 0).cnt.val) :
-    ht.toList = (ht 0).slots 0 0 :: (ht.update0 (ht 0).pop0).toList := by
-  rw [HalfTape.toList_cons_tail ht, HalfTape.toList_update0, ← List.cons_append]
-  exact congrArg (· ++ _) (Block.toList_pop0 (b := ht 0) hpos)
+    ht.toList = (ht 0).slots 0 0 :: (ht.update0 (ht 0).pop).toList := by
+  have h := Block.toList_pop (j := 0) (b := ht 0) hpos
+  simp only [pow_zero, List.ofFn_succ, List.ofFn_zero, List.cons_append, List.nil_append] at h
+  have hu : (ht.update0 (ht 0).pop).toList =
+      (ht 0).pop.toList ++ ((List.finRange (K + 1)).drop 1).flatMap fun j => (ht j).toList :=
+    HalfTape.toList_update0 ht (ht 0).pop
+  rw [HalfTape.toList_cons_tail ht, hu, ← List.cons_append]
+  exact congrArg (· ++ _) h
 
 private theorem HalfTape.toList_push0 {α : Type*} {K : ℕ} (ht : HalfTape α K) (w : α)
     (hle : (ht 0).cnt.val ≤ 4) :
-    (ht.update0 ((ht 0).push0 w)).toList = w :: ht.toList := by
+    (ht.update0 ((ht 0).push fun _ => w)).toList = w :: ht.toList := by
   rw [HalfTape.toList_update0, HalfTape.toList_cons_tail ht, ← List.cons_append]
-  exact congrArg (· ++ _) (Block.toList_push0 w (b := ht 0) hle)
+  have h : ((ht 0).push (fun _ => w)).toList = w :: (ht 0).toList := by
+    simpa [List.ofFn_succ] using Block.toList_push (j := 0) (fun _ => w) (b := ht 0) hle
+  exact congrArg (· ++ _) h
+
+private theorem HalfTape.rebalance_shift0 {α : Type*} {K t : ℕ} {ht : HalfTape α K}
+    (hv : ht.ValidAt t) (hstep : t + 1 < 2 ^ K) (w : α) (m : SignType) :
+    (ht.shift0 w m).toList = (rebalanceHalfTape (t + 1) (ht.shift0 w m)).toList ∧
+      (rebalanceHalfTape (t + 1) (ht.shift0 w m)).ValidAt (t + 1) := by
+  have h0 := hv 0
+  dsimp only [Fin.val_zero] at h0
+  have h0b := HalfTape.validAt_le_bounds hv 0
+  have ⟨hl, hv'⟩ := rebalanceHalfTape_spec (ht := ht.shift0 w m) hstep
+    (by
+      cases m with
+      | zero => simp only [HalfTape.shift0]; exact ⟨by omega, by omega⟩
+      | neg =>
+        simp only [HalfTape.shift0, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.pop,
+          gt_iff_lt, show 0 < (ht 0).cnt.val by omega, ↓reduceIte]
+        omega
+      | pos =>
+        simp only [HalfTape.shift0, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.push,
+          show (ht 0).cnt.val < 5 by omega, ↓reduceDIte]
+        omega)
+    (fun j hj => by
+      cases m <;> simp only [HalfTape.shift0, HalfTape.update0, show j.val ≠ 0 by omega,
+        ↓reduceDIte] <;> exact hv j)
+  exact ⟨hl.symm, hv'⟩
 
 private theorem HierTape.evalAt_rebalance {α : Type*} {K t : ℕ} (bL bR : α)
     {ht : HierTape α K} (hv : ht.ValidAt t) (hstep : t + 1 < 2 ^ K)
@@ -748,62 +800,18 @@ private theorem HierTape.evalAt_rebalance {α : Type*} {K t : ℕ} (bL bR : α)
     (ht.shift w m |>.rebalance (t + 1)).ValidAt (t + 1) ∧
       ∀ d : ℤ, (ht.shift w m |>.rebalance (t + 1)).evalAt bL bR d =
         if d + (m : ℤ) = 0 then w else ht.evalAt bL bR (d + (m : ℤ)) := by
-  have hL0 : 2 - levelBound t 0 ≤ (ht.left 0).cnt.val ∧
-      (ht.left 0).cnt.val ≤ 3 + levelBound t 0 := hv.1 0
-  have hR0 : 2 - levelBound t 0 ≤ (ht.right 0).cnt.val ∧
-      (ht.right 0).cnt.val ≤ 3 + levelBound t 0 := hv.2 0
   have hL0_b := HalfTape.validAt_le_bounds hv.1 0
   have hR0_b := HalfTape.validAt_le_bounds hv.2 0
-  have hstepL :
-      (ht.shift w m).left.toList = (rebalanceHalfTape (t + 1) (ht.shift w m).left).toList ∧
-      (rebalanceHalfTape (t + 1) (ht.shift w m).left).ValidAt (t + 1) := by
-    have ⟨hl, hv'⟩ := rebalanceHalfTape_spec (ht := (ht.shift w m).left) hstep
-      (by
-        cases m with
-        | zero => simp only [HierTape.shift]; omega
-        | neg =>
-          simp only [HierTape.shift, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.pop0]
-          have hpos : 0 < (ht.left 0).cnt.val := hL0_b.1
-          simp only [gt_iff_lt, hpos, ↓reduceIte]
-          omega
-        | pos =>
-          simp only [HierTape.shift, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.push0]
-          have hlt5 : (ht.left 0).cnt.val < 5 := by omega
-          simp only [hlt5, ↓reduceDIte]
-          omega)
-      (fun j hj => by
-        cases m <;> simp only [HierTape.shift, HalfTape.update0, show j.val ≠ 0 by omega,
-          ↓reduceDIte] <;> exact hv.1 j)
-    exact ⟨hl.symm, hv'⟩
-  have hstepR :
-      (ht.shift w m).right.toList = (rebalanceHalfTape (t + 1) (ht.shift w m).right).toList ∧
-      (rebalanceHalfTape (t + 1) (ht.shift w m).right).ValidAt (t + 1) := by
-    have ⟨hr, hv'⟩ := rebalanceHalfTape_spec (ht := (ht.shift w m).right) hstep
-      (by
-        cases m with
-        | zero => simp only [HierTape.shift]; omega
-        | neg =>
-          simp only [HierTape.shift, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.push0]
-          have hlt5 : (ht.right 0).cnt.val < 5 := by omega
-          simp only [hlt5, ↓reduceDIte]
-          omega
-        | pos =>
-          simp only [HierTape.shift, HalfTape.update0, Fin.val_zero, ↓reduceDIte, Block.pop0]
-          have hpos : 0 < (ht.right 0).cnt.val := hR0_b.1
-          simp only [gt_iff_lt, hpos, ↓reduceIte]
-          omega)
-      (fun j hj => by
-        cases m <;> simp only [HierTape.shift, HalfTape.update0, show j.val ≠ 0 by omega,
-          ↓reduceDIte] <;> exact hv.2 j)
-    exact ⟨hr.symm, hv'⟩
+  have hstepL := HalfTape.rebalance_shift0 hv.1 hstep w m
+  have hstepR := HalfTape.rebalance_shift0 hv.2 hstep w (-m)
   refine ⟨⟨hstepL.2, hstepR.2⟩, fun d => ?_⟩
-  simp only [HierTape.rebalance, HierTape.evalAt, ← hstepL.1, ← hstepR.1]
+  simp only [HierTape.rebalance, HierTape.evalAt, HierTape.shift, ← hstepL.1, ← hstepR.1]
   cases m with
   | zero =>
-    simp only [HierTape.shift, SignType.zero_eq_zero, SignType.coe_zero, add_zero]
+    simp only [HalfTape.shift0, SignType.zero_eq_zero, SignType.coe_zero, add_zero]
     by_cases hd0 : d = 0 <;> simp [hd0]
   | neg =>
-    simp only [HierTape.shift, SignType.neg_eq_neg_one, SignType.coe_neg_one]
+    simp only [HalfTape.shift0, SignType.neg_eq_neg_one, SignType.coe_neg_one]
     have hL_split := ht.left.toList_cons_pop0 hL0_b.1
     rw [ht.right.toList_push0 w hR0_b.2]
     by_cases hd0 : d = 0
@@ -819,7 +827,7 @@ private theorem HierTape.evalAt_rebalance {α : Type*} {K t : ℕ} (bL bR : α)
         simp only [hd0, hdpos, ↓reduceIte, show d + -1 ≠ 0 by omega, show ¬ 0 < d + -1 by omega,
           hidx, List.getD_cons_succ]
   | pos =>
-    simp only [HierTape.shift, SignType.pos_eq_one, SignType.coe_one]
+    simp only [HalfTape.shift0, SignType.pos_eq_one, SignType.coe_one]
     have hR_split := ht.right.toList_cons_pop0 hR0_b.1
     rw [ht.left.toList_push0 w hL0_b.2]
     by_cases hd0 : d = 0
@@ -834,6 +842,16 @@ private theorem HierTape.evalAt_rebalance {α : Type*} {K t : ℕ} (bL bR : α)
         · have hidx : (-d).toNat - 1 = (-(d + 1)).toNat - 1 + 1 := by omega
           simp only [hd0, hdpos, ↓reduceIte, show d + 1 ≠ 0 by omega, show ¬ 0 < d + 1 by omega,
             hidx, List.getD_cons_succ]
+
+private theorem HierTape.evalAt_rebalance_only {α : Type*} {K t : ℕ} (bL bR : α)
+    {ht : HierTape α K} (hv : ht.ValidAt t) (hstep : t + 1 < 2 ^ K) :
+    (ht.rebalance (t + 1)).ValidAt (t + 1) ∧
+      ∀ d : ℤ, (ht.rebalance (t + 1)).evalAt bL bR d = ht.evalAt bL bR d := by
+  have h := HierTape.evalAt_rebalance bL bR hv hstep ht.head .zero
+  rw [HierTape.shift_head_zero] at h
+  refine ⟨h.1, fun d => ?_⟩
+  rw [h.2 d]
+  by_cases hd : d = 0 <;> simp [hd, HierTape.evalAt]
 
 /-! ### Part 4: Input tape cell alphabet and pure functional simulator `SimCfg` -/
 
@@ -966,97 +984,45 @@ private theorem simRun_correct {k n : ℕ} {State : Type} (tm : MultiTapeTM k Bo
       (∀ i (d : ℤ), (sc.workTapes i).evalAt none none d =
         cfg.workTapes i (cfg.workTapePos i + d))
   | 0, _ => by
+    have hcfg0 : MachineSimulation.cfgAt tm 0 x = Cfg.init tm.q₀ (List.ofFn x) := rfl
     refine ⟨rfl, rfl,
       ⟨initHalfTape_validAt_zero _ _ _, initHalfTape_validAt_zero _ _ _⟩,
       fun d => ?_,
       fun _ => ⟨initHalfTape_validAt_zero _ _ _, initHalfTape_validAt_zero _ _ _⟩,
-      fun i d => ?_⟩
-    · have hcfg0 : MachineSimulation.cfgAt tm 0 x = Cfg.init tm.q₀ (List.ofFn x) := rfl
-      rw [hcfg0]
-      simp only [simRun, initSimCfg, Cfg.init, HierTape.evalAt, toList_initHalfTape]
-      have hpos1 : ((1 : Fin ((List.ofFn x).length + 2)).val : ℤ) = 1 := by simp
-      rw [hpos1]
-      by_cases hd0 : d = 0
-      · subst hd0; simp
-      · by_cases hdpos : 0 < d
-        · simp only [hd0, hdpos, ↓reduceIte, List.getD_eq_getElem?_getD]
-          by_cases hlt : d.toNat - 1 < 2 * (2 ^ (K + 1) - 1)
-          · simp only [List.getElem?_ofFn, hlt, ↓reduceDIte, Option.getD_some]
-            congr 1; omega
-          · rw [List.getElem?_eq_none (by simp; omega), Option.getD_none]
-            have hbig : ¬ (1 + d ≤ 0) := by omega
-            have hge : ¬ ((1 + d - 1).toNat < n) := by omega
-            simp only [inTapeFun, hbig, hge, ↓reduceIte, ↓reduceDIte]
-        · simp only [hd0, hdpos, ↓reduceIte, List.getD_eq_getElem?_getD]
-          have hle : 1 + d ≤ 0 := by omega
-          by_cases hlt : (-d).toNat - 1 < 2 * (2 ^ (K + 1) - 1)
-          · simp [hlt, inTapeFun, hle]
-          · rw [List.getElem?_eq_none (by simp; omega), Option.getD_none]
-            simp [inTapeFun, hle]
-    · have hcfg0 : MachineSimulation.cfgAt tm 0 x = Cfg.init tm.q₀ (List.ofFn x) := rfl
-      rw [hcfg0]
-      simp only [simRun, initSimCfg, Cfg.init, HierTape.evalAt, toList_initHalfTape]
-      by_cases hd0 : d = 0
-      · simp [hd0]
-      · by_cases hdpos : 0 < d
-        · simp only [hd0, hdpos, ↓reduceIte, List.getD_eq_getElem?_getD]
-          by_cases hlt : d.toNat - 1 < 2 * (2 ^ (K + 1) - 1)
-          · simp [hlt]
-          · rw [List.getElem?_eq_none (by simp; omega)]; rfl
-        · simp only [hd0, hdpos, ↓reduceIte, List.getD_eq_getElem?_getD]
-          by_cases hlt : (-d).toNat - 1 < 2 * (2 ^ (K + 1) - 1)
-          · simp [hlt]
-          · rw [List.getElem?_eq_none (by simp; omega)]; rfl
+      fun i d => by rw [hcfg0]; simp [simRun, initSimCfg, Cfg.init, HierTape.evalAt_init]⟩
+    rw [hcfg0]
+    have hpos1 : ((1 : Fin ((List.ofFn x).length + 2)).val : ℤ) = 1 := by simp
+    simp only [simRun, initSimCfg, Cfg.init, HierTape.evalAt_init, ite_self, hpos1]
+    split_ifs with hd0 hdpos hlt
+    · simp [hd0]
+    · congr 1; omega
+    · simp only [inTapeFun, show ¬ (1 + d ≤ 0) by omega,
+        show ¬ ((1 + d - 1).toNat < n) by omega, ↓reduceIte, ↓reduceDIte]
+    · simp [inTapeFun, show 1 + d ≤ 0 by omega]
   | t + 1, ht => by
     obtain ⟨hst, hout, hinV, hinE, hwkV, hwkE⟩ := simRun_correct tm hK_n x t (by omega)
     set sc := simRun tm K x t
     set cfg := MachineSimulation.cfgAt tm t x
-    have hcfg' : MachineSimulation.cfgAt tm (t + 1) x = tm.step cfg :=
-      MachineSimulation.cfgAt_succ tm t x
     have hsc' : simRun tm K x (t + 1) = rebalanceSimCfg (t + 1) (localStep tm sc) := rfl
     dsimp only
-    rw [hcfg', hsc']
+    rw [MachineSimulation.cfgAt_succ tm t x, hsc']
     rcases hq : cfg.state with _ | q
     · have hsc_none : sc.state = none := hst.trans hq
-      have htm_halt : tm.step cfg = cfg := MultiTapeTM.step_of_halt hq
-      rw [htm_halt]
-      have hloc : localStep tm sc = sc := by simp [localStep, hsc_none]
-      have hin0 := HierTape.evalAt_rebalance .leftEnd .rightEnd hinV ht sc.inTape.head .zero
-      have hwk0 (i : Fin k) :=
-        HierTape.evalAt_rebalance (none : Option Bool) none (hwkV i) ht (sc.workTapes i).head .zero
-      have hshIn : sc.inTape.shift sc.inTape.head .zero = sc.inTape := by
-        cases sc.inTape; rfl
-      have hshWk (i : Fin k) : (sc.workTapes i).shift (sc.workTapes i).head .zero =
-          sc.workTapes i := by
-        cases sc.workTapes i; rfl
-      rw [hshIn] at hin0
-      simp only [hshWk] at hwk0
-      rw [hloc]
-      refine ⟨hst, hout, hin0.1, fun d => ?_, fun i => (hwk0 i).1, fun i d => ?_⟩
-      · simp only [rebalanceSimCfg, hin0.2 d, SignType.zero_eq_zero, SignType.coe_zero, add_zero]
-        by_cases hd0 : d = 0
-        · subst hd0
-          simpa [HierTape.evalAt] using hinE 0
-        · simp [hd0, hinE d]
-      · simp only [rebalanceSimCfg, (hwk0 i).2 d, SignType.zero_eq_zero, SignType.coe_zero,
-          add_zero]
-        by_cases hd0 : d = 0
-        · subst hd0
-          simpa [HierTape.evalAt] using hwkE i 0
-        · simp [hd0, hwkE i d]
+      have hin0 := HierTape.evalAt_rebalance_only .leftEnd .rightEnd hinV ht
+      have hwk0 (i : Fin k) := HierTape.evalAt_rebalance_only (none : Option Bool) none (hwkV i) ht
+      rw [MultiTapeTM.step_of_halt hq]
+      simp only [localStep, hsc_none, rebalanceSimCfg]
+      exact ⟨hq.symm, hout, hin0.1, fun d => (hin0.2 d).trans (hinE d),
+        fun i => (hwk0 i).1, fun i d => ((hwk0 i).2 d).trans (hwkE i d)⟩
     · have hsc_q : sc.state = some q := hst.trans hq
       have hin_head : sc.inTape.head = inTapeFun x cfg.inputPos.val := by
         simpa [HierTape.evalAt] using hinE 0
       have hin_sym : sc.inTape.head.toSymbol = cfg.inputSymbol := by
         rw [hin_head, Cfg.inputSymbol_eq_inputAt]
         exact inTapeFun_toSymbol x (cfg.inputPos.cast (by simp))
-      have hwk_head : (fun i => (sc.workTapes i).head) = cfg.workTapeSymbols := by
-        funext i
-        simpa [HierTape.evalAt, Cfg.workTapeSymbols] using hwkE i 0
-      have htm_step : tm.step cfg =
-          (tm.tr q cfg.inputSymbol cfg.workTapeSymbols).apply cfg :=
-        MultiTapeTM.step_of_state hq
-      rw [htm_step]
+      have hwk_head : (fun i => (sc.workTapes i).head) = cfg.workTapeSymbols :=
+        funext fun i => by simpa [HierTape.evalAt, Cfg.workTapeSymbols] using hwkE i 0
+      rw [MultiTapeTM.step_of_state hq]
       set act := tm.tr q cfg.inputSymbol cfg.workTapeSymbols
       have hloc_eq : localStep tm sc =
           { state := act.state
@@ -1074,11 +1040,11 @@ private theorem simRun_correct {k n : ℕ} {State : Type} (tm : MultiTapeTM k Bo
       refine ⟨rfl, by simp [rebalanceSimCfg, hout, OutView.ofList_append_toList],
         hin_step.1, fun d => ?_, fun i => (hwk_step i).1, fun i d => ?_⟩
       · simp only [rebalanceSimCfg, hin_step.2 d, Action.apply_inputPos]
-        have hmove := clampInputMove_eq x (cfg.inputPos.cast (by simp)) act.inputTape
         have hpos_eq : ((moveInputPos cfg.inputPos act.inputTape).val : ℤ) =
             (cfg.inputPos.val : ℤ) + (clampInputMove sc.inTape.head act.inputTape : ℤ) := by
           rw [hin_head]
-          simpa [val_moveInputPos_eq] using hmove
+          simpa [val_moveInputPos_eq] using
+            clampInputMove_eq x (cfg.inputPos.cast (by simp)) act.inputTape
         rw [hpos_eq, add_assoc, add_comm (clampInputMove sc.inTape.head act.inputTape : ℤ) d]
         by_cases h0 : d + (clampInputMove sc.inTape.head act.inputTape : ℤ) = 0
         · simp only [h0, ↓reduceIte, add_zero]
@@ -1088,14 +1054,13 @@ private theorem simRun_correct {k n : ℕ} {State : Type} (tm : MultiTapeTM k Bo
           Action.apply_workTapePos]
         have hwk_i : (sc.workTapes i).head = cfg.workTapes i (cfg.workTapePos i) := by
           simpa [HierTape.evalAt] using hwkE i 0
-        have hadd : cfg.workTapePos i + ((act.workTapes i).2 : ℤ) + d =
-            cfg.workTapePos i + (d + ((act.workTapes i).2 : ℤ)) := by ring
-        rw [hadd]
+        rw [show cfg.workTapePos i + ((act.workTapes i).2 : ℤ) + d =
+            cfg.workTapePos i + (d + ((act.workTapes i).2 : ℤ)) by ring]
         by_cases h0 : d + ((act.workTapes i).2 : ℤ) = 0
         · simp [h0, hwk_i]
-        · have hne : cfg.workTapePos i + (d + ((act.workTapes i).2 : ℤ)) ≠ cfg.workTapePos i := by
-            omega
-          simp [h0, hne, hwkE i]
+        · simp only [h0, ↓reduceIte,
+            show cfg.workTapePos i + (d + ((act.workTapes i).2 : ℤ)) ≠ cfg.workTapePos i by omega,
+            hwkE i]
 
 /-! ### Part 5: De Morgan circuit synthesis of `simRun` with `O((n + T) log(n + T))` gates -/
 
@@ -1104,6 +1069,10 @@ private structure BitPairCode (α : Type*) where
   encode : α → Bool × Bool
   decode : Bool × Bool → α
   decode_encode : ∀ a, decode (encode a) = a
+
+/-- Extract one bit (`false` for first, `true` for second) of a 2-bit-encoded value. -/
+private def BitPairCode.bit {α : Type*} (code : BitPairCode α) (b : Bool) (a : α) : Bool :=
+  if b then (code.encode a).2 else (code.encode a).1
 
 private def inCellCode : BitPairCode InCell where
   encode
@@ -1128,6 +1097,11 @@ private def optBoolCode : BitPairCode (Option Bool) where
     | (true, false) => some false
     | (true, true) => some true
   decode_encode a := by rcases a with _ | (_ | _) <;> rfl
+
+private theorem synthesis_congr_eq {n : ℕ} {s : Set (BooleanFunction n)}
+    {f g : BooleanFunction n} {c : ℕ} (h : Synthesis interpretation s {f} c)
+    (hfg : ∀ x, f x = g x) : Synthesis interpretation s {g} c :=
+  (funext hfg) ▸ h
 
 /-- Synthesis of a 2-level `if c₁ then a else if c₂ then b else d` in 8 gates. -/
 private theorem synthesis_mux2 {n : ℕ} {s : Set (BooleanFunction n)}
@@ -1154,8 +1128,7 @@ private def blockWires {α : Type*} {n j : ℕ} (code : BitPairCode α)
     (b : BitString n → Block α j) : Set (BooleanFunction n) :=
   (Set.range fun r : Fin 6 => fun x => decide ((b x).cnt = r)) ∪
   (Set.range fun p : Fin 5 × Fin (2 ^ j) × Bool =>
-    fun x => if p.2.2 then (code.encode ((b x).slots p.1 p.2.1)).2
-             else (code.encode ((b x).slots p.1 p.2.1)).1)
+    fun x => code.bit p.2.2 ((b x).slots p.1 p.2.1))
 
 private theorem cnt_mem_blockWires {α : Type*} {n j : ℕ} (code : BitPairCode α)
     (b : BitString n → Block α j) (r : Fin 6) :
@@ -1164,8 +1137,7 @@ private theorem cnt_mem_blockWires {α : Type*} {n j : ℕ} (code : BitPairCode 
 
 private theorem slot_mem_blockWires {α : Type*} {n j : ℕ} (code : BitPairCode α)
     (b : BitString n → Block α j) (r : Fin 5) (i : Fin (2 ^ j)) (bit : Bool) :
-    (fun x => if bit then (code.encode ((b x).slots r i)).2
-              else (code.encode ((b x).slots r i)).1) ∈ blockWires code b :=
+    (fun x => code.bit bit ((b x).slots r i)) ∈ blockWires code b :=
   Or.inr ⟨(r, i, bit), rfl⟩
 
 /-- Wire set representing a `HalfTape α K`: union of `blockWires` across levels `0..K`. -/
@@ -1176,8 +1148,7 @@ private def halfTapeWires {α : Type*} {n K : ℕ} (code : BitPairCode α)
 /-- Wire set representing a `HierTape α K`: `2` head bits plus both half-tapes. -/
 private def hierTapeWires {α : Type*} {n K : ℕ} (code : BitPairCode α)
     (ht : BitString n → HierTape α K) : Set (BooleanFunction n) :=
-  (Set.range fun bit : Bool => fun x =>
-    if bit then (code.encode (ht x).head).2 else (code.encode (ht x).head).1) ∪
+  (Set.range fun bit : Bool => fun x => code.bit bit (ht x).head) ∪
   halfTapeWires code (fun x => (ht x).left) ∪
   halfTapeWires code (fun x => (ht x).right)
 
@@ -1188,6 +1159,26 @@ private def simWires {k n K : ℕ} {State : Type} [DecidableEq State]
   (Set.range fun o : OutView => fun x => decide ((sc x).out = o)) ∪
   hierTapeWires inCellCode (fun x => (sc x).inTape) ∪
   ⋃ i : Fin k, hierTapeWires optBoolCode (fun x => (sc x).workTapes i)
+
+private theorem state_mem_simWires {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) (q : Option State) :
+    (fun x => decide ((sc x).state = q)) ∈ simWires sc :=
+  Or.inl (Or.inl (Or.inl ⟨q, rfl⟩))
+
+private theorem out_mem_simWires {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) (o : OutView) :
+    (fun x => decide ((sc x).out = o)) ∈ simWires sc :=
+  Or.inl (Or.inl (Or.inr ⟨o, rfl⟩))
+
+private theorem inTape_subset_simWires {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) :
+    hierTapeWires inCellCode (fun x => (sc x).inTape) ⊆ simWires sc :=
+  Set.subset_union_right.trans Set.subset_union_left
+
+private theorem workTape_subset_simWires {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) (i : Fin k) :
+    hierTapeWires optBoolCode (fun x => (sc x).workTapes i) ⊆ simWires sc :=
+  fun _ hf => Or.inr (Set.mem_iUnion.2 ⟨i, hf⟩)
 
 private theorem synthesis_range {n : ℕ} {ι : Type*} [Fintype ι] {s : Set (BooleanFunction n)}
     (f : ι → BooleanFunction n) (c : ι → ℕ)
@@ -1211,6 +1202,29 @@ private theorem synthesis_iUnion_const {n : ℕ} {ι : Type*} [Fintype ι]
     (fun i _ => h i)).mono .rfl
     (fun _ hf => let ⟨i, hi⟩ := Set.mem_iUnion.1 hf; Set.mem_biUnion (Finset.mem_univ i) hi)
     (by simp)
+
+private theorem synthesis_blockSlots {α : Type*} {n j : ℕ} (code : BitPairCode α)
+    {s : Set (BooleanFunction n)} (b : BitString n → Block α j) (slotCost : Fin 5 → ℕ)
+    (h : ∀ (r : Fin 5) (i : Fin (2 ^ j)) (bit : Bool),
+      Synthesis interpretation s {fun x => code.bit bit ((b x).slots r i)} (slotCost r)) :
+    Synthesis interpretation s
+      (Set.range fun q : Fin 5 × Fin (2 ^ j) × Bool =>
+        fun x => code.bit q.2.2 ((b x).slots q.1 q.2.1))
+      ((∑ r : Fin 5, slotCost r) * 2 * 2 ^ j) :=
+  (synthesis_range _ (fun q : Fin 5 × Fin (2 ^ j) × Bool => slotCost q.1)
+    fun ⟨r, i, bit⟩ => h r i bit).mono .rfl .rfl
+    (le_of_eq (by
+      simp only [Fintype.sum_prod_type, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
+        Fintype.card_fin, Fintype.card_bool, smul_eq_mul, ← Finset.mul_sum]
+      ring))
+
+private theorem isBorrow_eq_true (c : Fin 6) :
+    (decide (c = 0) || decide (c = 1)) = true ↔ c.val ≤ 1 := by
+  fin_cases c <;> decide
+
+private theorem isPush_eq_true (c : Fin 6) :
+    (decide (c = 4) || decide (c = 5)) = true ↔ 4 ≤ c.val := by
+  fin_cases c <;> decide
 
 private def stepFin6 (dec inc : Bool) (c : Fin 6) : Fin 6 :=
   if dec then (if c.val > 0 then ⟨c.val - 1, by omega⟩ else c)
@@ -1251,13 +1265,21 @@ private theorem synthesis_blockCnt_step {n : ℕ} {s : Set (BooleanFunction n)}
     (Or.inr (Or.inl rfl)) (Or.inr (Or.inr rfl)) (Or.inl (hcnt r)))
   refine (Synthesis.congr_iff hcomb fun x => ?_).mono .rfl .rfl (by omega)
   rw [hspec x]
-  rcases hc : cnt x with ⟨v, hv⟩
+  have hcx := (cnt x).isLt
+  have hr := r.isLt
   cases isDec x with
-  | false =>
-    cases isInc x <;> fin_cases r <;> interval_cases v <;>
-      simp [stepFin6, isB, fDec, fInc, hc]
   | true =>
-    fin_cases r <;> interval_cases v <;> simp [stepFin6, isB, fDec, hc]
+    simp only [stepFin6, fDec, isB, ↓reduceIte]
+    by_cases hgt : (cnt x).val > 0 <;> simp only [hgt, ↓reduceIte] <;>
+      split_ifs <;> simp [-Fin.val_eq_zero_iff, Fin.ext_iff] <;> omega
+  | false =>
+    cases isInc x with
+    | true =>
+      simp only [stepFin6, fInc, isB, Bool.false_eq_true, ↓reduceIte]
+      by_cases hlt : (cnt x).val < 5 <;> simp only [hlt, ↓reduceDIte] <;>
+        split_ifs <;> simp [-Fin.val_eq_zero_iff, Fin.ext_iff] <;> omega
+    | false =>
+      simp [stepFin6]
 
 private theorem synthesis_rebalancePair_fstSlots {α : Type*} {n j : ℕ} (code : BitPairCode α)
     {s : Set (BooleanFunction n)}
@@ -1265,51 +1287,31 @@ private theorem synthesis_rebalancePair_fstSlots {α : Type*} {n j : ℕ} (code 
     (hb : blockWires code b ⊆ s) (hp : blockWires code p ⊆ s) :
     Synthesis interpretation s
       (Set.range fun q : Fin 5 × Fin (2 ^ j) × Bool =>
-        fun x => if q.2.2 then (code.encode ((rebalancePair (b x) (p x)).1.slots q.1 q.2.1)).2
-                 else (code.encode ((rebalancePair (b x) (p x)).1.slots q.1 q.2.1)).1)
+        fun x => code.bit q.2.2 ((rebalancePair (b x) (p x)).1.slots q.1 q.2.1))
       (32 * 2 ^ j) := by
-  let costFn : Fin 5 × Fin (2 ^ j) × Bool → ℕ := fun q =>
-    match q.1.val with
-    | 0 => 4
-    | 1 => 8
-    | 2 => 4
-    | _ => 0
-  have hsum : ∑ q : Fin 5 × Fin (2 ^ j) × Bool, costFn q = 32 * 2 ^ j := by
-    simp [Fintype.sum_prod_type, Fin.sum_univ_five, costFn]
-    ring
-  refine (synthesis_range _ costFn fun ⟨r, i, bit⟩ => ?_).mono .rfl .rfl (by rw [hsum])
-  have hisC (c : Fin 6) : (fun x => decide ((b x).cnt = c)) ∈ s := hb (cnt_mem_blockWires code b c)
-  have hslotB (r' : Fin 5) (i' : Fin (2 ^ j)) :
-      (fun x => if bit then (code.encode ((b x).slots r' i')).2
-                else (code.encode ((b x).slots r' i')).1) ∈ s :=
-    hb (slot_mem_blockWires code b r' i' bit)
-  have hslotP (r' : Fin 5) (i' : Fin (2 ^ (j + 1))) :
-      (fun x => if bit then (code.encode ((p x).slots r' i')).2
-                else (code.encode ((p x).slots r' i')).1) ∈ s :=
-    hp (slot_mem_blockWires code p r' i' bit)
+  refine (synthesis_blockSlots code (fun x => (rebalancePair (b x) (p x)).1) ![4, 8, 4, 0, 0]
+    fun r i bit => ?_).mono .rfl .rfl (by simp [Fin.sum_univ_five])
   let i0 : Fin (2 ^ (j + 1)) :=
     ⟨i.val, lt_of_lt_of_le i.isLt (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ j))⟩
   let i1 : Fin (2 ^ (j + 1)) := ⟨2 ^ j + i.val, by
     have h2 : 2 ^ (j + 1) = 2 ^ j + 2 ^ j := by rw [pow_succ, mul_two]
     omega⟩
+  have hC (c : Fin 6) := hb (cnt_mem_blockWires code b c)
+  have hB (r' : Fin 5) := hb (slot_mem_blockWires code b r' i bit)
+  have hP (i' : Fin (2 ^ (j + 1))) := hp (slot_mem_blockWires code p 0 i' bit)
   fin_cases r
-  · refine Synthesis.congr_iff
-      (Synthesis.mux (hisC 0) (hslotP 0 i0) (hslotB 0 i)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;>
-      simp [rebalancePair, rebalanceFstSlots, splitChunk₀, i0, h]
-  · refine Synthesis.congr_iff
-      (synthesis_mux2 (hisC 0) (hisC 1) (hslotP 0 i1) (hslotP 0 i0) (hslotB 1 i)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;>
-      simp [rebalancePair, rebalanceFstSlots, splitChunk₀, splitChunk₁, i0, i1, h]
-  · refine Synthesis.congr_iff
-      (Synthesis.mux (hisC 1) (hslotP 0 i1) (hslotB 2 i)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;>
-      simp [rebalancePair, rebalanceFstSlots, splitChunk₁, i1, h]
-  · exact Synthesis.of_mem (hslotB 3 i)
-  · exact Synthesis.of_mem (hslotB 4 i)
+  · exact synthesis_congr_eq (Synthesis.mux (hC 0) (hP i0) (hB 0)) fun x => by
+      simp only [rebalancePair, rebalanceFstSlots, decide_eq_true_eq, Fin.ext_iff, Fin.val_zero]
+      split_ifs <;> rfl
+  · exact synthesis_congr_eq (synthesis_mux2 (hC 0) (hC 1) (hP i1) (hP i0) (hB 1)) fun x => by
+      simp only [rebalancePair, rebalanceFstSlots, decide_eq_true_eq, Fin.ext_iff,
+        Fin.val_zero, Fin.val_one]
+      split_ifs <;> rfl
+  · exact synthesis_congr_eq (Synthesis.mux (hC 1) (hP i1) (hB 2)) fun x => by
+      simp only [rebalancePair, rebalanceFstSlots, decide_eq_true_eq, Fin.ext_iff, Fin.val_one]
+      split_ifs <;> rfl
+  · exact Synthesis.of_mem (hB 3)
+  · exact Synthesis.of_mem (hB 4)
 
 private theorem synthesis_rebalancePair_sndSlots {α : Type*} {n j : ℕ} (code : BitPairCode α)
     {s : Set (BooleanFunction n)}
@@ -1319,63 +1321,50 @@ private theorem synthesis_rebalancePair_sndSlots {α : Type*} {n j : ℕ} (code 
     (hPush : (fun x => decide ((b x).cnt = 4) || decide ((b x).cnt = 5)) ∈ s) :
     Synthesis interpretation s
       (Set.range fun q : Fin 5 × Fin (2 ^ (j + 1)) × Bool =>
-        fun x => if q.2.2 then (code.encode ((rebalancePair (b x) (p x)).2.slots q.1 q.2.1)).2
-                 else (code.encode ((rebalancePair (b x) (p x)).2.slots q.1 q.2.1)).1)
+        fun x => code.bit q.2.2 ((rebalancePair (b x) (p x)).2.slots q.1 q.2.1))
       (160 * 2 ^ j) := by
-  let costFn : Fin 5 × Fin (2 ^ (j + 1)) × Bool → ℕ := fun q =>
-    match q.1.val with
-    | 0 => 12
-    | 1 => 8
-    | 2 => 8
-    | 3 => 8
-    | _ => 4
-  have hsum : ∑ q : Fin 5 × Fin (2 ^ (j + 1)) × Bool, costFn q = 160 * 2 ^ j := by
-    simp [Fintype.sum_prod_type, Fin.sum_univ_five, costFn, pow_succ]
-    ring
-  refine (synthesis_range _ costFn fun ⟨r, i, bit⟩ => ?_).mono .rfl .rfl (by rw [hsum])
-  have hisC (c : Fin 6) : (fun x => decide ((b x).cnt = c)) ∈ s := hb (cnt_mem_blockWires code b c)
-  have hslotB (r' : Fin 5) (i' : Fin (2 ^ j)) :
-      (fun x => if bit then (code.encode ((b x).slots r' i')).2
-                else (code.encode ((b x).slots r' i')).1) ∈ s :=
-    hb (slot_mem_blockWires code b r' i' bit)
-  have hslotP (r' : Fin 5) :
-      (fun x => if bit then (code.encode ((p x).slots r' i)).2
-                else (code.encode ((p x).slots r' i)).1) ∈ s :=
-    hp (slot_mem_blockWires code p r' i bit)
+  refine (synthesis_blockSlots code (fun x => (rebalancePair (b x) (p x)).2) ![12, 8, 8, 8, 4]
+    fun r i bit => ?_).mono .rfl .rfl (le_of_eq (by simp [Fin.sum_univ_five, pow_succ]; ring))
+  have hP (r' : Fin 5) := hp (slot_mem_blockWires code p r' i bit)
+  have hmid (r' : Fin 3) :
+      Synthesis interpretation s
+        {fun x => code.bit bit ((rebalancePair (b x) (p x)).2.slots ⟨r'.val + 1, by omega⟩ i)}
+        8 :=
+    synthesis_congr_eq
+      (synthesis_mux2 hBor hPush (hP ⟨r'.val + 2, by omega⟩) (hP ⟨r'.val, by omega⟩)
+        (hP ⟨r'.val + 1, by omega⟩))
+      fun x => by
+        simp only [rebalancePair, rebalanceSnd_slots_mid, isBorrow_eq_true, isPush_eq_true]
+        split_ifs <;> rfl
   fin_cases r
-  · by_cases hi : i.val < 2 ^ j
-    · let i' : Fin (2 ^ j) := ⟨i.val, hi⟩
-      refine Synthesis.congr_iff
-        (synthesis_mux3 hBor (hisC 4) (hisC 5)
-          (hslotP 1) (hslotB 2 i') (hslotB 3 i') (hslotP 0)) fun x => ?_
-      rcases h : (b x).cnt with ⟨v, hv⟩
-      cases bit <;> interval_cases v <;>
-        simp [rebalancePair, rebalanceSndSlots, mergeChunk, hi, i', h]
-    · let i' : Fin (2 ^ j) := ⟨i.val - 2 ^ j, by
+  · have h0 (r4 r5 : Fin 5) (i' : Fin (2 ^ j))
+        (hm : ∀ x, mergeChunk ((b x).slots 2) ((b x).slots 3) i = (b x).slots r4 i' ∧
+          mergeChunk ((b x).slots 3) ((b x).slots 4) i = (b x).slots r5 i') :
+        Synthesis interpretation s
+          {fun x => code.bit bit ((rebalancePair (b x) (p x)).2.slots 0 i)} 12 :=
+      synthesis_congr_eq
+        (synthesis_mux3 hBor (hb (cnt_mem_blockWires code b 4))
+          (hb (cnt_mem_blockWires code b 5))
+          (hP 1) (hb (slot_mem_blockWires code b r4 i' bit))
+          (hb (slot_mem_blockWires code b r5 i' bit)) (hP 0))
+        fun x => by
+          simp only [rebalancePair, rebalanceSnd, isBorrow_eq_true]
+          simp only [decide_eq_true_eq, Fin.ext_iff,
+            show (4 : Fin 6).val = 4 from rfl, show (5 : Fin 6).val = 5 from rfl]
+          split_ifs <;> first | rfl | simp [Block.push, (hm x).1, (hm x).2]
+    by_cases hi : i.val < 2 ^ j
+    · exact h0 2 3 ⟨i.val, hi⟩ fun _ => by simp [mergeChunk, hi]
+    · exact h0 3 4 ⟨i.val - 2 ^ j, by
         have := i.isLt
         have h2 : 2 ^ (j + 1) = 2 ^ j + 2 ^ j := by rw [pow_succ, mul_two]
-        omega⟩
-      refine Synthesis.congr_iff
-        (synthesis_mux3 hBor (hisC 4) (hisC 5)
-          (hslotP 1) (hslotB 3 i') (hslotB 4 i') (hslotP 0)) fun x => ?_
-      rcases h : (b x).cnt with ⟨v, hv⟩
-      cases bit <;> interval_cases v <;>
-        simp [rebalancePair, rebalanceSndSlots, mergeChunk, hi, i', h]
-  · refine Synthesis.congr_iff
-      (synthesis_mux2 hBor hPush (hslotP 2) (hslotP 0) (hslotP 1)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;> simp [rebalancePair, rebalanceSndSlots, h]
-  · refine Synthesis.congr_iff
-      (synthesis_mux2 hBor hPush (hslotP 3) (hslotP 1) (hslotP 2)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;> simp [rebalancePair, rebalanceSndSlots, h]
-  · refine Synthesis.congr_iff
-      (synthesis_mux2 hBor hPush (hslotP 4) (hslotP 2) (hslotP 3)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;> simp [rebalancePair, rebalanceSndSlots, h]
-  · refine Synthesis.congr_iff (Synthesis.mux hPush (hslotP 3) (hslotP 4)) fun x => ?_
-    rcases h : (b x).cnt with ⟨v, hv⟩
-    cases bit <;> interval_cases v <;> simp [rebalancePair, rebalanceSndSlots, h]
+        omega⟩ fun _ => by simp [mergeChunk, hi]
+  · exact hmid 0
+  · exact hmid 1
+  · exact hmid 2
+  · exact synthesis_congr_eq (Synthesis.mux hPush (hP 3) (hP 4)) fun x => by
+      simp only [rebalancePair, show (⟨4, by omega⟩ : Fin 5) = 4 from rfl,
+        rebalanceSnd_slots_four, isPush_eq_true]
+      split_ifs <;> rfl
 
 /-- **Gate count of one `rebalancePair` at level `j`**: at most `270 * 2 ^ j` De Morgan gates. -/
 private theorem synthesis_rebalancePair {α : Type*} {n j : ℕ} (code : BitPairCode α)
@@ -1407,30 +1396,32 @@ private theorem synthesis_rebalancePair {α : Type*} {n j : ℕ} (code : BitPair
     refine (synthesis_range_const _ 2 fun r : Fin 6 => ?_).mono .rfl .rfl (by simp)
     have hconst (hr : r.val ≠ 2 ∧ r.val ≠ 3) :
         Synthesis interpretation s1 {fun x => decide ((rebalancePair (b x) (p x)).1.cnt = r)} 2 :=
-      (Synthesis.of_forall_eq_const false fun x => by
-        rcases h : (b x).cnt with ⟨v, hv⟩
-        fin_cases r <;> interval_cases v <;>
-          simp [rebalancePair, rebalanceFstCnt, h] at hr ⊢).mono .rfl .rfl (by omega)
+      (Synthesis.of_forall_eq_const false fun x => decide_eq_false fun h => by
+        have h23 := rebalancePair_cnt_fst (b x) (p x)
+        rw [h] at h23
+        omega).mono .rfl .rfl (by omega)
     fin_cases r
     · exact hconst (by decide)
     · exact hconst (by decide)
-    · refine Synthesis.congr_iff (((Synthesis.of_mem (hisC1 0)).or (Synthesis.of_mem (hisC1 2))).or
-        (Synthesis.of_mem (hisC1 4))) fun x => ?_
-      rcases h : (b x).cnt with ⟨v, hv⟩
-      interval_cases v <;> simp [rebalancePair, rebalanceFstCnt, isC, h]
-    · refine Synthesis.congr_iff (((Synthesis.of_mem (hisC1 1)).or (Synthesis.of_mem (hisC1 3))).or
-        (Synthesis.of_mem (hisC1 5))) fun x => ?_
-      rcases h : (b x).cnt with ⟨v, hv⟩
-      interval_cases v <;> simp [rebalancePair, rebalanceFstCnt, isC, h]
+    · refine synthesis_congr_eq (((Synthesis.of_mem (hisC1 0)).or (Synthesis.of_mem (hisC1 2))).or
+        (Synthesis.of_mem (hisC1 4))) fun x =>
+        (by decide : ∀ c : Fin 6,
+          (decide (c = 0) || decide (c = 2) || decide (c = 4)) =
+            decide (rebalanceFstCnt c = ⟨2, by omega⟩)) (b x).cnt
+    · refine synthesis_congr_eq (((Synthesis.of_mem (hisC1 1)).or (Synthesis.of_mem (hisC1 3))).or
+        (Synthesis.of_mem (hisC1 5))) fun x =>
+        (by decide : ∀ c : Fin 6,
+          (decide (c = 1) || decide (c = 3) || decide (c = 5)) =
+            decide (rebalanceFstCnt c = ⟨3, by omega⟩)) (b x).cnt
     · exact hconst (by decide)
     · exact hconst (by decide)
   have hpCnt : Synthesis interpretation s1
       (Set.range fun r : Fin 6 => fun x => decide ((rebalancePair (b x) (p x)).2.cnt = r)) 60 :=
     synthesis_blockCnt_step (fun x => (p x).cnt) (fun x => (rebalancePair (b x) (p x)).2.cnt)
       isBorrow isPush (fun r => hp1 (cnt_mem_blockWires code p r)) hBor1 hPush1 fun x => by
-        rcases hb' : (b x).cnt with ⟨vb, hvb⟩
-        interval_cases vb <;>
-          simp [rebalancePair, rebalanceSndCnt, stepFin6, isBorrow, isPush, isC, hb']
+        dsimp only [rebalancePair, rebalanceSnd, stepFin6, isBorrow, isPush, isC]
+        generalize (b x).cnt = c
+        fin_cases c <;> rfl
   have hbSlots := synthesis_rebalancePair_fstSlots code b p hb1 hp1
   have hpSlots := synthesis_rebalancePair_sndSlots code b p hb1 hp1 hBor1 hPush1
   have hall := hflags.trans ((hbCnt.union hbSlots).union (hpCnt.union hpSlots))
@@ -1506,68 +1497,88 @@ private theorem synthesis_rebalanceHalfTape {α : Type*} {n K : ℕ} (code : Bit
 /-- Synthesize a shifted level-0 block (`pop` / `push w` / keep) in `132` gates. -/
 private theorem synthesis_block0_shift {α : Type*} {n : ℕ} (code : BitPairCode α)
     {s : Set (BooleanFunction n)} (w : BitString n → α)
-    (hw_bit : ∀ bit : Bool,
-      (fun x => if bit then (code.encode (w x)).2 else (code.encode (w x)).1) ∈ s)
+    (hw_bit : ∀ bit : Bool, (fun x => code.bit bit (w x)) ∈ s)
     (b : BitString n → Block α 0) (isPop isPush : BooleanFunction n)
     (hb : blockWires code b ⊆ s) (hPop : isPop ∈ s) (hPush : isPush ∈ s)
     (hdisj : ∀ x, ¬ (isPop x = true ∧ isPush x = true)) :
     Synthesis interpretation s
       (blockWires code fun x =>
-        if isPop x then (b x).pop0 else if isPush x then (b x).push0 (w x) else b x) 132 := by
+        if isPop x then (b x).pop else if isPush x then (b x).push (fun _ => w x) else b x)
+      132 := by
   let b' : BitString n → Block α 0 := fun x =>
-    if isPop x then (b x).pop0 else if isPush x then (b x).push0 (w x) else b x
+    if isPop x then (b x).pop else if isPush x then (b x).push (fun _ => w x) else b x
   have hcnt : Synthesis interpretation s
       (Set.range fun r : Fin 6 => fun x => decide ((b' x).cnt = r)) 60 :=
     synthesis_blockCnt_step (fun x => (b x).cnt) (fun x => (b' x).cnt) isPop isPush
       (fun r => hb (cnt_mem_blockWires code b r)) hPop hPush fun x => by
-        cases h1 : isPop x with
-        | false => cases h2 : isPush x <;> simp [b', Block.pop0, Block.push0, stepFin6, h1, h2]
-        | true => simp [b', Block.pop0, stepFin6, h1]
+        dsimp only [b']
+        cases isPop x <;> cases isPush x <;> rfl
   have hslots : Synthesis interpretation s
-      (Set.range fun q : Fin 5 × Fin (2 ^ 0) × Bool => fun x =>
-        if q.2.2 then (code.encode ((b' x).slots q.1 q.2.1)).2
-        else (code.encode ((b' x).slots q.1 q.2.1)).1) 72 := by
-    let costFn : Fin 5 × Fin (2 ^ 0) × Bool → ℕ := fun q => if q.1.val = 4 then 4 else 8
-    have hsum : ∑ q : Fin 5 × Fin (2 ^ 0) × Bool, costFn q = 72 := by
-      simp [Fintype.sum_prod_type, Fin.sum_univ_five, costFn]
-    refine (synthesis_range _ costFn fun ⟨r, i, bit⟩ => ?_).mono .rfl .rfl (by rw [hsum])
-    have hi0 : i = 0 := Fin.ext (by have := i.isLt; simp at this; omega)
-    subst hi0
-    have hb_slot (r' : Fin 5) :
-        (fun x => if bit then (code.encode ((b x).slots r' 0)).2
-                  else (code.encode ((b x).slots r' 0)).1) ∈ s :=
-      hb (slot_mem_blockWires code b r' 0 bit)
-    have hmux {fPop fPush fKeep : BooleanFunction n}
-        (h1 : fPop ∈ s) (h2 : fPush ∈ s) (h3 : fKeep ∈ s)
-        (hspec : ∀ x,
-          (if bit then (code.encode ((b' x).slots r 0)).2
-           else (code.encode ((b' x).slots r 0)).1) =
-          if isPop x then fPop x else if isPush x then fPush x else fKeep x) :
-        Synthesis interpretation s {fun x =>
-          if bit then (code.encode ((b' x).slots r 0)).2
-          else (code.encode ((b' x).slots r 0)).1} 8 :=
-      Synthesis.congr_iff (synthesis_mux2 hPop hPush h1 h2 h3) fun x => by rw [hspec x]
+      (Set.range fun q : Fin 5 × Fin (2 ^ 0) × Bool =>
+        fun x => code.bit q.2.2 ((b' x).slots q.1 q.2.1)) 72 := by
+    refine (synthesis_blockSlots code b' ![8, 8, 8, 8, 4] fun r i bit => ?_).mono .rfl .rfl
+      (by simp [Fin.sum_univ_five])
+    obtain rfl : i = 0 := Fin.ext (by have := i.isLt; simp at this; omega)
+    have hB (r' : Fin 5) := hb (slot_mem_blockWires code b r' 0 bit)
     fin_cases r
-    · exact hmux (hb_slot 1) (hw_bit bit) (hb_slot 0) fun x => by
-        cases h1 : isPop x <;> cases h2 : isPush x <;> cases bit <;>
-          simp [b', Block.pop0, Block.push0, h1, h2]
-    · exact hmux (hb_slot 2) (hb_slot 0) (hb_slot 1) fun x => by
-        cases h1 : isPop x <;> cases h2 : isPush x <;> cases bit <;>
-          simp [b', Block.pop0, Block.push0, h1, h2]
-    · exact hmux (hb_slot 3) (hb_slot 1) (hb_slot 2) fun x => by
-        cases h1 : isPop x <;> cases h2 : isPush x <;> cases bit <;>
-          simp [b', Block.pop0, Block.push0, h1, h2]
-    · exact hmux (hb_slot 4) (hb_slot 2) (hb_slot 3) fun x => by
-        cases h1 : isPop x <;> cases h2 : isPush x <;> cases bit <;>
-          simp [b', Block.pop0, Block.push0, h1, h2]
-    · refine Synthesis.congr_iff (Synthesis.mux hPush (hb_slot 3) (hb_slot 4)) fun x => ?_
+    · exact synthesis_congr_eq (synthesis_mux2 hPop hPush (hB 1) (hw_bit bit) (hB 0)) fun x => by
+        dsimp only [b']
+        cases isPop x <;> cases isPush x <;> rfl
+    · exact synthesis_congr_eq (synthesis_mux2 hPop hPush (hB 2) (hB 0) (hB 1)) fun x => by
+        dsimp only [b']
+        cases isPop x <;> cases isPush x <;> rfl
+    · exact synthesis_congr_eq (synthesis_mux2 hPop hPush (hB 3) (hB 1) (hB 2)) fun x => by
+        dsimp only [b']
+        cases isPop x <;> cases isPush x <;> rfl
+    · exact synthesis_congr_eq (synthesis_mux2 hPop hPush (hB 4) (hB 2) (hB 3)) fun x => by
+        dsimp only [b']
+        cases isPop x <;> cases isPush x <;> rfl
+    · refine synthesis_congr_eq (Synthesis.mux hPush (hB 3) (hB 4)) fun x => ?_
+      dsimp only [b']
       cases h1 : isPop x with
-      | false =>
-        cases h2 : isPush x <;> cases bit <;> simp [b', Block.pop0, Block.push0, h1, h2]
+      | false => cases isPush x <;> rfl
       | true =>
         have h2 : isPush x = false := Bool.eq_false_iff.2 fun h => hdisj x ⟨h1, h⟩
-        cases bit <;> simp [b', Block.pop0, Block.push0, h1, h2]
+        simp [h2, Block.pop]
   exact (hcnt.union hslots).mono .rfl (by simp only [blockWires, b']; rfl) (by omega)
+
+/-- Synthesize one `HalfTape.shift0` update in `132` gates (untouched levels stay in `s`). -/
+private theorem synthesis_halfTape_shift0 {α : Type*} {n K : ℕ} (code : BitPairCode α)
+    {s : Set (BooleanFunction n)} (ht : BitString n → HalfTape α K)
+    (w : BitString n → α) (m : BitString n → SignType)
+    (hht : halfTapeWires code ht ⊆ s)
+    (hw : ∀ bit : Bool, (fun x => code.bit bit (w x)) ∈ s)
+    (hmNeg : (fun x => decide (m x = .neg)) ∈ s)
+    (hmPos : (fun x => decide (m x = .pos)) ∈ s) :
+    Synthesis interpretation s (halfTapeWires code fun x => (ht x).shift0 (w x) (m x)) 132 := by
+  have h0 := synthesis_block0_shift code w hw (fun x => ht x 0)
+    (fun x => decide (m x = .neg)) (fun x => decide (m x = .pos))
+    ((Set.subset_iUnion _ (0 : Fin (K + 1))).trans hht) hmNeg hmPos fun x ⟨h1, h2⟩ => by
+      simp only [decide_eq_true_eq] at h1 h2
+      rw [h1] at h2
+      cases h2
+  refine (h0.trans (Synthesis.of_subset
+    (t := halfTapeWires code fun x => (ht x).shift0 (w x) (m x)) ?_)).mono .rfl .rfl (by omega)
+  rintro f hf
+  obtain ⟨j, hj⟩ := Set.mem_iUnion.1 hf
+  by_cases hj0 : j.val = 0
+  · obtain rfl : j = 0 := Fin.ext hj0
+    have hfun : (fun x => (ht x).shift0 (w x) (m x) 0) =
+        fun x => if decide (m x = .neg) then (ht x 0).pop
+                 else if decide (m x = .pos) then (ht x 0).push (fun _ => w x)
+                 else ht x 0 :=
+      funext fun x => by
+        cases m x with
+        | zero => simp only [HalfTape.shift0, reduceCtorEq, decide_false, Bool.false_eq_true,
+            ↓reduceIte]
+        | neg => simp [HalfTape.shift0, HalfTape.update0]
+        | pos => simp [HalfTape.shift0, HalfTape.update0]
+    rw [hfun] at hj
+    exact Or.inr hj
+  · have hfun : (fun x => (ht x).shift0 (w x) (m x) j) = fun x => ht x j :=
+      funext fun x => by cases m x <;> simp [HalfTape.shift0, HalfTape.update0, hj0]
+    rw [hfun] at hj
+    exact Or.inl (hht (Set.mem_iUnion.2 ⟨j, hj⟩))
 
 /-- Synthesis of one `HierTape.shift` (writing `w` and moving by `m`) in at most `280` gates. -/
 private theorem synthesis_hierTape_shift {α : Type*} {n K : ℕ} (code : BitPairCode α)
@@ -1575,97 +1586,37 @@ private theorem synthesis_hierTape_shift {α : Type*} {n K : ℕ} (code : BitPai
     (ht : BitString n → HierTape α K)
     (w : BitString n → α) (m : BitString n → SignType)
     (hht : hierTapeWires code ht ⊆ s)
-    (hw0 : (fun x => (code.encode (w x)).1) ∈ s)
-    (hw1 : (fun x => (code.encode (w x)).2) ∈ s)
+    (hw : ∀ bit : Bool, (fun x => code.bit bit (w x)) ∈ s)
     (hmNeg : (fun x => decide (m x = .neg)) ∈ s)
     (hmPos : (fun x => decide (m x = .pos)) ∈ s) :
     Synthesis interpretation s (hierTapeWires code fun x => (ht x).shift (w x) (m x)) 280 := by
-  let isNeg : BooleanFunction n := fun x => decide (m x = .neg)
-  let isPos : BooleanFunction n := fun x => decide (m x = .pos)
-  have hL0 : blockWires code (fun x => (ht x).left 0) ⊆ s :=
-    ((Set.subset_iUnion _ (0 : Fin (K + 1))).trans (Set.subset_union_right.trans
-      Set.subset_union_left)).trans hht
-  have hR0 : blockWires code (fun x => (ht x).right 0) ⊆ s :=
-    ((Set.subset_iUnion _ (0 : Fin (K + 1))).trans Set.subset_union_right).trans hht
-  have hw_bit (bit : Bool) :
-      (fun x => if bit then (code.encode (w x)).2 else (code.encode (w x)).1) ∈ s := by
-    cases bit <;> simpa using ‹_›
+  have hLSub : halfTapeWires code (fun x => (ht x).left) ⊆ s :=
+    (Set.subset_union_right.trans Set.subset_union_left).trans hht
+  have hRSub : halfTapeWires code (fun x => (ht x).right) ⊆ s :=
+    Set.subset_union_right.trans hht
   have hhead : Synthesis interpretation s
-      (Set.range fun bit : Bool => fun x =>
-        if bit then (code.encode ((ht x).shift (w x) (m x)).head).2
-        else (code.encode ((ht x).shift (w x) (m x)).head).1) 16 := by
+      (Set.range fun bit : Bool => fun x => code.bit bit ((ht x).shift (w x) (m x)).head) 16 := by
     refine (synthesis_range_const _ 8 fun bit : Bool => ?_).mono .rfl .rfl (by simp)
-    refine Synthesis.congr_iff
-      (synthesis_mux2 hmNeg hmPos (hL0 (slot_mem_blockWires code _ 0 0 bit))
-        (hR0 (slot_mem_blockWires code _ 0 0 bit)) (hw_bit bit)) fun x => ?_
-    cases m x <;> cases bit <;> simp [HierTape.shift]
-  have hL0' := synthesis_block0_shift code w hw_bit (fun x => (ht x).left 0) isNeg isPos
-    hL0 hmNeg hmPos fun x ⟨h1, h2⟩ => by
-      simp only [isNeg, isPos, decide_eq_true_eq] at h1 h2
-      rw [h1] at h2
-      cases h2
-  have hR0' := synthesis_block0_shift code w hw_bit (fun x => (ht x).right 0) isPos isNeg
-    hR0 hmPos hmNeg fun x ⟨h1, h2⟩ => by
-      simp only [isNeg, isPos, decide_eq_true_eq] at h1 h2
-      rw [h1] at h2
-      cases h2
-  have hall := (hhead.union (hL0'.union hR0')).trans (Synthesis.of_subset
-    (t := hierTapeWires code fun x => (ht x).shift (w x) (m x)) ?_)
-  · exact hall.mono .rfl .rfl (by omega)
-  rintro f ((⟨bit, rfl⟩ | hfL) | hfR)
-  · exact Or.inr (Or.inl ⟨bit, rfl⟩)
-  · obtain ⟨j, hj⟩ := Set.mem_iUnion.1 hfL
-    by_cases hj0 : j.val = 0
-    · have hj_eq : j = 0 := Fin.ext hj0
-      subst hj_eq
-      have hfun : (fun x => ((ht x).shift (w x) (m x)).left 0) =
-          fun x => if isNeg x then ((ht x).left 0).pop0
-                   else if isPos x then ((ht x).left 0).push0 (w x)
-                   else (ht x).left 0 :=
-        funext fun x => by
-          cases hm : m x with
-          | zero =>
-            simp only [HierTape.shift, isNeg, isPos, hm, reduceCtorEq, decide_false,
-              Bool.false_eq_true, ↓reduceIte]
-          | neg => simp [HierTape.shift, HalfTape.update0, isNeg, hm]
-          | pos => simp [HierTape.shift, HalfTape.update0, isNeg, isPos, hm]
-      rw [hfun] at hj
-      exact Or.inr (Or.inr (Or.inl hj))
-    · have hfun : (fun x => ((ht x).shift (w x) (m x)).left j) = fun x => (ht x).left j :=
-        funext fun x => by cases m x <;> simp [HierTape.shift, HalfTape.update0, hj0]
-      rw [hfun] at hj
-      exact Or.inl (hht (Or.inl (Or.inr (Set.mem_iUnion.2 ⟨j, hj⟩))))
-  · obtain ⟨j, hj⟩ := Set.mem_iUnion.1 hfR
-    by_cases hj0 : j.val = 0
-    · have hj_eq : j = 0 := Fin.ext hj0
-      subst hj_eq
-      have hfun : (fun x => ((ht x).shift (w x) (m x)).right 0) =
-          fun x => if isPos x then ((ht x).right 0).pop0
-                   else if isNeg x then ((ht x).right 0).push0 (w x)
-                   else (ht x).right 0 :=
-        funext fun x => by
-          cases hm : m x with
-          | zero =>
-            simp only [HierTape.shift, isNeg, isPos, hm, reduceCtorEq, decide_false,
-              Bool.false_eq_true, ↓reduceIte]
-          | neg => simp [HierTape.shift, HalfTape.update0, isNeg, isPos, hm]
-          | pos => simp [HierTape.shift, HalfTape.update0, isPos, hm]
-      rw [hfun] at hj
-      exact Or.inr (Or.inr (Or.inr hj))
-    · have hfun : (fun x => ((ht x).shift (w x) (m x)).right j) = fun x => (ht x).right j :=
-        funext fun x => by cases m x <;> simp [HierTape.shift, HalfTape.update0, hj0]
-      rw [hfun] at hj
-      exact Or.inl (hht (Or.inr (Set.mem_iUnion.2 ⟨j, hj⟩)))
+    exact synthesis_congr_eq
+      (synthesis_mux2 hmNeg hmPos
+        (hLSub (Set.mem_iUnion.2 ⟨0, slot_mem_blockWires code _ 0 0 bit⟩))
+        (hRSub (Set.mem_iUnion.2 ⟨0, slot_mem_blockWires code _ 0 0 bit⟩)) (hw bit))
+      fun x => by cases m x <;> rfl
+  have hL := synthesis_halfTape_shift0 code (fun x => (ht x).left) w m hLSub hw hmNeg hmPos
+  have hR := synthesis_halfTape_shift0 code (fun x => (ht x).right) w (fun x => -m x) hRSub hw
+    (by convert hmPos using 1; funext x; cases m x <;> rfl)
+    (by convert hmNeg using 1; funext x; cases m x <;> rfl)
+  exact ((hhead.union hL).union hR).mono .rfl (by simp only [hierTapeWires, HierTape.shift]; rfl)
+    (by omega)
 
 /-- Synthesis of the initial configuration `initSimCfg tm K` from `inputs n`:
 every cell bit is either a constant (`1` gate) or an input wire (`0` gates). -/
 private theorem synthesis_inTapeFun_bit {n : ℕ} (z : ℤ) (bit : Bool) :
     Synthesis interpretation (inputs n)
-      {fun x : BitString n => if bit then (inCellCode.encode (inTapeFun x z)).2
-                              else (inCellCode.encode (inTapeFun x z)).1} 1 := by
+      {fun x : BitString n => inCellCode.bit bit (inTapeFun x z)} 1 := by
   by_cases hz : z ≤ 0
   · exact Synthesis.of_forall_eq_const false fun x => by
-      cases bit <;> simp [inTapeFun, hz, inCellCode]
+      cases bit <;> simp [inTapeFun, hz, BitPairCode.bit, inCellCode]
   · by_cases hlt : (z - 1).toNat < n
     · cases bit
       · exact Synthesis.of_forall_eq_const true fun x => by
@@ -1676,9 +1627,7 @@ private theorem synthesis_inTapeFun_bit {n : ℕ} (z : ℤ) (bit : Bool) :
           fun x => ?_).mono .rfl .rfl (Nat.zero_le 1)
         have hcell : inTapeFun x z = .bit (x ⟨(z - 1).toNat, hlt⟩) := by
           simp only [inTapeFun, hz, ↓reduceIte, hlt, ↓reduceDIte]
-        rw [hcell]
-        dsimp only
-        cases x ⟨(z - 1).toNat, hlt⟩ <;> rfl
+        rw [hcell]; dsimp only; cases x ⟨(z - 1).toNat, hlt⟩ <;> rfl
     · exact Synthesis.of_forall_eq_const bit fun x => by
         have hcell : inTapeFun x z = .rightEnd := by
           simp only [inTapeFun, hz, ↓reduceIte, hlt, ↓reduceDIte]
@@ -1690,7 +1639,7 @@ private def halfTapeInitCost (K : ℕ) : ℕ :=
 private theorem synthesis_initHalfTape {α : Type*} {n K : ℕ} (code : BitPairCode α)
     (f : BitString n → ℕ → α) (blank : α)
     (hf : ∀ (r : ℕ) (bit : Bool), Synthesis interpretation (inputs n)
-      {fun x => if bit then (code.encode (f x r)).2 else (code.encode (f x r)).1} 1) :
+      {fun x => code.bit bit (f x r)} 1) :
     Synthesis interpretation (inputs n)
       (halfTapeWires code fun x => initHalfTape (f x) blank K) (halfTapeInitCost K) := by
   have hblk (j : Fin (K + 1)) :
@@ -1698,44 +1647,48 @@ private theorem synthesis_initHalfTape {α : Type*} {n K : ℕ} (code : BitPairC
         (blockWires code fun x => initHalfTape (f x) blank K j) (6 + 10 * 2 ^ j.val) := by
     have hcnt : Synthesis interpretation (inputs n)
         (Set.range fun r : Fin 6 =>
-          fun x => decide ((initHalfTape (f x) blank K j).cnt = r)) 6 := by
-      refine (Synthesis.biUnion (I := interpretation) (Finset.univ : Finset (Fin 6))
-        (fun r => {fun x => decide ((initHalfTape (f x) blank K j).cnt = r)})
-        (fun _ => 1) fun r _ => Synthesis.of_forall_eq_const (decide (⟨2, by omega⟩ = r))
-          fun _ => rfl).mono .rfl
-        (by intro _ ⟨r, hr⟩; exact Set.mem_biUnion (Finset.mem_univ r) hr.symm) (by simp)
+          fun x => decide ((initHalfTape (f x) blank K j).cnt = r)) 6 :=
+      (synthesis_range_const
+        (fun r : Fin 6 => fun x => decide ((initHalfTape (f x) blank K j).cnt = r)) 1
+        fun r => Synthesis.of_forall_eq_const (decide (⟨2, by omega⟩ = r)) fun _ => rfl).mono
+        .rfl .rfl (by simp)
     have hslots : Synthesis interpretation (inputs n)
-        (Set.range fun q : Fin 5 × Fin (2 ^ j.val) × Bool => fun x =>
-          if q.2.2 then (code.encode ((initHalfTape (f x) blank K j).slots q.1 q.2.1)).2
-          else (code.encode ((initHalfTape (f x) blank K j).slots q.1 q.2.1)).1)
+        (Set.range fun q : Fin 5 × Fin (2 ^ j.val) × Bool =>
+          fun x => code.bit q.2.2 ((initHalfTape (f x) blank K j).slots q.1 q.2.1))
         (10 * 2 ^ j.val) := by
-      refine (Synthesis.biUnion (I := interpretation) Finset.univ
-        (fun q : Fin 5 × Fin (2 ^ j.val) × Bool => {fun x =>
-          if q.2.2 then (code.encode ((initHalfTape (f x) blank K j).slots q.1 q.2.1)).2
-          else (code.encode ((initHalfTape (f x) blank K j).slots q.1 q.2.1)).1})
-        (fun _ => 1) fun q _ => ?_).mono .rfl
-        (by intro _ ⟨q, hq⟩; exact Set.mem_biUnion (Finset.mem_univ q) hq.symm)
+      refine (synthesis_range_const _ 1 fun ⟨r, idx, bit⟩ => ?_).mono .rfl .rfl
         (by simp [Fintype.card_prod]; omega)
-      rcases q with ⟨r, idx, bit⟩
       by_cases hr : r.val < 2
       · simpa only [initHalfTape, hr, ↓reduceIte] using
           hf (2 * (2 ^ j.val - 1) + r.val * 2 ^ j.val + idx.val) bit
-      · exact Synthesis.of_forall_eq_const
-          (if bit then (code.encode blank).2 else (code.encode blank).1) fun _ => by
-            simp only [initHalfTape, hr, ↓reduceIte]
+      · exact Synthesis.of_forall_eq_const (code.bit bit blank) fun _ => by
+          simp only [initHalfTape, hr, ↓reduceIte]
     exact (hcnt.union hslots).mono .rfl (by simp only [blockWires]; rfl) le_rfl
   refine (Synthesis.biUnion (I := interpretation) (Finset.univ : Finset (Fin (K + 1)))
     (fun j => blockWires code fun x => initHalfTape (f x) blank K j)
     (fun j => 6 + 10 * 2 ^ j.val) fun j _ => hblk j).mono .rfl
-    (by
-      intro _ hf'
-      obtain ⟨j, hj⟩ := Set.mem_iUnion.1 hf'
-      exact Set.mem_biUnion (Finset.mem_univ j) hj)
-    ?_
+    (fun _ hf' => let ⟨j, hj⟩ := Set.mem_iUnion.1 hf'; Set.mem_biUnion (Finset.mem_univ j) hj) ?_
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul,
     mul_comm (K + 1) 6, ← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun j => 2 ^ j),
     Nat.geomSum_eq (by decide : 2 ≤ 2) (K + 1)]
   simp only [Nat.reduceSub, Nat.div_one, halfTapeInitCost, le_rfl]
+
+private theorem synthesis_initHierTape {α : Type*} {n K : ℕ} (code : BitPairCode α)
+    (h : BitString n → α) (fL fR : BitString n → ℕ → α) (bL bR : α)
+    (hh : ∀ bit : Bool, Synthesis interpretation (inputs n) {fun x => code.bit bit (h x)} 1)
+    (hfL : ∀ (r : ℕ) (bit : Bool),
+      Synthesis interpretation (inputs n) {fun x => code.bit bit (fL x r)} 1)
+    (hfR : ∀ (r : ℕ) (bit : Bool),
+      Synthesis interpretation (inputs n) {fun x => code.bit bit (fR x r)} 1) :
+    Synthesis interpretation (inputs n)
+      (hierTapeWires code fun x : BitString n =>
+        { head := h x, left := initHalfTape (fL x) bL K, right := initHalfTape (fR x) bR K })
+      (2 + 2 * halfTapeInitCost K) :=
+  ((((synthesis_range_const (fun bit : Bool => fun x => code.bit bit (h x)) 1 hh).mono .rfl .rfl
+      (by simp : Fintype.card Bool * 1 ≤ 2)).union
+    (synthesis_initHalfTape code fL bL hfL)).union
+    (synthesis_initHalfTape code fR bR hfR)).mono .rfl (by simp only [hierTapeWires]; rfl)
+    (by omega)
 
 private def initCost (k : ℕ) (State : Type) [Fintype State] (K : ℕ) : ℕ :=
   (Fintype.card State + 1) + 4 + (k + 1) * (2 + 2 * halfTapeInitCost K)
@@ -1759,40 +1712,23 @@ private theorem synthesis_initSimCfg {k n : ℕ} {State : Type} [Fintype State] 
       (by simp)
   have hin : Synthesis interpretation (inputs n)
       (hierTapeWires inCellCode fun x : BitString n => (initSimCfg tm K x).inTape)
-      (2 + 2 * halfTapeInitCost K) := by
-    have hh : Synthesis interpretation (inputs n)
-        (Set.range fun bit : Bool => fun x : BitString n =>
-          if bit then (inCellCode.encode (initSimCfg tm K x).inTape.head).2
-          else (inCellCode.encode (initSimCfg tm K x).inTape.head).1) 2 :=
-      (synthesis_range_const _ 1 fun bit : Bool => synthesis_inTapeFun_bit 1 bit).mono .rfl .rfl
-        (by simp)
-    have hL := synthesis_initHalfTape (n := n) (K := K) inCellCode (fun _ _ => .leftEnd) .leftEnd
-      fun _ bit => Synthesis.of_forall_eq_const
-        (if bit then (inCellCode.encode .leftEnd).2
-         else (inCellCode.encode .leftEnd).1) fun _ => rfl
-    have hR := synthesis_initHalfTape (n := n) (K := K) inCellCode
-      (fun x r => inTapeFun x (2 + r)) .rightEnd fun r bit => synthesis_inTapeFun_bit (2 + r) bit
-    exact ((hh.union hL).union hR).mono .rfl (by simp only [hierTapeWires]; rfl) (by omega)
+      (2 + 2 * halfTapeInitCost K) :=
+    synthesis_initHierTape inCellCode (fun x => inTapeFun x 1) (fun _ _ => .leftEnd)
+      (fun x r => inTapeFun x (2 + r)) .leftEnd .rightEnd
+      (fun bit => synthesis_inTapeFun_bit 1 bit)
+      (fun _ bit => Synthesis.of_forall_eq_const (inCellCode.bit bit .leftEnd) fun _ => rfl)
+      (fun r bit => synthesis_inTapeFun_bit (2 + r) bit)
   have hwk : Synthesis interpretation (inputs n)
       (⋃ i : Fin k,
         hierTapeWires optBoolCode fun x : BitString n => (initSimCfg tm K x).workTapes i)
-      (k * (2 + 2 * halfTapeInitCost K)) := by
-    refine (synthesis_iUnion_const _ (2 + 2 * halfTapeInitCost K) fun i : Fin k => ?_).mono
+      (k * (2 + 2 * halfTapeInitCost K)) :=
+    (synthesis_iUnion_const _ (2 + 2 * halfTapeInitCost K) fun _ =>
+      synthesis_initHierTape optBoolCode (fun _ => none) (fun _ _ => none) (fun _ _ => none)
+        none none
+        (fun bit => Synthesis.of_forall_eq_const (optBoolCode.bit bit none) fun _ => rfl)
+        (fun _ bit => Synthesis.of_forall_eq_const (optBoolCode.bit bit none) fun _ => rfl)
+        (fun _ bit => Synthesis.of_forall_eq_const (optBoolCode.bit bit none) fun _ => rfl)).mono
       .rfl .rfl (by simp)
-    have hh : Synthesis interpretation (inputs n)
-        (Set.range fun bit : Bool => fun x : BitString n =>
-          if bit then (optBoolCode.encode ((initSimCfg tm K x).workTapes i).head).2
-          else (optBoolCode.encode ((initSimCfg tm K x).workTapes i).head).1) 2 :=
-      (synthesis_range_const _ 1 fun bit : Bool => Synthesis.of_forall_eq_const
-        (if bit then (optBoolCode.encode none).2 else (optBoolCode.encode none).1)
-        fun _ => rfl).mono .rfl .rfl (by simp)
-    have hL := synthesis_initHalfTape (n := n) (K := K) optBoolCode (fun _ _ => none) none
-      fun _ bit => Synthesis.of_forall_eq_const
-        (if bit then (optBoolCode.encode none).2 else (optBoolCode.encode none).1) fun _ => rfl
-    have hR := synthesis_initHalfTape (n := n) (K := K) optBoolCode (fun _ _ => none) none
-      fun _ bit => Synthesis.of_forall_eq_const
-        (if bit then (optBoolCode.encode none).2 else (optBoolCode.encode none).1) fun _ => rfl
-    exact ((hh.union hL).union hR).mono .rfl (by simp only [hierTapeWires]; rfl) (by omega)
   refine (((hst.union hout).union hin).union hwk).mono .rfl (by simp only [simWires]; rfl) ?_
   unfold initCost
   ring_nf
@@ -1803,56 +1739,133 @@ private def localStepCost (k : ℕ) (State : Type) [Fintype State] : ℕ :=
   let S := Fintype.card (Situation k State)
   15 + 9 * k + S * (k + 3) +
   (Fintype.card State + 1) * (S + 3) +
-  4 * (4 * S * 2 + 4) +
+  4 * (4 * S * 2 + 3) +
   2 * (4 * S * 2 + 1) +
-  k * (2 * (3 * S * 2 + 4) + 2 * (S + 1)) +
+  k * (2 * (3 * S * 2 + 3) + 2 * (S + 1)) +
   (k + 1) * 280
 
 /-- Helper: decode a 2-bit-encoded value `v` to a 1-hot predicate `decide (v x = a)` (`3` gates). -/
 private theorem synthesis_bitPair_eq {α : Type*} [DecidableEq α] {n : ℕ}
     {s : Set (BooleanFunction n)}
     (code : BitPairCode α) (v : BitString n → α) (a : α)
-    (h0 : (fun x => (code.encode (v x)).1) ∈ s) (h1 : (fun x => (code.encode (v x)).2) ∈ s) :
+    (hbit : ∀ bit : Bool, (fun x => code.bit bit (v x)) ∈ s) :
     Synthesis interpretation s {fun x => decide (v x = a)} 3 := by
   have heq : ∀ x, decide (v x = a) = true ↔
       (decide ((code.encode (v x)).1 = (code.encode a).1) &&
         decide ((code.encode (v x)).2 = (code.encode a).2)) = true := fun x => by
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     refine ⟨fun h => by rw [h]; exact ⟨rfl, rfl⟩, fun ⟨h1', h2'⟩ => ?_⟩
-    have hp : code.encode (v x) = code.encode a := Prod.ext h1' h2'
-    have := congrArg code.decode hp
+    have := congrArg code.decode (Prod.ext h1' h2')
     simpa only [code.decode_encode] using this
-  exact Synthesis.congr_iff ((Synthesis.literal h0 (code.encode a).1).and
-    (Synthesis.literal h1 (code.encode a).2)) fun x => (heq x).symm
+  exact Synthesis.congr_iff ((Synthesis.literal (hbit false) (code.encode a).1).and
+    (Synthesis.literal (hbit true) (code.encode a).2)) fun x => (heq x).symm
+
+/-- The active `Situation` read by `sc` when in control state `some q`. -/
+private def simSit {k K : ℕ} {State : Type} (sc : SimCfg k State K) (q : State) :
+    Situation k State :=
+  (q, sc.inTape.head.toSymbol, fun i => (sc.workTapes i).head)
+
+/-- One-hot indicator that `sc x` is active (non-halted) in situation `y`. -/
+private def simSitIs {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) (y : Situation k State) : BooleanFunction n :=
+  fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
+    ∀ i, ((sc x).workTapes i).head = y.2.2 i)
+
+private theorem simSitIs_eq_true_iff {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) (x : BitString n) {q : State}
+    (hq : (sc x).state = some q) (y : Situation k State) :
+    simSitIs sc y x = true ↔ y = simSit (sc x) q := by
+  obtain ⟨q', s', r'⟩ := y
+  simp only [simSitIs, simSit, hq, decide_eq_true_eq, Option.some.injEq, Prod.mk.injEq, funext_iff]
+  exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩,
+    fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩⟩
+
+/-- Finite-table lookup over active situations (`false` when halted). -/
+private theorem synthesis_sitLookup {k n K : ℕ} {State : Type}
+    [Fintype State] [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) {sS : Set (BooleanFunction n)}
+    (hSitS : ∀ y : Situation k State, simSitIs sc y ∈ sS)
+    (P : Situation k State → Bool) :
+    Synthesis interpretation sS
+      {fun x => match (sc x).state with | none => false | some q => P (simSit (sc x) q)}
+      (Fintype.card (Situation k State) + 1) := by
+  let idx := (Finset.univ : Finset (Situation k State)).filter fun y => P y = true
+  obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx (simSitIs sc) (c := 0)
+    (m := Fintype.card (Situation k State)) (Finset.card_filter_le _ _)
+    fun y _ => Synthesis.of_mem (hSitS y)
+  refine (Synthesis.congr_iff hsyn fun x => ?_).mono .rfl .rfl (by omega)
+  simp only [hg, idx, Finset.mem_filter, Finset.mem_univ, true_and]
+  rcases hq : (sc x).state with _ | q
+  · simp [simSitIs, hq]
+  · simp [simSitIs_eq_true_iff sc x hq]
+
+/-- Finite-table lookup over an auxiliary one-hot value paired with the active situation (`false`
+when halted). -/
+private theorem synthesis_auxSitLookup {α : Type*} [Fintype α] [DecidableEq α]
+    {k n K : ℕ} {State : Type} [Fintype State] [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) {sS : Set (BooleanFunction n)}
+    (hSitS : ∀ y : Situation k State, simSitIs sc y ∈ sS)
+    (aux : BitString n → α) (haux : ∀ a, (fun x => decide (aux x = a)) ∈ sS)
+    (P : α → Situation k State → Bool) :
+    Synthesis interpretation sS
+      {fun x => match (sc x).state with | none => false | some q => P (aux x) (simSit (sc x) q)}
+      (Fintype.card α * Fintype.card (Situation k State) * 2 + 1) := by
+  let idx := (Finset.univ : Finset (α × Situation k State)).filter fun ay => P ay.1 ay.2 = true
+  obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx
+    (fun ay x => decide (aux x = ay.1) && simSitIs sc ay.2 x) (c := 1)
+    (m := Fintype.card α * Fintype.card (Situation k State))
+    ((Finset.card_filter_le _ _).trans (by simp [Fintype.card_prod]))
+    fun ay _ => (Synthesis.of_mem (haux ay.1)).and (Synthesis.of_mem (hSitS ay.2))
+  refine Synthesis.congr_iff hsyn fun x => ?_
+  simp only [hg, idx, Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
+    decide_eq_true_eq]
+  rcases hq : (sc x).state with _ | q
+  · simp [simSitIs, hq]
+  · simp [simSitIs_eq_true_iff sc x hq]
+
+/-- Combine a halt-preserved wire with an active-only synthesis (adding `2` gates). -/
+private theorem synthesis_or_halt {k n K : ℕ} {State : Type}
+    (sc : BitString n → SimCfg k State K) {sS : Set (BooleanFunction n)}
+    {haltBit : BooleanFunction n} {active : State → BitString n → Bool} {c : ℕ}
+    (hNone : (fun x => decide ((sc x).state = none)) ∈ sS) (hHalt : haltBit ∈ sS)
+    (hAct : Synthesis interpretation sS
+      {fun x => match (sc x).state with | none => false | some q => active q x} c) :
+    Synthesis interpretation sS
+      {fun x => match (sc x).state with | none => haltBit x | some q => active q x} (c + 2) := by
+  refine (Synthesis.congr_iff (((Synthesis.of_mem hNone).and (Synthesis.of_mem hHalt)).or hAct)
+    fun x => ?_).mono .rfl .rfl (by omega)
+  rcases (sc x).state with _ | q <;> simp
+
+private theorem synthesis_movePair {n : ℕ} {s : Set (BooleanFunction n)}
+    (m : BitString n → SignType) (c : ℕ)
+    (h : ∀ d : SignType, d ≠ .zero → Synthesis interpretation s {fun x => decide (m x = d)} c) :
+    Synthesis interpretation s
+      ({fun x => decide (m x = .neg), fun x => decide (m x = .pos)}) (2 * c) :=
+  ((h .neg (by decide)).union (h .pos (by decide))).mono .rfl (by rw [Set.insert_eq]) (by omega)
+
+/-- Intermediate wires decoded in Phase A: one-hot head cells/symbols and active situations. -/
+private def localReadWires {k n K : ℕ} {State : Type} [DecidableEq State]
+    (sc : BitString n → SimCfg k State K) : Set (BooleanFunction n) :=
+  (Set.range fun c : InCell => fun x => decide ((sc x).inTape.head = c)) ∪
+  (Set.range fun sym : Option Bool => fun x => decide ((sc x).inTape.head.toSymbol = sym)) ∪
+  (Set.range fun p : Fin k × Option Bool => fun x => decide (((sc x).workTapes p.1).head = p.2)) ∪
+  Set.range (simSitIs sc)
 
 /-- Phase A helper (Steps 1–2): decode head symbols and one-hot situation indicators. -/
 private theorem synthesis_localStep_reads {k n K : ℕ} {State : Type}
     [Fintype State] [DecidableEq State] (sc : BitString n → SimCfg k State K) :
-    let inCellIs (c : InCell) : BooleanFunction n := fun x => decide ((sc x).inTape.head = c)
-    let inSymIs (sym : Option Bool) : BooleanFunction n :=
-      fun x => decide ((sc x).inTape.head.toSymbol = sym)
-    let wkSymIs (i : Fin k) (sym : Option Bool) : BooleanFunction n :=
-      fun x => decide (((sc x).workTapes i).head = sym)
-    let sitIs (y : Situation k State) : BooleanFunction n :=
-      fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
-        ∀ i, ((sc x).workTapes i).head = y.2.2 i)
-    Synthesis interpretation (simWires sc)
-      (Set.range inCellIs ∪ Set.range inSymIs ∪
-        (Set.range fun p : Fin k × Option Bool => wkSymIs p.1 p.2) ∪ Set.range sitIs)
+    Synthesis interpretation (simWires sc) (localReadWires sc)
       (12 + 3 + 9 * k + Fintype.card (Situation k State) * (k + 3)) := by
-  intro inCellIs inSymIs wkSymIs sitIs
+  let inCellIs (c : InCell) : BooleanFunction n := fun x => decide ((sc x).inTape.head = c)
+  let inSymIs (sym : Option Bool) : BooleanFunction n :=
+    fun x => decide ((sc x).inTape.head.toSymbol = sym)
+  let wkSymIs (i : Fin k) (sym : Option Bool) : BooleanFunction n :=
+    fun x => decide (((sc x).workTapes i).head = sym)
   set s0 := simWires sc
-  have hst0 (q : Option State) : (fun x => decide ((sc x).state = q)) ∈ s0 :=
-    Or.inl (Or.inl (Or.inl ⟨q, rfl⟩))
-  have hinTape0 : hierTapeWires inCellCode (fun x => (sc x).inTape) ⊆ s0 :=
-    Set.subset_union_right.trans Set.subset_union_left
-  have hwkTape0 (i : Fin k) : hierTapeWires optBoolCode (fun x => (sc x).workTapes i) ⊆ s0 :=
-    fun _ hf => Or.inr (Set.mem_iUnion.2 ⟨i, hf⟩)
   have hInCell : Synthesis interpretation s0 (Set.range inCellIs) 12 :=
     (synthesis_range_const inCellIs 3 fun c =>
       synthesis_bitPair_eq inCellCode (fun x => (sc x).inTape.head) c
-        (hinTape0 (Or.inl (Or.inl ⟨false, rfl⟩)))
-        (hinTape0 (Or.inl (Or.inl ⟨true, rfl⟩)))).mono .rfl .rfl (by rfl)
+        fun bit => inTape_subset_simWires sc (Or.inl (Or.inl ⟨bit, rfl⟩))).mono .rfl .rfl (by rfl)
   have hInSym : Synthesis interpretation (s0 ∪ Set.range inCellIs) (Set.range inSymIs) 3 := by
     refine (synthesis_range_const inSymIs 1 fun sym => ?_).mono .rfl .rfl
       (by simp [Fintype.card_option])
@@ -1869,120 +1882,27 @@ private theorem synthesis_localStep_reads {k n K : ℕ} {State : Type}
       (Set.range fun p : Fin k × Option Bool => wkSymIs p.1 p.2) (9 * k) :=
     (synthesis_range_const (fun p : Fin k × Option Bool => wkSymIs p.1 p.2) 3 fun p =>
       synthesis_bitPair_eq optBoolCode (fun x => ((sc x).workTapes p.1).head) p.2
-        (Or.inl (Or.inl (hwkTape0 p.1 (Or.inl (Or.inl ⟨false, rfl⟩)))))
-        (Or.inl (Or.inl (hwkTape0 p.1 (Or.inl (Or.inl ⟨true, rfl⟩)))))).mono .rfl .rfl
-      (by simp [Fintype.card_prod, Fintype.card_option]; omega)
+        fun bit => Or.inl (Or.inl
+          (workTape_subset_simWires sc p.1 (Or.inl (Or.inl ⟨bit, rfl⟩))))).mono
+      .rfl .rfl (by simp [Fintype.card_prod, Fintype.card_option]; omega)
   have hReads := (hInCell.comp hInSym).comp
     (hWkSym.mono (by simp only [Set.union_assoc]; exact .rfl) .rfl le_rfl)
   set sR := s0 ∪ Set.range inCellIs ∪ Set.range inSymIs ∪
     Set.range fun p : Fin k × Option Bool => wkSymIs p.1 p.2
-  have hSits : Synthesis interpretation sR (Set.range sitIs)
+  have hSits : Synthesis interpretation sR (Set.range (simSitIs sc))
       (Fintype.card (Situation k State) * (k + 3)) := by
-    refine synthesis_range_const sitIs (k + 3) fun y => ?_
+    refine synthesis_range_const (simSitIs sc) (k + 3) fun y => ?_
     obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_forall_mem (s := sR) (Finset.univ : Finset (Fin k))
       (fun i => wkSymIs i (y.2.2 i)) (c := 0) (m := k) (by simp)
       fun i _ => Synthesis.of_mem (Or.inr ⟨(i, y.2.2 i), rfl⟩)
-    have h1 := ((Synthesis.of_mem (s := sR) (Or.inl (Or.inl (Or.inl (hst0 (some y.1)))))).and
+    have h1 := ((Synthesis.of_mem (s := sR)
+      (Or.inl (Or.inl (Or.inl (state_mem_simWires sc (some y.1)))))).and
       (Synthesis.of_mem (Or.inl (Or.inr ⟨y.2.1, rfl⟩)))).and hsyn
     refine (Synthesis.congr_iff h1 fun x => ?_).mono .rfl .rfl (by omega)
     simp only [Bool.and_eq_true, hg, decide_eq_true_eq, Finset.mem_univ, true_implies,
-      sitIs, inSymIs, wkSymIs, and_assoc]
+      simSitIs, inSymIs, wkSymIs, and_assoc]
   exact (hReads.comp (hSits.mono (by simp only [sR, Set.union_assoc]; exact .rfl) .rfl le_rfl)).mono
-    .rfl (by simp only [Set.union_assoc]; exact .rfl) (by omega)
-
-/-- Phase A helper (Step 6): synthesize work-tape writes and head-move indicators for all `k`
-work tapes from the situation and head-symbol wires. -/
-private theorem synthesis_localStep_wkCtrl {k n K : ℕ} {State : Type}
-    [Fintype State] [DecidableEq State]
-    (tm : MultiTapeTM k Bool State) (sc : BitString n → SimCfg k State K)
-    {sS : Set (BooleanFunction n)}
-    (hstS : (fun x => decide ((sc x).state = none)) ∈ sS)
-    (hwkHeadS : ∀ (i : Fin k) (bit : Bool),
-      (fun x => if bit then (optBoolCode.encode ((sc x).workTapes i).head).2
-                else (optBoolCode.encode ((sc x).workTapes i).head).1) ∈ sS)
-    (hwkSymS : ∀ (i : Fin k) (sym : Option Bool),
-      (fun x => decide (((sc x).workTapes i).head = sym)) ∈ sS)
-    (hSitS : ∀ y : Situation k State,
-      (fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
-        ∀ i, ((sc x).workTapes i).head = y.2.2 i)) ∈ sS) :
-    let wkWrite (i : Fin k) (x : BitString n) : Option Bool :=
-      match (sc x).state with
-      | none => ((sc x).workTapes i).head
-      | some q =>
-        ((tm.tr q (sc x).inTape.head.toSymbol
-          (fun j => ((sc x).workTapes j).head)).workTapes i).1.getD (((sc x).workTapes i).head)
-    let wkMove (i : Fin k) (x : BitString n) : SignType :=
-      match (sc x).state with
-      | none => .zero
-      | some q =>
-        ((tm.tr q (sc x).inTape.head.toSymbol (fun j => ((sc x).workTapes j).head)).workTapes i).2
-    let wkCtrlWires (i : Fin k) : Set (BooleanFunction n) :=
-      (Set.range fun bit : Bool => fun x =>
-        if bit then (optBoolCode.encode (wkWrite i x)).2
-        else (optBoolCode.encode (wkWrite i x)).1) ∪
-      {fun x => decide (wkMove i x = .neg), fun x => decide (wkMove i x = .pos)}
-    Synthesis interpretation sS (⋃ i : Fin k, wkCtrlWires i)
-      (k * (2 * (3 * Fintype.card (Situation k State) * 2 + 4) +
-        2 * (Fintype.card (Situation k State) + 1))) := by
-  intro wkWrite wkMove wkCtrlWires
-  set S := Fintype.card (Situation k State)
-  let wkSymIs (i : Fin k) (sym : Option Bool) : BooleanFunction n :=
-    fun x => decide (((sc x).workTapes i).head = sym)
-  let sitIs (y : Situation k State) : BooleanFunction n :=
-    fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
-      ∀ i, ((sc x).workTapes i).head = y.2.2 i)
-  have hSit_iff (x : BitString n) {q : State} (hq : (sc x).state = some q) (y : Situation k State) :
-      sitIs y x = true ↔
-        y = (q, (sc x).inTape.head.toSymbol, fun i => ((sc x).workTapes i).head) := by
-    obtain ⟨q', s', r'⟩ := y
-    simp only [sitIs, hq, decide_eq_true_eq, Option.some.injEq, Prod.mk.injEq, funext_iff]
-    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩,
-      fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩⟩
-  refine (synthesis_iUnion_const wkCtrlWires (2 * (3 * S * 2 + 4) + 2 * (S + 1)) fun i => ?_).mono
-    .rfl .rfl (by simp)
-  have hW : Synthesis interpretation sS
-      (Set.range fun bit : Bool => fun x =>
-        if bit then (optBoolCode.encode (wkWrite i x)).2
-        else (optBoolCode.encode (wkWrite i x)).1)
-      (2 * (3 * S * 2 + 4)) := by
-    refine (synthesis_range_const _ (3 * S * 2 + 4) fun bit : Bool => ?_).mono .rfl .rfl (by simp)
-    let bitOf (sym : Option Bool) : Bool :=
-      if bit then (optBoolCode.encode sym).2 else (optBoolCode.encode sym).1
-    let idx := (Finset.univ : Finset (Option Bool × Situation k State)).filter
-      fun sy => bitOf (((tm.actionOf sy.2).workTapes i).1.getD sy.1) = true
-    obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx
-      (fun sy x => wkSymIs i sy.1 x && sitIs sy.2 x) (c := 1) (m := 3 * S)
-      ((Finset.card_filter_le _ _).trans (by simp [S, Fintype.card_option]))
-      fun sy _ => (Synthesis.of_mem (hwkSymS i sy.1)).and (Synthesis.of_mem (hSitS sy.2))
-    have hhalt := (Synthesis.of_mem hstS).and (Synthesis.of_mem (hwkHeadS i bit))
-    refine (Synthesis.congr_iff (hhalt.or hsyn) fun x => ?_).mono .rfl .rfl (by omega)
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, hg, idx, Finset.mem_filter,
-      Finset.mem_univ, true_and, wkSymIs]
-    rcases hq : (sc x).state with _ | q
-    · simp [wkWrite, hq, sitIs, bitOf]
-    · simp only [wkWrite, hq, reduceCtorEq, false_and, false_or, hSit_iff x hq, bitOf]
-      exact ⟨fun ⟨⟨sym, y⟩, hbit, hsym, hy⟩ => by rw [← hsym, hy] at hbit; exact hbit,
-        fun h => ⟨(((sc x).workTapes i).head,
-          (q, (sc x).inTape.head.toSymbol, fun j => ((sc x).workTapes j).head)), h, rfl, rfl⟩⟩
-  have hM : Synthesis interpretation sS
-      ({fun x => decide (wkMove i x = .neg), fun x => decide (wkMove i x = .pos)})
-      (2 * (S + 1)) := by
-    have hdir (d : SignType) (hd0 : d ≠ .zero) :
-        Synthesis interpretation sS {fun x => decide (wkMove i x = d)} (S + 1) := by
-      let idx := (Finset.univ : Finset (Situation k State)).filter
-        fun y => ((tm.actionOf y).workTapes i).2 = d
-      obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx sitIs (c := 0) (m := S)
-        (Finset.card_filter_le _ _) fun y _ => Synthesis.of_mem (hSitS y)
-      refine (Synthesis.congr_iff hsyn fun x => ?_).mono .rfl .rfl (by omega)
-      simp only [hg, idx, Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq]
-      rcases hq : (sc x).state with _ | q
-      · simp only [wkMove, hq, sitIs, reduceCtorEq, false_and, decide_false, Bool.false_eq_true,
-          and_false, exists_false]
-        exact ⟨False.elim, fun h => hd0 h.symm⟩
-      · simp [wkMove, hq, hSit_iff x hq, actionOf]
-    exact ((hdir .neg (by decide)).union (hdir .pos (by decide))).mono .rfl
-      (by rw [Set.insert_eq]) (by omega)
-  exact hW.union hM
+    .rfl (by simp only [localReadWires, Set.union_assoc]; exact .rfl) (by omega)
 
 /-- **Phase A (`localStep`) costs a constant number of gates independent of `n`, `T`, and `K`.** -/
 private theorem synthesis_localStep {k n K : ℕ} {State : Type} [Fintype State] [DecidableEq State]
@@ -1990,169 +1910,127 @@ private theorem synthesis_localStep {k n K : ℕ} {State : Type} [Fintype State]
     Synthesis interpretation (simWires sc) (simWires fun x => localStep tm (sc x))
       (localStepCost k State) := by
   set S := Fintype.card (Situation k State)
-  set s0 := simWires sc
-  have hst0 (q : Option State) : (fun x => decide ((sc x).state = q)) ∈ s0 :=
-    Or.inl (Or.inl (Or.inl ⟨q, rfl⟩))
-  have hout0 (o : OutView) : (fun x => decide ((sc x).out = o)) ∈ s0 :=
-    Or.inl (Or.inl (Or.inr ⟨o, rfl⟩))
-  have hinTape0 : hierTapeWires inCellCode (fun x => (sc x).inTape) ⊆ s0 :=
-    Set.subset_union_right.trans Set.subset_union_left
-  have hwkTape0 (i : Fin k) : hierTapeWires optBoolCode (fun x => (sc x).workTapes i) ⊆ s0 :=
-    fun _ hf => Or.inr (Set.mem_iUnion.2 ⟨i, hf⟩)
-  let inCellIs (c : InCell) : BooleanFunction n := fun x => decide ((sc x).inTape.head = c)
-  let inSymIs (sym : Option Bool) : BooleanFunction n :=
-    fun x => decide ((sc x).inTape.head.toSymbol = sym)
-  let wkSymIs (i : Fin k) (sym : Option Bool) : BooleanFunction n :=
-    fun x => decide (((sc x).workTapes i).head = sym)
-  let sitIs (y : Situation k State) : BooleanFunction n :=
-    fun x => decide ((sc x).state = some y.1 ∧ (sc x).inTape.head.toSymbol = y.2.1 ∧
-      ∀ i, ((sc x).workTapes i).head = y.2.2 i)
-  have hReadsSits := synthesis_localStep_reads sc
-  set sS := s0 ∪ (Set.range inCellIs ∪ Set.range inSymIs ∪
-    (Set.range fun p : Fin k × Option Bool => wkSymIs p.1 p.2) ∪ Set.range sitIs)
-  have hstS (q : Option State) : (fun x => decide ((sc x).state = q)) ∈ sS := Or.inl (hst0 q)
-  have houtS (o : OutView) : (fun x => decide ((sc x).out = o)) ∈ sS := Or.inl (hout0 o)
-  have hinCellS (c : InCell) : inCellIs c ∈ sS := Or.inr (Or.inl (Or.inl (Or.inl ⟨c, rfl⟩)))
-  have hwkSymS (i : Fin k) (sym : Option Bool) : wkSymIs i sym ∈ sS :=
-    Or.inr (Or.inl (Or.inr ⟨(i, sym), rfl⟩))
-  have hSitS (y : Situation k State) : sitIs y ∈ sS := Or.inr (Or.inr ⟨y, rfl⟩)
-  have hSit_iff (x : BitString n) {q : State} (hq : (sc x).state = some q) (y : Situation k State) :
-      sitIs y x = true ↔
-        y = (q, (sc x).inTape.head.toSymbol, fun i => ((sc x).workTapes i).head) := by
-    obtain ⟨q', s', r'⟩ := y
-    simp only [sitIs, hq, decide_eq_true_eq, Option.some.injEq, Prod.mk.injEq, funext_iff]
-    exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩,
-      fun ⟨h1, h2, h3⟩ => ⟨h1.symm, h2.symm, fun i => (h3 i).symm⟩⟩
+  set sS := simWires sc ∪ localReadWires sc
+  have hstS (q : Option State) : (fun x => decide ((sc x).state = q)) ∈ sS :=
+    Or.inl (state_mem_simWires sc q)
+  have houtS (o : OutView) : (fun x => decide ((sc x).out = o)) ∈ sS :=
+    Or.inl (out_mem_simWires sc o)
+  have hSitS (y : Situation k State) : simSitIs sc y ∈ sS := Or.inr (Or.inr ⟨y, rfl⟩)
   have hState' : Synthesis interpretation sS
       (Set.range fun q' : Option State => fun x => decide ((localStep tm (sc x)).state = q'))
-      ((Fintype.card State + 1) * (S + 3)) := by
-    refine (synthesis_range_const _ (S + 3) fun q' : Option State => ?_).mono .rfl .rfl
-      (by simp [Fintype.card_option])
-    let idx := (Finset.univ : Finset (Situation k State)).filter fun y => (tm.actionOf y).state = q'
-    obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx sitIs (c := 0) (m := S)
-      (Finset.card_filter_le _ _) fun y _ => Synthesis.of_mem (hSitS y)
-    by_cases hqn : q' = none
-    · subst hqn
-      refine (Synthesis.congr_iff ((Synthesis.of_mem (hstS none)).or hsyn) fun x => ?_).mono
-        .rfl .rfl (by omega)
-      simp only [Bool.or_eq_true, decide_eq_true_eq, hg, idx, Finset.mem_filter, Finset.mem_univ,
-        true_and]
-      rcases hq : (sc x).state with _ | q
-      · simp [localStep, hq]
-      · simp [localStep, hq, hSit_iff x hq, actionOf]
-    · refine (Synthesis.congr_iff hsyn fun x => ?_).mono .rfl .rfl (by omega)
-      simp only [decide_eq_true_eq, hg, idx, Finset.mem_filter, Finset.mem_univ, true_and]
-      rcases hq : (sc x).state with _ | q
-      · simp [localStep, hq, sitIs, Ne.symm hqn]
-      · simp [localStep, hq, hSit_iff x hq, actionOf]
+      ((Fintype.card State + 1) * (S + 3)) :=
+    (synthesis_range_const _ (S + 3) fun q' =>
+      Synthesis.congr_iff
+        (synthesis_or_halt sc (hstS none) (hstS q')
+          (synthesis_sitLookup sc hSitS fun y => decide ((tm.actionOf y).state = q')))
+        fun x => by
+          rcases hq : (sc x).state with _ | q
+          · simp [localStep, hq]
+          · simp only [localStep, hq, simSit, actionOf, decide_eq_true_eq]
+            exact decide_eq_true_iff).mono
+      .rfl .rfl (by simp [Fintype.card_option])
   have hOut' : Synthesis interpretation sS
       (Set.range fun o' : OutView => fun x => decide ((localStep tm (sc x)).out = o'))
-      (4 * (4 * S * 2 + 4)) := by
-    refine (synthesis_range_const _ (4 * S * 2 + 4) fun o' : OutView => ?_).mono .rfl .rfl (by simp)
-    let idx := (Finset.univ : Finset (OutView × Situation k State)).filter
-      fun oy => oy.1.push (tm.actionOf oy.2).output = o'
-    obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx
-      (fun oy x => decide ((sc x).out = oy.1) && sitIs oy.2 x) (c := 1) (m := 4 * S)
-      ((Finset.card_filter_le _ _).trans (by simp [S]))
-      fun oy _ => (Synthesis.of_mem (houtS oy.1)).and (Synthesis.of_mem (hSitS oy.2))
-    have hhalt := (Synthesis.of_mem (hstS none)).and (Synthesis.of_mem (houtS o'))
-    refine (Synthesis.congr_iff (hhalt.or hsyn) fun x => ?_).mono .rfl .rfl (by omega)
-    simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, hg, idx, Finset.mem_filter,
-      Finset.mem_univ, true_and]
-    rcases hq : (sc x).state with _ | q
-    · simp [localStep, hq, sitIs]
-    · simp only [localStep, hq, reduceCtorEq, false_and, false_or, hSit_iff x hq]
-      exact ⟨fun ⟨⟨o, y⟩, hpush, ho, hy⟩ => by rw [← ho, hy] at hpush; exact hpush,
-        fun h => ⟨((sc x).out,
-          (q, (sc x).inTape.head.toSymbol, fun i => ((sc x).workTapes i).head)),
-          h, rfl, rfl⟩⟩
+      (4 * (4 * S * 2 + 3)) :=
+    (synthesis_range_const _ (4 * S * 2 + 3) fun o' =>
+      (Synthesis.congr_iff
+        (synthesis_or_halt sc (hstS none) (houtS o')
+          (synthesis_auxSitLookup sc hSitS (fun x => (sc x).out) houtS
+            fun o y => decide (o.push (tm.actionOf y).output = o')))
+        fun x => by
+          rcases hq : (sc x).state with _ | q
+          · simp [localStep, hq]
+          · simp only [localStep, hq, simSit, actionOf, decide_eq_true_eq]
+            exact decide_eq_true_iff).mono
+        .rfl .rfl (by simp [S])).mono .rfl .rfl (by simp)
   let inMove (x : BitString n) : SignType :=
     match (sc x).state with
     | none => .zero
-    | some q =>
-      clampInputMove (sc x).inTape.head
-        (tm.tr q (sc x).inTape.head.toSymbol (fun i => ((sc x).workTapes i).head)).inputTape
+    | some q => clampInputMove (sc x).inTape.head (tm.actionOf (simSit (sc x) q)).inputTape
   have hInMove : Synthesis interpretation sS
       ({fun x => decide (inMove x = .neg), fun x => decide (inMove x = .pos)})
-      (2 * (4 * S * 2 + 1)) := by
-    have hdir (d : SignType) (hd0 : d ≠ .zero) :
-        Synthesis interpretation sS {fun x => decide (inMove x = d)} (4 * S * 2 + 1) := by
-      let idx := (Finset.univ : Finset (InCell × Situation k State)).filter
-        fun cy => clampInputMove cy.1 (tm.actionOf cy.2).inputTape = d
-      obtain ⟨g, hg, hsyn⟩ := Synthesis.exists_exists_mem (s := sS) idx
-        (fun cy x => inCellIs cy.1 x && sitIs cy.2 x) (c := 1) (m := 4 * S)
-        ((Finset.card_filter_le _ _).trans (by simp [S, show Fintype.card InCell = 4 from rfl]))
-        fun cy _ => (Synthesis.of_mem (hinCellS cy.1)).and (Synthesis.of_mem (hSitS cy.2))
-      refine Synthesis.congr_iff hsyn fun x => ?_
-      simp only [hg, idx, Finset.mem_filter, Finset.mem_univ, true_and, Bool.and_eq_true,
-        decide_eq_true_eq, inCellIs]
-      rcases hq : (sc x).state with _ | q
-      · simp only [inMove, hq, sitIs, reduceCtorEq, false_and, decide_false, Bool.false_eq_true,
-          and_false, exists_false]
-        exact ⟨False.elim, fun h => hd0 h.symm⟩
-      · simp only [inMove, hq, hSit_iff x hq]
-        exact ⟨fun ⟨⟨c, y⟩, hcl, hc, hy⟩ => by rw [← hc, hy] at hcl; exact hcl,
-          fun h => ⟨((sc x).inTape.head,
-            (q, (sc x).inTape.head.toSymbol, fun i => ((sc x).workTapes i).head)), h, rfl, rfl⟩⟩
-    exact ((hdir .neg (by decide)).union (hdir .pos (by decide))).mono .rfl
-      (by rw [Set.insert_eq]) (by omega)
-  have hWkCtrl := synthesis_localStep_wkCtrl tm sc (hstS none)
-    (fun i bit => Or.inl (hwkTape0 i (Or.inl (Or.inl ⟨bit, rfl⟩)))) hwkSymS hSitS
+      (2 * (4 * S * 2 + 1)) :=
+    synthesis_movePair inMove (4 * S * 2 + 1) fun d hd0 =>
+      (synthesis_congr_eq
+        (synthesis_auxSitLookup sc hSitS (fun x => (sc x).inTape.head)
+          (fun c => Or.inr (Or.inl (Or.inl (Or.inl ⟨c, rfl⟩))))
+          fun c y => decide (clampInputMove c (tm.actionOf y).inputTape = d))
+        fun x => by
+          rcases hq : (sc x).state with _ | q
+          · simp only [inMove, hq, decide_eq_false (Ne.symm hd0)]
+          · simp [inMove, hq]).mono
+        .rfl .rfl (by simp [S, show Fintype.card InCell = 4 from rfl])
   let wkWrite (i : Fin k) (x : BitString n) : Option Bool :=
     match (sc x).state with
     | none => ((sc x).workTapes i).head
-    | some q =>
-      ((tm.tr q (sc x).inTape.head.toSymbol
-        (fun j => ((sc x).workTapes j).head)).workTapes i).1.getD (((sc x).workTapes i).head)
+    | some q => ((tm.actionOf (simSit (sc x) q)).workTapes i).1.getD ((sc x).workTapes i).head
   let wkMove (i : Fin k) (x : BitString n) : SignType :=
     match (sc x).state with
     | none => .zero
-    | some q =>
-      ((tm.tr q (sc x).inTape.head.toSymbol (fun j => ((sc x).workTapes j).head)).workTapes i).2
+    | some q => ((tm.actionOf (simSit (sc x) q)).workTapes i).2
   let wkCtrlWires (i : Fin k) : Set (BooleanFunction n) :=
-    (Set.range fun bit : Bool => fun x =>
-      if bit then (optBoolCode.encode (wkWrite i x)).2 else (optBoolCode.encode (wkWrite i x)).1) ∪
+    (Set.range fun bit : Bool => fun x => optBoolCode.bit bit (wkWrite i x)) ∪
     {fun x => decide (wkMove i x = .neg), fun x => decide (wkMove i x = .pos)}
-  have hCtrl := hReadsSits.trans ((hState'.union hOut').union (hInMove.union hWkCtrl))
-  set sC := s0 ∪
+  have hWkCtrl : Synthesis interpretation sS (⋃ i : Fin k, wkCtrlWires i)
+      (k * (2 * (3 * S * 2 + 3) + 2 * (S + 1))) := by
+    refine (synthesis_iUnion_const wkCtrlWires (2 * (3 * S * 2 + 3) + 2 * (S + 1)) fun i => ?_).mono
+      .rfl .rfl (by simp)
+    have hW : Synthesis interpretation sS
+        (Set.range fun bit : Bool => fun x => optBoolCode.bit bit (wkWrite i x))
+        (2 * (3 * S * 2 + 3)) :=
+      (synthesis_range_const _ (3 * S * 2 + 3) fun bit =>
+        (synthesis_congr_eq
+          (synthesis_or_halt sc (hstS none)
+            (Or.inl (workTape_subset_simWires sc i (Or.inl (Or.inl ⟨bit, rfl⟩))))
+            (synthesis_auxSitLookup sc hSitS (fun x => ((sc x).workTapes i).head)
+              (fun sym => Or.inr (Or.inl (Or.inr ⟨(i, sym), rfl⟩)))
+              fun sym y => optBoolCode.bit bit (((tm.actionOf y).workTapes i).1.getD sym)))
+          fun x => by rcases hq : (sc x).state with _ | q <;> simp [wkWrite, hq]).mono
+          .rfl .rfl (by simp [S, Fintype.card_option])).mono .rfl .rfl (by simp)
+    have hM : Synthesis interpretation sS
+        ({fun x => decide (wkMove i x = .neg), fun x => decide (wkMove i x = .pos)})
+        (2 * (S + 1)) :=
+      synthesis_movePair (wkMove i) (S + 1) fun d hd0 =>
+        synthesis_congr_eq
+          (synthesis_sitLookup sc hSitS fun y => decide (((tm.actionOf y).workTapes i).2 = d))
+          fun x => by
+            rcases hq : (sc x).state with _ | q
+            · simp only [wkMove, hq, decide_eq_false (Ne.symm hd0)]
+            · simp [wkMove, hq]
+    exact hW.union hM
+  have hCtrl := (synthesis_localStep_reads sc).trans
+    ((hState'.union hOut').union (hInMove.union hWkCtrl))
+  set sC := simWires sc ∪
     ((Set.range fun q' : Option State => fun x => decide ((localStep tm (sc x)).state = q')) ∪
     (Set.range fun o' : OutView => fun x => decide ((localStep tm (sc x)).out = o')) ∪
     ({fun x => decide (inMove x = .neg), fun x => decide (inMove x = .pos)} ∪
       ⋃ i : Fin k, wkCtrlWires i))
   have hShiftIn : Synthesis interpretation sC
       (hierTapeWires inCellCode fun x => (localStep tm (sc x)).inTape) 280 := by
-    have heq : (fun x => (localStep tm (sc x)).inTape) =
-        fun x => (sc x).inTape.shift (sc x).inTape.head (inMove x) := funext fun x => by
+    rw [show (fun x => (localStep tm (sc x)).inTape) =
+        fun x => (sc x).inTape.shift (sc x).inTape.head (inMove x) from funext fun x => by
       rcases hq : (sc x).state with _ | q
-      · simp only [localStep, inMove, hq]
-        cases (sc x).inTape
-        rfl
-      · simp [localStep, inMove, hq]
-    rw [heq]
+      · simp only [localStep, inMove, hq, HierTape.shift_head_zero]
+      · simp [localStep, inMove, hq, simSit, actionOf]]
     exact synthesis_hierTape_shift inCellCode (fun x => (sc x).inTape)
       (fun x => (sc x).inTape.head) inMove
-      (hinTape0.trans Set.subset_union_left)
-      (Or.inl (hinTape0 (Or.inl (Or.inl ⟨false, rfl⟩))))
-      (Or.inl (hinTape0 (Or.inl (Or.inl ⟨true, rfl⟩))))
+      ((inTape_subset_simWires sc).trans Set.subset_union_left)
+      (fun bit => Or.inl (inTape_subset_simWires sc (Or.inl (Or.inl ⟨bit, rfl⟩))))
       (Or.inr (Or.inr (Or.inl (Or.inl rfl))))
       (Or.inr (Or.inr (Or.inl (Or.inr rfl))))
   have hShiftWk : Synthesis interpretation sC
       (⋃ i : Fin k, hierTapeWires optBoolCode fun x => (localStep tm (sc x)).workTapes i)
       (k * 280) := by
     refine (synthesis_iUnion_const _ 280 fun i : Fin k => ?_).mono .rfl .rfl (by simp)
-    have heq : (fun x => (localStep tm (sc x)).workTapes i) =
-        fun x => ((sc x).workTapes i).shift (wkWrite i x) (wkMove i x) := funext fun x => by
+    rw [show (fun x => (localStep tm (sc x)).workTapes i) =
+        fun x => ((sc x).workTapes i).shift (wkWrite i x) (wkMove i x) from funext fun x => by
       rcases hq : (sc x).state with _ | q
-      · simp only [localStep, wkWrite, wkMove, hq]
-        cases (sc x).workTapes i
-        rfl
-      · simp [localStep, wkWrite, wkMove, hq]
-    rw [heq]
+      · simp only [localStep, wkWrite, wkMove, hq, HierTape.shift_head_zero]
+      · simp [localStep, wkWrite, wkMove, hq, simSit, actionOf]]
     exact synthesis_hierTape_shift optBoolCode (fun x => (sc x).workTapes i)
       (wkWrite i) (wkMove i)
-      ((hwkTape0 i).trans Set.subset_union_left)
-      (Or.inr (Or.inr (Or.inr (Set.mem_iUnion.2 ⟨i, Or.inl ⟨false, rfl⟩⟩))))
-      (Or.inr (Or.inr (Or.inr (Set.mem_iUnion.2 ⟨i, Or.inl ⟨true, rfl⟩⟩))))
+      ((workTape_subset_simWires sc i).trans Set.subset_union_left)
+      (fun bit => Or.inr (Or.inr (Or.inr (Set.mem_iUnion.2 ⟨i, Or.inl ⟨bit, rfl⟩⟩))))
       (Or.inr (Or.inr (Or.inr (Set.mem_iUnion.2 ⟨i, Or.inr (Or.inl rfl)⟩))))
       (Or.inr (Or.inr (Or.inr (Set.mem_iUnion.2 ⟨i, Or.inr (Or.inr rfl)⟩))))
   have hAll := (hCtrl.comp (hShiftIn.union hShiftWk)).trans
@@ -2185,16 +2063,8 @@ private theorem synthesis_rebalanceSimCfg {k n K : ℕ} {State : Type} [Decidabl
         halfTapeWires optBoolCode (fun x => rebalanceHalfTape stepNum ((sc x).workTapes i).left) ∪
         halfTapeWires optBoolCode (fun x => rebalanceHalfTape stepNum ((sc x).workTapes i).right))
       (k * (2 * rebalanceCost K stepNum)) := by
-    refine (Synthesis.biUnion (I := interpretation) (Finset.univ : Finset (Fin k))
-      (fun i =>
-        halfTapeWires optBoolCode (fun x => rebalanceHalfTape stepNum ((sc x).workTapes i).left) ∪
-        halfTapeWires optBoolCode (fun x => rebalanceHalfTape stepNum ((sc x).workTapes i).right))
-      (fun _ => 2 * rebalanceCost K stepNum) fun i _ => ?_).mono .rfl
-      (by
-        intro _ hf
-        obtain ⟨i, hi⟩ := Set.mem_iUnion.1 hf
-        exact Set.mem_biUnion (Finset.mem_univ i) hi)
-      (by simp)
+    refine (synthesis_iUnion_const _ (2 * rebalanceCost K stepNum) fun i : Fin k => ?_).mono
+      .rfl .rfl (by simp)
     have hL := synthesis_rebalanceHalfTape (s := simWires sc) optBoolCode stepNum
       (fun x => ((sc x).workTapes i).left)
       (fun _ hf => Or.inr (Set.mem_iUnion.2 ⟨i, Or.inl (Or.inr hf)⟩))

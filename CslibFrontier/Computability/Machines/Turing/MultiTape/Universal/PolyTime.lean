@@ -142,11 +142,12 @@ abbrev eInUnary : Desc × List ℕ × ℕ ↪ List Bool :=
 /-- The time and space of the universal function, polynomially in the length of its input with
 the number of steps in unary. -/
 theorem universal_bounds_unary (i : Desc × List ℕ × ℕ) :
-    (i.2.2 + 1) * (stepBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-        runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 +
-          ((encNat i.2.2).length + 1) ^ 2) + ((eIn i).length + 1) ^ 2 ≤
+    let (d, x, t) := i
+    (t + 1) * (stepBound (descLen d) (encList encUnary x).length t +
+        runBound (descLen d) (encList encUnary x).length t +
+          ((encNat t).length + 1) ^ 2) + ((eIn i).length + 1) ^ 2 ≤
       100025 * ((eInUnary i).length + 1) ^ 6 ∧
-    runBound (descLen i.1) (encList encUnary i.2.1).length i.2.2 + (eIn i).length ≤
+    runBound (descLen d) (encList encUnary x).length t + (eIn i).length ≤
       205 * ((eInUnary i).length + 1) ^ 3 := by
   obtain ⟨d, x, t⟩ := i
   set n := (eInUnary (d, x, t)).length with hn

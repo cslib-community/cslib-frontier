@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 -- Reads private `prob`, `meanGap_of_agree`, `mean_query_sqrt_le`, and `expansionContinuation`.
 import all CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Sampling a commitment digest after native signing and coherent SHAKE queries
@@ -203,8 +204,7 @@ private theorem detached_eq {C : QuantumSigningForger} {α : Type} (s : Level) (
     ↓reduceIte]
   generalize (OracleComp.interpret
     (m := StateT ((C.Device × List Forgery) × List (Row s)) PMF) _ prog).run _ = execution
-  simp_rw [PMF.bind_comm (PMF.uniformOfFintype (Digest s)) execution,
-    PMF.bind_comm (PMF.uniformOfFintype (Register s)) execution]
+  pmf_hoist execution
   apply congrArg (PMF.bind execution ·)
   funext ⟨x, ⟨d, l⟩, t⟩
   dsimp only
@@ -240,18 +240,14 @@ private theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
   let expanded (detached write : Bool) := U.bind fun B => U.bind fun E => V.bind fun v =>
     μ.bind fun y => let T := replaceSuffix s A y B E
       go (if detached then B else T) T write y v
-  have swapSamples (f : Register s → Register s → Digest s → Mask s → Game) :
-      (U.bind fun B => U.bind fun E => V.bind fun v => μ.bind (f B E v)) =
-        μ.bind fun y => U.bind fun B => U.bind fun E => V.bind fun v => f B E v y := by
-    simp_rw [PMF.bind_comm V μ, PMF.bind_comm U μ]
   have original_eq (write) : original write = expanded false write := by
     dsimp only [original, expanded, Bool.false_eq_true, ↓reduceIte]
-    rw [swapSamples]
-    exact congrArg (PMF.bind μ ·) (funext fun y =>
-      (uniform_replaceSuffix s A y (fun T => V.bind (go T T write y))).symm)
+    symm
+    pmf_swap with y
+    exact uniform_replaceSuffix s A y (fun T => V.bind (go T T write y))
   have off : expanded true true = expanded true false := by
     dsimp only [expanded, ↓reduceIte]
-    rw [swapSamples, swapSamples]
+    pmf_hoist μ
     refine congrArg (PMF.bind μ ·) (funext fun y => congrArg (PMF.bind U ·) (funext fun B => ?_))
     refine (detached_eq s H B A keys prog probe score dev log rows y).trans ?_
     exact congrArg (PMF.bind U ·) (funext fun E => by simp [go, stage, PMF.bind_const])

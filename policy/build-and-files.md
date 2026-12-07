@@ -249,6 +249,41 @@ local file with its deprecated shim ([file rule 3](#file-rules)). Record unresol
 the module's marker or docstring, the coordination threads in `CONTRIBUTING.md`, or a linked issue
 instead of expanding an unrelated PR.
 
+### The bump/next branch
+
+`bump/next` is `main` with the pins advanced to the head of upstream cslib `main`, plus the
+repairs that needs. A daily job (`.github/workflows/bump-next.yml`, logic in
+`scripts/bump_next.py`) merges `main` into it, advances the pins in a commit of their own and
+starts Lean CI on the branch, so upstream breakage shows up within a day and the next bump stays
+small. What needs a person (a merge conflict, a failing build, a missing or rejected push
+credential, pins that could not be regenerated) is in the open issue titled "ci: bump/next needs attention"; the job closes
+it when the branch is current and green.
+
+- **Only the job moves the pins**, and only to an upstream `main` commit: `scripts/check_pin.py`
+  checks, on every pull request that changes a pin file, that cslib comes from its canonical
+  repository at a commit on upstream `main`, that every other package is the one cslib's own
+  lockfile names, and that the toolchain is cslib's. Run the job by hand
+  (`gh workflow run bump-next.yml`) instead of bumping the branch yourself.
+- **Maintainers repair the branch by pushing to it.** A ruleset on `bump/*` lets only accounts
+  with the admin or maintain role update the branch, which includes agents working under those
+  accounts. A repair needs no pull request and no review there: push the fix, and the review
+  happens once, on the bump pull request into `main`. Whoever takes the tracking issue says so
+  on it, so that two fleets do not repair the same break. Forward-compatible fixes are better
+  made on `main`, where the job's next merge picks them up. Nobody force-pushes or deletes the
+  branch. The daily job pushes with the secret `BUMP_NEXT_TOKEN`, a token of an account with
+  one of those roles; the workflow's own token cannot update the branch, and without the secret
+  the job fails and says so in the tracking issue.
+- **Anyone else sends a pull request into `bump/next`**, and a maintainer merges it after
+  reading it. Such a pull request may change only Lean sources of the library, tests, results
+  and Guide chapters; CI refuses pins, workflows, scripts and anything else.
+- **The branch is not the review.** Reaching `main` still takes the bump pull request, its
+  adaptation list (next section) and non-author review of the whole change, and the landing
+  procedure for a pin bump.
+
+Builds on `bump/next` have no build snapshot: the repository's Actions cache cannot hold a second
+one (`scripts/cache/README.md`, "The two `.lake` entries in the Actions cache"), and the branch
+never publishes to the remote cache that `main` trusts.
+
 ### Upstream changes labelled for adaptation
 
 cslib maintainers put the label

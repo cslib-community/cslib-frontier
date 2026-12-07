@@ -182,6 +182,37 @@ jobs:
       # This reads only checked-in files: no Lean, network or `.lake`.
       - name: "Documentation pins"
         run: python3 -B scripts/check_docs.py --config-only
+      # The pins decide what code runs at build time, so a pull request that changes one must
+      # keep them at "upstream cslib `main` at a SHA": the canonical URL, a commit on upstream
+      # `main`, every other package as cslib's own lockfile has it, and cslib's toolchain
+      # (scripts/check_pin.py). Only such a pull request asks GitHub about upstream; exit status
+      # 2 means upstream could not be read, and the job is rerun. Merge groups and pushes build
+      # what a pull request already passed. The base is the first parent of the merge commit, as
+      # above.
+      - name: "Dependency pins follow upstream cslib"
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_pin.py --if-changed "$BASE"
+      # A pull request into `bump/next` repairs Lean sources and nothing else: the scheduled job
+      # (bump-next.yml) moves the pins and merges `main` there (policy/build-and-files.md, "The
+      # `bump/next` branch"). No network.
+      - name: "bump/next accepts only Lean repairs"
+        if: github.event_name == 'pull_request' && github.base_ref == 'bump/next'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_pin.py --bump-next-pr "$BASE"
       # Pure-Python check (~0.2 s) verifying every Lean declaration referenced by tools/playground/
       # still exists in its target module so renames/exports fail on the PR rather than nightly docs.
       - name: "Playground Lean declaration links"
@@ -193,12 +224,15 @@ jobs:
   # `lean-checks` starts whatever this job's result. A pull request waits up to 300 minutes. A merge
   # group waits as long as the merge queue's check timeout allows, counted from the creation of
   # this run; the script reads the timeout from the rules of `main`. Set DISABLE_COLD_CACHE_GATE to
-  # `1` or `true` to skip the job.
+  # `1` or `true` to skip the job. A pull request into `bump/next` is on pins for which `main`
+  # saves no snapshot, so it is not held; a stacked pull request into any other branch waits like
+  # one into `main`, because it follows `main`'s pins and can use the snapshot once it is saved.
   cold-cache-gate:
     needs: select-checks
     if: >-
       needs.select-checks.outputs.lean == 'true' &&
-      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      (github.event_name == 'pull_request' && github.base_ref != 'bump/next' ||
+       github.event_name == 'merge_group') &&
       vars.DISABLE_COLD_CACHE_GATE != 'true' && vars.DISABLE_COLD_CACHE_GATE != '1' &&
       vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
     name: Wait for the first main cache

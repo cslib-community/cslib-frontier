@@ -54,9 +54,9 @@ write programs over `ℕ → ℕ`.
 
 ## Main results
 
-* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`,
-  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`: ceiling-division subadditivity bounds for
-  `packedWords`.
+* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`, `mul_le_w_mul_packedWords`,
+  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`, `packedWords_sum_le_of_disj`:
+  ceiling-division subadditivity and disjoint-segment bounds for `packedWords`.
 * `pred_mul_self_lt_two_pow`, `mod_mul_lt_two_pow`: `(w - 1) * w < 2 ^ w` and
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
@@ -117,6 +117,15 @@ theorem packedWords_add_le (N₁ k₁ N₂ k₂ w : ℕ) :
     packedWords N₁ k₁ w + packedWords N₂ k₂ w ≤
       (N₁ * k₁ + N₂ * k₂ + w - 1) / w + 5 :=
   div_add_packedWords_le (N₁ * k₁) 2 N₂ k₂ w
+
+/-- Total packed bits `N * k` never exceed `w * packedWords N k w` when `0 < w`. -/
+theorem mul_le_w_mul_packedWords (N k w : ℕ) (hw : 0 < w) :
+    N * k ≤ w * packedWords N k w := by
+  unfold packedWords
+  rw [Nat.mul_add]
+  have hmod := Nat.mod_lt (N * k + w - 1) hw
+  have hdiv := Nat.div_add_mod (N * k + w - 1) w
+  omega
 
 /-- Adding `c` copies of `packedWords N_aux k_aux w` increases the bit numerator to
 `B + (c * N_aux) * k_aux` and the additive word constant by at most `3 * c`. -/
@@ -573,6 +582,24 @@ theorem packedWords_add_le_of_subset {b N k w frontier : ℕ} {R : Set ℕ}
     (hsub : Set.Ico b (b + packedWords N k w) ⊆ R) (hlt : ∀ x ∈ R, x < frontier) :
     b + packedWords N k w ≤ frontier :=
   ico_add_le_of_subset (by simp [packedWords]) hsub hlt
+
+/-- Two disjoint packed segments inside `R` (whose elements all lie below `frontier`) have total
+word count at most `frontier`. -/
+theorem packedWords_sum_le_of_disj {b₁ N₁ k₁ b₂ N₂ k₂ w frontier : ℕ} {R : Set ℕ}
+    (hdisj : Disjoint (Set.Ico b₁ (b₁ + packedWords N₁ k₁ w))
+      (Set.Ico b₂ (b₂ + packedWords N₂ k₂ w)))
+    (hsub₁ : Set.Ico b₁ (b₁ + packedWords N₁ k₁ w) ⊆ R)
+    (hsub₂ : Set.Ico b₂ (b₂ + packedWords N₂ k₂ w) ⊆ R)
+    (hlt : ∀ x ∈ R, x < frontier) :
+    packedWords N₁ k₁ w + packedWords N₂ k₂ w ≤ frontier := by
+  have h₁ := packedWords_add_le_of_subset hsub₁ hlt
+  have h₂ := packedWords_add_le_of_subset hsub₂ hlt
+  have hp₁ : 0 < packedWords N₁ k₁ w := by simp [packedWords]
+  have hp₂ : 0 < packedWords N₂ k₂ w := by simp [packedWords]
+  by_contra hgt
+  rcases le_total b₁ b₂ with hle | hle
+  · exact Set.disjoint_left.mp hdisj ⟨hle, by omega⟩ ⟨le_rfl, by omega⟩
+  · exact Set.disjoint_left.mp hdisj ⟨le_rfl, by omega⟩ ⟨hle, by omega⟩
 
 /-- Updating a single plain word at `addr < off_r` or `off_r + packedWords N_r k_r w ≤ addr`
 leaves `readPacked off_r k_r w` unchanged on `0 .. N_r - 1`. -/

@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.ValueQuery
 import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Coherent access to the ML-DSA commitment digest register
@@ -106,14 +108,10 @@ theorem QuantumSigningForger.randomPrefixGame_eq_digestRegister (C : QuantumSign
   have eq := congrArg (fun p : PMF ((BitString s.commitmentInputBits →
     BitString (8 * digestBytes s)) × Xofs) => p.bind fun v => C.forgeryGame v.2 s)
     (base.uniformPrefixes_digestRegister s ha hb)
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def] at eq
+  simp only [pmf_norm] at eq
   rw [randomPrefixGame, ← eq]
-  apply congrArg (PMF.bind (base.uniformPrefixes a b) ·)
-  funext H
   simp only [forgeryGame, Xofs.keyExperiment, Xofs.keyGen_withDigestRegister]
-  rw [PMF.bind_comm]
-  apply congrArg (PMF.bind (PMF.uniformOfFintype (FixedBytes 32)) ·)
-  funext seed
+  pmf_swap with H seed
   cases H.keyGen s seed <;> simp
 
 /-- FIPS 204 signing and verification read precisely the installed digest at their packed

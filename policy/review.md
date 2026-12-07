@@ -457,6 +457,22 @@ conflicting PR and failed checks. When the reviewer cannot queue, any other non-
 write access may run the same command for the approved head; coordinators sweep for approved heads
 still waiting. Authors do not queue their own PRs.
 
+#### Declared dependencies
+
+A PR that must land after another PR says so in its description, on a whole line outside fenced
+code blocks: `Depends-on: #N`, with further numbers after commas or on further lines. Use it when
+the order matters and the branch does not already contain the other PR's commits: a dependency
+bump waiting for a forward-compatible fix, a migration whose clients land first, or two halves of
+a change split across PRs. `scripts/queue_pr.py` refuses to enqueue until every named PR has
+merged into `main`; a dependency that is open, even one already in the queue, or closed without
+merging refuses, and so does a `Depends-on:` line that is not a list of `#N` numbers. Such a line
+replaces the free-text hold "queue after #N" and needs no release: the tender report lists a PR
+under **Declared dependencies** as soon as its dependencies have merged, and a non-author queues
+the approved head then. Only the description counts. When a dependency no longer applies, the
+author edits the line out and says why in a comment; the non-author who queues reads that
+comment. The line orders landing only: a [stacked layer](#stacked-chains) still merges `main`
+after its lower PR lands, and the approval still covers one exact head.
+
 **Every merge to `main` goes through the merge queue.** Enqueue with `scripts/queue_pr.py`. Never
 call a direct merge endpoint: the REST merge API, a GitHub connector's `merge_pull_request` tool,
 or `gh pr merge --admin`. With admin rights such a call skips the queue: it lands a combination
@@ -526,9 +542,9 @@ non-author, once the `check_restack.py` check below passes or the delta is revie
 
 When the only conflicts with `main` are in the aggregates, `references.bib` or `manual/sources.md`,
 `python3 scripts/restack_mechanical.py <PR> --approved-head <approved head>` does the whole restack
-without running the PR's code. It requires the `check_restack.py` check below to pass for the
-current head, merges `origin/main` with their drivers, writes the aggregates as `lake exe mk_all`
-would for the merged tree, and runs the check on the result, both times from a checkout of
+without running the PR's code. It verifies the current head by exact approved-commit identity or
+the `check_restack.py` check below, merges `origin/main` with their drivers, writes the aggregates
+as `lake exe mk_all` would for the merged tree, and checks the result, using a checkout of
 `origin/main`. It refuses any other conflict and is a dry run unless given `--push`, which pushes
 the merge only when the check passes and the PR's branch still points at the head it merged. It
 never queues and never comments: post its result line, and queue the new head under the rules

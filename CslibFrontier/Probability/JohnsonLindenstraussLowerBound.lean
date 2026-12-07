@@ -544,7 +544,7 @@ private theorem exists_tuple_not_jl_embeddable {d₀ d m n k₀ s : ℕ}
         ring
       rw [hexp_eq, Real.exp_neg,
         Real.exp_log (by positivity : (0 : ℝ) < 16 * (d₀ : ℝ) / s), inv_div]
-    refine card_isSeparatedSubset_le hk₀ hs1 hsd A hAnorm (Real.sqrt_nonneg 2)
+    refine card_isSeparatedSubset_le hs1 hsd A hAnorm (Real.sqrt_nonneg 2)
       (by linarith) hr_pos htail fun S₀ hS₀ => ?_
     have hm := Finset.mem_filter.mp hS₀
     exact ⟨(Finset.mem_powersetCard.mp hm.1).2, hm.2⟩

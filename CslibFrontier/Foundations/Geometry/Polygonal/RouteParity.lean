@@ -156,14 +156,6 @@ theorem rayParity_reverse (p : Route) (u z : ℂ) :
     _ = _ := Equiv.sum_comp e (fun i =>
       if RayCrosses (u * p.point i.castSucc) (u * p.point i.succ) (u * z) then true else 0)
 
-private theorem start_concat {p q : Route} (h : p.finish = q.start) :
-    (p.concat q).start = p.start :=
-  endpoint_concat p q h false
-
-private theorem finish_concat {p q : Route} (h : p.finish = q.start) :
-    (p.concat q).finish = q.finish :=
-  endpoint_concat p q h true
-
 private theorem closed_excursion_return_join (p q : Route)
     (hjoin : p.finish = q.start) (hclosed : q.finish = q.start) :
     (p.concat q).finish = p.reverse.start :=

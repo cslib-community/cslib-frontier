@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.Divergence
 public import CslibFrontier.Probability.Product
-public import CslibFrontier.Probability.ProductConditioning
 public import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product.Reindex
+import CslibFrontier.Probability.ProductConditioning
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.Linarith

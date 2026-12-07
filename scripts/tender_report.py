@@ -39,6 +39,12 @@ REST API, and also checks open draft PRs for author-posted `RELEASED` lines, rep
   the PR was retargeted after its approval) and whose head is unchanged (restack it, then run
   `scripts/check_restack.py`), and approved PRs whose head moved after the approval (run
   `scripts/check_restack.py <approved> <current>` before anyone queues the new head).
+* **Declared dependencies**: open PRs (draft or ready) whose description has `Depends-on: #N`
+  lines (`scripts/queue_depends.py`; policy/review.md, "Declared dependencies"), split into those
+  whose named PRs have all merged into the same base, which a non-author may queue once the PR
+  is approved at its head and appears under **Ready to queue**, and those still waiting, with the
+  reason for each. An approved PR that is still waiting is listed under **Approved at the head,
+  not ready**, since `queue_pr.py` would refuse it.
 * **Expired HOLD lines** that no release line answered, for a coordinator to sweep after
   checking that the condition no longer applies or that the owner was notified.
 * **Expired review CLAIMs with no verdict** after them.
@@ -57,7 +63,7 @@ report does not judge whether the review was sufficient, and the queueing review
 the discussion. Mergeability is GitHub's cached answer for the current base.
 
 Cost: about one REST call per open PR (two for long timelines), plus two per approved
-candidate and one per account that posted in the scanned PRs (GitHub answers that permission
+candidate, one per closed PR that a `Depends-on:` line names and one per account that posted in the scanned PRs (GitHub answers that permission
 lookup only for a caller with write access). It refuses to start when the account has fewer than
 `--min-remaining` REST calls left.
 Exit status: 0 when the report was produced, 2 when GitHub could not be read.
@@ -78,6 +84,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gh_records as gr  # noqa: E402
+import queue_depends  # noqa: E402
 from queue_pr import REQUIRED_CHECKS, supersedes  # noqa: E402
 from stale_notices import request_unanswered  # noqa: E402
 
@@ -301,6 +308,36 @@ def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -
     return False
 
 
+def dependency_states(gh: gr.GitHub, declared: dict[int, queue_depends.Declared],
+                      open_pulls: dict[int, dict], queued: set[int],
+                      jobs: int) -> dict[int, queue_depends.Dependency | None]:
+    """The state of every pull request that a `Depends-on:` line in `declared` names: open ones
+    from the listing already read, each other one from one REST call (`None` when the number is
+    not a pull request)."""
+    named = sorted({n for d in declared.values() for n in d.numbers})
+    states: dict[int, queue_depends.Dependency | None] = {
+        n: queue_depends.Dependency(n, "OPEN", open_pulls[n]["base"]["ref"], n in queued)
+        for n in named if n in open_pulls}
+
+    def closed(number: int) -> queue_depends.Dependency | None:
+        try:
+            found = gh.get(f"repos/{gh.repo}/pulls/{number}")
+        except gr.GitHubError as error:
+            if error.status == 404:  # an issue, or no such number
+                return None
+            raise
+        if not isinstance(found, dict):
+            raise gr.GitHubError(f"GitHub returned no pull request for #{number}")
+        # `open` here means reopened since the listing was read.
+        state = ("OPEN" if found.get("state") == "open"
+                 else "MERGED" if found.get("merged_at") else "CLOSED")
+        return queue_depends.Dependency(number, state, (found.get("base") or {}).get("ref", ""))
+
+    rest = [n for n in named if n not in states]
+    states.update(zip(rest, gr.parallel(closed, rest, jobs)))
+    return states
+
+
 def queue_command(number: int, sha: str, repo: str) -> str:
     return f"python3 {TRUSTED}/scripts/queue_pr.py {number} {sha} --repo {repo}"
 
@@ -339,7 +376,20 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
               "scanned": len(scan) + len(drafts), "drafts_scanned": len(drafts),
               "needs_review": [], "review_deferred": [], "ready": [],
               "needs_check": [], "blocked": [], "restack": [],
-              "expired_holds": [], "stale_claims": [], "released": []}
+              "expired_holds": [], "stale_claims": [], "released": [], "depends": []}
+    declared = {p["number"]: found for p in scan + drafts
+                if (found := queue_depends.parse(p.get("body"))).numbers or found.malformed}
+    states = dependency_states(gh, declared, open_pulls,
+                               {a.number for a in analyses if a.queued}, jobs)
+    waiting = {number: queue_depends.waiting(number, found, states,
+                                             open_pulls[number]["base"]["ref"])
+               for number, found in declared.items()}
+    for number in sorted(declared):
+        p = open_pulls[number]
+        report["depends"].append({
+            "number": number, "title": p.get("title", ""), "url": p.get("html_url", ""),
+            "head": p["head"]["sha"], "draft": bool(p.get("draft")),
+            "depends": list(declared[number].numbers), "waiting": waiting[number]})
 
     def row(a: Analysis, **extra) -> dict:
         approval = (a.other_approval if a.other_approval and not a.at_head
@@ -450,8 +500,8 @@ def build_report(gh: gr.GitHub, now: datetime, numbers: list[int] | None = None,
                     next=(f"scripts/check_restack.py {a.approval.sha} {a.head}; "
                           "review any differences")))
             continue
-        if active_holds:
-            report["blocked"].append(row(a, reasons=active_holds))
+        if active_holds or waiting.get(a.number):
+            report["blocked"].append(row(a, reasons=active_holds + waiting.get(a.number, [])))
             continue
         candidates.append(a)
 
@@ -583,6 +633,23 @@ def render(report: dict) -> str:
         out += [f"| {pr_cell(e)} | `{gr.short(e['approved'])}` | `{gr.short(e['head'])}` | "
                 f"{gr.markdown_cell(e['situation'])} | `{gr.markdown_cell(e['next'])}` |"
                 for e in report["restack"]]
+        out.append("")
+
+    depends = report.get("depends", [])
+    out += [f"## Declared dependencies ({len(depends)})", ""]
+    for title, rows in (("Dependencies all merged", [e for e in depends if not e["waiting"]]),
+                        ("Waiting", [e for e in depends if e["waiting"]])):
+        if not rows:
+            continue
+        out += [f"### {title} ({len(rows)})", "",
+                "| PR | Depends on | " + ("Why |" if rows[0]["waiting"] else "Next step |"),
+                "|---|---|---|"]
+        for e in rows:
+            names = ", ".join(f"#{n}" for n in e["depends"])
+            last = ("; ".join(e["waiting"]) if e["waiting"] else
+                    "queue it once it is listed under Ready to queue")
+            out.append(f"| {pr_cell(e)}{' (draft)' if e.get('draft') else ''} | {names} | "
+                       f"{gr.markdown_cell(last)} |")
         out.append("")
 
     out += [f"## Expired HOLD lines ({len(report['expired_holds'])})", ""]

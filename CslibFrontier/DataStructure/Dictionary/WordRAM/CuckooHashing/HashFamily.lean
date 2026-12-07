@@ -12,13 +12,13 @@ public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.Tabulation
 public import CslibFrontier.Computability.WordRAM.RegisterFrame
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.DoubleTabulation
-public import CslibFrontier.Probability.PMF.Bind
 public import CslibFrontier.Probability.PMF.Map
 public import CslibFrontier.Probability.PMF.UniformSubset
 public import CslibFrontier.Probability.Uniform
 public import Mathlib.Order.ConditionallyCompleteLattice.Basic
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
+import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
@@ -1009,37 +1009,17 @@ private theorem map_pair_extractSingleSeed_eval_resampleHashPairComp
          extractSingleSeed (hash2Base hashBase c_exp n_max) c_exp n_max U M z.1.mem)) =
       PMF.uniformOfFintype (SingleSeed c_exp n_max U M × SingleSeed c_exp n_max U M) := by
   dsimp only [resampleHashPairComp]
-  rw [ProbComp.eval_bind, PMF.map_bind]
-  have hcongr :
-      (resampleSingleComp hashBase c_exp n_max U M x).eval.bind
-        (fun z1 : Data 19 × ℕ =>
-          ((do
-            let z2 ← resampleSecondBlockComp hashBase c_exp n_max U M z1.1
-            pure (z2.1, z1.2 + z2.2)).eval).map
-            (fun z : Data 19 × ℕ =>
-              (extractSingleSeed hashBase c_exp n_max U M z.1.mem,
-               extractSingleSeed (hash2Base hashBase c_exp n_max) c_exp n_max U M z.1.mem))) =
-      (resampleSingleComp hashBase c_exp n_max U M x).eval.bind
-        (fun z1 : Data 19 × ℕ =>
-          (PMF.uniformOfFintype (SingleSeed c_exp n_max U M)).map
-            (extractSingleSeed hashBase c_exp n_max U M z1.1.mem, ·)) := by
-    refine PMF.bind_congr_on_support _ _ _ fun z1 hz1 => ?_
+  rw [ProbComp.eval_bind]
+  refine (map_bind_pair_eq_of_fixed_second _ _ _
+    (fun z₁ : Data 19 × ℕ => extractSingleSeed hashBase c_exp n_max U M z₁.1.mem)
+    (PMF.uniformOfFintype (SingleSeed c_exp n_max U M)) ?_).trans ?_
+  · intro z1 hz1
     rw [ProbComp.support_eval] at hz1
     obtain ⟨-, -, -, -, hframe1⟩ := mem_support_resampleSingleComp htab.1 h0 hz1
-    have hd : (do
-        let z2 ← resampleSecondBlockComp hashBase c_exp n_max U M z1.1
-        pure (z2.1, z1.2 + z2.2)) =
-        (fun z2 : Data 19 × ℕ => (z2.1, z1.2 + z2.2)) <$>
-          resampleSecondBlockComp hashBase c_exp n_max U M z1.1 :=
-      bind_pure_comp _ _
-    rw [hd, ProbComp.eval_map, PMF.map_comp]
+    rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
     exact map_pair_extractSingleSeed_eval_resampleSecondBlockComp
       (htab.2.congr_of_footprint (block2_in_of_block1_out hframe1))
-  rw [hcongr]
-  erw [← PMF.bind_map (resampleSingleComp hashBase c_exp n_max U M x).eval
-    (fun z1 => extractSingleSeed hashBase c_exp n_max U M z1.1.mem)
-    (fun θ₁ => (PMF.uniformOfFintype (SingleSeed c_exp n_max U M)).map (θ₁, ·))]
-  rw [map_extractSingleSeed_eval_resampleSingleComp, PMF.uniformOfFintype_prod]
+  · rw [map_extractSingleSeed_eval_resampleSingleComp, PMF.uniformOfFintype_prod]
 
 /-- **Exact uniformity of `resampleHashPairComp`**: the extracted seed
 `extractSeed hashBase c_exp n_max U M z.1.mem` is distributed according to

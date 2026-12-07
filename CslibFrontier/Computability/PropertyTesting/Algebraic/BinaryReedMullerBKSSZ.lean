@@ -31,6 +31,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
+import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
 
 /-!
 # Binary Reed–Muller Distance, AKKLR Characterization, and Optimal BKSSZ `O(1 / ε + 2 ^ d)` Testing
@@ -1380,8 +1381,8 @@ private theorem badHyperplanes_sew_on_frame {n d : ℕ} (hdn : d + 6 ≤ n) (b :
   have hP'mem (j : Fin (d + 6)) : P' j ∈ Code.reedMuller (ZMod 2) n d := by
     convert comp_affine_mem_reedMuller (hPmem (a j) (haG j)) (E.symm fun _ => 1 + b)
       E.symm.toLinearMap using 1
-    ext y; simp only [P', e, shiftedCoord, Equiv.coe_fn_symm_mk, LinearEquiv.coe_coe, ← map_add,
-      add_comm]
+    ext y; simp only [P', e, shiftedCoord, Equiv.coe_fn_symm_mk, LinearEquiv.coe_toLinearMap,
+      ← map_add, add_comm]
   have hP'agree (i j : Fin (d + 6)) (hij : i ≠ j) (y : Fin n → ZMod 2)
       (hyi : y (Fin.castLE hdn i) = 1) (hyj : y (Fin.castLE hdn j) = 1) : P' i y = P' j y := by
     have hane : a i ≠ a j := fun hEq => by
@@ -1398,7 +1399,7 @@ private theorem badHyperplanes_sew_on_frame {n d : ℕ} (hdn : d + 6 ≤ n) (b :
   let Q : (Fin n → ZMod 2) → ZMod 2 := fun x => Q' (e x)
   have hQmem : Q ∈ Code.reedMuller (ZMod 2) n d := by
     convert comp_affine_mem_reedMuller hQ'mem (fun _ => 1 + b) E.toLinearMap using 1
-    ext x; simp only [Q, e, shiftedCoord, Equiv.coe_fn_mk, LinearEquiv.coe_coe, add_comm]
+    ext x; simp only [Q, e, shiftedCoord, Equiv.coe_fn_mk, LinearEquiv.coe_toLinearMap, add_comm]
   refine ⟨Q, hQmem, fun j x hx => ?_⟩
   have hyj := (hcoord_iff j (e x)).2 (by rw [e.symm_apply_apply]; exact hx)
   simpa only [Q, P', e.symm_apply_apply] using hQ'agree j (e x) hyj
@@ -2378,7 +2379,7 @@ private theorem card_zero_hyperplanes_lt_of_deg_succ {m d : ℕ} (hdm : d + 1 �
       ((hyperplaneProj (a j) haj0).comp (E.symm.toLinearMap.comp (insertNthZeroLin j))) using 1
     ext z
     simp only [zero_add, Function.comp_apply, LinearMap.comp_apply, f', insertNthZeroLin,
-      LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.coe_coe]
+      LinearMap.coe_mk, AddHom.coe_mk, LinearEquiv.coe_toLinearMap]
     have hdot : (∑ i, a j i * E.symm (j.insertNth 0 z) i) = 0 := by
       have h0 := hE j (E.symm (j.insertNth 0 z))
       rw [LinearEquiv.apply_symm_apply] at h0

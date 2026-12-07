@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.InEpoch
--- Unfolds `compQOffsetProg` and `packedOffsetProg` in `Accessors` for `validProg_compItemWordsGen`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -148,9 +146,10 @@ theorem realizesBounded_compItemWordsGen :
 theorem validProg_compItemWordsGen {w : ℕ} (d : CompParams × ℕ) (s : Memory.State) :
     ValidProg w 0 s (compItemWordsGenProg d) := by
   rcases d with ⟨cp, m⟩
-  intro _; dsimp only [compItemWordsGenProg, compQOffsetProg, packedOffsetProg]
+  dsimp only [compItemWordsGenProg]
   simp only [pure_bind]
-  split_ifs <;> trivial
+  refine validProg_bind (fun _ => validHistory_compQOffset w _ s) ?_
+  exact validProg_ite (fun _ => validProg_pure _) (fun _ => validProg_pure _)
 
 /-- Extract the Feistel key quotient `keyQuotient (bucketBits N) u = u >>> cpBucketBits cp`
 in `Memory.Prog` (`¬ReadsWidth`). -/
