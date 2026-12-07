@@ -900,14 +900,15 @@ private theorem expect_prod_coinEvent {n : ℕ} :
       by_cases heq : p.1 = i.val
       · rw [show i = ⟨p.1, by omega⟩ from Fin.ext heq.symm, htrue (by omega)]
         exact (decide_eq_true ⟨p, hpI, rfl⟩).symm
-      · have hi_eq : i = ⟨p.1 + (i.val - p.1), by omega⟩ := Fin.ext (by dsimp only; omega)
+      · have hi_eq : i = ⟨p.1 + (i.val - p.1), by omega⟩ := Fin.ext (Nat.add_sub_cancel' hp1).symm
         rw [hi_eq, hfalse (i.val - p.1) (by omega) (by omega) (by omega), ← hi_eq]
         exact (decide_eq_false (hno_start p hpI i.val (by omega) hp2)).symm
     · have hpn := hbound p hpI
       refine ⟨hpn, fun hlt => ?_, fun j hj1 hj2 hlt => ?_⟩
       · rw [h _ (mem_filter.2 ⟨mem_univ _, p, hpI, le_rfl, Nat.le_add_right _ _⟩)]
         exact decide_eq_true ⟨p, hpI, rfl⟩
-      · rw [h _ (mem_filter.2 ⟨mem_univ _, p, hpI, Nat.le_add_right _ _, by dsimp only; omega⟩)]
+      · rw [h _ (mem_filter.2 ⟨mem_univ _, p, hpI, Nat.le_add_right _ _,
+          Nat.add_le_add_left hj2 p.1⟩)]
         exact decide_eq_false (hno_start p hpI (p.1 + j) (by omega) (by omega))
   have hprod_eq (b : BitString n) :
       (I.map fun p => if coinEvent b p.1 p.2 then (1 : ℝ) else 0).prod =
@@ -936,9 +937,7 @@ private theorem expect_prod_coinEvent {n : ℕ} :
         aesop
       have hdisj : Disjoint Kp Ktl := disjoint_left.2 fun i h1 h2 => by
         obtain ⟨q, hq, h2a, _⟩ := (mem_filter.1 h2).2
-        have := (mem_filter.1 h1).2.2
-        have := hsep_p q hq
-        omega
+        exact Nat.not_lt.2 (h2a.trans (mem_filter.1 h1).2.2) (hsep_p q hq)
       have hKp_card : #Kp = p.2 + 1 := by
         have hpn := hbound p (List.mem_cons_self ..)
         rw [← card_range (p.2 + 1)]
@@ -949,9 +948,11 @@ private theorem expect_prod_coinEvent {n : ℕ} :
             have h1a := (mem_filter.1 hi₁).2.1
             have h2a := (mem_filter.1 hi₂).2.1
             omega))
-          (fun j hj => ⟨⟨p.1 + j, by have := mem_range.1 hj; omega⟩,
-            mem_filter.2 ⟨mem_univ _, Nat.le_add_right _ _,
-              by dsimp only; have := mem_range.1 hj; omega⟩, Nat.add_sub_cancel_left _ _⟩)
+          (fun j hj =>
+            let hle : j ≤ p.2 := Nat.lt_succ_iff.1 (mem_range.1 hj)
+            ⟨⟨p.1 + j, Nat.lt_of_le_of_lt (Nat.add_le_add_left hle p.1) hpn⟩,
+              mem_filter.2 ⟨mem_univ _, Nat.le_add_right _ _, Nat.add_le_add_left hle p.1⟩,
+              Nat.add_sub_cancel_left _ _⟩)
       rw [hKu, card_union_of_disjoint hdisj, hKp_card,
         ih (fun q hq => hbound q (List.mem_cons_of_mem p hq)) (List.pairwise_cons.1 hsep).2,
         List.map_cons, List.sum_cons]
@@ -964,9 +965,7 @@ private theorem expect_prod_coinEvent {n : ℕ} :
       simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset]
       exact forall_congr' fun i => by by_cases hi : i ∈ K <;> simp [hi]
     have hcard_not : #(univ.filter (· ∉ K)) = n - #K := by
-      have hadd := card_filter_add_card_filter_not (s := (univ : Finset (Fin n))) (p := (· ∈ K))
-      rw [filter_mem_eq_inter, univ_inter, card_univ, Fintype.card_fin] at hadd
-      omega
+      rw [← sdiff_eq_filter, card_sdiff_of_subset (subset_univ K), card_univ, Fintype.card_fin]
     rw [hfilt, Fintype.card_piFinset]
     simp only [apply_ite Finset.card, card_singleton, card_univ, Fintype.card_bool, prod_ite,
       prod_const, one_pow, one_mul, hcard_not]

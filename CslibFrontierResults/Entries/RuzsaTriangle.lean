@@ -32,7 +32,7 @@ register_result "entropic-ruzsa-triangle-inequality" where
   review := .recorded
   scope := "Finite additive groups [AddGroup G] [Finite G] (and finite conditioning alphabets) \
     with base-2 Shannon entropy matching Cslib.Probability.InformationTheory and independent \
-    product laws indepProd on PMFs. Proves the unconditional, independent-conditioning, and \
+    product laws on PMFs. Proves the unconditional, independent-conditioning, and \
     shared-condition entropic Ruzsa triangle inequalities and the mutual-information conditioning \
     bound. Infinite-support distributions are not covered; primary PDF theorem/page locators \
     await primary-source verification."

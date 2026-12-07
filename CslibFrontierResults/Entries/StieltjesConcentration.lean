@@ -25,10 +25,11 @@ register_result "mcdiarmid-product-measure" where
     Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi
   ]
   review := .recorded
-  scope := "Bounded measurable functions f : (∀ i : Fin m, α i) → ℝ with coordinatewise bounded \
+  scope := "Measurable functions f : (∀ i : Fin m, α i) → ℝ with coordinatewise bounded \
     differences c i on arbitrary product probability spaces Measure.pi μ (extending finite-PMF \
-    HasBoundedDifferences.hasSubgaussianMGF_pi to continuous coordinate spaces via AzumaPi). \
-    Primary PDF pagination for McDiarmid1989 awaits verification."
+    HasBoundedDifferences.hasSubgaussianMGF_pi to continuous coordinate spaces via AzumaPi; \
+    uniform boundedness follows internally from bounded differences). Primary PDF pagination for \
+    McDiarmid1989 awaits verification."
 
 register_result "stieltjes-transform-interlacing-concentration" where
   title := "Cauchy-interlacing stability and distribution-free Stieltjes concentration"

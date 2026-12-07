@@ -736,7 +736,7 @@ for `m = p * m'` with `p = m.minFac`, `m ≥ 2`, `m' ≥ 1`, any `P ∈ modLowDe
 shifts `y : Fin d → ι → ZMod p`, and `z : ι → ZMod p`, the `d`-th iterated `ZMod p`-derivative
 of `P` shifted by `z` splits as a constant `c : ZMod m` plus `p` times a polynomial
 `R ∈ modLowDegree p m' ι (d * (p - 1))`. -/
-theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZero p] [NeZero m']
+theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ}
     (hm : 2 ≤ m) (hp : p = m.minFac) (hmp : m = p * m') {ι : Type*} {d : ℕ}
     {P : (ι → ZMod p) → ZMod m} (hP : P ∈ modLowDegree p m ι d)
     (y : Fin d → ι → ZMod p) (z : ι → ZMod p) :
@@ -744,9 +744,11 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
       R ∈ modLowDegree p m' ι (d * (p - 1)) ∧
         ∀ x : ι → ZMod p, iterDeriv y P (x + z) = c + (p : ZMod m) * liftMod m' m (R x) := by
   classical
+  have : NeZero m := ⟨by omega⟩
   have hp_prime : p.Prime := hp ▸ Nat.minFac_prime (by omega)
+  have : NeZero p := ⟨hp_prime.ne_zero⟩
+  have : NeZero m' := ⟨by rintro rfl; simp at hmp; omega⟩
   have hp2 : 2 ≤ p := hp_prime.two_le
-  have hpm : p ≤ m.minFac := hp.le
   obtain ⟨Q, hQ, hQx⟩ := mem_modLowDegree_iff.1 hP
   let v : Fin d → ι → ℕ := fun j i => (y j i).val
   let w : ι → ℕ := fun i => (z i).val
@@ -761,18 +763,14 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
     have hmod : (a + uI I i).val = (a.val + vI I i) % p := by
       rw [← show ((a.val + vI I i : ℕ) : ZMod p) = a + uI I i by
         rw [Nat.cast_add, ZMod.natCast_zmod_val, huI_cast], ZMod.val_natCast]
-    have hcast_m : (((a.val + vI I i) % p : ℕ) : ZMod m) +
-        (p : ZMod m) * (((a.val + vI I i) / p : ℕ) : ZMod m) =
-        (a.val : ZMod m) + (vI I i : ZMod m) := by
-      have hc := congrArg (Nat.cast : ℕ → ZMod m) (Nat.mod_add_div (a.val + vI I i) p)
-      push_cast at hc
-      exact hc
+    have hc := congrArg (Nat.cast : ℕ → ZMod m) (Nat.mod_add_div (a.val + vI I i) p)
+    push_cast at hc
     rw [hmod]
-    linear_combination hcast_m
+    linear_combination hc
   let carryMap (I : Finset (Fin d)) (i : ι) (a : ZMod p) : ZMod m :=
     -(((a.val + vI I i) / p : ℕ) : ZMod m)
   choose H hHdeg hHeval using fun I i =>
-    exists_poly_eval_eq_of_le_minFac (m := m) (p := p) hpm (carryMap I i)
+    exists_poly_eval_eq_of_le_minFac (m := m) (p := p) hp.le (carryMap I i)
   let A (I : Finset (Fin d)) (i : ι) : MvPolynomial ι (ZMod m) :=
     MvPolynomial.X i + MvPolynomial.C (vI I i : ZMod m)
   let B (I : Finset (Fin d)) (i : ι) : MvPolynomial ι (ZMod m) :=
@@ -798,10 +796,8 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
   refine ⟨c, R, mem_modLowDegree_iff.2 ⟨Rpoly', (totalDegree_map_le φ Rpoly).trans hRpoly_deg,
     fun _ => rfl⟩, fun x => ?_⟩
   have hR_eq : R x = φ (MvPolynomial.aeval (fun i => liftMod p m (x i)) Rpoly) := by
-    change MvPolynomial.eval₂ (RingHom.id (ZMod m')) (fun i => liftMod p m' (x i))
-        (MvPolynomial.map φ Rpoly) =
-      φ (MvPolynomial.eval₂ (RingHom.id (ZMod m)) (fun i => liftMod p m (x i)) Rpoly)
-    rw [MvPolynomial.eval₂_map, MvPolynomial.hom_eval₂, RingHom.id_comp, RingHom.comp_id]
+    simp only [R, Rpoly', MvPolynomial.aeval_def, Algebra.algebraMap_self, MvPolynomial.eval₂_map,
+      MvPolynomial.hom_eval₂, RingHom.id_comp, RingHom.comp_id]
     exact congrArg (MvPolynomial.eval₂ φ · Rpoly)
       (funext fun i => by simp only [φ, liftMod, map_natCast])
   have hterm (I : Finset (Fin d)) :
@@ -2223,6 +2219,4 @@ theorem levelOneNorm_bool_lowDegree_le.{u} {m : ℕ} [NeZero m] (hm : 2 ≤ m) {
 end FourierZMod
 
 end Cslib.Probability.ModCompositePolyPRG
-
-
 

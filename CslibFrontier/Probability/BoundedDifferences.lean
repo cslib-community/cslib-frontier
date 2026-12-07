@@ -291,7 +291,7 @@ section MeasurePi
 
 open scoped NNReal
 
-/-- Prefix-spliced Doob average of a bounded measurable function on a product probability space. -/
+/-- Prefix-spliced Doob average of a measurable function on a product probability space. -/
 private noncomputable def prefixAvg {m : ℕ} {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)]
     (μ : ∀ i, Measure (α i)) (f : (∀ i, α i) → ℝ) (k : ℕ) (v : ∀ i, α i) : ℝ :=
   ∫ w, f (fun j => if j.val < k then v j else w j) ∂Measure.pi μ
@@ -325,6 +325,42 @@ private theorem integral_prefixAvg_succ_update {m : ℕ} {α : Fin m → Type*}
   simp_rw [prefixAvg, hupd]
   exact integral_integral_update_swap μ hint i
 
+private theorem abs_sub_le_sum_of_boundedDifferences {m : ℕ} {α : Fin m → Type*}
+    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ} (hdiff : HasBoundedDifferences f c)
+    (v v₀ : ∀ i, α i) :
+    |f v - f v₀| ≤ ∑ i : Fin m, c i := by
+  have hstep (k : ℕ) (hk : k ≤ m) :
+      |f (fun j => if j.val < k then v j else v₀ j) - f v₀| ≤
+        ∑ j : Fin m with j.val < k, c j := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      let i : Fin m := ⟨k, hk⟩
+      have hupd : (fun j : Fin m => if j.val < k + 1 then v j else v₀ j) =
+          Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i) := by
+        ext j
+        by_cases hji : j = i
+        · subst hji; simp [i]
+        · have : j.val ≠ k := fun e => hji (Fin.ext e)
+          have hiff : j.val < k + 1 ↔ j.val < k := by omega
+          simp only [hiff, Function.update_of_ne hji]
+      have hfilt : (Finset.univ.filter fun j : Fin m => j.val < k + 1) =
+          insert i (Finset.univ.filter fun j : Fin m => j.val < k) := by
+        ext j
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+          Fin.ext_iff, i]
+        omega
+      have hi_not : i ∉ Finset.univ.filter fun j : Fin m => j.val < k := by simp [i]
+      rw [hupd, hfilt, Finset.sum_insert hi_not]
+      calc |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
+              f v₀|
+          ≤ |f (Function.update (fun j : Fin m => if j.val < k then v j else v₀ j) i (v i)) -
+              f (fun j : Fin m => if j.val < k then v j else v₀ j)| +
+            |f (fun j : Fin m => if j.val < k then v j else v₀ j) - f v₀| := abs_sub_le _ _ _
+        _ ≤ c i + ∑ j : Fin m with j.val < k, c j :=
+            add_le_add (hdiff _ i (v i)) (ih (Nat.le_of_succ_le hk))
+  simpa [Fin.is_lt] using hstep m le_rfl
+
 /-- **McDiarmid's bounded-differences sub-Gaussian inequality on general product probability
 spaces** [McDiarmid, Lemma 1.2][McDiarmid1989], extending
 `Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi` from finite PMFs to arbitrary
@@ -332,10 +368,14 @@ product probability measures `Measure.pi μ` via `ProbabilityTheory.hasSubgaussi
 theorem hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi {m : ℕ} {α : Fin m → Type*}
     [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
     {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ≥0} (hf : Measurable f)
-    {B : ℝ} (hB : ∀ v, |f v| ≤ B)
     (hdiff : HasBoundedDifferences f fun i => (c i : ℝ)) :
     HasSubgaussianMGF (fun v => f v - ∫ w, f w ∂Measure.pi μ)
       (∑ i : Fin m, (c i / 2) ^ 2) (Measure.pi μ) := by
+  let v₀ : ∀ i, α i := fun i => (nonempty_of_isProbabilityMeasure (μ i)).some
+  let B : ℝ := |f v₀| + ∑ i : Fin m, (c i : ℝ)
+  have hB (v : ∀ i, α i) : |f v| ≤ B := by
+    have h := abs_sub_le_sum_of_boundedDifferences hdiff v v₀
+    linarith [abs_sub_abs_le_abs_sub (f v) (f v₀)]
   have hsplice_meas (k : ℕ) :
       Measurable (fun p : (∀ i, α i) × (∀ i, α i) =>
         f (fun j => if j.val < k then p.1 j else p.2 j)) :=

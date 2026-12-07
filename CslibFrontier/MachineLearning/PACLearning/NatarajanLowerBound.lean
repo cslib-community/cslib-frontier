@@ -496,7 +496,7 @@ theorem natarajan_realizable_log_lower_bound_randomized.{u} {C : ConceptClass α
   let p₁ : (↑W : Set α) := ⟨x₁, hx₁⟩
   have hp_ne : p₀ ≠ p₁ := fun h => hne_x (congrArg Subtype.val h)
   exact realizable_log_lower_bound_of_dom (C := (Set.univ : ConceptClass (↑W : Set α) Bool))
-    (x₀ := p₀) (x₁ := p₁) hp_ne
+    (x₀ := p₀) (x₁ := p₁)
     (c₀ := fun _ => false) (c₁ := fun x => decide (x = p₀))
     (Set.mem_univ _) (Set.mem_univ _)
     (by simp [hp_ne.symm]) (by simp) hε subset_rfl Q
@@ -597,12 +597,9 @@ theorem natarajan_agnostic_dim_lower_bound_randomized.{u} {C : ConceptClass α �
     (hlearn : IsRPACLearnerFor.{_, _, u} m ε δ C Set.univ) :
     (1 - 4 * (δ : ℝ)) ^ 2 * (W.card : ℝ) / (128 * (ε : ℝ) ^ 2) ≤ m := by
   classical
-  rcases W.eq_empty_or_nonempty with rfl | hWne
-  · simp
   obtain ⟨f₀, f₁, hne, hshat⟩ := hW
   obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn
   let _ : Fintype (↑W : Set α) := W.finite_toSet.fintype
-  have _ : Nonempty (↑W : Set α) := hWne.to_subtype
   have hcard : Fintype.card (↑W : Set α) = W.card := by
     rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, Set.ncard_coe_finset]
   rw [← hcard]

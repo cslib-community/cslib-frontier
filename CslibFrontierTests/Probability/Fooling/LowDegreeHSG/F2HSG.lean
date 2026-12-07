@@ -85,7 +85,7 @@ example :
       ℝ) / (Fintype.card Bool : ℝ) ^ 2 ≤ (1 - (1 / 2 : ℝ) * (1 - 1 / 2)) ^ 2 * (2 : ℝ) ^ 1 := by
   have h := prob_pos_iterState_le (S := ℕ) (Ω := Bool) (fun n => n)
     (fun n b => if b then n - 1 else n) (p := 1 / 2) (C := 2)
-    (by norm_num) (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num)
     (fun n b => by cases b <;> simp)
     (fun n hn => by
       have hfilt : (univ.filter fun b : Bool => (if b then n - 1 else n) < n) = {true} := by
@@ -109,7 +109,7 @@ example :
     simp only [Pi.zero_apply, Matrix.cons_val_zero, bitVal] at h
     exact one_ne_zero h
   exact linearCombGen_density_ge (id : BitString 2 → BitString 2) (ε := 0) (C := 2) (k := 2)
-    (P := fun x => bitVal (ZMod 2) (x 0)) le_rfl zero_le_one (by norm_num) hg
+    (P := fun x => bitVal (ZMod 2) (x 0)) le_rfl (by norm_num) hg
     (bitVal_mem_lowDegree 0) hne
 
 /-- Concrete compressing HSG witness at `n = 256, d = 1, t = 1`: `f2HSGSeedLen 256 1 1 = 147 < 256`,

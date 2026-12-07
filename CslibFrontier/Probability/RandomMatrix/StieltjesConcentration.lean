@@ -109,18 +109,6 @@ private theorem sum_eigenvalues_eq_sum_descEigenvalues {𝕜 : Type*} [RCLike �
   exact Fintype.sum_equiv e _ _ fun i => by
     simp [e, descEigenvalues, Matrix.IsHermitian.eigenvalues]
 
-private theorem empiricalCDF_mem_Icc {m : ℕ} (lam : Fin m → ℝ) (x : ℝ) :
-    empiricalCDF lam x ∈ Icc 0 1 := by
-  classical
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [empiricalCDF]
-  · refine ⟨div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _),
-      (div_le_one (by positivity)).mpr ?_⟩
-    have hcard : eigCount lam (Iic x) ≤ m := by
-      simpa [eigCount] using Finset.card_filter_le (Finset.univ : Finset (Fin m))
-        (fun i => lam i ∈ Iic x)
-    exact_mod_cast hcard
-
 theorem norm_empiricalStieltjes_le {m : ℕ} (lam : Fin m → ℝ) {z : ℂ} (hz : 0 < z.im) :
     ‖empiricalStieltjes lam z‖ ≤ z.im⁻¹ := by
   rcases Nat.eq_zero_or_pos m with rfl | hm
@@ -605,10 +593,7 @@ theorem hasSubgaussianMGF_empiricalCDF_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m 
   intro F
   have hmeas : Measurable F :=
     (measurable_eigCount_smul_hermitianOfRows s measurableSet_Iic).div_const _
-  have hsub := hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi (μ := μ) hmeas (B := 1)
-    (fun v => by
-      have h := empiricalCDF_mem_Icc (isHermitian_smul_hermitianOfRows s v).eigenvalues x
-      exact abs_le.mpr ⟨by linarith [h.1], h.2⟩)
+  have hsub := hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi (μ := μ) hmeas
     (c := fun _ => (m : ℝ≥0)⁻¹) (fun v r z => by
       simpa only [NNReal.coe_inv, NNReal.coe_natCast] using
         abs_empiricalCDF_sub_le_of_offRowCol_eq
@@ -665,14 +650,7 @@ theorem hasSubgaussianMGF_eigCount_Icc_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m 
     HasSubgaussianMGF (fun v => N v - ∫ w, N w ∂Measure.pi μ) (m : ℝ≥0) (Measure.pi μ) := by
   intro N
   have hsub := hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi (μ := μ)
-    (measurable_eigCount_smul_hermitianOfRows s measurableSet_Icc) (B := m)
-    (fun v => by
-      classical
-      rw [abs_of_nonneg (Nat.cast_nonneg _)]
-      have hcard : eigCount (isHermitian_smul_hermitianOfRows s v).eigenvalues (Icc a b) ≤ m := by
-        simpa [eigCount] using Finset.card_filter_le (Finset.univ : Finset (Fin m))
-          (fun i => (isHermitian_smul_hermitianOfRows s v).eigenvalues i ∈ Icc a b)
-      exact_mod_cast hcard)
+    (measurable_eigCount_smul_hermitianOfRows s measurableSet_Icc)
     (c := fun _ => 2) (fun v r z =>
       abs_eigCount_Icc_sub_le_two_of_offRowCol_eq
         (isHermitian_smul_hermitianOfRows s (Function.update v r z))
@@ -719,8 +697,7 @@ private theorem stieltjes_proxy_eq {m : ℕ} (hm : 0 < m) {z : ℂ} (hz : 0 < z.
 
 private theorem hasSubgaussianMGF_proj_empiricalStieltjes_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (hm : 0 < m) {μ : ∀ r : Fin m, Measure (HermitianRow 𝕜 r)} [∀ r, IsProbabilityMeasure (μ r)]
-    (s : ℝ) {z : ℂ} (hz : 0 < z.im) (proj : ℂ → ℝ)
-    (hcont : Continuous proj) (habs : ∀ w : ℂ, |proj w| ≤ ‖w‖)
+    (s : ℝ) {z : ℂ} (hz : 0 < z.im) (proj : ℂ → ℝ) (hcont : Continuous proj)
     (hdiff : ∀ (A B : Matrix (Fin m) (Fin m) 𝕜) (hA : A.IsHermitian) (hB : B.IsHermitian)
       (r : Fin m), (∀ i j, i ≠ r → j ≠ r → A i j = B i j) →
       |proj (empiricalStieltjes hA.eigenvalues z) - proj (empiricalStieltjes hB.eigenvalues z)| ≤
@@ -731,7 +708,6 @@ private theorem hasSubgaussianMGF_proj_empiricalStieltjes_sub_mean {𝕜 : Type*
   intro g
   have hsub := hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi (μ := μ)
     (hcont.comp (continuous_empiricalStieltjes_smul s hz)).measurable
-    (B := z.im⁻¹) (fun _ => (habs _).trans (norm_empiricalStieltjes_le _ hz))
     (c := fun _ => 2 / ((m : ℝ≥0) * ⟨z.im, hz.le⟩)) fun v r w =>
       (hdiff _ _ (isHermitian_smul_hermitianOfRows s (Function.update v r w))
         (isHermitian_smul_hermitianOfRows s v) r
@@ -748,7 +724,7 @@ theorem hasSubgaussianMGF_re_empiricalStieltjes_sub_mean {𝕜 : Type*} [RCLike 
     HasSubgaussianMGF (fun v => g v - ∫ w, g w ∂Measure.pi μ)
       (((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹) (Measure.pi μ) :=
   hasSubgaussianMGF_proj_empiricalStieltjes_sub_mean hm s hz Complex.re Complex.continuous_re
-    Complex.abs_re_le_norm fun _ _ hA hB r hoff =>
+    fun _ _ hA hB r hoff =>
       abs_re_empiricalStieltjes_sub_le_of_offRowCol_eq hA hB r hoff hz
 
 /-- Sub-Gaussian concentration of `Im (empiricalStieltjes · z)` with variance proxy
@@ -760,7 +736,7 @@ theorem hasSubgaussianMGF_im_empiricalStieltjes_sub_mean {𝕜 : Type*} [RCLike 
     HasSubgaussianMGF (fun v => g v - ∫ w, g w ∂Measure.pi μ)
       (((m : ℝ≥0) * ⟨z.im, hz.le⟩ ^ 2)⁻¹) (Measure.pi μ) :=
   hasSubgaussianMGF_proj_empiricalStieltjes_sub_mean hm s hz Complex.im Complex.continuous_im
-    Complex.abs_im_le_norm fun _ _ hA hB r hoff =>
+    fun _ _ hA hB r hoff =>
       abs_im_empiricalStieltjes_sub_le_of_offRowCol_eq hA hB r hoff hz
 
 /-- **Distribution-free Stieltjes-transform variance bound**

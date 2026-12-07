@@ -1253,7 +1253,7 @@ theorem largeFieldLinearGen_density_ge {F K : Type*} [Field F] [Fintype F] [Deci
     dsimp only [p_step]
     linarith [div_nonneg (Nat.cast_nonneg (α := ℝ) d) hq_rpos.le]
   have hfail_sub := Cslib.BitString.prob_pos_iterState_le (Ω := K × K) degSub stepSub
-    (p := p_step) (C := 2) (by dsimp only [p_step]; linarith) hp1 (by norm_num)
+    (p := p_step) (C := 2) hp1 (by norm_num)
     (fun Q uv => hstep_mono Q.val uv) (fun Q hpos => hstep_drop Q.val hpos Q.property) k ⟨P, hP⟩
   have hiter_sub : ∀ {m : ℕ} (Q : {Q : MvPolynomial (Fin n) F // Q.totalDegree ≤ d})
       (s : Fin m → K × K),

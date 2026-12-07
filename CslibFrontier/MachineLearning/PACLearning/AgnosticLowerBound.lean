@@ -216,7 +216,7 @@ variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
 /-- Finite-domain realizable confidence lower bound under an `AEMeasurable` dominating family `G`
 of failure probabilities. -/
 theorem realizable_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
-    {x₀ x₁ : α} (hne : x₀ ≠ x₁) {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
+    {x₀ x₁ : α} {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
     (heq : c₀ x₁ = c₁ x₁) (hdiff : c₀ x₀ ≠ c₁ x₀)
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4)
     {𝒟 : Set (Measure (α × Bool))} (h𝒟 : realizableDistributions C ⊆ 𝒟)
@@ -228,6 +228,7 @@ theorem realizable_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
         {S : LabeledSample α Bool m | optimalError D C + ↑ε.val < error D (A ω S)} ≤ G D ω) :
     Real.log (1 / (2 * (δ : ℝ))) / (4 * (ε : ℝ)) ≤ m := by
   classical
+  have hne : x₀ ≠ x₁ := fun h => hdiff (h ▸ heq)
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   let _ : Fintype α := Fintype.ofFinite α
   have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
@@ -316,7 +317,7 @@ some point `x₁` and disagree on another point `x₀`, then every randomized `(
 (`ε ≤ 1 / 4`) over a family containing the realizable distributions uses at least
 `log (1 / (2 δ)) / (4 ε)` examples. -/
 theorem realizable_log_lower_bound_randomized.{u} {C : ConceptClass α Bool}
-    {x₀ x₁ : α} (hne : x₀ ≠ x₁) {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
+    {x₀ x₁ : α} {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
     (heq : c₀ x₁ = c₁ x₁) (hdiff : c₀ x₀ ≠ c₁ x₀)
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4)
     {𝒟 : Set (Measure (α × Bool))} (h𝒟 : realizableDistributions C ⊆ 𝒟)
@@ -331,20 +332,19 @@ theorem realizable_log_lower_bound_randomized.{u} {C : ConceptClass α Bool}
   obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn'
   exact realizable_log_lower_bound_of_dom
     (x₀ := (⟨x₀, by simp [s]⟩ : s)) (x₁ := (⟨x₁, by simp [s]⟩ : s))
-    (fun h => hne (congrArg Subtype.val h))
     (mem_restrictDomain.mpr ⟨c₀, hc₀, rfl⟩) (mem_restrictDomain.mpr ⟨c₁, hc₁, rfl⟩)
     heq hdiff hε subset_rfl Q A _ fun D _ hD =>
       ⟨(hA D hD).1, (hA D hD).2, fun _ => le_rfl⟩
 
 /-- Deterministic corollary of `realizable_log_lower_bound_randomized`. -/
 theorem realizable_log_lower_bound {C : ConceptClass α Bool}
-    {x₀ x₁ : α} (hne : x₀ ≠ x₁) {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
+    {x₀ x₁ : α} {c₀ c₁ : α → Bool} (hc₀ : c₀ ∈ C) (hc₁ : c₁ ∈ C)
     (heq : c₀ x₁ = c₁ x₁) (hdiff : c₀ x₀ ≠ c₁ x₀)
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4)
     {𝒟 : Set (Measure (α × Bool))} (h𝒟 : realizableDistributions C ⊆ 𝒟)
     (hlearn : IsPACLearnerFor m ε δ C 𝒟) :
     Real.log (1 / (2 * (δ : ℝ))) / (4 * (ε : ℝ)) ≤ m :=
-  realizable_log_lower_bound_randomized.{_, 0} hne hc₀ hc₁ heq hdiff hε h𝒟
+  realizable_log_lower_bound_randomized.{_, 0} hc₀ hc₁ heq hdiff hε h𝒟
     hlearn.toIsRPACLearnerFor
 
 /-- **Realizable confidence lower bound from a 2-point shattered set**: if `C` shatters a finite
@@ -366,7 +366,7 @@ theorem realizable_log_lower_bound_of_setShatters_randomized.{u} {C : ConceptCla
   have hc1_x₀ : c₁ x₀ = true := (eval_eq_bool_of_inter_eq h1 hx₀).mpr rfl
   have hc1_x₁ : c₁ x₁ = false :=
     Bool.eq_false_iff.mpr fun hc => hne.symm ((eval_eq_bool_of_inter_eq h1 hx₁).mp hc)
-  exact realizable_log_lower_bound_randomized hne hc₀ hc₁ (by rw [hc0_x₁, hc1_x₁])
+  exact realizable_log_lower_bound_randomized hc₀ hc₁ (by rw [hc0_x₁, hc1_x₁])
     (by rw [hc0_x₀, hc1_x₀]; decide) hε h𝒟 hlearn
 
 /-- **Combined realizable PAC lower bound `Ω((d + log (1 / δ)) / ε)`**
@@ -921,7 +921,7 @@ private theorem biasedLabelPMF_assouad_markov [Fintype α] [DecidableEq α] [Non
 
 /-- Finite-domain agnostic VC-dimension lower bound under an `AEMeasurable` dominating family `G`
 of failure probabilities. -/
-theorem agnostic_vc_lower_bound_of_dom [Fintype α] [Nonempty α] {C : ConceptClass α Bool}
+theorem agnostic_vc_lower_bound_of_dom [Fintype α] {C : ConceptClass α Bool}
     (hshat : SetShatters C Set.univ)
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4) (hδ : (δ : ℝ) ≤ 1 / 4)
     {Ω : Type*} [MeasurableSpace Ω] (Q : Measure Ω) [IsProbabilityMeasure Q]
@@ -932,6 +932,8 @@ theorem agnostic_vc_lower_bound_of_dom [Fintype α] [Nonempty α] {C : ConceptCl
         {S : LabeledSample α Bool m | optimalError D C + ↑ε.val < error D (A ω S)} ≤ G D ω) :
     (1 - 4 * (δ : ℝ)) ^ 2 * (Fintype.card α : ℝ) / (128 * (ε : ℝ) ^ 2) ≤ m := by
   classical
+  rcases isEmpty_or_nonempty α with hα | hα
+  · simp [Fintype.card_eq_zero]
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
   have hd_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
@@ -995,12 +997,9 @@ theorem agnostic_vc_lower_bound_randomized.{u} {C : ConceptClass α Bool}
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4) (hδ : (δ : ℝ) ≤ 1 / 4)
     (hlearn : IsRPACLearnerFor.{_, _, u} m ε δ C Set.univ) :
     (1 - 4 * (δ : ℝ)) ^ 2 * (W.card : ℝ) / (128 * (ε : ℝ) ^ 2) ≤ m := by
-  rcases W.eq_empty_or_nonempty with rfl | hWne
-  · simp
   set s : Set α := ↑W
   have hs_fin : s.Finite := W.finite_toSet
   let _ : Fintype s := hs_fin.fintype
-  have _ : Nonempty s := hWne.to_subtype
   have hcard : Fintype.card s = W.card := by
     rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, Set.ncard_coe_finset]
   have hlearn' : IsRPACLearnerFor.{_, _, u} m ε δ (restrictDomain C s) Set.univ :=

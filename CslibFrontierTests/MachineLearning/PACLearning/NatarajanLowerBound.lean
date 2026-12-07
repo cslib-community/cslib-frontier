@@ -51,7 +51,7 @@ example {m : ℕ}
       ⟨1 / 16, by norm_num, by norm_num⟩ (Set.univ : ConceptClass (Fin 2) Bool)
       (realizableDistributions Set.univ)) :
     5 ≤ m := by
-  have h := realizable_log_lower_bound (x₀ := (0 : Fin 2)) (x₁ := (1 : Fin 2)) (by decide)
+  have h := realizable_log_lower_bound (x₀ := (0 : Fin 2)) (x₁ := (1 : Fin 2))
     (c₀ := fun _ => false) (c₁ := fun x => decide (x = 0))
     (Set.mem_univ _) (Set.mem_univ _) (by decide) (by decide)
     (by norm_num) subset_rfl hlearn

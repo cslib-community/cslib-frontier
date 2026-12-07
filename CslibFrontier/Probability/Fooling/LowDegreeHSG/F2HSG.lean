@@ -693,7 +693,7 @@ positive `deg` with probability at least `p` over `ω ~ Unif(Ω)`: for any `C �
 factor `β` at each step, yielding
 `Pr_{ω : Fin k → Ω}[0 < deg (iterState step s₀ ω)] ≤ β ^ k * C ^ (deg s₀)`. -/
 theorem prob_pos_iterState_le {S Ω : Type*} [Fintype Ω] [Nonempty Ω]
-    (deg : S → ℕ) (step : S → Ω → S) {p C : ℝ} (hp : 0 ≤ p) (hp1 : p ≤ 1) (hC : 1 ≤ C)
+    (deg : S → ℕ) (step : S → Ω → S) {p C : ℝ} (hp1 : p ≤ 1) (hC : 1 ≤ C)
     (hmono : ∀ s ω, deg (step s ω) ≤ deg s)
     (hdrop : ∀ s, 0 < deg s →
       p ≤ (#{ω : Ω | deg (step s ω) < deg s} : ℝ) / Fintype.card Ω) :
@@ -894,12 +894,12 @@ private theorem linearCombGen_good_fiber_ge {σ : Type*} {n d k : ℕ} (g : σ �
 
 /-- **Linear-subspace HSG density bound for any `ε`-biased base generator `g`** (clean-room
 construction inspired by [Yankovitz2026]): given
-`g : σ → BitString n` whose uniform pushforward is `ε`-biased (`0 ≤ ε ≤ 1`), for any `C ≥ 1` and
+`g : σ → BitString n` whose uniform pushforward is `ε`-biased (`0 ≤ ε`), for any `C ≥ 1` and
 `k : ℕ`, letting `β = 1 - ((1 - ε) / 2) * (1 - 1 / C)`, every nonzero
 `P ∈ lowDegree (ZMod 2) (Fin n) d` is hit by `linearCombGen g` with density at least
 `(1 - β ^ k * C ^ d) * (1 / 2) ^ d`. -/
 theorem linearCombGen_density_ge {σ : Type*} [Fintype σ] [Nonempty σ] {n d k : ℕ}
-    (g : σ → BitString n) {ε C : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hC : 1 ≤ C)
+    (g : σ → BitString n) {ε C : ℝ} (hε0 : 0 ≤ ε) (hC : 1 ≤ C)
     (hg : IsSmallBias ε ((PMF.uniformOfFintype σ).map g))
     {P : BitString n → ZMod 2} (hP : P ∈ lowDegree (ZMod 2) (Fin n) d) (hP0 : P ≠ 0) :
     (1 - (1 - ((1 - ε) / 2) * (1 - 1 / C)) ^ k * C ^ d) * (1 / 2 : ℝ) ^ d ≤
@@ -938,7 +938,7 @@ theorem linearCombGen_density_ge {σ : Type*} [Fintype σ] [Nonempty σ] {n d k 
       rw [ite_eq_left hcond, hs.2]
       omega
   have hfail := prob_pos_iterState_le (Ω := σ) totalDegree (fun Q s => f2Step Q (g s))
-    (p := (1 - ε) / 2) (C := C) (by linarith) (by linarith) hC hstep_mono hstep_drop k P
+    (p := (1 - ε) / 2) (C := C) (by linarith) hC hstep_mono hstep_drop k P
   have hβ0 : 0 ≤ 1 - ((1 - ε) / 2) * (1 - 1 / C) := by
     have hC_pos : 0 < C := lt_of_lt_of_le zero_lt_one hC
     have h1C0 : 0 ≤ 1 - 1 / C := sub_nonneg.2 ((div_le_one hC_pos).2 hC)
@@ -1035,8 +1035,7 @@ theorem exists_f2_lowDegree_hsg (n d t : ℕ) :
   let e : BitString (f2HSGSeedLen n d t) ≃ (Fin k → BitString (2 * m)) × BitString k :=
     Fintype.equivOfCardEq hcard_eq
   refine ⟨fun s => linearCombGen g (e s), fun P hP hP0 => ?_⟩
-  have hdens := linearCombGen_density_ge (C := 3) (k := k) g (by norm_num) (by norm_num)
-    (by norm_num) hg hP hP0
+  have hdens := linearCombGen_density_ge (C := 3) (k := k) g (by norm_num) (by norm_num) hg hP hP0
   have hβ_eq : (1 - ((1 - (1 / 4 : ℝ)) / 2) * (1 - 1 / 3)) = (3 / 4 : ℝ) := by norm_num
   rw [hβ_eq] at hdens
   have herr_le : (3 / 4 : ℝ) ^ k * 3 ^ d ≤ (1 / 2 : ℝ) ^ t := by
