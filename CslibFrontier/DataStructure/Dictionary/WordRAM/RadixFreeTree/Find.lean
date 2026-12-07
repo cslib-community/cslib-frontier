@@ -36,8 +36,6 @@ This module implements and verifies the deterministic `O(nodeChunks)` Word-RAM s
 
 ## Main results
 
-* `freeSlotTree_findFree?_eq_fin_find?`: equivalence between `FreeSlotTree.findFree?` and
-  `Fin.find?` over `FreeSlotTree.isFree`.
 * `realizesBounded_freeTreeFindAt`, `realizesBounded_freeTreeFindGen`,
   `realizesBounded_freeTreeFindInRangeGen`: `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
 * `framedTriple_freeTreeFindGen`, `framedTriple_freeTreeFindInRangeGen`,
@@ -56,119 +54,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.FourRussians
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
-/-! ## Section 1: Pure `FreeSlotTree.findFree?` and `Fin.find?` Equivalence -/
-
-private theorem head?_positions_le {B : ℕ} (f : Fin B → Bool) {c r : Fin B}
-    (hd : (BitString.positions f).head? = some c) (hr : f r = true) : c.val ≤ r.val := by
-  have hm := BitString.mem_positions.mpr hr
-  have hp := BitString.pairwise_positions f
-  cases hps : BitString.positions f with
-  | nil =>
-    rw [hps] at hd
-    cases hd
-  | cons a l =>
-    rw [hps, List.head?_cons, Option.some.injEq] at hd
-    subst hd
-    rw [hps] at hm hp
-    rcases List.mem_cons.mp hm with heq | hl
-    · exact (congrArg Fin.val heq).symm.le
-    · exact (Fin.lt_def.mp ((List.pairwise_cons.mp hp).1 _ hl)).le
-
-private theorem freeSlotTree_findFree?_le {B : ℕ} :
-    ∀ {h : ℕ} (t : FreeSlotTree B h), t.Valid →
-      ∀ {i₀ j : ℕ}, t.findFree? = some i₀ → t.isFree j = true → i₀ ≤ j
-  | 0, .leaf freeBits, _, i₀, j, hf, hj => by
-    dsimp only [FreeSlotTree.findFree?, FreeSlotTree.isFree] at hf hj
-    split_ifs at hj with hjB
-    cases hd : (BitString.positions freeBits).head? with
-    | none =>
-      rw [hd] at hf
-      cases hf
-    | some c =>
-      rw [hd, Option.some.injEq] at hf
-      subst hf
-      exact head?_positions_le freeBits hd hj
-  | h + 1, .node _ summary children, hv, i₀, j, hf, hj => by
-    rw [FreeSlotTree.findFree?] at hf
-    rw [FreeSlotTree.isFree] at hj
-    dsimp only at hj
-    split_ifs at hj with hpos hjc
-    cases hd : (BitString.positions summary).head? with
-    | none =>
-      rw [hd] at hf
-      cases hf
-    | some c =>
-      rw [hd] at hf
-      dsimp only at hf
-      cases hc : (children c).findFree? with
-      | none =>
-        rw [hc] at hf
-        cases hf
-      | some off =>
-        rw [hc, Option.some.injEq] at hf
-        subst hf
-        set cj : Fin B := ⟨j / B ^ (h + 1), hjc⟩
-        have hhas := (FreeSlotTree.hasFree_iff_exists_isFree (children cj) (hv.1 cj)).mpr
-          ⟨j % B ^ (h + 1), hj⟩
-        have hc_le := head?_positions_le summary hd ((hv.2 cj).trans hhas)
-        have hj_eq : cj.val * B ^ (h + 1) + j % B ^ (h + 1) = j := by
-          dsimp only [cj]
-          rw [Nat.mul_comm, Nat.div_add_mod]
-        rcases lt_or_eq_of_le hc_le with hlt | heq
-        · have hoff := FreeSlotTree.isFree_lt (children c) off
-            (FreeSlotTree.findFree?_sound (children c) (hv.1 c) hc)
-          have hlt1 : c.val * B ^ (h + 1) + off < (c.val + 1) * B ^ (h + 1) := by
-            rw [Nat.add_mul, Nat.one_mul]
-            exact Nat.add_lt_add_left hoff _
-          have hlt2 : (c.val + 1) * B ^ (h + 1) ≤ cj.val * B ^ (h + 1) :=
-            Nat.mul_le_mul_right _ hlt
-          exact (hlt1.trans_le hlt2).le.trans (Nat.le.intro hj_eq)
-        · have hfeq : cj = c := Fin.ext heq.symm
-          subst hfeq
-          have hoff_le := freeSlotTree_findFree?_le (children cj) (hv.1 cj) hc hj
-          omega
-
-/-- Equivalence between `FreeSlotTree.findFree?` and `Fin.find?` over `isFree`. -/
-theorem freeSlotTree_findFree?_eq_fin_find? {B h : ℕ} {t : FreeSlotTree B h}
-    (hv : t.Valid) :
-    t.findFree? = (Fin.find? fun r : Fin (B ^ (h + 1)) => t.isFree r.val).map Fin.val := by
-  cases hf : t.findFree? with
-  | none =>
-    symm
-    rw [Option.map_eq_none_iff, Fin.find?_eq_none_iff]
-    intro r
-    cases his : t.isFree r.val with
-    | false => rfl
-    | true =>
-      have hhas := (FreeSlotTree.hasFree_iff_exists_isFree t hv).mpr ⟨r.val, his⟩
-      obtain ⟨i, hi⟩ := FreeSlotTree.findFree?_complete t hv hhas
-      rw [hf] at hi
-      cases hi
-  | some i₀ =>
-    have his₀ := FreeSlotTree.findFree?_sound t hv hf
-    have hi₀_lt := FreeSlotTree.isFree_lt t i₀ his₀
-    have hmin : ∀ r' : Fin (B ^ (h + 1)), r' < ⟨i₀, hi₀_lt⟩ → t.isFree r'.val = false := by
-      intro r' hr'
-      by_contra hnt
-      have hle := freeSlotTree_findFree?_le t hv hf (Bool.eq_true_of_not_eq_false hnt)
-      exact absurd hle (not_le.mpr (Fin.lt_def.mp hr'))
-    cases hfin : Fin.find? (fun r : Fin (B ^ (h + 1)) => t.isFree r.val) with
-    | none =>
-      have hn := Fin.find?_eq_none_iff.mp hfin ⟨i₀, hi₀_lt⟩
-      rw [his₀] at hn
-      cases hn
-    | some r₁ =>
-      obtain ⟨hr₁_tr, hr₁_min⟩ := Fin.mem_find?_iff.mp (Option.mem_def.mpr hfin)
-      have h1 : ¬(r₁ < ⟨i₀, hi₀_lt⟩) := fun hlt => by
-        rw [hmin r₁ hlt] at hr₁_tr
-        cases hr₁_tr
-      have h2 : ¬(⟨i₀, hi₀_lt⟩ < r₁) := fun hlt => by
-        have hm := hr₁_min ⟨i₀, hi₀_lt⟩ hlt
-        rw [his₀] at hm
-        exact hm rfl
-      exact congrArg some (congrArg Fin.val (le_antisymm (not_lt.mp h2) (not_lt.mp h1)).symm)
-
-/-! ## Section 2: Least Free-Slot Lookup (`freeTreeFindGenProg`) -/
+/-! ## Section 1: Least Free-Slot Lookup (`freeTreeFindGenProg`) -/
 
 /-- Recursive height-`h` `freeTreeFind` program returning the least free slot `< p.B ^ (h + 1)`,
 or `p.B ^ (h + 1)` if no free slot exists. -/
@@ -450,7 +336,7 @@ theorem freeTreeFindGenProg_spec {p : FreeTreeParams} {treeIdx : ℕ} {s : Memor
   · rw [← clientState_width p.frp.w]
     exact h.post.1
 
-/-! ## Section 3: Aligned-Bin Free-Slot Search (`freeTreeFindInRangeGenProg`) -/
+/-! ## Section 2: Aligned-Bin Free-Slot Search (`freeTreeFindInRangeGenProg`) -/
 
 /-- Deterministic `O(nodeChunks)` aligned-bin free-slot search (`binSz = 0` searches the whole
 tree via `freeTreeFindGenProg`; `0 < binSz ≤ p.frp.b` scans the `binSz`-aligned bin of `hintSlot`
@@ -785,7 +671,7 @@ theorem framedTriple_freeTreeFindInRangeGen {p : FreeTreeParams} {treeIdx hintSl
     unfold freeTreeFindInRangeGenProg
     simp only [↓reduceIte]
     refine hft.mono le_rfl fun _ _ h => ⟨h.1, ?_⟩
-    rw [h.2, freeSlotTree_findFree?_eq_fin_find? hvalid]
+    rw [h.2, FreeSlotTree.findFree?_eq_fin_find? hvalid]
     simp
   · obtain rfl | ⟨hbs, hhs⟩ := hbin
     · exact absurd rfl hbz

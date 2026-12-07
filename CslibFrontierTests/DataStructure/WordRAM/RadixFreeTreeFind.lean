@@ -252,7 +252,7 @@ theorem test_radix_tree_find_trace :
     (by decide) hv6
   refine ⟨?_, ?_, ?_, ?_, ?_, hs6⟩
   · exact hfind5.post.2.trans (by
-      rw [freeSlotTree_findFree?_eq_fin_find? hv5, hfin5]
+      rw [FreeSlotTree.findFree?_eq_fin_find? hv5, hfin5]
       rfl)
   · exact hrng_full.post.2.trans (by
       rw [hnone]
@@ -264,7 +264,7 @@ theorem test_radix_tree_find_trace :
       rw [hall]
       rfl)
   · exact hfind6.post.2.trans (by
-      rw [freeSlotTree_findFree?_eq_fin_find? hv6, hfin6]
+      rw [FreeSlotTree.findFree?_eq_fin_find? hv6, hfin6]
       rfl)
 
 theorem native_freeTreeFind :
