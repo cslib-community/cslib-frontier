@@ -187,6 +187,28 @@ private theorem sum_range_pow_le_two (a : ℚ≥0) (ha : a ≤ 1 / 2) (r : ℕ) 
       _ ≤ (1 / 2 : ℚ≥0) * 2 + 1 := by gcongr
       _ = _ := by norm_num
 
+/-- Shrinkage-agnostic round-iteration lower bound for exact MCSP. -/
+theorem formulaSize_slice_lower_bound_of_round
+    (s : ℕ → ℕ) {m d : ℕ} (hm : m ≠ 0) (hd : 1 ≤ d) (b : Fin m)
+    (a c : ℚ≥0) (ha : a ≤ 1 / 2)
+    (hround : ∀ g : BooleanFunction (2 ^ m),
+      (𝔼 k : Fin d → BinaryField m,
+        (formulaSize (g ∘ (polynomialRestriction hm k b).fill) : ℚ≥0)) ≤
+        a * formulaSize g + c)
+    (r : ℕ)
+    (hcutoff : 1 + r * (2 * (m + d * (13 * m ^ 2 + 8 * m)) + 4 * b.val + 6) ≤ s m) :
+    (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b.val)⁻¹) ^ r ≤
+      a ^ r * formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
+        (computableFunctionsLogBound m (s m) : ℚ≥0) + 2 * c := by
+  have hlo := expect_card_free_le_formulaSize_add_description s hm hd b r hcutoff
+  have hup := expect_formulaSize_polynomialRestrictions_le_of_round hm b a c hround r
+    ((GapMCSP.yesSet s).slice (2 ^ m))
+  have hsum : c * (∑ j ∈ Finset.range r, a ^ j) ≤ 2 * c :=
+    (mul_le_mul_of_nonneg_left (sum_range_pow_le_two a ha r) (by positivity)).trans_eq
+      (mul_comm c 2)
+  refine (hlo.trans (add_le_add hup le_rfl)).trans ?_
+  exact (add_le_add (add_le_add le_rfl hsum) le_rfl).trans_eq (by ring)
+
 /-- Finite formula lower bound for the exact threshold slice. The budget permits each
 polynomial restriction to have an accepted completion, and the factor multiplying the formula
 size is the bound obtained by iterating the checked one-round shrinkage inequality. -/
@@ -248,14 +270,9 @@ theorem formulaSize_slice_lower_bound
       _ ≤ (1 / 2 : ℚ≥0) * 2 ^ 6 := by norm_num
       _ ≤ _ := mul_le_mul_of_nonneg_left
         (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) (by omega)) (by positivity)
-  have hlo := expect_card_free_le_formulaSize_add_description
-    s hm0 ((by decide : 1 ≤ 2).trans hd) b r hcutoff
-  have hup := expect_formulaSize_polynomialRestrictions_le_of_round hm0 b a 4 hround r
-    ((GapMCSP.yesSet s).slice (2 ^ m))
-  have hsum : (4 : ℚ≥0) * (∑ j ∈ Finset.range r, a ^ j) ≤ 8 :=
-    (mul_le_mul_of_nonneg_left (sum_range_pow_le_two a ha r) (by positivity)).trans_eq (by norm_num)
-  refine (hlo.trans (add_le_add hup le_rfl)).trans ?_
-  exact (add_le_add (add_le_add le_rfl hsum) le_rfl).trans_eq (by ring)
+  simpa only [show (2 : ℚ≥0) * 4 = 8 by norm_num] using
+    formulaSize_slice_lower_bound_of_round s hm0 ((by decide : 1 ≤ 2).trans hd) b a 4 ha
+      hround r hcutoff
 
 /-- A cubic cutoff that admits zero completions of up to `m` polynomial restriction rounds
 with `2^(3*k)` coefficients and a `2*k`-bit prefix. -/
@@ -292,14 +309,51 @@ private theorem description_with_slack_eventually (k : ℕ) :
     _ ≤ 2 * ((s (M r) + 1) * (2 * (M r + s (M r) + 1) + 3) + 8) := by gcongr
     _ ≤ _ := hm.le
 
-private theorem survival_expectation_lower_bound {m k r : ℕ} (hm' : (2 * k + 1) * r ≤ m) :
-    (2 : ℚ≥0) ^ r ≤ (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
+private theorem survival_expectation_lower_bound {m b r : ℕ} (hm' : (b + 1) * r ≤ m) :
+    (2 : ℚ≥0) ^ r ≤ (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b)⁻¹) ^ r := by
   calc
-    _ = (2 : ℚ≥0) ^ ((2 * k + 1) * r) * (((2 : ℚ≥0) ^ (2 * k))⁻¹) ^ r := by
+    _ = (2 : ℚ≥0) ^ ((b + 1) * r) * (((2 : ℚ≥0) ^ b)⁻¹) ^ r := by
       simp only [Nat.add_mul, one_mul, pow_add, inv_pow, ← pow_mul]
       field_simp
     _ ≤ _ := mul_le_mul_of_nonneg_right
       (pow_le_pow_right₀ (by decide : (1 : ℚ≥0) ≤ 2) hm') (by positivity)
+
+/-- Exponential formula-size lower bound from a round-shrinkage inequality once description
+complexity is at most `(2 : ℚ≥0) ^ r / 2` and `a ≤ ((2 : ℚ≥0) ^ u)⁻¹`. -/
+theorem formulaSize_ge_pow_of_round_bound {m b r u c : ℕ} {a : ℚ≥0} {s : ℕ → ℕ}
+    (hr : 1 ≤ r) (hm' : (b + 1) * r ≤ m) (ha : a ≤ ((2 : ℚ≥0) ^ u)⁻¹)
+    (hdesc : 2 * (computableFunctionsLogBound m (s m) + c) ≤ 2 ^ r)
+    (hlo : (2 : ℚ≥0) ^ m * (((2 : ℚ≥0) ^ b)⁻¹) ^ r ≤
+      a ^ r * formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) +
+        (computableFunctionsLogBound m (s m) : ℚ≥0) + c) :
+    2 ^ ((u + 1) * r - 1) ≤ formulaSize ((GapMCSP.yesSet s).slice (2 ^ m)) := by
+  let L := formulaSize ((GapMCSP.yesSet s).slice (2 ^ m))
+  let d : ℚ≥0 := (2 : ℚ≥0) ^ u
+  have hd_pos : 0 < d := by dsimp [d]; positivity
+  have hlo' : (2 : ℚ≥0) ^ r ≤
+      a ^ r * L + ((computableFunctionsLogBound m (s m) : ℚ≥0) + c) := by
+    simpa only [add_assoc] using (survival_expectation_lower_bound hm').trans hlo
+  have hD : (computableFunctionsLogBound m (s m) : ℚ≥0) + c ≤ (2 : ℚ≥0) ^ r / 2 := by
+    apply (le_div_iff₀ (by decide : (0 : ℚ≥0) < 2)).mpr
+    rw [mul_comm]
+    exact_mod_cast hdesc
+  have hhalf : (2 : ℚ≥0) ^ r / 2 ≤ (d⁻¹) ^ r * L := by
+    apply (add_le_add_iff_right ((2 : ℚ≥0) ^ r / 2)).mp
+    calc (2 : ℚ≥0) ^ r / 2 + (2 : ℚ≥0) ^ r / 2 = (2 : ℚ≥0) ^ r := by ring
+      _ ≤ a ^ r * L + ((computableFunctionsLogBound m (s m) : ℚ≥0) + c) := hlo'
+      _ ≤ (d⁻¹) ^ r * L + (2 : ℚ≥0) ^ r / 2 := by gcongr
+  have hfinal : (2 : ℚ≥0) ^ r / 2 * d ^ r ≤ L := by
+    calc (2 : ℚ≥0) ^ r / 2 * d ^ r
+      _ ≤ (d⁻¹) ^ r * L * d ^ r := by gcongr
+      _ = L := by rw [inv_pow]; field_simp
+  have hpow : (2 : ℚ≥0) ^ r / 2 = (2 : ℚ≥0) ^ (r - 1) := by
+    nth_rw 1 [show r = (r - 1) + 1 by omega]
+    rw [pow_succ]
+    field_simp
+  rw [hpow, show d ^ r = (2 : ℚ≥0) ^ (u * r) by simp only [d, pow_mul], ← pow_add,
+    show r - 1 + u * r = (u + 1) * r - 1 by
+      rw [Nat.add_mul, Nat.one_mul, Nat.add_comm (u * r) r, Nat.sub_add_comm hr]] at hfinal
+  exact_mod_cast hfinal
 
 /-- Write `r = m / (2*k+1)` for the number of rounds at arity `m`. Exact MCSP at the
 stated cubic cutoff needs at least `2^((3*k-4)*r-1)` De Morgan formula leaves for all
@@ -316,9 +370,6 @@ theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
   change 1 ≤ r at hr
   have hm' : (2 * k + 1) * r ≤ m := Nat.mul_div_le _ _
   let s := polynomialRestrictionCutoff k
-  let L : ℕ := formulaSize ((GapMCSP.yesSet s).slice (2 ^ m))
-  let a : ℚ≥0 := 19 / (2 : ℚ≥0) ^ (3 * k)
-  let c : ℚ≥0 := (2 : ℚ≥0) ^ (3 * k - 5)
   have hm : 2 * k < m := by
     have := Nat.mul_le_mul_left (2 * k + 1) hr
     simp only [Nat.mul_one] at this
@@ -329,46 +380,15 @@ theorem eventually_formulaSize_slice_ge_exponential (k : ℕ) (hk : 6 ≤ k) :
     simp only [s, polynomialRestrictionCutoff, show 4 * (2 * k) = 8 * k by omega]
     gcongr
   have hlo := formulaSize_slice_lower_bound s (m := m) (k := k) (by omega) hm r hcut
-  change _ ≤ a ^ r * L + (computableFunctionsLogBound m (s m) : ℚ≥0) + 8 at hlo
-  have hfree := survival_expectation_lower_bound hm'
-  have hlo := hfree.trans hlo
-  have hD : (computableFunctionsLogBound m (s m) : ℚ≥0) + 8 ≤ (2 : ℚ≥0) ^ r / 2 := by
-    apply (le_div_iff₀ (by decide : (0 : ℚ≥0) < 2)).mpr
-    rw [mul_comm]
-    exact_mod_cast hdesc
-  have hc : 0 < c := by dsimp [c]; positivity
-  have ha : a ≤ c⁻¹ := by
+  have ha : (19 : ℚ≥0) / (2 : ℚ≥0) ^ (3 * k) ≤ ((2 : ℚ≥0) ^ (3 * k - 5))⁻¹ := by
     have he : (3 * k - 5) + 5 = 3 * k := by omega
-    change 19 / (2 : ℚ≥0) ^ (3 * k) ≤ (2 ^ (3 * k - 5))⁻¹
     rw [← he, pow_add]
     apply (div_le_iff₀ (by positivity)).mpr
     field_simp
-    calc
-      _ ≤ (32 : ℚ≥0) * 2 ^ (3 * k - 5) :=
-        mul_le_mul_of_nonneg_right (by norm_num : (19 : ℚ≥0) ≤ 32) (by positivity)
-      _ = _ := mul_comm _ _
-  have hhalf : (2 : ℚ≥0) ^ r / 2 ≤ (c⁻¹) ^ r * L := by
-    apply (add_le_add_iff_right ((2 : ℚ≥0) ^ r / 2)).mp
-    calc
-      _ = (2 : ℚ≥0) ^ r := by ring
-      _ ≤ a ^ r * L + ((computableFunctionsLogBound m (s m) : ℚ≥0) + 8) := by
-        simpa only [add_assoc] using hlo
-      _ ≤ _ := by gcongr
-  have hfinal : (2 : ℚ≥0) ^ r / 2 * c ^ r ≤ L := by
-    calc
-      _ ≤ (c⁻¹) ^ r * L * c ^ r := by gcongr
-      _ = _ := by rw [inv_pow]; field_simp
-  have hpow : (2 : ℚ≥0) ^ r / 2 = 2 ^ (r - 1) := by
-    nth_rw 1 [show r = (r - 1) + 1 by omega]
-    rw [pow_succ]
-    field_simp
-  rw [hpow] at hfinal
-  have hexp : r - 1 + (3 * k - 5) * r = (3 * k - 4) * r - 1 := by
-    rw [show 3 * k - 4 = (3 * k - 5) + 1 by omega, Nat.add_mul, Nat.one_mul]
-    omega
-  rw [show c ^ r = (2 : ℚ≥0) ^ ((3 * k - 5) * r) by simp only [c, pow_mul],
-    ← pow_add, hexp] at hfinal
-  exact_mod_cast hfinal
+    calc (19 : ℚ≥0) * 2 ^ (3 * k - 5) ≤ (32 : ℚ≥0) * 2 ^ (3 * k - 5) := by gcongr; norm_num
+      _ = 2 ^ (3 * k - 5) * 2 ^ 5 := by ring
+  simpa only [show 3 * k - 5 + 1 = 3 * k - 4 by omega] using
+    formulaSize_ge_pow_of_round_bound hr hm' ha hdesc hlo
 
 /-- For truth-table length `N = 2^m` and the explicit cubic cutoff at `k = 16`, the De Morgan
 leaf size `L` satisfies `N^4 ≤ 2^131 * L^3` for all sufficiently large `m`.
