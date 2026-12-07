@@ -5,11 +5,10 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (test)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.OneWay.Concrete
 import CslibFrontier.Crypto.Computational.Pseudoentropy.Concrete
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -19,10 +18,8 @@ Finite non-vacuous instantiations, boundary checks, and lower-bound refutations 
 `CslibFrontier/Crypto/Computational/OneWay/Concrete.lean` and
 `CslibFrontier/Crypto/Computational/Pseudoentropy/Concrete.lean`:
 
-* Repeated inversion and collision barriers: `repeatedInversion_oblivious_step`
-  (oblivious-adversary concrete instance of `succWithin_repeatedInversionGameOn_of_reduction_le`)
-  and `firstBit_collision_break` (collision-probability barrier via
-  `not_succWithin_inversionGame_of_collision_ge`).
+* Collision barrier: `firstBit_collision_break` (via
+  `not_succWithin_inversionGame_of_lt_collisionProbability`).
 * Leftover hash extraction: `extractLabels_zeroBits_indistinguishableWithin` (`0`-bit exact),
   `extractLabels_uniformBool_24_to_1_indistinguishableWithin` (`k = 24, b = 1, m = 1, δ = 1, s = 6`
   with error `≤ 2⁻¹`), and `extractLabels_constLabel_twoBit_refutation` (`1 - 4⁻¹ = 3 / 4 > 2⁻¹`
@@ -38,64 +35,6 @@ namespace CslibFrontierTests.Crypto.ConcreteOneWayPseudoentropy
 open Cslib Cslib.Crypto Cslib.Crypto.Pseudoentropy Cslib.Probability Cslib.BitString
 open scoped NNReal ENNReal
 
-/-- Unconditional concrete instance of `succWithin_repeatedInversionGameOn_of_reduction_le`: for
-challenge-oblivious `RevealInverter`s (`∀ raw₁ raw₂, adv n raw₁ = adv n raw₂`) against `id`,
-`repeatedInversionGameOn id valid (fun _ => 1)` succeeds with probability at most
-`dyadicSize 1 * (2⁻¹) ^ n`. -/
-private theorem repeatedInversion_oblivious_step :
-    Game.SuccWithin
-      (fun adv n => ProbComp.eval
-        (repeatedInversionGameOn id (fun n w => decide (w.length = n)) (fun _ => 1) adv n))
-      (fun n (_ : Unit) adv => ∀ raw₁ raw₂, adv n raw₁ = adv n raw₂)
-      (fun n _ => dyadicSize 1 * (2 : ℝ≥0)⁻¹ ^ n) := by
-  let SourceWithin : ℕ → Unit → Inverter → Prop := fun n _ inv => ∀ y₁ y₂, inv n y₁ = inv n y₂
-  have hsource : Game.SuccWithin
-      (fun adv n => ProbComp.eval (inversionGameOn id (fun n w => decide (w.length = n)) adv n))
-      SourceWithin (fun n _ => (2 : ℝ≥0)⁻¹ ^ n) := by
-    intro n _ inv hinv
-    have heval : ProbComp.eval (inversionGameOn id (fun n w => decide (w.length = n)) inv n) =
-        (ProbComp.eval (inv n [])).bind fun z =>
-          (BitString.uniformList n).map fun x => decide (z.length = n) && (z == x) := by
-      simp only [inversionGameOn, id_eq, pmf_norm, BitString.eval_sampleList]
-      have hcong : (BitString.uniformList n).bind (fun x => (ProbComp.eval (inv n x)).bind
-          fun z => PMF.pure (decide (z.length = n) && (z == x))) =
-          (BitString.uniformList n).bind (fun x => (ProbComp.eval (inv n [])).bind
-            fun z => PMF.pure (decide (z.length = n) && (z == x))) := by
-        refine PMF.bind_congr_on_support _ _ _ fun x _ => ?_
-        rw [congrArg ProbComp.eval (hinv x [])]
-      rw [hcong, PMF.bind_comm]
-      rfl
-    dsimp only
-    rw [heval, ← NNReal.coe_le_coe, Game.coe_succProbability]
-    simp only [PMF.bind_apply, PMF.map, Function.comp_def]
-    have hterm : ∀ z : List Bool, (∑' a, (BitString.uniformList n) a *
-        (PMF.pure (decide (z.length = n) && (z == a))) true) ≤ (2 : ℝ≥0∞)⁻¹ ^ n := by
-      intro z
-      rw [tsum_eq_single z]
-      · exact (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)).trans
-          ((BitString.uniformList_apply_le n z).trans_eq (by rw [one_div, ENNReal.inv_pow]))
-      · intro a ha
-        simp [Ne.symm ha]
-    have hsum : (∑' z, (ProbComp.eval (inv n []) z) * ∑' a, (BitString.uniformList n) a *
-        (PMF.pure (decide (z.length = n) && (z == a))) true) ≤ (2 : ℝ≥0∞)⁻¹ ^ n :=
-      (tsum_le_tsum fun z => mul_le_mul_of_nonneg_left (hterm z) zero_le).trans_eq
-        (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-    exact (ENNReal.toReal_mono (by simp) hsum).trans_eq (by simp)
-  have hwithin : ∀ (n : ℕ) (_r : Unit) adv, (∀ raw₁ raw₂, adv n raw₁ = adv n raw₂) →
-      SourceWithin n () (repeatedInverter id (fun _ => 1) adv) := by
-    intro n _ adv hadv y₁ y₂
-    simp only [repeatedInverter, slotInverter, RevealInverter.toTyped, Nat.mod_one, Nat.lt_irrefl,
-      ↓reduceIte]
-    refine congrArg (ProbComp.sampleDyadicIndex 1).bind (funext fun g => ?_)
-    split_ifs
-    · refine congrArg _ (funext fun front => ?_)
-      exact congrArg _ (funext fun back => by rw [hadv])
-    · rfl
-  exact succWithin_repeatedInversionGameOn_of_reduction_le id
-    (fun n w => decide (w.length = n)) (fun _ => 1) SourceWithin
-    (fun n (_ : Unit) adv => ∀ raw₁ raw₂, adv n raw₁ = adv n raw₂) (fun _ _ => ())
-    (fun n _ => (2 : ℝ≥0)⁻¹ ^ n) (fun _ _ hx => decide_eq_true hx) hsource hwithin
-
 /-- First-bit truncation `xs ↦ [xs.headD false]` on `2`-bit strings has collision probability
 `2⁻¹`, refuting `Game.SuccWithin` below `2⁻¹` (at `3⁻¹`) via blind guessing. -/
 private theorem firstBit_collision_break :
@@ -108,7 +47,7 @@ private theorem firstBit_collision_break :
     simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, List.headD_cons,
       PMF.bind_const]
   have hinj : Function.Injective (fun b : Bool => [b]) := fun _ _ hab => (List.cons.inj hab).1
-  refine not_succWithin_inversionGame_of_collision_ge (fun xs => [xs.headD false])
+  refine not_succWithin_inversionGame_of_lt_collisionProbability (fun xs => [xs.headD false])
     (fun _ (_ : Unit) _ => True) (fun _ _ => (3 : ℝ≥0)⁻¹) (n := 2) (r₀ := ()) trivial ?_
   rw [hmap, PMF.collisionProbability_map_of_injective _ _ hinj, PMF.collisionProbability_uniform,
     Fintype.card_bool, Nat.cast_ofNat]

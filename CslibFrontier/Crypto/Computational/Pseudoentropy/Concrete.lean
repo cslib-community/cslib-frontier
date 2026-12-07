@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashReduction
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete Game-Based Bounds for Pseudoentropy Extraction and Prediction
@@ -25,7 +25,8 @@ extraction and matrix-hash prediction-to-inversion constructions in `Pseudoentro
   bound `2 * exp(-2 s² / (k b²)) + √(2^m · 2 · 2^{-(k δ - s)}) / 2` directly in terms of
   `Game.IndistinguishableWithin` over arbitrary `(Resource, Within)`; and
   `constLabelDistinguisher` / `not_indistinguishableWithin_extractLabels_of_deterministic` give a
-  sharp `1 - (2⁻¹)^m` distinguishing attack when conditional label entropy vanishes.
+  sharp `1 - (2⁻¹)^m` distinguishing attack when the source emits a constant
+  observation-independent label `labelFn n`.
 * **Holenstein Lemma 4 Prediction-to-Inversion Barrier (`Pseudoentropy.HashReduction`):**
   `not_succWithin_inversionExperiment_of_matrixPrediction` converts any `MatrixPredictor` beating
   the entropy threshold `1 - H(b | x) - 1 / count` into a concrete `Game.SuccWithin` inversion
@@ -47,7 +48,7 @@ halting schedules omit machine description-size budgets (`#4088`, `#5285`).
 * `Cslib.Crypto.Pseudoentropy.indistinguishableWithin_extractLabels`: finite Chernoff + Leftover
   Hash Lemma bound in `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.Pseudoentropy.not_indistinguishableWithin_extractLabels_of_deterministic`:
-  `1 - (2⁻¹)^m` zero-entropy distinguishing attack.
+  `1 - (2⁻¹)^m` constant-label distinguishing attack.
 * `Cslib.Crypto.Pseudoentropy.not_succWithin_inversionExperiment_of_matrixPrediction`: finite
   Holenstein Lemma 4 inversion lower-bound refutation.
 
@@ -86,9 +87,10 @@ while replacing the hash digest with uniform bits. -/
     (Prod.fst <$> source n) (count n) (seed n)).bind (test n)
 
 /-- Finite concrete Leftover Hash Lemma (`Game.IndistinguishableWithin`) for arbitrary repetition
-count `count n`, min-entropy bit bound `infoBits n`, conditional entropy lower bound `δ n`,
-concentration slack `slack n ≥ 0`, and output length `outputBits n`, holding over arbitrary
-`(Resource, Within)`. -/
+count `count n`, pointwise self-information upper bound `infoBits n` (point masses
+`≥ 2 ^ (-infoBits n)` on supported pairs, matching `informationBits` in
+`Pseudoentropy.RepeatedExtraction`), conditional entropy lower bound `δ n`, concentration slack
+`slack n ≥ 0`, and output length `outputBits n`, holding over arbitrary `(Resource, Within)`. -/
 theorem indistinguishableWithin_extractLabels {Resource : Type*}
     {Observation Label Seed : ℕ → Type}
     [∀ n, Finite (Observation n)] [∀ n, Finite (Label n)] [∀ n, Finite (Seed n)]
@@ -113,7 +115,18 @@ theorem indistinguishableWithin_extractLabels {Resource : Type*}
             (2 * (2 : ℝ) ^ (-(count n * δ n - slack n)))) / 2)) := by
   intro n _ test _
   apply NNReal.coe_le_coe.mp
-  rw [Game.advantage_eq_nndist, coe_nndist]
+  have hadv : (Game.advantage
+      (extractLabelsRealGame source count outputBits seed hash test n)
+      (extractLabelsIdealGame source count outputBits seed test n) : ℝ) =
+      dist (extractLabelsRealGame source count outputBits seed hash test n)
+        (extractLabelsIdealGame source count outputBits seed test n) := by
+    have hfalse (p : Game) : (p false).toReal = 1 - (p true).toReal := by
+      rw [← sum_toReal p, Fintype.sum_bool, add_sub_cancel_left]
+    rw [Game.coe_advantage, dist_eq, Fintype.sum_bool]
+    simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal]
+    rw [hfalse, hfalse, sub_sub_sub_cancel_left, abs_sub_comm _ ((extractLabelsRealGame source
+      count outputBits seed hash test n true).toReal), add_self_div_two]
+  rw [hadv]
   have h := extractLabels_dist_bind_le (source n) (count n) (infoBits n) (hmass n)
     (seed n) (hash n) (hhash n) (hentropy n) (hslack n) (test n)
   have hcard : (Fintype.card (BitString (outputBits n)) : ℝ) = (2 : ℝ) ^ outputBits n := by
@@ -164,25 +177,13 @@ private theorem constLabelDistinguisher_ideal_succProbability {Observation Label
           PMF.pure (decide (digest = hash n key (List.replicate (count n) (labelFn n)))) := by
     simp only [pmf_norm, extractLabelsIdealGame, extractLabelsIdeal, constLabelDistinguisher]
     exact PMF.bind_const _ _
-  have hinner : ∀ key : Seed n,
-      ((PMF.uniformOfFintype (BitString (outputBits n))).bind fun digest =>
-        PMF.pure (decide (digest = hash n key (List.replicate (count n) (labelFn n))))) true =
-        ((2 : ℝ≥0∞)⁻¹ ^ outputBits n) := by
-    intro key
-    rw [PMF.bind_apply, tsum_fintype]
-    rw [Finset.sum_eq_single (hash n key (List.replicate (count n) (labelFn n)))]
-    · simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, decide_true, ↓reduceIte, mul_one,
-        BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-        Nat.cast_ofNat, ENNReal.inv_pow]
-    · intro d _ hne
-      simp only [PMF.pure_apply, decide_eq_false hne, Bool.true_eq_false, ↓reduceIte, mul_zero]
-    · intro hm
-      exact absurd (Finset.mem_univ _) hm
   have htrue : (extractLabelsIdealGame (fun m => (·, labelFn m) <$> obsSource m) count outputBits
       seed (constLabelDistinguisher count outputBits labelFn hash) n) true =
       ((2 : ℝ≥0∞)⁻¹ ^ outputBits n) := by
     rw [hideal, PMF.bind_apply]
-    simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    simp only [bind_pure_decide_eq_apply_true', uniformOfFintype_apply, BitString,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+      ENNReal.inv_pow, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.succProbability, htrue]
   have hcast : ((2 : ℝ≥0∞)⁻¹ ^ outputBits n) = ((((2 : ℝ≥0)⁻¹ ^ outputBits n : ℝ≥0) : ℝ≥0∞)) := by
     rw [ENNReal.coe_pow, ENNReal.coe_inv two_ne_zero, ENNReal.coe_ofNat]
@@ -220,29 +221,23 @@ if `predictor` beats `1 - H(b | x) - 1 / count` at parameter `n`, then `Game.Suc
 any budget admitting `adv` with `adv n = matrixInverter (f n) predictor prec` and error below
 `Real.toNNReal (1 / (128 * count * (dyadicSize (16 * count) : ℝ) ^ 2))`. -/
 theorem not_succWithin_inversionExperiment_of_matrixPrediction {Resource : Type*}
-    {inBits : ℕ → ℕ} {count prec : ℕ}
+    {inBits : ℕ → ℕ} {count prec : ℕ} [NeZero count]
     {Image : ℕ → Type} [∀ n, DecidableEq (Image n)]
     (f : ∀ n, BitString (inBits n) → Image n)
     (Within : ℕ → Resource → (∀ n, Image n → PMF (BitString (inBits n))) → Prop)
     (ε : ℕ → Resource → ℝ≥0) {n : ℕ} {r₀ : Resource} [Finite (Image n)]
     (hcount : inBits n + 6 ≤ count) (hp : 8 * count ≤ prec)
     (predictor : MatrixPredictor (inBits n) count (Image n))
-    (hpred : 1 - conditionalEntropy (@HashPair.joint (inBits n) count
-        ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ _) hcount)⟩ (Image n) (f n)) -
+    (hpred : 1 - conditionalEntropy (HashPair.joint (count := count) (f n)) -
         1 / (count : ℝ) ≤
-      2 * (Game.succProbability (@matrixPrediction (inBits n) count
-        ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ _) hcount)⟩ (Image n)
-        (f n) predictor) : ℝ) - 1)
+      2 * (Game.succProbability (matrixPrediction (f n) predictor) : ℝ) - 1)
     (adv : ∀ m, Image m → PMF (BitString (inBits m)))
-    (hadv : adv n = @matrixInverter (inBits n) count
-      ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ _) hcount)⟩ (Image n) _
-      (f n) predictor prec)
+    (hadv : adv n = matrixInverter (f n) predictor prec)
     (hWithin : Within n r₀ adv)
     (hε : ε n r₀ <
       Real.toNNReal (1 / (128 * count * (dyadicSize (16 * count) : ℝ) ^ 2))) :
     ¬ Game.SuccWithin
         (fun adv m => inversionExperiment (PMF.uniformOfFintype _) (f m) (adv m)) Within ε := by
-  have : NeZero count := ⟨Nat.ne_of_gt (Nat.lt_of_lt_of_le (Nat.zero_lt_succ _) hcount)⟩
   intro hsucc
   have hle := hsucc n r₀ adv hWithin
   dsimp only at hle
