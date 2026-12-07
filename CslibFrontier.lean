@@ -1721,6 +1721,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.Compile
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.ChoiceTime
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
 public import CslibFrontier.Computability.Communication.MultiPartition
+public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Structure
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.SeparatingPairOrder
 public import CslibFrontier.Foundations.Data.Nat.Subexponential
