@@ -53,7 +53,6 @@ header `[0, 14)`, directory `[20, 36)`, tail `[36, 465)`, items `[465, 531)`). -
 
 /-- Ground-term `PageArenaLayout.Valid 12` witness for `testPgL`. -/
 theorem valid_testPgL : testPgL.Valid 12 where
-  hw6 := by decide
   hwEq := rfl
   hptrB := by decide
   hqBits := by decide
@@ -80,7 +79,7 @@ theorem valid_testPgL : testPgL.Valid 12 where
   htailItem := by decide
 
 theorem inFrontier_testPgL : testPgL.inFrontier 600 :=
-  ⟨by decide, by decide, by decide, by decide, by decide⟩
+  ⟨by decide, by decide, by decide, by decide⟩
 
 theorem fits_testPgL (i : Fin 12) : Fits 12 (WordEncoding.encode testPgL i) := by
   fin_cases i <;> decide
@@ -219,11 +218,14 @@ theorem virt_write_read_native :
     let s₁ := (Memory.spec 12).clientState ⟨oneItemMem, 600⟩
       (pageWriteVirtBoundedProg (testPgL, ((0, 0), (42, 7))))
     (extractPageUnperm testPgL s₁.mem).virtAt (arenaPairAt testPgL s₁.mem) false 0 = (42, 7) ∧
-    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (_src : Fin 14 → Fin r)
+    ∃ (r C : ℕ) (c : Code .exact r) (fr : Fin r) (src : Fin 14 → Fin r)
       (out : Fin 2 → Fin r) (x y : Data r),
       ¬c.ReadsWidth ∧ x.mem = s₁.mem ∧ x.regs fr = 600 ∧
+      x.regs ∘ src = WordEncoding.encode (α := PageArenaLayout × (ℕ × ℕ)) (testPgL, (0, 0)) ∧
       ExecBounded 12 (y.regs fr) c x y
         (C * (memoryCost (pageReadVirtBoundedProg (testPgL, (0, 0))) (memoryState fr x) + 1)) ∧
+      memoryState fr y = (Memory.spec 12).clientState (memoryState fr x)
+        (pageReadVirtBoundedProg (testPgL, (0, 0))) ∧
       y.regs (out 0) = 42 ∧ y.regs (out 1) = 7 ∧ y ≠ x := by
   intro s₁
   have hvl : 0 < (extractPagePair testPgL oneItemMem).virtLen false := by
@@ -260,7 +262,7 @@ theorem virt_write_read_native :
   have hvh' : (Memory.spec 12).ValidHistory ⟨s₁.mem, 600⟩
       ((Memory.spec 12).clientHistory ⟨s₁.mem, 600⟩ (pageReadVirtBoundedProg (testPgL, (0, 0)))) :=
     hs₁'.symm ▸ hrp.validHistory
-  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, _, hxout, hy, _, hout⟩ :=
+  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hxsrc, hxout, hy, hmsy, hout⟩ :=
     runNativeBounded realizesBounded_pageReadVirt (w := 12) (fr := 600)
       (d := (testPgL, (0, 0))) (xMem := s₁.mem) (hfr1' ▸ hwf1'.frontier_fits) hwf1'.mem_fits
       fits_pair_testPgL ⟨valid_testPgL, inFrontier_testPgL⟩ hvh'
@@ -275,7 +277,8 @@ theorem virt_write_read_native :
     have h := hout 1
     rw [hms, hpost1] at h
     exact h
-  refine ⟨hres1, r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hy, ho0, ho1, fun heq => ?_⟩
+  refine ⟨hres1, r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hxsrc, hy, hmsy, ho0, ho1,
+    fun heq => ?_⟩
   have h := congrArg (fun st : Data r => st.regs (out 0)) heq
   rw [ho0, hxout 0] at h
   exact (by decide : (42 : ℕ) ≠ 0) h
