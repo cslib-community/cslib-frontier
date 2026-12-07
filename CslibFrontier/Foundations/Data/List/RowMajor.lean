@@ -21,8 +21,7 @@ import Mathlib.Data.List.GetD
 
 * `List.flatMap_ofFn_prod`: nested row-major enumeration agrees with the existing product
   equivalence on finite indices.
-* `List.getD_flatMap_ofFn`, `List.getElem_flatMap_finRange`: read a cell at its ordinary flat
-  row-major index.
+* `List.getD_flatMap_ofFn`: read a cell at its ordinary flat row-major index.
 * `List.getElem?_flatMap_mul_add`: read entry `j` of block `i` of a flattened list whose blocks
   all have length `M`.
 * `List.take_succ_finRange`: extend a prefix `(finRange n).take k` by one element `⟨k, hk⟩`.
@@ -104,14 +103,5 @@ theorem fin_mul_add_inj {M N : ℕ} {x₁ x₂ : Fin M} {y₁ y₂ : Fin N} :
     x₁.val * N + y₁.val = x₂.val * N + y₂.val ↔ x₁ = x₂ ∧ y₁ = y₂ := by
   simpa [Fin.ext_iff, finProdFinEquiv, Nat.mul_comm, Nat.add_comm] using
     (finProdFinEquiv.apply_eq_iff_eq (x := (x₁, y₁)) (y := (x₂, y₂)))
-
-/-- Exact indexing into a row-major flattened `n × n` table via `List.finRange`. -/
-theorem getElem_flatMap_finRange {α : Type*} {n : ℕ} (f : Fin n → Fin n → α) (u v : Fin n)
-    (h : u.val * n + v.val <
-      ((finRange n).flatMap fun a => (finRange n).map (f a)).length) :
-    ((finRange n).flatMap fun a => (finRange n).map (f a))[u.val * n + v.val]'h = f u v := by
-  have hget := getD_flatMap_ofFn f (f u v) u v
-  simp only [ofFn_eq_map, getD_eq_getElem?_getD, getElem?_eq_getElem h, Option.getD_some] at hget
-  exact hget
 
 end List

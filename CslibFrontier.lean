@@ -4403,6 +4403,7 @@ public import CslibFrontier.GameTheory.Bimatrix.NashHardness
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTree
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.LetterSubst
 public import CslibFrontier.DataStructure.BPlusTree.NodeAccess.Query
+public import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.PaddedClock
 public import CslibFrontier.Logics.Propositional.Frege
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.Initial

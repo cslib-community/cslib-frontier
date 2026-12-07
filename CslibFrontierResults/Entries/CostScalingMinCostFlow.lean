@@ -45,13 +45,14 @@ register_result "goldberg-tarjan-cost-scaling-min-cost-flow" where
     antiparallel arcs and self-loops admitted) via Goldberg–Tarjan successive cost scaling down \
     to ε = 1 on (n + 1)-scaled integer costs, discharging active vertices by admissible pushes \
     and relabels, certifying optimality via Schrijver Theorem 12.1 and Corollary 12.1a. Runs in \
-    mcfTime n C = 4000 * (n + 1)^3 * (Nat.log 2 ((n + 1) * (C + 1) + 2) + 1) + 500 * (n + 1)^3 + \
-    64 instructions (O(n^3 log(n(C + 1) + 2)) under a dense n × n matrix layout rather than \
-    sparse O(n^2 m log(nC)) or dynamic-tree O(n m log(n^2/m) log(nC))) at every fitting word \
-    width Fits w inst.wordBound, lifting to Turing.MultiTapeTM.ComputableInPolyTime on \
-    encCostFlowInstance and reducing integral Network (Fin n) max-flow via \
-    maxFlow_of_costScaling. Weakly polynomial; strongly polynomial outer arc-fixing loop is not \
-    compiled. Primary GoldbergTarjan1990 PDF locators are unverified."
+    mcfTime n C = 50000 * (n + 1) ^ 3 * (Nat.log 2 ((n + 1) * (C + 1) + 2) + 1) + \
+    50000 * (n + 1) ^ 3 instructions (O(n^3 log(n(C + 1) + 2)) under a dense n × n matrix \
+    layout rather than sparse O(n^2 m log(nC)) or dynamic-tree O(n m log(n^2/m) log(nC))) at \
+    every fitting word width Fits w inst.wordBound, lifting to \
+    Turing.MultiTapeTM.ComputableInPolyTime on encCostFlowInstance and reducing integral \
+    Network (Fin n) max-flow via maxFlow_of_costScaling. Weakly polynomial; strongly polynomial \
+    outer arc-fixing loop is not compiled. Primary GoldbergTarjan1990 PDF locators are \
+    unverified."
 
 register_result "tardos-goldberg-tarjan-arc-fixing" where
   title := "Reduced-cost arc-fixing criterion and sharp (n - 1)ε boundary for ε-optimal flows"
@@ -71,9 +72,9 @@ register_result "tardos-goldberg-tarjan-arc-fixing" where
   ]
   review := .recorded
   scope := "Pure combinatorial optimality theory on arbitrary finite CostNetwork V ℤ networks. \
-    Proves that any arc with |c_π(u, v)| > n * ε is price-fixed to 0 or cap(u, v) in every \
-    minimum-cost flow (priceFixed_of_abs_reducedCost_gt), that any arc with \
-    |c_π(u, v)| ≥ 2 * n * ε agrees across all ε-optimal flows \
+    Proves that any arc with |c_π(u, v)| > (n - 1) * ε (for 2 ≤ |V|, 0 ≤ ε) is price-fixed to 0 \
+    or cap(u, v) in every minimum-cost flow (priceFixed_of_abs_reducedCost_gt), that any arc \
+    with |c_π(u, v)| ≥ 2 * n * ε agrees across all ε-optimal flows \
     (epsOptimal_agree_of_abs_reducedCost_ge), and constructs an explicit directed n-cycle witness \
     for every n ≥ 2 and ε > 0 showing that the threshold |c_π| = (n - 1) * ε fails to fix the arc \
     (sharpCycle_boundary_witness). Primary Tardos1985 and GoldbergTarjan1990 PDF locators are \
