@@ -206,6 +206,33 @@ class TenderReportTests(unittest.TestCase):
             f"repos/{REPO}/collaborators/{login}/permission"
             for login in ("SamuelSchlesinger", "author", "drive-by", "mallory", "other-fleet")))
 
+    def test_bot_reviews_skip_collaborator_lookup_while_non_bots_fail_closed(self):
+        copilot = {"login": "Copilot", "type": "Bot"}
+        bot_comment = {"event": "reviewed", "submitted_at": stamp(0.5), "state": "commented",
+                       "commit_id": sha(48), "body": "Suggestion.", "user": copilot,
+                       "html_url": "https://x/r/copilot"}
+        bot_approve = {"event": "reviewed", "submitted_at": stamp(1), "state": "approved",
+                       "commit_id": sha(49), "body": "Looks good.", "user": copilot,
+                       "html_url": "https://x/r/copilot-approve"}
+        gh = fake_github(routes(
+            [pr(48), pr(49)], {48: [bot_comment, approve(48)], 49: [bot_approve]},
+            checks={48: runs(), 49: runs()},
+            mergeable={48: {"mergeable": True}, 49: {"mergeable": True}},
+            extra=permission("Copilot", None)))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        self.assertEqual([e["number"] for e in report["ready"]], [48])
+        self.assertEqual([e["number"] for e in report["needs_review"]], [49])
+        lookups = [e for _, e, _ in gh._run.calls if "/collaborators/" in e]
+        self.assertEqual(sorted(lookups), sorted(
+            f"repos/{REPO}/collaborators/{login}/permission"
+            for login in ("SamuelSchlesinger", "author")))
+        # A non-Bot account returning 404 still fails closed.
+        non_bot = {**bot_comment, "user": {"login": "Copilot", "type": "User"}}
+        failing = fake_github(routes([pr(48)], {48: [non_bot, approve(48)]},
+                                     extra=permission("Copilot", None)))
+        with self.assertRaisesRegex(gr.GitHubError, "HTTP 404"):
+            tr.build_report(failing, NOW, sleep=lambda s: None)
+
     def test_blocked_rows_name_their_reasons(self):
         reasons = {e["number"]: e["reasons"] for e in self.report["blocked"]}
         self.assertEqual(sorted(reasons), [2, 7, 13, 15, 16])

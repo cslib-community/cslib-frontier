@@ -138,6 +138,15 @@ PREFLIGHT = {
 }
 
 CI_ONLY = {
+    "Restore build outputs published by bump/next":
+        "the first main push on new pins only; CI cache. check.sh runs scripts/cache/ensure.sh",
+    "Stop after an unconfirmed bump-cache shutdown":
+        "the first main push on new pins only; fails the job when the bump-cache download may "
+        "still be running",
+    "Stage bump/next cache publication":
+        "manual runs on `bump/next` only; stages outputs for the bump bucket",
+    "Hand off staged bump/next files to the bump publisher":
+        "manual runs on `bump/next` only; hands the staged outputs to `publish-bump-cache`",
     "Dependency pins follow upstream cslib":
         "pull requests that change a pin only; asks GitHub about upstream cslib. Run "
         "`scripts/check_pin.py` to see it",

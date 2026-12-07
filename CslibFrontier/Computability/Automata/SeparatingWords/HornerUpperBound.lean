@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.SeparatingWords.Horner
 public import Mathlib.Data.Nat.Totient
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpLogQuadratic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
@@ -556,35 +557,16 @@ private theorem sum_primesLE_one_div_le (N : ℕ) (hN : 2 ≤ N) :
 
 private theorem sum_primesLE_inv_sq_le_one (N : ℕ) :
     ∑ p ∈ Nat.primesLE N, ((p : ℝ)⁻¹) ^ 2 ≤ 1 := by
-  have hIco : ∑ k ∈ Finset.Ico 2 (N + 2), (1 / ((k : ℝ) - 1) - 1 / (k : ℝ)) =
-      1 - 1 / ((N + 1 : ℕ) : ℝ) := by
-    have h := Finset.sum_Ico_sub (fun k : ℕ ↦ -(1 / ((k : ℝ) - 1))) (show 2 ≤ N + 2 by omega)
-    have hcongr : ∑ k ∈ Finset.Ico 2 (N + 2), (-(1 / (((k + 1 : ℕ) : ℝ) - 1)) -
-        -(1 / ((k : ℝ) - 1))) = ∑ k ∈ Finset.Ico 2 (N + 2), (1 / ((k : ℝ) - 1) - 1 / (k : ℝ)) :=
-      Finset.sum_congr rfl fun k _ ↦ by push_cast; ring
-    rw [hcongr] at h
-    rw [h]
-    push_cast
-    ring
   have hsub : Nat.primesLE N ⊆ Finset.Ico 2 (N + 2) := fun p hp ↦
     Finset.mem_Ico.mpr ⟨Nat.two_le_of_mem_primesLE hp,
       Nat.lt_succ_of_le ((Nat.le_of_mem_primesLE hp).trans (Nat.le_succ N))⟩
-  have hle : ∑ p ∈ Nat.primesLE N, ((p : ℝ)⁻¹) ^ 2 ≤
-      ∑ k ∈ Finset.Ico 2 (N + 2), (1 / ((k : ℝ) - 1) - 1 / (k : ℝ)) := by
-    refine (Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ ↦ by positivity).trans ?_
-    refine Finset.sum_le_sum fun k hk ↦ ?_
-    have hk2 : 2 ≤ k := (Finset.mem_Ico.mp hk).1
-    have hk1 : (0 : ℝ) < (k : ℝ) - 1 := by cast_linarith
-    have hk0 : (0 : ℝ) < k := by cast_linarith
-    have hdiff : 1 / ((k : ℝ) - 1) - 1 / (k : ℝ) = (((k : ℝ) - 1) * k)⁻¹ := by
-      field_simp [hk1.ne', hk0.ne']
-      ring
-    rw [hdiff, inv_pow]
-    exact inv_anti₀ (by positivity) (by cast_nlinarith)
-  refine hle.trans ?_
-  rw [hIco]
-  have hnonneg : 0 ≤ 1 / ((N + 1 : ℕ) : ℝ) := by positivity
-  linarith
+  calc ∑ p ∈ Nat.primesLE N, ((p : ℝ)⁻¹) ^ 2
+      ≤ ∑ k ∈ Finset.Ico 2 (N + 2), (1 : ℝ) / ((k : ℝ) ^ 2) := by
+        simpa only [one_div, inv_pow] using
+          Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ ↦ by positivity
+    _ ≤ 1 := by
+        simpa only [Nat.cast_ofNat, show (2 : ℝ) - 1 = 1 by norm_num, div_one] using
+          Finset.sum_Ico_inv_sq_le (a := 2) (b := N + 2) le_rfl
 
 private theorem prod_primesLE_one_sub_inv_eq_exp (N : ℕ) :
     (∏ p ∈ Nat.primesLE N, (1 - (p : ℝ)⁻¹)) =

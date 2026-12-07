@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Reduction
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Basic
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
 
@@ -30,6 +29,8 @@ correctness or bootstrappability premise is needed for this security transfer.
 
 * `Cslib.Crypto.Homomorphic.FixedKey.negligible_publicKeyGame`: replacing the self-encrypted
   public vector by zero encryptions changes either adaptive challenge world negligibly.
+* `Cslib.Crypto.Homomorphic.FixedKey.advantage_keyGen_le`: exact pointwise base-to-circular
+  advantage bound for `keyGen E` without a decryption-circuit parameter.
 * `Cslib.Crypto.Homomorphic.FixedKey.indCPA_scheme`: the actual fixed-key scheme preserves
   IND-CPA under the explicit additional one-key circular premise.
 
@@ -94,6 +95,55 @@ theorem negligible_publicKeyGame {E : Scheme}
   have h := hcircular _ htest
   simpa only [pmf_norm, distinguishingGame_eq_bind, publicKeyDecoder.decode_enc] using h
 
+/-- Exact pointwise IND-CPA advantage bound for `keyGen E`: the advantage is at most the sum of the
+two real-versus-zero `publicKeyGame` advantages and the base `zeroAdversary` advantage, without a
+decryption-circuit parameter. -/
+theorem advantage_keyGen_le {E : Scheme} (adversary : Encryption.Adversary) (n width : ℕ)
+    (hwidth : ∀ keys ∈ (ProbComp.eval (E.keyGen n)).support, keys.2.length = width) :
+    Encryption.advantage (Encryption.game (keyGen E) (encrypt E) adversary) n ≤
+      Game.advantage
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+          publicKeyGame E adversary false n))
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n >>=
+          publicKeyGame E adversary false n)) +
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt (zeroAdversary E adversary)) n +
+      Game.advantage
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+          publicKeyGame E adversary true n))
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt false n >>=
+          publicKeyGame E adversary true n)) := by
+  let gF := ProbComp.eval (Encryption.game (keyGen E) (encrypt E) adversary false n)
+  let gT := ProbComp.eval (Encryption.game (keyGen E) (encrypt E) adversary true n)
+  let zF := ProbComp.eval
+    (Encryption.circularPublicKey E.keyGen E.encrypt false n >>= publicKeyGame E adversary false n)
+  let zT := ProbComp.eval
+    (Encryption.circularPublicKey E.keyGen E.encrypt false n >>= publicKeyGame E adversary true n)
+  have hL : Game.advantage gF zF =
+      Game.advantage
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+          publicKeyGame E adversary false n))
+        zF := by
+    rw [show gF = ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+      publicKeyGame E adversary false n) from eval_game_keyGen E adversary false n]
+  have hM : Game.advantage zF zT =
+      Encryption.advantage (Encryption.game E.keyGen E.encrypt (zeroAdversary E adversary)) n := by
+    simp only [zF, zT, ← eval_zeroAdversary E adversary _ n width hwidth, Encryption.advantage]
+  have hR : Game.advantage zT gT =
+      Game.advantage
+        (ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+          publicKeyGame E adversary true n))
+        zT := by
+    rw [show gT = ProbComp.eval (Encryption.circularPublicKey E.keyGen E.encrypt true n >>=
+      publicKeyGame E adversary true n) from eval_game_keyGen E adversary true n,
+      Game.advantage_comm]
+  calc
+    Encryption.advantage (Encryption.game (keyGen E) (encrypt E) adversary) n
+      = Game.advantage gF gT := rfl
+    _ ≤ Game.advantage gF zT + Game.advantage zT gT := Game.advantage_triangle gF zT gT
+    _ ≤ (Game.advantage gF zF + Game.advantage zF zT) + Game.advantage zT gT :=
+        add_le_add (Game.advantage_triangle gF zF zT) le_rfl
+    _ = _ := by rw [hL, hM, hR]
+
 /-- Self-encrypted evaluation keys preserve adaptive IND-CPA under ordinary base IND-CPA and
 the separate joint circular premise. Fixed supported secret length is semantic; the reduction
 learns it from an independent key sample and needs no computable width function. -/
@@ -105,24 +155,12 @@ theorem indCPA_keyGen {E : Scheme}
     {width : ℕ → ℕ}
     (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n) :
     Encryption.INDCPA (keyGen E) (encrypt E) := by
-  let zero (bit : Bool) (adversary : Encryption.Adversary) (n : ℕ) : Game :=
-    ProbComp.eval (do
-      let artifact ← Encryption.circularPublicKey E.keyGen E.encrypt false n
-      publicKeyGame E adversary bit n artifact)
-  have hhop (bit : Bool) : Game.Indistinguishable
-      (fun adversary n => ProbComp.eval
-        (Encryption.game (keyGen E) (encrypt E) adversary bit n))
-      (zero bit) Encryption.Adversary.IsPPT := by
-    intro adversary hadversary
-    simpa only [eval_game_keyGen] using
-      negligible_publicKeyGame hcircular hencrypt hadversary bit
-  have hzero : Game.Indistinguishable (zero false) (zero true) Encryption.Adversary.IsPPT := by
-    intro adversary hadversary
-    have heq (bit : Bool) (n : ℕ) :=
-      eval_zeroAdversary E adversary bit n (width n) (hwidth n)
-    simpa only [heq] using hsecure (zeroAdversary E adversary)
-      (isPPT_zeroAdversary hencrypt hadversary hkeyGen)
-  exact (hhop false).trans (hzero.trans (hhop true).symm)
+  intro adversary hadversary
+  refine negligible_of_le
+    (((negligible_publicKeyGame hcircular hencrypt hadversary false).add
+      (hsecure (zeroAdversary E adversary) (isPPT_zeroAdversary hencrypt hadversary hkeyGen))).add
+      (negligible_publicKeyGame hcircular hencrypt hadversary true)) fun n => ?_
+  exact advantage_keyGen_le adversary n (width n) (hwidth n)
 
 /-- The actual all-circuit fixed-key scheme is conditionally IND-CPA secure. The decryption
 family identifies the construction but contributes no security assumption. -/
