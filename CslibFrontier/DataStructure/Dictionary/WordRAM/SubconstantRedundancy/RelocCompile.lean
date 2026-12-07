@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Generic Two-Phase Partial-Injection Relocation Bytecode Compiler
@@ -1040,14 +1041,14 @@ private theorem RelocEmitEnv.Valid.two_nLeaf_le_w {tb : ℕ} {e : RelocEmitEnv} 
 private theorem RelocEmitEnv.Valid.buf_entry_bd {tb i : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) (hi : i < e.nLeaf) :
     e.bufOff + i * e.slotBits + e.slotBits ≤ tb := by
-  have := Nat.succ_mul i e.slotBits ▸ Nat.mul_le_mul_right e.slotBits hi
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.slotBits) hi
   have := hv.buf_bd
   omega
 
 private theorem RelocEmitEnv.Valid.out_entry_bd {tb t : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) (ht : t < 2 * e.nLeaf) :
     e.outOff + t * (2 + 2 * e.slotBits) + (2 + 2 * e.slotBits) ≤ tb := by
-  have := Nat.succ_mul t (2 + 2 * e.slotBits) ▸ Nat.mul_le_mul_right (2 + 2 * e.slotBits) ht
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 + 2 * e.slotBits) ht
   have := hv.out_bd
   omega
 
@@ -1056,8 +1057,8 @@ private theorem RelocEmitEnv.Valid.buf_disj_out_entry {tb i t : ℕ} {e : RelocE
     e.bufOff + i * e.slotBits + e.slotBits ≤ e.outOff + t * (2 + 2 * e.slotBits) ∨
     e.outOff + t * (2 + 2 * e.slotBits) + (2 + 2 * e.slotBits) ≤
       e.bufOff + i * e.slotBits := by
-  have := Nat.succ_mul i e.slotBits ▸ Nat.mul_le_mul_right e.slotBits hi
-  have := Nat.succ_mul t (2 + 2 * e.slotBits) ▸ Nat.mul_le_mul_right (2 + 2 * e.slotBits) ht
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.slotBits) hi
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 + 2 * e.slotBits) ht
   exact Or.imp (fun _ => by omega) (fun _ => by omega) hv.buf_disj_out
 
 private theorem RelocEmitEnv.Valid.buf_bit_lt {tb i : ℕ} {e : RelocEmitEnv} {fr : ℕ}
@@ -1489,7 +1490,7 @@ private def RelocMemInv (_tb : ℕ) (e : RelocEmitEnv) (s₀ : Memory.State)
 private theorem bitSlot_outside_disjoint {off width n idx bp len : ℕ} (hi : idx < n)
     (h : bp + len ≤ off ∨ off + n * width ≤ bp) :
     off + idx * width + width ≤ bp ∨ bp + len ≤ off + idx * width := by
-  have hmul := Nat.succ_mul idx width ▸ Nat.mul_le_mul_right width hi
+  have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) hi
   rcases h with h1 | h1
   · right
     omega
@@ -1504,7 +1505,7 @@ private theorem relocMemInv_update_buf {tb dst numOps : ℕ} {e : RelocEmitEnv}
       { mem := writeBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits e.w t.mem 0
         frontier := t.frontier } := by
   obtain ⟨hwf, hfr, hbuf, hout, hdisj⟩ := hm
-  refine ⟨⟨hwf.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.slotBits_le_w hwf.mem_fits 0 a⟩,
+  refine ⟨hwf.writeBitsAt hv.slotBits_le_w 0,
     hfr, fun i hi => ?_, fun j hj => ?_, fun bp len hdb hdo => ?_⟩
   · by_cases hid : i = dst
     · subst hid
@@ -1529,7 +1530,7 @@ private theorem relocMemInv_update_out {tb numOps op : ℕ} {e : RelocEmitEnv}
           (2 + 2 * e.slotBits) e.w t.mem op
         frontier := t.frontier } := by
   obtain ⟨hwf, hfr, hbuf, hout, hdisj⟩ := hm
-  refine ⟨⟨hwf.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.codeBits_le_w hwf.mem_fits op a⟩,
+  refine ⟨hwf.writeBitsAt hv.codeBits_le_w op,
     hfr, fun i hi => ?_, fun j hj => ?_, fun bp len hdb hdo => ?_⟩
   · rw [← hbuf i hi]
     exact readBitsAt_writeBitsAt_of_disjoint hv.w_pos
@@ -1924,7 +1925,7 @@ private theorem traceCycleStepProg_ft_active {tb start done cur curOps sv : ℕ}
   have hwf1 : Memory.WellFormed e.w
       { mem := writeBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w t.mem 0
         frontier := t.frontier } :=
-    ⟨hwf.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.slotBits_le_w hwf.mem_fits 0 a⟩
+    hwf.writeBitsAt hv.slotBits_le_w 0
   have hw2 (v : ℕ) := writeBitsAtGenProg_framedTriple (w := e.w) rfl hv.codeBits_le_w
     (hv.out_bit_lt hops) hwf1 hv.frontier_le
     (a := ⟨e.streamBase, e.outOff + curOps * (2 + 2 * e.slotBits), 2 + 2 * e.slotBits, e.w⟩)
@@ -2213,9 +2214,9 @@ private theorem traceCycleStep_mem_upd {tb cur curOps val : ℕ} {e : RelocEmitE
       Function.update arr cur 0 i := by
   intro m₁ m₂
   have hwf1 : Memory.WellFormed e.w { mem := m₁, frontier := t.frontier } :=
-    ⟨hwft.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.slotBits_le_w hwft.mem_fits 0 a⟩
+    hwft.writeBitsAt hv.slotBits_le_w 0
   refine ⟨hwf1,
-    ⟨hwf1.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.codeBits_le_w hwf1.mem_fits val a⟩,
+    hwf1.writeBitsAt hv.codeBits_le_w val,
     fun i hi => ?_⟩
   rw [readBitsAt_writeBitsAt_of_disjoint hv.w_pos (hv.buf_disj_out_entry hi hops).symm]
   by_cases hic : i = cur
@@ -2330,7 +2331,7 @@ private theorem traceCycleLoop_safe_after_out {tb start numOps op : ℕ} {e : Re
   have hwf1 : Memory.WellFormed e.w
       ⟨writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
           (2 + 2 * e.slotBits) e.w s.mem op, s.frontier⟩ :=
-    ⟨hwf.frontier_fits, fun a => writeBitsAt_lt_two_pow hv.codeBits_le_w hwf.mem_fits _ a⟩
+    hwf.writeBitsAt hv.codeBits_le_w op
   have hbuf1 : ∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w
       (writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
         (2 + 2 * e.slotBits) e.w s.mem op) = target i := fun i hi => by

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Leaf Minimap Relocation Loop and Atomic Key Replacement on the Word RAM
@@ -114,8 +115,8 @@ theorem decode_encodeRelocOp {n' op src dst : ℕ} (hop : op < 4) (hsrc : src < 
 theorem encodeRelocOp_lt {n' op src dst : ℕ} (hop : op < 4)
     (hsrc : src < n') (hdst : dst < n') :
     encodeRelocOp n' op src dst < 4 * n' * n' := by
-  have hmul := Nat.mul_le_mul_right n' hdst
-  rw [Nat.succ_mul, Nat.mul_comm dst n'] at hmul
+  have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := n') hdst
+  rw [Nat.mul_comm dst n'] at hmul
   rw [encodeRelocOp, Nat.mul_assoc]
   omega
 
@@ -284,7 +285,7 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
       (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
         readBitsAt e.streamBase (off₀ + idx * width) width e.w mem := by
-    have := Nat.succ_mul idx width ▸ Nat.mul_le_mul_right width h2
+    have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h2
     exact heq _ _ (by omega) (by omega)
   refine { h with trans_eq := fun subIdx rOld xNew hxNew => ?_ }
   have hrow : (subIdx.val * e.nLeaf + rOld.val) * e.uLeaf + xNew.val <
@@ -351,7 +352,7 @@ instance : WordEncoding MinimapReplaceCtx := ⟨21, encMinimapReplaceCtx⟩
 private theorem slot_off_bd {slotsBitOff idx n' mSp totalBits : ℕ} (hi : idx < n')
     (hbd : slotsBitOff + n' * mSp ≤ totalBits) :
     slotsBitOff + idx * mSp + mSp ≤ totalBits := by
-  have := Nat.succ_mul idx mSp ▸ Nat.mul_le_mul_right mSp hi
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hi
   omega
 
 private theorem pack2_lt {K a b A B : ℕ} (hA : A < K ^ a) (hB : B < K ^ b) :
@@ -724,9 +725,8 @@ private theorem reloc_entry_bd {a : RelocArgs} {idx totalBits : ℕ} (hidx : idx
     (hbd : a.relocOff + (a.row * (2 * a.nLeaf) + 2 * a.nLeaf) * (2 + 2 * a.slotBits) ≤ totalBits) :
     a.relocOff + (a.row * (2 * a.nLeaf) + idx) * (2 + 2 * a.slotBits) + (2 + 2 * a.slotBits) ≤
       totalBits := by
-  have h1 : a.row * (2 * a.nLeaf) + idx + 1 ≤ a.row * (2 * a.nLeaf) + 2 * a.nLeaf := by omega
-  have h2 := Nat.succ_mul (a.row * (2 * a.nLeaf) + idx) (2 + 2 * a.slotBits) ▸
-    Nat.mul_le_mul_right (2 + 2 * a.slotBits) h1
+  have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 + 2 * a.slotBits)
+    (show a.row * (2 * a.nLeaf) + idx < a.row * (2 * a.nLeaf) + 2 * a.nLeaf by omega)
   omega
 
 private theorem reloc_disj_slots {a : RelocArgs} {idx : ℕ} (hidx : idx < 2 * a.nLeaf)
@@ -831,10 +831,10 @@ private theorem relocSlot_write_update {base slotsBitOff mSp w n' dst mLo mHi : 
         slotsBitOff + b * mSp + mSp ≤ slotsBitOff + dst * mSp := by
       rcases lt_or_gt_of_ne hbd with hlt | hgt
       · right
-        have := Nat.succ_mul b mSp ▸ Nat.mul_le_mul_right mSp hlt
+        have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hlt
         omega
       · left
-        have := Nat.succ_mul dst mSp ▸ Nat.mul_le_mul_right mSp hgt
+        have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hgt
         omega
     dsimp only [mem', readLeafSlotVal]
     rw [readLeafSlot_writeLeafSlot_of_disjoint hw hdisj]
@@ -1177,8 +1177,8 @@ private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : Minima
     dsimp only [row]
     rw [Nat.mul_comm (subIdx * e.nLeaf + rOld)]
     exact Nat.mul_add_lt_mul_of_lt_of_lt hsr hxNew
-  have h1 := Nat.succ_mul row l.subBits ▸ Nat.mul_le_mul_right l.subBits hrow
-  have h2 := Nat.succ_mul row (3 * l.slotBits) ▸ Nat.mul_le_mul_right (3 * l.slotBits) hrow
+  have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := l.subBits) hrow
+  have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 3 * l.slotBits) hrow
   unfold mmTablesEndOff mmRelocOff mmTransMetaOff at htab_bd
   rw [htso, htmo]
   unfold mmTransMetaOff
@@ -1672,12 +1672,10 @@ private theorem minimapReplace_query_surv
         ctx.leaf.loc.slotsBitOff + (repBNew scheme hxOld hxNew).val * ctx.leaf.spill.memBits := by
     rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hb_ne) with hlt | hgt
     · right
-      have := Nat.succ_mul bA.val ctx.leaf.spill.memBits ▸
-        Nat.mul_le_mul_right ctx.leaf.spill.memBits hlt
+      have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := ctx.leaf.spill.memBits) hlt
       omega
     · left
-      have := Nat.succ_mul (repBNew scheme hxOld hxNew).val ctx.leaf.spill.memBits ▸
-        Nat.mul_le_mul_right ctx.leaf.spill.memBits hgt
+      have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := ctx.leaf.spill.memBits) hgt
       omega
   dsimp only [mSlot, readLeafSlotVal]
   rw [readLeafSlot_writeLeafSlot_of_disjoint hw_pos hdisj_ab,
@@ -2052,8 +2050,7 @@ private theorem replaceAux_of_valid (hc : LeafCtxValid w totalBits Q V ctx.leaf 
   have hrow_end : ctx.layout.relocOff + (repRow (xNew := xNew) hxOld * (2 * ctx.leaf.env.nLeaf) +
         2 * ctx.leaf.env.nLeaf) * (2 + 2 * ctx.layout.slotBits) ≤
       mmTablesEndOff ctx.leaf.env ctx.layout := by
-    have h1 := Nat.succ_mul (repRow (xNew := xNew) hxOld) (2 * ctx.leaf.env.nLeaf) ▸
-      Nat.mul_le_mul_right (2 * ctx.leaf.env.nLeaf) hrow_lt
+    have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * ctx.leaf.env.nLeaf) hrow_lt
     have h2 := Nat.mul_le_mul_right (2 + 2 * ctx.layout.slotBits) h1
     unfold mmTablesEndOff
     rw [htr_rep.relocOff_eq]
