@@ -347,12 +347,18 @@ single-subroutine `HybridProtocol` targeting `F.multiSession (Fin m)` ([CanettiR
                 (c.party, ⟨c.session, c.input⟩))
           (((ρ κ C).handle q).run s) }
 
-/-- Library infrastructure (no cited result): relabelling `ρ` via `toJoint` preserves its polynomial
-call budget `pρ` unchanged. -/
+/-- Pointwise-at-`κ` call-budget preservation for `ρ.toJoint`. -/
+theorem toJoint_isBounded_at {m n : ℕ} {In Out NetQ NetR SubIn SubOut : Type}
+    {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut} {κ qρ : ℕ}
+    (hρ : ∀ C, (ρ κ C).IsBounded qρ) : ∀ C, (ρ.toJoint κ C).IsBounded qρ := fun C =>
+  ⟨(hρ C).1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) ((hρ C).2 q s)⟩
+
+/-- Library infrastructure (no cited result): relabelling `ρ` via `toJoint` preserves its
+polynomial call budget `pρ` unchanged. -/
 theorem toJoint_polyBounded {m n : ℕ} {In Out NetQ NetR SubIn SubOut : Type}
     {ρ : MultiHybridProtocol m n In Out NetQ NetR SubIn SubOut} {pρ : Polynomial ℕ}
-    (hρ : ρ.PolyBounded pρ) : (ρ.toJoint).PolyBounded pρ := fun κ C =>
-  ⟨(hρ κ C).1, fun q s => .interpret (by rintro (_ | _) <;> exact .query _) ((hρ κ C).2 q s)⟩
+    (hρ : ρ.PolyBounded pρ) : (ρ.toJoint).PolyBounded pρ := fun κ =>
+  toJoint_isBounded_at (hρ κ)
 
 /-- Library construction (no cited definition): translate a network query of the `F̂`-hybrid
 execution (`compose ρ.toJoint F̂`) to the corresponding network query of the `m`-session execution
@@ -424,6 +430,27 @@ def jointMux {m n : ℕ} {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : 
       (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
       (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR :=
   fun κ C => mapNetMachine muxNetQuery (A κ C)
+
+/-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s pointwise-at-`κ`
+call budget `qA`. -/
+theorem jointDemux_isBounded_at {m n κ qA : ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out
+      (NetQ ⊕ RoutedNetQ n (SubSessionInput (Fin m) SubIn) (SubSessionBackdoor (Fin m) BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    (hA : ∀ C, (A κ C).IsBounded qA) :
+    ∀ C, ((jointDemux A) κ C).IsBounded qA :=
+  fun C => isBounded_mapNetMachine demuxNetQuery (hA C)
+
+/-- Library infrastructure (no cited result): `jointMux A` preserves `A`'s pointwise-at-`κ` call
+budget `qA`. -/
+theorem jointMux_isBounded_at {m n κ qA : ℕ}
+    {In Out NetQ NetR SubIn SubOut BackQ BackR AdvQ AdvR : Type}
+    {A : ExecAdversary n In Out (MultiNetQ m NetQ (RoutedNetQ n SubIn BackQ))
+      (NetR ⊕ RoutedNetR SubOut BackR) AdvQ AdvR}
+    (hA : ∀ C, (A κ C).IsBounded qA) :
+    ∀ C, ((jointMux A) κ C).IsBounded qA :=
+  fun C => isBounded_mapNetMachine muxNetQuery (hA C)
 
 /-- Library infrastructure (no cited result): `jointDemux A` preserves `A`'s polynomial call budget
 `pA`. -/
@@ -900,7 +927,7 @@ theorem EmulatesWithin.toJoint_multiSession {m n : ℕ}
       (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨jointDemux A, pA, jointDemux_polyBounded hA, SimPolyBound.refl pA, fun C Z pZ _ κ z => ?_⟩
-  simp only [advantage, Game.advantage, exec_compose_toJoint_multiSession, nndist_self, le_rfl]
+  simp only [advantage, Game.advantage, exec_compose_toJoint_multiSession, nnDist_self, le_rfl]
 
 /-- A step of the proof of Theorem 1 of [CanettiRabin2003] (the step showing that "protocol `π̃`
 in the `F̂`-hybrid model emulates protocol `π` in the `F`-hybrid model"), not that theorem;
@@ -920,7 +947,7 @@ theorem EmulatesWithin.multiSession_toJoint {m n : ℕ}
       (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨jointMux A, pA, jointMux_polyBounded hA, SimPolyBound.refl pA, fun C Z pZ _ κ z => ?_⟩
-  simp only [advantage, Game.advantage, exec_composeMulti_toJoint, nndist_self, le_rfl]
+  simp only [advantage, Game.advantage, exec_composeMulti_toJoint, nnDist_self, le_rfl]
 
 /-- Fixed-session joint-state replacement step in this library's call-bounded statistical `Realizes`
 model (a step toward Theorem 1 of [CanettiRabin2003], not that theorem): for a fixed number `m` of
@@ -1084,7 +1111,7 @@ theorem EmulatesWithin.toJoint_multiSessionProtocol {m n : ℕ}
   refine ⟨jointDemux A, pA, jointDemux_polyBounded hA, SimPolyBound.refl pA, ?_⟩
   intro C Z pZ _ κ z
   simp only [advantage, Game.advantage, exec_compose_toJoint_multiSessionProtocol,
-    nndist_self, le_rfl]
+    nnDist_self, le_rfl]
 
 /-- Reverse fixed-session joint-state step for `EmulatesWithin` using
 `F.multiSessionProtocol (Fin m)`: `composeMulti ρ F.toProtocol` emulates
@@ -1103,6 +1130,6 @@ theorem EmulatesWithin.multiSessionProtocol_toJoint {m n : ℕ}
   refine ⟨jointMux A, pA, jointMux_polyBounded hA, SimPolyBound.refl pA, ?_⟩
   intro C Z pZ _ κ z
   simp only [advantage, Game.advantage, exec_composeMulti_toJoint_multiSessionProtocol,
-    nndist_self, le_rfl]
+    nnDist_self, le_rfl]
 
 end Cslib.Crypto.Protocols.UC

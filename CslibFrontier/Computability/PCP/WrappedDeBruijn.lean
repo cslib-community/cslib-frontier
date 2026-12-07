@@ -49,16 +49,28 @@ coefficient, and the last payload bit. Shifting the packed word by one position 
 this correction computes the packed successor directly.
 The target modulus search chooses a field with room for one additional coefficient beyond the
 packed word when the packed vertex count is a power of two.
+The verifier modulus search uses the query count and constraint degree bound to give the
+larger field size required for the algebraic consistency check.
+
+Unpacked, a vertex is a word of width `k + 1` with a cyclic layer, and each edge bit gives one
+successor in the next layer. This is the wrapped de Bruijn graph of [BenSassonSudan2008],
+§5.2, Definition 5.5, following [PolishchukSpielman1994]. Its routing rests on the de Bruijn
+property: from any word, the `k + 1` edge bits of a walk determine its endpoint, and every
+endpoint is reached by exactly one bit sequence.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
 * `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode`: the modulus code for the verifier's ambient field.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
 * `Cslib.PCP.wrappedDeBruijnLayerIndex?`: recover the layer from the packed prefix.
 * `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
 * `Cslib.PCP.wrappedDeBruijnCorrectionBits`: select the shift from a packed vertex and edge bit.
 * `Cslib.PCP.wrappedDeBruijnNeighborWord`: compute the packed word of the successor.
+* `Cslib.PCP.WrappedDeBruijnVertex`: words of width `k + 1` paired with `m + 1` cyclic layers.
+* `Cslib.PCP.wrappedDeBruijnSuccessor`: the successor of a vertex along an edge bit.
+* `Cslib.PCP.wrappedDeBruijnWalk`: the endpoint of the walk following a sequence of edge bits.
 
 ## Main results
 
@@ -70,6 +82,10 @@ packed word when the packed vertex count is a power of two.
   vertex count and at most twice as many.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTargetCode`: the target code is polynomial-time
   in the unary vertex count.
+* `Cslib.PCP.wrappedDeBruijnVerifierFieldCode_spec`: the field size lies in the consistency
+  check's interval and strictly exceeds the evaluation-domain size.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVerifierFieldCode`: the verifier code is
+  polynomial-time in its unary parameters.
 * `Cslib.PCP.polyOfBits_wrappedDeBruijnVertexWord`: interpreting the packed word gives the
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
@@ -92,6 +108,11 @@ packed word when the packed vertex count is a power of two.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
   translate form the subspace of one wider coefficient block in the target quotient.
+* `Cslib.PCP.val_wrappedDeBruijnWalk_snd`: a walk of length `t` advances the layer by `t`.
+* `Cslib.PCP.wrappedDeBruijnWalk_fst`: after `k + 1` steps the word is the starting word plus
+  the reversed bits.
+* `Cslib.PCP.existsUnique_wrappedDeBruijnWalk`: between two vertices `k + 1` layers apart there
+  is exactly one walk of length `k + 1`.
 -/
 
 public section
@@ -183,6 +204,47 @@ theorem computableInPolyTime_wrappedDeBruijnTargetCode :
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
   unfold wrappedDeBruijnTargetCode
   fun_prop
+
+/-- Choose the modulus code for the algebraic verifier. In [BenSassonSudan2008],
+Definition 3.6 and Theorem 3.7(2), pp. 563–564, `queries` bounds the number of affine
+evaluation slots, `degree` bounds the individual degree of the constraint polynomial in
+each corresponding answer variable, and `points` is the cardinality of the vanishing
+domain `H`. Return the code zero for a domain with fewer than two points. -/
+def wrappedDeBruijnVerifierFieldCode (queries degree points : ℕ) : ℕ :=
+  wrappedDeBruijnTargetCode (100 * (queries * degree + 1) * (points - 1))
+
+/-- Field-size selection for [BenSassonSudan2008], Definition 3.6 and Theorem 3.7(2),
+pp. 563–564. Here `queries` bounds affine evaluation slots, `degree` bounds the individual
+degree of the constraint polynomial in each affine answer variable, and `points` is `|H|`.
+The field strictly exceeds both `|H|` and the consistency threshold, and its size is at most
+twice that threshold. The interval requires at least two domain points. -/
+theorem wrappedDeBruijnVerifierFieldCode_spec {queries degree points : ℕ} (hpoints : 1 < points) :
+    let threshold := 100 * (queries * degree + 1) * (points - 1)
+    let q := polyOfCode (wrappedDeBruijnVerifierFieldCode queries degree points)
+    Irreducible q ∧ Nat.card (AdjoinRoot q) = 2 ^ q.natDegree ∧
+      points < Nat.card (AdjoinRoot q) ∧
+      threshold < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * threshold := by
+  let threshold := 100 * (queries * degree + 1) * (points - 1)
+  have hfactor : 2 ≤ 100 * (queries * degree + 1) := by omega
+  have hsize : points ≤ threshold :=
+    (show points ≤ 2 * (points - 1) by omega).trans (Nat.mul_le_mul_right _ hfactor)
+  have hpos : threshold ≠ 0 := by omega
+  obtain ⟨hirr, _, hcard, hlt, hle⟩ := wrappedDeBruijnTargetCode_spec hpos
+  exact ⟨hirr, hcard, hsize.trans_lt hlt, hlt, hle⟩
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The verifier modulus code is polynomial-time in all three unary parameters. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnVerifierFieldCode {I : Type} {enc : I ↪ List Bool}
+    {queries degree points : I → ℕ}
+    (hqueries : ComputableInPolyTime queries enc encUnary)
+    (hdegree : ComputableInPolyTime degree enc encUnary)
+    (hpoints : ComputableInPolyTime points enc encUnary) :
+    ComputableInPolyTime
+      (fun x => wrappedDeBruijnVerifierFieldCode (queries x) (degree x) (points x))
+      enc encUnary := by
+  unfold wrappedDeBruijnVerifierFieldCode
+  exact computableInPolyTime_wrappedDeBruijnTargetCode.comp (by fun_prop)
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=
   if i.val = 0 then 0 else (g : K) ^ (i.val - 1)
@@ -300,6 +362,88 @@ def wrappedDeBruijnWordStep {k : ℕ} (b : ZMod 2) (w : Fin (k + 1) → ZMod 2) 
     Fin (k + 1) → ZMod 2 :=
   Fin.cases (w (Fin.last k) + b) (fun j => w j.castSucc)
 
+/-- A vertex of the wrapped de Bruijn graph: a binary word of width `k + 1` and one of `m + 1`
+cyclic layers. -/
+abbrev WrappedDeBruijnVertex (k m : ℕ) : Type := (Fin (k + 1) → ZMod 2) × Fin (m + 1)
+
+/-- The successor of a wrapped de Bruijn vertex along edge bit `b`: step the word and advance
+the layer cyclically. -/
+@[expose]
+def wrappedDeBruijnSuccessor {k m : ℕ} (b : ZMod 2) (v : WrappedDeBruijnVertex k m) :
+    WrappedDeBruijnVertex k m :=
+  (wrappedDeBruijnWordStep b v.1, v.2 + 1)
+
+/-- The endpoint of the walk from `v` that follows the edge bits in order, first bit first. -/
+@[expose]
+def wrappedDeBruijnWalk {k m : ℕ} (v : WrappedDeBruijnVertex k m) :
+    {t : ℕ} → (Fin t → ZMod 2) → WrappedDeBruijnVertex k m
+  | 0, _ => v
+  | t + 1, bits =>
+    wrappedDeBruijnSuccessor (bits (Fin.last t)) (wrappedDeBruijnWalk v (Fin.init bits))
+
+/-- A walk of length `t` advances the layer by `t`, cyclically. -/
+theorem val_wrappedDeBruijnWalk_snd {k m t : ℕ} (v : WrappedDeBruijnVertex k m)
+    (bits : Fin t → ZMod 2) : ((wrappedDeBruijnWalk v bits).2 : ℕ) = (v.2 + t) % (m + 1) := by
+  induction t with
+  | zero => simp [wrappedDeBruijnWalk, Nat.mod_eq_of_lt v.2.isLt]
+  | succ t ih =>
+    simp only [wrappedDeBruijnWalk, wrappedDeBruijnSuccessor, Fin.val_add, ih, Fin.val_one']
+    rw [Nat.add_mod_mod, Nat.add_mod, Nat.mod_mod, ← Nat.add_mod, Nat.add_assoc]
+
+/-- The word after `t ≤ k + 1` steps: bits that entered at the front are read in reverse, and
+the remaining positions hold the rotated starting word. -/
+private theorem wrappedDeBruijnWalk_fst_apply {k m t : ℕ} (ht : t ≤ k + 1)
+    (v : WrappedDeBruijnVertex k m) (bits : Fin t → ZMod 2) (j : Fin (k + 1)) :
+    (wrappedDeBruijnWalk v bits).1 j =
+      if h : j.val < t then v.1 ⟨j + (k + 1) - t, by omega⟩ + bits ⟨t - 1 - j, by omega⟩
+      else v.1 ⟨j - t, by omega⟩ := by
+  induction t generalizing j with
+  | zero => simp [wrappedDeBruijnWalk]
+  | succ t ih =>
+    have ih' := ih (by omega) (Fin.init bits)
+    simp only [wrappedDeBruijnWalk, wrappedDeBruijnSuccessor, wrappedDeBruijnWordStep]
+    refine Fin.cases ?_ (fun i => ?_) j
+    · rw [Fin.cases_zero, ih' (Fin.last k), dite_eq_right_of_eq_false (eq_false (by simp; omega)),
+        dite_eq_left_of_eq_true (eq_true (by simp))]
+      congr 1
+      simp
+    · rw [Fin.cases_succ, ih' i.castSucc]
+      by_cases hi : i.val < t
+      · rw [dite_eq_left_of_eq_true (eq_true (by simpa using hi)),
+          dite_eq_left_of_eq_true (eq_true (by simp; omega))]
+        simp only [Fin.init]
+        congr 1
+        · exact congrArg v.1 (Fin.ext (by simp; omega))
+        · exact congrArg bits (Fin.ext (by simp; omega))
+      · rw [dite_eq_right_of_eq_false (eq_false (by simpa using hi)),
+          dite_eq_right_of_eq_false (eq_false (by simp; omega))]
+        simp
+
+/-- After `k + 1` steps the word is the starting word plus the reversed edge bits. -/
+theorem wrappedDeBruijnWalk_fst {k m : ℕ} (v : WrappedDeBruijnVertex k m)
+    (bits : Fin (k + 1) → ZMod 2) :
+    (wrappedDeBruijnWalk v bits).1 = v.1 + fun j => bits j.rev := by
+  funext j
+  rw [wrappedDeBruijnWalk_fst_apply le_rfl, dite_eq_left_of_eq_true (eq_true j.isLt), Pi.add_apply]
+  congr 1 <;> congr 1 <;> simp [Fin.ext_iff, Fin.val_rev]
+
+/-- The de Bruijn routing property: between two vertices `k + 1` layers apart there is exactly
+one walk of length `k + 1`. -/
+theorem existsUnique_wrappedDeBruijnWalk {k m : ℕ} (v u : WrappedDeBruijnVertex k m)
+    (hu : (u.2 : ℕ) = (v.2 + (k + 1)) % (m + 1)) :
+    ∃! bits : Fin (k + 1) → ZMod 2, wrappedDeBruijnWalk v bits = u := by
+  refine ⟨fun i => u.1 i.rev - v.1 i.rev, ?_, fun bits hbits => ?_⟩
+  · refine Prod.ext ?_ ?_
+    · rw [wrappedDeBruijnWalk_fst]
+      funext j
+      simp
+    · rw [Fin.ext_iff, val_wrappedDeBruijnWalk_snd, hu]
+  · funext i
+    have h := congrFun (congrArg Prod.fst hbits) i.rev
+    rw [wrappedDeBruijnWalk_fst, Pi.add_apply, Fin.rev_rev] at h
+    rw [← h]
+    ring
+
 private theorem payloadCode_step {k s : ℕ} (b : ZMod 2) (w : Fin (k + 1) → ZMod 2) :
     payloadCode s (wrappedDeBruijnWordStep b w) =
       X * payloadCode s w + C (w (Fin.last k) + b) * X ^ s -
@@ -370,6 +514,13 @@ theorem length_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (pa
     (wrappedDeBruijnVertexWord modulusTail i payload).length =
       modulusTail.length + payload.length := by
   simp [wrappedDeBruijnVertexWord, length_modBits]
+
+/-- Dropping the layer prefix recovers the payload. -/
+@[simp]
+theorem drop_wrappedDeBruijnVertexWord (modulusTail : List Bool) (i : ℕ) (payload : List Bool) :
+    (wrappedDeBruijnVertexWord modulusTail i payload).drop modulusTail.length = payload := by
+  rw [wrappedDeBruijnVertexWord, ← length_modBits modulusTail
+    (List.replicate (i - 1) false ++ [decide (0 < i)]), List.drop_left]
 
 private theorem payloadCode_eq_shift_polyOfBits {k : ℕ} (s : ℕ) (w : Fin k → ZMod 2) :
     payloadCode s w = X ^ s * polyOfBits (List.ofFn fun j => BitString.bitEquiv (w j)) := by
@@ -815,7 +966,11 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
 The successor uses one of sixteen shifts because the clock includes zero. This repairs
 the count of distinct nonzero clock powers in [BenSassonSudan2008], Propositions 5.10–5.11.
 The target quotient need not be a field, and callers supply a primitive clock root
-when they need all elements of the smaller field as layer labels. -/
+when they need all elements of the smaller field as layer labels.
+The left side embeds `wrappedDeBruijnSuccessor b (w, i)`. Induction on the walk would give a
+polynomial-side form of `wrappedDeBruijnWalk`: the embedded endpoint is the starting point
+times a power of the root, plus a combination of the shifts along the way. It is not stated
+here. -/
 theorem wrappedDeBruijnEmbedding_step {p q : (ZMod 2)[X]} [Fact (Irreducible p)]
     (g : (AdjoinRoot p)ˣ) (hg : (g : AdjoinRoot p) = AdjoinRoot.root p)
     {k : ℕ} (w : Fin (k + 1) → ZMod 2) (i : Fin (orderOf g + 1)) (b : ZMod 2) :

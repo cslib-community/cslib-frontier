@@ -628,8 +628,8 @@ theorem keyGame_indistinguishableWithin (t : ℕ → ℕ) :
     if q ≤ t κ then 0 else 1
   split_ifs with hq
   · refine Game.advantage_bind_le_of_support _ _ _ fun P hP => ?_
-    change nndist ((keyRun (t κ) true P) true).toNNReal ((keyRun (t κ) false P) true).toNNReal ≤ 0
-    rw [keyRun_true_apply_true_eq (hA P hP) hq, nndist_self]
+    change nnDist ((keyRun (t κ) true P) true).toNNReal ((keyRun (t κ) false P) true).toNNReal ≤ 0
+    rw [keyRun_true_apply_true_eq (hA P hP) hq, nnDist_self]
   · exact Game.advantage_le_one _ _
 
 end Cslib.Crypto.Protocols.SecretSharing.BlundoKPS

@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Cutting planes lower bounds for clique–colouring formulas

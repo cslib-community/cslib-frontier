@@ -22,8 +22,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Through
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -322,8 +322,7 @@ private theorem eval_prfIdealGame_hashThenPRFWordReduction (keyLen inLen outLen 
   simp only [prfIdealGame, hashThenPRFWordReduction, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_simulate, ProbComp.eval_bind,
     ProbComp.eval_uniform, hsample, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun key => ?_)
+  pmf_swap with key
   rw [map_fst_runWith_answer_uniformList_eq_eager]
   refine congrArg (PMF.bind _) (funext fun table => ?_)
   simp only [validWordProgram, ProbOracleComp.run_simulate]

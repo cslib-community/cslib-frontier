@@ -56,6 +56,8 @@ self-loops or logspace serialization), `reachCircuit` provides a closed-form fan
   squaring rounds.
 * `Cslib.Circuits.Boolean.MatrixSquaring.gateCode`: closed-form De Morgan gate at index `i`.
 * `Cslib.Circuits.Boolean.MatrixSquaring.baseGateEval`: evaluation of a depth-1 input-reading gate.
+* `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate`: depth-1 De Morgan gate reading at most
+  one input wire `q`.
 * `Cslib.Circuits.Boolean.MatrixSquaring.reachCircuit`: the decoded `Circuit signature n 1`.
 
 ## Main results
@@ -72,7 +74,12 @@ self-loops or logspace serialization), `reachCircuit` provides a closed-form fan
   `Cslib.Circuits.Boolean.MatrixSquaring.matWire_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.binaryGate_inSpace`,
   `Cslib.Circuits.Boolean.MatrixSquaring.gateCode_inSpace`: linear-workspace certificates.
-* `Cslib.Circuits.Boolean.MatrixSquaring.computableInLogSpace_encCircuit`: reusable logspace
+* `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate_wf`,
+  `Cslib.Circuits.Boolean.MatrixSquaring.baseGateEval_inputQueryGate`,
+  `Cslib.Circuits.Boolean.MatrixSquaring.inputQueryGate_inSpace`: well-formedness, semantics, and
+  linear-workspace computability of single-input query gates.
+* `Cslib.Circuits.Boolean.MatrixSquaring.encStepIn_pair_inSpace`,
+  `Cslib.Circuits.Boolean.MatrixSquaring.computableInLogSpace_encCircuit`: reusable logspace
   `encCircuit 1` emitter via `Cslib.Complexity.CircuitValue.WriterSpec`.
 
 ## References
@@ -595,6 +602,64 @@ theorem depth_reachCircuit_le (n V : ℕ) (baseGate : ℕ → ℕ → Op × List
 @[expose] def baseGateEval {n : ℕ} (x : BitString n) (g : Op × List ℕ) : Bool :=
   interpretation g.1 fun a => g.2[a.val]?.elim false ((List.ofFn x).getD · false)
 
+/-- Depth-1 De Morgan gate computing a function of at most the single input wire `q`: outputs `e0`
+on `some false`, `e1` on `some true`, and `eNone` when `q ≥ n`. -/
+@[expose] def inputQueryGate (n q : ℕ) (e0 e1 eNone : Bool) : Op × List ℕ :=
+  if q < n then
+    if e0 then
+      if e1 then (Op.const true, []) else (Op.not, [q])
+    else
+      if e1 then (Op.or, [q, q]) else (Op.const false, [])
+  else
+    (Op.const eNone, [])
+
+/-- Well-formedness of `inputQueryGate`: exact arity match and all referenced wires `< n`. -/
+theorem inputQueryGate_wf (n q : ℕ) (e0 e1 eNone : Bool) :
+    (inputQueryGate n q e0 e1 eNone).2.length =
+      signature.Arity (inputQueryGate n q e0 e1 eNone).1 ∧
+    ∀ w ∈ (inputQueryGate n q e0 e1 eNone).2, w < n := by
+  dsimp only [inputQueryGate]
+  split_ifs with hq he0 he1 he1'
+  · exact ⟨rfl, fun _ h => by cases h⟩
+  · exact ⟨rfl, fun w hw => by
+      simp only [List.mem_singleton] at hw
+      exact hw ▸ hq⟩
+  · exact ⟨rfl, fun w hw => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+      rcases hw with rfl | rfl <;> exact hq⟩
+  · exact ⟨rfl, fun _ h => by cases h⟩
+  · exact ⟨rfl, fun _ h => by cases h⟩
+
+/-- Exact evaluation semantics of `inputQueryGate` on `x : BitString n`. -/
+theorem baseGateEval_inputQueryGate {n : ℕ} (x : BitString n) (q : ℕ) (e0 e1 eNone : Bool) :
+    baseGateEval x (inputQueryGate n q e0 e1 eNone) =
+      match (List.ofFn x)[q]? with
+      | some false => e0
+      | some true => e1
+      | none => eNone := by
+  dsimp only [inputQueryGate]
+  by_cases hq : q < n
+  · rw [ite_eq_left hq]
+    have hget : (List.ofFn x)[q]? = some (x ⟨q, hq⟩) := by
+      simp only [List.getElem?_ofFn, hq, ↓reduceDIte]
+    have hgetD : (List.ofFn x).getD q false = x ⟨q, hq⟩ := by
+      rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
+    have hnot : baseGateEval x (Op.not, [q]) = !(x ⟨q, hq⟩) := by
+      change (!((List.ofFn x).getD q false)) = !(x ⟨q, hq⟩)
+      rw [hgetD]
+    have hor : baseGateEval x (Op.or, [q, q]) = x ⟨q, hq⟩ := by
+      change ((List.ofFn x).getD q false || (List.ofFn x).getD q false) = x ⟨q, hq⟩
+      rw [hgetD, Bool.or_self]
+    have hconst (v : Bool) : baseGateEval x (Op.const v, []) = v := rfl
+    rw [hget]
+    cases hx : x ⟨q, hq⟩ <;> cases e0 <;> cases e1 <;> simp [hnot, hor, hconst, hx]
+  · rw [ite_eq_right hq]
+    have hget : (List.ofFn x)[q]? = none := List.getElem?_eq_none (by
+      rw [List.length_ofFn]
+      omega)
+    rw [hget]
+    rfl
+
 /-- Reverse-heap tree node index at level `lvl ≤ r` and horizontal offset `q < 2 ^ (r - lvl)`. -/
 private def heapIdx (V lvl q : ℕ) : ℕ :=
   2 * leafCount V - 2 ^ (roundCount V - lvl + 1) + q
@@ -923,6 +988,30 @@ theorem binaryGate_inSpace (op : Op) {a b : α → ℕ}
   budget_prod (budget_const (encB := encOp) op)
     (budget_cons ha (budget_cons hb (budget_const [])))
 
+/-- Computing `inputQueryGate` in `encGate` preserves a space budget. -/
+theorem inputQueryGate_inSpace {n q : α → ℕ} {e0 e1 eNone : α → Bool}
+    (hn : ComputableInSpace n encIn encNat Bs) (hq : ComputableInSpace q encIn encNat Bs)
+    (he0 : ComputableInSpace e0 encIn encBool Bs) (he1 : ComputableInSpace e1 encIn encBool Bs)
+    (heNone : ComputableInSpace eNone encIn encBool Bs) :
+    ComputableInSpace (fun x => inputQueryGate (n x) (q x) (e0 x) (e1 x) (eNone x))
+      encIn encGate Bs := by
+  have hnot_q : ComputableInSpace (fun x => (Op.not, [q x])) encIn encGate Bs :=
+    budget_prod (budget_const (encB := encOp) Op.not) (budget_cons hq (budget_const []))
+  have hconst_none : ComputableInSpace (fun x => (Op.const (eNone x), ([] : List ℕ)))
+      encIn encGate Bs := by
+    have heq : (fun x => (Op.const (eNone x), ([] : List ℕ))) =
+        fun x => if eNone x = true then (Op.const true, []) else (Op.const false, []) :=
+      funext fun x => by cases eNone x <;> rfl
+    rw [heq]
+    exact budget_ite heNone (budget_const (encB := encGate) (Op.const true, []))
+      (budget_const (encB := encGate) (Op.const false, []))
+  have hinner := budget_ite he0
+    (budget_ite he1 (budget_const (encB := encGate) (Op.const true, [])) hnot_q)
+    (budget_ite he1 (binaryGate_inSpace .or hq hq)
+      (budget_const (encB := encGate) (Op.const false, [])))
+  simpa only [inputQueryGate, decide_eq_true_eq] using
+    budget_ite (budget_natLt hq hn) hinner hconst_none
+
 /-- **Linear-workspace certificate for `gateCode`**: whenever `n`, `V`, `i`, and the base edge-gate
 generator are computable within budget `Bs`, `gateCode` is computable within budget `Bs`. -/
 theorem gateCode_inSpace {n V i : α → ℕ} {baseGate : ℕ → ℕ → ℕ → Op × List ℕ}
@@ -1006,6 +1095,18 @@ private theorem encCircuit_eq_writerSpec_output {C : ∀ n, Circuit signature n 
   simp only [WriterSpec.output, circuitWriterSpec, encCode, Circuit.encCode, encProd_apply,
     encUnary_apply, encList_cons, encList_nil, List.append_nil, hl, hflat w, delimit_eq_doubled,
     doubled_flatten, List.map_map, Function.comp_def, List.append_assoc, hrep]
+
+/-- Extracting `(n, i)` from a `WriterSpec.encStepIn` input within the writer's space budget
+`wBudget p.1`. -/
+theorem encStepIn_pair_inSpace :
+    ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
+      WriterSpec.encStepIn (encProd encNat encNat) (fun p => wBudget p.1) := by
+  have hin : (fun p : (ℕ × ℕ × ℕ) × Bool => (encProd encNat3 encBool p).length) ≼
+      fun p => wBudget p.1 :=
+    .of_le_linear 2 0 fun p => by
+      simp only [length_encProd, encBool_apply, List.length_singleton, wBudget]
+      omega
+  exact snd' ((ComputableInSpace.fst encNat3 encBool).weaken hin)
 
 /-- **Logspace uniformity from linear-workspace gate specifications**: if a family of single-output
 De Morgan circuits `C n` has polynomially many gates `numG n` whose serialized gate `gCode n i` and

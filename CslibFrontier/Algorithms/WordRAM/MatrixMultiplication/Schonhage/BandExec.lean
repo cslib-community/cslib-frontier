@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ba
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandTables
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandCost
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Complete native shared-band execution

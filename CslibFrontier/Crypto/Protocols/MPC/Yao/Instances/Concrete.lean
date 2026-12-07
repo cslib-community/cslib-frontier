@@ -659,7 +659,7 @@ theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource :
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => [])))
         (rowCollisionEnv (fun _ _ => [])) n) = 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹ := by
-    rw [Game.advantage, hreal, hideal, NNReal.nndist_eq]
+    rw [Game.advantage, hreal, hideal, NNReal.nnDist_eq]
     have hle1 : (2 ^ (n + 2) : ℝ≥0)⁻¹ ≤ 1 := by
       rw [inv_le_one₀ (by positivity)]
       exact_mod_cast (Nat.one_le_two_pow (n := n + 2))
