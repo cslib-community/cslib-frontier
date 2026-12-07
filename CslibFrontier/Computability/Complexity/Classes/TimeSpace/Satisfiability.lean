@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Basic
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.LowerBound
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.TimeBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -19,7 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
@@ -27,26 +28,31 @@ import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 # A time–space lower bound for satisfiability
 
 Neither `SAT` nor `ThreeSAT` is decided by a deterministic multitape machine in time
-`O(n ^ (p / q))` and work space `O(n ^ (r / q))` when `p ^ 2 + 2 * p * r < 2 * q ^ 2`, where `n` is
-the length of the code of the formula. This includes the bound `SAT ∉ TISP(n ^ 1.1, n ^ 0.1)` of
-[Arora and Barak, Theorem 5.13][AroraBarak07]. It also gives, for every `c < √2`, a bound
-`SAT ∉ TISP(n ^ c, n ^ d)` with some `d > 0`. These last bounds are a step towards the theorem of
-[Lipton and Viglas][LiptonViglas1999], not that theorem: its machines have random access, and the
-machines here are multitape machines. Theorem 5.13 is stated for Turing machines; that it also holds
-for machines with random access to their tapes (Remark 5.14 there) is not proved here.
+`O(n ^ (p / q))` and work space `O(n ^ (r / q))` when `p + 2 * r < 2 * q` and
+`p * (p + 2 * r) < 2 * q ^ 2`, where `n` is the length of the code of the formula. This includes the
+bound `SAT ∉ TISP(n ^ 1.1, n ^ 0.1)` of [Arora and Barak, Theorem 5.13][AroraBarak07]. The region of
+exponents is that of the bound for nondeterministic linear time
+(`Cslib.Complexity.NTIME_id_not_subset_TISP_of_mul_add_lt`); it reaches time exponents up to `√2`
+with small space. As noted there, the theorem of [Lipton and Viglas][LiptonViglas1999] is about
+machines with random access, so these multitape bounds are not that theorem, and for
+sequential-input machines crossing-sequence arguments already give `T · S = Ω(n ^ 2)` (for instance
+for palindromes). Theorem 5.13 is stated for Turing machines; that it also holds for machines with
+random access to their tapes (Remark 5.14 there) is not proved here.
 
-The argument is that for nondeterministic linear time
-(`Cslib.Complexity.not_NTIME_linear_subset_TISP`), with the quasi-linear Cook–Levin reduction in
-two places. A fast machine for satisfiability gives a fast machine for nondeterministic linear
-time, since the reduction runs in quasi-linear time; this feeds the slowdown. The speedup runs the
-machine for satisfiability on the formula of a nondeterministic problem as a virtual input: the
-variables are moved up by a power of two, so that every clause has a code of the same length, and
-a bit of the code is computed from the instance and its position.
+The argument is the speedup and slowdown of `Cslib.Complexity.NTIME_id_not_subset_DTIME_of_speedup`,
+with the quasi-linear Cook–Levin reduction in two places. A fast machine for satisfiability gives a
+fast machine for nondeterministic linear time, since the reduction runs in quasi-linear time; this
+feeds the slowdown. The speedup runs the machine for satisfiability on the formula of a
+nondeterministic problem as a virtual input: the variables are moved up by a power of two, so that
+every clause has a code of the same length, and a bit of the code is computed from the instance and
+its position.
 
 ## Main results
 
-* `Cslib.Complexity.not_SAT_mem_TISP`, `Cslib.Complexity.not_ThreeSAT_mem_TISP`.
-* `Cslib.Complexity.exists_not_SAT_mem_TISP_rpow`.
+* `Cslib.Complexity.SAT_notMem_TISP`, `Cslib.Complexity.ThreeSAT_notMem_TISP`.
+* `Cslib.Complexity.SAT_notMem_TISP_rpow`: real exponents.
+* `Cslib.Complexity.notMem_TISP_of_mem_iff_satisfiable`: the same for every set of formulas that
+  agrees with satisfiability on formulas of width three.
 
 ## References
 
@@ -79,13 +85,6 @@ private theorem exists_size_pow_le (d : ℕ) : ∃ C, ∀ n : ℕ, (n.size + 1) 
   obtain ⟨C, hC⟩ := exists_pow_length_encNat_le d
   exact ⟨C, fun n => by simpa only [length_encNat_eq_size] using hC n⟩
 
-/-- A bound on a power bounds the number. -/
-private theorem le_mul_of_pow_le {v b C q : ℕ} (hq : q ≠ 0) (h : v ^ q ≤ C * b ^ q) :
-    v ≤ (C + 1) * b := by
-  refine (Nat.pow_le_pow_iff_left hq).mp (h.trans ?_)
-  rw [mul_pow]
-  exact Nat.mul_le_mul_right _ ((Nat.le_succ _).trans (Nat.le_self_pow hq _))
-
 /-- If `v(m) ^ q ≤ C (m + 1) ^ r` and `m` is at most `n ^ e` up to a polylogarithm, then
 `v(m) = O(n ^ u)` for the exponent `u` with `u q K = e (r K + 1)`: the extra one absorbs the
 polylogarithm. -/
@@ -95,7 +94,7 @@ private theorem exists_le_pow_of_polylog {v : ℕ → ℕ} {q r C : ℕ}
     ∃ K', ∀ n m : ℕ, m + 1 ≤ N * ((n + 1) ^ e * (n.size + 1) ^ d) → v m ≤ K' * (n + 1) ^ u := by
   obtain ⟨C', hC'⟩ := exists_polylog_pow_le e d (r * K)
   refine ⟨C ^ K * N ^ (r * K) * C' + 1, fun n m hm =>
-    le_mul_of_pow_le (Nat.mul_pos hq hK).ne' ?_⟩
+    le_of_pow_le_mul_pow (Nat.mul_pos hq hK) ?_⟩
   calc v m ^ (q * K) = (v m ^ q) ^ K := pow_mul _ _ _
     _ ≤ (C * (m + 1) ^ r) ^ K := Nat.pow_le_pow_left (hv m) K
     _ = C ^ K * (m + 1) ^ (r * K) := by rw [mul_pow, ← pow_mul]
@@ -208,11 +207,11 @@ private theorem size_le_of_le_polylog {N e n j : ℕ}
 
 /-! ### Clauses with codes of equal length -/
 
-/-- With variables below `2 ^ B` moved up by `2 ^ B`, a clause of three literals has a framed code
-of `24 B + 55` bits. -/
-private theorem length_delimit_encClause_relabel {B : ℕ} {d : Clause ℕ} (hd : d.length = 3)
+/-- With variables below `2 ^ B` moved up by `2 ^ B`, a clause of three literals has a code of
+`12 B + 27` bits. -/
+private theorem length_encClause_relabel {B : ℕ} {d : Clause ℕ} (hd : d.length = 3)
     (hv : ∀ l ∈ d, l.1 < 2 ^ B) :
-    (delimit (encClause encNat (d.relabel (2 ^ B + ·)))).length = 24 * B + 55 := by
+    (encClause encNat (d.relabel (2 ^ B + ·))).length = 12 * B + 27 := by
   have hlit : ∀ l ∈ d,
       2 * (encProd encNat encBool (Prod.map (2 ^ B + ·) id l)).length + 1 = 4 * B + 9 := by
     intro l hl
@@ -224,43 +223,11 @@ private theorem length_delimit_encClause_relabel {B : ℕ} {d : Clause ℕ} (hd 
     simp only [Prod.map_fst, Prod.map_snd, id_eq, encNat_apply, Nat.size_eq_bits_len, hsize,
       encBool_apply, List.length_singleton]
     omega
-  have hsum : (encClause encNat (d.relabel (2 ^ B + ·))).length = 12 * B + 27 := by
-    change (encList (encProd encNat encBool) (d.map (Prod.map (2 ^ B + ·) id))).length = _
-    rw [length_encList, List.map_map, Function.comp_def,
-      List.map_congr_left (g := fun _ => 4 * B + 9) hlit, List.map_const', List.sum_replicate, hd,
-      smul_eq_mul]
-    omega
-  rw [length_delimit, hsum]
+  change (encList (encProd encNat encBool) (d.map (Prod.map (2 ^ B + ·) id))).length = _
+  rw [length_encList, List.map_map, Function.comp_def,
+    List.map_congr_left (g := fun _ => 4 * B + 9) hlit, List.map_const', List.sum_replicate, hd,
+    smul_eq_mul]
   omega
-
-/-- The length of a list of codes of equal framed length. -/
-private theorem length_encList_of_length {α : Type} {enc : α ↪ List Bool} {w : ℕ} {l : List α}
-    (h : ∀ a ∈ l, (delimit (enc a)).length = w) : (encList enc l).length = w * l.length := by
-  rcases l with _ | ⟨a, l⟩
-  · simp
-  · have hw : ∀ b ∈ a :: l, (enc b).length = (w - 1) / 2 := fun b hb => by
-      have := h b hb
-      rw [length_delimit] at this
-      omega
-    have := h a List.mem_cons_self
-    rw [length_delimit] at this
-    rw [length_encList_of_forall enc _ hw, Nat.mul_comm]
-    congr 1
-    omega
-
-/-- The bit at position `p` of a list of codes of equal framed length `w` is bit `p % w` of code
-`p / w`. -/
-private theorem getElem?_encList_of_length {α : Type} {enc : α ↪ List Bool} {w : ℕ} {l : List α}
-    (h : ∀ a ∈ l, (delimit (enc a)).length = w) (hw : 0 < w) (p : ℕ) :
-    (encList enc l)[p]? = l[p / w]?.bind fun a => (delimit (enc a))[p % w]? := by
-  by_cases hp : p / w < l.length
-  · rw [List.getElem?_eq_getElem hp, Option.bind_some]
-    conv_lhs => rw [← Nat.div_add_mod' p w]
-    exact List.getElem?_flatMap_mul_add l (delimit ∘ enc) w h hp (Nat.mod_lt _ hw)
-  · rw [List.getElem?_eq_none (Nat.le_of_not_lt hp), Option.bind_none]
-    refine List.getElem?_eq_none ?_
-    rw [length_encList_of_length h]
-    exact (Nat.mul_le_mul_left w (Nat.le_of_not_lt hp)).trans (Nat.mul_div_le p w)
 
 /-! ### The formula as a virtual input -/
 
@@ -367,7 +334,7 @@ and computing one clause. -/
 private theorem symbolAt_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ → ℕ}
     {clause : (ℕ × ℕ) × Option Bool → Clause ℕ} {κ B : ℕ → ℕ} {x : List Bool}
     (hcode : ∀ d ∈ virtualFormula clauseBits pos clause κ B x,
-      (delimit (encClause encNat d)).length = 24 * B (κ x.length) + 55) (j : ℕ) :
+      (encClause encNat d).length = 12 * B (κ x.length) + 27) (j : ℕ) :
     symbolAt clause B ((locate clauseBits pos κ B (x.length, j)).1,
         x[(locate clauseBits pos κ B (x.length, j)).2]?) =
       inputSymbol ((encCNF (virtualFormula clauseBits pos clause κ B x)).map eBit) j := by
@@ -378,7 +345,8 @@ private theorem symbolAt_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ →
   simp only [hj1, hj.ne', ↓reduceIte, decide_eq_true_eq, List.head?_drop, List.getElem?_map]
   change _ = ((encList (encClause encNat)
     (virtualFormula clauseBits pos clause κ B x))[j - 1]?).map eBit
-  rw [getElem?_encList_of_length hcode (by omega)]
+  rw [getElem?_encList_of_forall _ _ hcode,
+    show 2 * (12 * B (κ x.length) + 27) + 1 = 24 * B (κ x.length) + 55 by omega]
   set i := (j - 1) / (24 * B (κ x.length) + 55) with hi
   by_cases h : i < 2 ^ clauseBits (κ x.length)
   · have hget : (virtualFormula clauseBits pos clause κ B x)[i]? =
@@ -610,9 +578,9 @@ private theorem encBits_mul_log_pow_le (d : ℕ) (a : List Bool) :
 of formulas that agrees with satisfiability on formulas of width three. -/
 private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {t : ℕ → ℕ}
-    {p q C : ℕ} (hq : 0 < q) (hqp : q ≤ p) (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p)
+    {u q C : ℕ} (hq : 0 < q) (hqu : q ≤ u) (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ u)
     (h : L ∈ DTIME encCNF t) {K : ℕ} (hK : 0 < K) :
-    NTIME encBits id ⊆ DTIME encBits fun n => Nat.nthRoot (q * K) ((n + 1) ^ (p * K + 1)) := by
+    NTIME encBits id ⊆ DTIME encBits fun n => Nat.nthRoot (q * K) ((n + 1) ^ (u * K + 1)) := by
   intro H hH
   obtain ⟨c, d, f, hf, hfa⟩ := exists_cnf_quasilinear_of_mem_NTIME_id hH
   rw [← TISP_self_eq_DTIME] at h ⊢
@@ -629,24 +597,24 @@ private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
   -- the time of the reduction
   obtain ⟨C₁, hC₁⟩ := exists_polylog_pow_le 1 d (q * K)
   -- the time of the machine on the formula
-  obtain ⟨C₂, hC₂⟩ := exists_polylog_pow_le 1 d (p * K)
+  obtain ⟨C₂, hC₂⟩ := exists_polylog_pow_le 1 d (u * K)
   let N := 3 * c₀ + 3
-  have hroot (n v D : ℕ) (hv : v ^ (q * K) ≤ D * (n + 1) ^ (p * K + 1)) :
-      v ≤ (D + 1) * (Nat.nthRoot (q * K) ((n + 1) ^ (p * K + 1)) + 1) :=
-    le_mul_of_pow_le hQ
+  have hroot (n v D : ℕ) (hv : v ^ (q * K) ≤ D * (n + 1) ^ (u * K + 1)) :
+      v ≤ (D + 1) * (Nat.nthRoot (q * K) ((n + 1) ^ (u * K + 1)) + 1) :=
+    le_of_pow_le_mul_pow (Nat.pos_of_ne_zero hQ)
       (hv.trans (Nat.mul_le_mul_left _ (Nat.lt_pow_nthRoot_add_one hQ _).le))
   have h1 (a : List Bool) : ((encBits a).length + 2) * Nat.log 2 ((encBits a).length + 2) ^ d ≤
       (2 ^ (q * K) * C₁ + 1) *
-        (Nat.nthRoot (q * K) ((a.length + 1) ^ (p * K + 1)) + 1) := by
+        (Nat.nthRoot (q * K) ((a.length + 1) ^ (u * K + 1)) + 1) := by
     refine hroot _ _ _ ((Nat.pow_le_pow_left (hU a) _).trans ?_)
     rw [mul_pow, Nat.mul_assoc]
     refine Nat.mul_le_mul_left _ ((hC₁ a.length).trans (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_right (Nat.succ_pos _) ?_)))
     rw [Nat.one_mul]
-    exact Nat.succ_le_succ (Nat.mul_le_mul_right K hqp)
+    exact Nat.succ_le_succ (Nat.mul_le_mul_right K hqu)
   have h2 (a : List Bool) : t (encCNF (f a)).length ≤
-      (C ^ K * N ^ (p * K) * C₂ + 1) *
-        (Nat.nthRoot (q * K) ((a.length + 1) ^ (p * K + 1)) + 1) := by
+      (C ^ K * N ^ (u * K) * C₂ + 1) *
+        (Nat.nthRoot (q * K) ((a.length + 1) ^ (u * K + 1)) + 1) := by
     have hM : (encCNF (f a)).length + 1 ≤ N * Λ a.length := by
       have h3 := (hc₀ a).trans (Nat.mul_le_mul_left c₀ (Nat.succ_le_succ (hU a)))
       have h4 : c₀ * (2 * Λ a.length).succ ≤ 3 * c₀ * Λ a.length := by
@@ -657,16 +625,16 @@ private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
       omega
     refine hroot _ _ _ ?_
     calc t (encCNF (f a)).length ^ (q * K) = (t (encCNF (f a)).length ^ q) ^ K := pow_mul _ _ _
-      _ ≤ (C * ((encCNF (f a)).length + 1) ^ p) ^ K := Nat.pow_le_pow_left (ht _) K
-      _ = C ^ K * ((encCNF (f a)).length + 1) ^ (p * K) := by rw [mul_pow, ← pow_mul]
-      _ ≤ C ^ K * (N * Λ a.length) ^ (p * K) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hM _)
-      _ = C ^ K * N ^ (p * K) * Λ a.length ^ (p * K) := by rw [mul_pow N, Nat.mul_assoc]
-      _ ≤ C ^ K * N ^ (p * K) * (C₂ * (a.length + 1) ^ (1 * (p * K) + 1)) :=
+      _ ≤ (C * ((encCNF (f a)).length + 1) ^ u) ^ K := Nat.pow_le_pow_left (ht _) K
+      _ = C ^ K * ((encCNF (f a)).length + 1) ^ (u * K) := by rw [mul_pow, ← pow_mul]
+      _ ≤ C ^ K * (N * Λ a.length) ^ (u * K) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hM _)
+      _ = C ^ K * N ^ (u * K) * Λ a.length ^ (u * K) := by rw [mul_pow N, Nat.mul_assoc]
+      _ ≤ C ^ K * N ^ (u * K) * (C₂ * (a.length + 1) ^ (1 * (u * K) + 1)) :=
         Nat.mul_le_mul_left _ (hC₂ a.length)
-      _ = C ^ K * N ^ (p * K) * C₂ * (a.length + 1) ^ (p * K + 1) := by
+      _ = C ^ K * N ^ (u * K) * C₂ * (a.length + 1) ^ (u * K + 1) := by
         rw [Nat.one_mul, ← Nat.mul_assoc]
   rw [mem_TISP_iff_computableInO, hind]
-  refine hcomp.mono ((2 ^ (q * K) * C₁ + 1) + (C ^ K * N ^ (p * K) * C₂ + 1)) (fun a => ?_)
+  refine hcomp.mono ((2 ^ (q * K) * C₁ + 1) + (C ^ K * N ^ (u * K) * C₂ + 1)) (fun a => ?_)
     fun a => ?_
   all_goals
     refine (Nat.add_le_add (h1 a) (h2 a)).trans_eq ?_
@@ -713,13 +681,13 @@ private theorem relabelled_formula_facts {Ψ : CNF ℕ} {c κ T : ℕ} (hT : T <
     (hthree : ∀ d ∈ Ψ, d.length = 3) (hvar : ∀ d ∈ Ψ, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3) :
     (∀ d ∈ CNF.relabel (2 ^ (c + 4 * κ + 1) + ·) Ψ, d.length = 3) ∧
       ∀ d ∈ CNF.relabel (2 ^ (c + 4 * κ + 1) + ·) Ψ,
-        (delimit (encClause encNat d)).length = 24 * (c + 4 * κ + 1) + 55 := by
+        (encClause encNat d).length = 12 * (c + 4 * κ + 1) + 27 := by
   have hbound := mul_log_pow_lt_two_pow c hT
   refine ⟨fun d hd => ?_, fun d hd => ?_⟩
   · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
     exact (List.length_map _).trans (hthree d' hd')
   · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
-    exact length_delimit_encClause_relabel (hthree d' hd') fun l hl =>
+    exact length_encClause_relabel (hthree d' hd') fun l hl =>
       (hvar d' hd' l hl).trans hbound
 
 /-- **The speedup for padded nondeterministic time from a fast machine for satisfiability.** `L` is
@@ -744,7 +712,7 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
   have hB : ComputableInPolyTime B encUnary encUnary := (polyTime_kappa_B e c K₀).2
   -- the formula of an instance
   have hform (x : List Bool) : (x ∈ A ↔ (Φ x).Satisfiable) ∧ (∀ d ∈ Φ x, d.length = 3) ∧
-      (∀ d ∈ Φ x, (delimit (encClause encNat d)).length = 24 * B (κ x.length) + 55) ∧
+      (∀ d ∈ Φ x, (encClause encNat d).length = 12 * B (κ x.length) + 27) ∧
         (Φ x).length = 2 ^ clauseBits (κ x.length) ∧
           2 ^ clauseBits (κ x.length) ≤
             c * ((x.length + 1) ^ e + x.length + 2) *
@@ -756,8 +724,9 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
       by simp [Φ, virtualFormula, CNF.relabel], by simpa using hcount⟩
   have hlength (x : List Bool) :
       (encCNF (Φ x)).length = (24 * B (κ x.length) + 55) * 2 ^ clauseBits (κ x.length) := by
-    rw [← (hform x).2.2.2.1]
-    exact length_encList_of_length (hform x).2.2.1
+    change (encList (encClause encNat) (Φ x)).length = _
+    rw [length_encList_of_forall _ _ (hform x).2.2.1, (hform x).2.2.2.1]
+    ring
   obtain ⟨N, hN⟩ := exists_length_le he0 c K₀ (fun x => (encCNF (Φ x)).length)
     fun x => (hlength x).le.trans (Nat.mul_le_mul_left _ (hform x).2.2.2.2)
   -- positions have `O(log n)` bits
@@ -792,65 +761,81 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
     rw [Nat.mul_assoc]
     exact (Nat.le_succ _).trans ((hN x).trans (Nat.mul_le_mul_left _ h1))
   rw [hAeq]
-  exact mem_SigmaTwoTIME_of_paddedRun (M := M) (ι := fun x => encCNF (Φ x))
+  exact mem_SigmaTwoTIME_succ_pow_of_virtualRun (M := M) (ι := fun x => encCNF (Φ x))
     (fun x => by simpa only [encBool_apply] using hM (Φ x)) hlook
     (fun x j _ => symbolAt_locate (hform x).2.2.1 j) (Nat.succ_pos d₀) hcost hpoly hT hS
 
-/-- **The time–space lower bound for sets of formulas.** `L` is any set of formulas that
-agrees with satisfiability on formulas of width three. -/
-private theorem not_mem_TISP_of_threeCNF {L : Set (CNF ℕ)}
+/-! ### The lower bounds -/
+
+/-- **Time–space lower bound for sets of formulas.** Let `L` agree with satisfiability on formulas
+of width three, and let `t(n) ^ q ≤ C (n + 1) ^ p` and `s(n) ^ q ≤ C (n + 1) ^ r` with
+`p + 2 * r < 2 * q` and `p * (p + 2 * r) < 2 * q ^ 2`. Then `L` is not decided by a deterministic
+multitape machine in time `O(t)` and work space `O(s)`, where `n` is the length of the code of the
+formula. -/
+public theorem notMem_TISP_of_mem_iff_satisfiable {L : Set (CNF ℕ)}
     (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {t s : ℕ → ℕ}
-    {p q r Ct Cs : ℕ} (hq : 0 < q) (hqp : q ≤ p) (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2)
-    (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) :
+    {p r q C : ℕ} (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
+    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
     L ∉ TISP encCNF t s := by
   intro h
+  -- the slowdown pays at least linear time for the reduction, so its exponent is `u / q`
+  obtain ⟨u, hu⟩ : ∃ u, u = max p q := ⟨_, rfl⟩
+  have hpu : p ≤ u := hu ▸ le_max_left p q
+  have hqu : q ≤ u := hu ▸ le_max_right p q
+  have hgap : u * (p + 2 * r) + 1 ≤ 2 * q ^ 2 := by
+    rcases le_total p q with h' | h'
+    · rw [hu, max_eq_right h', show 2 * q ^ 2 = q * (2 * q) by ring]
+      exact Nat.mul_lt_mul_of_pos_left hlin hq
+    · rw [hu, max_eq_left h']
+      exact hquad
+  have htu : ∀ n, t n ^ q ≤ C * (n + 1) ^ u := fun n =>
+    (ht n).trans (Nat.mul_le_mul_left C (Nat.pow_le_pow_right (Nat.succ_pos n) hpu))
   -- scale the exponents, so that one more in each numerator keeps the strict tradeoff
-  set K := 4 * p + 2 * r + 4 with hK
-  have hK0 : 0 < K := Nat.succ_pos _
-  have hgap' : (p * K + 1) ^ 2 + 2 * (p * K + 1) * (r * K + 1) < 2 * (q * K) ^ 2 := by
-    have h1 := Nat.mul_le_mul_right (K ^ 2)
-      (show p ^ 2 + 2 * p * r + 1 ≤ 2 * q ^ 2 by omega)
-    have h2 : K * (4 * p + 2 * r) + 3 < K ^ 2 := by
-      have : K ^ 2 = K * (4 * p + 2 * r) + K * 4 := by rw [hK]; ring
+  obtain ⟨K, hK⟩ : ∃ K, K = 3 * u + p + 2 * r + 4 := ⟨_, rfl⟩
+  have hK0 : 0 < K := by omega
+  have hgap' : (u * K + 1) * ((p * K + 1) + 2 * (r * K + 1)) < 2 * (q * K) ^ 2 := by
+    have h1 := Nat.mul_le_mul_right (K ^ 2) hgap
+    have h2 : K * (3 * u + p + 2 * r) + 3 < K ^ 2 := by
+      have : K ^ 2 = K * (3 * u + p + 2 * r) + K * 4 := by rw [hK]; ring
       omega
     nlinarith
-  have hqp' : q * K ≤ p * K + 1 := (Nat.mul_le_mul_right K hqp).trans (Nat.le_succ _)
-  have hdet := NTIME_linear_subset_DTIME_of_mem hL hq hqp ht (TISP_subset_DTIME h) hK0
+  have hqu' : q * K ≤ u * K + 1 := (Nat.mul_le_mul_right K hqu).trans (Nat.le_succ _)
+  have hdet := NTIME_linear_subset_DTIME_of_mem hL hq hqu htu (TISP_subset_DTIME h) hK0
   obtain ⟨D, hspeed⟩ := exists_speedup_of_mem hL hq ht hs h hK0
-  exact not_NTIME_linear_subset_DTIME_of_speedup (Nat.mul_pos hq hK0) hqp' hgap' (C := 1)
+  exact NTIME_id_not_subset_DTIME_of_speedup (u := u * K + 1) (q := q * K) (C := 1)
     (fun n => by
       rw [Nat.one_mul]
       exact (Nat.le_nthRoot_iff (Nat.mul_pos hq hK0).ne').1 le_rfl)
-    hspeed hdet
-
-/-! ### The lower bounds -/
-
-/-- **Time–space lower bound for `3SAT`.** For positive `q ≤ p` with
-`p ^ 2 + 2 * p * r < 2 * q ^ 2`, `ThreeSAT` is not decided by a deterministic multitape machine in
-time `O(n ^ (p / q))` and work space `O(n ^ (r / q))`, where `n` is the length of the code of the
-formula. The rational exponents are expressed as inequalities between natural powers. -/
-public theorem not_ThreeSAT_mem_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 < q) (hqp : q ≤ p)
-    (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2) (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p)
-    (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) : ThreeSAT ∉ TISP encCNF t s :=
-  not_mem_TISP_of_threeCNF (L := ThreeSAT) (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) hq hqp hgap
-    ht hs
+    hqu' hgap' hspeed hdet
 
 /-- **Time–space lower bound for `SAT`** ([Arora and Barak, Theorem 5.13][AroraBarak07], for all
-rational exponents with `p ^ 2 + 2 * p * r < 2 * q ^ 2`): for positive `q ≤ p`, `SAT` is not decided
-by a deterministic multitape machine in time `O(n ^ (p / q))` and work space `O(n ^ (r / q))`,
-where `n` is the length of the code of the formula. -/
-public theorem not_SAT_mem_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 < q) (hqp : q ≤ p)
-    (hgap : p ^ 2 + 2 * p * r < 2 * q ^ 2) (ht : ∀ n, t n ^ q ≤ Ct * (n + 1) ^ p)
-    (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) : SAT ∉ TISP encCNF t s :=
-  not_mem_TISP_of_threeCNF (fun _ _ => mem_SAT) hq hqp hgap ht hs
+rational exponents with `p + 2 * r < 2 * q` and `p * (p + 2 * r) < 2 * q ^ 2`): `SAT` is not decided
+by a deterministic multitape machine in time `O(n ^ (p / q))` and work space `O(n ^ (r / q))`, where
+`n` is the length of the code of the formula. The rational exponents are expressed as inequalities
+between natural powers. -/
+public theorem SAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
+    (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
+    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    SAT ∉ TISP encCNF t s :=
+  notMem_TISP_of_mem_iff_satisfiable (fun _ _ => mem_SAT) ht hs hq hlin hquad
 
-/-- A step towards the theorem of [Lipton and Viglas][LiptonViglas1999], not that theorem, whose
-machines have random access: for every real `c < √2` there is `d > 0` such that `SAT` is not decided
-by a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`. -/
-public theorem exists_not_SAT_mem_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
-    ∃ d : ℝ, 0 < d ∧
-      SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
-  obtain ⟨p, q, hq, hqp, hgap, ht, hs⟩ := exists_nat_exponents_of_lt_sqrt_two hc
-  exact ⟨1 / q, by positivity, not_SAT_mem_TISP hq hqp hgap ht hs⟩
+/-- **Time–space lower bound for `3SAT`**: `Cslib.Complexity.SAT_notMem_TISP` for formulas of
+width three. -/
+public theorem ThreeSAT_notMem_TISP {t s : ℕ → ℕ} {p r q C : ℕ}
+    (ht : ∀ n, t n ^ q ≤ C * (n + 1) ^ p) (hs : ∀ n, s n ^ q ≤ C * (n + 1) ^ r)
+    (hq : 0 < q) (hlin : p + 2 * r < 2 * q) (hquad : p * (p + 2 * r) < 2 * q ^ 2) :
+    ThreeSAT ∉ TISP encCNF t s :=
+  notMem_TISP_of_mem_iff_satisfiable (L := ThreeSAT) (fun _ h => ⟨And.right, fun hs => ⟨h, hs⟩⟩) ht
+    hs hq hlin hquad
+
+/-- **Time–space lower bound for `SAT` with real exponents**: for `0 ≤ β`, `α + 2 * β < 2` and
+`α * (α + 2 * β) < 2`, `SAT` is not decided by a deterministic multitape machine in time `O(n ^ α)`
+and work space `O(n ^ β)`. -/
+public theorem SAT_notMem_TISP_rpow {α β : ℝ} (hβ : 0 ≤ β) (hlin : α + 2 * β < 2)
+    (hquad : α * (α + 2 * β) < 2) :
+    SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ α⌋₊) (fun n => ⌊(n : ℝ) ^ β⌋₊) := by
+  obtain ⟨t, s, p, r, q, ht, hs, hq, hlin', hquad', hsub⟩ :=
+    exists_nat_bounds_of_rpow hβ hlin hquad
+  exact fun h => SAT_notMem_TISP ht hs hq hlin' hquad' (hsub _ h)
 
 end Cslib.Complexity

@@ -13,33 +13,23 @@ set_option linter.privateModule false
 
 open Cslib.Complexity
 
-/-- The floor of `n ^ (p / 10)` has a tenth power of at most `(n + 1) ^ p`. -/
-private theorem floor_rpow_pow_le (p n : ℕ) :
-    ⌊(n : ℝ) ^ ((p : ℝ) / 10)⌋₊ ^ 10 ≤ 1 * (n + 1) ^ p := by
-  have h : (⌊(n : ℝ) ^ ((p : ℝ) / 10)⌋₊ : ℝ) ^ 10 ≤ (n : ℝ) ^ p := by
-    refine (pow_le_pow_left₀ (Nat.cast_nonneg _) (Nat.floor_le (by positivity)) 10).trans_eq ?_
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg n), ← Real.rpow_natCast (n : ℝ) p]
-    congr 1
-    push_cast
-    ring
-  rw [one_mul]
-  exact (show ⌊(n : ℝ) ^ ((p : ℝ) / 10)⌋₊ ^ 10 ≤ n ^ p by exact_mod_cast h).trans
-    (Nat.pow_le_pow_left (Nat.le_succ n) p)
-
 /-- Arora and Barak, Theorem 5.13: `SAT ∉ TISP(n ^ 1.1, n ^ 0.1)`. -/
 example : SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ (1.1 : ℝ)⌋₊)
-    (fun n => ⌊(n : ℝ) ^ (0.1 : ℝ)⌋₊) := by
-  rw [show (1.1 : ℝ) = ((11 : ℕ) : ℝ) / 10 by norm_num,
-    show (0.1 : ℝ) = ((1 : ℕ) : ℝ) / 10 by norm_num]
-  exact not_SAT_mem_TISP (p := 11) (q := 10) (r := 1) (by decide) (by decide) (by decide)
-    (floor_rpow_pow_le 11) fun n => floor_rpow_pow_le 1 n
+    (fun n => ⌊(n : ℝ) ^ (0.1 : ℝ)⌋₊) :=
+  SAT_notMem_TISP_rpow (by norm_num) (by norm_num) (by norm_num)
+
+/-- Time exponent `1.4`, close to `√2`, with space exponent `0.01`. -/
+example : SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ (1.4 : ℝ)⌋₊)
+    (fun n => ⌊(n : ℝ) ^ (0.01 : ℝ)⌋₊) :=
+  SAT_notMem_TISP_rpow (by norm_num) (by norm_num) (by norm_num)
 
 /-- `3SAT` is not decided in linear time and constant work space at once. -/
 example : ThreeSAT ∉ TISP encCNF id fun _ => 1 :=
-  not_ThreeSAT_mem_TISP (p := 1) (q := 1) (r := 0) (Ct := 1) (Cs := 1) (by decide) (by decide)
-    (by decide) (fun n => by simp) fun n => by simp
+  ThreeSAT_notMem_TISP (p := 1) (r := 0) (q := 1) (C := 1) (fun n => by simp) (fun n => by simp)
+    (by decide) (by decide) (by decide)
 
-/-- The exponent `1.4` is below `√2`, so some positive space exponent goes with it. -/
-example : ∃ d : ℝ, 0 < d ∧ SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ (1.4 : ℝ)⌋₊)
-    (fun n => ⌊(n : ℝ) ^ d⌋₊) :=
-  exists_not_SAT_mem_TISP_rpow (Real.lt_sqrt_of_sq_lt (by norm_num))
+/-- A time exponent below one: `3SAT` is not decided in square-root time and space. -/
+example : ThreeSAT ∉ TISP encCNF Nat.sqrt Nat.sqrt :=
+  ThreeSAT_notMem_TISP (p := 1) (r := 1) (q := 2) (C := 1)
+    (fun n => (Nat.sqrt_le' n).trans (by simp)) (fun n => (Nat.sqrt_le' n).trans (by simp))
+    (by decide) (by decide) (by decide)
