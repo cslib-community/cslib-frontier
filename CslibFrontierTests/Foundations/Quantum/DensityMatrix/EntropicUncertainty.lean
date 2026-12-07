@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.EntropicUncertainty
 import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
 
 /-!
 # Tests for `EntropicUncertainty`
@@ -16,9 +17,11 @@ import Mathlib.Tactic.NormNum
 Non-vacuous strict-`module` client witnesses exercising:
 * orthogonal-projector pinching (`pinch`, `isDensityMatrix_pinch`, `supportLE_pinch`,
   `relativeEntropyReal_pinch`, `vonNeumannEntropy_le_vonNeumannEntropy_pinch`);
-* the general-POVM CCYZ master inequality (`entropicUncertainty_povm_postMeasurement`), general
-  POVM bounds (`entropicUncertainty_general_povm_pure`, `entropicUncertainty_general_povm`), and
-  rank-1 sharpness counterexample (`exists_higherRank_povm_violates_ccyz`);
+* the post-measurement state interface (`POVM.postMeasurementState`,
+  `POVM.postMeasurementState_apply`, `POVM.isDensityMatrix_postMeasurementState`), general-POVM
+  CCYZ master inequality (`entropicUncertainty_povm_postMeasurement`), and general-POVM bounds
+  (`entropicUncertainty_general_povm_pure`, `entropicUncertainty_general_povm`) at non-trivial
+  overlap `c = 1 / 2` (`-log₂ c = 1 > 0`);
 * rank-1 POVM / unitary-basis Maassen–Uffink and CCYZ bounds (`isRankOne_basis_comap`,
   `ccyz_unitary_basis`, `maassenUffink`, `maassenUffink_ccyz`, `maassenUffink_ccyz_sup`);
 * mutually unbiased bases (`isMutuallyUnbiased_one_hadamardN`, `entropicUncertainty_mub`),
@@ -68,57 +71,107 @@ theorem witness_pinch_qubit :
     relativeEntropyReal_pinch P ρ,
     vonNeumannEntropy_le_vonNeumannEntropy_pinch P hρ⟩
 
-/-! ### 2. General POVMs, CCYZ master inequality, and rank-1 sharpness -/
+/-! ### 2. Post-measurement state interface and non-trivial general-POVM CCYZ bounds -/
 
-/-- Concrete witness exercising `entropicUncertainty_povm_postMeasurement` and
-`entropicUncertainty_general_povm_pure`. -/
-theorem witness_povm_postMeasurement_and_general_pure :
-    ∃ (M : POVM Unit Bool) (ψ : EuclideanSpace ℂ Bool) (hψ : ‖ψ‖ = 1),
-      -Real.logb 2 1 ≤
-        Cslib.Probability.PMF.entropy
-            (M.measureDensity (pureState ψ) (isDensityMatrix_pureState hψ)) +
-          Cslib.Probability.PMF.entropy
-            (M.measureDensity (pureState ψ) (isDensityMatrix_pureState hψ)) ∧
-      -Real.logb 2 1 + vonNeumannEntropy (pureState ψ) ≤
-        vonNeumannEntropy (M.postMeasurementState (pureState ψ)) +
-          Cslib.Probability.PMF.entropy
-            (M.measureDensity (pureState ψ) (isDensityMatrix_pureState hψ)) := by
-  let M : POVM Unit Bool := {
-    effect := fun _ => 1
-    posSemidef := fun _ => Matrix.PosSemidef.one
-    sum_effect := by simp only [Fintype.sum_unique]
-  }
-  have hsq : ∀ x : Unit, M.sqrtEffect x = 1 := fun x => by
-    rw [POVM.sqrtEffect]
-    have h1 : (0 : Matrix Bool Bool ℂ) ≤ 1 :=
-      Matrix.le_iff.mpr (by simpa only [sub_zero] using Matrix.PosSemidef.one)
-    exact (CFC.sqrt_eq_iff 1 1 h1 h1).mpr (Matrix.one_mul 1)
-  have hc : ∀ x y : Unit,
-      M.sqrtEffect x * M.effect y * M.sqrtEffect x ≤ (1 : ℝ) • (1 : Matrix Bool Bool ℂ) := by
-    intro x y
-    simp only [hsq x, M, Matrix.one_mul, one_smul]
-    exact le_refl 1
-  have hdm := isDensityMatrix_pureState (norm_ket false)
-  have hpm := entropicUncertainty_povm_postMeasurement M M hdm (c := fun _ => 1) hc
-  have hsum : ∑ x : Unit, M.densityProb (pureState (ket false)) x * (1 : ℝ) = 1 := by
-    simp only [mul_one, M.sum_densityProb, hdm.trace_eq_one, Complex.one_re]
-  rw [hsum] at hpm
-  exact ⟨M, ket false, norm_ket false,
-    entropicUncertainty_general_povm_pure M M (norm_ket false) hc, hpm⟩
+private theorem qubit_basis_hadamardN_overlap_le (x y : Cslib.BitString 1) :
+    let M : POVM (Cslib.BitString 1) (Cslib.BitString 1) := POVM.basis
+    let N := POVM.basis.comap (hadamardN 1) (hadamardN_mem_unitaryGroup 1)
+    M.sqrtEffect x * N.effect y * M.sqrtEffect x ≤
+      ((2 : ℝ)⁻¹ : ℝ) • (1 : Matrix (Cslib.BitString 1) (Cslib.BitString 1) ℂ) := by
+  intro M N
+  have hsq : M.sqrtEffect x = Matrix.single x x (1 : ℂ) := by
+    rw [POVM.sqrtEffect, POVM.basis_effect]
+    have h0 : (0 : Matrix (Cslib.BitString 1) (Cslib.BitString 1) ℂ) ≤ Matrix.single x x 1 :=
+      Matrix.le_iff.mpr (by simpa only [sub_zero, ← POVM.basis_effect] using M.posSemidef x)
+    exact (CFC.sqrt_eq_iff _ _ h0 h0).mpr (by rw [Matrix.single_mul_single_same, one_mul])
+  rw [hsq, Matrix.single_mul_mul_single, one_mul, mul_one]
+  have hent : N.effect y x x = (((2 : ℝ)⁻¹ : ℝ) : ℂ) := by
+    simp only [N, POVM.comap, POVM.basis_effect, Matrix.mul_apply, Matrix.single_apply,
+      mul_ite, mul_one, mul_zero]
+    rw [Finset.sum_eq_single y]
+    · rw [Finset.sum_eq_single y]
+      · simp only [Matrix.conjTranspose_apply, hadamardN_apply, pow_one, Complex.star_def,
+          map_mul, Complex.conj_ofReal]
+        have hsign : (Cslib.BitString.signVal (y ⬝ᵥ x) : ℝ) *
+            Cslib.BitString.signVal (y ⬝ᵥ x) = 1 := by
+          cases (y ⬝ᵥ x) <;> norm_num [Cslib.BitString.signVal]
+        have hsq2 : ((Real.sqrt 2)⁻¹ : ℝ) * (Real.sqrt 2)⁻¹ = (2 : ℝ)⁻¹ := by
+          rw [← mul_inv, Real.mul_self_sqrt (by norm_num)]
+        calc (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (Cslib.BitString.signVal (y ⬝ᵥ x) : ℂ) *
+              ((((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (Cslib.BitString.signVal (y ⬝ᵥ x) : ℂ))
+            = ((((Real.sqrt 2)⁻¹ : ℝ) * (Real.sqrt 2)⁻¹ *
+                (Cslib.BitString.signVal (y ⬝ᵥ x) * Cslib.BitString.signVal (y ⬝ᵥ x)) : ℝ) :
+                ℂ) := by push_cast; ring
+          _ = (((2 : ℝ)⁻¹ : ℝ) : ℂ) := by rw [hsign, mul_one, hsq2]
+      · intro k _ hk
+        simp only [hk.symm, false_and, ite_false]
+      · intro hy
+        exact absurd (Finset.mem_univ y) hy
+    · intro k _ hk
+      have h0 : ∑ j : Cslib.BitString 1,
+          (if y = j ∧ y = k then (hadamardN 1)ᴴ x j else 0) = 0 :=
+        Finset.sum_eq_zero fun j _ => by simp only [hk.symm, and_false, ite_false]
+      rw [h0, zero_mul]
+    · intro hy
+      exact absurd (Finset.mem_univ y) hy
+  rw [hent, Matrix.le_iff]
+  have hsub : ((2 : ℝ)⁻¹ : ℝ) • (1 : Matrix (Cslib.BitString 1) (Cslib.BitString 1) ℂ) -
+      Matrix.single x x (((2 : ℝ)⁻¹ : ℝ) : ℂ) =
+      ((2 : ℝ)⁻¹ : ℝ) • (1 - Matrix.single x x (1 : ℂ)) := by
+    ext i j
+    simp only [Matrix.sub_apply, Matrix.smul_apply, Matrix.single_apply, Complex.real_smul]
+    split_ifs <;> ring
+  rw [hsub, ← Matrix.sum_single_one]
+  have herase : (∑ a : Cslib.BitString 1, Matrix.single a a (1 : ℂ)) -
+      Matrix.single x x (1 : ℂ) =
+      ∑ a ∈ Finset.univ.erase x, Matrix.single a a (1 : ℂ) :=
+    (eq_sub_of_add_eq (Finset.sum_erase_add _ _ (Finset.mem_univ x))).symm
+  rw [herase]
+  exact (Matrix.posSemidef_sum _ fun a _ => by
+    simpa only [M, POVM.basis_effect] using M.posSemidef a).smul (by norm_num)
 
-/-- Concrete witness pairing `entropicUncertainty_general_povm` with the rank-1 sharpness
-counterexample `exists_higherRank_povm_violates_ccyz`. -/
-theorem witness_higherRank_povm_sharpness :
-    ∃ (M N : POVM Unit Bool) (ρ : Matrix Bool Bool ℂ) (hρ : IsDensityMatrix ρ) (c : ℝ),
-      (∀ x y, M.sqrtEffect x * N.effect y * M.sqrtEffect x ≤ c • (1 : Matrix Bool Bool ℂ)) ∧
-      (-Real.logb 2 c ≤
-        Cslib.Probability.PMF.entropy (M.measureDensity ρ hρ) +
-          Cslib.Probability.PMF.entropy (N.measureDensity ρ hρ)) ∧
-      (Cslib.Probability.PMF.entropy (M.measureDensity ρ hρ) +
-          Cslib.Probability.PMF.entropy (N.measureDensity ρ hρ) <
-        -Real.logb 2 c + vonNeumannEntropy ρ) := by
-  obtain ⟨M, N, ρ, hρ, c, hc, hlt⟩ := exists_higherRank_povm_violates_ccyz
-  exact ⟨M, N, ρ, hρ, c, hc, entropicUncertainty_general_povm M N hρ hc, hlt⟩
+/-- Non-trivial 1-qubit (`c = 1 / 2`, `-log₂ c = 1 > 0`) witness exercising
+`POVM.isDensityMatrix_postMeasurementState`, `POVM.postMeasurementState_apply`,
+`entropicUncertainty_general_povm_pure`, `entropicUncertainty_general_povm`, and
+`entropicUncertainty_povm_postMeasurement`. -/
+theorem witness_povm_postMeasurement_and_general_bounds :
+    let M : POVM (Cslib.BitString 1) (Cslib.BitString 1) := POVM.basis
+    let N := POVM.basis.comap (hadamardN 1) (hadamardN_mem_unitaryGroup 1)
+    let z0 : Cslib.BitString 1 := fun _ => false
+    let z1 : Cslib.BitString 1 := fun _ => true
+    let hdm := isDensityMatrix_pureState (norm_ket z0)
+    IsDensityMatrix (M.postMeasurementState (pureState (ket z0))) ∧
+      M.postMeasurementState (pureState (ket z0)) (z0, z0) (z0, z1) = 0 ∧
+      ((1 : ℝ) ≤
+        Cslib.Probability.PMF.entropy (M.measureDensity (pureState (ket z0)) hdm) +
+          Cslib.Probability.PMF.entropy (N.measureDensity (pureState (ket z0)) hdm)) ∧
+      (∃ (ρ : Matrix (Cslib.BitString 1) (Cslib.BitString 1) ℂ) (hρ : IsDensityMatrix ρ),
+        ((1 : ℝ) ≤
+          Cslib.Probability.PMF.entropy (M.measureDensity ρ hρ) +
+            Cslib.Probability.PMF.entropy (N.measureDensity ρ hρ)) ∧
+        ((1 : ℝ) + vonNeumannEntropy ρ ≤
+          vonNeumannEntropy (M.postMeasurementState ρ) +
+            Cslib.Probability.PMF.entropy (N.measureDensity ρ hρ))) := by
+  intro M N z0 z1 hdm
+  have hc := qubit_basis_hadamardN_overlap_le
+  have hlog : -Real.logb 2 (2 : ℝ)⁻¹ = (1 : ℝ) := by
+    rw [Real.logb_inv, neg_neg, Real.logb_self_eq_one (by norm_num)]
+  have hpure := entropicUncertainty_general_povm_pure M N (norm_ket z0) hc
+  rw [hlog] at hpure
+  let ρ₁ : Matrix (Cslib.BitString 1) (Cslib.BitString 1) ℂ :=
+    ((Fintype.card (Cslib.BitString 1) : ℝ)⁻¹ : ℂ) • 1
+  obtain ⟨hρ₁, _⟩ := entropicUncertainty_hadamardN_tight_maximallyMixed 1
+  have hmix := entropicUncertainty_general_povm M N hρ₁ hc
+  rw [hlog] at hmix
+  have hpm := entropicUncertainty_povm_postMeasurement M N hρ₁ (c := fun _ => (2 : ℝ)⁻¹) hc
+  have hsum : ∑ x : Cslib.BitString 1,
+      M.densityProb ρ₁ x * (2 : ℝ)⁻¹ = (2 : ℝ)⁻¹ := by
+    rw [← Finset.sum_mul, M.sum_densityProb, hρ₁.trace_eq_one, Complex.one_re, one_mul]
+  rw [hsum, hlog] at hpm
+  have hne : z0 ≠ z1 := fun h => Bool.false_ne_true (congrFun h ⟨0, by decide⟩)
+  exact ⟨M.isDensityMatrix_postMeasurementState hdm,
+    by rw [M.postMeasurementState_apply, ite_eq_right hne],
+    hpure, ρ₁, hρ₁, hmix, hpm⟩
 
 /-! ### 3. Rank-1 POVMs, MUBs, Maassen–Uffink, CCYZ, and BB84 tightness -/
 

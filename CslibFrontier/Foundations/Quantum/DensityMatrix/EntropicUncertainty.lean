@@ -42,7 +42,9 @@ processing of quantum relative entropy.
 * **General-POVM CCYZ master inequality** [ColesColbeckYuZwolak2012]:
   via Naimark isometric dilation (`POVM.naimarkIsometry`), ancilla pinching, and Kraus relative
   entropy data processing (`relativeEntropy_kraus_le`, `relativeEntropy_le_add_log_of_le_smul`),
-  `entropicUncertainty_povm_postMeasurement` proves
+  defines the post-measurement classical-quantum state (`POVM.postMeasurementState`,
+  `POVM.postMeasurementState_apply`, `POVM.isDensityMatrix_postMeasurementState`) and proves
+  `entropicUncertainty_povm_postMeasurement`:
   `-log₂(∑ x, p x * c x) + S(ρ) ≤ S(B(ρ)) + H(N(ρ))` for arbitrary POVMs `M, N` whenever
   `√(M x) * N y * √(M x) ≤ c x • 1`.
 * **Rank-1 POVMs, unitary bases, general-POVM concavity, and counterexample**
@@ -78,19 +80,6 @@ open Matrix
 open scoped MatrixOrder ComplexOrder
 
 /-! ### Private Matrix, Trace, and Entropy Helpers -/
-
-private theorem posSemidef_sum {ι α : Type*}
-    (s : Finset α) (f : α → Matrix ι ι ℂ) (hf : ∀ a ∈ s, (f a).PosSemidef) :
-    (∑ a ∈ s, f a).PosSemidef := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    rw [Finset.sum_empty]
-    exact Matrix.PosSemidef.zero
-  | @insert a t ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (hf a (Finset.mem_insert_self a t)).add
-      (ih fun b hb => hf b (Finset.mem_insert_of_mem hb))
 
 private theorem trace_mul_im_eq_zero_of_isHermitian {ι : Type*} [Fintype ι]
     {A B : Matrix ι ι ℂ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
@@ -147,62 +136,6 @@ private theorem isDensityMatrix_maximallyMixed {ι : Type*} [Fintype ι] [Decida
     have hpos : (Fintype.card ι : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
     rw [← Complex.ofReal_natCast, ← Complex.ofReal_inv, ← Complex.ofReal_mul,
       inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), Complex.ofReal_one]
-
-private theorem sum_eigenvalues_eq_one {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
-    ∑ i : ι, hρ.posSemidef.isHermitian.eigenvalues i = 1 := by
-  have htr := hρ.posSemidef.isHermitian.trace_eq_sum_eigenvalues
-  rw [hρ.trace_eq_one] at htr
-  have hre := congrArg (RCLike.re (K := ℂ)) htr
-  rw [RCLike.one_re, map_sum] at hre
-  simpa only [RCLike.ofReal_re] using hre.symm
-
-private theorem sum_single_diag_eq_one {ι : Type*} [Fintype ι] [DecidableEq ι] :
-    (∑ i : ι, Matrix.single i i (1 : ℂ)) = 1 := by
-  ext i j
-  rw [Matrix.sum_apply]
-  by_cases h : i = j
-  · subst h
-    rw [Matrix.one_apply_eq, Finset.sum_eq_single i]
-    · simp only [Matrix.single_apply_same]
-    · intro k _ hk
-      exact Matrix.single_apply_of_row_ne hk _ _ _
-    · intro hi
-      exact absurd (Finset.mem_univ i) hi
-  · rw [Matrix.one_apply_ne h, Finset.sum_eq_zero]
-    intro k _
-    by_cases hik : k = i
-    · subst hik
-      exact Matrix.single_apply_of_col_ne _ _ h _
-    · exact Matrix.single_apply_of_row_ne hik _ _ _
-
-private theorem single_mul_matrix_mul_single {α β γ : Type*} [Fintype β] [DecidableEq α]
-    [DecidableEq β] [DecidableEq γ] (a : α) (b c : β) (d : γ) (A : Matrix β β ℂ) :
-    Matrix.single a b (1 : ℂ) * A * Matrix.single c d (1 : ℂ) = Matrix.single a d (A b c) := by
-  ext x y
-  rw [Matrix.mul_apply]
-  by_cases hy : y = d
-  · subst hy
-    rw [Finset.sum_eq_single c]
-    · rw [Matrix.mul_apply]
-      by_cases hx : x = a
-      · subst hx
-        rw [Finset.sum_eq_single b]
-        · simp only [Matrix.single_apply_same, one_mul, mul_one]
-        · intro k _ hk
-          rw [Matrix.single_apply_of_col_ne _ _ hk.symm _, zero_mul]
-        · intro h
-          exact absurd (Finset.mem_univ b) h
-      · rw [Matrix.single_apply_of_row_ne (Ne.symm hx) _ _ _, Finset.sum_eq_zero, zero_mul]
-        intro k _
-        rw [Matrix.single_apply_of_row_ne (Ne.symm hx) _ _ _, zero_mul]
-    · intro k _ hk
-      rw [Matrix.single_apply_of_row_ne hk.symm _ _ _, mul_zero]
-    · intro h
-      exact absurd (Finset.mem_univ c) h
-  · rw [Matrix.single_apply_of_col_ne _ _ (Ne.symm hy) _, Finset.sum_eq_zero]
-    intro k _
-    rw [Matrix.single_apply_of_col_ne _ _ (Ne.symm hy) _, mul_zero]
 
 private noncomputable def unitMat (r : ℝ) : Matrix Unit Unit ℂ :=
   algebraMap ℝ (Matrix Unit Unit ℂ) r
@@ -371,7 +304,7 @@ structure ProjectorFamily (A ι : Type*) [Fintype A] [Fintype ι] [DecidableEq �
 theorem pinch_posSemidef {A ι : Type*} [Fintype A] [Fintype ι] [DecidableEq ι]
     (P : ProjectorFamily A ι) {σ : Matrix ι ι ℂ} (hσ : σ.PosSemidef) :
     (pinch P σ).PosSemidef := by
-  refine posSemidef_sum Finset.univ _ fun a _ => ?_
+  refine Matrix.posSemidef_sum Finset.univ fun a _ => ?_
   have h := hσ.conjTranspose_mul_mul_same (P.proj a)
   rw [(P.isHermitian a).eq] at h
   exact h
@@ -522,6 +455,14 @@ noncomputable def POVM.postMeasurementState {A ι : Type*} [Fintype A] [Decidabl
     Matrix (ι × A) (ι × A) ℂ :=
   Matrix.blockDiagonal fun x => M.sqrtEffect x * ρ * M.sqrtEffect x
 
+/-- Entrywise evaluation of `M.postMeasurementState ρ`: diagonal blocks hold
+`√(M x) * ρ * √(M x)` and off-diagonal blocks vanish. -/
+theorem POVM.postMeasurementState_apply {A ι : Type*} [Fintype A] [DecidableEq A]
+    [Fintype ι] [DecidableEq ι] (M : POVM A ι) (ρ : Matrix ι ι ℂ) (i j : ι) (x y : A) :
+    M.postMeasurementState ρ (i, x) (j, y) =
+      if x = y then (M.sqrtEffect x * ρ * M.sqrtEffect x) i j else 0 := by
+  simp only [POVM.postMeasurementState, Matrix.blockDiagonal_apply]
+
 private theorem ancillaProj_mul_apply {A ι : Type*} [Fintype A] [DecidableEq A] [Fintype ι]
     [DecidableEq ι] (a : A) (X : Matrix (ι × A) (ι × A) ℂ) (i : ι) (x : A) (p : ι × A) :
     (ancillaProj (ι := ι) a * X) (i, x) p = if x = a then X (i, a) p else 0 := by
@@ -602,6 +543,15 @@ private theorem pinch_ancilla_naimark {A ι : Type*} [Fintype A] [DecidableEq A]
     have hne : ¬(x = a ∧ y = a) := fun h => hxy (h.left.trans h.right.symm)
     simp only [hne, ite_false]
 
+/-- The post-measurement classical-quantum state `M.postMeasurementState ρ` of a density matrix
+`ρ` is itself a density matrix. -/
+theorem POVM.isDensityMatrix_postMeasurementState {A ι : Type*} [Fintype A] [DecidableEq A]
+    [Fintype ι] [DecidableEq ι] (M : POVM A ι) {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (M.postMeasurementState ρ) := by
+  rw [← pinch_ancilla_naimark M ρ]
+  exact isDensityMatrix_pinch (ancillaProjectorFamily ι A)
+    (hρ.conj_isometry M.conjTranspose_naimarkIsometry_mul)
+
 private noncomputable def ccyzKraus {A B ι : Type*} [Fintype A] [DecidableEq A] [Fintype B]
     [Fintype ι] [DecidableEq ι] [DecidableEq B] (M : POVM A ι) (N : POVM B ι) :
     (B × ι) ⊕ (ι × A) → Matrix (Unit × Option B) (ι × A) ℂ
@@ -635,7 +585,7 @@ private theorem ccyzKraus_inl_sum_conjTranspose_mul {A B ι : Type*} [Fintype A]
         _ = V * N.sqrtEffect y * Matrix.single i i (1 : ℂ) * (N.sqrtEffect y * Vᴴ) := by
             rw [Matrix.single_mul_single_same, one_mul]
     simp only [ht]
-    rw [← Matrix.sum_mul, ← Matrix.mul_sum, sum_single_diag_eq_one, Matrix.mul_one]
+    rw [← Matrix.sum_mul, ← Matrix.mul_sum, Matrix.sum_single_one, Matrix.mul_one]
     calc V * N.sqrtEffect y * (N.sqrtEffect y * Vᴴ)
         = V * (N.sqrtEffect y * N.sqrtEffect y) * Vᴴ := by simp only [Matrix.mul_assoc]
       _ = V * N.effect y * Vᴴ := by rw [N.sqrtEffect_mul_self y]
@@ -670,7 +620,7 @@ private theorem ccyzKraus_inr_sum_conjTranspose_mul {A B ι : Type*} [Fintype A]
           simp only [Matrix.mul_assoc]
       _ = Q * Matrix.single q q (1 : ℂ) * Q := by rw [Matrix.single_mul_single_same, one_mul]
   simp only [ht]
-  rw [← Matrix.sum_mul, ← Matrix.mul_sum, sum_single_diag_eq_one, Matrix.mul_one, hQQ]
+  rw [← Matrix.sum_mul, ← Matrix.mul_sum, Matrix.sum_single_one, Matrix.mul_one, hQQ]
 
 private theorem ccyzKraus_sum_conjTranspose_mul {A B ι : Type*} [Fintype A] [Fintype B]
     [Fintype ι] [DecidableEq ι] [DecidableEq B] [DecidableEq A] (M : POVM A ι) (N : POVM B ι) :
@@ -698,7 +648,7 @@ private theorem ccyzKraus_inl_sum {A B ι : Type*} [Fintype A] [Fintype B] [Fint
           (V * N.sqrtEffect y * Matrix.single i ((), some y) (1 : ℂ)) =
         Matrix.single ((), some y) i (1 : ℂ) * (N.sqrtEffect y * Vᴴ * X * V * N.sqrtEffect y) *
           Matrix.single i ((), some y) (1 : ℂ) := by simp only [Matrix.mul_assoc]
-    rw [hassoc, single_mul_matrix_mul_single]
+    rw [hassoc, Matrix.single_mul_mul_single, one_mul, mul_one]
   simp only [ht]
   ext a b
   rw [Matrix.sum_apply]
@@ -747,7 +697,7 @@ private theorem ccyzKraus_inr_sum {A B ι : Type*} [Fintype A] [Fintype B] [Fint
           Matrix.single ((), (none : Option B)) q (1 : ℂ) * (Q * X * Q) *
             Matrix.single q ((), (none : Option B)) (1 : ℂ) := by
       simp only [Matrix.mul_assoc]
-    rw [hassoc, single_mul_matrix_mul_single]
+    rw [hassoc, Matrix.single_mul_mul_single, one_mul, mul_one]
   simp only [ht]
   ext a b
   rw [Matrix.sum_apply]
@@ -925,7 +875,7 @@ private theorem avgOverlap_pos_of_bound {A B ι : Type*} [Fintype A] [Fintype B]
     have hsum_le : ∑ y : B, M.sqrtEffect x₀ * N.effect y * M.sqrtEffect x₀ ≤
         ∑ _y : B, c x₀ • (1 : Matrix ι ι ℂ) := by
       rw [Matrix.le_iff, ← Finset.sum_sub_distrib]
-      exact posSemidef_sum Finset.univ _ fun y _ => Matrix.le_iff.mp (hc x₀ y)
+      exact Matrix.posSemidef_sum Finset.univ fun y _ => Matrix.le_iff.mp (hc x₀ y)
     have hlhs : ∑ y : B, M.sqrtEffect x₀ * N.effect y * M.sqrtEffect x₀ = M.effect x₀ := by
       rw [← Finset.sum_mul, ← Finset.mul_sum, N.sum_effect, Matrix.mul_one, M.sqrtEffect_mul_self]
     have hrhs : ∑ _y : B, c x₀ • (1 : Matrix ι ι ℂ) =
@@ -1063,7 +1013,7 @@ private theorem ccyz_relativeEntropy_chain {A B ι : Type*} [Fintype A] [Decidab
   have hΦB_psd : ΦB.PosSemidef := by
     dsimp only [ΦB, rNone, V, Bmat]
     rw [← ccyzKraus_apply M N hB_psd]
-    exact posSemidef_sum Finset.univ _ fun k _ => hB_psd.mul_mul_conjTranspose_same _
+    exact Matrix.posSemidef_sum Finset.univ fun k _ => hB_psd.mul_mul_conjTranspose_same _
   have hτ_psd : τ.PosSemidef := Matrix.posSemidef_blockDiagonal fun o =>
     unitMat_posSemidef (by
       cases o <;> simp only [Option.elim_none, Option.elim_some, le_of_lt hMnone_pos, zero_le_one])
@@ -1302,8 +1252,8 @@ private theorem basis_comap_overlap_eq {ι : Type*} [Fintype ι] [DecidableEq ι
               Matrix.single x x (1 : ℂ) := by
             rw [Matrix.single_mul_single_same, one_mul]
         _ = _ := by simp only [Matrix.mul_assoc]
-    rw [h1, single_mul_matrix_mul_single x x y y (U * Vᴴ),
-      single_mul_matrix_mul_single y y x x (V * Uᴴ), Matrix.single_mul_single_same]
+    rw [h1, Matrix.single_mul_mul_single, Matrix.single_mul_mul_single, one_mul, mul_one,
+      one_mul, mul_one, Matrix.single_mul_single_same]
     have hconj : (V * Uᴴ) y x = star ((U * Vᴴ) x y) := by
       have h := congrFun (congrFun (by
         rw [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose] :
@@ -1336,7 +1286,7 @@ private theorem basis_comap_overlap_le {ι : Type*} [Fintype ι] [DecidableEq ι
         ∑ a ∈ Finset.univ.erase x, (POVM.basis.comap U hU).effect a :=
       (eq_sub_of_add_eq (Finset.sum_erase_add _ _ (Finset.mem_univ x))).symm
     rw [hsub]
-    exact posSemidef_sum _ _ fun a _ => (POVM.basis.comap U hU).posSemidef a
+    exact Matrix.posSemidef_sum _ fun a _ => (POVM.basis.comap U hU).posSemidef a
   have h1 : (‖(U * Vᴴ) x y‖ ^ 2 : ℝ) • (POVM.basis.comap U hU).effect x ≤
       (‖(U * Vᴴ) x y‖ ^ 2 : ℝ) • (1 : Matrix ι ι ℂ) := by
     rw [Matrix.le_iff, ← smul_sub]
@@ -1406,20 +1356,6 @@ theorem maassenUffink_ccyz_sup {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonem
     Finset.le_sup' (f := fun p : ι × ι => ‖(U * Vᴴ) (Prod.fst p) (Prod.snd p)‖)
       (Finset.mem_univ (x, y))
 
-private theorem sqrtEffect_conj_pureState {A ι : Type*} [Fintype A] [Fintype ι] [DecidableEq ι]
-    (M : POVM A ι) (x : A) (ψ : EuclideanSpace ℂ ι) :
-    M.sqrtEffect x * pureState ψ * M.sqrtEffect x =
-      pureState (WithLp.toLp 2 ((M.sqrtEffect x).mulVec ψ.ofLp)) := by
-  ext i j
-  simp only [pureState_apply, Matrix.mul_apply, Matrix.mulVec, dotProduct,
-    star_sum, Finset.sum_mul, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun l _ => Finset.sum_congr rfl fun k _ => ?_
-  have hconj : M.sqrtEffect x l j = star (M.sqrtEffect x j l) := by
-    have h := congrFun (congrFun (M.conjTranspose_sqrtEffect x) l) j
-    simpa only [Matrix.conjTranspose_apply] using h.symm
-  rw [hconj, star_mul']
-  ring
-
 /-- General-POVM pure-state entropic uncertainty relation (valid for arbitrary higher-rank POVMs)
 [ColesColbeckYuZwolak2012]: `-log₂ c ≤ H(M(|ψ⟩⟨ψ|)) + H(N(|ψ⟩⟨ψ|))`. -/
 theorem entropicUncertainty_general_povm_pure {A B ι : Type*}
@@ -1437,42 +1373,27 @@ theorem entropicUncertainty_general_povm_pure {A B ι : Type*}
   have hsum : ∑ x : A, M.densityProb (pureState ψ) x * c = c := by
     rw [← Finset.sum_mul, M.sum_densityProb, hdm.trace_eq_one, Complex.one_re, one_mul]
   have hS0 : vonNeumannEntropy (pureState ψ) = 0 := vonNeumannEntropy_pureState hψ
+  have hsq : ∀ x : A,
+      M.sqrtEffect x * pureState ψ * M.sqrtEffect x =
+        pureState (WithLp.toLp 2 ((M.sqrtEffect x).mulVec ψ.ofLp)) := fun x => by
+    simpa only [M.conjTranspose_sqrtEffect x] using
+      mul_pureState_mul_conjTranspose (M.sqrtEffect x) ψ
   have hB : vonNeumannEntropy (M.postMeasurementState (pureState ψ)) =
       Cslib.Probability.PMF.entropy (M.measureDensity (pureState ψ) hdm) := by
     unfold POVM.postMeasurementState
     rw [vonNeumannEntropy_blockDiagonal _ fun x => by
-      rw [sqrtEffect_conj_pureState]
+      rw [hsq]
       exact (posSemidef_pureState _).isHermitian]
     rw [entropy_measureDensity_eq, Finset.sum_div]
     refine Finset.sum_congr rfl fun x _ => ?_
-    rw [sqrtEffect_conj_pureState, vonNeumannEntropy_pureState_general]
+    rw [hsq, vonNeumannEntropy_pureState_general]
     congr 2
     have htr : ((‖WithLp.toLp 2 ((M.sqrtEffect x).mulVec ψ.ofLp)‖ ^ 2 : ℝ) : ℂ) =
         (M.effect x * pureState ψ).trace := by
-      rw [← trace_pureState, ← sqrtEffect_conj_pureState, Matrix.trace_mul_cycle,
-        M.sqrtEffect_mul_self x]
+      rw [← trace_pureState, ← hsq, Matrix.trace_mul_cycle, M.sqrtEffect_mul_self x]
     exact (congrArg Complex.re htr).trans rfl
   rw [hsum, hS0, add_zero, hB] at h
   exact h
-
-private theorem spectral_decomp_pureState {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {ρ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) :
-    ρ = ∑ i : ι, (hρ.eigenvalues i : ℂ) • pureState (hρ.eigenvectorBasis i) := by
-  conv_lhs => rw [hρ.spectral_theorem]
-  ext a b
-  rw [Matrix.sum_apply]
-  simp only [Unitary.conjStarAlgAut_apply, Matrix.mul_apply, Matrix.diagonal_apply,
-    Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, Matrix.smul_apply, pureState_apply,
-    smul_eq_mul, Function.comp_apply]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.sum_eq_single i]
-  · simp only [ite_true, hρ.eigenvectorUnitary_apply]
-    rw [mul_assoc, mul_left_comm]
-    congr 1
-  · intro k _ hk
-    simp only [hk, ite_false, mul_zero]
-  · intro hi
-    exact absurd (Finset.mem_univ i) hi
 
 private theorem entropy_measureDensity_spectral_le {A ι : Type*} [Fintype A] [Fintype ι]
     [DecidableEq ι] (M : POVM A ι) {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
@@ -1487,11 +1408,11 @@ private theorem entropy_measureDensity_spectral_le {A ι : Type*} [Fintype A] [F
   let u : ι → EuclideanSpace ℂ ι := fun i => hH.eigenvectorBasis i
   have hw_nn : ∀ i ∈ (Finset.univ : Finset ι), 0 ≤ w i := fun i _ =>
     hρ.posSemidef.eigenvalues_nonneg i
-  have hw_sum : ∑ i ∈ (Finset.univ : Finset ι), w i = 1 := sum_eigenvalues_eq_one hρ
+  have hw_sum : ∑ i ∈ (Finset.univ : Finset ι), w i = 1 := eigenvalues_sum_of_density hρ
   have hdp_eq : ∀ a : A, M.densityProb ρ a = ∑ i : ι, w i * M.densityProb (pureState (u i)) a := by
     intro a
     unfold POVM.densityProb
-    conv_lhs => rw [spectral_decomp_pureState hH]
+    conv_lhs => rw [hermitian_eq_sum_pureState hH]
     rw [Matrix.mul_sum, Matrix.trace_sum, Complex.re_sum]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [Matrix.mul_smul, Matrix.trace_smul, smul_eq_mul, Complex.mul_re, Complex.ofReal_re,
@@ -1536,7 +1457,7 @@ theorem entropicUncertainty_general_povm {A B ι : Type*}
   let hH := hρ.posSemidef.isHermitian
   let w : ι → ℝ := hH.eigenvalues
   let u : ι → EuclideanSpace ℂ ι := fun i => hH.eigenvectorBasis i
-  have hw_sum : ∑ i : ι, w i = 1 := sum_eigenvalues_eq_one hρ
+  have hw_sum : ∑ i : ι, w i = 1 := eigenvalues_sum_of_density hρ
   have hM := entropy_measureDensity_spectral_le M hρ
   have hN := entropy_measureDensity_spectral_le N hρ
   calc -Real.logb 2 c

@@ -122,12 +122,12 @@ theorem hadamardTransform_ket [DecidableEq ι] [DecidableEq R] (e : ι ≃ (K �
 
 /-- The `n`-qubit Hadamard matrix `H^{⊗n}` with entries `(H^{⊗n})_{x, z} = 2^{-n/2} (-1)^{x · z}`.
 -/
-@[expose] noncomputable def hadamardN (n : ℕ) : Matrix (BitString n) (BitString n) ℂ :=
+noncomputable def hadamardN (n : ℕ) : Matrix (BitString n) (BitString n) ℂ :=
   fun x z => (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (x ⬝ᵥ z) : ℂ)
 
 /-- Entrywise evaluation of `hadamardN n`. -/
 theorem hadamardN_apply (n : ℕ) (x z : BitString n) :
-    hadamardN n x z = (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (x ⬝ᵥ z) : ℂ) :=
+    hadamardN n x z = (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (x ⬝ᵥ z) : ℂ) := by
   rfl
 
 /-- `hadamardN n` is Hermitian. -/
