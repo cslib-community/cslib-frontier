@@ -254,29 +254,6 @@ private theorem image_toW_card_le_eight_nMax {c U n_max : ℕ} (hth : kickThresh
     Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
   exact Finset.card_image_le.trans (by omega)
 
-private theorem evalSingleSeed_eq_evalSalted {c U n_max : ℕ} (j : Fin 32)
-    (θ : KickSeedPrefix c U n_max 32) {s : ℕ} (hs : s < 2 ^ SuccinctWhp.bCharWhp n_max)
-    {w : ℕ} (hw : w < 2 ^ SuccinctWhp.w0Whp U) (b : ℕ) :
-    evalSingleSeed c U n_max j θ s w b =
-      (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-        (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-        (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
-        (⟨s, hs⟩, ⟨w, hw⟩)).val &&& (2 ^ b - 1) := by
-  unfold evalSingleSeed
-  change (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
-      (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩,
-       ⟨w % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).val &&&
-      (2 ^ b - 1) = _
-  have hs_eq : (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max,
-      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨s, hs⟩ :=
-    Fin.ext (Nat.mod_eq_of_lt hs)
-  have hw_eq : (⟨w % 2 ^ SuccinctWhp.w0Whp U,
-      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) = ⟨w, hw⟩ :=
-    Fin.ext (Nat.mod_eq_of_lt hw)
-  rw [hs_eq, hw_eq]
-
 private theorem kickFullSaltHash_update_evalSalted {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (j : Fin 32) (θ₀ : KickSeedPrefix c U n_max 32) (sd : SingleKickSeed c U n_max)
     (s : Fin (sMaxKick c n_max)) (u : Fin U) :

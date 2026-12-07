@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 
 /-!
@@ -29,6 +30,8 @@ entries of an `encList`-encoded word in one pass (`frameCountT_run_encList`), co
 
 * `Turing.MultiTapeTM.ComputableInO.listLengthUnary`: linear time and charged space for
   `List.length` from `encList enc` to `encUnary`.
+* `Turing.MultiTapeTM.ComputableInO.listLengthBin`: linear time and charged space for
+  `List.length` from `encList enc` to `encNat`.
 -/
 
 public section
@@ -71,5 +74,14 @@ theorem listLengthUnary {α : Type} (enc : α ↪ List Bool) :
       (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
   (ComputableInDegree.of_transducer frameCountT fun l =>
     (frameCountT_run_encList enc l).symm).inO_one
+
+/-- Computing `List.length` in binary (`encNat`) runs in linear time and space `O(|encList enc l|)`,
+composing `listLengthUnary` with `unaryToNat`. -/
+theorem listLengthBin {α : Type} (enc : α ↪ List Bool) :
+    ComputableInO (List.length (α := α)) (encList enc) encNat
+      (fun l => (encList enc l).length) (fun l => (encList enc l).length) :=
+  (unaryToNat.comp (listLengthUnary enc)).mono 2
+    (fun l => by have := length_le_length_encList enc l; omega)
+    (fun l => by have := length_le_length_encList enc l; omega)
 
 end Turing.MultiTapeTM.ComputableInO
