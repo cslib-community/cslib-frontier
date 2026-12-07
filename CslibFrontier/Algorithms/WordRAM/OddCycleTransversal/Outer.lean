@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressSpec
 import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Cost
-import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -44,12 +43,13 @@ private theorem memoryCost_buildWProg_le (d : ℕ × ℕ) (s : Memory.State) :
     memoryCost (buildWProg d) s ≤ 5 * (d.1 + 1) := by
   rcases d with ⟨n, m⟩
   unfold buildWProg
-  prog_cost
-  grw [memoryCost_copyRange_le,
-    memoryCost_iterate_le_of buildWListStep 2 n (fun _ _ => by
-      unfold buildWListStep
-      prog_cost)]
-  omega
+  have hstep : ∀ vL t, memoryCost (buildWListStep (n, vL)) t ≤ 2 := fun _ _ => by
+    unfold buildWListStep
+    exact memoryCost_read_bind_le fun _ _ => memoryCost_ite_le le_rfl (Nat.zero_le _)
+  exact (memoryCost_bind_le (memoryCost_copyRange_le ((sepBase n, wBase n), n) s) fun _ t₁ =>
+    memoryCost_bind_le (memoryCost_write _ _ t₁).le fun _ t₂ =>
+      memoryCost_bind_le (memoryCost_iterate_le_of buildWListStep 2 n hstep n (0, 0) t₂)
+        fun _ t₃ => (memoryCost_pure _ t₃).le).trans (by omega)
 
 private theorem iterate_fst_inv_cost {δ β : Type} (body : δ × (ℕ × β) → Memory.Prog (ℕ × β))
     (c : ℕ) (d : δ) (n : ℕ) (b₀ : β) (Inv : ℕ → β → Memory.State → Prop)
@@ -204,7 +204,10 @@ theorem octProg_spec_and_cost {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
         obtain ⟨hcp_low, hcp_le, hcp_sound, hcp_comp⟩ :=
           compressProg_spec (k := k) (m := m + 1) hG_tW hW hcol01_tW hcW_prop
         dsimp only [LoopInv]
-        refine ⟨by prog_cost; rw [hpowL] at hcp; nlinarith [hp1_4, hpow3], rfl,
+        refine ⟨by
+          rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
+          rw [hpowL] at hcp
+          nlinarith [hp1_4, hpow3], rfl,
           hG_tW.congr hcp_low, hcp_le, hcp_sound,
           fun hok0 ⟨T, hToct, hTk⟩ => ?_⟩
         have h1 := hcp_comp ⟨T, hToct.anti (prefixGraph_le G (m + 1)), hTk⟩
@@ -230,11 +233,15 @@ theorem octProg_spec_and_cost {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel 
       clientState_bind, clientState_bind, clientState_bind, clientState_pure]
   have htotal_cost : memoryCost (octProg ()) s₀ ≤ 680 * 3 ^ k * (n + 1) ^ 5 := by
     unfold octProg
-    prog_cost [clientResult_read,
-      show ∀ a, (Memory.spec 0).clientState s₀ (Memory.read a) = s₀ from fun _ => rfl,
-      hs₀_1, hs₀_2]
-    grw [memoryCost_fillConstProg_le, memoryCost_fillConstProg_le, hiter_cost]
+    rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hs₀_1,
+      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hs₀_2,
+      memoryCost_bind', memoryCost_alloc, memoryCost_bind', memoryCost_bind',
+      memoryCost_bind', memoryCost_pure, Nat.add_zero]
+    have h1 := memoryCost_fillConstProg_le (sepBase n) 0 n s_al
+    have h2 := memoryCost_fillConstProg_le (colBase n) 0 n s_sep
     have := octProg_cost_arith n k
+    change 1 + (1 + ((octScratch n + 1) + (memoryCost _ s_al +
+      (memoryCost _ s_sep + memoryCost _ s_col)))) ≤ _
     omega
   rw [hres_eq, ht_eq]
   refine ⟨htotal_cost, hal_end_le, ⟨fun h1 => ?_, fun hex => by_contra fun hne =>

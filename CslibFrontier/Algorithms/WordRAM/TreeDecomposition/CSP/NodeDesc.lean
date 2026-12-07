@@ -206,33 +206,27 @@ theorem tableFillProg_spec {α : Type} {w : ℕ} (step : α × ℕ → Memory.Pr
     PreservesBelow tblPtr s s₁ ∧
     HoldsIn tblPtr targetTbl s₁ ∧
     memoryCost prog s ≤ tblLen * stepCost := by
-  obtain ⟨-, hloop⟩ := Memory.FramedTriple.iterate (w := w) (s := s)
-    (S := Set.Ico tblPtr (tblPtr + tblLen)) (body := step) (safe := fun _ _ _ => True)
-    (d := a) (n := tblLen) (a₀ := 0) (c := stepCost)
-    (Q := fun _ t => t.frontier = s.frontier ∧ HoldsIn tblPtr targetTbl t)
-    (fun k c t => c = k ∧ Inv t ∧ t.frontier = s.frontier ∧ HoldsIn tblPtr (targetTbl.take k) t)
-    ⟨rfl, hinv, rfl, by rw [List.take_zero]; exact HoldsIn.nil (by omega)⟩
-    (fun k hk c t ⟨hc, hI, hfr, hh⟩ hmod => ⟨trivial, by
-      subst c
-      have hm : tblLen - (tblLen - (k + 1) + 1) = k := by omega
-      have hp : PreservesBelow tblPtr s t :=
-        ⟨by omega, hmod.1, fun x hx => hmod.2 x (by omega) (by region_omega)⟩
-      obtain ⟨hv, hst, hres, hI₁, hcost⟩ :=
-        hstep (tblLen - (k + 1)) t (by omega) hI hfr hp (by rwa [hm])
-      simp only [hm] at hv hst hres hI₁ hcost
-      have hk' : k < targetTbl.length := htarget_len ▸ hk
-      have htake_len : (targetTbl.take k).length = k := List.length_take_of_le (by omega)
-      have hh₁ := holdsIn_append_one (v := targetTbl[k]'hk') hh (by rw [htake_len, hfr]; omega)
-      rw [htake_len, ← List.take_succ_eq_append_getElem hk'] at hh₁
-      exact framedTriple_iff_realization.mpr ⟨hv, hcost,
-        hst ▸ (Memory.Modifies.write t (tblPtr + k) _).mono (by region_omega),
-        hres, hst ▸ hI₁, hst ▸ hfr, hst ▸ hh₁⟩⟩)
-    fun _ t ⟨_, _, hfr, hh⟩ _ => ⟨hfr, by rwa [List.take_of_length_le htarget_len.le] at hh⟩
-  obtain ⟨hv, hc, hm, hfr, hh⟩ := framedTriple_iff_realization.mp
-    (Memory.FramedTriple.call (c₂ := 0) hloop subset_rfl
-      fun _ _ h _ => Memory.FramedTriple.pure (a := ())
-        (Q := fun _ t => t.frontier = s.frontier ∧ HoldsIn tblPtr targetTbl t) h)
-  exact ⟨hv, hfr, ⟨by omega, hm.1, fun x hx => hm.2 x (by omega) (by region_omega)⟩, hh,
-    (hc.trans (Nat.add_zero _).le).trans_eq (Nat.mul_comm _ _)⟩
+  have hloop := iterate_spec step (fun _ _ _ => True) w a stepCost tblLen
+    (fun k c t => k = c ∧ Inv t ∧ t.frontier = s.frontier ∧ PreservesBelow tblPtr s t ∧
+      HoldsIn tblPtr (targetTbl.take k) t) (fun _ => True) ?_ 0 s
+    ⟨rfl, hinv, rfl, PreservesBelow.refl (by omega),
+      by rw [List.take_zero]; exact HoldsIn.nil (by omega)⟩
+  · obtain ⟨-, hv, hc, -, -, -, -, hfr, hp, hh⟩ := hloop
+    rw [List.take_of_length_le htarget_len.le] at hh
+    refine ⟨validHistory_bind_step hv (validHistory_pure w _ ()), ?_⟩
+    rw [StateTransitionSpec.clientState_bind, memoryCost_bind', memoryCost_pure, Nat.add_zero]
+    exact ⟨hfr, hp, hh, hc.trans_eq (Nat.mul_comm _ _)⟩
+  rintro k hk _ t ⟨rfl, hI, hfr, hp, hh⟩
+  have hm : tblLen - (tblLen - (k + 1) + 1) = k := by omega
+  obtain ⟨hv, hst, hres, hI₁, hc⟩ := hstep (tblLen - (k + 1)) t (by omega) hI hfr hp (by rwa [hm])
+  simp only [hm] at hv hst hres hI₁ hc
+  have hk' : k < targetTbl.length := htarget_len ▸ hk
+  have htake_len : (targetTbl.take k).length = k := List.length_take_of_le (by omega)
+  have hh₁ := holdsIn_append_one (v := targetTbl[k]'hk') hh (by rw [htake_len, hfr]; omega)
+  rw [htake_len, ← List.take_succ_eq_append_getElem hk'] at hh₁
+  refine ⟨trivial, hv, hc, ?_⟩
+  rw [hst, hres]
+  exact ⟨rfl, fun _ h => absurd trivial h, rfl, hI₁, hfr,
+    hp.trans (preservesBelow_write (Nat.le_add_right _ _) (by omega)), hh₁⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition
