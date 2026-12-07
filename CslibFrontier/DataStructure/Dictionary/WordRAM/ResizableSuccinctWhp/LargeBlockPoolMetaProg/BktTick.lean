@@ -2051,7 +2051,8 @@ private theorem bktTickOne_prom_q_lt {w b t : ℕ} {L : BlockPoolLayout} {bp : B
     · rw [not_not.mp hc0] at hcK
       omega
 
-/-- Compiled metadata program for `BlockPoolState.bktTickOne` (`0` physical swaps). -/
+/-- Compiled metadata program for `BlockPoolState.bktTickOne`, returning the encoded optional
+physical-swap descriptor (`encOptSwap`). -/
 def bktTickOneMetaProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, b) => do
     maybeStartBktJobProg (L, b)
