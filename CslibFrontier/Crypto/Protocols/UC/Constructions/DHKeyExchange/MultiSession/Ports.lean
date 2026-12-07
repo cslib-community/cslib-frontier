@@ -9,13 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Certified word ports and association-table codecs for multi-session DHKE
@@ -29,11 +23,9 @@ and joint simulator (`dhMultiSim`) defined in
 
 * `Cslib.Crypto.Protocols.UC.encSubSessionInput`,
   `Cslib.Crypto.Protocols.UC.encSubSessionBackdoor`,
-  `Cslib.Crypto.Protocols.UC.subSessionInputPort`,
-  `Cslib.Crypto.Protocols.UC.subSessionBackdoorPort`: reusable `enc_structure` codecs and `WordPort`
+  `Cslib.Crypto.Protocols.UC.subSessionBackdoorPort`: `enc_structure` codecs and `WordPort`
   wrappers for multi-session party and backdoor requests.
-* `Cslib.Crypto.Protocols.UC.keGroupMultiInputPort`,
-  `Cslib.Crypto.Protocols.UC.keGroupMultiPartyPort`,
+* `Cslib.Crypto.Protocols.UC.keGroupMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiPartyPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiBackdoorPort`,
   `Cslib.Crypto.Protocols.UC.duplexMultiNetPort`,
@@ -49,16 +41,13 @@ and joint simulator (`dhMultiSim`) defined in
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_encList_assocSet_le`: tight additive encoded-length growth
+* `Cslib.Crypto.Protocols.UC.length_encList_assocSet_le`: additive encoded-length growth
   bound for `assocSet` updates on `List (SID × V)`.
 * `Cslib.Crypto.Protocols.UC.computable_assocGet`,
   `Cslib.Crypto.Protocols.UC.computable_assocSet`,
   `Cslib.Crypto.Protocols.UC.computable_routedNetSID`,
   `Cslib.Crypto.Protocols.UC.computable_routedNetToSingle`: polynomial-time certificates for
   association-table lookup/update and multi-session query routing.
-* `Cslib.Crypto.Protocols.UC.length_send_le_of_decode_dhMultiRealNetPort`,
-  `Cslib.Crypto.Protocols.UC.computable_dhMultiPartyIndex`: reply/request length and party-index
-  bounds required by UC strict-PPT wrappers.
 -/
 
 public section
@@ -82,8 +71,7 @@ enc_structure encSubSessionBackdoor (SID : Type) (BackQ : Type)
     SubSessionBackdoor SID BackQ where
   ssid : encSID, query : encBackQ
 
-/-- Total decoder for `encSubSessionInput`. -/
-def subSessionInputDecoder {SID SubIn : Type} {encSID : SID ↪ List Bool}
+private def subSessionInputDecoder {SID SubIn : Type} {encSID : SID ↪ List Bool}
     {encIn : SubIn ↪ List Bool} (sidDecoder : Decoder encSID) (inDecoder : Decoder encIn) :
     Decoder (encSubSessionInput SID SubIn encSID encIn) :=
   (Decoder.pair sidDecoder inDecoder).map
@@ -91,8 +79,7 @@ def subSessionInputDecoder {SID SubIn : Type} {encSID : SID ↪ List Bool}
     (fun req => (req.ssid, req.input))
     (fun _ => rfl) (fun _ => rfl)
 
-/-- Total decoder for `encSubSessionBackdoor`. -/
-def subSessionBackdoorDecoder {SID BackQ : Type} {encSID : SID ↪ List Bool}
+private def subSessionBackdoorDecoder {SID BackQ : Type} {encSID : SID ↪ List Bool}
     {encBackQ : BackQ ↪ List Bool} (sidDecoder : Decoder encSID)
     (backDecoder : Decoder encBackQ) :
     Decoder (encSubSessionBackdoor SID BackQ encSID encBackQ) :=
@@ -101,9 +88,7 @@ def subSessionBackdoorDecoder {SID BackQ : Type} {encSID : SID ↪ List Bool}
     (fun req => (req.ssid, req.query))
     (fun _ => rfl) (fun _ => rfl)
 
-/-- Wrap a single-session input port `port : WordPort SubIn Out` with session identifiers
-`SID` using `encSubSessionInput`. -/
-def subSessionInputPort {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
+private def subSessionInputPort {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (port : WordPort SubIn Out) :
     WordPort (SubSessionInput SID SubIn) Out where
   query := encSubSessionInput SID SubIn encSID port.query
@@ -121,50 +106,7 @@ def subSessionBackdoorPort {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
   reply := port.reply
   replyDecoder := port.replyDecoder
 
-@[simp] theorem subSessionInputPort_query {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort SubIn Out) :
-    (subSessionInputPort sidDecoder port).query =
-      encSubSessionInput SID SubIn encSID port.query := by
-  simp only [subSessionInputPort]
-
-@[simp] theorem subSessionInputPort_reply {SID SubIn Out : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort SubIn Out) :
-    (subSessionInputPort sidDecoder port).reply = port.reply := by
-  simp only [subSessionInputPort]
-
-@[simp] theorem subSessionBackdoorPort_reply {SID BackQ BackR : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (port : WordPort BackQ BackR) :
-    (subSessionBackdoorPort sidDecoder port).reply = port.reply := by
-  simp only [subSessionBackdoorPort]
-
 /-! ### Multi-session certified `WordPort`s -/
-
-private def multiAuthToOption : AuthInput → Option (List Bool)
-  | .recv => none
-  | .send w => some w
-
-private def optionToMultiAuth : Option (List Bool) → AuthInput
-  | none => .recv
-  | some w => .send w
-
-private def encMultiAuthInput : AuthInput ↪ List Bool where
-  toFun x := encSilentOption encBits (multiAuthToOption x)
-  inj' a b h := by
-    have h' := (encSilentOption encBits).injective h
-    cases a <;> cases b <;> simp_all [multiAuthToOption]
-
-private def multiAuthInputDecoder : Decoder encMultiAuthInput :=
-  (Decoder.option Decoder.bits).map optionToMultiAuth multiAuthToOption
-    (fun x => by cases x <;> rfl)
-    (fun o => by
-      cases o <;>
-        simp [encMultiAuthInput, optionToMultiAuth, multiAuthToOption])
-
-private def multiAuthInputPort : WordPort AuthInput (List Bool) where
-  query := encMultiAuthInput
-  queryDecoder := multiAuthInputDecoder
-  reply := encBits
-  replyDecoder := Decoder.bits
 
 /-- Certified per-session input `WordPort` for multi-session DHKE (`SubSessionInput SID
 KeGroupInput → F.Desc ⊕ List Bool`). -/
@@ -183,7 +125,7 @@ abbrev keGroupMultiPartyPort (F : DecodablePrimeOrderGroupFamily) (descDecoder :
 def duplexMultiPartyPort {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     WordPort (Fin 2 × SubSessionInput SID AuthInput) (Option (List Bool)) :=
-  WordPort.party (subSessionInputPort sidDecoder multiAuthInputPort)
+  WordPort.party (subSessionInputPort sidDecoder authInputPort)
 
 /-- Certified backdoor `WordPort` for multi-session `fauthDuplex`. -/
 def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
@@ -210,18 +152,10 @@ def duplexMultiBackdoorPort {SID : Type} {encSID : SID ↪ List Bool}
       encSubSessionInput SID KeGroupInput encSID (keGroupInputPort F descDecoder).query := by
   simp only [keGroupMultiInputPort, subSessionInputPort]
 
-@[simp] theorem keGroupMultiInputPort_reply (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) :
-    (keGroupMultiInputPort F descDecoder sidDecoder).reply =
-      (keGroupInputPort F descDecoder).reply := by
-  simp only [keGroupMultiInputPort, subSessionInputPort]
-
 @[simp] theorem duplexMultiPartyPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
     (duplexMultiPartyPort sidDecoder).reply = duplexPartyPort.reply := by
-  ext r; simp [duplexMultiPartyPort, WordPort.party, subSessionInputPort, multiAuthInputPort,
-    duplexPartyPort_reply]
+  ext r; simp [duplexMultiPartyPort, WordPort.party, subSessionInputPort, duplexPartyPort_reply]
 
 @[simp] theorem duplexMultiBackdoorPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) :
@@ -328,7 +262,7 @@ theorem dhMultiIdealNetPort_reply_inr (F : DecodablePrimeOrderGroupFamily)
 /-! ### Binary state codec for `dhMultiSim` -/
 
 /-- Binary encoding of the multi-session simulator state table `List (SID × DhSimState)`. -/
-@[expose] def encDhMultiSimState {SID : Type} (encSID : SID ↪ List Bool) :
+abbrev encDhMultiSimState {SID : Type} (encSID : SID ↪ List Bool) :
     List (SID × DhSimState) ↪ List Bool :=
   encList (encProd encSID encDhSimState)
 
@@ -368,13 +302,8 @@ theorem duplexMultiNetPort_reply {SID : Type} {encSID : SID ↪ List Bool}
     (duplexMultiNetPort sidDecoder).reply r = duplexNetPort.reply r := by
   cases r <;>
     simp [duplexMultiNetPort, WordPort.sum, duplexMultiPartyPort, WordPort.party,
-      subSessionInputPort, multiAuthInputPort, duplexNetPort, duplexPartyPort_reply,
+      subSessionInputPort, duplexNetPort, duplexPartyPort_reply,
       duplexMultiBackdoorPort, subSessionBackdoorPort, duplexBackdoorPort_reply]
-
-theorem duplexMultiNetPort_reply_eq {SID : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) :
-    (duplexMultiNetPort sidDecoder).reply = duplexNetPort.reply :=
-  DFunLike.ext _ _ (duplexMultiNetPort_reply sidDecoder)
 
 /-- Both `(encSID (routedNetSID a)).length` and any `AuthInput.send` payload length are bounded
 by `(dhMultiRealNetPort ...).query (.inr (.inr a))`. -/
@@ -403,11 +332,11 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
     · cases inp with
       | recv => simp [routedNetToSingle]
       | send w =>
-        have hauth : (encMultiAuthInput (.send w)).length = w.length + 1 := by
-          simp [encMultiAuthInput, multiAuthToOption]
+        have hauth : (authInputPort.query (.send w)).length = w.length + 1 := by
+          rw [authInputPort_query]; exact length_encAuthInput_send w
         simp only [routedNetToSingle, WordPort.sum, encSum_inl, duplexMultiPartyPort,
           WordPort.party, subSessionInputPort, encSubSessionInput_apply, encSubSessionInputFields,
-          multiAuthInputPort, length_encProd, List.length_cons, hauth]
+          length_encProd, List.length_cons, hauth]
         omega
     · simp [routedNetToSingle]
   have hwrap : ((duplexMultiNetPort sidDecoder).query a).length ≤
@@ -418,16 +347,6 @@ theorem length_routed_send_and_sid_le (F : DecodablePrimeOrderGroupFamily)
 
 /-! ### Length and polynomial-time helpers for `assocGet`, `assocSet`, and routing -/
 
-private theorem length_encList_filter_le {α : Type} (enc : α ↪ List Bool)
-    (pred : α → Bool) (xs : List α) :
-    (encList enc (xs.filter pred)).length ≤ (encList enc xs).length := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    cases hp : pred x <;>
-      simp [hp, length_encList] at ih ⊢ <;>
-      omega
-
 private theorem length_encList_filter_add_le {α : Type} (enc : α ↪ List Bool)
     (pred : α → Bool) {xs : List α} {x : α} (hx : x ∈ xs) (hp : pred x = false) :
     (encList enc (xs.filter pred)).length + (2 * (enc x).length + 1) ≤
@@ -436,7 +355,7 @@ private theorem length_encList_filter_add_le {α : Type} (enc : α ↪ List Bool
   | nil => simp at hx
   | cons y ys ih =>
     rcases List.mem_cons.mp hx with rfl | hys
-    · have hf := length_encList_filter_le enc pred ys
+    · have hf := length_encList_sublist enc (List.filter_sublist (l := ys) (p := pred))
       simp [hp, length_encList] at hf ⊢
       omega
     · have ih' := ih hys
@@ -446,12 +365,12 @@ private theorem length_encList_filter_add_le {α : Type} (enc : α ↪ List Bool
 
 /-- Canonical association-list bitstring encoding `List (SID × V)` for multi-session state
 tables. -/
-@[expose, reducible] def encAssocList {SID V : Type}
+abbrev encAssocList {SID V : Type}
     (encSID : SID ↪ List Bool) (encV : V ↪ List Bool) :
     List (SID × V) ↪ List Bool :=
   encList (encProd encSID encV)
 
-/-- Tight additive growth bound on `encAssocList encSID encV (assocSet tbl sid v')`:
+/-- Additive growth bound on `encAssocList encSID encV (assocSet tbl sid v')`:
 * if `sid` is absent (`assocGet tbl sid = none`) and `(encV v').length ≤ (encV v₀).length + Δ`,
   growth is at most `4 * (encSID sid).length + 2 * (encV v₀).length + 2 * Δ + 3`;
 * if `sid` is already present with `v` (`assocGet tbl sid = some v`) and
@@ -469,8 +388,8 @@ theorem length_encList_assocSet_le {SID V : Type} [DecidableEq SID]
   | none =>
     have hg : assocGet tbl sid = none := by simp [assocGet, hfind]
     have hΔ := hnone hg
-    have hf := length_encList_filter_le (encProd encSID encV)
-      (fun p => !decide (p.1 = sid)) tbl
+    have hf := length_encList_sublist (encProd encSID encV)
+      (List.filter_sublist (l := tbl) (p := fun p => !decide (p.1 = sid)))
     simp only [encAssocList, assocSet, length_encList, List.map_cons, List.sum_cons,
       length_encProd] at hf ⊢
     omega
@@ -533,7 +452,7 @@ theorem computable_routedNetSID {SID : Type} {encSID : SID ↪ List Bool}
     change ComputableInPolyTime
       (fun q : Fin 2 × SubSessionInput SID AuthInput => q.2.ssid)
       (encProd (encFinEnum (Fin 2))
-        (encSubSessionInput SID AuthInput encSID encMultiAuthInput)) encSID
+        (encSubSessionInput SID AuthInput encSID authInputPort.query)) encSID
     fun_prop
   have hR : ComputableInPolyTime (fun q : SubSessionBackdoor SID DuplexBackdoor => q.ssid)
       pB encSID := by
@@ -551,44 +470,17 @@ theorem computable_routedNetToSingle {SID : Type} {encSID : SID ↪ List Bool}
       (duplexMultiNetPort sidDecoder).query duplexNetPort.query := by
   let pP := (duplexMultiPartyPort sidDecoder).query
   let pB := (duplexMultiBackdoorPort sidDecoder).query
-  have hLraw : ComputableInPolyTime
-      (fun q : Fin 2 × SubSessionInput SID AuthInput => (q.1, multiAuthToOption q.2.input))
-      pP (encProd (encFinEnum (Fin 2)) (encSilentOption encBits)) := by
-    have hin : ComputableInPolyTime multiAuthToOption encMultiAuthInput
-        (encSilentOption encBits) := by
-      have hc : ComputableInPolyTime
-          (fun x : AuthInput => (Decoder.option Decoder.bits).decode (encMultiAuthInput x))
-          encMultiAuthInput (encSilentOption encBits) :=
-        (Decoder.option Decoder.bits).computableInPolyTime.comp
-          (@ComputableInPolyTime.id' AuthInput encMultiAuthInput).encoding_comp
-      have heq :
-          (fun x : AuthInput => (Decoder.option Decoder.bits).decode (encMultiAuthInput x)) =
-            multiAuthToOption :=
-        funext fun x => (Decoder.option Decoder.bits).decode_enc (multiAuthToOption x)
-      rw [heq] at hc
-      exact hc
-    have hq1 : ComputableInPolyTime (fun q : Fin 2 × SubSessionInput SID AuthInput => q.1)
-        pP (encFinEnum (Fin 2)) := by
-      change ComputableInPolyTime (fun q : Fin 2 × SubSessionInput SID AuthInput => q.1)
-        (encProd (encFinEnum (Fin 2))
-          (encSubSessionInput SID AuthInput encSID encMultiAuthInput))
-        (encFinEnum (Fin 2))
-      fun_prop
-    have hq2 : ComputableInPolyTime
-        (fun q : Fin 2 × SubSessionInput SID AuthInput => q.2.input)
-        pP encMultiAuthInput := by
-      change ComputableInPolyTime
-        (fun q : Fin 2 × SubSessionInput SID AuthInput => q.2.input)
-        (encProd (encFinEnum (Fin 2))
-          (encSubSessionInput SID AuthInput encSID encMultiAuthInput))
-        encMultiAuthInput
-      fun_prop
-    exact hq1.prod (hin.comp hq2)
   have hL : ComputableInPolyTime
       (fun q : Fin 2 × SubSessionInput SID AuthInput => (q.1, q.2.input))
-      pP duplexPartyPort.query :=
-    hLraw.of_enc_eq fun q => by
-      cases q.2.input <;> simp [duplexPartyPort_query, multiAuthToOption]
+      pP duplexPartyPort.query := by
+    rw [duplexPartyPort_query_eq]
+    change ComputableInPolyTime
+      (fun q : Fin 2 × SubSessionInput SID AuthInput => (q.1, q.2.input))
+      (encProd (encFinEnum (Fin 2))
+        (encSubSessionInput SID AuthInput encSID authInputPort.query))
+      (encProd (encFinEnum (Fin 2)) encAuthInput)
+    rw [authInputPort_query]
+    fun_prop
   have hR : ComputableInPolyTime
       (fun q : SubSessionBackdoor SID DuplexBackdoor => q.query)
       pB duplexBackdoorPort.query := by
@@ -601,35 +493,5 @@ theorem computable_routedNetToSingle {SID : Type} {encSID : SID ↪ List Bool}
   exact (ComputableInPolyTime.sumElim
     ((ComputableInPolyTime.sumInl duplexPartyPort.query duplexBackdoorPort.query).comp hL)
     hR_sum).of_enc_eq fun q => by cases q <;> rfl
-
-/-- Every decoded `AuthInput.send` payload in `dhMultiRealNetPort` is at most the raw request word
-length. -/
-theorem length_send_le_of_decode_dhMultiRealNetPort (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (req : List Bool) (i : Fin 2) (sid : SID) (w : List Bool)
-    (hdec : (dhMultiRealNetPort F descDecoder sidDecoder).queryDecoder.decode req =
-      .inr (.inr (.inl (i, ⟨sid, .send w⟩)))) :
-    w.length ≤ req.length := by
-  dsimp only [dhMultiRealNetPort, dhMultiRawNetPort, duplexMultiNetPort, duplexMultiPartyPort,
-    WordPort.sum, WordPort.party, subSessionInputPort, subSessionInputDecoder, multiAuthInputPort,
-    multiAuthInputDecoder, Decoder.sum, Decoder.pair, Decoder.map, Decoder.option,
-    Decoder.bits] at hdec
-  split_ifs at hdec
-  all_goals first
-    | (cases hdec; done)
-    | (cases hdec
-       have h1 := length_dropDelimited_le req.tail.tail.tail
-       have h2 := length_dropDelimited_le (dropDelimited req.tail.tail.tail)
-       simp only [id_eq, List.length_tail] at h1 h2 ⊢
-       omega)
-
-/-- Polynomial-time party-index extraction for `keGroupMultiPartyPort`. -/
-theorem computable_dhMultiPartyIndex (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) :
-    ComputableInPolyTime
-      (fun w => ((keGroupMultiPartyPort F descDecoder sidDecoder).queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-  WordPort.computable_partyIndex (keGroupMultiInputPort F descDecoder sidDecoder)
 
 end Cslib.Crypto.Protocols.UC

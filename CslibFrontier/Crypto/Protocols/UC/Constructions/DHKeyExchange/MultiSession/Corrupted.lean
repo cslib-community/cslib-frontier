@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Defs
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 public import CslibFrontier.Crypto.Protocols.SSP.ParFinLazy
-import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -412,13 +410,144 @@ theorem runFrom_coin_eq {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁} {spec�
 theorem runFrom_query_bind {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
     {spec₂ : OracleSpec ι₂} {β : Type} (M : Machine spec₁ spec₂)
     {q : ι₂} (k : spec₂ q → ProbOracleComp spec₂ β) (s : M.State) :
-    M.runFrom (ProbOracleComp.query (spec := spec₂) q >>= k) s =
+    M.runFrom (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) k) s =
       (M.handle q).run s >>= fun r => M.runFrom (k r.1) r.2 := by
-  rw [Machine.runFrom_bind, Machine.runFrom_query]
+  erw [Machine.runFrom_bind, Machine.runFrom_query]
 
-/-- Two `parFinLazy`-backed composite machines with equivalent steps and discardable lazy reads
-induce identical return distributions. -/
-theorem eval_runFrom_parFinLazy_comp_discard_eq {SID ιE α β : Type} [DecidableEq SID]
+private theorem map_closeEval_parFinLazy_comp_pure {SID ιE α β : Type} [DecidableEq SID]
+    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
+    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E) (b : β)
+    (s0 : (SSP.parFinLazy fun _ : SID => M₀).State) (s1 : M₁.State) :
+    (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+      (M₁.runFrom (pure b) s1) s0)).map (fun ((b, _), _) => b) = PMF.pure b := by
+  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+
+private theorem map_closeEval_machine_pure {ιE β : Type} {E : ιE → Type}
+    (M₂ : Machine OracleSpec.empty E) (b : β) (s2 : M₂.State) :
+    (Machine.closeEval (M₂.runFrom (pure b) s2)).map Prod.fst = PMF.pure b := by
+  erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+
+private theorem map_closeEval_parFinLazy_comp_coin {SID ιE α β : Type} [DecidableEq SID]
+    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
+    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
+    (m : ℕ) (k : Fin (m + 1) → ProbOracleComp E β)
+    (s0 : (SSP.parFinLazy fun _ : SID => M₀).State) (s1 : M₁.State) :
+    (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+      (M₁.runFrom (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) k) s1) s0)).map
+        (fun ((b, _), _) => b) =
+      (ProbComp.unifFin m).eval.bind fun c =>
+        (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+          (M₁.runFrom (k c) s1) s0)).map (fun ((b, _), _) => b) := by
+  rw [runFrom_coin_eq M₁, Machine.runFrom_bind, Machine.runFrom_sample,
+    Machine.closeEval_bind, PMF.map_bind, Machine.closeEval_map, Machine.closeEval_sample,
+    PMF.bind_map]
+  rfl
+
+private theorem map_closeEval_machine_coin {ιE β : Type} {E : ιE → Type}
+    (M₂ : Machine OracleSpec.empty E) (m : ℕ) (k : Fin (m + 1) → ProbOracleComp E β)
+    (s2 : M₂.State) :
+    (Machine.closeEval (M₂.runFrom (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) k)
+      s2)).map Prod.fst =
+      (ProbComp.unifFin m).eval.bind fun c =>
+        (Machine.closeEval (M₂.runFrom (k c) s2)).map Prod.fst := by
+  rw [runFrom_coin_eq M₂, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind]
+
+private theorem eval_runFrom_parFinLazy_comp_induction {SID ιE α β S₂ : Type} [DecidableEq SID]
+    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
+    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
+    (evalR : (SSP.parFinLazy fun _ : SID => M₀).State → S₂ → ProbOracleComp E β → PMF β)
+    (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → S₂ → Prop)
+    (hpure : ∀ (s0 : (SSP.parFinLazy fun _ : SID => M₀).State) (s2 : S₂) (b : β),
+      evalR s0 s2 (pure b) = PMF.pure b)
+    (hcoin : ∀ (s0 : (SSP.parFinLazy fun _ : SID => M₀).State) (s2 : S₂) (m : ℕ)
+      (k : Fin (m + 1) → ProbOracleComp E β),
+      evalR s0 s2 (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) k) =
+        (ProbComp.unifFin m).eval.bind fun c => evalR s0 s2 (k c))
+    (hquery : ∀ (s0 : (SSP.parFinLazy fun _ : SID => M₀).State) (s1 : M₁.State) (s2 : S₂)
+      (q : ιE) (k : E q → ProbOracleComp E β), Inv s0 s1 s2 →
+      (∀ a s0' s1' s2', Inv s0' s1' s2' →
+        (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+          (M₁.runFrom (k a) s1') s0')).map (fun ((b, _), _) => b) = evalR s0' s2' (k a)) →
+      (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+        ((M₁.handle q).run s1 >>= fun r => M₁.runFrom (k r.1) r.2) s0)).map
+          (fun ((b, _), _) => b) =
+        evalR s0 s2 (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) k))
+    (cont : ProbOracleComp E β) (s0 : (SSP.parFinLazy fun _ : SID => M₀).State)
+    (s1 : M₁.State) (s2 : S₂) (hinv : Inv s0 s1 s2) :
+    (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+      (M₁.runFrom cont s1) s0)).map (fun ((b, _), _) => b) = evalR s0 s2 cont := by
+  induction cont using OracleComp.induction generalizing s0 s1 s2 with
+  | pure b => rw [map_closeEval_parFinLazy_comp_pure M₁, hpure]
+  | query_bind q k ih =>
+    rcases q with m | q
+    · rw [map_closeEval_parFinLazy_comp_coin M₁, hcoin]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ih c s0 s1 s2 hinv
+    · rw [runFrom_query_bind M₁]
+      exact hquery s0 s1 s2 q k hinv ih
+
+private theorem eval_runFrom_parFinLazy_comp_inv_core {SID ιE α β : Type} [DecidableEq SID]
+    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
+    (M₁ M₂ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
+    (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → M₂.State → Prop)
+    (hstep : ∀ s0 s1 s2, Inv s0 s1 s2 → ∀ q : ιE,
+      (∃ r s1' s2', (M₁.handle q).run s1 = pure (r, s1') ∧
+        (M₂.handle q).run s2 = pure (r, s2') ∧ Inv s0 s1' s2') ∨
+      (∃ (sid : SID) (f1 : α → E q × M₁.State) (f2 : α → E q × M₂.State),
+        (M₁.handle q).run s1 =
+          ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
+            (fun a => pure (f1 a)) ∧
+        (M₂.handle q).run s2 =
+          ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
+            (fun a => pure (f2 a)) ∧
+        ∀ y ∈ (Machine.closeEval
+            (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).support,
+          (f1 y.1).1 = (f2 y.1).1 ∧ Inv y.2 (f1 y.1).2 (f2 y.1).2) ∨
+      (∃ (read : M₀.State → α), (∀ st : M₀.State, M₀.handle () st = pure (read st, st)) ∧
+        ∃ (sid : SID) (r : E q) (s1' : M₁.State) (s2' : M₂.State),
+          (M₁.handle q).run s1 =
+            ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
+              (sid, ()) >>= (fun _ => pure (r, s1')) ∧
+          (M₂.handle q).run s2 = pure (r, s2') ∧ Inv s0 s1' s2'))
+    (cont : ProbOracleComp E β) (s0 : (SSP.parFinLazy fun _ : SID => M₀).State)
+    (s1 : M₁.State) (s2 : M₂.State) (hinv : Inv s0 s1 s2) :
+    (Machine.closeEval
+      ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
+        (fun ((b, _), _) => b) =
+    (Machine.closeEval
+      ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₂.runFrom cont s2) s0)).map
+        (fun ((b, _), _) => b) := by
+  refine eval_runFrom_parFinLazy_comp_induction M₁
+    (fun s0 s2 c => (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+      (M₂.runFrom c s2) s0)).map (fun ((b, _), _) => b))
+    Inv (fun s0 s2 b => map_closeEval_parFinLazy_comp_pure M₂ b s0 s2)
+    (fun s0 s2 m k => map_closeEval_parFinLazy_comp_coin M₂ m k s0 s2) ?_ cont s0 s1 s2 hinv
+  intro s0 s1 s2 q k hinv ih
+  rw [runFrom_query_bind M₂]
+  rcases hstep s0 s1 s2 hinv q with ⟨r, s1', s2', h1, h2, hinv'⟩ |
+      ⟨sid, f1, f2, h1, h2, hinv'⟩ | ⟨read, hdet, sid, r, s1', s2', h1, h2, hinv'⟩
+  · rw [h1, h2, pure_bind, pure_bind]; exact ih r s0 s1' s2' hinv'
+  · rw [h1, h2, bind_assoc, bind_assoc]; simp_rw [pure_bind]
+    erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query,
+      Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
+    obtain ⟨hr, hinv''⟩ := hinv' y hy
+    rw [hr]; exact ih (f2 y.1).1 y.2 (f1 y.1).2 (f2 y.1).2 hinv''
+  · rw [h1, h2, bind_assoc, pure_bind, pure_bind]
+    calc
+      (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+          (ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
+            (sid, ()) >>= fun _ => M₁.runFrom (k r) s1') s0)).map
+          (fun ((b, _), _) => b) =
+        ((Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+          (ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
+            (sid, ()) >>= fun _ => M₁.runFrom (k r) s1') s0)).map Prod.fst).map
+            Prod.fst := (PMF.map_comp _ _ _).symm
+      _ = ((Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
+          (M₁.runFrom (k r) s1') s0)).map Prod.fst).map Prod.fst :=
+        congrArg (PMF.map Prod.fst) (eval_runFrom_parFinLazy_discard_query read hdet sid _ s0)
+      _ = _ := by rw [PMF.map_comp]; exact ih r s0 s1' s2' hinv'
+
+private theorem eval_runFrom_parFinLazy_comp_discard_eq {SID ιE α β : Type} [DecidableEq SID]
     {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
     (read : M₀.State → α)
     (hdet : ∀ st : M₀.State, M₀.handle () st = pure (read st, st))
@@ -445,46 +574,16 @@ theorem eval_runFrom_parFinLazy_comp_discard_eq {SID ιE α β : Type} [Decidabl
     (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
         (fun ((b, _), _) => b) =
     (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₂.runFrom cont s2) s0)).map
-        (fun ((b, _), _) => b) := by
-  induction cont using OracleComp.induction generalizing s1 s2 s0 with
-  | pure b => simp [Machine.runFrom_pure]
-  | query_bind q k ih =>
-    rcases q with m | q
-    · rw [runFrom_coin_eq M₁, runFrom_coin_eq M₂, Machine.runFrom_bind, Machine.runFrom_bind,
-        Machine.runFrom_sample, Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind,
-        PMF.map_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, PMF.bind_map]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ih c s1 s2 hR s0
-    · change (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-          (M₁.runFrom (ProbOracleComp.query q >>= k) s1) s0)).map (fun ((b, _), _) => b) =
-        (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-          (M₂.runFrom (ProbOracleComp.query q >>= k) s2) s0)).map (fun ((b, _), _) => b)
-      rw [runFrom_query_bind M₁, runFrom_query_bind M₂]
-      rcases hsim q s1 s2 hR with
-          ⟨r, s1', s2', h1, h2, hR'⟩ | ⟨sid, f1, f2, h1, h2, hf⟩ | ⟨sid, r, s1', s2', h1, h2, hR'⟩
-      · rw [h1, h2, pure_bind, pure_bind]; exact ih r s1' s2' hR' s0
-      · rw [h1, h2, bind_assoc, bind_assoc]; simp_rw [pure_bind]
-        erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query,
-          Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun y _ => ?_
-        rw [(hf y.1).1]; exact ih (f2 y.1).1 (f1 y.1).2 (f2 y.1).2 (hf y.1).2 y.2
-      · rw [h1, h2, bind_assoc, pure_bind, pure_bind]
-        calc
-          (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-              (ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
-                (sid, ()) >>= fun _ => M₁.runFrom (k r) s1') s0)).map
-              (fun ((b, _), _) => b) =
-            ((Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-              (ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α))
-                (sid, ()) >>= fun _ => M₁.runFrom (k r) s1') s0)).map Prod.fst).map
-                Prod.fst := (PMF.map_comp _ _ _).symm
-          _ = ((Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-              (M₁.runFrom (k r) s1') s0)).map Prod.fst).map Prod.fst :=
-            congrArg (PMF.map Prod.fst) (eval_runFrom_parFinLazy_discard_query read hdet sid _ s0)
-          _ = _ := by rw [PMF.map_comp]; exact ih r s1' s2' hR' s0
+        (fun ((b, _), _) => b) :=
+  eval_runFrom_parFinLazy_comp_inv_core M₁ M₂ (fun _ => R)
+    (fun _ s1 s2 h q => by
+      rcases hsim q s1 s2 h with h1 | ⟨sid, f1, f2, ha, hb, hc⟩ | h3
+      · exact .inl h1
+      · exact .inr (.inl ⟨sid, f1, f2, ha, hb, fun y _ => hc y.1⟩)
+      · exact .inr (.inr ⟨read, hdet, h3⟩))
+    cont s0 s1 s2 hR
 
-/-- Two `parFinLazy`-backed composite machines related by a deterministic step invariant produce
-identical output distributions. -/
-theorem eval_runFrom_parFinLazy_comp_det_inv {SID ιE α β : Type} [DecidableEq SID]
+private theorem eval_runFrom_parFinLazy_comp_det_inv {SID ιE α β : Type} [DecidableEq SID]
     {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
     (M₁ M₂ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
     (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → M₂.State → Prop)
@@ -508,31 +607,13 @@ theorem eval_runFrom_parFinLazy_comp_det_inv {SID ιE α β : Type} [DecidableEq
         (fun ((b, _), _) => b) =
     (Machine.closeEval
       ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₂.runFrom cont s2) s0)).map
-        (fun ((b, _), _) => b) := by
-  induction cont using OracleComp.induction generalizing s0 s1 s2 with
-  | pure b =>
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-      Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-  | query_bind q k ih =>
-    rcases q with m | q
-    · rw [runFrom_coin_eq M₁, runFrom_coin_eq M₂, Machine.runFrom_bind, Machine.runFrom_bind,
-        Machine.runFrom_sample, Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind,
-        PMF.map_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map, PMF.bind_map]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ih c s0 s1 s2 hinv
-    · change (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-          (M₁.runFrom (ProbOracleComp.query q >>= k) s1) s0)).map (fun ((b, _), _) => b) =
-        (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-          (M₂.runFrom (ProbOracleComp.query q >>= k) s2) s0)).map (fun ((b, _), _) => b)
-      rw [runFrom_query_bind M₁, runFrom_query_bind M₂]
-      rcases hstep s0 s1 s2 hinv q with ⟨r, s1', s2', h1, h2, hinv'⟩ |
-          ⟨sid, f1, f2, h1, h2, hinv'⟩
-      · rw [h1, h2, pure_bind, pure_bind]; exact ih r s0 s1' s2' hinv'
-      · rw [h1, h2, bind_assoc, bind_assoc]; simp_rw [pure_bind]
-        erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query,
-          Machine.closeEval_bind, Machine.closeEval_bind, PMF.map_bind, PMF.map_bind]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun y hy => ?_
-        obtain ⟨hr, hinv''⟩ := hinv' y hy
-        rw [hr]; exact ih (f2 y.1).1 y.2 (f1 y.1).2 (f2 y.1).2 hinv''
+        (fun ((b, _), _) => b) :=
+  eval_runFrom_parFinLazy_comp_inv_core M₁ M₂ Inv
+    (fun s0 s1 s2 h q => by
+      rcases hstep s0 s1 s2 h q with h1 | h2
+      · exact .inl h1
+      · exact .inr (.inl h2))
+    cont s0 s1 s2 hinv
 
 @[reducible] private def dhMultiRealDuplexOut (κ : ℕ) (C : Finset (Fin 2)) {SID : Type}
     [DecidableEq SID]
@@ -852,7 +933,7 @@ theorem dhMultiIdealMachine_handle_inr_inl (F : DecodablePrimeOrderGroupFamily)
   rfl
 
 /-- Closed evaluation of a corrupted ideal functionality backdoor query. -/
-theorem closeEval_corruptRouter_ideal_inr {n : ℕ} (C : Finset (Fin n))
+private theorem closeEval_corruptRouter_ideal_inr {n : ℕ} (C : Finset (Fin n))
     {In Out BackQ BackR : Type} (F : IdealFunctionality n In Out BackQ BackR)
     (κ : ℕ) (q : BackQ) (s : F.State) :
     Machine.closeEval (((corruptRouter C (F.toProtocol κ C)).handle (.inr (.inr q))).run s) =
@@ -926,6 +1007,59 @@ theorem runWith_dhMultiCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     | nil => rfl
     | cons q2 qs2 => simp [step, ke', sess1, assocSet_assocSet_self]
 
+/-- Closed one-step status query against `fkeGroupMulti` under `corruptRouter C`. -/
+private theorem closeEval_corruptRouter_ideal_status (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (C : Finset (Fin 2))
+    (sid : SID) (ke : KeGroupMultiState F SID) :
+    let sessInit := assocSet ke.sessions sid ((assocGet ke.sessions sid).getD ke.emptySession)
+    Machine.closeEval
+        (((corruptRouter C ((fkeGroupMulti F gen SID).toProtocol κ C)).handle
+          (.inr (.inr (.inr ⟨sid, .status⟩)))).run ke) =
+      PMF.pure (.inr { desc := ke.desc
+                       req0 := ((assocGet ke.sessions sid).getD ke.emptySession).req0
+                       req1 := ((assocGet ke.sessions sid).getD ke.emptySession).req1 },
+        { ke with sessions := sessInit }) := by
+  erw [closeEval_corruptRouter_ideal_inr C (fkeGroupMulti F gen SID) κ (.inr ⟨sid, .status⟩) ke]
+  simp [fkeGroupMulti, KeGroupMultiState.backdoor, KeState.backdoor, StateT.run, ProbComp.eval_pure,
+    PMF.pure_map]
+  rfl
+
+/-- Common closed one-step reduction preamble for `dhMultiIdealMachine` duplex queries. -/
+theorem closeEval_dhMultiIdealMachine_inr_inr_inr_preamble (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (C : Finset (Fin 2))
+    (a : RoutedNetQ 2 (SubSessionInput SID AuthInput) (SubSessionBackdoor SID DuplexBackdoor))
+    (sim : List (SID × DhSimState)) (ke : KeGroupMultiState F SID) :
+    let sid := routedNetSID a
+    let sess := (assocGet sim sid).getD { auth := { secParam := κ } }
+    let ke0 := (assocGet ke.sessions sid).getD ke.emptySession
+    let sessInit := assocSet ke.sessions sid ke0
+    let ke' : KeGroupMultiState F SID := { ke with sessions := sessInit }
+    Machine.closeEval
+        (((dhMultiIdealMachine F gen SID κ C).handle (.inr (.inr (.inr a)))).run (sim, ke)) =
+      PMF.map
+        (fun ((r, sA), sP) => (r, (sA, sP)))
+        (ProbOracleComp.runWith
+          (fun q t => Machine.closeEval
+            (((corruptRouter C ((fkeGroupMulti F gen SID).toProtocol κ C)).handle
+              (.inr q)).run t))
+          (if C ≠ ∅ ∨ ke0.req0 ∨ ke0.req1 then do
+            let e ← ProbOracleComp.sample (dhResolveExps F κ ke.desc sess.exps)
+            let auth₁ := dhSyncAuth F C { desc := ke.desc, req0 := ke0.req0, req1 := ke0.req1 }
+              e { sess.auth with secParam := κ }
+            let step := DuplexState.routed (fun _ _ => true) C (routedNetToSingle a) auth₁
+            dhMultiCallBackdoors F sid (dhFlushBackdoor F C ke.desc e step.2)
+            pure (Sum.inr (Sum.inr step.1), assocSet sim sid { exps := some e, auth := step.2 })
+          else
+            let step := DuplexState.routed (fun _ _ => true) C (routedNetToSingle a)
+              { sess.auth with secParam := κ }
+            pure (Sum.inr (Sum.inr step.1),
+              assocSet sim sid { sess with auth := step.2 }))
+          ke') := by
+  erw [execMachine_handle_inr, Machine.closeEval_map, closeEval_runFrom_liftNet]
+  dsimp only [liftAdversary, Machine.liftRight, dhMultiSim, StateT.run]
+  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    closeEval_corruptRouter_ideal_status F gen κ C (routedNetSID a) ke, PMF.pure_bind]
+
 private theorem dhMultiIdealMachine_handle_inr_inr_inr (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (κ : ℕ) (C : Finset (Fin 2))
     (hC : C.Nonempty)
@@ -941,25 +1075,10 @@ private theorem dhMultiIdealMachine_handle_inr_inr_inr (F : DecodablePrimeOrderG
       ((Sum.inr (.inr res.1) : DhMultiRealR F),
         (assocSet sim sid res.2.1, { ke with sessions := assocSet ke.sessions sid res.2.2 })) := by
   have hne : C ≠ ∅ := Finset.ne_empty_iff_nonempty.mpr hC
-  erw [execMachine_handle_inr, Machine.closeEval_map, closeEval_runFrom_liftNet]
-  dsimp only [liftAdversary, Machine.liftRight, dhMultiSim, StateT.run]
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
   let sessInit := assocSet ke.sessions (routedNetSID a)
     ((assocGet ke.sessions (routedNetSID a)).getD ke.emptySession)
   let ke' : KeGroupMultiState F SID := { ke with sessions := sessInit }
-  have hst : Machine.closeEval
-      (((corruptRouter C ((fkeGroupMulti F gen SID).toProtocol κ C)).handle
-        (.inr (.inr (.inr ⟨routedNetSID a, .status⟩)))).run ke) =
-      PMF.pure (.inr { desc := ke.desc, req0 := ((assocGet ke.sessions (routedNetSID a)).getD
-          ke.emptySession).req0, req1 := ((assocGet ke.sessions (routedNetSID a)).getD
-          ke.emptySession).req1 },
-        ke') := by
-    erw [closeEval_corruptRouter_ideal_inr C (fkeGroupMulti F gen SID) κ
-      (.inr ⟨routedNetSID a, .status⟩) ke]
-    simp [fkeGroupMulti, KeGroupMultiState.backdoor, KeState.backdoor, sessInit, ke',
-      StateT.run, ProbComp.eval_pure, PMF.pure_map]
-    rfl
-  erw [hst, PMF.pure_bind]
+  rw [closeEval_dhMultiIdealMachine_inr_inr_inr_preamble]
   simp only [hne, ne_eq, not_false_eq_true, true_or, ↓reduceIte]
   erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_bind,
     ← PMF.bind_pure_comp]
@@ -979,8 +1098,59 @@ private theorem dhMultiIdealMachine_handle_inr_inr_inr (F : DecodablePrimeOrderG
 
 /-! ### Steps A–E: exact corrupted-session equivalence -/
 
-/-- A `parFinLazy`-backed machine matches a closed machine under a step-by-step invariant. -/
-theorem eval_runFrom_eq_parFinLazy_comp_inv {SID ιE α β : Type} [DecidableEq SID]
+/-- Stepwise simulation linking `(parFinLazy fun _ => M₀) ∘ M₁` to closed oracle `M₂` under a
+probabilistic/deterministic-or-lazy-query invariant `Inv`. -/
+theorem eval_runFrom_eq_parFinLazy_comp_prob_inv {SID ιE α β : Type} [DecidableEq SID]
+    {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
+    (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
+    (M₂ : Machine OracleSpec.empty E)
+    (Inv : (SSP.parFinLazy fun _ : SID => M₀).State → M₁.State → M₂.State → Prop)
+    (hstep : ∀ s0 s1 s2, Inv s0 s1 s2 → ∀ q : ιE,
+      (∃ r s1' s2', (M₁.handle q).run s1 = pure (r, s1') ∧
+        Machine.closeEval ((M₂.handle q).run s2) = PMF.pure (r, s2') ∧ Inv s0 s1' s2') ∨
+      (∃ (p : ProbComp (E q × M₁.State)) (g : M₁.State → M₂.State),
+        (M₁.handle q).run s1 = ProbOracleComp.sample p ∧
+        Machine.closeEval ((M₂.handle q).run s2) = p.eval.map (fun y => (y.1, g y.2)) ∧
+        ∀ y ∈ p.eval.support, Inv s0 y.2 (g y.2)) ∨
+      (∃ (sid : SID) (f1 : α → E q × M₁.State) (f2 : α → M₂.State),
+        (M₁.handle q).run s1 =
+          ProbOracleComp.query (spec := SSP.dynSessionSpec SID (fun _ : Unit => α)) (sid, ()) >>=
+            (fun a => pure (f1 a)) ∧
+        Machine.closeEval ((M₂.handle q).run s2) =
+          (Machine.closeEval (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).map
+            (fun y => ((f1 y.1).1, f2 y.1)) ∧
+        ∀ y ∈ (Machine.closeEval
+            (((SSP.parFinLazy fun _ : SID => M₀).handle (sid, ())).run s0)).support,
+          Inv y.2 (f1 y.1).2 (f2 y.1)))
+    (cont : ProbOracleComp E β) (s0 : (SSP.parFinLazy fun _ : SID => M₀).State)
+    (s1 : M₁.State) (s2 : M₂.State) (hinv : Inv s0 s1 s2) :
+    (Machine.closeEval
+      ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
+        (fun ((b, _), _) => b) =
+    (Machine.closeEval (M₂.runFrom cont s2)).map Prod.fst := by
+  refine eval_runFrom_parFinLazy_comp_induction M₁
+    (fun _ s2 c => (Machine.closeEval (M₂.runFrom c s2)).map Prod.fst)
+    Inv (fun _ s2 b => map_closeEval_machine_pure M₂ b s2)
+    (fun _ s2 m k => map_closeEval_machine_coin M₂ m k s2) ?_ cont s0 s1 s2 hinv
+  intro s0 s1 s2 q k hinv ih
+  rw [runFrom_query_bind M₂]
+  rcases hstep s0 s1 s2 hinv q with ⟨r, s1', s2', h1, h2, hinv'⟩ | ⟨p, g, h1, h2, hinv'⟩ |
+      ⟨sid, f1, f2, h1, h2, hinv'⟩
+  · rw [h1, pure_bind, Machine.closeEval_bind, h2, PMF.map_bind, PMF.pure_bind]
+    exact ih r s0 s1' s2' hinv'
+  · rw [h1]
+    erw [Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
+      Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, h2, PMF.map_bind,
+      PMF.map_bind, PMF.bind_map, PMF.bind_map]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun y hy =>
+      ih y.1 s0 y.2 (g y.2) (hinv' y hy)
+  · rw [h1, bind_assoc]; simp_rw [pure_bind]
+    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
+      Machine.closeEval_bind, h2, PMF.map_bind, PMF.map_bind, PMF.bind_map]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun y hy =>
+      ih (f1 y.1).1 y.2 (f1 y.1).2 (f2 y.1) (hinv' y hy)
+
+private theorem eval_runFrom_eq_parFinLazy_comp_inv {SID ιE α β : Type} [DecidableEq SID]
     {E : ιE → Type} {M₀ : Machine OracleSpec.empty (fun _ : Unit => α)}
     (M₁ : Machine (SSP.dynSessionSpec SID (fun _ : Unit => α)) E)
     (M₂ : Machine OracleSpec.empty E)
@@ -1003,30 +1173,13 @@ theorem eval_runFrom_eq_parFinLazy_comp_inv {SID ιE α β : Type} [DecidableEq 
     (Machine.closeEval
       ((SSP.parFinLazy fun _ : SID => M₀).runFrom (M₁.runFrom cont s1) s0)).map
         (fun ((b, _), _) => b) =
-    (Machine.closeEval (M₂.runFrom cont s2)).map Prod.fst := by
-  induction cont using OracleComp.induction generalizing s0 s1 s2 with
-  | pure b =>
-    erw [Machine.runFrom_pure, Machine.runFrom_pure, Machine.closeEval_pure,
-      Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
-  | query_bind q k ih =>
-    rcases q with m | q
-    · rw [runFrom_coin_eq M₁, runFrom_coin_eq M₂, Machine.runFrom_bind, Machine.runFrom_sample,
-        Machine.closeEval_bind, Machine.closeEval_bind, Machine.closeEval_sample, PMF.map_bind,
-        PMF.map_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun c _ => ih c s0 s1 s2 hinv
-    · change (Machine.closeEval ((SSP.parFinLazy fun _ : SID => M₀).runFrom
-          (M₁.runFrom (ProbOracleComp.query q >>= k) s1) s0)).map (fun ((b, _), _) => b) =
-        (Machine.closeEval (M₂.runFrom (ProbOracleComp.query q >>= k) s2)).map Prod.fst
-      rw [runFrom_query_bind M₁, runFrom_query_bind M₂]
-      rcases hstep s0 s1 s2 hinv q with ⟨r, s1', s2', h1, h2, hinv'⟩ |
-          ⟨sid, f1, f2, h1, h2, hinv'⟩
-      · rw [h1, pure_bind, Machine.closeEval_bind, h2, PMF.map_bind, PMF.pure_bind]
-        exact ih r s0 s1' s2' hinv'
-      · rw [h1, bind_assoc]; simp_rw [pure_bind]
-        erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-          Machine.closeEval_bind, h2, PMF.map_bind, PMF.map_bind, PMF.bind_map]
-        exact Probability.PMF.bind_congr_on_support _ _ _ fun y hy =>
-          ih (f1 y.1).1 y.2 (f1 y.1).2 (f2 y.1) (hinv' y hy)
+    (Machine.closeEval (M₂.runFrom cont s2)).map Prod.fst :=
+  eval_runFrom_eq_parFinLazy_comp_prob_inv M₁ M₂ Inv
+    (fun s0 s1 s2 h q => by
+      rcases hstep s0 s1 s2 h q with h1 | h2
+      · exact .inl h1
+      · exact .inr (.inr h2))
+    cont s0 s1 s2 hinv
 
 private structure RealLazyInv (F : DecodablePrimeOrderGroupFamily) {SID : Type}
     [DecidableEq SID] (κ : ℕ) (d : F.Desc)
@@ -1402,6 +1555,7 @@ private structure PerSessionCorrInv (F : DecodablePrimeOrderGroupFamily) (κ : �
   reqEq : ke.req0 = sess.started0 ∧ ke.req1 = sess.started1
   slotAgree : ∀ j : Fin 2, j ∈ C → (dpx.get j).msg = (sim.auth.get j).msg
   slotRelEq : ∀ j : Fin 2, (dpx.get j).released = (sim.auth.get j).released
+  relImp : ∀ j : Fin 2, (dpx.get j).released = true → (dpx.get j).msg.isSome = true
   honestSlot : ∀ j : Fin 2, j ∉ C →
     (dpx.get j).msg = (if sess.started j then
       match eo with | some e => some (shareWord F d (e.get j)) | none => none
@@ -1428,6 +1582,7 @@ private theorem perSessionCorrInv_init (F : DecodablePrimeOrderGroupFamily) (κ 
   reqEq := ⟨rfl, rfl⟩
   slotAgree j _ := by fin_cases j <;> rfl
   slotRelEq j := by fin_cases j <;> rfl
+  relImp j h := by fin_cases j <;> simp [DuplexState.get] at h
   honestSlot j _ := by fin_cases j <;> simp [DuplexState.get, DhSessionState.started]
   keOut j _ := by fin_cases j <;> rfl
   keKey j _ := rfl
@@ -1494,6 +1649,13 @@ private theorem perSessionCorrInv_key_honestSlot (F : DecodablePrimeOrderGroupFa
       · rw [heq]
         simpa [hs] using hslot_i
 
+private theorem dhMultiRealKeyStep_get_peer (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
+    (j : Fin 2) (e : DhExps) (sess : DhSessionState) (dpx : DuplexState) :
+    (dhMultiRealKeyStep F d j e sess dpx).2.2.get (1 - j) = dpx.get (1 - j) := by
+  have hne : (1 - j : Fin 2) ≠ j := fin2_peer_ne j
+  dsimp only [dhMultiRealKeyStep]
+  split_ifs <;> simp [DuplexState.get_set_of_ne _ hne]
+
 private theorem perSessionCorrInv_key_keOutKey (F : DecodablePrimeOrderGroupFamily)
     (κ : ℕ) (C : Finset (Fin 2)) (d : F.Desc) {i : Fin 2}
     {eo : Option DhExps} {sess : DhSessionState} {dpx : DuplexState}
@@ -1508,11 +1670,7 @@ private theorem perSessionCorrInv_key_keOutKey (F : DecodablePrimeOrderGroupFami
       (res₁.2.2.get (1 - j)).read.bind (deriveKey F d (e.get j))) := by
   refine ⟨fun j hj => ?_, fun j hj => ?_⟩
   · rcases uniq j hj with rfl
-    have hne : (1 - j : Fin 2) ≠ j := fin2_peer_ne j
-    have hget : ((dhMultiRealKeyStep F d j e sess dpx).2.2.get (1 - j)) = dpx.get (1 - j) := by
-      dsimp only [dhMultiRealKeyStep]
-      split_ifs <;> simp [DuplexState.get_set_of_ne _ hne]
-    rw [hget]
+    rw [dhMultiRealKeyStep_get_peer]
     rcases heo with rfl | rfl
     · have hemp := hinv.emptyOfNone rfl
       fin_cases j <;>
@@ -1522,18 +1680,13 @@ private theorem perSessionCorrInv_key_keOutKey (F : DecodablePrimeOrderGroupFami
         simp [KeState.input, KeState.setReq, KeState.out] <;>
         simpa [KeState.out] using hinv.keOut _ hj
   · rcases uniq j hj with rfl
-    have hne : (1 - j : Fin 2) ≠ j := fin2_peer_ne j
-    have hget : ((dhMultiRealKeyStep F d j e sess dpx).2.2.get (1 - j)) = dpx.get (1 - j) := by
-      dsimp only [dhMultiRealKeyStep]
-      split_ifs <;> simp [DuplexState.get_set_of_ne _ hne]
-    rw [hget]
+    rw [dhMultiRealKeyStep_get_peer]
+    have hk := hinv.keKey j hj
     rcases heo with rfl | rfl
     · have hemp := hinv.emptyOfNone rfl
-      have hk := hinv.keKey j hj
       fin_cases j <;>
         simp [AuthSlot.read, DuplexState.get, hemp, KeState.input, KeState.setReq, hk]
-    · have hk := hinv.keKey j hj
-      fin_cases j <;> simp [KeState.input, KeState.setReq, hk]
+    · fin_cases j <;> simp [KeState.input, KeState.setReq, hk]
 
 private theorem perSessionCorrInv_key_step (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (C : Finset (Fin 2)) (hC : C.Nonempty) (d : F.Desc) {i : Fin 2} (hi : i ∉ C)
@@ -1584,6 +1737,16 @@ private theorem perSessionCorrInv_key_step (F : DecodablePrimeOrderGroupFamily) 
       · simp [DuplexState.get_set_of_ne _ hj, hinv.slotRelEq j]
       · exact hinv.slotRelEq j
       · exact hinv.slotRelEq j
+    relImp := fun j hr => by
+      dsimp only [dhMultiRealKeyStep] at hr ⊢
+      split_ifs at hr ⊢
+      · by_cases hji : j = i
+        · subst hji
+          rw [DuplexState.get_set_self] at hr ⊢
+          cases hmsg : (dpx.get j).msg <;> simp [AuthSlot.submit, hmsg] at hr ⊢
+        · rw [DuplexState.get_set_of_ne _ hji] at hr ⊢
+          exact hinv.relImp j hr
+      · exact hinv.relImp j hr
     honestSlot := perSessionCorrInv_key_honestSlot F κ C d e hinv hslot_i uniq
     keOut := hke.1
     keKey := hke.2 }
@@ -1680,89 +1843,6 @@ private theorem perSessionCorrInv_flush_step (F : DecodablePrimeOrderGroupFamily
     rcases hC with ⟨c, hc⟩
     fin_cases c <;> simp_all
 
-private theorem duplex_routed_snd (C : Finset (Fin 2)) (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
-    (dpx : DuplexState) :
-    (DuplexState.routed (fun _ _ => true) C a dpx).2 =
-      match a with
-      | .inl (i, x) => if i ∈ C then (DuplexState.input (fun _ _ => true) i x dpx).2 else dpx
-      | .inr b => (DuplexState.backdoor b dpx).2 := by
-  rcases a with ⟨i, x⟩ | b
-  · by_cases hi : i ∈ C <;>
-      simp only [DuplexState.routed, routedPure, routeNet_inl, hi, ↓reduceIte] <;> rfl
-  · rfl
-
-private theorem routed_msg_of_notMem (C : Finset (Fin 2))
-    (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (dpx : DuplexState) {j : Fin 2} (hj : j ∉ C) :
-    ((DuplexState.routed (fun _ _ => true) C a dpx).2.get j).msg = (dpx.get j).msg := by
-  rw [duplex_routed_snd]
-  rcases a with ⟨i, x⟩ | ⟨i | i⟩
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]; rcases x with w | _
-      · dsimp only [DuplexState.input]
-        have hne : j ≠ i := fun h => hj (h ▸ hi)
-        exact congrArg AuthSlot.msg (DuplexState.get_set_of_ne dpx hne _)
-      · rfl
-    · simp [hi]
-  · rfl
-  · by_cases heq : j = i
-    · subst heq
-      by_cases hms : (dpx.get j).msg.isSome <;>
-        simp [DuplexState.backdoor, AuthSlot.release, hms]
-    · simp [DuplexState.backdoor, DuplexState.get_set_of_ne _ heq]
-
-private theorem routed_released_mono (C : Finset (Fin 2))
-    (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (dpx : DuplexState) (j : Fin 2)
-    (hrel : (dpx.get j).released = true) :
-    ((DuplexState.routed (fun _ _ => true) C a dpx).2.get j).released = true := by
-  rw [duplex_routed_snd]
-  rcases a with ⟨i, x⟩ | ⟨i | i⟩
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]; cases x <;> dsimp only [DuplexState.input]
-      · by_cases heq : j = i
-        · subst heq
-          by_cases hm : (dpx.get j).msg = none <;> simp [AuthSlot.submit, hm, hrel]
-        · simp [DuplexState.get_set_of_ne _ heq, hrel]
-      · exact hrel
-    · simp [hi, hrel]
-  · exact hrel
-  · by_cases heq : j = i
-    · subst heq
-      by_cases hms : (dpx.get j).msg.isSome <;>
-        simp [DuplexState.backdoor, AuthSlot.release, hms, hrel]
-    · simp [DuplexState.backdoor, DuplexState.get_set_of_ne _ heq, hrel]
-
-private theorem routed_msg_some_mono (C : Finset (Fin 2))
-    (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (dpx : DuplexState) (j : Fin 2)
-    (w : List Bool) (hmsg : (dpx.get j).msg = some w) :
-    ((DuplexState.routed (fun _ _ => true) C a dpx).2.get j).msg = some w := by
-  rw [duplex_routed_snd]
-  rcases a with ⟨i, x⟩ | ⟨i | i⟩
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]
-      cases x <;> dsimp only [DuplexState.input]
-      · by_cases heq : j = i
-        · subst heq; simp [AuthSlot.submit, hmsg]
-        · simp [DuplexState.get_set_of_ne _ heq, hmsg]
-      · exact hmsg
-    · simp [hi, hmsg]
-  · exact hmsg
-  · by_cases heq : j = i
-    · subst heq; simp [DuplexState.backdoor, AuthSlot.release, hmsg]
-    · simp [DuplexState.backdoor, DuplexState.get_set_of_ne _ heq, hmsg]
-
-private theorem routed_secParam_eq (C : Finset (Fin 2))
-    (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (dpx : DuplexState) :
-    (DuplexState.routed (fun _ _ => true) C a dpx).2.secParam = dpx.secParam := by
-  rw [duplex_routed_snd]
-  rcases a with ⟨i, x⟩ | ⟨i | i⟩
-  · by_cases hi : i ∈ C
-    · simp only [hi, ↓reduceIte]; cases x
-      · simp [DuplexState.input]
-      · simp [DuplexState.input]
-    · simp [hi]
-  · rfl
-  · simp [DuplexState.backdoor, DuplexState.set]; split_ifs <;> rfl
-
 private theorem perSessionCorrInv_duplex_sync (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
     (C : Finset (Fin 2)) (d : F.Desc) {eo : Option DhExps} {sess : DhSessionState}
     {dpx : DuplexState} {sim : DhSimState} {ke : KeState} (e : DhExps)
@@ -1840,6 +1920,7 @@ private theorem perSessionCorrInv_duplex_flush_pre (F : DecodablePrimeOrderGroup
     (∀ j : Fin 2, j ∉ C → ke.key = none ∨
       ke.key = (dpx'.get (1 - j)).read.bind (deriveKey F d (e.get j))) := by
   let dpx' := (DuplexState.routed (fun _ _ => true) C a dpx).2
+  obtain ⟨_, _, hmonoM, hmonoR, _⟩ := duplexRouted_props C a dpx hinv.relImp
   refine ⟨fun j hj hko => ?_, fun j hj => ?_⟩
   · rcases heo with rfl | rfl
     · have hemp := hinv.emptyOfNone rfl
@@ -1854,8 +1935,7 @@ private theorem perSessionCorrInv_duplex_flush_pre (F : DecodablePrimeOrderGroup
       | some w =>
         cases hrel : (dpx.get (1 - j)).released <;> cases hm0 : (dpx.get (1 - j)).msg <;>
           simp [AuthSlot.read, hrel, hm0] at hread0
-        rw [AuthSlot.read, routed_released_mono C a dpx (1 - j) hrel,
-          routed_msg_some_mono C a dpx (1 - j) _ hm0]
+        rw [AuthSlot.read, hmonoR (1 - j) hrel, hmonoM (1 - j) _ hm0]
         simp [hread0]
   · rcases heo with rfl | rfl
     · exact .inl (hinv.keKey j hj)
@@ -1867,8 +1947,7 @@ private theorem perSessionCorrInv_duplex_flush_pre (F : DecodablePrimeOrderGroup
         | some w =>
           right
           rw [hinv.keKey j hj, AuthSlot.read, AuthSlot.read,
-            routed_released_mono C a dpx (1 - j) hrel,
-            routed_msg_some_mono C a dpx (1 - j) w hm0]
+            hmonoR (1 - j) hrel, hmonoM (1 - j) w hm0]
           simp [hrel, hm0]
 
 private theorem perSessionCorrInv_duplex_step (F : DecodablePrimeOrderGroupFamily) (κ : ℕ)
@@ -1883,6 +1962,7 @@ private theorem perSessionCorrInv_duplex_step (F : DecodablePrimeOrderGroupFamil
     let res₂ := dhMultiIdealDuplexStep F κ C a e sim d ke
     step₁.1 = res₂.1 ∧
       PerSessionCorrInv F κ C d (some e) sess step₁.2 res₂.2.1 res₂.2.2 := by
+  obtain ⟨hrel', hhon, _, _, hsec⟩ := duplexRouted_props C a dpx hinv.relImp
   have hsyncEq := perSessionCorrInv_duplex_syncEq F κ C d e hinv heo
   have hpre := perSessionCorrInv_duplex_flush_pre F κ C d a e hinv heo
   have hfl := perSessionCorrInv_flush_step F κ C hC d e hinv.keSec hinv.keExt hpre.1 hpre.2
@@ -1891,16 +1971,16 @@ private theorem perSessionCorrInv_duplex_step (F : DecodablePrimeOrderGroupFamil
   refine ⟨rfl, {
     expsLt := fun _ he' => by cases he'; exact he
     emptyOfNone := fun h => by cases h
-    authSec := ⟨(routed_secParam_eq C a dpx).trans hinv.authSec.1,
-      (routed_secParam_eq C a dpx).trans hinv.authSec.1⟩
+    authSec := ⟨hsec.trans hinv.authSec.1, hsec.trans hinv.authSec.1⟩
     keSec := hfl.1
     keExt := hfl.2.1
     reqEq := ⟨hfl.2.2.1.trans hinv.reqEq.1, hfl.2.2.2.1.trans hinv.reqEq.2⟩
     slotAgree := fun _ _ => rfl
     slotRelEq := fun _ => rfl
+    relImp := hrel'
     honestSlot := fun j hj => by
       refine ⟨?_, .inr rfl⟩
-      rw [routed_msg_of_notMem C a dpx hj, (hinv.honestSlot j hj).1]
+      rw [hhon j hj, (hinv.honestSlot j hj).1]
       rcases heo with rfl | rfl
       · have hemp := hinv.emptyOfNone rfl
         have hst : sess.started j = false := by fin_cases j <;> simp_all [DhSessionState.started]

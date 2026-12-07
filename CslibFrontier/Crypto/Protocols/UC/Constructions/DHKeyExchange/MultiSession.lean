@@ -12,22 +12,14 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Mult
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Corrupted
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Codec
+public import
+  CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Certificates
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Tight Multi-Session UC Realization of Diffie–Hellman Key Exchange from DDH
@@ -73,7 +65,18 @@ section Profiles
 /-- Real-world computational UC profile for `dhMultiReal F gen SID` with control port `control`
 (#11047, #8377, #5293). Uses `dhMultiRealNetPort F descDecoder sidDecoder`, admits adversaries
 satisfying `DhMultiAdversaryAdmissible`, and admits testers satisfying
-`Computational.AdversaryCap`. Neither predicate mentions `dhMultiSim` or `compSim`. -/
+`Computational.AdversaryCap`. Neither predicate mentions `dhMultiSim` or `compSim`.
+
+**Excluded adversaries:** because `DhMultiAdversaryAdmissible` requires both
+reply-bound-independent additive state growth (`steady`) and a uniform `sendCap κ req` on
+unlowered `handle` across all states and untruncated oracle replies (`sends`), `dhMultiSource`
+excludes stateful adversaries that store `d` or leaked peer shares across activations, as well as
+stateless active corrupted-party adversaries that read `d` and send `shareWord F d b` (when
+group-element encodings grow with `d`) or replay a leaked share `m`. Against `dummyAdversary`,
+`dhMultiSource_eligible_dummy` and `dhMultiSource_tests_dummy` admit every strict-PPT environment
+`Z` and sampler `draw` unconditionally (including active environments that observe `d` and inject
+corrupted shares); removing the admissibility restriction for general adversaries is tracked in
+#5293. -/
 @[expose] def dhMultiSource (F : DecodablePrimeOrderGroupFamily) (descDecoder : Decoder F.encDesc)
     {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
     {AdvQ AdvR : Type} (control : WordPort AdvQ AdvR) :
@@ -92,10 +95,8 @@ profile predicates beyond strict PPT. -/
     {SID : Type} {encSID : SID ↪ List Bool} (sidDecoder : Decoder encSID)
     (AdvQ AdvR : Type) :
     Computational.Profile 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
-      (KeMultiBackdoor SID) (KeGroupStatus F) AdvQ AdvR where
-  network := dhMultiIdealNetPort F descDecoder sidDecoder
-  adversary _ := True
-  tester _ _ _ := True
+      (KeMultiBackdoor SID) (KeGroupStatus F) AdvQ AdvR :=
+  Computational.Profile.all (dhMultiIdealNetPort F descDecoder sidDecoder)
 
 /-- The dummy adversary is unconditionally eligible under `dhMultiSource`. -/
 theorem dhMultiSource_eligible_dummy (F : DecodablePrimeOrderGroupFamily)
@@ -152,29 +153,6 @@ private theorem eval_run_link_sample_bind {ιE ιF α β : Type} {E : ιE → Ty
   simp_rw [PMF.bind_comm M₁.init.eval p.eval]
   rw [PMF.bind_comm M₂.init.eval p.eval]
 
-private theorem closeEval_runFrom_eq_runWith {ιE α : Type} {E : ιE → Type}
-    (m : Machine OracleSpec.empty E) (prog : ProbOracleComp E α) (s : m.State) :
-    Machine.closeEval (m.runFrom prog s) =
-      ProbOracleComp.runWith (fun q st => Machine.closeEval ((m.handle q).run st)) prog s := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    rw [Machine.runFrom_pure, Machine.closeEval_pure, ProbOracleComp.runWith_pure]
-  | query_bind q k ih =>
-    rcases q with n | q
-    · change Machine.closeEval (m.runFrom (ProbOracleComp.sample (ProbComp.unifFin n) >>= k) s) =
-        ProbOracleComp.runWith _ (ProbOracleComp.sample (ProbComp.unifFin n) >>= k) s
-      rw [Machine.runFrom_bind, Machine.runFrom_sample, Machine.closeEval_bind,
-        Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-        ProbOracleComp.runWith_sample_bind]
-      exact bind_congr fun a => ih a s
-    · change Machine.closeEval (m.runFrom (ProbOracleComp.query q >>= k) s) =
-        ProbOracleComp.runWith _ (ProbOracleComp.query q >>= k) s
-      rw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
-        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-      congr 1
-      funext ⟨r, t⟩
-      exact ih r t
-
 private theorem runWith_encodeOracle_lowerWith_of_inv {ιE α : Type} {E : ιE → Type}
     (m : Machine OracleSpec.empty E) (iE : WordInterface E) (L : ℕ)
     (Inv : m.State → Prop)
@@ -227,19 +205,19 @@ private theorem eval_run_adapt_lowerWith_of_inv {ιE α : Type} {E : ιE → Typ
   apply congrArg (PMF.map Prod.fst)
   change Machine.closeEval (m.runFrom (iE.toOracleCodec.adapt (prog.lowerWith iE L)) s0) =
     Machine.closeEval (m.runFrom prog s0)
-  rw [closeEval_runFrom_eq_runWith, closeEval_runFrom_eq_runWith,
+  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom,
     ← iE.normalizeRequests_lowerWith (program := prog) (limit := L),
     ← iE.runWith_encodeOracle_eq_adapt_normalizeRequests]
   exact runWith_encodeOracle_lowerWith_of_inv m iE L Inv hstep prog s0 (hinit s0 hs0)
 
 private def DhTripleValid (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
-    (t : DhTriple F) : Prop :=
+    (t : DhTriple) : Prop :=
   (∃ u0 : F.Carrier d, t.share0 = F.encode d u0) ∧
   (∃ u1 : F.Carrier d, t.share1 = F.encode d u1) ∧
   (∃ uk : F.Carrier d, t.key = F.encode d uk)
 
 private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFamily)
-    (κ : ℕ) (d : F.Desc) {t : DhTriple F} (ht : t ∈ (dhRealTriple F κ d).eval.support) :
+    (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRealTriple F κ d).eval.support) :
     DhTripleValid F d t := by
   simp only [dhRealTriple, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
@@ -251,7 +229,7 @@ private theorem mem_support_dhRealTriple_valid (F : DecodablePrimeOrderGroupFami
     ⟨((x0 : ZMod (F.order d)) * (x1 : ZMod (F.order d))) • F.generator d, rfl⟩⟩
 
 private theorem mem_support_dhRandomTriple_valid (F : DecodablePrimeOrderGroupFamily)
-    (κ : ℕ) (d : F.Desc) {t : DhTriple F} (ht : t ∈ (dhRandomTriple F κ d).eval.support) :
+    (κ : ℕ) (d : F.Desc) {t : DhTriple} (ht : t ∈ (dhRandomTriple F κ d).eval.support) :
     DhTripleValid F d t := by
   simp only [dhRandomTriple, ProbComp.eval_bind, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
@@ -330,11 +308,11 @@ private theorem exists_replyLen_poly_of_isPPTOn (F : DecodablePrimeOrderGroupFam
     fun x => by rw [hl4 x]; have := heb x; dsimp only [L]; omega⟩
 
 private theorem parFinLazy_dhUnitResource_step (F : DecodablePrimeOrderGroupFamily)
-    (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)
     (κ : ℕ) (d : F.Desc) {SID : Type} [DecidableEq SID]
-    (sP : SID → Option (DhTriple F)) (hs : ∀ sid' t, sP sid' = some t → DhTripleValid F d t)
-    (sid : SID) (v : DhTriple F) (sP' : SID → Option (DhTriple F))
+    (sP : SID → Option DhTriple) (hs : ∀ sid' t, sP sid' = some t → DhTripleValid F d t)
+    (sid : SID) (v : DhTriple) (sP' : SID → Option DhTriple)
     (hvp : (v, sP') ∈ (Machine.closeEval
       (((SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d)).handle
         (sid, ())).run sP)).support) :
@@ -379,7 +357,7 @@ private theorem parFinLazy_dhUnitResource_step (F : DecodablePrimeOrderGroupFami
 
 private theorem dhMultiTupleMachine_key_step (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)
     (L : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
     (hP0 : ((keGroupMultiPartyPort F descDecoder sidDecoder).reply none).length ≤ L κ)
@@ -387,11 +365,11 @@ private theorem dhMultiTupleMachine_key_step (F : DecodablePrimeOrderGroupFamily
       ((keGroupMultiPartyPort F descDecoder sidDecoder).reply
         (some (Sum.inr (F.encode d x)))).length ≤ L κ)
     (i : Fin 2) (sid : SID)
-    (s : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s : List (SID × DhFlags) × (SID → Option DhTriple))
     (hs : ∀ sid' t, s.2 sid' = some t → DhTripleValid F d t)
     (r : execSpec 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) (DhMultiRealQ SID)
       (DhMultiRealR F) (.inl (i, ⟨sid, .key⟩)))
-    (s' : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s' : List (SID × DhFlags) × (SID → Option DhTriple))
     (hmem : (r, s') ∈ (Machine.closeEval
       ((((dhMultiTupleOracle F SID d).comp
         (SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d))).handle
@@ -428,7 +406,7 @@ private theorem dhMultiTupleMachine_key_step (F : DecodablePrimeOrderGroupFamily
 
 private theorem dhMultiTupleMachine_leak_step (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)
     (L : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
     (hN3 : ((dhMultiRealNetPort F descDecoder sidDecoder).reply
@@ -437,11 +415,11 @@ private theorem dhMultiTupleMachine_leak_step (F : DecodablePrimeOrderGroupFamil
       ((dhMultiRealNetPort F descDecoder sidDecoder).reply
         (Sum.inr (Sum.inr (Sum.inr (some (F.encode d x)))))).length ≤ L κ)
     (sid : SID) (slot : Fin 2)
-    (s : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s : List (SID × DhFlags) × (SID → Option DhTriple))
     (hs : ∀ sid' t, s.2 sid' = some t → DhTripleValid F d t)
     (r : execSpec 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) (DhMultiRealQ SID)
       (DhMultiRealR F) (.inr (.inr (.inr (.inr ⟨sid, .leak slot⟩)))))
-    (s' : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s' : List (SID × DhFlags) × (SID → Option DhTriple))
     (hmem : (r, s') ∈ (Machine.closeEval
       ((((dhMultiTupleOracle F SID d).comp
         (SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d))).handle
@@ -495,16 +473,16 @@ private theorem dhMultiTupleMachine_leak_step (F : DecodablePrimeOrderGroupFamil
 
 private theorem dhMultiTupleMachine_release_step (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp DhTriple)
     (L : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
     (hN3 : ((dhMultiRealNetPort F descDecoder sidDecoder).reply
       (Sum.inr (Sum.inr (Sum.inr none)))).length ≤ L κ)
     (sid : SID) (slot : Fin 2)
-    (s : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s : List (SID × DhFlags) × (SID → Option DhTriple))
     (hs : ∀ sid' t, s.2 sid' = some t → DhTripleValid F d t)
     (r : execSpec 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool) (DhMultiRealQ SID)
       (DhMultiRealR F) (.inr (.inr (.inr (.inr ⟨sid, .release slot⟩)))))
-    (s' : List (SID × DhSessFlags) × (SID → Option (DhTriple F)))
+    (s' : List (SID × DhFlags) × (SID → Option DhTriple))
     (hmem : (r, s') ∈ (Machine.closeEval
       ((((dhMultiTupleOracle F SID d).comp
         (SSP.parFinLazy fun _ : SID => dhUnitResource (triple κ d))).handle
@@ -529,7 +507,7 @@ private theorem dhMultiTupleMachine_release_step (F : DecodablePrimeOrderGroupFa
 
 private theorem dhMultiTupleMachine_inv_and_reply (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
-    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (sidDecoder : Decoder encSID) (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)
     (L : ℕ → ℕ) (κ : ℕ) (d : F.Desc)
     (hbound :
@@ -848,7 +826,7 @@ private theorem sampled_dhMulti_eq_parFinLazy (F : DecodablePrimeOrderGroupFamil
       (∀ x : F.Carrier d,
         ((dhMultiRealNetPort F descDecoder sidDecoder).reply
           (Sum.inr (Sum.inr (Sum.inr (some (F.encode d x)))))).length ≤ L κ))
-    (triple : ℕ → F.Desc → ProbComp (DhTriple F))
+    (triple : ℕ → F.Desc → ProbComp DhTriple)
     (htriple : ∀ κ d t, t ∈ (triple κ d).eval.support → DhTripleValid F d t)
     {AdvQ AdvR : Type}
     (A : ExecAdversary 2 (SubSessionInput SID KeGroupInput) (F.Desc ⊕ List Bool)
@@ -901,8 +879,16 @@ strict-PPT word model, #11047 / #8377 / #6043 / #5293; not ITM UC [Canetti2020])
   `eval_exec_dhMulti_eq_of_nonempty`.
 * **All-honest case (`C = ∅`):** reduces to a single `F.DDH` call via the factor-`1` reduction
   `advantage_dhMulti_prog_le_of_queryBounded` + `isPPT_dhMultiMultiDDHDistinguisher_prog` +
-  `isPPT_dhMultiToDDHDistinguisher`, using the polynomial reply truncation bound `L κ` from `hgen`
-  and `F.toPrimeOrderGroupFamily.exists_length_encode_le`. -/
+  `PrimeOrderGroupFamily.isPPT_multiDDHToDDHDistinguisher`, using the polynomial reply truncation
+  bound `L κ` from `hgen` and `F.toPrimeOrderGroupFamily.exists_length_encode_le`.
+
+`hA` requires `DhMultiAdversaryAdmissible`, which excludes stateful adversaries storing `d` or
+leaked peer shares across activations (`steady`) and even stateless active corrupted-party
+adversaries that read `d` and send `shareWord F d b` (when group-element encodings grow with `d`)
+or replay a leaked share `m` (`sends`). For `dummyAdversary`, `dhMultiDummyWitness_of_ddh` +
+`dhMultiSource_tests_dummy` cover every strict-PPT environment `Z` and strict-PPT sampler `draw`
+unconditionally (including active environments that observe `d` and inject corrupted shares);
+general adversaries are tracked in #5293. -/
 theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (gen : ℕ → ProbComp F.Desc)
@@ -935,9 +921,10 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
     let prog : ℕ → ProbOracleComp (execSpec 2 (SubSessionInput SID KeGroupInput)
         (F.Desc ⊕ List Bool) (DhMultiRealQ SID) (DhMultiRealR F)) Bool :=
       fun κ => execI.toOracleCodec.adapt (wprog κ)
-    have hD : (dhMultiToDDHDistinguisher F.toPrimeOrderGroupFamily (fun κ => Q κ + 1)
+    have hD : (F.toPrimeOrderGroupFamily.multiDDHToDDHDistinguisher (fun κ => Q κ + 1) (fun _ => 1)
         (dhMultiMultiDDHDistinguisherProg F SID Q prog)).IsPPT :=
-      isPPT_dhMultiToDDHDistinguisher F (hQpoly.unary_add' (.const 1))
+      F.toPrimeOrderGroupFamily.isPPT_multiDDHToDDHDistinguisher (hQpoly.unary_add' (.const 1))
+        (.const 1)
         (isPPT_dhMultiMultiDDHDistinguisher_prog F descDecoder sidDecoder Q hQpoly
           (fun κ _ => prog κ) hprogPPT [])
     have hadv (κ : ℕ) :
@@ -947,11 +934,11 @@ theorem dhMultiWitness_of_ddh (F : DecodablePrimeOrderGroupFamily)
               draw κ) ≤
           Game.advantage
             (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => (gen n).eval)
-              (dhMultiToDDHDistinguisher F.toPrimeOrderGroupFamily (fun κ => Q κ + 1)
-                (dhMultiMultiDDHDistinguisherProg F SID Q prog)) κ)
+              (F.toPrimeOrderGroupFamily.multiDDHToDDHDistinguisher (fun n => Q n + 1)
+                (fun _ => 1) (dhMultiMultiDDHDistinguisherProg F SID Q prog)) κ)
             (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => (gen n).eval)
-              (dhMultiToDDHDistinguisher F.toPrimeOrderGroupFamily (fun κ => Q κ + 1)
-                (dhMultiMultiDDHDistinguisherProg F SID Q prog)) κ) +
+              (F.toPrimeOrderGroupFamily.multiDDHToDDHDistinguisher (fun n => Q n + 1)
+                (fun _ => 1) (dhMultiMultiDDHDistinguisherProg F SID Q prog)) κ) +
             (∑' d, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
             (10 * (Q κ + 1) : ℝ≥0) / 2 ^ κ := by
       rw [sampled_dhMulti_eq_parFinLazy F descDecoder sidDecoder gen L hLbound (dhRealTriple F)
@@ -1017,7 +1004,17 @@ in the static-corruption, pull-based, profile-restricted uniform strict-PPT word
 Corrupted sets (`C.Nonempty`) hold with exact zero distinguishing advantage via
 `eval_exec_dhMulti_eq_of_nonempty`, while the all-honest case (`C = ∅`) reduces tightly (factor
 `1` on the DDH advantage, independent of the number of sessions `m`) via `MultiDDH` random
-self-reducibility. -/
+self-reducibility.
+
+**Excluded adversaries:** `dhMultiSource` restricts adversaries via `DhMultiAdversaryAdmissible`,
+whose `steady` clause excludes stateful adversaries storing `d` or leaked peer shares across
+activations and whose `sends` clause (quantified over all states `s` and all untruncated oracle
+replies of the unlowered handler) excludes even stateless active corrupted-party adversaries that
+read `d` and send `shareWord F d b` (when group-element encodings grow with `d`) or replay a leaked
+share `m`. For `dummyAdversary`, `dhMultiDummyWitness_of_ddh` + `dhMultiSource_tests_dummy` already
+cover every strict-PPT environment `Z` and strict-PPT sampler `draw` unconditionally (including
+active environments that observe `d` and inject corrupted shares). Removing the admissibility
+restriction for general adversaries is tracked in #5293. -/
 theorem dhMulti_emulatesOn_admissible_of_ddh (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} [DecidableEq SID] {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (gen : ℕ → ProbComp F.Desc)
