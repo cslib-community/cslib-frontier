@@ -215,7 +215,7 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
     obtain ⟨hm₂, hp3⟩ := prefix_append_of_length_eq
       (by simp only [m₂, length_encodeFintype]) hp2
     have hcm : C_mix sb₁ = C_mix sb₂ := encodeFintype_injective hm₂
-    obtain ⟨hmdiff, hp6, (hSB : S_B sb₁ = S_B sb₂), hCA⟩ :=
+    obtain ⟨_, hp6, (hSB : S_B sb₁ = S_B sb₂), hCA⟩ :=
       postMemDiffCode_prefix_imp D_det step₀ hcm hopsB
         subset_rfl subset_rfl Finset.sdiff_disjoint Finset.sdiff_disjoint hp3
     have hm₆ : m₆ sb₁ = m₆ sb₂ := hp6.eq_of_length (by simp only [m₆, length_encodeMemFinset])
@@ -253,8 +253,7 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
       ((sb₁.1.decodeDict_memAt_modeOps withQueries hcorr ht₀_n) ▸
        (sb₂.1.decodeDict_memAt_modeOps withQueries hcorr ht₀_n) ▸
         congrArg (decodeDict D_det step₀) hCbef)
-    refine ⟨by simp only [msg, hm₁, hm₂, show m_diff sb₁ = m_diff sb₂ from hmdiff, hm₆],
-      Prod.ext hKD_eq ?_⟩
+    refine Prod.ext hKD_eq ?_
     dsimp only [target8]
     refine ite_mem_congr none (congrArg₂ (· ∪ ·) (congrArg₂ (· ∪ ·) hK_eq hA_eq) hB) fun u hu => ?_
     rcases Finset.mem_union.mp hu with huKA | huB

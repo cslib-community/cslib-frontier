@@ -395,7 +395,7 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     exact Nat.eq_of_mul_eq_mul_left (pow_pos (Nat.factorial_pos m) F) hpart
   refine PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ obs tgt o P act hM_pos_nat
     (fun _ _ _ => by dsimp only [μ]; rw [PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply])
-    fun s _ ⟨γ₀, hγ₀⟩ => ?_
+    fun s _ ⟨γ₀, hγ₀, _⟩ => ?_
   have hiff (γ : G) : obs (act γ s) = o ↔ piOf (act γ s) = o.blockPerms := by
     rw [hobs_eq γ s, ← hγ₀, hobs_eq γ₀ s]
     simp only [BobOuterObs.ext_iff, true_and, and_true]
@@ -794,8 +794,6 @@ private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w 
         (n + modeStride withQueries * T.nodeStop (ℓ + 1) b))
     (hpref : outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₁ <+:
       outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₂) :
-    outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₁ =
-      outerProtocolMsg withQueries T D_det γ t ℓ b ht_stop s₂ ∧
     outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₁ =
     outerTarget (T.nodeStart (ℓ + 1) b) (T.fanout (ℓ + 1)) (T.blockSize ℓ) ht_end s₂ := by
   classical
@@ -804,10 +802,7 @@ private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w 
     ((List.finRange F).drop k).flatMap (outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s)
   let tgt := outerTarget (U := U) (V := V) (T.nodeStart (ℓ + 1) b) F (T.blockSize ℓ) ht_end
   have hstep : ∀ k : ℕ, k ≤ F →
-      (∀ j : Fin F, j.val < k →
-        outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₁ j =
-          outerRoundMsg withQueries T D_det γ t ℓ b ht_stop s₂ j ∧
-        tgt s₁ j = tgt s₂ j) ∧
+      (∀ j : Fin F, j.val < k → tgt s₁ j = tgt s₂ j) ∧
       tailMsg s₁ k <+: tailMsg s₂ k := by
     intro k hk
     induction k with
@@ -825,7 +820,7 @@ private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w 
         rfl
       rw [hdrop s₁, hdrop s₂] at htk
       obtain ⟨hall_eq, hqual_eq⟩ := outerAll_and_qual_eq_of_prev withQueries T D_det γ t ℓ b
-        ht_stop hobs hend i fun j hj => (hprev j hj).2
+        ht_stop hobs hend i hprev
       have hg_iff :
           T.IsGoodSeg D_det n (modeStride withQueries) (s₁.modeOps withQueries) γ t ℓ b i ↔
           T.IsGoodSeg D_det n (modeStride withQueries) (s₂.modeOps withQueries) γ t ℓ b i := by
@@ -846,9 +841,8 @@ private theorem outerProtocolMsg_prefix_imp (withQueries : Bool) {U V n cells w 
       refine ⟨fun j hj => ?_, htk1⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | heq
       · exact hprev j hlt
-      · exact (Fin.ext heq : j = i) ▸ ⟨hmsg_i, htgt_i⟩
-  obtain ⟨hall_j, _⟩ := hstep F le_rfl
-  exact ⟨List.flatMap_congr fun j _ => (hall_j j j.isLt).1, funext fun j => (hall_j j j.isLt).2⟩
+      · exact (Fin.ext heq : j = i) ▸ htgt_i
+  exact funext fun j => (hstep F le_rfl).1 j j.isLt
 
 open Classical in
 /-- Mode-parametric Outer Lemma ([LiLiangYuZhou2023], Section 3, Lemma 3.2, p. 12 / PDF p. 13 and

@@ -166,8 +166,9 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
       toReal_innerPoolDist_actSeed8Equiv (by omega : 2 * n ≤ U) hV ctx
         (Equiv.Perm.ofSubtype γ.1) γ.2 s B
   refine PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀)
-    (a_fn, B_set, d_fn) (K_rem, kv_opt) actG hM_pos hμ_obs fun ⟨s, B⟩ hsupp ⟨γ₀, hγ₀⟩ => ?_
-  have ho : obs8 t₀ m ht₀ (s, B) = (a_fn, B_set, d_fn) := (hobs_iff γ₀ (s, B)).mp hγ₀
+    (a_fn, B_set, d_fn) (K_rem, kv_opt) actG hM_pos hμ_obs
+    fun ⟨s, B⟩ hsupp ⟨γ₀, hγ₀_obs, hγ₀_tgt⟩ => ?_
+  have ho : obs8 t₀ m ht₀ (s, B) = (a_fn, B_set, d_fn) := (hobs_iff γ₀ (s, B)).mp hγ₀_obs
   have hB_Fg : B ∈ ctx.Fg s := mem_support_innerPoolDist_iff.mp hsupp
   rw [Finset.filter_congr fun γ _ => and_congr_left' (hobs_iff γ (s, B)),
     Finset.filter_congr fun γ _ => hobs_iff γ (s, B)]
@@ -199,35 +200,39 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
     rw [Finset.card_sdiff, Finset.inter_eq_left.mpr (Finset.subset_univ _), Finset.card_univ,
       Fintype.card_fin]
     exact Nat.sub_le_sub_left hfix_le U
+  have hfst (π_sub : Equiv.Perm ↥S_comp) (δ : Fin U → Fin V) :
+      (target8 t₀ m ht₀ (actG (π_sub, δ) (s, B))).1 =
+        K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding := by
+    simp only [hactG, target8, K₀, actSeed8Equiv_activeKeys, actSeed8Equiv_deletedSet,
+      Finset.map_sdiff]
   let stab := Finset.univ.filter fun π_sub : Equiv.Perm ↥S_comp =>
     K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding = K_rem
   have hstab_le : stab.card * (U - 3 * m).choose (n - m) ≤ Fintype.card (Equiv.Perm ↥S_comp) := by
-    by_cases hKr : K_rem ⊆ S_comp
-    · let sub (A : Finset (Fin U)) : Finset ↥S_comp := A.subtype (· ∈ S_comp)
-      have hsub_map (A : Finset (Fin U)) (hA : A ⊆ S_comp) :
-          (sub A).map (Function.Embedding.subtype _) = A :=
-        Finset.subtype_map_of_mem fun _ hx => hA hx
-      have hstab_eq : stab = Finset.univ.filter fun π_sub : Equiv.Perm ↥S_comp =>
-          (sub K₀).map π_sub.toEmbedding = sub K_rem := Finset.filter_congr fun π_sub _ => by
-        conv_lhs => rw [← hsub_map K₀ hK₀_sub, ← hsub_map K_rem hKr, Finset.map_map]
-        have heq : (Function.Embedding.subtype _).trans (Equiv.Perm.ofSubtype π_sub).toEmbedding =
-            π_sub.toEmbedding.trans (Function.Embedding.subtype _) :=
-          Function.Embedding.ext fun x => Equiv.Perm.ofSubtype_apply_coe π_sub x
-        rw [heq, ← Finset.map_map]
-        exact Finset.map_inj
-      have hsub_card : (sub K₀).card = n - m := by
-        rw [← Finset.card_map, hsub_map K₀ hK₀_sub, hK₀_card]
-      rw [hstab_eq]
-      exact (Nat.mul_le_mul_left _ (by
-          rw [← hsub_card, Fintype.card_coe]
-          exact Nat.choose_le_choose _ hS_comp_ge)).trans
-        (card_perm_map_eq_mul_choose_le (sub K₀) (sub K_rem))
-    · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun π_sub _ hπ =>
-        hKr fun y hy => by
-          obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp (hπ ▸ hy)
-          simpa only [Equiv.coe_toEmbedding, Equiv.Perm.ofSubtype_apply_of_mem π_sub (hK₀_sub hx)]
-            using (π_sub ⟨x, hK₀_sub hx⟩).property), zero_mul]
-      exact Nat.zero_le _
+    have hKr : K_rem ⊆ S_comp := fun y hy => by
+      have hK_eq : K₀.map (Equiv.Perm.ofSubtype γ₀.1).toEmbedding = K_rem :=
+        (hfst γ₀.1 γ₀.2).symm.trans (congrArg Prod.fst hγ₀_tgt)
+      obtain ⟨x, hx, rfl⟩ := Finset.mem_map.mp (hK_eq ▸ hy)
+      simpa only [Equiv.coe_toEmbedding, Equiv.Perm.ofSubtype_apply_of_mem γ₀.1 (hK₀_sub hx)]
+        using (γ₀.1 ⟨x, hK₀_sub hx⟩).property
+    let sub (A : Finset (Fin U)) : Finset ↥S_comp := A.subtype (· ∈ S_comp)
+    have hsub_map (A : Finset (Fin U)) (hA : A ⊆ S_comp) :
+        (sub A).map (Function.Embedding.subtype _) = A :=
+      Finset.subtype_map_of_mem fun _ hx => hA hx
+    have hstab_eq : stab = Finset.univ.filter fun π_sub : Equiv.Perm ↥S_comp =>
+        (sub K₀).map π_sub.toEmbedding = sub K_rem := Finset.filter_congr fun π_sub _ => by
+      conv_lhs => rw [← hsub_map K₀ hK₀_sub, ← hsub_map K_rem hKr, Finset.map_map]
+      have heq : (Function.Embedding.subtype _).trans (Equiv.Perm.ofSubtype π_sub).toEmbedding =
+          π_sub.toEmbedding.trans (Function.Embedding.subtype _) :=
+        Function.Embedding.ext fun x => Equiv.Perm.ofSubtype_apply_coe π_sub x
+      rw [heq, ← Finset.map_map]
+      exact Finset.map_inj
+    have hsub_card : (sub K₀).card = n - m := by
+      rw [← Finset.card_map, hsub_map K₀ hK₀_sub, hK₀_card]
+    rw [hstab_eq]
+    exact (Nat.mul_le_mul_left _ (by
+        rw [← hsub_card, Fintype.card_coe]
+        exact Nat.choose_le_choose _ hS_comp_ge)).trans
+      (card_perm_map_eq_mul_choose_le (sub K₀) (sub K_rem))
   have hval_le (π_sub : Equiv.Perm ↥S_comp) :
       (Finset.univ.filter fun δ : Fin U → Fin V =>
           (target8 t₀ m ht₀ (actG (π_sub, δ) (s, B))).2 = kv_opt).card *
@@ -262,11 +267,6 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
       ∑ π_sub ∈ stab,
         (Finset.univ.filter fun δ : Fin U → Fin V =>
           (target8 t₀ m ht₀ (actG (π_sub, δ) (s, B))).2 = kv_opt).card := by
-    have hfst (π_sub : Equiv.Perm ↥S_comp) (δ : Fin U → Fin V) :
-        (target8 t₀ m ht₀ (actG (π_sub, δ) (s, B))).1 =
-          K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding := by
-      simp only [hactG, target8, K₀, actSeed8Equiv_activeKeys, actSeed8Equiv_deletedSet,
-        Finset.map_sdiff]
     rw [Finset.card_filter, Fintype.sum_prod_type, Finset.sum_filter]
     refine Finset.sum_congr rfl fun π_sub _ => ?_
     by_cases h : K₀.map (Equiv.Perm.ofSubtype π_sub).toEmbedding = K_rem
