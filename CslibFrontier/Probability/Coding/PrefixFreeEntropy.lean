@@ -35,8 +35,9 @@ basic binary codes (`finIdxBits`, `eliasGamma`) live in
   codeword length under `p` ([CoverThomas2006], Theorem 5.3.1).
 * `Cslib.Probability.Coding.conditionalEntropy_le_expected_length_of_isPrefixFree`: fiberwise
   Kraft–Gibbs lower bound for `conditionalEntropy joint`.
-* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`: transcript
-  compression form bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
+* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`,
+  `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_prefix_imp`: transcript
+  compression forms bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
 * `Cslib.Probability.Coding.logb_prob_add_logb_card_le_conditionalEntropy`,
   `Cslib.Probability.Coding.logb_prob_add_logb_le_conditionalEntropy_of_fiber_le`,
   `Cslib.Probability.Coding.logb_le_conditionalEntropy_of_fiber_le`: lower bounds on conditional
@@ -174,6 +175,21 @@ theorem conditionalEntropy_map_le_expected_length_of_isPrefixFree {Ω Obs α : T
   exact hent_le.trans ((conditionalEntropy_le_expected_length_of_isPrefixFree joint_cw
     (fun _ c => c.val) (fun _ _ => Subtype.val_injective.injOn) hcw_pf).trans_eq
     (sum_map_mul p (fun ω => (obs ω, cw ω)) fun oc => ((oc.2.val).length : ℝ)))
+
+/-- Transcript compression from fiberwise prefix-implication: if `msg` on equal observations has no
+proper prefixes on `p.support` and equal codewords determine `target`, then
+`H(target | obs) ≤ E[|msg|]`. -/
+theorem conditionalEntropy_map_le_expected_length_of_prefix_imp {Ω Obs α : Type*}
+    [Fintype Ω] [Finite Obs] [Finite α]
+    (p : PMF Ω) (obs : Ω → Obs) (target : Ω → α) (msg : Ω → List Bool)
+    (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
+      obs ω₁ = obs ω₂ → msg ω₁ <+: msg ω₂ → msg ω₁ = msg ω₂ ∧ target ω₁ = target ω₂) :
+    conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
+      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) :=
+  conditionalEntropy_map_le_expected_length_of_isPrefixFree p obs target msg
+    (fun _ _ ⟨ω₁, ⟨h₁, ho₁⟩, h₁'⟩ _ ⟨ω₂, ⟨h₂, ho₂⟩, h₂'⟩ hp =>
+      h₁' ▸ h₂' ▸ (hdec ω₁ h₁ ω₂ h₂ (ho₁.trans ho₂.symm) (h₁'.symm ▸ h₂'.symm ▸ hp)).1)
+    (fun ω₁ h₁ ω₂ h₂ hobs heq => (hdec ω₁ h₁ ω₂ h₂ hobs (heq ▸ List.prefix_rfl)).2)
 
 /-- Conditioning `μ` on `{W = true}` scales any pushforward point mass by at most `Pr[W]⁻¹`. -/
 private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}

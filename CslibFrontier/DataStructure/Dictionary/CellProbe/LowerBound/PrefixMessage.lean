@@ -303,13 +303,13 @@ theorem prob_queryFreePool_eq_le (withQueries : Bool) {U V n t₀ m g P_size cel
     have hm6 : ((m₆ sb).length : ℝ) ≤ R + 2 + γ * (m : ℝ) * Real.logb 2 U := by
       have hK_pos : 1 ≤ K_cap :=
         (Finset.card_pos.mpr ⟨C_B sb, hCB_mem⟩).trans_le (Nat.le_floor hcap)
-      have hclog := clog_two_le_logb_add_one_of_le hK_pos
+      have hclog := clog_two_lt_logb_add_one_of_le hK_pos
         (Nat.floor_le (by dsimp only [M_cap]; positivity))
       dsimp only [M_cap] at hclog
       rw [Real.logb_mul (by positivity) (by positivity),
         Real.logb_rpow two_pos (by norm_num),
         Real.logb_rpow_eq_mul_logb_of_pos hU_pos] at hclog
-      simpa only [m₆, length_encodeMemFinset] using hclog.trans_eq (by ring)
+      simpa only [m₆, length_encodeMemFinset] using hclog.le.trans_eq (by ring)
     simp only [msg, List.length_append, Nat.cast_add]
     dsimp only [C_upper]
     linarith only [hm1, hm2, hmdiff, hm6]

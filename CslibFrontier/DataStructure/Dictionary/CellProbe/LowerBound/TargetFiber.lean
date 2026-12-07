@@ -88,7 +88,8 @@ private theorem card_perm_map_eq_mul_choose_le {β : Type*} [Fintype β] [Decida
 /-- Fixing an additive shift `f + δ` on a subset `S` restricts `δ : α → β` to at most
 `|β|^(|α| - |S|)` choices. -/
 private theorem card_filter_add_restr_eq_mul_pow_le {α β : Type*} [Fintype α] [DecidableEq α]
-    [Fintype β] [DecidableEq β] [AddGroup β] (S : Finset α) (f : α → β) (g : α → Option β) :
+    [Fintype β] [DecidableEq β] [Add β] [IsLeftCancelAdd β] (S : Finset α) (f : α → β)
+    (g : α → Option β) :
     (Finset.univ.filter fun δ : α → β =>
       (fun u => if u ∈ S then some (f u + δ u) else none) = g).card *
       (Fintype.card β) ^ S.card ≤ Fintype.card (α → β) := by
@@ -164,7 +165,7 @@ theorem fiber_le_queryFreePoolDist {U V n t₀ m g P_size : ℕ}
     simpa only [hactG, hB_fix γ.1] using
       toReal_innerPoolDist_actSeed8Equiv (by omega : 2 * n ≤ U) hV ctx
         (Equiv.Perm.ofSubtype γ.1) γ.2 s B
-  refine toReal_map_pair_le_div_nat_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀)
+  refine PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ_g (obs8 t₀ m ht₀) (target8 t₀ m ht₀)
     (a_fn, B_set, d_fn) (K_rem, kv_opt) actG hM_pos hμ_obs fun ⟨s, B⟩ hsupp ⟨γ₀, hγ₀⟩ => ?_
   have ho : obs8 t₀ m ht₀ (s, B) = (a_fn, B_set, d_fn) := (hobs_iff γ₀ (s, B)).mp hγ₀
   have hB_Fg : B ∈ ctx.Fg s := mem_support_innerPoolDist_iff.mp hsupp

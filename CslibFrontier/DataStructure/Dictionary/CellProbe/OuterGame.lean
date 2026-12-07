@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.InnerGame
-public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Probability.Coding.PrefixFreeEntropy
@@ -56,11 +55,6 @@ Original formalization adaptations:
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.CellProbe.conditionalEntropy_map_le_expected_length_of_prefix_imp`
-  and `Cslib.DataStructure.Dictionary.CellProbe.toReal_map_pair_le_div_nat_of_orbit_bound` and
-  `Cslib.DataStructure.Dictionary.CellProbe.clog_two_le_logb_add_one_of_le`: shared prefix-free
-  compression, integer-denominator orbit-averaging, and monotone ceiling-log helpers used by the
-  outer and query-free inner lower-bound proofs.
 * `Cslib.DataStructure.Dictionary.CellProbe.nodeStart_add_rest_le`: remaining child-segments
   horizon bound under `T.nodeStop (ℓ + 1) b ≤ n`.
 * `Cslib.DataStructure.Dictionary.CellProbe.outer_node_lower_bound`,
@@ -97,49 +91,6 @@ noncomputable def benchmarkBits (U V n : ℕ) : ℝ :=
 @[simp]
 theorem benchmarkBits_eq (U V n : ℕ) :
     benchmarkBits U V n = Real.logb 2 (U.choose n) + (n : ℝ) * Real.logb 2 V := by rfl
-
-/-! ### Shared entropy, orbit-averaging, and bit-length helpers -/
-
-/-- Transcript compression from fiberwise prefix-implication: if `msg` on equal observations has no
-proper prefixes on `p.support` and equal codewords determine `target`, then
-`H(target | obs) ≤ E[|msg|]`. -/
-theorem conditionalEntropy_map_le_expected_length_of_prefix_imp {Ω Obs α : Type*}
-    [Fintype Ω] [Finite Obs] [Finite α]
-    (p : PMF Ω) (obs : Ω → Obs) (target : Ω → α) (msg : Ω → List Bool)
-    (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
-      obs ω₁ = obs ω₂ → msg ω₁ <+: msg ω₂ → msg ω₁ = msg ω₂ ∧ target ω₁ = target ω₂) :
-    PMF.conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
-      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) :=
-  conditionalEntropy_map_le_expected_length_of_isPrefixFree p obs target msg
-    (fun _ _ ⟨ω₁, ⟨h₁, ho₁⟩, h₁'⟩ _ ⟨ω₂, ⟨h₂, ho₂⟩, h₂'⟩ hp =>
-      h₁' ▸ h₂' ▸ (hdec ω₁ h₁ ω₂ h₂ (ho₁.trans ho₂.symm) (h₁'.symm ▸ h₂'.symm ▸ hp)).1)
-    (fun ω₁ h₁ ω₂ h₂ hobs heq => (hdec ω₁ h₁ ω₂ h₂ hobs (heq ▸ List.prefix_rfl)).2)
-
-/-- Natural-number orbit-averaging fiber bound: specializes
-`PMF.toReal_map_pair_le_div_of_orbit_bound` to a positive integer denominator `M` and discharges
-outcomes whose orbit misses `obs = o`. -/
-theorem toReal_map_pair_le_div_nat_of_orbit_bound {Ω Obs Tgt G : Type*}
-    [Finite Ω] [Fintype G] [Nonempty G] [DecidableEq Obs] [DecidableEq Tgt]
-    (μ : PMF Ω) (obs : Ω → Obs) (tgt : Ω → Tgt) (o : Obs) (t : Tgt)
-    (act : G → Ω ≃ Ω) {M : ℕ} (hM : 0 < M)
-    (hμ : ∀ γ ω, obs (act γ ω) = o → (μ (act γ ω)).toReal = (μ ω).toReal)
-    (horbit : ∀ ω ∈ μ.support, (∃ γ : G, obs (act γ ω) = o) →
-      (Finset.univ.filter fun γ : G => obs (act γ ω) = o ∧ tgt (act γ ω) = t).card * M ≤
-        (Finset.univ.filter fun γ : G => obs (act γ ω) = o).card) :
-    ((μ.map fun ω => (obs ω, tgt ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / (M : ℝ) := by
-  refine PMF.toReal_map_pair_le_div_of_orbit_bound μ obs tgt o t act (Nat.cast_pos.mpr hM) hμ
-    fun ω hω => ?_
-  by_cases hex : ∃ γ : G, obs (act γ ω) = o
-  · exact_mod_cast horbit ω hω hex
-  · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun γ _ h => hex ⟨γ, h.1⟩),
-      Nat.cast_zero, zero_mul]
-    exact Nat.cast_nonneg _
-
-/-- Monotone ceiling-log bound: for `1 ≤ a` and `(a : ℝ) ≤ b`, `⌈log₂ a⌉ ≤ log₂ b + 1`. -/
-theorem clog_two_le_logb_add_one_of_le {a : ℕ} {b : ℝ} (ha : 1 ≤ a) (hab : (a : ℝ) ≤ b) :
-    (Nat.clog 2 a : ℝ) ≤ Real.logb 2 b + 1 :=
-  (clog_two_lt_logb_add_one ha).le.trans
-    (add_le_add (Real.logb_le_logb_of_le one_lt_two (by exact_mod_cast ha) hab) le_rfl)
 
 /-! ### Outer Game observations, Eq. (2) end-memory entropy, and Eq. (1) partition entropy -/
 
@@ -442,7 +393,7 @@ private theorem sum_logb_choose_le_conditionalEntropy_outerTarget (withQueries :
     simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_perm, Fintype.card_fin] at hpart
     rw [← Nat.prod_choose_partition_mul_pow_factorial F m, mul_comm M_nat] at hpart
     exact Nat.eq_of_mul_eq_mul_left (pow_pos (Nat.factorial_pos m) F) hpart
-  refine toReal_map_pair_le_div_nat_of_orbit_bound μ obs tgt o P act hM_pos_nat
+  refine PMF.toReal_map_pair_le_div_nat_of_orbit_bound μ obs tgt o P act hM_pos_nat
     (fun _ _ _ => by dsimp only [μ]; rw [PMF.uniformOfFintype_apply, PMF.uniformOfFintype_apply])
     fun s _ ⟨γ₀, hγ₀⟩ => ?_
   have hiff (γ : G) : obs (act γ s) = o ↔ piOf (act γ s) = o.blockPerms := by
@@ -485,11 +436,7 @@ theorem isModeSeedConsistent_true_iff {U V n cells w : ℕ}
 theorem nodeStart_add_rest_le (T : MetaTree) {n ℓ b : ℕ}
     (ht_stop : T.nodeStop (ℓ + 1) b ≤ n) (k : ℕ) (hk : k ≤ T.fanout (ℓ + 1)) :
     T.nodeStart (ℓ + 1) b + k * T.blockSize ℓ + (T.fanout (ℓ + 1) - k) * T.blockSize ℓ ≤ n := by
-  have hstop : T.nodeStart (ℓ + 1) b + T.fanout (ℓ + 1) * T.blockSize ℓ = T.nodeStop (ℓ + 1) b := by
-    simp only [MetaTree.nodeStart, MetaTree.nodeStop, MetaTree.blockSize_succ]
-    ring
-  rw [Nat.add_assoc, ← Nat.add_mul, Nat.add_sub_of_le hk, hstop]
-  exact ht_stop
+  rwa [Nat.add_assoc, ← Nat.add_mul, Nat.add_sub_of_le hk, ← T.nodeStop_succ]
 
 /-- Child-segment end bound `nodeStart (ℓ + 1) b + i * blockSize ℓ + blockSize ℓ ≤ n` when
 `nodeStop (ℓ + 1) b ≤ n`. -/
@@ -950,9 +897,7 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
   have hF_pos_nat : 0 < F := (Nat.pow_pos (by omega : 0 < 2)).trans_le hF_lo
   have hF_20 : 2 ^ 20 ≤ F :=
     (Nat.pow_le_pow_right (by omega : 0 < 2) (by omega : 20 ≤ 64)).trans hF_lo
-  have hnodeStop : t_st + F * m = T.nodeStop (ℓ + 1) b := by
-    simp only [t_st, F, m, MetaTree.nodeStart, MetaTree.nodeStop, MetaTree.blockSize_succ]
-    ring
+  have hnodeStop : t_st + F * m = T.nodeStop (ℓ + 1) b := (T.nodeStop_succ ℓ b).symm
   have ht_end : t_st + F * m ≤ n := hnodeStop.trans_le ht_stop
   have hm_even : 2 ∣ m := T.even_blockSize hℓ
   have hm_ge2 : 2 ≤ m :=
@@ -1027,7 +972,7 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
       simp only [outerRoundMsg, List.length_cons, length_encodeMemFinset, Nat.cast_add,
         Nat.cast_one, C]
     by_cases hhi : i ∈ halfSet ∧ goodXY s i
-    · have hclog := clog_two_le_logb_add_one_of_le hC_pos
+    · have hclog := clog_two_lt_logb_add_one_of_le hC_pos
         (b := (outerNbrCandidates T ℓ b ht_stop s i).card)
         (Nat.cast_le.mpr (Finset.card_le_card
           (by rw [show C = _ from ite_eq_left hhi.2.1]; exact hhi.2.2)))
@@ -1046,7 +991,7 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
         dsimp only [C, outerRoundCandidates]
         split_ifs
         exacts [Finset.filter_subset _ _, subset_rfl]
-      have hclog := clog_two_le_logb_add_one_of_le hC_pos (b := (((F - i.val) * m).choose m : ℝ))
+      have hclog := clog_two_lt_logb_add_one_of_le hC_pos (b := (((F - i.val) * m).choose m : ℝ))
         (by rw [← hFA_card s i]; exact_mod_cast Finset.card_le_card hC_sub)
       rw [hlen, ite_eq_right hhi]
       linarith only [hclog]
@@ -1082,10 +1027,9 @@ theorem outer_node_lower_bound (withQueries : Bool) {U V n cells w : ℕ} {R_out
     T.quarter_fanout_le_sum_prob_isGoodSeg D_det n stride μ
       (HardKeyValSeed.modeOps withQueries) hγ ht ℓ b hcost_lt.le hprobe_lt.le
   have hhalf_card : (halfSet.card : ℝ) ≤ (F : ℝ) / 2 := by
-    have h2 : (halfSet.card : ℝ) * 2 ≤ (F : ℝ) := by
-      rw [Fin.card_filter_val_lt.trans (Nat.min_eq_right (Nat.div_le_self F 2))]
-      exact_mod_cast Nat.div_mul_le_self F 2
-    linarith only [h2]
+    rw [le_div_iff₀ two_pos,
+      Fin.card_filter_val_lt.trans (Nat.min_eq_right (Nat.div_le_self F 2))]
+    exact_mod_cast Nat.div_mul_le_self F 2
   have hclaim42_sum : halfSum indBad ≤ (F : ℝ) / 16 :=
     (Finset.sum_le_sum fun i hi =>
       prob_not_qualSubsetNbr_and_isGoodSeg_le_one_eighth withQueries hU hU2 hV T D_det ℓ b
