@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
-import CslibFrontier.Crypto.Game.Forgery.MultiKey
+import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Bind
@@ -43,6 +43,7 @@ witnesses:
   `0` PRF queries.
 * **Key-indexed freshness:** a signing reply replayed under its original key is old, and the same
   accepted reply under a different key is fresh, even when the sampled key values coincide.
+  The first-win observer skips the replay and retains the first of two winning slots.
 * **PRF MAC instantiation:** `PseudorandomFunction.sufCmaVq_prfMAC`,
   `succProbability_sufCmaVqGame_prfMAC_le`, and `MACScheme.sufCmaVq_iff_sufCma`.
 -/
@@ -308,6 +309,17 @@ example (i : Fin 2) :
     ProbComp.eval_map, PMF.bind_map, ProbOracleComp.eval_runState]
   simp [OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle, Signer.ofSign, freshPair,
     runWith_norm, pmf_norm]
+
+example :
+    (multiKeyVqFirstWinExperiment (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ _ => true) (do
+        replayAtKey 0
+        let _ ← ProbOracleComp.query (Sum.inr (((1 : Fin 2), ()), true))
+        let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
+        return ())).eval = PMF.pure (some 1) := by
+  simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, firstWinVqOracle, vqOracle, Signer.ofSign,
+    freshPair, runWith_norm, pmf_norm]
 
 /-! ### Asymptotic client instantiations -/
 

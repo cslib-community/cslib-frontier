@@ -1,0 +1,70 @@
+"""Check the ELF entry mapping and generate a Lean binding to the proved selector."""
+
+import argparse
+from pathlib import Path
+from struct import unpack_from
+
+
+def checked_image(elf_path: Path, text_path: Path) -> tuple[int, bytes]:
+    """Extract text only when the ELF entry maps it through an executable PT_LOAD."""
+    elf = elf_path.read_bytes()
+    text = text_path.read_bytes()
+    if len(elf) < 64:
+        raise ValueError("Truncated ELF header")
+    if elf[:7] != bytes.fromhex("7f454c46020101"):
+        raise ValueError("Expected a little-endian ELF64 executable")
+    elf_type, machine, version, entry = unpack_from("<HHIQ", elf, 16)
+    if (elf_type, machine, version) != (2, 243, 1):
+        raise ValueError("Expected an ELF executable for RISC-V")
+    if not text:
+        raise ValueError("Empty instruction fixture")
+    headers = unpack_from("<Q", elf, 32)[0]
+    header_size, header_count = unpack_from("<HH", elf, 54)
+    if header_size != 56 or headers + header_size * header_count > len(elf):
+        raise ValueError("Invalid ELF64 program-header table")
+    for index in range(header_count):
+        kind, flags, offset, address, _, file_size, memory_size, _ = unpack_from(
+            "<IIQQQQQQ", elf, headers + index * header_size,
+        )
+        if kind != 1 or flags & 1 == 0 or entry < address:  # PT_LOAD and PF_X
+            continue
+        relative = entry - address
+        start = offset + relative
+        if (relative + len(text) <= file_size <= memory_size
+                and offset + file_size <= len(elf)
+                and elf[start:start + len(text)] == text):
+            return entry, text
+    raise ValueError("ELF entry does not map the fixture bytes through an executable segment")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("elf", type=Path)
+    parser.add_argument("text", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    entry, text = checked_image(args.elf, args.text)
+    words = ", ".join(f"0x{byte:02x}" for byte in text)
+    args.output.write_text(f"""import CslibFrontier.Computability.Machines.RISCV.RV64I.Select
+
+open Cslib.RISCV.RV64I
+
+private def loadedMemory : InstructionMemory := fun address =>
+  if 0x{entry:x} ≤ address.toNat then
+    ([{words}] : List (BitVec 8))[address.toNat - 0x{entry:x}]?
+  else none
+
+private theorem memory_matches : loadedMemory = Select.memory := rfl
+
+example (bit : Bool) (left right ra : BitVec 64) (initial : BitVec 5 → BitVec 64)
+    (aligned : (ra &&& ~~~(1 : BitVec 64)).toNat % 4 = 0) :
+    ∃ finish, (registerLTS loadedMemory).MTr (Select.start bit left right ra initial)
+      (Select.trace ra) finish ∧ finish.read 10 = (if bit then left else right) ∧
+      finish.pc = ra &&& ~~~(1 : BitVec 64) := by
+  rw [memory_matches]
+  exact Select.execution bit left right ra initial aligned
+""")
+
+
+if __name__ == "__main__":
+    main()

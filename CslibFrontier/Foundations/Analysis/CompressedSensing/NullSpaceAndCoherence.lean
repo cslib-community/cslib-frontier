@@ -1005,7 +1005,9 @@ theorem HasRobustNSP.noisy_recovery_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N)
         (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))
   else 0
 
-private lemma colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
+/-- The diagonal column inner product `colInner A j j` equals the sum of squared entries in
+column `j`. -/
+theorem colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
     colInner A j j = ∑ i : Fin m, A i j ^ 2 := by
   simp only [colInner, sq]
 
@@ -1013,7 +1015,9 @@ private lemma colInner_comm {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j k : 
     colInner A j k = colInner A k j := by
   simp only [colInner, mul_comm]
 
-private lemma abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+/-- For a unit-column matrix, every off-diagonal column inner product has absolute value at most
+`mutualCoherence A`. -/
+theorem abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
     |colInner A j k| ≤ mutualCoherence A := by
   have hmem : (j, k) ∈ (Finset.univ : Finset (Fin N)).offDiag :=

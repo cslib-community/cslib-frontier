@@ -429,11 +429,12 @@ It chooses `d ≈ √n / 4` sites instead of the manuscript's `d ≈ n / (2a)`, 
 [VandermondeDictionary/Exterior.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/Exterior.lean) defines the exterior form `Ω_h(C)` of Section 4.4 (from Section 8 of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*) on the wedge monomials, as the determinant of the occupied vectors `c_l ⊗ e_e` in column order, in the basis of `K^k ⊗ K^h` listed copy by copy, and proves the algebraic identity in the proof of Lemma 15: on each wedge monomial the exterior form is a sign times the product of the minor tables of the `h` copies, and with the columns grouped into `d` sites of `a` slots the sign is a sign for each site, from its own word, times a sign of the parities of the numbers of occupied slots of the sites in the copies.
 The price inequality of Lemma 15 is not formalized there; it remains open in #8623.
 [Price/Placed.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/Placed.lean) defines priced spaces, prices of placed tensors and weighted prices after Section 2.1 and Equation (11.1) of *Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*: each finite placement `z` has a spectral point `φ_z` and a scale `D_z`, with the price `D_z log φ_z`.
-The prices are unchanged by grouping legs and adding one-dimensional slots, and a wire costs at most its length; the paper's spectral spaces, with `D_z` the diagonal rate `δ(A)` of the occupied sites, are of this kind (there the wire prices equal the distances), but that construction is not formalized.
-The rules (P1) follow from the axioms of spectral points, and the transport rule (P2) of its Lemma 2.1 by the paper's proof.
-The cover inequality is a step toward HC Lemma 2.1, Equation (2.2), labelled (P3) in Section 4.1 of the multilinear circuit manuscript.
-It uses the abstract placement scale `D_z`.
-Constructing the spectral-space instance, identifying its scale with the occupied sites' diagonal rate, and proving closedness of price sublevels remain open in #8623.
+The priced spaces allow nonnegative scales, have prices invariant under grouping legs and adding one-dimensional slots, and bound each wire price by its length.
+The rules (P1) follow from the axioms of spectral points, and the transport rule (P2) of Lemma 2.1 follows by moving each leg along a wire.
+The cover inequality gives the charge `D_z log L` for a cover by `L` tensors at the abstract placement scale `D_z`.
+[Price/System.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/System.lean) constructs the spectral-space instance of `PricedSpace` and proves that its wire prices realize the site distances exactly.
+Its cover inequality gives the charge `δ(A) log L` of Equation (2.2), where `A` is the set of occupied sites.
+The priced-cone instance and Zariski closedness of price sublevels remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [VandermondeDictionary/ParityCorrection.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/ParityCorrection.lean) proves the inequality of Lemma 15 in every priced space, a step toward Lemma 15: the exterior value of a matrix is at most the weighted price of its minor table plus `d log 2`, and at most that weighted price in characteristic two, there for any placement of the columns.
 It places the sites within distance one of a point instead of at unit sites of a priced cone, and does not use the rank of the matrix; that the priced cones of the manuscript are priced spaces is not formalized, so Lemma 15 itself remains open in #8623.
 [VandermondeDictionary/PricedSources.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/PricedSources.lean) derives the hypotheses of `DictionarySources` from sources stated in a priced space (`PricedDictionarySources`): the pointwise certificate (Theorem 17), the exterior near-star estimate (Theorem 14) as a lower bound on the exterior value, and the upper price rules on the weighted price.
@@ -5533,8 +5534,14 @@ Bibliography key `OpenAI2026HamiltonianPermanent`; the companion paper it cites 
 For any function `δ` on the finite sets of `Y × E` that is monotone, submodular on intersecting sets and equal to the Gaussian mean width on isometric copies of finite subsets of convex Euclidean sets (the paper's patch formula), `n ≥ 1` sites within distance `r` of a point of a geodesic space `Y`, placed at coordinate zero of a real normed space `E` that contains every `ℝ^k`, have `δ(A) ≤ r (2 √(π log n) + 1)`.
 This is the lemma's order bound `O(r √(log n))`, from the paper's choice `t = √(2 log n)`; its sharper bound `√(2π) r n φ(Φ⁻¹(1 - 1/n))` is not formalized.
 The proof is the second half of the paper's, with the vertices of a cube `{-c, c}^j` as the base set in place of a finite net of a ball, before letting `j → ∞`.
-The first half, which derives the patch formula from the flat law of *Euclidean Geometry in the Asymptotic Spectrum of Tensors*, the submodularity taken from that paper, and the connection between `δ` and spectral prices are not formalized; they remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+The derivation of the patch formula from the flat law of *Euclidean Geometry in the Asymptotic Spectrum of Tensors* and the submodularity taken from that paper remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Diagonal price in a ball](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/prices.tex#L183-L267).
+[System.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/Price/System.lean) constructs a priced space from spectral points and the nonnegative rate of the occupied sites.
+In the instance the price of the two-valued diagonal identifies the rate of the occupied sites.
+The transport bound sums the wire-distance charges, and a cover by `L` tensors pays an additional diagonal rate times `log L`.
+The Lean construction uses multiplicative upper functionals with cover subadditivity, pseudometric placements and real price zero for a zero array.
+The manuscript uses direct-sum additivity, metric sites and price `-∞` for the zero tensor.
+[Pinned source, Section 2.1 and the transport and sum inequalities of Lemma 2.1](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/prices.tex#L55-L87).
 
 <a id="openai-distinctness26"></a>
 ## openai-distinctness26
