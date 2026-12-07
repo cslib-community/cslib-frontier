@@ -58,7 +58,7 @@ public section
 namespace Cslib.MCSP.SharpMagnification
 
 open Cslib.Circuits Cslib.Circuits.Boolean Cslib.BitString Cslib.RotationMap Cslib.Probability
-open Finset
+open Cslib.MCSP.Restrictions Finset
 open scoped NNReal
 
 section ExpanderWalkHash
