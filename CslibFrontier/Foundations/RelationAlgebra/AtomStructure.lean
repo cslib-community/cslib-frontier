@@ -97,7 +97,7 @@ private theorem apply_conv_of_cycles (e : α ≃ β) {A : AtomStructure α} {B :
 atom structures that preserves the cycles. The converse and the identity atoms need no
 hypothesis: the cycles determine them (`AtomStructure.eq_conv_iff`,
 `AtomStructure.mem_id_iff`). -/
-def ComplexAlgebra.congr (e : α ≃ β) {A : AtomStructure α} {B : AtomStructure β}
+protected def ComplexAlgebra.congr (e : α ≃ β) {A : AtomStructure α} {B : AtomStructure β}
     [LawfulAtomStructure A] [LawfulAtomStructure B]
     (hcyc : ∀ a b c, (a, b, c) ∈ A.cycles ↔ (e a, e b, e c) ∈ B.cycles) :
     RelationAlgebraEquiv (ComplexAlgebra A) (ComplexAlgebra B) where
@@ -109,10 +109,7 @@ def ComplexAlgebra.congr (e : α ≃ β) {A : AtomStructure α} {B : AtomStructu
   right_inv y := by
     ext
     simp
-  map_rel_iff' {x y} := by
-    refine ⟨fun h a ha => ?_, fun h _ ha => h ha⟩
-    have : e.symm (e a) ∈ y := h (a := e a) (show e.symm (e a) ∈ x by rwa [e.symm_apply_apply])
-    rwa [e.symm_apply_apply] at this
+  map_rel_iff' := e.symm.surjective.preimage_subset_preimage_iff
   map_mul' x y := by
     ext c
     simp only [ComplexAlgebra.mem_mul, ComplexAlgebra.mem_mk, Set.mem_preimage, SetLike.mem_coe]
