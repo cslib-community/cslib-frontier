@@ -58,7 +58,7 @@ register_result "nayak-qrac-worst-case-and-entanglement-assisted-bounds" where
     { paper := Nayak1999,
       theorem := "Theorem 2.3 (worst-case (n, m, p) QRAC lower bound)",
       locator := "arXiv:quant-ph/9904093v3 (SHA-256 fc9bf1cc), Section 2 Theorem 2.3 p. 2 and \
-        Section 4.4 pp. 5–6" }
+        Section 4.4 p. 6" }
   ]
   theorems := [
     Cslib.Quantum.nayak_qrac_worstCase_le_holevoInformation,
@@ -71,7 +71,7 @@ register_result "nayak-qrac-worst-case-and-entanglement-assisted-bounds" where
   review := .recorded
   reviewNote := "Primary-source locators verified by authoring pass against Nayak1999 preprint \
     arXiv:quant-ph/9904093v3 (SHA-256 fc9bf1cc, Section 2 Theorem 2.3 p. 2 and Section 4.4 \
-    pp. 5–6); FOCS 1999 proceedings pagination was not inspected locally. Independent non-author \
+    p. 6); FOCS 1999 proceedings pagination was not inspected locally. Independent non-author \
     6-point statement-and-definition check by agent up-rev-12180-r3 (not human review; \
     primary-source PDFs not inspected in that pass) at \
     https://github.com/cslib-community/cslib-frontier/pull/12180#issuecomment-7494562124; \
@@ -94,7 +94,7 @@ register_result "one-way-qfa-index-dimension-bound" where
     { paper := Nayak1999,
       theorem := "Theorem 2.3 and Section 4.4 (QRAC-to-one-way communication / indexing bound)",
       locator := "arXiv:quant-ph/9904093v3 (SHA-256 fc9bf1cc), Section 2 Theorem 2.3 p. 2 and \
-        Section 4.4 pp. 5–6" },
+        Section 4.4 p. 6" },
     { paper := AmbainisNayakTaShmaVazirani2002,
       theorem := "Section 5.2 Claim 5.1 (QFA-to-QRAC state-dimension lower bound)",
       locator := "arXiv:quant-ph/9804043v2 (SHA-256 a7618921), Section 5.2 Claim 5.1 pp. 9–10" }
@@ -107,7 +107,7 @@ register_result "one-way-qfa-index-dimension-bound" where
   review := .recorded
   reviewNote := "Primary-source locators verified by authoring pass against Nayak1999 \
     arXiv:quant-ph/9904093v3 (SHA-256 fc9bf1cc, Section 2 Theorem 2.3 p. 2 and Section 4.4 \
-    pp. 5–6) and AmbainisNayakTaShmaVazirani2002 arXiv:quant-ph/9804043v2 (SHA-256 a7618921, \
+    p. 6) and AmbainisNayakTaShmaVazirani2002 arXiv:quant-ph/9804043v2 (SHA-256 a7618921, \
     Section 5.2 Claim 5.1 pp. 9–10); FOCS 1999 and JACM 49(4) paginations were not inspected \
     locally. Independent non-author 6-point statement-and-definition check by agent \
     up-rev-12180-r3 (not human review; primary-source PDFs not inspected in that pass) at \

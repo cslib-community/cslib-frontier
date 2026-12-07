@@ -22,7 +22,7 @@ register_result "symmetric-algebra-congruences-and-loops" where
       theorem := "Chapter II §8 Definition 8.8 and Theorem 8.9 (simple quotients iff maximal \
         congruences; using §6 Theorem 6.20 Correspondence Theorem)",
       locator := "Millennium Edition 2012 update PDF (univ-algebra2012.pdf, SHA-256 73b9caad), \
-        Ch. II §6 Theorem 6.20 p. 48 and §8 Definition 8.8 & Theorem 8.9 p. 59" },
+        Ch. II §6 Theorem 6.20 p. 49 and §8 Definition 8.8 & Theorem 8.9 p. 59" },
     { paper := KunODonnellTamakiYoshidaZhou2012,
       theorem := "Theorem 1.2 (item 5: symmetric polymorphisms of every arity) and Section 2.3",
       locator := "Author PDF (width1.pdf, SHA-256 4b3c515b), Section 1.1 Theorem 1.2 p. 3 and \
@@ -42,7 +42,7 @@ register_result "symmetric-algebra-congruences-and-loops" where
   ]
   review := .recorded
   reviewNote := "Primary-source locators verified by authoring pass against BurrisSankappanavar \
-    Millennium Edition 2012 PDF (univ-algebra2012.pdf, SHA-256 73b9caad, Ch. II §6 Thm 6.20 p. 48 \
+    Millennium Edition 2012 PDF (univ-algebra2012.pdf, SHA-256 73b9caad, Ch. II §6 Thm 6.20 p. 49 \
     and §8 Def 8.8 & Thm 8.9 p. 59), KunODonnellTamakiYoshidaZhou2012 author PDF (width1.pdf, \
     SHA-256 4b3c515b, Thm 1.2 p. 3 & §2.3 pp. 5–6), and BartoKozik2012 LMCS PDF arXiv:1201.0557v3 \
     (SHA-256 f367c162, §1.2 pp. 4–5 & §3.1 pp. 14–15); Springer 1981 print and ITCS 2012 \

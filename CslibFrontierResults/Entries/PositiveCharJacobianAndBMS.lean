@@ -22,7 +22,7 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
         Corollary 13, Section 3.1 Lemma 14, and Section 3.2 Lemma 16",
       locator := "arXiv:1102.2789v1 (SHA-256 6d119f11), Section 2.1 Theorem 4 p. 5, Section 2.2 \
         Theorem 6 & Lemma 7 pp. 5–6, Section 3 pp. 7–10, Appendix A.2 pp. 20–22, and Appendix B \
-        pp. 24–27" }
+        pp. 24–28" }
   ]
   theorems := [
     MvPolynomial.algebraicIndependent_of_exists_jacobian_minor_ne_zero,
@@ -34,7 +34,7 @@ register_result "bms-positive-char-jacobian-and-faithful-reductions" where
   reviewNote := "Primary-source locators verified by authoring pass against \
     BeeckenMittmannSaxena2013 arXiv:1102.2789v1 (SHA-256 6d119f11, Section 2.1 Thm 4 p. 5, \
     Section 2.2 Thm 6 & Lemma 7 pp. 5–6, Section 3 pp. 7–10, Appendix A.2 pp. 20–22, Appendix B \
-    pp. 24–27); Information and Computation 222 journal pagination and historical monograph \
+    pp. 24–28); Information and Computation 222 journal pagination and historical monograph \
     Perron1927 (Algebra I: Die Grundlagen) were not inspected locally. Independent non-author \
     6-point statement-and-definition check by agent up-rev-12180-r3 (not human review; \
     primary-source PDFs not inspected in that pass) at \
