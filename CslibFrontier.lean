@@ -12502,6 +12502,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.SumcheckVerifie
 public import CslibFrontier.Foundations.NumberTheory.Primality.Miller
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Chosen
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.RehashBounds
+public import CslibFrontier.Languages.SQL.IndexedIntEquality
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
