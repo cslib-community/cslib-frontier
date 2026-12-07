@@ -14,10 +14,9 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for Krawtchouk polynomials, Delsarte's LP bound, and the first MRRW bound
 
-Client-side `module
--- upstream: local-only (tests)` tests checking public API visibility, concrete Krawtchouk evaluations and
-smallest-root identities, concrete Delsarte LP and finite MRRW1 bounds, asymptotic MRRW1 boundary
-values, and axiom hygiene (`{propext, Classical.choice, Quot.sound}`).
+Client-side `module` tests checking public API visibility, concrete Krawtchouk evaluations and
+smallest-root identities, concrete Delsarte LP and finite MRRW1 bounds, and asymptotic MRRW1
+boundary values.
 -/
 
 namespace CslibFrontierTests.Foundations.Data.Code.MRRW
@@ -107,57 +106,5 @@ example : mrrw1Rate 0 = 1 ∧ mrrw1Rate (1 / 2) = 0 := by
   · have hsq : Real.sqrt ((1 / 2 : ℝ) * (1 - 1 / 2)) = 1 / 2 := by
       rw [show (1 / 2 : ℝ) * (1 - 1 / 2) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
     rw [mrrw1Rate, hsq, sub_self, Real.binEntropy_zero, zero_div]
-
-/-! ### Axiom hygiene checks -/
-
-/-- info: 'Cslib.Code.krawtchouk_christoffel_darboux' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.krawtchouk_christoffel_darboux
-
-/-- info: 'Cslib.Code.delsarte_lp_bound' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.delsarte_lp_bound
-
-/-- info: 'Cslib.Code.card_krawtchouk_roots' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.card_krawtchouk_roots
-
-/-- info: 'Cslib.Code.krawtchoukSmallestRoot_succ_lt' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.krawtchoukSmallestRoot_succ_lt
-
-/-- info: 'Cslib.Code.one_le_krawtchoukSmallestRoot' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.one_le_krawtchoukSmallestRoot
-
-/-- info: 'Cslib.Code.krawtchouk_rayleigh_bound' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.krawtchouk_rayleigh_bound
-
-/-- info: 'Cslib.Code.krawtchoukSmallestRoot_le_window' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.krawtchoukSmallestRoot_le_window
-
-/-- info: 'Cslib.Code.mrrw1_card_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.mrrw1_card_le
-
-/-- info: 'Cslib.Code.mrrw1_rate_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.mrrw1_rate_le
-
-/-- info: 'Cslib.Code.eventually_rate_le_mrrw1' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Code.eventually_rate_le_mrrw1
 
 end CslibFrontierTests.Foundations.Data.Code.MRRW

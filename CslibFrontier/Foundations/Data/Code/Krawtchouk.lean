@@ -15,6 +15,7 @@ public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.BitString.Balanced
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Finset.Powerset
@@ -255,8 +256,7 @@ theorem krawtchouk_eval_zero (n : ℕ) :
               ((n - k : ℕ) : ℝ) * (n.choose k : ℝ) := by exact_mod_cast h2
           rw [Nat.cast_sub hkn] at h1R
           rw [Nat.cast_sub (by omega : k ≤ n)] at h2R
-          push_cast at h1R h2R
-          linarith
+          cast_linarith [h1R, h2R]
         · have hgt1 : n < k + 1 := by omega
           have hgt2 : n < k + 2 := by omega
           rw [Nat.choose_eq_zero_of_lt hgt1, Nat.choose_eq_zero_of_lt hgt2]
@@ -298,6 +298,66 @@ section CharacterSum
 
 variable {ι : Type*} [Fintype ι]
 
+private theorem sum_powersetCard_insert [DecidableEq ι] (k : ℕ) (f : Finset ι → ℝ) :
+    ∑ S ∈ Finset.univ.powersetCard k, ∑ i ∈ Finset.univ \ S, f (insert i S) =
+      ∑ T ∈ Finset.univ.powersetCard (k + 1), ∑ _i ∈ T, f T := by
+  rw [Finset.sum_sigma', Finset.sum_sigma']
+  refine Finset.sum_bij (fun p _ => ⟨insert p.2 p.1, p.2⟩) ?_ ?_ ?_ ?_
+  · rintro ⟨S, i⟩ hp
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+      Finset.mem_sdiff, Finset.mem_univ] at hp ⊢
+    exact ⟨by rw [Finset.card_insert_of_notMem hp.2, hp.1], Finset.mem_insert_self i S⟩
+  · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+      Finset.mem_sdiff, Finset.mem_univ] at hp₁ hp₂
+    have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
+    subst hi
+    have hins : insert i₁ S₁ = insert i₁ S₂ := by simpa using congrArg Sigma.fst h
+    have hS : S₁ = S₂ := by
+      have := congrArg (fun U => U.erase i₁) hins
+      rwa [Finset.erase_insert hp₁.2, Finset.erase_insert hp₂.2] at this
+    subst hS
+    rfl
+  · rintro ⟨T, i⟩ hT
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hT
+    refine ⟨⟨T.erase i, i⟩, ?_, ?_⟩
+    · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true, and_true]
+      rw [Finset.card_erase_of_mem hT.2, hT.1]
+      omega
+    · exact Sigma.ext (Finset.insert_erase hT.2) (by simp)
+  · rintro ⟨S, i⟩ _; rfl
+
+private theorem sum_powersetCard_erase [DecidableEq ι] (k : ℕ) (f : Finset ι → ℝ) :
+    ∑ S ∈ Finset.univ.powersetCard (k + 1), ∑ i ∈ S, f (S.erase i) =
+      ∑ T ∈ Finset.univ.powersetCard k, ∑ _i ∈ Finset.univ \ T, f T := by
+  rw [Finset.sum_sigma', Finset.sum_sigma']
+  refine Finset.sum_bij (fun p _ => ⟨p.1.erase p.2, p.2⟩) ?_ ?_ ?_ ?_
+  · rintro ⟨S, i⟩ hp
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+      Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true, and_true] at hp ⊢
+    rw [Finset.card_erase_of_mem hp.2, hp.1]
+    omega
+  · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hp₁ hp₂
+    have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
+    subst hi
+    have her : S₁.erase i₁ = S₂.erase i₁ := by simpa using congrArg Sigma.fst h
+    have hS : S₁ = S₂ := by
+      have := congrArg (insert i₁) her
+      rwa [Finset.insert_erase hp₁.2, Finset.insert_erase hp₂.2] at this
+    subst hS
+    rfl
+  · rintro ⟨T, i⟩ hT
+    simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+      Finset.mem_sdiff, Finset.mem_univ] at hT
+    refine ⟨⟨insert i T, i⟩, ?_, ?_⟩
+    · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
+        Finset.mem_insert_self, and_true]
+      rw [Finset.card_insert_of_notMem hT.2, hT.1]
+    · exact Sigma.ext (Finset.erase_insert hT.2) (by simp)
+  · rintro ⟨S, i⟩ _; rfl
+
 private theorem sum_powersetCard_chi_recurrence (x : ι → Bool) (k : ℕ) :
     ((k : ℝ) + 2) * (∑ S ∈ Finset.univ.powersetCard (k + 2), BitString.chi ℝ S x) =
       ((Fintype.card ι : ℝ) - 2 * (BitString.weight x : ℝ)) *
@@ -331,51 +391,22 @@ private theorem sum_powersetCard_chi_recurrence (x : ι → Bool) (k : ℕ) :
       ext a
       simp only [Finset.mem_symmDiff, Finset.mem_singleton, Finset.mem_insert]
       by_cases ha : a = i
-      · subst ha; simp [hni]
+      · subst ha
+        simp [hni]
       · simp [ha]
     · refine Finset.sum_congr rfl fun i hi => ?_
       congr 1
       ext a
       simp only [Finset.mem_symmDiff, Finset.mem_singleton, Finset.mem_erase]
       by_cases ha : a = i
-      · subst ha; simp [hi]
+      · subst ha
+        simp [hi]
       · simp [ha]
   have hup :
       ∑ S ∈ Finset.univ.powersetCard (k + 1),
         ∑ i ∈ Finset.univ \ S, BitString.chi ℝ (insert i S) x =
       ((k : ℝ) + 2) * ∑ T ∈ Finset.univ.powersetCard (k + 2), BitString.chi ℝ T x := by
-    have hbij :
-        ∑ S ∈ Finset.univ.powersetCard (k + 1),
-          ∑ i ∈ Finset.univ \ S, BitString.chi ℝ (insert i S) x =
-        ∑ T ∈ Finset.univ.powersetCard (k + 2),
-          ∑ _i ∈ T, BitString.chi ℝ T x := by
-      rw [Finset.sum_sigma', Finset.sum_sigma']
-      refine Finset.sum_bij (fun p _ => ⟨insert p.2 p.1, p.2⟩) ?_ ?_ ?_ ?_
-      · rintro ⟨S, i⟩ hp
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-          Finset.mem_sdiff, Finset.mem_univ] at hp ⊢
-        exact ⟨by rw [Finset.card_insert_of_notMem hp.2, hp.1], Finset.mem_insert_self i S⟩
-      · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-          Finset.mem_sdiff, Finset.mem_univ] at hp₁ hp₂
-        have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
-        subst hi
-        have hins : insert i₁ S₁ = insert i₁ S₂ := by simpa using congrArg Sigma.fst h
-        have hS : S₁ = S₂ := by
-          have := congrArg (fun U => U.erase i₁) hins
-          rwa [Finset.erase_insert hp₁.2, Finset.erase_insert hp₂.2] at this
-        subst hS
-        rfl
-      · rintro ⟨T, i⟩ hT
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and] at hT
-        refine ⟨⟨T.erase i, i⟩, ?_, ?_⟩
-        · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-            Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true, and_true]
-          rw [Finset.card_erase_of_mem hT.2, hT.1]
-          omega
-        · exact Sigma.ext (Finset.insert_erase hT.2) (by simp)
-      · rintro ⟨S, i⟩ _; rfl
-    rw [hbij, Finset.mul_sum]
+    rw [sum_powersetCard_insert (k + 1) (fun T => BitString.chi ℝ T x), Finset.mul_sum]
     refine Finset.sum_congr rfl fun T hT => ?_
     rw [Finset.sum_const, (Finset.mem_powersetCard.mp hT).2, nsmul_eq_mul]
     push_cast
@@ -384,40 +415,7 @@ private theorem sum_powersetCard_chi_recurrence (x : ι → Bool) (k : ℕ) :
       ∑ S ∈ Finset.univ.powersetCard (k + 1),
         ∑ i ∈ S, BitString.chi ℝ (S.erase i) x =
       ((n : ℝ) - (k : ℝ)) * ∑ T ∈ Finset.univ.powersetCard k, BitString.chi ℝ T x := by
-    have hbij :
-        ∑ S ∈ Finset.univ.powersetCard (k + 1),
-          ∑ i ∈ S, BitString.chi ℝ (S.erase i) x =
-        ∑ T ∈ Finset.univ.powersetCard k,
-          ∑ _i ∈ Finset.univ \ T, BitString.chi ℝ T x := by
-      rw [Finset.sum_sigma', Finset.sum_sigma']
-      refine Finset.sum_bij (fun p _ => ⟨p.1.erase p.2, p.2⟩) ?_ ?_ ?_ ?_
-      · rintro ⟨S, i⟩ hp
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-          Finset.mem_sdiff, Finset.mem_univ, Finset.notMem_erase, not_false_eq_true,
-          and_true] at hp ⊢
-        rw [Finset.card_erase_of_mem hp.2, hp.1]
-        omega
-      · rintro ⟨S₁, i₁⟩ hp₁ ⟨S₂, i₂⟩ hp₂ h
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and]
-          at hp₁ hp₂
-        have hi : i₁ = i₂ := by simpa using congrArg Sigma.snd h
-        subst hi
-        have her : S₁.erase i₁ = S₂.erase i₁ := by simpa using congrArg Sigma.fst h
-        have hS : S₁ = S₂ := by
-          have := congrArg (insert i₁) her
-          rwa [Finset.insert_erase hp₁.2, Finset.insert_erase hp₂.2] at this
-        subst hS
-        rfl
-      · rintro ⟨T, i⟩ hT
-        simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-          Finset.mem_sdiff, Finset.mem_univ] at hT
-        refine ⟨⟨insert i T, i⟩, ?_, ?_⟩
-        · simp only [Finset.mem_sigma, Finset.mem_powersetCard, Finset.subset_univ, true_and,
-            Finset.mem_insert_self, and_true]
-          rw [Finset.card_insert_of_notMem hT.2, hT.1]
-        · exact Sigma.ext (Finset.erase_insert hT.2) (by simp)
-      · rintro ⟨S, i⟩ _; rfl
-    rw [hbij, Finset.mul_sum]
+    rw [sum_powersetCard_erase k (fun T => BitString.chi ℝ T x), Finset.mul_sum]
     refine Finset.sum_congr rfl fun T hT => ?_
     have hcardT : T.card = k := (Finset.mem_powersetCard.mp hT).2
     have hkn : k ≤ n := hcardT ▸ Finset.card_le_univ T
@@ -866,9 +864,7 @@ noncomputable def krawtchoukFamily (n : ℕ) :
   dualWeight_zero := by simp
   dualWeight_pos k hk := inv_pos.mpr (Nat.cast_pos.mpr (Nat.choose_pos hk))
   a_neg k _ := neg_lt_zero.mpr (by positivity)
-  c_neg k _ hk := by
-    have hkn : (k : ℝ) ≤ (n : ℝ) := by exact_mod_cast hk
-    linarith
+  c_neg k _ hk := by cast_linarith
   three_term_zero _ := by
     have hhalf : Polynomial.C ((2 : ℝ)⁻¹) * (2 : Polynomial ℝ) = 1 := by
       rw [← Polynomial.C_ofNat, ← Polynomial.C_mul, inv_mul_cancel₀ (by norm_num), Polynomial.C_1]

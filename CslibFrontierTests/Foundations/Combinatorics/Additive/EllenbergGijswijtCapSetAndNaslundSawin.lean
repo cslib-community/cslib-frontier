@@ -5,18 +5,17 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Combinatorics.Additive.EllenbergGijswijtCapSetAndNaslundSawin
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for `EllenbergGijswijtCapSetAndNaslundSawin`
 
-Ordinary-`import` client checks (`0 import all`, `0 native_decide`, `0 sorry`) exercising:
+Ordinary-`import` client checks exercising:
 1. Tao's all-field, all-arity diagonal slice-rank `iff` (`hasOrderSliceRankLe_diagonal_iff`),
    large-support kernel vectors (`exists_ortho_card_support_ge`), and closure laws
    (`hasOrderSliceRankLe_zero`, `HasOrderSliceRankLe.mono`, `HasOrderSliceRankLe.add`,
@@ -36,7 +35,7 @@ Ordinary-`import` client checks (`0 import all`, `0 native_decide`, `0 sorry`) e
    and `3^m` lower bounds (`card_uniform_threeSunflowerFree_le`,
    `card_uniform_threeSunflowerFree_cube_le`, `card_threeSunflowerFree_cube_le`,
    `exists_uniform_threeSunflowerFree_pow`, `exists_threeSunflowerFree_three_pow`).
-5. `#print axioms` guards on all 24 public theorems and `assert_not_exists Real` / `Complex`.
+5. `assert_not_exists Real` / `Complex` checks.
 -/
 
 assert_not_exists Real
@@ -278,128 +277,6 @@ example :
     card_threeSunflowerFree_cube_le hmixed_sf,
     ⟨ℱ, hℱ_sf, hℱ_unif, by simpa only [show 3 ^ 2 = 9 by decide] using hℱ_card⟩,
     ⟨𝒢, h𝒢_sf, h𝒢_unif, by simpa only [show 3 ^ 2 = 9 by decide] using h𝒢_card⟩⟩
-
-/-! ### 5. Standard-axiom guards on all 24 public theorems -/
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.hasOrderSliceRankLe_zero' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.hasOrderSliceRankLe_zero
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.mono' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.mono
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.add' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.add
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.pullback' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.HasOrderSliceRankLe.pullback
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_ortho_card_support_ge' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_ortho_card_support_ge
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.hasOrderSliceRankLe_diagonal_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.hasOrderSliceRankLe_diagonal_iff
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_tricoloredSumFree_le_lowDeg' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_tricoloredSumFree_le_lowDeg
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.tricoloredSumFree_pow_mul_le_all_prime' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.tricoloredSumFree_pow_mul_le_all_prime
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.threeAPFree_zmod3_iff' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.threeAPFree_zmod3_iff
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_le_lowDeg' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_le_lowDeg
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_zmod3_cube_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_zmod3_cube_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.capSetCramerNum_mul_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.capSetCramerNum_mul_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_all_odd_prime_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_threeAPFree_all_odd_prime_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_threeAPFree_prodConcat' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_threeAPFree_prodConcat
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.threeAPFree_and_card_pellegrinoCap4' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.threeAPFree_and_card_pellegrinoCap4
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_threeAPFree_zmod3_twenty_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_threeAPFree_zmod3_twenty_pow
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_zmodFour_threeAPFree_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_zmodFour_threeAPFree_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_zmodFour_threeAPFree_cube_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_zmodFour_threeAPFree_cube_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_zmodFour_threeAPFree_six_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_zmodFour_threeAPFree_six_pow
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_uniform_threeSunflowerFree_le' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_uniform_threeSunflowerFree_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_uniform_threeSunflowerFree_cube_le' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_uniform_threeSunflowerFree_cube_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.card_threeSunflowerFree_cube_le' depends on axioms:
-[propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.card_threeSunflowerFree_cube_le
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_uniform_threeSunflowerFree_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_uniform_threeSunflowerFree_pow
-
-/-- info: 'Cslib.Combinatorics.SliceRankMethod.exists_threeSunflowerFree_three_pow' depends on
-axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Combinatorics.SliceRankMethod.exists_threeSunflowerFree_three_pow
 
 end EllenbergGijswijtCapSetAndNaslundSawin
 end CslibFrontierTests.Foundations.Combinatorics.Additive

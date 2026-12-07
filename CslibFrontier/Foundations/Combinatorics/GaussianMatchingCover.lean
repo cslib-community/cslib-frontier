@@ -58,7 +58,7 @@ This module proves:
 2. **Smooth-max `L²` Gaussian Poincaré inequality** (`integral_sub_mean_sq_sup'_inner_le`):
    applying (1) to the `C^∞` log-sum-exp smoothing of `F z := S.sup' hS (fun w => ⟪v w, z⟫)` yields
    `Var(F) ≤ L ^ 2` when `∀ w ∈ S, ‖v w‖ ≤ L`. This complements the `L¹` Maurey–Pisier bound
-   (constant `π / 2`) in `Cslib.Geometry.AroraRaoVazirani` [Pisier1986], giving the `L²` variance
+   (constant `π / 2`) [Pisier1986], giving the `L²` variance
    control needed for the `η ^ (3 / 2)` exponent in Core Lemma 1.
 3. **Gaussian finite-maximum expectation bound** (`integral_sup'_inner_stdGaussian_le`):
    `E[max_{w ∈ S} ⟪v w, z⟫] ≤ √(2 R log |S|)` when `∀ w ∈ S, ‖v w‖ ^ 2 ≤ R`.

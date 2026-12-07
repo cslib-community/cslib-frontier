@@ -65,26 +65,16 @@ rather than general prime-power fields `𝔽_q`.
 
 ## Relationship to existing modules
 
-* `PartitionRankAndCharChasms` (not yet in upstream stage)
-  proves [Naslund][Naslund2020]'s Lemma 11 all-field `k`-mode partition-rank diagonal lower bound
-  proves the two-sided `iff` characterization `hasOrderSliceRankLe_diagonal_iff` for coordinate
-  slice rank and derives the cap-set, `(ZMod 4)^n`, and `3`-sunflower-free theorems without
-  importing `Real`.
-* `TrilinearSliceAnalyticRank` (not yet in upstream stage) studies
-  `ℝ`-valued analytic-to-slice rank comparisons for `k = 3` tensors (`rpow`).
-* `KelleyMekaRoth` (not yet in upstream stage) addresses `3`-AP-free
-  subsets (using Mathlib's `ThreeAPFree`) in the complementary single-coordinate `ZMod M` / `ℕ`
-  (`M → ∞`) regime via real Fourier and Bohr-set analysis, whereas cap sets fix `p` (or `ZMod 4`)
-  as `n → ∞`. Both modules use Mathlib's `ThreeAPFree` directly on `Fin n → ZMod p` (for odd `p`
-  and `p = 0`, `ThreeAPFree` agrees with distinct-triple `3`-AP-freeness `x + y = 2 • z → x = y`,
-  whereas on `(ZMod 4)^n`, `2`-torsion makes `ThreeAPFree` strictly stronger than distinct-triple
+* `CslibFrontier.Foundations.Combinatorics.Sunflower` and `Sunflower/LowerBound` define
+  `Cslib.ContainsSunflower` and prove universe-independent bounds for `w`-uniform `r`-sunflower-free
+  families (`O(r)^w`), whereas Naslund–Sawin bounds `¬ Cslib.ContainsSunflower 3 ℱ` subfamilies of
+  `2^(Fin n)` exponentially below `2 ^ n` as `n → ∞`, and `exists_threeSunflowerFree_three_pow`
+  achieves base `3^(1/3)`, improving on the `2^(1/2)` base of `Cslib.Sunflower.graphFamily (Fin m)
+  (Fin 2)`.
+* Cap-set results use Mathlib's `ThreeAPFree` directly on `Fin n → ZMod p` (for odd `p`,
+  `ThreeAPFree` agrees with distinct-triple `3`-AP-freeness `x + y = 2 • z → x = y`, whereas on
+  `(ZMod 4)^n`, `2`-torsion makes `ThreeAPFree` strictly stronger than distinct-triple
   `3`-AP-freeness `IsZModFourThreeAPFree`).
-* `Sunflower`, `Sunflower/LowerBound`, and `BCWSunflower` (not yet in
-  upstream stage) define `Cslib.ContainsSunflower` and
-  prove universe-independent bounds for `w`-uniform `r`-sunflower-free families (`O(r)^w`), whereas
-  Naslund–Sawin bounds `¬ Cslib.ContainsSunflower 3 ℱ` subfamilies of `2^(Fin n)` exponentially
-  below `2 ^ n` as `n → ∞`, and `exists_threeSunflowerFree_three_pow` achieves base `3^(1/3)`
-  improving on the `2^(1/2)` base of `Cslib.Sunflower.graphFamily (Fin m) (Fin 2)`.
 
 ## Main definitions
 
@@ -141,7 +131,6 @@ rather than general prime-power fields `𝔽_q`.
 
 ## References
 
-* [E. Naslund, *The Partition Rank of a Tensor and `k`-Right Corners in `𝔽_q^n`*][Naslund2020]
 * T. Tao, *A symmetric formulation of the Croot–Lev–Pach–Ellenberg–Gijswijt capset bound*, blog note
   (2016).
 * J. Blasiak, T. Church, H. Cohn, J. A. Grochow, E. Naslund, W. F. Sawin, and C. Umans, *On cap
