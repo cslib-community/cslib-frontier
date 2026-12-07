@@ -204,7 +204,7 @@ theorem averageCiphertextWith_eq_of_partialTraceLeft_eq [Fintype κ] [DecidableE
 private theorem isDensityMatrix_halfPow_one (ι : Type*) [Fintype ι] [DecidableEq ι] :
     IsDensityMatrix ((2 ^ Fintype.card ι : ℂ)⁻¹ • (1 : Op ι)) := by
   simpa [Fintype.card_fun, Fintype.card_bool] using
-    isDensityMatrix_maximallyMixed (ι := ι → Bool)
+    isDensityMatrix_invCard_smul_one (ι := ι → Bool)
 
 /-- The key-averaged ciphertext of any density matrix is a density matrix. -/
 theorem isDensityMatrix_averageCiphertext {ρ : Op ι} (hρ : IsDensityMatrix ρ) :

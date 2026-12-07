@@ -191,7 +191,7 @@ theorem logb_card_le_entropy_of_basis [Nonempty ι]
   rw [hχ hket (h.encryptAvg_eq _ ⟨x₀, rfl⟩), vonNeumannEntropy_pureState (norm_ket x₀),
     zero_add] at hup
   let π : Matrix ι ι ℂ := (Fintype.card ι : ℂ)⁻¹ • 1
-  have hπ_dens : IsDensityMatrix π := isDensityMatrix_maximallyMixed
+  have hπ_dens : IsDensityMatrix π := isDensityMatrix_invCard_smul_one
   have hπ_avg : encryptAvg p U ρa π = ρ₀ := by
     rw [show π = (Fintype.card ι : ℂ)⁻¹ • ∑ x : ι, pureState (ket x) by
           simp only [π, pureState_ket_eq_single, sum_single_one],

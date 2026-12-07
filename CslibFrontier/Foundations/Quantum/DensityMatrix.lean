@@ -44,7 +44,7 @@ pure state") from unitaries on pure states to Kraus families on mixed states.
 ## Main results
 
 * `Cslib.Quantum.isDensityMatrix_pureState`: `|ψ⟩⟨ψ|` is a density matrix for a unit vector `ψ`.
-* `Cslib.Quantum.isDensityMatrix_maximallyMixed`: `(1 / |ι|) • 1` is a density matrix on a
+* `Cslib.Quantum.isDensityMatrix_invCard_smul_one`: `(1 / |ι|) • 1` is a density matrix on a
   nonempty finite register.
 * `Cslib.Quantum.IsDensityMatrix.conj_isometry`, `.conj_unitary`: rectangular isometries and
   unitary evolution preserve density matrices.
@@ -110,7 +110,7 @@ theorem isDensityMatrix_pureState [Fintype ι] {ψ : EuclideanSpace ℂ ι} (hψ
 
 /-- The **maximally mixed state** `(1 / |ι|) • 1` on a nonempty finite register is a density
 matrix. -/
-theorem isDensityMatrix_maximallyMixed [Fintype ι] [DecidableEq ι] [Nonempty ι] :
+theorem isDensityMatrix_invCard_smul_one [Fintype ι] [DecidableEq ι] [Nonempty ι] :
     IsDensityMatrix ((Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)) :=
   ⟨by simpa only [Complex.real_smul, Complex.ofReal_inv, Complex.ofReal_natCast] using
       PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card ι))),
