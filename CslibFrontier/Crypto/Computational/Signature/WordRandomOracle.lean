@@ -609,120 +609,22 @@ theorem isQueryBounded_capRawWord {α : Type} (q : ℕ) (p : OracleComp RawWordS
     | zero => exact ih [] 0
     | succ n => exact .liftBind req (fun ans => capRawWord n (cont ans)) n (fun ans => ih ans n)
 
-private theorem liftBind_eq_query_bind {ι : Type} {spec : OracleSpec ι} {α : Type}
-    (q : ι) (cont : spec q → OracleComp spec α) :
-    (PFunctor.FreeM.liftBind q cont : OracleComp spec α) = OracleComp.query q >>= cont := rfl
-
-private noncomputable def countOracle {State : Type}
-    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
-    Bool × List Bool → StateT (ℕ × State) PMF (List Bool) :=
-  fun req (c, st) => (oracle req st).map fun (r, st') => (r, c + 1, st')
-
-private theorem countOracle_mono {α State : Type}
-    (oracle : Bool × List Bool → StateT State PMF (List Bool))
-    {p : OracleComp RawWordSpec α} {k : ℕ} {s : State} {out : α} {c' : ℕ} {s' : State}
-    (h : (out, (c', s')) ∈ ((OracleComp.interpret (countOracle oracle) p).run (k, s)).support) :
-    k ≤ c' := by
-  induction p generalizing k s with
-  | pure a =>
-    change (out, (c', s')) ∈
-      ((OracleComp.interpret (countOracle oracle) (pure a)).run (k, s)).support at h
-    simp only [OracleComp.interpret_pure, StateT.run_pure, PMF.monad_pure_eq_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    omega
+private theorem capRawWord_eq_self {α : Type} {q : ℕ} {p : OracleComp RawWordSpec α}
+    (hp : (OracleComp.interpret (fun req : Bool × List Bool => ProbOracleComp.query req)
+      p).IsQueryBounded q) :
+    capRawWord q p = p := by
+  induction p generalizing q with
+  | pure a => rfl
   | liftBind req cont ih =>
-    rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
-      StateT.run_bind] at h
-    simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
-      PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
-    rcases h with ⟨⟨r, c₁, st₁⟩, ⟨⟨r', st'⟩, _, heq⟩, hcont⟩
-    cases heq
-    exact Nat.le_trans (Nat.le_succ k) (ih r' hcont)
-
-private theorem runWith_capRawWord_eq_of_queryCount {α State : Type}
-    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
-    ∀ {p : OracleComp RawWordSpec α} {q k : ℕ} {s : State},
-      (∀ out c' s', (out, (c', s')) ∈
-          ((OracleComp.interpret (countOracle oracle) p).run (k, s)).support → c' ≤ k + q) →
-      (OracleComp.interpret oracle (capRawWord q p)).run s =
-        (OracleComp.interpret oracle p).run s := by
-  intro p
-  induction p with
-  | pure a => intro q k s _; rfl
-  | liftBind req cont ih =>
-    intro q k s hbound
+    have hq_def : (PFunctor.FreeM.liftBind req cont : OracleComp RawWordSpec α) =
+        OracleComp.query req >>= cont := rfl
+    rw [hq_def, OracleComp.interpret_bind, OracleComp.interpret_query] at hp
+    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
     cases q with
-    | zero =>
-      exfalso
-      obtain ⟨⟨r, s'⟩, hrs⟩ := (oracle req s).support_nonempty
-      obtain ⟨⟨out, c', s''⟩, hcont⟩ :=
-        ((OracleComp.interpret (countOracle oracle) (cont r)).run (k + 1, s')).support_nonempty
-      have hmem : (out, (c', s'')) ∈
-          ((OracleComp.interpret (countOracle oracle) (PFunctor.FreeM.liftBind req cont)).run
-            (k, s)).support := by
-        rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
-          StateT.run_bind]
-        simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
-        exact ⟨(r, k + 1, s'), ⟨(r, s'), hrs, rfl⟩, hcont⟩
-      have := hbound out c' s'' hmem
-      have := countOracle_mono oracle hcont
-      omega
+    | zero => simp at hle
     | succ q' =>
-      change (OracleComp.interpret oracle (OracleComp.query req >>= fun ans =>
-          capRawWord q' (cont ans))).run s =
-        (OracleComp.interpret oracle (OracleComp.query req >>= cont)).run s
-      simp only [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-        PMF.monad_bind_eq_bind]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ hrs => ?_
-      refine ih r (q := q') (k := k + 1) (s := s') fun out c' s'' hmem => ?_
-      have hle : c' ≤ k + (q' + 1) := by
-        refine hbound out c' s'' ?_
-        rw [liftBind_eq_query_bind, OracleComp.interpret_bind, OracleComp.interpret_query,
-          StateT.run_bind]
-        simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
-          PMF.mem_support_bind_iff, PMF.mem_support_map_iff]
-        exact ⟨(r, k + 1, s'), ⟨(r, s'), hrs, rfl⟩, hmem⟩
-      omega
-
-private theorem countOracle_le_of_isQueryBounded {α State : Type}
-    (oracle : Bool × List Bool → StateT State PMF (List Bool)) :
-    ∀ {p : WordOracleComp Bool α} {q k : ℕ} {s : State} {out : α} {c' : ℕ} {s' : State},
-      p.IsQueryBounded q →
-      (out, (c', s')) ∈ (ProbOracleComp.runWith (countOracle oracle) p (k, s)).support →
-      c' ≤ k + q := by
-  intro p q k s out c' s' hq hmem
-  induction hq generalizing k s with
-  | pure a n =>
-    simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    omega
-  | liftBind req cont n _ ih =>
-    rw [ProbOracleComp.runWith_eq_run_interpret, OracleComp.interpret_bind,
-      OracleComp.interpret_query, StateT.run_bind] at hmem
-    cases req with
-    | inl m =>
-      simp only [StateT.lift, StateT.run, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-      rcases hmem with ⟨⟨r, c₁, st₁⟩, ⟨r', _, rfl, rfl, rfl⟩, h2⟩
-      change (out, (c', s')) ∈ ((OracleComp.interpret (OracleComp.sumHandler
-        (fun n => StateT.lift (ProbComp.unifOracle n)) (countOracle oracle))
-        (cont r)).run (k, s)).support at h2
-      rw [← ProbOracleComp.runWith_eq_run_interpret] at h2
-      have hih := ih r h2
-      simp only [Sum.elim_inl]
-      omega
-    | inr rw =>
-      simp only [countOracle, StateT.run, PMF.monad_bind_eq_bind,
-        PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hmem
-      rcases hmem with ⟨⟨r, c₁, st₁⟩, ⟨⟨r', st'⟩, _, heq⟩, h2⟩
-      cases heq
-      change (out, (c', s')) ∈ ((OracleComp.interpret (OracleComp.sumHandler
-        (fun n => StateT.lift (ProbComp.unifOracle n)) (countOracle oracle))
-        (cont r')).run (k + 1, st')).support at h2
-      rw [← ProbOracleComp.runWith_eq_run_interpret] at h2
-      have hih := ih r' h2
-      simp only [Sum.elim_inr]
-      omega
+      exact congrArg (PFunctor.FreeM.liftBind req)
+        (funext fun ans => ih ans (by simpa using hcont ans))
 
 /-- Interpreting saved-coin replay through a sum handler drops the unused private-sampling branch
 and interprets the raw-call replay directly through the external handler. -/
@@ -783,37 +685,29 @@ private theorem runWith_eq_bind_capRawWord {k : ℕ} {Control : Type}
             coins input))).run s := by
   rw [hadv State oracle s, runWith_machine_runOracle_eq_bind_runCoins]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun coins hmem => ?_
-  symm
-  refine runWith_capRawWord_eq_of_queryCount oracle (k := 0) fun out c' s' hout => ?_
-  have hcnt : (out, (c', s')) ∈ (ProbOracleComp.runWith (countOracle oracle)
-      ((encProd encBits encBits) <$> adv) (0, s)).support := by
-    rw [hadv (ℕ × State) (countOracle oracle) (0, s),
-      runWith_machine_runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
-    exact ⟨coins, hmem, hout⟩
-  have hq_map : ((encProd encBits encBits) <$> adv).IsQueryBounded q :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr hq
-  exact countOracle_le_of_isQueryBounded oracle hq_map hcnt
-
-private theorem isCostBounded_interpret_wordQuery {Digest α : Type}
-    (digestEncoding : Digest ↪ List Bool)
-    (cost : List Bool ⊕ List Bool → ℕ)
-    (hcost : ∀ q, cost q ≤ 1)
-    {p : OracleComp RawWordSpec α} {q : ℕ} (hp : p.IsQueryBounded q) :
-    OracleComp.IsCostBounded cost
-      (OracleComp.interpret (fun req : Bool × List Bool => wordQuery digestEncoding req.1 req.2)
-        p) q := by
-  induction hp with
-  | pure a n =>
-    change OracleComp.IsCostBounded cost
-      (OracleComp.interpret (fun req : Bool × List Bool => wordQuery digestEncoding req.1 req.2)
-        (pure a)) n
-    simpa only [OracleComp.interpret_pure] using OracleComp.IsCostBounded.pure a n
-  | liftBind req cont n _ ih =>
-    change OracleComp.IsCostBounded cost
-      (OracleComp.interpret (fun r => wordQuery digestEncoding r.1 r.2)
-        (OracleComp.query req >>= cont)) (n + 1)
-    rw [OracleComp.interpret_bind, OracleComp.interpret_query, Nat.add_comm]
-    exact ((isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le hcost).bind ih
+  have hprob_q : ProbOracleComp.IsQueryBounded
+      (machine.runCoins (fun op word => ProbOracleComp.query (spec := RawWordSpec) (op, word))
+        coins input) q := by
+    refine ProbOracleComp.isQueryBounded_of_length_transcript_le
+      fun TState toracle ts ts' result tr htr => ?_
+    have hmem' : (result, ts', tr) ∈ (ProbOracleComp.runWith (OracleComp.withTranscript toracle)
+        ((encProd encBits encBits) <$> adv) (ts, [])).support := by
+      rw [hadv (TState × OracleComp.Transcript RawWordSpec) (OracleComp.withTranscript toracle)
+          (ts, []),
+        runWith_machine_runOracle_eq_bind_runCoins, PMF.mem_support_bind_iff]
+      refine ⟨coins, hmem, ?_⟩
+      rw [ProbOracleComp.runWith_eq_run_interpret] at htr
+      rwa [interpret_sumHandler_runCoins] at htr
+    exact ProbOracleComp.IsQueryBounded.length_transcript_le
+      ((OracleComp.isCostBounded_map_iff _ _ _).mpr hq) toracle hmem'
+  have hcap : capRawWord q (machine.runCoins (fun op word =>
+      OracleComp.query (spec := RawWordSpec) (op, word)) coins input) =
+      machine.runCoins (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
+        coins input := by
+    refine capRawWord_eq_self ?_
+    rw [MultiTapePTM.interpret_runCoins]
+    simpa only [OracleComp.interpret_query] using hprob_q
+  rw [hcap]
 
 /-- Query-capped explicit-coin forger backed by a fixed native oracle machine `machine`, drawing
 `clock` private coin bits and forwarding at most `q` external oracle calls on keys of length at most
@@ -844,11 +738,13 @@ theorem callBounded_concreteCoinForger {Digest : Type} {k : ℕ} {Control : Type
       (fun op word => OracleComp.query (spec := RawWordSpec) (op, word))
       coins (encProd encUnary encBits (n, pk)))
     exact ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_interpret_wordQuery digestEncoding signingCost
-          (fun q => by cases q <;> simp [signingCost]) hq),
+        (hq.interpret fun req =>
+          (isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le fun c => by
+            cases c <;> simp [signingCost]),
       (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_interpret_wordQuery digestEncoding hashCost
-          (fun q => by cases q <;> simp [hashCost]) hq)⟩
+        (hq.interpret fun req =>
+          (isQueryBounded_wordQuery digestEncoding req.1 req.2).of_le fun c => by
+            cases c <;> simp [hashCost])⟩
   · exact ⟨.pure _ q, .pure _ q⟩
 
 /-- Exact equality between the native `wordEufCmaGame` of a query-bounded oracle machine and
