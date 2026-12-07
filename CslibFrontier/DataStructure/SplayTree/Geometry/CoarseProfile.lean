@@ -77,9 +77,8 @@ theorem right_representatives_separated {n : ℕ} {G : History n}
   by_contra h
   have hrawx : raw ≤ x := le_of_not_gt h
   have hrawy : raw < y := lt_of_le_of_lt hrawx hxy
-  have hkey : keyBetween raw y x := by
-    simpa only [keyBetween, min_eq_left (le_of_lt hrawy),
-      max_eq_right (le_of_lt hrawy)] using And.intro hrawx (le_of_lt hxy)
+  have hkey : keyBetween raw y x :=
+    (keyBetween_iff_of_le (le_of_lt hrawy)).mpr ⟨hrawx, le_of_lt hxy⟩
   have hlt := hyrecord.2.2 x hkey (ne_of_lt hxy)
   have hle := le_colHeightBelow_of_mem hsource hst
   omega

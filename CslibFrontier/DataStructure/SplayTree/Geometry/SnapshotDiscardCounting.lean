@@ -106,7 +106,7 @@ private theorem sourceVertex_mem_uniformGapSlots {n D : ℕ}
     sourceVertex X D G p ∈ uniformGapSlots (uniformOccupied X D) (X.length ⌈/⌉ D) := by
   let u := sourceBand G D p
   let O := uniformOccupied X D
-  obtain ⟨_, _, _, _, hpos, _⟩ := (mem_strictlyVisible.mp hp).2
+  have hpos := (strictlyVisible_strictRecord hp).2.1
   obtain ⟨_, hlen⟩ := hG.row_bounds (colHeightBelow_mem_of_pos hpos).1
   have hsource : (colHeightBelow G p.1 p.2 - 1).toNat < X.length := by omega
   have hu : u < X.length ⌈/⌉ D := by
@@ -136,7 +136,7 @@ private theorem no_raw_in_empty_parent_gap {n W D : ℕ} {X : List (Fin n)}
   have hocc : (uniformKeyBand W (accessColAt X r), u) ∈ O :=
     Finset.mem_image.mpr ⟨(accessColAt X r, r.2), horig, Prod.ext rfl ht⟩
   exact (sameEmptyGap_iff_no_occupied_between O u _ _).mp hgap _
-    (keyBetween_band_of_monotone (uniformKeyBand_monotone W) hkey) hocc
+    ((uniformKeyBand_monotone W).image_uIcc_subset ⟨accessColAt X r, hkey, rfl⟩) hocc
 
 private theorem eq_of_receipts_in_parent_source_time {n D d : ℕ} {X : List (Fin n)}
     {G : History n} {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)

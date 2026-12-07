@@ -15,24 +15,19 @@ public import CslibFrontier.Foundations.Data.Finset.Rank
 public import Mathlib.Data.Fintype.Sigma
 import CslibFrontier.DataStructure.SplayTree.Geometry.SevenMarker
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotIntervalBundling
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Order.Interval.Finset.Nat
 
 /-!
-# Ordered key chunks, conflict counting, and seven-marker slab capture
+# Conflict counting and seven-marker slab capture
 
-This module partitions finite key sets into contiguous `k`-element chunks (`orderedChunkIndex`,
-`orderedChunk`), packages chunk-indexed virtual-row geometry (`RepresentativeRowGeometry`,
-`RepresentativeChunkGeometry`), and proves the rectangular seven-marker bound
-`card_seven_markers_le` via slab capture and inner-outer conflict deletion.
+This module packages chunk-indexed virtual-row geometry (`RepresentativeRowGeometry`,
+`RepresentativeChunkGeometry`), proves virtual-row inner-outer conflict counting via deletion,
+and proves the rectangular seven-marker bound `card_seven_markers_le` via slab capture.
 
 ## Main definitions
 
-* `Cslib.DataStructure.SplayTree.Geometry.orderedChunkIndex`, `orderedChunk`: contiguous
-  `k`-element chunks indexed by `Finset.orderedRank W x / k`.
 * `Cslib.DataStructure.SplayTree.Geometry.RepresentativeRowGeometry`: local properties of virtual
   rows of rightward strictly visible points.
 * `Cslib.DataStructure.SplayTree.Geometry.RepresentativeChunkGeometry`: virtual-row geometry
@@ -40,10 +35,6 @@ This module partitions finite key sets into contiguous `k`-element chunks (`orde
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.mem_orderedChunk`, `mem_orderedChunk_self`,
-  `orderedChunk_lt_of_index_lt`: chunk membership and order separation.
-* `Cslib.DataStructure.SplayTree.Geometry.sum_card_image_orderedChunkIndex_le`: virtual-row chunk
-  count bound across pieces.
 * `Cslib.DataStructure.SplayTree.Geometry.card_seven_markers_le`: rectangular seven-marker bound
   via slab capture and conflict deletion.
 -/
@@ -53,105 +44,6 @@ public section
 namespace Cslib.DataStructure.SplayTree.Geometry
 
 open Cslib.PermutationPattern
-
-/-! ### Contiguous ordered key chunks -/
-
-/-- Chunk index `Finset.orderedRank W x / k` for chunk size `k`. -/
-@[expose] def orderedChunkIndex {α : Type*} [LinearOrder α] (W : Finset α) (k : ℕ) (x : α) : ℕ :=
-  Finset.orderedRank W x / k
-
-/-- Contiguous `i`-th chunk of `W` of size at most `k`. -/
-@[expose] def orderedChunk {α : Type*} [LinearOrder α] (W : Finset α) (k i : ℕ) : Finset α :=
-  W.filter fun x => orderedChunkIndex W k x = i
-
-@[simp] theorem mem_orderedChunk {α : Type*} [LinearOrder α]
-    {W : Finset α} {k i : ℕ} {x : α} :
-    x ∈ orderedChunk W k i ↔ x ∈ W ∧ orderedChunkIndex W k x = i := by
-  simp [orderedChunk]
-
-private theorem orderedChunkIndex_mono {α : Type*} [LinearOrder α] (W : Finset α) (k : ℕ) :
-    Monotone (orderedChunkIndex W k) :=
-  fun _ _ hxy => Nat.div_le_div_right (Finset.orderedRank_mono W hxy)
-
-theorem mem_orderedChunk_self {α : Type*} [LinearOrder α] {W : Finset α}
-    (k : ℕ) {x : α} (hx : x ∈ W) : x ∈ orderedChunk W k (orderedChunkIndex W k x) :=
-  mem_orderedChunk.mpr ⟨hx, rfl⟩
-
-/-- Chunks are contiguous in the original exact-key order. -/
-private theorem mem_orderedChunk_of_between {α : Type*} [LinearOrder α] {W : Finset α}
-    {k i : ℕ} {x y z : α} (hx : x ∈ orderedChunk W k i)
-    (hz : z ∈ orderedChunk W k i) (hyW : y ∈ W) (hxy : x ≤ y) (hyz : y ≤ z) :
-    y ∈ orderedChunk W k i := by
-  obtain ⟨_, hxid⟩ := mem_orderedChunk.mp hx
-  obtain ⟨_, hzid⟩ := mem_orderedChunk.mp hz
-  have hlow := orderedChunkIndex_mono W k hxy
-  have hhigh := orderedChunkIndex_mono W k hyz
-  exact mem_orderedChunk.mpr ⟨hyW, by omega⟩
-
-/-- Different chunks have disjoint ordered key spans. -/
-theorem orderedChunk_lt_of_index_lt {α : Type*} [LinearOrder α] {W : Finset α}
-    {k i j : ℕ} {x y : α} (hx : x ∈ orderedChunk W k i)
-    (hy : y ∈ orderedChunk W k j) (hij : i < j) : x < y := by
-  obtain ⟨_, hxid⟩ := mem_orderedChunk.mp hx
-  obtain ⟨_, hyid⟩ := mem_orderedChunk.mp hy
-  by_contra hnot
-  have := orderedChunkIndex_mono W k (le_of_not_gt hnot)
-  omega
-
-/-- Every chunk of positive chunk size `k` has cardinality at most `k`. -/
-private theorem card_orderedChunk_le {α : Type*} [LinearOrder α] (W : Finset α)
-    {k : ℕ} (hk : 0 < k) (i : ℕ) : (orderedChunk W k i).card ≤ k := by
-  classical
-  have hsub :
-      (orderedChunk W k i).image (Finset.orderedRank W) ⊆ Finset.Ico (i * k) ((i + 1) * k) := by
-    intro r hr
-    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hr
-    have hid : Finset.orderedRank W x / k = i := (mem_orderedChunk.mp hx).2
-    have hlo := Nat.div_mul_le_self (Finset.orderedRank W x) k
-    have hhi := Nat.lt_mul_div_succ (Finset.orderedRank W x) hk
-    rw [hid] at hlo hhi
-    exact Finset.mem_Ico.mpr ⟨hlo, by simpa only [Nat.mul_comm] using hhi⟩
-  have hinj : Set.InjOn (Finset.orderedRank W) (orderedChunk W k i) := fun x hx y hy hxy =>
-    (Finset.orderedRank_strictMonoOn W).injOn
-      (mem_orderedChunk.mp hx).1 (mem_orderedChunk.mp hy).1 hxy
-  calc
-    (orderedChunk W k i).card = ((orderedChunk W k i).image (Finset.orderedRank W)).card :=
-      (Finset.card_image_of_injOn hinj).symm
-    _ ≤ (Finset.Ico (i * k) ((i + 1) * k)).card := Finset.card_le_card hsub
-    _ = k := by simp only [Nat.card_Ico, Nat.add_mul, Nat.one_mul, Nat.add_sub_cancel_left]
-
-private theorem card_image_orderedChunkIndex_le {α : Type*} [LinearOrder α]
-    (W : Finset α) (k : ℕ) (M : Finset α) :
-    (M.image (orderedChunkIndex W k)).card ≤ 1 + W.card / k := by
-  classical
-  have hsub : M.image (orderedChunkIndex W k) ⊆ Finset.range (W.card / k + 1) := by
-    intro i hi
-    obtain ⟨x, _, rfl⟩ := Finset.mem_image.mp hi
-    apply Finset.mem_range.mpr
-    have hle : Finset.orderedRank W x / k ≤ W.card / k :=
-      Nat.div_le_div_right (Finset.orderedRank_le_card W x)
-    change Finset.orderedRank W x / k < W.card / k + 1
-    omega
-  simpa only [Finset.card_range, Nat.add_comm] using Finset.card_le_card hsub
-
-/-- Across a finite collection of pieces, virtual marker rows cost at most one per piece plus
-total touched keys divided by the chunk size. -/
-theorem sum_card_image_orderedChunkIndex_le {α ι : Type*} [LinearOrder α]
-    (V : Finset ι) (W M : ι → Finset α) (k : ℕ) :
-    (∑ v ∈ V, ((M v).image (orderedChunkIndex (W v) k)).card) ≤
-      V.card + (∑ v ∈ V, (W v).card) / k := by
-  have hquot : (∑ v ∈ V, (W v).card / k) ≤ (∑ v ∈ V, (W v).card) / k := by
-    by_cases hk : k = 0
-    · subst hk; simp
-    · apply (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hk)).mpr
-      rw [Finset.sum_mul]
-      exact Finset.sum_le_sum fun v _ => Nat.div_mul_le_self _ _
-  calc
-    _ ≤ ∑ v ∈ V, (1 + (W v).card / k) :=
-      Finset.sum_le_sum fun v _ => card_image_orderedChunkIndex_le (W v) k (M v)
-    _ = V.card + ∑ v ∈ V, (W v).card / k := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul, mul_one]
-    _ ≤ _ := Nat.add_le_add_left hquot _
 
 /-! ### Conflict uniqueness and counting -/
 
@@ -175,8 +67,9 @@ private theorem no_later_conflict_of_same_inner_keys {n : ℕ} {X : List (Fin n)
     (hsource_end : colHeightBelow G qF.1 qF.2 ≤ hi) (haB : a ≤ pB.1) (hFe : pF.1 ≤ e)
     (hempty : NoOriginalInSlab X lo hi a e) : False := by
   have hraw := raw_between_of_rightRaysDisjoint hpB hpFr hBF hdisj
-  obtain ⟨_, i, hi_lt, hrow, _, hposF, _⟩ := mem_strictlyVisible.mp hpF
-  obtain ⟨_, _, _, _, _, hposQ, _⟩ := mem_strictlyVisible.mp hqF
+  obtain ⟨_, i, hi_lt, hrow, _⟩ := (mem_strictlyVisible.mp hpF).2
+  have hposF := (strictlyVisible_strictRecord hpF).2.1
+  have hposQ := (strictlyVisible_strictRecord hqF).2.1
   have hqsource : (pF.1, colHeightBelow G qF.1 qF.2) ∈ G := by
     simpa only [hkey] using (colHeightBelow_mem_of_pos hposQ).1
   have hreceipt := receipt_le_later_contact hqsource hsource_order
@@ -184,9 +77,9 @@ private theorem no_later_conflict_of_same_inner_keys {n : ℕ} {X : List (Fin n)
     accessColAt_mem_initialGrid (by omega) (by omega)
   have hFlt : colHeightBelow G pF.1 pF.2 < pF.2 := (colHeightBelow_mem_of_pos hposF).2
   have hafe : a ≤ e := le_trans haB (le_trans (le_of_lt hBF) hFe)
-  apply hempty (accessColAt X pF, pF.2) hrawmem (lt_trans hsource hFlt) (hreceipt.trans hsource_end)
-  simpa only [keyBetween, min_eq_left hafe, max_eq_right hafe] using
-    And.intro (haB.trans hraw.1) ((le_of_lt hraw.2).trans hFe)
+  exact hempty (accessColAt X pF, pF.2) hrawmem (lt_trans hsource hFlt)
+    (hreceipt.trans hsource_end)
+    ((keyBetween_iff_of_le hafe).mpr ⟨haB.trans hraw.1, (le_of_lt hraw.2).trans hFe⟩)
 
 /-- Local properties of virtual rows of rightward strictly visible points. -/
 structure RepresentativeRowGeometry {n : ℕ} {B V : Type*} [LinearOrder B]
@@ -376,7 +269,7 @@ structure RepresentativeChunkGeometry {n : ℕ} {B V : Type*}
   region_convex : ∀ r a, a ∈ region r → ∀ e, e ∈ region r →
     ∀ x, keyBetween a e x → x ∈ region r
   /-- Each row's key set is the `chunkIndex r`-th chunk of touched keys in its slab and region. -/
-  chunk_eq : ∀ r, keys r = orderedChunk
+  chunk_eq : ∀ r, keys r = Finset.orderedChunk
     (touchedKeysInSlab G (first (band r)) (last (band r)) (region r)) k (chunkIndex r)
   /-- Earlier virtual rows within the same time band occupy strictly smaller keys. -/
   same_time_keys_order : ∀ r s, r < s → band r = band s →
@@ -427,17 +320,17 @@ private theorem promote_inner_key_to_outer_chunk {n : ℕ} {B V : Type*}
     {x : Fin n} (hAx : (p 0).1 < x) (hxE : x < (p 5).1)
     (hxgroup : ∃ g ∈ groups (rows 1), g.1 = x) : x ∈ keys (rows 0) := by
   let W := touchedKeysInSlab G (first (band (rows 0))) (last (band (rows 0))) (region (rows 0))
-  have hAchunk : (p 0).1 ∈ orderedChunk W k (chunkIndex (rows 0)) := by
+  have hAchunk : (p 0).1 ∈ Finset.orderedChunk W k (chunkIndex (rows 0)) := by
     simpa only [geometry.chunk_eq (rows 0)] using hA
-  have hEchunk : (p 5).1 ∈ orderedChunk W k (chunkIndex (rows 0)) := by
+  have hEchunk : (p 5).1 ∈ Finset.orderedChunk W k (chunkIndex (rows 0)) := by
     simpa only [geometry.chunk_eq (rows 0)] using hE
   obtain ⟨hAregion, ta, htaLo, htaHi, hta⟩ :=
-    mem_touchedKeysInSlab.mp (mem_orderedChunk.mp hAchunk).1
+    mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hAchunk).1
   obtain ⟨hEregion, te, hteLo, hteHi, hte⟩ :=
-    mem_touchedKeysInSlab.mp (mem_orderedChunk.mp hEchunk).1
+    mem_touchedKeysInSlab.mp (Finset.mem_orderedChunk.mp hEchunk).1
   obtain ⟨g, hg, hgkey⟩ := hxgroup
   have hvis := geometry.strictlyVisible _ _ hg
-  obtain ⟨_, _, _, _, _, hposg, _⟩ := mem_strictlyVisible.mp hvis
+  have hposg := (strictlyVisible_strictRecord hvis).2.1
   have hsource := geometry.source_bounds _ _ hg
   have hsourcePast : last (band (rows 0)) < colHeightBelow G g.1 g.2 :=
     lt_of_lt_of_le (geometry.band_order _ _ hbands) hsource.1
@@ -448,13 +341,12 @@ private theorem promote_inner_key_to_outer_chunk {n : ℕ} {B V : Type*}
     fun q hq hlo hhi hbr => hempty q hq hlo (hhi.trans hsource.2) hbr
   have htouch := exists_touch_in_earlier_slab hG (geometry.first_pos _) hAx hxE
     hta hte htaLo hteLo htaHi hteHi hsourceMem hsourcePast hempty'
-  have hxbracket : keyBetween (p 0).1 (p 5).1 x := by
-    simpa only [keyBetween, min_eq_left (lt_trans hAx hxE).le,
-      max_eq_right (lt_trans hAx hxE).le] using And.intro hAx.le hxE.le
+  have hxbracket : keyBetween (p 0).1 (p 5).1 x :=
+    (keyBetween_iff_of_le (lt_trans hAx hxE).le).mpr ⟨hAx.le, hxE.le⟩
   have hxW : x ∈ W := mem_touchedKeysInSlab.mpr
     ⟨geometry.region_convex _ _ hAregion _ hEregion _ hxbracket, htouch⟩
   rw [geometry.chunk_eq (rows 0)]
-  exact mem_orderedChunk_of_between hAchunk hEchunk hxW hAx.le hxE.le
+  exact Finset.mem_orderedChunk_of_between hAchunk hEchunk hxW hAx.le hxE.le
 
 /-- An ordered seven-marker occurrence with no original in its outer bracket produces an actual
 conflict. -/
@@ -637,7 +529,7 @@ theorem card_seven_markers_le {n d s : ℕ}
   · exact Nat.mul_pos hk hk
   · have hkeys : ∀ r, (keys r).card ≤ k := fun r => by
       rw [geometry.chunk_eq r]
-      exact card_orderedChunk_le _ hk _
+      exact Finset.card_orderedChunk_le _ hk _
     simpa only [Fintype.card_coe, Nat.mul_comm] using
       card_representativeConflicts_le geometry.toRepresentativeRowGeometry hkeys
 

@@ -52,6 +52,9 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
   equivariance and initial-grid correspondence for `accessColAt`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
+* `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_row_pos`,
+  `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_strictRecord`: positive-row and strict
+  previous-record extraction from membership in `strictlyVisible`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`,
   `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_reflectHistory`: weak and strict
   visibility are preserved by simultaneous horizontal reflection of `X` and `G`.
@@ -299,6 +302,17 @@ theorem mem_strictlyVisible {n : ℕ} {X : List (Fin n)} {G : History n} {p : Po
 theorem strictlyVisible_subset {n : ℕ} (X : List (Fin n)) (G : History n) :
     strictlyVisible X G ⊆ G :=
   fun _ hp => (mem_strictlyVisible.mp hp).1
+
+theorem strictlyVisible_row_pos {n : ℕ} {X : List (Fin n)} {G : History n}
+    {p : Point n} (hp : p ∈ strictlyVisible X G) : 0 < p.2 := by
+  obtain ⟨_, _, _, hrow, _⟩ := mem_strictlyVisible.mp hp
+  omega
+
+theorem strictlyVisible_strictRecord {n : ℕ} {X : List (Fin n)} {G : History n}
+    {p : Point n} (hp : p ∈ strictlyVisible X G) :
+    StrictPreviousRecord G (accessColAt X p) p.1 p.2 := by
+  obtain ⟨_, i, hi, hrow, hrec⟩ := mem_strictlyVisible.mp hp
+  rwa [accessColAt_eq_getElem X hi hrow]
 
 /-- Every raw access grid `initialGrid X` is weakly visible. -/
 theorem weaklyVisible_initialGrid {n : ℕ} (X : List (Fin n)) :

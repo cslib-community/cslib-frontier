@@ -128,8 +128,7 @@ theorem seven_marker_bracket_band_contains {n d : ℕ} (X : List (Fin n))
   obtain ⟨hAB, hBF, hFE, hlow, hhigh⟩ :=
     seven_marker_bracket_of_labels X p hband labels hlabels hlabel hright hdisj
   have hAE : (p 0).1 ≤ (p 5).1 := (lt_trans hAB (lt_trans hBF hFE)).le
-  have hz' : (p 0).1 ≤ z ∧ z ≤ (p 5).1 := by
-    simpa only [keyBetween, min_eq_left hAE, max_eq_right hAE] using hz
+  have hz' := (keyBetween_iff_of_le hAE).mp hz
   exact ⟨hlow.trans (hband hz'.1), (hband hz'.2).trans hhigh⟩
 
 /-- The raw-band rule separates rays that cross a child key boundary from rays wholly inside a
@@ -152,34 +151,35 @@ inductive MarkerLabelRule where
 
 /-- On parent band `K` this is the child band relative to its first child band. Clipping gives a
 monotone map on the entire fine key order. -/
-@[expose] def localChildBand {n : ℕ} (D d K : ℕ) (hd : 0 < d) (x : Fin n) : Fin d :=
-  ⟨min (d - 1) (uniformKeyBand D x - K * d), lt_of_le_of_lt (min_le_left ..) (by omega)⟩
+@[expose] def localChildBand {n : ℕ} (D d K : ℕ) [NeZero d] (x : Fin n) : Fin d :=
+  ⟨min (d - 1) (uniformKeyBand D x - K * d),
+    lt_of_le_of_lt (min_le_left ..) (Nat.sub_lt (NeZero.pos d) zero_lt_one)⟩
 
-theorem localChildBand_monotone {n : ℕ} (D d K : ℕ) (hd : 0 < d) :
-    Monotone (@localChildBand n D d K hd) :=
+theorem localChildBand_monotone {n : ℕ} (D d K : ℕ) [NeZero d] :
+    Monotone (@localChildBand n D d K _) :=
   fun _ _ hxy => min_le_min_left _ (Nat.sub_le_sub_right (Nat.div_le_div_right hxy) _)
 
-private theorem localChildBand_val {n : ℕ} {D d K : ℕ} (hd : 0 < d) {x : Fin n}
+private theorem localChildBand_val {n : ℕ} {D d K : ℕ} [NeZero d] {x : Fin n}
     (hx : uniformKeyBand (D * d) x = K) :
-    (localChildBand D d K hd x).val = uniformKeyBand D x - K * d := by
+    (localChildBand D d K x).val = uniformKeyBand D x - K * d := by
   unfold uniformKeyBand at hx
   rw [← Nat.div_div_eq_div_mul] at hx
-  obtain ⟨hlo, hhi⟩ := (Nat.div_eq_iff hd).mp hx
+  obtain ⟨hlo, hhi⟩ := (Nat.div_eq_iff (NeZero.pos d)).mp hx
   change min (d - 1) (x.val / D - K * d) = _
   apply min_eq_right
   omega
 
-theorem childBand_eq_of_localChildBand_eq {n : ℕ} {D d K : ℕ} (hd : 0 < d)
+theorem childBand_eq_of_localChildBand_eq {n : ℕ} {D d K : ℕ} [NeZero d]
     {x y : Fin n} (hx : uniformKeyBand (D * d) x = K)
     (hy : uniformKeyBand (D * d) y = K)
-    (h : localChildBand D d K hd x = localChildBand D d K hd y) :
+    (h : localChildBand D d K x = localChildBand D d K y) :
     uniformKeyBand D x = uniformKeyBand D y := by
   have heq := congrArg Fin.val h
-  rw [localChildBand_val hd hx, localChildBand_val hd hy] at heq
+  rw [localChildBand_val hx, localChildBand_val hy] at heq
   unfold uniformKeyBand at hx hy
   rw [← Nat.div_div_eq_div_mul] at hx hy
-  have hlo := ((Nat.div_eq_iff hd).mp hx).1
-  have hlo' := ((Nat.div_eq_iff hd).mp hy).1
+  have hlo := ((Nat.div_eq_iff (NeZero.pos d)).mp hx).1
+  have hlo' := ((Nat.div_eq_iff (NeZero.pos d)).mp hy).1
   unfold uniformKeyBand at heq ⊢
   omega
 

@@ -94,7 +94,7 @@ example :
 /-- Concrete `localChildBand`, `SameEmptyGap`, `uniformGapSlots`, and `representativesInKeyBand`
 evaluations. -/
 example :
-    localChildBand 2 3 1 (by decide) (9 : Fin 10) = (1 : Fin 3) ∧
+    localChildBand 2 3 1 (9 : Fin 10) = (1 : Fin 3) ∧
     SameEmptyGap ({(1, 0)} : Finset (ℕ × ℕ)) 0 2 3 ∧
     ¬ SameEmptyGap ({(1, 0)} : Finset (ℕ × ℕ)) 0 0 2 ∧
     uniformGapSlots ({(0, 0)} : Finset (ℕ × ℕ)) 2 = {(0, 0), (0, 1), (1, 0)} ∧

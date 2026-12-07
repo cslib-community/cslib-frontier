@@ -24,8 +24,8 @@ import Mathlib.Tactic.Ring
 # Rightward multiscale grid contraction step
 
 This module combines occupied-source losses, early-empty losses, short-ray marker estimates,
-pair thinning, and interval-bundle charging to prove `exists_rightward_grid_step`: every
-admissible coarse rightward family on a pattern-avoiding weakly visible history obeys
+pair thinning, and interval-bundle charging to prove `rightwardGridStep_of_avoidsPermutation`:
+every admissible coarse rightward family on a pattern-avoiding weakly visible history obeys
 `RightwardGridStep X G (gridStepConstant s) (s * 7 - 1)`.
 
 ## Main definitions
@@ -35,8 +35,9 @@ admissible coarse rightward family on a pattern-avoiding weakly visible history 
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.exists_rightward_grid_step`: single-direction
-  `RightwardGridStep` contraction bound for pattern-avoiding weakly visible histories.
+* `Cslib.DataStructure.SplayTree.Geometry.rightwardGridStep_of_avoidsPermutation`:
+  single-direction `RightwardGridStep` contraction bound for pattern-avoiding weakly visible
+  histories.
 -/
 
 public section
@@ -127,7 +128,7 @@ private theorem combine_grid_step_bounds
 private theorem exists_thin_lateEmpty_bound {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
-    {D d k : ℕ} (hd : 0 < d) (hk : 2 ≤ k) (hfactor : d ≤ X.length ⌈/⌉ D)
+    {D d k : ℕ} [NeZero d] (hk : 2 ≤ k) (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
     ∃ E' ⊆ E, IsCoarseRightwardFamily X (D * d) G E' ∧
       (((lateEmptyParentRepresentatives X G D d E).image
@@ -135,12 +136,12 @@ private theorem exists_thin_lateEmpty_bound {n s : ℕ}
         k * E'.card + 4 * ((G.card : ℝ) / k) +
           (16 * (1 + (permutationLinearConstant s : ℝ))) *
             (((X.length ⌈/⌉ D : ℕ) : ℝ) * d / k) := by
+  have hd : 0 < d := Nat.pos_of_ne_zero (NeZero.ne d)
   let L := lateEmptyParentRepresentatives X G D d E
   have hLsub : L ⊆ E := Finset.filter_subset _ _
   have hL := hE.mono hLsub
   obtain ⟨F, hFL, hFcard, _, hFinj⟩ := exists_thin_childVertexParentKey (D := D) (d := d) X G L
   have hF := hL.mono hFL
-  have : NeZero d := ⟨hd.ne'⟩
   obtain ⟨E', hE'F, hE', hpair⟩ := exists_coarseParentFamily_card_bound hG hF
     { source_empty := fun _ hp => (Finset.mem_filter.mp (hFL hp)).2.1
       receipt_after := fun _ hp => (Finset.mem_filter.mp (hFL hp)).2.2
@@ -178,15 +179,15 @@ private theorem exists_thin_lateEmpty_bound {n s : ℕ}
 
 /-- A pattern-avoiding weakly visible history satisfies the single-direction `RightwardGridStep`
 multiscale contraction inequality with coefficient `gridStepConstant s`. -/
-theorem exists_rightward_grid_step {n s : ℕ}
+theorem rightwardGridStep_of_avoidsPermutation {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X)) :
     RightwardGridStep X G (gridStepConstant s) (s * 7 - 1) := by
   classical
   intro D d k _ hd hfactor hk E hE
-  have hd0 : 0 < d := by omega
+  have : NeZero d := ⟨by omega⟩
   have hk0 : 0 < k := by omega
-  obtain ⟨E', hE'sub, hE', hM⟩ := exists_thin_lateEmpty_bound hG hlen π havoid hd0 hk hfactor hE
+  obtain ⟨E', hE'sub, hE', hM⟩ := exists_thin_lateEmpty_bound hG hlen π havoid hk hfactor hE
   refine ⟨E', hE'sub, hE', ?_⟩
   let L := lateEmptyParentRepresentatives X G D d E
   let B := X.length ⌈/⌉ D
@@ -200,7 +201,7 @@ theorem exists_rightward_grid_step {n s : ℕ}
     (le_div_iff₀ hkR).mpr (by exact_mod_cast Nat.div_mul_le_self N k)
   have hoccR : ((occupiedParentSourceRepresentatives X G D d E).card : ℝ) ≤
       C * (3 * P * B + (N : ℝ) / k + 2 * P * B * (k * k * J)) := by
-    have hocc := card_occupiedParentSourceRepresentatives_le hG hlen π havoid hd0 hk0 hfactor hE
+    have hocc := card_occupiedParentSourceRepresentatives_le hG hlen π havoid hk0 hfactor hE
     have hocc' : ((occupiedParentSourceRepresentatives X G D d E).card : ℝ) ≤
         (C : ℝ) * (3 * P * B + ((N / k : ℕ) : ℝ) + 2 * P * B * (k * k * J)) := by
       exact_mod_cast hocc
@@ -208,7 +209,7 @@ theorem exists_rightward_grid_step {n s : ℕ}
   have hlateR : (L.card : ℝ) ≤ (M : ℝ) + 2 * C * (M + (N : ℝ) / k + 2 * B * (k * k * J)) := by
     have hLsub : L ⊆ E := Finset.filter_subset _ _
     have hlate :=
-      card_representatives_le_pair_count hG hlen π havoid hd0 hk0 hfactor (hE.mono hLsub)
+      card_representatives_le_pair_count hG hlen π havoid hk0 hfactor (hE.mono hLsub)
     have hlate' : (L.card : ℝ) ≤ (M : ℝ) + 2 * C *
         (M + ((N / k : ℕ) : ℝ) + 2 * B * (k * k * J)) := by exact_mod_cast hlate
     exact hlate'.trans (by gcongr)
@@ -217,7 +218,7 @@ theorem exists_rightward_grid_step {n s : ℕ}
     have hk1 : 1 ≤ k := by omega
     exact_mod_cast Nat.mul_le_mul (Nat.mul_le_mul hk1 hk1) hJ
   have hsplit := card_le_occupied_add_early_add_late X G D d hE
-  have hearly := card_earlyEmptyParentRepresentatives_le hG hlen π havoid hd0 hfactor hE
+  have hearly := card_earlyEmptyParentRepresentatives_le hG hlen π havoid hfactor hE
   simpa only [gridStepConstant, Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat] using
     combine_grid_step_bounds (C : ℝ) (P : ℝ) (by positivity) (by positivity)
       (E.card : ℝ) (E'.card : ℝ) ((occupiedParentSourceRepresentatives X G D d E).card : ℝ)

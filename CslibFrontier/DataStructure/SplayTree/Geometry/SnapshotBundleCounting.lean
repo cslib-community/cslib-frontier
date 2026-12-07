@@ -346,7 +346,7 @@ private theorem noOriginalInSlab_of_parent_gap {a b q : Point n} {s t : ℤ}
       rwa [← haq] at hh
     · exact uniformTimeBand_monotone W (hs.trans hsp.le)
   exact (sameEmptyGap_iff_no_occupied_between _ _ _ _).mp hgap _
-    (keyBetween_band_of_monotone (uniformKeyBand_monotone W) hkey)
+    ((uniformKeyBand_monotone W).image_uIcc_subset ⟨p.1, hkey, rfl⟩)
     (Finset.mem_image.mpr ⟨p, hp, Prod.ext rfl htime⟩)
 
 private theorem fibre_sameSource_disjoint [NeZero d]
@@ -387,9 +387,9 @@ private theorem exists_contactCharge (B : ParentBundling X D d G E) [NeZero d]
   have hvisA := hE.subset_strictlyVisible ha₁
   have hvisB := hE.subset_strictlyVisible hb₁
   have hvisP := hE.subset_strictlyVisible hp₂
-  obtain ⟨_, _, _, _, hposA, _⟩ := (mem_strictlyVisible.mp hvisA).2
-  obtain ⟨_, _, _, _, hposB, _⟩ := (mem_strictlyVisible.mp hvisB).2
-  obtain ⟨_, _, _, _, hposP, _⟩ := (mem_strictlyVisible.mp hvisP).2
+  have hposA := (strictlyVisible_strictRecord hvisA).2.1
+  have hposB := (strictlyVisible_strictRecord hvisB).2.1
+  have hposP := (strictlyVisible_strictRecord hvisP).2.1
   have hA := (uniformTimeBand_eq_iff hE.width_pos hposA).mp has₁
   have hB := (uniformTimeBand_eq_iff hE.width_pos hposB).mp hbs₁
   have hP := (uniformTimeBand_eq_iff hE.width_pos hposP).mp rfl

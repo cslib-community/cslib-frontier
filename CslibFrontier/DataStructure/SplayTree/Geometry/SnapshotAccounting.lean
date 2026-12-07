@@ -16,22 +16,14 @@ public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
 
 This module accounts for all points in a weakly visible history `G` over `X` by decomposing
 nonoriginal points into first positive contacts, tied marks, and strictly visible points
-(`tiedMarks`, `card_grid_le_twice_length_add_representatives`), and bounds all strictly visible
+(`card_grid_le_twice_length_add_representatives`), and bounds all strictly visible
 points by `X.length + twoDirectionProfile X 1 G`
 (`card_representatives_le_length_add_twoDirectionProfile_one`).
 
-## Main definitions
-
-* `Cslib.DataStructure.SplayTree.Geometry.tiedMarks`: nonoriginal points with a positive previous
-  date that fail `IsStrictlyVisible`.
-
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.mem_tiedMarks`: membership characterization of
-  `tiedMarks`.
-* `card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks`,
-  `Cslib.DataStructure.SplayTree.Geometry.card_grid_le_twice_length_add_representatives`:
-  grid-size accounting bounds separating strictly visible points and tied marks.
+* `Cslib.DataStructure.SplayTree.Geometry.card_grid_le_twice_length_add_representatives`:
+  grid-size accounting bound in terms of `X.length` and strictly visible points.
 * `card_representatives_le_length_add_twoDirectionProfile_one`:
   all strictly visible points are bounded by `X.length + twoDirectionProfile X 1 G`.
 -/
@@ -72,11 +64,11 @@ private theorem card_nonoriginalsWithoutSource_le_keyCount {n : ℕ} {X : List (
 
 open scoped Classical in
 /-- Nonoriginal points of `G` with a positive previous date that fail `IsStrictlyVisible X G`. -/
-noncomputable def tiedMarks {n : ℕ} (X : List (Fin n)) (G : History n) : Finset (Point n) :=
+private noncomputable def tiedMarks {n : ℕ} (X : List (Fin n)) (G : History n) : Finset (Point n) :=
   G.filter fun p =>
     p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p
 
-@[simp] theorem mem_tiedMarks {n : ℕ} {X : List (Fin n)} {G : History n} {p : Point n} :
+private theorem mem_tiedMarks {n : ℕ} {X : List (Fin n)} {G : History n} {p : Point n} :
     p ∈ tiedMarks X G ↔
       p ∈ G ∧ p ∉ initialGrid X ∧ 0 < colHeightBelow G p.1 p.2 ∧ ¬ IsStrictlyVisible X G p := by
   classical
@@ -84,7 +76,7 @@ noncomputable def tiedMarks {n : ℕ} (X : List (Fin n)) (G : History n) : Finse
 
 /-- Count strictly visible and tied marks separately after allowing each key its first nonoriginal
 mark. -/
-theorem card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks {n : ℕ}
+private theorem card_grid_le_length_add_keyCount_add_representatives_add_tiedMarks {n : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) :
     G.card ≤ X.length + n + (strictlyVisible X G).card + (tiedMarks X G).card := by
   classical
@@ -148,17 +140,6 @@ private theorem mem_nonoriginalSourceRepresentatives {n : ℕ} {X : List (Fin n)
   classical
   simp [nonoriginalSourceRepresentatives]
 
-private theorem strictlyVisible_row_pos {n : ℕ} {X : List (Fin n)} {G : History n}
-    {p : Point n} (hp : p ∈ strictlyVisible X G) : 0 < p.2 := by
-  obtain ⟨_, _, _, hrow, _⟩ := mem_strictlyVisible.mp hp
-  omega
-
-private theorem strictlyVisible_strictRecord {n : ℕ} {X : List (Fin n)} {G : History n}
-    {p : Point n} (hp : p ∈ strictlyVisible X G) :
-    StrictPreviousRecord G (accessColAt X p) p.1 p.2 := by
-  obtain ⟨_, i, hi, hrow, hrec⟩ := mem_strictlyVisible.mp hp
-  rwa [accessColAt_eq_getElem X hi hrow]
-
 private theorem source_eq_of_unit_vertex_eq {n : ℕ} {X : List (Fin n)} {G : History n}
     {p q : Point n} (hp : p ∈ strictlyVisible X G) (hq : q ∈ strictlyVisible X G)
     (hv : sourceVertex X 1 G p = sourceVertex X 1 G q) :
@@ -176,8 +157,8 @@ private theorem site_eq_of_unit_vertex_and_key_band_eq {n : ℕ} {X : List (Fin 
     (hk : uniformKeyBand 1 p.1 = uniformKeyBand 1 q.1) : p = q := by
   have hcol : p.1 = q.1 := Fin.ext (by simpa only [uniformKeyBand, Nat.div_one] using hk)
   exact colPred_injOn G
-    ⟨(mem_strictlyVisible.mp hp).1, strictlyVisible_row_pos hp⟩
-    ⟨(mem_strictlyVisible.mp hq).1, strictlyVisible_row_pos hq⟩
+    ⟨strictlyVisible_subset X G hp, strictlyVisible_row_pos hp⟩
+    ⟨strictlyVisible_subset X G hq, strictlyVisible_row_pos hq⟩
     (Prod.ext hcol (source_eq_of_unit_vertex_eq hp hq hv))
 
 private theorem unit_rays_disjoint {n : ℕ} {X : List (Fin n)} {G : History n}

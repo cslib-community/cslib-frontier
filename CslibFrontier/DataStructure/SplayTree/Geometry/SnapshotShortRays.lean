@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.DataStructure.SplayTree.Geometry.DatedBarrier
 import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotMarkers
 import CslibFrontier.DataStructure.SplayTree.Geometry.UniformGridCounting
+import CslibFrontier.Foundations.Data.Finset.FiberImage
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
@@ -80,7 +81,7 @@ private theorem occupiedParentSource_fibres_unique {n : ℕ} {X : List (Fin n)} 
 theorem card_occupiedParentSourceRepresentatives_le {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
-    {D d k : ℕ} (hd : 0 < d) (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
+    {D d k : ℕ} [NeZero d] (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
     (occupiedParentSourceRepresentatives X G D d E).card ≤ markerPieceConstant s *
       (3 * permutationLinearConstant s * (X.length ⌈/⌉ D) + G.card / k +
@@ -89,7 +90,7 @@ theorem card_occupiedParentSourceRepresentatives_le {n s : ℕ}
   classical
   let I := uniformOccupied X (D * d)
   let Fibre := representativesInSourceCell G (D * d) E
-  have hsum := sum_card_coarseMarkerPieces_le hG π havoid hE.width_pos hd hk
+  have hsum := sum_card_coarseMarkerPieces_le hG π havoid hE.width_pos hk
     I Prod.fst Fibre (fun _ => .target) (fun _ _ => hE.mono (Finset.filter_subset _ _))
     (fun _ _ _ hp => congrArg Prod.fst (Finset.mem_filter.mp hp).2)
     (fun _ _ _ hp => congrArg Prod.fst (Finset.mem_filter.mp hp).2)
@@ -100,14 +101,13 @@ theorem card_occupiedParentSourceRepresentatives_le {n s : ℕ}
       (∑ i ∈ I, (Fibre i).card) = (occupiedParentSourceRepresentatives X G D d E).card :=
     Finset.sum_card_fiberwise_eq_card_filter E I (sourceCell G (D * d))
   rw [hcard] at hsum
-  have : NeZero d := ⟨hd.ne'⟩
   have hR := (sum_card_child_vertices_in_occupied_parent_cells_le_of_avoids G E havoid
     hE.width_pos (by simpa only [hlen, max_self] using hfactor)).trans_eq
     (congrArg (fun m => 3 * permutationLinearConstant s * (m ⌈/⌉ D))
       (show max n X.length = X.length by rw [hlen, max_self]))
-  have hO := card_uniformOccupied_le (Nat.mul_pos hE.width_pos hd) havoid
+  have hO := card_uniformOccupied_le (Nat.mul_pos hE.width_pos (NeZero.pos d)) havoid
   rw [hlen, max_self, congrArg (· ⌈/⌉ (D * d)) hlen.symm] at hO
-  have hB := Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv hE.width_pos hd hfactor
+  have hB := Nat.mul_ceilDiv_mul_le_two_mul_ceilDiv hE.width_pos (NeZero.pos d) hfactor
   let B := X.length ⌈/⌉ D
   let C := permutationLinearConstant s
   let L := Multiscale.logFactor (s * 7 - 1) d
@@ -135,14 +135,19 @@ band. -/
   E.filter fun p => sourceCell G (D * d) p ∉ uniformOccupied X (D * d) ∧
     uniformTimeBand (D * d) p.2 = sourceBand G (D * d) p
 
+private theorem card_le_add_add_of_subset_union {α : Type*} [DecidableEq α]
+    {E A B C : Finset α} (hsub : E ⊆ (A ∪ B) ∪ C) :
+    E.card ≤ A.card + B.card + C.card :=
+  (Finset.card_le_card hsub).trans
+    ((Finset.card_union_le (A ∪ B) C).trans (Nat.add_le_add_right (Finset.card_union_le A B) _))
+
 theorem card_earlyEmptyParentRepresentatives_le {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
-    {D d : ℕ} (hd : 0 < d) (hfactor : d ≤ X.length ⌈/⌉ D)
+    {D d : ℕ} [NeZero d] (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
     (earlyEmptyParentRepresentatives X G D d E).card ≤
       2 * (1 + permutationLinearConstant s) * (X.length ⌈/⌉ D) := by
-  have : NeZero d := ⟨hd.ne'⟩
   simpa only [earlyEmptyParentRepresentatives, hlen, max_self] using
     card_representatives_in_parent_source_time_le_of_avoids (π := π) hG
       (hE.mono (Finset.filter_subset _ _)) havoid (by simpa only [hlen, max_self] using hfactor)
@@ -156,24 +161,16 @@ theorem card_le_occupied_add_early_add_late {n : ℕ}
       (earlyEmptyParentRepresentatives X G D d E).card +
       (lateEmptyParentRepresentatives X G D d E).card := by
   classical
-  let O := occupiedParentSourceRepresentatives X G D d E
-  let A := earlyEmptyParentRepresentatives X G D d E
-  let L := lateEmptyParentRepresentatives X G D d E
-  have hsub : E ⊆ (O ∪ A) ∪ L := by
-    intro p hp
-    by_cases ho : sourceCell G (D * d) p ∈ uniformOccupied X (D * d)
-    · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hp, ho⟩))
-    · obtain ⟨_, _, _, _, hpos, _⟩ := (mem_strictlyVisible.mp (hE.subset_strictlyVisible hp)).2
-      have hle : sourceBand G (D * d) p ≤ uniformTimeBand (D * d) p.2 :=
-        uniformTimeBand_monotone _ (colHeightBelow_mem_of_pos hpos).2.le
-      rcases lt_or_eq_of_le hle with hl | he
-      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, ho, hl⟩)
-      · exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (Finset.mem_filter.mpr ⟨hp, ho, he.symm⟩))
-  calc
-    E.card ≤ ((O ∪ A) ∪ L).card := Finset.card_le_card hsub
-    _ ≤ (O ∪ A).card + L.card := Finset.card_union_le (O ∪ A) L
-    _ ≤ _ := Nat.add_le_add_right (Finset.card_union_le O A) _
+  refine card_le_add_add_of_subset_union fun p hp => ?_
+  by_cases ho : sourceCell G (D * d) p ∈ uniformOccupied X (D * d)
+  · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hp, ho⟩))
+  · have hpos := (strictlyVisible_strictRecord (hE.subset_strictlyVisible hp)).2.1
+    have hle : sourceBand G (D * d) p ≤ uniformTimeBand (D * d) p.2 :=
+      uniformTimeBand_monotone _ (colHeightBelow_mem_of_pos hpos).2.le
+    rcases lt_or_eq_of_le hle with hl | he
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, ho, hl⟩)
+    · exact Finset.mem_union_left _ (Finset.mem_union_right _
+        (Finset.mem_filter.mpr ⟨hp, ho, he.symm⟩))
 
 /-! ### Thinning and long-ray bounds -/
 
@@ -236,7 +233,7 @@ private theorem sum_card_child_vertices_in_parent_key_bands {n D d : ℕ}
       ((representativesInKeyBand (D * d) E K).image (sourceVertex X D G)).card) =
       (E.image (childVertexParentKey X G D d)).card := by
   unfold representativesInKeyBand
-  rw [sum_card_image_fibres_eq_card_pair_image E
+  rw [Finset.sum_card_image_filter_eq_card_image_prod E
     (fun p => uniformKeyBand (D * d) p.1) (sourceVertex X D G)]
   rw [← Finset.card_image_of_injective _ (@Prod.swap_injective ℕ (ℕ × ℕ))]
   rw [Finset.image_image]
@@ -306,7 +303,7 @@ private theorem shortRepresentativeRays_raw_props {n D d : ℕ} {X : List (Fin n
 private theorem card_shortRepresentativeRays_le {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
-    {D d k : ℕ} (hd : 0 < d) (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
+    {D d k : ℕ} [NeZero d] (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E)
     (sameChild : Bool) :
     (shortRepresentativeRays X D d E sameChild).card ≤ markerPieceConstant s *
@@ -320,13 +317,12 @@ private theorem card_shortRepresentativeRays_le {n s : ℕ}
   have hF : F ⊆ E := Finset.filter_subset _ _
   have hS : ∀ i, Fibre i ⊆ F := fun _ => Finset.filter_subset _ _
   have hprops := shortRepresentativeRays_raw_props (d := d) hE sameChild
-  have h := sum_card_coarseMarkerPieces_le hG π havoid hE.width_pos hd hk I id Fibre
+  have h := sum_card_coarseMarkerPieces_le hG π havoid hE.width_pos hk I id Fibre
     (fun _ => rule) (fun i _ => hE.mono ((hS i).trans hF))
     (fun _ _ _ hp => (Finset.mem_filter.mp hp).2) hprops.1 hprops.2.1 hprops.2.2
     fun _ _ _ _ _ _ _ heq => heq
   rw [shortRepresentativeRays_sum_eq X D d E sameChild] at h
   have hR := sum_card_child_vertices_in_parent_key_bands_le (D := D) (d := d) X G hF
-  have : NeZero d := ⟨hd.ne'⟩
   have hI : d * I.card ≤ 2 * (X.length ⌈/⌉ D) :=
     (mul_card_image_parent_keyBand_le hE.width_pos (hlen ▸ hfactor) E).trans (by rw [hlen])
   refine h.trans (Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.add_le_add_right hR _) ?_))
@@ -342,36 +338,27 @@ private theorem card_representatives_le_long_add_short {n : ℕ} (X : List (Fin 
       (shortRepresentativeRays X D d E true).card +
       (shortRepresentativeRays X D d E false).card := by
   classical
-  let L := E.filter fun p => uniformKeyBand (D * d) (accessColAt X p) ≠
-    uniformKeyBand (D * d) p.1
-  let F := shortRepresentativeRays X D d E true
-  let T := shortRepresentativeRays X D d E false
-  have hsub : E ⊆ (L ∪ F) ∪ T := by
-    intro p hp
-    by_cases hparent : uniformKeyBand (D * d) (accessColAt X p) = uniformKeyBand (D * d) p.1
-    · by_cases hchild : uniformKeyBand D (accessColAt X p) = uniformKeyBand D p.1
-      · exact Finset.mem_union_left _ (Finset.mem_union_right _
-          (Finset.mem_filter.mpr ⟨hp, hparent, decide_eq_true hchild⟩))
-      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, hparent, decide_eq_false hchild⟩)
-    · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hp, hparent⟩))
-  calc
-    E.card ≤ ((L ∪ F) ∪ T).card := Finset.card_le_card hsub
-    _ ≤ (L ∪ F).card + T.card := Finset.card_union_le (L ∪ F) T
-    _ ≤ _ := Nat.add_le_add_right (Finset.card_union_le L F) _
+  refine card_le_add_add_of_subset_union fun p hp => ?_
+  by_cases hparent : uniformKeyBand (D * d) (accessColAt X p) = uniformKeyBand (D * d) p.1
+  · by_cases hchild : uniformKeyBand D (accessColAt X p) = uniformKeyBand D p.1
+    · exact Finset.mem_union_left _ (Finset.mem_union_right _
+        (Finset.mem_filter.mpr ⟨hp, hparent, decide_eq_true hchild⟩))
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hp, hparent, decide_eq_false hchild⟩)
+  · exact Finset.mem_union_left _ (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hp, hparent⟩))
 
 /-- Total size of a rightward family in terms of occupied `(childSourceVertex, parentKeyBand)`
 pairs. -/
 theorem card_representatives_le_pair_count {n s : ℕ}
     {X : List (Fin n)} {G : History n} (hG : WeaklyVisible X G) (hlen : X.length = n)
     (π : Equiv.Perm (Fin s)) (havoid : AvoidsPermutation π (initialGrid X))
-    {D d k : ℕ} (hd : 0 < d) (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
+    {D d k : ℕ} [NeZero d] (hk : 0 < k) (hfactor : d ≤ X.length ⌈/⌉ D)
     {E : Finset (Point n)} (hE : IsCoarseRightwardFamily X D G E) :
     E.card ≤ (E.image (childVertexParentKey X G D d)).card + 2 * markerPieceConstant s *
       ((E.image (childVertexParentKey X G D d)).card + G.card / k +
         2 * (X.length ⌈/⌉ D) * (k * k * Multiscale.logFactor (s * 7 - 1) d)) := by
   have hlong := card_long_parent_rays_le (d := d) hE
-  have htrue := card_shortRepresentativeRays_le hG hlen π havoid hd hk hfactor hE true
-  have hfalse := card_shortRepresentativeRays_le hG hlen π havoid hd hk hfactor hE false
+  have htrue := card_shortRepresentativeRays_le hG hlen π havoid hk hfactor hE true
+  have hfalse := card_shortRepresentativeRays_le hG hlen π havoid hk hfactor hE false
   have hb := (card_representatives_le_long_add_short X D d E).trans
     (Nat.add_le_add (Nat.add_le_add hlong htrue) hfalse)
   convert hb using 1

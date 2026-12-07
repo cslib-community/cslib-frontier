@@ -19,21 +19,13 @@ import Mathlib.Tactic.Linarith
 
 This module connects list-level permutation pattern avoidance (`ContainsListPattern` /
 `AvoidsListPattern`) to `PermutationPattern.ContainsPermutation` on `initialGrid X`, closes the
-multiscale profile recurrence via `exists_card_le_mul_length_of_rightward_grid_step`, and
-establishes:
+multiscale profile recurrence via `rightwardGridStep_of_avoidsPermutation`, and establishes:
 
-1. `weaklyVisible_linear_of_additive` and `weaklyVisible_linear`: linear bounds `G.card ≤ C * n`
-   for weakly visible grids on pattern-avoiding access sequences.
-2. `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation` and
-   `exists_greedy_linear_cost_of_avoidsPermutation`: uniform `O_s(n)` bounds for ordinary
-   Geometric Greedy on pattern-avoiding sequences of length `n` (allowing repeated keys), from
-   either `emptyHeights n` or `initialHeights t` for any `t : BinaryTree (Fin n)`.
-
-## Main definitions
-
-* `Cslib.DataStructure.SplayTree.Geometry.ContainsListPattern`,
-  `Cslib.DataStructure.SplayTree.Geometry.AvoidsListPattern`: list-indexed permutation pattern
-  containment and avoidance.
+1. `weaklyVisible_linear`: linear bounds `G.card ≤ C * n` for weakly visible grids on
+   pattern-avoiding access sequences with additive initial accounting.
+2. `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`: uniform `O_s(n)` bounds for
+   ordinary Geometric Greedy on pattern-avoiding sequences of length `n` (allowing repeated keys),
+   from any initial history represented below row `1`.
 
 ## Main results
 
@@ -42,11 +34,9 @@ establishes:
   grid and list pattern avoidance.
 * `exists_card_le_mul_length_of_mul_profile_budget_of_length_eq`:
   weakly visible linear bound under a multiplicative width-one profile budget.
-* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_linear_of_additive`,
-  `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_linear`: weakly visible grid linear bounds.
-* `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`,
-  `Cslib.DataStructure.SplayTree.Geometry.exists_greedy_linear_cost_of_avoidsPermutation`:
-  ordinary Geometric Greedy linear bounds.
+* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_linear`: weakly visible grid linear bound.
+* `exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation`:
+  ordinary Geometric Greedy linear bound.
 -/
 
 public section
@@ -56,18 +46,6 @@ namespace Cslib.DataStructure.SplayTree.Geometry
 open Cslib.PermutationPattern
 
 /-! ### List-level pattern containment and avoidance -/
-
-/-- Pattern `π` occurs in list `X` at strictly increasing indices `time` whose entries form an
-order-isomorphic realization of `π`. -/
-@[expose] def ContainsListPattern {α : Type*} [Preorder α] {s : ℕ} (π : Equiv.Perm (Fin s))
-    (X : List α) : Prop :=
-  ∃ (time : Fin s → ℕ) (key : Fin s → α),
-    StrictMono time ∧ StrictMono key ∧ ∀ i, X[time i]? = some (key (π i))
-
-/-- List `X` avoids permutation pattern `π`. -/
-@[expose] def AvoidsListPattern {α : Type*} [Preorder α] {s : ℕ} (π : Equiv.Perm (Fin s))
-    (X : List α) : Prop :=
-  ¬ ContainsListPattern π X
 
 /-- Grid pattern containment on `initialGrid X` coincides with list pattern containment on `X`. -/
 theorem containsPermutation_initialGrid_iff {s n : ℕ} (π : Equiv.Perm (Fin s))
@@ -111,11 +89,11 @@ theorem exists_card_le_mul_length_of_mul_profile_budget_of_length_eq (s B : ℕ)
       G.card ≤ B * (X.length + twoDirectionProfile X 1 G) →
       G.card ≤ C * X.length :=
   exists_card_le_mul_length_of_rightward_grid_step s B (gridStepConstant s) (s * 7 - 1)
-    fun _ hlen hweak havoid => exists_rightward_grid_step hweak hlen _ havoid
+    fun _ hlen hweak havoid => rightwardGridStep_of_avoidsPermutation hweak hlen _ havoid
 
 /-- Every weakly visible grid `G` on a pattern-avoiding access list `X` of length `n` with
 `G.card ≤ b * (X.length + (strictlyVisible X G).card)` has size at most `C * n`. -/
-theorem weaklyVisible_linear_of_additive (s b : ℕ) :
+theorem weaklyVisible_linear (s b : ℕ) :
     ∃ C : ℕ, ∀ (π : Equiv.Perm (Fin s)) (n : ℕ) (X : List (Fin n)) (G : History n),
       X.length = n → AvoidsPermutation π (initialGrid X) → WeaklyVisible X G →
       G.card ≤ b * (X.length + (strictlyVisible X G).card) → G.card ≤ C * n := by
@@ -129,16 +107,6 @@ theorem weaklyVisible_linear_of_additive (s b : ℕ) :
     nlinarith
   have := hC π n X G hlen hv havoid hnat
   rwa [hlen] at this
-
-/-- Every weakly visible grid `G` on a pattern-avoiding access list `X` of length `n` with
-`G.card ≤ b * (strictlyVisible X G).card` has size at most `C * n`. -/
-theorem weaklyVisible_linear (s b : ℕ) :
-    ∃ C : ℕ, ∀ (π : Equiv.Perm (Fin s)) (n : ℕ) (X : List (Fin n)) (G : History n),
-      X.length = n → AvoidsPermutation π (initialGrid X) → WeaklyVisible X G →
-      G.card ≤ b * (strictlyVisible X G).card → G.card ≤ C * n := by
-  obtain ⟨C, hC⟩ := weaklyVisible_linear_of_additive s b
-  exact ⟨C, fun π n X G hlen havoid hv hG =>
-    hC π n X G hlen havoid hv (hG.trans (Nat.mul_le_mul_left b (Nat.le_add_left _ _)))⟩
 
 /-! ### Ordinary Greedy positive-row grid and pattern-avoiding linear bound -/
 
@@ -258,10 +226,7 @@ private theorem strictPreviousRecord_of_mem_greedyPositiveGridFrom {n : ℕ}
     (hneq : p.1 ≠ accessColAt X p)
     (hpos : 0 < colHeightBelow (greedyPositiveGridFrom initial heights X) p.1 p.2) :
     StrictPreviousRecord (greedyPositiveGridFrom initial heights X) (accessColAt X p) p.1 p.2 := by
-  obtain ⟨hlo, hhi⟩ := (weaklyVisible_greedyPositiveGridFrom rep below X).row_bounds hp
-  let k := (p.2 - 1).toNat
-  have hk : k < X.length := by dsimp [k]; omega
-  have hrow : p.2 = ((k + 1 : ℕ) : ℤ) := by dsimp [k]; omega
+  obtain ⟨k, hk, hrow, _⟩ := weaklyVisible_greedyPositiveGridFrom rep below X p hp
   have hraw := accessColAt_eq_getElem X hk hrow
   have hmem := (Finset.mem_filter.mp hp).1
   refine ⟨hneq, hpos, fun z hz hzx => ?_⟩
@@ -292,10 +257,7 @@ private theorem mem_strictlyVisible_greedyPositiveGridFrom_iff {n : ℕ}
     subst hij
     exact hrec.1 (congrArg Prod.fst heq)
   · rintro ⟨hp, hp0, hpos⟩
-    obtain ⟨hlo, hhi⟩ := (weaklyVisible_greedyPositiveGridFrom rep below X).row_bounds hp
-    let k := (p.2 - 1).toNat
-    have hk : k < X.length := by dsimp [k]; omega
-    have hrow : p.2 = ((k + 1 : ℕ) : ℤ) := by dsimp [k]; omega
+    obtain ⟨k, hk, hrow, _⟩ := weaklyVisible_greedyPositiveGridFrom rep below X p hp
     have hneq : p.1 ≠ X[k]'hk := by
       intro heq
       apply hp0
@@ -339,20 +301,5 @@ theorem exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation (s : ℕ) 
     omega
   have h := hC π n X G hlen (weaklyVisible_greedyPositiveGridFrom rep below X) havoid hunit
   simpa only [G, card_greedyPositiveGridFrom initial heights below X] using h
-
-/-- Uniform linear bound for both empty-grid and initial-tree ordinary Geometric Greedy on
-pattern-avoiding access lists of length `n`, with constant depending only on `s`. -/
-theorem exists_greedy_linear_cost_of_avoidsPermutation (s : ℕ) :
-    ∃ C : ℕ, ∀ (π : Equiv.Perm (Fin s)),
-      (∀ (n : ℕ) (X : List (Fin n)), X.length = n →
-        AvoidsPermutation π (initialGrid X) → positiveRowCost X ≤ C * X.length) ∧
-      (∀ (n : ℕ) (t : BinaryTree (Fin n)) (X : List (Fin n)), X.length = n →
-        AvoidsPermutation π (initialGrid X) →
-          positiveRowCostFrom (initialHeights t) X ≤ C * X.length) := by
-  obtain ⟨C, hC⟩ := exists_positiveRowCostFrom_le_mul_length_of_avoidsPermutation s
-  refine ⟨C, fun π => ⟨fun n X => hC π n ∅ (emptyHeights n)
-    (represents_emptyHeights n) (historyBelow_empty n 1) X,
-    fun n t X => hC π n (initialStack t) (initialHeights t)
-      (represents_initialStack t) (initialStack_historyBelow_one t) X⟩⟩
 
 end Cslib.DataStructure.SplayTree.Geometry

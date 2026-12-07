@@ -14,11 +14,11 @@ import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
-# Finite fibre counting and touched keys in a time slab
+# Touched keys in a space-time slab
 
-This module provides a double-counting identity for image fibres and defines `touchedKeysInSlab`,
-the set of exact keys touched in a fine history `G` within a closed time slab `[lo, hi]` and a
-spatial region, together with the disjoint-piece charging bound `sum_card_touchedKeysInSlab_le`.
+This module defines `touchedKeysInSlab`, the set of exact keys touched in a fine history `G` within
+a closed time slab `[lo, hi]` and a spatial region, together with the disjoint-piece charging bound
+`sum_card_touchedKeysInSlab_le`.
 
 ## Main definitions
 
@@ -27,8 +27,6 @@ spatial region, together with the disjoint-piece charging bound `sum_card_touche
 
 ## Main results
 
-* `Cslib.DataStructure.SplayTree.Geometry.sum_card_image_fibres_eq_card_pair_image`: summing
-  second-label image cardinalities across first-label fibres equals the pair-image cardinality.
 * `Cslib.DataStructure.SplayTree.Geometry.sum_card_touchedKeysInSlab_le`: disjoint slab-region
   pieces have total touched-key count at most `G.card`.
 -/
@@ -36,39 +34,6 @@ spatial region, together with the disjoint-piece charging bound `sum_card_touche
 public section
 
 namespace Cslib.DataStructure.SplayTree.Geometry
-
-/-- Sum the number of distinct second labels in each first-label fibre. This counts the distinct
-ordered pairs of labels, even when several source elements carry the same pair. -/
-theorem sum_card_image_fibres_eq_card_pair_image {α β γ : Type*}
-    [DecidableEq β] [DecidableEq γ] (S : Finset α) (f : α → β) (g : α → γ) :
-    (∑ b ∈ S.image f, ((S.filter fun x => f x = b).image g).card) =
-      (S.image fun x => (f x, g x)).card := by
-  classical
-  let P := S.image fun x => (f x, g x)
-  have hproj : P.image Prod.fst = S.image f := by
-    simp only [P, Finset.image_image, Function.comp_def]
-  have hfibre (b : β) : ((S.filter fun x => f x = b).image g).card =
-      (P.filter fun p => p.1 = b).card := by
-    apply Finset.card_bij (fun y _ => (b, y))
-    · intro y hy
-      obtain ⟨x, hx, hgx⟩ := Finset.mem_image.mp hy
-      obtain ⟨hxS, hfx⟩ := Finset.mem_filter.mp hx
-      exact Finset.mem_filter.mpr
-        ⟨Finset.mem_image.mpr ⟨x, hxS, Prod.ext hfx hgx⟩, rfl⟩
-    · intro y _ z _ heq
-      exact congrArg Prod.snd heq
-    · intro p hp
-      obtain ⟨hpP, hpb⟩ := Finset.mem_filter.mp hp
-      obtain ⟨x, hxS, hxp⟩ := Finset.mem_image.mp hpP
-      have hfx : f x = b := (congrArg Prod.fst hxp).trans hpb
-      have hgx : g x = p.2 := congrArg Prod.snd hxp
-      exact ⟨p.2, Finset.mem_image.mpr
-        ⟨x, Finset.mem_filter.mpr ⟨hxS, hfx⟩, hgx⟩, Prod.ext hpb.symm rfl⟩
-  calc
-    _ = ∑ b ∈ P.image Prod.fst, (P.filter fun p => p.1 = b).card := by
-      rw [hproj]
-      exact Finset.sum_congr rfl fun b _ => hfibre b
-    _ = P.card := (Finset.card_eq_sum_card_image Prod.fst P).symm
 
 /-- Exact keys touched in a closed time slab `[lo, hi]` and belonging to a chosen spatial region. -/
 @[expose] def touchedKeysInSlab {n : ℕ} (G : History n) (lo hi : ℤ)

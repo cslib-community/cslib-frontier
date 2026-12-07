@@ -17,8 +17,8 @@ import Mathlib.Tactic.FinCases
 # Tests for weakly visible linear bounds and pattern-avoiding Greedy BST
 
 Checked witnesses for `pattern231`, `containsPermutation_initialGrid_iff`,
-`avoidsPermutation231_preorder`, `WeaklyVisible` / `strictlyVisible`, positive and negative
-`IsPath` trees, and the concrete `positiveRowCostFrom` evaluation on `samplePathTree`.
+`avoidsPermutation231_preorder`, `WeaklyVisible` / `strictlyVisible`, and the concrete
+`positiveRowCostFrom` evaluation on `samplePathTree`.
 -/
 
 public section
@@ -32,9 +32,6 @@ open Cslib.DataStructure.SplayTree.Geometry
 /-- Concrete 3-node ordered path BST on `Fin 3` (`0 → 2 → 1`). -/
 @[expose] def samplePathTree : BinaryTree (Fin 3) :=
   .node 0 .nil (.node 2 (.node 1 .nil .nil) .nil)
-
-example : IsPath samplePathTree := by
-  simp [samplePathTree, IsPath]
 
 private theorem samplePathTree_ordered : Ordered samplePathTree := by
   simp [samplePathTree, Ordered, elements]
@@ -92,10 +89,6 @@ example : WeaklyVisible ([0, 2] : List (Fin 3)) ({(0, 1), (0, 2), (2, 2)} : Hist
       have : y.val ≠ 0 := fun h0 => hne (Fin.ext h0)
       omega
     rcases hy with rfl | rfl <;> decide
-
-/-- Negative `IsPath` witness for a branching 3-node tree. -/
-example : ¬ IsPath (.node (0 : Fin 3) (.node 1 .nil .nil) (.node 2 .nil .nil)) := by
-  simp [IsPath]
 
 /-- Concrete `positiveRowCostFrom` evaluation on `(initialHeights samplePathTree,
 preorder samplePathTree)`. -/

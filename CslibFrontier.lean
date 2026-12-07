@@ -2814,6 +2814,7 @@ public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.Predecessor.Native
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.LowerBound
 public import CslibFrontier.Crypto.Computational.Homomorphic.Refresh
+public import CslibFrontier.Foundations.Data.Finset.FiberImage
 public import CslibFrontier.Logics.RealArithmetic.Encoding
 public import CslibFrontier.Computability.DecisionTree.NormalForm
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorSetup

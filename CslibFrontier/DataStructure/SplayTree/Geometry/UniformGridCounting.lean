@@ -21,9 +21,8 @@ import Mathlib.Tactic.Zify
 /-!
 # Uniform band arithmetic, empty-gap refinement, and grid counting
 
-This module provides uniform time-band row characterizations, empty-gap refinement lemmas, shared
-monotone `Set.uIcc` / `keyBetween` helpers, and band-occupancy / gap-vertex counting bounds on
-uniform child and parent grids.
+This module provides uniform time-band row characterizations, empty-gap refinement lemmas, and
+band-occupancy / gap-vertex counting bounds on uniform child and parent grids.
 
 ## Main definitions
 
@@ -46,9 +45,6 @@ uniform child and parent grids.
   `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_of_image_refinement`,
   `Cslib.DataStructure.SplayTree.Geometry.sameEmptyGap_of_sourceVertex_eq`: empty-gap
   characterization, coarsening refinement, and source-vertex extraction.
-* `Cslib.DataStructure.SplayTree.Geometry.mem_uIcc_of_monotone`,
-  `Cslib.DataStructure.SplayTree.Geometry.keyBetween_band_of_monotone`: monotone transport of
-  unordered intervals and `keyBetween`.
 * `sum_card_child_vertices_in_occupied_parent_cells_le_of_child_bands`: child vertex counts
   summed across occupied parent cells.
 * `Cslib.DataStructure.SplayTree.Geometry.card_uniformGapSlots_le`: slot count bound `b + O.card`.
@@ -165,22 +161,6 @@ theorem sameEmptyGap_iff_no_occupied_between {α β : Type*}
     exact ⟨hno x Set.left_mem_uIcc, hno y Set.right_mem_uIcc,
       gapIndex_eq_of_no_occupied_between hno⟩
 
-/-- A monotone map preserves membership in `Set.uIcc`. -/
-theorem mem_uIcc_of_monotone {α β : Type*} [LinearOrder α] [LinearOrder β]
-    {f : α → β} (hf : Monotone f) {a b z : α} (hz : z ∈ Set.uIcc a b) :
-    f z ∈ Set.uIcc (f a) (f b) := by
-  rcases le_total a b with h | h
-  · rw [Set.uIcc_of_le h] at hz
-    exact Set.mem_uIcc_of_le (hf hz.1) (hf hz.2)
-  · rw [Set.uIcc_of_ge h] at hz
-    exact Set.mem_uIcc_of_ge (hf hz.1) (hf hz.2)
-
-/-- A monotone band map sends `keyBetween a b z` into `Set.uIcc (band a) (band b)`. -/
-theorem keyBetween_band_of_monotone {n : ℕ} {β : Type*} [LinearOrder β]
-    {band : Fin n → β} (hband : Monotone band) {a b z : Fin n} (hz : keyBetween a b z) :
-    band z ∈ Set.uIcc (band a) (band b) :=
-  mem_uIcc_of_monotone hband hz
-
 /-- Coarsening an occupied-cell image preserves empty gaps downward onto each child row. -/
 theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
     [LinearOrder α] [DecidableEq β] [LinearOrder γ] [DecidableEq δ]
@@ -191,7 +171,7 @@ theorem sameEmptyGap_of_image_refinement {α β γ δ : Type*}
   apply (sameEmptyGap_iff_no_occupied_between occupied r x y).mpr
   intro z hz hzO
   exact (sameEmptyGap_iff_no_occupied_between _ (g r) (f x) (f y)).mp hgap (f z)
-    (mem_uIcc_of_monotone hf hz) (Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩)
+    (hf.image_uIcc_subset ⟨z, hz, rfl⟩) (Finset.mem_image.mpr ⟨(z, r), hzO, rfl⟩)
 
 /-- Points sharing a `sourceVertex` with unoccupied `sourceCell`s belong to the same empty gap in
 their common source time band. -/

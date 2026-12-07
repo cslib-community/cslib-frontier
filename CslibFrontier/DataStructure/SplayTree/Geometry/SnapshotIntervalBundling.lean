@@ -67,10 +67,8 @@ private theorem raw_between_of_dated_barriers {n : ℕ} {G : History n}
   constructor
   · by_contra h
     have hra : raw < a := lt_of_not_ge h
-    have hkey : keyBetween raw x a := by
-      simp only [keyBetween, min_eq_left (le_of_lt (lt_trans hra hax)),
-        max_eq_right (le_of_lt (lt_trans hra hax))]
-      exact ⟨le_of_lt hra, le_of_lt hax⟩
+    have hkey : keyBetween raw x a :=
+      (keyBetween_iff_of_le (le_of_lt (lt_trans hra hax))).mpr ⟨le_of_lt hra, le_of_lt hax⟩
     have hle := (le_colHeightBelow_of_mem ha hat).trans (hvisible a hkey)
     omega
   · by_contra h
@@ -140,9 +138,8 @@ theorem exists_touch_in_earlier_slab {n : ℕ} {X : List (Fin n)} {G : History n
     intro v hhiv hvu hkey
     have hmem := accessColAt_mem_initialGrid (X := X) (p := (x, v)) (by omega)
       (by have := (hG.row_bounds hxu).2; omega)
-    apply hempty _ hmem hhiv hvu
-    simpa only [keyBetween, min_eq_left (le_of_lt (lt_trans hax hxe)),
-      max_eq_right (le_of_lt (lt_trans hax hxe))] using hkey
+    exact hempty _ hmem hhiv hvu
+      ((keyBetween_iff_of_le (le_of_lt (lt_trans hax hxe))).mpr hkey)
   have hvisible : ∀ p ∈ G, p.1 ≠ accessColAt X (x, p.2) →
       WeakPreviousRecord G (accessColAt X (x, p.2)) p.1 p.2 := by
     intro p hp hne
@@ -355,9 +352,9 @@ theorem exists_touch_of_interior_shared_bundle {n : ℕ}
   have hright' : q₁.1 < p₂.1 := by
     change 2 * (q₁.1.val : ℤ) < 2 * (p₂.1.val : ℤ) at hright
     exact_mod_cast (by omega : (q₁.1.val : ℤ) < (p₂.1.val : ℤ))
-  obtain ⟨_, _, _, _, hpos₀, _⟩ := (mem_strictlyVisible.mp hvis₀).2
-  obtain ⟨_, _, _, _, hpos₂, _⟩ := (mem_strictlyVisible.mp hvis₂).2
-  obtain ⟨_, _, _, _, hposq, _⟩ := (mem_strictlyVisible.mp hvisq).2
+  have hpos₀ := (strictlyVisible_strictRecord hvis₀).2.1
+  have hpos₂ := (strictlyVisible_strictRecord hvis₂).2.1
+  have hposq := (strictlyVisible_strictRecord hvisq).2.1
   exact exists_touch_in_earlier_slab hG hlo hleft' hright'
     (colHeightBelow_mem_of_pos hpos₀).1 (colHeightBelow_mem_of_pos hpos₂).1
     hp₀lo hp₂lo hp₀hi hp₂hi (colHeightBelow_mem_of_pos hposq).1 hqh hempty
