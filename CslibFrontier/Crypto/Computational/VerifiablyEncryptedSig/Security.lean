@@ -12,18 +12,19 @@ import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
-import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
@@ -44,15 +45,16 @@ assumptions**:
    succeeds with negligible probability. Proved by a direct, zero-loss uniform strict-oracle-PPT
    reduction (`vesToBlsForger`, `isOraclePPT_vesToBlsForger`) to native BLS EUF-CMA security
    (`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`). Structured after
-   Boneh–Gentry–Lynn–Shacham (Section 4.1, Definition 4.1, p. 11, and Theorem 4.4), **not** full
-   registered BGLS Theorem 4.4 (full deviations-free Theorem 4.4 and primary-source bibliography
-   and registry verification remain open under `#5293` and `#640`), with explicit deviations noted
-   on `CoCDH.vesUnforgeable`: a stronger freshness guard (`!created.contains mStar`), deterministic
-   `description` families inherited from `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3
-   asymmetric key-pair formulation (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
+   Boneh–Gentry–Lynn–Shacham (Section 4.1, Definition 4.1, p. 11; and Section 4, Theorem 4.4),
+   **not** full registered BGLS Theorem 4.4 (full deviations-free Theorem 4.4 and primary-source
+   bibliography and registry verification remain open under `#5293` and `#640`), with explicit
+   deviations noted on `CoCDH.vesUnforgeable`: a stronger freshness guard
+   (`!created.contains mStar`), deterministic `description` families inherited from
+   `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3 asymmetric key-pair formulation
+   (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
 2. **No-adjudication opacity step (`VESOpaqueNoAdj`, `CoCDH.vesOpaqueNoAdj`):** an **intermediate
-   step** toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, Section 4.1, Definition 4.2
-   and Theorem 4.5, pp. 14–16), **not** full BGLS Theorem 4.5. Adversaries
+   step** toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, Section 4.1, Definition 4.2,
+   pp. 14–16, and Section 4, Theorem 4.5), **not** full BGLS Theorem 4.5. Adversaries
    (`VESOpacityNoAdjAdversary`) receive adaptive access to `H` and `CreateVES` (including queries
    to `CreateVES` on the target message `m*` itself) with **no adjudication oracle** `Adjudicate`,
    leaving full-adjudication opacity (whose reduction pays BGLS Theorem 4.5's `e(q_A + 1)` loss
@@ -92,11 +94,11 @@ assumptions**:
 ## References
 
 * D. Boneh, C. Gentry, B. Lynn, and H. Shacham, *Aggregate and Verifiably Encrypted Signatures from
-  Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4.1: Definition 4.1,
-  p. 11 and Theorem 4.4; Definition 4.2 and Theorem 4.5, pp. 14–16). No `references.bib` or
-  `register_result` entry is added here (left open for primary-source BGLS bibliography and
-  registry verification alongside `Pairing.BLSSecurity` under `#5293` and `#640`; see
-  `VerifiablyEncryptedSig`).
+  Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4: Definition 4.1
+  in Section 4.1, p. 11; Definition 4.2, pp. 14–16; and Theorems 4.4 and 4.5). No
+  `references.bib` or `register_result` entry is added here (left open for primary-source BGLS
+  bibliography and registry verification alongside `Pairing.BLSSecurity` under `#5293` and `#640`;
+  see `VerifiablyEncryptedSig`).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 15.5.1 (pp. 627–629).
 -/
@@ -199,7 +201,7 @@ to `createVES`. -/
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : VESForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d := description n
-  let (pkS, skS) ← ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)
+  let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
   let ((pkA₁, pkA₂), skA) ← ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)
   let ((mStar, vesStar), (cache, created)) ←
     ProbOracleComp.runWith (vesUnforgeOracle P n d pkS skS pkA₁ pkA₂ skA)
@@ -336,48 +338,11 @@ private theorem isOraclePPTOn_vesToBlsCreate (P : PairingGroupFamily) (cL kL : �
         let ω := P.G₀.add (d, σWord, P.G₀.smul (d, r, p.1.adjPK₁))
         let μ := P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d))
         return encWordPair (ω, μ)) := by
-  let E := encVESToBLSReq P
-  have hcall := ComputableInPolyTime.fst (encVESToBLSCaller P)
-    (encProd (encFinEnum VESOracleOp) encBits)
-  have hreq := ComputableInPolyTime.snd (encVESToBLSCaller P)
-    (encProd (encFinEnum VESOracleOp) encBits)
-  have hd := encVESToBLSCaller_groupParameters_polyTime P hcall
-  have hq : IsOraclePPTOn E encBits
-      (fun p => List.take (vesReplyCap P cL kL p.1.groupParameters) <$>
-        ProbOracleComp.query (false, p.2.2)) :=
-    IsOraclePPTOn.query_take false ((ComputableInPolyTime.snd _ _).comp hreq)
-      ((computableInPolyTime_vesReplyCap P cL kL).comp hd)
-  let E1 := encProd E encBits
-  let E2 := encProd E1 encNat
-  have h12 := ComputableInPolyTime.fst E1 encNat
-  have hcall2 := hcall.comp ((ComputableInPolyTime.fst E encBits).comp h12)
-  have hd2 := encVESToBLSCaller_groupParameters_polyTime P hcall2
-  have hpkA2 := encVESToBLSCaller_adjPK₁_polyTime P hcall2
-  have hσ2 := (ComputableInPolyTime.snd E encBits).comp h12
-  have hr2 := ComputableInPolyTime.snd E1 encNat
-  let outFn (p : (VESToBLSCaller P × (VESOracleOp × List Bool)) × List Bool) (r : ℕ) : List Bool :=
-    let d := p.1.1.groupParameters
-    encWordPair (P.G₀.add (d, p.2, P.G₀.smul (d, r, p.1.1.adjPK₁)),
-      P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d)))
-  have hω := P.G₀.computableInPolyTime_add.comp (hd2.prod
-    (hσ2.prod (P.G₀.computableInPolyTime_smul.comp (hd2.prod (hr2.prod hpkA2)))))
-  have hμ := P.G₀.computableInPolyTime_smul.comp
-    (hd2.prod (hr2.prod (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd2)))
-  have hout : ComputableInPolyTime (fun z : _ => outFn z.1 z.2) E2 encBits :=
-    (hω.prod hμ).of_enc_eq fun _ => rfl
-  have hcall1 := hcall.comp (ComputableInPolyTime.fst E encBits)
-  have hs := (P.G₀.isPPTOn_sampleExp (encVESToBLSCaller_secParam_polyTime P hcall1)
-    (encVESToBLSCaller_groupParameters_polyTime P hcall1)).map_with (f := outFn) hout
-  have hcont : IsOraclePPTOn E1 encBits
-      (fun q => do
-        let r ← ProbOracleComp.sample (P.G₀.sampleExp q.1.1.secParam q.1.1.groupParameters)
-        return outFn q r) :=
-    (hs.isOraclePPTOn (Operation := Bool)).congr fun q _ _ _ => by
-      simp only [ProbOracleComp.runWith_sample, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_pure, ProbComp.eval_map, PMF.bind_map, PMF.map_comp,
-        Function.comp_def]
-      exact (PMF.bind_pure_comp _ _).symm
-  exact hq.bind_with hcont
+  have := encVESToBLSCaller_secParam_polyTime P ComputableInPolyTime.id'
+  have := encVESToBLSCaller_groupParameters_polyTime P ComputableInPolyTime.id'
+  have := encVESToBLSCaller_adjPK₁_polyTime P ComputableInPolyTime.id'
+  have := computableInPolyTime_vesReplyCap P cL kL
+  ppt [encVESToBLSReq, encVESToBLSCaller]
 
 private theorem isOraclePPTOn_vesToBlsHandler (P : DecodablePairingGroupFamily) (cL kL : ℕ) :
     IsOraclePPTOn (encVESToBLSReq P.toPairingGroupFamily) encBits
@@ -408,160 +373,6 @@ private theorem isOraclePPTOn_vesToBlsHandler (P : DecodablePairingGroupFamily) 
     cases op <;> simp only [vesToBlsHandler, Function.comp_apply, decide_true, ↓reduceIte,
       decide_false, Bool.false_eq_true, reduceCtorEq]
 
-private theorem mul_pow_succ_le_of_le {x c y z k : ℕ}
-    (hx : x ≤ c * (y + 1) ^ k) (hyz : y ≤ z) : x ≤ c * (z + 1) ^ k :=
-  hx.trans (by gcongr)
-
-private theorem length_groupParameters_le_vesToBLSCaller (P : PairingGroupFamily)
-    (caller : VESToBLSCaller P) :
-    (P.G₀.encDesc caller.groupParameters).length ≤ (encVESToBLSCaller P caller).length := by
-  enc_len [encVESToBLSCaller_apply]
-
-private theorem length_vesToBlsCreate_le (P : DecodablePairingGroupFamily) (cL kL : ℕ)
-    {cS dS cA dA cM dM cG dG : ℕ}
-    (hlenS : ∀ caller : VESToBLSCaller P.toPairingGroupFamily,
-      ∀ r ∈ (ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters)).support,
-        (encNat r).length ≤
-          cS * ((encVESToBLSCaller P.toPairingGroupFamily caller).length + 1) ^ dS)
-    (hlenA : ∀ p, (P.G₀.add p).length ≤ cA * ((encProd P.G₀.encDesc encWordPair p).length + 1) ^ dA)
-    (hlenM : ∀ p, (P.G₀.smul p).length ≤
-      cM * ((encProd P.G₀.encDesc (encProd encNat encBits) p).length + 1) ^ dM)
-    (hlenG : ∀ d, (P.G₀.encode d (P.G₀.generator d)).length ≤
-      cG * ((P.G₀.encDesc d).length + 1) ^ dG)
-    (caller : VESToBLSCaller P.toPairingGroupFamily) (word reply : List Bool)
-    (hreply : reply ∈ OracleComp.support (vesToBlsHandler P cL kL caller (.createVES, word))) :
-    let L := (encVESToBLSCaller P.toPairingGroupFamily caller).length + word.length
-    let cap := cL * (L + 1) ^ kL
-    let sLen := cS * (L + 1) ^ dS
-    let gLen := cG * (L + 1) ^ dG
-    let mLen := cM * (4 * L + 4 * sLen + 4 * gLen + 16) ^ dM
-    let aLen := cA * (2 * L + 2 * cap + 2 * mLen + 16) ^ dA
-    reply.length ≤ 2 * aLen + mLen + 4 := by
-  intro L cap sLen gLen mLen aLen
-  have hdL : (P.G₀.encDesc caller.groupParameters).length ≤ L :=
-    (length_groupParameters_le_vesToBLSCaller P.toPairingGroupFamily caller).trans
-      (Nat.le_add_right _ _)
-  have hpkA₁L : caller.adjPK₁.length ≤ L := by
-    have h1 : caller.adjPK₁.length ≤ (encVESToBLSCaller P.toPairingGroupFamily caller).length := by
-      enc_len [encVESToBLSCaller_apply]
-    omega
-  have hcapL : vesReplyCap P.toPairingGroupFamily cL kL caller.groupParameters ≤ cap := by
-    dsimp only [vesReplyCap, cap]; gcongr
-  rw [vesToBlsHandler, OracleComp.mem_supportWith_bind_iff] at hreply
-  obtain ⟨σ, hσMem, hrest⟩ := hreply
-  obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hσMem
-  rw [OracleComp.mem_supportWith_bind_iff] at hrest
-  obtain ⟨r, hrMem, hpure⟩ := hrest
-  obtain rfl : reply = encWordPair (P.G₀.add (caller.groupParameters,
-      List.take (vesReplyCap P.toPairingGroupFamily cL kL caller.groupParameters) w,
-      P.G₀.smul (caller.groupParameters, r, caller.adjPK₁)),
-      P.G₀.smul (caller.groupParameters, r,
-        P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters))) :=
-    by simpa only [OracleComp.supportWith_pure, Set.mem_singleton_iff] using hpure
-  have hrS :
-      r ∈ (ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters)).support :=
-    by simpa only [ProbOracleComp.support_sample] using hrMem
-  have hrL : (encNat r).length ≤ sLen :=
-    (hlenS caller r hrS).trans (by dsimp only [sLen]; gcongr; omega)
-  have hgL : (P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)).length ≤
-      gLen := (hlenG caller.groupParameters).trans (by dsimp only [gLen]; gcongr)
-  let σCut := List.take (vesReplyCap P.toPairingGroupFamily cL kL caller.groupParameters) w
-  let sm1 := P.G₀.smul (caller.groupParameters, r, caller.adjPK₁)
-  let sm2 := P.G₀.smul (caller.groupParameters, r,
-    P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters))
-  have hm1 : sm1.length ≤ mLen := mul_pow_succ_le_of_le
-    (hlenM (caller.groupParameters, r, caller.adjPK₁))
-    (by simp only [length_encProd, encBits_apply]; omega)
-  have hm2 : sm2.length ≤ mLen := mul_pow_succ_le_of_le
-    (hlenM (caller.groupParameters, r,
-      P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)))
-    (by simp only [length_encProd, encBits_apply]; omega)
-  have hσL : σCut.length ≤ cap := (List.length_take_le _ _).trans hcapL
-  have hωL : (P.G₀.add (caller.groupParameters, σCut, sm1)).length ≤ aLen := mul_pow_succ_le_of_le
-    (hlenA (caller.groupParameters, σCut, sm1))
-    (by simp only [length_encProd, encBits_apply]; omega)
-  dsimp only [σCut, sm1, sm2] at hωL hm2
-  simp only [encWordPair, length_encProd, encBits_apply]; omega
-
-private theorem length_vesToBlsAdjudicate_le (P : DecodablePairingGroupFamily) (cL kL : ℕ)
-    {cJ dJ : ℕ}
-    (hlenJ : ∀ p, (vesAdjudicateWord P.toPairingGroupFamily p.1 p.2.1 p.2.2).length ≤
-      cJ * ((encDescBitsPair P.G₀.encDesc p).length + 1) ^ dJ)
-    (caller : VESToBLSCaller P.toPairingGroupFamily) (word reply : List Bool)
-    (hreply : reply ∈ OracleComp.support (vesToBlsHandler P cL kL caller (.adjudicate, word))) :
-    let L := (encVESToBLSCaller P.toPairingGroupFamily caller).length + word.length
-    reply.length ≤ cJ * (6 * L + 16) ^ dJ + 4 := by
-  intro L
-  have hdL : (P.G₀.encDesc caller.groupParameters).length ≤ L :=
-    (length_groupParameters_le_vesToBLSCaller P.toPairingGroupFamily caller).trans
-      (Nat.le_add_right _ _)
-  have hskAL : caller.adjSK.length ≤ L := by
-    have h1 : caller.adjSK.length ≤ (encVESToBLSCaller P.toPairingGroupFamily caller).length := by
-      enc_len [encVESToBLSCaller_apply]
-    omega
-  obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  dsimp only [vesAdjudicateReplyWord]
-  split_ifs with hvalid
-  · have hp2L : (vesPairDecoder.decode word).2.length ≤ L := by
-      have hlenW : (encWordPair (vesPairDecoder.decode word)).length = word.length :=
-        congrArg List.length hvalid.1
-      have h2 : (vesPairDecoder.decode word).2.length ≤ word.length := by
-        rw [← hlenW]; simp only [encWordPair, length_encProd, encBits_apply]; omega
-      omega
-    have hj : (vesAdjudicateWord P.toPairingGroupFamily caller.groupParameters caller.adjSK
-        (vesPairDecoder.decode word).2).length ≤ cJ * (6 * L + 16) ^ dJ :=
-      mul_pow_succ_le_of_le
-        (hlenJ (caller.groupParameters, caller.adjSK, (vesPairDecoder.decode word).2))
-        (by simp only [encDescBitsPair, length_encProd, encBits_apply]; omega)
-    simp only [encWordPair, length_encProd, encBits_apply]
-    have hdel : ([true] : List Bool).length = 1 := rfl
-    omega
-  · exact Nat.zero_le _
-
-private theorem length_vesToBlsHandler_le (P : DecodablePairingGroupFamily) (cL kL : ℕ) :
-    ∃ cR dR : ℕ, ∀ (caller : VESToBLSCaller P.toPairingGroupFamily) (req : VESOracleOp × List Bool)
-      (reply : List Bool), reply ∈ OracleComp.support (vesToBlsHandler P cL kL caller req) →
-        reply.length ≤ cR *
-          ((encVESToBLSCaller P.toPairingGroupFamily caller).length + req.2.length + 1) ^ dR := by
-  obtain ⟨cS, dS, hlenS⟩ := (P.G₀.isPPTOn_sampleExp
-    (encVESToBLSCaller_secParam_polyTime P.toPairingGroupFamily ComputableInPolyTime.id')
-    (encVESToBLSCaller_groupParameters_polyTime P.toPairingGroupFamily
-      ComputableInPolyTime.id')).length_le
-  obtain ⟨cA, dA, hlenA⟩ := P.G₀.computableInPolyTime_add.polyBounded_length.exists_le
-  obtain ⟨cM, dM, hlenM⟩ := P.G₀.computableInPolyTime_smul.polyBounded_length.exists_le
-  obtain ⟨cG, dG, hlenG⟩ := P.G₀.computableInPolyTime_generator.polyBounded_length.exists_le
-  obtain ⟨cJ, dJ, hlenJ⟩ :=
-    (computableInPolyTime_vesAdjudicateWord P.toPairingGroupFamily).polyBounded_length.exists_le
-  let cap (L : ℕ) := cL * (L + 1) ^ kL
-  let sLen (L : ℕ) := cS * (L + 1) ^ dS
-  let gLen (L : ℕ) := cG * (L + 1) ^ dG
-  let mLen (L : ℕ) := cM * (4 * L + 4 * sLen L + 4 * gLen L + 16) ^ dM
-  let aLen (L : ℕ) := cA * (2 * L + 2 * cap L + 2 * mLen L + 16) ^ dA
-  let jLen (L : ℕ) := cJ * (6 * L + 16) ^ dJ
-  have hpoly : PolynomiallyBounded (fun L => cap L + 2 * aLen L + mLen L + jLen L + 8) := by
-    dsimp only [cap, sLen, gLen, mLen, aLen, jLen]; fun_prop
-  obtain ⟨cR, dR, hR⟩ := polynomiallyBounded_iff_le.mp hpoly
-  refine ⟨cR, dR, fun caller req reply hreply => ?_⟩
-  rcases req with ⟨op, word⟩
-  set L := (encVESToBLSCaller P.toPairingGroupFamily caller).length + word.length
-  cases op with
-  | hash =>
-    have hdL : (P.G₀.encDesc caller.groupParameters).length ≤ L :=
-      (length_groupParameters_le_vesToBLSCaller P.toPairingGroupFamily caller).trans
-        (Nat.le_add_right _ _)
-    have hcapL : vesReplyCap P.toPairingGroupFamily cL kL caller.groupParameters ≤ cap L := by
-      dsimp only [vesReplyCap, cap]; gcongr
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    exact (List.length_take_le _ _).trans (hcapL.trans ((by omega : cap L ≤ _).trans (hR L)))
-  | createVES =>
-    have hcr := length_vesToBlsCreate_le P cL kL hlenS hlenA hlenM hlenG caller word reply hreply
-    have hsum : 2 * aLen L + mLen L + 4 ≤ cap L + 2 * aLen L + mLen L + jLen L + 8 := by omega
-    exact (hcr.trans hsum).trans (hR L)
-  | adjudicate =>
-    have hadj := length_vesToBlsAdjudicate_le P cL kL hlenJ caller word reply hreply
-    have hsum : jLen L + 4 ≤ cap L + 2 * aLen L + mLen L + jLen L + 8 := by omega
-    exact (hadj.trans hsum).trans (hR L)
-
 private theorem isOraclePPTOn_vesToBlsRun (P : DecodablePairingGroupFamily) (cL kL : ℕ)
     {A : VESForger P.toPairingGroupFamily} (hA : A.IsOraclePPT) :
     IsOraclePPTOn (encVESToBLSCaller P.toPairingGroupFamily) encWordPair
@@ -571,28 +382,31 @@ private theorem isOraclePPTOn_vesToBlsRun (P : DecodablePairingGroupFamily) (cL 
         (A caller.secParam caller.groupParameters caller.signerPK caller.adjPK₁
           caller.adjPK₂)) := by
   let ECaller := encVESToBLSCaller P.toPairingGroupFamily
-  obtain ⟨cR, dR, hbound⟩ := length_vesToBlsHandler_le P cL kL
+  let EIn := encHandlerCall ECaller (encFinEnum VESOracleOp) (encFinEnum Unit)
   have hprepA : ComputableInPolyTime
       (fun c : VESToBLSCaller P.toPairingGroupFamily =>
         (⟨c.secParam, c.groupParameters, c.signerPK, c.adjPK₁, c.adjPK₂⟩ :
           VESPublicInput P.toPairingGroupFamily))
-      ECaller (encVESPublicInput P.toPairingGroupFamily) :=
-    (encVESPublicInput_mk_polyTime P.toPairingGroupFamily
-      (encVESToBLSCaller_secParam_polyTime _ ComputableInPolyTime.id')
-      (encVESToBLSCaller_groupParameters_polyTime _ ComputableInPolyTime.id')
-      (encVESToBLSCaller_signerPK_polyTime _ ComputableInPolyTime.id')
-      (encVESToBLSCaller_adjPK₁_polyTime _ ComputableInPolyTime.id')
-      (encVESToBLSCaller_adjPK₂_polyTime _ ComputableInPolyTime.id')).of_enc_eq fun _ => rfl
-  have hresPoly : ComputableInPolyTime
-      (fun pair : VESToBLSCaller P.toPairingGroupFamily × List Bool =>
-        cR * ((ECaller pair.1).length + pair.2.length + 1) ^ dR)
-      (encProd ECaller encBits) encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    exact unary_mul' (const cR) ((unary_pow dR).comp (unary_add' (unary_add'
-      ((encoding_length ECaller).comp (fst _ _)) (length_bits.comp (snd _ _))) (const 1)))
-  exact hA.interpret_preprocess_open'
-    (resources := fun caller word => cR * ((ECaller caller).length + word.length + 1) ^ dR)
-    hprepA (isOraclePPTOn_vesToBlsHandler P cL kL) hresPoly hbound
+      ECaller (encVESPublicInput P.toPairingGroupFamily) := by
+    dsimp only [ECaller, encVESPublicInput, encVESToBLSCaller]; fun_prop
+  have hhandler : IsOraclePPTOn EIn (encProd encBits (encFinEnum Unit))
+      (fun ⟨caller, req, s⟩ => (·, s) <$> vesToBlsHandler P cL kL caller req) :=
+    ((isOraclePPTOn_vesToBlsHandler P cL kL).preprocess (input := EIn)
+      (prepare :=
+        fun p : VESToBLSCaller P.toPairingGroupFamily × (VESOracleOp × List Bool) × Unit =>
+          (p.1, p.2.1))
+      (by dsimp only [EIn, encHandlerCall, encVESToBLSReq, ECaller]; fun_prop)).map_with
+      (f := fun p reply => (reply, p.2.2))
+      (by dsimp only [EIn, encHandlerCall, ECaller]; fun_prop)
+  have hrun := hA.run_interpret_preprocess_open_of_state_le
+    (operationEncoding := encFinEnum VESOracleOp)
+    (handler := fun caller req (s : Unit) => (·, s) <$> vesToBlsHandler P cL kL caller req)
+    hprepA hhandler (.const ()) (.const (encFinEnum Unit ()).length)
+    (fun _ s => by cases s; exact le_rfl)
+  refine (hrun.map (ComputableInPolyTime.fst encWordPair (encFinEnum Unit))).congr
+    fun caller ExtState oracle ext => ?_
+  rw [OracleComp.run_interpret_sumHandler_readOnly]
+  simp
 
 private theorem isOraclePPTOn_vesToBlsBody (P : DecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
@@ -761,10 +575,10 @@ private theorem vesToBls_step_sim (P : DecodablePairingGroupFamily) (n : ℕ) (d
 at most `wordEufCmaGame` of `vesToBlsForger` against `P.blsNativeROMScheme`. -/
 theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
-    (cL kL : ℕ) (hlen : ∀ n (x : P.G₀.Carrier (description n)),
+    (cL kL : ℕ) (A : VESForger P.toPairingGroupFamily) (n : ℕ)
+    (hlen : ∀ x : P.G₀.Carrier (description n),
       (P.G₀.encode (description n) x).length ≤ vesReplyCap P.toPairingGroupFamily cL kL
-        (description n))
-    (A : VESForger P.toPairingGroupFamily) (n : ℕ) :
+        (description n)) :
     Game.succProbability (vesUnforgeGame P description A n) ≤
       Game.succProbability (wordEufCmaGame
         ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
@@ -772,7 +586,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
         (vesToBlsForger P description cL kL A n)) := by
   let d := description n
   apply Game.succProbability_mono
-  simp only [vesUnforgeGame, vesSignerKeyGenWord, wordEufCmaGame, worldGame,
+  simp only [vesUnforgeGame, wordEufCmaGame, worldGame,
     eval_world_worldRealize, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine PMF.bind_apply_mono_on_support _ true fun keys hkeys => ?_
   rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkeys
@@ -798,7 +612,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
       (P.G₁.encode d (skA • P.G₁.generator d)) (P.G₀.encScalar d skA))
     (represent := fun s : List (List Bool × List Bool) × List (List Bool × P.G₀.Carrier d) =>
       (s.2, s.1.map Prod.fst))
-    (fun q s => vesToBls_step_sim P n d (hlen n) α _ _ _ q s)
+    (fun q s => vesToBls_step_sim P n d hlen α _ _ _ q s)
     (A n d (P.G₁.encode d (α • P.G₁.generator d)) (P.G₀.encode d (skA • P.G₀.generator d))
       (P.G₁.encode d (skA • P.G₁.generator d))) ([], [])
   simp only [List.map_nil] at hsim
@@ -823,7 +637,7 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
 /-- **Intermediate step toward adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from
 co-CDH**: an unregistered intermediate step after Boneh–Gentry–Lynn–Shacham (*Aggregate and
 Verifiably Encrypted Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1:
-Definition 4.1, p. 11, and Theorem 4.4), **not** full registered BGLS Theorem 4.4 (full
+Definition 4.1, p. 11; and Section 4, Theorem 4.4), **not** full registered BGLS Theorem 4.4 (full
 deviations-free Theorem 4.4 and primary-source bibliography and registry verification remain open
 under `#5293` and `#640`, alongside `Pairing.BLSSecurity`).
 
@@ -858,8 +672,7 @@ theorem CoCDH.vesUnforgeable (P : DecodablePairingGroupFamily)
   have hneg := hEuf.negligible (vesToBlsForger P description cL kL A)
     (isOraclePPT_vesToBlsForger P hdesc cL kL hA)
   exact negligible_of_le hneg fun n =>
-    succProbability_vesUnforgeGame_le_bls P description cL kL
-      (fun m x => hlen (description m) x) A n
+    succProbability_vesUnforgeGame_le_bls P description cL kL A n (hlen (description n))
 
 /-! ### Part 2: No-adjudication opacity step from co-CDH -/
 
@@ -899,7 +712,7 @@ if `CreateVES(mStar)` was queried, without access to an adjudication oracle). -/
 @[expose] noncomputable def vesOpacityNoAdjExperiment (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
     (A : VESOpacityNoAdjAdversary P.toPairingGroupFamily) : Game := do
-  let (pkS, skS) ← ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)
+  let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
   let ((pkA₁, pkA₂), _) ← ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)
   let ((mStar, sigStar), cache) ←
     ProbOracleComp.runWith (vesOpacityNoAdjOracle P.toPairingGroupFamily n d skS pkA₁)
@@ -916,10 +729,10 @@ if `CreateVES(mStar)` was queried, without access to an adjudication oracle). -/
 
 /-- Intermediate step toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, *Aggregate and
 Verifiably Encrypted Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1,
-Definition 4.2 and Theorem 4.5, pp. 14–16), **not** full BGLS opacity: every uniform strict
-oracle-PPT adversary given only `H` and `CreateVES` (with **no adjudication oracle** `Adjudicate`)
-has negligible probability of winning `vesOpacityNoAdjGame`. Full-adjudication opacity remains open
-under `#5293`. -/
+Definition 4.2, pp. 14–16, and Section 4, Theorem 4.5), **not** full BGLS opacity: every uniform
+strict oracle-PPT adversary given only `H` and `CreateVES` (with **no adjudication oracle**
+`Adjudicate`) has negligible probability of winning `vesOpacityNoAdjGame`. Full-adjudication
+opacity remains open under `#5293`. -/
 @[expose] def VESOpaqueNoAdj (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     [∀ d, Fintype (P.G₀.Carrier d)] : Prop :=
   ∀ A : VESOpacityNoAdjAdversary P.toPairingGroupFamily, A.IsOraclePPT →
@@ -1041,42 +854,7 @@ private theorem isPPTOn_vesOpacitySimCreateReply (P : PairingGroupFamily) :
         let μ := P.G₀.add (d, P.G₀.smul (d, r', P.G₀.encode d (P.G₀.generator d)),
           q.1.1.negRightWord)
         return (encWordPair (ω, μ), q.2.2)) := by
-  intro EC E1
-  have h1 := ComputableInPolyTime.fst (encVESOpCall P) (encProd encNat EC)
-  have h2 := ComputableInPolyTime.snd (encVESOpCall P) (encProd encNat EC)
-  have hcall1 := (ComputableInPolyTime.fst (encVESOpacityCaller P) _).comp h1
-  have hd1 := encVESOpacityCaller_groupParameters_polyTime P hcall1
-  have hn1 := encVESOpacityCaller_secParam_polyTime P hcall1
-  let E2 := encProd E1 encNat
-  have hf := ComputableInPolyTime.fst E1 encNat
-  have hcall2 := hcall1.comp hf
-  have hd2 := encVESOpacityCaller_groupParameters_polyTime P hcall2
-  have hr2 := ComputableInPolyTime.snd E1 encNat
-  have hρ2 := ((ComputableInPolyTime.fst _ _).comp h2).comp hf
-  have hc2 := ((ComputableInPolyTime.snd _ _).comp h2).comp hf
-  let vesOut (q : (VESOpacityCaller P × (Bool × List Bool) × List (List Bool × ℕ)) ×
-      (ℕ × List (List Bool × ℕ))) (r' : ℕ) : List Bool × List (List Bool × ℕ) :=
-    let d := q.1.1.groupParameters
-    let ω := P.G₀.add (d, P.G₀.add (d, P.G₀.smul (d, q.2.1, q.1.1.leftZeroWord),
-      P.G₀.smul (d, r', q.1.1.adjPK₁Word)), q.1.1.negShiftRightWord)
-    let μ := P.G₀.add (d, P.G₀.smul (d, r', P.G₀.encode d (P.G₀.generator d)), q.1.1.negRightWord)
-    (encWordPair (ω, μ), q.2.2)
-  have hω := P.G₀.computableInPolyTime_add.comp (hd2.prod
-    ((P.G₀.computableInPolyTime_add.comp (hd2.prod
-      ((P.G₀.computableInPolyTime_smul.comp (hd2.prod
-        (hρ2.prod (encVESOpacityCaller_leftZeroWord_polyTime P hcall2)))).prod
-        (P.G₀.computableInPolyTime_smul.comp (hd2.prod
-          (hr2.prod (encVESOpacityCaller_adjPK₁Word_polyTime P hcall2))))))).prod
-      (encVESOpacityCaller_negShiftRightWord_polyTime P hcall2)))
-  have hμ := P.G₀.computableInPolyTime_add.comp (hd2.prod
-    ((P.G₀.computableInPolyTime_smul.comp (hd2.prod
-      (hr2.prod (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd2)))).prod
-      (encVESOpacityCaller_negRightWord_polyTime P hcall2)))
-  have hpair : ComputableInPolyTime (fun z => (vesOut z.1 z.2).1) E2 encBits :=
-    (hω.prod hμ).of_enc_eq fun _ => rfl
-  exact ((P.G₀.isPPTOn_sampleExp hn1 hd1).map_with (f := vesOut) (hpair.prod hc2)).congr fun q => by
-    simp only [vesOut, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-    exact (PMF.bind_pure_comp _ _).symm
+  ppt [encVESOpCall, encVESOpacityCaller]
 
 private theorem isPPTOn_vesOpacitySimReply (P : PairingGroupFamily) :
     let EC := encMemoCache encBits encNat
@@ -1094,196 +872,14 @@ private theorem isPPTOn_vesOpacitySimReply (P : PairingGroupFamily) :
           let μ := P.G₀.add (d, P.G₀.smul (d, r', P.G₀.encode d (P.G₀.generator d)),
             q.1.1.negRightWord)
           return (encWordPair (ω, μ), q.2.2)) := by
-  intro EC E1
-  have h1 := ComputableInPolyTime.fst (encVESOpCall P) (encProd encNat EC)
-  have h2 := ComputableInPolyTime.snd (encVESOpCall P) (encProd encNat EC)
-  have hcall1 := (ComputableInPolyTime.fst (encVESOpacityCaller P) _).comp h1
-  have hreq1 := (ComputableInPolyTime.fst (encProd (encFinEnum Bool) encBits) EC).comp
-    ((ComputableInPolyTime.snd (encVESOpacityCaller P) _).comp h1)
-  have hd1 := encVESOpacityCaller_groupParameters_polyTime P hcall1
-  have hop1 := (ComputableInPolyTime.of_finite (id : Bool → Bool) (encIn := encFinEnum Bool)
-    (encOut := encBool)).comp ((ComputableInPolyTime.fst _ _).comp hreq1)
-  have hhash1 : ComputableInPolyTime
-      (fun q : (VESOpacityCaller P × (Bool × List Bool) × List (List Bool × ℕ)) ×
-          (ℕ × List (List Bool × ℕ)) =>
-        (P.G₀.add (q.1.1.groupParameters, q.1.1.rightZeroWord,
-          P.G₀.smul (q.1.1.groupParameters, q.2.1,
-            P.G₀.encode q.1.1.groupParameters (P.G₀.generator q.1.1.groupParameters))), q.2.2))
-      E1 (encProd encBits EC) :=
-    (P.G₀.computableInPolyTime_add.comp (hd1.prod
-      ((encVESOpacityCaller_rightZeroWord_polyTime P hcall1).prod
-        (P.G₀.computableInPolyTime_smul.comp (hd1.prod
-          (((ComputableInPolyTime.fst _ _).comp h2).prod
-            (PrimeOrderGroupFamily.computableInPolyTime_encode_generator hd1))))))).prod
-      ((ComputableInPolyTime.snd _ _).comp h2)
-  exact IsPPTOn.cond hop1 hhash1.isPPTOn (isPPTOn_vesOpacitySimCreateReply P)
-
-private theorem isPPTOn_vesOpacityMemoize (P : PairingGroupFamily) {α : Type}
-    {EA : α ↪ List Bool} {fcall : α → VESOpacityCaller P} {fkey : α → List Bool}
-    {fcache : α → List (List Bool × ℕ)}
-    (hcall : ComputableInPolyTime fcall EA (encVESOpacityCaller P))
-    (hkey : ComputableInPolyTime fkey EA encBits)
-    (hcache : ComputableInPolyTime fcache EA (encMemoCache encBits encNat)) :
-    IsPPTOn EA (encProd encNat (encMemoCache encBits encNat))
-      (fun p => memoize (fun _ => P.G₀.sampleExp (fcall p).secParam (fcall p).groupParameters)
-        (fkey p) (fcache p)) :=
-  IsPPTOn.memoize (Key := List Bool) (Value := ℕ)
-    (compute := fun p _ => P.G₀.sampleExp (fcall p).secParam (fcall p).groupParameters)
-    (P.G₀.isPPTOn_sampleExp (encVESOpacityCaller_secParam_polyTime P hcall)
-      (encVESOpacityCaller_groupParameters_polyTime P hcall))
-    hkey hcache
+  have := isPPTOn_vesOpacitySimCreateReply P
+  ppt [encVESOpCall, encVESOpacityCaller]
 
 private theorem isPPTOn_vesOpacitySimOracle (P : PairingGroupFamily) :
     IsPPTOn (encVESOpCall P) (encProd encBits (encMemoCache encBits encNat))
       (fun p => vesOpacitySimOracle P p.1 p.2.1 p.2.2) := by
-  let EC := encMemoCache encBits encNat
-  have hcall := ComputableInPolyTime.fst (encVESOpacityCaller P)
-    (encProd (encProd (encFinEnum Bool) encBits) EC)
-  have hrest := ComputableInPolyTime.snd (encVESOpacityCaller P)
-    (encProd (encProd (encFinEnum Bool) encBits) EC)
-  have hm := (ComputableInPolyTime.snd (encFinEnum Bool) encBits).comp
-    ((ComputableInPolyTime.fst _ _).comp hrest)
-  have hcache := (ComputableInPolyTime.snd (encProd (encFinEnum Bool) encBits) EC).comp hrest
-  have hmemo := isPPTOn_vesOpacityMemoize P hcall hm hcache
-  exact (hmemo.keep_input.bind (isPPTOn_vesOpacitySimReply P)).congr fun _ => by
-    simp only [vesOpacitySimOracle, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
-      Function.comp_def]
-
-private theorem vesOpacitySimOracle_memo_inv {sLen : ℕ} {dist : PMF ℕ}
-    (hlen : ∀ r ∈ dist.support, (encNat r).length ≤ sLen)
-    {key : List Bool} {cache : List (List Bool × ℕ)}
-    (hinv : ∀ e ∈ cache, (encNat e.2).length ≤ sLen)
-    {ρ : ℕ} {cache' : List (List Bool × ℕ)}
-    (hmemo : (ρ, cache') ∈ (memoize (fun _ => dist) key cache).support) :
-    (encNat ρ).length ≤ sLen ∧ ∀ e ∈ cache', (encNat e.2).length ≤ sLen := by
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hmemo with ⟨hl, hEq⟩ | ⟨_, hρ, hEq⟩
-  · dsimp only at hl hEq
-    exact ⟨hinv _ (List.mem_of_lookup_eq_some hl), by rw [hEq]; exact hinv⟩
-  · dsimp only at hρ hEq
-    refine ⟨hlen ρ hρ, fun e he => ?_⟩
-    rw [hEq, List.mem_cons] at he
-    exact he.elim (· ▸ hlen ρ hρ) (hinv e)
-
-private theorem vesOpacitySimOracle_create_len (P : PairingGroupFamily)
-    {cS dS cA dA cM dM cG dG : ℕ}
-    (hlenA : ∀ p, (P.G₀.add p).length ≤ cA * ((encProd P.G₀.encDesc encWordPair p).length + 1) ^ dA)
-    (hlenM : ∀ p, (P.G₀.smul p).length ≤
-      cM * ((encProd P.G₀.encDesc (encProd encNat encBits) p).length + 1) ^ dM)
-    (hlenG : ∀ d, (P.G₀.encode d (P.G₀.generator d)).length ≤
-      cG * ((P.G₀.encDesc d).length + 1) ^ dG)
-    (caller : VESOpacityCaller P) {ρ r' : ℕ}
-    (hρL : (encNat ρ).length ≤ cS * ((encVESOpacityCaller P caller).length + 1) ^ dS)
-    (hr'L : (encNat r').length ≤ cS * ((encVESOpacityCaller P caller).length + 1) ^ dS) :
-    let L := (encVESOpacityCaller P caller).length
-    let sLen := cS * (L + 1) ^ dS
-    let gLen := cG * (L + 1) ^ dG
-    let mLen := cM * (4 * L + 4 * sLen + 4 * gLen + 16) ^ dM
-    let a1Len := cA * (4 * L + 4 * mLen + 16) ^ dA
-    let a2Len := cA * (4 * L + 2 * a1Len + 16) ^ dA
-    let d := caller.groupParameters
-    let ω := P.G₀.add (d, P.G₀.add (d, P.G₀.smul (d, ρ, caller.leftZeroWord),
-      P.G₀.smul (d, r', caller.adjPK₁Word)), caller.negShiftRightWord)
-    let μ := P.G₀.add (d, P.G₀.smul (d, r', P.G₀.encode d (P.G₀.generator d)), caller.negRightWord)
-    (encWordPair (ω, μ)).length ≤ 2 * a2Len + a1Len + 4 := by
-  intro L sLen gLen mLen a1Len a2Len d ω μ
-  change (encNat ρ).length ≤ sLen at hρL
-  change (encNat r').length ≤ sLen at hr'L
-  have hdL : (P.G₀.encDesc d).length ≤ L := by
-    dsimp only [L, d]; enc_len [encVESOpacityCaller_apply]
-  have huL : caller.leftZeroWord.length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hpkL : caller.adjPK₁Word.length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hnvL : caller.negRightWord.length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hnsvL : caller.negShiftRightWord.length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hgL : (P.G₀.encode d (P.G₀.generator d)).length ≤ gLen :=
-    (hlenG d).trans (by dsimp only [gLen]; gcongr)
-  let sm1 := P.G₀.smul (d, ρ, caller.leftZeroWord)
-  let sm2 := P.G₀.smul (d, r', caller.adjPK₁Word)
-  let sm3 := P.G₀.smul (d, r', P.G₀.encode d (P.G₀.generator d))
-  let ad1 := P.G₀.add (d, sm1, sm2)
-  have hm1 : sm1.length ≤ mLen := mul_pow_succ_le_of_le
-    (hlenM (d, ρ, caller.leftZeroWord)) (by simp only [length_encProd, encBits_apply]; omega)
-  have hm2 : sm2.length ≤ mLen := mul_pow_succ_le_of_le
-    (hlenM (d, r', caller.adjPK₁Word)) (by simp only [length_encProd, encBits_apply]; omega)
-  have hm3 : sm3.length ≤ mLen := mul_pow_succ_le_of_le
-    (hlenM (d, r', P.G₀.encode d (P.G₀.generator d)))
-    (by simp only [length_encProd, encBits_apply]; omega)
-  have ha1 : ad1.length ≤ a1Len := mul_pow_succ_le_of_le
-    (hlenA (d, sm1, sm2)) (by simp only [encWordPair, length_encProd, encBits_apply]; omega)
-  have hωL : ω.length ≤ a2Len := mul_pow_succ_le_of_le
-    (hlenA (d, ad1, caller.negShiftRightWord))
-    (by simp only [encWordPair, length_encProd, encBits_apply]; omega)
-  have hμL : μ.length ≤ a1Len := mul_pow_succ_le_of_le
-    (hlenA (d, sm3, caller.negRightWord))
-    (by simp only [encWordPair, length_encProd, encBits_apply]; omega)
-  simp only [encWordPair, length_encProd, encBits_apply]; omega
-
-private theorem vesOpacitySimOracle_bounds (P : PairingGroupFamily)
-    {cS dS cA dA cM dM cG dG : ℕ}
-    (hlenS : ∀ caller : VESOpacityCaller P, ∀ r ∈ (ProbComp.eval
-      (P.G₀.sampleExp caller.secParam caller.groupParameters)).support,
-      (encNat r).length ≤ cS * ((encVESOpacityCaller P caller).length + 1) ^ dS)
-    (hlenA : ∀ p, (P.G₀.add p).length ≤ cA * ((encProd P.G₀.encDesc encWordPair p).length + 1) ^ dA)
-    (hlenM : ∀ p, (P.G₀.smul p).length ≤
-      cM * ((encProd P.G₀.encDesc (encProd encNat encBits) p).length + 1) ^ dM)
-    (hlenG : ∀ d, (P.G₀.encode d (P.G₀.generator d)).length ≤
-      cG * ((P.G₀.encDesc d).length + 1) ^ dG)
-    (caller : VESOpacityCaller P) (req : Bool × List Bool) (cache : List (List Bool × ℕ))
-    (hinv : ∀ e ∈ cache, (encNat e.2).length ≤
-      cS * ((encVESOpacityCaller P caller).length + 1) ^ dS)
-    (res : List Bool × List (List Bool × ℕ))
-    (hres : res ∈ (ProbComp.eval (vesOpacitySimOracle P caller req cache)).support) :
-    let L := (encVESOpacityCaller P caller).length
-    let sLen := cS * (L + 1) ^ dS
-    let gLen := cG * (L + 1) ^ dG
-    let mLen := cM * (4 * L + 4 * sLen + 4 * gLen + 16) ^ dM
-    let a1Len := cA * (4 * L + 4 * mLen + 16) ^ dA
-    let a2Len := cA * (4 * L + 2 * a1Len + 16) ^ dA
-    let resCap := 2 * a2Len + a1Len + 4 * req.2.length + 2 * sLen + 16
-    (∀ e ∈ res.2, (encNat e.2).length ≤ sLen) ∧
-      res.1.length ≤ resCap ∧
-      (encMemoCache encBits encNat res.2).length ≤
-        (encMemoCache encBits encNat cache).length + resCap := by
-  intro L sLen gLen mLen a1Len a2Len resCap
-  have hdL : (P.G₀.encDesc caller.groupParameters).length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hvL : caller.rightZeroWord.length ≤ L := by
-    dsimp only [L]; enc_len [encVESOpacityCaller_apply]
-  have hgL : (P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)).length ≤
-      gLen := (hlenG caller.groupParameters).trans (by dsimp only [gLen]; gcongr)
-  dsimp only [vesOpacitySimOracle] at hres
-  rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hres
-  obtain ⟨⟨ρ, cache'⟩, hmemo, hres⟩ := hres
-  rw [ProbComp.eval_memoize] at hmemo
-  have hgrowth := memoize_cache_growth_le encBits encNat
-    (fun _ => ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters))
-    req.2 cache sLen (fun r hr => hlenS caller r hr) (ρ, cache') hmemo
-  obtain ⟨hρL, hinv'⟩ := vesOpacitySimOracle_memo_inv (hlenS caller) hinv hmemo
-  change (encNat ρ).length ≤ sLen at hρL
-  cases hreq : req.1 with
-  | true =>
-    simp only [hreq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
-    subst hres
-    let sm := P.G₀.smul (caller.groupParameters, ρ,
-      P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters))
-    have hm : sm.length ≤ mLen := mul_pow_succ_le_of_le
-      (hlenM (caller.groupParameters, ρ,
-        P.G₀.encode caller.groupParameters (P.G₀.generator caller.groupParameters)))
-      (by simp only [length_encProd, encBits_apply]; omega)
-    have ha : (P.G₀.add (caller.groupParameters, caller.rightZeroWord, sm)).length ≤ a1Len :=
-      mul_pow_succ_le_of_le (hlenA (caller.groupParameters, caller.rightZeroWord, sm))
-        (by simp only [encWordPair, length_encProd, encBits_apply]; omega)
-    exact ⟨hinv', ha.trans (by omega), hgrowth.trans (by simp only [encBits_apply]; omega)⟩
-  | false =>
-    simp only [hreq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-    obtain ⟨r', hr', rfl⟩ := hres
-    have hpairL : (encWordPair _).length ≤ 2 * a2Len + a1Len + 4 :=
-      vesOpacitySimOracle_create_len P hlenA hlenM hlenG caller hρL (hlenS caller r' hr')
-    exact ⟨hinv', hpairL.trans (by omega), hgrowth.trans (by simp only [encBits_apply]; omega)⟩
+  have := isPPTOn_vesOpacitySimReply P
+  ppt [vesOpacitySimOracle, encVESOpCall, encVESOpacityCaller]
 
 private theorem isPPTOn_vesOpacityRun (P : PairingGroupFamily)
     {A : VESOpacityNoAdjAdversary P} (hA : A.IsOraclePPT) :
@@ -1294,50 +890,47 @@ private theorem isPPTOn_vesOpacityRun (P : PairingGroupFamily)
   obtain ⟨cS, dS, hlenS⟩ := (P.G₀.isPPTOn_sampleExp
     (encVESOpacityCaller_secParam_polyTime P ComputableInPolyTime.id')
     (encVESOpacityCaller_groupParameters_polyTime P ComputableInPolyTime.id')).length_le
-  obtain ⟨cA, dA, hlenA⟩ := P.G₀.computableInPolyTime_add.polyBounded_length.exists_le
-  obtain ⟨cM, dM, hlenM⟩ := P.G₀.computableInPolyTime_smul.polyBounded_length.exists_le
-  obtain ⟨cG, dG, hlenG⟩ := P.G₀.computableInPolyTime_generator.polyBounded_length.exists_le
-  let sLen (L : ℕ) := cS * (L + 1) ^ dS
-  let gLen (L : ℕ) := cG * (L + 1) ^ dG
-  let mLen (L : ℕ) := cM * (4 * L + 4 * sLen L + 4 * gLen L + 16) ^ dM
-  let a1Len (L : ℕ) := cA * (4 * L + 4 * mLen L + 16) ^ dA
-  let a2Len (L : ℕ) := cA * (4 * L + 2 * a1Len L + 16) ^ dA
-  let resources (caller : VESOpacityCaller P) (req : List Bool) : ℕ :=
-    let L := (EC caller).length
-    2 * a2Len L + a1Len L + 4 * req.length + 2 * sLen L + 16
   have hprep : ComputableInPolyTime
       (fun c : VESOpacityCaller P =>
         (⟨c.secParam, c.groupParameters, c.leftOneWord, c.adjPK₁Word, c.adjPK₂Word⟩ :
-          VESPublicInput P)) EC (encVESPublicInput P) :=
-    (encVESPublicInput_mk_polyTime P
-      (encVESOpacityCaller_secParam_polyTime P ComputableInPolyTime.id')
-      (encVESOpacityCaller_groupParameters_polyTime P ComputableInPolyTime.id')
-      (encVESOpacityCaller_leftOneWord_polyTime P ComputableInPolyTime.id')
-      (encVESOpacityCaller_adjPK₁Word_polyTime P ComputableInPolyTime.id')
-      (encVESOpacityCaller_adjPK₂Word_polyTime P ComputableInPolyTime.id')).of_enc_eq fun _ => rfl
-  have hresPoly : ComputableInPolyTime (fun p : VESOpacityCaller P × List Bool =>
-      resources p.1 p.2) (encProd EC encBits) encUnary := by
-    open Turing.MultiTapeTM.ComputableInPolyTime in
-    let E := encProd EC encBits
-    let k (n : ℕ) := const (encIn := E) (encOut := encUnary) n
-    have hL : ComputableInPolyTime (fun p : _ => (EC p.1).length) E encUnary :=
-      (encoding_length EC).comp (fst EC encBits)
-    have hq : ComputableInPolyTime (fun p : _ => p.2.length) E encUnary :=
-      length_bits.comp (snd EC encBits)
-    have hS := unary_mul' (k cS) ((unary_pow dS).comp (unary_add' hL (k 1)))
-    have hG := unary_mul' (k cG) ((unary_pow dG).comp (unary_add' hL (k 1)))
-    have hM := unary_mul' (k cM) ((unary_pow dM).comp (unary_add' (unary_add' (unary_add'
-      (unary_mul' (k 4) hL) (unary_mul' (k 4) hS)) (unary_mul' (k 4) hG)) (k 16)))
-    have hA1 := unary_mul' (k cA) ((unary_pow dA).comp (unary_add' (unary_add'
-      (unary_mul' (k 4) hL) (unary_mul' (k 4) hM)) (k 16)))
-    have hA2 := unary_mul' (k cA) ((unary_pow dA).comp (unary_add' (unary_add'
-      (unary_mul' (k 4) hL) (unary_mul' (k 2) hA1)) (k 16)))
-    exact unary_add' (unary_add' (unary_add' (unary_add' (unary_mul' (k 2) hA2) hA1)
-      (unary_mul' (k 4) hq)) (unary_mul' (k 2) hS)) (k 16)
-  exact hA.isPPTOn_runState hprep (isPPTOn_vesOpacitySimOracle P) (.const [])
-    (fun caller cache => ∀ e ∈ cache, (encNat e.2).length ≤ sLen (EC caller).length) (by simp)
-    hresPoly (fun caller req cache hinv res hres =>
-      vesOpacitySimOracle_bounds P hlenS hlenA hlenM hlenG caller req cache hinv res hres)
+          VESPublicInput P)) EC (encVESPublicInput P) := by
+    dsimp only [EC, encVESPublicInput, encVESOpacityCaller]; fun_prop
+  have hgrowth : PolyBounded
+      (fun pair : VESOpacityCaller P × List Bool => (encProd EC encBits pair).length)
+      (fun p => 4 * (encBits p.2).length + 2 * (cS * ((EC p.1).length + 1) ^ dS) + 3) := by
+    have hL : PolyBounded (fun p : VESOpacityCaller P × List Bool => (encProd EC encBits p).length)
+        (fun p => (EC p.1).length) :=
+      PolyBounded.of_forall_le 1 1 fun p => by simp only [length_encProd, pow_one, one_mul]; omega
+    have hw : PolyBounded (fun p : VESOpacityCaller P × List Bool => (encProd EC encBits p).length)
+        (fun p => (encBits p.2).length) :=
+      PolyBounded.of_forall_le 1 1 fun p => by
+        simp only [length_encProd, encBits_apply, pow_one, one_mul]; omega
+    exact (((PolyBounded.const 4).mul hw).add
+      ((PolyBounded.const 2).mul ((PolyBounded.const cS).mul
+        ((hL.add (PolyBounded.const 1)).pow dS)))).add (PolyBounded.const 3)
+  exact hA.run_interpret_preprocess_of_bounded_growth hprep (isPPTOn_vesOpacitySimOracle P)
+    (.const []) (fun _ _ => True) (fun _ => trivial)
+    (growth := fun c w => 4 * (encBits w).length + 2 * (cS * ((EC c).length + 1) ^ dS) + 3)
+    hgrowth fun caller req cache _ result hres => by
+      refine ⟨trivial, ?_⟩
+      dsimp only [vesOpacitySimOracle] at hres
+      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hres
+      obtain ⟨⟨ρ, cache'⟩, hmemo, hres⟩ := hres
+      rw [ProbComp.eval_memoize] at hmemo
+      have hgro := memoize_cache_growth_le encBits encNat
+        (fun _ => ProbComp.eval (P.G₀.sampleExp caller.secParam caller.groupParameters))
+        req.2 cache (cS * ((EC caller).length + 1) ^ dS)
+        (fun r hr => hlenS caller r hr) (ρ, cache') hmemo
+      cases hreq : req.1
+      · simp only [hreq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
+        obtain ⟨r', _, rfl⟩ := hres
+        dsimp only at hgro ⊢
+        omega
+      · simp only [hreq, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+        subst hres
+        dsimp only at hgro ⊢
+        omega
 
 private def vesOpacityFinishWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (sigStar leftZeroWord : List Bool) (ρStar : ℕ) : List Bool :=
@@ -1376,34 +969,8 @@ private theorem isPPTOn_vesOpacityPost (P : DecodablePairingGroupFamily) :
         let (ρStar, _) ← memoize (fun _ => P.G₀.sampleExp p.1.secParam p.1.groupParameters)
           p.2.1.1 p.2.2
         return vesOpacityFinishWord P p.1.groupParameters p.2.1.2 p.1.leftZeroWord ρStar) := by
-  have h21 := ComputableInPolyTime.fst (encVESOpacityCaller P.toPairingGroupFamily)
-    (encProd encWordPair (encMemoCache encBits encNat))
-  have h22 := ComputableInPolyTime.snd (encVESOpacityCaller P.toPairingGroupFamily)
-    (encProd encWordPair (encMemoCache encBits encNat))
-  have hkey := (ComputableInPolyTime.fst encBits encBits).comp
-    ((ComputableInPolyTime.fst encWordPair (encMemoCache encBits encNat)).comp h22)
-  have hcache := (ComputableInPolyTime.snd encWordPair (encMemoCache encBits encNat)).comp h22
-  have hρ := isPPTOn_vesOpacityMemoize P.toPairingGroupFamily h21 hkey hcache
-  let ECache := encMemoCache encBits encNat
-  let E2 := encVESOpacityPostIn P.toPairingGroupFamily
-  let E3 := encProd E2 (encProd encNat ECache)
-  have h31 := ComputableInPolyTime.fst E2 (encProd encNat ECache)
-  have h32 := ComputableInPolyTime.snd E2 (encProd encNat ECache)
-  have hsig : ComputableInPolyTime (fun q => q.1.2.1.2) E3 encBits :=
-    (ComputableInPolyTime.snd encBits encBits).comp
-      ((ComputableInPolyTime.fst encWordPair ECache).comp (h22.comp h31))
-  have hfin : ComputableInPolyTime
-      (fun q : (VESOpacityCaller P.toPairingGroupFamily ×
-          ((List Bool × List Bool) × List (List Bool × ℕ))) × (ℕ × List (List Bool × ℕ)) =>
-        vesOpacityFinishWord P q.1.1.groupParameters q.1.2.1.2 q.1.1.leftZeroWord q.2.1)
-      E3 encBits :=
-    (computableInPolyTime_vesOpacityFinishWord P).comp
-      ((encVESOpacityCaller_groupParameters_polyTime _ (h21.comp h31)).prod
-        (hsig.prod ((encVESOpacityCaller_leftZeroWord_polyTime _ (h21.comp h31)).prod
-          ((ComputableInPolyTime.fst encNat ECache).comp h32))))
-  exact (hρ.keep_input.bind hfin.isPPTOn).congr fun p => by
-    simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map,
-      Function.comp_def]
+  have := computableInPolyTime_vesOpacityFinishWord P
+  ppt [encVESOpacityPostIn, encVESOpacityCaller]
 
 /-- `vesOpacityNoAdjToCoCDHAdversary` is uniform strict PPT for every uniform strict oracle-PPT
 no-adjudication opacity adversary `A`. -/
@@ -1676,7 +1243,7 @@ private theorem vesOpacityIdeal_le_idealCoCDH (P : DecodablePairingGroupFamily) 
 private theorem vesOpacityKeyGen_closeTo (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
     CloseTo
       (do
-        let (pkS, skS) ← ProbComp.eval (vesSignerKeyGenWord P n d)
+        let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let ((pkA₁, pkA₂), _) ← ProbComp.eval (vesAdjKeyGenWord P n d)
         return (pkS, skS, pkA₁, pkA₂))
       (do
@@ -1685,7 +1252,7 @@ private theorem vesOpacityKeyGen_closeTo (P : PairingGroupFamily) (n : ℕ) (d :
         return (P.G₁.encode d (a • P.G₁.generator d), P.G₁.toFamily.encScalar d a,
           P.G₀.encode d (skA • P.G₀.generator d), P.G₁.encode d (skA • P.G₁.generator d)))
       ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
-  have hbind := (closeTo_vesSignerKeyGenWord P n d).symm.bind
+  have hbind := (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).symm.bind
     fun ks _ => (closeTo_vesAdjKeyGenWord P n d).symm.map
       fun adj => (ks.1, ks.2, adj.1.1, adj.1.2)
   have hEqR :
@@ -1702,11 +1269,11 @@ private theorem vesOpacityKeyGen_closeTo (P : PairingGroupFamily) (n : ℕ) (d :
       PrimeOrderGroupFamily.Companion.toFamily, PMF.map_comp, Function.comp_def]
     refine PMF.bind_congr_on_support _ _ _ fun a _ => (PMF.bind_pure_comp _ _).symm
   have hEqL :
-      (ProbComp.eval (vesSignerKeyGenWord P n d)).bind (fun ks =>
+      (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind (fun ks =>
         (ProbComp.eval (vesAdjKeyGenWord P n d)).map fun adj =>
           (ks.1, ks.2, adj.1.1, adj.1.2)) =
       (do
-        let (pkS, skS) ← ProbComp.eval (vesSignerKeyGenWord P n d)
+        let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let ((pkA₁, pkA₂), _) ← ProbComp.eval (vesAdjKeyGenWord P n d)
         return (pkS, skS, pkA₁, pkA₂)) := by
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
@@ -1796,7 +1363,7 @@ private theorem vesOpacityReal_closeTo_ideal (P : DecodablePairingGroupFamily) (
         P.pairEncoded (d, sigStar, P.G₁.encode d (P.G₁.generator d)))
   have hEqLeft : vesOpacityNoAdjExperiment P n d A =
       (do
-        let (pkS, skS) ← ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)
+        let (pkS, skS) ← ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
         let ((pkA₁, pkA₂), _) ← ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)
         return (pkS, skS, pkA₁, pkA₂)).bind cont := by
     simp only [vesOpacityNoAdjExperiment, eval_blsVerify_fst, cont, PMF.monad_bind_eq_bind,
@@ -2047,7 +1614,9 @@ private theorem vesOpacityCoCDH_perS_closeTo (P : DecodablePairingGroupFamily) (
   refine h12.mono ?_
   rw [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_div (pow_ne_zero n two_ne_zero),
     ENNReal.coe_div (pow_ne_zero n two_ne_zero), ← mul_div_assoc, ← ENNReal.add_div]
-  norm_cast; ring_nf; exact le_rfl
+  norm_cast
+  ring_nf
+  exact le_rfl
 
 private theorem vesOpacityCoCDH_closeTo_ideal (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (A : VESOpacityNoAdjAdversary P.toPairingGroupFamily) {Q : ℕ}
@@ -2196,8 +1765,9 @@ theorem succProbability_vesOpacityNoAdjGame_le_coCdh (P : DecodablePairingGroupF
 lengths, `P.G₀.CoCDH P.G₁ setup` implies `VESOpaqueNoAdj P setup`.
 
 This is an intermediate step toward Boneh–Gentry–Lynn–Shacham (*Aggregate and Verifiably Encrypted
-Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1, Definition 4.2 and Theorem
-4.5, pp. 14–16), **not** full BGLS Theorem 4.5: `VESOpaqueNoAdj` grants the adversary only `H` and
+Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1, Definition 4.2, pp. 14–16,
+and Section 4, Theorem 4.5), **not** full BGLS Theorem 4.5: `VESOpaqueNoAdj` grants the adversary
+only `H` and
 `CreateVES` with **no adjudication oracle** `Adjudicate` (leaving full-adjudication opacity open
 under `#5293`). The unit loss factor in `succProbability_vesOpacityNoAdjGame_le_coCdh` holds for
 this restricted no-adjudication game and does not improve on Theorem 4.5's `e(q_A + 1)`

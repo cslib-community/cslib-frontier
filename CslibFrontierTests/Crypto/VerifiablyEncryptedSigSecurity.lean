@@ -8,13 +8,11 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontierTests.Crypto.PrimeFieldGroups
+import CslibFrontier.Tactic.PPT
+import CslibFrontierTests.Crypto.Pairing
 import Mathlib.NumberTheory.Bertrand
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for word-level BGLS verifiably encrypted signatures and asymptotic security
@@ -22,11 +20,11 @@ import Mathlib.Tactic.NormNum.Prime
 An ordinary `module` client of `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Scheme`
 and `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security`:
 
-1. **Decodable pairing fixture:** constructs `primeDecodableFields` and `primeDecodablePairing`
-   over the prime-order additive groups `ZMod p` from `CslibFrontierTests.Crypto.PrimeFieldGroups`.
+1. **Decodable pairing fixture:** reuses `primeDecodablePairing` and `d7` over `ZMod p` from
+   `CslibFrontierTests.Crypto.Pairing`.
 2. **Concrete word-level execution and encoding boundaries over `ZMod 7`:** exercises
-   `vesAdjKeyCheckWord`, `isValidVES`, `vesVerifyWord`, and `vesAdjudicateWord` on honest,
-   re-randomized, tampered, wrong-key, non-canonical, and malformed inputs.
+   `isValidVES`, `vesVerifyWord`, and `vesAdjudicateWord` on honest, re-randomized, tampered,
+   wrong-key, non-canonical, and malformed inputs.
 3. **Asymptotic endpoint ergonomics:** certifies adaptive `VESForger` and
    `VESOpacityNoAdjAdversary` witnesses and instantiates `CoCDH.vesUnforgeable` and
    `CoCDH.vesOpaqueNoAdj` on Bertrand primes.
@@ -44,79 +42,10 @@ namespace CslibFrontierTests.Crypto.VerifiablyEncryptedSigSecurity
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
 open Cslib.Crypto.VerifiablyEncryptedSig Cslib.Crypto.Protocols.ROMSignature Turing.MultiTapeTM
-open CslibFrontierTests.Crypto.PrimeFieldGroups
+open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
 open scoped ENNReal NNReal
 
-/-! ### Decodable pairing fixture over `primeFields` -/
-
-private def primeDecode (p : PrimeDesc) (w : List Bool) : Option (ZMod p.val) :=
-  if w == ((ofBits w % p.val).bits) then some (ofBits w : ZMod p.val) else none
-
-private theorem primeDecode_encode (p : PrimeDesc) (x : ZMod p.val) :
-    primeDecode p (primeFields.encode p x) = some x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  have hxlt : x.val < p.val := ZMod.val_lt x
-  simp only [primeDecode, ofBits_bits, Nat.mod_eq_of_lt hxlt, beq_self_eq_true,
-    ↓reduceIte, ZMod.natCast_zmod_val]
-
-private theorem primeEncode_eq_of_decode_eq_some {p : PrimeDesc} {w : List Bool} {x : ZMod p.val}
-    (h : primeDecode p w = some x) : w = primeFields.encode p x := by
-  have : NeZero p.val := ⟨p.property.ne_zero⟩
-  simp only [primeDecode] at h
-  split at h
-  · rename_i heq
-    rw [Option.some.injEq] at h
-    have hw : w = (ofBits w % p.val).bits := beq_iff_eq.mp heq
-    have hval : x.val = ofBits w % p.val := by
-      rw [← h, ZMod.val_natCast]
-    simpa only [primeFields, hval] using hw
-  · cases h
-
-private theorem computableInPolyTime_primeIsElem :
-    ComputableInPolyTime (fun p : PrimeDesc × List Bool => (primeDecode p.1 p.2).isSome)
-      (encProd encPrime encBits) encBool := by
-  have h1 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.1)
-      (encProd encPrime encBits) encPrime := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : PrimeDesc × List Bool => p.2)
-      (encProd encPrime encBits) encBits := by fun_prop
-  have hmodBits :
-      ComputableInPolyTime (fun p : PrimeDesc × List Bool => ((ofBits p.2 % p.1.val).bits))
-        (encProd encPrime encBits) encBits :=
-    ((Decoder.nat.computableInPolyTime.comp h2).binary_mod'
-      (computableInPolyTime_val.comp h1)).encoding_comp
-  refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-  dsimp only [primeDecode]
-  cases hbeq : p.2 == ((ofBits p.2 % p.1.val).bits) <;> simp
-
-private abbrev primeDecodableFields : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := primeFields
-  decode := primeDecode
-  decode_encode := primeDecode_encode
-  encode_eq_of_decode_eq_some := primeEncode_eq_of_decode_eq_some
-  computableInPolyTime_isElem := computableInPolyTime_primeIsElem
-
-private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
-  | (p, x, y) => ((ofBits x * ofBits y) % p.val).bits
-
-private abbrev primeDecodablePairing : DecodablePairingGroupFamily :=
-  DecodablePairingGroupFamily.ofDecodable primeDecodableFields primeFields.self primeFields.self
-    (fun d => LinearMap.mul (ZMod d.val) (ZMod d.val))
-    (fun _ => by simp [primeDecodableFields, primeFields, self])
-    primePairEncoded
-    (fun p u v => by
-      have : NeZero p.val := ⟨p.property.ne_zero⟩
-      simp [primePairEncoded, primeFields, self, primeDecodableFields, ofBits_bits, ZMod.val_mul])
-    (by
-      have hp := ComputableInPolyTime.id' (encIn := encDescBitsPair encPrime)
-      exact (ComputableInPolyTime.binary_mod'
-        (ComputableInPolyTime.binary_mul'
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.fst')
-          (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
-        (computableInPolyTime_val.comp hp.fst')).encoding_comp)
-
 /-! ### Concrete word-level execution and encoding boundaries over `ZMod 7` -/
-
-private abbrev d7 : PrimeDesc := ⟨7, by norm_num⟩
 
 private abbrev P7 : PairingGroupFamily := primeDecodablePairing.toPairingGroupFamily
 
@@ -144,11 +73,6 @@ private def rerandWord7 (r r' : ZMod 7) : List Bool :=
         ((4 : ZMod 7) • primeDecodablePairing.G₀.generator d7) (5 : ZMod 7) r))
 
 private theorem vesWord_zmod7_encoding_boundaries :
-    vesAdjKeyCheckWord primeDecodablePairing d7 pkA₁7 pkA₂7 = true ∧
-    vesAdjKeyCheckWord primeDecodablePairing d7 pkA₁7
-      (P7.G₁.encode d7 ((5 : ZMod 7) • P7.G₁.generator d7)) = false ∧
-    vesAdjKeyCheckWord primeDecodablePairing d7 [true, false] pkA₂7 = false ∧
-    vesAdjKeyCheckWord primeDecodablePairing d7 (Nat.bits 8) pkA₂7 = false ∧
     isValidVES primeDecodablePairing d7 (vesWord7 2) = true ∧
     isValidVES primeDecodablePairing d7 [] = false ∧
     isValidVES primeDecodablePairing d7 [true] = false ∧
@@ -179,29 +103,37 @@ private theorem vesWord_zmod7_verify_and_adjudicate :
       (primeDecodablePairing.G₁.encode d7 ((5 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
       h5Word7 (vesWord7 2) = false := by
   have h1 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true := by
-    rw [pkS7, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]; decide
+    rw [pkS7, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
+    decide
   have h2 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true := by
-    rw [pkS7, pkA₂7, h5Word7, rerandWord7, vesVerifyWord_iff_verifyVES]; decide
+    rw [pkS7, pkA₂7, h5Word7, rerandWord7, vesVerifyWord_iff_verifyVES]
+    decide
   have h3 : vesAdjudicateWord P7 d7 skA7 (vesWord7 2) = sig5Word7 := by
     rw [skA7, vesWord7, sig5Word7, vesAdjudicateWord_encodeVES,
-      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]; decide
+      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]
+    decide
   have h4 : vesAdjudicateWord P7 d7 skA7 (rerandWord7 2 3) = sig5Word7 := by
     rw [skA7, rerandWord7, sig5Word7, vesAdjudicateWord_encodeVES,
-      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]; decide
+      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]
+    decide
   have h5 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadOmegaWord = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, pkA₂7, h5Word7, ves7BadOmegaWord,
-      vesVerifyWord_iff_verifyVES]; decide
+      vesVerifyWord_iff_verifyVES]
+    decide
   have h6 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadMuWord = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, pkA₂7, h5Word7, ves7BadMuWord,
-      vesVerifyWord_iff_verifyVES]; decide
+      vesVerifyWord_iff_verifyVES]
+    decide
   have h7 : vesVerifyWord primeDecodablePairing d7
       (primeDecodablePairing.G₁.encode d7 ((2 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
       pkA₂7 h5Word7 (vesWord7 2) = false := by
-    rw [Bool.eq_false_iff, ne_eq, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]; decide
+    rw [Bool.eq_false_iff, ne_eq, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
+    decide
   have h8 : vesVerifyWord primeDecodablePairing d7 pkS7
       (primeDecodablePairing.G₁.encode d7 ((5 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
       h5Word7 (vesWord7 2) = false := by
-    rw [Bool.eq_false_iff, ne_eq, pkS7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]; decide
+    rw [Bool.eq_false_iff, ne_eq, pkS7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
+    decide
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
 
 /-! ### Asymptotic API instantiation with adaptive strict-PPT adversaries -/
@@ -215,41 +147,7 @@ private def demoVESForger (P : PairingGroupFamily) : VESForger P :=
 
 private theorem demoVESForger_isOraclePPT (P : PairingGroupFamily) :
     (demoVESForger P).IsOraclePPT := by
-  unfold VESForger.IsOraclePPT demoVESForger
-  let E0 := encVESPublicInput P
-  have hq1 : IsOraclePPTOn E0 encBits
-      (fun _ => List.take 4 <$> ProbOracleComp.query (VESOracleOp.createVES, [false])) :=
-    IsOraclePPTOn.query_take VESOracleOp.createVES (.const [false]) (.const 4)
-  apply hq1.bind_with (middle := encBits)
-  let E1 := encProd E0 encBits
-  have hpay2 : ComputableInPolyTime (fun p : VESPublicInput P × List Bool =>
-      encWordPair ([false], p.2)) E1 encBits :=
-    ((ComputableInPolyTime.const [false]).prod (ComputableInPolyTime.snd E0 encBits)).of_enc_eq
-      fun _ => rfl
-  have hq2 : IsOraclePPTOn E1 encBits
-      (fun p => List.take 4 <$> ProbOracleComp.query (VESOracleOp.adjudicate,
-        encWordPair ([false], p.2))) :=
-    IsOraclePPTOn.query_take VESOracleOp.adjudicate hpay2 (.const 4)
-  apply hq2.bind_with (middle := encBits)
-  let E2 := encProd E1 encBits
-  have hq3 : IsOraclePPTOn E2 encBits
-      (fun _ => List.take 4 <$> ProbOracleComp.query (VESOracleOp.hash, [true])) :=
-    IsOraclePPTOn.query_take VESOracleOp.hash (.const [true]) (.const 4)
-  apply hq3.bind_with (middle := encBits)
-  let E3 := encProd E2 encBits
-  have hd3 : ComputableInPolyTime
-      (fun x : ((VESPublicInput P × List Bool) × List Bool) × List Bool =>
-        x.1.1.1.groupParameters) E3 P.G₀.encDesc :=
-    encVESPublicInput_groupParameters_polyTime P
-      ((ComputableInPolyTime.fst E0 encBits).comp
-        ((ComputableInPolyTime.fst E1 encBits).comp (ComputableInPolyTime.fst E2 encBits)))
-  have hz3 := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd3
-  have hout : ComputableInPolyTime
-      (fun x : ((VESPublicInput P × List Bool) × List Bool) × List Bool =>
-        ([true], encWordPair (P.G₀.encode x.1.1.1.groupParameters 0,
-          P.G₀.encode x.1.1.1.groupParameters 0))) E3 encWordPair :=
-    (ComputableInPolyTime.const [true]).prod ((hz3.prod hz3).of_enc_eq fun _ => rfl)
-  exact hout.isOraclePPTOn
+  ppt [VESForger.IsOraclePPT, demoVESForger, encVESPublicInput]
 
 private def demoVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
     VESOpacityNoAdjAdversary P :=
@@ -260,29 +158,7 @@ private def demoVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
 
 private theorem demoVESOpacityNoAdjAdversary_isOraclePPT (P : PairingGroupFamily) :
     (demoVESOpacityNoAdjAdversary P).IsOraclePPT := by
-  unfold VESOpacityNoAdjAdversary.IsOraclePPT demoVESOpacityNoAdjAdversary
-  let E0 := encVESPublicInput P
-  have hq1 : IsOraclePPTOn E0 encBits
-      (fun _ => List.take 4 <$> ProbOracleComp.query (false, [true])) :=
-    IsOraclePPTOn.query_take false (.const [true]) (.const 4)
-  apply hq1.bind_with (middle := encBits)
-  let E1 := encProd E0 encBits
-  have hq2 : IsOraclePPTOn E1 encBits
-      (fun _ => List.take 4 <$> ProbOracleComp.query (true, [true])) :=
-    IsOraclePPTOn.query_take true (.const [true]) (.const 4)
-  apply hq2.bind_with (middle := encBits)
-  let E2 := encProd E1 encBits
-  have hd2 : ComputableInPolyTime
-      (fun x : (VESPublicInput P × List Bool) × List Bool => x.1.1.groupParameters)
-      E2 P.G₀.encDesc :=
-    encVESPublicInput_groupParameters_polyTime P
-      ((ComputableInPolyTime.fst E0 encBits).comp (ComputableInPolyTime.fst E1 encBits))
-  have hout : ComputableInPolyTime
-      (fun x : (VESPublicInput P × List Bool) × List Bool =>
-        ([true], P.G₀.encode x.1.1.groupParameters 0)) E2 encWordPair :=
-    (ComputableInPolyTime.const [true]).prod
-      (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd2)
-  exact hout.isOraclePPTOn
+  ppt [VESOpacityNoAdjAdversary.IsOraclePPT, demoVESOpacityNoAdjAdversary, encVESPublicInput]
 
 private theorem exists_bertrandPrime (n : ℕ) : ∃ p, p.Prime ∧ 2 ^ n < p ∧ p ≤ 2 * 2 ^ n :=
   Nat.exists_prime_lt_and_le_two_mul (2 ^ n) (pow_ne_zero n two_ne_zero)
@@ -307,8 +183,9 @@ private instance instFintypePrimeCarrier (p : PrimeDesc) :
     Fintype (primeDecodablePairing.G₀.Carrier p) :=
   @ZMod.fintype p.val ⟨p.property.ne_zero⟩
 
--- Check end-to-end consistency of `CoCDH.vesUnforgeable` and `CoCDH.vesOpaqueNoAdj` (and their
--- application to adaptive strict-PPT adversaries) under Bertrand primes.
+-- Typechecking composition of `CoCDH.vesUnforgeable` and `CoCDH.vesOpaqueNoAdj` on adaptive
+-- strict-PPT adversaries. Note that `hCoCDH` is false on the additive `ZMod p` group family
+-- `primeDecodablePairing`, and `hdesc` is assumed on `Classical.choose`-defined `bertrandPrime`.
 example
     (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
       fun n => PMF.pure (bertrandPrime n))
@@ -335,15 +212,7 @@ private def zeroVESForger (P : PairingGroupFamily) : VESForger P :=
 
 private theorem zeroVESForger_isOraclePPT (P : PairingGroupFamily) :
     (zeroVESForger P).IsOraclePPT := by
-  unfold VESForger.IsOraclePPT zeroVESForger
-  have hd := encVESPublicInput_groupParameters_polyTime P ComputableInPolyTime.id'
-  have hz := PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
-  have hout : ComputableInPolyTime
-      (fun x : VESPublicInput P =>
-        ([], encWordPair (P.G₀.encode x.groupParameters 0, P.G₀.encode x.groupParameters 0)))
-      (encVESPublicInput P) encWordPair :=
-    (ComputableInPolyTime.const []).prod ((hz.prod hz).of_enc_eq fun _ => rfl)
-  exact hout.isOraclePPTOn
+  ppt [VESForger.IsOraclePPT, zeroVESForger, encVESPublicInput]
 
 private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (n : ℕ) :
@@ -358,7 +227,7 @@ private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamil
     simp only [vesUnforgeGame, zeroVESForger, ProbOracleComp.runWith_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
     refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
-    rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PMF.mem_support_map_iff] at hkMem
     obtain ⟨α, -, rfl⟩ := hkMem
     change ZMod (P.G₀.order d) at α
@@ -398,14 +267,7 @@ private def zeroVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
 
 private theorem zeroVESOpacityNoAdjAdversary_isOraclePPT (P : PairingGroupFamily) :
     (zeroVESOpacityNoAdjAdversary P).IsOraclePPT := by
-  unfold VESOpacityNoAdjAdversary.IsOraclePPT zeroVESOpacityNoAdjAdversary
-  have hd := encVESPublicInput_groupParameters_polyTime P ComputableInPolyTime.id'
-  have hout : ComputableInPolyTime
-      (fun x : VESPublicInput P => ([], P.G₀.encode x.groupParameters 0))
-      (encVESPublicInput P) encWordPair :=
-    (ComputableInPolyTime.const []).prod
-      (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
-  exact hout.isOraclePPTOn
+  ppt [VESOpacityNoAdjAdversary.IsOraclePPT, zeroVESOpacityNoAdjAdversary, encVESPublicInput]
 
 private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) [∀ d', Fintype (P.G₀.Carrier d')] (n : ℕ) :
@@ -423,7 +285,7 @@ private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : DecodablePairingGroup
       OracleComp.runWith_map, OracleComp.runWith_query, PMF.monad_bind_eq_bind,
       PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
     refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
-    rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PMF.mem_support_map_iff] at hkMem
     obtain ⟨α, -, rfl⟩ := hkMem
     change ZMod (P.G₀.order d) at α
