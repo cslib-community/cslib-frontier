@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SearchTree.Cost
-public import Mathlib.Data.Fintype.Fin
-public import Mathlib.Data.List.Perm.Basic
-public import Mathlib.Order.Fin.Basic
-import Mathlib.Data.Finset.Card
+import Mathlib.Data.List.Perm.Basic
 import Mathlib.Data.List.Nodup
 import Mathlib.Data.List.Pairwise
 
@@ -173,13 +170,6 @@ theorem depth_add_one_eq_searchVisits_of_mem {t : BinaryTree α} {x : α} (hx : 
     depth t x + 1 = searchVisits x t :=
   depth_add_one_eq_searchVisits (by rintro rfl; simp [elements] at hx) x
 
-/-- For a full `Ordered` BST on `Fin n`, `preorder t` has length `n` and no duplicates. -/
-theorem Ordered.preorder_nodup_and_length_fin {n : ℕ} {t : BinaryTree (Fin n)}
-    (ht : Ordered t) (hfull : elements t = Finset.univ) :
-    (preorder t).Nodup ∧ (preorder t).length = n := by
-  refine ⟨ht.nodup_preorder, ?_⟩
-  rw [length_preorder, ← card_elements ht, hfull, Finset.card_univ, Fintype.card_fin]
-
 end OrderedTree
 
 /-! ### `231`-avoidance of BST preorder traversals -/
@@ -191,7 +181,7 @@ end OrderedTree
     i < j → j < k → ¬ (xs[k]'hk < xs[i]'hi ∧ xs[i]'hi < xs[j]'hj)
 
 /-- Concatenating two `231`-avoiding lists with strictly separated values preserves `Avoids231`. -/
-theorem avoids231_append {α : Type*} [LinearOrder α] {xs ys : List α}
+theorem avoids231_append {α : Type*} [Preorder α] {xs ys : List α}
     (hxs : Avoids231 xs) (hys : Avoids231 ys) (hsplit : ∀ x ∈ xs, ∀ y ∈ ys, x < y) :
     Avoids231 (xs ++ ys) := by
   intro i j k hi hj hk hij hjk ⟨hki, hij_val⟩
@@ -217,7 +207,7 @@ theorem avoids231_append {α : Type*} [LinearOrder α] {xs ys : List α}
 
 /-- Prepending `r` to a `231`-avoiding list preserves `Avoids231` when elements greater than `r`
 form a suffix. -/
-theorem avoids231_cons {α : Type*} [LinearOrder α] {r : α} {xs : List α} (hxs : Avoids231 xs)
+theorem avoids231_cons {α : Type*} [Preorder α] {r : α} {xs : List α} (hxs : Avoids231 xs)
     (hpart : ∀ j k (hj : j < xs.length) (hk : k < xs.length),
       j < k → r < xs[j]'hj → r < xs[k]'hk) :
     Avoids231 (r :: xs) := by

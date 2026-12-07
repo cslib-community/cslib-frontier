@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Geometry.History
 public import Mathlib.Data.Fin.Rev
-public import Mathlib.Data.Finset.Lattice.Fold
+public import Mathlib.Data.Finset.Fold
 
 /-!
 # Access grids, column heights, horizontal reflection, and visibility
@@ -30,7 +30,7 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
 * `Cslib.DataStructure.SplayTree.Geometry.colRowsBelow`, `colHeightBelow`, `colPred`: occupied
   rows below `y`, clamped column height below `y`, and predecessor map on positive-row points.
 * `Cslib.DataStructure.SplayTree.Geometry.accessColAt`: accessed column at `p.2` (defaulting to
-  `p.1` out of bounds).
+  `p.1` out of bounds; planned for the representative-snapshot consumer PR in #12143).
 * `Cslib.DataStructure.SplayTree.Geometry.WeaklyVisible`, `IsStrictlyVisible`, `strictlyVisible`:
   weak and strict geometric visibility with respect to `(X, G)`.
 
@@ -41,6 +41,9 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
   value is attained by a point of `G` strictly below `y`.
 * `Cslib.DataStructure.SplayTree.Geometry.colPred_injOn`: `colPred G` is injective on the positive
   rows of `G`.
+* `Cslib.DataStructure.SplayTree.Geometry.accessColAt_reflect`,
+  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`: reflection
+  equivariance and initial-grid recovery for `accessColAt`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`: weak visibility is
@@ -109,11 +112,6 @@ theorem mem_initialGrid_iff {n : ℕ} {X : List (Fin n)} {p : Point n} :
     exact Fin.ext (by omega)
   rw [initialGrid, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_fin]
 
-theorem pos_row_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
-    (hp : p ∈ initialGrid X) : 0 < p.2 := by
-  obtain ⟨_, _, rfl⟩ := mem_initialGrid_iff.mp hp
-  omega
-
 theorem row_bounds_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
     (hp : p ∈ initialGrid X) : 1 ≤ p.2 ∧ p.2 ≤ X.length := by
   obtain ⟨_, hi, rfl⟩ := mem_initialGrid_iff.mp hp
@@ -151,24 +149,17 @@ theorem colHeightBelow_lt_of_all_lt {n : ℕ} {G : History n} {u : Fin n} {y : �
   rw [colHeightBelow, Finset.fold_max_lt]
   exact ⟨hy, fun _ hr => (mem_colRowsBelow.mp hr).2⟩
 
-private theorem fold_max_zero_mem_of_pos {S : Finset ℤ} (hpos : 0 < S.fold max 0 id) :
-    S.fold max 0 id ∈ S := by
-  induction S using Finset.induction_on with
-  | empty => simp at hpos
-  | @insert a s ha ih =>
-    rw [Finset.fold_insert ha] at hpos ⊢
-    dsimp only [id_eq] at hpos ⊢
-    rcases le_total a (s.fold max 0 id) with hle | hge
-    · rw [max_eq_right hle] at hpos ⊢
-      exact Finset.mem_insert_of_mem (ih hpos)
-    · rw [max_eq_left hge]
-      exact Finset.mem_insert_self a s
-
 /-- A positive clamped column height is witnessed by a point of `G` strictly below `y`. -/
 theorem colHeightBelow_mem_of_pos {n : ℕ} {G : History n} {u : Fin n} {y : ℤ}
     (hpos : 0 < colHeightBelow G u y) :
-    (u, colHeightBelow G u y) ∈ G ∧ colHeightBelow G u y < y :=
-  mem_colRowsBelow.mp (fold_max_zero_mem_of_pos hpos)
+    (u, colHeightBelow G u y) ∈ G ∧ colHeightBelow G u y < y := by
+  have hle : colHeightBelow G u y ≤ (colRowsBelow G u y).fold max 0 id := le_rfl
+  rw [Finset.le_fold_max] at hle
+  rcases hle with h0 | ⟨r, hr, hrm⟩
+  · exact (not_le_of_gt hpos h0).elim
+  · obtain ⟨hmem, hlt⟩ := mem_colRowsBelow.mp hr
+    obtain rfl : r = colHeightBelow G u y := le_antisymm (le_colHeightBelow_of_mem hmem hlt) hrm
+    exact ⟨hmem, hlt⟩
 
 theorem colHeightBelow_lt_colHeightBelow_of_mem {n : ℕ} {G : History n}
     {u : Fin n} {r₁ r₂ : ℤ} (hmem₁ : (u, r₁) ∈ G) (hr₁_pos : 0 < r₁) (hlt : r₁ < r₂) :
@@ -211,6 +202,20 @@ theorem accessColAt_eq_getElem {n : ℕ} (X : List (Fin n)) {p : Point n} {k : �
   have hlt : 1 ≤ p.2 ∧ (p.2 - 1).toNat < X.length := ⟨hpos, hidx ▸ hk⟩
   rw [dite_eq_left hlt]
   congr 1
+
+@[simp] theorem accessColAt_reflect {n : ℕ} (X : List (Fin n)) (p : Point n) :
+    accessColAt (X.map Fin.rev) (reflectPoint p) = (accessColAt X p).rev := by
+  unfold accessColAt reflectPoint
+  by_cases h : 1 ≤ p.2 ∧ (p.2 - 1).toNat < X.length
+  · have h' : 1 ≤ p.2 ∧ (p.2 - 1).toNat < (X.map Fin.rev).length := ⟨h.1, by simpa using h.2⟩
+    rw [dite_eq_left h', dite_eq_left h, List.getElem_map]
+  · have h' : ¬ (1 ≤ p.2 ∧ (p.2 - 1).toNat < (X.map Fin.rev).length) := by simpa using h
+    rw [dite_eq_right h', dite_eq_right h]
+
+theorem accessColAt_eq_fst_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
+    (hp : p ∈ initialGrid X) : accessColAt X p = p.1 := by
+  obtain ⟨i, hi, rfl⟩ := mem_initialGrid_iff.mp hp
+  exact accessColAt_eq_getElem X hi rfl
 
 /-! ### Weak and strict visibility -/
 

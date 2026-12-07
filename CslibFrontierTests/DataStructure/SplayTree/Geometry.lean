@@ -9,16 +9,15 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SearchTree.Traversal
-public import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
-public import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
-import Mathlib.Data.Finset.Card
+import CslibFrontier.DataStructure.SplayTree.Geometry.Grid
+import CslibFrontier.DataStructure.SplayTree.Geometry.InitialTree
 
 /-!
 # Tests for `SearchTree.Traversal` and `SplayTree.Geometry`
 
-Checked witnesses for BST inorder/preorder traversals, `Ordered.avoids231_preorder`, `Avoids231`
-negative instances, zero-based `depth`, Greedy BST outward-record vs empty-rectangle equivalence,
-`initialStack` representation, and `WeaklyVisible` / `IsStrictlyVisible` boundaries.
+Checked witnesses for BST inorder/preorder traversals, `Avoids231` negative instances, zero-based
+`depth`, Greedy BST outward-record vs empty-rectangle equivalence, `initialHeights` execution, and
+`WeaklyVisible` / `IsStrictlyVisible` boundaries.
 -/
 
 public section
@@ -32,20 +31,11 @@ open Cslib.DataStructure.SplayTree.Geometry
 @[expose] def sampleTree : BinaryTree (Fin 3) :=
   .node 1 (.node 0 .nil .nil) (.node 2 .nil .nil)
 
-theorem sampleTree_ordered : Ordered sampleTree := by
+example : Ordered sampleTree := by
   simp [sampleTree, Ordered, elements]
 
-theorem sampleTree_elements : elements sampleTree = Finset.univ := by
-  ext x
-  simp only [sampleTree, elements, Finset.mem_insert, Finset.mem_union, Finset.notMem_empty,
-    or_false, Finset.mem_univ, iff_true]
-  omega
-
-/-- Preorder traversal of `sampleTree` is `[1, 0, 2]` and avoids `231`. -/
+/-- Preorder traversal of `sampleTree` is `[1, 0, 2]`. -/
 theorem sampleTree_preorder_eq : preorder sampleTree = [1, 0, 2] := rfl
-
-theorem sampleTree_preorder_avoids231 : Avoids231 (preorder sampleTree) :=
-  sampleTree_ordered.avoids231_preorder
 
 /-- Negative witness: `[1, 2, 0]` contains the pattern `231` at indices `(0, 1, 2)`. -/
 theorem not_avoids231_example : ¬ Avoids231 ([1, 2, 0] : List (Fin 3)) := fun h =>
@@ -58,20 +48,14 @@ example : depth sampleTree 0 = 1 := rfl
 example : depth sampleTree 2 = 1 := rfl
 example : maxDepth sampleTree = 1 := by decide
 
-/-- Initial stack representation check on `sampleTree`. -/
-example : heightsOf (initialStack sampleTree) = initialHeights sampleTree :=
-  heightsOf_initialStack sampleTree
-
 /-- Concrete Greedy execution from `emptyHeights 3` on `[0, 2, 1]`:
 row 1 touches `{0}`, row 2 touches `{0, 2}`, row 3 touches `{0, 1, 2}` (total cost `6`). -/
 example : positiveRowCost ([0, 2, 1] : List (Fin 3)) = 6 := by decide
 
-/-- Exact positive-row cardinality matches `positiveRowCostFrom` on `sampleTree`. -/
-example :
-    ((accumulatedHistoryFrom (initialStack sampleTree) (initialHeights sampleTree) 1
-        ([0, 2, 1] : List (Fin 3))).filter fun p => 0 < p.2).card =
-      positiveRowCostFrom (initialHeights sampleTree) ([0, 2, 1] : List (Fin 3)) :=
-  card_positive_accumulatedHistoryFrom_one _ (initialStack_historyBelow_one sampleTree)
+/-- Concrete Greedy execution from `initialHeights sampleTree` on `[0, 2, 1]`:
+row 1 touches `{0, 1}`, row 2 touches `{1, 2}`, row 3 touches `{1}` (total cost `5`). -/
+example : positiveRowCostFrom (initialHeights sampleTree) ([0, 2, 1] : List (Fin 3)) = 5 := by
+  decide
 
 /-- Empty-rectangle witness on row 2 after touching `(0, 1)`: accessing `2` touches `0`. -/
 example : historyGeometricTouched ({(0, 1)} : History 3) 2 2 0 := by
@@ -105,6 +89,25 @@ example : ¬ WeaklyVisible ([0] : List (Fin 2)) ({(0, 2)} : History 2) := by
   intro h
   obtain ⟨i, hi, hrow, _⟩ := h (0, 2) (Finset.mem_singleton_self _)
   simp at hi hrow
+  omega
+
+/-- Negative visibility witness: an intervening column strictly higher than `colHeightBelow`
+breaks `WeaklyVisible` even when all rows are in `1..X.length`. -/
+example : ¬ WeaklyVisible ([0, 1, 2] : List (Fin 3))
+    ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) := by
+  intro h
+  obtain ⟨i, hi, hrow, hdom⟩ := h (0, 3) (by decide)
+  change (3 : ℤ) = ((i + 1 : ℕ) : ℤ) at hrow
+  have hi2 : i = 2 := by omega
+  subst hi2
+  have hle := hdom (by decide +revert) 1 (by decide +revert)
+  change colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 1 3 ≤
+    colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 0 3 at hle
+  have h1 : (2 : ℤ) ≤ colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 1 3 :=
+    le_colHeightBelow_of_mem (by decide) (by decide)
+  have h0 : colHeightBelow ({(0, 1), (1, 2), (2, 3), (0, 3)} : History 3) 0 3 < 2 := by
+    rw [colHeightBelow, Finset.fold_max_lt]
+    decide
   omega
 
 end Cslib.DataStructure.SplayTree.Geometry.Tests
