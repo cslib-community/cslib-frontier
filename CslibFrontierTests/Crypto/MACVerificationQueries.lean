@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test suite)
 
 import CslibFrontier.Crypto.Computational.MAC.VerificationQueries
+-- The finite game fixtures unfold the private `recordWinningSlots` wrapper.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
@@ -23,8 +24,8 @@ set_option linter.privateModule false
 
 Exercises the finite (`Cslib.Crypto.vqForgeExperiment`) and computational
 (`Cslib.Crypto.MACScheme.sufCmaVqGame`, `Cslib.Crypto.MACScheme.SUFCMAVq`) Attack Game 6.2,
-Theorem 6.1, and Exercise 6.2 APIs as an ordinary `module` client, including concrete boundary
-witnesses:
+Theorem 6.1, and Exercise 6.2 APIs through their public imports. The finite multi-key fixtures
+also inspect the internal win recorder. The tests include these concrete boundary witnesses:
 
 * **`Q_v = 0` boundary:** an adversary making signing queries and zero verification queries wins
   with probability `0` in both `vqForgeExperiment` and `sufCmaVqGame`, even when `verify` accepts

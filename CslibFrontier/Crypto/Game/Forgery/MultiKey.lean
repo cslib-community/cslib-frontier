@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -81,6 +82,7 @@ public section
 
 namespace Cslib.Crypto
 
+open Cslib.Probability
 open scoped ENNReal
 
 /-- The adversary addresses each signing and verification request to a slot of `Fin count`.
@@ -402,10 +404,7 @@ theorem isCostBounded_multiKeyVqToSingleForger {K M Tag : Type} {count : ℕ}
       (ProbOracleComp.isCostBounded_sample cost (OracleComp.replicateFin count keyGen)).bind
         (hslot slot)
 
-/-- Concrete fixed-count reduction bound for the guessing argument of [BonehShoup2023],
-Exercise 6.3(b), printed pp. 246–247. The wrapper forwards the challenged slot throughout the
-run, so it can also win when a different slot wins first. -/
-theorem multiKeyVqForgeExperiment_le_mul_single {K M Tag : Type} [Inhabited Tag]
+private theorem multiKeyVqForgeExperiment_mass_le_mul_single {K M Tag : Type} [Inhabited Tag]
     [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
     (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
     (A : ProbOracleComp (forgeVqSpec (Fin (count + 1) × M) Tag) Unit) :
@@ -425,6 +424,22 @@ theorem multiKeyVqForgeExperiment_le_mul_single {K M Tag : Type} [Inhabited Tag]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun slot _ => ?_
   simpa only [pmf_norm, ← PMF.bind_pure_comp] using firstWinGuess_le_slot slot keyGen sign verify A
+
+/-- Finite fixed-count bound for the guessing argument of [BonehShoup2023], Exercise 6.3(b),
+printed pp. 246–247. Lean answers every verification query and credits only fresh accepted
+pairs. The wrapper forwards the challenged slot throughout the run, so it can also win when a
+different slot wins first. -/
+theorem multiKeyVqForgeExperiment_le_mul_single {K M Tag : Type} [Inhabited Tag]
+    [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
+    (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
+    (A : ProbOracleComp (forgeVqSpec (Fin (count + 1) × M) Tag) Unit) :
+    Pr[multiKeyVqForgeExperiment keyGen sign verify A] ≤ ((count + 1 : ℕ) : ℝ) *
+      Pr[vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+        (fun () => multiKeyVqToSingleForger keyGen sign verify A)] := by
+  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using
+    ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top (count + 1))
+      (PMF.apply_ne_top _ true))
+      (multiKeyVqForgeExperiment_mass_le_mul_single keyGen sign verify A)
 
 /-! ### Adversary-chosen key counts -/
 
@@ -468,29 +483,35 @@ theorem isCostBounded_multiKeyVqToSingleForgerWithSetup {K M Tag : Type}
       isCostBounded_multiKeyVqToSingleForger keyGen sign verify
         (hBudget choice (ProbOracleComp.support_sample setup ▸ hchoice))
 
-/-- Concrete bounded-count step of [BonehShoup2023], Exercise 6.3(b), printed pp. 246–247.
-If the setup chooses at most `maxKeys` keys on every supported outcome, then the multi-key
-win probability is at most `maxKeys` times that of the single-key reduction. -/
+/-- Finite bounded-count step of [BonehShoup2023], Exercise 6.3(b), printed pp. 246–247.
+Lean answers all verification queries and credits only fresh accepted pairs. If the setup chooses
+at most `maxKeys` keys on every supported outcome, the single-key loss is at most `maxKeys`. -/
 theorem multiKeyVqForgeExperimentWithSetup_le_mul_single {K M Tag : Type} [Inhabited Tag]
     [DecidableEq M] [DecidableEq Tag] (keyGen : ProbComp K) (sign : K → M → ProbComp Tag)
     (verify : K → M → Tag → Bool) (setup : ProbComp (MultiKeyVqSetup M Tag)) (maxKeys : ℕ)
     (hKeys : ∀ choice ∈ setup.eval.support, choice.additionalKeys + 1 ≤ maxKeys) :
-    (multiKeyVqForgeExperimentWithSetup keyGen sign verify setup).eval true ≤
-      (maxKeys : ℝ≥0∞) *
-        (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
-          (fun () => multiKeyVqToSingleForgerWithSetup keyGen sign verify setup)).eval true := by
+    Pr[multiKeyVqForgeExperimentWithSetup keyGen sign verify setup] ≤
+      (maxKeys : ℝ) *
+        Pr[vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+          (fun () => multiKeyVqToSingleForgerWithSetup keyGen sign verify setup)] := by
+  let reduced := vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+    (fun () => multiKeyVqToSingleForgerWithSetup keyGen sign verify setup)
   have hLaw :
-      (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
-        (fun () => multiKeyVqToSingleForgerWithSetup keyGen sign verify setup)).eval =
+      reduced.eval =
         setup.eval.bind fun choice =>
           (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
             (fun () => multiKeyVqToSingleForger keyGen sign verify choice.forger)).eval := by
-    simp only [multiKeyVqToSingleForgerWithSetup, vqForgeExperiment, pmf_norm,
+    simp only [reduced, multiKeyVqToSingleForgerWithSetup, vqForgeExperiment, pmf_norm,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
     exact PMF.bind_comm _ _ _
-  rw [hLaw, multiKeyVqForgeExperimentWithSetup, ProbComp.eval_bind]
-  refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun choice hchoice => ?_
-  exact (multiKeyVqForgeExperiment_le_mul_single keyGen sign verify choice.forger).trans
-    (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hKeys choice hchoice)) zero_le)
+  have hmass : (multiKeyVqForgeExperimentWithSetup keyGen sign verify setup).eval true ≤
+      (maxKeys : ℝ≥0∞) * reduced.eval true := by
+    rw [hLaw, multiKeyVqForgeExperimentWithSetup, ProbComp.eval_bind]
+    refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun choice hchoice => ?_
+    exact (multiKeyVqForgeExperiment_mass_le_mul_single keyGen sign verify choice.forger).trans
+      (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hKeys choice hchoice)) zero_le)
+  have hfinite := ENNReal.mul_ne_top (ENNReal.natCast_ne_top maxKeys)
+    (PMF.apply_ne_top reduced.eval true)
+  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using ENNReal.toReal_mono hfinite hmass
 
 end Cslib.Crypto
