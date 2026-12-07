@@ -687,9 +687,6 @@ private theorem exists_attractor_strategy {V : Type*} [DecidableEq V] (G : Parit
         obtain ⟨j, hj, hjX⟩ := ih (Nat.le_of_succ_le hm) (k + 1) hnext
         exact ⟨j, by omega, hjX⟩
 
-private theorem eq_not_of_ne_bool {a b : Bool} (h : a ≠ b) : a = !b := by
-  cases a <;> cases b <;> simp_all
-
 private theorem subWin_lift_of_trap {V : Type*} [DecidableEq V] (G : ParityGame V)
     {U B W : Finset V} {plr : Bool} {σ : PosStrategy V}
     (hUB_trap : ∀ u ∈ U \ B, G.owner u = !plr → ∀ v ∈ U, G.adj u v → v ∈ U \ B)
@@ -698,7 +695,7 @@ private theorem subWin_lift_of_trap {V : Type*} [DecidableEq V] (G : ParityGame 
   subset := Subset.trans hσ.subset sdiff_subset
   closed_own := hσ.closed_own
   closed_opp := fun u hu ho v hvU hadj =>
-    hσ.closed_opp u hu ho v (hUB_trap u (hσ.subset hu) (eq_not_of_ne_bool ho) v hvU hadj) hadj
+    hσ.closed_opp u hu ho v (hUB_trap u (hσ.subset hu) (Bool.eq_not_of_ne ho) v hvU hadj) hadj
   wins := fun v₀ hv₀ π h0 hUπ hσπ => by
     have hstay : ∀ k : ℕ, π k ∈ W := by
       intro k
@@ -709,7 +706,7 @@ private theorem subWin_lift_of_trap {V : Type*} [DecidableEq V] (G : ParityGame 
         · rw [hσπ k ho]
           exact (hσ.closed_own (π k) ihk ho).2
         · exact hσ.closed_opp (π k) ihk ho (π (k + 1))
-            (hUB_trap (π k) (hσ.subset ihk) (eq_not_of_ne_bool ho) (π (k + 1))
+            (hUB_trap (π k) (hσ.subset ihk) (Bool.eq_not_of_ne ho) (π (k + 1))
               (hUπ (k + 1)).1 (hUπ k).2) (hUπ k).2
     exact hσ.wins v₀ hv₀ π h0 (fun k => ⟨hσ.subset (hstay k), (hUπ k).2⟩) hσπ
 
@@ -781,7 +778,7 @@ private theorem subWin_combine_attractor {V : Type*} [DecidableEq V] (G : Parity
   have hW₁_closed_opp : ∀ u ∈ W₁, G.owner u ≠ !plr → ∀ v ∈ U, G.adj u v → v ∈ W₁ := by
     intro u hu ho v hvU hadj
     have ho' : G.owner u = plr := by
-      have := eq_not_of_ne_bool ho
+      have := Bool.eq_not_of_ne ho
       rwa [Bool.not_not] at this
     exact hτ₁.closed_opp u hu ho v (hUA_trap u (hW₁_sub hu) ho' v hvU hadj) hadj
   refine ⟨τ, union_subset hB_sub (Subset.trans hτ₂.subset sdiff_subset), ?_, ?_, ?_⟩
@@ -1270,14 +1267,6 @@ private theorem tupleRankAbove_eq_of_eqAbove {h : ℕ} {B i₀ : ℕ} {x y : Fin
   · rw [hEq j (by omega)]
   · rfl
 
-private theorem sum_ite_mem_univ {α : Type*} [Fintype α] [DecidableEq α]
-    (S : Finset α) (g : α → ℕ) :
-    ∑ j : α, (if j ∈ S then g j else 0) = ∑ j ∈ S, g j := by
-  rw [← sum_filter]
-  congr 1
-  ext j
-  simp only [mem_filter, mem_univ, true_and]
-
 private theorem tupleRankAbove_split {h : ℕ} (B i₀ : ℕ) (i : Fin h) (hi₀ : i₀ ≤ i.val)
     (z : Fin h → ℕ) :
     tupleRankAbove B i₀ z =
@@ -1309,7 +1298,7 @@ private theorem tupleRankAbove_split {h : ℕ} (B i₀ : ℕ) (i : Fin h) (hi₀
       · have hng : ¬ i.val < j.val := by omega
         simp only [hle, false_and, hji, hng, ↓reduceIte, add_zero]
   simp_rw [h1, sum_add_distrib]
-  rw [sum_ite_mem_univ lowSet, sum_ite_mem_univ hiSet]
+  rw [Fintype.sum_ite_mem lowSet, Fintype.sum_ite_mem hiSet]
   simp only [Finset.sum_ite_eq', mem_univ, ↓reduceIte]
   rfl
 
