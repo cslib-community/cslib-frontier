@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -327,7 +326,282 @@ private theorem extSum_collapse_le {p : ℝ} (hp0 : 0 ≤ p) {active : PosDNF n}
     rw [hins, hdecomp]
     linarith [extSum_nonneg hp0 rem S]
 
-/-- `collapseOne` preserves `CleanInv` with slack `1`, and strictly increases `#blocked` whenever
+/-- Lower-extension bound on the petals extracted around a maximal violating core `T`. -/
+private theorem collapseOne_petals_lo {p : ℝ} {thresh : ℕ → ℝ} (hp0 : 0 ≤ p)
+    (hth_anti : Antitone thresh) (hth_nn : ∀ t, 0 ≤ thresh t)
+    {T : Finset (Edge n)} {rem petals : PosDNF n}
+    (hmax_S : ∀ S : Finset (Edge n), T.card < S.card → extSum p rem S ≤ thresh S.card)
+    (hpetals_prop : ∀ P ∈ petals, Disjoint P T ∧ T ∪ P ∈ rem) :
+    ∀ S : Finset (Edge n), S.Nonempty → extSum p petals S ≤ thresh (T.card + 1) := by
+  intro S hSn
+  by_cases hST : Disjoint S T
+  · have hTS_gt : T.card < (T ∪ S).card := by
+      rw [card_union_of_disjoint hST.symm]
+      have := card_pos.mpr hSn
+      omega
+    have hle1 : extSum p petals S ≤ extSum p rem (T ∪ S) := by
+      unfold extSum
+      have hinj : Set.InjOn (T ∪ ·) (petals.filter (S ⊂ ·) : Set (Finset (Edge n))) := by
+        intro P₁ hP₁ P₂ hP₂ heq
+        have hd₁ := (hpetals_prop P₁ (mem_filter.mp hP₁).1).1
+        have hd₂ := (hpetals_prop P₂ (mem_filter.mp hP₂).1).1
+        have := congrArg (· \ T) heq
+        simpa [union_sdiff_cancel_left hd₁.symm, union_sdiff_cancel_left hd₂.symm] using this
+      have hsub : (petals.filter (S ⊂ ·)).image (T ∪ ·) ⊆ rem.filter ((T ∪ S) ⊂ ·) := by
+        intro A hA
+        obtain ⟨P, hP, rfl⟩ := mem_image.mp hA
+        simp only [mem_filter] at hP ⊢
+        have hPp := hpetals_prop P hP.1
+        refine ⟨hPp.2, Finset.ssubset_iff_subset_ne.mpr
+          ⟨union_subset_union Subset.rfl hP.2.subset, ?_⟩⟩
+        intro heq
+        have := congrArg (· \ T) heq
+        rw [union_sdiff_cancel_left hST.symm, union_sdiff_cancel_left hPp.1.symm] at this
+        exact hP.2.ne this
+      calc ∑ P ∈ petals.filter (S ⊂ ·), p ^ (P \ S).card
+          = ∑ P ∈ petals.filter (S ⊂ ·), p ^ ((T ∪ P) \ (T ∪ S)).card := by
+              refine sum_congr rfl fun P hP => ?_
+              have hdP := (hpetals_prop P (mem_filter.mp hP).1).1
+              congr 2
+              ext x
+              simp only [mem_sdiff, mem_union]
+              have := fun (h : x ∈ P) => disjoint_left.mp hdP h
+              tauto
+        _ = ∑ A ∈ (petals.filter (S ⊂ ·)).image (T ∪ ·), p ^ (A \ (T ∪ S)).card :=
+              (sum_image (f := fun A => p ^ (A \ (T ∪ S)).card) hinj).symm
+        _ ≤ _ := sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _
+    exact (hle1.trans (hmax_S (T ∪ S) hTS_gt)).trans (hth_anti hTS_gt)
+  · have hemp : petals.filter (S ⊂ ·) = ∅ := by
+      rw [filter_eq_empty_iff]
+      intro P hP hSP
+      exact hST (disjoint_of_subset_left hSP.subset (hpetals_prop P hP).1)
+    rw [extSum, hemp, sum_empty]
+    exact hth_nn (T.card + 1)
+
+/-- Shared batch/neg/origin/ordering fields updated by a single `collapseOne` step. -/
+private theorem collapseOne_common_fields {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {items : List (PairTerm n)}
+    {st : CleanState n} (hinv : CleanInv V p γ τ rPos rNeg thresh items 1 st)
+    {T : Finset (Edge n)} {e : ℕ} {rem petals H : PosDNF n}
+    (hT_not_blk : T ∉ st.blocked)
+    (hrem_def : rem = st.active.filter (T ⊂ ·))
+    (hH_props : H.BoundedIn V rNeg ∧ IsSpread p (γ * τ⁻¹ ^ (rPos - T.card)) H ∧
+      ∀ B₀ ∈ H, Disjoint B₀ T)
+    (hbatch_valid : (⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩ : CleanBatch n).Valid
+      V p γ τ rPos rNeg thresh)
+    (hpetals_rem : ∀ P ∈ petals, T ∪ P ∈ rem) :
+    let batch : CleanBatch n := ⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩
+    (∀ X ∈ insert T st.blocked,
+      (Function.update st.neg T H X).BoundedIn V rNeg ∧
+      IsSpread p (γ * τ⁻¹ ^ (rPos - X.card)) (Function.update st.neg T H X) ∧
+      ∀ B₀ ∈ Function.update st.neg T H X, Disjoint B₀ X) ∧
+    ((batch :: st.batches).map CleanBatch.core).Nodup ∧
+    (∀ b ∈ batch :: st.batches,
+      b.core ∈ insert T st.blocked ∧ b.removed ⊆ insert T st.blocked ∧
+      (∀ P ∈ b.petals, b.petalNeg P = Function.update st.neg T H (b.core ∪ P)) ∧
+      b.heavy = Function.update st.neg T H b.core ∧
+      b.Valid V p γ τ rPos rNeg thresh) ∧
+    (∀ X ∈ insert T st.blocked,
+      (⟨X, Function.update st.neg T H X⟩ : PairTerm n) ∈ items ∨
+        ∃ b ∈ batch :: st.batches, b.core = X) ∧
+    (∀ (b : CleanBatch n) (rest : List (CleanBatch n)),
+      (b :: rest).IsSuffix (batch :: st.batches) →
+      ∀ P ∈ b.petals, (⟨b.core ∪ P, b.petalNeg P⟩ : PairTerm n) ∈ items ∨
+        ∃ b' ∈ rest, b'.core = b.core ∪ P) := by
+  intro batch
+  have hupd_eq : ∀ X ∈ st.blocked, Function.update st.neg T H X = st.neg X := fun X hX =>
+    Function.update_of_ne (fun h => hT_not_blk (by rw [← h]; exact hX)) _ _
+  have hT_nodup : T ∉ st.batches.map CleanBatch.core := by
+    intro hm
+    obtain ⟨b, hb, hbc⟩ := List.mem_map.mp hm
+    exact hT_not_blk (hbc ▸ (hinv.batches_valid b hb).1)
+  have hrem_sub_blk : rem ⊆ st.blocked :=
+    hrem_def ▸ (filter_subset _ _).trans hinv.active_sub_blocked
+  refine ⟨fun X hX => ?_, List.nodup_cons.mpr ⟨hT_nodup, hinv.batches_nodup⟩,
+    fun b hb => ?_, fun X hX => ?_, fun b rest hsuf P hP => ?_⟩
+  · rcases mem_insert.mp hX with rfl | hX'
+    · simpa only [Function.update_self] using hH_props
+    · rw [hupd_eq X hX']
+      exact hinv.neg_props X hX'
+  · rcases List.mem_cons.mp hb with rfl | hb'
+    · refine ⟨mem_insert_self _ _, hrem_sub_blk.trans (subset_insert _ _),
+        fun P hP => (hupd_eq _ (hrem_sub_blk (hpetals_rem P hP))).symm,
+        by simp [batch], hbatch_valid⟩
+    · have hv := hinv.batches_valid b hb'
+      refine ⟨mem_insert_of_mem hv.1, hv.2.1.trans (subset_insert _ _),
+        fun P hP => by
+          rw [hv.2.2.1 P hP]
+          exact (hupd_eq _ (hv.2.1 (hv.2.2.2.2.petals_props P hP).2.2.2.1)).symm,
+        by rw [hv.2.2.2.1, hupd_eq _ hv.1], hv.2.2.2.2⟩
+  · rcases mem_insert.mp hX with rfl | hX'
+    · exact Or.inr ⟨batch, List.mem_cons_self, rfl⟩
+    · rw [hupd_eq X hX']
+      exact (hinv.origin X hX').imp id fun ⟨b, hb, hbc⟩ => ⟨b, List.mem_cons_of_mem _ hb, hbc⟩
+  · obtain ⟨l, hl⟩ := hsuf
+    cases l with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at hl
+      rcases hl with ⟨rfl, rfl⟩
+      exact hinv.origin (T ∪ P) (hrem_sub_blk (hpetals_rem P hP))
+    | cons a l' =>
+      simp only [List.cons_append, List.cons.injEq] at hl
+      exact hinv.batches_ordered b rest ⟨l', hl.2⟩ P hP
+
+/-- Invariant preservation for a `collapseOne` step once the new batch is validated. -/
+private theorem collapseOne_preserve_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {items : List (PairTerm n)}
+    (hp0 : 0 ≤ p) (hth_one : ∀ t, t < rPos → 1 ≤ thresh t)
+    {st : CleanState n} (hinv : CleanInv V p γ τ rPos rNeg thresh items 1 st)
+    (hhaltf : st.halted = false)
+    {T A₀ : Finset (Edge n)} {e : ℕ} {rem petals H : PosDNF n}
+    (hA₀_act : A₀ ∈ st.active) (hTA₀ : T ⊂ A₀)
+    (hT_lt : T.card < rPos) (hT_V : T ⊆ V) (hT_not_blk : T ∉ st.blocked)
+    (hrem_def : rem = st.active.filter (T ⊂ ·))
+    (hT_gt : thresh T.card < extSum p st.active T)
+    (hH_props : H.BoundedIn V rNeg ∧ IsSpread p (γ * τ⁻¹ ^ (rPos - T.card)) H ∧
+      ∀ B₀ ∈ H, Disjoint B₀ T)
+    (hbatch_valid : (⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩ : CleanBatch n).Valid
+      V p γ τ rPos rNeg thresh)
+    (hpetals_rem : ∀ P ∈ petals, T ∪ P ∈ rem) :
+    CleanInv V p γ τ rPos rNeg thresh items 1
+      (if T = ∅ then
+        ⟨st.active \ rem, insert ∅ st.blocked, Function.update st.neg T H, true,
+          ⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩ :: st.batches⟩
+      else
+        ⟨insert T (st.active \ rem), insert T st.blocked, Function.update st.neg T H, false,
+          ⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩ :: st.batches⟩) := by
+  set batch : CleanBatch n := ⟨T, e, petals, fun P => st.neg (T ∪ P), H, rem⟩
+  obtain ⟨hneg_new, hnodup_new, hbatches_valid_new, horigin_new, hord_new⟩ :=
+    collapseOne_common_fields hinv hT_not_blk hrem_def hH_props hbatch_valid hpetals_rem
+  split_ifs with hT0
+  · rw [← hT0]
+    refine ⟨sdiff_subset.trans (hinv.active_sub_blocked.trans (subset_insert _ _)),
+      fun A hA => hinv.active_nonempty A (mem_sdiff.mp hA).1,
+      fun X hX => by
+        rcases mem_insert.mp hX with rfl | hX'
+        · rw [hT0]; exact ⟨by simp, empty_subset _⟩
+        · exact hinv.blocked_sub X hX',
+      fun X hX A hA hXA => by
+        simp only [mem_sdiff, hrem_def, mem_filter] at hA
+        rcases mem_insert.mp hX with rfl | hX'
+        · exact hA.2 ⟨hA.1, hXA⟩
+        · exact hinv.no_strict_blocked_active X hX' A hA.1 hXA,
+      by simp [hT0], fun hf => by simp at hf,
+      fun S => (extSum_mono_left hp0 sdiff_subset S).trans (hinv.extSum_active_le_one S),
+      hneg_new, hnodup_new, hbatches_valid_new,
+      fun A hA hAne => by
+        rcases mem_insert.mp hA with rfl | hA'
+        · exact absurd (hT0 ▸ hAne) (by simp)
+        · rcases hinv.accounted A hA' hAne with hact | ⟨b, hb, hAb⟩
+          · by_cases hm : A ∈ rem
+            · exact Or.inr ⟨batch, List.mem_cons_self, hm⟩
+            · exact Or.inl (mem_sdiff.mpr ⟨hact, hm⟩)
+          · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hAb⟩,
+      horigin_new, hord_new, fun hf => by simp at hf,
+      fun A hA m hm => hinv.card_le_of_mem_active A (mem_sdiff.mp hA).1 m hm⟩
+  · refine ⟨insert_subset_insert T (sdiff_subset.trans hinv.active_sub_blocked),
+      fun A hA => by
+        rcases mem_insert.mp hA with rfl | hA'
+        · exact ne_empty_iff_nonempty.mp hT0
+        · exact hinv.active_nonempty A (mem_sdiff.mp hA').1,
+      fun X hX => by
+        rcases mem_insert.mp hX with rfl | hX'
+        · exact ⟨hT_lt.le, hT_V⟩
+        · exact hinv.blocked_sub X hX',
+      fun X hX A hA hXA => by
+        rcases mem_insert.mp hX with rfl | hX'
+        · rcases mem_insert.mp hA with rfl | hA'
+          · exact hXA.ne rfl
+          · simp only [mem_sdiff, hrem_def, mem_filter] at hA'
+            exact hA'.2 ⟨hA'.1, hXA⟩
+        · rcases mem_insert.mp hA with rfl | hA'
+          · exact hinv.no_strict_blocked_active X hX' A₀ hA₀_act (hXA.trans hTA₀)
+          · exact hinv.no_strict_blocked_active X hX' A (mem_sdiff.mp hA').1 hXA,
+      by
+        simp only [Bool.false_eq_true, mem_insert, eq_comm (a := (∅ : Finset (Edge n))), hT0,
+          false_or]
+        exact (hinv.halted_iff.symm.trans (by simp [hhaltf])).symm,
+      fun _ S => (hrem_def ▸ extSum_collapse_le hp0 (by linarith [hth_one T.card hT_lt]) S).trans
+        (hinv.extSum_active_le hhaltf S),
+      fun S => (hrem_def ▸ extSum_collapse_le hp0 (by linarith [hth_one T.card hT_lt]) S).trans
+        (hinv.extSum_active_le_one S),
+      hneg_new, hnodup_new, hbatches_valid_new,
+      fun A hA hAne => by
+        rcases mem_insert.mp hA with rfl | hA'
+        · exact Or.inl (mem_insert_self _ _)
+        · rcases hinv.accounted A hA' hAne with hact | ⟨b, hb, hAb⟩
+          · by_cases hm : A ∈ rem
+            · exact Or.inr ⟨batch, List.mem_cons_self, hm⟩
+            · exact Or.inl (mem_insert_of_mem (mem_sdiff.mpr ⟨hact, hm⟩))
+          · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hAb⟩,
+      horigin_new, hord_new,
+      fun _ item hitem => by
+        obtain ⟨X, hX, hXi⟩ := hinv.covered hhaltf item hitem
+        exact ⟨X, mem_insert_of_mem hX, hXi⟩,
+      fun A hA m hm => by
+        rcases mem_insert.mp hA with rfl | hA'
+        · exact (card_lt_card hTA₀).le.trans (hinv.card_le_of_mem_active A₀ hA₀_act m hm)
+        · exact hinv.card_le_of_mem_active A (mem_sdiff.mp hA').1 m hm⟩
+
+/-- Validate the heavy negative terms and `CleanBatch.Valid` for a `collapseOne` step. -/
+private theorem collapseOne_batch_valid {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {items : List (PairTerm n)}
+    (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1)
+    {st : CleanState n} (hinv : CleanInv V p γ τ rPos rNeg thresh items 1 st)
+    (hhaltf : st.halted = false)
+    {T : Finset (Edge n)} {e : ℕ} {rem petals : PosDNF n}
+    (hT_lt : T.card < rPos) (hT_V : T ⊆ V)
+    (hrem_def : rem = st.active.filter (T ⊂ ·))
+    (hrem_props : ∀ A ∈ rem, T ⊂ A ∧ A.card ≤ rPos)
+    (hrem_ext_eq : extSum p rem T = extSum p st.active T)
+    (he_mem : e ∈ Icc 1 rPos)
+    (he_gt : thresh T.card / (rPos : ℝ) <
+      (((rem.filter fun A => (A \ T).card = e).image (· \ T)).card : ℝ) * p ^ e)
+    (hpetals_def : petals = (rem.filter fun A => (A \ T).card = e).image (· \ T))
+    (hmax_S : ∀ S : Finset (Edge n), T.card < S.card → extSum p rem S ≤ thresh S.card)
+    (hpetals_prop : ∀ P ∈ petals, P.card = e ∧ P ⊆ V ∧ Disjoint P T ∧ T ∪ P ∈ rem)
+    (hpetals_lo : ∀ S : Finset (Edge n), S.Nonempty → extSum p petals S ≤ thresh (T.card + 1)) :
+    let petalNeg : Finset (Edge n) → PosDNF n := fun P => st.neg (T ∪ P)
+    let H := heavyTerms petals petalNeg τ
+    (H.BoundedIn V rNeg ∧ IsSpread p (γ * τ⁻¹ ^ (rPos - T.card)) H ∧
+      ∀ B₀ ∈ H, Disjoint B₀ T) ∧
+    (⟨T, e, petals, petalNeg, H, rem⟩ : CleanBatch n).Valid V p γ τ rPos rNeg thresh := by
+  intro petalNeg H
+  have hτinv_ge : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
+  have hpetalNeg_props : ∀ P ∈ petals,
+      (petalNeg P).BoundedIn V rNeg ∧
+      IsSpread p (γ * τ⁻¹ ^ (rPos - (T.card + 1))) (petalNeg P) ∧
+      ∀ B₀ ∈ petalNeg P, Disjoint B₀ (T ∪ P) := by
+    intro P hP
+    have hTP_rem := (hpetals_prop P hP).2.2.2
+    have hnp := hinv.neg_props (T ∪ P)
+      (hinv.active_sub_blocked (mem_filter.mp (hrem_def ▸ hTP_rem)).1)
+    refine ⟨hnp.1, hnp.2.1.mono_gamma ?_, hnp.2.2⟩
+    refine mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hτinv_ge ?_) hγ0
+    have := card_lt_card (mem_filter.mp (hrem_def ▸ hTP_rem)).2
+    omega
+  have hH_props : H.BoundedIn V rNeg ∧ IsSpread p (γ * τ⁻¹ ^ (rPos - T.card)) H ∧
+      ∀ B₀ ∈ H, Disjoint B₀ T := by
+    refine ⟨fun B₀ hB₀ => ?_, ?_, fun B₀ hB₀ => ?_⟩
+    · obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
+      exact (hpetalNeg_props P hP).1 B₀ hB₀P
+    · refine (isSpread_heavyTerms hp0 (by positivity) hτ0
+        fun P hP => (hpetalNeg_props P hP).2.1).mono_gamma (le_of_eq ?_)
+      rw [show rPos - T.card = (rPos - (T.card + 1)) + 1 by omega, pow_succ, div_eq_mul_inv]
+      ring
+    · obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
+      exact disjoint_of_subset_right subset_union_left ((hpetalNeg_props P hP).2.2 B₀ hB₀P)
+  refine ⟨hH_props,
+    ⟨hT_V, hT_lt, (mem_Icc.mp he_mem).1, (mem_Icc.mp he_mem).2,
+      fun A hA => ⟨(hrem_props A hA).1, (hrem_props A hA).2,
+        (hinv.blocked_sub A (hinv.active_sub_blocked (mem_filter.mp (hrem_def ▸ hA)).1)).2⟩,
+      hrem_ext_eq ▸ hinv.extSum_active_le hhaltf T, hmax_S, hpetals_def ▸ he_gt, hpetals_lo,
+      fun P hP =>
+        ⟨(hpetals_prop P hP).1, (hpetals_prop P hP).2.1, (hpetals_prop P hP).2.2.1,
+         (hpetals_prop P hP).2.2.2, (hpetalNeg_props P hP).1, (hpetalNeg_props P hP).2.1,
+         (hpetalNeg_props P hP).2.2⟩, rfl⟩⟩
+
+/-- One step of `collapseOne` preserves `CleanInv ... 1` and strictly grows `blocked` when
 `halted = false` and `violatingCores` is nonempty. -/
 private theorem collapseOne_step {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     {thresh : ℕ → ℝ} {items : List (PairTerm n)}
@@ -346,15 +620,12 @@ private theorem collapseOne_step {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNe
     · set cands := violatingCores p thresh st.active
       have hspec := Classical.choose_spec (cands.exists_max_image Finset.card hc)
       set T := Classical.choose (cands.exists_max_image Finset.card hc)
-      have hT_mem : T ∈ cands := hspec.1
-      have hT_max : ∀ S ∈ cands, S.card ≤ T.card := hspec.2
-      have hT_bi : T ∈ st.active.biUnion Finset.powerset := (mem_filter.mp hT_mem).1
-      have hT_gt : thresh T.card < extSum p st.active T := (mem_filter.mp hT_mem).2
+      have hT_gt : thresh T.card < extSum p st.active T := (mem_filter.mp hspec.1).2
       set rem := st.active.filter (T ⊂ ·)
       have hrem_ne : rem.Nonempty := by
         by_contra hemp
-        have he : rem = ∅ := not_nonempty_iff_eq_empty.mp hemp
-        have hzero : extSum p st.active T = 0 := by simp [extSum, rem, he]
+        have hzero : extSum p st.active T = 0 := by
+          simp [extSum, rem, not_nonempty_iff_eq_empty.mp hemp]
         linarith [hth_nn T.card]
       obtain ⟨A₀, hA₀⟩ := hrem_ne
       have hA₀_act : A₀ ∈ st.active := (mem_filter.mp hA₀).1
@@ -365,27 +636,26 @@ private theorem collapseOne_step {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNe
       have hT_not_blk : T ∉ st.blocked := fun hTb =>
         hinv.no_strict_blocked_active T hTb A₀ hA₀_act hTA₀
       have hrem_props : ∀ A ∈ rem, T ⊂ A ∧ A.card ≤ rPos := fun A hA =>
-        ⟨(mem_filter.mp hA).2, (hinv.blocked_sub A (hinv.active_sub_blocked
-          (mem_filter.mp hA).1)).1⟩
+        ⟨(mem_filter.mp hA).2,
+          (hinv.blocked_sub A (hinv.active_sub_blocked (mem_filter.mp hA).1)).1⟩
       have hrem_ext_eq : extSum p rem T = extSum p st.active T := by
-        unfold extSum; congr 1; ext A; simp [rem]
+        unfold extSum
+        congr 1
+        ext A
+        simp [rem]
       have hex_e := exists_petalSize_gt hrPos hrem_props (hrem_ext_eq ▸ hT_gt)
       set e := Classical.choose hex_e
       have he_spec := Classical.choose_spec hex_e
-      have he_Icc : e ∈ Icc 1 rPos := he_spec.1
-      have he_gt : thresh T.card / (rPos : ℝ) <
-          (((rem.filter fun A => (A \ T).card = e).image (· \ T)).card : ℝ) * p ^ e := he_spec.2
       set petals := (rem.filter fun A => (A \ T).card = e).image (· \ T)
       set petalNeg : Finset (Edge n) → PosDNF n := fun P => st.neg (T ∪ P)
       set H := heavyTerms petals petalNeg τ
-      set batch : CleanBatch n := ⟨T, e, petals, petalNeg, H, rem⟩
       have hmax_S : ∀ S : Finset (Edge n), T.card < S.card → extSum p rem S ≤ thresh S.card := by
         intro S hS
         by_cases hSm : S ∈ st.active.biUnion Finset.powerset
         · by_contra! hgt
           have hSc : S ∈ cands := mem_filter.mpr ⟨hSm,
             hgt.trans_le (extSum_mono_left hp0 (filter_subset _ _) S)⟩
-          have := hT_max S hSc
+          have := hspec.2 S hSc
           omega
         · have hemp : rem.filter (S ⊂ ·) = ∅ := by
             rw [filter_eq_empty_iff]
@@ -400,235 +670,31 @@ private theorem collapseOne_step {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNe
         have hTA : T ⊂ A := (mem_filter.mp hA.1).2
         have hAV : A ⊆ V := (hinv.blocked_sub A
           (hinv.active_sub_blocked (mem_filter.mp hA.1).1)).2
-        have hun : T ∪ (A \ T) = A := union_sdiff_of_subset hTA.subset
-        exact ⟨hA.2, sdiff_subset.trans hAV, disjoint_sdiff_self_left, by rw [hun]; exact hA.1⟩
-      have hpetals_lo : ∀ S : Finset (Edge n), S.Nonempty →
-          extSum p petals S ≤ thresh (T.card + 1) := by
-        intro S hSn
-        by_cases hST : Disjoint S T
-        · have hTS_gt : T.card < (T ∪ S).card := by
-            rw [card_union_of_disjoint hST.symm]
-            have := card_pos.mpr hSn
-            omega
-          have hle1 : extSum p petals S ≤ extSum p rem (T ∪ S) := by
-            unfold extSum
-            have hinj : Set.InjOn (T ∪ ·) (petals.filter (S ⊂ ·) : Set (Finset (Edge n))) := by
-              intro P₁ hP₁ P₂ hP₂ heq
-              have hd₁ := (hpetals_prop P₁ (mem_filter.mp hP₁).1).2.2.1
-              have hd₂ := (hpetals_prop P₂ (mem_filter.mp hP₂).1).2.2.1
-              have := congrArg (· \ T) heq
-              simpa [union_sdiff_cancel_left hd₁.symm, union_sdiff_cancel_left hd₂.symm] using this
-            have hsub : (petals.filter (S ⊂ ·)).image (T ∪ ·) ⊆ rem.filter ((T ∪ S) ⊂ ·) := by
-              intro A hA
-              obtain ⟨P, hP, rfl⟩ := mem_image.mp hA
-              simp only [mem_filter] at hP ⊢
-              have hPp := hpetals_prop P hP.1
-              refine ⟨hPp.2.2.2, Finset.ssubset_iff_subset_ne.mpr
-                ⟨union_subset_union Subset.rfl hP.2.subset, ?_⟩⟩
-              intro heq
-              have := congrArg (· \ T) heq
-              rw [union_sdiff_cancel_left hST.symm, union_sdiff_cancel_left hPp.2.2.1.symm] at this
-              exact hP.2.ne this
-            calc ∑ P ∈ petals.filter (S ⊂ ·), p ^ (P \ S).card
-                = ∑ P ∈ petals.filter (S ⊂ ·), p ^ ((T ∪ P) \ (T ∪ S)).card := by
-                    refine sum_congr rfl fun P hP => ?_
-                    have hdP := (hpetals_prop P (mem_filter.mp hP).1).2.2.1
-                    congr 2; ext x; simp only [mem_sdiff, mem_union]
-                    have := fun (h : x ∈ P) => disjoint_left.mp hdP h
-                    tauto
-              _ = ∑ A ∈ (petals.filter (S ⊂ ·)).image (T ∪ ·), p ^ (A \ (T ∪ S)).card :=
-                    (sum_image (f := fun A => p ^ (A \ (T ∪ S)).card) hinj).symm
-              _ ≤ _ := sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _
-          exact (hle1.trans (hmax_S (T ∪ S) hTS_gt)).trans (hth_anti hTS_gt)
-        · have hemp : petals.filter (S ⊂ ·) = ∅ := by
-            rw [filter_eq_empty_iff]
-            intro P hP hSP
-            exact hST (disjoint_of_subset_left hSP.subset (hpetals_prop P hP).2.2.1)
-          rw [extSum, hemp, sum_empty]
-          exact hth_nn (T.card + 1)
-      have hτinv_ge : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
-      have hpetalNeg_props : ∀ P ∈ petals,
-          (petalNeg P).BoundedIn V rNeg ∧
-          IsSpread p (γ * τ⁻¹ ^ (rPos - (T.card + 1))) (petalNeg P) ∧
-          ∀ B₀ ∈ petalNeg P, Disjoint B₀ (T ∪ P) := by
-        intro P hP
-        have hTP_rem := (hpetals_prop P hP).2.2.2
-        have hTP_blk : T ∪ P ∈ st.blocked := hinv.active_sub_blocked (mem_filter.mp hTP_rem).1
-        have hnp := hinv.neg_props (T ∪ P) hTP_blk
-        refine ⟨hnp.1, hnp.2.1.mono_gamma ?_, hnp.2.2⟩
-        refine mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hτinv_ge ?_) hγ0
-        have hlt := card_lt_card (mem_filter.mp hTP_rem).2
-        omega
-      have hH_bounded : H.BoundedIn V rNeg := by
-        intro B₀ hB₀
-        obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
-        exact (hpetalNeg_props P hP).1 B₀ hB₀P
-      have hH_spread : IsSpread p (γ * τ⁻¹ ^ (rPos - T.card)) H := by
-        have h1 := isSpread_heavyTerms hp0 (by positivity) hτ0
-          (fun P hP => (hpetalNeg_props P hP).2.1)
-        refine h1.mono_gamma (le_of_eq ?_)
-        have hexp : rPos - T.card = (rPos - (T.card + 1)) + 1 := by omega
-        rw [hexp, pow_succ, div_eq_mul_inv]
-        ring
-      have hH_disj : ∀ B₀ ∈ H, Disjoint B₀ T := by
-        intro B₀ hB₀
-        obtain ⟨P, hP, hB₀P⟩ := mem_biUnion.mp (mem_filter.mp hB₀).1
-        exact disjoint_of_subset_right subset_union_left ((hpetalNeg_props P hP).2.2 B₀ hB₀P)
-      have hbatch_valid : batch.Valid V p γ τ rPos rNeg thresh := by
-        refine ⟨hT_V, hT_lt, (mem_Icc.mp he_Icc).1, (mem_Icc.mp he_Icc).2,
-          fun A hA => ⟨(hrem_props A hA).1, (hrem_props A hA).2,
-            (hinv.blocked_sub A (hinv.active_sub_blocked (mem_filter.mp hA).1)).2⟩,
-          hrem_ext_eq ▸ hinv.extSum_active_le hhaltf T, hmax_S, he_gt, hpetals_lo,
-          fun P hP => ?_, rfl⟩
-        have hp := hpetals_prop P hP
-        have hnp := hpetalNeg_props P hP
-        exact ⟨hp.1, hp.2.1, hp.2.2.1, hp.2.2.2, hnp.1, hnp.2.1, hnp.2.2⟩
-      have hupd_eq : ∀ X ∈ st.blocked, Function.update st.neg T H X = st.neg X := fun X hX =>
-        Function.update_of_ne (fun h => hT_not_blk (by rw [← h]; exact hX)) _ _
+        exact ⟨hA.2, sdiff_subset.trans hAV, disjoint_sdiff_self_left,
+          by rw [union_sdiff_of_subset hTA.subset]; exact hA.1⟩
+      have hpetals_lo := collapseOne_petals_lo hp0 hth_anti hth_nn hmax_S
+        fun P hP => ⟨(hpetals_prop P hP).2.2.1, (hpetals_prop P hP).2.2.2⟩
+      obtain ⟨hH_props, hbatch_valid⟩ := collapseOne_batch_valid hp0 hγ0 hτ0 hτ1 hinv hhaltf
+        hT_lt hT_V rfl hrem_props hrem_ext_eq he_spec.1 he_spec.2 rfl hmax_S hpetals_prop
+        hpetals_lo
       have hcol_eq : collapseOne p τ rPos thresh st =
           if T = ∅ then
             ⟨st.active \ rem, insert ∅ st.blocked, Function.update st.neg T H, true,
-              batch :: st.batches⟩
+              ⟨T, e, petals, petalNeg, H, rem⟩ :: st.batches⟩
           else
             ⟨insert T (st.active \ rem), insert T st.blocked, Function.update st.neg T H, false,
-              batch :: st.batches⟩ := by
+              ⟨T, e, petals, petalNeg, H, rem⟩ :: st.batches⟩ := by
         simp only [collapseOne, hhaltf, Bool.false_eq_true, ↓reduceIte, hc, ↓reduceDIte, hex_e,
-          cands, T, rem, e, petals, petalNeg, H, batch]
+          cands, T, rem, e, petals, petalNeg, H]
       rw [hcol_eq]
+      refine ⟨collapseOne_preserve_inv hp0 hth_one hinv hhaltf hA₀_act hTA₀ hT_lt hT_V hT_not_blk
+        rfl hT_gt hH_props hbatch_valid fun P hP => (hpetals_prop P hP).2.2.2, fun _ _ => ?_⟩
       have hcard_lt : st.blocked.card < (insert T st.blocked).card := by
-        rw [card_insert_of_notMem hT_not_blk]; omega
-      have hT_nodup : T ∉ st.batches.map CleanBatch.core := by
-        intro hm
-        obtain ⟨b, hb, hbc⟩ := List.mem_map.mp hm
-        exact hT_not_blk (hbc ▸ (hinv.batches_valid b hb).1)
-      have hrem_sub_blk : rem ⊆ st.blocked :=
-        (filter_subset _ _).trans hinv.active_sub_blocked
-      have hbatches_valid_new : ∀ b ∈ batch :: st.batches,
-          b.core ∈ insert T st.blocked ∧ b.removed ⊆ insert T st.blocked ∧
-          (∀ P ∈ b.petals, b.petalNeg P = Function.update st.neg T H (b.core ∪ P)) ∧
-          b.heavy = Function.update st.neg T H b.core ∧
-          b.Valid V p γ τ rPos rNeg thresh := by
-        intro b hb
-        rcases List.mem_cons.mp hb with rfl | hb'
-        · refine ⟨mem_insert_self _ _, hrem_sub_blk.trans (subset_insert _ _),
-            fun P hP => ?_, ?_, hbatch_valid⟩
-          · exact (hupd_eq _ (hrem_sub_blk (hpetals_prop P hP).2.2.2)).symm
-          · simp [batch, H]
-        · have hv := hinv.batches_valid b hb'
-          refine ⟨mem_insert_of_mem hv.1, hv.2.1.trans (subset_insert _ _),
-            fun P hP => ?_, ?_, hv.2.2.2.2⟩
-          · rw [hv.2.2.1 P hP]
-            exact (hupd_eq _ (hv.2.1 (hv.2.2.2.2.petals_props P hP).2.2.2.1)).symm
-          · rw [hv.2.2.2.1, hupd_eq _ hv.1]
-      have hneg_new : ∀ X ∈ insert T st.blocked,
-          (Function.update st.neg T H X).BoundedIn V rNeg ∧
-          IsSpread p (γ * τ⁻¹ ^ (rPos - X.card)) (Function.update st.neg T H X) ∧
-          ∀ B₀ ∈ Function.update st.neg T H X, Disjoint B₀ X := by
-        intro X hX
-        rcases mem_insert.mp hX with rfl | hX'
-        · simpa only [Function.update_self] using ⟨hH_bounded, hH_spread, hH_disj⟩
-        · rw [hupd_eq X hX']; exact hinv.neg_props X hX'
-      have horigin_new : ∀ X ∈ insert T st.blocked,
-          (⟨X, Function.update st.neg T H X⟩ : PairTerm n) ∈ items ∨
-            ∃ b ∈ batch :: st.batches, b.core = X := by
-        intro X hX
-        rcases mem_insert.mp hX with rfl | hX'
-        · exact Or.inr ⟨batch, List.mem_cons_self, rfl⟩
-        · rw [hupd_eq X hX']
-          exact (hinv.origin X hX').imp id fun ⟨b, hb, hbc⟩ => ⟨b, List.mem_cons_of_mem _ hb, hbc⟩
-      have hord_new : ∀ (b : CleanBatch n) (rest : List (CleanBatch n)),
-          (b :: rest).IsSuffix (batch :: st.batches) →
-          ∀ P ∈ b.petals, (⟨b.core ∪ P, b.petalNeg P⟩ : PairTerm n) ∈ items ∨
-            ∃ b' ∈ rest, b'.core = b.core ∪ P := by
-        intro b rest hsuf P hP
-        obtain ⟨l, hl⟩ := hsuf
-        cases l with
-        | nil =>
-          simp only [List.nil_append, List.cons.injEq] at hl
-          rcases hl with ⟨rfl, rfl⟩
-          exact hinv.origin (T ∪ P) (hrem_sub_blk (hpetals_prop P hP).2.2.2)
-        | cons a l' =>
-          simp only [List.cons_append, List.cons.injEq] at hl
-          exact hinv.batches_ordered b rest ⟨l', hl.2⟩ P hP
+        rw [card_insert_of_notMem hT_not_blk]
+        omega
       split_ifs with hT0
-      · rw [← hT0]
-        refine ⟨⟨sdiff_subset.trans (hinv.active_sub_blocked.trans (subset_insert _ _)),
-          fun A hA => hinv.active_nonempty A (mem_sdiff.mp hA).1,
-          fun X hX => by
-            rcases mem_insert.mp hX with rfl | hX'
-            · rw [hT0]; exact ⟨by simp, empty_subset _⟩
-            · exact hinv.blocked_sub X hX',
-          fun X hX A hA hXA => by
-            simp only [mem_sdiff, rem, mem_filter] at hA
-            rcases mem_insert.mp hX with rfl | hX'
-            · exact hA.2 ⟨hA.1, hXA⟩
-            · exact hinv.no_strict_blocked_active X hX' A hA.1 hXA,
-          by simp [hT0],
-          fun hf => by simp at hf,
-          fun S => (extSum_mono_left hp0 sdiff_subset S).trans (hinv.extSum_active_le_one S),
-          hneg_new,
-          List.nodup_cons.mpr ⟨hT_nodup, hinv.batches_nodup⟩,
-          hbatches_valid_new,
-          fun A hA hAne => by
-            rcases mem_insert.mp hA with rfl | hA'
-            · rw [hT0] at hAne; exact absurd hAne (by simp)
-            · rcases hinv.accounted A hA' hAne with hact | ⟨b, hb, hAb⟩
-              · by_cases hm : A ∈ rem
-                · exact Or.inr ⟨batch, List.mem_cons_self, hm⟩
-                · exact Or.inl (mem_sdiff.mpr ⟨hact, hm⟩)
-              · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hAb⟩,
-          horigin_new,
-          hord_new,
-          fun hf => by simp at hf,
-          fun A hA m hm => hinv.card_le_of_mem_active A (mem_sdiff.mp hA).1 m hm⟩,
-          fun _ _ => hcard_lt⟩
-      · refine ⟨⟨insert_subset_insert T (sdiff_subset.trans hinv.active_sub_blocked),
-          fun A hA => by
-            rcases mem_insert.mp hA with rfl | hA'
-            · exact ne_empty_iff_nonempty.mp hT0
-            · exact hinv.active_nonempty A (mem_sdiff.mp hA').1,
-          fun X hX => by
-            rcases mem_insert.mp hX with rfl | hX'
-            · exact ⟨hT_lt.le, hT_V⟩
-            · exact hinv.blocked_sub X hX',
-          fun X hX A hA hXA => by
-            rcases mem_insert.mp hX with rfl | hX'
-            · rcases mem_insert.mp hA with rfl | hA'
-              · exact hXA.ne rfl
-              · simp only [mem_sdiff, rem, mem_filter] at hA'
-                exact hA'.2 ⟨hA'.1, hXA⟩
-            · rcases mem_insert.mp hA with rfl | hA'
-              · exact hinv.no_strict_blocked_active X hX' A₀ hA₀_act (hXA.trans hTA₀)
-              · exact hinv.no_strict_blocked_active X hX' A (mem_sdiff.mp hA').1 hXA,
-          by
-            simp only [Bool.false_eq_true, mem_insert, eq_comm (a := (∅ : Finset (Edge n))), hT0,
-              false_or]
-            exact hinv.halted_iff.symm.trans (by simp [hhaltf]) |>.symm,
-          fun _ S => (extSum_collapse_le hp0 (by linarith [hth_one T.card hT_lt]) S).trans
-            (hinv.extSum_active_le hhaltf S),
-          fun S => (extSum_collapse_le hp0 (by linarith [hth_one T.card hT_lt]) S).trans
-            (hinv.extSum_active_le_one S),
-          hneg_new,
-          List.nodup_cons.mpr ⟨hT_nodup, hinv.batches_nodup⟩,
-          hbatches_valid_new,
-          fun A hA hAne => by
-            rcases mem_insert.mp hA with rfl | hA'
-            · exact Or.inl (mem_insert_self _ _)
-            · rcases hinv.accounted A hA' hAne with hact | ⟨b, hb, hAb⟩
-              · by_cases hm : A ∈ rem
-                · exact Or.inr ⟨batch, List.mem_cons_self, hm⟩
-                · exact Or.inl (mem_insert_of_mem (mem_sdiff.mpr ⟨hact, hm⟩))
-              · exact Or.inr ⟨b, List.mem_cons_of_mem _ hb, hAb⟩,
-          horigin_new,
-          hord_new,
-          fun _ item hitem => by
-            obtain ⟨X, hX, hXi⟩ := hinv.covered hhaltf item hitem
-            exact ⟨X, mem_insert_of_mem hX, hXi⟩,
-          fun A hA m hm => by
-            rcases mem_insert.mp hA with rfl | hA'
-            · exact (card_lt_card hTA₀).le.trans (hinv.card_le_of_mem_active A₀ hA₀_act m hm)
-            · exact hinv.card_le_of_mem_active A (mem_sdiff.mp hA').1 m hm⟩,
-          fun _ _ => hcard_lt⟩
+      · rwa [← hT0]
+      · exact hcard_lt
     · simp only [collapseOne, hhaltf, Bool.false_eq_true, ↓reduceIte, hc, ↓reduceDIte]
       exact ⟨hinv, fun _ hne => False.elim hne⟩
 
@@ -694,6 +760,151 @@ private theorem collapseLoop_correct {V : Finset (Edge n)} {p γ τ : ℝ} {rPos
         exact (card_le_card hsub).trans_eq (card_powerset V)
       exact ih _ hinv' (by omega)
 
+/-- Inserting a fresh (unsubsumed) item preserves `CleanInv ... 1` before collapsing. -/
+private theorem insertOne_fresh_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {pref : List (PairTerm n)} {item : PairTerm n}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hγ0 : 0 ≤ γ) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1)
+    {st : CleanState n} (hinv : CleanInv V p γ τ rPos rNeg thresh pref 0 st)
+    (hhf : st.halted = false) (hsub : ¬∃ T ∈ st.blocked, T ⊆ item.pos)
+    (hi : item.pos.Nonempty ∧ item.pos.card ≤ rPos ∧ item.pos ⊆ V ∧
+      item.neg.BoundedIn V rNeg ∧ IsSpread p γ item.neg ∧ ∀ B₀ ∈ item.neg, Disjoint B₀ item.pos)
+    (hcross : ∀ x ∈ pref, x.pos.card ≤ item.pos.card) :
+    CleanInv V p γ τ rPos rNeg thresh (pref ++ [item]) 1
+      ⟨insert item.pos st.active, insert item.pos st.blocked,
+        Function.update st.neg item.pos item.neg, false, st.batches⟩ := by
+  have hnot_blk : item.pos ∉ st.blocked := fun hm => hsub ⟨item.pos, hm, Subset.rfl⟩
+  have hupd : ∀ X ∈ st.blocked, Function.update st.neg item.pos item.neg X = st.neg X :=
+    fun X hX => Function.update_of_ne (fun h => hnot_blk (by rw [← h]; exact hX)) _ _
+  have hτinv : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
+  have hext1 : ∀ S : Finset (Edge n),
+      extSum p (insert item.pos st.active) S ≤ thresh S.card + 1 := by
+    intro S
+    have hle : extSum p (insert item.pos st.active) S ≤ 1 + extSum p st.active S := by
+      unfold extSum
+      by_cases hSi : S ⊂ item.pos
+      · simp only [filter_insert, hSi, ↓reduceIte]
+        by_cases hm : item.pos ∈ st.active.filter (S ⊂ ·)
+        · rw [insert_eq_of_mem hm]
+          linarith
+        · rw [sum_insert hm]
+          exact add_le_add (pow_le_one₀ hp0 hp1) le_rfl
+      · simp only [filter_insert, hSi, ↓reduceIte]
+        linarith
+    linarith [hinv.extSum_active_le hhf S]
+  refine ⟨insert_subset_insert item.pos hinv.active_sub_blocked,
+    fun A hA => by
+      rcases mem_insert.mp hA with rfl | hA'
+      · exact hi.1
+      · exact hinv.active_nonempty A hA',
+    fun T hT => by
+      rcases mem_insert.mp hT with rfl | hT'
+      · exact ⟨hi.2.1, hi.2.2.1⟩
+      · exact hinv.blocked_sub T hT',
+    fun T hT A hA hTA => by
+      rcases mem_insert.mp hT with rfl | hT'
+      · rcases mem_insert.mp hA with rfl | hA'
+        · exact hTA.ne rfl
+        · have hle := hinv.card_le_of_mem_active A hA' item.pos.card hcross
+          have := card_lt_card hTA
+          omega
+      · rcases mem_insert.mp hA with rfl | hA'
+        · exact hsub ⟨T, hT', hTA.subset⟩
+        · exact hinv.no_strict_blocked_active T hT' A hA' hTA,
+    ?_, fun _ => hext1, hext1, ?_, hinv.batches_nodup, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [Bool.false_eq_true, mem_insert, eq_comm (a := (∅ : Finset (Edge n))),
+      ne_empty_of_mem hi.1.choose_spec, false_or]
+    exact (hinv.halted_iff.symm.trans (by simp [hhf])).symm
+  · intro T hT
+    rcases mem_insert.mp hT with rfl | hT'
+    · refine ⟨by simpa using hi.2.2.2.1, ?_, by simpa using hi.2.2.2.2.2⟩
+      simp only [Function.update_self]
+      exact hi.2.2.2.2.1.mono_gamma (by
+        calc γ = γ * 1 := (mul_one γ).symm
+          _ ≤ γ * τ⁻¹ ^ (rPos - item.pos.card) :=
+              mul_le_mul_of_nonneg_left (one_le_pow₀ hτinv) hγ0)
+    · dsimp only
+      rw [hupd T hT']
+      exact hinv.neg_props T hT'
+  · intro b hb
+    have hv := hinv.batches_valid b hb
+    refine ⟨mem_insert_of_mem hv.1, hv.2.1.trans (subset_insert _ _),
+      fun P hP => by
+        dsimp only
+        rw [hv.2.2.1 P hP]
+        exact (hupd _ (hv.2.1 (hv.2.2.2.2.petals_props P hP).2.2.2.1)).symm,
+      by dsimp only; rw [hv.2.2.2.1, hupd _ hv.1], hv.2.2.2.2⟩
+  · intro A hA hAne
+    rcases mem_insert.mp hA with rfl | hA'
+    · exact Or.inl (mem_insert_self _ _)
+    · exact (hinv.accounted A hA' hAne).imp (fun h => mem_insert_of_mem h) id
+  · intro T hT
+    rcases mem_insert.mp hT with rfl | hT'
+    · left
+      simp
+    · dsimp only
+      rw [hupd T hT']
+      exact (hinv.origin T hT').imp (fun h => List.mem_append_left _ h) id
+  · intro b r hs P hP
+    exact (hinv.batches_ordered b r hs P hP).imp (fun h => List.mem_append_left _ h) id
+  · intro _ x hx
+    rcases List.mem_append.mp hx with hx' | hx'
+    · obtain ⟨T, hT, hTx⟩ := hinv.covered hhf x hx'
+      exact ⟨T, mem_insert_of_mem hT, hTx⟩
+    · rw [List.mem_singleton.mp hx']
+      exact ⟨item.pos, mem_insert_self _ _, Subset.rfl⟩
+  · intro A hA m hm
+    rcases mem_insert.mp hA with rfl | hA'
+    · exact hm item (List.mem_append_right _ (List.mem_singleton_self _))
+    · exact hinv.card_le_of_mem_active A hA' m
+        (fun x hx => hm x (List.mem_append_left _ hx))
+
+/-- One step of `insertOne` preserves `CleanInv ... 0`. -/
+private theorem insertOne_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {pref : List (PairTerm n)} {item : PairTerm n}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hγ0 : 0 ≤ γ) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1) (hrPos : 1 ≤ rPos)
+    (hth_anti : Antitone thresh) (hth_one : ∀ t, t < rPos → 1 ≤ thresh t)
+    (hth_nn : ∀ t, 0 ≤ thresh t)
+    {st : CleanState n} (hinv : CleanInv V p γ τ rPos rNeg thresh pref 0 st)
+    (hi : item.pos.Nonempty ∧ item.pos.card ≤ rPos ∧ item.pos ⊆ V ∧
+      item.neg.BoundedIn V rNeg ∧ IsSpread p γ item.neg ∧ ∀ B₀ ∈ item.neg, Disjoint B₀ item.pos)
+    (hcross : ∀ x ∈ pref, x.pos.card ≤ item.pos.card) :
+    CleanInv V p γ τ rPos rNeg thresh (pref ++ [item]) 0
+      (insertOne p τ rPos thresh (2 ^ V.card + 1) st item) := by
+  unfold insertOne
+  by_cases hh : st.halted = true
+  · simp only [hh, ↓reduceIte]
+    exact ⟨hinv.active_sub_blocked, hinv.active_nonempty, hinv.blocked_sub,
+      hinv.no_strict_blocked_active, hinv.halted_iff, hinv.extSum_active_le,
+      hinv.extSum_active_le_one, hinv.neg_props, hinv.batches_nodup, hinv.batches_valid,
+      hinv.accounted,
+      fun T hT => (hinv.origin T hT).imp (fun h => List.mem_append_left _ h) id,
+      fun b r hs P hP => (hinv.batches_ordered b r hs P hP).imp
+        (fun h => List.mem_append_left _ h) id,
+      fun hf => by simp [hh] at hf,
+      fun A hA m hm => hinv.card_le_of_mem_active A hA m
+        (fun x hx => hm x (List.mem_append_left _ hx))⟩
+  · have hhf : st.halted = false := Bool.eq_false_iff.mpr hh
+    by_cases hsub : ∃ T ∈ st.blocked, T ⊆ item.pos
+    · simp only [hhf, Bool.false_eq_true, ↓reduceIte, hsub]
+      exact ⟨hinv.active_sub_blocked, hinv.active_nonempty, hinv.blocked_sub,
+        hinv.no_strict_blocked_active, hinv.halted_iff, hinv.extSum_active_le,
+        hinv.extSum_active_le_one, hinv.neg_props, hinv.batches_nodup, hinv.batches_valid,
+        hinv.accounted,
+        fun T hT => (hinv.origin T hT).imp (fun h => List.mem_append_left _ h) id,
+        fun b r hs P hP => (hinv.batches_ordered b r hs P hP).imp
+          (fun h => List.mem_append_left _ h) id,
+        fun hf x hx => by
+          rcases List.mem_append.mp hx with hx' | hx'
+          · exact hinv.covered hf x hx'
+          · rw [List.mem_singleton.mp hx']
+            exact hsub,
+        fun A hA m hm => hinv.card_le_of_mem_active A hA m
+          (fun x hx => hm x (List.mem_append_left _ hx))⟩
+    · simp only [hhf, Bool.false_eq_true, ↓reduceIte, hsub]
+      exact collapseLoop_correct hp0 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn _ _
+        (insertOne_fresh_inv hp0 hp1 hγ0 hτ0 hτ1 hinv hhf hsub hi hcross)
+        (Nat.lt_succ_of_le (Nat.sub_le _ _))
+
 /-- Main structural invariant of `greedyClean`. -/
 theorem greedyClean_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     {thresh : ℕ → ℝ} {items : List (PairTerm n)}
@@ -716,138 +927,21 @@ theorem greedyClean_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     intro pref suf
     induction suf generalizing pref with
     | nil =>
-      intro st _ _ _ hinv; simpa using hinv
+      intro st _ _ _ hinv
+      simpa using hinv
     | cons item rest ih =>
       intro st hsuf hcross hpw hinv
-      have hi := hsuf item List.mem_cons_self
-      have hrest : ∀ x ∈ rest, _ := fun x hx => hsuf x (List.mem_cons_of_mem _ hx)
       rw [List.pairwise_cons] at hpw
-      have hstep : CleanInv V p γ τ rPos rNeg thresh (pref ++ [item]) 0
-          (insertOne p τ rPos thresh (2 ^ V.card + 1) st item) := by
-        unfold insertOne
-        by_cases hh : st.halted = true
-        · simp only [hh, ↓reduceIte]
-          exact ⟨hinv.active_sub_blocked, hinv.active_nonempty, hinv.blocked_sub,
-            hinv.no_strict_blocked_active, hinv.halted_iff, hinv.extSum_active_le,
-            hinv.extSum_active_le_one, hinv.neg_props, hinv.batches_nodup, hinv.batches_valid,
-            hinv.accounted,
-            fun T hT => (hinv.origin T hT).imp (fun h => List.mem_append_left _ h) id,
-            fun b r hs P hP => (hinv.batches_ordered b r hs P hP).imp
-              (fun h => List.mem_append_left _ h) id,
-            fun hf => by simp [hh] at hf,
-            fun A hA m hm => hinv.card_le_of_mem_active A hA m
-              (fun x hx => hm x (List.mem_append_left _ hx))⟩
-        · have hhf : st.halted = false := Bool.eq_false_iff.mpr hh
-          by_cases hsub : ∃ T ∈ st.blocked, T ⊆ item.pos
-          · simp only [hhf, Bool.false_eq_true, ↓reduceIte, hsub]
-            exact ⟨hinv.active_sub_blocked, hinv.active_nonempty, hinv.blocked_sub,
-              hinv.no_strict_blocked_active, hinv.halted_iff, hinv.extSum_active_le,
-              hinv.extSum_active_le_one, hinv.neg_props, hinv.batches_nodup, hinv.batches_valid,
-              hinv.accounted,
-              fun T hT => (hinv.origin T hT).imp (fun h => List.mem_append_left _ h) id,
-              fun b r hs P hP => (hinv.batches_ordered b r hs P hP).imp
-                (fun h => List.mem_append_left _ h) id,
-              fun hf x hx => by
-                rcases List.mem_append.mp hx with hx' | hx'
-                · exact hinv.covered hf x hx'
-                · rw [List.mem_singleton.mp hx']; exact hsub,
-              fun A hA m hm => hinv.card_le_of_mem_active A hA m
-                (fun x hx => hm x (List.mem_append_left _ hx))⟩
-          · simp only [hhf, Bool.false_eq_true, ↓reduceIte, hsub]
-            have hnot_blk : item.pos ∉ st.blocked := fun hm => hsub ⟨item.pos, hm, Subset.rfl⟩
-            have hupd : ∀ X ∈ st.blocked, Function.update st.neg item.pos item.neg X = st.neg X :=
-              fun X hX => Function.update_of_ne (fun h => hnot_blk (by rw [← h]; exact hX)) _ _
-            have hτinv : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
-            have hext1 : ∀ S : Finset (Edge n),
-                extSum p (insert item.pos st.active) S ≤ thresh S.card + 1 := by
-              intro S
-              have hle : extSum p (insert item.pos st.active) S ≤ 1 + extSum p st.active S := by
-                unfold extSum
-                by_cases hSi : S ⊂ item.pos
-                · simp only [filter_insert, hSi, ↓reduceIte]
-                  by_cases hm : item.pos ∈ st.active.filter (S ⊂ ·)
-                  · rw [insert_eq_of_mem hm]; linarith
-                  · rw [sum_insert hm]
-                    exact add_le_add (pow_le_one₀ hp0 hp1) le_rfl
-                · simp only [filter_insert, hSi, ↓reduceIte]; linarith
-              linarith [hinv.extSum_active_le hhf S]
-            have hst1 : CleanInv V p γ τ rPos rNeg thresh (pref ++ [item]) 1
-                ⟨insert item.pos st.active, insert item.pos st.blocked,
-                 Function.update st.neg item.pos item.neg, false, st.batches⟩ := by
-              refine ⟨insert_subset_insert item.pos hinv.active_sub_blocked,
-                fun A hA => by
-                  rcases mem_insert.mp hA with rfl | hA'
-                  · exact hi.1
-                  · exact hinv.active_nonempty A hA',
-                fun T hT => by
-                  rcases mem_insert.mp hT with rfl | hT'
-                  · exact ⟨hi.2.1, hi.2.2.1⟩
-                  · exact hinv.blocked_sub T hT',
-                fun T hT A hA hTA => by
-                  rcases mem_insert.mp hT with rfl | hT'
-                  · rcases mem_insert.mp hA with rfl | hA'
-                    · exact hTA.ne rfl
-                    · have hle : A.card ≤ item.pos.card := hinv.card_le_of_mem_active A hA'
-                        item.pos.card fun x hx => hcross x hx item List.mem_cons_self
-                      have hlt := card_lt_card hTA
-                      omega
-                  · rcases mem_insert.mp hA with rfl | hA'
-                    · exact hsub ⟨T, hT', hTA.subset⟩
-                    · exact hinv.no_strict_blocked_active T hT' A hA' hTA,
-                ?_, fun _ => hext1, hext1, ?_, hinv.batches_nodup, ?_, ?_, ?_, ?_, ?_, ?_⟩
-              · simp only [Bool.false_eq_true, mem_insert,
-                  eq_comm (a := (∅ : Finset (Edge n))),
-                  ne_empty_of_mem hi.1.choose_spec, false_or]
-                exact (hinv.halted_iff.symm.trans (by simp [hhf])).symm
-              · intro T hT
-                rcases mem_insert.mp hT with rfl | hT'
-                · refine ⟨by simpa using hi.2.2.2.1, ?_, by simpa using hi.2.2.2.2.2⟩
-                  simp only [Function.update_self]
-                  exact hi.2.2.2.2.1.mono_gamma (by
-                    calc γ = γ * 1 := (mul_one γ).symm
-                      _ ≤ γ * τ⁻¹ ^ (rPos - item.pos.card) :=
-                          mul_le_mul_of_nonneg_left (one_le_pow₀ hτinv) hγ0)
-                · dsimp only; rw [hupd T hT']; exact hinv.neg_props T hT'
-              · intro b hb
-                have hv := hinv.batches_valid b hb
-                refine ⟨mem_insert_of_mem hv.1, hv.2.1.trans (subset_insert _ _),
-                  fun P hP => by
-                    dsimp only
-                    rw [hv.2.2.1 P hP]
-                    exact (hupd _ (hv.2.1 (hv.2.2.2.2.petals_props P hP).2.2.2.1)).symm,
-                  by dsimp only; rw [hv.2.2.2.1, hupd _ hv.1], hv.2.2.2.2⟩
-              · intro A hA hAne
-                rcases mem_insert.mp hA with rfl | hA'
-                · exact Or.inl (mem_insert_self _ _)
-                · exact (hinv.accounted A hA' hAne).imp (fun h => mem_insert_of_mem h) id
-              · intro T hT
-                rcases mem_insert.mp hT with rfl | hT'
-                · left; simp
-                · dsimp only
-                  rw [hupd T hT']
-                  exact (hinv.origin T hT').imp (fun h => List.mem_append_left _ h) id
-              · intro b r hs P hP
-                exact (hinv.batches_ordered b r hs P hP).imp
-                  (fun h => List.mem_append_left _ h) id
-              · intro _ x hx
-                rcases List.mem_append.mp hx with hx' | hx'
-                · obtain ⟨T, hT, hTx⟩ := hinv.covered hhf x hx'
-                  exact ⟨T, mem_insert_of_mem hT, hTx⟩
-                · rw [List.mem_singleton.mp hx']
-                  exact ⟨item.pos, mem_insert_self _ _, Subset.rfl⟩
-              · intro A hA m hm
-                rcases mem_insert.mp hA with rfl | hA'
-                · exact hm item (List.mem_append_right _ (List.mem_singleton_self _))
-                · exact hinv.card_le_of_mem_active A hA' m
-                    (fun x hx => hm x (List.mem_append_left _ hx))
-            exact collapseLoop_correct hp0 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn _ _ hst1
-              (Nat.lt_succ_of_le (Nat.sub_le _ _))
+      have hstep := insertOne_inv hp0 hp1 hγ0 hτ0 hτ1 hrPos hth_anti hth_one hth_nn hinv
+        (hsuf item List.mem_cons_self) fun x hx => hcross x hx item List.mem_cons_self
       have hcross' : ∀ x ∈ pref ++ [item], ∀ y ∈ rest, x.pos.card ≤ y.pos.card := by
         intro x hx y hy
         rcases List.mem_append.mp hx with hx' | hx'
         · exact hcross x hx' y (List.mem_cons_of_mem _ hy)
-        · rw [List.mem_singleton.mp hx']; exact hpw.1 y hy
-      have := ih (pref ++ [item]) _ hrest hcross' hpw.2 hstep
+        · rw [List.mem_singleton.mp hx']
+          exact hpw.1 y hy
+      have := ih (pref ++ [item]) _ (fun x hx => hsuf x (List.mem_cons_of_mem _ hx))
+        hcross' hpw.2 hstep
       simpa only [List.foldl_cons, List.append_assoc, List.singleton_append] using this
   have hemp : CleanInv V p γ τ rPos rNeg thresh [] 0 CleanState.empty := by
     refine ⟨Subset.rfl, by simp [CleanState.empty], by simp [CleanState.empty],
@@ -869,7 +963,8 @@ theorem greedyClean_inv {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
       (le := fun a b : PairTerm n => decide (a.pos.card ≤ b.pos.card))
       (fun a b c h1 h2 => decide_eq_true ((of_decide_eq_true h1).trans (of_decide_eq_true h2)))
       (fun a b => by
-        simp only [Bool.or_eq_true, decide_eq_true_eq]; omega)
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        omega)
     exact h.imp fun {a b} hab => of_decide_eq_true hab
   have hsorted := hgen [] (sortByCard items) CleanState.empty
     (fun item h => hitems item ((hmem_iff item).mp h)) (by simp) hpw hemp
@@ -911,6 +1006,279 @@ private theorem sum_geom_pow_le {K : ℝ} (hK : 2 ≤ K) (t : ℕ) :
         _ ≤ K * K ^ t + K ^ (t + 1) := by nlinarith
         _ = 2 * K ^ (t + 1) := by rw [pow_succ']; ring
 
+/-- Distinct batch cores imply `CleanBatch.core` is injective on `st.batches.toFinset`. -/
+private theorem batches_injOn_core [DecidableEq (CleanBatch n)]
+    {l : List (CleanBatch n)} (hl : (l.map CleanBatch.core).Nodup) :
+    Set.InjOn CleanBatch.core (l.toFinset : Set (CleanBatch n)) := by
+  have hmap : ∀ {l : List (CleanBatch n)}, (l.map CleanBatch.core).Nodup →
+      ∀ {a b}, a ∈ l → b ∈ l → a.core = b.core → a = b := by
+    intro l hl
+    induction l with
+    | nil =>
+      intro _ _ ha
+      cases ha
+    | cons x xs ih =>
+      simp only [List.map_cons, List.nodup_cons, List.mem_map] at hl
+      intro a b ha hb heq
+      rcases List.mem_cons.mp ha with rfl | ha' <;>
+        rcases List.mem_cons.mp hb with rfl | hb'
+      · rfl
+      · exact absurd ⟨b, hb', heq.symm⟩ hl.1
+      · exact absurd ⟨a, ha', heq⟩ hl.1
+      · exact ih hl.2 ha' hb' heq
+  intro b₁ hb₁ b₂ hb₂ heq
+  exact hmap hl (List.mem_toFinset.mp hb₁) (List.mem_toFinset.mp hb₂) heq
+
+/-- Per-batch extension bound for a batch whose core is not contained in `S`. -/
+private theorem batch_removed_extSum_nsub_le {V : Finset (Edge n)} {p γ τ M : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {b : CleanBatch n} (hp0 : 0 ≤ p)
+    (hthM : ∀ u : ℕ, thresh u + 1 ≤ M) (hv : b.Valid V p γ τ rPos rNeg thresh)
+    (S : Finset (Edge n)) :
+    extSum p b.removed S ≤ p ^ (b.core \ S).card * (1 + M) := by
+  set US := S ∪ b.core
+  have hUS_le : extSum p b.removed US ≤ M := by
+    by_cases heq : b.core = US
+    · rw [← heq]
+      exact hv.extSum_removed_core_le.trans (hthM _)
+    · have hcard_gt : b.core.card < US.card :=
+        card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨subset_union_right, heq⟩)
+      exact (hv.extSum_removed_gt_le US hcard_gt).trans (by linarith [hthM US.card])
+  have hflt : b.removed.filter (S ⊂ ·) ⊆ b.removed.filter (US ⊆ ·) := by
+    intro A hA
+    simp only [mem_filter] at hA ⊢
+    exact ⟨hA.1, union_subset hA.2.subset (hv.removed_props A hA.1).1.subset⟩
+  refine (sum_le_sum_of_subset_of_nonneg hflt fun _ _ _ => pow_nonneg hp0 _).trans ?_
+  rw [← sum_filter_add_sum_filter_not (b.removed.filter (US ⊆ ·)) (· = US)]
+  have heq_t : ∑ A ∈ (b.removed.filter (US ⊆ ·)).filter (· = US), p ^ (A \ S).card ≤
+      p ^ (b.core \ S).card := by
+    by_cases hm : US ∈ b.removed.filter (US ⊆ ·)
+    · have : (b.removed.filter (US ⊆ ·)).filter (· = US) = {US} := by
+        ext A
+        simp only [mem_filter, mem_singleton]
+        exact ⟨fun h => h.2, by rintro rfl; exact ⟨mem_filter.mp hm, rfl⟩⟩
+      rw [this, sum_singleton]
+      have : US \ S = b.core \ S := by
+        ext x
+        simp only [US, mem_sdiff, mem_union]
+        tauto
+      rw [this]
+    · have : (b.removed.filter (US ⊆ ·)).filter (· = US) = ∅ := by
+        rw [filter_eq_empty_iff]
+        rintro A hA rfl
+        exact hm hA
+      rw [this, sum_empty]
+      exact pow_nonneg hp0 _
+  have hne_t : ∑ A ∈ (b.removed.filter (US ⊆ ·)).filter (· ≠ US), p ^ (A \ S).card ≤
+      p ^ (b.core \ S).card * M := by
+    have hcongr : ∀ A ∈ (b.removed.filter (US ⊆ ·)).filter (· ≠ US),
+        p ^ (A \ S).card = p ^ (b.core \ S).card * p ^ (A \ US).card := by
+      intro A hA
+      have hUSA : US ⊆ A := (mem_filter.mp (mem_filter.mp hA).1).2
+      have hsp : A \ S = (b.core \ S) ∪ (A \ US) := by
+        ext x
+        simp only [mem_sdiff, mem_union, US]
+        have := fun (h : x ∈ b.core) => hUSA (mem_union_right S h)
+        tauto
+      have hd : Disjoint (b.core \ S) (A \ US) := by
+        rw [disjoint_left]
+        intro x h1 h2
+        simp only [mem_sdiff, mem_union, US] at h1 h2
+        exact h2.2 (Or.inr h1.1)
+      rw [hsp, card_union_of_disjoint hd, pow_add]
+    rw [sum_congr rfl hcongr, ← mul_sum]
+    refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+    have hsub : (b.removed.filter (US ⊆ ·)).filter (· ≠ US) ⊆ b.removed.filter (US ⊂ ·) := by
+      intro A hA
+      simp only [mem_filter] at hA ⊢
+      exact ⟨hA.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hA.1.2, hA.2.symm⟩⟩
+    exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans hUS_le
+  linarith
+
+/-- Contribution of batches with `b.core.card < t` and `b.core ⊆ S` to level-`t` extensions. -/
+private theorem blocked_sub_batches_extSum_le [DecidableEq (CleanBatch n)]
+    {V : Finset (Edge n)} {p γ τ M : ℝ}
+    {rPos rNeg t : ℕ} {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
+    (hM0 : 0 ≤ M) (hthM : ∀ u : ℕ, thresh u + 1 ≤ M)
+    (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st)
+    {S : Finset (Edge n)} (hSr : S.card ≤ rPos) :
+    ∑ b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter (fun b => b.core ⊆ S),
+      extSum p b.removed S ≤ (2 : ℝ) ^ rPos * M := by
+  have hinj_core := batches_injOn_core hinv.batches_nodup
+  calc _ ≤ ∑ _b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+            (fun b => b.core ⊆ S), M := by
+          refine sum_le_sum fun b hb => ?_
+          simp only [mem_filter, List.mem_toFinset] at hb
+          have hv := (hinv.batches_valid b hb.1.1).2.2.2.2
+          by_cases heq : b.core = S
+          · rw [← heq]
+            exact hv.extSum_removed_core_le.trans (hthM _)
+          · have hss : b.core ⊂ S := Finset.ssubset_iff_subset_ne.mpr ⟨hb.2, heq⟩
+            have := hv.extSum_removed_gt_le S (card_lt_card hss)
+            linarith [hthM S.card]
+    _ ≤ (2 : ℝ) ^ rPos * M := by
+          rw [sum_const, nsmul_eq_mul]
+          refine mul_le_mul_of_nonneg_right ?_ hM0
+          have hci := card_image_of_injOn
+            (s := (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+              (fun b => b.core ⊆ S))
+            (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)
+          have hsub : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+              (fun b => b.core ⊆ S)).image CleanBatch.core ⊆ S.powerset := by
+            intro C hC
+            obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
+            exact mem_powerset.mpr (mem_filter.mp hb).2
+          have hcard : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+              (fun b => b.core ⊆ S)).card ≤ 2 ^ rPos := by
+            rw [← hci]
+            exact ((card_le_card hsub).trans_eq (card_powerset S)).trans
+              (Nat.pow_le_pow_right (by norm_num) hSr)
+          exact_mod_cast hcard
+
+/-- Contribution of batches with `b.core.card < t` and `¬b.core ⊆ S` to level-`t` extensions,
+given the inductive level bound for all `u < t`. -/
+private theorem blocked_nsub_batches_extSum_le [DecidableEq (CleanBatch n)]
+    {V : Finset (Edge n)} {p γ τ M K : ℝ}
+    {rPos rNeg t : ℕ} {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
+    (hp0 : 0 ≤ p) (hM0 : 0 ≤ M) (hK0 : 0 ≤ K) (hthM : ∀ u : ℕ, thresh u + 1 ≤ M)
+    (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st)
+    {S : Finset (Edge n)} (hSr : S.card ≤ rPos)
+    (ih : ∀ u < t, ∀ U₀ : Finset (Edge n), U₀.card < u →
+      extSum p (st.blocked.filter fun A => A.card = u) U₀ ≤ K ^ u) :
+    ∑ b ∈ (st.batches.toFinset.filter (fun b => b.core.card < t)).filter (fun b => ¬b.core ⊆ S),
+      extSum p b.removed S ≤ (1 + M) * (2 : ℝ) ^ rPos * ∑ u ∈ range t, K ^ u := by
+  have hinj_core := batches_injOn_core hinv.batches_nodup
+  refine (sum_le_sum fun b hb => batch_removed_extSum_nsub_le hp0 hthM
+    (hinv.batches_valid b (List.mem_toFinset.mp (mem_filter.mp (mem_filter.mp hb).1).1)).2.2.2.2
+    S).trans ?_
+  rw [← sum_mul, mul_comm _ (1 + M), mul_assoc]
+  refine mul_le_mul_of_nonneg_left ?_ (by linarith)
+  have hci := (sum_image (s := (st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+      (fun b => ¬b.core ⊆ S))
+    (f := fun C : Finset (Edge n) => p ^ (C \ S).card)
+    (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)).symm
+  rw [hci]
+  have hsub_blk : ((st.batches.toFinset.filter (fun b => b.core.card < t)).filter
+      (fun b => ¬b.core ⊆ S)).image CleanBatch.core ⊆
+      (st.blocked.filter (fun C => C.card < t)).filter (fun C => ¬C ⊆ S) := by
+    intro C hC
+    obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
+    simp only [mem_filter, List.mem_toFinset] at hb ⊢
+    exact ⟨⟨(hinv.batches_valid b hb.1.1).1, hb.1.2⟩, hb.2⟩
+  refine (sum_le_sum_of_subset_of_nonneg hsub_blk fun _ _ _ => pow_nonneg hp0 _).trans ?_
+  rw [← sum_fiberwise_of_maps_to (g := Finset.card) (t := range t)
+    (fun C hC => mem_range.mpr (mem_filter.mp (mem_filter.mp hC).1).2), mul_sum]
+  refine sum_le_sum fun u hu => ?_
+  have hut : u < t := mem_range.mp hu
+  rw [← sum_fiberwise_of_maps_to (g := fun C => C ∩ S) (t := S.powerset)
+    (fun C _ => mem_powerset.mpr inter_subset_right)]
+  calc _ ≤ ∑ _U₀ ∈ S.powerset, K ^ u := by
+          refine sum_le_sum fun U₀ _ => ?_
+          by_cases hU₀ : U₀.card < u
+          · have hsub : (((st.blocked.filter (fun C => C.card < t)).filter
+                (fun C => ¬C ⊆ S)).filter (fun C => C.card = u)).filter (fun C => C ∩ S = U₀) ⊆
+                (st.blocked.filter (fun C => C.card = u)).filter (U₀ ⊂ ·) := by
+              intro C hC
+              simp only [mem_filter] at hC ⊢
+              refine ⟨⟨hC.1.1.1.1, hC.1.2⟩, Finset.ssubset_iff_subset_ne.mpr
+                ⟨hC.2 ▸ inter_subset_left, ?_⟩⟩
+              intro heq
+              exact hC.1.1.2 (heq ▸ (hC.2 ▸ inter_subset_right))
+            have hcongr : ∀ C ∈ (((st.blocked.filter (fun C => C.card < t)).filter
+                (fun C => ¬C ⊆ S)).filter (fun C => C.card = u)).filter (fun C => C ∩ S = U₀),
+                p ^ (C \ S).card = p ^ (C \ U₀).card := fun C hC => by
+              rw [← (mem_filter.mp hC).2, sdiff_inter_self_left]
+            rw [sum_congr rfl hcongr]
+            exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
+              (ih u hut U₀ hU₀)
+          · rw [filter_eq_empty_iff.mpr]
+            · simp only [sum_empty]
+              exact pow_nonneg hK0 u
+            · intro C hC heq
+              simp only [mem_filter] at hC
+              have hss : U₀ ⊂ C := Finset.ssubset_iff_subset_ne.mpr
+                ⟨heq ▸ inter_subset_left, fun h => hC.1.2 (h ▸ (heq ▸ inter_subset_right))⟩
+              have := card_lt_card hss
+              omega
+    _ ≤ (2 : ℝ) ^ rPos * K ^ u := by
+          rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+          exact mul_le_mul_of_nonneg_right
+            (pow_le_pow_right₀ (by norm_num) hSr) (pow_nonneg hK0 u)
+
+/-- Level-`t` extension-spread bound for `st.blocked`. -/
+private theorem blocked_filter_level_le {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
+    {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
+    (hp0 : 0 ≤ p) (hrPos : 1 ≤ rPos) (hth_anti : Antitone thresh)
+    (hth_one : ∀ t, t < rPos → 1 ≤ thresh t)
+    (hinv : CleanInv V p γ τ rPos rNeg thresh items 0 st) :
+    ∀ t : ℕ, t ≤ rPos → ∀ S : Finset (Edge n), S.card < t →
+      extSum p (st.blocked.filter fun A => A.card = t) S ≤
+        ((2 : ℝ) ^ (rPos + 3) * (thresh 0 + 1)) ^ t := by
+  classical
+  set M : ℝ := thresh 0 + 1
+  have hM2 : 2 ≤ M := by linarith [hth_one 0 hrPos]
+  set K : ℝ := (2 : ℝ) ^ (rPos + 3) * M
+  have hK2 : 2 ≤ K := by
+    have : (1 : ℝ) ≤ (2 : ℝ) ^ (rPos + 3) := one_le_pow₀ (by norm_num)
+    nlinarith
+  have hthM : ∀ u : ℕ, thresh u + 1 ≤ M := fun u => by
+    have := hth_anti (Nat.zero_le u)
+    linarith
+  intro t
+  induction t using Nat.strong_induction_on with
+  | ind t ih =>
+    intro htr S hSt
+    have hSr : S.card ≤ rPos := by omega
+    set remBatches := st.batches.toFinset
+    have hcov' : (st.blocked.filter fun A => A.card = t).filter (S ⊂ ·) ⊆
+        (st.active ∪
+          (remBatches.filter (fun b => b.core.card < t)).biUnion CleanBatch.removed).filter
+          (S ⊂ ·) := by
+      intro A hA
+      simp only [mem_filter] at hA
+      refine mem_filter.mpr ⟨?_, hA.2⟩
+      have hAne : A.Nonempty := card_pos.mp (by omega)
+      rcases hinv.accounted A hA.1.1 hAne with hact | ⟨b, hb, hAb⟩
+      · exact mem_union_left _ hact
+      · have hlt := card_lt_card ((hinv.batches_valid b hb).2.2.2.2.removed_props A hAb).1
+        exact mem_union_right _ (mem_biUnion.mpr
+          ⟨b, mem_filter.mpr ⟨List.mem_toFinset.mpr hb, by omega⟩, hAb⟩)
+    have hsum1 : extSum p (st.blocked.filter fun A => A.card = t) S ≤
+        extSum p st.active S +
+          ∑ b ∈ remBatches.filter (fun b => b.core.card < t), extSum p b.removed S :=
+      (sum_le_sum_of_subset_of_nonneg hcov' fun _ _ _ => pow_nonneg hp0 _).trans
+        ((extSum_union_le hp0 _ _ S).trans (add_le_add le_rfl (extSum_biUnion_le hp0 _ _ S)))
+    rw [← sum_filter_add_sum_filter_not (remBatches.filter (fun b => b.core.card < t))
+      (fun b => b.core ⊆ S)] at hsum1
+    have hact_le : extSum p st.active S ≤ M := (hinv.extSum_active_le_one S).trans (hthM S.card)
+    have hsub_part := blocked_sub_batches_extSum_le (t := t) (by linarith) hthM hinv hSr
+    have hnsub_part := blocked_nsub_batches_extSum_le (K := K) (t := t) hp0 (by linarith)
+      (by linarith) hthM hinv hSr fun u hu => ih u hu (by omega)
+    have hgeom := sum_geom_pow_le hK2 t
+    have hKt : K ^ t = K * K ^ (t - 1) := by
+      cases t with
+      | zero => omega
+      | succ t' => simp [pow_succ']
+    have hKtm : (1 : ℝ) ≤ K ^ (t - 1) := one_le_pow₀ (by linarith)
+    have h2r : (1 : ℝ) ≤ (2 : ℝ) ^ rPos := one_le_pow₀ (by norm_num)
+    have hKdef : K = 8 * (2 : ℝ) ^ rPos * M := by
+      dsimp only [K]
+      rw [pow_add, show (2 : ℝ) ^ 3 = 8 by norm_num]
+      ring
+    have hpart1 : M + (2 : ℝ) ^ rPos * M ≤ 2 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by nlinarith
+    have hpart2 : (1 + M) * (2 : ℝ) ^ rPos * ∑ u ∈ range t, K ^ u ≤
+        4 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by
+      calc _ ≤ (1 + M) * (2 : ℝ) ^ rPos * (2 * K ^ (t - 1)) :=
+            mul_le_mul_of_nonneg_left hgeom (by positivity)
+        _ ≤ (2 * M) * (2 : ℝ) ^ rPos * (2 * K ^ (t - 1)) := by
+            nlinarith [pow_nonneg (show 0 ≤ K by linarith) (t - 1)]
+        _ = 4 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by ring
+    have hsum_le : extSum p (st.blocked.filter fun A => A.card = t) S ≤
+        6 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by linarith
+    refine hsum_le.trans ?_
+    have hKt' : K ^ t = 8 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by rw [hKt, ← hKdef]
+    have : (0 : ℝ) ≤ (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by positivity
+    linarith
+
 /-- `blocked.erase ∅` is `(p, cleanSpreadBound rPos (thresh 0 + 1))`-spread. -/
 theorem greedyClean_isSpread {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : ℕ}
     {thresh : ℕ → ℝ} {items : List (PairTerm n)} {st : CleanState n}
@@ -920,259 +1288,12 @@ theorem greedyClean_isSpread {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : 
     IsSpread p (cleanSpreadBound rPos (thresh 0 + 1)) (st.blocked.erase ∅) := by
   classical
   set M : ℝ := thresh 0 + 1
-  have hM2 : 2 ≤ M := by linarith [hth_one 0 hrPos]
   set K : ℝ := (2 : ℝ) ^ (rPos + 3) * M
-  have hK2 : 2 ≤ K := by
+  have hK1 : 1 ≤ K := by
     have : (1 : ℝ) ≤ (2 : ℝ) ^ (rPos + 3) := one_le_pow₀ (by norm_num)
+    have : 2 ≤ M := by linarith [hth_one 0 hrPos]
     nlinarith
-  have hthM : ∀ u : ℕ, thresh u + 1 ≤ M := fun u => by
-    have := hth_anti (Nat.zero_le u); linarith
-  have hlevel : ∀ t : ℕ, t ≤ rPos → ∀ S : Finset (Edge n), S.card < t →
-      extSum p (st.blocked.filter fun A => A.card = t) S ≤ K ^ t := by
-    intro t
-    induction t using Nat.strong_induction_on with
-    | ind t ih =>
-      intro htr S hSt
-      have htpos : 1 ≤ t := by omega
-      have hSr : S.card ≤ rPos := by omega
-      set Bt := (st.blocked.filter fun A => A.card = t).filter (S ⊂ ·)
-      set remBatches := st.batches.toFinset
-      have hcov : Bt ⊆ st.active.filter (S ⊂ ·) ∪
-          remBatches.biUnion (fun b => b.removed.filter (S ⊂ ·)) := by
-        intro A hA
-        simp only [Bt, mem_filter] at hA
-        have hAne : A.Nonempty := card_pos.mp (by omega)
-        rcases hinv.accounted A hA.1.1 hAne with hact | ⟨b, hb, hAb⟩
-        · exact mem_union_left _ (mem_filter.mpr ⟨hact, hA.2⟩)
-        · exact mem_union_right _ (mem_biUnion.mpr
-            ⟨b, List.mem_toFinset.mpr hb, mem_filter.mpr ⟨hAb, hA.2⟩⟩)
-      have hsum1 : extSum p (st.blocked.filter fun A => A.card = t) S ≤
-          extSum p st.active S +
-            ∑ b ∈ remBatches.filter (fun b => b.core.card < t),
-              extSum p b.removed S := by
-        -- Keep only batches touching `Bt` (those have `b.core.card < t`)
-        have hcov' : Bt ⊆ st.active.filter (S ⊂ ·) ∪
-            (remBatches.filter (fun b => b.core.card < t)).biUnion
-              (fun b => b.removed.filter (S ⊂ ·)) := by
-          intro A hA
-          simp only [Bt, mem_filter] at hA
-          have hAne : A.Nonempty := card_pos.mp (by omega)
-          rcases hinv.accounted A hA.1.1 hAne with hact | ⟨b, hb, hAb⟩
-          · exact mem_union_left _ (mem_filter.mpr ⟨hact, hA.2⟩)
-          · have hlt := card_lt_card
-              ((hinv.batches_valid b hb).2.2.2.2.removed_props A hAb).1
-            exact mem_union_right _ (mem_biUnion.mpr
-              ⟨b, mem_filter.mpr ⟨List.mem_toFinset.mpr hb, by omega⟩,
-                mem_filter.mpr ⟨hAb, hA.2⟩⟩)
-        refine (sum_le_sum_of_subset_of_nonneg hcov' fun _ _ _ => pow_nonneg hp0 _).trans ?_
-        refine (sum_union_le_add fun _ => pow_nonneg hp0 _).trans ?_
-        exact add_le_add le_rfl (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _)
-      have hact_le : extSum p st.active S ≤ M :=
-        (hinv.extSum_active_le_one S).trans (hthM S.card)
-      -- Split batches into `b.core ⊆ S` and `¬b.core ⊆ S`
-      have hsplit : ∑ b ∈ remBatches.filter (fun b => b.core.card < t), extSum p b.removed S =
-          (∑ b ∈ (remBatches.filter (fun b => b.core.card < t)).filter (fun b => b.core ⊆ S),
-            extSum p b.removed S) +
-          (∑ b ∈ (remBatches.filter (fun b => b.core.card < t)).filter (fun b => ¬b.core ⊆ S),
-            extSum p b.removed S) := by
-        rw [sum_filter_add_sum_filter_not]
-      have hinj_core : Set.InjOn CleanBatch.core (remBatches : Set (CleanBatch n)) := by
-        have hmap_inj : ∀ {l : List (CleanBatch n)}, (l.map CleanBatch.core).Nodup →
-            ∀ {a b}, a ∈ l → b ∈ l → a.core = b.core → a = b := by
-          intro l hl
-          induction l with
-          | nil => intro _ _ ha; cases ha
-          | cons x xs ih =>
-            simp only [List.map_cons, List.nodup_cons, List.mem_map] at hl
-            intro a b ha hb heq
-            rcases List.mem_cons.mp ha with rfl | ha' <;>
-              rcases List.mem_cons.mp hb with rfl | hb'
-            · rfl
-            · exact absurd ⟨b, hb', heq.symm⟩ hl.1
-            · exact absurd ⟨a, ha', heq⟩ hl.1
-            · exact ih hl.2 ha' hb' heq
-        intro b₁ hb₁ b₂ hb₂ heq
-        exact hmap_inj hinv.batches_nodup (List.mem_toFinset.mp hb₁) (List.mem_toFinset.mp hb₂) heq
-      have hsub_part : ∑ b ∈ (remBatches.filter (fun b => b.core.card < t)).filter
-          (fun b => b.core ⊆ S), extSum p b.removed S ≤ (2 : ℝ) ^ rPos * M := by
-        calc _ ≤ ∑ _b ∈ (remBatches.filter (fun b => b.core.card < t)).filter
-                  (fun b => b.core ⊆ S), M := by
-                refine sum_le_sum fun b hb => ?_
-                simp only [mem_filter, remBatches, List.mem_toFinset] at hb
-                have hv := (hinv.batches_valid b hb.1.1).2.2.2.2
-                by_cases heq : b.core = S
-                · rw [← heq]; exact hv.extSum_removed_core_le.trans (hthM _)
-                · have hss : b.core ⊂ S := Finset.ssubset_iff_subset_ne.mpr ⟨hb.2, heq⟩
-                  have := hv.extSum_removed_gt_le S (card_lt_card hss)
-                  linarith [hthM S.card]
-          _ ≤ (2 : ℝ) ^ rPos * M := by
-                rw [sum_const, nsmul_eq_mul]
-                refine mul_le_mul_of_nonneg_right ?_ (by linarith)
-                have hcard : ((remBatches.filter (fun b => b.core.card < t)).filter
-                    (fun b => b.core ⊆ S)).card ≤ 2 ^ rPos := by
-                  have hci := card_image_of_injOn
-                    (s := (remBatches.filter (fun b => b.core.card < t)).filter
-                      (fun b => b.core ⊆ S))
-                    (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)
-                  rw [← hci]
-                  have hsub : ((remBatches.filter (fun b => b.core.card < t)).filter
-                      (fun b => b.core ⊆ S)).image CleanBatch.core ⊆ S.powerset := by
-                    intro C hC
-                    obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
-                    exact mem_powerset.mpr (mem_filter.mp hb).2
-                  exact ((card_le_card hsub).trans_eq (card_powerset S)).trans
-                    (Nat.pow_le_pow_right (by norm_num) hSr)
-                exact_mod_cast hcard
-      have hnsub_part : ∑ b ∈ (remBatches.filter (fun b => b.core.card < t)).filter
-          (fun b => ¬b.core ⊆ S), extSum p b.removed S ≤
-          (1 + M) * (2 : ℝ) ^ rPos * ∑ u ∈ range t, K ^ u := by
-        have hbatch_le : ∀ b ∈ (remBatches.filter (fun b => b.core.card < t)).filter
-            (fun b => ¬b.core ⊆ S),
-            extSum p b.removed S ≤ p ^ (b.core \ S).card * (1 + M) := by
-          intro b hb
-          simp only [mem_filter, remBatches, List.mem_toFinset] at hb
-          have hv := (hinv.batches_valid b hb.1.1).2.2.2.2
-          set US := S ∪ b.core
-          have hUS_le : extSum p b.removed US ≤ M := by
-            by_cases heq : b.core = US
-            · rw [← heq]; exact hv.extSum_removed_core_le.trans (hthM _)
-            · have hcard_gt : b.core.card < US.card :=
-                card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨subset_union_right, heq⟩)
-              exact (hv.extSum_removed_gt_le US hcard_gt).trans (by linarith [hthM US.card])
-          have hflt : b.removed.filter (S ⊂ ·) ⊆ b.removed.filter (US ⊆ ·) := by
-            intro A hA
-            simp only [mem_filter] at hA ⊢
-            exact ⟨hA.1, union_subset hA.2.subset (hv.removed_props A hA.1).1.subset⟩
-          refine (sum_le_sum_of_subset_of_nonneg hflt fun _ _ _ => pow_nonneg hp0 _).trans ?_
-          rw [← sum_filter_add_sum_filter_not (b.removed.filter (US ⊆ ·)) (· = US)]
-          have heq_t : ∑ A ∈ (b.removed.filter (US ⊆ ·)).filter (· = US), p ^ (A \ S).card ≤
-              p ^ (b.core \ S).card := by
-            by_cases hm : US ∈ b.removed.filter (US ⊆ ·)
-            · have : (b.removed.filter (US ⊆ ·)).filter (· = US) = {US} := by
-                ext A
-                simp only [mem_filter, mem_singleton]
-                exact ⟨fun h => h.2, by rintro rfl; exact ⟨mem_filter.mp hm, rfl⟩⟩
-              rw [this, sum_singleton]
-              have : US \ S = b.core \ S := by
-                ext x; simp only [US, mem_sdiff, mem_union]; tauto
-              rw [this]
-            · have : (b.removed.filter (US ⊆ ·)).filter (· = US) = ∅ := by
-                rw [filter_eq_empty_iff]; rintro A hA rfl; exact hm hA
-              rw [this, sum_empty]; exact pow_nonneg hp0 _
-          have hne_t : ∑ A ∈ (b.removed.filter (US ⊆ ·)).filter (· ≠ US), p ^ (A \ S).card ≤
-              p ^ (b.core \ S).card * M := by
-            have hcongr : ∀ A ∈ (b.removed.filter (US ⊆ ·)).filter (· ≠ US),
-                p ^ (A \ S).card = p ^ (b.core \ S).card * p ^ (A \ US).card := by
-              intro A hA
-              have hUSA : US ⊆ A := (mem_filter.mp (mem_filter.mp hA).1).2
-              have hsp : A \ S = (b.core \ S) ∪ (A \ US) := by
-                ext x; simp only [mem_sdiff, mem_union, US]
-                have := fun (h : x ∈ b.core) => hUSA (mem_union_right S h); tauto
-              have hd : Disjoint (b.core \ S) (A \ US) := by
-                rw [disjoint_left]; intro x h1 h2
-                simp only [mem_sdiff, mem_union, US] at h1 h2
-                exact h2.2 (Or.inr h1.1)
-              rw [hsp, card_union_of_disjoint hd, pow_add]
-            rw [sum_congr rfl hcongr, ← mul_sum]
-            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-            have hsub :
-                (b.removed.filter (US ⊆ ·)).filter (· ≠ US) ⊆ b.removed.filter (US ⊂ ·) := by
-              intro A hA
-              simp only [mem_filter] at hA ⊢
-              exact ⟨hA.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hA.1.2, hA.2.symm⟩⟩
-            exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans hUS_le
-          linarith
-        refine (sum_le_sum hbatch_le).trans ?_
-        rw [← sum_mul, mul_comm _ (1 + M), mul_assoc]
-        refine mul_le_mul_of_nonneg_left ?_ (by linarith)
-        have hci := (sum_image (s := (remBatches.filter (fun b => b.core.card < t)).filter
-            (fun b => ¬b.core ⊆ S))
-          (f := fun C : Finset (Edge n) => p ^ (C \ S).card)
-          (hinj_core.mono fun b hb => (mem_filter.mp (mem_filter.mp hb).1).1)).symm
-        rw [hci]
-        set cores := ((remBatches.filter (fun b => b.core.card < t)).filter
-          (fun b => ¬b.core ⊆ S)).image CleanBatch.core
-        have hsub_blk :
-            cores ⊆ (st.blocked.filter (fun C => C.card < t)).filter (fun C => ¬C ⊆ S) := by
-          intro C hC
-          obtain ⟨b, hb, rfl⟩ := mem_image.mp hC
-          simp only [mem_filter, remBatches, List.mem_toFinset] at hb ⊢
-          exact ⟨⟨(hinv.batches_valid b hb.1.1).1, hb.1.2⟩, hb.2⟩
-        refine (sum_le_sum_of_subset_of_nonneg hsub_blk fun _ _ _ => pow_nonneg hp0 _).trans ?_
-        rw [← sum_fiberwise_of_maps_to (g := Finset.card) (t := range t)
-          (fun C hC => mem_range.mpr (mem_filter.mp (mem_filter.mp hC).1).2), mul_sum]
-        refine sum_le_sum fun u hu => ?_
-        have hut : u < t := mem_range.mp hu
-        rw [← sum_fiberwise_of_maps_to (g := fun C => C ∩ S) (t := S.powerset)
-          (fun C _ => mem_powerset.mpr inter_subset_right)]
-        calc ∑ U₀ ∈ S.powerset,
-                ∑ C ∈ (((st.blocked.filter (fun C => C.card < t)).filter
-                  (fun C => ¬C ⊆ S)).filter (fun C => C.card = u)).filter (fun C => C ∩ S = U₀),
-                  p ^ (C \ S).card
-            ≤ ∑ _U₀ ∈ S.powerset, K ^ u := by
-                refine sum_le_sum fun U₀ _ => ?_
-                by_cases hU₀ : U₀.card < u
-                · have hsub : (((st.blocked.filter (fun C => C.card < t)).filter
-                      (fun C => ¬C ⊆ S)).filter (fun C => C.card = u)).filter
-                      (fun C => C ∩ S = U₀) ⊆
-                      (st.blocked.filter (fun C => C.card = u)).filter (U₀ ⊂ ·) := by
-                    intro C hC
-                    simp only [mem_filter] at hC ⊢
-                    refine ⟨⟨hC.1.1.1.1, hC.1.2⟩, Finset.ssubset_iff_subset_ne.mpr
-                      ⟨hC.2 ▸ inter_subset_left, ?_⟩⟩
-                    intro heq; exact hC.1.1.2 (heq ▸ (hC.2 ▸ inter_subset_right))
-                  have hcongr : ∀ C ∈ (((st.blocked.filter (fun C => C.card < t)).filter
-                      (fun C => ¬C ⊆ S)).filter (fun C => C.card = u)).filter
-                      (fun C => C ∩ S = U₀), p ^ (C \ S).card = p ^ (C \ U₀).card := by
-                    intro C hC; rw [← (mem_filter.mp hC).2, sdiff_inter_self_left]
-                  rw [sum_congr rfl hcongr]
-                  exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
-                    (ih u hut (by omega) U₀ hU₀)
-                · rw [filter_eq_empty_iff.mpr]
-                  · simp only [sum_empty]; positivity
-                  · intro C hC heq
-                    simp only [mem_filter] at hC
-                    have hss : U₀ ⊂ C := Finset.ssubset_iff_subset_ne.mpr
-                      ⟨heq ▸ inter_subset_left, fun h => hC.1.2 (h ▸ (heq ▸ inter_subset_right))⟩
-                    have := card_lt_card hss
-                    omega
-          _ ≤ (2 : ℝ) ^ rPos * K ^ u := by
-                rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-                exact mul_le_mul_of_nonneg_right
-                  (pow_le_pow_right₀ (by norm_num) hSr) (by positivity)
-      -- Combine arithmetic: `M + 2^rPos * M + (1 + M) * 2^rPos * (2 * K^(t-1)) ≤ K^t`
-      have hgeom := sum_geom_pow_le hK2 t
-      have hKt : K ^ t = K * K ^ (t - 1) := by
-        cases t with
-        | zero => omega
-        | succ t' => simp [pow_succ']
-      have hKtm : (1 : ℝ) ≤ K ^ (t - 1) := one_le_pow₀ (by linarith)
-      have h2r : (1 : ℝ) ≤ (2 : ℝ) ^ rPos := one_le_pow₀ (by norm_num)
-      have hKdef : K = 8 * (2 : ℝ) ^ rPos * M := by
-        dsimp only [K]
-        rw [pow_add, show (2 : ℝ) ^ 3 = 8 by norm_num]
-        ring
-      have hpart1 : M + (2 : ℝ) ^ rPos * M ≤ 2 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by
-        nlinarith
-      have hpart2 : (1 + M) * (2 : ℝ) ^ rPos * ∑ u ∈ range t, K ^ u ≤
-          4 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by
-        calc (1 + M) * (2 : ℝ) ^ rPos * ∑ u ∈ range t, K ^ u
-            ≤ (1 + M) * (2 : ℝ) ^ rPos * (2 * K ^ (t - 1)) :=
-              mul_le_mul_of_nonneg_left hgeom (by positivity)
-          _ ≤ (2 * M) * (2 : ℝ) ^ rPos * (2 * K ^ (t - 1)) := by
-              nlinarith [pow_nonneg (show 0 ≤ K by linarith) (t - 1)]
-          _ = 4 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by ring
-      rw [hsplit] at hsum1
-      have hsum_le : extSum p (st.blocked.filter fun A => A.card = t) S ≤
-          6 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by linarith
-      refine hsum_le.trans ?_
-      rw [hKt]
-      calc 6 * (2 : ℝ) ^ rPos * M * K ^ (t - 1)
-          ≤ 8 * (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by
-            have : (0 : ℝ) ≤ (2 : ℝ) ^ rPos * M * K ^ (t - 1) := by positivity
-            linarith
-        _ = K * K ^ (t - 1) := by rw [hKdef]
-  -- Sum `hlevel` over `t ∈ Icc 1 rPos`
+  have hlevel := blocked_filter_level_le hp0 hrPos hth_anti hth_one hinv
   intro S
   unfold extSum
   have hmaps : ∀ A ∈ (st.blocked.erase ∅).filter (S ⊂ ·), A.card ∈ Icc 1 rPos := by
@@ -1193,9 +1314,10 @@ theorem greedyClean_isSpread {V : Finset (Edge n)} {p γ τ : ℝ} {rPos rNeg : 
               simp only [mem_filter, mem_erase] at hA ⊢
               exact ⟨⟨hA.1.1.2, hA.2⟩, hA.1.2⟩
             exact ((sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
-              (hlevel t ht.2 S hSt)).trans (pow_le_pow_right₀ (by linarith) ht.2)
+              (hlevel t ht.2 S hSt)).trans (pow_le_pow_right₀ hK1 ht.2)
           · rw [filter_eq_empty_iff.mpr]
-            · simp only [sum_empty]; positivity
+            · simp only [sum_empty]
+              positivity
             · intro A hA hAt
               have := card_lt_card (mem_filter.mp hA).2
               omega

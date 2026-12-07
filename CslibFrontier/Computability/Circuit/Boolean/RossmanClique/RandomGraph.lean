@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Clique
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Density
 public import CslibFrontier.Foundations.Combinatorics.BernoulliSubset
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
@@ -270,8 +271,7 @@ private theorem planted_term_le_of_potential {k : ℕ} {β Φ₀ : ℝ} {U : Fin
           congr 2; ring
   have h2k : (2 * (k : ℝ)) ^ v ≤ (2 * (k : ℝ)) ^ k := by
     refine pow_le_pow_right₀ ?_ hBk
-    have : (2 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    linarith
+    cast_linarith [hk]
   have hpF : p ^ (F \ B).card = (n : ℝ) ^ (cliqueAlpha k * (B.card : ℝ)) * p ^ F.card := by
     have hsplit : (F \ B).card + B.card = F.card := card_sdiff_add_card_eq_card hBF
     rw [← hsplit, pow_add]

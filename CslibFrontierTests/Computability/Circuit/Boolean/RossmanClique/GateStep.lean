@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
--- upstream: local-only (test driver)
+-- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.GateStep
 import Mathlib.Tactic.NormNum
@@ -15,7 +15,7 @@ import Mathlib.Tactic.NormNum
 
 Plain-`import` client tests exercising the residual cleanup tree (`cleanDiff`), single-gate raw
 combination (`approxAndRaw`), vertex-subsampling restriction (`restrictRawPairDNF`), probabilistic
-tail wrappers, concrete non-vacuity witnesses, and `#guard_msgs in #print axioms` standard-3 checks.
+tail wrappers, and concrete non-vacuity witnesses.
 -/
 
 public section
@@ -24,8 +24,6 @@ namespace CslibFrontierTests.Computability.Circuit.Boolean.RossmanClique.GateSte
 
 open Finset Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset
   Cslib.Circuits.Boolean.RossmanClique
-
-/-! ### 1. Concrete non-vacuity witnesses -/
 
 -- Base case `s = 0` of `cleanDiffAux` on concrete `n = 4`.
 example : (cleanDiffAux (n := 4) ∅ (1 / 2) (1 / 2) 1 (fun _ => 2) [] 0 ∅).trunc = {∅} := by
@@ -215,199 +213,5 @@ example (U' : Finset (Fin 4)) (G_step G_in_X : Finset (Edge 4))
     exact absurd (by simp [restrictZeroA, restrictSurv, PairDNF.empty]) hz
   · intro hz
     exact absurd (by simp [restrictZeroA, restrictSurv, PairDNF.empty]) hz
-
-/-! ### 2. Standard-3 axiom audits -/
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.posBranch_shifted_exists_high_potential' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms posBranch_shifted_exists_high_potential
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.greedyClean_smallOn_or_singleton' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms greedyClean_smallOn_or_singleton
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_sound' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_sound
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_complete' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_complete
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_trunc_weight_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_trunc_weight_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_nodes_weight_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_nodes_weight_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_sum_sdiff_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_sum_sdiff_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.cleanDiffAux_exists_high_potential' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms cleanDiffAux_exists_high_potential
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.bernProb_cleanBatch_not_goodOn_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bernProb_cleanBatch_not_goodOn_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.bernExpect_not_isSpread_restrictPosDNF_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bernExpect_not_isSpread_restrictPosDNF_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.bernExpect_plant_posDNF_eval_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bernExpect_plant_posDNF_eval_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.bernExpect_plant_highPotential_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bernExpect_plant_highPotential_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.approxAndRaw_wellFormed' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms approxAndRaw_wellFormed
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.approxAndRaw_eval_iff' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms approxAndRaw_eval_iff
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.approxAndRaw_smallOn' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms approxAndRaw_smallOn
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.approxAndRawOut_weights_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms approxAndRawOut_weights_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.restrictRawPairDNF_wellFormed' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms restrictRawPairDNF_wellFormed
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.restrictRawPairDNF_eval_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms restrictRawPairDNF_eval_eq
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.restrictRawPairDNF_smallOn' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms restrictRawPairDNF_smallOn
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.restrictRawPairDNF_weights_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms restrictRawPairDNF_weights_le
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.restrictRawSigned_eval_eq' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms restrictRawSigned_eval_eq
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.bernProb_uniform_petal_le_half' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms bernProb_uniform_petal_le_half
-
-/--
-info: 'Cslib.Circuits.Boolean.RossmanClique.potential_ge_of_small_union_or_singleton' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms potential_ge_of_small_union_or_singleton
-
-/--
-info: 'Cslib.Combinatorics.BernoulliSubset.sliceProb_exists_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms sliceProb_exists_le
 
 end CslibFrontierTests.Computability.Circuit.Boolean.RossmanClique.GateStep

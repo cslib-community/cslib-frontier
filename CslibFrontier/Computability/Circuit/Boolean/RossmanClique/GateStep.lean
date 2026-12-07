@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.CleanDiff
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -87,10 +86,6 @@ private theorem extSum_erase_empty (p : ℝ) (D : PosDNF n) (S : Finset (Edge n)
     ∀ A ∈ F.dom, (F.neg A).BoundedIn V r ∧ IsSpread p M_neg (F.neg A) ∧
       ∀ B ∈ F.neg A, Disjoint B A
 
-private theorem PairDNF.WellFormed.toRaw {V : Finset (Edge n)} {p γ : ℝ} {r : ℕ} {F : PairDNF n}
-    (h : F.WellFormed V p γ r) : RawPairDNF.WellFormed V p γ γ r F :=
-  ⟨fun A hA => ⟨(h.1 A hA).2.1, (h.1 A hA).2.2⟩, h.2.1, h.2.2⟩
-
 /-- Every finite set `V` has at most `(V.card + 1) ^ r` subsets of size at most `r`. -/
 theorem card_filter_card_le_pow {α : Type*} (V : Finset α) (r : ℕ) :
     (V.powerset.filter fun A => A.card ≤ r).card ≤ (V.card + 1) ^ r := by
@@ -129,6 +124,35 @@ theorem card_filter_card_le_pow {α : Type*} (V : Finset α) (r : ℕ) :
       _ ≤ (V.card + 1) ^ r * (V.card + 1) := Nat.mul_le_mul_right _ ih
       _ = (V.card + 1) ^ (r + 1) := by rw [pow_succ]
 
+/-- Logical decomposition of `¬b.GoodOn G E_X` into paired-Janson, empty-petal, and
+heavy-witness failure events. -/
+private theorem cleanBatch_not_goodOn_disj {b : CleanBatch n} {τ : ℝ}
+    (hheavy_eq : b.heavy = heavyTerms b.petals b.petalNeg τ) {G E_X : Finset (Edge n)}
+    (hng : ¬b.GoodOn G E_X) :
+    (¬(heavyTerms b.petals b.petalNeg τ).eval (G ∪ E_X) ∧
+        ∀ P ∈ b.petals, ¬(P ⊆ G ∧ ¬(b.petalNeg P).eval (G ∪ E_X))) ∨
+      (∀ P ∈ b.petals, ¬P ⊆ G) ∨
+      (∃ B₀ ∈ b.heavy, ∀ P ∈ b.petals, B₀ ∈ b.petalNeg P → ¬P ⊆ G) := by
+  unfold CleanBatch.GoodOn at hng
+  rw [hheavy_eq] at hng
+  by_cases h1 : ¬(heavyTerms b.petals b.petalNeg τ).eval (G ∪ E_X) →
+      ∃ P ∈ b.petals, P ⊆ G ∧ ¬(b.petalNeg P).eval (G ∪ E_X)
+  · by_cases h2 : ∃ P ∈ b.petals, P ⊆ G
+    · right
+      right
+      by_contra h3
+      apply hng
+      refine ⟨h1, h2, fun B₀ hB₀ => ?_⟩
+      by_contra hc
+      apply h3
+      exact ⟨B₀, hheavy_eq ▸ hB₀, fun P hP hB₀P hPG => hc ⟨P, hP, hB₀P, hPG⟩⟩
+    · right
+      left
+      exact fun P hP hPG => h2 ⟨P, hP, hPG⟩
+  · left
+    push Not at h1
+    exact ⟨h1.1, fun P hP ⟨hPG, hPn⟩ => hPn (h1.2 P hP hPG)⟩
+
 open scoped Classical in
 /-- Combined failure probability bound for a valid `CleanBatch` evaluated on `(G, E_X)`. -/
 theorem bernProb_cleanBatch_not_goodOn_le {U : Finset (Fin n)} {V E_X : Finset (Edge n)}
@@ -156,82 +180,45 @@ theorem bernProb_cleanBatch_not_goodOn_le {U : Finset (Fin n)} {V E_X : Finset (
   have hM0 : 0 ≤ M_lo := hth_nn _
   have hτinv1 : 1 ≤ τ⁻¹ := (one_le_inv₀ hτ0).mpr hτ1
   have hγ_cur0 : 0 ≤ γ_cur := by positivity
-  have hγ_cur_le : γ_cur ≤ θ := by
-    have hpow : τ⁻¹ ^ (rPos - (b.core.card + 1)) ≤ τ⁻¹ ^ rPos :=
-      pow_le_pow_right₀ hτinv1 (Nat.sub_le _ _)
-    exact (mul_le_mul_of_nonneg_left hpow hγ0).trans hγθ
-  have hγ_cur1 : γ_cur ≤ 1 := hγ_cur_le.trans hθ1
+  have hγ_cur_le : γ_cur ≤ θ :=
+    (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hτinv1 (Nat.sub_le _ _)) hγ0).trans hγθ
   have hpet := hb.petals_props
   have hheavy_eq : b.heavy = heavyTerms b.petals b.petalNeg τ := hb.heavy_eq
   have hBs : ∀ P ∈ b.petals, P ⊆ cliqueEdges U := fun P hP => (hpet P hP).2.1.trans hVU
   have he : ∀ P ∈ b.petals, P.card = b.petalSize := fun P hP => (hpet P hP).1
   have hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p b.petals S ≤ M_lo :=
     hb.petals_lo_spread
-  -- Decompose `¬b.GoodOn G E_X` into its three bad disjuncts
   let P₁ : Finset (Edge n) → Prop := fun G =>
     ¬(heavyTerms b.petals b.petalNeg τ).eval (G ∪ E_X) ∧
       ∀ P ∈ b.petals, ¬(P ⊆ G ∧ ¬(b.petalNeg P).eval (G ∪ E_X))
   let P₂ : Finset (Edge n) → Prop := fun G => ∀ P ∈ b.petals, ¬P ⊆ G
   let P₃ : Finset (Edge n) → Prop := fun G =>
     ∃ B₀ ∈ b.heavy, ∀ P ∈ b.petals, B₀ ∈ b.petalNeg P → ¬P ⊆ G
-  have hcov : ∀ G, G ⊆ cliqueEdges U → ¬b.GoodOn G E_X → P₁ G ∨ P₂ G ∨ P₃ G := by
-    intro G _ hng
-    unfold CleanBatch.GoodOn at hng
-    rw [hheavy_eq] at hng
-    by_cases h1 : ¬(heavyTerms b.petals b.petalNeg τ).eval (G ∪ E_X) →
-        ∃ P ∈ b.petals, P ⊆ G ∧ ¬(b.petalNeg P).eval (G ∪ E_X)
-    · by_cases h2 : ∃ P ∈ b.petals, P ⊆ G
-      · right; right
-        by_contra h3
-        apply hng
-        refine ⟨h1, h2, fun B₀ hB₀ => ?_⟩
-        by_contra hc
-        apply h3
-        refine ⟨B₀, hheavy_eq ▸ hB₀, fun P hP hB₀P hPG => hc ⟨P, hP, hB₀P, hPG⟩⟩
-      · right; left
-        intro P hP hPG
-        exact h2 ⟨P, hP, hPG⟩
-    · left
-      push Not at h1
-      exact ⟨h1.1, fun P hP ⟨hPG, hPn⟩ => hPn (h1.2 P hP hPG)⟩
   have hsplit : bernProb (cliqueEdges U) p (fun G => ¬b.GoodOn G E_X) ≤
       bernProb (cliqueEdges U) p P₁ + bernProb (cliqueEdges U) p P₂ +
         bernProb (cliqueEdges U) p P₃ := by
-    have h1 : bernProb (cliqueEdges U) p (fun G => ¬b.GoodOn G E_X) ≤
-        bernProb (cliqueEdges U) p (fun G => P₁ G ∨ (P₂ G ∨ P₃ G)) :=
-      bernProb_mono hp0 hp1 hcov
+    have h1 := bernProb_mono hp0 hp1 (s := cliqueEdges U)
+      (P := fun G => ¬b.GoodOn G E_X) (Q := fun G => P₁ G ∨ P₂ G ∨ P₃ G)
+      fun G _ hng => cleanBatch_not_goodOn_disj hheavy_eq hng
     have h2 := bernProb_or_le (cliqueEdges U) hp0 hp1 P₁ (fun G => P₂ G ∨ P₃ G)
     have h3 := bernProb_or_le (cliqueEdges U) hp0 hp1 P₂ P₃
-    calc bernProb (cliqueEdges U) p (fun G => ¬b.GoodOn G E_X)
-        ≤ bernProb (cliqueEdges U) p (fun G => P₁ G ∨ (P₂ G ∨ P₃ G)) := h1
-      _ ≤ bernProb (cliqueEdges U) p P₁ + bernProb (cliqueEdges U) p (fun G => P₂ G ∨ P₃ G) :=
-          h2
-      _ ≤ bernProb (cliqueEdges U) p P₁ +
-            (bernProb (cliqueEdges U) p P₂ + bernProb (cliqueEdges U) p P₃) :=
-          add_le_add le_rfl (by convert h3)
-      _ = _ := by ring
-  -- Bound 1: paired Janson
+    linarith
   have hB1 : bernProb (cliqueEdges U) p P₁ ≤
       Real.exp (-μ / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) +
         ((2 : ℝ) ^ (2 * (m * (b.petalSize + rNeg) + E_X.card) + 4) * θ) ^ m := by
-    refine bernProb_pairJanson_bad_le hp0 hp1 hγ_cur0 hγ_cur1 hM0 hτ0.le hθ0 hμ_pos
+    refine bernProb_pairJanson_bad_le hp0 hp1 hγ_cur0 (hγ_cur_le.trans hθ1) hM0 hτ0.le hθ0 hμ_pos
       hBs he (fun P hP B₀ hB₀ => ?_) (fun P hP => (hpet P hP).2.2.2.2.2.1) hBlo
       hμ_inv hM_ratio hγ_cur_le hτθ m
     have hBv := (hpet P hP).2.2.2.2.1 B₀ hB₀
     exact ⟨hBv.2.2.trans hVU, hBv.2.1,
       disjoint_of_subset_right subset_union_right ((hpet P hP).2.2.2.2.2.2 B₀ hB₀)⟩
-  -- Bound 2: Janson zero-event bound on `b.petals`
   have hB2 : bernProb (cliqueEdges U) p P₂ ≤
       Real.exp (-μ / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) := by
-    have hzero : bernProb (cliqueEdges U) p P₂ ≤
-        bernProb (cliqueEdges U) p (fun G => ((b.petals.filter (· ⊆ G)).card : ℝ) ≤ μ / 2) := by
-      refine bernProb_mono hp0 hp1 fun G _ hG => ?_
-      have hemp : b.petals.filter (· ⊆ G) = ∅ := by
-        rw [filter_eq_empty_iff]; exact hG
-      rw [hemp, card_empty, Nat.cast_zero]
-      linarith
-    exact hzero.trans (bernProb_uniform_petal_le_half hp0 hp1 hM0 hBs he hBlo)
-  -- Bound 3: union bound of heavy-witness lower tail over `b.heavy`
+    refine (bernProb_mono hp0 hp1 fun G _ hG => ?_).trans
+      (bernProb_uniform_petal_le_half hp0 hp1 hM0 hBs he hBlo)
+    have hemp : b.petals.filter (· ⊆ G) = ∅ := filter_eq_empty_iff.mpr hG
+    rw [hemp, card_empty, Nat.cast_zero]
+    linarith
   have hB3 : bernProb (cliqueEdges U) p P₃ ≤
       ((V.card + 1 : ℝ) ^ rNeg) *
         Real.exp (-(τ * μ) / (8 * (1 + (2 : ℝ) ^ b.petalSize * M_lo))) := by
@@ -516,6 +503,86 @@ theorem andRawItems_valid {V : Finset (Edge n)} {p γ : ℝ} {s r : ℕ}
       exact (mem_reduceDNF_props hA').2.1
   · cases hitS
 
+/-- Extension-spread bound on `(approxAndRaw ...).dom`. -/
+private theorem approxAndRaw_dom_isSpread {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
+    {thresh : ℕ → ℝ} {children : List (SignedPairDNF n)}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1)
+    (hr : 1 ≤ r) (hth_anti : Antitone thresh)
+    (hth_one : ∀ t, t < (s + 1) * r → 1 ≤ thresh t) (hth_nn : ∀ t, 0 ≤ thresh t)
+    (hch : ∀ S ∈ children, S.body.WellFormed V p γ r)
+    (hγ_bound : (2 : ℝ) ^ (s * r + s * ((s + 1) * r + r) + (s + 1) * r) * γ *
+      τ⁻¹ ^ ((s + 1) * r) ≤ 1)
+    (hwidth : ∀ x ∈ (approxAndRaw V p τ s r thresh children).dom,
+      x.card ≤ s * r + s * ((s + 1) * r + r)) :
+    IsSpread p
+      (((2 : ℝ) ^ (2 * (2 * (s * r + s * ((s + 1) * r + r))) + 2) *
+          (1 + cleanSpreadBound ((s + 1) * r) (thresh 0 + 1))) ^ s *
+        ((2 : ℝ) ^ (s * r + s * ((s + 1) * r + r)) *
+          (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)))
+      (approxAndRaw V p τ s r thresh children).dom := by
+  set rPos := (s + 1) * r
+  set rStep := rPos + r
+  set rOut := s * r + s * rStep
+  set γ₁ := (2 : ℝ) ^ rPos * γ
+  set M := cleanSpreadBound rPos (thresh 0 + 1)
+  have hrPos : 1 ≤ rPos := Nat.mul_pos (Nat.succ_pos s) hr
+  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [hth_nn 0])
+  have hitems := andRawItems_valid (s := s) hp0 hγ0 hch
+  have hD0_sp : IsSpread p (γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s) (andRawD0 s children) := by
+    unfold andRawD0
+    split_ifs with h1 h2
+    · exact isSpread_empty (by positivity)
+    · intro T
+      rw [← extSum_erase_empty]
+      simp only [erase_singleton, extSum, filter_empty, sum_empty]
+      positivity
+    · exact posBranch_isSpread hp0 hγ0 hγ1 (fun D hD => by
+        obtain ⟨S, hS, rfl⟩ := List.mem_map.mp hD
+        have hwf := hch S (List.mem_filter.mp hS).1
+        exact ⟨hwf.2.1, fun A hA => (hwf.1 A hA).2.1⟩)
+  intro S
+  by_cases hS : rOut ≤ S.card
+  · rw [extSum_eq_zero_of_width (r := rOut) hwidth hS]
+    positivity
+  · have hSlt : S.card ≤ rOut := by omega
+    have hbi : extSum p (approxAndRaw V p τ s r thresh children).dom S ≤
+        ∑ B ∈ andRawD0 s children,
+          ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
+            p ^ (x \ S).card := by
+      unfold extSum approxAndRaw cleanDiffToPairDNF cleanDiff
+      exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
+        fun _ _ _ => pow_nonneg hp0 _).trans (sum_pow_sdiff_biUnion_le hp0 _ _ S)
+    refine hbi.trans ?_
+    set K := (2 : ℝ) ^ (2 * (2 * rOut) + 2) * (1 + M)
+    calc ∑ B ∈ andRawD0 s children,
+            ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
+              p ^ (x \ S).card
+        ≤ ∑ B ∈ andRawD0 s children, K ^ s * p ^ (B \ S).card := by
+            refine sum_le_sum fun B hB => ?_
+            have hBp := andRawD0_props hch hB
+            have hγB : (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos ≤ 1 := by
+              rw [show (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos =
+                  (2 : ℝ) ^ (B.card + s * rStep + rPos) * γ * τ⁻¹ ^ rPos by
+                simp only [γ₁, pow_add]
+                ring]
+              refine le_trans ?_ hγ_bound
+              have h2p : (2 : ℝ) ^ (B.card + s * rStep + rPos) ≤
+                  (2 : ℝ) ^ (s * r + s * rStep + rPos) :=
+                pow_le_pow_right₀ (by norm_num) (by omega)
+              gcongr
+            refine (cleanDiffAux_sum_sdiff_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
+              hth_one hth_nn hitems hBp.2 hγB S).trans ?_
+            refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0 _)
+            have h1 : B.card + s * (rPos + r) ≤ rOut := Nat.add_le_add_right hBp.1 _
+            refine pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
+              (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)) s
+      _ = K ^ s * ∑ B ∈ andRawD0 s children, p ^ (B \ S).card := by rw [← mul_sum]
+      _ ≤ K ^ s * ((2 : ℝ) ^ S.card * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) :=
+            mul_le_mul_of_nonneg_left (sum_sdiff_all_le hp0 hD0_sp S) (by positivity)
+      _ ≤ K ^ s * ((2 : ℝ) ^ rOut * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) :=
+            mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+              (pow_le_pow_right₀ (by norm_num) hSlt) (by positivity)) (by positivity)
+
 /-- Raw well-formedness of `approxAndRaw`: every term has size `≤ s * r + s * ((s + 1) * r + r)`,
 with explicit polynomial-in-`M` spread bound on `dom` and spread `M` on every negative guard. -/
 theorem approxAndRaw_wellFormed {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
@@ -537,111 +604,96 @@ theorem approxAndRaw_wellFormed {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ
   set rPos := (s + 1) * r
   set rStep := rPos + r
   set rOut := s * r + s * rStep
-  set γ₁ := (2 : ℝ) ^ rPos * γ
-  set M := cleanSpreadBound rPos (thresh 0 + 1)
   have hrPos : 1 ≤ rPos := Nat.mul_pos (Nat.succ_pos s) hr
-  have hM0 : 0 ≤ M := cleanSpreadBound_nonneg rPos (by linarith [hth_nn 0])
   have hitems := andRawItems_valid (s := s) hp0 hγ0 hch
-  have hD0_props : ∀ B ∈ andRawD0 s children, B.card ≤ s * r ∧ B ⊆ V :=
-    fun _ hB => andRawD0_props hch hB
-  have hD0_sp : IsSpread p (γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s) (andRawD0 s children) := by
-    unfold andRawD0
-    split_ifs with h1 h2
-    · exact isSpread_empty (by positivity)
-    · intro T
-      rw [← extSum_erase_empty]
-      simp only [erase_singleton, extSum, filter_empty, sum_empty]
-      positivity
-    · exact posBranch_isSpread hp0 hγ0 hγ1 (fun D hD => by
-        obtain ⟨S, hS, rfl⟩ := List.mem_map.mp hD
-        have hwf := hch S (List.mem_filter.mp hS).1
-        exact ⟨hwf.2.1, fun A hA => (hwf.1 A hA).2.1⟩)
-  refine ⟨?_, ?_, ?_⟩
-  · -- Width and containment in `V`
+  have hdom : ∀ x ∈ (approxAndRaw V p τ s r thresh children).dom, x.card ≤ rOut ∧ x ⊆ V := by
     intro x hx
     obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-    have hBp := hD0_props B hB
+    have hBp := andRawD0_props hch hB
     have hnp := cleanDiffAux_nodes_props hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one
       hth_nn hitems hBp.2 x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxB)
     exact ⟨hnp.2.1.trans (Nat.add_le_add_right hBp.1 _), hnp.2.2⟩
-  · -- Extension spread bound on `dom`
-    intro S
-    by_cases hS : rOut ≤ S.card
-    · rw [extSum_eq_zero_of_width (r := rOut) (fun x hx => by
-        obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-        have hBp := hD0_props B hB
-        have hnp := cleanDiffAux_nodes_props hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one
-          hth_nn hitems hBp.2 x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxB)
-        exact hnp.2.1.trans (Nat.add_le_add_right hBp.1 _)) hS]
-      positivity
-    · have hSlt : S.card ≤ rOut := by omega
-      have hbi : extSum p (approxAndRaw V p τ s r thresh children).dom S ≤
-          ∑ B ∈ andRawD0 s children,
-            ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
-              p ^ (x \ S).card := by
-        unfold extSum approxAndRaw cleanDiffToPairDNF cleanDiff
-        refine (sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
-          fun _ _ _ => pow_nonneg hp0 _).trans ?_
-        exact sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
-      refine hbi.trans ?_
-      set K := (2 : ℝ) ^ (2 * (2 * rOut) + 2) * (1 + M)
-      calc ∑ B ∈ andRawD0 s children,
-              ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).accept,
-                p ^ (x \ S).card
-          ≤ ∑ B ∈ andRawD0 s children, K ^ s * p ^ (B \ S).card := by
-              refine sum_le_sum fun B hB => ?_
-              have hBp := hD0_props B hB
-              have hγB : (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos ≤ 1 := by
-                have h1 : (2 : ℝ) ^ (B.card + s * rStep) * γ₁ * τ⁻¹ ^ rPos =
-                    (2 : ℝ) ^ (B.card + s * rStep + rPos) * γ * τ⁻¹ ^ rPos := by
-                  simp only [γ₁, pow_add]; ring
-                rw [h1]
-                refine le_trans ?_ hγ_bound
-                have h2p : (2 : ℝ) ^ (B.card + s * rStep + rPos) ≤
-                    (2 : ℝ) ^ (s * r + s * rStep + rPos) :=
-                  pow_le_pow_right₀ (by norm_num) (by omega)
-                gcongr
-              refine (cleanDiffAux_sum_sdiff_le hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti
-                hth_one hth_nn hitems hBp.2 hγB S).trans ?_
-              refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0 _)
-              have hle_exp : B.card + s * (rPos + r) + S.card ≤ 2 * rOut := by
-                have h1 : B.card + s * (rPos + r) ≤ rOut := Nat.add_le_add_right hBp.1 _
-                omega
-              refine pow_le_pow_left₀ (by positivity) (mul_le_mul_of_nonneg_right
-                (pow_le_pow_right₀ (by norm_num) (by omega)) (by linarith)) s
-        _ = K ^ s * ∑ B ∈ andRawD0 s children, p ^ (B \ S).card := by rw [← mul_sum]
-        _ ≤ K ^ s * ((2 : ℝ) ^ S.card * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) :=
-              mul_le_mul_of_nonneg_left (sum_sdiff_all_le hp0 hD0_sp S)
-                (by positivity)
-        _ ≤ K ^ s * ((2 : ℝ) ^ rOut * (1 + γ * ((2 : ℝ) ^ (2 * s * r + 1)) ^ s)) := by
-              refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
-                (pow_le_pow_right₀ (by norm_num) hSlt) (by positivity)) (by positivity)
-  · -- Negative guards
-    intro x hx
-    obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-    obtain ⟨_, hhf⟩ := cleanDiffAux_accept_spec hxB
-    have hinv := cleanAt_inv hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems x
-    have h0not :
-        (∅ : Finset (Edge n)) ∉ (cleanAt V p τ rPos thresh (andRawItems s children) x).blocked :=
-      fun h0 => by rw [hinv.halted_iff.mpr h0] at hhf; cases hhf
-    have hsp := greedyClean_isSpread hp0 hrPos hth_anti hth_one hinv
-    rw [erase_eq_of_notMem h0not] at hsp
-    refine ⟨?_, hsp, ?_⟩
-    · intro T hT
-      have hTv := hinv.blocked_sub T hT
-      have hne : T.Nonempty := ne_empty_iff_nonempty.mp fun h => h0not (h ▸ hT)
-      have hrle : rPos ≤ rOut := by
-        cases s with
-        | zero => simp [cleanDiffAux_zero] at hxB
-        | succ s' =>
-          have : rPos ≤ (s' + 1) * rStep := by
-            calc rPos ≤ rStep := by omega
-              _ = 1 * rStep := (one_mul _).symm
-              _ ≤ (s' + 1) * rStep := Nat.mul_le_mul_right _ (Nat.succ_pos _)
-          omega
-      exact ⟨hne, hTv.1.trans hrle, hTv.2.trans sdiff_subset⟩
-    · intro T hT
-      exact disjoint_of_subset_left (hinv.blocked_sub T hT).2 disjoint_sdiff_self_left
+  refine ⟨hdom, approxAndRaw_dom_isSpread hp0 hp1 hγ0 hγ1 hτ0 hτ1 hr hth_anti hth_one hth_nn
+    hch hγ_bound (fun x hx => (hdom x hx).1), ?_⟩
+  intro x hx
+  obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
+  obtain ⟨_, hhf⟩ := cleanDiffAux_accept_spec hxB
+  have hinv := cleanAt_inv hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems x
+  have h0not :
+      (∅ : Finset (Edge n)) ∉ (cleanAt V p τ rPos thresh (andRawItems s children) x).blocked :=
+    fun h0 => by rw [hinv.halted_iff.mpr h0] at hhf; cases hhf
+  have hsp := greedyClean_isSpread hp0 hrPos hth_anti hth_one hinv
+  rw [erase_eq_of_notMem h0not] at hsp
+  refine ⟨?_, hsp, fun T hT =>
+    disjoint_of_subset_left (hinv.blocked_sub T hT).2 disjoint_sdiff_self_left⟩
+  intro T hT
+  have hTv := hinv.blocked_sub T hT
+  have hne : T.Nonempty := ne_empty_iff_nonempty.mp fun h => h0not (h ▸ hT)
+  have hrle : rPos ≤ rOut := by
+    cases s with
+    | zero => simp [cleanDiffAux_zero] at hxB
+    | succ s' =>
+      have : rPos ≤ (s' + 1) * rStep := by
+        calc rPos ≤ rStep := by omega
+          _ = 1 * rStep := (one_mul _).symm
+          _ ≤ (s' + 1) * rStep := Nat.mul_le_mul_right _ (Nat.succ_pos _)
+      omega
+  exact ⟨hne, hTv.1.trans hrle, hTv.2.trans sdiff_subset⟩
+
+/-- Soundness direction of `approxAndRaw_eval_iff` when no positive child has empty domain. -/
+private theorem approxAndRaw_eval_sound {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
+    {thresh : ℕ → ℝ} {children : List (SignedPairDNF n)}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hγ0 : 0 ≤ γ) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1) (hr : 1 ≤ r)
+    (hth_anti : Antitone thresh) (hth_one : ∀ t, t < (s + 1) * r → 1 ≤ thresh t)
+    (hth_nn : ∀ t, 0 ≤ thresh t) (hch : ∀ S ∈ children, S.body.WellFormed V p γ r)
+    {G E_X : Finset (Edge n)}
+    (hfalse' : children.any (fun S => !S.pol && decide (S.body.dom = ∅)) = false)
+    (hdiff_trunc : ∀ S ∈ children, S.pol = false → S.body.hasNeg = true →
+      ¬(diffExpand s S.body.dom S.body ∅).trunc.eval (G ∪ E_X))
+    (hev : (approxAndRaw V p τ s r thresh children).eval (G ∪ E_X)) :
+    ∀ S ∈ children, S.eval (G ∪ E_X) = true := by
+  set rPos := (s + 1) * r
+  have hrPos : 1 ≤ rPos := Nat.mul_pos (Nat.succ_pos s) hr
+  have hitems := andRawItems_valid (s := s) hp0 hγ0 hch
+  obtain ⟨x, hx, hxG, hno⟩ := hev
+  intro S hS
+  obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
+  have hnot_items : ¬listPairEval (andRawItems s children) (G ∪ E_X) :=
+    cleanDiffAux_sound hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems
+      hxB hxG hno
+  cases hpol : S.pol
+  · have hdom_mem : S.body.dom ∈ andRawPosList children :=
+      List.mem_map.mpr ⟨S, List.mem_filter.mpr ⟨hS, by simp [hpol]⟩, rfl⟩
+    have hpos_ne : andRawPosList children ≠ [] := fun he => by
+      rw [he] at hdom_mem
+      cases hdom_mem
+    have hD0_eq : andRawD0 s children = (posBranch s (andRawPosList children)).accept := by
+      simp [andRawD0, hfalse', hpos_ne]
+    have hBV : B ⊆ V := (andRawD0_props hch hB).2
+    rw [hD0_eq] at hB
+    have hBx : B ⊆ x :=
+      (cleanDiffAux_nodes_props hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn
+        hitems hBV x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxB)).1
+    have hdom_ev : S.body.dom.eval (G ∪ E_X) :=
+      posBranch_sound_of_accept hB (hBx.trans hxG) S.body.dom hdom_mem
+    simp only [SignedPairDNF.eval, hpol, Bool.xor_false, decide_eq_true_eq]
+    cases hneg : S.body.hasNeg
+    · exact (PairDNF.eval_iff_dom_eval_of_hasNeg_false hneg _).mpr hdom_ev
+    · by_contra hnotS
+      rcases diffExpandToPairDNF_eval_complete (s := s) hdom_ev hnotS with
+        ⟨x', hx', hx'G, hred⟩ | htr
+      · apply hnot_items
+        refine ⟨⟨x', reduceDNF x' S.body.dom⟩, List.mem_flatMap.mpr ⟨S, hS, ?_⟩, hx'G, hred⟩
+        simp only [childDiffItems, hpol, Bool.false_eq_true, ↓reduceIte, hneg]
+        exact List.mem_map.mpr ⟨x', mem_toList.mpr hx', rfl⟩
+      · exact hdiff_trunc S hS hpol hneg htr
+  · simp only [SignedPairDNF.eval, hpol, Bool.xor_true, Bool.not_eq_true',
+      decide_eq_false_iff_not]
+    rintro ⟨A, hA, hAG, hAn⟩
+    apply hnot_items
+    refine ⟨⟨A, S.body.neg A⟩, List.mem_flatMap.mpr ⟨S, hS, ?_⟩, hAG, hAn⟩
+    simp only [childDiffItems, hpol, ↓reduceIte]
+    exact List.mem_map.mpr ⟨A, mem_toList.mpr hA, rfl⟩
 
 /-- Soundness and completeness of `approxAndRaw` outside explicit truncation and batch events. -/
 theorem approxAndRaw_eval_iff {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
@@ -665,8 +717,7 @@ theorem approxAndRaw_eval_iff {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
   have hitems := andRawItems_valid (s := s) hp0 hγ0 hch
   by_cases hfalse : children.any (fun S => !S.pol && decide (S.body.dom = ∅)) = true
   · have hD0 : andRawD0 s children = ∅ := by simp [andRawD0, hfalse]
-    rw [List.any_eq_true] at hfalse
-    obtain ⟨S₀, hS₀, hS₀p⟩ := hfalse
+    obtain ⟨S₀, hS₀, hS₀p⟩ := List.any_eq_true.mp hfalse
     simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hS₀p
     constructor
     · rintro ⟨x, hx, _, _⟩
@@ -678,89 +729,48 @@ theorem approxAndRaw_eval_iff {V : Finset (Edge n)} {p γ τ : ℝ} {s r : ℕ}
         hS₀p.2, notMem_empty, false_and, exists_false] at hev
   · have hfalse' : children.any (fun S => !S.pol && decide (S.body.dom = ∅)) = false :=
       Bool.eq_false_iff.mpr hfalse
-    constructor
-    · -- Soundness
-      rintro ⟨x, hx, hxG, hno⟩ S hS
-      obtain ⟨B, hB, hxB⟩ := mem_biUnion.mp hx
-      have hnot_items : ¬listPairEval (andRawItems s children) (G ∪ E_X) :=
-        cleanDiffAux_sound hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn hitems
-          hxB hxG hno
-      cases hpol : S.pol
-      · -- Positive child: `S.pol = false`
-        have hdom_mem : S.body.dom ∈ andRawPosList children :=
-          List.mem_map.mpr ⟨S, List.mem_filter.mpr ⟨hS, by simp [hpol]⟩, rfl⟩
-        have hpos_ne : andRawPosList children ≠ [] := fun he => by
-          rw [he] at hdom_mem; cases hdom_mem
-        have hD0_eq : andRawD0 s children = (posBranch s (andRawPosList children)).accept := by
-          simp [andRawD0, hfalse', hpos_ne]
-        have hBV : B ⊆ V := (andRawD0_props hch hB).2
-        rw [hD0_eq] at hB
-        have hBx : B ⊆ x :=
-          (cleanDiffAux_nodes_props hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn
-            hitems hBV x (cleanDiffAux_accept_subset_nodes _ _ _ _ _ _ _ _ hxB)).1
-        have hdom_ev : S.body.dom.eval (G ∪ E_X) :=
-          posBranch_sound_of_accept hB (hBx.trans hxG) S.body.dom hdom_mem
-        simp only [SignedPairDNF.eval, hpol, Bool.xor_false, decide_eq_true_eq]
-        cases hneg : S.body.hasNeg
-        · exact (PairDNF.eval_iff_dom_eval_of_hasNeg_false hneg _).mpr hdom_ev
-        · by_contra hnotS
-          rcases diffExpandToPairDNF_eval_complete (s := s) hdom_ev hnotS with
-            ⟨x', hx', hx'G, hred⟩ | htr
-          · apply hnot_items
-            refine ⟨⟨x', reduceDNF x' S.body.dom⟩, List.mem_flatMap.mpr ⟨S, hS, ?_⟩, hx'G, hred⟩
-            simp only [childDiffItems, hpol, Bool.false_eq_true, ↓reduceIte, hneg]
-            exact List.mem_map.mpr ⟨x', mem_toList.mpr hx', rfl⟩
-          · exact hdiff_trunc S hS hpol hneg htr
-      · -- Negative child: `S.pol = true`
-        simp only [SignedPairDNF.eval, hpol, Bool.xor_true, Bool.not_eq_true',
-          decide_eq_false_iff_not]
-        rintro ⟨A, hA, hAG, hAn⟩
-        apply hnot_items
-        refine ⟨⟨A, S.body.neg A⟩, List.mem_flatMap.mpr ⟨S, hS, ?_⟩, hAG, hAn⟩
-        simp only [childDiffItems, hpol, ↓reduceIte]
-        exact List.mem_map.mpr ⟨A, mem_toList.mpr hA, rfl⟩
-    · -- Completeness
-      intro hall
-      have hD0_ev : (andRawD0 s children).eval (G ∪ E_X) := by
-        unfold andRawD0
-        simp only [hfalse', Bool.false_eq_true, ↓reduceIte]
-        split_ifs with hne
-        · exact ⟨∅, mem_singleton_self _, empty_subset _⟩
-        · have hall_pos : ∀ D ∈ andRawPosList children, D.eval (G ∪ E_X) := by
-            intro D hD
-            obtain ⟨S, hS, rfl⟩ := List.mem_map.mp hD
-            rw [List.mem_filter] at hS
-            have hpol : S.pol = false := by simpa using hS.2
-            have hev := hall S hS.1
-            simp only [SignedPairDNF.eval, hpol, Bool.xor_false, decide_eq_true_eq] at hev
-            obtain ⟨A, hA, hAG, _⟩ := hev
-            exact ⟨A, hA, hAG⟩
-          rcases posBranch_complete (s := s) hall_pos with hacc | htr
-          · exact hacc
-          · exact absurd htr (hpos_trunc hne)
-      have hnot_items : ¬listPairEval (andRawItems s children) (G ∪ E_X) := by
-        rintro ⟨it, hit, hitG, hnotD⟩
-        obtain ⟨S, hS, hitS⟩ := List.mem_flatMap.mp hit
-        have hev := hall S hS
-        unfold childDiffItems at hitS
-        split_ifs at hitS with hpol hneg
-        · simp only [SignedPairDNF.eval, hpol, Bool.xor_true, Bool.not_eq_true',
-            decide_eq_false_iff_not] at hev
-          obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hitS
-          exact hev ⟨A, mem_toList.mp hA, hitG, hnotD⟩
-        · have hpolf : S.pol = false := Bool.eq_false_iff.mpr hpol
-          simp only [SignedPairDNF.eval, hpolf, Bool.xor_false, decide_eq_true_eq] at hev
-          obtain ⟨E', hE', rfl⟩ := List.mem_map.mp hitS
-          exact (diffExpandToPairDNF_eval_sound ⟨E', mem_toList.mp hE', hitG, hnotD⟩).2 hev
-        · cases hitS
-      obtain ⟨B, hB, hBG⟩ := hD0_ev
-      have hgoodB : ∀ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).nodes,
-          ∀ b ∈ (cleanAt V p τ rPos thresh (andRawItems s children) x).batches, b.GoodOn G E_X :=
-        fun x hx => hgood x (mem_biUnion.mpr ⟨B, hB, hx⟩)
-      rcases cleanDiffAux_complete hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn
-        hitems hBG hnot_items hgoodB with ⟨x, hx, hxG, hno⟩ | ⟨x, hx, hxG⟩
-      · exact ⟨x, mem_biUnion.mpr ⟨B, hB, hx⟩, hxG, hno⟩
-      · exact absurd ⟨x, mem_biUnion.mpr ⟨B, hB, hx⟩, hxG⟩ hcd_trunc
+    refine ⟨approxAndRaw_eval_sound hp0 hp1 hγ0 hτ0 hτ1 hr hth_anti hth_one hth_nn hch hfalse'
+      hdiff_trunc, fun hall => ?_⟩
+    have hD0_ev : (andRawD0 s children).eval (G ∪ E_X) := by
+      unfold andRawD0
+      simp only [hfalse', Bool.false_eq_true, ↓reduceIte]
+      split_ifs with hne
+      · exact ⟨∅, mem_singleton_self _, empty_subset _⟩
+      · have hall_pos : ∀ D ∈ andRawPosList children, D.eval (G ∪ E_X) := by
+          intro D hD
+          obtain ⟨S, hS, rfl⟩ := List.mem_map.mp hD
+          rw [List.mem_filter] at hS
+          have hpol : S.pol = false := by simpa using hS.2
+          have hev := hall S hS.1
+          simp only [SignedPairDNF.eval, hpol, Bool.xor_false, decide_eq_true_eq] at hev
+          obtain ⟨A, hA, hAG, _⟩ := hev
+          exact ⟨A, hA, hAG⟩
+        rcases posBranch_complete (s := s) hall_pos with hacc | htr
+        · exact hacc
+        · exact absurd htr (hpos_trunc hne)
+    have hnot_items : ¬listPairEval (andRawItems s children) (G ∪ E_X) := by
+      rintro ⟨it, hit, hitG, hnotD⟩
+      obtain ⟨S, hS, hitS⟩ := List.mem_flatMap.mp hit
+      have hev := hall S hS
+      unfold childDiffItems at hitS
+      split_ifs at hitS with hpol hneg
+      · simp only [SignedPairDNF.eval, hpol, Bool.xor_true, Bool.not_eq_true',
+          decide_eq_false_iff_not] at hev
+        obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hitS
+        exact hev ⟨A, mem_toList.mp hA, hitG, hnotD⟩
+      · have hpolf : S.pol = false := Bool.eq_false_iff.mpr hpol
+        simp only [SignedPairDNF.eval, hpolf, Bool.xor_false, decide_eq_true_eq] at hev
+        obtain ⟨E', hE', rfl⟩ := List.mem_map.mp hitS
+        exact (diffExpandToPairDNF_eval_sound ⟨E', mem_toList.mp hE', hitG, hnotD⟩).2 hev
+      · cases hitS
+    obtain ⟨B, hB, hBG⟩ := hD0_ev
+    have hgoodB : ∀ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).nodes,
+        ∀ b ∈ (cleanAt V p τ rPos thresh (andRawItems s children) x).batches, b.GoodOn G E_X :=
+      fun x hx => hgood x (mem_biUnion.mpr ⟨B, hB, hx⟩)
+    rcases cleanDiffAux_complete hp0 hp1 (by positivity) hτ0 hτ1 hrPos hth_anti hth_one hth_nn
+      hitems hBG hnot_items hgoodB with ⟨x, hx, hxG, hno⟩ | ⟨x, hx, hxG⟩
+    · exact ⟨x, mem_biUnion.mpr ⟨B, hB, hx⟩, hxG, hno⟩
+    · exact absurd ⟨x, mem_biUnion.mpr ⟨B, hB, hx⟩, hxG⟩ hcd_trunc
 
 /-- `SmallOn` preservation for `approxAndRaw` outside high-potential witnesses on `diffExpand`,
 `posBranch`, and `cleanDiff` nodes. -/
@@ -921,8 +931,8 @@ theorem approxAndRawOut_weights_le {V : Finset (Edge n)} {p γ τ : ℝ} {s r : 
       pow_le_pow_right₀ (by norm_num) (by omega)
     dsimp only [W]; gcongr
   constructor
-  · unfold weightSum approxAndRawOut cleanDiff
-    refine (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _).trans ?_
+  · unfold approxAndRawOut cleanDiff
+    refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
     calc ∑ B ∈ andRawD0 s children,
             ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).trunc, p ^ x.card
         ≤ ∑ B ∈ andRawD0 s children, p ^ B.card * W ^ s := by
@@ -935,8 +945,8 @@ theorem approxAndRawOut_weights_le {V : Finset (Edge n)} {p γ τ : ℝ} {s r : 
             exact pow_le_pow_left₀ (by positivity) (hW_step B hB) s
       _ = weightSum p (andRawD0 s children) * W ^ s := by rw [← sum_mul, weightSum]
       _ ≤ D0W * W ^ s := mul_le_mul_of_nonneg_right hD0_w (by positivity)
-  · unfold weightSum approxAndRawOut cleanDiff
-    refine (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _).trans ?_
+  · unfold approxAndRawOut cleanDiff
+    refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
     calc ∑ B ∈ andRawD0 s children,
             ∑ x ∈ (cleanDiffAux V p τ rPos thresh (andRawItems s children) s B).nodes, p ^ x.card
         ≤ ∑ B ∈ andRawD0 s children, p ^ B.card * ((1 + M) * (1 + W) ^ s) := by
@@ -1162,19 +1172,16 @@ theorem restrictRawPairDNF_wellFormed {U U' : Finset (Fin n)} {G_step : Finset (
     rw [hmul_eq, max_eq_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos s))] at hwf
     exact hwf
 
-/-- Semantic agreement of `restrictRawPairDNF` on `G_in_X ⊆ cliqueEdges U'` outside its three
-truncation events. -/
-theorem restrictRawPairDNF_eval_eq {U' : Finset (Fin n)} {G_step G_in_X : Finset (Edge n)}
-    {s : ℕ} {F : PairDNF n}
+/-- Decomposition of `F.eval (G_step ∪ G_in_X)` into empty-restriction and positive-restriction
+parts for `restrictRawPairDNF_eval_eq`. -/
+private theorem restrictRawPairDNF_eval_split {U' : Finset (Fin n)}
+    {G_step G_in_X : Finset (Edge n)} {s : ℕ} {F : PairDNF n}
     (hGin : G_in_X ⊆ cliqueEdges U') (hdisj : Disjoint G_step (cliqueEdges U'))
     (hfib_tr : ∀ A' ∈ restrictPosDom U' G_step F, A' ⊆ G_in_X →
-      ¬(posBranch s (restrictFiber U' G_step F A')).trunc.eval G_in_X)
-    (hzero_tr : restrictZeroA U' G_step F ≠ ∅ →
-      ¬(posBranch s (restrictZeroList U' G_step F)).trunc.eval G_in_X)
-    (hdiff_tr : restrictZeroA U' G_step F ≠ ∅ →
-      ¬(diffExpand s (restrictDZero U' G_step s F)
-        (restrictPosPair U' G_step s F) ∅).trunc.eval G_in_X) :
-    (restrictRawPairDNF U' G_step s F).eval G_in_X = decide (F.eval (G_step ∪ G_in_X)) := by
+      ¬(posBranch s (restrictFiber U' G_step F A')).trunc.eval G_in_X) :
+    F.eval (G_step ∪ G_in_X) ↔
+      (∃ A ∈ restrictZeroA U' G_step F, ¬(restrictPosDNF U' G_step (F.neg A)).eval G_in_X) ∨
+        (restrictPosPair U' G_step s F).eval G_in_X := by
   have hsub_iff : ∀ A : Finset (Edge n),
       A ⊆ G_step ∪ G_in_X ↔ A \ cliqueEdges U' ⊆ G_step ∧ A ∩ cliqueEdges U' ⊆ G_in_X := by
     intro A
@@ -1191,48 +1198,60 @@ theorem restrictRawPairDNF_eval_eq {U' : Finset (Fin n)} {G_step G_in_X : Finset
       by_cases hc : e ∈ cliqueEdges U'
       · exact mem_union_right _ (h2 (mem_inter.mpr ⟨he, hc⟩))
       · exact mem_union_left _ (h1 (mem_sdiff.mpr ⟨he, hc⟩))
-  have hF_iff : F.eval (G_step ∪ G_in_X) ↔
-      (∃ A ∈ restrictZeroA U' G_step F, ¬(restrictPosDNF U' G_step (F.neg A)).eval G_in_X) ∨
-        (restrictPosPair U' G_step s F).eval G_in_X := by
-    constructor
-    · rintro ⟨A, hA, hAG, hAn⟩
-      have hsp := (hsub_iff A).mp hAG
-      have hAnG : ¬(F.neg A).eval G_step := fun h => hAn (PosDNF.eval_mono subset_union_left h)
-      have hAsurv : A ∈ restrictSurv U' G_step F := mem_filter.mpr ⟨hA, hsp.1, hAnG⟩
-      have hAred : ¬(restrictPosDNF U' G_step (F.neg A)).eval G_in_X := by
-        rwa [eval_restrictPosDNF_iff hGin hdisj]
-      by_cases hne : (A ∩ cliqueEdges U').Nonempty
-      · right
-        set A' := A ∩ cliqueEdges U'
-        have hA'mem : A' ∈ restrictPosDom U' G_step F :=
-          mem_image.mpr ⟨A, mem_filter.mpr ⟨hAsurv, hne⟩, rfl⟩
-        refine ⟨A', hA'mem, hsp.2, fun hacc => ?_⟩
-        obtain ⟨B, hB, hBG⟩ := hacc
-        have hDmem : restrictPosDNF U' G_step (F.neg A) ∈ restrictFiber U' G_step F A' :=
-          List.mem_map.mpr ⟨A, mem_toList.mpr (mem_filter.mpr ⟨hAsurv, rfl⟩), rfl⟩
-        exact hAred (posBranch_sound_of_accept hB hBG _ hDmem)
-      · left
-        exact ⟨A, mem_filter.mpr ⟨hAsurv, not_nonempty_iff_eq_empty.mp hne⟩, hAred⟩
-    · rintro (⟨A, hA, hAred⟩ | ⟨A', hA', hA'G, hnotAcc⟩)
-      · simp only [restrictZeroA, restrictSurv, mem_filter] at hA
-        have hAG : A ⊆ G_step ∪ G_in_X := (hsub_iff A).mpr ⟨hA.1.2.1, by rw [hA.2]; simp⟩
-        have hAn : ¬(F.neg A).eval (G_step ∪ G_in_X) := by
-          rwa [← eval_restrictPosDNF_iff hGin hdisj]
-        exact ⟨A, hA.1.1, hAG, hAn⟩
-      · have hex : ∃ D ∈ restrictFiber U' G_step F A', ¬D.eval G_in_X := by
-          by_contra hall
-          push Not at hall
-          rcases posBranch_complete (s := s) hall with hacc | htr
-          · exact hnotAcc hacc
-          · exact hfib_tr A' hA' hA'G htr
-        obtain ⟨D, hD, hDn⟩ := hex
-        obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hD
-        have hAf := mem_filter.mp (mem_toList.mp hA)
-        have hAs := mem_filter.mp hAf.1
-        have hAG : A ⊆ G_step ∪ G_in_X := (hsub_iff A).mpr ⟨hAs.2.1, hAf.2.symm ▸ hA'G⟩
-        have hAn : ¬(F.neg A).eval (G_step ∪ G_in_X) := by
-          rwa [← eval_restrictPosDNF_iff hGin hdisj]
-        exact ⟨A, hAs.1, hAG, hAn⟩
+  constructor
+  · rintro ⟨A, hA, hAG, hAn⟩
+    have hsp := (hsub_iff A).mp hAG
+    have hAnG : ¬(F.neg A).eval G_step := fun h => hAn (PosDNF.eval_mono subset_union_left h)
+    have hAsurv : A ∈ restrictSurv U' G_step F := mem_filter.mpr ⟨hA, hsp.1, hAnG⟩
+    have hAred : ¬(restrictPosDNF U' G_step (F.neg A)).eval G_in_X := by
+      rwa [eval_restrictPosDNF_iff hGin hdisj]
+    by_cases hne : (A ∩ cliqueEdges U').Nonempty
+    · right
+      set A' := A ∩ cliqueEdges U'
+      have hA'mem : A' ∈ restrictPosDom U' G_step F :=
+        mem_image.mpr ⟨A, mem_filter.mpr ⟨hAsurv, hne⟩, rfl⟩
+      refine ⟨A', hA'mem, hsp.2, fun hacc => ?_⟩
+      obtain ⟨B, hB, hBG⟩ := hacc
+      have hDmem : restrictPosDNF U' G_step (F.neg A) ∈ restrictFiber U' G_step F A' :=
+        List.mem_map.mpr ⟨A, mem_toList.mpr (mem_filter.mpr ⟨hAsurv, rfl⟩), rfl⟩
+      exact hAred (posBranch_sound_of_accept hB hBG _ hDmem)
+    · left
+      exact ⟨A, mem_filter.mpr ⟨hAsurv, not_nonempty_iff_eq_empty.mp hne⟩, hAred⟩
+  · rintro (⟨A, hA, hAred⟩ | ⟨A', hA', hA'G, hnotAcc⟩)
+    · simp only [restrictZeroA, restrictSurv, mem_filter] at hA
+      have hAG : A ⊆ G_step ∪ G_in_X := (hsub_iff A).mpr ⟨hA.1.2.1, by rw [hA.2]; simp⟩
+      have hAn : ¬(F.neg A).eval (G_step ∪ G_in_X) := by
+        rwa [← eval_restrictPosDNF_iff hGin hdisj]
+      exact ⟨A, hA.1.1, hAG, hAn⟩
+    · have hex : ∃ D ∈ restrictFiber U' G_step F A', ¬D.eval G_in_X := by
+        by_contra hall
+        push Not at hall
+        rcases posBranch_complete (s := s) hall with hacc | htr
+        · exact hnotAcc hacc
+        · exact hfib_tr A' hA' hA'G htr
+      obtain ⟨D, hD, hDn⟩ := hex
+      obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hD
+      have hAf := mem_filter.mp (mem_toList.mp hA)
+      have hAs := mem_filter.mp hAf.1
+      have hAG : A ⊆ G_step ∪ G_in_X := (hsub_iff A).mpr ⟨hAs.2.1, hAf.2.symm ▸ hA'G⟩
+      have hAn : ¬(F.neg A).eval (G_step ∪ G_in_X) := by
+        rwa [← eval_restrictPosDNF_iff hGin hdisj]
+      exact ⟨A, hAs.1, hAG, hAn⟩
+
+/-- Semantic agreement of `restrictRawPairDNF` on `G_in_X ⊆ cliqueEdges U'` outside its three
+truncation events. -/
+theorem restrictRawPairDNF_eval_eq {U' : Finset (Fin n)} {G_step G_in_X : Finset (Edge n)}
+    {s : ℕ} {F : PairDNF n}
+    (hGin : G_in_X ⊆ cliqueEdges U') (hdisj : Disjoint G_step (cliqueEdges U'))
+    (hfib_tr : ∀ A' ∈ restrictPosDom U' G_step F, A' ⊆ G_in_X →
+      ¬(posBranch s (restrictFiber U' G_step F A')).trunc.eval G_in_X)
+    (hzero_tr : restrictZeroA U' G_step F ≠ ∅ →
+      ¬(posBranch s (restrictZeroList U' G_step F)).trunc.eval G_in_X)
+    (hdiff_tr : restrictZeroA U' G_step F ≠ ∅ →
+      ¬(diffExpand s (restrictDZero U' G_step s F)
+        (restrictPosPair U' G_step s F) ∅).trunc.eval G_in_X) :
+    (restrictRawPairDNF U' G_step s F).eval G_in_X = decide (F.eval (G_step ∪ G_in_X)) := by
+  have hF_iff := restrictRawPairDNF_eval_split (s := s) (F := F) hGin hdisj hfib_tr
   unfold restrictRawPairDNF
   split_ifs with hz
   · have hzero_false : ¬∃ A ∈ restrictZeroA U' G_step F,
@@ -1437,8 +1456,7 @@ theorem restrictRawPairDNF_weights_le {U U' : Finset (Fin n)} {G_step : Finset (
       weightSum p ((restrictPosDom U' G_step F).biUnion fun A' => (g A').image (A' ∪ ·)) ≤
         γ' * B := by
     intro g B hg hB
-    unfold weightSum
-    refine (sum_biUnion_le_sum fun _ => pow_nonneg hp0 _).trans ?_
+    refine (weightSum_biUnion_le_sum hp0 _ _).trans ?_
     calc ∑ A' ∈ restrictPosDom U' G_step F, ∑ y ∈ (g A').image (A' ∪ ·), p ^ y.card
         ≤ ∑ A' ∈ restrictPosDom U' G_step F, p ^ A'.card * B := by
             refine sum_le_sum fun A' hA' => (sum_image_le_of_nonneg fun _ _ =>

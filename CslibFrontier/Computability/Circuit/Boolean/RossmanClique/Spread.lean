@@ -162,20 +162,20 @@ theorem isSpread_empty {p γ : ℝ} (hγ : 0 ≤ γ) : IsSpread p γ (∅ : PosD
   fun T => by simp [extSum, hγ]
 
 /-- Subadditivity of nonnegative finite sums over a binary union. -/
-theorem sum_union_le_add {α : Type*} [DecidableEq α] {s t : Finset α} {f : α → ℝ}
+private theorem sum_union_le_add {α : Type*} [DecidableEq α] {s t : Finset α} {f : α → ℝ}
     (hf : ∀ x, 0 ≤ f x) : ∑ x ∈ s ∪ t, f x ≤ ∑ x ∈ s, f x + ∑ x ∈ t, f x := by
   rw [← union_sdiff_self_eq_union, sum_union disjoint_sdiff]
   exact add_le_add le_rfl (sum_le_sum_of_subset_of_nonneg sdiff_subset fun x _ _ => hf x)
 
 /-- Subadditivity of a finite sum under `insert` when the inserted term is nonnegative. -/
-theorem sum_insert_le_add {α : Type*} [DecidableEq α] (a : α) (s : Finset α)
+private theorem sum_insert_le_add {α : Type*} [DecidableEq α] (a : α) (s : Finset α)
     {f : α → ℝ} (hf : 0 ≤ f a) : ∑ x ∈ insert a s, f x ≤ f a + ∑ x ∈ s, f x := by
   by_cases ha : a ∈ s
   · rw [insert_eq_of_mem ha]; linarith
   · rw [sum_insert ha]
 
 /-- Subadditivity of nonnegative finite sums over a `biUnion`. -/
-theorem sum_biUnion_le_sum {α β : Type*} [DecidableEq β] {s : Finset α}
+private theorem sum_biUnion_le_sum {α β : Type*} [DecidableEq β] {s : Finset α}
     {t : α → Finset β} {f : β → ℝ} (hf : ∀ x, 0 ≤ f x) :
     ∑ x ∈ s.biUnion t, f x ≤ ∑ a ∈ s, ∑ x ∈ t a, f x := by
   classical
@@ -184,6 +184,36 @@ theorem sum_biUnion_le_sum {α β : Type*} [DecidableEq β] {s : Finset α}
   | insert a s ha ih =>
     rw [biUnion_insert, sum_insert ha]
     exact (sum_union_le_add hf).trans (add_le_add le_rfl ih)
+
+/-- Subadditivity of `weightSum` over a `biUnion` of DNF families. -/
+theorem weightSum_biUnion_le_sum {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
+    (t : α → PosDNF n) :
+    weightSum p (s.biUnion t) ≤ ∑ a ∈ s, weightSum p (t a) :=
+  sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
+
+/-- Subadditivity of relative `p ^ #(· \ E)` weights over `insert`. -/
+theorem sum_pow_sdiff_insert_le {p : ℝ} (hp0 : 0 ≤ p) (A E : Finset (Edge n)) (D : PosDNF n) :
+    ∑ x ∈ insert A D, p ^ (x \ E).card ≤ p ^ (A \ E).card + ∑ x ∈ D, p ^ (x \ E).card :=
+  sum_insert_le_add A D (pow_nonneg hp0 _)
+
+/-- Subadditivity of relative `p ^ #(· \ E)` weights over a `biUnion`. -/
+theorem sum_pow_sdiff_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
+    (t : α → PosDNF n) (E : Finset (Edge n)) :
+    ∑ x ∈ s.biUnion t, p ^ (x \ E).card ≤ ∑ a ∈ s, ∑ x ∈ t a, p ^ (x \ E).card :=
+  sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
+
+/-- Subadditivity of `extSum` over a `biUnion` of DNFs. -/
+theorem extSum_biUnion_le {α : Type*} {p : ℝ} (hp0 : 0 ≤ p) (s : Finset α)
+    (child : α → PosDNF n) (S : Finset (Edge n)) :
+    extSum p (s.biUnion child) S ≤ ∑ a ∈ s, extSum p (child a) S := by
+  unfold extSum
+  have hflt : (s.biUnion child).filter (S ⊂ ·) = s.biUnion fun a => (child a).filter (S ⊂ ·) := by
+    ext F
+    simp only [mem_filter, mem_biUnion]
+    exact ⟨fun ⟨⟨a, ha, hx⟩, hS⟩ => ⟨a, ha, hx, hS⟩,
+      fun ⟨a, ha, hx, hS⟩ => ⟨⟨a, ha, hx⟩, hS⟩⟩
+  rw [hflt]
+  exact sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
 
 /-- Any singleton DNF `{A}` is `(p, γ)`-spread whenever `0 ≤ p ≤ 1` and `p ≤ γ`. -/
 theorem isSpread_singleton {p γ : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hpγ : p ≤ γ)
@@ -518,6 +548,166 @@ theorem isSpread_heavyTerms {p γ τ : ℝ} (hp0 : 0 ≤ p) (hγ : 0 ≤ γ) (h�
     simp only [heavyTerms, biUnion_empty, filter_empty, extSum, sum_empty]
     exact div_nonneg hγ hτ.le
 
+/-- Partial-overlap petal sum bound in paired Janson peeling. -/
+private theorem lightBad_peel_mid {p M_lo : ℝ} (hp0 : 0 ≤ p) (hM0 : 0 ≤ M_lo)
+    {B : PosDNF n} (hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p B S ≤ M_lo)
+    (F' : Finset (Edge n)) :
+    ∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'), p ^ (P \ F').card ≤
+      (2 : ℝ) ^ F'.card * M_lo := by
+  rw [← sum_fiberwise_of_maps_to (g := fun P => P ∩ F') (t := F'.powerset)
+    (fun P _ => mem_powerset.mpr inter_subset_right)]
+  calc ∑ S ∈ F'.powerset,
+          ∑ P ∈ (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter (fun P => P ∩ F' = S),
+            p ^ (P \ F').card
+      ≤ ∑ _S ∈ F'.powerset, M_lo := by
+          refine sum_le_sum fun S _ => ?_
+          by_cases hSn : S.Nonempty
+          · have hsub : (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter
+                (fun P => P ∩ F' = S) ⊆ B.filter (S ⊂ ·) := by
+              intro P hP
+              simp only [mem_filter] at hP ⊢
+              refine ⟨hP.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hP.2 ▸ inter_subset_left, ?_⟩⟩
+              intro heq
+              exact hP.1.2.1 (heq ▸ (hP.2 ▸ inter_subset_right))
+            have hc : ∀ P ∈ (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter
+                (fun P => P ∩ F' = S), p ^ (P \ F').card = p ^ (P \ S).card := by
+              intro P hP
+              rw [← (mem_filter.mp hP).2, sdiff_inter_self_left]
+            rw [sum_congr rfl hc]
+            exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
+              (hBlo S hSn)
+          · rw [filter_eq_empty_iff.mpr]
+            · simp [hM0]
+            · intro P hP heq
+              simp only [mem_filter] at hP
+              exact hP.2.2 (disjoint_iff_inter_eq_empty.mpr
+                (heq.trans (not_nonempty_iff_eq_empty.mp hSn)))
+    _ = (2 : ℝ) ^ F'.card * M_lo := by
+          rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- Subcase `¬P ⊆ F', B₀ ⊆ F'` of `lightBad_peel_le`. -/
+private theorem lightBad_peel_sub_B0 {p M_lo τ : ℝ} {e : ℕ}
+    (hp0 : 0 ≤ p) (hM0 : 0 ≤ M_lo) (hτ0 : 0 ≤ τ)
+    {B : PosDNF n} {D : Finset (Edge n) → PosDNF n}
+    (he : ∀ P ∈ B, P.card = e)
+    (hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p B S ≤ M_lo)
+    (F' : Finset (Edge n)) :
+    ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
+      ∑ B₀ ∈ ((D P).filter (· ∈ lightTerms B D τ)).filter (· ⊆ F'), p ^ (B₀ \ F').card ≤
+      (2 : ℝ) ^ F'.card * (τ * ((B.card : ℝ) * p ^ e)) + (2 : ℝ) ^ (2 * F'.card) * M_lo := by
+  set L := lightTerms B D τ
+  set μ : ℝ := (B.card : ℝ) * p ^ e
+  have hmid := lightBad_peel_mid hp0 hM0 hBlo F'
+  rw [← sum_filter_add_sum_filter_not (B.filter (fun P => ¬P ⊆ F')) (fun P => Disjoint P F')]
+  refine add_le_add ?_ ?_
+  · calc ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'),
+            p ^ (P \ F').card * ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card
+        ≤ ∑ P ∈ B, p ^ e * ∑ B₀ ∈ F'.powerset.filter (· ∈ L),
+            if B₀ ∈ D P then (1 : ℝ) else 0 := by
+            refine (sum_le_sum fun P hP => ?_).trans (sum_le_sum_of_subset_of_nonneg
+              ((filter_subset _ _).trans (filter_subset _ _)) fun _ _ _ =>
+                mul_nonneg (pow_nonneg hp0 _) (sum_nonneg fun _ _ => by split_ifs <;> norm_num))
+            simp only [mem_filter] at hP
+            rw [hP.2.sdiff_eq_left, he P hP.1.1]
+            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+            rw [← sum_filter]
+            have hc : ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card =
+                ∑ _B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), (1 : ℝ) :=
+              sum_congr rfl fun B₀ hB₀ => by
+                rw [sdiff_eq_empty_iff_subset.mpr (mem_filter.mp hB₀).2, card_empty, pow_zero]
+            rw [hc]
+            refine sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => by norm_num
+            intro B₀ hB₀
+            simp only [mem_filter, mem_powerset] at hB₀ ⊢
+            exact ⟨⟨hB₀.2, hB₀.1.2⟩, hB₀.1.1⟩
+      _ = p ^ e * ∑ B₀ ∈ F'.powerset.filter (· ∈ L),
+            ((B.filter fun P => B₀ ∈ D P).card : ℝ) := by
+            rw [← mul_sum, sum_comm]
+            congr 1
+            exact sum_congr rfl fun B₀ _ => by simp
+      _ ≤ p ^ e * ∑ _B₀ ∈ F'.powerset.filter (· ∈ L), (τ * (B.card : ℝ)) := by
+            refine mul_le_mul_of_nonneg_left (sum_le_sum fun B₀ hB₀ => ?_) (pow_nonneg hp0 _)
+            exact (mem_filter.mp (mem_filter.mp hB₀).2).2.le
+      _ ≤ (2 : ℝ) ^ F'.card * (τ * μ) := by
+            rw [sum_const, nsmul_eq_mul]
+            have hc : ((F'.powerset.filter (· ∈ L)).card : ℝ) ≤ (2 : ℝ) ^ F'.card := by
+              exact_mod_cast (card_filter_le _ _).trans_eq (card_powerset F')
+            have hpe : 0 ≤ p ^ e := pow_nonneg hp0 _
+            have hτ0' : 0 ≤ τ * (B.card : ℝ) := mul_nonneg hτ0 (Nat.cast_nonneg _)
+            calc p ^ e * (((F'.powerset.filter (· ∈ L)).card : ℝ) * (τ * (B.card : ℝ)))
+                ≤ p ^ e * ((2 : ℝ) ^ F'.card * (τ * (B.card : ℝ))) := by gcongr
+              _ = (2 : ℝ) ^ F'.card * (τ * μ) := by
+                simp only [μ]
+                ring
+  · have hnd : (B.filter (fun P => ¬P ⊆ F')).filter (fun P => ¬Disjoint P F') =
+        B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F') := by
+      ext P
+      simp only [mem_filter, and_assoc]
+    rw [hnd]
+    calc _ ≤ ∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'),
+              p ^ (P \ F').card * (2 : ℝ) ^ F'.card := by
+            refine sum_le_sum fun P _ => mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+            have hc : ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card =
+                ((((D P).filter (· ∈ L)).filter (· ⊆ F')).card : ℝ) := by
+              calc _ = ∑ _B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), (1 : ℝ) :=
+                    sum_congr rfl fun B₀ hB₀ => by
+                      rw [sdiff_eq_empty_iff_subset.mpr (mem_filter.mp hB₀).2, card_empty, pow_zero]
+                _ = _ := by rw [sum_const, nsmul_eq_mul, mul_one]
+            rw [hc]
+            exact_mod_cast (card_le_card fun B₀ hB₀ =>
+              mem_powerset.mpr (mem_filter.mp hB₀).2).trans_eq (card_powerset F')
+      _ = (∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'), p ^ (P \ F').card) *
+            (2 : ℝ) ^ F'.card := by rw [← sum_mul]
+      _ ≤ ((2 : ℝ) ^ F'.card * M_lo) * (2 : ℝ) ^ F'.card := by gcongr
+      _ = (2 : ℝ) ^ (2 * F'.card) * M_lo := by
+            rw [two_mul, pow_add]
+            ring
+
+/-- Sub-bound for the `¬P ⊆ F', ¬B₀ ⊆ F'` piece of `lightBad_peel_le`. -/
+private theorem lightBad_peel_nsub_B0 {p γ M_lo τ : ℝ} {e : ℕ}
+    (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ) (hM0 : 0 ≤ M_lo)
+    {B : PosDNF n} {D : Finset (Edge n) → PosDNF n}
+    (he : ∀ P ∈ B, P.card = e)
+    (hD : ∀ P ∈ B, IsSpread p γ (D P))
+    (hBlo : ∀ S : Finset (Edge n), S.Nonempty → extSum p B S ≤ M_lo)
+    (F' : Finset (Edge n)) :
+    ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
+        ∑ B₀ ∈ ((D P).filter (· ∈ lightTerms B D τ)).filter (fun B₀ => ¬B₀ ⊆ F'),
+          p ^ (B₀ \ F').card ≤
+      ((B.card : ℝ) * p ^ e + (2 : ℝ) ^ F'.card * M_lo) * ((2 : ℝ) ^ F'.card * γ) := by
+  set μ : ℝ := (B.card : ℝ) * p ^ e
+  set L := lightTerms B D τ
+  have hmid := lightBad_peel_mid hp0 hM0 hBlo F'
+  have hPsum : ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card ≤
+      μ + (2 : ℝ) ^ F'.card * M_lo := by
+    rw [← sum_filter_add_sum_filter_not (B.filter (fun P => ¬P ⊆ F')) (fun P => Disjoint P F')]
+    have hd : ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'),
+        p ^ (P \ F').card ≤ μ := by
+      calc _ = ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'), p ^ e :=
+            sum_congr rfl fun P hP => by
+              simp only [mem_filter] at hP
+              rw [hP.2.sdiff_eq_left, he P hP.1.1]
+        _ ≤ ∑ _P ∈ B, p ^ e := sum_le_sum_of_subset_of_nonneg
+              ((filter_subset _ _).trans (filter_subset _ _)) fun _ _ _ => pow_nonneg hp0 _
+        _ = μ := by rw [sum_const, nsmul_eq_mul]
+    have hnd : (B.filter (fun P => ¬P ⊆ F')).filter (fun P => ¬Disjoint P F') =
+        B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F') := by
+      ext P
+      simp only [mem_filter, and_assoc]
+    rw [hnd]
+    linarith
+  calc _ ≤ ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card * ((2 : ℝ) ^ F'.card * γ) := by
+          refine sum_le_sum fun P hP => mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+          have hsub : ((D P).filter (· ∈ L)).filter (fun B₀ => ¬B₀ ⊆ F') ⊆
+              (D P).filter (fun B₀ => ¬B₀ ⊆ F') := fun B₀ hB₀ => by
+            simp only [mem_filter] at hB₀ ⊢
+            exact ⟨hB₀.1.1, hB₀.2⟩
+          exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
+            (sum_sdiff_not_subset_le hp0 (hD P (mem_filter.mp hP).1) F')
+    _ = (∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card) * ((2 : ℝ) ^ F'.card * γ) := by
+          rw [← sum_mul]
+    _ ≤ _ := mul_le_mul_of_nonneg_right hPsum (by positivity)
+
 /-- Helper peeling bound for the light-witness `m`-th moment in paired Janson. -/
 private theorem lightBad_peel_le {p γ M_lo τ θ : ℝ} {e : ℕ}
     (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (hM0 : 0 ≤ M_lo) (hτ0 : 0 ≤ τ) (hθ : 0 ≤ θ)
@@ -537,62 +727,22 @@ private theorem lightBad_peel_le {p γ M_lo τ θ : ℝ} {e : ℕ}
   set L := lightTerms B D τ
   have hμ0 : 0 ≤ μ := by positivity
   have hpow2 : (1 : ℝ) ≤ (2 : ℝ) ^ F'.card := one_le_pow₀ (by norm_num)
-  have hfact : ∀ P ∈ B, ∀ B₀ ∈ D P,
-      p ^ ((P ∪ B₀) \ F').card = p ^ (P \ F').card * p ^ (B₀ \ F').card := by
-    intro P hP B₀ hB₀
-    rw [union_sdiff_distrib, card_union_of_disjoint
-      ((hdisj P hP B₀ hB₀).symm.mono sdiff_subset sdiff_subset), pow_add]
   have hrew : ∑ P ∈ B, ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ ((P ∪ B₀) \ F').card =
       ∑ P ∈ B, p ^ (P \ F').card *
         ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ (B₀ \ F').card := by
     refine sum_congr rfl fun P hP => ?_
     rw [mul_sum]
-    exact sum_congr rfl fun B₀ hB₀ => hfact P hP B₀ (mem_filter.mp hB₀).1
-  rw [hrew]
-  -- Useful sum bound on `P ∈ B` with `∅ ≠ P ∩ F' ⊂ P`
-  have hmid : ∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'), p ^ (P \ F').card ≤
-      (2 : ℝ) ^ F'.card * M_lo := by
-    rw [← sum_fiberwise_of_maps_to (g := fun P => P ∩ F') (t := F'.powerset)
-      (fun P _ => mem_powerset.mpr inter_subset_right)]
-    calc ∑ S ∈ F'.powerset,
-            ∑ P ∈ (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter (fun P => P ∩ F' = S),
-              p ^ (P \ F').card
-        ≤ ∑ _S ∈ F'.powerset, M_lo := by
-            refine sum_le_sum fun S _ => ?_
-            by_cases hSn : S.Nonempty
-            · have hsub : (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter
-                  (fun P => P ∩ F' = S) ⊆ B.filter (S ⊂ ·) := by
-                intro P hP
-                simp only [mem_filter] at hP ⊢
-                refine ⟨hP.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hP.2 ▸ inter_subset_left, ?_⟩⟩
-                intro heq; exact hP.1.2.1 (heq ▸ (hP.2 ▸ inter_subset_right))
-              have hc : ∀ P ∈ (B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F')).filter
-                  (fun P => P ∩ F' = S), p ^ (P \ F').card = p ^ (P \ S).card := by
-                intro P hP; rw [← (mem_filter.mp hP).2, sdiff_inter_self_left]
-              rw [sum_congr rfl hc]
-              exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
-                (hBlo S hSn)
-            · rw [filter_eq_empty_iff.mpr]
-              · simp [hM0]
-              · intro P hP heq
-                simp only [mem_filter] at hP
-                exact hP.2.2 (disjoint_iff_inter_eq_empty.mpr
-                  (heq.trans (not_nonempty_iff_eq_empty.mp hSn)))
-      _ = (2 : ℝ) ^ F'.card * M_lo := by
-            rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat]
-  -- Split outer sum over `P ⊆ F'`, `¬P ⊆ F' ∧ Disjoint P F'`, `¬P ⊆ F' ∧ ¬Disjoint P F'`
-  rw [← sum_filter_add_sum_filter_not B (· ⊆ F')]
-  -- Case 1: `P ⊆ F'`
+    refine sum_congr rfl fun B₀ hB₀ => ?_
+    rw [union_sdiff_distrib, card_union_of_disjoint
+      ((hdisj P hP B₀ (mem_filter.mp hB₀).1).symm.mono sdiff_subset sdiff_subset), pow_add]
+  rw [hrew, ← sum_filter_add_sum_filter_not B (· ⊆ F')]
   have hc1 : ∑ P ∈ B.filter (· ⊆ F'), p ^ (P \ F').card *
-      ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ (B₀ \ F').card ≤
-      (2 : ℝ) ^ (2 * F'.card + 1) := by
-    calc ∑ P ∈ B.filter (· ⊆ F'), p ^ (P \ F').card *
-            ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ (B₀ \ F').card
-        ≤ ∑ _P ∈ B.filter (· ⊆ F'), (2 : ℝ) ^ F'.card * (1 + γ) := by
+      ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ (B₀ \ F').card ≤ (2 : ℝ) ^ (2 * F'.card + 1) := by
+    calc _ ≤ ∑ _P ∈ B.filter (· ⊆ F'), (2 : ℝ) ^ F'.card * (1 + γ) := by
             refine sum_le_sum fun P hP => ?_
             simp only [mem_filter] at hP
             rw [sdiff_eq_empty_iff_subset.mpr hP.2, card_empty, pow_zero, one_mul]
-            refine (sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
+            exact (sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
               fun _ _ _ => pow_nonneg hp0 _).trans (sum_sdiff_all_le hp0 (hD P hP.1) F')
       _ ≤ (2 : ℝ) ^ F'.card * ((2 : ℝ) ^ F'.card * (1 + γ)) := by
             rw [sum_const, nsmul_eq_mul]
@@ -601,9 +751,10 @@ private theorem lightBad_peel_le {p γ M_lo τ θ : ℝ} {e : ℕ}
               mem_powerset.mpr (mem_filter.mp hP).2)).trans_eq (card_powerset F')
       _ ≤ (2 : ℝ) ^ (2 * F'.card + 1) := by
             rw [show (2 : ℝ) ^ (2 * F'.card + 1) = (2 : ℝ) ^ F'.card * ((2 : ℝ) ^ F'.card * 2) by
-              rw [pow_succ, two_mul, pow_add]; ring]
-            gcongr; linarith
-  -- Case 2: `¬P ⊆ F'`, split inner sum by `B₀ ⊆ F'` and `¬B₀ ⊆ F'`
+              rw [pow_succ, two_mul, pow_add]
+              ring]
+            gcongr
+            linarith
   have hsplit2 : ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
       ∑ B₀ ∈ (D P).filter (· ∈ L), p ^ (B₀ \ F').card =
       (∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
@@ -611,132 +762,33 @@ private theorem lightBad_peel_le {p γ M_lo τ θ : ℝ} {e : ℕ}
       (∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
         ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (fun B₀ => ¬B₀ ⊆ F'), p ^ (B₀ \ F').card) := by
     rw [← sum_add_distrib]
-    refine sum_congr rfl fun P _ => ?_
-    rw [← mul_add, sum_filter_add_sum_filter_not]
+    exact sum_congr rfl fun P _ => by rw [← mul_add, sum_filter_add_sum_filter_not]
   rw [hsplit2]
-  -- Subcase 2a: `¬P ⊆ F'`, `¬B₀ ⊆ F'`
-  have hc2a : ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
-      ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (fun B₀ => ¬B₀ ⊆ F'), p ^ (B₀ \ F').card ≤
-      (μ + (2 : ℝ) ^ F'.card * M_lo) * ((2 : ℝ) ^ F'.card * γ) := by
-    have hPsum : ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card ≤
-        μ + (2 : ℝ) ^ F'.card * M_lo := by
-      rw [← sum_filter_add_sum_filter_not (B.filter (fun P => ¬P ⊆ F')) (fun P => Disjoint P F')]
-      have hd : ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'),
-          p ^ (P \ F').card ≤ μ := by
-        calc _ = ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'), p ^ e := by
-                refine sum_congr rfl fun P hP => ?_
-                simp only [mem_filter] at hP
-                rw [hP.2.sdiff_eq_left, he P hP.1.1]
-          _ ≤ ∑ _P ∈ B, p ^ e := sum_le_sum_of_subset_of_nonneg
-                ((filter_subset _ _).trans (filter_subset _ _)) fun _ _ _ => pow_nonneg hp0 _
-          _ = μ := by rw [sum_const, nsmul_eq_mul]
-      have hnd : (B.filter (fun P => ¬P ⊆ F')).filter (fun P => ¬Disjoint P F') =
-          B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F') := by
-        ext P; simp only [mem_filter, and_assoc]
-      rw [hnd]
-      linarith
-    calc _ ≤ ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card * ((2 : ℝ) ^ F'.card * γ) := by
-            refine sum_le_sum fun P hP => ?_
-            refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-            have hsub : ((D P).filter (· ∈ L)).filter (fun B₀ => ¬B₀ ⊆ F') ⊆
-                (D P).filter (fun B₀ => ¬B₀ ⊆ F') := by
-              intro B₀ hB₀; simp only [mem_filter] at hB₀ ⊢; exact ⟨hB₀.1.1, hB₀.2⟩
-            exact (sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => pow_nonneg hp0 _).trans
-              (sum_sdiff_not_subset_le hp0 (hD P (mem_filter.mp hP).1) F')
-      _ = (∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card) * ((2 : ℝ) ^ F'.card * γ) := by
-            rw [← sum_mul]
-      _ ≤ _ := mul_le_mul_of_nonneg_right hPsum (by positivity)
-  -- Subcase 2b: `¬P ⊆ F'`, `B₀ ⊆ F'`, split by `Disjoint P F'`
-  have hc2b : ∑ P ∈ B.filter (fun P => ¬P ⊆ F'), p ^ (P \ F').card *
-      ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card ≤
-      (2 : ℝ) ^ F'.card * (τ * μ) + (2 : ℝ) ^ (2 * F'.card) * M_lo := by
-    rw [← sum_filter_add_sum_filter_not (B.filter (fun P => ¬P ⊆ F')) (fun P => Disjoint P F')]
-    refine add_le_add ?_ ?_
-    · -- `Disjoint P F'`, `B₀ ∈ L`, `B₀ ⊆ F'`
-      calc ∑ P ∈ (B.filter (fun P => ¬P ⊆ F')).filter (fun P => Disjoint P F'),
-              p ^ (P \ F').card * ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card
-          ≤ ∑ P ∈ B, p ^ e * ∑ B₀ ∈ F'.powerset.filter (· ∈ L),
-              if B₀ ∈ D P then (1 : ℝ) else 0 := by
-              refine (sum_le_sum fun P hP => ?_).trans (sum_le_sum_of_subset_of_nonneg
-                ((filter_subset _ _).trans (filter_subset _ _)) fun _ _ _ =>
-                  mul_nonneg (pow_nonneg hp0 _) (sum_nonneg fun _ _ => by split_ifs <;> norm_num))
-              simp only [mem_filter] at hP
-              rw [hP.2.sdiff_eq_left, he P hP.1.1]
-              refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-              rw [← sum_filter]
-              have hc : ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card =
-                  ∑ _B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), (1 : ℝ) :=
-                sum_congr rfl fun B₀ hB₀ => by
-                  rw [sdiff_eq_empty_iff_subset.mpr (mem_filter.mp hB₀).2, card_empty, pow_zero]
-              rw [hc]
-              refine sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => by norm_num
-              intro B₀ hB₀
-              simp only [mem_filter, mem_powerset] at hB₀ ⊢
-              exact ⟨⟨hB₀.2, hB₀.1.2⟩, hB₀.1.1⟩
-        _ = p ^ e * ∑ B₀ ∈ F'.powerset.filter (· ∈ L),
-              ((B.filter fun P => B₀ ∈ D P).card : ℝ) := by
-              rw [← mul_sum, sum_comm]
-              congr 1
-              refine sum_congr rfl fun B₀ _ => ?_
-              simp
-        _ ≤ p ^ e * ∑ _B₀ ∈ F'.powerset.filter (· ∈ L), (τ * (B.card : ℝ)) := by
-              refine mul_le_mul_of_nonneg_left (sum_le_sum fun B₀ hB₀ => ?_) (pow_nonneg hp0 _)
-              exact (mem_filter.mp (mem_filter.mp hB₀).2).2.le
-        _ ≤ (2 : ℝ) ^ F'.card * (τ * μ) := by
-              rw [sum_const, nsmul_eq_mul]
-              have hc : ((F'.powerset.filter (· ∈ L)).card : ℝ) ≤ (2 : ℝ) ^ F'.card := by
-                exact_mod_cast (card_filter_le _ _).trans_eq (card_powerset F')
-              have hpe : 0 ≤ p ^ e := pow_nonneg hp0 _
-              have hτ0' : 0 ≤ τ * (B.card : ℝ) := mul_nonneg hτ0 (Nat.cast_nonneg _)
-              calc p ^ e * (((F'.powerset.filter (· ∈ L)).card : ℝ) * (τ * (B.card : ℝ)))
-                  ≤ p ^ e * ((2 : ℝ) ^ F'.card * (τ * (B.card : ℝ))) := by gcongr
-                _ = (2 : ℝ) ^ F'.card * (τ * μ) := by simp only [μ]; ring
-    · -- `¬Disjoint P F'`, `B₀ ⊆ F'`
-      have hnd : (B.filter (fun P => ¬P ⊆ F')).filter (fun P => ¬Disjoint P F') =
-          B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F') := by
-        ext P; simp only [mem_filter, and_assoc]
-      rw [hnd]
-      calc _ ≤ ∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'),
-                p ^ (P \ F').card * (2 : ℝ) ^ F'.card := by
-              refine sum_le_sum fun P _ => mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-              have hc : ∑ B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), p ^ (B₀ \ F').card =
-                  ((((D P).filter (· ∈ L)).filter (· ⊆ F')).card : ℝ) := by
-                calc _ = ∑ _B₀ ∈ ((D P).filter (· ∈ L)).filter (· ⊆ F'), (1 : ℝ) :=
-                      sum_congr rfl fun B₀ hB₀ => by
-                        rw [sdiff_eq_empty_iff_subset.mpr (mem_filter.mp hB₀).2, card_empty,
-                          pow_zero]
-                  _ = _ := by rw [sum_const, nsmul_eq_mul, mul_one]
-              rw [hc]
-              exact_mod_cast (card_le_card fun B₀ hB₀ =>
-                mem_powerset.mpr (mem_filter.mp hB₀).2).trans_eq (card_powerset F')
-        _ = (∑ P ∈ B.filter (fun P => ¬P ⊆ F' ∧ ¬Disjoint P F'), p ^ (P \ F').card) *
-              (2 : ℝ) ^ F'.card := by rw [← sum_mul]
-        _ ≤ ((2 : ℝ) ^ F'.card * M_lo) * (2 : ℝ) ^ F'.card := by gcongr
-        _ = (2 : ℝ) ^ (2 * F'.card) * M_lo := by rw [two_mul, pow_add]; ring
+  have hc2a := lightBad_peel_nsub_B0 (τ := τ) hp0 hγ0 hM0 he hD hBlo F'
+  have hc2b := lightBad_peel_sub_B0 (D := D) hp0 hM0 hτ0 he hBlo F'
   set K : ℝ := (2 : ℝ) ^ F'.card
-  have hK1 : 1 ≤ K := hpow2
   have hK2 : (2 : ℝ) ^ (2 * F'.card) = K ^ 2 := by rw [two_mul, pow_add, sq]
-  have hK21 : (2 : ℝ) ^ (2 * F'.card + 1) = 2 * K ^ 2 := by rw [pow_succ, hK2]; ring
+  have hK21 : (2 : ℝ) ^ (2 * F'.card + 1) = 2 * K ^ 2 := by
+    rw [pow_succ, hK2]
+    ring
   have hK23 : (2 : ℝ) ^ (2 * F'.card + 3) = 8 * K ^ 2 := by
-    rw [pow_add, hK2]; norm_num; ring
+    rw [pow_add, hK2]
+    norm_num
+    ring
   have h1' : (2 : ℝ) ^ (2 * F'.card + 1) ≤ 2 * K ^ 2 * (μ * θ) := by
-    rw [hK21]; nlinarith [sq_nonneg K]
+    rw [hK21]
+    nlinarith [sq_nonneg K]
   have h2a' : (μ + K * M_lo) * (K * γ) ≤ 2 * K ^ 2 * (μ * θ) := by
-    have hMγ : K * M_lo * (K * γ) ≤ K ^ 2 * (μ * θ) := by
-      have : M_lo * γ ≤ θ * μ * 1 := mul_le_mul hM_ratio hγ1 hγ0 (mul_nonneg hθ hμ0)
-      nlinarith [sq_nonneg K]
-    have hμγ : μ * (K * γ) ≤ K ^ 2 * (μ * θ) := by
-      have : K ≤ K ^ 2 := by nlinarith
-      have : μ * γ ≤ μ * θ := mul_le_mul_of_nonneg_left hγθ hμ0
-      nlinarith
-    nlinarith
+    have : M_lo * γ ≤ θ * μ * 1 := mul_le_mul hM_ratio hγ1 hγ0 (mul_nonneg hθ hμ0)
+    have : K ≤ K ^ 2 := by nlinarith
+    have : μ * γ ≤ μ * θ := mul_le_mul_of_nonneg_left hγθ hμ0
+    nlinarith [sq_nonneg K]
   have h2b1' : K * (τ * μ) ≤ K ^ 2 * (μ * θ) := by
-    have hKK : K ≤ K ^ 2 := by nlinarith
-    have hτμ : τ * μ ≤ μ * θ := by nlinarith
-    have : 0 ≤ μ * θ := mul_nonneg hμ0 hθ
-    nlinarith
+    have : τ * μ ≤ μ * θ := by nlinarith
+    nlinarith [mul_nonneg hμ0 hθ]
   have h2b2' : (2 : ℝ) ^ (2 * F'.card) * M_lo ≤ K ^ 2 * (μ * θ) := by
-    rw [hK2]; nlinarith [sq_nonneg K]
+    rw [hK2]
+    nlinarith [sq_nonneg K]
   rw [hK23]
   have : 0 ≤ K ^ 2 * (μ * θ) := by positivity
   linarith
@@ -1125,6 +1177,120 @@ private theorem extSum_restrictPosDNF_le_shrinkWitness {p : ℝ} (hp0 : 0 ≤ p)
     (fun _ _ => by split_ifs <;> [exact pow_nonneg hp0 _; norm_num]) hSmem
   simpa only [hcond.1, hcond.2, and_self, ↓reduceIte] using hle
 
+/-- Inner `S`-sum bound in `shrink_peel_le` for a fixed term `A`. -/
+private theorem shrink_peel_inner {p q : ℝ} {r : ℕ}
+    (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+    {A : Finset (Edge n)} (hAr : A.card ≤ r)
+    (T : Finset (Edge n)) (Vprev : Finset (Fin n)) (Rprev : Finset (Edge n)) :
+    ∑ S ∈ A.powerset.filter (T ⊂ ·),
+      q ^ (verts S \ Vprev).card * p ^ (A \ (T ∪ ((A \ S) ∩ Rprev))).card ≤
+    ∑ W ∈ Rprev.powerset,
+      (2 : ℝ) ^ r *
+        ((if T ∪ W ⊂ A then q * p ^ (A \ (T ∪ W)).card else 0) +
+          ∑ e ∈ cliqueEdges Vprev,
+            if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
+              p * p ^ (A \ (T ∪ W ∪ {e})).card
+            else 0) := by
+  rw [← sum_fiberwise_of_maps_to (g := fun S => (A \ S) ∩ Rprev) (t := Rprev.powerset)
+    (fun S _ => mem_powerset.mpr inter_subset_right)]
+  refine sum_le_sum fun W _ => ?_
+  have hpt : ∀ S ∈ (A.powerset.filter (T ⊂ ·)).filter (fun S => (A \ S) ∩ Rprev = W),
+      q ^ (verts S \ Vprev).card * p ^ (A \ (T ∪ ((A \ S) ∩ Rprev))).card ≤
+      (if T ∪ W ⊂ A then q * p ^ (A \ (T ∪ W)).card else 0) +
+        ∑ e ∈ cliqueEdges Vprev,
+          if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
+            p * p ^ (A \ (T ∪ W ∪ {e})).card
+          else 0 := by
+    intro S hS
+    simp only [mem_filter, mem_powerset] at hS
+    rw [hS.2]
+    have hdisjWS : Disjoint W S := by
+      rw [← hS.2]
+      exact disjoint_of_subset_left inter_subset_left disjoint_sdiff_self_left
+    have hWA : W ⊆ A := hS.2 ▸ inter_subset_left.trans sdiff_subset
+    obtain ⟨e₀, he₀⟩ := sdiff_nonempty.mpr hS.1.2.not_subset
+    simp only [mem_sdiff] at he₀
+    have he₀_not : e₀ ∉ T ∪ W := by
+      simp only [mem_union, not_or]
+      exact ⟨he₀.2, fun hW => disjoint_left.mp hdisjWS hW he₀.1⟩
+    have hTW_ssub : T ∪ W ⊂ A := by
+      refine Finset.ssubset_iff_subset_ne.mpr
+        ⟨union_subset (hS.1.2.subset.trans hS.1.1) hWA, ?_⟩
+      intro heq
+      exact he₀_not (heq ▸ hS.1.1 he₀.1)
+    by_cases hv : verts S ⊆ Vprev
+    · refine le_add_of_nonneg_of_le (by split_ifs; positivity) ?_
+      have he₀_mem : e₀ ∈ cliqueEdges Vprev := by
+        rw [mem_cliqueEdges]
+        exact ((verts_singleton e₀).symm.trans_subset
+          (verts_mono (singleton_subset_iff.mpr he₀.1))).trans hv
+      have hsubA : T ∪ W ∪ {e₀} ⊆ A :=
+        union_subset hTW_ssub.subset (singleton_subset_iff.mpr (hS.1.1 he₀.1))
+      have hle := single_le_sum
+        (f := fun e => if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
+          p * p ^ (A \ (T ∪ W ∪ {e})).card else 0)
+        (fun _ _ => by split_ifs <;> positivity) he₀_mem
+      rw [ite_eq_left_iff.mpr fun hn => absurd ⟨he₀_not, hsubA⟩ hn] at hle
+      refine le_trans ?_ hle
+      have hqle : q ^ (verts S \ Vprev).card ≤ 1 := pow_le_one₀ hq0 hq1
+      have hcard : (A \ (T ∪ W)).card = (A \ (T ∪ W ∪ {e₀})).card + 1 := by
+        have h1 : A \ (T ∪ W) = insert e₀ (A \ (T ∪ W ∪ {e₀})) := by
+          ext x
+          simp only [mem_sdiff, mem_insert, mem_union, mem_singleton]
+          constructor
+          · rintro ⟨hxA, hxTW⟩
+            by_cases hxe : x = e₀
+            · exact Or.inl hxe
+            · exact Or.inr ⟨hxA, by tauto⟩
+          · rintro (rfl | ⟨hxA, h⟩)
+            · exact ⟨hS.1.1 he₀.1, by simp only [mem_union, not_or] at he₀_not; tauto⟩
+            · exact ⟨hxA, by tauto⟩
+        rw [h1, card_insert_of_notMem (by simp)]
+      rw [hcard, pow_succ']
+      calc q ^ (verts S \ Vprev).card * (p * p ^ (A \ (T ∪ W ∪ {e₀})).card)
+          ≤ 1 * (p * p ^ (A \ (T ∪ W ∪ {e₀})).card) :=
+            mul_le_mul_of_nonneg_right hqle (by positivity)
+        _ = p * p ^ (A \ (T ∪ W ∪ {e₀})).card := one_mul _
+    · refine le_add_of_le_of_nonneg ?_ (sum_nonneg fun _ _ => by split_ifs <;> positivity)
+      simp only [hTW_ssub, ↓reduceIte]
+      have hpos : 1 ≤ (verts S \ Vprev).card := card_pos.mpr (sdiff_nonempty.mpr hv)
+      have hqle : q ^ (verts S \ Vprev).card ≤ q := by
+        simpa only [pow_one] using pow_le_pow_of_le_one hq0 hq1 hpos
+      exact mul_le_mul_of_nonneg_right hqle (pow_nonneg hp0 _)
+  refine (sum_le_sum hpt).trans ?_
+  rw [sum_const, nsmul_eq_mul]
+  refine mul_le_mul_of_nonneg_right ?_ (add_nonneg (by split_ifs <;> positivity)
+    (sum_nonneg fun _ _ => by split_ifs <;> positivity))
+  have hc : ((A.powerset.filter (T ⊂ ·)).filter (fun S => (A \ S) ∩ Rprev = W)).card ≤ 2 ^ r :=
+    ((card_filter_le _ _).trans (card_filter_le _ _)).trans
+      ((card_powerset A).le.trans (Nat.pow_le_pow_right (by norm_num) hAr))
+  exact_mod_cast hc
+
+/-- Spread sum over supersets `U₀ ⊆ A` (allowing `A = U₀`). -/
+private theorem sum_sdiff_superset_le {p M : ℝ} (hp0 : 0 ≤ p)
+    {D : PosDNF n} (hs : IsSpread p M D) (U₀ : Finset (Edge n)) :
+    ∑ A ∈ D.filter (U₀ ⊆ ·), p ^ (A \ U₀).card ≤ 1 + M := by
+  rw [← sum_filter_add_sum_filter_not (D.filter (U₀ ⊆ ·)) (· = U₀)]
+  have heq : ∑ A ∈ (D.filter (U₀ ⊆ ·)).filter (· = U₀), p ^ (A \ U₀).card ≤ 1 := by
+    by_cases hm : U₀ ∈ D.filter (U₀ ⊆ ·)
+    · have : (D.filter (U₀ ⊆ ·)).filter (· = U₀) = {U₀} := by
+        ext A
+        simp only [mem_filter, mem_singleton]
+        exact ⟨fun h => h.2, by rintro rfl; exact ⟨mem_filter.mp hm, rfl⟩⟩
+      rw [this, sum_singleton, Finset.sdiff_self, card_empty, pow_zero]
+    · have : (D.filter (U₀ ⊆ ·)).filter (· = U₀) = ∅ := by
+        rw [filter_eq_empty_iff]
+        rintro A hA rfl
+        exact hm hA
+      rw [this, sum_empty]
+      norm_num
+  have hne : ∑ A ∈ (D.filter (U₀ ⊆ ·)).filter (· ≠ U₀), p ^ (A \ U₀).card ≤ M := by
+    refine (sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => pow_nonneg hp0 _).trans (hs U₀)
+    intro A hA
+    simp only [mem_filter] at hA ⊢
+    exact ⟨hA.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hA.1.2, hA.2.symm⟩⟩
+  linarith
+
 /-- Peeling step for the `m`-th moment of `shrinkWitness`. -/
 private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
     (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
@@ -1150,103 +1316,10 @@ private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
       tauto
     rw [mul_right_comm, ← pow_add, hcard, mul_comm]
   rw [sum_congr rfl fun A hA => sum_congr rfl fun S hS => hrew A hA S hS]
-  -- Bound each pair by summing over `W = (A \ S) ∩ Rprev ∈ Rprev.powerset`
-  have hsplit : ∀ A ∈ D.filter (T ⊂ ·),
-      ∑ S ∈ A.powerset.filter (T ⊂ ·),
-        q ^ (verts S \ Vprev).card * p ^ (A \ (T ∪ ((A \ S) ∩ Rprev))).card ≤
-      ∑ W ∈ Rprev.powerset,
-        (2 : ℝ) ^ r *
-          ((if T ∪ W ⊂ A then q * p ^ (A \ (T ∪ W)).card else 0) +
-            ∑ e ∈ cliqueEdges Vprev,
-              if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
-                p * p ^ (A \ (T ∪ W ∪ {e})).card
-              else 0) := by
-    intro A hA
-    have hAr : A.card ≤ r := hDr A (mem_filter.mp hA).1
-    rw [← sum_fiberwise_of_maps_to (g := fun S => (A \ S) ∩ Rprev) (t := Rprev.powerset)
-      (fun S _ => mem_powerset.mpr inter_subset_right)]
-    refine sum_le_sum fun W _ => ?_
-    have hpt : ∀ S ∈ (A.powerset.filter (T ⊂ ·)).filter (fun S => (A \ S) ∩ Rprev = W),
-        q ^ (verts S \ Vprev).card * p ^ (A \ (T ∪ ((A \ S) ∩ Rprev))).card ≤
-        (if T ∪ W ⊂ A then q * p ^ (A \ (T ∪ W)).card else 0) +
-          ∑ e ∈ cliqueEdges Vprev,
-            if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
-              p * p ^ (A \ (T ∪ W ∪ {e})).card
-            else 0 := by
-      intro S hS
-      simp only [mem_filter, mem_powerset] at hS
-      rw [hS.2]
-      have hdisjWS : Disjoint W S := by
-        rw [← hS.2]
-        exact disjoint_of_subset_left inter_subset_left disjoint_sdiff_self_left
-      have hWA : W ⊆ A := hS.2 ▸ inter_subset_left.trans sdiff_subset
-      obtain ⟨e₀, he₀⟩ := sdiff_nonempty.mpr hS.1.2.not_subset
-      simp only [mem_sdiff] at he₀
-      have he₀_not : e₀ ∉ T ∪ W := by
-        simp only [mem_union, not_or]
-        exact ⟨he₀.2, fun hW => disjoint_left.mp hdisjWS hW he₀.1⟩
-      have hTW_ssub : T ∪ W ⊂ A := by
-        refine Finset.ssubset_iff_subset_ne.mpr
-          ⟨union_subset (hS.1.2.subset.trans hS.1.1) hWA, ?_⟩
-        intro heq
-        exact he₀_not (heq ▸ hS.1.1 he₀.1)
-      by_cases hv : verts S ⊆ Vprev
-      · refine le_add_of_nonneg_of_le (by split_ifs; positivity) ?_
-        have he₀_mem : e₀ ∈ cliqueEdges Vprev := by
-          rw [mem_cliqueEdges]
-          exact ((verts_singleton e₀).symm.trans_subset
-            (verts_mono (singleton_subset_iff.mpr he₀.1))).trans hv
-        have hsubA : T ∪ W ∪ {e₀} ⊆ A :=
-          union_subset hTW_ssub.subset (singleton_subset_iff.mpr (hS.1.1 he₀.1))
-        have hle := single_le_sum
-          (f := fun e => if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
-            p * p ^ (A \ (T ∪ W ∪ {e})).card else 0)
-          (fun _ _ => by split_ifs <;> positivity) he₀_mem
-        rw [ite_eq_left_iff.mpr fun hn => absurd ⟨he₀_not, hsubA⟩ hn] at hle
-        refine le_trans ?_ hle
-        have hqle : q ^ (verts S \ Vprev).card ≤ 1 := pow_le_one₀ hq0 hq1
-        have hcard : (A \ (T ∪ W)).card = (A \ (T ∪ W ∪ {e₀})).card + 1 := by
-          have h1 : A \ (T ∪ W) = insert e₀ (A \ (T ∪ W ∪ {e₀})) := by
-            ext x
-            simp only [mem_sdiff, mem_insert, mem_union, mem_singleton]
-            constructor
-            · rintro ⟨hxA, hxTW⟩
-              by_cases hxe : x = e₀
-              · exact Or.inl hxe
-              · exact Or.inr ⟨hxA, by tauto⟩
-            · rintro (rfl | ⟨hxA, h⟩)
-              · exact ⟨hS.1.1 he₀.1, by
-                  simp only [mem_union, not_or] at he₀_not; tauto⟩
-              · exact ⟨hxA, by tauto⟩
-          rw [h1, card_insert_of_notMem (by simp)]
-        rw [hcard, pow_succ']
-        calc q ^ (verts S \ Vprev).card * (p * p ^ (A \ (T ∪ W ∪ {e₀})).card)
-            ≤ 1 * (p * p ^ (A \ (T ∪ W ∪ {e₀})).card) :=
-              mul_le_mul_of_nonneg_right hqle (by positivity)
-          _ = p * p ^ (A \ (T ∪ W ∪ {e₀})).card := one_mul _
-      · refine le_add_of_le_of_nonneg ?_ (sum_nonneg fun _ _ => by split_ifs <;> positivity)
-        simp only [hTW_ssub, ↓reduceIte]
-        have hpos : 1 ≤ (verts S \ Vprev).card := card_pos.mpr (sdiff_nonempty.mpr hv)
-        have hqle : q ^ (verts S \ Vprev).card ≤ q := by
-          simpa only [pow_one] using pow_le_pow_of_le_one hq0 hq1 hpos
-        exact mul_le_mul_of_nonneg_right hqle (pow_nonneg hp0 _)
-    refine (sum_le_sum hpt).trans ?_
-    rw [sum_const, nsmul_eq_mul]
-    refine mul_le_mul_of_nonneg_right ?_ (add_nonneg (by split_ifs <;> positivity)
-      (sum_nonneg fun _ _ => by split_ifs <;> positivity))
-    have hc : ((A.powerset.filter (T ⊂ ·)).filter (fun S => (A \ S) ∩ Rprev = W)).card ≤
-        2 ^ r :=
-      ((card_filter_le _ _).trans (card_filter_le _ _)).trans
-        ((card_powerset A).le.trans (Nat.pow_le_pow_right (by norm_num) hAr))
-    exact_mod_cast hc
-  refine (sum_le_sum hsplit).trans ?_
+  refine (sum_le_sum fun A hA => shrink_peel_inner hp0 hq0 hq1 (hDr A (mem_filter.mp hA).1)
+    T Vprev Rprev).trans ?_
   rw [sum_comm]
-  calc ∑ W ∈ Rprev.powerset, ∑ A ∈ D.filter (T ⊂ ·), (2 : ℝ) ^ r *
-          ((if T ∪ W ⊂ A then q * p ^ (A \ (T ∪ W)).card else 0) +
-            ∑ e ∈ cliqueEdges Vprev,
-              if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
-                p * p ^ (A \ (T ∪ W ∪ {e})).card else 0)
-      ≤ ∑ _W ∈ Rprev.powerset, (2 : ℝ) ^ r *
+  calc _ ≤ ∑ _W ∈ Rprev.powerset, (2 : ℝ) ^ r *
           (q * M + (Vprev.card.choose 2 : ℝ) * p * (1 + M)) := by
           refine sum_le_sum fun W _ => ?_
           rw [← mul_sum, sum_add_distrib]
@@ -1255,12 +1328,11 @@ private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
             refine mul_le_mul_of_nonneg_left ?_ hq0
             refine (sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => pow_nonneg hp0 _).trans
               (hs (T ∪ W))
-            intro A hA; simp only [mem_filter] at hA ⊢; exact ⟨hA.1.1, hA.2⟩
+            intro A hA
+            simp only [mem_filter] at hA ⊢
+            exact ⟨hA.1.1, hA.2⟩
           · rw [sum_comm]
-            calc ∑ e ∈ cliqueEdges Vprev, ∑ A ∈ D.filter (T ⊂ ·),
-                    (if e ∉ T ∪ W ∧ T ∪ W ∪ {e} ⊆ A then
-                      p * p ^ (A \ (T ∪ W ∪ {e})).card else 0)
-                ≤ ∑ _e ∈ cliqueEdges Vprev, p * (1 + M) := by
+            calc _ ≤ ∑ _e ∈ cliqueEdges Vprev, p * (1 + M) := by
                     refine sum_le_sum fun e _ => ?_
                     set U₀ := T ∪ W ∪ {e}
                     have h1 : ∑ A ∈ D.filter (T ⊂ ·),
@@ -1269,30 +1341,13 @@ private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
                       rw [← sum_filter, ← mul_sum]
                       refine mul_le_mul_of_nonneg_left
                         (sum_le_sum_of_subset_of_nonneg ?_ fun _ _ _ => pow_nonneg hp0 _) hp0
-                      intro A hA; simp only [mem_filter] at hA ⊢; exact ⟨hA.1.1, hA.2.2⟩
-                    refine h1.trans (mul_le_mul_of_nonneg_left ?_ hp0)
-                    rw [← sum_filter_add_sum_filter_not (D.filter (U₀ ⊆ ·)) (· = U₀)]
-                    have heq :
-                        ∑ A ∈ (D.filter (U₀ ⊆ ·)).filter (· = U₀), p ^ (A \ U₀).card ≤ 1 := by
-                      by_cases hm : U₀ ∈ D.filter (U₀ ⊆ ·)
-                      · have : (D.filter (U₀ ⊆ ·)).filter (· = U₀) = {U₀} := by
-                          ext A
-                          simp only [mem_filter, mem_singleton]
-                          exact ⟨fun h => h.2, by rintro rfl; exact ⟨mem_filter.mp hm, rfl⟩⟩
-                        rw [this, sum_singleton, Finset.sdiff_self, card_empty, pow_zero]
-                      · have : (D.filter (U₀ ⊆ ·)).filter (· = U₀) = ∅ := by
-                          rw [filter_eq_empty_iff]; rintro A hA rfl; exact hm hA
-                        rw [this, sum_empty]; norm_num
-                    have hne :
-                        ∑ A ∈ (D.filter (U₀ ⊆ ·)).filter (· ≠ U₀), p ^ (A \ U₀).card ≤ M := by
-                      refine (sum_le_sum_of_subset_of_nonneg ?_
-                        fun _ _ _ => pow_nonneg hp0 _).trans (hs U₀)
                       intro A hA
                       simp only [mem_filter] at hA ⊢
-                      exact ⟨hA.1.1, Finset.ssubset_iff_subset_ne.mpr ⟨hA.1.2, hA.2.symm⟩⟩
-                    linarith
+                      exact ⟨hA.1.1, hA.2.2⟩
+                    exact h1.trans (mul_le_mul_of_nonneg_left (sum_sdiff_superset_le hp0 hs U₀) hp0)
               _ = (Vprev.card.choose 2 : ℝ) * p * (1 + M) := by
-                    rw [sum_const, card_cliqueEdges, nsmul_eq_mul]; ring
+                    rw [sum_const, card_cliqueEdges, nsmul_eq_mul]
+                    ring
     _ = (2 : ℝ) ^ (Rprev.card + r) * (q * M + (Vprev.card.choose 2 : ℝ) * p * (1 + M)) := by
           rw [sum_const, card_powerset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, pow_add]
           ring
@@ -1300,6 +1355,132 @@ private theorem shrink_peel_le {p q M : ℝ} {r : ℕ}
 /-- Constant factor for the vertex-subsampling shrink lemma. -/
 @[expose] def shrinkConst (m r : ℕ) : ℝ :=
   (2 : ℝ) ^ (m * r + r) * (1 + ((2 * (m + 1) * r).choose 2 : ℝ))
+
+/-- Uniform upper bound comparing the per-step shrink peeling bound to `shrinkConst`. -/
+private theorem shrink_peel_le_shrinkConst {p q M : ℝ} {r m : ℕ}
+    (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hM0 : 0 ≤ M)
+    {Vp : Finset (Fin n)} {Rp : Finset (Edge n)}
+    (hVp_le : Vp.card ≤ 2 * (m + 1) * r) (hRp_le : Rp.card ≤ m * r) :
+    (2 : ℝ) ^ (Rp.card + r) * (q * M + (Vp.card.choose 2 : ℝ) * p * (1 + M)) ≤
+      shrinkConst m r * (q * M + p * (1 + M)) := by
+  have hch : (Vp.card.choose 2 : ℝ) ≤ ((2 * (m + 1) * r).choose 2 : ℝ) := by
+    exact_mod_cast Nat.choose_le_choose 2 hVp_le
+  have h2p : (2 : ℝ) ^ (Rp.card + r) ≤ (2 : ℝ) ^ (m * r + r) :=
+    pow_le_pow_right₀ (by norm_num) (by omega)
+  have hinner : q * M + (Vp.card.choose 2 : ℝ) * p * (1 + M) ≤
+      (1 + ((2 * (m + 1) * r).choose 2 : ℝ)) * (q * M + p * (1 + M)) := by
+    nlinarith [mul_nonneg hq0 hM0, mul_nonneg hp0 (add_nonneg zero_le_one hM0),
+      Nat.cast_nonneg (α := ℝ) ((2 * (m + 1) * r).choose 2)]
+  calc _ ≤ (2 : ℝ) ^ (m * r + r) *
+          ((1 + ((2 * (m + 1) * r).choose 2 : ℝ)) * (q * M + p * (1 + M))) :=
+        mul_le_mul h2p hinner (by positivity) (by positivity)
+    _ = shrinkConst m r * (q * M + p * (1 + M)) := by
+        simp only [shrinkConst]
+        ring
+
+/-- Inductive `j`-th moment bound for `shrinkWitness` conditioned on `Vp ⊆ U'` and `Rp ⊆ G`. -/
+private theorem shrinkWitness_moment_le {V : Finset (Fin n)} {p q M : ℝ} {r m : ℕ}
+    (hp0 : 0 ≤ p) (hq0 : 0 ≤ q) (hq1 : q ≤ 1) (hM0 : 0 ≤ M)
+    {D : PosDNF n} (hDV : ∀ A ∈ D, A.card ≤ r ∧ A ⊆ cliqueEdges V) (hs : IsSpread p M D)
+    (T : Finset (Edge n)) :
+    ∀ j : ℕ, j ≤ m →
+      ∀ (Vp : Finset (Fin n)) (Rp : Finset (Edge n)),
+        Vp ⊆ V → Rp ⊆ cliqueEdges V →
+        Vp.card ≤ 2 * (m - j + 1) * r → Rp.card ≤ (m - j) * r →
+        bernExpect V q (fun U' => bernExpect (cliqueEdges V) p (fun G =>
+          (if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) * (shrinkWitness p D T U' G) ^ j)) ≤
+          q ^ Vp.card * p ^ Rp.card * (shrinkConst m r * (q * M + p * (1 + M))) ^ j := by
+  set W := shrinkWitness p D T
+  set K₀ : ℝ := shrinkConst m r * (q * M + p * (1 + M))
+  have hK₀ : 0 ≤ K₀ := by
+    simp only [K₀, shrinkConst]
+    positivity
+  intro j
+  induction j with
+  | zero =>
+    intro _ Vp Rp hVp hRp _ _
+    simp only [pow_zero, mul_one]
+    have hinner : ∀ U', bernExpect (cliqueEdges V) p (fun G =>
+        if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) =
+        (if Vp ⊆ U' then (1 : ℝ) else 0) * p ^ Rp.card := by
+      intro U'
+      by_cases hU : Vp ⊆ U'
+      · simp only [hU, true_and, ite_true, one_mul]
+        have hsub : bernExpect (cliqueEdges V) p (fun G => if Rp ⊆ G then (1 : ℝ) else 0) =
+            bernProb (cliqueEdges V) p (fun R => Rp ⊆ R) :=
+          bernExpect_congr fun G _ => by by_cases h : Rp ⊆ G <;> simp [h]
+        rw [hsub]
+        exact bernProb_subset hRp p
+      · simp only [hU, false_and, ite_false, zero_mul, bernExpect_const]
+    rw [bernExpect_congr fun U' _ => hinner U']
+    have hcomm : bernExpect V q (fun U' => (if Vp ⊆ U' then (1 : ℝ) else 0) * p ^ Rp.card) =
+        p ^ Rp.card * bernProb V q (fun U' => Vp ⊆ U') := by
+      rw [bernProb, ← bernExpect_mul_const]
+      exact bernExpect_congr fun U' _ => by by_cases h : Vp ⊆ U' <;> simp [h, mul_comm]
+    rw [hcomm, bernProb_subset hVp, mul_comm]
+  | succ j ih =>
+    intro hjm Vp Rp hVp hRp hVpc hRpc
+    have hrew : ∀ U' G, (if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ (j + 1) =
+        ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
+          p ^ (S \ T).card *
+            ((if Vp ∪ verts S ⊆ U' ∧ Rp ∪ (A \ S) ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ j) := by
+      intro U' G
+      rw [pow_succ', ← mul_assoc]
+      simp only [W, shrinkWitness, mul_sum, sum_mul]
+      refine sum_congr rfl fun A _ => sum_congr rfl fun S _ => ?_
+      by_cases h1 : Vp ⊆ U' <;> by_cases h2 : Rp ⊆ G <;>
+        by_cases h3 : verts S ⊆ U' <;> by_cases h4 : A \ S ⊆ G <;>
+        simp [h1, h2, h3, h4, union_subset_iff]
+    simp_rw [hrew, bernExpect_sum, bernExpect_mul_const]
+    calc _ ≤ ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
+              p ^ (S \ T).card *
+                (q ^ (Vp ∪ verts S).card * p ^ (Rp ∪ (A \ S)).card * K₀ ^ j) := by
+            refine sum_le_sum fun A hA => sum_le_sum fun S hS =>
+              mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
+            have hAD := hDV A (mem_filter.mp hA).1
+            have hSA : S ⊆ A := mem_powerset.mp (mem_filter.mp hS).1
+            refine ih (by omega) (Vp ∪ verts S) (Rp ∪ (A \ S))
+              (union_subset hVp (subset_cliqueEdges_iff.mp (hSA.trans hAD.2)))
+              (union_subset hRp (sdiff_subset.trans hAD.2)) ?_ ?_
+            · have := card_union_le Vp (verts S)
+              have : (verts S).card ≤ 2 * r :=
+                (card_verts_le_two_mul S).trans (Nat.mul_le_mul_left 2
+                  ((card_le_card hSA).trans hAD.1))
+              have : 2 * (m - j + 1) * r = 2 * (m - (j + 1) + 1) * r + 2 * r := by
+                have : m - j + 1 = m - (j + 1) + 1 + 1 := by omega
+                rw [this]
+                ring
+              omega
+            · have := card_union_le Rp (A \ S)
+              have : (A \ S).card ≤ r := (card_le_card sdiff_subset).trans hAD.1
+              have : (m - j) * r = (m - (j + 1)) * r + r := by
+                rw [← Nat.succ_mul]
+                congr 1
+                omega
+              omega
+      _ = q ^ Vp.card * p ^ Rp.card * K₀ ^ j *
+            ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
+              p ^ (S \ T).card * q ^ (verts S \ Vp).card * p ^ ((A \ S) \ Rp).card := by
+            rw [mul_sum]
+            refine sum_congr rfl fun A _ => ?_
+            rw [mul_sum]
+            refine sum_congr rfl fun S _ => ?_
+            have hcv : (Vp ∪ verts S).card = Vp.card + (verts S \ Vp).card := by
+              rw [← union_sdiff_self_eq_union, card_union_of_disjoint disjoint_sdiff]
+            have hcr : (Rp ∪ (A \ S)).card = Rp.card + ((A \ S) \ Rp).card := by
+              rw [← union_sdiff_self_eq_union, card_union_of_disjoint disjoint_sdiff]
+            rw [hcv, hcr, pow_add, pow_add]
+            ring
+      _ ≤ q ^ Vp.card * p ^ Rp.card * K₀ ^ j * K₀ := by
+            refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+            refine (shrink_peel_le hp0 hq0 hq1 (fun A hA => (hDV A hA).1) hs T Vp Rp).trans ?_
+            exact shrink_peel_le_shrinkConst hp0 hq0 hM0
+              (hVpc.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
+                (Nat.add_le_add_right (Nat.sub_le _ _) 1))))
+              (hRpc.trans (Nat.mul_le_mul_right _ (Nat.sub_le _ _)))
+      _ = q ^ Vp.card * p ^ Rp.card * K₀ ^ (j + 1) := by
+            rw [pow_succ]
+            ring
 
 /-- **Vertex-subsampling shrink lemma**: for a width-`r`, `(p, M)`-spread positive DNF `D` on `V`,
 a fixed `T ⊆ cliqueEdges V` of size at most `r`, and any target `γ' > 0` and moment `m : ℕ`,
@@ -1316,121 +1497,10 @@ theorem shrink_extSum_bad_prob_le {V : Finset (Fin n)} {p q M γ' : ℝ} {r : �
   set W := shrinkWitness p D T
   set K₀ : ℝ := shrinkConst m r * (q * M + p * (1 + M))
   have hK₀ : 0 ≤ K₀ := by
-    simp only [K₀, shrinkConst]; positivity
-  -- Prove the `m`-th moment inductively over `j ≤ m`
-  have hmom : ∀ j : ℕ, j ≤ m →
-      ∀ (Vp : Finset (Fin n)) (Rp : Finset (Edge n)),
-        Vp ⊆ V → Rp ⊆ cliqueEdges V →
-        Vp.card ≤ 2 * (m - j + 1) * r → Rp.card ≤ (m - j) * r →
-        bernExpect V q (fun U' => bernExpect (cliqueEdges V) p (fun G =>
-          (if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ j)) ≤
-          q ^ Vp.card * p ^ Rp.card * K₀ ^ j := by
-    intro j
-    induction j with
-    | zero =>
-      intro _ Vp Rp hVp hRp _ _
-      simp only [pow_zero, mul_one]
-      have hinner : ∀ U', bernExpect (cliqueEdges V) p (fun G =>
-          if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) =
-          (if Vp ⊆ U' then (1 : ℝ) else 0) * p ^ Rp.card := by
-        intro U'
-        by_cases hU : Vp ⊆ U'
-        · simp only [hU, true_and, ite_true, one_mul]
-          have hsub : bernExpect (cliqueEdges V) p (fun G => if Rp ⊆ G then (1 : ℝ) else 0) =
-              bernProb (cliqueEdges V) p (fun R => Rp ⊆ R) :=
-            bernExpect_congr fun G _ => by by_cases h : Rp ⊆ G <;> simp [h]
-          rw [hsub]
-          exact bernProb_subset hRp p
-        · simp only [hU, false_and, ite_false, zero_mul, bernExpect_const]
-      rw [bernExpect_congr fun U' _ => hinner U']
-      have hcomm : bernExpect V q (fun U' => (if Vp ⊆ U' then (1 : ℝ) else 0) * p ^ Rp.card) =
-          p ^ Rp.card * bernProb V q (fun U' => Vp ⊆ U') := by
-        rw [bernProb, ← bernExpect_mul_const]
-        exact bernExpect_congr fun U' _ => by by_cases h : Vp ⊆ U' <;> simp [h, mul_comm]
-      rw [hcomm, bernProb_subset hVp, mul_comm]
-    | succ j ih =>
-      intro hjm Vp Rp hVp hRp hVpc hRpc
-      have hrew : ∀ U' G, (if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ (j + 1) =
-          ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
-            p ^ (S \ T).card *
-              ((if Vp ∪ verts S ⊆ U' ∧ Rp ∪ (A \ S) ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ j) := by
-        intro U' G
-        rw [pow_succ', ← mul_assoc]
-        simp only [W, shrinkWitness, mul_sum, sum_mul]
-        refine sum_congr rfl fun A _ => sum_congr rfl fun S _ => ?_
-        by_cases h1 : Vp ⊆ U' <;> by_cases h2 : Rp ⊆ G <;>
-          by_cases h3 : verts S ⊆ U' <;> by_cases h4 : A \ S ⊆ G <;>
-          simp [h1, h2, h3, h4, union_subset_iff]
-      have hswap : bernExpect V q (fun U' => bernExpect (cliqueEdges V) p (fun G =>
-          (if Vp ⊆ U' ∧ Rp ⊆ G then (1 : ℝ) else 0) * (W U' G) ^ (j + 1))) =
-          ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
-            p ^ (S \ T).card * bernExpect V q (fun U' => bernExpect (cliqueEdges V) p
-              (fun G => (if Vp ∪ verts S ⊆ U' ∧ Rp ∪ (A \ S) ⊆ G then (1 : ℝ) else 0) *
-                (W U' G) ^ j)) := by
-        simp_rw [hrew, bernExpect_sum, bernExpect_mul_const]
-      rw [hswap]
-      calc _ ≤ ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
-                p ^ (S \ T).card *
-                  (q ^ (Vp ∪ verts S).card * p ^ (Rp ∪ (A \ S)).card * K₀ ^ j) := by
-              refine sum_le_sum fun A hA => sum_le_sum fun S hS => ?_
-              refine mul_le_mul_of_nonneg_left ?_ (pow_nonneg hp0 _)
-              have hAD := hDV A (mem_filter.mp hA).1
-              have hSA : S ⊆ A := mem_powerset.mp (mem_filter.mp hS).1
-              refine ih (by omega) (Vp ∪ verts S) (Rp ∪ (A \ S))
-                (union_subset hVp (subset_cliqueEdges_iff.mp (hSA.trans hAD.2)))
-                (union_subset hRp (sdiff_subset.trans hAD.2)) ?_ ?_
-              · have h1 := card_union_le Vp (verts S)
-                have h2 : (verts S).card ≤ 2 * r :=
-                  (card_verts_le_two_mul S).trans (Nat.mul_le_mul_left 2
-                    ((card_le_card hSA).trans hAD.1))
-                have h3 : 2 * (m - j + 1) * r = 2 * (m - (j + 1) + 1) * r + 2 * r := by
-                  have : m - j + 1 = m - (j + 1) + 1 + 1 := by omega
-                  rw [this]; ring
-                omega
-              · have h1 := card_union_le Rp (A \ S)
-                have h2 : (A \ S).card ≤ r := (card_le_card sdiff_subset).trans hAD.1
-                have h3 : (m - j) * r = (m - (j + 1)) * r + r := by
-                  rw [← Nat.succ_mul]; congr 1; omega
-                omega
-        _ = q ^ Vp.card * p ^ Rp.card * K₀ ^ j *
-              ∑ A ∈ D.filter (T ⊂ ·), ∑ S ∈ A.powerset.filter (T ⊂ ·),
-                p ^ (S \ T).card * q ^ (verts S \ Vp).card * p ^ ((A \ S) \ Rp).card := by
-              rw [mul_sum]
-              refine sum_congr rfl fun A _ => ?_
-              rw [mul_sum]
-              refine sum_congr rfl fun S _ => ?_
-              have hcv : (Vp ∪ verts S).card = Vp.card + (verts S \ Vp).card := by
-                rw [← union_sdiff_self_eq_union, card_union_of_disjoint disjoint_sdiff]
-              have hcr : (Rp ∪ (A \ S)).card = Rp.card + ((A \ S) \ Rp).card := by
-                rw [← union_sdiff_self_eq_union, card_union_of_disjoint disjoint_sdiff]
-              rw [hcv, hcr, pow_add, pow_add]
-              ring
-        _ ≤ q ^ Vp.card * p ^ Rp.card * K₀ ^ j * K₀ := by
-              refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-              refine (shrink_peel_le hp0 hq0 hq1 (fun A hA => (hDV A hA).1)
-                hs T Vp Rp).trans ?_
-              have hRp_le : Rp.card ≤ m * r :=
-                hRpc.trans (Nat.mul_le_mul_right _ (Nat.sub_le _ _))
-              have hVp_le : Vp.card ≤ 2 * (m + 1) * r :=
-                hVpc.trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _
-                  (Nat.add_le_add_right (Nat.sub_le _ _) 1)))
-              have hch : (Vp.card.choose 2 : ℝ) ≤ ((2 * (m + 1) * r).choose 2 : ℝ) := by
-                exact_mod_cast Nat.choose_le_choose 2 hVp_le
-              have h2p : (2 : ℝ) ^ (Rp.card + r) ≤ (2 : ℝ) ^ (m * r + r) :=
-                pow_le_pow_right₀ (by norm_num) (by omega)
-              have hinner : q * M + (Vp.card.choose 2 : ℝ) * p * (1 + M) ≤
-                  (1 + ((2 * (m + 1) * r).choose 2 : ℝ)) * (q * M + p * (1 + M)) := by
-                have h1 : 0 ≤ q * M := by positivity
-                have h2 : 0 ≤ p * (1 + M) := by positivity
-                have h3 : 0 ≤ ((2 * (m + 1) * r).choose 2 : ℝ) := Nat.cast_nonneg _
-                nlinarith
-              calc (2 : ℝ) ^ (Rp.card + r) * (q * M + (Vp.card.choose 2 : ℝ) * p * (1 + M))
-                  ≤ (2 : ℝ) ^ (m * r + r) *
-                      ((1 + ((2 * (m + 1) * r).choose 2 : ℝ)) * (q * M + p * (1 + M))) :=
-                    mul_le_mul h2p hinner (by positivity) (by positivity)
-                _ = K₀ := by simp only [K₀, shrinkConst]; ring
-        _ = q ^ Vp.card * p ^ Rp.card * K₀ ^ (j + 1) := by rw [pow_succ]; ring
-  have hmom0 := hmom m le_rfl (verts T) ∅ (subset_cliqueEdges_iff.mp hTV) (empty_subset _)
+    simp only [K₀, shrinkConst]
+    positivity
+  have hmom0 := shrinkWitness_moment_le hp0 hq0 hq1 hM0 hDV hs T m le_rfl (verts T) ∅
+    (subset_cliqueEdges_iff.mp hTV) (empty_subset _)
     (by
       have := (card_verts_le_two_mul T).trans (Nat.mul_le_mul_left 2 hTr)
       simpa using this)
@@ -1453,7 +1523,8 @@ theorem shrink_extSum_bad_prob_le {V : Finset (Fin n)} {p q M γ' : ℝ} {r : �
       exact pow_le_pow_left₀ hγ'.le
         (h1.2.trans (extSum_restrictPosDNF_le_shrinkWitness hp0 D T U' G)) m
     · exact absurd ⟨h1.1, empty_subset G⟩ h2
-    · rw [mul_zero, one_mul]; exact pow_nonneg hW0 m
+    · rw [mul_zero, one_mul]
+      exact pow_nonneg hW0 m
     · rw [mul_zero, zero_mul]
   refine hmark.trans ?_
   rw [div_pow]
@@ -1696,19 +1767,6 @@ private theorem sum_sdiff_insert_biUnion_le {p γ C : ℝ} {s : ℕ} (hp0 : 0 �
   rw [pow_succ']
   linarith
 
-/-- Subadditivity of `extSum` over a `biUnion` of DNFs. -/
-private theorem extSum_biUnion_le {p : ℝ} (hp0 : 0 ≤ p) (D : PosDNF n)
-    (child : Finset (Edge n) → PosDNF n) (S : Finset (Edge n)) :
-    extSum p (D.biUnion child) S ≤ ∑ A ∈ D, extSum p (child A) S := by
-  unfold extSum
-  have hflt : (D.biUnion child).filter (S ⊂ ·) = D.biUnion fun A => (child A).filter (S ⊂ ·) := by
-    ext F
-    simp only [mem_filter, mem_biUnion]
-    exact ⟨fun ⟨⟨a, ha, hx⟩, hS⟩ => ⟨a, ha, hx, hS⟩,
-      fun ⟨a, ha, hx, hS⟩ => ⟨⟨a, ha, hx⟩, hS⟩⟩
-  rw [hflt]
-  exact sum_biUnion_le_sum fun _ => pow_nonneg hp0 _
-
 /-- Generic `extSum` branching step shared by `posBranch_isSpread`, `diffExpandAux_extSum_le`,
 and `diffExpand_isSpread`. -/
 private theorem sum_extSum_branch_le {p γ K M : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1)
@@ -1760,22 +1818,27 @@ private theorem sum_extSum_branch_le {p γ K M : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 
             simp only [hEAS, ↓reduceIte, one_mul]
             have hcard : ((E ∪ A) \ S).card = (E \ S).card + (A \ (E ∪ S)).card := by
               have hsp : (E ∪ A) \ S = (E \ S) ∪ (A \ (E ∪ S)) := by
-                ext x; simp only [mem_sdiff, mem_union]; tauto
+                ext x
+                simp only [mem_sdiff, mem_union]
+                tauto
               have hd : Disjoint (E \ S) (A \ (E ∪ S)) := by
-                rw [disjoint_left]; intro x hx1 hx2
+                rw [disjoint_left]
+                intro x hx1 hx2
                 simp only [mem_sdiff, mem_union] at hx1 hx2
                 exact hx2.2 (Or.inl hx1.1)
               rw [hsp, card_union_of_disjoint hd]
             rw [hcard, pow_add p]
       _ = K * p ^ (E \ S).card * ∑ A ∈ D, p ^ (A \ (E ∪ S)).card := by
-            rw [mul_sum]; exact sum_congr rfl fun _ _ => by ring
+            rw [mul_sum]
+            exact sum_congr rfl fun _ _ => by ring
       _ ≤ K * p ^ (E \ S).card * ((2 : ℝ) ^ (E ∪ S).card * (1 + γ)) :=
             mul_le_mul_of_nonneg_left (sum_sdiff_all_le hp0 hDs (E ∪ S))
               (mul_nonneg hK0 (pow_nonneg hp0 _))
       _ ≤ K * p ^ (E \ S).card * M := by
             refine mul_le_mul_of_nonneg_left ?_ (mul_nonneg hK0 (pow_nonneg hp0 _))
             have h12 : (2 : ℝ) ^ (E ∪ S).card * (1 + γ) ≤ (2 : ℝ) ^ (E ∪ S).card * 2 := by
-              gcongr; linarith
+              gcongr
+              linarith
             exact h12.trans (hM_nsub hES)
       _ = M * K * p ^ (E \ S).card := by ring
 
@@ -2186,6 +2249,15 @@ private theorem diffExpandAux_sound_of_accept {s : ℕ} {F : PairDNF n} {E G x :
       · obtain ⟨A, _, hxA⟩ := mem_biUnion.mp hmem
         exact ih hxA
 
+/-- Unpack the `find?` predicate used by `diffExpandAux`. -/
+private theorem find?_dom_spec {F : PairDNF n} {E A : Finset (Edge n)}
+    (hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) = some A) :
+    A ∈ F.dom ∧ A ⊆ E ∧ ¬(F.neg A).eval E := by
+  have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
+  have hspec := List.find?_some hf
+  simp only [decide_eq_true_eq] at hspec
+  exact ⟨hA, hspec.1, hspec.2⟩
+
 private theorem diffExpandAux_complete {s : ℕ} {F : PairDNF n} {E G : Finset (Edge n)}
     (hEG : E ⊆ G) (hnot : ¬F.eval G) :
     (∃ x ∈ (diffExpandAux s F E).accept, x ⊆ G ∧ ¬(reduceDNF x F.dom).eval G) ∨
@@ -2200,11 +2272,10 @@ private theorem diffExpandAux_complete {s : ℕ} {F : PairDNF n} {E G : Finset (
     unfold diffExpandAux
     cases hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) with
     | some A =>
-      have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
-      have hspec := List.find?_some hf
-      simp only [decide_eq_true_eq] at hspec
+      obtain ⟨hA, hAE, _⟩ := find?_dom_spec hf
       have hneg : (F.neg A).eval G := by
-        by_contra hc; exact hnot ⟨A, hA, hspec.1.trans hEG, hc⟩
+        by_contra hc
+        exact hnot ⟨A, hA, hAE.trans hEG, hc⟩
       obtain ⟨C, hC, hCG⟩ := hneg
       rcases ih (union_subset hEG hCG) with ⟨x, hx, hxG, hno⟩ | ⟨x, hx, hxG⟩
       · exact Or.inl ⟨x, mem_biUnion.mpr ⟨C, hC, hx⟩, hxG, hno⟩
@@ -2223,13 +2294,15 @@ private theorem diffExpandAux_complete {s : ℕ} {F : PairDNF n} {E G : Finset (
         · exact Or.inr ⟨x, mem_biUnion.mpr ⟨A, mem_filter.mpr ⟨hAD, hAnE⟩, hx⟩, hxG⟩
       · exact Or.inl ⟨E, mem_insert_self _ _, hEG, hred⟩
 
-private theorem diffExpandAux_trunc_weight_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
+private theorem diffExpandAux_weights_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
     {F : PairDNF n}
     (hF : IsSpread p γ F.dom ∧ (∀ A ∈ F.dom, A.card ≤ r) ∧
       ∀ A ∈ F.dom, IsSpread p γ (F.neg A) ∧ ∀ C ∈ F.neg A, C.card ≤ r)
     (E : Finset (Edge n)) :
     ∑ x ∈ (diffExpandAux s F E).trunc, p ^ (x \ E).card ≤
-      ((2 : ℝ) ^ (E.card + s * r) * γ) ^ s := by
+        ((2 : ℝ) ^ (E.card + s * r) * γ) ^ s ∧
+      ∑ x ∈ (diffExpandAux s F E).nodes, p ^ (x \ E).card ≤
+        (1 + (2 : ℝ) ^ (E.card + s * r) * γ) ^ s := by
   induction s generalizing E with
   | zero =>
     unfold diffExpandAux; split_ifs <;> simp
@@ -2239,33 +2312,50 @@ private theorem diffExpandAux_trunc_weight_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 
     have hstep : ∀ (D : PosDNF n), IsSpread p γ D → (∀ A ∈ D, A.card ≤ r) →
         (∀ A ∈ D, ¬A ⊆ E) →
         ∑ x ∈ D.biUnion (fun A => (diffExpandAux s F (E ∪ A)).trunc), p ^ (x \ E).card ≤
-          C₀ ^ (s + 1) := by
+            C₀ ^ (s + 1) ∧
+          ∑ x ∈ insert E (D.biUnion fun A => (diffExpandAux s F (E ∪ A)).nodes),
+            p ^ (x \ E).card ≤ (1 + C₀) ^ (s + 1) := by
       intro D hDs hDr hnot
-      rw [pow_succ']
-      refine sum_sdiff_biUnion_le hp0 (by positivity) hDs hnot
-        (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) hγ0)
-        (fun A _ x hx => (diffExpandAux_nodes_props (V := univ)
+      have hC_base : (2 : ℝ) ^ E.card * γ ≤ C₀ :=
+        mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) hγ0
+      have hC_child : ∀ A ∈ D, (2 : ℝ) ^ ((E ∪ A).card + s * r) * γ ≤ C₀ := fun A hA => by
+        refine mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) ?_) hγ0
+        have := card_union_le E A
+        have := hDr A hA
+        have : (s + 1) * r = r + s * r := by ring
+        omega
+      have hnodes_sub : ∀ A ∈ D, ∀ x ∈ (diffExpandAux s F (E ∪ A)).nodes, E ∪ A ⊆ x :=
+        fun A _ x hx => (diffExpandAux_nodes_props (V := univ)
           ⟨fun B hB => ⟨hF.2.1 B hB, subset_univ _⟩,
            fun B hB K hK => ⟨(hF.2.2 B hB).2 K hK, subset_univ _⟩⟩
-          (subset_univ _) x (diffExpandAux_trunc_subset_nodes s F (E ∪ A) hx)).1)
-        fun A hA => (ih (E ∪ A)).trans ?_
-      refine pow_le_pow_left₀ (by positivity)
-        (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) ?_) hγ0) s
-      have := card_union_le E A
-      have := hDr A hA
-      have : (s + 1) * r = r + s * r := by ring
-      omega
+          (subset_univ _) x hx).1
+      constructor
+      · rw [pow_succ']
+        refine sum_sdiff_biUnion_le hp0 (by positivity) hDs hnot hC_base
+          (fun A hA x hx => hnodes_sub A hA x (diffExpandAux_trunc_subset_nodes s F (E ∪ A) hx))
+          fun A hA => (ih (E ∪ A)).1.trans (pow_le_pow_left₀ (by positivity) (hC_child A hA) s)
+      · exact sum_sdiff_insert_biUnion_le hp0 (by positivity) hDs hnot hC_base hnodes_sub
+          fun A hA => (ih (E ∪ A)).2.trans
+            (pow_le_pow_left₀ (by positivity) (add_le_add le_rfl (hC_child A hA)) s)
     cases hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) with
     | some A =>
-      have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
-      have hspec := List.find?_some hf
-      simp only [decide_eq_true_eq, PosDNF.eval, not_exists, not_and] at hspec
-      exact hstep (F.neg A) (hF.2.2 A hA).1 (hF.2.2 A hA).2 hspec.2
+      obtain ⟨hA, _, hnotE⟩ := find?_dom_spec hf
+      simp only [PosDNF.eval, not_exists, not_and] at hnotE
+      exact hstep (F.neg A) (hF.2.2 A hA).1 (hF.2.2 A hA).2 hnotE
     | none =>
       exact hstep (F.dom.filter (fun A => ¬A ⊆ E))
         (hF.1.mono_set hp0 (filter_subset _ _))
         (fun A hA => hF.2.1 A (mem_filter.mp hA).1)
         (fun A hA => (mem_filter.mp hA).2)
+
+private theorem diffExpandAux_trunc_weight_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
+    {F : PairDNF n}
+    (hF : IsSpread p γ F.dom ∧ (∀ A ∈ F.dom, A.card ≤ r) ∧
+      ∀ A ∈ F.dom, IsSpread p γ (F.neg A) ∧ ∀ C ∈ F.neg A, C.card ≤ r)
+    (E : Finset (Edge n)) :
+    ∑ x ∈ (diffExpandAux s F E).trunc, p ^ (x \ E).card ≤
+      ((2 : ℝ) ^ (E.card + s * r) * γ) ^ s :=
+  (diffExpandAux_weights_le hp0 hγ0 hF E).1
 
 private theorem diffExpandAux_nodes_weight_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
     {F : PairDNF n}
@@ -2273,43 +2363,48 @@ private theorem diffExpandAux_nodes_weight_le {s r : ℕ} {p γ : ℝ} (hp0 : 0 
       ∀ A ∈ F.dom, IsSpread p γ (F.neg A) ∧ ∀ C ∈ F.neg A, C.card ≤ r)
     (E : Finset (Edge n)) :
     ∑ x ∈ (diffExpandAux s F E).nodes, p ^ (x \ E).card ≤
-      (1 + (2 : ℝ) ^ (E.card + s * r) * γ) ^ s := by
-  induction s generalizing E with
-  | zero =>
-    unfold diffExpandAux; split_ifs <;> simp
-  | succ s ih =>
-    unfold diffExpandAux
-    set C₀ := (2 : ℝ) ^ (E.card + (s + 1) * r) * γ
-    have hstep : ∀ (D : PosDNF n), IsSpread p γ D → (∀ A ∈ D, A.card ≤ r) →
-        (∀ A ∈ D, ¬A ⊆ E) →
-        ∑ x ∈ insert E (D.biUnion fun A => (diffExpandAux s F (E ∪ A)).nodes),
-          p ^ (x \ E).card ≤ (1 + C₀) ^ (s + 1) := by
-      intro D hDs hDr hnot
-      refine sum_sdiff_insert_biUnion_le hp0 (by positivity) hDs hnot
-        (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (by omega)) hγ0)
-        (fun A _ x hx => (diffExpandAux_nodes_props (V := univ)
-          ⟨fun B hB => ⟨hF.2.1 B hB, subset_univ _⟩,
-           fun B hB K hK => ⟨(hF.2.2 B hB).2 K hK, subset_univ _⟩⟩
-          (subset_univ _) x hx).1)
-        fun A hA => (ih (E ∪ A)).trans ?_
-      refine pow_le_pow_left₀ (add_nonneg zero_le_one (by positivity))
-        (add_le_add le_rfl (mul_le_mul_of_nonneg_right
-          (pow_le_pow_right₀ (by norm_num) ?_) hγ0)) s
-      have := card_union_le E A
-      have := hDr A hA
-      have : (s + 1) * r = r + s * r := by ring
-      omega
-    cases hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) with
-    | some A =>
-      have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
-      have hspec := List.find?_some hf
-      simp only [decide_eq_true_eq, PosDNF.eval, not_exists, not_and] at hspec
-      exact hstep (F.neg A) (hF.2.2 A hA).1 (hF.2.2 A hA).2 hspec.2
-    | none =>
-      exact hstep (F.dom.filter (fun A => ¬A ⊆ E))
-        (hF.1.mono_set hp0 (filter_subset _ _))
-        (fun A hA => hF.2.1 A (mem_filter.mp hA).1)
-        (fun A hA => (mem_filter.mp hA).2)
+      (1 + (2 : ℝ) ^ (E.card + s * r) * γ) ^ s :=
+  (diffExpandAux_weights_le hp0 hγ0 hF E).2
+
+/-- Single branching step in `diffExpandAux_extSum_le`. -/
+private theorem diffExpandAux_extSum_branch {j r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
+    (hγ1 : γ ≤ 1) {F : PairDNF n} (E S : Finset (Edge n)) {D : PosDNF n}
+    (hDs : IsSpread p γ D) (hDr : ∀ A ∈ D, A.card ≤ r)
+    (ih : ∀ A ∈ D, extSum p (diffExpandAux j F (E ∪ A)).accept S ≤
+      (if E ∪ A ⊆ S then γ else 1) * ((2 : ℝ) ^ ((E ∪ A).card + j * r + S.card + 2)) ^ j *
+        p ^ ((E ∪ A) \ S).card) :
+    ∑ A ∈ D, extSum p (diffExpandAux j F (E ∪ A)).accept S ≤
+      (if E ⊆ S then γ else 1) * ((2 : ℝ) ^ (E.card + (j + 1) * r + S.card + 2) / 2) *
+        ((2 : ℝ) ^ (E.card + (j + 1) * r + S.card + 2)) ^ j * p ^ (E \ S).card := by
+  set B := (2 : ℝ) ^ (E.card + (j + 1) * r + S.card + 2)
+  refine sum_extSum_branch_le (E := E) (S := S) (K := B ^ j) (M := B / 2)
+    hp0 hγ0 hγ1 (by positivity) hDs
+    (fun A hA => (ih A hA).trans (by
+      have hBmono : ((2 : ℝ) ^ ((E ∪ A).card + j * r + S.card + 2)) ^ j ≤ B ^ j := by
+        refine pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) ?_) j
+        have := card_union_le E A
+        have := hDr A hA
+        have : (j + 1) * r = r + j * r := by ring
+        omega
+      have hif : 0 ≤ (if E ∪ A ⊆ S then γ else 1) := by split_ifs <;> linarith
+      exact mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_left hBmono hif) (pow_nonneg hp0 _)))
+    (fun _ => by
+      rw [le_div_iff₀ (by norm_num)]
+      have : 2 * (2 : ℝ) ^ S.card * 2 = (2 : ℝ) ^ (S.card + 2) := by
+        rw [pow_add]
+        norm_num
+        ring
+      rw [this]
+      exact pow_le_pow_right₀ (by norm_num) (by omega))
+    (fun _ => by
+      rw [le_div_iff₀ (by norm_num)]
+      have : (2 : ℝ) ^ (E ∪ S).card * 2 * 2 = (2 : ℝ) ^ ((E ∪ S).card + 2) := by
+        rw [pow_add]
+        norm_num
+        ring
+      rw [this]
+      exact pow_le_pow_right₀ (by norm_num) (by have := card_union_le E S; omega))
 
 /-- Extension-spread bound for `diffExpandAux`: analogous to `posBranch_isSpread`. -/
 private theorem diffExpandAux_extSum_le {j r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p) (hγ0 : 0 ≤ γ)
@@ -2325,49 +2420,29 @@ private theorem diffExpandAux_extSum_le {j r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p)
   | zero =>
     unfold diffExpandAux extSum
     split_ifs with h1 h2
-    · simp only [filter_singleton, not_ssubset_of_subset h2, ↓reduceIte, sum_empty]; positivity
+    · simp only [filter_singleton, not_ssubset_of_subset h2, ↓reduceIte, sum_empty]
+      positivity
     · by_cases hSE : S ⊂ E
       · simp [filter_singleton, hSE]
-      · simp only [filter_singleton, hSE, ↓reduceIte, sum_empty]; positivity
-    · simp only [filter_empty, sum_empty, zero_mul, add_zero, pow_zero, mul_one]; positivity
+      · simp only [filter_singleton, hSE, ↓reduceIte, sum_empty]
+        positivity
+    · simp only [filter_empty, sum_empty, zero_mul, add_zero, pow_zero, mul_one]
+      positivity
     · simp only [filter_empty, sum_empty, zero_mul, add_zero, pow_zero, mul_one, one_mul]
       positivity
   | succ j ih =>
     unfold diffExpandAux
     set B := (2 : ℝ) ^ (E.card + (j + 1) * r + S.card + 2)
-    have hbranch : ∀ (D : PosDNF n), IsSpread p γ D → (∀ A ∈ D, A.card ≤ r) →
-        ∑ A ∈ D, extSum p (diffExpandAux j F (E ∪ A)).accept S ≤
-          (if E ⊆ S then γ else 1) * (B / 2) * B ^ j * p ^ (E \ S).card := by
-      intro D hDs hDr
-      refine sum_extSum_branch_le (E := E) (S := S) (K := B ^ j) (M := B / 2)
-        hp0 hγ0 hγ1 (by positivity) hDs
-        (fun A hA => (ih (E ∪ A)).trans (by
-          have hBmono : ((2 : ℝ) ^ ((E ∪ A).card + j * r + S.card + 2)) ^ j ≤ B ^ j := by
-            refine pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) ?_) j
-            have := card_union_le E A
-            have := hDr A hA
-            have : (j + 1) * r = r + j * r := by ring
-            omega
-          have hif : 0 ≤ (if E ∪ A ⊆ S then γ else 1) := by split_ifs <;> linarith
-          exact mul_le_mul_of_nonneg_right
-            (mul_le_mul_of_nonneg_left hBmono hif) (pow_nonneg hp0 _)))
-        (fun _ => by
-          rw [le_div_iff₀ (by norm_num)]
-          have : 2 * (2 : ℝ) ^ S.card * 2 = (2 : ℝ) ^ (S.card + 2) := by
-            rw [pow_add]; norm_num; ring
-          rw [this]
-          exact pow_le_pow_right₀ (by norm_num) (by omega))
-        (fun _ => by
-          rw [le_div_iff₀ (by norm_num)]
-          have : (2 : ℝ) ^ (E ∪ S).card * 2 * 2 = (2 : ℝ) ^ ((E ∪ S).card + 2) := by
-            rw [pow_add]; norm_num; ring
-          rw [this]
-          exact pow_le_pow_right₀ (by norm_num) (by have := card_union_le E S; omega))
     cases hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) with
     | some A =>
       have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
-      refine (extSum_biUnion_le hp0 _ _ S).trans
-        ((hbranch (F.neg A) (hF.2.2 A hA).1 (hF.2.2 A hA).2).trans ?_)
+      have hbr : ∑ C ∈ F.neg A, extSum p (diffExpandAux j F (E ∪ C)).accept S ≤
+          (if E ⊆ S then γ else 1) * (B / 2) * B ^ j * p ^ (E \ S).card :=
+        diffExpandAux_extSum_branch hp0 hγ0 hγ1 E S (hF.2.2 A hA).1 (hF.2.2 A hA).2
+          fun C _ => ih (E ∪ C)
+      refine (extSum_biUnion_le hp0 _ _ S).trans (hbr.trans ?_)
+      change (if E ⊆ S then γ else 1) * (B / 2) * B ^ j * p ^ (E \ S).card ≤
+        (if E ⊆ S then γ else 1) * B ^ (j + 1) * p ^ (E \ S).card
       rw [pow_succ']
       have hhalf : B / 2 ≤ B := by
         have : (0 : ℝ) ≤ B := by positivity
@@ -2389,19 +2464,26 @@ private theorem diffExpandAux_extSum_le {j r : ℕ} {p γ : ℝ} (hp0 : 0 ≤ p)
           exact sum_insert_le_add _ _ (pow_nonneg hp0 _)
         · simp only [filter_insert, hSE, ↓reduceIte, zero_add, le_refl]
       refine hins.trans ?_
-      have hbr := (extSum_biUnion_le hp0 D _ S).trans
-        (hbranch D (hF.1.mono_set hp0 (filter_subset _ _))
-          (fun A hA => hF.2.1 A (mem_filter.mp hA).1))
+      have hbr : extSum p (D.biUnion fun A => (diffExpandAux j F (E ∪ A)).accept) S ≤
+          (if E ⊆ S then γ else 1) * (B / 2) * B ^ j * p ^ (E \ S).card :=
+        (extSum_biUnion_le hp0 D _ S).trans
+          (diffExpandAux_extSum_branch hp0 hγ0 hγ1 E S (hF.1.mono_set hp0 (filter_subset _ _))
+            (fun A hA => hF.2.1 A (mem_filter.mp hA).1) fun A _ => ih (E ∪ A))
       by_cases hES : E ⊆ S
       · simp only [not_ssubset_of_subset hES, ↓reduceIte, zero_add]
         refine hbr.trans ?_
+        change (if E ⊆ S then γ else 1) * (B / 2) * B ^ j * p ^ (E \ S).card ≤
+          (if E ⊆ S then γ else 1) * B ^ (j + 1) * p ^ (E \ S).card
         simp only [hES, ↓reduceIte, pow_succ']
         have hB0 : 0 ≤ B := by positivity
         have hhalf : B / 2 ≤ B := by linarith
         refine mul_le_mul_of_nonneg_right ?_ (pow_nonneg hp0 _)
         rw [← mul_assoc]
         exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hhalf hγ0) (by positivity)
-      · simp only [hES, ↓reduceIte, one_mul] at hbr ⊢
+      · change (if S ⊂ E then p ^ (E \ S).card else 0) +
+            extSum p (D.biUnion fun A => (diffExpandAux j F (E ∪ A)).accept) S ≤
+          (if E ⊆ S then γ else 1) * B ^ (j + 1) * p ^ (E \ S).card
+        simp only [hES, ↓reduceIte, one_mul] at hbr ⊢
         have h1 : (if S ⊂ E then p ^ (E \ S).card else 0) ≤
             (B / 2) * B ^ j * p ^ (E \ S).card := by
           have hB2 : (1 : ℝ) ≤ (B / 2) * B ^ j := by
@@ -2500,11 +2582,9 @@ private theorem diffExpandAux_exists_high_potential {k s : ℕ} (hk : 3 ≤ k)
             exact potential_ge_of_small_union (by omega) hE hC_sm hEC_sm
     cases hf : F.dom.toList.find? (fun A => decide (A ⊆ E ∧ ¬(F.neg A).eval E)) with
     | some A =>
-      have hA : A ∈ F.dom := mem_toList.mp (List.mem_of_find?_eq_some hf)
-      have hspec := List.find?_some hf
-      simp only [decide_eq_true_eq] at hspec
+      obtain ⟨hA, hAE, _⟩ := find?_dom_spec hf
       refine hstep (F.neg A) ?_ fun C hC hEC_sub =>
-        hF.2 A hA (hspec.1.trans (subset_union_left.trans hEC_sub)) C hC
+        hF.2 A hA (hAE.trans (subset_union_left.trans hEC_sub)) C hC
           (subset_union_right.trans hEC_sub)
       rw [diffExpandAux, hf]
     | none =>
