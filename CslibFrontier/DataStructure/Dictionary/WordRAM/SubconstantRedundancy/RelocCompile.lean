@@ -18,17 +18,18 @@ import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
-# Generic Two-Phase Partial-Injection Relocation Bytecode Compiler
+# Generic Two-Phase Relocation Bytecode Compiler
 
-This module is completely general over arbitrary partial injections `target : ℕ → ℕ` on `[0, n')`
-(encoding `none ↦ 0`, `some src ↦ src + 1`), with zero dependencies on `DynamicMatching` or
-leaf minimap structures beyond `Bitstream` (packed bitfield access) and
-`LeafMinimapReplace.evalRelocOps` (relocation micro-instruction semantics).
+This module compiles arbitrary partial functions `target : ℕ → ℕ` on `[0, n')` (encoding
+`none ↦ 0`, `some src ↦ src + 1` with `target dst ≤ n'`) into at most `2 * n'` micro-instructions
+decoded by `LeafMinimapReplace.evalRelocOps` (`op = 0`: copy `src → dst`; `op = 1`: load
+`reg := slots[src]`; `op = 2`: store `slots[dst] := reg`), with zero dependencies on
+`DynamicMatching` or leaf minimap structures beyond `Bitstream` (packed bitfield access) and
+`LeafMinimapReplace.evalRelocOps`. It is original formalization infrastructure toward `#5349`
+([LiLiangYuZhou2024]).
 
-It compiles `target` into at most `2 * n'` micro-instructions decoded by
-`LeafMinimapReplace.evalRelocOps` (`op = 0`: copy `src → dst`; `op = 1`: load `reg := slots[src]`;
-`op = 2`: store `slots[dst] := reg`), both as a pure specification (`emitRelocPure`) and as a
-bitstream-backed parameter-free (`¬ReadsWidth`) Word-RAM program (`emitRelocGenProg`):
+Both a pure specification (`emitRelocPure`) and a bitstream-backed parameter-free (`¬ReadsWidth`)
+Word-RAM program (`emitRelocGenProg`) are provided:
 
 1. **Phase 1 (DAG path peeling):** Repeatedly locates an active `dst < n'` with in-degree `0` in
    `target`, emits `op = 0` (`src → dst`), and clears `target[dst] := 0`.
@@ -47,6 +48,7 @@ bitstream-backed parameter-free (`¬ReadsWidth`) Word-RAM program (`emitRelocGen
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_len_le`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_spec`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocPure_code_lt`
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RelocEmitEnv.Valid.w_pos`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_emitRelocGen`
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.emitRelocGenProg_framedTriple`
 
@@ -67,7 +69,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 open Finset
 
-/-! ### 1. Pure 2-phase partial-injection relocation compiler -/
+/-! ### 1. Pure 2-phase relocation compiler -/
 
 private def hasRefStepPure (arr : ℕ → ℕ) (dst : ℕ) (st : ℕ × ℕ) : ℕ × ℕ :=
   (st.1 + 1, if arr st.1 = 1 + dst then 1 else st.2)
@@ -228,16 +230,21 @@ private def relocPhase2StepPure (n' : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ �
   else
     st
 
-/-- Pure 2-phase compiler mapping a partial injection `target : ℕ → ℕ` (encoding `none ↦ 0`,
-`some src ↦ src + 1` on `dst < n'`) into `(numOps, code)` with `numOps ≤ 2 * n'` such that
-`evalRelocOps n' code numOps 0 (slots, initReg)` writes `slots src` to every `dst` with
-`target dst = src + 1`. -/
+/-- Pure 2-phase compiler mapping a partial function `target : ℕ → ℕ` (encoding `none ↦ 0`,
+`some src ↦ src + 1` on `dst < n'`) into `(numOps, code)` with `numOps ≤ 2 * n'` such that whenever
+`∀ dst < n', target dst ≤ n'`, `evalRelocOps n' code numOps 0 (slots, initReg)` writes
+`slots src` to every `dst` with `target dst = src + 1`. -/
 def emitRelocPure (n' : ℕ) (target : ℕ → ℕ) : ℕ × (ℕ → ℕ) :=
   let res := (relocPhase2StepPure n')^[n'] ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0))
   res.2
 
 private def activeRelocSet (n' : ℕ) (arr : ℕ → ℕ) : Finset ℕ :=
   (Finset.range n').filter fun b => arr b ≠ 0
+
+private theorem activeRelocSet_card_pos {n' dst : ℕ} {arr : ℕ → ℕ}
+    (hdst : dst < n') (hnz : arr dst ≠ 0) :
+    1 ≤ (activeRelocSet n' arr).card :=
+  card_pos.mpr ⟨dst, mem_filter.mpr ⟨mem_range.mpr hdst, hnz⟩⟩
 
 private def RelocInv (α : Type*) (n' : ℕ) (target : ℕ → ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) :
     Prop :=
@@ -272,7 +279,7 @@ private theorem activeRelocSet_erase {n' dst : ℕ} {arr : ℕ → ℕ}
   have hcard : (activeRelocSet n' (Function.update arr dst 0)).card =
       (activeRelocSet n' arr).card - 1 := by
     rw [hset, card_erase_of_mem hmem]
-  have hpos : 1 ≤ (activeRelocSet n' arr).card := card_pos.mpr ⟨dst, hmem⟩
+  have hpos : 1 ≤ (activeRelocSet n' arr).card := activeRelocSet_card_pos hdst hnz
   exact ⟨hset, hmem, by omega⟩
 
 private theorem update_sub {n' dst : ℕ} {target arr : ℕ → ℕ}
@@ -350,6 +357,65 @@ private theorem relocInv_eval_step0 {α : Type*} {n' numOps dst src : ℕ}
     rw [Function.update_of_ne hbd]
     exact he3 b hb ht0
 
+private theorem relocPhase1StepPure_card (n' cap : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ))
+    (hpot : st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap) :
+    let st' := relocPhase1StepPure n' st
+    st'.2.1 + 2 * (activeRelocSet n' st'.1).card ≤ cap ∧
+    ((activeRelocSet n' st'.1).card + 1 ≤ (activeRelocSet n' st.1).card ∨
+     (st' = st ∧ ∀ dst < n', st.1 dst ≠ 0 → ∃ d < n', st.1 d = 1 + dst)) := by
+  rcases st with ⟨arr, numOps, code⟩
+  unfold relocPhase1StepPure
+  dsimp only at hpot ⊢
+  rcases findLeafDstPure_spec n' arr with ⟨hf0, hall_ref⟩ | ⟨hf1, hdst_lt, harr_dst, _⟩
+  · rw [hf0, ite_eq_right (by omega : ¬(0 = 1))]
+    exact ⟨hpot, Or.inr ⟨rfl, hall_ref⟩⟩
+  · rw [hf1, ite_eq_left rfl]
+    have hnz_dst : arr ((findLeafDstStepPure n' arr)^[n'] (0, 0, 0, 0)).2.2.1 ≠ 0 := by omega
+    obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hdst_lt hnz_dst
+    dsimp only
+    exact ⟨by omega, Or.inl (by omega)⟩
+
+private theorem relocPhase1Loop_card (n' cap : ℕ) :
+    ∀ (k : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)),
+      st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap →
+      let stf := (relocPhase1StepPure n')^[k] st
+      stf.2.1 + 2 * (activeRelocSet n' stf.1).card ≤ cap ∧
+      ((activeRelocSet n' stf.1).card + k ≤ (activeRelocSet n' st.1).card ∨
+        ∀ dst < n', stf.1 dst ≠ 0 → ∃ d < n', stf.1 d = 1 + dst)
+  | 0, st, hpot => ⟨hpot, Or.inl (Nat.le_refl _)⟩
+  | k + 1, st, hpot => by
+    rw [Function.iterate_succ_apply]
+    obtain ⟨hpot₁, hprog⟩ := relocPhase1StepPure_card n' cap st hpot
+    obtain ⟨hpot₂, hprog₂⟩ := relocPhase1Loop_card n' cap k (relocPhase1StepPure n' st) hpot₁
+    rcases hprog with hdec | ⟨heq, hall_ref⟩
+    · refine ⟨hpot₂, ?_⟩
+      rcases hprog₂ with hdec₂ | hall₂
+      · exact Or.inl (by omega)
+      · exact Or.inr hall₂
+    · have hfix : ∀ m, (relocPhase1StepPure n')^[m] st = st := fun m => by
+        induction m with
+        | zero => rfl
+        | succ m ihm => rw [Function.iterate_succ_apply, heq, ihm]
+      dsimp only
+      rw [heq, hfix k]
+      exact ⟨hpot, Or.inr hall_ref⟩
+
+private theorem relocPhase1_card_all_ref {n' : ℕ} {target : ℕ → ℕ} :
+    let st₁ := (relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)
+    st₁.2.1 + 2 * (activeRelocSet n' st₁.1).card ≤ 2 * (activeRelocSet n' target).card ∧
+    ∀ dst < n', st₁.1 dst ≠ 0 → ∃ d < n', st₁.1 d = 1 + dst := by
+  obtain ⟨hpot1, hprog1⟩ :=
+    relocPhase1Loop_card n' (2 * (activeRelocSet n' target).card) n' (target, 0, fun _ => 0)
+      (by dsimp only; omega)
+  refine ⟨hpot1, hprog1.elim (fun hle dst hdst hnz => ?_) id⟩
+  have hcard₀ : (activeRelocSet n' target).card ≤ n' :=
+    (card_filter_le _ _).trans (by rw [card_range])
+  dsimp only at hle
+  have hc0 : (activeRelocSet n'
+      ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)).1).card = 0 := by omega
+  exact absurd (mem_filter.mpr ⟨mem_range.mpr hdst, hnz⟩)
+    ((card_eq_zero.mp hc0).symm ▸ notMem_empty dst)
+
 private theorem relocPhase1StepPure_inv {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n') (cap : ℕ)
     (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) (hinv : RelocInv α n' target st)
@@ -407,11 +473,10 @@ private theorem relocPhase1Loop_inv {α : Type*} {n' : ℕ} {target : ℕ → �
       rw [heq, hfix k]
       exact ⟨hinv, hpot, Or.inr hall_ref⟩
 
-private theorem active_closed_of_all_ref {n' : ℕ} {target arr : ℕ → ℕ}
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hsub : ∀ b < n', arr b ≠ 0 → arr b = target b)
+private theorem active_closed_of_all_ref {n' : ℕ} {arr : ℕ → ℕ}
     (hall_ref : ∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst) :
-    ∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 := by
+    (∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 ∧ arr d ≤ n') ∧
+    (∀ d₁ < n', ∀ d₂ < n', arr d₁ ≠ 0 → arr d₁ = arr d₂ → d₁ = d₂) := by
   let A := activeRelocSet n' arr
   have hmemA : ∀ x, x ∈ A ↔ x < n' ∧ arr x ≠ 0 := fun x => by
     simp [A, activeRelocSet, mem_filter, mem_range]
@@ -422,33 +487,32 @@ private theorem active_closed_of_all_ref {n' : ℕ} {target arr : ℕ → ℕ}
     exact mem_image.mpr ⟨d, (hmemA d).mpr ⟨hd_lt, by omega⟩, by
       dsimp only [f]
       omega⟩
-  have hinj_on : Set.InjOn f A := fun d₁ hd₁ d₂ hd₂ heq => by
-    obtain ⟨h1, hnz1⟩ := (hmemA d₁).mp hd₁
-    obtain ⟨h2, hnz2⟩ := (hmemA d₂).mp hd₂
-    have he1 : arr d₁ = arr d₂ := by
-      have hp1 : 1 ≤ arr d₁ := Nat.pos_of_ne_zero hnz1
-      have hp2 : 1 ≤ arr d₂ := Nat.pos_of_ne_zero hnz2
-      dsimp only [f] at heq
-      omega
-    exact hinj d₁ h1 d₂ h2 (hsub d₁ h1 hnz1 ▸ hnz1)
-      ((hsub d₁ h1 hnz1).symm.trans (he1.trans (hsub d₂ h2 hnz2)))
-  have hcard_eq : (A.image f).card = A.card := card_image_of_injOn hinj_on
-  have himg_eq : A.image f = A := (eq_of_subset_of_card_le hA_sub_img hcard_eq.le).symm
-  intro d hd_lt hnz_d
-  have hmem : f d ∈ A := himg_eq ▸ mem_image_of_mem f ((hmemA d).mpr ⟨hd_lt, hnz_d⟩)
-  exact ((hmemA (f d)).mp hmem).2
+  have himg_eq : A.image f = A := (eq_of_subset_of_card_le hA_sub_img card_image_le).symm
+  have hinj_on : Set.InjOn f A := card_image_iff.mp (congrArg Finset.card himg_eq)
+  refine ⟨fun d hd_lt hnz_d => ?_, fun d₁ hd1 d₂ hd2 hnz1 heq => ?_⟩
+  · have hmem : f d ∈ A := himg_eq ▸ mem_image_of_mem f ((hmemA d).mpr ⟨hd_lt, hnz_d⟩)
+    obtain ⟨hf_lt, hf_nz⟩ := (hmemA (f d)).mp hmem
+    dsimp only [f] at hf_lt hf_nz
+    exact ⟨hf_nz, by omega⟩
+  · have hnz2 : arr d₂ ≠ 0 := heq ▸ hnz1
+    exact hinj_on ((hmemA d₁).mpr ⟨hd1, hnz1⟩) ((hmemA d₂).mpr ⟨hd2, hnz2⟩) (by
+      dsimp only [f]
+      rw [heq])
 
-private def CycleInv (α : Type*) (n' start numOps cap : ℕ) (target : ℕ → ℕ)
+private def CycleInv (α : Type*) (n' start cap : ℕ) (arr₀ target : ℕ → ℕ)
     (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)) : Prop :=
   let (((done, cur), arr), curOps, code) := st
   (done = 0 ∨ done = 1) ∧ cur < n' ∧ curOps ≤ cap ∧
-  (∀ b < n', arr b ≠ 0 → arr b = target b) ∧ (∀ b < n', target b = 0 → arr b = 0) ∧
+  (∀ b < n', arr₀ b ≠ 0 → arr₀ b = target b) ∧ (∀ b < n', target b = 0 → arr₀ b = 0) ∧
+  (∀ d < n', arr₀ d ≠ 0 → arr₀ d ≤ n') ∧
+  (∀ d₁ < n', ∀ d₂ < n', arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂) ∧
+  (∀ b < n', arr b ≠ 0 → arr b = arr₀ b) ∧ (∀ b < n', arr₀ b = 0 → arr b = 0) ∧
   (∀ t < curOps, code t < 4 * n' * n') ∧
-  (done = 0 → cur < n' ∧ arr cur ≠ 0 ∧ (cur ≠ start → arr start = 0) ∧
-    (cur ≠ start → ∃ p < n', target p = 1 + cur ∧ arr p = 0) ∧
+  (done = 0 → arr cur ≠ 0 ∧ (cur ≠ start → arr start = 0) ∧
+    (cur ≠ start → ∃ p < n', arr₀ p = 1 + cur ∧ arr p = 0) ∧
     (∀ b < n', arr b ≠ 0 → b ≠ cur → ∃ d < n', arr d = 1 + b) ∧
     (∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 ∨ arr d - 1 = start) ∧
-    curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1 ∧ numOps < curOps) ∧
+    curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1) ∧
   (done = 1 → (∀ b < n', arr b ≠ 0 → ∃ d < n', arr d = 1 + b) ∧
     curOps + 2 * (activeRelocSet n' arr).card ≤ cap) ∧
   (∀ (slots₀ : ℕ → α) (reg₀ : α),
@@ -457,25 +521,25 @@ private def CycleInv (α : Type*) (n' start numOps cap : ℕ) (target : ℕ → 
     (∀ b < n', target b ≠ 0 → arr b = 0 → res.1 b = slots₀ (target b - 1)) ∧
     (∀ b < n', arr b ≠ 0 → res.1 b = slots₀ b) ∧ (∀ b < n', target b = 0 → res.1 b = slots₀ b))
 
-private theorem cycleInv_init {α : Type*} {n' start numOps cap : ℕ} {target arr : ℕ → ℕ}
+private theorem cycleInv_init {α : Type*} {n' start numOps cap : ℕ} {target arr₀ : ℕ → ℕ}
     {code : ℕ → ℕ}
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hinv : RelocInv α n' target (arr, numOps, code))
-    (hall_ref : ∀ dst < n', arr dst ≠ 0 → ∃ d < n', arr d = 1 + dst)
-    (hpot : numOps + 2 * (activeRelocSet n' arr).card ≤ cap)
-    (hstart_lt : start < n') (hstart_nz : arr start ≠ 0) :
+    (hinv : RelocInv α n' target (arr₀, numOps, code))
+    (hall_ref : ∀ dst < n', arr₀ dst ≠ 0 → ∃ d < n', arr₀ d = 1 + dst)
+    (hpot : numOps + 2 * (activeRelocSet n' arr₀).card ≤ cap)
+    (hstart_lt : start < n') (hstart_nz : arr₀ start ≠ 0) :
     let code₁ := Function.update code numOps (encodeRelocOp n' 1 start 0)
-    CycleInv α n' start numOps cap target (((0, start), arr), numOps + 1, code₁) := by
+    CycleInv α n' start cap arr₀ target (((0, start), arr₀), numOps + 1, code₁) := by
   obtain ⟨hsub, hzero, hbds, heval⟩ := hinv
-  have hclosed := active_closed_of_all_ref hinj hsub hall_ref
-  have hcard_pos : 1 ≤ (activeRelocSet n' arr).card :=
-    card_pos.mpr ⟨start, mem_filter.mpr ⟨mem_range.mpr hstart_lt, hstart_nz⟩⟩
-  refine ⟨Or.inl rfl, hstart_lt, by omega, hsub, hzero,
+  obtain ⟨hclosed, hinj₀⟩ := active_closed_of_all_ref hall_ref
+  have hcard_pos : 1 ≤ (activeRelocSet n' arr₀).card :=
+    activeRelocSet_card_pos hstart_lt hstart_nz
+  refine ⟨Or.inl rfl, hstart_lt, by omega, hsub, hzero, fun d hd hnz => (hclosed d hd hnz).2,
+    hinj₀, fun _ _ _ => rfl, fun _ _ h => h,
     fun _ ht => update_code_lt hbds (by omega) hstart_lt (by omega) ht,
     fun _ => ?_, fun h => absurd h (by omega), ?_⟩
-  · exact ⟨hstart_lt, hstart_nz, fun h => absurd rfl h, fun h => absurd rfl h,
+  · exact ⟨hstart_nz, fun h => absurd rfl h, fun h => absurd rfl h,
       fun b hb hnz _ => hall_ref b hb hnz,
-      fun d hd hnz => Or.inl (hclosed d hd hnz), by omega, by omega⟩
+      fun d hd hnz => Or.inl (hclosed d hd hnz).1, by omega⟩
   · intro slots₀ reg₀
     dsimp only
     rw [evalRelocOps_snoc (dst := 0) (by omega : 1 < 4) hstart_lt code (slots₀, reg₀)]
@@ -518,14 +582,17 @@ private theorem cycleInv_step_done1_eval {α : Type*} {n' start cur curOps : ℕ
     rw [Function.update_of_ne hbc]
     exact he3 b hb ht0
 
-private theorem cycleInv_step_done1 {α : Type*} {n' start numOps cap cur curOps : ℕ}
-    {target arr code : ℕ → ℕ}
-    (_hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hsub : ∀ b < n', arr b ≠ 0 → arr b = target b) (hzero : ∀ b < n', target b = 0 → arr b = 0)
+private theorem cycleInv_step_done1 {α : Type*} {n' start cap cur curOps : ℕ}
+    {arr₀ target arr code : ℕ → ℕ}
+    (hsub₀ : ∀ b < n', arr₀ b ≠ 0 → arr₀ b = target b)
+    (hzero₀ : ∀ b < n', target b = 0 → arr₀ b = 0)
+    (hdom₀ : ∀ d < n', arr₀ d ≠ 0 → arr₀ d ≤ n')
+    (hinj₀ : ∀ d₁ < n', ∀ d₂ < n', arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
+    (hsub : ∀ b < n', arr b ≠ 0 → arr b = arr₀ b) (hzero : ∀ b < n', arr₀ b = 0 → arr b = 0)
     (hbds : ∀ t < curOps, code t < 4 * n' * n')
     (hcur_lt : cur < n') (hcur_nz : arr cur ≠ 0) (hstart0 : cur ≠ start → arr start = 0)
     (href_ex : ∀ b < n', arr b ≠ 0 → b ≠ cur → ∃ d < n', arr d = 1 + b)
-    (hpot : curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1) (_hnum_lt : numOps < curOps)
+    (hpot : curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1)
     (heval : ∀ (slots₀ : ℕ → α) (reg₀ : α),
       let res := evalRelocOps n' code curOps 0 (slots₀, reg₀)
       res.2 = slots₀ start ∧
@@ -534,11 +601,14 @@ private theorem cycleInv_step_done1 {α : Type*} {n' start numOps cap cur curOps
     (hs_eq : arr cur - 1 = start) :
     let arr' := Function.update arr cur 0
     let code' := Function.update code curOps (encodeRelocOp n' 2 0 cur)
-    CycleInv α n' start numOps cap target (((1, cur), arr'), curOps + 1, code') := by
+    CycleInv α n' start cap arr₀ target (((1, cur), arr'), curOps + 1, code') := by
   obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hcur_lt hcur_nz
   have h0_lt : 0 < n' := Nat.zero_lt_of_lt hcur_lt
-  refine ⟨Or.inr rfl, hcur_lt, by omega, fun _ hb hnz => update_sub hsub hb hnz,
-    fun _ hb ht0 => update_zero hzero hb ht0,
+  have hsub_t : ∀ b < n', arr b ≠ 0 → arr b = target b := fun b hb hnz =>
+    (hsub b hb hnz).trans (hsub₀ b hb (hsub b hb hnz ▸ hnz))
+  have hzero_t : ∀ b < n', target b = 0 → arr b = 0 := fun b hb ht0 => hzero b hb (hzero₀ b hb ht0)
+  refine ⟨Or.inr rfl, hcur_lt, by omega, hsub₀, hzero₀, hdom₀, hinj₀,
+    fun _ hb hnz => update_sub hsub hb hnz, fun _ hb ha0 => update_zero hzero hb ha0,
     fun _ ht => update_code_lt hbds (by omega) h0_lt hcur_lt ht,
     fun h => absurd h (by omega), fun _ => ⟨fun b hb hnz => ?_, by omega⟩, fun s₀ r₀ => ?_⟩
   · have hbc : b ≠ cur := fun h => by simp [h] at hnz
@@ -551,12 +621,12 @@ private theorem cycleInv_step_done1 {α : Type*} {n' start numOps cap cur curOps
       exact absurd (hstart0 (Ne.symm hbc)) hnz
     exact ⟨d, hd_lt, by rwa [Function.update_of_ne hdc]⟩
   · exact ⟨fun h => absurd h (by omega),
-      cycleInv_step_done1_eval hsub hzero hcur_lt hcur_nz hs_eq heval s₀ r₀⟩
+      cycleInv_step_done1_eval hsub_t hzero_t hcur_lt hcur_nz hs_eq heval s₀ r₀⟩
 
-private theorem update_closed {n' start cur : ℕ} {target arr : ℕ → ℕ}
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hsub : ∀ b < n', arr b ≠ 0 → arr b = target b)
-    (hprev_cur : cur ≠ start → ∃ p < n', target p = 1 + cur ∧ arr p = 0)
+private theorem update_closed {n' start cur : ℕ} {arr₀ arr : ℕ → ℕ}
+    (hinj₀ : ∀ d₁ < n', ∀ d₂ < n', arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
+    (hsub : ∀ b < n', arr b ≠ 0 → arr b = arr₀ b)
+    (hprev_cur : cur ≠ start → ∃ p < n', arr₀ p = 1 + cur ∧ arr p = 0)
     (hclosed : ∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 ∨ arr d - 1 = start)
     {d : ℕ} (hd_lt : d < n') (hnz : Function.update arr cur 0 d ≠ 0) :
     Function.update arr cur 0 (Function.update arr cur 0 d - 1) ≠ 0 ∨
@@ -568,7 +638,7 @@ private theorem update_closed {n' start cur : ℕ} {target arr : ℕ → ℕ}
     · by_cases hcs : cur = start
       · exact Or.inr (heq_cur.trans hcs)
       · obtain ⟨p, hp_lt, htp, hap⟩ := hprev_cur hcs
-        have hdp : d = p := hinj d hd_lt p hp_lt (hsub d hd_lt hnz ▸ hnz) (by
+        have hdp : d = p := hinj₀ d hd_lt p hp_lt (hsub d hd_lt hnz ▸ hnz) (by
           rw [← hsub d hd_lt hnz, htp]
           omega)
         exact absurd (hdp ▸ hap) hnz
@@ -610,16 +680,19 @@ private theorem cycleInv_step_done0_eval {α : Type*} {n' start cur curOps s : �
     rw [Function.update_of_ne hbc]
     exact he3 b hb ht0
 
-private theorem cycleInv_step_done0 {α : Type*} {n' start numOps cap cur curOps : ℕ}
-    {target arr code : ℕ → ℕ} (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hsub : ∀ b < n', arr b ≠ 0 → arr b = target b) (hzero : ∀ b < n', target b = 0 → arr b = 0)
+private theorem cycleInv_step_done0 {α : Type*} {n' start cap cur curOps : ℕ}
+    {arr₀ target arr code : ℕ → ℕ}
+    (hsub₀ : ∀ b < n', arr₀ b ≠ 0 → arr₀ b = target b)
+    (hzero₀ : ∀ b < n', target b = 0 → arr₀ b = 0)
+    (hdom₀ : ∀ d < n', arr₀ d ≠ 0 → arr₀ d ≤ n')
+    (hinj₀ : ∀ d₁ < n', ∀ d₂ < n', arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
+    (hsub : ∀ b < n', arr b ≠ 0 → arr b = arr₀ b) (hzero : ∀ b < n', arr₀ b = 0 → arr b = 0)
     (hbds : ∀ t < curOps, code t < 4 * n' * n')
     (hcur_lt : cur < n') (hcur_nz : arr cur ≠ 0) (hstart0 : cur ≠ start → arr start = 0)
-    (hprev_cur : cur ≠ start → ∃ p < n', target p = 1 + cur ∧ arr p = 0)
+    (hprev_cur : cur ≠ start → ∃ p < n', arr₀ p = 1 + cur ∧ arr p = 0)
     (href_ex : ∀ b < n', arr b ≠ 0 → b ≠ cur → ∃ d < n', arr d = 1 + b)
     (hclosed : ∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 ∨ arr d - 1 = start)
-    (hpot : curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1) (_hnum_lt : numOps < curOps)
+    (hpot : curOps + 2 * (activeRelocSet n' arr).card ≤ cap + 1)
     (heval : ∀ (slots₀ : ℕ → α) (reg₀ : α),
       let res := evalRelocOps n' code curOps 0 (slots₀, reg₀)
       res.2 = slots₀ start ∧
@@ -629,13 +702,13 @@ private theorem cycleInv_step_done0 {α : Type*} {n' start numOps cap cur curOps
     let s := arr cur - 1
     let arr' := Function.update arr cur 0
     let code' := Function.update code curOps (encodeRelocOp n' 0 s cur)
-    CycleInv α n' start numOps cap target (((0, s), arr'), curOps + 1, code') := by
+    CycleInv α n' start cap arr₀ target (((0, s), arr'), curOps + 1, code') := by
   set s := arr cur - 1
   have hs_lt : s < n' := Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.pos_of_ne_zero hcur_nz) Nat.one_pos)
-    ((hsub cur hcur_lt hcur_nz).symm ▸ hdom cur hcur_lt)
+    ((hsub cur hcur_lt hcur_nz).symm ▸ hdom₀ cur hcur_lt (hsub cur hcur_lt hcur_nz ▸ hcur_nz))
   have hs_ne_cur : s ≠ cur := fun h => by
     obtain ⟨p, hp_lt, htp, hap⟩ := hprev_cur fun hc => hs_ne (hc ▸ h)
-    have hdp : cur = p := hinj cur hcur_lt p hp_lt (hsub cur hcur_lt hcur_nz ▸ hcur_nz) (by
+    have hdp : cur = p := hinj₀ cur hcur_lt p hp_lt (hsub cur hcur_lt hcur_nz ▸ hcur_nz) (by
       rw [← hsub cur hcur_lt hcur_nz, htp]
       omega)
     exact absurd (hdp ▸ hap) hcur_nz
@@ -643,15 +716,18 @@ private theorem cycleInv_step_done0 {α : Type*} {n' start numOps cap cur curOps
     rw [Function.update_of_ne hs_ne_cur]
     exact (hclosed cur hcur_lt hcur_nz).resolve_right hs_ne
   obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hcur_lt hcur_nz
-  refine ⟨Or.inl rfl, hs_lt, by omega, fun _ hb hnz => update_sub hsub hb hnz,
-    fun _ hb ht0 => update_zero hzero hb ht0,
+  have hsub_t : ∀ b < n', arr b ≠ 0 → arr b = target b := fun b hb hnz =>
+    (hsub b hb hnz).trans (hsub₀ b hb (hsub b hb hnz ▸ hnz))
+  have hzero_t : ∀ b < n', target b = 0 → arr b = 0 := fun b hb ht0 => hzero b hb (hzero₀ b hb ht0)
+  refine ⟨Or.inl rfl, hs_lt, by omega, hsub₀, hzero₀, hdom₀, hinj₀,
+    fun _ hb hnz => update_sub hsub hb hnz, fun _ hb ha0 => update_zero hzero hb ha0,
     fun _ ht => update_code_lt hbds (by omega) hs_lt hcur_lt ht,
-    fun _ => ⟨hs_lt, hs_nz, fun _ => ?_, fun _ => ⟨cur, hcur_lt, ?_, Function.update_self ..⟩,
+    fun _ => ⟨hs_nz, fun _ => ?_, fun _ => ⟨cur, hcur_lt, ?_, Function.update_self ..⟩,
       fun b hb hnz hne_s => ?_,
-      fun d hd_lt hnz => update_closed hinj hsub hprev_cur hclosed hd_lt hnz, by omega, by omega⟩,
+      fun d hd_lt hnz => update_closed hinj₀ hsub hprev_cur hclosed hd_lt hnz, by omega⟩,
     fun h => absurd h (by omega), fun s₀ r₀ =>
-      let he := cycleInv_step_done0_eval hsub hzero hcur_lt hcur_nz rfl hs_lt hs_nz hs_ne_cur heval
-        s₀ r₀
+      let he := cycleInv_step_done0_eval hsub_t hzero_t hcur_lt hcur_nz rfl hs_lt hs_nz hs_ne_cur
+        heval s₀ r₀
       ⟨fun _ => he.1, he.2.1, he.2.2.1, he.2.2.2⟩⟩
   · by_cases hcs : cur = start
     · exact hcs ▸ Function.update_self ..
@@ -667,21 +743,20 @@ private theorem cycleInv_step_done0 {α : Type*} {n' start numOps cap cur curOps
       rw [← h, hd_eq, Nat.add_sub_cancel_left])
     exact ⟨d, hd_lt, by rwa [Function.update_of_ne hdc]⟩
 
-private theorem traceCycleStepPure_inv {α : Type*} {n' start numOps cap : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
+private theorem traceCycleStepPure_inv {α : Type*} {n' start cap : ℕ} {arr₀ target : ℕ → ℕ}
     (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ))
-    (hinv : CycleInv α n' start numOps cap target st) :
+    (hinv : CycleInv α n' start cap arr₀ target st) :
     let st' := traceCycleStepPure n' start st
-    CycleInv α n' start numOps cap target st' ∧
+    CycleInv α n' start cap arr₀ target st' ∧
     (st'.1.1.1 = 1 ∨ (activeRelocSet n' st'.1.2).card + 1 ≤ (activeRelocSet n' st.1.2).card) := by
   rcases st with ⟨⟨⟨done, cur⟩, arr⟩, curOps, code⟩
-  obtain ⟨hd_cases, hcur_c, hops_c, hsub, hzero, hbds, hd0, hd1, heval⟩ := hinv
+  obtain ⟨hd_cases, hcur_c, hops_c, hsub₀, hzero₀, hdom₀, hinj₀, hsub, hzero, hbds,
+    hd0, hd1, heval⟩ := hinv
   unfold traceCycleStepPure
   dsimp only
   rcases hd_cases with rfl | rfl
   · rw [ite_eq_right (by omega : ¬(0 = 1))]
-    obtain ⟨hcur_lt, hcur_nz, hstart0, hprev_cur, href_ex, hclosed, hpot, hnum_lt⟩ := hd0 rfl
+    obtain ⟨hcur_nz, hstart0, hprev_cur, href_ex, hclosed, hpot⟩ := hd0 rfl
     have hev0 : ∀ (s₀ : ℕ → α) (r₀ : α), (evalRelocOps n' code curOps 0 (s₀, r₀)).2 = s₀ start ∧
         (∀ b < n', target b ≠ 0 → arr b = 0 →
           (evalRelocOps n' code curOps 0 (s₀, r₀)).1 b = s₀ (target b - 1)) ∧
@@ -691,38 +766,37 @@ private theorem traceCycleStepPure_inv {α : Type*} {n' start numOps cap : ℕ} 
         (heval s₀ r₀).2.2.2⟩
     by_cases hs : arr cur - 1 = start
     · rw [ite_eq_left hs]
-      exact ⟨cycleInv_step_done1 hinj hsub hzero hbds hcur_lt hcur_nz hstart0 href_ex hpot
-        hnum_lt hev0 hs, Or.inl rfl⟩
+      exact ⟨cycleInv_step_done1 hsub₀ hzero₀ hdom₀ hinj₀ hsub hzero hbds hcur_c hcur_nz
+        hstart0 href_ex hpot hev0 hs, Or.inl rfl⟩
     · rw [ite_eq_right hs]
-      obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hcur_lt hcur_nz
-      exact ⟨cycleInv_step_done0 hdom hinj hsub hzero hbds hcur_lt hcur_nz hstart0 hprev_cur
-        href_ex hclosed hpot hnum_lt hev0 hs, Or.inr hcard.le⟩
+      obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hcur_c hcur_nz
+      exact ⟨cycleInv_step_done0 hsub₀ hzero₀ hdom₀ hinj₀ hsub hzero hbds hcur_c hcur_nz
+        hstart0 hprev_cur href_ex hclosed hpot hev0 hs, Or.inr hcard.le⟩
   · rw [ite_eq_left rfl]
-    exact ⟨⟨Or.inr rfl, hcur_c, hops_c, hsub, hzero, hbds, hd0, hd1, heval⟩, Or.inl rfl⟩
+    exact ⟨⟨Or.inr rfl, hcur_c, hops_c, hsub₀, hzero₀, hdom₀, hinj₀, hsub, hzero, hbds,
+      hd0, hd1, heval⟩, Or.inl rfl⟩
 
-private theorem traceCycleLoop_inv {α : Type*} {n' start numOps cap : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
-    ∀ (k : ℕ) (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)), CycleInv α n' start numOps cap target st →
+private theorem traceCycleLoop_inv {α : Type*} {n' start cap : ℕ} {arr₀ target : ℕ → ℕ} :
+    ∀ (k : ℕ) (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)),
+      CycleInv α n' start cap arr₀ target st →
       (activeRelocSet n' st.1.2).card ≤ k →
       let stf := (traceCycleStepPure n' start)^[k] st
-      CycleInv α n' start numOps cap target stf ∧ stf.1.1.1 = 1
+      CycleInv α n' start cap arr₀ target stf ∧ stf.1.1.1 = 1
   | 0, st, hinv, hcard => by
     rcases st with ⟨⟨⟨done, cur⟩, arr⟩, curOps, code⟩
-    have ⟨hd_cases, _, _, _, _, _, hd0, _, _⟩ := hinv
+    have ⟨hd_cases, hcur_c, _, _, _, _, _, _, _, _, hd0, _, _⟩ := hinv
     rcases hd_cases with rfl | rfl
-    · obtain ⟨hcur_lt, hcur_nz, _⟩ := hd0 rfl
-      have hpos : 1 ≤ (activeRelocSet n' arr).card :=
-        card_pos.mpr ⟨cur, mem_filter.mpr ⟨mem_range.mpr hcur_lt, hcur_nz⟩⟩
+    · obtain ⟨hcur_nz, _⟩ := hd0 rfl
+      have hpos : 1 ≤ (activeRelocSet n' arr).card := activeRelocSet_card_pos hcur_c hcur_nz
       dsimp only at hcard
       omega
     · exact ⟨hinv, rfl⟩
   | k + 1, st, hinv, hcard => by
     rw [Function.iterate_succ_apply]
-    obtain ⟨hinv₁, hprog⟩ := traceCycleStepPure_inv hdom hinj st hinv
+    obtain ⟨hinv₁, hprog⟩ := traceCycleStepPure_inv st hinv
     rcases hprog with hdone1 | hdec
-    · suffices ∀ m s, CycleInv α n' start numOps cap target s → s.1.1.1 = 1 →
-          CycleInv α n' start numOps cap target ((traceCycleStepPure n' start)^[m] s) ∧
+    · suffices ∀ m s, CycleInv α n' start cap arr₀ target s → s.1.1.1 = 1 →
+          CycleInv α n' start cap arr₀ target ((traceCycleStepPure n' start)^[m] s) ∧
           ((traceCycleStepPure n' start)^[m] s).1.1.1 = 1 from
         this k (traceCycleStepPure n' start st) hinv₁ hdone1
       intro m
@@ -738,7 +812,7 @@ private theorem traceCycleLoop_inv {α : Type*} {n' start numOps cap : ℕ} {tar
           rfl
         rw [hstep]
         exact ihm s hs hd
-    · exact traceCycleLoop_inv hdom hinj k (traceCycleStepPure n' start st) hinv₁ (by omega)
+    · exact traceCycleLoop_inv k (traceCycleStepPure n' start st) hinv₁ (by omega)
 
 private theorem traceCycleStep_sub {n' start : ℕ}
     (st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)) (b : ℕ) :
@@ -795,13 +869,10 @@ private theorem traceCycleLoop_shrinks {n' start : ℕ} (k : ℕ) (hk : 1 ≤ k)
   have hle := card_le_card (hsubm m (traceCycleStepPure n' start (((0, start), arr), curOps, code)))
   have hmem : start ∈ activeRelocSet n' arr := mem_filter.mpr ⟨mem_range.mpr hst_lt, hst_nz⟩
   rw [hsub1, card_erase_of_mem hmem] at hle
-  have hpos : 1 ≤ (activeRelocSet n' arr).card :=
-    card_pos.mpr ⟨start, mem_filter.mpr ⟨mem_range.mpr hst_lt, hst_nz⟩⟩
+  have hpos : 1 ≤ (activeRelocSet n' arr).card := activeRelocSet_card_pos hst_lt hst_nz
   omega
 
 private theorem relocPhase2StepPure_inv {α : Type*} {n' cap : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
     (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) (hinv : RelocInv α n' target st)
     (hall_ref : ∀ dst < n', st.1 dst ≠ 0 → ∃ d < n', st.1 d = 1 + dst)
     (hpot : st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap) :
@@ -820,30 +891,32 @@ private theorem relocPhase2StepPure_inv {α : Type*} {n' cap : ℕ} {target : �
     set start := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2.2
     have hcard_le : (activeRelocSet n' arr).card ≤ n' :=
       (card_filter_le _ _).trans (by rw [card_range])
-    have hc0 := cycleInv_init hinj hinv hall_ref hpot hst_lt hst_nz
-    obtain ⟨hcf, hd1⟩ := traceCycleLoop_inv hdom hinj n' _ hc0 hcard_le
-    obtain ⟨_, _, _, hsub, hzero, hbds, _, hd1_post, heval⟩ := hcf
+    have hc0 := cycleInv_init hinv hall_ref hpot hst_lt hst_nz
+    obtain ⟨hcf, hd1⟩ := traceCycleLoop_inv n' _ hc0 hcard_le
+    obtain ⟨_, _, _, hsub₀, hzero₀, _, _, hsub, hzero, hbds, _, hd1_post, heval⟩ := hcf
     obtain ⟨hall_ref', hpot'⟩ := hd1_post hd1
     have hshrink := traceCycleLoop_shrinks n' (by omega)
       (((0, start), arr), numOps + 1, Function.update code numOps (encodeRelocOp n' 1 start 0))
       rfl rfl hst_lt hst_nz
     set out := (traceCycleStepPure n' start)^[n']
       (((0, start), arr), numOps + 1, Function.update code numOps (encodeRelocOp n' 1 start 0))
-    refine ⟨⟨hsub, hzero, hbds, fun s₀ r₀ => ?_⟩, hall_ref', hpot', Or.inl hshrink⟩
+    have hsub_t : ∀ b < n', out.1.2 b ≠ 0 → out.1.2 b = target b := fun b hb hnz =>
+      (hsub b hb hnz).trans (hsub₀ b hb (hsub b hb hnz ▸ hnz))
+    have hzero_t : ∀ b < n', target b = 0 → out.1.2 b = 0 := fun b hb ht0 =>
+      hzero b hb (hzero₀ b hb ht0)
+    refine ⟨⟨hsub_t, hzero_t, hbds, fun s₀ r₀ => ?_⟩, hall_ref', hpot', Or.inl hshrink⟩
     obtain ⟨_, he1, he2, he3⟩ := heval s₀ r₀
-    have hcl := active_closed_of_all_ref hinj hsub hall_ref'
+    obtain ⟨hcl, _⟩ := active_closed_of_all_ref hall_ref'
     refine ⟨he1, fun b hb ⟨d, hd_lt, hd_eq⟩ => ?_, he3⟩
     have hd_nz : out.1.2 d ≠ 0 := by
       change out.1.2 d = 1 + b at hd_eq
       omega
-    have hne := hcl d hd_lt hd_nz
+    have hne := (hcl d hd_lt hd_nz).1
     change out.1.2 d = 1 + b at hd_eq
     rw [hd_eq, Nat.add_sub_cancel_left] at hne
     exact he2 b hb hne
 
-private theorem relocPhase2Loop_inv {α : Type*} {n' cap : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
+private theorem relocPhase2Loop_inv {α : Type*} (n' cap : ℕ) {target : ℕ → ℕ} :
     ∀ (k : ℕ) (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)), RelocInv α n' target st →
       (∀ dst < n', st.1 dst ≠ 0 → ∃ d < n', st.1 d = 1 + dst) →
       st.2.1 + 2 * (activeRelocSet n' st.1).card ≤ cap → (activeRelocSet n' st.1).card ≤ k →
@@ -854,14 +927,13 @@ private theorem relocPhase2Loop_inv {α : Type*} {n' cap : ℕ} {target : ℕ �
     simp only [Function.iterate_zero, id_eq] at hpot hcard ⊢
     refine ⟨hinv, by omega, fun dst hdst => ?_⟩
     by_contra hnz
-    have hpos : 1 ≤ (activeRelocSet n' st.1).card :=
-      card_pos.mpr ⟨dst, mem_filter.mpr ⟨mem_range.mpr hdst, hnz⟩⟩
+    have hpos : 1 ≤ (activeRelocSet n' st.1).card := activeRelocSet_card_pos hdst hnz
     omega
   | k + 1, st, hinv, hall_ref, hpot, hcard => by
     rw [Function.iterate_succ_apply]
-    obtain ⟨hinv₁, hall₁, hpot₁, hprog⟩ := relocPhase2StepPure_inv hdom hinj st hinv hall_ref hpot
+    obtain ⟨hinv₁, hall₁, hpot₁, hprog⟩ := relocPhase2StepPure_inv st hinv hall_ref hpot
     rcases hprog with hdec | ⟨heq, hall0⟩
-    · exact relocPhase2Loop_inv hdom hinj k _ hinv₁ hall₁ hpot₁ (by omega)
+    · exact relocPhase2Loop_inv n' cap k _ hinv₁ hall₁ hpot₁ (by omega)
     · rw [heq]
       suffices ∀ m, RelocInv α n' target ((relocPhase2StepPure n')^[m] st) ∧
           ((relocPhase2StepPure n')^[m] st).2.1 ≤ cap ∧
@@ -906,9 +978,63 @@ private theorem relocPhase1_all_ref (α : Type*) {n' : ℕ} {target : ℕ → �
   exact absurd (mem_filter.mpr ⟨mem_range.mpr hdst, hnz⟩)
     ((card_eq_zero.mp hc0).symm ▸ notMem_empty dst)
 
+private theorem traceCycleStepPure_drop_code (n' start : ℕ)
+    (st : (ℕ × ℕ) × (ℕ → ℕ)) (curOps : ℕ) (c₁ c₂ : ℕ → ℕ) :
+    let r₁ := traceCycleStepPure n' start (st, curOps, c₁)
+    let r₂ := traceCycleStepPure n' start (st, curOps, c₂)
+    r₁.1 = r₂.1 ∧ r₁.2.1 = r₂.2.1 := by
+  rcases st with ⟨⟨done, cur⟩, arr⟩
+  unfold traceCycleStepPure
+  dsimp only
+  split_ifs <;> exact ⟨rfl, rfl⟩
+
+private theorem traceCycleLoop_drop_code (n' start : ℕ) :
+    ∀ (k : ℕ) (st : (ℕ × ℕ) × (ℕ → ℕ)) (curOps : ℕ) (c₁ c₂ : ℕ → ℕ),
+      let r₁ := (traceCycleStepPure n' start)^[k] (st, curOps, c₁)
+      let r₂ := (traceCycleStepPure n' start)^[k] (st, curOps, c₂)
+      r₁.1 = r₂.1 ∧ r₁.2.1 = r₂.2.1
+  | 0, _, _, _, _ => ⟨rfl, rfl⟩
+  | k + 1, st, curOps, c₁, c₂ => by
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+    have hs := traceCycleStepPure_drop_code n' start st curOps c₁ c₂
+    rcases h₁ : traceCycleStepPure n' start (st, curOps, c₁) with ⟨a₁, b₁, d₁⟩
+    rcases h₂ : traceCycleStepPure n' start (st, curOps, c₂) with ⟨a₂, b₂, d₂⟩
+    rw [h₁, h₂] at hs
+    obtain ⟨rfl, rfl⟩ := hs
+    exact traceCycleLoop_drop_code n' start k a₁ b₁ d₁ d₂
+
+private theorem relocPhase2StepPure_drop_code (n' : ℕ)
+    (arr : ℕ → ℕ) (numOps : ℕ) (c₁ c₂ : ℕ → ℕ) :
+    let r₁ := relocPhase2StepPure n' (arr, numOps, c₁)
+    let r₂ := relocPhase2StepPure n' (arr, numOps, c₂)
+    r₁.1 = r₂.1 ∧ r₁.2.1 = r₂.2.1 := by
+  unfold relocPhase2StepPure
+  dsimp only
+  split_ifs
+  · set res := ((findFirstNzStepPure arr)^[n'] (0, 0, 0)).2
+    have htc := traceCycleLoop_drop_code n' res.2 n' ((0, res.2), arr) (numOps + 1)
+      (Function.update c₁ numOps (1 + 4 * (res.2 + n' * 0)))
+      (Function.update c₂ numOps (1 + 4 * (res.2 + n' * 0)))
+    exact ⟨congrArg Prod.snd htc.1, htc.2⟩
+  · exact ⟨rfl, rfl⟩
+
+private theorem relocPhase2Loop_drop_code (n' : ℕ) :
+    ∀ (k : ℕ) (arr : ℕ → ℕ) (numOps : ℕ) (c₁ c₂ : ℕ → ℕ),
+      let r₁ := (relocPhase2StepPure n')^[k] (arr, numOps, c₁)
+      let r₂ := (relocPhase2StepPure n')^[k] (arr, numOps, c₂)
+      r₁.1 = r₂.1 ∧ r₁.2.1 = r₂.2.1
+  | 0, _, _, _, _ => ⟨rfl, rfl⟩
+  | k + 1, arr, numOps, c₁, c₂ => by
+    rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
+    have hs := relocPhase2StepPure_drop_code n' arr numOps c₁ c₂
+    rcases h₁ : relocPhase2StepPure n' (arr, numOps, c₁) with ⟨a₁, b₁, d₁⟩
+    rcases h₂ : relocPhase2StepPure n' (arr, numOps, c₂) with ⟨a₂, b₂, d₂⟩
+    rw [h₁, h₂] at hs
+    obtain ⟨rfl, rfl⟩ := hs
+    exact relocPhase2Loop_drop_code n' k a₁ b₁ d₁ d₂
+
 private theorem emitRelocPure_inv {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
+    (hdom : ∀ dst < n', target dst ≤ n') :
     let stf := (relocPhase2StepPure n')^[n'] ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0))
     RelocInv α n' target stf ∧ stf.2.1 ≤ 2 * (activeRelocSet n' target).card ∧
     ∀ dst < n', stf.1 dst = 0 := by
@@ -917,50 +1043,60 @@ private theorem emitRelocPure_inv {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
   have hcard1 : (activeRelocSet n'
       ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0)).1).card ≤ n' :=
     (card_filter_le _ _).trans (by rw [card_range])
-  exact relocPhase2Loop_inv hdom hinj n' _ hinv1 hall_ref hpot1 hcard1
+  exact relocPhase2Loop_inv n' _ n' _ hinv1 hall_ref hpot1 hcard1
 
-/-- `emitRelocPure` emits at most `2 * #{dst < n' | target dst ≠ 0}` instructions. -/
-theorem emitRelocPure_len_le_card {n' : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
-    (emitRelocPure n' target).1 ≤ 2 * ((Finset.range n').filter fun b => target b ≠ 0).card :=
-  (emitRelocPure_inv (α := ℕ) hdom hinj).2.1
+/-- `emitRelocPure` emits at most `2 * #{dst < n' | target dst ≠ 0}` instructions for any
+function `target : ℕ → ℕ`. -/
+theorem emitRelocPure_len_le_card {n' : ℕ} {target : ℕ → ℕ} :
+    (emitRelocPure n' target).1 ≤ 2 * ((Finset.range n').filter fun b => target b ≠ 0).card := by
+  rcases Nat.eq_zero_or_pos n' with rfl | hn_pos
+  · simp [emitRelocPure]
+  · obtain ⟨hpot1, hall_ref⟩ := relocPhase1_card_all_ref (n' := n') (target := target)
+    rcases hst₁ : (relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0) with ⟨arr₁, n₁, c₁⟩
+    rw [hst₁] at hpot1 hall_ref
+    have hinv₁ : RelocInv Unit n' arr₁ (arr₁, n₁, fun _ => 0) :=
+      ⟨fun _ _ _ => rfl, fun _ _ h => h, fun _ _ => by positivity,
+        fun _ _ => ⟨fun _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩⟩
+    have hcard1 : (activeRelocSet n' arr₁).card ≤ n' :=
+      (card_filter_le _ _).trans (by rw [card_range])
+    have hlen := (relocPhase2Loop_inv n' _ n' _ hinv₁ hall_ref hpot1 hcard1).2.1
+    have hdrop := (relocPhase2Loop_drop_code n' n' arr₁ n₁ c₁ (fun _ => 0)).2
+    change ((relocPhase2StepPure n')^[n']
+      ((relocPhase1StepPure n')^[n'] (target, 0, fun _ => 0))).2.1 ≤
+      2 * (activeRelocSet n' target).card
+    rw [hst₁]
+    exact hdrop.trans_le hlen
 
-/-- `emitRelocPure` emits at most `2 * n'` instructions for any partial injection on `[0, n')`. -/
-theorem emitRelocPure_len_le {n' : ℕ} {target : ℕ → ℕ}
-    (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
+/-- `emitRelocPure` emits at most `2 * n'` instructions for any function `target : ℕ → ℕ`. -/
+theorem emitRelocPure_len_le {n' : ℕ} {target : ℕ → ℕ} :
     (emitRelocPure n' target).1 ≤ 2 * n' :=
-  (emitRelocPure_len_le_card hdom hinj).trans
+  emitRelocPure_len_le_card.trans
     (Nat.mul_le_mul_left 2 ((card_filter_le _ _).trans (by rw [card_range])))
 
 /-- Every active coordinate `dst < n'` with `0 < target dst` receives `slots (target dst - 1)`
 after executing `emitRelocPure n' target`. -/
 theorem emitRelocPure_spec {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
     (slots : ℕ → α) (initReg : α) (dst : ℕ) (hdst : dst < n') (hpos : 0 < target dst) :
     (evalRelocOps n' (emitRelocPure n' target).2 (emitRelocPure n' target).1 0
       (slots, initReg)).1 dst = slots (target dst - 1) := by
-  obtain ⟨⟨_, _, _, heval⟩, _, hz⟩ := emitRelocPure_inv (α := α) hdom hinj
+  obtain ⟨⟨_, _, _, heval⟩, _, hz⟩ := emitRelocPure_inv (α := α) hdom
   exact (heval slots initReg).1 dst hdst (Nat.ne_of_gt hpos) (hz dst hdst)
 
 /-- Inactive coordinates `dst < n'` with `target dst = 0` are left untouched by `emitRelocPure`. -/
 theorem emitRelocPure_spec_zero {α : Type*} {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
     (slots : ℕ → α) (initReg : α) (dst : ℕ) (hdst : dst < n') (hz0 : target dst = 0) :
     (evalRelocOps n' (emitRelocPure n' target).2 (emitRelocPure n' target).1 0
       (slots, initReg)).1 dst = slots dst :=
-  ((emitRelocPure_inv (α := α) hdom hinj).1.2.2.2 slots initReg).2.2 dst hdst hz0
+  ((emitRelocPure_inv (α := α) hdom).1.2.2.2 slots initReg).2.2 dst hdst hz0
 
 /-- Every instruction emitted by `emitRelocPure` lies strictly below `4 * n' * n'`. -/
 theorem emitRelocPure_code_lt {n' : ℕ} {target : ℕ → ℕ}
     (hdom : ∀ dst < n', target dst ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
     {t : ℕ} (ht : t < (emitRelocPure n' target).1) :
     (emitRelocPure n' target).2 t < 4 * n' * n' :=
-  (emitRelocPure_inv (α := ℕ) hdom hinj).1.2.2.1 t ht
+  (emitRelocPure_inv (α := ℕ) hdom).1.2.2.1 t ht
 
 /-! ### 2. Bitstream-backed Word-RAM `emitRelocGenProg` -/
 
@@ -989,8 +1125,6 @@ instance : WordEncoding RelocEmitEnv := ⟨6, encRelocEmitEnv⟩
 
 /-- Layout, bit-width, and frontier validity predicate for `emitRelocGenProg`. -/
 structure RelocEmitEnv.Valid (totalBits : ℕ) (e : RelocEmitEnv) (frontier : ℕ) : Prop where
-  /-- Machine word width is positive. -/
-  w_pos : 0 < e.w
   /-- Slot count `nLeaf` is positive. -/
   nLeaf_pos : 1 ≤ e.nLeaf
   /-- Both `nLeaf` and encoded targets `≤ nLeaf` fit strictly inside `slotBits` bits. -/
@@ -1009,6 +1143,12 @@ structure RelocEmitEnv.Valid (totalBits : ℕ) (e : RelocEmitEnv) (frontier : �
   totalBits_fits : Fits e.w totalBits
   /-- Stream words lie below `frontier`. -/
   frontier_le : e.streamBase + packedWords totalBits 1 e.w ≤ frontier
+
+/-- Machine word width is positive for any valid `RelocEmitEnv`. -/
+theorem RelocEmitEnv.Valid.w_pos {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
+    (hv : e.Valid tb fr) : 0 < e.w := by
+  have := hv.codeBits_le_w
+  omega
 
 private theorem RelocEmitEnv.Valid.slotBits_pos {tb : ℕ} {e : RelocEmitEnv} {fr : ℕ}
     (hv : e.Valid tb fr) : 1 ≤ e.slotBits := by
@@ -1475,7 +1615,7 @@ private theorem findLeafDstPure_congr {n' : ℕ} {a₁ a₂ : ℕ → ℕ}
         rw [hm1, heq m (by omega)]
     simp only [findLeafDstStepPure, hk1, heq k (by omega), hhr]
 
-private def RelocMemInv (_tb : ℕ) (e : RelocEmitEnv) (s₀ : Memory.State)
+private def RelocMemInv (e : RelocEmitEnv) (s₀ : Memory.State)
     (arr : ℕ → ℕ) (numOps : ℕ) (code : ℕ → ℕ) (t : Memory.State) : Prop := Memory.WellFormed e.w t ∧
   t.frontier = s₀.frontier ∧
   (∀ i < e.nLeaf,
@@ -1500,8 +1640,8 @@ private theorem bitSlot_outside_disjoint {off width n idx bp len : ℕ} (hi : id
 private theorem relocMemInv_update_buf {tb dst numOps : ℕ} {e : RelocEmitEnv}
     {s₀ t : Memory.State} {arr code : ℕ → ℕ}
     (hv : e.Valid tb s₀.frontier) (hdst : dst < e.nLeaf) (hno : numOps ≤ 2 * e.nLeaf)
-    (hm : RelocMemInv tb e s₀ arr numOps code t) :
-    RelocMemInv tb e s₀ (Function.update arr dst 0) numOps code
+    (hm : RelocMemInv e s₀ arr numOps code t) :
+    RelocMemInv e s₀ (Function.update arr dst 0) numOps code
       { mem := writeBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits e.w t.mem 0
         frontier := t.frontier } := by
   obtain ⟨hwf, hfr, hbuf, hout, hdisj⟩ := hm
@@ -1524,8 +1664,8 @@ private theorem relocMemInv_update_buf {tb dst numOps : ℕ} {e : RelocEmitEnv}
 private theorem relocMemInv_update_out {tb numOps op : ℕ} {e : RelocEmitEnv}
     {s₀ t : Memory.State} {arr code : ℕ → ℕ}
     (hv : e.Valid tb s₀.frontier) (hno : numOps < 2 * e.nLeaf) (hop : op < 2 ^ (2 + 2 * e.slotBits))
-    (hm : RelocMemInv tb e s₀ arr numOps code t) :
-    RelocMemInv tb e s₀ arr (numOps + 1) (Function.update code numOps op)
+    (hm : RelocMemInv e s₀ arr numOps code t) :
+    RelocMemInv e s₀ arr (numOps + 1) (Function.update code numOps op)
       { mem := writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
           (2 + 2 * e.slotBits) e.w t.mem op
         frontier := t.frontier } := by
@@ -1546,15 +1686,15 @@ private theorem relocMemInv_update_out {tb numOps op : ℕ} {e : RelocEmitEnv}
     exact readBitsAt_writeBitsAt_of_disjoint hv.w_pos
       (bitSlot_outside_disjoint hno hdo) t.mem op
 
-private def RelocStateInv (tb : ℕ) (e : RelocEmitEnv) (target : ℕ → ℕ) (s₀ : Memory.State)
+private def RelocStateInv (e : RelocEmitEnv) (target : ℕ → ℕ) (s₀ : Memory.State)
     (st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)) (t : Memory.State) : Prop :=
-  RelocMemInv tb e s₀ st.1 st.2.1 st.2.2 t ∧ RelocInv ℕ e.nLeaf target st ∧
+  RelocMemInv e s₀ st.1 st.2.1 st.2.2 t ∧ RelocInv ℕ e.nLeaf target st ∧
   st.2.1 + 2 * (activeRelocSet e.nLeaf st.1).card ≤ 2 * e.nLeaf
 
 private theorem relocPhase1Step_write_framedTriple {tb numOps : ℕ} {e : RelocEmitEnv}
     {target arr code : ℕ → ℕ} {s₀ t : Memory.State}
     (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hm : RelocMemInv tb e s₀ arr numOps code t)
+    (hm : RelocMemInv e s₀ arr numOps code t)
     (hrinv : RelocInv ℕ e.nLeaf target (arr, numOps, code))
     (hpot : numOps + 2 * (activeRelocSet e.nLeaf arr).card ≤ 2 * e.nLeaf)
     (h1 : ((findLeafDstStepPure e.nLeaf arr)^[e.nLeaf] (0, 0, 0, 0)).2.1 = 1)
@@ -1569,7 +1709,7 @@ private theorem relocPhase1Step_write_framedTriple {tb numOps : ℕ} {e : RelocE
       writeBitsAtGenProg (⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits),
         2 + 2 * e.slotBits, e.w⟩, 0 + 4 * (res.2.2 + e.nLeaf * res.2.1))
       pure (numOps + 1)) 8 (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
-      fun r t' => r = st'.2.1 ∧ RelocStateInv tb e target s₀ st' t' := by
+      fun r t' => r = st'.2.1 ∧ RelocStateInv e target s₀ st' t' := by
   intro res st'
   have ⟨hwf, hfr, _, _, _⟩ := hm
   have hv_t : e.Valid tb t.frontier := hfr.symm ▸ hv
@@ -1604,12 +1744,12 @@ private theorem relocPhase1Step_write_framedTriple {tb numOps : ℕ} {e : RelocE
 private theorem relocPhase1StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {target : ℕ → ℕ}
     {s₀ t : Memory.State} {st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)}
     (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinv : RelocStateInv tb e target s₀ st t) :
+    (hinv : RelocStateInv e target s₀ st t) :
     let st' := relocPhase1StepPure e.nLeaf st
     RelocPhase1StepPre e.w (e, st.2.1) t ∧
     Memory.FramedTriple e.w t (relocPhase1StepProg (e, st.2.1)) ((2 + 2 * e.nLeaf) * e.nLeaf + 10)
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r t' =>
-      r = st'.2.1 ∧ RelocStateInv tb e target s₀ st' t' := by
+      r = st'.2.1 ∧ RelocStateInv e target s₀ st' t' := by
   intro st'
   rcases st with ⟨arr, numOps, code⟩
   obtain ⟨hm, hrinv, hpot⟩ := hinv
@@ -1631,7 +1771,7 @@ private theorem relocPhase1StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
     rcases hspec with ⟨hf0, _⟩ | ⟨_, hdst_lt, harr_dst, _⟩
     · exact absurd (hf0.symm.trans hr1) (by omega)
     · have hpos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
-        card_pos.mpr ⟨_, mem_filter.mpr ⟨mem_range.mpr hdst_lt, by omega⟩⟩
+        activeRelocSet_card_pos hdst_lt (by omega)
       have := hrinv.1 res.2.1 hdst_lt (by omega)
       have := hdom res.2.1 hdst_lt
       rw [show arr_t res.2.1 = arr res.2.1 from hbuf res.2.1 hdst_lt]
@@ -1858,8 +1998,7 @@ def emitRelocGenProg (e : RelocEmitEnv) : Memory.Prog ℕ := do
   ∃ (totalBits : ℕ) (target : ℕ → ℕ),
     e.w = w ∧ e.Valid totalBits s.frontier ∧ Memory.WellFormed w s ∧
     (∀ dst < e.nLeaf, readBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits w s.mem =
-      target dst) ∧ (∀ dst < e.nLeaf, target dst ≤ e.nLeaf) ∧
-    (∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
+      target dst) ∧ (∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
 
 private theorem relocPhase1LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {target : ℕ → ℕ}
     {s₀ : Memory.State} (hv : e.Valid tb s₀.frontier)
@@ -1871,8 +2010,8 @@ private theorem relocPhase1LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
     Memory.FramedTriple e.w s₀ (relocPhase1LoopProg ((e, 0), e.nLeaf))
       (((2 + 2 * e.nLeaf) * e.nLeaf + 10) * e.nLeaf)
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun n1 t₁ =>
-      n1 = st₁.2.1 ∧ RelocStateInv tb e target s₀ st₁ t₁ := by
-  have hinv₀ : RelocStateInv tb e target s₀ (target, 0, fun _ => 0) s₀ :=
+      n1 = st₁.2.1 ∧ RelocStateInv e target s₀ st₁ t₁ := by
+  have hinv₀ : RelocStateInv e target s₀ (target, 0, fun _ => 0) s₀ :=
     ⟨⟨hwf, rfl, hbuf, fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ _ => rfl⟩,
       relocInv_init ℕ e.nLeaf target, activeRelocSet_two_card_le e.nLeaf target⟩
   exact Memory.FramedTriple.iterate (w := e.w) (s := s₀) (body := relocPhase1StepProg)
@@ -1881,7 +2020,7 @@ private theorem relocPhase1LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
     (S := Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
     (fun k r t =>
       r = ((relocPhase1StepPure e.nLeaf)^[k] (target, 0, fun _ => 0)).2.1 ∧
-      RelocStateInv tb e target s₀ ((relocPhase1StepPure e.nLeaf)^[k] (target, 0, fun _ => 0)) t)
+      RelocStateInv e target s₀ ((relocPhase1StepPure e.nLeaf)^[k] (target, 0, fun _ => 0)) t)
     ⟨rfl, hinv₀⟩
     (fun k _ r t ⟨hr, hinv⟩ _ => by
       subst hr
@@ -1904,8 +2043,7 @@ private theorem traceCycleStepProg_ft_active {tb start done cur curOps sv : ℕ}
     {e : RelocEmitEnv} {t : Memory.State} (hv : e.Valid tb t.frontier)
     (hwf : Memory.WellFormed e.w t) (hcur : cur < e.nLeaf) (hops : curOps < 2 * e.nLeaf)
     (hd1 : done ≠ 1)
-    (hsv : readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w t.mem = sv)
-    (_hsv_le : sv ≤ e.nLeaf) :
+    (hsv : readBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w t.mem = sv) :
     let m1 := writeBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w t.mem 0
     let op := if sv - 1 = start then encodeRelocOp e.nLeaf 2 0 cur
       else encodeRelocOp e.nLeaf 0 (sv - 1) cur
@@ -1956,24 +2094,23 @@ private theorem traceCycleStepProg_ft_active {tb start done cur curOps sv : ℕ}
       rw [hsv] at ht3 ⊢
       exact Memory.FramedTriple.pure ⟨ht3, rfl⟩
 
-private theorem traceCycleStepProg_framedTriple {tb start numOps : ℕ} {e : RelocEmitEnv}
-    {target : ℕ → ℕ} {s₀ t : Memory.State} {st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)}
-    (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hstart : start < e.nLeaf) (hm : RelocMemInv tb e s₀ st.1.2 st.2.1 st.2.2 t)
-    (hc : CycleInv ℕ e.nLeaf start numOps (2 * e.nLeaf) target st) :
+private theorem traceCycleStepProg_framedTriple {tb start : ℕ} {e : RelocEmitEnv}
+    {arr₀ target : ℕ → ℕ} {s₀ t : Memory.State} {st : ((ℕ × ℕ) × (ℕ → ℕ)) × ℕ × (ℕ → ℕ)}
+    (hv : e.Valid tb s₀.frontier)
+    (hstart : start < e.nLeaf) (hm : RelocMemInv e s₀ st.1.2 st.2.1 st.2.2 t)
+    (hc : CycleInv ℕ e.nLeaf start (2 * e.nLeaf) arr₀ target st) :
     let st' := traceCycleStepPure e.nLeaf start st
     TraceCycleStepPre e.w ((e, start), st.1.1, st.2.1) t ∧
     Memory.FramedTriple e.w t (traceCycleStepProg ((e, start), st.1.1, st.2.1)) 12
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r t' =>
-      r = (st'.1.1, st'.2.1) ∧ RelocMemInv tb e s₀ st'.1.2 st'.2.1 st'.2.2 t' ∧
-      CycleInv ℕ e.nLeaf start numOps (2 * e.nLeaf) target st' := by
+      r = (st'.1.1, st'.2.1) ∧ RelocMemInv e s₀ st'.1.2 st'.2.1 st'.2.2 t' ∧
+      CycleInv ℕ e.nLeaf start (2 * e.nLeaf) arr₀ target st' := by
   rcases st with ⟨⟨⟨done, cur⟩, arr⟩, curOps, code⟩
   have ⟨hwf, hfr, hbuf, hout, _⟩ := hm
   have hv_t : e.Valid tb t.frontier := hfr.symm ▸ hv
   have hrd0 := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos hv.buf_pos_lt_tb
     hv_t.frontier_le (a := ⟨e.streamBase, e.bufOff, 1, e.w⟩) (s := t)
-  have ⟨_, hcur_c, hops_c, _, _, _, hd0, _, _⟩ := hc
+  have ⟨_, hcur_c, hops_c, _, _, hdom₀, _, hsub, _, _, hd0, _, _⟩ := hc
   by_cases hd1 : done = 1
   · subst hd1
     refine ⟨⟨tb, rfl, hv_t, hcur_c, hops_c, Or.inl rfl⟩, ?_⟩
@@ -1983,20 +2120,21 @@ private theorem traceCycleStepProg_framedTriple {tb start numOps : ℕ} {e : Rel
     exact Memory.FramedTriple.call (c₂ := 10) hrd0 (Set.empty_subset _) fun _ _ ⟨_, rfl⟩ _ =>
       Memory.FramedTriple.pure ⟨rfl, hm, hc⟩
   · have hd0' : done = 0 := hc.1.resolve_right hd1
-    obtain ⟨hcur, harr_nz, _, _, _, _, hpot_c, _⟩ := hd0 hd0'
-    have harr_le : arr cur ≤ e.nLeaf := (hc.2.2.2.1 cur hcur harr_nz) ▸ hdom cur hcur
+    obtain ⟨harr_nz, _, _, _, _, hpot_c⟩ := hd0 hd0'
+    have harr_le : arr cur ≤ e.nLeaf :=
+      (hsub cur hcur_c harr_nz).symm ▸ hdom₀ cur hcur_c (hsub cur hcur_c harr_nz ▸ harr_nz)
     have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
-      card_pos.mpr ⟨cur, mem_filter.mpr ⟨mem_range.mpr hcur, harr_nz⟩⟩
+      activeRelocSet_card_pos hcur_c harr_nz
     have hops : curOps < 2 * e.nLeaf := by omega
-    refine ⟨⟨tb, rfl, hv_t, hcur, hops.le, Or.inr ⟨hwf, hstart, hops,
-      hbuf cur hcur ▸ Nat.pos_of_ne_zero harr_nz, hbuf cur hcur ▸ harr_le⟩⟩, ?_⟩
-    have hu1 := relocMemInv_update_buf hv hcur hops.le hm
+    refine ⟨⟨tb, rfl, hv_t, hcur_c, hops.le, Or.inr ⟨hwf, hstart, hops,
+      hbuf cur hcur_c ▸ Nat.pos_of_ne_zero harr_nz, hbuf cur hcur_c ▸ harr_le⟩⟩, ?_⟩
+    have hu1 := relocMemInv_update_buf hv hcur_c hops.le hm
     have hu2 (op src : ℕ) (hop : op < 4) (hs : src < e.nLeaf) :=
-      relocMemInv_update_out hv hops ((encodeRelocOp_lt hop hs hcur).trans_le (four_nLeaf_sq_le hv))
-        hu1
-    have hc_next := (traceCycleStepPure_inv hdom hinj (((done, cur), arr), curOps, code) hc).1
-    refine (traceCycleStepProg_ft_active hv_t hwf hcur hops hd1 (hbuf cur hcur)
-      harr_le).mono le_rfl fun _ _ ⟨ht3, hr3⟩ => ?_
+      relocMemInv_update_out hv hops
+        ((encodeRelocOp_lt hop hs hcur_c).trans_le (four_nLeaf_sq_le hv)) hu1
+    have hc_next := (traceCycleStepPure_inv (((done, cur), arr), curOps, code) hc).1
+    refine (traceCycleStepProg_ft_active hv_t hwf hcur_c hops hd1 (hbuf cur hcur_c)).mono le_rfl
+      fun _ _ ⟨ht3, hr3⟩ => ?_
     subst ht3 hr3
     unfold traceCycleStepPure at hc_next ⊢
     dsimp only at hc_next ⊢
@@ -2008,47 +2146,43 @@ private theorem traceCycleStepProg_framedTriple {tb start numOps : ℕ} {e : Rel
       exact ⟨trivial, hu2 0 (arr cur - 1) (by omega) (by omega), hc_next⟩
 
 private theorem traceCycleLoopProg_framedTriple {tb start numOps : ℕ} {e : RelocEmitEnv}
-    {target arr code : ℕ → ℕ} {s₀ t : Memory.State}
-    (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hstart : start < e.nLeaf) (hm : RelocMemInv tb e s₀ arr (numOps + 1) code t)
-    (hc₀ : CycleInv ℕ e.nLeaf start numOps (2 * e.nLeaf) target
+    {arr₀ target arr code : ℕ → ℕ} {s₀ t : Memory.State}
+    (hv : e.Valid tb s₀.frontier)
+    (hstart : start < e.nLeaf) (hm : RelocMemInv e s₀ arr (numOps + 1) code t)
+    (hc₀ : CycleInv ℕ e.nLeaf start (2 * e.nLeaf) arr₀ target
       (((0, start), arr), numOps + 1, code)) :
     let stf := (traceCycleStepPure e.nLeaf start)^[e.nLeaf] (((0, start), arr), numOps + 1, code)
     iterationSafe traceCycleStepProg TraceCycleStepPre e.w
       (e, start) e.nLeaf ((0, start), numOps + 1) t ∧
     Memory.FramedTriple e.w t (traceCycleLoopProg (((e, start), (0, start), numOps + 1), e.nLeaf))
       (12 * e.nLeaf) (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r t' =>
-      r = (stf.1.1, stf.2.1) ∧ RelocMemInv tb e s₀ stf.1.2 stf.2.1 stf.2.2 t' ∧
-      CycleInv ℕ e.nLeaf start numOps (2 * e.nLeaf) target stf :=
+      r = (stf.1.1, stf.2.1) ∧ RelocMemInv e s₀ stf.1.2 stf.2.1 stf.2.2 t' ∧
+      CycleInv ℕ e.nLeaf start (2 * e.nLeaf) arr₀ target stf :=
   Memory.FramedTriple.iterate (w := e.w) (s := t) (body := traceCycleStepProg)
     (safe := TraceCycleStepPre) (d := (e, start)) (n := e.nLeaf) (a₀ := ((0, start), numOps + 1))
     (c := 12) (S := Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
     (fun k r u =>
       let stk := (traceCycleStepPure e.nLeaf start)^[k] (((0, start), arr), numOps + 1, code)
-      r = (stk.1.1, stk.2.1) ∧ RelocMemInv tb e s₀ stk.1.2 stk.2.1 stk.2.2 u ∧
-      CycleInv ℕ e.nLeaf start numOps (2 * e.nLeaf) target stk)
+      r = (stk.1.1, stk.2.1) ∧ RelocMemInv e s₀ stk.1.2 stk.2.1 stk.2.2 u ∧
+      CycleInv ℕ e.nLeaf start (2 * e.nLeaf) arr₀ target stk)
     ⟨rfl, hm, hc₀⟩
     (fun k _ r u ⟨hr, hmu, hcu⟩ _ => by
       subst hr
       rw [Function.iterate_succ_apply']
-      exact traceCycleStepProg_framedTriple hv hdom hinj hstart hmu hcu)
+      exact traceCycleStepProg_framedTriple hv hstart hmu hcu)
     (fun r u h _ => h)
 
 private def RelocPhase2StepPre (w : ℕ) : RelocEmitEnv × ℕ → Memory.State → Prop
   | (e, numOps), s =>
-    ∃ tb target, e.w = w ∧ e.Valid tb s.frontier ∧ Memory.WellFormed w s ∧ numOps ≤ 2 * e.nLeaf ∧
-      (∀ dst < e.nLeaf, readBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits w s.mem =
-        target dst) ∧ (∀ dst < e.nLeaf, target dst ≤ e.nLeaf) ∧
-      (∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) ∧
-      (∀ dst < e.nLeaf, target dst ≠ 0 → ∃ d < e.nLeaf, target d = 1 + dst) ∧
-      numOps + 2 * (activeRelocSet e.nLeaf target).card ≤ 2 * e.nLeaf
+    ∃ tb target s₀ arr code,
+      e.w = w ∧ e.Valid tb s₀.frontier ∧
+      RelocStateInv e target s₀ (arr, numOps, code) s ∧
+      (∀ dst < e.nLeaf, arr dst ≠ 0 → ∃ d < e.nLeaf, arr d = 1 + dst)
 
 private theorem relocPhase2Step_active_ft {tb : ℕ} {e : RelocEmitEnv}
     {target arr code : ℕ → ℕ} {numOps : ℕ} {s₀ t : Memory.State}
-    (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hm : RelocMemInv tb e s₀ arr numOps code t)
+    (hv : e.Valid tb s₀.frontier)
+    (hm : RelocMemInv e s₀ arr numOps code t)
     (hrinv : RelocInv ℕ e.nLeaf target (arr, numOps, code))
     (hall : ∀ dst < e.nLeaf, arr dst ≠ 0 → ∃ d < e.nLeaf, arr d = 1 + dst)
     (hpot : numOps + 2 * (activeRelocSet e.nLeaf arr).card ≤ 2 * e.nLeaf)
@@ -2062,7 +2196,7 @@ private theorem relocPhase2Step_active_ft {tb : ℕ} {e : RelocEmitEnv}
       let out ← traceCycleLoopProg (((e, res.2), (0, res.2), numOps + 1), e.nLeaf)
       pure out.2) (4 + 12 * e.nLeaf)
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r t' =>
-      r = st'.2.1 ∧ RelocStateInv tb e target s₀ st' t' ∧
+      r = st'.2.1 ∧ RelocStateInv e target s₀ st' t' ∧
       (∀ dst < e.nLeaf, st'.1 dst ≠ 0 → ∃ d < e.nLeaf, st'.1 d = 1 + dst) := by
   intro res st'
   have ⟨hwf, hfr, _, _, _⟩ := hm
@@ -2070,7 +2204,7 @@ private theorem relocPhase2Step_active_ft {tb : ℕ} {e : RelocEmitEnv}
   rcases findFirstNzPure_spec e.nLeaf arr with ⟨hf0, _⟩ | ⟨_, hst_lt, hst_nz⟩
   · exact absurd (hf0.symm.trans h1) (by omega)
   · have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
-      card_pos.mpr ⟨_, mem_filter.mpr ⟨mem_range.mpr hst_lt, hst_nz⟩⟩
+      activeRelocSet_card_pos hst_lt hst_nz
     have hno : numOps < 2 * e.nLeaf := by omega
     have hop_lt := (encodeRelocOp_lt (n' := e.nLeaf) (op := 1) (src := res.2) (dst := 0)
       (by omega) hst_lt hv.nLeaf_pos).trans_le (four_nLeaf_sq_le hv)
@@ -2080,9 +2214,9 @@ private theorem relocPhase2Step_active_ft {tb : ℕ} {e : RelocEmitEnv}
       (val := 1 + 4 * (res.2 + e.nLeaf * 0))
     have hu1 := relocMemInv_update_out hv hno hop_lt hm
     dsimp only [encodeRelocOp] at hu1
-    have hc0 := cycleInv_init hinj hrinv hall hpot hst_lt hst_nz
-    have htc := (traceCycleLoopProg_framedTriple hv hdom hinj hst_lt hu1 hc0).2
-    have hstep := relocPhase2StepPure_inv hdom hinj (arr, numOps, code) hrinv hall hpot
+    have hc0 := cycleInv_init hrinv hall hpot hst_lt hst_nz
+    have htc := (traceCycleLoopProg_framedTriple hv hst_lt hu1 hc0).2
+    have hstep := relocPhase2StepPure_inv (arr, numOps, code) hrinv hall hpot
     unfold relocPhase2StepPure at hstep
     dsimp only at hstep
     rw [h1, ite_eq_left rfl] at hstep
@@ -2101,15 +2235,14 @@ private theorem relocPhase2Step_active_ft {tb : ℕ} {e : RelocEmitEnv}
 
 private theorem relocPhase2StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {target : ℕ → ℕ}
     {s₀ t : Memory.State} {st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)}
-    (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hinv : RelocStateInv tb e target s₀ st t)
+    (hv : e.Valid tb s₀.frontier)
+    (hinv : RelocStateInv e target s₀ st t)
     (hall : ∀ dst < e.nLeaf, st.1 dst ≠ 0 → ∃ d < e.nLeaf, st.1 d = 1 + dst) :
     let st' := relocPhase2StepPure e.nLeaf st
     RelocPhase2StepPre e.w (e, st.2.1) t ∧
     Memory.FramedTriple e.w t (relocPhase2StepProg (e, st.2.1)) (14 * e.nLeaf + 6)
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r t' =>
-      r = st'.2.1 ∧ RelocStateInv tb e target s₀ st' t' ∧
+      r = st'.2.1 ∧ RelocStateInv e target s₀ st' t' ∧
       (∀ dst < e.nLeaf, st'.1 dst ≠ 0 → ∃ d < e.nLeaf, st'.1 d = 1 + dst) := by
   intro st'
   rcases st with ⟨arr, numOps, code⟩
@@ -2119,13 +2252,7 @@ private theorem relocPhase2StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   have hrd0 := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos hv.buf_pos_lt_tb
     hv_t.frontier_le (a := ⟨e.streamBase, e.bufOff, 1, e.w⟩) (s := t)
   dsimp only at hpot ⊢
-  have hinj_arr : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, arr d₁ ≠ 0 → arr d₁ = arr d₂ → d₁ = d₂ := by
-    intro d1 hd1 d2 hd2 hnz1 heq
-    exact hinj d1 hd1 d2 hd2 (hrinv.1 d1 hd1 hnz1 ▸ hnz1)
-      ((hrinv.1 d1 hd1 hnz1).symm.trans (heq.trans (hrinv.1 d2 hd2 (heq ▸ hnz1))))
-  refine ⟨⟨tb, arr, rfl, hv_t, hwf, by omega, hbuf,
-    fun dst hdst => if hz : arr dst = 0 then by omega else (hrinv.1 dst hdst hz) ▸ hdom dst hdst,
-    hinj_arr, hall, hpot⟩, ?_⟩
+  refine ⟨⟨tb, target, s₀, arr, code, rfl, hv, ⟨hm, hrinv, hpot⟩, hall⟩, ?_⟩
   have hfn := (findFirstNzProg_framedTriple hv_t).2
   have hcongr : ((findFirstNzStepPure fun i =>
       readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w t.mem)^[e.nLeaf]
@@ -2141,203 +2268,9 @@ private theorem relocPhase2StepProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {
   rcases ht1.symm with rfl
   rw [hr1, hcongr]
   refine Memory.FramedTriple.ite_max (c₁ := 4 + 12 * e.nLeaf) (c₂ := 0) (fun h1 => ?_) fun hne => ?_
-  · exact relocPhase2Step_active_ft hv hdom hinj hm hrinv hall hpot h1
+  · exact relocPhase2Step_active_ft hv hm hrinv hall hpot h1
   · rw [ite_eq_right hne]
     exact Memory.FramedTriple.pure ⟨rfl, ⟨hm, hrinv, hpot⟩, hall⟩
-
-private def cycleSafeStep (start : ℕ) : (ℕ × ℕ) × (ℕ → ℕ) × ℕ → (ℕ × ℕ) × (ℕ → ℕ) × ℕ
-  | ((done, cur), arr, curOps) =>
-    if done = 1 then ((done, cur), arr, curOps)
-    else if arr cur - 1 = start then ((1, cur), Function.update arr cur 0, curOps + 1)
-    else ((0, arr cur - 1), Function.update arr cur 0, curOps + 1)
-
-private def CycleSafeInv (n' start : ℕ) (arr₀ : ℕ → ℕ)
-    (st : (ℕ × ℕ) × (ℕ → ℕ) × ℕ) : Prop :=
-  let ((done, cur), arr, curOps) := st
-  (done = 0 ∨ done = 1) ∧ cur < n' ∧ curOps ≤ 2 * n' ∧
-  (∀ b < n', arr b ≠ 0 → arr b = arr₀ b) ∧
-  (done = 0 → arr cur ≠ 0 ∧ (∀ d < n', arr d ≠ 0 → arr (arr d - 1) ≠ 0 ∨ arr d - 1 = start) ∧
-    (cur ≠ start → ∃ p < n', arr₀ p = 1 + cur ∧ arr p = 0) ∧
-    curOps + 2 * (activeRelocSet n' arr).card ≤ 2 * n' + 1)
-
-private theorem traceCycleStep_safe {n' start : ℕ} {arr₀ : ℕ → ℕ}
-    (hdom : ∀ b < n', arr₀ b ≤ n')
-    (hinj : ∀ d₁ < n', ∀ d₂ < n', arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
-    {st : (ℕ × ℕ) × (ℕ → ℕ) × ℕ} (hs : CycleSafeInv n' start arr₀ st) :
-    CycleSafeInv n' start arr₀ (cycleSafeStep start st) := by
-  rcases st with ⟨⟨done, cur⟩, arr, curOps⟩
-  have ⟨hd, hcur, hops_le, hsub, hact⟩ := hs
-  dsimp only [cycleSafeStep]
-  by_cases hd1 : done = 1
-  · rw [ite_eq_left hd1]
-    exact ⟨Or.inr hd1, hcur, hops_le, hsub, fun h => by omega⟩
-  · rw [ite_eq_right hd1]
-    have hd0 : done = 0 := hd.resolve_right hd1
-    obtain ⟨hnz, hclosed, hpred, hpot⟩ := hact hd0
-    obtain ⟨_, _, hcard⟩ := activeRelocSet_erase hcur hnz
-    have hcard_pos : 1 ≤ (activeRelocSet n' arr).card :=
-      card_pos.mpr ⟨cur, mem_filter.mpr ⟨mem_range.mpr hcur, hnz⟩⟩
-    have hsub' : ∀ b < n', Function.update arr cur 0 b ≠ 0 →
-        Function.update arr cur 0 b = arr₀ b := fun _ hb hbz => update_sub hsub hb hbz
-    split_ifs with hs_eq
-    · exact ⟨Or.inr rfl, hcur, by omega, hsub', fun h => absurd h (by omega)⟩
-    · have hs_lt : arr cur - 1 < n' := Nat.lt_of_lt_of_le
-        (Nat.sub_lt (Nat.pos_of_ne_zero hnz) Nat.one_pos) ((hsub cur hcur hnz).symm ▸ hdom cur hcur)
-      have hsc : arr cur - 1 ≠ cur := fun heq => by
-        obtain ⟨p, hp, hpeq, hp0⟩ := hpred (by omega)
-        have := hsub cur hcur hnz
-        have := hdom cur hcur
-        have := hinj cur hcur p hp (by omega) (by omega)
-        subst this
-        exact absurd hp0 hnz
-      have hs_nz : arr (arr cur - 1) ≠ 0 := (hclosed cur hcur hnz).resolve_right hs_eq
-      refine ⟨Or.inl rfl, hs_lt, by omega, hsub', fun _ =>
-        ⟨by rwa [Function.update_of_ne hsc],
-          fun d hd' hdz => update_closed hinj hsub hpred hclosed hd' hdz,
-          fun _ => ⟨cur, hcur, by
-            rw [← hsub cur hcur hnz]
-            omega, Function.update_self ..⟩,
-          by omega⟩⟩
-
-private theorem traceCycleStep_mem_upd {tb cur curOps val : ℕ} {e : RelocEmitEnv}
-    {arr : ℕ → ℕ} {t : Memory.State} (hv : e.Valid tb t.frontier)
-    (hwft : Memory.WellFormed e.w t)
-    (hbuf : ∀ i < e.nLeaf,
-      readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w t.mem = arr i)
-    (hcur : cur < e.nLeaf) (hops : curOps < 2 * e.nLeaf) :
-    let m₁ := writeBitsAt e.streamBase (e.bufOff + cur * e.slotBits) e.slotBits e.w t.mem 0
-    let m₂ := writeBitsAt e.streamBase (e.outOff + curOps * (2 + 2 * e.slotBits))
-      (2 + 2 * e.slotBits) e.w m₁ val
-    Memory.WellFormed e.w { mem := m₁, frontier := t.frontier } ∧
-    Memory.WellFormed e.w { mem := m₂, frontier := t.frontier } ∧
-    ∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w m₂ =
-      Function.update arr cur 0 i := by
-  intro m₁ m₂
-  have hwf1 : Memory.WellFormed e.w { mem := m₁, frontier := t.frontier } :=
-    hwft.writeBitsAt hv.slotBits_le_w 0
-  refine ⟨hwf1,
-    hwf1.writeBitsAt hv.codeBits_le_w val,
-    fun i hi => ?_⟩
-  rw [readBitsAt_writeBitsAt_of_disjoint hv.w_pos (hv.buf_disj_out_entry hi hops).symm]
-  by_cases hic : i = cur
-  · subst hic
-    rw [Function.update_self]
-    exact readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.two_pow_pos _)
-  · rw [Function.update_of_ne hic, ← hbuf i hi]
-    exact readBitsAt_writeBitsAt_of_disjoint hv.w_pos
-      (bitSlot_disjoint (Ne.symm hic) (off := e.bufOff) (width := e.slotBits)) t.mem 0
-
-private theorem traceCycleStep_framedSafe {tb start : ℕ} {e : RelocEmitEnv}
-    {arr₀ : ℕ → ℕ} {s : Memory.State} (hv : e.Valid tb s.frontier) (hstart : start < e.nLeaf)
-    (hdom : ∀ b < e.nLeaf, arr₀ b ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
-    {sk : (ℕ × ℕ) × (ℕ → ℕ) × ℕ} {t : Memory.State}
-    (hwft : Memory.WellFormed e.w t) (hfrt : t.frontier = s.frontier)
-    (hbuft : ∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits
-      e.w t.mem = sk.2.1 i)
-    (hcs : CycleSafeInv e.nLeaf start arr₀ sk) :
-    TraceCycleStepPre e.w ((e, start), sk.1, sk.2.2) t ∧
-    Memory.FramedTriple e.w t (traceCycleStepProg ((e, start), sk.1, sk.2.2)) 12
-      (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun r' t' =>
-      let sk' := cycleSafeStep start sk
-      r' = (sk'.1, sk'.2.2) ∧ Memory.WellFormed e.w t' ∧ t'.frontier = s.frontier ∧
-      (∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w
-        t'.mem = sk'.2.1 i) ∧ CycleSafeInv e.nLeaf start arr₀ sk' := by
-  rcases sk with ⟨⟨done, cur⟩, arr, curOps⟩
-  have hv_t : e.Valid tb t.frontier := hfrt.symm ▸ hv
-  have hrd0 := readBitsAtGenProg_framedTriple (w := e.w) rfl hv.w_pos hv.buf_pos_lt_tb
-    hv_t.frontier_le (a := ⟨e.streamBase, e.bufOff, 1, e.w⟩) (s := t)
-  have ⟨_, hcur, hops_le, hsub_s, hact_s⟩ := hcs
-  by_cases hd1 : done = 1
-  · refine ⟨⟨tb, rfl, hv_t, hcur, hops_le, Or.inl hd1⟩, ?_⟩
-    subst hd1
-    unfold traceCycleStepProg
-    dsimp only [cycleSafeStep]
-    rw [ite_eq_left rfl]
-    exact Memory.FramedTriple.call (c₂ := 10) hrd0 (Set.empty_subset _) fun _ _ ⟨_, ht1⟩ _ =>
-      Memory.FramedTriple.pure (by
-        rw [ht1, ite_eq_left rfl]
-        exact ⟨rfl, hwft, hfrt, hbuft, hcs⟩)
-  · have hd0 : done = 0 := hcs.1.resolve_right hd1
-    obtain ⟨hnz, _, _, hpot_k⟩ := hact_s hd0
-    have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
-      card_pos.mpr ⟨cur, mem_filter.mpr ⟨mem_range.mpr hcur, hnz⟩⟩
-    have hops : curOps < 2 * e.nLeaf := by omega
-    have hle_k : arr cur ≤ e.nLeaf := (hsub_s cur hcur hnz) ▸ hdom cur hcur
-    refine ⟨⟨tb, rfl, hv_t, hcur, hops.le, Or.inr ⟨hwft, hstart, hops,
-      by rwa [hbuft cur hcur, Nat.pos_iff_ne_zero], by rwa [hbuft cur hcur]⟩⟩, ?_⟩
-    have hcs' := traceCycleStep_safe hdom hinj hcs
-    dsimp only [cycleSafeStep] at hcs' ⊢
-    rw [ite_eq_right hd1] at hcs'
-    refine (traceCycleStepProg_ft_active hv_t hwft hcur hops hd1 (hbuft cur hcur)
-      hle_k).mono le_rfl fun _ _ ⟨ht3, hr3⟩ => ?_
-    subst ht3 hr3
-    dsimp only [encodeRelocOp]
-    rw [ite_eq_right hd1]
-    have hup := traceCycleStep_mem_upd (val := if arr cur - 1 = start then
-      2 + 4 * (0 + e.nLeaf * cur) else 0 + 4 * (arr cur - 1 + e.nLeaf * cur))
-      hv_t hwft hbuft hcur hops
-    split_ifs at hcs' hup ⊢ <;> exact ⟨rfl, hup.2.1, hfrt, hup.2.2, hcs'⟩
-
-private theorem traceCycleLoop_safe {tb start curOps0 : ℕ} {e : RelocEmitEnv}
-    {arr₀ : ℕ → ℕ} {s : Memory.State}
-    (hv : e.Valid tb s.frontier) (hwf : Memory.WellFormed e.w s) (hstart : start < e.nLeaf)
-    (hbuf : ∀ i < e.nLeaf,
-      readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem = arr₀ i)
-    (hdom : ∀ b < e.nLeaf, arr₀ b ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, arr₀ d₁ ≠ 0 → arr₀ d₁ = arr₀ d₂ → d₁ = d₂)
-    (hall : ∀ dst < e.nLeaf, arr₀ dst ≠ 0 → ∃ d < e.nLeaf, arr₀ d = 1 + dst)
-    (hpot : curOps0 + 2 * (activeRelocSet e.nLeaf arr₀).card ≤ 2 * e.nLeaf + 1)
-    (hsnz : arr₀ start ≠ 0) :
-    iterationSafe traceCycleStepProg TraceCycleStepPre e.w (e, start) e.nLeaf
-      ((0, start), curOps0) s := by
-  have hcl := active_closed_of_all_ref hinj (fun _ _ _ => rfl) hall
-  have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr₀).card :=
-    card_pos.mpr ⟨start, mem_filter.mpr ⟨mem_range.mpr hstart, hsnz⟩⟩
-  have hc0 : CycleSafeInv e.nLeaf start arr₀ ((0, start), arr₀, curOps0) :=
-    ⟨Or.inl rfl, hstart, by omega, fun _ _ _ => rfl, fun _ =>
-      ⟨hsnz, fun d hd hnz => Or.inl (hcl d hd hnz), fun h => absurd rfl h, hpot⟩⟩
-  have hlp := Memory.FramedTriple.iterate (w := e.w) (s := s) (body := traceCycleStepProg)
-    (safe := TraceCycleStepPre) (d := (e, start)) (n := e.nLeaf) (a₀ := ((0, start), curOps0))
-    (c := 12) (S := Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
-    (Q := fun _ _ => True)
-    (fun k a t =>
-      let sk := (cycleSafeStep start)^[k] ((0, start), arr₀, curOps0)
-      a = (sk.1, sk.2.2) ∧ Memory.WellFormed e.w t ∧ t.frontier = s.frontier ∧
-      (∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w t.mem =
-        sk.2.1 i) ∧ CycleSafeInv e.nLeaf start arr₀ sk)
-    ⟨rfl, hwf, rfl, hbuf, hc0⟩
-    (fun k _ a t ⟨ha, hwf_t, hfr_t, hbuf_t, hcs⟩ _ => by
-      subst ha
-      rw [Function.iterate_succ_apply']
-      exact traceCycleStep_framedSafe hv hstart hdom hinj hwf_t hfr_t hbuf_t hcs)
-    (fun _ _ _ _ => trivial)
-  exact hlp.1
-
-private theorem traceCycleLoop_safe_after_out {tb start numOps op : ℕ} {e : RelocEmitEnv}
-    {target : ℕ → ℕ} {s : Memory.State} (hv : e.Valid tb s.frontier) (hwf : Memory.WellFormed e.w s)
-    (hbuf : ∀ i < e.nLeaf,
-      readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w s.mem = target i)
-    (hdom : ∀ b < e.nLeaf, target b ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hall : ∀ dst < e.nLeaf, target dst ≠ 0 → ∃ d < e.nLeaf, target d = 1 + dst)
-    (hpot : numOps + 2 * (activeRelocSet e.nLeaf target).card ≤ 2 * e.nLeaf)
-    (hno : numOps < 2 * e.nLeaf) (hst_lt : start < e.nLeaf) (hsnz : target start ≠ 0) :
-    iterationSafe traceCycleStepProg TraceCycleStepPre e.w (e, start) e.nLeaf
-      ((0, start), numOps + 1)
-      { mem := writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
-          (2 + 2 * e.slotBits) e.w s.mem op
-        frontier := s.frontier } := by
-  have hwf1 : Memory.WellFormed e.w
-      ⟨writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
-          (2 + 2 * e.slotBits) e.w s.mem op, s.frontier⟩ :=
-    hwf.writeBitsAt hv.codeBits_le_w op
-  have hbuf1 : ∀ i < e.nLeaf, readBitsAt e.streamBase (e.bufOff + i * e.slotBits) e.slotBits e.w
-      (writeBitsAt e.streamBase (e.outOff + numOps * (2 + 2 * e.slotBits))
-        (2 + 2 * e.slotBits) e.w s.mem op) = target i := fun i hi => by
-    rw [← hbuf i hi]
-    exact readBitsAt_writeBitsAt_of_disjoint hv.w_pos (hv.buf_disj_out_entry hi hno).symm s.mem _
-  exact traceCycleLoop_safe hv hwf1 hst_lt hbuf1 hdom hinj hall (by omega) hsnz
 
 private theorem realizes_relocPhase2Step :
     Realizes .exact relocPhase2StepProg WordEncoding.encode WordEncoding.encode
@@ -2347,10 +2280,12 @@ private theorem realizes_relocPhase2Step :
   all_goals
     rcases d with ⟨e, numOps⟩
     dsimp only at *
-    obtain ⟨tb, target, hew, hv, hwf, hno_le, hbuf, hdom, hinj, hall, hpot⟩ := h
+    obtain ⟨tb, target, s₀, arr, code, hew, hv, ⟨hm, hrinv, hpot⟩, hall⟩ := h
     subst hew
-    obtain ⟨h2n, hn_w, hcw, htb, hn1, hs1, hbd0, hfr⟩ := hv.step_bounds
-    have hfn := (findFirstNzProg_framedTriple hv).2
+    have ⟨hwf, hfr, hbuf, _, _⟩ := hm
+    have hv_t : e.Valid tb s.frontier := hfr.symm ▸ hv
+    obtain ⟨h2n, hn_w, hcw, htb, hn1, hs1, hbd0, hfr_le⟩ := hv_t.step_bounds
+    have hfn := (findFirstNzProg_framedTriple hv_t).2
     obtain ⟨hres_fn, hst_fn⟩ := (framedTriple_iff_realization.mp hfn).2.2.2
     try repeat rw [clientState_readBitsAtGenProg]
     try repeat rw [clientState_readBitsAtGenProg] at *
@@ -2360,12 +2295,12 @@ private theorem realizes_relocPhase2Step :
       (0, 0, 0)).2
     have hcongr := congrArg Prod.snd
       (findFirstNzPure_congr (fun i hi => hbuf i hi) e.nLeaf le_rfl)
-    have hfn_spec := findFirstNzPure_spec e.nLeaf target
+    have hfn_spec := findFirstNzPure_spec e.nLeaf arr
     rw [← hcongr] at hfn_spec
     have h1w : 1 ≤ e.w := by omega
     have := Nat.lt_two_pow_self (n := e.w)
     have := hwf.frontier_fits
-    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) hno_le
+    have := Nat.mul_le_mul_right (2 + 2 * e.slotBits) (by omega : numOps ≤ 2 * e.nLeaf)
     have := hv.out_bd
     rcases hfn_spec with ⟨hf0, _⟩ | ⟨hf1, hst_lt, hst_nz⟩
     · dsimp only [res] at *
@@ -2373,53 +2308,55 @@ private theorem realizes_relocPhase2Step :
         | exact absurd (hf0.symm.trans ‹_›) (by omega)
         | (dsimp only [BitAccessPre, Fits] at *
            first
-             | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr⟩
-             | exact ⟨tb, trivial, hv⟩ | omega)
+             | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr_le⟩
+             | exact ⟨tb, trivial, hv_t⟩ | omega)
     · dsimp only [res] at *
-      have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf target).card :=
-        card_pos.mpr ⟨_, mem_filter.mpr ⟨mem_range.mpr hst_lt, hst_nz⟩⟩
+      have hcard_pos : 1 ≤ (activeRelocSet e.nLeaf arr).card :=
+        activeRelocSet_card_pos hst_lt hst_nz
       have hno : numOps < 2 * e.nLeaf := by omega
       have hop_lt := (encodeRelocOp_lt (n' := e.nLeaf) (op := 1) (src := res.2) (dst := 0)
         (by omega) hst_lt hn1).trans_le (four_nLeaf_sq_le hv)
-      have hw1 := writeBitsAtGenProg_framedTriple (w := e.w) rfl hcw (hv.out_bit_lt hno) hwf hfr
+      have hw1 := writeBitsAtGenProg_framedTriple (w := e.w) rfl hcw (hv.out_bit_lt hno)
+        hwf hfr_le
         (a := ⟨e.streamBase, e.outOff + numOps * (2 + 2 * e.slotBits), 2 + 2 * e.slotBits, e.w⟩)
         (val := encodeRelocOp e.nLeaf 1 res.2 0)
       have hst_w1 := (framedTriple_iff_realization.mp hw1).2.2.2
       have hhop_w := hop_lt.trans_le (Nat.pow_le_pow_right two_pos hcw)
       dsimp only [res, BitAccessPre, Fits, encodeRelocOp] at *
       first
-        | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr⟩
-        | exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno, hfr⟩
+        | exact ⟨tb, rfl, hv.w_pos, h1w, hbd0, hfr_le⟩
+        | exact ⟨tb, rfl, hv.w_pos, hcw, hv.out_bit_lt hno, hfr_le⟩
+        | exact ⟨tb, trivial, hv_t⟩
+        | omega
         | (rw [hst_w1]
-           exact traceCycleLoop_safe_after_out hv hwf hbuf hdom hinj hall hpot hno hst_lt hst_nz)
-        | exact ⟨tb, trivial, hv⟩ | omega
+           have hu1 := relocMemInv_update_out hv hno hop_lt hm
+           have hc0 := cycleInv_init hrinv hall hpot hst_lt hst_nz
+           exact (traceCycleLoopProg_framedTriple hv hst_lt hu1 hc0).1)
 
 private theorem relocPhase2LoopProg_framedTriple {tb : ℕ} {e : RelocEmitEnv} {target : ℕ → ℕ}
     {s₀ t : Memory.State} {st : (ℕ → ℕ) × ℕ × (ℕ → ℕ)}
-    (hv : e.Valid tb s₀.frontier) (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂)
-    (hinv : RelocStateInv tb e target s₀ st t)
+    (hv : e.Valid tb s₀.frontier) (hinv : RelocStateInv e target s₀ st t)
     (hall : ∀ dst < e.nLeaf, st.1 dst ≠ 0 → ∃ d < e.nLeaf, st.1 d = 1 + dst) :
     let stf := (relocPhase2StepPure e.nLeaf)^[e.nLeaf] st
     iterationSafe relocPhase2StepProg RelocPhase2StepPre e.w e e.nLeaf st.2.1 t ∧
     Memory.FramedTriple e.w t (relocPhase2LoopProg ((e, st.2.1), e.nLeaf))
       ((14 * e.nLeaf + 6) * e.nLeaf)
       (Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w)) fun n2 t' =>
-      n2 = stf.2.1 ∧ RelocStateInv tb e target s₀ stf t' := by
+      n2 = stf.2.1 ∧ RelocStateInv e target s₀ stf t' := by
   intro stf
   have hlp := Memory.FramedTriple.iterate (w := e.w) (s := t) (body := relocPhase2StepProg)
     (safe := RelocPhase2StepPre) (d := e) (n := e.nLeaf) (a₀ := st.2.1)
     (c := 14 * e.nLeaf + 6) (S := Set.Ico e.streamBase (e.streamBase + packedWords tb 1 e.w))
-    (Q := fun n2 t' => n2 = stf.2.1 ∧ RelocStateInv tb e target s₀ stf t')
+    (Q := fun n2 t' => n2 = stf.2.1 ∧ RelocStateInv e target s₀ stf t')
     (fun k r u =>
       let stk := (relocPhase2StepPure e.nLeaf)^[k] st
-      r = stk.2.1 ∧ RelocStateInv tb e target s₀ stk u ∧
+      r = stk.2.1 ∧ RelocStateInv e target s₀ stk u ∧
       (∀ dst < e.nLeaf, stk.1 dst ≠ 0 → ∃ d < e.nLeaf, stk.1 d = 1 + dst))
     ⟨rfl, hinv, hall⟩
     (fun k _ r u ⟨hr, hiu, hau⟩ _ => by
       subst hr
       rw [Function.iterate_succ_apply']
-      exact relocPhase2StepProg_framedTriple hv hdom hinj hiu hau)
+      exact relocPhase2StepProg_framedTriple hv hiu hau)
     (fun r u ⟨hr, hiu, _⟩ _ => ⟨hr, hiu⟩)
   exact ⟨hlp.1, hlp.2⟩
 
@@ -2440,18 +2377,18 @@ theorem realizes_emitRelocGen :
       RelocEmitPre (fun _ _ => 0) := by
   realize [realizes_relocPhase1Loop, realizes_relocPhase2Loop]
   · clear hwords
-    obtain ⟨tb, target, hew, hv, hwf, hbuf, hdom, hinj⟩ := h
+    obtain ⟨tb, target, hew, hv, hwf, hbuf, hdom⟩ := h
     subst hew
     exact (relocPhase1LoopProg_framedTriple hv hwf hbuf hdom).1
   · clear hwords
-    obtain ⟨tb, target, hew, hv, hwf, hbuf, hdom, hinj⟩ := h
+    obtain ⟨tb, target, hew, hv, hwf, hbuf, hdom⟩ := h
     subst hew
     have hp1 := relocPhase1LoopProg_framedTriple hv hwf hbuf hdom
     have hall1 := (relocPhase1_all_ref ℕ hdom (2 * d.nLeaf)
       (activeRelocSet_two_card_le d.nLeaf target)).2.2
     obtain ⟨hn1, hst1⟩ := (framedTriple_iff_realization.mp hp1.2).2.2.2
     rw [hn1]
-    exact (relocPhase2LoopProg_framedTriple hv hdom hinj hst1 hall1).1
+    exact (relocPhase2LoopProg_framedTriple hv hst1 hall1).1
 
 /-- `Memory.FramedTriple` specification of `emitRelocGenProg` confined to
 `[e.streamBase, e.streamBase + packedWords totalBits 1 e.w)`, writing
@@ -2461,8 +2398,7 @@ theorem emitRelocGenProg_framedTriple {totalBits : ℕ} {e : RelocEmitEnv} {targ
     {s : Memory.State} (hv : e.Valid totalBits s.frontier) (hwf : Memory.WellFormed e.w s)
     (hbuf : ∀ dst < e.nLeaf,
       readBitsAt e.streamBase (e.bufOff + dst * e.slotBits) e.slotBits e.w s.mem = target dst)
-    (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf)
-    (hinj : ∀ d₁ < e.nLeaf, ∀ d₂ < e.nLeaf, target d₁ ≠ 0 → target d₁ = target d₂ → d₁ = d₂) :
+    (hdom : ∀ dst < e.nLeaf, target dst ≤ e.nLeaf) :
     let out := emitRelocPure e.nLeaf target
     Memory.FramedTriple e.w s (emitRelocGenProg e) (emitRelocCost e.nLeaf)
       (Set.Ico e.streamBase (e.streamBase + packedWords totalBits 1 e.w)) fun numOps s' =>
@@ -2482,10 +2418,10 @@ theorem emitRelocGenProg_framedTriple {totalBits : ℕ} {e : RelocEmitEnv} {targ
   unfold emitRelocGenProg emitRelocCost
   refine Memory.FramedTriple.call hp1.2 Set.Subset.rfl fun n1 t1 ⟨hn1, hst1⟩ _ => ?_
   subst hn1
-  have hp2 := (relocPhase2LoopProg_framedTriple hv hdom hinj hst1 hall1).2
+  have hp2 := (relocPhase2LoopProg_framedTriple hv hst1 hall1).2
   refine Memory.FramedTriple.mono hp2 le_rfl fun r t ⟨hr, ⟨hm, _, hpot2⟩⟩ => ?_
   subst hr
-  have hcard_le := emitRelocPure_len_le_card hdom hinj
+  have hcard_le := emitRelocPure_len_le_card (n' := e.nLeaf) (target := target)
   exact ⟨rfl, hcard_le, by omega, hm.1, hm.2.1, hm.2.2.2.1, hm.2.2.2.2⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy

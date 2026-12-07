@@ -224,26 +224,6 @@ theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ
     exact evalRelocOps_congr_code k (idx + 1) _ fun t ht => by
       simpa only [show idx + (t + 1) = (idx + 1) + t by omega] using h (t + 1) (Nat.succ_lt_succ ht)
 
-/-- Running `k + 1` instructions steps `evalRelocStep` after the first `k` instructions. -/
-theorem evalRelocOps_succ_right {α : Type*} (n' : ℕ) (code : ℕ → ℕ) (k idx : ℕ)
-    (st : (ℕ → α) × α) :
-    evalRelocOps n' code (k + 1) idx st =
-      let (op, src, dst) := decodeRelocOp n' (code (idx + k))
-      evalRelocStep op src dst (evalRelocOps n' code k idx st) := by
-  induction k generalizing idx st with
-  | zero => simp [evalRelocOps]
-  | succ k ih =>
-    dsimp only [decodeRelocOp]
-    conv_lhs =>
-      rw [evalRelocOps]
-      dsimp only [decodeRelocOp]
-      rw [ih]
-      dsimp only [decodeRelocOp]
-    conv_rhs =>
-      rw [evalRelocOps]
-      dsimp only [decodeRelocOp]
-    rw [show idx + 1 + k = idx + (k + 1) by omega]
-
 /-- Running `k₁ + k₂` relocation instructions splits sequentially at `k₁`. -/
 theorem evalRelocOps_add {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
     ∀ (k₁ k₂ idx : ℕ) (st : (ℕ → α) × α),
@@ -254,6 +234,15 @@ theorem evalRelocOps_add {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
     rw [Nat.add_right_comm k₁ 1 k₂]
     dsimp only [evalRelocOps, decodeRelocOp]
     rw [evalRelocOps_add n' code k₁ k₂ (idx + 1), Nat.add_right_comm idx 1 k₁, Nat.add_assoc]
+
+/-- Running `k + 1` instructions steps `evalRelocStep` after the first `k` instructions. -/
+theorem evalRelocOps_succ_right {α : Type*} (n' : ℕ) (code : ℕ → ℕ) (k idx : ℕ)
+    (st : (ℕ → α) × α) :
+    evalRelocOps n' code (k + 1) idx st =
+      let (op, src, dst) := decodeRelocOp n' (code (idx + k))
+      evalRelocStep op src dst (evalRelocOps n' code k idx st) := by
+  rw [evalRelocOps_add]
+  rfl
 
 /-- Appending an encoded micro-instruction at index `numOps` applies one `evalRelocStep`. -/
 theorem evalRelocOps_snoc {α : Type*} {n' numOps op src dst : ℕ}

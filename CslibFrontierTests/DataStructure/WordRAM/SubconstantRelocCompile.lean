@@ -14,9 +14,9 @@ import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
 # Native Word-RAM Tests for `RelocCompile`
 
 Verifies stub-rejecting parameter-free (`¬ReadsWidth`) native `ExecWithin 64` execution for
-`emitRelocGenProg` on a 4-slot partial injection `[2, 1, 4, 0]` combining a 2-cycle `(0, 1)` and
-a DAG edge `3 → 2`, verifying Phase 1 + Phase 2 relocation execution, `y.mem ≠ x.mem`, `y ≠ x`,
-and external sentinel preservation.
+`emitRelocGenProg` on a 4-slot partial function `[2, 1, 4, 0]` combining a 2-cycle `(0, 1)` and
+a DAG edge `3 → 2` (including `y.mem ≠ x.mem`, `y ≠ x`, and sentinel preservation), and tests
+`emitRelocPure` on a non-injective partial function `[2, 1, 1, 0]` with fan-out from slot `0`.
 -/
 
 public section
@@ -54,8 +54,7 @@ private theorem relocState0_wf : Memory.WellFormed 64 ⟨relocMem0, 60⟩ where
           split_ifs <;> decide) 2) 1) 4 a
 
 private theorem relocValid4 : relocEnv4.Valid 96 60 :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide⟩
+  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 private theorem evalRelocOps_zero (n' k idx : ℕ) (st : (ℕ → ℕ) × ℕ) :
     evalRelocOps n' (fun _ => 0) k idx st = st := by
@@ -92,11 +91,6 @@ private theorem readBitsAt_relocMem0_out_zero {t : ℕ} (ht : t < 8) :
 private theorem relocTarget4_dom : ∀ dst < 4, relocTarget4 dst ≤ 4 := fun dst hdst => by
   interval_cases dst <;> decide
 
-private theorem relocTarget4_inj : ∀ d₁ < 4, ∀ d₂ < 4,
-    relocTarget4 d₁ ≠ 0 → relocTarget4 d₁ = relocTarget4 d₂ → d₁ = d₂ :=
-  fun d₁ hd₁ d₂ hd₂ _ heq => by
-    interval_cases d₁ <;> interval_cases d₂ <;> simp_all [relocTarget4]
-
 private theorem relocMem0_50 : relocMem0 50 = 42 := by
   dsimp only [relocMem0]
   rw [writeBitsAt_outside (totalBits := 96) (by decide) (by decide) _ _ (by decide),
@@ -125,7 +119,7 @@ private theorem relocMem_ne_relocMem0 {ym : ℕ → ℕ}
   have hright : (evalRelocOps 4 (fun t => readBitsAt 5 (16 + t * 10) 10 64 ym)
       (emitRelocPure 4 relocTarget4).1 0 (id, 0)).1 0 = 1 := by
     rw [hcongr]
-    exact emitRelocPure_spec relocTarget4_dom relocTarget4_inj id 0 0 (by decide) (by decide)
+    exact emitRelocPure_spec relocTarget4_dom id 0 0 (by decide) (by decide)
   omega
 
 private theorem relocMem0_buf (dst : ℕ) (hdst : dst < 4) :
@@ -161,12 +155,12 @@ theorem test_native_relocCompile :
          (evalRelocOps 4 code out.1 0 (slots₀, reg₀)).1 3 = slots₀ 3)) ∧
       y.mem 50 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
   have hft := emitRelocGenProg_framedTriple (e := relocEnv4) (target := relocTarget4)
-    relocValid4 relocState0_wf relocMem0_buf relocTarget4_dom relocTarget4_inj
+    relocValid4 relocState0_wf relocMem0_buf relocTarget4_dom
   obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_emitRelocGen
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 64 relocEnv4 ⟨relocMem0, 60⟩
     (fun i => by fin_cases i <;> decide) relocState0_wf
-    ⟨96, relocTarget4, rfl, relocValid4, relocState0_wf, relocMem0_buf,
-      relocTarget4_dom, relocTarget4_inj⟩ hft.validHistory
+    ⟨96, relocTarget4, rfl, relocValid4, relocState0_wf, relocMem0_buf, relocTarget4_dom⟩
+    hft.validHistory
   have hmy : y.mem = ((Memory.spec 64).clientState ⟨relocMem0, 60⟩
       (emitRelocGenProg relocEnv4)).mem := congrArg Memory.State.mem hm
   have ⟨hres, _, hle, _, _, hcode, _⟩ := hft.post
@@ -183,15 +177,37 @@ theorem test_native_relocCompile :
   exact ⟨relocEnv4, ⟨relocMem0, 60⟩, r, C, frontier, src, c, x, y, hnw, hsrc, hms, hex,
     ⟨hres ▸ hle, fun slots₀ reg₀ => by
       rw [hcongr]
-      exact ⟨emitRelocPure_spec relocTarget4_dom relocTarget4_inj slots₀ reg₀ 0
-          (by decide) (by decide),
-        emitRelocPure_spec relocTarget4_dom relocTarget4_inj slots₀ reg₀ 1 (by decide) (by decide),
-        emitRelocPure_spec relocTarget4_dom relocTarget4_inj slots₀ reg₀ 2 (by decide) (by decide),
-        emitRelocPure_spec_zero relocTarget4_dom relocTarget4_inj slots₀ reg₀ 3
-          (by decide) rfl⟩⟩,
+      exact ⟨emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 0 (by decide) (by decide),
+        emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 1 (by decide) (by decide),
+        emitRelocPure_spec relocTarget4_dom slots₀ reg₀ 2 (by decide) (by decide),
+        emitRelocPure_spec_zero relocTarget4_dom slots₀ reg₀ 3 (by decide) rfl⟩⟩,
     (congrFun hmy 50).trans ((hft.modifies.2 50 (by decide) not_mem_reloc_slice_50).trans
       relocMem0_50),
     hmn, fun heq => hmn (congrArg Data.mem heq)⟩
+
+/-- Non-injective partial function with fan-out at indices `1` and `2`. -/
+@[expose] def relocFanout4 : ℕ → ℕ
+  | 0 => 2
+  | 1 => 1
+  | 2 => 1
+  | _ => 0
+
+/-- Concrete witness that `emitRelocPure` works on non-injective partial functions (`relocFanout4`
+has fan-out `relocFanout4 1 = relocFanout4 2 = 1`). -/
+theorem test_emitRelocPure_nonInj (slots : ℕ → ℕ) (initReg : ℕ) :
+    let out := emitRelocPure 4 relocFanout4
+    out.1 ≤ 8 ∧
+    (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 0 = slots 1 ∧
+    (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 1 = slots 0 ∧
+    (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 2 = slots 0 ∧
+    (evalRelocOps 4 out.2 out.1 0 (slots, initReg)).1 3 = slots 3 ∧
+    relocFanout4 1 = relocFanout4 2 := by
+  have hdom : ∀ dst < 4, relocFanout4 dst ≤ 4 := fun dst hdst => by interval_cases dst <;> decide
+  exact ⟨emitRelocPure_len_le,
+    emitRelocPure_spec hdom slots initReg 0 (by decide) (by decide),
+    emitRelocPure_spec hdom slots initReg 1 (by decide) (by decide),
+    emitRelocPure_spec hdom slots initReg 2 (by decide) (by decide),
+    emitRelocPure_spec_zero hdom slots initReg 3 (by decide) rfl, rfl⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantRelocCompile
 
