@@ -33,10 +33,11 @@ non-trivial—not forced by `0 ≤ n` or an arithmetically or logically vacuous 
 example, `ε < 1` for a probabilistic error or union-bound hypothesis `S * ε`, so a constant
 predictor does not falsify the premise unconditionally, while allowing inherited parameter
 thresholds when the combined hypotheses hold in the intended regime; #11732, #12127). When a
-predicate restricts an internal condition (other than explicit promise-domain sets `A, B`) or a
-code/rank parameter, test a boundary outside that internal condition or at rank `≥ 2` alongside a
-failing instance so unconstrained branches or rank-`≤ 1` degeneracies do not slip through
-(#12128, #12136).
+predicate gates its obligation on an internal condition beyond its declared promise domain, test a
+boundary outside that guard alongside a failing instance so unconstrained branches do not slip
+through (#12128); when its defining condition holds automatically on degenerate parameters (such
+as rank-`≤ 1` quantum projectors or singleton codes), test a non-degenerate instance alongside a
+failing one so trivial degeneracies do not slip through (#12136).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
