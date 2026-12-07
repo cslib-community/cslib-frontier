@@ -103,4 +103,91 @@ example (M₀ M₃ : Matrix Bool Bool ℂ) (x : Fin 4 → Bool) :
     layeredLocalCircuit_run_correlator_factorizes depth1PathCircuit x hA hB hdist2,
     localAncillaExt_edist_eq path4 1 (fun _ => 0) 0 3⟩
 
+/-- Local ancilla extension of `path4` with one ancilla attached to host site `0`. -/
+private def path4AncExt : DistancePreservingExt path4 (4 + 1) :=
+  localAncillaExt path4 1 fun _ => 0
+
+/-- CNOT gate acting on host qubit `0` and its attached ancilla `4` in `path4AncExt`. -/
+private noncomputable def cnotHostAnc : PlacedGate (4 + 1) :=
+  ⟨2, Gate.cnot, ⟨fun i => if i = 0 then Fin.castAdd 1 0 else Fin.natAdd 4 0, fun i j h => by
+    fin_cases i <;> fin_cases j <;> simp_all⟩⟩
+
+/-- CNOT gate acting on embedded system qubits `1` and `2` in `path4AncExt`. -/
+private noncomputable def cnotSys12 : PlacedGate (4 + 1) :=
+  ⟨2, Gate.cnot, ⟨fun i => if i = 0 then Fin.castAdd 1 1 else Fin.castAdd 1 2, fun i j h => by
+    fin_cases i <;> fin_cases j <;> simp_all⟩⟩
+
+private theorem cnotHostAnc_isLocal : cnotHostAnc.IsLocal path4AncExt.graph 1 := by
+  intro u hu v hv
+  obtain ⟨i, rfl⟩ := (cnotHostAnc.mem_wireSet u).mp hu
+  obtain ⟨j, rfl⟩ := (cnotHostAnc.mem_wireSet v).mp hv
+  have hadj : path4AncExt.graph.Adj (Fin.castAdd 1 0) (Fin.natAdd 4 0) :=
+    (localAncillaExt_adj_castAdd_natAdd path4 1 (fun _ => 0) 0 0).mpr rfl
+  fin_cases i <;> fin_cases j
+  · simp [SimpleGraph.edist_self]
+  · exact SimpleGraph.edist_le (SimpleGraph.Walk.cons hadj SimpleGraph.Walk.nil)
+  · exact SimpleGraph.edist_le (SimpleGraph.Walk.cons hadj.symm SimpleGraph.Walk.nil)
+  · simp [SimpleGraph.edist_self]
+
+private theorem cnotSys12_isLocal : cnotSys12.IsLocal path4AncExt.graph 1 := by
+  intro u hu v hv
+  obtain ⟨i, rfl⟩ := (cnotSys12.mem_wireSet u).mp hu
+  obtain ⟨j, rfl⟩ := (cnotSys12.mem_wireSet v).mp hv
+  have hadj : path4AncExt.graph.Adj (Fin.castAdd 1 1) (Fin.castAdd 1 2) :=
+    (localAncillaExt_adj_castAdd path4 1 (fun _ => 0) 1 2).mpr (Or.inl rfl)
+  fin_cases i <;> fin_cases j
+  · simp [SimpleGraph.edist_self]
+  · exact SimpleGraph.edist_le (SimpleGraph.Walk.cons hadj SimpleGraph.Walk.nil)
+  · exact SimpleGraph.edist_le (SimpleGraph.Walk.cons hadj.symm SimpleGraph.Walk.nil)
+  · simp [SimpleGraph.edist_self]
+
+/-- Depth-1 `1`-local layered circuit on `path4AncExt` containing both a host–ancilla gate and a
+system-edge gate, constructed externally without `import all`. -/
+private noncomputable def depth1AncCircuit : LayeredLocalCircuit path4AncExt.graph 1 :=
+  LayeredLocalCircuit.ofLayer [cnotHostAnc, cnotSys12] <| by
+    refine ⟨?_, ?_⟩
+    · refine List.Pairwise.cons (fun g hg => ?_) (List.pairwise_singleton _ _)
+      rw [List.mem_singleton.mp hg, Finset.disjoint_left]
+      intro q hq1 hq2
+      obtain ⟨i, rfl⟩ := (cnotHostAnc.mem_wireSet q).mp hq1
+      obtain ⟨j, hj⟩ := (cnotSys12.mem_wireSet _).mp hq2
+      fin_cases i <;> fin_cases j <;>
+        exact absurd hj (by dsimp [cnotHostAnc, cnotSys12]; decide)
+    · intro g hg
+      rcases List.mem_cons.mp hg with rfl | hg'
+      · exact cnotHostAnc_isLocal
+      · rw [List.mem_singleton.mp hg']
+        exact cnotSys12_isLocal
+
+/-- Strict-`module` witness exercising `localAncillaExt_emb`, adjacency characterizations, local
+gates on both system and host–ancilla edges, and
+`layeredLocalCircuit_ext_heisenberg_disjoint_of_two_mul_lt`. -/
+example (M₀ M₃ : Matrix Bool Bool ℂ) :
+    let A := singleQubitOp (0 : Fin 4) M₀
+    let B := singleQubitOp (3 : Fin 4) M₃
+    let U : Matrix (Fin (4 + 1) → Bool) (Fin (4 + 1) → Bool) ℂ :=
+      depth1AncCircuit.toCircuit.matrix
+    path4AncExt.emb = Fin.castAddEmb 1 ∧
+    ¬ path4AncExt.graph.Adj (Fin.castAdd 1 3) (Fin.natAdd 4 0) ∧
+    ¬ path4AncExt.graph.Adj (Fin.natAdd 4 0) (Fin.natAdd 4 0) ∧
+    Disjoint (path4AncExt.graph.graphBall (({(0 : Fin 4)} : Finset (Fin 4)).map path4AncExt.emb)
+        (1 * depth1AncCircuit.depth))
+      (path4AncExt.graph.graphBall (({(3 : Fin 4)} : Finset (Fin 4)).map path4AncExt.emb)
+        (1 * depth1AncCircuit.depth)) ∧
+    (Uᴴ * liftToExt path4AncExt A * U) * (Uᴴ * liftToExt path4AncExt B * U) =
+      (Uᴴ * liftToExt path4AncExt B * U) * (Uᴴ * liftToExt path4AncExt A * U) := by
+  intro A B U
+  have hdist2 : ∀ u ∈ ({(0 : Fin 4)} : Finset (Fin 4)), ∀ v ∈ ({(3 : Fin 4)} : Finset (Fin 4)),
+      ((2 * 1 * depth1AncCircuit.depth : ℕ) : ℕ∞) < path4.edist u v := by
+    intro u hu v hv
+    rw [Finset.mem_singleton.mp hu, Finset.mem_singleton.mp hv]
+    exact path4_two_lt_edist_0_3
+  obtain ⟨hdisj, -, -, hcomm⟩ :=
+    layeredLocalCircuit_ext_heisenberg_disjoint_of_two_mul_lt path4AncExt depth1AncCircuit
+      (qubitSupportedOn_singleQubitOp 0 M₀) (qubitSupportedOn_singleQubitOp 3 M₃) hdist2
+  refine ⟨localAncillaExt_emb path4 1 (fun _ => 0), ?_,
+    localAncillaExt_adj_natAdd path4 1 (fun _ => 0) 0 0, hdisj, hcomm⟩
+  rw [path4AncExt, localAncillaExt_adj_castAdd_natAdd]
+  decide
+
 end CslibFrontierTests.Computability.Circuit.Quantum.LocalLightCone

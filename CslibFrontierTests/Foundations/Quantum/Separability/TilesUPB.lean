@@ -62,4 +62,17 @@ example :
     tilesUPB_unextendible _ _ hk hk,
     isDensityMatrix_tilesUPBState, isPPT_tilesUPBState, not_isSeparable_tilesUPBState⟩
 
+/-- Strict-`module` witness that each `tilesUPBVec j` is a separable unit product state of
+`tilesLeft j` and `tilesRight j`, and that exact factor coordinates are inspectable externally. -/
+example :
+    (∀ j : Fin 5, tilesUPBVec j = prodState (tilesLeft j) (tilesRight j)) ∧
+    (∀ j : Fin 5, IsSeparable (pureState (tilesUPBVec j))) ∧
+    (tilesLeft 0).ofLp 0 = 1 ∧ (tilesLeft 0).ofLp 1 = 0 ∧ (tilesRight 1).ofLp 2 = 1 := by
+  refine ⟨tilesUPBVec_eq_prodState, fun j => ?_, ?_, ?_, ?_⟩
+  · rw [tilesUPBVec_eq_prodState]
+    exact isSeparable_pureState_prodState (norm_tilesLeft j) (norm_tilesRight j)
+  · simp [tilesLeft]
+  · simp [tilesLeft]
+  · simp [tilesRight]
+
 end CslibFrontierTests.Foundations.Quantum.Separability.TilesUPB

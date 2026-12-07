@@ -155,7 +155,7 @@ private theorem trace_pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpa
 /-! ### The 3×3 Tiles UPB vectors -/
 
 /-- Left tensor factors of the five `3 × 3` Tiles UPB product states. -/
-noncomputable def tilesLeft (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
+@[expose] noncomputable def tilesLeft (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
   WithLp.toLp 2 fun i =>
     ((match j.val, i.val with
       | 0, 0 => 1
@@ -168,7 +168,7 @@ noncomputable def tilesLeft (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
       | _, _ => 0 : ℝ) : ℂ)
 
 /-- Right tensor factors of the five `3 × 3` Tiles UPB product states. -/
-noncomputable def tilesRight (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
+@[expose] noncomputable def tilesRight (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
   WithLp.toLp 2 fun i =>
     ((match j.val, i.val with
       | 0, 0 => (Real.sqrt 2)⁻¹
@@ -181,8 +181,14 @@ noncomputable def tilesRight (j : Fin 5) : EuclideanSpace ℂ (Fin 3) :=
       | _, _ => 0 : ℝ) : ℂ)
 
 /-- The five `3 × 3` Tiles Unextendible Product Basis states of Bennett et al. (1999). -/
-noncomputable def tilesUPBVec (j : Fin 5) : EuclideanSpace ℂ (Fin 3 × Fin 3) :=
+@[expose] noncomputable def tilesUPBVec (j : Fin 5) : EuclideanSpace ℂ (Fin 3 × Fin 3) :=
   prodState (tilesLeft j) (tilesRight j)
+
+/-- Each Tiles UPB basis vector is the explicit product state of `tilesLeft j` and
+`tilesRight j`. -/
+@[simp] theorem tilesUPBVec_eq_prodState (j : Fin 5) :
+    tilesUPBVec j = prodState (tilesLeft j) (tilesRight j) :=
+  rfl
 
 private theorem tilesRight_eq_tilesLeft (j : Fin 5) :
     tilesRight j = tilesLeft (match j.val with | 0 => 1 | 1 => 2 | 2 => 3 | 3 => 0 | _ => 4) := by

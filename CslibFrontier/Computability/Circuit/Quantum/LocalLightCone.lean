@@ -799,18 +799,42 @@ def localAncillaExt {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     have h := localAncillaGraph_edist_proj_le G m host (Fin.castAdd m u) (Fin.castAdd m v)
     simpa only [localAncillaProj_castAdd, Fin.castAddEmb_apply] using h
 
-/-- System edges embed into `localAncillaExt G m host`. -/
-private theorem localAncillaExt_adj_castAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
-    (host : Fin m → Fin n) {u v : Fin n} (h : G.Adj u v) :
-    (localAncillaExt G m host).graph.Adj (Fin.castAdd m u) (Fin.castAdd m v) := by
-  change localAncillaAdj G m host (Fin.castAdd m u) (Fin.castAdd m v)
+/-- The system-qubit embedding of `localAncillaExt G m host` is `Fin.castAddEmb m`. -/
+@[simp] theorem localAncillaExt_emb {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+    (host : Fin m → Fin n) :
+    (localAncillaExt G m host).emb = Fin.castAddEmb m := by
+  rfl
+
+/-- System vertices in `localAncillaExt G m host` are adjacent iff they are adjacent in `G`. -/
+@[simp] theorem localAncillaExt_adj_castAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+    (host : Fin m → Fin n) (u v : Fin n) :
+    (localAncillaExt G m host).graph.Adj (Fin.castAdd m u) (Fin.castAdd m v) ↔ G.Adj u v := by
+  change localAncillaAdj G m host (Fin.castAdd m u) (Fin.castAdd m v) ↔ G.Adj u v
   unfold localAncillaAdj
-  have h1 : finSumFinEquiv.symm (Fin.castAdd m u) = Sum.inl u := by
-    rw [Equiv.symm_apply_eq]; rfl
-  have h2 : finSumFinEquiv.symm (Fin.castAdd m v) = Sum.inl v := by
-    rw [Equiv.symm_apply_eq]; rfl
+  have h1 : finSumFinEquiv.symm (Fin.castAdd m u) = Sum.inl u := (Equiv.symm_apply_eq _).mpr rfl
+  have h2 : finSumFinEquiv.symm (Fin.castAdd m v) = Sum.inl v := (Equiv.symm_apply_eq _).mpr rfl
   simp only [h1, h2]
-  exact h
+
+/-- A system vertex `u` is adjacent to ancilla `k` in `localAncillaExt G m host` iff
+`host k = u`. -/
+@[simp] theorem localAncillaExt_adj_castAdd_natAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+    (host : Fin m → Fin n) (u : Fin n) (k : Fin m) :
+    (localAncillaExt G m host).graph.Adj (Fin.castAdd m u) (Fin.natAdd n k) ↔ host k = u := by
+  change localAncillaAdj G m host (Fin.castAdd m u) (Fin.natAdd n k) ↔ host k = u
+  unfold localAncillaAdj
+  have hu : finSumFinEquiv.symm (Fin.castAdd m u) = Sum.inl u := (Equiv.symm_apply_eq _).mpr rfl
+  have hk : finSumFinEquiv.symm (Fin.natAdd n k) = Sum.inr k := (Equiv.symm_apply_eq _).mpr rfl
+  simp only [hu, hk]
+
+/-- Ancilla vertices in `localAncillaExt G m host` are never adjacent to one another. -/
+@[simp] theorem localAncillaExt_adj_natAdd {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
+    (host : Fin m → Fin n) (k₁ k₂ : Fin m) :
+    ¬ (localAncillaExt G m host).graph.Adj (Fin.natAdd n k₁) (Fin.natAdd n k₂) := by
+  change ¬ localAncillaAdj G m host (Fin.natAdd n k₁) (Fin.natAdd n k₂)
+  unfold localAncillaAdj
+  have h1 : finSumFinEquiv.symm (Fin.natAdd n k₁) = Sum.inr k₁ := (Equiv.symm_apply_eq _).mpr rfl
+  have h2 : finSumFinEquiv.symm (Fin.natAdd n k₂) = Sum.inr k₂ := (Equiv.symm_apply_eq _).mpr rfl
+  simp only [h1, h2, not_false_eq_true]
 
 /-- `localAncillaExt` is an exact isometry on system qubits: distances between embedded system
 vertices equal their exact distances in `G`. -/
@@ -823,7 +847,7 @@ theorem localAncillaExt_edist_eq {n : ℕ} (G : SimpleGraph (Fin n)) (m : ℕ)
     exact le_top
   · obtain ⟨p, hp⟩ := G.exists_walk_of_edist_ne_top htop
     let f : G →g (localAncillaExt G m host).graph :=
-      ⟨Fin.castAdd m, fun h => localAncillaExt_adj_castAdd G m host h⟩
+      ⟨Fin.castAdd m, fun h => (localAncillaExt_adj_castAdd G m host _ _).mpr h⟩
     calc (localAncillaExt G m host).graph.edist (Fin.castAdd m u) (Fin.castAdd m v)
         ≤ ((p.map f).length : ℕ∞) := SimpleGraph.edist_le (p.map f)
       _ = (p.length : ℕ∞) := by rw [SimpleGraph.Walk.length_map]
