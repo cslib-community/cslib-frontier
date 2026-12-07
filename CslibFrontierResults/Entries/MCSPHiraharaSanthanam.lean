@@ -17,7 +17,7 @@ register_result "hirahara-santhanam-mcsp-formula-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := HiraharaSanthanam2017,
-      theorem := "Theorem 2 (§1.1) and Theorem 26 (§4)",
+      theorem := "Theorem 2 (§1.1, MCSP clause)",
       locator := "32nd Computational Complexity Conference (CCC 2017), LIPIcs Vol. 79, \
         pp. 7:1–7:20 (DOI 10.4230/LIPIcs.CCC.2017.7); §1.1 p. 7:4, §2.1 p. 7:5, §4 pp. 7:11–7:13" }
   ]
@@ -28,12 +28,13 @@ register_result "hirahara-santhanam-mcsp-formula-lower-bound" where
     Cslib.MCSP.eventually_truthTableLength_pow_le_formulaSize_pow
   ]
   scope := "For every ε > 0 and truth-table length N = 2^m, every De Morgan formula computing \
-    the m-bit slice of MCSP[hastadFormulaCutoff] (at the fixed quintic cutoff O(m^5)) has \
+    the 2^m-bit slice of MCSP[hastadFormulaCutoff] (at the fixed quintic cutoff O(m^5)) has \
     native input-leaf size at least N^(2 - ε) for all sufficiently large m (strengthening i.o. \
-    to ∀ᶠ m). Theorem 26 of the source achieves the sharper quantitative rate \
-    N^(2 - O(1 / √(log N))) at s(N) = 2^(√m / 2). In the source, §2.1 wire count is the inner \
-    circuit-size measure for MCSP[s] (vs Lean's De Morgan gate count complexity interpretation), \
-    whereas §4.1 already uses leaf size for De Morgan formulas (vs Lean's input-leaf formulaSize)."
+    to ∀ᶠ m). Theorem 2's separate MKTP[s'] and AC^0[p] clauses are not formalized here, and \
+    Theorem 26 of the source achieves the sharper quantitative rate N^(2 - O(1 / √(log N))) at \
+    s(N) = 2^(√m / 2). In the source, §2.1 wire count is the inner circuit-size measure for \
+    MCSP[s] (vs Lean's De Morgan gate count complexity interpretation), whereas §4.1 already uses \
+    leaf size for De Morgan formulas (vs Lean's input-leaf formulaSize)."
   review := .recorded
   reviewNote := "Source-to-Lean mapping recorded from CCC 2017 (LIPIcs Vol. 79); awaiting \
     independent source check."
