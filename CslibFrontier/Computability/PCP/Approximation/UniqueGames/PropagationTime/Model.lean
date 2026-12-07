@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
 public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Foundations.Data.List.Counting
-import all CslibFrontier.Computability.PCP.Approximation.UniqueGames.Propagation
+import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Data.List.GetD
 
 /-!

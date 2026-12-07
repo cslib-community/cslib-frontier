@@ -54,9 +54,10 @@ write programs over `ℕ → ℕ`.
 
 ## Main results
 
-* `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`, `mul_le_w_mul_packedWords`,
-  `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`, `packedWords_sum_le_of_disj`:
-  ceiling-division subadditivity and disjoint-segment bounds for `packedWords`.
+* `packedWords_mono`, `div_add_packedWords_le`, `ceil_div_add_le`, `packedWords_add_le`,
+  `mul_le_w_mul_packedWords`, `div_add_mul_packedWords_le`, `sum_mul_packedWords_le`,
+  `packedWords_sum_le_of_disj`: monotonicity, ceiling-division subadditivity, and disjoint-segment
+  bounds for `packedWords`.
 * `pred_mul_self_lt_two_pow`, `mod_mul_lt_two_pow`: `(w - 1) * w < 2 ^ w` and
   `(idx % w) * k < 2 ^ w` for all `w ≥ 1` and `k ≤ w`.
 * `wordOffset_eq_mul_div`, `bitOffset_eq_mul_mod`: equivalence of the overflow-free formula with
@@ -83,6 +84,14 @@ The `+ 2` slack ensures that for every `idx < N`, both `wordOffset k w idx` and
 @[expose]
 def packedWords (N k w : ℕ) : ℕ :=
   (N * k + w - 1) / w + 2
+
+/-- `packedWords` is monotone in both entry count `N` and entry bit width `k`. -/
+theorem packedWords_mono {N₁ N₂ k₁ k₂ w : ℕ} (hN : N₁ ≤ N₂) (hk : k₁ ≤ k₂) :
+    packedWords N₁ k₁ w ≤ packedWords N₂ k₂ w := by
+  unfold packedWords
+  exact Nat.add_le_add_right
+    (Nat.div_le_div_right (Nat.sub_le_sub_right
+      (Nat.add_le_add_right (Nat.mul_le_mul hN hk) w) 1)) 2
 
 /-- Adding an auxiliary bit-packed array `packedWords N_aux k_aux w` to an existing word bound
 `((B + w - 1) / w) + C₀` increases the bit numerator to `B + N_aux * k_aux` and the additive word
