@@ -280,11 +280,11 @@ them, so that it is not a cold build (`scripts/cache/README.md`, "The bump/next 
 does not re-check an imported `.olean` file. An output is reused only for a module whose input
 hash matches, so source that was never reviewed cannot enter `main` this way; but Lean code runs
 at build time, so a change on `bump/next` can make its CI publish outputs that do not come from
-their sources, and `main` would import them. A change therefore reaches `bump/next` in exactly
-three ways: the daily job (the pins and merges of `main`), a pull request into it that has had
-the same non-author review and approval as a pull request into `main` **before** it is merged,
-or a maintainer's own push. Do not merge an unreviewed repair there "because it is only the bump
-branch", and do not start Lean CI on the branch for a head that got there any other way.
+their sources, and `main` would import them. The branch is therefore a maintainers' branch: a
+change reaches it only from the daily job (the pins and merges of `main`) or from an account
+with the admin or maintain role, by its own push or by merging a pull request it has read. The
+`bump/*` ruleset enforces this. Read a contributor's pull request before merging it there, since
+merging is what lets its code run in the build that `main` will trust.
 
 ### Upstream changes labelled for adaptation
 

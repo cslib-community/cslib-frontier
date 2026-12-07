@@ -613,9 +613,9 @@ hash, so unreviewed source cannot enter `main` through it. But Lean code runs at
 a manual run uses the branch's own workflow file, so whoever can change `bump/next` could make
 its CI publish forged outputs for genuine input hashes, and `main` would import them unchecked.
 The bump bucket is therefore as trustworthy as the control over what reaches `bump/next`:
-the daily job, pull requests into the branch that were reviewed like pull requests into `main`
-before merging, and maintainers' pushes (policy/build-and-files.md, "The bump/next branch"),
-enforced by the `bump/*` ruleset. Only `workflow_dispatch` runs on `refs/heads/bump/next` can
+the daily job and accounts with the admin or maintain role, which push to it or merge pull
+requests they have read (policy/build-and-files.md, "The bump/next branch"), enforced by the
+`bump/*` ruleset. Only `workflow_dispatch` runs on `refs/heads/bump/next` can
 obtain its writer identity, which cannot write to the main bucket. `DISABLE_BUMP_CACHE_ON_MAIN`
 removes `main`'s dependence on it without a commit; pull requests into `main`, merge groups and
 local checkouts never read it.
