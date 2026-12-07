@@ -12,8 +12,8 @@ public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Finite
 
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fin.Tuple.Sort
+import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -322,8 +322,8 @@ private theorem brualdi_symm_exchange {E : Type u} [Fintype E] [DecidableEq E]
         omega
       have hrk_min : M.rk (insert y (C₀.erase x)) = C₀.card := by
         have h1 : M.rk (insert y (C₀.erase x)) = (insert y (C₀.erase x)).card := hmin_ind
-        rw [h1]
-        finset_card [hyC₀, hxC₀]
+        rw [h1, Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyC₀),
+          Finset.card_erase_add_one hxC₀]
       have hrk_C₀ : M.rk (insert y C₀) = C₀.card := by
         rw [rk_insert_eq_of_indep M hC₀_ind hC₀_dep, hC₀_ind]
       have hu : insert y I ⊆ insert y (I.erase x) ∪ insert y C₀ := by
@@ -346,8 +346,8 @@ private theorem brualdi_symm_exchange {E : Type u} [Fintype E] [DecidableEq E]
       have h2 : C₀.card ≤ M.rk (insert y (I.erase x) ∩ insert y C₀) :=
         hrk_min ▸ M.rk_mono hi
       have hcardA : (insert y (I.erase x)).card = I.card := by
-        have hxI : x ∈ I := hC₀I hxC₀
-        finset_card [hyI, hxI]
+        rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyI),
+          Finset.card_erase_add_one (hC₀I hxC₀)]
       have hleA : M.rk (insert y (I.erase x)) ≤ I.card :=
         hcardA ▸ rk_le_card M (insert y (I.erase x))
       unfold FinRankMatroid.Indep
@@ -491,10 +491,9 @@ private theorem isCardWeightOpt_of_forall_swap {E : Type u} [Fintype E] [Decidab
       have hw_le : w y ≤ w x := hswap x hx.left y hy.right hsw1
       let J' := insert x (J.erase y)
       have hJ'_card : J'.card = I.card := by
-        have hxJ : x ∉ J := hx.right
-        have hyJ : y ∈ J := hy.left
         dsimp only [J']
-        finset_card [hxJ, hyJ, hJcard]
+        rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hx.right),
+          Finset.card_erase_add_one hy.left, hJcard]
       have hJ'_sdiff : J' \ I = (J \ I).erase y := by
         ext z
         simp only [J', Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase]
@@ -598,9 +597,9 @@ private theorem krogdahl_chordless_exchange {E : Type u} [Fintype E] [DecidableE
       · rintro (h | ⟨j, rfl⟩)
         · exact Or.inr (Or.inl h)
         · exact Fin.cases (Or.inl rfl) (fun i => Or.inr (Or.inr ⟨i, rfl⟩)) j
-    have hpos : 1 ≤ I.card := Finset.card_pos.mpr ⟨x 0, hxI 0⟩
     have hcard_eq : (insert (y 0) (J.erase (x 0))).card = I.card := by
-      finset_card [hy0_not_J, hx0_J, hJ_card]
+      rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hy0_not_J),
+        Finset.card_erase_add_one hx0_J, hJ_card]
     rw [← hins_eq]
     refine ⟨?_, hcard_eq⟩
     have hIe : M.Indep (I.erase (x 0)) := indep_subset hI (Finset.erase_subset (x 0) I)
@@ -617,8 +616,7 @@ private theorem krogdahl_chordless_exchange {E : Type u} [Fintype E] [DecidableE
         exact rk_insert_eq_of_indep M hIe (hchord 0 i.succ (Fin.succ_pos i))
     have hrk_B : M.rk (I.erase (x 0) ∪ J.erase (x 0)) + 1 = I.card := by
       rw [rk_union_eq_of_forall_insert_eq M (I.erase (x 0)) (J.erase (x 0)) hall, hIe,
-        Finset.card_erase_of_mem (hxI 0)]
-      omega
+        Finset.card_erase_add_one (hxI 0)]
     let A := insert (y 0) (J.erase (x 0))
     let B := I.erase (x 0) ∪ J.erase (x 0)
     have hsubU : insert (y 0) (I.erase (x 0)) ⊆ A ∪ B := by
@@ -633,13 +631,13 @@ private theorem krogdahl_chordless_exchange {E : Type u} [Fintype E] [DecidableE
       have hd0 : M.rk (insert (y 0) (I.erase (x 0))) = (insert (y 0) (I.erase (x 0))).card :=
         hdiag 0
       have hc0 : (insert (y 0) (I.erase (x 0))).card = I.card := by
-        finset_card [hyI 0, hxI 0]
+        rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase (hyI 0)),
+          Finset.card_erase_add_one (hxI 0)]
       calc I.card = M.rk (insert (y 0) (I.erase (x 0))) := (hd0.trans hc0).symm
         _ ≤ M.rk (A ∪ B) := M.rk_mono hsubU
     have h2 : I.card ≤ M.rk (A ∩ B) + 1 := by
       have hcJ : M.rk (J.erase (x 0)) + 1 = I.card := by
-        rw [hJe, Finset.card_erase_of_mem hx0_J, hJ_card]
-        omega
+        rw [hJe, Finset.card_erase_add_one hx0_J, hJ_card]
       have hm := M.rk_mono hsubI
       omega
     have hsubm : M.rk (A ∪ B) + M.rk (A ∩ B) ≤ M.rk A + M.rk B := M.rk_submod A B
@@ -802,14 +800,13 @@ private theorem isCardWeightOpt_succ_of_swap_and_source {E : Type u} [Fintype E]
   linarith
 
 /-- Sorted-pair Krogdahl exchange helper: given a weight-tight family of swaps `(x i, y i)`
-whose zero-slack forward chords are forbidden in increasing `tieKey`, sorting in increasing
+whose zero-slack forward chords are forbidden in increasing `tieKey`, sorting lexicographically by
 `(u (x i), tieKey i)` eliminates all forward chords of any slack and preserves independence. -/
 private theorem krogdahl_weighted_sorted_exchange {E : Type u} [Fintype E] [DecidableEq E]
     (M : FinRankMatroid E) (u : E → ℤ) {I : Finset E} (hI : M.Indep I)
     (hswap_le : ∀ x ∈ I, ∀ y ∉ I, M.Indep (insert y (I.erase x)) → u y ≤ u x)
     {t : ℕ} (x y : Fin t → E) (tieKey : Fin t → ℤ)
     (htie_inj : Function.Injective tieKey)
-    (htie_bnd : ∀ i : Fin t, 0 ≤ tieKey i ∧ tieKey i ≤ t)
     (hx_inj : Function.Injective x) (hy_inj : Function.Injective y)
     (hxI : ∀ i : Fin t, x i ∈ I) (hyI : ∀ i : Fin t, y i ∉ I)
     (hdiag : ∀ i : Fin t, M.Indep (insert (y i) (I.erase (x i))))
@@ -818,53 +815,36 @@ private theorem krogdahl_weighted_sorted_exchange {E : Type u} [Fintype E] [Deci
       ¬ M.Indep (insert (y j) (I.erase (x i)))) :
     M.Indep ((I \ Finset.univ.image x) ∪ Finset.univ.image y) ∧
       ((I \ Finset.univ.image x) ∪ Finset.univ.image y).card = I.card := by
-  let B : ℤ := (t : ℤ) + 1
-  let key (i : Fin t) : ℤ := u (x i) * B + tieKey i
-  have hkey_inj : Function.Injective key := by
-    intro a b hab
-    dsimp only [key, B] at hab
-    have ha := htie_bnd a
-    have hb := htie_bnd b
-    have hw_eq : u (x a) = u (x b) := by
-      by_contra hne
-      rcases lt_or_gt_of_ne hne with hlt | hgt
-      · have hm := mul_le_mul_of_nonneg_right (Int.add_one_le_iff.mpr hlt)
-          (by omega : (0 : ℤ) ≤ (t : ℤ) + 1)
-        linarith
-      · have hm := mul_le_mul_of_nonneg_right (Int.add_one_le_iff.mpr hgt)
-          (by omega : (0 : ℤ) ≤ (t : ℤ) + 1)
-        linarith
-    rw [hw_eq] at hab
-    exact htie_inj (by linarith)
+  let key (i : Fin t) : ℤ ×ₗ ℤ := toLex (u (x i), tieKey i)
+  have hkey_inj : Function.Injective key := fun _ _ hab =>
+    htie_inj (congrArg (fun p : ℤ ×ₗ ℤ => (ofLex p).2) hab)
   let π : Equiv.Perm (Fin t) := Tuple.sort key
   have hπ_mono : StrictMono (key ∘ π) :=
     (Tuple.monotone_sort key).strictMono_of_injective (hkey_inj.comp π.injective)
-  have himg_comp : ∀ (f : Fin t → E), Finset.univ.image (f ∘ π) = Finset.univ.image f := by
-    intro f
+  have himg_comp : ∀ (f : Fin t → E), Finset.univ.image (f ∘ π) = Finset.univ.image f := fun f => by
     ext e
     simp only [Finset.mem_image, Finset.mem_univ, true_and, Function.comp_apply]
     exact ⟨fun ⟨a, ha⟩ => ⟨π a, ha⟩,
       fun ⟨i, hi⟩ => ⟨π.symm i, by rw [π.apply_symm_apply]; exact hi⟩⟩
   have hchord : ∀ a b : Fin t, a < b → ¬ M.Indep (insert (y (π b)) (I.erase (x (π a)))) := by
     intro a b hab hind
-    have hsw := hswap_le (x (π a)) (hxI (π a)) (y (π b)) (hyI (π b)) hind
-    rw [← htight (π b)] at hsw
-    have hkl : key (π a) < key (π b) := hπ_mono hab
-    dsimp only [key, B] at hkl
-    have hpa := htie_bnd (π a)
-    have hpb := htie_bnd (π b)
-    have hw_eq : u (x (π a)) = u (x (π b)) := by
-      by_contra hne
-      have hlt : u (x (π b)) + 1 ≤ u (x (π a)) := by omega
-      have hm := mul_le_mul_of_nonneg_right hlt (by omega : (0 : ℤ) ≤ (t : ℤ) + 1)
-      linarith
-    rw [hw_eq] at hkl
-    exact hno_zero_chord (π a) (π b) hw_eq (by linarith) hind
-  obtain ⟨hJ_ind, hJ_card⟩ := krogdahl_chordless_exchange M hI (x ∘ π) (y ∘ π)
+    have hsw := htight (π b) ▸ hswap_le (x (π a)) (hxI (π a)) (y (π b)) (hyI (π b)) hind
+    rcases Prod.Lex.toLex_lt_toLex.mp (hπ_mono hab) with hlt | ⟨hw_eq, htie⟩
+    · omega
+    · exact hno_zero_chord (π a) (π b) hw_eq htie hind
+  simpa only [himg_comp] using krogdahl_chordless_exchange M hI (x ∘ π) (y ∘ π)
     (hx_inj.comp π.injective) (hy_inj.comp π.injective)
     (fun a => hxI (π a)) (fun a => hyI (π a)) (fun a => hdiag (π a)) hchord
-  rw [himg_comp x, himg_comp y] at hJ_ind hJ_card
-  exact ⟨hJ_ind, hJ_card⟩
+
+/-- Single-element extensions of `I` in `M`: `{y ∉ I | M.Indep (insert y I)}`. -/
+private def extSet {E : Type u} [Fintype E] [DecidableEq E]
+    (M : FinRankMatroid E) (I : Finset E) : Finset E :=
+  (Finset.univ \ I).filter fun y => M.Indep (insert y I)
+
+private theorem mem_extSet {E : Type u} [Fintype E] [DecidableEq E]
+    {M : FinRankMatroid E} {I : Finset E} {y : E} :
+    y ∈ extSet M I ↔ y ∉ I ∧ M.Indep (insert y I) := by
+  simp only [extSet, Finset.mem_filter, Finset.mem_sdiff, Finset.mem_univ, true_and]
 
 private abbrev WalkCode (E : Type u) [Fintype E] : Type u :=
   Σ m : Fin (Fintype.card E), Fin (m.val + 1) → E
@@ -907,6 +887,16 @@ private def exchArcCost {E : Type u} [DecidableEq E]
     (I : Finset E) (w₁ w₂ : E → ℤ) (u v : E) : ℤ :=
   if u ∈ I then w₁ u - w₁ v else w₂ v - w₂ u
 
+private theorem exchArcCost_of_mem {E : Type u} [DecidableEq E]
+    {I : Finset E} {w₁ w₂ : E → ℤ} {u v : E} (hu : u ∈ I) :
+    exchArcCost I w₁ w₂ u v = w₁ u - w₁ v := by
+  simp only [exchArcCost, hu, ↓reduceIte]
+
+private theorem exchArcCost_of_notMem {E : Type u} [DecidableEq E]
+    {I : Finset E} {w₁ w₂ : E → ℤ} {u v : E} (hu : u ∉ I) :
+    exchArcCost I w₁ w₂ u v = w₂ v - w₂ u := by
+  simp only [exchArcCost, hu, ↓reduceIte]
+
 private def isSimpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     (M₁ M₂ : FinRankMatroid E) (I X₁ : Finset E) (p : WalkCode E) : Prop :=
   Function.Injective p.snd ∧
@@ -932,13 +922,54 @@ private def exchWalkCost {E : Type u} [Fintype E] [DecidableEq E]
   (m₁ - w₁ (wVert p 0)) +
     ∑ i ∈ Finset.range p.fst.val, exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1))
 
+private def augWalkCost {E : Type u} [Fintype E] [DecidableEq E]
+    (I : Finset E) (w₁ w₂ : E → ℤ) (m₁ m₂ : ℤ) (p : WalkCode E) : ℤ :=
+  exchWalkCost I w₁ w₂ m₁ p + (m₂ - w₂ (walkEnd p))
+
+/-- Bundle certifying that `p` is a minimum-cost, and among those minimum-length, simple
+augmenting walk from `extSet M₁ I` to `extSet M₂ I`. -/
+private structure IsMinAugWalk {E : Type u} [Fintype E] [DecidableEq E]
+    (M₁ M₂ : FinRankMatroid E) (I : Finset E) (w₁ w₂ : E → ℤ) (m₁ m₂ : ℤ)
+    (p : WalkCode E) : Prop where
+  valid : isSimpleExchWalk M₁ M₂ I (extSet M₁ I) p
+  end_mem : walkEnd p ∈ extSet M₂ I
+  min_cost : ∀ q : WalkCode E, isSimpleExchWalk M₁ M₂ I (extSet M₁ I) q →
+    walkEnd q ∈ extSet M₂ I → augWalkCost I w₁ w₂ m₁ m₂ p ≤ augWalkCost I w₁ w₂ m₁ m₂ q
+  min_len : ∀ q : WalkCode E, isSimpleExchWalk M₁ M₂ I (extSet M₁ I) q →
+    walkEnd q ∈ extSet M₂ I → augWalkCost I w₁ w₂ m₁ m₂ q = augWalkCost I w₁ w₂ m₁ m₂ p →
+    p.fst.val ≤ q.fst.val
+
+private theorem exchWalkCost_walkPrefix_eq {E : Type u} [Fintype E] [DecidableEq E]
+    (I : Finset E) (w₁ w₂ : E → ℤ) (m₁ : ℤ) (p : WalkCode E) {j : ℕ} (hj : j ≤ p.fst.val) :
+    exchWalkCost I w₁ w₂ m₁ (walkPrefix p j hj) =
+      (m₁ - w₁ (wVert p 0)) +
+        ∑ i ∈ Finset.range j, exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1)) := by
+  unfold exchWalkCost
+  rw [wVert_walkPrefix p hj (Nat.zero_le j)]
+  congr 1
+  refine Finset.sum_congr rfl fun i hi => ?_
+  have hij : i < j := Finset.mem_range.mp hi
+  rw [wVert_walkPrefix p hj (Nat.le_of_lt hij), wVert_walkPrefix p hj (by omega)]
+
+private theorem exchWalkCost_walkPrefix_zero {E : Type u} [Fintype E] [DecidableEq E]
+    (I : Finset E) (w₁ w₂ : E → ℤ) (m₁ : ℤ) (p : WalkCode E) :
+    exchWalkCost I w₁ w₂ m₁ (walkPrefix p 0 (Nat.zero_le _)) = m₁ - w₁ (wVert p 0) := by
+  rw [exchWalkCost_walkPrefix_eq, Finset.range_zero, Finset.sum_empty, add_zero]
+
+private theorem exchWalkCost_walkPrefix_succ {E : Type u} [Fintype E] [DecidableEq E]
+    (I : Finset E) (w₁ w₂ : E → ℤ) (m₁ : ℤ) (p : WalkCode E) {r : ℕ} (hr : r < p.fst.val) :
+    exchWalkCost I w₁ w₂ m₁ (walkPrefix p (r + 1) hr) =
+      exchWalkCost I w₁ w₂ m₁ (walkPrefix p r (Nat.le_of_lt hr)) +
+        exchArcCost I w₁ w₂ (wVert p r) (wVert p (r + 1)) := by
+  rw [exchWalkCost_walkPrefix_eq, exchWalkCost_walkPrefix_eq, Finset.sum_range_succ, add_assoc]
+
 private theorem isCardWeightOpt_swap_le {E : Type u} [Fintype E] [DecidableEq E]
     {M : FinRankMatroid E} {w : E → ℤ} {k : ℕ} {I : Finset E}
     (hOpt : M.IsCardWeightOpt w k I) {x y : E} (hxI : x ∈ I) (hyI : y ∉ I)
     (hind : M.Indep (insert y (I.erase x))) : w y ≤ w x := by
   have hcard : (insert y (I.erase x)).card = k := by
-    have hk := hOpt.right.left
-    finset_card [hyI, hxI, hk]
+    rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hyI),
+      Finset.card_erase_add_one hxI, hOpt.right.left]
   have hle := hOpt.right.right (insert y (I.erase x)) hind hcard
   have hs1 : ∑ e ∈ insert y (I.erase x), w e = w y + ∑ e ∈ I.erase x, w e :=
     Finset.sum_insert fun h => hyI (Finset.mem_of_mem_erase h)
@@ -951,12 +982,24 @@ private theorem exchArcCost_nonneg {E : Type u} [Fintype E] [DecidableEq E]
     (hOpt₁ : M₁.IsCardWeightOpt w₁ k I) (hOpt₂ : M₂.IsCardWeightOpt w₂ k I)
     {u v : E} (harc : exchArc M₁ M₂ I u v) :
     0 ≤ exchArcCost I w₁ w₂ u v := by
-  unfold exchArcCost
   rcases harc with ⟨huI, hvI, hind₁⟩ | ⟨huI, hvI, hind₂⟩
-  · simp only [huI, ↓reduceIte]
+  · rw [exchArcCost_of_mem huI]
     linarith [isCardWeightOpt_swap_le hOpt₁ huI hvI hind₁]
-  · simp only [huI, ↓reduceIte]
+  · rw [exchArcCost_of_notMem huI]
     linarith [isCardWeightOpt_swap_le hOpt₂ hvI huI hind₂]
+
+private theorem exchWalkCost_nonneg {E : Type u} [Fintype E] [DecidableEq E]
+    {M₁ M₂ : FinRankMatroid E} {I : Finset E} {w₁ w₂ : E → ℤ} {k : ℕ}
+    (hOpt₁ : M₁.IsCardWeightOpt w₁ k I) (hOpt₂ : M₂.IsCardWeightOpt w₂ k I)
+    (hX₁_ne : (extSet M₁ I).Nonempty)
+    {p : WalkCode E} (hp : isSimpleExchWalk M₁ M₂ I (extSet M₁ I) p) :
+    0 ≤ exchWalkCost I w₁ w₂ ((extSet M₁ I).sup' hX₁_ne w₁) p := by
+  have h0 : w₁ (wVert p 0) ≤ (extSet M₁ I).sup' hX₁_ne w₁ := Finset.le_sup' w₁ hp.2.1
+  have hsum : 0 ≤ ∑ i ∈ Finset.range p.fst.val,
+      exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1)) :=
+    Finset.sum_nonneg fun i hi => exchArcCost_nonneg hOpt₁ hOpt₂ (hp.2.2 i hi)
+  unfold exchWalkCost
+  linarith
 
 private theorem walkPrefix_valid_and_cost {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {I X₁ : Finset E} {w₁ w₂ : E → ℤ} {k : ℕ} {m₁ : ℤ}
@@ -970,44 +1013,27 @@ private theorem walkPrefix_valid_and_cost {E : Type u} [Fintype E] [DecidableEq 
           exchArcCost I w₁ w₂ (wVert p (j + t)) (wVert p (j + t + 1))) =
         exchWalkCost I w₁ w₂ m₁ p ∧
       exchWalkCost I w₁ w₂ m₁ (walkPrefix p j hj) ≤ exchWalkCost I w₁ w₂ m₁ p := by
-  have hvalid : isSimpleExchWalk M₁ M₂ I X₁ (walkPrefix p j hj) := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro a b hab
-      have hval := Fin.val_eq_of_eq (hp.left hab)
-      exact Fin.ext hval
-    · rw [wVert_walkPrefix p hj (Nat.zero_le j)]
-      exact hp.right.left
-    · intro i hi
-      have hij : i < j := Finset.mem_range.mp hi
-      rw [wVert_walkPrefix p hj (Nat.le_of_lt hij), wVert_walkPrefix p hj (by omega)]
-      exact hp.right.right i (Finset.mem_range.mpr (lt_of_lt_of_le hij hj))
-  have hend : walkEnd (walkPrefix p j hj) = wVert p j :=
-    wVert_walkPrefix p hj (le_refl j)
+  have hvalid : isSimpleExchWalk M₁ M₂ I X₁ (walkPrefix p j hj) :=
+    ⟨fun _ _ hab => by have hval := Fin.val_eq_of_eq (hp.left hab); exact Fin.ext hval,
+      by rw [wVert_walkPrefix p hj (Nat.zero_le j)]; exact hp.right.left,
+      fun i hi => by
+        have hij : i < j := Finset.mem_range.mp hi
+        rw [wVert_walkPrefix p hj (Nat.le_of_lt hij), wVert_walkPrefix p hj (by omega)]
+        exact hp.right.right i (Finset.mem_range.mpr (lt_of_lt_of_le hij hj))⟩
   have hsplit : exchWalkCost I w₁ w₂ m₁ (walkPrefix p j hj) +
       (∑ t ∈ Finset.range (p.fst.val - j),
         exchArcCost I w₁ w₂ (wVert p (j + t)) (wVert p (j + t + 1))) =
       exchWalkCost I w₁ w₂ m₁ p := by
+    rw [exchWalkCost_walkPrefix_eq]
     unfold exchWalkCost
-    have h0 : wVert (walkPrefix p j hj) 0 = wVert p 0 :=
-      wVert_walkPrefix p hj (Nat.zero_le j)
-    have hpre_sum :
-        (∑ i ∈ Finset.range (walkPrefix p j hj).fst.val,
-          exchArcCost I w₁ w₂ (wVert (walkPrefix p j hj) i)
-            (wVert (walkPrefix p j hj) (i + 1))) =
-        ∑ i ∈ Finset.range j, exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1)) := by
-      refine Finset.sum_congr rfl fun i hi => ?_
-      have hij : i < j := Finset.mem_range.mp hi
-      rw [wVert_walkPrefix p hj (Nat.le_of_lt hij), wVert_walkPrefix p hj (by omega)]
-    rw [h0, hpre_sum, add_assoc]
+    rw [add_assoc]
     congr 1
-    have hlen_eq : j + (p.fst.val - j) = p.fst.val := Nat.add_sub_of_le hj
-    conv_rhs => rw [← hlen_eq, Finset.sum_range_add]
+    conv_rhs => rw [← Nat.add_sub_of_le hj, Finset.sum_range_add]
   have hnn : 0 ≤ ∑ t ∈ Finset.range (p.fst.val - j),
       exchArcCost I w₁ w₂ (wVert p (j + t)) (wVert p (j + t + 1)) :=
-    Finset.sum_nonneg fun t ht => by
-      have hlt : j + t < p.fst.val := by have := Finset.mem_range.mp ht; omega
-      exact exchArcCost_nonneg hOpt₁ hOpt₂ (hp.right.right (j + t) (Finset.mem_range.mpr hlt))
-  exact ⟨hvalid, hend, hsplit, by linarith⟩
+    Finset.sum_nonneg fun t ht => exchArcCost_nonneg hOpt₁ hOpt₂
+      (hp.right.right (j + t) (Finset.mem_range.mpr (by have := Finset.mem_range.mp ht; omega)))
+  exact ⟨hvalid, wVert_walkPrefix p hj (le_refl j), hsplit, by linarith⟩
 
 private theorem extend_simpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {I X₁ : Finset E} {w₁ w₂ : E → ℤ} {k : ℕ} {m₁ : ℤ}
@@ -1023,24 +1049,18 @@ private theorem extend_simpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     obtain ⟨hq, hend, _, hcost⟩ := walkPrefix_valid_and_cost hOpt₁ hOpt₂ hp hj
     have hnn := exchArcCost_nonneg hOpt₁ hOpt₂ harc
     exact ⟨walkPrefix p j hj, hq, hend.trans hj_eq, by linarith⟩
-  · have hnot_mem : ∀ j : Fin (p.fst.val + 1), p.snd j ≠ w := by
-      intro j hj_eq
-      apply hex
-      refine ⟨j.val, Finset.mem_range.mpr j.isLt, ?_⟩
-      rw [wVert_lt p (Nat.lt_succ_iff.mp j.isLt)]
-      exact hj_eq
+  · have hnot_mem : ∀ j : Fin (p.fst.val + 1), p.snd j ≠ w := fun j hj_eq =>
+      hex ⟨j.val, Finset.mem_range.mpr j.isLt, by
+        rw [wVert_lt p (Nat.lt_succ_iff.mp j.isLt)]; exact hj_eq⟩
     let g : Fin (p.fst.val + 2) → E := fun r =>
       if hr : r.val < p.fst.val + 1 then p.snd ⟨r.val, hr⟩ else w
     have hg_inj : Function.Injective g := by
       intro a b hab
-      by_cases ha : a.val < p.fst.val + 1 <;> by_cases hb : b.val < p.fst.val + 1
-      · simp only [g, ha, hb, ↓reduceDIte] at hab
-        have hfin : (⟨a.val, ha⟩ : Fin (p.fst.val + 1)) = ⟨b.val, hb⟩ := hp.left hab
-        exact Fin.ext (Fin.mk.inj hfin)
-      · simp only [g, ha, hb, ↓reduceDIte] at hab
-        exact absurd hab (hnot_mem ⟨a.val, ha⟩)
-      · simp only [g, ha, hb, ↓reduceDIte] at hab
-        exact absurd hab.symm (hnot_mem ⟨b.val, hb⟩)
+      by_cases ha : a.val < p.fst.val + 1 <;> by_cases hb : b.val < p.fst.val + 1 <;>
+        simp only [g, ha, hb, ↓reduceDIte] at hab
+      · exact Fin.ext (Fin.mk.inj (hp.left hab))
+      · exact absurd hab (hnot_mem ⟨a.val, ha⟩)
+      · exact absurd hab.symm (hnot_mem ⟨b.val, hb⟩)
       · exact Fin.ext (by omega)
     have hcard_le : p.fst.val + 2 ≤ Fintype.card E := by
       simpa only [Fintype.card_fin] using Fintype.card_le_of_injective g hg_inj
@@ -1048,52 +1068,40 @@ private theorem extend_simpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     have hwq_le : ∀ {r : ℕ}, r ≤ p.fst.val → wVert q r = wVert p r := by
       intro r hr
       rw [wVert_lt q (by change r ≤ p.fst.val + 1; omega), wVert_lt p hr]
-      change g ⟨r, _⟩ = p.snd ⟨r, _⟩
       have hr' : r < p.fst.val + 1 := Nat.lt_succ_of_le hr
-      simp only [g, hr', ↓reduceDIte]
+      simp only [q, g, hr', ↓reduceDIte]
     have hwq_end : wVert q (p.fst.val + 1) = w := by
       rw [wVert_lt q (le_refl (p.fst.val + 1))]
-      change g ⟨p.fst.val + 1, _⟩ = w
-      have hnlt : ¬ p.fst.val + 1 < p.fst.val + 1 := lt_irrefl _
-      simp only [g, hnlt, ↓reduceDIte]
-    have hq_valid : isSimpleExchWalk M₁ M₂ I X₁ q := by
-      refine ⟨hg_inj, ?_, ?_⟩
-      · rw [hwq_le (Nat.zero_le _)]
-        exact hp.right.left
-      · intro i hi
+      simp only [q, g, lt_irrefl, ↓reduceDIte]
+    have hq_valid : isSimpleExchWalk M₁ M₂ I X₁ q :=
+      ⟨hg_inj, by rw [hwq_le (Nat.zero_le _)]; exact hp.right.left, fun i hi => by
         have hi_lt : i < p.fst.val + 1 := Finset.mem_range.mp hi
         by_cases hip : i < p.fst.val
         · rw [hwq_le (Nat.le_of_lt hip), hwq_le (by omega)]
           exact hp.right.right i (Finset.mem_range.mpr hip)
-        · have hieq : i = p.fst.val := by omega
-          rw [hieq, hwq_le (le_refl _), hwq_end]
-          exact harc
-    have hq_end : walkEnd q = w := hwq_end
+        · rw [show i = p.fst.val by omega, hwq_le (le_refl _), hwq_end]
+          exact harc⟩
     have hq_cost : exchWalkCost I w₁ w₂ m₁ q =
         exchWalkCost I w₁ w₂ m₁ p + exchArcCost I w₁ w₂ (walkEnd p) w := by
       unfold exchWalkCost
-      have hq_len : q.fst.val = p.fst.val + 1 := rfl
-      rw [hq_len, hwq_le (Nat.zero_le _), Finset.sum_range_succ, hwq_le (le_refl _), hwq_end,
-        ← add_assoc]
+      change (m₁ - w₁ (wVert q 0)) + ∑ i ∈ Finset.range (p.fst.val + 1), _ = _
+      rw [hwq_le (Nat.zero_le _), Finset.sum_range_succ, hwq_le (le_refl _), hwq_end, ← add_assoc]
       congr 2
       refine Finset.sum_congr rfl fun i hi => ?_
       have hip : i < p.fst.val := Finset.mem_range.mp hi
       rw [hwq_le (Nat.le_of_lt hip), hwq_le (by omega)]
-    exact ⟨q, hq_valid, hq_end, hq_cost.le⟩
+    exact ⟨q, hq_valid, hwq_end, hq_cost.le⟩
 
 private theorem exists_zero_simpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {I X₁ : Finset E} {w₁ w₂ : E → ℤ} {m₁ : ℤ}
     {y : E} (hy : y ∈ X₁) :
     ∃ p₀ : WalkCode E, isSimpleExchWalk M₁ M₂ I X₁ p₀ ∧ walkEnd p₀ = y ∧
       exchWalkCost I w₁ w₂ m₁ p₀ = m₁ - w₁ y := by
-  have hn_pos : 0 < Fintype.card E := Fintype.card_pos_iff.mpr ⟨y⟩
-  let p₀ : WalkCode E := ⟨⟨0, hn_pos⟩, fun _ => y⟩
-  have hp₀ : isSimpleExchWalk M₁ M₂ I X₁ p₀ := by
-    refine ⟨fun a b _ => Fin.ext (by
-        have ha := a.isLt; have hb := b.isLt; dsimp only [p₀] at ha hb; omega),
-      ?_, fun _ hi => absurd (Finset.mem_range.mp hi) (Nat.not_lt_zero _)⟩
-    rw [wVert_lt p₀ (le_refl 0)]
-    exact hy
+  let p₀ : WalkCode E := ⟨⟨0, Fintype.card_pos_iff.mpr ⟨y⟩⟩, fun _ => y⟩
+  have hp₀ : isSimpleExchWalk M₁ M₂ I X₁ p₀ :=
+    ⟨fun a b _ => Fin.ext (by have := a.isLt; have := b.isLt; dsimp only [p₀] at *; omega),
+      by rw [wVert_lt p₀ (le_refl 0)]; exact hy,
+      fun _ hi => absurd (Finset.mem_range.mp hi) (Nat.not_lt_zero _)⟩
   refine ⟨p₀, hp₀, wVert_lt p₀ (le_refl 0), ?_⟩
   unfold exchWalkCost
   change (m₁ - w₁ (wVert p₀ 0)) + ∑ i ∈ Finset.range 0, _ = _
@@ -1107,26 +1115,8 @@ private theorem shortcutIdx_step {a b i : ℕ} (hab : a + 1 < b) :
     (i = a ∧ shortcutIdx a b i = a ∧ shortcutIdx a b (i + 1) = b) ∨
     (a < i ∧ shortcutIdx a b i = i + (b - a - 1) ∧
       shortcutIdx a b (i + 1) = i + (b - a - 1) + 1) := by
-  by_cases hia : i < a
-  · left
-    refine ⟨hia, ?_, ?_⟩
-    · simp only [shortcutIdx, Nat.le_of_lt hia, ↓reduceIte]
-    · have h2 : i + 1 ≤ a := hia
-      simp only [shortcutIdx, h2, ↓reduceIte]
-  · by_cases hieq : i = a
-    · right; left
-      refine ⟨hieq, ?_, ?_⟩
-      · simp only [shortcutIdx, hieq, le_refl, ↓reduceIte]
-      · have hn2 : ¬ i + 1 ≤ a := by omega
-        simp only [shortcutIdx, hn2, ↓reduceIte]
-        omega
-    · right; right
-      have hn1 : ¬ i ≤ a := by omega
-      have hn2 : ¬ i + 1 ≤ a := by omega
-      refine ⟨by omega, ?_, ?_⟩
-      · simp only [shortcutIdx, hn1, ↓reduceIte]
-      · simp only [shortcutIdx, hn2, ↓reduceIte]
-        omega
+  unfold shortcutIdx
+  split_ifs <;> omega
 
 private theorem exists_shortcut_simpleExchWalk {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {I X₁ : Finset E} {w₁ w₂ : E → ℤ} {m₁ : ℤ}
@@ -1143,72 +1133,57 @@ private theorem exists_shortcut_simpleExchWalk {E : Type u} [Fintype E] [Decidab
       exchWalkCost I w₁ w₂ m₁ q = exchWalkCost I w₁ w₂ m₁ p ∧ q.fst.val < p.fst.val := by
   let newLen : ℕ := p.fst.val - (b - a) + 1
   have hnew_lt : newLen < p.fst.val := by omega
-  have hidx_le : ∀ {r : ℕ}, r ≤ newLen → shortcutIdx a b r ≤ p.fst.val := by
-    intro r hr
-    unfold shortcutIdx
-    split_ifs with hra <;> omega
+  have hidx_le : ∀ {r : ℕ}, r ≤ newLen → shortcutIdx a b r ≤ p.fst.val := fun hr => by
+    unfold shortcutIdx; split_ifs <;> omega
   let q : WalkCode E := ⟨⟨newLen, lt_trans hnew_lt p.fst.isLt⟩,
     fun r => wVert p (shortcutIdx a b r.val)⟩
   have hwq : ∀ {r : ℕ}, r ≤ newLen → wVert q r = wVert p (shortcutIdx a b r) :=
     fun hr => wVert_lt q hr
   have hq0 : wVert q 0 = wVert p 0 := by
-    rw [hwq (Nat.zero_le _)]
-    simp only [shortcutIdx, Nat.zero_le, ↓reduceIte]
+    rw [hwq (Nat.zero_le _)]; simp only [shortcutIdx, Nat.zero_le, ↓reduceIte]
   have hq_valid : isSimpleExchWalk M₁ M₂ I X₁ q := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro u v huv
-      have h1 : shortcutIdx a b u.val ≤ p.fst.val := hidx_le (Nat.lt_succ_iff.mp u.isLt)
-      have h2 : shortcutIdx a b v.val ≤ p.fst.val := hidx_le (Nat.lt_succ_iff.mp v.isLt)
-      have hidx_eq := isSimpleExchWalk_inj hp h1 h2 huv
+    refine ⟨fun u v huv => ?_, by rw [hq0]; exact hp.right.left, fun i hi => ?_⟩
+    · have hidx_eq := isSimpleExchWalk_inj hp
+        (hidx_le (Nat.lt_succ_iff.mp u.isLt)) (hidx_le (Nat.lt_succ_iff.mp v.isLt)) huv
       unfold shortcutIdx at hidx_eq
-      split_ifs at hidx_eq with hua hva hva <;> exact Fin.ext (by omega)
-    · rw [hq0]
-      exact hp.right.left
-    · intro i hi
-      have hi_lt : i < newLen := Finset.mem_range.mp hi
+      split_ifs at hidx_eq <;> exact Fin.ext (by omega)
+    · have hi_lt : i < newLen := Finset.mem_range.mp hi
       rw [hwq (Nat.le_of_lt hi_lt), hwq (by omega)]
-      rcases shortcutIdx_step hab (i := i) with ⟨hia, h1, h2⟩ | ⟨_, h1, h2⟩ | ⟨hai, h1, h2⟩
-      · rw [h1, h2]
-        exact hp.right.right i (Finset.mem_range.mpr (by omega))
-      · rw [h1, h2]
-        exact harc_ab
-      · rw [h1, h2]
-        exact hp.right.right (i + (b - a - 1)) (Finset.mem_range.mpr (by omega))
+      rcases shortcutIdx_step hab (i := i) with ⟨hia, h1, h2⟩ | ⟨_, h1, h2⟩ | ⟨hai, h1, h2⟩ <;>
+        rw [h1, h2]
+      · exact hp.right.right i (Finset.mem_range.mpr (by omega))
+      · exact harc_ab
+      · exact hp.right.right (i + (b - a - 1)) (Finset.mem_range.mpr (by omega))
   have hq_end : walkEnd q = walkEnd p := by
     change wVert q newLen = wVert p p.fst.val
-    rw [hwq (le_refl _)]
-    have hnle : ¬ newLen ≤ a := by omega
-    have hidx_last : shortcutIdx a b newLen = p.fst.val := by
-      simp only [shortcutIdx, hnle, ↓reduceIte]; omega
-    rw [hidx_last]
+    rw [hwq (le_refl _), show shortcutIdx a b newLen = p.fst.val by
+      unfold shortcutIdx; split_ifs <;> omega]
   have hq_step : ∀ i ∈ Finset.range newLen,
       exchArcCost I w₁ w₂ (wVert q i) (wVert q (i + 1)) =
         delta (wVert q (i + 1)) - delta (wVert q i) := by
     intro i hi
     have hi_lt : i < newLen := Finset.mem_range.mp hi
     rw [hwq (Nat.le_of_lt hi_lt), hwq (by omega)]
-    rcases shortcutIdx_step hab (i := i) with ⟨hia, h1, h2⟩ | ⟨_, h1, h2⟩ | ⟨hai, h1, h2⟩
-    · rw [h1, h2]; exact (hstep (by omega)).symm
-    · rw [h1, h2]; linarith
-    · rw [h1, h2]; exact (hstep (by omega)).symm
+    rcases shortcutIdx_step hab (i := i) with ⟨hia, h1, h2⟩ | ⟨_, h1, h2⟩ | ⟨hai, h1, h2⟩ <;>
+      rw [h1, h2]
+    · exact (hstep (by omega)).symm
+    · linarith
+    · exact (hstep (by omega)).symm
   have hq_cost : exchWalkCost I w₁ w₂ m₁ q = exchWalkCost I w₁ w₂ m₁ p := by
     unfold exchWalkCost
-    have hsum_q : (∑ i ∈ Finset.range q.fst.val,
-        exchArcCost I w₁ w₂ (wVert q i) (wVert q (i + 1))) =
-        delta (walkEnd p) - delta (wVert p 0) := by
-      change (∑ i ∈ Finset.range newLen, _) = _
-      rw [Finset.sum_congr rfl hq_step, Finset.sum_range_sub (fun r => delta (wVert q r)) newLen]
-      change delta (walkEnd q) - delta (wVert q 0) = _
-      rw [hq_end, hq0]
-    have hsum_p : (∑ i ∈ Finset.range p.fst.val,
-        exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1))) =
-        delta (walkEnd p) - delta (wVert p 0) := by
-      rw [Finset.sum_congr rfl fun i hi => (hstep (Finset.mem_range.mp hi)).symm,
-        Finset.sum_range_sub (fun r => delta (wVert p r)) p.fst.val]
-      rfl
-    rw [hq0, hsum_q, hsum_p]
+    rw [hq0]
+    congr 1
+    calc ∑ i ∈ Finset.range newLen, exchArcCost I w₁ w₂ (wVert q i) (wVert q (i + 1))
+        = delta (walkEnd q) - delta (wVert q 0) := by
+          rw [Finset.sum_congr rfl hq_step, Finset.sum_range_sub (fun r => delta (wVert q r))]; rfl
+      _ = delta (walkEnd p) - delta (wVert p 0) := by rw [hq_end, hq0]
+      _ = ∑ i ∈ Finset.range p.fst.val, exchArcCost I w₁ w₂ (wVert p i) (wVert p (i + 1)) := by
+          rw [Finset.sum_congr rfl fun i hi => (hstep (Finset.mem_range.mp hi)).symm,
+            Finset.sum_range_sub (fun r => delta (wVert p r))]; rfl
   exact ⟨q, hq_valid, hq_end, hq_cost, hnew_lt⟩
 
+/-- Combines sorted chordless simultaneous exchange with single-element source augmentation to
+certify `(k + 1)`-weight-optimality of `(I \ image xSeq) ∪ image ySeq`. -/
 private theorem isCardWeightOpt_succ_of_swap_partition {E : Type u} [Fintype E] [DecidableEq E]
     (M : FinRankMatroid E) (w' : E → ℤ) (m : ℤ) {k t : ℕ} {I : Finset E}
     (hI : M.Indep I) (hI_card : I.card = k)
@@ -1217,16 +1192,21 @@ private theorem isCardWeightOpt_succ_of_swap_partition {E : Type u} [Fintype E] 
     {xSeq : Fin t → E} {ySeq : Fin (t + 1) → E}
     (hxSeq_inj : Function.Injective xSeq) (hySeq_inj : Function.Injective ySeq)
     (hxSeq_I : ∀ i : Fin t, xSeq i ∈ I) (hySeq_notI : ∀ j : Fin (t + 1), ySeq j ∉ I)
-    {i₀ : Fin (t + 1)} {emb : Fin t → Fin (t + 1)}
+    {i₀ : Fin (t + 1)} {emb : Fin t → Fin (t + 1)} (tieKey : Fin t → ℤ)
+    (htie_inj : Function.Injective tieKey)
     (hemb_inj : Function.Injective emb) (hemb_ne : ∀ i : Fin t, emb i ≠ i₀)
     (hemb_cover : ∀ j : Fin (t + 1), j = i₀ ∨ ∃ i : Fin t, emb i = j)
-    (hJ_ind : M.Indep ((I \ Finset.univ.image xSeq) ∪ Finset.univ.image (ySeq ∘ emb)))
-    (hJ_card : ((I \ Finset.univ.image xSeq) ∪ Finset.univ.image (ySeq ∘ emb)).card = I.card)
+    (hdiag : ∀ i : Fin t, M.Indep (insert (ySeq (emb i)) (I.erase (xSeq i))))
+    (hno_zero_chord : ∀ i j : Fin t, w' (xSeq i) = w' (xSeq j) → tieKey i < tieKey j →
+      ¬ M.Indep (insert (ySeq (emb j)) (I.erase (xSeq i))))
     (hy_not_X : ∀ i : Fin t, ¬ M.Indep (insert (ySeq (emb i)) I))
     (hy₀_ind : M.Indep (insert (ySeq i₀) I))
     (hw'_tight : ∀ i : Fin t, w' (xSeq i) = w' (ySeq (emb i)))
     (hw'_y₀ : w' (ySeq i₀) = m) :
     M.IsCardWeightOpt w' (k + 1) ((I \ Finset.univ.image xSeq) ∪ Finset.univ.image ySeq) := by
+  obtain ⟨hJ_ind, hJ_card⟩ := krogdahl_weighted_sorted_exchange M w' hI hw'_swap
+    xSeq (ySeq ∘ emb) tieKey htie_inj hxSeq_inj (hySeq_inj.comp hemb_inj)
+    hxSeq_I (fun i => hySeq_notI (emb i)) hdiag hw'_tight hno_zero_chord
   let J := (I \ Finset.univ.image xSeq) ∪ Finset.univ.image (ySeq ∘ emb)
   have hy₀_not_J : ySeq i₀ ∉ J := by
     intro hm
@@ -1256,23 +1236,16 @@ private theorem isCardWeightOpt_succ_of_swap_partition {E : Type u} [Fintype E] 
     · exact Or.inr (Finset.mem_sdiff.mp h1).left
     · obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp h2
       exact Or.inl (hy_not_X i)
-  have hx_sub_I : Finset.univ.image xSeq ⊆ I := by
-    intro z hz
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz
-    exact hxSeq_I i
-  have hdisj_J : Disjoint (I \ Finset.univ.image xSeq) (Finset.univ.image (ySeq ∘ emb)) := by
-    refine Finset.disjoint_left.mpr fun z hz1 hz2 => ?_
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz2
-    exact hySeq_notI (emb i) (Finset.mem_sdiff.mp hz1).left
+  have hx_sub_I : Finset.univ.image xSeq ⊆ I := fun _ hz => by
+    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz; exact hxSeq_I i
+  have hdisj_J : Disjoint (I \ Finset.univ.image xSeq) (Finset.univ.image (ySeq ∘ emb)) :=
+    Finset.disjoint_left.mpr fun _ hz1 hz2 => by
+      obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hz2
+      exact hySeq_notI (emb i) (Finset.mem_sdiff.mp hz1).left
   have hsum_J : ∑ e ∈ J, w' e = ∑ e ∈ I, w' e := by
-    have hs1 : ∑ e ∈ J, w' e =
-        (∑ e ∈ I \ Finset.univ.image xSeq, w' e) +
-        ∑ e ∈ Finset.univ.image (ySeq ∘ emb), w' e := Finset.sum_union hdisj_J
-    have hs2 : (∑ e ∈ I \ Finset.univ.image xSeq, w' e) +
-        ∑ e ∈ Finset.univ.image xSeq, w' e = ∑ e ∈ I, w' e := Finset.sum_sdiff hx_sub_I
-    have hy_inj' : Function.Injective (ySeq ∘ emb) := hySeq_inj.comp hemb_inj
-    rw [hs1, ← hs2, Finset.sum_image (fun a _ b _ h => hy_inj' h),
-      Finset.sum_image (fun a _ b _ h => hxSeq_inj h)]
+    rw [Finset.sum_union hdisj_J, ← Finset.sum_sdiff hx_sub_I,
+      Finset.sum_image (fun _ _ _ _ h => (hySeq_inj.comp hemb_inj) h),
+      Finset.sum_image (fun _ _ _ _ h => hxSeq_inj h)]
     congr 1
     exact Finset.sum_congr rfl fun i _ => (hw'_tight i).symm
   rw [← hI'_eq, ← hI_card]
@@ -1281,18 +1254,15 @@ private theorem isCardWeightOpt_succ_of_swap_partition {E : Type u} [Fintype E] 
 
 private theorem rk_univ_eq_card_of_no_ext {E : Type u} [Fintype E] [DecidableEq E]
     (M : FinRankMatroid E) {I : Finset E} (hI : M.Indep I)
-    (hno : ¬ ((Finset.univ \ I).filter fun y => M.Indep (insert y I)).Nonempty) :
+    (hno : ¬ (extSet M I).Nonempty) :
     M.rk Finset.univ = I.card := by
   rw [Finset.not_nonempty_iff_eq_empty] at hno
-  have hM_univ : M.rk Finset.univ = (I ∩ Finset.univ).card := by
-    refine rk_eq_card_inter_of_no_swap M hI ?_ ?_
-    · intro y hy hind
-      have hmem : y ∈ (Finset.univ \ I).filter fun y => M.Indep (insert y I) :=
-        Finset.mem_filter.mpr ⟨hy, hind⟩
-      rw [hno] at hmem
-      exact Finset.notMem_empty y hmem
-    · intro _ _ x hx
-      exact absurd (Finset.mem_univ x) (Finset.mem_sdiff.mp hx).right
+  have hM_univ : M.rk Finset.univ = (I ∩ Finset.univ).card :=
+    rk_eq_card_inter_of_no_swap M hI
+      (fun y hy hind => by
+        have hmem : y ∈ extSet M I := mem_extSet.mpr ⟨(Finset.mem_sdiff.mp hy).right, hind⟩
+        rw [hno] at hmem; exact Finset.notMem_empty y hmem)
+      (fun _ _ x hx => absurd (Finset.mem_univ x) (Finset.mem_sdiff.mp hx).right)
   rw [hM_univ, Finset.inter_univ]
 
 /-- Extending a simple exchange walk `q` ending at `wVert pStar r` along the suffix of `pStar`
@@ -1312,87 +1282,36 @@ private theorem exchWalk_suffix_extend {E : Type u} [Fintype E] [DecidableEq E]
   induction rem with
   | zero =>
     intro r hr q hqv hqend
-    rw [Nat.add_zero] at hr
-    subst hr
+    rw [Nat.add_zero] at hr; subst hr
     rw [Finset.range_zero, Finset.sum_empty, add_zero]
     exact ⟨q, hqv, hqend, le_refl _⟩
   | succ m ihm =>
     intro r hr q hqv hqend
-    have hr_lt : r < pStar.fst.val := by omega
-    have harc_r : exchArc M₁ M₂ I (walkEnd q) (wVert pStar (r + 1)) := by
-      rw [hqend]
-      exact hpStar_val.right.right r (Finset.mem_range.mpr hr_lt)
+    have harc_r : exchArc M₁ M₂ I (walkEnd q) (wVert pStar (r + 1)) :=
+      hqend.symm ▸ hpStar_val.right.right r (Finset.mem_range.mpr (by omega))
     obtain ⟨q₁, hq₁v, hq₁end, hq₁cost⟩ := extend_simpleExchWalk hOpt₁ hOpt₂ hqv harc_r
     obtain ⟨q', hq'v, hq'end, hq'cost⟩ := ihm (r + 1) (by omega) q₁ hq₁v hq₁end
     rw [hqend] at hq₁cost
     have hsum_shift :
         exchArcCost I w₁ w₂ (wVert pStar r) (wVert pStar (r + 1)) +
           (∑ s ∈ Finset.range m,
-            exchArcCost I w₁ w₂ (wVert pStar (r + 1 + s))
-              (wVert pStar (r + 1 + s + 1))) =
+            exchArcCost I w₁ w₂ (wVert pStar (r + 1 + s)) (wVert pStar (r + 1 + s + 1))) =
         ∑ s ∈ Finset.range (m + 1),
           exchArcCost I w₁ w₂ (wVert pStar (r + s)) (wVert pStar (r + s + 1)) := by
       rw [Finset.sum_range_succ', add_comm, Nat.add_zero]
       congr 1
-      refine Finset.sum_congr rfl fun s _ => ?_
-      have h1 : r + 1 + s = r + (s + 1) := by omega
-      rw [h1]
+      exact Finset.sum_congr rfl fun s _ => by rw [show r + 1 + s = r + (s + 1) by omega]
     exact ⟨q', hq'v, hq'end, by linarith⟩
 
-/-- Telescoping step identity along a walk `pStar` whose vertex potentials `delta` agree with
-prefix walk costs. -/
-private theorem frank_prefix_step_of_delta {E : Type u} [Fintype E] [DecidableEq E]
-    {I : Finset E} {w₁ w₂ delta : E → ℤ} {m₁ : ℤ} {pStar : WalkCode E}
-    (hpref_delta : ∀ {j : ℕ} (hj : j ≤ pStar.fst.val),
-      delta (wVert pStar j) = exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj))
-    {r : ℕ} (hr : r < pStar.fst.val) :
-    delta (wVert pStar (r + 1)) - delta (wVert pStar r) =
-      exchArcCost I w₁ w₂ (wVert pStar r) (wVert pStar (r + 1)) := by
-  have h1 := hpref_delta (by omega : r + 1 ≤ pStar.fst.val)
-  have h2 := hpref_delta (Nat.le_of_lt hr)
-  rw [h1, h2]
-  unfold exchWalkCost
-  have h0_1 : wVert (walkPrefix pStar (r + 1) (by omega)) 0 = wVert pStar 0 :=
-    wVert_walkPrefix pStar (by omega) (Nat.zero_le _)
-  have h0_2 : wVert (walkPrefix pStar r (Nat.le_of_lt hr)) 0 = wVert pStar 0 :=
-    wVert_walkPrefix pStar (Nat.le_of_lt hr) (Nat.zero_le _)
-  have hs1 : (∑ i ∈ Finset.range (walkPrefix pStar (r + 1) (by omega)).fst.val,
-      exchArcCost I w₁ w₂ (wVert (walkPrefix pStar (r + 1) (by omega)) i)
-        (wVert (walkPrefix pStar (r + 1) (by omega)) (i + 1))) =
-      (∑ i ∈ Finset.range r,
-        exchArcCost I w₁ w₂ (wVert pStar i) (wVert pStar (i + 1))) +
-      exchArcCost I w₁ w₂ (wVert pStar r) (wVert pStar (r + 1)) := by
-    change (∑ i ∈ Finset.range (r + 1), _) = _
-    rw [Finset.sum_range_succ, wVert_walkPrefix pStar (by omega) (Nat.le_succ r),
-      wVert_walkPrefix pStar (by omega) (le_refl _)]
-    congr 1
-    refine Finset.sum_congr rfl fun i hi => ?_
-    have hir : i < r := Finset.mem_range.mp hi
-    rw [wVert_walkPrefix pStar (by omega) (by omega),
-      wVert_walkPrefix pStar (by omega) (by omega)]
-  have hs2 : (∑ i ∈ Finset.range (walkPrefix pStar r (Nat.le_of_lt hr)).fst.val,
-      exchArcCost I w₁ w₂ (wVert (walkPrefix pStar r (Nat.le_of_lt hr)) i)
-        (wVert (walkPrefix pStar r (Nat.le_of_lt hr)) (i + 1))) =
-      ∑ i ∈ Finset.range r,
-        exchArcCost I w₁ w₂ (wVert pStar i) (wVert pStar (i + 1)) := by
-    refine Finset.sum_congr rfl fun i hi => ?_
-    have hir : i < r := Finset.mem_range.mp hi
-    rw [wVert_walkPrefix pStar (Nat.le_of_lt hr) (Nat.le_of_lt hir),
-      wVert_walkPrefix pStar (Nat.le_of_lt hr) (by omega)]
-  rw [h0_1, h0_2, hs1, hs2]
-  ring
-
 /-- Every optimal-swap-compatible `k`-element independent set has all weights `≥ m` where `m` is
-the maximum weight on `X = {y ∉ I | M.Indep (insert y I)}`. -/
+the maximum weight on `extSet M I`. -/
 private theorem sup_ext_le_mem_of_isCardWeightOpt {E : Type u} [Fintype E] [DecidableEq E]
     {M : FinRankMatroid E} {w : E → ℤ} {k : ℕ} {I : Finset E}
-    (hOpt : M.IsCardWeightOpt w k I)
-    (hX_ne : ((Finset.univ \ I).filter fun y => M.Indep (insert y I)).Nonempty)
-    {x : E} (hx : x ∈ I) :
-    ((Finset.univ \ I).filter fun y => M.Indep (insert y I)).sup' hX_ne w ≤ w x :=
+    (hOpt : M.IsCardWeightOpt w k I) (hX_ne : (extSet M I).Nonempty) {x : E} (hx : x ∈ I) :
+    (extSet M I).sup' hX_ne w ≤ w x :=
   Finset.sup'_le hX_ne w fun z hz => by
-    rcases Finset.mem_filter.mp hz with ⟨hzs, hz_ind⟩
-    exact isCardWeightOpt_swap_le hOpt hx (Finset.mem_sdiff.mp hzs).right
+    rcases mem_extSet.mp hz with ⟨hzI, hz_ind⟩
+    exact isCardWeightOpt_swap_le hOpt hx hzI
       (indep_subset hz_ind (Finset.insert_subset_insert z (Finset.erase_subset x I)))
 
 /-- Along a minimum-cost, minimum-length augmenting walk `pStar`, no non-initial even vertex
@@ -1400,120 +1319,58 @@ private theorem sup_ext_le_mem_of_isCardWeightOpt {E : Type u} [Fintype E] [Deci
 private theorem frank_minAugWalk_no_intermediate_X₁ {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {w₁ w₂ : E → ℤ} {k : ℕ} {I : Finset E}
     (hOpt₁ : M₁.IsCardWeightOpt w₁ k I) (hOpt₂ : M₂.IsCardWeightOpt w₂ k I)
-    (hX₁_ne : ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).Nonempty)
-    {m₂ : ℤ} {pStar : WalkCode E}
-    (hpStar_val : isSimpleExchWalk M₁ M₂ I
-      ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) pStar)
-    (hpStar_X₂ : walkEnd pStar ∈ (Finset.univ \ I).filter fun y => M₂.Indep (insert y I))
-    (hMin : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) pStar +
-        (m₂ - w₂ (walkEnd pStar)) ≤
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) q +
-        (m₂ - w₂ (walkEnd q)))
-    (hMinLen : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) q +
-        (m₂ - w₂ (walkEnd q)) =
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) pStar +
-        (m₂ - w₂ (walkEnd pStar)) →
-      pStar.fst.val ≤ q.fst.val)
+    (hX₁_ne : (extSet M₁ I).Nonempty) {m₂ : ℤ} {pStar : WalkCode E}
+    (hMinWalk : IsMinAugWalk M₁ M₂ I w₁ w₂ ((extSet M₁ I).sup' hX₁_ne w₁) m₂ pStar)
     {idx : ℕ} (hidx_le : idx + 1 ≤ pStar.fst.val)
     (hxI : wVert pStar idx ∈ I) (hy_notI : wVert pStar (idx + 1) ∉ I) :
     ¬ M₁.Indep (insert (wVert pStar (idx + 1)) I) := by
-  let X₁ : Finset E := (Finset.univ \ I).filter fun y => M₁.Indep (insert y I)
-  let m₁ : ℤ := X₁.sup' hX₁_ne w₁
+  let m₁ : ℤ := (extSet M₁ I).sup' hX₁_ne w₁
   intro hind
   let a0 : ℕ := idx + 1
   let sLen : ℕ := pStar.fst.val - a0
   let q : WalkCode E := ⟨⟨sLen, by omega⟩, fun r => wVert pStar (a0 + r.val)⟩
   have hwq : ∀ {r : ℕ}, r ≤ sLen → wVert q r = wVert pStar (a0 + r) := fun hr => wVert_lt q hr
-  have hya_X₁ : wVert pStar a0 ∈ X₁ :=
-    Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hy_notI⟩, hind⟩
-  have hq_valid : isSimpleExchWalk M₁ M₂ I X₁ q := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro u v huv
-      have hu : u.val < sLen + 1 := u.isLt
-      have hv : v.val < sLen + 1 := v.isLt
-      have hidx := isSimpleExchWalk_inj hpStar_val
-        (a := a0 + u.val) (b := a0 + v.val) (by omega) (by omega) huv
-      exact Fin.ext (by omega)
-    · rw [hwq (Nat.zero_le _), Nat.add_zero]
-      exact hya_X₁
-    · intro r hr
-      have hr_lt : r < sLen := Finset.mem_range.mp hr
-      rw [hwq (Nat.le_of_lt hr_lt), hwq (by omega)]
-      have hadd : a0 + (r + 1) = a0 + r + 1 := by omega
-      rw [hadd]
-      exact hpStar_val.right.right (a0 + r) (Finset.mem_range.mpr (by omega))
+  have hq_valid : isSimpleExchWalk M₁ M₂ I (extSet M₁ I) q :=
+    ⟨fun u v huv => by
+        have hu : u.val < sLen + 1 := u.isLt
+        have hv : v.val < sLen + 1 := v.isLt
+        have := isSimpleExchWalk_inj hMinWalk.valid (a := a0 + u.val) (b := a0 + v.val)
+          (by omega) (by omega) huv
+        exact Fin.ext (by omega),
+      by rw [hwq (Nat.zero_le _), Nat.add_zero]; exact mem_extSet.mpr ⟨hy_notI, hind⟩,
+      fun r hr => by
+        have hr_lt : r < sLen := Finset.mem_range.mp hr
+        rw [hwq (Nat.le_of_lt hr_lt), hwq (by omega), show a0 + (r + 1) = a0 + r + 1 by omega]
+        exact hMinWalk.valid.right.right (a0 + r) (Finset.mem_range.mpr (by omega))⟩
   have hq_end : walkEnd q = walkEnd pStar := by
     change wVert q sLen = wVert pStar pStar.fst.val
-    rw [hwq (le_refl _)]
-    have heq_end : a0 + sLen = pStar.fst.val := by omega
-    rw [heq_end]
-  obtain ⟨_, _, hp_split, _⟩ := walkPrefix_valid_and_cost hOpt₁ hOpt₂ hpStar_val hidx_le
+    rw [hwq (le_refl _), show a0 + sLen = pStar.fst.val by omega]
+  obtain ⟨_, _, hp_split, _⟩ :=
+    walkPrefix_valid_and_cost (m₁ := m₁) hOpt₁ hOpt₂ hMinWalk.valid hidx_le
   have hpref_ge : m₁ - w₁ (wVert pStar a0) ≤
       exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar a0 hidx_le) := by
+    have hpre_nn := exchWalkCost_nonneg hOpt₁ hOpt₂ hX₁_ne
+      (walkPrefix_valid_and_cost (m₁ := m₁) hOpt₁ hOpt₂ hMinWalk.valid (j := idx) (by omega)).1
+    have hstep := exchWalkCost_walkPrefix_succ I w₁ w₂ m₁ pStar (r := idx) hidx_le
+    rw [exchArcCost_of_mem hxI] at hstep
     have hxi_m₁ : m₁ ≤ w₁ (wVert pStar idx) := sup_ext_le_mem_of_isCardWeightOpt hOpt₁ hX₁_ne hxI
-    unfold exchWalkCost
-    have h0_eq : wVert (walkPrefix pStar a0 hidx_le) 0 = wVert pStar 0 :=
-      wVert_walkPrefix pStar hidx_le (Nat.zero_le _)
-    have h0_nn : 0 ≤ m₁ - w₁ (wVert pStar 0) := by
-      have := Finset.le_sup' w₁ hpStar_val.right.left
-      linarith
-    let fPre (r : ℕ) : ℤ :=
-      exchArcCost I w₁ w₂ (wVert (walkPrefix pStar a0 hidx_le) r)
-        (wVert (walkPrefix pStar a0 hidx_le) (r + 1))
-    have hfPre_nn : ∀ r ∈ Finset.range (walkPrefix pStar a0 hidx_le).fst.val, 0 ≤ fPre r := by
-      intro r hr
-      have hrl : r < a0 := Finset.mem_range.mp hr
-      dsimp only [fPre]
-      rw [wVert_walkPrefix pStar hidx_le (Nat.le_of_lt hrl),
-        wVert_walkPrefix pStar hidx_le (by omega)]
-      exact exchArcCost_nonneg hOpt₁ hOpt₂
-        (hpStar_val.right.right r (Finset.mem_range.mpr (by omega)))
-    have hlast_mem : idx ∈ Finset.range (walkPrefix pStar a0 hidx_le).fst.val :=
-      Finset.mem_range.mpr (by change idx < a0; omega)
-    have hterm_le : fPre idx ≤ ∑ r ∈ Finset.range (walkPrefix pStar a0 hidx_le).fst.val, fPre r :=
-      Finset.single_le_sum hfPre_nn hlast_mem
-    dsimp only [fPre] at hterm_le
-    rw [wVert_walkPrefix pStar hidx_le (by omega),
-      wVert_walkPrefix pStar hidx_le (le_refl a0)] at hterm_le
-    have harc_eq : exchArcCost I w₁ w₂ (wVert pStar idx) (wVert pStar a0) =
-        w₁ (wVert pStar idx) - w₁ (wVert pStar a0) := by
-      simp only [exchArcCost, hxI, ↓reduceIte]
-    rw [h0_eq]
     linarith
-  have hq_cost_eq : exchWalkCost I w₁ w₂ m₁ q =
-      (m₁ - w₁ (wVert pStar a0)) +
+  have hq_cost_eq : exchWalkCost I w₁ w₂ m₁ q = (m₁ - w₁ (wVert pStar a0)) +
       ∑ t ∈ Finset.range sLen,
         exchArcCost I w₁ w₂ (wVert pStar (a0 + t)) (wVert pStar (a0 + t + 1)) := by
     unfold exchWalkCost
-    have hq0 : wVert q 0 = wVert pStar a0 := by rw [hwq (Nat.zero_le _), Nat.add_zero]
-    rw [hq0]
+    rw [hwq (Nat.zero_le _), Nat.add_zero]
     congr 1
     refine Finset.sum_congr rfl fun r hr => ?_
     have hr_lt : r < sLen := Finset.mem_range.mp hr
-    rw [hwq (Nat.le_of_lt hr_lt), hwq (by omega)]
-    have hadd : a0 + (r + 1) = a0 + r + 1 := by omega
-    rw [hadd]
-  have hq_X₂ : walkEnd q ∈ (Finset.univ \ I).filter fun y => M₂.Indep (insert y I) :=
-    hq_end.symm ▸ hpStar_X₂
-  have hD_le_q := hMin q hq_valid hq_X₂
-  have hq_aug_le : exchWalkCost I w₁ w₂ m₁ q + (m₂ - w₂ (walkEnd q)) ≤
-      exchWalkCost I w₁ w₂ m₁ pStar + (m₂ - w₂ (walkEnd pStar)) := by
+    rw [hwq (Nat.le_of_lt hr_lt), hwq (by omega), show a0 + (r + 1) = a0 + r + 1 by omega]
+  have hq_X₂ : walkEnd q ∈ extSet M₂ I := hq_end.symm ▸ hMinWalk.end_mem
+  have hq_aug_le : augWalkCost I w₁ w₂ m₁ m₂ q ≤ augWalkCost I w₁ w₂ m₁ m₂ pStar := by
+    unfold augWalkCost
     rw [hq_end, hq_cost_eq]
-    change exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar a0 hidx_le) +
-      ∑ t ∈ Finset.range sLen,
-        exchArcCost I w₁ w₂ (wVert pStar (a0 + t)) (wVert pStar (a0 + t + 1)) = _ at hp_split
     linarith
-  have hlen_ge := hMinLen q hq_valid hq_X₂ (le_antisymm hq_aug_le hD_le_q)
+  have hlen_ge := hMinWalk.min_len q hq_valid hq_X₂
+    (le_antisymm hq_aug_le (hMinWalk.min_cost q hq_valid hq_X₂))
   change pStar.fst.val ≤ sLen at hlen_ge
   omega
 
@@ -1522,66 +1379,38 @@ private theorem frank_minAugWalk_no_intermediate_X₁ {E : Type u} [Fintype E] [
 private theorem frank_minAugWalk_no_intermediate_X₂ {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {w₁ w₂ : E → ℤ} {k : ℕ} {I : Finset E}
     (hOpt₁ : M₁.IsCardWeightOpt w₁ k I) (hOpt₂ : M₂.IsCardWeightOpt w₂ k I)
-    (hX₂_ne : ((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).Nonempty)
-    {m₁ : ℤ} {pStar : WalkCode E}
-    (hpStar_val : isSimpleExchWalk M₁ M₂ I
-      ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) pStar)
-    (hpStar_X₂ : walkEnd pStar ∈ (Finset.univ \ I).filter fun y => M₂.Indep (insert y I))
-    (hMin : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂ m₁ pStar +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd pStar)) ≤
-      exchWalkCost I w₁ w₂ m₁ q +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd q)))
-    (hMinLen : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂ m₁ q +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd q)) =
-      exchWalkCost I w₁ w₂ m₁ pStar +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd pStar)) →
-      pStar.fst.val ≤ q.fst.val)
+    (hX₂_ne : (extSet M₂ I).Nonempty) {m₁ : ℤ} {pStar : WalkCode E}
+    (hMinWalk : IsMinAugWalk M₁ M₂ I w₁ w₂ m₁ ((extSet M₂ I).sup' hX₂_ne w₂) pStar)
     {j0 : ℕ} (hj0_lt : j0 < pStar.fst.val)
     (hy_notI : wVert pStar j0 ∉ I) (hxI : wVert pStar (j0 + 1) ∈ I) :
     ¬ M₂.Indep (insert (wVert pStar j0) I) := by
-  let X₂ : Finset E := (Finset.univ \ I).filter fun y => M₂.Indep (insert y I)
-  let m₂ : ℤ := X₂.sup' hX₂_ne w₂
+  let m₂ : ℤ := (extSet M₂ I).sup' hX₂_ne w₂
   intro hind
   have hj0_le : j0 ≤ pStar.fst.val := Nat.le_of_lt hj0_lt
-  obtain ⟨hq_valid, hq_end, hq_split, _⟩ := walkPrefix_valid_and_cost hOpt₁ hOpt₂ hpStar_val hj0_le
-  have hyj_X₂ : wVert pStar j0 ∈ X₂ :=
-    Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hy_notI⟩, hind⟩
-  have h0_mem : 0 ∈ Finset.range (pStar.fst.val - j0) := Finset.mem_range.mpr (by omega)
-  have hfirst_le :
-      exchArcCost I w₁ w₂ (wVert pStar (j0 + 0)) (wVert pStar (j0 + 0 + 1)) ≤
+  obtain ⟨hq_valid, hq_end, hq_split, _⟩ :=
+    walkPrefix_valid_and_cost (m₁ := m₁) hOpt₁ hOpt₂ hMinWalk.valid hj0_le
+  have hfirst_le : exchArcCost I w₁ w₂ (wVert pStar j0) (wVert pStar (j0 + 1)) ≤
       ∑ s ∈ Finset.range (pStar.fst.val - j0),
-        exchArcCost I w₁ w₂ (wVert pStar (j0 + s)) (wVert pStar (j0 + s + 1)) :=
-    Finset.single_le_sum
-      (fun s hs => by
-        have hsl : j0 + s < pStar.fst.val := by have := Finset.mem_range.mp hs; omega
-        exact exchArcCost_nonneg hOpt₁ hOpt₂
-          (hpStar_val.right.right (j0 + s) (Finset.mem_range.mpr hsl)))
-      h0_mem
-  rw [Nat.add_zero] at hfirst_le
-  have hfirst_eq : exchArcCost I w₁ w₂ (wVert pStar j0) (wVert pStar (j0 + 1)) =
-      w₂ (wVert pStar (j0 + 1)) - w₂ (wVert pStar j0) := by
-    simp only [exchArcCost, hy_notI, ↓reduceIte]
-  have hxi_m₂ : m₂ ≤ w₂ (wVert pStar (j0 + 1)) := sup_ext_le_mem_of_isCardWeightOpt hOpt₂ hX₂_ne hxI
-  have hend_m₂ : w₂ (walkEnd pStar) ≤ m₂ := Finset.le_sup' w₂ hpStar_X₂
-  have hq_X₂ : walkEnd (walkPrefix pStar j0 hj0_le) ∈ X₂ := hq_end.symm ▸ hyj_X₂
-  have hq_aug_le : exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j0 hj0_le) +
-        (m₂ - w₂ (walkEnd (walkPrefix pStar j0 hj0_le))) ≤
-      exchWalkCost I w₁ w₂ m₁ pStar + (m₂ - w₂ (walkEnd pStar)) := by
+        exchArcCost I w₁ w₂ (wVert pStar (j0 + s)) (wVert pStar (j0 + s + 1)) := by
+    simpa only [Nat.add_zero] using Finset.single_le_sum
+      (f := fun s => exchArcCost I w₁ w₂ (wVert pStar (j0 + s)) (wVert pStar (j0 + s + 1)))
+      (fun s hs => exchArcCost_nonneg hOpt₁ hOpt₂
+        (hMinWalk.valid.right.right (j0 + s)
+          (Finset.mem_range.mpr (by have := Finset.mem_range.mp hs; omega))))
+      (Finset.mem_range.mpr (by omega : 0 < pStar.fst.val - j0))
+  rw [exchArcCost_of_notMem hy_notI] at hfirst_le
+  have hxi_m₂ : m₂ ≤ w₂ (wVert pStar (j0 + 1)) :=
+    sup_ext_le_mem_of_isCardWeightOpt hOpt₂ hX₂_ne hxI
+  have hend_m₂ : w₂ (walkEnd pStar) ≤ m₂ := Finset.le_sup' w₂ hMinWalk.end_mem
+  have hq_X₂ : walkEnd (walkPrefix pStar j0 hj0_le) ∈ extSet M₂ I :=
+    hq_end.symm ▸ mem_extSet.mpr ⟨hy_notI, hind⟩
+  have hq_aug_le : augWalkCost I w₁ w₂ m₁ m₂ (walkPrefix pStar j0 hj0_le) ≤
+      augWalkCost I w₁ w₂ m₁ m₂ pStar := by
+    unfold augWalkCost
     rw [hq_end]
     linarith
-  have hD_le_q := hMin (walkPrefix pStar j0 hj0_le) hq_valid hq_X₂
-  have hlen_ge := hMinLen (walkPrefix pStar j0 hj0_le) hq_valid hq_X₂
-    (le_antisymm hq_aug_le hD_le_q)
+  have hlen_ge := hMinWalk.min_len (walkPrefix pStar j0 hj0_le) hq_valid hq_X₂
+    (le_antisymm hq_aug_le (hMinWalk.min_cost _ hq_valid hq_X₂))
   change pStar.fst.val ≤ j0 at hlen_ge
   omega
 
@@ -1589,26 +1418,20 @@ private theorem frank_minAugWalk_no_intermediate_X₂ {E : Type u} [Fintype E] [
 indices). -/
 private theorem isSimpleExchWalk_parity {E : Type u} [Fintype E] [DecidableEq E]
     {M₁ M₂ : FinRankMatroid E} {I : Finset E} {pStar : WalkCode E}
-    (hpStar_val : isSimpleExchWalk M₁ M₂ I
-      ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) pStar) :
+    (hpStar_val : isSimpleExchWalk M₁ M₂ I (extSet M₁ I) pStar) :
     ∀ r : ℕ, r ≤ pStar.fst.val → (wVert pStar r ∈ I ↔ r % 2 = 1) := by
   intro r
   induction r with
   | zero =>
     intro _
-    have h0 := (Finset.mem_sdiff.mp (Finset.mem_filter.mp hpStar_val.right.left).left).right
-    simp only [h0, Nat.zero_mod, zero_ne_one]
+    simp only [(mem_extSet.mp hpStar_val.right.left).left, Nat.zero_mod, zero_ne_one]
   | succ r ihr =>
     intro hr
-    have harc := hpStar_val.right.right r (Finset.mem_range.mpr (by omega))
     have prev := ihr (by omega)
-    rcases harc with ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩
-    · have hr1 : r % 2 = 1 := prev.mp h1
-      simp only [h2, false_iff]
-      omega
-    · have hr0 : r % 2 ≠ 1 := fun h => h1 (prev.mpr h)
-      simp only [h2, true_iff]
-      omega
+    rcases hpStar_val.right.right r (Finset.mem_range.mpr (by omega)) with
+      ⟨h1, h2, _⟩ | ⟨h1, h2, _⟩
+    · have := prev.mp h1; simp only [h2, false_iff]; omega
+    · have : r % 2 ≠ 1 := fun h => h1 (prev.mpr h); simp only [h2, true_iff]; omega
 
 /-- Given dual potentials `delta` satisfying the swap and source/sink inequalities and matching
 prefix walk costs along a minimum-cost, minimum-length augmenting walk `pStar`, augmenting `I`
@@ -1617,154 +1440,89 @@ w₂ - delta)`. -/
 private theorem frank_augment_along_minWalk {E : Type u} [Fintype E] [DecidableEq E]
     (M₁ M₂ : FinRankMatroid E) {w₁ w₂ delta : E → ℤ} {k : ℕ} {I : Finset E}
     (hOpt₁ : M₁.IsCardWeightOpt w₁ k I) (hOpt₂ : M₂.IsCardWeightOpt w₂ k I)
-    (hX₁_ne : ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).Nonempty)
-    (hX₂_ne : ((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).Nonempty)
+    (hX₁_ne : (extSet M₁ I).Nonempty) (hX₂_ne : (extSet M₂ I).Nonempty)
     {pStar : WalkCode E}
-    (hpStar_val : isSimpleExchWalk M₁ M₂ I
-      ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) pStar)
-    (hpStar_X₂ : walkEnd pStar ∈ (Finset.univ \ I).filter fun y => M₂.Indep (insert y I))
-    (hMin : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) pStar +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd pStar)) ≤
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) q +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd q)))
-    (hMinLen : ∀ q : WalkCode E,
-      isSimpleExchWalk M₁ M₂ I ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) q →
-      walkEnd q ∈ (Finset.univ \ I).filter (fun y => M₂.Indep (insert y I)) →
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) q +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd q)) =
-      exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)).sup' hX₁_ne w₁) pStar +
-        (((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)).sup' hX₂_ne w₂ -
-          w₂ (walkEnd pStar)) →
-      pStar.fst.val ≤ q.fst.val)
+    (hMinWalk : IsMinAugWalk M₁ M₂ I w₁ w₂
+      ((extSet M₁ I).sup' hX₁_ne w₁) ((extSet M₂ I).sup' hX₂_ne w₂) pStar)
     (hw₁'_swap : ∀ x ∈ I, ∀ y ∉ I, M₁.Indep (insert y (I.erase x)) →
       w₁ y + delta y ≤ w₁ x + delta x)
     (hw₂'_swap : ∀ x ∈ I, ∀ y ∉ I, M₂.Indep (insert y (I.erase x)) →
       w₂ y - delta y ≤ w₂ x - delta x)
     (hw₁'_X₁ : ∀ y ∉ I, M₁.Indep (insert y I) →
-      w₁ y + delta y ≤ ((Finset.univ \ I).filter fun z => M₁.Indep (insert z I)).sup' hX₁_ne w₁)
+      w₁ y + delta y ≤ (extSet M₁ I).sup' hX₁_ne w₁)
     (hw₂'_X₂ : ∀ y ∉ I, M₂.Indep (insert y I) →
-      w₂ y - delta y ≤
-        ((Finset.univ \ I).filter fun z => M₂.Indep (insert z I)).sup' hX₂_ne w₂ -
-          (exchWalkCost I w₁ w₂
-            (((Finset.univ \ I).filter fun z => M₁.Indep (insert z I)).sup' hX₁_ne w₁) pStar +
-          (((Finset.univ \ I).filter fun z => M₂.Indep (insert z I)).sup' hX₂_ne w₂ -
-            w₂ (walkEnd pStar))))
+      w₂ y - delta y ≤ (extSet M₂ I).sup' hX₂_ne w₂ -
+        augWalkCost I w₁ w₂ ((extSet M₁ I).sup' hX₁_ne w₁) ((extSet M₂ I).sup' hX₂_ne w₂) pStar)
     (hpref_delta : ∀ {j : ℕ} (hj : j ≤ pStar.fst.val),
       delta (wVert pStar j) =
-        exchWalkCost I w₁ w₂
-          (((Finset.univ \ I).filter fun z => M₁.Indep (insert z I)).sup' hX₁_ne w₁)
-          (walkPrefix pStar j hj)) :
+        exchWalkCost I w₁ w₂ ((extSet M₁ I).sup' hX₁_ne w₁) (walkPrefix pStar j hj)) :
     ∃ I' : Finset E,
       M₁.IsCardWeightOpt (fun v => w₁ v + delta v) (k + 1) I' ∧
       M₂.IsCardWeightOpt (fun v => w₂ v - delta v) (k + 1) I' := by
-  let X₁ : Finset E := (Finset.univ \ I).filter fun y => M₁.Indep (insert y I)
-  let X₂ : Finset E := (Finset.univ \ I).filter fun y => M₂.Indep (insert y I)
-  let m₁ : ℤ := X₁.sup' hX₁_ne w₁
-  let m₂ : ℤ := X₂.sup' hX₂_ne w₂
-  let D : ℤ := exchWalkCost I w₁ w₂ m₁ pStar + (m₂ - w₂ (walkEnd pStar))
+  let m₁ : ℤ := (extSet M₁ I).sup' hX₁_ne w₁
+  let m₂ : ℤ := (extSet M₂ I).sup' hX₂_ne w₂
+  let D : ℤ := augWalkCost I w₁ w₂ m₁ m₂ pStar
   let w₁' (v : E) : ℤ := w₁ v + delta v
   let w₂' (v : E) : ℤ := w₂ v - delta v
   have hpref_step : ∀ {r : ℕ} (hr : r < pStar.fst.val),
       delta (wVert pStar (r + 1)) - delta (wVert pStar r) =
-        exchArcCost I w₁ w₂ (wVert pStar r) (wVert pStar (r + 1)) :=
-    fun hr => frank_prefix_step_of_delta hpref_delta hr
-  have hparity := isSimpleExchWalk_parity hpStar_val
-  have hend_notI : walkEnd pStar ∉ I :=
-    (Finset.mem_sdiff.mp (Finset.mem_filter.mp hpStar_X₂).left).right
+        exchArcCost I w₁ w₂ (wVert pStar r) (wVert pStar (r + 1)) := fun hr => by
+    rw [hpref_delta hr, hpref_delta (Nat.le_of_lt hr),
+      exchWalkCost_walkPrefix_succ I w₁ w₂ m₁ pStar hr]
+    ring
+  have hparity := isSimpleExchWalk_parity hMinWalk.valid
   have hlen_even : pStar.fst.val % 2 = 0 := by
     have hp := hparity pStar.fst.val (le_refl _)
-    have hne1 : pStar.fst.val % 2 ≠ 1 := fun h1 => hend_notI (hp.mpr h1)
+    have : pStar.fst.val % 2 ≠ 1 := fun h1 => (mem_extSet.mp hMinWalk.end_mem).1 (hp.mpr h1)
     omega
   let t : ℕ := pStar.fst.val / 2
-  have hlen_eq : pStar.fst.val = 2 * t := by
-    dsimp only [t]
-    omega
+  have hlen_eq : pStar.fst.val = 2 * t :=
+    (Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hlen_even)).symm
   let ySeq (i : Fin (t + 1)) : E := wVert pStar (2 * i.val)
   let xSeq (i : Fin t) : E := wVert pStar (2 * i.val + 1)
-  have hySeq_inj : Function.Injective ySeq := fun a b h => by
-    have ha := a.isLt
-    have hb := b.isLt
-    have hv := isSimpleExchWalk_inj hpStar_val (by omega) (by omega) h
-    exact Fin.ext (by omega)
-  have hxSeq_inj : Function.Injective xSeq := fun a b h => by
-    have ha := a.isLt
-    have hb := b.isLt
-    have hv := isSimpleExchWalk_inj hpStar_val (by omega) (by omega) h
-    exact Fin.ext (by omega)
-  have hySeq_notI : ∀ i : Fin (t + 1), ySeq i ∉ I := fun i hi => by
-    have hi_lt := i.isLt
-    have hp := (hparity (2 * i.val) (by omega)).mp hi
-    omega
-  have hxSeq_I : ∀ i : Fin t, xSeq i ∈ I := fun i => by
-    have hi_lt := i.isLt
-    exact (hparity (2 * i.val + 1) (by omega)).mpr (by omega)
-  have harc_M₂ : ∀ i : Fin t, M₂.Indep (insert (ySeq i.castSucc) (I.erase (xSeq i))) := fun i => by
-    have hi_lt := i.isLt
-    rcases hpStar_val.right.right (2 * i.val) (Finset.mem_range.mpr (by omega)) with
-      ⟨hIn, _, _⟩ | ⟨_, _, hind₂⟩
-    · exact absurd hIn (hySeq_notI i.castSucc)
-    · exact hind₂
-  have harc_M₁ : ∀ i : Fin t, M₁.Indep (insert (ySeq i.succ) (I.erase (xSeq i))) := fun i => by
-    have hi_lt := i.isLt
-    rcases hpStar_val.right.right (2 * i.val + 1) (Finset.mem_range.mpr (by omega)) with
-      ⟨_, _, hind₁⟩ | ⟨hNotIn, _, _⟩
-    · exact hind₁
-    · exact absurd (hxSeq_I i) hNotIn
+  have hlin_inj : ∀ {n c : ℕ}, (∀ i : Fin n, 2 * i.val + c ≤ pStar.fst.val) →
+      Function.Injective (fun i : Fin n => wVert pStar (2 * i.val + c)) := fun hle _ _ h =>
+    Fin.ext (Nat.mul_left_cancel two_pos
+      (Nat.add_right_cancel (isSimpleExchWalk_inj hMinWalk.valid (hle _) (hle _) h)))
+  have hySeq_inj : Function.Injective ySeq := hlin_inj (c := 0) fun i => by omega
+  have hxSeq_inj : Function.Injective xSeq := hlin_inj (c := 1) fun i => by omega
+  have hySeq_notI : ∀ i : Fin (t + 1), ySeq i ∉ I := fun i hi =>
+    absurd ((hparity (2 * i.val) (by omega)).mp hi) (by omega)
+  have hxSeq_I : ∀ i : Fin t, xSeq i ∈ I := fun i =>
+    (hparity (2 * i.val + 1) (by omega)).mpr (by omega)
+  have harc_M₂ : ∀ i : Fin t, M₂.Indep (insert (ySeq i.castSucc) (I.erase (xSeq i))) := fun i =>
+    (hMinWalk.valid.right.right (2 * i.val) (Finset.mem_range.mpr (by omega))).elim
+      (fun h => absurd h.1 (hySeq_notI i.castSucc)) (fun h => h.2.2)
+  have harc_M₁ : ∀ i : Fin t, M₁.Indep (insert (ySeq i.succ) (I.erase (xSeq i))) := fun i =>
+    (hMinWalk.valid.right.right (2 * i.val + 1) (Finset.mem_range.mpr (by omega))).elim
+      (fun h => h.2.2) (fun h => absurd (hxSeq_I i) h.1)
   have hw₁'_tight : ∀ i : Fin t, w₁' (xSeq i) = w₁' (ySeq i.succ) := fun i => by
-    have hi_lt := i.isLt
     have hs := hpref_step (r := 2 * i.val + 1) (by omega)
-    have h2 : 2 * i.val + 1 + 1 = 2 * i.succ.val := by
-      simp only [Fin.val_succ]
-      omega
-    rw [h2] at hs
-    have hxI := hxSeq_I i
-    change delta (ySeq i.succ) - delta (xSeq i) = exchArcCost I w₁ w₂ (xSeq i) (ySeq i.succ) at hs
-    simp only [exchArcCost, hxI, ↓reduceIte] at hs
-    dsimp only [w₁']
+    have h2i : 2 * i.val + 1 + 1 = 2 * i.succ.val := by
+      rw [Fin.val_succ]
+      ring
+    rw [h2i, exchArcCost_of_mem (hxSeq_I i)] at hs
+    dsimp only [w₁', xSeq, ySeq] at hs ⊢
     linarith
   have hw₂'_tight : ∀ i : Fin t, w₂' (xSeq i) = w₂' (ySeq i.castSucc) := fun i => by
-    have hi_lt := i.isLt
     have hs := hpref_step (r := 2 * i.val) (by omega)
-    have hyI := hySeq_notI i.castSucc
     change delta (xSeq i) - delta (ySeq i.castSucc) =
       exchArcCost I w₁ w₂ (ySeq i.castSucc) (xSeq i) at hs
-    simp only [exchArcCost, hyI, ↓reduceIte] at hs
-    dsimp only [w₂']
+    rw [exchArcCost_of_notMem (hySeq_notI i.castSucc)] at hs
+    dsimp only [w₂'] at ⊢
     linarith
+  have hyt : ySeq (Fin.last t) = walkEnd pStar := congrArg (wVert pStar) hlen_eq.symm
   have hw₁'_y0 : w₁' (ySeq 0) = m₁ := by
     have hd0 := hpref_delta (Nat.zero_le pStar.fst.val)
-    have hcost0 : exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar 0 (Nat.zero_le _)) =
-        m₁ - w₁ (wVert pStar 0) := by
-      unfold exchWalkCost
-      rw [wVert_walkPrefix pStar (Nat.zero_le _) (le_refl 0)]
-      change _ + ∑ i ∈ Finset.range 0, _ = _
-      rw [Finset.range_zero, Finset.sum_empty, add_zero]
-    rw [hcost0] at hd0
+    rw [exchWalkCost_walkPrefix_zero] at hd0
     change w₁ (wVert pStar 0) + delta (wVert pStar 0) = m₁
     linarith
   have hw₂'_yt : w₂' (ySeq (Fin.last t)) = m₂ - D := by
-    have hdlast := hpref_delta (le_refl pStar.fst.val)
-    obtain ⟨_, _, hsplit_full, _⟩ :=
-      walkPrefix_valid_and_cost hOpt₁ hOpt₂ hpStar_val (le_refl pStar.fst.val)
-    rw [Nat.sub_self, Finset.range_zero, Finset.sum_empty, add_zero] at hsplit_full
-    rw [hsplit_full] at hdlast
-    have hyt : ySeq (Fin.last t) = walkEnd pStar := by
-      change wVert pStar (2 * t) = wVert pStar pStar.fst.val
-      rw [hlen_eq]
+    have hdlast : delta (walkEnd pStar) = exchWalkCost I w₁ w₂ m₁ pStar :=
+      hpref_delta (le_refl pStar.fst.val)
     change w₂ (ySeq (Fin.last t)) - delta (ySeq (Fin.last t)) = m₂ - D
     rw [hyt]
-    change delta (walkEnd pStar) = exchWalkCost I w₁ w₂ m₁ pStar at hdlast
-    dsimp only [D]
+    dsimp only [D, augWalkCost]
     linarith
   have hno_zero_shortcut : ∀ {a b : ℕ}, a + 1 < b → b ≤ pStar.fst.val →
       exchArc M₁ M₂ I (wVert pStar a) (wVert pStar b) →
@@ -1772,118 +1530,76 @@ private theorem frank_augment_along_minWalk {E : Type u} [Fintype E] [DecidableE
         delta (wVert pStar b) := by
     intro a b hab hb_le harc_ab heq_ab
     obtain ⟨q, hq_valid, hq_end, hq_cost, hq_lt⟩ :=
-      exists_shortcut_simpleExchWalk hpStar_val hab hb_le harc_ab hpref_step heq_ab
-    have hlen_ge := hMinLen q hq_valid (hq_end.symm ▸ hpStar_X₂) (by rw [hq_end, hq_cost])
+      exists_shortcut_simpleExchWalk (m₁ := m₁) hMinWalk.valid hab hb_le harc_ab hpref_step heq_ab
+    have hlen_ge := hMinWalk.min_len q hq_valid (hq_end.symm ▸ hMinWalk.end_mem) (by
+      simp only [augWalkCost, hq_end]
+      exact congrArg (· + _) hq_cost)
     omega
-  have hy_not_X₁ : ∀ i : Fin t, ¬ M₁.Indep (insert (ySeq i.succ) I) := fun i =>
-    frank_minAugWalk_no_intermediate_X₁ hOpt₁ hOpt₂ hX₁_ne hpStar_val hpStar_X₂ hMin hMinLen
-      (idx := 2 * i.val + 1) (by omega) (hxSeq_I i) (hySeq_notI i.succ)
-  have hy_not_X₂ : ∀ i : Fin t, ¬ M₂.Indep (insert (ySeq i.castSucc) I) := fun i =>
-    frank_minAugWalk_no_intermediate_X₂ hOpt₁ hOpt₂ hX₂_ne hpStar_val hpStar_X₂ hMin hMinLen
-      (j0 := 2 * i.val) (by omega) (hySeq_notI i.castSucc) (hxSeq_I i)
-  obtain ⟨hJ₁_ind, hJ₁_card⟩ := krogdahl_weighted_sorted_exchange M₁ w₁' hOpt₁.left hw₁'_swap
-    xSeq (fun i => ySeq i.succ) (fun i => (i.val : ℤ))
-    (fun a b h => Fin.ext (by
-      dsimp only at h
-      omega))
-    (fun i => by omega)
-    hxSeq_inj (fun a b h => Fin.succ_inj.mp (hySeq_inj h))
-    hxSeq_I (fun i => hySeq_notI i.succ) harc_M₁ hw₁'_tight (by
-      intro i j hw_eq hij hind
-      have hi_lt := i.isLt
-      have hj_lt := j.isLt
-      have hyj : wVert pStar (2 * j.val + 2) = ySeq j.succ := rfl
-      have hzero : delta (wVert pStar (2 * i.val + 1)) +
-          exchArcCost I w₁ w₂ (wVert pStar (2 * i.val + 1)) (wVert pStar (2 * j.val + 2)) =
-          delta (wVert pStar (2 * j.val + 2)) := by
-        rw [hyj]
-        have hxI := hxSeq_I i
-        have h1 : exchArcCost I w₁ w₂ (xSeq i) (ySeq j.succ) = w₁ (xSeq i) - w₁ (ySeq j.succ) := by
-          simp only [exchArcCost, hxI, ↓reduceIte]
-        have h2 := hw_eq.trans (hw₁'_tight j)
-        dsimp only [w₁'] at h2
-        change delta (xSeq i) + exchArcCost I w₁ w₂ (xSeq i) (ySeq j.succ) = delta (ySeq j.succ)
-        linarith
-      exact hno_zero_shortcut (a := 2 * i.val + 1) (b := 2 * j.val + 2) (by omega) (by omega)
-        (by
-          rw [hyj]
-          exact Or.inl ⟨hxSeq_I i, hySeq_notI j.succ, hind⟩)
-        hzero)
-  obtain ⟨hJ₂_ind, hJ₂_card⟩ := krogdahl_weighted_sorted_exchange M₂ w₂' hOpt₂.left hw₂'_swap
-    xSeq (fun i => ySeq i.castSucc) (fun i => (t : ℤ) - (i.val : ℤ))
-    (fun a b h => Fin.ext (by
-      dsimp only at h
-      omega))
-    (fun i => by omega)
-    hxSeq_inj (fun a b h => Fin.castSucc_inj.mp (hySeq_inj h))
-    hxSeq_I (fun i => hySeq_notI i.castSucc) harc_M₂ hw₂'_tight (by
-      intro i j hw_eq hij hind
-      have hi_lt := i.isLt
-      have hj_lt := j.isLt
-      have hzero : delta (wVert pStar (2 * j.val)) +
-          exchArcCost I w₁ w₂ (wVert pStar (2 * j.val)) (wVert pStar (2 * i.val + 1)) =
-          delta (wVert pStar (2 * i.val + 1)) := by
-        have hyI := hySeq_notI j.castSucc
-        have h1 : exchArcCost I w₁ w₂ (ySeq j.castSucc) (xSeq i) =
-            w₂ (xSeq i) - w₂ (ySeq j.castSucc) := by
-          simp only [exchArcCost, hyI, ↓reduceIte]
-        have h2 := hw_eq.trans (hw₂'_tight j)
-        dsimp only [w₂'] at h2
-        change delta (ySeq j.castSucc) +
-          exchArcCost I w₁ w₂ (ySeq j.castSucc) (xSeq i) = delta (xSeq i)
-        linarith
-      exact hno_zero_shortcut (a := 2 * j.val) (b := 2 * i.val + 1) (by omega) (by omega)
-        (Or.inr ⟨hySeq_notI j.castSucc, hxSeq_I i, hind⟩) hzero)
-  let I' := (I \ Finset.univ.image xSeq) ∪ Finset.univ.image ySeq
-  have hy0_ind₁ : M₁.Indep (insert (ySeq 0) I) :=
-    (Finset.mem_filter.mp (hpStar_val.right.left : ySeq 0 ∈ X₁)).right
-  have hyt_ind₂ : M₂.Indep (insert (ySeq (Fin.last t)) I) := by
-    have hyt : ySeq (Fin.last t) = walkEnd pStar := by
-      change wVert pStar (2 * t) = wVert pStar pStar.fst.val
-      rw [hlen_eq]
-    rw [hyt]
-    exact (Finset.mem_filter.mp hpStar_X₂).right
-  exact ⟨I',
-    isCardWeightOpt_succ_of_swap_partition M₁ w₁' m₁ hOpt₁.left hOpt₁.right.left hw₁'_swap hw₁'_X₁
-      hxSeq_inj hySeq_inj hxSeq_I hySeq_notI (Fin.succ_injective t) Fin.succ_ne_zero
-      (fun j => Fin.cases (Or.inl rfl) (fun i => Or.inr ⟨i, rfl⟩) j)
-      hJ₁_ind hJ₁_card hy_not_X₁ hy0_ind₁ hw₁'_tight hw₁'_y0,
-    isCardWeightOpt_succ_of_swap_partition M₂ w₂' (m₂ - D) hOpt₂.left hOpt₁.right.left hw₂'_swap
-      hw₂'_X₂ hxSeq_inj hySeq_inj hxSeq_I hySeq_notI (Fin.castSucc_injective t) Fin.castSucc_ne_last
-      (fun j => Fin.lastCases (Or.inl rfl) (fun i => Or.inr ⟨i, rfl⟩) j)
-      hJ₂_ind hJ₂_card hy_not_X₂ hyt_ind₂ hw₂'_tight hw₂'_yt⟩
+  refine ⟨(I \ Finset.univ.image xSeq) ∪ Finset.univ.image ySeq, ?_, ?_⟩
+  · exact isCardWeightOpt_succ_of_swap_partition M₁ w₁' m₁ hOpt₁.left hOpt₁.right.left
+      hw₁'_swap hw₁'_X₁ hxSeq_inj hySeq_inj hxSeq_I hySeq_notI
+      (i₀ := 0) (emb := Fin.succ) (fun i => (i.val : ℤ))
+      (fun _ _ h => Fin.ext (Int.ofNat.inj h)) (Fin.succ_injective t) Fin.succ_ne_zero
+      (fun j => Fin.cases (Or.inl rfl) (fun i => Or.inr ⟨i, rfl⟩) j) harc_M₁
+      (fun i j hw_eq hij hind =>
+        hno_zero_shortcut (a := 2 * i.val + 1) (b := 2 * j.val + 2)
+          (by omega) (by omega) (Or.inl ⟨hxSeq_I i, hySeq_notI j.succ, hind⟩)
+          (by
+            change delta (xSeq i) + exchArcCost I w₁ w₂ (xSeq i) (ySeq j.succ) = delta (ySeq j.succ)
+            rw [exchArcCost_of_mem (hxSeq_I i)]
+            have h2 := hw_eq.trans (hw₁'_tight j)
+            dsimp only [w₁'] at h2
+            linarith))
+      (fun i => frank_minAugWalk_no_intermediate_X₁ hOpt₁ hOpt₂ hX₁_ne hMinWalk
+        (idx := 2 * i.val + 1) (by omega) (hxSeq_I i) (hySeq_notI i.succ))
+      (mem_extSet.mp hMinWalk.valid.right.left).right hw₁'_tight hw₁'_y0
+  · exact isCardWeightOpt_succ_of_swap_partition M₂ w₂' (m₂ - D) hOpt₂.left hOpt₁.right.left
+      hw₂'_swap hw₂'_X₂ hxSeq_inj hySeq_inj hxSeq_I hySeq_notI
+      (i₀ := Fin.last t) (emb := Fin.castSucc) (fun i => -(i.val : ℤ))
+      (fun _ _ h => Fin.ext (Int.ofNat.inj (neg_inj.mp h))) (Fin.castSucc_injective t)
+      Fin.castSucc_ne_last (fun j => Fin.lastCases (Or.inl rfl) (fun i => Or.inr ⟨i, rfl⟩) j)
+      harc_M₂
+      (fun i j hw_eq hij hind =>
+        hno_zero_shortcut (a := 2 * j.val) (b := 2 * i.val + 1)
+          (by omega) (by omega) (Or.inr ⟨hySeq_notI j.castSucc, hxSeq_I i, hind⟩)
+          (by
+            change delta (ySeq j.castSucc) + exchArcCost I w₁ w₂ (ySeq j.castSucc) (xSeq i) =
+              delta (xSeq i)
+            rw [exchArcCost_of_notMem (hySeq_notI j.castSucc)]
+            have h2 := hw_eq.trans (hw₂'_tight j)
+            dsimp only [w₂'] at h2
+            linarith))
+      (fun i => frank_minAugWalk_no_intermediate_X₂ hOpt₁ hOpt₂ hX₂_ne hMinWalk
+        (j0 := 2 * i.val) (by omega) (hySeq_notI i.castSucc) (hxSeq_I i))
+      (hyt.symm ▸ (mem_extSet.mp hMinWalk.end_mem).right) hw₂'_tight hw₂'_yt
 
-/-- If a set `U` contains `X₁`, is closed under exchange arcs, and avoids `X₂`, then `Uᶜ` is an
-exact rank separator `I.card = M₁.rk Uᶜ + M₂.rk Uᶜᶜ`. -/
+/-- If a set `U` contains `extSet M₁ I`, is closed under exchange arcs, and avoids `extSet M₂ I`,
+then `Uᶜ` is an exact rank separator `I.card = M₁.rk Uᶜ + M₂.rk Uᶜᶜ`. -/
 private theorem frank_separator_of_closed_avoid_X₂ {E : Type u} [Fintype E] [DecidableEq E]
     (M₁ M₂ : FinRankMatroid E) {I U : Finset E} (hI₁ : M₁.Indep I) (hI₂ : M₂.Indep I)
-    (hX₁_sub_U : ((Finset.univ \ I).filter fun y => M₁.Indep (insert y I)) ⊆ U)
+    (hX₁_sub_U : extSet M₁ I ⊆ U)
     (hU_closed : ∀ {u v : E}, u ∈ U → exchArc M₁ M₂ I u v → v ∈ U)
-    (hUX₂_empty : U ∩ ((Finset.univ \ I).filter fun y => M₂.Indep (insert y I)) = ∅) :
+    (hUX₂_empty : U ∩ extSet M₂ I = ∅) :
     I.card = M₁.rk Uᶜ + M₂.rk Uᶜᶜ := by
-  have hM₁_Uc : M₁.rk Uᶜ = (I ∩ Uᶜ).card := by
-    refine rk_eq_card_inter_of_no_swap M₁ hI₁ ?_ ?_
-    · intro y hy hind
-      rw [Finset.mem_sdiff, Finset.mem_compl] at hy
-      exact hy.left (hX₁_sub_U
-        (Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ y, hy.right⟩, hind⟩))
-    · intro y hy x hx hind
-      rw [Finset.mem_sdiff, Finset.mem_compl] at hy hx
-      have hxU : x ∈ U := Decidable.byContradiction hx.right
-      exact hy.left (hU_closed hxU (Or.inl ⟨hx.left, hy.right, hind⟩))
-  have hM₂_U : M₂.rk U = (I ∩ U).card := by
-    refine rk_eq_card_inter_of_no_swap M₂ hI₂ ?_ ?_
-    · intro y hy hind
-      rw [Finset.mem_sdiff] at hy
-      have hyX₂ : y ∈ (Finset.univ \ I).filter fun z => M₂.Indep (insert z I) :=
-        Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ y, hy.right⟩, hind⟩
-      have hmem : y ∈ U ∩ ((Finset.univ \ I).filter fun z => M₂.Indep (insert z I)) :=
-        Finset.mem_inter.mpr ⟨hy.left, hyX₂⟩
-      rw [hUX₂_empty] at hmem
-      exact Finset.notMem_empty y hmem
-    · intro y hy x hx hind
-      rw [Finset.mem_sdiff] at hy hx
-      exact hx.right (hU_closed hy.left (Or.inr ⟨hy.right, hx.left, hind⟩))
+  have hM₁_Uc : M₁.rk Uᶜ = (I ∩ Uᶜ).card :=
+    rk_eq_card_inter_of_no_swap M₁ hI₁
+      (fun y hy hind => by
+        rw [Finset.mem_sdiff, Finset.mem_compl] at hy
+        exact hy.left (hX₁_sub_U (mem_extSet.mpr ⟨hy.right, hind⟩)))
+      (fun y hy x hx hind => by
+        rw [Finset.mem_sdiff, Finset.mem_compl] at hy hx
+        exact hy.left (hU_closed (Decidable.byContradiction hx.right)
+          (Or.inl ⟨hx.left, hy.right, hind⟩)))
+  have hM₂_U : M₂.rk U = (I ∩ U).card :=
+    rk_eq_card_inter_of_no_swap M₂ hI₂
+      (fun y hy hind => by
+        rw [Finset.mem_sdiff] at hy
+        have hmem : y ∈ U ∩ extSet M₂ I :=
+          Finset.mem_inter.mpr ⟨hy.left, mem_extSet.mpr ⟨hy.right, hind⟩⟩
+        rw [hUX₂_empty] at hmem; exact Finset.notMem_empty y hmem)
+      (fun y hy x hx hind => by
+        rw [Finset.mem_sdiff] at hy hx
+        exact hx.right (hU_closed hy.left (Or.inr ⟨hy.right, hx.left, hind⟩)))
   rw [compl_compl, hM₁_Uc, hM₂_U, ← Finset.sdiff_eq_inter_compl]
   exact (Finset.card_sdiff_add_card_inter I U).symm
 
@@ -1899,192 +1615,155 @@ private theorem frank_augment_or_separator {E : Type u} [Fintype E] [DecidableEq
         (∀ e : E, w₁' e + w₂' e = w₁ e + w₂ e) ∧
         M₁.IsCardWeightOpt w₁' (k + 1) I' ∧
         M₂.IsCardWeightOpt w₂' (k + 1) I' := by
-  have hI₁ : M₁.Indep I := hOpt₁.left
-  have hI₂ : M₂.Indep I := hOpt₂.left
-  let X₁ : Finset E := (Finset.univ \ I).filter fun y => M₁.Indep (insert y I)
-  let X₂ : Finset E := (Finset.univ \ I).filter fun y => M₂.Indep (insert y I)
-  by_cases hX₁_ne : X₁.Nonempty
-  · by_cases hX₂_ne : X₂.Nonempty
-    · let m₁ : ℤ := X₁.sup' hX₁_ne w₁
+  by_cases hX₁_ne : (extSet M₁ I).Nonempty
+  · by_cases hX₂_ne : (extSet M₂ I).Nonempty
+    · let X₁ := extSet M₁ I
+      let X₂ := extSet M₂ I
+      let m₁ : ℤ := X₁.sup' hX₁_ne w₁
       let m₂ : ℤ := X₂.sup' hX₂_ne w₂
       let walksTo (v : E) : Finset (WalkCode E) :=
         Finset.univ.filter fun p => isSimpleExchWalk M₁ M₂ I X₁ p ∧ walkEnd p = v
       let U : Finset E := Finset.univ.filter fun v => (walksTo v).Nonempty
-      have hX₁_sub_U : X₁ ⊆ U := by
-        intro y hy
-        obtain ⟨p₀, hp₀, hp₀_end, _⟩ :=
-          exists_zero_simpleExchWalk (M₁ := M₁) (M₂ := M₂) (I := I) (w₁ := w₁) (w₂ := w₂)
-            (m₁ := m₁) hy
-        exact Finset.mem_filter.mpr
-          ⟨Finset.mem_univ y, ⟨p₀, Finset.mem_filter.mpr ⟨Finset.mem_univ p₀, hp₀, hp₀_end⟩⟩⟩
-      have hU_closed : ∀ {u v : E}, u ∈ U → exchArc M₁ M₂ I u v → v ∈ U := by
-        intro u v hu harc
-        obtain ⟨p, hp⟩ := (Finset.mem_filter.mp hu).right
-        rcases (Finset.mem_filter.mp hp).right with ⟨hp_val, rfl⟩
-        obtain ⟨q, hq_val, hq_end, _⟩ := extend_simpleExchWalk (m₁ := m₁) hOpt₁ hOpt₂ hp_val harc
-        exact Finset.mem_filter.mpr
-          ⟨Finset.mem_univ v, ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ q, hq_val, hq_end⟩⟩⟩
+      have hmem_U : ∀ {p : WalkCode E}, isSimpleExchWalk M₁ M₂ I X₁ p → walkEnd p ∈ U :=
+        fun {p} hp => Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ p, hp, rfl⟩⟩⟩
+      have hX₁_sub_U : X₁ ⊆ U := fun _ hy => by
+        obtain ⟨_, hp₀, hp₀_end, _⟩ := exists_zero_simpleExchWalk
+          (M₁ := M₁) (M₂ := M₂) (I := I) (w₁ := w₁) (w₂ := w₂) (m₁ := m₁) hy
+        exact hp₀_end ▸ hmem_U hp₀
+      have hU_closed : ∀ {u v : E}, u ∈ U → exchArc M₁ M₂ I u v → v ∈ U := fun hu harc => by
+        obtain ⟨p, hp⟩ := (Finset.mem_filter.mp hu).2
+        rcases (Finset.mem_filter.mp hp).2 with ⟨hp_val, rfl⟩
+        obtain ⟨_, hq_val, hq_end, _⟩ := extend_simpleExchWalk (m₁ := m₁) hOpt₁ hOpt₂ hp_val harc
+        exact hq_end ▸ hmem_U hq_val
       by_cases hUX₂_ne : (U ∩ X₂).Nonempty
       · right
         let dU (v : E) (hv : v ∈ U) : ℤ :=
           (walksTo v).inf' (Finset.mem_filter.mp hv).right (exchWalkCost I w₁ w₂ m₁)
+        have hdU_le : ∀ {v : E} (hv : v ∈ U) {p : WalkCode E},
+            isSimpleExchWalk M₁ M₂ I X₁ p → walkEnd p = v →
+            dU v hv ≤ exchWalkCost I w₁ w₂ m₁ p := fun {v} _ {p} hp hend =>
+          Finset.inf'_le (exchWalkCost I w₁ w₂ m₁)
+            (show p ∈ walksTo v from Finset.mem_filter.mpr ⟨Finset.mem_univ p, hp, hend⟩)
+        have hdU_attained : ∀ {v : E} (hv : v ∈ U), ∃ p : WalkCode E,
+            isSimpleExchWalk M₁ M₂ I X₁ p ∧ walkEnd p = v ∧
+              exchWalkCost I w₁ w₂ m₁ p = dU v hv := fun {v} hv => by
+          obtain ⟨p, hp, hpeq⟩ := (walksTo v).exists_mem_eq_inf' (Finset.mem_filter.mp hv).2
+            (exchWalkCost I w₁ w₂ m₁)
+          exact ⟨p, (Finset.mem_filter.mp hp).2.1, (Finset.mem_filter.mp hp).2.2, hpeq.symm⟩
         let augWalks : Finset (WalkCode E) :=
           Finset.univ.filter fun p => isSimpleExchWalk M₁ M₂ I X₁ p ∧ walkEnd p ∈ X₂
         have hAug_ne : augWalks.Nonempty := by
           obtain ⟨y, hy⟩ := hUX₂_ne
-          rw [Finset.mem_inter] at hy
-          obtain ⟨p, hp⟩ := (Finset.mem_filter.mp hy.left).right
-          rcases (Finset.mem_filter.mp hp).right with ⟨hpv, rfl⟩
-          exact ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ p, hpv, hy.right⟩⟩
-        let augCost (p : WalkCode E) : ℤ :=
-          exchWalkCost I w₁ w₂ m₁ p + (m₂ - w₂ (walkEnd p))
-        obtain ⟨pMin, hpMin_mem, hpMin_le⟩ := augWalks.exists_min_image augCost hAug_ne
-        let D : ℤ := augCost pMin
-        let minAugWalks := augWalks.filter fun p => augCost p = D
-        obtain ⟨pStar, hpStar_mem, hpStar_len⟩ := minAugWalks.exists_min_image
-          (fun p => p.fst.val) ⟨pMin, Finset.mem_filter.mpr ⟨hpMin_mem, rfl⟩⟩
-        have hpStar_aug : pStar ∈ augWalks := (Finset.mem_filter.mp hpStar_mem).left
-        have hpStar_D : augCost pStar = D := (Finset.mem_filter.mp hpStar_mem).right
-        rcases (Finset.mem_filter.mp hpStar_aug).right with ⟨hpStar_val, hpStar_X₂⟩
+          obtain ⟨p, hpv, hpend, _⟩ := hdU_attained (Finset.mem_inter.mp hy).1
+          exact ⟨p, Finset.mem_filter.mpr
+            ⟨Finset.mem_univ p, hpv, hpend.symm ▸ (Finset.mem_inter.mp hy).2⟩⟩
+        obtain ⟨pStar, hpStar_mem, hpStar_min⟩ := augWalks.exists_min_image
+          (fun p => toLex (augWalkCost I w₁ w₂ m₁ m₂ p, p.fst.val)) hAug_ne
+        have hMinWalk : IsMinAugWalk M₁ M₂ I w₁ w₂ m₁ m₂ pStar :=
+          ⟨(Finset.mem_filter.mp hpStar_mem).2.1, (Finset.mem_filter.mp hpStar_mem).2.2,
+            fun q hqv hqX₂ => by
+              rcases Prod.Lex.toLex_le_toLex.mp
+                  (hpStar_min q (Finset.mem_filter.mpr ⟨Finset.mem_univ q, hqv, hqX₂⟩)) with
+                hlt | ⟨heq, _⟩ <;> omega,
+            fun q hqv hqX₂ hqeq => by
+              rcases Prod.Lex.toLex_le_toLex.mp
+                  (hpStar_min q (Finset.mem_filter.mpr ⟨Finset.mem_univ q, hqv, hqX₂⟩)) with
+                hlt | ⟨_, hle⟩ <;> omega⟩
+        let D : ℤ := augWalkCost I w₁ w₂ m₁ m₂ pStar
         have hdU_tri : ∀ {u v : E} (hu : u ∈ U) (harc : exchArc M₁ M₂ I u v),
             dU v (hU_closed hu harc) ≤ dU u hu + exchArcCost I w₁ w₂ u v := by
           intro u v hu harc
-          obtain ⟨p, hp_mem, hp_eq⟩ :=
-            (walksTo u).exists_mem_eq_inf' (Finset.mem_filter.mp hu).right (exchWalkCost I w₁ w₂ m₁)
-          rcases (Finset.mem_filter.mp hp_mem).right with ⟨hpv, hpend⟩
+          obtain ⟨p, hpv, hpend, hpeq⟩ := hdU_attained hu
           obtain ⟨q, hqv, hqend, hqcost⟩ :=
             extend_simpleExchWalk hOpt₁ hOpt₂ hpv (hpend.symm ▸ harc)
+          have hinf := hdU_le (hU_closed hu harc) hqv hqend
           rw [hpend] at hqcost
-          have hinf : dU v (hU_closed hu harc) ≤ exchWalkCost I w₁ w₂ m₁ q :=
-            Finset.inf'_le (exchWalkCost I w₁ w₂ m₁)
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ q, hqv, hqend⟩)
-          change (walksTo u).inf' _ _ = _ at hp_eq
           linarith
         let delta (v : E) : ℤ := if hv : v ∈ U then min (dU v hv) D else D
-        let w₁' (v : E) : ℤ := w₁ v + delta v
-        let w₂' (v : E) : ℤ := w₂ v - delta v
+        have hdelta_le_D : ∀ v : E, delta v ≤ D := fun v => by
+          unfold delta
+          split_ifs
+          · exact min_le_right _ _
+          · exact le_rfl
         have hdelta_tri : ∀ {u v : E}, exchArc M₁ M₂ I u v →
             delta v ≤ delta u + exchArcCost I w₁ w₂ u v := by
           intro u v harc
           have hnn := exchArcCost_nonneg hOpt₁ hOpt₂ harc
           by_cases hu : u ∈ U
-          · have hv : v ∈ U := hU_closed hu harc
+          · have hv := hU_closed hu harc
             simp only [delta, hu, hv, ↓reduceDIte]
-            have htri := hdU_tri hu harc
-            exact min_le_iff.mpr (by
-              rcases le_total (dU u hu) D with hle | hle
-              · rw [min_eq_left hle]; exact Or.inl (by linarith)
-              · rw [min_eq_right hle]; exact Or.inr (by linarith))
+            rcases min_choice (dU u hu) D with h | h <;> rw [h]
+            · exact (min_le_left _ _).trans (hdU_tri hu harc)
+            · exact (min_le_right _ _).trans (by linarith)
           · simp only [delta, hu, ↓reduceDIte]
-            by_cases hv : v ∈ U
-            · simp only [hv, ↓reduceDIte]
-              exact (min_le_right _ _).trans (by linarith)
-            · simp only [hv, ↓reduceDIte]
-              linarith
-        have hw₁'_swap : ∀ x ∈ I, ∀ y ∉ I, M₁.Indep (insert y (I.erase x)) → w₁' y ≤ w₁' x := by
-          intro x hx y hy hind
-          have htri := hdelta_tri (Or.inl ⟨hx, hy, hind⟩)
-          simp only [exchArcCost, hx, ↓reduceIte] at htri
-          dsimp only [w₁']; linarith
-        have hw₂'_swap : ∀ x ∈ I, ∀ y ∉ I, M₂.Indep (insert y (I.erase x)) → w₂' y ≤ w₂' x := by
-          intro x hx y hy hind
-          have htri := hdelta_tri (Or.inr ⟨hy, hx, hind⟩)
-          simp only [exchArcCost, hy, ↓reduceIte] at htri
-          dsimp only [w₂']; linarith
-        have hw₁'_X₁ : ∀ y ∉ I, M₁.Indep (insert y I) → w₁' y ≤ m₁ := by
-          intro y hy hind
-          have hyX₁ : y ∈ X₁ :=
-            Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ y, hy⟩, hind⟩
+            exact (hdelta_le_D v).trans (by linarith)
+        have hw₁'_swap : ∀ x ∈ I, ∀ y ∉ I, M₁.Indep (insert y (I.erase x)) →
+            w₁ y + delta y ≤ w₁ x + delta x := fun x hx y hy hind => by
+          have h := hdelta_tri (Or.inl ⟨hx, hy, hind⟩)
+          rw [exchArcCost_of_mem hx] at h
+          linarith
+        have hw₂'_swap : ∀ x ∈ I, ∀ y ∉ I, M₂.Indep (insert y (I.erase x)) →
+            w₂ y - delta y ≤ w₂ x - delta x := fun x hx y hy hind => by
+          have h := hdelta_tri (Or.inr ⟨hy, hx, hind⟩)
+          rw [exchArcCost_of_notMem hy] at h
+          linarith
+        have hw₁'_X₁ : ∀ y ∉ I, M₁.Indep (insert y I) → w₁ y + delta y ≤ m₁ := fun y hy hind => by
+          have hyX₁ : y ∈ X₁ := mem_extSet.mpr ⟨hy, hind⟩
           have hyU : y ∈ U := hX₁_sub_U hyX₁
-          obtain ⟨p₀, hp₀_val, hp₀_end, hp₀_cost⟩ :=
-            exists_zero_simpleExchWalk (M₁ := M₁) (M₂ := M₂) (I := I) (w₁ := w₁) (w₂ := w₂)
-              (m₁ := m₁) hyX₁
-          have hd_le : dU y hyU ≤ m₁ - w₁ y := hp₀_cost ▸ Finset.inf'_le (exchWalkCost I w₁ w₂ m₁)
-            (Finset.mem_filter.mpr ⟨Finset.mem_univ p₀, hp₀_val, hp₀_end⟩)
+          obtain ⟨p₀, hp₀_val, hp₀_end, hp₀_cost⟩ := exists_zero_simpleExchWalk
+            (M₁ := M₁) (M₂ := M₂) (I := I) (w₁ := w₁) (w₂ := w₂) (m₁ := m₁) hyX₁
+          have hd_le := hp₀_cost ▸ hdU_le hyU hp₀_val hp₀_end
           have hdel : delta y ≤ dU y hyU := by simp only [delta, hyU, ↓reduceDIte, min_le_left]
-          dsimp only [w₁']; linarith
-        have hw₂'_X₂ : ∀ y ∉ I, M₂.Indep (insert y I) → w₂' y ≤ m₂ - D := by
-          intro y hy hind
-          have hyX₂ : y ∈ X₂ :=
-            Finset.mem_filter.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_univ y, hy⟩, hind⟩
-          have hm₂_le : w₂ y ≤ m₂ := Finset.le_sup' w₂ hyX₂
-          by_cases hyU : y ∈ U
-          · obtain ⟨p, hp_mem, hp_eq⟩ :=
-              (walksTo y).exists_mem_eq_inf' (Finset.mem_filter.mp hyU).right
-                (exchWalkCost I w₁ w₂ m₁)
-            rcases (Finset.mem_filter.mp hp_mem).right with ⟨hpv, hpend⟩
-            have hD_le : D ≤ dU y hyU + (m₂ - w₂ y) := by
-              have h1 := hpMin_le p
-                (Finset.mem_filter.mpr ⟨Finset.mem_univ p, hpv, hpend.symm ▸ hyX₂⟩)
-              unfold augCost at h1
-              rw [hpend] at h1
-              change (walksTo y).inf' _ _ = _ at hp_eq
+          linarith
+        have hw₂'_X₂ : ∀ y ∉ I, M₂.Indep (insert y I) → w₂ y - delta y ≤ m₂ - D :=
+          fun y hy hind => by
+            have hyX₂ : y ∈ X₂ := mem_extSet.mpr ⟨hy, hind⟩
+            have hm₂_le : w₂ y ≤ m₂ := Finset.le_sup' w₂ hyX₂
+            by_cases hyU : y ∈ U
+            · obtain ⟨p, hpv, hpend, hpeq⟩ := hdU_attained hyU
+              have h1 : D ≤ exchWalkCost I w₁ w₂ m₁ p + (m₂ - w₂ y) := by
+                have := hMinWalk.min_cost p hpv (hpend.symm ▸ hyX₂)
+                unfold augWalkCost at this
+                rwa [hpend] at this
+              have hdel : D - (m₂ - w₂ y) ≤ delta y := by
+                simp only [delta, hyU, ↓reduceDIte]
+                exact le_min (by linarith) (by linarith)
               linarith
-            have hdel : D - (m₂ - w₂ y) ≤ delta y := by
-              simp only [delta, hyU, ↓reduceDIte]
-              exact le_min (by linarith) (by linarith)
-            dsimp only [w₂']; linarith
-          · simp only [w₂', delta, hyU, ↓reduceDIte]; linarith
+            · simp only [delta, hyU, ↓reduceDIte]
+              linarith
         have hpref_delta : ∀ {j : ℕ} (hj : j ≤ pStar.fst.val),
             delta (wVert pStar j) = exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj) := by
           intro j hj
-          obtain ⟨hpj_val, hpj_end, hpj_split, _⟩ :=
-            walkPrefix_valid_and_cost hOpt₁ hOpt₂ hpStar_val hj
-          have hpj_mem : walkPrefix pStar j hj ∈ walksTo (wVert pStar j) :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpj_val, hpj_end⟩
-          have hjU : wVert pStar j ∈ U :=
-            Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨walkPrefix pStar j hj, hpj_mem⟩⟩
-          have hd_upper : dU (wVert pStar j) hjU ≤
-              exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj) :=
-            Finset.inf'_le _ hpj_mem
-          obtain ⟨q₀, hq₀_mem, hq₀_eq⟩ :=
-            (walksTo (wVert pStar j)).exists_mem_eq_inf' (Finset.mem_filter.mp hjU).right
-              (exchWalkCost I w₁ w₂ m₁)
-          rcases (Finset.mem_filter.mp hq₀_mem).right with ⟨hq₀v, hq₀end⟩
-          obtain ⟨q', hq'v, hq'end, hq'cost⟩ :=
-            exchWalk_suffix_extend hOpt₁ hOpt₂ hpStar_val (pStar.fst.val - j) j
-              (Nat.add_sub_of_le hj) q₀ hq₀v hq₀end
-          have hD_le_q' : D ≤ augCost q' :=
-            hpMin_le q' (Finset.mem_filter.mpr ⟨Finset.mem_univ q', hq'v, hq'end.symm ▸ hpStar_X₂⟩)
-          unfold augCost at hD_le_q'
+          obtain ⟨hpj_val, hpj_end, hpj_split, hpj_le⟩ :=
+            walkPrefix_valid_and_cost hOpt₁ hOpt₂ hMinWalk.valid hj
+          have hjU : wVert pStar j ∈ U := hpj_end ▸ hmem_U hpj_val
+          have hd_upper := hdU_le hjU hpj_val hpj_end
+          obtain ⟨q₀, hq₀v, hq₀end, hq₀eq⟩ := hdU_attained hjU
+          obtain ⟨q', hq'v, hq'end, hq'cost⟩ := exchWalk_suffix_extend hOpt₁ hOpt₂ hMinWalk.valid
+            (pStar.fst.val - j) j (Nat.add_sub_of_le hj) q₀ hq₀v hq₀end
+          have hD_le_q' := hMinWalk.min_cost q' hq'v (hq'end.symm ▸ hMinWalk.end_mem)
+          unfold augWalkCost at hD_le_q'
           rw [hq'end] at hD_le_q'
-          have hD' : exchWalkCost I w₁ w₂ m₁ pStar + (m₂ - w₂ (walkEnd pStar)) = D := hpStar_D
           have hd_eq : dU (wVert pStar j) hjU =
-              exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj) := by
-            change (walksTo (wVert pStar j)).inf' _ _ = _ at hq₀_eq
-            linarith
+              exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj) := by linarith
           have hle_D : exchWalkCost I w₁ w₂ m₁ (walkPrefix pStar j hj) ≤ D := by
-            have h2 : w₂ (walkEnd pStar) ≤ m₂ := Finset.le_sup' w₂ hpStar_X₂
-            have hnn : 0 ≤ ∑ s ∈ Finset.range (pStar.fst.val - j),
-                exchArcCost I w₁ w₂ (wVert pStar (j + s)) (wVert pStar (j + s + 1)) :=
-              Finset.sum_nonneg fun s hs => by
-                have hlt : j + s < pStar.fst.val := by have := Finset.mem_range.mp hs; omega
-                exact exchArcCost_nonneg hOpt₁ hOpt₂
-                  (hpStar_val.right.right (j + s) (Finset.mem_range.mpr hlt))
+            have := Finset.le_sup' w₂ hMinWalk.end_mem
+            dsimp only [D, augWalkCost]
             linarith
           simp only [delta, hjU, ↓reduceDIte, hd_eq, min_eq_left hle_D]
         obtain ⟨I', hOpt₁', hOpt₂'⟩ := frank_augment_along_minWalk M₁ M₂ hOpt₁ hOpt₂ hX₁_ne hX₂_ne
-          hpStar_val hpStar_X₂
-          (fun q hqv hqX₂ => by
-            change augCost pStar ≤ augCost q
-            rw [hpStar_D]
-            exact hpMin_le q (Finset.mem_filter.mpr ⟨Finset.mem_univ q, hqv, hqX₂⟩))
-          (fun q hqv hqX₂ hqeq => hpStar_len q
-            (Finset.mem_filter.mpr
-              ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ q, hqv, hqX₂⟩, hqeq.trans hpStar_D⟩))
-          hw₁'_swap hw₂'_swap hw₁'_X₁ (by simpa only [← hpStar_D] using hw₂'_X₂) hpref_delta
-        exact ⟨I', w₁', w₂', fun e => by dsimp only [w₁', w₂']; ring, hOpt₁', hOpt₂'⟩
-      · -- U ∩ X₂ = ∅: V := Uᶜ is an exact separator!
-        exact Or.inl ⟨Uᶜ, frank_separator_of_closed_avoid_X₂ M₁ M₂ hI₁ hI₂ hX₁_sub_U hU_closed
-          (Finset.not_nonempty_iff_eq_empty.mp hUX₂_ne)⟩
-    · -- X₂ = ∅: V := ∅ (`Vᶜ = Finset.univ`) certifies I.card = M₁.rk ∅ + M₂.rk univ
-      left
-      refine ⟨∅, ?_⟩
-      rw [Finset.compl_empty, M₁.rk_empty, zero_add, rk_univ_eq_card_of_no_ext M₂ hI₂ hX₂_ne]
-  · -- X₁ = ∅: V := Finset.univ (`Vᶜ = ∅`) certifies I.card = M₁.rk univ + M₂.rk ∅
-    left
-    refine ⟨Finset.univ, ?_⟩
-    rw [Finset.compl_univ, M₂.rk_empty, add_zero, rk_univ_eq_card_of_no_ext M₁ hI₁ hX₁_ne]
+          hMinWalk hw₁'_swap hw₂'_swap hw₁'_X₁ hw₂'_X₂ hpref_delta
+        exact ⟨I', fun v => w₁ v + delta v, fun v => w₂ v - delta v,
+          fun _ => by ring, hOpt₁', hOpt₂'⟩
+      · exact Or.inl ⟨Uᶜ, frank_separator_of_closed_avoid_X₂ M₁ M₂ hOpt₁.1 hOpt₂.1
+          hX₁_sub_U hU_closed (Finset.not_nonempty_iff_eq_empty.mp hUX₂_ne)⟩
+    · exact Or.inl ⟨∅, by
+        rw [Finset.compl_empty, M₁.rk_empty, zero_add,
+          rk_univ_eq_card_of_no_ext M₂ hOpt₂.1 hX₂_ne]⟩
+  · exact Or.inl ⟨Finset.univ, by
+      rw [Finset.compl_univ, M₂.rk_empty, add_zero,
+        rk_univ_eq_card_of_no_ext M₁ hOpt₁.1 hX₁_ne]⟩
 
 /-- **Frank's Fixed-Cardinality Pure-`ℤ` Weighted Matroid Intersection Theorem** ([Frank1981];
 [Edmonds1970]; [Schrijver2003]): if `M₁` and `M₂` admit a common independent set of size `k`, then
@@ -2241,9 +1920,9 @@ theorem frank_weighted_matroid_intersection {E : Type u} [Fintype E] [DecidableE
       simp only [Finset.mem_toLeft, Finset.mem_erase, ne_eq, reduceCtorEq, not_false_eq_true,
         true_and]
     have hS'_card : S'.card = n + 1 := by
-      have hSc := hOpt₁.right.left
       dsimp only [S']
-      finset_card [hd'_S, hd_S, hSc]
+      rw [Finset.card_insert_of_notMem (mt Finset.mem_of_mem_erase hd'_S),
+        Finset.card_erase_add_one hd_S, hOpt₁.right.left]
     have hle₁ := hOpt₁.right.right S'
       ((addFreeMatroid_indep_iff M₁ (n + 2) S').mpr (hS'_left.symm ▸ hI₁)) hS'_card
     have hle₂ := hOpt₂.right.right S'
@@ -2551,7 +2230,7 @@ theorem rado_partial_transversal_minmax {E : Type u} {ι : Type v} [Fintype E] [
         exact Finset.mem_compl.mpr (Finset.mem_filter.mp hj₂).right
       have hc : (J₂.image Subtype.val).card = J₂.card :=
         Finset.card_image_of_injective J₂ Subtype.val_injective
-      have hle_compl : J₂.card ≤ Kᶜ.card := by finset_card [hc, himg_sub]
+      have hle_compl : J₂.card ≤ Kᶜ.card := hc ▸ Finset.card_le_card himg_sub
       rw [Finset.card_compl] at hle_compl
       exact hle_compl
     omega

@@ -191,7 +191,7 @@ private theorem schnorrRelatedNonceWordGame_same_message_lt :
     norm_num
   have hadv := schnorrGroups.advantage_bind_sampleExp_le 4 d23
     (fun α => PMF.pure (decide (α = 0)))
-  rw [Game.advantage, NNReal.nndist_eq] at hadv
+  rw [Game.advantage, NNReal.nnDist_eq] at hadv
   have hle := (le_max_left _ _).trans hadv
   rw [hid] at hle
   simp only [PMF.map, Function.comp_def, PMF.bind_bind, PMF.pure_bind] at hle ⊢

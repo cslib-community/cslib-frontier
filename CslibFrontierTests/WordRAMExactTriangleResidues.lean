@@ -118,7 +118,7 @@ private def tiny : List ℕ := [1, 1, 1, 2] ++ ([-1, 0, 1] : List ℤ).map Signe
 
 -- The composed controller includes signed residue loops, two square-root loops and nested
 -- class/chunk loops in one interpreter expression.
-set_option maxRecDepth 4096 in
+attribute [local irreducible] Cslib.Program.Code.eval in
 example : (Catalogue.program.eval 10 4 (.init tiny)).map (fun (y, _) =>
     ([y.mem 17, y.mem 18, y.mem 19],
       [y.regs Catalogue.pieceLength, y.regs Catalogue.pieces,

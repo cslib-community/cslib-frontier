@@ -7,10 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
 public import CslibFrontier.Computability.LogSpaceDerandomization.ProductError
-public import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 public import CslibFrontier.Foundations.Analysis.RootError
+import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring

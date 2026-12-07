@@ -884,7 +884,7 @@ private theorem sviridenkoGreedy_spec (f : Finset α → β) (w : α → β) (B 
   unfold sviridenkoGreedy
   dsimp only
   set u := xs.eraseDups
-  have hu_nodup : u.Nodup := List.nodup_eraseDups xs
+  have hu_nodup : u.Nodup := List.nodup_eraseDups (l := xs)
   set small := smallSeeds w B u
   set triples := tripleSeeds w B u
   have hu_sub : ∀ S : Finset α, S ⊆ xs.toFinset ↔ S ⊆ u.toFinset := fun S => by
@@ -1144,7 +1144,7 @@ theorem half_one_sub_exp_neg_one_mul_le_knapsackGreedy
       simpa [modularSum] using (List.mem_filter.mp hx).2
     have hmaster := densityGreedyLoop_master hf hmono (S₀ := ∅) (Finset.empty_subset OPT)
       hOPT_feas (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) feas.length ∅ feas rfl
-      ((List.nodup_eraseDups xs).filter _) (Finset.Subset.refl ∅)
+      ((List.nodup_eraseDups (l := xs)).filter _) (Finset.Subset.refl ∅)
       (fun _ _ => Finset.notMem_empty _) hw_feas hfeas_le hOPT_feas_sub (fun _ => by simp)
     simp only [modularSum_empty] at hmaster
     have hgrd_le := hgrd hnil
@@ -1232,7 +1232,7 @@ theorem one_sub_exp_neg_one_mul_le_sviridenkoGreedy
           decide_eq_true hwx⟩, decide_eq_true hmg⟩)
     have hmaster := densityGreedyLoop_master hf hmono hS₀_sub hOPT_feas
       (fun x hx => hw_opt x (Finset.mem_sdiff.mp hx).1) filt.length S₀ filt rfl
-      ((((List.nodup_eraseDups xs).filter _).filter _).filter _) (Finset.Subset.refl S₀)
+      ((((List.nodup_eraseDups (l := xs)).filter _).filter _).filter _) (Finset.Subset.refl S₀)
       (fun _ hx => (mem_seedFilt hx).2.1)
       (fun x hx => hw x (List.mem_toFinset.mp
         (List.toFinset_eraseDups xs ▸ List.mem_toFinset.mpr (mem_seedFilt hx).1)))
@@ -1599,7 +1599,7 @@ theorem two_mul_countInl_knapsackGreedyQuery_eq (xs : List α) (B : β) :
     have hloop := two_mul_countInl_densityGreedyLoopM oracle
       (readWeights (fun y => oracle (.inr (.weight y))) xs.eraseDups) B (c₀ :: cs).length ∅
       (FreeM.eval oracle (askVal (α := α) (β := β) ∅)) 0 (c₀ :: cs) rfl
-      (h ▸ (List.nodup_eraseDups xs).filter _)
+      (h ▸ (List.nodup_eraseDups (l := xs)).filter _)
     simp only [List.length_cons] at hloop
     nlinarith
 
@@ -1665,7 +1665,7 @@ theorem countInl_sviridenkoGreedyQuery_le (xs : List α) (B : β) :
   set u := xs.eraseDups
   set n := xs.toFinset.card
   have hu_len : u.length = n := List.length_eraseDups xs
-  have hu_nodup : u.Nodup := List.nodup_eraseDups xs
+  have hu_nodup : u.Nodup := List.nodup_eraseDups (l := xs)
   split_ifs with hempty
   · simp
   · simp only [SumQuery.countInl_bind, SumQuery.countInl_liftInl, countInl_scanMaxM_evalPairM,

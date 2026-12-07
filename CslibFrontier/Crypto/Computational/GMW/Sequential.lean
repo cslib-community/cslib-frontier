@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
 public import CslibFrontier.Computability.Probabilistic.Realization.OpenOracleSimulation
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
-public import CslibFrontier.Crypto.Computational.GMW.Soundness
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Computational.GMW.Soundness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
@@ -27,9 +27,9 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Sequential soundness amplification for the 3-copy GMW zero-knowledge protocol
@@ -379,12 +379,9 @@ private theorem eval_bind_replicate_runSeq_gmwVerifier {α : Type}
   | zero => simp [OracleComp.replicate]
   | succ K ih =>
     simp only [pmf_norm, OracleComp.replicate_succ, map_bind, runSeq_bind, runSeq_map,
-      Functor.map_map, Prod.map_fst]
-    refine congrArg (PMF.bind _) (funext fun coins => ?_)
-    simp only [pmf_norm, runSeq_gmwVerifier]
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind _) (funext fun p => by
-      simpa only [pmf_norm] using congrArg (PMF.map (List.cons p.1)) ih)
+      Functor.map_map, Prod.map_fst, runSeq_gmwVerifier]
+    pmf_swap with coins p
+    simpa only [pmf_norm] using congrArg (PMF.map (List.cons p.1)) ih
 
 /-- **Completeness of the sequentially amplified GMW protocol.** When
 `ThreeSAT.verifier (f a, w) = true`, `gmwSeqProver` makes `gmwSeqVerifier` accept with
@@ -926,9 +923,8 @@ theorem eval_replicate_runSeq_sessionStep {k : ℕ} {Control : Type}
     simp only [Bool.cond_false] at htwo
     simp only [realSessionStep, bind_assoc, bind_map_left, htwo, ProbComp.eval_bind,
       ProbComp.eval_map]
-    refine congrArg (PMF.bind _) (funext fun coins => (PMF.bind_comm _ _ _).trans ?_)
-    exact congrArg (PMF.bind _) (funext fun p => by
-      simpa only [ProbComp.eval_bind, ProbComp.eval_map] using ih p.1)
+    pmf_swap with coins p
+    simpa only [ProbComp.eval_bind, ProbComp.eval_map] using ih p.1
 
 /-- `gmwSeqInteract` on a clocked machine run `machine.runOracle T word` has the exact same output
 distribution as `K` iterations of `realSessionStep` followed by `finishSessionRun`. -/

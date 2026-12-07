@@ -274,7 +274,6 @@ theorem loopEmit_entry (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ (Fin l 
   let st : Fin l → Fin r := fun i => tmp (stateSlot i)
   let ctr := tmp (counterSlot l n)
   let zero := tmp (zeroSlot l n)
-  let env : Fin k → Fin r := fun i => src ⟨i.val, by omega⟩
   have hct : ctr ≠ zero := hi.ne (by fin_index [counterSlot, zeroSlot])
   have henv (i : Fin k) : x.regs (src (Fin.castAdd 1 (Fin.castAdd l i))) = input d i := by
     simpa [appendWords, Fin.appendEquiv] using congrFun hin (Fin.castAdd 1 (Fin.castAdd l i))
@@ -450,23 +449,24 @@ theorem Witness.loopEmit_spec (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ 
       Function.Injective tmp → (∀ i j, src i ≠ tmp j) →
       (∀ j, tmp j ≠ frontier) → (∀ i, src i ≠ frontier) →
       ¬(loopEmit h.code frontier src tmp).ReadsWidth ∧
-      ∀ (w : ℕ) (d : (δ × σ) × ℕ) (x : Data r), x.Bounded w →
+      ∀ (w : ℕ) (d : (δ × σ) × ℕ) (x : Data r),
+        let ((d₀, a₀), fuel) := d
+        x.Bounded w →
         x.regs ∘ src = (((appendWords input output).prodMap
             (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding).trans
           (Fin.appendEquiv (k + l) 1).toEmbedding) d →
-        iterationSafe body safe w d.1.1 d.2 d.1.2 (memoryState frontier x) →
+        iterationSafe body safe w d₀ fuel a₀ (memoryState frontier x) →
         (Memory.spec w).ValidHistory (memoryState frontier x)
-          ((Memory.spec w).clientHistory (memoryState frontier x)
-            (iterate body d.1.1 d.2 d.1.2)) →
+          ((Memory.spec w).clientHistory (memoryState frontier x) (iterate body d₀ fuel a₀)) →
         ∃ y, ExecWithin w (loopEmit h.code frontier src tmp) x y
-            (h.factor * (memoryCost (iterate body d.1.1 d.2 d.1.2) (memoryState frontier x) +
-              iterationWork body work d.1.1 d.2 d.1.2 (memoryState frontier x)) +
-                (l + 5) * (d.2 + 1)) ∧
-          memoryState frontier y = (Memory.spec w).clientState (memoryState frontier x)
-            (iterate body d.1.1 d.2 d.1.2) ∧
+            (h.factor * (memoryCost (iterate body d₀ fuel a₀) (memoryState frontier x) +
+              iterationWork body work d₀ fuel a₀ (memoryState frontier x)) +
+                (l + 5) * (fuel + 1)) ∧
+          memoryState frontier y =
+            (Memory.spec w).clientState (memoryState frontier x) (iterate body d₀ fuel a₀) ∧
           (∀ i : Fin l, y.regs (tmp (Fin.castAdd ((l + h.scratchSize + 3) + 1) i)) =
             output ((Memory.spec w).clientResult (memoryState frontier x)
-              (iterate body d.1.1 d.2 d.1.2)) i) ∧
+              (iterate body d₀ fuel a₀)) i) ∧
           ∀ i, i ≠ frontier → (∀ j, tmp j ≠ i) → y.regs i = x.regs i := by
   intro r frontier src tmp hi hd hf hs
   obtain ⟨hnw, hrun⟩ := loopEmit_instantiate h.code h.code_spec hi hd hf hs
@@ -497,7 +497,9 @@ theorem Witness.loopEmit_spec (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ 
     (fun _ _ hI => by simp [Cond.Holds, hI.2.2.2.2.1, hI.2.2.2.2.2.1]) hbody hIz
   have hsumC := congrArg (h.factor * ·) (iterationSum_eq body work d₀ fuel a₀ s₀)
   obtain ⟨hym, hys, hyf⟩ := hIy.finish
-  exact ⟨y, (h₁.seq (h₂.seq (h₃.seq hy))).mono (by nlinarith [hsumC]), hym, hys, hyf⟩
+  refine ⟨y, (h₁.seq (h₂.seq (h₃.seq hy))).mono ?_, hym, hys, hyf⟩
+  simp only [s₀, Nat.mul_add, Nat.add_mul, Nat.mul_one] at hsumC ⊢
+  omega
 
 /-- Retain the supplied body and the existing loop emitter as data. Its original coarse
 realization contract follows from the sharper same-emitter `loopEmit_spec`. -/
@@ -520,14 +522,15 @@ def Witness.iterateRuntime (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ (Fi
     intro r frontier src tmp hi hd hf hs
     obtain ⟨hnw, hrun⟩ := h.loopEmit_spec input output frontier src tmp hi hd hf hs
     refine ⟨hnw, ?_⟩
-    intro w d x hx hin hsafe hv
-    obtain ⟨y, hy, hm, hout, hframe⟩ := hrun w d x hx hin hsafe hv
+    intro w ⟨⟨d₀, a₀⟩, fuel⟩ x hx hin hsafe hv
+    obtain ⟨y, hy, hm, hout, hframe⟩ := hrun w ((d₀, a₀), fuel) x hx hin hsafe hv
     refine ⟨y, hy.mono ?_, hm, hout, hframe⟩
-    have hcount : d.2 ≤ memoryCost (iterate body d.1.1 d.2 d.1.2) (memoryState frontier x) +
-        iterationWork body work d.1.1 d.2 d.1.2 (memoryState frontier x) := by
-      have := iterationSum_eq body work d.1.1 d.2 d.1.2 (memoryState frontier x); omega
-    have hscaled := Nat.mul_le_mul_left (l + 5) (Nat.add_le_add_right hcount 1)
-    nlinarith [hscaled]
+    have hsum := iterationSum_eq body work d₀ fuel a₀ (memoryState frontier x)
+    have hscaled := Nat.mul_le_mul_left (l + 5)
+      (by omega : fuel + 1 ≤ memoryCost (iterate body d₀ fuel a₀) (memoryState frontier x) +
+        iterationWork body work d₀ fuel a₀ (memoryState frontier x) + 1)
+    simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.mul_assoc] at hscaled ⊢
+    omega
 
 /-- The existential runtime-loop realization erases the retained supplied emitter. -/
 theorem iterateRuntime (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ (Fin l → ℕ))
@@ -613,13 +616,13 @@ theorem iterateRuntime (input : δ ↪ (Fin k → ℕ)) (output : σ ↪ (Fin l 
     ((lift_regOnly h₂ trivial).seq ((lift_regOnly h₃ trivial).seq hy))
   rw [← hy_fr] at hwhole
   have hsum := iterationSum_eq body work d₀ fuel a₀ s₀
+  have hsumC := congrArg (C * ·) hsum
   have hscaled := Nat.mul_le_mul_left (l + 5)
     (by omega : fuel + 1 ≤ memoryCost (iterate body d₀ fuel a₀) s₀ +
       iterationWork body work d₀ fuel a₀ s₀ + 1)
   refine ⟨y, hwhole.mono ?_, hym, hys, hyf⟩
-  change _ ≤ (C + 2 * l + 8) *
-    (memoryCost (iterate body d₀ fuel a₀) s₀ + iterationWork body work d₀ fuel a₀ s₀ + 1)
-  nlinarith [congrArg (C * ·) hsum, hscaled]
+  simp only [s₀, Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.mul_assoc] at hsumC hscaled ⊢
+  omega
 
 end RealizesBounded
 end Cslib.WordRAM.Realization
