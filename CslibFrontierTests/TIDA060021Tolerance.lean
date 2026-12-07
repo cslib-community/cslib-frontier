@@ -8,8 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Tactic.DecideParse
-import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import CslibFrontierTests.TIDA060021
 import CslibFrontierTests.TIDA060021Board
 
@@ -845,7 +845,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `fastBoardText` describes (nodes numbered in order of appearance). -/
-abbrev fastBoardParsed : ParsedNetlist where
+public abbrev fastBoardParsed : ParsedNetlist where
   netlist := { nodes := 19, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -901,7 +901,7 @@ theorem fastBoardText_parse : parse fastBoardText = .ok fastBoardParsed := by
 theorem fastBoard_mem : withinBox bomTol boardParsed fastBoardParsed = true := by decide +kernel
 
 /-- The certificate of `fastBoardText`. -/
-def fastBoardCert : NetlistCert where
+@[expose] public def fastBoardCert : NetlistCert where
   dec := {
     k := 10
     r := 43
@@ -1362,7 +1362,7 @@ theorem fastBoard_guarantee : fastBoardCert.Guarantee fastBoardParsed :=
   guarantee_of_checkText_of_parse fastBoardText_parse fastBoardText_check
 
 /-- The checked realization of `fastBoardText` as a rational model. -/
-def fastBoardLTI : RatLTI 10 1 1 where
+@[expose] public def fastBoardLTI : RatLTI 10 1 1 where
   A := fastBoardCert.dec.A
   B := [[0], [0], [(50000000000000/5977989 : ℚ)], [0], [0], [0], [0], [0], [0], [0]]
   C := [[0, 0, 0, (44702855548/1186169503573 : ℚ), 0, (20634387510165/1186169503573 : ℚ), 0,
@@ -1381,7 +1381,7 @@ theorem fastBoard_rows :
   decide +kernel
 
 /-- The checked realization of `fastBoardText` is the rational model `fastBoardLTI`. -/
-theorem fastBoard_realization :
+public theorem fastBoard_realization :
     fastBoardParsed.netlist.sparseRealization fastBoardCert.dec fastBoardCert.real
       fastBoardParsed.probes = fastBoardLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,

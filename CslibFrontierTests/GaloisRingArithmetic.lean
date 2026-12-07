@@ -6,11 +6,12 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
 
-/-! # Arithmetic in `(ℤ / 2 ^ p)[U] / (f)` on coefficient lists
+/-! # Arithmetic modulo a number and a monic polynomial, on coefficient lists
 
 Concrete products in the Galois ring `(ℤ / 8)[U] / (U ^ 2 + U + 1)` (`p = 3`, `fl = [1, 1]`), the
 correctness statements, and the polynomial-time certificates in closed form, with the precision
-in unary and the coordinates in binary. -/
+in unary and the coordinates in binary. Then concrete products modulo `3` and `U ^ 2 + 1`, and a
+certificate with the modulus in binary. -/
 
 namespace CslibFrontierTests.GaloisRingArithmetic
 
@@ -92,5 +93,22 @@ example : ComputableInPolyTime
     (fun q : (ℕ × List ℕ) × List ℕ => inv q.1.1 q.1.2 q.2)
     (encProd (encProd encUnary (encList encNat)) (encList encNat)) (encList encNat) := by
   fun_prop
+
+/-! ### Moduli other than powers of two -/
+
+-- In `(ℤ / 3)[U] / (U ^ 2 + 1)`: `(2 + 2 U) + 2 (2 + U) = 6 + 4 U = U`, and `U * U = -1 = 2`.
+example : addSmulMod 3 [1, 0] [2, 2] 2 [2, 1] = [0, 1] := by decide
+example : mulXMod 3 [1, 0] [0, 1] = [2, 0] := by decide
+example : mulMod 3 [1, 0] [0, 1] [0, 1] = [2, 0] := by decide
+
+-- `U ^ 3 = 2 U`, as a product of a list.
+example : prodMod 3 [1, 0] [[0, 1], [0, 1], [0, 1]] = [0, 2] := by decide
+
+/-- **Products in polynomial time modulo a number in binary**, here the successor of a number of
+the input. -/
+example : ComputableInPolyTime
+    (fun q : (ℕ × List ℕ) × List (List ℕ) => prodMod (q.1.1 + 1) q.1.2 q.2)
+    (encProd (encProd encNat (encList encNat)) (encList (encList encNat))) (encList encNat) := by
+  refine computableInPolyTime_prodMod ?_ (fun _ => Nat.succ_pos _) ?_ ?_ <;> fun_prop
 
 end CslibFrontierTests.GaloisRingArithmetic

@@ -30,6 +30,10 @@ matrix. Every runtime premise concerns the actual serialized program on its comp
 
 ## Main results
 
+* `advantage_uniformPublicGame_le`: concrete `hidingError` `Game.advantage` bound for
+  `uniformPublicGame`.
+* `advantage_uniformEnsemble_le`: concrete `hidingError` `Game.advantage` bound under
+  `LWE.uniformEnsemble`.
 * `advantage_game_le`: twice the decision-LWE advantage plus the explicit statistical term.
 * `indCPA_of_decisionLWE`: negligible chosen-message advantage under an eventual entropy margin.
 * `Parameters.indCPA`: the concrete positive-noise family instantiates all runtime and entropy
@@ -89,6 +93,20 @@ theorem publicKeyGame_uniformEnsemble (n m w : ℕ → ℕ)
     LWE.uniformEnsemble, uniformPublicGame, eval_encryptSerialized, Matrix.ofBinary_toBinary,
     encrypt, eval_sampleCoins, LWE.serializePublicMatrix]
 
+/-- The uniform public-matrix hiding game has `ℝ≥0` `Game.advantage` at most `hidingError`. -/
+theorem advantage_uniformPublicGame_le {n m w : ℕ} {State : Type}
+    (choose : Matrix (Fin m) (Fin (n + 1)) (ZMod (2 ^ w)) → PMF ((Bool × Bool) × State))
+    (guess : State → Ciphertext n w → PMF Bool) :
+    Game.advantage
+      (uniformPublicGame choose guess false) (uniformPublicGame choose guess true) ≤
+        hidingError n m w := by
+  apply NNReal.coe_le_coe.mp
+  rw [Game.coe_advantage]
+  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, hidingError,
+    NNReal.coe_mul, NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow,
+    NNReal.coe_ofNat, Nat.mul_comm] using
+      uniformPublicGame_advantage_le (n := n) (m := m) (w := w) choose guess
+
 /-- The uniform public-key word gives the typed hiding theorem's full adaptive bound. -/
 theorem advantage_uniformEnsemble_le (n m w : ℕ → ℕ)
     (adversary : Encryption.Adversary) (security : ℕ) :
@@ -98,15 +116,8 @@ theorem advantage_uniformEnsemble_le (n m w : ℕ → ℕ)
       (Encryption.publicKeyGame (LWE.uniformEnsemble n m w security)
         (fun k => encryptSerialized (n k) (m k) (w k)) adversary true security) ≤
           hidingError (n security) (m security) (w security) := by
-  apply NNReal.coe_le_coe.mp
-  rw [Game.coe_advantage, publicKeyGame_uniformEnsemble, publicKeyGame_uniformEnsemble]
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, hidingError,
-    NNReal.coe_mul, NNReal.coe_natCast, Real.coe_sqrt, NNReal.coe_div, NNReal.coe_pow,
-    NNReal.coe_ofNat, Nat.mul_comm] using
-      uniformPublicGame_advantage_le (n := n security) (m := m security) (w := w security)
-        (fun A => ProbComp.eval (adversary.choose security (LWE.serializePublicMatrix A)))
-        (fun state ciphertext =>
-          ProbComp.eval (adversary.guess security state (serializeCiphertext ciphertext)))
+  rw [publicKeyGame_uniformEnsemble, publicKeyGame_uniformEnsemble]
+  exact advantage_uniformPublicGame_le _ _
 
 /-- One uniform reduction bounds actual chosen-message advantage by twice its exact decision-LWE
 advantage plus the shared-public-matrix statistical error. No efficiency is needed for this law. -/

@@ -36,6 +36,7 @@ Its total degree is at most the dimension.
 * `Cslib.BitString.indicatorPoly_mem_restrictDegree`,
   `Cslib.BitString.multilinearExtension_mem_restrictDegree`: multilinear extensions have degree at
   most one in each variable.
+* `Cslib.BitString.map_multilinearExtension`: mapping the coefficient ring maps cube values.
 * `Cslib.BitString.rename_multilinearExtension`: renaming the coordinates along an equivalence
   gives the multilinear extension of the function read through the equivalence.
 
@@ -101,7 +102,7 @@ theorem totalDegree_indicatorPoly_le [Fintype ι] (a : ι → Bool) :
   (totalDegree_finsetProd_le_card_mul fun i _ => by
     split_ifs
     · exact totalDegree_X_le i
-    · exact totalDegree_sub_le (by simp) (totalDegree_X_le i)).trans_eq (by simp)
+    · exact totalDegree_one_sub_X_le i).trans_eq (by simp)
 
 /-- The multilinear extension has total degree at most the dimension. -/
 theorem totalDegree_multilinearExtension_le [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :
@@ -136,6 +137,13 @@ theorem multilinearExtension_mem_restrictDegree [Fintype ι] [DecidableEq ι]
   Submodule.sum_mem _ fun a _ => by
     rw [C_mul']
     exact Submodule.smul_mem _ _ (indicatorPoly_mem_restrictDegree a)
+
+/-- Mapping the coefficient ring maps the values of the function being extended. -/
+theorem map_multilinearExtension {S : Type*} [CommRing S] [Fintype ι] [DecidableEq ι]
+    (h : R →+* S) (g : (ι → Bool) → R) :
+    MvPolynomial.map h (multilinearExtension g) = multilinearExtension (h ∘ g) := by
+  simp only [multilinearExtension, indicatorPoly, map_sum, map_mul, map_C, map_prod,
+    apply_ite (MvPolynomial.map h), map_X, map_sub, map_one, Function.comp_apply]
 
 /-- Renaming the coordinates along an equivalence `e` turns the multilinear extension of `g` into
 the multilinear extension of `g` read through `e`. -/

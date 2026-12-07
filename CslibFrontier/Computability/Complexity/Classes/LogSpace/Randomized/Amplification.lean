@@ -30,8 +30,6 @@ probability at least `3/4 ≥ 2/3`, which gives `RL ⊆ BPL`.
 
 ## Main results
 
-* `Turing.MultiTapePTM.runsInTime_toNTM_iff`: halting on every branch is halting on every
-  supported configuration of the closed fair-coin run.
 * `Turing.MultiTapePTM.acceptCoins_eq_mul_eval`: `acceptCoins input t / 2 ^ t` is the probability
   that the closed fair-coin run outputs `[true]`.
 * `Turing.MultiTapePTM.runsInTime_toNTM_orElse`, `Turing.MultiTapePTM.eval_runClosed_orElse_apply`,
@@ -53,19 +51,6 @@ namespace Turing.MultiTapePTM
 open Cslib MultiTapeMachine
 
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
-
-/-- **Halting on every branch, in distribution.** The nondeterministic view halts within `t`
-steps exactly when every configuration supported by the closed fair-coin run with clock `t` is
-halted. -/
-theorem runsInTime_toNTM_iff {input : List Bool} {t : ℕ} :
-    machine.toNTM.RunsInTime input t ↔
-      ∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom t
-        (machine.initialConfig input))).support, final.tapes.state = none := by
-  refine ⟨fun ht final hfinal => ?_, machine.runsInTime_toNTM⟩
-  obtain ⟨coins, hcoins, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
-    (eval_runClosedConfigFrom_eq_map_coins _ _ _ ▸ hfinal)
-  exact tapes_runClosedConfigFromCoins _ _ _ ▸
-    machine.halted_stepCoins ht (BitString.length_of_mem_support_uniformList hcoins).ge
 
 /-- **The accepting coin strings measure the acceptance probability**: once every branch halts
 within `t` steps, `acceptCoins input t / 2 ^ t` is the probability that the closed fair-coin run

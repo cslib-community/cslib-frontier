@@ -43,6 +43,8 @@ Assign review by the unanswered question. One non-authoring reviewer may cover c
 
 The [semantic-withdrawal cases](../history/case-studies.md) explain why hypotheses, adversary power and realizability need attention after successful Lean checking. They are historical diagnoses, not asserted defects in the reviewed snapshot. The circuit-synthesis case illustrates a concrete API review question: does simplifying construction preserve wire sharing and charge the actual gates?
 
+For experimental dry-run and `--shadow` evaluation across four policy-grounded review angles (emitting non-verdict pilot reports only, never posting or approving), see [Run multi-angle PR review](multi-angle-review.md).
+
 ## Queue approved work and keep its approval
 
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
@@ -144,9 +146,9 @@ During ordinary edits, use MCP diagnostics or targeted
 `scripts/check.sh --quick --no-full-fallback` at local validation checkpoints. Status 3 means
 the change needs focused checks plus hosted full validation; do not automatically retry with a
 local full check. On a checkout where importing the entire library is expensive,
-`scripts/check.sh --focused` defers the unchanged global smoke and axiom tests if no library
-or test client imports them. It reports each omitted target and also returns 3 for unsupported
-changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
+`scripts/check.sh --focused` defers the unchanged global axiom test (`CslibFrontierTests.Axioms`)
+if no library or test client imports it. It reports each omitted target and also returns 3 for
+unsupported changes. Run full `scripts/check.sh` only when explicitly requested or hosted coverage
 is unavailable, and do not duplicate successful CI covering the final revision. The local
 [restored-source audit](troubleshooting.md#diagnose-warnings-that-only-ci-reports) recovers
 warning/info logs and streams its count, worker mode, current source and elapsed time. It can repeat
@@ -178,9 +180,17 @@ access.
 python3 scripts/tender_report.py
 ```
 
-This lists PRs approved at their exact current head (an approving review of that commit or a
-verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are based
-on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
+**Needs review** lists unqueued, non-draft PRs without a verdict or live claim at their exact
+current head. It shows the full SHA and lists authors without write access first. **Review
+deferred** shows active holds, possible free-text holds from accounts with write access, and stacks
+whose root is a draft, has an unanswered change request for at least 48 hours, or could not be
+checked. A filtered `--pr` scan can check a non-draft stack
+root when its number is also included. Recheck the live head and discussion and follow the
+[claim procedure](../../policy/review.md#verdicts-claims-and-holds) before reviewing.
+
+The report also lists PRs approved at their exact current head (an approving review of that commit
+or a verdict line naming it) whose required checks passed, that GitHub reports mergeable, that are
+based on `main` and that no unreleased, unexpired `HOLD` line covers, but that are not queued. It
 separates those that need a person to read the thread: free-text hold wording or a request for
 human review, any mention of queueing, sequencing or waiting after the approval (such as another
 coordinator's note that it will verify a restack before queueing), an expired unswept `HOLD`, a

@@ -775,8 +775,8 @@ private theorem eval_run_multiSession_relabel {m n : ℕ}
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq <;> dsimp only [stripHandler] <;>
       (try split_ifs with hi) <;> try exact Machine.runFrom_query _ _ _
     all_goals
-      simp only [SSP.parFin, M, corruptRouter, routeNet, hi, ↓reduceIte,
-        StateT.run_pure, map_pure, Function.update_eq_self]
+      simp only [SSP.parFin, SSP.prodOfDep, SSP.parFinDep, M, corruptRouter, routeNet, hi,
+        ↓reduceIte, StateT.run_pure, map_pure, Function.update_eq_self]
       rfl
   rw [hP₂, hLazy, SSP.run_parFinLazy_eq_parFin, hEager]
 
@@ -968,7 +968,7 @@ theorem RealizesWithin.compose_toJoint {m n : ℕ}
       (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
   have htrans := ((EmulatesWithin.compose (toJoint_polyBounded hρ) h).trans
-    (EmulatesWithin.toJoint_multiSession ρ F) (fun _ _ _ _ _ => le_rfl)).mono
+    (EmulatesWithin.toJoint_multiSession ρ F)).mono
     (fun _ _ _ => by rw [add_zero])
   rwa [Polynomial.X_comp] at htrans
 
