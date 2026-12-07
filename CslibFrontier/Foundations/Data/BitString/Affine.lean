@@ -78,6 +78,22 @@ theorem isAffine_zeroExtend {d d' : ℕ} : IsAffine (zeroExtend (d := d) (d' := 
   simp only [zeroExtend, Pi.add_apply]
   split_ifs <;> rfl
 
+/-- A two-variable Boolean function whose four-corner XOR vanishes is affine. -/
+theorem isAffine_of_fin2_xor {f : (Fin 2 → Bool) → Bool}
+    (hxor : (f ![false, false] ^^ f ![false, true] ^^ f ![true, false] ^^ f ![true, true]) =
+      false) : IsAffine f := by
+  intro x y z
+  have hvec (w : Fin 2 → Bool) : w = ![w 0, w 1] :=
+    funext fun i => Fin.cases rfl (fun j => (Fin.eq_zero j).symm ▸ rfl) i
+  conv_lhs => rw [hvec (x + y + z)]
+  rw [hvec x, hvec y, hvec z]
+  clear hvec
+  cases hx0 : x 0 <;> cases hx1 : x 1 <;> cases hy0 : y 0 <;> cases hy1 : y 1 <;>
+    cases hz0 : z 0 <;> cases hz1 : z 1 <;>
+    cases h00 : f ![false, false] <;> cases h01 : f ![false, true] <;>
+    cases h10 : f ![true, false] <;> cases h11 : f ![true, true] <;>
+    simp_all [Pi.add_apply, Bool.add_eq_xor]
+
 /-! ### Counting affine maps -/
 
 section Counting

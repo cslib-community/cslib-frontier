@@ -224,8 +224,9 @@ theorem realPoint_mem_segment_iff {a b p : Point} (h : a.1 = b.1 ∨ a.2 = b.2) 
 while its meaning remains membership in the continuous real support. -/
 theorem realPoint_mem_support_iff {r : Route} (hr : IsOrthogonal r) (p : Point) :
     realPoint p ∈ support r ↔ p ∈ r ∨ ∃ e ∈ r.consecutivePairs,
-      min e.1.1 e.2.1 ≤ p.1 ∧ p.1 ≤ max e.1.1 e.2.1 ∧
-      min e.1.2 e.2.2 ≤ p.2 ∧ p.2 ≤ max e.1.2 e.2.2 := by
+      let (a, b) := e
+      min a.1 b.1 ≤ p.1 ∧ p.1 ≤ max a.1 b.1 ∧
+      min a.2 b.2 ≤ p.2 ∧ p.2 ≤ max a.2 b.2 := by
   simp only [support, Set.mem_ofPred_eq]
   constructor
   · rintro (⟨a, ha, heq⟩ | ⟨e, he, hp⟩)

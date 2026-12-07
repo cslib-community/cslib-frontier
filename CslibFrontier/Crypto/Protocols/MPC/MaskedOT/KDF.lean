@@ -7,9 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT
 public import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.PPT.Cases
+import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -29,9 +35,10 @@ infrastructure; no cited theorem is claimed.
 
 ## What is proved
 
-All statements are concrete, in the hybrid model with the ideal pad transfer
-`otWorld (F.Carrier d)`. All but the last are exact, with exponents drawn exactly uniformly from
-`ZMod (F.order d)`.
+All statements are in the hybrid model with the ideal pad transfer `otWorld (F.Carrier d)`. The
+first four bullets give exact concrete identifications for pads drawn with exact uniform exponents
+from `ZMod (F.order d)`; the fifth relaxes the pad sampler to any sampler within `ε` of uniform;
+the last two give uniform strict-PPT certificates and ideal-pad asymptotic `SecureKDF` bounds.
 
 * `F.kdfMask H d r` is its own inverse on words of the length of the key `H (d, F.encode d r)`
   (`kdfMask_kdfMask`).
@@ -61,17 +68,25 @@ All statements are concrete, in the hybrid model with the ideal pad transfer
   test, such as pads with fair-coin exponents, the advantage between the two round games of that
   masked transfer is at most the same key-derivation advantage plus `ε + ε`
   (`advantage_bind_roundGame_kdfMaskedOT_le_kdf`).
+* Uniform strict-PPT certificates (`KDFDistinguisher.IsPPT`):
+  `isPPT_maskedOTReceiverToKDFDistinguisher` certifies `F.maskedOTReceiverToKDFDistinguisher H x D`
+  when `H`, the input family `x`, and the distinguisher `D` (on `F.encMaskedOTReceiverGuessInput`)
+  are polynomial time / uniform strict PPT; `isPPT_roundEnvToKDFDistinguisher` certifies
+  `F.roundEnvToKDFDistinguisher H E.toRoundEnv` for any two-stage `E : F.MaskedOTRoundEnv`
+  satisfying `E.IsPPT`.
+* Ideal-pad asymptotic corollaries applying `F.SecureKDF` through those witnesses:
+  `SecureKDF.negligible_kdfMaskedOT_receiver_ideal` (for deterministic group
+  parameters `d : ℕ → F.Desc`) and
+  `SecureKDF.negligible_roundGame_kdfMaskedOT_ideal` (for any setup law `setup`,
+  with key-length and support hypotheses scoped to `(setup n).support` so `msgLen n` may grow).
 
 ## What is not proved
 
-* No efficiency statement: neither `F.maskedOTReceiverToKDFDistinguisher H x D` nor
-  `F.roundEnvToKDFDistinguisher H E` is shown to be uniform strict PPT
-  (`KDFDistinguisher.IsPPT`) when `x`, `D` and `E` are efficient, so `F.SecureKDF` is not applied
-  and no negligible bound is derived.
-* No asymptotic statement (`ProtocolFamily.SemiHonestSecure`) is made. The equality of semi-honest
-  advantages is for the point setup at a fixed `d`; under a setup law only the round games of a
-  sampled environment are identified; they are used for a composed protocol in
-  `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/DrawnTransfer.lean`.
+* No `ProtocolFamily.SemiHonestSecure` theorem is proved here, and the two asymptotic `SecureKDF`
+  corollaries use the exact-uniform pad sampler `F.kdfPads` (ideal exponent sampling, not fair
+  coins) in the ideal pad-transfer hybrid model `otWorld (F.Carrier d)` (#6045).
+* Downstream composed round environments such as `F.padHidingEnv` and `Yao.kdfDDHDrawnTransferEnv`
+  are not yet equipped with `MaskedOTRoundEnv.IsPPT` certificates (#6045).
 * The pads `F.kdfPads d` are sampled with exactly uniform exponents (`ProbComp.uniform`). No
   fair-coin sampler is defined here; the fair-coin pads `F.kdfPadsProb n d` and their distance
   from `F.kdfPads d` are in `CslibFrontier/Crypto/Protocols/MPC/MaskedOT/KDFDDHProb.lean`.
@@ -90,6 +105,20 @@ All statements are concrete, in the hybrid model with the ideal pad transfer
 * `Cslib.Crypto.PrimeOrderGroupFamily.roundEnvToKDFDistinguisher`: the key-derivation
   distinguisher that samples an environment of the masked transfer and runs the reduction on its
   challenge.
+* `Cslib.Crypto.Protocols.MPC.MaskedOTReceiverViewWords`,
+  `Cslib.Crypto.Protocols.MPC.encMaskedOTReceiverViewWords`,
+  `Cslib.Crypto.Protocols.MPC.encMaskedOTOutWords`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.maskedOTReceiverViewWords`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.encMaskedOTReceiverViews`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTReceiverGuessInput`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.encMaskedOTReceiverGuessInput`: word encodings of a corrupted
+  receiver's view, outputs, and distinguisher input in `maskedOT` over `F` with bit-string values.
+* `Cslib.Crypto.Protocols.MPC.MaskedOTChallengeChoice`,
+  `Cslib.Crypto.Protocols.MPC.encMaskedOTChallengeChoice`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTRoundEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTRoundEnv.toRoundEnv`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.MaskedOTRoundEnv.IsPPT`: two-stage stateful round
+  environments of `maskedOT` over `F` and their uniform strict-PPT predicate.
 
 ## Main results
 
@@ -108,6 +137,12 @@ All statements are concrete, in the hybrid model with the ideal pad transfer
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_kdfMaskedOT_le_kdf`: with pads drawn
   by a sampler within `ε` of the exactly uniform pads, such as pads with fair-coin exponents, the
   round-game advantage is at most that key-derivation advantage plus `ε + ε`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_maskedOTReceiverToKDFDistinguisher`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_roundEnvToKDFDistinguisher`: uniform strict-PPT
+  certificates for both key-derivation distinguishers.
+* `Cslib.Crypto.PrimeOrderGroupFamily.SecureKDF.negligible_kdfMaskedOT_receiver_ideal`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.SecureKDF.negligible_roundGame_kdfMaskedOT_ideal`:
+  ideal-pad asymptotic negligibility bounds under `F.SecureKDF`.
 
 ## References
 
@@ -274,17 +309,17 @@ theorem kdfIdealGame_maskedOTReceiverToKDFDistinguisher (setup : ℕ → PMF F.D
 
 /-! ### A corrupted receiver at fixed group parameters -/
 
-/-- Concrete per-instance step toward #6045 criterion 2, not an asymptotic security theorem; no
-efficiency (PPT) certificate for the reduction is proved here. At fixed group parameters `d` and
-security parameter `n`, when every key `H (d, F.encode d r)` and the receiver's output (the
+/-- Concrete per-instance step toward #6045 criterion 2, not an asymptotic security theorem; see
+`isPPT_maskedOTReceiverToKDFDistinguisher` and `SecureKDF.negligible_kdfMaskedOT_receiver_ideal`
+for the uniform strict-PPT witness and ideal-pad asymptotic consequence. At fixed group parameters
+`d` and security parameter `n`, when every key `H (d, F.encode d r)` and the receiver's output (the
 sender's chosen value) have length `msgLen n`, the semi-honest advantage of `D n d` against
-`maskedOT` with the
-key-derivation mask `F.kdfMask H d` and the pads `F.kdfPads d`, with the ideal pad transfer, for
-the corrupted receiver `{1}` and the simulator that fills the unchosen component with a uniform
-`msgLen n`-bit word, *equals* the advantage of the explicit key-derivation distinguisher
-`F.maskedOTReceiverToKDFDistinguisher H x D` between `F.kdfIdealGame` and `F.kdfRealGame` under
-the setup that returns `d`. Nothing is assumed about the reduction, and the right-hand side is
-not bounded here. -/
+`maskedOT` with the key-derivation mask `F.kdfMask H d` and the pads `F.kdfPads d`, with the ideal
+pad transfer, for the corrupted receiver `{1}` and the simulator that fills the unchosen component
+with a uniform `msgLen n`-bit word, *equals* the advantage of the explicit key-derivation
+distinguisher `F.maskedOTReceiverToKDFDistinguisher H x D` between `F.kdfIdealGame` and
+`F.kdfRealGame` under the setup that returns `d`. Nothing is assumed about the reduction, and the
+right-hand side is not bounded here. -/
 theorem semiHonestAdvantage_kdfMaskedOT_receiver_eq_kdf (H : F.Desc × List Bool → List Bool)
     (msgLen : ℕ → ℕ)
     (x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → OTIn (List Bool) i)
@@ -317,14 +352,15 @@ section RoundEnv
 open Cslib.Crypto.Protocols.MPC.Composition
 
 /-- **The key-derivation distinguisher of a sampled environment of the masked transfer.** Step
-toward #6045; original bookkeeping, not a cited construction, and no efficiency certificate
-(`KDFDistinguisher.IsPPT`) is proved for it. Given the group parameters `d`, a group element `u`
-and a candidate key `key` (its second group element is ignored), it samples the environment
-`E n d`. If the environment has already decided a bit, it returns that bit. If the environment
-stops at a challenged transfer `c` whose corrupted slots are the receiver `{1}`, it runs the pad
-test `maskedOTPadTest` of the query `c.query` and the guessing stage `c.guess` with `u` as the
-receiver's pad and, as the candidate for the masked unchosen value, the sender's unchosen value
-xored with `key` via `Cslib.BitString.listXor key.length [key, _]`: the program
+toward #6045; original bookkeeping, not a cited construction. For a two-stage environment
+`E : F.MaskedOTRoundEnv`, `isPPT_roundEnvToKDFDistinguisher` certifies
+`(F.roundEnvToKDFDistinguisher H E.toRoundEnv).IsPPT`. Given the group parameters `d`, a group
+element `u` and a candidate key `key` (its second group element is ignored), it samples the
+environment `E n d`. If the environment has already decided a bit, it returns that bit. If the
+environment stops at a challenged transfer `c` whose corrupted slots are the receiver `{1}`, it
+runs the pad test `maskedOTPadTest` of the query `c.query` and the guessing stage `c.guess` with
+`u` as the receiver's pad and, as the candidate for the masked unchosen value, the sender's
+unchosen value xored with `key` via `Cslib.BitString.listXor key.length [key, _]`: the program
 `F.maskedOTReceiverToKDFDistinguisher` on the sampled challenge. On every other coalition it
 returns `false`. -/
 @[expose] def roundEnvToKDFDistinguisher (H : F.Desc × List Bool → List Bool)
@@ -547,5 +583,432 @@ theorem advantage_bind_roundGame_kdfMaskedOT_le_kdf (setup : ℕ → PMF F.Desc)
   · exact le_of_eq (by ring)
 
 end RoundEnv
+
+end Cslib.Crypto.PrimeOrderGroupFamily
+
+/-! ### Word encodings and two-stage round environments -/
+
+namespace Cslib.Crypto.Protocols.MPC
+
+open Turing.MultiTapeTM
+
+/-- The words of a corrupted receiver's view in `maskedOT` with group-element pads and bit-string
+values: its choice bit `σ`, the word `F.encode d r` of the pad returned by the pad transfer, and
+the two components of the sender's masked message. -/
+structure MaskedOTReceiverViewWords where
+  /-- The receiver's choice bit `σ`. -/
+  choiceBit : Bool
+  /-- The encoded pad obtained from the pad transfer. -/
+  pad : List Bool
+  /-- The first component of the sender's masked message. -/
+  message₀ : List Bool
+  /-- The second component of the sender's masked message. -/
+  message₁ : List Bool
+
+/-- The encoding of a masked-OT receiver's view words: each field in turn, all but the last
+framed. -/
+enc_structure encMaskedOTReceiverViewWords : MaskedOTReceiverViewWords where
+  choiceBit : encBool, pad : encBits, message₀ : encBits, message₁ : encBits
+
+/-- A paused challenge emitted by a two-stage round environment of `maskedOT` with bit-string
+values: membership flags for the corrupted coalition in `Fin 2`, the sender's two input words, the
+receiver's choice bit, and the saved state word passed to the guessing stage. -/
+structure MaskedOTChallengeChoice where
+  /-- Whether party `0` (the sender) is corrupted. -/
+  corruptSender : Bool
+  /-- Whether party `1` (the receiver) is corrupted. -/
+  corruptReceiver : Bool
+  /-- The sender's first input word `m₀`. -/
+  message₀ : List Bool
+  /-- The sender's second input word `m₁`. -/
+  message₁ : List Bool
+  /-- The receiver's choice bit `σ`. -/
+  choiceBit : Bool
+  /-- The saved state word passed to the guessing stage. -/
+  state : List Bool
+
+/-- The encoding of a paused masked-OT challenge: each field in turn, all but the last framed. -/
+enc_structure encMaskedOTChallengeChoice : MaskedOTChallengeChoice where
+  corruptSender : encBool, corruptReceiver : encBool, message₀ : encBits, message₁ : encBits,
+  choiceBit : encBool, state : encBits
+
+/-- The corrupted coalition encoded by `ch.corruptSender` and `ch.corruptReceiver`. -/
+@[expose] def MaskedOTChallengeChoice.coalition (ch : MaskedOTChallengeChoice) : Finset (Fin 2) :=
+  Finset.univ.filter fun i =>
+    Fin.cases (motive := fun _ => Bool) ch.corruptSender (fun _ => ch.corruptReceiver) i
+
+/-- `ch.coalition` is the corrupted-receiver singleton `{1}` iff `corruptSender` is `false` and
+`corruptReceiver` is `true`. -/
+theorem MaskedOTChallengeChoice.coalition_eq_receiver_iff (ch : MaskedOTChallengeChoice) :
+    ch.coalition = ({1} : Finset (Fin 2)) ↔
+      ch.corruptSender = false ∧ ch.corruptReceiver = true := by
+  cases ch with
+  | mk cs cr _ _ _ _ => cases cs <;> cases cr <;> simp only [MaskedOTChallengeChoice.coalition] <;>
+      decide
+
+/-- The oblivious-transfer input tuple carried by a paused challenge `ch`. -/
+@[expose] def MaskedOTChallengeChoice.query (ch : MaskedOTChallengeChoice) :
+    (s : Fin 2) → OTIn (List Bool) s :=
+  Fin.cases (motive := fun s => OTIn (List Bool) s) (ch.message₀, ch.message₁)
+    (fun _ => ch.choiceBit)
+
+/-- Encoding of both parties' bit-string oblivious-transfer outputs as the receiver's output word
+(the sender's output is `()`). -/
+@[expose] def encMaskedOTOutWords : ((i : Fin 2) → OTOut (List Bool) i) ↪ List Bool where
+  toFun o := o 1
+  inj' _ _ h := funext fun i => by
+    fin_cases i
+    · rfl
+    · exact h
+
+end Cslib.Crypto.Protocols.MPC
+
+/-! ### Uniform strict-PPT certificates and ideal-pad asymptotic bounds -/
+
+namespace Cslib.Crypto.PrimeOrderGroupFamily
+
+open Cslib Cslib.Probability Cslib.Crypto.Protocols.MPC Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.MPC.Composition
+open scoped NNReal
+
+variable (F : PrimeOrderGroupFamily)
+
+/-- The words of a corrupted receiver's view in `maskedOT` over `F.Carrier d` with bit-string
+values: its choice bit, the `F.encode d` word of the pad from the pad transfer, and the two
+components of the sender's masked message. -/
+@[expose] def maskedOTReceiverViewWords (d : F.Desc)
+    (view : PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool)) 1) : MaskedOTReceiverViewWords :=
+  let (ans, msg, _) := view.received
+  let (c₀, c₁) := msg rfl
+  ⟨view.input, F.encode d (ans 1 rfl), c₀, c₁⟩
+
+/-- The receiver view words determine the receiver's `PartyView` in `maskedOT`. -/
+theorem maskedOTReceiverViewWords_injective (d : F.Desc) :
+    Function.Injective (F.maskedOTReceiverViewWords d) := by
+  rintro ⟨σ, ⟨⟩, ⟨ans, msg, ⟨⟩⟩⟩ ⟨σ', ⟨⟩, ⟨ans', msg', ⟨⟩⟩⟩ h
+  injection h with hσ hpad hc₀ hc₁
+  refine PartyView.ext hσ rfl (Prod.ext ?_ (Prod.ext ?_ rfl))
+  · exact Round.received_oracle_ext fun s hs => by
+      obtain rfl : s = 1 := hs
+      exact F.encode_injective d hpad
+  · exact Round.received_message_ext fun _ => Prod.ext hc₀ hc₁
+
+/-- Encoding of a singleton corrupted-receiver view tuple in `maskedOT` over `F.Carrier d` with
+bit-string values via `encMaskedOTReceiverViewWords`. -/
+@[expose] def encMaskedOTReceiverViews (d : F.Desc) :
+    ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+      (maskedOTSchedule (F.Carrier d) (List Bool)) i) ↪ List Bool where
+  toFun v := encMaskedOTReceiverViewWords
+    (F.maskedOTReceiverViewWords d (v ⟨1, Finset.mem_singleton_self 1⟩))
+  inj' _ _ h := funext fun ⟨j, hj⟩ => by
+    obtain rfl := Finset.mem_singleton.mp hj
+    exact F.maskedOTReceiverViewWords_injective d (encMaskedOTReceiverViewWords.injective h)
+
+/-- The input passed to a corrupted-receiver distinguisher for `maskedOT` over `F` with bit-string
+values: the unary security parameter, the group parameters `d`, a state word (empty for a stateless
+distinguisher), the receiver's view tuple, and both parties' outputs. -/
+structure MaskedOTReceiverGuessInput where
+  /-- The security parameter, encoded in unary. -/
+  secParam : ℕ
+  /-- The group parameters. -/
+  desc : F.Desc
+  /-- The auxiliary state word saved before the challenge. -/
+  state : List Bool
+  /-- The corrupted receiver's view tuple. -/
+  views : (i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool))
+    (MaskedOTCoins (F.Carrier desc)) (maskedOTSchedule (F.Carrier desc) (List Bool)) i
+  /-- Both parties' outputs. -/
+  outputs : (i : Fin 2) → OTOut (List Bool) i
+
+/-- The encoding of `MaskedOTReceiverGuessInput`: unary security parameter, group parameters, state
+word, receiver view words (`F.encMaskedOTReceiverViews`), and receiver output word
+(`encMaskedOTOutWords`), each framed except the last. -/
+enc_structure encMaskedOTReceiverGuessInput (F : PrimeOrderGroupFamily) :
+    MaskedOTReceiverGuessInput F where
+  secParam : encUnary, desc : F.encDesc, state : encBits,
+  views : (F.encMaskedOTReceiverViews desc) using (F.encMaskedOTReceiverViews desc).injective,
+  outputs : encMaskedOTOutWords using encMaskedOTOutWords.injective
+
+/-- A two-stage stateful round environment for `maskedOT` over `F` with bit-string values:
+`choose n d` either decides a bit (`.inl b`) or pauses at a challenged transfer with a saved state
+word (`.inr ch`), and `guess n d state r` finishes a receiver-corrupting (`{1}`) challenge from the
+saved state, the receiver's view tuple, and both parties' outputs. -/
+structure MaskedOTRoundEnv where
+  /-- First stage: decide a bit or emit a paused challenge and saved state word. -/
+  choose : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ MaskedOTChallengeChoice)
+  /-- Second stage on a receiver-corrupting (`{1}`) challenge: guess a bit from the saved state,
+  the receiver's view tuple, and both parties' outputs. -/
+  guess : (n : ℕ) → (d : F.Desc) → List Bool →
+    ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+        (maskedOTSchedule (F.Carrier d) (List Bool)) i) ×
+      ((i : Fin 2) → OTOut (List Bool) i) → ProbComp Bool
+
+variable {F} in
+/-- The `Composition.RoundChallenge`-valued environment induced by a two-stage `MaskedOTRoundEnv`.
+Non-receiver coalitions default to `pure false` (and are likewise rejected with `pure false` by
+`F.roundEnvToKDFDistinguisher`). -/
+@[expose] def MaskedOTRoundEnv.toRoundEnv (E : F.MaskedOTRoundEnv)
+    (n : ℕ) (d : F.Desc) :
+    ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
+      (fun _ => maskedOTSchedule (F.Carrier d) (List Bool))
+      (fun _ => MaskedOTCoins (F.Carrier d))) :=
+  (Sum.map id fun ch =>
+    { op := ()
+      coalition := ch.coalition
+      query := ch.query
+      guess := fun r =>
+        if h : ch.coalition = ({1} : Finset (Fin 2)) then
+          E.guess n d ch.state (fun s => r.1 ⟨s.val, h.symm ▸ s.property⟩, r.2)
+        else pure false }) <$> E.choose n d
+
+variable {F} in
+/-- A two-stage masked-OT round environment is uniform strict PPT when both its first stage and its
+receiver-challenge guessing stage are computed by uniform strict PPT machines. -/
+structure MaskedOTRoundEnv.IsPPT (E : F.MaskedOTRoundEnv) : Prop where
+  /-- The first stage is uniform strict PPT on `(1ⁿ, d)`. -/
+  choose : IsPPTOn (encProd encUnary F.encDesc) (encSum encBool encMaskedOTChallengeChoice)
+    fun p => E.choose p.1 p.2
+  /-- The receiver-challenge guessing stage is uniform strict PPT on
+  `F.encMaskedOTReceiverGuessInput`. -/
+  guess : IsPPTOn F.encMaskedOTReceiverGuessInput encBool
+    fun y => E.guess y.secParam y.desc y.state (y.views, y.outputs)
+
+/-- The receiver view words handed to the distinguisher by `maskedOTReceiverToKDFDistinguisher` and
+`roundEnvToKDFDistinguisher`. -/
+private def kdfMaskedOTReceiverViewWordsOf (H : F.Desc × List Bool → List Bool)
+    (x : F.KDFInput) (m₀ m₁ : List Bool) (σ : Bool) : MaskedOTReceiverViewWords :=
+  let d := x.groupParameters
+  let uWord := F.encode d x.leftPublic
+  let pad := H (d, uWord)
+  let cChosen := Cslib.BitString.listXor pad.length [pad, if σ then m₁ else m₀]
+  let cUnchosen := Cslib.BitString.listXor x.key.length [x.key, if σ then m₀ else m₁]
+  ⟨σ, uWord, if σ then cUnchosen else cChosen, if σ then cChosen else cUnchosen⟩
+
+/-- Flat field tuple matching `F.encMaskedOTReceiverGuessInputFields` produced by the KDF
+reductions. -/
+private def kdfMaskedOTReceiverGuessWords (H : F.Desc × List Bool → List Bool)
+    (x : F.KDFInput) (state m₀ m₁ : List Bool) (σ : Bool) :
+    ℕ × F.Desc × List Bool × List Bool × List Bool :=
+  (x.secParam, x.groupParameters, state,
+    encMaskedOTReceiverViewWords (F.kdfMaskedOTReceiverViewWordsOf H x m₀ m₁ σ),
+    if σ then m₁ else m₀)
+
+/-- `kdfMaskedOTReceiverGuessWords` is computable in polynomial time whenever `H` and its arguments
+are. -/
+private theorem kdfMaskedOTReceiverGuessWords_polyTime {γ : Type} {enc : γ ↪ List Bool}
+    {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {x : γ → F.KDFInput} {state m₀ m₁ : γ → List Bool} {σ : γ → Bool}
+    (hx : ComputableInPolyTime x enc F.encKDFInput)
+    (hst : ComputableInPolyTime state enc encBits)
+    (hm₀ : ComputableInPolyTime m₀ enc encBits)
+    (hm₁ : ComputableInPolyTime m₁ enc encBits)
+    (hσ : ComputableInPolyTime σ enc encBool) :
+    ComputableInPolyTime
+      (fun a => F.kdfMaskedOTReceiverGuessWords H (x a) (state a) (m₀ a) (m₁ a) (σ a))
+      enc F.encMaskedOTReceiverGuessInputFields := by
+  have hpad : ComputableInPolyTime
+      (fun a => H ((x a).groupParameters, F.encode (x a).groupParameters (x a).leftPublic))
+      enc encBits :=
+    hH.comp (by fun_prop)
+  have hview : ComputableInPolyTime
+      (fun a => F.kdfMaskedOTReceiverViewWordsOf H (x a) (m₀ a) (m₁ a) (σ a))
+      enc encMaskedOTReceiverViewWords := by
+    dsimp only [kdfMaskedOTReceiverViewWordsOf]
+    fun_prop
+  exact (by fun_prop : ComputableInPolyTime (fun a => (x a).secParam) enc encUnary).prod
+    ((by fun_prop : ComputableInPolyTime (fun a => (x a).groupParameters) enc F.encDesc).prod
+      (hst.prod (hview.encoding_comp.prod (hσ.ite' hm₁ hm₀))))
+
+/-- `kdfMaskedOTReceiverGuessWords` agrees with the encoded fields of the view and output built by
+`maskedOTPadTest`. -/
+private theorem kdfMaskedOTReceiverGuessWords_eq (H : F.Desc × List Bool → List Bool)
+    (x : F.KDFInput) (state : List Bool) (q : (i : Fin 2) → OTIn (List Bool) i) :
+    let σ : Bool := q 1
+    F.kdfMaskedOTReceiverGuessWords H x state (q 0).1 (q 0).2 σ =
+      (x.secParam, x.groupParameters, state,
+        F.encMaskedOTReceiverViews x.groupParameters
+          (singletonView (maskedOTReceiverView σ x.leftPublic
+            (maskedOTSimMsg σ
+              (F.kdfMask H x.groupParameters x.leftPublic (otOutputs q 1))
+              (Cslib.BitString.listXor x.key.length
+                [x.key, if σ then (q 0).1 else (q 0).2])))),
+        encMaskedOTOutWords (otOutputs q)) := by
+  refine Prod.ext rfl (Prod.ext rfl (Prod.ext rfl (Prod.ext ?_ ?_)))
+  · dsimp only [kdfMaskedOTReceiverViewWordsOf, encMaskedOTReceiverViews,
+      maskedOTReceiverViewWords, maskedOTReceiverView, maskedOTSimMsg, singletonView, kdfMask]
+    cases hσ : (q 1 : Bool) <;>
+      (simp only [otOutputs, hσ, Bool.false_eq_true, ↓reduceIte]; rfl)
+  · rfl
+
+/-- **Uniform strict-PPT certificate for `maskedOTReceiverToKDFDistinguisher`.** Original efficiency
+witness stepping toward #6045: when the key-derivation function `H`, the three components of the
+input family `x`, and the corrupted-receiver distinguisher `D` (on
+`F.encMaskedOTReceiverGuessInput`) are efficient, `F.maskedOTReceiverToKDFDistinguisher H x D` is
+uniform strict PPT (`KDFDistinguisher.IsPPT`). -/
+theorem isPPT_maskedOTReceiverToKDFDistinguisher {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → OTIn (List Bool) i}
+    (hm₀ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 0).1)
+      (encProd encUnary F.encDesc) encBits)
+    (hm₁ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 0).2)
+      (encProd encUnary F.encDesc) encBits)
+    (hσ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 1 : Bool))
+      (encProd encUnary F.encDesc) encBool)
+    {D : (n : ℕ) → (d : F.Desc) →
+      ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+          (maskedOTSchedule (F.Carrier d) (List Bool)) i) ×
+        ((i : Fin 2) → OTOut (List Bool) i) → ProbComp Bool}
+    (hD : IsPPTOn F.encMaskedOTReceiverGuessInput encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs)) :
+    (F.maskedOTReceiverToKDFDistinguisher H x D).IsPPT := by
+  obtain ⟨W, hW, hWeq⟩ := hD.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
+  have hnd : ComputableInPolyTime (fun k : F.KDFInput => (k.secParam, k.groupParameters))
+      F.encKDFInput (encProd encUnary F.encDesc) := by fun_prop
+  have hprog : IsPPTOn F.encKDFInput encBool fun k =>
+      W (F.kdfMaskedOTReceiverGuessWords H k []
+        (x k.secParam k.groupParameters 0).1
+        (x k.secParam k.groupParameters 0).2
+        (x k.secParam k.groupParameters 1)) :=
+    hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH .id' (.const [])
+      (hm₀.comp hnd) (hm₁.comp hnd) (hσ.comp hnd))
+  refine hprog.congr fun k => congrArg ProbComp.eval ?_
+  exact (congrArg W
+    (F.kdfMaskedOTReceiverGuessWords_eq H k [] (x k.secParam k.groupParameters))).trans
+    (hWeq ⟨k.secParam, k.groupParameters, [], _, _⟩).symm
+
+/-- Ideal-pad-sampling step toward #6045, not a plain-model `ProtocolFamily.SemiHonestSecure`
+theorem: for deterministic group parameters `d : ℕ → F.Desc`, in the ideal pad-transfer hybrid
+model `otWorld` with exact-uniform exponents (`F.kdfPads`), `F.SecureKDF` implies that every
+efficient family of inputs `x` and uniform strict-PPT corrupted-receiver distinguisher `D` has
+negligible semi-honest advantage when derived keys and receiver outputs have length `msgLen n`. -/
+theorem SecureKDF.negligible_kdfMaskedOT_receiver_ideal
+    {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    (hKDF : F.SecureKDF (fun n => PMF.pure (d n)) H msgLen)
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {x : (n : ℕ) → (d : F.Desc) → (i : Fin 2) → OTIn (List Bool) i}
+    (hm₀ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 0).1)
+      (encProd encUnary F.encDesc) encBits)
+    (hm₁ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 0).2)
+      (encProd encUnary F.encDesc) encBits)
+    (hσ : ComputableInPolyTime (fun p : ℕ × F.Desc => (x p.1 p.2 1 : Bool))
+      (encProd encUnary F.encDesc) encBool)
+    {D : (n : ℕ) → (d : F.Desc) →
+      ((i : ({1} : Finset (Fin 2))) → PartyView (OTIn (List Bool)) (MaskedOTCoins (F.Carrier d))
+          (maskedOTSchedule (F.Carrier d) (List Bool)) i) ×
+        ((i : Fin 2) → OTOut (List Bool) i) → ProbComp Bool}
+    (hD : IsPPTOn F.encMaskedOTReceiverGuessInput encBool
+      fun y => D y.secParam y.desc (y.views, y.outputs))
+    (hH_len : ∀ n (r : F.Carrier (d n)), (H (d n, F.encode (d n) r)).length = msgLen n)
+    (hout : ∀ n, (otOutputs (x n (d n)) 1 : List Bool).length = msgLen n) :
+    Negligible fun n =>
+      semiHonestAdvantage (maskedOT (F.kdfMask H (d n)) (F.kdfMask H (d n)) (F.kdfPads (d n)))
+        (otWorld (F.Carrier (d n))) (otFunctionality (List Bool)) {1}
+        (maskedOTReceiverSim (F.kdfMask H (d n)) (F.kdfPads (d n))
+          (Cslib.BitString.sampleList (msgLen n))) (x n (d n)) (D n (d n)) := by
+  have hkdf := hKDF _ (F.isPPT_maskedOTReceiverToKDFDistinguisher hH_pt hm₀ hm₁ hσ hD)
+  refine hkdf.congr fun n => ?_
+  rw [Game.advantage_comm]
+  exact (F.semiHonestAdvantage_kdfMaskedOT_receiver_eq_kdf H msgLen x D n (d n)
+    (hH_len n) (hout n)).symm
+
+/-- **Uniform strict-PPT certificate for `roundEnvToKDFDistinguisher`.** Original efficiency witness
+stepping toward #6045: when the key-derivation function `H` is polynomial time and
+`E : F.MaskedOTRoundEnv` is uniform strict PPT (`E.IsPPT`),
+`F.roundEnvToKDFDistinguisher H E.toRoundEnv` is uniform strict PPT (`KDFDistinguisher.IsPPT`). -/
+theorem isPPT_roundEnvToKDFDistinguisher {H : F.Desc × List Bool → List Bool}
+    (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    {E : F.MaskedOTRoundEnv} (hE : E.IsPPT) :
+    (F.roundEnvToKDFDistinguisher H E.toRoundEnv).IsPPT := by
+  obtain ⟨W, hW, hWeq⟩ := hE.guess.exists_bool_factor F.encMaskedOTReceiverGuessInput_apply
+  have hchoose : IsPPTOn F.encKDFInput (encSum encBool encMaskedOTChallengeChoice) fun k =>
+      E.choose k.secParam k.groupParameters :=
+    hE.choose.preprocess (prepare := fun k : F.KDFInput => (k.secParam, k.groupParameters))
+      (by fun_prop)
+  have hflag_pt : ComputableInPolyTime
+      (fun p : F.KDFInput × MaskedOTChallengeChoice =>
+        if p.2.corruptSender then false else p.2.corruptReceiver)
+      (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool :=
+    .ite' (encC := encBool) (by fun_prop) (.const false) (by fun_prop)
+  have hbranch : IsPPTOn (encProd F.encKDFInput encMaskedOTChallengeChoice) encBool fun p =>
+      if (if p.2.corruptSender then false else p.2.corruptReceiver) then
+        W (F.kdfMaskedOTReceiverGuessWords H p.1 p.2.state p.2.message₀ p.2.message₁ p.2.choiceBit)
+      else pure false :=
+    IsPPTOn.cond hflag_pt
+      (hW.preprocess (F.kdfMaskedOTReceiverGuessWords_polyTime hH (by fun_prop) (by fun_prop)
+        (by fun_prop) (by fun_prop) (by fun_prop)))
+      (ComputableInPolyTime.const false).isPPTOn
+  have hprog : IsPPTOn F.encKDFInput encBool (fun k => do
+      let r ← E.choose k.secParam k.groupParameters
+      Sum.elim pure (fun ch =>
+        if (if ch.corruptSender then false else ch.corruptReceiver) then
+          W (F.kdfMaskedOTReceiverGuessWords H k ch.state ch.message₀ ch.message₁ ch.choiceBit)
+        else pure false) r) :=
+    hchoose.bind_with <| IsPPTOn.sumElimSnd
+      (by fun_prop : ComputableInPolyTime (fun p : F.KDFInput × Bool => p.2)
+        (encProd F.encKDFInput encBool) encBool).isPPTOn
+      hbranch
+  refine hprog.congr fun k => ?_
+  simp only [roundEnvToKDFDistinguisher, MaskedOTRoundEnv.toRoundEnv, ProbComp.eval_bind,
+    ProbComp.eval_map, PMF.bind_map, Function.comp_def]
+  refine congrArg (PMF.bind _) (funext fun r => ?_)
+  cases r with
+  | inl _ => rfl
+  | inr ch =>
+    by_cases hc : ch.coalition = ({1} : Finset (Fin 2))
+    · obtain ⟨hcs, hcr⟩ := ch.coalition_eq_receiver_iff.mp hc
+      simp only [Sum.elim_inr, Sum.map_inr, hcs, hcr, Bool.false_eq_true, ↓reduceIte, hc,
+        ↓reduceDIte]
+      exact congrArg ProbComp.eval
+        ((congrArg W (F.kdfMaskedOTReceiverGuessWords_eq H k ch.state ch.query)).trans
+          (hWeq ⟨k.secParam, k.groupParameters, ch.state, _, _⟩).symm)
+    · have hflag : (if ch.corruptSender then false else ch.corruptReceiver) = false :=
+        Bool.eq_false_iff.mpr fun h => hc (ch.coalition_eq_receiver_iff.mpr (by
+          cases hcs : ch.corruptSender <;> simp_all))
+      simp only [Sum.elim_inr, Sum.map_inr, hflag, Bool.false_eq_true, ↓reduceIte, hc, ↓reduceDIte]
+
+/-- Ideal-pad-sampling step toward #6045, not a plain-model `ProtocolFamily.SemiHonestSecure`
+theorem: under any setup law `setup`, in the ideal pad-transfer hybrid model `otWorld` with
+exact-uniform exponents (`F.kdfPads`), `F.SecureKDF` implies that every uniform strict-PPT
+two-stage round environment `E : F.MaskedOTRoundEnv` whose supported challenges corrupt the
+receiver `{1}` with receiver outputs of length `msgLen n` has negligible round-game advantage.
+Both length and support hypotheses are scoped to `(setup n).support`, so `msgLen n` may grow with
+`n`. -/
+theorem SecureKDF.negligible_roundGame_kdfMaskedOT_ideal
+    {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
+    {H : F.Desc × List Bool → List Bool} {msgLen : ℕ → ℕ}
+    (hKDF : F.SecureKDF setup H msgLen)
+    (hH_pt : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
+    (Sm : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
+      (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
+      (MaskedOTCoins (F.Carrier d)) (OTOut (List Bool)) J)
+    (hSm : ∀ n d, Sm n d {1} = maskedOTReceiverSim (F.kdfMask H d) (F.kdfPads d)
+      (Cslib.BitString.sampleList (msgLen n)))
+    {E : F.MaskedOTRoundEnv} (hE_ppt : E.IsPPT)
+    (hH_len : ∀ n, ∀ d ∈ (setup n).support, ∀ r : F.Carrier d,
+      (H (d, F.encode d r)).length = msgLen n)
+    (hE_supp : ∀ n, ∀ d ∈ (setup n).support, ∀ ch,
+      Sum.inr ch ∈ (ProbComp.eval (E.choose n d)).support →
+        ch.coalition = ({1} : Finset (Fin 2)) ∧
+          (if ch.choiceBit then ch.message₁ else ch.message₀).length = msgLen n) :
+    Negligible fun n =>
+      Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind
+          (roundGame fun op J q =>
+            ProbComp.eval (idealJoint (otWorld (List Bool) op) J (Sm n d J) q)))
+        ((setup n).bind fun d => (ProbComp.eval (E.toRoundEnv n d)).bind
+          (roundGame fun _ J q =>
+            (maskedOT (F.kdfMask H d) (F.kdfMask H d) (F.kdfPads d)).realJoint
+              (otWorld (F.Carrier d)) J q)) := by
+  have hkdf := hKDF _ (F.isPPT_roundEnvToKDFDistinguisher hH_pt hE_ppt)
+  refine hkdf.congr fun n => ?_
+  rw [Game.advantage_comm]
+  refine (F.advantage_bind_roundGame_kdfMaskedOT_eq_kdf setup H msgLen n (Sm n) (hSm n)
+    E.toRoundEnv (hH_len n) fun d hd c hc => ?_).symm
+  rw [MaskedOTRoundEnv.toRoundEnv, ProbComp.eval_map, PMF.support_map] at hc
+  rcases hc with ⟨_ | ch, hch, ⟨⟩⟩
+  exact hE_supp n d hd ch hch
 
 end Cslib.Crypto.PrimeOrderGroupFamily
