@@ -113,7 +113,7 @@ theorem orderedRoots_quad_witness :
   have hmem0 := mem_roots_orderedRoot hreal (by omega : 0 < (quad 0 2).natDegree)
   have hmem1 := mem_roots_orderedRoot hreal (by omega : 1 < (quad 0 2).natDegree)
   rw [hr1] at hmem1
-  have henc := minRoot_le_and_le_maxRoot hreal hmem1
+  have henc := minRoot_le_and_le_maxRoot hmem1
   exact ⟨by omega, hmono, hmem0, henc.left, henc.right⟩
 
 /-- Extremal root membership and real-rooted divisor inheritance on `(X - 0)(X - 2)`. -/
@@ -193,7 +193,7 @@ theorem fcs_positive_sandwich_witness :
     subst hk0
     cases i <;> cases j <;> simp only [ps, Bool.false_eq_true, ↓reduceIte, h00, h01, h10, h11] <;>
       norm_num
-  have hconv := (hasCommonInterlacer_iff_convex_isRealRooted ps hreal hdeg).mp hci
+  have hconv := (hasCommonInterlacer_iff_convex_isRealRooted ps hdeg).mp hci
     (fun _ => (1 / 2 : ℝ)) (fun _ => by norm_num) (by norm_num)
   have havg_eq : Polynomial.C (∑ _ : Bool, (1 / 2 : ℝ))⁻¹ *
       ∑ b : Bool, Polynomial.C (1 / 2 : ℝ) * ps b =

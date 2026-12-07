@@ -187,18 +187,43 @@ theorem mem_roots_minRoot_and_maxRoot {p : Polynomial ℝ} (hp : IsRealRooted p)
     hmax ▸ mem_roots_orderedRoot hp (by omega), hmin, hmax⟩
 
 /-- Two-sided enclosure `minRoot p ≤ r ≤ maxRoot p` for every root `r ∈ p.roots`. -/
-theorem minRoot_le_and_le_maxRoot {p : Polynomial ℝ} (hp : IsRealRooted p)
-    {r : ℝ} (hr : r ∈ p.roots) :
+theorem minRoot_le_and_le_maxRoot {p : Polynomial ℝ} {r : ℝ} (hr : r ∈ p.roots) :
     minRoot p ≤ r ∧ r ≤ maxRoot p := by
   have hrL : r ∈ orderedRoots p := (Multiset.mem_sort (r := (· ≤ ·))).mpr hr
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hrL
-  have hlen : (orderedRoots p).length = p.natDegree := length_orderedRoots_of_isRealRooted hp
-  have hk' : k < p.natDegree := hlen ▸ hk
-  have hdeg : 1 ≤ p.natDegree := by omega
-  obtain ⟨_, _, hmin, hmax⟩ := mem_roots_minRoot_and_maxRoot hp hdeg
-  rw [hmin, hmax, ← orderedRoot_eq_getElem hp hk']
-  exact ⟨orderedRoot_mono hp (Nat.zero_le k) hk',
-    orderedRoot_mono hp (by omega) (by omega)⟩
+  have hpair : (orderedRoots p).Pairwise (· ≤ ·) := Multiset.pairwise_sort p.roots (· ≤ ·)
+  have hmin : minRoot p ≤ r := by
+    rw [minRoot]
+    cases hL : orderedRoots p with
+    | nil =>
+      rw [hL] at hrL
+      exact absurd hrL List.not_mem_nil
+    | cons a l =>
+      rw [List.headD_cons]
+      rw [hL] at hrL hpair
+      rcases List.mem_cons.mp hrL with rfl | hmem
+      · exact le_rfl
+      · exact (List.pairwise_cons.mp hpair).left r hmem
+  have hmax : ∀ (L : List ℝ), L.Pairwise (· ≤ ·) → ∀ x ∈ L, x ≤ L.getLastD 0 := by
+    intro L
+    induction L with
+    | nil =>
+      intro _ _ hx
+      exact absurd hx List.not_mem_nil
+    | cons a l ih =>
+      intro hpL x hx
+      cases l with
+      | nil =>
+        rcases List.mem_cons.mp hx with rfl | hmem
+        · exact le_rfl
+        · exact absurd hmem List.not_mem_nil
+      | cons b t =>
+        have hcons := List.pairwise_cons.mp hpL
+        have hlast : (a :: b :: t).getLastD 0 = (b :: t).getLastD 0 := rfl
+        rw [hlast]
+        rcases List.mem_cons.mp hx with rfl | hmem
+        · exact (hcons.left b List.mem_cons_self).trans (ih hcons.right b List.mem_cons_self)
+        · exact ih hcons.right x hmem
+  exact ⟨hmin, hmax (orderedRoots p) hpair r hrL⟩
 
 /-- Monic divisors of real-rooted polynomials are real-rooted with submultiset roots. -/
 theorem isRealRooted_of_dvd {p q : Polynomial ℝ} (hq : IsRealRooted q)
@@ -463,11 +488,12 @@ theorem interlaces_mul_X_sub_C {q p : Polynomial ℝ} (h : Interlaces q p) (a : 
   have hx := hcnt x
   omega
 
-/-- Cancelling a common linear factor `(X - C a)` from monic polynomials preserves interlacing. -/
+/-- Cancelling a common linear factor `(X - C a)` preserves interlacing. -/
 theorem interlaces_of_mul_X_sub_C {q p : Polynomial ℝ} (a : ℝ)
-    (hq : q.Monic) (hp : p.Monic)
     (h : Interlaces ((Polynomial.X - Polynomial.C a) * q) ((Polynomial.X - Polynomial.C a) * p)) :
     Interlaces q p := by
+  have hq : q.Monic := (Polynomial.monic_X_sub_C a).of_mul_monic_left h.left.left
+  have hp : p.Monic := (Polynomial.monic_X_sub_C a).of_mul_monic_left h.right.left.left
   have hq_real := (isRealRooted_of_dvd h.left hq (dvd_mul_left q _)).left
   have hp_real := (isRealRooted_of_dvd h.right.left hp (dvd_mul_left p _)).left
   have hlin := isRealRooted_X_sub_C a
@@ -820,8 +846,6 @@ private theorem isRealRooted_and_interlaces_sum_pos_shared_root {ι : Type*} [Fi
   have hr_q : q.IsRoot r :=
     (Polynomial.mem_roots hq_real.left.ne_zero).mp (mem_roots_orderedRoot hq_real hk₀)
   obtain ⟨q', hq_eq⟩ := Polynomial.dvd_iff_isRoot.mpr hr_q
-  have hq'_monic : q'.Monic :=
-    (Polynomial.monic_X_sub_C r).of_mul_monic_left (hq_eq ▸ hq_real.left)
   have hps_dvd : ∀ i, ∃ p', ps i = (Polynomial.X - Polynomial.C r) * p' ∧ p'.Monic := fun i => by
     obtain ⟨p', hp'_eq⟩ := Polynomial.dvd_iff_isRoot.mpr (hroots_all i)
     exact ⟨p', hp'_eq, (Polynomial.monic_X_sub_C r).of_mul_monic_left (hp'_eq ▸ (hps i).left.left)⟩
@@ -836,8 +860,7 @@ private theorem isRealRooted_and_interlaces_sum_pos_shared_root {ι : Type*} [Fi
       omega
     exact ⟨hreal', hdeg'⟩
   have hq'_inter : ∀ i, Interlaces q' (ps' i) := fun i =>
-    interlaces_of_mul_X_sub_C r hq'_monic (hps'_monic i)
-      (by rw [← hq_eq, ← hps'_eq i]; exact hq i)
+    interlaces_of_mul_X_sub_C r (by rw [← hq_eq, ← hps'_eq i]; exact hq i)
   obtain ⟨hP'_real, hq'_P'⟩ := ih_step hps'_real hq'_inter
   have hP_eq : ∑ i, Polynomial.C (α i) * ps i =
       (Polynomial.X - Polynomial.C r) * ∑ i, Polynomial.C (α i) * ps' i := by
@@ -1367,8 +1390,7 @@ private theorem orderedRoot_le_succ_of_convex_pair {p₀ p₁ : Polynomial ℝ} 
 ([Fell1980]; [ChudnovskySeymour2007], Theorem 3.6; [MarcusSpielmanSrivastava2015], Section 4,
 Lemma 4.2). -/
 theorem hasCommonInterlacer_iff_convex_isRealRooted {ι : Type*} [Fintype ι]
-    {n : ℕ} (ps : ι → Polynomial ℝ)
-    (hreal : ∀ i, IsRealRooted (ps i)) (hdeg : ∀ i, (ps i).natDegree = n) :
+    {n : ℕ} (ps : ι → Polynomial ℝ) (hdeg : ∀ i, (ps i).natDegree = n) :
     HasCommonInterlacer ps ↔
       ∀ α : ι → ℝ, (∀ i, 0 ≤ α i) → 0 < ∑ i, α i →
         IsRealRooted (Polynomial.C (∑ i, α i)⁻¹ * ∑ i, Polynomial.C (α i) * ps i) := by
@@ -1386,6 +1408,20 @@ theorem hasCommonInterlacer_iff_convex_isRealRooted {ι : Type*} [Fintype ι]
     rw [heq]
     exact (isRealRooted_and_interlaces_convex hci hdeg hβ_nonneg hβ_sum).left
   · intro hconv
+    have hreal : ∀ i, IsRealRooted (ps i) := fun i => by
+      classical
+      let α : ι → ℝ := fun u => if u = i then 1 else 0
+      have hα_nonneg : ∀ u, 0 ≤ α u := fun u => by
+        dsimp only [α]
+        split_ifs
+        · exact zero_le_one
+        · exact le_rfl
+      have hα_sum : ∑ u, α u = 1 := by simp [α]
+      have hpoly : Polynomial.C (∑ u, α u)⁻¹ * ∑ u, Polynomial.C (α u) * ps u = ps i := by
+        rw [hα_sum, inv_one, map_one, one_mul]
+        simp [α]
+      rw [← hpoly]
+      exact hconv α hα_nonneg (hα_sum ▸ zero_lt_one)
     rw [hasCommonInterlacer_iff_orderedRoot_le ps hreal hdeg]
     intro i j k hk
     by_cases hij : i = j
