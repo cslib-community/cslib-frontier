@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Set.Card
@@ -192,9 +193,7 @@ private theorem card_exchange {I : Finset α} {y₀ : α} {k : ℕ} {x y : Fin k
     rw [Finset.card_image_of_injective _ hx_inj, Finset.card_fin]
   have hY_card : (Finset.univ.image y).card = k := by
     rw [Finset.card_image_of_injective _ hy_inj, Finset.card_fin]
-  have hk_le := hX_card ▸ Finset.card_le_card hX_sub
-  rw [Finset.card_union_of_disjoint hdisj, Finset.card_sdiff_of_subset hX_sub, hX_card, hY_card]
-  omega
+  finset_card
 
 /-- **Chordless exchange sequences preserve independence.** Let `insert y₀ I` be independent in `M`,
 and let `x, y : Fin k → α` be injective families with `x i ∈ I` and `y i ∉ insert y₀ I` such that
