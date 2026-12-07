@@ -16,8 +16,8 @@ import Mathlib.Tactic.NormNum
 # Tests for `CslibFrontier.Probability.Fooling.CohenPolyPRG.ExpanderWalk`
 
 Concrete checks on `expanderWalkBits`, `expanderWalkDist`, `expanderWalk_fools_lowDegree_polySign`,
-`expanderWalk_fools_lowDegree_polySign_sq`, `expanderWalk_fools_lowDegree_bitVal`,
-`shearTranslationBalancedLabel`, and `shearTranslationWalk_fools_lowDegree`.
+`expanderWalk_fools_lowDegree_bitVal`, `shearTranslationBalancedLabel`, and
+`shearTranslationWalk_fools_lowDegree`.
 -/
 
 namespace CslibFrontierTests.Probability.Fooling.CohenPolyPRG.ExpanderWalk
@@ -66,7 +66,7 @@ example :
     simp [monomial]
   refine ⟨?_, ?_, ?_⟩
   · simpa using expanderWalk_fools_lowDegree_polySign G hG id hbal (bitVal_mem_lowDegree 0)
-  · simpa using expanderWalk_fools_lowDegree_polySign_sq G hG id hbal (by norm_num : 1 ≤ 2) hp2
+  · simpa using expanderWalk_fools_lowDegree_polySign G hG id hbal hp2
   · simpa using expanderWalk_fools_lowDegree_bitVal G hG id hbal (bitVal_mem_lowDegree 0)
 
 example :

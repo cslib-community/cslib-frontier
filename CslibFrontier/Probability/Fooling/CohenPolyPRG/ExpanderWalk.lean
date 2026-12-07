@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 public import CslibFrontier.Probability.Fooling
 public import CslibFrontier.Probability.Fooling.CohenPolyPRG.FourierCancellation
 import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
@@ -40,8 +41,7 @@ degree-`≤ d` tests ([CohenPeriTaShma2021]) and never achieves seed length `< n
 > spectral expansion `G.spectralExpansion ≤ λ` and every balanced vertex labeling `val : V → Bool`
 > (`𝔼 v, signVal (val v) = 0`), the length-`(n - 1)` random walk `expanderWalkDist G val n` on
 > `BitString n` fools every degree-`≤ d` `ZMod 2`-polynomial `p` within error `256 * d * λ`
-> (`expanderWalk_fools_lowDegree_polySign`, `expanderWalk_fools_lowDegree_polySign_sq`,
-> `expanderWalk_fools_lowDegree_bitVal`).
+> (`expanderWalk_fools_lowDegree_polySign`, `expanderWalk_fools_lowDegree_bitVal`).
 
 ## Proof overview
 
@@ -83,10 +83,9 @@ degree-`≤ d` tests ([CohenPeriTaShma2021]) and never achieves seed length `< n
 ## Main results
 
 * `Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_polySign`,
-  `Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_polySign_sq`,
   `Cslib.Probability.CohenPolyPRG.expanderWalk_fools_lowDegree_bitVal`: balanced-label
-  `λ`-spectral expander walks fool degree-`≤ d` `ZMod 2`-polynomials within `256 * d * λ` (and
-  `256 * d^2 * λ`), independently of walk length `n`.
+  `λ`-spectral expander walks fool degree-`≤ d` `ZMod 2`-polynomials within `256 * d * λ`
+  (and `128 * d * λ` for `{0, 1}`-valued acceptance), independently of walk length `n`.
 * `Cslib.Probability.CohenPolyPRG.shearTranslationWalk_fools_lowDegree`: 4-vertex non-vacuity
   instance on `(shearTranslation 2).lazy.pow t` witnessing joint satisfiability of the general
   theorem's hypotheses.
@@ -163,12 +162,6 @@ private theorem sort_insert_zero {S : Finset ℕ} (h0 : 0 ∉ S) :
     simp only [Finset.mem_sort, mem_insert, List.mem_cons]
   · exact List.pairwise_cons.2 ⟨fun y _ => Nat.zero_le y, Finset.pairwise_sort _ _⟩
 
-private theorem expect_prod_type {α β : Type*} [Fintype α] [Fintype β] (f : α × β → ℝ) :
-    (𝔼 p : α × β, f p) = 𝔼 a : α, 𝔼 b : β, f (a, b) := by
-  simp only [Fintype.expect_eq_sum_div_card, Fintype.sum_prod_type, Fintype.card_prod,
-    Nat.cast_mul, ← sum_div, div_div]
-  rw [mul_comm (Fintype.card α : ℝ)]
-
 /-! ### 3. Walk-operator formula for Fourier biases of an expander walk -/
 
 /-- Iterated walk-operator chain evaluated along a sorted list of visit times. -/
@@ -242,7 +235,7 @@ private theorem walkProdFrom_succ {V D : Type*} [Fintype D]
         ∏ i ∈ S, σ (G.walkAt (v, Fin.cons p.1 p.2) i))
       (fun k : Fin (t + 1) → D => ∏ i ∈ S, σ (G.walkAt (v, k) i)) (fun _ => rfl)]
   simp_rw [hprod]
-  rw [← mul_expect, expect_prod_type, G.walk_apply]
+  rw [← mul_expect, Fintype.expect_prod_type, G.walk_apply]
   rfl
 
 private theorem walkProdFrom_image_add {V D : Type*} [Fintype D]
@@ -346,7 +339,7 @@ private theorem bias_expanderWalkDist_eq_expect_walkChain {V D : Type*} [Fintype
   let σ : V → ℝ := fun u => signVal (val u)
   let S' : Finset ℕ := S.map ⟨Fin.val, Fin.val_injective⟩
   have hbias : bias (expanderWalkDist G val n) S = 𝔼 v : V, walkProdFrom G σ (n - 1) S' v := by
-    rw [expanderWalkDist, bias_uniformOfFintype_map, expect_prod_type]
+    rw [expanderWalkDist, bias_uniformOfFintype_map, Fintype.expect_prod_type]
     refine expect_congr rfl fun v _ => ?_
     dsimp only [walkProdFrom]
     refine expect_congr rfl fun k _ => ?_
@@ -1909,18 +1902,6 @@ theorem expanderWalk_fools_lowDegree_polySign {V D : Type*} [Fintype V] [Nonempt
         (sum_Icc_one_pow_le_div (by positivity) (by linarith) n).trans
           ((div_le_iff₀ (by linarith)).2 (by nlinarith [show 0 ≤ 8 * (d : ℝ) * α by positivity]))
     _ ≤ 256 * (d : ℝ) * lam := by nlinarith
-
-/-- **`O(d ^ 2 * λ)` form of the expander-walk fooling theorem** ([Cohen2026PolyPRG]):
-direct corollary of `expanderWalk_fools_lowDegree_polySign` for `1 ≤ d`. -/
-theorem expanderWalk_fools_lowDegree_polySign_sq {V D : Type*} [Fintype V] [Nonempty V]
-    [Fintype D] [Nonempty D] (G : RotationMap V D) {lam : ℝ} (hG : G.spectralExpansion ≤ lam)
-    (val : V → Bool) (hbal : 𝔼 v : V, signVal (val v) = 0)
-    {n d : ℕ} (hd : 1 ≤ d) {p : BitString n → ZMod 2} (hp : p ∈ lowDegree (ZMod 2) (Fin n) d) :
-    Fools (expanderWalkDist G val n) (256 * (d : ℝ) ^ 2 * lam) (polySign p) := by
-  have hlam0 : 0 ≤ lam := G.spectralExpansion_nonneg.trans hG
-  have hdd : (d : ℝ) ≤ (d : ℝ) ^ 2 := by cast_nlinarith only [hd]
-  refine (expanderWalk_fools_lowDegree_polySign G hG val hbal hp).mono ?_
-  nlinarith
 
 /-- **`{0, 1}`-valued acceptance probability form of expander-walk fooling**:
 for every `p ∈ lowDegree (ZMod 2) (Fin n) d`, `expanderWalkDist G val n` fools

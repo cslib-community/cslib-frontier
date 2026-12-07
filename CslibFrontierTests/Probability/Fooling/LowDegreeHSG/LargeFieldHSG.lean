@@ -101,9 +101,33 @@ example :
   exact ⟨H, hcard', hhit, hhit (MvPolynomial.X 0) (MvPolynomial.totalDegree_X 0).le
     (MvPolynomial.X_ne_zero 0)⟩
 
+/-- Concrete compressing hitting-set witness at `q = 5, n = 253, d = 1, t = 1`:
+`largeFieldSeedExp 5 253 1 1 = 108 < 253` and `5 ^ 108 < 2 ^ 253`, yielding an explicit hitting set
+`H` for `253`-variate degree-`≤ 1` polynomials over `ZMod 5` of cardinality strictly below `2 ^ 253`
+that hits `X 0`, alongside the asymptotic dominance theorem `exists_n_largeField_beats_pow`. -/
 example :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n →
-      largeFieldSeedExp 5 n 1 1 < n ∧ 5 ^ largeFieldSeedExp 5 n 1 1 < 2 ^ n :=
-  exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2) (by decide) (by decide)
+    largeFieldSeedExp 5 253 1 1 = 108 ∧
+      largeFieldSeedExp 5 253 1 1 < 253 ∧
+      5 ^ largeFieldSeedExp 5 253 1 1 < 2 ^ 253 ∧
+      (∃ H : Finset (Fin 253 → ZMod 5), H.card < 2 ^ 253 ∧
+        IsHittingSet H {P : MvPolynomial (Fin 253) (ZMod 5) | P.totalDegree ≤ 1} ∧
+        ∃ x ∈ H, MvPolynomial.eval x
+          (MvPolynomial.X (0 : Fin 253) : MvPolynomial (Fin 253) (ZMod 5)) ≠ 0) ∧
+      (∃ N : ℕ, ∀ n : ℕ, N ≤ n →
+        largeFieldSeedExp 5 n 1 1 < n ∧ 5 ^ largeFieldSeedExp 5 n 1 1 < 2 ^ n) := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  have hseed : largeFieldSeedExp 5 253 1 1 = 108 := by decide
+  have hpow : 5 ^ 108 < 2 ^ 253 := by
+    calc 5 ^ 108 = (5 ^ 3) ^ 36 := by rw [← pow_mul]
+      _ < (2 ^ 7) ^ 36 := Nat.pow_lt_pow_left (by decide) (by decide)
+      _ = 2 ^ 252 := by rw [← pow_mul]
+      _ < 2 ^ 253 := Nat.pow_lt_pow_right (by decide) (by decide)
+  obtain ⟨H, hcard, hhit⟩ :=
+    exists_largeField_lowDegree_isHittingSet (ZMod 5) 253 1 (by rw [ZMod.card]; decide)
+  rw [ZMod.card, hseed] at hcard
+  exact ⟨hseed, by omega, hseed ▸ hpow,
+    ⟨H, hcard.trans_lt hpow, hhit,
+      hhit (MvPolynomial.X 0) (MvPolynomial.totalDegree_X 0).le (MvPolynomial.X_ne_zero 0)⟩,
+    exists_n_largeField_beats_pow (q := 5) (d := 1) (t := 1) (B := 2) (by decide) (by decide)⟩
 
 end CslibFrontierTests.Probability.Fooling.LowDegreeHSG.LargeFieldHSG

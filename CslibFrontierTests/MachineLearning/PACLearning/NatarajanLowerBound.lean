@@ -23,9 +23,10 @@ import Mathlib.Tactic.Positivity
 Exercises `CslibFrontier.MachineLearning.PACLearning.AgnosticLowerBound` and
 `CslibFrontier.MachineLearning.PACLearning.NatarajanLowerBound` as ordinary `module` clients:
 
-* **Concrete binary numerical bounds:** explicit positive integer sample lower bounds for
-  realizable confidence (`5 ≤ m`), agnostic confidence (`3 ≤ m`), agnostic VC dimension on
-  `Fin 32 → Bool` (`4 ≤ m`), and two-sided realizable/agnostic bounds on `Fin 2 → Bool`.
+* **Concrete binary and multiclass numerical bounds:** explicit positive integer sample lower bounds
+  for realizable confidence (`5 ≤ m`), binary agnostic VC dimension on `Fin 32 → Bool` (`4 ≤ m`),
+  3-class Natarajan-shattered agnostic dimension on `Fin 32 → Fin 3` (`4 ≤ m`), and two-sided
+  realizable/agnostic bounds on `Fin 2 → Bool`.
 * **Concrete 3-class two-sided Theorem 29.3 sandwiches (`orderedThresholds3` on `ℤ`):** matching
   numerical lower bounds (`3 ≤ m_real`, `6 ≤ m_agn`) and upper bounds (`natarajanSampleSize`,
   `natarajanAgnosticSampleSize`) with non-vacuous learnability witnesses.
@@ -64,23 +65,26 @@ example {m : ℕ}
   have hcoe : (4 : ℝ) < m := by nlinarith [Real.log_two_gt_d9]
   exact_mod_cast hcoe
 
-/-- Concrete binary agnostic confidence lower bound: any agnostic `(1/4, 1/16)`-PAC learner for
-all Boolean functions on `Fin 2` requires at least `3` samples (`4 log 2 > 2.77`). -/
+/-- Concrete 3-class (`|Y| = 3`) agnostic Natarajan-dimension lower bound: `Set.univ` on
+`Fin 32 → Fin 3` Natarajan-shatters `Finset.univ` (witnessed by distinct labels `0` and `2`), so
+every randomized agnostic `(1/8, 1/8)`-PAC learner requires at least `4` samples
+(`(1/2)² · 32 / (128 · (1/8)²) = 4`). -/
 example {m : ℕ}
-    (hlearn : IsPACLearnerFor m ⟨1 / 4, by norm_num, by norm_num⟩
-      ⟨1 / 16, by norm_num, by norm_num⟩ (Set.univ : ConceptClass (Fin 2) Bool) Set.univ) :
-    3 ≤ m := by
-  have h := agnostic_log_lower_bound (x₀ := (0 : Fin 2))
-    (c₀ := fun _ => false) (c₁ := fun _ => true)
-    (Set.mem_univ _) (Set.mem_univ _) (by decide) (by norm_num) hlearn
-  have hlog4 : Real.log (1 / (4 * (1 / 16 : ℝ))) = 2 * Real.log 2 := by
-    rw [show (1 / (4 * (1 / 16 : ℝ))) = (2 : ℝ) ^ 2 by norm_num, Real.log_pow]
-    norm_num
-  have h1 : ((⟨1 / 4, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1) : ℝ) = 1 / 4 := by norm_num
-  have h2 : ((⟨1 / 16, by norm_num, by norm_num⟩ : Set.Ioo (0 : ℝ≥0) 1) : ℝ) = 1 / 16 := by norm_num
-  rw [h1, h2, hlog4] at h
-  have hsimp : 2 * Real.log 2 / (8 * (1 / 4 : ℝ) ^ 2) = 4 * Real.log 2 := by ring
-  have hcoe : (2 : ℝ) < m := by nlinarith [Real.log_two_gt_d9]
+    (hlearn : IsRPACLearnerFor.{0, 0, 0} m ⟨1 / 8, by norm_num, by norm_num⟩
+      ⟨1 / 8, by norm_num, by norm_num⟩ (Set.univ : ConceptClass (Fin 32) (Fin 3)) Set.univ) :
+    4 ≤ m := by
+  have hshat :
+      NatarajanShatters (Set.univ : ConceptClass (Fin 32) (Fin 3))
+        ↑(Finset.univ : Finset (Fin 32)) := by
+    refine ⟨fun _ => 0, fun _ => 2, fun _ _ => (by decide : (0 : Fin 3) ≠ 2), fun B _ => ?_⟩
+    classical
+    refine ⟨fun x => if x ∈ B then 0 else 2, Set.mem_univ _,
+      fun x hx => by simp [hx], fun x hx => by simp [hx.2]⟩
+  have h := natarajan_agnostic_dim_lower_bound_randomized hshat (by norm_num) (by norm_num) hlearn
+  have hcoe : (4 : ℝ) ≤ m := by
+    simp only [Finset.card_univ, Fintype.card_fin, NNReal.coe_div, NNReal.coe_one,
+      NNReal.coe_ofNat, Nat.cast_ofNat] at h
+    linarith
   exact_mod_cast hcoe
 
 /-- Concrete binary agnostic VC-dimension lower bound: any agnostic `(1/8, 1/8)`-PAC learner for

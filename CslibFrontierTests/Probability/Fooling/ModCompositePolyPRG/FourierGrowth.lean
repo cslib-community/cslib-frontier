@@ -50,7 +50,7 @@ example :
   have hmem : (fun x : Fin 2 → ZMod 2 => liftMod 2 6 (x 0)) ∈ modLowDegree 2 6 (Fin 2) 1 := by
     rw [mem_modLowDegree_iff]
     exact ⟨MvPolynomial.X 0, (MvPolynomial.totalDegree_X (R := ZMod 6) 0).le, fun x => by simp⟩
-  have h := (levelOneNorm_modLowDegree_le 6 (by omega)).2 2 le_rfl (by decide) 1 (Fin 2) _ hmem 1
+  have h := levelOneNorm_modLowDegree_le (m := 6) (r := 2) (by omega) le_rfl (by decide) hmem 1
   simpa using h
 
 /-- Concrete composite-modulus (`m = 6`, `d = 1`, `k = 1`) Boolean-cube Fourier growth bound via

@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
-public import CslibFrontier.Probability.BoundedDifferences
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.Probability.Moments.SubGaussian
 public import Mathlib.Probability.Moments.Variance
-import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
-import CslibFrontier.Foundations.Probability.AzumaPi
+import CslibFrontier.Foundations.Analysis.Complex.CauchyKernel
+import CslibFrontier.Probability.BoundedDifferences
+import CslibFrontier.Probability.SubGaussian
 import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.MeasureTheory.Integral.Bochner.ContinuousLinearMap
 import Mathlib.Tactic.FieldSimp
@@ -35,29 +35,23 @@ Hermitian):
    eigenvalue count `eigCount · (Icc u v)` by at most `2`, and both the real and imaginary parts of
    `empiricalStieltjes · z` (`0 < z.im`) by at most `2 / (m * z.im)` [Tao, Section 2.4][Tao2012],
    [Anderson, Guionnet, and Zeitouni, Sections 2.3–2.4][AndersonGuionnetZeitouni2010]. We also
-   record the `ℓ²` Lipschitz bound `norm_empiricalStieltjes_sub_le_l2` and the Stieltjes exterior
-   spectral-exclusion criterion `no_eigenvalue_in_interval_of_im_empiricalStieltjes_lt`.
-2. **Product-measure McDiarmid sub-Gaussian MGF and variance bounds**:
-   Extending the finite-PMF theorem `Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi`
-   to arbitrary product probability spaces `Measure.pi μ` (including continuous Gaussian ensembles)
-   via `ProbabilityTheory.hasSubgaussianMGF_sum_pi`, we prove
-   `hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi` [McDiarmid, Lemma 1.2][McDiarmid1989]
-   together with `variance_le_of_hasSubgaussianMGF`.
-3. **Distribution-free concentration for independent-row Hermitian matrices**:
+   record the Stieltjes exterior spectral-exclusion criterion
+   `no_eigenvalue_in_interval_of_im_empiricalStieltjes_lt`.
+2. **Distribution-free concentration for independent-row Hermitian matrices**:
    Parameterizing `m × m` Hermitian matrices over `[RCLike 𝕜]` by independent lower-triangular rows
-   `HermitianRow 𝕜 r = (Fin r → 𝕜) × ℝ` (`hermitianOfRows`, `wignerMatrix`) yields sub-Gaussian
-   MGF, `2 / (m * z.im ^ 2)` variance, and exponential tail bounds for `empiricalCDF`,
+   `HermitianRow 𝕜 r = (Fin r → 𝕜) × ℝ` (`hermitianOfRows`) and applying product-measure McDiarmid
+   (`Cslib.Probability.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`) and sub-Gaussian
+   variance (`ProbabilityTheory.HasSubgaussianMGF.variance_le`) yields sub-Gaussian MGF,
+   `2 / (m * z.im ^ 2)` variance, and exponential tail bounds for `empiricalCDF`,
    `eigCount · (Icc a b)`, and `empiricalStieltjes` with no moment or boundedness hypotheses on the
    entry distributions.
 
 ## Main definitions
 
 * `Cslib.Probability.RandomMatrix.eigCount`, `Cslib.Probability.RandomMatrix.empiricalCDF`,
-  `Cslib.Probability.RandomMatrix.empiricalStieltjes`,
-  `Cslib.Probability.RandomMatrix.orderedEigenvalues`: empirical spectral observables.
-* `Cslib.Probability.RandomMatrix.HermitianRow`, `Cslib.Probability.RandomMatrix.hermitianOfRows`,
-  `Cslib.Probability.RandomMatrix.wignerMatrix`: row-coordinate Hermitian and `m^{-1/2}`-normalized
-  Wigner matrices over `[RCLike 𝕜]`.
+  `Cslib.Probability.RandomMatrix.empiricalStieltjes`: empirical spectral observables.
+* `Cslib.Probability.RandomMatrix.HermitianRow`, `Cslib.Probability.RandomMatrix.hermitianOfRows`:
+  row-coordinate Hermitian matrices over `[RCLike 𝕜]`.
 
 ## Main results
 
@@ -66,9 +60,6 @@ Hermitian):
   `Cslib.Probability.RandomMatrix.abs_re_empiricalStieltjes_sub_le_of_offRowCol_eq`,
   `Cslib.Probability.RandomMatrix.abs_im_empiricalStieltjes_sub_le_of_offRowCol_eq`: single
   row/column Cauchy-interlacing stability.
-* `Cslib.Probability.RandomMatrix.hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi`,
-  `Cslib.Probability.RandomMatrix.variance_le_of_hasSubgaussianMGF`: general product-measure
-  McDiarmid MGF bound and sub-Gaussian variance bound.
 * `Cslib.Probability.RandomMatrix.measure_abs_empiricalCDF_sub_mean_ge_le`,
   `Cslib.Probability.RandomMatrix.measure_abs_eigCount_Icc_sub_mean_ge_le`,
   `Cslib.Probability.RandomMatrix.measure_norm_empiricalStieltjes_sub_mean_ge_le`,
@@ -109,38 +100,6 @@ private noncomputable def descEigenvalues {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     {A : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) (k : Fin m) : ℝ :=
   hA.eigenvalues₀ (finCongr (Fintype.card_fin m).symm k)
 
-/-- Eigenvalues of a Hermitian `m × m` matrix arranged in nondecreasing order
-`λ_0 ≤ λ_1 ≤ ⋯ ≤ λ_{m-1}` (reversing Mathlib's nonincreasing `eigenvalues₀`). -/
-@[expose] noncomputable def orderedEigenvalues {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
-    {A : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) (k : Fin m) : ℝ :=
-  hA.eigenvalues₀ (finCongr (Fintype.card_fin m).symm k.rev)
-
-theorem monotone_orderedEigenvalues {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
-    {A : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) :
-    Monotone (orderedEigenvalues hA) :=
-  fun _ _ hjk => hA.eigenvalues₀_antitone (by simpa using Fin.rev_le_rev.mpr hjk)
-
-/-- Reordering `hA.eigenvalues` into `orderedEigenvalues hA` preserves `empiricalCDF`. -/
-theorem empiricalCDF_orderedEigenvalues {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
-    {A : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian) (x : ℝ) :
-    empiricalCDF (orderedEigenvalues hA) x = empiricalCDF hA.eigenvalues x := by
-  classical
-  simp only [empiricalCDF, eigCount]
-  congr 2
-  let e : Fin m ≃ Fin m := Fin.revPerm.trans
-    ((finCongr (Fintype.card_fin m).symm).trans (Fintype.equivOfCardEq (Fintype.card_fin _)))
-  have he (i : Fin m) : hA.eigenvalues (e i) = orderedEigenvalues hA i := by
-    simp [e, orderedEigenvalues, Matrix.IsHermitian.eigenvalues]
-  refine Finset.card_bij (fun i _ => e i)
-    (fun i hi => Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, by simpa only [he i] using (Finset.mem_filter.mp hi).2⟩)
-    (fun _ _ _ _ h => e.injective h)
-    (fun j hj => ⟨e.symm j, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩,
-      e.apply_symm_apply j⟩)
-  have h1 : hA.eigenvalues j = orderedEigenvalues hA (e.symm j) := by
-    simpa only [e.apply_symm_apply] using he (e.symm j)
-  simpa only [← h1] using (Finset.mem_filter.mp hj).2
-
 private theorem sum_eigenvalues_eq_sum_descEigenvalues {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     {M : Type*} [AddCommMonoid M] {A : Matrix (Fin m) (Fin m) 𝕜} (hA : A.IsHermitian)
     (φ : ℝ → M) :
@@ -149,13 +108,6 @@ private theorem sum_eigenvalues_eq_sum_descEigenvalues {𝕜 : Type*} [RCLike �
     (Fintype.equivOfCardEq (Fintype.card_fin _)).symm.trans (finCongr (Fintype.card_fin m))
   exact Fintype.sum_equiv e _ _ fun i => by
     simp [e, descEigenvalues, Matrix.IsHermitian.eigenvalues]
-
-private theorem norm_inv_real_sub_le {x : ℝ} {z : ℂ} (hz : 0 < z.im) :
-    ‖((x : ℂ) - z)⁻¹‖ ≤ z.im⁻¹ := by
-  rw [norm_inv]
-  refine inv_anti₀ hz ?_
-  have him : |((x : ℂ) - z).im| = z.im := by simp [abs_of_pos hz]
-  exact him ▸ Complex.abs_im_le_norm ((x : ℂ) - z)
 
 private theorem empiricalCDF_mem_Icc {m : ℕ} (lam : Fin m → ℝ) (x : ℝ) :
     empiricalCDF lam x ∈ Icc 0 1 := by
@@ -179,75 +131,24 @@ theorem norm_empiricalStieltjes_le {m : ℕ} (lam : Fin m → ℝ) {z : ℂ} (hz
         ≤ (m : ℝ)⁻¹ * ∑ i : Fin m, ‖((lam i : ℂ) - z)⁻¹‖ :=
           mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
       _ ≤ (m : ℝ)⁻¹ * ∑ _ : Fin m, z.im⁻¹ :=
-          mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun _ _ => norm_inv_real_sub_le hz)
+          mul_le_mul_of_nonneg_left
+            (Finset.sum_le_sum fun _ _ => Complex.norm_inv_ofReal_sub_le hz)
             (by positivity)
       _ = z.im⁻¹ := by simp [hm'.ne']
 
 private theorem im_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
     (empiricalStieltjes lam z).im =
       (m : ℝ)⁻¹ * ∑ i : Fin m, z.im / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
-  have him (x : ℝ) : (((x : ℂ) - z)⁻¹).im = z.im / ((x - z.re) ^ 2 + z.im ^ 2) := by
-    rw [Complex.inv_def, Complex.normSq_apply]
-    simp only [Complex.mul_im, Complex.conj_re, Complex.conj_im, Complex.sub_re, Complex.sub_im,
-      Complex.ofReal_re, Complex.ofReal_im, zero_sub, neg_neg, div_eq_mul_inv]
-    ring
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.im_ofReal_mul,
     Complex.im_sum]
-  simp only [him]
+  simp only [Complex.im_inv_ofReal_sub]
 
 private theorem re_empiricalStieltjes_eq {m : ℕ} (lam : Fin m → ℝ) (z : ℂ) :
     (empiricalStieltjes lam z).re =
       (m : ℝ)⁻¹ * ∑ i : Fin m, (lam i - z.re) / ((lam i - z.re) ^ 2 + z.im ^ 2) := by
-  have hre (x : ℝ) : (((x : ℂ) - z)⁻¹).re = (x - z.re) / ((x - z.re) ^ 2 + z.im ^ 2) := by
-    rw [Complex.inv_def, Complex.normSq_apply]
-    simp only [Complex.mul_re, Complex.conj_re, Complex.conj_im, Complex.sub_re, Complex.sub_im,
-      Complex.ofReal_re, Complex.ofReal_im, zero_sub, neg_neg, mul_zero, sub_zero, div_eq_mul_inv]
-    ring
   rw [empiricalStieltjes, ← Complex.ofReal_natCast, ← Complex.ofReal_inv, Complex.re_ofReal_mul,
     Complex.re_sum]
-  simp only [hre]
-
-/-- `ℓ²` Lipschitz stability of `empiricalStieltjes` in the spectrum. -/
-theorem norm_empiricalStieltjes_sub_le_l2 {m : ℕ} (lam mu : Fin m → ℝ) {z : ℂ} (hz : 0 < z.im) :
-    ‖empiricalStieltjes lam z - empiricalStieltjes mu z‖ ≤
-      (z.im ^ 2)⁻¹ * √((m : ℝ)⁻¹ * ∑ i : Fin m, (lam i - mu i) ^ 2) := by
-  rcases Nat.eq_zero_or_pos m with rfl | hm
-  · simp [empiricalStieltjes]
-  have hm' : (0 : ℝ) < m := Nat.cast_pos.mpr hm
-  have hdiff : ‖empiricalStieltjes lam z - empiricalStieltjes mu z‖ ≤
-      (z.im ^ 2)⁻¹ * ((m : ℝ)⁻¹ * ∑ i : Fin m, |lam i - mu i|) := by
-    rw [empiricalStieltjes, empiricalStieltjes, ← mul_sub, ← Finset.sum_sub_distrib, norm_mul,
-      norm_inv, Complex.norm_natCast]
-    calc (m : ℝ)⁻¹ * ‖∑ i : Fin m, (((lam i : ℂ) - z)⁻¹ - ((mu i : ℂ) - z)⁻¹)‖
-        ≤ (m : ℝ)⁻¹ * ∑ i : Fin m, (z.im ^ 2)⁻¹ * |lam i - mu i| := by
-          refine mul_le_mul_of_nonneg_left
-            ((norm_sum_le _ _).trans (Finset.sum_le_sum fun i _ => ?_)) (by positivity)
-          have h1 : (lam i : ℂ) - z ≠ 0 := fun h => by
-            have := congrArg Complex.im h; simp at this; linarith
-          have h2 : (mu i : ℂ) - z ≠ 0 := fun h => by
-            have := congrArg Complex.im h; simp at this; linarith
-          rw [inv_sub_inv' h1 h2, norm_mul, norm_mul,
-            show (mu i : ℂ) - z - ((lam i : ℂ) - z) = ((mu i - lam i : ℝ) : ℂ) by push_cast; ring,
-            Complex.norm_real, Real.norm_eq_abs, abs_sub_comm, sq, mul_inv]
-          have hb := mul_le_mul (norm_inv_real_sub_le (x := lam i) hz)
-            (norm_inv_real_sub_le (x := mu i) hz) (by positivity) (by positivity)
-          calc ‖((lam i : ℂ) - z)⁻¹‖ * |lam i - mu i| * ‖((mu i : ℂ) - z)⁻¹‖
-              = (‖((lam i : ℂ) - z)⁻¹‖ * ‖((mu i : ℂ) - z)⁻¹‖) * |lam i - mu i| := by ring
-            _ ≤ (z.im⁻¹ * z.im⁻¹) * |lam i - mu i| := mul_le_mul_of_nonneg_right hb (abs_nonneg _)
-            _ = z.im⁻¹ * z.im⁻¹ * |lam i - mu i| := by ring
-      _ = (z.im ^ 2)⁻¹ * ((m : ℝ)⁻¹ * ∑ i : Fin m, |lam i - mu i|) := by
-          rw [← Finset.mul_sum]; ring
-  refine hdiff.trans (mul_le_mul_of_nonneg_left ?_ (by positivity))
-  have hcs : (∑ i : Fin m, |lam i - mu i| * 1) ^ 2 ≤
-      (∑ i : Fin m, (lam i - mu i) ^ 2) * (m : ℝ) := by
-    simpa [sq_abs] using Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset (Fin m))
-      (fun i => |lam i - mu i|) (fun _ => (1 : ℝ))
-  rw [← sqrt_sq (mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ => abs_nonneg _))]
-  refine sqrt_le_sqrt ?_
-  simp only [mul_one] at hcs
-  rw [mul_pow, sq (m : ℝ)⁻¹]
-  have h := mul_le_mul_of_nonneg_left hcs (show (0 : ℝ) ≤ (m : ℝ)⁻¹ * (m : ℝ)⁻¹ by positivity)
-  field_simp [hm'.ne'] at h ⊢; linarith
+  simp only [Complex.re_inv_ofReal_sub]
 
 /-- **Deterministic Stieltjes spectral-exclusion criterion**: if
 `Im (empiricalStieltjes lam (E + i η)) < (2 * m * η)⁻¹` (`0 < η`), then no point of `lam` lies in
@@ -560,208 +461,7 @@ theorem abs_re_empiricalStieltjes_sub_le_of_offRowCol_eq {𝕜 : Type*} [RCLike 
         mul_le_mul_of_nonneg_left hsum (by positivity)
     _ = 2 / ((m : ℝ) * z.im) := by field_simp [hm.ne', hz.ne']; ring
 
-/-! ### Part 2: Product-measure McDiarmid inequality and sub-Gaussian variance -/
-
-/-- Prefix-spliced Doob average of a bounded measurable function on a product probability space. -/
-private noncomputable def prefixAvg {m : ℕ} {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)]
-    (μ : ∀ i, Measure (α i)) (f : (∀ i, α i) → ℝ) (k : ℕ) (v : ∀ i, α i) : ℝ :=
-  ∫ w, f (fun j => if j.val < k then v j else w j) ∂Measure.pi μ
-
-private theorem prefixAvg_update_of_le {m : ℕ} {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)]
-    (μ : ∀ i, Measure (α i)) (f : (∀ i, α i) → ℝ) {k : ℕ} {j : Fin m} (hk : k ≤ j.val)
-    (v : ∀ i, α i) (z : α j) :
-    prefixAvg μ f k (Function.update v j z) = prefixAvg μ f k v :=
-  integral_congr_ae (Filter.Eventually.of_forall fun w => congrArg f (funext fun r => by
-    by_cases hr : r.val < k
-    · have hne : r ≠ j := fun h => by subst h; omega
-      simp only [hr, ↓reduceIte, Function.update_of_ne hne]
-    · simp only [hr, ↓reduceIte]))
-
-private theorem integral_prefixAvg_succ_update {m : ℕ} {α : Fin m → Type*}
-    [∀ i, MeasurableSpace (α i)] (μ : ∀ i, Measure (α i)) [∀ i, IsProbabilityMeasure (μ i)]
-    {f : (∀ i, α i) → ℝ} (i : Fin m) (v : ∀ j, α j)
-    (hint : Integrable (fun w => f (fun j => if j.val < i.val then v j else w j)) (Measure.pi μ)) :
-    (∫ z, prefixAvg μ f (i.val + 1) (Function.update v i z) ∂μ i) = prefixAvg μ f i.val v := by
-  have hupd (z : α i) (w : ∀ j, α j) :
-      (fun j : Fin m => if j.val < i.val + 1 then Function.update v i z j else w j) =
-        fun j : Fin m => if j.val < i.val then v j else Function.update w i z j := by
-    ext j
-    by_cases hji : j = i
-    · subst hji; simp
-    · have hiff : j.val < i.val + 1 ↔ j.val < i.val := by
-        have : j.val ≠ i.val := fun e => hji (Fin.ext e); omega
-      by_cases hj : j.val < i.val
-      · simp only [hiff.mpr hj, hj, ↓reduceIte, Function.update_of_ne hji]
-      · simp only [mt hiff.mp hj, hj, ↓reduceIte, Function.update_of_ne hji]
-  simp_rw [prefixAvg, hupd]
-  exact integral_integral_update_swap μ hint i
-
-/-- **McDiarmid's bounded-differences sub-Gaussian inequality on general product probability
-spaces** [McDiarmid, Lemma 1.2][McDiarmid1989], extending
-`Cslib.Probability.HasBoundedDifferences.hasSubgaussianMGF_pi` from finite PMFs to arbitrary
-product probability measures `Measure.pi μ` via `ProbabilityTheory.hasSubgaussianMGF_sum_pi`. -/
-theorem hasSubgaussianMGF_sub_integral_of_boundedDifferences_pi {m : ℕ} {α : Fin m → Type*}
-    [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)} [∀ i, IsProbabilityMeasure (μ i)]
-    {f : (∀ i, α i) → ℝ} {c : Fin m → ℝ≥0} (hf : Measurable f)
-    {B : ℝ} (hB : ∀ v, |f v| ≤ B)
-    (hdiff : HasBoundedDifferences f fun i => (c i : ℝ)) :
-    HasSubgaussianMGF (fun v => f v - ∫ w, f w ∂Measure.pi μ)
-      (∑ i : Fin m, (c i / 2) ^ 2) (Measure.pi μ) := by
-  have hsplice_meas (k : ℕ) :
-      Measurable (fun p : (∀ i, α i) × (∀ i, α i) =>
-        f (fun j => if j.val < k then p.1 j else p.2 j)) :=
-    hf.comp (Measurable.of_eval fun j => by
-      by_cases hj : j.val < k
-      · have h : (fun p : (∀ i, α i) × (∀ i, α i) => if j.val < k then p.1 j else p.2 j) =
-            fun p => p.1 j := funext fun _ => by simp only [hj, ↓reduceIte]
-        exact h ▸ (measurable_pi_apply j).comp measurable_fst
-      · have h : (fun p : (∀ i, α i) × (∀ i, α i) => if j.val < k then p.1 j else p.2 j) =
-            fun p => p.2 j := funext fun _ => by simp only [hj, ↓reduceIte]
-        exact h ▸ (measurable_pi_apply j).comp measurable_snd)
-  have havg_meas (k : ℕ) : Measurable (prefixAvg μ f k) :=
-    (hsplice_meas k).stronglyMeasurable.integral_prod_right'.measurable
-  have hsplice_int (k : ℕ) (v : ∀ i, α i) :
-      Integrable (fun w => f (fun j => if j.val < k then v j else w j)) (Measure.pi μ) :=
-    Integrable.of_bound
-      ((hsplice_meas k).comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable B
-      (Filter.Eventually.of_forall fun _ => by simpa [Real.norm_eq_abs] using hB _)
-  let Y (i : Fin m) (v : ∀ j, α j) : ℝ := prefixAvg μ f (i.val + 1) v - prefixAvg μ f i.val v
-  have hadapted : ∀ i j : Fin m, i < j → ∀ v z, Y i (Function.update v j z) = Y i v :=
-    fun i j hij v z => by
-      simp only [Y, prefixAvg_update_of_le μ f hij v z,
-        prefixAvg_update_of_le μ f (Nat.le_of_lt hij) v z]
-  have hmean : ∀ i v, ∫ z, Y i (Function.update v i z) ∂μ i = 0 := fun i v => by
-    have hint1 : Integrable (fun z => prefixAvg μ f (i.val + 1) (Function.update v i z)) (μ i) :=
-      Integrable.of_bound (((havg_meas _).comp
-        (measurable_update'.comp (measurable_const.prodMk measurable_id)))).aestronglyMeasurable B
-        (Filter.Eventually.of_forall fun _ => (norm_integral_le_integral_norm _).trans
-          ((integral_mono (hsplice_int _ _).norm (integrable_const B)
-            fun _ => by simpa [Real.norm_eq_abs] using hB _).trans_eq (by simp)))
-    simp_rw [Y, prefixAvg_update_of_le μ f le_rfl v]
-    rw [integral_sub hint1 (integrable_const _),
-      integral_prefixAvg_succ_update μ i v (hsplice_int i.val v), integral_const]
-    simp
-  have hrange : ∀ i v, ∃ a : ℝ, ∀ z, Y i (Function.update v i z) ∈ Icc a (a + c i) := fun i v => by
-    have : Nonempty (α i) := nonempty_of_isProbabilityMeasure (μ i)
-    have hstep (z₁ z₂ : α i) :
-        |Y i (Function.update v i z₁) - Y i (Function.update v i z₂)| ≤ c i := by
-      dsimp only [Y]
-      rw [prefixAvg_update_of_le μ f le_rfl v, prefixAvg_update_of_le μ f le_rfl v,
-        sub_sub_sub_cancel_right]
-      dsimp only [prefixAvg]
-      rw [← integral_sub (hsplice_int _ _) (hsplice_int _ _), ← Real.norm_eq_abs]
-      refine (norm_integral_le_integral_norm _).trans
-        ((integral_mono ((hsplice_int _ _).sub (hsplice_int _ _)).norm
-          (integrable_const (c i : ℝ)) fun w => ?_).trans_eq (by simp))
-      have heq : (fun j : Fin m => if j.val < i.val + 1 then Function.update v i z₁ j else w j) =
-          Function.update
-            (fun j : Fin m =>
-              if j.val < i.val + 1 then Function.update v i z₂ j else w j) i z₁ := by
-        ext j
-        by_cases hji : j = i
-        · subst hji; simp
-        · simp only [Function.update_of_ne hji]
-      rw [Real.norm_eq_abs, Pi.sub_apply, heq]; exact hdiff _ i z₁
-    let z₀ : α i := Classical.arbitrary (α i)
-    have hbdd : BddBelow (range fun z => Y i (Function.update v i z)) :=
-      ⟨Y i (Function.update v i z₀) - c i, by
-        rintro _ ⟨z, rfl⟩; linarith [(abs_le.mp (hstep z z₀)).1]⟩
-    refine ⟨⨅ z, Y i (Function.update v i z), fun z => ⟨ciInf_le hbdd z, ?_⟩⟩
-    linarith [show Y i (Function.update v i z) - c i ≤ ⨅ z', Y i (Function.update v i z') from
-      le_ciInf fun z' => by linarith [(abs_le.mp (hstep z z')).2]]
-  have htel : (fun v => f v - ∫ w, f w ∂Measure.pi μ) = fun v => ∑ i : Fin m, Y i v := by
-    ext v
-    rw [Fin.sum_univ_eq_sum_range (fun k => prefixAvg μ f (k + 1) v - prefixAvg μ f k v) m,
-      Finset.sum_range_sub (fun k => prefixAvg μ f k v) m]
-    simp [prefixAvg]
-  exact htel ▸ ProbabilityTheory.hasSubgaussianMGF_sum_pi (μ := μ) (c := c)
-    (fun _ => (havg_meas _).sub (havg_meas _)) hadapted hmean hrange
-
-private theorem two_add_sq_le_exp_add_exp_neg (u : ℝ) : 2 + u ^ 2 ≤ exp u + exp (-u) := by
-  suffices hpos : ∀ r : ℝ, 0 ≤ r → 2 + r ^ 2 ≤ exp r + exp (-r) by
-    have hc := hpos |u| (abs_nonneg u)
-    rw [sq_abs] at hc
-    rcases le_total 0 u with h0 | h0
-    · simpa only [abs_of_nonneg h0] using hc
-    · simpa only [abs_of_nonpos h0, neg_neg, add_comm (exp (-u))] using hc
-  intro r hr
-  let g : ℝ → ℝ := fun s => exp s + exp (-s) - 2 - s ^ 2
-  let g' : ℝ → ℝ := fun s => exp s - exp (-s) - 2 * s
-  have hdg' (s : ℝ) : HasDerivAt g' (exp s + exp (-s) - 2) s := by
-    have h1 := ((hasDerivAt_exp s).sub (((hasDerivAt_id s).neg).exp)).sub
-      ((hasDerivAt_id s).const_mul 2)
-    have heq : exp s - exp (-s) * -1 - 2 * 1 = exp s + exp (-s) - 2 := by ring
-    exact heq ▸ h1
-  have hdg'0 (s : ℝ) : 0 ≤ exp s + exp (-s) - 2 := by
-    have h1 : exp (s / 2) * exp (-(s / 2)) = 1 := by rw [← exp_add]; simp
-    have h2 : exp s = exp (s / 2) ^ 2 := by rw [sq, ← exp_add]; ring_nf
-    have h3 : exp (-s) = exp (-(s / 2)) ^ 2 := by rw [sq, ← exp_add]; ring_nf
-    nlinarith [sq_nonneg (exp (s / 2) - exp (-(s / 2)))]
-  have hg'_mono : Monotone g' := monotone_of_deriv_nonneg (fun s => (hdg' s).differentiableAt)
-    fun s => (hdg' s).deriv.symm ▸ hdg'0 s
-  have hdg (s : ℝ) : HasDerivAt g (g' s) s := by
-    have h1 := (((hasDerivAt_exp s).add (((hasDerivAt_id s).neg).exp)).sub_const 2).sub
-      (hasDerivAt_pow 2 s)
-    have heq : exp s + exp (-s) * -1 - (2 : ℕ) * s ^ (2 - 1) = g' s := by dsimp [g']; ring
-    exact heq ▸ h1
-  have hg_mono : MonotoneOn g (Ici 0) :=
-    monotoneOn_of_deriv_nonneg (convex_Ici 0)
-      (fun s _ => (hdg s).continuousAt.continuousWithinAt)
-      (fun s _ => (hdg s).differentiableAt.differentiableWithinAt)
-      fun s hs => by
-        rw [(hdg s).deriv]
-        rw [interior_Ici] at hs
-        simpa [g'] using hg'_mono hs.le
-  have h0 := hg_mono (Set.mem_Ici.mpr le_rfl) (Set.mem_Ici.mpr hr) hr
-  dsimp only [g] at h0; norm_num at h0; linarith
-
-/-- A `c`-sub-Gaussian random variable on a probability space has variance at most `c`. -/
-theorem variance_le_of_hasSubgaussianMGF {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω}
-    [IsProbabilityMeasure P] {X : Ω → ℝ} {c : ℝ≥0} (h : HasSubgaussianMGF X c P) :
-    variance X P ≤ (c : ℝ) := by
-  have hmem : MemLp X 2 P := by simpa using h.memLp (2 : ℝ≥0)
-  have hbound (t : ℝ) (ht : 0 < t) :
-      ∫ ω, X ω ^ 2 ∂P ≤ 2 * (exp ((c : ℝ) * t ^ 2 / 2) - 1) / t ^ 2 := by
-    have hint1 : Integrable (fun ω => 1 + t ^ 2 * X ω ^ 2 / 2) P :=
-      (integrable_const 1).add ((hmem.integrable_sq.const_mul (t ^ 2)).div_const 2)
-    have hneg_int : Integrable (fun ω => exp (-t * X ω)) P := h.integrable_exp_mul (-t)
-    have hint2 : Integrable (fun ω => (exp (t * X ω) + exp (-t * X ω)) / 2) P :=
-      ((h.integrable_exp_mul t).add hneg_int).div_const 2
-    have hle := integral_mono hint1 hint2 fun ω => by
-      have hc := two_add_sq_le_exp_add_exp_neg (t * X ω)
-      rw [mul_pow, ← neg_mul] at hc; linarith
-    rw [integral_add (integrable_const 1) ((hmem.integrable_sq.const_mul _).div_const 2),
-      integral_const, integral_div, integral_const_mul, integral_div,
-      integral_add (h.integrable_exp_mul t) hneg_int] at hle
-    have hm1 : ∫ ω, exp (t * X ω) ∂P ≤ exp ((c : ℝ) * t ^ 2 / 2) := h.mgf_le t
-    have hm2 : ∫ ω, exp (-t * X ω) ∂P ≤ exp ((c : ℝ) * t ^ 2 / 2) := by
-      have h2 := h.mgf_le (-t)
-      rw [mgf, neg_sq] at h2; exact h2
-    simp only [probReal_univ, smul_eq_mul, mul_one] at hle
-    rw [le_div_iff₀ (sq_pos_of_pos ht)]; linarith
-  have hd : HasDerivAt (fun s : ℝ => exp ((c : ℝ) * s / 2)) ((c : ℝ) / 2) 0 := by
-    have h0 := (((hasDerivAt_id (0 : ℝ)).const_mul (c : ℝ)).div_const 2).exp
-    have heq : exp ((c : ℝ) * 0 / 2) * ((c : ℝ) * 1 / 2) = (c : ℝ) / 2 := by simp
-    exact heq ▸ h0
-  have htend : Filter.Tendsto (fun s : ℝ => 2 * (exp ((c : ℝ) * s / 2) - 1) / s)
-      (nhdsWithin 0 (Ioi 0)) (nhds (c : ℝ)) := by
-    have h2 := hd.tendsto_slope_zero_right.const_mul 2
-    have hfn : (fun x : ℝ => 2 * (x⁻¹ • (exp ((c : ℝ) * (0 + x) / 2) - exp ((c : ℝ) * 0 / 2)))) =
-        fun s : ℝ => 2 * (exp ((c : ℝ) * s / 2) - 1) / s := by
-      ext s; simp only [zero_add, mul_zero, zero_div, exp_zero, smul_eq_mul]; ring
-    rw [hfn, show 2 * ((c : ℝ) / 2) = (c : ℝ) by ring] at h2
-    exact h2
-  have hsq_tend : Filter.Tendsto (fun n : ℕ => ((n : ℝ) + 1)⁻¹ ^ 2) Filter.atTop
-      (nhdsWithin 0 (Ioi 0)) := by
-    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_
-      (Filter.Eventually.of_forall fun _ => Set.mem_Ioi.mpr (by positivity))
-    simpa using (tendsto_inv_atTop_zero.comp (Filter.tendsto_atTop_add_const_right Filter.atTop
-      (1 : ℝ) tendsto_natCast_atTop_atTop)).pow 2
-  exact (variance_le_expectation_sq h.aestronglyMeasurable).trans
-    (ge_of_tendsto (htend.comp hsq_tend)
-      (Filter.Eventually.of_forall fun n => hbound (((n : ℝ) + 1)⁻¹) (by positivity)))
-
-/-! ### Part 3: Independent-row Hermitian matrices and distribution-free concentration -/
+/-! ### Part 2: Independent-row Hermitian matrices and distribution-free concentration -/
 
 /-- Coordinate space for the `r`-th lower-triangular row of a Hermitian matrix over `𝕜`:
 strictly lower-triangular off-diagonal entries `Fin r → 𝕜` and a real diagonal entry `ℝ`. -/
@@ -774,11 +474,6 @@ abbrev HermitianRow (𝕜 : Type*) (r : ℕ) : Type _ := (Fin r → 𝕜) × ℝ
     if h : j.val < i.val then (v i).1 ⟨j.val, h⟩
     else if h' : i.val < j.val then star ((v j).1 ⟨i.val, h'⟩)
     else ((v i).2 : 𝕜)
-
-/-- The `m^{-1/2}`-normalized Hermitian Wigner matrix `W = √(m⁻¹) • hermitianOfRows v`. -/
-@[expose] noncomputable def wignerMatrix {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
-    (v : ∀ r : Fin m, HermitianRow 𝕜 r) : Matrix (Fin m) (Fin m) 𝕜 :=
-  (√((m : ℝ)⁻¹) : 𝕜) • hermitianOfRows v
 
 theorem isHermitian_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (v : ∀ r : Fin m, HermitianRow 𝕜 r) : (hermitianOfRows v).IsHermitian := by
@@ -798,10 +493,6 @@ theorem isHermitian_smul_hermitianOfRows {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} 
   simp only [Matrix.conjTranspose_apply, Matrix.smul_apply, smul_eq_mul, star_mul',
     RCLike.star_def, RCLike.conj_ofReal] at h ⊢
   rw [h]
-
-theorem isHermitian_wignerMatrix {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
-    (v : ∀ r : Fin m, HermitianRow 𝕜 r) : (wignerMatrix v).IsHermitian :=
-  isHermitian_smul_hermitianOfRows _ v
 
 private theorem hermitianOfRows_update_offRowCol {𝕜 : Type*} [RCLike 𝕜] {m : ℕ}
     (v : ∀ r : Fin m, HermitianRow 𝕜 r) (r : Fin m) (z : HermitianRow 𝕜 r)
@@ -903,8 +594,8 @@ private theorem measurable_eigCount_smul_hermitianOfRows {𝕜 : Type*} [RCLike 
     (continuous_eigenvalues_smul_hermitianOfRows s k).measurable
 
 /-- **Distribution-free sub-Gaussian concentration of `empiricalCDF`** for any `m × m` Hermitian
-random matrix with independent lower-triangular rows (under arbitrary real scaling `s`, including
-`wignerMatrix` at `s = √(m⁻¹)`). -/
+random matrix with independent lower-triangular rows under arbitrary real scaling `s` (including
+Wigner scaling `s = √(m⁻¹)`). -/
 theorem hasSubgaussianMGF_empiricalCDF_sub_mean {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (hm : 0 < m)
     {μ : ∀ r : Fin m, Measure (HermitianRow 𝕜 r)} [∀ r, IsProbabilityMeasure (μ r)]
     (s x : ℝ) :
@@ -1010,7 +701,7 @@ private theorem continuous_empiricalStieltjes_smul {𝕜 : Type*} [RCLike 𝕜] 
       (((isHermitian_smul_hermitianOfRows s v).eigenvalues k : ℂ) - z)⁻¹) :=
     Continuous.inv₀ ((Complex.continuous_ofReal.comp
       (continuous_eigenvalues_smul_hermitianOfRows s k)).sub continuous_const)
-      fun _ h => by have := congrArg Complex.im h; simp at this; linarith
+      fun _ => Complex.ofReal_sub_ne_zero_of_im_pos hz _
   exact continuous_const.mul (by fun_prop)
 
 private theorem stieltjes_proxy_eq {m : ℕ} (hm : 0 < m) {z : ℂ} (hz : 0 < z.im) :
@@ -1082,10 +773,8 @@ theorem variance_empiricalStieltjes_le {𝕜 : Type*} [RCLike 𝕜] {m : ℕ} (h
     variance (fun v => (S v).re) (Measure.pi μ) + variance (fun v => (S v).im) (Measure.pi μ) ≤
       2 / ((m : ℝ) * z.im ^ 2) := by
   intro S
-  have hre := variance_le_of_hasSubgaussianMGF
-    (hasSubgaussianMGF_re_empiricalStieltjes_sub_mean (μ := μ) hm s hz)
-  have him := variance_le_of_hasSubgaussianMGF
-    (hasSubgaussianMGF_im_empiricalStieltjes_sub_mean (μ := μ) hm s hz)
+  have hre := (hasSubgaussianMGF_re_empiricalStieltjes_sub_mean (μ := μ) hm s hz).variance_le
+  have him := (hasSubgaussianMGF_im_empiricalStieltjes_sub_mean (μ := μ) hm s hz).variance_le
   have hmr : AEStronglyMeasurable (fun v => (S v).re) (Measure.pi μ) :=
     (Complex.continuous_re.comp (continuous_empiricalStieltjes_smul s hz)).aestronglyMeasurable
   have hmi : AEStronglyMeasurable (fun v => (S v).im) (Measure.pi μ) :=

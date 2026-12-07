@@ -397,13 +397,6 @@ section ConditionalRuzsa
 
 variable {α β γ G : Type*}
 
-private theorem bind_comm_pmf {δ : Type*} (p : PMF α) (q : PMF β) (f : α → β → PMF δ) :
-    (p.bind fun a => q.bind fun b => f a b) = q.bind fun b => p.bind fun a => f a b := by
-  ext c
-  simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left]
-  rw [tsum_comm]
-  exact tsum_congr fun b => tsum_congr fun a => mul_left_comm (p a) (q b) (f a b c)
-
 private theorem condRuzsaDist_map_eq_bind [Sub G]
     (j₁ : PMF (α × G)) (j₂ : PMF (β × G)) :
     ((indepProd j₁ j₂).map fun ((u, x), (v, y)) => ((u, v), x - y)) =
@@ -413,7 +406,7 @@ private theorem condRuzsaDist_map_eq_bind [Sub G]
   conv_lhs => rw [← bind_conditionalSnd j₁, ← bind_conditionalSnd j₂]
   simp only [indepProd, pmf_norm]
   refine congrArg j₁.bind (funext fun a => ?_)
-  exact bind_comm_pmf (conditionalSnd j₁ a.1) j₂
+  exact PMF.bind_comm (conditionalSnd j₁ a.1) j₂
     (fun x b => (conditionalSnd j₂ b.1).map fun y => ((a.1, b.1), x - y))
 
 /-- Conditional Ruzsa distance equals the expectation over `(u, v)` of the pairwise Ruzsa

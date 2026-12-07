@@ -13,7 +13,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 import Mathlib.Data.List.Perm.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.InfiniteSum.Ring
 
 /-!
 # Commute time and cover time of simple random walks on finite graphs
@@ -214,100 +213,9 @@ theorem visitSurvival_singleton (v : V) :
           survival_succ_of_ne h]
       exact sum_congr rfl fun y _ => by rw [visitSurvival_singleton v t y]
 
-private theorem sum_range_survival_le_hittingTime (v : V) :
-    ∀ (N : ℕ) (x : V), ∑ t ∈ range N, survival P v t x ≤ hittingTime P v x
-  | 0, _ => by simp
-  | N + 1, x => by
-    by_cases h : x = v
-    · subst h; simp [survival_self]
-    · rw [sum_range_succ', survival_zero_of_ne h, add_comm, hittingTime_eq_of_ne h]
-      simp_rw [survival_succ_of_ne h]
-      rw [sum_comm]
-      gcongr with y
-      rw [← mul_sum]
-      exact mul_le_mul_right (sum_range_survival_le_hittingTime v N y) _
-
-private theorem tsum_survival_le_hittingTime (v x : V) :
-    ∑' t, survival P v t x ≤ hittingTime P v x :=
-  ENNReal.tsum_le_of_sum_range_le fun N => sum_range_survival_le_hittingTime v N x
-
-/-- Expected visit time of `{v}` is at most the expected hitting time of `v`. -/
-theorem visitTime_singleton_le (v x : V) : visitTime P {v} x ≤ hittingTime P v x := by
-  simp only [visitTime, visitSurvival_singleton]
-  exact tsum_survival_le_hittingTime v x
-
-/-- When all hitting times of `v` are finite, expected visit time of `{v}` equals `hittingTime`. -/
-theorem visitTime_singleton_of_forall_ne_top {v : V} (hfin : ∀ y : V, hittingTime P v y ≠ ⊤)
-    (x : V) : visitTime P {v} x = hittingTime P v x := by
-  refine le_antisymm (visitTime_singleton_le v x) ?_
-  set M := univ.sup fun y => hittingTime P v y
-  have hM_ne_top : M ≠ ⊤ := (Finset.sup_lt_iff ENNReal.zero_lt_top).mpr
-    (fun y _ => (hfin y).lt_top) |>.ne
-  have hbound : ∀ (N : ℕ) (y : V),
-      hittingTime P v y ≤ (∑ t ∈ range N, survival P v t y) + survival P v N y * M := by
-    intro N
-    induction N with
-    | zero =>
-      intro y
-      by_cases hy : y = v
-      · subst hy; simp
-      · rw [range_zero, sum_empty, zero_add, survival_zero_of_ne hy, one_mul]
-        exact Finset.le_sup (f := fun z => hittingTime P v z) (mem_univ y)
-    | succ N ih =>
-      intro y
-      by_cases hy : y = v
-      · subst hy; simp
-      · calc hittingTime P v y
-            = 1 + ∑ z, P y z * hittingTime P v z := hittingTime_eq_of_ne hy
-          _ ≤ 1 + ∑ z, P y z * ((∑ t ∈ range N, survival P v t z) + survival P v N z * M) := by
-              gcongr with z
-              exact ih z
-          _ = (1 + ∑ t ∈ range N, ∑ z, P y z * survival P v t z) +
-                (∑ z, P y z * survival P v N z) * M := by
-              simp_rw [mul_add, sum_add_distrib, ← mul_assoc, ← sum_mul, mul_sum]
-              rw [sum_comm, add_assoc]
-          _ = (∑ t ∈ range (N + 1), survival P v t y) + survival P v (N + 1) y * M := by
-              rw [sum_range_succ', survival_zero_of_ne hy, add_comm (∑ t ∈ range N, _)]
-              simp_rw [survival_succ_of_ne hy]
-  have hle_add : ∀ N : ℕ, hittingTime P v x ≤ visitTime P {v} x + M * M / (N + 1 : ℕ) := by
-    intro N
-    have hsum_le_vt : ∑ t ∈ range N, survival P v t x ≤ visitTime P {v} x := by
-      rw [visitTime]
-      simp_rw [visitSurvival_singleton]
-      exact sum_le_tsum _
-    have h1 : hittingTime P v x ≤ visitTime P {v} x + survival P v N x * M :=
-      (hbound N x).trans (add_le_add_left hsum_le_vt _)
-    have hN0 : ((N + 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero N)
-    have hsurv_le : survival P v N x ≤ M / (N + 1 : ℕ) := by
-      rw [ENNReal.le_div_iff_mul_le (Or.inl hN0) (Or.inl (ENNReal.natCast_ne_top _)), mul_comm]
-      have hmk : ((N + 1 : ℕ) : ℝ≥0∞) * survival P v N x ≤ hittingTime P v x := by
-        simpa only [Nat.cast_add, Nat.cast_one] using
-          mul_survival_le_hittingTime (P := P) v N x
-      have hxM : hittingTime P v x ≤ M :=
-        Finset.le_sup (f := fun z => hittingTime P v z) (mem_univ x)
-      exact hmk.trans hxM
-    refine h1.trans (add_le_add_right ?_ _)
-    calc survival P v N x * M
-        ≤ (M / (N + 1 : ℕ)) * M := mul_le_mul_left hsurv_le M
-      _ = M * M / (N + 1 : ℕ) := by rw [div_eq_mul_inv, div_eq_mul_inv, mul_right_comm]
-  refine ENNReal.le_of_forall_pos_le_add fun ε hε _ => ?_
-  have hMM_ne_top : M * M ≠ ⊤ := ENNReal.mul_ne_top hM_ne_top hM_ne_top
-  obtain ⟨N, hN⟩ := exists_nat_gt ((M * M / ε).toReal)
-  have hε0 : (ε : ℝ≥0∞) ≠ 0 := ENNReal.coe_ne_zero.mpr hε.ne'
-  have hN0 : ((N + 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero N)
-  have hdiv_lt : M * M / (N + 1 : ℕ) ≤ ε := by
-    rw [ENNReal.div_le_iff_le_mul (Or.inl hN0) (Or.inl (ENNReal.natCast_ne_top _))]
-    have hdiv_top : M * M / ε ≠ ⊤ := ENNReal.div_ne_top hMM_ne_top hε0
-    have hle_N : M * M / ε ≤ (N + 1 : ℕ) := by
-      rw [← ENNReal.ofReal_toReal hdiv_top]
-      calc ENNReal.ofReal (M * M / ε).toReal
-          ≤ ENNReal.ofReal (N : ℝ) := ENNReal.ofReal_le_ofReal hN.le
-        _ = (N : ℝ≥0∞) := ENNReal.ofReal_natCast N
-        _ ≤ (N + 1 : ℕ) := by exact_mod_cast Nat.le_succ N
-    calc M * M = (M * M / ε) * ε := (ENNReal.div_mul_cancel hε0 ENNReal.coe_ne_top).symm
-      _ ≤ (N + 1 : ℕ) * ε := mul_le_mul_left hle_N _
-      _ = ε * (N + 1 : ℕ) := mul_comm _ _
-  exact (hle_add N).trans (add_le_add_right hdiv_lt _)
+/-- Expected visit time of `{v}` equals `hittingTime P v`. -/
+theorem visitTime_singleton (v x : V) : visitTime P {v} x = hittingTime P v x := by
+  simp only [visitTime, visitSurvival_singleton, hittingTime_eq_tsum_survival]
 
 /-- **Markov's inequality for cover time**: `(t + 1) * P_s(τ_cov > t) ≤ E_s[τ_cov]`. -/
 theorem mul_coverSurvival_le_coverTime (t : ℕ) (s : V) :
@@ -362,25 +270,8 @@ private theorem visitSurvival_insert_le_add_sum (S : Finset V) (v : V) :
 one can first hit `v` from `x` and then visit all of `S` from `v`. -/
 theorem visitTime_insert_le (S : Finset V) (v x : V) :
     visitTime P (insert v S) x ≤ hittingTime P v x + visitTime P S v := by
-  have hcauchy : (∑' j, firstHit P v j x) * ∑' n, visitSurvival P S n v =
-      ∑' n, ∑ k ∈ range (n + 1), firstHit P v k x * visitSurvival P S (n - k) v := by
-    simp_rw [← Nat.sum_antidiagonal_eq_sum_range_succ fun k l =>
-        firstHit P v k x * visitSurvival P S l v,
-      ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_left]
-    rw [← tsum_prod' (f := fun p : ℕ × ℕ => firstHit P v p.1 x * visitSurvival P S p.2 v),
-      ← HasAntidiagonal.sigmaAntidiagonalEquivProd.tsum_eq, tsum_sigma']
-    exact tsum_congr fun _ =>
-      Finset.tsum_subtype _ fun ij : ℕ × ℕ => firstHit P v ij.1 x * visitSurvival P S ij.2 v
-  calc visitTime P (insert v S) x
-      ≤ ∑' t, (survival P v t x +
-          ∑ j ∈ range (t + 1), firstHit P v j x * visitSurvival P S (t - j) v) :=
-        tsum_le_tsum fun t => visitSurvival_insert_le_add_sum S v t x
-    _ = (∑' t, survival P v t x) + (∑' j, firstHit P v j x) * visitTime P S v := by
-        rw [tsum_add, visitTime, hcauchy]
-    _ ≤ hittingTime P v x + 1 * visitTime P S v :=
-        add_le_add (tsum_survival_le_hittingTime v x)
-          (mul_le_mul_left (tsum_firstHit_le_one v x) _)
-    _ = hittingTime P v x + visitTime P S v := by rw [one_mul]
+  rw [visitTime, visitTime]
+  exact tsum_le_hittingTime_add (visitSurvival_insert_le_add_sum S v · x)
 
 /-- Consecutive vertex pairs along a vertex list `l`. -/
 private def stepPairs : List V → List (V × V)

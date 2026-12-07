@@ -107,13 +107,8 @@ private theorem tropp_master_mgf_shift.{u, v} {ι : Type u} [Fintype ι] [Decida
           (posDef_matExp (hX k.succ b)).posSemidef.smul ENNReal.toReal_nonneg).isHermitian
       rw [matLog_eq_cfc]
       exact isHermitian_cfc hsum_h Real.log
-    have hw_sum : ∑ a : α 0, (p 0 a).toReal = 1 := by
-      have hts := (p 0).tsum_coe
-      rw [tsum_fintype] at hts
-      have := congrArg ENNReal.toReal hts
-      rwa [ENNReal.toReal_sum (fun a _ ↦ PMF.apply_ne_top (p 0) a), ENNReal.toReal_one] at this
     have hlieb := lieb_concavity hHtail (fun a ↦ (p 0 a).toReal) (fun _ ↦ ENNReal.toReal_nonneg)
-      hw_sum (fun a ↦ matExp (X 0 a)) (fun a ↦ posDef_matExp (hX 0 a))
+      (sum_toReal (p 0)) (fun a ↦ matExp (X 0 a)) (fun a ↦ posDef_matExp (hX 0 a))
     have hrew : (H + ∑ k : Fin m, matLog (∑ b, (p k.succ b).toReal • matExp (X k.succ b))) +
           matLog (∑ a, (p 0 a).toReal • matExp (X 0 a)) =
         H + ∑ k : Fin (m + 1), matLog (∑ a, (p k a).toReal • matExp (X k a)) := by
@@ -145,16 +140,14 @@ private theorem antitone_one_add_add_sq_sub_exp :
   rw [hd.deriv]
   linarith [Real.add_one_le_exp t]
 
-/-- Elementary Bernstein MGF scalar inequality: for `|x| ≤ L`, `0 < L`, `0 < θ`, and `θ L < 3`,
+/-- Elementary Bernstein MGF scalar inequality: for `x ≤ L`, `0 < L`, `0 < θ`, and `θ L < 3`,
 `\exp(\theta x) ≤ 1 + \theta x + \frac{\theta^2 / 2}{1 - \theta L / 3} x^2`. -/
 private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 0 < θ)
-    (hθL : θ * L < 3) (hx : |x| ≤ L) :
+    (hθL : θ * L < 3) (hx : x ≤ L) :
     Real.exp (θ * x) ≤ 1 + θ * x + ((θ ^ 2 / 2) / (1 - θ * L / 3)) * x ^ 2 := by
   have hden : 0 < 1 - θ * L / 3 := by linarith
   set u := θ * x
-  have hu : |u| ≤ θ * L := by
-    rw [abs_mul, abs_of_pos hθ]
-    exact mul_le_mul_of_nonneg_left hx hθ.le
+  have hu : u ≤ θ * L := mul_le_mul_of_nonneg_left hx hθ.le
   suffices h : Real.exp u ≤ 1 + u + (u ^ 2 / 2) / (1 - θ * L / 3) by
     convert h using 1
     ring
@@ -168,9 +161,7 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
       exact le_mul_of_one_le_right (by positivity) hge1
     linarith
   · push Not at hu0
-    have hu3 : u < 3 := by
-      have : u = |u| := (abs_of_pos hu0).symm
-      linarith
+    have hu3 : u < 3 := by linarith
     have hpsi : MonotoneOn
         (fun s : ℝ ↦ (1 + 2 * s / 3 + s ^ 2 / 6) * Real.exp (-s) - (1 - s / 3))
         (Set.Ici 0) := by
@@ -220,7 +211,7 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
       field_simp [hdenu.ne']
       ring
     have hmono_den : (u ^ 2 / 2) / (1 - u / 3) ≤ (u ^ 2 / 2) / (1 - θ * L / 3) :=
-      div_le_div_of_nonneg_left (by positivity) hden (by linarith [abs_of_pos hu0])
+      div_le_div_of_nonneg_left (by positivity) hden (by linarith)
     linarith
 
 /-- Quadratic continuous functional calculus identity for Hermitian matrices:
@@ -387,12 +378,12 @@ private theorem exp_mul_prob_max_eig_ge_le_trace_matExp {Ω : Type*} [Fintype Ω
     exact mul_nonneg ENNReal.toReal_nonneg htr_pos
 
 /-- Per-summand Matrix Bernstein CGF bound ([Tropp2012, Lemma 6.7]): for a zero-mean Hermitian
-random matrix `X` with eigenvalues in `[-L, L]`, `0 < θ`, and `θ L < 3`,
+random matrix `X` with eigenvalues `≤ L`, `0 < θ`, and `θ L < 3`,
 `log E[exp(θ X)] ⪯ ((θ^2 / 2) / (1 - θ L / 3)) • E[X^2]`. -/
 private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q : PMF β)
     (Y : β → Matrix ι ι ℂ) (hY : ∀ a, (Y a).IsHermitian)
     (hmean : ∑ a, (q a).toReal • Y a = 0) {L θ : ℝ} (hL : 0 < L) (hθ : 0 < θ) (hθL : θ * L < 3)
-    (hbound : ∀ a i, |(hY a).eigenvalues i| ≤ L) :
+    (hbound : ∀ a i, (hY a).eigenvalues i ≤ L) :
     (((θ ^ 2 / 2) / (1 - θ * L / 3)) • (∑ a, (q a).toReal • (Y a * Y a)) -
       matLog (∑ a, (q a).toReal • matExp (θ • Y a))).PosSemidef := by
   classical
@@ -400,11 +391,7 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
   have hg_nonneg : 0 ≤ g := by
     have : 0 < 1 - θ * L / 3 := by linarith
     positivity
-  have hw_sum : ∑ a : β, (q a).toReal = 1 := by
-    have hts := q.tsum_coe
-    rw [tsum_fintype] at hts
-    have := congrArg ENNReal.toReal hts
-    rwa [ENNReal.toReal_sum (fun a _ ↦ PMF.apply_ne_top q a), ENNReal.toReal_one] at this
+  have hw_sum : ∑ a : β, (q a).toReal = 1 := sum_toReal q
   have hE_pd : (∑ a, (q a).toReal • matExp (θ • Y a)).PosDef := by
     have hne : ∃ a₀, 0 < (q a₀).toReal := by
       by_contra hall
@@ -463,16 +450,16 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
   have hmono := matLog_mono hE_pd (posDef_matExp hVh) hle_exp
   rwa [matLog_matExp hVh] at hmono
 
-/-- Tropp's Matrix Bernstein Inequality (upper tail for largest eigenvalue):
-for independent finite-support Hermitian matrices `X k` with zero mean, eigenvalues in `[-L, L]`,
-and matrix variance `∑ k, E[(X k)^2] ⪯ v • I`, for every `t > 0`:
+/-- Tropp's Matrix Bernstein Inequality (upper tail for largest eigenvalue, [Tropp2012,
+Theorem 1.4]): for independent finite-support Hermitian matrices `X k` with zero mean, one-sided
+eigenvalue bound `λ_max(X k) ≤ L`, and matrix variance `∑ k, E[(X k)^2] ⪯ v • I`, for every `t > 0`:
 `\Pr(\lambda_{\max}(\sum_k X_k) ≥ t) ≤ d \exp\left(-\frac{t^2 / 2}{v + L t / 3}\right)`. -/
 theorem matrix_bernstein_tail {m : ℕ} {α : Fin m → Type*} [∀ k, Fintype (α k)]
     (p : ∀ k : Fin m, PMF (α k)) (X : ∀ k : Fin m, α k → Matrix ι ι ℂ)
     (hX : ∀ k a, (X k a).IsHermitian)
     (hmean : ∀ k, ∑ a, (p k a).toReal • X k a = 0)
     {L v t : ℝ} (hL : 0 < L) (hv : 0 ≤ v) (ht : 0 < t)
-    (hbound : ∀ k a i, |(hX k a).eigenvalues i| ≤ L)
+    (hbound : ∀ k a i, (hX k a).eigenvalues i ≤ L)
     (hvar : ((v : ℝ) • (1 : Matrix ι ι ℂ) -
       ∑ k, ∑ a, (p k a).toReal • (X k a * X k a)).PosSemidef) :
     ((pi p).toOuterMeasure { ω | ∃ i : ι,
@@ -561,11 +548,12 @@ theorem matrix_bernstein_abs_tail {m : ℕ} {α : Fin m → Type*} [∀ k, Finty
         (fun k _ ↦ hX k (ω k))).eigenvalues i| }).toReal ≤
       2 * (Fintype.card ι : ℝ) * Real.exp (-(t ^ 2 / 2) / (v + L * t / 3)) := by
   classical
-  have hpos := matrix_bernstein_tail p X hX hmean hL hv ht hbound hvar
+  have hpos := matrix_bernstein_tail p X hX hmean hL hv ht
+    (fun k a i ↦ (le_abs_self _).trans (hbound k a i)) hvar
   have hnegX : ∀ k a, (-X k a).IsHermitian := fun k a ↦ (hX k a).neg
   have hneg_mean : ∀ k, ∑ a, (p k a).toReal • (-X k a) = 0 := by
     intro k; simp_rw [smul_neg, Finset.sum_neg_distrib, hmean k, neg_zero]
-  have hneg_bound : ∀ k a i, |(hnegX k a).eigenvalues i| ≤ L := by
+  have hneg_bound : ∀ k a i, (hnegX k a).eigenvalues i ≤ L := by
     intro k a i
     have hmem : (hnegX k a).eigenvalues i ∈ spectrum ℝ (-X k a) :=
       (hnegX k a).eigenvalues_mem_spectrum_real i
@@ -573,8 +561,8 @@ theorem matrix_bernstein_abs_tail {m : ℕ} {α : Fin m → Type*} [∀ k, Finty
       simpa using neg_mem_spectrum_neg hmem
     rw [(hX k a).spectrum_real_eq_range_eigenvalues] at hneg_mem
     rcases hneg_mem with ⟨j, hj⟩
-    rw [← abs_neg, ← hj]
-    exact hbound k a j
+    have := (abs_le.mp (hbound k a j)).1
+    linarith
   have hneg_var : ((v : ℝ) • (1 : Matrix ι ι ℂ) -
       ∑ k, ∑ a, (p k a).toReal • ((-X k a) * (-X k a))).PosSemidef := by
     simpa [neg_mul_neg] using hvar

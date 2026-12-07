@@ -76,7 +76,8 @@ example :
     rw [hzero]
     exact Matrix.PosSemidef.zero
   have h1 := matrix_bernstein_tail p X hX hmean (L := 1) (v := 2) (t := 1)
-    (by norm_num) (by norm_num) (by norm_num) hbound hvar
+    (by norm_num) (by norm_num) (by norm_num)
+    (fun k b i => (le_abs_self _).trans (hbound k b i)) hvar
   have h2 := matrix_bernstein_abs_tail p X hX hmean (L := 1) (v := 2) (t := 1)
     (by norm_num) (by norm_num) (by norm_num) hbound hvar
   have hexp : -((1 : ℝ) ^ 2 / 2) / (2 + 1 * 1 / 3) = -3 / 14 := by norm_num
@@ -109,5 +110,63 @@ example :
   rw [hexp] at htail
   simp only [Fintype.card_fin, Nat.cast_ofNat] at htail
   exact ⟨htail, tropp_master_mgf p X hX⟩
+
+/-- Asymmetric one-sided witness for `matrix_bernstein_tail`: under uniform `PMF (Fin 3)`,
+`X = -2` on `0` and `X = +1` on `1, 2` has mean `0`, variance `2`, and one-sided upper bound
+`λ_max ≤ 1` while violating the two-sided bound `|-2| ≤ 1`. -/
+example :
+    let p : ∀ _ : Fin 1, PMF (Fin 3) := fun _ => PMF.uniformOfFintype (Fin 3)
+    let X : ∀ _ : Fin 1, Fin 3 → Matrix (Fin 1) (Fin 1) ℂ :=
+      fun _ a => if a = 0 then -(1 + 1) else 1
+    have hX : ∀ k a, (X k a).IsHermitian := fun _ a => by
+      by_cases ha : a = 0
+      · simp [X, ha]
+      · simp [X, ha]
+    ((pi p).toOuterMeasure { ω | ∃ i : Fin 1,
+      (1 : ℝ) ≤ (isHermitian_finset_sum Finset.univ (fun k => X k (ω k))
+        (fun k _ => hX k (ω k))).eigenvalues i }).toReal ≤ Real.exp (-3 / 14) := by
+  intro p X hX
+  have hp_val (k : Fin 1) (a : Fin 3) : (p k a).toReal = 1 / 3 := by
+    simp [p, PMF.uniformOfFintype_apply]
+  have hmean : ∀ k : Fin 1, ∑ a : Fin 3, (p k a).toReal • X k a = 0 := fun k => by
+    simp only [hp_val, Fin.sum_univ_three, X]
+    ext i j; fin_cases i; fin_cases j; simp
+  have hbound : ∀ (k : Fin 1) (a : Fin 3) (i : Fin 1), (hX k a).eigenvalues i ≤ 1 := by
+    intro k a i
+    set v := ((hX k a).eigenvectorBasis i).ofLp
+    have heig : (hX k a).eigenvalues i = RCLike.re (star v ⬝ᵥ (X k a).mulVec v) :=
+      (hX k a).eigenvalues_eq i
+    have hnorm : ‖(hX k a).eigenvectorBasis i‖ = 1 :=
+      (hX k a).eigenvectorBasis.orthonormal.1 i
+    have hdot : star v ⬝ᵥ v = (1 : ℂ) := by
+      rw [dotProduct_comm, ← EuclideanSpace.inner_eq_star_dotProduct, inner_self_eq_norm_sq_to_K,
+        hnorm]
+      norm_num
+    by_cases ha : a = 0
+    · have hXeq : X k a = -(1 + 1) := ite_eq_left ha
+      have hval : (hX k a).eigenvalues i = -2 := by
+        rw [heig, hXeq, Matrix.neg_mulVec, Matrix.add_mulVec, Matrix.one_mulVec,
+          dotProduct_neg, dotProduct_add, hdot]
+        norm_num
+      linarith
+    · have hXeq : X k a = 1 := ite_eq_right ha
+      have hval : (hX k a).eigenvalues i = 1 := by
+        rw [heig, hXeq, Matrix.one_mulVec, hdot]
+        norm_num
+      linarith
+  have hvar : ((2 : ℝ) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
+      ∑ k : Fin 1, ∑ a : Fin 3, (p k a).toReal • (X k a * X k a)).PosSemidef := by
+    have hzero : (2 : ℝ) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
+        ∑ k : Fin 1, ∑ a : Fin 3, (p k a).toReal • (X k a * X k a) = 0 := by
+      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton, Fin.sum_univ_three,
+        hp_val, X, ↓reduceIte, Fin.isValue, one_ne_zero]
+      ext i j; fin_cases i; fin_cases j; simp [Matrix.mul_apply]; ring
+    rw [hzero]
+    exact Matrix.PosSemidef.zero
+  have h1 := matrix_bernstein_tail p X hX hmean (L := 1) (v := 2) (t := 1)
+    (by norm_num) (by norm_num) (by norm_num) hbound hvar
+  have hexp : -((1 : ℝ) ^ 2 / 2) / (2 + 1 * 1 / 3) = -3 / 14 := by norm_num
+  rw [hexp] at h1
+  simpa using h1
 
 end CslibFrontierTests.Probability.MatrixBernstein

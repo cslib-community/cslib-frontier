@@ -421,11 +421,13 @@ def iterDeriv {G A : Type*} [AddCommGroup G] [AddCommGroup A] :
   | _ + 1, y, f => iterDeriv (fun j => y j.succ) (fun x => f (x + y 0) - f x)
 
 @[simp] theorem iterDeriv_zero {G A : Type*} [AddCommGroup G] [AddCommGroup A]
-    (y : Fin 0 → G) (f : G → A) : iterDeriv y f = f := by rfl
+    (y : Fin 0 → G) (f : G → A) : iterDeriv y f = f := by
+  rw [iterDeriv]
 
 theorem iterDeriv_succ {G A : Type*} [AddCommGroup G] [AddCommGroup A] {k : ℕ}
     (y : Fin (k + 1) → G) (f : G → A) :
-    iterDeriv y f = iterDeriv (fun j => y j.succ) (fun x => f (x + y 0) - f x) := by rfl
+    iterDeriv y f = iterDeriv (fun j => y j.succ) (fun x => f (x + y 0) - f x) := by
+  rw [iterDeriv]
 
 /-- Alternating subset-sum expansion of the `k`-th iterated directional derivative. -/
 theorem iterDeriv_eq_sum_powerset {G A : Type*} [AddCommGroup G] [AddCommGroup A] :
@@ -930,7 +932,8 @@ noncomputable def zmodFourierCoeff (r : ℕ) [NeZero r] (F : (ι → ZMod r) →
 
 theorem zmodFourierCoeff_apply (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ) (α : ι → ZMod r) :
     zmodFourierCoeff r F α =
-      (Fintype.card (ι → ZMod r) : ℂ)⁻¹ * ∑ x : ι → ZMod r, F x * star (zmodChi r α x) := by rfl
+      (Fintype.card (ι → ZMod r) : ℂ)⁻¹ * ∑ x : ι → ZMod r, F x * star (zmodChi r α x) := by
+  rw [zmodFourierCoeff]
 
 theorem norm_zmodFourierCoeff_le (r : ℕ) [NeZero r] {F : (ι → ZMod r) → ℂ} {M : ℝ}
     (hF : ∀ x, ‖F x‖ ≤ M) (α : ι → ZMod r) : ‖zmodFourierCoeff r F α‖ ≤ M := by
@@ -1021,7 +1024,8 @@ noncomputable def levelOneNorm (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ
 
 theorem levelOneNorm_apply (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ) (k : ℕ) :
     levelOneNorm r F k =
-      ∑ α : ι → ZMod r with #(fourierSupport α) = k, ‖zmodFourierCoeff r F α‖ := by rfl
+      ∑ α : ι → ZMod r with #(fourierSupport α) = k, ‖zmodFourierCoeff r F α‖ := by
+  rw [levelOneNorm]
 
 theorem levelOneNorm_nonneg (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ) (k : ℕ) :
     0 ≤ levelOneNorm r F k :=
@@ -1601,12 +1605,12 @@ for `m = p * m'` (`2 ≤ m`, `p = m.minFac`, `1 ≤ m'`), if every
 `levelOneNorm p (fun x => ZMod.stdAddChar (R x)) k ≤ B₀ ^ k` with `1 ≤ B₀`, then every
 `P ∈ modLowDegree p m ι d` satisfies
 `levelOneNorm p (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ d * p * B₀) ^ k`. -/
-theorem levelOneNorm_modulus_reduction {m p m' : ℕ} [NeZero m] [NeZero p] [NeZero m']
+theorem levelOneNorm_modulus_reduction.{u} {m p m' : ℕ} [NeZero m] [NeZero p] [NeZero m']
     (hm : 2 ≤ m) (hp : p = m.minFac) (hmp : m = p * m') {d : ℕ} {B₀ : ℝ} (hB₀ : 1 ≤ B₀)
-    (hbase : ∀ (κ : Type) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
+    (hbase : ∀ (κ : Type u) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
       R ∈ modLowDegree p m' κ (d * (p - 1)) → ∀ k,
         levelOneNorm p (fun x => ZMod.stdAddChar (R x)) k ≤ B₀ ^ k)
-    {ι : Type} [Fintype ι] [DecidableEq ι] {P : (ι → ZMod p) → ZMod m}
+    {ι : Type u} [Fintype ι] [DecidableEq ι] {P : (ι → ZMod p) → ZMod m}
     (hP : P ∈ modLowDegree p m ι d) (k : ℕ) :
     levelOneNorm p (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ d * (p : ℝ) * B₀) ^ k := by
   have hp2 : (2 : ℝ) ≤ p := by exact_mod_cast (hp ▸ Nat.minFac_prime (by omega)).two_le
@@ -1904,7 +1908,7 @@ satisfies `levelOneNorm p (fun u => ZMod.stdAddChar (Q u)) k ≤ B ^ k`, then ev
 `P ∈ modLowDegree r m ι d` satisfies
 `levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (p * (r - 1) * B) ^ k`. -/
 theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r]
-    (hp : p = m.minFac) (hr : 2 ≤ r) (hrp : r < p) {d : ℕ} {B : ℝ} (_hB : 0 ≤ B)
+    (hp : p = m.minFac) (hr : 2 ≤ r) (hrp : r < p) {d : ℕ} {B : ℝ}
     {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hupper : ∀ Q ∈ modLowDegree p m ι (d * (p - 1)), ∀ k,
       levelOneNorm p (fun u => ZMod.stdAddChar (Q u)) k ≤ B ^ k)
@@ -2004,9 +2008,6 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
 
 /-! ### 6. Main Fourier growth theorem and Boolean specialization -/
 
-private theorem nat_le_two_pow (n : ℕ) : n ≤ 2 ^ n :=
-  Nat.lt_two_pow_self.le
-
 private theorem levelOneNorm_stdAddChar_modLowDegree_zero {r m : ℕ} [NeZero r] [NeZero m]
     {ι : Type*} [Fintype ι] [DecidableEq ι] {P : (ι → ZMod r) → ZMod m}
     (hP : P ∈ modLowDegree r m ι 0) (k : ℕ) :
@@ -2016,20 +2017,15 @@ private theorem levelOneNorm_stdAddChar_modLowDegree_zero {r m : ℕ} [NeZero r]
     funext fun x => by rw [hc x], levelOneNorm_const, AddChar.norm_apply]
   split_ifs <;> norm_num
 
-/-- **Fourier growth for modular polynomials** (original clean-room proof after the abstract of
-[LeeLovettNareddyViola2026]):
-for every modulus `m ≥ 2`, alphabet `2 ≤ r ≤ m.minFac`, degree `d : ℕ`, level `k : ℕ`, and
-`P ∈ modLowDegree r m ι d`, the phase `x ↦ ZMod.stdAddChar (P x)` satisfies
-`levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ (2 * m ^ 2 * d)) ^ k`. -/
-theorem levelOneNorm_modLowDegree_le :
+private theorem levelOneNorm_modLowDegree_le_aux.{u} :
     ∀ (m : ℕ) (hm : 2 ≤ m) [NeZero m],
-      (∀ (d : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod m.minFac) → ZMod m),
+      (∀ (d : ℕ) (ι : Type u) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod m.minFac) → ZMod m),
         P ∈ modLowDegree m.minFac m ι d → ∀ k,
           haveI : NeZero m.minFac := ⟨(Nat.minFac_prime (by omega)).ne_zero⟩
           levelOneNorm m.minFac (fun x => ZMod.stdAddChar (P x)) k ≤
             ((2 : ℝ) ^ (2 * m * (m / m.minFac) * d)) ^ k) ∧
       (∀ (r : ℕ) [NeZero r], 2 ≤ r → r ≤ m.minFac →
-        ∀ (d : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod r) → ZMod m),
+        ∀ (d : ℕ) (ι : Type u) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod r) → ZMod m),
           P ∈ modLowDegree r m ι d → ∀ k,
             levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤
               ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k) := by
@@ -2045,9 +2041,9 @@ theorem levelOneNorm_modLowDegree_le :
     have hmp : m = p * m' := (Nat.mul_div_cancel' (Nat.minFac_dvd m)).symm
     have hm'_pos : 1 ≤ m' := Nat.div_pos (Nat.minFac_le (by omega)) hp_prime.pos
     have : NeZero m' := ⟨by omega⟩
-    have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
+    have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast Nat.lt_two_pow_self.le
     have hpart1 :
-        ∀ (d : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod p) → ZMod m),
+        ∀ (d : ℕ) (ι : Type u) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod p) → ZMod m),
           P ∈ modLowDegree p m ι d → ∀ k,
             levelOneNorm p (fun x => ZMod.stdAddChar (P x)) k ≤
               ((2 : ℝ) ^ (2 * m * m' * d)) ^ k := by
@@ -2057,7 +2053,7 @@ theorem levelOneNorm_modLowDegree_le :
           levelOneNorm_stdAddChar_modLowDegree_zero hP k
       · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
         rcases eq_or_lt_of_le hm'_pos with hm'1 | hm'2
-        · have hbase : ∀ (κ : Type) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
+        · have hbase : ∀ (κ : Type u) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
               R ∈ modLowDegree p m' κ (d * (p - 1)) → ∀ s,
                 levelOneNorm p (fun x => ZMod.stdAddChar (R x)) s ≤ (1 : ℝ) ^ s := by
             intro κ _ _ R _ s
@@ -2067,7 +2063,7 @@ theorem levelOneNorm_modLowDegree_le :
               funext fun x => by rw [Subsingleton.elim (R x) 0, AddChar.map_zero_eq_one],
               levelOneNorm_const, norm_one, one_pow]
             split_ifs <;> norm_num
-          refine (levelOneNorm_modulus_reduction (m := m) (p := p) (m' := m') hm rfl hmp le_rfl
+          refine (levelOneNorm_modulus_reduction.{u} (m := m) (p := p) (m' := m') hm rfl hmp le_rfl
             hbase hP k).trans (pow_le_pow_left₀ (by positivity) ?_ k)
           rw [mul_one]
           have hexp : d + p ≤ 2 * m * m' * d := by
@@ -2083,7 +2079,7 @@ theorem levelOneNorm_modLowDegree_le :
             ((Nat.minFac_dvd m').trans (hmp ▸ dvd_mul_left m' p))
           have hpm'_le : p ≤ m' := hp_le_minFac.trans (Nat.minFac_le (by omega))
           have hbase := (ih m' hm'_lt hm'2).2 p hp2 hp_le_minFac (d * (p - 1))
-          refine (levelOneNorm_modulus_reduction (m := m) (p := p) (m' := m') hm rfl hmp
+          refine (levelOneNorm_modulus_reduction.{u} (m := m) (p := p) (m' := m') hm rfl hmp
             (one_le_pow₀ (by norm_num)) (fun κ _ _ R hR s => hbase κ R hR s) hP k).trans
             (pow_le_pow_left₀ (by positivity) ?_ k)
           have hexp : d + p + 2 * m' ^ 2 * (d * (p - 1)) ≤ 2 * m * m' * d := by
@@ -2109,7 +2105,7 @@ theorem levelOneNorm_modLowDegree_le :
         gcongr
       · have hr1_nn : (0 : ℝ) ≤ (r : ℝ) - 1 := by cast_linarith only [hr]
         refine (levelOneNorm_domain_reduction (m := m) (p := p) (r := r) rfl hr hr_lt
-          (B := (2 : ℝ) ^ (2 * m * m' * (d * (p - 1)))) (by positivity)
+          (B := (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))))
           (fun Q hQ s => hpart1 (d * (p - 1)) ι Q hQ s) hP k).trans
           (pow_le_pow_left₀ (by positivity) ?_ k)
         have hpr_le : (p : ℝ) * ((r : ℝ) - 1) ≤ (2 : ℝ) ^ (2 * p) := by
@@ -2128,6 +2124,18 @@ theorem levelOneNorm_modLowDegree_le :
             ≤ (2 : ℝ) ^ (2 * p) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))) := by gcongr
           _ = (2 : ℝ) ^ (2 * p + 2 * m * m' * (d * (p - 1))) := (pow_add _ _ _).symm
           _ ≤ (2 : ℝ) ^ (2 * m ^ 2 * d) := pow_le_pow_right₀ (by norm_num) hexp
+
+/-- **Fourier growth for modular polynomials** (original clean-room proof after the abstract of
+[LeeLovettNareddyViola2026]):
+for every modulus `m ≥ 2`, alphabet `2 ≤ r ≤ m.minFac`, degree `d : ℕ`, level `k : ℕ`, and
+`P ∈ modLowDegree r m ι d`, the phase `x ↦ ZMod.stdAddChar (P x)` satisfies
+`levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ (2 * m ^ 2 * d)) ^ k`. -/
+theorem levelOneNorm_modLowDegree_le.{u} {m r : ℕ} [NeZero m] [NeZero r]
+    (hm : 2 ≤ m) (hr : 2 ≤ r) (hrp : r ≤ m.minFac) {d : ℕ}
+    {ι : Type u} [Fintype ι] [DecidableEq ι] {P : (ι → ZMod r) → ZMod m}
+    (hP : P ∈ modLowDegree r m ι d) (k : ℕ) :
+    levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ ((2 : ℝ) ^ (2 * m ^ 2 * d)) ^ k :=
+  (levelOneNorm_modLowDegree_le_aux.{u} m hm).2 r hr hrp d ι P hP k
 
 /-- Boolean-cube character `chi ℂ S x` matches `zmodChi 2` under `Cslib.BitString.toZModSpace`. -/
 theorem zmodChi_two_eq_chi {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -2155,8 +2163,8 @@ theorem zmodChi_two_eq_chi {ι : Type*} [Fintype ι] [DecidableEq ι]
 after the abstract of [LeeLovettNareddyViola2026]): for every modulus `m ≥ 2` (prime or composite),
 degree `d`, level `k`, and `P ∈ lowDegree (ZMod m) ι d`,
 `∑_{|S| = k} ‖(2 ^ |ι|)⁻¹ ∑_x e_m(P(x)) χ_S(x)‖ ≤ (2 ^ (2 * m ^ 2 * d)) ^ k`. -/
-theorem levelOneNorm_bool_lowDegree_le {m : ℕ} [NeZero m] (hm : 2 ≤ m) {d : ℕ}
-    {ι : Type} [Fintype ι] [DecidableEq ι] {P : (ι → Bool) → ZMod m}
+theorem levelOneNorm_bool_lowDegree_le.{u} {m : ℕ} [NeZero m] (hm : 2 ≤ m) {d : ℕ}
+    {ι : Type u} [Fintype ι] [DecidableEq ι] {P : (ι → Bool) → ZMod m}
     (hP : P ∈ lowDegree (ZMod m) ι d) (k : ℕ) :
     ∑ S : Finset ι with #S = k,
       ‖((2 : ℂ) ^ Fintype.card ι)⁻¹ * ∑ x : ι → Bool, ZMod.stdAddChar (P x) * chi ℂ S x‖ ≤
@@ -2164,7 +2172,7 @@ theorem levelOneNorm_bool_lowDegree_le {m : ℕ} [NeZero m] (hm : 2 ≤ m) {d : 
   have h2le : 2 ≤ m.minFac := (Nat.minFac_prime (by omega)).two_le
   have hP2 : (fun y : ι → ZMod 2 => P ((toZModSpace ι).symm y)) ∈ modLowDegree 2 m ι d :=
     mem_lowDegree_iff_comp_mem_modLowDegree.1 hP
-  have hbound := (levelOneNorm_modLowDegree_le m hm).2 2 le_rfl h2le d ι _ hP2 k
+  have hbound := levelOneNorm_modLowDegree_le.{u} hm le_rfl h2le hP2 k
   -- Identify `Finset ι` with `ι → ZMod 2` via indicator vectors.
   let ind : Finset ι ≃ (ι → ZMod 2) :=
     { toFun S i := if i ∈ S then 1 else 0
