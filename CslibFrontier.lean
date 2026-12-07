@@ -5475,6 +5475,7 @@ public import CslibFrontier.Foundations.Data.Finset.Involution
 public import CslibFrontier.Logics.Propositional.ClauseSet.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.IntBinary
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.LinearSpace
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleSubcubic
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Crypto.Computational.Encryption.MACThenEncrypt.RandomPads
