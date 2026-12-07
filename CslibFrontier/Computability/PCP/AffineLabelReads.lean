@@ -27,6 +27,7 @@ each reply. This is the labeling-query phase needed by the affine verifier in #8
 ## Main results
 
 * `Cslib.PCP.AffineLabelSlot.mk_polyOfBits_address`: address semantics in the quotient ring.
+* `Cslib.PCP.AffineLabelSlot.length_address`: address words have the modulus degree in bits.
 * `Cslib.PCP.isOraclePPTOn_readAffineLabels`: strict oracle time for the reader.
 -/
 
@@ -49,11 +50,18 @@ namespace AffineLabelSlot
 enc_structure enc : AffineLabelSlot where
   scale : encBits, offset : encBits
 
-/-- Compute the affine address in power-basis coordinates. The leading one of the
-monic modulus is implicit in `modulusTail`. -/
+/-- Compute the affine address in power-basis coordinates at the width of `modulusTail`.
+The leading one of the monic modulus is implicit. -/
 def address (slot : AffineLabelSlot) (modulusTail point : List Bool) : List Bool :=
   let g := modulusTail ++ [true]
   (modMulBits g (modBits g point) slot.scale).zipWith xor (modBits g slot.offset)
+
+/-- The affine address has one bit per coefficient below the leading term of the modulus. -/
+theorem length_address (slot : AffineLabelSlot) (modulusTail point : List Bool) :
+    (slot.address modulusTail point).length = modulusTail.length := by
+  have hwidth := (modMulBits_spec modulusTail _ slot.scale
+    (length_modBits modulusTail point)).2.1
+  rw [address, List.length_zipWith, hwidth, length_modBits, min_self]
 
 /-- The address represents the affine map on the classes of the supplied coefficient words. -/
 theorem mk_polyOfBits_address (slot : AffineLabelSlot) (modulusTail point : List Bool) :
