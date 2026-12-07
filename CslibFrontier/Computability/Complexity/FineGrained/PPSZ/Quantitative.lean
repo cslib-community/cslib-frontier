@@ -20,6 +20,7 @@ This module proves explicit non-asymptotic bounds on the PPSZ limit constant `mu
 the depth-`d` forcing integral `qbar k d` of
 `CslibFrontier.Computability.Complexity.FineGrained.PPSZ.GeneralK`:
 
+* `qbar_two`: exact closed form `qbar 2 h = h / (h + 1)` for `k = 2` [PaturiSaksZane2000].
 * `pi_sq_div_six_mul_le_mu_div`: `π ^ 2 / (6 k) ≤ mu k / (k - 1)` for `k ≥ 2`, by termwise
   comparison of `mu_div_eq_tsum` with `∑_{j ≥ 1} 1 / j ^ 2 = π ^ 2 / 6` [Paturi, Pudlák, Saks,
   and Zane, Section 5, proof of Theorem 6 (p. 363)][PaturiPudlakSaksZane2005].
@@ -32,6 +33,7 @@ the depth-`d` forcing integral `qbar k d` of
 
 ## Main results
 
+* `Cslib.Complexity.PPSZ.qbar_two`: exact `k = 2` forcing integral `qbar 2 h = h / (h + 1)`.
 * `Cslib.Complexity.PPSZ.pi_sq_div_six_mul_le_mu_div`: `π ^ 2 / (6 k) ≤ mu k / (k - 1)` for `k ≥ 2`.
 * `Cslib.Complexity.PPSZ.mu_div_sub_qbar_le_eps`:
   `mu k / (k - 1) - qbar k d ≤ 3 / ((d - 1) (k - 2) + 2)` for `k ≥ 3`, `d ≥ 1` (PPSZ Lemma 8).
@@ -40,6 +42,8 @@ the depth-`d` forcing integral `qbar k d` of
 
 * [R. Paturi, P. Pudlák, M. E. Saks, F. Zane, *An improved exponential-time algorithm for
   k-SAT*][PaturiPudlakSaksZane2005]
+* [R. Paturi, M. E. Saks, F. Zane, *Exponential Lower Bounds for Depth 3 Boolean
+  Circuits*][PaturiSaksZane2000]
 -/
 
 public section
@@ -321,5 +325,27 @@ theorem mu_div_sub_qbar_le_eps (hk : 3 ≤ k) (hd : 1 ≤ d) :
   gcongr
   · nlinarith
   · linarith
+
+/-- At `k = 2`, the PPSZ depth recursion has closed form `Q 2 d r = 1 - (1 - r) ^ d`. -/
+private theorem Q_two (d : ℕ) (r : ℝ) : Q 2 d r = 1 - (1 - r) ^ d := by
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [Q_succ, ih]
+    ring
+
+/-- **Closed-form `k = 2` PPSZ forcing integral** [PaturiSaksZane2000]:
+`qbar 2 h = h / (h + 1)` for every `h : ℕ`. -/
+theorem qbar_two (h : ℕ) : qbar 2 h = (h : ℝ) / ((h : ℝ) + 1) := by
+  rw [qbar, intervalIntegral.integral_congr fun r _ => Q_two h r,
+    intervalIntegral.integral_sub intervalIntegrable_const
+      (Continuous.intervalIntegrable (by fun_prop) 0 1),
+    intervalIntegral.integral_const, smul_eq_mul, sub_zero, one_mul]
+  have hpow : ∫ r in (0 : ℝ)..1, (1 - r) ^ h = 1 / ((h : ℝ) + 1) := by
+    simpa only [one_mul, sub_zero, one_pow] using integral_mul_one_sub_pow (a := 0) one_pos h
+  rw [hpow]
+  have hh : (h : ℝ) + 1 ≠ 0 := by positivity
+  field_simp
+  ring
 
 end Cslib.Complexity.PPSZ

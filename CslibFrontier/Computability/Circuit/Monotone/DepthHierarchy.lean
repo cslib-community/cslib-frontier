@@ -106,7 +106,7 @@ public section
 
 namespace Cslib.Circuits.Monotone
 
-open Cslib.Circuits.Boolean
+open Cslib.Circuits.Boolean Cslib.Pebbling
 
 /-! ## Non-uniform monotone depth and size classes -/
 
@@ -159,20 +159,20 @@ theorem MonotonePPoly_subset_PPoly : MonotonePPoly ⊆ PPoly := by
 /-! ## Elementary arithmetic and constant-circuit helpers -/
 
 private theorem pyramidVertexCount_mono {h₁ h₂ : ℕ} (h : h₁ ≤ h₂) :
-    pyramidVertexCount h₁ ≤ pyramidVertexCount h₂ :=
+    PyramidVertex.count h₁ ≤ PyramidVertex.count h₂ :=
   Nat.div_le_div_right (Nat.mul_le_mul (by omega) (by omega))
 
-private theorem pyramidVertexCount_strictMono : StrictMono pyramidVertexCount := by
+private theorem pyramidVertexCount_strictMono : StrictMono PyramidVertex.count := by
   intro a b hab
-  simp only [pyramidVertexCount]
+  simp only [PyramidVertex.count]
   have heven : 2 ∣ (a + 1) * (a + 2) := (Nat.even_mul_succ_self (a + 1)).two_dvd
   obtain ⟨q, hq⟩ := heven
   have hmul : (a + 1) * (a + 2) + 2 ≤ (b + 1) * (b + 2) := by nlinarith
   omega
 
 private theorem pyramidVertexCount_two_pow_le (m : ℕ) :
-    pyramidVertexCount (2 ^ m) ≤ 2 ^ (2 * m + 2) := by
-  simp only [pyramidVertexCount]
+    PyramidVertex.count (2 ^ m) ≤ 2 ^ (2 * m + 2) := by
+  simp only [PyramidVertex.count]
   have h1 : 1 ≤ 2 ^ m := Nat.one_le_two_pow
   have hmul : (2 ^ m + 1) * (2 ^ m + 2) ≤ 2 * 2 ^ (2 * m + 2) := by
     have h2 : 2 ^ (2 * m + 2) = 4 * (2 ^ m * 2 ^ m) := by
@@ -217,7 +217,7 @@ private theorem exists_constFalse_monotoneCircuit (n : ℕ) :
 
 /-- Gadget bit-length schedule for separating `MonotoneNC i` from `MonotoneNC (i + 1)`. -/
 @[expose] def hierBits (i r : ℕ) : ℕ :=
-  r + 1 + 2048 * Nat.clog 2 (pyramidVertexCount (hierHeight i r))
+  r + 1 + 2048 * Nat.clog 2 (PyramidVertex.count (hierHeight i r))
 
 /-- Input-length schedule for `monotoneHierarchyLang i`. -/
 @[expose] def hierInputLen (i r : ℕ) : ℕ :=
@@ -227,17 +227,17 @@ private theorem hierBits_strictMono (i : ℕ) : StrictMono (hierBits i) := by
   intro a b hab
   simp only [hierBits]
   have hh : hierHeight i a ≤ hierHeight i b := Nat.pow_le_pow_left (by omega) i
-  have hv : pyramidVertexCount (hierHeight i a) ≤ pyramidVertexCount (hierHeight i b) :=
+  have hv : PyramidVertex.count (hierHeight i a) ≤ PyramidVertex.count (hierHeight i b) :=
     pyramidVertexCount_mono hh
-  have hc : Nat.clog 2 (pyramidVertexCount (hierHeight i a)) ≤
-      Nat.clog 2 (pyramidVertexCount (hierHeight i b)) := Nat.clog_mono_right 2 hv
+  have hc : Nat.clog 2 (PyramidVertex.count (hierHeight i a)) ≤
+      Nat.clog 2 (PyramidVertex.count (hierHeight i b)) := Nat.clog_mono_right 2 hv
   omega
 
 theorem hierInputLen_strictMono (i : ℕ) : StrictMono (hierInputLen i) := by
   intro a b hab
   simp only [hierInputLen, pyramidInputSize]
   have hh : hierHeight i a ≤ hierHeight i b := Nat.pow_le_pow_left (by omega) i
-  have hv : pyramidVertexCount (hierHeight i a) ≤ pyramidVertexCount (hierHeight i b) :=
+  have hv : PyramidVertex.count (hierHeight i a) ≤ PyramidVertex.count (hierHeight i b) :=
     pyramidVertexCount_mono hh
   have hb : hierBits i a < hierBits i b := hierBits_strictMono i hab
   have h8 : 8 ^ hierBits i a ≤ 8 ^ hierBits i b := Nat.pow_le_pow_right (by decide) hb.le
@@ -320,14 +320,15 @@ private theorem hierInputLen_two_pow_sub_one_lt (i t : ℕ)
   have hr1 : 2 ^ t - 1 + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   have hH_eq : hierHeight i (2 ^ t - 1) = 2 ^ (t * i) := by
     simp only [hierHeight, hr1, ← pow_mul]
-  have hv_le : pyramidVertexCount (hierHeight i (2 ^ t - 1)) ≤ 2 ^ (2 * t * i + 2) := by
+  have hv_le : PyramidVertex.count (hierHeight i (2 ^ t - 1)) ≤ 2 ^ (2 * t * i + 2) := by
     rw [hH_eq]
     simpa only [mul_assoc] using pyramidVertexCount_two_pow_le (t * i)
-  have hclog_le : Nat.clog 2 (pyramidVertexCount (hierHeight i (2 ^ t - 1))) ≤ 2 * t * i + 2 :=
+  have hclog_le : Nat.clog 2 (PyramidVertex.count (hierHeight i (2 ^ t - 1))) ≤ 2 * t * i + 2 :=
     Nat.clog_le_of_le_pow hv_le
-  have h2048_le : 2048 * Nat.clog 2 (pyramidVertexCount (hierHeight i (2 ^ t - 1))) ≤ 2 ^ t := by
+  have h2048_le :
+      2048 * Nat.clog 2 (PyramidVertex.count (hierHeight i (2 ^ t - 1))) ≤ 2 ^ t := by
     have h2 : 2048 * (2 * t * i + 2) ≤ 4096 * (i + 1) * (t + 1) := by nlinarith
-    have h3 : 2048 * Nat.clog 2 (pyramidVertexCount (hierHeight i (2 ^ t - 1))) ≤
+    have h3 : 2048 * Nat.clog 2 (PyramidVertex.count (hierHeight i (2 ^ t - 1))) ≤
         2048 * (2 * t * i + 2) := Nat.mul_le_mul_left 2048 hclog_le
     omega
   have hB_le : hierBits i (2 ^ t - 1) ≤ 2 * 2 ^ t := by
@@ -339,15 +340,15 @@ private theorem hierInputLen_two_pow_sub_one_lt (i t : ℕ)
       _ = 2 ^ (3 * hierBits i (2 ^ t - 1)) := (pow_mul 2 3 _).symm
       _ ≤ 2 ^ (6 * 2 ^ t) := Nat.pow_le_pow_right (by decide) (by omega)
   have h2ti : 2 * t * i + 3 ≤ 2 ^ t := by nlinarith
-  have hterm1 : pyramidVertexCount (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1) ≤
+  have hterm1 : PyramidVertex.count (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1) ≤
       2 ^ (7 * 2 ^ t) := by
-    calc pyramidVertexCount (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1)
+    calc PyramidVertex.count (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1)
         ≤ 2 ^ (2 * t * i + 2) * 2 ^ (6 * 2 ^ t) := Nat.mul_le_mul hv_le h8
       _ = 2 ^ (2 * t * i + 2 + 6 * 2 ^ t) := (pow_add 2 _ _).symm
       _ ≤ 2 ^ (7 * 2 ^ t) := Nat.pow_le_pow_right (by decide) (by omega)
   have hterm2 : 2 ^ hierBits i (2 ^ t - 1) < 2 ^ (7 * 2 ^ t) :=
     Nat.pow_lt_pow_right (by decide) (by omega)
-  calc pyramidVertexCount (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1) +
+  calc PyramidVertex.count (hierHeight i (2 ^ t - 1)) * 8 ^ hierBits i (2 ^ t - 1) +
         2 ^ hierBits i (2 ^ t - 1)
       < 2 ^ (7 * 2 ^ t) + 2 ^ (7 * 2 ^ t) := Nat.add_lt_add_of_le_of_lt hterm1 hterm2
     _ = 2 ^ (7 * 2 ^ t + 1) := by rw [pow_succ]; ring
@@ -381,7 +382,7 @@ theorem not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang (i c : ℕ) :
   obtain ⟨C, hCc, hCd⟩ := hall (hierInputLen i r)
   rw [slice_monotoneHierarchyLang_at] at hCc
   have hH_pos : 1 ≤ hierHeight i r := Nat.one_le_pow _ _ (by omega)
-  have hb_lift : pyramidVertexCount (hierHeight i r) ^ 2048 ≤ 2 ^ hierBits i r :=
+  have hb_lift : PyramidVertex.count (hierHeight i r) ^ 2048 ≤ 2 ^ hierBits i r :=
     (pow_le_two_pow_mul_clog 2048 _).trans
       (Nat.pow_le_pow_right (by decide) (by simp only [hierBits]; omega))
   have hlb := le_mul_depth_of_computes_pyramidPebbleFn hH_pos hb_lift C hCc
@@ -423,7 +424,7 @@ theorem MonotoneNC_ssubset_succ (i : ℕ) : MonotoneNC i ⊂ MonotoneNC (i + 1) 
 
 /-- Gadget bit-length schedule for the polynomial-depth monotone language `monotonePolyLang`. -/
 @[expose] def polyBits (r : ℕ) : ℕ :=
-  2048 * Nat.clog 2 (pyramidVertexCount (r + 1))
+  2048 * Nat.clog 2 (PyramidVertex.count (r + 1))
 
 /-- Input-length schedule for `monotonePolyLang`. -/
 @[expose] def polyInputLen (r : ℕ) : ℕ :=
@@ -432,15 +433,15 @@ theorem MonotoneNC_ssubset_succ (i : ℕ) : MonotoneNC i ⊂ MonotoneNC (i + 1) 
 theorem polyInputLen_strictMono : StrictMono polyInputLen := by
   intro a b hab
   simp only [polyInputLen, pyramidInputSize]
-  have hv : pyramidVertexCount (a + 1) < pyramidVertexCount (b + 1) :=
+  have hv : PyramidVertex.count (a + 1) < PyramidVertex.count (b + 1) :=
     pyramidVertexCount_strictMono (by omega)
   have hb : polyBits a ≤ polyBits b :=
     Nat.mul_le_mul_left 2048 (Nat.clog_mono_right 2 hv.le)
   have h8_pos : 0 < 8 ^ polyBits a := Nat.pow_pos (by decide)
   have h8 : 8 ^ polyBits a ≤ 8 ^ polyBits b := Nat.pow_le_pow_right (by decide) hb
   have h2 : 2 ^ polyBits a ≤ 2 ^ polyBits b := Nat.pow_le_pow_right (by decide) hb
-  have hmul : pyramidVertexCount (a + 1) * 8 ^ polyBits a <
-      pyramidVertexCount (b + 1) * 8 ^ polyBits b :=
+  have hmul : PyramidVertex.count (a + 1) * 8 ^ polyBits a <
+      PyramidVertex.count (b + 1) * 8 ^ polyBits b :=
     lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right hv h8_pos) (Nat.mul_le_mul_left _ h8)
   exact Nat.add_lt_add_of_lt_of_le hmul h2
 
@@ -504,9 +505,9 @@ theorem polyInputLen_two_pow_sub_one_le (t : ℕ) :
     polyInputLen (2 ^ t - 1) < 2 ^ (12291 * (t + 1)) := by
   have hr1 : 2 ^ t - 1 + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   simp only [polyInputLen, pyramidInputSize, polyBits, hr1]
-  set b := 2048 * Nat.clog 2 (pyramidVertexCount (2 ^ t))
-  have hv_le : pyramidVertexCount (2 ^ t) ≤ 2 ^ (2 * t + 2) := pyramidVertexCount_two_pow_le t
-  have hclog_le : Nat.clog 2 (pyramidVertexCount (2 ^ t)) ≤ 2 * t + 2 :=
+  set b := 2048 * Nat.clog 2 (PyramidVertex.count (2 ^ t))
+  have hv_le : PyramidVertex.count (2 ^ t) ≤ 2 ^ (2 * t + 2) := pyramidVertexCount_two_pow_le t
+  have hclog_le : Nat.clog 2 (PyramidVertex.count (2 ^ t)) ≤ 2 * t + 2 :=
     Nat.clog_le_of_le_pow hv_le
   have hb_le : b ≤ 4096 * (t + 1) := by dsimp only [b]; omega
   have h8 : 8 ^ b ≤ 2 ^ (12288 * (t + 1)) := by
@@ -514,22 +515,22 @@ theorem polyInputLen_two_pow_sub_one_le (t : ℕ) :
     calc 8 ^ b = (2 ^ 3) ^ b := by rw [h82]
       _ = 2 ^ (3 * b) := (pow_mul 2 3 b).symm
       _ ≤ 2 ^ (12288 * (t + 1)) := Nat.pow_le_pow_right (by omega) (by omega)
-  have hterm1 : pyramidVertexCount (2 ^ t) * 8 ^ b ≤ 2 ^ (12290 * (t + 1)) := by
-    calc pyramidVertexCount (2 ^ t) * 8 ^ b
+  have hterm1 : PyramidVertex.count (2 ^ t) * 8 ^ b ≤ 2 ^ (12290 * (t + 1)) := by
+    calc PyramidVertex.count (2 ^ t) * 8 ^ b
         ≤ 2 ^ (2 * t + 2) * 2 ^ (12288 * (t + 1)) := Nat.mul_le_mul hv_le h8
       _ = 2 ^ (2 * t + 2 + 12288 * (t + 1)) := (pow_add 2 _ _).symm
       _ = 2 ^ (12290 * (t + 1)) := congrArg (2 ^ ·) (by omega)
   have hterm2 : 2 ^ b < 2 ^ (12290 * (t + 1)) :=
     Nat.pow_lt_pow_right one_lt_two (by omega)
-  calc pyramidVertexCount (2 ^ t) * 8 ^ b + 2 ^ b
+  calc PyramidVertex.count (2 ^ t) * 8 ^ b + 2 ^ b
       < 2 ^ (12290 * (t + 1)) + 2 ^ (12290 * (t + 1)) :=
         Nat.add_lt_add_of_le_of_lt hterm1 hterm2
     _ = 2 ^ (12290 * (t + 1) + 1) := by rw [pow_succ, mul_two]
     _ ≤ 2 ^ (12291 * (t + 1)) := Nat.pow_le_pow_right (by omega) (by omega)
 
 private theorem polyBits_ge_4096 (r : ℕ) : 4096 ≤ polyBits r := by
-  have hv3 : 3 ≤ pyramidVertexCount (r + 1) := three_le_pyramidVertexCount (by omega)
-  have hclog2 : 2 ≤ Nat.clog 2 (pyramidVertexCount (r + 1)) :=
+  have hv3 : 3 ≤ PyramidVertex.count (r + 1) := PyramidVertex.three_le_count (by omega)
+  have hclog2 : 2 ≤ Nat.clog 2 (PyramidVertex.count (r + 1)) :=
     (Nat.lt_clog_iff_pow_lt one_lt_two).2 (by norm_num; omega)
   simp only [polyBits]
   omega
@@ -542,7 +543,7 @@ private theorem two_mul_two_pow_le_depth_monotonePolyLang (t : ℕ)
   have hr1 : r + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   rw [slice_monotonePolyLang_at] at hC
   have hlb := le_mul_depth_of_computes_pyramidPebbleFn (by omega : 1 ≤ r + 1)
-    (pow_le_two_pow_mul_clog 2048 (pyramidVertexCount (r + 1))) C hC
+    (pow_le_two_pow_mul_clog 2048 (PyramidVertex.count (r + 1))) C hC
   have hmul : (r + 1 + 1) * 4096 ≤ 768 * C.depth :=
     (Nat.mul_le_mul_left _ (polyBits_ge_4096 r)).trans hlb
   omega
@@ -575,7 +576,7 @@ theorem exp_formulaSize_lower_monotonePolyLang (t : ℕ)
   have hr1 : r + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   rw [slice_monotonePolyLang_at] at hF
   have h := two_pow_lt_leafSize_pyramidPebbleFn (by omega : 1 ≤ r + 1)
-    (pow_le_two_pow_mul_clog 2048 (pyramidVertexCount (r + 1))) hF
+    (pow_le_two_pow_mul_clog 2048 (PyramidVertex.count (r + 1))) hF
   have hq : 2 ^ t ≤ (r + 1 + 1) * polyBits r / 3072 := by
     have : (r + 1 + 1) * 4096 ≤ (r + 1 + 1) * polyBits r :=
       Nat.mul_le_mul_left _ (polyBits_ge_4096 r)

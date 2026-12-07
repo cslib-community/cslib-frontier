@@ -376,7 +376,8 @@ private theorem Extends.insert_mono {σ ρ : PartialMatching m n} (h : σ.Extend
   · rw [insert_toFun_ne _ _ hne] at h' ⊢
     exact h i' j' h'
 
-private theorem Extends.of_insert_eq {σ ρ : PartialMatching m n} (h : σ.Extends ρ)
+/-- If `σ` extends `ρ` and maps `i` to `j`, then `σ` extends `ρ.insert i j hjρ`. -/
+theorem Extends.of_insert_eq {σ ρ : PartialMatching m n} (h : σ.Extends ρ)
     {i : Fin m} {j : Fin n} (hjρ : ∀ i', ρ.toFun i' ≠ some j) (hij : σ.toFun i = some j) :
     σ.Extends (ρ.insert i j hjρ) := by
   intro i' j' h'

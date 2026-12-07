@@ -41,7 +41,7 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open ComputableInPolyTime (fst snd id' ite optionIsSome sumInl sumInr)
 
-attribute [local fun_prop] computable_decryptChecked
+attribute [local fun_prop] SymmetricCipher.computable_decryptChecked
 
 namespace UCSymmetricAEInternal
 
@@ -421,7 +421,7 @@ private theorem aeProtocol_party_poly (E : SymmetricCipher) :
   have htyped := partyStep_poly (encCtx := encUnary) (encS := encRealAEState) (encR := encBits)
     (pend := RealAEState.pending0) (rdy := RealAEState.ready1)
     (setPend := fun s p => { s with pending0 := p }) (setRdy := fun s r => { s with ready1 := r })
-    (valid := fun κ _ m => m.length == κ) (resolve := fun κ s c => decryptChecked E κ s.key c)
+    (valid := fun κ _ m => m.length == κ) (resolve := fun κ s c => E.decryptChecked κ s.key c)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt)
   have hrun := htyped.comp (by
@@ -488,7 +488,7 @@ private theorem aeProtocol_preserve (E : SymmetricCipher) (p : PPTParam 2)
     refine le_trans ?_ (partyStep_preserve (encS := encRealAEState) (pend := RealAEState.pending0)
       (rdy := RealAEState.ready1) (setPend := fun st p => { st with pending0 := p })
       (setRdy := fun st r => { st with ready1 := r }) (valid := fun m => m.length == p.secParam)
-      (resolve := decryptChecked E p.secParam s.key) (req := req) (s := s)
+      (resolve := E.decryptChecked p.secParam s.key) (req := req) (s := s)
       (B := 4 * req.length + 12)
       (fun _ hnone hm => by enc_len [encRealAEState_apply, hnone])
       (fun _ hr => by enc_len [encRealAEState_apply, hr]))
