@@ -348,6 +348,7 @@ public import CslibFrontier.Probability.MarkovChain.HittingTime
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous
 public import CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
+public import CslibFrontier.Computability.Circuit.Rectifier.NormGraph
 public import CslibFrontier.Foundations.NumberTheory.PrimeCollisionWindow
 public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedHierarchyBins
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Points
