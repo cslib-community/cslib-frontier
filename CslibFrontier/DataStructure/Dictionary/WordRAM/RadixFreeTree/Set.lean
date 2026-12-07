@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Ring
 
@@ -150,14 +151,6 @@ private theorem extractFreeTreeAt_eq_of_outside_level {p : FreeTreeParams} {fron
     have : (l + 1) * p.regWords ≤ lvl * p.regWords := Nat.mul_le_mul_right _ (by omega)
     omega) hbd
 
-private theorem list_head?_mem {α : Type} {l : List α} {a : α} (h : l.head? = some a) : a ∈ l := by
-  cases l with
-  | nil => cases h
-  | cons x xs =>
-    simp only [List.head?_cons, Option.some.injEq] at h
-    subst h
-    exact List.mem_cons_self ..
-
 private theorem head?_eq_none_iff_any_false {B : ℕ} (f : Fin B → Bool) :
     (BitString.positions f).head? = none ↔ (List.ofFn f).any id = false := by
   cases hd : (BitString.positions f).head? with
@@ -172,7 +165,7 @@ private theorem head?_eq_none_iff_any_false {B : ℕ} (f : Fin B → Bool) :
     | nil => rw [hps] at hm; cases hm
     | cons _ _ => rw [hps] at hd; cases hd
   | some c =>
-    have hm := list_head?_mem hd
+    have hm := List.mem_of_head? hd
     rw [BitString.mem_positions] at hm
     constructor
     · intro h; cases h
@@ -200,17 +193,6 @@ private theorem freeTreeSet_cost_le (h chunks : ℕ) :
     h * (7 * chunks + 8) + 5 * chunks + 4 ≤ (h + 1) * (7 * chunks + 8) := by
   ring_nf
   omega
-
-private theorem pair_mul_add_inj {B a₁ b₁ a₂ b₂ : ℕ} (hb1 : b₁ < B) (hb2 : b₂ < B)
-    (heq : a₁ * B + b₁ = a₂ * B + b₂) : a₁ = a₂ ∧ b₁ = b₂ := by
-  have h1 : (a₁ * B + b₁) / B = a₁ := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hb1, Nat.add_zero]
-  have h2 : (a₂ * B + b₂) / B = a₂ := by
-    rw [Nat.mul_comm, Nat.mul_add_div (by omega), Nat.div_eq_of_lt hb2, Nat.add_zero]
-  rw [heq] at h1
-  have ha := h1.symm.trans h2
-  subst ha
-  exact ⟨rfl, Nat.add_left_cancel heq⟩
 
 private theorem extractFreeTreeAt_succ_mem_eq {p : FreeTreeParams} {h nodeIdx childOff sumBit : ℕ}
     {s₁ : Memory.State} (hv : p.Valid s₁.frontier) (hh : h + 1 < 6)
@@ -347,7 +329,7 @@ private theorem extractFreeTreeAt_succ_self {p : FreeTreeParams} {h nodeIdx slot
       simp only [↓reduceIte]
     · have hfin : i ≠ ⟨slot / p.B ^ (h + 1), hc_lt'⟩ := fun h => hi (congrArg Fin.val h)
       have hne : nodeIdx * p.B + i.val ≠ childNode := fun h =>
-        hi (pair_mul_add_inj i.isLt hc_lt h).2
+        hi (Nat.mul_add_inj_right i.isLt hc_lt h).2
       dsimp only [childNode, childOff] at hne
       rw [Function.update_of_ne hfin]
       simp only [hne, ↓reduceIte]
@@ -391,7 +373,7 @@ private theorem extractFreeTreeAt_succ_post {p : FreeTreeParams} {h nodeIdx slot
     congr 1
     · funext i
       have hne : fc' * p.B + i.val ≠ nodeIdx * p.B + childOff := fun h =>
-        heq (pair_mul_add_inj i.isLt hc_lt h).1
+        heq (Nat.mul_add_inj_right i.isLt hc_lt h).1
       have hmb := memBit_writeBitSlice_ne (base := p.frp.base + p.offTree + (h + 1) * p.regWords)
         (idx := nodeIdx * p.B + childOff) (idx' := fc' * p.B + i.val) (val := sumBit) ha.1 hne
         s₁.mem
@@ -400,7 +382,7 @@ private theorem extractFreeTreeAt_succ_post {p : FreeTreeParams} {h nodeIdx slot
       simp only [memBit, hs1_top _ (mem_level_of_in_bounds hv (hbd_mul fc' hfc') i.isLt)]
     · funext i
       have hne : fc' * p.B + i.val ≠ childNode := fun h =>
-        heq (pair_mul_add_inj i.isLt hc_lt h).1
+        heq (Nat.mul_add_inj_right i.isLt hc_lt h).1
       dsimp only [mem₂, childNode, childOff] at hch_eq hne ⊢
       rw [hch_eq _ (child_bd_le i hfc'), hs1_eq _ (child_bd_le i hfc')]
       split_ifs with heq'
@@ -474,7 +456,7 @@ private theorem freeTreeSetAt_zero_ft {p : FreeTreeParams} {nodeIdx slot occBit 
     congr 1
     funext i
     exact congrArg (! ·) (memBit_writeBitSlice_ne ha.1 (fun h =>
-      heq (pair_mul_add_inj i.isLt hsl h).1) s.mem)
+      heq (Nat.mul_add_inj_right i.isLt hsl h).1) s.mem)
 
 private theorem frTablesRep_after_levels {p : FreeTreeParams} {h : ℕ}
     {s s₁ : Memory.State} (hh : h ≤ 5)

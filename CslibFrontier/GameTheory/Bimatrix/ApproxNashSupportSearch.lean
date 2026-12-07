@@ -1700,14 +1700,6 @@ namespace Cslib.GameTheory
 open Cslib.GameTheory.BimatrixCode Cslib.GameTheory.BimatrixGame Mathlib.Tactic.Matrix Matrix
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private lemma find?_congr_mem {α : Type*} {p q : α → Bool} {l : List α}
-    (h : ∀ x ∈ l, p x = q x) : l.find? p = l.find? q := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [List.find?_cons, h a (List.mem_cons_self ..),
-      ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
-
 private lemma all_congr_mem {α : Type*} {p q : α → Bool} {l : List α}
     (h : ∀ x ∈ l, p x = q x) : l.all p = l.all q := by
   induction l with
@@ -2239,7 +2231,7 @@ private lemma argmaxListRat_eq_argmaxFinRat {m : ℕ} [NeZero m] (l : List ℚ) 
         if hk' : k' < m then decide (l.getD k' 0 ≤ l.getD k 0) else true
       else false
   have hfind_congr : (List.range m).find? predL = (List.range m).find? predF := by
-    refine find?_congr_mem fun k hk => ?_
+    refine List.find?_congr rfl fun k hk => ?_
     have hk_lt : k < m := List.mem_range.1 hk
     simp only [predL, predF, hk_lt, ↓reduceDIte]
     refine all_congr_mem fun k' hk' => ?_

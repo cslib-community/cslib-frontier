@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -385,9 +386,9 @@ theorem writeBackPtrGenProg_fastStep {c U V w n_max base b k pSlot : ℕ}
     exact readPacked_writePacked_self _ _ _ s.mem idxW hp_g
   · subst hbb
     exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hkk (mul_add_inj_right hk' hk heq).2) pSlot).trans (hbptr0 _ hb' k' hk')
+      (fun heq => hkk (Nat.mul_add_inj_right hk' hk heq).2) pSlot).trans (hbptr0 _ hb' k' hk')
   · exact (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hbb (mul_add_inj_right hk' hk heq).1) pSlot).trans (hbptr0 b' hb' k' hk')
+      (fun heq => hbb (Nat.mul_add_inj_right hk' hk heq).1) pSlot).trans (hbptr0 b' hb' k' hk')
 
 /-! ## Section 3: Composite Coordinate Helpers (`physSlot`, `rKeyAt`, `fpAt`) -/
 

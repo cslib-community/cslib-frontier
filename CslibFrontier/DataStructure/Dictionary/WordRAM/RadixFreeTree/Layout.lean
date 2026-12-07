@@ -574,15 +574,6 @@ theorem realizesBounded_nodeFirstZero :
   | some j => j
   | none => p.B
 
-private theorem list_find?_congr {α : Type} {f g : α → Bool} :
-    ∀ {l : List α}, (∀ a ∈ l, f a = g a) → l.find? f = l.find? g
-  | [], _ => rfl
-  | a :: l, h => by
-    simp only [List.find?_cons, h a (List.mem_cons_self ..)]
-    cases g a
-    · exact list_find?_congr fun b hb => h b (List.mem_cons_of_mem _ hb)
-    · rfl
-
 private theorem find?_range_add {len a : ℕ} (pred : ℕ → Bool) :
     (List.range (a + len)).find? pred =
       ((List.range a).find? pred).or
@@ -611,7 +602,7 @@ private theorem firstZeroNodePure_step {p : FreeTreeParams} {lvl nodeIdx c : ℕ
     (nodeIdx * p.B + i)
   have hslice_eq : (List.range len).find? (fun j => !slice.testBit j) =
       (List.range len).find? (fun j => pred (c * p.frp.b + j)) := by
-    refine list_find?_congr fun j hj => ?_
+    refine List.find?_congr rfl fun j hj => ?_
     have htb := BitPackedArray.testBit_readBitSlice
       (base := p.frp.base + p.offTree + lvl * p.regWords)
       (wOff := (nodeIdx * p.B + c * p.frp.b) / p.frp.w)

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -164,7 +165,7 @@ theorem writeFastLocGenProg_fastStep {c U V w n_max base b loc tag : ℕ}
     · simpa only [Function.update_self, Function.update_of_ne hll] using
         (readPacked_writePacked_of_ne hw s.mem (by omega) tag).trans (hloc0 b' hb' loc' hl')
   · simpa only [Function.update_of_ne hbb] using (readPacked_writePacked_of_ne hw s.mem
-      (fun heq => hbb (mul_add_inj_right hl' hloc heq).1) tag).trans (hloc0 b' hb' loc' hl')
+      (fun heq => hbb (Nat.mul_add_inj_right hl' hloc heq).1) tag).trans (hloc0 b' hb' loc' hl')
 
 /-! ## Section 2: `poolFreeStack` and `poolOwner` Accessors -/
 
