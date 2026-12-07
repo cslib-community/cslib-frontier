@@ -5,337 +5,449 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (tests)
+-- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Protocols.MPC.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Yao.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Protocols.MPC.DDHOT.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.IKNP.Concrete
+import CslibFrontierTests.Crypto.MPCAsymptotic
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Concrete `(t, q, ε)` tests for `MPC.Concrete`, `DDHOT.Concrete`, `IKNP.Concrete`, and
-`Yao.Concrete`
+# Nonvacuity and boundary tests for concrete semi-honest MPC security
 
-Provides:
-1. Positive and negative witnesses for `ProtocolFamily.SemiHonestWithin` (referenced by
-   `manual/programs-crypto-and-probability/assumptions.md`), plus concrete `4`-round hybrid
-   composition (`0 + 4 * (1 / 16) = 1 / 4`) via `compose_indistinguishableWithin_hybrid_const`.
-2. Concrete `128`-bit `DDHOT` statistical sender (`1 / 2 ^ 127`) and DDH receiver bounds, plus a
-   concrete `ZMod 7` malicious-receiver refutation (`6 / 7 > 1 / 2`) for `ddhOTUncheckedProtocol`.
-3. Concrete `m = 2 ^ 20` `IKNP` OT-extension concrete bounds and `1`-round base-OT composition.
-4. Concrete `10 ^ 6`-gate / `2 ^ 20`-transfer `128`-bit plain-model `Yao.kdfDDHProbFamily`
-   garbler and evaluator bounds, plus `PointPermute` `10 ^ 6`-wire+gate scaling.
+Exercises all non-duplicative concrete declarations in
+`CslibFrontier/Crypto/Protocols/MPC/Asymptotic.lean` (`ProtocolFamily.SemiHonestWithin`),
+`DDHOT/Concrete.lean`, and `IKNP/Concrete.lean` with discharged hypotheses (zero `False` or
+uninstantiated computational assumptions):
+
+1. Positive, close-simulator, resource-monotone, threshold `Filter.eventually_ge_atTop`, and
+   refuted `ProtocolFamily.SemiHonestWithin` witnesses reusing
+   `CslibFrontierTests.Crypto.MPCAsymptotic`'s `sendFamily`, `sendSimulator`, and
+   `compareEnvironment`.
+2. Explicit finite-group (`ZMod 7`) and Schnorr-group (`schnorrDecodableGroups`, `d23`) checks for
+   `ddhOT_sender_indistinguishableWithin`, `ddhOT_receiver_indistinguishableWithin_of_reduction`,
+   `ddhOTUnchecked_malicious_not_indistinguishableWithin` (at `5 / 6 < 1 - 1 / 7`), and all four
+   static coalitions (`∅`, `{0}`, `{1}`, `Finset.univ`) of `ddhOTProbFamily` (showing concrete
+   `≤ 1 / 4` at `n = 3` for `{0}` and `≤ 7 / 8` at `n = 4` for `{1}` against environments that
+   ignore DDH `candidateShared`).
+3. Discharged concrete `IKNP` security for `headHash xs = xs.headD false` with `m _ = 1` at
+   `1 ≤ k` (proving `CorrelationRobust.advantage = 0` for all distinguishers when `1 ≤ k`,
+   contrast at `k = 0` with advantage `1 / 2`, and recovering `SemiHonestSecure` via
+   `SemiHonestWithin.semiHonestSecure_of_schedule` using `Filter.eventually_ge_atTop 1`).
 -/
 
-@[expose] public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.MPCConcrete
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.MPC Turing.MultiTapeTM
+open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.MPC
+  Cslib.Crypto.PrimeOrderGroupFamily Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.MPCAsymptotic
 open scoped NNReal
 
-/-! ### 1. Positive & negative `ProtocolFamily.SemiHonestWithin` witnesses (`MPC.Concrete`) -/
+/-! ### 1. `ProtocolFamily.SemiHonestWithin` witnesses reusing `MPCAsymptotic` -/
 
-/-- One message round from party `0` to party `1`. -/
-abbrev bitSchedule : Schedule 2 noOracleSpec := [.message 0 1 Bool]
+private noncomputable def trueConstEnv : Environment (sendFamily true) {1} where
+  choose _ _ := pure ⟨fun _ => true, []⟩
+  guess _ _ _ _ := pure true
 
-/-- Two-party protocol where party `0` sends its bit to party `1`, and party `1` outputs it iff
-`reveal` is `true`. -/
-def bitSendProto (reveal : Bool) :
-    Protocol 2 noOracleSpec bitSchedule (fun _ => Bool) (fun _ => Unit) (fun _ => Bool) where
-  sampleCoins _ := pure ()
-  steps := .message (sender := 0) (receiver := 1) (fun st => st.1)
-    (.done fun i st => if h : i = 1 then reveal && st.2 h else st.1.1)
+/-- Positive `0`-error concrete `SemiHonestWithin` witness on `sendFamily true`. -/
+private theorem semiHonestWithin_send_true :
+    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+      (fun _ _ _ => True) (fun _ _ => 0) :=
+  ProtocolFamily.SemiHonestWithin.of_perfect isPPT_sendSimulator _ idealJoint_sendSimulator
 
-/-- Deterministic functionality matching `bitSendProto reveal`. -/
-def bitSendFunc (reveal : Bool) : Functionality 2 (fun _ => Bool) (fun _ => Bool) :=
-  .ofDeterministic fun x i => if i = 1 then reveal && x 0 else x 0
+/-- `SemiHonestWithin.mono` and `.of_within` specialize cleanly on `sendFamily true`. -/
+private theorem semiHonestWithin_send_true_mono_of_within :
+    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+      (fun _ _ Z => Z = trueConstEnv) (fun _ _ => 1 / 8) :=
+  (semiHonestWithin_send_true.mono (fun _ _ => by norm_num)).of_within
+    (fun _ r => r) (fun _ _ _ _ => trivial)
 
-/-- Protocol family wrapping `bitSendProto reveal`. -/
-abbrev bitSendFamily (reveal : Bool) : ProtocolFamily 2 where
-  Desc := Unit
-  spec _ _ := noOracleSpec
-  sc _ _ := bitSchedule
-  In _ _ _ := Bool
-  Coins _ _ _ := Unit
-  Out _ _ _ := Bool
-  protocol _ _ := bitSendProto reveal
-  world _ _ := noOracleWorld
-  functionality _ _ := bitSendFunc reveal
+/-- `SemiHonestWithin.of_close_sim` adds the simulator distance `δ n` cleanly. -/
+private theorem semiHonestWithin_send_true_close_sim :
+    (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+      (fun _ _ _ => True) (fun n _ => 1 / 2 ^ (n + 1)) := by
+  have hid :
+      Game.IndistinguishableWithin ((sendFamily true).realGame noSetup {1})
+        ((sendFamily true).idealGame noSetup {1} sendSimulator)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
+    intro _ _ Z _
+    rw [ProtocolFamily.realGame_eq_idealGame idealJoint_sendSimulator, Game.advantage_self]
+  exact (ProtocolFamily.SemiHonestWithin.of_close_sim (E := sendEncoding true)
+    (δ := fun n => 1 / 2 ^ (n + 1)) hid isPPT_sendSimulator
+    fun _ _ _ _ _ => by simp only [Game.advantage_self, zero_le]).mono
+    fun n _ => by simp
 
-/-- Canonical `Bool × Bool` view representation for `bitSendFamily`. -/
-def bitViewRep (i : Fin 2)
-    (v : PartyView (fun _ => Bool) (fun _ => Unit) bitSchedule i) : Bool × Bool :=
-  (v.input, if h : i = 1 then v.received.1 h else false)
+/-- Recover `(sendFamily true).SemiHonestSecure` via `semiHonestSecure_of_schedule` when
+admissibility holds eventually (`1 ≤ n` via `Filter.eventually_ge_atTop 1`). -/
+private theorem semiHonestSecure_send_true_of_schedule :
+    (sendFamily true).SemiHonestSecure noSetup {1} (sendEncoding true) := by
+  have hconc :
+      (sendFamily true).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding true)
+        (fun n _ _ => 1 ≤ n) (fun _ _ => 0) :=
+    ProtocolFamily.SemiHonestWithin.of_perfect isPPT_sendSimulator _ idealJoint_sendSimulator
+  exact hconc.semiHonestSecure_of_schedule
+    (fun r => r = fun _ => ())
+    (fun _ _ => ⟨fun _ => (), rfl, Filter.eventually_ge_atTop 1⟩)
+    fun _ _ => negligible_zero
 
-theorem bitViewRep_injective (i : Fin 2) : Function.Injective (bitViewRep i) := by
-  rintro ⟨x, ⟨⟩, r, ⟨⟩⟩ ⟨x', ⟨⟩, r', ⟨⟩⟩ h
-  simp only [bitViewRep, Prod.mk.injEq] at h
-  obtain ⟨rfl, h⟩ := h
-  have hr : r = r' := funext fun hi => by subst hi; exact h
-  rw [hr]
-
-/-- Standard bit encoding for `bitSendFamily reveal`. -/
-def bitSendEncoding (reveal : Bool) : (bitSendFamily reveal).Encoding where
-  desc := encUnit
-  input := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
-  output := { Rep := fun _ => Bool, enc := fun _ => encBool, rep := fun _ _ _ => .refl Bool }
-  view :=
-    { Rep := fun _ => Bool × Bool, enc := fun _ => encProd encBool encBool
-      rep := fun _ _ i => ⟨bitViewRep i, bitViewRep_injective i⟩ }
-
-/-- Trivial deterministic setup over `Unit`. -/
-noncomputable def unitSetup : ℕ → PMF Unit := fun _ => PMF.pure ()
-
-/-- Corrupted receiver party index `1` in `{1}`. -/
-abbrev receiverParty : ({1} : Finset (Fin 2)) := ⟨1, Finset.mem_singleton_self 1⟩
-
-/-- Exact simulator for corrupted party `1` when `reveal = true`. -/
-def bitTrueSim : SimulatorFamily (bitSendFamily true) {1} := fun _ _ xI yI =>
-  pure (singletonView (⟨xI receiverParty, (),
-    (fun _ => yI receiverParty, ())⟩ :
-      PartyView (fun _ => Bool) (fun _ => Unit) bitSchedule 1))
-
-private theorem isPPT_bitTrueSim : bitTrueSim.IsPPT (bitSendEncoding true) := by
-  have hinputs : ComputableInPolyTime (fun x : SimInput (bitSendFamily true) {1} =>
-      fun i : ({1} : Finset (Fin 2)) =>
-        (bitSendEncoding true).input.rep x.secParam x.desc i (x.inputs i))
-      (encSimInput (bitSendEncoding true))
-      (encDPi fun i : ({1} : Finset (Fin 2)) => (bitSendEncoding true).input.enc i) :=
-    (encSimInput_inputs_polyTime (bitSendEncoding true) .id').of_enc_eq fun _ => rfl
-  have houtputs : ComputableInPolyTime (fun x : SimInput (bitSendFamily true) {1} =>
-      fun i : ({1} : Finset (Fin 2)) =>
-        (bitSendEncoding true).output.rep x.secParam x.desc i (x.outputs i))
-      (encSimInput (bitSendEncoding true))
-      (encDPi fun i : ({1} : Finset (Fin 2)) => (bitSendEncoding true).output.enc i) :=
-    (encSimInput_outputs_polyTime (bitSendEncoding true) .id').of_enc_eq fun _ => rfl
-  have hin : ComputableInPolyTime
-      (fun x : SimInput (bitSendFamily true) {1} => x.inputs receiverParty)
-      (encSimInput (bitSendEncoding true)) encBool :=
-    (ComputableInPolyTime.dpi_apply _ receiverParty).comp hinputs
-  have hout : ComputableInPolyTime
-      (fun x : SimInput (bitSendFamily true) {1} => x.outputs receiverParty)
-      (encSimInput (bitSendEncoding true)) encBool :=
-    (ComputableInPolyTime.dpi_apply _ receiverParty).comp houtputs
-  have hwords : ComputableInPolyTime (fun x : SimInput (bitSendFamily true) {1} =>
-      encPi encBits fun _ : ({1} : Finset (Fin 2)) =>
-        encProd encBool encBool (x.inputs receiverParty, x.outputs receiverParty))
-      (encSimInput (bitSendEncoding true)) encBits :=
-    (ComputableInPolyTime.pi fun _ =>
-      ComputableInPolyTime.encoding_comp (ComputableInPolyTime.prod hin hout)).encoding_comp
-  refine isPPTOn_iff_encoded.mpr (hwords.isPPTOn.congr fun x => ?_)
-  simp only [bitTrueSim, ProbComp.eval_pure, ProbComp.eval_map, PMF.pure_map]
-  refine congrArg PMF.pure (Eq.trans ?_
-    ((bitSendEncoding true).view.encCoalition_singleton x.secParam x.desc 1
-      (singletonView (⟨x.inputs receiverParty, (),
-        (fun _ => x.outputs receiverParty, ())⟩ :
-          PartyView (fun _ => Bool) (fun _ => Unit) bitSchedule 1))).symm)
-  rfl
-
-/-- Positive nonvacuity witness for `ProtocolFamily.SemiHonestWithin`: `bitSendFamily true`
-achieves `0`-error concrete `SemiHonestWithin` under `Environment.WithinTime`. -/
-theorem semiHonestWithin_bitSend_true :
-    (bitSendFamily true).SemiHonestWithin unitSetup {1} (bitSendEncoding true)
-      (Environment.WithinTime (bitSendEncoding true)) (fun _ _ => 0) := by
-  refine ProtocolFamily.SemiHonestWithin.of_perfect isPPT_bitTrueSim _ fun _ _ x => ?_
-  simp only [Fin.isValue, idealJoint, bitSendFunc, Functionality.ofDeterministic, Bool.true_and,
-    ite_self, bitTrueSim, Finset.restrict, bind_pure_comp, map_pure, ProbComp.eval_pure,
-    Protocol.realJoint, bitSendProto, Protocol.evalWith_eq, OracleComp.pi_succ, Nat.reduceAdd,
-    OracleComp.pi_zero, Protocol.outputOfView, Steps.outputAt, Steps.evalWith_message,
-    Steps.evalWith_done, PMF.pure_map, Round.deliverMessage, dite_eq_ite, PMF.pure_bind,
-    Prod.map_apply, id_eq]
-  congr 1
-  refine Prod.ext ?_ (funext fun i => ?_)
-  · rw [restrict_singleton]
-    rfl
-  · fin_cases i <;> rfl
-
-private def sendBitInputs (b : Bool) : Fin 2 → Bool := fun i => if i = 0 then b else false
-
-private noncomputable def leakyEnv : Environment (bitSendFamily false) {1} where
-  choose _ _ := do
-    let b ← ProbComp.uniform Bool
-    return ⟨sendBitInputs b, []⟩
-  guess _ _ _ := fun (v, y) =>
-    pure (decide ((v receiverParty).received.1 rfl = y 0))
-
-private theorem isPPT_leakyEnv : leakyEnv.IsPPT (bitSendEncoding false) where
-  choose := by
-    refine ((isPPTOn_uniform_bool _).map (f := fun b =>
-      ((fun i => (bitSendEncoding false).input.rep 0 () i (sendBitInputs b i)),
-        ([] : List Bool)))
-      (ComputableInPolyTime.of_finite _)).congr fun _ => ?_
-    simp only [leakyEnv, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map]
-    rfl
-  guess := by
-    have hv : ComputableInPolyTime (fun y : GuessInput (bitSendFamily false) {1} =>
-        fun i : ({1} : Finset (Fin 2)) =>
-          (bitSendEncoding false).view.rep y.secParam y.desc i (y.views i))
-        (encGuessInput (bitSendEncoding false))
-        (encDPi fun i : ({1} : Finset (Fin 2)) => (bitSendEncoding false).view.enc i) :=
-      (encGuessInput_views_polyTime (bitSendEncoding false) .id').of_enc_eq fun _ => rfl
-    have ho : ComputableInPolyTime (fun y : GuessInput (bitSendFamily false) {1} =>
-        fun i => (bitSendEncoding false).output.rep y.secParam y.desc i (y.outputs i))
-        (encGuessInput (bitSendEncoding false)) (encDPi (bitSendEncoding false).output.enc) :=
-      (encGuessInput_outputs_polyTime (bitSendEncoding false) .id').of_enc_eq fun _ => rfl
-    have hr : ComputableInPolyTime (fun y : GuessInput (bitSendFamily false) {1} =>
-        (y.views receiverParty).received.1 rfl)
-        (encGuessInput (bitSendEncoding false)) encBool :=
-      ((ComputableInPolyTime.dpi_apply _ receiverParty).comp hv).snd'
-    have h0 : ComputableInPolyTime (fun y : GuessInput (bitSendFamily false) {1} => y.outputs 0)
-        (encGuessInput (bitSendEncoding false)) encBool :=
-      (ComputableInPolyTime.dpi_apply _ 0).comp ho
-    exact ((ComputableInPolyTime.of_finite (encIn := encProd encBool encBool)
-      (fun p : Bool × Bool => decide (p.1 = p.2))).comp (hr.prod h0)).isPPTOn
-
-private theorem uniform_bind_decide_eq (r : Bool) :
-    ((PMF.uniformOfFintype Bool).bind fun a => PMF.pure (decide (r = a))) =
-      PMF.uniformOfFintype Bool := by
-  ext c
-  cases r <;> cases c <;> simp [PMF.bind_apply, PMF.uniformOfFintype_apply]
-
-private theorem realGame_leakyEnv (n : ℕ) :
-    (bitSendFamily false).realGame unitSetup {1} leakyEnv n = PMF.pure true := by
-  simp only [ProtocolFamily.realGame, unitSetup, leakyEnv, PMF.monad_bind_eq_bind,
-    PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-  refine (congrArg (PMF.bind _) (funext fun b => ?_)).trans (PMF.bind_const _ _)
-  simp [Protocol.realJoint, bitSendProto, Protocol.evalWith_eq, OracleComp.pi_succ,
-    OracleComp.pi_zero, Steps.evalWith_message, Steps.evalWith_done, Round.deliverMessage,
-    Protocol.outputOfView, Steps.outputAt]
-
-private theorem idealGame_leakyEnv (S : SimulatorFamily (bitSendFamily false) {1}) (n : ℕ) :
-    (bitSendFamily false).idealGame unitSetup {1} S leakyEnv n =
-      PMF.uniformOfFintype Bool := by
-  simp only [ProtocolFamily.idealGame, unitSetup, leakyEnv, PMF.monad_bind_eq_bind,
-    PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,
-    eval_idealJoint, bitSendFunc, Functionality.ofDeterministic, PMF.bind_map]
-  have hx (a : Bool) : ({1} : Finset (Fin 2)).restrict (sendBitInputs a) = fun _ => false := by
-    funext ⟨i, hi⟩
-    obtain rfl := Finset.mem_singleton.mp hi
-    rfl
-  have hy (a : Bool) : ({1} : Finset (Fin 2)).restrict
-      (fun i => if i = 1 then false && sendBitInputs a 0 else sendBitInputs a 0) =
-      fun _ => false := by
-    funext ⟨i, hi⟩
-    obtain rfl := Finset.mem_singleton.mp hi
-    rfl
-  have h0 (a : Bool) :
-      (if (0 : Fin 2) = 1 then false && sendBitInputs a 0 else sendBitInputs a 0) = a := rfl
-  simp only [hx, hy, Function.comp_def, h0]
-  rw [PMF.bind_comm]
-  simp only [uniform_bind_decide_eq, PMF.bind_const]
-
-/-- Negative nonvacuity witness for `ProtocolFamily.SemiHonestWithin`: `bitSendFamily false` fails
-`SemiHonestWithin` at `1 / 4` (`advantage = 1 / 2 > 1 / 4`) against `leakyEnv`. -/
-theorem not_semiHonestWithin_leaky :
-    ¬ (bitSendFamily false).SemiHonestWithin unitSetup {1} (bitSendEncoding false)
-      (Environment.WithinTime (bitSendEncoding false)) (fun _ _ => 1 / 4) := by
+/-- Negative concrete `SemiHonestWithin` witness: `sendFamily false` fails at error `1 / 4` against
+`compareEnvironment` (real and ideal advantage equals `1 / 2`). -/
+private theorem not_semiHonestWithin_send_false :
+    ¬ (sendFamily false).SemiHonestWithin (Resource := Unit) noSetup {1} (sendEncoding false)
+      (fun _ _ Z => Z = compareEnvironment) (fun _ _ => 1 / 4) := by
   rintro ⟨S, -, hind⟩
-  obtain ⟨r, -, -, hw⟩ := isPPT_leakyEnv.withinTime
-  have hle : Game.advantage ((bitSendFamily false).realGame unitSetup {1} leakyEnv 0)
-      ((bitSendFamily false).idealGame unitSetup {1} S leakyEnv 0) ≤ 1 / 4 :=
-    hind 0 r leakyEnv (hw 0)
-  rw [realGame_leakyEnv, idealGame_leakyEnv] at hle
-  have hr := NNReal.coe_le_coe.mpr hle
-  have hpure : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.coe_succProbability]
-  have hunif : (Game.succProbability (PMF.uniformOfFintype Bool) : ℝ) = 1 / 2 := by
-    simp [Game.coe_succProbability, PMF.uniformOfFintype_apply]
-  rw [Game.coe_advantage, hpure, hunif] at hr
-  norm_num at hr
+  have h := hind 0 () compareEnvironment rfl
+  simp only [realGame_compareEnvironment, idealGame_compareEnvironment] at h
+  have hle :
+      (Game.advantage (PMF.pure true) (PMF.uniformOfFintype Bool) : ℝ) ≤ (1 / 4 : ℝ) :=
+    NNReal.coe_le_coe.mpr h
+  have hs1 : Game.succProbability (PMF.pure true) = 1 := by simp [Game.succProbability]
+  have hs2 : Game.succProbability (PMF.uniformOfFintype Bool) = 1 / 2 := by
+    simp only [Game.succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    norm_num
+  rw [Game.coe_advantage, hs1, hs2] at hle
+  norm_num [Real.dist_eq] at hle
 
-/-- Concrete `4`-oracle-round hybrid composition witness: combining `0` outer advantage with
-per-round concrete error `1 / 16` across `4` oracle rounds gives concrete error `1 / 4`. -/
-theorem compose_fourRound_concrete_eval : (0 : ℝ≥0) + (4 : ℕ) * (1 / 16 : ℝ≥0) = 1 / 4 := by
+/-! ### 2. Discharged concrete `DDHOT` bounds & malicious separation -/
+
+/-- `0`-error sender privacy of `ddhOTProtocol` on `(ZMod 7, 1, 7)` against a concrete
+non-constant distinguisher inspecting the sender's second input message. -/
+private theorem ddhOT_zmod7_sender_concrete :
+    let x : ∀ _ : ℕ, (i : Fin 2) → OTIn (ZMod 7) i :=
+      fun _ => Fin.cases ((1, 2) : ZMod 7 × ZMod 7) (fun _ => false)
+    let D : ∀ _ : ℕ,
+        ((i : ({0} : Finset (Fin 2))) →
+          PartyView (OTIn (ZMod 7)) (DDHOTCoins 7) (ddhOTSchedule (ZMod 7)) i) ×
+        ((i : Fin 2) → OTOut (ZMod 7) i) → ProbComp Bool :=
+      fun _ r => pure (decide ((r.1 ⟨0, Finset.mem_singleton_self 0⟩).input.2 = 2))
+    Game.advantage
+      (composeOuterIdealGame (fun _ => otFunctionality (ZMod 7)) (fun _ => {0})
+        (fun _ => ddhOTSenderSim (1 : ZMod 7) 7) x D 3)
+      (composeOuterRealGame (fun _ => ddhOTProtocol (1 : ZMod 7) 7) (fun _ => noOracleWorld)
+        (fun _ => {0}) x D 3) ≤ 0 := by
+  intro x D
+  exact ddhOT_sender_indistinguishableWithin (fun _ => ZMod 7) (fun _ => 1) (fun _ => 7) x
+    (fun _ (_ : Unit) D' => D' = D) 3 () D rfl
+
+/-- Distinguisher predicate ignoring the unchosen OT ciphertext coordinate on `(ZMod 7, x)`:
+satisfied by any non-constant distinguisher that only inspects the public element `u` or chosen
+branch. -/
+private def ignoresUnchosenOTBranch
+    (x : ∀ _ : ℕ, (i : Fin 2) → OTIn (ZMod 7) i) (_n : ℕ) (_r : Unit)
+    (D : ℕ →
+      ((i : ({1} : Finset (Fin 2))) →
+        PartyView (OTIn (ZMod 7)) (DDHOTCoins 7) (ddhOTSchedule (ZMod 7)) i) ×
+      ((i : Fin 2) → OTOut (ZMod 7) i) → ProbComp Bool) : Prop :=
+  ∀ k (b : ZMod 7) (u : ZMod 7) (p₀ p₁ : ZMod 7 × ZMod 7) (c' : ZMod 7),
+    let σ : Bool := x k 1
+    let modReply :=
+      if σ then ((p₀.1, c'), p₁) else (p₀, (p₁.1, c'))
+    D k (singletonView (ddhOTReceiverViewWith (x k 1) b u (p₀, p₁)), otOutputs (x k)) =
+      D k (singletonView (ddhOTReceiverViewWith (x k 1) b u modReply), otOutputs (x k))
+
+/-- Discharged `ddhOT_receiver_indistinguishableWithin_of_reduction` on `(ZMod 7, 1, 7)` for every
+distinguisher satisfying `ignoresUnchosenOTBranch`, together with a non-constant witness reading the
+receiver's received public element `u`. -/
+private theorem ddhOT_zmod7_receiver_discharged :
+    let x : ∀ _ : ℕ, (i : Fin 2) → OTIn (ZMod 7) i :=
+      fun _ => Fin.cases ((3, 5) : ZMod 7 × ZMod 7) (fun _ => true)
+    let D₀ : ∀ _ : ℕ,
+        ((i : ({1} : Finset (Fin 2))) →
+          PartyView (OTIn (ZMod 7)) (DDHOTCoins 7) (ddhOTSchedule (ZMod 7)) i) ×
+        ((i : Fin 2) → OTOut (ZMod 7) i) → ProbComp Bool :=
+      fun _ r => pure (decide ((r.1 ⟨1, Finset.mem_singleton_self 1⟩).received.1 rfl = 0))
+    ignoresUnchosenOTBranch x 0 () D₀ ∧
+      Game.IndistinguishableWithin
+        (composeOuterIdealGame (fun _ => otFunctionality (ZMod 7)) (fun _ => {1})
+          (fun _ => ddhOTReceiverSim (1 : ZMod 7) 7) x)
+        (composeOuterRealGame (fun _ => ddhOTProtocol (1 : ZMod 7) 7) (fun _ => noOracleWorld)
+          (fun _ => {1}) x)
+        (ignoresUnchosenOTBranch x) (fun _ _ => 0) := by
+  intro x D₀
+  refine ⟨fun k b u p₀ p₁ c' => by dsimp only [D₀, singletonView, ddhOTReceiverViewWith]; rfl, ?_⟩
+  let WithinDDH : ℕ → Unit → (∀ _ : ℕ, ZMod 7 → ZMod 7 → ZMod 7 → ProbComp Bool) → Prop :=
+    fun _ _ A => ∀ k a₁ a₂ w₁ w₂, A k a₁ a₂ w₁ = A k a₁ a₂ w₂
+  have hDDH :
+      Game.IndistinguishableWithin
+        (fun A k => ProbComp.eval (ddhRealExperiment 7 (1 : ZMod 7) (A k)))
+        (fun A k => ProbComp.eval (ddhRandomExperiment 7 (1 : ZMod 7) (A k)))
+        WithinDDH (fun _ _ => 0) := by
+    intro n _ A hA
+    have heq :
+        ProbComp.eval (ddhRealExperiment 7 (1 : ZMod 7) (A n)) =
+          ProbComp.eval (ddhRandomExperiment 7 (1 : ZMod 7) (A n)) := by
+      simp only [ddhRealExperiment, ddhRandomExperiment, ProbComp.eval_bind,
+        ProbComp.eval_uniform]
+      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun b => ?_))
+      have hinner :
+          (fun c : ZMod 7 => ProbComp.eval (A n (a • 1) (b • 1) (c • 1))) =
+            fun _ => ProbComp.eval (A n (a • 1) (b • 1) 0) :=
+        funext fun c => congrArg ProbComp.eval (hA n (a • 1) (b • 1) (c • 1) 0)
+      rw [hinner, PMF.bind_const, hA n (a • 1) (b • 1) ((a * b) • 1) 0]
+    change Game.advantage (ProbComp.eval (ddhRealExperiment 7 1 (A n)))
+      (ProbComp.eval (ddhRandomExperiment 7 1 (A n))) ≤ 0
+    rw [heq, Game.advantage_self]
+  refine ddhOT_receiver_indistinguishableWithin_of_reduction (fun _ => ZMod 7) (fun _ => 1)
+    (fun _ => 7) (fun _ y => ⟨y, by simp⟩) x (ignoresUnchosenOTBranch x) WithinDDH
+    (fun _ r => r) (fun _ _ => 0) hDDH fun n _ D hD k a₁ a₂ w₁ w₂ => ?_
+  simp only [ddhOTReduction, ddhOTReductionOf, ddhOTReductionWithCoinsOf]
+  refine congrArg (Bind.bind _) (funext fun b => congrArg (Bind.bind _) (funext fun r =>
+    congrArg (Bind.bind _) (funext fun s => ?_)))
+  cases hσ : x k 1
+  · let e : ZMod 7 := r • 1 + s • a₁
+    simpa [hσ, e] using hD k b a₁ (e, b • e + (x k 0).1) (a₂, w₁ - b • a₂ + (x k 0).2)
+      (w₂ - b • a₂ + (x k 0).2)
+  · let e : ZMod 7 := r • 1 + s • a₁
+    simpa [hσ, e] using hD k b a₁ (a₂, w₁ - b • a₂ + (x k 0).1) (e, b • e + (x k 0).2)
+      (w₂ - b • a₂ + (x k 0).1)
+
+/-- `ddhOTUncheckedProtocol` over `ZMod 7` separates every malicious simulator below
+`5 / 6 < 1 - (7 : ℝ)⁻¹` (concrete instance `(b₀, b₁) = (1, 2)` and fixed dummy simulator). -/
+private theorem ddhOTUnchecked_zmod7_malicious_separation :
+    let S : ∀ _ : ℕ, ProbComp (Bool × (ZMod 7 → ProbComp (ZMod 7 × ZMod 7))) :=
+      fun _ => pure (false, fun _ => pure (0, 0))
+    ¬ Game.IndistinguishableWithin (Adversary := Unit) (Resource := Unit)
+      (fun _ _ => ProbComp.eval (ddhOTUncheckedRealGame (1 : ZMod 7) 7 1 2))
+      (fun _ k => ProbComp.eval (ddhOTUncheckedIdealGame (S k)))
+      (fun _ _ _ => True) (fun _ _ => (5 / 6 : ℝ≥0)) := by
+  intro S
+  refine ddhOTUnchecked_malicious_not_indistinguishableWithin (fun _ => ZMod 7)
+    (fun _ => 1) (fun _ => 7) (fun _ => 1) (fun _ => 2) S
+    (fun _ (_ : Unit) _ => True) 0 () trivial ?_
+  rw [ZMod.card]
   norm_num
 
-/-! ### 2. Concrete `DDHOT`, `IKNP`, and `Yao` numerical & boundary checks -/
+private abbrev sg : PrimeOrderGroupFamily := schnorrDecodableGroups.toPrimeOrderGroupFamily
 
-section ConcreteConstructions
+private def d23 : schnorrDecodableGroups.Desc :=
+  ⟨(23, 11, 2), ⟨by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩⟩
 
-/-- Concrete `128`-bit statistical sender security of `ddhOTProbFamily`: `2 / 2 ^ 128 = 1 / 2 ^ 127`
-regardless of environment resources. -/
-theorem ddhOTProbFamily_sender_128bit (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    (Z : Environment F.ddhOTProbFamily {0}) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {0} Z 128)
-      (F.ddhOTProbFamily.idealGame setup {0} F.ddhOTSenderSimProb Z 128) ≤ 1 / 2 ^ 127 := by
-  have h := F.ddhOTProbFamily_sender_indistinguishableWithin setup
-    (fun _ (_ : Unit) _ => True) 128 () Z trivial
-  refine h.trans_eq ?_
-  norm_num
+/-- Concrete sender-corrupting environment over `(sg, d23)` picking messages `(0, g)` and bit
+`false`, and returning `true`. -/
+private noncomputable def constSenderEnv : Environment sg.ddhOTProbFamily {0} where
+  choose _ d := pure ⟨Fin.cases (0, sg.generator d) (fun _ => false), []⟩
+  guess _ _ _ _ := pure true
 
-/-- Concrete `128`-bit receiver bound of `ddhOTProbFamily`: adds `14 / 2 ^ 128` statistical loss
-for fair-coin exponent sampling onto the underlying concrete DDH bound. -/
-theorem ddhOTProbFamily_receiver_128bit {OTRes DDHRes : Type*}
-    (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
-    {WithinOT : ℕ → OTRes → Environment F.ddhOTProbFamily {1} → Prop}
-    {WithinDDH : ℕ → DDHRes → F.DDHDistinguisher → Prop}
-    {εDDH : ℕ → DDHRes → ℝ≥0} (mapRes : ℕ → OTRes → DDHRes)
-    (hDDH : Game.IndistinguishableWithin (F.ddhRealGame setup) (F.ddhRandomGame setup)
-      WithinDDH εDDH)
-    (hMap : ∀ n r Z, WithinOT n r Z →
-      WithinDDH n (mapRes n r) (F.ddhOTReceiverToDDHDistinguisher Z))
-    (r : OTRes) (Z : Environment F.ddhOTProbFamily {1}) (hZ : WithinOT 128 r Z) :
-    Game.advantage (F.ddhOTProbFamily.realGame setup {1} Z 128)
-      (F.ddhOTProbFamily.idealGame setup {1} F.ddhOTReceiverSimProb Z 128) ≤
-      εDDH 128 (mapRes 128 r) + 14 / 2 ^ 128 :=
-  F.ddhOTProbFamily_receiver_indistinguishableWithin setup mapRes hDDH hMap 128 r Z hZ
+/-- Concrete receiver-corrupting environment over `(sg, d23)` picking messages `(0, g)` and bit
+`false`, and returning `true`. -/
+private noncomputable def constRecvEnv : Environment sg.ddhOTProbFamily {1} where
+  choose _ d := pure ⟨Fin.cases (0, sg.generator d) (fun _ => false), []⟩
+  guess _ _ _ _ := pure true
 
-/-- Concrete `ZMod 7` malicious-receiver separation for `ddhOTUncheckedProtocol`: no simulator
-attains advantage strictly below `1 - 1 / 7 = 6 / 7` (in particular not `1 / 2`). -/
-theorem ddhOTUnchecked_zmod7_not_half
-    (S : ProbComp (Bool × (ZMod 7 → ProbComp (ZMod 7 × ZMod 7)))) :
-    ¬ Game.IndistinguishableWithin
-      (fun (_ : Unit) _ => ProbComp.eval (ddhOTUncheckedRealGame (1 : ZMod 7) 7 1 2))
-      (fun (_ : Unit) _ => ProbComp.eval (ddhOTUncheckedIdealGame S))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / 2) :=
-  ddhOTUnchecked_malicious_not_indistinguishableWithin (1 : ZMod 7) 7 1 2 S
-    (fun _ (_ : Unit) _ => True) 128 () trivial (by
-      rw [ZMod.card]
-      norm_num)
+/-- Concrete instantiation of all four coalition security bounds (`∅`, `{0}`, `{1}`, `Finset.univ`)
+for `sg.ddhOTProbFamily` with `setup _ = PMF.pure d23`, evaluating `≤ 1 / 4` at `n = 3` for `{0}`
+and `≤ 7 / 8` at `n = 4` for `{1}` against environments ignoring DDH `candidateShared`. -/
+private theorem ddhOTProbFamily_d23_all_coalitions :
+    let setup : ℕ → PMF sg.Desc := fun _ => PMF.pure d23
+    (sg.ddhOTProbFamily.SemiHonestWithin setup ∅ sg.ddhOTEncoding
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    (sg.ddhOTProbFamily.SemiHonestWithin setup {0} sg.ddhOTEncoding
+      (fun _ (_ : Unit) _ => True) (fun n _ => 2 / 2 ^ n)) ∧
+    (∃ S₀, Game.advantage (sg.ddhOTProbFamily.realGame setup {0} constSenderEnv 3)
+      (sg.ddhOTProbFamily.idealGame setup {0} S₀ constSenderEnv 3) ≤ 1 / 4) ∧
+    (sg.ddhOTProbFamily.SemiHonestWithin setup Finset.univ sg.ddhOTEncoding
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    (∃ S₁, Game.advantage (sg.ddhOTProbFamily.realGame setup {1} constRecvEnv 4)
+      (sg.ddhOTProbFamily.idealGame setup {1} S₁ constRecvEnv 4) ≤ 7 / 8) := by
+  intro setup
+  refine ⟨sg.ddhOTProbFamily_empty_semiHonestWithin setup (fun _ _ _ => True),
+    sg.ddhOTProbFamily_sender_semiHonestWithin setup (fun _ _ _ => True),
+    ⟨sg.ddhOTSenderSimProb, (sg.ddhOTProbFamily_sender_indistinguishableWithin setup
+      (fun _ (_ : Unit) _ => True) 3 () constSenderEnv trivial).trans (by norm_num)⟩,
+    sg.ddhOTProbFamily_univ_semiHonestWithin setup (fun _ _ _ => True), ?_⟩
+  let WithinDDH : ℕ → Unit → sg.DDHDistinguisher → Prop :=
+    fun _ _ D => ∀ n d a₁ a₂ w₁ w₂, D n d a₁ a₂ w₁ = D n d a₁ a₂ w₂
+  have hDDH : Game.IndistinguishableWithin (sg.ddhRealGame setup) (sg.ddhRandomGame setup)
+      WithinDDH (fun _ _ => 0) := by
+    intro n _ D hD
+    have heq : sg.ddhRealGame setup D n = sg.ddhRandomGame setup D n := by
+      simp only [ddhRealGame, ddhRandomGame, Game.withSetup, eval_ddhRealExperiment,
+        eval_ddhRandomExperiment]
+      refine congrArg (PMF.bind _) (funext fun d =>
+        congrArg (PMF.bind _) (funext fun a =>
+          congrArg (PMF.bind _) (funext fun b => ?_)))
+      have hinner :
+          (fun c : ZMod (sg.order d) =>
+            ProbComp.eval (D n d (a • sg.generator d) (b • sg.generator d) (c • sg.generator d))) =
+          fun _ => ProbComp.eval (D n d (a • sg.generator d) (b • sg.generator d) 0) :=
+        funext fun c => congrArg ProbComp.eval (hD n d _ _ _ 0)
+      rw [hinner, PMF.bind_const, hD n d _ _ _ 0]
+    rw [heq, Game.advantage_self]
+  have hrecv := sg.ddhOTProbFamily_receiver_indistinguishableWithin_of_reduction setup
+    (WithinOT := fun _ (_ : Unit) Z => Z = constRecvEnv) (WithinDDH := WithinDDH)
+    (fun _ r => r) hDDH fun _ _ Z hZ k d a₁ a₂ w₁ w₂ => by
+      subst hZ
+      simp [ddhOTReceiverToDDHDistinguisher, ddhOTReductionWithCoinsOf, constRecvEnv]
+  exact ⟨sg.ddhOTReceiverSimProb, (hrecv 4 () constRecvEnv rfl).trans (by norm_num)⟩
 
-/-- Concrete `m = 2 ^ 20` OT-extension security (`iknpFamily`) at `128`-bit parameter: sender has
-`0` advantage and receiver matches concrete `CorrelationRobust` at `m 128 = 2 ^ 20` queries. -/
-theorem iknpFamily_2pow20_concrete {OTRes CRRes : Type*} (hash : List Bool → Bool)
-    (m : ℕ → ℕ) (hm : m 128 = 2 ^ 20)
-    {WithinOT : ℕ → OTRes → Environment (iknpFamily hash m) {1} → Prop}
-    {WithinCR : ℕ → CRRes → CorrelationRobust.Distinguisher m → Prop}
-    {εCR : ℕ → CRRes → ℝ≥0} (mapRes : ℕ → OTRes → CRRes)
-    (hCR : Game.IndistinguishableWithin
-      (fun (D : CorrelationRobust.Distinguisher m) k =>
-        CorrelationRobust.realGame (CorrelationRobust.atLevel hash k (m k)) (D k))
-      (fun D k => CorrelationRobust.idealGame (D k)) WithinCR εCR)
-    (hMap : ∀ k r Z, WithinOT k r Z →
-      WithinCR k (mapRes k r) (iknpReceiverToCR hash m Z))
-    (r : OTRes) (Z : Environment (iknpFamily hash m) {1})
-    (hZ : WithinOT 128 r Z) :
-    Game.advantage ((iknpFamily hash m).realGame (fun _ => PMF.pure ()) {1} Z 128)
-      ((iknpFamily hash m).idealGame (fun _ => PMF.pure ()) {1}
-        (fun k _ => iknpReceiverSim (CorrelationRobust.atLevel hash k (m k))) Z 128) ≤
-      εCR 128 (mapRes 128 r) ∧ m 128 = 2 ^ 20 :=
-  ⟨iknpFamily_receiver_indistinguishableWithin hash m mapRes hCR hMap 128 r Z hZ, hm⟩
+/-! ### 3. Discharged concrete `IKNP` bounds and `k = 0` vs `1 ≤ k` threshold -/
 
-/-- Numerical `10 ^ 6`-gate / `128`-bit bound check for `Yao.kdfDDHProbFamily` garbler privacy:
-`(10 ^ 6 : ℝ≥0) * (2 / 2 ^ 128) ≤ 1 / 2 ^ 107` and `10 ^ 6 ≤ 2 ^ 20` (`L = 20`). -/
-theorem yao_millionGate_128bit_arith :
-    ((10 ^ 6 : ℝ≥0) * (2 / 2 ^ 128) ≤ 1 / 2 ^ 107) ∧ (10 ^ 6 ≤ 2 ^ 20) := by
-  refine ⟨NNReal.coe_le_coe.mp ?_, by norm_num⟩
-  push_cast
-  norm_num
+/-- Simple word hash returning the first bit (`false` on empty input). -/
+private def headHash : List Bool → Bool := fun xs => xs.headD false
 
-/-- Numerical `PointPermute` `dyadicSize (10 ^ 6)` scaling check at `k = 128`:
-`8 * 10 ^ 6 ≤ 2 ^ 128` and `dyadicSize (10 ^ 6) ≤ 2 ^ 21`. -/
-theorem pointPermute_millionGate_128bit_arith :
-    8 * 10 ^ 6 ≤ 2 ^ 128 ∧ Probability.dyadicSize (10 ^ 6) ≤ 2 ^ 21 := by
-  refine ⟨by norm_num, ?_⟩
-  exact (Probability.dyadicSize_le (10 ^ 6)).trans (by norm_num)
+private theorem headHash_polyTime : ComputableInPolyTime headHash encBits encBool :=
+  ComputableInPolyTime.headD false
 
-end ConcreteConstructions
+/-- For `1 ≤ k`, `atLevel headHash k 1` reads `s 0` on a single query, which masks the output bit
+independently of `t`, giving `CorrelationRobust.advantage = 0` for every adversary. -/
+private theorem correlationRobust_headHash_one_eq_zero {k : ℕ} (hk : 1 ≤ k)
+    (A : CorrelationRobust.Adversary 1 (BitString k) Bool) :
+    CorrelationRobust.advantage (CorrelationRobust.atLevel headHash k 1) A = 0 := by
+  obtain ⟨k', rfl⟩ := Nat.exists_eq_add_of_le' hk
+  have hbit (t : Fin 1 → BitString (k' + 1)) :
+      ((PMF.uniformOfFintype (BitString (k' + 1))).map
+        fun s : BitString (k' + 1) => t 0 0 ^^ s 0) = PMF.uniformOfFintype Bool := by
+    have h0 : ((PMF.uniformOfFintype (BitString (k' + 1))).map fun s : BitString (k' + 1) => s 0) =
+        PMF.uniformOfFintype Bool := by
+      rw [← Cslib.Probability.PMF.pi_uniformOfFintype, Cslib.Probability.PMF.pi_map_eval]
+    have hxor : (PMF.uniformOfFintype Bool).map (fun b => t 0 0 ^^ b) =
+        PMF.uniformOfFintype Bool := by
+      ext b
+      cases t 0 0 <;> cases b <;>
+        simp [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply]
+    rw [← hxor, ← h0, PMF.map_comp]
+    rfl
+  have hreal :
+      CorrelationRobust.realGame (CorrelationRobust.atLevel headHash (k' + 1) 1) A =
+        (PMF.uniformOfFintype (Fin 1 → BitString (k' + 1))).bind fun t =>
+          (PMF.uniformOfFintype Bool).bind fun b =>
+            ProbComp.eval (A (t, fun _ => b)) := by
+    simp only [CorrelationRobust.realGame, CorrelationRobust.atLevel, ProbComp.eval_bind,
+      ProbComp.eval_uniform]
+    rw [PMF.bind_comm]
+    refine congrArg (PMF.bind _) (funext fun t => ?_)
+    have hhead : (fun s : BitString (k' + 1) =>
+        ProbComp.eval (A (t, fun j => headHash (List.ofFn (t j + s))))) =
+        fun s : BitString (k' + 1) =>
+          (fun b => ProbComp.eval (A (t, fun _ => b))) (t 0 0 ^^ s 0) := by
+      funext s
+      refine congrArg (fun v : Fin 1 → Bool => ProbComp.eval (A (t, v))) (funext fun j => ?_)
+      rw [Fin.fin_one_eq_zero j, List.ofFn_succ]
+      simp only [headHash, List.headD_cons, Pi.add_apply]
+      cases t 0 0 <;> cases s 0 <;> decide
+    have hbind :
+        ((PMF.uniformOfFintype (BitString (k' + 1))).bind fun s =>
+          (fun b => ProbComp.eval (A (t, fun _ => b))) (t 0 0 ^^ s 0)) =
+        (PMF.uniformOfFintype Bool).bind fun b => ProbComp.eval (A (t, fun _ => b)) := by
+      rw [← hbit t, PMF.bind_map]
+      rfl
+    exact (congrArg (PMF.bind _) hhead).trans hbind
+  have hideal :
+      CorrelationRobust.idealGame A =
+        (PMF.uniformOfFintype (Fin 1 → BitString (k' + 1))).bind fun t =>
+          (PMF.uniformOfFintype Bool).bind fun b =>
+            ProbComp.eval (A (t, fun _ => b)) := by
+    simp only [CorrelationRobust.idealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine congrArg (PMF.bind _) (funext fun t => ?_)
+    have h1 : ((PMF.uniformOfFintype (Fin 1 → Bool)).map fun u : Fin 1 → Bool => u 0) =
+        PMF.uniformOfFintype Bool := by
+      rw [← Cslib.Probability.PMF.pi_uniformOfFintype, Cslib.Probability.PMF.pi_map_eval]
+    have hfun : (fun u : Fin 1 → Bool => ProbComp.eval (A (t, u))) =
+        fun u => (fun b => ProbComp.eval (A (t, fun _ => b))) (u 0) := by
+      funext u
+      have hu : u = fun _ => u 0 := funext fun i => by rw [Fin.fin_one_eq_zero i]
+      exact congrArg (fun u' => ProbComp.eval (A (t, u'))) hu
+    have hbind :
+        ((PMF.uniformOfFintype (Fin 1 → Bool)).bind fun u =>
+          (fun b => ProbComp.eval (A (t, fun _ => b))) (u 0)) =
+        (PMF.uniformOfFintype Bool).bind fun b => ProbComp.eval (A (t, fun _ => b)) := by
+      rw [← h1, PMF.bind_map]
+      rfl
+    exact (congrArg (PMF.bind _) hfun).trans hbind
+  rw [CorrelationRobust.advantage, hreal, hideal, Game.advantage_self]
+
+/-- Negative threshold boundary at `k = 0`: `atLevel headHash 0 1` returns constant `false`, so an
+environment inspecting the first bit achieves advantage `1 / 2`. -/
+private theorem correlationRobust_headHash_zero_advantage :
+    CorrelationRobust.advantage (CorrelationRobust.atLevel headHash 0 1)
+      (fun p => pure !(p.2 0)) = 1 / 2 := by
+  have hr : CorrelationRobust.realGame (CorrelationRobust.atLevel headHash 0 1)
+      (fun p => pure !(p.2 0)) = PMF.pure true := by
+    simp only [CorrelationRobust.realGame, CorrelationRobust.atLevel, headHash, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, List.ofFn_zero, List.headD_nil, Bool.not_false,
+      PMF.bind_const]
+  have hi : CorrelationRobust.idealGame (fun p : (Fin 1 → BitString 0) × (Fin 1 → Bool) =>
+      pure !(p.2 0)) = PMF.uniformOfFintype Bool := by
+    have hbit : ((PMF.uniformOfFintype (BitString 1)).map fun u : BitString 1 => u 0) =
+        PMF.uniformOfFintype Bool := by
+      rw [← Cslib.Probability.PMF.pi_uniformOfFintype, Cslib.Probability.PMF.pi_map_eval]
+    have hnot : (PMF.uniformOfFintype Bool).map Bool.not = PMF.uniformOfFintype Bool := by
+      ext b
+      cases b <;> simp [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply]
+    simp only [CorrelationRobust.idealGame, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.bind_const]
+    rw [← hnot, ← hbit, PMF.map_comp, ← PMF.bind_pure_comp]
+    rfl
+  rw [CorrelationRobust.advantage, hr, hi]
+  have hs1 : Game.succProbability (PMF.pure true) = 1 := by
+    simp [Game.succProbability]
+  have hs2 : Game.succProbability (PMF.uniformOfFintype Bool) = 1 / 2 := by
+    simp only [Game.succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+      ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
+    norm_num
+  apply NNReal.coe_injective
+  rw [Game.coe_advantage, hs1, hs2]
+  norm_num [Real.dist_eq]
+
+/-- Completely discharged concrete `iknpProtocol` (`{0}` and `{1}`) and `iknpFamily`
+(`SemiHonestWithin` + asymptotic `SemiHonestSecure` via `Filter.eventually_ge_atTop 1`) checks
+with zero uninstantiated assumptions. -/
+private theorem iknp_headHash_discharged_concrete :
+    let κ : ℕ → ℕ := id
+    let m : ℕ → ℕ := fun _ => 1
+    let x : ∀ _ : ℕ, (i : Fin 2) → (batchOTSpec 1 Bool).Query () i :=
+      fun _ => Fin.cases (fun _ b => b) (fun _ _ => false)
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => batchOTFunctionality 1 Bool) (fun _ => {0})
+        (fun k => iknpSenderSim (κ k) 1 Bool) x)
+      (composeOuterRealGame (fun k => iknpProtocol (CorrelationRobust.atLevel headHash k 1))
+        (fun k => batchOTWorld (κ k) (BitString 1)) (fun _ => {0}) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) ∧
+    Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => batchOTFunctionality 1 Bool) (fun _ => {1})
+        (fun k => iknpReceiverSim (CorrelationRobust.atLevel headHash k 1)) x)
+      (composeOuterRealGame (fun k => iknpProtocol (CorrelationRobust.atLevel headHash k 1))
+        (fun k => batchOTWorld (κ k) (BitString 1)) (fun _ => {1}) x)
+      (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) ∧
+    ((iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {0} (iknpEncoding headHash m)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    ((iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {1} (iknpEncoding headHash m)
+      (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0)) ∧
+    ((iknpFamily headHash m).SemiHonestSecure (fun _ => PMF.pure ()) {1}
+      (iknpEncoding headHash m)) := by
+  intro κ m x
+  have hinstCR :
+      Game.IndistinguishableWithin
+        (fun (A : ∀ k, CorrelationRobust.Adversary 1 (BitString (κ k)) Bool) k =>
+          CorrelationRobust.realGame (CorrelationRobust.atLevel headHash k 1) (A k))
+        (fun A k => CorrelationRobust.idealGame (A k))
+        (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
+    fun k _ A hk => (correlationRobust_headHash_one_eq_zero hk (A k)).le
+  have hfamCR :
+      Game.IndistinguishableWithin
+        (fun (D : CorrelationRobust.Distinguisher m) k =>
+          CorrelationRobust.realGame (CorrelationRobust.atLevel headHash k 1) (D k))
+        (fun D k => CorrelationRobust.idealGame (D k))
+        (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
+    fun k _ D hk => (correlationRobust_headHash_one_eq_zero hk (D k)).le
+  have hrecv :
+      (iknpFamily headHash m).SemiHonestWithin (fun _ => PMF.pure ()) {1} (iknpEncoding headHash m)
+        (fun k (_ : Unit) _ => 1 ≤ k) (fun _ _ => 0) :=
+    iknpFamily_receiver_semiHonestWithin_of_reduction headHash m headHash_polyTime (fun _ r => r)
+      hfamCR fun _ _ _ hk => hk
+  exact ⟨iknp_sender_indistinguishableWithin κ m (fun _ => Bool)
+      (fun k => CorrelationRobust.atLevel headHash k 1) x _,
+    iknp_receiver_indistinguishableWithin_of_reduction κ m (fun _ => Bool)
+      (fun k => CorrelationRobust.atLevel headHash k 1) x (fun k _ _ => 1 ≤ k)
+      (fun k _ _ => 1 ≤ k) (fun _ r => r) (fun _ _ => 0) hinstCR fun _ _ _ hk => hk,
+    iknpFamily_sender_semiHonestWithin headHash m _,
+    hrecv,
+    hrecv.semiHonestSecure_of_schedule (fun r => r = fun _ => ())
+      (fun _ _ => ⟨fun _ => (), rfl, Filter.eventually_ge_atTop 1⟩)
+      fun _ _ => negligible_zero⟩
 
 end CslibFrontierTests.Crypto.MPCConcrete
