@@ -31,8 +31,9 @@ together with explicit `ringMacGap` non-vacuity lower bounds attaining `1 / n.mi
   `RingMulCheck` directly; they do not formalize amortized batching across checks, adaptive setup
   corruption, or PPT simulator bounds.
 * **Single-execution view simulation (`ringMulCheckView_indistinguishableWithin`)**: lifts
-  `ringMulCheckView_eq_simulate` against the `noncomputable` simulator `ringMulCheckSimulate` for
-  a single check over any finite commutative ring family.
+  `ringMulCheckView_eq_simulate` using the computable simulator `ringMulCheckSimulate` under
+  `noncomputable` uniform `(k_r, c₁)` sampling (`PMF.uniformOfFintype (R κ × R κ)`) for a single
+  check over any finite commutative ring family (no runtime bound).
 
 ## Main definitions
 
@@ -132,7 +133,7 @@ uniform key `Δ`. -/
   (PMF.uniformOfFintype (ZMod n)).map fun delta =>
     decide (f.x' ≠ f.x ∧ ∀ i, f.x i * delta + f.v i = f.x' i * delta + f.v' i)
 
-/-- Exact `1 / n.minFac` opening soundness bound for `ringVerifyOpeningGame`. -/
+/-- Concrete `1 / n.minFac` opening soundness bound for `ringVerifyOpeningGame`. -/
 theorem succProbability_ringVerifyOpeningGame_le {n k : ℕ} [NeZero n]
     (f : RingOpeningForger n k) :
     Game.succProbability (ringVerifyOpeningGame n k f) ≤ 1 / (n.minFac : ℝ≥0) := by
@@ -213,7 +214,7 @@ structure RingMulAdv (n : ℕ) (S : Type) where
     RingMulCheckAccepts (c.x s * delta + c.mX s) (c.y s * delta + c.mY s)
       (c.z s * delta + c.mZ s) (c.r s * delta + c.mR s) delta (c.reply s))
 
-/-- Exact `2 / n.minFac` soundness bound for `ringMulCheckGame`. -/
+/-- Concrete `2 / n.minFac` soundness bound for `ringMulCheckGame`. -/
 theorem succProbability_ringMulCheckGame_le {n : ℕ} [NeZero n] {S : Type}
     (c : RingMulAdv n S) :
     Game.succProbability (ringMulCheckGame c) ≤ 2 / (n.minFac : ℝ≥0) := by

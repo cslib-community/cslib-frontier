@@ -30,12 +30,14 @@ predicates `Within`.
   `Δ : F`. They establish single-check algebraic soundness in the ideal correlation world, not
   end-to-end VOLE-ZK, shared-`Δ` sequential security, or PPT simulator bounds.
 * **Single-session adaptive view simulation (`maskedMulCheck_indistinguishableWithin`)**:
-  lifts `maskedMulCheckReceiverView_eq_simulate` (`MaskedMulCheck`, adapted from
-  `[BaumEtAl2023FAEST]`, §2.3.2) for one execution in `voleWorld` against the `noncomputable`
-  simulator `maskedMulCheckReceiverSimulate` without a runtime bound.
+  lifts `maskedMulCheckReceiverView_eq_simulate` (in
+  `CslibFrontier.Crypto.Protocols.VOLE.AdaptiveMulCheck`, adapting
+  `CslibFrontier.Crypto.Protocols.VOLE.MaskedMulCheck` and [BaumEtAl2023FAEST], §2.3.2) for one
+  execution in `voleWorld` against the `noncomputable` simulator
+  `maskedMulCheckReceiverSimulate` without a runtime bound.
 * **Single-round QuickSilver scalar batching (`qsScalarBatchCheckGame`)**: inherits
   `HigherDegreeSoundness`'s single-repetition flat-`2^d`-leaf commitment and single-round
-  unmasked Fiat–Shamir model.
+  unmasked Fiat–Shamir model ([BaumBMRS2023Eprint], Section 4 and Appendix B.1).
 
 ## Main definitions
 
@@ -74,7 +76,10 @@ predicates `Within`.
 ## References
 
 * [C. Baum et al., *Publicly Verifiable Zero-Knowledge and Post-Quantum Signatures from
-  VOLE-in-the-Head*][BaumEtAl2023FAEST]
+  VOLE-in-the-Head* (full version, ePrint 2023/996)][BaumBMRS2023Eprint], Section 4 and
+  Appendix B.1.
+* [C. Baum et al., *FAEST: Algorithm Specifications*, version 1.0][BaumEtAl2023FAEST],
+  Section 2.3.2.
 -/
 
 public section
@@ -118,7 +123,7 @@ structure VOLEMulAdv (F S : Type) where
     (c.x s * delta + c.vX s) * (c.y s * delta + c.vY s) -
       (c.z s * delta + c.vZ s) * delta = c.a s * delta + c.b s)
 
-/-- Exact `2 / |F|` success-probability bound on `voleMulCheckGame`. -/
+/-- Concrete `2 / |F|` soundness bound on `voleMulCheckGame`. -/
 theorem succProbability_voleMulCheckGame_le {F S : Type} [Field F] [Fintype F] [DecidableEq F]
     (c : VOLEMulAdv F S) :
     Game.succProbability (voleMulCheckGame c) ≤ 2 / (Fintype.card F : ℝ≥0) := by
@@ -183,8 +188,8 @@ structure VOLEBatchMulAdv (F ι S : Type) where
     ∑ i, r i * ((c.x s i * delta + c.vX s i) * (c.y s i * delta + c.vY s i) -
       (c.z s i * delta + c.vZ s i) * delta) = ab.1 * delta + ab.2)
 
-/-- Exact mixture bound `(Fintype.card F : ℝ≥0)⁻¹ + (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / card F)`
-for `voleBatchMulCheckGame`. -/
+/-- Concrete mixture soundness bound `(Fintype.card F : ℝ≥0)⁻¹ + (1 - (Fintype.card F : ℝ≥0)⁻¹) *
+(2 / card F)` for `voleBatchMulCheckGame`. -/
 theorem succProbability_voleBatchMulCheckGame_le_mixture {F ι S : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype ι] [DecidableEq ι]
     (c : VOLEBatchMulAdv F ι S) :

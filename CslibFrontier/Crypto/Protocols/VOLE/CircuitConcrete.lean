@@ -225,7 +225,7 @@ public output. -/
   Circuit.oneGate .mul (fun _ => 0)
 
 /-- No witness exists for `voleCircuitSquare F` on the false statement `1 * 1 = 0`. -/
-theorem voleCircuitSquare_false (F : Type) [Field F] :
+theorem voleCircuitSquare_false (F : Type) [CommRing F] [Nontrivial F] :
     ¬ ∃ w : Fin 0 → F,
       (voleCircuitSquare F).eval (arithInterpretation F) (Fin.append (fun _ => 1) w) =
         fun _ => 0 := by
@@ -271,6 +271,9 @@ noncomputable def voleCircuitCheatAdv (F : Type) [CommRing F] :
         pure (pure
           ((w0 * (2 * setup.2 0 - setup.2 1 + 1) + setup.1 2,
             w0 * (setup.2 0 * setup.2 0) + setup.2 2), ()))))
+
+@[simp] theorem voleCircuitCheatAdv_statement (F : Type) [CommRing F] :
+    (voleCircuitCheatAdv F).statement = (fun _ => 1, fun _ => 0) := by rfl
 
 private lemma voleCircuitSquare_linear (F : Type) [CommRing F]
     (row : Fin 1 ⊕ Fin (voleCircuitSquare F).size ⊕ Fin 1) :
@@ -385,7 +388,7 @@ private lemma voleCircuitCheat_law (F : Type) [Field F] [Fintype F] [DecidableEq
   · simpa using h.symm
   · simpa using (Bool.eq_false_iff.mpr h).symm
 
-/-- Exact lower bound `2 / |F| ≤ succProbability (voleCircuitCheckGame (voleCircuitSquare F)
+/-- Concrete lower bound `2 / |F| ≤ succProbability (voleCircuitCheckGame (voleCircuitSquare F)
 (voleCircuitCheatAdv F))` over every finite field `F`. -/
 theorem two_div_le_succProbability_voleCircuitCheat (F : Type) [Field F] [Fintype F]
     [DecidableEq F] :

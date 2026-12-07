@@ -20,10 +20,11 @@ simulation, Damgård–Jurik and power-of-two composite rings, and tight non-vac
 across:
 
 1. `VOLE.Concrete` (`2 ^ 127 - 1` prime field, `ZMod 7` mixture bound `19 / 49`, adaptive masked
-   check `0`-error view simulation over `ZMod 17`, and exact `2 / 7` refutation of `< 1 / 7` over
-   nontrivial `Within`),
+   check `0`-error view simulation on `4 * 4 = 16` in `ZMod 17`, and exact `2 / 7` refutation of
+   `< 1 / 7` over nontrivial `Within`),
 2. `VOLE.CircuitConcrete` (`ZMod 17` mixture bound `49 / 289`, `ZMod 17` circuit view simulation,
-   and `ZMod 7` cheating-prover refutation of `< 1 / 7`), and
+   and `ZMod 7` cheating-prover refutation of `< 1 / 7` restricted to false-statement `Within`),
+   and
 3. `VOLE.RingConcrete` (`ZMod (2 ^ 64)` `1 / 2` opening soundness with `< 1 / 4` composite
    non-vacuity refutation, `n = 1` non-forgery honesty witness, Damgård–Jurik `(7 * 11) ^ 2`
    `1 / 7` & `2 / 7` bounds with `ringMacGap` refutations, and `ZMod (2 ^ 32)` `0`-error view
@@ -63,23 +64,22 @@ example :
     (voleTwoRootAdv (ZMod 7)) (by omega) rfl (by
       rw [ZMod.card]; norm_num)
 
-example {Resource Aux View : Type} {n m : ℕ}
-    (left right output : Fin m → Fin n)
-    (V : Aux → ProbOracleComp (voleReceiverSpec (ZMod 17) (n + 1))
-      (VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 17) (n + 1)))
-        (maskedMulCheckSpec (ZMod 17) (Fin m) n) View))
-    (w : Fin n → ZMod 17) (z : Aux)
-    (hw : ∀ i, w (left i) * w (right i) = w (output i))
-    (Within : ℕ → Resource → (∀ _ : ℕ, (ZMod 17 × (Fin (n + 1) → ZMod 17)) ×
-      Transcript (maskedMulCheckSpec (ZMod 17) (Fin m) n) × View → ProbComp Bool) → Prop) :
+example {Resource Aux View : Type}
+    (V : Aux → ProbOracleComp (voleReceiverSpec (ZMod 17) 4)
+      (VerifierStrategy (ProbOracleComp (voleReceiverSpec (ZMod 17) 4))
+        (maskedMulCheckSpec (ZMod 17) (Fin 1) 3) View))
+    (z : Aux)
+    (Within : ℕ → Resource → (∀ _ : ℕ, (ZMod 17 × (Fin 4 → ZMod 17)) ×
+      Transcript (maskedMulCheckSpec (ZMod 17) (Fin 1) 3) × View → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin
-      (fun D κ => (maskedMulCheckReceiverView left right output V w z).bind
-        fun v => ProbComp.eval (D κ v))
-      (fun D κ => ProbComp.eval (maskedMulCheckReceiverSimulate left right output V z >>= D κ))
+      (fun D κ => (maskedMulCheckReceiverView (fun _ : Fin 1 => (0 : Fin 3)) (fun _ => 1)
+        (fun _ => 2) V ![4, 4, 16] z).bind fun v => ProbComp.eval (D κ v))
+      (fun D κ => ProbComp.eval (maskedMulCheckReceiverSimulate
+        (fun _ : Fin 1 => (0 : Fin 3)) (fun _ => 1) (fun _ => 2) V z >>= D κ))
       Within (fun _ _ => 0) :=
-  maskedMulCheck_indistinguishableWithin (F := fun _ => ZMod 17) (ι := fun _ => Fin m)
-    (fun _ => left) (fun _ => right) (fun _ => output) (fun _ => V) (fun _ => w) z
-    (fun _ => hw) Within
+  maskedMulCheck_indistinguishableWithin (F := fun _ => ZMod 17) (ι := fun _ => Fin 1)
+    (fun _ _ => (0 : Fin 3)) (fun _ _ => 1) (fun _ _ => 2) (fun _ => V)
+    (fun _ => ![4, 4, 16]) z (fun _ i => by fin_cases i; decide) Within
 
 /-! ### 2. Arithmetic-circuit VOLE soundness, privacy, and non-vacuity over `ZMod 17` / `ZMod 7` -/
 
@@ -129,10 +129,16 @@ example :
     ¬ Game.SuccWithin
       (fun (A : VOLECircuitAdv (ZMod 7) (voleCircuitSquare (ZMod 7)) Unit) (_ : ℕ) =>
         voleCircuitCheckGame (voleCircuitSquare (ZMod 7)) A)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 7) :=
+      (fun _ (_ : Unit) A => ¬ ∃ w, (voleCircuitSquare (ZMod 7)).eval
+        (arithInterpretation (ZMod 7)) (Fin.append A.statement.1 w) = A.statement.2)
+      (fun _ _ => (1 : ℝ≥0) / 7) :=
   not_voleCircuit_succWithin_lt (F := fun _ => ZMod 7) (fun A _ => A)
-    (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 7) (κ₀ := 0) (r₀ := ())
-    (voleCircuitCheatAdv (ZMod 7)) trivial rfl (by rw [ZMod.card]; norm_num)
+    (fun _ (_ : Unit) A => ¬ ∃ w, (voleCircuitSquare (ZMod 7)).eval
+      (arithInterpretation (ZMod 7)) (Fin.append A.statement.1 w) = A.statement.2)
+    (fun _ _ => (1 : ℝ≥0) / 7) (κ₀ := 0) (r₀ := ())
+    (voleCircuitCheatAdv (ZMod 7))
+    (by simpa only [voleCircuitCheatAdv_statement] using voleCircuitSquare_false (ZMod 7))
+    rfl (by rw [ZMod.card]; norm_num)
 
 /-! ### 3. Composite rings `ZMod (2 ^ 64)` and Damgård–Jurik `(7 * 11) ^ 2` -/
 
