@@ -17,7 +17,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
-import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
 import Mathlib.Logic.Embedding.Basic
 import Mathlib.Tactic.FieldSimp
@@ -65,6 +65,7 @@ functions, and coordinatewise random-permutation Markov kernels:
   `Cslib.Probability.dist_uniform_embedding_to_fun`,
   `Cslib.Probability.prob_uniformOfFintype_pi_prod_forall_mem`,
   `Cslib.Probability.uniform_embedding_sameBin_le`,
+  `Cslib.Probability.uniform_embedding_two_sameBin_prob`,
   `Cslib.Probability.uniform_embedding_two_sameBin_bounds`: without-replacement tail bounds,
   collision probability, embedding-vs-function statistical distance, uniform product-set
   probability, and dyadic-bin collision probabilities.
@@ -427,103 +428,113 @@ theorem uniform_embedding_sameBin_le {t m e : ℕ} (ht : 1 ≤ t) (htm : t ≤ 2
   rw [show t = (t - 1) + 1 by omega, pow_succ, mul_left_comm, mul_div_assoc',
     hBK, div_self (by positivity), mul_one, Nat.sub_add_cancel ht]
 
-private theorem uniform_fun_two_sameBin_prob {m e : ℕ} (he : e ≤ m) :
-    ((PMF.uniformOfFintype (Fin 2 → Fin (2 ^ m))).toOuterMeasure
-      {f : Fin 2 → Fin (2 ^ m) | (f 0).val / 2 ^ e = (f 1).val / 2 ^ e}).toReal =
-      (2 ^ e : ℝ) / (2 ^ m : ℝ) := by
+private def twoSameBinEquiv {m e : ℕ} (he : e ≤ m) :
+    (Fin (2 ^ (m - e)) × (Fin 2 ↪ Fin (2 ^ e))) ≃
+      {emb : Fin 2 ↪ Fin (2 ^ m) // (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e} where
+  toFun p :=
+    ⟨{ toFun := fun i => ⟨(p.2 i).val + 2 ^ e * p.1.val, by
+        have hQB : 2 ^ (m - e) * 2 ^ e = 2 ^ m := by rw [← Nat.pow_add, Nat.sub_add_cancel he]
+        have h1 : (p.2 i).val + 2 ^ e * p.1.val < 2 ^ e * (p.1.val + 1) := by
+          have := (p.2 i).isLt
+          rw [Nat.mul_add, Nat.mul_one]
+          omega
+        exact h1.trans_le ((Nat.mul_le_mul_left _ p.1.isLt).trans_eq (Nat.mul_comm _ _ ▸ hQB))⟩
+       inj' := fun i₁ i₂ h => p.2.injective (Fin.ext (Nat.add_right_cancel (Fin.mk.inj h))) },
+     by
+       change ((p.2 0).val + 2 ^ e * p.1.val) / 2 ^ e = ((p.2 1).val + 2 ^ e * p.1.val) / 2 ^ e
+       rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos e),
+         Nat.add_mul_div_left _ _ (Nat.two_pow_pos e),
+         Nat.div_eq_of_lt (p.2 0).isLt, Nat.div_eq_of_lt (p.2 1).isLt]⟩
+  invFun emb :=
+    (⟨(emb.val 0).val / 2 ^ e, div_two_pow_lt_sub he (emb.val 0)⟩,
+     { toFun := fun i => ⟨(emb.val i).val % 2 ^ e, Nat.mod_lt _ (Nat.two_pow_pos e)⟩
+       inj' := fun i₁ i₂ h => emb.val.injective (Fin.ext (by
+         have hdiv : (emb.val i₁).val / 2 ^ e = (emb.val i₂).val / 2 ^ e := by
+           fin_cases i₁ <;> fin_cases i₂ <;>
+             first | rfl | exact emb.property | exact emb.property.symm
+         rw [← Nat.div_add_mod' (emb.val i₁).val (2 ^ e),
+           ← Nat.div_add_mod' (emb.val i₂).val (2 ^ e), hdiv, Fin.mk.inj h])) })
+  left_inv p := by
+    rcases p with ⟨q, f⟩
+    refine Prod.ext (Fin.ext ?_) (DFunLike.ext _ _ fun i => Fin.ext ?_)
+    · change ((f 0).val + 2 ^ e * q.val) / 2 ^ e = q.val
+      rw [Nat.add_mul_div_left _ _ (Nat.two_pow_pos e), Nat.div_eq_of_lt (f 0).isLt, Nat.zero_add]
+    · change ((f i).val + 2 ^ e * q.val) % 2 ^ e = (f i).val
+      rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (f i).isLt]
+  right_inv emb := Subtype.ext (DFunLike.ext _ _ fun i => Fin.ext (by
+    change (emb.val i).val % 2 ^ e + 2 ^ e * ((emb.val 0).val / 2 ^ e) = (emb.val i).val
+    have hdiv : (emb.val 0).val / 2 ^ e = (emb.val i).val / 2 ^ e := by
+      fin_cases i
+      · rfl
+      · exact emb.property
+    rw [hdiv, Nat.add_comm, Nat.div_add_mod]))
+
+/-- Exact two-coordinate same-bin probability under `PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))`
+for `1 ≤ m` and `e ≤ m`: `((2 ^ e : ℝ) - 1) / ((2 ^ m : ℝ) - 1)`. -/
+theorem uniform_embedding_two_sameBin_prob {m e : ℕ} (hm : 1 ≤ m) (he : e ≤ m) :
+    have : Nonempty (Fin 2 ↪ Fin (2 ^ m)) := Function.Embedding.nonempty_of_card_le (by
+      rw [Fintype.card_fin, Fintype.card_fin]
+      exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hm))
+    ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))).toOuterMeasure
+      {emb : Fin 2 ↪ Fin (2 ^ m) | (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e}).toReal =
+      ((2 ^ e : ℝ) - 1) / ((2 ^ m : ℝ) - 1) := by
   classical
+  intro _
   let K := 2 ^ m
   let B := 2 ^ e
-  let E_fun : Set (Fin 2 → Fin K) := {f | (f 0).val / B = (f 1).val / B}
-  let ePair : (Fin 2 → Fin K) ≃ Fin K × Fin K :=
-    { toFun := fun f => (f 0, f 1)
-      invFun := fun p i => if i = 0 then p.1 else p.2
-      left_inv := fun f => by
-        ext i
-        fin_cases i <;> rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-  let slice (r₀ : Fin K) : Finset (Fin 2 → Fin K) :=
-    (dyadicBinFinset he ⟨r₀.val / B, div_two_pow_lt_sub he r₀⟩).map
-      ⟨fun r₁ => ePair.symm (r₀, r₁),
-       fun _ _ h => (Prod.mk.inj (ePair.symm.injective h)).2⟩
-  have hbij : (Finset.univ.filter (· ∈ E_fun)) = Finset.univ.biUnion slice := by
-    ext f
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, E_fun, Set.mem_ofPred,
-      Finset.mem_biUnion, slice, Finset.mem_map]
-    constructor
-    · intro hf
-      exact ⟨f 0, f 1, (mem_dyadicBinFinset_iff he _ (f 1)).mpr hf.symm, ePair.symm_apply_apply f⟩
-    · rintro ⟨r₀, r₁, hr₁, rfl⟩
-      exact ((mem_dyadicBinFinset_iff he _ r₁).mp hr₁).symm
-  have hdisj : ((Finset.univ : Finset (Fin K)) : Set (Fin K)).PairwiseDisjoint slice := by
-    intro a _ b _ hne
-    refine Finset.disjoint_left.mpr fun f hfa hfb => hne ?_
-    obtain ⟨_, _, rfl⟩ := Finset.mem_map.mp hfa
-    obtain ⟨_, _, heq⟩ := Finset.mem_map.mp hfb
-    exact (Prod.mk.inj (ePair.symm.injective heq)).1.symm
-  have hcard_ev : #(Finset.univ.filter (· ∈ E_fun)) = K * B := by
-    rw [hbij, Finset.card_biUnion hdisj]
-    simp only [slice, Finset.card_map, card_dyadicBinFinset, Finset.sum_const, Finset.card_univ,
-      Fintype.card_fin, smul_eq_mul, K, B]
-  rw [PMF.toOuterMeasure_uniformOfFintype_toReal, hcard_ev, Fintype.card_fun,
-    Fintype.card_fin, Fintype.card_fin]
-  push_cast [K, B]
-  rw [sq (2 ^ m : ℝ)]
-  field_simp
-
-private theorem uniform_embedding_two_sameBin_lower {m e : ℕ} (hm2 : 2 ≤ m) (he : e ≤ m) :
-    have : Nonempty (Fin 2 ↪ Fin (2 ^ m)) := Function.Embedding.nonempty_of_card_le (by
-      rw [Fintype.card_fin, Fintype.card_fin]
-      exact (by decide : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hm2))
-    (2 ^ e : ℝ) / (2 ^ m : ℝ) - 1 / (2 ^ m : ℝ) ≤
-      ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))).toOuterMeasure
-        {emb : Fin 2 ↪ Fin (2 ^ m) | (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e}).toReal := by
-  let K := 2 ^ m
-  have hcard2 : Fintype.card (Fin 2) ≤ Fintype.card (Fin K) := by
-    rw [Fintype.card_fin, Fintype.card_fin]
-    exact (by decide : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hm2)
-  have : Nonempty (Fin 2 ↪ Fin K) := Function.Embedding.nonempty_of_card_le hcard2
-  let E_fun : Set (Fin 2 → Fin K) := {f | (f 0).val / 2 ^ e = (f 1).val / 2 ^ e}
-  let jEmb : (Fin 2 ↪ Fin K) → (Fin 2 → Fin K) := fun emb i => emb i
-  have hdist := dist_uniform_embedding_to_fun (T := Fin 2) (α := Fin K) hcard2
-  rw [Fintype.card_fin, Fintype.card_fin] at hdist
+  let Q := 2 ^ (m - e)
+  have h2K : 2 ≤ K := (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hm)
+  have hQB : Q * B = K := by
+    dsimp only [Q, B, K]
+    rw [← Nat.pow_add, Nat.sub_add_cancel he]
+  let E : Set (Fin 2 ↪ Fin K) := {emb | (emb 0).val / B = (emb 1).val / B}
+  have hcard_ev : #(Finset.univ.filter (· ∈ E)) = Q * (B * (B - 1)) := by
+    rw [← Fintype.card_subtype]
+    dsimp only [E, Set.mem_ofPred_eq, K, B]
+    rw [Fintype.card_congr (twoSameBinEquiv he).symm, Fintype.card_prod, Fintype.card_fin,
+      Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin, Nat.descFactorial_succ,
+      Nat.descFactorial_succ, Nat.descFactorial_zero, mul_one, Nat.sub_zero,
+      Nat.mul_comm (2 ^ e - 1) (2 ^ e)]
+  rw [PMF.toOuterMeasure_uniformOfFintype_toReal, hcard_ev, Fintype.card_embedding_eq,
+    Fintype.card_fin, Fintype.card_fin, Nat.descFactorial_succ, Nat.descFactorial_succ,
+    Nat.descFactorial_zero, mul_one, Nat.sub_zero, Nat.mul_comm (K - 1) K]
+  have h1B : 1 ≤ B := Nat.one_le_two_pow
+  have h1K : 1 ≤ K := by omega
+  rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_mul, Nat.cast_sub h1B, Nat.cast_sub h1K, Nat.cast_one]
+  have hQB_r : (Q : ℝ) * (B : ℝ) = (K : ℝ) := by exact_mod_cast hQB
   have hK_ne : (K : ℝ) ≠ 0 := by positivity
-  have h1_K : (((2 * (2 - 1) : ℕ) : ℝ) / (2 * (K : ℝ))) = 1 / (K : ℝ) := by
-    push_cast
-    field_simp [hK_ne]
-  rw [h1_K] at hdist
-  have hev_dist := abs_toOuterMeasure_toReal_sub_le_dist
-    ((PMF.uniformOfFintype (Fin 2 ↪ Fin K)).map jEmb)
-    (PMF.uniformOfFintype (Fin 2 → Fin K)) E_fun
-  rw [PMF.toOuterMeasure_map_apply, uniform_fun_two_sameBin_prob he] at hev_dist
-  have hle_abs := (neg_le_abs _).trans (hev_dist.trans hdist)
-  dsimp only [K] at hle_abs
-  push_cast at hle_abs
-  change (2 ^ e : ℝ) / (2 ^ m : ℝ) - 1 / (2 ^ m : ℝ) ≤
-    ((PMF.uniformOfFintype (Fin 2 ↪ Fin K)).toOuterMeasure (jEmb ⁻¹' E_fun)).toReal
-  linarith
+  have hK1_ne : (K : ℝ) - 1 ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast (by omega : K ≠ 1))
+  calc ((Q : ℝ) * ((B : ℝ) * ((B : ℝ) - 1))) / ((K : ℝ) * ((K : ℝ) - 1))
+      = ((K : ℝ) * ((B : ℝ) - 1)) / ((K : ℝ) * ((K : ℝ) - 1)) := by rw [← mul_assoc, hQB_r]
+    _ = ((B : ℝ) - 1) / ((K : ℝ) - 1) := by field_simp [hK_ne, hK1_ne]
+    _ = ((2 ^ e : ℝ) - 1) / ((2 ^ m : ℝ) - 1) := by
+        dsimp only [B, K]
+        push_cast
+        rfl
 
 /-- Upper and lower bounds on the two-coordinate same-bin probability under
-`PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))` for `2 ≤ m` and `e ≤ m`. -/
-theorem uniform_embedding_two_sameBin_bounds {m e : ℕ} (hm2 : 2 ≤ m) (he : e ≤ m) :
+`PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))` for `1 ≤ m` and `e ≤ m`. -/
+theorem uniform_embedding_two_sameBin_bounds {m e : ℕ} (hm : 1 ≤ m) (he : e ≤ m) :
     have : Nonempty (Fin 2 ↪ Fin (2 ^ m)) := Function.Embedding.nonempty_of_card_le (by
       rw [Fintype.card_fin, Fintype.card_fin]
-      exact (by decide : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hm2))
+      exact (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hm))
     (2 ^ e : ℝ) / (2 ^ m : ℝ) - 1 / (2 ^ m : ℝ) ≤
       ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))).toOuterMeasure
         {emb : Fin 2 ↪ Fin (2 ^ m) | (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e}).toReal ∧
     ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ m))).toOuterMeasure
       {emb : Fin 2 ↪ Fin (2 ^ m) | (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e}).toReal ≤
       (2 ^ e : ℝ) / (2 ^ m : ℝ) := by
-  refine ⟨uniform_embedding_two_sameBin_lower hm2 he, ?_⟩
-  have h2m : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos hm2)
-  have hup := uniform_embedding_sameBin_le (t := 2) (m := m) (e := e) (by decide) h2m he
-  have hset : {emb : Fin 2 ↪ Fin (2 ^ m) | (emb 0).val / 2 ^ e = (emb 1).val / 2 ^ e} =
-      {emb : Fin 2 ↪ Fin (2 ^ m) |
-        ∀ i : Fin 2, (emb i).val / 2 ^ e = (emb ⟨0, by decide⟩).val / 2 ^ e} := by
-    ext emb
-    simp only [Set.mem_ofPred_eq]
-    exact ⟨fun h i => by fin_cases i <;> simp [h], fun h => (h ⟨1, by decide⟩).symm⟩
-  simpa [hset] using hup
+  intro _
+  rw [uniform_embedding_two_sameBin_prob hm he]
+  have hBm : 2 ^ e ≤ 2 ^ m := Nat.pow_le_pow_right two_pos he
+  have hB1 : 1 ≤ 2 ^ e := Nat.one_le_two_pow
+  have hK2 : 2 ≤ 2 ^ m := (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hm)
+  have hK1_pos : 0 < (2 : ℝ) ^ m - 1 := sub_pos.mpr (by exact_mod_cast (by omega : 1 < 2 ^ m))
+  have hK_pos : (0 : ℝ) < (2 : ℝ) ^ m := by positivity
+  refine ⟨?_, ?_⟩
+  · rw [div_sub_div_same, div_le_div_iff₀ hK_pos hK1_pos]
+    cast_linarith
+  · rw [div_le_div_iff₀ hK1_pos hK_pos]
+    cast_linarith
 
 end Cslib.Probability

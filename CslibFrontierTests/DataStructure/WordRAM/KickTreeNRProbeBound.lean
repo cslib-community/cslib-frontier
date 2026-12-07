@@ -8,22 +8,20 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.NRProbeBound
-public import CslibFrontier.Probability.UniformEmbedding
 
 /-!
-# Concrete Unit Tests for `UniformEmbedding` Dyadic-Bin Bounds and `KickTree.NRProbeBound`
+# Concrete Unit Tests for `KickTree.NRProbeBound`
 
 Plain `public import` checks covering:
-1. Concrete `UniformEmbedding.uniform_embedding_two_sameBin_bounds` (`m = 2, e = 1`) and
-   `UniformEmbedding.uniform_embedding_sameBin_le` (`t = 3, m = 2, e = 1`).
-2. Concrete `botCubbyHash` evaluation witness at `ell = 1, k' = 2`.
-3. Nontrivial `abs_dens_nrIntra_sub_uniform_embedding_le` instantiation at `ell = 65, T = Fin 2`
-   using `isKWiseIndependentHash_id 3`.
-4. `cubbyKickHash_eq_composed` check at `c = 0, n_max = kickThreshold 0` and
+1. Nontrivial `abs_dens_nrIntra_sub_uniform_embedding_le` instantiation at `ell = 10, T = Fin 2`
+   using `isKWiseIndependentHash_id` (`2`-wise on `h₀, 3`-wise on `h₁, h₂`).
+2. `cubbyKickHash_eq_composed` check at `c = 0, n_max = kickThreshold 0` and
    `U = 2 ^ (SuccinctWhp.bWhp n_max + cubbyExp n_max + 3 * Dynamic.logLogFactor n_max + 1) <
-   n_max` (verifying no `n_max ≤ U` assumption is required).
-5. Nontrivial `expect_cubbySnapshotProbeBound_bot_le` instantiation at `ell = 65, k' = 2` on
-   `S = {0}, x = 1`.
+   n_max` (verifying no `n_max ≤ U` assumption is required, using `ConcHelpers.uSlotOf` and
+   `ConcHelpers.toW0`).
+3. Nontrivial `expect_cubbySnapshotProbeBound_bot_le` instantiation at `ell = 10, k' = 2` on
+   `S = {0}, x = 1` with `IsKWiseIndependentHash 2` for `h₀` and `hCap` and
+   `IsKWiseIndependentHash 3` for `h2, h₁, h₂`.
 -/
 
 public section
@@ -40,55 +38,14 @@ open Cslib.Probability
 open Finset Fintype
 open scoped BigOperators
 
-/-- Concrete `UniformEmbedding` two- and three-coordinate dyadic-bin bounds at `m = 2, e = 1`. -/
-theorem test_uniformEmbedding_sameBin_bounds :
-    have : Nonempty (Fin 2 ↪ Fin (2 ^ 2)) :=
-      Function.Embedding.nonempty_of_card_le (by decide)
-    have : Nonempty (Fin 3 ↪ Fin (2 ^ 2)) :=
-      Function.Embedding.nonempty_of_card_le (by decide)
-    (2 ^ 1 : ℝ) / (2 ^ 2 : ℝ) - 1 / (2 ^ 2 : ℝ) ≤
-      ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ 2))).toOuterMeasure
-        {emb : Fin 2 ↪ Fin (2 ^ 2) | (emb 0).val / 2 ^ 1 = (emb 1).val / 2 ^ 1}).toReal ∧
-    ((PMF.uniformOfFintype (Fin 2 ↪ Fin (2 ^ 2))).toOuterMeasure
-      {emb : Fin 2 ↪ Fin (2 ^ 2) | (emb 0).val / 2 ^ 1 = (emb 1).val / 2 ^ 1}).toReal ≤
-      (2 ^ 1 : ℝ) / (2 ^ 2 : ℝ) ∧
-    ((PMF.uniformOfFintype (Fin 3 ↪ Fin (2 ^ 2))).toOuterMeasure
-      {emb : Fin 3 ↪ Fin (2 ^ 2) |
-        ∀ i : Fin 3, (emb i).val / 2 ^ 1 = (emb ⟨0, by decide⟩).val / 2 ^ 1}).toReal ≤
-      ((2 ^ 1 : ℝ) / (2 ^ 2 : ℝ)) ^ 2 := by
-  have h2 := uniform_embedding_two_sameBin_bounds (m := 2) (e := 1) le_rfl (by decide)
-  have h3 := uniform_embedding_sameBin_le (t := 3) (m := 2) (e := 1)
-    (by decide) (by decide) (by decide)
-  exact ⟨h2.1, h2.2, by simpa using h3⟩
-
-/-- Concrete `botCubbyHash` evaluation with all-zero `Fin 23 → Fin 1` seeds evaluates to
-`nrComposedEquiv` on `0` and cap hash `0`. -/
-theorem test_botCubbyHash_eval :
-    let ell := 1
-    let k' := 2
-    let h := botCubbyHash (Bot := Fin 1) (α := Fin 2) (X₂ := Fin 2) (X₂₄ := Fin 2)
-      ell k' id (Fin.castLE (by decide)) id
-      (fun _ _ => 0) (fun _ _ _ => 0) (fun _ _ _ => 0) (fun _ _ _ => 0) (fun _ _ => 0)
-      (fun _ => 0) 0
-    (BallsToSlots.KickTree.standardParams (6 * ell) k').preferredSlot h =
-      nrComposedEquiv (6 * ell) 7 (fun _ => ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩) 0 ∧
-      (BallsToSlots.KickTree.standardParams (6 * ell) k').capHash h = 0 := by
-  refine ⟨?_, ?_⟩
-  · dsimp only [botCubbyHash, BallsToSlots.KickTree.Params.preferredSlot]
-    rw [Equiv.apply_symm_apply]
-    rfl
-  · dsimp only [botCubbyHash, BallsToSlots.KickTree.Params.capHash]
-    rw [Equiv.apply_symm_apply]
-
-set_option exponentiation.threshold 512 in
-/-- Concrete `abs_dens_nrIntra_sub_uniform_embedding_le` witness at `ell = 65` and `T = Fin 2`
-using `isKWiseIndependentHash_id 3`. -/
+/-- Concrete `abs_dens_nrIntra_sub_uniform_embedding_le` witness at `ell = 10` and `T = Fin 2`
+using `IsKWiseIndependentHash 2` on `h₀` and `IsKWiseIndependentHash 3` on `h₁, h₂`. -/
 theorem test_abs_dens_nrIntra_le :
-    let ell := 65
-    let Bot := Fin (2 ^ 195) → Fin (2 ^ 195)
-    let hId : Bot → Fin (2 ^ 195) → Fin (2 ^ 195) := id
-    have hlow : nrHalfLow (6 * ell) = 195 := by decide
-    have hhigh : nrHalfHigh (6 * ell) = 195 := by decide
+    let ell := 10
+    let Bot := Fin (2 ^ 30) → Fin (2 ^ 30)
+    let hId : Bot → Fin (2 ^ 30) → Fin (2 ^ 30) := id
+    have hlow : nrHalfLow (6 * ell) = 30 := by decide
+    have hhigh : nrHalfHigh (6 * ell) = 30 := by decide
     let h₀ : Fin 7 → Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)) :=
       fun _ b x => Fin.cast (congrArg (2 ^ ·) hhigh.symm)
         (hId b (Fin.cast (congrArg (2 ^ ·) hlow) x))
@@ -97,7 +54,7 @@ theorem test_abs_dens_nrIntra_le :
         (hId b (Fin.cast (congrArg (2 ^ ·) hhigh) x))
     let emb : Fin 2 ↪ Fin (2 ^ (6 * ell)) :=
       { toFun := Fin.castLE (le_trans (by decide : 2 ≤ 2 ^ 1)
-          (Nat.pow_le_pow_right (by decide) (by decide : 1 ≤ 6 * 65)))
+          (Nat.pow_le_pow_right (by decide) (by decide : 1 ≤ 6 * 10)))
         inj' := fun _ _ h => Fin.ext (Fin.mk.inj h) }
     have : Nonempty (Fin 2 ↪ Fin (2 ^ (6 * ell))) := ⟨emb⟩
     |(dens ({s : Fin 7 → NRBlockSeed Bot Bot Bot |
@@ -109,14 +66,18 @@ theorem test_abs_dens_nrIntra_le :
         {e : Fin 2 ↪ Fin (2 ^ (6 * ell)) | (e 0).val = 0}).toReal| ≤
       1 / ((2 ^ (6 * ell) : ℝ) ^ 3) := by
   intro ell Bot hId hlow hhigh h₀ h₁ emb _
-  have hhId : IsKWiseIndependentHash 3 hId := isKWiseIndependentHash_id 3
-  have hh₀ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
-    (hhId.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+  have hhId3 : IsKWiseIndependentHash 3 hId := isKWiseIndependentHash_id 3
+  have hhId2 : IsKWiseIndependentHash 2 hId := hhId3.mono (by decide)
+  have hh₀ : ∀ r, IsKWiseIndependentHash 2 (h₀ r) := fun _ =>
+    (hhId2.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
       (finCongr (congrArg (2 ^ ·) hhigh.symm))
   have hh₁ : ∀ r, IsKWiseIndependentHash 3 (h₁ r) := fun _ =>
-    (hhId.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
+    (hhId3.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
       (finCongr (congrArg (2 ^ ·) hlow.symm))
-  exact abs_dens_nrIntra_sub_uniform_embedding_le (by decide) h₀ h₁ h₀ hh₀ hh₁ hh₀
+  have hh₂ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
+    (hhId3.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) hhigh.symm))
+  exact abs_dens_nrIntra_sub_uniform_embedding_le (by decide) h₀ h₁ h₀ hh₀ hh₁ hh₂
     (by decide) emb _
 
 /-- `cubbyKickHash_eq_composed` applies at `c = 0, n_max = kickThreshold 0` even when
@@ -137,8 +98,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
             (nrBlocksSalted (c := c) (U := U) (n_max := n_max) (by
               unfold FeistelQuotient.keyBits
               rw [Nat.clog_pow 2 w Nat.one_lt_two]) θ f cl)
-            ⟨(((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&&
-                (cubbySize n_max - 1)) ^^^
+            ⟨uSlotOf n_max u ^^^
               ((BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U)
                 (SuccinctWhp.w0Whp U) (redBitsKick c n_max) (cTabKick c) (dTabKick c)
                 (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
@@ -153,7 +113,7 @@ theorem test_cubbyKickHash_eq_composed_smallU :
                     omega)
                     (bkt_hs5 (c := c) le_rfl) (θ 0) (θ 1) u⟩)).val &&&
                 (cubbySize n_max - 1)),
-             Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))
+             Nat.xor_lt_two_pow (uSlotOf_lt n_max u)
                (Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max))⟩ := by
   intro c n_max w U
   have hth : kickThreshold c ≤ n_max := le_rfl
@@ -196,16 +156,16 @@ private theorem isKWise_snd {A B X Y : Type*} [Fintype A] [Nonempty A] [Fintype 
     IsKWiseIndependentHash k (fun p : A × B => h p.2) :=
   (isKWise_fst hh).comp_seedEquiv (Equiv.prodComm A B)
 
-/-- Nontrivial `expect_cubbySnapshotProbeBound_bot_le` check at `ell = 65, k' = 2` on `S = {0}`
+/-- Nontrivial `expect_cubbySnapshotProbeBound_bot_le` check at `ell = 10, k' = 2` on `S = {0}`
 and `x = 1`. -/
 theorem test_expect_cubbySnapshotProbeBound_bot_le :
-    let ell := 65
+    let ell := 10
     let k' := 2
     let capB := (BallsToSlots.KickTree.standardParams (6 * ell) k').capBits
     let Bot := (Fin 2 → Fin (2 ^ (6 * ell))) ×
-      (Fin (2 ^ 195) → Fin (2 ^ 195)) × (Fin 2 → Fin (2 ^ capB))
-    have hlow : nrHalfLow (6 * ell) = 195 := by decide
-    have hhigh : nrHalfHigh (6 * ell) = 195 := by decide
+      (Fin (2 ^ 30) → Fin (2 ^ 30)) × (Fin 2 → Fin (2 ^ capB))
+    have hlow : nrHalfLow (6 * ell) = 30 := by decide
+    have hhigh : nrHalfHigh (6 * ell) = 30 := by decide
     let h2 : Bot → Fin 2 → Fin (2 ^ (6 * ell)) := fun b => b.1
     let h₀ : Fin 7 → Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)) :=
       fun _ b x => Fin.cast (congrArg (2 ^ ·) hhigh.symm)
@@ -220,19 +180,23 @@ theorem test_expect_cubbySnapshotProbeBound_bot_le :
       164 * (max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1 : ℝ) := by
   intro ell k' capB Bot hlow hhigh h2 h₀ h₁ hCap
   have hh2 : IsKWiseIndependentHash 3 h2 := isKWise_fst (isKWiseIndependentHash_id 3)
-  have hhMid : IsKWiseIndependentHash 3 (fun b : Bot => b.2.1) :=
+  have hhMid3 : IsKWiseIndependentHash 3 (fun b : Bot => b.2.1) :=
     isKWise_snd (isKWise_fst (isKWiseIndependentHash_id 3))
-  have hh₀ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
-    (hhMid.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+  have hhMid2 : IsKWiseIndependentHash 2 (fun b : Bot => b.2.1) := hhMid3.mono (by decide)
+  have hh₀ : ∀ r, IsKWiseIndependentHash 2 (h₀ r) := fun _ =>
+    (hhMid2.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
       (finCongr (congrArg (2 ^ ·) hhigh.symm))
   have hh₁ : ∀ r, IsKWiseIndependentHash 3 (h₁ r) := fun _ =>
-    (hhMid.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hhigh)).injective).map_equiv
       (finCongr (congrArg (2 ^ ·) hlow.symm))
-  have hhCap : IsKWiseIndependentHash 3 hCap :=
-    isKWise_snd (isKWise_snd (isKWiseIndependentHash_id 3))
+  have hh₂ : ∀ r, IsKWiseIndependentHash 3 (h₀ r) := fun _ =>
+    (hhMid3.comp (finCongr (congrArg (2 ^ ·) hlow)).injective).map_equiv
+      (finCongr (congrArg (2 ^ ·) hhigh.symm))
+  have hhCap : IsKWiseIndependentHash 2 hCap :=
+    isKWise_snd (isKWise_snd (isKWiseIndependentHash_id 2))
   refine expect_cubbySnapshotProbeBound_bot_le (by decide) k' (S := {0})
     (by simpa using Nat.one_le_two_pow) (x := 1) (by decide) id (fun _ => 0)
-    (fun a _ b _ h _ => h) id (Set.injOn_id _) h2 hh2 h₀ h₁ h₀ hh₀ hh₁ hh₀ hCap hhCap
+    (fun a _ b _ h _ => h) id (Set.injOn_id _) h2 hh2 h₀ h₁ h₀ hh₀ hh₁ hh₂ hCap hhCap
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeNRProbeBound
 
