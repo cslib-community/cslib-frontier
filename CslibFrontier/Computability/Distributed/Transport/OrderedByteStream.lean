@@ -150,9 +150,9 @@ private theorem Valid.of_step {s s' : State} (valid : Valid s) {a : Action}
       by_cases atNext : p.offset = s.received.length
       · have byte := provenance p (List.mem_of_getElem? pending)
         rw [atNext] at byte
-        rw [ite_eq_left atNext, List.prefix_iff_eq_take, List.length_append,
-          List.length_singleton, List.take_add_one, byte, Option.toList_some]
-        exact congrArg (· ++ [p.byte]) (List.prefix_iff_eq_take.mp ordered)
+        obtain ⟨bound, value⟩ := List.getElem?_eq_some_iff.mp byte
+        simpa only [ite_eq_left atNext, List.get_eq_getElem, value] using
+          List.concat_get_prefix ordered bound
       · simpa only [ite_eq_right atNext] using ordered
 
 private theorem submitted_of_step {s s' : State} {a : Action} (next : lts.Tr s a s') :
