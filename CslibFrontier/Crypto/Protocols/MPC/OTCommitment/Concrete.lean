@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Tactic.PolyTime
@@ -86,7 +87,6 @@ of `OTCommitment.Serial.world` is claimed here.
   `(2 : ℝ≥0)⁻¹ ^ k n` binding bound and matching general-`k` tightness witness.
 * `Cslib.Crypto.Protocols.MPC.OTCommitment.extraction_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSender_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.OTCommitment.serialSenderRealGame_eq_completeSenderRealGame`,
   `Cslib.Crypto.Protocols.MPC.OTCommitment.serialSender_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.MPC.OTCommitment.completeSender_two_mul_negligible_of_concrete`: concrete
   `(2 : ℝ≥0)⁻¹ ^ (k n - k n / 2)` extraction bounds and `Negligible` recovery at `k n = 2 * n`.
@@ -307,16 +307,11 @@ theorem serialSender_indistinguishableWithin {Resource : Type*} (k : ℕ → ℕ
 theorem completeSender_two_mul_negligible_of_concrete (adv : (n : ℕ) → CompleteSenderChallenge) :
     Negligible (fun n => Game.advantage
       (completeSenderRealGame (fun m => 2 * m) adv n)
-      (completeSenderIdealGame (fun m => 2 * m) adv n)) := by
-  have hconc := completeSender_indistinguishableWithin (Resource := Unit) (fun m => 2 * m)
-    (fun _ _ _ => True)
-  have hle : ∀ n, Game.advantage (completeSenderRealGame (fun m => 2 * m) adv n)
-      (completeSenderIdealGame (fun m => 2 * m) adv n) ≤ (2 : ℝ≥0)⁻¹ ^ n := by
-    intro n
-    have hcount : 2 * n - (2 * n) / 2 = n := by omega
-    simpa only [hcount] using hconc n () adv trivial
-  exact negligible_of_eventually_le (negligible_geometric (by norm_num))
-    (Filter.Eventually.of_forall hle)
+      (completeSenderIdealGame (fun m => 2 * m) adv n)) :=
+  negligible_of_eventually_le senderClosedProgram_negligible_error
+    (Filter.Eventually.of_forall fun n =>
+      completeSender_indistinguishableWithin (Resource := Unit) (fun m => 2 * m)
+        (fun _ _ _ => True) n () adv trivial)
 
 /-! ### 3. General-`k` certified `IsOraclePPT` extraction-gap tightness (`2⁻¹ ^ ⌈k / 2⌉`) -/
 
@@ -339,16 +334,8 @@ private theorem isOraclePPTOn_query_take_zero_unit {α : Type} {encA : α ↪ Li
       (fun x => do
         let _ ← List.take 0 <$> ProbOracleComp.query (op, arg x)
         return ()) :=
-  (IsOraclePPTOn.query_take op harg (.const 0)).bind_with
-    (ComputableInPolyTime.isOraclePPTOn (by polytime))
-
-private theorem isOraclePPTOn_seq_fst {α β γ : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {first : α → WordOracleComp SenderOperation β}
-    {second : α → WordOracleComp SenderOperation γ}
-    (hf : IsOraclePPTOn encA encB first) (hs : IsOraclePPTOn encA encC second) :
-    IsOraclePPTOn encA encC (fun a => first a >>= fun _ => second a) :=
-  hf.bind_with (hs.preprocess (ComputableInPolyTime.fst encA encB))
+  (IsOraclePPTOn.query_take op harg (.const 0)).seq
+    (ComputableInPolyTime.isOraclePPTOn (.const ()))
 
 private theorem submitTableStep_isOraclePPT (b : Bool) :
     IsOraclePPTOn (encFinite Unit) (encFinite Unit) (submitTableStep b) :=
@@ -407,9 +394,9 @@ theorem halfFlipSenderProgram_isOraclePPT :
       (.const ()) (submitTableStep_isOraclePPT false) (growth := 0) (fun _ _ _ => le_rfl)
   have h1 := IsOraclePPTOn.iterate_of_bounded_growth (ComputableInPolyTime.unary_div_const 2)
     (.const ()) (submitTableStep_isOraclePPT true) (growth := 0) (fun _ _ _ => le_rfl)
-  exact isOraclePPTOn_seq_fst h1 (isOraclePPTOn_seq_fst h2 (isOraclePPTOn_seq_fst h3 h4))
+  exact h1.seq (h2.seq (h3.seq h4))
 
-private noncomputable def halfFlipSession (k : ℕ) : Session :=
+private def halfFlipSession (k : ℕ) : Session :=
   { tables := List.replicate (k / 2) (table true false) ++
       List.replicate (k - k / 2) (table false false)
     sealed := true
@@ -523,7 +510,7 @@ private theorem openPairs_halfFlip_iff {k : ℕ} (c : Fin k → Bool) :
   rw [← hts, selectedBits_ofFn, openPairs_decodeOpening, hdec]
   simp [openResult, hacc_iff]
 
-/-- Constant-time Boolean test checking whether the terminal observation accepted `true`. -/
+/-- Deterministic Boolean test checking whether the terminal observation accepted `true`. -/
 noncomputable def halfFlipDistinguisher :
     Phased.Observation × Phased.Observation × Unit → Game :=
   fun (_, obs, _) => PMF.pure (obs == Phased.Observation.opened true)
