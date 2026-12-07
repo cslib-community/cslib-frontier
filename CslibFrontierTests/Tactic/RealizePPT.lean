@@ -301,15 +301,15 @@ example :
   realize_ppt
 
 /-- Bitstring vs framed-list lowering (`bitsAppend`, `bitsCons`, `bitsReplicate`, `bitsTail`,
-`bitsGetDWithInput`, `bitsCountWithInput`, `flatMapToBitsWithInput`, `bitsAnyWithInput`,
-`unary_sub'`, `unary_div'`, `unary_mod'`, `bool_or'`, `bool_xor`). -/
+`bitsReverseWithInput`, `bitsGetDWithInput`, `bitsCountWithInput`, `flatMapToBitsWithInput`,
+`bitsAnyWithInput`, `unary_sub'`, `unary_div'`, `unary_mod'`, `bool_or'`, `bool_xor`). -/
 example :
     ComputableInPolyTime
       (fun x : (ℕ × ℕ) × (List Bool × List (List Bool)) =>
         let b := (x.2.1.getD (x.1.1 / 2) false || x.2.1.any (fun c => c ^^ true))
         let w := (b :: x.2.1.tail) ++ List.replicate (x.1.1 - x.1.2) false ++
           x.2.2.flatMap (fun u => u.tail)
-        (w, w.count b + x.1.1 % x.1.2))
+        (w.reverse, w.count b + x.1.1 % x.1.2))
       (encProd (encProd encUnary encUnary) (encProd encBits (encList encBits)))
       (encProd encBits encUnary) := by
   realize_ppt

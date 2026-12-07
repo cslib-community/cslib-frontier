@@ -752,10 +752,7 @@ theorem run_cbcMacQueries {n : ℕ} (g : List Bool → List Bool) (msg : List Bo
 private theorem isOraclePPTOn_cbcMacQueries :
     IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBits
       (fun (n, msg) => cbcMacQueries n msg) := by
-  let EIn := encProd encUnary encBits
   let EState := encProd (encList encBits) encBits
-  have hn : ComputableInPolyTime (fun a : ℕ × List Bool => a.1) EIn encUnary := by
-    realize_ppt
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
     (stateEncoding := EState)
     (initial := fun a : ℕ × List Bool =>
@@ -763,7 +760,7 @@ private theorem isOraclePPTOn_cbcMacQueries :
     (count := fun a => (BitString.listRows (a.2.length / a.1) a.1 a.2).length)
     (step := fun a state => cbcMacStep a.1 state)
     (by realize_ppt) (by realize_ppt) (by realize_ppt [cbcMacStep]) (growth := fun a => a.1)
-    hn.polyBounded
+    (ComputableInPolyTime.fst encUnary encBits).polyBounded
     (fun a (blocks, state) next hnext => by
       obtain ⟨tag, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
@@ -1242,14 +1239,7 @@ private theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
     (valid := fun n msg => msg.length == inLen n)
     (call := fun a : ℕ × List Bool => List.take a.1 <$> ProbOracleComp.query ((), a.2))
     (handler := restrictLengthQuery inLen)
-    (by
-      have hin : ComputableInPolyTime (fun a : ℕ × List Bool => inLen a.1)
-          (encProd encUnary encBits) encUnary := hinLen.comp (by fun_prop)
-      polytime)
-    (IsOraclePPTOn.query_take ()
-      (request := fun a : ℕ × List Bool => a.2)
-      (limit := fun a : ℕ × List Bool => a.1)
-      (by fun_prop) (by fun_prop))
+    (by realize_ppt) (by realize_ppt)
     (fun n _ _ hreply => by
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
       exact List.length_take_le n raw)
@@ -1375,7 +1365,7 @@ theorem PseudorandomFunction.prfOver_cbcMac {family : List Bool → List Bool �
   secure adversary hadversary := by
     have hsec := (hF.prefixFreePRF_cbcMac hℓ).secure
       (restrictLengthDistinguisher (fun n => ℓ n * n) adversary)
-      ⟨isOraclePPT_restrictLengthDistinguisher (by polytime) hadversary,
+      ⟨isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadversary,
         fun n => isPrefixFreeOn_restrictLengthDistinguisher _ adversary n⟩
     refine negligible_of_eventually_le hsec ?_
     filter_upwards [Filter.eventually_ge_atTop 1] with n hn
@@ -1398,7 +1388,7 @@ theorem PseudorandomFunction.prfOver_lengthPrependedCbcMac
   secure adversary hadversary := by
     have hsec := (hF.prfOn_lengthPrependedCbcMac hk).secure
       (restrictLengthDistinguisher (fun n => k n * n) adversary)
-      (isOraclePPT_restrictLengthDistinguisher (by polytime) hadversary)
+      (isOraclePPT_restrictLengthDistinguisher (by realize_ppt) hadversary)
     refine hsec.congr fun n => ?_
     dsimp only
     have hsub (w : List Bool) (hw : w.length = k n * n) : lpBlockValid k n w = true := by

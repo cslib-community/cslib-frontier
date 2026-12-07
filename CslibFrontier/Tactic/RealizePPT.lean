@@ -511,8 +511,7 @@ private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
        ``ComputableInPolyTime.mapWithInput),
      (``List.flatMap, bitsOrList ``ComputableInPolyTime.flatMapToBitsWithInput
        ``ComputableInPolyTime.flatMapWithInput),
-     (``List.filter, bitsOrList ``ComputableInPolyTime.bitsFilterWithInput
-       ``ComputableInPolyTime.filterWithInput),
+     (``List.filter, if !bits then #[``ComputableInPolyTime.filterWithInput] else #[]),
      (``List.find?, #[``ComputableInPolyTime.findWithInput]),
      (``List.reverse, bitsOrList ``ComputableInPolyTime.bitsReverseWithInput
        ``ComputableInPolyTime.listReverseWithInput),
