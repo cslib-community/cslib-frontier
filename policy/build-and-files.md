@@ -264,12 +264,16 @@ it when the branch is current and green.
   repository at a commit on upstream `main`, that every other package is the one cslib's own
   lockfile names, and that the toolchain is cslib's. Run the job by hand
   (`gh workflow run bump-next.yml`) instead of bumping the branch yourself.
-- **Repairs go in through pull requests into `bump/next`**, reviewed and approved like any other
-  change. They may change only Lean sources of the library, tests, results and Guide chapters;
-  CI refuses pins, workflows, scripts and anything else. Forward-compatible fixes are better
-  made on `main`, where the job's next merge picks them up.
-- **Everything else is a maintainer's push**: resolving a conflict with `main`, a `lakefile.toml`
-  option the new toolchain needs, a tooling change. Nobody force-pushes or deletes the branch.
+- **Maintainers repair the branch by pushing to it.** A ruleset on `bump/*` lets only accounts
+  with the admin or maintain role update the branch, which includes agents working under those
+  accounts. A repair needs no pull request and no review there: push the fix, and the review
+  happens once, on the bump pull request into `main`. Whoever takes the tracking issue says so
+  on it, so that two fleets do not repair the same break. Forward-compatible fixes are better
+  made on `main`, where the job's next merge picks them up. Nobody force-pushes or deletes the
+  branch.
+- **Anyone else sends a pull request into `bump/next`**, and a maintainer merges it after
+  reading it. Such a pull request may change only Lean sources of the library, tests, results
+  and Guide chapters; CI refuses pins, workflows, scripts and anything else.
 - **The branch is not the review.** Reaching `main` still takes the bump pull request, its
   adaptation list (next section) and non-author review of the whole change, and the landing
   procedure for a pin bump.
