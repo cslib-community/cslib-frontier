@@ -12275,6 +12275,7 @@ public import CslibFrontier.Crypto.Computational.Signature.Scheme
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Decision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.SharedRecursion
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.PolyTime
+public import CslibFrontier.GameTheory.Bimatrix.ApproxNashSupportSearch
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Run
 public import CslibFrontier.Computability.Complexity.Classes.Space.Separation
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Padding
