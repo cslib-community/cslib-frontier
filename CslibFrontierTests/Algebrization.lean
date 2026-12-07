@@ -11,9 +11,9 @@ import Mathlib.Algebra.Polynomial.SpecificDegree
 import Mathlib.Tactic.ComputeDegree
 
 /-! Two moduli for the field of order eight, a degree-one extension of a nonempty oracle read under
-either of them and under every naming, a whole value read at a root, the oracle read off any
-extension at points of the cube, words that code no query, and the reason why the extensions in
-Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. -/
+either of them and under every naming, a whole value read at a root, the independence of the naming
+of the language of the multilinear extension, words that code no query, and the reason why the
+extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. -/
 
 namespace CslibFrontierTests.Algebrization
 
@@ -163,37 +163,27 @@ example (A : Set (List Bool)) :
   · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
     exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
 
-/-! ### The oracle at points of the cube -/
+/-- The same for nondeterministic polynomial time. -/
+example (A : Set (List Bool)) :
+    NPWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+      NPWithOracle A encBits := by
+  ext L
+  constructor
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => (Bool.eq_iff_iff.mpr (hv a).symm : _ = v a)⟩, hL⟩
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
 
-/-- The language of an extension oracle answers the oracle itself: over every named field and under
-every naming, bit `0` of coefficient `0` of the value at the point of the cube spelling the word `x`
-is one exactly when `x` is in `A`. -/
-example {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d) (ν : FieldNaming)
-    (c : FiniteFieldCode) (x : List Bool) :
-    encExtensionQuery ⟨c, x.map (bitVal (AdjoinRoot c.f)), 0, 0⟩ ∈ E.language ν ↔ x ∈ A := by
-  classical
-  have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
-  have hvalue : E.value ν c (x.map (bitVal (AdjoinRoot c.f))) =
-      bitVal (AdjoinRoot c.f) (decide (x ∈ A)) := by
-    have hpoint : (fun i => ν c ((x.map (bitVal (AdjoinRoot c.f))).get i)) =
-        bitPoint fun i => x.get (i.cast (List.length_map _)) := by
-      funext i
-      cases h : x.get (i.cast (List.length_map _)) <;> simp_all [bitPoint]
-    have hword : (List.ofFn fun i : Fin (x.map (bitVal (AdjoinRoot c.f))).length =>
-        x.get (i.cast (List.length_map _))) = x :=
-      List.ext_get (by simp) fun _ _ _ => by simp
-    change (ν c).symm (eval (fun i => ν c ((x.map (bitVal (AdjoinRoot c.f))).get i))
-      (E.poly c.p c.f.natDegree (x.map (bitVal (AdjoinRoot c.f))).length)) = _
-    rw [hpoint, E.eval_poly, hword]
-    cases decide (x ∈ A) <;> simp
-  have hone : AdjoinRoot.modByMonicHom c.monic 1 = 1 := by
-    rw [← map_one (AdjoinRoot.mk c.f), AdjoinRoot.modByMonicHom_mk,
-      modByMonic_eq_self_iff c.monic, degree_one, degree_eq_natDegree c.monic.ne_zero]
-    exact_mod_cast c.irreducible.natDegree_pos
-  refine (encExtensionQuery.injective.mem_set_image).trans ?_
-  change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c _)).coeff 0).val.testBit 0 = true ↔ _
-  rw [hvalue]
-  by_cases hx : x ∈ A <;> simp [hx, hone, ZMod.val_one]
+/-! ### The language of the multilinear extension -/
+
+/-- The language of the multilinear extension does not depend on the naming of the finite fields:
+its values are those of the multilinear extension of the oracle over the named field. -/
+example (A : Set (List Bool)) (ν ν' : FieldNaming) :
+    (ExtensionOracle.multilinear A).language ν = (ExtensionOracle.multilinear A).language ν' := by
+  have h : (ExtensionOracle.multilinear A).value ν = (ExtensionOracle.multilinear A).value ν' := by
+    funext c y
+    rw [ExtensionOracle.value_multilinear, ExtensionOracle.value_multilinear]
+  simp only [ExtensionOracle.language, h]
 
 /-! ### Words that code no query -/
 

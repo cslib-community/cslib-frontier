@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Ro
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.VolumeToSize
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SpectralPorts
 import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!

@@ -467,7 +467,7 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
   have hdecides : M_comp.toNTM.DecidesInTime enc (g ⁻¹' B) totalTime := by
     intro a
     have htime : M_comp.toNTM.RunsInTime (enc a) (totalTime a) :=
-      M_comp.runsInTime_toNTM (M_pad.comp_halted M_NP false (enc a) (t₁ a) (t₂ a)
+      M_comp.runsInTime_toNTM_iff.mpr (M_pad.comp_halted M_NP false (enc a) (t₁ a) (t₂ a)
         (hfirst a) (hsecond a))
     refine ⟨htime, ?_⟩
     rw [Set.mem_preimage, hVer (g a), MultiTapeNTM.accepts_iff_exists_time_eq htime,
