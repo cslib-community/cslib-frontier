@@ -385,32 +385,27 @@ theorem pauliVec_eq_zero_of_supp_empty {n : ℕ} {p : PauliVec n} (hp : pauliSup
   · by_contra hx; exact Finset.notMem_empty i (hp (mem_pauliSupp.mpr (Or.inl hx)))
   · by_contra hz; exact Finset.notMem_empty i (hp (mem_pauliSupp.mpr (Or.inr hz)))
 
-/-- Abstract tripartition dimension bound: if `U ≤ V ≤ PauliVec n`, every element of `V` can be
+/-- Abstract tripartition dimension bound: if `U, V ≤ PauliVec n`, every element of `V` can be
 cleaned off `A` modulo `U`, every element of `V` supported on `B` lies in `U`, and `A ∪ B ∪ R`
 covers `Fin n`, then `finrank V ≤ finrank U + 2 * R.card`. -/
 theorem finrank_le_finrank_add_two_mul_card_of_clean_cover {n : ℕ}
-    {U V : Submodule (ZMod 2) (PauliVec n)} (hUV : U ≤ V) {A B R : Finset (Fin n)}
+    {U V : Submodule (ZMod 2) (PauliVec n)} {A B R : Finset (Fin n)}
     (hclean : V ≤ U ⊔ pauliSupportedOn Aᶜ) (hB : V ⊓ pauliSupportedOn B ≤ U)
     (hcov : ∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R) :
     Module.finrank (ZMod 2) V ≤ Module.finrank (ZMod 2) U + 2 * R.card := by
-  let W : Submodule (ZMod 2) (PauliVec n) := V ⊓ pauliSupportedOn Aᶜ
-  let WU : Submodule (ZMod 2) (PauliVec n) := U ⊓ pauliSupportedOn Aᶜ
-  have hsup : U ⊔ W = V := by
-    apply le_antisymm
-    · exact sup_le hUV inf_le_left
-    · intro p hp
-      rcases Submodule.mem_sup.mp (hclean hp) with ⟨u, hu, q, hq, rfl⟩
-      have hqV : q ∈ V := by
-        have h : u + q + u = q := by rw [add_comm u q, pauliVec_add_cancel_right]
-        rw [← h]
-        exact V.add_mem hp (hUV hu)
-      exact Submodule.add_mem_sup hu ⟨hqV, hq⟩
-  have hinf : U ⊓ W = WU := by
-    ext p
-    simp only [W, WU, Submodule.mem_inf]
-    exact ⟨fun ⟨hu, _, ha⟩ => ⟨hu, ha⟩, fun ⟨hu, ha⟩ => ⟨hu, hUV hu, ha⟩⟩
-  have hmod := Submodule.finrank_sup_add_finrank_inf_eq U W
-  rw [hsup, hinf] at hmod
+  let P : Submodule (ZMod 2) (PauliVec n) := pauliSupportedOn Aᶜ
+  let W : Submodule (ZMod 2) (PauliVec n) := V ⊓ P
+  let WU : Submodule (ZMod 2) (PauliVec n) := U ⊓ P
+  let VP : Submodule (ZMod 2) (PauliVec n) := V ⊔ P
+  let UP : Submodule (ZMod 2) (PauliVec n) := U ⊔ P
+  have hsup_le : Module.finrank (ZMod 2) VP ≤ Module.finrank (ZMod 2) UP :=
+    Submodule.finrank_mono (sup_le hclean le_sup_right)
+  have hmodV : Module.finrank (ZMod 2) VP + Module.finrank (ZMod 2) W =
+      Module.finrank (ZMod 2) V + Module.finrank (ZMod 2) P :=
+    Submodule.finrank_sup_add_finrank_inf_eq V P
+  have hmodU : Module.finrank (ZMod 2) UP + Module.finrank (ZMod 2) WU =
+      Module.finrank (ZMod 2) U + Module.finrank (ZMod 2) P :=
+    Submodule.finrank_sup_add_finrank_inf_eq U P
   let π : W →ₗ[ZMod 2] PauliVec n := (pauliRestrict R).comp W.subtype
   have hrange_dim : Module.finrank (ZMod 2) (LinearMap.range π) ≤ 2 * R.card := by
     calc Module.finrank (ZMod 2) (LinearMap.range π)
@@ -569,18 +564,16 @@ theorem exists_boundary_cleaning_of_span {n : ℕ} {G : Finset (PauliVec n)}
     · exact Finset.mem_union_left _ hiS
   · exact Finset.mem_union_right _ (Finset.mem_sdiff.mpr ⟨hgIn_supp hig, hnotM⟩)
 
-/-- If `U < V ≤ PauliVec n` (witnessed by `finrank U < finrank V`) and every `p ∈ V \ U` has
+/-- If `U, V ≤ PauliVec n` satisfy `finrank U < finrank V` and every `p ∈ V \ U` has
 Pauli weight at least `d`, then `d ≤ n`. -/
 theorem pauli_distance_le_n_of_finrank_lt {n d : ℕ}
-    {U V : Submodule (ZMod 2) (PauliVec n)} (hUV : U ≤ V)
+    {U V : Submodule (ZMod 2) (PauliVec n)}
     (hlt : Module.finrank (ZMod 2) U < Module.finrank (ZMod 2) V)
     (hD : ∀ p ∈ V, p ∉ U → d ≤ pauliVecWeight p) : d ≤ n := by
   have hex : ∃ p ∈ V, p ∉ U := by
     by_contra h
     push Not at h
-    have heq : U = V := le_antisymm hUV fun p hp => h p hp
-    rw [heq] at hlt
-    exact lt_irrefl _ hlt
+    exact not_le_of_gt hlt (Submodule.finrank_mono (show V ≤ U from fun p hp => h p hp))
   rcases hex with ⟨p, hpV, hpU⟩
   exact (hD p hpV hpU).trans (pauliVecWeight_le p)
 
@@ -707,7 +700,7 @@ theorem logicalDim_le_card_of_correctable_pair (C : StabilizerCode n)
     {A B R : Finset (Fin n)} (hA : C.IsCorrectable A) (hB : C.IsCorrectable B)
     (hcov : ∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R) :
     C.logicalDim ≤ R.card := by
-  have hbound := finrank_le_finrank_add_two_mul_card_of_clean_cover C.stab_le_centralizer
+  have hbound := finrank_le_finrank_add_two_mul_card_of_clean_cover
     ((C.cleaning_lemma_iff A).mp hA) hB hcov
   have hdim := C.finrank_centralizer_eq
   omega
@@ -715,7 +708,7 @@ theorem logicalDim_le_card_of_correctable_pair (C : StabilizerCode n)
 /-- If `0 < C.logicalDim` and `C.HasDistance d`, then `d ≤ n`. -/
 theorem distance_le_n (C : StabilizerCode n) {d : ℕ}
     (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n :=
-  pauli_distance_le_n_of_finrank_lt C.stab_le_centralizer
+  pauli_distance_le_n_of_finrank_lt
     (by have := C.finrank_centralizer_eq; omega) hD
 
 /-- **Stabilizer Quantum Singleton Bound**:

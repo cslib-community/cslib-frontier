@@ -302,7 +302,7 @@ theorem logicalDim_le (C : SubsystemCode n) : C.logicalDim ≤ n := by
 /-- If `0 < C.logicalDim` and `C.HasDistance d`, then `d ≤ n`. -/
 theorem distance_le_n (C : SubsystemCode n) {d : ℕ}
     (hk : 0 < C.logicalDim) (hD : C.HasDistance d) : d ≤ n :=
-  pauli_distance_le_n_of_finrank_lt C.gauge_le_dressedLogical
+  pauli_distance_le_n_of_finrank_lt
     (by have := C.finrank_dressedLogical_eq; omega) hD
 
 /-- A qubit region `M` is **dressed-correctable** (`IsCorrectable`) if it supports no nontrivial
@@ -479,7 +479,7 @@ theorem logicalDim_le_card_of_bare_and_correctable (C : SubsystemCode n)
     {A B R : Finset (Fin n)} (hA : C.IsBareCorrectable A) (hB : C.IsCorrectable B)
     (hcov : ∀ i : Fin n, i ∈ A ∨ i ∈ B ∨ i ∈ R) :
     C.logicalDim ≤ R.card := by
-  have hbound := finrank_le_finrank_add_two_mul_card_of_clean_cover C.gauge_le_dressedLogical
+  have hbound := finrank_le_finrank_add_two_mul_card_of_clean_cover
     ((C.bare_cleaning_lemma_iff A).mp hA) hB hcov
   have hdim := C.finrank_dressedLogical_eq
   omega

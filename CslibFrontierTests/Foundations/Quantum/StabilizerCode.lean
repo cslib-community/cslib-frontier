@@ -130,4 +130,35 @@ theorem decoupled_two_qubit_witness :
   exact ⟨sympOrth_pauliSupportedOn {0},
     C.isCorrectable_union_of_decoupled rfl (hcorr 0) (hcorr 1) hdec⟩
 
+/-- Incomparable-subspace (`¬ (U ≤ V)`) witness exercising both `pauli_distance_le_n_of_finrank_lt`
+and `finrank_le_finrank_add_two_mul_card_of_clean_cover` without an inclusion hypothesis. -/
+theorem incomparable_subspaces_witness :
+    let U : Submodule (ZMod 2) (PauliVec 3) := pauliSupportedOn ({0} : Finset (Fin 3))
+    let V : Submodule (ZMod 2) (PauliVec 3) := pauliSupportedOn ({1, 2} : Finset (Fin 3))
+    ¬ (U ≤ V) ∧
+      (1 : ℕ) ≤ 3 ∧
+      Module.finrank (ZMod 2) V ≤
+        Module.finrank (ZMod 2) U + 2 * ({1, 2} : Finset (Fin 3)).card := by
+  intro U V
+  have hnotle : ¬ (U ≤ V) := fun hUV => by
+    have hpU : ((0 : Fin 3 → ZMod 2), Pi.single (0 : Fin 3) (1 : ZMod 2)) ∈ U := by
+      change pauliSupp _ ⊆ {0}; decide
+    have h0 : (0 : Fin 3) ∈ ({1, 2} : Finset (Fin 3)) :=
+      hUV hpU (by decide : (0 : Fin 3) ∈ pauliSupp ((0 : Fin 3 → ZMod 2), Pi.single 0 1))
+    revert h0; decide
+  have hlt : Module.finrank (ZMod 2) U < Module.finrank (ZMod 2) V := by
+    rw [finrank_pauliSupportedOn, finrank_pauliSupportedOn]; decide
+  have hD : ∀ p ∈ V, p ∉ U → 1 ≤ pauliVecWeight p := fun p _ hpU => by
+    by_contra h0
+    have hemp : pauliSupp p = ∅ := Finset.card_eq_zero.mp (by unfold pauliVecWeight at h0; omega)
+    exact hpU ((pauliVec_eq_zero_of_supp_empty hemp.subset).symm ▸ U.zero_mem)
+  have hclean : V ≤ U ⊔ pauliSupportedOn ({0} : Finset (Fin 3))ᶜ := fun p hp =>
+    Submodule.mem_sup_right
+      (hp.trans (by decide : ({1, 2} : Finset (Fin 3)) ⊆ ({0} : Finset (Fin 3))ᶜ))
+  have hcov : ∀ i : Fin 3,
+      i ∈ ({0} : Finset (Fin 3)) ∨ i ∈ ({0} : Finset (Fin 3)) ∨ i ∈ ({1, 2} : Finset (Fin 3)) := by
+    intro i; fin_cases i <;> decide
+  exact ⟨hnotle, pauli_distance_le_n_of_finrank_lt hlt hD,
+    finrank_le_finrank_add_two_mul_card_of_clean_cover hclean inf_le_right hcov⟩
+
 end CslibFrontierTests.Foundations.Quantum.StabilizerCode

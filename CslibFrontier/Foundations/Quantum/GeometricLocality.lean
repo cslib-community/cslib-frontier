@@ -1520,7 +1520,7 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
 `k ^ (D - 1) * d ^ e ≤ M ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1)` (shared by stabilizer and
 subsystem tradeoffs). -/
 theorem tradeoff_nat_of_fixed_scale {D L r ρ n k d e c0 cFix : ℕ}
-    (hD2 : 2 ≤ D) (hc0 : 1 ≤ c0) (hkn : k ≤ n) (hnL : n ≤ ρ * L ^ D)
+    (hD2 : 2 ≤ D) (hc0 : 1 ≤ c0) (hkn : k ≤ n)
     (hBT : 0 < k → d ≤ ρ * (2 * D * r + 1) * (4 * L) ^ (D - 1))
     (hsmall_c : (4 * c0 * (r + 1)) ^ e ≤ 8 ^ e * cFix)
     (hfix : ∀ P : ℕ, c0 * (r + 1) ≤ P → P ≤ L →
@@ -1531,14 +1531,8 @@ theorem tradeoff_nat_of_fixed_scale {D L r ρ n k d e c0 cFix : ℕ}
   · rw [hk0, zero_pow (by omega), zero_mul]
     exact Nat.zero_le _
   · have hk : 0 < k := Nat.pos_of_ne_zero hk0
-    have hn_pos : 0 < n := lt_of_lt_of_le hk hkn
-    have hρ_pos : 0 < ρ := by
-      by_contra h0
-      rw [show ρ = 0 by omega, zero_mul] at hnL
-      omega
     set w : ℕ := r + 1
     set M : ℕ := ρ * (2 * D * r + 1)
-    have hM_pos : 0 < M := Nat.mul_pos hρ_pos (by omega)
     have hpow_e : ∀ {a : ℕ}, d ≤ M * a ^ (D - 1) → d ^ e ≤ M ^ e * (a ^ e) ^ (D - 1) := by
       intro a h
       calc d ^ e ≤ (M * a ^ (D - 1)) ^ e := Nat.pow_le_pow_left h e
@@ -1551,6 +1545,11 @@ theorem tradeoff_nat_of_fixed_scale {D L r ρ n k d e c0 cFix : ℕ}
               Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hsmall_c _))
         _ = M ^ e * (8 ^ e * cFix) ^ (D - 1) * n ^ (D - 1) := by ring
     · push Not at hsmall
+      have hM_pos : 0 < M := by
+        by_contra h0
+        have h1 : d ≤ M * (4 * L) ^ (D - 1) := hBT hk
+        rw [show M = 0 by omega, zero_mul] at h1
+        omega
       rcases exists_max_scale_of_pow_lt (P0 := c0 * w) hM_pos (by omega : 1 ≤ D - 1)
           (by simpa only [mul_assoc] using hsmall) with ⟨P, hP_lo, hP_lt, hP_ge⟩
       have hP_le_L : P ≤ L := by
@@ -1591,7 +1590,7 @@ theorem bpt_rate_distance_tradeoff_nat {D L r ρ n d : ℕ}
     (C : LocalStabilizerCode D L r ρ n) (hD2 : 2 ≤ D) (hD : C.code.HasDistance d) :
     C.code.logicalDim ^ (D - 1) * d ^ 2 ≤ bptConst D r ρ * n ^ (D - 1) := by
   have h := tradeoff_nat_of_fixed_scale (e := 2) (c0 := 3) (cFix := 3 * D * (D - 1) * (r + 1) ^ 2)
-    hD2 (by omega) C.code.logicalDim_le C.n_le_site_cap
+    hD2 (by omega) C.code.logicalDim_le
     (fun hk => by
       have hBT := bravyi_terhal_distance_bound C hk hD
       have h4 : 4 ≤ 4 ^ (D - 1) :=

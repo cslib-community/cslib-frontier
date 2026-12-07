@@ -33,6 +33,15 @@ example : toricCoordDist 5 (0 : Fin 5) (4 : Fin 5) = 1 := rfl
 
 example : (Finset.univ.biUnion (toricWall1D 5 3 4 7)).card ≤ 4 * 7 := card_toricWallAll_le
 
+/-- Exercising `tradeoff_nat_of_fixed_scale` in the non-small-distance branch when
+`n > ρ * L ^ D` (`10 > 1 * 2 ^ 2`), witnessing removal of the redundant `hnL` hypothesis. -/
+theorem tradeoff_nat_of_fixed_scale_without_site_cap :
+    ¬ (10 ≤ 1 * 2 ^ 2) ∧
+      1 ^ (2 - 1) * 5 ^ 1 ≤ (1 * (2 * 2 * 0 + 1)) ^ 1 * (8 ^ 1 * 1) ^ (2 - 1) * 10 ^ (2 - 1) :=
+  ⟨by decide, tradeoff_nat_of_fixed_scale (D := 2) (L := 2) (r := 0) (ρ := 1) (n := 10) (k := 1)
+    (d := 5) (e := 1) (c0 := 1) (cFix := 1) (by omega) (by omega) (by omega)
+    (fun _ => by omega) (by omega) (fun _ _ hPL _ => by rw [pow_one]; omega)⟩
+
 private def code422 : CSSCode 4 1 1 where
   hx _ _ := true
   hz _ _ := true

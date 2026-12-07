@@ -46,8 +46,9 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
    `stabilizerSubspace ψ` is an isotropic `ZMod 2`-subspace of dimension at most `N`, defining
    `stabilizerNullity ψ = N - finrank (stabilizerSubspace ψ)`.
 2. **Isotropic centralizer dimension bound (`isotropic_centralizer_dim_le`):**
-   For `K` pairwise commuting hyperbolic pairs `(P₁ i, P₂ i)` and any isotropic subspace `S`,
-   `finrank S + |B| ≤ N` where `B` indexes pairs commuting with all of `S`.
+   For `K` anticommuting pairs `(P₁ i, P₂ i)` with `P₁ i` commuting with `P₁ j` and `P₂ j` for
+   `i ≠ j` and any isotropic subspace `S`, `finrank S + |B| ≤ N` where `B` indexes pairs commuting
+   with all of `S`.
 3. **Adaptive Clifford + `T` circuits (`IsCliffordUnitary`, `AdaptiveCliffordT`,
    `stabilizerNullity_adaptive_le`):**
    Starting from `|0^N⟩`, every positive-probability trajectory of an adaptive circuit with
@@ -56,8 +57,9 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
 4. **Energy lower bounds (`stabilizerNullity_energy_lb`, `adaptive_tGate_energy_lb`,
    `toricTwisted_adaptive_tGate_lb`, `magicLocalHamiltonian`,
    `magicLocalHamiltonian_adaptive_tGate_lb`):**
-   Any check Hamiltonian with `K` distinct checks of the form `(P₁ i + P₂ i) / √2` for commuting
-   hyperbolic pairs obeys `Tr(H ρ) ≥ (max 0 (K - t) / m) * ((2 - √2) / 4)` for every adaptive
+   Any check Hamiltonian with `K` distinct checks of the form `(P₁ i + P₂ i) / √2` where `P₁ i`
+   commutes with `P₁ j` and `P₂ j` for `i ≠ j` (with `ω(P₁ i, P₂ i) = 1` forced by `H.sq_eq_one`)
+   obeys `Tr(H ρ) ≥ (max 0 (K - t) / m) * ((2 - √2) / 4)` for every adaptive
    Clifford + `T` circuit using at most `t` `T`-gates and arbitrary ancillas, yielding an
    unconditional linear lower bound `t ≥ (L / 3)² / 2` on `toricTwistedHamiltonian L` (`L ≥ 1`,
    nontrivial for `L ≥ 3`).
@@ -687,14 +689,13 @@ theorem finrank_stabilizerSubspace_le {N : ℕ} (ψ : Qubits N) :
 /-! ### 2. Isotropic centralizer dimension bound -/
 
 /-- **Isotropic Centralizer Dimension Bound:**
-For `K` pairwise commuting hyperbolic pairs `(P₁ i, P₂ i)` in `PauliVec N` and any isotropic
-subspace `S`, putting `B = {i | ∀ q ∈ S, ω(q, P₁ i) = ω(q, P₂ i) = 0}`, we have
-`finrank S + B.card ≤ N`. -/
+For `K` anticommuting pairs `(P₁ i, P₂ i)` in `PauliVec N` with `ω(P₁ i, P₁ j) = ω(P₁ i, P₂ j) = 0`
+for `i ≠ j` (without requiring `ω(P₂ i, P₂ j) = 0`) and any isotropic subspace `S`, putting
+`B = {i | ∀ q ∈ S, ω(q, P₁ i) = ω(q, P₂ i) = 0}`, we have `finrank S + B.card ≤ N`. -/
 theorem isotropic_centralizer_dim_le {N K : ℕ}
     (P₁ P₂ : Fin K → PauliVec N)
     (hpair : ∀ i, pauliSymp (P₁ i) (P₂ i) = 1)
-    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 ∧
-      pauliSymp (P₂ i) (P₂ j) = 0)
+    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0)
     (S : Submodule (ZMod 2) (PauliVec N))
     (hiso : ∀ p ∈ S, ∀ q ∈ S, pauliSymp p q = 0)
     (B : Finset (Fin K))
@@ -718,7 +719,7 @@ theorem isotropic_centralizer_dim_le {N K : ℕ}
     · simpa only [f, hpair j.val, mul_one] using h0
     · intro i _ hij
       have hne : i.val ≠ j.val := fun h => hij (Subtype.ext h)
-      rw [show f i = P₁ i.val from rfl, (hcomm i.val j.val hne).2.1, mul_zero]
+      rw [show f i = P₁ i.val from rfl, (hcomm i.val j.val hne).2, mul_zero]
     · intro hm
       exact absurd (Finset.mem_univ j) hm
   have hli : LinearIndependent (ZMod 2) f :=
@@ -1441,15 +1442,47 @@ private lemma trace_anticommute_stabilizer_zero {N : ℕ} {ψ : Qubits N} {q p :
   have h2 : (2 : ℂ) * (hermPauliOp p * pureState ψ).trace = 0 := by linear_combination hneg
   exact (mul_eq_zero.mp h2).resolve_left two_ne_zero
 
+private lemma pauliSymp_eq_one_of_scaled_sum_sq_eq_one {n : ℕ} {P Q : PauliVec n}
+    (hsq : ((1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp P + hermPauliOp Q)) *
+      ((1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp P + hermPauliOp Q)) = 1) :
+    pauliSymp P Q = 1 := by
+  refine (ZMod.eq_zero_or_one (pauliSymp P Q)).resolve_left fun h0 => ?_
+  have hcomm : hermPauliOp Q * hermPauliOp P = hermPauliOp P * hermPauliOp Q := by
+    have h := hermPauliOp_mul_comm_iff Q P
+    rw [pauliSymp_comm, h0, ite_eq_left rfl, one_smul] at h
+    exact h
+  have hsq2 : (1 / (Real.sqrt 2 : ℂ)) * (1 / (Real.sqrt 2 : ℂ)) = (1 / 2 : ℂ) := by
+    have hrt : ((Real.sqrt 2 : ℝ) : ℂ) * ((Real.sqrt 2 : ℝ) : ℂ) = 2 := by
+      exact_mod_cast Real.mul_self_sqrt zero_le_two
+    rw [one_div_mul_one_div, hrt]
+  have hmul : (hermPauliOp P + hermPauliOp Q) * (hermPauliOp P + hermPauliOp Q) =
+      (2 : ℂ) • (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) +
+        (2 : ℂ) • (hermPauliOp P * hermPauliOp Q) := by
+    rw [Matrix.add_mul, Matrix.mul_add, Matrix.mul_add, hermPauliOp_mul_self, hermPauliOp_mul_self,
+      hcomm, two_smul, two_smul]
+    abel
+  have hhalf : (1 / 2 : ℂ) * 2 = 1 := by norm_num
+  rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, hsq2, hmul, smul_add, smul_smul, smul_smul,
+    hhalf, one_smul, one_smul] at hsq
+  have hAB : hermPauliOp P * hermPauliOp Q = 0 := add_left_cancel (hsq.trans (add_zero 1).symm)
+  have h10 : (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ) = 0 := by
+    calc (1 : Matrix (Fin n → Bool) (Fin n → Bool) ℂ)
+        = (hermPauliOp P * hermPauliOp P) * (hermPauliOp Q * hermPauliOp Q) := by
+            rw [hermPauliOp_mul_self, hermPauliOp_mul_self, Matrix.mul_one]
+      _ = hermPauliOp P * (hermPauliOp P * hermPauliOp Q) * hermPauliOp Q := by noncomm_ring
+      _ = 0 := by rw [hAB, Matrix.mul_zero, Matrix.zero_mul]
+  have h01 := congrFun (congrFun h10 (fun _ => false)) (fun _ => false)
+  simp only [Matrix.one_apply_eq, Matrix.zero_apply, one_ne_zero] at h01
+
 /-- **Stabilizer-Nullity Energy Lower Bound (pure-state form):**
-If `H : CheckHamiltonian n m` has `K` distinct checks `(P₁ i + P₂ i) / √2` formed from commuting
-hyperbolic pairs `(P₁ i, P₂ i)`, then every unit state `ψ` on `n + a` qubits satisfies
+If `H : CheckHamiltonian n m` has `K` distinct checks `(P₁ i + P₂ i) / √2` with
+`ω(P₁ i, P₁ j) = ω(P₁ i, P₂ j) = 0` for `i ≠ j` (anticommutation `ω(P₁ i, P₂ i) = 1` is derived
+from `H.sq_eq_one` and `hchk`, and `ω(P₂ i, P₂ j) = 0` is not required), then every unit state `ψ`
+on `n + a` qubits satisfies
 `H.energy (systemReducedState n a ψ) ≥ (max 0 (K - stabilizerNullity ψ) / m) * ((2 - √2) / 4)`. -/
 theorem stabilizerNullity_energy_lb {n m a K : ℕ} (H : CheckHamiltonian n m)
     (chk : Fin K ↪ Fin m) (P₁ P₂ : Fin K → PauliVec n)
-    (hpair : ∀ i, pauliSymp (P₁ i) (P₂ i) = 1)
-    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 ∧
-      pauliSymp (P₂ i) (P₂ j) = 0)
+    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0)
     (hchk : ∀ i, H.checks (chk i) =
       (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i)))
     {ψ : Qubits (n + a)} (hψ : ‖ψ‖ = 1) :
@@ -1457,6 +1490,8 @@ theorem stabilizerNullity_energy_lb {n m a K : ℕ} (H : CheckHamiltonian n m)
         ((2 - Real.sqrt 2) / 4) ≤
       H.energy (systemReducedState n a ψ) := by
   classical
+  have hpair : ∀ i, pauliSymp (P₁ i) (P₂ i) = 1 := fun i =>
+    pauliSymp_eq_one_of_scaled_sum_sq_eq_one (by rw [← hchk i]; exact H.sq_eq_one (chk i))
   have hψ_ne : ψ ≠ 0 := by intro h; rw [h, norm_zero] at hψ; exact zero_ne_one hψ
   set ρ := systemReducedState n a ψ
   have hρ : IsDensityMatrix ρ := isDensityMatrix_partialTraceAnc (isDensityMatrix_pureState hψ)
@@ -1544,13 +1579,14 @@ theorem stabilizerNullity_energy_lb {n m a K : ℕ} (H : CheckHamiltonian n m)
     ((mul_le_mul_of_nonneg_right hcard_ge hc_nn).trans hsum_ge) (Nat.cast_nonneg m)
 
 /-- **Adaptive Clifford + `T` Energy Lower Bound:**
-Every adaptive Clifford + `T` circuit on `n + a` qubits using at most `t` `T`-gates per path
-obeys `H.energy (C.outputSystemState n a) ≥ (max 0 (K - t) / m) * ((2 - √2) / 4)`. -/
+If `H : CheckHamiltonian n m` has `K` distinct checks `(P₁ i + P₂ i) / √2` with
+`ω(P₁ i, P₁ j) = ω(P₁ i, P₂ j) = 0` for `i ≠ j` (anticommutation `ω(P₁ i, P₂ i) = 1` follows from
+`H.sq_eq_one` and `hchk`, and `ω(P₂ i, P₂ j) = 0` is not required), then every adaptive
+Clifford + `T` circuit on `n + a` qubits using at most `t` `T`-gates per path obeys
+`H.energy (C.outputSystemState n a) ≥ (max 0 (K - t) / m) * ((2 - √2) / 4)`. -/
 theorem adaptive_tGate_energy_lb {n m a K t : ℕ} (H : CheckHamiltonian n m)
     (chk : Fin K ↪ Fin m) (P₁ P₂ : Fin K → PauliVec n)
-    (hpair : ∀ i, pauliSymp (P₁ i) (P₂ i) = 1)
-    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 ∧
-      pauliSymp (P₂ i) (P₂ j) = 0)
+    (hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0)
     (hchk : ∀ i, H.checks (chk i) =
       (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i)))
     (C : AdaptiveCliffordT (n + a) t) :
@@ -1599,7 +1635,7 @@ theorem adaptive_tGate_energy_lb {n m a K t : ℕ} (H : CheckHamiltonian n m)
       nlinarith
   have hres := hge_list (C.branches (ket (fun _ => false))) fun b hb => by
     obtain ⟨hp, hn, hnu⟩ := stabilizerNullity_adaptive_le C b hb
-    have hlb := stabilizerNullity_energy_lb H chk P₁ P₂ hpair hcomm hchk hn
+    have hlb := stabilizerNullity_energy_lb H chk P₁ P₂ hcomm hchk hn
     have hmax : max (0 : ℝ) ((K : ℝ) - (t : ℝ)) ≤
         max (0 : ℝ) ((K : ℝ) - (stabilizerNullity b.2 : ℝ)) := by
       have hnu_r : (stabilizerNullity b.2 : ℝ) ≤ (t : ℝ) := Nat.cast_le.mpr hnu
@@ -1609,8 +1645,8 @@ theorem adaptive_tGate_energy_lb {n m a K t : ℕ} (H : CheckHamiltonian n m)
       (div_le_div_of_nonneg_right hmax (Nat.cast_nonneg m)) hc_nn).trans hlb
   rwa [hsum, mul_one] at hres
 
-/-- Disjoint commuting hyperbolic magic check data for `toricTwistedHamiltonian L`: `(L / 3)²`
-pairwise-commuting anticommuting Pauli pairs whose `(P₁ i + P₂ i) / √2` sums realize the
+/-- Disjoint magic check data for `toricTwistedHamiltonian L`: `(L / 3)²` pairs `(P₁ i, P₂ i)`
+with `P₁ i` commuting with `P₁ j` and `P₂ j` (`i ≠ j`) whose `(P₁ i + P₂ i) / √2` sums realize the
 `T`-twisted star checks indexed by `toricDisjointTriples L`. -/
 private theorem toricTwisted_hyperbolic_data (L : ℕ) :
     let K := (L / 3) * (L / 3)
@@ -1621,9 +1657,7 @@ private theorem toricTwisted_hyperbolic_data (L : ℕ) :
     let P₂ : Fin K → PauliVec (2 * L * L) := fun i =>
       (toZModSpace (Fin (2 * L * L)) (supportVec ((toricDisjointTriples L).starSupp i)),
         Pi.single ((toricDisjointTriples L).sharedEdge i) 1)
-    (∀ i, pauliSymp (P₁ i) (P₂ i) = 1) ∧
-    (∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 ∧
-      pauliSymp (P₂ i) (P₂ j) = 0) ∧
+    (∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0) ∧
     (∀ i, (toricTwistedHamiltonian L).checks (chk i) =
       (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i))) := by
   intro K chk P₁ P₂
@@ -1633,31 +1667,18 @@ private theorem toricTwisted_hyperbolic_data (L : ℕ) :
       Finset.disjoint_left.mp (toricDisjointTriples_totalSupport_disjoint L hne)
         (Finset.mem_union_right _ h)
         (Finset.mem_union_right _ (toricDisjointTriples_sharedEdge_mem_starSupp L j))
-  refine ⟨fun i => ?_, fun i j hne => ?_, fun i => ?_⟩
-  · unfold pauliSymp P₁ P₂
-    rw [Finset.sum_eq_single ((toricDisjointTriples L).sharedEdge i)]
-    · simp only [Pi.single_eq_same, mul_one, Pi.zero_apply, add_zero, toZModSpace_apply,
-        supportVec, toricDisjointTriples_sharedEdge_mem_starSupp, decide_true, bitEquiv_symm_true]
-    · intro j _ hj; simp only [Pi.single_eq_of_ne hj, mul_zero, Pi.zero_apply, zero_mul, add_zero]
-    · intro hm; exact absurd (Finset.mem_univ _) hm
-  · have hzero : ∀ (u v : Fin K) (e : Fin (2 * L * L)), u ≠ v →
-        toZModSpace (Fin (2 * L * L)) (supportVec ((toricDisjointTriples L).starSupp u)) e *
-          (Pi.single ((toricDisjointTriples L).sharedEdge v) (1 : ZMod 2) :
-            Fin (2 * L * L) → ZMod 2) e = 0 := fun u v e huv => by
-      by_cases he : e = (toricDisjointTriples L).sharedEdge v
-      · subst he
-        simp only [toZModSpace_apply, supportVec, decide_eq_false_iff_not.mpr (hnot_mem u v huv),
-          bitEquiv_symm_false, zero_mul]
-      · simp only [Pi.single_eq_of_ne he, mul_zero]
-    refine ⟨by unfold pauliSymp P₁; simp only [Pi.zero_apply, mul_zero, zero_mul, add_zero,
-      Finset.sum_const_zero], ?_, ?_⟩
-    · unfold pauliSymp P₁ P₂
-      refine Finset.sum_eq_zero fun e _ => ?_
-      change _ + (0 : ZMod 2) * _ = 0
-      rw [hzero i j e hne, zero_mul, add_zero]
-    · unfold pauliSymp P₂
-      refine Finset.sum_eq_zero fun e _ => ?_
-      rw [hzero i j e hne, mul_comm, hzero j i e hne.symm, add_zero]
+  refine ⟨fun i j hne => ?_, fun i => ?_⟩
+  · refine ⟨by unfold pauliSymp P₁; simp only [Pi.zero_apply, mul_zero, zero_mul, add_zero,
+      Finset.sum_const_zero], ?_⟩
+    unfold pauliSymp P₁ P₂
+    refine Finset.sum_eq_zero fun e _ => ?_
+    change _ * (Pi.single ((toricDisjointTriples L).sharedEdge j) (1 : ZMod 2) :
+      Fin (2 * L * L) → ZMod 2) e + (0 : ZMod 2) * _ = 0
+    by_cases he : e = (toricDisjointTriples L).sharedEdge j
+    · subst he
+      simp only [toZModSpace_apply, supportVec, decide_eq_false_iff_not.mpr (hnot_mem i j hne),
+        bitEquiv_symm_false, zero_mul, add_zero]
+    · simp only [Pi.single_eq_of_ne he, mul_zero, zero_mul, add_zero]
   · change (toricTwistedHamiltonian L).checks ((toricDisjointTriples L).a i) = _
     dsimp only [P₁, P₂]
     rw [toricTwistedHamiltonian_checks_a, hermPauliOp_of_X, hermPauliOp_eq_pauliXWithY]
@@ -1676,8 +1697,8 @@ theorem toricTwisted_adaptive_tGate_lb {L a t : ℕ} (hL : 1 ≤ L)
   let K := (L / 3) * (L / 3)
   let chk : Fin K ↪ Fin (2 * L * L) :=
     ⟨(toricDisjointTriples L).a, toricDisjointTriples_a_injective L⟩
-  obtain ⟨hpair, hcomm, hchk⟩ := toricTwisted_hyperbolic_data L
-  have hlb := adaptive_tGate_energy_lb (toricTwistedHamiltonian L) chk _ _ hpair hcomm hchk C
+  obtain ⟨hcomm, hchk⟩ := toricTwisted_hyperbolic_data L
+  have hlb := adaptive_tGate_energy_lb (toricTwistedHamiltonian L) chk _ _ hcomm hchk C
   have hc_pos : 0 < (2 - Real.sqrt 2) / 4 := by
     have : Real.sqrt 2 < 2 := by rw [Real.sqrt_lt' two_pos]; norm_num
     linarith
@@ -1896,26 +1917,15 @@ theorem magicLocalHamiltonian_adaptive_tGate_lb {K a t : ℕ} (C : AdaptiveCliff
     (max (0 : ℝ) ((K : ℝ) - (t : ℝ)) / (K : ℝ)) * ((2 - Real.sqrt 2) / 4) ≤
       (magicLocalHamiltonian K).energy (C.outputSystemState K a) := by
   refine adaptive_tGate_energy_lb (magicLocalHamiltonian K) (Function.Embedding.refl (Fin K))
-    (fun i => (Pi.single i 1, 0)) (fun i => (Pi.single i 1, Pi.single i 1)) ?_ ?_ (fun _ => rfl) C
-  · intro i
-    unfold pauliSymp
-    rw [Finset.sum_eq_single i]
-    · simp only [Pi.single_eq_same, mul_one, Pi.zero_apply, add_zero]
-    · intro j _ hj; simp only [Pi.single_eq_of_ne hj, mul_zero, add_zero]
-    · intro hm; exact absurd (Finset.mem_univ i) hm
-  · intro i j hne
-    refine ⟨by unfold pauliSymp; simp only [Pi.zero_apply, mul_zero, zero_mul, add_zero,
-      Finset.sum_const_zero], ?_, ?_⟩
-    · unfold pauliSymp
-      refine Finset.sum_eq_zero fun k _ => ?_
-      by_cases hki : k = i
-      · subst hki; simp only [Pi.single_eq_of_ne hne, Pi.zero_apply, mul_zero, add_zero]
-      · simp only [Pi.single_eq_of_ne hki, Pi.zero_apply, zero_mul, add_zero]
-    · unfold pauliSymp
-      refine Finset.sum_eq_zero fun k _ => ?_
-      by_cases hki : k = i
-      · subst hki; simp only [Pi.single_eq_of_ne hne, mul_zero, add_zero]
-      · simp only [Pi.single_eq_of_ne hki, zero_mul, add_zero]
+    (fun i => (Pi.single i 1, 0)) (fun i => (Pi.single i 1, Pi.single i 1)) ?_ (fun _ => rfl) C
+  intro i j hne
+  refine ⟨by unfold pauliSymp; simp only [Pi.zero_apply, mul_zero, zero_mul, add_zero,
+    Finset.sum_const_zero], ?_⟩
+  unfold pauliSymp
+  refine Finset.sum_eq_zero fun k _ => ?_
+  by_cases hki : k = i
+  · subst hki; simp only [Pi.single_eq_of_ne hne, Pi.zero_apply, mul_zero, add_zero]
+  · simp only [Pi.single_eq_of_ne hki, Pi.zero_apply, zero_mul, add_zero]
 
 /-! ### 5. Energy non-robustness of stabilizer 2-Rényi entropy `M₂` -/
 

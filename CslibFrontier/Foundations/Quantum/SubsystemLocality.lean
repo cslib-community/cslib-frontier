@@ -358,7 +358,7 @@ theorem bravyi_subsystem_tradeoff_nat {D L r ρ n d : ℕ}
     (C : LocalSubsystemCode D L r ρ n) (hD2 : 2 ≤ D) (hD : C.code.HasDistance d) :
     C.code.logicalDim ^ (D - 1) * d ≤ bravyiSubsystemConst D r ρ * n ^ (D - 1) := by
   have h := tradeoff_nat_of_fixed_scale (e := 1) (c0 := 2) (cFix := D * (r + 1))
-    hD2 (by omega) C.code.logicalDim_le (n_le_mul_pow_of_site_cap C.pos C.site_cap)
+    hD2 (by omega) C.code.logicalDim_le
     (fun hk => by
       have hBT := subsystem_bravyi_terhal_distance_bound C hk hD
       have h1 : 2 * r + 1 ≤ 2 * D * r + 1 := by

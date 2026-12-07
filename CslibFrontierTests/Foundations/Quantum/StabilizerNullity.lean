@@ -175,4 +175,59 @@ theorem relaxed_hypotheses_witness :
   ⟨⟨hadamard2, hadamard2_isClifford, stabilizerNullity_clifford_le hadamard2_isClifford _⟩,
     fun C h => toricTwisted_adaptive_tGate_lb le_rfl C h⟩
 
+/-- Non-commuting-`P₂` witness (`N = 3, K = 2`, `P₁ 0 = Z₀`, `P₂ 0 = X₀ X₂`, `P₁ 1 = Z₁`,
+`P₂ 1 = X₁ Z₂`) with `ω(P₂ 0, P₂ 1) = 1`, exercising `isotropic_centralizer_dim_le`,
+`stabilizerNullity_energy_lb`, and `adaptive_tGate_energy_lb` without `ω(P₂ i, P₂ j) = 0` or an
+explicit `hpair` hypothesis on the energy bounds. -/
+theorem noncommuting_P2_witness :
+    let P₁ : Fin 2 → PauliVec 3 := ![((0 : Fin 3 → ZMod 2), ![1, 0, 0]), (0, ![0, 1, 0])]
+    let P₂ : Fin 2 → PauliVec 3 := ![((![1, 0, 1] : Fin 3 → ZMod 2), 0), (![0, 1, 0], ![0, 0, 1])]
+    pauliSymp (P₂ 0) (P₂ 1) = 1 ∧
+      Module.finrank (ZMod 2) (⊥ : Submodule (ZMod 2) (PauliVec 3)) +
+          (Finset.univ : Finset (Fin 2)).card ≤ 3 ∧
+      ∃ H : CheckHamiltonian 3 2,
+        (∀ i, H.checks i = (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i))) ∧
+        (max (0 : ℝ) ((2 : ℝ) - (stabilizerNullity (ket (fun _ : Fin (3 + 0) => false)) : ℝ)) /
+            (2 : ℝ)) * ((2 - Real.sqrt 2) / 4) ≤
+          H.energy (systemReducedState 3 0 (ket (fun _ => false))) ∧
+        (max (0 : ℝ) ((2 : ℝ) - ((0 : ℕ) : ℝ)) / (2 : ℝ)) * ((2 - Real.sqrt 2) / 4) ≤
+          H.energy
+            ((AdaptiveCliffordT.halt : AdaptiveCliffordT (3 + 0) 0).outputSystemState 3 0) := by
+  intro P₁ P₂
+  have hpair : ∀ i, pauliSymp (P₁ i) (P₂ i) = 1 := by decide
+  have hcomm : ∀ i j, i ≠ j → pauliSymp (P₁ i) (P₁ j) = 0 ∧ pauliSymp (P₁ i) (P₂ j) = 0 := by
+    decide
+  let H : CheckHamiltonian 3 2 :=
+    { checks := fun i => (1 / (Real.sqrt 2 : ℂ)) • (hermPauliOp (P₁ i) + hermPauliOp (P₂ i))
+      isHermitian := fun i => by
+        rw [IsHermitian, conjTranspose_smul, conjTranspose_add, (hermPauliOp_isHermitian _).eq,
+          (hermPauliOp_isHermitian _).eq]
+        congr 1
+        simp only [one_div, star_inv₀, Complex.star_def, Complex.conj_ofReal]
+      sq_eq_one := fun i => by
+        have hanti : hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
+            hermPauliOp (P₂ i) * hermPauliOp (P₁ i) = 0 := by
+          rw [hermPauliOp_mul_comm_iff, hpair i, ite_eq_right one_ne_zero, neg_one_smul,
+            neg_add_cancel]
+        have hsq2 : (1 / (Real.sqrt 2 : ℂ)) * (1 / (Real.sqrt 2 : ℂ)) * 2 = 1 := by
+          rw [one_div, ← mul_inv, ← Complex.ofReal_mul, Real.mul_self_sqrt zero_le_two]
+          norm_num
+        rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, add_mul, mul_add, mul_add,
+          hermPauliOp_mul_self, hermPauliOp_mul_self]
+        have hadd : (1 : Matrix _ _ ℂ) + hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
+            (hermPauliOp (P₂ i) * hermPauliOp (P₁ i) + 1) = (2 : ℂ) • 1 := by
+          calc _ = ((1 : Matrix _ _ ℂ) + 1) + (hermPauliOp (P₁ i) * hermPauliOp (P₂ i) +
+                hermPauliOp (P₂ i) * hermPauliOp (P₁ i)) := by abel
+            _ = (2 : ℂ) • 1 := by rw [hanti, add_zero, two_smul]
+        rw [hadd, smul_smul, hsq2, one_smul] }
+  refine ⟨by decide, isotropic_centralizer_dim_le P₁ P₂ hpair hcomm ⊥
+    (fun _ hp _ _ => by rcases hp with rfl; exact pauliSymp_zero_left _) Finset.univ
+    (fun _ _ _ hq => by
+      rcases hq with rfl
+      exact ⟨pauliSymp_zero_left _, pauliSymp_zero_left _⟩),
+    H, fun _ => rfl, stabilizerNullity_energy_lb H (Function.Embedding.refl _) P₁ P₂ hcomm
+      (fun _ => rfl) (norm_ket _),
+    adaptive_tGate_energy_lb H (Function.Embedding.refl _) P₁ P₂ hcomm (fun _ => rfl)
+      (.halt : AdaptiveCliffordT (3 + 0) 0)⟩
+
 end CslibFrontierTests.Foundations.Quantum.StabilizerNullity
