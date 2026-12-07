@@ -96,29 +96,6 @@ private theorem btreeDelete_hit_nd_lt {r : BTreeSliceRef} {B : BTreePoolBounds} 
   · rw [hv.hwVals]
     exact hdel_lt hvw_cnt
 
-private theorem btreeDelete_hit_spec {r : BTreeSliceRef} {B : BTreePoolBounds}
-    {w leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hleaf_lt : leafIdx < sl.alloc) (hrc : rank < metaCount (sl.nodes leafIdx).metaWord)
-    (hcnt_le : metaCount (sl.nodes leafIdx).metaWord ≤ 2 * r.tMin - 1)
-    (hkw_cnt : (sl.nodes leafIdx).keysWord <
-      2 ^ (metaCount (sl.nodes leafIdx).metaWord * (r.fpBits + 2)))
-    (hvw_cnt : (sl.nodes leafIdx).valsWord <
-      2 ^ (metaCount (sl.nodes leafIdx).metaWord * r.wValLane)) :
-    let nd := sl.nodes leafIdx
-    let cnt := metaCount nd.metaWord
-    let nd' : BTreeNode := ⟨mkNodeMeta true (cnt - 1),
-      wordDeleteAt (r.fpBits + 2) rank nd.keysWord,
-      wordDeleteAt r.wValLane rank nd.valsWord⟩
-    let prog := writeBTreeNodeLayoutProg ((r, leafIdx), nd')
-    let s' := (Memory.spec 0).clientState s prog
-    s'.frontier = s.frontier ∧
-    r.MemRep B.nSlice { sl with nodes := Function.update sl.nodes leafIdx nd' } s'.mem ∧
-    r.NodeEntryFrame B sl.alloc s.mem s'.mem ∧
-    ∀ a, a ∉ r.nodeOwnedSet B → s'.mem a = s.mem a := by
-  obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
-  exact writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm'_lt hk'_lt hv'_lt
-
 private theorem btreeDeleteLayout_hit_eval {r : BTreeSliceRef} {B : BTreePoolBounds}
     {w q leafIdx rank : ℕ} {sl : BTreeSlice} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
@@ -205,8 +182,9 @@ theorem btreeDeleteLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w 
       exact hrep
     · rw [hs'_eq]
       exact BTreeSliceRef.NodeEntryFrame.refl r B sl.alloc s.mem
-  · obtain ⟨hfr, hrep', hnef, hout⟩ :=
-      btreeDelete_hit_spec hv hrep hleaf_lt hrc hcnt_le hkw_cnt hvw_cnt (s := s)
+  · obtain ⟨hm'_lt, hk'_lt, hv'_lt⟩ := btreeDelete_hit_nd_lt hv hrc hcnt_le hkw_cnt hvw_cnt
+    obtain ⟨hfr, hrep', hnef, hout⟩ :=
+      writeBTreeNodeLayout_inPlace_memRep hv hrep hleaf_lt hm'_lt hk'_lt hv'_lt (s := s)
     obtain ⟨hrw', h_cs, h_mc⟩ :=
       btreeDeleteLayout_hit_eval hv hrep hmc hrw hst hleaf_lt hres1
     refine ⟨?_, h_mc, hrw', ?_, ?_, ?_⟩
@@ -387,14 +365,13 @@ private theorem realizesBounded_btreeDeleteGen :
       (fun _ _ => 0) := by
   unfold btreeDeleteGenProg
   realize [realizesBounded_whpBTreeSliceRef, realizesBounded_btreeDeleteLayout]
-  · exact (BTreeQueryGenPre.toLayout (cp := d.1.1.1) (base := d.1.1.2)
-      (sIdx := d.1.2) (q := d.2) h).1
-  · exact (BTreeQueryGenPre.toLayout (cp := d.1.1.1) (base := d.1.1.2)
-      (sIdx := d.1.2) (q := d.2) h).2.1
-  · rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
+  all_goals
+    rcases d with ⟨⟨⟨cp, base⟩, sIdx⟩, q⟩
+    dsimp only
+    obtain ⟨h1, h2, h3⟩ := h.toLayout
+    try rw [whpBTreeSliceRefProg_eq_pure, StateTransitionSpec.clientState_pure (D := Memory.spec 0),
       StateTransitionSpec.clientResult_pure (D := Memory.spec 0)]
-    exact (BTreeQueryGenPre.toLayout (cp := d.1.1.1) (base := d.1.1.2)
-      (sIdx := d.1.2) (q := d.2) h).2.2
+    first | exact h1 | exact h2 | exact h3
 
 theorem realizes_btreeDeleteGen :
     Realizes .exact btreeDeleteGenProg

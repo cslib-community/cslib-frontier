@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
@@ -18,9 +17,8 @@ import CslibFrontier.Tactic.Realize
 /-!
 # Root Initialization and Proactive Root Split (`ensureAndSplitRootLayoutProg`)
 
-Implements and certifies phase 1 of `btreeInsertLayoutProg`: initializing an empty slice
-(`alloc = 0`) to a single empty leaf or proactively splitting a full `(2t - 1)`-key root before
-descent, framed on a `BTreeSliceRef` slice.
+Implements and certifies initializing an empty slice (`alloc = 0`) to a single empty leaf or
+proactively splitting a full `(2t - 1)`-key root, framed on a `BTreeSliceRef` slice.
 -/
 
 public section
@@ -209,7 +207,7 @@ private theorem rwConfined_splitFullRootLayoutOp {r : BTreeSliceRef} {B : BTreeP
     r.Valid B w ∧
     r.MemRep B.nSlice sl s.mem ∧
     BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf ∧
-    sl.alloc + hMaxBTree + 2 ≤ B.nSlice
+    sl.alloc + 2 ≤ B.nSlice
 
 /-- Parameter-free `splitRootIfFull ∘ ensureRootSlice` on `BTreeSliceRef`, returning
 `(alloc1, root1)`. -/
@@ -247,13 +245,14 @@ private theorem ensureRoot_empty_tree {r : BTreeSliceRef} {B : BTreePoolBounds} 
       fun _ _ _ => Or.inr ⟨fun _ hj => absurd hj (Nat.not_lt_zero _), rfl⟩⟩
 
 private theorem ensureRoot_empty_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    (sl : BTreeSlice) {s : Memory.State} (hv : r.Valid B w) (hns : 1 ≤ B.nSlice) :
-    let prog := initEmptyRootLayoutOpProg r
+    {sl : BTreeSlice} {s : Memory.State} (hv : r.Valid B w)
+    (hrep : r.MemRep B.nSlice sl s.mem) (ha0 : sl.alloc = 0) (hns : 1 ≤ B.nSlice) :
+    let prog := ensureAndSplitRootLayoutProg r
     let sl1 : BTreeSlice := ⟨1, 0, Function.update sl.nodes 0 ⟨1, 0, 0⟩⟩
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     (Memory.spec 0).clientResult s prog = (sl1.alloc, sl1.root) ∧
-    memoryCost prog s ≤ 46 ∧
+    memoryCost prog s ≤ 50 ∧
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     r.MemRep B.nSlice sl1 s'.mem ∧
     (∃ T1 : BTreeTree,
@@ -281,22 +280,44 @@ private theorem ensureRoot_empty_spec {r : BTreeSliceRef} {B : BTreePoolBounds} 
     simpa [Function.update_self] using hselfN
   obtain ⟨_, hrepH, hhefH, houtH⟩ :=
     writeSliceHeaderLayout_memRep (newA := 1) (newR := 0) hv hns (by omega) hnodes_s1 (s := s1)
-  have hrw := rwConfined_initEmptyRootLayoutOp hv hns (s := s)
-  rw [initEmptyRootLayoutOpProg_eq] at hrw
-  dsimp only
-  rw [initEmptyRootLayoutOpProg_eq, clientState_bind, clientState_bind,
-    StateTransitionSpec.clientState_pure, clientResult_bind, clientResult_bind,
-    StateTransitionSpec.clientResult_pure]
-  have hmc : memoryCost (writeBTreeNodeLayoutProg ((r, 0), ⟨1, 0, 0⟩) >>= fun _ =>
-      writeSliceHeaderLayoutProg (r, (1, 0)) >>= fun _ => pure (1, 0)) s ≤ 46 := by
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    change memoryCost wN s + (memoryCost wH s1 + memoryCost (pure (1, 0)) _) ≤ 46
+  have hcsH := clientState_readSliceHeaderLayout r s
+  have hresH := clientResult_readSliceHeaderLayout hrep
+  have hrw_all : Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s
+      (ensureAndSplitRootLayoutProg r) := by
+    unfold ensureAndSplitRootLayoutProg
+    refine Memory.RWConfined.bind_same ((rwConfined_readSliceHeaderLayout (s := s) hv.w_pos
+      hv.hhdrIdx).mono Set.subset_union_left (Set.empty_subset _)) ?_
+    rw [hcsH, hresH]
+    simpa only [pure_bind, ha0, ↓reduceIte] using rwConfined_initEmptyRootLayoutOp hv hns
+  have hrw_op := rwConfined_initEmptyRootLayoutOp hv hns (s := s)
+  rw [initEmptyRootLayoutOpProg_eq] at hrw_op
+  have hmc : memoryCost (ensureAndSplitRootLayoutProg r) s ≤ 50 := by
+    unfold ensureAndSplitRootLayoutProg
+    simp only [pure_bind]
+    rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout,
+      hcsH, hresH, ite_eq_left ha0, initEmptyRootLayoutOpProg_eq,
+      ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_bind]
+    change 4 + (memoryCost wN s + (memoryCost wH s1 + memoryCost (pure (1, 0)) _)) ≤ 50
     rw [memoryCost_writeBTreeNodeLayout, memoryCost_writeSliceHeaderLayout, memoryCost_pure]
     omega
-  exact ⟨hrw.frontier_eq (w := 0), rfl, hmc, hrw, hrepH, ensureRoot_empty_tree sl hv,
+  have h_cs : (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r) =
+      (Memory.spec 0).clientState s1 wH := by
+    unfold ensureAndSplitRootLayoutProg
+    dsimp only
+    simp only [pure_bind]
+    rw [clientState_bind, hcsH, hresH, ite_eq_left ha0, initEmptyRootLayoutOpProg_eq,
+      clientState_bind, clientState_bind, StateTransitionSpec.clientState_pure]
+  have h_res : (Memory.spec 0).clientResult s (ensureAndSplitRootLayoutProg r) = (1, 0) := by
+    unfold ensureAndSplitRootLayoutProg
+    simp only [pure_bind]
+    rw [clientResult_bind, hcsH, hresH, ite_eq_left ha0, initEmptyRootLayoutOpProg_eq,
+      clientResult_bind, clientResult_bind, StateTransitionSpec.clientResult_pure]
+  dsimp only
+  rw [h_cs, h_res]
+  exact ⟨hrw_op.frontier_eq (w := 0), rfl, hmc, hrw_all, hrepH, ensureRoot_empty_tree sl hv,
     BTreeSliceRef.NodeEntryFrame.of_hdrOut hv (fun i hi hor => hothN i hi (by omega)) houtH,
     fun i hi h1 h2 => (hhefH i hi h1 h2).trans (hv.rdHdr_congr_of_nodeOut hi houtN),
-    fun _ ha => hrw.mem_eq_of_not_mem (w := 0) ha⟩
+    fun _ ha => hrw_op.mem_eq_of_not_mem (w := 0) ha⟩
 
 private theorem splitFullRoot_newRootNd_lt {r : BTreeSliceRef} {B : BTreePoolBounds} {w alloc : ℕ}
     (hv : r.Valid B w) (halloc_val : alloc + 1 < 2 ^ r.wValLane) {sep : ℕ}
@@ -322,7 +343,7 @@ private theorem splitFullRoot_setup {r : BTreeSliceRef} {B : BTreePoolBounds} {w
     {sl : BTreeSlice} {T : BTreeTree} {mf : ℕ → Option ℕ} (hv : r.Valid B w)
     (hrt : T.rootIdx = sl.root)
     (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice) :
+    (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
     let newRootNd : BTreeNode := ⟨2, sp.sep, sl.alloc + ((sl.alloc + 1) <<< r.wValLane)⟩
     sl.root < sl.alloc ∧
@@ -338,54 +359,81 @@ private theorem splitFullRoot_setup {r : BTreeSliceRef} {B : BTreePoolBounds} {w
   obtain ⟨hrt_lt, _, _, _, hk_rt, hv_rt, _⟩ :=
     validSubtree_root_bounds_gen (by omega) hv.hmetaCap hhi hT
   rw [hrt] at hrt_lt hk_rt hv_rt
-  have halloc_val : sl.alloc + 1 < 2 ^ r.wValLane := by
-    have : sl.alloc + 1 < B.nSlice := by
-      simp only [hMaxBTree_eq] at halloc
-      omega
-    exact this.trans hv.hnSliceVal
+  have halloc_val : sl.alloc + 1 < 2 ^ r.wValLane :=
+    (by omega : sl.alloc + 1 < B.nSlice).trans hv.hnSliceVal
   obtain ⟨hlM, hlK, hlV, hsep_lt, hrM, hrK, hrV⟩ := splitFullNode_bits_lt_gen hv
     (by simpa only [hv.hwKeys] using hk_rt) (by simpa only [hv.hwVals] using hv_rt)
   obtain ⟨hm3, hk3, hv3⟩ := splitFullRoot_newRootNd_lt hv halloc_val hsep_lt
   exact ⟨hrt_lt, halloc_val, hlM, hlK, hlV, hsep_lt, hrM, hrK, hrV, hm3, hk3, hv3⟩
 
-private theorem ensureRoot_split_eval (r : BTreeSliceRef) (alloc root : ℕ) (nd : BTreeNode)
-    (s : Memory.State) :
-    let sp := splitFullNode r.fpBits r.wValLane r.tMin nd
-    let newRootNd : BTreeNode := ⟨2, sp.sep, alloc + ((alloc + 1) <<< r.wValLane)⟩
+private theorem ensureRoot_split_eval {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
+    {sl : BTreeSlice} {s : Memory.State} (hv : r.Valid B w)
+    (hrep : r.MemRep B.nSlice sl s.mem) (ha_ne : sl.alloc ≠ 0) (hrt_lt : sl.root < sl.alloc)
+    (halloc : sl.alloc + 2 ≤ B.nSlice)
+    (hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1) :
+    let sp := splitFullNode r.fpBits r.wValLane r.tMin (sl.nodes sl.root)
+    let newRootNd : BTreeNode := ⟨2, sp.sep, sl.alloc + ((sl.alloc + 1) <<< r.wValLane)⟩
     let w4 := writeSplitFourLayoutProg (r,
-      (((alloc, sp.left), (alloc + 1, sp.right)), ((root, newRootNd), alloc + 2)))
-    let prog := splitFullRootLayoutOpProg (r, ((alloc, root), nd))
+      (((sl.alloc, sp.left), (sl.alloc + 1, sp.right)), ((sl.root, newRootNd), sl.alloc + 2)))
+    let prog := ensureAndSplitRootLayoutProg r
+    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s w4 ∧
-    (Memory.spec 0).clientResult s prog = (alloc + 2, root) ∧
-    memoryCost prog s = memoryCost w4 s := by
+    (Memory.spec 0).clientResult s prog = (sl.alloc + 2, sl.root) ∧
+    memoryCost prog s ≤ 10 + memoryCost w4 s := by
+  have hcsH := clientState_readSliceHeaderLayout r s
+  have hresH := clientResult_readSliceHeaderLayout hrep
+  have hcsN := clientState_readBTreeNodeLayout (r, sl.root) s
+  have hresN := clientResult_readBTreeNodeLayout hrt_lt hrep
   have hsp_cs := clientState_splitNodeLayoutOpProg
-    (((r.fpBits + 2, r.wValLane), r.tMin), nd) s
-  have hsp_res := clientResult_splitNodeLayoutOpProg r.fpBits r.wValLane r.tMin nd s
-  refine ⟨?_, ?_, ?_⟩
-  · rw [splitFullRootLayoutOpProg_eq, clientState_bind, hsp_cs, hsp_res, clientState_bind,
-      StateTransitionSpec.clientState_pure]
-  · rw [splitFullRootLayoutOpProg_eq, clientResult_bind, hsp_cs, hsp_res, clientResult_bind,
-      StateTransitionSpec.clientResult_pure]
-  · rw [splitFullRootLayoutOpProg_eq]
+    (((r.fpBits + 2, r.wValLane), r.tMin), sl.nodes sl.root) s
+  have hsp_res := clientResult_splitNodeLayoutOpProg r.fpBits r.wValLane r.tMin (sl.nodes sl.root) s
+  have hm_div : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
+  have hrw : Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s
+      (ensureAndSplitRootLayoutProg r) := by
+    unfold ensureAndSplitRootLayoutProg
+    refine Memory.RWConfined.bind_same ((rwConfined_readSliceHeaderLayout (s := s) hv.w_pos
+      hv.hhdrIdx).mono Set.subset_union_left (Set.empty_subset _)) ?_
+    rw [hcsH, hresH]
+    simp only [pure_bind, ha_ne, ↓reduceIte]
+    refine Memory.RWConfined.bind_same ((rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
+      (hrt_lt.trans_le hrep.1) hv.hnodeRange).mono Set.subset_union_right (Set.empty_subset _)) ?_
+    rw [hcsN, hresN, hm_div, ite_eq_left hfull]
+    exact rwConfined_splitFullRootLayoutOp hv (by omega) hrt_lt
+  unfold ensureAndSplitRootLayoutProg
+  dsimp only
+  simp only [pure_bind]
+  refine ⟨hrw, ?_, ?_, ?_⟩
+  · rw [clientState_bind, hcsH, hresH, ite_eq_right ha_ne, clientState_bind, hcsN, hresN,
+      hm_div, ite_eq_left hfull, splitFullRootLayoutOpProg_eq, clientState_bind, hsp_cs, hsp_res,
+      clientState_bind, StateTransitionSpec.clientState_pure]
+  · rw [clientResult_bind, hcsH, hresH, ite_eq_right ha_ne, clientResult_bind, hcsN, hresN,
+      hm_div, ite_eq_left hfull, splitFullRootLayoutOpProg_eq, clientResult_bind, hsp_cs, hsp_res,
+      clientResult_bind, StateTransitionSpec.clientResult_pure]
+  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readSliceHeaderLayout,
+      hcsH, hresH, ite_eq_right ha_ne, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
+      memoryCost_readBTreeNodeLayout, hcsN, hresN, hm_div, ite_eq_left hfull,
+      splitFullRootLayoutOpProg_eq]
     simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    rw [memoryCost_splitNodeLayoutOpProg, hsp_cs, hsp_res, memoryCost_pure, add_zero, zero_add]
+    rw [memoryCost_splitNodeLayoutOpProg, hsp_cs, hsp_res, memoryCost_pure]
+    dsimp only
+    omega
 
 private theorem ensureRoot_split_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {sl : BTreeSlice} {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
     (ha_pos : 1 ≤ sl.alloc) (hrt : T.rootIdx = sl.root) (hht : T.height < hMaxBTree)
     (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice)
+    (halloc : sl.alloc + 2 ≤ B.nSlice)
     (hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1) :
-    let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
+    let prog := ensureAndSplitRootLayoutProg r
     let sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin sl
     let s' := (Memory.spec 0).clientState s prog
     s'.frontier = s.frontier ∧
     (Memory.spec 0).clientResult s prog = (sl1.alloc, sl1.root) ∧
-    memoryCost prog s ≤ 40 ∧
+    memoryCost prog s ≤ 50 ∧
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     r.MemRep B.nSlice sl1 s'.mem ∧
-    sl1.alloc + hMaxBTree ≤ B.nSlice ∧
+    sl1.alloc ≤ sl.alloc + 2 ∧
     (∃ T1 : BTreeTree,
       T1.rootIdx = sl1.root ∧
       T1.height ≤ hMaxBTree ∧
@@ -412,61 +460,30 @@ private theorem ensureRoot_split_spec {r : BTreeSliceRef} {B : BTreePoolBounds} 
     simp only [sl1, splitRootIfFull, hfull, beq_self_eq_true, ↓reduceIte, mkNodeMeta,
       Bool.false_eq_true, zero_add, mul_one]
     rfl
-  have hrw_op := rwConfined_splitFullRootLayoutOp (root := sl.root)
-    (rootNd := sl.nodes sl.root) (s := s) hv (by omega) hrt_lt
-  obtain ⟨h_cs, h_res, h_mc⟩ := ensureRoot_split_eval r sl.alloc sl.root (sl.nodes sl.root) s
+  obtain ⟨hrw_all, h_cs, h_res, h_mc⟩ :=
+    ensureRoot_split_eval hv hrep (by omega) hrt_lt halloc hfull
   rw [writeSplitFourLayoutProg_eq] at h_cs h_mc
   rw [hmc4] at h_mc
   dsimp only
   rw [h_cs, h_res]
   rw [hsl1_def] at ha1_le hrt1 hT1_rt hT1_nf hv1 ⊢
-  exact ⟨hfr4, rfl, by omega, hrw_op, hrep4, by omega, ⟨T1, hT1_rt, by omega, hT1_nf, hv1⟩, hnf4,
-    fun i hi h1 _ => hhef4 i hi h1 (by simp), hout4⟩
-
-private theorem ensureAndSplitRoot_rw {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (hsl : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice) :
-    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s (ensureAndSplitRootLayoutProg r) := by
-  have subH : r.hdrOwnedSet B ⊆ r.ownedSet B := Set.subset_union_left
-  have subN : r.nodeOwnedSet B ⊆ r.ownedSet B := Set.subset_union_right
-  have hrwH := (rwConfined_readSliceHeaderLayout (s := s) hv.w_pos hv.hhdrIdx).mono subH
-    (Set.empty_subset (r.ownedSet B))
-  unfold ensureAndSplitRootLayoutProg
-  refine Memory.RWConfined.bind_same hrwH ?_
-  rw [clientState_readSliceHeaderLayout, clientResult_readSliceHeaderLayout hrep]
-  rcases hsl with ⟨ha0, _⟩ | ⟨_, T, hrt, _, hT⟩
-  · simpa only [pure_bind, ha0, ↓reduceIte] using rwConfined_initEmptyRootLayoutOp hv (by omega)
-  · have ha_ne : sl.alloc ≠ 0 := by omega
-    have hrt_lt := root_lt_alloc_of_valid hv hrt hT
-    have hrwN := (rwConfined_readBTreeNodeLayout (s := s) hv.w_pos (hrt_lt.trans_le hrep.1)
-      hv.hnodeRange).mono subN (Set.empty_subset (r.ownedSet B))
-    simp only [pure_bind, ha_ne, ↓reduceIte]
-    refine Memory.RWConfined.bind_same hrwN ?_
-    rw [clientState_readBTreeNodeLayout, clientResult_readBTreeNodeLayout hrt_lt hrep]
-    exact Memory.RWConfined.ite
-      (fun _ => rwConfined_splitFullRootLayoutOp hv (by omega) hrt_lt)
-      (fun _ => Memory.RWConfined.pure _)
+  exact ⟨hfr4, rfl, by omega, hrw_all, hrep4, by omega, ⟨T1, hT1_rt, by omega, hT1_nf, hv1⟩,
+    hnf4, fun i hi h1 _ => hhef4 i hi h1 (by simp), hout4⟩
 
 private theorem ensureRoot_nonfull_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {sl : BTreeSlice} {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
     (ha_pos : 1 ≤ sl.alloc) (hrt : T.rootIdx = sl.root) (hht_T : T.height < hMaxBTree)
     (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice)
     (hfull : metaCount (sl.nodes sl.root).metaWord ≠ 2 * r.tMin - 1) :
-    let prog := readSliceHeaderLayoutProg r >>= fun hdr =>
-      if hdr.1 = 0 then initEmptyRootLayoutOpProg r
-      else readBTreeNodeLayoutProg (r, hdr.2) >>= fun rootNd =>
-        if rootNd.metaWord / 2 = 2 * r.tMin - 1 then splitFullRootLayoutOpProg (r, (hdr, rootNd))
-        else pure hdr
+    let prog := ensureAndSplitRootLayoutProg r
     let sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl)
+    Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     (Memory.spec 0).clientState s prog = s ∧
     (Memory.spec 0).clientResult s prog = (sl1.alloc, sl1.root) ∧
     memoryCost prog s ≤ 50 ∧
     r.MemRep B.nSlice sl1 s.mem ∧
-    sl1.alloc + hMaxBTree ≤ B.nSlice ∧
+    sl1.alloc ≤ sl.alloc + 2 ∧
     (∃ T1 : BTreeTree,
       T1.rootIdx = sl1.root ∧ T1.height ≤ hMaxBTree ∧
       metaCount (sl1.nodes sl1.root).metaWord < 2 * r.tMin - 1 ∧
@@ -491,8 +508,22 @@ private theorem ensureRoot_nonfull_spec {r : BTreeSliceRef} {B : BTreePoolBounds
   have hcsN := clientState_readBTreeNodeLayout (r, sl.root) s
   have hresN := clientResult_readBTreeNodeLayout hrt_lt hrep
   have hmc_if : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
+  have hrw : Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s
+      (ensureAndSplitRootLayoutProg r) := by
+    unfold ensureAndSplitRootLayoutProg
+    refine Memory.RWConfined.bind_same ((rwConfined_readSliceHeaderLayout (s := s) hv.w_pos
+      hv.hhdrIdx).mono Set.subset_union_left (Set.empty_subset _)) ?_
+    rw [hcsH, hresH]
+    simp only [pure_bind, ha_ne, ↓reduceIte]
+    refine Memory.RWConfined.bind_same ((rwConfined_readBTreeNodeLayout (s := s) hv.w_pos
+      (hrt_lt.trans_le hrep.1) hv.hnodeRange).mono Set.subset_union_right (Set.empty_subset _)) ?_
+    rw [hcsN, hresN, hmc_if, ite_eq_right hfull]
+    exact Memory.RWConfined.pure _
   rw [hsl1_eq]
-  refine ⟨?_, ?_, ?_, hrep, by omega, ⟨T, hrt, hht_T.le, hlt, hT⟩⟩
+  unfold ensureAndSplitRootLayoutProg
+  dsimp only
+  simp only [pure_bind]
+  refine ⟨hrw, ?_, ?_, ?_, hrep, by omega, ⟨T, hrt, hht_T.le, hlt, hT⟩⟩
   · rw [clientState_bind, hcsH, hresH, ite_eq_right ha_ne, clientState_bind, hcsN, hresN,
       hmc_if, ite_eq_right hfull]
     rfl
@@ -504,70 +535,12 @@ private theorem ensureRoot_nonfull_spec {r : BTreeSliceRef} {B : BTreePoolBounds
       memoryCost_readBTreeNodeLayout, hcsN, hresN, hmc_if, ite_eq_right hfull, memoryCost_pure]
     omega
 
-private theorem ensureAndSplitRoot_empty_eval {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    {sl : BTreeSlice} {s : Memory.State} (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (ha0 : sl.alloc = 0) (hns : 1 ≤ B.nSlice) :
-    (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r) =
-      (Memory.spec 0).clientState s (initEmptyRootLayoutOpProg r) ∧
-    (Memory.spec 0).clientResult s (ensureAndSplitRootLayoutProg r) = (1, 0) ∧
-    memoryCost (ensureAndSplitRootLayoutProg r) s ≤ 50 := by
-  have hcsH := clientState_readSliceHeaderLayout r s
-  have hresH := clientResult_readSliceHeaderLayout hrep
-  have hmcH := memoryCost_readSliceHeaderLayout r s
-  obtain ⟨_, hresE, hmcE, _⟩ := ensureRoot_empty_spec sl hv hns (s := s)
-  unfold ensureAndSplitRootLayoutProg
-  dsimp only
-  simp only [pure_bind]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hcsH, hresH, ite_eq_left ha0]
-  · rw [clientResult_bind, hcsH, hresH, ite_eq_left ha0]
-    exact hresE
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmcH, hcsH, hresH, ite_eq_left ha0]
-    omega
-
-private theorem ensureAndSplitRoot_full_eval {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
-    {sl : BTreeSlice} {T : BTreeTree} {mf : ℕ → Option ℕ} {s : Memory.State}
-    (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
-    (ha_pos : 1 ≤ sl.alloc) (hrt : T.rootIdx = sl.root) (hht_T : T.height < hMaxBTree)
-    (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice)
-    (hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1) :
-    let sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin sl
-    (Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r) =
-      (Memory.spec 0).clientState s
-        (splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))) ∧
-    (Memory.spec 0).clientResult s (ensureAndSplitRootLayoutProg r) = (sl1.alloc, sl1.root) ∧
-    memoryCost (ensureAndSplitRootLayoutProg r) s ≤ 50 := by
-  have ha_ne : sl.alloc ≠ 0 := by omega
-  have hrt_lt := root_lt_alloc_of_valid hv hrt hT
-  have hcsH := clientState_readSliceHeaderLayout r s
-  have hresH := clientResult_readSliceHeaderLayout hrep
-  have hmcH := memoryCost_readSliceHeaderLayout r s
-  have hcsN := clientState_readBTreeNodeLayout (r, sl.root) s
-  have hresN := clientResult_readBTreeNodeLayout hrt_lt hrep
-  obtain ⟨_, hresS, hmcS, _⟩ := ensureRoot_split_spec hv hrep ha_pos hrt hht_T hT halloc hfull
-    (s := s)
-  have hm_div : (sl.nodes sl.root).metaWord / 2 = metaCount (sl.nodes sl.root).metaWord := rfl
-  unfold ensureAndSplitRootLayoutProg
-  dsimp only
-  simp only [pure_bind]
-  refine ⟨?_, ?_, ?_⟩
-  · rw [clientState_bind, hcsH, hresH, ite_eq_right ha_ne, clientState_bind, hcsN, hresN,
-      hm_div, ite_eq_left hfull]
-  · rw [clientResult_bind, hcsH, hresH, ite_eq_right ha_ne, clientResult_bind, hcsN, hresN,
-      hm_div, ite_eq_left hfull]
-    exact hresS
-  · rw [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, hmcH, hcsH, hresH, ite_eq_right ha_ne,
-      ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readBTreeNodeLayout,
-      hcsN, hresN, hm_div, ite_eq_left hfull]
-    omega
-
 /-- Full specification of `ensureAndSplitRootLayoutProg` (frontier-free for `realize`). -/
 theorem ensureAndSplitRootLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {sl : BTreeSlice} {mf : ℕ → Option ℕ} {s : Memory.State}
     (hv : r.Valid B w) (hrep : r.MemRep B.nSlice sl s.mem)
     (hsl : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice) :
+    (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let prog := ensureAndSplitRootLayoutProg r
     let sl1 := splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl)
     let s' := (Memory.spec 0).clientState s prog
@@ -576,7 +549,7 @@ theorem ensureAndSplitRootLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBoun
     memoryCost prog s ≤ 50 ∧
     Memory.RWConfined (r.ownedSet B) (r.ownedSet B) s prog ∧
     r.MemRep B.nSlice sl1 s'.mem ∧
-    sl1.alloc + hMaxBTree ≤ B.nSlice ∧
+    sl1.alloc ≤ sl.alloc + 2 ∧
     (∃ T1 : BTreeTree,
       T1.rootIdx = sl1.root ∧
       T1.height ≤ hMaxBTree ∧
@@ -586,41 +559,31 @@ theorem ensureAndSplitRootLayoutProg_spec {r : BTreeSliceRef} {B : BTreePoolBoun
     r.NodeEntryFrame B sl1.alloc s.mem s'.mem ∧
     r.HdrEntryFrame B true s.mem s'.mem ∧
     ∀ a, a ∉ r.ownedSet B → s'.mem a = s.mem a := by
-  have hrw_all := ensureAndSplitRoot_rw hv hrep hsl halloc (s := s)
   rcases hsl with ⟨ha0, rfl⟩ | ⟨ha_pos, T, hrt, hht_T, hT⟩
-  · have hns : 1 ≤ B.nSlice := by omega
-    have hne0 : 0 ≠ 2 * r.tMin - 1 := by
+  · have hne0 : 0 ≠ 2 * r.tMin - 1 := by
       have := hv.htMin
       omega
     have hsl1_eq : splitRootIfFull r.fpBits r.wValLane r.tMin (ensureRootSlice sl) =
         { alloc := 1, root := 0, nodes := Function.update sl.nodes 0 ⟨1, 0, 0⟩ } := by
       simp [ensureRootSlice, splitRootIfFull, ha0, mkNodeMeta, metaCount, hne0]
-    obtain ⟨hfrE, _, _, _, hrepE, hTE, hnfE, hhefE, houtE⟩ :=
-      ensureRoot_empty_spec sl hv hns (s := s)
-    obtain ⟨h_cs, h_res, hmc_all⟩ := ensureAndSplitRoot_empty_eval hv hrep ha0 hns (s := s)
+    obtain ⟨hfrE, hresE, hmcE, hrwE, hrepE, hTE, hnfE, hhefE, houtE⟩ :=
+      ensureRoot_empty_spec hv hrep ha0 (by omega) (s := s)
     rw [hsl1_eq]
-    dsimp only
-    rw [h_cs]
-    exact ⟨hfrE, h_res, hmc_all, hrw_all, hrepE, by omega, hTE, hnfE, hhefE, houtE⟩
+    exact ⟨hfrE, hresE, hmcE, hrwE, hrepE, Nat.le_succ_of_le (Nat.le_add_left 1 sl.alloc),
+      hTE, hnfE, hhefE, houtE⟩
   · by_cases hfull : metaCount (sl.nodes sl.root).metaWord = 2 * r.tMin - 1
     · have ha_ne : sl.alloc ≠ 0 := by omega
       have hens : ensureRootSlice sl = sl := by
         unfold ensureRootSlice
         simp [ha_ne]
-      obtain ⟨hfrS, _, _, _, hrepS, ha1_le, hTS, hnfS, hhefS, houtS⟩ :=
+      obtain ⟨hfrS, hresS, hmcS, hrwS, hrepS, ha1_le, hTS, hnfS, hhefS, houtS⟩ :=
         ensureRoot_split_spec hv hrep ha_pos hrt hht_T hT halloc hfull (s := s)
-      obtain ⟨h_cs, h_res, hmc_all⟩ :=
-        ensureAndSplitRoot_full_eval hv hrep ha_pos hrt hht_T hT halloc hfull (s := s)
       rw [hens]
-      dsimp only
-      rw [h_cs]
-      exact ⟨hfrS, h_res, hmc_all, hrw_all, hrepS, ha1_le, hTS, hnfS, hhefS, houtS⟩
-    · obtain ⟨hst, hres, hmc, hrep', ha1_le, hT1⟩ :=
-        ensureRoot_nonfull_spec hv hrep ha_pos hrt hht_T hT halloc hfull (s := s)
-      unfold ensureAndSplitRootLayoutProg
-      simp only [pure_bind]
-      refine ⟨by rw [hst], hres, hmc, hrw_all, by rwa [hst], ha1_le, hT1,
-        fun _ _ _ => by rw [hst], fun _ _ _ _ => by rw [hst], fun _ _ => by rw [hst]⟩
+      exact ⟨hfrS, hresS, hmcS, hrwS, hrepS, ha1_le, hTS, hnfS, hhefS, houtS⟩
+    · obtain ⟨hrwN, hstN, hresN, hmcN, hrepN, ha1_le, hTN⟩ :=
+        ensureRoot_nonfull_spec hv hrep ha_pos hrt hht_T hT hfull (s := s)
+      exact ⟨by rw [hstN], hresN, hmcN, hrwN, by rwa [hstN], ha1_le, hTN,
+        fun _ _ _ => by rw [hstN], fun _ _ _ _ => by rw [hstN], fun _ _ => by rw [hstN]⟩
 
 private theorem initEmptyRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBounds} {w : ℕ}
     {s : Memory.State} (hv : r.Valid B w) (hwf : Memory.WellFormed w s)
@@ -652,7 +615,7 @@ private theorem splitFullRoot_validHistory {r : BTreeSliceRef} {B : BTreePoolBou
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
     (hrt : T.rootIdx = sl.root)
     (hT : ValidSubtree true r.fpBits r.wValLane r.tMin sl.alloc sl.nodes 0 (2 ^ r.fpBits - 1) mf T)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice) :
+    (halloc : sl.alloc + 2 ≤ B.nSlice) :
     let prog := splitFullRootLayoutOpProg (r, ((sl.alloc, sl.root), sl.nodes sl.root))
     (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s prog) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s prog) := by
@@ -676,7 +639,7 @@ theorem ensureAndSplitRootLayout_validHistory {r : BTreeSliceRef} {B : BTreePool
     (hv : r.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r.inFrontier B s.frontier)
     (hrep : r.MemRep B.nSlice sl s.mem)
     (hsl : BTreeSliceValid r.fpBits r.wValLane r.tMin sl mf)
-    (halloc : sl.alloc + hMaxBTree + 2 ≤ B.nSlice) :
+    (halloc : sl.alloc + 2 ≤ B.nSlice) :
     (Memory.spec w).ValidHistory s
       ((Memory.spec w).clientHistory s (ensureAndSplitRootLayoutProg r)) ∧
     Memory.WellFormed w ((Memory.spec 0).clientState s (ensureAndSplitRootLayoutProg r)) := by
@@ -780,40 +743,13 @@ private theorem ensureAndSplitRootGen_bkt_and_out {c U V w n_max base sIdx : ℕ
         (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max) ∨
         base + offTrieChild0 c U V w n_max ≤ a) →
       m₂ a = m₁ a) := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hFb, hBp, hBa, hPfs, hPo, hBtM, hBtK, hBtV, hTc0, _⟩ :=
-    largeOffsetChain c U V w n_max
-  refine ⟨fun idx hidx h1 h2 => ?_, fun a ha => ?_⟩
-  · have := hhef idx (by dsimp [whpBTreePoolBounds]; exact hidx)
-      (by dsimp [whpBTreeSliceRef]; exact h1) (fun _ => by dsimp [whpBTreeSliceRef]; omega)
-    dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef] at this
-    rwa [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at this
-  · refine hout a fun hmem => ?_
-    simp only [BTreeSliceRef.ownedSet, Set.mem_union] at hmem
-    rcases hmem with hhdr | hnode
-    · dsimp only [BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.seg, whpBTreeSliceRef,
-        whpBTreePoolBounds] at hhdr
-      rw [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at hhdr
-      simp only [Set.mem_Ico] at hhdr
-      omega
-    · refine whp_nodeOwned_outside hth ?_ hnode
-      rcases ha with h | ⟨_, _⟩ | h <;> [exact Or.inl (by omega); exact Or.inl (by omega);
-        exact Or.inr (by omega)]
-
-private theorem ensureRoot_split_alloc_le {c n_max : ℕ} (hth : whpThreshold c ≤ n_max)
-    (sl : BTreeSlice) :
-    (splitRootIfFull (fpBitsWhp n_max) (valLaneBitsWhp n_max) (tMinWhp n_max)
-      (ensureRootSlice sl)).alloc ≤ sl.alloc + 2 := by
-  have ht8 := eight_le_tMinWhp hth
-  by_cases h0 : sl.alloc = 0
-  · simp only [splitRootIfFull, ensureRootSlice, h0, ↓reduceIte, Function.update_self,
-      metaCount_mkNodeMeta, beq_iff_eq]
-    split_ifs
-    · omega
-    · dsimp only; omega
-  · simp only [splitRootIfFull, ensureRootSlice, beq_iff_eq, h0, ↓reduceIte]
-    split_ifs
-    · dsimp only; omega
-    · omega
+  refine ⟨fun idx hidx h1 h2 => ?_, fun a ha => hout a (whp_ownedSet_outside hth ha)⟩
+  have := hhef idx (by simpa only [whpBTreePoolBounds] using hidx)
+    (by simpa only [whpBTreeSliceRef] using h1) (fun _ => by
+      dsimp [whpBTreeSliceRef]
+      omega)
+  dsimp only [BTreeSliceRef.rdHdr, whpBTreeSliceRef] at this
+  rwa [wp_large_offBktMeta hth, wp_large_globalPtrBits hth, wp_large_w hth] at this
 
 private theorem whpBTreeSliceRef_params {c n_max : ℕ} (U V w base sIdx : ℕ)
     (hth : whpThreshold c ≤ n_max) :
@@ -862,15 +798,17 @@ theorem ensureAndSplitRootGenProg_spec {c U V w n_max base sIdx insCount : ℕ}
   obtain ⟨hr_val, hr_rep, hr_sl, _, hend⟩ := whpBTreeSlice_gen_setup henv hsIdx hins hv hrep
     (Nat.two_pow_pos _ : 0 < 2 ^ fpBitsWhp n_max)
   have halloc_old := (hv.alloc_and_height_lt hth hins).1
-  have halloc : sl.alloc + hMaxBTree + 2 ≤ (whpBTreePoolBounds n_max).nSlice := by
-    dsimp [whpBTreePoolBounds]; omega
-  obtain ⟨hfr, hres, hmc, _, hrep', _, hT1, hnf, hhef, hout⟩ :=
+  have halloc : sl.alloc + 2 ≤ (whpBTreePoolBounds n_max).nSlice := by
+    dsimp [whpBTreePoolBounds]
+    omega
+  obtain ⟨hfr, hres, hmc, _, hrep', hsl1_le, hT1, hnf, hhef, hout⟩ :=
     ensureAndSplitRootLayoutProg_spec hr_val hr_rep hr_sl halloc (s := s)
   obtain ⟨hbm, hout'⟩ := ensureAndSplitRootGen_bkt_and_out hth hhef hout
-  unfold ensureAndSplitRootGenProg; dsimp only; rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
-  have hsl1_le := ensureRoot_split_alloc_le hth sl
+  unfold ensureAndSplitRootGenProg
+  dsimp only
+  rw [whpBTreeSliceRefProg_eq_pure, pure_bind]
   obtain ⟨hfp_r, hwv_r, htm_r⟩ := whpBTreeSliceRef_params U V w base sIdx hth
-  rw [hfp_r, hwv_r, htm_r] at hres hT1
+  rw [hfp_r, hwv_r, htm_r] at hres hsl1_le hT1
   refine ⟨hfr, hres, hmc, fun ⟨hwf, hf⟩ => (ensureAndSplitRootLayout_validHistory hr_val hwf
     (hend.trans hf) hr_rep hr_sl halloc).1, ?_, by omega, hT1,
     fun _ hsIdx' hne _ hr₂ => whp_other_slice_memRep henv hsIdx' hne ?_ hhef hnf hr₂,
