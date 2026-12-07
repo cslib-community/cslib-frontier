@@ -119,18 +119,69 @@ private theorem binTheta_zero_of_isLe1_zero {n : Nat} (op : Bool) (i : Fin n) (v
     simp only [h, Nat.zero_ne_one, false_and, and_false, ↓reduceIte, Nat.add_zero] at hb <;>
     exact hb
 
+private def theta1 {n : Nat} (i : Fin n) (E : ExtFormula n) : Nat :=
+  8 * (muExt (cleanRestrict1 i false E) + muExt (cleanRestrict1 i true E)) +
+  16 * (isLe1 (cleanRestrict1 i false E) + isLe1 (cleanRestrict1 i true E))
+
+private def mu8 {n : Nat} (i : Fin n) (E : ExtFormula n) : Nat :=
+  8 * (muExt (cleanRestrict1 i false E) + muExt (cleanRestrict1 i true E))
+
 private theorem sum_theta_eq {n : Nat} (V : List (Fin n)) (E : ExtFormula n) :
-    (V.map fun i =>
-      8 * (muExt (cleanRestrict1 i false E) + muExt (cleanRestrict1 i true E)) +
-      16 * (isLe1 (cleanRestrict1 i false E) + isLe1 (cleanRestrict1 i true E))).sum =
-    8 * muSum1 V E + 16 * kLe1 V E := by
-  rw [List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left]; rfl
+    (V.map fun i => theta1 i E).sum = 8 * muSum1 V E + 16 * kLe1 V E := by
+  unfold theta1
+  rw [List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left]
+  rfl
 
 private theorem sum_mu8_eq {n : Nat} (V : List (Fin n)) (E : ExtFormula n) :
-    (V.map fun i =>
-      8 * (muExt (cleanRestrict1 i false E) + muExt (cleanRestrict1 i true E))).sum =
-    8 * muSum1 V E := by
-  rw [List.sum_map_mul_left]; rfl
+    (V.map fun i => mu8 i E).sum = 8 * muSum1 V E := by
+  simp only [mu8, List.sum_map_mul_left]; rfl
+
+private theorem sum_ite_eq_of_mem {n : Nat} {V : List (Fin n)} (hnd : V.Nodup) {x : Fin n}
+    (hx : x ∈ V) (k : Nat) : (V.map fun i => if i = x then k else 0).sum = k := by
+  simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hx]
+
+private theorem occurs_eq_false_of_two {n : Nat} {F : NnfFormula n} {a b u : Fin n}
+    (hocc : ∀ v, occurs v F = true ↔ v = a ∨ v = b) (ha : u ≠ a) (hb : u ≠ b) :
+    occurs u F = false :=
+  Bool.eq_false_iff.mpr fun h => (hocc u).mp h |>.elim ha hb
+
+private theorem theta1_le_mu8_of_not_occurs {n : Nat} (op : Bool) (i : Fin n)
+    (l r : NnfFormula n) (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount)
+    (hno : (IsClean l ∧ occurs i l = false) ∨ (IsClean r ∧ occurs i r = false)) :
+    theta1 i (.core (if op then l.and r else l.or r)) ≤ mu8 i (.core l) + mu8 i (.core r) := by
+  have hstep : ∀ val : Bool,
+      8 * muExt (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) +
+        16 * isLe1 (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) ≤
+      8 * (muExt (cleanRestrict1 i val (.core l)) + muExt (cleanRestrict1 i val (.core r))) :=
+    fun val => binTheta_zero_of_isLe1_zero op i val l r <| hno.imp
+      (fun ⟨hcl, h⟩ => by
+        rw [cleanRestrict1_of_not_occurs i val l hcl h]; exact isLe1_of_two_le hl2)
+      (fun ⟨hcr, h⟩ => by
+        rw [cleanRestrict1_of_not_occurs i val r hcr h]; exact isLe1_of_two_le hr2)
+  have h0 := hstep false
+  have h1 := hstep true
+  unfold theta1 mu8
+  omega
+
+private theorem bin_omega_of_pointwise {n : Nat} (V : List (Fin n)) (op : Bool)
+    (l r : NnfFormula n) (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount)
+    (hSl : 8 * muSum1 V (.core l) + 25 * mu l ≤ 16 * V.length * mu l)
+    (hSr : 8 * muSum1 V (.core r) + 25 * mu r ≤ 16 * V.length * mu r)
+    (bonus pen : Fin n → Nat)
+    (hpt : ∀ i ∈ V, theta1 i (.core (if op then l.and r else l.or r)) + bonus i ≤
+      mu8 i (.core l) + mu8 i (.core r) + pen i)
+    (hbal : (V.map pen).sum ≤ (V.map bonus).sum) :
+    8 * muSum1 V (.core (if op then l.and r else l.or r)) +
+      25 * mu (if op then l.and r else l.or r) +
+      16 * kLe1 V (.core (if op then l.and r else l.or r)) ≤
+      16 * V.length * mu (if op then l.and r else l.or r) := by
+  have hadd := muExt_core_add_of_two_le hl2 hr2
+  have hmuF : mu (if op then l.and r else l.or r) = mu l + mu r := by cases op <;> exact hadd.2
+  have hsum := List.sum_le_sum hpt
+  rw [List.sum_map_add, sum_theta_eq, List.sum_map_add, List.sum_map_add, sum_mu8_eq,
+    sum_mu8_eq] at hsum
+  rw [hmuF, Nat.mul_add (16 * V.length), Nat.mul_add 25]
+  omega
 
 private theorem binTheta_le_side {n : Nat} (op keepRight : Bool) (i : Fin n) (val : Bool)
     (l r : NnfFormula n) :
@@ -152,18 +203,13 @@ private theorem two_ge2_omega_side {n : Nat} (V : List (Fin n)) (op keepRight : 
   have hadd := muExt_core_add_of_two_le hl2 hr2
   refine ⟨?_, by cases op <;> exact hadd.2⟩
   have hpt : ∀ i ∈ V,
-      8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-           muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-            isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) ≤
-      8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-      8 * (muExt (cleanRestrict1 i false (.core r)) + muExt (cleanRestrict1 i true (.core r))) +
+      theta1 i (.core (if op then l.and r else l.or r)) ≤
+      mu8 i (.core l) + mu8 i (.core r) +
       16 * (isLe1 (cleanRestrict1 i false (.core (if keepRight then r else l))) +
             isLe1 (cleanRestrict1 i true (.core (if keepRight then r else l)))) := fun i _ => by
     have h0 := binTheta_le_side op keepRight i false l r
     have h1 := binTheta_le_side op keepRight i true l r
-    dsimp only at h0 h1
-    omega
+    dsimp only [theta1, mu8] at h0 h1 ⊢; omega
   have hsum := List.sum_le_sum hpt
   rw [sum_theta_eq, List.sum_map_add, List.sum_map_add, sum_mu8_eq, sum_mu8_eq,
     List.sum_map_mul_left] at hsum
@@ -178,19 +224,13 @@ private theorem exists_third_not_occurs {n : Nat} (V : List (Fin n)) (B T : NnfF
     ∃ x ∈ V, ∃ β : Bool, occurs x B = false ∧ isLe1 (cleanRestrict1 x β (.core T)) = 1 := by
   obtain ⟨-, -, -, a, b, -, -, -, hoccB, -, -, -, -⟩ := hbad
   obtain ⟨c1, c2, c3, _, _, _, hc1V, hc2V, hc3V, ⟨β1, hb1⟩, ⟨β2, hb2⟩, ⟨β3, hb3⟩⟩ := h3_vars
-  have not_in_ab : ∀ u, u ≠ a → u ≠ b → occurs u B = false := fun u hua hub => by
-    cases ho : occurs u B with
-    | false => rfl
-    | true =>
-      exfalso
-      rcases (hoccB u).mp ho with rfl | rfl <;> contradiction
   by_cases h1 : c1 ≠ a ∧ c1 ≠ b
-  · exact ⟨c1, hc1V, β1, not_in_ab c1 h1.1 h1.2, hb1⟩
+  · exact ⟨c1, hc1V, β1, occurs_eq_false_of_two hoccB h1.1 h1.2, hb1⟩
   · by_cases h2 : c2 ≠ a ∧ c2 ≠ b
-    · exact ⟨c2, hc2V, β2, not_in_ab c2 h2.1 h2.2, hb2⟩
+    · exact ⟨c2, hc2V, β2, occurs_eq_false_of_two hoccB h2.1 h2.2, hb2⟩
     · have h3 : c3 ≠ a ∧ c3 ≠ b := by
         constructor <;> intro h <;> subst h <;> simp_all [Ne.symm]
-      exact ⟨c3, hc3V, β3, not_in_ab c3 h3.1 h3.2, hb3⟩
+      exact ⟨c3, hc3V, β3, occurs_eq_false_of_two hoccB h3.1 h3.2, hb3⟩
 
 private theorem bad2Var_threeLeaf_omega {n : Nat} (V : List (Fin n)) (hnd : V.Nodup)
     (op badOnLeft : Bool) (l r : NnfFormula n) (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount)
@@ -222,55 +262,33 @@ private theorem bad2Var_threeLeaf_omega {n : Nat} (V : List (Fin n)) (hnd : V.No
       muSum1 V (.core B) + muSum1 V (.core T) := by
     cases badOnLeft <;> simp [B, T, Nat.add_comm]
   have hpt : ∀ i ∈ V,
-      8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-           muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-            isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      (if i = x then 16 else 0) ≤
-      8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-      8 * (muExt (cleanRestrict1 i false (.core r)) + muExt (cleanRestrict1 i true (.core r))) +
+      theta1 i (.core (if op then l.and r else l.or r)) + (if i = x then 16 else 0) ≤
+      mu8 i (.core l) + mu8 i (.core r) +
       16 * (isLe1 (cleanRestrict1 i false (.core T)) +
             isLe1 (cleanRestrict1 i true (.core T))) := fun i _ => by
     by_cases hix : i = x
     · subst hix
       rw [ite_eq_left rfl]
       have hle0 : isLe1 (cleanRestrict1 i β (.core B)) = 0 := by
-        rw [cleanRestrict1_of_not_occurs i β B hcB hxnot]
-        exact isLe1_of_two_le hB2
+        rw [cleanRestrict1_of_not_occurs i β B hcB hxnot]; exact isLe1_of_two_le hB2
       have h0 := binTheta_base op i β l r
-      have h1 : 8 * muExt (cleanRestrict1 i (!β) (.core (if op then l.and r else l.or r))) +
-          16 * isLe1 (cleanRestrict1 i (!β) (.core (if op then l.and r else l.or r))) ≤
-          8 * (muExt (cleanRestrict1 i (!β) (.core l)) + muExt (cleanRestrict1 i (!β) (.core r))) +
-          16 * isLe1 (cleanRestrict1 i (!β) (.core T)) := binTheta_le_side op badOnLeft i (!β) l r
-      dsimp only at h0
+      have h1 := binTheta_le_side op badOnLeft i (!β) l r
+      dsimp only at h0 h1
       have h0' : 8 * muExt (cleanRestrict1 i β (.core (if op then l.and r else l.or r))) +
           16 * isLe1 (cleanRestrict1 i β (.core (if op then l.and r else l.or r))) + 16 ≤
           8 * (muExt (cleanRestrict1 i β (.core l)) + muExt (cleanRestrict1 i β (.core r))) +
           16 * isLe1 (cleanRestrict1 i β (.core T)) := by
-        cases badOnLeft
-        · simp only [B, T, Bool.false_eq_true, ↓reduceIte] at hle0 hTx ⊢
-          rw [hle0, hTx, ite_eq_left (Or.inl rfl)] at h0
-          omega
-        · simp only [B, T, ↓reduceIte] at hle0 hTx ⊢
-          rw [hle0, hTx, ite_eq_left (Or.inr rfl)] at h0
-          omega
-      cases β <;> simp only [Bool.not_false, Bool.not_true] at h1 <;> omega
+        cases badOnLeft <;> simp only [B, T, Bool.false_eq_true, ↓reduceIte] at hle0 hTx ⊢
+        · rw [hle0, hTx, ite_eq_left (Or.inl rfl)] at h0; omega
+        · rw [hle0, hTx, ite_eq_left (Or.inr rfl)] at h0; omega
+      cases β <;> simp only [Bool.not_false, Bool.not_true, theta1, mu8, T] at h0' h1 ⊢ <;> omega
     · rw [ite_eq_right hix, Nat.add_zero]
-      have h0 : 8 * muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-          16 * isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) ≤
-          8 * (muExt (cleanRestrict1 i false (.core l)) +
-            muExt (cleanRestrict1 i false (.core r))) +
-          16 * isLe1 (cleanRestrict1 i false (.core T)) := binTheta_le_side op badOnLeft i false l r
-      have h1 : 8 * muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r))) +
-          16 * isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r))) ≤
-          8 * (muExt (cleanRestrict1 i true (.core l)) + muExt (cleanRestrict1 i true (.core r))) +
-          16 * isLe1 (cleanRestrict1 i true (.core T)) := binTheta_le_side op badOnLeft i true l r
-      omega
+      have h0 := binTheta_le_side op badOnLeft i false l r
+      have h1 := binTheta_le_side op badOnLeft i true l r
+      dsimp only [theta1, mu8, T] at h0 h1 ⊢; omega
   have hsum := List.sum_le_sum hpt
-  have hsingle : (V.map fun i => if i = x then 16 else 0).sum = 16 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hxV]
-  rw [List.sum_map_add, sum_theta_eq, hsingle, List.sum_map_add, List.sum_map_add,
-    sum_mu8_eq, sum_mu8_eq, List.sum_map_mul_left] at hsum
+  rw [List.sum_map_add, sum_theta_eq, sum_ite_eq_of_mem hnd hxV 16, List.sum_map_add,
+    List.sum_map_add, sum_mu8_eq, sum_mu8_eq, List.sum_map_mul_left] at hsum
   change 8 * muSum1 V (.core _) + 16 * kLe1 V (.core _) + 16 ≤
     8 * muSum1 V (.core l) + 8 * muSum1 V (.core r) + 16 * kLe1 V (.core T) at hsum
   rw [hmuF, hmu_eq, Nat.mul_add (16 * V.length), Nat.mul_add 25]
@@ -285,29 +303,12 @@ private theorem bad2Var_disjoint_omega {n : Nat} (V : List (Fin n)) (op : Bool)
     8 * muSum1 V (.core (if op then l.and r else l.or r)) +
       25 * mu (if op then l.and r else l.or r) +
       16 * kLe1 V (.core (if op then l.and r else l.or r)) ≤
-      16 * V.length * mu (if op then l.and r else l.or r) := by
-  have hadd := muExt_core_add_of_two_le hl2 hr2
-  have hmuF : mu (if op then l.and r else l.or r) = mu l + mu r := by cases op <;> exact hadd.2
-  have hpt : ∀ i ∈ V,
-      8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-           muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-            isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) ≤
-      8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-      8 * (muExt (cleanRestrict1 i false (.core r)) +
-        muExt (cleanRestrict1 i true (.core r))) := fun i hi => by
-    have hstep : ∀ val : Bool,
-        8 * muExt (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) +
-          16 * isLe1 (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) ≤
-        8 * (muExt (cleanRestrict1 i val (.core l)) + muExt (cleanRestrict1 i val (.core r))) :=
-      fun val => binTheta_zero_of_isLe1_zero op i val l r <| (hdisj i hi).imp
-        (fun hnl => by rw [cleanRestrict1_of_not_occurs i val l hcl hnl]; exact isLe1_of_two_le hl2)
-        (fun hnr => by rw [cleanRestrict1_of_not_occurs i val r hcr hnr]; exact isLe1_of_two_le hr2)
-    have h0 := hstep false; have h1 := hstep true; omega
-  have hsum := List.sum_le_sum hpt
-  rw [sum_theta_eq, List.sum_map_add, sum_mu8_eq, sum_mu8_eq] at hsum
-  rw [hmuF, Nat.mul_add (16 * V.length), Nat.mul_add 25]
-  omega
+      16 * V.length * mu (if op then l.and r else l.or r) :=
+  bin_omega_of_pointwise V op l r hl2 hr2 hSl hSr (fun _ => 0) (fun _ => 0)
+    (fun i hi => by
+      simpa only [Nat.add_zero] using theta1_le_mu8_of_not_occurs op i l r hl2 hr2
+        ((hdisj i hi).imp (And.intro hcl) (And.intro hcr)))
+    le_rfl
 
 private theorem share1_unique_var_pt {n : Nat} (op litOnLeft : Bool) (l r : NnfFormula n)
     (x i : Fin n) (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount)
@@ -316,63 +317,35 @@ private theorem share1_unique_var_pt {n : Nat} (op litOnLeft : Bool) (l r : NnfF
     (hnot_i : occurs i (if litOnLeft then r else l) = false)
     (hw : ∃ val lit, cleanRestrict1 i val (.core (if litOnLeft then l else r)) = .core lit ∧
       leafVar? lit = some x) :
-    8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-         muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-    16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-          isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) + 56 ≤
-    8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-    8 * (muExt (cleanRestrict1 i false (.core r)) + muExt (cleanRestrict1 i true (.core r))) := by
+    theta1 i (.core (if op then l.and r else l.or r)) + 56 ≤
+      mu8 i (.core l) + mu8 i (.core r) := by
   obtain ⟨val, lit, hlit, hvlit⟩ := hw
-  have hleaf : isLeaf lit = true := by
-    rw [isLeaf_iff_leafVar?, hvlit]
-    rfl
-  cases litOnLeft
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hocc_x hnot_i hlit
-    have hll_eq : ∀ b, cleanRestrict1 i b (.core l) = .core l :=
-      fun b => cleanRestrict1_of_not_occurs i b l hcl hnot_i
-    have hθ : 8 * muExt (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) +
-        16 * isLe1 (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) + 56 ≤
-        8 * (muExt (cleanRestrict1 i val (.core l)) +
-          muExt (cleanRestrict1 i val (.core r))) := by
-      rw [cleanRestrict1_bin, hll_eq val, hlit]
-      cases op
-      · have h := fixOr_theta_litR_occurs l lit x hl2 hvlit hocc_x
-        dsimp only at h
-        rw [isLe1_of_two_le hl2, isLe1_of_leaf hleaf] at h
-        simp only [muExt, Bool.false_eq_true, ↓reduceIte] at h ⊢
-        omega
-      · have h := fixAnd_theta_litR_occurs l lit x hl2 hvlit hocc_x
-        dsimp only at h
-        rw [isLe1_of_two_le hl2, isLe1_of_leaf hleaf] at h
-        simp only [muExt, ↓reduceIte] at h ⊢
-        omega
-    have hoth := binTheta_zero_of_isLe1_zero op i (!val) l r <| Or.inl <| by
-      rw [hll_eq (!val)]
-      exact isLe1_of_two_le hl2
-    cases val <;> simp only [Bool.not_false, Bool.not_true] at hoth <;> omega
-  · simp only [↓reduceIte] at hocc_x hnot_i hlit
-    have hrl_eq : ∀ b, cleanRestrict1 i b (.core r) = .core r :=
-      fun b => cleanRestrict1_of_not_occurs i b r hcr hnot_i
-    have hθ : 8 * muExt (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) +
-        16 * isLe1 (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) + 56 ≤
-        8 * (muExt (cleanRestrict1 i val (.core l)) +
-          muExt (cleanRestrict1 i val (.core r))) := by
-      rw [cleanRestrict1_bin, hlit, hrl_eq val]
-      cases op
-      · have h := fixOr_theta_litL_occurs lit r x hvlit hr2 hocc_x
-        dsimp only at h
-        rw [isLe1_of_leaf hleaf, isLe1_of_two_le hr2] at h
-        simp only [muExt, Bool.false_eq_true, ↓reduceIte] at h ⊢
-        omega
-      · have h := fixAnd_theta_litL_occurs lit r x hvlit hr2 hocc_x
-        dsimp only at h
-        rw [isLe1_of_leaf hleaf, isLe1_of_two_le hr2] at h
-        simp only [muExt, ↓reduceIte] at h ⊢
-        omega
-    have hoth := binTheta_zero_of_isLe1_zero op i (!val) l r <| Or.inr <| by
-      rw [hrl_eq (!val)]
-      exact isLe1_of_two_le hr2
-    cases val <;> simp only [Bool.not_false, Bool.not_true] at hoth <;> omega
+  have hleaf : isLeaf lit = true := by rw [isLeaf_iff_leafVar?, hvlit]; rfl
+  let sib := if litOnLeft then r else l
+  have hsib_eq : ∀ b, cleanRestrict1 i b (.core sib) = .core sib := fun b =>
+    cleanRestrict1_of_not_occurs i b sib (by cases litOnLeft <;> assumption) hnot_i
+  have hcore : 8 * muExt (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) +
+      16 * isLe1 (cleanRestrict1 i val (.core (if op then l.and r else l.or r))) + 72 ≤
+      8 * (muExt (cleanRestrict1 i val (.core l)) + muExt (cleanRestrict1 i val (.core r))) +
+        16 * isLe1 (cleanRestrict1 i val (.core l)) +
+        16 * isLe1 (cleanRestrict1 i val (.core r)) := by
+    rw [cleanRestrict1_bin]
+    cases litOnLeft <;> simp only [sib, Bool.false_eq_true, ↓reduceIte] at hlit hsib_eq hocc_x ⊢ <;>
+      rw [hlit, hsib_eq val] <;> cases op
+    · exact fixOr_theta_litR_occurs l lit x hl2 hvlit hocc_x
+    · exact fixAnd_theta_litR_occurs l lit x hl2 hvlit hocc_x
+    · exact fixOr_theta_litL_occurs lit r x hvlit hr2 hocc_x
+    · exact fixAnd_theta_litL_occurs lit r x hvlit hr2 hocc_x
+  have hle_sum : isLe1 (cleanRestrict1 i val (.core l)) +
+      isLe1 (cleanRestrict1 i val (.core r)) = 1 := by
+    cases litOnLeft <;> simp only [sib, Bool.false_eq_true, ↓reduceIte] at hlit hsib_eq
+    · rw [hsib_eq val, hlit, isLe1_of_two_le hl2, isLe1_of_leaf hleaf]
+    · rw [hlit, hsib_eq val, isLe1_of_leaf hleaf, isLe1_of_two_le hr2]
+  have hoth := binTheta_zero_of_isLe1_zero op i (!val) l r <| by
+    cases litOnLeft <;> simp only [sib, Bool.false_eq_true, ↓reduceIte] at hsib_eq
+    · exact Or.inl (by rw [hsib_eq (!val)]; exact isLe1_of_two_le hl2)
+    · exact Or.inr (by rw [hsib_eq (!val)]; exact isLe1_of_two_le hr2)
+  cases val <;> simp only [Bool.not_false, Bool.not_true, theta1, mu8] at hoth ⊢ <;> omega
 
 private theorem bad2Var_share1_aux {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (op : Bool)
     (l r : NnfFormula n) (x y z : Fin n)
@@ -388,123 +361,61 @@ private theorem bad2Var_share1_aux {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) 
       25 * mu (if op then l.and r else l.or r) +
       16 * kLe1 V (.core (if op then l.and r else l.or r)) ≤
       16 * V.length * mu (if op then l.and r else l.or r) := by
-  have hadd := muExt_core_add_of_two_le hl2 hr2
-  have hmuF : mu (if op then l.and r else l.or r) = mu l + mu r := by cases op <;> exact hadd.2
-  have hoxr : occurs x r = true := (hoccr x).mpr (Or.inl rfl)
-  have hoxl : occurs x l = true := (hoccl x).mpr (Or.inl rfl)
-  have hoyr : occurs y r = false := by
-    cases ho : occurs y r with
-    | false => rfl
-    | true =>
-      exfalso
-      rcases (hoccr y).mp ho with e | e
-      · exact hxy e.symm
-      · exact hyz e
-  have hozl : occurs z l = false := by
-    cases ho : occurs z l with
-    | false => rfl
-    | true =>
-      exfalso
-      rcases (hoccl z).mp ho with e | e
-      · exact hxz e.symm
-      · exact hyz e.symm
-  have hpt : ∀ i ∈ V,
-      8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-           muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-            isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      (if i = y then 56 else 0) + (if i = z then 56 else 0) ≤
-      8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-      8 * (muExt (cleanRestrict1 i false (.core r)) + muExt (cleanRestrict1 i true (.core r))) +
-      (if i = x then 32 else 0) := fun i _ => by
-    by_cases hiy : i = y
+  refine bin_omega_of_pointwise V op l r hl2 hr2 hSl hSr
+    (fun i => (if i = y then 56 else 0) + (if i = z then 56 else 0))
+    (fun i => if i = x then 32 else 0) (fun i _ => ?_) ?_
+  · by_cases hiy : i = y
     · subst hiy
       rw [ite_eq_left rfl, ite_eq_right hyz, ite_eq_right hxy.symm, Nat.add_zero, Nat.add_zero]
-      exact share1_unique_var_pt op true l r x i hl2 hr2 hcl hcr hoxr hoyr hwl
+      exact share1_unique_var_pt op true l r x i hl2 hr2 hcl hcr
+        ((hoccr x).mpr (Or.inl rfl)) (occurs_eq_false_of_two hoccr hxy.symm hyz) hwl
     · by_cases hiz : i = z
       · subst hiz
-        rw [ite_eq_right hiy, ite_eq_left rfl, ite_eq_right hxz.symm, Nat.add_zero, Nat.add_zero]
-        exact share1_unique_var_pt op false l r x i hl2 hr2 hcl hcr hoxl hozl hwr
+        rw [ite_eq_right hiy, ite_eq_left rfl, ite_eq_right hxz.symm, Nat.zero_add, Nat.add_zero]
+        exact share1_unique_var_pt op false l r x i hl2 hr2 hcl hcr
+          ((hoccl x).mpr (Or.inl rfl)) (occurs_eq_false_of_two hoccl hxz.symm hyz.symm) hwr
       · rw [ite_eq_right hiy, ite_eq_right hiz, Nat.add_zero]
         by_cases hix : i = x
         · subst hix
           rw [ite_eq_left rfl]
           have h0 := binTheta_base_both op i false l r
           have h1 := binTheta_base_both op i true l r
-          dsimp only at h0 h1
-          have hc0 : (if isLe1 (cleanRestrict1 i false (.core l)) = 1 ∧
-              isLe1 (cleanRestrict1 i false (.core r)) = 1 then 16 else 0) ≤ 16 := by
-            split <;> omega
-          have hc1 : (if isLe1 (cleanRestrict1 i true (.core l)) = 1 ∧
-              isLe1 (cleanRestrict1 i true (.core r)) = 1 then 16 else 0) ≤ 16 := by
-            split <;> omega
-          omega
+          cases op <;> simp only [Bool.false_eq_true, ↓reduceIte, theta1, mu8] at h0 h1 ⊢ <;>
+            split at h0 <;> split at h1 <;> omega
         · rw [ite_eq_right hix, Nat.add_zero]
-          have hnil : occurs i l = false := by
-            cases ho : occurs i l with
-            | false => rfl
-            | true =>
-              exfalso
-              rcases (hoccl i).mp ho with rfl | rfl <;> contradiction
-          have h0 := binTheta_zero_of_isLe1_zero op i false l r <| Or.inl <| by
-            rw [cleanRestrict1_of_not_occurs i false l hcl hnil]
-            exact isLe1_of_two_le hl2
-          have h1 := binTheta_zero_of_isLe1_zero op i true l r <| Or.inl <| by
-            rw [cleanRestrict1_of_not_occurs i true l hcl hnil]
-            exact isLe1_of_two_le hl2
-          omega
-  have hsum := List.sum_le_sum hpt
-  have sy : (V.map fun i => if i = y then 56 else 0).sum = 56 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hyV]
-  have sz : (V.map fun i => if i = z then 56 else 0).sum = 56 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hzV]
-  have sx : (V.map fun i => if i = x then 32 else 0).sum = 32 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hxV]
-  rw [List.sum_map_add, List.sum_map_add, sum_theta_eq, sy, sz,
-      List.sum_map_add, List.sum_map_add, sum_mu8_eq, sum_mu8_eq, sx] at hsum
-  rw [hmuF, Nat.mul_add (16 * V.length), Nat.mul_add 25]
-  omega
+          exact theta1_le_mu8_of_not_occurs op i l r hl2 hr2
+            (Or.inl ⟨hcl, occurs_eq_false_of_two hoccl hix hiy⟩)
+  · rw [List.sum_map_add, sum_ite_eq_of_mem hnd hxV 32, sum_ite_eq_of_mem hnd hyV 56,
+      sum_ite_eq_of_mem hnd hzV 56]
+    omega
 
 private theorem same2_match_pt {n : Nat} (op : Bool) (l r : NnfFormula n) (u w : Fin n)
     (h1l : ∀ val, isLe1 (cleanRestrict1 u val (.core l)) = 1)
     (h1r : ∀ val, isLe1 (cleanRestrict1 u val (.core r)) = 1)
     (hm : ∃ val ll lr, cleanRestrict1 u val (.core l) = .core ll ∧ leafVar? ll = some w ∧
       cleanRestrict1 u val (.core r) = .core lr ∧ leafVar? lr = some w) :
-    8 * (muExt (cleanRestrict1 u false (.core (if op then l.and r else l.or r))) +
-         muExt (cleanRestrict1 u true (.core (if op then l.and r else l.or r)))) +
-    16 * (isLe1 (cleanRestrict1 u false (.core (if op then l.and r else l.or r))) +
-          isLe1 (cleanRestrict1 u true (.core (if op then l.and r else l.or r)))) + 24 ≤
-    8 * (muExt (cleanRestrict1 u false (.core l)) + muExt (cleanRestrict1 u true (.core l))) +
-    8 * (muExt (cleanRestrict1 u false (.core r)) + muExt (cleanRestrict1 u true (.core r))) := by
+    theta1 u (.core (if op then l.and r else l.or r)) + 24 ≤
+      mu8 u (.core l) + mu8 u (.core r) := by
   obtain ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩ := hm
-  have hsame : 8 * muExt (cleanRestrict1 u val (.core (if op then l.and r else l.or r))) +
-      16 * isLe1 (cleanRestrict1 u val (.core (if op then l.and r else l.or r))) + 40 ≤
-      8 * (muExt (cleanRestrict1 u val (.core l)) + muExt (cleanRestrict1 u val (.core r))) := by
-    have h1 : isLeaf ll = true := by
-      rw [isLeaf_iff_leafVar?, hvll]
-      rfl
-    have h2 : isLeaf lr = true := by
-      rw [isLeaf_iff_leafVar?, hvlr]
-      rfl
+  have h1 : isLeaf ll = true := by rw [isLeaf_iff_leafVar?, hvll]; rfl
+  have h2 : isLeaf lr = true := by rw [isLeaf_iff_leafVar?, hvlr]; rfl
+  have hs : 8 * muExt (cleanRestrict1 u val (.core (if op then l.and r else l.or r))) +
+      16 * isLe1 (cleanRestrict1 u val (.core (if op then l.and r else l.or r))) + 72 ≤
+      8 * (muExt (.core ll) + muExt (.core lr)) +
+        16 * isLe1 (.core ll) + 16 * isLe1 (.core lr) := by
     rw [cleanRestrict1_bin, hll, hlr]
     cases op
-    · have hs := fixOr_theta_same_litVar ll lr w hvll hvlr
-      dsimp only at hs
-      rw [isLe1_of_leaf h1, isLe1_of_leaf h2] at hs
-      simp only [muExt, Bool.false_eq_true, ↓reduceIte] at hs ⊢
-      omega
-    · have hs := fixAnd_theta_same_litVar ll lr w hvll hvlr
-      dsimp only at hs
-      rw [isLe1_of_leaf h1, isLe1_of_leaf h2] at hs
-      simp only [muExt, ↓reduceIte] at hs ⊢
-      omega
+    · exact fixOr_theta_same_litVar ll lr w hvll hvlr
+    · exact fixAnd_theta_same_litVar ll lr w hvll hvlr
+  rw [isLe1_of_leaf h1, isLe1_of_leaf h2] at hs
   have hoth := binTheta_base_both op u (!val) l r
   dsimp only at hoth
   simp only [h1l (!val), h1r (!val), and_self, ↓reduceIte] at hoth
-  cases val <;> simp only [Bool.not_false, Bool.not_true] at hoth <;> omega
+  cases val <;> simp only [Bool.not_false, Bool.not_true, theta1, mu8] at hoth ⊢ <;>
+    rw [hll, hlr] <;> omega
 
-private theorem same2_match_bad2Var {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (op : Bool)
-    (l r : NnfFormula n) (a b : Fin n) (hab : a ≠ b) (haV : a ∈ V) (hbV : b ∈ V)
+private theorem same2_match_bad2Var {n : Nat} (V : List (Fin n)) (op : Bool)
+    (l r : NnfFormula n) (a b : Fin n)
     (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount) (hcl : IsClean l)
     (hSl : 8 * muSum1 V (.core l) + 25 * mu l ≤ 16 * V.length * mu l)
     (hSr : 8 * muSum1 V (.core r) + 25 * mu r ≤ 16 * V.length * mu r)
@@ -521,48 +432,17 @@ private theorem same2_match_bad2Var {n : Nat} (V : List (Fin n)) (hnd : V.Nodup)
       25 * mu (if op then l.and r else l.or r) +
       16 * kLe1 V (.core (if op then l.and r else l.or r)) ≤
       16 * V.length * mu (if op then l.and r else l.or r) := by
-  have hadd := muExt_core_add_of_two_le hl2 hr2
-  have hmuF : mu (if op then l.and r else l.or r) = mu l + mu r := by cases op <;> exact hadd.2
-  have hpt : ∀ i ∈ V,
-      8 * (muExt (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-           muExt (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      16 * (isLe1 (cleanRestrict1 i false (.core (if op then l.and r else l.or r))) +
-            isLe1 (cleanRestrict1 i true (.core (if op then l.and r else l.or r)))) +
-      (if i = a then 24 else 0) + (if i = b then 24 else 0) ≤
-      8 * (muExt (cleanRestrict1 i false (.core l)) + muExt (cleanRestrict1 i true (.core l))) +
-      8 * (muExt (cleanRestrict1 i false (.core r)) +
-        muExt (cleanRestrict1 i true (.core r))) := fun i _ => by
-    by_cases hia : i = a
-    · subst hia
-      rw [ite_eq_left rfl, ite_eq_right hab, Nat.add_zero]
-      exact same2_match_pt op l r i b hle1l_a hle1r_a hma
-    · by_cases hib : i = b
-      · subst hib
-        rw [ite_eq_right hia, ite_eq_left rfl, Nat.add_zero]
-        exact same2_match_pt op l r i a hle1l_b hle1r_b hmb
-      · rw [ite_eq_right hia, ite_eq_right hib, Nat.add_zero]
-        have hnil : occurs i l = false := by
-          cases ho : occurs i l with
-          | false => rfl
-          | true =>
-            exfalso
-            rcases (hoccl i).mp ho with rfl | rfl <;> contradiction
-        have h0 := binTheta_zero_of_isLe1_zero op i false l r <| Or.inl <| by
-          rw [cleanRestrict1_of_not_occurs i false l hcl hnil]
-          exact isLe1_of_two_le hl2
-        have h1 := binTheta_zero_of_isLe1_zero op i true l r <| Or.inl <| by
-          rw [cleanRestrict1_of_not_occurs i true l hcl hnil]
-          exact isLe1_of_two_le hl2
-        omega
-  have hsum := List.sum_le_sum hpt
-  have sa : (V.map fun i => if i = a then 24 else 0).sum = 24 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', haV]
-  have sb : (V.map fun i => if i = b then 24 else 0).sum = 24 := by
-    simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hbV]
-  rw [List.sum_map_add, List.sum_map_add, sum_theta_eq, sa, sb,
-      List.sum_map_add, sum_mu8_eq, sum_mu8_eq] at hsum
-  rw [hmuF, Nat.mul_add (16 * V.length), Nat.mul_add 25]
-  omega
+  refine bin_omega_of_pointwise V op l r hl2 hr2 hSl hSr (fun _ => 0) (fun _ => 0)
+    (fun i _ => ?_) le_rfl
+  rw [Nat.add_zero, Nat.add_zero]
+  by_cases hia : i = a
+  · subst hia
+    exact Nat.le_of_add_right_le (same2_match_pt op l r i b hle1l_a hle1r_a hma)
+  · by_cases hib : i = b
+    · subst hib
+      exact Nat.le_of_add_right_le (same2_match_pt op l r i a hle1l_b hle1r_b hmb)
+    · exact theta1_le_mu8_of_not_occurs op i l r hl2 hr2
+        (Or.inl ⟨hcl, occurs_eq_false_of_two hoccl hia hib⟩)
 
 private theorem twig_restrict_ordered {n : Nat} (t : NnfFormula n) (a b : Fin n) (hab : a ≠ b)
     (ht : t.leafCount = 2) (hocc : ∀ u, occurs u t = true ↔ u = a ∨ u = b) (hc : IsClean t) :
@@ -970,25 +850,19 @@ private theorem sum_two_var_theta {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (
       · simp only [hia, hib, ↓reduceIte, Nat.add_zero]
         exact hother i hi hia hib
   have hsum := congrArg List.sum (List.map_congr_left hpt)
-  have hite : ∀ (x : Fin n) (k : Nat), x ∈ V → (V.map fun i => if i = x then k else 0).sum = k :=
-    fun x k hx => by simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', hx]
   rw [List.sum_map_add (g := fun i => if i = b then c else 0),
     List.sum_map_add (g := fun i => if i = a then c else 0),
     List.sum_map_add (g := fun i => if i = b then sc b false + sc b true else 0),
     List.sum_map_add (g := fun i => if i = a then sc a false + sc a true else 0),
     List.map_const', List.sum_replicate, smul_eq_mul,
-    hite a c haV, hite b c hbV,
-    hite a (sc a false + sc a true) haV, hite b (sc b false + sc b true) hbV] at hsum
+    sum_ite_eq_of_mem hnd haV c, sum_ite_eq_of_mem hnd hbV c,
+    sum_ite_eq_of_mem hnd haV (sc a false + sc a true),
+    sum_ite_eq_of_mem hnd hbV (sc b false + sc b true)] at hsum
   have hLHS : (V.map fun i => sc i false + sc i true).sum =
       8 * muSum1 V (.core F) + 16 * kLe1 V (.core F) := by
-    have hpt' : ∀ i ∈ V, sc i false + sc i true =
-        8 * (muExt (cleanRestrict1 i false (.core F)) + muExt (cleanRestrict1 i true (.core F))) +
-        16 * (isLe1 (cleanRestrict1 i false (.core F)) + isLe1 (cleanRestrict1 i true (.core F))) :=
-      fun i _ => by
-        dsimp only [sc]
-        omega
-    rw [List.map_congr_left hpt', List.sum_map_add, List.sum_map_mul_left, List.sum_map_mul_left]
-    rfl
+    have hpt' : ∀ i ∈ V, sc i false + sc i true = theta1 i (.core F) := fun i _ => by
+      dsimp only [sc, theta1]; omega
+    rw [List.map_congr_left hpt', sum_theta_eq]
   rw [hLHS] at hsum
   exact hsum
 
@@ -1037,18 +911,8 @@ private theorem twig_mul_twig_same2_omega {n : Nat} (V : List (Fin n)) (hnd : V.
     hsla hslb hsra hsrb hLra hLrb hRra hRrb hnx hsc_a hsc_b
   have hother : ∀ i ∈ V, i ≠ a → i ≠ b → sc i false + sc i true = 512 := fun i _ hia hib => by
     have hne : occurs i F = false := by
-      have hnl : occurs i l = false := by
-        cases ho : occurs i l with
-        | false => rfl
-        | true =>
-          exfalso
-          rcases (hoccl i).mp ho with rfl | rfl <;> contradiction
-      have hnr : occurs i r = false := by
-        cases ho : occurs i r with
-        | false => rfl
-        | true =>
-          exfalso
-          rcases (hoccr i).mp ho with rfl | rfl <;> contradiction
+      have hnl := occurs_eq_false_of_two hoccl hia hib
+      have hnr := occurs_eq_false_of_two hoccr hia hib
       cases opF <;> simp [F, occurs, hnl, hnr]
     dsimp only [sc]
     rw [cleanRestrict1_of_not_occurs i false F hcleanF hne,
@@ -1101,44 +965,32 @@ private theorem bad2Var_same2_omega {n : Nat} (V : List (Fin n)) (hnd : V.Nodup)
     · exact ⟨hxa, hxb⟩
     · exact ⟨hxb, hxa⟩
     · exact absurd rfl hxy_ne
-  by_cases hxl : isXnor2Bool l = true
-  · obtain ⟨hla, hlb⟩ := hmatch_of_xnor l hcl hsuppL hxl hoccl
-    have hma : ∃ val ll lr, cleanRestrict1 a val (.core l) = .core ll ∧ leafVar? ll = some b ∧
-        cleanRestrict1 a val (.core r) = .core lr ∧ leafVar? lr = some b := by
-      obtain ⟨val, lr, hlr, hvlr⟩ := hwr_a
-      obtain ⟨ll, hll, hvll⟩ := hla val
-      exact ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩
-    have hmb : ∃ val ll lr, cleanRestrict1 b val (.core l) = .core ll ∧ leafVar? ll = some a ∧
-        cleanRestrict1 b val (.core r) = .core lr ∧ leafVar? lr = some a := by
-      obtain ⟨val, lr, hlr, hvlr⟩ := hwr_b
-      obtain ⟨ll, hll, hvll⟩ := hlb val
-      exact ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩
-    exact same2_match_bad2Var V hnd op l r a b hab haV hbV hl2 hr2 hcl hSl hSr hoccl
+  by_cases hx_or : isXnor2Bool l = true ∨ isXnor2Bool r = true
+  · have ⟨hma, hmb⟩ :
+        (∃ val ll lr, cleanRestrict1 a val (.core l) = .core ll ∧ leafVar? ll = some b ∧
+          cleanRestrict1 a val (.core r) = .core lr ∧ leafVar? lr = some b) ∧
+        (∃ val ll lr, cleanRestrict1 b val (.core l) = .core ll ∧ leafVar? ll = some a ∧
+          cleanRestrict1 b val (.core r) = .core lr ∧ leafVar? lr = some a) := by
+      have hjoin {u w : Fin n} {A B : NnfFormula n}
+          (hA : ∀ val, ∃ x, cleanRestrict1 u val (.core A) = .core x ∧ leafVar? x = some w)
+          (hB : ∃ val y, cleanRestrict1 u val (.core B) = .core y ∧ leafVar? y = some w) :
+          ∃ val x y, cleanRestrict1 u val (.core A) = .core x ∧ leafVar? x = some w ∧
+            cleanRestrict1 u val (.core B) = .core y ∧ leafVar? y = some w := by
+        obtain ⟨val, y, hy, hvy⟩ := hB
+        obtain ⟨x, hx, hvx⟩ := hA val
+        exact ⟨val, x, y, hx, hvx, hy, hvy⟩
+      rcases hx_or with hxl | hxr
+      · obtain ⟨hla, hlb⟩ := hmatch_of_xnor l hcl hsuppL hxl hoccl
+        exact ⟨hjoin hla hwr_a, hjoin hlb hwr_b⟩
+      · obtain ⟨hra, hrb⟩ := hmatch_of_xnor r hcr hsuppR hxr hoccr
+        exact ⟨(hjoin hra hwl_a).imp fun _ ⟨lr, ll, h1, h2, h3, h4⟩ => ⟨ll, lr, h3, h4, h1, h2⟩,
+          (hjoin hrb hwl_b).imp fun _ ⟨lr, ll, h1, h2, h3, h4⟩ => ⟨ll, lr, h3, h4, h1, h2⟩⟩
+    exact same2_match_bad2Var V op l r a b hl2 hr2 hcl hSl hSr hoccl
       hle1l_a hle1l_b hle1r_a hle1r_b hma hmb
-  · by_cases hxr : isXnor2Bool r = true
-    · obtain ⟨hra, hrb⟩ := hmatch_of_xnor r hcr hsuppR hxr hoccr
-      have hma : ∃ val ll lr, cleanRestrict1 a val (.core l) = .core ll ∧ leafVar? ll = some b ∧
-          cleanRestrict1 a val (.core r) = .core lr ∧ leafVar? lr = some b := by
-        obtain ⟨val, ll, hll, hvll⟩ := hwl_a
-        obtain ⟨lr, hlr, hvlr⟩ := hra val
-        exact ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩
-      have hmb : ∃ val ll lr, cleanRestrict1 b val (.core l) = .core ll ∧ leafVar? ll = some a ∧
-          cleanRestrict1 b val (.core r) = .core lr ∧ leafVar? lr = some a := by
-        obtain ⟨val, ll, hll, hvll⟩ := hwl_b
-        obtain ⟨lr, hlr, hvlr⟩ := hrb val
-        exact ⟨val, ll, lr, hll, hvll, hlr, hvlr⟩
-      exact same2_match_bad2Var V hnd op l r a b hab haV hbV hl2 hr2 hcl hSl hSr hoccl
-        hle1l_a hle1l_b hle1r_a hle1r_b hma hmb
-    · have hl_two : l.leafCount = 2 := by
-        rcases hl_t with h2 | hx
-        · exact h2
-        · exact absurd hx hxl
-      have hr_two : r.leafCount = 2 := by
-        rcases hr_t with h2 | hx
-        · exact h2
-        · exact absurd hx hxr
-      exact twig_mul_twig_same2_omega V hnd op l r a b hab haV hbV hl_two hr_two hcl hcr hcleanF
-        hoccl hoccr hnx
+  · have hl_two : l.leafCount = 2 := hl_t.resolve_right fun hx => hx_or (Or.inl hx)
+    have hr_two : r.leafCount = 2 := hr_t.resolve_right fun hx => hx_or (Or.inr hx)
+    exact twig_mul_twig_same2_omega V hnd op l r a b hab haV hbV hl_two hr_two hcl hcr hcleanF
+      hoccl hoccr hnx
 
 private theorem bad2Var_mul_bad2Var {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (op : Bool)
     (l r : NnfFormula n) (hl2 : 2 ≤ l.leafCount) (hr2 : 2 ≤ r.leafCount)
@@ -1183,19 +1035,10 @@ private theorem bad2Var_mul_bad2Var {n : Nat} (V : List (Fin n)) (hnd : V.Nodup)
         · apply bad2Var_disjoint_omega V op l r hl2 hr2 hcl hcr hSl hSr
           intro i _
           by_cases hia : i = a
-          · subst hia; right
-            cases ho : occurs i r with
-            | false => rfl
-            | true => exfalso; rcases (hoccr i).mp ho with rfl | rfl <;> contradiction
+          · exact Or.inr (occurs_eq_false_of_two hoccr (hia ▸ hac) (hia ▸ had))
           · by_cases hib : i = b
-            · subst hib; right
-              cases ho : occurs i r with
-              | false => rfl
-              | true => exfalso; rcases (hoccr i).mp ho with rfl | rfl <;> contradiction
-            · left
-              cases ho : occurs i l with
-              | false => rfl
-              | true => exfalso; rcases (hoccl i).mp ho with rfl | rfl <;> contradiction
+            · exact Or.inr (occurs_eq_false_of_two hoccr (hib ▸ hbc) (hib ▸ hbd))
+            · exact Or.inl (occurs_eq_false_of_two hoccl hia hib)
 
 private def PzInv {n : Nat} (V : List (Fin n)) (F : NnfFormula n) : Prop :=
   (8 * muSum1 V (.core F) + 25 * mu F ≤ 16 * V.length * mu F) ∧
@@ -1428,9 +1271,8 @@ theorem pz_one_step_all {n : Nat} (V : List (Fin n)) (hnd : V.Nodup) (E : ExtFor
         · subst hia; rw [ite_eq_left rfl, ha_zero, Nat.zero_add]
         · rw [ite_eq_right hia, hoth i hi hia]
       have hsum := congrArg List.sum (List.map_congr_left hpt)
-      have hsingle : (V.map fun i => if i = a then 14 else 0).sum = 14 := by
-        simp [← List.sum_toFinset _ hnd, Finset.sum_ite_eq', haV]
-      rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul, hsingle] at hsum
+      rw [List.sum_map_add, List.map_const', List.sum_replicate, smul_eq_mul,
+        sum_ite_eq_of_mem hnd haV 14] at hsum
       change muSum1 V (.core F) + 14 = V.length * 14 at hsum
       have hvlen : 1 ≤ V.length := List.length_pos_of_mem haV
       have hdist : 16 * V.length * 7 = V.length * 14 * 8 := by ac_rfl

@@ -516,8 +516,6 @@ theorem one_le_of_threshold_eq_kaneWilliamsB_of_unforced_mean_le {t : ℕ} (hℓ
         ((γ ^ 2 - δ) * 2 ^ n) + B / (Q + 1) := by
   classical
   set bad := badMessages r W Q γ
-  set CT : ℝ := (ℓ : ℝ) ^ k * 2 ^ k *
-    ((((2 ^ k + 1) * M) ^ Q * (2 ^ k + 1) ^ (Q + k + 1) : ℕ) : ℝ) / ((γ ^ 2 - δ) * 2 ^ n)
   set N : ℝ := 2 ^ (n + k * ℓ) with hN
   set S : ℝ := (Fintype.card (Fin k → Fin ℓ) : ℝ) with hS
   have hS0 : 0 < S := by
@@ -587,15 +585,14 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_size (hℓ : 0 < ℓ)
           ((γ ^ 2 - δ) * 2 ^ n) +
         4 * (1 / (ℓ : ℝ)) * c.size * Real.sqrt ((n + k * ℓ : ℕ) : ℝ) / (Q + 1)) := by
   classical
-  refine card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le hℓ hδ hγ hγδ hr
-    (fun y => c.eval interpretation y o)
-    (fun σ => circuitLiveWeights c o (kaneWilliamsLiveVar n k ℓ σ))
-    (fun σ => Nat.add_le_add_right (card_circuitLiveWeights_le_size c o _) 1)
-    (fun σ w => circuitUnforcedConstCount c o (blockLiveSet (kaneWilliamsBlockVar n k ℓ) σ) w)
+  exact card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le hℓ hδ hγ hγδ hr _ _
+    (fun _ => Nat.add_le_add_right (card_circuitLiveWeights_le_size c o _) 1) _
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_const c hd o
-      (kaneWilliamsLiveVar_injective n k ℓ σ)) ?_ Q
-  simpa [Fintype.card_fin] using sum_circuitUnforcedConstCount_blockLiveSet_le c o
-    (kaneWilliamsBlockVar n k ℓ) (kaneWilliamsBlockVar_joint_injective n k ℓ)
+      (kaneWilliamsLiveVar_injective n k ℓ σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedConstCount_blockLiveSet_le c o _
+          (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
 
 /-- **Average-case wire bound**: as `card_eval_eq_kaneWilliamsB_le_of_depth_le_two_size`, with
 `c.wireCount` in the counting term and the survivor term
@@ -610,15 +607,14 @@ theorem card_eval_eq_kaneWilliamsB_le_of_depth_le_two_wireCount (hℓ : 0 < ℓ)
           ((γ ^ 2 - δ) * 2 ^ n) +
         4 * (c.wireCount : ℝ) * (1 / (ℓ : ℝ)) * Real.sqrt (1 / (ℓ : ℝ)) / (Q + 1)) := by
   classical
-  refine card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le hℓ hδ hγ hγδ hr
-    (fun y => c.eval interpretation y o)
-    (fun σ => circuitLiveWeights c o (kaneWilliamsLiveVar n k ℓ σ))
-    (fun σ => Nat.add_le_add_right (card_circuitLiveWeights_le_wireCount c o _) 1)
-    (fun σ w => circuitUnforcedAtMostOneCount c o (blockLiveSet (kaneWilliamsBlockVar n k ℓ) σ) w)
+  exact card_eval_eq_kaneWilliamsB_le_of_unforced_mean_le hℓ hδ hγ hγδ hr _ _
+    (fun _ => Nat.add_le_add_right (card_circuitLiveWeights_le_wireCount c o _) 1) _
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate c hd o
-      (kaneWilliamsLiveVar_injective n k ℓ σ)) ?_ Q
-  simpa [Fintype.card_fin] using sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o
-    (kaneWilliamsBlockVar n k ℓ) (kaneWilliamsBlockVar_joint_injective n k ℓ)
+      (kaneWilliamsLiveVar_injective n k ℓ σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
+        sum_circuitUnforcedAtMostOneCount_blockLiveSet_le c o _
+          (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
 
 /-! ### Worst case: unweighted threshold votes of depth-two circuits -/
 
@@ -639,16 +635,15 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_size {t : ℕ} (hℓ : 0 < ℓ
           ((γ ^ 2 - δ) * 2 ^ n) +
         4 * (1 / (ℓ : ℝ)) * c.size * Real.sqrt ((n + k * ℓ : ℕ) : ℝ) / (Q + 1) := by
   classical
-  refine one_le_of_threshold_eq_kaneWilliamsB_of_unforced_mean_le hℓ hδ hγ hγ1 hγδ htγδ hr
-    (c.eval interpretation) hc
-    (fun σ => circuitBottomWeights c (kaneWilliamsLiveVar n k ℓ σ))
-    (fun σ => Nat.add_le_add_right
-      ((card_circuitBottomWeights_le c _).trans (card_circuitBottomGates_le_size c)) 1)
-    (fun σ w => circuitBottomUnforcedConstCount c (blockLiveSet (kaneWilliamsBlockVar n k ℓ) σ) w)
+  exact one_le_of_threshold_eq_kaneWilliamsB_of_unforced_mean_le hℓ hδ hγ hγ1 hγδ htγδ hr _ hc _
+    (fun _ => Nat.add_le_add_right
+      ((card_circuitBottomWeights_le c _).trans (card_circuitBottomGates_le_size c)) 1) _
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom_const c hd
-      (kaneWilliamsLiveVar_injective n k ℓ σ)) ?_ Q
-  simpa [Fintype.card_fin] using sum_circuitBottomUnforcedConstCount_blockLiveSet_le c
-    (kaneWilliamsBlockVar n k ℓ) (kaneWilliamsBlockVar_joint_injective n k ℓ)
+      (kaneWilliamsLiveVar_injective n k ℓ σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
+        sum_circuitBottomUnforcedConstCount_blockLiveSet_le c _
+          (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
 
 /-- **Worst-case wire bound**: as `one_le_of_threshold_eval_eq_kaneWilliamsB_size`, with
 `c.wireCount` in the counting term and the survivor term
@@ -664,17 +659,15 @@ theorem one_le_of_threshold_eval_eq_kaneWilliamsB_wireCount {t : ℕ} (hℓ : 0 
           ((γ ^ 2 - δ) * 2 ^ n) +
         4 * (c.wireCount : ℝ) * (1 / (ℓ : ℝ)) * Real.sqrt (1 / (ℓ : ℝ)) / (Q + 1) := by
   classical
-  refine one_le_of_threshold_eq_kaneWilliamsB_of_unforced_mean_le hℓ hδ hγ hγ1 hγδ htγδ hr
-    (c.eval interpretation) hc
-    (fun σ => circuitBottomWeights c (kaneWilliamsLiveVar n k ℓ σ))
-    (fun σ => Nat.add_le_add_right
-      ((card_circuitBottomWeights_le c _).trans (card_circuitBottomGates_le_wireCount c)) 1)
-    (fun σ w =>
-      circuitBottomUnforcedAtMostOneCount c (blockLiveSet (kaneWilliamsBlockVar n k ℓ) σ) w)
+  exact one_le_of_threshold_eq_kaneWilliamsB_of_unforced_mean_le hℓ hδ hγ hγ1 hγδ htγδ hr _ hc _
+    (fun _ => Nat.add_le_add_right
+      ((card_circuitBottomWeights_le c _).trans (card_circuitBottomGates_le_wireCount c)) 1) _
     (fun σ => isDepthTwoOverWeights_eval_embedUpdate_circuitBottom c hd
-      (kaneWilliamsLiveVar_injective n k ℓ σ)) ?_ Q
-  simpa [Fintype.card_fin] using sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le c
-    (kaneWilliamsBlockVar n k ℓ) (kaneWilliamsBlockVar_joint_injective n k ℓ)
+      (kaneWilliamsLiveVar_injective n k ℓ σ))
+    (by
+      simpa only [Fintype.card_fin, univ_image_kaneWilliamsLiveVar_eq_blockLiveSet] using
+        sum_circuitBottomUnforcedAtMostOneCount_blockLiveSet_le c _
+          (kaneWilliamsBlockVar_joint_injective n k ℓ)) Q
 
 end Core
 
