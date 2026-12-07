@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.StaticLocalPRG
+public import CslibFrontier.Foundations.BooleanAnalysis.CorrelationImmunity
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Parity
@@ -22,7 +23,6 @@ public import Mathlib.Logic.Function.DependsOn
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-import CslibFrontier.Foundations.BooleanAnalysis.Subcube
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
@@ -49,7 +49,8 @@ even-`t = 2k` static cell-probe lower bound for `(k - 1)`-Fourier-resilient `w =
 decoders. It reuses `Cslib.CellProbe` from `CslibFrontier.Computability.CellProbe.StaticLocalPRG`
 and the shared Boolean analysis / bit-string APIs in
 `CslibFrontier.Foundations.Data.BitString.{Sign,Parity,Support}` and
-`CslibFrontier.Foundations.BooleanAnalysis.{Fourier,Mobius,LowDegree,LowDegreeGranularity,Subcube}`:
+`CslibFrontier.Foundations.BooleanAnalysis.{CorrelationImmunity,Fourier,Mobius,LowDegree}` and
+`CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity`:
 
 1. **Semantic `t`-local maps (`SemanticLocalMap`):**
    * Packages a semantic Boolean map `toFun : BitString n → BitString m` together with an explicit
@@ -70,16 +71,16 @@ and the shared Boolean analysis / bit-string APIs in
 2. **Fourier resilience (`IsFourierResilient`), local granularity, and Siegenthaler's Theorem:**
    * `IsFourierResilient f r` requires `BitString.fourierCoeff (signVal ∘ f) A = 0` for all
      `A.card ≤ r` (named distinctly from `Cslib.BitString.IsResilient` in
-     `CslibFrontier.Probability.Resilience`).
+     `CslibFrontier.Probability.Resilience`), and `isFourierResilient_iff` identifies it with
+     `BitString.IsCorrelationImmune r f ∧ 𝔼 x, signVal (f x) = 0`.
    * `abs_fourierCoeff_ge_of_dependsOn` derives `|f̂(A)| ≥ 1 / 2 ^ t` for nonzero Fourier
      coefficients of `t`-local Boolean functions via
      `BitString.exists_fourierCoeff_signVal_eq_intCast_div_two_pow_of_mem_lowDegree`.
-   * `subcube_sum_signVal_eq_zero_of_isFourierResilient` derives codimension-`≤ r` subcube balance
-     via Plancherel (`BitString.expect_mul_eq_sum_fourierCoeff_mul`) and
-     `BitString.fourierCoeff_ite_forall_mem_eq`.
-   * **Siegenthaler's Theorem** (`siegenthaler_anf_degree_le`, after [Siegenthaler1984]): any
-     `r`-Fourier-resilient (`r < t`) `t`-local Boolean function lies in
-     `BitString.lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1))`.
+   * **Siegenthaler's Theorem for `t`-local functions** (`siegenthaler_anf_degree_le`, after
+     [Siegenthaler1984]): any `r`-Fourier-resilient (`r < t`) `t`-local Boolean function lies in
+     `BitString.lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1))`, derived by restricting `f` to its
+     dependency set `S` and applying `BitString.IsCorrelationImmune.totalDegree_le_card_sub` and
+     `BitString.IsCorrelationImmune.totalDegree_le_card_sub_sub_one`.
 3. **Unconditional Local PRG linear-distinguisher barrier at stretch `O_t(n ^ ⌊t / 2⌋)`:**
    * `localPRG_linear_distinguisher_barrier` ([MosselShpilkaTrevisan2006],
      [KortenPitassiImpagliazzo2025]): for every `t ≥ 2` and every `G : SemanticLocalMap n m t` with
@@ -234,113 +235,73 @@ theorem abs_fourierCoeff_ge_of_dependsOn {n t : ℕ} {f : BitString n → Bool} 
       ≤ (1 : ℝ) / (2 ^ (t - 1) : ℝ) := one_div_le_one_div_of_le (by positivity) hpow
     _ ≤ |(z : ℝ)| / (2 ^ (t - 1) : ℝ) := div_le_div_of_nonneg_right hz_abs (by positivity)
 
-/-- Subcube balance of `r`-Fourier-resilient functions: restricting any `≤ r` variables of an
-`r`-Fourier-resilient function leaves a balanced function (zero sign sum), proved via Plancherel
-and `BitString.fourierCoeff_ite_forall_mem_eq`. -/
-theorem subcube_sum_signVal_eq_zero_of_isFourierResilient {n r : ℕ} {f : BitString n → Bool}
-    (hres : IsFourierResilient f r) (U : Finset (Fin n)) (hUr : U.card ≤ r) (a : BitString n) :
-    ∑ x ∈ Finset.univ.filter (fun x : BitString n => ∀ i ∈ U, x i = a i), signVal (f x) = 0 := by
-  classical
-  have hexp : 𝔼 x : BitString n,
-      signVal (f x) * (if ∀ i ∈ U, x i = a i then (1 : ℝ) else 0) = 0 := by
-    rw [expect_mul_eq_sum_fourierCoeff_mul]
-    refine Finset.sum_eq_zero fun S _ => ?_
-    rw [fourierCoeff_ite_forall_mem_eq]
-    split_ifs with hSU
-    · have hSr : S.card ≤ r := (Finset.card_le_card hSU).trans hUr
-      rw [hres S hSr, zero_mul]
-    · rw [mul_zero]
-  rw [Fintype.expect_eq_sum_div_card] at hexp
-  have hcard_pos : ((Fintype.card (BitString n) : ℕ) : ℝ) ≠ 0 := by positivity
-  have hsum0 : ∑ x : BitString n,
-      signVal (f x) * (if ∀ i ∈ U, x i = a i then (1 : ℝ) else 0) = 0 :=
-    (div_eq_zero_iff.mp hexp).resolve_right hcard_pos
-  simpa only [mul_ite, mul_one, mul_zero, ← Finset.sum_filter] using hsum0
+/-- `IsFourierResilient f r` is equivalent to `r`th-order correlation immunity
+(`BitString.IsCorrelationImmune r f`) together with unbiasedness (`𝔼 x, signVal (f x) = 0`). -/
+theorem isFourierResilient_iff {n : ℕ} {f : BitString n → Bool} {r : ℕ} :
+    IsFourierResilient f r ↔ IsCorrelationImmune r f ∧ 𝔼 x, signVal (f x) = 0 := by
+  constructor
+  · intro h
+    exact ⟨fun A _ hAr => h A hAr, by simpa [fourierCoeff_empty] using h ∅ (Nat.zero_le r)⟩
+  · rintro ⟨hCI, hbal⟩ A hAr
+    rcases A.eq_empty_or_nonempty with rfl | hAne
+    · simpa [fourierCoeff_empty] using hbal
+    · exact hCI A hAne hAr
 
-/-- Factoring the sign sum over the subcube `x|_{S \ M} = 0` by projecting onto `M` and `Sᶜ`. -/
-private theorem sum_subcube_signVal_factor {n : ℕ} {f : BitString n → Bool}
-    {S M : Finset (Fin n)} (hdep : DependsOn f (S : Set (Fin n))) (hMS : M ⊆ S) :
-    ∑ x ∈ Finset.univ.filter (fun x : BitString n => ∀ i ∈ S \ M, x i = false), signVal (f x) =
-      ((2 ^ (n - S.card) : ℕ) : ℝ) *
-        ∑ A ∈ M.powerset, signVal (f fun i => decide (i ∈ A)) := by
+/-- Restricting a function depending only on `S` to `S → Bool` preserves Fourier coefficients
+on subsets of `S`. -/
+private theorem fourierCoeff_restrict_eq {n : ℕ} {f : BitString n → Bool} {S : Finset (Fin n)}
+    (hdep : DependsOn f (S : Set (Fin n))) (A : Finset S) :
+    BitString.fourierCoeff
+        (fun y : S → Bool => signVal (f fun i => if hi : i ∈ S then y ⟨i, hi⟩ else false)) A =
+      BitString.fourierCoeff (fun x => signVal (f x))
+        (A.map ⟨Subtype.val, Subtype.val_injective⟩) := by
   classical
-  let subcube := Finset.univ.filter fun x : BitString n => ∀ i ∈ S \ M, x i = false
-  let pairSet : Finset (Finset (Fin n) × ((i : (Sᶜ : Finset (Fin n))) → Bool)) :=
-    M.powerset ×ˢ Finset.univ
-  have hbij : ∑ x ∈ subcube, signVal (f x) =
-      ∑ p ∈ pairSet, signVal (f fun i => decide (i ∈ p.1)) := by
-    refine Finset.sum_bij (fun x _ => (M.filter fun i => x i = true, fun i => x i.val))
-      ?_ ?_ ?_ ?_
-    · intro x _
-      exact Finset.mem_product.mpr
-        ⟨Finset.mem_powerset.mpr (Finset.filter_subset _ M), Finset.mem_univ _⟩
-    · intro x₁ hx₁ x₂ hx₂ heq
-      have h1 : M.filter (fun i => x₁ i = true) = M.filter (fun i => x₂ i = true) :=
-        congrArg Prod.fst heq
-      have h2 : (fun i : (Sᶜ : Finset (Fin n)) => x₁ i.val) =
-          (fun i : (Sᶜ : Finset (Fin n)) => x₂ i.val) := congrArg Prod.snd heq
-      funext i
-      by_cases hiS : i ∈ S
-      · by_cases hiM : i ∈ M
-        · have hm1 : x₁ i = true ↔ x₂ i = true := by
-            have hmem := congrArg (fun s => i ∈ s) h1
-            simpa [Finset.mem_filter, hiM] using hmem
-          cases hx1 : x₁ i <;> cases hx2 : x₂ i <;> simp_all
-        · have hiU : i ∈ S \ M := Finset.mem_sdiff.mpr ⟨hiS, hiM⟩
-          rw [(Finset.mem_filter.mp hx₁).2 i hiU, (Finset.mem_filter.mp hx₂).2 i hiU]
-      · exact congrFun h2 ⟨i, Finset.mem_compl.mpr hiS⟩
-    · intro p hp
-      rcases p with ⟨A, p2⟩
-      have hAM : A ⊆ M := Finset.mem_powerset.mp (Finset.mem_product.mp hp).1
-      let x : BitString n := fun i =>
-        if hi : i ∈ S then decide (i ∈ A) else p2 ⟨i, Finset.mem_compl.mpr hi⟩
-      refine ⟨x, ?_, ?_⟩
-      · rw [Finset.mem_filter]
-        refine ⟨Finset.mem_univ _, fun i hiU => ?_⟩
-        obtain ⟨hiS, hiM⟩ := Finset.mem_sdiff.mp hiU
-        have hiA : i ∉ A := fun h => hiM (hAM h)
-        simp [x, hiS, hiA]
-      · apply Prod.ext
-        · ext i
-          simp only [Finset.mem_filter, x]
-          constructor
-          · rintro ⟨hiM, hxi⟩
-            have hiS : i ∈ S := hMS hiM
-            simp only [hiS, ↓reduceDIte, decide_eq_true_eq] at hxi
-            exact hxi
-          · intro hiA
-            have hiM : i ∈ M := hAM hiA
-            have hiS : i ∈ S := hMS hiM
-            exact ⟨hiM, by simp [hiS, hiA]⟩
-        · funext i
-          have hiS : i.val ∉ S := Finset.mem_compl.mp i.property
-          simp [x, hiS]
-    · intro x hx
-      congr 1
-      refine hdep fun i hiS => ?_
-      by_cases hiM : i ∈ M
-      · cases hxi : x i <;> simp [hiM, hxi]
-      · have hiU : i ∈ S \ M := Finset.mem_sdiff.mpr ⟨hiS, hiM⟩
-        rw [(Finset.mem_filter.mp hx).2 i hiU]
-        simp [hiM]
-  rw [hbij, Finset.sum_product]
-  have hcard_c : (Finset.univ : Finset ((i : (Sᶜ : Finset (Fin n))) → Bool)).card =
-      2 ^ (n - S.card) := by
-    simp [Fintype.card_pi]
-  calc ∑ A ∈ M.powerset, ∑ _p2 : (i : (Sᶜ : Finset (Fin n))) → Bool,
-        signVal (f fun i => decide (i ∈ A))
-      = ∑ A ∈ M.powerset, ((2 ^ (n - S.card) : ℕ) : ℝ) *
-          signVal (f fun i => decide (i ∈ A)) := by
-        refine Finset.sum_congr rfl fun A _ => ?_
-        rw [Finset.sum_const, hcard_c, nsmul_eq_mul]
-    _ = ((2 ^ (n - S.card) : ℕ) : ℝ) *
-          ∑ A ∈ M.powerset, signVal (f fun i => decide (i ∈ A)) := by
-        rw [← Finset.mul_sum]
+  let e : BitString n ≃ ((i : S) → Bool) × ((i : {j : Fin n // j ∉ S}) → Bool) :=
+    Equiv.piEquivPiSubtypeProd (fun i : Fin n => i ∈ S) (fun _ => Bool)
+  rw [BitString.fourierCoeff, BitString.fourierCoeff,
+    Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card,
+    Fintype.sum_equiv e
+      (fun x => signVal (f x) * chi ℝ (A.map ⟨Subtype.val, Subtype.val_injective⟩) x)
+      (fun p => signVal (f fun i => if hi : i ∈ S then p.1 ⟨i, hi⟩ else false) * chi ℝ A p.1)
+      (fun x => by
+        have hf : f x = f (fun i => if hi : i ∈ S then (e x).1 ⟨i, hi⟩ else false) :=
+          hdep fun i hi => by
+            have hi' : i ∈ S := Finset.mem_coe.mp hi
+            simp [e, hi']
+        have hchi : chi ℝ (A.map ⟨Subtype.val, Subtype.val_injective⟩) x = chi ℝ A (e x).1 := by
+          simp [chi, e]
+        rw [hf, hchi]),
+    Fintype.sum_prod_type]
+  have hcard : Fintype.card (BitString n) =
+      Fintype.card (S → Bool) * Fintype.card ({j : Fin n // j ∉ S} → Bool) := by
+    rw [← Fintype.card_prod]
+    exact Fintype.card_congr e
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum, hcard,
+    Nat.cast_mul]
+  have hpos : (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ) ≠ 0 := by positivity
+  rw [mul_comm (Fintype.card ({j : Fin n // j ∉ S} → Bool) : ℝ),
+    mul_div_mul_right _ _ hpos]
 
-/-- **Siegenthaler's Degree-Resilience Theorem** (after [Siegenthaler1984]):
-if `f : BitString n → Bool` depends on at most `t` variables (`DependsOn f S`, `S.card ≤ t`) and
-is `r`-Fourier-resilient (`r < t`), then `x ↦ bitVal (ZMod 2) (f x)` has `𝔽₂`-degree at most
-`max 1 (t - r - 1)` (i.e. lies in `BitString.lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1))`).
+/-- Lifting a degree-`≤ d` function on `S → Bool` back to `BitString n` by coordinate projection
+preserves `lowDegree`. -/
+private theorem mem_lowDegree_comp_restrict {R : Type*} [CommRing R] {n d : ℕ} {S : Finset (Fin n)}
+    {g : (S → Bool) → R} (hg : g ∈ lowDegree R S d) :
+    (fun x : BitString n => g fun i => x i.val) ∈ lowDegree R (Fin n) d := by
+  let L : ((S → Bool) → R) →ₗ[R] (BitString n → R) :=
+    LinearMap.funLeft R R fun (x : BitString n) (i : S) => x i.val
+  refine (Submodule.span_le.2 ?_ : lowDegree R S d ≤ (lowDegree R (Fin n) d).comap L) hg
+  rintro _ ⟨U, hU, rfl⟩
+  have hmon : L (monomial R U) = monomial R (U.map ⟨Subtype.val, Subtype.val_injective⟩) := by
+    funext x
+    simp [L, monomial]
+  rw [SetLike.mem_coe, Submodule.mem_comap, hmon]
+  exact monomial_mem_lowDegree (by simpa using hU)
+
+/-- **Siegenthaler's Degree-Resilience Theorem for `t`-local functions** (after
+[Siegenthaler1984], via `BitString.IsCorrelationImmune.totalDegree_le_card_sub` and
+`BitString.IsCorrelationImmune.totalDegree_le_card_sub_sub_one`): if `f : BitString n → Bool`
+depends on at most `t` variables (`DependsOn f S`, `S.card ≤ t`) and is `r`-Fourier-resilient
+(`r < t`), then `x ↦ bitVal (ZMod 2) (f x)` has `𝔽₂`-degree at most `max 1 (t - r - 1)`.
 In particular:
 * for even `t = 2 * k` (`k ≥ 1`) and `r = k - 1`, `deg_{𝔽₂}(f) ≤ k`;
 * for odd `t = 2 * k + 1` (`k ≥ 1`) and `r = k`, `deg_{𝔽₂}(f) ≤ k`. -/
@@ -349,63 +310,31 @@ theorem siegenthaler_anf_degree_le {n t r : ℕ} {f : BitString n → Bool} {S :
     (hrt : r < t) :
     (fun x => bitVal (ZMod 2) (f x)) ∈ lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1)) := by
   classical
-  rw [mem_lowDegree_iff_subsetMobius_eq_zero]
-  intro M hM
-  by_cases hMS : M ⊆ S
-  · have hUr : (S \ M).card ≤ r := by
-      rw [Finset.card_sdiff_of_subset hMS]
-      have hle : t - r - 1 < M.card := lt_of_le_of_lt (le_max_right _ _) hM
-      omega
-    have hM2 : 2 ≤ M.card := by
-      have h1 : 1 < M.card := lt_of_le_of_lt (le_max_left _ _) hM
-      omega
-    have hsub0 := subcube_sum_signVal_eq_zero_of_isFourierResilient hres (S \ M) hUr
-      (fun _ => false)
-    rw [sum_subcube_signVal_factor hdep hMS] at hsub0
-    have hpos : ((2 ^ (n - S.card) : ℕ) : ℝ) ≠ 0 := by positivity
-    have hsign0 : ∑ A ∈ M.powerset, signVal (f fun i => decide (i ∈ A)) = 0 :=
-      (mul_eq_zero.mp hsub0).resolve_left hpos
-    set ones := (M.powerset.filter fun A => f (fun i => decide (i ∈ A)) = true).card
-    have hcount : (2 ^ M.card : ℝ) = 2 * (ones : ℝ) := by
-      have hrewrite : ∑ A ∈ M.powerset, signVal (f fun i => decide (i ∈ A)) =
-          (2 ^ M.card : ℝ) - 2 * (ones : ℝ) := by
-        simp only [signVal_eq_one_sub_two_mul_bitVal, Finset.sum_sub_distrib, Finset.sum_const,
-          Finset.card_powerset, nsmul_eq_mul, mul_one, ← Finset.mul_sum]
-        push_cast
-        congr 1
-        congr 1
-        rw [show ones = (M.powerset.filter fun A => f (fun i => decide (i ∈ A)) = true).card
-          from rfl, Finset.card_filter, Nat.cast_sum]
-        refine Finset.sum_congr rfl fun A _ => ?_
-        cases f (fun i => decide (i ∈ A)) <;> simp
-      linarith
-    have hones_even : Even ones := by
-      have hnat : 2 ^ M.card = 2 * ones := by exact_mod_cast hcount
-      obtain ⟨k, hk⟩ : ∃ k, M.card = k + 2 := ⟨M.card - 2, by omega⟩
-      rw [hk, pow_add] at hnat
-      refine ⟨2 ^ k, ?_⟩
-      have h4 : (2 : ℕ) ^ 2 = 4 := by decide
-      omega
-    have hzmod_sign : ∀ (k : ℕ) (z : ZMod 2), (-1 : ℤ) ^ k • z = z := by
-      intro k z
-      rw [zsmul_eq_mul]
-      have hm1 : ((-1 : ℤ) : ZMod 2) = 1 := by decide
-      simp [Int.cast_pow, hm1]
-    unfold subsetMobius
-    have hsum_ones : (∑ A ∈ M.powerset,
-        (-1 : ℤ) ^ (M.card - A.card) • bitVal (ZMod 2) (f fun i => decide (i ∈ A))) =
-        (ones : ZMod 2) := by
-      rw [show ones = (M.powerset.filter fun A => f (fun i => decide (i ∈ A)) = true).card
-        from rfl, Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun A _ => ?_
-      rw [hzmod_sign]
-      cases f (fun i => decide (i ∈ A)) <;> simp
-    rw [hsum_ones]
-    obtain ⟨m, hm⟩ := hones_even
-    rw [hm, Nat.cast_add]
-    have h2 : ∀ z : ZMod 2, z + z = 0 := by decide
-    exact h2 _
-  · exact subsetMobius_eq_zero_of_not_subset (fun _ _ h => congrArg (bitVal (ZMod 2)) (hdep h)) hMS
+  let fS : (S → Bool) → Bool := fun y => f fun i => if hi : i ∈ S then y ⟨i, hi⟩ else false
+  obtain ⟨hCI, hbal⟩ := isFourierResilient_iff.mp hres
+  have hCI_S : IsCorrelationImmune r fS := fun A hAne hAr => by
+    rw [fourierCoeff_restrict_eq hdep A]
+    exact hCI _ hAne.map (by simpa using hAr)
+  have hbal_S : 𝔼 y : S → Bool, signVal (fS y) = 0 := by
+    rw [← fourierCoeff_empty, fourierCoeff_restrict_eq hdep ∅, Finset.map_empty,
+      fourierCoeff_empty, hbal]
+  have hdeg_S : totalDegree (fun y : S → Bool => bitVal (ZMod 2) (fS y)) ≤ max 1 (t - r - 1) := by
+    by_cases hrS : r + 1 < Fintype.card S
+    · have h1 := hCI_S.totalDegree_le_card_sub_sub_one (R := ZMod 2) hbal_S hrS
+      have hcard : Fintype.card S ≤ t := by simpa using hSt
+      exact h1.trans (le_trans (by omega) (le_max_right _ _))
+    · have h1 := hCI_S.totalDegree_le_card_sub (R := ZMod 2)
+      exact h1.trans (le_trans (by omega) (le_max_left _ _))
+  have hlow_S : (fun y : S → Bool => bitVal (ZMod 2) (fS y)) ∈
+      lowDegree (ZMod 2) S (max 1 (t - r - 1)) :=
+    totalDegree_le_iff_mem_lowDegree.mp hdeg_S
+  have heq : (fun x : BitString n => bitVal (ZMod 2) (f x)) =
+      fun x : BitString n => bitVal (ZMod 2) (fS fun i => x i.val) :=
+    funext fun x => congrArg (bitVal (ZMod 2)) (hdep fun i hi => by
+      have hi' : i ∈ S := Finset.mem_coe.mp hi
+      simp [hi'])
+  rw [heq]
+  exact mem_lowDegree_comp_restrict hlow_S
 
 /-! ### Part 3: Local PRG linear-distinguisher barrier at stretch `O_t(n ^ ⌊t / 2⌋)` -/
 

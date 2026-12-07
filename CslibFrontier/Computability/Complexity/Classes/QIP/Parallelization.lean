@@ -1963,8 +1963,6 @@ theorem halveVerifier_soundness (V : QIPVerifier m VReg MReg) (hm : 4 ≤ m)
 
 end HalvingVerifier
 
-/-! ### Four-to-three specialization (`QIP(4) ⊆ QIP(3)`) -/
-
 /-! ### Exact padding of `m ∈ {1, 2, 3}` verifiers to `3` messages -/
 
 section PadToThree
