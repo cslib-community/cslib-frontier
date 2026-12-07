@@ -31,10 +31,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
 
 private def compRemoveTailReadGM1Prog : (CompParams × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
   | ((cp, metaBase), b) => do
@@ -127,20 +123,6 @@ private def CompRemoveTailApplyPre (w : ℕ) :
       compDTAt metaBase U w N s.mem ((b_win + n') % maxTailItems N) < maxTailItems N ∧
       compTDAt metaBase U w N s.mem n' < maxTailItems N
 
-private theorem validStep_readCompTD {metaBase U V w N t : ℕ} {s : Memory.State}
-    (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) (ht : t < maxTailItems N) :
-    ValidStep w s (readCompTDGenProg ((mkCompParams U V w N, metaBase), t))
-      s (compTDAt metaBase U w N s.mem t) :=
-  ⟨⟨clientState_readCompTDGenProg _ s, clientResult_readCompTDGenProg ht s⟩,
-   validProg_readCompTDGen ⟨hmeta, by simpa only [cpMaxTail_mk] using ht⟩⟩
-
-private theorem validStep_denseOfCirc {U V w N b_win c : ℕ} {s : Memory.State}
-    (hc : 0 < maxTailItems N → c < maxTailItems N) :
-    ValidStep w s (denseOfCircGenProg (mkCompParams U V w N, (b_win, c)))
-      s (denseOfCirc (maxTailItems N) b_win c) :=
-  ⟨⟨clientState_denseOfCircGenProg _ s, clientResult_denseOfCircGenProg hc s⟩,
-   validProg_denseOfCircGen _ _⟩
-
 private theorem compRemoveTailLocate_stages {metaBase itemBase U V w N m_cap b : ℕ}
     {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
@@ -156,13 +138,13 @@ private theorem compRemoveTailLocate_stages {metaBase itemBase U V w N m_cap b :
     let t_del := gm (gmTailPtrIdx N b (gm (gmRIdx b) - 1))
     let d_del := denseOfCirc (maxTailItems N) b_win (td t_del)
     let d_last := denseOfCirc (maxTailItems N) b_win (td n')
-    ValidStep w s (compRemoveTailReadGM1Prog ((mkCompParams U V w N, metaBase), b))
+    StepSpec w 0 s (compRemoveTailReadGM1Prog ((mkCompParams U V w N, metaBase), b))
       s (gm 0, gm (gmRIdx b)) ∧
-    ValidStep w s (compRemoveTailReadGM2Prog (((mkCompParams U V w N, metaBase), b),
+    StepSpec w 0 s (compRemoveTailReadGM2Prog (((mkCompParams U V w N, metaBase), b),
       (gm 0, gm (gmRIdx b)))) s ((b_win, n'), t_del) ∧
-    ValidStep w s (compRemoveTailReadTDProg ((mkCompParams U V w N, metaBase), (t_del, n')))
+    StepSpec w 0 s (compRemoveTailReadTDProg ((mkCompParams U V w N, metaBase), (t_del, n')))
       s (td t_del, td n') ∧
-    ValidStep w s (compRemoveTailCalcDenseProg ((mkCompParams U V w N, b_win), (td t_del, td n')))
+    StepSpec w 0 s (compRemoveTailCalcDenseProg ((mkCompParams U V w N, b_win), (td t_del, td n')))
       s (d_del, d_last) ∧
     t_del < gm 1 ∧ n' < gm 1 ∧
     WindowInv (maxTailItems N) b_win (gm 1) td (compDTAt metaBase U w N s.mem) := by
@@ -184,17 +166,17 @@ private theorem compRemoveTailLocate_stages {metaBase itemBase U V w N m_cap b :
     simpa only [FixedCoupled, hb_pos.ne', ↓reduceIte] using hcpl.win_inv
   refine ⟨?_, ?_, ?_, ?_, ht_del_lt, hn'_lt, hwin0⟩
   · dsimp only [compRemoveTailReadGM1Prog]; rw [hr_eq]
-    exact (ValidStep.readCompGM henv.compMetaEnv h0_lt).bind <|
-      (ValidStep.readCompGM henv.compMetaEnv hr_idx_lt).bind (.pure _ _)
+    exact (stepSpec_readCompGM henv.compMetaEnv h0_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv hr_idx_lt).bind (.pure _ _)
   · dsimp only [compRemoveTailReadGM2Prog, cpGmTailPtrBase_mk, cpTailCap_mk, cpSlabSize_mk]
-    exact (ValidStep.readCompGM henv.compMetaEnv hptr_del_lt).bind <|
-      (ValidStep.readCompGM henv.compMetaEnv h1_lt).bind (.pure _ _)
+    exact (stepSpec_readCompGM henv.compMetaEnv hptr_del_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv h1_lt).bind (.pure _ _)
   · dsimp only [compRemoveTailReadTDProg]
-    exact (validStep_readCompTD henv.compMetaEnv ht_del_max).bind <|
-      (validStep_readCompTD henv.compMetaEnv hn'_max).bind (.pure _ _)
+    exact (stepSpec_readCompTD henv.compMetaEnv ht_del_max).bind <|
+      (stepSpec_readCompTD henv.compMetaEnv hn'_max).bind (.pure _ _)
   · dsimp only [compRemoveTailCalcDenseProg]
-    exact (validStep_denseOfCirc fun _ => hwin0.td_lt _ ht_del_lt).bind <|
-      (validStep_denseOfCirc fun _ => hwin0.td_lt _ hn'_lt).bind (.pure _ _)
+    exact (stepSpec_denseOfCirc fun _ => hwin0.td_lt _ ht_del_lt).bind <|
+      (stepSpec_denseOfCirc fun _ => hwin0.td_lt _ hn'_lt).bind (.pure _ _)
 
 private theorem compRemoveTailLocate_spec {metaBase itemBase U V w N m_cap b : ℕ}
     {s_fix s : Memory.State}
@@ -220,7 +202,7 @@ private theorem compRemoveTailLocate_spec {metaBase itemBase U V w N m_cap b : �
   intro gm td b_win n' t_del d_del d_last
   obtain ⟨hg1, hg2, htd, hdc, _, _, _⟩ :=
     compRemoveTailLocate_stages henv hb_pos hcpl hslot hb hr_pos
-  have hloc : ValidStep w s
+  have hloc : StepSpec w 0 s
       (compRemoveTailLocateProg ((mkCompParams U V w N, metaBase), b))
       s ((b_win, n'), (d_del, d_last)) := by
     dsimp only [compRemoveTailLocateProg]

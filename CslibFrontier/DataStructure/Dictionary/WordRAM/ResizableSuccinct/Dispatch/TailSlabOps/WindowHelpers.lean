@@ -7,14 +7,16 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
 
 /-!
 # Internal `WindowCoupled` Bijection, Frame, Dense Item, and Slab-Loop Helpers
 
-Shared `CompOpFrame` constructors, single-pass program execution helpers (`ProgRun`, `ValidStep`),
-`TailBijection` / `SlabBijection` / `SlotStoreInv` congruence helpers, `WindowCoupled`
-circular-window write/copy/shrink lemmas (`windowCoupled_copyCompItem_step`),
+Shared `CompOpFrame` constructors, compacted-layout `ProgRun`/`StepSpec` step lemmas
+(`progRun_readCompQuot`, `progRun_readCompVal`, `stepSpec_readCompGM`, `stepSpec_readCompTD`,
+`stepSpec_denseOfCirc`), `TailBijection` / `SlabBijection` / `SlotStoreInv` congruence helpers,
+`WindowCoupled` circular-window write/copy/shrink lemmas (`windowCoupled_copyCompItem_step`),
 `writeCompItemGenProg`, generic `K`-step slab-loop simulation (`iterate_compSlabStep_spec`), and
 post-update `GlobalMeta` coupling (`windowCoupled_of_gm_update`, `fixedCoupled_of_gm_update`,
 `fixedCoupled_singleBucket_writeGM`) shared by `TailSlabOps` submodules.
@@ -33,68 +35,36 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
-
-/-- Single-pass state-and-result specification for a `Memory.Prog` run from `s`. -/
-structure ProgRun {α : Type} (s : Memory.State) (p : Memory.Prog α)
-    (s' : Memory.State) (r : α) : Prop where
-  /-- Final memory state after running `p` from `s`. -/
-  state_eq : (Memory.spec 0).clientState s p = s'
-  /-- Result returned by `p` from `s`. -/
-  result_eq : (Memory.spec 0).clientResult s p = r
-
-theorem ProgRun.pure {α : Type} (s : Memory.State) (r : α) :
-    ProgRun s (Pure.pure r) s r :=
-  ⟨rfl, rfl⟩
-
-theorem ProgRun.bind {α β : Type} {s s₁ s₂ : Memory.State} {p : Memory.Prog α}
-    {k : α → Memory.Prog β} {a : α} {b : β}
-    (hp : ProgRun s p s₁ a) (hk : ProgRun s₁ (k a) s₂ b) :
-    ProgRun s (p >>= k) s₂ b :=
-  ⟨by rw [StateTransitionSpec.clientState_bind, hp.state_eq, hp.result_eq, hk.state_eq],
-   by rw [StateTransitionSpec.clientResult_bind, hp.state_eq, hp.result_eq, hk.result_eq]⟩
-
-theorem ProgRun.unit (s : Memory.State) (p : Memory.Prog Unit) :
-    ProgRun s p ((Memory.spec 0).clientState s p) () :=
-  ⟨rfl, Subsingleton.elim _ _⟩
-
-theorem ProgRun.readCompQuot {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
+theorem progRun_readCompQuot {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
     ProgRun s (readCompQuotGenProg ((mkCompParams U V w N, itemBase), d))
       s (compQuotAt itemBase U V w N m s.mem d) :=
   ⟨clientState_readCompQuotGenProg _ s, clientResult_readCompQuotGenProg hd s⟩
 
-theorem ProgRun.readCompVal {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
+theorem progRun_readCompVal {itemBase U V w N m d : ℕ} (hd : d < m) (s : Memory.State) :
     ProgRun s (readCompValGenProg ((mkCompParams U V w N, itemBase), d))
       s (compValAt itemBase U V w N m s.mem d) :=
   ⟨clientState_readCompValGenProg _ s, clientResult_readCompValGenProg hd s⟩
 
-/-- Single-pass state, result, and `ValidProg` specification for a `Memory.Prog` at width `w`. -/
-structure ValidStep {α : Type} (w : ℕ) (s : Memory.State) (p : Memory.Prog α)
-    (s' : Memory.State) (r : α) : Prop extends ProgRun s p s' r where
-  /-- Memory-history admissibility of `p` from `s` at word size `w`. -/
-  valid : ValidProg w 0 s p
-
-theorem ValidStep.pure {α : Type} {w : ℕ} (s : Memory.State) (r : α) :
-    ValidStep w s (Pure.pure r) s r :=
-  ⟨ProgRun.pure s r, validProg_pure r⟩
-
-theorem ValidStep.bind {α β : Type} {w : ℕ} {s s₁ s₂ : Memory.State} {p : Memory.Prog α}
-    {k : α → Memory.Prog β} {a : α} {b : β}
-    (hp : ValidStep w s p s₁ a) (hk : ValidStep w s₁ (k a) s₂ b) :
-    ValidStep w s (p >>= k) s₂ b :=
-  ⟨hp.toProgRun.bind hk.toProgRun,
-   validProg_bind hp.valid (by rw [hp.state_eq, hp.result_eq]; exact hk.valid)⟩
-
-theorem ValidStep.readCompGM {metaBase U V w N idx : ℕ} {s : Memory.State}
+theorem stepSpec_readCompGM {metaBase U V w N idx : ℕ} {s : Memory.State}
     (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) (hidx : idx < globalMetaLen N) :
-    ValidStep w s (readCompGMGenProg ((mkCompParams U V w N, metaBase), idx))
+    StepSpec w 0 s (readCompGMGenProg ((mkCompParams U V w N, metaBase), idx))
       s (compGmAt metaBase U w N s.mem idx) :=
-  ⟨⟨clientState_readCompGMGenProg _ s, clientResult_readCompGMGenProg hidx s⟩,
+  ⟨clientState_readCompGMGenProg _ s, clientResult_readCompGMGenProg hidx s,
    validProg_readCompGMGen ⟨hmeta, by simpa only [cpN_mk] using hidx⟩⟩
+
+theorem stepSpec_readCompTD {metaBase U V w N t : ℕ} {s : Memory.State}
+    (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) (ht : t < maxTailItems N) :
+    StepSpec w 0 s (readCompTDGenProg ((mkCompParams U V w N, metaBase), t))
+      s (compTDAt metaBase U w N s.mem t) :=
+  ⟨clientState_readCompTDGenProg _ s, clientResult_readCompTDGenProg ht s,
+   validProg_readCompTDGen ⟨hmeta, by simpa only [cpMaxTail_mk] using ht⟩⟩
+
+theorem stepSpec_denseOfCirc {U V w N b_win c : ℕ} {s : Memory.State}
+    (hc : 0 < maxTailItems N → c < maxTailItems N) :
+    StepSpec w 0 s (denseOfCircGenProg (mkCompParams U V w N, (b_win, c)))
+      s (denseOfCirc (maxTailItems N) b_win c) :=
+  ⟨clientState_denseOfCircGenProg _ s, clientResult_denseOfCircGenProg hc s,
+   validProg_denseOfCircGen _ _⟩
 
 theorem CompOpFrame.of_gmFrame {metaBase itemBase U V w N m_items m_cap : ℕ}
     {s s' : Memory.State} (h : CompGmFrame metaBase itemBase U V w N m_items s s') :
@@ -357,40 +327,6 @@ private theorem windowCoupled_write_at {metaBase itemBase U V w N b_win n_win d 
   · simp only [s', hquot, hdt_s, hq_fix, Function.update_apply, haddr d' hd', hcpl.quot_eq d' hd']
   · simp only [s', hval, hdt_s, hv_fix, Function.update_apply, haddr d' hd', hcpl.val_eq d' hd']
 
-/-- Copying dense slot `src → dst` in `s` preserves `WindowCoupled` against copying `g_src → g_dst`
-in `(quotAt, valAt)` of `s_fix`. -/
-theorem windowCoupled_copyCompItem {metaBase itemBase U V w N b_win n_win src dst
-    g_src g_dst : ℕ} {s_fix s_fix' s : Memory.State}
-    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
-    (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
-    (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix s)
-    (hsrc : src < b_win + n_win) (hdst : dst < b_win + n_win)
-    (hg_src : physByBase N b_win (compDTAt metaBase U w N s.mem) src = g_src)
-    (hg_dst : physByBase N b_win (compDTAt metaBase U w N s.mem) dst = g_dst)
-    (hgm_fix : gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-    (hlm_fix : lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-    (hq_fix : quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      Function.update (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g_dst
-        (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src))
-    (hv_fix : valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix'.mem =
-      Function.update (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) g_dst
-        (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src)) :
-    WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix'
-      ((Memory.spec 0).clientState s
-        (copyCompItemGenProg ((mkCompParams U V w N, itemBase), (src, dst)))) := by
-  rw [clientState_copyCompItemGenProg hsrc]
-  have hq_eq : compQuotAt itemBase U V w N (b_win + n_win) s.mem src =
-      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
-    (hcpl.quot_eq src hsrc).trans (congrArg _ hg_src)
-  have hv_eq : compValAt itemBase U V w N (b_win + n_win) s.mem src =
-      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
-    (hcpl.val_eq src hsrc).trans (congrArg _ hg_src)
-  exact windowCoupled_write_at hw hitem hb_pos hbn hM hcpl hdst hg_dst
-    (hq_eq.trans_lt (quotAt_lt _ _ _ _ _ _ _)) (hv_eq.trans_lt (valAt_lt _ _ _ _ _ _ _ _))
-    hgm_fix hlm_fix (hq_eq.symm ▸ hq_fix) (hv_eq.symm ▸ hv_fix)
-
 /-- Lockstep dense item copy `src → dst` in `s` against `(writeQuotProg, writeValProg)` copying
 `g_src → g_dst` in `s_fix`, bundling `CompOpFrame`, `WindowCoupled`, fixed-side field updates, and
 compacted `TailToDense`/`DenseToTail` preservation. -/
@@ -430,10 +366,18 @@ theorem windowCoupled_copyCompItem_step {metaBase itemBase U V w N m_cap b_win n
   obtain ⟨hg_f, hl_f, hq_f, hv_f⟩ := writeQuotValProg_effect hwg hg_dst_lt
     (quotAt_lt _ _ _ _ _ _ _) (valAt_lt _ _ _ _ _ _ _ _) s_fix
   obtain ⟨_, _, _, htd_eq, hdt_eq⟩ := copyCompItem_meta_frame hw hitem src dst s
-  exact ⟨compOpFrame_copyCompItem hw (lt_of_lt_of_le hsrc hm_cap) (lt_of_lt_of_le hdst hm_cap) s,
-    windowCoupled_copyCompItem hw hitem hb_pos hbn hM hcpl hsrc hdst hg_src hg_dst
-      hg_f hl_f hq_f hv_f,
-    hg_f, hl_f, hq_f, hv_f, htd_eq, hdt_eq⟩
+  have hq_eq : compQuotAt itemBase U V w N (b_win + n_win) s.mem src =
+      quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
+    (hcpl.quot_eq src hsrc).trans (congrArg _ hg_src)
+  have hv_eq : compValAt itemBase U V w N (b_win + n_win) s.mem src =
+      valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem g_src :=
+    (hcpl.val_eq src hsrc).trans (congrArg _ hg_src)
+  refine ⟨compOpFrame_copyCompItem hw (lt_of_lt_of_le hsrc hm_cap) (lt_of_lt_of_le hdst hm_cap) s,
+    ?_, hg_f, hl_f, hq_f, hv_f, htd_eq, hdt_eq⟩
+  rw [clientState_copyCompItemGenProg hsrc]
+  exact windowCoupled_write_at hw hitem hb_pos hbn hM hcpl hdst hg_dst
+    (hq_eq.trans_lt (quotAt_lt _ _ _ _ _ _ _)) (hv_eq.trans_lt (valAt_lt _ _ _ _ _ _ _ _))
+    hg_f hl_f (hq_eq.symm ▸ hq_f) (hv_eq.symm ▸ hv_f)
 
 /-- Copying `(b_win + n') → d_last` followed by `winShrinkRight` transitions `WindowCoupled`
 from `(b_win, n' + 1, b_win + n' + 1)` to `(b_win, n', b_win + n')` against the same `s_fix`. -/

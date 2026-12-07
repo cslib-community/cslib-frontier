@@ -105,10 +105,10 @@ theorem compDemoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
     have hv_at {g} (hg : g < m) (hgb : g < g_last + 1) :
         compValAt itemBase U V w N m s.mem g = vA g := by
       rw [hcpl0.val_eq g hg, physByBase_slab _ hgb]
-    exact (hq_at hg_del_m hg_del_lt_b ▸ ProgRun.readCompQuot hg_del_m s).bind <|
-      (hv_at hg_del_m hg_del_lt_b ▸ ProgRun.readCompVal hg_del_m s).bind <|
-      (hq_at hg_last_m (Nat.lt_succ_self _) ▸ ProgRun.readCompQuot hg_last_m s).bind <|
-      (hv_at hg_last_m (Nat.lt_succ_self _) ▸ ProgRun.readCompVal hg_last_m s).bind <| .pure _ _
+    exact (hq_at hg_del_m hg_del_lt_b ▸ progRun_readCompQuot hg_del_m s).bind <|
+      (hv_at hg_del_m hg_del_lt_b ▸ progRun_readCompVal hg_del_m s).bind <|
+      (hq_at hg_last_m (Nat.lt_succ_self _) ▸ progRun_readCompQuot hg_last_m s).bind <|
+      (hv_at hg_last_m (Nat.lt_succ_self _) ▸ progRun_readCompVal hg_last_m s).bind <| .pure _ _
   set s₁ := (Memory.spec 0).clientState s
     (winGrowLeftGenProg ((mkCompParams U V w N, metaBase), (g_last, gm 1)))
   obtain ⟨hf_w1, htd_w1, hdt_w1, hlm_w1, hgm_w1, hq_w1, hv_w1, hout_w1⟩ :=

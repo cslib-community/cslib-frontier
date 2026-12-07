@@ -119,8 +119,8 @@ theorem compPromoteStep_effect {metaBase itemBase U V w N m_cap b k : ℕ}
       (compPromoteMoveItemsProg (((mkCompParams U V w N, itemBase), b_win),
         (d_u, (d_top, d_last)))) s₃ (qA g_u, vA g_u) := by
     dsimp only [compPromoteMoveItemsProg]
-    exact (hqu_eq ▸ ProgRun.readCompQuot hp_u.2.1 s).bind <|
-      (hvu_eq ▸ ProgRun.readCompVal hp_u.2.1 s).bind <|
+    exact (hqu_eq ▸ progRun_readCompQuot hp_u.2.1 s).bind <|
+      (hvu_eq ▸ progRun_readCompVal hp_u.2.1 s).bind <|
       (ProgRun.unit s _).bind <| (ProgRun.unit s₁ _).bind <| (ProgRun.unit s₂ _).bind (.pure _ _)
   have hstep_run : ProgRun s (compPromoteStepGenProg d) s₇ (k + 1) := by
     dsimp only [d, compPromoteStepGenProg, compPromoteFinishStepProg]

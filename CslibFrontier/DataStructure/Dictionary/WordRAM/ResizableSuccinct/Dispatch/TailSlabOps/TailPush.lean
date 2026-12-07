@@ -31,10 +31,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
 
 private def compPushBackReadWinProg : CompParams × ℕ → Memory.Prog (ℕ × ℕ)
   | (cp, metaBase) => do
@@ -89,13 +85,13 @@ def compPushBackTailWriteGenProg :
 
 private theorem compPushBackReadWin_step {metaBase U V w N : ℕ} {s : Memory.State}
     (hmeta : CompMetaEnv w (mkCompParams U V w N) metaBase s) :
-    ValidStep w s (compPushBackReadWinProg (mkCompParams U V w N, metaBase))
+    StepSpec w 0 s (compPushBackReadWinProg (mkCompParams U V w N, metaBase))
       s (compGmAt metaBase U w N s.mem 0 * slabSize N, compGmAt metaBase U w N s.mem 1) := by
   have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
   have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
   dsimp only [compPushBackReadWinProg, cpSlabSize_mk]
-  exact (ValidStep.readCompGM hmeta h0_lt).bind <|
-    (ValidStep.readCompGM hmeta h1_lt).bind (.pure _ _)
+  exact (stepSpec_readCompGM hmeta h0_lt).bind <|
+    (stepSpec_readCompGM hmeta h1_lt).bind (.pure _ _)
 
 private theorem compPushBackGrowGM_step {metaBase itemBase U V w N m_cap m_items b b_win n_win : ℕ}
     {s : Memory.State}
@@ -110,7 +106,7 @@ private theorem compPushBackGrowGM_step {metaBase itemBase U V w N m_cap m_items
       (winGrowRightGenProg ((mkCompParams U V w N, metaBase), (b_win, n_win)))
     let s₂ := (Memory.spec 0).clientState s₁
       (compAppendTailGMGenProg ((mkCompParams U V w N, metaBase), b))
-    ValidStep w s
+    StepSpec w 0 s
       (compPushBackGrowGMProg (((mkCompParams U V w N, metaBase), b), (b_win, n_win)))
       s₂ (b_win + n_win) ∧
     CompOpFrame metaBase itemBase U V w N m_cap s s₂ ∧
@@ -136,13 +132,13 @@ private theorem compPushBackGrowGM_step {metaBase itemBase U V w N m_cap m_items
       henv.pos_w henv.meta_le_item hb_pos hb s₁
       (tailBijection_of_gm_eq hgm_w1 htail) (by rw [hgm_w1]; exact hr_lt)
   rw [hgm_w1] at hres_app hgm_app
-  have hv1 : ValidStep w s
+  have hv1 : StepSpec w 0 s
       (winGrowRightGenProg ((mkCompParams U V w N, metaBase), (b_win, n_win))) s₁ () :=
-    ⟨ProgRun.unit s _, validProg_winGrowRightGen ⟨henv.compMetaEnv,
+    ⟨rfl, Subsingleton.elim _ _, validProg_winGrowRightGen ⟨henv.compMetaEnv,
       by simpa only [cpMaxTail_mk] using ht_cap, by simpa only [cpN_mk] using hbn_N⟩⟩
-  have hv2 : ValidStep w s₁
+  have hv2 : StepSpec w 0 s₁
       (compAppendTailGMGenProg ((mkCompParams U V w N, metaBase), b)) s₂ n_win :=
-    ⟨⟨rfl, hres_app.trans hn_win.symm⟩, validProg_compAppendTailGMGen
+    ⟨rfl, hres_app.trans hn_win.symm, validProg_compAppendTailGMGen
       ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
         by rw [hf_w1]; exact henv.meta_le_frontier, hb_pos, hb,
         tailBijection_of_gm_eq hgm_w1 htail, by rw [hgm_w1]; exact hr_lt⟩⟩
@@ -421,8 +417,8 @@ private theorem compPushBackTailWrite_stages {metaBase itemBase U V w N m_cap b 
     let s₂ := (Memory.spec 0).clientState s₁
       (compAppendTailGMGenProg ((mkCompParams U V w N, metaBase), b))
     b_win + n_win < N ∧ b_win + n_win < m_cap ∧
-    ValidStep w s (compPushBackReadWinProg (mkCompParams U V w N, metaBase)) s (b_win, n_win) ∧
-    ValidStep w s
+    StepSpec w 0 s (compPushBackReadWinProg (mkCompParams U V w N, metaBase)) s (b_win, n_win) ∧
+    StepSpec w 0 s
       (compPushBackGrowGMProg (((mkCompParams U V w N, metaBase), b), (b_win, n_win)))
       s₂ (b_win + n_win) ∧
     CompOpFrame metaBase itemBase U V w N m_cap s s₂ := by
