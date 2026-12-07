@@ -4825,6 +4825,7 @@ public import CslibFrontier.Foundations.Combinatorics.SetFamily.RayChaudhuriWils
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandMemory
 public import CslibFrontier.Computability.LogSpaceDerandomization.InitialPilotCorrectionMean
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Seeded
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.HigmanTrick
 public import CslibFrontier.Computability.Complexity.Classes.MIP.CorrectionHonest
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Pigeonhole
