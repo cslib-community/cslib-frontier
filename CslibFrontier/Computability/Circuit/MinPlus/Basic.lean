@@ -8,16 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.OpGates
 public import Cslib.Computability.Circuit.Basic
 public import Cslib.Computability.Circuit.Complexity
 public import Cslib.Computability.Circuit.Program
 public import Cslib.Computability.Circuit.Signature
+public import Cslib.Computability.Circuit.Simulation
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Logic.Equiv.Fin.Basic
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Tactic.LinarithCast
 import Cslib.Computability.Circuit.Homomorphism
 import Mathlib.Algebra.BigOperators.Fin
@@ -36,17 +37,19 @@ This module instantiates the canonical `Cslib.Circuits` straight-line program an
 with the tropical `(min, +)` basis over `ℝ` (arbitrary real constants, binary `+`, and binary
 `min`), following [Kerr1970].
 
-1. **Basis and gate counts (`Cslib.Circuits.MinPlus`):**
+1. **Basis and gate costs (`Cslib.Circuits.MinPlus`):**
    * `Op`, `signature`, and `interpretation`: real constants (`0`-ary), binary addition (`+`), and
      binary minimum (`min`).
-   * `addGateSet`, `minGateSet`, `addGates`, `minGates`, `circuitAddGates`, `circuitMinGates`,
-     and `addGates_add_minGates_le`.
+   * `addCost`, `minCost`: operation cost functions for counting addition and minimum gates via
+     upstream `Cslib.Circuits.Program.cost`.
 2. **Tropical matrix multiplication and exact upper bound:**
-   * `inputA`, `inputB`, `outputIdx`, `mkMatMulInput`, and `minPlusMatMulFn m p q hp`: the
-     `m × p × q` `(min, +)` product `(A ⊗ B)_{i, j} = min_k (A_{i, k} + B_{k, j})` for `0 < p`.
+   * `inputA`, `inputB`, `mkMatMulInput`, and `minPlusMatMulFn m p q hp`: the
+     `m × p × q` `(min, +)` product `(A ⊗ B)_{i, j} = min_k (A_{i, k} + B_{k, j})` for `0 < p`
+     (with outputs indexed directly by `finProdFinEquiv (i, j)`).
    * `minPlusMatMulCircuit`: explicit naive circuit computing `minPlusMatMulFn m p q hp` with
-     exactly `m * p * q` addition gates, `m * q * (p - 1)` minimum gates, and total size
-     `m * q * (2 * p - 1)` (`ecomplexity_minPlusMatMulFn_le`).
+     exactly `m * p * q` addition gates (`minPlusMatMulCircuit_addCost`), `m * q * (p - 1)`
+     minimum gates (`minPlusMatMulCircuit_minCost`), and total size `m * q * (2 * p - 1)`
+     (`minPlusMatMulCircuit_size`, `ecomplexity_minPlusMatMulFn_le`).
 3. **Syntactic linear-form semantics (`LinearForm`, `formsInterpretation`, `wireForms`):**
    * Every wire evaluates to the minimum of a finite nonempty set of affine linear forms with
      natural-number variable coefficients (`trace_eq_inf'_wireForms`), proved via a
@@ -60,39 +63,33 @@ with the tropical `(min, +)` basis over `ℝ` (arbitrary real constants, binary 
      `not_twoA_mem_output_wireForms`, `not_twoB_mem_output_wireForms`,
      `eq_of_triple_mem_output_wireForms`) toward Kerr's [Kerr1970] exact `m * p * q` addition-gate
      and `m * q * (p - 1)` minimum-gate lower bounds (the matching gate-count lower bounds
-     themselves are not proved in this module).
+     themselves are not yet proved here and are tracked in issue #3076).
 
 ## Main definitions
 
 * `Cslib.Circuits.MinPlus.Op`, `Cslib.Circuits.MinPlus.signature`,
   `Cslib.Circuits.MinPlus.interpretation`
-* `Cslib.Circuits.MinPlus.addGateSet`, `Cslib.Circuits.MinPlus.minGateSet`,
-  `Cslib.Circuits.MinPlus.addGates`, `Cslib.Circuits.MinPlus.minGates`,
-  `Cslib.Circuits.MinPlus.circuitAddGates`, `Cslib.Circuits.MinPlus.circuitMinGates`
+* `Cslib.Circuits.MinPlus.addCost`, `Cslib.Circuits.MinPlus.minCost`
 * `Cslib.Circuits.MinPlus.inputA`, `Cslib.Circuits.MinPlus.inputB`,
-  `Cslib.Circuits.MinPlus.outputIdx`, `Cslib.Circuits.MinPlus.mkMatMulInput`,
-  `Cslib.Circuits.MinPlus.minPlusMatMulFn`, `Cslib.Circuits.MinPlus.minPlusMatMulCircuit`
+  `Cslib.Circuits.MinPlus.mkMatMulInput`, `Cslib.Circuits.MinPlus.minPlusMatMulFn`,
+  `Cslib.Circuits.MinPlus.minPlusMatMulCircuit`
 * `Cslib.Circuits.MinPlus.LinearForm`, `Cslib.Circuits.MinPlus.NonemptyForms`,
   `Cslib.Circuits.MinPlus.formsInterpretation`, `Cslib.Circuits.MinPlus.wireForms`,
   `Cslib.Circuits.MinPlus.ConstReaches`
 
 ## Main results
 
-* `Cslib.Circuits.MinPlus.addGates_add_minGates_le`,
-  `Cslib.Circuits.MinPlus.circuitAddGates_add_circuitMinGates_le`,
-  `Cslib.Circuits.MinPlus.addGates_gate`, `Cslib.Circuits.MinPlus.minGates_gate`
 * `Cslib.Circuits.MinPlus.minPlusMatMulCircuit_size`,
+  `Cslib.Circuits.MinPlus.minPlusMatMulCircuit_addCost`,
+  `Cslib.Circuits.MinPlus.minPlusMatMulCircuit_minCost`,
   `Cslib.Circuits.MinPlus.minPlusMatMulCircuit_computes`,
   `Cslib.Circuits.MinPlus.ecomplexity_minPlusMatMulFn_le`
 * `Cslib.Circuits.MinPlus.trace_eq_inf'_wireForms`,
   `Cslib.Circuits.MinPlus.ConstReaches.exists_shift`,
   `Cslib.Circuits.MinPlus.ConstReaches.trans`,
   `Cslib.Circuits.MinPlus.exists_pairBirthAddGate`,
-  `Cslib.Circuits.MinPlus.exists_tripleBirthAddGate`,
   `Cslib.Circuits.MinPlus.mem_wireForms_finSum_of_eval_eq`,
-  `Cslib.Circuits.MinPlus.mem_wireForms_single_of_eval_eq`,
-  `Cslib.Circuits.MinPlus.mem_wireForms_pairForm_of_eval_eq`,
-  `Cslib.Circuits.MinPlus.mem_wireForms_tripleForm_of_eval_eq`
+  `Cslib.Circuits.MinPlus.mem_wireForms_pairForm_of_eval_eq`
 * `Cslib.Circuits.MinPlus.mem_wireForms_triple_of_computes`,
   `Cslib.Circuits.MinPlus.exists_pair_mem_support_of_mem_output_wireForms`,
   `Cslib.Circuits.MinPlus.not_constForm_mem_output_wireForms`,
@@ -152,69 +149,23 @@ theorem interpretation_min (args : Fin 2 → ℝ) :
     interpretation .min args = min (args 0) (args 1) :=
   rfl
 
-/-- Boolean test for whether an operation is binary addition. -/
-@[expose] def Op.isAdd : Op → Bool
-  | .add => true
-  | _ => false
+/-- Count binary addition gates, with constants and minimum gates free (for `Program.cost`). -/
+@[expose] def addCost : Op → ℕ
+  | .add => 1
+  | _ => 0
 
-/-- Boolean test for whether an operation is binary minimum. -/
-@[expose] def Op.isMin : Op → Bool
-  | .min => true
-  | _ => false
+@[simp] theorem addCost_add : addCost .add = 1 := rfl
+@[simp] theorem addCost_min : addCost .min = 0 := rfl
+@[simp] theorem addCost_const (c : ℝ) : addCost (.const c) = 0 := rfl
 
-/-- Indices of addition gates in a tropical program. -/
-@[expose] def addGateSet {n g : ℕ} (P : Program signature n g) : Finset (Fin g) :=
-  P.opGateSet Op.isAdd
+/-- Count binary minimum gates, with constants and addition gates free (for `Program.cost`). -/
+@[expose] def minCost : Op → ℕ
+  | .min => 1
+  | _ => 0
 
-/-- Indices of minimum gates in a tropical program. -/
-@[expose] def minGateSet {n g : ℕ} (P : Program signature n g) : Finset (Fin g) :=
-  P.opGateSet Op.isMin
-
-/-- Number of addition gates in a tropical program. -/
-@[expose] def addGates {n g : ℕ} (P : Program signature n g) : ℕ :=
-  (addGateSet P).card
-
-/-- Number of minimum gates in a tropical program. -/
-@[expose] def minGates {n g : ℕ} (P : Program signature n g) : ℕ :=
-  (minGateSet P).card
-
-/-- Number of addition gates in a tropical circuit. -/
-@[expose] def circuitAddGates {n o : ℕ} (C : Circuit signature n o) : ℕ :=
-  addGates C.program
-
-/-- Number of minimum gates in a tropical circuit. -/
-@[expose] def circuitMinGates {n o : ℕ} (C : Circuit signature n o) : ℕ :=
-  minGates C.program
-
-theorem mem_addGateSet_iff {n g : ℕ} (P : Program signature n g) (j : Fin g) :
-    j ∈ addGateSet P ↔ (P.lines j).op = .add := by
-  rw [addGateSet, Program.mem_opGateSet_iff]
-  cases (P.lines j).op <;> simp [Op.isAdd]
-
-theorem mem_minGateSet_iff {n g : ℕ} (P : Program signature n g) (j : Fin g) :
-    j ∈ minGateSet P ↔ (P.lines j).op = .min := by
-  rw [minGateSet, Program.mem_opGateSet_iff]
-  cases (P.lines j).op <;> simp [Op.isMin]
-
-/-- Addition gates and minimum gates are disjoint subsets of all gates, so
-`addGates P + minGates P ≤ g`. -/
-theorem addGates_add_minGates_le {n g : ℕ} (P : Program signature n g) :
-    addGates P + minGates P ≤ g :=
-  P.opGates_add_le_of_disjoint fun op h1 h2 => by cases op <;> simp [Op.isAdd, Op.isMin] at h1 h2
-
-theorem circuitAddGates_add_circuitMinGates_le {n o : ℕ} (C : Circuit signature n o) :
-    circuitAddGates C + circuitMinGates C ≤ C.size :=
-  addGates_add_minGates_le C.program
-
-theorem addGates_gate {n g : ℕ} (P : Program signature n g) (line : Line signature n g) :
-    addGates (P.gate line) = addGates P + (if line.op.isAdd then 1 else 0) := by
-  unfold addGates addGateSet
-  exact Program.opGates_gate Op.isAdd P line
-
-theorem minGates_gate {n g : ℕ} (P : Program signature n g) (line : Line signature n g) :
-    minGates (P.gate line) = minGates P + (if line.op.isMin then 1 else 0) := by
-  unfold minGates minGateSet
-  exact Program.opGates_gate Op.isMin P line
+@[simp] theorem minCost_min : minCost .min = 1 := rfl
+@[simp] theorem minCost_add : minCost .add = 0 := rfl
+@[simp] theorem minCost_const (c : ℝ) : minCost (.const c) = 0 := rfl
 
 /-! ### Matrix multiplication indexing and `(min, +)` product -/
 
@@ -225,10 +176,6 @@ theorem minGates_gate {n g : ℕ} (P : Program signature n g) (line : Line signa
 /-- Input wire index of matrix entry `B_{k, j}` in an `m × p × q` matrix product. -/
 @[expose] def inputB (m p q : ℕ) (k : Fin p) (j : Fin q) : Fin (m * p + p * q) :=
   finSumFinEquiv (Sum.inr (finProdFinEquiv (k, j)))
-
-/-- Output wire index of matrix entry `C_{i, j}` in an `m × q` output matrix. -/
-@[expose] def outputIdx (m q : ℕ) (i : Fin m) (j : Fin q) : Fin (m * q) :=
-  finProdFinEquiv (i, j)
 
 theorem inputA_injective {m p q : ℕ} {i₁ i₂ : Fin m} {k₁ k₂ : Fin p}
     (h : inputA m p q i₁ k₁ = inputA m p q i₂ k₂) : i₁ = i₂ ∧ k₁ = k₂ := by
@@ -247,10 +194,6 @@ theorem inputA_ne_inputB {m p q : ℕ} (i : Fin m) (k₁ k₂ : Fin p) (j : Fin 
   intro h
   have h1 := finSumFinEquiv.injective h
   cases h1
-
-theorem outputIdx_injective {m q : ℕ} {i₁ i₂ : Fin m} {j₁ j₂ : Fin q}
-    (h : outputIdx m q i₁ j₁ = outputIdx m q i₂ j₂) : i₁ = i₂ ∧ j₁ = j₂ :=
-  Prod.mk.inj (finProdFinEquiv.injective h)
 
 /-- Pack two matrices `A : Fin m → Fin p → α` and `B : Fin p → Fin q → α` into an input vector
 `Fin (m * p + p * q) → α`. -/
@@ -273,7 +216,7 @@ theorem mkMatMulInput_inputB {α : Type*} {m p q : ℕ}
   simp [mkMatMulInput, inputB]
 
 /-- The `m × p × q` tropical matrix product `(A ⊗ B)_{i, j} = min_k (A_{i, k} + B_{k, j})`
-for `0 < p`. -/
+for `0 < p`, with output entry `(i, j)` at wire `finProdFinEquiv (i, j)`. -/
 @[expose] noncomputable def minPlusMatMulFn (m p q : ℕ) (hp : 0 < p) :
     (Fin (m * p + p * q) → ℝ) → Fin (m * q) → ℝ := fun x out =>
   let (i, j) := finProdFinEquiv.symm out
@@ -281,25 +224,25 @@ for `0 < p`. -/
     fun k => x (inputA m p q i k) + x (inputB m p q k j)
 
 @[simp]
-theorem minPlusMatMulFn_outputIdx {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
+theorem minPlusMatMulFn_apply {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
     (i : Fin m) (j : Fin q) :
-    minPlusMatMulFn m p q hp x (outputIdx m q i j) =
+    minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) =
       (Finset.univ : Finset (Fin p)).inf' ⟨⟨0, hp⟩, Finset.mem_univ _⟩
         fun k => x (inputA m p q i k) + x (inputB m p q k j) := by
-  simp [minPlusMatMulFn, outputIdx]
+  simp [minPlusMatMulFn]
 
-theorem minPlusMatMulFn_outputIdx_le {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
+theorem minPlusMatMulFn_le {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
     (i : Fin m) (k : Fin p) (j : Fin q) :
-    minPlusMatMulFn m p q hp x (outputIdx m q i j) ≤
+    minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) ≤
       x (inputA m p q i k) + x (inputB m p q k j) := by
-  rw [minPlusMatMulFn_outputIdx]
+  rw [minPlusMatMulFn_apply]
   exact Finset.inf'_le (fun r => x (inputA m p q i r) + x (inputB m p q r j)) (Finset.mem_univ k)
 
-theorem le_minPlusMatMulFn_outputIdx {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
+theorem le_minPlusMatMulFn {m p q : ℕ} (hp : 0 < p) (x : Fin (m * p + p * q) → ℝ)
     (i : Fin m) (j : Fin q) {y : ℝ}
     (h : ∀ k : Fin p, y ≤ x (inputA m p q i k) + x (inputB m p q k j)) :
-    y ≤ minPlusMatMulFn m p q hp x (outputIdx m q i j) := by
-  rw [minPlusMatMulFn_outputIdx]
+    y ≤ minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) := by
+  rw [minPlusMatMulFn_apply]
   exact Finset.le_inf' _ _ fun k _ => h k
 
 /-! ### Exact matching naive upper bound -/
@@ -329,6 +272,24 @@ private theorem minSumCircuit_size {N : ℕ} (r : ℕ) (a b : Fin (r + 1) → Fi
   | succ r ih =>
     simp only [minSumCircuit, ih]
     omega
+
+private theorem minSumCircuit_addCost {N : ℕ} (r : ℕ) (a b : Fin (r + 1) → Fin N) :
+    (minSumCircuit r a b).program.cost addCost = r + 1 := by
+  induction r with
+  | zero => rfl
+  | succ r ih =>
+    dsimp only [minSumCircuit]
+    rw [Program.cost_gate, Program.cost_gate, ih]
+    simp
+
+private theorem minSumCircuit_minCost {N : ℕ} (r : ℕ) (a b : Fin (r + 1) → Fin N) :
+    (minSumCircuit r a b).program.cost minCost = r := by
+  induction r with
+  | zero => rfl
+  | succ r ih =>
+    dsimp only [minSumCircuit]
+    rw [Program.cost_gate, Program.cost_gate, ih]
+    simp
 
 private theorem minSumCircuit_eval {N : ℕ} (r : ℕ) (a b : Fin (r + 1) → Fin N)
     (x : Fin N → ℝ) :
@@ -404,6 +365,37 @@ theorem minPlusMatMulCircuit_size (m p q : ℕ) (hp : 0 < p) :
     omega
   simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
 
+/-- `minPlusMatMulCircuit m p q hp` uses exactly `m * p * q` addition gates. -/
+theorem minPlusMatMulCircuit_addCost (m p q : ℕ) (hp : 0 < p) :
+    (minPlusMatMulCircuit m p q hp).program.cost addCost = m * p * q := by
+  unfold minPlusMatMulCircuit
+  rw [Circuit.cost_program_pi]
+  have hterm : ∀ out : Fin (m * q),
+      (let (i, j) := finProdFinEquiv.symm out;
+        minSumCircuit (p - 1) (fun k => inputA m p q i ⟨k.val, by omega⟩)
+          (fun k => inputB m p q ⟨k.val, by omega⟩ j)).program.cost addCost = p := by
+    intro out
+    rcases finProdFinEquiv.symm out with ⟨i, j⟩
+    dsimp only
+    rw [minSumCircuit_addCost]
+    omega
+  simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+  ring
+
+/-- `minPlusMatMulCircuit m p q hp` uses exactly `m * q * (p - 1)` minimum gates. -/
+theorem minPlusMatMulCircuit_minCost (m p q : ℕ) (hp : 0 < p) :
+    (minPlusMatMulCircuit m p q hp).program.cost minCost = m * q * (p - 1) := by
+  unfold minPlusMatMulCircuit
+  rw [Circuit.cost_program_pi]
+  have hterm : ∀ out : Fin (m * q),
+      (let (i, j) := finProdFinEquiv.symm out;
+        minSumCircuit (p - 1) (fun k => inputA m p q i ⟨k.val, by omega⟩)
+          (fun k => inputB m p q ⟨k.val, by omega⟩ j)).program.cost minCost = p - 1 := by
+    intro out
+    rcases finProdFinEquiv.symm out with ⟨i, j⟩
+    exact minSumCircuit_minCost _ _ _
+  simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+
 theorem minPlusMatMulCircuit_computes (m p q : ℕ) (hp : 0 < p) :
     (minPlusMatMulCircuit m p q hp).Computes interpretation (minPlusMatMulFn m p q hp) := by
   intro x
@@ -466,12 +458,6 @@ variable {N : ℕ}
 @[expose] def add (f g : LinearForm N) : LinearForm N :=
   ⟨fun v => f.coeff v + g.coeff v, f.const + g.const⟩
 
-/-- Pure matrix-multiplication triple form `A_{i, k} + B_{k, j} + c`. -/
-@[expose] def triple (m p q : ℕ) (i : Fin m) (k : Fin p) (j : Fin q) (c : ℝ) :
-    LinearForm (m * p + p * q) :=
-  ⟨fun v => Pi.single (M := fun _ => ℕ) (inputA m p q i k) 1 v +
-    Pi.single (M := fun _ => ℕ) (inputB m p q k j) 1 v, c⟩
-
 @[simp]
 theorem eval_constForm (c : ℝ) (x : Fin N → ℝ) :
     (constForm (N := N) c).eval x = c := by
@@ -525,11 +511,6 @@ theorem add_constForm_zero (f : LinearForm N) :
 @[expose] def pairForm (v₁ v₂ : Fin N) (c : ℝ) : LinearForm N :=
   ⟨fun v => Pi.single (M := fun _ => ℕ) v₁ 1 v + Pi.single (M := fun _ => ℕ) v₂ 1 v, c⟩
 
-/-- Three-variable linear form `x v₁ + x v₂ + x v₃ + c`. -/
-@[expose] def tripleForm (v₁ v₂ v₃ : Fin N) (c : ℝ) : LinearForm N :=
-  ⟨fun v => Pi.single (M := fun _ => ℕ) v₁ 1 v + Pi.single (M := fun _ => ℕ) v₂ 1 v +
-    Pi.single (M := fun _ => ℕ) v₃ 1 v, c⟩
-
 @[simp]
 theorem weight_constForm (c : ℝ) :
     (constForm (N := N) c).weight = 0 := by
@@ -549,11 +530,6 @@ theorem weight_add (f g : LinearForm N) :
 theorem weight_pairForm (v₁ v₂ : Fin N) (c : ℝ) :
     (pairForm v₁ v₂ c).weight = 2 := by
   simp [weight, pairForm, Finset.sum_add_distrib]
-
-@[simp]
-theorem weight_tripleForm (v₁ v₂ v₃ : Fin N) (c : ℝ) :
-    (tripleForm v₁ v₂ v₃ c).weight = 3 := by
-  simp [weight, tripleForm, Finset.sum_add_distrib]
 
 /-- A linear form of weight `0` is a constant form `constForm f.const`. -/
 theorem eq_constForm_of_weight_eq_zero {f : LinearForm N} (hw : f.weight = 0) :
@@ -644,71 +620,6 @@ theorem pairForm_eq_add_cases {v₁ v₂ : Fin N} {c : ℝ}
           have h := hcoeff v
           simp only [hu₀, pairForm] at h
           omega⟩
-
-/-- Decomposition of a sum equal to `tripleForm v₁ v₂ v₃ c`. -/
-theorem tripleForm_eq_add_cases {v₁ v₂ v₃ : Fin N} {c : ℝ}
-    {f₀ f₁ : LinearForm N} (heq : tripleForm v₁ v₂ v₃ c = f₀.add f₁) :
-    (f₀ = constForm f₀.const ∧ f₁ = tripleForm v₁ v₂ v₃ (c - f₀.const)) ∨
-    (f₁ = constForm f₁.const ∧ f₀ = tripleForm v₁ v₂ v₃ (c - f₁.const)) ∨
-    (f₀.weight = 2 ∧ f₁.weight = 1 ∧
-      ((f₀.coeff = (pairForm v₁ v₂ 0).coeff ∧ f₁.coeff = Pi.single v₃ (1 : ℕ)) ∨
-       (f₀.coeff = (pairForm v₂ v₃ 0).coeff ∧ f₁.coeff = Pi.single v₁ (1 : ℕ)) ∨
-       (f₀.coeff = (pairForm v₃ v₁ 0).coeff ∧ f₁.coeff = Pi.single v₂ (1 : ℕ)))) ∨
-    (f₀.weight = 1 ∧ f₁.weight = 2 ∧
-      ((f₀.coeff = Pi.single v₃ (1 : ℕ) ∧ f₁.coeff = (pairForm v₁ v₂ 0).coeff) ∨
-       (f₀.coeff = Pi.single v₁ (1 : ℕ) ∧ f₁.coeff = (pairForm v₂ v₃ 0).coeff) ∨
-       (f₀.coeff = Pi.single v₂ (1 : ℕ) ∧ f₁.coeff = (pairForm v₃ v₁ 0).coeff))) := by
-  have hwt : f₀.weight + f₁.weight = 3 := by rw [← weight_add, ← heq, weight_tripleForm]
-  have hcoeff : ∀ v, f₀.coeff v + f₁.coeff v = (tripleForm v₁ v₂ v₃ c).coeff v := fun v =>
-    (congrArg (fun u => u.coeff v) heq).symm
-  have hsplit21 : ∀ {g₂ g₁ : LinearForm N},
-      g₁.weight = 1 →
-      (∀ v, g₂.coeff v + g₁.coeff v = (tripleForm v₁ v₂ v₃ c).coeff v) →
-      (g₂.coeff = (pairForm v₁ v₂ 0).coeff ∧ g₁.coeff = Pi.single v₃ (1 : ℕ)) ∨
-      (g₂.coeff = (pairForm v₂ v₃ 0).coeff ∧ g₁.coeff = Pi.single v₁ (1 : ℕ)) ∨
-      (g₂.coeff = (pairForm v₃ v₁ 0).coeff ∧ g₁.coeff = Pi.single v₂ (1 : ℕ)) := by
-    intro g₂ g₁ hw1 hc
-    obtain ⟨u, hu⟩ := coeff_eq_single_of_weight_eq_one hw1
-    have hu_mem : u = v₃ ∨ u = v₁ ∨ u = v₂ := by
-      by_contra hnot
-      push Not at hnot
-      have h := hc u
-      simp only [hu, Pi.single_eq_same, tripleForm, Pi.single_eq_of_ne hnot.right.left,
-        Pi.single_eq_of_ne hnot.right.right, Pi.single_eq_of_ne hnot.left, add_zero] at h
-      omega
-    have hsub : ∀ {a b : Fin N}, (∀ v, g₂.coeff v + Pi.single (M := fun _ => ℕ) u 1 v =
-        (pairForm a b 0).coeff v + Pi.single (M := fun _ => ℕ) u 1 v) →
-        g₂.coeff = (pairForm a b 0).coeff := fun h =>
-      funext fun v => by
-        have hv := h v
-        omega
-    rcases hu_mem with rfl | rfl | rfl
-    · refine Or.inl ⟨hsub fun v => ?_, hu⟩
-      simpa only [hu, tripleForm, pairForm] using hc v
-    · refine Or.inr (Or.inl ⟨hsub fun v => ?_, hu⟩)
-      have hv := hc v
-      simp only [hu, tripleForm, pairForm] at hv ⊢
-      omega
-    · refine Or.inr (Or.inr ⟨hsub fun v => ?_, hu⟩)
-      have hv := hc v
-      simp only [hu, tripleForm, pairForm] at hv ⊢
-      omega
-  by_cases hw0 : f₀.weight = 0
-  · exact Or.inl (eq_constForm_left_of_weight_zero heq hw0)
-  · by_cases hw1 : f₁.weight = 0
-    · exact Or.inr (Or.inl (eq_constForm_right_of_weight_zero heq hw1))
-    · by_cases hw0_2 : f₀.weight = 2
-      · exact Or.inr (Or.inr (Or.inl ⟨hw0_2, by omega, hsplit21 (by omega) hcoeff⟩))
-      · have hw0_1 : f₀.weight = 1 := by omega
-        have hw1_2 : f₁.weight = 2 := by omega
-        have hcomm : ∀ v, f₁.coeff v + f₀.coeff v = (tripleForm v₁ v₂ v₃ c).coeff v := fun v => by
-          rw [add_comm]
-          exact hcoeff v
-        refine Or.inr (Or.inr (Or.inr ⟨hw0_1, hw1_2, ?_⟩))
-        rcases hsplit21 hw0_1 hcomm with ⟨h2, h1⟩ | ⟨h2, h1⟩ | ⟨h2, h1⟩
-        · exact Or.inl ⟨h1, h2⟩
-        · exact Or.inr (Or.inl ⟨h1, h2⟩)
-        · exact Or.inr (Or.inr ⟨h1, h2⟩)
 
 end LinearForm
 
@@ -1037,55 +948,6 @@ theorem exists_pairBirthAddGate {N g : ℕ} {P : Program signature N g}
   · exact ⟨j, hop, hreach, Or.inl ⟨⟨f₀, hf₀, hA⟩, ⟨f₁, hf₁, hB⟩⟩⟩
   · exact ⟨j, hop, hreach, Or.inr ⟨⟨f₀, hf₀, hB⟩, ⟨f₁, hf₁, hA⟩⟩⟩
 
-/-- Tracing a triple linear form `x v₁ + x v₂ + x v₃ + c` backwards from wire `w` locates an
-addition gate `j` reaching `w` via `ConstReaches` whose two children supply a pair form and
-complementary single-variable form for one cyclic rotation of `(v₁, v₂, v₃)`. -/
-theorem exists_tripleBirthAddGate {N g : ℕ} {P : Program signature N g}
-    {w : Wire N g} {v₁ v₂ v₃ : Fin N} {c : ℝ}
-    (hmem : LinearForm.tripleForm v₁ v₂ v₃ c ∈ wireForms P w) :
-    ∃ (j : Fin g) (hop : (P.lines j).op = .add),
-      ConstReaches P (.gate j) w ∧
-      ∃ (d : Fin 2) (u₁ u₂ v : Fin N),
-        ((u₁ = v₁ ∧ u₂ = v₂ ∧ v = v₃) ∨
-         (u₁ = v₂ ∧ u₂ = v₃ ∧ v = v₁) ∨
-         (u₁ = v₃ ∧ u₂ = v₁ ∧ v = v₂)) ∧
-        (∃ f₂ ∈ wireForms P ((P.lines j).wires (hop ▸ d)),
-          f₂.coeff = (LinearForm.pairForm u₁ u₂ 0).coeff) ∧
-        (∃ f₁ ∈ wireForms P ((P.lines j).wires (hop ▸ (if d = 0 then (1 : Fin 2) else 0))),
-          f₁.coeff = Pi.single v (1 : ℕ)) := by
-  obtain ⟨j, hop, hreach, c', f₀, f₁, hf₀, hf₁, heq, hw0, hw1⟩ :=
-    exists_birthAddGate_aux P (LinearForm.tripleForm v₁ v₂ v₃)
-      (fun _ => by rw [LinearForm.weight_tripleForm]; omega) (fun _ _ => rfl)
-      w (wireRank w) w c le_rfl (ConstReaches.refl w) hmem
-  have hpack (d : Fin 2) {g₂ g₁ : LinearForm N}
-      (hg₂ : g₂ ∈ wireForms P ((P.lines j).wires (hop ▸ d)))
-      (hg₁ : g₁ ∈ wireForms P ((P.lines j).wires (hop ▸ (if d = 0 then (1 : Fin 2) else 0))))
-      (hrot :
-        (g₂.coeff = (LinearForm.pairForm v₁ v₂ 0).coeff ∧ g₁.coeff = Pi.single v₃ (1 : ℕ)) ∨
-        (g₂.coeff = (LinearForm.pairForm v₂ v₃ 0).coeff ∧ g₁.coeff = Pi.single v₁ (1 : ℕ)) ∨
-        (g₂.coeff = (LinearForm.pairForm v₃ v₁ 0).coeff ∧ g₁.coeff = Pi.single v₂ (1 : ℕ))) :
-      ∃ (u₁ u₂ v : Fin N),
-        ((u₁ = v₁ ∧ u₂ = v₂ ∧ v = v₃) ∨ (u₁ = v₂ ∧ u₂ = v₃ ∧ v = v₁) ∨
-         (u₁ = v₃ ∧ u₂ = v₁ ∧ v = v₂)) ∧
-        (∃ f₂ ∈ wireForms P ((P.lines j).wires (hop ▸ d)),
-          f₂.coeff = (LinearForm.pairForm u₁ u₂ 0).coeff) ∧
-        (∃ f₁ ∈ wireForms P ((P.lines j).wires (hop ▸ (if d = 0 then (1 : Fin 2) else 0))),
-          f₁.coeff = Pi.single v (1 : ℕ)) := by
-    rcases hrot with ⟨h2, h1⟩ | ⟨h2, h1⟩ | ⟨h2, h1⟩
-    · exact ⟨v₁, v₂, v₃, Or.inl ⟨rfl, rfl, rfl⟩, ⟨g₂, hg₂, h2⟩, ⟨g₁, hg₁, h1⟩⟩
-    · exact ⟨v₂, v₃, v₁, Or.inr (Or.inl ⟨rfl, rfl, rfl⟩), ⟨g₂, hg₂, h2⟩, ⟨g₁, hg₁, h1⟩⟩
-    · exact ⟨v₃, v₁, v₂, Or.inr (Or.inr ⟨rfl, rfl, rfl⟩), ⟨g₂, hg₂, h2⟩, ⟨g₁, hg₁, h1⟩⟩
-  rcases LinearForm.tripleForm_eq_add_cases heq with
-    ⟨hc₀, _⟩ | ⟨hc₁, _⟩ | ⟨_, _, h21⟩ | ⟨_, _, h12'⟩
-  · exact absurd (by rw [hc₀, LinearForm.weight_constForm]) hw0
-  · exact absurd (by rw [hc₁, LinearForm.weight_constForm]) hw1
-  · exact ⟨j, hop, hreach, 0, hpack 0 hf₀ hf₁ h21⟩
-  · refine ⟨j, hop, hreach, 1, hpack 1 hf₁ hf₀ ?_⟩
-    rcases h12' with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
-    · exact Or.inl ⟨h2, h1⟩
-    · exact Or.inr (Or.inl ⟨h2, h1⟩)
-    · exact Or.inr (Or.inr ⟨h2, h1⟩)
-
 private noncomputable def scaleSeq (K : ℝ) (i : ℕ) : ℝ :=
   (2 * K + 1) * (K + 2) ^ i
 
@@ -1272,26 +1134,6 @@ theorem mem_wireForms_finSum_of_eval_eq {N g k : ℕ} {P : Program signature N g
     · exact hconst0
   rwa [← hfeq_target]
 
-/-- Positive multi-scale `k = 1` linear-form extraction. -/
-theorem mem_wireForms_single_of_eval_eq {N g : ℕ} {P : Program signature N g}
-    {w : Wire N g} {v₀ : Fin N}
-    (heq : ∀ (w₁ M : ℝ), 0 < w₁ → w₁ < M →
-      P.trace interpretation (fun v => if v = v₀ then w₁ else M) w = w₁) :
-    LinearForm.single v₀ ∈ wireForms P w := by
-  have hvs : Function.Injective (fun _ : Fin 1 => v₀) := fun a b _ => Subsingleton.elim a b
-  have h := mem_wireForms_finSum_of_eval_eq (P := P) (w := w) hvs fun ws M hpos _ hM => by
-    have h1 := heq (ws 0) M (hpos 0) (by simpa using hM)
-    refine Eq.trans ?_ (by simpa using h1)
-    congr 1
-    funext v
-    by_cases hv : v = v₀
-    · subst hv
-      simpa using hvs.extend_apply ws (fun _ => M) 0
-    · rw [Function.extend_apply' ws _ v (by rintro ⟨i, hi⟩; exact hv hi.symm)]
-      simp only [hv, ↓reduceIte]
-  convert h using 1
-  ext v <;> simp [LinearForm.single]
-
 /-- Positive multi-scale `k = 2` linear-form extraction. -/
 theorem mem_wireForms_pairForm_of_eval_eq {N g : ℕ} {P : Program signature N g}
     {w : Wire N g} {v₁ v₂ : Fin N} (h12 : v₁ ≠ v₂)
@@ -1319,65 +1161,33 @@ theorem mem_wireForms_pairForm_of_eval_eq {N g : ℕ} {P : Program signature N g
   convert h using 1
   ext v <;> simp [LinearForm.pairForm, Fin.sum_univ_two, vs]
 
-/-- Positive multi-scale `k = 3` linear-form extraction. -/
-theorem mem_wireForms_tripleForm_of_eval_eq {N g : ℕ} {P : Program signature N g}
-    {w : Wire N g} {v₁ v₂ v₃ : Fin N} (h12 : v₁ ≠ v₂) (h23 : v₂ ≠ v₃) (h13 : v₁ ≠ v₃)
-    (heq : ∀ (w₁ w₂ w₃ M : ℝ), 0 < w₁ → w₁ < w₂ → w₂ < w₃ → w₁ + w₂ + w₃ < M →
-      P.trace interpretation
-        (fun v => if v = v₁ then w₁ else if v = v₂ then w₂ else if v = v₃ then w₃ else M) w =
-        w₁ + w₂ + w₃) :
-    LinearForm.tripleForm v₁ v₂ v₃ 0 ∈ wireForms P w := by
-  let vs : Fin 3 → Fin N := ![v₁, v₂, v₃]
-  have hvs : Function.Injective vs := fun a b hab => by
-    fin_cases a <;> fin_cases b <;> simp_all [vs, h12.symm, h23.symm, h13.symm]
-  have h := mem_wireForms_finSum_of_eval_eq (P := P) (w := w) hvs fun ws M hpos hmono hM => by
-    have h1 := heq (ws 0) (ws 1) (ws 2) M (hpos 0)
-      (hmono (by decide : (0 : Fin 3) < 1)) (hmono (by decide : (1 : Fin 3) < 2))
-      (by simpa [Fin.sum_univ_three] using hM)
-    refine Eq.trans ?_ (by simpa [Fin.sum_univ_three] using h1)
-    congr 1
-    funext v
-    by_cases hv1 : v = v₁
-    · subst hv1
-      simpa [vs] using hvs.extend_apply ws (fun _ => M) 0
-    · by_cases hv2 : v = v₂
-      · subst hv2
-        simp [hv1, ← hvs.extend_apply ws (fun _ => M) 1, vs]
-      · by_cases hv3 : v = v₃
-        · subst hv3
-          simp [hv1, hv2, ← hvs.extend_apply ws (fun _ => M) 2, vs]
-        · rw [Function.extend_apply' ws _ v (by rintro ⟨i, hi⟩; fin_cases i <;> simp_all [vs])]
-          simp only [hv1, hv2, hv3, ↓reduceIte]
-  convert h using 1
-  ext v <;> simp [LinearForm.tripleForm, Fin.sum_univ_three, vs]
-
 /-! ### Single-point triple extraction and master support criterion -/
 
 /-- **Single-point triple extraction:** if a `(min, +)` circuit `C` computes `minPlusMatMulFn`,
 then for every triple `(i, k, j)` the exact linear form `A_{i, k} + B_{k, j}` (with constant `0`)
-belongs to `wireForms C.program (C.outputs (outputIdx m q i j))`. -/
+belongs to `wireForms C.program (C.outputs (finProdFinEquiv (i, j)))`. -/
 theorem mem_wireForms_triple_of_computes {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     (i : Fin m) (k : Fin p) (j : Fin q) :
-    LinearForm.triple m p q i k j 0 ∈
-      wireForms C.program (C.outputs (outputIdx m q i j)) := by
+    LinearForm.pairForm (inputA m p q i k) (inputB m p q k j) 0 ∈
+      wireForms C.program (C.outputs (finProdFinEquiv (i, j))) := by
   let vA := inputA m p q i k
   let vB := inputB m p q k j
   have hvAB : vA ≠ vB := inputA_ne_inputB i k k j
   refine mem_wireForms_pairForm_of_eval_eq hvAB fun w₁ w₂ M hw1 _ hwM => ?_
   let x : Fin (m * p + p * q) → ℝ := fun v => if v = vA then w₁ else if v = vB then w₂ else M
-  have h1 := congrFun (hC x) (outputIdx m q i j)
-  change C.program.trace interpretation x (C.outputs (outputIdx m q i j)) =
-    minPlusMatMulFn m p q hp x (outputIdx m q i j) at h1
+  have h1 := congrFun (hC x) (finProdFinEquiv (i, j))
+  change C.program.trace interpretation x (C.outputs (finProdFinEquiv (i, j))) =
+    minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) at h1
   rw [h1]
   apply le_antisymm
-  · have hle := minPlusMatMulFn_outputIdx_le hp x i k j
+  · have hle := minPlusMatMulFn_le hp x i k j
     have hxA : x vA = w₁ := by simp [x]
     have hxB : x vB = w₂ := by simp [x, hvAB.symm]
-    change minPlusMatMulFn m p q hp x (outputIdx m q i j) ≤ x vA + x vB at hle
+    change minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) ≤ x vA + x vB at hle
     linarith
-  · refine le_minPlusMatMulFn_outputIdx hp x i j fun r => ?_
+  · refine le_minPlusMatMulFn hp x i j fun r => ?_
     by_cases hrk : r = k
     · subst hrk
       have hxA : x vA = w₁ := by simp [x]
@@ -1400,15 +1210,15 @@ theorem exists_pair_mem_support_of_mem_output_wireForms {m p q : ℕ} (hp : 0 < 
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i : Fin m} {j : Fin q} {f : LinearForm (m * p + p * q)}
-    (hf : f ∈ wireForms C.program (C.outputs (outputIdx m q i j))) :
+    (hf : f ∈ wireForms C.program (C.outputs (finProdFinEquiv (i, j)))) :
     ∃ k : Fin p, f.coeff (inputA m p q i k) ≠ 0 ∧ f.coeff (inputB m p q k j) ≠ 0 := by
   by_contra! hall
   let M : ℝ := |f.const| + 1
   have hM_pos : 0 < M := by positivity
   let x : Fin (m * p + p * q) → ℝ := fun v =>
     if f.coeff v ≠ 0 then -M else 2 * M
-  have hlow : M ≤ minPlusMatMulFn m p q hp x (outputIdx m q i j) := by
-    refine le_minPlusMatMulFn_outputIdx hp x i j fun k => ?_
+  have hlow : M ≤ minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) := by
+    refine le_minPlusMatMulFn hp x i j fun k => ?_
     by_cases hA : f.coeff (inputA m p q i k) ≠ 0
     · have hB : f.coeff (inputB m p q k j) = 0 := hall k hA
       have hxA : x (inputA m p q i k) = -M := by simp [x, hA]
@@ -1431,9 +1241,9 @@ theorem exists_pair_mem_support_of_mem_output_wireForms {m p q : ℕ} (hp : 0 < 
       · push Not at hv
         simp [hv]
     linarith
-  have hle : minPlusMatMulFn m p q hp x (outputIdx m q i j) ≤ f.eval x := by
-    have h1 := congrFun (hC x) (outputIdx m q i j)
-    change C.program.trace interpretation x (C.outputs (outputIdx m q i j)) = _ at h1
+  have hle : minPlusMatMulFn m p q hp x (finProdFinEquiv (i, j)) ≤ f.eval x := by
+    have h1 := congrFun (hC x) (finProdFinEquiv (i, j))
+    change C.program.trace interpretation x (C.outputs (finProdFinEquiv (i, j))) = _ at h1
     rw [← h1]
     exact trace_le_eval_of_mem_wireForms C.program x hf
   have hconst_le : f.const ≤ |f.const| := le_abs_self f.const
@@ -1444,7 +1254,7 @@ theorem not_constForm_mem_output_wireForms {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i : Fin m} {j : Fin q} (c : ℝ) :
-    LinearForm.constForm c ∉ wireForms C.program (C.outputs (outputIdx m q i j)) := by
+    LinearForm.constForm c ∉ wireForms C.program (C.outputs (finProdFinEquiv (i, j))) := by
   intro hf
   obtain ⟨k, hA, _⟩ := exists_pair_mem_support_of_mem_output_wireForms hp C hC hf
   exact hA rfl
@@ -1454,7 +1264,7 @@ theorem not_single_mem_output_wireForms {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i : Fin m} {j : Fin q} {f : LinearForm (m * p + p * q)}
-    (hf : f ∈ wireForms C.program (C.outputs (outputIdx m q i j)))
+    (hf : f ∈ wireForms C.program (C.outputs (finProdFinEquiv (i, j))))
     (v : Fin (m * p + p * q)) (hcoeff : f.coeff = Pi.single v (1 : ℕ)) : False := by
   obtain ⟨k, hA, hB⟩ := exists_pair_mem_support_of_mem_output_wireForms hp C hC hf
   rw [hcoeff] at hA hB
@@ -1471,7 +1281,7 @@ theorem not_twoA_mem_output_wireForms {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i : Fin m} {j : Fin q} {f : LinearForm (m * p + p * q)}
-    (hf : f ∈ wireForms C.program (C.outputs (outputIdx m q i j)))
+    (hf : f ∈ wireForms C.program (C.outputs (finProdFinEquiv (i, j))))
     (i₁ i₂ : Fin m) (k₁ k₂ : Fin p)
     (hcoeff : f.coeff = fun v =>
       Pi.single (inputA m p q i₁ k₁) (1 : ℕ) v + Pi.single (inputA m p q i₂ k₂) (1 : ℕ) v) :
@@ -1486,7 +1296,7 @@ theorem not_twoB_mem_output_wireForms {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i : Fin m} {j : Fin q} {f : LinearForm (m * p + p * q)}
-    (hf : f ∈ wireForms C.program (C.outputs (outputIdx m q i j)))
+    (hf : f ∈ wireForms C.program (C.outputs (finProdFinEquiv (i, j))))
     (k₁ k₂ : Fin p) (j₁ j₂ : Fin q)
     (hcoeff : f.coeff = fun v =>
       Pi.single (inputB m p q k₁ j₁) (1 : ℕ) v + Pi.single (inputB m p q k₂ j₂) (1 : ℕ) v) :
@@ -1502,7 +1312,7 @@ theorem eq_of_triple_mem_output_wireForms {m p q : ℕ} (hp : 0 < p)
     (C : Circuit signature (m * p + p * q) (m * q))
     (hC : C.Computes interpretation (minPlusMatMulFn m p q hp))
     {i i' : Fin m} {k₁ k₂ : Fin p} {j j' : Fin q} {f : LinearForm (m * p + p * q)}
-    (hf : f ∈ wireForms C.program (C.outputs (outputIdx m q i j)))
+    (hf : f ∈ wireForms C.program (C.outputs (finProdFinEquiv (i, j))))
     (hcoeff : f.coeff = fun v =>
       Pi.single (inputA m p q i' k₁) (1 : ℕ) v + Pi.single (inputB m p q k₂ j') (1 : ℕ) v) :
     i' = i ∧ k₁ = k₂ ∧ j' = j := by

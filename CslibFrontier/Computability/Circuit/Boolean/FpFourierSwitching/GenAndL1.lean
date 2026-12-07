@@ -480,24 +480,13 @@ theorem expect_fpFourierL1_restrict_genAnd (p n : ℕ) [NeZero p] (a : Fin n →
   field_simp [hp]
   ring
 
-private lemma cast_sub_one_pos {p : ℕ} (hp : 2 ≤ p) : (0 : ℝ) < (p : ℝ) - 1 :=
-  sub_pos.2 (by exact_mod_cast (by omega : 1 < p))
-
 /-- **Sharp `q = 1 / (p - 1)` phase transition over `𝔽_p`**: for `p ≥ 2`, the `R_q`-expected `L₁`
 mass of `genAnd` decays exponentially in `n` if and only if `q < 1 / (p - 1)`. -/
 theorem fp_l1_phase_transition {p : ℕ} (hp : 2 ≤ p) {q : ℝ} :
     q < 1 / ((p : ℝ) - 1) ↔ ((p : ℝ) - 1) * (1 + q) / p < 1 := by
   have hp_pos : (0 : ℝ) < (p : ℝ) := by exact_mod_cast (by omega : 0 < p)
-  rw [lt_div_iff₀ (cast_sub_one_pos hp), div_lt_one hp_pos]
+  have hp1_pos : (0 : ℝ) < (p : ℝ) - 1 := sub_pos.2 (by exact_mod_cast (by omega : 1 < p))
+  rw [lt_div_iff₀ hp1_pos, div_lt_one hp_pos]
   constructor <;> intro h <;> linarith
-
-/-- **Growth regime above the `1 / (p - 1)` threshold**: for `p ≥ 2` and every
-`q > 1 / (p - 1)`, the `R_q`-expected `L₁` mass base `((p - 1) * (1 + q) / p)` strictly exceeds `1`
-(in particular, for `p ≥ 3`, this enters the valid probability range `q < 1`). -/
-theorem fp_l1_boolean_wall {p : ℕ} (hp : 2 ≤ p) {q : ℝ} (hq : 1 / ((p : ℝ) - 1) < q) :
-    1 < ((p : ℝ) - 1) * (1 + q) / p := by
-  rw [div_lt_iff₀ (cast_sub_one_pos hp)] at hq
-  rw [one_lt_div (by exact_mod_cast (by omega : 0 < p) : (0 : ℝ) < p)]
-  linarith
 
 end Cslib.Circuits.Boolean.FpFourierSwitching

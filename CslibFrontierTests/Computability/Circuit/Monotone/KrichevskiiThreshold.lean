@@ -16,12 +16,14 @@ import Mathlib.Tactic.FinCases
 Concrete witnesses for
 `CslibFrontier.Computability.Circuit.Monotone.KrichevskiiThreshold`:
 
-* Exact `krichevskiiBound` and canonical `Cslib.Circuits.Monotone.formulaSize` evaluations at
-  `n = 0..8` and `2 ^ 4 = 16` (`formulaSize_threshold_two`, `formulaSize_threshold_two_pow`);
+* Exact `krichevskiiBound` and extended-valued `Cslib.Circuits.Monotone.eformulaSize` evaluations
+  at `n = 0..8` and `2 ^ 4 = 16` (`eformulaSize_threshold_two`, `eformulaSize_threshold_two_pow`),
+  plus the non-monotone boundary check `eformulaSize (fun x => !(x 0)) = ⊤`
+  (`eformulaSize_ne_top_iff`);
 * Explicit `th2Formula` evaluation and leaf-size checks on `BitString 3` and `BitString 4` via
   `th2Formula_computes` and `leafSize_th2Formula`, plus `n_mul_logb_le_leafSize_threshold_two`;
 * General `graphEdgeFn` lower-bound instantiations on the 5-cycle `C_5` (`α = 2`) and the complete
-  graph `K_4` (`α = 1`) via `leafSize_ge_of_graphEdgeFn` and `formulaSize_ge_of_graphEdgeFn`;
+  graph `K_4` (`α = 1`) via `leafSize_ge_of_graphEdgeFn` and `eformulaSize_ge_of_graphEdgeFn`;
 * General `threshold 5 3` averaging lower-bound instantiation (`leafSize_threshold_ge` and
   `n_mul_logb_le_leafSize_threshold`);
 * Explicit `(3 * n - 5)`-gate binary monotone circuit `th2Circuit` evaluation, size, fan-in,
@@ -37,21 +39,21 @@ namespace CslibFrontierTests.Computability.Circuit.Monotone.KrichevskiiThreshold
 
 open Cslib Cslib.Circuits Cslib.Circuits.Monotone
 
-/-! ### Exact `krichevskiiBound`, `th2Formula`, and `formulaSize` witnesses -/
+/-! ### Exact `krichevskiiBound`, `th2Formula`, and `eformulaSize` witnesses -/
 
 /-- Exact Krichevskii–Hansel monotone formula leaf-size values at `n = 0..8` and `n = 16`. -/
 example :
-    formulaSize (threshold 0 2) = 0 ∧
-    formulaSize (threshold 1 2) = 0 ∧
-    formulaSize (threshold 2 2) = 2 ∧
-    formulaSize (threshold 3 2) = 5 ∧
-    formulaSize (threshold 4 2) = 8 ∧
-    formulaSize (threshold 5 2) = 12 ∧
-    formulaSize (threshold 6 2) = 16 ∧
-    formulaSize (threshold 7 2) = 20 ∧
-    formulaSize (threshold 8 2) = 24 ∧
-    formulaSize (threshold 16 2) = 64 := by
-  simp only [formulaSize_threshold_two, krichevskiiBound_zero, krichevskiiBound_one,
+    eformulaSize (threshold 0 2) = 0 ∧
+    eformulaSize (threshold 1 2) = 0 ∧
+    eformulaSize (threshold 2 2) = 2 ∧
+    eformulaSize (threshold 3 2) = 5 ∧
+    eformulaSize (threshold 4 2) = 8 ∧
+    eformulaSize (threshold 5 2) = 12 ∧
+    eformulaSize (threshold 6 2) = 16 ∧
+    eformulaSize (threshold 7 2) = 20 ∧
+    eformulaSize (threshold 8 2) = 24 ∧
+    eformulaSize (threshold 16 2) = 64 := by
+  simp only [eformulaSize_threshold_two, krichevskiiBound_zero, krichevskiiBound_one,
     krichevskiiBound_of_two_le (by decide : 2 ≤ 2),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 3),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 4),
@@ -60,12 +62,19 @@ example :
     krichevskiiBound_of_two_le (by decide : 2 ≤ 7),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 8),
     krichevskiiBound_of_two_le (by decide : 2 ≤ 16)]
-  decide
+  norm_cast
+
+/-- Non-monotone boundary check: negation has `eformulaSize = ⊤` (not `0`). -/
+example : eformulaSize (fun x : BitString 1 => !(x 0)) = ⊤ := by
+  by_contra hne
+  have hmono : Monotone (fun x : BitString 1 => !(x 0)) := eformulaSize_ne_top_iff.1 hne
+  have hle : (![false] : BitString 1) ≤ ![true] := fun i => by fin_cases i; decide
+  exact absurd (hmono hle) (by decide)
 
 /-- Concrete power-of-two formula size at `k = 4` (`n = 16`). -/
-example : formulaSize (threshold (2 ^ 4) 2) = 64 := by
-  rw [formulaSize_threshold_two_pow 4]
-  decide
+example : eformulaSize (threshold (2 ^ 4) 2) = 64 := by
+  rw [eformulaSize_threshold_two_pow 4]
+  norm_cast
 
 /-- `th2Formula 3` has `5` leaves and agrees with `threshold 3 2` on concrete `BitString 3`
 inputs of weight `1` and `2`. -/
@@ -118,13 +127,13 @@ private theorem cycle5_indep_le_two (S : Finset (Fin 5))
     decide
   exact hdec S fun a ha b hb hab => hS ha hb hab
 
-/-- Concrete `C_5` graph-edge lower bound `5 * log₂(5 / 2) ≤ formulaSize (graphEdgeFn cycle5)`
+/-- Concrete `C_5` graph-edge lower bound `⌈5 * log₂(5 / 2)⌉ ≤ eformulaSize (graphEdgeFn cycle5)`
 and direct `leafSize` bound for any monotone formula computing `graphEdgeFn cycle5`. -/
 example (F : Formula signature 5) (hF : F.Computes interpretation (graphEdgeFn cycle5)) :
-    (5 : ℝ) * Real.logb 2 ((5 : ℝ) / 2) ≤ (formulaSize (graphEdgeFn cycle5) : ℝ) ∧
+    (Nat.ceil ((5 : ℝ) * Real.logb 2 ((5 : ℝ) / 2)) : ℕ∞) ≤ eformulaSize (graphEdgeFn cycle5) ∧
     (5 : ℝ) * Real.logb 2 ((5 : ℝ) / 2) ≤ (F.leafSize : ℝ) := by
   refine ⟨?_, ?_⟩
-  · simpa using formulaSize_ge_of_graphEdgeFn cycle5 cycle5_indep_le_two
+  · simpa using eformulaSize_ge_of_graphEdgeFn cycle5 cycle5_indep_le_two
   · simpa using leafSize_ge_of_graphEdgeFn cycle5 cycle5_indep_le_two hF
 
 /-- Every independent set of `K_4` (`⊤ : SimpleGraph (Fin 4)`) has cardinality at most `1`. -/
@@ -134,15 +143,15 @@ private theorem k4_indep_le_one (S : Finset (Fin 4))
   by_contra hab
   exact hS ha hb hab (by simp [hab])
 
-/-- Concrete `K_4` graph-edge lower bound `4 * log₂(4 / 1) ≤ formulaSize (graphEdgeFn ⊤)`
+/-- Concrete `K_4` graph-edge lower bound `⌈4 * log₂(4 / 1)⌉ ≤ eformulaSize (graphEdgeFn ⊤)`
 and direct `leafSize` bound for any monotone formula computing `graphEdgeFn ⊤`. -/
 example (F : Formula signature 4)
     (hF : F.Computes interpretation (graphEdgeFn (⊤ : SimpleGraph (Fin 4)))) :
-    (4 : ℝ) * Real.logb 2 ((4 : ℝ) / 1) ≤
-      (formulaSize (graphEdgeFn (⊤ : SimpleGraph (Fin 4))) : ℝ) ∧
+    (Nat.ceil ((4 : ℝ) * Real.logb 2 ((4 : ℝ) / 1)) : ℕ∞) ≤
+      eformulaSize (graphEdgeFn (⊤ : SimpleGraph (Fin 4))) ∧
     (4 : ℝ) * Real.logb 2 ((4 : ℝ) / 1) ≤ (F.leafSize : ℝ) := by
   refine ⟨?_, ?_⟩
-  · simpa using formulaSize_ge_of_graphEdgeFn (⊤ : SimpleGraph (Fin 4)) k4_indep_le_one
+  · simpa using eformulaSize_ge_of_graphEdgeFn (⊤ : SimpleGraph (Fin 4)) k4_indep_le_one
   · simpa using leafSize_ge_of_graphEdgeFn (⊤ : SimpleGraph (Fin 4)) k4_indep_le_one hF
 
 /-- Concrete `threshold 5 3` lower bound (`n = 5, k = 3, m = 4`). -/

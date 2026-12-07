@@ -47,18 +47,18 @@ example :
   · rw [fpFourierLevelL1_genAnd]; norm_num
 
 /-- Exact `R_{1/4}`-expected `L₁` mass `((2 * 5 / 4) / 3)² = 25 / 36 < 1` at `p = 3, n = 2`,
-together with both sides of the `q = 1 / 2` phase transition (`1/4 < 1/2` decays, `3/4 > 1/2`
-grows). -/
+together with both directions of the `q = 1 / 2` phase transition (`1/4 < 1/2` decays, `3/4` does
+not decay). -/
 example :
     (∑ J : Finset (Fin 2), ∑ z : Fin 2 → ZMod 3,
       fpRestrictWeight 3 2 (1 / 4) J *
         fpFourierL1 (fun x => genAnd 3 2 0 (J.piecewise x z))) = 25 / 36 ∧
     ((3 : ℝ) - 1) * (1 + 1 / 4) / 3 < 1 ∧
-    1 < ((3 : ℝ) - 1) * (1 + 3 / 4) / 3 := by
+    ¬ (((3 : ℝ) - 1) * (1 + 3 / 4) / 3 < 1) := by
   refine ⟨?_, ?_, ?_⟩
   · rw [expect_fpFourierL1_restrict_genAnd]; norm_num
   · exact (fp_l1_phase_transition (p := 3) (by decide)).1 (by norm_num)
-  · exact fp_l1_boolean_wall (p := 3) (by decide) (by norm_num)
+  · exact (fp_l1_phase_transition (p := 3) (by decide)).not.1 (by norm_num)
 
 /-- Exact top-degree `L₂` Fourier tail `W^{≥2}[genParityZero 3 2] = 2 / 9`. -/
 example : fpFourierTail (genParityZero 3 2) 2 = 2 / 9 := by

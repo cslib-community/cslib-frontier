@@ -36,7 +36,7 @@ A complexity measure `μ` is *submodular* (`IsSubmodular`) when
 nonnegative modular truth-table weights and nonnegative directed cut functions on `{0, 1} ^ n`.
 Razborov [Razborov1992Submodular] proved that **every submodular formal complexity
 measure on `n ≥ 1` variables is bounded above by `O(n)` on every Boolean function** (see also
-Kushilevitz's averaging proof in [Jukna, Section 6.6, Theorem 6.18][Jukna2012]), so submodular
+[Jukna, Chapter 6, Theorem 6.40][Jukna2012]), so submodular
 formal complexity measures cannot establish superlinear (`ω(n)`) formula leaf-size lower bounds.
 
 ## Proof overview
@@ -84,7 +84,8 @@ formal complexity measures cannot establish superlinear (`ω(n)`) formula leaf-s
 ## References
 
 * [A. A. Razborov, *On Submodular Complexity Measures*][Razborov1992Submodular]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, §6.6, Theorem 6.18][Jukna2012]
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Chapter 6,
+  Theorem 6.40][Jukna2012]
 -/
 
 public section
@@ -96,7 +97,7 @@ open scoped BigOperators
 
 /-- A nonnegative real-valued formal complexity measure on `n`-variable Boolean functions,
 extending `FormalComplexityMeasure` to `ℝ` as in [Razborov1992Submodular] and
-[Jukna, §6.6][Jukna2012]. No complement-invariance axiom is assumed. -/
+[Jukna, Chapter 6, Theorem 6.40][Jukna2012]. No complement-invariance axiom is assumed. -/
 structure RealFormalComplexityMeasure (n : ℕ) where
   /-- The complexity measure of a Boolean function. -/
   measure : BooleanFunction n → ℝ
@@ -219,10 +220,6 @@ private theorem sum_involution {α : Type*} [Fintype α]
   Finset.sum_bijective e he.bijective (fun _ => by simp only [Finset.mem_univ])
     (fun _ _ => rfl)
 
-private theorem card_booleanFunction (k : ℕ) :
-    Fintype.card (BooleanFunction k) = 2 ^ 2 ^ k := by
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-
 /-- Averaging `le_four_terms` over all `2 ^ (2 ^ n)` Boolean functions shows that any single
 function's measure is at most four times the uniform average of `μ`. -/
 theorem card_mul_measure_le_four_mul_sum (f : BooleanFunction n) :
@@ -241,8 +238,8 @@ theorem card_mul_measure_le_four_mul_sum (f : BooleanFunction n) :
         (μ.measure g + μ.measure (neg g) + μ.measure (shift g) +
           μ.measure (neg (shift g))) :=
     Finset.sum_le_sum fun g _ => μ.le_four_terms f g
-  simp only [Finset.sum_const, Finset.card_univ, card_booleanFunction, nsmul_eq_mul,
-    Nat.cast_pow, Nat.cast_ofNat, Finset.sum_add_distrib] at hsum
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, Finset.sum_add_distrib] at hsum
   rw [sum_involution μ.measure neg hn, sum_involution μ.measure shift hs,
     sum_involution μ.measure (fun g => neg (shift g)) hns] at hsum
   linarith
@@ -294,8 +291,9 @@ private def joinEquiv (k : ℕ) :
     · change f (Fin.cons true (Fin.tail x)) = f x
       rw [← hx, Fin.cons_self_tail]
 
-/-- Core submodular identity of Razborov / Kushilevitz: for any pair `(g₀, g₁)` of `k`-bit
-functions and any submodular `ν : RealFormalComplexityMeasure (k + 1)`,
+/-- Core submodular pair inequality [Razborov1992Submodular; Jukna2012, Chapter 6, Theorem 6.40]:
+for any pair `(g₀, g₁)` of `k`-bit functions and any submodular
+`ν : RealFormalComplexityMeasure (k + 1)`,
 `ν(join(g₀, g₁)) + ν(join(g₁, g₀)) + ν(false) + ν(true) ≤ ν(g₀) + ν(g₁) + 2`. -/
 private theorem pair_measure_step {k : ℕ} (ν : RealFormalComplexityMeasure (k + 1))
     (hsub : ν.IsSubmodular) (g₀ g₁ : BooleanFunction k) :
@@ -368,8 +366,8 @@ private theorem sum_measure_succ_step {k : ℕ} (ν : RealFormalComplexityMeasur
   have hfst : (∑ p : BooleanFunction k × BooleanFunction k, ν.restrictTail.measure p.1) =
       (2 : ℝ) ^ (2 ^ k) * ∑ g : BooleanFunction k, ν.restrictTail.measure g := by
     rw [← Finset.univ_product_univ, Finset.sum_product]
-    simp only [Finset.sum_const, Finset.card_univ, card_booleanFunction, nsmul_eq_mul,
-      Nat.cast_pow, Nat.cast_ofNat, ← Finset.mul_sum]
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+      Fintype.card_fin, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, ← Finset.mul_sum]
   have hsnd : (∑ p : BooleanFunction k × BooleanFunction k, ν.restrictTail.measure p.2) =
       (2 : ℝ) ^ (2 ^ k) * ∑ g : BooleanFunction k, ν.restrictTail.measure g := by
     have hcomm : (∑ p : BooleanFunction k × BooleanFunction k, ν.restrictTail.measure p.2) =
@@ -379,8 +377,8 @@ private theorem sum_measure_succ_step {k : ℕ} (ν : RealFormalComplexityMeasur
     exact hcomm.trans hfst
   have hcard_prod : (Fintype.card (BooleanFunction k × BooleanFunction k) : ℝ) =
       (2 : ℝ) ^ (2 ^ (k + 1)) := by
-    rw [Fintype.card_prod, card_booleanFunction, ← pow_add, ← mul_two, ← pow_succ]
-    simp only [Nat.cast_pow, Nat.cast_ofNat]
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, ← pow_add,
+      ← mul_two, ← pow_succ, Nat.cast_pow, Nat.cast_ofNat]
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hcard_prod] at hraw
   rw [hj₁, hj₂, hfst, hsnd] at hraw
   have hlhs :
@@ -417,9 +415,10 @@ private theorem sum_booleanFunction_zero (m : BooleanFunction 0 → ℝ) :
   ring
 
 /-- **Telescoping uniform sum bound for submodular measures** [Razborov1992Submodular; Jukna2012,
-Theorem 6.18]: for every `n ≥ 1` and every submodular `μ : RealFormalComplexityMeasure n`, the
-sum of `μ.measure` over all `2 ^ (2 ^ n)` Boolean functions on `n` bits is at most
-`2 ^ (2 ^ n) * n` (so the uniform average measure is at most `n`). -/
+Chapter 6, Theorem 6.40]: for every `n ≥ 1` and every submodular
+`μ : RealFormalComplexityMeasure n`, the sum of `μ.measure` over all `2 ^ (2 ^ n)` Boolean
+functions on `n` bits is at most `2 ^ (2 ^ n) * n` (so the uniform average measure is at most
+`n`). -/
 theorem sum_measure_le {n : ℕ} (hn : 1 ≤ n) (μ : RealFormalComplexityMeasure n)
     (hsub : μ.IsSubmodular) :
     (∑ f : BooleanFunction n, μ.measure f) ≤ (2 : ℝ) ^ (2 ^ n) * n := by
@@ -465,7 +464,7 @@ theorem sum_measure_le {n : ℕ} (hn : 1 ≤ n) (μ : RealFormalComplexityMeasur
       linarith
 
 /-- **Razborov's submodular formal complexity measure barrier** [Razborov1992Submodular; Jukna2012,
-§6.6, Theorem 6.18]: for `n ≥ 1`, every submodular `RealFormalComplexityMeasure n` satisfies
+Chapter 6, Theorem 6.40]: for `n ≥ 1`, every submodular `RealFormalComplexityMeasure n` satisfies
 `μ.measure f ≤ 4 * n` on **every** Boolean function `f : BooleanFunction n`. -/
 theorem measure_le_four_mul {n : ℕ} (hn : 1 ≤ n) (μ : RealFormalComplexityMeasure n)
     (hsub : μ.IsSubmodular) (f : BooleanFunction n) :

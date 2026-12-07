@@ -32,13 +32,14 @@ import Mathlib.Tactic.Ring
 
 This module formalizes exact and asymptotic lower and upper bounds for the monotone formula leaf
 size (`Formula.leafSize`, counting variable input leaves with constants at weight zero [Jukna2012],
-minimized by canonical `Cslib.Circuits.Monotone.formulaSize`) of threshold functions
+minimized by extended-valued `Cslib.Circuits.Monotone.eformulaSize : BooleanFunction n → ℕ∞`, which
+takes value `⊤` on non-monotone functions) of threshold functions
 (`Cslib.threshold`) and graph-edge functions, together with the linear monotone circuit separation
 for `Cslib.threshold n 2`:
 
-1. **Exact monotone formula leaf size for `threshold n 2` (`formulaSize_threshold_two`)**
+1. **Exact monotone formula leaf size for `threshold n 2` (`eformulaSize_threshold_two`)**
    ([Hansel1964], [Krichevskii1964]):
-   For every `n : ℕ`, the minimum monotone formula leaf size `formulaSize (threshold n 2)` equals
+   For every `n : ℕ`, the minimum monotone formula leaf size `eformulaSize (threshold n 2)` equals
    `krichevskiiBound n` (`0` for `n ≤ 1`, and
    `n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)` for `2 ≤ n`, which simplifies to `k * 2 ^ k`
    at `n = 2 ^ k`). The lower bound propagates constants upward (`elimConst`), tracks the 4-case
@@ -49,10 +50,11 @@ for `Cslib.threshold n 2`:
    `th2Formula n`, and `n_mul_logb_le_leafSize_threshold_two` gives the immediate corollary
    `n * Real.logb 2 n ≤ F.leafSize`.
 2. **General graph-edge monotone formula lower bound (`leafSize_ge_of_graphEdgeFn`,
-   `formulaSize_ge_of_graphEdgeFn`)**:
+   `eformulaSize_ge_of_graphEdgeFn`)**:
    For any `n : ℕ` and any graph `H : SimpleGraph (Fin n)` with independence number at most `α`,
    every monotone formula computing `graphEdgeFn H` satisfies
-   `F.leafSize ≥ n * Real.logb 2 (n / α)`.
+   `F.leafSize ≥ n * Real.logb 2 (n / α)`, hence
+   `⌈n * Real.logb 2 (n / α)⌉ ≤ eformulaSize (graphEdgeFn H)`.
 3. **General `threshold n k` lower bound**
    (`leafSize_threshold_ge`, `n_mul_logb_le_leafSize_threshold`):
    For `2 ≤ k ≤ n`, setting `k - 2` variables to `true` across all `(k - 2)`-subsets reduces
@@ -78,7 +80,8 @@ for `Cslib.threshold n 2`:
 
 * Formulas are modeled by `Formula Monotone.signature n` under `Monotone.interpretation`, measuring
   leaf size via canonical `Formula.leafSize` (`input _ ↦ 1`, `const _ ↦ 0`), minimum leaf size via
-  canonical `Cslib.Circuits.Monotone.formulaSize`, and gate count via `Formula.size`
+  extended-valued `Cslib.Circuits.Monotone.eformulaSize` (`⊤` on non-monotone functions, matching
+  `Monotone.eformulaDepth`), and gate count via `Formula.size`
   (`= F.toCircuit.size`).
 * Monotone circuits are modeled by `Circuit Monotone.signature n 1` under
   `Monotone.interpretation`, measuring gate count via canonical `Circuit.size`.
@@ -90,7 +93,8 @@ for `Cslib.threshold n 2`:
 
 ## Main definitions
 
-* `Cslib.Circuits.Monotone.formulaSize`: least leaf size of a monotone formula computing `f`.
+* `Cslib.Circuits.Monotone.eformulaSize`: least leaf size of a monotone formula computing `f`,
+  or `⊤` when no monotone formula computes `f`.
 * `Cslib.Circuits.Monotone.krichevskiiBound`: exact optimal leaf count `T(n)` for `threshold n 2`.
 * `Cslib.Circuits.Monotone.graphEdgeFn`: monotone graph-edge indicator on `Fin n`.
 * `Cslib.Circuits.Monotone.th2Formula`: explicit divide-and-conquer monotone formula computing
@@ -100,12 +104,13 @@ for `Cslib.threshold n 2`:
 
 ## Main results
 
-* `Cslib.Circuits.Monotone.formulaSize_threshold_two`: for every `n : ℕ`,
-  `formulaSize (threshold n 2) = krichevskiiBound n`.
+* `Cslib.Circuits.Monotone.eformulaSize_ne_top_iff`: `eformulaSize f ≠ ⊤ ↔ Monotone f`.
+* `Cslib.Circuits.Monotone.eformulaSize_threshold_two`: for every `n : ℕ`,
+  `eformulaSize (threshold n 2) = krichevskiiBound n`.
 * `Cslib.Circuits.Monotone.leafSize_ge_of_graphEdgeFn`,
-  `Cslib.Circuits.Monotone.formulaSize_ge_of_graphEdgeFn`: for every `H : SimpleGraph (Fin n)` with
+  `Cslib.Circuits.Monotone.eformulaSize_ge_of_graphEdgeFn`: for every `H : SimpleGraph (Fin n)` with
   independence number bounded by `α`, `n * Real.logb 2 (n / α) ≤ F.leafSize` and
-  `n * Real.logb 2 (n / α) ≤ formulaSize (graphEdgeFn H)`.
+  `⌈n * Real.logb 2 (n / α)⌉ ≤ eformulaSize (graphEdgeFn H)`.
 * `Cslib.Circuits.Monotone.leafSize_threshold_ge`: for `2 ≤ k ≤ n`,
   `n * krichevskiiBound (n - k + 2) ≤ (n - k + 2) * F.leafSize`.
 * `Cslib.Circuits.Monotone.th2Circuit_size_lt_formula_size`: for every `n ≥ 5` and every monotone
@@ -133,25 +138,38 @@ open Cslib Finset
 
 /-! ### Monotone formula leaf size -/
 
-/-- The least leaf size of a monotone formula computing a Boolean function `f`
-(natural-number infimum; meaningful when `Monotone f`, where `exists_computes_of_monotone`
-ensures nonemptiness). -/
-noncomputable def formulaSize {n : ℕ} (f : BooleanFunction n) : ℕ :=
-  sInf {L | ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = L}
+/-- The least leaf size of a monotone formula computing a Boolean function `f`, or `⊤` if no
+monotone formula computes `f` (matching `Monotone.eformulaDepth`). -/
+noncomputable def eformulaSize {n : ℕ} (f : BooleanFunction n) : ℕ∞ :=
+  ⨅ F : {F : Formula signature n // F.Computes interpretation f}, (F.val.leafSize : ℕ∞)
 
-/-- Every monotone formula computing `f` has leaf size at least `formulaSize f`. -/
-theorem formulaSize_le {n : ℕ} {f : BooleanFunction n} {F : Formula signature n}
-    (hF : F.Computes interpretation f) : formulaSize f ≤ F.leafSize :=
-  Nat.sInf_le ⟨F, hF, rfl⟩
+/-- Every monotone formula computing `f` has leaf size at least `eformulaSize f`. -/
+theorem eformulaSize_le {n : ℕ} {f : BooleanFunction n} {F : Formula signature n}
+    (hF : F.Computes interpretation f) : eformulaSize f ≤ F.leafSize :=
+  iInf_le_of_le ⟨F, hF⟩ le_rfl
+
+/-- Lower bounds on `eformulaSize f` are lower bounds on the leaf size of every monotone formula
+computing `f`, including when there is none (`eformulaSize f = ⊤`). -/
+theorem le_eformulaSize_iff {n : ℕ} {f : BooleanFunction n} {k : ℕ∞} :
+    k ≤ eformulaSize f ↔
+      ∀ F : Formula signature n, F.Computes interpretation f → k ≤ F.leafSize := by
+  simp only [eformulaSize, le_iInf_iff, Subtype.forall]
+
+/-- The monotone formula leaf size of a function is finite exactly when the function is monotone. -/
+theorem eformulaSize_ne_top_iff {n : ℕ} {f : BooleanFunction n} :
+    eformulaSize f ≠ ⊤ ↔ Monotone f := by
+  rw [eformulaSize, ENat.iInf_natCast_ne_top, nonempty_subtype, exists_computes_iff_monotone]
 
 /-- Every monotone Boolean function is computed by a monotone formula of leaf size
-`formulaSize f`. -/
+`eformulaSize f`. -/
 theorem exists_computes_leafSize_eq {n : ℕ} {f : BooleanFunction n} (hf : Monotone f) :
-    ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = formulaSize f := by
-  obtain ⟨F, hF⟩ := exists_computes_of_monotone hf
-  exact Nat.sInf_mem
-    (s := {L | ∃ F : Formula signature n, F.Computes interpretation f ∧ F.leafSize = L})
-    ⟨_, F, hF, rfl⟩
+    ∃ F : Formula signature n,
+      F.Computes interpretation f ∧ (F.leafSize : ℕ∞) = eformulaSize f := by
+  have : Nonempty {F : Formula signature n // F.Computes interpretation f} :=
+    nonempty_subtype.2 (exists_computes_of_monotone hf)
+  obtain ⟨⟨F, hF⟩, hmin⟩ := ENat.exists_eq_iInf
+    fun F : {F : Formula signature n // F.Computes interpretation f} => (F.val.leafSize : ℕ∞)
+  exact ⟨F, hF, hmin⟩
 
 private theorem leafSize_bind {σ : Signature} {n m : ℕ} (F : Formula σ n)
     (s : Fin n → Formula σ m) :
@@ -940,15 +958,16 @@ theorem leafSize_ge_of_graphEdgeFn {n α : ℕ} (H : SimpleGraph (Fin n)) [Decid
         mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg n) hlog_le
       exact hmul_le.trans (Nat.cast_nonneg F.leafSize)
 
-/-- Corollary of `leafSize_ge_of_graphEdgeFn` for canonical `Monotone.formulaSize`: for any graph
-`H : SimpleGraph (Fin n)` with independence number at most `α`,
-`(n : ℝ) * Real.logb 2 ((n : ℝ) / (α : ℝ)) ≤ (formulaSize (graphEdgeFn H) : ℝ)`. -/
-theorem formulaSize_ge_of_graphEdgeFn {n α : ℕ} (H : SimpleGraph (Fin n))
+/-- Corollary of `leafSize_ge_of_graphEdgeFn` for extended-valued `Monotone.eformulaSize`: for any
+graph `H : SimpleGraph (Fin n)` with independence number at most `α`,
+`(Nat.ceil ((n : ℝ) * Real.logb 2 ((n : ℝ) / (α : ℝ))) : ℕ∞) ≤ eformulaSize (graphEdgeFn H)`. -/
+theorem eformulaSize_ge_of_graphEdgeFn {n α : ℕ} (H : SimpleGraph (Fin n))
     [DecidableRel H.Adj]
     (hα : ∀ S : Finset (Fin n), H.IsIndepSet (S : Set (Fin n)) → S.card ≤ α) :
-    (n : ℝ) * Real.logb 2 ((n : ℝ) / (α : ℝ)) ≤ (formulaSize (graphEdgeFn H) : ℝ) := by
-  obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq (monotone_graphEdgeFn H)
-  simpa [hL] using leafSize_ge_of_graphEdgeFn H hα hF
+    (Nat.ceil ((n : ℝ) * Real.logb 2 ((n : ℝ) / (α : ℝ))) : ℕ∞) ≤
+      eformulaSize (graphEdgeFn H) :=
+  le_eformulaSize_iff.2 fun _ hF => by
+    exact_mod_cast Nat.ceil_le.2 (leafSize_ge_of_graphEdgeFn H hα hF)
 
 private theorem elimConst_threshold_two_spec {n : ℕ} (hn : 2 ≤ n) {F : Formula signature n}
     (hF : F.Computes interpretation (threshold n 2)) :
@@ -1115,15 +1134,13 @@ theorem th2Formula_computes (n : ℕ) :
     countP_finRange_eq_weight, threshold_eq_true_iff]
 
 /-- **Krichevskii–Hansel exact monotone formula leaf size** ([Hansel1964], [Krichevskii1964]):
-for every `n : ℕ`, the minimum monotone formula leaf size `formulaSize (threshold n 2)` equals
+for every `n : ℕ`, the minimum monotone formula leaf size `eformulaSize (threshold n 2)` equals
 `krichevskiiBound n` (`0` for `n ≤ 1`, and `n * (Nat.log 2 n + 2) - 2 ^ (Nat.log 2 n + 1)` for
 `2 ≤ n`). -/
-theorem formulaSize_threshold_two (n : ℕ) :
-    formulaSize (threshold n 2) = krichevskiiBound n := by
-  refine Nat.le_antisymm (formulaSize_le (th2Formula_computes n) |>.trans_eq
-    (leafSize_th2Formula n)) ?_
-  obtain ⟨F, hF, hL⟩ := exists_computes_leafSize_eq (monotone_threshold 2)
-  rw [← hL]
+theorem eformulaSize_threshold_two (n : ℕ) :
+    eformulaSize (threshold n 2) = krichevskiiBound n := by
+  refine le_antisymm ((eformulaSize_le (th2Formula_computes n)).trans_eq
+    (by rw [leafSize_th2Formula n])) (le_eformulaSize_iff.2 fun F hF => ?_)
   rcases lt_or_ge n 2 with hn1 | hn2
   · interval_cases n <;> simp [krichevskiiBound_zero, krichevskiiBound_one]
   · let G := elimConst F
@@ -1138,23 +1155,22 @@ theorem formulaSize_threshold_two (n : ℕ) :
     have hsum_kric := sum_ge_krichevskiiBound_of_kraft_le_one (fun i => G.leafSizeIn {i}) (by
       simpa using hkraft)
     rw [G.sum_leafSizeIn_singleton, G.leafSizeIn_univ] at hsum_kric
-    exact hsum_kric.trans hGleaf
+    exact_mod_cast hsum_kric.trans hGleaf
 
 /-- Exact monotone formula leaf size of `threshold (2 ^ k) 2` equals `k * 2 ^ k` for every
 `k : ℕ`. -/
-theorem formulaSize_threshold_two_pow (k : ℕ) :
-    formulaSize (threshold (2 ^ k) 2) = k * 2 ^ k := by
-  rw [formulaSize_threshold_two, krichevskiiBound_pow_two]
+theorem eformulaSize_threshold_two_pow (k : ℕ) :
+    eformulaSize (threshold (2 ^ k) 2) = (k * 2 ^ k : ℕ) := by
+  rw [eformulaSize_threshold_two, krichevskiiBound_pow_two]
 
 /-- Asymptotic `n * log₂ n` lower bound for any monotone formula computing `threshold n 2`,
-immediate from `formulaSize_threshold_two` and `n_mul_logb_le_krichevskiiBound`. -/
+immediate from `eformulaSize_threshold_two` and `n_mul_logb_le_krichevskiiBound`. -/
 theorem n_mul_logb_le_leafSize_threshold_two {n : ℕ} {F : Formula signature n}
     (hF : F.Computes interpretation (threshold n 2)) :
     (n : ℝ) * Real.logb 2 (n : ℝ) ≤ (F.leafSize : ℝ) := by
-  calc (n : ℝ) * Real.logb 2 (n : ℝ)
-      ≤ (krichevskiiBound n : ℝ) := n_mul_logb_le_krichevskiiBound n
-    _ = (formulaSize (threshold n 2) : ℝ) := by rw [formulaSize_threshold_two]
-    _ ≤ (F.leafSize : ℝ) := by exact_mod_cast formulaSize_le hF
+  have hkric : krichevskiiBound n ≤ F.leafSize := by
+    exact_mod_cast (eformulaSize_threshold_two n).symm.le.trans (eformulaSize_le hF)
+  exact (n_mul_logb_le_krichevskiiBound n).trans (by exact_mod_cast hkric)
 
 /-! ### General `TH_k^n` averaging lower bound -/
 
@@ -1219,8 +1235,8 @@ private theorem krichevskiiBound_le_sum_leafSizeIn_compl {k n : ℕ} (hk : 2 ≤
         exact (Finset.mem_filter.mp hj).2
     rw [hw_split, hSc_true, hS_true]
     omega
-  rw [← hG_leaf, ← formulaSize_threshold_two m]
-  exact formulaSize_le hG_comp
+  rw [← hG_leaf]
+  exact_mod_cast (eformulaSize_threshold_two m).symm.le.trans (eformulaSize_le hG_comp)
 
 /-- **General `k`-threshold monotone formula lower bound:**
 for all `2 ≤ k ≤ n` and every monotone formula `F : Formula Monotone.signature n` computing
@@ -1504,8 +1520,7 @@ theorem th2Circuit_size_lt_formula_size {n : ℕ} (hn : 5 ≤ n) {F : Formula si
   have hleaf_le : F.leafSize ≤ F.size + 1 := by
     simpa using Formula.leafSize_le (r := 2) (fun op => by cases op <;> simp) F
   have hkric_le : krichevskiiBound n ≤ F.leafSize := by
-    rw [← formulaSize_threshold_two n]
-    exact formulaSize_le hF
+    exact_mod_cast (eformulaSize_threshold_two n).symm.le.trans (eformulaSize_le hF)
   have hbound := three_mul_sub_three_le_krichevskiiBound n hn
   rw [th2Circuit_size n (by omega)]
   omega

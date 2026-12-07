@@ -119,21 +119,21 @@ indicator on `ρ.fill ·` is computed by a `p`-ary decision tree of depth `< s`.
 /-! ### List updates on `p`-ary restrictions -/
 
 /-- Fix each coordinate `v ∈ vs` in `ρ` to `some (x v)` from left to right. -/
-@[expose] def setList : List (Fin n) → (Fin n → ZMod p) → FpRestrict p n → FpRestrict p n
+private def setList : List (Fin n) → (Fin n → ZMod p) → FpRestrict p n → FpRestrict p n
   | [], _, ρ => ρ
   | v :: vs, x, ρ => setList vs x (Function.update ρ v (some (x v)))
 
 /-- Canonical element of a nonempty subset `S ⊆ ZMod p` (or `0` if empty). -/
-@[expose] noncomputable def satVal (S : Finset (ZMod p)) : ZMod p :=
+private noncomputable def satVal (S : Finset (ZMod p)) : ZMod p :=
   if h : S.Nonempty then h.choose else 0
 
 /-- Fix each literal coordinate `l.1` in `ls` to `some (satVal l.2)`. -/
-@[expose] noncomputable def setSat : List (FpLit p n) → FpRestrict p n → FpRestrict p n
+private noncomputable def setSat : List (FpLit p n) → FpRestrict p n → FpRestrict p n
   | [], ρ => ρ
   | l :: ls, ρ => setSat ls (Function.update ρ l.1 (some (satVal l.2)))
 
 /-- Unfix (`none`) every coordinate `v ∈ vs` in `ρ`. -/
-@[expose] def eraseList : List (Fin n) → FpRestrict p n → FpRestrict p n
+private def eraseList : List (Fin n) → FpRestrict p n → FpRestrict p n
   | [], ρ => ρ
   | v :: vs, ρ => eraseList vs (Function.update ρ v none)
 
@@ -282,7 +282,7 @@ private lemma extends_setSat {ls : List (FpLit p n)} {x : Fin n → ZMod p}
 /-! ### Canonical `p`-ary decision tree and path length -/
 
 /-- Query every variable in `vs` sequentially, passing the extended restriction to `cont`. -/
-@[expose] def queryList :
+private def queryList :
     List (Fin n) → FpRestrict p n → (FpRestrict p n → FpTree p n) → FpTree p n
   | [], ρ, cont => cont ρ
   | v :: vs, ρ, cont => FpTree.branch v fun a => queryList vs (Function.update ρ v (some a)) cont
@@ -359,7 +359,7 @@ theorem shallowFp_of_card_freeCoords_lt [NeZero p] {s : ℕ} {ρ : FpRestrict p 
   rw [hfill]
 
 /-- Canonical `p`-ary decision tree of `F : FpDNF p n` under `ρ` with recursion `fuel`. -/
-@[expose] def canonTree (F : FpDNF p n) : ℕ → FpRestrict p n → FpTree p n
+def canonTree (F : FpDNF p n) : ℕ → FpRestrict p n → FpTree p n
   | 0, _ => .leaf 0
   | fuel + 1, ρ =>
     match F.firstLive ρ with
@@ -371,7 +371,7 @@ theorem shallowFp_of_card_freeCoords_lt [NeZero p] {s : ℕ} {ρ : FpRestrict p 
         queryList ((l :: rest).map Prod.fst) ρ fun ρ' => canonTree F fuel ρ'
 
 /-- Path length traced by `x` in `canonTree F fuel ρ`. -/
-@[expose] def canonPathLen (F : FpDNF p n) : ℕ → FpRestrict p n → (Fin n → ZMod p) → ℕ
+def canonPathLen (F : FpDNF p n) : ℕ → FpRestrict p n → (Fin n → ZMod p) → ℕ
   | 0, _, _ => 0
   | fuel + 1, ρ, x =>
     match F.firstLive ρ with
@@ -382,6 +382,13 @@ theorem shallowFp_of_card_freeCoords_lt [NeZero p] {s : ℕ} {ρ : FpRestrict p 
       | l :: rest =>
         (l :: rest).length +
           canonPathLen F fuel (setList ((l :: rest).map Prod.fst) x ρ) x
+
+/-- One-stage lower bound on `canonPathLen` from the first live term's free literals. -/
+theorem le_canonPathLen_of_firstLive {F : FpDNF p n} {fuel : ℕ} {ρ : FpRestrict p n}
+    {t : FpTerm p n} (hfl : F.firstLive ρ = some t) (x : Fin n → ZMod p) :
+    (t.freeLits ρ).length ≤ canonPathLen F (fuel + 1) ρ x := by
+  simp only [canonPathLen, hfl]
+  cases t.freeLits ρ <;> simp
 
 private lemma term_eval_fill_false_of_falsified {t : FpTerm p n} {ρ : FpRestrict p n}
     (hf : t.FalsifiedBy ρ) (x : Fin n → ZMod p) : t.eval (fill ρ x) = false := by
@@ -523,7 +530,7 @@ private lemma exists_canonPathLen_ge_of_depth [NeZero p] {w : ℕ} {F : FpDNF p 
 /-! ### `p`-ary Razborov encoding and decoding -/
 
 /-- Encode one stage of free literals `step` of term `t` under input `x`. -/
-@[expose] def encodeStage (t : FpTerm p n) (x : Fin n → ZMod p) :
+private def encodeStage (t : FpTerm p n) (x : Fin n → ZMod p) :
     List (FpLit p n) → List (ℕ × ZMod p × Bool)
   | [] => []
   | [l] => [((t.map Prod.fst).idxOf l.1, x l.1, true)]
@@ -531,7 +538,7 @@ private lemma exists_canonPathLen_ge_of_depth [NeZero p] {w : ℕ} {F : FpDNF p 
     ((t.map Prod.fst).idxOf l.1, x l.1, false) :: encodeStage t x (l' :: rest)
 
 /-- Decode one stage of tokens for term `t` starting from restriction `θ`. -/
-@[expose] def decodeStage (t : FpTerm p n) :
+private def decodeStage (t : FpTerm p n) :
     FpRestrict p n → List (ℕ × ZMod p × Bool) →
     FpRestrict p n × List (Fin n) × List (ℕ × ZMod p × Bool)
   | θ, [] => (θ, [], [])
@@ -624,7 +631,7 @@ private lemma decodeStage_encodeStage {t : FpTerm p n}
 
 /-- `p`-ary Razborov encoder: extends `ρ` by `rem` fixed coordinates and emits a code of length
 `rem`. -/
-@[expose] noncomputable def fpEncode (F : FpDNF p n) (x : Fin n → ZMod p) :
+noncomputable def fpEncode (F : FpDNF p n) (x : Fin n → ZMod p) :
     ℕ → FpRestrict p n → FpRestrict p n × List (ℕ × ZMod p × Bool)
   | 0, ρ => (ρ, [])
   | rem + 1, ρ =>
@@ -645,7 +652,7 @@ decreasing_by
 
 /-- `p`-ary Razborov decoder: replays the encoded stages and erases the queried coordinates to
 recover `ρ`. -/
-@[expose] def fpDecode (F : FpDNF p n) :
+def fpDecode (F : FpDNF p n) :
     FpRestrict p n → List (ℕ × ZMod p × Bool) → FpRestrict p n
   | θ, [] => θ
   | θ, c :: cs =>
@@ -819,7 +826,7 @@ private lemma fpEncode_step_spec {w : ℕ} {F : FpDNF p n} (hF : F.WellFormed w)
       rw [setList_setSat_eq hfix_r1, hDec', eraseList_setList_eq hfree_vs]
 
 /-- Joint specification and invertibility of `fpEncode` / `fpDecode`. -/
-theorem fpEncode_spec {w : ℕ} {F : FpDNF p n} (hF : F.WellFormed w)
+private theorem fpEncode_spec {w : ℕ} {F : FpDNF p n} (hF : F.WellFormed w)
     (x : Fin n → ZMod p) :
     ∀ (rem fuel : ℕ) (ρ : FpRestrict p n), rem ≤ canonPathLen F fuel ρ x →
       let r := fpEncode F x rem ρ

@@ -11930,7 +11930,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.LogCurve
-public import CslibFrontier.Computability.Circuit.OpGates
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Polynomial
 public import CslibFrontier.Languages.Probabilistic.Vector.Perm
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Stage

@@ -54,7 +54,11 @@ example :
     let r := fpEncode sampleDNF ![1, 0] 1 ρ₀
     fpDecode sampleDNF r.1 r.2 = ρ₀ := by
   intro ρ₀ r
-  exact fpDecode_fpEncode sampleDNF_wf ![1, 0] (s := 1) (fuel := 3) (by decide)
+  have hfl : sampleDNF.firstLive ρ₀ = some [(0, {1, 2}), (1, {0})] := by decide
+  have hlen : 1 ≤ canonPathLen sampleDNF 3 ρ₀ ![1, 0] :=
+    (by decide : 1 ≤ (FpTerm.freeLits (p := 3) (n := 2) [(0, {1, 2}), (1, {0})] ρ₀).length).trans
+      (le_canonPathLen_of_firstLive (fuel := 2) hfl ![1, 0])
+  exact fpDecode_fpEncode sampleDNF_wf ![1, 0] hlen
 
 -- Concrete counting switching bound on `sampleDNF` at `s = 1, ℓ = 2`.
 open Classical in

@@ -3113,7 +3113,7 @@ Georges Hansel.
 "Nombre minimal de contacts de fermeture nécessaires pour réaliser une fonction booléenne symétrique de n variables."
 *Comptes rendus hebdomadaires des séances de l'Académie des sciences* 258(25), 6037–6040, 1964 (bibliography key `Hansel1964`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally, so no internal theorem or page locator is claimed.
-Cited in [KrichevskiiThreshold.lean](../CslibFrontier/Computability/Circuit/Monotone/KrichevskiiThreshold.lean) alongside [krichevskii1964](#krichevskii1964), [katonaszemeredi1967](#katonaszemeredi1967) and [jukna2012](#jukna2012) for the exact monotone formula size of the 2-threshold function (`formulaSize_threshold_two`).
+Cited in [KrichevskiiThreshold.lean](../CslibFrontier/Computability/Circuit/Monotone/KrichevskiiThreshold.lean) alongside [krichevskii1964](#krichevskii1964), [katonaszemeredi1967](#katonaszemeredi1967) and [jukna2012](#jukna2012) for the exact monotone formula size of the 2-threshold function (`eformulaSize_threshold_two`).
 
 <a id="hanson03"></a>
 ## hanson03
@@ -3308,7 +3308,7 @@ Cited by [ConcurrentObjects/Linearizability.lean](../CslibFrontier/Computability
 Christoph Hertrich and Moritz Stargalla.
 "Tropical Circuits with Scalar Multiplication Gates."
 Preprint, arXiv:2607.11540, 2026 (accepted to SODA 2027; bibliography key `HertrichStargalla2026`). https://arxiv.org/abs/2607.11540 . Bibliographic metadata and abstract checked via arXiv/search records on 2026-12-07 UTC; the full PDF was not inspected locally, so internal lemma and section numbers remain unverified.
-Cited in [ScalarTropical/Basic.lean](../CslibFrontier/Computability/Circuit/ScalarTropical/Basic.lean), which formalizes the scalar tropical circuit model, recession homogenization (`trace_recession_tendsto`, `recession_eq_target`), and balanced `+`-gate descent (`exists_balancedAddGate`), without yet formalizing the downstream spanning-tree or matching lower-bound theorems.
+Cited in [ScalarTropical/Basic.lean](../CslibFrontier/Computability/Circuit/ScalarTropical/Basic.lean), which formalizes the scalar tropical circuit model, recession homogenization (`trace_recession_tendsto`, `recession_eq_target`), and balanced `+`-gate descent (`exists_balancedAddGate`); the downstream spanning-tree and matching lower-bound theorems remain tracked in issue #12171.
 
 <a id="hhk17"></a>
 ## hhk17
@@ -4042,7 +4042,7 @@ Leslie Robert Kerr.
 *The Effect of Algebraic Structure on the Computational Complexity of Matrix Multiplication*.
 PhD thesis, Cornell University, 1970 (Department of Computer Science Technical Report TR70-75; bibliography key `Kerr1970`).
 Bibliographic metadata only (`references.bib`); the thesis text was not inspected locally, so no internal theorem or page locator is claimed.
-Cited in [MinPlus/Basic.lean](../CslibFrontier/Computability/Circuit/MinPlus/Basic.lean), which formalizes the tropical `(min, +)` circuit model, linear-form decomposition (`trace_eq_inf'_wireForms`), naive `O(m p q)` upper bound (`minPlusMatMulCircuit`), birth-gate descent (`exists_pairBirthAddGate`, `exists_tripleBirthAddGate`), and multi-scale linear-form extraction (`mem_wireForms_finSum_of_eval_eq`, `mem_wireForms_triple_of_computes`), without yet formalizing the `Ω(n³)` matrix-multiplication lower bound.
+Cited in [MinPlus/Basic.lean](../CslibFrontier/Computability/Circuit/MinPlus/Basic.lean), which formalizes the tropical `(min, +)` circuit model, linear-form decomposition (`trace_eq_inf'_wireForms`), naive `O(m p q)` upper bound (`minPlusMatMulCircuit`, `minPlusMatMulCircuit_addCost`, `minPlusMatMulCircuit_minCost`), birth-gate descent (`exists_pairBirthAddGate`), and multi-scale linear-form extraction (`mem_wireForms_finSum_of_eval_eq`, `mem_wireForms_triple_of_computes`); the matching `Ω(n³)` matrix-multiplication lower bound remains tracked in issue #3076.
 
 <a id="khannaputtermansong2026"></a>
 ## khannaputtermansong2026
@@ -4325,7 +4325,7 @@ R. E. Krichevskii.
 "Complexity of contact circuits realizing a function of logical algebra."
 *Soviet Physics Doklady* 8(8), 770–772, 1964 (Russian original: *Doklady Akademii Nauk SSSR* 151(4), 803–806, 1963; bibliography key `Krichevskii1964`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally, so no internal theorem or page locator is claimed.
-Cited in [KrichevskiiThreshold.lean](../CslibFrontier/Computability/Circuit/Monotone/KrichevskiiThreshold.lean) alongside [hansel1964](#hansel1964), [katonaszemeredi1967](#katonaszemeredi1967) and [jukna2012](#jukna2012) for the exact monotone formula size of `threshold n 2` (`formulaSize_threshold_two`), the general `k`-threshold lower bound (`leafSize_threshold_ge`), and the explicit `3 n - 5` monotone circuit vs. `Ω(n log n)` monotone formula separation (`th2Circuit_log_separation`).
+Cited in [KrichevskiiThreshold.lean](../CslibFrontier/Computability/Circuit/Monotone/KrichevskiiThreshold.lean) alongside [hansel1964](#hansel1964), [katonaszemeredi1967](#katonaszemeredi1967) and [jukna2012](#jukna2012) for the exact monotone formula size of `threshold n 2` (`eformulaSize_threshold_two`), the general `k`-threshold lower bound (`leafSize_threshold_ge`), and the explicit `3 n - 5` monotone circuit vs. `Ω(n log n)` monotone formula separation (`th2Circuit_log_separation`).
 
 <a id="krivulin2014"></a>
 ## krivulin2014

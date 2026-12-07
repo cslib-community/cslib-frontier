@@ -15,7 +15,8 @@ import Mathlib.Tactic.NormNum
 # Tests for Tropical `(min, +)` Circuits and Matrix Multiplication Upper Bounds
 
 Concrete `2 × 2 × 2` matrix multiplication witnesses exercising `minPlusMatMulCircuit`,
-`minPlusMatMulCircuit_size`, `minPlusMatMulCircuit_computes`, `ecomplexity_minPlusMatMulFn_le`,
+`minPlusMatMulCircuit_size`, `minPlusMatMulCircuit_addCost`, `minPlusMatMulCircuit_minCost`,
+`minPlusMatMulCircuit_computes`, `ecomplexity_minPlusMatMulFn_le`,
 `trace_eq_inf'_wireForms`, `mem_wireForms_triple_of_computes`, `exists_pairBirthAddGate`,
 and `not_constForm_mem_output_wireForms`.
 -/
@@ -24,19 +25,24 @@ namespace CslibFrontierTests.Computability.Circuit.MinPlus.Basic
 
 open Cslib.Circuits Cslib.Circuits.MinPlus
 
-/-- Concrete `2 × 2 × 2` naive tropical matmul circuit has exact size `12` (`8` add + `4` min),
-evaluates `(A ⊗ B)_{0, 1} = min(1 + 4, 2 + 1) = 3`, and certifies the `ecomplexity` upper bound. -/
+/-- Concrete `2 × 2 × 2` naive tropical matmul circuit has exact size `12` (`8` add + `4` min via
+`Program.cost`), evaluates `(A ⊗ B)_{0, 1} = min(1 + 4, 2 + 1) = 3`, and certifies the `ecomplexity`
+upper bound. -/
 example :
     let C := minPlusMatMulCircuit 2 2 2 (by decide)
     let A : Fin 2 → Fin 2 → ℝ := ![![1, 2], ![5, 0]]
     let B : Fin 2 → Fin 2 → ℝ := ![![3, 4], ![2, 1]]
     C.size = 12 ∧
-    C.eval interpretation (mkMatMulInput A B) (outputIdx 2 2 0 1) = 3 ∧
+    C.program.cost addCost = 8 ∧
+    C.program.cost minCost = 4 ∧
+    C.eval interpretation (mkMatMulInput A B) (finProdFinEquiv (0, 1)) = 3 ∧
     ecomplexity interpretation (minPlusMatMulFn 2 2 2 (by decide)) ≤ (12 : ℕ) := by
   intro C A B
-  refine ⟨minPlusMatMulCircuit_size 2 2 2 (by decide), ?_,
+  refine ⟨minPlusMatMulCircuit_size 2 2 2 (by decide),
+    minPlusMatMulCircuit_addCost 2 2 2 (by decide),
+    minPlusMatMulCircuit_minCost 2 2 2 (by decide), ?_,
     ecomplexity_minPlusMatMulFn_le 2 2 2 (by decide)⟩
-  rw [minPlusMatMulCircuit_computes 2 2 2 (by decide), minPlusMatMulFn_outputIdx]
+  rw [minPlusMatMulCircuit_computes 2 2 2 (by decide), minPlusMatMulFn_apply]
   apply le_antisymm
   · exact (Finset.inf'_le _ (Finset.mem_univ (1 : Fin 2))).trans_eq (by
       simp only [A, B]
@@ -50,15 +56,15 @@ example :
       simp only [A, B]
       norm_num
 
-/-- On `minPlusMatMulCircuit 2 2 2`, output `(0, 1)` contains the triple linear form
-`A_{0, 1} + B_{1, 1}` (hence has a birth addition gate via `exists_pairBirthAddGate`) and contains
-no constant linear form (`not_constForm_mem_output_wireForms`). -/
+/-- On `minPlusMatMulCircuit 2 2 2`, output `(0, 1)` contains the linear form
+`A_{0, 1} + B_{1, 1}` (`LinearForm.pairForm`) and contains no constant linear form
+(`not_constForm_mem_output_wireForms`). -/
 example :
     let C := minPlusMatMulCircuit 2 2 2 (by decide)
-    LinearForm.triple 2 2 2 0 1 1 0 ∈
-      wireForms C.program (C.outputs (outputIdx 2 2 0 1)) ∧
+    LinearForm.pairForm (inputA 2 2 2 0 1) (inputB 2 2 2 1 1) 0 ∈
+      wireForms C.program (C.outputs (finProdFinEquiv (0, 1))) ∧
     LinearForm.constForm 0 ∉
-      wireForms C.program (C.outputs (outputIdx 2 2 0 1)) := by
+      wireForms C.program (C.outputs (finProdFinEquiv (0, 1))) := by
   intro C
   have hcomp := minPlusMatMulCircuit_computes 2 2 2 (by decide)
   exact ⟨mem_wireForms_triple_of_computes (by decide) C hcomp 0 1 1,
@@ -69,10 +75,10 @@ example :
 example :
     let C := minPlusMatMulCircuit 2 2 2 (by decide)
     ∃ j : Fin C.size, (C.program.lines j).op = .add ∧
-      ConstReaches C.program (.gate j) (C.outputs (outputIdx 2 2 0 1)) := by
+      ConstReaches C.program (.gate j) (C.outputs (finProdFinEquiv (0, 1))) := by
   intro C
   have hmem : LinearForm.pairForm (inputA 2 2 2 0 1) (inputB 2 2 2 1 1) 0 ∈
-      wireForms C.program (C.outputs (outputIdx 2 2 0 1)) :=
+      wireForms C.program (C.outputs (finProdFinEquiv (0, 1))) :=
     mem_wireForms_triple_of_computes (by decide) C
       (minPlusMatMulCircuit_computes 2 2 2 (by decide)) 0 1 1
   obtain ⟨j, hop, hreach, _⟩ := exists_pairBirthAddGate hmem
