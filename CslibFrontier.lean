@@ -129,6 +129,8 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicParameters.In
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletionParity
 public import CslibFrontier.Foundations.BooleanAnalysis.Granularity
 public import CslibFrontier.Computability.Probabilistic.QueryBounds
+public import CslibFrontier.Computability.Complexity.Classes.IP.DownwardSelfCheckable
+public import CslibFrontier.Computability.Complexity.ExplicitObstructions
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CornerGenus
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
@@ -345,6 +347,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Table
 public import CslibFrontier.Computability.Communication.Lifting.ParameterSpecialization
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.RootReserveOutput
 public import CslibFrontier.Logics.FirstOrder.Operator.DeterministicTransitiveClosure
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.FingerprintRootLabelEvaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BitsGetElem
@@ -7583,6 +7586,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.WalshBand
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.SeedBounds
+public import CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Realization
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.VariableChange
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
@@ -11507,6 +11511,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonQueryPlan
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.FirstOverflow
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.PairedPorts.LogSpace
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Subpath
+public import CslibFrontier.Computability.Complexity.Classes.Space.UnambiguousRadix
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenRoundCallback.Resource
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
