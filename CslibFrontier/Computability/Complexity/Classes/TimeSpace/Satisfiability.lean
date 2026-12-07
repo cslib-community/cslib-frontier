@@ -708,8 +708,7 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
   let κ : ℕ → ℕ := fun n => max ((n + 1) ^ e).size (n + 2).size + K₀
   let B : ℕ → ℕ := fun k => c + 4 * k + 1
   let Φ := virtualFormula clauseBits pos clause κ B
-  have hκ : ComputableInPolyTime κ encNat encUnary := (polyTime_kappa_B e c K₀).1
-  have hB : ComputableInPolyTime B encUnary encUnary := (polyTime_kappa_B e c K₀).2
+  obtain ⟨hκ, hB⟩ := polyTime_kappa_B e c K₀
   -- the formula of an instance
   have hform (x : List Bool) : (x ∈ A ↔ (Φ x).Satisfiable) ∧ (∀ d ∈ Φ x, d.length = 3) ∧
       (∀ d ∈ Φ x, (encClause encNat d).length = 12 * B (κ x.length) + 27) ∧
