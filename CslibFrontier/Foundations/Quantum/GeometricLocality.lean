@@ -230,7 +230,7 @@ theorem n_le_mul_pow_of_site_cap {D L ρ n : ℕ} (pos : Fin n → (Fin D → Fi
 
 /-- Two site regions separated by `toricLinfDist > r` induce decoupled qubit sets for any
 `r`-local generator set `gens`. -/
-theorem isDecoupled_filter_pos_of_dist_gt {D L r n : ℕ} {gens : Finset (PauliVec n)}
+private theorem isDecoupled_filter_pos_of_dist_gt {D L r n : ℕ} {gens : Finset (PauliVec n)}
     {pos : Fin n → (Fin D → Fin L)}
     (hloc : ∀ g ∈ gens, ∀ u ∈ pauliSupp g, ∀ v ∈ pauliSupp g, toricLinfDist (pos u) (pos v) ≤ r)
     {S₁ S₂ : Finset (Fin D → Fin L)}
@@ -270,7 +270,7 @@ theorem site_cap_toricShift {D L ρ n : ℕ} {pos : Fin n → (Fin D → Fin L)}
 
 /-- Exact torus shift-averaging identity: summing the number of shifted qubits landing in `R`
 over all `L ^ D` lattice translations `o` equals `n * R.card`. -/
-theorem sum_card_filter_toricShift_eq {D L n : ℕ} (pos : Fin n → (Fin D → Fin L))
+private theorem sum_card_filter_toricShift_eq {D L n : ℕ} (pos : Fin n → (Fin D → Fin L))
     (R : Finset (Fin D → Fin L)) :
     ∑ o : Fin D → Fin L,
         (Finset.univ.filter fun q : Fin n => (fun i => toricShift (o i) (pos q i)) ∈ R).card =
@@ -394,7 +394,7 @@ end LocalStabilizerCode
 /-! ### 3. Coordinate counting helpers on `(Fin L)^D` -/
 
 /-- Cardinality of a product filter on `(Fin L)^D`. -/
-theorem card_filter_coords_le {D L : ℕ} (S : Fin D → Finset (Fin L)) :
+private theorem card_filter_coords_le {D L : ℕ} (S : Fin D → Finset (Fin L)) :
     (Finset.univ.filter fun x : Fin D → Fin L => ∀ i : Fin D, x i ∈ S i).card ≤
       ∏ i : Fin D, (S i).card := by
   have heq : (Finset.univ.filter fun x : Fin D → Fin L => ∀ i : Fin D, x i ∈ S i) =
@@ -447,7 +447,7 @@ theorem card_filter_one_coord_le {D L : ℕ} (i0 : Fin D) (A : Finset (Fin L)) :
     (by simp only [Finset.card_univ, Fintype.card_fin, le_refl])
 
 /-- Cardinality of a two-coordinate intersection filter on `(Fin L)^D`. -/
-theorem card_filter_two_coords_le {D L : ℕ} {i0 j0 : Fin D} (hne : i0 ≠ j0)
+private theorem card_filter_two_coords_le {D L : ℕ} {i0 j0 : Fin D} (hne : i0 ≠ j0)
     (A B : Finset (Fin L)) :
     (Finset.univ.filter fun x : Fin D → Fin L => x i0 ∈ A ∧ x j0 ∈ B).card ≤
       A.card * B.card * L ^ (D - 2) := by
@@ -745,7 +745,7 @@ theorem card_toric_extBd_1d_le {L : ℕ} (m r : ℕ) :
   finset_card
 
 /-- Closed 1D periodic `r`-neighborhood of `[0, m)` has cardinality at most `m + 2 * r`. -/
-theorem card_toric_nbhd_1d_le {L : ℕ} (m r : ℕ) :
+private theorem card_toric_nbhd_1d_le {L : ℕ} (m r : ℕ) :
     (Finset.univ.filter fun b : Fin L =>
       ∃ a : Fin L, a.val < m ∧ toricCoordDist L a b ≤ r).card ≤ m + 2 * r := by
   let N : Finset (Fin L) := Finset.univ.filter fun b : Fin L =>
@@ -841,6 +841,31 @@ private lemma card_sliceBox_step_sites_le {D L r ℓ t : ℕ} (i0 : Fin D) (ht :
         Nat.add_le_add hSt_card hExt_card
     _ = (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) := by ring
 
+private lemma pred_toricBox_of_local_expansion_zero {L r ρ n d : ℕ}
+    {gens : Finset (PauliVec n)} {pos : Fin n → (Fin 0 → Fin L)}
+    (hcap : ∀ x : Fin 0 → Fin L, (Finset.univ.filter fun q => pos q = x).card ≤ ρ)
+    {P : Finset (Fin n) → Prop} (hEmpty : P ∅)
+    (hExpand : ∀ M S : Finset (Fin n), P M →
+      (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
+      P (M ∪ S))
+    (o : Fin 0 → Fin L) (ℓ : ℕ)
+    (hsize : ρ * (2 * 0 * r + 1) * (ℓ + 2 * r) ^ (0 - 1) < d) :
+    P (Finset.univ.filter fun q => pos q ∈ toricBox o ℓ) := by
+  let S : Finset (Fin n) := Finset.univ.filter fun q => pos q ∈ toricBox o ℓ
+  have hScard : S.card < d := by
+    calc S.card ≤ ρ * (toricBox o ℓ).card := card_filter_pos_mem_le pos hcap _
+      _ ≤ ρ * (Finset.univ : Finset (Fin 0 → Fin L)).card :=
+          Nat.mul_le_mul_left ρ (Finset.card_le_univ _)
+      _ = ρ := by
+          simp only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin, pow_zero, mul_one]
+      _ < d := by
+          simpa only [Nat.mul_zero, zero_mul, zero_add, mul_one, Nat.zero_sub, pow_zero] using hsize
+  have hbd : (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) ∅).biUnion pauliSupp \
+      ∅)).card < d := by
+    simpa only [Finset.disjoint_empty_right, not_true_eq_false, Finset.filter_false,
+      Finset.biUnion_empty, Finset.empty_sdiff, Finset.union_empty] using hScard
+  simpa only [Finset.empty_union] using hExpand ∅ S hEmpty hbd
+
 /-- Generic slice-by-slice hypercube expansion on `(ℤ/Lℤ)^D`: any region predicate `P` holding on
 `∅` and preserved under adding `S` whenever `S ∪ extBoundary(gens, M)` has cardinality `< d`
 holds on the qubits inside every shifted hypercube `toricBox o ℓ` satisfying
@@ -853,9 +878,11 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
     (hExpand : ∀ M S : Finset (Fin n), P M →
       (S ∪ ((gens.filter fun g => ¬ Disjoint (pauliSupp g) M).biUnion pauliSupp \ M)).card < d →
       P (M ∪ S))
-    (hDpos : 1 ≤ D) (o : Fin D → Fin L) (ℓ : ℕ)
+    (o : Fin D → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
     P (Finset.univ.filter fun q => pos q ∈ toricBox o ℓ) := by
+  rcases Nat.eq_zero_or_pos D with rfl | hDpos
+  · exact pred_toricBox_of_local_expansion_zero hcap hEmpty hExpand o ℓ hsize
   let oNeg : Fin D → Fin L := fun i =>
     ⟨(L - (o i).val) % L, Nat.mod_lt _ (Nat.zero_lt_of_lt (o i).isLt)⟩
   let pos' : Fin n → (Fin D → Fin L) := fun q i => toricShift (oNeg i) (pos q i)
@@ -945,16 +972,16 @@ theorem pred_toricBox_of_local_expansion {D L r ρ n d : ℕ}
 
 /-- **Hypercube Correctability Lemma** (stabilizer-code hypercube-correctability step derived by
 iterating `isCorrectable_union_of_boundary_lt`, supporting [BravyiPoulinTerhal2010]):
-for any `D ≥ 1`, any shifted hypercube `toricBox o ℓ` of side length `ℓ` on `(ℤ/Lℤ)^D` is
-correctable whenever `ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
+any shifted hypercube `toricBox o ℓ` of side length `ℓ` on `(ℤ/Lℤ)^D` is correctable whenever
+`ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
 theorem isCorrectable_toricBox {D L r ρ n d : ℕ}
     (C : LocalStabilizerCode D L r ρ n) (hD : C.code.HasDistance d)
-    (hDpos : 1 ≤ D) (o : Fin D → Fin L) (ℓ : ℕ)
+    (o : Fin D → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
     C.code.IsCorrectable (C.qubitsIn (toricBox o ℓ)) :=
   pred_toricBox_of_local_expansion C.site_cap C.local_gens C.code.isCorrectable_empty
     (fun _ _ hM hbd => C.code.isCorrectable_union_of_boundary_lt C.span_gens hD hM hbd)
-    hDpos o ℓ hsize
+    o ℓ hsize
 
 /-! ### 6. Bravyi–Poulin–Terhal (2010) rate–distance tradeoff -/
 
@@ -1389,12 +1416,12 @@ private lemma card_bpt_skeleton_le {D L P m w : ℕ} (hm : m = L / P) (hPL : P �
 
 private lemma LocalStabilizerCode.isCorrectable_toricCellA_biUnion {D L r ρ n d P m : ℕ}
     (C : LocalStabilizerCode D L r ρ n) (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
-    (hDpos : 1 ≤ D) (hD : C.code.HasDistance d)
+    (hD : C.code.HasDistance d)
     (hbox : ρ * (2 * D * r + 1) * (2 * P + 2 * r) ^ (D - 1) < d) :
     C.code.IsCorrectable (C.qubitsIn (Finset.univ.biUnion (toricCellA D L P m (r + 1)))) :=
   pred_biUnion_toricCellA_of_toricBox hm hPL hPpos C.local_gens C.code.isCorrectable_mono
     (C.code.isCorrectable_biUnion_of_pairwise_decoupled C.span_gens)
-    (fun o' => isCorrectable_toricBox C hD hDpos o' (2 * P) hbox)
+    (fun o' => isCorrectable_toricBox C hD o' (2 * P) hbox)
 
 private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
     (C : LocalStabilizerCode D L r ρ n)
@@ -1455,12 +1482,12 @@ private lemma bpt_fixed_scale_bound {D L r ρ n d P : ℕ}
       let Co := C.translate o
       change C.code.logicalDim ≤ (Co.qubitsIn C_sites).card
       have hA_corr : Co.code.IsCorrectable (Co.qubitsIn A_sites) :=
-        Co.isCorrectable_toricCellA_biUnion rfl hP_hi hPpos (by omega) hD hbox
+        Co.isCorrectable_toricCellA_biUnion rfl hP_hi hPpos hD hbox
       have hB_corr : Co.code.IsCorrectable (Co.qubitsIn B_sites) :=
         pred_biUnion_qubitsIn_of_sub_toricBox Co.local_gens
           Co.code.isCorrectable_mono
           (Co.code.isCorrectable_biUnion_of_pairwise_decoupled Co.span_gens)
-          (fun o' => isCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
+          (fun o' => isCorrectable_toricBox Co hD o' (2 * P) hbox)
           cellB hcellB_sub_box hcellB_sep
       refine Co.code.logicalDim_le_card_of_correctable_pair hA_corr hB_corr fun q => ?_
       simp only [LocalStabilizerCode.mem_qubitsIn, C_sites, Finset.mem_compl, Finset.mem_union]

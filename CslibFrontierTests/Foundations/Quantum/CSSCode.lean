@@ -39,8 +39,8 @@ theorem code422_structure_witness :
           Finset.univ.filter fun z => codeDist code422.codeZ z ≤ 0) := by
   refine ⟨?_, code422.card_stabX_mul_card_stabZ, ⟨fun _ => ?_, fun _ => ?_⟩, ?_⟩
   · simpa using code422.n_sub_mX_sub_mZ_le_logicalDim
-  · rw [← Cslib.BitString.weight_eq_hammingNorm]; exact Cslib.BitString.weight_le_length _
-  · rw [← Cslib.BitString.weight_eq_hammingNorm]; exact Cslib.BitString.weight_le_length _
+  · exact hammingNorm_le_card_fintype.trans_eq (Fintype.card_fin 4)
+  · exact hammingNorm_le_card_fintype.trans_eq (Fintype.card_fin 4)
   · obtain ⟨reps, hmem, _, hcov⟩ := code422.exists_cosetRepsZ
     exact ⟨reps, code422.biUnion_clusterZ_eq 0 reps hmem hcov⟩
 

@@ -37,8 +37,8 @@ theorem soundnessSeparation_witness :
       ¬ C.HasSoundnessZ (3 / 4) ∧
       ¬ C.HasSoundnessX (3 / 4) := by
   intro C
-  refine ⟨soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (k := 4) (by omega),
-    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX (k := 4) (by omega),
+  refine ⟨soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (k := 4),
+    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX (k := 4),
     fun h => ?_, fun h => ?_⟩
   · have hle : (3 / 4 : ℝ) ≤ 2 / (4 : ℝ) :=
       soundnessSeparationCSSCode_soundnessZ_le (k := 4) (by omega) h
@@ -73,9 +73,9 @@ theorem smallSet_clustering_and_markov_witness :
   intro C ρ
   have hρ : IsDensityMatrix ρ := isDensityMatrix_pureState (norm_ket _)
   have hExpZ : C.HasSmallSetBoundaryExpansionZ 2 1 :=
-    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (k := 4) (by omega)
+    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (k := 4)
   have hExpX : C.HasSmallSetBoundaryExpansionX 2 1 :=
-    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX (k := 4) (by omega)
+    soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX (k := 4)
   exact ⟨C.one_sub_le_sum_diagProbZ_lowSyndromeSetZ hρ (by norm_num),
     C.one_sub_le_sum_diagProbX_lowSyndromeSetX hρ (by norm_num),
     by simpa only [Nat.cast_one] using

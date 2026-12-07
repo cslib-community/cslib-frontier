@@ -264,16 +264,16 @@ theorem subsystem_bravyi_terhal_distance_bound {D L r ρ n d : ℕ}
 
 /-- **Subsystem Hypercube Bare-Correctability Lemma** ([Bravyi2011, Sections VI–VIII]; subsystem
 analogue of the hypercube-correctability step in [BravyiPoulinTerhal2010]):
-for any `D ≥ 1`, any shifted hypercube `toricBox o ℓ` of side length `ℓ` on `(ℤ/Lℤ)^D` is
-bare-correctable whenever `ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
+any shifted hypercube `toricBox o ℓ` of side length `ℓ` on `(ℤ/Lℤ)^D` is bare-correctable whenever
+`ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d`. -/
 theorem isBareCorrectable_toricBox {D L r ρ n d : ℕ}
     (C : LocalSubsystemCode D L r ρ n) (hD : C.code.HasDistance d)
-    (hDpos : 1 ≤ D) (o : Fin D → Fin L) (ℓ : ℕ)
+    (o : Fin D → Fin L) (ℓ : ℕ)
     (hsize : ρ * (2 * D * r + 1) * (ℓ + 2 * r) ^ (D - 1) < d) :
     C.code.IsBareCorrectable (C.qubitsIn (toricBox o ℓ)) :=
   pred_toricBox_of_local_expansion C.site_cap C.local_gens C.code.isBareCorrectable_empty
     (fun _ _ hM hbd => C.code.isBareCorrectable_union_of_boundary_lt C.span_gens hD hM hbd)
-    hDpos o ℓ hsize
+    o ℓ hsize
 
 /-! ### 4. Bravyi (2011) 2D subsystem tradeoff and `D`-dimensional generalization -/
 
@@ -303,7 +303,7 @@ private lemma bravyi_subsystem_fixed_scale_bound {D L r ρ n d P : ℕ}
         pred_biUnion_toricCellA_of_toricBox rfl hP_hi hPpos Co.local_gens
           Co.code.isBareCorrectable_mono
           (Co.code.isBareCorrectable_biUnion_of_pairwise_decoupled Co.span_gens)
-          (fun o' => isBareCorrectable_toricBox Co hD (by omega) o' (2 * P) hbox)
+          (fun o' => isBareCorrectable_toricBox Co hD o' (2 * P) hbox)
       have hcompl : (Co.qubitsIn A_sites)ᶜ = Co.qubitsIn R_sites := by
         ext q
         simp only [Finset.mem_compl, LocalSubsystemCode.mem_qubitsIn, R_sites]

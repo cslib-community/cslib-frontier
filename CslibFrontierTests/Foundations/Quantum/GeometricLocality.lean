@@ -159,6 +159,6 @@ theorem toricBox_correctability_witness :
           decide)
   have hne : (C.qubitsIn (toricBox (fun _ => (0 : Fin 2)) 1)).Nonempty :=
     ⟨0, by decide⟩
-  exact ⟨C, hne, isCorrectable_toricBox C hD le_rfl (fun _ => 0) 1 (by omega)⟩
+  exact ⟨C, hne, isCorrectable_toricBox C hD (fun _ => 0) 1 (by omega)⟩
 
 end CslibFrontierTests.Foundations.Quantum.GeometricLocality

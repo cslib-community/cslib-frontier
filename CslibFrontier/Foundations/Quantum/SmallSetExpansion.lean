@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.CSSCode
+import CslibFrontier.Foundations.Data.BitString.Hamming
+import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
@@ -113,13 +115,6 @@ private lemma hammingNorm_add_le {ι : Type*} [Fintype ι] (x y : ι → Bool) :
   rw [← hammingDist_eq_hammingNorm_add, ← hammingDist_zero_right x, ← hammingDist_zero_right y]
   have htri := hammingDist_triangle x 0 y
   rwa [hammingDist_comm 0 y] at htri
-
-private lemma hammingDist_add_right {ι : Type*} [Fintype ι] (x y z : ι → Bool) :
-    hammingDist (x + z) (y + z) = hammingDist x y := by
-  rw [hammingDist_eq_hammingNorm_add, hammingDist_eq_hammingNorm_add]
-  congr 1
-  have h : (x + z) + (y + z) = (x + y) + (z + z) := by abel
-  rw [h, BitString.add_self, add_zero]
 
 /-- Shifting a vector by an element of `S` preserves `codeDist S`. -/
 theorem codeDist_add_mem {n : ℕ} (S : Submodule Bool (Fin n → Bool))
@@ -676,21 +671,30 @@ private lemma codeDist_swap_eq {k : ℕ}
 
 /-- `soundnessSeparationCSSCode k` satisfies `Z`-sector small-set boundary expansion at linear
 radius `k / 2 = n / 4` and unit expansion rate `1`. -/
-theorem soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ {k : ℕ} (hk : 1 ≤ k) :
+theorem soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ {k : ℕ} :
     (soundnessSeparationCSSCode k).HasSmallSetBoundaryExpansionZ (k / 2) 1 := by
-  intro e hle
-  rw [soundnessSeparationCSSCode_codeDist_stabX hk] at hle ⊢
-  rw [one_mul, soundnessSeparationCSSCode_hz_mulVec]
-  exact_mod_cast soundnessSeparationMatrix_smallSet hk (splitLeft e) hle
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · intro e _
+    have he : e = 0 := funext fun i => Fin.elim0 i
+    have hcd : codeDist (soundnessSeparationCSSCode 0).stabX e = 0 := by
+      rw [he]
+      exact Nat.eq_zero_of_le_zero
+        ((codeDist_le _ (Submodule.zero_mem _)).trans_eq (hammingDist_self _))
+    rw [hcd]
+    simp only [Nat.cast_zero, mul_zero, Nat.cast_nonneg]
+  · intro e hle
+    rw [soundnessSeparationCSSCode_codeDist_stabX hk] at hle ⊢
+    rw [one_mul, soundnessSeparationCSSCode_hz_mulVec]
+    exact_mod_cast soundnessSeparationMatrix_smallSet hk (splitLeft e) hle
 
 /-- `soundnessSeparationCSSCode k` satisfies `X`-sector small-set boundary expansion at linear
 radius `k / 2 = n / 4` and unit expansion rate `1`. -/
-theorem soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX {k : ℕ} (hk : 1 ≤ k) :
+theorem soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX {k : ℕ} :
     (soundnessSeparationCSSCode k).HasSmallSetBoundaryExpansionX (k / 2) 1 := by
   intro e hle
   rw [codeDist_swap_eq soundnessSeparationCSSCode_mem_stabZ_iff_swap] at hle ⊢
   rw [soundnessSeparationCSSCode_hx_mulVec_eq_hz]
-  exact soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ hk (swapVec e) hle
+  exact soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ (swapVec e) hle
 
 /-- Any global `Z`-soundness parameter of `soundnessSeparationCSSCode k` satisfies `sZ ≤ 2 / k`. -/
 theorem soundnessSeparationCSSCode_soundnessZ_le {k : ℕ} (hk : 1 ≤ k) {sZ : ℝ}

@@ -13,7 +13,6 @@ public import CslibFrontier.Foundations.Quantum.StabilizerNullity
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
 /-!
@@ -800,90 +799,74 @@ end StabilizerCode
 
 namespace CSSCode
 
+open Cslib.BitString
+
 variable {n mX mZ : ℕ}
 
-private lemma ofBoolVec_zero_eq : ofBoolVec (0 : Fin n → Bool) = 0 := by
-  funext i; rfl
-
-private lemma pauliSymp_ofBoolVec_eq (a b a' b' : Fin n → Bool) :
-    pauliSymp (ofBoolVec a, ofBoolVec b) (ofBoolVec a', ofBoolVec b') =
-      if (a ⬝ᵥ b' ^^ b ⬝ᵥ a') then 1 else 0 := by
-  have h1 : decide (∑ i : Fin n, ofBoolVec a i * ofBoolVec b' i ≠ 0) = a ⬝ᵥ b' := by
-    rw [← toBoolVec_dotProduct, toBoolVec_ofBoolVec, toBoolVec_ofBoolVec]
-  have h2 : decide (∑ i : Fin n, ofBoolVec b i * ofBoolVec a' i ≠ 0) = b ⬝ᵥ a' := by
-    rw [← toBoolVec_dotProduct, toBoolVec_ofBoolVec, toBoolVec_ofBoolVec]
-  have hsum : pauliSymp (ofBoolVec a, ofBoolVec b) (ofBoolVec a', ofBoolVec b') =
-      (∑ i : Fin n, ofBoolVec a i * ofBoolVec b' i) +
-      (∑ i : Fin n, ofBoolVec b i * ofBoolVec a' i) := by
-    unfold pauliSymp
+private lemma pauliSymp_toZModSpace (a b a' b' : Fin n → Bool) :
+    pauliSymp (toZModSpace (Fin n) a, toZModSpace (Fin n) b)
+      (toZModSpace (Fin n) a', toZModSpace (Fin n) b') =
+      bitEquiv.symm (a ⬝ᵥ b' + b ⬝ᵥ a') := by
+  have hsum : pauliSymp (toZModSpace (Fin n) a, toZModSpace (Fin n) b)
+      (toZModSpace (Fin n) a', toZModSpace (Fin n) b') =
+      (toZModSpace (Fin n) a ⬝ᵥ toZModSpace (Fin n) b') +
+      (toZModSpace (Fin n) b ⬝ᵥ toZModSpace (Fin n) a') := by
+    unfold pauliSymp dotProduct
     rw [Finset.sum_add_distrib]
-  rw [hsum]
-  generalize hx : (∑ i : Fin n, ofBoolVec a i * ofBoolVec b' i) = x at h1 ⊢
-  generalize hy : (∑ i : Fin n, ofBoolVec b i * ofBoolVec a' i) = y at h2 ⊢
-  rw [← h1, ← h2]
-  fin_cases x <;> fin_cases y <;> decide
+  rw [hsum, toZModSpace_dotProduct, toZModSpace_dotProduct, map_add]
 
-private lemma pauliSupp_ofBoolVec_X (a : Fin n → Bool) :
-    pauliSupp (ofBoolVec a, (0 : Fin n → ZMod 2)) = Finset.univ.filter fun i => a i = true := by
+private lemma pauliSupp_toZModSpace_X (a : Fin n → Bool) :
+    pauliSupp (toZModSpace (Fin n) a, (0 : Fin n → ZMod 2)) =
+      Finset.univ.filter fun i => a i = true := by
   ext i
   simp only [mem_pauliSupp, Pi.zero_apply, ne_eq, not_true_eq_false, or_false, Finset.mem_filter,
-    Finset.mem_univ, true_and, ofBoolVec]
+    Finset.mem_univ, true_and, toZModSpace_apply]
   cases a i <;> decide
 
-private lemma pauliSupp_ofBoolVec_Z (b : Fin n → Bool) :
-    pauliSupp ((0 : Fin n → ZMod 2), ofBoolVec b) = Finset.univ.filter fun i => b i = true := by
+private lemma pauliSupp_toZModSpace_Z (b : Fin n → Bool) :
+    pauliSupp ((0 : Fin n → ZMod 2), toZModSpace (Fin n) b) =
+      Finset.univ.filter fun i => b i = true := by
   ext i
   simp only [mem_pauliSupp, Pi.zero_apply, ne_eq, not_true_eq_false, false_or, Finset.mem_filter,
-    Finset.mem_univ, true_and, ofBoolVec]
+    Finset.mem_univ, true_and, toZModSpace_apply]
   cases b i <;> decide
 
 private lemma hammingNorm_eq_card_filter_true (a : Fin n → Bool) :
     hammingNorm a = (Finset.univ.filter fun i => a i = true).card := by
-  rw [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight]
-
-private lemma mem_submoduleZModIso_iff (S : Submodule Bool (Fin n → Bool))
-    (v : Fin n → ZMod 2) :
-    v ∈ Cslib.BitString.submoduleZModIso (Fin n) S ↔ toBoolVec v ∈ S := by
-  have hfun : toBoolVec v = fun i => Cslib.BitString.bitEquiv (v i) := by
-    funext i
-    change decide (v i ≠ 0) = Cslib.BitString.bitEquiv (v i)
-    generalize v i = x
-    fin_cases x <;> decide
-  rw [hfun]
-  have heq : Cslib.BitString.toZModSpace (Fin n) (fun i => Cslib.BitString.bitEquiv (v i)) = v :=
-    funext fun i => Cslib.BitString.bitEquiv.symm_apply_apply (v i)
-  exact ⟨fun hv =>
-      (Cslib.BitString.toZModSpace_mem_submoduleZModIso
-        (V := S) (x := fun i => Cslib.BitString.bitEquiv (v i))).mp (by rwa [heq]),
-    fun hv => by
-      have h := (Cslib.BitString.toZModSpace_mem_submoduleZModIso
-        (V := S) (x := fun i => Cslib.BitString.bitEquiv (v i))).mpr hv
-      rwa [heq] at h⟩
+  rw [hammingNorm]
+  congr 1
+  ext i
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+  cases a i <;> decide
 
 /-- The finite set of `X`- and `Z`-check Pauli generators of a CSS code. -/
 @[expose] def pauliGenerators (C : CSSCode n mX mZ) : Finset (PauliVec n) :=
-  (Finset.univ.image fun i : Fin mX => (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2))) ∪
-  (Finset.univ.image fun j : Fin mZ => ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j)))
+  (Finset.univ.image fun i : Fin mX => (toZModSpace (Fin n) (C.hx i), (0 : Fin n → ZMod 2))) ∪
+  (Finset.univ.image fun j : Fin mZ => ((0 : Fin n → ZMod 2), toZModSpace (Fin n) (C.hz j)))
 
 /-- The Pauli stabilizer code induced by a binary CSS code `C`:
-`stab = {(x, z) | toBoolVec x ∈ C.stabX ∧ toBoolVec z ∈ C.stabZ}`. -/
+`stab = {(x, z) | (toZModSpace (Fin n)).symm x ∈ C.stabX ∧ (toZModSpace (Fin n)).symm z ∈ C.stabZ}`.
+-/
 @[expose] def toStabilizerCode (C : CSSCode n mX mZ) : StabilizerCode n where
   stab :=
-    (Cslib.BitString.submoduleZModIso (Fin n) C.stabX).prod
-      (Cslib.BitString.submoduleZModIso (Fin n) C.stabZ)
+    (submoduleZModIso (Fin n) C.stabX).prod (submoduleZModIso (Fin n) C.stabZ)
   isotropic p hp q hq := by
-    have hp1 : toBoolVec p.fst ∈ C.stabX := (mem_submoduleZModIso_iff C.stabX p.fst).mp hp.1
-    have hp2 : toBoolVec p.snd ∈ C.stabZ := (mem_submoduleZModIso_iff C.stabZ p.snd).mp hp.2
-    have hq1 : toBoolVec q.fst ∈ C.stabX := (mem_submoduleZModIso_iff C.stabX q.fst).mp hq.1
-    have hq2 : toBoolVec q.snd ∈ C.stabZ := (mem_submoduleZModIso_iff C.stabZ q.snd).mp hq.2
-    have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
-      Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
-    have hq' : q = (ofBoolVec (toBoolVec q.fst), ofBoolVec (toBoolVec q.snd)) :=
-      Prod.ext (ofBoolVec_toBoolVec q.fst).symm (ofBoolVec_toBoolVec q.snd).symm
-    rw [hp', hq', pauliSymp_ofBoolVec_eq]
-    have h1 : toBoolVec p.fst ⬝ᵥ toBoolVec q.snd = false :=
+    have hp1 : (toZModSpace (Fin n)).symm p.fst ∈ C.stabX := mem_submoduleZModIso.mp hp.1
+    have hp2 : (toZModSpace (Fin n)).symm p.snd ∈ C.stabZ := mem_submoduleZModIso.mp hp.2
+    have hq1 : (toZModSpace (Fin n)).symm q.fst ∈ C.stabX := mem_submoduleZModIso.mp hq.1
+    have hq2 : (toZModSpace (Fin n)).symm q.snd ∈ C.stabZ := mem_submoduleZModIso.mp hq.2
+    have hp' : p = (toZModSpace (Fin n) ((toZModSpace (Fin n)).symm p.fst),
+        toZModSpace (Fin n) ((toZModSpace (Fin n)).symm p.snd)) :=
+      Prod.ext ((toZModSpace (Fin n)).apply_symm_apply p.fst).symm
+        ((toZModSpace (Fin n)).apply_symm_apply p.snd).symm
+    have hq' : q = (toZModSpace (Fin n) ((toZModSpace (Fin n)).symm q.fst),
+        toZModSpace (Fin n) ((toZModSpace (Fin n)).symm q.snd)) :=
+      Prod.ext ((toZModSpace (Fin n)).apply_symm_apply q.fst).symm
+        ((toZModSpace (Fin n)).apply_symm_apply q.snd).symm
+    rw [hp', hq', pauliSymp_toZModSpace]
+    have h1 : (toZModSpace (Fin n)).symm p.fst ⬝ᵥ (toZModSpace (Fin n)).symm q.snd = false :=
       Cslib.BitString.mem_orthogonal.mp hq2 _ (C.stabX_le_codeZ hp1)
-    have h2 : toBoolVec p.snd ⬝ᵥ toBoolVec q.fst = false := by
+    have h2 : (toZModSpace (Fin n)).symm p.snd ⬝ᵥ (toZModSpace (Fin n)).symm q.fst = false := by
       rw [dotProduct_comm]
       exact Cslib.BitString.mem_orthogonal.mp hp2 _ (C.stabX_le_codeZ hq1)
     rw [h1, h2]
@@ -891,83 +874,68 @@ private lemma mem_submoduleZModIso_iff (S : Submodule Bool (Fin n → Bool))
 
 /-- Membership in `C.toStabilizerCode.stab`. -/
 theorem mem_toStabilizerCode_stab (C : CSSCode n mX mZ) (p : PauliVec n) :
-    p ∈ C.toStabilizerCode.stab ↔ toBoolVec p.fst ∈ C.stabX ∧ toBoolVec p.snd ∈ C.stabZ := by
-  change (p.fst ∈ Cslib.BitString.submoduleZModIso (Fin n) C.stabX ∧
-      p.snd ∈ Cslib.BitString.submoduleZModIso (Fin n) C.stabZ) ↔ _
-  rw [mem_submoduleZModIso_iff, mem_submoduleZModIso_iff]
-
-private lemma eq_false_of_ite_zmod2_eq_zero {b : Bool} (h : (if b then (1 : ZMod 2) else 0) = 0) :
-    b = false := by
-  cases b
-  · rfl
-  · exact absurd h one_ne_zero
+    p ∈ C.toStabilizerCode.stab ↔
+      (toZModSpace (Fin n)).symm p.fst ∈ C.stabX ∧ (toZModSpace (Fin n)).symm p.snd ∈ C.stabZ := by
+  change (p.fst ∈ submoduleZModIso (Fin n) C.stabX ∧
+      p.snd ∈ submoduleZModIso (Fin n) C.stabZ) ↔ _
+  rw [mem_submoduleZModIso, mem_submoduleZModIso]
 
 /-- Membership in `C.toStabilizerCode.centralizer`. -/
 theorem mem_toStabilizerCode_centralizer (C : CSSCode n mX mZ) (p : PauliVec n) :
-    p ∈ C.toStabilizerCode.centralizer ↔ toBoolVec p.fst ∈ C.codeZ ∧ toBoolVec p.snd ∈ C.codeX := by
-  have hp' : p = (ofBoolVec (toBoolVec p.fst), ofBoolVec (toBoolVec p.snd)) :=
-    Prod.ext (ofBoolVec_toBoolVec p.fst).symm (ofBoolVec_toBoolVec p.snd).symm
+    p ∈ C.toStabilizerCode.centralizer ↔
+      (toZModSpace (Fin n)).symm p.fst ∈ C.codeZ ∧ (toZModSpace (Fin n)).symm p.snd ∈ C.codeX := by
+  have hp' : p = (toZModSpace (Fin n) ((toZModSpace (Fin n)).symm p.fst),
+      toZModSpace (Fin n) ((toZModSpace (Fin n)).symm p.snd)) :=
+    Prod.ext ((toZModSpace (Fin n)).apply_symm_apply p.fst).symm
+      ((toZModSpace (Fin n)).apply_symm_apply p.snd).symm
   constructor
   · intro hp
     constructor
     · rw [codeZ, Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct]
       intro j
-      have h0 := hp ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j))
+      have h0 := hp ((0 : Fin n → ZMod 2), toZModSpace (Fin n) (C.hz j))
         ((C.mem_toStabilizerCode_stab _).mpr
-          ⟨by simpa only [toBoolVec_zero] using C.stabX.zero_mem,
-           by simpa only [toBoolVec_ofBoolVec] using C.hz_row_mem_stabZ j⟩)
-      rw [hp', ← ofBoolVec_zero_eq, pauliSymp_ofBoolVec_eq, dotProduct_zero] at h0
+          ⟨by simpa only [map_zero] using C.stabX.zero_mem,
+           by simpa only [LinearEquiv.symm_apply_apply] using C.hz_row_mem_stabZ j⟩)
+      rw [hp', ← map_zero (toZModSpace (Fin n)), pauliSymp_toZModSpace, dotProduct_zero,
+        add_zero] at h0
       rw [dotProduct_comm]
-      exact eq_false_of_ite_zmod2_eq_zero
-        (by simpa only [show (0 : Bool) = false from rfl, Bool.xor_false] using h0)
+      exact bitEquiv.symm.injective (h0.trans bitEquiv_symm_false.symm)
     · rw [codeX, Cslib.Code.mem_parityCheckCode_iff_forall_dotProduct]
       intro i
-      have h0 := hp (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2))
+      have h0 := hp (toZModSpace (Fin n) (C.hx i), (0 : Fin n → ZMod 2))
         ((C.mem_toStabilizerCode_stab _).mpr
-          ⟨by simpa only [toBoolVec_ofBoolVec] using C.hx_row_mem_stabX i,
-           by simpa only [toBoolVec_zero] using C.stabZ.zero_mem⟩)
-      rw [hp', ← ofBoolVec_zero_eq, pauliSymp_ofBoolVec_eq, dotProduct_zero] at h0
+          ⟨by simpa only [LinearEquiv.symm_apply_apply] using C.hx_row_mem_stabX i,
+           by simpa only [map_zero] using C.stabZ.zero_mem⟩)
+      rw [hp', ← map_zero (toZModSpace (Fin n)), pauliSymp_toZModSpace, dotProduct_zero,
+        zero_add] at h0
       rw [dotProduct_comm]
-      exact eq_false_of_ite_zmod2_eq_zero
-        (by simpa only [show (0 : Bool) = false from rfl, Bool.false_xor] using h0)
+      exact bitEquiv.symm.injective (h0.trans bitEquiv_symm_false.symm)
   · rintro ⟨hpZ, hpX⟩ q hq
     rcases (C.mem_toStabilizerCode_stab q).mp hq with ⟨hq1, hq2⟩
-    have hq' : q = (ofBoolVec (toBoolVec q.fst), ofBoolVec (toBoolVec q.snd)) :=
-      Prod.ext (ofBoolVec_toBoolVec q.fst).symm (ofBoolVec_toBoolVec q.snd).symm
-    rw [hp', hq', pauliSymp_ofBoolVec_eq]
-    have h1 : toBoolVec p.fst ⬝ᵥ toBoolVec q.snd = false :=
+    have hq' : q = (toZModSpace (Fin n) ((toZModSpace (Fin n)).symm q.fst),
+        toZModSpace (Fin n) ((toZModSpace (Fin n)).symm q.snd)) :=
+      Prod.ext ((toZModSpace (Fin n)).apply_symm_apply q.fst).symm
+        ((toZModSpace (Fin n)).apply_symm_apply q.snd).symm
+    rw [hp', hq', pauliSymp_toZModSpace]
+    have h1 : (toZModSpace (Fin n)).symm p.fst ⬝ᵥ (toZModSpace (Fin n)).symm q.snd = false :=
       Cslib.BitString.mem_orthogonal.mp hq2 _ hpZ
-    have h2 : toBoolVec p.snd ⬝ᵥ toBoolVec q.fst = false :=
+    have h2 : (toZModSpace (Fin n)).symm p.snd ⬝ᵥ (toZModSpace (Fin n)).symm q.fst = false :=
       Cslib.BitString.mem_orthogonal.mp hq1 _ hpX
     rw [h1, h2]
     rfl
 
-private lemma ofBoolVec_transpose_mulVec {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)
+private lemma toZModSpace_transpose_mulVec {m : ℕ} (H : Matrix (Fin m) (Fin n) Bool)
     (u : Fin m → Bool) :
-    ofBoolVec (H.transpose *ᵥ u) =
-      ∑ i : Fin m, (if u i then (1 : ZMod 2) else 0) • ofBoolVec (H i) := by
-  funext q
-  rw [Finset.sum_apply]
-  have hdot : (H.transpose *ᵥ u) q = ∑ i : Fin m, (u i && H i q) := by
-    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply]
+    toZModSpace (Fin n) (H.transpose *ᵥ u) =
+      ∑ i : Fin m, bitEquiv.symm (u i) • toZModSpace (Fin n) (H i) := by
+  have hmul : H.transpose *ᵥ u = ∑ i : Fin m, u i • H i := by
+    funext q
+    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Finset.sum_apply,
+      Pi.smul_apply, smul_eq_mul, Bool.mul_eq_and]
     exact Finset.sum_congr rfl fun i _ => Bool.and_comm _ _
-  unfold ofBoolVec
-  rw [hdot]
-  have haux : ∀ s : Finset (Fin m),
-      (if (∑ i ∈ s, (u i && H i q)) then (1 : ZMod 2) else 0) =
-        ∑ i ∈ s, (if u i then (1 : ZMod 2) else 0) * (if H i q then 1 else 0) := by
-    intro s
-    induction s using Finset.induction_on with
-    | empty =>
-      simp only [Finset.sum_empty]
-      rfl
-    | insert a s ha ih =>
-      rw [Finset.sum_insert ha, Finset.sum_insert ha, ← ih]
-      change (if ((u a && H a q) ^^ ∑ i ∈ s, (u i && H i q)) then (1 : ZMod 2) else 0) =
-        (if u a then 1 else 0) * (if H a q then 1 else 0) +
-          (if ∑ i ∈ s, (u i && H i q) then 1 else 0)
-      cases u a <;> cases H a q <;> cases (∑ i ∈ s, (u i && H i q)) <;> decide
-  simpa only [Pi.smul_apply, smul_eq_mul] using haux Finset.univ
+  rw [hmul, map_sum]
+  exact Finset.sum_congr rfl fun i _ => map_smulₛₗ (toZModSpace (Fin n)) (u i) (H i)
 
 /-- `C.pauliGenerators` generates `C.toStabilizerCode.stab`. -/
 theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
@@ -977,11 +945,11 @@ theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
     rw [SetLike.mem_coe, C.mem_toStabilizerCode_stab]
     rcases Finset.mem_union.mp hg with hX | hZ
     · rcases Finset.mem_image.mp hX with ⟨i, _, rfl⟩
-      exact ⟨by simpa only [toBoolVec_ofBoolVec] using C.hx_row_mem_stabX i,
-        by simpa only [toBoolVec_zero] using C.stabZ.zero_mem⟩
+      exact ⟨by simpa only [LinearEquiv.symm_apply_apply] using C.hx_row_mem_stabX i,
+        by simpa only [map_zero] using C.stabZ.zero_mem⟩
     · rcases Finset.mem_image.mp hZ with ⟨j, _, rfl⟩
-      exact ⟨by simpa only [toBoolVec_zero] using C.stabX.zero_mem,
-        by simpa only [toBoolVec_ofBoolVec] using C.hz_row_mem_stabZ j⟩
+      exact ⟨by simpa only [map_zero] using C.stabX.zero_mem,
+        by simpa only [LinearEquiv.symm_apply_apply] using C.hz_row_mem_stabZ j⟩
   · intro p hp
     rcases (C.mem_toStabilizerCode_stab p).mp hp with ⟨hpX, hpZ⟩
     rw [CSSCode.stabX, CSSCode.codeX, Cslib.Code.orthogonal_parityCheckCode_bool] at hpX
@@ -989,20 +957,20 @@ theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
     rcases hpX with ⟨u, hu⟩
     rcases hpZ with ⟨v, hv⟩
     have hpX_eq : (p.fst, (0 : Fin n → ZMod 2)) =
-        ∑ i : Fin mX, (if u i then (1 : ZMod 2) else 0) •
-          (ofBoolVec (C.hx i), (0 : Fin n → ZMod 2)) := by
+        ∑ i : Fin mX, bitEquiv.symm (u i) •
+          (toZModSpace (Fin n) (C.hx i), (0 : Fin n → ZMod 2)) := by
       refine Prod.ext ?_ (by simp only [Prod.snd_sum, Prod.smul_snd, smul_zero,
         Finset.sum_const_zero])
-      rw [Prod.fst_sum, ← ofBoolVec_toBoolVec p.fst, ← hu, Matrix.mulVecLin_apply,
-        ofBoolVec_transpose_mulVec]
+      rw [Prod.fst_sum, ← (toZModSpace (Fin n)).apply_symm_apply p.fst, ← hu,
+        Matrix.mulVecLin_apply, toZModSpace_transpose_mulVec]
       rfl
     have hpZ_eq : ((0 : Fin n → ZMod 2), p.snd) =
-        ∑ j : Fin mZ, (if v j then (1 : ZMod 2) else 0) •
-          ((0 : Fin n → ZMod 2), ofBoolVec (C.hz j)) := by
+        ∑ j : Fin mZ, bitEquiv.symm (v j) •
+          ((0 : Fin n → ZMod 2), toZModSpace (Fin n) (C.hz j)) := by
       refine Prod.ext (by simp only [Prod.fst_sum, Prod.smul_fst, smul_zero,
         Finset.sum_const_zero]) ?_
-      rw [Prod.snd_sum, ← ofBoolVec_toBoolVec p.snd, ← hv, Matrix.mulVecLin_apply,
-        ofBoolVec_transpose_mulVec]
+      rw [Prod.snd_sum, ← (toZModSpace (Fin n)).apply_symm_apply p.snd, ← hv,
+        Matrix.mulVecLin_apply, toZModSpace_transpose_mulVec]
       rfl
     have hsplit : p = (p.fst, (0 : Fin n → ZMod 2)) + ((0 : Fin n → ZMod 2), p.snd) :=
       Prod.ext (by simp only [Prod.fst_add, add_zero]) (by simp only [Prod.snd_add, zero_add])
@@ -1018,8 +986,7 @@ theorem toStabilizerCode_span_generators (C : CSSCode n mX mZ) :
 theorem toStabilizerCode_logicalDim (C : CSSCode n mX mZ) :
     C.toStabilizerCode.logicalDim = C.logicalDim := by
   let e : C.toStabilizerCode.stab ≃ₗ[ZMod 2]
-      (Cslib.BitString.submoduleZModIso (Fin n) C.stabX) ×
-      (Cslib.BitString.submoduleZModIso (Fin n) C.stabZ) :=
+      (submoduleZModIso (Fin n) C.stabX) × (submoduleZModIso (Fin n) C.stabZ) :=
     { toFun := fun p => (⟨p.val.fst, p.property.1⟩, ⟨p.val.snd, p.property.2⟩)
       invFun := fun q => ⟨(q.fst.val, q.snd.val), ⟨q.fst.property, q.snd.property⟩⟩
       map_add' := fun _ _ => rfl
@@ -1028,8 +995,7 @@ theorem toStabilizerCode_logicalDim (C : CSSCode n mX mZ) :
       right_inv := fun _ => rfl }
   have hdim_stab : Module.finrank (ZMod 2) C.toStabilizerCode.stab =
       Module.finrank Bool C.stabX + Module.finrank Bool C.stabZ := by
-    rw [e.finrank_eq, Module.finrank_prod, Cslib.BitString.finrank_submoduleZModIso,
-      Cslib.BitString.finrank_submoduleZModIso]
+    rw [e.finrank_eq, Module.finrank_prod, finrank_submoduleZModIso, finrank_submoduleZModIso]
   have hZ := C.finrank_stabZ_add_codeZ
   have hle := C.finrank_stabX_le_codeZ
   rw [StabilizerCode.logicalDim, CSSCode.logicalDim, hdim_stab]
@@ -1042,38 +1008,43 @@ theorem toStabilizerCode_hasDistance_iff (C : CSSCode n mX mZ) (d : ℕ) :
   constructor
   · intro hD
     refine ⟨fun z hz hn => ?_, fun x hx hn => ?_⟩
-    · have hpC : (ofBoolVec z, (0 : Fin n → ZMod 2)) ∈ C.toStabilizerCode.centralizer :=
+    · have hpC : (toZModSpace (Fin n) z, (0 : Fin n → ZMod 2)) ∈ C.toStabilizerCode.centralizer :=
         (C.mem_toStabilizerCode_centralizer _).mpr
-          ⟨by simpa only [toBoolVec_ofBoolVec] using hz,
-           by simpa only [toBoolVec_zero] using C.codeX.zero_mem⟩
-      have hpS : (ofBoolVec z, (0 : Fin n → ZMod 2)) ∉ C.toStabilizerCode.stab := fun h =>
-        hn (by simpa only [toBoolVec_ofBoolVec] using ((C.mem_toStabilizerCode_stab _).mp h).1)
+          ⟨by simpa only [LinearEquiv.symm_apply_apply] using hz,
+           by simpa only [map_zero] using C.codeX.zero_mem⟩
+      have hpS : (toZModSpace (Fin n) z, (0 : Fin n → ZMod 2)) ∉ C.toStabilizerCode.stab :=
+        fun h => hn (by
+          simpa only [LinearEquiv.symm_apply_apply] using ((C.mem_toStabilizerCode_stab _).mp h).1)
       have hwt := hD _ hpC hpS
-      rw [pauliVecWeight, pauliSupp_ofBoolVec_X, ← hammingNorm_eq_card_filter_true] at hwt
+      rw [pauliVecWeight, pauliSupp_toZModSpace_X, ← hammingNorm_eq_card_filter_true] at hwt
       exact hwt
-    · have hpC : ((0 : Fin n → ZMod 2), ofBoolVec x) ∈ C.toStabilizerCode.centralizer :=
+    · have hpC : ((0 : Fin n → ZMod 2), toZModSpace (Fin n) x) ∈ C.toStabilizerCode.centralizer :=
         (C.mem_toStabilizerCode_centralizer _).mpr
-          ⟨by simpa only [toBoolVec_zero] using C.codeZ.zero_mem,
-           by simpa only [toBoolVec_ofBoolVec] using hx⟩
-      have hpS : ((0 : Fin n → ZMod 2), ofBoolVec x) ∉ C.toStabilizerCode.stab := fun h =>
-        hn (by simpa only [toBoolVec_ofBoolVec] using ((C.mem_toStabilizerCode_stab _).mp h).2)
+          ⟨by simpa only [map_zero] using C.codeZ.zero_mem,
+           by simpa only [LinearEquiv.symm_apply_apply] using hx⟩
+      have hpS : ((0 : Fin n → ZMod 2), toZModSpace (Fin n) x) ∉ C.toStabilizerCode.stab :=
+        fun h => hn (by
+          simpa only [LinearEquiv.symm_apply_apply] using ((C.mem_toStabilizerCode_stab _).mp h).2)
       have hwt := hD _ hpC hpS
-      rw [pauliVecWeight, pauliSupp_ofBoolVec_Z, ← hammingNorm_eq_card_filter_true] at hwt
+      rw [pauliVecWeight, pauliSupp_toZModSpace_Z, ← hammingNorm_eq_card_filter_true] at hwt
       exact hwt
   · rintro ⟨hDZ, hDX⟩ p hpC hpS
     rcases (C.mem_toStabilizerCode_centralizer p).mp hpC with ⟨hpZ, hpX⟩
     have hle_wt {v : Fin n → ZMod 2} (hv : ∀ i, v i ≠ 0 → i ∈ pauliSupp p) :
-        hammingNorm (toBoolVec v) ≤ pauliVecWeight p := by
+        hammingNorm ((toZModSpace (Fin n)).symm v) ≤ pauliVecWeight p := by
       rw [hammingNorm_eq_card_filter_true]
       refine Finset.card_le_card fun i hi => hv i ?_
-      simpa only [Finset.mem_filter, Finset.mem_univ, true_and, toBoolVec,
-        decide_eq_true_eq] using hi
-    by_cases h1 : toBoolVec p.fst ∈ C.stabX
-    · have h2 : toBoolVec p.snd ∉ C.stabZ := fun h2 =>
+      rw [Finset.mem_filter] at hi
+      rw [toZModSpace_symm_apply] at hi
+      intro h0
+      rw [h0] at hi
+      exact Bool.false_ne_true hi.2
+    by_cases h1 : (toZModSpace (Fin n)).symm p.fst ∈ C.stabX
+    · have h2 : (toZModSpace (Fin n)).symm p.snd ∉ C.stabZ := fun h2 =>
         hpS ((C.mem_toStabilizerCode_stab p).mpr ⟨h1, h2⟩)
-      exact (hDX (toBoolVec p.snd) hpX h2).trans
+      exact (hDX ((toZModSpace (Fin n)).symm p.snd) hpX h2).trans
         (hle_wt fun _ h => mem_pauliSupp.mpr (Or.inr h))
-    · exact (hDZ (toBoolVec p.fst) hpZ h1).trans
+    · exact (hDZ ((toZModSpace (Fin n)).symm p.fst) hpZ h1).trans
         (hle_wt fun _ h => mem_pauliSupp.mpr (Or.inl h))
 
 end CSSCode

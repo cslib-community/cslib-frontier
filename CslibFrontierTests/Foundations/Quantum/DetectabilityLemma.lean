@@ -164,7 +164,7 @@ theorem noncommuting_detectability_witness :
     ⟨WithLp.toLp 2 ![0, 0, (1 : ℂ)], e2_mem_groundSubspace, fun h => by
       have h2 := congrArg (fun v : H3 => v.ofLp 2) h
       simp at h2⟩,
-    exists_layerColoring_of_conflictDegree_lt (by omega) twoNonCommHam.Q
+    exists_layerColoring_of_conflictDegree_lt twoNonCommHam.Q
       (fun i => Nat.lt_succ_of_le (conflictDegree_le_one i)),
     twoNonCommHam.detectability_lemma_aav16_norm (d := 1) zero_lt_one conflictDegree_le_one
       (by norm_num) twoNonCommHam_spectral_gap,

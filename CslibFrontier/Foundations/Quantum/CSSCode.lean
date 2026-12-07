@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
 import Mathlib.Tactic.NormNum
@@ -93,7 +93,7 @@ tightly linked layers:
 ## References
 
 * [A. R. Calderbank and P. W. Shor, *Good quantum error-correcting codes exist*][CalderbankShor1996]
-* [A. M. Steane, *Error Correcting Codes in Quantum Theory*][Steane1996]
+* [A. M. Steane, *Multiple-particle interference and quantum error correction*][Steane1996]
 * [L. Eldar and A. W. Harrow, *Local Hamiltonians Whose Ground States Are Hard to Approximate*]
   [EldarHarrow2017], §4, Cor. 43
 * [A. Anshu, N. P. Breuckmann, and C. Nirkhe, *NLTS Hamiltonians from Good Quantum Codes*]

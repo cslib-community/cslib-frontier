@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.StabilizerCode
+import CslibFrontier.Foundations.Data.ZMod.Two
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FinCases
 
 /-!
 # Symplectic Pauli subsystem codes, Cleaning Lemma, Union Lemma, and Quantum Singleton Bound
@@ -100,14 +100,6 @@ open Finset
 
 /-! ### 1. Alternating corank parity -/
 
-private lemma zmod2_add_self (a : ZMod 2) : a + a = 0 := by
-  fin_cases a <;> rfl
-
-private lemma zmod2_eq_one_of_ne_zero {a : ZMod 2} (h : a ≠ 0) : a = 1 := by
-  fin_cases a
-  · exact absurd rfl h
-  · rfl
-
 /-- Because `pauliSymp` is alternating over `𝔽₂`, the quotient of any subspace `V ≤ PauliVec n` by
 its radical `V ⊓ sympOrth V` carries a nondegenerate alternating form and therefore has even
 dimension. -/
@@ -136,7 +128,7 @@ theorem even_finrank_sub_radical {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n))
       rw [mem_sympOrth] at hu_not_orth
       push Not at hu_not_orth
       rcases hu_not_orth with ⟨v, hvU, huv_ne⟩
-      have huv : pauliSymp u v = 1 := zmod2_eq_one_of_ne_zero huv_ne
+      have huv : pauliSymp u v = 1 := ZMod.eq_one_of_ne_zero huv_ne
       have hsymp_v (a b : ZMod 2) : pauliSymp (a • u + b • v) v = a := by
         rw [pauliSymp_add_left, pauliSymp_smul_left, pauliSymp_smul_left, huv, pauliSymp_self,
           mul_one, mul_zero, add_zero]
@@ -184,9 +176,9 @@ theorem even_finrank_sub_radical {n : ℕ} (V : Submodule (ZMod 2) (PauliVec n))
           refine ⟨U.add_mem hwU (hH_le hhH), fun q hqH => ?_⟩
           rcases Submodule.mem_span_pair.mp hqH with ⟨c, d, rfl⟩
           have hwu : pauliSymp (w + hpart) u = 0 := by
-            rw [pauliSymp_add_left, hsymp_u, zmod2_add_self]
+            rw [pauliSymp_add_left, hsymp_u, CharTwo.add_self_eq_zero]
           have hwv : pauliSymp (w + hpart) v = 0 := by
-            rw [pauliSymp_add_left, hsymp_v, zmod2_add_self]
+            rw [pauliSymp_add_left, hsymp_v, CharTwo.add_self_eq_zero]
           rw [pauliSymp_add_right, pauliSymp_smul_right, pauliSymp_smul_right, hwu, hwv,
             mul_zero, mul_zero, add_zero]
         have hdecomp : hpart + (w + hpart) = w := by

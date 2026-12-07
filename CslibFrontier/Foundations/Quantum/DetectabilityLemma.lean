@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
-public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 public import Mathlib.Analysis.Real.Sqrt
 import Mathlib.Algebra.Order.Chebyshev
@@ -46,7 +45,7 @@ the detectability operator `DL(H) = Π_{g-1} ⋯ Π_0`.
   commuting layers on a complex Hilbert space.
 * `Cslib.Quantum.LayeredProjectorHamiltonian.hamOp`, `.energy`: the Hamiltonian `∑ i, Q i` and
   its expectation value `Re ⟪ψ, H ψ⟫`.
-* `Cslib.Quantum.LayeredProjectorHamiltonian.layerProj`, `.dlPrefix`, `.dlOp`: layer projections
+* `Cslib.Quantum.LayeredProjectorHamiltonian.layerProj`, `.dlOp`: layer projections
   `Π_r = ∏_{i ∈ L_r} (I - Q_i)` and the detectability operator `DL(H) = Π_{g-1} ⋯ Π_0`.
 * `Cslib.Quantum.LayeredProjectorHamiltonian.groundSubspace`, `.gsProj`: the frustration-free
   ground subspace `⋂ i, ker(Q i)` and its orthogonal projection.
@@ -84,11 +83,6 @@ open scoped InnerProductSpace
 section OrthoProjHelpers
 
 variable {H : Type*} [NormedAddCommGroup H] [InnerProductSpace ℂ H]
-
-private theorem re_inner_self_eq_norm_sq (x : H) : (⟪x, x⟫_ℂ).re = ‖x‖ ^ 2 := by
-  rw [inner_self_eq_norm_sq_to_K]
-  change ((‖x‖ : ℂ) ^ 2).re = ‖x‖ ^ 2
-  rw [← Complex.ofReal_pow, Complex.ofReal_re]
 
 private theorem one_sub_isIdemp {P : H →L[ℂ] H} (hId : P * P = P) :
     (1 - P) * (1 - P) = 1 - P := by
@@ -196,7 +190,9 @@ private theorem inner_self_proj {P : H →L[ℂ] H} (hId : P * P = P) (hSA : IsS
 
 private theorem re_inner_self_proj {P : H →L[ℂ] H} (hId : P * P = P) (hSA : IsSelfAdjoint P)
     (x : H) : (⟪x, P x⟫_ℂ).re = ‖P x‖ ^ 2 := by
-  rw [inner_self_proj hId hSA, re_inner_self_eq_norm_sq]
+  rw [inner_self_proj hId hSA, inner_self_eq_norm_sq_to_K]
+  change ((‖P x‖ : ℂ) ^ 2).re = ‖P x‖ ^ 2
+  rw [← Complex.ofReal_pow, Complex.ofReal_re]
 
 private theorem one_sub_isSelfAdjoint {P : H →L[ℂ] H} (hSA : IsSelfAdjoint P) :
     IsSelfAdjoint (1 - P) :=
@@ -217,14 +213,10 @@ private theorem norm_sq_eq_proj_add_one_sub {P : H →L[ℂ] H} (hId : P * P = P
   have hx : x = P x + (1 - P) x := by
     change x = P x + (x - P x)
     abel
-  have horth : ⟪P x, (1 - P) x⟫_ℂ = 0 := inner_proj_one_sub hId hSA x x
-  have h1 := congrArg Complex.re (inner_add_add_self (𝕜 := ℂ) (P x) ((1 - P) x))
-  rw [← hx, re_inner_self_eq_norm_sq, Complex.add_re, Complex.add_re, Complex.add_re,
-    re_inner_self_eq_norm_sq, re_inner_self_eq_norm_sq, horth, Complex.zero_re] at h1
-  have h2 : (⟪(1 - P) x, P x⟫_ℂ).re = 0 := by
-    rw [← inner_conj_symm, horth, map_zero, Complex.zero_re]
-  rw [h2] at h1
-  linarith
+  have hsq := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero (P x) ((1 - P) x)
+    (inner_proj_one_sub hId hSA x x)
+  rw [← hx] at hsq
+  simpa only [sq] using hsq
 
 private theorem norm_proj_le {P : H →L[ℂ] H} (hId : P * P = P) (hSA : IsSelfAdjoint P) (x : H) :
     ‖P x‖ ≤ ‖x‖ := by
@@ -268,14 +260,8 @@ private theorem norm_sq_one_sub_listProd_le {L : List (H →L[ℂ] H)}
         ‖(1 - A) ψ‖ ^ 2 + ‖A ((1 - as.prod) ψ)‖ ^ 2 := by
       have horth : ⟪(1 - A) ψ, A ((1 - as.prod) ψ)⟫_ℂ = 0 := by
         rw [← inner_conj_symm, inner_proj_one_sub hA_id hA_sa, map_zero]
-      have h1 := congrArg Complex.re
-        (inner_add_add_self (𝕜 := ℂ) ((1 - A) ψ) (A ((1 - as.prod) ψ)))
-      rw [Complex.add_re, Complex.add_re, Complex.add_re, re_inner_self_eq_norm_sq,
-        re_inner_self_eq_norm_sq, re_inner_self_eq_norm_sq, horth, Complex.zero_re] at h1
-      have h2 : (⟪A ((1 - as.prod) ψ), (1 - A) ψ⟫_ℂ).re = 0 := by
-        rw [← inner_conj_symm, horth, map_zero, Complex.zero_re]
-      rw [h2] at h1
-      linarith
+      simpa only [sq] using
+        norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth
     have hcontract : ‖A ((1 - as.prod) ψ)‖ ^ 2 ≤ ‖(1 - as.prod) ψ‖ ^ 2 :=
       pow_le_pow_left₀ (norm_nonneg _) (norm_proj_le hA_id hA_sa _) 2
     have hih := ih (fun B hB => hId B (List.mem_cons_of_mem A hB))
@@ -303,13 +289,19 @@ theorem mem_conflictNeighbors_iff {m : ℕ} (Q : Fin m → (H →L[ℂ] H)) (i j
   simp only [conflictNeighbors, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Greedy layer coloring: if every operator `Q i` fails to commute with strictly fewer than `g`
-other operators `Q j` (with `0 < g`), then there exists a `g`-coloring `layer : Fin m → Fin g`
-whose color classes consist of pairwise commuting operators. -/
-theorem exists_layerColoring_of_conflictDegree_lt {m g : ℕ} (hg : 0 < g)
+other operators `Q j`, then there exists a `g`-coloring `layer : Fin m → Fin g` whose color
+classes consist of pairwise commuting operators. -/
+theorem exists_layerColoring_of_conflictDegree_lt {m g : ℕ}
     (Q : Fin m → (H →L[ℂ] H))
     (hdeg : ∀ i : Fin m, (conflictNeighbors Q i).card < g) :
     ∃ layer : Fin m → Fin g, ∀ i j : Fin m, layer i = layer j → Q i * Q j = Q j * Q i := by
   classical
+  rcases Nat.eq_zero_or_pos g with rfl | hg
+  · have hm : m = 0 := by
+      by_contra hm0
+      exact Nat.not_lt_zero _ (hdeg ⟨0, Nat.pos_of_ne_zero hm0⟩)
+    subst hm
+    exact ⟨Fin.elim0, fun i => Fin.elim0 i⟩
   suffices h : ∀ k ≤ m, ∃ c : Fin m → Fin g,
       ∀ i j : Fin m, i.val < k → j.val < k → c i = c j → Q i * Q j = Q j * Q i by
     obtain ⟨c, hc⟩ := h m (le_refl m)
@@ -434,12 +426,8 @@ theorem energy_nonneg (L : LayeredProjectorHamiltonian H m g) (ψ : H) : 0 ≤ L
   exact Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- The canonical list of projector indices belonging to layer `r`. -/
-def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
+private def layerIndices (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : List (Fin m) :=
   (List.finRange m).filter (fun i => decide (L.layer i = r))
-
-theorem layerIndices_def (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
-    L.layerIndices r = (List.finRange m).filter (fun i => decide (L.layer i = r)) := by
-  rfl
 
 private theorem mem_layerIndices_iff (L : LayeredProjectorHamiltonian H m g) (r : Fin g)
     (i : Fin m) : i ∈ L.layerIndices r ↔ L.layer i = r := by
@@ -453,10 +441,6 @@ private theorem nodup_layerIndices (L : LayeredProjectorHamiltonian H m g) (r : 
 `Π_r = ∏_{i : layer i = r} (I - Q_i)`. -/
 noncomputable def layerProj (L : LayeredProjectorHamiltonian H m g) (r : Fin g) : H →L[ℂ] H :=
   ((L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod
-
-theorem layerProj_def (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
-    L.layerProj r = ((L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i)).prod := by
-  rfl
 
 private theorem layerProj_list_isIdemp (L : LayeredProjectorHamiltonian H m g) (r : Fin g) :
     ∀ A ∈ (L.layerIndices r).map (fun i => (1 : H →L[ℂ] H) - L.Q i), A * A = A := by
@@ -533,7 +517,8 @@ theorem norm_sq_one_sub_layerProj_le (L : LayeredProjectorHamiltonian H m g) (r 
 
 /-- Prefix product of the first `k` layer projections: `dlPrefix 0 = 1` and
 `dlPrefix (k + 1) = Π_k * dlPrefix k`. -/
-noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) : (k : ℕ) → k ≤ g → (H →L[ℂ] H)
+private noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) :
+    (k : ℕ) → k ≤ g → (H →L[ℂ] H)
   | 0, _ => 1
   | k + 1, hk => L.layerProj ⟨k, hk⟩ * L.dlPrefix k (Nat.le_of_succ_le hk)
 
@@ -541,20 +526,8 @@ noncomputable def dlPrefix (L : LayeredProjectorHamiltonian H m g) : (k : ℕ) �
 noncomputable def dlOp (L : LayeredProjectorHamiltonian H m g) : H →L[ℂ] H :=
   L.dlPrefix g (le_refl g)
 
-theorem dlPrefix_zero (L : LayeredProjectorHamiltonian H m g) (h : 0 ≤ g) :
-    L.dlPrefix 0 h = 1 := by
-  rfl
-
-theorem dlPrefix_succ (L : LayeredProjectorHamiltonian H m g) {k : ℕ} (hk : k + 1 ≤ g) :
-    L.dlPrefix (k + 1) hk = L.layerProj ⟨k, hk⟩ * L.dlPrefix k (Nat.le_of_succ_le hk) := by
-  rfl
-
-theorem dlOp_def (L : LayeredProjectorHamiltonian H m g) :
-    L.dlOp = L.dlPrefix g (le_refl g) := by
-  rfl
-
 /-- Every prefix `dlPrefix k` is a contraction (`‖dlPrefix k ψ‖ ≤ ‖ψ‖`). -/
-theorem norm_dlPrefix_le (L : LayeredProjectorHamiltonian H m g) :
+private theorem norm_dlPrefix_le (L : LayeredProjectorHamiltonian H m g) :
     ∀ (k : ℕ) (hk : k ≤ g) (ψ : H), ‖L.dlPrefix k hk ψ‖ ≤ ‖ψ‖
   | 0, _, ψ => by rw [dlPrefix]; exact le_refl _
   | k + 1, hk, ψ => by
@@ -1006,7 +979,7 @@ theorem layerProj_eq_self_of_mem_groundSubspace (L : LayeredProjectorHamiltonian
   change ψ - L.Q i ψ = ψ
   rw [hψ i, sub_zero]
 
-theorem dlPrefix_eq_self_of_mem_groundSubspace (L : LayeredProjectorHamiltonian H m g) :
+private theorem dlPrefix_eq_self_of_mem_groundSubspace (L : LayeredProjectorHamiltonian H m g) :
     ∀ (k : ℕ) (hk : k ≤ g) {ψ : H}, ψ ∈ L.groundSubspace → L.dlPrefix k hk ψ = ψ
   | 0, _, _, _ => rfl
   | k + 1, hk, ψ, hψ => by
@@ -1020,7 +993,8 @@ theorem dlOp_eq_self_of_mem_groundSubspace (L : LayeredProjectorHamiltonian H m 
     (hψ : ψ ∈ L.groundSubspace) : L.dlOp ψ = ψ :=
   L.dlPrefix_eq_self_of_mem_groundSubspace g (le_refl g) hψ
 
-theorem adjoint_dlPrefix_eq_self_of_mem_groundSubspace (L : LayeredProjectorHamiltonian H m g) :
+private theorem adjoint_dlPrefix_eq_self_of_mem_groundSubspace
+    (L : LayeredProjectorHamiltonian H m g) :
     ∀ (k : ℕ) (hk : k ≤ g) {ψ : H},
       ψ ∈ L.groundSubspace → ContinuousLinearMap.adjoint (L.dlPrefix k hk) ψ = ψ
   | 0, _, _, _ => by
