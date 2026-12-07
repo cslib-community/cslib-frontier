@@ -3588,6 +3588,15 @@ Proceedings of the 29th Annual ACM Symposium on Theory of Computing, 220–229, 
 DOI: [10.1145/258533.258590](https://doi.org/10.1145/258533.258590).
 ACM metadata checked by the coordinated source pass on 2026-11-02; no complete literature proof audit is asserted.
 
+<a id="impagliazzowigderson01"></a>
+## impagliazzowigderson01
+
+Russell Impagliazzo and Avi Wigderson.
+*Randomness vs. Time: De-randomization under a Uniform Assumption*.
+*Journal of Computer and System Sciences* 63(4), 672–688, 2001 (conference version FOCS 1998, pp. 734–743).
+DOI: [10.1006/jcss.2001.1780](https://doi.org/10.1006/jcss.2001.1780).
+Publisher metadata verified; no complete literature proof audit is asserted.
+
 <a id="indykmotwani98"></a>
 ## indykmotwani98
 
