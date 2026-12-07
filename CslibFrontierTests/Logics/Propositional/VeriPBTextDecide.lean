@@ -10,10 +10,7 @@ import CslibFrontierTests.Logics.Propositional.VeriPBAuxFixtures
 import CslibFrontierTests.Logics.Propositional.VeriPBDomFixtures
 import CslibFrontierTests.Logics.Propositional.VeriPBOutputFixtures
 import CslibFrontierTests.Logics.Propositional.VeriPBPresFixtures
--- `import all`: the kernel evaluates the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed, to decide the acceptance of the fixtures.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Decided text clients of the VeriPB output and conclusion theorems: the acceptance of the
 `decision_output` and `optimization_output_opposing_lits_objective` fixtures of the VeriPB

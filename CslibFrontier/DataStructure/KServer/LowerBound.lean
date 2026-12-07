@@ -83,7 +83,7 @@ if `r` is covered, otherwise move the server whose label covers `r` in `a`. -/
 noncomputable def lazyNext (c a : Fin k → α) (r : α) : Fin k → α :=
   open Classical in
   if ∃ i, c i = r then c
-  else if h : ∃ j, a j = r then Function.update c (Classical.choose h) r else c
+  else Function.extend a (fun j => Function.update c j r) (fun _ => c) r
 
 private theorem moveCost_update_add_le (c a : Fin k → α) (j : Fin k) (r : α) (hj : a j = r) :
     moveCost M c (Function.update c j r) + moveCost M (Function.update c j r) a ≤
@@ -103,7 +103,7 @@ theorem lazyNext_spec (c a : Fin k → α) (r : α) (ha : ∃ j, a j = r) :
   classical
   by_cases hc : ∃ i, c i = r
   · simp only [lazyNext, hc, ↓reduceIte, true_or, and_true]
-  · simp only [lazyNext, hc, ha, ↓reduceIte, ↓reduceDIte]
+  · simp only [lazyNext, hc, ↓reduceIte, Function.extend_def, ha, ↓reduceDIte]
     exact ⟨⟨_, Function.update_self ..⟩, Or.inr ⟨_, Classical.choose_spec ha, rfl⟩⟩
 
 /-- One lazy step costs no more than following the simulated strategy, measured with the
@@ -265,9 +265,7 @@ private theorem shadowStepSet_mem {S : Finset α} {h : Nat} {q r : α} (hrS : r 
   · refine ⟨⟨Finset.insert_subset_iff.2 ⟨hrS, (Finset.erase_subset q C).trans hC.1.1⟩, ?_⟩,
       Finset.mem_insert_self r _⟩
     have hqnr : r ∉ C.erase q := fun hmem => hrC (Finset.erase_subset q C hmem)
-    rw [Finset.card_insert_of_notMem hqnr, Finset.card_erase_of_mem hC.2, hC.1.2]
-    have : 1 ≤ C.card := Finset.card_pos.2 ⟨q, hC.2⟩
-    omega
+    rw [Finset.card_insert_of_notMem hqnr, Finset.card_erase_add_one hC.2, hC.1.2]
 
 private theorem shadowStepSet_involutive {S : Finset α} {h : Nat} {q r : α}
     {C : Finset α} (hC : C ∈ shadowSet S h q) :
@@ -447,13 +445,12 @@ private theorem uncovered_unique {S : Finset α} (hS : S.card = k + 1) {c : Fin 
     obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hz
     exact Finset.mem_erase.2 ⟨hyc i, Finset.mem_erase.2 ⟨hxc i, hcS i⟩⟩
   have h1 := Finset.card_le_card hsub
-  have h2 : 0 < (S.erase x).card :=
-    Finset.card_pos.2 ⟨y, Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩⟩
-  rw [Finset.card_erase_of_mem hx, hS] at h2
-  rw [Finset.card_image_of_injective _ hc, Finset.card_univ, Fintype.card_fin,
-    Finset.card_erase_of_mem (Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩), Finset.card_erase_of_mem hx,
-    hS] at h1
-  omega
+  rw [Finset.card_image_of_injective _ hc, Finset.card_univ, Fintype.card_fin] at h1
+  have h2 : ((S.erase x).erase y).card + 1 + 1 = k + 1 := by
+    rw [Finset.card_erase_add_one (Finset.mem_erase.2 ⟨Ne.symm hxy, hy⟩),
+      Finset.card_erase_add_one hx, hS]
+  exact Nat.not_succ_le_self (k + 1)
+    ((Nat.add_le_add_right (Nat.add_le_add_right h1 1) 1).trans_eq h2)
 
 /-- One step of the lazy simulation on the uncovered request: the configuration stays injective
 inside `S`, and the cost is the distance from the request to the next uncovered point. -/

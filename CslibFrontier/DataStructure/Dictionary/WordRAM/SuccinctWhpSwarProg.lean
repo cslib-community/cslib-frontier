@@ -210,7 +210,7 @@ theorem wp_large_maskBkt (h : whpThreshold c ≤ n_max) :
 theorem wp_large_quotBits (h : whpThreshold c ≤ n_max) :
     wpQuotBits (mkWhpCoreParams c U V w n_max) = quotBitsWhp U n_max := by
   simp [wpQuotBits, mkWhpCoreParams, Nat.not_lt.mpr h]
-private theorem wp_large_fpBits (h : whpThreshold c ≤ n_max) :
+theorem wp_large_fpBits (h : whpThreshold c ≤ n_max) :
     wpFpBits (mkWhpCoreParams c U V w n_max) = fpBitsWhp n_max := by
   simp [wpFpBits, mkWhpCoreParams, Nat.not_lt.mpr h]
 theorem wp_large_powFp (h : whpThreshold c ≤ n_max) :

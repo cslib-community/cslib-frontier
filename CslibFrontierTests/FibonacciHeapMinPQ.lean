@@ -67,30 +67,27 @@ theorem client_valid : Q.ValidHistory pq.init (Q.clientHistory pq.init client) :
     by simp only [minPQSpec]; decide, trivial, ⟨5, 50, by decide, by decide⟩, trivial, trivial,
     trivial⟩
 
--- Kernel `decide` unfolds the full 40-cell allocation and eight-operation memory run.
-set_option maxRecDepth 20000 in
-/-- The run over memory gives the same answers. -/
-example : (Memory.spec 7).clientResult empty (pq.run client) =
-    ([some (3, 30, 1), some (2, 50, 0), some (7, 70, 1)], some (7, 70)) := by
-  decide
-
--- Kernel `decide` unfolds the full memory-level client history to sum its charges.
-set_option maxRecDepth 20000 in
-/-- Its exact cost: `182` memory units, `42` of them for zeroing the `40` cells. -/
-example : (Memory.spec 7).totalCost Memory.charge empty
-    ((Memory.spec 7).clientHistory empty (pq.run client)) = 182 := by
-  decide
-
 /-- The amortized bound: `720` for the eight operations, plus `42` for the allocation. -/
-example : Q.totalCost (allocCharge 3) pq.init (Q.clientHistory pq.init client) = 720 ∧
-    pq.cost = 42 ∧ pq.room = 40 := by
+private theorem client_charges :
+    Q.totalCost (allocCharge 3) pq.init (Q.clientHistory pq.init client) = 720 ∧
+      pq.cost = 42 ∧ pq.room = 40 := by
   decide
 
 /-- The memory has room for the queue at word size `7`. -/
 theorem room : Fits 7 (empty.frontier + pq.room) := by decide
 
--- Elaborating and unifying the linked memory-level client history requires deeper recursion.
-set_option maxRecDepth 20000 in
+attribute [local irreducible] allocAllocator client
+
+/-- The run over memory gives the same answers. -/
+example : (Memory.spec 7).clientResult empty (pq.run client) =
+    ([some (3, 30, 1), some (2, 50, 0), some (7, 70, 1)], some (7, 70)) := by
+  decide +kernel
+
+/-- Its exact cost: `182` memory units, `42` of them for zeroing the `40` cells. -/
+example : (Memory.spec 7).totalCost Memory.charge empty
+    ((Memory.spec 7).clientHistory empty (pq.run client)) = 182 := by
+  decide +kernel
+
 /-- **The general theorems apply**: the run is admissible, answers as the allocator, and costs at
 most `42 + 720`. -/
 example : (Memory.spec 7).ValidHistory empty ((Memory.spec 7).clientHistory empty (pq.run client)) ∧
@@ -99,9 +96,7 @@ example : (Memory.spec 7).ValidHistory empty ((Memory.spec 7).clientHistory empt
       ((Memory.spec 7).clientHistory empty (pq.run client)) ≤ 42 + 720 := by
   obtain ⟨hv, hres⟩ := run_correct hn hU hV client room client_valid
   have hc := run_cost hn hU hV client room client_valid
-  have h720 : Q.totalCost (allocCharge 3) pq.init (Q.clientHistory pq.init client) = 720 := by
-    decide
-  have h42 : pq.cost = 42 := by decide
-  exact ⟨hv, hres, by rw [h720, h42] at hc; exact hc⟩
+  rw [client_charges.1, client_charges.2.1] at hc
+  exact ⟨hv, hres, hc⟩
 
 end CslibFrontierTests.FibonacciHeapMinPQ

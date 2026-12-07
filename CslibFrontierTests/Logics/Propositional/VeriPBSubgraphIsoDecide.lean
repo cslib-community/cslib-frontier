@@ -9,14 +9,6 @@ module
 
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
 import Mathlib.Combinatorics.SimpleGraph.Hasse
--- `import all`: the kernel evaluates the LAD reader and its private helpers, `printOPB` and its
--- private word builders, the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed, and the unexposed checkers of `SubgraphIso`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Lad
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Subgraph isomorphism end to end, checked by the kernel.
 

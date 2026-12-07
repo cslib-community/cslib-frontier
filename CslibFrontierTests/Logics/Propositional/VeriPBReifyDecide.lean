@@ -6,10 +6,7 @@ Authors: Matthew Doty
 
 module
 
--- `import all`: the kernel evaluates `stepTop` and the text front end, whose bodies are not
--- exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 
 /-! The reification combinators of `CslibFrontier.Logics.Propositional.PseudoBoolean.Reification`

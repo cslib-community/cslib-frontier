@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
-import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
-import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
+public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+public import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -150,15 +150,15 @@ theorem encodes (w p : Fin n → ℕ) (B : ℕ) :
 
 /-- The options of the optimization: merge the dominated states and drop the transitions that
 overflow the capacity. -/
-private def optMode : Mode := ⟨true, true⟩
+@[expose] def optMode : Mode := ⟨true, true⟩
 
 /-- The ℕ-indexed instance of the optimization: all items free, no profit bound. -/
-private def optInst (w p : Fin n → ℕ) (B : ℕ) : Inst := Inst.ofFin w p B 0 fun _ => none
+@[expose] def optInst (w p : Fin n → ℕ) (B : ℕ) : Inst := Inst.ofFin w p B 0 fun _ => none
 
 /-- The steps of the dynamic program after the solution: the layers, then for each state of the
 last layer the forward half of `P` plus the improving constraint `2`, then the contradiction by
 RUP. Returns the proof and the number of the contradiction. -/
-private def optSteps (I : Inst) : ProofLog × ℕ :=
+@[expose] def optSteps (I : Inst) : ProofLog × ℕ :=
   let f := I.forward optMode
   let rn := f.2.headD ⟨0, [], [], 0⟩
   let e₂ := f.1.push (rn.nodes.map fun u => .step (.pol [.id u.pf, .id 2, .add]))
@@ -174,7 +174,7 @@ capacity `B`. It returns a claimed optimum, the profit of the selection of
 `Cslib.Logic.PL.VeriPB.checkRed` accepts the proof, the claimed optimum is the optimum
 (`Cslib.Logic.PL.VeriPB.Knapsack.isGreatest_of_checkRed_certify`), and it always accepts it
 (`Cslib.Logic.PL.VeriPB.Knapsack.checkRed_certify`). -/
-def certify (w p : Fin n → ℕ) (B : ℕ) : Certificate ℕ :=
+@[expose] def certify (w p : Fin n → ℕ) (B : ℕ) : Certificate ℕ :=
   -- The solution is logged first, so its improving constraint is `2`; the rest starts at `3`.
   let sel := Cslib.Algorithms.Lean.Knapsack.profitDP w p B (List.finRange n)
   let k := (sel.map p).sum

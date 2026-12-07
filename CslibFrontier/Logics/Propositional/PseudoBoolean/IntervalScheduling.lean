@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Clique
-import Mathlib.Data.List.Sort
 
 /-!
 # Certified weighted interval scheduling: a dynamic program that writes a VeriPB proof
@@ -110,10 +109,14 @@ theorem encodes (a f v : Fin n → ℕ) :
 private def overlaps (a f : Fin n → ℕ) (i j : Fin n) : Bool :=
   decide (max (a i) (a j) < min (f i) (f j))
 
+/-- Insert `x` into a list sorted by `key`, preserving order on ties. -/
+private def insertBy (key : Fin n → ℕ) (x : Fin n) : List (Fin n) → List (Fin n)
+  | [] => [x]
+  | y :: ys => if key x ≤ key y then x :: y :: ys else y :: insertBy key x ys
+
 /-- The order of the dynamic program: by finishing time, empty intervals first. -/
 private def order (a f : Fin n → ℕ) : List (Fin n) :=
-  let key := fun i : Fin n => if a i < f i then f i else 0
-  (List.finRange n).insertionSort fun i j => key i ≤ key j
+  (List.finRange n).foldr (insertBy fun i => if a i < f i then f i else 0) []
 
 /-- A prefix of the order: its optimum, an optimal selection, and the numbers of the forward and
 backward halves of its reified bound `P` and of the unit `P`. -/

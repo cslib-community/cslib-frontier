@@ -68,12 +68,12 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
   preservation, height consistency, and uniqueness (order-preserving functionality) of represented
   values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
-  `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
-  `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
-  `ValRep.load_sum_inr`, `ValRep.listLen_execWithin`, `allocCons_preserves`,
-  `allocCons_not_readsWidth`, `allocCons_isRandFree`, `ValRep.allocCons_execWithin`,
-  `ValRep.load_head`, `ValRep.load_tail`: certified `O(1)` Word-RAM constructors and destructors
-  for every algebraic and list type.
+  `readAt_offset1_exec`, `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`,
+  `allocSum_isRandFree`, `allocSum_exec`, `ValRep.allocSum_inl`, `ValRep.allocSum_inr`,
+  `ValRep.load_sum_tag`, `ValRep.load_sum_inl`, `ValRep.load_sum_inr`, `ValRep.listLen_execWithin`,
+  `allocCons_preserves`, `allocCons_not_readsWidth`, `allocCons_isRandFree`,
+  `ValRep.allocCons_execWithin`, `ValRep.load_head`, `ValRep.load_tail`: certified `O(1)` Word-RAM
+  constructors and destructors for every algebraic and list type.
 - `MapAVL.Rep.allocWords_node`, `MapTreeRep.allocWords_node`, `MapTreeRep.height_execWithin`,
   `MapTreeRep.size_execWithin`, `ValRep.mapSize_execWithin`: certified `O(1)` 6-word map-node
   allocation and cached height/size reads (`≤ 5` instructions).
@@ -518,6 +518,20 @@ theorem ValRep.load_fst {t u : Ty B} {a : t.denote S} {b : u.denote S} {hp : ℕ
   have h0 : x.mem (x.regs ptr) = aW := by simpa [Block.Realizes, Block.read] using hcell 0
   exact ⟨Exec.load, h0 ▸ ha⟩
 
+/-- Execute `readAt cursor dst ptr one` in `2` exact instructions when `x.regs one = 1`, returning
+the exact word `x.mem (x.regs ptr + 1)` in `dst` with unchanged memory and register frame. -/
+theorem readAt_offset1_exec (dst ptr cursor one : Fin r) (x : Data r)
+    (hone : x.regs one = 1) (hfit : Fits w (x.regs ptr + 1)) :
+    ∃ y, Exec w (readAt cursor dst ptr one) x y 2 ∧
+      y.mem = x.mem ∧
+      y.regs dst = x.mem (x.regs ptr + 1) ∧
+      ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
+  have hfit' : Fits w (x.regs ptr + x.regs one) := by simpa only [hone] using hfit
+  refine ⟨(x.set cursor (x.regs ptr + x.regs one)).set dst (x.mem (x.regs ptr + x.regs one)),
+    readAt_exec hfit', rfl, ?_, fun j hj_dst hj_cur => ?_⟩
+  · simp only [Data.set_regs, Function.update_self, hone]
+  · simp only [Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+
 private theorem load_cell_offset1 {t : Ty B} {v : t.denote S} {hp vW : ℕ}
     (dst ptr cursor one : Fin r) (x : Data r)
     (hone : x.regs one = 1) (hfit : Fits w (x.regs ptr + 1))
@@ -526,12 +540,8 @@ private theorem load_cell_offset1 {t : Ty B} {v : t.denote S} {hp vW : ℕ}
       y.mem = x.mem ∧
       ValRep BRep hp y.mem t v (y.regs dst) ∧
       ∀ j, j ≠ dst → j ≠ cursor → y.regs j = x.regs j := by
-  have hfit' : Fits w (x.regs ptr + x.regs one) := by simpa only [hone] using hfit
-  refine ⟨(x.set cursor (x.regs ptr + x.regs one)).set dst
-      (x.mem (x.regs ptr + x.regs one)),
-    readAt_exec hfit', rfl, ?_, fun j hj_dst hj_cur => ?_⟩
-  · simpa only [Data.set_regs, Data.set_mem, Function.update_self, hone, h1] using hv
-  · simp only [Data.set_regs, Function.update_of_ne hj_dst, Function.update_of_ne hj_cur]
+  obtain ⟨y, hy, hymem, hydst, hyregs⟩ := readAt_offset1_exec dst ptr cursor one x hone hfit
+  exact ⟨y, hy, hymem, by rw [hymem, hydst, h1]; exact hv, hyregs⟩
 
 /-- Project the second component of a represented pair in `2` exact instructions
 (`Cslib.WordRAM.readAt cursor dst ptr one`). -/
@@ -569,7 +579,10 @@ theorem allocSum_isRandFree (isRight : Bool) (hp dst tag cursor one src : Fin r)
     (allocSum isRight hp dst tag cursor one src).IsRandFree :=
   ⟨trivial, allocWords_isRandFree hp dst cursor one ![tag, src]⟩
 
-private theorem allocSum_exec_aux (isRight : Bool) (hp dst tag cursor one src : Fin r)
+/-- Execute `allocSum isRight` in `8` exact instructions, allocating the 2-word tagged cell
+`[if isRight then 1 else 0, x.regs src]` at `hp`, advancing `hp` by `2`, establishing `PrefixFrame`,
+and preserving every register outside `{hp, dst, tag, cursor}`. -/
+theorem allocSum_exec (isRight : Bool) (hp dst tag cursor one src : Fin r)
     (x : Data r) (hone_ne : one ≠ cursor) (htag_cur : tag ≠ cursor) (hsrc_cur : src ≠ cursor)
     (htag_one : tag ≠ one) (htag_hp : tag ≠ hp) (htag_src : tag ≠ src)
     (hdst_cur : dst ≠ cursor) (hdst_one : dst ≠ one) (hdst_hp : dst ≠ hp) (hhp_cur : hp ≠ cursor)
@@ -613,7 +626,7 @@ theorem ValRep.allocSum_inl {t u : Ty B} {a : t.denote S} (hp dst tag cursor one
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inl a) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
-    allocSum_exec_aux false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+    allocSum_exec false hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
       htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (fits_zero w) hfit
   exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
     x.regs src, hcell, ValRep.frame hext ha⟩, hyregs⟩
@@ -631,7 +644,7 @@ theorem ValRep.allocSum_inr {t u : Ty B} {b : u.denote S} (hp dst tag cursor one
       ValRep BRep (y.regs hp) y.mem (.sum t u) (.inr b) (y.regs dst) ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ tag → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y, hy, hydst, hyhp, hext, hcell, hyregs⟩ :=
-    allocSum_exec_aux true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
+    allocSum_exec true hp dst tag cursor one src x hone_ne htag_cur hsrc_cur htag_one htag_hp
       htag_src hdst_cur hdst_one hdst_hp hhp_cur hone (by simpa using hfit.of_le (by omega)) hfit
   exact ⟨y, hy, hyhp, hext, ⟨hydst ▸ hpos, by omega, hydst ▸ hfit.of_le (by omega),
     x.regs src, hcell, ValRep.frame hext hb⟩, hyregs⟩
@@ -747,7 +760,8 @@ theorem allocCons_isRandFree (hp dst len cursor zero one hd tl : Fin r) :
     allocWords_isRandFree hp dst cursor one ![hd, tl, len]⟩
 
 /-- Execute `allocCons` within `15` instructions, allocating a 3-word `[hd, tl, xs.length + 1]`
-cell at `hp`, advancing `hp` by `3`, and extending the arena. -/
+cell at `hp`, advancing `hp` by `3`, extending the arena, and exposing the allocated head and tail
+cell readbacks `y.mem (y.regs dst) = x.regs hd` and `y.mem (y.regs dst + 1) = x.regs tl`. -/
 theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.denote S)}
     (hp dst len cursor zero one hd tl : Fin r) (x : Data r)
     (hpos : 1 ≤ x.regs hp) (hone_ne : one ≠ cursor) (hone_len : one ≠ len)
@@ -762,6 +776,8 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
       y.regs hp = x.regs hp + 3 ∧
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       ValRep BRep (y.regs hp) y.mem (.list t) (a :: xs) (y.regs dst) ∧
+      y.mem (y.regs dst) = x.regs hd ∧
+      y.mem (y.regs dst + 1) = x.regs tl ∧
       ∀ j, j ≠ hp → j ≠ dst → j ≠ len → j ≠ cursor → y.regs j = x.regs j := by
   obtain ⟨y₁, hy₁, hy₁len, hy₁mem, hy₁regs⟩ :=
     ValRep.listLen_execWithin len tl cursor zero x htl_cur hzero (hfitHp.of_le (by omega)) hxs
@@ -795,6 +811,8 @@ theorem ValRep.allocCons_execWithin {t : Ty B} {a : t.denote S} {xs : List (t.de
     hy₃hp.trans (by rw [hy₂hp]), hext',
     .cons (by omega) (by omega) (by rw [hy₃dst, hy₂hp]; exact hfitHp.of_le (by omega)) hfitLen
       hcell' (ValRep.frame hext' ha) (ValRep.frame hext' hxs),
+    by simpa [Block.Realizes, Block.read] using hcell' 0,
+    by simpa [Block.Realizes, Block.read] using hcell' 1,
     fun j hj_hp hj_dst hj_len hj_cur => ?_⟩
   rw [hy₃regs j hj_hp hj_dst hj_cur]
   simp [y₂, Function.update_of_ne hj_len, hy₁regs j hj_len hj_cur]

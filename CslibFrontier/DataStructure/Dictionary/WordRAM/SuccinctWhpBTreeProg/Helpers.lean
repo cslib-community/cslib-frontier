@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 import CslibFrontier.Tactic.Realize
 
@@ -31,47 +32,12 @@ open Cslib.DataStructure.StateTransitionSpec (clientState_bind clientResult_bind
 open Cslib.DataStructure.Dictionary.FeistelQuotient
 open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 theorem validWhpProg_wordDeleteAtGenProg {w F : ℕ} {s : Memory.State}
     (d : (ℕ × ℕ) × ℕ) : ValidProg w F s (wordDeleteAtGenProg d) :=
   validProg_pure _
-
-theorem btree_slice_param_bounds {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    (3 ≤ tMinWhp n_max ∧
-      4 * tMinWhp n_max ≤ 2 ^ nodeMetaBitsWhp n_max ∧
-      2 * tMinWhp n_max < 2 ^ keyLaneBitsWhp n_max ∧
-      nSliceWhp n_max < 2 ^ valLaneBitsWhp n_max) ∧
-    8 ≤ tMinWhp n_max := by
-  have h8 := eight_le_tMinWhp hth
-  have hell := one_le_logLogFactor n_max
-  have ht_le_L := tMinWhp_le_slabScale n_max
-  have hmeta_lt : 4 * tMinWhp n_max ≤ 2 ^ nodeMetaBitsWhp n_max := by
-    calc 4 * tMinWhp n_max ≤ 4 * slabScale n_max := Nat.mul_le_mul_left 4 ht_le_L
-      _ = 2 ^ 2 * 2 ^ logLogFactor n_max := rfl
-      _ = 2 ^ (logLogFactor n_max + 2) := by rw [← Nat.pow_add, add_comm]
-      _ ≤ 2 ^ nodeMetaBitsWhp n_max := by
-          unfold nodeMetaBitsWhp; exact Nat.pow_le_pow_right (by decide) (by omega)
-  have hkey_lt : 2 * tMinWhp n_max < 2 ^ keyLaneBitsWhp n_max := by
-    have hpow : slabScale n_max ≤ 2 ^ fpBitsWhp n_max := by
-      calc slabScale n_max = 2 ^ logLogFactor n_max := rfl
-        _ ≤ 2 ^ fpBitsWhp n_max := by
-            unfold fpBitsWhp; exact Nat.pow_le_pow_right (by decide) (by omega)
-    calc 2 * tMinWhp n_max ≤ 2 * 2 ^ fpBitsWhp n_max :=
-          Nat.mul_le_mul_left 2 (ht_le_L.trans hpow)
-      _ < 4 * 2 ^ fpBitsWhp n_max := Nat.mul_lt_mul_of_pos_right (by decide) (Nat.two_pow_pos _)
-      _ = 2 ^ keyLaneBitsWhp n_max := by unfold keyLaneBitsWhp; rw [Nat.pow_add]; ring
-  have hnslice_lt : nSliceWhp n_max < 2 ^ valLaneBitsWhp n_max := by
-    have hL2 := two_le_slabScale n_max
-    have hL12_ge : 4096 ≤ (slabScale n_max) ^ 12 := by
-      calc 4096 = 2 ^ 12 := by decide
-        _ ≤ (slabScale n_max) ^ 12 := Nat.pow_le_pow_left hL2 12
-    have hdiv_le := Nat.div_le_self (32 * (slabScale n_max) ^ 12) (tMinWhp n_max - 1)
-    unfold nSliceWhp
-    rw [two_pow_valLaneBitsWhp]; omega
-  exact ⟨⟨by omega, hmeta_lt, hkey_lt, hnslice_lt⟩, h8⟩
 
 theorem validWhpProg_splitFullNodeGenProg {w F : ℕ} {s : Memory.State}
     (d : WhpCoreParams × (ℕ × (ℕ × ℕ))) : ValidProg w F s (splitFullNodeGenProg d) := by

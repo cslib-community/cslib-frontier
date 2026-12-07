@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
--- `import all`: the acceptance proofs unfold `stepTop`, `runTop` and the reification steps.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.BigOperators.Fin
@@ -70,7 +67,7 @@ the reification halves (`Cslib.Logic.PL.VeriPB.Knapsack.Inst.trans_dim`,
   Algorithms*][DemirovicMcCreeshMcIlreeNordstromOertelSidorov2024]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL.VeriPB.Knapsack
 
@@ -166,7 +163,7 @@ def dominates (t s : St) : Bool := decide (t.1 ≤ s.1) && decide (t.2 ≤ s.2)
 
 /-- Add the state `s` to a list of states none of which dominates another: drop `s` if a state
 dominates it, and otherwise drop the states that `s` dominates. -/
-private def insertSt (K : List St) (s : St) : List St :=
+def insertSt (K : List St) (s : St) : List St :=
   if K.any (dominates · s) then K else s :: K.filter fun t => !dominates s t
 
 /-- The transition by the value `b` out of the state `st` of layer `i` is kept: always without
@@ -198,7 +195,7 @@ def negD : List (Literal ℕ) := I.fixedLits.map Std.Sat.Literal.negate
 end Inst
 
 /-- The clause of a list of literals. -/
-private def clause (ls : List (Literal ℕ)) : PBConstr := ⟨ls.map ((1, ·)), 1⟩
+def clause (ls : List (Literal ℕ)) : PBConstr := ⟨ls.map ((1, ·)), 1⟩
 
 /-! ### The proof being written -/
 
@@ -227,7 +224,7 @@ structure Node where
   sb : ℕ
 
 /-- A placeholder node, never reached on the layers of the dynamic program. -/
-private def noNode : Node := ⟨(0, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+def noNode : Node := ⟨(0, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
 
 /-- A kept transition out of a node: the value of its item, the target node and the number of the
 implication `S ∧ (x = b) ⇒ S'`. -/
@@ -266,7 +263,7 @@ structure LayerRec where
 
 /-- What the transitions out of a node leave: the proof, the kept transitions, and the numbers of
 the implications for all values. -/
-private structure T1 where
+structure T1 where
   /-- The proof. -/
   acc : ProofLog
   /-- The kept transitions. -/
@@ -303,16 +300,16 @@ def cS (W P : ℕ) : PBConstr := ⟨[(1, (W, true)), (1, (P, true))], 2⟩
 
 /-- The node of the state `st` created at `e`: variables from `e.var`, constraints from
 `e.next`. -/
-private def mkNode (e : ProofLog) (st : St) : Node :=
+def mkNode (e : ProofLog) (st : St) : Node :=
   ⟨st, e.var, e.var + 1, e.var + 2, e.next + 1, e.next + 3, e.next + 5, e.next + 7, e.next + 9,
     e.next + 11⟩
 
 /-- The reifications of a node. -/
-private def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
+def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
   reify u.W (I.cW i u.st) ++ reify u.P (I.cP i u.st) ++ reify u.S (cS u.W u.P)
 
 /-- Create the nodes of a layer. -/
-private def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
+def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
   | e, [] => (e, [])
   | e, st :: sts =>
     let u := mkNode e st
@@ -325,19 +322,19 @@ def trClause (i : ℕ) (u : Node) (b : Bool) (t : Node) : PBConstr :=
 
 /-- The transition steps (equations (11)–(13) and (17)–(19) of the paper): add the forward
 halves of `W_u` and `P_u` to the backward halves of `W_t` and `P_t`, then RUP. -/
-private def trSteps (i : ℕ) (u : Node) (b : Bool) (t : Node) (e : ProofLog) : List TopStep :=
+def trSteps (i : ℕ) (u : Node) (b : Bool) (t : Node) (e : ProofLog) : List TopStep :=
   [.step (.pol [.id u.wf, .id t.wb, .add]), .step (.pol [.id u.pf, .id t.pb, .add]),
     .step (.rup (trClause i u b t) [.neg, .id u.sf, .id e.next, .id (e.next + 1), .id t.sb])]
 
 /-- The pruning steps (equations (14)–(15) of the paper): add the forward half of `W_u` to the
 capacity constraint, then derive `S_u ⇒ xᵢ ≠ b` by RUP. -/
-private def prSteps (i : ℕ) (u : Node) (b : Bool) (e : ProofLog) : List TopStep :=
+def prSteps (i : ℕ) (u : Node) (b : Bool) (e : ProofLog) : List TopStep :=
   [.step (.pol [.id u.wf, .id 1, .add]),
     .step (.rup (clause [(u.S, false), (i, !b)]) [.neg, .id u.sf, .id e.next])]
 
 /-- The transitions out of `u` into the layer `L'`, for the values `bs`: the kept transitions
 with their targets, and the numbers of the implications for all values. -/
-private def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List Bool → T1
+def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List Bool → T1
   | e, [] => ⟨e, [], []⟩
   | e, b :: bs =>
     if I.keep m i u.st b then
@@ -349,14 +346,14 @@ private def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog �
       ⟨r.acc, r.tr, (e.next + 1) :: r.cls⟩
 
 /-- The negation of the domain literal of item `i`, if it is fixed. -/
-private def fixNeg (i : ℕ) : List (Literal ℕ) := ((I.dom i).map fun b => (i, !b)).toList
+def fixNeg (i : ℕ) : List (Literal ℕ) := ((I.dom i).map fun b => (i, !b)).toList
 
 /-- `S_u ∧ D ⇒ ⋁ S_t` over the targets of the transitions `tr`. -/
 def succClause (i : ℕ) (u : Node) (tr : List Tr) : PBConstr :=
   clause ((u.S, false) :: I.fixNeg i ++ tr.map fun x => (x.tgt.S, true))
 
 /-- The transitions out of `u`, then `S_u ⇒ ⋁ S_t` by RUP (equations (16) and (20)). -/
-private def transOut (m : Mode) (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) :
+def transOut (m : Mode) (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) :
     ProofLog × Out :=
   let r := I.trans1 m i L' u e (vals (I.dom i))
   (r.acc.push [.step (.rup (I.succClause i u r.tr) (.neg :: r.cls.map .id))] 1 0,

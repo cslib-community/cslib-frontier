@@ -10,13 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.CNF.Dimacs
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
--- `import all`: the round-trip proofs read the private lexer of `Text` through its specification
--- (`lines_eq_spec`, `tokens_eq_spec`, `lineTokens`, `lexLine`, `flushToken`), unfold its private
--- parsers (`nat?`, `dropChar?`, `startsWithChar`, `terms`, `constr`, `opbLines`, `objTerms`,
--- `objective`, `presVars`, `dimacsClauses`) and the unexposed bodies of `parseOPB`,
--- `parseOPBWith`, `parseOPBLabelled`, `isLabel`, `opbTokenLines`, `parseDIMACS`, `splitChars`,
--- `tokens`, `int?`, `stdVar?`, `Names.var?` and `Names.nameChars`.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 import Mathlib.Data.List.MinMax
 
 /-! # Printing OPB instances, with round-trip theorems
@@ -38,10 +31,8 @@ written with its name `N.name v` (`Cslib.Logic.PL.VeriPB.Text.Names`), by defaul
 name `x(v + 1)` (`Cslib.Logic.PL.VeriPB.Text.stdNames`), the name the parser reads as `v` (as in
 `Cslib.Logic.PL.Literal.ofDIMACS`), and a negative literal as `~x(v + 1)`. The `;` is a word of
 its own, and every word is followed by a space. The printers are defined on lists of characters,
-with the digits of `Nat.toDecimal` and `Int.toDecimal`, so the kernel evaluates them. Only
-`printOPB` is public; the word builders behind it are private, and a client that evaluates it in
-the kernel imports this module with `import all`, as
-`CslibFrontierTests.Logics.Propositional.VeriPBPrintDecide` does.
+with the digits of `Nat.toDecimal` and `Int.toDecimal`, so the kernel evaluates them with ordinary
+imports.
 
 **What is read back.** The parser normalizes: it merges the terms of a constraint on the same
 variable, drops zero coefficients and moves the constants of negative literals into the degree,
@@ -93,7 +84,7 @@ assignment of `SAT : ρ` is translated through the names.
   or formula built in Lean, for every instance with covering names and every formula.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL.VeriPB.Text
 
@@ -102,46 +93,46 @@ open PBConstr
 /-! ### Printing -/
 
 /-- A literal: the name of its variable, after `~` if it is negative. -/
-private def litChars (N : Names) : Literal ℕ → List Char
+def litChars (N : Names) : Literal ℕ → List Char
   | (v, true) => N.nameChars v
   | (v, false) => '~' :: N.nameChars v
 
 /-- The words of a term `a ℓ`. -/
-private def termWords (N : Names) (t : ℕ × Literal ℕ) : List (List Char) :=
+def termWords (N : Names) (t : ℕ × Literal ℕ) : List (List Char) :=
   [Nat.toDecimal t.1, litChars N t.2]
 
 /-- The words of the constraint line `a₁ ℓ₁ … >= d;`. -/
-private def constrWords (N : Names) (c : PBConstr) : List (List Char) :=
+def constrWords (N : Names) (c : PBConstr) : List (List Char) :=
   c.terms.flatMap (termWords N) ++ [['>', '='], Nat.toDecimal c.degree, [';']]
 
 /-- The words of the weights `w₁ x₁ …` of an objective, and of its constant if it is not `0`. -/
-private def objTermWords (N : Names) (f : Objective) : List (List Char) :=
+def objTermWords (N : Names) (f : Objective) : List (List Char) :=
   f.lin.flatMap (fun e => [Int.toDecimal e.2, N.nameChars e.1]) ++
     if f.const = 0 then [] else [Int.toDecimal f.const]
 
 /-- The words of the objective line `min: w₁ x₁ … [k];`. -/
-private def objWords (N : Names) (f : Objective) : List (List Char) :=
+def objWords (N : Names) (f : Objective) : List (List Char) :=
   ['m', 'i', 'n', ':'] :: objTermWords N f ++ [[';']]
 
 /-- The words of the line `preserved: x₁ …;`. -/
-private def presWords (N : Names) (P : List ℕ) : List (List Char) :=
+def presWords (N : Names) (P : List ℕ) : List (List Char) :=
   ['p', 'r', 'e', 's', 'e', 'r', 'v', 'e', 'd', ':'] :: P.map N.nameChars ++ [[';']]
 
 /-- One more than the largest variable of an instance, `0` for none. -/
-private def opbVars (I : Instance) : ℕ := I.varList.foldr (fun v m => max (v + 1) m) 0
+def opbVars (I : Instance) : ℕ := I.varList.foldr (fun v m => max (v + 1) m) 0
 
 /-- The words of the header comment `* #variable= n #constraint= m`. -/
-private def headerWords (I : Instance) : List (List Char) :=
+def headerWords (I : Instance) : List (List Char) :=
   [['*'], ['#', 'v', 'a', 'r', 'i', 'a', 'b', 'l', 'e', '='], Nat.toDecimal (opbVars I),
     ['#', 'c', 'o', 'n', 's', 't', 'r', 'a', 'i', 'n', 't', '='],
     Nat.toDecimal I.constraints.length]
 
 /-- A line: its words, each followed by a space, and a newline. -/
-private def renderLine (ws : List (List Char)) : List Char := ws.flatMap (· ++ [' ']) ++ ['\n']
+def renderLine (ws : List (List Char)) : List Char := ws.flatMap (· ++ [' ']) ++ ['\n']
 
 /-- The lines of an instance after the header: the objective, the preserved set and the
 constraints. -/
-private def bodyLines (N : Names) (I : Instance) : List (List (List Char)) :=
+def bodyLines (N : Names) (I : Instance) : List (List (List Char)) :=
   (I.objective.map (objWords N)).toList ++ (I.preserved.map (presWords N)).toList ++
     I.constraints.map (constrWords N)
 
@@ -154,16 +145,6 @@ constraint, the variable `v` written `N.name v`. By default `v` is written `x(v 
 (`Cslib.Logic.PL.VeriPB.Text.stdNames`). -/
 def printOPB (I : Instance) (N : Names := stdNames I) : String :=
   String.ofList ((headerWords I :: bodyLines N I).flatMap renderLine)
-
-end Cslib.Logic.PL.VeriPB.Text
-
-end
-
-@[expose] public section
-
-namespace Cslib.Logic.PL.VeriPB.Text
-
-open PBConstr
 
 /-! ### What is read back -/
 

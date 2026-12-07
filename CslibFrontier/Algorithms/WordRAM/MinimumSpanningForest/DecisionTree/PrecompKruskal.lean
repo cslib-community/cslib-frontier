@@ -12,11 +12,8 @@ public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
-import CslibFrontier.Tactic.UpdateSimp
-import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Bitmask Decoding, Enumeration Primitives, and In-Memory Kruskal for DT Precomputation
