@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Data.Fintype.BigOperators
@@ -147,6 +148,26 @@ open scoped BigOperators RealInnerProductSpace Matrix.Norms.L2Operator MatrixOrd
 
 /-! ### Section 1: Weighted Spectral and Trace-Norm Duality for `γ₂` -/
 
+private theorem sum_sqrt_weighted_sq_le {Z : Type*} [Fintype Z] {d : ℕ}
+    (w : Z → ℝ) (z : Z → EuclideanSpace ℝ (Fin d)) {R : ℝ} (hz : ∀ i, ‖z i‖ ≤ R) :
+    ∑ k : Fin d, (Real.sqrt (∑ i : Z, (w i * (z i).ofLp k) ^ 2)) ^ 2 ≤
+      R ^ 2 * ∑ i : Z, w i ^ 2 := by
+  have hsq (k : Fin d) :
+      (Real.sqrt (∑ i : Z, (w i * (z i).ofLp k) ^ 2)) ^ 2 =
+        ∑ i : Z, w i ^ 2 * (z i).ofLp k ^ 2 := by
+    rw [Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
+    exact sum_congr rfl fun i _ => mul_pow _ _ 2
+  simp_rw [hsq]
+  rw [sum_comm, mul_sum]
+  refine sum_le_sum fun i _ => ?_
+  rw [← mul_sum]
+  have hnorm : ∑ k : Fin d, (z i).ofLp k ^ 2 ≤ R ^ 2 := by
+    rw [← EuclideanSpace.real_norm_sq_eq]
+    exact pow_le_pow_left₀ (norm_nonneg (z i)) (hz i) 2
+  calc w i ^ 2 * ∑ k : Fin d, (z i).ofLp k ^ 2
+      ≤ w i ^ 2 * R ^ 2 := mul_le_mul_of_nonneg_left hnorm (sq_nonneg _)
+    _ = R ^ 2 * w i ^ 2 := mul_comm _ _
+
 /-- **Weighted spectral factorization bound**: for any `HasFactorNorm B F`, real row/column
 weights `a : X → ℝ`, `b : Y → ℝ`, and real matrix `M : Matrix X Y ℝ`,
 `|∑ x, ∑ y, F x y * (a x * b y * M x y)| ≤ B * √(∑ x, a x ^ 2) * √(∑ y, b y ^ 2) * ‖M‖`. -/
@@ -187,38 +208,11 @@ theorem HasFactorNorm.abs_sum_mul_le_weighted_l2_opNorm
   have hsum_u :
       ∑ k : Fin d, (Real.sqrt (∑ x : X, (a x * (u x).ofLp k) ^ 2)) ^ 2 ≤
         ∑ x : X, a x ^ 2 := by
-    have hsq (k : Fin d) :
-        (Real.sqrt (∑ x : X, (a x * (u x).ofLp k) ^ 2)) ^ 2 =
-          ∑ x : X, a x ^ 2 * (u x).ofLp k ^ 2 := by
-      rw [Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
-      exact sum_congr rfl fun x _ => mul_pow _ _ 2
-    simp_rw [hsq]
-    rw [sum_comm]
-    refine sum_le_sum fun x _ => ?_
-    rw [← mul_sum]
-    have hnorm : ∑ k : Fin d, (u x).ofLp k ^ 2 ≤ 1 := by
-      rw [← EuclideanSpace.real_norm_sq_eq]
-      have h1 := pow_le_pow_left₀ (norm_nonneg (u x)) (hu x) 2
-      simpa using h1
-    exact mul_le_of_le_one_right (sq_nonneg _) hnorm
+    simpa only [one_pow, one_mul] using sum_sqrt_weighted_sq_le a u hu
   have hsum_v :
       ∑ k : Fin d, (Real.sqrt (∑ y : Y, (b y * (v y).ofLp k) ^ 2)) ^ 2 ≤
-        B ^ 2 * ∑ y : Y, b y ^ 2 := by
-    have hsq (k : Fin d) :
-        (Real.sqrt (∑ y : Y, (b y * (v y).ofLp k) ^ 2)) ^ 2 =
-          ∑ y : Y, b y ^ 2 * (v y).ofLp k ^ 2 := by
-      rw [Real.sq_sqrt (sum_nonneg fun _ _ => sq_nonneg _)]
-      exact sum_congr rfl fun y _ => mul_pow _ _ 2
-    simp_rw [hsq]
-    rw [sum_comm, mul_sum]
-    refine sum_le_sum fun y _ => ?_
-    rw [← mul_sum]
-    have hnorm : ∑ k : Fin d, (v y).ofLp k ^ 2 ≤ B ^ 2 := by
-      rw [← EuclideanSpace.real_norm_sq_eq]
-      exact pow_le_pow_left₀ (norm_nonneg (v y)) (hv y) 2
-    calc b y ^ 2 * ∑ k : Fin d, (v y).ofLp k ^ 2
-        ≤ b y ^ 2 * B ^ 2 := mul_le_mul_of_nonneg_left hnorm (sq_nonneg _)
-      _ = B ^ 2 * b y ^ 2 := mul_comm _ _
+        B ^ 2 * ∑ y : Y, b y ^ 2 :=
+    sum_sqrt_weighted_sq_le b v hv
   have hstep :
       ∑ k : Fin d,
           Real.sqrt (∑ x : X, (a x * (u x).ofLp k) ^ 2) *
@@ -543,6 +537,42 @@ theorem gamma2Approx_le_div_of_abs_sub_le {X Y : Type*} {A F : Matrix X Y ℝ} {
     rw [heq]
     exact ⟨(one_le_div hpos).mpr hlo, div_le_div_of_nonneg_right hhi hpos.le⟩
 
+private theorem hasFactorNorm_expected_signMatrix {X Y : Type*} [Fintype X] [Fintype Y]
+    [DecidableEq X] [DecidableEq Y] {μ : PublicCoin X Y Bool} {c : ℕ} (hdepth : μ.depth ≤ c) :
+    HasFactorNorm (Real.sqrt ((2 : ℝ) ^ c))
+      (Matrix.of fun x y =>
+        ∑ g : X → Y → Bool, ((PMF.map Protocol.run μ g).toReal) * signMatrix ℝ g x y) := by
+  classical
+  let ν : PMF (X → Y → Bool) := PMF.map Protocol.run μ
+  let w : (X → Y → Bool) → ℝ := fun g => (ν g).toReal
+  have hw_nn : ∀ g, 0 ≤ w g := fun _ => ENNReal.toReal_nonneg
+  have hw_sum : ∑ g : X → Y → Bool, w g = 1 := Probability.PMF.sum_toReal ν
+  let F : Matrix X Y ℝ := Matrix.of fun x y => ∑ g : X → Y → Bool, w g * signMatrix ℝ g x y
+  have hfin := HasFactorNorm.finset_sum (univ : Finset (X → Y → Bool))
+    (F := fun g => w g • signMatrix ℝ g)
+    (B := fun g => w g * Real.sqrt ((2 : ℝ) ^ c)) fun g _ => ?_
+  · have hB_eq : ∑ g : X → Y → Bool, w g * Real.sqrt ((2 : ℝ) ^ c) = Real.sqrt ((2 : ℝ) ^ c) := by
+      rw [← sum_mul, hw_sum, one_mul]
+    have hF_eq : ∑ g : X → Y → Bool, w g • signMatrix ℝ g = F := by
+      ext x y
+      simp [F, Matrix.sum_apply, Matrix.smul_apply]
+    rwa [hB_eq, hF_eq] at hfin
+  · by_cases hg0 : w g = 0
+    · rw [hg0, zero_smul, zero_mul]
+      exact HasFactorNorm.zero
+    · have hg_supp : g ∈ ν.support := by
+        rw [PMF.mem_support_iff]
+        intro h0
+        exact hg0 (by simp [w, h0])
+      obtain ⟨p, hp_supp, hp_run⟩ := (PMF.mem_support_map_iff Protocol.run μ g).mp hg_supp
+      have hp_depth : p.depth ≤ c :=
+        Nat.cast_le.mp ((PublicCoin.depth_le_depth hp_supp).trans hdepth)
+      have hpg : HasFactorNorm (Real.sqrt ((2 : ℝ) ^ c)) (signMatrix ℝ g) := by
+        rw [← hp_run]
+        exact (Protocol.hasFactorNorm_sqrt_two_pow_depth p).mono
+          (Real.sqrt_le_sqrt (pow_le_pow_right₀ (by norm_num) hp_depth))
+      simpa [abs_of_nonneg (hw_nn g)] using hpg.smul (w g)
+
 /-- Every depth-`≤ c` public-coin protocol solving `f : X → Y → Bool` with error `ε < 1 / 2`
 produces an `α = 1 / (1 - 2 ε)` approximate factorization witness of norm at most
 `√(2 ^ c) / (1 - 2 ε)` [LinialShraibman2009]. -/
@@ -556,37 +586,13 @@ theorem PublicCoin.Solves.exists_isGamma2Approx {X Y : Type*} [Finite X] [Finite
   classical
   have := Fintype.ofFinite X
   have := Fintype.ofFinite Y
-  set γ : ℝ := 1 / 2 - ε
   have hγ_pos : 0 < 1 - 2 * ε := by linarith
-  have hsol' : μ.Solves (1 / 2 - γ) (fun x y b => f x y = b) Set.univ Set.univ := by
-    simpa [γ] using hsolves
-  -- Build `F` directly as the convex combination of protocol sign matrices (so `|F x y| ≤ 1`).
   let ν : PMF (X → Y → Bool) := PMF.map Protocol.run μ
   let w : (X → Y → Bool) → ℝ := fun g => (ν g).toReal
-  have hw_nn : ∀ g, 0 ≤ w g := fun _ => ENNReal.toReal_nonneg
   have hw_sum : ∑ g : X → Y → Bool, w g = 1 := Probability.PMF.sum_toReal ν
   let F : Matrix X Y ℝ := Matrix.of fun x y => ∑ g : X → Y → Bool, w g * signMatrix ℝ g x y
-  have hF_norm : HasFactorNorm (Real.sqrt ((2 : ℝ) ^ c)) F := by
-    have hfin := HasFactorNorm.finset_sum (univ : Finset (X → Y → Bool))
-      (F := fun g => w g • signMatrix ℝ g)
-      (B := fun g => w g * Real.sqrt ((2 : ℝ) ^ c)) fun g _ => ?_
-    · have hB_eq : ∑ g : X → Y → Bool, w g * Real.sqrt ((2 : ℝ) ^ c) = Real.sqrt ((2 : ℝ) ^ c) := by
-        rw [← sum_mul, hw_sum, one_mul]
-      have hF_eq : ∑ g : X → Y → Bool, w g • signMatrix ℝ g = F := by
-        ext x y; simp [F, Matrix.sum_apply, Matrix.smul_apply]
-      rwa [hB_eq, hF_eq] at hfin
-    · by_cases hg0 : w g = 0
-      · rw [hg0, zero_smul, zero_mul]; exact HasFactorNorm.zero
-      · have hg_supp : g ∈ ν.support := by
-          rw [PMF.mem_support_iff]; intro h0; exact hg0 (by simp [w, h0])
-        obtain ⟨p, hp_supp, hp_run⟩ := (PMF.mem_support_map_iff Protocol.run μ g).mp hg_supp
-        have hp_depth : p.depth ≤ c :=
-          Nat.cast_le.mp ((PublicCoin.depth_le_depth hp_supp).trans hdepth)
-        have hpg : HasFactorNorm (Real.sqrt ((2 : ℝ) ^ c)) (signMatrix ℝ g) := by
-          rw [← hp_run]
-          exact (Protocol.hasFactorNorm_sqrt_two_pow_depth p).mono
-            (Real.sqrt_le_sqrt (pow_le_pow_right₀ (by norm_num) hp_depth))
-        simpa [abs_of_nonneg (hw_nn g)] using hpg.smul (w g)
+  have hF_norm : HasFactorNorm (Real.sqrt ((2 : ℝ) ^ c)) F :=
+    hasFactorNorm_expected_signMatrix hdepth
   have hF_bd (x : X) (y : Y) :
       1 - 2 * ε ≤ signMatrix ℝ f x y * F x y ∧ signMatrix ℝ f x y * F x y ≤ 1 := by
     have hsign_prod (g : X → Y → Bool) :
@@ -604,7 +610,8 @@ theorem PublicCoin.Solves.exists_isGamma2Approx {X Y : Type*} [Finite X] [Finite
         rw [mul_left_comm, hsign_prod g]
         by_cases hfg : f x y = g x y
         · simp [hfg]
-        · simp [hfg]; ring
+        · simp [hfg]
+          ring
       simp_rw [hterm, sum_sub_distrib, hw_sum]
       congr 1
       rw [mul_sum]
@@ -614,12 +621,16 @@ theorem PublicCoin.Solves.exists_isGamma2Approx {X Y : Type*} [Finite X] [Finite
           μ.errorProb (fun x y b => f x y = b) x y := by
       unfold PublicCoin.errorProb PMF.errorProb
       have hpre : Protocol.run ⁻¹' {g : X → Y → Bool | f x y ≠ g x y} =
-          {p : Protocol X Y Bool | ¬f x y = p.run x y} := by ext p; simp
+          {p : Protocol X Y Bool | ¬f x y = p.run x y} := by
+        ext p
+        simp
       rw [← hpre, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, tsum_fintype,
         ENNReal.toReal_sum (fun g _ => by
           by_cases h : g ∈ {g : X → Y → Bool | f x y ≠ g x y}
-          · rw [Set.indicator_of_mem h]; exact PMF.apply_ne_top _ g
-          · rw [Set.indicator_of_notMem h]; exact ENNReal.zero_ne_top)]
+          · rw [Set.indicator_of_mem h]
+            exact PMF.apply_ne_top _ g
+          · rw [Set.indicator_of_notMem h]
+            exact ENNReal.zero_ne_top)]
       refine sum_congr rfl fun g _ => ?_
       by_cases h : f x y ≠ g x y <;> simp [w, ν, h]
     rw [hsplit, herr_eq]
@@ -1109,9 +1120,7 @@ theorem gamma2Approx_three_disjointness_ge (N : ℕ) :
         have hsq_s : s * s ≤ N / 80 := Nat.sqrt_le (N / 80)
         have hsq_d : d ^ 2 < N / 80 := by nlinarith
         omega
-      have hdR : ((8 * d ^ 2 : ℕ) : ℝ) < ((N / 8 : ℕ) : ℝ) := by exact_mod_cast hd_nat
-      push_cast at hdR
-      linarith
+      cast_linarith [hd_nat]
     simpa only [hd_succ] using gamma2Approx_disjointness_ge (N := N) (d := d) (α := 3)
       (by norm_num) hd_lt
 

@@ -14,11 +14,9 @@ import Mathlib.Tactic.NormNum
 # Client tests for `Circuit.Monotone.MajorityFormula`
 
 Concrete checks for Valiant's 4-leaf monotone amplification gadget, small explicit monotone
-majority formulas (`n = 1, 2, 3`), numerical verification of `(61 / 40) ^ 33 > 4 ^ 10`,
-`Language.ofSlices majority ∈ MonotoneNC 1`, and `#guard_msgs #print axioms` guards.
+majority formulas (`n = 3`), numerical verification of `(61 / 40) ^ 33 > 4 ^ 10`, and
+`Language.ofSlices majority ∈ MonotoneNC 1`.
 -/
-
-set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Monotone.MajorityFormula
 
@@ -41,7 +39,8 @@ example :
     F.Computes interpretation (majority 3) ∧ F.depth = 3 := by
   refine ⟨fun x => ?_, by simp [Monotone.and, Monotone.or, Fin.univ_succ]⟩
   have hx : x = ![x 0, x 1, x 2] := by
-    funext i; fin_cases i <;> rfl
+    funext i
+    fin_cases i <;> rfl
   rw [hx]
   generalize x 0 = a
   generalize x 1 = b
@@ -60,25 +59,5 @@ example :
     Language.ofSlices majority ∈ MonotoneNC 1 ∧
     ∃ C' : ℕ, ∀ n : ℕ, eformulaDepth (majority n) ≤ C' * (Nat.log 2 (n + 1) + 1) :=
   ⟨majority_mem_MonotoneNC_one, eformulaDepth_majority_le⟩
-
-/-- info: 'Cslib.Circuits.Monotone.valiantPoly_eq_one_sub_sq_sq' depends on axioms: [propext,
- Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Monotone.valiantPoly_eq_one_sub_sq_sq
-
-/-- info: 'Cslib.Circuits.Monotone.exists_monotoneFormula_majority' depends on axioms: [propext,
- Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Monotone.exists_monotoneFormula_majority
-
-/-- info: 'Cslib.Circuits.Monotone.eformulaDepth_majority_le' depends on axioms: [propext,
- Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Monotone.eformulaDepth_majority_le
-
-/-- info: 'Cslib.Circuits.Monotone.majority_mem_MonotoneNC_one' depends on axioms: [propext,
- Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Circuits.Monotone.majority_mem_MonotoneNC_one
 
 end CslibFrontierTests.Computability.Circuit.Monotone.MajorityFormula

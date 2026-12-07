@@ -42,8 +42,6 @@ nondeterministic space (`Cslib.Complexity.RPSPACE_subset_NSPACE`). (Whether
 
 ## Main results
 
-* `Cslib.Complexity.RPSPACE_log2_eq_RL`, `Cslib.Complexity.BPSPACE_log2_eq_BPL`: exact agreement
-  with `RL` and `BPL` at `s = Nat.log2`.
 * `Cslib.Complexity.DSPACE_subset_RPSPACE`, `Cslib.Complexity.RPSPACE_subset_BPSPACE`:
   deterministic and one-sided inclusions.
 * `Cslib.Complexity.RPSPACE_subset_NSPACE`: one-sided randomized space is contained in `NSPACE`.
@@ -104,14 +102,7 @@ theorem DSPACE_subset_RPSPACE : DSPACE enc s ⊆ RPSPACE enc s := by
   rw [MultiTapePTM.toNTM_ofDeterministic]
   have hspace' : tm.toMultiTapeNTM.RunsInSpace (enc a) ((c₁ + c₂) * (s (enc a).length + 1)) :=
     hspace.mono (by dsimp only; nlinarith)
-  have hacc : MultiTapePTM.acceptCoins (MultiTapePTM.ofDeterministic tm) (enc a) u =
-      if f a = true then 2 ^ u else 0 := by
-    rw [MultiTapePTM.acceptCoins_ofDeterministic, hout]
-    have hcond : ((tm.runFrom (tm.initCfg (enc a)) u).Halted ∧
-        encBool (f a) = [true]) ↔ f a = true := by
-      simp only [encBool_apply, List.cons.injEq, and_true]
-      exact and_iff_right hhalt
-    simp only [hcond]
+  have hacc := acceptCoins_ofDeterministic_of_halted tm hhalt hout
   refine ⟨hspace', u, MultiTapeTM.runsInTime_of_halted hhalt, fun ha => ?_, fun ha => ?_⟩
   · simp only [hacc, (hfA a).mp ha, ↓reduceIte]
     omega

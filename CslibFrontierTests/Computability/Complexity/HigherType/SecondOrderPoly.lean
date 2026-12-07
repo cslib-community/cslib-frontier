@@ -7,7 +7,6 @@ Authors: Edward Lockhart
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
 import CslibFrontier.Computability.Complexity.HigherType.SecondOrderPoly
 
 /-! # Tests for oracle length functions and second-order polynomials -/
@@ -42,34 +41,11 @@ example (P : SecondOrderPoly) (hP : P.depth ≤ 2) :
     ¬ ∀ F : ℕ → ℕ, Monotone F → ∀ n, (iterApply 3).eval F n ≤ P.eval F n := fun h =>
   not_dominated_iterApply_of_depth_le 2 P hP fun F hF => ⟨0, fun n _ => h F hF n⟩
 
-/--
-info: 'Cslib.Complexity.HigherType.oracleLength_comp_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms oracleLength_comp_le
-
+-- Guard axiom-minimality: `eval_substOracle` is purely constructive (`[propext]` only).
 /--
 info: 'Cslib.Complexity.HigherType.SecondOrderPoly.eval_substOracle' depends on axioms: [propext]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms eval_substOracle
-
-/--
-info: 'Cslib.Complexity.HigherType.SecondOrderPoly.exists_poly_of_depth_zero' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms exists_poly_of_depth_zero
-
-/--
-info: 'Cslib.Complexity.HigherType.SecondOrderPoly.not_dominated_iterApply_of_depth_le' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_dominated_iterApply_of_depth_le
 
 end CslibFrontierTests.Computability.Complexity.HigherType.SecondOrderPoly

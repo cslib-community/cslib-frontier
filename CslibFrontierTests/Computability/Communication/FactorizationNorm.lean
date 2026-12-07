@@ -49,12 +49,13 @@ example :
   have hsqrt : Real.sqrt ((2 : ℝ) ^ 2) = 2 := Real.sqrt_sq (by norm_num)
   rwa [hsqrt] at h
 
-/-- Concrete Minsky–Papert `AC⁰` tribes lifting bound (`m = 1`, `α = 3`). -/
+/-- Concrete Minsky–Papert `AC⁰` tribes lifting bound (`m = 2`, `α = 3`, strictly `> 1`):
+`2 ≤ γ₂^3(patternFun ... tribes)`. -/
 example :
-    (1 : ℝ) ≤
+    (2 : ℝ) ≤
       gamma2Approx 3
-        (signMatrix ℝ (patternFun (1 * (4 * 1 ^ 2)) 4 (BitString.tribes (4 * 1 ^ 2) 1))) := by
-  have h := gamma2Approx_patternFun_tribes_ge (m := 1) le_rfl (by norm_num : (1 : ℝ) ≤ 3)
+        (signMatrix ℝ (patternFun (2 * (4 * 2 ^ 2)) 4 (BitString.tribes (4 * 2 ^ 2) 2))) := by
+  have h := gamma2Approx_patternFun_tribes_ge (m := 2) (by decide) (by norm_num : (1 : ℝ) ≤ 3)
   linarith
 
 /-- Concrete Nisan–Szegedy `NOR_4` approximate-degree witness (`d = 1`, `ε = 1 / 3`). -/
@@ -63,18 +64,16 @@ example :
         (fun z : BitString 4 => decide (∀ i : Fin 4, z i = false)) :=
   not_isApproxByDegree_nor (by norm_num) (by norm_num)
 
-/-- Concrete `γ₂^3` lower bounds for Set Disjointness at `N = 0` and `N = 80`. -/
+/-- Concrete non-trivial `γ₂^3` lower bound for Set Disjointness at `N = 320` (strictly `> 1`):
+`2 ≤ γ₂^3(DISJ_320)`. -/
 example :
-    (1 / 2 : ℝ) ≤
-      gamma2Approx 3 (signMatrix ℝ (disjointness : BitString 0 → BitString 0 → Bool)) ∧
-    (1 : ℝ) ≤
-      gamma2Approx 3 (signMatrix ℝ (disjointness : BitString 80 → BitString 80 → Bool)) := by
-  refine ⟨?_, ?_⟩
-  · have h := gamma2Approx_three_disjointness_ge 0
-    norm_num at h
-    exact h
-  · have h := gamma2Approx_three_disjointness_ge 80
-    norm_num at h
-    exact h
+    (2 : ℝ) ≤
+      gamma2Approx 3 (signMatrix ℝ (disjointness : BitString 320 → BitString 320 → Bool)) := by
+  have h := gamma2Approx_three_disjointness_ge 320
+  have hsqrt : Nat.sqrt (320 / 80) = 2 := by
+    rw [show 320 / 80 = 2 * 2 by norm_num, Nat.sqrt_eq]
+  rw [hsqrt] at h
+  norm_num at h
+  exact h
 
 end CslibFrontierTests.Computability.Communication.FactorizationNorm

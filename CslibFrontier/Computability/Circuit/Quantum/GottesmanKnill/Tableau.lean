@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Foundations.Quantum.PauliGroup
+public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.Matrix.Basic
 import Mathlib.Tactic.Abel
@@ -22,7 +22,7 @@ This module formalizes the `2n × (2n + 1)` binary stabilizer–destabilizer tab
 (`BooleanRing Bool`), together with exact modulo-4 Pauli phase accumulation (`rowsum`),
 symplectic group invariance (`Sp(2n, 𝔽₂)`), and computable measurement updates. Lowering the
 computable CHP simulator onto canonical `WordRAM` or `MultiTapeTM` for machine-checked running-time
-bounds (and `⊕L` membership, [AaronsonGottesman2004], Theorem 2).
+bounds (and `⊕L` membership, [AaronsonGottesman2004], Theorem 2) is out of scope here.
 
 Each row `(x, z, r) : PauliRow n` encodes `(-1)^r ⊗_{j=0}^{n-1} i^{x_j z_j} X_j^{x_j} Z_j^{z_j}`
 in the `Y = i X Z` convention. Two rows commute iff `sympInner p q = p.x ⬝ᵥ q.z + p.z ⬝ᵥ q.x`
@@ -111,9 +111,6 @@ namespace PauliRow
 
 /-- The signed single-qubit Pauli `(-1)^r Z_a`. -/
 @[expose] def singleZSign (a : Fin n) (r : Bool) : PauliRow n := ⟨0, fun j => decide (j = a), r⟩
-
-/-- Forgetful map into `Cslib.Quantum.PauliGroup (Fin n)`. -/
-@[expose] def toPauliGroup (p : PauliRow n) : PauliGroup (Fin n) := ⟨p.r, p.x, p.z⟩
 
 @[simp] theorem id_x : (PauliRow.id (n := n)).x = 0 := rfl
 @[simp] theorem id_z : (PauliRow.id (n := n)).z = 0 := rfl
@@ -678,6 +675,10 @@ private theorem sum_eq_of_eq_outside_pair {a b : Fin n} (hab : a ≠ b)
   have hja : j ≠ a := (Finset.mem_erase.mp (Finset.mem_erase.mp hj).right).left
   exact hrest j hja hjb
 
+private theorem sympInner_cancel_two (lhs rhs u v : Bool)
+    (h : lhs = rhs + (u + u) + (v + v)) : lhs = rhs := by
+  rw [h, BooleanRing.add_self, BooleanRing.add_self, add_zero, add_zero]
+
 /-- Every elementary Clifford gate preserves the symplectic inner product on Pauli rows. -/
 theorem sympInner_applyOpRow (op : CliffordOp n) (p q : PauliRow n) :
     sympInner (applyOpRow op p) (applyOpRow op q) = sympInner p q := by
@@ -705,26 +706,18 @@ theorem sympInner_applyOpRow (op : CliffordOp n) (p q : PauliRow n) :
     refine sum_eq_of_eq_outside_pair hab _ _
       (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_
     simp only [sympTerm, applyOpRow, ite_true, ite_eq_right hab, ite_eq_right hab.symm]
-    change p.x a * (q.z a + q.z b) + (p.z a + p.z b) * q.x a +
-        ((p.x b + p.x a) * q.z b + p.z b * (q.x b + q.x a)) =
-      p.x a * q.z a + p.z a * q.x a + (p.x b * q.z b + p.z b * q.x b)
-    rw [mul_add, add_mul, add_mul, mul_add]
-    calc
-      _ = p.x a * q.z a + p.z a * q.x a + (p.x b * q.z b + p.z b * q.x b) +
-            (p.x a * q.z b + p.x a * q.z b) + (p.z b * q.x a + p.z b * q.x a) := by abel
-      _ = _ := by rw [BooleanRing.add_self, BooleanRing.add_self, add_zero, add_zero]
+    exact sympInner_cancel_two _ _ (p.x a * q.z b) (p.z b * q.x a)
+      (by change p.x a * (q.z a + q.z b) + (p.z a + p.z b) * q.x a +
+            ((p.x b + p.x a) * q.z b + p.z b * (q.x b + q.x a)) = _
+          rw [mul_add, add_mul, add_mul, mul_add]; abel)
   | cz a b hab =>
     refine sum_eq_of_eq_outside_pair hab _ _
       (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_
     simp only [sympTerm, applyOpRow, ite_true, ite_eq_right hab, ite_eq_right hab.symm]
-    change p.x a * (q.z a + q.x b) + (p.z a + p.x b) * q.x a +
-        (p.x b * (q.z b + q.x a) + (p.z b + p.x a) * q.x b) =
-      p.x a * q.z a + p.z a * q.x a + (p.x b * q.z b + p.z b * q.x b)
-    rw [mul_add, add_mul, mul_add, add_mul]
-    calc
-      _ = p.x a * q.z a + p.z a * q.x a + (p.x b * q.z b + p.z b * q.x b) +
-            (p.x a * q.x b + p.x a * q.x b) + (p.x b * q.x a + p.x b * q.x a) := by abel
-      _ = _ := by rw [BooleanRing.add_self, BooleanRing.add_self, add_zero, add_zero]
+    exact sympInner_cancel_two _ _ (p.x a * q.x b) (p.x b * q.x a)
+      (by change p.x a * (q.z a + q.x b) + (p.z a + p.x b) * q.x a +
+            (p.x b * (q.z b + q.x a) + (p.z b + p.x a) * q.x b) = _
+          rw [mul_add, add_mul, mul_add, add_mul]; abel)
   | swap a b hab =>
     refine sum_eq_of_eq_outside_pair hab _ _
       (fun j hja hjb => by simp only [sympTerm, applyOpRow, ite_eq_right hja, ite_eq_right hjb]) ?_

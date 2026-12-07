@@ -13,6 +13,7 @@ public import Mathlib.Data.Fintype.Card
 public import Mathlib.GroupTheory.GroupAction.FixingSubgroup
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.ModelTheory.Semantics
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Symmetric relational threshold circuits
@@ -29,10 +30,8 @@ include constants, equality, relational inputs `R(a₁, …, aₗ)`, negation (N
 reducing to ordinary unary negation on singleton child sets), unbounded fan-in conjunction,
 disjunction, majority, and arbitrary threshold gates `Th_t`.
 
-We also retain `RelCircuit.Symmetry` for circuits equipped with an explicit homomorphic
-`Equiv.Perm (Fin n)` action (a convenient witness of `RelCircuit.IsSymmetric` via
-`Symmetry.isSymmetric`), while developing the stabilizer, support, and invariance theory directly
-for arbitrary `RelCircuit.IsSymmetric` circuits: for any gate `g`, its stabilizer projection
+We develop the stabilizer, support, and invariance theory directly for arbitrary
+`RelCircuit.IsSymmetric` circuits: for any gate `g`, its stabilizer projection
 `C.autGateStabilizer g = {π | ∃ φ, C.IsAut π φ ∧ φ g = g}` is a subgroup of `Equiv.Perm (Fin n)` of
 index at most `C.size` (`RelCircuit.autGateStabilizer_index_le_size`), and two extensions of the
 same vertex permutation `π` always agree on gate evaluation (`IsAut.evalGate_eq_of_same_perm`).
@@ -55,8 +54,6 @@ We define the alternating pointwise fixing subgroup `altFixingSubgroup S` (even 
   `Cslib.Circuits.Boolean.SymmetricCircuit.RelCircuit.IsSymmetric`: standard Anderson–Dawar circuit
   automorphisms and symmetry (after [AndersonDawar2017]; exact section/theorem locators not
   verified offline).
-* `Cslib.Circuits.Boolean.SymmetricCircuit.RelCircuit.Symmetry`: explicit homomorphic
-  `Equiv.Perm (Fin n)` symmetry action on a circuit.
 * `Cslib.Circuits.Boolean.SymmetricCircuit.altFixingSubgroup`: even permutations fixing a finite
   set pointwise.
 * `Cslib.Circuits.Boolean.SymmetricCircuit.RelCircuit.autGateStabilizer`,
@@ -80,7 +77,7 @@ We define the alternating pointwise fixing subgroup `altFixingSubgroup S` (even 
   of relational and equality gates lie in every sufficiently small `Alt`-support.
 -/
 
-@[expose] public section
+public section
 
 universe u v
 
@@ -157,7 +154,7 @@ inductive GateOp (L : Language.{u, v}) (n : ℕ) : Type v where
 namespace GateOp
 
 /-- Action of a vertex permutation `π : Equiv.Perm (Fin n)` on gate operations. -/
-def map {L : Language.{u, v}} {n : ℕ} (π : Equiv.Perm (Fin n)) :
+@[expose] def map {L : Language.{u, v}} {n : ℕ} (π : Equiv.Perm (Fin n)) :
     GateOp L n → GateOp L n
   | .const b => .const b
   | .eq u v => .eq (π u) (π v)
@@ -317,14 +314,15 @@ theorem evalGate_threshold (C : RelCircuit L n) (A : L.Structure (Fin n)) {g : F
 /-- A gate permutation `φ` is a circuit automorphism of `C` extending vertex permutation `π`
 if it commutes with gate operations and child sets and fixes the output gate `C.out`
 (after [AndersonDawar2017]). -/
-def IsAut (C : RelCircuit L n) (π : Equiv.Perm (Fin n)) (φ : Equiv.Perm (Fin C.size)) : Prop :=
+@[expose] def IsAut (C : RelCircuit L n) (π : Equiv.Perm (Fin n))
+    (φ : Equiv.Perm (Fin C.size)) : Prop :=
   (∀ g, C.op (φ g) = (C.op g).map π) ∧
     (∀ g, C.children (φ g) = (C.children g).map φ.toEmbedding) ∧
     φ C.out = C.out
 
 /-- Standard Anderson–Dawar symmetry (after [AndersonDawar2017]): every vertex permutation
 `π : Equiv.Perm (Fin n)` extends to at least one circuit automorphism of `C`. -/
-def IsSymmetric (C : RelCircuit L n) : Prop :=
+@[expose] def IsSymmetric (C : RelCircuit L n) : Prop :=
   ∀ π : Equiv.Perm (Fin n), ∃ φ : Equiv.Perm (Fin C.size), C.IsAut π φ
 
 theorem isAut_one (C : RelCircuit L n) : C.IsAut 1 1 := by
@@ -574,12 +572,12 @@ theorem autGateStabilizer_index_le_size {C : RelCircuit L n} (hSym : C.IsSymmetr
 
 /-- `S` is a (`Sym`-)support of gate `g` if every permutation fixing `S` pointwise lies in
 `C.autGateStabilizer g`. -/
-def IsSupport (C : RelCircuit L n) (g : Fin C.size) (S : Finset (Fin n)) : Prop :=
+@[expose] def IsSupport (C : RelCircuit L n) (g : Fin C.size) (S : Finset (Fin n)) : Prop :=
   fixingSubgroup (Equiv.Perm (Fin n)) (S : Set (Fin n)) ≤ C.autGateStabilizer g
 
 /-- `S` is an `Alt`-support of gate `g` if every even permutation fixing `S` pointwise lies in
 `C.autGateStabilizer g`. -/
-def IsAltSupport (C : RelCircuit L n) (g : Fin C.size) (S : Finset (Fin n)) : Prop :=
+@[expose] def IsAltSupport (C : RelCircuit L n) (g : Fin C.size) (S : Finset (Fin n)) : Prop :=
   altFixingSubgroup S ≤ C.autGateStabilizer g
 
 theorem IsSupport.isAltSupport {C : RelCircuit L n} {g : Fin C.size} {S : Finset (Fin n)}
@@ -615,14 +613,8 @@ that moves `x`. -/
 private theorem exists_threeCycle_mem_altFixingSubgroup {S : Finset (Fin n)} {x : Fin n}
     (hx : x ∉ S) (hn : S.card + 3 ≤ n) :
     ∃ π ∈ altFixingSubgroup S, π x ≠ x := by
-  have hcard : 3 ≤ (Finset.univ \ S).card := by
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ, Fintype.card_fin]
-    omega
-  have hcard2 : 2 ≤ ((Finset.univ \ S).erase x).card := by
-    rw [Finset.card_erase_of_mem (Finset.mem_sdiff.mpr ⟨Finset.mem_univ x, hx⟩)]
-    omega
-  obtain ⟨y, hy, z, hz, hyz⟩ :=
-    Finset.one_lt_card.mp (by omega : 1 < ((Finset.univ \ S).erase x).card)
+  have hcard2 : 1 < ((Finset.univ \ S).erase x).card := by finset_card
+  obtain ⟨y, hy, z, hz, hyz⟩ := Finset.one_lt_card.mp hcard2
   rw [Finset.mem_erase, Finset.mem_sdiff] at hy hz
   let π : Equiv.Perm (Fin n) := Equiv.swap x y * Equiv.swap x z
   refine ⟨π, ?_, ?_⟩
@@ -658,51 +650,17 @@ theorem mem_altSupport_of_op_rel {C : RelCircuit L n} {g : Fin C.size} {S : Fins
 theorem mem_altSupport_of_op_eq {C : RelCircuit L n} {g : Fin C.size} {S : Finset (Fin n)}
     (hS : C.IsAltSupport g S) (hn : S.card + 3 ≤ n)
     {u v : Fin n} (hop : C.op g = .eq u v) : u ∈ S ∧ v ∈ S := by
-  constructor
-  · by_contra hnot
+  have hmem : ∀ w : Fin n, w = u ∨ w = v → w ∈ S := fun w hw => by
+    by_contra hnot
     obtain ⟨π, hπ, hmove⟩ := exists_threeCycle_mem_altFixingSubgroup hnot hn
     obtain ⟨φ, hφ, hfix⟩ := hS hπ
     have hop' : C.op (φ g) = C.op g := congrArg C.op hfix
     rw [hφ.1, hop, GateOp.map] at hop'
-    injection hop' with hu _
-    exact hmove hu
-  · by_contra hnot
-    obtain ⟨π, hπ, hmove⟩ := exists_threeCycle_mem_altFixingSubgroup hnot hn
-    obtain ⟨φ, hφ, hfix⟩ := hS hπ
-    have hop' : C.op (φ g) = C.op g := congrArg C.op hfix
-    rw [hφ.1, hop, GateOp.map] at hop'
-    injection hop' with _ hv
-    exact hmove hv
-
-/-! ### Explicit homomorphic circuit symmetries -/
-
-/-- An explicit homomorphic (rigid) symmetry of a relational threshold circuit `C`: a group
-homomorphism from `Equiv.Perm (Fin n)` into permutations of the gates of `C` commuting with gate
-operations and child sets, and fixing the output gate.
-
-Every `σ : C.Symmetry` witnesses `C.IsSymmetric` (`Symmetry.isSymmetric`), whereas the converse
-does not hold in general (some symmetric circuits have no homomorphic splitting). -/
-structure Symmetry (C : RelCircuit L n) where
-  /-- Action of vertex permutations on gates. -/
-  act : Equiv.Perm (Fin n) →* Equiv.Perm (Fin C.size)
-  /-- Gate operations transform equivariantly. -/
-  map_op : ∀ π g, C.op (act π g) = (C.op g).map π
-  /-- Child sets transform equivariantly. -/
-  map_children : ∀ π g, C.children (act π g) = (C.children g).map (act π).toEmbedding
-  /-- The output gate is fixed by every vertex permutation. -/
-  map_out : ∀ π, act π C.out = C.out
-
-namespace Symmetry
-
-variable {C : RelCircuit L n} (σ : C.Symmetry)
-
-theorem isAut (π : Equiv.Perm (Fin n)) : C.IsAut π (σ.act π) :=
-  ⟨σ.map_op π, σ.map_children π, σ.map_out π⟩
-
-theorem isSymmetric (σ : C.Symmetry) : C.IsSymmetric :=
-  fun π => ⟨σ.act π, σ.isAut π⟩
-
-end Symmetry
+    injection hop' with hu hv
+    rcases hw with rfl | rfl
+    · exact hmove hu
+    · exact hmove hv
+  exact ⟨hmem u (Or.inl rfl), hmem v (Or.inr rfl)⟩
 
 end RelCircuit
 

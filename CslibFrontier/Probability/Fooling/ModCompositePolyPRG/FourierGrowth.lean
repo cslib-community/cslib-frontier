@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 public import Mathlib.Analysis.Fourier.ZMod
 public import Mathlib.Data.Nat.Prime.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -727,6 +728,51 @@ private theorem mul_liftMod_castHom {m p m' : ℕ} [NeZero m] [NeZero m']
       ((p * a.val : ℕ) : ZMod m) := (ZMod.natCast_eq_natCast_iff _ _ m).2 hmul'
   simpa only [liftMod, Nat.cast_mul, ZMod.natCast_zmod_val] using heq
 
+private theorem val_add_cast_eq_add_mul_carry {m p : ℕ} [NeZero m] [NeZero p]
+    (v : ℕ) (a : ZMod p) :
+    ((a + (v : ZMod p)).val : ZMod m) =
+      (a.val : ZMod m) + (v : ZMod m) +
+        (p : ZMod m) * (-(((a.val + v) / p : ℕ) : ZMod m)) := by
+  have hmod : (a + (v : ZMod p)).val = (a.val + v) % p := by
+    have hcast : ((a.val + v : ℕ) : ZMod p) = a + (v : ZMod p) := by
+      rw [Nat.cast_add, ZMod.natCast_zmod_val]
+    rw [← hcast, ZMod.val_natCast]
+  have hdiv : (a.val + v) % p + p * ((a.val + v) / p) = a.val + v := Nat.mod_add_div (a.val + v) p
+  have hcast_m : (((a.val + v) % p : ℕ) : ZMod m) +
+      (p : ZMod m) * (((a.val + v) / p : ℕ) : ZMod m) = (a.val : ZMod m) + (v : ZMod m) := by
+    have hc := congrArg (Nat.cast : ℕ → ZMod m) hdiv
+    push_cast at hc
+    exact hc
+  rw [hmod]
+  linear_combination hcast_m
+
+private theorem aeval_liftMod_map_castHom {m p m' : ℕ} [NeZero m] [NeZero p] [NeZero m']
+    (hm'm : m' ∣ m) {ι : Type*} (x : ι → ZMod p) (P0 : MvPolynomial ι (ZMod m)) :
+    MvPolynomial.aeval (fun i => liftMod p m' (x i))
+        (MvPolynomial.map (ZMod.castHom hm'm (ZMod m')) P0) =
+      ZMod.castHom hm'm (ZMod m') (MvPolynomial.aeval (fun i => liftMod p m (x i)) P0) := by
+  induction P0 using MvPolynomial.induction_on with
+  | C r => simp
+  | add p₁ p₂ h1 h2 => simp only [map_add, h1, h2]
+  | mul_X p₁ i h1 =>
+    simp only [map_mul, MvPolynomial.map_X, MvPolynomial.aeval_X]
+    rw [h1]
+    congr 1
+    dsimp only [liftMod]
+    rw [map_natCast]
+
+private theorem totalDegree_alternating_sum_le {m d : ℕ} {ι : Type*}
+    {T : Finset (Fin d) → MvPolynomial ι (ZMod m)} {D : ℕ} (hT : ∀ I, (T I).totalDegree ≤ D) :
+    (∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • T I).totalDegree ≤ D := by
+  refine MvPolynomial.totalDegree_finsetSum_le fun I _ => ?_
+  have hzsmul : ((-1 : ℤ) ^ (d - #I) : ℤ) • T I =
+      MvPolynomial.C (((-1 : ℤ) ^ (d - #I) : ℤ) : ZMod m) * T I := by
+    rw [← Int.cast_smul_eq_zsmul (ZMod m), MvPolynomial.smul_eq_C_mul]
+  rw [hzsmul]
+  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
+  rw [MvPolynomial.totalDegree_C, zero_add]
+  exact hT I
+
 /-- **Modulus reduction by `d` directional derivatives** (original clean-room proof after the
 abstract of [LeeLovettNareddyViola2026]):
 for `m = p * m'` with `p = m.minFac`, `m ≥ 2`, `m' ≥ 1`, any `P ∈ modLowDegree p m ι d`,
@@ -741,85 +787,38 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
       R ∈ modLowDegree p m' ι (d * (p - 1)) ∧
         ∀ x : ι → ZMod p, iterDeriv y P (x + z) = c + (p : ZMod m) * liftMod m' m (R x) := by
   classical
-  have hp_prime : p.Prime := hp ▸ Nat.minFac_prime (by omega)
-  have hp2 : 2 ≤ p := hp_prime.two_le
-  have hpm : p ≤ m.minFac := hp.le
+  have hp2 : 2 ≤ p := (hp ▸ Nat.minFac_prime (by omega)).two_le
   obtain ⟨Q, hQ, hQx⟩ := mem_modLowDegree_iff.1 hP
   let v : Fin d → ι → ℕ := fun j i => (y j i).val
   let w : ι → ℕ := fun i => (z i).val
   let vI (I : Finset (Fin d)) (i : ι) : ℕ := w i + ∑ j ∈ I, v j i
-  let uI (I : Finset (Fin d)) (i : ι) : ZMod p := z i + ∑ j ∈ I, y j i
-  have huI_cast (I : Finset (Fin d)) (i : ι) : (vI I i : ZMod p) = uI I i := by
-    simp only [vI, uI, w, v, Nat.cast_add, Nat.cast_sum, ZMod.natCast_zmod_val]
-  have hcarry (I : Finset (Fin d)) (i : ι) (a : ZMod p) :
-      ((a + uI I i).val : ZMod m) =
-        (a.val : ZMod m) + (vI I i : ZMod m) +
-          (p : ZMod m) * (-(((a.val + vI I i) / p : ℕ) : ZMod m)) := by
-    have hmod : (a + uI I i).val = (a.val + vI I i) % p := by
-      have hcast : ((a.val + vI I i : ℕ) : ZMod p) = a + uI I i := by
-        rw [Nat.cast_add, ZMod.natCast_zmod_val, huI_cast]
-      rw [← hcast, ZMod.val_natCast]
-    have hdiv : (a.val + vI I i) % p + p * ((a.val + vI I i) / p) = a.val + vI I i :=
-      Nat.mod_add_div (a.val + vI I i) p
-    have hcast_m : (((a.val + vI I i) % p : ℕ) : ZMod m) +
-        (p : ZMod m) * (((a.val + vI I i) / p : ℕ) : ZMod m) =
-        (a.val : ZMod m) + (vI I i : ZMod m) := by
-      have hc := congrArg (Nat.cast : ℕ → ZMod m) hdiv
-      push_cast at hc
-      exact hc
-    rw [hmod]
-    linear_combination hcast_m
-  -- Interpolate the carry term on `{0, …, p - 1}` for each `(I, i)`.
   let carryMap (I : Finset (Fin d)) (i : ι) (a : ZMod p) : ZMod m :=
     -(((a.val + vI I i) / p : ℕ) : ZMod m)
   choose H hHdeg hHeval using fun I i =>
-    exists_poly_eval_eq_of_le_minFac (m := m) (p := p) hpm (carryMap I i)
+    exists_poly_eval_eq_of_le_minFac (m := m) (p := p) hp.le (carryMap I i)
   let A (I : Finset (Fin d)) (i : ι) : MvPolynomial ι (ZMod m) :=
     MvPolynomial.X i + MvPolynomial.C (vI I i : ZMod m)
   let B (I : Finset (Fin d)) (i : ι) : MvPolynomial ι (ZMod m) :=
     Polynomial.aeval (MvPolynomial.X i) (H I i)
   have hAdeg (I : Finset (Fin d)) (i : ι) : (A I i).totalDegree ≤ p - 1 := by
-    refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-    · exact (totalDegree_X_le i).trans (by omega)
-    · rw [MvPolynomial.totalDegree_C]; exact Nat.zero_le _
-  have hBdeg (I : Finset (Fin d)) (i : ι) : (B I i).totalDegree ≤ p - 1 :=
-    (totalDegree_aeval_X_le i (H I i)).trans (hHdeg I i)
+    refine (MvPolynomial.totalDegree_add _ _).trans (max_le ((totalDegree_X_le i).trans (by omega))
+      ?_)
+    rw [MvPolynomial.totalDegree_C]
+    exact Nat.zero_le _
   choose T hTdeg hTeq using fun I : Finset (Fin d) =>
-    mvPoly_aeval_add_mul_sub (p : ZMod m) (A I) (B I) (hAdeg I) (hBdeg I) Q hQ
+    mvPoly_aeval_add_mul_sub (p : ZMod m) (A I) (B I) (hAdeg I)
+      (fun i => (totalDegree_aeval_X_le i (H I i)).trans (hHdeg I i)) Q hQ
   obtain ⟨c, hc⟩ := mvPoly_iterDeriv_eq_const Q hQ
     (fun j i => (v j i : ZMod m)) (fun i => (w i : ZMod m))
-  let Rpoly : MvPolynomial ι (ZMod m) :=
-    ∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • T I
-  have hRpoly_deg : Rpoly.totalDegree ≤ d * (p - 1) := by
-    refine MvPolynomial.totalDegree_finsetSum_le fun I _ => ?_
-    have hzsmul : ((-1 : ℤ) ^ (d - #I) : ℤ) • T I =
-        MvPolynomial.C (((-1 : ℤ) ^ (d - #I) : ℤ) : ZMod m) * T I := by
-      rw [← Int.cast_smul_eq_zsmul (ZMod m), MvPolynomial.smul_eq_C_mul]
-    rw [hzsmul]
-    refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-    rw [MvPolynomial.totalDegree_C, zero_add]
-    exact hTdeg I
+  let Rpoly : MvPolynomial ι (ZMod m) := ∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • T I
   have hm'm : m' ∣ m := hmp ▸ dvd_mul_left m' p
   let φ : ZMod m →+* ZMod m' := ZMod.castHom hm'm (ZMod m')
   let Rpoly' : MvPolynomial ι (ZMod m') := MvPolynomial.map φ Rpoly
-  have hRpoly'_deg : Rpoly'.totalDegree ≤ d * (p - 1) :=
-    (totalDegree_map_le φ Rpoly).trans hRpoly_deg
-  let R : (ι → ZMod p) → ZMod m' := fun x => MvPolynomial.aeval (fun i => liftMod p m' (x i)) Rpoly'
-  refine ⟨c, R, mem_modLowDegree_iff.2 ⟨Rpoly', hRpoly'_deg, fun _ => rfl⟩, fun x => ?_⟩
-  have hR_eq : R x = φ (MvPolynomial.aeval (fun i => liftMod p m (x i)) Rpoly) := by
-    have hmap (P0 : MvPolynomial ι (ZMod m)) :
-        MvPolynomial.aeval (fun i => liftMod p m' (x i)) (MvPolynomial.map φ P0) =
-          φ (MvPolynomial.aeval (fun i => liftMod p m (x i)) P0) := by
-      induction P0 using MvPolynomial.induction_on with
-      | C r => simp
-      | add p₁ p₂ h1 h2 => simp only [map_add, h1, h2]
-      | mul_X p₁ i h1 =>
-        simp only [map_mul, MvPolynomial.map_X, MvPolynomial.aeval_X]
-        rw [h1]
-        congr 1
-        dsimp only [φ, liftMod]
-        rw [map_natCast]
-    exact hmap Rpoly
+  let R : (ι → ZMod p) → ZMod m' :=
+    fun x => MvPolynomial.aeval (fun i => liftMod p m' (x i)) Rpoly'
+  refine ⟨c, R, mem_modLowDegree_iff.2
+    ⟨Rpoly', (totalDegree_map_le φ Rpoly).trans (totalDegree_alternating_sum_le hTdeg),
+      fun _ => rfl⟩, fun x => ?_⟩
   have hterm (I : Finset (Fin d)) :
       P (x + z + ∑ j ∈ I, y j) =
         MvPolynomial.aeval (fun i => liftMod p m (x i)) (MvPolynomial.aeval (A I) Q) +
@@ -834,14 +833,14 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
     have hBval : MvPolynomial.aeval (fun j => liftMod p m (x j)) (B I i) = carryMap I i (x i) := by
       dsimp only [B]
       rw [← Polynomial.aeval_algHom_apply, MvPolynomial.aeval_X, Polynomial.aeval_def,
-        Polynomial.eval₂_eq_eval_map]
-      rw [show algebraMap (ZMod m) (ZMod m) = RingHom.id (ZMod m) from rfl, Polynomial.map_id]
+        Polynomial.eval₂_eq_eval_map,
+        show algebraMap (ZMod m) (ZMod m) = RingHom.id (ZMod m) from rfl, Polynomial.map_id]
       exact hHeval I i (x i)
+    have hxi : (x + z + ∑ j ∈ I, y j) i = x i + (vI I i : ZMod p) := by
+      simp [vI, w, v, Pi.add_apply, Finset.sum_apply, add_assoc]
     rw [show MvPolynomial.aeval (fun j => liftMod p m (x j))
-        (Polynomial.aeval (MvPolynomial.X i) (H I i)) = carryMap I i (x i) from hBval]
-    have hxi : (x + z + ∑ j ∈ I, y j) i = x i + uI I i := by
-      simp [uI, Pi.add_apply, Finset.sum_apply, add_assoc]
-    rw [hxi, liftMod, hcarry I i (x i)]
+        (Polynomial.aeval (MvPolynomial.X i) (H I i)) = carryMap I i (x i) from hBval,
+      hxi, liftMod, val_add_cast_eq_add_mul_carry (vI I i) (x i)]
     rfl
   rw [iterDeriv_eq_sum_powerset]
   have hsum_eq : ∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • P (x + z + ∑ j ∈ I, y j) =
@@ -851,10 +850,11 @@ theorem iterDeriv_eq_const_add_mul_modLowDegree {m p m' : ℕ} [NeZero m] [NeZer
     dsimp only [Rpoly]
     simp_rw [hterm, smul_add, sum_add_distrib]
     rw [map_sum, map_sum, Finset.mul_sum]
-    refine congrArg₂ (· + ·)
+    exact congrArg₂ (· + ·)
       (sum_congr rfl fun I _ => by rw [map_zsmul])
       (sum_congr rfl fun I _ => by rw [map_zsmul, mul_smul_comm])
-  rw [hsum_eq, hR_eq, mul_liftMod_castHom hmp]
+  rw [hsum_eq, show R x = φ (MvPolynomial.aeval (fun i => liftMod p m (x i)) Rpoly) from
+    aeval_liftMod_map_castHom hm'm x Rpoly, mul_liftMod_castHom hmp]
   congr 1
   have hA_eq : (∑ I : Finset (Fin d), (-1 : ℤ) ^ (d - #I) • MvPolynomial.aeval (A I) Q) =
       MvPolynomial.C c := by
@@ -1166,6 +1166,102 @@ private theorem zmodFourierCoeff_mul_star_eq_avg_deriv {κ : Type*} [Fintype κ]
   rw [hstar_coeff, zmodFourierCoeff]
   ring
 
+private theorem sum_disjoint_pair_eq {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (r : ℕ) [NeZero r] (t : ℕ) (h : (κ → ZMod r) → (κ → ZMod r) → ℝ) :
+    ∑ α : κ → ZMod r with #(fourierSupport α) = t,
+      ∑ β : κ → ZMod r with
+          #(fourierSupport β) = t ∧ Disjoint (fourierSupport α) (fourierSupport β),
+        h α β =
+    ∑ p ∈ (univ : Finset ((κ → ZMod r) × (κ → ZMod r))).filter (fun p =>
+        #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
+          Disjoint (fourierSupport p.1) (fourierSupport p.2)),
+      h p.1 p.2 := by
+  have hleft :
+      ∑ α : κ → ZMod r with #(fourierSupport α) = t,
+        ∑ β : κ → ZMod r with
+            #(fourierSupport β) = t ∧ Disjoint (fourierSupport α) (fourierSupport β),
+          h α β =
+      ∑ α : κ → ZMod r, ∑ β : κ → ZMod r,
+        if #(fourierSupport α) = t ∧ #(fourierSupport β) = t ∧
+            Disjoint (fourierSupport α) (fourierSupport β)
+        then h α β else 0 := by
+    simp_rw [Finset.sum_filter]
+    refine sum_congr rfl fun α _ => ?_
+    by_cases hα : #(fourierSupport α) = t
+    · simp [hα]
+    · simp [hα]
+  rw [hleft, ← Fintype.sum_prod_type', Finset.sum_filter]
+
+private theorem fourierSupport_sub_of_disjoint {κ : Type*} [Fintype κ] [DecidableEq κ]
+    {r : ℕ} [NeZero r] {α β : κ → ZMod r}
+    (hdisj : Disjoint (fourierSupport α) (fourierSupport β)) :
+    fourierSupport (α - β) = fourierSupport α ∪ fourierSupport β := by
+  ext i
+  simp only [mem_fourierSupport, mem_union, Pi.sub_apply]
+  constructor
+  · intro hne
+    by_contra h
+    push Not at h
+    rw [h.1, h.2, sub_self] at hne
+    exact hne rfl
+  · rintro (ha | hb)
+    · have hb0 : β i = 0 := by
+        by_contra hbn
+        exact Finset.disjoint_left.1 hdisj (mem_fourierSupport.2 ha) (mem_fourierSupport.2 hbn)
+      simpa [hb0] using ha
+    · have ha0 : α i = 0 := by
+        by_contra han
+        exact Finset.disjoint_left.1 hdisj (mem_fourierSupport.2 han) (mem_fourierSupport.2 hb)
+      simpa [ha0] using hb
+
+private theorem card_disjoint_sub_fiber_le {κ : Type*} [Fintype κ] [DecidableEq κ]
+    (r : ℕ) [NeZero r] (t : ℕ) (γ : κ → ZMod r) (hγ_card : #(fourierSupport γ) = 2 * t) :
+    #(((univ : Finset ((κ → ZMod r) × (κ → ZMod r))).filter fun p =>
+        #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
+          Disjoint (fourierSupport p.1) (fourierSupport p.2)).filter
+      fun p => p.1 - p.2 = γ) ≤ (2 * t).choose t := by
+  let Pset : Finset ((κ → ZMod r) × (κ → ZMod r)) :=
+    univ.filter fun p =>
+      #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
+        Disjoint (fourierSupport p.1) (fourierSupport p.2)
+  have hrec (p : (κ → ZMod r) × (κ → ZMod r))
+      (hdisj : Disjoint (fourierSupport p.1) (fourierSupport p.2))
+      (hsub : p.1 - p.2 = γ) (i : κ) :
+      p.1 i = (if i ∈ fourierSupport p.1 then γ i else 0) ∧
+      p.2 i = (if i ∈ fourierSupport p.1 then 0 else -γ i) := by
+    by_cases hi : i ∈ fourierSupport p.1
+    · have h20 : p.2 i = 0 := by
+        by_contra h2n
+        exact Finset.disjoint_left.1 hdisj hi (mem_fourierSupport.2 h2n)
+      have hγi : γ i = p.1 i := by rw [← hsub, Pi.sub_apply, h20, sub_zero]
+      simp [hi, h20, hγi]
+    · have h10 : p.1 i = 0 := by
+        by_contra h1n
+        exact hi (mem_fourierSupport.2 h1n)
+      have hγi : γ i = -p.2 i := by rw [← hsub, Pi.sub_apply, h10, zero_sub]
+      simp [hi, h10, hγi]
+  have hinj : Set.InjOn (fun p : (κ → ZMod r) × (κ → ZMod r) => fourierSupport p.1)
+      ↑(Pset.filter fun p => p.1 - p.2 = γ) := by
+    intro p₁ hp₁ p₂ hp₂ hEq
+    rw [mem_coe, mem_filter] at hp₁ hp₂
+    obtain ⟨_, _, hdisj₁⟩ := (mem_filter.1 hp₁.1).2
+    obtain ⟨_, _, hdisj₂⟩ := (mem_filter.1 hp₂.1).2
+    have hEq' : fourierSupport p₁.1 = fourierSupport p₂.1 := hEq
+    ext i
+    · rw [(hrec p₁ hdisj₁ hp₁.2 i).1, (hrec p₂ hdisj₂ hp₂.2 i).1, hEq']
+    · rw [(hrec p₁ hdisj₁ hp₁.2 i).2, (hrec p₂ hdisj₂ hp₂.2 i).2, hEq']
+  have hmaps_pow : ∀ p ∈ Pset.filter (fun p => p.1 - p.2 = γ),
+      fourierSupport p.1 ∈ (fourierSupport γ).powersetCard t := by
+    intro p hp
+    rw [mem_filter] at hp
+    obtain ⟨h1, _, hdisj⟩ := (mem_filter.1 hp.1).2
+    rw [mem_powersetCard, ← hp.2, fourierSupport_sub_of_disjoint hdisj]
+    exact ⟨subset_union_left, h1⟩
+  calc #(Pset.filter fun p => p.1 - p.2 = γ)
+      ≤ #((fourierSupport γ).powersetCard t) := Finset.card_le_card_of_injOn _ hmaps_pow hinj
+    _ = (#(fourierSupport γ)).choose t := card_powersetCard _ _
+    _ = (2 * t).choose t := by rw [hγ_card]
+
 /-- Disjoint-support sum of `‖f̂(α)‖ * ‖ĝ(β)‖` bounded by `C(2t, t) * B ^ (2t)` via averaged
 multiplicative derivatives. -/
 private theorem sum_disjoint_norm_mul_le {κ : Type*} [Fintype κ] [DecidableEq κ]
@@ -1183,14 +1279,12 @@ private theorem sum_disjoint_norm_mul_le {κ : Type*} [Fintype κ] [DecidableEq 
         (Fintype.card (κ → ZMod r) : ℝ)⁻¹ *
           ∑ y : κ → ZMod r,
             ‖zmodFourierCoeff r (fun x => f (x + y) * star (g x)) (α - β)‖ := by
-    have h := zmodFourierCoeff_mul_star_eq_avg_deriv r f g α β
     calc ‖zmodFourierCoeff r f α‖ * ‖zmodFourierCoeff r g β‖
-        = ‖zmodFourierCoeff r f α * star (zmodFourierCoeff r g β)‖ := by
-          rw [norm_mul, norm_star]
+        = ‖zmodFourierCoeff r f α * star (zmodFourierCoeff r g β)‖ := by rw [norm_mul, norm_star]
       _ = ‖(Fintype.card (κ → ZMod r) : ℂ)⁻¹ *
             ∑ y : κ → ZMod r,
               zmodFourierCoeff r (fun x => f (x + y) * star (g x)) (α - β) *
-                star (zmodChi r α y)‖ := by rw [h]
+                star (zmodChi r α y)‖ := by rw [zmodFourierCoeff_mul_star_eq_avg_deriv r f g α β]
       _ ≤ (Fintype.card (κ → ZMod r) : ℝ)⁻¹ *
             ∑ y : κ → ZMod r,
               ‖zmodFourierCoeff r (fun x => f (x + y) * star (g x)) (α - β) *
@@ -1199,35 +1293,12 @@ private theorem sum_disjoint_norm_mul_le {κ : Type*} [Fintype κ] [DecidableEq 
           exact mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
       _ = _ := by
           congr 1
-          refine sum_congr rfl fun y _ => ?_
-          rw [norm_mul, norm_star, norm_zmodChi, mul_one]
-  -- Swap the `y`-average outside the `(α, β)` sum.
+          refine sum_congr rfl fun y _ => by rw [norm_mul, norm_star, norm_zmodChi, mul_one]
   let Pset : Finset ((κ → ZMod r) × (κ → ZMod r)) :=
     univ.filter fun p =>
       #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
         Disjoint (fourierSupport p.1) (fourierSupport p.2)
-  have hpair_sum :
-      ∑ α : κ → ZMod r with #(fourierSupport α) = t,
-        ∑ β : κ → ZMod r with
-            #(fourierSupport β) = t ∧ Disjoint (fourierSupport α) (fourierSupport β),
-          ‖zmodFourierCoeff r f α‖ * ‖zmodFourierCoeff r g β‖ =
-      ∑ p ∈ Pset, ‖zmodFourierCoeff r f p.1‖ * ‖zmodFourierCoeff r g p.2‖ := by
-    have hleft :
-        ∑ α : κ → ZMod r with #(fourierSupport α) = t,
-          ∑ β : κ → ZMod r with
-              #(fourierSupport β) = t ∧ Disjoint (fourierSupport α) (fourierSupport β),
-            ‖zmodFourierCoeff r f α‖ * ‖zmodFourierCoeff r g β‖ =
-        ∑ α : κ → ZMod r, ∑ β : κ → ZMod r,
-          if #(fourierSupport α) = t ∧ #(fourierSupport β) = t ∧
-              Disjoint (fourierSupport α) (fourierSupport β)
-          then ‖zmodFourierCoeff r f α‖ * ‖zmodFourierCoeff r g β‖ else 0 := by
-      simp_rw [Finset.sum_filter]
-      refine sum_congr rfl fun α _ => ?_
-      by_cases hα : #(fourierSupport α) = t
-      · simp [hα]
-      · simp [hα]
-    rw [hleft, ← Fintype.sum_prod_type', Finset.sum_filter]
-  rw [hpair_sum]
+  rw [sum_disjoint_pair_eq]
   calc ∑ p ∈ Pset, ‖zmodFourierCoeff r f p.1‖ * ‖zmodFourierCoeff r g p.2‖
       ≤ ∑ p ∈ Pset, (Fintype.card (κ → ZMod r) : ℝ)⁻¹ *
           ∑ y : κ → ZMod r,
@@ -1241,35 +1312,13 @@ private theorem sum_disjoint_norm_mul_le {κ : Type*} [Fintype κ] [DecidableEq 
           ∑ y : κ → ZMod r, ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
         refine mul_le_mul_of_nonneg_left (sum_le_sum fun y _ => ?_) (by positivity)
         let G : (κ → ZMod r) → ℂ := fun x => f (x + y) * star (g x)
-        have hsupp_sub {α β : κ → ZMod r}
-            (hdisj : Disjoint (fourierSupport α) (fourierSupport β)) :
-            fourierSupport (α - β) = fourierSupport α ∪ fourierSupport β := by
-          ext i
-          simp only [mem_fourierSupport, mem_union, Pi.sub_apply]
-          constructor
-          · intro hne
-            by_contra h
-            push Not at h
-            rw [h.1, h.2, sub_self] at hne
-            exact hne rfl
-          · rintro (ha | hb)
-            · have hb0 : β i = 0 := by
-                by_contra hbn
-                exact Finset.disjoint_left.1 hdisj (mem_fourierSupport.2 ha)
-                  (mem_fourierSupport.2 hbn)
-              simpa [hb0] using ha
-            · have ha0 : α i = 0 := by
-                by_contra han
-                exact Finset.disjoint_left.1 hdisj (mem_fourierSupport.2 han)
-                  (mem_fourierSupport.2 hb)
-              simpa [ha0] using hb
         have hmaps : ∀ p ∈ Pset, p.1 - p.2 ∈ univ.filter (fun γ : κ → ZMod r =>
             #(fourierSupport γ) = 2 * t) := by
           intro p hp
           obtain ⟨h1, h2, hdisj⟩ := (mem_filter.1 hp).2
           rw [mem_filter]
           refine ⟨mem_univ _, ?_⟩
-          rw [hsupp_sub hdisj, card_union_of_disjoint hdisj, h1, h2, two_mul]
+          rw [fourierSupport_sub_of_disjoint hdisj, card_union_of_disjoint hdisj, h1, h2, two_mul]
         rw [← Finset.sum_fiberwise_of_maps_to hmaps]
         calc ∑ γ with #(fourierSupport γ) = 2 * t,
               ∑ p ∈ Pset with p.1 - p.2 = γ, ‖zmodFourierCoeff r G (p.1 - p.2)‖
@@ -1281,51 +1330,10 @@ private theorem sum_disjoint_norm_mul_le {κ : Type*} [Fintype κ] [DecidableEq 
                 sum_congr rfl fun p hp => by rw [(mem_filter.1 hp).2]
               rw [hcongr, sum_const, nsmul_eq_mul]
           _ ≤ ∑ γ with #(fourierSupport γ) = 2 * t,
-                ((2 * t).choose t : ℝ) * ‖zmodFourierCoeff r G γ‖ := by
-              refine sum_le_sum fun γ hγ => mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
-              have hγ_card : #(fourierSupport γ) = 2 * t := (mem_filter.1 hγ).2
-              have hcard_fiber : #(Pset.filter fun p => p.1 - p.2 = γ) ≤ (2 * t).choose t := by
-                have hinj : Set.InjOn (fun p : (κ → ZMod r) × (κ → ZMod r) => fourierSupport p.1)
-                    ↑(Pset.filter fun p => p.1 - p.2 = γ) := by
-                  intro p₁ hp₁ p₂ hp₂ hEq
-                  rw [mem_coe, mem_filter] at hp₁ hp₂
-                  obtain ⟨h1₁, _, hdisj₁⟩ := (mem_filter.1 hp₁.1).2
-                  obtain ⟨h1₂, _, hdisj₂⟩ := (mem_filter.1 hp₂.1).2
-                  have hsub₁ := hp₁.2
-                  have hsub₂ := hp₂.2
-                  have hrec (p : (κ → ZMod r) × (κ → ZMod r))
-                      (hdisj : Disjoint (fourierSupport p.1) (fourierSupport p.2))
-                      (hsub : p.1 - p.2 = γ) (i : κ) :
-                      p.1 i = (if i ∈ fourierSupport p.1 then γ i else 0) ∧
-                      p.2 i = (if i ∈ fourierSupport p.1 then 0 else -γ i) := by
-                    by_cases hi : i ∈ fourierSupport p.1
-                    · have h20 : p.2 i = 0 := by
-                        by_contra h2n
-                        exact Finset.disjoint_left.1 hdisj hi (mem_fourierSupport.2 h2n)
-                      have hγi : γ i = p.1 i := by rw [← hsub, Pi.sub_apply, h20, sub_zero]
-                      simp [hi, h20, hγi]
-                    · have h10 : p.1 i = 0 := by
-                        by_contra h1n
-                        exact hi (mem_fourierSupport.2 h1n)
-                      have hγi : γ i = -p.2 i := by rw [← hsub, Pi.sub_apply, h10, zero_sub]
-                      simp [hi, h10, hγi]
-                  have hEq' : fourierSupport p₁.1 = fourierSupport p₂.1 := hEq
-                  ext i
-                  · rw [(hrec p₁ hdisj₁ hsub₁ i).1, (hrec p₂ hdisj₂ hsub₂ i).1, hEq']
-                  · rw [(hrec p₁ hdisj₁ hsub₁ i).2, (hrec p₂ hdisj₂ hsub₂ i).2, hEq']
-                have hmaps_pow : ∀ p ∈ Pset.filter (fun p => p.1 - p.2 = γ),
-                    fourierSupport p.1 ∈ (fourierSupport γ).powersetCard t := by
-                  intro p hp
-                  rw [mem_filter] at hp
-                  obtain ⟨h1, _, hdisj⟩ := (mem_filter.1 hp.1).2
-                  rw [mem_powersetCard, ← hp.2, hsupp_sub hdisj]
-                  exact ⟨subset_union_left, h1⟩
-                calc #(Pset.filter fun p => p.1 - p.2 = γ)
-                    ≤ #((fourierSupport γ).powersetCard t) :=
-                      Finset.card_le_card_of_injOn _ hmaps_pow hinj
-                  _ = (#(fourierSupport γ)).choose t := card_powersetCard _ _
-                  _ = (2 * t).choose t := by rw [hγ_card]
-              exact_mod_cast hcard_fiber
+                ((2 * t).choose t : ℝ) * ‖zmodFourierCoeff r G γ‖ :=
+              sum_le_sum fun γ hγ => mul_le_mul_of_nonneg_right
+                (by exact_mod_cast card_disjoint_sub_fiber_le r t γ (mem_filter.1 hγ).2)
+                (norm_nonneg _)
           _ = ((2 * t).choose t : ℝ) * levelOneNorm r G (2 * t) := by
               rw [levelOneNorm, Finset.mul_sum]
           _ ≤ ((2 * t).choose t : ℝ) * B ^ (2 * t) :=
@@ -1391,6 +1399,371 @@ private theorem choose_two_mul_le_four_pow (t : ℕ) : ((2 * t).choose t : ℝ) 
     norm_num
   exact_mod_cast (hnat.trans_eq (by rw [pow_mul]; norm_num))
 
+private noncomputable def sliceNormPairSum (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) : ℝ :=
+  ∑ α : ι → ZMod r with #(fourierSupport α) = k,
+    ∑ β : ι → ZMod r with #(fourierSupport β) = k ∧ fourierSupport α ∩ fourierSupport β = I,
+      ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖
+
+private noncomputable def sliceNormMarginal (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) : ℝ :=
+  ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
+    ‖zmodFourierCoeff r F α‖
+
+private theorem sliceNormPairSum_nonneg (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) : 0 ≤ sliceNormPairSum r F k I :=
+  sum_nonneg fun _ _ => sum_nonneg fun _ _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
+
+private theorem sliceNormMarginal_nonneg (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) : 0 ≤ sliceNormMarginal r F k I :=
+  sum_nonneg fun _ _ => norm_nonneg _
+
+private theorem sliceNormPairSum_le_marginal_sq (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) :
+    sliceNormPairSum r F k I ≤ sliceNormMarginal r F k I ^ 2 := by
+  rw [sq, sliceNormMarginal, Finset.sum_mul_sum]
+  have hrewrite : sliceNormPairSum r F k I =
+      ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
+        ∑ β : ι → ZMod r with #(fourierSupport β) = k ∧ fourierSupport α ∩ fourierSupport β = I,
+          ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖ := by
+    simp only [sliceNormPairSum]
+    rw [Finset.sum_filter, Finset.sum_filter]
+    refine sum_congr rfl fun α _ => ?_
+    by_cases hα : #(fourierSupport α) = k
+    · by_cases hI : I ⊆ fourierSupport α
+      · simp [hα, hI]
+      · simp only [hα, hI, and_false, ↓reduceIte]
+        refine sum_eq_zero fun β hβ => ?_
+        exfalso
+        exact hI ((mem_filter.1 hβ).2.2 ▸ inter_subset_left)
+    · simp [hα]
+  rw [hrewrite]
+  refine sum_le_sum fun α _ => sum_le_sum_of_subset_of_nonneg (fun β hβ => ?_)
+    (fun _ _ _ => mul_nonneg (norm_nonneg _) (norm_nonneg _))
+  rw [mem_filter] at hβ ⊢
+  exact ⟨mem_univ _, hβ.2.1, hβ.2.2 ▸ inter_subset_right⟩
+
+private theorem card_fourierSupport_restrict_compl (r : ℕ) [NeZero r] (I : Finset ι)
+    (α : ι → ZMod r) (hIsub : I ⊆ fourierSupport α) :
+    #(fourierSupport (fun j : {i // i ∉ I} => α j.val)) = #(fourierSupport α) - #I := by
+  rw [← card_sdiff_of_subset hIsub]
+  refine Finset.card_bij (fun j _ => j.val) ?_ (fun _ _ _ _ hEq => Subtype.ext hEq) ?_
+  · intro j hj
+    rw [mem_sdiff, mem_fourierSupport]
+    exact ⟨(mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).1 hj, j.property⟩
+  · intro i hi
+    rw [mem_sdiff, mem_fourierSupport] at hi
+    exact ⟨⟨i, hi.2⟩,
+      (mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).2 hi.1, rfl⟩
+
+private theorem disjoint_fourierSupport_restrict_compl (r : ℕ) [NeZero r] (I : Finset ι)
+    {α β : ι → ZMod r} (hinter : fourierSupport α ∩ fourierSupport β = I) :
+    Disjoint (fourierSupport (fun j : {i // i ∉ I} => α j.val))
+      (fourierSupport (fun j : {i // i ∉ I} => β j.val)) := by
+  rw [Finset.disjoint_left]
+  intro j hjα hjβ
+  have hαj : α j.val ≠ 0 :=
+    (mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).1 hjα
+  have hβj : β j.val ≠ 0 :=
+    (mem_fourierSupport (α := fun j : {i // i ∉ I} => β j.val)).1 hjβ
+  have hmem : j.val ∈ fourierSupport α ∩ fourierSupport β :=
+    mem_inter.2 ⟨mem_fourierSupport.2 hαj, mem_fourierSupport.2 hβj⟩
+  rw [hinter] at hmem
+  exact j.property hmem
+
+private def spliceFreqEquiv (r : ℕ) (I : Finset ι) :
+    (I → ZMod r) × ({i // i ∉ I} → ZMod r) ≃ (ι → ZMod r) where
+  toFun p := spliceFinset I p.1 p.2
+  invFun α := (fun i => α i.val, fun j => α j.val)
+  left_inv p := by
+    ext i
+    · simp [spliceFinset, i.property]
+    · simp [spliceFinset, i.property]
+  right_inv α := by
+    funext i
+    dsimp only [spliceFinset]
+    split_ifs <;> rfl
+
+private theorem norm_zmodFourierCoeff_le_avg_splice (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (I : Finset ι) (α : ι → ZMod r) :
+    ‖zmodFourierCoeff r F α‖ ≤
+      (Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+        ∑ z : I → ZMod r,
+          ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) (fun j => α j.val)‖ := by
+  rw [zmodFourierCoeff_eq_avg_splice r F I α, norm_mul, norm_inv, Complex.norm_natCast]
+  refine mul_le_mul_of_nonneg_left ((norm_sum_le _ _).trans_eq ?_) (by positivity)
+  refine sum_congr rfl fun z _ => by rw [norm_mul, norm_star, norm_zmodChi, mul_one]
+
+private theorem sliceNormPairSum_le_splice_avg (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (k : ℕ) (I : Finset ι) :
+    sliceNormPairSum r F k I ≤
+      ∑ _αI ∈ (univ : Finset (I → ZMod r)).filter (fun αI => ∀ i : I, αI i ≠ 0),
+        ∑ _βI ∈ (univ : Finset (I → ZMod r)).filter (fun βI => ∀ i : I, βI i ≠ 0),
+          ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = k - #I,
+            ∑ β' : {i // i ∉ I} → ZMod r with
+                #(fourierSupport β') = k - #I ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+                ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
+              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+                ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) := by
+  let e := spliceFreqEquiv r I
+  let t := k - #I
+  let avg (γ' : {i // i ∉ I} → ZMod r) : ℝ :=
+    (Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+      ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) γ'‖
+  have hrestr (γI : I → ZMod r) (γ' : {i // i ∉ I} → ZMod r) :
+      (fun j : {i // i ∉ I} => e (γI, γ') j.val) = γ' :=
+    funext fun j => by simp [e, spliceFreqEquiv, spliceFinset, j.property]
+  have hnot_sub {γI : I → ZMod r} (hγI : ¬∀ i : I, γI i ≠ 0) (γ' : {i // i ∉ I} → ZMod r) :
+      ¬(I ⊆ fourierSupport (e (γI, γ'))) := by
+    intro hsub
+    obtain ⟨i, hi⟩ := not_forall.1 hγI
+    push Not at hi
+    have hmem := mem_fourierSupport.1 (hsub i.property)
+    simp [e, spliceFreqEquiv, spliceFinset, i.property, hi] at hmem
+  have hsum_α : sliceNormPairSum r F k I =
+      ∑ αI : I → ZMod r, ∑ α' : {i // i ∉ I} → ZMod r,
+        ∑ βI : I → ZMod r, ∑ β' : {i // i ∉ I} → ZMod r,
+          if #(fourierSupport (e (αI, α'))) = k ∧ #(fourierSupport (e (βI, β'))) = k ∧
+              fourierSupport (e (αI, α')) ∩ fourierSupport (e (βI, β')) = I
+          then ‖zmodFourierCoeff r F (e (αI, α'))‖ * ‖zmodFourierCoeff r F (e (βI, β'))‖
+          else 0 := by
+    simp only [sliceNormPairSum, Finset.sum_filter]
+    rw [← Fintype.sum_equiv e _ _ (fun _ => rfl), Fintype.sum_prod_type]
+    refine sum_congr rfl fun αI _ => sum_congr rfl fun α' _ => ?_
+    rw [← Fintype.sum_equiv e _ _ (fun _ => rfl), Fintype.sum_prod_type]
+    by_cases hp : #(fourierSupport (e (αI, α'))) = k
+    · simp [hp]
+    · simp [hp]
+  have hrhs_in :
+      ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
+        ∑ β' : {i // i ∉ I} → ZMod r with
+            #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+          avg α' * avg β' =
+      ∑ α' : {i // i ∉ I} → ZMod r, ∑ β' : {i // i ∉ I} → ZMod r,
+        if #(fourierSupport α') = t ∧ #(fourierSupport β') = t ∧
+            Disjoint (fourierSupport α') (fourierSupport β')
+        then avg α' * avg β' else 0 := by
+    simp_rw [Finset.sum_filter]
+    refine sum_congr rfl fun α' _ => ?_
+    by_cases hα' : #(fourierSupport α') = t
+    · simp [hα']
+    · simp only [hα', ↓reduceIte, false_and, sum_const_zero]
+  rw [hsum_α]
+  change _ ≤ ∑ _αI ∈ (univ : Finset (I → ZMod r)).filter (fun αI => ∀ i : I, αI i ≠ 0),
+    ∑ _βI ∈ (univ : Finset (I → ZMod r)).filter (fun βI => ∀ i : I, βI i ≠ 0),
+      ∑ α' with #(fourierSupport α') = t,
+        ∑ β' with #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+          avg α' * avg β'
+  conv_rhs => rw [Finset.sum_filter]
+  refine sum_le_sum fun αI _ => ?_
+  by_cases hαI : ∀ i : I, αI i ≠ 0
+  · rw [ite_eq_left hαI]
+    conv_rhs => rw [Finset.sum_filter]
+    rw [Finset.sum_comm]
+    refine sum_le_sum fun βI _ => ?_
+    by_cases hβI : ∀ i : I, βI i ≠ 0
+    · rw [ite_eq_left hβI, hrhs_in]
+      refine sum_le_sum fun α' _ => sum_le_sum fun β' _ => ?_
+      split_ifs with hcond hcond'
+      · have h1 := norm_zmodFourierCoeff_le_avg_splice r F I (e (αI, α'))
+        have h2 := norm_zmodFourierCoeff_le_avg_splice r F I (e (βI, β'))
+        rw [hrestr αI α'] at h1
+        rw [hrestr βI β'] at h2
+        exact mul_le_mul h1 h2 (norm_nonneg _) (by positivity)
+      · exfalso
+        obtain ⟨h1, h2, hinter⟩ := hcond
+        have hc1 : #(fourierSupport α') = t := by
+          rw [← hrestr αI α', card_fourierSupport_restrict_compl r I _
+            ((le_of_eq hinter.symm).trans inter_subset_left), h1]
+        have hc2 : #(fourierSupport β') = t := by
+          rw [← hrestr βI β', card_fourierSupport_restrict_compl r I _
+            ((le_of_eq hinter.symm).trans inter_subset_right), h2]
+        have hd : Disjoint (fourierSupport α') (fourierSupport β') := by
+          rw [← hrestr αI α', ← hrestr βI β']
+          exact disjoint_fourierSupport_restrict_compl r I hinter
+        exact hcond' ⟨hc1, hc2, hd⟩
+      · positivity
+      · exact le_rfl
+    · rw [ite_eq_right hβI]
+      refine sum_nonpos fun α' _ => sum_nonpos fun β' _ => ?_
+      split_ifs with hcond
+      · exact absurd ((le_of_eq hcond.2.2.symm).trans inter_subset_right) (hnot_sub hβI β')
+      · exact le_rfl
+  · rw [ite_eq_right hαI]
+    refine sum_nonpos fun α' _ => sum_nonpos fun βI _ => sum_nonpos fun β' _ => ?_
+    split_ifs with hcond
+    · exact absurd ((le_of_eq hcond.2.2.symm).trans inter_subset_left) (hnot_sub hαI α')
+    · exact le_rfl
+
+private theorem splice_avg_disjoint_sum_le (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    (I : Finset ι) {B : ℝ} (t : ℕ)
+    (hderiv : ∀ (z w : I → ZMod r) (y : {i // i ∉ I} → ZMod r),
+      levelOneNorm r (fun x' => F (spliceFinset I z (x' + y)) * star (F (spliceFinset I w x')))
+        (2 * t) ≤ B ^ (2 * t)) :
+    ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
+      ∑ β' : {i // i ∉ I} → ZMod r with
+          #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+        ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+          ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
+        ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
+          ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) ≤
+      ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
+  have hcardI_pos : (0 : ℝ) < Fintype.card (I → ZMod r) := by exact_mod_cast Fintype.card_pos
+  let c : ℝ := (Fintype.card (I → ZMod r) : ℝ)⁻¹
+  let a (z : I → ZMod r) (γ' : {i // i ∉ I} → ZMod r) : ℝ :=
+    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) γ'‖
+  let Qset : Finset (({i // i ∉ I} → ZMod r) × ({i // i ∉ I} → ZMod r)) :=
+    univ.filter fun p =>
+      #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
+        Disjoint (fourierSupport p.1) (fourierSupport p.2)
+  have hswap :
+      ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
+        ∑ β' : {i // i ∉ I} → ZMod r with
+            #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+          (c * ∑ z : I → ZMod r, a z α') * (c * ∑ w : I → ZMod r, a w β') =
+      c * ∑ z : I → ZMod r, c * ∑ w : I → ZMod r,
+        ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
+          ∑ β' : {i // i ∉ I} → ZMod r with
+              #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+            a z α' * a w β' := by
+    rw [sum_disjoint_pair_eq]
+    simp_rw [sum_disjoint_pair_eq]
+    have hpull :
+        c * ∑ z : I → ZMod r, c * ∑ w : I → ZMod r, ∑ p ∈ Qset, a z p.1 * a w p.2 =
+        ∑ p ∈ Qset, c * ∑ z : I → ZMod r, c * ∑ w : I → ZMod r, a z p.1 * a w p.2 := by
+      have h1 (z : I → ZMod r) :
+          c * ∑ w : I → ZMod r, ∑ p ∈ Qset, a z p.1 * a w p.2 =
+          ∑ p ∈ Qset, c * ∑ w : I → ZMod r, a z p.1 * a w p.2 := by
+        rw [Finset.sum_comm, Finset.mul_sum]
+      simp_rw [h1]
+      rw [Finset.sum_comm, Finset.mul_sum]
+    rw [hpull]
+    refine sum_congr rfl fun p _ => ?_
+    rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_mul]
+    conv_rhs => rw [Finset.mul_sum]
+    refine sum_congr rfl fun z _ => ?_
+    conv_lhs => rw [Finset.mul_sum]
+    conv_rhs => rw [Finset.mul_sum, Finset.mul_sum]
+    exact sum_congr rfl fun w _ => by ring
+  change ∑ α' with #(fourierSupport α') = t,
+    ∑ β' with #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+      (c * ∑ z : I → ZMod r, a z α') * (c * ∑ w : I → ZMod r, a w β') ≤ _
+  rw [hswap]
+  calc c * ∑ z : I → ZMod r, c * ∑ w : I → ZMod r,
+        ∑ α' with #(fourierSupport α') = t,
+          ∑ β' with #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
+            a z α' * a w β'
+      ≤ c * ∑ _z : I → ZMod r, c * ∑ _w : I → ZMod r, ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
+        refine mul_le_mul_of_nonneg_left (sum_le_sum fun z _ =>
+          mul_le_mul_of_nonneg_left (sum_le_sum fun w _ => ?_) (by positivity)) (by positivity)
+        exact sum_disjoint_norm_mul_le r
+          (fun x' => F (spliceFinset I z x')) (fun x' => F (spliceFinset I w x')) t
+          (fun y => hderiv z w y)
+    _ = ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
+        simp only [c, sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcardI_pos.ne']
+
+private theorem sliceNormPairSum_le_deriv_sq (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ)
+    {B : ℝ} (hB : 0 ≤ B) (k : ℕ) (I : Finset ι)
+    (hderiv : ∀ (z w : I → ZMod r) (y : {i // i ∉ I} → ZMod r),
+      levelOneNorm r (fun x' => F (spliceFinset I z (x' + y)) * star (F (spliceFinset I w x')))
+        (2 * (k - #I)) ≤ B ^ (2 * (k - #I))) :
+    sliceNormPairSum r F k I ≤ (((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)) ^ 2 := by
+  let nzI : Finset (I → ZMod r) := univ.filter fun αI => ∀ i : I, αI i ≠ 0
+  have hcard_nzI : (#nzI : ℝ) = ((r : ℝ) - 1) ^ #I := by
+    have hnz : nzI = Fintype.piFinset fun _ : I => (univ.erase (0 : ZMod r)) := by
+      ext αI
+      simp [nzI, Fintype.mem_piFinset]
+    rw [hnz, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_coe,
+      card_erase_of_mem (mem_univ (0 : ZMod r)), card_univ, ZMod.card,
+      Nat.cast_pow, Nat.cast_sub (NeZero.pos r), Nat.cast_one]
+  let t := k - #I
+  have hinner := splice_avg_disjoint_sum_le r F I t hderiv
+  calc sliceNormPairSum r F k I
+      ≤ ∑ _αI ∈ nzI, ∑ _βI ∈ nzI, ((2 * t).choose t : ℝ) * B ^ (2 * t) :=
+        (sliceNormPairSum_le_splice_avg r F k I).trans
+          (sum_le_sum fun _ _ => sum_le_sum fun _ _ => hinner)
+    _ = (#nzI : ℝ) ^ 2 * (((2 * t).choose t : ℝ) * B ^ (2 * t)) := by
+        simp only [sum_const, nsmul_eq_mul, sq]
+        ring
+    _ ≤ (((r : ℝ) - 1) ^ #I) ^ 2 * ((4 : ℝ) ^ t * B ^ (2 * t)) := by
+        rw [hcard_nzI]
+        exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
+          (choose_two_mul_le_four_pow t) (by positivity)) (by positivity)
+    _ = (((r : ℝ) - 1) ^ #I * (2 * B) ^ t) ^ 2 := by
+        have h4 : (4 : ℝ) ^ t * B ^ (2 * t) = ((2 * B) ^ t) ^ 2 := by
+          rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, mul_comm 2 t]
+          have h2 : ((2 : ℝ) ^ (t * 2)) = (4 : ℝ) ^ t := by
+            rw [mul_comm, pow_mul]
+            norm_num
+          rw [h2]
+        rw [h4, ← mul_pow]
+
+private theorem levelOneNorm_sq_eq_sum_sliceNormPairSum (r : ℕ) [NeZero r]
+    (F : (ι → ZMod r) → ℂ) (k : ℕ) :
+    levelOneNorm r F k ^ 2 =
+      ∑ j ∈ range (k + 1), ∑ I : Finset ι with #I = j, sliceNormPairSum r F k I := by
+  rw [sq, levelOneNorm, Finset.sum_mul_sum]
+  have hpart :
+      ∑ α : ι → ZMod r with #(fourierSupport α) = k,
+        ∑ β : ι → ZMod r with #(fourierSupport β) = k,
+          ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖ =
+      ∑ I : Finset ι with #I ≤ k, sliceNormPairSum r F k I := by
+    symm
+    simp only [sliceNormPairSum]
+    rw [Finset.sum_comm]
+    refine sum_congr rfl fun α hα => ?_
+    have hα_card : #(fourierSupport α) = k := (mem_filter.1 hα).2
+    have hmaps : ∀ β ∈ univ.filter (fun β : ι → ZMod r => #(fourierSupport β) = k),
+        fourierSupport α ∩ fourierSupport β ∈ univ.filter (fun I : Finset ι => #I ≤ k) := by
+      intro β _
+      rw [mem_filter]
+      exact ⟨mem_univ _, (card_le_card inter_subset_left).trans_eq hα_card⟩
+    rw [← Finset.sum_fiberwise_of_maps_to hmaps]
+    refine sum_congr rfl fun I _ => sum_congr (by ext β; simp) fun _ _ => rfl
+  rw [hpart]
+  have hmaps_j : ∀ I ∈ univ.filter (fun I : Finset ι => #I ≤ k), #I ∈ range (k + 1) :=
+    fun I hI => mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hI).2)
+  rw [← Finset.sum_fiberwise_of_maps_to hmaps_j]
+  refine sum_congr rfl fun j hj => ?_
+  have hjk : j ≤ k := Nat.le_of_lt_succ (mem_range.1 hj)
+  refine sum_congr (by
+    ext I
+    simp only [mem_filter, mem_univ, true_and]
+    exact ⟨fun h => h.2, fun h => ⟨h ▸ hjk, h⟩⟩) fun _ _ => rfl
+
+private theorem sum_sliceNormMarginal_eq (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ) (k j : ℕ) :
+    ∑ I : Finset ι with #I = j, sliceNormMarginal r F k I =
+      (k.choose j : ℝ) * levelOneNorm r F k := by
+  simp only [sliceNormMarginal]
+  have hlhs :
+      ∑ I : Finset ι with #I = j,
+        ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
+          ‖zmodFourierCoeff r F α‖ =
+      ∑ I : Finset ι, ∑ α : ι → ZMod r,
+        if #I = j ∧ #(fourierSupport α) = k ∧ I ⊆ fourierSupport α
+        then ‖zmodFourierCoeff r F α‖ else 0 := by
+    simp_rw [Finset.sum_filter]
+    refine sum_congr rfl fun I _ => ?_
+    by_cases hI : #I = j <;> simp [hI]
+  have hrhs :
+      ∑ α : ι → ZMod r with #(fourierSupport α) = k,
+        ∑ I : Finset ι with #I = j ∧ I ⊆ fourierSupport α,
+          ‖zmodFourierCoeff r F α‖ =
+      ∑ α : ι → ZMod r, ∑ I : Finset ι,
+        if #I = j ∧ #(fourierSupport α) = k ∧ I ⊆ fourierSupport α
+        then ‖zmodFourierCoeff r F α‖ else 0 := by
+    simp_rw [Finset.sum_filter]
+    refine sum_congr rfl fun α _ => ?_
+    by_cases hα : #(fourierSupport α) = k <;> simp [hα]
+  rw [hlhs, Finset.sum_comm, ← hrhs, levelOneNorm, Finset.mul_sum]
+  refine sum_congr rfl fun α hα => ?_
+  have hset : (univ.filter fun I : Finset ι => #I = j ∧ I ⊆ fourierSupport α) =
+      (fourierSupport α).powersetCard j := by
+    ext I
+    simp [mem_powersetCard, and_comm]
+  rw [hset, sum_const, card_powersetCard, (mem_filter.1 hα).2, nsmul_eq_mul]
+
 /-- **One-step derivative-graded Fourier growth bound**: if every restricted multiplicative
 derivative `(x' ↦ F(splice I z (x' + y)) · conj(F(splice I w x')))` on `{i // i ∉ I}` has
 level-`2t` `L_1` norm at most `B ^ (2t)` (for `B ≥ 0`), then `F` satisfies
@@ -1402,491 +1775,42 @@ theorem levelOneNorm_step_le (r : ℕ) [NeZero r] (F : (ι → ZMod r) → ℂ) 
     (k : ℕ) :
     levelOneNorm r F k ≤ ((r - 1 : ℝ) + 2 * B) ^ k := by
   have hr1 : (0 : ℝ) ≤ (r : ℝ) - 1 := by
-    have : 1 ≤ r := NeZero.pos r
-    have : (1 : ℝ) ≤ r := by exact_mod_cast this
-    linarith
+    have hr_pos : 1 ≤ r := NeZero.pos r
+    cast_linarith [hr_pos]
   set L : ℝ := levelOneNorm r F k
   have hL_nonneg : 0 ≤ L := levelOneNorm_nonneg r F k
-  -- Decompose `L^2` by `I = fourierSupport α ∩ fourierSupport β`.
-  let S (I : Finset ι) : ℝ :=
-    ∑ α : ι → ZMod r with #(fourierSupport α) = k,
-      ∑ β : ι → ZMod r with
-          #(fourierSupport β) = k ∧ fourierSupport α ∩ fourierSupport β = I,
-        ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖
-  let T (I : Finset ι) : ℝ :=
-    ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
-      ‖zmodFourierCoeff r F α‖
-  have hS_nonneg (I : Finset ι) : 0 ≤ S I :=
-    sum_nonneg fun _ _ => sum_nonneg fun _ _ => mul_nonneg (norm_nonneg _) (norm_nonneg _)
-  have hT_nonneg (I : Finset ι) : 0 ≤ T I := sum_nonneg fun _ _ => norm_nonneg _
-  -- Bound 1: `S I ≤ (T I)^2`.
-  have hbound1 (I : Finset ι) : S I ≤ T I ^ 2 := by
-    rw [sq, Finset.sum_mul_sum]
-    have hrewrite : S I =
-        ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
-          ∑ β : ι → ZMod r with
-              #(fourierSupport β) = k ∧ fourierSupport α ∩ fourierSupport β = I,
-            ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖ := by
-      simp only [S]
-      rw [Finset.sum_filter, Finset.sum_filter]
-      refine sum_congr rfl fun α _ => ?_
-      by_cases hα : #(fourierSupport α) = k
-      · by_cases hI : I ⊆ fourierSupport α
-        · simp [hα, hI]
-        · simp only [hα, hI, and_false, ↓reduceIte]
-          refine sum_eq_zero fun β hβ => ?_
-          exfalso
-          have hinter := (mem_filter.1 hβ).2.2
-          exact hI (hinter ▸ inter_subset_left)
-      · simp [hα]
-    rw [hrewrite]
-    refine sum_le_sum fun α _ => ?_
-    refine sum_le_sum_of_subset_of_nonneg (fun β hβ => ?_)
-      (fun _ _ _ => mul_nonneg (norm_nonneg _) (norm_nonneg _))
-    rw [mem_filter] at hβ ⊢
-    exact ⟨mem_univ _, hβ.2.1, hβ.2.2 ▸ inter_subset_right⟩
-  -- Bound 2: for `#I ≤ k`, `S I ≤ ((r - 1)^#I * (2 * B)^(k - #I))^2`.
-  have hbound2 (I : Finset ι) (hIk : #I ≤ k) :
-      S I ≤ (((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)) ^ 2 := by
-    let e_freq : (I → ZMod r) × ({i // i ∉ I} → ZMod r) ≃ (ι → ZMod r) :=
-      { toFun p := spliceFinset I p.1 p.2
-        invFun α := (fun i => α i.val, fun j => α j.val)
-        left_inv p := by
-          ext i
-          · simp [spliceFinset, i.property]
-          · simp [spliceFinset, i.property]
-        right_inv α := by
-          funext i
-          dsimp only [spliceFinset]
-          split_ifs <;> rfl }
-    have hsupp_out (α : ι → ZMod r) (hIsub : I ⊆ fourierSupport α) :
-        #(fourierSupport (fun j : {i // i ∉ I} => α j.val)) = #(fourierSupport α) - #I := by
-      have hcard_diff : #(fourierSupport α \ I) = #(fourierSupport α) - #I :=
-        card_sdiff_of_subset hIsub
-      rw [← hcard_diff]
-      refine Finset.card_bij (fun j _ => j.val) ?_ ?_ ?_
-      · intro j hj
-        rw [mem_sdiff, mem_fourierSupport]
-        exact ⟨(mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).1 hj, j.property⟩
-      · intro j₁ _ j₂ _ hEq; exact Subtype.ext hEq
-      · intro i hi
-        rw [mem_sdiff, mem_fourierSupport] at hi
-        exact ⟨⟨i, hi.2⟩,
-          (mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).2 hi.1, rfl⟩
-    have hdisj_out {α β : ι → ZMod r} (hinter : fourierSupport α ∩ fourierSupport β = I) :
-        Disjoint (fourierSupport (fun j : {i // i ∉ I} => α j.val))
-          (fourierSupport (fun j : {i // i ∉ I} => β j.val)) := by
-      rw [Finset.disjoint_left]
-      intro j hjα hjβ
-      have hαj : α j.val ≠ 0 :=
-        (mem_fourierSupport (α := fun j : {i // i ∉ I} => α j.val)).1 hjα
-      have hβj : β j.val ≠ 0 :=
-        (mem_fourierSupport (α := fun j : {i // i ∉ I} => β j.val)).1 hjβ
-      have hmem : j.val ∈ fourierSupport α ∩ fourierSupport β :=
-        mem_inter.2 ⟨mem_fourierSupport.2 hαj, mem_fourierSupport.2 hβj⟩
-      rw [hinter] at hmem
-      exact j.property hmem
-    have havg_norm (α : ι → ZMod r) :
-        ‖zmodFourierCoeff r F α‖ ≤
-          (Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-            ∑ z : I → ZMod r,
-              ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) (fun j => α j.val)‖ := by
-      rw [zmodFourierCoeff_eq_avg_splice r F I α, norm_mul, norm_inv, Complex.norm_natCast]
-      refine mul_le_mul_of_nonneg_left ((norm_sum_le _ _).trans_eq ?_) (by positivity)
-      refine sum_congr rfl fun z _ => by rw [norm_mul, norm_star, norm_zmodChi, mul_one]
-    let nzI : Finset (I → ZMod r) := univ.filter fun αI => ∀ i : I, αI i ≠ 0
-    have hcard_nzI : (#nzI : ℝ) = ((r : ℝ) - 1) ^ #I := by
-      have hnz : nzI = Fintype.piFinset fun _ : I => (univ.erase (0 : ZMod r)) := by
-        ext αI
-        simp [nzI, Fintype.mem_piFinset]
-      rw [hnz, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_coe,
-        card_erase_of_mem (mem_univ (0 : ZMod r)), card_univ, ZMod.card]
-      have hr1_nat : 1 ≤ r := NeZero.pos r
-      rw [Nat.cast_pow, Nat.cast_sub hr1_nat, Nat.cast_one]
-    let t := k - #I
-    -- Rewrite `S I` via `e_freq` and bound each term by `havg_norm`.
-    have hSI_le : S I ≤
-        ∑ αI ∈ nzI, ∑ βI ∈ nzI,
-          ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-            ∑ β' : {i // i ∉ I} → ZMod r with
-                #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) := by
-      -- Map `(α, β)` via `e_freq.symm`.
-      have hsum_α : S I =
-          ∑ p : (I → ZMod r) × ({i // i ∉ I} → ZMod r),
-            ∑ q : (I → ZMod r) × ({i // i ∉ I} → ZMod r),
-              if #(fourierSupport (e_freq p)) = k ∧ #(fourierSupport (e_freq q)) = k ∧
-                  fourierSupport (e_freq p) ∩ fourierSupport (e_freq q) = I
-              then ‖zmodFourierCoeff r F (e_freq p)‖ * ‖zmodFourierCoeff r F (e_freq q)‖
-              else 0 := by
-        simp only [S, Finset.sum_filter]
-        rw [← Fintype.sum_equiv e_freq _ _ (fun _ => rfl)]
-        refine sum_congr rfl fun p _ => ?_
-        rw [← Fintype.sum_equiv e_freq _ _ (fun _ => rfl)]
-        by_cases hp : #(fourierSupport (e_freq p)) = k
-        · simp [hp]
-        · simp [hp]
-      rw [hsum_α, Fintype.sum_prod_type]
-      simp_rw [Fintype.sum_prod_type]
-      have hrhs_filt :
-          ∑ αI ∈ nzI, ∑ βI ∈ nzI,
-            ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-              ∑ β' : {i // i ∉ I} → ZMod r with
-                  #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                  ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-                ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                  ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) =
-          ∑ αI : I → ZMod r, ∑ βI : I → ZMod r,
-            if (∀ i : I, αI i ≠ 0) ∧ (∀ i : I, βI i ≠ 0) then
-              ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-                ∑ β' : {i // i ∉ I} → ZMod r with
-                    #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖)
-            else 0 := by
-        simp_rw [nzI, Finset.sum_filter]
-        refine sum_congr rfl fun αI _ => ?_
-        by_cases hαI : ∀ i : I, αI i ≠ 0
-        · simp [hαI]
-        · simp only [hαI, ↓reduceIte, false_and, sum_const_zero]
-      rw [hrhs_filt]
-      refine sum_le_sum fun αI _ => ?_
-      rw [Finset.sum_comm]
-      refine sum_le_sum fun βI _ => ?_
-      by_cases hαI : ∀ i : I, αI i ≠ 0
-      · by_cases hβI : ∀ i : I, βI i ≠ 0
-        · rw [ite_eq_left ⟨hαI, hβI⟩]
-          have hrhs_in :
-              ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-                ∑ β' : {i // i ∉ I} → ZMod r with
-                    #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) =
-              ∑ α' : {i // i ∉ I} → ZMod r, ∑ β' : {i // i ∉ I} → ZMod r,
-                if #(fourierSupport α') = t ∧ #(fourierSupport β') = t ∧
-                    Disjoint (fourierSupport α') (fourierSupport β') then
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-                  ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                    ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖)
-                else 0 := by
-            simp_rw [Finset.sum_filter]
-            refine sum_congr rfl fun α' _ => ?_
-            by_cases hα' : #(fourierSupport α') = t
-            · simp [hα']
-            · simp only [hα', ↓reduceIte, false_and, sum_const_zero]
-          rw [hrhs_in]
-          refine sum_le_sum fun α' _ => sum_le_sum fun β' _ => ?_
-          split_ifs with hcond hcond'
-          · obtain ⟨_, _, _⟩ := hcond
-            have h1 := havg_norm (e_freq (αI, α'))
-            have h2 := havg_norm (e_freq (βI, β'))
-            have hα'_eq : (fun j : {i // i ∉ I} => e_freq (αI, α') j.val) = α' := by
-              funext j; simp [e_freq, spliceFinset, j.property]
-            have hβ'_eq : (fun j : {i // i ∉ I} => e_freq (βI, β') j.val) = β' := by
-              funext j; simp [e_freq, spliceFinset, j.property]
-            rw [hα'_eq] at h1
-            rw [hβ'_eq] at h2
-            exact mul_le_mul h1 h2 (norm_nonneg _) (by positivity)
-          · exfalso
-            obtain ⟨h1, h2, hinter⟩ := hcond
-            have hα'_eq : (fun j : {i // i ∉ I} => e_freq (αI, α') j.val) = α' := by
-              funext j; simp [e_freq, spliceFinset, j.property]
-            have hβ'_eq : (fun j : {i // i ∉ I} => e_freq (βI, β') j.val) = β' := by
-              funext j; simp [e_freq, spliceFinset, j.property]
-            have hc1 : #(fourierSupport α') = t := by
-              rw [← hα'_eq, hsupp_out _ ((le_of_eq hinter.symm).trans inter_subset_left), h1]
-            have hc2 : #(fourierSupport β') = t := by
-              rw [← hβ'_eq, hsupp_out _ ((le_of_eq hinter.symm).trans inter_subset_right), h2]
-            have hd : Disjoint (fourierSupport α') (fourierSupport β') := by
-              rw [← hα'_eq, ← hβ'_eq]
-              exact hdisj_out hinter
-            exact hcond' ⟨hc1, hc2, hd⟩
-          · positivity
-          · exact le_rfl
-        · simp only [hβI, and_false, ↓reduceIte]
-          refine sum_nonpos fun α' _ => sum_nonpos fun β' _ => ?_
-          split_ifs with hcond
-          · exfalso
-            obtain ⟨i, hi⟩ := not_forall.1 hβI
-            push Not at hi
-            have hsub : I ⊆ fourierSupport (e_freq (βI, β')) :=
-              (le_of_eq hcond.2.2.symm).trans inter_subset_right
-            have hmem : i.val ∈ fourierSupport (e_freq (βI, β')) := hsub i.property
-            rw [mem_fourierSupport] at hmem
-            simp [e_freq, spliceFinset, i.property, hi] at hmem
-          · exact le_rfl
-      · simp only [hαI, false_and, ↓reduceIte]
-        refine sum_nonpos fun α' _ => sum_nonpos fun β' _ => ?_
-        split_ifs with hcond
-        · exfalso
-          obtain ⟨i, hi⟩ := not_forall.1 hαI
-          push Not at hi
-          have hsub : I ⊆ fourierSupport (e_freq (αI, α')) :=
-            (le_of_eq hcond.2.2.symm).trans inter_subset_left
-          have hmem : i.val ∈ fourierSupport (e_freq (αI, α')) := hsub i.property
-          rw [mem_fourierSupport] at hmem
-          simp [e_freq, spliceFinset, i.property, hi] at hmem
-        · exact le_rfl
-    have hcardI_pos : (0 : ℝ) < Fintype.card (I → ZMod r) := by exact_mod_cast Fintype.card_pos
-    -- Pull the `z, w` averages outside and apply `sum_disjoint_norm_mul_le`.
-    have hinner_le :
-        ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-          ∑ β' : {i // i ∉ I} → ZMod r with
-              #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-            ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-              ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-            ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-              ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) ≤
-        ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
-      have hswap :
-          ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-            ∑ β' : {i // i ∉ I} → ZMod r with
-                #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖) *
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ w : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖) =
-          (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-            (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-              ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-                ∑ β' : {i // i ∉ I} → ZMod r with
-                    #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖ *
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖ := by
-        let Qset : Finset (({i // i ∉ I} → ZMod r) × ({i // i ∉ I} → ZMod r)) :=
-          univ.filter fun p =>
-            #(fourierSupport p.1) = t ∧ #(fourierSupport p.2) = t ∧
-              Disjoint (fourierSupport p.1) (fourierSupport p.2)
-        have hpair (h : ({i // i ∉ I} → ZMod r) → ({i // i ∉ I} → ZMod r) → ℝ) :
-            ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-              ∑ β' : {i // i ∉ I} → ZMod r with
-                  #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                h α' β' =
-            ∑ p ∈ Qset, h p.1 p.2 := by
-          have h1 :
-              ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-                ∑ β' : {i // i ∉ I} → ZMod r with
-                    #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                  h α' β' =
-              ∑ α' : {i // i ∉ I} → ZMod r, ∑ β' : {i // i ∉ I} → ZMod r,
-                if #(fourierSupport α') = t ∧ #(fourierSupport β') = t ∧
-                    Disjoint (fourierSupport α') (fourierSupport β')
-                then h α' β' else 0 := by
-            simp_rw [Finset.sum_filter]
-            refine sum_congr rfl fun α' _ => ?_
-            by_cases hα' : #(fourierSupport α') = t <;> simp [hα']
-          rw [h1, ← Fintype.sum_prod_type', Finset.sum_filter]
-        rw [hpair]
-        simp_rw [hpair]
-        have hrhs :
-            (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-              (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                ∑ p ∈ Qset,
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ =
-            ∑ p ∈ Qset,
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖) *
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ w : I → ZMod r,
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖) := by
-          have hinner_w (z : I → ZMod r) :
-              ∑ w : I → ZMod r, ∑ p ∈ Qset,
-                ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ =
-              ∑ p ∈ Qset, ∑ w : I → ZMod r,
-                ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ :=
-            Finset.sum_comm
-          have hmul_eq (p : ({i // i ∉ I} → ZMod r) × ({i // i ∉ I} → ZMod r)) :
-              (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-                (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ =
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ z : I → ZMod r, ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖) *
-              ((Fintype.card (I → ZMod r) : ℝ)⁻¹ *
-                ∑ w : I → ZMod r,
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖) := by
-            rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_mul]
-            refine sum_congr rfl fun z _ => ?_
-            rw [Finset.mul_sum, Finset.mul_sum]
-            conv_rhs => rw [Finset.mul_sum, Finset.mul_sum]
-            refine sum_congr rfl fun w _ => by ring
-          have hpull :
-              (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-                (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                  ∑ p ∈ Qset,
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                      ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ =
-              ∑ p ∈ Qset,
-                (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-                  (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                      ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ := by
-            have h1 (z : I → ZMod r) :
-                (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                  ∑ p ∈ Qset,
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                      ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ =
-                ∑ p ∈ Qset, (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) p.1‖ *
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) p.2‖ := by
-              rw [hinner_w z, Finset.mul_sum]
-            simp_rw [h1]
-            rw [Finset.sum_comm, Finset.mul_sum]
-          exact hpull.trans (sum_congr rfl fun p _ => hmul_eq p)
-        exact hrhs.symm
-      rw [hswap]
-      calc (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-            (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-              ∑ α' : {i // i ∉ I} → ZMod r with #(fourierSupport α') = t,
-                ∑ β' : {i // i ∉ I} → ZMod r with
-                    #(fourierSupport β') = t ∧ Disjoint (fourierSupport α') (fourierSupport β'),
-                  ‖zmodFourierCoeff r (fun x' => F (spliceFinset I z x')) α'‖ *
-                    ‖zmodFourierCoeff r (fun x' => F (spliceFinset I w x')) β'‖
-          ≤ (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ z : I → ZMod r,
-              (Fintype.card (I → ZMod r) : ℝ)⁻¹ * ∑ w : I → ZMod r,
-                ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
-            refine mul_le_mul_of_nonneg_left (sum_le_sum fun z _ =>
-              mul_le_mul_of_nonneg_left (sum_le_sum fun w _ => ?_) (by positivity))
-              (by positivity)
-            exact sum_disjoint_norm_mul_le r
-              (fun x' => F (spliceFinset I z x')) (fun x' => F (spliceFinset I w x')) t
-              (fun y => hderiv I z w y t)
-        _ = ((2 * t).choose t : ℝ) * B ^ (2 * t) := by
-            simp only [sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcardI_pos.ne']
-    calc S I
-        ≤ ∑ _αI ∈ nzI, ∑ _βI ∈ nzI, ((2 * t).choose t : ℝ) * B ^ (2 * t) :=
-          hSI_le.trans (sum_le_sum fun _ _ => sum_le_sum fun _ _ => hinner_le)
-      _ = (#nzI : ℝ) ^ 2 * (((2 * t).choose t : ℝ) * B ^ (2 * t)) := by
-          simp [sum_const, nsmul_eq_mul, sq]; ring
-      _ ≤ (((r : ℝ) - 1) ^ #I) ^ 2 * ((4 : ℝ) ^ t * B ^ (2 * t)) := by
-          rw [hcard_nzI]
-          refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right
-            (choose_two_mul_le_four_pow t) (by positivity)) (by positivity)
-      _ = (((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)) ^ 2 := by
-          change (((r : ℝ) - 1) ^ #I) ^ 2 * ((4 : ℝ) ^ t * B ^ (2 * t)) =
-            (((r : ℝ) - 1) ^ #I * (2 * B) ^ t) ^ 2
-          have h4 : (4 : ℝ) ^ t * B ^ (2 * t) = ((2 * B) ^ t) ^ 2 := by
-            rw [mul_pow, mul_pow, ← pow_mul, ← pow_mul, mul_comm 2 t]
-            have h2 : ((2 : ℝ) ^ (t * 2)) = (4 : ℝ) ^ t := by rw [mul_comm, pow_mul]; norm_num
-            rw [h2]
-          rw [h4, ← mul_pow]
-  -- Geometric mean of Bound 1 and Bound 2 for every `#I ≤ k`.
-  have hgeom (I : Finset ι) (hIk : #I ≤ k) :
-      S I ≤ T I * (((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)) := by
+  have hgeom (I : Finset ι) :
+      sliceNormPairSum r F k I ≤
+        sliceNormMarginal r F k I * (((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)) := by
     set U : ℝ := ((r : ℝ) - 1) ^ #I * (2 * B) ^ (k - #I)
     have hU : 0 ≤ U := by positivity
-    have hsq : S I ^ 2 ≤ (T I * U) ^ 2 := by
+    have hsq : sliceNormPairSum r F k I ^ 2 ≤ (sliceNormMarginal r F k I * U) ^ 2 := by
       rw [sq, mul_pow]
-      exact mul_le_mul (hbound1 I) (hbound2 I hIk) (hS_nonneg I) (sq_nonneg _)
-    have hTU : 0 ≤ T I * U := mul_nonneg (hT_nonneg I) hU
-    nlinarith [hS_nonneg I]
-  -- Partition `L^2` over `I = fourierSupport α ∩ fourierSupport β` with `#I ≤ k`.
-  have hLsq : L ^ 2 = ∑ j ∈ range (k + 1), ∑ I : Finset ι with #I = j, S I := by
-    dsimp only [L]
-    rw [sq, levelOneNorm, Finset.sum_mul_sum]
-    have hpart :
-        ∑ α : ι → ZMod r with #(fourierSupport α) = k,
-          ∑ β : ι → ZMod r with #(fourierSupport β) = k,
-            ‖zmodFourierCoeff r F α‖ * ‖zmodFourierCoeff r F β‖ =
-        ∑ I : Finset ι with #I ≤ k, S I := by
-      symm
-      simp only [S]
-      rw [Finset.sum_comm]
-      refine sum_congr rfl fun α hα => ?_
-      have hα_card : #(fourierSupport α) = k := (mem_filter.1 hα).2
-      have hmaps : ∀ β ∈ univ.filter (fun β : ι → ZMod r => #(fourierSupport β) = k),
-          fourierSupport α ∩ fourierSupport β ∈ univ.filter (fun I : Finset ι => #I ≤ k) := by
-        intro β _
-        rw [mem_filter]
-        exact ⟨mem_univ _, (card_le_card inter_subset_left).trans_eq hα_card⟩
-      rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-      refine sum_congr rfl fun I _ => ?_
-      refine sum_congr (by ext β; simp) fun _ _ => rfl
-    rw [hpart]
-    have hmaps_j : ∀ I ∈ univ.filter (fun I : Finset ι => #I ≤ k),
-        #I ∈ range (k + 1) := fun I hI => mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hI).2)
-    rw [← Finset.sum_fiberwise_of_maps_to hmaps_j]
-    refine sum_congr rfl fun j hj => ?_
-    have hjk : j ≤ k := Nat.le_of_lt_succ (mem_range.1 hj)
-    refine sum_congr
-      (by
-        ext I
-        simp only [mem_filter, mem_univ, true_and]
-        exact ⟨fun h => h.2, fun h => ⟨h ▸ hjk, h⟩⟩)
-      fun _ _ => rfl
-  -- Exact sum of `T I` over `#I = j`: `∑_{|I| = j} T I = C(k, j) * L`.
-  have hsumT (j : ℕ) : ∑ I : Finset ι with #I = j, T I = (k.choose j : ℝ) * L := by
-    simp only [T]
-    have hswap :
-        ∑ I : Finset ι with #I = j,
-          ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
-            ‖zmodFourierCoeff r F α‖ =
-        ∑ α : ι → ZMod r with #(fourierSupport α) = k,
-          ∑ I : Finset ι with #I = j ∧ I ⊆ fourierSupport α,
-            ‖zmodFourierCoeff r F α‖ := by
-      have hlhs :
-          ∑ I : Finset ι with #I = j,
-            ∑ α : ι → ZMod r with #(fourierSupport α) = k ∧ I ⊆ fourierSupport α,
-              ‖zmodFourierCoeff r F α‖ =
-          ∑ I : Finset ι, ∑ α : ι → ZMod r,
-            if #I = j ∧ #(fourierSupport α) = k ∧ I ⊆ fourierSupport α
-            then ‖zmodFourierCoeff r F α‖ else 0 := by
-        simp_rw [Finset.sum_filter]
-        refine sum_congr rfl fun I _ => ?_
-        by_cases hI : #I = j <;> simp [hI]
-      have hrhs :
-          ∑ α : ι → ZMod r with #(fourierSupport α) = k,
-            ∑ I : Finset ι with #I = j ∧ I ⊆ fourierSupport α,
-              ‖zmodFourierCoeff r F α‖ =
-          ∑ α : ι → ZMod r, ∑ I : Finset ι,
-            if #I = j ∧ #(fourierSupport α) = k ∧ I ⊆ fourierSupport α
-            then ‖zmodFourierCoeff r F α‖ else 0 := by
-        simp_rw [Finset.sum_filter]
-        refine sum_congr rfl fun α _ => ?_
-        by_cases hα : #(fourierSupport α) = k <;> simp [hα]
-      rw [hlhs, hrhs, Finset.sum_comm]
-    rw [hswap]
-    dsimp only [L]
-    rw [levelOneNorm, Finset.mul_sum]
-    refine sum_congr rfl fun α hα => ?_
-    have hα_card : #(fourierSupport α) = k := (mem_filter.1 hα).2
-    have hset : (univ.filter fun I : Finset ι => #I = j ∧ I ⊆ fourierSupport α) =
-        (fourierSupport α).powersetCard j := by
-      ext I; simp [mem_powersetCard, and_comm]
-    rw [hset, sum_const, card_powersetCard, hα_card, nsmul_eq_mul]
-  -- Combine via binomial expansion.
+      exact mul_le_mul (sliceNormPairSum_le_marginal_sq r F k I)
+        (sliceNormPairSum_le_deriv_sq r F hB k I fun z w y => hderiv I z w y (k - #I))
+        (sliceNormPairSum_nonneg r F k I) (sq_nonneg _)
+    have hTU : 0 ≤ sliceNormMarginal r F k I * U :=
+      mul_nonneg (sliceNormMarginal_nonneg r F k I) hU
+    nlinarith [sliceNormPairSum_nonneg r F k I]
   have hLsq_le : L ^ 2 ≤ L * ((r - 1 : ℝ) + 2 * B) ^ k := by
-    rw [hLsq]
-    calc ∑ j ∈ range (k + 1), ∑ I : Finset ι with #I = j, S I
+    rw [levelOneNorm_sq_eq_sum_sliceNormPairSum r F k]
+    calc ∑ j ∈ range (k + 1), ∑ I : Finset ι with #I = j, sliceNormPairSum r F k I
         ≤ ∑ j ∈ range (k + 1), ∑ I : Finset ι with #I = j,
-            T I * (((r : ℝ) - 1) ^ j * (2 * B) ^ (k - j)) := by
-          refine sum_le_sum fun j hj => sum_le_sum fun I hI => ?_
-          have hIj : #I = j := (mem_filter.1 hI).2
-          have hjk : j ≤ k := Nat.le_of_lt_succ (mem_range.1 hj)
-          simpa only [hIj] using hgeom I (hIj ▸ hjk)
+            sliceNormMarginal r F k I * (((r : ℝ) - 1) ^ j * (2 * B) ^ (k - j)) := by
+          refine sum_le_sum fun j _ => sum_le_sum fun I hI => ?_
+          simpa only [(mem_filter.1 hI).2] using hgeom I
       _ = ∑ j ∈ range (k + 1),
             ((k.choose j : ℝ) * L) * (((r : ℝ) - 1) ^ j * (2 * B) ^ (k - j)) := by
           refine sum_congr rfl fun j _ => ?_
-          rw [← Finset.sum_mul, hsumT j]
+          rw [← Finset.sum_mul, sum_sliceNormMarginal_eq]
       _ = L * ∑ j ∈ range (k + 1),
             ((r : ℝ) - 1) ^ j * (2 * B) ^ (k - j) * (k.choose j : ℝ) := by
           rw [Finset.mul_sum]
-          refine sum_congr rfl fun j _ => by ring
+          exact sum_congr rfl fun j _ => by ring
       _ = L * ((r - 1 : ℝ) + 2 * B) ^ k := by rw [← add_pow]
   rcases hL_nonneg.eq_or_lt with h0 | hpos
-  · rw [← h0]; positivity
+  · rw [← h0]
+    positivity
   · nlinarith
 
 /-! ### 5. Iterated modulus reduction and domain reduction for Fourier growth -/
@@ -1952,6 +1876,68 @@ theorem iterDeriv_sub_shift {G A : Type*} [AddCommGroup G] [AddCommGroup A] :
     rw [hswap_xy]
     abel
 
+private theorem iterDeriv_nested_splice_mul_star {m p n : ℕ} [NeZero m] [NeZero p]
+    {ι : Type*} [DecidableEq ι] (P : (ι → ZMod p) → ZMod m)
+    (I : Finset ι) (y : Fin n → ι → ZMod p) (z : ι → ZMod p) (w : I → ZMod p)
+    (J : Finset {i // i ∉ I}) (u₁ u₂ : J → ZMod p) (δ : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
+    ∃ (I' : Finset ι) (eComp : {j : {i // i ∉ I} // j ∉ J} ≃ {i : ι // i ∉ I'})
+      (w' : I' → ZMod p) (Δy : ι → ZMod p),
+      ∀ x'',
+        ZMod.stdAddChar (iterDeriv y P (spliceFinset I w (spliceFinset J u₁ (x'' + δ)) + z)) *
+          star (ZMod.stdAddChar (iterDeriv y P (spliceFinset I w (spliceFinset J u₂ x'') + z))) =
+        ZMod.stdAddChar
+          (iterDeriv (Fin.cons Δy y) P (spliceFinset I' w' (x'' ∘ eComp.symm) + z)) := by
+  let I' : Finset ι := I ∪ J.map (Function.Embedding.subtype _)
+  let eComp : {j : {i // i ∉ I} // j ∉ J} ≃ {i : ι // i ∉ I'} :=
+    { toFun a := ⟨a.val.val, by
+        simp only [I', mem_union, mem_map, Function.Embedding.subtype_apply, not_or, not_exists,
+          not_and]
+        exact ⟨a.val.property, fun b hb hEq => a.property (Subtype.ext hEq ▸ hb)⟩⟩
+      invFun b := ⟨⟨b.val, fun hI => b.property (mem_union_left _ hI)⟩, fun hJ =>
+        b.property (mem_union_right _ (mem_map.2 ⟨⟨b.val, _⟩, hJ, rfl⟩))⟩
+      left_inv a := by ext; rfl
+      right_inv b := by ext; rfl }
+  let w' : I' → ZMod p := fun i =>
+    if hI : i.val ∈ I then w ⟨i.val, hI⟩
+    else u₂ ⟨⟨i.val, hI⟩, by
+      have hi := i.property
+      simp only [I', mem_union, hI, false_or, mem_map, Function.Embedding.subtype_apply] at hi
+      rcases hi with ⟨b, hb, hEq⟩
+      exact (Subtype.ext hEq : b = ⟨i.val, hI⟩) ▸ hb⟩
+  let Δy : ι → ZMod p := fun i =>
+    if hI : i ∈ I then 0
+    else if hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J then u₁ ⟨⟨i, hI⟩, hJ⟩ - u₂ ⟨⟨i, hI⟩, hJ⟩
+    else δ ⟨⟨i, hI⟩, hJ⟩
+  have hsplice2 (x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
+      spliceFinset I w (spliceFinset J u₂ x'') = spliceFinset I' w' (x'' ∘ eComp.symm) := by
+    funext i
+    dsimp only [spliceFinset, w', eComp, Function.comp_apply]
+    by_cases hI : i ∈ I
+    · simp [hI, show i ∈ I' from mem_union_left _ hI]
+    · by_cases hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J
+      · simp [hI, hJ, show i ∈ I' from mem_union_right _ (mem_map.2 ⟨⟨i, hI⟩, hJ, rfl⟩)]
+      · have hI' : i ∉ I' := by
+          simp only [I', mem_union, hI, false_or, mem_map, Function.Embedding.subtype_apply,
+            not_exists, not_and]
+          exact fun b hb hEq => hJ ((Subtype.ext hEq : b = ⟨i, hI⟩) ▸ hb)
+        simp [hI, hJ, hI']
+  have hsplice1 (x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
+      spliceFinset I w (spliceFinset J u₁ (x'' + δ)) =
+        spliceFinset I' w' (x'' ∘ eComp.symm) + Δy := by
+    funext i
+    rw [Pi.add_apply, ← hsplice2 x'']
+    dsimp only [spliceFinset, Δy]
+    by_cases hI : i ∈ I
+    · simp [hI]
+    · by_cases hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J
+      · simp [hI, hJ]
+      · simp [hI, hJ, Pi.add_apply]
+  refine ⟨I', eComp, w', Δy, fun x'' => ?_⟩
+  rw [Complex.star_def, ← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul, ← sub_eq_add_neg,
+    hsplice1, hsplice2]
+  congr 1
+  rw [add_right_comm, iterDeriv_sub_shift]
+
 /-- **Modulus reduction for Fourier growth** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
 for `m = p * m'` (`2 ≤ m`, `p = m.minFac`, `1 ≤ m'`), if every
@@ -1969,7 +1955,6 @@ theorem levelOneNorm_modulus_reduction {m p m' : ℕ} [NeZero m] [NeZero p] [NeZ
     levelOneNorm p (fun x => ZMod.stdAddChar (P x)) k ≤ (2 ^ d * (p : ℝ) * B₀) ^ k := by
   have hp_prime : p.Prime := hp ▸ Nat.minFac_prime (by omega)
   have hp2 : (2 : ℝ) ≤ p := by exact_mod_cast hp_prime.two_le
-  -- Inductive bound `C t = 2 ^ t * B₀ + (2 ^ t - 1) * (p - 1)` above `d`-th derivatives.
   let C (t : ℕ) : ℝ := 2 ^ t * B₀ + (2 ^ t - 1) * ((p : ℝ) - 1)
   have hC_nonneg (t : ℕ) : 0 ≤ C t := by
     have h1 : (1 : ℝ) ≤ 2 ^ t := one_le_pow₀ (by norm_num)
@@ -1989,13 +1974,11 @@ theorem levelOneNorm_modulus_reduction {m p m' : ℕ} [NeZero m] [NeZero p] [NeZ
       intro _ I y z w k
       have hC0 : C 0 = B₀ := by simp [C]
       rw [hC0]
-      obtain ⟨c, R, hR, hReq⟩ :=
-        iterDeriv_eq_const_add_mul_modLowDegree hm hp hmp hP y z
+      obtain ⟨c, R, hR, hReq⟩ := iterDeriv_eq_const_add_mul_modLowDegree hm hp hmp hP y z
       have hfun : (fun x' : {i // i ∉ I} → ZMod p =>
           ZMod.stdAddChar (iterDeriv y P (spliceFinset I w x' + z))) =
-          fun x' => ZMod.stdAddChar c * ZMod.stdAddChar (R (spliceFinset I w x')) := by
-        funext x'
-        rw [hReq, AddChar.map_add_eq_mul, stdAddChar_mul_liftMod hmp]
+          fun x' => ZMod.stdAddChar c * ZMod.stdAddChar (R (spliceFinset I w x')) :=
+        funext fun x' => by rw [hReq, AddChar.map_add_eq_mul, stdAddChar_mul_liftMod hmp]
       rw [hfun, levelOneNorm_const_mul, AddChar.norm_apply, one_mul]
       exact hbase {i // i ∉ I} (fun x' => R (spliceFinset I w x'))
         (spliceFinset_mem_modLowDegree I w hR) k
@@ -2003,86 +1986,25 @@ theorem levelOneNorm_modulus_reduction {m p m' : ℕ} [NeZero m] [NeZero p] [NeZ
       intro ht I y z w k
       rw [← hC_succ t]
       refine levelOneNorm_step_le p _ (hC_nonneg t) (fun J u₁ u₂ δ s => ?_) k
-      -- Collapse the nested restriction `I` then `J` into a single restriction on `I' = I ∪ J`.
-      let I' : Finset ι := I ∪ J.map (Function.Embedding.subtype _)
-      let eComp : {j : {i // i ∉ I} // j ∉ J} ≃ {i : ι // i ∉ I'} :=
-        { toFun a := ⟨a.val.val, by
-            simp only [I', mem_union, mem_map, Function.Embedding.subtype_apply, not_or, not_exists,
-              not_and]
-            refine ⟨a.val.property, fun b hb hEq => a.property (Subtype.ext hEq ▸ hb)⟩⟩
-          invFun b := ⟨⟨b.val, fun hI => b.property (mem_union_left _ hI)⟩, fun hJ =>
-            b.property (mem_union_right _ (mem_map.2 ⟨⟨b.val, _⟩, hJ, rfl⟩))⟩
-          left_inv a := by ext; rfl
-          right_inv b := by ext; rfl }
-      let w' : I' → ZMod p := fun i =>
-        if hI : i.val ∈ I then w ⟨i.val, hI⟩
-        else u₂ ⟨⟨i.val, hI⟩, by
-          have hi := i.property
-          simp only [I', mem_union, hI, false_or, mem_map, Function.Embedding.subtype_apply] at hi
-          rcases hi with ⟨b, hb, hEq⟩
-          have hb' : b = ⟨i.val, hI⟩ := Subtype.ext hEq
-          exact hb' ▸ hb⟩
-      let Δy : ι → ZMod p := fun i =>
-        if hI : i ∈ I then 0
-        else if hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J then u₁ ⟨⟨i, hI⟩, hJ⟩ - u₂ ⟨⟨i, hI⟩, hJ⟩
-        else δ ⟨⟨i, hI⟩, hJ⟩
-      have hsplice2 (x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
-          spliceFinset I w (spliceFinset J u₂ x'') = spliceFinset I' w' (x'' ∘ eComp.symm) := by
-        funext i
-        dsimp only [spliceFinset, w', eComp, Function.comp_apply]
-        by_cases hI : i ∈ I
-        · have hI' : i ∈ I' := mem_union_left _ hI
-          simp [hI, hI']
-        · by_cases hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J
-          · have hI' : i ∈ I' := mem_union_right _ (mem_map.2 ⟨⟨i, hI⟩, hJ, rfl⟩)
-            simp [hI, hJ, hI']
-          · have hI' : i ∉ I' := by
-              simp only [I', mem_union, hI, false_or, mem_map, Function.Embedding.subtype_apply,
-                not_exists, not_and]
-              intro b hb hEq
-              have hb' : b = ⟨i, hI⟩ := Subtype.ext hEq
-              exact hJ (hb' ▸ hb)
-            simp [hI, hJ, hI']
-      have hsplice1 (x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
-          spliceFinset I w (spliceFinset J u₁ (x'' + δ)) =
-            spliceFinset I' w' (x'' ∘ eComp.symm) + Δy := by
-        funext i
-        rw [Pi.add_apply, ← hsplice2 x'']
-        dsimp only [spliceFinset, Δy]
-        by_cases hI : i ∈ I
-        · simp [hI]
-        · by_cases hJ : (⟨i, hI⟩ : {i // i ∉ I}) ∈ J
-          · simp [hI, hJ]
-          · simp [hI, hJ, Pi.add_apply]
+      obtain ⟨I', eComp, w', Δy, hmul⟩ := iterDeriv_nested_splice_mul_star P I y z w J u₁ u₂ δ
       have hlen : d - (t + 1) + 1 = d - t := by omega
       let y' : Fin (d - t) → ι → ZMod p := (Fin.cons Δy y) ∘ finCongr hlen.symm
-      have hderiv_eq (x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p) :
-          ZMod.stdAddChar (iterDeriv y P (spliceFinset I w (spliceFinset J u₁ (x'' + δ)) + z)) *
-            star (ZMod.stdAddChar (iterDeriv y P (spliceFinset I w (spliceFinset J u₂ x'') + z))) =
-          ZMod.stdAddChar (iterDeriv y' P (spliceFinset I' w' (x'' ∘ eComp.symm) + z)) := by
-        rw [Complex.star_def, ← AddChar.map_neg_eq_conj, ← AddChar.map_add_eq_mul,
-          ← sub_eq_add_neg, hsplice1, hsplice2]
-        congr 1
-        rw [add_right_comm, iterDeriv_sub_shift]
-        exact (iterDeriv_cast hlen (Fin.cons Δy y) P _).symm
       have hfun_eq :
           (fun x'' : {j : {i // i ∉ I} // j ∉ J} → ZMod p =>
             ZMod.stdAddChar (iterDeriv y P (spliceFinset I w (spliceFinset J u₁ (x'' + δ)) + z)) *
               star (ZMod.stdAddChar
                 (iterDeriv y P (spliceFinset I w (spliceFinset J u₂ x'') + z)))) =
           fun x'' => ZMod.stdAddChar (iterDeriv y' P (spliceFinset I' w' (x'' ∘ eComp.symm) + z)) :=
-        funext hderiv_eq
+        funext fun x'' => by
+          rw [hmul x'']
+          exact congrArg ZMod.stdAddChar (iterDeriv_cast hlen (Fin.cons Δy y) P _).symm
       rw [hfun_eq, levelOneNorm_comp_equiv p eComp
         (fun x => ZMod.stdAddChar (iterDeriv y' P (spliceFinset I' w' x + z)))]
       exact ih (by omega) I' y' z w' (2 * s)
-  -- Specialize `hind` to `t = d`, `I = ∅`, `z = 0`.
   let y0 : Fin (d - d) → ι → ZMod p := Fin.elim0 ∘ finCongr (Nat.sub_self d)
   have hd := hind d le_rfl ∅ y0 0 (fun i => absurd i.property (notMem_empty _)) k
   let eEmpty : ι ≃ {i : ι // i ∉ (∅ : Finset ι)} :=
-    { toFun i := ⟨i, notMem_empty i⟩
-      invFun j := j.val
-      left_inv _ := rfl
-      right_inv _ := rfl }
+    { toFun i := ⟨i, notMem_empty i⟩, invFun j := j.val, left_inv _ := rfl, right_inv _ := rfl }
   have hfn : (fun x : ι → ZMod p => ZMod.stdAddChar (P x)) =
       fun x => ZMod.stdAddChar
         (iterDeriv y0 P
@@ -2116,52 +2038,38 @@ and `r ≤ p`. -/
 theorem sum_stdAddChar_truncMod {p r : ℕ} [NeZero p] [NeZero r] (hrp : r ≤ p)
     {a : ZMod r} (ha : a ≠ 0) :
     ∑ u : ZMod p, ZMod.stdAddChar (a * truncMod p r u) = ((p - r : ℕ) : ℂ) := by
+  have hinj : ∀ u₁ ∈ univ.filter (fun u : ZMod p => u.val < r),
+      ∀ u₂ ∈ univ.filter (fun u : ZMod p => u.val < r),
+        (u₁.val : ZMod r) = (u₂.val : ZMod r) → u₁ = u₂ := by
+    intro u₁ hu₁ u₂ hu₂ hEq
+    have hval := congrArg ZMod.val hEq
+    rw [ZMod.val_natCast_of_lt (mem_filter.1 hu₁).2,
+      ZMod.val_natCast_of_lt (mem_filter.1 hu₂).2] at hval
+    exact ZMod.val_injective p hval
+  have hsurj : ∀ b ∈ (univ : Finset (ZMod r)),
+      ∃ u, ∃ (_ : u ∈ univ.filter (fun u : ZMod p => u.val < r)), (u.val : ZMod r) = b := by
+    intro b _
+    have hb : b.val < r := ZMod.val_lt b
+    exact ⟨(b.val : ZMod p), mem_filter.2 ⟨mem_univ _, by
+        rwa [ZMod.val_natCast_of_lt (hb.trans_le hrp)]⟩,
+      by rw [ZMod.val_natCast_of_lt (hb.trans_le hrp), ZMod.natCast_zmod_val]⟩
   rw [← Finset.sum_filter_add_sum_filter_not (univ : Finset (ZMod p)) (fun u => u.val < r)]
   have hlt : ∑ u : ZMod p with u.val < r, ZMod.stdAddChar (a * truncMod p r u) = 0 := by
     have hbij : ∑ u : ZMod p with u.val < r, ZMod.stdAddChar (a * truncMod p r u) =
-        ∑ b : ZMod r, ZMod.stdAddChar (a * b) := by
-      refine Finset.sum_bij (fun u _ => (u.val : ZMod r)) ?_ ?_ ?_ ?_
-      · intro _ _; exact mem_univ _
-      · intro u₁ hu₁ u₂ hu₂ hEq
-        have h1 : u₁.val < r := (mem_filter.1 hu₁).2
-        have h2 : u₂.val < r := (mem_filter.1 hu₂).2
-        have hval := congrArg ZMod.val hEq
-        rw [ZMod.val_natCast_of_lt h1, ZMod.val_natCast_of_lt h2] at hval
-        exact ZMod.val_injective p hval
-      · intro b _
-        refine ⟨(b.val : ZMod p), mem_filter.2 ⟨mem_univ _, ?_⟩, ?_⟩
-        · have hb : b.val < r := ZMod.val_lt b
-          rw [ZMod.val_natCast_of_lt (hb.trans_le hrp)]
-          exact hb
-        · have hb : b.val < r := ZMod.val_lt b
-          rw [ZMod.val_natCast_of_lt (hb.trans_le hrp), ZMod.natCast_zmod_val]
-      · intro u hu
-        have h1 : u.val < r := (mem_filter.1 hu).2
-        simp [truncMod, h1]
+        ∑ b : ZMod r, ZMod.stdAddChar (a * b) :=
+      Finset.sum_bij (fun u _ => (u.val : ZMod r)) (fun _ _ => mem_univ _) hinj hsurj fun u hu => by
+        simp [truncMod, (mem_filter.1 hu).2]
     rw [hbij, sum_stdAddChar_mul, ite_eq_right ha]
   have hge : ∑ u : ZMod p with ¬u.val < r, ZMod.stdAddChar (a * truncMod p r u) =
       ((p - r : ℕ) : ℂ) := by
     have hterm : ∑ u : ZMod p with ¬u.val < r, ZMod.stdAddChar (a * truncMod p r u) =
         ∑ _u : ZMod p with ¬_u.val < r, (1 : ℂ) :=
       sum_congr rfl fun u hu => by
-        have hnot : ¬u.val < r := (mem_filter.1 hu).2
-        rw [truncMod, ite_eq_right hnot, mul_zero, AddChar.map_zero_eq_one]
+        rw [truncMod, ite_eq_right (mem_filter.1 hu).2, mul_zero, AddChar.map_zero_eq_one]
     rw [hterm, sum_const, nsmul_eq_mul, mul_one]
-    have hcard_lt : #(univ.filter fun u : ZMod p => u.val < r) = r := by
-      refine (Finset.card_bij (fun u _ => (u.val : ZMod r)) ?_ ?_ ?_).trans
+    have hcard_lt : #(univ.filter fun u : ZMod p => u.val < r) = r :=
+      (Finset.card_bij (fun u _ => (u.val : ZMod r)) (fun _ _ => mem_univ _) hinj hsurj).trans
         (by rw [card_univ, ZMod.card])
-      · intro _ _; exact mem_univ _
-      · intro u₁ hu₁ u₂ hu₂ hEq
-        have h1 : u₁.val < r := (mem_filter.1 hu₁).2
-        have h2 : u₂.val < r := (mem_filter.1 hu₂).2
-        have hval := congrArg ZMod.val hEq
-        rw [ZMod.val_natCast_of_lt h1, ZMod.val_natCast_of_lt h2] at hval
-        exact ZMod.val_injective p hval
-      · intro b _
-        have hb : b.val < r := ZMod.val_lt b
-        refine ⟨(b.val : ZMod p), mem_filter.2 ⟨mem_univ _, ?_⟩, ?_⟩
-        · rw [ZMod.val_natCast_of_lt (hb.trans_le hrp)]; exact hb
-        · rw [ZMod.val_natCast_of_lt (hb.trans_le hrp), ZMod.natCast_zmod_val]
     have hadd := Finset.card_filter_add_card_filter_not
       (s := (univ : Finset (ZMod p))) (fun u : ZMod p => u.val < r)
     rw [hcard_lt, card_univ, ZMod.card] at hadd
@@ -2183,14 +2091,12 @@ private theorem exists_freq_truncMod_norm_ge {p r : ℕ} [NeZero p] [NeZero r]
     simp [f]
   have hp_pos : (0 : ℝ) < p := by exact_mod_cast NeZero.pos p
   rw [hcard_unit, hf_norm, inv_mul_cancel₀ hp_pos.ne'] at hparseval
-  -- Identify `zmodFourierCoeff p f (fun _ => b)` with our 1D coefficient `M b`.
   let M (b : ZMod p) : ℂ :=
     (p : ℂ)⁻¹ * ∑ u : ZMod p, ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (b * u))
   have hM_eq (b : ZMod p) : zmodFourierCoeff p f (fun _ => b) = M b := by
     simp only [zmodFourierCoeff, M, hcard_unit]
     congr 1
-    exact Fintype.sum_equiv (Equiv.funUnique Unit (ZMod p)) _ _ fun x => by
-      simp [f, zmodChi]
+    exact Fintype.sum_equiv (Equiv.funUnique Unit (ZMod p)) _ _ fun x => by simp [f, zmodChi]
   have hsum_M : ∑ b : ZMod p, ‖M b‖ ^ 2 = 1 := by
     rw [← hparseval]
     exact Fintype.sum_equiv (Equiv.funUnique Unit (ZMod p)).symm _ _ fun b => by
@@ -2205,18 +2111,14 @@ private theorem exists_freq_truncMod_norm_ge {p r : ℕ} [NeZero p] [NeZero r]
     rw [hsum_M, hnorm_M0] at hsplit
     linarith
   have hlb : (1 : ℝ) / p ≤ 1 - (((p - r : ℕ) : ℝ) / p) ^ 2 := by
-    have hr_r : (1 : ℝ) ≤ r := by exact_mod_cast hr
-    have hrp_r : (r : ℝ) < p := by exact_mod_cast hrp
-    have hsub : ((p - r : ℕ) : ℝ) = (p : ℝ) - r := Nat.cast_sub hrp.le
-    rw [hsub]
-    have hnum : (p : ℝ) ≤ (p : ℝ) ^ 2 - ((p : ℝ) - r) ^ 2 := by nlinarith
+    rw [Nat.cast_sub hrp.le]
+    have hnum : (p : ℝ) ≤ (p : ℝ) ^ 2 - ((p : ℝ) - r) ^ 2 := by cast_nlinarith [hr, hrp]
     have hdiv : (p : ℝ) / (p : ℝ) ^ 2 ≤ ((p : ℝ) ^ 2 - ((p : ℝ) - r) ^ 2) / (p : ℝ) ^ 2 :=
       div_le_div_of_nonneg_right hnum (by positivity)
     have hl : (1 : ℝ) / p = (p : ℝ) / (p : ℝ) ^ 2 := by field_simp
     have hr' : 1 - (((p : ℝ) - r) / p) ^ 2 = ((p : ℝ) ^ 2 - ((p : ℝ) - r) ^ 2) / (p : ℝ) ^ 2 := by
       field_simp
     linarith
-  -- By averaging over the `p - 1` nonzero elements, some `b ≠ 0` has `‖M b‖ ^ 2 ≥ (p⁻¹) ^ 2`.
   by_contra hcontra
   push Not at hcontra
   have hcard_nz : #(univ.erase (0 : ZMod p)) = p - 1 := by
@@ -2229,19 +2131,199 @@ private theorem exists_freq_truncMod_norm_ge {p r : ℕ} [NeZero p] [NeZero r]
       have hc := congrArg Finset.card hempty
       rw [hcard_nz, card_empty] at hc
       omega
-    · have hb0 : b ≠ 0 := (mem_erase.1 hb).1
-      exact sq_lt_sq' (by linarith [norm_nonneg (M b), inv_pos.2 hp_pos]) (hcontra b hb0)
+    · exact sq_lt_sq' (by linarith [norm_nonneg (M b), inv_pos.2 hp_pos])
+        (hcontra b (mem_erase.1 hb).1)
   rw [sum_const, hcard_nz, nsmul_eq_mul, hsum_nz] at hupper
   have hle_inv : ((p - 1 : ℕ) : ℝ) * ((p : ℝ)⁻¹) ^ 2 ≤ 1 / p := by
-    have hsub : ((p - 1 : ℕ) : ℝ) = (p : ℝ) - 1 := by
-      rw [Nat.cast_sub (by omega : 1 ≤ p), Nat.cast_one]
-    rw [hsub]
+    rw [Nat.cast_sub (by omega : 1 ≤ p), Nat.cast_one]
     have : ((p : ℝ) - 1) * ((p : ℝ)⁻¹) ^ 2 = (1 - (p : ℝ)⁻¹) * (1 / p) := by field_simp
     rw [this]
     have h1p : (0 : ℝ) < 1 / p := by positivity
     have : (0 : ℝ) < (p : ℝ)⁻¹ := inv_pos.2 hp_pos
     nlinarith
   linarith
+
+private theorem avg_zmodFourierCoeff_truncMod_eq {p r : ℕ} [NeZero p] [NeZero r]
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (F : (ι → ZMod r) → ℂ)
+    (α : ι → ZMod r) (β : ι → ZMod p) :
+    (Fintype.card (ι → ZMod r) : ℂ)⁻¹ *
+      ∑ z : ι → ZMod r,
+        zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i))) β *
+          star (zmodChi r α z) =
+    zmodFourierCoeff r F α *
+      ∏ i : ι, ((p : ℂ)⁻¹ *
+        ∑ u : ZMod p, ZMod.stdAddChar (α i * truncMod p r u) *
+          star (ZMod.stdAddChar (β i * u))) := by
+  let M (a : ZMod r) (b : ZMod p) : ℂ :=
+    (p : ℂ)⁻¹ * ∑ u : ZMod p, ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (b * u))
+  have hcard_r_ne : (Fintype.card (ι → ZMod r) : ℂ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
+  have hcard_p_eq : (Fintype.card (ι → ZMod p) : ℂ) = (p : ℂ) ^ Fintype.card ι := by
+    simp [Fintype.card_pi]
+  have hG_coeff (z : ι → ZMod r) :
+      zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i))) β =
+        ∑ γ : ι → ZMod r, zmodFourierCoeff r F γ * zmodChi r γ z * ∏ i : ι, M (γ i) (β i) := by
+    rw [zmodFourierCoeff]
+    have hexp (u : ι → ZMod p) :
+        F (z + fun i => truncMod p r (u i)) = ∑ γ : ι → ZMod r,
+          zmodFourierCoeff r F γ * zmodChi r γ z *
+            ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i)) := by
+      rw [← sum_zmodFourierCoeff_mul_chi r F]
+      refine sum_congr rfl fun γ _ => ?_
+      rw [zmodChi_add_right, zmodChi_eq_prod r γ (fun i => truncMod p r (u i)), mul_assoc]
+    simp_rw [hexp, Finset.sum_mul]
+    rw [Finset.sum_comm, Finset.mul_sum]
+    refine sum_congr rfl fun γ _ => ?_
+    have hprod_u :
+        ∑ u : ι → ZMod p,
+          (zmodFourierCoeff r F γ * zmodChi r γ z *
+            ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i))) * star (zmodChi p β u) =
+        (zmodFourierCoeff r F γ * zmodChi r γ z) *
+          ∏ i : ι, ∑ a : ZMod p,
+            ZMod.stdAddChar (γ i * truncMod p r a) * star (ZMod.stdAddChar (β i * a)) := by
+      have hterm (u : ι → ZMod p) :
+          (zmodFourierCoeff r F γ * zmodChi r γ z *
+            ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i))) * star (zmodChi p β u) =
+          (zmodFourierCoeff r F γ * zmodChi r γ z) *
+            ∏ i : ι, (ZMod.stdAddChar (γ i * truncMod p r (u i)) *
+              star (ZMod.stdAddChar (β i * u i))) := by
+        rw [zmodChi_eq_prod p β u, star_prod, mul_assoc, ← Finset.prod_mul_distrib]
+      simp_rw [hterm, ← Finset.mul_sum]
+      congr 1
+      exact (Fintype.prod_sum fun i a =>
+        ZMod.stdAddChar (γ i * truncMod p r a) * star (ZMod.stdAddChar (β i * a))).symm
+    rw [hprod_u, hcard_p_eq, ← inv_pow, ← mul_assoc, mul_comm ((p : ℂ)⁻¹ ^ Fintype.card ι),
+      mul_assoc]
+    congr 1
+    simp only [M, Finset.prod_mul_distrib, Finset.prod_const, card_univ]
+  simp_rw [hG_coeff, Finset.sum_mul]
+  rw [Finset.sum_comm, Finset.mul_sum, Finset.sum_eq_single α]
+  · have hchi_mul (z : ι → ZMod r) : zmodChi r α z * star (zmodChi r α z) = 1 := by
+      rw [← zmodChi_neg_left, ← zmodChi_add_left, add_neg_cancel, zmodChi_zero_left]
+    have hterm (z : ι → ZMod r) :
+        zmodFourierCoeff r F α * zmodChi r α z * (∏ i, M (α i) (β i)) * star (zmodChi r α z) =
+        zmodFourierCoeff r F α * ∏ i, M (α i) (β i) := by
+      calc zmodFourierCoeff r F α * zmodChi r α z * (∏ i, M (α i) (β i)) * star (zmodChi r α z)
+          = (zmodFourierCoeff r F α * ∏ i, M (α i) (β i)) *
+              (zmodChi r α z * star (zmodChi r α z)) := by ring
+        _ = zmodFourierCoeff r F α * ∏ i, M (α i) (β i) := by rw [hchi_mul, mul_one]
+    simp_rw [hterm, sum_const, card_univ, nsmul_eq_mul, ← mul_assoc,
+      inv_mul_cancel₀ hcard_r_ne, one_mul]
+    rfl
+  · intro γ _ hγα
+    have hterm (z : ι → ZMod r) :
+        zmodFourierCoeff r F γ * zmodChi r γ z * (∏ i, M (γ i) (β i)) * star (zmodChi r α z) =
+        (zmodFourierCoeff r F γ * ∏ i, M (γ i) (β i)) * zmodChi r (γ - α) z := by
+      rw [zmodChi_sub_left]
+      ring
+    have hsum0 : ∑ z : ι → ZMod r,
+        zmodFourierCoeff r F γ * zmodChi r γ z * (∏ i, M (γ i) (β i)) * star (zmodChi r α z) =
+        0 := by
+      simp_rw [hterm, ← Finset.mul_sum, sum_zmodChi]
+      simp [sub_ne_zero.2 hγα]
+    rw [hsum0, mul_zero]
+  · intro hα
+    exact absurd (mem_univ α) hα
+
+private theorem card_liftFreq_fiber_le {p r : ℕ} [NeZero p] [NeZero r]
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (liftFreq : (ι → ZMod r) → (ι → ZMod p))
+    (hsupp : ∀ α, fourierSupport (liftFreq α) = fourierSupport α) (k : ℕ)
+    (β : ι → ZMod p) (hβ : #(fourierSupport β) = k) :
+    #((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
+      fun α => liftFreq α = β) ≤ (r - 1) ^ k := by
+  let S := fourierSupport β
+  have hinj : Set.InjOn (fun α : ι → ZMod r => fun i : S => α i.val)
+      ↑((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
+        fun α => liftFreq α = β) := by
+    intro α₁ hα₁ α₂ hα₂ hEq
+    rw [mem_coe, mem_filter] at hα₁ hα₂
+    have hs1 : fourierSupport α₁ = S := by rw [← hsupp, hα₁.2]
+    have hs2 : fourierSupport α₂ = S := by rw [← hsupp, hα₂.2]
+    funext i
+    by_cases hi : i ∈ S
+    · exact congrFun hEq ⟨i, hi⟩
+    · have h10 : α₁ i = 0 := by
+        by_contra hne
+        exact hi (hs1 ▸ mem_fourierSupport.2 hne)
+      have h20 : α₂ i = 0 := by
+        by_contra hne
+        exact hi (hs2 ▸ mem_fourierSupport.2 hne)
+      rw [h10, h20]
+  let target : Finset (S → ZMod r) := Fintype.piFinset fun _ : S => univ.erase (0 : ZMod r)
+  have hmaps_t : ∀ α ∈ (univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
+      (fun α => liftFreq α = β), (fun i : S => α i.val) ∈ target := by
+    intro α hα
+    rw [mem_filter] at hα
+    have hs : fourierSupport α = S := by rw [← hsupp, hα.2]
+    rw [Fintype.mem_piFinset]
+    intro i
+    rw [mem_erase]
+    exact ⟨mem_fourierSupport.1 (hs.symm ▸ i.property), mem_univ _⟩
+  calc #((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
+          fun α => liftFreq α = β)
+      ≤ #target := Finset.card_le_card_of_injOn _ hmaps_t hinj
+    _ = (r - 1) ^ k := by
+        simp only [target, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_coe,
+          card_erase_of_mem (mem_univ (0 : ZMod r)), ZMod.card, S, hβ]
+
+private theorem norm_zmodFourierCoeff_le_truncMod_avg {p r : ℕ} [NeZero p] [NeZero r]
+    {ι : Type*} [Fintype ι] [DecidableEq ι] (F : (ι → ZMod r) → ℂ)
+    (bfreq : ZMod r → ZMod p) (hbfreq0 : bfreq 0 = 0)
+    (hbfreq_norm : ∀ {a : ZMod r}, a ≠ 0 →
+      (p : ℝ)⁻¹ ≤
+        ‖(p : ℂ)⁻¹ * ∑ u : ZMod p,
+          ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (bfreq a * u))‖)
+    {k : ℕ} (α : ι → ZMod r) (hα : #(fourierSupport α) = k) :
+    ‖zmodFourierCoeff r F α‖ ≤ (p : ℝ) ^ k *
+      ((Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
+        ∑ z : ι → ZMod r,
+          ‖zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i)))
+            (fun i => bfreq (α i))‖) := by
+  let M (a : ZMod r) (b : ZMod p) : ℂ :=
+    (p : ℂ)⁻¹ * ∑ u : ZMod p, ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (b * u))
+  have hM00 : M 0 0 = 1 := by
+    have hp_ne : (p : ℂ) ≠ 0 := by exact_mod_cast NeZero.ne p
+    simp [M, ZMod.card, inv_mul_cancel₀ hp_ne]
+  have hprod_lb : ((p : ℝ)⁻¹) ^ k ≤ ‖∏ i : ι, M (α i) (bfreq (α i))‖ := by
+    rw [norm_prod]
+    have hfilt : ∏ i : ι, ‖M (α i) (bfreq (α i))‖ =
+        ∏ i ∈ fourierSupport α, ‖M (α i) (bfreq (α i))‖ := by
+      rw [← Finset.prod_filter_mul_prod_filter_not univ (fun i => α i ≠ 0)]
+      have h0 : ∏ i ∈ univ.filter (fun i => ¬α i ≠ 0), ‖M (α i) (bfreq (α i))‖ = 1 :=
+        prod_eq_one fun i hi => by simp [not_not.1 (mem_filter.1 hi).2, hbfreq0, hM00]
+      rw [h0, mul_one]
+      rfl
+    rw [hfilt, ← hα, ← prod_const]
+    exact Finset.prod_le_prod₀ (fun _ _ => by positivity)
+      fun i hi => hbfreq_norm (mem_fourierSupport.1 hi)
+  have hp_pos : (0 : ℝ) < p := by exact_mod_cast NeZero.pos p
+  have hmul : ((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖ ≤
+      (Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
+        ∑ z : ι → ZMod r,
+          ‖zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i)))
+            (fun i => bfreq (α i))‖ := by
+    calc ((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖
+        ≤ ‖∏ i : ι, M (α i) (bfreq (α i))‖ * ‖zmodFourierCoeff r F α‖ :=
+          mul_le_mul_of_nonneg_right hprod_lb (norm_nonneg _)
+      _ = ‖zmodFourierCoeff r F α * ∏ i : ι, M (α i) (bfreq (α i))‖ := by rw [norm_mul, mul_comm]
+      _ = ‖(Fintype.card (ι → ZMod r) : ℂ)⁻¹ *
+            ∑ z : ι → ZMod r,
+              zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i)))
+                (fun i => bfreq (α i)) * star (zmodChi r α z)‖ := by
+          rw [avg_zmodFourierCoeff_truncMod_eq F α (fun i => bfreq (α i))]
+      _ ≤ (Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
+            ∑ z : ι → ZMod r,
+              ‖zmodFourierCoeff p (fun u => F (z + fun i => truncMod p r (u i)))
+                (fun i => bfreq (α i)) * star (zmodChi r α z)‖ := by
+          rw [norm_mul, norm_inv, Complex.norm_natCast]
+          exact mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
+      _ = _ := by
+          congr 1
+          exact sum_congr rfl fun z _ => by rw [norm_mul, norm_star, norm_zmodChi, mul_one]
+  have hcancel : (p : ℝ) ^ k * (((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖) =
+      ‖zmodFourierCoeff r F α‖ := by
+    rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ hp_pos.ne', one_pow, one_mul]
+  rw [← hcancel]
+  exact mul_le_mul_of_nonneg_left hmul (by positivity)
 
 /-- **Domain reduction for Fourier growth** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
@@ -2250,19 +2332,13 @@ satisfies `levelOneNorm p (fun u => ZMod.stdAddChar (Q u)) k ≤ B ^ k`, then ev
 `P ∈ modLowDegree r m ι d` satisfies
 `levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ (p * (r - 1) * B) ^ k`. -/
 theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZero r]
-    (hp : p = m.minFac) (hr : 2 ≤ r) (hrp : r < p) {d : ℕ} {B : ℝ} (_hB : 0 ≤ B)
+    (hp : p = m.minFac) (hr : 2 ≤ r) (hrp : r < p) {d : ℕ} {B : ℝ}
     {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hupper : ∀ Q ∈ modLowDegree p m ι (d * (p - 1)), ∀ k,
       levelOneNorm p (fun u => ZMod.stdAddChar (Q u)) k ≤ B ^ k)
     {P : (ι → ZMod r) → ZMod m} (hP : P ∈ modLowDegree r m ι d) (k : ℕ) :
     levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ ((p : ℝ) * ((r : ℝ) - 1) * B) ^ k := by
   let F : (ι → ZMod r) → ℂ := fun x => ZMod.stdAddChar (P x)
-  let M (a : ZMod r) (b : ZMod p) : ℂ :=
-    (p : ℂ)⁻¹ * ∑ u : ZMod p, ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (b * u))
-  have hM00 : M 0 0 = 1 := by
-    have hp_ne : (p : ℂ) ≠ 0 := by exact_mod_cast NeZero.ne p
-    simp [M, ZMod.card, inv_mul_cancel₀ hp_ne]
-  -- Pick a good nonzero frequency `bfreq a : ZMod p` for each nonzero `a : ZMod r`.
   let bfreq (a : ZMod r) : ZMod p :=
     if h : a ≠ 0 then
       Classical.choose (exists_freq_truncMod_norm_ge (p := p) (r := r) (by omega) hrp h)
@@ -2271,7 +2347,10 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
     simp only [bfreq, dite_eq_left ha]
     exact (Classical.choose_spec
       (exists_freq_truncMod_norm_ge (p := p) (r := r) (by omega) hrp ha)).1
-  have hbfreq_norm {a : ZMod r} (ha : a ≠ 0) : (p : ℝ)⁻¹ ≤ ‖M a (bfreq a)‖ := by
+  have hbfreq_norm {a : ZMod r} (ha : a ≠ 0) :
+      (p : ℝ)⁻¹ ≤
+        ‖(p : ℂ)⁻¹ * ∑ u : ZMod p,
+          ZMod.stdAddChar (a * truncMod p r u) * star (ZMod.stdAddChar (bfreq a * u))‖ := by
     simp only [bfreq, dite_eq_left ha]
     exact (Classical.choose_spec
       (exists_freq_truncMod_norm_ge (p := p) (r := r) (by omega) hrp ha)).2
@@ -2279,11 +2358,7 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
   have hsupp_lift (α : ι → ZMod r) : fourierSupport (liftFreq α) = fourierSupport α := by
     ext i
     simp only [mem_fourierSupport, liftFreq]
-    constructor
-    · intro hne ha0
-      simp [bfreq, ha0] at hne
-    · intro ha; exact hbfreq_ne ha
-  -- Shifted lifted phase `G z u = F (z + truncMod p r ∘ u)`.
+    exact ⟨fun hne ha0 => by simp [bfreq, ha0] at hne, hbfreq_ne⟩
   let G (z : ι → ZMod r) (u : ι → ZMod p) : ℂ := F (z + fun i => truncMod p r (u i))
   have hG_deg (z : ι → ZMod r) :
       (fun u : ι → ZMod p => P (z + fun i => truncMod p r (u i))) ∈
@@ -2291,172 +2366,18 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
     have hcomp := comp_coordwise_mem_modLowDegree (r := r) (m := m) (p := p) hp.le
       (fun i a => z i + truncMod p r a) hP
     convert hcomp using 1
-  -- Exact averaging identity over `z : ι → ZMod r`.
-  have havg_id (α : ι → ZMod r) (β : ι → ZMod p) :
-      (Fintype.card (ι → ZMod r) : ℂ)⁻¹ *
-        ∑ z : ι → ZMod r, zmodFourierCoeff p (G z) β * star (zmodChi r α z) =
-      zmodFourierCoeff r F α * ∏ i : ι, M (α i) (β i) := by
-    have hcard_r_ne : (Fintype.card (ι → ZMod r) : ℂ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-    have hcard_p_eq : (Fintype.card (ι → ZMod p) : ℂ) = (p : ℂ) ^ Fintype.card ι := by
-      simp [Fintype.card_pi]
-    have hG_coeff (z : ι → ZMod r) :
-        zmodFourierCoeff p (G z) β =
-          ∑ γ : ι → ZMod r, zmodFourierCoeff r F γ * zmodChi r γ z * ∏ i : ι, M (γ i) (β i) := by
-      rw [zmodFourierCoeff]
-      have hexp (u : ι → ZMod p) :
-          G z u = ∑ γ : ι → ZMod r,
-            zmodFourierCoeff r F γ * zmodChi r γ z *
-              ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i)) := by
-        dsimp only [G]
-        rw [← sum_zmodFourierCoeff_mul_chi r F]
-        refine sum_congr rfl fun γ _ => ?_
-        rw [zmodChi_add_right, zmodChi_eq_prod r γ (fun i => truncMod p r (u i)), mul_assoc]
-      simp_rw [hexp, Finset.sum_mul]
-      rw [Finset.sum_comm, Finset.mul_sum]
-      refine sum_congr rfl fun γ _ => ?_
-      have hprod_u :
-          ∑ u : ι → ZMod p,
-            (zmodFourierCoeff r F γ * zmodChi r γ z *
-              ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i))) * star (zmodChi p β u) =
-          (zmodFourierCoeff r F γ * zmodChi r γ z) *
-            ∏ i : ι, ∑ a : ZMod p,
-              ZMod.stdAddChar (γ i * truncMod p r a) * star (ZMod.stdAddChar (β i * a)) := by
-        have hterm (u : ι → ZMod p) :
-            (zmodFourierCoeff r F γ * zmodChi r γ z *
-              ∏ i : ι, ZMod.stdAddChar (γ i * truncMod p r (u i))) * star (zmodChi p β u) =
-            (zmodFourierCoeff r F γ * zmodChi r γ z) *
-              ∏ i : ι, (ZMod.stdAddChar (γ i * truncMod p r (u i)) *
-                star (ZMod.stdAddChar (β i * u i))) := by
-          rw [zmodChi_eq_prod p β u, star_prod, mul_assoc, ← Finset.prod_mul_distrib]
-        simp_rw [hterm, ← Finset.mul_sum]
-        congr 1
-        exact (Fintype.prod_sum fun i a =>
-          ZMod.stdAddChar (γ i * truncMod p r a) * star (ZMod.stdAddChar (β i * a))).symm
-      rw [hprod_u, hcard_p_eq, ← inv_pow, ← mul_assoc, mul_comm ((p : ℂ)⁻¹ ^ Fintype.card ι),
-        mul_assoc]
-      congr 1
-      simp only [M, Finset.prod_mul_distrib, Finset.prod_const, card_univ]
-    simp_rw [hG_coeff, Finset.sum_mul]
-    rw [Finset.sum_comm, Finset.mul_sum]
-    rw [Finset.sum_eq_single α]
-    · have hchi_mul (z : ι → ZMod r) : zmodChi r α z * star (zmodChi r α z) = 1 := by
-        rw [← zmodChi_neg_left, ← zmodChi_add_left, add_neg_cancel, zmodChi_zero_left]
-      have hterm (z : ι → ZMod r) :
-          zmodFourierCoeff r F α * zmodChi r α z * (∏ i, M (α i) (β i)) * star (zmodChi r α z) =
-          zmodFourierCoeff r F α * ∏ i, M (α i) (β i) := by
-        calc zmodFourierCoeff r F α * zmodChi r α z * (∏ i, M (α i) (β i)) * star (zmodChi r α z)
-            = (zmodFourierCoeff r F α * ∏ i, M (α i) (β i)) *
-                (zmodChi r α z * star (zmodChi r α z)) := by ring
-          _ = zmodFourierCoeff r F α * ∏ i, M (α i) (β i) := by rw [hchi_mul, mul_one]
-      simp_rw [hterm, sum_const, card_univ, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ hcard_r_ne, one_mul]
-    · intro γ _ hγα
-      have hterm (z : ι → ZMod r) :
-          zmodFourierCoeff r F γ * zmodChi r γ z * (∏ i, M (γ i) (β i)) * star (zmodChi r α z) =
-          (zmodFourierCoeff r F γ * ∏ i, M (γ i) (β i)) * zmodChi r (γ - α) z := by
-        rw [zmodChi_sub_left]; ring
-      have hsum0 : ∑ z : ι → ZMod r,
-          zmodFourierCoeff r F γ * zmodChi r γ z * (∏ i, M (γ i) (β i)) * star (zmodChi r α z) =
-          0 := by
-        simp_rw [hterm, ← Finset.mul_sum, sum_zmodChi]
-        have hne : γ - α ≠ 0 := sub_ne_zero.2 hγα
-        simp [hne]
-      rw [hsum0, mul_zero]
-    · intro hα; exact absurd (mem_univ α) hα
-  -- Lower bound `‖∏ i, M (α i) (liftFreq α i)‖ ≥ (p⁻¹) ^ k` when `#(fourierSupport α) = k`.
-  have hprod_lb (α : ι → ZMod r) (hα : #(fourierSupport α) = k) :
-      ((p : ℝ)⁻¹) ^ k ≤ ‖∏ i : ι, M (α i) (liftFreq α i)‖ := by
-    rw [norm_prod]
-    have hfilt : ∏ i : ι, ‖M (α i) (liftFreq α i)‖ =
-        ∏ i ∈ fourierSupport α, ‖M (α i) (bfreq (α i))‖ := by
-      rw [← Finset.prod_filter_mul_prod_filter_not univ (fun i => α i ≠ 0)]
-      have h0 : ∏ i ∈ univ.filter (fun i => ¬α i ≠ 0), ‖M (α i) (liftFreq α i)‖ = 1 := by
-        refine prod_eq_one fun i hi => ?_
-        have hαi : α i = 0 := not_not.1 (mem_filter.1 hi).2
-        simp [hαi, liftFreq, bfreq, hM00]
-      rw [h0, mul_one]
-      rfl
-    rw [hfilt, ← hα, ← prod_const]
-    exact Finset.prod_le_prod₀ (fun _ _ => by positivity)
-      fun i hi => hbfreq_norm (mem_fourierSupport.1 hi)
-  have hp_pos : (0 : ℝ) < p := by exact_mod_cast NeZero.pos p
   have hcard_r_pos : (0 : ℝ) < Fintype.card (ι → ZMod r) := by exact_mod_cast Fintype.card_pos
-  have hpt (α : ι → ZMod r) (hα : #(fourierSupport α) = k) :
-      ‖zmodFourierCoeff r F α‖ ≤ (p : ℝ) ^ k *
-        ((Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
-          ∑ z : ι → ZMod r, ‖zmodFourierCoeff p (G z) (liftFreq α)‖) := by
-    have hmul : ((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖ ≤
-        (Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
-          ∑ z : ι → ZMod r, ‖zmodFourierCoeff p (G z) (liftFreq α)‖ := by
-      calc ((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖
-          ≤ ‖∏ i : ι, M (α i) (liftFreq α i)‖ * ‖zmodFourierCoeff r F α‖ :=
-            mul_le_mul_of_nonneg_right (hprod_lb α hα) (norm_nonneg _)
-        _ = ‖zmodFourierCoeff r F α * ∏ i : ι, M (α i) (liftFreq α i)‖ := by
-            rw [norm_mul, mul_comm]
-        _ = ‖(Fintype.card (ι → ZMod r) : ℂ)⁻¹ *
-              ∑ z : ι → ZMod r, zmodFourierCoeff p (G z) (liftFreq α) * star (zmodChi r α z)‖ := by
-            rw [havg_id α (liftFreq α)]
-        _ ≤ (Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
-              ∑ z : ι → ZMod r,
-                ‖zmodFourierCoeff p (G z) (liftFreq α) * star (zmodChi r α z)‖ := by
-            rw [norm_mul, norm_inv, Complex.norm_natCast]
-            exact mul_le_mul_of_nonneg_left (norm_sum_le _ _) (by positivity)
-        _ = _ := by
-            congr 1
-            refine sum_congr rfl fun z _ => by rw [norm_mul, norm_star, norm_zmodChi, mul_one]
-    have hcancel : (p : ℝ) ^ k * (((p : ℝ)⁻¹) ^ k * ‖zmodFourierCoeff r F α‖) =
-        ‖zmodFourierCoeff r F α‖ := by
-      rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ hp_pos.ne', one_pow, one_mul]
-    rw [← hcancel]
-    exact mul_le_mul_of_nonneg_left hmul (by positivity)
-  -- Sum over `#(fourierSupport α) = k` and count at most `(r - 1) ^ k` preimages per `β`.
   have hmaps : ∀ α ∈ univ.filter (fun α : ι → ZMod r => #(fourierSupport α) = k),
-      liftFreq α ∈ univ.filter (fun β : ι → ZMod p => #(fourierSupport β) = k) := by
-    intro α hα
-    rw [mem_filter] at hα ⊢
-    exact ⟨mem_univ _, by rw [hsupp_lift, hα.2]⟩
-  have hfiber_card (β : ι → ZMod p) (hβ : #(fourierSupport β) = k) :
-      #((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
-        fun α => liftFreq α = β) ≤ (r - 1) ^ k := by
-    let S := fourierSupport β
-    have hinj : Set.InjOn (fun α : ι → ZMod r => fun i : S => α i.val)
-        ↑((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
-          fun α => liftFreq α = β) := by
-      intro α₁ hα₁ α₂ hα₂ hEq
-      rw [mem_coe, mem_filter] at hα₁ hα₂
-      have hs1 : fourierSupport α₁ = S := by rw [← hsupp_lift, hα₁.2]
-      have hs2 : fourierSupport α₂ = S := by rw [← hsupp_lift, hα₂.2]
-      funext i
-      by_cases hi : i ∈ S
-      · exact congrFun hEq ⟨i, hi⟩
-      · have h10 : α₁ i = 0 := by
-          by_contra hne; exact hi (hs1 ▸ mem_fourierSupport.2 hne)
-        have h20 : α₂ i = 0 := by
-          by_contra hne; exact hi (hs2 ▸ mem_fourierSupport.2 hne)
-        rw [h10, h20]
-    let target : Finset (S → ZMod r) := Fintype.piFinset fun _ : S => univ.erase (0 : ZMod r)
-    have hmaps_t : ∀ α ∈ (univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
-        (fun α => liftFreq α = β), (fun i : S => α i.val) ∈ target := by
-      intro α hα
-      rw [mem_filter] at hα
-      have hs : fourierSupport α = S := by rw [← hsupp_lift, hα.2]
-      rw [Fintype.mem_piFinset]
-      intro i
-      rw [mem_erase]
-      refine ⟨?_, mem_univ _⟩
-      exact mem_fourierSupport.1 (hs.symm ▸ i.property)
-    calc #((univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
-            fun α => liftFreq α = β)
-        ≤ #target := Finset.card_le_card_of_injOn _ hmaps_t hinj
-      _ = (r - 1) ^ k := by
-          simp only [target, Fintype.card_piFinset, prod_const, card_univ, Fintype.card_coe,
-            card_erase_of_mem (mem_univ (0 : ZMod r)), ZMod.card, S, hβ]
+      liftFreq α ∈ univ.filter (fun β : ι → ZMod p => #(fourierSupport β) = k) := fun α hα =>
+    mem_filter.2 ⟨mem_univ _, by rw [hsupp_lift, (mem_filter.1 hα).2]⟩
   rw [levelOneNorm]
   calc ∑ α with #(fourierSupport α) = k, ‖zmodFourierCoeff r F α‖
       ≤ ∑ α with #(fourierSupport α) = k,
           (p : ℝ) ^ k * ((Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
             ∑ z : ι → ZMod r, ‖zmodFourierCoeff p (G z) (liftFreq α)‖) :=
-        sum_le_sum fun α hα => hpt α (mem_filter.1 hα).2
+        sum_le_sum fun α hα =>
+          norm_zmodFourierCoeff_le_truncMod_avg F bfreq (by simp [bfreq]) hbfreq_norm α
+            (mem_filter.1 hα).2
     _ = (p : ℝ) ^ k * ((Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
           ∑ z : ι → ZMod r, ∑ α with #(fourierSupport α) = k,
             ‖zmodFourierCoeff p (G z) (liftFreq α)‖) := by
@@ -2465,8 +2386,7 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
           ∑ z : ι → ZMod r, (((r : ℝ) - 1) ^ k * levelOneNorm p (G z) k)) := by
         refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (sum_le_sum fun z _ => ?_)
           (by positivity)) (by positivity)
-        rw [← Finset.sum_fiberwise_of_maps_to hmaps]
-        rw [levelOneNorm, Finset.mul_sum]
+        rw [← Finset.sum_fiberwise_of_maps_to hmaps, levelOneNorm, Finset.mul_sum]
         refine sum_le_sum fun β hβ => ?_
         have hcongr : ∑ α ∈ (univ.filter fun α : ι → ZMod r => #(fourierSupport α) = k).filter
               (fun α => liftFreq α = β), ‖zmodFourierCoeff p (G z) (liftFreq α)‖ =
@@ -2476,17 +2396,14 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
           exact sum_congr rfl fun α hα => by rw [(mem_filter.1 hα).2]
         rw [hcongr]
         refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
-        have hcast : (((r - 1) ^ k : ℕ) : ℝ) = ((r : ℝ) - 1) ^ k := by
-          rw [Nat.cast_pow, Nat.cast_sub (by omega), Nat.cast_one]
-        rw [← hcast]
-        exact_mod_cast hfiber_card β (mem_filter.1 hβ).2
+        rw [← show (((r - 1) ^ k : ℕ) : ℝ) = ((r : ℝ) - 1) ^ k by
+          rw [Nat.cast_pow, Nat.cast_sub (by omega), Nat.cast_one]]
+        exact_mod_cast card_liftFreq_fiber_le liftFreq hsupp_lift k β (mem_filter.1 hβ).2
     _ ≤ (p : ℝ) ^ k * ((Fintype.card (ι → ZMod r) : ℝ)⁻¹ *
           ∑ _z : ι → ZMod r, (((r : ℝ) - 1) ^ k * B ^ k)) := by
         refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (sum_le_sum fun z _ => ?_)
           (by positivity)) (by positivity)
-        have hr1 : (0 : ℝ) ≤ (r : ℝ) - 1 := by
-          have : (2 : ℝ) ≤ r := by exact_mod_cast hr
-          linarith
+        have hr1 : (0 : ℝ) ≤ (r : ℝ) - 1 := by cast_linarith [hr]
         exact mul_le_mul_of_nonneg_left (hupper _ (hG_deg z) k) (pow_nonneg hr1 k)
     _ = ((p : ℝ) * ((r : ℝ) - 1) * B) ^ k := by
         rw [sum_const, card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hcard_r_pos.ne',
@@ -2496,6 +2413,40 @@ theorem levelOneNorm_domain_reduction {m p r : ℕ} [NeZero m] [NeZero p] [NeZer
 
 private theorem nat_le_two_pow (n : ℕ) : n ≤ 2 ^ n :=
   Nat.lt_two_pow_self.le
+
+private theorem levelOneNorm_modLowDegree_zero_le {r m : ℕ} [NeZero r] [NeZero m]
+    {ι : Type*} [Fintype ι] [DecidableEq ι] {P : (ι → ZMod r) → ZMod m}
+    (hP : P ∈ modLowDegree r m ι 0) (k : ℕ) :
+    levelOneNorm r (fun x => ZMod.stdAddChar (P x)) k ≤ 1 := by
+  obtain ⟨c, hc⟩ := modLowDegree_zero_const hP
+  have hfun : (fun x : ι → ZMod r => (ZMod.stdAddChar (P x) : ℂ)) =
+      fun _ => ZMod.stdAddChar c := funext fun x => by rw [hc x]
+  rw [hfun, levelOneNorm_const, AddChar.norm_apply]
+  split_ifs <;> norm_num
+
+private theorem modLowDegree_domain_exp_le {m p m' r d : ℕ}
+    (hmp : m = p * m') (hp_le_m : p ≤ m) (hr : 2 ≤ r) (hr_lt : r < p) (hd1 : 1 ≤ d) :
+    (p : ℝ) * ((r : ℝ) - 1) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))) ≤
+      (2 : ℝ) ^ (2 * m ^ 2 * d) := by
+  have hpr_le : (p : ℝ) * ((r : ℝ) - 1) ≤ (2 : ℝ) ^ (2 * p) := by
+    have hr1_le : (r : ℝ) - 1 ≤ p := by cast_linarith [hr_lt]
+    have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
+    calc (p : ℝ) * ((r : ℝ) - 1)
+        ≤ (p : ℝ) * p := mul_le_mul_of_nonneg_left hr1_le (by positivity)
+      _ ≤ (2 : ℝ) ^ p * (2 : ℝ) ^ p := mul_le_mul hp_le hp_le (by positivity) (by positivity)
+      _ = (2 : ℝ) ^ (2 * p) := by rw [← pow_add, two_mul]
+  have hexp : 2 * p + 2 * m * m' * (d * (p - 1)) ≤ 2 * m ^ 2 * d := by
+    have hp_split : (p - 1) + 1 = p := by omega
+    have hsplit : 2 * m ^ 2 * d = 2 * m * m' * (d * (p - 1)) + 2 * m * m' * d := by
+      calc 2 * m ^ 2 * d = 2 * (m * (p * m')) * d := by rw [sq, ← hmp]
+        _ = 2 * (m * (((p - 1) + 1) * m')) * d := by rw [hp_split]
+        _ = 2 * m * m' * (d * (p - 1)) + 2 * m * m' * d := by ring
+    have h2p : 2 * p ≤ 2 * m * m' * d := by nlinarith
+    omega
+  calc (p : ℝ) * ((r : ℝ) - 1) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1)))
+      ≤ (2 : ℝ) ^ (2 * p) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))) := by gcongr
+    _ = (2 : ℝ) ^ (2 * p + 2 * m * m' * (d * (p - 1))) := (pow_add _ _ _).symm
+    _ ≤ (2 : ℝ) ^ (2 * m ^ 2 * d) := pow_le_pow_right₀ (by norm_num) hexp
 
 /-- **Fourier growth for modular polynomials** (original clean-room proof after the abstract of
 [LeeLovettNareddyViola2026]):
@@ -2522,12 +2473,10 @@ theorem levelOneNorm_modLowDegree_le :
     have hp_prime : p.Prime := Nat.minFac_prime (by omega)
     have hp2 : 2 ≤ p := hp_prime.two_le
     have : NeZero p := ⟨hp_prime.ne_zero⟩
-    have hpdvd : p ∣ m := Nat.minFac_dvd m
     set m' := m / p
-    have hmp : m = p * m' := (Nat.mul_div_cancel' hpdvd).symm
+    have hmp : m = p * m' := (Nat.mul_div_cancel' (Nat.minFac_dvd m)).symm
     have hm'_pos : 1 ≤ m' := Nat.div_pos (Nat.minFac_le (by omega)) hp_prime.pos
     have : NeZero m' := ⟨by omega⟩
-    -- Part 1: bound at alphabet `p = m.minFac` with exponent `2 * m * m' * d`.
     have hpart1 :
         ∀ (d : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι] (P : (ι → ZMod p) → ZMod m),
           P ∈ modLowDegree p m ι d → ∀ k,
@@ -2535,24 +2484,18 @@ theorem levelOneNorm_modLowDegree_le :
               ((2 : ℝ) ^ (2 * m * m' * d)) ^ k := by
       intro d ι _ _ P hP k
       rcases eq_or_ne d 0 with rfl | hd0
-      · obtain ⟨c, hc⟩ := modLowDegree_zero_const hP
-        have hfun : (fun x : ι → ZMod p => (ZMod.stdAddChar (P x) : ℂ)) =
-            fun _ => ZMod.stdAddChar c := funext fun x => by rw [hc x]
-        rw [hfun, levelOneNorm_const, AddChar.norm_apply]
-        simp only [mul_zero, pow_zero, one_pow]
-        split_ifs <;> norm_num
+      · simpa only [mul_zero, pow_zero, one_pow] using levelOneNorm_modLowDegree_zero_le hP k
       · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
+        have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
         rcases eq_or_lt_of_le hm'_pos with hm'1 | hm'2
-        · -- Base case: `m = p` is prime (`m' = 1`).
-          have hbase : ∀ (κ : Type) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
+        · have hbase : ∀ (κ : Type) [Fintype κ] [DecidableEq κ] (R : (κ → ZMod p) → ZMod m'),
               R ∈ modLowDegree p m' κ (d * (p - 1)) → ∀ s,
                 levelOneNorm p (fun x => ZMod.stdAddChar (R x)) s ≤ (1 : ℝ) ^ s := by
             intro κ _ _ R _ s
             have : Subsingleton (ZMod m') :=
               Fintype.card_le_one_iff_subsingleton.1 (by rw [ZMod.card, ← hm'1])
-            have hR0 : ∀ x, R x = 0 := fun x => Subsingleton.elim (R x) 0
             have hfun : (fun x : κ → ZMod p => (ZMod.stdAddChar (R x) : ℂ)) = fun _ => 1 :=
-              funext fun x => by rw [hR0 x, AddChar.map_zero_eq_one]
+              funext fun x => by rw [Subsingleton.elim (R x) 0, AddChar.map_zero_eq_one]
             rw [hfun, levelOneNorm_const, norm_one, one_pow]
             split_ifs <;> norm_num
           have hmod := levelOneNorm_modulus_reduction (m := m) (p := p) (m' := m') hm rfl hmp
@@ -2560,28 +2503,20 @@ theorem levelOneNorm_modLowDegree_le :
           refine hmod.trans (pow_le_pow_left₀ (by positivity) ?_ k)
           rw [mul_one]
           have hpm_eq : m = p := by rw [hmp, ← hm'1, mul_one]
-          have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
-          have hexp : d + p ≤ 2 * m * m' * d := by
-            rw [hpm_eq, ← hm'1, mul_one]
-            nlinarith
+          have hexp : d + p ≤ 2 * m * m' * d := by rw [hpm_eq, ← hm'1, mul_one]; nlinarith
           calc (2 : ℝ) ^ d * (p : ℝ)
               ≤ (2 : ℝ) ^ d * (2 : ℝ) ^ p := mul_le_mul_of_nonneg_left hp_le (by positivity)
             _ = (2 : ℝ) ^ (d + p) := (pow_add 2 d p).symm
             _ ≤ (2 : ℝ) ^ (2 * m * m' * d) := pow_le_pow_right₀ (by norm_num) hexp
-        · -- Composite case: `2 ≤ m' < m`, apply strong IH to `m'` with alphabet `p ≤ m'.minFac`.
-          have hm'_lt : m' < m := by nlinarith
-          have hp_le_minFac : p ≤ m'.minFac := by
-            have hm'_prime : m'.minFac.Prime := Nat.minFac_prime (by omega)
-            have hdvd_m : m'.minFac ∣ m := (Nat.minFac_dvd m').trans (hmp ▸ dvd_mul_left m' p)
-            exact Nat.minFac_le_of_dvd hm'_prime.two_le hdvd_m
+        · have hm'_lt : m' < m := by nlinarith
+          have hp_le_minFac : p ≤ m'.minFac :=
+            Nat.minFac_le_of_dvd (Nat.minFac_prime (by omega)).two_le
+              ((Nat.minFac_dvd m').trans (hmp ▸ dvd_mul_left m' p))
           have hpm'_le : p ≤ m' := hp_le_minFac.trans (Nat.minFac_le (by omega))
           have hbase := (ih m' hm'_lt hm'2).2 p hp2 hp_le_minFac (d * (p - 1))
-          have hB₀ : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * m' ^ 2 * (d * (p - 1))) :=
-            one_le_pow₀ (by norm_num)
           have hmod := levelOneNorm_modulus_reduction (m := m) (p := p) (m' := m') hm rfl hmp
-            hB₀ (fun κ _ _ R hR s => hbase κ R hR s) hP k
+            (one_le_pow₀ (by norm_num)) (fun κ _ _ R hR s => hbase κ R hR s) hP k
           refine hmod.trans (pow_le_pow_left₀ (by positivity) ?_ k)
-          have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
           have hexp : d + p + 2 * m' ^ 2 * (d * (p - 1)) ≤ 2 * m * m' * d := by
             have hp_split : (p - 1) + 1 = p := by omega
             have hm_eq : 2 * m * m' * d = 2 * m' ^ 2 * (d * (p - 1)) + 2 * m' ^ 2 * d := by
@@ -2596,15 +2531,9 @@ theorem levelOneNorm_modLowDegree_le :
               ≤ (2 : ℝ) ^ d * (2 : ℝ) ^ p * (2 : ℝ) ^ (2 * m' ^ 2 * (d * (p - 1))) := by gcongr
             _ = (2 : ℝ) ^ (d + p + 2 * m' ^ 2 * (d * (p - 1))) := by rw [← pow_add, ← pow_add]
             _ ≤ (2 : ℝ) ^ (2 * m * m' * d) := pow_le_pow_right₀ (by norm_num) hexp
-    -- Part 2: lift from `p = m.minFac` to any `2 ≤ r ≤ p` via domain reduction.
     refine ⟨hpart1, fun r _ hr hrp d ι _ _ P hP k => ?_⟩
     rcases eq_or_ne d 0 with rfl | hd0
-    · obtain ⟨c, hc⟩ := modLowDegree_zero_const hP
-      have hfun : (fun x : ι → ZMod r => (ZMod.stdAddChar (P x) : ℂ)) =
-          fun _ => ZMod.stdAddChar c := funext fun x => by rw [hc x]
-      rw [hfun, levelOneNorm_const, AddChar.norm_apply]
-      simp only [mul_zero, pow_zero, one_pow]
-      split_ifs <;> norm_num
+    · simpa only [mul_zero, pow_zero, one_pow] using levelOneNorm_modLowDegree_zero_le hP k
     · have hd1 : 1 ≤ d := Nat.pos_of_ne_zero hd0
       rcases eq_or_lt_of_le hrp with rfl | hr_lt
       · refine (hpart1 d ι P hP k).trans (pow_le_pow_left₀ (by positivity) ?_ k)
@@ -2613,35 +2542,11 @@ theorem levelOneNorm_modLowDegree_le :
         rw [sq, ← mul_assoc 2 m m]
         gcongr
       · have hdom := levelOneNorm_domain_reduction (m := m) (p := p) (r := r) rfl hr hr_lt
-          (B := (2 : ℝ) ^ (2 * m * m' * (d * (p - 1)))) (by positivity)
+          (B := (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))))
           (fun Q hQ s => hpart1 (d * (p - 1)) ι Q hQ s) hP k
-        have hr1_nn : (0 : ℝ) ≤ (r : ℝ) - 1 := by
-          have : (2 : ℝ) ≤ r := by exact_mod_cast hr
-          linarith
-        refine hdom.trans (pow_le_pow_left₀ (by positivity) ?_ k)
-        have hpr_le : (p : ℝ) * ((r : ℝ) - 1) ≤ (2 : ℝ) ^ (2 * p) := by
-          have hr1_le : (r : ℝ) - 1 ≤ p := by
-            have : (r : ℝ) ≤ p := by exact_mod_cast hr_lt.le
-            linarith
-          have hp_le : (p : ℝ) ≤ (2 : ℝ) ^ p := by exact_mod_cast nat_le_two_pow p
-          calc (p : ℝ) * ((r : ℝ) - 1)
-              ≤ (p : ℝ) * p := mul_le_mul_of_nonneg_left hr1_le (by positivity)
-            _ ≤ (2 : ℝ) ^ p * (2 : ℝ) ^ p :=
-                mul_le_mul hp_le hp_le (by positivity) (by positivity)
-            _ = (2 : ℝ) ^ (2 * p) := by rw [← pow_add, two_mul]
-        have hexp : 2 * p + 2 * m * m' * (d * (p - 1)) ≤ 2 * m ^ 2 * d := by
-          have hp_split : (p - 1) + 1 = p := by omega
-          have hsplit : 2 * m ^ 2 * d = 2 * m * m' * (d * (p - 1)) + 2 * m * m' * d := by
-            calc 2 * m ^ 2 * d = 2 * (m * (p * m')) * d := by rw [sq, ← hmp]
-              _ = 2 * (m * (((p - 1) + 1) * m')) * d := by rw [hp_split]
-              _ = 2 * m * m' * (d * (p - 1)) + 2 * m * m' * d := by ring
-          have hp_le_m : p ≤ m := Nat.minFac_le (by omega)
-          have h2p : 2 * p ≤ 2 * m * m' * d := by nlinarith
-          omega
-        calc (p : ℝ) * ((r : ℝ) - 1) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1)))
-            ≤ (2 : ℝ) ^ (2 * p) * (2 : ℝ) ^ (2 * m * m' * (d * (p - 1))) := by gcongr
-          _ = (2 : ℝ) ^ (2 * p + 2 * m * m' * (d * (p - 1))) := (pow_add _ _ _).symm
-          _ ≤ (2 : ℝ) ^ (2 * m ^ 2 * d) := pow_le_pow_right₀ (by norm_num) hexp
+        have hr1_nn : (0 : ℝ) ≤ (r : ℝ) - 1 := by cast_linarith [hr]
+        exact hdom.trans (pow_le_pow_left₀ (by positivity)
+          (modLowDegree_domain_exp_le hmp (Nat.minFac_le (by omega)) hr hr_lt hd1) k)
 
 /-- Boolean-cube character `chi ℂ S x` matches `zmodChi 2` under `Cslib.BitString.toZModSpace`. -/
 theorem zmodChi_two_eq_chi {ι : Type*} [Fintype ι] [DecidableEq ι]

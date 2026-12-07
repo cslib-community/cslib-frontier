@@ -27,12 +27,17 @@ keeping meanings and these costs (`binaryCost_toDeMorgan`).
   `Cslib.Circuits.Monotone.interpretation`.
 * `Cslib.Circuits.Monotone.binaryCost`: the cost function charging one for each AND and OR gate.
 * `Cslib.Circuits.Monotone.andCost`: the cost function charging only AND gates.
+* `Cslib.Circuits.Monotone.orCost`: the cost function charging only OR gates.
 * `Cslib.Circuits.Monotone.toDeMorgan`: the monotone basis inside the De Morgan basis.
 
 ## Main results
 
 * `Cslib.Circuits.Monotone.arity_le_two`: the monotone basis has fan-in at most two.
 * `Cslib.Circuits.Monotone.interpretation_mono`: the operations are monotone.
+* `Cslib.Circuits.Monotone.Program.trace_mono`, `Cslib.Circuits.Monotone.Circuit.eval_mono`:
+  wire traces and circuit outputs are monotone in the input vector.
+* `Cslib.Circuits.Monotone.Program.cost_andCost_add_cost_orCost`,
+  `Cslib.Circuits.Monotone.Circuit.cost_binaryCost_le_size`: AND/OR cost partition and size bound.
 
 ## References
 
@@ -129,6 +134,60 @@ def andCost : Op → ℕ
 
 /-- A constant gate has `andCost` equal to `0`. -/
 @[simp] theorem andCost_const (b : Bool) : andCost (.const b) = 0 := rfl
+
+/-- Count OR gates, with constants and AND gates free. -/
+def orCost : Op → ℕ
+  | .or => 1
+  | _ => 0
+
+/-- An OR gate has `orCost` equal to `1`. -/
+@[simp] theorem orCost_or : orCost .or = 1 := rfl
+
+/-- An AND gate has `orCost` equal to `0`. -/
+@[simp] theorem orCost_and : orCost .and = 0 := rfl
+
+/-- A constant gate has `orCost` equal to `0`. -/
+@[simp] theorem orCost_const (b : Bool) : orCost (.const b) = 0 := rfl
+
+/-- `andCost` and `orCost` partition `binaryCost`. -/
+theorem andCost_add_orCost (op : Op) : andCost op + orCost op = binaryCost op := by
+  cases op <;> rfl
+
+/-- Every operation in the monotone basis has `binaryCost` at most `1`. -/
+theorem binaryCost_le_one (op : Op) : binaryCost op ≤ 1 := by
+  cases op <;> simp [binaryCost]
+
+/-- For any monotone program, `andCost` plus `orCost` equals `binaryCost`. -/
+theorem Program.cost_andCost_add_cost_orCost {n g : ℕ} (P : Program signature n g) :
+    P.cost andCost + P.cost orCost = P.cost binaryCost := by
+  rw [Program.cost_eq_sum, Program.cost_eq_sum, Program.cost_eq_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun k _ => andCost_add_orCost (P.lines k).op
+
+/-- Every monotone program has `binaryCost` at most its gate count. -/
+theorem Program.cost_binaryCost_le {n g : ℕ} (P : Program signature n g) :
+    P.cost binaryCost ≤ g := by
+  simpa using P.cost_le_mul binaryCost_le_one
+
+/-- For any monotone circuit, `andCost` plus `orCost` equals `binaryCost`. -/
+theorem Circuit.cost_andCost_add_cost_orCost {n o : ℕ} (C : Circuit signature n o) :
+    C.program.cost andCost + C.program.cost orCost = C.program.cost binaryCost :=
+  Program.cost_andCost_add_cost_orCost C.program
+
+/-- Every monotone circuit has `binaryCost` at most its size. -/
+theorem Circuit.cost_binaryCost_le_size {n o : ℕ} (C : Circuit signature n o) :
+    C.program.cost binaryCost ≤ C.size :=
+  Program.cost_binaryCost_le C.program
+
+/-- Every wire trace of a monotone program is monotone in the Boolean input vector. -/
+theorem Program.trace_mono {n g : ℕ} (P : Program signature n g) {x y : Fin n → Bool}
+    (h : x ≤ y) (w : Wire n g) :
+    P.trace interpretation x w ≤ P.trace interpretation y w :=
+  P.trace_rel (· ≤ ·) h (fun _ _ _ hab => interpretation_mono _ hab) w
+
+/-- Every output of a monotone circuit is monotone in the Boolean input vector. -/
+theorem Circuit.eval_mono {n o : ℕ} (C : Circuit signature n o) :
+    Monotone (C.eval interpretation) :=
+  fun _ _ h out => Program.trace_mono C.program h (C.outputs out)
 
 /-! ### The monotone basis inside the De Morgan basis -/
 

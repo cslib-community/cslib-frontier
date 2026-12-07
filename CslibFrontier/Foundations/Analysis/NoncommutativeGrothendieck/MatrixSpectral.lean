@@ -16,24 +16,20 @@ import Mathlib.Analysis.Matrix.Spectrum
 /-!
 # Spectral calculus, threshold truncation, and noncommutative 4th-moment Khintchine inequality
 
-This module provides the operator-norm, Hermitian spectral-truncation, and matrix Rademacher moment
-machinery for finite-dimensional complex matrix C*-algebras `Matrix m m ℂ` consumed by the
-noncommutative Grothendieck inequality in `StateExtraction.lean` and `MatrixForms.lean`:
+This module provides Hermitian spectral-truncation and matrix Rademacher moment machinery for
+finite-dimensional complex matrix C*-algebras `Matrix m m ℂ` ([Pisier1978], [Pisier1986],
+[Pisier2012]):
 
-1. **Bilinear operator norm (`bilinOpNorm`)**: supremum of `‖B X Y‖` over `‖X‖ ≤ 1, ‖Y‖ ≤ 1` in
-   the `ℓ²` (C*-algebra) matrix operator norm, with finiteness and homogeneity.
-2. **Hermitian spectral calculus and clamp decomposition**: for any Hermitian matrix `H` and
+1. **Hermitian spectral calculus and clamp decomposition**: for any Hermitian matrix `H` and
    threshold `a > 0`, `H = hermitianClamp a hH + hermitianTail a hH` with
    `‖hermitianClamp a hH‖ ≤ a`, `(hermitianClamp a hH)^2 ≤ H^2`, and
    `(hermitianTail a hH)^2 ≤ (16 a²)⁻¹ • H^4` in the Loewner positive-semidefinite order.
-3. **Noncommutative 4th-moment Khintchine inequality**: for Hermitian matrices `A_1, ..., A_r` with
+2. **Noncommutative 4th-moment Khintchine inequality**: for Hermitian matrices `A_1, ..., A_r` with
    `∑ k, A_k * A_k ≤ 1`, the Rademacher average of `(∑ k, ε_k A_k)^4` is bounded by `3 • 1` in the
    Loewner order (`Cslib.Analysis.Grothendieck.rademacher_fourth_moment_le_three`).
 
 ## Main definitions
 
-* `Cslib.Analysis.Grothendieck.bilinOpNorm`: operator norm of a complex bilinear form on matrix
-  algebras.
 * `Cslib.Analysis.Grothendieck.hermitianSpectralMap`,
   `Cslib.Analysis.Grothendieck.hermitianClamp`, `Cslib.Analysis.Grothendieck.hermitianTail`:
   Hermitian spectral calculus and threshold truncation.
@@ -41,9 +37,6 @@ noncommutative Grothendieck inequality in `StateExtraction.lean` and `MatrixForm
 
 ## Main results
 
-* `Cslib.Analysis.Grothendieck.norm_bilin_le_bilinOpNorm_of_norm_le_one`,
-  `Cslib.Analysis.Grothendieck.bilinOpNorm_nonneg`, `Cslib.Analysis.Grothendieck.bilinOpNorm_le`,
-  `Cslib.Analysis.Grothendieck.norm_bilin_le_bilinOpNorm`: basic properties of `bilinOpNorm`.
 * `Cslib.Analysis.Grothendieck.abs_eigenvalues_le_opNorm`,
   `Cslib.Analysis.Grothendieck.hermitian_sq_le_one_of_norm_le_one`,
   `Cslib.Analysis.Grothendieck.norm_sq_le_trace_sq_herm`: eigenvalue, Loewner, and trace bounds.
@@ -70,147 +63,6 @@ namespace Cslib.Analysis.Grothendieck
 open Finset Matrix
 open Cslib.BitString (signVal)
 open scoped BigOperators MatrixOrder ComplexOrder Matrix.Norms.L2Operator
-
-/-! ### Bilinear operator norm on complex matrix algebras -/
-
-section BilinOpNorm
-
-variable {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
-
-/-- Operator norm of a complex bilinear form `B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ`
-with respect to the `ℓ²` (C*-algebra) matrix operator norm. -/
-@[expose] noncomputable def bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) : ℝ :=
-  ⨆ (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}), ‖B X.val Y.val‖
-
-private theorem norm_entry_le_l2_opNorm {p : Type*} [Fintype p] [DecidableEq p]
-    (X : Matrix p p ℂ) (i j : p) : ‖X i j‖ ≤ ‖X‖ := by
-  have h := norm_inner_le_norm (𝕜 := ℂ)
-    (EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)
-    (Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ)))
-  have h1 : ‖(EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)‖ = 1 := by
-    simp [PiLp.norm_single]
-  have h2 : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ))‖ ≤ ‖X‖ := by
-    have hop := (Matrix.toEuclideanCLM (𝕜 := ℂ) X).le_opNorm (EuclideanSpace.single j (1 : ℂ))
-    simpa [PiLp.norm_single, Matrix.l2_opNorm_toEuclideanCLM] using hop
-  have hinn : inner ℂ (EuclideanSpace.single i (1 : ℂ) : EuclideanSpace ℂ p)
-      (Matrix.toEuclideanCLM (𝕜 := ℂ) X (EuclideanSpace.single j (1 : ℂ))) = X i j := by
-    rw [EuclideanSpace.inner_single_left]
-    simp [Matrix.ofLp_toEuclideanCLM, Matrix.mulVec, dotProduct]
-  rw [hinn, h1, one_mul] at h
-  exact h.trans h2
-
-private theorem matrix_eq_sum_single {p : Type*} [Fintype p] [DecidableEq p] (X : Matrix p p ℂ) :
-    X = ∑ i : p, ∑ j : p, X i j • Matrix.single i j (1 : ℂ) := by
-  ext a b
-  simp only [Matrix.sum_apply, Matrix.smul_apply, Matrix.single_apply, smul_eq_mul, mul_ite,
-    mul_one, mul_zero]
-  rw [Finset.sum_eq_single a (fun i _ hia => sum_eq_zero fun j _ => by simp [hia])
-    (fun h => absurd (mem_univ a) h)]
-  rw [Finset.sum_eq_single b (fun j _ hjb => by simp [hjb]) (fun h => absurd (mem_univ b) h)]
-  simp
-
-private theorem norm_bilin_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : Matrix m m ℂ) (Y : Matrix n n ℂ) :
-    ‖B X Y‖ ≤ (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-        ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖) * ‖X‖ * ‖Y‖ := by
-  have hB : B X Y = ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-      X i j * Y k l * B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ)) := by
-    conv_lhs => rw [matrix_eq_sum_single X]
-    simp only [map_sum, map_smul, LinearMap.sum_apply, LinearMap.smul_apply, smul_eq_mul]
-    refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    conv_lhs => rw [matrix_eq_sum_single Y]
-    simp only [map_sum, map_smul, smul_eq_mul, mul_sum]
-    exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by ring
-  rw [hB]
-  calc ‖∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          X i j * Y k l * B (Matrix.single i j 1) (Matrix.single k l 1)‖
-      ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X i j‖ * ‖Y k l‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine (norm_sum_le _ _).trans <| sum_le_sum fun i _ => (norm_sum_le _ _).trans <|
-          sum_le_sum fun j _ => (norm_sum_le _ _).trans <| sum_le_sum fun k _ =>
-            (norm_sum_le _ _).trans <| sum_le_sum fun l _ => ?_
-        rw [norm_mul, norm_mul]
-    _ ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖X‖ * ‖Y‖ * ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖ := by
-        refine sum_le_sum fun i _ => sum_le_sum fun j _ => sum_le_sum fun k _ =>
-          sum_le_sum fun l _ => ?_
-        gcongr
-        · exact norm_entry_le_l2_opNorm X i j
-        · exact norm_entry_le_l2_opNorm Y k l
-    _ = (∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-          ‖B (Matrix.single i j 1) (Matrix.single k l 1)‖) * ‖X‖ * ‖Y‖ := by
-        simp only [sum_mul]
-        refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => sum_congr rfl fun k _ =>
-          sum_congr rfl fun l _ => by ring
-
-private theorem norm_bilin_unit_le_sum_basis (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) (Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}) :
-    ‖B X.val Y.val‖ ≤ ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-      ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖ := by
-  set C : ℝ := ∑ i : m, ∑ j : m, ∑ k : n, ∑ l : n,
-    ‖B (Matrix.single i j (1 : ℂ)) (Matrix.single k l (1 : ℂ))‖
-  have hC : 0 ≤ C := sum_nonneg fun _ _ => sum_nonneg fun _ _ =>
-    sum_nonneg fun _ _ => sum_nonneg fun _ _ => norm_nonneg _
-  refine (norm_bilin_le_sum_basis B X.val Y.val).trans ?_
-  calc C * ‖X.val‖ * ‖Y.val‖ ≤ C * 1 * 1 := by gcongr; exacts [X.property, Y.property]
-    _ = C := by ring
-
-private theorem bddAbove_bilinOpNorm_inner (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : {X : Matrix m m ℂ // ‖X‖ ≤ 1}) :
-    BddAbove (Set.range fun Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1} => ‖B X.val Y.val‖) :=
-  ⟨_, by rintro _ ⟨Y, rfl⟩; exact norm_bilin_unit_le_sum_basis B X Y⟩
-
-private theorem bddAbove_bilinOpNorm_outer (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) :
-    BddAbove (Set.range fun X : {X : Matrix m m ℂ // ‖X‖ ≤ 1} =>
-      ⨆ Y : {Y : Matrix n n ℂ // ‖Y‖ ≤ 1}, ‖B X.val Y.val‖) := by
-  have : Nonempty {Y : Matrix n n ℂ // ‖Y‖ ≤ 1} := ⟨⟨0, by simp⟩⟩
-  exact ⟨_, by rintro _ ⟨X, rfl⟩; exact ciSup_le fun Y => norm_bilin_unit_le_sum_basis B X Y⟩
-theorem norm_bilin_le_bilinOpNorm_of_norm_le_one (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    {X : Matrix m m ℂ} {Y : Matrix n n ℂ} (hX : ‖X‖ ≤ 1) (hY : ‖Y‖ ≤ 1) :
-    ‖B X Y‖ ≤ bilinOpNorm B :=
-  (le_ciSup (bddAbove_bilinOpNorm_inner B ⟨X, hX⟩) ⟨Y, hY⟩).trans
-    (le_ciSup (bddAbove_bilinOpNorm_outer B) ⟨X, hX⟩)
-
-theorem bilinOpNorm_nonneg (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) : 0 ≤ bilinOpNorm B :=
-  (norm_nonneg (B 0 0)).trans (norm_bilin_le_bilinOpNorm_of_norm_le_one B (by simp) (by simp))
-
-theorem bilinOpNorm_le (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ) {C : ℝ}
-    (h : ∀ X : Matrix m m ℂ, ∀ Y : Matrix n n ℂ, ‖X‖ ≤ 1 → ‖Y‖ ≤ 1 → ‖B X Y‖ ≤ C) :
-    bilinOpNorm B ≤ C := by
-  have : Nonempty {X : Matrix m m ℂ // ‖X‖ ≤ 1} := ⟨⟨0, by simp⟩⟩
-  have : Nonempty {Y : Matrix n n ℂ // ‖Y‖ ≤ 1} := ⟨⟨0, by simp⟩⟩
-  exact ciSup_le fun X => ciSup_le fun Y => h X.val Y.val X.property Y.property
-
-/-- Homogeneity bound for `bilinOpNorm`: `‖B X Y‖ ≤ bilinOpNorm B * ‖X‖ * ‖Y‖`. -/
-theorem norm_bilin_le_bilinOpNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ →ₗ[ℂ] ℂ)
-    (X : Matrix m m ℂ) (Y : Matrix n n ℂ) :
-    ‖B X Y‖ ≤ bilinOpNorm B * ‖X‖ * ‖Y‖ := by
-  by_cases hX : X = 0
-  · simp [hX]
-  by_cases hY : Y = 0
-  · simp [hY]
-  have hXp : 0 < ‖X‖ := norm_pos_iff.mpr hX
-  have hYp : 0 < ‖Y‖ := norm_pos_iff.mpr hY
-  let X' : Matrix m m ℂ := ((‖X‖⁻¹ : ℝ) : ℂ) • X
-  let Y' : Matrix n n ℂ := ((‖Y‖⁻¹ : ℝ) : ℂ) • Y
-  have hX' : ‖X'‖ ≤ 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hXp),
-      inv_mul_cancel₀ hXp.ne']
-  have hY' : ‖Y'‖ ≤ 1 := by
-    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hYp),
-      inv_mul_cancel₀ hYp.ne']
-  have hbd := norm_bilin_le_bilinOpNorm_of_norm_le_one B hX' hY'
-  have hscale : B X' Y' = (((‖X‖⁻¹ * ‖Y‖⁻¹ : ℝ) : ℂ)) * B X Y := by
-    simp only [X', Y', map_smul, LinearMap.smul_apply, smul_eq_mul, Complex.ofReal_mul]
-    ring
-  rw [hscale, norm_mul, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_pos (mul_pos (inv_pos.mpr hXp) (inv_pos.mpr hYp))] at hbd
-  have hmul := mul_le_mul_of_nonneg_left hbd (mul_pos hXp hYp).le
-  have hcancel : (‖X‖ * ‖Y‖) * (‖X‖⁻¹ * ‖Y‖⁻¹) = 1 := by field_simp [hXp.ne', hYp.ne']
-  rw [← mul_assoc, hcancel, one_mul] at hmul
-  linarith
-
-end BilinOpNorm
 
 /-! ### Spectral calculus and threshold clamp for Hermitian matrices -/
 
@@ -791,6 +643,22 @@ private theorem sum_pair_delta {α : Type*} [AddCommMonoid α] {ι : Type*} [Fin
     (fun h => absurd (mem_univ b) h)]
   simp
 
+private theorem radSum_pow_four {m : Type*} [Fintype m] [DecidableEq m] {r : ℕ}
+    (A : Fin r → Matrix m m ℂ) (ε : Fin r → Bool) :
+    radSum A ε ^ 4 =
+      ∑ i, ∑ j, ∑ k, ∑ l, (((signVal (ε i) * signVal (ε j) * signVal (ε k) *
+        signVal (ε l) : ℝ) : ℂ)) • (A i * A j * A k * A l) := by
+  rw [show radSum A ε ^ 4 = (radSum A ε * radSum A ε) * (radSum A ε * radSum A ε) by
+    simp only [pow_succ, pow_zero, Matrix.one_mul, Matrix.mul_assoc], radSum_mul_self, sum_mul]
+  refine sum_congr rfl fun i _ => ?_
+  rw [sum_mul]
+  refine sum_congr rfl fun j _ => ?_
+  simp only [mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul,
+    Matrix.mul_assoc]
+  refine sum_congr rfl fun k _ => sum_congr rfl fun l _ => ?_
+  congr 1
+  ring
+
 private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [DecidableEq m] {r : ℕ}
     (A : Fin r → Matrix m m ℂ) :
     let S : Matrix m m ℂ := ∑ k : Fin r, A k * A k
@@ -799,34 +667,30 @@ private theorem rademacher_fourth_moment_expand {m : Type*} [Fintype m] [Decidab
       (∑ i : Fin r, ∑ j : Fin r, A i * A j * A j * A i) -
       (2 : ℂ) • ∑ i : Fin r, A i * A i * A i * A i := by
   intro S
-  have h4 (ε : Fin r → Bool) : radSum A ε ^ 4 =
-      ∑ i, ∑ j, ∑ k, ∑ l, (((signVal (ε i) * signVal (ε j) * signVal (ε k) *
-        signVal (ε l) : ℝ) : ℂ)) • (A i * A j * A k * A l) := by
-    rw [show radSum A ε ^ 4 = (radSum A ε * radSum A ε) * (radSum A ε * radSum A ε) by
-      simp only [pow_succ, pow_zero, Matrix.one_mul, Matrix.mul_assoc], radSum_mul_self, sum_mul]
-    refine sum_congr rfl fun i _ => by
-      rw [sum_mul]; refine sum_congr rfl fun j _ => ?_
-      simp only [mul_sum, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.ofReal_mul,
-        Matrix.mul_assoc]
-      exact sum_congr rfl fun k _ => sum_congr rfl fun l _ => by congr 1; ring
   have hswap (i : Fin r) : (((2 ^ r : ℝ)⁻¹ : ℝ) : ℂ) • ∑ ε : Fin r → Bool, ∑ j, ∑ k, ∑ l,
         (((signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l) : ℝ) : ℂ)) •
           (A i * A j * A k * A l) =
       ∑ j, ∑ k, ∑ l, ((((2 ^ r : ℝ)⁻¹ * ∑ ε : Fin r → Bool,
         signVal (ε i) * signVal (ε j) * signVal (ε k) * signVal (ε l)) : ℝ) : ℂ) •
           (A i * A j * A k * A l) := by
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun j _ => ?_
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun k _ => ?_
-    rw [sum_comm, smul_sum]; refine sum_congr rfl fun l _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun j _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun k _ => ?_
+    rw [sum_comm, smul_sum]
+    refine sum_congr rfl fun l _ => ?_
     rw [← sum_smul, smul_smul, ← Complex.ofReal_sum, ← Complex.ofReal_mul]
-  simp_rw [h4]; rw [sum_comm, smul_sum]; simp_rw [hswap, sum_signVal_quad_eq]
+  simp_rw [radSum_pow_four]
+  rw [sum_comm, smul_sum]
+  simp_rw [hswap, sum_signVal_quad_eq]
   simp only [Complex.ofReal_sub, Complex.ofReal_add, Complex.ofReal_ofNat,
     sub_smul, add_smul, sum_sub_distrib, sum_add_distrib, apply_ite (Complex.ofReal),
     Complex.ofReal_one, Complex.ofReal_zero, ite_smul, one_smul, zero_smul, mul_ite, mul_one,
     mul_zero]
   have ht1 : (∑ i : Fin r, ∑ j : Fin r, ∑ k : Fin r, ∑ l : Fin r,
       if i = j ∧ k = l then A i * A j * A k * A l else 0) = S * S := by
-    dsimp only [S]; rw [sum_mul]
+    dsimp only [S]
+    rw [sum_mul]
     refine sum_congr rfl fun i _ => ?_
     rw [mul_sum, Finset.sum_eq_single i
       (fun j _ hji => sum_eq_zero fun k _ => sum_eq_zero fun l _ => by simp [Ne.symm hji])

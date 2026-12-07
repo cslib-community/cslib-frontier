@@ -212,42 +212,17 @@ theorem totalDegree_le_iff_degree {p : MvPolynomial V R} {d : ℕ} :
   rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
   rfl
 
-theorem totalDegree_one_sub_X_le (v : V) :
-    (1 - X v : MvPolynomial V R).totalDegree ≤ 1 :=
-  (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; exact Nat.zero_le 1)
-    (totalDegree_X_le v))
-
-theorem totalDegree_one_sub_X [Nontrivial R] (v : V) :
-    (1 - X v : MvPolynomial V R).totalDegree = 1 := by
-  classical
-  refine le_antisymm (totalDegree_one_sub_X_le v) ?_
-  have h0 : Finsupp.single v 1 ≠ (0 : V →₀ ℕ) := Finsupp.single_ne_zero.2 one_ne_zero
-  have hc : (1 - X v : MvPolynomial V R).coeff (Finsupp.single v 1) ≠ 0 := by
-    rw [AddMonoidAlgebra.coeff_sub_apply, coeff_one, coeff_X, ite_eq_right h0.symm,
-      ite_eq_left rfl, zero_sub]
-    exact neg_ne_zero.2 one_ne_zero
-  simpa only [Finsupp.sum_single_index] using le_totalDegree (mem_support_iff.2 hc)
-
 theorem totalDegree_boxIneqsOn_le {S : Finset V} {f : MvPolynomial V R}
     (hf : f ∈ boxIneqsOn S R) : f.totalDegree ≤ 1 := by
   obtain ⟨u, _, rfl | rfl⟩ := hf
   · exact totalDegree_X_le u
-  · exact totalDegree_one_sub_X_le u
+  · exact MvPolynomial.totalDegree_one_sub_X_le u
 
 theorem supportedOn_boxIneqsOn {S : Finset V} {f : MvPolynomial V R}
     (hf : f ∈ boxIneqsOn S R) : SupportedOn S f := by
   obtain ⟨u, hu, rfl | rfl⟩ := hf
   · exact supportedOn_X hu
   · exact supportedOn_sub (supportedOn_one S) (supportedOn_X hu)
-
-theorem totalDegree_list_sum_le {L : List (MvPolynomial V R)} {d : ℕ}
-    (hL : ∀ p ∈ L, p.totalDegree ≤ d) : L.sum.totalDegree ≤ d := by
-  induction L with
-  | nil => simp only [List.sum_nil, totalDegree_zero, Nat.zero_le]
-  | cons p L ih =>
-    rw [List.sum_cons]
-    exact (totalDegree_add _ _).trans
-      (max_le (hL p List.mem_cons_self) (ih fun q hq => hL q (List.mem_cons_of_mem _ hq)))
 
 end BoxAndSupport
 
@@ -465,7 +440,7 @@ theorem restrictedIneqs_const_nonneg [DecidableEq V] [LinearOrder R] [Nontrivial
   · exact hneg f hfI₀ hg0
   · exfalso; have h1 : (X u : MvPolynomial V R).totalDegree = 1 := totalDegree_X u; omega
   · exfalso
-    have h1 : (1 - X u : MvPolynomial V R).totalDegree = 1 := totalDegree_one_sub_X u
+    have h1 : (1 - X u : MvPolynomial V R).totalDegree = 1 := MvPolynomial.totalDegree_one_sub_X u
     omega
 
 theorem restrictedIneqs_exists_preimage [DecidableEq V]

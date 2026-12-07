@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Foundations.Data.BitString.Threshold
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Nat.Log
@@ -274,11 +275,8 @@ private theorem RealizedProb.exists_computes {n L S d : ℕ} {p : BitString n �
           (Finset.univ.filter fun ω => ¬ (F ω).eval interpretation x = true).card := by
         simp [bad, hfx]
       rw [hbad_eq]
-      have hreal : ((Finset.univ.filter fun ω => (F ω).eval interpretation x = true).card : ℝ) +
-          ((Finset.univ.filter fun ω => ¬ (F ω).eval interpretation x = true).card : ℝ) =
-          (Fintype.card α : ℝ) := by exact_mod_cast hsplit
       field_simp [hpos.ne']
-      linarith
+      cast_linarith [hsplit]
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, ← hprob x]
       have heq : bad x = Finset.univ.filter fun ω => (F ω).eval interpretation x = true := by
@@ -481,101 +479,61 @@ private theorem valiantPoly_iter_below_of_gap {p δ : ℝ} {k : ℕ}
 
 /-! ### Constant-round escape (14 steps) and quadratic tail squaring -/
 
-private theorem valiantPoly_step_le {p a b : ℝ} (hp0 : 0 ≤ p) (hpa : p ≤ a) (ha1 : a ≤ 1)
-    (hab : valiantPoly a ≤ b) : valiantPoly p ≤ b :=
-  (valiantPoly_mono hp0 hpa ha1).trans hab
+private theorem valiantPoly_iter_succ_le {p a b : ℝ} {k : ℕ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (hk : valiantPoly^[k] p ≤ a) (ha1 : a ≤ 1) (hab : valiantPoly a ≤ b) :
+    valiantPoly^[k + 1] p ≤ b := by
+  rw [Function.iterate_succ_apply']
+  exact (valiantPoly_mono (valiantPoly_iter_mem_unit hp0 hp1 k).1 hk ha1).trans hab
 
-private theorem valiantPoly_step_ge {p a b : ℝ} (ha0 : 0 ≤ a) (hap : a ≤ p) (hp1 : p ≤ 1)
-    (hba : b ≤ valiantPoly a) : b ≤ valiantPoly p :=
-  hba.trans (valiantPoly_mono ha0 hap hp1)
+private theorem valiantPoly_iter_succ_ge {p a b : ℝ} {k : ℕ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+    (hk : a ≤ valiantPoly^[k] p) (ha0 : 0 ≤ a) (hba : b ≤ valiantPoly a) :
+    b ≤ valiantPoly^[k + 1] p := by
+  rw [Function.iterate_succ_apply']
+  exact hba.trans (valiantPoly_mono ha0 hk (valiantPoly_iter_mem_unit hp0 hp1 k).2)
 
 private theorem valiantPoly_14_low {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 379 / 1000) :
     valiantPoly^[14] p ≤ 1 / 16 := by
   have hp1 : p ≤ 1 := by linarith
-  have h1 : valiantPoly^[1] p ≤ 189 / 500 :=
-    valiantPoly_step_le hp0 hp (by norm_num) (by norm_num [valiantPoly])
-  have h2 : valiantPoly^[2] p ≤ 47 / 125 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 1).1 h1 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h3 : valiantPoly^[3] p ≤ 373 / 1000 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 2).1 h2 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h4 : valiantPoly^[4] p ≤ 369 / 1000 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 3).1 h3 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h5 : valiantPoly^[5] p ≤ 363 / 1000 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 4).1 h4 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h6 : valiantPoly^[6] p ≤ 177 / 500 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 5).1 h5 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h7 : valiantPoly^[7] p ≤ 17 / 50 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 6).1 h6 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h8 : valiantPoly^[8] p ≤ 319 / 1000 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 7).1 h7 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h9 : valiantPoly^[9] p ≤ 36 / 125 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 8).1 h8 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h10 : valiantPoly^[10] p ≤ 61 / 250 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 9).1 h9 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h11 : valiantPoly^[11] p ≤ 23 / 125 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 10).1 h10 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h12 : valiantPoly^[12] p ≤ 14 / 125 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 11).1 h11 (by norm_num)
-      (by norm_num [valiantPoly])
-  have h13 : valiantPoly^[13] p ≤ 1 / 16 :=
-    valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 12).1 h12 (by norm_num)
-      (by norm_num [valiantPoly])
-  exact valiantPoly_step_le (valiantPoly_iter_mem_unit hp0 hp1 13).1 h13 (by norm_num)
-    (by norm_num [valiantPoly])
+  have s := fun {k : ℕ} {a b : ℝ} (h : valiantPoly^[k] p ≤ a) (ha : a ≤ 1)
+    (hb : valiantPoly a ≤ b) => valiantPoly_iter_succ_le hp0 hp1 h ha hb
+  exact
+    (s (s (s (s (s (s (s (s (s (s (s (s (s (s (k := 0) hp (b := 189 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 47 / 125)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 373 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 369 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 363 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 177 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 17 / 50)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 319 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 36 / 125)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 61 / 250)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 23 / 125)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 14 / 125)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 1 / 16)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 1 / 16)
+      (by norm_num) (by norm_num [valiantPoly]))
 
 private theorem valiantPoly_14_high {p : ℝ} (hp : 385 / 1000 ≤ p) (hp1 : p ≤ 1) :
     (15 / 16 : ℝ) ≤ valiantPoly^[14] p := by
   have hp0 : 0 ≤ p := by linarith
-  have h1 : (193 / 500 : ℝ) ≤ valiantPoly^[1] p :=
-    valiantPoly_step_ge (by norm_num) hp hp1 (by norm_num [valiantPoly])
-  have h2 : (97 / 250 : ℝ) ≤ valiantPoly^[2] p :=
-    valiantPoly_step_ge (by norm_num) h1 (valiantPoly_iter_mem_unit hp0 hp1 1).2
-      (by norm_num [valiantPoly])
-  have h3 : (391 / 1000 : ℝ) ≤ valiantPoly^[3] p :=
-    valiantPoly_step_ge (by norm_num) h2 (valiantPoly_iter_mem_unit hp0 hp1 2).2
-      (by norm_num [valiantPoly])
-  have h4 : (79 / 200 : ℝ) ≤ valiantPoly^[4] p :=
-    valiantPoly_step_ge (by norm_num) h3 (valiantPoly_iter_mem_unit hp0 hp1 3).2
-      (by norm_num [valiantPoly])
-  have h5 : (401 / 1000 : ℝ) ≤ valiantPoly^[5] p :=
-    valiantPoly_step_ge (by norm_num) h4 (valiantPoly_iter_mem_unit hp0 hp1 4).2
-      (by norm_num [valiantPoly])
-  have h6 : (411 / 1000 : ℝ) ≤ valiantPoly^[6] p :=
-    valiantPoly_step_ge (by norm_num) h5 (valiantPoly_iter_mem_unit hp0 hp1 5).2
-      (by norm_num [valiantPoly])
-  have h7 : (213 / 500 : ℝ) ≤ valiantPoly^[7] p :=
-    valiantPoly_step_ge (by norm_num) h6 (valiantPoly_iter_mem_unit hp0 hp1 6).2
-      (by norm_num [valiantPoly])
-  have h8 : (449 / 1000 : ℝ) ≤ valiantPoly^[8] p :=
-    valiantPoly_step_ge (by norm_num) h7 (valiantPoly_iter_mem_unit hp0 hp1 7).2
-      (by norm_num [valiantPoly])
-  have h9 : (121 / 250 : ℝ) ≤ valiantPoly^[9] p :=
-    valiantPoly_step_ge (by norm_num) h8 (valiantPoly_iter_mem_unit hp0 hp1 8).2
-      (by norm_num [valiantPoly])
-  have h10 : (269 / 500 : ℝ) ≤ valiantPoly^[10] p :=
-    valiantPoly_step_ge (by norm_num) h9 (valiantPoly_iter_mem_unit hp0 hp1 9).2
-      (by norm_num [valiantPoly])
-  have h11 : (309 / 500 : ℝ) ≤ valiantPoly^[11] p :=
-    valiantPoly_step_ge (by norm_num) h10 (valiantPoly_iter_mem_unit hp0 hp1 10).2
-      (by norm_num [valiantPoly])
-  have h12 : (729 / 1000 : ℝ) ≤ valiantPoly^[12] p :=
-    valiantPoly_step_ge (by norm_num) h11 (valiantPoly_iter_mem_unit hp0 hp1 11).2
-      (by norm_num [valiantPoly])
-  have h13 : (429 / 500 : ℝ) ≤ valiantPoly^[13] p :=
-    valiantPoly_step_ge (by norm_num) h12 (valiantPoly_iter_mem_unit hp0 hp1 12).2
-      (by norm_num [valiantPoly])
-  exact valiantPoly_step_ge (by norm_num) h13 (valiantPoly_iter_mem_unit hp0 hp1 13).2
-    (by norm_num [valiantPoly])
+  have s := fun {k : ℕ} {a b : ℝ} (h : a ≤ valiantPoly^[k] p) (ha : 0 ≤ a)
+    (hb : b ≤ valiantPoly a) => valiantPoly_iter_succ_ge hp0 hp1 h ha hb
+  exact
+    (s (s (s (s (s (s (s (s (s (s (s (s (s (s (k := 0) hp (b := 193 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 97 / 250)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 391 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 79 / 200)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 401 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 411 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 213 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 449 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 121 / 250)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 269 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 309 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 729 / 1000)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 429 / 500)
+      (by norm_num) (by norm_num [valiantPoly])) (b := 15 / 16)
+      (by norm_num) (by norm_num [valiantPoly]))
 
 private theorem valiantPoly_iter_tail_low {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 16) (k : ℕ) :
     4 * valiantPoly^[k] p ≤ (1 / 4 : ℝ) ^ (2 ^ k) := by
@@ -650,31 +608,29 @@ private theorem realizedProb_base {n M : ℕ} (hM : n ≤ M) (hMpos : 0 < M) :
         Formula.eval_input]
       exact (Finset.mem_filter.mp hi).2
 
-private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ n) :
-    ∃ F : Formula signature n,
-      F.Computes interpretation (majority n) ∧
-      (F.leafSize : ℝ) ≤ (4 ^ 16 : ℕ) * ((n + 1 : ℝ) ^ ((53 : ℝ) / 10)) ∧
-      (F.size : ℝ) ≤ 2 * (4 ^ 16 : ℕ) * ((n + 1 : ℝ) ^ ((53 : ℝ) / 10)) ∧
-      F.depth ≤ 35 * (Nat.log 2 (n + 1) + 1) := by
-  classical
+private theorem majority_base_M_bounds {n : ℕ} (hn : 2 ≤ n) :
+    let t : ℕ := (n + 1) / 2
+    let M : ℕ := Nat.ceil (((2 * t - 1 : ℕ) : ℝ) / (2 * pStar))
+    n ≤ M ∧ M ≤ 3 * n ∧
+      (t : ℝ) - 1 / 2 ≤ (M : ℝ) * pStar ∧ (M : ℝ) * pStar < (t : ℝ) - 1 / 2 + pStar := by
+  intro t M
   have hpStar := pStar_bounds
   have hpStar_pos : 0 < pStar := by linarith
-  let t : ℕ := (n + 1) / 2
-  have ht_pos : 1 ≤ t := by simp only [t]; omega
-  have h2t_ge : n ≤ 2 * t := by simp only [t]; omega
   have h2t_le : 2 * t - 1 ≤ n := by simp only [t]; omega
-  let M : ℕ := Nat.ceil (((2 * t - 1 : ℕ) : ℝ) / (2 * pStar))
+  have hcast_t : ((2 * t - 1 : ℕ) : ℝ) = 2 * (t : ℝ) - 1 := by
+    have : 1 ≤ 2 * t := by simp only [t]; omega
+    rw [Nat.cast_sub this]
+    push_cast
+    ring
   have hM_ge_n : n ≤ M := by
     have hlt : ((n - 1 : ℕ) : ℝ) < ((2 * t - 1 : ℕ) : ℝ) / (2 * pStar) := by
       rw [lt_div_iff₀ (by positivity)]
       have h1 : ((n - 1 : ℕ) : ℝ) ≤ ((2 * t - 1 : ℕ) : ℝ) := by
-        exact_mod_cast (by omega : n - 1 ≤ 2 * t - 1)
+        exact_mod_cast (by simp only [t]; omega : n - 1 ≤ 2 * t - 1)
       have h2 : (1 : ℝ) ≤ ((n - 1 : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ n - 1)
       nlinarith
-    have hltM : ((n - 1 : ℕ) : ℝ) < (M : ℝ) := hlt.trans_le (Nat.le_ceil _)
-    have hnat : n - 1 < M := by exact_mod_cast hltM
+    have hnat : n - 1 < M := by exact_mod_cast (hlt.trans_le (Nat.le_ceil _))
     omega
-  have hMpos : 0 < M := by omega
   have hM_le_3n : M ≤ 3 * n := by
     have hceil_lt : (M : ℝ) < ((2 * t - 1 : ℕ) : ℝ) / (2 * pStar) + 1 :=
       Nat.ceil_lt_add_one (by positivity)
@@ -682,50 +638,44 @@ private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ 
       rw [div_le_iff₀ (by positivity)]
       have h1 : ((2 * t - 1 : ℕ) : ℝ) ≤ (n : ℝ) := by exact_mod_cast h2t_le
       nlinarith
-    have hMreal : (M : ℝ) < (3 * n : ℕ) := by
-      push_cast
-      have hn2 : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-      linarith
+    have hMreal : (M : ℝ) < (3 * n : ℕ) := by cast_linarith [hn, hceil_lt, hdiv_le]
     exact le_of_lt (by exact_mod_cast hMreal : M < 3 * n)
   have hM_lo : (t : ℝ) - 1 / 2 ≤ (M : ℝ) * pStar := by
-    have hceil : ((2 * t - 1 : ℕ) : ℝ) / (2 * pStar) ≤ (M : ℝ) := Nat.le_ceil _
-    have hmul := (div_le_iff₀ (by positivity)).mp hceil
-    have hcast : ((2 * t - 1 : ℕ) : ℝ) = 2 * (t : ℝ) - 1 := by
-      have : 1 ≤ 2 * t := by omega
-      rw [Nat.cast_sub this]; push_cast; ring
-    rw [hcast] at hmul
+    have hmul := (div_le_iff₀ (by positivity)).mp
+      (Nat.le_ceil (((2 * t - 1 : ℕ) : ℝ) / (2 * pStar)))
+    change ((2 * t - 1 : ℕ) : ℝ) ≤ (M : ℝ) * (2 * pStar) at hmul
+    rw [hcast_t] at hmul
     linarith
   have hM_hi : (M : ℝ) * pStar < (t : ℝ) - 1 / 2 + pStar := by
-    have hceil : (M : ℝ) < ((2 * t - 1 : ℕ) : ℝ) / (2 * pStar) + 1 :=
-      Nat.ceil_lt_add_one (by positivity)
-    have hmul : (M : ℝ) * (2 * pStar) < ((2 * t - 1 : ℕ) : ℝ) + 2 * pStar := by
-      have hpos2 : (0 : ℝ) < 2 * pStar := by positivity
-      have := mul_lt_mul_of_pos_right hceil hpos2
-      rw [add_mul, div_mul_cancel₀ _ hpos2.ne', one_mul] at this
-      exact this
-    have hcast : ((2 * t - 1 : ℕ) : ℝ) = 2 * (t : ℝ) - 1 := by
-      have : 1 ≤ 2 * t := by omega
-      rw [Nat.cast_sub this]; push_cast; ring
-    rw [hcast] at hmul
+    have hpos2 : (0 : ℝ) < 2 * pStar := by positivity
+    have hmul := mul_lt_mul_of_pos_right (Nat.ceil_lt_add_one (by positivity :
+      (0 : ℝ) ≤ ((2 * t - 1 : ℕ) : ℝ) / (2 * pStar))) hpos2
+    change (M : ℝ) * (2 * pStar) < _ at hmul
+    rw [add_mul, div_mul_cancel₀ _ hpos2.ne', one_mul, hcast_t] at hmul
     linarith
-  -- Choose `r₁` minimal with `(n : ℝ) < (61 / 40) ^ r₁`, and `r₂ = Nat.clog 2 (n + 1)`.
+  exact ⟨hM_ge_n, hM_le_3n, hM_lo, hM_hi⟩
+
+private theorem valiant_stage_rounds_bounds {n : ℕ} (hn : 2 ≤ n) :
+    ∃ r₁ r₂ : ℕ,
+      (n : ℝ) < (61 / 40 : ℝ) ^ r₁ ∧
+      (4 : ℝ) ^ r₁ ≤ 4 * ((n + 1 : ℝ) ^ ((33 : ℝ) / 10)) ∧
+      r₁ ≤ 2 * (Nat.log 2 (n + 1) + 1) ∧
+      r₂ ≤ Nat.log 2 n + 1 ∧
+      n + 1 ≤ 2 ^ r₂ ∧
+      (4 : ℝ) ^ r₂ ≤ 4 * (n + 1 : ℝ) ^ (2 : ℝ) := by
   have hbound_r₁ : (n : ℝ) < (61 / 40 : ℝ) ^ (2 * (Nat.log 2 (n + 1) + 1)) := by
     have hlt_nat : n < 2 ^ (Nat.log 2 (n + 1) + 1) := by
       have h1 := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 1)
       omega
     have hlt_real : (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 (n + 1) + 1) := by exact_mod_cast hlt_nat
-    have h2le : (2 : ℝ) ≤ (61 / 40 : ℝ) ^ 2 := by norm_num
     calc
       (n : ℝ) < (2 : ℝ) ^ (Nat.log 2 (n + 1) + 1) := hlt_real
       _ ≤ ((61 / 40 : ℝ) ^ 2) ^ (Nat.log 2 (n + 1) + 1) :=
-        pow_le_pow_left₀ (by norm_num) h2le _
+        pow_le_pow_left₀ (by norm_num) (by norm_num) _
       _ = (61 / 40 : ℝ) ^ (2 * (Nat.log 2 (n + 1) + 1)) := by rw [← pow_mul]
   have hex : ∃ k : ℕ, (n : ℝ) < (61 / 40 : ℝ) ^ k := ⟨_, hbound_r₁⟩
   let r₁ : ℕ := Nat.find hex
-  have hr₁_gt : (n : ℝ) < (61 / 40 : ℝ) ^ r₁ := Nat.find_spec hex
   let r₂ : ℕ := Nat.clog 2 (n + 1)
-  let r : ℕ := r₁ + 14 + r₂
-  -- Stage bounds on `r₁` and `r₂`:
   have hr₁_pow : (4 : ℝ) ^ r₁ ≤ 4 * ((n + 1 : ℝ) ^ ((33 : ℝ) / 10)) := by
     cases hr₁_eq : r₁ with
     | zero =>
@@ -734,14 +684,12 @@ private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ 
       simp only [pow_zero]
       linarith
     | succ m =>
-      have hm_le : (61 / 40 : ℝ) ^ m ≤ (n : ℝ) := by
-        have hnot := Nat.find_min hex (show m < r₁ by omega)
-        exact le_of_not_gt hnot
-      have hbase : (4 : ℝ) ^ 10 ≤ (61 / 40 : ℝ) ^ 33 := by norm_num
+      have hm_le : (61 / 40 : ℝ) ^ m ≤ (n : ℝ) :=
+        le_of_not_gt (Nat.find_min hex (show m < r₁ by omega))
       have h10 : ((4 : ℝ) ^ m) ^ 10 ≤ (n : ℝ) ^ 33 := by
         calc
           ((4 : ℝ) ^ m) ^ 10 = ((4 : ℝ) ^ 10) ^ m := by rw [← pow_mul, mul_comm, pow_mul]
-          _ ≤ ((61 / 40 : ℝ) ^ 33) ^ m := pow_le_pow_left₀ (by positivity) hbase m
+          _ ≤ ((61 / 40 : ℝ) ^ 33) ^ m := pow_le_pow_left₀ (by positivity) (by norm_num) m
           _ = ((61 / 40 : ℝ) ^ m) ^ 33 := by rw [← pow_mul, mul_comm, pow_mul]
           _ ≤ (n : ℝ) ^ 33 := pow_le_pow_left₀ (by positivity) hm_le 33
       have hrpow := Real.rpow_le_rpow (by positivity) h10 (by norm_num : (0 : ℝ) ≤ 1 / 10)
@@ -756,7 +704,6 @@ private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ 
         Real.rpow_le_rpow (by positivity) (by linarith) (by norm_num)
       rw [pow_succ']
       linarith
-  have hr₁_le : r₁ ≤ 2 * (Nat.log 2 (n + 1) + 1) := Nat.find_min' hex hbound_r₁
   have hr₂_le : r₂ ≤ Nat.log 2 n + 1 := by
     refine Nat.clog_le_of_le_pow ?_
     have hlt := Nat.lt_pow_succ_log_self (by decide : 1 < 2) n
@@ -767,149 +714,159 @@ private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ 
         2 ^ r₂ ≤ 2 ^ (Nat.log 2 n + 1) := Nat.pow_le_pow_right (by decide) hr₂_le
         _ = 2 * 2 ^ Nat.log 2 n := by rw [pow_succ']
         _ ≤ 2 * n := Nat.mul_le_mul_left 2 (Nat.pow_log_le_self 2 (by omega))
-    have h2r₂_real : (2 : ℝ) ^ r₂ ≤ 2 * (n + 1 : ℝ) := by
-      have : ((2 ^ r₂ : ℕ) : ℝ) ≤ ((2 * n : ℕ) : ℝ) := by exact_mod_cast h2r₂
-      push_cast at this
-      linarith
+    have h2r₂_real : (2 : ℝ) ^ r₂ ≤ 2 * (n + 1 : ℝ) := by cast_linarith [h2r₂]
     have h4eq : (4 : ℝ) ^ r₂ = ((2 : ℝ) ^ r₂) ^ 2 := by
-      rw [← pow_mul, mul_comm r₂ 2, pow_mul]; norm_num
+      rw [← pow_mul, mul_comm r₂ 2, pow_mul]
+      norm_num
     rw [h4eq, show (n + 1 : ℝ) ^ (2 : ℝ) = (n + 1 : ℝ) ^ (2 : ℕ) from Real.rpow_two (n + 1 : ℝ)]
     have hsq := pow_le_pow_left₀ (by positivity) h2r₂_real 2
     linarith
-  -- Realize `r`-round iterated Valiant formulas starting from the base distribution `weight x / M`.
+  exact ⟨r₁, r₂, Nat.find_spec hex, hr₁_pow, Nat.find_min' hex hbound_r₁, hr₂_le,
+    Nat.le_pow_clog (by decide : 1 < 2) (n + 1), hr₂_pow⟩
+
+private theorem valiant_gap_of_diff {n M : ℕ} {diff : ℝ}
+    (hn : 2 ≤ n) (hMpos : 0 < M) (hM_le_3n : M ≤ 3 * n) (hdiff : (1 / 10 : ℝ) ≤ diff) :
+    1 / (30 * (n : ℝ)) ≤ diff / (M : ℝ) := by
+  have hMreal_pos : (0 : ℝ) < M := Nat.cast_pos.mpr hMpos
+  have hM3n : (M : ℝ) ≤ 3 * (n : ℝ) := by exact_mod_cast hM_le_3n
+  have hdiv : (1 / 10 : ℝ) / (M : ℝ) ≤ diff / (M : ℝ) :=
+    div_le_div_of_nonneg_right hdiff hMreal_pos.le
+  have h30 : (1 / (30 * (n : ℝ))) ≤ (1 / 10 : ℝ) / (M : ℝ) := by
+    rw [div_div, one_div_le_one_div (by positivity) (by positivity)]
+    linarith
+  exact h30.trans hdiv
+
+private theorem valiant_pointwise_error_le {n M r₁ r₂ : ℕ} (hn : 2 ≤ n)
+    (hM_ge_n : n ≤ M) (hM_le_3n : M ≤ 3 * n)
+    (hM_lo : (((n + 1) / 2 : ℕ) : ℝ) - 1 / 2 ≤ (M : ℝ) * pStar)
+    (hM_hi : (M : ℝ) * pStar < (((n + 1) / 2 : ℕ) : ℝ) - 1 / 2 + pStar)
+    (hr₁_gt : (n : ℝ) < (61 / 40 : ℝ) ^ r₁) (hr₂_ge : n + 1 ≤ 2 ^ r₂) (x : BitString n) :
+    let r := r₁ + 14 + r₂
+    (if majority n x = true then 1 - valiantPoly^[r] ((BitString.weight x : ℝ) / M)
+      else valiantPoly^[r] ((BitString.weight x : ℝ) / M)) ≤ (1 / 2 : ℝ) ^ (n + 1) := by
+  intro r
+  have hpStar := pStar_bounds
+  have hMpos : 0 < M := by omega
+  have hMreal_pos : (0 : ℝ) < M := Nat.cast_pos.mpr hMpos
+  let p₀ : ℝ := (BitString.weight x : ℝ) / M
+  have hp₀_nn : 0 ≤ p₀ := by positivity
+  have hp₀_le1 : p₀ ≤ 1 := by
+    have hwM : (BitString.weight x : ℝ) ≤ (M : ℝ) := by
+      exact_mod_cast ((BitString.weight_le_length x).trans hM_ge_n)
+    exact (div_le_one hMreal_pos).mpr hwM
+  have hamp : (1 / 250 : ℝ) ≤ (61 / 40 : ℝ) ^ r₁ * (1 / (30 * (n : ℝ))) := by
+    have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
+    have h1 : (1 / 30 : ℝ) = (n : ℝ) * (1 / (30 * (n : ℝ))) := by field_simp [hn_pos.ne']
+    have h2 := mul_le_mul_of_nonneg_right hr₁_gt.le (by positivity : (0 : ℝ) ≤ 1 / (30 * (n : ℝ)))
+    linarith
+  have hsplit : valiantPoly^[r] p₀ =
+      valiantPoly^[r₂] (valiantPoly^[14] (valiantPoly^[r₁] p₀)) := by
+    rw [show r = r₂ + (14 + r₁) by simp only [r]; omega, Function.iterate_add_apply,
+      Function.iterate_add_apply]
+  have hpow_tail : (1 / 4 : ℝ) ^ (2 ^ r₂) ≤ 4 * (1 / 2 : ℝ) ^ (n + 1) := by
+    have h1 : (1 / 4 : ℝ) ^ (2 ^ r₂) = (1 / 2 : ℝ) ^ (2 * 2 ^ r₂) := by
+      rw [pow_mul]
+      norm_num
+    have h3 : (1 / 2 : ℝ) ^ (2 * 2 ^ r₂) ≤ (1 / 2 : ℝ) ^ (n + 1) :=
+      pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
+    rw [h1]
+    linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) (n + 1)]
+  cases hmaj : majority n x with
+  | true =>
+    simp only [↓reduceIte]
+    have hw : (n + 1) / 2 ≤ BitString.weight x := majority_eq_true_iff.mp hmaj
+    have hdiff : (1 / 10 : ℝ) ≤ (BitString.weight x : ℝ) - (M : ℝ) * pStar := by
+      cast_linarith [hw, hM_hi, hpStar.2]
+    have hgap : pStar + 1 / (30 * (n : ℝ)) ≤ p₀ := by
+      have hdiv := valiant_gap_of_diff hn hMpos hM_le_3n hdiff
+      have hsub : p₀ - pStar = ((BitString.weight x : ℝ) - (M : ℝ) * pStar) / (M : ℝ) := by
+        simp only [p₀]
+        field_simp [hMreal_pos.ne']
+      linarith
+    have hst1 := valiantPoly_iter_above_of_gap hp₀_le1 (by positivity) hgap hamp
+    have hst2 := valiantPoly_14_high hst1 (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2
+    have hst3 := valiantPoly_iter_tail_high hst2
+      (valiantPoly_iter_mem_unit (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1
+        (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2 14).2 r₂
+    rw [hsplit]
+    linarith
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    have hw : BitString.weight x + 1 ≤ (n + 1) / 2 := by
+      have hnot : ¬ (n + 1) / 2 ≤ BitString.weight x := fun hle => by
+        have := majority_eq_true_iff.mpr hle
+        rw [hmaj] at this
+        exact Bool.noConfusion this
+      omega
+    have hdiff : (1 / 10 : ℝ) ≤ (M : ℝ) * pStar - (BitString.weight x : ℝ) := by
+      cast_linarith [hw, hM_lo]
+    have hgap : p₀ ≤ pStar - 1 / (30 * (n : ℝ)) := by
+      have hdiv := valiant_gap_of_diff hn hMpos hM_le_3n hdiff
+      have hsub : pStar - p₀ = ((M : ℝ) * pStar - (BitString.weight x : ℝ)) / (M : ℝ) := by
+        simp only [p₀]
+        field_simp [hMreal_pos.ne']
+      linarith
+    have hst1 := valiantPoly_iter_below_of_gap hp₀_nn (by positivity) hgap hamp
+    have hst2 := valiantPoly_14_low (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1 hst1
+    have hst3 := valiantPoly_iter_tail_low
+      (valiantPoly_iter_mem_unit (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1
+        (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2 14).1 hst2 r₂
+    rw [hsplit]
+    linarith
+
+private theorem exists_monotoneFormula_majority_of_two_le {n : ℕ} (hn : 2 ≤ n) :
+    ∃ F : Formula signature n,
+      F.Computes interpretation (majority n) ∧
+      (F.leafSize : ℝ) ≤ (4 ^ 16 : ℕ) * ((n + 1 : ℝ) ^ ((53 : ℝ) / 10)) ∧
+      (F.size : ℝ) ≤ 2 * (4 ^ 16 : ℕ) * ((n + 1 : ℝ) ^ ((53 : ℝ) / 10)) ∧
+      F.depth ≤ 35 * (Nat.log 2 (n + 1) + 1) := by
+  classical
+  let M : ℕ := Nat.ceil (((2 * ((n + 1) / 2) - 1 : ℕ) : ℝ) / (2 * pStar))
+  obtain ⟨hM_ge_n, hM_le_3n, hM_lo, hM_hi⟩ := majority_base_M_bounds hn
+  have hMpos : 0 < M := by omega
+  obtain ⟨r₁, r₂, hr₁_gt, hr₁_pow, hr₁_le, hr₂_le, hr₂_ge, hr₂_pow⟩ :=
+    valiant_stage_rounds_bounds hn
+  let r : ℕ := r₁ + 14 + r₂
   have hreal := (realizedProb_base hM_ge_n hMpos).iterValiant r
-  -- Pointwise error `< 1 / 2 ^ (n + 1)` on every `x : BitString n`.
-  have hpt : ∀ x : BitString n,
-      (if majority n x = true then 1 - valiantPoly^[r] ((BitString.weight x : ℝ) / M)
-        else valiantPoly^[r] ((BitString.weight x : ℝ) / M)) ≤ (1 / 2 : ℝ) ^ (n + 1) := by
-    intro x
-    let p₀ : ℝ := (BitString.weight x : ℝ) / M
-    have hp₀_nn : 0 ≤ p₀ := by positivity
-    have hp₀_le1 : p₀ ≤ 1 := by
-      have hw : BitString.weight x ≤ n := BitString.weight_le_length x
-      have hwM : (BitString.weight x : ℝ) ≤ (M : ℝ) := by exact_mod_cast (hw.trans hM_ge_n)
-      exact (div_le_one (Nat.cast_pos.mpr hMpos)).mpr hwM
-    have hMreal_pos : (0 : ℝ) < M := Nat.cast_pos.mpr hMpos
-    have hM3n : (M : ℝ) ≤ 3 * (n : ℝ) := by exact_mod_cast hM_le_3n
-    have hamp : (1 / 250 : ℝ) ≤ (61 / 40 : ℝ) ^ r₁ * (1 / (30 * (n : ℝ))) := by
-      have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-      have h1 : (1 / 30 : ℝ) = (n : ℝ) * (1 / (30 * (n : ℝ))) := by
-        field_simp [hn_pos.ne']
-      have h2 : (n : ℝ) * (1 / (30 * (n : ℝ))) ≤
-          (61 / 40 : ℝ) ^ r₁ * (1 / (30 * (n : ℝ))) :=
-        mul_le_mul_of_nonneg_right hr₁_gt.le (by positivity)
-      linarith
-    have hsplit : valiantPoly^[r] p₀ =
-        valiantPoly^[r₂] (valiantPoly^[14] (valiantPoly^[r₁] p₀)) := by
-      rw [show r = r₂ + (14 + r₁) by simp only [r]; omega, Function.iterate_add_apply,
-        Function.iterate_add_apply]
-    have hpow_tail : (1 / 4 : ℝ) ^ (2 ^ r₂) ≤ 4 * (1 / 2 : ℝ) ^ (n + 1) := by
-      have h1 : (1 / 4 : ℝ) ^ (2 ^ r₂) = (1 / 2 : ℝ) ^ (2 * 2 ^ r₂) := by
-        rw [pow_mul]; norm_num
-      have h2 : n + 1 ≤ 2 ^ r₂ := Nat.le_pow_clog (by decide : 1 < 2) (n + 1)
-      have h3 : (1 / 2 : ℝ) ^ (2 * 2 ^ r₂) ≤ (1 / 2 : ℝ) ^ (n + 1) :=
-        pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega)
-      rw [h1]
-      linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) (n + 1)]
-    cases hmaj : majority n x with
-    | true =>
-      simp only [↓reduceIte]
-      have hw : t ≤ BitString.weight x := majority_eq_true_iff.mp hmaj
-      have hgap : pStar + 1 / (30 * (n : ℝ)) ≤ p₀ := by
-        have hwR : (t : ℝ) ≤ (BitString.weight x : ℝ) := by exact_mod_cast hw
-        have hdiff : (1 / 10 : ℝ) ≤ (BitString.weight x : ℝ) - (M : ℝ) * pStar := by linarith
-        have hdiv : (1 / 10 : ℝ) / (M : ℝ) ≤ p₀ - pStar := by
-          have : p₀ - pStar = ((BitString.weight x : ℝ) - (M : ℝ) * pStar) / (M : ℝ) := by
-            simp only [p₀]; field_simp [hMreal_pos.ne']
-          rw [this]
-          exact div_le_div_of_nonneg_right hdiff hMreal_pos.le
-        have h30 : (1 / (30 * (n : ℝ))) ≤ (1 / 10 : ℝ) / (M : ℝ) := by
-          rw [div_div, one_div_le_one_div (by positivity) (by positivity)]
-          linarith
-        linarith
-      have hst1 : (385 / 1000 : ℝ) ≤ valiantPoly^[r₁] p₀ :=
-        valiantPoly_iter_above_of_gap hp₀_le1 (by positivity) hgap hamp
-      have hst2 : (15 / 16 : ℝ) ≤ valiantPoly^[14] (valiantPoly^[r₁] p₀) :=
-        valiantPoly_14_high hst1 (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2
-      have hst3 := valiantPoly_iter_tail_high hst2
-        (valiantPoly_iter_mem_unit (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1
-          (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2 14).2 r₂
-      rw [hsplit]
-      linarith
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      have hw : BitString.weight x + 1 ≤ t := by
-        have hnot : ¬ t ≤ BitString.weight x := by
-          intro hle
-          have := majority_eq_true_iff.mpr hle
-          rw [hmaj] at this
-          exact Bool.noConfusion this
-        omega
-      have hgap : p₀ ≤ pStar - 1 / (30 * (n : ℝ)) := by
-        have hwR : (BitString.weight x : ℝ) + 1 ≤ (t : ℝ) := by exact_mod_cast hw
-        have hdiff : (1 / 10 : ℝ) ≤ (M : ℝ) * pStar - (BitString.weight x : ℝ) := by linarith
-        have hdiv : (1 / 10 : ℝ) / (M : ℝ) ≤ pStar - p₀ := by
-          have : pStar - p₀ = ((M : ℝ) * pStar - (BitString.weight x : ℝ)) / (M : ℝ) := by
-            simp only [p₀]; field_simp [hMreal_pos.ne']
-          rw [this]
-          exact div_le_div_of_nonneg_right hdiff hMreal_pos.le
-        have h30 : (1 / (30 * (n : ℝ))) ≤ (1 / 10 : ℝ) / (M : ℝ) := by
-          rw [div_div, one_div_le_one_div (by positivity) (by positivity)]
-          linarith
-        linarith
-      have hst1 : valiantPoly^[r₁] p₀ ≤ 379 / 1000 :=
-        valiantPoly_iter_below_of_gap hp₀_nn (by positivity) hgap hamp
-      have hst2 : valiantPoly^[14] (valiantPoly^[r₁] p₀) ≤ 1 / 16 :=
-        valiantPoly_14_low (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1 hst1
-      have hst3 := valiantPoly_iter_tail_low
-        (valiantPoly_iter_mem_unit (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).1
-          (valiantPoly_iter_mem_unit hp₀_nn hp₀_le1 r₁).2 14).1 hst2 r₂
-      rw [hsplit]
-      linarith
-  -- Union bound over all `2 ^ n` inputs.
   have hfail : ∑ x : BitString n,
       (if majority n x = true then 1 - valiantPoly^[r] ((BitString.weight x : ℝ) / M)
         else valiantPoly^[r] ((BitString.weight x : ℝ) / M)) < 1 := by
     calc
       ∑ x : BitString n, _ ≤ ∑ _ : BitString n, (1 / 2 : ℝ) ^ (n + 1) :=
-        Finset.sum_le_sum fun x _ => hpt x
+        Finset.sum_le_sum fun x _ =>
+          valiant_pointwise_error_le hn hM_ge_n hM_le_3n hM_lo hM_hi hr₁_gt hr₂_ge x
       _ = (Fintype.card (BitString n) : ℝ) * (1 / 2 : ℝ) ^ (n + 1) := by
         simp [Finset.sum_const, nsmul_eq_mul]
       _ = (2 : ℝ) ^ n * (1 / 2 : ℝ) ^ (n + 1) := by
-        rw [Fintype.card_pi]; simp
+        rw [Fintype.card_pi]
+        simp
       _ = 1 / 2 := by
         rw [pow_succ, ← mul_assoc, ← mul_pow]
         norm_num
       _ < 1 := by norm_num
   obtain ⟨F, hFcomp, hFleaf, hFsize, hFdepth⟩ := hreal.exists_computes hfail
-  -- Bound `4 ^ r` and `2 * r + 1`.
   have h4r : (4 : ℝ) ^ r ≤ (4 ^ 16 : ℕ) * ((n + 1 : ℝ) ^ ((53 : ℝ) / 10)) := by
-    have hsplit4 : (4 : ℝ) ^ r = (4 : ℝ) ^ 14 * (4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂ := by
-      simp only [r, pow_add]; ring
-    rw [hsplit4]
-    have hmul : (4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂ ≤
-        (4 * (n + 1 : ℝ) ^ ((33 : ℝ) / 10)) * (4 * (n + 1 : ℝ) ^ (2 : ℝ)) :=
-      mul_le_mul hr₁_pow hr₂_pow (by positivity) (by positivity)
+    have hsplit4 : (4 : ℝ) ^ r = (4 : ℝ) ^ 14 * ((4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂) := by
+      simp only [r, pow_add]
+      ring
+    have hmul := mul_le_mul hr₁_pow hr₂_pow (by positivity) (by positivity)
     have hrpow_add : (n + 1 : ℝ) ^ ((33 : ℝ) / 10) * (n + 1 : ℝ) ^ (2 : ℝ) =
         (n + 1 : ℝ) ^ ((53 : ℝ) / 10) := by
       rw [← Real.rpow_add (by positivity : (0 : ℝ) < n + 1)]
       norm_num
     have h416 : ((4 ^ 16 : ℕ) : ℝ) = (4 : ℝ) ^ 14 * 16 := by norm_num
-    rw [h416]
+    rw [hsplit4, h416]
     calc
-      (4 : ℝ) ^ 14 * (4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂
-          = (4 : ℝ) ^ 14 * ((4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂) := by ring
-      _ ≤ (4 : ℝ) ^ 14 * ((4 * (n + 1 : ℝ) ^ ((33 : ℝ) / 10)) * (4 * (n + 1 : ℝ) ^ (2 : ℝ))) :=
+      (4 : ℝ) ^ 14 * ((4 : ℝ) ^ r₁ * (4 : ℝ) ^ r₂)
+          ≤ (4 : ℝ) ^ 14 * ((4 * (n + 1 : ℝ) ^ ((33 : ℝ) / 10)) * (4 * (n + 1 : ℝ) ^ (2 : ℝ))) :=
         mul_le_mul_of_nonneg_left hmul (by positivity)
       _ = (4 : ℝ) ^ 14 * 16 * ((n + 1 : ℝ) ^ ((33 : ℝ) / 10) * (n + 1 : ℝ) ^ (2 : ℝ)) := by ring
       _ = (4 : ℝ) ^ 14 * 16 * (n + 1 : ℝ) ^ ((53 : ℝ) / 10) := by rw [hrpow_add]
   have hlog_mono : Nat.log 2 n ≤ Nat.log 2 (n + 1) := Nat.log_mono_right (Nat.le_succ n)
   refine ⟨F, hFcomp, ?_, ?_, ?_⟩
-  · have hcast : (F.leafSize : ℝ) ≤ (4 : ℝ) ^ r := by exact_mod_cast hFleaf
-    exact hcast.trans h4r
+  · exact (show (F.leafSize : ℝ) ≤ (4 : ℝ) ^ r by exact_mod_cast hFleaf).trans h4r
   · have h2le : F.size ≤ 2 * 4 ^ r := hFsize.trans (Nat.sub_le _ _)
-    have hcast : (F.size : ℝ) ≤ 2 * (4 : ℝ) ^ r := by exact_mod_cast h2le
-    linarith
+    cast_linarith [h2le, h4r]
   · calc
       F.depth ≤ 2 * r + 1 := hFdepth
       _ = 2 * (r₁ + 14 + r₂) + 1 := rfl

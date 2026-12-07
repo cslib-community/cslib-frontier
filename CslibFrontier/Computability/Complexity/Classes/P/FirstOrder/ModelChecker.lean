@@ -155,7 +155,7 @@ theorem valuesIndex_val {n k : ℕ} (xs : Fin k → Fin n) :
     rw [Fin.val_succ, pow_succ]
     ring
 
-private theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
+theorem sum_elim_val {α : Type w} {n k : ℕ} (σ : α → Fin n) (xs : Fin k → Fin n) :
     Sum.elim (fun x => (σ x : ℕ)) (fun j => (xs j : ℕ)) = fun x => Fin.val (Sum.elim σ xs x) := by
   funext x; cases x <;> rfl
 
@@ -164,7 +164,7 @@ private theorem fin_snoc_val {n k : ℕ} (xs : Fin k → Fin n) (x : Fin n) :
       fun j => Fin.val (Fin.snoc (α := fun _ => Fin n) xs x j) := by
   funext i; exact Fin.lastCases (by simp) (fun j => by simp) i
 
-private theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
+theorem option_elim_val {α : Type w} {n : ℕ} (σ : α → Fin n) (x : Fin n) :
     (Option.elim · (x : ℕ) fun y => (σ y : ℕ)) = fun y => Fin.val (Option.elim y x σ) := by
   funext y; cases y <;> rfl
 
@@ -176,7 +176,7 @@ variable (v : Vocabulary L) {a : EncodedStructure}
     (v.table a ⟨k, r⟩).getD (tupleIndex xs) false = true ↔ Language.Structure.RelMap r xs)
 
 /-- Ordered term evaluation agrees with native Mathlib realization. -/
-private theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
+theorem termValue_eq {α : Type w} (σ : α → Fin a.1) (t : (Ordered.language L).Term α) :
     termValue a.1 (fun x => (σ x : ℕ)) t = Fin.val (t.realize σ) := by
   cases t with
   | var x => rfl

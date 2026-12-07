@@ -196,15 +196,6 @@ theorem ComputesMonotonePerm.computesMonotoneShift {n q m : ℕ}
 
 /-! ### Monotonicity of circuit evaluation and antichain necessity -/
 
-private theorem trace_mono {N G : ℕ} (p : Program signature N G)
-    {x y : Fin N → Bool} (hxy : x ≤ y) (w : Wire N G) :
-    p.trace interpretation x w ≤ p.trace interpretation y w :=
-  p.trace_rel (· ≤ ·) hxy (fun _ _ _ h => interpretation_mono _ h) w
-
-private theorem eval_mono {N M : ℕ} (c : Circuit signature N M) :
-    Monotone (c.eval interpretation) :=
-  fun _ _ hxy o => trace_mono c.program hxy (c.outputs o)
-
 private theorem not_le_of_eval_permuteVec {ι : Type*} {n q m : ℕ}
     {c : Circuit signature (n * q + m) (n * q)} {γ : ι → Fin m → Bool}
     {φ : ι → Equiv.Perm (Fin n)}
@@ -216,7 +207,7 @@ private theorem not_le_of_eval_permuteVec {ι : Type*} {n q m : ℕ}
   let X : Fin (n * q) → Bool := fun u => decide (u = u₁)
   have happ : Fin.append X (γ r₁) ≤ Fin.append X (γ r₂) :=
     Fin.addCases (fun _ => by simp) (fun t => by simpa using hle t)
-  have hmono := eval_mono c happ (finProdFinEquiv (j, ⟨0, hq⟩))
+  have hmono := Circuit.eval_mono c happ (finProdFinEquiv (j, ⟨0, hq⟩))
   rw [hc X r₁, hc X r₂] at hmono
   simp only [permuteVec_finProdFinEquiv, X, u₁, decide_true] at hmono
   exact hj (Prod.mk.inj (finProdFinEquiv.injective
@@ -780,7 +771,7 @@ private theorem exists_projection_path {D m G : ℕ} (p : Program signature (D +
     refine ⟨∅, by simp [inputsWithin], by simp, (fun _ hj => nomatch hj), fun _ _ => rfl⟩
   · have hmono_arg (a) : Monotone fun X : Fin D → Bool =>
         p.trace interpretation (Fin.append X Y) ((p.lines g).wires a) := fun _ _ hle =>
-      trace_mono p (Fin.addCases (fun r => by simpa using hle r)
+      Program.trace_mono p (Fin.addCases (fun r => by simpa using hle r)
         fun _ => by simp) _
     obtain ⟨a, hcost, ha⟩ := exists_arg_eq_proj_of_interpretation_eq_proj (p.lines g).op
       (fun a X => p.trace interpretation (Fin.append X Y) ((p.lines g).wires a)) u hmono_arg
