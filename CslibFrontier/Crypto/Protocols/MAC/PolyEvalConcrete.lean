@@ -30,17 +30,19 @@ recoveries.
      7.12 (`IsDeltaUniversalHash` + uniform pad mask → `Game.SuccWithin` in `forgeExperiment`).
 2. **Polynomial-evaluation MACs ([KatzLindell2020], Theorem 4.17 & Exercise 4.22)**:
    * `succWithin_oneTime_polyEvalHash`, `succWithin_randomNonceStrong_polyEvalHash`: concrete
-     `ℓ n / |F n|` (and `+ Q.choose 2 / |N n|` for randomized nonces) security for
-     `PolynomialEvaluation.hash`.
+     `ℓ n / |F n|` (one-time) and `+ Q.choose 2 / |N n|` (ideal randomized-nonce random-function
+     model) security for `PolynomialEvaluation.hash`.
    * `indistinguishable_randomNonceStrong_polyEvalHash_of_negligible`: growing-family asymptotic
-     recovery under polynomially bounded query schedules.
+     recovery under eventually polynomially bounded query schedules in the ideal random-function
+     model.
    * `not_succWithin_oneTime_constantTermHash`, `not_succWithin_oneTime_fixedTopHash_zeroLen`,
      `not_succWithin_oneTime_ascendingHash_zeroLen`: concrete Exercise 4.22 refutations.
 3. **GHASH (`Game.SuccWithin`, [BonehShoup2023], Section 9.7)**:
-   * `succWithin_nonceStrong_ghashBits`, `succWithin_randomNonceStrong_ghashBits`: concrete
-     `ℓ n / 2 ^ (w n)` and randomized-nonce `Game.SuccWithin` bounds for `ghashBits`.
-   * `indistinguishable_nonceStrong_ghashBits_of_negligible`: growing-family asymptotic recovery
-     when `2 ^ (-w n)` is negligible.
+   * `succWithin_nonceStrong_ghashBits`, `succWithin_randomNonceStrong_ghashBits`: concrete ideal
+     (truly random pad function) `ℓ n / 2 ^ (w n)` and randomized-nonce `Game.SuccWithin` bounds
+     for `ghashBits`.
+   * `indistinguishable_nonceStrong_ghashBits_of_negligible`: growing-family asymptotic recovery in
+     the ideal random-function model when `2 ^ (-w n)` is negligible.
    * `not_succWithin_oneTime_ghash_raw`: without length-determining encoding, raw GHASH collides
      on `[]` and `[0]` under every key, refuting any `Game.SuccWithin` bound `< 1`.
 
@@ -119,8 +121,8 @@ theorem succWithin_oneTime_polyEvalHash (ℓ : ℕ → ℕ)
     (fun n => isDeltaUniversalHash_coe_div
       (isDeltaUniversalHash_hash (hencode n)))
 
-/-- **Sharp concrete randomized-nonce SUF-CMA security for `PolynomialEvaluation.hash`**:
-`Q.choose 2 / |N n| + max (ℓ n / |F n|) (1 / |F n|)`. -/
+/-- **Sharp concrete ideal randomized-nonce SUF-CMA security for `PolynomialEvaluation.hash`**
+(truly random pad function): `Q.choose 2 / |N n| + max (ℓ n / |F n|) (1 / |F n|)`. -/
 theorem succWithin_randomNonceStrong_polyEvalHash {N : ℕ → Type}
     [∀ n, Fintype (N n)] [∀ n, Nonempty (N n)] [∀ n, DecidableEq (N n)]
     (ℓ : ℕ → ℕ) (encodeLength : ∀ n, Fin (ℓ n) → F n)
@@ -137,9 +139,10 @@ theorem succWithin_randomNonceStrong_polyEvalHash {N : ℕ → Type}
     (fun n => isDeltaUniversalHash_coe_div
       (isDeltaUniversalHash_hash (hencode n)))
 
-/-- **Growing-family asymptotic recovery for randomized-nonce `PolynomialEvaluation.hash`**: when
-`ℓ` is polynomially bounded and both `1 / |F n|` and `1 / |N n|` are negligible, every
-polynomially query-bounded `RandomNonceForger` family has negligible SUF-CMA forgery probability. -/
+/-- **Growing-family asymptotic recovery for ideal randomized-nonce `PolynomialEvaluation.hash`**
+(truly random pad function): when `ℓ` is polynomially bounded and both `1 / |F n|` and `1 / |N n|`
+are negligible, every eventually polynomially query-bounded `RandomNonceForger` family has
+negligible SUF-CMA forgery probability. -/
 theorem indistinguishable_randomNonceStrong_polyEvalHash_of_negligible {N : ℕ → Type}
     [∀ n, Fintype (N n)] [∀ n, Nonempty (N n)] [∀ n, DecidableEq (N n)]
     (ℓ : ℕ → ℕ) (hℓ : PolynomiallyBounded ℓ)
@@ -151,7 +154,8 @@ theorem indistinguishable_randomNonceStrong_polyEvalHash_of_negligible {N : ℕ 
         randomNonceStrongGame (PMF.uniformOfFintype (F n))
           (PolynomialEvaluation.hash (encodeLength n)) (A n))
       (fun _ _ => PMF.pure false)
-      (fun A => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, WithinRandomNonceQueries n (Q n) A) :=
+      (fun A => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
+        ∀ᶠ n in Filter.atTop, WithinRandomNonceQueries n (Q n) A) :=
   indistinguishable_randomNonceStrongGame_of_negligible
     (fun n => PMF.uniformOfFintype (F n))
     (fun n => PolynomialEvaluation.hash (encodeLength n))
@@ -254,7 +258,7 @@ private theorem isDeltaUniversalHash_ghashBits_nnreal {F X : Type} [Field F] {w 
   simpa only [ENNReal.coe_div (pow_ne_zero w two_ne_zero), ENNReal.coe_natCast, ENNReal.coe_pow,
     ENNReal.coe_ofNat] using isDeltaUniversalHash_ghashBits e enc hinj hlast hlen
 
-/-- **Concrete nonce-based SUF-CMA security for `ghashBits`**:
+/-- **Concrete ideal nonce-based SUF-CMA security for `ghashBits`** (truly random pad function):
 `max (ℓ n / 2 ^ (w n)) (2 ^ (w n))⁻¹`. -/
 theorem succWithin_nonceStrong_ghashBits {F X N : ℕ → Type}
     [∀ n, Field (F n)] [∀ n, DecidableEq (X n)]
@@ -276,8 +280,8 @@ theorem succWithin_nonceStrong_ghashBits {F X N : ℕ → Type}
       (fun n k x => ghashBits (e n) k (enc n x))
       (fun n => isDeltaUniversalHash_ghashBits_nnreal (e n) (enc n) (hinj n) (hlast n) (hlen n))
 
-/-- **Sharp concrete randomized-nonce SUF-CMA security for `ghashBits`**:
-`Q.choose 2 / |N n| + max (ℓ n / 2 ^ (w n)) (2 ^ (w n))⁻¹`. -/
+/-- **Sharp concrete ideal randomized-nonce SUF-CMA security for `ghashBits`** (truly random pad
+function): `Q.choose 2 / |N n| + max (ℓ n / 2 ^ (w n)) (2 ^ (w n))⁻¹`. -/
 theorem succWithin_randomNonceStrong_ghashBits {F X N : ℕ → Type}
     [∀ n, Field (F n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (N n)] [∀ n, Nonempty (N n)] [∀ n, DecidableEq (N n)]
@@ -299,9 +303,9 @@ theorem succWithin_randomNonceStrong_ghashBits {F X N : ℕ → Type}
       (fun n k x => ghashBits (e n) k (enc n x))
       (fun n => isDeltaUniversalHash_ghashBits_nnreal (e n) (enc n) (hinj n) (hlast n) (hlen n))
 
-/-- **Growing-family asymptotic recovery for nonce-based `ghashBits`**: when `ℓ` is polynomially
-bounded and `2 ^ (-w n)` is negligible, every unbounded `NonceForger` family has negligible
-SUF-CMA forgery probability. -/
+/-- **Growing-family asymptotic recovery for ideal nonce-based `ghashBits`** (truly random pad
+function): when `ℓ` is polynomially bounded and `2 ^ (-w n)` is negligible, every unbounded
+`NonceForger` family has negligible SUF-CMA forgery probability. -/
 theorem indistinguishable_nonceStrong_ghashBits_of_negligible {F X N : ℕ → Type}
     [∀ n, Field (F n)] [∀ n, DecidableEq (X n)]
     [∀ n, Fintype (N n)] [∀ n, DecidableEq (N n)]

@@ -17,8 +17,8 @@ import Mathlib.NumberTheory.Bertrand
 # Checked tests for concrete FO KEM, Carter–Wegman, Polynomial-Evaluation, and GHASH MACs
 
 Exercises:
-1. Concrete `saltedCorrBound` numerical check and non-trivial `#11067` query-making witness for
-   `WithinROQueries` (`oneGHQueryROAdv` at `(1, 1)` vs `(0, 1)`).
+1. Non-trivial `#11067` query-making witness for `WithinROQueries` (`oneGHQueryROAdv` at `(1, 1)`
+   vs `(0, 1)`).
 2. Concrete non-vacuity refutations (`¬ Game.IndistinguishableWithin`) of `SpreadNecessity`
    (`byteIdPKE` on `BitString 8`) and `NoCheck` (`nibbleBitPKE` on `Fin 4 → Bool`, `BitString 8`
    keys).
@@ -26,14 +26,14 @@ Exercises:
    `rareFailPKE`, plus non-trivial `#11067` query-making witnesses for `WithinROFullQueries` and
    `WithinSaltedQueries` plugged into `indistinguishableWithin_eagerIndCcaBotGame_simBotGame` and
    `indistinguishableWithin_salted_realHandler_simHandler`.
-4. 128-bit concrete bounds for GCM/GHASH (`ℓ = 2 ^ 32`, `|N| = 2 ^ 128`, `Q = 2 ^ 32`, plus
-   `Q = 0` boundary), Poly1305-scale prime field (`|F| = 2 ^ 130 - 5`, `ℓ = 2 ^ 20`), concrete
+4. Ideal-model 128-bit concrete bounds for GCM/GHASH (`ℓ = 2 ^ 32`, `|N| = 2 ^ 128`, `Q = 2 ^ 32`,
+   plus `Q = 0` boundary), Poly1305-scale prime field (`|F| = 2 ^ 130 - 5`, `ℓ = 2 ^ 20`), concrete
    `ZMod 17` `PolynomialEvaluation.hash` instantiations via `succWithin_oneTime_polyEvalHash` and
    `succWithin_randomNonceStrong_polyEvalHash`, and masked-DUF `forgeExperiment` instantiation via
    `succWithin_forgeExperiment_add_uniform_of_duf`.
 5. Concrete MAC refutations (`¬ Game.SuccWithin`) for zero-query guessing (`BitString 8`),
-   constant-difference nonce forgery over `ZMod 17`, unpadded raw GHASH over `ZMod 17`, and
-   `constantTermHash` / `fixedTopHash` / `ascendingHash` broken length encodings over `ZMod 17`,
+   constant-difference `nonceStrongGame` forgery over `ZMod 17`, unpadded raw GHASH over `ZMod 17`,
+   and `constantTermHash` / `fixedTopHash` / `ascendingHash` broken length encodings over `ZMod 17`,
    plus a non-trivial `#11067` 2-query witness for `WithinRandomNonceQueries`.
 6. Unconditional growing-family asymptotic recovery instantiations for `ghashBits` (over
    `BinaryField (n + 8)`) and `PolynomialEvaluation.hash` (over Bertrand primes `p n > 2 ^ (n+1)`).
@@ -48,13 +48,7 @@ open Cslib.Crypto.Protocols.FujisakiOkamoto
 open Cslib.Crypto.Protocols.CarterWegman
 open scoped ENNReal NNReal
 
-/-! ### Section 1: Concrete FO Bounds and `WithinROQueries` Witness -/
-
--- Concrete 128-bit salted-FO correctness boundary (`δ = 2^(-140)`, `qRO = 2^40`, `qD = 2^30`):
--- `(2^40 + 2^30) * 2^(-140) < 2^(-99)`.
-example : saltedCorrBound ((2 : ℝ≥0) ^ (-140 : ℤ)) (2 ^ 40) (2 ^ 30) < (2 : ℝ≥0) ^ (-99 : ℤ) := by
-  rw [saltedCorrBound]
-  norm_num
+/-! ### Section 1: Concrete FO `WithinROQueries` Witness -/
 
 -- Non-trivial query-making `WithinROQueries` witness (`1` `G` query + `1` `H` query).
 private def oneGHQueryROAdv : ROAdversary Unit (BitString 8) Unit (BitString 8) (BitString 8) :=
@@ -99,7 +93,7 @@ private theorem not_indistinguishableWithin_byteId_unspread (b : Bool) :
     (P := fun _ => byteIdPKE) (m₀ := fun _ => 0)
     (sampleMsg := fun _ => ProbComp.uniform (BitString 8))
     (sampleKey := fun _ => ProbComp.uniform (BitString 8))
-    (fun _ => ProbComp.eval_uniform _) b (n := 0) ?_
+    b (n := 0) (ProbComp.eval_uniform _) ?_
   rw [BitString.card]
   norm_num
 
@@ -131,7 +125,7 @@ private theorem not_indistinguishableWithin_nibble_noCheck :
     (CT := fun _ => Fin 4 → Bool) (K := fun _ => BitString 8) (k := fun _ => 4)
     (P := fun _ => nibbleBitPKE) (sampleMsg := fun _ => ProbComp.uniform (Fin 4 → Bool))
     (sampleKey := fun _ => ProbComp.uniform (BitString 8))
-    (fun _ => ProbComp.eval_uniform _) (fun _ _ _ _ _ _ _ => rfl) (n := 0) ?_
+    (n := 0) (ProbComp.eval_uniform _) (fun _ _ _ _ _ _ => rfl) ?_
   rw [BitString.card]
   norm_num
 
@@ -291,7 +285,7 @@ example (n : ℕ) :
           (fun _ => pure (⟨(0, 0), ()⟩, ())) (rareFailSaltedAdv n))
         ((rareFailSaltedScheme n).randomizedSimHandlerGame
           (fun _ => pure (⟨(0, 0), ()⟩, ())) (rareFailSaltedAdv n)) ≤
-      saltedCorrBound (((2 : ℝ≥0) ^ n)⁻¹) 1 1 :=
+      ((1 + 1 : ℕ) : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ :=
   indistinguishableWithin_salted_realHandler_simHandler
     (PK := fun _ => Unit) (SK := fun _ => Unit) (M := BitString) (R := BitString)
     (CT := fun k => BitString k × BitString k) (JointPrefix := fun _ => Unit)
@@ -410,6 +404,16 @@ example {X : Type} [DecidableEq X] (d c : X → List Bool)
     exact div_le_div_of_nonneg_right (by exact_mod_cast hℓ) (by positivity)
   rwa [hmax] at h
 
+-- Shared injectivity helper for `Fin ℓ → ZMod p` length encodings when `ℓ ≤ p`.
+private theorem val_injective_zmod {p ℓ : ℕ} (hℓ : ℓ ≤ p) :
+    Function.Injective (fun d : Fin ℓ => (d.val : ZMod p)) := by
+  intro a b hab
+  have ha : a.val < p := lt_of_lt_of_le a.isLt hℓ
+  have hb : b.val < p := lt_of_lt_of_le b.isLt hℓ
+  have hval := congrArg ZMod.val hab
+  simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
+  exact Fin.ext hval
+
 -- Poly1305-scale prime field `ZMod p` (`p = 2^130 - 5`, `ℓ = 2^20`, `Q = 2^30`):
 -- `succWithin_oneTime_polyEvalHash` gives `< 2^(-109)` and
 -- `succWithin_randomNonceStrong_polyEvalHash` with 128-bit nonces gives `< 2^(-68)`.
@@ -426,13 +430,7 @@ example {p : ℕ} [Fact (Nat.Prime p)] (hp : p = 2 ^ 130 - 5)
       (randomNonceStrongGame (PMF.uniformOfFintype (ZMod p))
         (PolynomialEvaluation.hash (fun d : Fin (2 ^ 20) => (d.val : ZMod p))) A₂) <
         (2 : ℝ≥0) ^ (-68 : ℤ) := by
-  have henc : Function.Injective (fun d : Fin (2 ^ 20) => (d.val : ZMod p)) := by
-    intro a b hab
-    have hval := congrArg ZMod.val hab
-    have ha : a.val < p := lt_trans a.isLt (by omega)
-    have hb : b.val < p := lt_trans b.isLt (by omega)
-    simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
-    exact Fin.ext hval
+  have henc := val_injective_zmod (p := p) (ℓ := 2 ^ 20) (by omega)
   have h1 := succWithin_oneTime_polyEvalHash (F := fun _ => ZMod p) (fun _ => 2 ^ 20)
     (fun _ d => (d.val : ZMod p)) (fun _ => henc) 0 () (fun _ => A₁) trivial
   have h2 := succWithin_randomNonceStrong_polyEvalHash (F := fun _ => ZMod p)
@@ -471,13 +469,7 @@ example (A₁ : OneTimeForger (PolynomialEvaluation.Message (ZMod 17) 8) (ZMod 1
       (randomNonceStrongGame (PMF.uniformOfFintype (ZMod 17))
         (PolynomialEvaluation.hash (fun d : Fin 8 => (d.val : ZMod 17))) A₂) ≤
         ((4 : ℕ).choose 2 : ℝ≥0) / 256 + (8 : ℝ≥0) / 17 := by
-  have henc : Function.Injective (fun d : Fin 8 => (d.val : ZMod 17)) := by
-    intro a b hab
-    have hval := congrArg ZMod.val hab
-    have ha : a.val < 17 := lt_trans a.isLt (by omega)
-    have hb : b.val < 17 := lt_trans b.isLt (by omega)
-    simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
-    exact Fin.ext hval
+  have henc := val_injective_zmod (p := 17) (ℓ := 8) (by omega)
   have h1 := succWithin_oneTime_polyEvalHash (F := fun _ => ZMod 17) (fun _ => 8)
     (fun _ d => (d.val : ZMod 17)) (fun _ => henc) 0 () (fun _ => A₁) trivial
   have h2 := succWithin_randomNonceStrong_polyEvalHash (F := fun _ => ZMod 17)
@@ -506,13 +498,7 @@ example
         (Signer.ofSign (fun (key : ZMod 17 × ZMod 17) m => pure (H key.1 m + key.2))).oneTime
         (fun _ (key : ZMod 17 × ZMod 17) m t => decide (H key.1 m + key.2 = t))
         freshPair A)) ≤ (2 : ℝ≥0) / 17 := by
-  have henc : Function.Injective (fun d : Fin 2 => (d.val : ZMod 17)) := by
-    intro a b hab
-    have hval := congrArg ZMod.val hab
-    have ha : a.val < 17 := lt_trans a.isLt (by omega)
-    have hb : b.val < 17 := lt_trans b.isLt (by omega)
-    simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
-    exact Fin.ext hval
+  have henc := val_injective_zmod (p := 17) (ℓ := 2) (by omega)
   have hduf : IsDeltaUniversalHash (PMF.uniformOfFintype (ZMod 17))
       (PolynomialEvaluation.hash (fun d : Fin 2 => (d.val : ZMod 17)))
       (((2 : ℝ≥0) / 17 : ℝ≥0) : ℝ≥0∞) := by
@@ -569,13 +555,7 @@ example :
       (randomNonceStrongGame (PMF.uniformOfFintype (ZMod 17))
         (PolynomialEvaluation.hash (fun d : Fin 8 => (d.val : ZMod 17)))
         sampleRandomNonceWitness) ≤ ((2 : ℕ).choose 2 : ℝ≥0) / 256 + (8 : ℝ≥0) / 17 := by
-  have henc : Function.Injective (fun d : Fin 8 => (d.val : ZMod 17)) := by
-    intro a b hab
-    have hval := congrArg ZMod.val hab
-    have ha : a.val < 17 := lt_trans a.isLt (by omega)
-    have hb : b.val < 17 := lt_trans b.isLt (by omega)
-    simp only [ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
-    exact Fin.ext hval
+  have henc := val_injective_zmod (p := 17) (ℓ := 8) (by omega)
   have h := succWithin_randomNonceStrong_polyEvalHash (F := fun _ => ZMod 17)
     (N := fun _ => BitString 8) (fun _ => 8) (fun _ d => (d.val : ZMod 17)) (fun _ => henc)
     0 2 (fun _ => sampleRandomNonceWitness) withinRandomNonceQueries_sampleWitness.1
@@ -589,22 +569,19 @@ example :
   exact h
 
 -- Constant-difference nonce MAC over `ZMod 17` (`hash k m := k + m`): `m₀ = 0, m₁ = 1` gives
--- difference `1`, refuting `nonceFnHandler` `Game.SuccWithin` for every bound `< 1`.
+-- difference `1`, refuting `nonceStrongGame` `Game.SuccWithin` for every bound `< 1`.
 private theorem not_succWithin_zmod17_shiftHash :
     ¬ Game.SuccWithin
       (fun (F : ∀ _ : ℕ, NonceForger (ZMod 17) (ZMod 17) (ZMod 17)) k =>
-        (PMF.uniformOfFintype (ZMod 17)).bind fun key =>
-          (PMF.uniformOfFintype (ZMod 17 → ZMod 17)).bind fun rf => ((F k).coins).bind fun s =>
-            ((OracleComp.interpret (nonceFnHandler (fun k m => k + m) key rf)
-              ((F k).forge s)).run []).bind fun res =>
-                PMF.pure (checkNonceSUF (fun k m => k + m) key rf res.2 res.1))
+        nonceStrongGame (PMF.uniformOfFintype (ZMod 17)) (fun k m => k + m) (F k))
       (fun _ (_ : Unit) _ => True)
-      (fun _ _ => (16 : ℝ≥0) / 17) :=
-  not_succWithin_nonceFn_of_constDiff (K := fun _ => ZMod 17) (M := fun _ => ZMod 17)
-    (N := fun _ => ZMod 17) (Y := fun _ => ZMod 17)
-    (fun _ => PMF.uniformOfFintype (ZMod 17)) (fun _ => PMF.uniformOfFintype (ZMod 17 → ZMod 17))
-    (fun _ k m => k + m) (n := 0) (0 : ZMod 17) (1 : ZMod 17) (by decide) (0 : ZMod 17)
-    (1 : ZMod 17) (fun k => by ring) (by norm_num)
+      (fun _ _ => (16 : ℝ≥0) / 17) := by
+  simpa only [← nonceStrongGame_eq] using
+    not_succWithin_nonceFn_of_constDiff (K := fun _ => ZMod 17) (M := fun _ => ZMod 17)
+      (N := fun _ => ZMod 17) (Y := fun _ => ZMod 17)
+      (fun _ => PMF.uniformOfFintype (ZMod 17)) (fun _ => PMF.uniformOfFintype (ZMod 17 → ZMod 17))
+      (fun _ k m => k + m) (n := 0) (0 : ZMod 17) (1 : ZMod 17) (by decide) (0 : ZMod 17)
+      (1 : ZMod 17) (fun k => by ring) (by norm_num)
 
 -- Raw unpadded GHASH over `ZMod 17` (`ℓ = 2`): `[]` vs `[0]` collides under every key (`< 1`
 -- refuted).
@@ -672,15 +649,9 @@ private noncomputable def bertrandLenCode (n : ℕ) (d : Fin (n + 1)) : ZMod (be
   (d.val : ZMod (bertrandPrime n))
 
 private theorem bertrandLenCode_injective (n : ℕ) :
-    Function.Injective (bertrandLenCode n) := by
-  intro a b hab
-  have ha : a.val < bertrandPrime n :=
-    lt_trans a.isLt (lt_of_le_of_lt (Nat.le_of_lt Nat.lt_two_pow_self) (bertrandPrime_lt n))
-  have hb : b.val < bertrandPrime n :=
-    lt_trans b.isLt (lt_of_le_of_lt (Nat.le_of_lt Nat.lt_two_pow_self) (bertrandPrime_lt n))
-  have hval := congrArg ZMod.val hab
-  simp only [bertrandLenCode, ZMod.val_natCast, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at hval
-  exact Fin.ext hval
+    Function.Injective (bertrandLenCode n) :=
+  val_injective_zmod
+    (le_of_lt (lt_of_le_of_lt (Nat.le_of_lt Nat.lt_two_pow_self) (bertrandPrime_lt n)))
 
 -- Unconditional growing-family asymptotic recovery for randomized-nonce polynomial evaluation MAC
 -- over `ZMod (bertrandPrime n)` with `(2 * n + 2)`-bit random nonces (`ℓ n = n + 1`).
@@ -692,7 +663,8 @@ example :
         randomNonceStrongGame (PMF.uniformOfFintype (ZMod (bertrandPrime n)))
           (PolynomialEvaluation.hash (bertrandLenCode n)) (A n))
       (fun _ _ => PMF.pure false)
-      (fun A => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, WithinRandomNonceQueries n (Q n) A) := by
+      (fun A => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
+        ∀ᶠ n in Filter.atTop, WithinRandomNonceQueries n (Q n) A) := by
   have hN : Negligible fun n => (Fintype.card (BitString (2 * n + 2)) : ℝ≥0)⁻¹ := by
     refine negligible_of_le negligible_inv_two_pow fun n => ?_
     rw [BitString.card, Nat.cast_pow, Nat.cast_ofNat]

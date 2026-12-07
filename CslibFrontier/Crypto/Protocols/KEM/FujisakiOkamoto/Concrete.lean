@@ -27,7 +27,6 @@ intentionally omitted here pending a general concrete time/query tracking mechan
 
 ## Main definitions
 
-* `saltedCorrBound`: concrete salted-FO correctness-hop bound `(qRO + qD) * δ`.
 * `WithinROQueries`, `WithinROFullQueries`: deterministic ROM query-budget predicates on `n`-indexed
   adversary families.
 * `WithinSaltedQueries`: salted-FO joint-oracle and decapsulation query-budget predicate on
@@ -35,13 +34,11 @@ intentionally omitted here pending a general concrete time/query tracking mechan
 
 ## Main results
 
-* `negligible_saltedCorrBound`: negligibility of `saltedCorrBound` along polynomially bounded
-  `(qRO, qD)` schedules when `δ` is negligible.
 * `indistinguishableWithin_eagerIndCcaBotGame_simBotGame`: concrete `FO^⊥` CVO + correctness hop
   (`(qG + qH + 1) * δ n + qD * 2 ^ (-γ n)`) under `WithinROFullQueries`.
 * `indistinguishableWithin_salted_realHandler_simHandler` and
   `indistinguishable_salted_realHandler_simHandler_of_negligible`: concrete salted-FO `CORR` hop
-  (`saltedCorrBound (δ n) qRO qD`) and growing-family asymptotic recovery.
+  (`(qRO + qD) * δ n`) and growing-family asymptotic recovery.
 * `not_indistinguishableWithin_unspreadScheme_bot`: concrete refutation of the `FO^⊥`
   real-vs-simulator hop without `γ`-spreadness via `probeDecapsAdv` at `(0, 0, 1)`.
 * `not_indistinguishableWithin_leakyPKE_noCheck`: concrete refutation of `FO-notbot` without the
@@ -50,8 +47,8 @@ intentionally omitted here pending a general concrete time/query tracking mechan
 ## References
 
 * [D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki–Okamoto
-  Transformation*][HofheinzHoevelmannsKiltz2017] (IACR ePrint 2017/604, 2 November 2021),
-  Theorems 3.2, 3.3, 3.4 and §3.3.
+  Transformation*][HofheinzHoevelmannsKiltz2017] (IACR ePrint 2017/604, full version dated
+  2 November 2021), §3.1, §3.2.1, and §3.2.2.
 * [L. Glabush, K. Hövelmanns, D. Stebila, *Tight Multi-challenge Security Reductions for Key
   Encapsulation Mechanisms*][GlabushHoevelmannsStebila2025], Theorem 11 and Figure 11.
 -/
@@ -63,18 +60,7 @@ namespace Cslib.Crypto.Protocols.FujisakiOkamoto
 open Probability
 open scoped NNReal
 
-/-! ### Section 1: Salted-FO Correctness Bound and Query-Budget Predicates -/
-
-/-- Concrete salted-FO `CORR` hop bound `(qRO + qD) * δ`. -/
-@[expose] def saltedCorrBound (δ : ℝ≥0) (qRO qD : ℕ) : ℝ≥0 :=
-  ((qRO + qD : ℕ) : ℝ≥0) * δ
-
-/-- Negligibility of `saltedCorrBound` along polynomially bounded `(qRO, qD)` schedules when `δ`
-is negligible. -/
-theorem negligible_saltedCorrBound {qRO qD : ℕ → ℕ} {δ : ℕ → ℝ≥0}
-    (hqRO : PolynomiallyBounded qRO) (hqD : PolynomiallyBounded qD) (hδ : Negligible δ) :
-    Negligible fun n => saltedCorrBound (δ n) (qRO n) (qD n) :=
-  hδ.polynomiallyBounded_mul (hqRO.add hqD)
+/-! ### Section 1: Query-Budget Predicates -/
 
 /-- Query budget `(qG, qH)` on `G` and `H` at security parameter `n` for an `n`-indexed family of
 deterministic ROM adversaries. -/
@@ -152,11 +138,10 @@ theorem indistinguishableWithin_salted_realHandler_simHandler
         (S n).randomizedRealHandlerGame (challengeSetup n) (A n))
       (fun A n => (S n).randomizedSimHandlerGame (challengeSetup n) (A n))
       WithinSaltedQueries
-      (fun n (qRO, qD) => saltedCorrBound (δ n) qRO qD) := by
+      (fun n (qRO, qD) => ((qRO + qD : ℕ) : ℝ≥0) * δ n) := by
   intro n ⟨qRO, qD⟩ A hq
   rw [← NNReal.coe_le_coe]
-  simpa [saltedCorrBound] using
-    (S n).advantage_randomizedRealHandler_simHandler_le (challengeSetup n) (A n) hq (hδ n)
+  simpa using (S n).advantage_randomizedRealHandler_simHandler_le (challengeSetup n) (A n) hq (hδ n)
 
 /-- **Growing-family asymptotic recovery for the salted-FO `CORR` hop**: when `δ` is negligible,
 any family of salted-FO adversaries with eventually polynomially bounded `(qRO, qD)` query
@@ -186,7 +171,7 @@ theorem indistinguishable_salted_realHandler_simHandler_of_negligible
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun A ⟨qRO, qD, hqRO, hqD, hbounds⟩ =>
       ⟨fun n => (qRO n, qD n), ⟨hqRO, hqD⟩, hbounds⟩)
-    (fun r ⟨hqRO, hqD⟩ => negligible_saltedCorrBound hqRO hqD hδneg)
+    (fun r ⟨hqRO, hqD⟩ => hδneg.polynomiallyBounded_mul (hqRO.add hqD))
 
 end SaltedConcrete
 
@@ -201,12 +186,13 @@ strictly smaller than `1 - 1 / |M n|`. -/
 theorem not_indistinguishableWithin_unspreadScheme_bot
     {PK SK M R CT K : ℕ → Type}
     [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (CT n)]
-    [∀ n, Fintype (M n)] [∀ n, Nonempty (M n)] [∀ n, Finite (R n)]
+    [∀ n, Fintype (M n)] [∀ n, Finite (R n)]
     [∀ n, Fintype (CT n)] [∀ n, Finite (K n)]
     (P : ∀ n, ExplicitCoinPKE (PK n) (SK n) (M n) (R n) (CT n))
     (m₀ : ∀ n, M n) (sampleMsg : ∀ n, ProbComp (M n)) (sampleKey : ∀ n, ProbComp (K n))
-    (hmsg : ∀ n, ProbComp.eval (sampleMsg n) = PMF.uniformOfFintype (M n))
     (b : Bool) {ε : ℕ → ℕ × ℕ × ℕ → ℝ≥0} {n : ℕ}
+    (hmsg : letI : Nonempty (M n) := ⟨m₀ n⟩
+      ProbComp.eval (sampleMsg n) = PMF.uniformOfFintype (M n))
     (hlt : (ε n (0, 0, 1) : ℝ) < 1 - 1 / Fintype.card (M n)) :
     ¬ Game.IndistinguishableWithin
       (fun (A : ∀ k, ROAdversary (PK k) (M k) (R k) (Option (CT k)) (K k)) k =>
@@ -216,6 +202,7 @@ theorem not_indistinguishableWithin_unspreadScheme_bot
           ((unspreadScheme (P k) (m₀ k) (sampleMsg k) (sampleKey k)).simBotGame (A k) b))
       WithinROFullQueries ε := by
   intro hind
+  let : Nonempty (M n) := ⟨m₀ n⟩
   have hle : (Game.advantage
       ((unspreadScheme (P n) (m₀ n) (sampleMsg n) (sampleKey n)).eagerIndCcaBotGame
         probeDecapsAdv b)
@@ -224,7 +211,7 @@ theorem not_indistinguishableWithin_unspreadScheme_bot
           probeDecapsAdv b)) : ℝ) ≤ (ε n (0, 0, 1) : ℝ) := by
     exact_mod_cast hind n (0, 0, 1) (fun _ => probeDecapsAdv) roFullQueryBounds_probeDecapsAdv
   rw [advantage_eagerIndCcaBotGame_simBotGame_probeDecapsAdv
-    (P n) (m₀ n) (sampleMsg n) (sampleKey n) (hmsg n) b] at hle
+    (P n) (m₀ n) (sampleMsg n) (sampleKey n) hmsg b] at hle
   linarith
 
 /-- **Concrete re-encryption-check necessity refutation (`¬ Game.IndistinguishableWithin`)**:
@@ -234,13 +221,14 @@ without the `T` re-encryption check (`Scheme.eagerNoCheckGame`), `leakAdv` (`(qG
 theorem not_indistinguishableWithin_leakyPKE_noCheck
     {PK SK R CT K : ℕ → Type} (k : ℕ → ℕ)
     [∀ n, DecidableEq (CT n)]
-    [∀ n, Finite (R n)] [∀ n, Fintype (CT n)] [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)]
+    [∀ n, Finite (R n)] [∀ n, Fintype (CT n)] [∀ n, Fintype (K n)]
     (P : ∀ n, ExplicitCoinPKE (PK n) (SK n) (Fin (k n) → Bool) (R n) (CT n))
     (sampleMsg : ∀ n, ProbComp (Fin (k n) → Bool)) (sampleKey : ∀ n, ProbComp (K n))
-    (hkey : ∀ n, ProbComp.eval (sampleKey n) = PMF.uniformOfFintype (K n))
-    (hcorr : ∀ n pk sk, (pk, sk) ∈ (ProbComp.eval (P n).keyGen).support → ∀ m,
-      ∀ r ∈ (ProbComp.eval (P n).sampleCoins).support, (P n).dec sk ((P n).encDet pk m r) = some m)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0} {n : ℕ}
+    {ε : ℕ → ℕ × ℕ → ℝ≥0} {n : ℕ} [Nonempty (K n)]
+    (hkey : ProbComp.eval (sampleKey n) = PMF.uniformOfFintype (K n))
+    (hcorr : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (P n).keyGen).support → ∀ m,
+      ∀ r ∈ (ProbComp.eval (P n).sampleCoins).support,
+        (P n).dec sk ((P n).encDet pk m r) = some m)
     (hlt : (ε n (0, k n + 1) : ℝ) < 1 - ((k n : ℝ) + 1) / Fintype.card (K n)) :
     ¬ Game.IndistinguishableWithin
       (fun (A : ∀ j, ROAdversary (PK j) (Fin (k j) → Bool) (R j)
@@ -264,8 +252,7 @@ theorem not_indistinguishableWithin_leakyPKE_noCheck
           (CT n × Option (Fin (k n))) (K n)).eagerNoCheckGame leakAdv true) : ℝ) ≤
       (ε n (0, k n + 1) : ℝ) := by
     exact_mod_cast hind n (0, k n + 1) (fun _ => leakAdv) roQueryBounds_leakAdv
-  have hlb := advantage_eagerNoCheckGame_leakAdv (P n) (sampleMsg n) (sampleKey n)
-    (hkey n) (hcorr n)
+  have hlb := advantage_eagerNoCheckGame_leakAdv (P n) (sampleMsg n) (sampleKey n) hkey hcorr
   linarith
 
 end Refutations

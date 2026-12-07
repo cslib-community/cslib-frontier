@@ -15,9 +15,10 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
 # Concrete Information-Theoretic MAC Bounds for Carter–Wegman Constructions
 
 This module lifts the unconditional information-theoretic Carter–Wegman MAC bounds of
-[WegmanCarter1981] and [BonehShoup2023] (Sections 7.4–7.5, Theorems 7.9, 7.10, and 7.12) into
-resource-indexed `Game.SuccWithin` security theorems, concrete non-vacuity refutations, and
-growing-family asymptotic recovery.
+[WegmanCarter1981] and [BonehShoup2023] (Sections 7.4–7.6: ideal random-function steps of
+§7.4 Theorem 7.9 and §7.5.1 Theorem 7.10, plus §7.6.3 Theorem 7.12) into resource-indexed
+`Game.SuccWithin` security theorems, concrete non-vacuity refutations, and growing-family
+asymptotic recovery.
 
 Computational `(t, q, ε)` reduction wrappers on top of `WordPRF` / `NonceMACScheme` or opaque
 reduction schedules are intentionally omitted here pending a general concrete time/query tracking
@@ -31,8 +32,6 @@ mechanism (tracking issue `#5285`); for uniform strict-PPT computational securit
   `Q.choose 2 / |N| + max εDuf (1 / |Y|)`.
 * `WithinRandomNonceQueries`: query-budget predicate at parameter `n` for growing families of
   `RandomNonceForger`s.
-* `oneTimeDiffForger`, `oneQueryNonceForger`: explicit 1-query difference-forgery witnesses for
-  one-time and deterministic-nonce Carter–Wegman games.
 
 ## Main results
 
@@ -40,10 +39,10 @@ mechanism (tracking issue `#5285`); for uniform strict-PPT computational securit
   bounded query schedules when `|N n| > 0`, `|Y n| > 0`, and `1 / |N n|`, `1 / |Y n|`, `εDuf`
   are negligible.
 * `succWithin_oneTimeGame`, `succWithin_nonceStrongGame`,
-  `succWithin_randomNonceStrongGame_sharp`: concrete `Game.SuccWithin` bounds for one-time,
-  deterministic-nonce, and randomized-nonce Carter–Wegman MACs.
+  `succWithin_randomNonceStrongGame_sharp`: concrete `Game.SuccWithin` bounds for one-time and
+  ideal deterministic-nonce / randomized-nonce Carter–Wegman MACs.
 * `indistinguishable_randomNonceStrongGame_of_negligible`: growing-family asymptotic recovery for
-  randomized-nonce Carter–Wegman under polynomially bounded query schedules.
+  ideal randomized-nonce Carter–Wegman under eventually polynomially bounded query schedules.
 * `not_succWithin_zeroQueryGame_of_lt`, `not_succWithin_oneTimeGame_of_constDiff`,
   `not_succWithin_nonceFn_of_constDiff`: tightness and non-vacuity refutations.
 
@@ -52,7 +51,7 @@ mechanism (tracking issue `#5285`); for uniform strict-PPT computational securit
 * [M. N. Wegman, J. L. Carter, *New Hash Functions and Their Use in Authentication and Set
   Equality*][WegmanCarter1981].
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Sections 7.4–7.5, Theorems 7.9, 7.10, and 7.12.
+  Sections 7.4–7.6 (§7.4 Theorem 7.9, §7.5.1 Theorem 7.10, §7.6.3 Theorem 7.12).
 -/
 
 public section
@@ -184,8 +183,8 @@ theorem succWithin_randomNonceStrongGame_sharp {K M N Y : ℕ → Type}
     ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
 
 /-- **Growing-family asymptotic recovery for ideal randomized-nonce Carter–Wegman**: when
-`1 / |N n|`, `1 / |Y n|`, and `ε n` are negligible, every family of polynomially query-bounded
-`RandomNonceForger`s has negligible SUF-CMA forgery probability. -/
+`1 / |N n|`, `1 / |Y n|`, and `ε n` are negligible, every family of eventually polynomially
+query-bounded `RandomNonceForger`s has negligible SUF-CMA forgery probability. -/
 theorem indistinguishable_randomNonceStrongGame_of_negligible {K M N Y : ℕ → Type}
     [∀ n, AddGroup (Y n)] [∀ n, Fintype (N n)] [∀ n, Nonempty (N n)]
     [∀ n, Fintype (Y n)] [∀ n, Nonempty (Y n)]
@@ -199,16 +198,18 @@ theorem indistinguishable_randomNonceStrongGame_of_negligible {K M N Y : ℕ →
       (fun (F : ∀ k, RandomNonceForger (M k) (N k) (Y k)) n =>
         randomNonceStrongGame (seed n) (hash n) (F n))
       (fun _ _ => PMF.pure false)
-      (fun F => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧ ∀ n, WithinRandomNonceQueries n (Q n) F) :=
-  (succWithin_randomNonceStrongGame_sharp seed hash hh).indistinguishable_pure_false
+      (fun F => ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
+        ∀ᶠ n in Filter.atTop, WithinRandomNonceQueries n (Q n) F) :=
+  ((Game.indistinguishableWithin_pure_false_iff _ _ _).mpr
+      (succWithin_randomNonceStrongGame_sharp seed hash hh)).indistinguishable
     PolynomiallyBounded
     (fun _ h => h)
     (fun _ hQ => negligible_randomNonceSharpBound
       (fun _ => Fintype.card_pos) (fun _ => Fintype.card_pos) hQ hN hY hε)
 
-/-- **1-query difference-forgery witness for `oneTimeGame`**: queries `m₀`, receives `t`, and
-outputs `(m₁, d + t)`. -/
-@[expose] noncomputable def oneTimeDiffForger {M Y : Type} [AddGroup Y]
+/-- 1-query difference-forgery witness for `oneTimeGame`: queries `m₀`, receives `t`, and outputs
+`(m₁, d + t)`. -/
+private noncomputable def oneTimeDiffForger {M Y : Type} [AddGroup Y]
     (m₀ m₁ : M) (d : Y) : OneTimeForger M Y where
   query := PMF.pure m₀
   forge _ t := PMF.pure (m₁, d + t)
@@ -239,9 +240,9 @@ theorem not_succWithin_oneTimeGame_of_constDiff {K M Y : ℕ → Type}
     simp [oneTimeDiffForger, PMF.pure_bind, hne, hver, PMF.bind_const]
   exact not_succWithin_of_apply_pure_true F trivial hprob hlt
 
-/-- **1-query difference-forgery witness for nonce-based Carter–Wegman**: queries `(m₀, x₀)`,
-receives `t`, and outputs `((m₁, x₀), d + t)` for a predicted left hash difference `d`. -/
-@[expose] noncomputable def oneQueryNonceForger {M N Y : Type} [AddGroup Y]
+/-- 1-query difference-forgery witness for `maskedNonceStrongGame`: queries `(m₀, x₀)`, receives
+`t`, and outputs `((m₁, x₀), d + t)` for a predicted left hash difference `d`. -/
+private noncomputable def oneQueryNonceForger {M N Y : Type} [AddGroup Y]
     (m₀ m₁ : M) (x₀ : N) (d : Y) : NonceForger M N Y where
   Coins := Unit
   coins := PMF.pure ()
@@ -249,9 +250,9 @@ receives `t`, and outputs `((m₁, x₀), d + t)` for a predicted left hash diff
     let t ← OracleComp.query (spec := fun _ : M × N => Y) (m₀, x₀)
     return ((m₁, x₀), d + t)
 
-/-- **Non-vacuity refutation for nonce-based Carter–Wegman against `nonceFnHandler`**: if two
-distinct messages `m₀ ≠ m₁` satisfy `hash n k m₁ - hash n k m₀ = d` for all keys, then
-`oneQueryNonceForger` passes `checkNonceSUF` with probability `1` under every pad function `rf`. -/
+/-- **Non-vacuity refutation for `maskedNonceStrongGame`**: if two distinct messages `m₀ ≠ m₁`
+satisfy `hash n k m₁ - hash n k m₀ = d` for all keys, then `oneQueryNonceForger` wins
+`maskedNonceStrongGame` with probability `1` under every pad distribution `rfDist`. -/
 theorem not_succWithin_nonceFn_of_constDiff {K M N Y : ℕ → Type}
     [∀ n, AddGroup (Y n)] [∀ n, DecidableEq (M n)] [∀ n, DecidableEq (N n)]
     [∀ n, DecidableEq (Y n)] [∀ n, Nonempty (M n)] [∀ n, Nonempty (N n)]
@@ -261,20 +262,14 @@ theorem not_succWithin_nonceFn_of_constDiff {K M N Y : ℕ → Type}
     {ε : ℕ → Unit → ℝ≥0} (hlt : ε n () < 1) :
     ¬ Game.SuccWithin
       (fun (F : ∀ k, NonceForger (M k) (N k) (Y k)) k =>
-        (seed k).bind fun key => (rfDist k).bind fun rf => ((F k).coins).bind fun s =>
-          ((OracleComp.interpret (nonceFnHandler (hash k) key rf)
-            ((F k).forge s)).run []).bind fun res =>
-              PMF.pure (checkNonceSUF (hash k) key rf res.2 res.1))
+        maskedNonceStrongGame (seed k) (rfDist k) (hash k) (F k))
       (fun _ (_ : Unit) _ => True) ε := by
   classical
   let F : ∀ k, NonceForger (M k) (N k) (Y k) := fun k =>
     if hk : k = n then hk ▸ oneQueryNonceForger m₀ m₁ x₀ d
     else oneQueryNonceForger (Classical.arbitrary (M k)) (Classical.arbitrary (M k))
       (Classical.arbitrary (N k)) 0
-  have hprob : ((seed n).bind fun key => (rfDist n).bind fun rf => ((F n).coins).bind fun s =>
-      ((OracleComp.interpret (nonceFnHandler (hash n) key rf)
-        ((F n).forge s)).run []).bind fun res =>
-          PMF.pure (checkNonceSUF (hash n) key rf res.2 res.1)) = PMF.pure true := by
+  have hprob : maskedNonceStrongGame (seed n) (rfDist n) (hash n) (F n) = PMF.pure true := by
     have hFn : F n = oneQueryNonceForger m₀ m₁ x₀ d := by simp [F]
     have hrun (k : K n) (rf : N n → Y n) :
         (OracleComp.interpret (nonceFnHandler (hash n) k rf)
@@ -292,8 +287,9 @@ theorem not_succWithin_nonceFn_of_constDiff {K M N Y : ℕ → Type}
       have hver : hash n k m₁ + rf x₀ = d + (hash n k m₀ + rf x₀) := by
         rw [← add_assoc, ← eq_add_of_sub_eq (hdiff k)]
       simp [checkNonceSUF, List.contains_eq_mem, verify, sign, hver, hne]
-    rw [hFn]
-    simp only [oneQueryNonceForger, PMF.pure_bind, hrun, hwin, PMF.bind_const]
+    rw [hFn, maskedNonceStrongGame_eq]
+    simp only [oneQueryNonceForger, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.pure_bind, hrun, hwin, PMF.bind_const]
   exact not_succWithin_of_apply_pure_true F trivial hprob hlt
 
 end InfoTheoretic
