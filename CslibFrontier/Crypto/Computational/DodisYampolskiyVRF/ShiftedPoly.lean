@@ -12,8 +12,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shifted Linear Polynomials and Exponent Evaluation for `q`-DBDHI
@@ -226,31 +225,7 @@ private lemma foldl_zip_range_aux {q : ℕ} :
 private lemma computableInPolyTime_polyMulLinear :
     ComputableInPolyTime (fun ⟨⟨q, c⟩, p⟩ => polyMulLinear q c p)
       (encProd (encProd encNat encNat) (encList encNat)) (encList encNat) := by
-  unfold polyMulLinear
-  have hleft : ComputableInPolyTime
-      (fun ⟨⟨_, _⟩, p⟩ => (0 :: p : List ℕ))
-      (encProd (encProd encNat encNat) (encList encNat)) (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.snd _ _))
-  have hmul : ComputableInPolyTime
-      (fun ⟨⟨q, c⟩, p⟩ => p.map fun a => c * a % q)
-      (encProd (encProd encNat encNat) (encList encNat)) (encList encNat) :=
-    ComputableInPolyTime.mapWith
-      (f := fun p : (ℕ × ℕ) × ℕ => p.1.2 * p.2 % p.1.1)
-      (.binary_mod' (by polytime) (by polytime))
-      (ComputableInPolyTime.fst _ _)
-      (ComputableInPolyTime.snd _ _)
-  have hright : ComputableInPolyTime
-      (fun ⟨⟨q, c⟩, p⟩ => (p.map fun a => c * a % q) ++ [0])
-      (encProd (encProd encNat encNat) (encList encNat)) (encList encNat) :=
-    (ComputableInPolyTime.listAppend encNat).comp
-      (hmul.prod (ComputableInPolyTime.const [0]))
-  have hzip := (ComputableInPolyTime.zip encNat encNat).comp (hleft.prod hright)
-  exact ComputableInPolyTime.mapWith
-    (f := fun x : ((ℕ × ℕ) × List ℕ) × (ℕ × ℕ) => (x.2.1 + x.2.2) % x.1.1.1)
-    (.binary_mod' (by polytime) (by polytime))
-    ComputableInPolyTime.id'
-    hzip
+  realize_ppt [polyMulLinear]
 
 private lemma computableInPolyTime_shiftedRoots {γ : Type} {encIn : γ ↪ List Bool}
     {q bound xGuess : γ → ℕ} {skipSecond : γ → Option ℕ}
@@ -261,37 +236,7 @@ private lemma computableInPolyTime_shiftedRoots {γ : Type} {encIn : γ ↪ List
     ComputableInPolyTime
       (fun a => shiftedRoots (q a) (bound a) (xGuess a) (skipSecond a))
       encIn (encList encNat) := by
-  have hp : ComputableInPolyTime
-      (fun p : γ × ℕ => decide (p.2 ≠ xGuess p.1) && match skipSecond p.1 with
-        | none => true
-        | some x => decide (p.2 ≠ x))
-      (encProd encIn encUnary) encBool := by
-    have heq : (fun p : γ × ℕ =>
-        decide (p.2 ≠ xGuess p.1) && match skipSecond p.1 with
-          | none => true
-          | some x => decide (p.2 ≠ x)) =
-        fun p : γ × ℕ =>
-          !(decide (p.2 = xGuess p.1)) &&
-            (!(skipSecond p.1).isSome || !(decide (p.2 = (skipSecond p.1).getD 0))) := by
-      ext ⟨a, j⟩
-      cases skipSecond a <;> simp
-    rw [heq]
-    polytime
-  have hfilt := ComputableInPolyTime.filterWithInput
-    (test := fun a j => decide (j ≠ xGuess a) && match skipSecond a with
-      | none => true
-      | some x => decide (j ≠ x))
-    (ComputableInPolyTime.range.comp hbound) hp
-  have hq_fst := hq.comp (ComputableInPolyTime.fst encIn encUnary)
-  have hx_fst := ComputableInPolyTime.unary_to_binary.comp
-    (hxGuess.comp (ComputableInPolyTime.fst encIn encUnary))
-  have hj_snd := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.snd encIn encUnary)
-  have hmapBody : ComputableInPolyTime
-      (fun p : γ × ℕ => (p.2 + q p.1 - xGuess p.1 % q p.1) % q p.1)
-      (encProd encIn encUnary) encNat :=
-    .binary_mod' (.binary_sub' (.binary_add' hj_snd hq_fst) (.binary_mod' hx_fst hq_fst)) hq_fst
-  exact ComputableInPolyTime.mapWith hmapBody ComputableInPolyTime.id' hfilt
+  realize_ppt [shiftedRoots]
 
 private lemma shiftedLinearPoly_inv_bound {γ : Type} {encIn : γ ↪ List Bool}
     {q bound : γ → ℕ}
@@ -353,25 +298,18 @@ theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List 
       (fun a => shiftedLinearPoly (q a) (bound a) (xGuess a) (skipSecond a))
       encIn (encList encNat) := by
   have hroots := computableInPolyTime_shiftedRoots hq hbound hxGuess hskip
-  have hzip := (ComputableInPolyTime.zip encNat encUnary).comp
-    (hroots.prod (ComputableInPolyTime.range.comp (ComputableInPolyTime.length_list' hroots)))
-  have hinit : ComputableInPolyTime (fun a => ([1 % q a] : List ℕ)) encIn (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp
-      ((ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 1) hq).prod
-        (ComputableInPolyTime.const []))
+  have hzip : ComputableInPolyTime
+      (fun a => (shiftedRoots (q a) (bound a) (xGuess a) (skipSecond a)).zip
+        (List.range (shiftedRoots (q a) (bound a) (xGuess a) (skipSecond a)).length))
+      encIn (encList (encProd encNat encUnary)) := by
+    realize_ppt
+  have hinit : ComputableInPolyTime (fun a => ([1 % q a] : List ℕ)) encIn (encList encNat) := by
+    realize_ppt
   have hstep : ComputableInPolyTime
       (fun p : (γ × List ℕ) × (ℕ × ℕ) => polyMulLinear (q p.1.1) p.2.1 (p.1.2.take (p.2.2 + 1)))
       (encProd (encProd encIn (encList encNat)) (encProd encNat encUnary)) (encList encNat) := by
-    have hfst := ComputableInPolyTime.fst (encProd encIn (encList encNat)) (encProd encNat encUnary)
-    have hsnd := ComputableInPolyTime.snd (encProd encIn (encList encNat)) (encProd encNat encUnary)
-    have hq_arg := hq.comp ((ComputableInPolyTime.fst encIn (encList encNat)).comp hfst)
-    have hc_arg := (ComputableInPolyTime.fst encNat encUnary).comp hsnd
-    have hacc_arg := (ComputableInPolyTime.snd encIn (encList encNat)).comp hfst
-    have hidx_arg := ComputableInPolyTime.unary_add'
-      ((ComputableInPolyTime.snd encNat encUnary).comp hsnd)
-      (ComputableInPolyTime.const 1)
-    have htake_arg := ComputableInPolyTime.listTakeWithInput hacc_arg hidx_arg
-    exact computableInPolyTime_polyMulLinear.comp ((hq_arg.prod hc_arg).prod htake_arg)
+    have := computableInPolyTime_polyMulLinear
+    realize_ppt
   obtain ⟨size, hsize, hbound_inv⟩ := shiftedLinearPoly_inv_bound hq hbound
   have hfold := ComputableInPolyTime.foldlWith_inv
     (step := fun a acc cidx => polyMulLinear (q a) cidx.1 (acc.take (cidx.2 + 1)))
@@ -399,7 +337,6 @@ theorem computableInPolyTime_shiftedLinearPoly {γ : Type} {encIn : γ ↪ List 
   refine hfold.of_enc_eq fun a => congrArg (encList encNat) ?_
   unfold shiftedLinearPoly
   rw [foldl_zip_range_aux _ 0 _ (by simp), ← List.range_eq_range']
-  rfl
 
 /-- Evaluates a polynomial given by `coeffs` in the exponent of `P.G₀`, given the encoded powers
 `powersWords` of `P.G₀.generator d`. -/
@@ -472,11 +409,9 @@ theorem computableInPolyTime_evalPowers₀ {γ : Type} {encIn : γ ↪ List Bool
   have hstep : ComputableInPolyTime
       (fun ⟨⟨a, acc⟩, ⟨c, pw⟩⟩ => P.G₀.add (d a, acc, P.G₀.smul (d a, c, pw)))
       (encProd (encProd encIn encBits) (encProd encNat encBits)) encBits := by
-    have hsmul : ComputableInPolyTime
-        (fun ⟨⟨a, _⟩, ⟨c, pw⟩⟩ => P.G₀.smul (d a, c, pw))
-        (encProd (encProd encIn encBits) (encProd encNat encBits)) encBits :=
-      P.G₀.computableInPolyTime_smul.comp (by polytime)
-    exact P.G₀.computableInPolyTime_add.comp (by polytime)
+    have := P.G₀.computableInPolyTime_add
+    have := P.G₀.computableInPolyTime_smul
+    realize_ppt
   have hinit : ComputableInPolyTime (fun a => P.G₀.encode (d a) 0) encIn encBits :=
     P.G₀.computableInPolyTime_encode_zero hd
   obtain ⟨c₀, k₀, hgrp_bound⟩ := P.G₀.exists_length_encode_le
