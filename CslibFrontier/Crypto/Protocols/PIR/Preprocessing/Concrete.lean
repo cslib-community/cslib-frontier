@@ -13,42 +13,47 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 
 /-!
-# Concrete adaptive privacy bounds and seed reductions for preprocessing PIR
+# Concrete seed transfers and Piano table reductions for preprocessing PIR
 
-This module proves concrete statistical-distance (`CloseTo`) adaptive privacy bounds and
-seed-replacement identities for `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme` in the
-`Game.IndistinguishableWithin` and `Scheme.privacyAdvantage` frameworks (Part of #4088 and #6041).
+This module proves unconditional `CloseTo` seed-replacement privacy transfers
+(`Game.IndistinguishableWithin` over arbitrary admissibility predicates `Within`), exact
+single-parameter seed-distinguishing reductions (`Scheme.privacyAdvantage`), and specialization
+to table samplers (`pianoWithTables`) for `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme`
+(Part of #4088 and #6041).
 
 ## Scope
 
-* **Original generic library infrastructure:** `AdaptivePrivacyAdversary`,
-  `closeTo_realAdaptiveView_of_closeTo`, `indistinguishableWithin_adaptiveRealGame_of_closeTo`,
-  `Scheme.ofSeed`, `adaptiveServerToSeedDistinguisher`, and `privacyAdvantage_ofSeed_eq` are
-  original library characterizations rather than cited paper theorems.
+* **Original generic library infrastructure:** `AdaptivePrivacyAdversary`, `Scheme.ofSeed`,
+  `adaptiveServerToSeedDistinguisher`, `privacyAdvantage_ofSeed_eq`, and
+  `indistinguishableWithin_ofSeed_closeTo` are original library characterizations rather than cited
+  paper theorems.
 * **Parameter-dependent adversary families:** `AdaptivePrivacyAdversary` indexes its query,
   server-query, and answer types `(ι Q A : ℕ → Type)` by security parameter `n`, while
   `adaptiveRealGame` indexes `(ι H R Q A : ℕ → Type)` across the scheme family, so
   constructions whose dimensions vary with `n` (such as `pianoWithTables`) plug directly into
   `Game.IndistinguishableWithin`.
-* **Information-theoretic guarantees and machine costs:**
-  `indistinguishableWithin_adaptiveRealGame_of_closeTo`, `indistinguishableWithin_ofSeed_closeTo`,
-  and `indistinguishableWithin_pianoWithTables_of_closeTo` carry no encoded Turing-machine or
-  Word-RAM running-time certificates on arbitrary `Within` predicates.
-* **No computational PRF packaging or failure analysis:** asymptotic `PseudorandomFunction`
-  key-schedule packaging for `pianoWithTables` (cf. [ZhouParkZhengShi2024], Theorems 3.2 and C.1)
-  and Piano's Theorem 3.3 failure-rate bound remain outside this module (#6041).
+* **Information-theoretic guarantees and kernel form:**
+  `indistinguishableWithin_ofSeed_closeTo` and `indistinguishableWithin_pianoWithTables_of_closeTo`
+  carry no encoded Turing-machine or Word-RAM running-time certificates on arbitrary `Within`
+  predicates. `adaptiveServerToSeedDistinguisher` is a `noncomputable` `PMF` kernel capturing the
+  exact information-theoretic experiment; converting it into a computable `ProbComp` program with an
+  efficiency witness for PRF assumptions remains open (#6041).
+* **No computational PRF packaging, failure analysis, or table correctness:** asymptotic
+  `PseudorandomFunction` key-schedule packaging for `pianoWithTables` (cf. [ZhouParkZhengShi2024],
+  Theorems 3.2 and C.1), unification with `Piano.lean`, Piano's Theorem 3.3 failure-rate bound,
+  and correctness transport for `pianoWithTables` remain outside this module (#6041).
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.AdaptivePrivacyAdversary`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.AdaptivePrivacyAdversary.WithinQueries`:
-  `n`-indexed adaptive malicious-server family and concrete query-count predicate `k n ≤ q`.
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.adaptiveRealGame`,
+  `Cslib.Crypto.Protocols.PIR.Preprocessing.adaptiveRealGame`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.adaptiveIdealGame`:
-  real and ideal adaptive privacy games packaged for `Game.IndistinguishableWithin`.
+  `n`-indexed adaptive malicious-server family and real/ideal privacy games packaged for
+  `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme.ofSeed`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.adaptiveServerToSeedDistinguisher`:
-  seed-parameterized preprocessing scheme adapter and seed distinguisher reduction.
+  seed-parameterized preprocessing scheme adapter and information-theoretic seed-distinguishing
+  `PMF` kernel.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.PianoTable`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.uniformPianoTable`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.pianoWithTables`:
@@ -56,16 +61,9 @@ seed-replacement identities for `Cslib.Crypto.Protocols.PIR.Preprocessing.Scheme
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.closeTo_realAdaptiveFrom_of_closeTo`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.closeTo_realAdaptiveStep_of_query`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.closeTo_realAdaptiveView_of_closeTo`:
-  multi-step adaptive `CloseTo` accumulation (`ε₀ + k * ε₁`).
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.indistinguishableWithin_adaptiveRealGame_of_closeTo`:
-  quantitative `Game.IndistinguishableWithin` transfer under `WithinQueries`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.indistinguishableWithin_ofSeed_closeTo`:
   unconditional seed-replacement `CloseTo` transfer over arbitrary `Within`.
-* `Cslib.Crypto.Protocols.PIR.Preprocessing.eval_adaptiveServerToSeedDistinguisher`,
-  `Cslib.Crypto.Protocols.PIR.Preprocessing.privacyAdvantage_ofSeed_eq`:
+* `Cslib.Crypto.Protocols.PIR.Preprocessing.privacyAdvantage_ofSeed_eq`:
   exact single-parameter seed-distinguishing characterization for `Scheme.ofSeed`.
 * `Cslib.Crypto.Protocols.PIR.Preprocessing.isPerfectlyPrivateWith_pianoWithTables_uniform`,
   `Cslib.Crypto.Protocols.PIR.Preprocessing.indistinguishableWithin_pianoWithTables_of_closeTo`,
@@ -104,15 +102,6 @@ structure AdaptivePrivacyAdversary (ι Q A : ℕ → Type) where
   /-- Initial server state at parameter `n`. -/
   st₀ : ∀ n, St n
 
-namespace AdaptivePrivacyAdversary
-
-/-- Concrete query-count predicate restricting `advBundle.k n ≤ q` at parameter `n`. -/
-@[expose] def WithinQueries {ι Q A : ℕ → Type} (n q : ℕ)
-    (advBundle : AdaptivePrivacyAdversary ι Q A) : Prop :=
-  advBundle.k n ≤ q
-
-end AdaptivePrivacyAdversary
-
 /-- Real adaptive privacy experiment for scheme family `P` packaged as a `Game` for
 `Game.IndistinguishableWithin`. -/
 @[expose] noncomputable def adaptiveRealGame {ι H R Q A : ℕ → Type}
@@ -128,92 +117,7 @@ end AdaptivePrivacyAdversary
   (ProbComp.eval (idealAdaptiveView (sim n) (advBundle.adv n) (advBundle.k n)
     (advBundle.st₀ n))).map (advBundle.finalize n)
 
-/-! ### Multi-step adaptive statistical closeness -/
-
-/-- If two schemes' single online adaptive steps stay within statistical distance `ε₁`, then their
-`k`-step adaptive server views stay within `(k : ℝ≥0∞) * ε₁`. -/
-theorem closeTo_realAdaptiveFrom_of_closeTo {ι H R Q A St : Type}
-    (P₁ P₂ : Scheme ι H R Q A) (adv : AdaptiveServer ι Q A St) {ε₁ : ℝ≥0∞}
-    (hstep : ∀ h st,
-      CloseTo (ProbComp.eval (P₁.realAdaptiveStep adv h st))
-        (ProbComp.eval (P₂.realAdaptiveStep adv h st)) ε₁)
-    (k : ℕ) (h : H) (st : St) :
-    CloseTo (ProbComp.eval (P₁.realAdaptiveFrom adv k h st))
-      (ProbComp.eval (P₂.realAdaptiveFrom adv k h st)) ((k : ℝ≥0∞) * ε₁) := by
-  induction k generalizing h st with
-  | zero =>
-    simp only [Scheme.realAdaptiveFrom, ProbComp.eval_pure, Nat.cast_zero, zero_mul]
-    exact CloseTo.refl _
-  | succ k ih =>
-    simp only [Scheme.realAdaptiveFrom, ProbComp.eval_bind]
-    have hbind := CloseTo.bind (hstep h st) (fun p _ => ih p.1 p.2)
-    simpa only [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm] using hbind
-
-/-- Pointwise query closeness and shared reconstruction/refresh imply one-step adaptive view
-closeness. -/
-theorem closeTo_realAdaptiveStep_of_query {ι H R Q A St : Type}
-    (P₁ P₂ : Scheme ι H R Q A) (adv : AdaptiveServer ι Q A St) {ε₁ : ℝ≥0∞} (h : H)
-    (hquery : ∀ i, CloseTo (ProbComp.eval (P₁.query h i)) (ProbComp.eval (P₂.query h i)) ε₁)
-    (hrec : P₁.reconstruct = P₂.reconstruct)
-    (href : ∀ i r b, ProbComp.eval (P₁.refresh h i r b) = ProbComp.eval (P₂.refresh h i r b))
-    (st : St) :
-    CloseTo (ProbComp.eval (P₁.realAdaptiveStep adv h st))
-      (ProbComp.eval (P₂.realAdaptiveStep adv h st)) ε₁ := by
-  simp only [Scheme.realAdaptiveStep, ProbComp.eval_bind, ProbComp.eval_pure]
-  refine CloseTo.bind_right _ fun p _ => ?_
-  simp_rw [hrec, href]
-  exact CloseTo.bind_left (hquery p.2) _
-
-/-- Combining preprocessing statistical closeness `ε₀` and per-step adaptive closeness `ε₁` gives
-overall `(ε₀ + k * ε₁)` closeness of `realAdaptiveView`. -/
-theorem closeTo_realAdaptiveView_of_closeTo {ι H R Q A St : Type}
-    (P₁ P₂ : Scheme ι H R Q A) (adv : AdaptiveServer ι Q A St)
-    (db : ι → Bool) (k : ℕ) (st₀ : St) {ε₀ ε₁ : ℝ≥0∞}
-    (hpre : CloseTo (ProbComp.eval (P₁.preprocess db)) (ProbComp.eval (P₂.preprocess db)) ε₀)
-    (hstep : ∀ h st,
-      CloseTo (ProbComp.eval (P₁.realAdaptiveStep adv h st))
-        (ProbComp.eval (P₂.realAdaptiveStep adv h st)) ε₁) :
-    CloseTo (ProbComp.eval (P₁.realAdaptiveView adv db k st₀))
-      (ProbComp.eval (P₂.realAdaptiveView adv db k st₀)) (ε₀ + (k : ℝ≥0∞) * ε₁) := by
-  simp only [Scheme.realAdaptiveView, ProbComp.eval_bind]
-  exact CloseTo.bind hpre fun h _ => closeTo_realAdaptiveFrom_of_closeTo P₁ P₂ adv hstep k h st₀
-
-/-- Quantitative `Game.IndistinguishableWithin` transfer for a scheme family `P₁` close to a
-perfectly private ideal family `P₂`: `q` adaptive queries accumulate at most `ε₀ n + q * ε₁ n`
-distinguishing advantage. -/
-theorem indistinguishableWithin_adaptiveRealGame_of_closeTo {ι H R Q A : ℕ → Type}
-    (P₁ P₂ : ∀ n, Scheme (ι n) (H n) (R n) (Q n) (A n)) (sim : ∀ n, ProbComp (Q n))
-    (ε₀ ε₁ : ℕ → ℝ≥0)
-    (hpriv : ∀ n, (P₂ n).IsPerfectlyPrivateWith (sim n))
-    (hpre : ∀ n db,
-      CloseTo (ProbComp.eval ((P₁ n).preprocess db)) (ProbComp.eval ((P₂ n).preprocess db))
-        (ε₀ n))
-    (hquery : ∀ n h i,
-      CloseTo (ProbComp.eval ((P₁ n).query h i)) (ProbComp.eval ((P₂ n).query h i)) (ε₁ n))
-    (hrec : ∀ n, (P₁ n).reconstruct = (P₂ n).reconstruct)
-    (href : ∀ n, (P₁ n).refresh = (P₂ n).refresh) :
-    Game.IndistinguishableWithin (adaptiveRealGame P₁) (adaptiveIdealGame sim)
-      AdaptivePrivacyAdversary.WithinQueries (fun n q => ε₀ n + (q : ℝ≥0) * ε₁ n) := by
-  intro n q advBundle hq
-  rw [adaptiveRealGame, adaptiveIdealGame, ← hpriv n (advBundle.St n) (advBundle.adv n)
-    (advBundle.db n) (advBundle.k n) (advBundle.st₀ n)]
-  have hclose := closeTo_realAdaptiveView_of_closeTo (P₁ n) (P₂ n) (advBundle.adv n)
-    (advBundle.db n) (advBundle.k n) (advBundle.st₀ n) (hpre n (advBundle.db n))
-    (fun h => closeTo_realAdaptiveStep_of_query (P₁ n) (P₂ n) (advBundle.adv n) h (hquery n h)
-      (hrec n) (fun _ _ _ => congrArg ProbComp.eval (by rw [href n])))
-  have hadv :
-      Game.advantage
-        ((ProbComp.eval ((P₁ n).realAdaptiveView (advBundle.adv n) (advBundle.db n)
-          (advBundle.k n) (advBundle.st₀ n))).map (advBundle.finalize n))
-        ((ProbComp.eval ((P₂ n).realAdaptiveView (advBundle.adv n) (advBundle.db n)
-          (advBundle.k n) (advBundle.st₀ n))).map (advBundle.finalize n)) ≤
-        ε₀ n + (advBundle.k n : ℝ≥0) * ε₁ n :=
-    Game.advantage_map_le_of_closeTo
-      (by simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add] using hclose)
-      (advBundle.finalize n)
-  exact hadv.trans (add_le_add le_rfl (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr hq) bot_le))
-
-/-! ### Seed replacement and pseudorandom Piano privacy reduction -/
+/-! ### Seed replacement and Piano table privacy reduction -/
 
 /-- Replaces `P.preprocess` with a deterministic state builder `build db` applied to a fresh seed
 drawn from `seed : ProbComp S`. -/
@@ -241,8 +145,9 @@ drawn from `seed : ProbComp S`. -/
   | succ k ih =>
     simp only [Scheme.realAdaptiveFrom, Scheme.realAdaptiveStep_ofSeed, ih]
 
-/-- Concrete distinguisher converting a single-parameter adaptive PIR server `(adv, finalize, db, k,
-st₀)` into a Boolean test over a preprocessing seed or table `s : S`. -/
+/-- Information-theoretic `noncomputable` `PMF` kernel converting a single-parameter adaptive PIR
+server `(adv, finalize, db, k, st₀)` into a Boolean `Game` over a preprocessing seed or table
+`s : S` (`#6041` covers any future `ProbComp`/PRF witness). -/
 @[expose] noncomputable def adaptiveServerToSeedDistinguisher {ι S H R Q A St : Type}
     (base : Scheme ι H R Q A) (build : (ι → Bool) → S → H)
     (adv : AdaptiveServer ι Q A St) (finalize : St → Bool)
@@ -299,16 +204,13 @@ theorem indistinguishableWithin_ofSeed_closeTo {Resource : Type*} {ι S H R Q A 
       (adaptiveRealGame fun n => (base n).ofSeed (realSeed n) (build n))
       (adaptiveIdealGame sim) Within (fun n _ => ε₀ n) := by
   intro n _ advBundle _
-  have hmain := indistinguishableWithin_adaptiveRealGame_of_closeTo
-    (fun m => (base m).ofSeed (realSeed m) (build m))
-    (fun m => (base m).ofSeed (idealSeed m) (build m))
-    sim ε₀ (fun _ => 0) hpriv
-    (fun m db => by
-      simp only [Scheme.ofSeed, ProbComp.eval_map]
-      exact (hclose m).map (build m db))
-    (fun _ _ _ => CloseTo.refl _) (fun _ => rfl) (fun _ => rfl)
-  simpa only [mul_zero, add_zero] using
-    hmain n (advBundle.k n) advBundle (le_rfl : AdaptivePrivacyAdversary.WithinQueries n _ _)
+  change ((base n).ofSeed (realSeed n) (build n)).privacyAdvantage (sim n)
+      (advBundle.adv n) (advBundle.finalize n) (advBundle.db n) (advBundle.k n)
+      (advBundle.st₀ n) ≤ ε₀ n
+  rw [privacyAdvantage_ofSeed_eq (base n) (realSeed n) (idealSeed n) (build n) (sim n)
+    (advBundle.adv n) (advBundle.finalize n) (advBundle.db n) (advBundle.k n)
+    (advBundle.st₀ n) (hpriv n)]
+  exact Game.advantage_bind_le_of_closeTo (hclose n) _
 
 section PianoSeed
 
@@ -334,7 +236,9 @@ structure PianoTable (M₁ M₂ : ℕ) (Chunk Offset : Type) : Type where
 
 /-- Variant of `pianoIdealScheme` whose preprocessing tables `(primarySets, replOffsets,
 backupSets)` are drawn from an arbitrary table distribution `tableDist` (such as a PRF-keyed
-expansion). -/
+expansion). Only adaptive privacy is proved here;
+`HintTable.isCorrectFrom_pianoIdealScheme_of_canAnswerSeq` does not apply to `pianoWithTables`
+directly and remains open alongside `Piano.lean` unification under `#6041`. -/
 @[expose] noncomputable def pianoWithTables (M₁ M₂ : ℕ) (Chunk Offset : Type) [Fintype Chunk]
     [DecidableEq Chunk] [Fintype Offset] [DecidableEq Offset] [Nonempty Offset]
     (tableDist : ProbComp (PianoTable M₁ M₂ Chunk Offset)) :
