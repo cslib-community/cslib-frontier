@@ -790,7 +790,7 @@ private theorem sum_sPrefLoad {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max
   have heq : (∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ cl : Fin (cubbiesPerFac n_max),
       ∑ r : Fin (cubbySize n_max), sPrefLoad c U n_max θ Z f cl r) =
       ∑ x ∈ Finset.univ, #{u ∈ Z | keyFn u = x} := by
-    unfold sPrefLoad
+    unfold sPrefLoad sPrefBucket
     rw [← Fintype.sum_prod_type', ← Fintype.sum_prod_type']
     refine Finset.sum_congr rfl fun x _ => congrArg Finset.card ?_
     ext u

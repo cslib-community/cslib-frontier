@@ -31,7 +31,7 @@ Shared internal building block used by
   `bkt_hs5`, `cEff_add_le_slabScale`, `inv_256_pow_five_le_four`, `toW0`,
   `numFac_mul_cubbies_mul_cubbySize_le`, `keyBits_lt_log_of_lt`).
 * `(Seed 0, Seed 1)` coordinate maps and pre-permutation identities (`cLoc01Seed`,
-  `inPre01Seed`, `inPre01Seed_lt`, `inPre01Seed_disj_and_inj`, `sPrefLoad`,
+  `inPre01Seed`, `inPre01Seed_lt`, `inPre01Seed_disj_and_inj`, `sPrefBucket`, `sPrefLoad`,
   `cubbyLoad_eq_fac0_cLoc01`, `sPrefLoad_intraNREquiv_eq`, `uSlotOf`, `uSlotOf_lt`,
   `card_le_mul_nMax_of_cubbyLoad_le`, `sPrefLoad_le_two_of_lt_keyBits`).
 * Unified single-seed and `KickSeedPrefix` bottom-table reductions (`maskSaltedSeed2`,
@@ -379,13 +379,19 @@ theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_
     exact hdiff.elim (fun h => h hf) (fun h => h hc),
    fun u₁ u₂ hpeq hseq => inPre01Seed_inj hth hs5 s0 s1 u₁ u₂ (congrArg Fin.val hpeq) hseq⟩
 
+/-- Keys in `Z` mapping to Zone-1 `(f, cl, r)` `sPref`-bucket under seed prefix `θ`. -/
+@[expose] def sPrefBucket (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
+    (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
+    (r : Fin (cubbySize n_max)) : Finset (Fin U) :=
+  {u ∈ Z | (encodeKey c U n_max θ u).fac = f.val ∧
+    (encodeKey c U n_max θ u).cLocal = cl.val ∧
+    (encodeKey c U n_max θ u).sPref = r.val}
+
 /-- Load of `sPref`-bucket `(f, cl, r)` in `Z`. -/
 @[expose] def sPrefLoad (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
     (r : Fin (cubbySize n_max)) : ℕ :=
-  #{u ∈ Z | (encodeKey c U n_max θ u).fac = f.val ∧
-    (encodeKey c U n_max θ u).cLocal = cl.val ∧
-    (encodeKey c U n_max θ u).sPref = r.val}
+  #(sPrefBucket c U n_max θ Z f cl r)
 
 /-- Rewrites `cubbyLoad` in terms of `facOfSeed0` and `cLoc01Seed`. -/
 theorem cubbyLoad_eq_fac0_cLoc01 {c U n_max : ℕ}
@@ -472,7 +478,7 @@ theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n
               ⟨inPre01Seed hs5 (θ 0) (θ 1) u.val,
                 inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u.val⟩)).val &&&
             (cubbySize n_max - 1))) = s.val} := by
-  unfold sPrefLoad
+  unfold sPrefLoad sPrefBucket
   refine Finset.card_bij (fun u hu => ⟨u, (Finset.mem_filter.mp hu).1⟩) ?_
     (fun _ _ _ _ h => congrArg Subtype.val h) ?_
   · intro u hu

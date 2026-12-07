@@ -233,9 +233,7 @@ cardinality-dependent table width `bktTableExp (#B')`. -/
     (θ : KickSeedPrefix c U n_max 32) (Z_pot : Finset (Fin U)) : Finset (Finset (Fin U)) :=
   ((Finset.univ : Finset (Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (cubbiesPerFac n_max) ×
       Fin (cubbySize n_max))).image
-    fun (f, cl, sp) => {u ∈ Z_pot | (encodeKey c U n_max θ u).fac = f.val ∧
-      (encodeKey c U n_max θ u).cLocal = cl.val ∧
-      (encodeKey c U n_max θ u).sPref = sp.val}).filter
+    fun (f, cl, sp) => sPrefBucket c U n_max θ Z_pot f cl sp).filter
     fun B => 2 ≤ #B ∧ #B ≤ bktCapKick n_max
 
 /-! ## Section 3: Salt-search failure bounds (`Seeds 25, 26`) -/
@@ -680,6 +678,7 @@ private theorem nonOverflowSPrefBuckets_props {c U n_max : ℕ}
     intro B hB
     obtain ⟨himg, h2, hcap⟩ := Finset.mem_filter.mp hB
     obtain ⟨p, _, rfl⟩ := Finset.mem_image.mp himg
+    dsimp only [sPrefBucket]
     exact ⟨Finset.filter_subset _ _, h2, hcap⟩
   have hdisj : (Bk : Set (Finset (Fin U))).PairwiseDisjoint id := by
     intro B₁ h1 B₂ h2 hne
@@ -690,8 +689,9 @@ private theorem nonOverflowSPrefBuckets_props {c U n_max : ℕ}
     obtain ⟨himg2, _⟩ := Finset.mem_filter.mp h2
     obtain ⟨⟨f₁, cl₁, sp₁⟩, _, rfl⟩ := Finset.mem_image.mp himg1
     obtain ⟨⟨f₂, cl₂, sp₂⟩, _, rfl⟩ := Finset.mem_image.mp himg2
-    obtain ⟨_, hf1, hcl1, hsp1⟩ := Finset.mem_filter.mp hu1
-    obtain ⟨_, hf2, hcl2, hsp2⟩ := Finset.mem_filter.mp hu2
+    simp only [sPrefBucket, Finset.mem_filter] at hu1 hu2
+    obtain ⟨_, hf1, hcl1, hsp1⟩ := hu1
+    obtain ⟨_, hf2, hcl2, hsp2⟩ := hu2
     have hf : f₁ = f₂ := Fin.ext (hf1.symm.trans hf2)
     have hcl : cl₁ = cl₂ := Fin.ext (hcl1.symm.trans hcl2)
     have hsp : sp₁ = sp₂ := Fin.ext (hsp1.symm.trans hsp2)
@@ -795,7 +795,7 @@ theorem toOuterMeasure_supSaltLogSum_le {c U n_max : ℕ} (hth : kickThreshold c
   have hBk_inv : ∀ s25 : SingleKickSeed c U n_max,
       nonOverflowSPrefBuckets c U n_max (Function.update θ₀ 25 s25) Z_pot = Bk := fun s25 => by
     ext B
-    simp only [Bk, nonOverflowSPrefBuckets, Finset.mem_filter, Finset.mem_image]
+    simp only [Bk, nonOverflowSPrefBuckets, sPrefBucket, Finset.mem_filter, Finset.mem_image]
     refine and_congr_left fun _ => exists_congr fun (f, cl, sp) => and_congr_right fun _ => ?_
     exact Iff.of_eq (congrArg (· = B) (Finset.filter_congr fun u _ => by
       rw [encodeKey_update_eq (j := 25) (by decide) θ₀ s25 u]))
