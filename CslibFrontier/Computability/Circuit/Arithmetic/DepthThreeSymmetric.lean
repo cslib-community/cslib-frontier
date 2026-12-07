@@ -130,14 +130,10 @@ private theorem esymmOn_insert [DecidableEq σ] {a : σ} {B : Finset σ} (ha : a
 
 private theorem pderiv_prod_eq_zero {ι : Type*} (s : Finset ι) (f : ι → MvPolynomial σ R)
     (x : σ) (hf : ∀ j ∈ s, pderiv x (f j) = 0) :
-    pderiv x (∏ j ∈ s, f j) = 0 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert j s hj ih =>
-    rw [Finset.prod_insert hj, Derivation.leibniz,
-      ih fun i hi => hf i (Finset.mem_insert_of_mem hi),
-      hf j (Finset.mem_insert_self j s), smul_zero, smul_zero, add_zero]
+    pderiv x (∏ j ∈ s, f j) = 0 :=
+  Finset.prod_induction f (fun p => pderiv x p = 0)
+    (fun _ _ ha hb => by rw [Derivation.leibniz, ha, hb, smul_zero, smul_zero, add_zero])
+    (Derivation.map_one_eq_zero (pderiv x)) hf
 
 private theorem pderiv_esymmOn_of_notMem {a : σ} {B : Finset σ} (ha : a ∉ B) (r : ℕ) :
     pderiv a (esymmOn (R := R) B r) = 0 := by
@@ -460,47 +456,43 @@ private theorem exists_leftMatching_of_ballot {n k : ℕ} (hn : 2 * k ≤ n)
     · dsimp only [Sum.elim] at h
       exact absurd (h.symm ▸ ha_mem j) (by simpa using hb_mem i)
     · exact congrArg Sum.inr (b.injective h)
-  refine ⟨⟨Sum.elim a b, hinj⟩, ?_, fun j => ?_⟩
-  · ext x
-    simp only [Finset.mem_image, Finset.mem_univ, true_and, Function.Embedding.coeFn_mk,
-      Sum.elim_inr]
-    exact (Set.mem_range (f := b)).symm.trans (by rw [Finset.range_orderEmbOfFin]; rfl)
-  · change a j < b j
-    have hSfilt : S.filter (· ≤ b j) = (Finset.Iic j).image b := by
+  refine ⟨⟨Sum.elim a b, hinj⟩, Finset.image_orderEmbOfFin_univ S hScard, fun j => ?_⟩
+  change a j < b j
+  have hSfilt : S.filter (· ≤ b j) = (Finset.Iic j).image b := by
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_image, Finset.mem_Iic]
+    constructor
+    · rintro ⟨hxS, hxle⟩
+      obtain ⟨i, rfl⟩ : x ∈ Set.range b := by rw [Finset.range_orderEmbOfFin]; exact hxS
+      exact ⟨i, b.le_iff_le.mp hxle, rfl⟩
+    · rintro ⟨i, hi, rfl⟩
+      exact ⟨hb_mem i, b.le_iff_le.mpr hi⟩
+  have hScard_le : #(S.filter (· ≤ b j)) = j.val + 1 := by
+    rw [hSfilt, Finset.card_image_of_injective _ b.injective, Fin.card_Iic]
+  have hbalj := hbal (b j)
+  have hCge : j.val + 1 ≤ #(Sᶜ.filter (· < b j)) := by
+    have h1 : (Finset.Iic (b j)).filter (· ∈ S) = S.filter (· ≤ b j) := by
+      ext x; simp [and_comm]
+    have h2 : (Finset.Iic (b j)).filter (· ∉ S) = Sᶜ.filter (· < b j) := by
       ext x
-      simp only [Finset.mem_filter, Finset.mem_image, Finset.mem_Iic]
-      constructor
-      · rintro ⟨hxS, hxle⟩
-        obtain ⟨i, rfl⟩ : x ∈ Set.range b := by rw [Finset.range_orderEmbOfFin]; exact hxS
-        exact ⟨i, b.le_iff_le.mp hxle, rfl⟩
-      · rintro ⟨i, hi, rfl⟩
-        exact ⟨hb_mem i, b.le_iff_le.mpr hi⟩
-    have hScard_le : #(S.filter (· ≤ b j)) = j.val + 1 := by
-      rw [hSfilt, Finset.card_image_of_injective _ b.injective, Fin.card_Iic]
-    have hbalj := hbal (b j)
-    have hCge : j.val + 1 ≤ #(Sᶜ.filter (· < b j)) := by
-      have h1 : (Finset.Iic (b j)).filter (· ∈ S) = S.filter (· ≤ b j) := by
-        ext x; simp [and_comm]
-      have h2 : (Finset.Iic (b j)).filter (· ∉ S) = Sᶜ.filter (· < b j) := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_Iic, Finset.mem_compl]
-        exact ⟨fun ⟨hle, hxS⟩ => ⟨hxS, lt_of_le_of_ne hle fun h => hxS (h ▸ hb_mem j)⟩,
-          fun ⟨hxS, hlt⟩ => ⟨hlt.le, hxS⟩⟩
-      have htot := Finset.card_filter_add_card_filter_not (s := Finset.Iic (b j)) (p := (· ∈ S))
-      rw [h1, h2, Fin.card_Iic, hScard_le] at htot
-      omega
-    by_contra hle
-    push Not at hle
-    let j' : Fin (n - k) := ⟨j.val, by omega⟩
-    have hsub : Sᶜ.filter (· < b j) ⊆ (Finset.Iio j').image c := by
-      intro x hx
-      rw [Finset.mem_filter] at hx
-      obtain ⟨i, rfl⟩ : x ∈ Set.range c := by rw [Finset.range_orderEmbOfFin]; exact hx.1
-      exact Finset.mem_image.mpr ⟨i, Finset.mem_Iio.mpr (c.lt_iff_lt.mp (lt_of_lt_of_le hx.2 hle)),
-        rfl⟩
-    have hCle : #(Sᶜ.filter (· < b j)) ≤ j.val :=
-      (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (Fin.card_Iio j').le)
+      simp only [Finset.mem_filter, Finset.mem_Iic, Finset.mem_compl]
+      exact ⟨fun ⟨hle, hxS⟩ => ⟨hxS, lt_of_le_of_ne hle fun h => hxS (h ▸ hb_mem j)⟩,
+        fun ⟨hxS, hlt⟩ => ⟨hlt.le, hxS⟩⟩
+    have htot := Finset.card_filter_add_card_filter_not (s := Finset.Iic (b j)) (p := (· ∈ S))
+    rw [h1, h2, Fin.card_Iic, hScard_le] at htot
     omega
+  by_contra hle
+  push Not at hle
+  let j' : Fin (n - k) := ⟨j.val, by omega⟩
+  have hsub : Sᶜ.filter (· < b j) ⊆ (Finset.Iio j').image c := by
+    intro x hx
+    rw [Finset.mem_filter] at hx
+    obtain ⟨i, rfl⟩ : x ∈ Set.range c := by rw [Finset.range_orderEmbOfFin]; exact hx.1
+    exact Finset.mem_image.mpr ⟨i, Finset.mem_Iio.mpr (c.lt_iff_lt.mp (lt_of_lt_of_le hx.2 hle)),
+      rfl⟩
+  have hCle : #(Sᶜ.filter (· < b j)) ≤ j.val :=
+    (Finset.card_le_card hsub).trans (Finset.card_image_le.trans (Fin.card_Iio j').le)
+  omega
 
 private noncomputable def indicatorMonom {n : ℕ} (T : Finset (Fin n)) : Fin n →₀ ℕ :=
   ∑ i ∈ T, Finsupp.single i 1
@@ -565,11 +557,7 @@ private theorem polytabloid_coeff_of_indexSum_le {K : Type*} [Field K] {n k : �
   rw [hexpand, coeff_sum, Finset.sum_eq_single ∅]
   · have himg : Finset.univ.image (choice ∅) = S := by simpa [choice] using hS
     rw [himg, Finset.card_empty, pow_zero, one_smul, coeff_monomial]
-    by_cases hTS : T = S
-    · simp [hTS]
-    · have hne : indicatorMonom S ≠ indicatorMonom T := fun h =>
-        hTS (indicatorMonom_injective h).symm
-      simp [hTS, hne]
+    exact if_congr (indicatorMonom_injective.eq_iff.trans eq_comm) rfl rfl
   · intro t _ ht
     rw [AddMonoidAlgebra.coeff_smul_apply, coeff_monomial]
     have hne : indicatorMonom (Finset.univ.image (choice t)) ≠ indicatorMonom T := fun h => by
@@ -666,16 +654,10 @@ theorem two_pow_pred_le_cost_esymm {k m : ℕ} (hk : 1 ≤ k)
   have hbinom : 2 ^ k * (2 * k).choose k ≤ (4 * k).choose k := by
     rw [show 4 * k = 2 * (2 * k) by omega]
     exact Nat.pow_mul_choose_le_choose_mul (by omega : 1 ≤ 2) (2 * k) k
-  -- `(3 * k + 1) * C(4k, k - 1) = k * C(4k, k)`, so `2 * C(4k, k - 1) ≤ C(4k, k)`.
-  have hrel : k * (4 * k).choose k = (3 * k + 1) * (4 * k).choose (k - 1) := by
-    have h := Nat.choose_succ_right_eq (4 * k) (k - 1)
-    rw [show k - 1 + 1 = k by omega, show 4 * k - (k - 1) = 3 * k + 1 by omega] at h
-    simpa [Nat.mul_comm] using h
-  have htwo : 2 * (4 * k).choose (k - 1) ≤ (4 * k).choose k :=
-    Nat.le_of_mul_le_mul_left (c := k) (by
-      calc k * (2 * (4 * k).choose (k - 1)) = 2 * k * (4 * k).choose (k - 1) := by ring
-        _ ≤ (3 * k + 1) * (4 * k).choose (k - 1) := Nat.mul_le_mul_right _ (by omega)
-        _ = k * (4 * k).choose k := hrel.symm) (by omega)
+  have htwo : 2 * (4 * k).choose (k - 1) ≤ (4 * k).choose k := by
+    simpa only [pow_one] using
+      Nat.pow_mul_choose_sub_le_choose_of_mul_le (m := 4 * k) (ℓ := k) (s := 1) (q := 2)
+        hk (by omega)
   have hpow : 2 ^ k = 2 * 2 ^ (k - 1) := by
     conv_lhs => rw [show k = (k - 1) + 1 by omega, pow_succ']
   have hmul : 2 * ((2 * k).choose k * 2 ^ (k - 1)) ≤
