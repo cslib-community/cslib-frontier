@@ -55,13 +55,8 @@ theorem avoids_perm312 : AvoidsPermutation perm231.symm set231 := by
   rw [hbij r hr, hbij c hc] at hmem
   exact absurd (hmem 0) (by decide)
 
-/-- Equivalence between `ContainsColumnPatternInSet perm231.symm` and `ContainsPermutation`. -/
-example : ContainsColumnPatternInSet perm231.symm set231 :=
-  (containsColumnPatternInSet_symm_iff perm231 set231).mpr
-    ⟨id, id, strictMono_id, strictMono_id, by decide⟩
-
 /-- Non-trivial `k = 2` avoiding set of size `3` in `Fin 2 × Fin 2` (`(1, 1)` omitted). -/
-example :
+theorem avoids_id_fin2 :
     AvoidsPermutation (Equiv.refl (Fin 2))
       ({(0, 0), (0, 1), (1, 0)} : Finset (Fin 2 × Fin 2)) := by
   rintro ⟨r, c, hr, hc, hmem⟩
@@ -70,23 +65,10 @@ example :
   have := hmem 1
   simp [h1r, h1c] at this
 
-/-- Degenerate `k = 0` and `k = 1` Marcus–Tardos boundary checks. -/
-example (n : ℕ) : permutationExtremal (Equiv.refl (Fin 0)) n = 0 :=
-  permutationExtremal_eq_zero_of_le_one (by decide) _ n
-
-example (n : ℕ) : permutationExtremal (Equiv.refl (Fin 1)) n = 0 :=
-  permutationExtremal_eq_zero_of_le_one (by decide) _ n
-
-/-- Concrete invocation of the Marcus–Tardos bound at `k = 2` (and `k = 0`). -/
-example (n : ℕ) :
-    permutationExtremal (Equiv.refl (Fin 2)) n ≤ permutationLinearConstant 2 * n :=
-  permutationExtremal_le_linear (Equiv.refl (Fin 2)) n
-
-example (S : Finset (ℕ × ℕ)) (m : ℕ)
-    (hc : (S.image Prod.fst).card ≤ m) (hr : (S.image Prod.snd).card ≤ m)
-    (h : AvoidsPermutation perm231 S) :
-    S.card ≤ permutationLinearConstant 3 * m :=
-  card_le_permutationLinearConstant_mul_of_card_le m hc hr h
+/-- Concrete Marcus–Tardos lower-bound witness at `k = 2, n = 2`. -/
+example : 3 ≤ permutationExtremal (Equiv.refl (Fin 2)) 2 := by
+  have hcard : ({(0, 0), (0, 1), (1, 0)} : Finset (Fin 2 × Fin 2)).card = 3 := by decide
+  exact hcard ▸ card_le_permutationExtremal avoids_id_fin2
 
 /-- Shared cardinality contradiction: `Fin 3` does not embed strictly into `{0, 1}`. -/
 private theorem no_strictMono_fin3_into_pair {rows : Fin 3 → ℕ}

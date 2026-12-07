@@ -22,19 +22,21 @@ import Mathlib.Tactic.Ring
 /-!
 # The Marcus–Tardos linear extremal bound for permutation-avoiding matrices
 
-This module proves the Marcus–Tardos theorem ([MarcusTardos2004], Theorem 1): every `n × n` binary
-matrix (represented as a finite point set `S : Finset (Fin n × Fin n)`) avoiding a fixed `k × k`
-permutation pattern `p : Equiv.Perm (Fin k)` has at most `C(k) * n` entries, for an explicit
-constant `permutationLinearConstant k` depending only on `k`.
+This module proves the Marcus–Tardos theorem ([MarcusTardos2004]): every `n × n` binary matrix
+(represented as a finite point set `S : Finset (Fin n × Fin n)`) avoiding a fixed `k × k`
+permutation pattern `p : Equiv.Perm (Fin k)` has at most `C(k) * n` entries, for the explicit
+constant `permutationLinearConstant k = (2 * s ^ 2 * (k - 1) * Nat.choose s k + 1) * s` with
+`s = (k - 1) ^ 2 + 1` (rather than Marcus–Tardos's `2 k^4 C(k^2, k)`).
 
 The proof follows the block-contraction method of [MarcusTardos2004], using the slightly smaller
 block side `s = (k - 1)^2 + 1` instead of `k^2`. Partitioning `Fin (N * s) × Fin (N * s)` into
 `N × N` cells of side `s`, wide cells (using at least `k` columns) and tall cells (using at least
 `k` rows) occur at most `(k - 1) * C(s, k) * N` times each (with the tall bound derived by
 coordinate swap from the wide bound), while every remaining nonempty cell holds at most `(k - 1)^2`
-points. Rounding arbitrary `n` to the next power of `s` closes the linear bound for `k ≥ 2`; the
-degenerate cases `k = 0` and `k = 1` yield `permutationExtremal p n = 0` directly, so the main
-theorems hold for all `k : ℕ`.
+points. Rounding arbitrary `n` to the next power of `s` closes the linear bound for `k ≥ 2`. At
+`k = 0`, no subset of `Fin n × Fin n` (not even `∅`) avoids `p`, so `permutationExtremal p n = 0`
+via Lean's empty-supremum convention `Finset.sup ∅ Finset.card = 0`, whereas for `1 ≤ k`, `∅`
+avoids `p` and the maximum is attained (for `k = 1`, only `∅` avoids `p`, giving `0`).
 
 ## Main definitions
 
@@ -59,7 +61,7 @@ theorems hold for all `k : ℕ`.
 ## References
 
 * [A. Marcus and G. Tardos, *Excluded permutation matrices and the Stanley–Wilf conjecture*,
-  J. Combin. Theory Ser. A 107(1), 153–160, 2004][MarcusTardos2004] (Theorem 1; explicit block side
+  J. Combin. Theory Ser. A 107(1), 153–160, 2004][MarcusTardos2004] (explicit block side
   `(k - 1)^2 + 1` variant).
 -/
 
@@ -358,7 +360,10 @@ private theorem card_le_block_recurrence_of_avoidsPermutation {k N s : ℕ}
 /-! ### Public extremal function and Marcus–Tardos theorem -/
 
 open scoped Classical in
-/-- Maximum cardinality of a subset of `Fin n × Fin n` avoiding the permutation `p`. -/
+/-- Maximum cardinality of a subset of `Fin n × Fin n` avoiding the permutation `p`. At `k = 0`,
+no subset of `Fin n × Fin n` (not even `∅`) avoids `p`, so `permutationExtremal p n = 0` via Lean's
+empty-supremum convention `Finset.sup ∅ Finset.card = 0`, whereas for `1 ≤ k`, `∅` avoids `p` and
+the maximum is attained. -/
 noncomputable def permutationExtremal {k : ℕ} (p : Equiv.Perm (Fin k)) (n : ℕ) : ℕ :=
   ((Finset.univ : Finset (Fin n × Fin n)).powerset.filter (AvoidsPermutation p)).sup Finset.card
 
@@ -384,16 +389,19 @@ theorem permutationExtremal_le {k n : ℕ} {p : Equiv.Perm (Fin k)} {B : ℕ}
     (Finset.card_le_univ S).trans_eq (by simp)
 
 /-- On the `1 × 1` grid, `permutationExtremal p 1 ≤ 1`. -/
-theorem permutationExtremal_one_le {k : ℕ} (p : Equiv.Perm (Fin k)) :
+private theorem permutationExtremal_one_le {k : ℕ} (p : Equiv.Perm (Fin k)) :
     permutationExtremal p 1 ≤ 1 :=
   permutationExtremal_le fun S _ => (Finset.card_le_univ S).trans_eq (by simp)
 
-/-- For `k ≤ 1`, `permutationExtremal p n = 0` for every dimension `n`. -/
+/-- For `k ≤ 1`, `permutationExtremal p n = 0` for every dimension `n`. At `k = 0`, no subset of
+`Fin n × Fin n` (not even `∅`) avoids `p`, so `permutationExtremal p n = 0` via Lean's
+empty-supremum convention `Finset.sup ∅ Finset.card = 0`, whereas for `k = 1`, `∅` avoids `p` and
+the maximum is attained at `0`. -/
 theorem permutationExtremal_eq_zero_of_le_one {k : ℕ} (hk : k ≤ 1)
     (p : Equiv.Perm (Fin k)) (n : ℕ) : permutationExtremal p n = 0 := by
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl
   · exact Nat.eq_zero_of_le_zero <| permutationExtremal_le fun S hS =>
-      (not_avoidsPermutation_zero p S hS).elim
+      (hS (containsPermutation_zero p S)).elim
   · exact Nat.eq_zero_of_le_zero <| permutationExtremal_le fun S hS => by
       simp [eq_empty_of_avoidsPermutation_one hS]
 
@@ -436,9 +444,11 @@ theorem permutationExtremal_block_recurrence {k : ℕ} (p : Equiv.Perm (Fin k)) 
     Nat.add_le_add_right
       (Nat.mul_le_mul_left ((k - 1) ^ 2) (card_le_permutationExtremal hcontract)) _
 
-/-- **Marcus–Tardos theorem** ([MarcusTardos2004], Theorem 1): for every `k : ℕ` and every
-permutation `p : Equiv.Perm (Fin k)`, the maximum size of a `p`-avoiding subset of
-`Fin n × Fin n` is at most `permutationLinearConstant k * n`. -/
+/-- **Marcus–Tardos theorem** ([MarcusTardos2004]): for every `k : ℕ` and every permutation
+`p : Equiv.Perm (Fin k)`, the maximum size of a `p`-avoiding subset of `Fin n × Fin n` is at
+most `permutationLinearConstant k * n`. Note that the proved constant is
+`permutationLinearConstant k = (2 * s ^ 2 * (k - 1) * Nat.choose s k + 1) * s` with
+`s = (k - 1) ^ 2 + 1`, rather than Marcus–Tardos's `2 k^4 C(k^2, k)`. -/
 theorem permutationExtremal_le_linear {k : ℕ} (p : Equiv.Perm (Fin k)) (n : ℕ) :
     permutationExtremal p n ≤ permutationLinearConstant k * n := by
   by_cases hk : k ≤ 1

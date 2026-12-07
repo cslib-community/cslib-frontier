@@ -20,9 +20,9 @@ import Mathlib.Data.Finset.Image
 
 This module defines ordered permutation-pattern containment and avoidance for finite two-dimensional
 point sets `S : Finset (α × β)`, using `(column, row)` coordinates. It establishes invariance under
-strictly monotone maps and order embeddings, reflection under monotone contractions and coordinate
-transposition, degenerate `k ≤ 1` behavior, and cardinality-preserving compression into a square
-grid `Fin m × Fin m`.
+strictly monotone maps and order embeddings, avoidance preservation under monotone contractions,
+duality under coordinate transposition, degenerate `k ≤ 1` behavior, and cardinality-preserving
+compression into a square grid `Fin m × Fin m`.
 
 ## Main definitions
 
@@ -63,11 +63,6 @@ theorem containsPermutation_zero {α β : Type*} [Preorder α] [Preorder β]
     (p : Equiv.Perm (Fin 0)) (S : Finset (α × β)) : ContainsPermutation p S :=
   ⟨Fin.elim0, Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
 
-/-- No point set avoids the empty permutation of size `0`. -/
-theorem not_avoidsPermutation_zero {α β : Type*} [Preorder α] [Preorder β]
-    (p : Equiv.Perm (Fin 0)) (S : Finset (α × β)) : ¬ AvoidsPermutation p S :=
-  fun h => h (containsPermutation_zero p S)
-
 /-- Only the empty point set avoids the unique permutation of size `1`. -/
 theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorder β]
     {p : Equiv.Perm (Fin 1)} {S : Finset (α × β)} (h : AvoidsPermutation p S) : S = ∅ := by
@@ -91,7 +86,7 @@ theorem containsPermutation_image {α β γ δ : Type*}
     fun i => Finset.mem_image.mpr ⟨(c (p i), r i), hmem i, rfl⟩⟩
 
 /-- A permutation occurrence in the image under monotone coordinate maps lifts back to `S`. -/
-theorem containsPermutation_of_image_monotone {α β γ δ : Type*}
+private theorem containsPermutation_of_image_monotone {α β γ δ : Type*}
     [LinearOrder α] [LinearOrder β] [Preorder γ] [Preorder δ]
     [DecidableEq γ] [DecidableEq δ]
     {k : ℕ} {p : Equiv.Perm (Fin k)} {S : Finset (α × β)}

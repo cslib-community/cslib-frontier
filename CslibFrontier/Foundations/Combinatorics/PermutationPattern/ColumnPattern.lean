@@ -8,12 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.PermutationPattern.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Data.Nat.Log
+public import Mathlib.Data.Finset.Card
+public import Mathlib.Order.Fin.Basic
+public import Mathlib.Order.Hom.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Sort
+import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -32,23 +34,19 @@ unconditionally as well, since avoiding an empty-column pattern forces `|R| < h`
 
 ## Main definitions
 
-* `Cslib.PermutationPattern.ContainsColumnPatternInSet`,
-  `Cslib.PermutationPattern.AvoidsColumnPatternInSet`: point-set containment and avoidance for a
-  column pattern `p : Fin a → Fin h`.
 * `Cslib.PermutationPattern.ContainsColumnPattern`,
   `Cslib.PermutationPattern.AvoidsColumnPattern`: row-indexed binary matrix containment and
   avoidance relative to an explicit ambient row set `R : Finset α`.
 * `Cslib.PermutationPattern.columnMatrixWeight`: total number of entries of `M` across `R`.
-* `Cslib.PermutationPattern.columnPatternConstant`,
-  `Cslib.PermutationPattern.columnPatternRectangularConstant`: explicit dyadic and general
-  rectangular bound coefficients.
+* `Cslib.PermutationPattern.columnPatternRectangularConstant`: explicit rectangular bound
+  coefficient `4 ^ a * (h + 1)`.
 
 ## Main results
 
-* `Cslib.PermutationPattern.containsColumnPatternInSet_symm_iff`: for a permutation `p`,
-  `ContainsColumnPatternInSet p.symm S ↔ ContainsPermutation p S`.
-* `Cslib.PermutationPattern.columnMatrixWeight_le_linear_log`: rectangular weight bound for
-  `a + 1` pattern columns.
+* `Cslib.PermutationPattern.containsColumnPattern_mono`: monotonicity of column-pattern
+  containment in the ambient row set and row supports.
+* `Cslib.PermutationPattern.containsColumnPattern_image_iff`: ordered column embeddings preserve
+  and reflect column-pattern containment.
 * `Cslib.PermutationPattern.columnMatrixWeight_le_rectangular`: unified rectangular weight bound
   for all `a : ℕ`.
 -/
@@ -57,29 +55,7 @@ public section
 
 namespace Cslib.PermutationPattern
 
-/-! ### Point-set and row-indexed column patterns -/
-
-/-- Point-set containment of a column pattern `p : Fin a → Fin h`. The selected row map spans all
-`h` pattern rows, including rows outside `Set.range p`. -/
-@[expose] def ContainsColumnPatternInSet {α β : Type*} [Preorder α] [Preorder β]
-    {h a : ℕ} (p : Fin a → Fin h) (S : Finset (α × β)) : Prop :=
-  ∃ (rows : Fin h → β) (cols : Fin a → α),
-    StrictMono rows ∧ StrictMono cols ∧ ∀ i, (cols i, rows (p i)) ∈ S
-
-/-- Point-set avoidance of a column pattern `p : Fin a → Fin h`. -/
-@[expose] def AvoidsColumnPatternInSet {α β : Type*} [Preorder α] [Preorder β]
-    {h a : ℕ} (p : Fin a → Fin h) (S : Finset (α × β)) : Prop :=
-  ¬ ContainsColumnPatternInSet p S
-
-/-- Permutation containment coincides with column-pattern containment of the inverse map. -/
-theorem containsColumnPatternInSet_symm_iff {α β : Type*} [Preorder α] [Preorder β]
-    {k : ℕ} (p : Equiv.Perm (Fin k)) (S : Finset (α × β)) :
-    ContainsColumnPatternInSet p.symm S ↔ ContainsPermutation p S := by
-  constructor
-  · rintro ⟨rows, cols, hr, hc, hmem⟩
-    exact ⟨rows, cols, hr, hc, fun i => by simpa only [p.symm_apply_apply] using hmem (p i)⟩
-  · rintro ⟨r, c, hr, hc, hmem⟩
-    exact ⟨r, c, hr, hc, fun j => by simpa only [p.apply_symm_apply] using hmem (p.symm j)⟩
+/-! ### Row-indexed column patterns -/
 
 /-- Row-indexed containment of `p : Fin a → Fin h` in `M : α → Finset (Fin c)` over ambient row
 set `R : Finset α`, including any empty pattern rows in `Fin h`. -/
@@ -108,7 +84,7 @@ theorem containsColumnPattern_mono {α : Type*} [Preorder α] {h a c : ℕ}
   exact ⟨rows, cols, hr, hc, fun i => hRT (hrows i), fun i => hMN _ (hrows _) (hmem i)⟩
 
 /-- Restricting the ambient row set preserves column-pattern avoidance. -/
-theorem avoidsColumnPattern_restrict_rows {α : Type*} [Preorder α] {h a c : ℕ}
+private theorem avoidsColumnPattern_restrict_rows {α : Type*} [Preorder α] {h a c : ℕ}
     {p : Fin a → Fin h} {R T : Finset α} {M : α → Finset (Fin c)}
     (hTR : T ⊆ R) (hp : AvoidsColumnPattern p R M) : AvoidsColumnPattern p T M :=
   fun h => hp (containsColumnPattern_mono hTR (fun _ _ => Finset.Subset.refl _) h)
@@ -333,11 +309,10 @@ private theorem columnDyadicWidth_eq_two_pow (j : ℕ) : columnDyadicWidth j = 2
 /-! ### Explicit constants and rectangular bounds -/
 
 /-- Explicit dyadic-width coefficient uniform over all column patterns `Fin a → Fin h`. -/
-@[expose] def columnPatternConstant (h a : ℕ) : ℕ := 2 ^ a * (h + 1)
+private def columnPatternConstant (h a : ℕ) : ℕ := 2 ^ a * (h + 1)
 
 /-- Explicit rectangular-bound coefficient after padding an arbitrary width to a power of two. -/
-@[expose] def columnPatternRectangularConstant (h a : ℕ) : ℕ :=
-  2 ^ a * columnPatternConstant h a
+@[expose] def columnPatternRectangularConstant (h a : ℕ) : ℕ := 4 ^ a * (h + 1)
 
 private theorem columnMatrixWeight_le_dyadic_step {α : Type*}
     {h a j : ℕ} {R : Finset α}
@@ -432,7 +407,7 @@ private theorem columnMatrixWeight_le_dyadic {α : Type*} [LinearOrder α] (h a 
 
 /-- Rectangular linear-plus-polylogarithmic bound for any `(a + 1)`-column pattern `p`. The
 coefficient of `R.card` is independent of the host width `c`. -/
-theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
+private theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
     (h a : ℕ) (p : Fin (a + 1) → Fin h) (R : Finset α)
     {c : ℕ} (M : α → Finset (Fin c)) (havoid : AvoidsColumnPattern p R M) :
     columnMatrixWeight R M ≤ columnPatternRectangularConstant h (a + 1) *
@@ -477,10 +452,14 @@ theorem columnMatrixWeight_le_linear_log {α : Type*} [LinearOrder α]
           (2 ^ (a + 1) * R.card + 2 ^ (a + 1) * (c * (Nat.log2 c + 1) ^ a)) :=
         Nat.mul_le_mul_left _ (Nat.add_le_add_right
           (by simpa only [one_mul] using Nat.mul_le_mul_right R.card hfactor) _)
-      _ = _ := by unfold columnPatternRectangularConstant; ring
+      _ = _ := by
+        simp only [columnPatternRectangularConstant, columnPatternConstant]
+        rw [show (4 : ℕ) = 2 * 2 by rfl, mul_pow]
+        ring
 
 /-- Rectangular weight bound for any `a`-column, `h`-row pattern `p` (including `a = 0`, where
-avoidance forces `R.card < h`). -/
+avoidance forces `R.card < h`, and `a - 1` denotes truncated `ℕ` subtraction so `0 - 1 = 0`
+when `a = 0`). -/
 theorem columnMatrixWeight_le_rectangular {α : Type*} [LinearOrder α]
     {h a c : ℕ} (p : Fin a → Fin h) (R : Finset α)
     (M : α → Finset (Fin c)) (havoid : AvoidsColumnPattern p R M) :
@@ -494,8 +473,7 @@ theorem columnMatrixWeight_le_rectangular {α : Type*} [LinearOrder α]
       exact havoid ⟨T.orderEmbOfFin hT, Fin.elim0, (T.orderEmbOfFin hT).strictMono,
         fun i => i.elim0, fun i => hTR (T.orderEmbOfFin_mem hT i), fun i => i.elim0⟩
     have hbase := columnMatrixWeight_le_rows_mul_columns R M
-    simp only [columnPatternRectangularConstant, columnPatternConstant, Nat.zero_sub,
-      pow_zero, one_mul, Nat.mul_one]
+    simp only [columnPatternRectangularConstant, Nat.zero_sub, pow_zero, one_mul, Nat.mul_one]
     have hle : R.card ≤ h + 1 := by omega
     calc
       columnMatrixWeight R M ≤ R.card * c := hbase
