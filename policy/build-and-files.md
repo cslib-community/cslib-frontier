@@ -342,3 +342,29 @@ PR.
 The bump PR's description lists each labelled PR with what was done or the issue that tracks it,
 or says that the query found none. Its reviewers rerun the query and check that list against the
 diff.
+
+### Landing a pin bump
+
+A pin bump invalidates every build cache, so each hosted build of it is cold, each catch-up push
+restarts its PR check, and `main` keeps moving under it. Land it in one sitting instead:
+
+1. **Review as usual.** The bump needs a non-author `**APPROVE**` at its head
+   ([review cycle](review.md#review-cycle)). Nothing below replaces review.
+2. **Check it locally while it waits.** `python3 scripts/validate_bump.py <PR> <head>` merges the
+   head into current `main` in a worktree of its own, runs `scripts/check.sh` there and reports
+   the commit of `main`, the head and the tree it checked. It changes nothing on GitHub. Use it
+   to learn whether the head still builds after `main` moved, and which fix it needs first,
+   without a catch-up push; quote its report in the PR when it is the evidence for a decision.
+   It is a local candidate tree, not the merge the queue builds.
+3. **Freeze the queue** when the head is approved and its hosted check has passed:
+   `python3 scripts/queue_freeze.py start <PR> --owner <id> --until <time> --reason "<text>"`
+   ([Queue freeze](review.md#queue-freeze)). From then on the bump does not chase `main`.
+4. **Queue it at the front:** `python3 scripts/queue_pr.py <PR> <head> --jump`. Every merge to
+   `main` goes through the queue, a pin bump included; do not call a merge endpoint.
+5. **Other PRs repair afterwards.** A PR that breaks under the new pins is fixed by its author
+   after the bump lands, by merging `main`. During the freeze, admit only a fix that the bump's
+   own build needs on `main` first (`queue_freeze.py admit`), preferably one that builds under
+   both pins.
+6. **After landing,** the freeze ends with the merged PR. `main` builds the first cache on the new
+   pins and CI holds other Lean builds until it is saved; a tender queues held heads with
+   [`queue_status.py cache-ready`](../manual/workflows/agent-operations.md#queue-approved-work-and-keep-its-approval).
