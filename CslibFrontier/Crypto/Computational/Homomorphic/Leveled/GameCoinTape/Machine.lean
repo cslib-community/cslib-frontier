@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Composition
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameOverhead
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.PairSampler.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Paid native sampling for the modular leveled game
@@ -54,9 +54,8 @@ allocation. The metadata includes the padded choice length needed to locate the 
     (hGu : ComputableInPolyTime qGu encUnary encUnary) :
     ComputableInPolyTime (sampleInput i D C qK qE qCh qGu) encUnary
       encModLeveledSamplerInput := by
-  unfold sampleInput prepare modLeveledGameCoinBudget modLeveledChooseCoinBudget
-    leveledGuessCoinBudget
-  fun_prop
+  realize_ppt [sampleInput, prepare, modLeveledGameCoinBudget, modLeveledChooseCoinBudget,
+    leveledGuessCoinBudget]
 
 section Replay
 
@@ -167,16 +166,15 @@ theorem exists_modLeveledGameMachine {E : Scheme}
     exists_modLeveledGame_coin_evaluator hkeyGen hencrypt hadversary hwidth hcapacity_le
       hcoins hbudget hcapacity
   let data := ModLeveledGameParameters.sampleInput coins depth capacity qK qE qCh qGu
+  have hdepth : ComputableInPolyTime depth encUnary encUnary := by realize_ppt [depth]
   obtain ⟨tp, sp, htp, hsp, kp, P, hP, preparer, hp⟩ :=
     ModLeveledGameParameters.computableInPolyTime_sampleInput hcoins
-      (show ComputableInPolyTime depth encUnary encUnary by unfold depth; fun_prop)
-      hcapacity hK hE hCh hGu
+      hdepth hcapacity hK hE hCh hGu
   refine ⟨qK, qE, qCh, qGu, kp, P, hP, preparer, tp, sp, htp, hsp, hbudgetPoly, fun world => ?_⟩
-  have hmeta := ComputableInPolyTime.fst encModLeveledGameParameters encBits
-  have hn := encModLeveledPrimitiveParameters_n_polyTime
-    (encModLeveledGameParameters_primitive_polyTime hmeta)
   obtain ⟨tr, sr, htr, hsr, kr, R, hR, replay, hr⟩ :=
-    (heval world).comp (hn.prod (ComputableInPolyTime.snd encModLeveledGameParameters encBits))
+    (by realize_ppt : ComputableInPolyTime
+      (fun p : ModLeveledGameParameters × List Bool => eval world p.1.primitive.n p.2)
+      encModLeveledReplay encBool)
   refine ⟨kr, R, hR, replay, tr, sr, htr, hsr, fun n => ?_⟩
   let W := (delimit (encModLeveledGameParameters (data n).1)).length + (data n).2
   have hprep : preparer.ComputesInTimeAndSpace (encUnary n)

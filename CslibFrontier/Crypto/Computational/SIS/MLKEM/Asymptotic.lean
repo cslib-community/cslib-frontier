@@ -205,33 +205,23 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
+attribute [local fun_prop]
+  ComputableInPolyTime.entryResidues
+  ComputableInPolyTime.chunkResidues
+  ComputableInPolyTime.compressResidues
+  ComputableInPolyTime.addResidues
+  ComputableInPolyTime.messageResidues
+
 private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : α → Params}
     {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsample : ComputableInPolyTime sample input encBits) :
     ComputableInPolyTime (fun x => keySamplePublicKey (P x) (sample x)) input encBits := by
-  dsimp only [Cslib.Crypto.MLKEM.keySamplePublicKey]
-  have hn : ComputableInPolyTime (fun x => (P x).n) input encUnary := by fun_prop
-  have hk : ComputableInPolyTime (fun x => (P x).k) input encUnary := by fun_prop
-  have hs := ModuleLWE.sampleDecoder.computableInPolyTime.comp hsample
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime.comp hs.fst'
-  exact ((ComputableInPolyTime.entryResidues hk hk hn hrows).prod
-    (ComputableInPolyTime.chunkResidues hk hn hs.snd')).encoding_comp
-      (output := encPublicKeyResidues)
+  realize_ppt [Cslib.Crypto.MLKEM.keySamplePublicKey]
 
 private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
     {P : α → Params} {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsample : ComputableInPolyTime sample input encBits) :
     ComputableInPolyTime (fun x => extendedSamplePublicKey (P x) (sample x)) input encBits := by
-  have _ := ModuleLWE.sampleDecoder.computableInPolyTime
-  have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ × List (List ℕ) => ModuleLWE.entryResidues p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encUnary (encProd encUnary (encProd encUnary (encList (encList encNat)))))
-      encMatrixResidues :=
-    ComputableInPolyTime.entryResidues (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (by realize_ppt)
-  have _ : ComputableInPolyTime encPublicKeyResidues encPublicKeyResidues encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [Cslib.Crypto.MLKEM.extendedSamplePublicKey]
 
 private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCiphertext
@@ -240,25 +230,6 @@ private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCip
     (hm : ComputableInPolyTime m input encBits) :
     ComputableInPolyTime (fun x => extendedSampleCiphertext (P x) (sample x) (m x)) input
       encBits := by
-  have _ := ModuleLWE.sampleDecoder.computableInPolyTime
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × ℕ × List ℕ => ModuleLWE.chunkResidues p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary (encList encNat))) encPolyVecResidues :=
-    ComputableInPolyTime.chunkResidues (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × ℕ × List ℕ => compressResidues p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encUnary (encList encNat))) (encList encNat) :=
-    ComputableInPolyTime.compressResidues (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × List ℕ × List ℕ => addResidues p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd (encList encNat) (encList encNat))) (encList encNat) :=
-    ComputableInPolyTime.addResidues (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun p : ℕ × ℕ × List Bool => messageResidues p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encNat encBits)) (encList encNat) :=
-    ComputableInPolyTime.messageResidues (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime encCiphertextResidues encCiphertextResidues encBits :=
-    ComputableInPolyTime.id'.encoding_comp
   realize_ppt [Cslib.Crypto.MLKEM.extendedSampleCiphertext]
 
 end PolyTime
