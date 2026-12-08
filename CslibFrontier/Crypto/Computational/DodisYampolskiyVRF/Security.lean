@@ -1922,10 +1922,8 @@ private lemma advantage_bind_le_add_mul_expected_inv_order (P : PairingGroupFami
           Game.coe_advantage_bind_le_tsum setup f g
       _ ≤ ∑' d, setup d * ((a : ℝ≥0∞) + (b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹) := by
           refine tsum_le_tsum fun d => mul_le_mul_of_nonneg_left ?_ zero_le
-          have hd := ENNReal.coe_le_coe.mpr (h d)
-          have hne0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_inv hne0,
-            ENNReal.coe_natCast] using hd
+          have := (P.G₀.prime_order d).ne_zero
+          ennreal_to_nnreal using h d
       _ = ∑' d, (setup d * (a : ℝ≥0∞) + setup d * ((b : ℝ≥0∞) * (P.G₀.order d : ℝ≥0∞)⁻¹)) :=
           tsum_congr fun _ => mul_add _ _ _
       _ = (a : ℝ≥0∞) + (b : ℝ≥0∞) * E := by

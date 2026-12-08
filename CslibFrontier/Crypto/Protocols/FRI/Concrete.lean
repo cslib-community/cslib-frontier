@@ -332,13 +332,11 @@ private theorem inv_card_friChal_le_friRBRError_toNNReal {F : Type} [Field F] [F
     rw [← one_div]
     exact div_le_div₀ (by positivity) (by exact_mod_cast hB) (by positivity)
       (by exact_mod_cast hcard)
-  have h1 : (((Fintype.card (FRIChal F params.d params.q) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      friRBRError params e (friJohnsonCommitBound params mJ) := by
-    refine (ENNReal.coe_le_coe.mpr hnn).trans ?_
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
-      ENNReal.coe_natCast]
-    exact le_max_left _ _
-  simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono (friRBRError_ne_top params e _) h1
+  have := friRBRError_ne_top params e (friJohnsonCommitBound params mJ)
+  have hmax : (friJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
+      friRBRError params e (friJohnsonCommitBound params mJ) := le_max_left _ _
+  ennreal_to_nnreal at hmax
+  exact hnn.trans hmax
 
 private theorem exists_isCostBounded_of_bind {ι : Type} {spec : OracleSpec ι}
     (hne : ∀ q, Nonempty (spec q)) {α β : Type} {cost : ι → ℕ}

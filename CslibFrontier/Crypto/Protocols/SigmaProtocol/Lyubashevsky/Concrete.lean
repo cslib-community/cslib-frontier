@@ -184,7 +184,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       (lyubashevskyEncoding.commitment p 0) (fun _ => false)
       (lyubashevskyEncoding.response p (some 0)) :=
     ⟨0, some 0, rfl, rfl, accepts_zero_false p.n p.m p.k p.q p.γ p.β hβ y⟩
-  have hle : ((Fintype.card (BitString p.k) : ℝ≥0∞)⁻¹) ≤
+  have hle : ((2 ^ p.k : ℝ≥0∞)⁻¹) ≤
       (wordAcceptanceGame lyubashevskyFamily lyubashevskyEncoding p y
         lyubashevskyGuessingProver n) true := by
     rw [wordAcceptanceGame, acceptanceGame, lyubashevskyGuessingProver]
@@ -192,8 +192,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyAcceptance_guessing (p : Lyub
       PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ (fun _ : Fin p.k => false))
     simp [hacc, Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_nnreal [Game.succProbability, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat] using hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Tightness of the `1 / 2 ^ p.k` extraction error**: whenever `p.β ≤ p.γ`,
 `lyubashevskyGuessingProver` refutes any `Game.SuccWithin` bound strictly below `(2 ^ p.k : ℝ≥0)⁻¹`
@@ -270,8 +269,7 @@ theorem inv_two_pow_le_succProbability_lyubashevskyDirectAttack (n m k q γ β :
     have hver : (lyubashevsky n m k q γ β).verify key.2 0 (fun _ => false) (some 0) = true := by
       simpa [SigmaProtocol.Accepts] using accepts_zero_false n m k q γ β hβ key.2
     simp [hver, Probability.PMF.uniformOfFintype_apply]
-  ennreal_to_nnreal [Game.succProbability, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat] using hbind
+  ennreal_to_nnreal [Game.succProbability] using hbind
 
 /-- **Concrete `Game.SuccWithin` refutation for direct impersonation**: whenever `β ≤ γ`,
 `lyubashevskyDirectGuessingImpersonator` refutes any `< (2 ^ k : ℝ≥0)⁻¹` bound over any
