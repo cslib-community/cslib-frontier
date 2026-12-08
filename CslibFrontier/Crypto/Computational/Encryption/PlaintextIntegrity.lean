@@ -281,12 +281,11 @@ private theorem bind_runWith_ccaDecCheck (E : SymmetricCipher) (n : ℕ) (k : Li
         simp only [List.contains_eq_mem, decide_eq_decide] at hc
         simp [List.take_succ_cons, List.drop_succ_cons, hc]
   rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  simp only [SymmetricCipher.ccaOracle, ↓reduceIte, ProbOracleComp.runWith_pure,
-    PMF.bind_map, PMF.bind_bind]
+  simp only [SymmetricCipher.ccaOracle, ↓reduceIte, ProbOracleComp.runWith_pure, pmf_norm]
   dsimp only at hdec
   cases hmem : queried.contains ctStar <;>
   · simp only [hmem, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
-      Function.comp_def, Prod.map_apply, id_eq] at hdec ⊢
+      Prod.map_apply, id_eq] at hdec ⊢
     exact congrArg PMF.pure hdec
 
 /-- A program that makes at most `Q` queries to `ciPairOracle` records at most `Q` pairs. -/

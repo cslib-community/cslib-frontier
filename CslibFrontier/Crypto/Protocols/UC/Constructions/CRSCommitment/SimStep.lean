@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Word-level steps of the simulator of the dual-mode DDH commitment
@@ -191,13 +192,12 @@ private theorem low_query_bind {α γ : Type} {enc : α ↪ List Bool} {lim : α
     (hk : ∀ r, Low enc lim out (fun a => k a r)) :
     Low enc lim out (fun a => queryNet (q a) >>= k a) := by
   have := finite_commitmentOutput
-  have hsecond := IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply)
-    (tag := Prod.snd)
-    (branch := fun r (pair : α × IdealR) =>
-      ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
-    (ComputableInPolyTime.snd enc fcomIdealNetPort.reply)
-    (fun r => (hk r).lowered.preprocess
-      (ComputableInPolyTime.fst enc fcomIdealNetPort.reply))
+  have hsecond : IsOraclePPTOn (encProd enc fcomIdealNetPort.reply) out
+      (fun pair => ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 pair.2)) :=
+    IsOraclePPTOn.finite_cases (tagEncoding := fcomIdealNetPort.reply) (tag := Prod.snd)
+      (branch := fun r (pair : α × IdealR) =>
+        ProbOracleComp.lowerWith idealI (lim pair.1) (k pair.1 r))
+      (by polytime) (fun r => (hk r).lowered.preprocess (prepare := Prod.fst) (by polytime))
   exact ⟨(IsOraclePPTOn.bind_with
     (second := fun a b => ProbOracleComp.lowerWith idealI (lim a) (k a b))
     (fcomIdealNetPort.isOraclePPTOn_netCall hq hlim) hsecond).congr fun _ _ _ _ => by
@@ -638,15 +638,11 @@ theorem crsCommitSim_handle_isOraclePPTOn (F : PrimeOrderGroupFamily) {d : ℕ �
         simFrame F d x.1 (crsCommitRealNetPort.queryDecoder.decode x.2.1.2)
           (crsSimStateDecoder.decode x.2.2))
       (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) (encSimFrame F) := by
-    unfold simFrame encHandlerCall
-    fun_prop
-  have hpost : ComputableInPolyTime
-      (fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
-      (encProd realReplyEnc encCRSSimState) (encProd encBits encBits) :=
-    (ComputableInPolyTime.fst realReplyEnc encCRSSimState).encoding_comp.prod
-      (ComputableInPolyTime.snd realReplyEnc encCRSSimState).encoding_comp
-  refine (((isOraclePPTOn_simBranch_simTag F).map hpost).preprocess hframe).congr
-    fun x _ _ _ => ?_
+    polytime [simFrame, encHandlerCall]
+  refine (((isOraclePPTOn_simBranch_simTag F).map
+    (f := fun y : RealR × CRSSimState => (realReplyEnc y.1, encCRSSimState y.2))
+    (ComputableInPolyTime.of_eq (encOut := encProd encBits encBits) fun _ => rfl)).preprocess
+    hframe).congr fun x _ _ _ => ?_
   simp only [simBranch_simFrame, wordHandle]
   rfl
 

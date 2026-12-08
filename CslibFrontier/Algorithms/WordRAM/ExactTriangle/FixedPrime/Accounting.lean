@@ -7,10 +7,11 @@ Authors: Anthropic, PBC, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.Indexing
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Failures
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct.Exec
+import CslibFrontier.Algorithms.ExactTriangle.FailureAccounting
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 
 /-!
 # Global accounting for actual catalogue query blocks

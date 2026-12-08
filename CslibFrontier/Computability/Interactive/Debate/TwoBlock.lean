@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Interactive.Debate.Machine
 import CslibFrontier.Computability.Interactive.Debate.Attack
+import CslibFrontier.Languages.Probabilistic.Norm
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.LinarithCast
@@ -208,8 +209,7 @@ private theorem map_pair_transcript (O : TwoBlockQuery → PMF Bool) :
         (fun bits => (bits.getD (j + 1) false, bits.headD false))
         (fun p => (O (.inr (.inl p.2))).map fun v => (p.1, v)),
       map_pair_transcript O j (by omega)]
-    · simp only [blockLaw, PMF.bind_bind, PMF.bind_map, PMF.map_bind]
-      rfl
+    · simp only [blockLaw, pmf_norm]
     · intro bits hbits
       rw [stepLaw_twoBlockMachine_copy O (by omega) (by omega) (by omega)]
       rfl
@@ -224,8 +224,7 @@ private theorem evalWith_run_twoBlockMachine_eq_bind (m : ℕ) (O : TwoBlockQuer
       (fun bits => (bits.getD (m + 1) false, bits.headD false))
       (fun p => O (.inr (.inr p))),
     map_pair_transcript O m le_rfl]
-  · simp only [PMF.bind_bind, PMF.bind_map]
-    rfl
+  · simp only [pmf_norm]
   · intro bits hbits
     rw [stepLaw_twoBlockMachine_pair O (by omega)]
     exact PMF.map_id _

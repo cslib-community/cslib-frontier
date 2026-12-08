@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -1857,12 +1858,8 @@ private theorem DirectedLineFamily.card_plane_union_quad {F : Type*} [Field F] [
       fun w hw => hS (Finset.mem_insert_of_mem hw)
     rw [Finset.card_insert_of_notMem hu_not] at hS_le ⊢
     have hlu_card : (L.line u \ L.line v₀).card = q - 1 := by
-      have hinter1 : (L.line u ∩ L.line v₀).card = 1 :=
-        le_antisymm (L.card_line_inter_le_one hu_spec.left hv₀ hu_spec.right.left)
-          (Finset.card_pos.mpr hu_spec.right.right)
-      have hsdiff := Finset.card_sdiff_add_card_inter (L.line u) (L.line v₀)
-      rw [L.card_line hu_spec.left, hinter1] at hsdiff
-      omega
+      finset_card [L.line u, L.line v₀, L.card_line hu_spec.left,
+        L.card_line_inter_le_one hu_spec.left hv₀ hu_spec.right.left]
     have hinter_U :
         ((L.line u \ L.line v₀) ∩ S.biUnion (fun w => L.line w \ L.line v₀)).card ≤ S.card := by
       have hsub_bi : (L.line u \ L.line v₀) ∩ S.biUnion (fun w => L.line w \ L.line v₀) ⊆
@@ -1883,10 +1880,7 @@ private theorem DirectedLineFamily.card_plane_union_quad {F : Type*} [Field F] [
     have hunion_card : (S.biUnion (fun w => L.line w \ L.line v₀)).card + (q - 1 - S.card) ≤
         ((insert u S).biUnion (fun w => L.line w \ L.line v₀)).card := by
       rw [Finset.biUnion_insert]
-      have hcu := Finset.card_union_add_card_inter (L.line u \ L.line v₀)
-        (S.biUnion (fun w => L.line w \ L.line v₀))
-      rw [hlu_card] at hcu
-      omega
+      finset_card [L.line u \ L.line v₀, S.biUnion (fun w => L.line w \ L.line v₀)]
     have hih := ih hS_sub (by omega)
     have halg : (S.card + 1) * (2 * q - 1 - (S.card + 1)) =
         S.card * (2 * q - 1 - S.card) + 2 * (q - 1 - S.card) := by

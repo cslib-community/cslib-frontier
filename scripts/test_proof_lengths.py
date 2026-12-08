@@ -971,10 +971,12 @@ class ProofLengthsTests(unittest.TestCase):
                 + mk_proof("unpack_shorter", 45, 10, "old")
                 + mk_proof("cosmetic_packed", 39, 12, "old")
                 + mk_proof("noise_plus_one", 94, 4, "old")
+                + mk_proof("shorter_plus_one", 99, 4, "old")
                 + mk_proof("no_new_pack", 100, 10, "old")
                 + mk_proof("fewer_semis", 105, 15, "old")
                 + mk_proof("jump_only", 88, 2, "old")
                 + mk_proof("tiny_jump", 14, 0, "old")
+                + mk_proof("tiny_jump_shorter", 18, 0, "old")
                 + mk_proof("moved_verbatim", 40, 12, "same")
                 + mk_proof("moved_packed", 50, 2, "old")
             ),
@@ -999,16 +1001,20 @@ class ProofLengthsTests(unittest.TestCase):
                 + mk_proof("unpack_shorter", 48, 8, "new")
                 # Cosmetic edit leaving raw and unpacked unchanged (51L+12=63 -> 51L+12=63): ignored.
                 + mk_proof("cosmetic_packed", 39, 12, "new")
-                # Only +1 semicolon while already >100 unpacked and raw unchanged (98L, packed 4->5): ignored.
+                # +1 semicolon while raw unchanged and unpacked grows (98L+4=102 -> 98L+5=103): flagged.
                 + mk_proof("noise_plus_one", 93, 5, "new")
+                # +1 semicolon while genuinely shortening raw & unpacked (103L+4=107 -> 98L+5=103): ignored.
+                + mk_proof("shorter_plus_one", 93, 5, "new")
                 # Shrunk below 100 without adding semicolons (95L, packed 10->10): ignored.
                 + mk_proof("no_new_pack", 85, 10, "new")
                 # Decreased semicolons (95L, packed 15->10): ignored.
                 + mk_proof("fewer_semis", 85, 10, "new")
                 # +4 jump without crossing 60/100 (80L, packed 2->6, unpacked 86): flagged.
                 + mk_proof("jump_only", 74, 6, "new")
-                # Tiny proof <20 lines jumping +4 (12L, packed 0->4): ignored.
+                # Tiny proof <20 lines jumping +4 without shrinking unpacked (14->12 raw, 14->16 unpacked): flagged.
                 + mk_proof("tiny_jump", 8, 4, "new")
+                # Tiny proof <20 lines jumping +4 while shrinking unpacked (18->12 raw, 18->16 unpacked): ignored.
+                + mk_proof("tiny_jump_shorter", 8, 4, "new")
                 # New proof crossing >60 with 5 packed (58L, unpacked 63): flagged.
                 + mk_proof("new_cross_60", 53, 5, "new")
                 # New proof crossing >60 with 3 packed (59L, unpacked 62): flagged.
@@ -1044,6 +1050,7 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("new_cross_200", 195, None, 8, None, (200,)),
                 ("cross_100", 95, 4, 10, 6, (100,)),
+                ("noise_plus_one", 98, 4, 5, 1, (100,)),
                 ("grow_already_over_60", 55, 12, 12, 0, (60,)),
                 ("new_cross_60", 58, None, 5, None, (60,)),
                 ("grow_packed_cross_60", 51, 12, 12, 0, (60,)),
@@ -1056,6 +1063,7 @@ class ProofLengthsTests(unittest.TestCase):
                 ("jump_only", 80, 2, 6, 4, ()),
                 ("moved_packed", 50, 2, 6, 4, ()),
                 ("new_heavy", 25, None, 8, None, ()),
+                ("tiny_jump", 12, 0, 4, 4, ()),
             ],
         )
 
@@ -1070,6 +1078,148 @@ class ProofLengthsTests(unittest.TestCase):
             [r["name"] for r in pl.long_proofs(old, new)],
             ["new_cross_200"],
         )
+
+    def test_semicolon_packing_regression_without_unpacked_reduction(self) -> None:
+        # Regression (PR #12445): modified proofs adding net-new `;`-packing without reducing
+        # unpacked lines must be flagged even when raw lines shrink below all review thresholds.
+        old = {
+            "CslibFrontier/Refactor.lean": (
+                # Short proof (4 raw, 0 packed, 4 unpacked) -> 3 raw, 1 packed, 4 unpacked.
+                "theorem short_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  exact h3\n\n"
+                # Flat raw lines with net-new `;` (3 -> 3 raw, 3 -> 4 unpacked).
+                "theorem flat_raw_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  exact h2\n\n"
+                # PR #12445 LowerBound.lean:807 pattern (4 -> 2 raw, 0 -> 2 packed, 4 -> 4 unpacked).
+                "theorem lower_bound_cc : True := by\n"
+                "  rw [himg, Finset.card_insert_of_notMem hnotmem,\n"
+                "    Finset.card_erase_of_mem hCy,\n"
+                "    Finset.card_erase_of_mem hCx]\n"
+                "  omega\n\n"
+                # PR #12445 TotalSpace.lean:703 pattern (3 -> 2 raw, 0 -> 1 packed, 3 -> 3 unpacked).
+                "theorem total_space_rest : True := by\n"
+                "  have h1 : a = b := hcard\n"
+                "    rfl\n"
+                "  exact h1\n\n"
+                # Negative 1: legitimately shortens BOTH raw and unpacked (6 -> 3 raw, 6 -> 4 unpacked, 0 -> 1 packed).
+                "theorem genuine_shrink_with_one_semi : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  have h4 := trivial\n"
+                "  have h5 := trivial\n"
+                "  exact h5\n\n"
+                # Negative 2: keeps packed_semicolons unchanged (4 -> 4 raw, 1 -> 1 packed, 5 -> 5 unpacked).
+                "theorem unchanged_semi_count : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h3 := trivial\n"
+                "  rw [h1]; exact h3\n\n"
+                # Negative 3: idiomatic `simp only [...]; omega` does not count as packed `;`.
+                "theorem idiomatic_simp_closer : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  simp only [h1]\n"
+                "  omega\n"
+            ),
+        }
+        new = {
+            "CslibFrontier/Refactor.lean": (
+                "theorem short_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  clear h1; exact h2\n\n"
+                "theorem flat_raw_packed : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  clear h1; exact h2\n\n"
+                "theorem lower_bound_cc : True := by\n"
+                "  rw [himg]\n"
+                "  clear himg; clear_value Cs; finset_card [Finset.disjoint_singleton.2 hne]\n\n"
+                "theorem total_space_rest : True := by\n"
+                "  have : v ∈ clauseVars a₂ := fst_mem_clauseVars hav₂\n"
+                "  clear hd_eq hsub₂ hvd₁; finset_card [card_clauseVars_le_width a₂]\n\n"
+                "theorem genuine_shrink_with_one_semi : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  rw [h1]; finset_card\n\n"
+                "theorem unchanged_semi_count : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  have h4 := trivial\n"
+                "  rw [h2]; exact h4\n\n"
+                "theorem idiomatic_simp_closer : True := by\n"
+                "  have h1 := trivial\n"
+                "  have h2 := trivial\n"
+                "  simp only [h1]; omega\n"
+            ),
+        }
+
+        flagged = pl.semicolon_packed_proofs(old, new)
+        self.assertEqual(
+            [
+                (r["name"], r["old_body_lines"], r["body_lines"],
+                 r["old_packed_semicolons"], r["packed_semicolons"],
+                 r["old_unpacked_lines"], r["unpacked_lines"], r["packing_regression"])
+                for r in flagged
+            ],
+            [
+                ("lower_bound_cc", 4, 2, 0, 2, 4, 4, True),
+                ("short_packed", 4, 3, 0, 1, 4, 4, True),
+                ("flat_raw_packed", 3, 3, 0, 1, 3, 4, True),
+                ("total_space_rest", 3, 2, 0, 1, 3, 3, True),
+            ],
+        )
+
+        # Verify report and `--github` notice formatting include the clear regression explanation.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            target = repo / "CslibFrontier" / "Refactor.lean"
+            target.write_text(old["CslibFrontier/Refactor.lean"], encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            target.write_text(new["CslibFrontier/Refactor.lean"], encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "pack")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                self.assertIn("### Semicolon-packing notice (advisory)", out)
+                self.assertIn(
+                    "- 3 lines (~4 unpacked, packed `;`: 0 -> 1, +1; unpacked 4 -> 4, "
+                    "net-new `;`-packing without reducing unpacked lines): `short_packed`",
+                    out,
+                )
+                self.assertIn(
+                    "- 2 lines (~4 unpacked, packed `;`: 0 -> 2, +2; unpacked 4 -> 4, "
+                    "net-new `;`-packing without reducing unpacked lines): `lower_bound_cc`",
+                    out,
+                )
+                self.assertNotIn("genuine_shrink_with_one_semi", out)
+                self.assertNotIn("unchanged_semi_count", out)
+                self.assertNotIn("idiomatic_simp_closer", out)
+                notices = [ln for ln in out.splitlines() if ln.startswith("::notice ")]
+                self.assertEqual(len(notices), 4)
+                self.assertTrue(any(
+                    "`short_packed`" in n
+                    and "unpacked 4 -> 4, net-new `;`-packing without reducing unpacked lines" in n
+                    for n in notices
+                ))
+            finally:
+                pl.ROOT = old_root
 
     def test_report_changes_semicolon_packing_notice_and_github_annotations(self) -> None:
         def mk_proof(name: str, plain_lines: int, packed_lines: int, tag: str = "step") -> str:

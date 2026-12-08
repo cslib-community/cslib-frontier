@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Cursor
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Readback
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Foundations.Data.Nat.Div
 
 /-!

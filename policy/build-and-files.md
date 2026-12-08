@@ -71,13 +71,15 @@ excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shak
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py` — also flagging long unnamed `example` proofs (`> 60` lines) and
-`;`-packing crossing review thresholds (including newly added proofs with `>= 1` packed semicolon
-and modified proofs that newly cross or grow in raw and unpacked lines),
+`;`-packing (crossing review thresholds, including newly added proofs with `>= 1` packed semicolon
+and modified proofs that newly cross or grow in raw and unpacked lines, or any modified proof adding
+net-new packed semicolons without reducing unpacked lines),
 `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py` — reporting modified modules with
 `>= 500` transitive importers and newly added cross-topic `public import`s of low-fan-in heavy-leaf
 modules (`>= 100` incremental transitive public library dependencies),
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
-descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
+descriptions for the template's standalone `Quality pass:` header (or colonless `Quality pass`
+immediately followed by a `Q1`–`Q5` list line), `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
 author-review requirement still applies to every accepted format, and
 `scripts/check_dead_code.py --pure-imports --base REF` for unused private imports and unused or

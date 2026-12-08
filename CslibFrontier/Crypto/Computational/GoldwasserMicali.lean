@@ -903,12 +903,7 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     refine hbody d d_mem true y.val s ?_
     simp only [↓reduceIte, pow_two]
     rw [← hs, ← mul_assoc, neg_one_mul, neg_neg, one_mul]
-  game_trans
-    [ideal false,
-      qrRealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n,
-      qrIdealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n,
-      ideal true]
-    using [hgame false, hreal, le_rfl, hideal, hgame true]
+  game_trans using [hgame false, hreal, le_rfl, hideal, hgame true]
 
 /-- **IND-CPA security of Blum-modulus Goldwasser–Micali from quadratic residuosity.** Let `gen`
 draw Blum moduli `N = p * q` (`p ≡ q ≡ 3 (mod 4)`) with `n`-bit primes. If quadratic residuosity

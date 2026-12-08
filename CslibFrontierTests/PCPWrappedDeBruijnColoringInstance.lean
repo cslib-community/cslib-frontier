@@ -7,12 +7,13 @@ Authors: Erik Demaine, Daniel M. Borkhus
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
+import CslibFrontier.Computability.PCP.WrappedDeBruijnAffineInput
 
 /-! Checked clients for wrapped de Bruijn coloring instances and their unique walks. -/
 
 namespace CslibFrontierTests.PCPWrappedDeBruijnColoringInstance
 
+open Cslib Polynomial
 open Cslib.PCP
 
 -- The two fixed slots precede the asymmetric little-endian correction word 1010.
@@ -67,5 +68,33 @@ example : ∀ w₀ w₁ w₂ b₀ b₁ b₂ c₀ c₁ c₂ : ZMod 2,
       (wrappedDeBruijnWalk ((![w₀, w₁, w₂], 0) : WrappedDeBruijnVertex 2 0) ![c₀, c₁, c₂]).1 →
       b₀ = c₀ ∧ b₁ = c₁ ∧ b₂ = c₂ := by
   decide
+
+-- A two-layer clock and one payload bit give eight distinct points in a degree-three quotient.
+example :
+    ((BitString.enumList 3).map (AdjoinRoot.mk ((X : (ZMod 2)[X]) ^ 3) ∘ polyOfBits)).Nodup := by
+  let p : (ZMod 2)[X] := X - C 1
+  let _ : Fact (Irreducible p) := ⟨irreducible_X_sub_C 1⟩
+  have hdegree : p.natDegree = 1 := natDegree_X_sub_C 1
+  have horder : orderOf (1 : (AdjoinRoot p)ˣ) + 1 = 2 ^ p.natDegree := by simp [hdegree]
+  have hwidth : p.natDegree + 0 + 1 < ((X : (ZMod 2)[X]) ^ 3).natDegree := by
+    simp [hdegree]
+  simpa only [hdegree] using (wrappedDeBruijnEmbedding_evaluationDomain_enumList
+    (k := 0) (1 : (AdjoinRoot p)ˣ) horder hwidth).1
+
+-- The two-layer clock prepares the full-width verifier input for an address-dependent term.
+example :
+    let input := wrappedDeBruijnAffineInput [true] 0 1 [⟨[true], [18]⟩] 8 9
+    let q := polyOfBits (input.modulusTail ++ [true])
+    input.slots.length = 18 ∧ input.pointWidth = q.natDegree ∧
+      (input.roots.map (AdjoinRoot.mk q ∘ polyOfBits)).Nodup := by
+  let _ : Fact (Irreducible (polyOfBits ([true] ++ [true]))) := ⟨by
+    change Irreducible (polyOfBits (3 : ℕ).bits)
+    rw [polyOfBits_bits]
+    exact (isIrreducibleCode_iff 3).mp (by decide)⟩
+  obtain ⟨_, hwidth, hroots, _⟩ := wrappedDeBruijnAffineInput_domain [true] (k := 0) 1
+    [⟨[true], [18]⟩] 8 9 (1 : (AdjoinRoot (polyOfBits ([true] ++ [true])))ˣ) (by
+      rw [orderOf_one]
+      decide)
+  exact ⟨by simp only [wrappedDeBruijnAffineInput, List.length_ofFn], hwidth, hroots⟩
 
 end CslibFrontierTests.PCPWrappedDeBruijnColoringInstance

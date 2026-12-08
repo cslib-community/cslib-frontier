@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SearchTree.Impl
 public import CslibFrontier.DataStructure.SplayTree.AccessLemma
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Self-Adjusting Stateful Ordered-Set Implementation by Splay Trees
@@ -170,7 +171,7 @@ private theorem logb_two_add_one_le_nat_log (n : ℕ) :
     exact_mod_cast (Nat.lt_pow_succ_log_self (by decide) (n + 1)).le
   have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hle
   rw [Real.logb_two_pow] at hlog
-  push_cast at hlog; linarith
+  cast_linarith
 
 omit [LinearOrder α] in
 theorem realOpCharge_le_amortizedCharge (s : Finset α) (o : Op α) :
@@ -196,8 +197,7 @@ theorem exec_unitPotential_amortized_le {s : Finset α} {t t' : BinaryTree α} {
     (n : ℝ) + unitPotential t' - unitPotential t ≤ realOpCharge s o := by
   obtain ⟨ht, rfl⟩ := hr
   have hL : 0 ≤ Real.logb 2 (((elements t).card : ℝ) + 1) :=
-    Real.logb_nonneg (by norm_num)
-      (by linarith [Nat.cast_nonneg (α := ℝ) (elements t).card])
+    Real.logb_nonneg (by norm_num) (by cast_linarith)
   simp only [realOpCharge]
   cases o with
   | contains x =>
@@ -268,8 +268,8 @@ theorem executes_total_le {β : Type} {p : (spec α).Client β}
   have h1 := unitPotential_le_card_mul_logb ht
   rw [helem] at h1
   have hpot_init : unitPotential t ≤ (s.card : ℝ) * ((Nat.log 2 (s.card + 1) : ℝ) + 1) := by
-    nlinarith [logb_two_add_one_le_nat_log s.card, Nat.cast_nonneg (α := ℝ) s.card]
-  exact_mod_cast (by push_cast; linarith [unitPotential_nonneg t'] :
+    cast_nlinarith [logb_two_add_one_le_nat_log s.card]
+  exact_mod_cast (by cast_linarith [unitPotential_nonneg t'] :
     (total id ns : ℝ) ≤
       (((spec α).totalCost amortizedCharge s ((spec α).runClient s p).2.2 +
         s.card * (Nat.log 2 (s.card + 1) + 1) : ℕ) : ℝ))

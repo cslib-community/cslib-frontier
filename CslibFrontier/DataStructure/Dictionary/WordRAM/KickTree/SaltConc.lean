@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Probability.KWiseIndependent.SaltSearch
 import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -523,9 +523,9 @@ private theorem saltConc_moment_budget {c n_max : ℕ} (hth : kickThreshold c �
     have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
     positivity
   have h6m_le : 6 * (mConc c n_max : ℝ) ≤ μ := by
-    dsimp only [μ]
     rw [le_div_iff₀ hD_r]
-    exact_mod_cast six_mul_mConc_mul_ell_le_nMax hth
+    dsimp only [D]
+    cast_linarith [six_mul_mConc_mul_ell_le_nMax hth]
   refine ⟨hD_pos, by linarith, hμ_pos, by
     dsimp only [μ]
     field_simp [hD_r.ne']
@@ -596,7 +596,7 @@ private theorem saltBitLenSum_bot_dens_le {BotJ : Type*} [Fintype BotJ] {c U n_m
   have hI_le : (#Buckets : ℝ) ≤
       (4 * (n_max : ℝ) / ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ)) *
         ((4 * Dynamic.logLogFactor n_max : ℕ) : ℝ) :=
-    ((by exact_mod_cast hB_card : (#Buckets : ℝ) ≤ 2 * n_max).trans (by linarith)).trans_eq
+    (by cast_linarith : (#Buckets : ℝ) ≤ 4 * n_max).trans_eq
       (salt_mu_mul_D_eq n_max hD_pos).symm
   have hd := dens_sum_log_minValidSalt_gt_le (one_le_mConc c n_max) hD_pos
     (sMaxKick_bounds hth).2.1 hh_ind le_rfl (one_le_z2CapKick c n_max) Buckets

@@ -15,6 +15,7 @@ import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.IID.Birthday
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Birthday distinguisher against a block cipher as a PRF
@@ -197,8 +198,6 @@ theorem half_le_advantage_birthdayDistinguisher_of_bijective
   obtain rfl : Q = Fintype.card D := by simpa using Fintype.card_of_bijective hx
   rw [coe_advantage_birthdayDistinguisher E hx.injective, Nat.descFactorial_self,
     le_sub_comm, div_le_iff₀ (by positivity)]
-  have hfac : (2 : ℝ) * (Fintype.card D)! ≤ (Fintype.card D : ℝ) ^ Fintype.card D := by
-    exact_mod_cast two_mul_factorial_le_pow hD
-  linarith
+  cast_linarith [two_mul_factorial_le_pow hD]
 
 end Cslib.Crypto.PRP

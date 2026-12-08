@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Crypto.Computational.GenericGroup.LinearGame
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -156,7 +157,6 @@ theorem le_of_half_le_succProbability_dlogGame [NeZero q] [Fintype S] [Nonempty 
   have h' := (le_div_iff₀ (Nat.cast_pos.mpr hq.pos)).mp
     (h.trans (succProbability_dlogGame_le hq hA))
   have h'' : ((1 / 2 * q : ℝ≥0) : ℝ) ≤ (((3 * T + 2 : ℝ≥0) ^ 2 / 2 + 1 : ℝ≥0) : ℝ) := h'
-  push_cast at h''
-  exact_mod_cast (by push_cast; linarith : (q : ℝ) ≤ ((3 * T + 2) ^ 2 + 2 : ℕ))
+  exact_mod_cast (by cast_linarith : (q : ℝ) ≤ ((3 * T + 2) ^ 2 + 2 : ℕ))
 
 end Cslib.Crypto.GenericGroup

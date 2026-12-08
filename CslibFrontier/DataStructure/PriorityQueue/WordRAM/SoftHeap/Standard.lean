@@ -27,7 +27,6 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Data.List.Forall2
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -954,10 +953,8 @@ private theorem shBatch_insert_step {w v key : ℕ} (I : SHBatchInput) (hw : Fit
   · dsimp only [SHBatchStepRel]
     rw [List.getElem?_eq_getElem hk, hop]
     exact ⟨b, B'', hb.1.symm, hb.2.1.symm, hB', hF', rootsToEntries_origKey_le hinv₁⟩
-  · have := (Nat.cast_le (α := ℚ)).mpr hc
-    rw [hI.rt_eq] at hcost_ins
-    push_cast at this
-    linarith
+  · rw [hI.rt_eq] at hcost_ins
+    cast_linarith
 
 /-- An extract-min operation: the step runs `shExtractMin`, writes the 3-word record, and
 re-establishes the loop invariant, at amortized cost `254`. -/
@@ -1103,12 +1100,12 @@ private theorem shBatch_step {w : ℕ} (I : SHBatchInput) (hw : Fits w I.wordBou
     obtain ⟨hsafe, hv, g', hI', hcost⟩ := shBatch_insert_step I hw hL hI hk hop
     refine ⟨hsafe, hv, g', hI', ?_, hmod⟩
     simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true]
-    push_cast; linarith
+    cast_linarith
   | extractMin =>
     obtain ⟨hsafe, hv, g', hI', hcost⟩ := shBatch_extract_step I hw hL hI hk hop
     refine ⟨hsafe, hv, g', hI', ?_, hmod⟩
     simp only [SHOp.isInsert, SHOp.isExtract, ↓reduceIte, Bool.false_eq_true]
-    push_cast; linarith
+    cast_linarith
 
 public section
 

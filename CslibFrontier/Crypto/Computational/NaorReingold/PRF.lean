@@ -602,13 +602,9 @@ theorem DDH.pseudorandomFunction_naorReingoldSeeded {F : PrimeOrderGroupFamily}
     rw [naorReingoldHashedIdealGame_pure_const]
     simp only [prfIdealGame, id_eq, ProbOracleComp.run, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbOracleComp.eval_interpret, ProbComp.eval_pure, randomFunctionOracle]
-  dsimp only [Pi.add_apply]
-  rw [hreal_eq, hideal_eq]
-  game_trans [distinguishingGame (BitString.uniformList (targetLen n)) (D_tape n),
-    F.naorReingoldHashedRealGame (fun k => PMF.pure (desc k)) id id bound
-      (fun k _ => adversary k []) n]
-    using [le_rfl, hunif_trunc.symm ▸ advantage_evalNaorReingoldTape_uniform_le F id id desc bound
-      expWidth adversary n (hexpWidth n), le_rfl]
+  simp only [hreal_eq, hideal_eq]
+  game_trans using [le_rfl, hunif_trunc.symm ▸ advantage_evalNaorReingoldTape_uniform_le F id id
+    desc bound expWidth adversary n (hexpWidth n), le_rfl]
   exact le_rfl
 
 /-! ### Direct Algebraic `PseudorandomGenerator` from DDH Alone -/
@@ -823,12 +819,9 @@ theorem DDH.exists_pseudorandomGenerator {F : PrimeOrderGroupFamily} {desc : ℕ
       congr 1 with f : 1
       exact (hinterp fun q =>
         if q.length = inBits n then List.ofFn (f (BitString.ofList (inBits n) q)) else []).symm
-    dsimp only [Pi.add_apply]
-    rw [hreal_eq, hideal_eq]
-    game_trans [F.naorReingoldHashedRealGame (fun k => PMF.pure (desc k)) inBits (fun _ => 1) bound
-      (fun k _ => adv k []) n]
-      using [advantage_evalNaorReingoldTape_uniform_le F inBits (fun _ => 1) desc bound expWidth
-        adv n (by dsimp only [expWidth]; omega), le_rfl]
+    simp only [hreal_eq, hideal_eq]
+    game_trans using [advantage_evalNaorReingoldTape_uniform_le F inBits (fun _ => 1) desc bound
+      expWidth adv n (by dsimp only [expWidth]; omega), le_rfl]
   exact ⟨GeneratorReindex.generate seedLen core,
     GeneratorReindex.pseudorandomGenerator hseedLen_poly hge hcore_poly hcore_len hsecure⟩
 

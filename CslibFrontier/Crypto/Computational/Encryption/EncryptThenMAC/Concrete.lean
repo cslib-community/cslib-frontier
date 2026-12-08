@@ -492,10 +492,6 @@ theorem indccaQueries_encryptThenMAC (E : SymmetricCipher) (M : MACScheme)
     exact hcpa n q _ (isQueryBounded_etmToCPAAdversary M _ n []
       (SymmetricCipher.isQueryBounded_ccaToCPAAdversary ctBound adv n [] hq))
   rw [← NNReal.coe_le_coe]
-  game_trans [ProbComp.eval (E'.ccaRejectGame adv false n),
-      ProbComp.eval (E'.ccaRejectGame adv true n)]
-    using [hbit false, hrej, hbit true]
-  push_cast
-  exact le_of_eq (by ring)
+  game_trans using [hbit false, hrej, hbit true]
 
 end Cslib.Crypto

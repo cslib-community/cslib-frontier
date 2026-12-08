@@ -638,8 +638,7 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
     simp only [hcond, ↓reduceIte, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.state,
       ChoiceOut.msgs, List.getD_eq_getElem _ _ hlt, ProbOracleComp.eval_run_interpret_eq_runWith,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure,
-      PMF.bind_map, Function.comp_def, PMF.bind_bind, PMF.pure_bind, hvalid_target,
-      ProbComp.eval_bind, multiCCA2StateDecoder.decode_enc]
+      pmf_norm, hvalid_target, multiCCA2StateDecoder.decode_enc]
     have hguess (ctsFront ctsBack : List (List Bool)) (ct : List Bool) :=
       (ProbOracleComp.eval_run_interpret_eq_runWith
         (cca2Phase2Oracle encOut decrypt n keys.2 ct) _ ()).symm.trans

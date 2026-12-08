@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Params
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
@@ -240,24 +241,6 @@ private theorem width_and_bChar_of_fit_seedSpace {c w n_max : ℕ}
   have hsp_lt : seedSpace c w n_max < 2 ^ w := hfit
   omega
 
-private theorem exec_addConst12 {w off base : ℕ} {d : Fin 15} {x : Data 15}
-    (h12 : x.regs 12 = base) (hfit : Fits w (base + off)) :
-    Exec w (.seq (.op (.const 13 off)) (.op (.exactBin .add d 12 13)) : Code .exact 15) x
-      ((x.set 13 off).set d (base + off)) 2 := by
-  let x₁ := x.set 13 off
-  have e₁ : Exec w (.op (.const 13 off) : Code .exact 15) x x₁ 1 :=
-    Exec.const (hfit.of_le (Nat.le_add_left _ _))
-  have h12' : x₁.regs 12 = base := by simp +decide [x₁, Data.set_regs, h12]
-  have h13' : x₁.regs 13 = off := by simp +decide [x₁, Data.set_regs]
-  have hfit' : Fits w (x₁.regs 12 + x₁.regs 13) := by
-    rw [h12', h13']
-    exact hfit
-  have e₂ : Exec w (.op (.exactBin .add d 12 13) : Code .exact 15) x₁
-      (x₁.set d (base + off)) 1 := by
-    simpa only [h12', h13'] using
-      ExactLog.exec_exactBin (f := .add) (dst := d) (i := 12) (j := 13) rfl hfit'
-  exact e₁.seq e₂
-
 private theorem exec_resampleSetupCode {c w n_max base k : ℕ} (hk : 1 ≤ k)
     (hfit : Fits w (base + headerWords + k * seedSpace c w n_max))
     {x : Data 15} (hx : x.Bounded w) (hbase : x.regs 0 = base) :
@@ -271,27 +254,10 @@ private theorem exec_resampleSetupCode {c w n_max base k : ℕ} (hk : 1 ≤ k)
       x_init.regs 14 = seedSpace c w n_max := by
   have hsp_le : seedSpace c w n_max ≤ k * seedSpace c w n_max :=
     Nat.le_mul_of_pos_left _ hk
-  let x₁ := x.set 12 (x.regs 0)
-  have h12_1 : x₁.regs 12 = base := by simp +decide [x₁, Data.set_regs, hbase]
-  let x₃ := (x₁.set 13 headerWords).set 0 (base + headerWords)
-  let x₄ := x₃.set 14 (seedSpace c w n_max)
-  have h12_4 : x₄.regs 12 = base := by simp +decide [x₄, x₃, x₁, Data.set_regs, hbase]
-  let x₆ := (x₄.set 13 (headerWords + k * seedSpace c w n_max)).set 13
-    (base + (headerWords + k * seedSpace c w n_max))
-  have e₁ : Exec w (.op (.copy 12 0) : Code .exact 15) x x₁ 1 := Exec.copy
-  have e₂₃ := exec_addConst12 (d := 0) (off := headerWords) h12_1 (hfit.of_le (by omega))
-  have e₄ : Exec w (.op (.const 14 (seedSpace c w n_max)) : Code .exact 15) x₃ x₄ 1 :=
-    Exec.const (hfit.of_le (by omega))
-  have e₅₆ := exec_addConst12 (d := 13) (off := headerWords + k * seedSpace c w n_max) h12_4
-    (hfit.of_le (by omega))
-  have hall : Exec w (resampleSetupCode c w n_max k) x x₆ 6 :=
-    e₁.seq (e₂₃.seq (e₄.seq e₅₆))
-  refine ⟨x₆, hall.within, hall.bounded hx, rfl, ?_, ?_, ?_, ?_⟩
-  · simp +decide [x₆, x₄, x₃, seedBase, Data.set_regs]
-  · simp +decide [x₆, x₄, x₃, x₁, Data.set_regs, hbase]
-  · simp +decide [x₆, seedBase, Data.set_regs]
-    omega
-  · simp +decide [x₆, x₄, Data.set_regs]
+  refine WP.exists_execWithin (WP.bounded hx ?_)
+  wram_exec * [resampleSetupCode]
+  exact fun hbdd => ⟨le_rfl, hbdd, rfl, by simp [seedBase, Data.set_regs], by wram_simp,
+    by simp [seedBase, Data.set_regs, Nat.add_assoc], by wram_simp⟩
 
 private theorem singleSeed_execRandLaw {c U w n_max sBase : ℕ}
     (hU : U ≤ 2 ^ w) (hfit : Fits w (sBase + seedSpace c w n_max))
@@ -314,7 +280,7 @@ private theorem singleSeed_execRandLaw {c U w n_max sBase : ℕ}
       (fun y => BitPackedDoubleTabulation.extractSeed sBase w (SuccinctWhp.w0Whp U)
         (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) y.mem)
       (PMF.uniformOfFintype (SingleKickSeed c U n_max)) := by
-  obtain ⟨hw, hb⟩ := width_and_bChar_of_fit_seedSpace (hfit.of_le (Nat.le_add_left _ _))
+  obtain ⟨hw, hb⟩ := width_and_bChar_of_fit_seedSpace (c := c) (w := w) (n_max := n_max) (by fits)
   have hw₀ : SuccinctWhp.w0Whp U ≤ w := SuccinctWhp.w0Whp_le_w hw hU
   have hqb : (BitPackedDoubleTabulation.resampleComp sBase w (SuccinctWhp.w0Whp U)
       (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max)
@@ -375,21 +341,15 @@ private theorem resampleLoopBody_law {c U w n_max base idx : ℕ}
     Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide))
   have hy'14 : (y.extend core12 x).regs 14 = seedSpace c w n_max := by
     rw [Data.extend_regs_of_notMem _ _ (reg_notMem_core12 (by decide)), h14]
-  have hadd_fit : Fits w ((y.extend core12 x).regs 0 + (y.extend core12 x).regs 14) := by
-    rw [hy'0, hy'14]
-    exact hfit_sEnd
-  have e_add := ExactLog.exec_exactBin (f := .add) (dst := 0) (i := 0) (j := 14) rfl hadd_fit
   have hsucc : seedBase c w n_max base idx + seedSpace c w n_max =
       seedBase c w n_max base (idx + 1) := by
     unfold seedBase
     rw [Nat.succ_mul]
     omega
-  refine ⟨_, e_add.within, ⟨?_, ?_, ?_, ?_, e_add.bounded (hy_bdd.extend core12_injective hx),
-    hy_rep, hy_frame⟩, rfl⟩
-  · simp only [Data.set_regs, Function.update_self, hy'0, hy'14, hsucc]
-  · simp +decide [Data.set_regs, hy'12]
-  · simp +decide [Data.set_regs, hy'13]
-  · simp +decide [Data.set_regs, hy'14]
+  refine WP.exists_execWithin (WP.bounded (hy_bdd.extend core12_injective hx) ?_)
+  wram_exec * [hy'0, hy'14]
+  exact fun hbdd => ⟨le_rfl, ⟨by wram_simp [hsucc], by wram_simp [hy'12], by wram_simp [hy'13],
+    by wram_simp [hy'14], hbdd, hy_rep, hy_frame⟩, rfl⟩
 
 private theorem seedPrefix_step_post {c U w n_max base j : ℕ}
     {x y z : Data 15} (hw : 0 < w)
@@ -483,12 +443,9 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
   | j + 1, hj => by
     have h1 := resampleLoopSegment_law hw hU hfit hx h0 h12 h13 h14 j (Nat.le_of_succ_le hj)
     have hfit_idx : Fits w (seedBase c w n_max base j + seedSpace c w n_max) := by
-      refine hfit.of_le ?_
-      have hmul : (j + 1) * seedSpace c w n_max ≤ k * seedSpace c w n_max :=
-        Nat.mul_le_mul_right _ hj
       unfold seedBase
-      rw [Nat.succ_mul] at hmul
-      omega
+      fits [Nat.add_mul j 1 (seedSpace c w n_max),
+        Nat.mul_le_mul_right (seedSpace c w n_max) hj]
     have hsp_pos : 0 < seedSpace c w n_max := BitPackedDoubleTabulation.space_pos _ _ _ _ _
     have hseq := LoopSegmentLaw.trans h1 (Q := LoopInv base c U w n_max k (j + 1) x)
       (T₂ := resampleLoopStepSteps c w n_max) (R₂ := seedSpace c w n_max)
@@ -546,8 +503,7 @@ theorem resampleWindowCode_execRand {c U w n_max base k : ℕ}
       (fun y => extractSeedPrefix base c U w n_max k y.mem)
       (PMF.uniformOfFintype (KickSeedPrefix c U n_max k)) := by
   have hsp_le : seedSpace c w n_max ≤ k * seedSpace c w n_max := Nat.le_mul_of_pos_left _ hk
-  obtain ⟨hw, _⟩ := width_and_bChar_of_fit_seedSpace (c := c) (n_max := n_max)
-    (hfit.of_le (by omega))
+  obtain ⟨hw, _⟩ := width_and_bChar_of_fit_seedSpace (c := c) (w := w) (n_max := n_max) (by fits)
   obtain ⟨x_init, he_setup, hx_bdd', hx_mem, h0, h12, h13, h14⟩ :=
     exec_resampleSetupCode hk hfit hx_bdd hbase
   have hseg := resampleLoopSegment_law hw hU hfit hx_bdd' h0 h12 h13 h14 k le_rfl
@@ -561,12 +517,10 @@ theorem resampleWindowCode_execRand {c U w n_max base k : ℕ}
       unfold resampleWindowSteps resampleLoopStepSteps
       omega) le_rfl
   rintro y ⟨_, hy12, _, _, hy_bdd, hrep_y, hframe_y⟩
-  have e_copy : Exec w (.op (.copy 0 12) : Code .exact 15) y (y.set 0 (y.regs 12)) 1 :=
-    Exec.copy
-  refine ⟨y.set 0 (y.regs 12), e_copy.within,
-    ⟨?_, e_copy.bounded hy_bdd, hrep_y, fun a ha => (hframe_y a ha).trans (congrFun hx_mem a)⟩,
-    rfl⟩
-  simp [Data.set_regs, hy12]
+  refine WP.exists_execWithin (WP.bounded hy_bdd ?_)
+  wram_exec *
+  exact fun hbdd => ⟨le_rfl, ⟨by wram_simp [hy12], hbdd, hrep_y,
+    fun a ha => (hframe_y a ha).trans (congrFun hx_mem a)⟩, rfl⟩
 
 /-- Above `kickThreshold c`, resampling any prefix of `k ≤ numHashSeeds c` seeds executes at most
 `5 * (n_max / w) + 43 * k + 9` instructions (the corresponding `k * seedSpace c w n_max` `rand`

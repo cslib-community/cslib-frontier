@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 
 public import Mathlib.Data.Finset.Card
 public import Mathlib.GroupTheory.Perm.Basic
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Sparse commutation defects
@@ -75,20 +76,14 @@ theorem commutation_defect_card [Fintype α] (f g h : α → α)
   classical
   let E := disagreement f g
   let P := Finset.univ.filter fun x => h x ∈ E
-  have hP : P.card ≤ E.card :=
-    calc
-      P.card = (P.image h).card := (Finset.card_image_of_injective P hi).symm
-      _ ≤ E.card := Finset.card_le_card fun _ hy => by
-        obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
-        exact (Finset.mem_filter.mp hx).2
+  have hP : P.image h ⊆ E := fun _ hy => by
+    obtain ⟨x, hx, rfl⟩ := Finset.mem_image.mp hy
+    exact (Finset.mem_filter.mp hx).2
   have hsub : disagreement (h ∘ g) (g ∘ h) ⊆ E ∪ P := fun x hx => by
     simpa only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
       mem_disagreement, Set.mem_union, Set.mem_ofPred_eq, Set.mem_preimage, E, P] using
       commutation_defect_subset f g h hc ((mem_disagreement _ _ _).mp hx)
-  calc
-    _ ≤ (E ∪ P).card := Finset.card_le_card hsub
-    _ ≤ E.card + P.card := Finset.card_union_le _ _
-    _ ≤ 2 * E.card := by lia
+  finset_card
 
 /-- Permutations agreeing away from the edited inputs use the same remaining outputs. -/
 theorem disagreement_image_eq [Fintype α] [DecidableEq α] (f g : Equiv.Perm α) :

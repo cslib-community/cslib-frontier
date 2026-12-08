@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Amortized
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Compiled standard word-RAM splay trees with amortized `O(log n)` instruction bounds
@@ -289,9 +290,7 @@ theorem splayAccessSeq_amortized_balance {w : ℕ} (xs : List ℕ)
     splayAccessSeq_correct xs s tree y valid repr fit hxsFit rep distinct topReg
   have hne' : keys tree ≠ .nil := by cases tree <;> simp_all [keys, BinaryTree.map]
   have hbal := SplayTree.splaySeqCost_le_balance xs hord hne'
-  have hcast : (totalSteps : ℝ) ≤ 399 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
+  exact ⟨t, result, z, totalSteps, hseq, by cast_linarith, hres, hzr⟩
 
 /-- Every key stored in a represented tree fits in a `w`-bit word whenever `Fits S.encode w s`. -/
 theorem fits_of_mem_elements {w : ℕ} {s : State model (layout extra regs)}
@@ -336,9 +335,7 @@ theorem splayAccessSeq_amortized_working_set {w : ℕ} (xs : List ℕ)
     splayAccessSeq_correct xs s tree y valid repr fit
       (fun _ hx => fits_of_mem_elements rep fit (hxs _ hx)) rep distinct topReg
   have hws := SplayTree.splaySeqCost_le_working_set xs hord hxs
-  have hcast : (totalSteps : ℝ) ≤ 399 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
+  exact ⟨t, result, z, totalSteps, hseq, by cast_linarith, hres, hzr⟩
 
 /-- **Static Optimality Theorem on the Standard Word-RAM** ([SleatorTarjan1985b], Section 2,
 Theorem 2, p. 659): for any `Ordered` linked tree and sequence `xs` accessing every stored key at
@@ -367,9 +364,7 @@ theorem splayAccessSeq_amortized_static_optimality {w : ℕ} (xs : List ℕ)
     splayAccessSeq_correct xs s tree y valid repr fit
       (fun _ hx => fits_of_mem_elements rep fit (hxs _ hx)) rep distinct topReg
   have hso := SplayTree.splaySeqCost_le_static_optimality xs hord hxs hq
-  have hcast : (totalSteps : ℝ) ≤ 399 * (SplayTree.splaySeqCost xs (keys tree) : ℝ) := by
-    exact_mod_cast hcost
-  exact ⟨t, result, z, totalSteps, hseq, by linarith, hres, hzr⟩
+  exact ⟨t, result, z, totalSteps, hseq, by cast_linarith, hres, hzr⟩
 
 /-- **Standard Word-RAM vs `SplayTree.BSTModel`**: for any `Ordered` linked tree and present
 access sequence `xs`, `splayAccessProgram` produces the exact final tree of

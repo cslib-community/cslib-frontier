@@ -409,18 +409,11 @@ private theorem advantage_clEufCma_lrsw_fixed (P : DecodablePairingGroupFamily) 
     Game.advantage (clEufCmaFixedGame P n d forger)
       (lrswFixedGame P n d (clToLrswAdversary P.toPairingGroupFamily forger)) ≤
       ((Q : ℝ≥0) + 2) / 2 ^ n := by
-  game_trans
-    [do let x ← ProbComp.eval (P.G₀.sampleExp n d)
-        let y ← ProbComp.eval (P.G₀.sampleExp n d)
-        clIdealFixedGame P n d forger (x : ZMod (P.G₀.order d)) (y : ZMod (P.G₀.order d)),
-     do let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        let y ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
-        clIdealFixedGame P n d forger x y]
-    using [advantage_clReal_idealOracle_fixed P n d forger hQ,
-      P.G₀.advantage_bind_sampleExp_pair_le n d (clIdealFixedGame P n d forger),
-      by unfold lrswFixedGame
-         peel_binds x y
-         exact clIdealFixedGame_eq_lrsw_fixed P n d forger x y]
+  game_trans using [advantage_clReal_idealOracle_fixed P n d forger hQ,
+    P.G₀.advantage_bind_sampleExp_pair_le n d (clIdealFixedGame P n d forger),
+    by unfold lrswFixedGame
+       peel_binds x y
+       exact clIdealFixedGame_eq_lrsw_fixed P n d forger x y]
 
 /-- Concrete adaptive EUF-CMA security bound reducing to `lrswGame`: for any `Q`-query-bounded
 forger at parameter `n`, the EUF-CMA success probability exceeds the LRSW success probability of

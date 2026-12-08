@@ -786,16 +786,12 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ => step a₁ b₁ a₂ b₂
   have hadv : Game.advantage (F.undeniableDisavowSoundGame n d m x D) exactGame ≤ 4 / 2 ^ n := by
     simp only [undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm]
-    game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
+    game_trans using [F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
         (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂]
-    · exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂
-    · peel_binds a₁ b₁
-      exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)
-    · exact le_of_eq (by ring)
+          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂,
+      by
+        peel_binds a₁ b₁
+        exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)]
   have hexact : Game.succProbability exactGame ≤ (F.order d : ℝ≥0)⁻¹ := by
     refine F.succProbability_le_inv_order d ?_
     obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
@@ -939,21 +935,11 @@ private theorem advantage_sampleExp_replicate_le {τ : Type} [Fintype τ] [Nonem
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
       1 / 2 ^ n + (k : ℝ≥0) * c := by
-  let mid : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
-  have h1 : Game.advantage _ mid ≤ 1 / 2 ^ n :=
+  game_trans using [
     F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
-      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
-  have h2 :
-      Game.advantage mid
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
-        (k : ℝ≥0) * c := by
-    dsimp only [mid]
-    peel_binds α
-    exact Game.advantage_replicate_uniform_le k sampler hc (cont α)
-  game_trans [mid] using [h1, h2]
+      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α),
+    by peel_binds α
+       exact Game.advantage_replicate_uniform_le k sampler hc (cont α)]
 
 private theorem undeniableBatchInvisSingleKeyNoOracleReal_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
@@ -1046,25 +1032,8 @@ private theorem advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretM
         (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
           D.toSingleSecretMultiDDH n) +
         (2 + 3 * count n : ℝ≥0) / 2 ^ n := by
-  have hreal := F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n
-  have hrand := F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n
-  calc
-    Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
-        (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n)
-      ≤ (1 + count n : ℝ≥0) / 2 ^ n +
-          (Game.advantage
-            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
-              D.toSingleSecretMultiDDH n)
-            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
-              D.toSingleSecretMultiDDH n) +
-            (1 + 2 * count n : ℝ≥0) / 2 ^ n) := by
-          game_trans
-            [F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
-              D.toSingleSecretMultiDDH n,
-             F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
-              D.toSingleSecretMultiDDH n]
-            using [hreal, le_rfl, hrand]
-    _ = _ := by ring
+  game_trans using [F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n, le_rfl,
+    F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n]
 
 /-- Concrete `DDH` reduction bound for single-key, no-oracle, random-message batch signature
 invisibility, obtained directly from `PrimeOrderGroupFamily.advantage_singleSecretMultiDDHGame_le`

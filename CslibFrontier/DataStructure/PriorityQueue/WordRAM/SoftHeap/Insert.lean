@@ -25,7 +25,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -513,8 +512,7 @@ private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase no
     have hrc (r : ℕ) : rootCredit r = 86 + 6 * (r : ℚ) := rfl
     simp only [totalPhi_cons rt, hz'_rk, hinv.z_pop, hinv'.z_pop, hrc, hrk_eq]
     have := popDeficit_nonneg rt y
-    push_cast
-    linarith
+    cast_linarith
   · have hlt : ∀ u ∈ remRoots, z.rank < u.rank := by
       rintro u hu
       obtain ⟨y, rest, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_mem hu)
@@ -598,7 +596,7 @@ private theorem combine_while_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase 
         rcases hbr with ⟨rfl, hlt, hphi⟩ | ⟨rfl, rfl, rfl, hm, -⟩ <;>
         dsimp only [combineStateCont] at hg ⊢ <;> simp only [hg, one_ne_zero, ↓reduceIte]
         · linarith
-        · have := (Nat.cast_le (α := ℚ)).mpr hm; push_cast at this; linarith
+        · cast_linarith
         · dsimp only at hlt; omega
         · omega)
       kFuel (z, remRoots, nc, cont, created) _ s ⟨rfl, le_rfl, rfl, hinv⟩ hmeas
