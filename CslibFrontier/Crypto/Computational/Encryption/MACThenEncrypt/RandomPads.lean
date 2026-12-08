@@ -490,7 +490,6 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
     {adversary : CIAdversary} (hadversary : IsOraclePPT encBits adversary) :
     IsOraclePPT encBool (mteCIToPrfDistinguisher M ptLen adversary) := by
   have hparam := GeneratorReindex.isPolyTime_parameter hptLenPoly .id'
-  have hkg := M.keyGen_ppt
   have hrun : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) encBits) (encProd encBits (encList encBits))
       (fun p : (ℕ × List Bool) × List Bool =>

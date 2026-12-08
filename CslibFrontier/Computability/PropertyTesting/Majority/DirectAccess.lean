@@ -110,19 +110,12 @@ theorem majorityDirectAccess_eq_majorityTester {n k : ℕ} [NeZero n] {δ : ℚ}
 private theorem isOraclePPTOn_majorityDirectAccess (k : ℕ) (δ : ℚ) :
     IsOraclePPTOn encNat encBool (majorityDirectAccess k δ) := by
   let wordsEncoding := encList encBits
-  have hbits : ComputableInPolyTime ofBits encBits encNat := .bitsToNat
   have hrequests : ComputableInPolyTime (fun p : ℕ × List (List Bool) => validRequests p.1 p.2)
       (encProd encNat wordsEncoding) wordsEncoding := by
     realize_ppt [validRequests, wordsEncoding]
   have hreplies : IsOraclePPTOn (encProd encNat wordsEncoding) wordsEncoding
       (fun p : ℕ × List (List Bool) => (validRequests p.1 p.2).mapM readBit) :=
     IsOraclePPTOn.mapM_query_take () hrequests (by realize_ppt)
-  have hcount : ComputableInPolyTime
-      (fun l : List (List Bool) => l.countP fun reply => reply.headD false)
-      wordsEncoding encUnary :=
-    ComputableInPolyTime.countPWithInput
-      (test := fun _ (reply : List Bool) => reply.headD false) .id' (by realize_ppt)
-  have hacc := computableInPolyTime_majoritySampleAccepts k δ
   realize_ppt [majorityDirectAccess, decideReplies]
 
 /-- The same fair-coin machine works for every binary length, with a worst-case polynomial

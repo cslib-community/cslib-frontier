@@ -190,8 +190,6 @@ def decoderPbsSignatureWord : Decoder encPbsSignatureWord :=
     (fun _ => rfl)
     (fun ⟨_, _, _, _⟩ => (encPbsSignatureWord_apply _).symm)
 
-attribute [local fun_prop] ComputableInPolyTime.bitsToNat ComputableInPolyTime.natBits
-
 variable (F : PrimeOrderGroupFamily)
 
 /-! ### Typed-to-word conversions -/
@@ -588,8 +586,6 @@ noncomputable def pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
   let t₁ ← F.sampleExp n d
   let sc ← F.pbsSampleSignerCoins n d
   return ⟨(t₁ % F.order d).bits, sc.u, sc.s, sc.d⟩
-
-attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
 
 /-- `pbsSampleBlindingCoins` is uniform strict PPT. -/
 theorem isPPTOn_pbsSampleBlindingCoins :

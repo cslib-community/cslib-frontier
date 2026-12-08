@@ -375,9 +375,6 @@ private theorem computableInPolyTime_kilianDepth {V : PCPVerifier α} (hV : V.Po
 private theorem computableInPolyTime_micaliHasRootPrefix :
     ComputableInPolyTime (fun p : ℕ × List Bool => micaliHasRootPrefix p.1 p.2)
       (encProd encUnary encBits) encBool := by
-  have hund : ComputableInPolyTime undelimit encBits encBits := .undelimit
-  have hframe : ComputableInPolyTime delimit encBits encBits :=
-    ComputableInPolyTime.bitsFrame encBits
   realize_ppt [micaliHasRootPrefix]
 
 theorem computableInPolyTime_micaliMaxProofCap
@@ -420,16 +417,7 @@ theorem computableInPolyTime_micaliVerifyRawBoundedPure
   have hH'_poly : ComputableInPolyTime (fun p : List Bool × List Bool => H' p.1 p.2)
       (encProd encBits encBits) encBits := by
     realize_ppt [H']
-  have hund : ComputableInPolyTime undelimit encBits encBits := .undelimit
   have hhas := computableInPolyTime_micaliHasRootPrefix
-  have hcoinsPT := hV.coins
-  have hkil : ComputableInPolyTime
-      (fun p : (List Bool × α × List (List Bool)) × List Bool =>
-        kilianVerifyRawBounded H' V ⟨p.1.1, p.1.2.1, p.1.2.2⟩ p.2)
-      (encProd (encProd encBits (encProd enc (encList encBits))) encBits) encBool :=
-    (computableInPolyTime_kilianVerifyRawBounded hH'_poly hH'_len hV hcoins).comp'
-      (g := fun p : (List Bool × α × List (List Bool)) × List Bool =>
-        (⟨p.1.1, p.1.2.1, p.1.2.2⟩, p.2)) (by realize_ppt)
   have heq :
       (fun p : (ℕ × α) × List Bool =>
         let (pars, rawProof) := p
@@ -1012,12 +1000,6 @@ private theorem isOraclePPTOn_merkleWordStep :
     IsOraclePPTOn (encProd encUnary (encProd (encList encBits) (encProd encBits encUnary)))
       (encProd (encList encBits) (encProd encBits encUnary))
       (fun p : ℕ × (List (List Bool) × List Bool × ℕ) => merkleWordStep p.1 p.2) := by
-  have hhead : ComputableInPolyTime (fun l : List (List Bool) => l.headD [])
-      (encList encBits) encBits :=
-    ComputableInPolyTime.headD (encA := encBits) (encL := encList encBits) []
-  have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
-      (encProd encBits encBits) encBits :=
-    ComputableInPolyTime.of_eq (encOut := encBits) fun _ => rfl
   realize_ppt [merkleWordStep]
 
 private abbrev merkleWordEnc :
@@ -1103,7 +1085,6 @@ private def merkleWordPost
 private theorem computableInPolyTime_merkleWordPost :
     ComputableInPolyTime (fun p => merkleWordPost p.1 p.2)
       (encProd merkleWordEnc encBits) encBool := by
-  have hclog := ComputableInPolyTime.unary_clog_const 2
   realize_ppt [merkleWordPost]
 
 private theorem isOraclePPTOn_merkleVerifyWord :
@@ -1158,13 +1139,6 @@ private theorem isOraclePPTOn_kilianCheckWord
       V.verdict ((p.1.2, p.2.2.1), p.2.2.2.map MerkleOpening.leaf)
   have hpost : ComputableInPolyTime (fun q => checkPost q.1 q.2)
       (encProd E_c (encList encBool)) encBool := by
-    have hq := hV.queries
-    have hv := hV.verdict
-    have hbits : ComputableInPolyTime
-        (fun q : ((ℕ × α) × (List Bool × List Bool × List (MerkleOpening Bool))) × List Bool =>
-          q.1.2.2.2.map MerkleOpening.leaf)
-        (encProd E_c (encList encBool)) encBits :=
-      ComputableInPolyTime.listToBits.comp (by realize_ppt)
     realize_ppt [checkPost]
   simpa only [kilianCheckWord, checkPost, map_eq_pure_bind] using hmap.map_with hpost
 
@@ -1208,7 +1182,6 @@ private theorem computableInPolyTime_kilianStructValid
         kilianStructValid V p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd enc (encProd encBits (encProd (encList encBits) encKilianResponse))) encBool := by
   have hdepth := computableInPolyTime_kilianDepth (enc := enc) hV hcoins
-  have hq := hV.queries
   realize_ppt [kilianStructValid]
 
 /-- `micaliVerifyRawWordCore` is strict oracle PPT in its full input `(inp, rawProof)`. -/
@@ -1218,9 +1191,6 @@ theorem isOraclePPTOn_micaliVerifyRawWordCore
     IsOraclePPTOn (encProd (encMicaliRawInput enc) encBits) encBool
       (micaliVerifyRawWordCore V enc c) := by
   have hhas := computableInPolyTime_micaliHasRootPrefix
-  have hlog := ComputableInPolyTime.unary_log_const 2
-  have hund : ComputableInPolyTime undelimit encBits encBits := .undelimit
-  have hcoinsPT := hV.coins
   have hrawCap : ComputableInPolyTime
       (fun p : List Bool × α × List (List Bool) => kilianRawProverCap V p.1 p.2.1 p.2.2)
       (encProd encBits (encProd enc (encList encBits))) encUnary :=

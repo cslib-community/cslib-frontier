@@ -129,7 +129,6 @@ theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
     IsOraclePPT (encProd encBits encBits) (mteToMACForger E M ptLen tagBound adversary) := by
   obtain ⟨ce, de, hlenEnc⟩ := E.encrypt_ppt.length_le
   let ECaller := encProd (encProd encUnary encBits) encBits
-  have hke := E.keyGen_ppt
   have hhandler := isOraclePPTOn_mteToMACHandler E hptLen htagBound
   have hres := computableInPolyTime_mteMACResources ce de hptLen htagBound
   have hrun : IsOraclePPTOn (Operation := Unit) ECaller (encProd encBits (encFinEnum Unit))
@@ -171,10 +170,6 @@ theorem isOraclePPT_mteToMACForger (E : SymmetricCipher) (M : MACScheme)
       exact hctLen.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by lia) de))
     · supp_cases hresult
       exact ⟨trivial, by simp, by simp⟩
-  have hdec := E.decrypt_polyTime
-  have hml := M.msgLen_polyTime
-  have hund : ComputableInPolyTime undelimit encBits encBits := .undelimit
-  have hdrop : ComputableInPolyTime dropDelimited encBits encBits := .dropDelimited
   have hprod : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
       (encProd encBits encBits) encBits := ComputableInPolyTime.id'.encoding_comp
   realize_ppt [mteToMACForger]

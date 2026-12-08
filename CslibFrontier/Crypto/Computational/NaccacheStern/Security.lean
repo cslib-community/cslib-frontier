@@ -122,8 +122,6 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary
   have hq : ComputableInPolyTime KeyDesc.q encKeyDesc encNat := hd.snd'.fst'
   have hs : ComputableInPolyTime KeyDesc.s encKeyDesc (encList encNat) := hd.snd'.snd'.fst'
   have hg : ComputableInPolyTime KeyDesc.gVal encKeyDesc encNat := hd.snd'.snd'.snd'
-  have hprod : ComputableInPolyTime (fun l : List ℕ => l.prod) (encList encNat) encNat :=
-    .binary_prod
   unfold keyGen
   simp only [KeyDesc.modulus, KeyDesc.sigma_eq_prod]
   realize_ppt
@@ -132,9 +130,6 @@ theorem isPPTOn_keyGen {gen : ℕ → ProbComp KeyDesc} (hgen : IsPPTOn encUnary
 theorem isPPTOn_encrypt :
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m) := by
-  have hbits : ComputableInPolyTime ofBits encBits encNat := .bitsToNat
-  have hund : ComputableInPolyTime undelimit encBits encBits := .undelimit
-  have hdrop : ComputableInPolyTime dropDelimited encBits encBits := .dropDelimited
   realize_ppt [encrypt, pkModulus, pkSigma, pkGen, ciphertext]
 
 /-- **Perfect correctness of Naccache–Stern word encryption**: for any `m < d.sigma` and any
@@ -182,8 +177,6 @@ theorem isPPTOn_hrDistinguisher {A : Encryption.AdversaryOf ℕ} (hA : A.IsPPT e
     (bit : Bool) :
     IsPPTOn encHigherResiduosityInput encBool
       (fun input => hrDistinguisher A bit input.1 input.2) := by
-  have hchoose := hA.choose.on
-  have hguess := hA.guess
   dsimp only [hrDistinguisher, validMessages]
   simp only [pkSigma_encPK]
   realize_ppt [encHigherResiduosityInput]

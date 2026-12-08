@@ -112,9 +112,6 @@ error; the ideal law remains `pedersenScheme.commitDist`. -/
   let r ← F.sampleExp n key.desc
   return F.pedersenPublicOperations.commit key message r.bits
 
-attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
-  CommitmentScheme.PublicOperations.computableInPolyTime_commit
-
 /-- Pedersen commitment sampling is uniformly strict PPT in the unary accuracy parameter, actual
 public key encoding, and message word. -/
 theorem isPPTOn_pedersenCommitProb :
@@ -366,9 +363,7 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.pedersenHidingProbExperiment adversary bit p.1 p.2) := by
   have hkg := F.isPPTOn_pedersenKeyGenProb
-  have hch := hA.choose.on
   have hcm := F.isPPTOn_pedersenCommitProb
-  have hgs := hA.guess
   realize_ppt [pedersenHidingProbExperiment, pedersenScheme]
 
 private theorem advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le

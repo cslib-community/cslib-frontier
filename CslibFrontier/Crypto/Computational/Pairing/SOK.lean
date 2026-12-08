@@ -285,8 +285,6 @@ exponents with `P.G₀.sampleExp n d` (within `1 / 2 ^ n` statistical distance o
     KeyExchange P.SOKTranscript P.SOKKey where
   execute n := (setup n).bind fun d => ProbComp.eval (P.sokExecutionProb n d)
 
-attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
-
 open scoped KeyExchange PairingGroupFamily PrimeOrderGroupFamily in
 /-- Honest fair-coin execution `sokExecutionProb` is uniform strict PPT whenever `n` and `d` are
 computable in polynomial time. -/

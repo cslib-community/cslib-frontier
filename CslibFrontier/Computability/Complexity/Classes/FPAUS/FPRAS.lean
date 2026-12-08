@@ -116,12 +116,9 @@ private theorem isPPTOn_step
       (fun r : (α × ℕ × ℕ) × State α =>
         R.step S (R.len r.1.1) r.1.2.1 r.1.2.2 r.2) := by
   have hsc := R.computableInPolyTime_sampleCount
-  have hch := R.child_polytime
   have hN : ComputableInPolyTime
       (fun r : (α × ℕ × ℕ) × State α => sampleCount (R.len r.1.1) r.1.2.1 r.1.2.2)
       (encProd (encInput enc) (encState enc)) encUnary := by realize_ppt
-  have hmax : ComputableInPolyTime (fun p : ℕ × ℕ => max p.1 p.2)
-      (encProd encUnary encUnary) encUnary := by fun_prop
   exact IsPPTOn.bind_with (IsPPTOn.countTrue (R.isPPTOn_sample hS false) hN)
     (IsPPTOn.map_with ((IsPPTOn.countTrue (R.isPPTOn_sample hS true) hN).preprocess (.fst _ _))
       (by realize_ppt [next]))

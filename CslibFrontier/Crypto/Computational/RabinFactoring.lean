@@ -394,9 +394,6 @@ theorem isPPTOn_rabinToFactor {A : ℕ → ℕ × ℕ → ProbComp ℕ}
       (fun input => A input.1 input.2)) :
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => rabinToFactor A input.1 input.2) := by
-  have hsq : ComputableInPolyTime (fun x : ℕ => x ^ 2) encNat encNat := by
-    simpa only [pow_two] using ComputableInPolyTime.binary_mul' (.id' (encIn := encNat)) .id'
-  dsimp only [encModulusChallengeInput] at hA
   realize_ppt [rabinToFactor, rabinEval]
 
 /-- On a nontrivial factorization `a * b = N` of a Blum modulus, `crtSqrt` returns a square root of

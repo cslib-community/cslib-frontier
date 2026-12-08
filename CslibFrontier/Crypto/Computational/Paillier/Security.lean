@@ -104,15 +104,13 @@ noncomputable def dcrDistinguisher (adversary : AdversaryOf ℕ) (bit : Bool) (n
   else
     return false
 
-attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_sq
+attribute [local fun_prop] computableInPolyTime_powMod
 
 /-- The reduction distinguishers are uniform strict PPT. -/
 theorem isPPTOn_dcrDistinguisher {adversary : AdversaryOf ℕ} (hA : adversary.IsPPT encNat)
     (bit : Bool) :
     IsPPTOn (encProd encUnary (encProd encNat encNat)) encBool
       (fun input => dcrDistinguisher adversary bit input.1 input.2) := by
-  have hchoose := hA.choose.on
-  have hguess := hA.guess
   realize_ppt [dcrDistinguisher, validMessages]
 
 /-! ### Algebra of the reduction -/

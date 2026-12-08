@@ -230,11 +230,6 @@ theorem computableInPolyTime_check {VS : List Bool × List Bool → Bool} {pS : 
     ComputableInPolyTime (check enc m p G VS pS)
       (encProd (encProd enc (encProd encUnary encBool))
         (encProd (encList (encProd encBits encBits)) encBits)) encBool := by
-  have hcnt : ComputableInPolyTime
-      (fun p : List (List Bool) × List Bool => p.1.countP fun t => decide (t = p.2))
-      (encProd (encList encBits) encBits) encUnary :=
-    ComputableInPolyTime.countPWithInput (test := fun p t => decide (t = p.2)) (.fst _ _)
-      (by realize_ppt)
   realize_ppt [check]
 
 /-- **The requests form a problem in `NP`** when `S` is a sparse problem in `NP` and `G` is
@@ -410,7 +405,6 @@ theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → 
       · simp only [h, ↓reduceIte, OracleComp.interpret_pure] at hnext
         exact OracleComp.eq_of_mem_supportWith_pure hnext ▸ hinv)
     (size := fun a => 3 * N a + 1) (by growth_poly) (fun a i st _ hinv => by enc_len)
-  have hhit := hit.1
   simp only [program, OracleComp.interpret_bind, OracleComp.interpret_iterate]
   realize_ppt
 
