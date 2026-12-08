@@ -31,12 +31,18 @@ import Mathlib.MeasureTheory.Constructions.Pi
 /-!
 # Random oracle separations `P^R ⊂ NP^R` and `NP^R ≠ co-NP^R`
 
-This module formalizes the two separations in the title of [Bennett and Gill][BennettGill1981]:
-relative to a uniformly random oracle `R ⊆ {0, 1}*` (sampled by flipping an independent fair coin
-for each binary word), `P^R ⊂ NP^R` (`Cslib.Complexity.ae_PWithOracle_ssubset_NPWithOracle`) and
-`NP^R ≠ co-NP^R` (`Cslib.Complexity.ae_NPWithOracle_ne_coNPWithOracle`) hold with probability `1`.
-One language witnesses both: it lies in `NP^R`, and almost surely it lies neither in `P^R` nor in
-`co-NP^R`.
+This module formalizes [Bennett and Gill][BennettGill1981], Theorem 1: relative to a uniformly
+random oracle `R ⊆ {0, 1}*` (sampled by flipping an independent fair coin for each binary word),
+`P^R ⊂ NP^R` (`Cslib.Complexity.ae_PWithOracle_ssubset_NPWithOracle`) and `NP^R ≠ co-NP^R`
+(`Cslib.Complexity.ae_NPWithOracle_ne_coNPWithOracle`) hold with probability `1`. One language
+witnesses both: it lies in `NP^R`, and almost surely it lies neither in `P^R` nor in `co-NP^R`.
+
+The witness and the measure argument differ from the paper's. There the witness is the range of a
+length-preserving function of the oracle, and a zero-one lemma turns errors of constant probability
+into probability `1`. Here the witness takes seeds of length `n` to words of length `3 * n`, and the
+probability that a candidate is right at length `3 * n` itself tends to `0`. The change of oracle is
+the paper's: one block is overwritten, so that a word becomes a value while a run that does not look
+at that block is unchanged.
 
 We work over the canonical infinite product space `OracleSpace := List Bool → Bool` equipped with
 the Kolmogorov product measure `randomOracleMeasure := Measure.infinitePi (fun _ =>
@@ -73,8 +79,8 @@ the Kolmogorov product measure `randomOracleMeasure := Measure.infinitePi (fun _
 * `Cslib.Complexity.randomOracleMeasure`: the fair-coin product probability measure on
   `OracleSpace`.
 * `Cslib.Complexity.oracleOf`: the oracle language `{w | ω w = true}` induced by `ω : OracleSpace`.
-* `Cslib.Complexity.bennettGillQuery`, `Cslib.Complexity.bennettGillLanguage`: Bennett and Gill's
-  length-tripling pseudorandom range language relative to an oracle.
+* `Cslib.Complexity.bennettGillQuery`, `Cslib.Complexity.bennettGillLanguage`: a length-tripling
+  variant of Bennett and Gill's range language relative to an oracle.
 
 ## Main results
 
@@ -137,7 +143,7 @@ theorem decide_mem_oracleOf (ω : OracleSpace) (w : List Bool) :
     decide (w ∈ oracleOf ω) = ω w := by
   simp only [mem_oracleOf, Bool.decide_coe]
 
-/-! ### Bennett and Gill's length-tripling range language -/
+/-! ### The length-tripling range language -/
 
 /-- Query word asking for bit `i` of the image of seed `y` in `bennettGillLanguage`. -/
 @[expose]
@@ -161,9 +167,10 @@ private theorem length_bennettGillQuery_le {y : List Bool} {n i : ℕ} (hy : y.l
   omega
 
 open Classical in
-/-- **Bennett–Gill length-tripling range language** [BennettGill1981]: `z ∈ bennettGillLanguage A`
-when `|z| = 3 * n` for some `n` and some seed `y` of length `n` satisfies
-`z[i] = decide (bennettGillQuery y i ∈ A)` for all `i < |z|`. -/
+/-- **Length-tripling range language**, a variant of the range language of
+[Bennett and Gill][BennettGill1981]: `z ∈ bennettGillLanguage A` when `|z| = 3 * n` for some `n` and
+some seed `y` of length `n` satisfies `z[i] = decide (bennettGillQuery y i ∈ A)` for all
+`i < |z|`. -/
 @[expose]
 noncomputable def bennettGillLanguage (A : Set (List Bool)) : Set (List Bool) :=
   {z | ∃ n, z.length = 3 * n ∧ ∃ y : List Bool, y.length = n ∧
@@ -889,8 +896,8 @@ theorem ae_bennettGillLanguage_notMem_coNPWithOracle :
   refine Iff.trans (exists_congr fun w => and_congr_right fun _ => ?_) hspec.symm
   rw [hcand (List.ofFn u, w)]
 
-/-- **The `P^R ⊂ NP^R` half of Bennett–Gill** [BennettGill1981]: relative to a uniformly random
-oracle `ω`, `P^(oracleOf ω) ⊂ NP^(oracleOf ω)` almost surely. -/
+/-- **The `P^R ⊂ NP^R` half of Bennett–Gill, Theorem 1** [BennettGill1981]: relative to a uniformly
+random oracle `ω`, `P^(oracleOf ω) ⊂ NP^(oracleOf ω)` almost surely. -/
 theorem ae_PWithOracle_ssubset_NPWithOracle :
     ∀ᵐ ω ∂randomOracleMeasure,
       PWithOracle (oracleOf ω) encBits ⊂ NPWithOracle (oracleOf ω) encBits := by
@@ -899,8 +906,8 @@ theorem ae_PWithOracle_ssubset_NPWithOracle :
   intro heq
   exact hnotP (heq ▸ bennettGillLanguage_mem_NPWithOracle (oracleOf ω))
 
-/-- **The `NP^R ≠ coNP^R` half of Bennett–Gill** [BennettGill1981]: relative to a uniformly random
-oracle `ω`, `NP^(oracleOf ω) ≠ coNP^(oracleOf ω)` almost surely. -/
+/-- **The `NP^R ≠ coNP^R` half of Bennett–Gill, Theorem 1** [BennettGill1981]: relative to a
+uniformly random oracle `ω`, `NP^(oracleOf ω) ≠ coNP^(oracleOf ω)` almost surely. -/
 theorem ae_NPWithOracle_ne_coNPWithOracle :
     ∀ᵐ ω ∂randomOracleMeasure,
       NPWithOracle (oracleOf ω) encBits ≠ coNPWithOracle (oracleOf ω) encBits := by

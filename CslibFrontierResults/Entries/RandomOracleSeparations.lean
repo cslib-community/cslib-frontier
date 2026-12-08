@@ -15,7 +15,8 @@ register_result "bennett-gill-random-oracle-separations" where
     (Bennett–Gill)"
   topic := "relativization"
   sources := [
-    { paper := BennettGill1981, theorem := unverified, locator := unverified },
+    { paper := BennettGill1981, theorem := "Theorem 1",
+      locator := "SIAM J. Comput. 10(1), p. 99 (statement) and pp. 99-101 (proof)" },
     { paper := AroraBarak07, theorem := "Exercise 3 §7 (the separation of P from NP)",
       locator := "web draft dated 2007-01-08, printed p. 74 (PDF p. 90)" }
   ]
@@ -28,4 +29,6 @@ register_result "bennett-gill-random-oracle-separations" where
     relative to an oracle are the polynomial-time oracle deciders and the verifiers with \
     polynomially long certificates. One language witnesses both separations: the strings of \
     length 3n that the oracle produces from some seed of length n; it is in NP and almost surely \
-    in neither P nor coNP. Nothing is claimed about any particular oracle."
+    in neither P nor coNP. The paper's witness is the range of a length-preserving function of the \
+    oracle, and its measure argument differs; the two separations are the paper's. Nothing is \
+    claimed about any particular oracle."
