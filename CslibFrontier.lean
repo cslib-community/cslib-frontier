@@ -7383,6 +7383,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.SPDZ
 public import CslibFrontier.Computability.PCP.Encoded.Constraints
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.Collision.PolyTime
+public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Tactic.FirstOrder.Simp
 public import CslibFrontier.Foundations.Quantum.ErrorCorrection.EastinKnill
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList

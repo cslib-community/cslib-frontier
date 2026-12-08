@@ -8,9 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
+public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTCombiner
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete security and leakage refutations for OT combiners
@@ -19,7 +19,7 @@ This module lifts the exact semi-honest privacy and impossibility results from
 `CslibFrontier/Crypto/Protocols/MPC/OTCombiner.lean` into concrete
 `Game.IndistinguishableWithin` security bounds and protocol-level attacks over the shared
 `m`-party `jointIdealGame` / `jointRealGame` interface of
-`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
+`CslibFrontier/Crypto/Protocols/MPC/Advantage/Concrete.lean`.
 
 * **Positive `0`-error bounds:** `robust23OTBatchProtocol` (under `AtMostOneFaulty mode`) achieves
   `Game.IndistinguishableWithin` with concrete error `0` over any resource predicate `Within`
@@ -31,6 +31,14 @@ This module lifts the exact semi-honest privacy and impossibility results from
   `rcOfSCProtocol 1 (ZMod 2)`, `senderBatchOTCombiner Bool false true 1 (ZMod 2)`, and
   `scOfRCProtocol 1 (ZMod 2)`, refuting `Game.IndistinguishableWithin` against any coalition
   simulator below `1 / 2` whenever `Within` admits the single corresponding distinguisher.
+
+## Scope
+
+* **Ideal leaky-oracle hybrid model and uncertified simulator (`#5293`):** the positive security
+  bounds hold in the ideal leaky-oracle hybrid model `otBehaviorWorld` against passive/semi-honest
+  leakage (`OTLeakage`, `AtMostOneFaulty`) for an unrestricted `noncomputable` `ProbComp`
+  coalition simulator `S` without a polynomial-time efficiency certificate (`#5293`). Active
+  corruption and adaptive security remain out of scope.
 
 ## Main definitions
 
@@ -69,7 +77,9 @@ open scoped NNReal
 /-! ### Positive `0`-error concrete bounds for `robust23OTBatchProtocol` -/
 
 /-- Under `AtMostOneFaulty mode`, `robust23OTBatchProtocol` achieves `0`-error
-`Game.IndistinguishableWithin` realizing `batchOTFunctionality k R`. -/
+`Game.IndistinguishableWithin` realizing `batchOTFunctionality k R` in the ideal
+`otBehaviorWorld` hybrid model with an uncertified `noncomputable` `ProbComp` simulator
+(`#5293`). -/
 theorem indistinguishableWithin_robust23OTBatchProtocol (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] (mode : Fin 3 → OTLeakage)
     (hfault : AtMostOneFaulty mode)
@@ -84,9 +94,9 @@ theorem indistinguishableWithin_robust23OTBatchProtocol (k : ℕ) (R : Type)
   obtain ⟨S, hS⟩ := perfectSemiHonestPrivate_robust23OTBatchProtocol k R mode hfault
   exact ⟨S, fun I x => perfectSemiHonestPrivate_indistinguishableWithin hS I (Within I) x⟩
 
-/-- Under `AtMostOneFaulty mode`, real executions of `robust23OTBatchProtocol` on `x₀` and `x₁`
-are `0`-indistinguishable whenever `I.restrict x₀ = I.restrict x₁` and
-`batchOTAnswer x₀ = batchOTAnswer x₁`. -/
+/-- Under `AtMostOneFaulty mode`, real executions of `robust23OTBatchProtocol` in
+`otBehaviorWorld` on `x₀` and `x₁` are `0`-indistinguishable
+whenever `I.restrict x₀ = I.restrict x₁` and `batchOTAnswer x₀ = batchOTAnswer x₁` (`#5293`). -/
 theorem inputIndistinguishableWithin_robust23OTBatchProtocol (k : ℕ) (R : Type)
     [AddCommGroup R] [Fintype R] (mode : Fin 3 → OTLeakage)
     (hfault : AtMostOneFaulty mode)
@@ -114,13 +124,10 @@ private theorem jointRealGame_eq_pure_of_extract {spec : MultiOracleSpec}
     (n : ℕ) :
     jointRealGame proto W I x D n = PMF.pure b := by
   rw [jointRealGame]
-  have heq : (proto.realJoint W I x).bind (fun r => ProbComp.eval (D r)) =
-      (proto.realJoint W I x).bind (fun _ => PMF.pure b) := by
-    refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-    have hy : extract r.1 ∈ ((proto.realJoint W I x).map (extract ∘ Prod.fst)).support :=
-      (PMF.mem_support_map_iff _ _ _).mpr ⟨r, hr, rfl⟩
-    rw [hD r (hext _ hy), ProbComp.eval_pure]
-  rw [heq, PMF.bind_const]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun r hr => ?_
+  have hy : extract r.1 ∈ ((proto.realJoint W I x).map (extract ∘ Prod.fst)).support :=
+    (PMF.mem_support_map_iff _ _ _).mpr ⟨r, hr, rfl⟩
+  rw [hD r (hext _ hy), ProbComp.eval_pure]
 
 private theorem advantage_jointRealGame_eq_one_of_extract {spec : MultiOracleSpec}
     {sc : Schedule 2 spec} {Coins In Out : Fin 2 → Type}

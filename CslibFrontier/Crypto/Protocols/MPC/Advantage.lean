@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 
 /-!
@@ -34,10 +34,6 @@ coalition-indexed tuples.
 
 * `Cslib.Crypto.Protocols.MPC.semiHonestAdvantage`: the distinguishing advantage between the
   ideal and real joint distributions.
-* `Cslib.Crypto.Protocols.MPC.JointDistinguisher`,
-  `Cslib.Crypto.Protocols.MPC.jointIdealGame`,
-  `Cslib.Crypto.Protocols.MPC.jointRealGame`: concrete `Game` wrappers for `m`-party ideal and
-  real joint view-and-output executions.
 * `Cslib.Crypto.Protocols.MPC.singletonView`: a single view as a tuple over the coalition `{i}`.
 
 ## Main results
@@ -47,12 +43,6 @@ coalition-indexed tuples.
 * `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivate.semiHonestAdvantage_eq_zero`,
   `Cslib.Crypto.Protocols.MPC.PerfectSemiHonestPrivateLe.semiHonestAdvantage_eq_zero`: perfect
   privacy (full or `t`-threshold) gives zero advantage.
-* `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivate_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.perfectSemiHonestPrivateProper_indistinguishableWithin`,
-  `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivate`,
-  `Cslib.Crypto.Protocols.MPC.inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper`:
-  concrete `0`-error `Game.IndistinguishableWithin` lifts for joint simulation and real-vs-real
-  input privacy.
 * `Cslib.Crypto.Protocols.MPC.restrict_singleton`: restricting a tuple of views to `{i}`.
 
 ## References
@@ -143,108 +133,5 @@ theorem restrict_singleton (i : Fin m) (v : (j : Fin m) → PartyView In Coins s
   obtain ⟨j, hj⟩ := j
   obtain rfl := Finset.mem_singleton.mp hj
   rfl
-
-/-! ### Concrete joint view-and-output games -/
-
-/-- Joint view-and-output distinguisher for an `m`-party protocol and static coalition `I`. -/
-abbrev JointDistinguisher {m : ℕ} {spec : MultiOracleSpec} (sc : Schedule m spec)
-    (In Coins Out : Fin m → Type) (I : Finset (Fin m)) :=
-  (((i : I) → PartyView In Coins sc i) × ((i : Fin m) → Out i)) → ProbComp Bool
-
-/-- Concrete ideal joint view-and-output experiment for an `m`-party functionality `f` and
-simulator `S`. -/
-@[expose] noncomputable def jointIdealGame {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (f : Functionality m In Out) (I : Finset (Fin m))
-    (S : CoalitionSimulator sc In Coins Out I) (x : (i : Fin m) → In i)
-    (D : JointDistinguisher sc In Coins Out I) (_n : ℕ) : Game :=
-  ProbComp.eval (idealJoint f I S x >>= D)
-
-/-- Concrete real joint view-and-output experiment for an `m`-party protocol `proto` in oracle
-world `W`. -/
-@[expose] noncomputable def jointRealGame {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
-    {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
-    (W : MultiOracleWorld spec) (I : Finset (Fin m)) (x : (i : Fin m) → In i)
-    (D : JointDistinguisher sc In Coins Out I) (_n : ℕ) : Game :=
-  (proto.realJoint W I x).bind fun r => ProbComp.eval (D r)
-
-/-- Any `PerfectSemiHonestPrivate` protocol satisfies `Game.IndistinguishableWithin` with concrete
-error `0` against arbitrary `Within`. -/
-theorem perfectSemiHonestPrivate_indistinguishableWithin
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality m In Out} {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivate proto W f S)
-    {Resource : Type*} (I : Finset (Fin m))
-    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop)
-    (x : (i : Fin m) → In i) :
-    Game.IndistinguishableWithin (jointIdealGame f I (S I) x) (jointRealGame proto W I x)
-      Within (fun _ _ => 0) :=
-  fun _ _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, hpriv I x]
-    exact (Game.advantage_self _).le
-
-/-- Any `PerfectSemiHonestPrivateProper` protocol satisfies `Game.IndistinguishableWithin` with
-concrete error `0` against every proper coalition `I ≠ Finset.univ`. -/
-theorem perfectSemiHonestPrivateProper_indistinguishableWithin
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality m In Out} {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivateProper proto W f S)
-    {Resource : Type*} (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
-    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop)
-    (x : (i : Fin m) → In i) :
-    Game.IndistinguishableWithin (jointIdealGame f I (S I) x) (jointRealGame proto W I x)
-      Within (fun _ _ => 0) :=
-  fun _ _ D _ => by
-    dsimp only [jointIdealGame, jointRealGame]
-    rw [ProbComp.eval_bind, hpriv I hI x]
-    exact (Game.advantage_self _).le
-
-private theorem jointReal_eq_of_ideal_eq
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality m In Out} {I : Finset (Fin m)}
-    {Resource : Type*} {Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop}
-    {S : CoalitionSimulator sc In Coins Out I} {x₀ x₁ : (i : Fin m) → In i}
-    (h₀ : ProbComp.eval (idealJoint f I S x₀) = proto.realJoint W I x₀)
-    (h₁ : ProbComp.eval (idealJoint f I S x₁) = proto.realJoint W I x₁)
-    (hx : I.restrict x₀ = I.restrict x₁)
-    (hf : ProbComp.eval (f x₀) = ProbComp.eval (f x₁)) :
-    Game.IndistinguishableWithin (jointRealGame proto W I x₀) (jointRealGame proto W I x₁)
-      Within (fun _ _ => 0) :=
-  fun _ _ D _ => by
-    dsimp only [jointRealGame]
-    have hreal : proto.realJoint W I x₀ = proto.realJoint W I x₁ := by
-      rw [← h₀, ← h₁, eval_idealJoint, eval_idealJoint, hx, hf]
-    rw [hreal]
-    exact (Game.advantage_self _).le
-
-/-- Real executions of a `PerfectSemiHonestPrivate` protocol on `x₀` and `x₁` are
-`0`-indistinguishable whenever `I.restrict x₀ = I.restrict x₁` and
-`ProbComp.eval (f x₀) = ProbComp.eval (f x₁)`. -/
-theorem inputIndistinguishableWithin_of_perfectSemiHonestPrivate
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality m In Out} {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivate proto W f S)
-    {Resource : Type*} (I : Finset (Fin m))
-    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop)
-    {x₀ x₁ : (i : Fin m) → In i} (hx : I.restrict x₀ = I.restrict x₁)
-    (hf : ProbComp.eval (f x₀) = ProbComp.eval (f x₁)) :
-    Game.IndistinguishableWithin (jointRealGame proto W I x₀) (jointRealGame proto W I x₁)
-      Within (fun _ _ => 0) :=
-  jointReal_eq_of_ideal_eq (hpriv I x₀) (hpriv I x₁) hx hf
-
-/-- Real executions of a `PerfectSemiHonestPrivateProper` protocol on `x₀` and `x₁` are
-`0`-indistinguishable against every proper coalition `I ≠ Finset.univ` whenever
-`I.restrict x₀ = I.restrict x₁` and `ProbComp.eval (f x₀) = ProbComp.eval (f x₁)`. -/
-theorem inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper
-    {proto : Protocol m spec sc In Coins Out} {W : MultiOracleWorld spec}
-    {f : Functionality m In Out} {S : (I : Finset (Fin m)) → CoalitionSimulator sc In Coins Out I}
-    (hpriv : PerfectSemiHonestPrivateProper proto W f S)
-    {Resource : Type*} (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
-    (Within : ℕ → Resource → JointDistinguisher sc In Coins Out I → Prop)
-    {x₀ x₁ : (i : Fin m) → In i} (hx : I.restrict x₀ = I.restrict x₁)
-    (hf : ProbComp.eval (f x₀) = ProbComp.eval (f x₁)) :
-    Game.IndistinguishableWithin (jointRealGame proto W I x₀) (jointRealGame proto W I x₁)
-      Within (fun _ _ => 0) :=
-  jointReal_eq_of_ideal_eq (hpriv I hI x₀) (hpriv I hI x₁) hx hf
 
 end Cslib.Crypto.Protocols.MPC

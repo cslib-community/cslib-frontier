@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
+public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.DaBit
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
@@ -22,12 +22,12 @@ import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 This module lifts the `daBit` and `edaBit` security, share-uniformity, and masking theorems from
 `CslibFrontier/Crypto/Protocols/MPC/DaBit.lean` into concrete `Game.IndistinguishableWithin`
 statements using the shared `m`-party `jointIdealGame` / `jointRealGame` interface of
-`CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
+`CslibFrontier/Crypto/Protocols/MPC/Advantage/Concrete.lean`.
 
 * **`B2A` concrete privacy and input privacy:** `b2aProtocol` achieves `0`-error
   `Game.IndistinguishableWithin` against every proper static coalition `I ≠ Finset.univ` between
   `jointIdealGame` and `jointRealGame`, and `0`-error real-vs-real input privacy when coalition
-  inputs and shared sum agree.
+  inputs and shared sum agree (`∑ i, x₀ i = ∑ i, x₁ i`).
 * **Share uniformity and exact power-of-two masking:** for proper coalitions `I ≠ Finset.univ`,
   corrupted `daBit` and `edaBit` shares are `0`-indistinguishable from uniform; in `ZMod (2 ^ k)`,
   additive `BitString k` masking is `0`-indistinguishable from uniform.
@@ -37,6 +37,16 @@ statements using the shared `m`-party `jointIdealGame` / `jointRealGame` interfa
   deterministic `floodRangeDistinguisher q len` achieves exact advantage `(x : ℝ≥0) / 2 ^ len`
   when `x ≤ 2 ^ len` and `x + 2 ^ len ≤ q`, and exact advantage `1` when `2 ^ len ≤ x` and
   `x + 2 ^ len ≤ q`.
+
+## Scope
+
+* **Ideal `daBitWorld` model and uncertified simulator (`#5293`):** the `b2aProtocol` bounds
+  hold in the ideal `daBitWorld` hybrid model with unrestricted `noncomputable` `ProbComp`
+  simulator `b2aSim` without a polynomial-time efficiency certificate (`#5293`).
+* **Plaintext `edaBit` masking vs. multi-party `A2B`:** `edaBitMaskRealGame`,
+  `edaBitMaskZeroGame`, and `edaBitMaskPowTwoRealGame` model plaintext single-value additive
+  `BitString` masking over `ZMod q` (and `ZMod (2 ^ k)`) rather than a full multi-party `A2B`
+  protocol execution; offline `edaBit` generation/verification and shared `A2B` remain out of scope.
 
 ## Main definitions
 
@@ -77,9 +87,14 @@ open scoped Cslib.Probability.PMF ENNReal NNReal
 
 /-! ### Concrete `B2A` privacy and input privacy -/
 
+private theorem neZero_of_ne_univ {m : ℕ} {I : Finset (Fin m)} (hI : I ≠ Finset.univ) :
+    NeZero m :=
+  ⟨fun hm => hI (by subst hm; exact Finset.eq_univ_of_forall fun i => Fin.elim0 i)⟩
+
 /-- Against every proper static coalition `I ≠ Finset.univ`, `b2aProtocol` achieves `0`-error
-`Game.IndistinguishableWithin`. -/
-theorem indistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero m] [NeZero q]
+`Game.IndistinguishableWithin` in `daBitWorld` with unrestricted `ProbComp` simulator `b2aSim`
+(`#5293`). -/
+theorem indistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     {Resource : Type*}
     (Within : ℕ → Resource → JointDistinguisher (b2aSchedule q m) _ _ _ I → Prop)
@@ -87,26 +102,29 @@ theorem indistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero m] [NeZero q]
     Game.IndistinguishableWithin
       (jointIdealGame (b2aFunctionality q m) I (b2aSim q m I) x)
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x)
-      Within (fun _ _ => 0) :=
-  perfectSemiHonestPrivateProper_indistinguishableWithin
+      Within (fun _ _ => 0) := by
+  have : NeZero m := neZero_of_ne_univ hI
+  exact perfectSemiHonestPrivateProper_indistinguishableWithin
     (perfectSemiHonestPrivateProper_b2aProtocol q m) I hI Within x
 
-/-- Against every proper static coalition `I ≠ Finset.univ`, real executions of `b2aProtocol` on
-inputs `x₀` and `x₁` are `0`-indistinguishable whenever `I.restrict x₀ = I.restrict x₁` and
-`b2aFunctionality q m x₀ = b2aFunctionality q m x₁`. -/
-theorem inputIndistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero m] [NeZero q]
+/-- Against every proper static coalition `I ≠ Finset.univ`, real executions of `b2aProtocol` in
+`daBitWorld` on inputs `x₀` and `x₁` are `0`-indistinguishable
+whenever `I.restrict x₀ = I.restrict x₁` and the shared sums agree (`∑ i, x₀ i = ∑ i, x₁ i`)
+(`#5293`). -/
+theorem inputIndistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     {Resource : Type*}
     (Within : ℕ → Resource → JointDistinguisher (b2aSchedule q m) _ _ _ I → Prop)
     {x₀ x₁ : Fin m → ZMod 2} (hres : I.restrict x₀ = I.restrict x₁)
-    (hf : b2aFunctionality q m x₀ = b2aFunctionality q m x₁) :
+    (hsum : ∑ i : Fin m, x₀ i = ∑ i : Fin m, x₁ i) :
     Game.IndistinguishableWithin
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x₀)
       (jointRealGame (b2aProtocol q m) (daBitWorld q m) I x₁)
-      Within (fun _ _ => 0) :=
-  inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper
+      Within (fun _ _ => 0) := by
+  have : NeZero m := neZero_of_ne_univ hI
+  exact inputIndistinguishableWithin_of_perfectSemiHonestPrivateProper
     (perfectSemiHonestPrivateProper_b2aProtocol q m) I hI Within hres
-    (congrArg ProbComp.eval hf)
+    (by simp [b2aFunctionality, hsum])
 
 /-! ### Proper-coalition `daBit` and `edaBit` share uniformity -/
 
@@ -124,13 +142,14 @@ theorem inputIndistinguishableWithin_b2aProtocol (q m : ℕ) [NeZero m] [NeZero 
 
 /-- Corrupted `daBit` shares for any proper coalition `I ≠ Finset.univ` are `0`-indistinguishable
 from uniform. -/
-theorem indistinguishableWithin_daBitShares (q m : ℕ) [NeZero m] [NeZero q]
+theorem indistinguishableWithin_daBitShares (q m : ℕ) [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     {Resource : Type*}
     (Within : ℕ → Resource → (((I → ZMod q) × (I → ZMod 2)) → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (daBitSharesRealGame q m I) (daBitSharesIdealGame q m I)
       Within (fun _ _ => 0) :=
   fun _ _ D _ => by
+    have : NeZero m := neZero_of_ne_univ hI
     rw [daBitSharesRealGame, daBitSharesIdealGame, eval_restrict_sampleDaBit I hI,
       Game.advantage_self]
 
@@ -149,13 +168,14 @@ theorem indistinguishableWithin_daBitShares (q m : ℕ) [NeZero m] [NeZero q]
 
 /-- Corrupted `edaBit` shares for any proper coalition `I ≠ Finset.univ` are `0`-indistinguishable
 from uniform. -/
-theorem indistinguishableWithin_edaBitShares (q k m : ℕ) [NeZero m] [NeZero q]
+theorem indistinguishableWithin_edaBitShares (q k m : ℕ) [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     {Resource : Type*} (Within : ℕ → Resource →
       (((I → ZMod q) × (Fin k → (I → ZMod 2))) → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (edaBitSharesRealGame q k m I) (edaBitSharesIdealGame q k m I)
       Within (fun _ _ => 0) :=
   fun _ _ D _ => by
+    have : NeZero m := neZero_of_ne_univ hI
     rw [edaBitSharesRealGame, edaBitSharesIdealGame, eval_restrict_sampleEdaBit I hI,
       Game.advantage_self]
 
@@ -241,12 +261,8 @@ private theorem succProbability_edaBitMaskZero_floodRange {q len : ℕ}
       have hr : (BitString.equivFin len r : ℕ) < 2 ^ len := (BitString.equivFin len r).isLt
       rw [bitsToZMod, ZMod.val_natCast_of_lt (lt_of_lt_of_le hr hq)]
       exact hr
-    have heq : (PMF.uniformOfFintype (BitString len)).bind
-        (fun r => ProbComp.eval (floodRangeDistinguisher q len (bitsToZMod q r))) =
-        (PMF.uniformOfFintype (BitString len)).bind (fun _ => PMF.pure true) :=
-      PMF.bind_congr_on_support _ _ _ fun r _ => by
-        simp [floodRangeDistinguisher, ProbComp.eval_pure, hpt r]
-    rw [heq, PMF.bind_const]
+    exact PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
+      simp [floodRangeDistinguisher, ProbComp.eval_pure, hpt r]
   rw [htrue]
   simp [Game.succProbability, PMF.pure_apply]
 
@@ -267,13 +283,8 @@ theorem advantage_floodRange_noSlack {q len x : ℕ}
         have hlt : x + (BitString.equivFin len r : ℕ) < q := by omega
         rw [bitsToZMod, ← Nat.cast_add, ZMod.val_natCast_of_lt hlt]
         omega
-      have heq : (PMF.uniformOfFintype (BitString len)).bind
-          (fun r => ProbComp.eval
-            (floodRangeDistinguisher q len ((x : ZMod q) + bitsToZMod q r))) =
-          (PMF.uniformOfFintype (BitString len)).bind (fun _ => PMF.pure false) :=
-        PMF.bind_congr_on_support _ _ _ fun r _ => by
-          simp [floodRangeDistinguisher, ProbComp.eval_pure, hge r]
-      rw [heq, PMF.bind_const]
+      exact PMF.bind_eq_pure_of_forall_mem_support fun r _ => by
+        simp [floodRangeDistinguisher, ProbComp.eval_pure, hge r]
     rw [hfalse]
     simp [Game.succProbability, PMF.pure_apply]
   rw [Game.advantage, hreal0, succProbability_edaBitMaskZero_floodRange (by omega) n]

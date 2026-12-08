@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
+public import CslibFrontier.Crypto.Protocols.MPC.Advantage.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete security, sacrifice soundness, and attacks for Beaver squaring and `randBit`
@@ -18,7 +19,8 @@ import CslibFrontier.Probability.PMF.Bind
 This module lifts the `BeaverSquaring` security, sacrifice, and `randBitOfSquare` results from
 `CslibFrontier/Crypto/Protocols/MPC/BeaverSquaring.lean` into concrete
 `Game.IndistinguishableWithin` and `Game.SuccWithin` statements over the shared `m`-party
-`jointIdealGame` / `jointRealGame` interface of `CslibFrontier/Crypto/Protocols/MPC/Advantage.lean`.
+`jointIdealGame` / `jointRealGame` interface of
+`CslibFrontier/Crypto/Protocols/MPC/Advantage/Concrete.lean`.
 
 * **`beaverSquareProtocol` concrete privacy, shares, and masked openings:** for any proper static
   coalition `I ≠ Finset.univ`, `beaverSquareProtocol` achieves `0`-error
@@ -33,6 +35,19 @@ This module lifts the `BeaverSquaring` security, sacrifice, and `randBitOfSquare
   (`randBitOfSquareRealGame`) are `0`-indistinguishable from uniform; conversely, leaking the unit
   root `u` enables a deterministic `1 / 2` distinguishing attack (`randBitRootLeakDistinguisher`)
   for any `[NeZero q]`.
+
+## Scope
+
+* **Ideal `squareTripleWorld` model and uncertified simulator (`#5293`):**
+  `indistinguishableWithin_beaverSquareProtocol` holds in the ideal `squareTripleWorld`
+  oracle-hybrid model with unrestricted `noncomputable` `ProbComp` simulator `beaverSquareSim`
+  lacking a polynomial-time efficiency certificate (`#5293`).
+* **Standalone algebraic sacrifice game:** `squareSacrificeCheatGame` wraps
+  `squareSacrificePairGame`, a standalone non-interactive algebraic checking game rather than a full
+  protocol execution with `MACCheck`.
+* **Invertible-root conditioning (`(ZMod q)ˣ`):** `unitSquareAndRandBitRealGame`,
+  `randBitOfSquareRealGame`, and `randBitRootLeakRealGame` condition on uniform invertible
+  square roots `u ∈ (ZMod q)ˣ`, omitting `r = 0` abort/restart handling.
 
 ## Main definitions
 
@@ -83,7 +98,8 @@ private def boolEqEquiv (b₀ : Bool) : Bool ≃ Bool where
 /-! ### Concrete `beaverSquareProtocol` privacy, share uniformity, and masked openings -/
 
 /-- Against every proper static coalition `I ≠ Finset.univ`, `beaverSquareProtocol` achieves
-`0`-error `Game.IndistinguishableWithin`. -/
+`0`-error `Game.IndistinguishableWithin` in `squareTripleWorld` with unrestricted `ProbComp`
+simulator `beaverSquareSim` (`#5293`). -/
 theorem indistinguishableWithin_beaverSquareProtocol (q m : ℕ) [NeZero q]
     (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
     {Resource : Type*}
@@ -251,13 +267,8 @@ theorem advantage_randBitRootLeakDistinguisher {q : ℕ} [NeZero q] (n : ℕ) :
   have hreal : randBitRootLeakRealGame q (randBitRootLeakDistinguisher q) n = PMF.pure true := by
     rw [randBitRootLeakRealGame, PMF.bind_map]
     dsimp only [Function.comp_def]
-    have heq : (PMF.uniformOfFintype (ZMod q)ˣ).bind
-        (fun u : (ZMod q)ˣ => ProbComp.eval (randBitRootLeakDistinguisher q
-          (u, decide (randBitOfSquare q (canonicalSqrt q ((u : ZMod q) * u)) u = 1)))) =
-        (PMF.uniformOfFintype (ZMod q)ˣ).bind (fun _ => PMF.pure true) :=
-      PMF.bind_congr_on_support _ _ _ fun u _ => by
-        simp [randBitRootLeakDistinguisher]
-    rw [heq, PMF.bind_const]
+    exact PMF.bind_eq_pure_of_forall_mem_support fun u _ => by
+      simp [randBitRootLeakDistinguisher]
   have hideal :
       randBitRootLeakIdealGame q (randBitRootLeakDistinguisher q) n =
         PMF.uniformOfFintype Bool := by

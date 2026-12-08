@@ -102,7 +102,23 @@ example :
       rw [advantage_scOfRCReal_extractUnchosen_eq_one]
       norm_num)
 
-/-! ### 2. `edaBit` `< 1` regime, `x < 2 ^ k` sharpness, and modular wrap boundary -/
+/-! ### 2. `daBit`/`edaBit`: distinct-input `B2A` privacy, `< 1` regime, and wrap boundary -/
+
+/-- External `module` usability check for `inputIndistinguishableWithin_b2aProtocol`: two distinct
+3-party input tuples `x₀ ≠ x₁` over `ZMod 7` with identical `{0}`-input and equal sum achieve
+`0`-error input indistinguishability without `[NeZero 3]`. -/
+example :
+    let x₀ : Fin 3 → ZMod 2 := fun i => if i = 1 then 1 else 0
+    let x₁ : Fin 3 → ZMod 2 := fun i => if i = 2 then 1 else 0
+    x₀ ≠ x₁ ∧
+    Game.IndistinguishableWithin
+      (jointRealGame (b2aProtocol 7 3) (daBitWorld 7 3) {0} x₀)
+      (jointRealGame (b2aProtocol 7 3) (daBitWorld 7 3) {0} x₁)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
+  intro x₀ x₁
+  refine ⟨fun h => by have := congrFun h 1; simp [x₀, x₁] at this,
+    inputIndistinguishableWithin_b2aProtocol 7 3 {0} (by decide) _ (by ext i; fin_cases i; rfl)
+      (by decide)⟩
 
 /-- Over `ZMod 17` (`k = 1`, `s = 2`, `x = 1`), `1 / 8` tight advantage beats `(2 : ℝ≥0)⁻¹ ^ 2`,
 both strictly `< 1`, while `ε = 1 / 16 < 1 / 8` is refuted via

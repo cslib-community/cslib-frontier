@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
 public import CslibFrontier.Crypto.Protocols.MPC.Composition
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
@@ -1504,7 +1503,7 @@ private theorem senderOTCombinerSim_rcOfSC
 
 /-- Explicit corrupt-sender extractor recovering receiver choice bit `c 0` from the leaked
 views of `rcOfSCProtocol 1 (ZMod 2)`. -/
-@[expose] def rcOfSCExtractChoice :
+def rcOfSCExtractChoice :
     ((i : ({0} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ =>
@@ -1686,7 +1685,7 @@ private theorem not_perfectSemiHonestPrivate_of_unchosen_extract
 
 /-- Explicit corrupt-receiver extractor recovering the unchosen sender message `m 0 true` in
 `senderBatchOTCombiner`. -/
-@[expose] def senderBatchExtractUnchosen :
+def senderBatchExtractUnchosen :
     ((i : ({1} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ => senderOTCoins 1 (ZMod 2)) (fun _ => Unit)
@@ -1737,7 +1736,7 @@ theorem senderBatchOTCombiner_leaks_to_corrupt_receiver (mode : Bool → OTLeaka
 
 /-- Helper extracting the unchosen sender message in a single `receiverOTCombiner` sub-call
 from corrupt receiver coins `b₀`, candidate oracle answers, and masked table `table`. -/
-@[expose] def receiverUnchosenAt (b₀ : Fin 1 → Bool)
+private def receiverUnchosenAt (b₀ : Fin 1 → Bool)
     (p0 p1 p2 : (Fin 1 → ZMod 2) × Option (Fin 1 → Bool → ZMod 2))
     (table : Bool → Bool → Fin 1 → ZMod 2) : Option (ZMod 2) :=
   match p0.snd, p1.snd with
@@ -1783,7 +1782,7 @@ private theorem realJoint_receiverOTCombiner_senderLeaky_extractUnchosen
 
 /-- Explicit corrupt-receiver extractor recovering the unchosen sender message `m 0 true` in
 `scOfRCProtocol 1 (ZMod 2)`. -/
-@[expose] def scOfRCExtractUnchosen :
+def scOfRCExtractUnchosen :
     ((i : ({1} : Finset (Fin 2))) →
       PartyView ((batchOTSpec 1 (ZMod 2)).Query ())
         (Schedule.ComposedCoins (fun _ =>
