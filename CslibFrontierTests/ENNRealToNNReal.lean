@@ -3,9 +3,14 @@ Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-! # `ennreal_to_nnreal`: reading finite `ℝ≥0∞` statements in `ℝ≥0` -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ENNRealToNNReal
 
@@ -57,5 +62,38 @@ error: ennreal_to_nnreal made no progress: no `ℝ≥0∞` relation to transfer 
 -/
 #guard_msgs in
 example (x y : ℝ≥0) (_ : x ≤ y) : x ≤ y := by ennreal_to_nnreal
+
+/--
+error: ennreal_to_nnreal: `at *` is not supported; name the hypotheses
+-/
+#guard_msgs in
+example (p : PMF Bool) (h : p true ≤ 1) : (p true).toNNReal ≤ 1 := by
+  ennreal_to_nnreal at *
+
+-- `finiteness` runs at a fresh metavariable depth, so unassigned outer metavariables in both
+-- `proveNeTop` and `ennreal_to_nnreal_side` are never silently instantiated.
+example (p : PMF Bool) : ∃ x : ℝ≥0∞, x ≤ 1 ∧ x = p true := by
+  apply Exists.intro
+  · constructor
+    · fail_if_success ennreal_to_nnreal
+      exact PMF.coe_le_one p true
+    · rfl
+
+example (p : PMF Bool) : ∃ x : ℝ≥0∞, (x + 1).toNNReal ≤ 2 ∧ x = p true := by
+  apply Exists.intro
+  · constructor
+    · fail_if_success ennreal_to_nnreal
+      have hle : p true + 1 ≤ 2 := by
+        simpa [one_add_one_eq_two] using add_le_add (PMF.coe_le_one p true) (le_refl (1 : ℝ≥0∞))
+      simpa only [ENNReal.toNNReal_ofNat] using ENNReal.toNNReal_mono (by finiteness) hle
+    · rfl
+
+-- `NeZero.natCast_ne` discharges `[Fact Nat.Prime]`, `[Fintype] [Nonempty]`, and `ℕ+`.
+example {q : ℕ} [Fact q.Prime] [Fintype α] [Nonempty α] (k : ℕ+) (p : PMF Bool)
+    (hq : p true ≤ (q : ℝ≥0∞)⁻¹) (hc : p true ≤ (Fintype.card α : ℝ≥0∞)⁻¹)
+    (hk : p true ≤ ((k : ℕ) : ℝ≥0∞)⁻¹) :
+    (p true).toNNReal ≤ (q : ℝ≥0)⁻¹ ∧ (p true).toNNReal ≤ (Fintype.card α : ℝ≥0)⁻¹ ∧
+      (p true).toNNReal ≤ ((k : ℕ) : ℝ≥0)⁻¹ :=
+  ⟨by ennreal_to_nnreal using hq, by ennreal_to_nnreal using hc, by ennreal_to_nnreal using hk⟩
 
 end CslibFrontierTests.ENNRealToNNReal

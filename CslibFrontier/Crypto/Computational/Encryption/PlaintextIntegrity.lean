@@ -438,8 +438,6 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
       (Game.succProbability (ProbComp.eval
         (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) : ℝ) +
       (Q n : ℝ) / (2 : ℝ) ^ n := by
-  have hfin : (Q n : ENNReal) / (2 : ENNReal) ^ n ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simp)
   have hleENN :
       (ProbComp.eval (E.ciGame adversary n)) true ≤
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) true +

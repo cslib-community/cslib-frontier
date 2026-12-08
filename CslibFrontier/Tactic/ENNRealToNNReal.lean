@@ -21,21 +21,11 @@ finiteness side conditions with `finiteness` and pushing `ENNReal.toNNReal` thro
 ## Main definitions
 
 * `ennreal_to_nnreal`, `ennreal_to_nnreal [defs…] at h₁ h₂ ⊢`, `ennreal_to_nnreal [defs…] using e`
-* `Cslib.Tactic.ENNRealToNNReal.natCast_ne_zero_of_neZero`: `finiteness` rule for `(n : ℝ≥0∞) ≠ 0`.
 -/
 
 public section
 
-namespace Cslib.Tactic.ENNRealToNNReal
-
-open scoped ENNReal
-
-/-- A `NeZero` natural number is nonzero in `ℝ≥0∞`, as a `finiteness` rule. -/
-@[aesop (rule_sets := [finiteness]) unsafe 50% apply]
-theorem natCast_ne_zero_of_neZero {n : ℕ} [NeZero n] : (n : ℝ≥0∞) ≠ 0 :=
-  Nat.cast_ne_zero.mpr (NeZero.ne n)
-
-end Cslib.Tactic.ENNRealToNNReal
+attribute [aesop (rule_sets := [finiteness]) unsafe 50% apply] NeZero.natCast_ne
 
 end
 
@@ -52,11 +42,18 @@ syntax (name := ennrealNNRealSide) "ennreal_to_nnreal_side" : tactic
 elab_rules : tactic
   | `(tactic| ennreal_to_nnreal_side) => do
     let (_, goal) ← (← getMainGoal).intros
-    replaceMainGoal [goal]
-    try withoutRecover (evalTactic (← `(tactic| finiteness)))
-    catch _ => throwError "ennreal_to_nnreal: side condition not found"
-    unless (← getUnsolvedGoals).isEmpty do
-      throwError "ennreal_to_nnreal: side condition not found"
+    let proof ← goal.withContext do
+      let type ← instantiateMVars (← goal.getType)
+      withNewMCtxDepth do
+        let inner ← mkFreshExprSyntheticOpaqueMVar type
+        let rest ← try
+          Tactic.run inner.mvarId! (withoutRecover (evalTactic (← `(tactic| finiteness))))
+        catch _ => throwError "ennreal_to_nnreal: side condition not found"
+        unless rest.isEmpty do
+          throwError "ennreal_to_nnreal: side condition not found"
+        instantiateMVars inner
+    goal.assign proof
+    replaceMainGoal []
 
 private inductive Rel where | le | eq
 
@@ -73,18 +70,21 @@ private def proveNeTop (e : Expr) : TacticM Expr := do
   let top ← mkAppOptM ``Top.top #[some (mkConst ``ENNReal), none]
   let type ← mkAppM ``Ne #[e, top]
   let saved ← saveState
-  let goal ← mkFreshExprSyntheticOpaqueMVar type
   try
-    let rest ← Tactic.run goal.mvarId! (evalTactic (← `(tactic| finiteness)))
-    unless rest.isEmpty do throwError "unsolved goals"
-    instantiateMVars goal
+    withNewMCtxDepth do
+      let goal ← mkFreshExprSyntheticOpaqueMVar type
+      let rest ← Tactic.run goal.mvarId! (withoutRecover (evalTactic (← `(tactic| finiteness))))
+      unless rest.isEmpty do throwError "unsolved goals"
+      instantiateMVars goal
   catch _ =>
     saved.restore
-    let goal ← mkFreshExprSyntheticOpaqueMVar type
-    let rest ← try Tactic.run goal.mvarId! (evalTactic (← `(tactic| finiteness_nonterminal)))
+    let left ← withNewMCtxDepth do
+      let goal ← mkFreshExprSyntheticOpaqueMVar type
+      let rest ← try
+        Tactic.run goal.mvarId! (withoutRecover (evalTactic (← `(tactic| finiteness_nonterminal))))
       catch _ => pure [goal.mvarId!]
-    let left ← rest.mapM fun g => g.withContext do
-      addMessageContext m!"{indentExpr (← instantiateMVars (← g.getType))}"
+      rest.mapM fun g => g.withContext do
+        addMessageContext m!"{indentExpr (← instantiateMVars (← g.getType))}"
     saved.restore
     throwError "ennreal_to_nnreal: could not show that{indentExpr e}\nis finite. \
       `finiteness` is left with{MessageData.joinSep left ""}\n\
