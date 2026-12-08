@@ -83,10 +83,13 @@ def branch_head(repository: str, branch: str) -> str | None:
         raise
     if isinstance(data, list):
         # GitHub returns HTTP 200 with a JSON array of prefix-matching refs when the exact ref is
-        # absent; still guard against an exact match appearing inside the list.
+        # absent; still guard against an exact match appearing inside the list, and fail closed
+        # on malformed entries.
         target = f"refs/heads/{branch}"
         for item in data:
-            if isinstance(item, dict) and item.get("ref") == target:
+            if not isinstance(item, dict) or not isinstance(item.get("ref"), str):
+                raise TypeError(f"unexpected ref list item: {item!r}")
+            if item["ref"] == target:
                 return item["object"]["sha"]
         return None
     return data["object"]["sha"]

@@ -15,8 +15,9 @@ from unittest import mock
 from build_operator_manual import main as build_main
 from check_operator_manual import (LABEL_LOCATOR, LIST_AFTER_PARAGRAPH, MISNAMED_SOURCE_ANCHOR,
                                    SOURCES_LINE_FORMAT, STALE_SOURCE_ANCHOR, _extract_lean_excerpts,
-                                   book_input_errors, check, comment_depths, declarations,
-                                   fix_anchors, frozen, links, lists_after_paragraphs,
+                                   _mask_code_spans, anchors, book_input_errors, check,
+                                   comment_depths, declarations, fix_anchors, frozen,
+                                   labelled_links, link_texts, links, lists_after_paragraphs,
                                    main as check_main, source_anchor_error)
 import sources_format
 
@@ -160,13 +161,58 @@ class ManualChecks(unittest.TestCase):
         for key in ("nonexistent", "`baz`", "missing-ref", "missing-arr", "missing-wrap"):
             self.assertIn(f"workflows/first.md: undefined reference [{key}]", errs)
         self.assertFalse(any("in-code" in e for e in errs))
-        # Defined backticked full and collapsed reference links pass cleanly.
+        # Defined backticked full and collapsed reference links (including wrapped) pass cleanly.
         self.doc.write_text(
             original
-            + "\nSee [`Defined`][ok] and [`SelfRef`][].\n\n"
-            "[ok]: first.md\n[`SelfRef`]: first.md\n"
+            + "\nSee [`Defined`][ok], [`SelfRef`][], and [`Wrap`\nlabel][].\n\n"
+            "[ok]: first.md\n[`SelfRef`]: first.md\n[`Wrap`\nlabel]: first.md\n"
         )
         self.assertEqual(self.errors(), [])
+
+    def test_multiline_reference_definitions_and_code_span_only_lines(self):
+        # Multi-line reference definitions are checked for broken targets.
+        self.assertEqual(links("[Multi\nline]: broken.md\n"), (["broken.md"], []))
+        self.assertEqual(
+            links("See [`Wrap`\nlabel][].\n\n[`Wrap`\nlabel]: first.md\n"),
+            (["first.md", "first.md"], []),
+        )
+        # A code-span-only line inside a wrapped link does not act as a blank-line separator.
+        self.assertEqual(links("See [a\n`code`\nb][missing]\n"), ([], ["missing"]))
+        self.assertEqual(link_texts("See [a\n`code`\nb](missing.md)\n"),
+                         [("a `code` b", "missing.md")])
+        self.assertEqual(labelled_links("See [a\n`code`\nb](missing.md)\n"),
+                         [(1, "a b", "missing.md")])
+        # Real blank lines still end wrapped labels, and code spans in URL position stay ignored.
+        self.assertEqual(links("See [a\n\nb][missing]\n"), ([], []))
+        self.assertEqual(links("[foo](`not-a-url`)\n[bar]: `not-a-url`\n"), ([], []))
+
+    def test_escaped_backticks_and_commonmark_fences_in_links(self):
+        # CommonMark §2.4 + §6.1: odd backslashes escape an opening backtick; inside an open code
+        # span backslashes are literal.
+        self.assertEqual(
+            links("Escape a backtick with \\` and show `[not a link][nope]` in code.\n"),
+            ([], []),
+        )
+        self.assertEqual(
+            links("Use \\` to start, then [broken][missing] and a lone ` later.\n"),
+            ([], ["missing"]),
+        )
+        self.assertEqual(links("Even \\\\`[not a link][nope]` is code.\n"), ([], []))
+        self.assertEqual(links("Code `foo\\` and [broken][missing].\n"), ([], ["missing"]))
+        self.assertEqual(
+            links("Escaped \\``[in code][nope]` and [broken][missing].\n"),
+            ([], ["missing"]),
+        )
+        # CommonMark §4.5: backtick fences cannot contain backticks in their info string, and
+        # closing fences cannot carry trailing non-whitespace info text.
+        self.assertEqual(
+            links("```foo``` and [broken][missing]\n\nAlso [later][broken2] below.\n"),
+            ([], ["missing", "broken2"]),
+        )
+        self.assertEqual(
+            links("```markdown\n```lean\n[inside][code-block]\n```\n\n[outside][real-missing]\n"),
+            ([], ["real-missing"]),
+        )
 
     def test_list_directly_after_a_paragraph_line_is_reported(self):
         original = self.doc.read_text()
@@ -663,6 +709,10 @@ class SourceLineAnchors(unittest.TestCase):
             '@[aesop (rule_sets := [default]) safe [apply]] theorem nested_double : True := trivial\n'
             '@[deprecated "use a[0] ]" (since := "2026-10-25")] def inline_deprecated : Nat := 0\n'
             '@[simp /- ] -/] theorem inline_comment_attr : True := trivial\n'
+            '@[deprecated r#"trailing \\"# (since := "2026-10-25")] def f1 : Nat := 0\n'
+            '@[simp] /- comment -/ theorem f4 : True := trivial\n'
+            'def «a]b» : Nat := 0\n'
+            '@[deprecated «a]b» (since := "2026-10-25")] def f3 : Nat := 0\n'
         )
         self.assertEqual(declarations(source.splitlines()), {
             "NestedInd": [(3, 3)],
@@ -670,16 +720,31 @@ class SourceLineAnchors(unittest.TestCase):
             "nested_double": [(5, 5)],
             "inline_deprecated": [(6, 6)],
             "inline_comment_attr": [(7, 7)],
+            "f1": [(8, 8)],
+            "f4": [(9, 9)],
+            "«a]b»": [(10, 10)],
+            "f3": [(11, 11)],
         })
 
     def test_scanners_stay_linear_on_adversarial_inputs(self):
+        # Prefix with non-backtick so `links()` actually invokes `_mask_code_spans` rather than
+        # treating a line-initial backtick run as a fenced block.
+        backtick_line = "a " + "`" * 2000 + " " + "a" * 2000
+        with mock.patch("check_operator_manual._mask_code_spans",
+                        wraps=_mask_code_spans) as spy:
+            links(backtick_line)
+            self.assertGreater(spy.call_count, 0)
         payloads = [
             lambda: declarations(["@[" + "[" * 1998 + "]" * 1999 + " theorem f : True := trivial"]),
             lambda: declarations(["@[" + "[" * 3998]),
-            lambda: links("`" * 2000 + "a" * 2000),
+            lambda: declarations(["@[" + "«" * 3998]),
+            lambda: links(backtick_line),
+            lambda: _mask_code_spans("a" + "`" * 4000 + "b"),
+            lambda: anchors("a" + "`" * 4000 + "b"),
             lambda: links("[" * 4000),
             lambda: links("[" * 2000 + "]" * 2000),
             lambda: links("[a\n" * 1333),
+            lambda: links("[a]:\n" * 800),
             lambda: _extract_lean_excerpts("```lean\n" + "a\n" * 2000),
             lambda: _extract_lean_excerpts("````markdown\n" + "```lean\n" * 500 + "````\n"),
         ]

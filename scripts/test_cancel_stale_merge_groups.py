@@ -89,6 +89,9 @@ class BranchHead(unittest.TestCase):
             ]),
             "aaa",
         )
+        for bad in (["not-a-dict"], [{"object": {"sha": "ccc"}}]):
+            with self.subTest(bad=bad), self.assertRaises(TypeError):
+                self.head(bad)
 
 
 class Main(unittest.TestCase):
