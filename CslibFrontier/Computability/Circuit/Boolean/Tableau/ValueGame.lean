@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # The circuit-value game on the tableau
@@ -370,48 +371,20 @@ theorem length_encClaim_mono {x : List Bool} {T w w' : ℕ} {v v' : Bool} (h : w
 
 variable (tm)
 
-private theorem input_inSpace : ComputableInSpace Claim.input encClaim (encList encBool)
-    fun c : Claim => (encClaim c).length :=
-  of_inO encClaim_input_inO
-private theorem steps_inSpace : ComputableInSpace Claim.steps encClaim encNat
-    fun c : Claim => (encClaim c).length :=
-  of_inO encClaim_steps_inO
-private theorem wire_inSpace : ComputableInSpace Claim.wire encClaim encNat
-    fun c : Claim => (encClaim c).length :=
-  of_inO encClaim_wire_inO
-private theorem value_inSpace : ComputableInSpace Claim.value encClaim encBool
-    fun c : Claim => (encClaim c).length :=
-  of_inO encClaim_value_inO
-private theorem length_inSpace : ComputableInSpace (fun c : Claim => c.input.length) encClaim
-    encNat fun c : Claim => (encClaim c).length :=
-  budget_length input_inSpace
-
 /-- The gate of the wire of a claim is computed within linear space in the encoded claim. -/
 theorem gate_inSpace :
     ComputableInSpace (Claim.gate tm) encClaim encGate fun c : Claim => (encClaim c).length :=
-  gateCode_inSpace tm length_inSpace steps_inSpace
-    (budget_natSub wire_inSpace length_inSpace)
+  gateCode_inSpace tm (by space) (by space) (by space)
 
 /-- The claim after a move is computed within linear space in the encoded claim. -/
 theorem next_inSpace (b : Bool) :
     ComputableInSpace (fun c => Claim.next tm c b) encClaim encClaim
       fun c : Claim => (encClaim c).length := by
-  have hargs := snd' (gate_inSpace tm)
-  have hop := fst' (gate_inSpace tm)
-  have hsel : ComputableInSpace
-      (fun c : Claim => if b then (Claim.gate tm c).2.reverse.headD 0
-        else (Claim.gate tm c).2.headD 0) encClaim encNat
-    fun c : Claim => (encClaim c).length := by
-    cases b
-    · simpa using budget_headD 0 hargs
-    · simpa using budget_headD 0 (budget_comp_linear (listReverse encNat) hargs)
-  have hv : ComputableInSpace
-      (fun c : Claim => if (Claim.gate tm c).1 = .not then !c.value else c.value)
-      encClaim encBool
-    fun c : Claim => (encClaim c).length :=
-    budget_finite (fun p : Op × Bool => if p.1 = .not then !p.2 else p.2)
-      (budget_prod hop value_inSpace)
-  exact encClaim_mk_budget input_inSpace steps_inSpace hsel hv
+  have := gate_inSpace tm
+  have : ComputableInSpace (fun c : Claim => (Claim.gate tm c).2.reverse) encClaim
+      (encList encNat) fun c => (encClaim c).length :=
+    budget_comp_linear (listReverse encNat) (snd' (gate_inSpace tm))
+  cases b <;> dsimp only [Claim.next, Bool.false_eq_true, ↓reduceIte] <;> space
 
 /-- The outcome of a claim from finitely many data: whether the wire is an input, the input bit,
 the operation of the gate and the claimed value. -/
@@ -460,36 +433,28 @@ theorem position_eq_ite (c : Claim) : position tm encC c =
 theorem position_inSpace :
     ComputableInSpace (position tm encClaim) encClaim encBits
       fun c : Claim => (encClaim c).length := by
-  have hop := fst' (gate_inSpace tm)
-  have hbit : ComputableInSpace (fun c : Claim => (c.input.drop c.wire).headD false) encClaim
-      encBool fun c : Claim => (encClaim c).length :=
-    budget_headD false
-      (budget_comp_linear (listDrop encBool) (budget_prod input_inSpace wire_inSpace))
+  have : ComputableInSpace (fun c : Claim => (Claim.gate tm c).1) encClaim (encFinite Op)
+      fun c => (encClaim c).length := budget_finite id (fst' (gate_inSpace tm))
+  have := budget_comp_linear (listDrop encBool) (by space : ComputableInSpace
+    (fun c : Claim => (c.input, c.wire)) encClaim (encProd (encList encBool) encNat)
+    fun c => (encClaim c).length)
   have hq : ComputableInSpace
       (fun c : Claim => (decide (c.wire < c.input.length), (c.input.drop c.wire).headD false,
         (Claim.gate tm c).1, c.value)) encClaim
       (encProd encBool (encProd encBool (encProd (encFinite Op) encBool)))
-      fun c : Claim => (encClaim c).length :=
-    budget_prod (budget_natLt wire_inSpace length_inSpace)
-      (budget_prod hbit (budget_prod (budget_finite id hop) value_inSpace))
-  have hsome := budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq
-  have hres : ComputableInSpace
-      (fun c : Claim => if (Claim.outcome tm c).getD false then [true] else [])
-      encClaim encBits fun c : Claim => (encClaim c).length :=
-    (budget_finite (encC := encBits) (fun q => if (outcomeOf q).getD false then [true] else [])
-      hq).of_enc_eq fun c => by simp only [outcome_eq_outcomeOf]
+      fun c : Claim => (encClaim c).length := by
+    space
   have hplayer := budget_finite (encC := encList encBool)
-    (fun q : Op × Bool => [playerOf q, false]) (budget_prod hop value_inSpace)
+    (fun q : Op × Bool => [playerOf q, false]) hq.snd'.snd'
   have hid : ComputableInSpace (fun c : Claim => encClaim c) encClaim encBits
       fun c : Claim => (encClaim c).length :=
     (of_inO ComputableInDegree.id'.inO_one).of_enc_eq fun _ => rfl
   have hcons := ((budget_comp_linear listToBits hplayer).append hid
     (g := fun c => Claim.player tm c :: false :: encClaim c) (encD := encBits)
     fun c => by simp [player_eq_playerOf]).weaken (.add (.refl _) (.refl _))
-  have hsome' : ComputableInSpace (fun c : Claim => (Claim.outcome tm c).isSome) encClaim encBool
-      fun c : Claim => (encClaim c).length :=
-    hsome.of_enc_eq fun c => by simp only [outcome_eq_outcomeOf]
-  exact (budget_ite hsome' hres hcons).of_enc_eq fun c => by rw [position_eq_ite]
+  exact (budget_ite (budget_finite (encC := encBool) (fun q => (outcomeOf q).isSome) hq)
+    (budget_finite (encC := encBits) (fun q => if (outcomeOf q).getD false then [true] else []) hq)
+    hcons).of_enc_eq fun c => by simp only [position_eq_ite, outcome_eq_outcomeOf]
 
 /-! ### Typed positions -/
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Flat
 public import CslibFrontier.Computability.WordRAM.Trace.SortedMemory
 public import Mathlib.Data.List.OfFn
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Fixed-layer bitonic routing for public memory probes
@@ -38,19 +39,14 @@ open BitonicSort
 /-- The packed key fits in the sum of the address width and the row-index width. -/
 theorem timeKey_lt {d w : ℕ} (rows : Fin (2 ^ d) → Probe) (i : Fin (2 ^ d))
     (hi : (rows i).address < 2 ^ w) : timeKey rows i < 2 ^ (w + d) := by
-  rw [pow_add]
-  calc
-    _ < (rows i).address * 2 ^ d + 2 ^ d := Nat.add_lt_add_left i.isLt _
-    _ = ((rows i).address + 1) * 2 ^ d := (Nat.succ_mul ..).symm
-    _ ≤ _ := Nat.mul_le_mul_right _ hi
+  rw [timeKey, pow_add]
+  stride_omega [i.isLt]
 
 /-- The low `d` bits of a packed key recover the original time row. -/
 theorem timeKey_injective {d : ℕ} (rows : Fin (2 ^ d) → Probe) :
-    Function.Injective (timeKey rows) := by
-  intro i j h
-  apply Fin.ext
-  have hm := congrArg (· % 2 ^ d) h
-  simpa [timeKey, Nat.add_mod, Nat.mod_eq_of_lt i.isLt, Nat.mod_eq_of_lt j.isLt] using hm
+    Function.Injective (timeKey rows) := fun i j h => by
+  unfold timeKey at h
+  exact Fin.ext (by stride_omega [i.isLt, j.isLt])
 
 /-- The fixed `d × d` flat comparator layers route the chronological probe indices. -/
 @[expose] def bitonicOrder (d : ℕ) (rows : Fin (2 ^ d) → Probe) : Fin (2 ^ d) → Fin (2 ^ d) :=
@@ -86,16 +82,15 @@ theorem ValidLayers.last {d : ℕ} {rows : Fin (2 ^ d) → Probe}
   rw [he]
   apply flatBitonicSort_of_layers (timeKey rows) d d true (layerStates d rows)
   intro s hs sub hsub
-  have hd : 0 < d := Nat.zero_lt_of_lt hs
-  simp [layerStates, Nat.add_comm (s * d) sub, Nat.add_mul_div_right _ _ hd,
-    Nat.div_eq_of_lt hsub, Nat.mod_eq_of_lt hsub]
+  simp [layerStates, show (s * d + sub) / d = s by stride_omega,
+    show (s * d + sub) % d = sub by stride_omega]
 
 /-- The addressed rows form contiguous blocks in the network output. -/
 theorem monotone_bitonic_address (d : ℕ) (rows : Fin (2 ^ d) → Probe) :
     Monotone (fun i => (rows (bitonicOrder d rows i)).address) := by
   have hd (i : Fin (2 ^ d)) : timeKey rows i / 2 ^ d = (rows i).address := by
-    rw [timeKey, Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.two_pow_pos _),
-      Nat.div_eq_of_lt i.isLt, Nat.zero_add]
+    unfold timeKey
+    stride_omega [i.isLt]
   intro i j hij
   change (rows (bitonicOrder d rows i)).address ≤ (rows (bitonicOrder d rows j)).address
   rw [← hd (bitonicOrder d rows i), ← hd (bitonicOrder d rows j)]

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -91,9 +92,7 @@ theorem length_encAuthSlot (t : AuthSlot) :
 theorem length_encAuthState (s : AuthState) :
     (encAuthState s).length =
       2 * s.secParam + 2 * (encSilentOption encBits s.slot.msg).length + 3 := by
-  simp only [encAuthState_apply, encAuthStateFields, length_encProd, encUnary_apply,
-    List.length_replicate, length_encAuthSlot]
-  omega
+  enc_len [encAuthState_apply, encAuthStateFields, length_encAuthSlot]
 
 /-- Encoded-state growth bound for `AuthState.input`. -/
 theorem length_encAuthState_input_le (dom : ℕ → List Bool → Bool) (i : Fin 2)
@@ -105,8 +104,7 @@ theorem length_encAuthState_input_le (dom : ℕ → List Bool → Bool) (i : Fin
   | send w =>
     simp only [AuthState.input, AuthSlot.submit]
     split_ifs
-    · simp only [length_encAuthState, encSilentOption_some, List.length_cons, encBits_apply]
-      omega
+    · enc_len [length_encAuthState]
     · exact Nat.le_add_right _ _
     · omega
 
@@ -246,7 +244,7 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
           change w.length + 2 ≤ (encProd (encFinEnum (Fin 2)) authIn.query
             (authPartyPort.queryDecoder.decode req)).length
           have hw : (authIn.query (.send w)).length = w.length + 1 := rfl
-          simp only [length_encProd, hq, hw]; omega
+          enc_len [hq, hw]
         dsimp only; omega
     preserve_onBackdoor := fun req (s : AuthState) result hres => by
       simp only [fauth, StateT.run, ProbComp.eval_pure] at hres

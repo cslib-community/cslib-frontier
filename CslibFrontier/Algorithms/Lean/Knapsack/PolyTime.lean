@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Op
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -111,9 +112,7 @@ theorem computableInPolyTime_profitTable (hw : ComputableInPolyTime w encI encNa
     (list := id) (init := fun _ => [some []]) (step := profitStep w p) id' (const _)
     (computableInPolyTime_profitStep hw hp)
     (B := fun l => ((encList encI l).length + 1) * (2 * ((encList encI l).length + 1) + 1))
-    ((PolyBounded.self.add (.const 1)).mul
-      (((PolyBounded.const 2).mul (PolyBounded.self.add (.const 1))).add (.const 1)))
-    fun l i _ => by
+    (by growth_poly) fun l i _ => by
       have hT := tableSpec_nil (w := w) (p := p) |>.foldl (l.take i)
       rw [List.nil_append] at hT
       have := length_encList_sublist encI (List.take_sublist i l)

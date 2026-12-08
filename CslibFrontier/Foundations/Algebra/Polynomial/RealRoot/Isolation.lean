@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
 public import Mathlib.FieldTheory.Perfect
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Certified Real-Root Isolation via Sturm Bisection
@@ -241,7 +242,7 @@ private theorem dyadic_half_width_le {cs : List ℚ} {u v : ℚ} {depth : ℕ}
         2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ (depth + 1) := by
   have hbound : (v - u : ℝ) / 2 ≤ 2 * (cauchyBoundNat cs : ℝ) / (2 : ℝ) ^ (depth + 1) := by
     rw [pow_succ, ← div_div]; linarith
-  exact ⟨by push_cast; linarith, by push_cast; linarith⟩
+  exact ⟨by cast_linarith, by cast_linarith⟩
 
 private theorem singleton_isolating_of_Ioc {pR : ℝ[X]} {u v m : ℚ} (hum : u < m) (hmv : m ≤ v)
     (hm_root : pR.IsRoot (m : ℝ))
@@ -471,7 +472,7 @@ private theorem isolateRoots_spec_aux {cs : List ℚ} (hsep : (ofCoeffList cs).S
         ∃ I ∈ isolateRoots cs, (I.lower : ℝ) ≤ r ∧ r ≤ (I.upper : ℝ) := by
   let b : ℚ := (cauchyBoundNat cs : ℚ)
   have hspec := isolateIoc_spec hsep (mignotteBisectionDepth cs) 0 (-b) b _ _
-    (Nat.zero_add _) (by have : (0 : ℚ) ≤ b := Nat.cast_nonneg _; linarith) rfl rfl
+    (Nat.zero_add _) (neg_le_self (Nat.cast_nonneg _)) rfl rfl
     (by simp [b, two_mul])
   have heq : isolateRoots cs =
       isolateIoc (CoeffList.trim cs) (sturmSeqList cs) (mignotteBisectionDepth cs)
@@ -531,7 +532,7 @@ theorem isolateRoots_length_eq_card_roots {cs : List ℚ} (hsep : (ofCoeffList c
       ((ofCoeffList cs).map (algebraMap ℚ ℝ)).roots.toFinset.card := by
   let b : ℚ := (cauchyBoundNat cs : ℚ)
   rw [(isolateRoots_spec_aux hsep).2.2.1,
-    card_roots_Ioc_eq hsep (by have : (0 : ℚ) ≤ b := Nat.cast_nonneg _; linarith)]
+    card_roots_Ioc_eq hsep (neg_le_self (Nat.cast_nonneg _))]
   congr 1; ext r
   simp only [Finset.mem_filter, Multiset.mem_toFinset, mem_roots', and_iff_left_iff_imp]
   exact fun hr => isRoot_mem_cauchyIoc hsep hr.2
@@ -577,8 +578,7 @@ theorem sturmVariationsList_cauchy_sub_le {cs : List ℚ} (hsep : (ofCoeffList c
     sturmVariationsList (sturmSeqList cs) (-(cauchyBoundNat cs : ℚ)) -
       sturmVariationsList (sturmSeqList cs) (cauchyBoundNat cs : ℚ) ≤
       (ofCoeffList cs).natDegree := by
-  have hb0 : (0 : ℚ) ≤ cauchyBoundNat cs := Nat.cast_nonneg _
-  rw [card_roots_Ioc_eq hsep (by linarith)]
+  rw [card_roots_Ioc_eq hsep (neg_le_self (Nat.cast_nonneg _))]
   exact ((Finset.card_filter_le _ _).trans (Multiset.toFinset_card_le _)).trans
     ((Polynomial.card_roots' _).trans_eq
       (Polynomial.natDegree_map_eq_of_injective (algebraMap ℚ ℝ).injective _))

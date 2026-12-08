@@ -34,6 +34,7 @@ public import Mathlib.Order.Interval.Finset.Fin
 public import Mathlib.Order.Interval.Finset.Nat
 
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Polynomial.Eval.Defs
 import Mathlib.Algebra.Polynomial.Monic
@@ -185,22 +186,6 @@ open scoped BigOperators
 
 /-! ### 2. Alon–Nathanson–Ruzsa (1996) theorem & exact Vandermonde–multinomial identities -/
 
-private theorem totalDegree_linear_form_le {K : Type*} [CommRing K] {k : ℕ} (α : Fin k → K) :
-    (∑ i : Fin k, MvPolynomial.C (α i) * MvPolynomial.X i).totalDegree ≤ 1 := by
-  have hgen : ∀ s : Finset (Fin k),
-      (∑ i ∈ s, MvPolynomial.C (α i) * MvPolynomial.X i).totalDegree ≤ 1 := by
-    intro s
-    induction s using Finset.cons_induction with
-    | empty => simp
-    | @cons a s ha ih =>
-      rw [Finset.sum_cons]
-      refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ih)
-      refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-      rw [MvPolynomial.totalDegree_C, zero_add]
-      rw [MvPolynomial.X]
-      exact (MvPolynomial.totalDegree_monomial_le (Finsupp.single a 1) (1 : K)).trans (by simp)
-  exact hgen Finset.univ
-
 private theorem prod_add_C_eq_prod_add_rem {K : Type*} [CommRing K] {ι σ : Type*}
     (s : Finset ι) (f : ι → MvPolynomial σ K) (hf : ∀ x ∈ s, (f x).totalDegree ≤ 1)
     (c : ι → K) :
@@ -214,39 +199,19 @@ private theorem prod_add_C_eq_prod_add_rem {K : Type*} [CommRing K] {ι σ : Typ
     obtain ⟨R, hprod, hR⟩ := ih fun x hx => hf x (Finset.mem_insert_of_mem hx)
     have hfa : (f a).totalDegree ≤ 1 := hf a (Finset.mem_insert_self a s)
     have hprod_deg : (∏ x ∈ s, f x).totalDegree ≤ s.card := by
-      have hgen : ∀ t : Finset ι, (∀ x ∈ t, (f x).totalDegree ≤ 1) →
-          (∏ x ∈ t, f x).totalDegree ≤ t.card := by
-        intro t
-        induction t using Finset.induction_on with
-        | empty => intro _; simp
-        | @insert b t hb iht =>
-          intro hft
-          rw [Finset.prod_insert hb, Finset.card_insert_of_notMem hb]
-          refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-          have hb1 := hft b (Finset.mem_insert_self b t)
-          have ht1 := iht fun x hx => hft x (Finset.mem_insert_of_mem hx)
-          omega
-      exact hgen s fun x hx => hf x (Finset.mem_insert_of_mem hx)
+      total_degree
+      exact (Finset.sum_le_card_nsmul s _ 1 fun x hx =>
+        hf x (Finset.mem_insert_of_mem hx)).trans_eq (by simp)
     refine ⟨f a * R + MvPolynomial.C (c a) * (∏ x ∈ s, f x) + MvPolynomial.C (c a) * R, ?_, ?_⟩
     · rw [Finset.prod_insert ha, Finset.prod_insert ha, hprod]
       ring
     · right
       rw [Finset.card_insert_of_notMem ha]
-      have ht1 : (f a * R).totalDegree < s.card + 1 := by
-        rcases hR with rfl | hdeg
-        · simp
-        · exact (MvPolynomial.totalDegree_mul _ _).trans_lt (by omega)
-      have ht2 : (MvPolynomial.C (c a) * ∏ x ∈ s, f x).totalDegree < s.card + 1 := by
-        refine ((MvPolynomial.totalDegree_mul _ _).trans ?_).trans_lt (Nat.lt_succ_self _)
-        rw [MvPolynomial.totalDegree_C, zero_add]
-        exact hprod_deg
-      have ht3 : (MvPolynomial.C (c a) * R).totalDegree < s.card + 1 := by
-        rcases hR with rfl | hdeg
-        · simp
-        · exact ((MvPolynomial.totalDegree_mul _ _).trans (by
-            rw [MvPolynomial.totalDegree_C, zero_add])).trans_lt (Nat.lt_succ_of_lt hdeg)
-      exact (MvPolynomial.totalDegree_add _ _).trans_lt
-        (max_lt ((MvPolynomial.totalDegree_add _ _).trans_lt (max_lt ht1 ht2)) ht3)
+      refine Nat.lt_succ_of_le ?_
+      rcases hR with rfl | hdeg
+      · simp only [mul_zero, add_zero]
+        total_degree
+      · total_degree
 
 private theorem coeff_eq_zero_of_totalDegree_lt_sum {K : Type*} [CommSemiring K] {k : ℕ}
     {P : MvPolynomial (Fin k) K} {d : Fin k → ℕ}
@@ -273,7 +238,9 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
   let E : Finset K := weightedPolyRestrictedSumset α A Q
   have hE_le : E.card ≤ N := by dsimp only [E]; omega
   let L : MvPolynomial (Fin k) K := ∑ i : Fin k, MvPolynomial.C (α i) * MvPolynomial.X i
-  have hL : L.totalDegree ≤ 1 := totalDegree_linear_form_le α
+  have hL : L.totalDegree ≤ 1 := by
+    dsimp only [L]
+    total_degree
   obtain ⟨R, hprod_add, hR⟩ := prod_add_C_eq_prod_add_rem E (fun _ => L) (fun _ _ => hL) (- ·)
   have hprod : (∏ e ∈ E, (L - MvPolynomial.C e)) = L ^ E.card + R := by
     have hcongr : (∏ e ∈ E, (L - MvPolynomial.C e)) = ∏ e ∈ E, (L + MvPolynomial.C (-e)) :=
@@ -293,14 +260,9 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     rcases hR with rfl | hRdeg
     · exact Or.inl rfl
     · right
-      have h1 : (L ^ (N - E.card)).totalDegree ≤ N - E.card :=
-        (MvPolynomial.totalDegree_pow L (N - E.card)).trans
-          ((Nat.mul_le_mul_left _ hL).trans_eq (mul_one _))
+      have := Nat.mul_le_mul_left (N - E.card) hL
       have h2 : (R * L ^ (N - E.card) * Q).totalDegree ≤
-          R.totalDegree + (N - E.card) + Q.totalDegree :=
-        (MvPolynomial.totalDegree_mul _ _).trans
-          (Nat.add_le_add_right ((MvPolynomial.totalDegree_mul _ _).trans
-            (Nat.add_le_add_left h1 _)) _)
+          R.totalDegree + (N - E.card) + Q.totalDegree := by total_degree
       omega
   have hrem_coeff : (R * L ^ (N - E.card) * Q).coeff t = 0 := by
     rcases hrem_deg with rfl | hlt
@@ -315,14 +277,11 @@ theorem card_weightedPolyRestrictedSumset_ge {K : Type*} [Field K] [DecidableEq 
     rfl
   have hP_deg_le : P.totalDegree ≤ t.degree := by
     rw [hP_split, ht_deg]
-    refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
-    · have hLN : (L ^ N).totalDegree ≤ N :=
-        (MvPolynomial.totalDegree_pow L N).trans ((Nat.mul_le_mul_left _ hL).trans_eq (mul_one _))
-      exact ((MvPolynomial.totalDegree_mul _ _).trans (Nat.add_le_add_right hLN _)).trans
-        hdeg.le
-    · rcases hrem_deg with rfl | hlt
-      · simp
-      · exact hlt.le
+    have := Nat.mul_le_mul_left N hL
+    rcases hrem_deg with rfl | hlt
+    · simp only [zero_mul, add_zero]
+      total_degree
+    · total_degree
   have hP_deg_ge : t.degree ≤ P.totalDegree :=
     MvPolynomial.le_totalDegree (MvPolynomial.mem_support_iff.mpr hP_coeff)
   have hP_deg : P.totalDegree = t.degree := le_antisymm hP_deg_le hP_deg_ge
@@ -742,32 +701,11 @@ theorem factorial_mul_coeff_weighted_sum_pow_mul_vandermonde {R : Type*} [CommRi
 
 /-! ### 3. Dias da Silva–Hamidoune (1994), Erdős–Heilbronn (1964), & weighted `k`-fold laws -/
 
-private theorem totalDegree_finset_sum_le {R ι σ : Type*} [CommSemiring R]
-    (s : Finset ι) (f : ι → MvPolynomial σ R) (b : ℕ) (hb : ∀ i ∈ s, (f i).totalDegree ≤ b) :
-    (∑ i ∈ s, f i).totalDegree ≤ b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    rw [Finset.sum_insert ha]
-    exact (MvPolynomial.totalDegree_add _ _).trans
-      (max_le (hb a (Finset.mem_insert_self a s))
-        (ih fun i hi => hb i (Finset.mem_insert_of_mem hi)))
-
-private theorem totalDegree_prod_X_pow_le {R : Type*} [CommSemiring R] {k : ℕ} (s : Fin k → ℕ) :
-    (∏ i : Fin k, (MvPolynomial.X i : MvPolynomial (Fin k) R) ^ s i).totalDegree ≤
-      ∑ i : Fin k, s i := by
-  rw [MvPolynomial.prod_X_pow]
-  refine (MvPolynomial.totalDegree_monomial_le _ (1 : R)).trans ?_
-  rw [Finsupp.sum_fintype _ _ (fun _ => rfl)]
-  simp
-
 private theorem totalDegree_vandermondeMvPoly_le (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).totalDegree ≤ k.choose 2 := by
   rw [vandermondeMvPoly_eq_sum_perm]
-  refine totalDegree_finset_sum_le Finset.univ _ _ fun σ _ => ?_
-  refine (MvPolynomial.totalDegree_smul_le _ _).trans ?_
-  exact (totalDegree_prod_X_pow_le (fun i => (σ i).val)).trans_eq (sum_perm_val_eq_choose_two σ)
+  total_degree
+  exact (sum_perm_val_eq_choose_two _).le
 
 private theorem coeff_id_vandermondeMvPoly (R : Type*) [CommRing R] (k : ℕ) :
     (vandermondeMvPoly R k).coeff (Finsupp.equivFunOnFinite.symm fun i : Fin k => i.val) = 1 := by
@@ -1768,10 +1706,7 @@ theorem alon_list_snevily {K : Type*} [Field K] {k : ℕ} (hk : (k.factorial : K
       ring
     have hlin : ∀ p ∈ S,
         ((MvPolynomial.X p.snd : MvPolynomial (Fin k) K) -
-          MvPolynomial.X p.fst).totalDegree ≤ 1 := fun _ _ =>
-      (MvPolynomial.totalDegree_sub _ _).trans (max_le
-        ((MvPolynomial.totalDegree_monomial_le _ (1 : K)).trans (by simp))
-        ((MvPolynomial.totalDegree_monomial_le _ (1 : K)).trans (by simp)))
+          MvPolynomial.X p.fst).totalDegree ≤ 1 := fun _ _ => by total_degree
     obtain ⟨R, hR_eq, hR_deg⟩ := prod_add_C_eq_prod_add_rem S
       (fun p => MvPolynomial.X p.snd - MvPolynomial.X p.fst) hlin (fun p => a p.snd - a p.fst)
     have hP₁_S : P₁ = ∏ p ∈ S, (MvPolynomial.X p.snd - MvPolynomial.X p.fst) :=

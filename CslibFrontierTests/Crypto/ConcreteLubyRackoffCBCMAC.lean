@@ -224,17 +224,18 @@ private theorem cbcMac_prefixFree_128bit_lt_one
       (fun B n => ProbComp.eval (prfIdealGame id id B n))
       PRFWithin (fun _ _ => (1 : ℝ≥0) / 2 ^ 80))
     (adversary : OracleDistinguisher) (hq : (adversary 128 []).IsQueryBounded (2 ^ 30))
-    (hpf : IsPrefixFreeOn (cbcBlockValid (fun _ => 4) 128) 128 (adversary 128 []))
+    (hpf : IsPrefixFreeOn (nonemptyBlockWordValid id (fun _ => 4) 128) 128 (adversary 128 []))
     (hwithin : PRFWithin 128 (2 ^ 30 * 4) (cbcMacToPrfDistinguisher (fun _ => 4) adversary)) :
     Game.advantage
         (ProbComp.eval
-          (prfRealGameOn (cbcBlockValid (fun _ => 4)) (cbcMacFamily family) adversary 128))
-        (ProbComp.eval (prfIdealGameOn (cbcBlockValid (fun _ => 4)) id adversary 128)) ≤
+          (prfRealGameOn (nonemptyBlockWordValid id (fun _ => 4)) (cbcMacFamily family)
+            adversary 128))
+        (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun _ => 4)) id adversary 128)) ≤
       (1 : ℝ≥0) / 2 ^ 60 := by
   have h := cbcMac_prefixFree_indistinguishableWithin_of_reduction_within hlen (fun _ => 4)
     (TargetWithin := fun n r A =>
       n = 128 ∧ r = 2 ^ 30 ∧ (A 128 []).IsQueryBounded r ∧
-        IsPrefixFreeOn (cbcBlockValid (fun _ => 4) 128) 128 (A 128 []) ∧
+        IsPrefixFreeOn (nonemptyBlockWordValid id (fun _ => 4) 128) 128 (A 128 []) ∧
         PRFWithin 128 (2 ^ 30 * 4) (cbcMacToPrfDistinguisher (fun _ => 4) A))
     hprf (fun _ r => r * 4) (fun _ r => r) (by rintro n r A ⟨rfl, rfl, hA, _, _⟩; exact hA)
     (by rintro n r A ⟨rfl, rfl, _, hpfA, _⟩; exact hpfA)
@@ -295,9 +296,10 @@ private theorem lengthPrependedCbcMac_128bit_lt_one
       (lengthPrependedToPrfDistinguisher (fun _ => 8) adversary)) :
     Game.advantage
         (ProbComp.eval
-          (prfRealGameOn (lpBlockValid (fun _ => 8)) (lengthPrependedCbcMacFamily family)
+          (prfRealGameOn (boundedBlockWordValid id (fun _ => 8))
+            (lengthPrependedCbcMacFamily family)
             adversary 128))
-        (ProbComp.eval (prfIdealGameOn (lpBlockValid (fun _ => 8)) id adversary 128)) ≤
+        (ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id (fun _ => 8)) id adversary 128)) ≤
       (1 : ℝ≥0) / 2 ^ 60 := by
   have h := lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within hlen (fun _ => 8)
     (TargetWithin := fun n r A =>
@@ -609,9 +611,10 @@ private theorem lengthPrependedCbcMac_threshold_zeroQuery
     (adversary : OracleDistinguisher) (hq : (adversary 4 []).IsQueryBounded 0) :
     Game.advantage
         (ProbComp.eval
-          (prfRealGameOn (lpBlockValid (fun _ => 16)) (lengthPrependedCbcMacFamily family)
+          (prfRealGameOn (boundedBlockWordValid id (fun _ => 16))
+            (lengthPrependedCbcMacFamily family)
             adversary 4))
-        (ProbComp.eval (prfIdealGameOn (lpBlockValid (fun _ => 16)) id adversary 4)) ≤
+        (ProbComp.eval (prfIdealGameOn (boundedBlockWordValid id (fun _ => 16)) id adversary 4)) ≤
       (1 : ℝ≥0) / 4 := by
   have h := lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within hlen (fun _ => 16)
     (TargetWithin := fun n q A => n = 4 ∧ q = 0 ∧ (A 4 []).IsQueryBounded 0)
@@ -630,7 +633,7 @@ private theorem extensionForger_wins_xorCbcMac_128bit :
     (cbcExtensionForger 128 []).IsQueryBounded 1 ∧
       Game.succProbability
           (ProbComp.eval
-            (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xorFamily)
+            (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xorFamily)
               cbcExtensionForger 128)) = 1 :=
   ⟨isQueryBounded_cbcExtensionForger 128, by
     rw [eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger length_xorFamily (by decide)]
@@ -640,7 +643,8 @@ private theorem xorCbcMac_not_succWithin_half :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xorFamily) adversary n))
+          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xorFamily)
+            adversary n))
       Game.WithinQueries (fun _ _ => (1 : ℝ≥0) / 2) :=
   not_succWithin_cbcMacFamily_queries length_xorFamily ⟨128, by decide, 2, by decide, by norm_num⟩
 
@@ -648,7 +652,8 @@ private theorem xorCbcMac_not_succWithin_arbitrary :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
-          (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily xorFamily) adversary n))
+          (macSufCmaGameOn (boundedBlockWordValid id (fun _ => 2)) (cbcMacFamily xorFamily)
+            adversary n))
       (fun _ (_ : Unit) _ => True) (fun _ _ => (1 : ℝ≥0) / 2) :=
   not_succWithin_cbcMacFamily_of_within length_xorFamily ⟨1, le_rfl, (), trivial, by norm_num⟩
 

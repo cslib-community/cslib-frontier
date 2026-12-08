@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNativ
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.TreeEval.Ary.IterativeCorrect
+import CslibFrontier.Tactic.Space
 
 /-!
 # Same-input subroutines for the uniform raw evaluator
@@ -179,33 +180,21 @@ theorem runFrom_requested (initial : Context γ) (N : QueryMachine τ)
   QueryMachine.withCalls_runFrom_call _ _ _ _ _ _ _ _
     (halted_of_need_some q req hneed) (by simp [request, hneed]) hpre hhalt
 
-private theorem some_budget {α β : Type} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} {S : α → ℕ} (hf : ComputableInSpace f encIn encB S) :
-    ComputableInSpace (fun a => some (f a)) encIn (encSilentOption encB) S :=
-  budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encB) (enc := encSilentOption encB)).inO_one) hf
-
 private theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : RequestArgs γ → τ)
     (hstart : ComputableInSpace start (encRequestArgs encG) encT
       (fun q => (encRequestArgs encG q).length)) :
     ComputableInSpace (request start) (encContext encG) (encSilentOption encT)
       (fun q => (encContext encG q).length) := by
-  have hctx := fst (encContext encG) encNeed
-  have hmeta := fst' hctx
-  have hpar := fst' (snd' hctx)
-  have hreq := snd (encContext encG) encNeed
-  have harg := budget_prod hmeta (budget_prod hpar hreq)
-  have hsome := some_budget (budget_comp_linear hstart harg)
-  have hnone : ComputableInSpace (fun _ : Context γ => (none : Option τ))
-      (encContext encG) (encSilentOption encT) (fun q => (encContext encG q).length) :=
-    budget_const none
-  have hid : ComputableInSpace (fun q : Context γ => q) (encContext encG) (encContext encG)
-      (fun q => (encContext encG q).length) := of_inO ComputableInDegree.id'.inO_one
-  have hneed := budget_comp_linear need_inSpace (snd encG encFullState)
-  refine (budget_comp_linear (optionElimSnd hnone hsome) (budget_prod hid hneed)).of_enc_eq ?_
-  intro q
-  cases hn : q.need <;> simp [request, hn]
+  have hsome : ComputableInSpace (fun p : Context γ × Need => some (start (p.1.1, p.1.2.1, p.2)))
+      (encProd (encContext encG) encNeed) (encSilentOption encT)
+      (fun p => (encProd (encContext encG) encNeed p).length) := by space
+  have := budget_comp_linear need_inSpace (snd encG encFullState)
+  refine (budget_comp_linear (optionElimSnd (budget_const none) hsome)
+    (by space : ComputableInSpace (fun q : Context γ => (q, q.need))
+      (encContext encG) (encProd (encContext encG) (encSilentOption encNeed))
+      fun q => (encContext encG q).length)).of_enc_eq fun q => by
+    cases hn : q.need <;> simp [request, hn]
 
 private theorem advance_inSpace (encG : γ ↪ List Bool) :
     ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
@@ -224,17 +213,15 @@ private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Boo
     ComputableInSpace (fun a : Context γ × τ => resume answer a.1 a.2)
       (encProd (encContext encG) encT) (encContext encG)
       (fun a => (encProd (encContext encG) encT a).length) := by
-  have hq := fst (encContext encG) encT
-  have ht := snd (encContext encG) encT
-  exact budget_comp_linear (advance_inSpace encG)
-    (budget_prod hq (budget_comp_linear hanswer ht))
+  have := advance_inSpace encG
+  space [resume]
 
 private theorem caller_next_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
     ComputableInSpace (caller initial).next (encProd (encContext encG) (encSilentOption encBool))
-      (encContext encG) (fun a => (encProd (encContext encG) (encSilentOption encBool) a).length) :=
-  (budget_comp_linear (advance_inSpace encG)
-    (budget_prod (fst (encContext encG) (encSilentOption encBool))
-      (budget_const (encB := encReply) (0, [])))).of_enc_eq fun _ => rfl
+      (encContext encG)
+      (fun a => (encProd (encContext encG) (encSilentOption encBool) a).length) := by
+  have := advance_inSpace encG
+  space [caller]
 
 private theorem caller_halted_inSpace (encG : γ ↪ List Bool) (initial : Context γ) :
     ComputableInSpace (caller initial).halted (encContext encG) encBool

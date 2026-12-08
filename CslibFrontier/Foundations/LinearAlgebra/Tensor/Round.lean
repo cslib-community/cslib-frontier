@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Amplify
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Primal
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Analysis.SpecificLimits.Normed
 
@@ -448,8 +449,7 @@ private theorem exists_lt_pow_of_lt {a b : ℝ} (ha : 0 ≤ a) (hab : a < b) (C 
 private noncomputable def rho (c : ℕ) : ℝ := 1 + 3 / ((c : ℝ) - 1)
 
 private theorem one_lt_sub_one {c : ℕ} (hc : 2 ≤ c) : (0 : ℝ) < (c : ℝ) - 1 := by
-  have : (2 : ℝ) ≤ c := by exact_mod_cast hc
-  linarith
+  cast_linarith
 
 private theorem rho_nonneg {c : ℕ} (hc : 2 ≤ c) : 0 ≤ rho c :=
   add_nonneg zero_le_one (div_nonneg (by norm_num) (one_lt_sub_one hc).le)
@@ -494,8 +494,7 @@ private theorem roundLength_le {c : ℕ} (hc : 2 ≤ c) (j : ℕ) :
   induction j with
   | zero =>
     rw [roundLength, pow_zero, mul_one]
-    push_cast
-    linarith
+    cast_linarith
   | succ j ih =>
     rw [roundLength]
     refine (nextLength_le hc (hL j)).trans ?_
@@ -513,12 +512,10 @@ private theorem exists_c {τ : ℝ} (hτ : 9 / 4 < τ) :
   set c : ℕ := ⌈(8 * τ + 36) / (8 * τ - 18)⌉₊ + 2 with hc
   have hcR : (8 * τ + 36) / (8 * τ - 18) < c := by
     rw [hc]
-    push_cast
-    linarith [Nat.le_ceil ((8 * τ + 36) / (8 * τ - 18))]
+    cast_linarith [Nat.le_ceil ((8 * τ + 36) / (8 * τ - 18))]
   have hc2 : (2 : ℝ) ≤ c := by
     rw [hc]
-    push_cast
-    linarith [Nat.cast_nonneg (α := ℝ) ⌈(8 * τ + 36) / (8 * τ - 18)⌉₊]
+    cast_linarith
   have hc1 : (0 : ℝ) < (c : ℝ) - 1 := by linarith
   have hc0 : (0 : ℝ) < c := by linarith
   have hc0' : (c : ℝ) ≠ 0 := hc0.ne'
@@ -644,13 +641,12 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
   set σ := Real.log (1 + 2 / (c : ℝ)) with hσ
   have hσ' : σ = Real.log ((c : ℝ) + 2) - Real.log c := by
     rw [hσ, one_add_div hc0', Real.log_div (by linarith) hc0']
-  have hy1R : (1 : ℝ) ≤ y := by exact_mod_cast hy1
-  have hy0 : (0 : ℝ) < y := by linarith
+  have hy0 : (0 : ℝ) < y := by cast_linarith
   have hρpos : 0 < rho c := lt_of_lt_of_le one_pos (one_le_rho hc)
   have hlogy : d * σ - Real.log (2 * (d + 1)) < Real.log y := by
     have hlt : ((c : ℝ) + 2) ^ d < 2 * ((d : ℝ) + 1) * y * (c : ℝ) ^ d := by
       have h1 : (w₀ : ℝ) < (y + 1) * (c : ℝ) ^ d := by exact_mod_cast hy2
-      have h2 : (y : ℝ) + 1 ≤ 2 * y := by linarith
+      have h2 : (y : ℝ) + 1 ≤ 2 * y := by cast_linarith
       have h3 : (0 : ℝ) < (c : ℝ) ^ d := by positivity
       have h4 : (0 : ℝ) ≤ (d : ℝ) + 1 := by positivity
       nlinarith [mul_le_mul_of_nonneg_right h2 h3.le,
@@ -667,8 +663,7 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
       Real.log_rpow (by rw [hΛR]; positivity), hΛR, Real.log_pow,
       Real.log_mul (by norm_num) (pow_pos hρpos _).ne', Real.log_pow]
     have := mul_lt_mul_of_pos_left hlogy (by positivity : (0 : ℝ) < 4 * τ)
-    push_cast
-    nlinarith [hd2, this]
+    cast_nlinarith [hd2, this]
   have hΛ2 : 2 ≤ Λ := by
     by_contra! hcon
     have h1 : (Λ : ℝ) ≤ 1 := by exact_mod_cast Nat.lt_succ_iff.1 hcon
@@ -685,11 +680,7 @@ theorem exists_rank_mm_lt_rpow {τ : ℝ} (hτ : 9 / 4 < τ) :
   have hL : ∀ j, 1 ≤ roundLength c j := one_le_roundLength c
   have hr'V : (r' : ℝ) < (V : ℝ) ^ τ := by
     have hLk : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * ((c : ℝ) + 2) / 3 * rho c ^ k := by
-      have h1 : ((2 * roundLength c k - 1 : ℕ) : ℝ) ≤ 2 * (roundLength c k : ℝ) := by
-        exact_mod_cast Nat.sub_le _ _
-      have h2 := roundLength_le hc k
-      have h3 : (0 : ℝ) ≤ ((c : ℝ) - 1) / 3 := div_nonneg (one_lt_sub_one hc).le (by norm_num)
-      nlinarith
+      cast_linarith [Nat.sub_le (2 * roundLength c k) 1, roundLength_le hc k]
     have hVR : (V : ℝ) ^ τ = (w : ℝ) ^ (2 * τ) * ((Λ : ℝ) ^ τ) ^ k := by
       rw [hV]
       push_cast

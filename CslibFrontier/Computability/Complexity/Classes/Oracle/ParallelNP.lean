@@ -27,6 +27,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import Cslib.Foundations.Data.Polynomial.Monotone
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Logics.Propositional.CNF.Eval
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Linarith
@@ -428,14 +429,12 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
     obtain ⟨hsb, hslen, hqlen, hqw⟩ := hinv x i
     set L := (EIn x).length
     set T := cm * (L + 1) ^ dm
-    have hlen_x : (enc x.1).length ≤ L := by
-      simp only [L, EIn, length_encProd]; omega
+    have hlen_x : (enc x.1).length ≤ L := by enc_len [L, EIn]
     have hbits_le : (Nat.bits x.2).length ≤ L := by
       have h1 : (Nat.bits x.2).length ≤ x.2 := by
         rw [Nat.size_eq_bits_len]
         exact Nat.size_le.2 Nat.lt_two_pow_self
-      have h2 : x.2 ≤ L := by
-        simp only [L, EIn, length_encProd, encUnary_apply, List.length_replicate]; omega
+      have h2 : x.2 ≤ L := by enc_len [L, EIn]
       omega
     have hiT : i ≤ T := hi.trans (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
     set initSt := ((MultiTapeMachine.FiniteConfig.init machine.initial (enc x.1), Nat.bits x.2),
@@ -448,8 +447,7 @@ private theorem computableInPolyTime_traceQueries [Finite Control] [Finite Opera
       refine (length_encList_le encBits _ (b := T) (fun w hw => ?_)).trans ?_
       · exact (hqw w hw).trans hiT
       · exact Nat.mul_le_mul_right _ (hqlen.trans hiT)
-    simp only [ESt, length_encProd, encBits_apply]
-    omega
+    enc_len [ESt]
   exact hit.snd'
 
 private theorem computableInPolyTime_listReplayDecider {α : Type} {enc : α ↪ List Bool}

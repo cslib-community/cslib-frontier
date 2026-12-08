@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -872,17 +873,13 @@ private theorem chkOnInstance_of_guard_true {k : ℕ} {Control : Type}
 private theorem degree_le_encClaimInput (J : ClaimInput) :
     J.input.degree ≤ (encClaimInput J).length := by
   refine le_trans ?_ (encClaimInput_input_length_le J)
-  simp only [length_encProd, encLoopInput_apply, encLoopInputFields, encParams_apply,
-    encParamsFields, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encLoopInput_apply, encLoopInputFields, encParams_apply, encParamsFields]
 
 /-- The modulus less one is at most the length of the encoded input of the machine. -/
 private theorem modulusPred_le_encClaimInput (J : ClaimInput) :
     J.input.modulusPred ≤ (encClaimInput J).length := by
   refine le_trans ?_ (encClaimInput_input_length_le J)
-  simp only [length_encProd, encLoopInput_apply, encLoopInputFields, encParams_apply,
-    encParamsFields, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encLoopInput_apply, encLoopInputFields, encParams_apply, encParamsFields]
 
 /-- **The cap on the replies is above every honest reply.** -/
 private theorem replyLimit_le (J : ClaimInput) :
@@ -1155,9 +1152,7 @@ private theorem computableInPolyTime_claimZero :
 /-- The length of the word of a claim grows by the value. -/
 private theorem length_encClaimInput_value (L : LoopInput) (p : List (ℕ × ℕ)) (v : ℕ) :
     (encClaimInput ⟨L, ⟨p, v⟩⟩).length = (encClaimInput ⟨L, ⟨p, 0⟩⟩).length + v := by
-  simp only [encClaimInput_apply, encClaimInputFields, length_encProd, encClaim_apply,
-    encClaimFields, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encClaimInput_apply, encClaimInputFields, encClaim_apply, encClaimFields]
 
 /-- A value below the modulus at most doubles the length of the word of the claim. -/
 private theorem length_claimOf_le (ψ : QBF ℕ) (s l : ℕ) (pt : List ℕ) {v : ℕ} (hv : v < modulus ψ) :

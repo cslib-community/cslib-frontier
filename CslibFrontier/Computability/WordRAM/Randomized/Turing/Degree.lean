@@ -188,27 +188,21 @@ theorem FiniteRandCfg.length_encoding_le {w L E : ℕ} {cfg : FiniteRandCfg B r}
   | running fs =>
     obtain ⟨hw, hpc, hE⟩ := h
     have hfs := hw.length_encoding_le hpc hE
-    simp only [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-      FiniteRandCfg.toOption, Equiv.coe_fn_mk, encSilentOption_some, length_encProd,
-      encSilentOption_none, List.length_cons, List.length_nil, randCfgBound]
-    omega
+    enc_len [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+      FiniteRandCfg.toOption, Equiv.coe_fn_mk, randCfgBound]
   | halted v fs =>
     obtain ⟨hv, hw, hpc, hE⟩ := h
     have hvn := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow hv
     have hfs := hw.length_encoding_le hpc hE
-    simp only [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-      FiniteRandCfg.toOption, Equiv.coe_fn_mk, encSilentOption_some, length_encProd,
-      List.length_cons, randCfgBound]
-    omega
+    enc_len [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+      FiniteRandCfg.toOption, Equiv.coe_fn_mk, randCfgBound]
 
 /-- The encoded finite state fits inside its `FiniteRandCfg.running` encoding. -/
 theorem FiniteRandCfg.length_state_le_running_encoding (fs : FiniteState B.genericModel r) :
     (FiniteState.encoding B.encoding fs).length ≤
       (FiniteRandCfg.encoding B r (.running fs)).length := by
-  simp only [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
-    FiniteRandCfg.toOption, Equiv.coe_fn_mk, encSilentOption_some, length_encProd,
-    encSilentOption_none, List.length_cons, List.length_nil]
-  omega
+  enc_len [FiniteRandCfg.encoding, Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+    FiniteRandCfg.toOption, Equiv.coe_fn_mk]
 
 /-- Wrapping a finite state in `FiniteRandCfg.running` has degree `(1, 1)`. -/
 theorem FiniteRandCfg.running_degree :
@@ -875,9 +869,9 @@ private theorem cfgOfResult_degree :
       (fun q => (encProd encFS (FiniteState.resultEncoding B.encoding) q).length + 1) := by
     refine hOpt.mono 4 (fun q => ?_) (fun q => ?_) <;>
     · rcases q with ⟨fs, _ | (fs' | v)⟩ <;>
-        simp only [encFS, Basis.encoding, length_encProd, encSilentOption, encOption, encSum,
+        enc_len [encFS, Basis.encoding, encSilentOption, encOption, encSum,
           Option.elim_none, Option.elim_some, Sum.elim_inl, Sum.elim_inr,
-          List.length_cons, Function.Embedding.coeFn_mk] <;> omega
+          Function.Embedding.coeFn_mk]
   have hDeg : ComputableInDegree
       (fun q : FiniteState B.genericModel r × Option (FiniteState B.genericModel r ⊕ ℕ) =>
         q.2.elim none (Sum.elim (fun fs' => some (none, fs')) (fun v => some (some v, q.1))))
@@ -967,9 +961,7 @@ theorem length_loopStateEnc_le_add {c n T w prec L E : ℕ} {cfg : FiniteRandCfg
   have hcl := length_encNat_mono hc
   have hcfgl := (FiniteRandCfg.length_encoding_le hcfg).trans
     (randCfgBound_mono (Nat.add_le_add_left hn E))
-  simp only [loopStateEnc_apply, loopStateEncFields, loopBound, length_encProd, encUnary_apply,
-    List.length_replicate]
-  omega
+  enc_len [loopStateEnc_apply, loopStateEncFields, loopBound]
 
 /-- Polynomial-time bound on `loopBound` in terms of `E + steps + 1`, `w + 1`, and `prec + 1`. -/
 theorem loopBound_le_mul (p : Program B r) {words : List ℕ} (w steps prec : ℕ) :
@@ -1543,10 +1535,7 @@ private theorem loopStep_round_mem_le {w prec L b : ℕ} (s : LoopState B r)
   change bits ∈ (BitString.sampleList b).support at hbits
   rw [← ProbComp.support_eval, BitString.eval_sampleList,
     BitString.mem_support_uniformList_iff] at hbits
-  have hdlen : (delimit (loopStateEnc B r s)).length = 2 * (loopStateEnc B r s).length + 1 := by
-    simp [Cslib.Encoding.length_delimit]
-  simp only [encBits_apply, List.length_append, hdlen]
-  omega
+  enc_len
 
 private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
     {tmNext : Turing.MultiTapeTM kNext Bool SNext} {cNext D w prec L b : ℕ} {p : Program B r}
@@ -1576,9 +1565,7 @@ private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
     rw [encBits_apply, ← hbeq]; rfl
   have hwl :
       (encProd (loopStateEnc B r) encBits (s, bits)).length + 1 ≤ 2 * (L + w + prec + 1) := by
-    rw [length_encProd, encBits_apply]
-    dsimp only
-    omega
+    enc_len
   have hdrop : word.drop (delimit (loopStateEnc B r s)).length = bits := by
     rw [← hbeq]; exact List.drop_left
   rw [hword, hdrop]
@@ -1699,8 +1686,7 @@ private theorem loopInvariant_step {w prec T E n : ℕ} (p : Program B r) (hn : 
   · intro heq
     rw [heq] at hbeq
     have hlen := congrArg List.length hbeq
-    simp only [loopStateEnc_apply, loopStateEncFields, length_encProd, List.length_nil] at hlen
-    omega
+    enc_len [loopStateEnc_apply, loopStateEncFields] at hlen
 
 private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Type}
     {tmF : Turing.MultiTapeTM kF Bool SF} {tmLen : Turing.MultiTapeTM kLen Bool SLen}

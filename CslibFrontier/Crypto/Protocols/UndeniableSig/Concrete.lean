@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UndeniableSig
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Confirmation soundness and challenge hiding for undeniable signatures
@@ -160,11 +161,7 @@ theorem undeniableCheat_succWithin {Resource : Type*}
     have hpmf := bind_decide_challenge_pmf_le (g n) (μ n) (x n) (hz n)
       fun c => PMF.pure (some (D n c))
     simpa [undeniableCheatGame, ← PMF.bind_pure_comp] using hpmf
-  have hne0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero
-  have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ∞ := ENNReal.inv_ne_top.mpr hne0
-  have hnn : (((q n : ℝ≥0∞)⁻¹).toNNReal) = (q n : ℝ≥0)⁻¹ := by
-    simp [ENNReal.toNNReal_inv]
-  exact (ENNReal.toNNReal_mono htop hle).trans_eq hnn
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **`k`-round parallel confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`,
 every non-adaptive deterministic cheating strategy `D n : (Fin (k n) → G n) → Fin (k n) → G n`
@@ -177,12 +174,7 @@ theorem undeniableParallelCheat_succWithin {Resource : Type*} (k : ℕ → ℕ)
       (fun n _ => ((q n : ℝ≥0)⁻¹) ^ k n) := by
   intro n _ D _
   have hle := bind_map_decide_parallel_challenge_le (g n) (μ n) (x n) (hz n) (k n) (D n)
-  have hcoe : (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal = ((q n : ℝ≥0)⁻¹) ^ k n := by
-    simp [ENNReal.toNNReal_pow, ENNReal.toNNReal_inv]
-  have htop : (((q n : ℝ≥0∞)⁻¹) ^ k n) ≠ ∞ :=
-    ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr
-      (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero))
-  exact (ENNReal.toNNReal_mono htop hle).trans_eq hcoe
+  ennreal_to_nnreal [Game.succProbability, undeniableParallelCheatGame] using hle
 
 end SoundnessPrime
 

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.List.Swap
 
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Executing a finite schedule of adjacent CROSS transpositions
@@ -415,23 +416,15 @@ private theorem prefix_size (encRel : Rel ↪ List Bool) (I : State Rel) (js s :
 private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
       (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
-  let input := encProd (encState encRel) (encList encNat)
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hb := encState_body_polyTime encRel hi
   have hm : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
-      input encUnary := by
+      (encProd (encState encRel) (encList encNat)) encUnary := by
     simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp hb
-  have ht := (ComputableInPolyTime.length_list encNat).comp hj
-  let measure := fun p : State Rel × List ℕ => (input p).length
-  have hU : PolyBounded measure (fun p => (encState encRel p.1).length +
-      p.1.body.occurrences.length + p.2.length + 1) :=
-    ((hi.polyBounded_length.add hm.polyBounded).add ht.polyBounded).add (.const 1)
-  have hx : PolyBounded measure (fun p => 8*(templateBudget g encRel+1)*
-      ((encState encRel p.1).length+p.1.body.occurrences.length+p.2.length+1)+1) :=
-    ((PolyBounded.const (8*(templateBudget g encRel+1))).mul hU).add (.const 1)
-  exact (PolyBounded.const 64).mul (hx.pow 3)
+      (computableInPolyTime_length_vars encRel encNat).comp
+        (encState_body_polyTime encRel (.fst _ _))
+  unfold scheduleBudget
+  dsimp only
+  growth_poly [ComputableInPolyTime.fst (encState encRel) (encList encNat),
+    (ComputableInPolyTime.length_list encNat).comp (ComputableInPolyTime.snd (encState encRel) _)]
 
 
 /-- Execute every raw binary request in plain polynomial time. The actual framed schedule

@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Simulation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -181,10 +182,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
       refine ⟨hwidth, (length_cascadeFamily hLen _ _).trans_le (List.length_take_le _ _), ?_⟩
       split
       · have h := List.length_take_le' (depth * inLen n) query
-        simp only [encRouterState_apply, length_encProd, length_encList, List.map_append,
-          List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil,
-          encBits_apply]
-        omega
+        enc_len [encRouterState_apply, encList_append]
       · change (encRouterState state).length ≤ _
         omega
     · obtain ⟨⟨label, cache⟩, hcache, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
@@ -203,8 +201,7 @@ private theorem route_bounds (valid : List Bool → Bool) (inLen : ℕ → ℕ)
           (BitString.length_of_mem_support_uniformList hw).le) (label, cache) hcache
       simp only [encBits_apply] at hlabel hwidth'
       refine ⟨hwidth', hlabel, ?_⟩
-      simp only [encRouterState_apply, length_encProd, encBits_apply] at hgrowth ⊢
-      omega
+      enc_len [encRouterState_apply] at hgrowth ⊢
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hresult
     subst result
     refine ⟨hwidth, Nat.zero_le _, ?_⟩

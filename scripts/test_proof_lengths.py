@@ -1905,6 +1905,7 @@ class ProofLengthsTests(unittest.TestCase):
             ("2000x balanced nested open (\\n + same-line )", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open (\n" * 2000 + ")" * 2000 + "\ntheorem t : True := trivial\n", "T.lean")], [("t", 1)]),
             ("2000x balanced nested attribute [\\n", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("attribute [\n" * 2000 + "]\n" * 2000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
             ("1000x chained open in + theorem", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open A in " * 1000 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
+            ("1600x newline open in + theorem", lambda: [(r["name"], r["body_lines"]) for r in pl.scan("open A in\n" * 1600 + "theorem t : True := trivial\n", "T.lean")], [("t", 1)]),
             ("1000x chained set_option in + def", lambda: pl.scan("set_option a b in " * 1000 + "def f := 1\n", "T.lean"), []),
             ("4000x flat simp + ; omega", lambda: pl.count_packed_semicolons("  " + "simp " * 4000 + "; omega\n"), 0),
             ("2000x nested simp (", lambda: pl.count_packed_semicolons("  simp (" * 2000 + ")" * 2000 + "; omega\n"), 0),

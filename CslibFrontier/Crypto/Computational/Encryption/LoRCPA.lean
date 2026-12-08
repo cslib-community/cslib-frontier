@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -463,16 +464,14 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
               (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
                 (encProd encMsg encMsg (ChoiceOut.msgs choice)).length := by
             cases bit a <;>
-              simp only [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, encProd_apply,
-                List.length_append, length_delimit, Bool.false_eq_true, ↓reduceIte] <;> omega
+              enc_len [ChoiceOut.msgs, ChoiceOut.msg₀, ChoiceOut.msg₁, Bool.false_eq_true,
+                ↓reduceIte]
           exact hm_pair.trans hmsg_pair
         have hkeyed : (encKeyedInput encMsg
             (security a, pk a,
               if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length + 1 ≤
             2 * security a + 2 * (pk a).length + msgMax a + 3 := by
-          simp only [encKeyedInput, encProd_apply, encUnary_apply, encBits_apply,
-            List.length_append, List.length_replicate, length_delimit]
-          omega
+          enc_len [encKeyedInput]
         exact (hencLen (security a, pk a, _) c hc_supp).trans
           (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hkeyed de))
     refine ⟨?_, ?_⟩
@@ -482,16 +481,13 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
         Nat.succ_mul i (stBound (security a))
       omega
     · dsimp only
-      simp only [encList_cons, encBits_apply, List.length_append, length_delimit]
       have hmul : (i + 1) * (2 * ctMax a + 1) = i * (2 * ctMax a + 1) + (2 * ctMax a + 1) :=
         Nat.succ_mul i (2 * ctMax a + 1)
-      omega
+      enc_len
   · intro a i loopState hi hinv
-    simp only [encLoRLoopState, encProd_apply, encBits_apply, List.length_append, length_delimit,
-      size, stMax]
     have h1 := Nat.mul_le_mul_right (stBound (security a)) hi
     have h2 := Nat.mul_le_mul_right (2 * ctMax a + 1) hi
-    omega
+    enc_len [encLoRLoopState, size, stMax]
 
 /-- Parameterized uniform strict PPT certificate for `lorDistinguisherOn` when `valid` is
 computable in polynomial time, encryption is strict PPT, `Q` is computable in polynomial time, and

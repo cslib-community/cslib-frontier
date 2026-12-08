@@ -29,8 +29,10 @@ structural and last-visit-date invariants (`Valid`, `Older`,
   `rebuild`: bottom-up splay zipper, search, and stamped restructuring.
 * `Cslib.DataStructure.SplayTree.Stamped.zigzags`: count of disjoint double
   steps with opposite search directions.
-* `Cslib.DataStructure.SplayTree.Stamped.Valid`, `Older`, `initial`: date-heap
+* `Cslib.DataStructure.SplayTree.Stamped.Valid`, `OlderBy`, `Older`, `initial`: date-heap
   and role-edge invariants on stamped trees.
+* `Cslib.DataStructure.SplayTree.Stamped.treeFlagSum`, `listFlagSum`, `offFlagSum`: generic
+  boolean-flag potential accounting on binary trees and lists.
 
 ## Main results
 
@@ -41,6 +43,9 @@ structural and last-visit-date invariants (`Valid`, `Older`,
 * `Cslib.DataStructure.SplayTree.Stamped.Spine.valid_stampedAfter`,
   `valid_initial`: preservation of `Valid` and `Older` across stamped splay
   steps.
+* `Cslib.DataStructure.SplayTree.Stamped.treeFlagSum_plug`, `listFlagSum_eq_length_filter`,
+  `nodup_of_perm_append`, `survivor_date_of_perm`: shared potential, distinctness, and survivor-date
+  laws.
 -/
 
 public section
@@ -365,15 +370,30 @@ child of role `c` in direction `dir`. -/
   | .nil => True
   | .node p l r => Valid l ∧ Valid r ∧ Child p true l ∧ Child p false r
 
+/-- Every element in `t` has timestamp `date e < now`. -/
+@[expose] def OlderBy (date : α → ℕ) (now : ℕ) (t : BinaryTree α) : Prop :=
+  ∀ e ∈ inorder t, date e < now
+
+/-- Decomposition of `OlderBy date now` across a binary tree node. -/
+theorem olderBy_node_iff {date : α → ℕ} {now : ℕ} {a : α} {l r : BinaryTree α} :
+    OlderBy date now (.node a l r) ↔
+      date a < now ∧ OlderBy date now l ∧ OlderBy date now r := by
+  simp only [OlderBy, mem_inorder_node]
+  grind
+
+/-- `OlderBy` is monotone in the timestamp bound. -/
+theorem olderBy_mono {date : α → ℕ} {u v : ℕ} {t : BinaryTree α}
+    (hu : OlderBy date u t) (h : u ≤ v) : OlderBy date v t :=
+  fun e he => (hu e he).trans_le h
+
 /-- Every entry in `t` has timestamp strictly less than `now`. -/
 @[expose] def Older (now : ℕ) (t : BinaryTree (Entry α)) : Prop :=
-  ∀ e ∈ inorder t, e.date < now
+  OlderBy Entry.date now t
 
 /-- Decomposition of `Older now` across a binary tree node. -/
 theorem older_node_iff {now : ℕ} {a : Entry α} {l r : BinaryTree (Entry α)} :
-    Older now (.node a l r) ↔ a.date < now ∧ Older now l ∧ Older now r := by
-  simp only [Older, mem_inorder_node]
-  grind
+    Older now (.node a l r) ↔ a.date < now ∧ Older now l ∧ Older now r :=
+  olderBy_node_iff
 
 /-- Every entry in a valid child subtree has date at most its parent's date. -/
 theorem valid_child_dominates {p : Entry α} {dir : Bool} {t : BinaryTree (Entry α)}
@@ -428,7 +448,7 @@ private def Ready (now : ℕ) (tag : Option Role) (t : BinaryTree (Entry α)) : 
 
 private theorem ready_old (now : ℕ) (tag : Option Role) {t : BinaryTree (Entry α)}
     (h : Valid t ∧ Older now t) : Ready now tag t := by
-  refine ⟨h.1, fun a ha => (h.2 _ ha).trans_le (Nat.le_succ _), ?_⟩
+  refine ⟨h.1, olderBy_mono h.2 (Nat.le_succ _), ?_⟩
   cases t with
   | nil => trivial
   | node a _ _ =>
@@ -506,10 +526,65 @@ theorem Spine.valid_stampedAfter (s : Spine (Entry α)) (now : ℕ)
 /-- Every initial zero-date `.leaf`-stamped tree satisfies `Valid` and `Older 1`. -/
 theorem valid_initial (t : BinaryTree α) : Valid (initial t) ∧ Older 1 (initial t) := by
   induction t with
-  | nil => exact ⟨trivial, by simp [initial, BinaryTree.map, Older]⟩
+  | nil => exact ⟨trivial, by simp [initial, BinaryTree.map, Older, OlderBy]⟩
   | node a l r hl hr =>
       refine ⟨⟨hl.1, hr.1, ?_, ?_⟩, older_node_iff.mpr ⟨Nat.zero_lt_one, hl.2, hr.2⟩⟩
       · cases l <;> simp [BinaryTree.map, Child]
       · cases r <;> simp [BinaryTree.map, Child]
+
+/-! ### Generic flag potential and permutation helpers -/
+
+/-- Count of nodes in `t` satisfying `flag a = true`. -/
+@[expose] def treeFlagSum (flag : α → Bool) : BinaryTree α → ℕ
+  | .nil => 0
+  | .node a l r => (flag a).toNat + treeFlagSum flag l + treeFlagSum flag r
+
+/-- Count of entries in `p` satisfying `flag e = true` summed via `Bool.toNat`. -/
+@[expose] def listFlagSum (flag : α → Bool) (p : List α) : ℕ :=
+  (p.map fun e => (flag e).toNat).sum
+
+/-- `listFlagSum flag p` equals `(p.filter flag).length`. -/
+theorem listFlagSum_eq_length_filter (flag : α → Bool) (p : List α) :
+    listFlagSum flag p = (p.filter flag).length := by
+  induction p with
+  | nil => rfl
+  | cons e es ih => cases h : flag e <;> simp_all [listFlagSum, Nat.add_comm]
+
+/-- Sum of `treeFlagSum flag f.other` over all frames in `fs`. -/
+@[expose] def offFlagSum (flag : α → Bool) (fs : List (Frame α)) : ℕ :=
+  (fs.map fun f => treeFlagSum flag f.other).sum
+
+/-- Flag potential of a plugged tree splits across the focus, frame entries, and off-path
+subtrees. -/
+theorem treeFlagSum_plug (flag : α → Bool) (t : BinaryTree α) (fs : List (Frame α)) :
+    treeFlagSum flag (plug t fs) =
+      treeFlagSum flag t + listFlagSum flag (fs.map Frame.entry) + offFlagSum flag fs := by
+  induction fs generalizing t with
+  | nil => simp [plug, listFlagSum, offFlagSum]
+  | cons f fs ih =>
+      rcases f with ⟨dir, a, b⟩
+      cases dir <;> simp [plug, ih, Frame.fill, treeFlagSum, listFlagSum, offFlagSum] <;> omega
+
+/-- Key-projection distinctness on `xs` transfers to any prefix `ys` in a permutation
+`xs.Perm (ys ++ zs)`. -/
+theorem nodup_of_perm_append {xs ys zs : List α} {f : α → β}
+    (hp : xs.Perm (ys ++ zs)) (hn : (xs.map f).Nodup) : (ys.map f).Nodup := by
+  have h := (hp.map f).nodup_iff.mp hn
+  rw [List.map_append, List.nodup_append] at h
+  exact h.1
+
+/-- Derive survivor date preservation from a decomposition `before.Perm (path ++ off)` and
+key uniqueness on `before`. -/
+theorem survivor_date_of_perm [DecidableEq β] {before path off : List α} {key : α → β}
+    {date : α → ℕ} {now : ℕ} (hp : before.Perm (path ++ off)) (hn : (before.map key).Nodup)
+    {v : α} (hv : v ∈ off ∨ ∃ u ∈ path, key u = key v ∧ date v = now) :
+    ∃ z ∈ before, key z = key v ∧ date v = if key v ∈ path.map key then now else date z := by
+  have hnd := (hp.map key).nodup_iff.mp hn
+  rw [List.map_append, List.nodup_append] at hnd
+  rcases hv with hoff | ⟨u, hu, heq, hdate⟩
+  · have hnot : key v ∉ path.map key := fun hk => hnd.2.2 _ hk _ (List.mem_map_of_mem hoff) rfl
+    exact ⟨v, hp.mem_iff.mpr (List.mem_append_right _ hoff), rfl, by simp [hnot]⟩
+  · have hmem : key v ∈ path.map key := heq ▸ List.mem_map_of_mem hu
+    exact ⟨u, hp.mem_iff.mpr (List.mem_append_left _ hu), heq, hdate.trans (ite_eq_left hmem).symm⟩
 
 end Cslib.DataStructure.SplayTree.Stamped

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -177,19 +178,16 @@ private theorem challengeHandler_bounds (family : List Bool → List Bool → Li
         (fun word hw => by simpa only [encBits_apply] using
           (BitString.length_of_mem_support_uniformList hw).le) (reply, cache) hcache
       refine ⟨hwidth', hreply, ?_⟩
-      simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate,
-        encCascadeChildRequest, encBits_apply, BitString.length_listRow] at hgrowth ⊢
-      omega
+      enc_len [encChallengeState_apply, encCascadeChildRequest, BitString.length_listRow]
+        at hgrowth ⊢
     · split at hresult
       · obtain ⟨reply, _, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
         refine ⟨hwidth, List.length_take_le _ _, ?_⟩
-        simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate]
-        omega
+        enc_len [encChallengeState_apply]
       · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
         refine ⟨hwidth, List.length_take_le _ _, ?_⟩
-        simp only [encChallengeState_apply, length_encProd, encUnary_apply, List.length_replicate]
-        omega
+        enc_len [encChallengeState_apply]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
     exact ⟨hwidth, Nat.zero_le _, Nat.le_add_right _ _⟩
 

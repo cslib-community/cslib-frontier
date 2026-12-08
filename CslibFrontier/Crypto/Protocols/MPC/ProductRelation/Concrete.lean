@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ProductRelation.AuthenticatedTriple
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete soundness and simulation privacy bounds for `ProductRelation` and `AuthenticatedTriple`
@@ -91,12 +92,7 @@ theorem productRelation_succWithin {Resource : Type*} (q m : ℕ → ℕ)
   rw [productRelationSoundnessGame, Game.succProbability, map_or_apply_true]
   have hprime := (Fact.out (p := Nat.Prime (q n))).two_le
   have hlt : q n - m n - 1 ≠ 0 := by have := hm n; omega
-  have htop : ((2 * m n : ℝ≥0∞) / ((q n - m n - 1 : ℕ) : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.mul_ne_top (by simp) (ENNReal.natCast_ne_top _))
-      (Nat.cast_ne_zero.mpr hlt)
-  have hnn := ENNReal.toNNReal_mono htop hle
-  simpa only [ENNReal.toNNReal_div, ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat,
-    ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hle
 
 /-- **Necessity of `¬ ProductRelations` for soundness**: if `(t₁, t₂)` satisfies `ProductRelations`
 and `d` outputs a pair in `(ProbComp.eval (deal t₁ t₂)).support` at `n₀`, then `honestPartiesRun`
@@ -165,10 +161,7 @@ theorem macVerifyOpening_succWithin {Resource : Type*} (q : ℕ → ℕ)
     ext key
     simp
   rw [hpre]
-  have hq : ((q n : ℝ≥0∞)⁻¹) ≠ ⊤ := ENNReal.inv_ne_top.mpr (by
-    exact_mod_cast (Fact.out (p := Nat.Prime (q n))).ne_zero)
-  have hnn := ENNReal.toNNReal_mono hq hle
-  simpa only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hle
 
 /-- Acceptance game for `honestAuthPartiesRun` on corrupt dealer messages `(d n).1, (d n).2`. -/
 @[expose] noncomputable def authTripleSoundnessGame (q : ℕ → ℕ)
@@ -196,10 +189,7 @@ theorem authTriple_succWithin {Resource : Type*} (q : ℕ → ℕ)
     (k1₂ := k1₂ n) (k2₂ := k2₂ n) (hnot n r d hd)
   rw [authTripleSoundnessGame, Game.succProbability, map_or_apply_true]
   have hlt : q n - 8 ≠ 0 := by have := hq n; omega
-  have htop : ((14 : ℝ≥0∞) / ((q n - 8 : ℕ) : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (by simp) (Nat.cast_ne_zero.mpr hlt)
-  have hnn := ENNReal.toNNReal_mono htop hle
-  simpa only [ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, ENNReal.toNNReal_natCast] using hnn
+  ennreal_to_nnreal using hle
 
 /-! ### 2. Exact `0`-error simulation privacy -/
 

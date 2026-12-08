@@ -13,6 +13,7 @@ public import Mathlib.RingTheory.MvPolynomial.Basic
 import CslibFrontier.Foundations.Data.Code.Linear
 import Mathlib.Algebra.MvPolynomial.CommRing
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Reed–Muller codes
@@ -138,11 +139,8 @@ theorem minDist_reedMuller (hd : d < Fintype.card F) :
     (by rw [card_univ]; omega)
   let P : MvPolynomial (Fin (m + 1)) F := ∏ t ∈ T, (X 0 - C t)
   have hP : P.totalDegree ≤ d := by
-    refine (totalDegree_finsetProd _ _).trans ?_
-    calc ∑ t ∈ T, (X 0 - C t : MvPolynomial (Fin (m + 1)) F).totalDegree
-        ≤ ∑ _t ∈ T, 1 :=
-          sum_le_sum fun t _ => (totalDegree_sub_C_le _ _).trans (totalDegree_X 0).le
-      _ = d := by rw [sum_const, smul_eq_mul, mul_one, hT]
+    dsimp only [P]
+    total_degree
   -- it vanishes exactly where the first coordinate is in `T`
   have hne : ({x | eval x P ≠ 0} : Finset (Fin (m + 1) → F)) =
       Fintype.piFinset (Fin.cons (univ \ T) fun _ => univ : Fin (m + 1) → Finset F) := by

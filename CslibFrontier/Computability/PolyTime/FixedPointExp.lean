@@ -444,8 +444,7 @@ private theorem computableInPolyTime_arctanInvApprox (d : ℕ) :
     have hacc' := ite_decide hcond (binary_add' hacc hterm) (binary_sub' hacc hterm)
     exact (binary_add' hk (const 1)).prod ((binary_div' hpow (const (d * d))).prod hacc')
   have hiter := iterate hcount hinit hstep
-    (bound := fun p => 12 * (encProd encUnary encUnary p).length + 20)
-    (((PolyBounded.const 12).mul .self).add (.const 20))
+    (bound := fun p => 12 * (encProd encUnary encUnary p).length + 20) (by growth_poly)
     (fun p i hi => by
       have hinv := arctanStep_inv d p.1 i
       have hfst : ((arctanStep (d * d))^[i] (0, (2 ^ p.1 / d, 0))).1 = i := by
@@ -591,8 +590,7 @@ theorem computableInPolyTime_expNegSeries :
       (binary_mul' (binary_add' hj (const 1)) hSq)
     exact (binary_add' hj (const 1)).prod (hterm'.prod hacc')
   have hiter := iterateWith hpar hcount hinit hstep
-    (bound := fun p => 12 * (encProd encUnary encNat p).length + 30)
-    (((PolyBounded.const 12).mul .self).add (.const 30))
+    (bound := fun p => 12 * (encProd encUnary encNat p).length + 30) (by growth_poly)
     (fun p i hi => by
       have hinv := expNegStep_inv (2 ^ p.1) (min p.2 (2 ^ p.1)) (min_le_right _ _) i
       have hfst : ((expNegStep (2 ^ p.1, min p.2 (2 ^ p.1)))^[i] (0, (2 ^ p.1, 0))).1 = i := by
@@ -631,8 +629,7 @@ theorem computableInPolyTime_expNegPow :
     have hp_q := snd (encProd encNat encNat) encNat
     exact binary_div' (binary_mul' hp_q hpar_q.snd') hpar_q.fst'
   exact iterateWith (step := fun (par : ℕ × ℕ) (x : ℕ) => (x * par.2) / par.1) hpar hcount hS hstep
-    (bound := fun p => (encProd (encProd encUnary encNat) encUnary p).length + 2)
-    (PolyBounded.add .self (.const 2))
+    (bound := fun p => (encProd (encProd encUnary encNat) encUnary p).length + 2) (by growth_poly)
     (fun p i _ => by
       have hle : (fun x => (x * expNegSeries p.1.1 p.1.2) / 2 ^ p.1.1)^[i] (2 ^ p.1.1) ≤
           2 ^ p.1.1 :=

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.DerivativeClosed
 public import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 public import Mathlib.RingTheory.PowerSeries.Trunc
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.LinearAlgebra.Dimension.Constructions
 
@@ -175,13 +176,7 @@ theorem isHittingSet_sum_pow (s d : ℕ) :
       MvPolynomial.pderiv_X, Pi.single_apply, mul_ite, mul_one, mul_zero]
     simp
   refine isHittingSet_logHittingSet (s * (d + 1)) d _ ⟨?_, V, ?_, ?_, ?_, ?_⟩ hf0
-  · refine (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun k _ => ?_)
-    refine (MvPolynomial.totalDegree_smul_le _ _).trans
-      ((MvPolynomial.totalDegree_pow _ _).trans ?_)
-    have h1 : (ℓ k).totalDegree ≤ 1 :=
-      (MvPolynomial.totalDegree_finsetSum _ _).trans (Finset.sup_le fun i _ =>
-        (MvPolynomial.totalDegree_smul_le _ _).trans (MvPolynomial.totalDegree_X i).le)
-    simpa using Nat.mul_le_mul_left d h1
+  · total_degree
   · intro i p hp
     refine Submodule.span_induction (p := fun q _ => MvPolynomial.pderiv i q ∈ V) ?_ ?_ ?_ ?_ hp
     · rintro _ ⟨⟨k, e⟩, rfl⟩

@@ -9,17 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
-public import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.GetD
+import Mathlib.Data.List.OfFn
 
 /-!
 # Forbidden Merkle digests, out-of-order Fiat–Shamir targets, and bad-state bounds for `bcsMemoize`
@@ -27,7 +22,7 @@ import Mathlib.Data.List.GetD
 Bounds the single-step and accumulated probability that an adaptive two-channel BCS random-oracle
 execution violates `BCSGoodState`, using `bcsForbiddenDigests` (restricted to the first `r` roots of
 each Fiat–Shamir query) on the Merkle channel, `fsOutOfOrderTargets` on the Fiat–Shamir channel, and
-a private sticky-bad handler wrapper `bcsStickyMemoize` analyzed via
+the sticky-bad handler wrapper `bcsStickyMemoize` analyzed via
 `OracleComp.toOuterMeasure_bad_le_two_budgets` ([BenSassonChiesaSpooner2016]; compare
 [ChiesaYogev2024], Chapters 18, 25, 26, and 31).
 
@@ -37,13 +32,22 @@ a private sticky-bad handler wrapper `bcsStickyMemoize` analyzed via
   avoid to preserve `BCSGoodState` and root-extraction stability.
 * `Cslib.Crypto.Protocols.BCS.fsOutOfOrderTargets`: previously queried challenge components that
   bound out-of-order Fiat–Shamir chain guessing.
+* `Cslib.Crypto.Protocols.BCS.bcsStickyMemoize`, `Cslib.Crypto.Protocols.BCS.BCSStickyBad`:
+  sticky-bad wrapper around `bcsMemoize` and its bad-state predicate.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.BCS.length_bcsForbiddenDigests_le`,
+  `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_not_elim`,
+  `Cslib.Crypto.Protocols.BCS.mem_flatMap_take_of_validFSChain`,
   `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_of_not_bcsGoodState_cons`,
   `Cslib.Crypto.Protocols.BCS.length_fsOutOfOrderTargets_le`: cardinality and bad-transition
   containment bounds for `bcsForbiddenDigests` and `fsOutOfOrderTargets`.
+* `Cslib.Crypto.Protocols.BCS.run_interpret_bcsStickyMemoize_map`,
+  `Cslib.Crypto.Protocols.BCS.fst_eq_of_mem_support_bcsStickyMemoize_liftRight`,
+  `Cslib.Crypto.Protocols.BCS.extractTable_eq_of_mem_support_bcsStickyMemoize_liftLeft`,
+  `Cslib.Crypto.Protocols.BCS.toOuterMeasure_run_bcsStickyMemoize_bad_le`: projection,
+  channel-stability, and accumulated bad-state bounds for `bcsStickyMemoize`.
 * `Cslib.Crypto.Protocols.BCS.toOuterMeasure_memoize_not_bcsChainDoomed_step`,
   `Cslib.Crypto.Protocols.BCS.toOuterMeasure_bcsMemoize_not_goodState_step`,
   `Cslib.Crypto.Protocols.BCS.toOuterMeasure_run_bcsMemoize_not_goodState_le`: single-step and
@@ -84,7 +88,10 @@ theorem length_bcsForbiddenDigests_le (r : ℕ) {Stmt Chal : Type}
     List.length_map, List.length_map, List.length_map]
   omega
 
-private theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
+/-- Unpack `ans ∉ bcsForbiddenDigests r (tr_MT, tr_FS)` into collision freedom against existing
+Merkle digests, avoidance of existing Merkle child digests, and avoidance of the first `r` roots of
+every Fiat–Shamir query in `tr_FS`. -/
+theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
     {tr_MT : List (List Bool × List Bool)} {tr_FS : List (BCSFSQuery Stmt Chal × Chal)}
     {ans : List Bool} (hnot : ans ∉ bcsForbiddenDigests r (tr_MT, tr_FS)) :
     (∀ p ∈ tr_MT, p.2 ≠ ans) ∧
@@ -94,6 +101,19 @@ private theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
     not_and] at hnot
   rcases hnot with ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
   exact ⟨h1, fun ⟨q, d'⟩ hp => ⟨fun h => h2 (q, d') hp h.symm, fun h => h3 (q, d') hp h.symm⟩, h4⟩
+
+/-- Every root `roots j` of a valid `r`-round Fiat–Shamir chain in `tr_FS` appears among the first
+`r` roots of some entry of `tr_FS`. -/
+theorem mem_flatMap_take_of_validFSChain {r : ℕ} {Stmt Chal : Type}
+    {tr_FS : List (BCSFSQuery Stmt Chal × Chal)} {x : Stmt}
+    {roots : Fin r → List Bool} {chals : List Chal}
+    (hchain : ValidFSChain tr_FS x (List.ofFn roots) chals) (j : Fin r) :
+    roots j ∈ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r) := by
+  rw [List.mem_flatMap]
+  refine ⟨_, hchain.2 j.val (by simp [j.isLt]), ?_⟩
+  dsimp only
+  rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
+  exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
 
 /-- If `BCSGoodState` holds on `st` and prepending `(msg, ans)` to `st.1` violates `BCSGoodState`,
 then `ans` belongs to `bcsForbiddenDigests r st`. -/
@@ -262,13 +282,16 @@ private def BCSStepBad (r d : ℕ) {Stmt Sym Chal : Type} (S : Set Stmt)
     ∃ msg ans, st'.1 = (msg, ans) :: st.1 ∧ ans ∈ bcsForbiddenDigests r st
 
 open Classical in
-private noncomputable def bcsStickyMemoize (r d : ℕ) {Stmt Sym Chal : Type}
+/-- Sticky-bad wrapper around `bcsMemoize σ`: answers each oracle query identically to
+`bcsMemoize σ` and latches a Boolean flag once any step violates `BCSGoodState` or hits
+`bcsForbiddenDigests r`. -/
+noncomputable def bcsStickyMemoize (r d : ℕ) {Stmt Sym Chal : Type}
     [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
     (S : Set Stmt) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
     (q : List Bool ⊕ BCSFSQuery Stmt Chal) :
     StateT (BCSTraceState Stmt Chal × Bool) PMF (BCSROMSpec Stmt Chal q) :=
-  fun (st, badFlag) =>
+  private_decl% fun (st, badFlag) =>
     (bcsMemoize σ q st).map fun (ans, st') =>
       (ans, (st', badFlag || decide (BCSStepBad r d S doomed decSym defaultSym st st')))
 
@@ -302,13 +325,17 @@ private theorem bcsStickyMemoize_inr (r d : ℕ) {Stmt Sym Chal : Type}
   simp only [bcsStickyMemoize, bcsMemoize, RandomOracle.memoizeSum_inr, PMF.map_comp,
     Function.comp_def]
 
-private def BCSStickyBad (r d : ℕ) {Stmt Sym Chal : Type} (S : Set Stmt)
+/-- Bad-state predicate for `bcsStickyMemoize`: either the sticky flag is set or `BCSGoodState`
+fails on the current two-channel trace. -/
+@[expose] def BCSStickyBad (r d : ℕ) {Stmt Sym Chal : Type} (S : Set Stmt)
     (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (decSym : List Bool → Sym) (defaultSym : Sym)
     (p : BCSTraceState Stmt Chal × Bool) : Prop :=
   p.2 = true ∨ ¬ BCSGoodState r d S doomed decSym defaultSym p.1
 
-private theorem run_interpret_bcsStickyMemoize_map {Stmt Sym Chal γ : Type}
+/-- Forgetting the sticky-bad flag in an execution under `bcsStickyMemoize` recovers the plain
+`bcsMemoize` execution. -/
+theorem run_interpret_bcsStickyMemoize_map {Stmt Sym Chal γ : Type}
     [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
     (S : Set Stmt) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
     (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
@@ -321,6 +348,70 @@ private theorem run_interpret_bcsStickyMemoize_map {Stmt Sym Chal γ : Type}
     (bcsStickyMemoize r d S doomed decSym defaultSym σ) (bcsMemoize σ) Prod.fst
     (fun q ⟨st₀, flag₀⟩ => ?_) prog (st, badFlag)
   simp [bcsStickyMemoize, Function.comp_def, PMF.map, PMF.bind_pure]
+
+/-- Along a `liftRight` program run under `bcsStickyMemoize`, the Merkle trace `tr_MT` is unchanged.
+-/
+theorem fst_eq_of_mem_support_bcsStickyMemoize_liftRight {γ : Type}
+    [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
+    (S : Set Stmt) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
+    (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
+    (prog : OracleComp (BCSFSSpec Stmt Chal) γ)
+    {tr_MT tr_MT' : List (List Bool × List Bool)}
+    {tr_FS tr_FS' : List (BCSFSQuery Stmt Chal × Chal)} {flag flag' : Bool} {res : γ}
+    (hmem : (res, ((tr_MT', tr_FS'), flag')) ∈
+      ((OracleComp.interpret (bcsStickyMemoize r d S doomed decSym defaultSym σ)
+        (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run
+          ((tr_MT, tr_FS), flag)).support) :
+    tr_MT' = tr_MT := by
+  have hproj : (res, (tr_MT', tr_FS')) ∈
+      ((OracleComp.interpret (bcsMemoize σ)
+        (OracleComp.liftRight (spec₁ := MerkleHashSpec) prog)).run (tr_MT, tr_FS)).support :=
+    run_interpret_bcsStickyMemoize_map S doomed decSym defaultSym σ _ (tr_MT, tr_FS) flag ▸
+      (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hmem, rfl⟩
+  supp_cases hproj [bcsMemoize, RandomOracle.run_interpret_memoizeSum_liftRight] with
+    ⟨⟨_, _⟩, -, rfl, rfl, rfl⟩
+  rfl
+
+/-- Along a `liftLeft` program run under `bcsStickyMemoize`, if the final sticky flag is `false`,
+then the initial sticky flag was `false`, `tr_FS' = tr_FS`, and `bcsExtractTable` is unchanged on
+every root appearing in the first `r` roots of any Fiat–Shamir entry in `tr_FS`. -/
+theorem extractTable_eq_of_mem_support_bcsStickyMemoize_liftLeft {γ : Type}
+    [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
+    (S : Set Stmt) (doomed : Stmt → List (OracleTable d Sym × Chal) → Prop)
+    (decSym : List Bool → Sym) (defaultSym : Sym) (σ : ℕ)
+    (prog : OracleComp MerkleHashSpec γ)
+    {tr_MT tr_MT' : List (List Bool × List Bool)}
+    {tr_FS tr_FS' : List (BCSFSQuery Stmt Chal × Chal)} {flag : Bool} {res : γ}
+    (hmem : (res, ((tr_MT', tr_FS'), false)) ∈
+      ((OracleComp.interpret (bcsStickyMemoize r d S doomed decSym defaultSym σ)
+        (OracleComp.liftLeft (spec₂ := BCSFSSpec Stmt Chal) prog)).run
+          ((tr_MT, tr_FS), flag)).support) :
+    flag = false ∧ tr_FS' = tr_FS ∧
+      ∀ rt ∈ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r),
+        bcsExtractTable decSym defaultSym tr_MT' d rt =
+          bcsExtractTable decSym defaultSym tr_MT d rt := by
+  induction prog using OracleComp.induction generalizing tr_MT tr_FS flag with
+  | pure a =>
+    supp_cases hmem [liftLeft_pure, run_interpret_pure]
+    exact ⟨rfl, rfl, fun _ _ => rfl⟩
+  | query_bind msg cont ih =>
+    rw [← OracleComp.runWith_eq_run_interpret] at hmem
+    supp_cases hmem [liftLeft_freeMBind, liftLeft_query, OracleComp.runWith_freeMBind,
+      OracleComp.runWith_query, bcsStickyMemoize_inl] with
+      ⟨_, ⟨⟨ans₂, tr_MT₁⟩, hmt, rfl⟩, hcont⟩
+    rw [OracleComp.runWith_eq_run_interpret] at hcont
+    obtain ⟨hflag₁, hfs_eq, hextract_tail⟩ := ih ans₂ hcont
+    dsimp only at hflag₁ hfs_eq hextract_tail
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hflag₁
+    obtain ⟨rfl, hnot_step⟩ := hflag₁
+    refine ⟨rfl, hfs_eq, fun rt hrt => ?_⟩
+    rw [hextract_tail rt hrt]
+    supp_cases hmt [RandomOracle.mem_support_memoize_iff]
+    · rfl
+    · obtain ⟨_, hchildren, hnot_fs⟩ := mem_bcsForbiddenDigests_not_elim
+        fun hforb => hnot_step (Or.inr ⟨msg, ans₂, rfl, hforb⟩)
+      exact bcsExtractTable_cons_of_ne decSym defaultSym tr_MT msg
+        (fun heq => hnot_fs (heq ▸ hrt)) hchildren
 
 private theorem toOuterMeasure_bcsStickyMemoize_step [BEq Stmt] [BEq Chal]
     [Fintype Chal] [Nonempty Chal]
@@ -375,7 +466,12 @@ private theorem toOuterMeasure_bcsStickyMemoize_step [BEq Stmt] [BEq Chal]
       (toOuterMeasure_memoize_not_bcsChainDoomed_step hstep hescape decSym defaultSym tr_MT fsq
         hst.2)
 
-private theorem toOuterMeasure_run_bcsStickyMemoize_bad_le {γ : Type}
+/-- **Accumulated sticky-bad bound for `bcsStickyMemoize`**: starting from `(([], []), false)`,
+any program with Merkle query budget `Q_MT` and Fiat–Shamir query budget `Q_FS` ends in
+`BCSStickyBad` with probability at most
+`Q_FS * (ε_rbr + Q_FS * (1 / Fintype.card Chal)) + Q_MT * ((3 * Q_MT + r * Q_FS) * (1 / 2 ^ σ))`.
+-/
+theorem toOuterMeasure_run_bcsStickyMemoize_bad_le {γ : Type}
     [BEq Stmt] [BEq Chal] [Fintype Chal] [Nonempty Chal]
     {S : Set Stmt} {doomed : Stmt → List (OracleTable d Sym × Chal) → Prop}
     {goodStep : Stmt → List (OracleTable d Sym × Chal) → OracleTable d Sym → Chal → Prop}

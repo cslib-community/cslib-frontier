@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Fixed native installation of the public command slots
@@ -253,8 +255,8 @@ private theorem outside_mem (n a : ℕ) (x : Data 12)
       rw [hb]
       omega
     change (afterSlots n (stepData x)).mem a = _
-    rw [ih (stepData x) hrest, step_mem, Function.update_of_ne (by omega : a ≠ x.regs target + 1),
-      Function.update_of_ne (by omega : a ≠ x.regs target)]
+    rw [ih (stepData x) hrest]
+    update_simp [step_mem]
 
 /-- Only cells inside the installed pair range are modified by the installer. -/
 theorem mem_outside (src dst count step : ℕ) (m : ℕ → ℕ) (a : ℕ)
@@ -276,22 +278,17 @@ private theorem indexed_mem (n : ℕ) (x : Data 12) (hstride : 3 ≤ x.regs stri
     · dsimp only
       simp only [Nat.zero_mul, Nat.mul_zero, Nat.add_zero, afterSlots]
       rw [outside_mem n _ (stepData x) (Or.inl (by omega)),
-        outside_mem n (_ + 1) (stepData x) (Or.inl (by omega)), step_mem,
-        Function.update_self, Function.update_of_ne (by omega : x.regs target ≠ x.regs target + 1),
-        Function.update_self]
+        outside_mem n (_ + 1) (stepData x) (Or.inl (by omega))]
+      update_simp [step_mem]
       exact ⟨rfl, rfl⟩
     · have hnext : (stepData x).regs source + n * (stepData x).regs stride ≤
-          (stepData x).regs target := by
-        rw [ha, hs, hb, Nat.succ_mul] at *
-        omega
+          (stepData x).regs target := by rw [ha, hs, hb]; stride_omega
       have h := ih (stepData x) (hs ▸ hstride) hnext i (by omega)
       have hsrc (j : ℕ) (hj : j ≤ 2) :
           (stepData x).mem (x.regs source + (i + 1) * x.regs stride + j) =
             x.mem (x.regs source + (i + 1) * x.regs stride + j) := by
-        have hmul := Nat.mul_le_mul_right (x.regs stride) (show i + 2 ≤ n + 1 by omega)
-        simp only [Nat.succ_mul] at hmul hsep
-        rw [step_mem, Function.update_of_ne (by rw [Nat.succ_mul]; omega),
-          Function.update_of_ne (by rw [Nat.succ_mul]; omega)]
+        have : x.regs source + (i + 1) * x.regs stride + j < x.regs target := by stride_omega
+        update_simp [step_mem]
       have hsa : (stepData x).regs source + i * (stepData x).regs stride =
           x.regs source + (i + 1) * x.regs stride := by rw [ha, hs, Nat.succ_mul]; omega
       have hda : (stepData x).regs target + 2 * i = x.regs target + 2 * (i + 1) := by omega

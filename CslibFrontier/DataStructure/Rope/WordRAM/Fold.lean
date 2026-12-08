@@ -259,7 +259,6 @@ private theorem foldlLoop_spec {r w c S len O : ℕ} {σ : Type*} {g : σ → �
       (hQ _ (List.getElem_mem hj'))
     have p₁ : y₁.regs rPos = O + j := (ho₁ 14).trans hpos
     have o₁ : y₁.regs rOne = 1 := (ho₁ 16).trans hone
-    have fj : Fits w (O + j + 1) := hfit.of_le (by omega)
     have hinc : ExecWithin w (ram[ rPos ← rPos + rOne ]) y₁ (y₁.set rPos (O + j + 1)) 1 := by
       wram_exec [p₁, o₁]
     have e₂ : (y₁.set rPos (O + j + 1)).regs rEnd = O + xs.length := by
@@ -292,8 +291,7 @@ private theorem foldrLoop_spec {r w c S len O : ℕ} {σ : Type*} {g : σ → �
     have hk' : k < xs.length := by omega
     have hdec : ExecWithin w (ram[ rPos ← rPos - rOne ]) x (x.set rPos (O + k)) 1 := by
       have : O + (k + 1) - 1 = O + k := by omega
-      have fk : Fits w (O + k) := hfit.of_le (by omega)
-      wram_exec [hpos, hone, this, fk]
+      wram_exec [hpos, hone, this]
     have p₁ : (x.set rPos (O + k)).regs rPos = O + k := by wram_simp
     obtain ⟨y, hy, hres, hm, ho⟩ := visit_spec hs p₁ (hbuf.holds k hk') (hs.set hb (own_free 14) _)
       (hQ _ (List.getElem_mem hk'))
@@ -348,7 +346,6 @@ theorem foldlCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       R (t.foldl g z) (y.comap bank) ∧
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
-  have f1 : Fits w 1 := hfit.of_le (by omega)
   wram_exec [foldlCode, hout]
   wram_call (toList_phase (x := x.set rPos O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩
@@ -380,7 +377,6 @@ theorem foldrCode_spec {r w c S len L S₀ O a : ℕ} {σ : Type*} {g : σ → �
       R (t.foldr (fun a b => g b a) z) (y.comap bank) ∧
       ∀ m, (m < S₀ ∨ S₀ + t.structuralHeight + 1 ≤ m ∧ m < O ∨ O + t.toList.length ≤ m) →
         (m < S ∨ S + len ≤ m) → y.mem m = x.mem m := by
-  have f1 : Fits w 1 := hfit.of_le (by omega)
   wram_exec [foldrCode, hout]
   wram_call (toList_phase (x := x.set rEnd O) hLS hSO hfit he (by wram_simp [hcur])
     (by wram_simp [hstack]) (by wram_simp [hout])) with y₁ ⟨hout₁, hbuf, hfr₁, hr₁⟩

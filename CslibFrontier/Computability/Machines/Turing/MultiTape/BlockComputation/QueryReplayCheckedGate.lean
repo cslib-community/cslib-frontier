@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Total checked replay with paid rejection output
@@ -88,13 +88,12 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
-  have hleft := budget_comp_linear
-    (of_inO (ComputableInO.inl encBits (Gate.encState (k := k) (Q := Q))))
-    (fst encBits (encSilentOption encBool))
-  have hright := budget_comp_linear
-    (of_inO (ComputableInO.inr encBits (Gate.encState (k := k) (Q := Q))))
-    (Gate.machine_next_inSpace M e)
-  exact sumElimFst hleft hright
+  have := Gate.machine_next_inSpace M e
+  unfold machine encState
+  refine sumElimFst (f := fun p : List Bool × Option Bool => (Sum.inl p.1 : State k Q))
+    (g := fun p => (Sum.inr ((Gate.machine M e).next p) : State k Q)) ?_ ?_
+  · space
+  · space
 
 /-- No branch emits intermediate output. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :

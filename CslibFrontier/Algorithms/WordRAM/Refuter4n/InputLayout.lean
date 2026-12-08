@@ -14,10 +14,11 @@ public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.TruthTable
 import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 import Mathlib.Data.List.GetD
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Word layout of the input circuit of the `4n - 9d` refuter, and its charged decoding
@@ -815,10 +816,9 @@ private theorem exec_litX0 {w W : ℕ} (y : Data 24) (L : List ℕ) (hW : Fits w
       (∀ i : Fin 24, i ≠ rX0 → z.regs i = y.regs i) ∧
       z.regs rX0 = wireLit (y.regs rN) L (y.regs rX0) := by
   refine WP.exists_execWithin ?_
-  unfold litX0
-  wram_exec [hfour]
-  · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp; simp [wireLit, hc]⟩
-  · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp; simp [wireLit, hc, hm (by omega)]⟩
+  wram_exec * [litX0, hfour]
+  · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc]⟩
+  · exact ⟨rfl, fun i hi => by wram_simp, by wram_simp [wireLit, hc, hm (by omega)]⟩
 
 /-- The literal code of the wire word in `rX1`: `litX0` with the registers `rX0, rX1` swapped. -/
 private def litX1 : Code .standard 24 := litX0.rename (Equiv.swap rX0 rX1)
@@ -866,8 +866,7 @@ private theorem exec_absorbBlk {w : ℕ} (y : Data 24) (hw : 5 ≤ w)
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   have hlo := swapLo_lt _ ht
   refine WP.exists_execWithin ?_
-  unfold absorbBlk
-  wram_exec [hone, htwo, hthree, hfive]
+  wram_exec * [absorbBlk, hone, htwo, hthree, hfive]
   all_goals exact ⟨rfl, fun i h1 h2 h3 => by wram_simp, by
     wram_simp
     simp only [absorbNeg, swapLo, swapHi, *, ↓reduceIte]⟩
@@ -911,8 +910,7 @@ private theorem exec_classBlk {w W : ℕ} (y : Data 24) (hW : Fits w W) (hw : 5 
         y.regs rRow + 3 * (y.regs rN + y.regs rI) + 3 ≤ a) → z.mem a = y.mem a := by
   have h16 : Fits w 16 := Nat.lt_of_lt_of_le (by decide) (Nat.pow_le_pow_right two_pos hw)
   refine WP.exists_execWithin ?_
-  unfold classBlk
-  wram_exec [hone, hzero, htwo, hthree, hfour, hfive]
+  wram_exec * [classBlk, hone, hzero, htwo, hthree, hfour, hfive]
   all_goals
     refine ⟨fun i h1 h2 h3 h4 h5 => by wram_simp, ?_, ?_, fun c hc3 => ?_, fun a ha => ?_⟩
   all_goals wram_simp
@@ -970,8 +968,7 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
       y₁.regs rT = tr.tag ∧ y₁.regs rX0 = tr.left ∧ y₁.regs rX1 = tr.right ∧
       y₁.regs rA = y.regs rA + 3 := by
     refine WP.exists_execWithin ?_
-    unfold readBlk
-    wram_exec [hone, htr₀, htr₁, htr₂]
+    wram_exec * [readBlk, hone, htr₀, htr₁, htr₂]
     exact ⟨rfl, fun i h1 h2 h3 h4 => by wram_simp, by wram_simp, by wram_simp, by wram_simp,
       by wram_simp⟩
   have r₁ : ∀ i : Fin 24, i.val < 17 → i ≠ rA → y₁.regs i = y.regs i := fun i hi hiA =>
@@ -1035,10 +1032,10 @@ private theorem exec_lineBody {w W : ℕ} (y : Data 24) (L : List ℕ) (tr : Lin
         regs_frame
       · wram_simp * [ho, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero]
       · wram_simp * [ho, hz c hc, rowField]
-  obtain ⟨y₂, he₂, f₂, vC₂, vG₂, vR₂, vF₂⟩ := hbr
   refine WP.exists_execWithin ?_
   unfold lineBody
-  refine WP.seq (WP.of_execWithin he₁ (WP.seq (WP.of_execWithin he₂ ?_)))
+  wram_call he₁ with y₁' rfl
+  wram_call hbr with y₂ ⟨f₂, vC₂, vG₂, vR₂, vF₂⟩
   wram_exec * [storeBlk]
   refine ⟨fun i hi => ?_, by wram_simp *, by wram_simp * [hj_def], by wram_simp *, by regs_frame,
     by wram_simp, fun c hc => ?_, fun a ha hR => ?_⟩
@@ -1148,198 +1145,176 @@ theorem exec_initCode (C : Circuit (fullSignature 2 Bool) n 1) {w : ℕ} (hw : F
       y₀.regs r16 = 16 ∧ y₀.regs rRow = row ∧ y₀.regs rLit = top ∧ y₀.regs rPhi = phi ∧
       y₀.regs rBase = base ∧ y₀.regs rP = 1 ∧ y₀.regs rG = 0 ∧ y₀.regs rI = 0 := by
     refine WP.exists_execWithin ?_
-    wram_exec [setup, hi1, hi2]
+    wram_exec * [setup, hi1, hi2]
     refine ⟨rfl, ?_⟩
     repeat' apply And.intro
     all_goals wram_simp
     all_goals omega
-  -- the `phi` rows
+  -- the `phi` rows, parameter mask, line loop, and output literal
   let P₁ (i : ℕ) (y : Data 24) : Prop :=
-    (∀ r : Fin 24, r.val < 13 → y.regs r = y₀.regs r) ∧ y.regs rP = 2 ^ i ∧ y.regs rG = 0 ∧
-      (∀ k < i, y.mem (phi + k) = 2 ^ k) ∧ ∀ a, ¬(phi ≤ a ∧ a < phi + i) → y.mem a = m₀ a
-  obtain ⟨y₁, he₁, ⟨hr₁, hP₁, hG₁, hphi₁, hf₁⟩, hI₁⟩ := ExecWithin.loop_count
-    (body := phiBody) (index := rI) (limit := rN) (N := n) (T := 4) (w := w) P₁
-    (fun y hy => (hy.1 rN (by decide)).trans eN)
-    (fun y hy hlt => by
-      obtain ⟨hr, hp, hg, hm, hf⟩ := hy
-      have hlt' : y.regs rI < n := hlt
-      have := hpw (y.regs rI) (by omega)
-      refine WP.exists_execWithin ?_
-      wram_exec * [phiBody, hp]
-      obtain ⟨hm', hf'⟩ := prefix_write_step (e := fun k => 2 ^ k) hm hf rfl
-      refine ⟨⟨?_, by wram_simp; rw [pow_succ]; ring, by regs_frame, hm', hf'⟩, by wram_simp⟩
-      intro i hi
-      wram_simp (disch := refine ne_of_lt_val hi ?_; decide) [hr i hi])
-    (by rw [eI₀]; omega)
-    (by rw [eI₀]; exact ⟨fun _ _ => rfl, eP₀, eG₀, fun k hk => absurd hk (Nat.not_lt_zero _),
-      fun a _ => by rw [hm₀]⟩)
-  -- the parameter mask, start of the line loop
-  have := hpw n (by omega)
-  obtain ⟨y₂, he₂, hm₂, hr₂, hP₂, hG₂, hI₂, hA₂⟩ : ∃ y₂, ExecWithin w mid y₁ y₂ 4 ∧
-      y₂.mem = Function.update y₁.mem base (2 ^ n - 1) ∧
-      (∀ r : Fin 24, r.val < 13 → y₂.regs r = y₁.regs r) ∧ y₂.regs rP = 2 ^ n ∧
-      y₂.regs rG = 0 ∧ y₂.regs rI = 0 ∧ y₂.regs rA = 3 := by
-    refine WP.exists_execWithin ?_
-    wram_exec * [mid, hP₁]
-    refine ⟨by wram_simp, fun i hi => ?_, by regs_frame, by regs_frame, by wram_simp, by wram_simp⟩
-    wram_simp (disch := refine ne_of_lt_val hi ?_; decide)
-  -- memory before the line loop
-  have hm₁in : ∀ a, a < base → y₂.mem a = m₀ a := fun a ha => by
-    rw [hm₂, Function.update_of_ne (by omega), hf₁ a (by omega)]
-  have hm₁z : ∀ a, base < a → a < phi → y₂.mem a = 0 := fun a h1 h2 => by
-    rw [hm₂, Function.update_of_ne (by omega), hf₁ a (by omega)]
-    exact hi0 a (by omega)
-  -- the line loop
-  let Q (k : ℕ) (y : Data 24) : Prop :=
-    (∀ r : Fin 24, r.val < 13 → y.regs r = y₀.regs r) ∧ y.regs rA = 3 + 3 * k ∧
-      y.regs rP = 2 ^ (n + k) ∧ y.regs rG = gmask C k ∧
+    y.regs rP = 2 ^ i ∧ (∀ k < i, y.mem (phi + k) = 2 ^ k) ∧
+      ∀ a, ¬(phi ≤ a ∧ a < phi + i) → y.mem a = m₀ a
+  let Q (m₂ : ℕ → ℕ) (k : ℕ) (y : Data 24) : Prop :=
+    y.regs rA = 3 + 3 * k ∧ y.regs rP = 2 ^ (n + k) ∧ y.regs rG = gmask C k ∧
       (∀ j < k, y.mem (top + j) = ((outs C).getD j ⟨0, none⟩).lit) ∧
       (∀ j < k, ∀ c < 3, y.mem (row + 3 * (n + j) + c) =
         rowField ((outs C).getD j ⟨0, none⟩).row c) ∧
       ∀ a, ¬(top ≤ a ∧ a < top + k) → ¬(row + 3 * n ≤ a ∧ a < row + 3 * (n + k)) →
-        y.mem a = y₂.mem a
-  obtain ⟨y₃, he₃, ⟨hr₃, hA₃, hP₃, hG₃, hlit₃, hrow₃, hf₃⟩, hI₃⟩ := ExecWithin.loop_count
-    (body := lineBody) (index := rI) (limit := rS) (N := s) (T := 71) (w := w) Q
-    (fun y hy => (hy.1 rS (by decide)).trans eS)
-    (fun y hy hlt => by
-      obtain ⟨hr, hA, hp, hg, hlit, hrw, hf⟩ := hy
-      set k := y.regs rI with hk
-      have hks : k < s := hlt
-      have hin : ∀ a, a < base → y.mem a = m₀ a := fun a ha => by
+        y.mem a = m₂ a
+  refine WP.exists_execWithin ?_
+  unfold initCode initTime
+  wram_call he₀ with _ rfl
+  refine WP.seq ?_
+  refine WP.loop_count (N := n) (T := 4) P₁ (by decide) eN (by simp only [eI₀, Nat.zero_le])
+    (eI₀ ▸ ⟨eP₀, fun _ hk => absurd hk (Nat.not_lt_zero _), fun a _ => congrFun hm₀ a⟩) ?_ ?_
+  · intro k hlt _ mem hk_eq ⟨hp, hm, hf⟩
+    wram_simp at hk_eq hp hm hf
+    have := hpw k (by omega)
+    wram_exec * [phiBody, ePhi, eOne, hk_eq, hp]
+    refine ⟨by wram_simp, by wram_simp; rw [pow_succ]; ring, fun j hj => ?_, fun a ha => ?_⟩
+    · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
+      · wram_simp [hm j hj]
+      · wram_simp
+    · wram_simp [hf a (by omega)]
+  · intro v₁ m₁ hI₁ ⟨hP₁, hphi₁, hf₁⟩
+    wram_simp at hI₁ hP₁ hphi₁ hf₁
+    have := hpw n (by omega)
+    wram_exec * [mid, hP₁]
+    set m₂ : ℕ → ℕ := Function.update m₁ base (2 ^ n - 1)
+    have hm₁in : ∀ a, a < base → m₂ a = m₀ a := fun a ha => by
+      update_simp [m₂]
+      exact hf₁ a (by omega)
+    have hm₁z : ∀ a, base < a → a < phi → m₂ a = 0 := fun a h1 h2 => by
+      update_simp [m₂]
+      rw [hf₁ a (by omega)]
+      exact hi0 a (by omega)
+    refine WP.loop_count (N := s) (T := 71) (Q m₂) (by decide) (by wram_simp [eS])
+      (by wram_simp [Nat.zero_le])
+      ⟨by wram_simp, by wram_simp [hP₁], by wram_simp [eG₀]; rfl,
+        fun j hj => absurd hj (Nat.not_lt_zero _),
+        fun j hj => absurd hj (Nat.not_lt_zero _),
+        fun _ _ _ => by simp only [m₂, Data.set_mem, Data.write_mem, Data.havoc_mem]⟩ ?_ ?_
+    · intro k hks v mem hk ⟨hA, hp, hg, hlit, hrw, hf⟩
+      wram_simp at hk hA hp hg hlit hrw hf
+      have hin : ∀ a, a < base → mem a = m₀ a := fun a ha => by
         rw [hf a (by omega) (by omega), hm₁in a ha]
-      have hNy : y.regs rN = n := by regs_frame
-      have hRy : y.regs rRow = row := by regs_frame
-      have hLy : y.regs rLit = top := by regs_frame
       have hgm := gmask_add C k
       have hpk := hpw (n + k) (by omega)
       obtain ⟨t₀, t₁, t₂⟩ := hitr k hks
-      have hL (j) (hj : j < k) :
-          y.mem (j + top) = (((outs C).take k).map DecodedLine.lit).getD j 0 := by
-        rw [Nat.add_comm, hlit j hj, getD_take_outs C hj]
-      have hLb (j) (hj : j < k) : (((outs C).take k).map DecodedLine.lit).getD j 0 + 1 ≤ W := by
-        rw [getD_take_outs C hj]
-        have := code_lt C (show j < C.size by omega)
-        change _ < 2 * (n + s) + 4 at this
-        omega
-      have hzero (c) (hc : c < 3) : y.mem (y.regs rRow + 3 * (y.regs rN + y.regs rI) + c) = 0 := by
-        rw [hRy, hNy, ← hk, hf _ (by omega) (by omega), hm₁z _ (by omega) (by omega)]
-      refine WP.exists_execWithin ?_
+      have hzero (c) (hc : c < 3) : mem (row + 3 * (n + k) + c) = 0 := by
+        rw [hf _ (by omega) (by omega), hm₁z _ (by omega) (by omega)]
       wram_call (exec_lineBody (L := ((outs C).take k).map DecodedLine.lit)
           (tr := (progWords C.program).getD k ⟨0, 0, 0⟩) (W := W))
-        [show y.mem (3 + 3 * k) = _ from (hin _ (by omega)).trans t₀,
-          show y.mem (3 + 3 * k + 1) = _ from (hin _ (by omega)).trans t₁,
-          show y.mem (3 + 3 * k + 1 + 1) = _ from
+        [eN, eRow, eLit, hk, hA, hp, hg,
+          show mem (3 + 3 * k) = _ from (hin _ (by omega)).trans t₀,
+          show mem (3 + 3 * k + 1) = _ from (hin _ (by omega)).trans t₁,
+          show mem (3 + 3 * k + 1 + 1) = _ from
             (hin _ (by omega)).trans (by simpa only [Nat.add_assoc] using t₂),
-          hok k hks, hL, hLb, hzero] with z ⟨rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩
+          hok k hks, hzero] with z ⟨rz, Az, Iz, Pz, Gz, litz, rowz, fz⟩
+      case hL =>
+        intro j hj
+        wram_simp [eLit, hk] at hj ⊢
+        rw [Nat.add_comm, hlit j hj, getD_take_outs C hj]
+      case hLb =>
+        intro j hj
+        wram_simp [hk] at hj ⊢
+        rw [getD_take_outs C hj]
+        have : ((outs C).getD j ⟨0, none⟩).lit < 2 * (n + s) + 4 := code_lt C (by omega)
+        omega
       have hlo : lineOut n k (((outs C).take k).map DecodedLine.lit)
           ((progWords C.program).getD k ⟨0, 0, 0⟩) = (outs C).getD k ⟨0, none⟩ :=
         (getD_decodeLines _ (by rw [htl]; exact hks)).symm
-      simp only [hNy, hLy, hRy, ← hk, hlo] at Gz litz rowz fz
-      refine ⟨by omega, ⟨fun r hr' => (rz r hr').trans (hr r hr'), by rw [Az, hA]; ring,
-        by rw [Pz, hp, ← Nat.add_assoc, pow_succ]; ring,
-        by rw [Gz, hg, hp, gmask, gmask, Finset.sum_range_succ], fun j hj => ?_,
-        fun j hj c hc => ?_, fun a ha1 ha2 => ?_⟩, Iz⟩
+      wram_simp [eN, eRow, eLit, hk, hlo] at Iz Gz litz rowz fz
+      refine ⟨le_rfl, Iz, by wram_simp [Az, hA]; ring,
+        by wram_simp [Pz, hp, ← Nat.add_assoc, pow_succ]; ring,
+        by wram_simp [Gz, hg, hp, gmask, Finset.sum_range_succ], fun j hj => ?_,
+        fun j hj c hc => ?_, fun a ha1 ha2 => (fz a (by omega) (by omega)).trans
+          (hf a (by omega) (by omega))⟩
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
-        · rw [fz _ (by omega) (by omega)]; exact hlit j hj
+        · exact (fz _ (by omega) (by omega)).trans (hlit j hj)
         · exact litz
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
-        · rw [fz _ (by omega) (by omega)]; exact hrw j hj c hc
+        · exact (fz _ (by omega) (by omega)).trans (hrw j hj c hc)
         · exact rowz c hc
-      · rw [fz a (by omega) (by omega)]
-        exact hf a (by omega) (by omega))
-    (by rw [hI₂]; omega)
-    (by
-      rw [hI₂]
-      refine ⟨fun r hr => (hr₂ r hr).trans (hr₁ r hr), by rw [hA₂], by rw [hP₂, Nat.add_zero], by
-        rw [hG₂]; rfl, fun j hj => absurd hj (Nat.not_lt_zero _),
-        fun j hj => absurd hj (Nat.not_lt_zero _), fun _ _ _ => rfl⟩)
-  -- the output literal and the gate mask
-  have hin₃ : ∀ a, a < base → y₃.mem a = m₀ a := fun a ha => by
-    rw [hf₃ a (by omega) (by omega), hm₁in a ha]
-  have hwo := Wire.toNat_lt (C.outputs 0)
-  have hn₃ : y₃.regs rN = n := by regs_frame
-  have hl₃ : y₃.regs rLit = top := by regs_frame
-  have hlookup (hge : n ≤ (C.outputs 0).toNat) :
-      y₃.mem ((C.outputs 0).toNat - n + top) =
-        ((outs C).map DecodedLine.lit).getD ((C.outputs 0).toNat - n) 0 := by
-    rw [Nat.add_comm, hlit₃ _ (by omega)]
-    exact (List.getD_map (l := outs C) (d := ⟨0, none⟩) DecodedLine.lit).symm
-  obtain ⟨y₆, hefinal, hmem₂, hmem₃, hmemo⟩ : ∃ z, ExecWithin w
-      (.seq final₁ (.seq litX0 final₂)) y₃ z 11 ∧ z.mem (base + 2) = gmask C s ∧
-      z.mem (base + 3) = litCode (initialState C).out ∧
-      ∀ a, a ≠ base + 2 → a ≠ base + 3 → z.mem a = y₃.mem a := by
-    -- Later register and memory reads start from the completed line scan.
-    clear! y₁ y₂
-    refine WP.exists_execWithin ?_
-    wram_exec * [final₁, (hin₃ _ (show 3 + 3 * s < base by omega)).trans hiout]
-    wram_call (exec_litX0 (L := (outs C).map DecodedLine.lit) (W := W))
-      with y₅ ⟨hm₅, hr₅, hX₅⟩
-    · have hout : y₅.regs rX0 = litCode (initialState C).out := by
-        rw [hX₅]; wram_simp * [out_eq]
-      wram_exec * [final₂, hout]
-      exact ⟨by wram_simp, by wram_simp, by mem_frame⟩
-    · wram_simp *
-      exact hlookup
-  refine ⟨y₆, (he₀.seq (he₁.seq (he₂.seq (he₃.seq hefinal)))).mono ?_, ?_⟩
-  · rw [eI₀, hI₂]; simp only [initTime, Nat.sub_zero]; omega
-  -- The remaining memory and frame goals are independent of widths and setup registers.
-  clear! w y₀
-  have hrest₀ : y₃.mem base = 2 ^ n - 1 := by
-    rw [hf₃ base (by omega) (by omega), hm₂, Function.update_self]
-  have hrestz : ∀ a, base < a → a < phi → ¬(row + 3 * n ≤ a ∧ a < row + 3 * (n + s)) →
-      y₃.mem a = 0 := fun a h1 h2 h3 => by
-    rw [hf₃ a (by omega) h3, hm₁z _ h1 h2]
-  have hkeep (a) (ha : base + 4 ≤ a) : y₆.mem a = y₃.mem a := hmemo a (by omega) (by omega)
-  constructor
-  · refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
-      (fun k hk => absurd hk (by simp [initialPacked]))
-    · change y₆.mem base = maskOf (Finset.range n)
-      rw [hmemo base (by omega) (by omega), hrest₀, maskOf_range]
-    · change y₆.mem (base + 1) = 0
-      rw [hmemo (base + 1) (by omega) (by omega), hrestz _ (by omega) (by omega) (by omega)]
-    · change y₆.mem (base + 2) = maskOf (initialState C).gates
-      rw [hmem₂, maskOf_gates]; rfl
-    · exact hmem₃
-    · change y₆.mem (base + 4) = 0
-      rw [hkeep _ le_rfl, hrestz _ (by omega) (by omega) (by omega)]
-    · have hJN : J < n + s := by simpa [initialPacked, nameBound] using hJ
-      have hrowJ : (initialPacked C).gateRows.getD J ⟨0, 0, 0⟩ =
-          if J ∈ (initialState C).gates then rowOf ((initialState C).gate J) else ⟨0, 0, 0⟩ := by
-        rw [List.getD_eq_getElem _ _ hJ]; simp [initialPacked]
-      have hcell (c) : y₆.mem ((layout C).rowAddr J c) = y₃.mem (row + 3 * J + c) := by
-        have haddr : (layout C).rowAddr J c = row + 3 * J + c := by
-          simp only [Layout.rowAddr, layout]; omega
-        rw [haddr]
-        exact hkeep _ (by omega)
-      simp only [hcell, hrowJ]
-      rcases Nat.lt_or_ge J n with hJn | hJn
-      · have hJg : J ∉ (initialState C).gates := fun h => by
-          have := mem_gates_ofCircuitBinary h; omega
-        simp only [hJg, ↓reduceIte]
-        exact ⟨hrestz _ (by omega) (by omega) (by omega), hrestz _ (by omega) (by omega)
-          (by omega), hrestz _ (by omega) (by omega) (by omega)⟩
-      · obtain ⟨j, rfl⟩ : ∃ j, J = n + j := ⟨J - n, by omega⟩
-        have hj : j < s := by omega
-        obtain ⟨h0, h1, h2⟩ := rowField_getD ((outs C).getD j ⟨0, none⟩).row
-        rw [hrow₃ j hj 0 (by decide), hrow₃ j hj 1 (by decide), hrow₃ j hj 2 (by decide), h0, h1,
-          h2, getD_outs C hj]
-        split_ifs <;> exact ⟨rfl, rfl, rfl⟩
-    · have heE : e < 5 * n + 7 * s := by simpa [initialPacked, eqnBound] using he
-      have : (layout C).eqnAddr e = row + 3 * (n + s) + e := by
-        simp only [Layout.eqnAddr, layout, nameBound]; omega
-      rw [this, hkeep _ (by omega), hrestz _ (by omega) (by omega) (by omega)]
-      simp [initialPacked]
-    · have hin : i < n := by simpa [initialPacked] using hi
-      have : (layout C).phiAddr i = phi + i := by
-        simp only [Layout.phiAddr, layout, nameBound, eqnBound]; omega
-      rw [this, hkeep _ (by omega), hf₃ _ (by omega) (by omega), hm₂,
-        Function.update_of_ne (by omega), hphi₁ i hin, List.getD_eq_getElem _ _ hi]
-      simp [initialPacked]
-  · intro a ha
-    have hb : (layout C).base = base := rfl
-    have he : workEnd C = top + s := by rw [workEnd_eq]; omega
-    rw [hb, he] at ha
-    rw [hmemo a (by omega) (by omega), hf₃ a (by omega) (by omega), hm₂,
-      Function.update_of_ne (by omega), hf₁ a (by omega)]
+    · intro v₃ m₃ hI₃ ⟨hA₃, hP₃, hG₃, hlit₃, hrow₃, hf₃⟩
+      wram_simp at hI₃ hA₃ hP₃ hG₃ hlit₃ hrow₃ hf₃
+      have hin₃ : ∀ a, a < base → m₃ a = m₀ a := fun a ha => by
+        rw [hf₃ a (by omega) (by omega), hm₁in a ha]
+      have hwo := Wire.toNat_lt (C.outputs 0)
+      have hlookup (hge : n ≤ (C.outputs 0).toNat) :
+          m₃ ((C.outputs 0).toNat - n + top) =
+            ((outs C).map DecodedLine.lit).getD ((C.outputs 0).toNat - n) 0 := by
+        rw [Nat.add_comm, hlit₃ _ (by omega)]
+        exact (List.getD_map (l := outs C) (d := ⟨0, none⟩) DecodedLine.lit).symm
+      wram_exec * [final₁, hA₃, (hin₃ _ (show 3 + 3 * s < base by omega)).trans hiout]
+      wram_call (exec_litX0 (L := (outs C).map DecodedLine.lit) (W := W))
+        with y₅ ⟨hm₅, hr₅, hX₅⟩
+      · have hout : y₅.regs rX0 = litCode (initialState C).out := by wram_simp * [hX₅, out_eq]
+        wram_exec * [final₂, hout]
+        have hb : (layout C).base = base := rfl
+        have hrest₀ : m₃ base = 2 ^ n - 1 := by
+          rw [hf₃ base (by omega) (by omega)]
+          update_simp [m₂]
+        have hrestz : ∀ a, base < a → a < phi → ¬(row + 3 * n ≤ a ∧ a < row + 3 * (n + s)) →
+            m₃ a = 0 := fun a h1 h2 h3 => by
+          rw [hf₃ a (by omega) h3, hm₁z _ h1 h2]
+        constructor
+        · refine Stored.of_words ?_ ?_ ?_ ?_ ?_ (fun J hJ => ?_) (fun e he => ?_) (fun i hi => ?_)
+            (fun k hk => absurd hk (by simp [initialPacked]))
+          · wram_simp [hb, hm₅, hrest₀, initialPacked, maskOf_range]
+          · wram_simp [hb, hm₅, initialPacked, hrestz (base + 1) (by omega) (by omega) (by omega)]
+          · wram_simp [hb, initialPacked, maskOf_gates]
+            rfl
+          · wram_simp [hb, initialPacked]
+          · wram_simp [hb, hm₅, initialPacked, List.length_nil,
+              hrestz (base + 4) (by omega) (by omega) (by omega)]
+          · have hJN : J < n + s := by simpa [initialPacked, nameBound] using hJ
+            have hrowJ : (initialPacked C).gateRows.getD J ⟨0, 0, 0⟩ =
+                if J ∈ (initialState C).gates then rowOf ((initialState C).gate J)
+                else ⟨0, 0, 0⟩ := by
+              rw [List.getD_eq_getElem _ _ hJ]
+              simp [initialPacked]
+            have hcell (c) :
+                ((y₅.set rV (base + 3) |>.write (base + 3) (litCode (initialState C).out) |>.set rV
+                  (base + 2) |>.write (base + 2) (gmask C s)).mem ((layout C).rowAddr J c)) =
+                m₃ (row + 3 * J + c) := by
+              have haddr : (layout C).rowAddr J c = row + 3 * J + c := by
+                simp only [Layout.rowAddr, layout]; omega
+              rw [haddr]
+              wram_simp [hm₅]
+            simp only [hcell, hrowJ]
+            rcases Nat.lt_or_ge J n with hJn | hJn
+            · have hJg : J ∉ (initialState C).gates := fun h => by
+                have := mem_gates_ofCircuitBinary h; omega
+              simp only [hJg, ↓reduceIte]
+              exact ⟨hrestz _ (by omega) (by omega) (by omega), hrestz _ (by omega) (by omega)
+                (by omega), hrestz _ (by omega) (by omega) (by omega)⟩
+            · obtain ⟨j, rfl⟩ : ∃ j, J = n + j := ⟨J - n, by omega⟩
+              have hj : j < s := by omega
+              obtain ⟨h0, h1, h2⟩ := rowField_getD ((outs C).getD j ⟨0, none⟩).row
+              rw [hrow₃ j hj 0 (by decide), hrow₃ j hj 1 (by decide), hrow₃ j hj 2 (by decide),
+                h0, h1, h2, getD_outs C hj]
+              split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+          · have heE : e < 5 * n + 7 * s := by simpa [initialPacked, eqnBound] using he
+            have : (layout C).eqnAddr e = row + 3 * (n + s) + e := by
+              simp only [Layout.eqnAddr, layout, nameBound]; omega
+            rw [this]
+            wram_simp [hm₅, hrestz (row + 3 * (n + s) + e) (by omega) (by omega) (by omega)]
+            simp [initialPacked]
+          · have hin : i < n := by simpa [initialPacked] using hi
+            have : (layout C).phiAddr i = phi + i := by
+              simp only [Layout.phiAddr, layout, nameBound, eqnBound]; omega
+            rw [this, List.getD_eq_getElem _ _ hi]
+            wram_simp [hm₅, hf₃ (phi + i) (by omega) (by omega)]
+            update_simp [m₂]
+            simp [hphi₁ i hin, initialPacked]
+        · intro a ha
+          have he : workEnd C = top + s := by rw [workEnd_eq]; omega
+          rw [hb, he] at ha
+          wram_simp [hm₅, hf₃ a (by omega) (by omega)]
+          update_simp [m₂]
+          exact hf₁ a (by omega)
+      · wram_simp *
+        exact hlookup
 
 end Cslib.Algorithms.WordRAM.Refuter4n

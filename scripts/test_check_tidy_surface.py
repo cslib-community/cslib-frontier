@@ -121,6 +121,42 @@ class CountingTests(unittest.TestCase):
         self.lib.constants[row["n"]] = row
         self.assertNotIn("A.exposed_apply", self.names())
 
+    def test_generated_constant_from_non_tidy_parent_is_caught(self) -> None:
+        # `@[simps]`-like generated lemma whose parent (`A.opaqueBody`) is not itself tidy must be
+        # caught even though `.ilean` marks it `role == "generated"`.
+        key, info, row = declaration("CslibFrontier.Classes.A", "A.opaqueBody_prop", 24,
+                                     tidy=(TIDY,), parent="A.opaqueBody")
+        self.lib.ileans["CslibFrontier.Classes.A"]["references"][key] = info
+        self.lib.constants[row["n"]] = row
+        # `@[simps!]`-like exported theorem omitted from `.ilean` binders altogether.
+        self.lib.constants["A.opaqueBody_bang"] = {
+            "n": "A.opaqueBody_bang", "m": "CslibFrontier.Classes.A", "k": "axiom", "e": "axiom",
+            "doc": False, "tidy": [TIDY], "tb": [], "u": [],
+            "r": [24, 2, 24, 8, 24, 2, 24, 8],
+        }
+        # Exported `@[simps!]` theorem inside an already-counted declaration's range must NOT
+        # double-count, nor should internal `_proof_1` or range-less compiler auxiliaries.
+        self.lib.constants["A.exposed_bang"] = {
+            "n": "A.exposed_bang", "m": "CslibFrontier.Classes.A", "k": "axiom", "e": "axiom",
+            "doc": False, "tidy": [TIDY], "tb": [], "u": [],
+            "r": [21, 2, 21, 8, 21, 2, 21, 8],
+        }
+        self.lib.constants["A.opaqueBody._proof_1"] = {
+            "n": "A.opaqueBody._proof_1", "m": "CslibFrontier.Classes.A", "k": "axiom", "e": "axiom",
+            "doc": False, "tidy": [TIDY], "tb": [], "u": [],
+            "r": [24, 2, 24, 8, 24, 2, 24, 8],
+        }
+        self.lib.constants["A.Cert.casesOn"] = {
+            "n": "A.Cert.casesOn", "m": "CslibFrontier.Classes.A", "k": "def", "e": "def",
+            "doc": False, "tidy": [TIDY], "tb": [TIDY], "u": [], "r": None,
+        }
+        names = self.names()
+        self.assertIn("A.opaqueBody_prop", names)
+        self.assertIn("A.opaqueBody_bang", names)
+        self.assertNotIn("A.exposed_bang", names)
+        self.assertNotIn("A.opaqueBody._proof_1", names)
+        self.assertNotIn("A.Cert.casesOn", names)
+
 
 class RatchetTests(unittest.TestCase):
     def test_compare(self) -> None:
@@ -234,6 +270,21 @@ class MainTests(unittest.TestCase):
     def test_allow_increase_needs_update(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             c.main(["--no-build-check", "--allow-increase"])
+
+    def test_stale_allowlist_entry_fails(self) -> None:
+        self.modules["CslibFrontier.Machines.Clean"] = [
+            declaration("CslibFrontier.Machines.Clean", "Clean.ok", 10),
+        ]
+        self.allowlist.write_text(
+            "# raw machines\n"
+            "CslibFrontier/Machines/Raw.lean\n"
+            "CslibFrontier/Machines/Clean.lean\n"
+        )
+        code, _, err = self.run_main({"CslibFrontier/Classes/A.lean": 3})
+        self.assertEqual(code, 1)
+        self.assertIn("Allowlisted module(s) have no public tidy statements", err)
+        self.assertIn("CslibFrontier/Machines/Clean.lean", err)
+        self.assertNotIn("CslibFrontier/Machines/Raw.lean", err)
 
 
 # A compiled module for `CompiledFixtureTests`; `ComputableTidilyFake` counts as a tidy constant.
@@ -358,6 +409,67 @@ class CompiledFixtureTests(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError) as err:
                 lo.load_constants(build, ["CslibFrontier.B"], exported_only=True)
             self.assertIn("incomplete split module outputs", err.exception.stderr)
+
+    def test_simps_and_simps_bang_bypass_caught_without_double_counting(self) -> None:
+        simps_olean = (
+            c.ROOT / ".lake/packages/mathlib/.lake/build/lib/lean/Mathlib/Tactic/Simps/Basic.olean"
+        )
+        if not simps_olean.is_file():
+            self.skipTest("needs built Mathlib.Tactic.Simps.Basic (CI runs this after the build)")
+        alias_src = (
+            "module\n"
+            "public import Init\n"
+            "public section\n"
+            "@[expose] def ComputableTidilyFake (n : Nat) : Prop := n = n\n"
+            "structure Holder where\n"
+            "  prop : Prop\n"
+            "abbrev aliasHolder (n : Nat) : Holder := ⟨ComputableTidilyFake n⟩\n"
+            "def aliasProp (_n : Nat) : Prop := True\n"
+            "@[simp] theorem aliasProp_eq (n : Nat) : aliasProp n = ComputableTidilyFake n :=\n"
+            "  propext ⟨fun _ => rfl, fun _ => trivial⟩\n"
+            "end\n"
+        )
+        client_src = (
+            "module\n"
+            "public import CslibFrontier.TidyAlias\n"
+            "import Mathlib.Tactic.Simps.Basic\n"
+            "public section\n"
+            "@[simps, expose] def fromAlias (n : Nat) : Holder := aliasHolder n\n"
+            "@[simps!, expose] def fromSimpAlias (n : Nat) : Holder := ⟨aliasProp n⟩\n"
+            "@[simps, expose] def directSimps (n : Nat) : Holder := ⟨ComputableTidilyFake n⟩\n"
+            "@[simps!, expose] def directSimpsBang (n : Nat) : Holder := ⟨ComputableTidilyFake n⟩\n"
+            "end\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="tidy-simps-") as directory:
+            root = pathlib.Path(directory)
+            build = root / "build"
+            (build / "CslibFrontier").mkdir(parents=True)
+            (root / "CslibFrontier").mkdir()
+            (root / "CslibFrontier/TidyAlias.lean").write_text(alias_src)
+            (root / "CslibFrontier/TidyClient.lean").write_text(client_src)
+            (root / "CslibFrontier.lean").write_text(
+                "module\npublic import CslibFrontier.TidyAlias\n"
+                "public import CslibFrontier.TidyClient\n"
+            )
+            lean_path = subprocess.check_output(
+                ["lake", "env", "printenv", "LEAN_PATH"], cwd=c.ROOT, text=True
+            ).strip()
+            env = {**os.environ, "LEAN_PATH": f"{build}{os.pathsep}{lean_path}"}
+            for rel in ("CslibFrontier/TidyAlias", "CslibFrontier/TidyClient", "CslibFrontier"):
+                subprocess.run(
+                    ["lean", f"--root={root}",
+                     "-o", str(build / f"{rel}.olean"), "-i", str(build / f"{rel}.ilean"),
+                     str(root / f"{rel}.lean")],
+                    cwd=c.ROOT, env=env, check=True, capture_output=True, text=True,
+                )
+            lib = lo.Library(build, roots=("CslibFrontier",), exported_only=True)
+            found = c.tidy_statements(lib, {"CslibFrontier/TidyAlias.lean"})
+            self.assertEqual(list(found), ["CslibFrontier/TidyClient.lean"])
+            names = {name for name, _, _ in found["CslibFrontier/TidyClient.lean"]}
+            self.assertEqual(
+                names,
+                {"fromAlias_prop", "fromSimpAlias_prop", "directSimps", "directSimpsBang"},
+            )
 
 
 class CommittedFilesTests(unittest.TestCase):

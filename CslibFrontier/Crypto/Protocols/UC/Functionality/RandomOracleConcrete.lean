@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security for the UC Local Random Oracle (`fro` / `froDyadic`)
@@ -101,27 +102,18 @@ private theorem eval_froDyadic_fresh_mem_list_le {Query : Type} [BEq Query]
   have htot :
       ((dyadicSample bits κ).eval.bind fun v =>
           (pure (decide (v ∈ keys.take L)) : ProbComp Bool).eval) true ≤
-        ((L : ℝ≥0) / (2 : ℝ≥0) ^ bits κ : ℝ≥0) := by
+        (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹ := by
     refine hbound.trans ?_
-    calc ((keys.take L).length : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹
-        ≤ (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ bits κ)⁻¹ := by
-          gcongr
-          exact Nat.cast_le.mpr (List.length_take_le L keys)
-      _ = ((L : ℝ≥0) / (2 : ℝ≥0) ^ bits κ : ℝ≥0) := by
-          rw [div_eq_mul_inv, ENNReal.coe_mul, ENNReal.coe_inv (by positivity), ENNReal.coe_natCast,
-            ENNReal.coe_pow, ENNReal.coe_ofNat]
-  simpa only [pure_bind, ProbComp.eval_pure, ENNReal.toNNReal_coe] using
-    ENNReal.toNNReal_mono ENNReal.coe_ne_top htot
+    gcongr
+    exact Nat.cast_le.mpr (List.length_take_le L keys)
+  ennreal_to_nnreal [pure_bind, ProbComp.eval_pure, ← div_eq_mul_inv] using htot
 
 private theorem eval_dyadicSample_zero_apply (bits : ℕ → ℕ) (κ : ℕ) :
     ((dyadicSample bits κ).eval 0).toNNReal = ((2 : ℝ≥0) ^ bits κ)⁻¹ := by
   have h := eval_dyadicSample_apply bits κ 0
   have hpos : 0 < 2 ^ bits κ := Nat.two_pow_pos (bits κ)
   simp only [hpos, ↓reduceIte] at h
-  rw [h]
-  have hinv : ((2 : ℝ≥0∞) ^ bits κ)⁻¹ = (((2 : ℝ≥0) ^ bits κ)⁻¹ : ℝ≥0) := by
-    rw [ENNReal.coe_inv (by positivity), ENNReal.coe_pow, ENNReal.coe_ofNat]
-  rw [hinv, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal using h
 
 private theorem fro_protocol_step_secParam {n : ℕ} {Query Value : Type} [BEq Query]
     [LawfulBEq Query] (sample : ℕ → Query → ProbComp Value) (C : Finset (Fin n)) (κ : ℕ)

@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -375,9 +376,8 @@ private theorem eval_undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (m : F.Ca
 private theorem succProbability_le_inv_order (d : F.Desc) {g : Game}
     (h : g true ≤ (F.order d : ℝ≥0∞)⁻¹) :
     Game.succProbability g ≤ (F.order d : ℝ≥0)⁻¹ := by
-  rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
-  exact ENNReal.toNNReal_mono
-    (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) h
+  have hne : F.order d ≠ 0 := (F.prime_order d).ne_zero
+  ennreal_to_nnreal [Game.succProbability] using h
 
 /-- Completeness of challenge-response confirmation on supported keys from `schnorrSigKeyGen`,
 canonical messages, and honest `undeniableSignWord` signatures and replies. -/
@@ -647,12 +647,7 @@ theorem succProbability_undeniableConfirmForgeNoOracleGame_le (setup : ℕ → P
       Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A n) ≤
         Game.succProbability (F.undeniableUUFNoOracleGame setup A.toWordCDH n) +
           (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
-    have h := ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩⟩) hsum
-    rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩),
-      ENNReal.toNNReal_add hord_top ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at h
-    simpa only [Game.succProbability, add_assoc] using h
+    ennreal_to_nnreal [Game.succProbability, add_assoc] using hsum
   have huuf := F.succProbability_undeniableUUFNoOracleGame_le setup A.toWordCDH n
   calc Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A n)
       ≤ _ := hnn
@@ -742,10 +737,8 @@ theorem undeniableDisavowHonest_forgery_fail_le (n : ℕ) (d : F.Desc) (m : F.Ca
         Bool.false_eq_true, ↓reduceIte, zero_add]
       exact hzero.le
   have hexact_nn : Game.failProbability exactGame ≤ 2 * (F.order d : ℝ≥0)⁻¹ := by
-    rw [Game.failProbability, ← ENNReal.toNNReal_ofNat, ← ENNReal.toNNReal_natCast,
-      ← ENNReal.toNNReal_inv, ← ENNReal.toNNReal_mul]
-    exact ENNReal.toNNReal_mono (ENNReal.mul_ne_top ENNReal.ofNat_ne_top
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero))) hexact
+    have hne : F.order d ≠ 0 := (F.prime_order d).ne_zero
+    ennreal_to_nnreal [Game.failProbability] using hexact
   have hfail : Game.failProbability (F.undeniableDisavowHonestGame n d m x (F.encode d z)) ≤
       Game.failProbability exactGame + 2 / 2 ^ n := by
     simpa only [Game.succProbability_not] using

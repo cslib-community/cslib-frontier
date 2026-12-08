@@ -434,7 +434,14 @@ def command_starts(syntax: str) -> list[int]:
                 header_end += 1
             while header_end < len(syntax) and syntax[header_end].isspace():
                 header_end += 1
-        if not starts or not COMMAND_PREFIX.search(syntax[starts[-1]:start].rstrip()):
+        if not starts:
+            starts.append(start)
+            continue
+        prev = starts[-1]
+        k = start
+        while k > prev and syntax[k - 1].isspace():
+            k -= 1
+        if not COMMAND_PREFIX.search(syntax[max(prev, k - 4):k]):
             starts.append(start)
     return starts
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security for Information-Checking Signature Games
@@ -183,9 +184,7 @@ theorem icForgeUnits_succWithin {Resource : Type*}
     · simp only [h0, ↓reduceIte, eval_icForgeUnitsGame_eq h0]
       split_ifs <;> simp only [zero_le, le_rfl]
   have hne : q n - 1 ≠ 0 := Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime (q n)).one_lt
-  have htop : ((q n - 1 : ℕ) : ℝ≥0∞)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hne)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Shift adversary for `icForgeUnitsConcreteGame` returning `⟨(sig n).val + 1, (sig n).mask + 1⟩`.
 -/
@@ -229,10 +228,7 @@ theorem icBatchForgeUnits_succWithin {Resource : Type*}
   have hne : ((q n - 1) ^ k n : ℕ) ≠ 0 :=
     pow_ne_zero (k n) (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime (q n)).one_lt)
   have hle := eval_icBatchForgeUnitsAdvGame_le (q := q n) (k := k n) (s n) (A n)
-  have htop : ((((q n - 1) ^ k n : ℕ) : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hne)
-  simpa only [Game.succProbability, icBatchForgeUnitsGame, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast] using ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability, icBatchForgeUnitsGame] using hle
 
 /-! ### 3. Dealer consistency-check soundness, transcript privacy, and sharpness -/
 
@@ -259,10 +255,7 @@ theorem dealerCheckCheat_succWithin {Resource : Type*}
     apply Cslib.Probability.PMF.bind_apply_le_on_support
     intro aux _
     exact (eval_dealerCheckGame_cheat_eq (sig n) aux.1 (check n) aux.2 (hcheat n)).le
-  have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ⊤ :=
-    ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime (q n)).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono htop hle
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- Constant dishonest-dealer adversary choosing `(⟨0, 0⟩, 0)`. -/
 @[expose] def dealerCheckConstCheatAdv (q : ℕ → ℕ) :

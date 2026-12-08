@@ -386,12 +386,9 @@ private theorem updateBodyCode_exec {base d w₀ M w k c : ℕ}
     hinv.key_eq hinv.mask_eq hinv.shift_eq hinv.rowPtr_eq (hinv.seeds_mem ⟨k, hk⟩)
   have hmem_old : x.mem (counterAddr base d M k j₀.val) = old := by
     simpa [j₀, old] using hinv.counters_mem ⟨k, hk⟩ j₀
-  have hold_fit : Fits w (old + c) :=
-    hmass.of_le (Nat.add_le_add_right (CountMin.run_get_le_mass _ _ _ _) c)
-  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) :=
-    hfit.of_le (by simpa only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] using
-      counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk)
-  have hk_fit : Fits w (k + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
+  have := CountMin.run_get_le_mass (rowHashBank hM s.seeds) s.stream ⟨k, hk⟩ j₀
+  have := counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk
+  have := sketchSpace_eq d M
   apply WP.Exact.exists_exec
   rw [updateBodyCode]
   refine WP.Exact.seq (WP.Exact.of_exec hhash ?_)
@@ -489,12 +486,10 @@ private theorem queryBodyCode_exec {base d w₀ M w k : ℕ}
   have hmem_v :
       x.mem (counterAddr base d M k (rowHash w₀ M hM (s.seeds ⟨k, hk⟩) u).val) = v := by
     rw [hinv.mem_eq]; exact hrep₀.counters_mem ⟨k, hk⟩ j₀
-  have hv_fit : Fits w v := hrep₀.mass_fits.of_le (CountMin.run_get_le_mass _ _ _ _)
-  have h0_fit : Fits w 0 := fits_zero w
-  have hrow_fit : Fits w (counterBase base d + k * 2 ^ M + 2 ^ M) :=
-    hfit.of_le (by simpa only [Nat.add_mul, Nat.one_mul, ← Nat.add_assoc] using
-      counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk)
-  have hk_fit : Fits w (k + 1) := hfit.of_le (by rw [sketchSpace_eq]; omega)
+  have := CountMin.run_get_le_mass (rowHashBank hM s.seeds) s.stream ⟨k, hk⟩ j₀
+  have := hrep₀.mass_fits
+  have := counterBase_add_mul_le (base := base) (M := M) (k := k + 1) hk
+  have := sketchSpace_eq d M
   have hv_f : v = f k := by simp [f, v, j₀, hk]
   apply WP.exists_execWithin
   rw [queryBodyCode]

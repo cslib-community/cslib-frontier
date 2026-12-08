@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Certificates
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -358,10 +359,8 @@ private theorem length_encForgeFull (s : ForgeFull) :
       2 * (encList encBits s.2.2.signed).length +
       (encSilentOption (encProd encBits encBits) s.2.2.latch).length + 18 := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
-  simp only [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
-    encForgeStateFields, length_encProd, encBits_apply, encBool_apply, List.length_cons,
-    List.length_nil]
-  omega
+  enc_len [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
+    encForgeStateFields]
 
 /-- The encoded input is part of the encoded party query. -/
 private theorem length_inputSum_le_query (q : Fin 2 × SigInput) :
@@ -386,10 +385,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-          encBits_apply]
-        omega
+        enc_len [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload]
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
@@ -402,10 +398,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · exact Nat.le_add_right _ _
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
-        simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-          encBits_apply, length_encProd]
-        omega
+        enc_len [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload]
       · exact Nat.le_add_right _ _
     · exact Nat.le_add_right _ _
 
@@ -423,10 +416,7 @@ private theorem length_sigForgeAfterSign_le (s : ForgeFull) (sig : List Bool)
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
   rcases ps with _ | msg
   · simp [sigForgeNeedsSign] at h
-  · simp only [sigForgeAfterSign, length_encForgeFull, Option.getD_some]
-    simp only [length_encList, encSilentOption_some, encSilentOption_none, List.length_cons,
-      List.length_nil, encBits_apply, List.map_cons, List.sum_cons]
-    omega
+  · enc_len [sigForgeAfterSign, length_encForgeFull, Option.getD_some, -length_encProd]
 
 /-- Scheduling a verification lengthens the state word by at most six bits: the verdict is
 stored, and a recorded forgery is shorter than the request that it replaces. -/
@@ -436,10 +426,7 @@ private theorem length_sigForgeTickVerify_le (S : WordSignatureScheme) (s : Forg
   rcases pv with _ | ⟨pk', msg, sig⟩
   · exact Nat.le_add_right _ _
   · simp only [sigForgeTickVerify, ForgeState.verify]
-    split_ifs <;> simp only [length_encForgeFull] <;>
-      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        encBits_apply, encBool_apply, length_encProd] <;>
-      omega
+    split_ifs <;> simp only [length_encForgeFull] <;> enc_len
 
 /-- A scheduling activation lengthens the state word by at most `4 * limit + 6` bits. -/
 private theorem length_tickWord_le (S : WordSignatureScheme) (limit : ℕ) (s : ForgeFull)

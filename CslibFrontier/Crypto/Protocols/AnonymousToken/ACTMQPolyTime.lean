@@ -35,6 +35,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -1795,17 +1796,7 @@ theorem WordActMQOps.actMQConservationWordGame_succProbability_le
     rw [← ops.eval_gCollisionExperiment_actNoteForgerWord_rangeBounded_eq S sigBound replyBound
       bound (fun m pk sk hkeys => hbound m (pk, sk) hkeys) hreplyOut A n d] at hsplit
     simpa only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hsplit
-  have hle_nn :
-      Game.succProbability
-          (actMQConservationWordGame encParam setup bound decMsg decTail F G encodeState
-            refundEmbed S A n) ≤
-        ((clawWordGame encParam setup S Message Tail encMsg decMsg encTail
-            (fun d => UOV.structuredTarget (F d) (G d)) C n) true +
-          (collisionGameFor setup G (fun _ _ _ => true) F_col n) true).toNNReal :=
-    ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
-      hle_enn
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hle_nn
-  exact hle_nn
+  ennreal_to_nnreal [Game.succProbability] using hle_enn
 
 /-- Asymptotic credit conservation for VOLE-ACT-MQ in the extracted model (`#7068`): assuming
 `WordStructuredClawUnforgeable` on `UOV.structuredTarget F G`, `CollisionResistantFor` on `G`,

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native verification of local block motion
@@ -83,38 +84,29 @@ widths, origins, positions and windows are runtime data charged by their actual 
 theorem valid_inSpace : ComputableInSpace (valid (k := k) (Q := Q)) encArgs encBool
     (fun a => (encArgs a).length) := by
   classical
-  have hp := of_inO (encArgs_positive_inO (k := k) (Q := Q))
-  have hn := of_inO (encArgs_negative_inO (k := k) (Q := Q))
+  have := of_inO (encArgs_positive_inO (k := k) (Q := Q))
+  have := of_inO (encArgs_negative_inO (k := k) (Q := Q))
   have hexpected := of_inO (encArgs_expected_inO (k := k) (Q := Q))
   have hstate := of_inO (encArgs_config_inO (k := k) (Q := Q))
-  have hb := budget_comp_linear width_inSpace hstate
-  have hposition := budget_comp_linear inputPos_inSpace hstate
+  have := budget_comp_linear width_inSpace hstate
+  have := budget_comp_linear inputPos_inSpace hstate
   have hheads := budget_comp_linear
     (equivProd_inSpace (k := k) (Q := Q)).snd'.snd'.snd'.snd'.snd'.fst' hstate
-  have hinputTag := budget_comp_linear
+  have := budget_comp_linear
     (of_inO (ComputableInO.pi_apply (encFinite SignType) (none : Option (Fin k)))) hexpected
-  have hinputCode := budget_finite (encC := encNat) code hinputTag
-  have hright := budget_natAdd hp hinputCode
-  have hleft := budget_natSucc (budget_natAdd
-    (budget_natDiv (budget_natPred hposition) hb) hn)
-  have hinput : ComputableInSpace
-      (fun a : Args k Q => inputMatches a.config.width a.positive a.negative a.config.inputPos
-        (a.expected none)) encArgs encBool (fun a => (encArgs a).length) := by
-    refine (budget_ite (budget_natIsZero hposition) (budget_natEq hright hn)
-      (budget_natEq hleft hright)).of_enc_eq ?_
-    intro a
-    simp only [inputMatches, Bool.decide_iff]
-  have hwork := pi_linear (Index := Fin k) fun h =>
-    budget_natEq (budget_natDiv
-      (budget_comp_linear (of_inO (ComputableInO.pi_apply encNat h)) hheads) hb)
-      (budget_finite (encC := encNat) code (budget_comp_linear
-        (of_inO (ComputableInO.pi_apply (encFinite SignType) (some h))) hexpected))
-  have hall := budget_finite (encC := encBool)
+  have hwork : ComputableInSpace
+      (fun a : Args k Q => fun h : Fin k =>
+        workMatches a.config.width (a.config.heads h) (a.expected (some h)))
+      encArgs (encPi (Index := Fin k) encBool) fun a => (encArgs a).length :=
+    pi_linear (Index := Fin k) fun h => by
+      have : ComputableInSpace (fun a : Args k Q => a.config.heads h) encArgs encNat
+          fun a => (encArgs a).length :=
+        budget_comp_linear (of_inO (ComputableInO.pi_apply encNat h)) hheads
+      have := budget_comp_linear
+        (of_inO (ComputableInO.pi_apply (encFinite SignType) (some h))) hexpected
+      space [workMatches]
+  have := budget_finite (encC := encBool)
     (fun f : Fin k → Bool => decide (∀ h, f h = true)) hwork
-  have hguard := budget_natLt (budget_const (encB := encNat) 0) hb
-  have hinputGuard := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hguard hinput)
-  exact (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hinputGuard hall)).of_enc_eq fun _ => rfl
+  space [valid, inputMatches]
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Motion

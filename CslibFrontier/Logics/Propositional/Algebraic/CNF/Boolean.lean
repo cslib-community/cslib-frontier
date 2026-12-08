@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import Mathlib.Algebra.MvPolynomial.Monad
 import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Refuting CNF formulas over the Boolean cube
@@ -124,12 +125,8 @@ theorem Clause.eval_toBoolPoly (x : V → Bool) (c : Clause V) :
 
 /-- A literal's truth polynomial has total degree at most one. -/
 theorem Literal.totalDegree_truthPoly_le (l : Literal V) : (l.truthPoly R).totalDegree ≤ 1 := by
-  have hX : (X l.1 : MvPolynomial V R).totalDegree ≤ 1 :=
-    (totalDegree_monomial_le _ _).trans (by simp)
   unfold Literal.truthPoly
-  split_ifs
-  · exact hX
-  · exact (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega) hX)
+  split_ifs <;> total_degree
 
 /-- A clause polynomial has total degree at most the number of literals. -/
 theorem Clause.totalDegree_toBoolPoly_le (c : Clause V) :
@@ -138,11 +135,8 @@ theorem Clause.totalDegree_toBoolPoly_le (c : Clause V) :
   | nil => simp
   | cons l c ih =>
     rw [Clause.toBoolPoly_cons, List.length_cons]
-    have h1 : (1 - l.truthPoly R).totalDegree ≤ 1 :=
-      (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega)
-        (Literal.totalDegree_truthPoly_le l))
-    have := totalDegree_mul (1 - l.truthPoly R) (Clause.toBoolPoly R c)
-    omega
+    have := Literal.totalDegree_truthPoly_le (R := R) l
+    total_degree
 
 /-- A literal's truth polynomial has at most two supported monomials. -/
 theorem Literal.card_support_truthPoly_le (l : Literal V) :

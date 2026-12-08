@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import Mathlib.Algebra.BigOperators.Ring.List
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.GroupWithZero.WithZero
 
 /-!
@@ -300,8 +301,7 @@ private theorem exists_pureReduction_of_readOff (val : BitString w → M) (code 
   have hA1 : 1 ≤ ⌊((A + E.depth + 1 : ℕ) : ℝ) / ε⌋₊ := by
     refine Nat.le_floor ?_
     rw [Nat.cast_one, le_div_iff₀ hε]
-    push_cast
-    linarith [(A.cast_nonneg : (0 : ℝ) ≤ A), (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth)]
+    cast_linarith
   have hC0 : 0 ≤ max C 0 + (E.program.cost OracleOp.arity : ℝ) := by positivity
   refine ⟨max C 0 + E.program.cost OracleOp.arity, fun n => ?_⟩
   rcases Nat.eq_zero_or_pos n with rfl | hn
@@ -330,8 +330,7 @@ private theorem exists_pureReduction_of_readOff (val : BitString w → M) (code 
     have h₁ := (le_div_iff₀ hε).1 (Nat.floor_le (show 0 ≤ (A : ℝ) / ε by positivity))
     have h₂ := mul_le_of_le_one_right (E.depth.cast_nonneg : (0 : ℝ) ≤ E.depth) hε1.le
     rw [le_div_iff₀ hε]
-    push_cast
-    linarith
+    cast_linarith
   · rw [hcost, Nat.cast_add, add_mul]
     exact add_le_add (hw.trans (mul_le_mul (le_max_left _ _) hkn (Nat.cast_nonneg _)
       (le_max_right _ _))) (le_mul_of_one_le_right (Nat.cast_nonneg _) (Nat.one_le_cast.2 hn))
