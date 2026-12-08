@@ -959,10 +959,8 @@ private theorem berlekampStep_split_spec {l vbits : List Bool}
   have hne_f : polyOfBits f ≠ 0 := polyOfBits_polyGcd_ne_zero (Or.inl hne_g)
   have hfv_eq : false :: vbits =
       false :: List.ofFn fun k : Fin (l.length - 1) =>
-        bitEquiv (bitsToZMod (l.length - 1) vbits k) := congrArg (false :: ·) <|
-    (List.ext_getElem (by simp [hv_len]) fun i hi _ => by
-      simp only [List.getElem_ofFn, bitsToZMod, bitEquiv.apply_symm_apply]
-      exact List.getD_eq_getElem vbits false (by simpa [hv_len] using hi)).symm
+        bitEquiv (bitsToZMod (l.length - 1) vbits k) :=
+    congrArg (false :: ·) (BitString.zmodToBits_bitsToZMod hv_len).symm
   have hh_spec := poly_from_berlekampVec (bitsToZMod (l.length - 1) vbits)
   rw [← hfv_eq] at hh_spec
   obtain ⟨hh_sum, hh0, -, hh_deg⟩ := hh_spec

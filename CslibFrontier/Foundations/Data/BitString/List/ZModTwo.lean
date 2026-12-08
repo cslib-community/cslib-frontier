@@ -7,16 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Data.BitString.List.Operations
+public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Fixed-width conversions between `List Bool` and `Fin k → ZMod 2`
 
 Provides the shared fixed-width bit-list interpretation `Cslib.BitString.bitsToZMod` (padding
 missing coordinates with `0` and ignoring trailing bits) and its inverse serializer
-`Cslib.BitString.zmodToBits`, together with round-trip, padding, zero, and 3-way XOR laws.
+`Cslib.BitString.zmodToBits`, together with round-trip, padding, and zero laws.
 Kept beside `CslibFrontier.Foundations.Data.BitString.List.Operations` (rather than in
 `CslibFrontier.Foundations.Data.BitString.ZModSpace`) so list-level callers do not pull in matrix
 rank and finrank imports or rebuild `ZModSpace`'s importers.
@@ -33,7 +32,6 @@ rank and finrank imports or rebuild `ZModSpace`'s importers.
 * `Cslib.BitString.zmodToBits_bitsToZMod`: `zmodToBits` is a left inverse on lists of length `k`.
 * `Cslib.BitString.zmodToBits_bitsToZMod_eq_listRow`: normalizing via `ZMod 2` equals `listRow`.
 * `Cslib.BitString.bitsToZMod_replicate_false`: `List.replicate k false` maps to `0`.
-* `Cslib.BitString.zmodToBits_add3`: serializing a 3-term sum over `ZMod 2` equals `listXor`.
 -/
 
 public section
@@ -77,18 +75,5 @@ theorem bitsToZMod_replicate_false (k : ℕ) :
     bitsToZMod k (List.replicate k false) = 0 := by
   funext i
   simp [bitsToZMod, i.isLt]
-
-/-- Serializing the sum of three decoded bit lists matches `listXor`. -/
-theorem zmodToBits_add3 {k : ℕ} (a b c : List Bool) :
-    zmodToBits (bitsToZMod k a + bitsToZMod k b + bitsToZMod k c) =
-      listXor k [a, b, c] := by
-  have hsum : ofList k a + ofList k b + ofList k c =
-      ∑ i : Fin 3, ofList k (![a, b, c] i) := by
-    simp [Fin.sum_univ_three]
-  have hlist : List.ofFn ![a, b, c] = [a, b, c] := by
-    simp [List.ofFn_succ]
-  rw [← hlist, listXor_eq_ofFn_sum, ← hsum]
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp [zmodToBits, bitsToZMod, ofList]
 
 end Cslib.BitString

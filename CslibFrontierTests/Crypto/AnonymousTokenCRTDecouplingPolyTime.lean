@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Tests for `CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecouplingPolyTime`
 
-Checks total decoders, malformed non-codeword boundaries, `BitString.bitsToZMod` /
+Checks projection bounds, malformed non-codeword boundaries, `BitString.bitsToZMod` /
 `BitString.zmodToBits` padding and truncation, lazy `H5` repeated-query and out-of-range-gate
 boundaries, positive hiding-advantage (`1 / 2`) and binding-extraction (`1 / 4`, refuting
 `CommitmentScheme.Binding`) witnesses for `badH5HidingReductionWord` and
@@ -37,21 +37,7 @@ open Cslib.Crypto.AnonymousToken.CRTDecoupling
 open Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Total decoder round-trips, malformed words, and `bitsToZMod` boundaries -/
-
-private def sampleQuery : WordH5Query :=
-  ⟨[true, false], 3, [false, true, true]⟩
-
-private def sampleHidingState : WordBadH5HidingState :=
-  ⟨[true], 2, true⟩
-
-example : wordH5QueryDecoder.decode (encWordH5Query sampleQuery) = sampleQuery :=
-  wordH5QueryDecoder.decode_enc sampleQuery
-
-example :
-    wordBadH5HidingStateDecoder.decode (encWordBadH5HidingState sampleHidingState) =
-      sampleHidingState :=
-  wordBadH5HidingStateDecoder.decode_enc sampleHidingState
+/-! ### 1. Structure field projections, malformed words, and `bitsToZMod` boundaries -/
 
 example :
     ComputableInPolyTime (fun t : WordCRTToken => t.cmult) encWordCRTToken encWordGateTable := by

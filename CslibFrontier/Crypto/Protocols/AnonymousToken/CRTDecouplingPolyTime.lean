@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Computational.Commitment.Basic
@@ -19,8 +18,8 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTim
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
 public import CslibFrontier.Languages.Probabilistic.UniformNat
--- `import all`: reads private `CRTDecoupling` definitions (`runBadH5WithChallenge`,
--- `h5LogHandler`, `h5LogHandlerP`) for exact eager-vs-lazy `PMF` correspondences.
+-- `import all`: unfolds private/unexposed `CRTDecoupling` definitions (`runBadH5WithChallenge`,
+-- `h5LogHandlerP`, `badH5HidingReduction`, `badH5BindingReduction`, `g85IvCollisionProb`).
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.CRTDecoupling
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -30,6 +29,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Computability.Probabilistic.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -42,6 +42,7 @@ import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -75,9 +76,8 @@ width `ivLen n` and `q.label` to width `lam n` via `BitString.listRow`, padding 
 
 ## Main definitions
 
-* `WordCRTToken`, `WordCRTInput`, `WordH5Query`, `WordH5Cache`, `WordBadH5HidingState`, their
-  generated structure encodings (`encWordH5Query` with unary `gate`), and total decoders
-  (`wordH5QueryDecoder`, `wordBadH5HidingStateDecoder`).
+* `WordCRTToken`, `WordCRTInput`, `WordH5Query`, their generated structure encodings
+  (`encWordH5Query` with unary `gate`), and the total decoder `wordH5QueryDecoder`.
 * `WordCRTAdversary`, `WordCRTAdversary.toTyped`, `WordG85Setup`, `WordG85Setup.toTyped`,
   `openingCommitmentZMod`.
 * `badH5HidingReductionWord`, `badH5BindingReductionWord`: uniform strict-PPT lazy-`H5` hiding
@@ -116,13 +116,24 @@ namespace Cslib.Crypto.AnonymousToken.CRTDecoupling
 
 open Probability Turing.MultiTapeTM
 open Cslib.BitString (bitsToZMod zmodToBits length_zmodToBits bitsToZMod_zmodToBits
-  zmodToBits_bitsToZMod zmodToBits_bitsToZMod_eq_listRow bitsToZMod_replicate_false
-  zmodToBits_add3)
+  zmodToBits_bitsToZMod zmodToBits_bitsToZMod_eq_listRow bitsToZMod_replicate_false)
 open Cslib.Crypto.AnonymousToken.Unlinkability
 open Cslib.Crypto.AnonymousToken.CRTHazard
 open scoped BigOperators ENNReal NNReal
 
 /-! ### 1. Bit-list sampling and `samplePi` bridge -/
+
+private theorem zmodToBits_add3 {k : ℕ} (a b c : List Bool) :
+    zmodToBits (bitsToZMod k a + bitsToZMod k b + bitsToZMod k c) =
+      BitString.listXor k [a, b, c] := by
+  have hsum : BitString.ofList k a + BitString.ofList k b + BitString.ofList k c =
+      ∑ i : Fin 3, BitString.ofList k (![a, b, c] i) := by
+    simp [Fin.sum_univ_three]
+  have hlist : List.ofFn ![a, b, c] = [a, b, c] := by
+    simp [List.ofFn_succ]
+  rw [← hlist, BitString.listXor_eq_ofFn_sum, ← hsum]
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp [zmodToBits, bitsToZMod, BitString.ofList]
 
 private theorem eval_map_bitsToZMod_sampleList (k : ℕ) :
     (ProbComp.eval (BitString.sampleList k)).map (bitsToZMod k) =
@@ -241,14 +252,14 @@ attribute [fun_prop] encWordH5Query_iv_polyTime encWordH5Query_gate_polyTime
     (fun (iv, gate, label) => (encWordH5Query_apply ⟨iv, gate, label⟩).symm)
 
 /-- Association-list cache for lazy word-level `H5` simulation. -/
-abbrev WordH5Cache : Type := List (WordH5Query × List Bool)
+private abbrev WordH5Cache : Type := List (WordH5Query × List Bool)
 
 /-- Framed memoization-cache encoding for `WordH5Cache`. -/
-abbrev encWordH5Cache : WordH5Cache ↪ List Bool :=
+private abbrev encWordH5Cache : WordH5Cache ↪ List Bool :=
   encMemoCache encWordH5Query encBits
 
 /-- Two-stage state saved across `badH5HidingReductionWord`. -/
-structure WordBadH5HidingState where
+private structure WordBadH5HidingState where
   /-- Commitment key word `ck`. -/
   ck : List Bool
   /-- Sampled target token index `j*` (unary-encoded). -/
@@ -259,14 +270,15 @@ structure WordBadH5HidingState where
 
 /-- Framed layout encoding of `WordBadH5HidingState` (`ck` framed as `encBits`, `jStar` framed
 in unary `encUnary`, `active` as `encBool`). -/
-enc_structure encWordBadH5HidingState : WordBadH5HidingState where
+private enc_structure encWordBadH5HidingState : WordBadH5HidingState where
   ck : encBits, jStar : encUnary, active : encBool
 
-attribute [fun_prop] encWordBadH5HidingState_ck_polyTime encWordBadH5HidingState_jStar_polyTime
-  encWordBadH5HidingState_active_polyTime encWordBadH5HidingState_mk_polyTime
+attribute [local fun_prop] encWordBadH5HidingState_ck_polyTime
+  encWordBadH5HidingState_jStar_polyTime encWordBadH5HidingState_active_polyTime
+  encWordBadH5HidingState_mk_polyTime
 
 /-- Total decoder for `encWordBadH5HidingState` (unary `jStar`). -/
-@[expose] def wordBadH5HidingStateDecoder : Decoder encWordBadH5HidingState :=
+private def wordBadH5HidingStateDecoder : Decoder encWordBadH5HidingState :=
   (Decoder.pair Decoder.bits (Decoder.pair Decoder.unary Decoder.bool)).map
     (fun (ck, jStar, active) => ⟨ck, jStar, active⟩)
     (fun s => (s.ck, s.jStar, s.active))
@@ -1118,9 +1130,7 @@ private theorem eval_typed_hiding_eq_uniform (setup : WordG85Setup) (adv : WordC
         badH5HideSlotGame setup adv n bHide j.val := by
   simp only [Commitment.Scheme.hidingExperiment, lrExperiment, badH5HidingReduction,
     OpeningCommitment.toScheme, Commitment.Scheme.commitment, WordG85Setup.toTyped,
-    openingCommitmentZMod, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-    ProbComp.eval_uniform, ↓reduceIte, PMF.bind_bind, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def, badH5HideSlotGame]
+    openingCommitmentZMod, ProbComp.eval_uniform, ↓reduceIte, badH5HideSlotGame, pmf_norm]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
@@ -1140,8 +1150,7 @@ private theorem eval_word_hiding_eq_uniform (setup : WordG85Setup) (adv : WordCR
         else PMF.pure false := by
   simp only [CommitmentScheme.hidingGame, CommitmentScheme.hidingForKey,
     WordOpeningCommitment.keyDist, WordOpeningCommitment.toCommitmentScheme,
-    badH5HidingReductionWord, PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind,
-    PMF.bind_map, Function.comp_def, Decoder.decode_enc, and_true, badH5HideSlotGame]
+    badH5HidingReductionWord, Decoder.decode_enc, and_true, badH5HideSlotGame, pmf_norm]
   rw [PMF.bind_comm]
   simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ => ?_
@@ -1195,8 +1204,7 @@ private theorem eval_typed_binding_eq_uniform (setup : WordG85Setup) (adv : Word
         badH5HideSlotGame setup adv n true j.val := by
   simp only [Commitment.Scheme.bindingExperiment, badH5BindingReduction,
     OpeningCommitment.toScheme, WordG85Setup.toTyped, openingCommitmentZMod,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_bind, PMF.bind_map, Function.comp_def, badH5HideSlotGame, ↓reduceIte]
+    ProbComp.eval_uniform, badH5HideSlotGame, ↓reduceIte, pmf_norm]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ =>
     Probability.PMF.bind_congr_on_support _ _ _ fun ck _ =>
@@ -1235,8 +1243,7 @@ private theorem eval_word_binding_eq_uniform (setup : WordG85Setup) (adv : WordC
         else PMF.pure false := by
   simp only [CommitmentScheme.bindingGame, WordOpeningCommitment.keyDist,
     WordOpeningCommitment.toCommitmentScheme, badH5BindingReductionWord,
-    PMF.monad_bind_eq_bind, ProbComp.eval_bind, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def, Decoder.decode_enc, badH5HideSlotGame, ↓reduceIte]
+    Decoder.decode_enc, badH5HideSlotGame, ↓reduceIte, pmf_norm]
   rw [PMF.bind_comm]
   simp only [ProbComp.eval_sampleDyadicIndex, PMF.bind_map, Function.comp_def]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun j _ => ?_
