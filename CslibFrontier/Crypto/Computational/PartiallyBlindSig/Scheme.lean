@@ -28,6 +28,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Computational Abe–Okamoto partially blind Schnorr-OR signatures over prime-order groups
@@ -560,8 +561,7 @@ theorem closeTo_pbsSampleSignerCoins (n : ℕ) (d : F.Desc) :
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s =>
           (PMF.uniformOfFintype (ZMod (F.order d))).map fun dv =>
             F.toPbsSignerCoinsWord d ⟨u, s, dv⟩ := by
-    rw [← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    relabel_uniform (Equiv.refl (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)))
   have heval : ProbComp.eval (F.pbsSampleSignerCoins n d) =
       ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun u =>
         ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun s =>
@@ -621,9 +621,8 @@ private theorem pbsIdealBlindingCoins_eq (d : F.Desc) :
       ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d) :=
     ⟨fun x => (x.t₁, x.t₂, x.t₃, x.t₄), fun p => ⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩,
       fun ⟨_, _, _, _⟩ => rfl, fun ⟨_, _, _, _⟩ => rfl⟩
-  rw [pbsIdealBlindingCoins, ← PMF.uniformOfFintype_map_equiv e.symm, ← PMF.uniformOfFintype_prod,
-    ← PMF.uniformOfFintype_prod, ← PMF.uniformOfFintype_prod]
-  simp only [Equiv.coe_fn_symm_mk, PMF.map_bind, PMF.map_comp, Function.comp_def, e]
+  rw [pbsIdealBlindingCoins]
+  relabel_uniform e.symm
 
 /-- `pbsSampleBlindingCoins` is within `4 / 2 ^ n` of `pbsIdealBlindingCoins`. -/
 theorem closeTo_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
@@ -839,17 +838,10 @@ theorem pbsSignSessionHonest_complete (n : ℕ) (d : F.Desc) (m : ℕ) (sk : Lis
     simp only [pbsSignSessionHonest, bind_assoc]
     congr 1 with sc; congr 1 with bc; congr 1 with eps
     split_ifs <;> rfl
-  rw [hwrap, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind,
-    PMF.bind_map]
-  dsimp only [Function.comp_def]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) ?_).trans
-    (PMF.bind_const _ _)
-  intro sc _
-  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_map]
-  dsimp only [Function.comp_def]
-  refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) ?_).trans
-    (PMF.bind_const _ _)
-  intro bc _
+  rw [hwrap, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+  drop_uniform with sc
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
+  drop_uniform with bc
   exact F.pbsSignSessionHonest_step d m sk u zv hsk msg sc bc cache
 
 /-! ### Static-info word-ROM and native-ROM schemes -/
@@ -959,9 +951,9 @@ theorem pbsWordSigma_specialHVZK (d : F.Desc) {m : ℕ} (hm : 2 ^ m ≤ F.order 
             (r, c, s + d' * α)
           left_inv := fun ⟨r, c, u_z⟩ => by simp
           right_inv := fun ⟨r, c, s⟩ => by simp }
-    rw [SigmaProtocol.transcript, pbsWordSimulate, ← PMF.uniformOfFintype_map_equiv e]
-    simp only [pbsWordSigma, PMF.map_comp, Function.comp_def]
-    refine congrArg (fun f => PMF.map f _) (funext fun (a, b, c) => ?_)
+    simp only [SigmaProtocol.transcript, pbsWordSimulate, pbsWordSigma]
+    symm
+    relabel_uniform e with abc
     cases w with
     | inl x =>
       dsimp only [PbsOrWitnessRel] at hw
@@ -1027,12 +1019,7 @@ private theorem pbsCommit_left_eq (d : F.Desc) (y : F.Carrier d × F.Carrier d) 
       (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind fun sd =>
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun u =>
           (y.2, signerCommit (F.generator d) y.2 ⟨u, sd.1, sd.2⟩) := by
-  let e : (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)) ≃
-      (ZMod (F.order d) × ZMod (F.order d)) × ZMod (F.order d) :=
-    ⟨fun x => ((x.2.1, x.2.2), x.1), fun p => (p.2, p.1.1, p.1.2),
-      fun ⟨_, _, _⟩ => rfl, fun ⟨⟨_, _⟩, _⟩ => rfl⟩
-  rw [← PMF.uniformOfFintype_map_equiv e.symm, ← PMF.uniformOfFintype_prod]
-  simp [PMF.map_bind, PMF.map_comp, Function.comp_def, e]
+  relabel_uniform (Equiv.prodComm (ZMod (F.order d) × ZMod (F.order d)) (ZMod (F.order d)))
 
 private theorem pbsCommit_right_eq (d : F.Desc) (y : F.Carrier d × F.Carrier d) :
     ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d))).map
@@ -1042,12 +1029,7 @@ private theorem pbsCommit_right_eq (d : F.Desc) (y : F.Carrier d × F.Carrier d)
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun dv =>
           (y.2, (⟨us.1 • F.generator d + us.2 • y.1,
             dv • F.generator d⟩ : CommitPair (F.Carrier d))) := by
-  let e : (ZMod (F.order d) × ZMod (F.order d) × ZMod (F.order d)) ≃
-      (ZMod (F.order d) × ZMod (F.order d)) × ZMod (F.order d) :=
-    ⟨fun x => ((x.1, x.2.1), x.2.2), fun p => (p.1.1, p.1.2, p.2),
-      fun ⟨_, _, _⟩ => rfl, fun ⟨⟨_, _⟩, _⟩ => rfl⟩
-  rw [← PMF.uniformOfFintype_map_equiv e.symm, ← PMF.uniformOfFintype_prod]
-  simp [PMF.map_bind, PMF.map_comp, Function.comp_def, e]
+  relabel_uniform (Equiv.prodAssoc (ZMod (F.order d)) (ZMod (F.order d)) (ZMod (F.order d)))
 
 private theorem pbsCommit_bind_le {α : Type} [Fintype α] [Nonempty α] (d : F.Desc)
     (f : α → ZMod (F.order d) → F.Carrier d × CommitPair (F.Carrier d))
