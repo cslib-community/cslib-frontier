@@ -69,7 +69,7 @@ protocol to the discrete-logarithm assumption `Cslib.Crypto.PrimeOrderGroupFamil
 The reductions proved here cover arbitrary-dimension **single-step** 4-transcript soundness
 (`2 ^ (k + 1) → 2 ^ k`) and **1-round** (`2 → 1`, `k = 1`) interactive tree-forking knowledge
 extraction with polynomial witness length `2 ^ (k n)`. Multi-round recursive tree-forking
-extraction across multiple interactive challenge rounds is outside this module.
+extraction across multiple interactive challenge rounds is outside this module (tracked in #5293).
 
 ## Main definitions
 
@@ -366,11 +366,7 @@ private theorem computableInPolyTime_ipaDLFromRelWord {α : Type} {enc : α ↪ 
     F.computableInPolyTime_order.comp hd
   have hden := F.computableInPolyTime_ipaRelDotWord hd hlen hc hrel
   have hbdot := F.computableInPolyTime_ipaRelDotWord hd hlen hβ hrel
-  have hnum : ComputableInPolyTime
-      (fun a => negModNat (F.order (d a)) (ipaRelDotWord (F.order (d a)) (len a) (βExps a)
-        (rel a))) enc encNat :=
-    ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_sub' hq (ComputableInPolyTime.binary_mod' hbdot hq)) hq
+  have hnum := computableInPolyTime_negModNat hq hbdot
   have hcond : ComputableInPolyTime
       (fun a => decide (ipaRelDotWord (F.order (d a)) (len a) (cExps a) (rel a) %
         F.order (d a) = 0)) enc encBool :=
@@ -414,10 +410,7 @@ private theorem ipaDLFromRelWord_spec (d : F.Desc) (α : ZMod (F.order d)) (len 
   have hneg : (negModNat (F.order d) (ipaRelDotWord (F.order d) len (List.ofFn βExps)
       δ.toWord) : ZMod (F.order d)) =
       -(∑ j : Fin (2 * len + 1), (βExps j : ZMod (F.order d)) * ipaDecompFlat len δ j) := by
-    have hle : ipaRelDotWord (F.order d) len (List.ofFn βExps) δ.toWord % F.order d ≤
-        F.order d := (Nat.mod_lt _ (F.prime_order d).pos).le
-    simp only [negModNat, ZMod.natCast_mod, Nat.cast_sub hle, ZMod.natCast_self, zero_sub,
-      ipaRelDotWord_ofFn_cast]
+    rw [negModNat_natCast, ipaRelDotWord_ofFn_cast]
   simp only [ipaDLFromRelWord, hcond, ↓reduceIte, ofBits_bits, ZMod.natCast_mod, Nat.cast_mul,
     hneg, invModNat_cast hcd, ipaRelDotWord_ofFn_cast]
   have ha : α = -(∑ j : Fin (2 * len + 1), (βExps j : ZMod (F.order d)) *
@@ -2638,10 +2631,10 @@ theorem isPPT_honestRound1Prover {witness : ℕ → F.Desc × IPAGensWord → IP
     exact hf.isPPTOn.congr fun _ => rfl
 
 private lemma honestRound1Prover_round1Accept_succ (setup : ℕ → PMF F.Desc)
-    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord)
-    (hw : ∀ n, ∀ d ∈ (setup n).support,
+    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord) (n : ℕ)
+    (hw : ∀ d ∈ (setup n).support,
       ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
-      ∃ w : IPAWitness (ZMod (F.order d)) 2, witness n (d, gw) = w.toWord) (n : ℕ) :
+      ∃ w : IPAWitness (ZMod (F.order d)) 2, witness n (d, gw) = w.toWord) :
     Game.succProbability (F.ipaRound1AcceptGame setup (F.honestRound1Prover witness) n) = 1 := by
   refine ENNReal.coe_inj.mp ((Game.coe_succProbability_ennreal _).trans ?_)
   simp only [ipaRound1AcceptGame, honestRound1Prover, PMF.monad_bind_eq_bind,
@@ -2658,7 +2651,7 @@ private lemma honestRound1Prover_round1Accept_succ (setup : ℕ → PMF F.Desc)
     by_cases hgw : gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support
     · congr 1; refine tsum_congr fun x => ?_
       obtain ⟨gens, rfl⟩ := F.mem_support_ipaSampleGensWord n d 2 hgw
-      obtain ⟨w, hwW⟩ := hw n d hd _ hgw
+      obtain ⟨w, hwW⟩ := hw d hd _ hgw
       have hcom : F.honestCommit2Word d (gens.toWord F d) (witness n (d, gens.toWord F d)) =
           F.encode d (ipaCommit gens w) := by
         rw [hwW, F.honestCommit2Word_toWord]
@@ -2691,10 +2684,10 @@ private lemma honestRound1Prover_round1Accept_succ (setup : ℕ → PMF F.Desc)
   · simp [(PMF.apply_eq_zero_iff (setup n) d).mpr hd]
 
 private lemma honestRound1Prover_treeExtractFail_zero (setup : ℕ → PMF F.Desc)
-    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord)
-    (hw : ∀ n, ∀ d ∈ (setup n).support,
+    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord) (n : ℕ)
+    (hw : ∀ d ∈ (setup n).support,
       ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
-      ∃ w : IPAWitness (ZMod (F.order d)) 2, witness n (d, gw) = w.toWord) (n : ℕ) :
+      ∃ w : IPAWitness (ZMod (F.order d)) 2, witness n (d, gw) = w.toWord) :
     Game.succProbability (F.ipaTreeExtractFailGame setup (F.honestRound1Prover witness) n) =
       0 := by
   classical
@@ -2710,7 +2703,7 @@ private lemma honestRound1Prover_treeExtractFail_zero (setup : ℕ → PMF F.Des
     · refine mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun xs => ?_)
       refine mul_eq_zero_of_right _ ?_
       obtain ⟨gens, rfl⟩ := F.mem_support_ipaSampleGensWord n d 2 hgw
-      obtain ⟨w, hwW⟩ := hw n d hd _ hgw
+      obtain ⟨w, hwW⟩ := hw d hd _ hgw
       simp only [List.getD_cons_zero, List.getD_cons_succ, PMF.pure_apply]
       split_ifs with htr
       · exfalso
@@ -2741,16 +2734,16 @@ private lemma honestRound1Prover_treeExtractFail_zero (setup : ℕ → PMF F.Des
 and `ipaTreeExtractFailGame` fails with probability `0`, so `ipaTreeExtractSuccGame` succeeds with
 probability at least `1 - 12 / (m - 1) - 4 / 2 ^ n`. -/
 theorem honestRound1Prover_completeness (setup : ℕ → PMF F.Desc)
-    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord)
-    (hw : ∀ n, ∀ d ∈ (setup n).support, ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
+    (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord) (n m : ℕ)
+    (hw : ∀ d ∈ (setup n).support, ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
       ∃ w : IPAWitness (ZMod (F.order d)) 2, witness n (d, gw) = w.toWord)
-    (n m : ℕ) (hm1 : 1 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
+    (hm1 : 1 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.succProbability (F.ipaRound1AcceptGame setup (F.honestRound1Prover witness) n) = 1 ∧
       Game.succProbability (F.ipaTreeExtractFailGame setup (F.honestRound1Prover witness) n) = 0 ∧
       1 - (12 / ((m : ℝ) - 1) + 4 / 2 ^ n) ≤
         Game.succProbability (F.ipaTreeExtractSuccGame setup (F.honestRound1Prover witness) n) := by
-  have hacc := F.honestRound1Prover_round1Accept_succ setup witness hw n
-  have hfail := F.honestRound1Prover_treeExtractFail_zero setup witness hw n
+  have hacc := F.honestRound1Prover_round1Accept_succ setup witness n hw
+  have hfail := F.honestRound1Prover_treeExtractFail_zero setup witness n hw
   have hbound := F.pow_four_succProbability_ipaRound1AcceptGame_le setup
     (F.honestRound1Prover witness) n m hm1 hm
   rw [hacc, hfail] at hbound

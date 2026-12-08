@@ -475,15 +475,15 @@ example (n : ℕ) :
       Game.succProbability
         (schnorrGroups.ipaTreeExtractFailGame (fun _ => PMF.pure d23) (honestP schnorrGroups) n) =
         0 := by
-  have hw : ∀ k, ∀ d ∈ (PMF.pure d23).support,
-      ∀ gw ∈ (ProbComp.eval (schnorrGroups.ipaSampleGensWord k d 2)).support,
+  have hw : ∀ d ∈ (PMF.pure d23).support,
+      ∀ gw ∈ (ProbComp.eval (schnorrGroups.ipaSampleGensWord n d 2)).support,
       ∃ w : IPAWitness (ZMod (schnorrGroups.order d)) 2, testWitnessWord = w.toWord := by
-    intro _ d hd _ _
+    intro d hd _ _
     rw [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
     exact @testWitnessWord_valid (schnorrGroups.order d23) ⟨schnorrGroups.prime_order d23⟩
   have hcomp := schnorrGroups.honestRound1Prover_completeness (fun _ => PMF.pure d23)
-    (fun _ _ => testWitnessWord) hw n 11 (by norm_num) fun d hd => by
+    (fun _ _ => testWitnessWord) n 11 hw (by norm_num) fun d hd => by
       rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide
   exact ⟨hcomp.1, hcomp.2.1⟩
 
@@ -493,16 +493,16 @@ example :
     (2 / 3 : ℝ) ≤ Game.succProbability
       (primeFields.ipaTreeExtractSuccGame (fun n => PMF.pure (bertrandPrime n))
         (honestP primeFields) 6) := by
-  have hw : ∀ k, ∀ d ∈ (PMF.pure (bertrandPrime k)).support,
-      ∀ gw ∈ (ProbComp.eval (primeFields.ipaSampleGensWord k d 2)).support,
+  have hw : ∀ d ∈ (PMF.pure (bertrandPrime 6)).support,
+      ∀ gw ∈ (ProbComp.eval (primeFields.ipaSampleGensWord 6 d 2)).support,
       ∃ w : IPAWitness (ZMod (primeFields.order d)) 2, testWitnessWord = w.toWord := by
-    intro k d hd _ _
+    intro d hd _ _
     rw [PMF.support_pure, Set.mem_singleton_iff] at hd
     subst hd
-    exact @testWitnessWord_valid (primeFields.order (bertrandPrime k))
-      ⟨primeFields.prime_order (bertrandPrime k)⟩
+    exact @testWitnessWord_valid (primeFields.order (bertrandPrime 6))
+      ⟨primeFields.prime_order (bertrandPrime 6)⟩
   have hcomp := primeFields.honestRound1Prover_completeness
-    (fun n => PMF.pure (bertrandPrime n)) (fun _ _ => testWitnessWord) hw 6 65 (by norm_num)
+    (fun n => PMF.pure (bertrandPrime n)) (fun _ _ => testWitnessWord) 6 65 hw (by norm_num)
     (bertrandPrime_bound 6)
   have hnum : (2 / 3 : ℝ) ≤ 1 - (12 / ((65 : ℝ) - 1) + 4 / 2 ^ 6) := by norm_num
   exact hnum.trans hcomp.2.2

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -66,16 +67,18 @@ theorem invModNat_unit_val {q : ℕ} (hq : q.Prime) (x : (ZMod q)ˣ) :
 @[expose] def negModNat (q a : ℕ) : ℕ :=
   (q - a % q) % q
 
+/-- Modulo any `q > 0`, `negModNat q a` casts to `-(a : ZMod q)`. -/
+theorem negModNat_natCast {q : ℕ} [NeZero q] (a : ℕ) :
+    ((negModNat q a : ℕ) : ZMod q) = -(a : ZMod q) := by
+  simp only [negModNat, ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg]
+
 /-- Modulo any `q > 0`, `negModNat q a.val` equals `(-a).val`. -/
 theorem negModNat_cast {q : ℕ} [NeZero q] (a : ZMod q) :
     negModNat q a.val = (-a).val := by
-  have hq : 0 < q := NeZero.pos q
-  have hle : a.val % q ≤ q := (Nat.mod_lt _ hq).le
   have hcast : ((negModNat q a.val : ℕ) : ZMod q) = -a := by
-    simp only [negModNat, ZMod.natCast_mod, Nat.cast_sub hle, ZMod.natCast_self,
-      ZMod.natCast_zmod_val, zero_sub]
+    rw [negModNat_natCast, ZMod.natCast_zmod_val]
   have hv := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt (show negModNat q a.val < q from Nat.mod_lt _ hq)] at hv
+  rwa [ZMod.val_natCast_of_lt (show negModNat q a.val < q from Nat.mod_lt _ (NeZero.pos q))] at hv
 
 /-- Modular dot product `∑ a_i * b_i % q` on natural-number lists. -/
 @[expose] def dotProductNat (q : ℕ) (a b : List ℕ) : ℕ :=

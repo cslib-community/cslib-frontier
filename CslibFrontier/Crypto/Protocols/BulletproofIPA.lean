@@ -692,17 +692,6 @@ inductive IPAExtractResult {F G : Type*} [CommSemiring F] [AddCommGroup G] [Modu
   z := (x.val ^ 2 * dec.L.z + (dec.P.z + (x⁻¹ : Fˣ).val ^ 2 * dec.R.z)) -
     (ipaFoldDecomp x w').z
 
-/-- Coordinate formula for `ipaStepDiscrepancy`. -/
-theorem ipaStepDiscrepancy_eq {F : Type*} [Field F] {k : ℕ}
-    (dec : IPATripleDecomp F (2 ^ (k + 1))) (x : Fˣ) (w' : IPAWitness F (2 ^ k)) :
-    ipaStepDiscrepancy dec x w' =
-      { a := fun i => (x.val ^ 2 * dec.L.a i + (dec.P.a i + (x⁻¹ : Fˣ).val ^ 2 * dec.R.a i)) -
-          (ipaFoldDecomp x w').a i
-        b := fun i => (x.val ^ 2 * dec.L.b i + (dec.P.b i + (x⁻¹ : Fˣ).val ^ 2 * dec.R.b i)) -
-          (ipaFoldDecomp x w').b i
-        z := (x.val ^ 2 * dec.L.z + (dec.P.z + (x⁻¹ : Fˣ).val ^ 2 * dec.R.z)) -
-          (ipaFoldDecomp x w').z } := rfl
-
 private theorem ipaBasisCommit_stepDiscrepancy {F G : Type*} [Field F] [AddCommGroup G]
     [Module F G] {k : ℕ} (gens : IPAGens F G (2 ^ (k + 1))) (P : G) (round : IPARound G)
     (dec : IPATripleDecomp F (2 ^ (k + 1)))
