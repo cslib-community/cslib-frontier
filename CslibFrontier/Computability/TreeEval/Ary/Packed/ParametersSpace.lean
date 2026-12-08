@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.TreeEval.Ary.PackingParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPrime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
@@ -35,22 +34,21 @@ namespace Cslib.TreeEval.Ary.Packed
 open Turing MultiTapeTM ComputableInSpace
 
 /-- Runtime chunk width is computed by measuring the binary product, not by a finite lookup. -/
-theorem chunkWidth_inSpace :
+@[local fun_prop] theorem chunkWidth_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => chunkWidth q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   space [chunkWidth]
 
 /-- Ceiling division uses binary addition, predecessor and division at runtime. -/
-theorem chunkCount_inSpace :
+@[local fun_prop] theorem chunkCount_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => chunkCount q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
-  have hb := snd encNat encNat
-  exact (budget_natDiv (budget_natPred (budget_natAdd hb chunkWidth_inSpace))
-    chunkWidth_inSpace).of_enc_eq fun q => by
-      rw [chunkCount, Nat.ceilDiv_eq_add_pred_div]
+  refine ComputableInSpace.of_enc_eq
+    (f := fun q => (q.2 + chunkWidth q.1 q.2 - 1) / chunkWidth q.1 q.2) (by space) fun q => by
+    rw [chunkCount, Nat.ceilDiv_eq_add_pred_div]
 
 /-- The chunk alphabet size has only `chunkWidth + 1` binary digits. -/
-theorem alphabetSize_inSpace :
+@[local fun_prop] theorem alphabetSize_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => 2 ^ chunkWidth q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
   refine budget_natPow_variable (budget_const (encB := encNat) 2)
@@ -62,11 +60,10 @@ theorem alphabetSize_inSpace :
   enc_len [length_encNat_eq_size, chunkWidth, htwo] at *
 
 /-- The corrected strict degree threshold is computed from the runtime packed parameters. -/
-theorem gateDegree_inSpace :
+@[local fun_prop] theorem gateDegree_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => gateDegree q.1 q.2)
-      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) :=
-  (budget_natMul (budget_natMul (fst encNat encNat) chunkCount_inSpace)
-    (budget_natPred alphabetSize_inSpace)).of_enc_eq fun _ => rfl
+      (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
+  space [gateDegree]
 
 /-- A concrete bounded search computes the same least prime as the algebraic construction. -/
 theorem fieldModulus_eq_boundedFirstPrime (d b : ℕ) :
@@ -80,15 +77,12 @@ theorem fieldModulus_eq_boundedFirstPrime (d b : ℕ) :
 
 /-- Native initialization finds the exact selected prime in binary-input-linear space.
 The hidden constant is uniform in both runtime parameters. -/
-theorem fieldModulus_inSpace :
+@[local fun_prop] theorem fieldModulus_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => fieldModulus q.1 q.2)
       (encProd encNat encNat) encNat (fun q => (encProd encNat encNat q).length) := by
-  have := gateDegree_inSpace
   have := PrimeSearch.boundedFirstPrime_inSpace
-  refine (by space : ComputableInSpace
-      (fun q : ℕ × ℕ => PrimeSearch.boundedFirstPrime (gateDegree q.1 q.2 + 2)
-        (2 * (gateDegree q.1 q.2 + 1)))
-      (encProd encNat encNat) encNat fun q => (encProd encNat encNat q).length).of_enc_eq fun q =>
+  refine ComputableInSpace.of_enc_eq (f := fun q => PrimeSearch.boundedFirstPrime
+    (gateDegree q.1 q.2 + 2) (2 * (gateDegree q.1 q.2 + 1))) (by space) fun q =>
     congrArg encNat (fieldModulus_eq_boundedFirstPrime q.1 q.2)
 
 /-- Width, chunk count, alphabet size and modulus, all initialized from runtime parameters. -/
@@ -102,8 +96,7 @@ abbrev encParameters : ℕ × ℕ × ℕ × ℕ ↪ List Bool :=
 /-- All four parameters can be initialized uniformly with their encoded output charged. -/
 theorem parameters_inSpace :
     ComputableInSpace (fun q : ℕ × ℕ => parameters q.1 q.2)
-      (encProd encNat encNat) encParameters (fun q => (encProd encNat encNat q).length) :=
-  budget_prod chunkWidth_inSpace
-    (budget_prod chunkCount_inSpace (budget_prod alphabetSize_inSpace fieldModulus_inSpace))
+      (encProd encNat encNat) encParameters (fun q => (encProd encNat encNat q).length) := by
+  space [parameters]
 
 end Cslib.TreeEval.Ary.Packed

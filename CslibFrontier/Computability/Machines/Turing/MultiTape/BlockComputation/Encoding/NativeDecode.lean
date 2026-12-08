@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayAccess
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNormalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
@@ -91,25 +90,20 @@ theorem wordLength_inSpace : ComputableInSpace List.length encBits encNat
 private theorem wordTake_inSpace : ComputableInSpace
     (fun p : List Bool × ℕ => p.1.take p.2) (encProd encBits encNat) encBits
     (fun p => (encProd encBits encNat p).length) := by
-  have hw := fst encBits encNat
-  have hn := snd encBits encNat
-  have hrev := budget_comp_linear bitsReverse hw
-  have hlen := budget_comp_linear wordLength_inSpace hw
-  have hdrop := budget_comp_linear bitsDrop
-    (budget_prod hrev (budget_natSub hlen hn))
-  refine (budget_comp_linear bitsReverse hdrop).of_enc_eq ?_
-  intro p
-  rw [← List.reverse_take, List.reverse_reverse]
+  have : ComputableInSpace List.reverse encBits encBits (fun w => (encBits w).length) := bitsReverse
+  have := budget_comp_linear wordLength_inSpace (fst encBits encNat)
+  refine (budget_comp_linear bitsReverse (budget_comp_linear bitsDrop
+    (f := fun p : List Bool × ℕ => (p.1.reverse, p.1.length - p.2)) (by space))).of_enc_eq
+    fun p => by rw [← List.reverse_take, List.reverse_reverse]
 
 /-- Slice a runtime bit word using binary offset and count, in linear encoded-input space. -/
 theorem slice_inSpace : ComputableInSpace
     (fun p : List Bool × ℕ × ℕ => (p.1.drop p.2.1).take p.2.2)
     (encProd encBits (encProd encNat encNat)) encBits
-    (fun p => (encProd encBits (encProd encNat encNat) p).length) := by
-  have hw := fst encBits (encProd encNat encNat)
-  have hn := snd encBits (encProd encNat encNat)
-  exact budget_comp_linear wordTake_inSpace
-    (budget_prod (budget_comp_linear bitsDrop (budget_prod hw hn.fst')) hn.snd')
+    (fun p => (encProd encBits (encProd encNat encNat) p).length) :=
+  budget_comp_linear wordTake_inSpace
+    (budget_prod (budget_comp_linear bitsDrop
+      (f := fun p : List Bool × ℕ × ℕ => (p.1, p.2.1)) (by space)) (by space))
 
 /-- Numeric fields use the direct charged binary-word normalization machine. -/
 theorem readNat_inSpace : ComputableInSpace

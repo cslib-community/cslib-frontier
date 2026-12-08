@@ -391,12 +391,7 @@ private theorem computableInPolyTime_pyramidInputSize_binary {α : Type} {input 
     (hh : ComputableInPolyTime hFn input encUnary)
     (hb : ComputableInPolyTime bFn input encUnary) :
     ComputableInPolyTime (fun a => pyramidInputSize (hFn a) (bFn a)) input encNat := by
-  have hv_b :=
-    ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_pyramidVertexCount hh)
-  have h8 := ComputableInPolyTime.binary_pow' (.const 8) hb
-  have h2 := ComputableInPolyTime.binary_two_pow.comp hb
-  unfold pyramidInputSize
-  exact ComputableInPolyTime.binary_add' (ComputableInPolyTime.binary_mul' hv_b h8) h2
+  polytime [pyramidInputSize]
 
 private theorem findGreatest_eq_unique {L : ℕ → ℕ} (hmono : StrictMono L) {n B r : ℕ}
     (hr : L r = n) (hrB : r ≤ B) :
@@ -493,13 +488,9 @@ canonical multi-tape Turing machines. -/
 theorem monotoneHierarchyLang_mem_P (i : ℕ) :
     (monotoneHierarchyLang i : Set (List Bool)) ∈ P encBits := by
   have hh_r : ComputableInPolyTime (fun r : ℕ => hierHeight i r) encUnary encUnary := by
-    unfold hierHeight
-    exact (ComputableInPolyTime.unary_pow i).comp
-      (ComputableInPolyTime.unary_add' .id' (.const 1))
+    polytime [hierHeight]
   have hb_r : ComputableInPolyTime (fun r : ℕ => hierBits i r) encUnary encUnary := by
-    unfold hierBits
-    have hclog := ComputableInPolyTime.unary_clog_const 2
-    polytime
+    polytime [hierBits]
   refine pyramidScheduleLang_mem_P (hFn := hierHeight i) (bFn := hierBits i)
     (boundFn := Nat.log 2) (hierInputLen_strictMono i) le_log_of_hierInputLen_eq hh_r hb_r
     (ComputableInPolyTime.unary_log_two.comp ComputableInPolyTime.length_bits) fun w => ?_
@@ -527,13 +518,8 @@ witness language `monotonePolyLang` (separating `MonotoneNCAll` from `MonotonePP
 `Cslib.Complexity.P encBits` on canonical multi-tape Turing machines. -/
 theorem monotonePolyLang_mem_P :
     (monotonePolyLang : Set (List Bool)) ∈ P encBits := by
-  have hh_r := ComputableInPolyTime.unary_add' (ComputableInPolyTime.id' (encIn := encUnary))
-    (.const 1)
-  have hb_r : ComputableInPolyTime polyBits encUnary encUnary := by
-    unfold polyBits
-    exact ComputableInPolyTime.unary_mul' (.const 2048)
-      ((ComputableInPolyTime.unary_clog_const 2).comp
-        (computableInPolyTime_pyramidVertexCount hh_r))
+  have hh_r : ComputableInPolyTime (fun r : ℕ => r + 1) encUnary encUnary := by polytime
+  have hb_r : ComputableInPolyTime polyBits encUnary encUnary := by polytime [polyBits]
   refine pyramidScheduleLang_mem_P (hFn := fun r => r + 1) (bFn := polyBits) (boundFn := id)
     polyInputLen_strictMono le_of_polyInputLen_eq hh_r hb_r ComputableInPolyTime.length_bits
     fun w => ?_

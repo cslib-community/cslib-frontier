@@ -2,8 +2,8 @@
 
 Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when one is added or removed.
 
-- **Williams's NEXP ⊄ ACC⁰ and Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NEXP, then NQP, has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
-  This needs the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` (Williams, Fact 3.1), nondeterministic `ACC⁰` compression of De Morgan circuits (Williams, Lemma 3.1), and the `E^NP` and NEXP lower bounds.
+- **Murray–Williams's NQP ⊄ ACC⁰** ([#889](https://github.com/cslib-community/cslib-frontier/issues/889)): some language in NQP has no polynomial-size `ACC⁰` circuits (AND, OR, NOT and `MOD_m` gates).
+  Also open there: Williams's exponential size-depth tradeoff for `E^NP`, and the form of the quasilinear succinct 3-CNF reduction for `NTIME(2 ^ n)` that outputs a circuit (Williams, Fact 3.1).
 - **Circuit classes, bridges and barriers**: uniform NC, AC and TC, circuit-to-machine bridges, algorithm-to-lower-bound arguments, and the algebrization barrier ([#10777](https://github.com/cslib-community/cslib-frontier/issues/10777)).
 - **Formula and monotone depth lower bounds**: formula lower bounds beyond Andreev's, following Jukna, and Raz–Wigderson's monotone depth bound for matching on general graphs.
   For st-connectivity ([#890](https://github.com/cslib-community/cslib-frontier/issues/890)): a matching `O(log² N)` monotone depth upper bound, and the directed problem.

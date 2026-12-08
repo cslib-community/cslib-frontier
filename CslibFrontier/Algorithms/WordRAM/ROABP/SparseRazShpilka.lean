@@ -3030,11 +3030,8 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
   refine WP.exists_execWithin ?_
   unfold modPowCode
   wram_exec * [ho]
-  refine WP.loop_invariant (T := 7) I μ
-    ⟨by wram_simp [ha]; exact hbase, by wram_simp [hb]; exact le_rfl, by wram_simp; exact hp,
-      by wram_simp [ha, hb], rfl⟩ ?_ ?_
+  wram_loop_invariant I measure μ cost 7 [hz, ha, hb]
   · intro v m ⟨sha, shb, shc, heq, hmem⟩ hcond
-    wram_simp [Cond.holds_lt, hz] at sha shb shc heq hmem hcond
     have hbne : v tmpB ≠ 0 := hcond.ne'
     have hca_le : v tmpC * v tmpA ≤ p * p := Nat.mul_le_mul shc.le sha.le
     have haa_le : v tmpA * v tmpA ≤ p * p := Nat.mul_le_mul sha.le sha.le
@@ -3060,10 +3057,10 @@ private theorem modPowCode_spec {ω p base exp : ℕ} (x : Data 28)
       exact ⟨⟨haa_mod, hshr_le, shc, hstep_eq, by wram_simp [hmem]⟩,
         by wram_simp [μ]; exact size_shiftRight_one_lt hcond⟩
   · intro v m ⟨_, _, _, heq, hmem⟩ hstop
-    wram_simp [Cond.holds_lt, hz, not_lt, Nat.le_zero] at heq hmem hstop
-    rw [hstop, modPowAux] at heq
+    have h0 : v tmpB = 0 := by omega
+    rw [h0, modPowAux] at heq
     simp only [↓reduceIte] at heq
-    exact ⟨by wram_simp [μ, hb]; omega, by wram_simp [heq], by wram_simp [hmem]⟩
+    exact ⟨by wram_simp [μ, hb]; omega, heq, hmem⟩
 
 private theorem reduceRowInnerCode_spec {ω p w rBase pBase negF : ℕ} (x : Data 28)
     (hp : 0 < p) (hneg : negF < p)

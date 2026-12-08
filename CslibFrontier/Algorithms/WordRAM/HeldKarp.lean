@@ -349,39 +349,33 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
   simp only [Instance.spaceBound] at hwS
   refine WP.exists_execWithin ?_
   wram_exec * [setupCode, setupInit, hn_mem]
-  refine WP.loop_count (N := I.n + 1) (T := 2)
+  wram_loop_count
     (fun k y => y.mem = (Data.init I.encode : Data 18).mem ∧ y.regs rDpBase = 2 + k * (I.n + 1))
-    (by decide) (by regs_frame) (by wram_simp) ⟨rfl, by wram_simp [Nat.zero_mul]⟩ ?_ ?_
+    limit (I.n + 1) cost 2 [Nat.zero_mul]
   · intro k hk v m hidx ⟨hm, hdp⟩
-    wram_simp [Data.havoc_mem] at hidx hm hdp
     have hdp_eq : 2 + k * (I.n + 1) + (I.n + 1) = 2 + (k + 1) * (I.n + 1) := by ring
     have hdp_le : 2 + (k + 1) * (I.n + 1) ≤ dp0 :=
       Nat.add_le_add_left (Nat.mul_le_mul_right _ hk) 2
     wram_exec * [dpBaseStep, hidx, hdp, hdp_eq]
     exact ⟨by wram_simp, by wram_simp [hm], by wram_simp⟩
   · intro v₁ m₁ _ ⟨hm₁, hdp₁⟩
-    wram_simp [Data.havoc_mem] at hm₁ hdp₁
     wram_exec * [setupPowInit]
-    refine WP.loop_count (N := I.n) (T := 2)
+    wram_loop_count
       (fun k y => y.mem = (Data.init I.encode : Data 18).mem ∧ y.regs rPowN = 2 ^ k)
-      (by decide) (by regs_frame) (by wram_simp [Nat.zero_le])
-      ⟨by wram_simp [hm₁], by wram_simp [Nat.pow_zero]⟩ ?_ ?_
+      limit I.n cost 2 [hm₁, Nat.pow_zero]
     · intro k hk v m hidx ⟨hm, hpow⟩
-      wram_simp [Data.havoc_mem] at hidx hm hpow
       have hp_eq : 2 ^ k + 2 ^ k = 2 ^ (k + 1) := by ring
       have hp : 2 ^ (k + 1) ≤ 2 ^ I.n := Nat.pow_le_pow_right two_pos hk
       wram_exec * [powNStep, hidx, hpow, hp_eq]
       exact ⟨by wram_simp, by wram_simp [hm], by wram_simp⟩
     · intro v₂ m₂ _ ⟨hm₂, hpow₂⟩
-      wram_simp [Data.havoc_mem] at hm₂ hpow₂
       wram_exec * [maskZeroT]
-      refine WP.loop_count (N := I.n + 1) (T := 5)
+      wram_loop_count
         (fun k y => DistIntact I y.mem ∧
           ∀ j < k, ∀ (hj : j < I.n + 1), y.mem (dp0 + j) = I.dist 0 ⟨j, hj⟩)
-        (by decide) (by regs_frame) (by wram_simp)
-        ⟨fun i j => by wram_simp [hm₂, I.init_mem_dist], fun _ hj => by wram_simp at hj⟩ ?_ ?_
+        limit (I.n + 1) cost 5
+      · exact fun i j => by wram_simp [hm₂, I.init_mem_dist]
       · intro k hk v m hidx ⟨hdist, hwr⟩
-        wram_simp [Data.havoc_mem] at hidx hdist hwr
         have hsrc : m (2 + k) = I.dist 0 ⟨k, hk⟩ := by simpa using hdist 0 ⟨k, hk⟩
         wram_exec * [baseMaskStep, hidx, hdp₁, hsrc]
         refine ⟨by wram_simp, ?_, fun j hj hjlt => ?_⟩
@@ -394,7 +388,6 @@ private theorem exec_setup {w : ℕ} (I : Instance) (hwS : Fits w I.spaceBound) 
           · rw [Function.update_of_ne (by omega)]
             exact hwr j (by omega) hjlt
       · intro v₃ m₃ _ ⟨hdist, hwr⟩
-        wram_simp [Data.havoc_mem] at hdist hwr
         wram_exec * [setupMaskInit, hdp₁]
         refine ⟨by regs_frame, by wram_simp [hdist], fun m hm t => ?_,
           by regs_frame, by regs_frame⟩
@@ -553,23 +546,21 @@ private theorem exec_targetStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   simp only [Instance.spaceBound] at hwS
   refine WP.exists_execWithin ?_
   wram_exec * [targetStep, targetInit]
-  refine WP.loop_count (N := I.n) (T := 20)
+  wram_loop_count
     (fun k u => u.mem = st.mem ∧ BitRegs I k u ∧
       BestInv (PrefixSet I mask k) (cand I mask tFin st.mem) (u.regs rHasBest) (u.regs rBest))
-    (by decide) (by regs_frame) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
-  · refine ⟨rfl,
-      ⟨by wram_simp [Nat.pow_zero], by wram_simp [Nat.pow_zero, Nat.one_mul],
+    limit I.n cost 20
+  · refine ⟨⟨by wram_simp [Nat.pow_zero], by wram_simp [Nat.pow_zero, Nat.one_mul],
         by wram_simp [Nat.one_mul]⟩, ?_⟩
     wram_simp [prefixSet_zero]
     exact ⟨by simp, by simp, by simp⟩
   · intro k hk v m hidx ⟨hmu, hs, hinv⟩
-    wram_call (exec_innerBitStep I hw hlt tFin _ (by regs_frame) (hmu ▸ hst_dist)
-      (hmu ▸ hst_tab) (by regs_frame) (by regs_frame) (by regs_frame) hk hs hidx (hmu ▸ hinv))
-      framed with v' m' ⟨hmu', hs', hi', hinv'⟩
-    wram_simp [Data.havoc_mem] at hmu
-    exact ⟨hi', hmu'.trans hmu, hs', hmu ▸ hinv'⟩
+    subst hmu
+    wram_call (exec_innerBitStep I hw hlt tFin _ (by regs_frame) ..) framed
+      [hst_dist, hst_tab, hst_m, hst_mb, ht_eq, hk, hs, hidx, hinv, tFin]
+      with v' m' ⟨hmu', hs', hi', hinv'⟩
+    exact ⟨hi', hmu', hs', hinv'⟩
   · intro v m _ ⟨hmu, _, hinv⟩
-    wram_simp [Data.havoc_mem] at hmu hinv
     rw [prefixSet_full] at hinv
     obtain ⟨i₀, hi₀⟩ := exists_bit_of_pos_lt hm_pos hlt
     have hbest_least : IsLeast (walkCosts I.dist (maskSet I.n mask) tFin) (v rBest) := by
@@ -604,17 +595,17 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
   simp only [Instance.spaceBound] at hwS
   refine WP.exists_execWithin ?_
   wram_exec * [maskStep, maskZeroT]
-  refine WP.loop_count (N := I.n + 1) (T := 22 * I.n + 11)
+  wram_loop_count
     (fun tIdx st => DistIntact I st.mem ∧ TableInv I mask st.mem ∧
       ∀ j < tIdx, ∀ (hj : j < I.n + 1),
         IsLeast (walkCosts I.dist (maskSet I.n mask) ⟨j, hj⟩)
           (st.mem (dp0 + mask * (I.n + 1) + j)))
-    (by decide) (by regs_frame) (by wram_simp)
-    ⟨hydist, hytab, fun _ hj => by wram_simp at hj⟩ ?_ ?_
+    limit (I.n + 1) cost (22 * I.n + 11)
+  · exact ⟨hydist, hytab⟩
   · intro tIdx ht_lt v m hidx ⟨hdist, htab, hcur⟩
-    wram_call (exec_targetStep I hw hm_pos hlt _ (by regs_frame) hdist htab
-      (by regs_frame) (by regs_frame) hidx ht_lt) framed with v' m' ⟨ht', val, hm', hleast⟩
-    wram_simp [Data.havoc_mem] at hdist htab hcur hm'
+    wram_call (exec_targetStep I hw hm_pos hlt _ (by regs_frame) (by wram_simp [hdist])
+      (by wram_simp [htab]) (by regs_frame) (by regs_frame) (by wram_simp [hidx]) ht_lt)
+      framed with v' m' ⟨ht', val, hm', hleast⟩
     refine ⟨le_rfl, ht', hm' ▸ hdist.update_of_ge (by omega), fun k hk t' => ?_,
       fun j hj hjlt => ?_⟩
     · rw [hm', Function.update_of_ne (by nlinarith only [hk, t'.isLt])]
@@ -626,7 +617,6 @@ private theorem exec_maskStep {w : ℕ} (I : Instance) (hw : I.FitsWidth w)
       · rw [Function.update_of_ne (by omega)]
         exact hcur j (by omega) hjlt
   · intro v m _ ⟨hdist, htab, hcur⟩
-    wram_simp [Data.havoc_mem] at hdist htab hcur
     wram_exec * [maskInc, hmb_next]
     refine ⟨?_, by wram_simp [hdist], fun m' hm' t' => ?_, by wram_simp *, by wram_simp *⟩
     · wram_simp [Nat.add_assoc]
@@ -643,18 +633,16 @@ private theorem exec_heldKarpCode {w : ℕ} (I : Instance) (hw : I.FitsWidth w) 
   refine WP.exists_execWithin ?_
   unfold heldKarpCode
   wram_call (exec_setup I hw.1) with s₀ ⟨hfix₀, hdist₀, htab₀, hmask₀, hmb₀⟩
-  refine WP.seq ?_
-  refine WP.loop_count (N := 2 ^ I.n) (T := (I.n + 1) * (22 * I.n + 13) + 5)
+  wram_loop_count
     (fun m s => 1 ≤ m ∧ DistIntact I s.mem ∧ TableInv I m s.mem ∧
       s.regs rMaskBase = dp0 + m * (I.n + 1))
-    (by decide) (by regs_frame) (hmask₀ ▸ Nat.one_le_two_pow)
-    ⟨by omega, hdist₀, hmask₀ ▸ htab₀, by simpa [dp0, hmask₀] using hmb₀⟩ ?_ ?_
+    limit (2 ^ I.n) cost ((I.n + 1) * (22 * I.n + 13) + 5) [hmask₀, Nat.one_le_two_pow]
+  · exact ⟨hdist₀, htab₀, by simpa [dp0] using hmb₀⟩
   · intro mask hlt v m hidx ⟨hm_ge, hdist, htab, hmb⟩
-    wram_call (exec_maskStep I hw (by omega) hlt _ (by regs_frame) hdist htab hidx hmb)
-      framed with v' m' ⟨hdist', htab', hmb', hm'⟩
+    wram_call (exec_maskStep I hw (by omega) hlt _ (by regs_frame) ..) framed
+      [hdist, htab, hidx, hmb] with v' m' ⟨hdist', htab', hmb', hm'⟩
     exact ⟨le_rfl, hm', hdist', htab', hmb'⟩
-  · intro v m _ ⟨_, _, htabf, hmbf⟩
-    wram_simp [Data.havoc_mem] at htabf hmbf
+  · intro v m _ ⟨_, htabf, hmbf⟩
     have hsub_final : dp0 + 2 ^ I.n * (I.n + 1) - (I.n + 1) =
         dp0 + (2 ^ I.n - 1) * (I.n + 1) := by
       rw [Nat.sub_mul, one_mul, Nat.add_sub_assoc (Nat.le_mul_of_pos_left _ Nat.one_le_two_pow)]
@@ -666,7 +654,6 @@ private theorem exec_heldKarpCode {w : ℕ} (I : Instance) (hw : I.FitsWidth w) 
       fit_table_cell hw.1 (Nat.sub_lt Nat.one_le_two_pow Nat.one_pos) (Nat.succ_pos _)
     wram_exec * [finalReadCode, hmbf, hsub_final, hans_eq]
     refine ⟨?_, by wram_simp * [hsub_final, hans_eq]⟩
-    rw [hmask₀]
     rcases Nat.eq_zero_or_pos I.n with hn0 | hn_pos
     · simp [hn0]
     · have h1 := Nat.mul_le_mul_left (2 ^ I.n - 1)

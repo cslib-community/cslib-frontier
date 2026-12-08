@@ -40,7 +40,6 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
-import json
 import os
 from pathlib import Path
 import re
@@ -148,10 +147,14 @@ EXPLICIT_BIB_KEY_RE = re.compile(
 INTERNAL_SOURCE_LINK_RE = re.compile(r"\]\(#([A-Za-z0-9_:-]+)\)")
 SOURCE_TITLE_SPAN_RE = re.compile(r'["“]([^"”\n]{5,})["”]|\*([^*\n]{5,})\*')
 EDITION_SUFFIX_RE = re.compile(
-    r"\s*(?:\((?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised)\s+ed(?:ition|\.)?\)"
-    r"|,\s*(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised)\s+ed(?:ition|\.)?)\s*$",
+    r"(?<!\s)\s*+"
+    r"(?:\((?:\d++(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised)\s++ed(?:ition|\.)?\)"
+    r"|,\s*+(?:\d++(?:st|nd|rd|th)|first|second|third|fourth|fifth|revised)\s++ed(?:ition|\.)?)"
+    r"\s*+$",
     re.I,
 )
+_SPACE_BEFORE_PUNCT_RE = re.compile(r" ([,;:?)\]]|!(?!=)|\.(?!\.))")
+_SPACE_AFTER_OPEN_RE = re.compile(r"([(\[]) ")
 
 REGISTER_RESULT_RE = re.compile(r'\bregister_result\s+"([^"]+)"')
 RESULT_PAPER_RE = re.compile(r"\bpaper\s*:=\s*([A-Za-z][A-Za-z0-9_:-]*)")
@@ -383,9 +386,9 @@ def clean_latex(text: str) -> str:
     )
     s = s.replace("$", "").replace("{", "").replace("}", "")
     s = s.replace(LBRACE_SENTINEL, "{").replace(RBRACE_SENTINEL, "}")
-    s = re.sub(r"\s+([,;:?)\]]|!(?!=)|\.(?!\.))", r"\1", s)
-    s = re.sub(r"([(\[])\s+", r"\1", s)
-    return " ".join(s.split())
+    s = " ".join(s.split())
+    s = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", s)
+    return _SPACE_AFTER_OPEN_RE.sub(r"\1", s)
 
 
 UNICODE_FOLDS = str.maketrans({

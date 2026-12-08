@@ -92,7 +92,6 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
     ComputableInSpace (fun x => (w x).run (reg x) (acc x) (v x)) enc encSweepState Bs := by
   have hlist := budget_comp_linear (listTake encNat)
     (budget_prod hreg (encSweep_len_budget hw))
-  have hinit := encSweepState_mk_budget (budget_const (encB := encList encNat) []) hacc hv
   let B (x : α) : ℕ := 2 * (2 * ((w x).len * ((encNat (w x).top).length + 1))) +
     4 * ((encNat (acc x)).length + (encNat (w x).top).length) + 4 * (encNat (v x)).length + 20
   have hstate (x : α) (i : ℕ) (hi : i ≤ ((reg x).take (w x).len).length) :
@@ -110,9 +109,9 @@ private theorem budget_sweep {α : Type} {enc : α ↪ List Bool} {Bs : α → �
     simp only [encSweepState_apply, encSweepStateFields, length_encProd, B]
     simp only [encList_nil, List.length_nil, zero_add] at h₃
     nlinarith
-  have h := foldlWith hw hlist hinit sweep_step_inSpace
+  have h := foldlWith (init := fun x => ⟨[], acc x, v x⟩) (Si := Bs) hw hlist (by space)
+    sweep_step_inSpace (B := B)
     (Q := fun x => 4 * (encSweep (w x)).length + 2 * B x + (encList encNat (reg x)).length + 4)
-    (B := B)
     (fun x i hi => by
       have h₁ := hstate x i hi.le
       have h₂ := length_le_encList_of_mem encNat (List.getElem_mem hi)
@@ -371,22 +370,20 @@ private theorem zeroMemory_inSpace (hB : ComputableInSpace B encA encNat S)
       induction k with
       | zero => rfl
       | succ k ih => rw [Function.iterate_succ_apply', ih, List.replicate_succ]
-    have hid : ComputableInSpace (fun l : List ℕ => l) (encList encNat) (encList encNat)
-        fun l => (encList encNat l).length := budget_id (.refl _)
     exact (budget_iterate (B := f) hf (budget_const (encB := encList encNat) [])
-      (budget_cons (budget_const 0) hid)
+      (by space : ComputableInSpace (fun l : List ℕ => 0 :: l) (encList encNat) (encList encNat) _)
       (fun a k hk => by rw [hiter]; simpa [length_encList] using hk)
       (BigOLe.trans (.of_le hle) hS)).of_enc_eq fun a => by rw [hiter]
-  have hz : ComputableInSpace (fun _ : α => 0) encA encNat S := budget_const 0
-  have htable := hrep (f := fun a => 2 ^ innerAccBits (B a) (n a))
-    ((budget_natSucc (encVertexWidths_top₂_budget hw)).of_enc_eq fun a => by
-      simp [vertexWidths, Nat.sub_add_cancel Nat.one_le_two_pow])
+  have := hrep (f := fun a => 2 ^ innerAccBits (B a) (n a))
+    ((by space : ComputableInSpace (fun a => (vertexWidths (B a) (n a)).top₂ + 1) encA encNat S
+      ).of_enc_eq fun a => by simp [vertexWidths, Nat.sub_add_cancel Nat.one_le_two_pow])
     fun a => (le_vertexCatBits (B a) (n a)).2.2.2.2.1
-  exact (encVertexMemory_mk_budget
-    (hrep (encVertexWidths_len₁_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.1) hz
-    (hrep (encVertexWidths_len₂_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.2.1) hz
-    htable).of_enc_eq fun a => by
-      simp [VertexMemory.ofState, vertexWidths, residues, ← List.ofFn_const]
+  have := hrep (encVertexWidths_len₁_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.1
+  have := hrep (encVertexWidths_len₂_budget hw) fun a => (le_vertexCatBits (B a) (n a)).2.2.2.1
+  exact (by space : ComputableInSpace (fun a => (⟨List.replicate (vertexWidths (B a) (n a)).len₁ 0,
+    0, List.replicate (vertexWidths (B a) (n a)).len₂ 0, 0,
+    List.replicate (2 ^ innerAccBits (B a) (n a)) 0⟩ : VertexMemory)) encA encVertexMemory S
+  ).of_enc_eq fun a => by simp [VertexMemory.ofState, vertexWidths, residues, ← List.ofFn_const]
 
 end Input
 

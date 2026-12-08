@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
+import CslibFrontier.Foundations.Data.Fin.NeZero
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 
@@ -117,9 +118,7 @@ theorem indistinguishableWithin_spdzOnlineGame {q m inCount outCount : ℕ} [NeZ
     (Within : ℕ → Resource → (AuthCircuitOnlineView C I → ProbComp Bool) → Prop) :
     Game.IndistinguishableWithin (spdzOnlineRealGame C I alpha inputs)
       (spdzOnlineSimGame C I inputs) Within (fun _ _ => 0) := by
-  have hm : NeZero m := ⟨by
-    rintro rfl
-    exact hI (Finset.eq_univ_of_forall fun i => i.elim0)⟩
+  have hm : NeZero m := Fin.neZero_of_ne_univ hI
   intro n _ D _
   simp only [spdzOnlineRealGame, spdzOnlineSimGame, eval_spdzOnlineReal_eq_sim C I hI alpha inputs]
   exact (Game.advantage_self _).le
