@@ -9,7 +9,7 @@ module
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
 public import CslibFrontier.Foundations.Data.BitString.Binary
 
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -579,8 +579,7 @@ private theorem sixteen_le_of_six_mul_logb_lt {t : ℕ}
     (Real.le_logb_iff_rpow_le (by norm_num) (by positivity)).2
       (by rw [Real.rpow_natCast]; exact_mod_cast hnat)
   rw [Real.logb_pow] at hlog
-  push_cast at hlog
-  linarith
+  cast_linarith
 
 /-- Functional correctness and prefix-FCR invertibility of full in-place arithmetic coding:
 for `C ≥ 3`, semimeasure `f`, and `x ∈ {0,1}^t` (`t ≥ 2`) with
@@ -602,10 +601,9 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
   dsimp only
   set t := x.length
   have hlog_nonpos : Real.logb 2 (f x) ≤ 0 := Real.logb_nonpos (by norm_num) hpos.le (hf.1 x).2
-  have hC3 : (3 : ℝ) ≤ C := by exact_mod_cast hC
   have hlogt_nonneg : 0 ≤ Real.logb 2 t :=
     Real.logb_nonneg (by norm_num) (by exact_mod_cast (by omega : 1 ≤ t))
-  have ht16 : 16 ≤ t := sixteen_le_of_six_mul_logb_lt (by nlinarith) ht2
+  have ht16 : 16 ≤ t := sixteen_le_of_six_mul_logb_lt (by cast_nlinarith) ht2
   have hlogt_ge4 : (4 : ℝ) ≤ Real.logb 2 t :=
     (Real.le_logb_iff_rpow_le (by norm_num) (by positivity)).2 (by norm_num; exact_mod_cast ht16)
   -- Existence, minimality, and FCR property of `t' = fcrSplitIndex f C x`
@@ -613,7 +611,7 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
   obtain ⟨m, hm⟩ : ∃ m, (List.range (t + 1)).find? p = some m :=
     Option.isSome_iff_exists.mp <| List.find?_isSome.mpr ⟨t, List.mem_range.mpr (by omega), by
       simp only [p, decide_eq_true_eq, savings, infoLen, show x.take t = x from List.take_length]
-      push_cast; nlinarith⟩
+      cast_nlinarith⟩
   set t' := fcrSplitIndex f C x
   have hfind : (List.range (t + 1)).find? p = some t' := by
     have ht'_eq : t' = m := by
@@ -659,10 +657,10 @@ theorem fullEncode_decode_correct {f : List Bool → ℝ} (hf : IsSemimeasure f)
     have h2 := (pendingLength_mem_Ioc hf (x.take t').length (by rwa [List.take_length])).2
     simp only [infoLen, List.length_take_of_le ht'_le, List.take_take, Nat.min_self] at h1 h2 ⊢
     linarith
-  have hbudget : h + freedBits C t + l ≤ t' := by
-    have : ((h + freedBits C t + l : ℕ) : ℝ) ≤ (t' : ℝ) := by
-      simp only [savings] at hsav_t'; push_cast [h] at hsav_t' ⊢; linarith
-    exact_mod_cast this
+  have hbudget : h + freedBits C t + l ≤ t' := Nat.cast_le (α := ℝ).mp <| by
+    simp only [savings] at hsav_t'
+    dsimp only [h] at hsav_t' ⊢
+    cast_linarith
   -- Payload length, encoded length, and round-trip decoding
   have hpayload_len : (fullEncodePayload f C x).length = t - freedBits C t := by
     simp only [fullEncodePayload, headerWidth, List.length_append, Cslib.BitString.length_lowBits,

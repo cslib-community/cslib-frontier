@@ -56,13 +56,9 @@ private theorem orthonormal_columns {m n : Type*} [Fintype m] [DecidableEq n]
 theorem exists_unitary_extension {n ι : Type*} [Fintype n] [DecidableEq n] [DecidableEq ι]
     (V : Matrix n ι ℂ) (hV : Vᴴ * V = 1) {j : ι → n}
     (hj : Function.Injective j) : ∃ U ∈ unitaryGroup n ℂ, ∀ k i, U k (j i) = V k i := by
-  classical
-  set v : n → EuclideanSpace ℂ n := fun m =>
-    if h : ∃ i, j i = m then WithLp.toLp 2 fun k => V k h.choose else 0
-  have hvj : ∀ i, v (j i) = WithLp.toLp 2 fun k => V k i := fun i => by
-    have h : ∃ i', j i' = j i := ⟨i, rfl⟩
-    have hc : h.choose = i := hj h.choose_spec
-    simp only [v, h, ↓reduceDIte, hc]
+  set v : n → EuclideanSpace ℂ n :=
+    Function.extend j (fun i => WithLp.toLp 2 fun k => V k i) 0
+  have hvj : ∀ i, v (j i) = WithLp.toLp 2 fun k => V k i := fun i => hj.extend_apply _ _ i
   have hv' : Orthonormal ℂ fun i => v (j i) := by
     simpa only [hvj] using orthonormal_columns V hV
   have hv : Orthonormal ℂ ((Set.range j).domRestrict v) := by

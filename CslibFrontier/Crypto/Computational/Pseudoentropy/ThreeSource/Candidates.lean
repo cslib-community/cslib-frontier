@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.EntropyGrid
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Seeded
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -240,9 +241,7 @@ theorem exists_secure_choice_withAdvice {pair : SamplablePair} {gap : ℕ → �
 function. This is a numerical consequence of rounding the denominator up to a power of two. -/
 theorem four_steps_le_owf_gap (n : ℕ) :
     4 / (dyadicSize (16 * (n + 7)) : ℝ) ≤ 1 / (2 * ((n : ℝ) + 7)) := by
-  have hD : (0 : ℝ) < dyadicSize (16 * (n + 7)) := by exact_mod_cast dyadicSize_pos _
-  have hbound : (16 * (n + 7) : ℝ) < dyadicSize (16 * (n + 7)) := by
-    exact_mod_cast lt_dyadicSize (16 * (n + 7))
-  exact (div_le_div_iff₀ hD (by positivity)).mpr (by nlinarith)
+  exact (div_le_div_iff₀ (Nat.cast_pos.mpr (dyadicSize_pos _)) (by positivity)).mpr
+    (by cast_linarith [lt_dyadicSize (16 * (n + 7))])
 
 end Cslib.Crypto.Pseudoentropy.EntropyGrid

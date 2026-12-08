@@ -16,7 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.ZMod.Units
 
 /-!
@@ -205,20 +205,12 @@ private theorem computableInPolyTime_hrResidueTest {α : Type} {enc : α ↪ Lis
     (hy : ComputableInPolyTime y enc encNat) (ha : ComputableInPolyTime a enc encNat)
     (hb : ComputableInPolyTime b enc encNat) :
     ComputableInPolyTime (fun x => hrResidueTest (N x) (σ x) (y x) (a x) (b x)) enc encBool := by
-  unfold hrResidueTest
-  have hN_pos : ∀ x, 0 < (if N x = 0 then 1 else N x) := fun x => by
-    split_ifs with h0 <;> omega
-  have hpow : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x => y x ^ ((a x - 1) * (b x - 1) / σ x) % (if N x = 0 then 1 else N x))
       enc encNat :=
-    ComputableInPolyTime.binary_powMod hy (by fun_prop) (by fun_prop) hN_pos
-  have hcheck : ∀ {r₁ r₂ : α → ℕ}, ComputableInPolyTime r₁ enc encNat →
-      ComputableInPolyTime r₂ enc encNat →
-      ComputableInPolyTime
-        (fun x => decide (1 < a x ∧ 1 < b x ∧ a x * b x = N x ∧ 1 < σ x ∧
-          r₁ x = 0 ∧ r₂ x = 1)) enc encBool := fun hr₁ hr₂ => by fun_prop
-  exact hcheck (.binary_mod' (.binary_mul' (.binary_sub' ha (.const 1))
-    (.binary_sub' hb (.const 1))) hσ) hpow
+    ComputableInPolyTime.binary_powMod hy (by fun_prop) (by fun_prop) fun x => by
+      split_ifs <;> omega
+  realize_ppt [hrResidueTest]
 
 /-- `factorToHigherResiduosity F` is uniform PPT whenever `F` is uniform PPT. -/
 theorem isPPTOn_factorToHigherResiduosity {F : ℕ → ℕ → ProbComp (ℕ × ℕ)}
@@ -226,12 +218,8 @@ theorem isPPTOn_factorToHigherResiduosity {F : ℕ → ℕ → ProbComp (ℕ × 
       (fun input => F input.1 input.2)) :
     IsPPTOn encHigherResiduosityInput encBool
       (fun input => factorToHigherResiduosity F input.1 input.2) := by
-  unfold factorToHigherResiduosity
-  have htest := @computableInPolyTime_hrResidueTest
-  refine IsPPTOn.bind_with
-    (IsPPTOn.preprocess hF
-      (prepare := fun input : ℕ × (ℕ × ℕ × ℕ) × ℕ => (input.1, input.2.1.1)) (by fun_prop)) ?_
-  ppt
+  have _ := @computableInPolyTime_hrResidueTest
+  realize_ppt [factorToHigherResiduosity]
 
 private theorem pow_sigma_pow_cofactor (d : KeyDesc) (r : (ZMod d.modulus)ˣ) :
     (r ^ d.sigma) ^ (d.totient / d.sigma) = 1 := by

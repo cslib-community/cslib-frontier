@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
+public import CslibFrontier.Computability.WordRAM.WordStack
 
 /-!
 # Native sparse box-query controller
@@ -79,23 +80,21 @@ end Reg
 
 open Reg
 
+/-- Source field registers of `push`. -/
+abbrev pushFields : Fin 5 → Fin registers :=
+  ![Reg.depth, Reg.childCode, Reg.childUsed, Reg.childStars, Reg.childPower]
+
+/-- Target field registers of `pop`. -/
+abbrev popFields : Fin 5 → Fin registers :=
+  ![Reg.depth, Reg.code, Reg.used, Reg.stars, Reg.power]
+
 /-- Store every word of one newly occupied stack record before it can be read. -/
-@[expose] def push : Code .standard registers := ram[
-  cursor ← top * five; cursor ← stack + cursor;
-  *cursor ← depth; cursor ← cursor + BoxTable.Reg.one;
-  *cursor ← childCode; cursor ← cursor + BoxTable.Reg.one;
-  *cursor ← childUsed; cursor ← cursor + BoxTable.Reg.one;
-  *cursor ← childStars; cursor ← cursor + BoxTable.Reg.one;
-  *cursor ← childPower; top ← top + BoxTable.Reg.one ]
+@[expose] def push : Code .standard registers :=
+  WordStack.push stack top cursor five BoxTable.Reg.one pushFields
 
 /-- Pop and read one actual complete five-word task. -/
-@[expose] def pop : Code .standard registers := ram[
-  top ← top - BoxTable.Reg.one; cursor ← top * five; cursor ← stack + cursor;
-  depth ← *cursor; cursor ← cursor + BoxTable.Reg.one;
-  code ← *cursor; cursor ← cursor + BoxTable.Reg.one;
-  used ← *cursor; cursor ← cursor + BoxTable.Reg.one;
-  stars ← *cursor; cursor ← cursor + BoxTable.Reg.one;
-  power ← *cursor ]
+@[expose] def pop : Code .standard registers :=
+  WordStack.pop stack top cursor five BoxTable.Reg.one popFields
 
 /-- One fixed indexed term; code generation unrolls nine terms, not the input depth. -/
 @[expose] def indexedSetup (d : Fin 9) : Code .standard registers := ram[

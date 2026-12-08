@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryNorm
 import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Uniform runtime virtual-word access
@@ -321,10 +322,9 @@ theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).lengt
 /-- Finite flags contribute at most eleven bits beyond the header and binary cursor. -/
 theorem length_encState_le (s : State) :
     (encState s).length ≤ 4 * s.header.length + 2 * (encNat s.cursor).length + 11 := by
-  have hb : (encSilentOption encBool s.bit).length ≤ 2 := by cases s.bit <;> simp
-  simp only [encState_apply, encStateFields, encScan_apply, encScanFields, length_encProd,
-    encBits_apply, encBool_apply, List.length_singleton]
-  omega
+  cases hb : s.bit <;>
+    enc_len [encState_apply, encStateFields, encScan_apply, encScanFields, hb,
+      encOption_none, encOption_some]
 
 /-- State size is uniformly linear in the actual header plus a logarithmic input counter. -/
 theorem length_run_le (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).length + 2) :
@@ -372,9 +372,7 @@ theorem budget_le_original_log (p : Input) (hp : Admissible p) :
   obtain ⟨hc, hi, hs⟩ := hp
   have hstate := VirtualWord.length_encState_le_log false hc hi hs
   have hheader : (encData ⟨cut, suffix, i⟩).length ≤ 8 * (Nat.log2 x.length + 1) := by
-    simp only [VirtualWord.encState_apply, VirtualWord.encStateFields, length_encProd,
-      encBool_apply, List.length_singleton] at hstate
-    omega
+    enc_len [VirtualWord.encState_apply, VirtualWord.encStateFields] at hstate
   have hlen : (encInput ⟨⟨cut, suffix, i⟩, x⟩).length =
       2 * (encData ⟨cut, suffix, i⟩).length + 1 + x.length := by
     simp only [encInput_apply, encInputFields, length_encProd, encBits_apply]

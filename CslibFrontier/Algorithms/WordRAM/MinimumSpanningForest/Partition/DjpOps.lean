@@ -216,9 +216,7 @@ private theorem realizes_partExpandVertex_history : Realizes .exact
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
-  all_goals first
-    | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs)
-    | fits
+  all_goals fits
 
 /-- `partExpandVertex` is uniformly realized with `work = 0`. -/
 theorem realizes_partExpandVertex : Realizes .exact
@@ -696,11 +694,7 @@ theorem realizes_partDjpLoop : Realizes .exact
   realize [realizes_partDjpStep]
   all_goals first
     | (have h16 := h.1; fits)
-    | (intro _; exact whileSafe_imp (fun _ (s : PartDjpState) => s.cont ≠ 0)
-        (fun _ (s : PartDjpState) => s.cont ≠ 0)
-        (safe := partDjpStepSafe)
-        (safe' := fun w x s => partDjpStepSafe w (⟨d.env, d.cid⟩, x.2) s)
-        (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) (h.2 (by omega)))
+    | (intro _; exact h.2 (by omega))
 
 /-- Unfolding equation for `partDjpLoop`. -/
 theorem partDjpLoop_def (d : PartDjpLoopArgs) : partDjpLoop d =

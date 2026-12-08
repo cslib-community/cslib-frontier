@@ -115,6 +115,13 @@ cslib-frontier restore before generation. The Guide workflow restores Lean CI's 
 the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
 installation and validation failures remain strict.
 
+Lean CI skips this helper when the `.lake/packages` restore was an exact hit
+([#12389](https://github.com/cslib-community/cslib-frontier/issues/12389)). That entry already
+holds Mathlib's compiled files, and `lake exe cache get` would download every archive again: it
+looks for them only in `~/.cache/mathlib`, which is empty on a fresh runner. Since later jobs no
+longer repair the entry, a push to `main` saves it only when this helper reported a complete
+download (`restored=true`); after a failed download the next push tries again.
+
 The Lean workflows also restore elan and the toolchain named in `lean-toolchain` (`~/.elan`,
 about 600 MB) from the Actions cache, so that no run depends on a GitHub release download. Lean CI,
 the guide and API docs no longer run `leanprover/lean-action`: with every feature off it only

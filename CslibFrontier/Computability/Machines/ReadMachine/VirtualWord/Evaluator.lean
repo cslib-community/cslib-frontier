@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Runtime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native repeated evaluation of a virtual input
@@ -213,34 +214,26 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
       (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine δ).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine δ).finish encState encBits (fun s => (encState s).length) := by
-  have hid := budget_id (enc := encState) (.refl _)
-  have hs := encState_runtime_budget hid
-  have hh := budget_comp_linear Runtime.halted_inSpace hs
-  have hcursor := Runtime.encScan_cursor_budget (Runtime.encState_toScan_budget hs)
-  have hq := budget_ite hh (budget_natAdd hcursor address_inSpace)
-    (budget_comp_linear Runtime.query_inSpace hs)
-  have hn := budget_natLt (encState_pos_budget hid) (budget_natAdd width_inSpace width_inSpace)
-  have hhalt := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && !p.2)
-    (budget_prod hh hn)
-  have hfinish := budget_finite (encC := encBits) (fun b => [b]) (encState_acc_budget hid)
-  have hp := fst encState (encSilentOption encBool)
-  have hrt := encState_runtime_budget hp
-  have hpos := encState_pos_budget hp
-  have hacc := encState_acc_budget hp
-  have hd := budget_comp_linear data_inSpace hp
-  have ha := budget_comp_linear address_inSpace hp
-  have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encSilentOption encBool))
-  have hbit := budget_comp_linear answer_inSpace
-    (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) ha) hb)
-  have hδ := budget_finite (encC := encBool) δ (budget_prod hacc hbit)
-  have hready := budget_comp_linear Runtime.halted_inSpace hrt
-  have hnext := budget_ite hready
-    (encState_mk_budget hrt (budget_natSucc hpos) hδ)
-    (encState_mk_budget (budget_comp_linear Runtime.next_inSpace
-      (budget_prod hrt (snd encState (encSilentOption encBool)))) hpos hacc)
-  refine ⟨hq, hnext, budget_const [], ?_, hfinish⟩
-  simpa only [machine, two_mul] using hhalt
+  have := Runtime.halted_inSpace
+  have := Runtime.query_inSpace
+  have := Runtime.next_inSpace
+  have := address_inSpace
+  have := Runtime.encScan_cursor_budget
+    (Runtime.encState_toScan_budget (encState_runtime_budget (budget_id (.refl _))))
+  have hbit : ComputableInSpace (fun p : State × Option Bool => bit p.1 p.2)
+      (encProd encState (encSilentOption encBool)) encBool
+      (fun p => (encProd encState (encSilentOption encBool) p).length) := by
+    have := data_inSpace
+    exact budget_comp_linear (f := fun p : State × Option Bool =>
+      ((⟨(data p.1).cut, (data p.1).suffix, address p.1⟩ : Data), p.2.getD false))
+      answer_inSpace (by space)
+  have hhalt : ComputableInSpace (machine δ).halted encState encBool
+      (fun s => (encState s).length) := by
+    have := width_inSpace
+    dsimp only [machine]
+    space
+  refine ⟨by dsimp only [machine]; space, by dsimp only [machine]; space, budget_const [],
+    hhalt, budget_finite (encC := encBits) (fun b => [b]) (by space)⟩
 
 /-- Explicit encoding cost: saved accessor state, binary loop counter and one bit. -/
 theorem length_encState (s : State) :

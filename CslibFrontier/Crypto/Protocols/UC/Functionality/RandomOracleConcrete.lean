@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
@@ -316,10 +317,8 @@ theorem froDyadic_freshList_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
     cases hlu : st₁.2.cache.lookup q <;>
       simp [stage2, hlu, ProbComp.eval_pure, Machine.closeProgram_sample,
         Machine.closeProgram_pure, PFunctor.FreeM.bind_eq_bind]
-  rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
-  refine Game.advantage_bind_le_of_support stage1.eval stage2 (fun _ => PMF.pure false)
-    fun x hx => ?_
-  rw [Game.advantage_pure_false]
+  rw [hgame]
+  refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun x hx => ?_
   rcases x with ⟨⟨q, keys⟩, st₁⟩
   have hsec : st₁.2.secParam = κ := by
     simp only [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample,
@@ -488,10 +487,8 @@ theorem froDyadic_domainSep_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
       erw [ProbComp.eval_bind]
       dsimp only [stage1, R, F, froDyadic, stage2]
       congr 1
-    rw [hgame, ← Game.advantage_pure_false, ← PMF.bind_const stage1.eval (PMF.pure false)]
-    refine Game.advantage_bind_le_of_support stage1.eval stage2 (fun _ => PMF.pure false)
-      fun ⟨y, s⟩ hx => ?_
-    rw [Game.advantage_pure_false]
+    rw [hgame]
+    refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun ⟨y, s⟩ hx => ?_
     have hx' : (y, s) ∈ (Machine.closeEval (R.runFrom (adv κ z)
         (({ secParam := κ, cache := [] } : RandomOracleState Query ℕ) : R.State))).support := hx
     have hmiss := fro_cache_lookup_none_of_queriesAvoid (fun κ' _ => dyadicSample bits κ') qStar C κ
@@ -554,10 +551,7 @@ private theorem succProbability_roAdaptiveLoop_le {n : ℕ} (Query : Type) [BEq 
   | 0, _, _, _ => by simp [roAdaptiveLoop, Game.succProbability]
   | k + 1, stAdv, stM, hsec => by
     dsimp only [roAdaptiveLoop]
-    rw [← Game.advantage_pure_false, ← PMF.bind_const _ (PMF.pure false)]
-    refine Game.advantage_bind_le_of_support _ _ (fun _ => PMF.pure false)
-      fun ⟨res, stM₁⟩ hx => ?_
-    rw [Game.advantage_pure_false]
+    refine Game.succProbability_bind_le_of_support _ _ fun ⟨res, stM₁⟩ hx => ?_
     have hx' : (res, stM₁) ∈ (Machine.closeEval
         ((execMachine (froDyadic n Query bits).toProtocol A κ C).runFrom
           (adv.step κ z stAdv) stM)).support := hx
@@ -610,9 +604,7 @@ theorem froDyadic_adaptiveList_succWithin {n : ℕ} (Query : Type) [BEq Query] [
     Game.SuccWithin (roAdaptiveListGame Query bits A C z Q L) Within
       (fun κ _ => ((Q * L : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ bits κ) := by
   intro κ _ adv _
-  rw [roAdaptiveListGame, ← Game.advantage_pure_false, ← PMF.bind_const _ (PMF.pure false)]
-  refine Game.advantage_bind_le_of_support _ _ (fun _ => PMF.pure false) fun st₀ hst₀ => ?_
-  rw [Game.advantage_pure_false]
+  refine Game.succProbability_bind_le_of_support _ _ fun st₀ hst₀ => ?_
   exact succProbability_roAdaptiveLoop_le Query bits A C z L κ adv Q (adv.init κ z) st₀
     (froDyadic_init_secParam bits A C κ hst₀)
 

@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -224,10 +225,8 @@ theorem djCpaAdvantage_le_sDcrAdvantage (n s : ℕ → ℕ) [∀ k, NeZero (n k)
       Game.advantage (sDcrRealGame n s (djCpaToSDcr n s true adv) k)
         (sDcrRandomGame n s (djCpaToSDcr n s true adv) k) := by
   rw [← eval_sDcrRealGame_djCpaToSDcr n s false adv k,
-    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k]
-  refine (Game.advantage_triangle _
-    (sDcrRandomGame n s (djCpaToSDcr n s false adv) k) _).trans_eq ?_
-  rw [eval_sDcrRandomGame_djCpaToSDcr, Game.advantage_comm (sDcrRandomGame n s _ k)]
+    ← eval_sDcrRealGame_djCpaToSDcr n s true adv k, ← eval_sDcrRandomGame_djCpaToSDcr]
+  game_trans [sDcrRandomGame n s (djCpaToSDcr n s false adv) k] using [le_rfl, le_rfl]
 
 /-! ### `s = 1` bridge to `CompositeResiduosity.Finite` -/
 

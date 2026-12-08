@@ -1023,8 +1023,8 @@ private theorem step_cwRandomNonceLogHandler_randomFunctionOracle
           (BitString.ofList (msgLen n) msg)) =
           BitString.listXor n
             [hash n k msg, (randomFunctionOracle n table (List.ofFn x)).take n] := by
-      simp only [sign, BitString.ofFn_ofList hcond, randomFunctionOracle, List.length_ofFn,
-        ↓reduceIte, BitString.listXor_pair, BitString.ofList_take, BitString.ofList_ofFn]
+      simp only [sign, BitString.ofFn_ofList hcond, take_randomFunctionOracle_ofFn,
+        BitString.listXor_pair, BitString.ofList_ofFn]
     refine ⟨congrArg _ (funext fun x => by simp [htag]), ?_⟩
     rintro _ _ _ hmem
     supp_cases hmem with ⟨x, -, rfl⟩

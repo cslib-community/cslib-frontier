@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.In
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Tactic.Space
 
 /-!
 # The cached state of a physical-input universal transition
@@ -80,9 +80,7 @@ open ComputableInSpace
 
 private theorem resetHead_space :
     ComputableInSpace resetHead eCfg eCfg fun c => (eCfg c).length := by
-  have hid : ComputableInSpace id eCfg eCfg fun c => (eCfg c).length :=
-    of_inO ComputableInDegree.id'.inO_one
-  exact eCfg_mk_budget (eCfg_state_budget hid) (budget_const 0) (eCfg_workTapes_budget hid)
+  space [resetHead]
 
 private theorem store_cache {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} {f : α → Cache}
     (hf : ComputableInSpace f enc eCache S) : ComputableInSpace f enc eStored S :=
@@ -90,11 +88,11 @@ private theorem store_cache {α : Type} {enc : α ↪ List Bool} {S : α → ℕ
     (encIn := eCache) (encMid := eStored) fun _ => rfl))) hf
 
 /-- Initializing the cached frame from the raw description takes linear work space. -/
-theorem initCache_space : ComputableInSpace initCache eDesc eStored fun d => (eDesc d).length := by
-  have hd : ComputableInSpace id eDesc eDesc fun d => (eDesc d).length :=
-    of_inO ComputableInDegree.id'.inO_one
-  have hc := budget_comp_linear resetHead_space ((of_inO init_inO).weaken linear_succ)
-  exact store_cache (eCache_mk_budget hd hc (budget_const 0))
+theorem initCache_space : ComputableInSpace initCache eDesc eStored fun d => (eDesc d).length :=
+  store_cache <| by
+    have := (of_inO init_inO).weaken linear_succ
+    have := resetHead_space
+    space [initCache]
 
 private theorem unpack_cache : ComputableInSpace id eStored eCache fun c => (eStored c).length :=
   of_inO (.of_linear (ComputableInDegree.of_undelimit (f := id) fun _ => by simp))
@@ -114,21 +112,14 @@ theorem move_space : ComputableInSpace Cache.move eStored encSign fun c => (eSto
 /-- The loop runs precisely while the source control state is present. -/
 theorem continue_space :
     ComputableInSpace (fun c : Cache => c.cfg.state.isSome) eStored encBool
-      fun c => (eStored c).length := by
-  exact budget_optionIsSome (eCfg_state_budget (eCache_cfg_budget unpack_cache))
+      fun c => (eStored c).length :=
+  budget_optionIsSome (eCfg_state_budget (eCache_cfg_budget unpack_cache))
 
 private theorem ctx_space :
     ComputableInSpace requestCtx eRequest eWCtx fun r => (eRequest r).length := by
-  have hcache := fst eCache eObservation
-  have hc := eCache_cfg_budget hcache
-  have hobs := snd eCache eObservation
-  have hside := budget_comp_linear
-    (of_inO ((ComputableInO.isLeft_deg eSym eSym).inO_one)) hobs
-  have hmark := budget_ite hside (budget_const (encB := encNat) 1) (budget_const (encB := encNat) 0)
-  have hsym := budget_optionGetD none
-    (budget_comp_linear (of_inO (ComputableInO.getLeft? eSym eSym)) hobs)
-  exact budget_prod (budget_prod (eCache_desc_budget hcache)
-    (eCfg_mk_budget (eCfg_state_budget hc) hmark (eCfg_workTapes_budget hc))) hsym
+  have := of_inO (ComputableInO.isLeft_deg eSym eSym).inO_one
+  have := of_inO (ComputableInO.getLeft? eSym eSym)
+  space [requestCtx]
 
 private theorem result_space :
     ComputableInSpace (fun r : Request =>
@@ -138,15 +129,12 @@ private theorem result_space :
 
 /-- Updating the state and pending movement takes linear space in the request word. -/
 theorem update_space :
-    ComputableInSpace update eRequest eStored fun r => (eRequest r).length := by
-  have hp := eCfg_inputPos_budget ctx_space.fst'.snd'
-  have hn := eCfg_inputPos_budget result_space.fst'
-  have hm := budget_ite (budget_natEq hn (budget_natSucc hp)) (budget_const (encB := encSign) 1)
-    (budget_ite (budget_natEq (budget_natSucc hn) hp) (budget_const (encB := encSign) (-1))
-      (budget_const (encB := encSign) 0))
-  exact store_cache ((eCache_mk_budget ctx_space.fst'.fst'
-    (budget_comp_linear resetHead_space result_space.fst') hm).of_enc_eq
-    (g := update) fun r => by simp [update, markerMove])
+    ComputableInSpace update eRequest eStored fun r => (eRequest r).length :=
+  store_cache <| by
+    have := ctx_space
+    have := result_space
+    have := resetHead_space
+    space [update, markerMove]
 
 /-- Emitting the optional result as a framed unary token takes linear work space. -/
 theorem emit_space : ComputableInSpace emit eRequest encBits fun r => (eRequest r).length := by

@@ -14,11 +14,8 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
 public import CslibFrontier.Crypto.Game.UntilBad
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF
@@ -26,6 +23,7 @@ import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Multiplicative Cramer–Shoup Encryption Scheme and Adaptive Projective-Hash Rejection
@@ -418,37 +416,29 @@ def splitCramerShoupQuery (hasAD : Bool) (req : List Bool) : List Bool × List B
 /-- `decodeBits4` is computable in polynomial time. -/
 theorem computableInPolyTime_decodeBits4 :
     ComputableInPolyTime decodeBits4 encBits
-      (encProd encBits (encProd encBits (encProd encBits encBits))) :=
-  let hr1 := ComputableInPolyTime.dropDelimited
-  let hr2 := ComputableInPolyTime.dropDelimited.comp' hr1
-  ComputableInPolyTime.undelimit.prod
-    ((ComputableInPolyTime.undelimit.comp' hr1).prod
-      ((ComputableInPolyTime.undelimit.comp' hr2).prod
-        (ComputableInPolyTime.dropDelimited.comp' hr2)))
+      (encProd encBits (encProd encBits (encProd encBits encBits))) := by
+  polytime [decodeBits4]
 
 /-- `decodeCramerShoupPublicKeyWords` is computable in polynomial time. -/
 theorem computableInPolyTime_decodeCramerShoupPublicKeyWords :
-    ComputableInPolyTime decodeCramerShoupPublicKeyWords encBits encCramerShoupPublicKeyWords :=
-  let h := computableInPolyTime_decodeBits4
-  encCramerShoupPublicKeyWords_mk_polyTime h.fst' h.snd'.fst' h.snd'.snd'.fst' h.snd'.snd'.snd'
+    ComputableInPolyTime decodeCramerShoupPublicKeyWords encBits encCramerShoupPublicKeyWords := by
+  have := computableInPolyTime_decodeBits4
+  polytime [decodeCramerShoupPublicKeyWords]
 
 /-- `decodeCramerShoupCiphertextWords` is computable in polynomial time. -/
 theorem computableInPolyTime_decodeCramerShoupCiphertextWords :
-    ComputableInPolyTime decodeCramerShoupCiphertextWords encBits encCramerShoupCiphertextWords :=
-  let h := computableInPolyTime_decodeBits4
-  encCramerShoupCiphertextWords_mk_polyTime h.fst' h.snd'.fst' h.snd'.snd'.fst' h.snd'.snd'.snd'
+    ComputableInPolyTime decodeCramerShoupCiphertextWords encBits
+      encCramerShoupCiphertextWords := by
+  have := computableInPolyTime_decodeBits4
+  polytime [decodeCramerShoupCiphertextWords]
 
 /-- `extractCramerShoupTuple` is computable in polynomial time. -/
 theorem computableInPolyTime_extractCramerShoupTuple :
     ComputableInPolyTime
       (fun p : List Bool × List Bool => extractCramerShoupTuple p.1 p.2)
-      (encProd encBits encBits) encBits :=
-  let h := computableInPolyTime_decodeCramerShoupCiphertextWords.comp'
-    (ComputableInPolyTime.fst encBits encBits)
-  ((encCramerShoupCiphertextWords_v_polyTime h).prod
-    ((encCramerShoupCiphertextWords_w_polyTime h).prod
-      ((encCramerShoupCiphertextWords_e_polyTime h).prod
-        (ComputableInPolyTime.snd encBits encBits)))).encoding_comp
+      (encProd encBits encBits) encBits := by
+  have := computableInPolyTime_decodeCramerShoupCiphertextWords
+  polytime [extractCramerShoupTuple]
 
 /-- `splitCramerShoupQuery` is computable in polynomial time. -/
 theorem computableInPolyTime_splitCramerShoupQuery (hasAD : Bool) :
@@ -517,16 +507,9 @@ theorem computableInPolyTime_isCramerShoupHashInput (hasAD : Bool)
     {isElem : F.Desc × List Bool → Bool}
     (hisElem : ComputableInPolyTime isElem (encProd F.encDesc encBits) encBool) :
     ComputableInPolyTime (fun ⟨d, x⟩ => F.isCramerShoupHashInput hasAD isElem d x)
-      (encProd F.encDesc encBits) encBool :=
-  let hd := ComputableInPolyTime.fst F.encDesc encBits
-  let hx := ComputableInPolyTime.snd F.encDesc encBits
-  let hparts := computableInPolyTime_decodeBits4.comp' hx
-  let hframe := hparts.encoding_comp.beq hx
-  let hv := hisElem.comp' (hd.prod hparts.fst')
-  let hw := hisElem.comp' (hd.prod hparts.snd'.fst')
-  let he := hisElem.comp' (hd.prod hparts.snd'.snd'.fst')
-  let had := (ComputableInPolyTime.const hasAD).bool_or' (hparts.snd'.snd'.snd'.beq (.const []))
-  (((hframe.bool_and' hv).bool_and' hw).bool_and' he).bool_and' had
+      (encProd F.encDesc encBits) encBool := by
+  have := computableInPolyTime_decodeBits4
+  polytime [isCramerShoupHashInput, encBits4]
 
 /-- Algebraic Cramer–Shoup public key `pk = ⟨u, h, h₁, h₂⟩` generated from secret exponents
 `(α, σ, τ, σ₁, τ₁, σ₂, τ₂)` ([BonehShoup2023], Section 12.5.3, printed p. 489). -/
@@ -802,55 +785,12 @@ theorem decodeCramerShoup_cramerShoupEncrypt
 
 /-! ### Polynomial-time certificates for word-level operations -/
 
-private theorem computableInPolyTime_encodeProjHash
-    {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc} {s t : γ → ℕ} {v w : γ → List Bool}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hs : ComputableInPolyTime s encIn encNat)
-    (ht : ComputableInPolyTime t encIn encNat)
-    (hv : ComputableInPolyTime v encIn encBits)
-    (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime
-      (fun a => F.encodeProjHash (d a) (s a) (t a) (v a) (w a)) encIn encBits :=
-  F.computableInPolyTime_add.comp' (hd.prod
-    ((F.computableInPolyTime_smul.comp' (hd.prod (hs.prod hv))).prod
-      (F.computableInPolyTime_smul.comp' (hd.prod (ht.prod hw)))))
-
-private theorem computableInPolyTime_encodeProjHash2
-    {γ : Type} {encIn : γ ↪ List Bool} {d : γ → F.Desc}
-    {s₁ t₁ s₂ t₂ r : γ → ℕ} {v w : γ → List Bool}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hs₁ : ComputableInPolyTime s₁ encIn encNat)
-    (ht₁ : ComputableInPolyTime t₁ encIn encNat)
-    (hs₂ : ComputableInPolyTime s₂ encIn encNat)
-    (ht₂ : ComputableInPolyTime t₂ encIn encNat)
-    (hr : ComputableInPolyTime r encIn encNat)
-    (hv : ComputableInPolyTime v encIn encBits)
-    (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime
-      (fun a => F.encodeProjHash2 (d a) (s₁ a) (t₁ a) (s₂ a) (t₂ a) (r a) (v a) (w a))
-      encIn encBits :=
-  F.computableInPolyTime_add.comp' (hd.prod
-    ((F.computableInPolyTime_encodeProjHash hd hs₁ ht₁ hv hw).prod
-      (F.computableInPolyTime_smul.comp' (hd.prod (hr.prod
-        (F.computableInPolyTime_encodeProjHash hd hs₂ ht₂ hv hw))))))
-
 /-- Word-level Cramer–Shoup public key generation is computable in polynomial time. -/
 theorem computableInPolyTime_encodeCramerShoupPublicKey :
     ComputableInPolyTime
       (fun ⟨d, u, sk⟩ => F.encodeCramerShoupPublicKey d u sk)
-      (encProd F.encDesc (encProd encBits encCramerShoupSK)) encBits :=
-  let hd := ComputableInPolyTime.fst F.encDesc (encProd encBits encCramerShoupSK)
-  let hrest := ComputableInPolyTime.snd F.encDesc (encProd encBits encCramerShoupSK)
-  let hu := hrest.fst'
-  let hsk := hrest.snd'
-  let hg := F.computableInPolyTime_generator.comp' hd
-  (hd.prod (encCramerShoupPublicKeyWords_mk_polyTime hu
-    (F.computableInPolyTime_encodeProjHash hd
-      (encCramerShoupSK_s_polyTime hsk) (encCramerShoupSK_t_polyTime hsk) hg hu)
-    (F.computableInPolyTime_encodeProjHash hd
-      (encCramerShoupSK_s₁_polyTime hsk) (encCramerShoupSK_t₁_polyTime hsk) hg hu)
-    (F.computableInPolyTime_encodeProjHash hd
-      (encCramerShoupSK_s₂_polyTime hsk) (encCramerShoupSK_t₂_polyTime hsk) hg hu))).encoding_comp
+      (encProd F.encDesc (encProd encBits encCramerShoupSK)) encBits := by
+  polytime [encodeCramerShoupPublicKey, encodeProjHashAux, encodeProjHash]
 
 /-- Word-level Cramer–Shoup secret-key challenge encryption `encodeCramerShoupChallenge` is
 computable in polynomial time whenever `H` is. -/
@@ -861,29 +801,8 @@ theorem computableInPolyTime_encodeCramerShoupChallenge
       (fun ⟨d, sk, v, w, m, ad⟩ => F.encodeCramerShoupChallenge H d sk v w m ad)
       (encProd F.encDesc (encProd encCramerShoupSK
         (encProd encBits (encProd encBits (encProd encBits encBits)))))
-      encBits :=
-  let Erest := encProd encCramerShoupSK
-    (encProd encBits (encProd encBits (encProd encBits encBits)))
-  let hd := ComputableInPolyTime.fst F.encDesc Erest
-  let h1 := ComputableInPolyTime.snd F.encDesc Erest
-  let hsk := h1.fst'
-  let h2 := h1.snd'
-  let hv := h2.fst'
-  let h3 := h2.snd'
-  let hw := h3.fst'
-  let h4 := h3.snd'
-  let hm := h4.fst'
-  let had := h4.snd'
-  let he := F.computableInPolyTime_add.comp' (hd.prod
-    ((F.computableInPolyTime_encodeProjHash hd
-      (encCramerShoupSK_s_polyTime hsk) (encCramerShoupSK_t_polyTime hsk) hv hw).prod hm))
-  let hr := ComputableInPolyTime.bitsToNat.comp' (hH.comp' (hd.prod
-    (hv.prod (hw.prod (he.prod had))).encoding_comp))
-  (encCramerShoupCiphertextWords_mk_polyTime hv hw he
-    (F.computableInPolyTime_encodeProjHash2 hd
-      (encCramerShoupSK_s₁_polyTime hsk) (encCramerShoupSK_t₁_polyTime hsk)
-      (encCramerShoupSK_s₂_polyTime hsk) (encCramerShoupSK_t₂_polyTime hsk)
-      hr hv hw)).encoding_comp
+      encBits := by
+  polytime [encodeCramerShoupChallenge, encodeProjHash2, encodeProjHash, encBits4]
 
 /-- Word-level Cramer–Shoup encryption is computable in polynomial time whenever `H` is. -/
 theorem computableInPolyTime_encodeCramerShoupEncrypt
@@ -893,31 +812,8 @@ theorem computableInPolyTime_encodeCramerShoupEncrypt
       (fun ⟨d, pk, m, ad, b⟩ => F.encodeCramerShoupEncrypt H d pk m ad b)
       (encProd F.encDesc
         (encProd encCramerShoupPublicKeyWords (encProd encBits (encProd encBits encNat))))
-      encBits :=
-  let Erest := encProd encCramerShoupPublicKeyWords (encProd encBits (encProd encBits encNat))
-  let hd := ComputableInPolyTime.fst F.encDesc Erest
-  let h1 := ComputableInPolyTime.snd F.encDesc Erest
-  let hpk := h1.fst'
-  let h2 := h1.snd'
-  let hm := h2.fst'
-  let h3 := h2.snd'
-  let had := h3.fst'
-  let hb := h3.snd'
-  let hv := F.computableInPolyTime_smul.comp'
-    (hd.prod (hb.prod (F.computableInPolyTime_generator.comp' hd)))
-  let hw := F.computableInPolyTime_smul.comp'
-    (hd.prod (hb.prod (encCramerShoupPublicKeyWords_u_polyTime hpk)))
-  let he := F.computableInPolyTime_add.comp'
-    (hd.prod ((F.computableInPolyTime_smul.comp'
-      (hd.prod (hb.prod (encCramerShoupPublicKeyWords_h_polyTime hpk)))).prod hm))
-  let hr := ComputableInPolyTime.bitsToNat.comp' (hH.comp' (hd.prod
-    (hv.prod (hw.prod (he.prod had))).encoding_comp))
-  let hz' := F.computableInPolyTime_smul.comp' (hd.prod (hb.prod
-    (F.computableInPolyTime_add.comp' (hd.prod
-      ((encCramerShoupPublicKeyWords_h₁_polyTime hpk).prod
-        (F.computableInPolyTime_smul.comp'
-          (hd.prod (hr.prod (encCramerShoupPublicKeyWords_h₂_polyTime hpk)))))))))
-  (encCramerShoupCiphertextWords_mk_polyTime hv hw he hz').encoding_comp
+      encBits := by
+  polytime [encodeCramerShoupEncrypt]
 
 /-- **Word-level Cramer–Shoup decryption is computable in polynomial time** whenever `H` and
 `isElem` are computable in polynomial time. -/
@@ -928,35 +824,12 @@ theorem computableInPolyTime_decodeCramerShoup
     ComputableInPolyTime
       (fun ⟨d, sk, ct, ad⟩ => F.decodeCramerShoup H isElem d sk ct ad)
       (encProd F.encDesc (encProd encCramerShoupSK (encProd encBits encBits)))
-      (encSilentOption encBits) :=
-  let Erest := encProd encCramerShoupSK (encProd encBits encBits)
-  let hd := ComputableInPolyTime.fst F.encDesc Erest
-  let h1 := ComputableInPolyTime.snd F.encDesc Erest
-  let hsk := h1.fst'
-  let h2 := h1.snd'
-  let hct := h2.fst'
-  let had := h2.snd'
-  let hparts := computableInPolyTime_decodeCramerShoupCiphertextWords.comp' hct
-  let hv := encCramerShoupCiphertextWords_v_polyTime hparts
-  let hw := encCramerShoupCiphertextWords_w_polyTime hparts
-  let he := encCramerShoupCiphertextWords_e_polyTime hparts
-  let hz' := encCramerShoupCiphertextWords_z'_polyTime hparts
-  let hr := ComputableInPolyTime.bitsToNat.comp' (hH.comp' (hd.prod
-    (hv.prod (hw.prod (he.prod had))).encoding_comp))
-  let hframe := hparts.encoding_comp.beq hct
-  let htagEq := (F.computableInPolyTime_encodeProjHash2 hd
-    (encCramerShoupSK_s₁_polyTime hsk) (encCramerShoupSK_t₁_polyTime hsk)
-    (encCramerShoupSK_s₂_polyTime hsk) (encCramerShoupSK_t₂_polyTime hsk)
-    hr hv hw).beq hz'
-  let hcond := ((((hframe.bool_and' (hisElem.comp' (hd.prod hv))).bool_and'
-    (hisElem.comp' (hd.prod hw))).bool_and' (hisElem.comp' (hd.prod he))).bool_and' htagEq)
-  let hneg := F.computableInPolyTime_smul.comp'
-    (hd.prod (((F.computableInPolyTime_order.comp' hd).binary_sub' (.const 1)).prod
-      (F.computableInPolyTime_encodeProjHash hd
-        (encCramerShoupSK_s_polyTime hsk) (encCramerShoupSK_t_polyTime hsk) hv hw)))
-  let hmsg := (ComputableInPolyTime.optionSome encBits).comp'
-    (F.computableInPolyTime_add.comp' (hd.prod (he.prod hneg)))
-  .ite hcond hmsg (.const none)
+      (encSilentOption encBits) := by
+  have := computableInPolyTime_decodeCramerShoupCiphertextWords
+  unfold decodeCramerShoup
+  exact ComputableInPolyTime.ite
+    (by polytime [encodeProjHash2, encodeProjHash, encBits4])
+    (by polytime [encodeProjHash, encodeGroupNeg]) (.const none)
 
 /-! ### Collision detection and decryption oracle replies -/
 

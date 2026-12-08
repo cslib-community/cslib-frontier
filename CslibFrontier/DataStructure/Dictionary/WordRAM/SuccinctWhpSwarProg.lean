@@ -733,7 +733,7 @@ theorem realizesBounded_wordDeleteAtGen :
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    dsimp only
+    dsimp only at *
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
@@ -794,7 +794,7 @@ theorem realizesBounded_wordUpdateAtGen :
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    dsimp only
+    dsimp only at *
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
@@ -939,10 +939,6 @@ theorem realizesBounded_swarRankScalar :
     | exact Nat.pow_lt_pow_right (by decide) hmW
     | exact (by omega : 2 ^ (fp + 2) - 1 ≠ 0)
     | exact (by fits [hw_le])
-    | exact ((Nat.le_mul_of_pos_right (2 * t) (by omega : 0 < fp + 2)).trans_lt h2t_lt).trans
-        Nat.lt_two_pow_self
-    | exact ((Nat.mul_le_mul_right (fp + 2) (Nat.sub_le (2 * t) 1)).trans_lt h2t_lt).trans
-        Nat.lt_two_pow_self
     | exact hones.2.trans (Nat.pow_lt_pow_right (by decide) hmW)
     | exact hones.1
     | exact (ltMask_mul_swarOnes_lt_two_pow (fpBits := fp) (capLanes := 2 * t) (q := q)

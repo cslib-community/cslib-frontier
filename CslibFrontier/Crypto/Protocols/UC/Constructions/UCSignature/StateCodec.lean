@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -95,10 +96,8 @@ theorem length_encSigState (s : SigState) :
         2 * (encSilentOption encBits s.vk).length +
         2 * (encList (encProd encBits encBits) s.signedPairs).length +
         (encList (encProd encBool encSigVerifyTriple) s.verifyTable).length + 18 := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encSigState_apply, encSigStateFields, encSigSlots_apply, encSigSlotsFields,
-    encSigVerifyTriple, length_encProd, hb]
-  omega
+  enc_len [encSigState_apply, encSigStateFields, encSigSlots_apply, encSigSlotsFields,
+    encSigVerifyTriple]
 
 /-! ### Ledger lookups and rules in polynomial time -/
 
@@ -404,37 +403,27 @@ theorem sigInputWordSize_le_query (x : SigInput) :
   · exact Nat.zero_le _
   · have h : (sigIOPort.query (SigInput.verify pk msg sig)).length =
         (encSigVerifyTriple (pk, msg, sig)).length + 5 := rfl
-    have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-    rw [h, encSigVerifyTriple, length_encProd, length_encProd]
-    simp only [sigInputWordSize, hbits]
-    omega
+    enc_len [h, encSigVerifyTriple, sigInputWordSize]
   · exact Nat.zero_le _
 
 /-- A party input lengthens `encSigState` by at most `8 * sigInputWordSize x + 12`. -/
 theorem length_encSigState_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (encSigState (fsigOnInput i x e).2).length ≤
       (encSigState e).length + 8 * sigInputWordSize x + 12 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
   rw [length_encSigState, length_encSigState]
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner, sigInputWordSize] <;>
       (try split_ifs) <;>
-      (try simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        hbits]) <;>
-      omega
+      first | enc_len | omega
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier, sigInputWordSize] <;>
       (try split_ifs) <;>
-      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
-        encSigVerifyTriple, length_encProd, hbits] <;>
-      omega
+      enc_len [encSigVerifyTriple]
 
 /-- The encoded reply of `fsigOnInput` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (sigPartyPort.reply (fsigOnInput i x e).1).length ≤ (encSigState e).length := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   have hkey : ∀ pk : List Bool, (sigIOPort.reply (.key pk)).length = pk.length + 1 := fun _ => rfl
   have hsig : ∀ s : List Bool, (sigIOPort.reply (.signature s)).length = s.length + 2 :=
     fun _ => rfl
@@ -446,40 +435,30 @@ theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner] <;>
       cases e.vk <;> cases e.sigOut <;>
-      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
-        List.length_cons, List.length_nil, hkey, hsig, hbits] <;>
-      omega
+      enc_len [Option.map_some, Option.map_none, hkey, hsig]
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier] <;>
       cases e.verifyOut <;>
-      simp only [Option.map_some, Option.map_none, encSilentOption_some, encSilentOption_none,
-        List.length_cons, List.length_nil, hver, hb] <;>
-      omega
+      enc_len [Option.map_some, Option.map_none, hver]
 
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
     (encList (encProd encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
       (encList (encProd encBool encSigVerifyTriple) e.verifyTable).length +
         4 * pk.length + 4 * msg.length + 2 * sig.length + 11 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   cases hl : lookupVerify e.verifyTable pk msg sig <;>
     simp only [SigState.verdict, hl] <;> split_ifs <;>
-    simp only [encList_cons, List.length_append, length_delimit, encSigVerifyTriple,
-      length_encProd, hbits, hb] <;>
-    omega
+    enc_len [encSigVerifyTriple]
 
 /-- A backdoor query lengthens `encSigState` by at most `12 * (sigBackPort.query b).length + 12`. -/
 theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     (encSigState (fsigOnBackdoor b e).2).length ≤
       (encSigState e).length + 12 * (sigBackPort.query b).length + 12 := by
-  have hbits : ∀ w : List Bool, encBits w = w := fun _ => rfl
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   rcases b with _ | pk | _ | sig | _ | ok
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : pk.length ≤ (sigBackPort.query (.deliverKeyGen pk)).length := Nat.le_add_right _ 2
     rw [length_encSigState, length_encSigState]
     simp only [fsigOnBackdoor]
-    split_ifs <;> (try simp only [encSilentOption_some, List.length_cons, hbits]) <;> omega
+    split_ifs <;> first | enc_len | omega
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · have hq : sig.length ≤ (sigBackPort.query (.deliverSign sig)).length := Nat.le_add_right _ 4
     cases hp : e.pendingSign with
@@ -489,10 +468,7 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     | some msg =>
       rw [length_encSigState, length_encSigState]
       simp only [fsigOnBackdoor, hp]
-      split_ifs <;>
-        simp only [hp, encSilentOption_some, encSilentOption_none, encList_cons, List.length_append,
-          length_delimit, length_encProd, List.length_cons, List.length_nil, hbits] <;>
-        omega
+      split_ifs <;> enc_len [hp]
   · exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
   · cases hp : e.pendingVerify with
     | none =>
@@ -501,16 +477,12 @@ theorem length_encSigState_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     | some t =>
       obtain ⟨pk, msg, sig⟩ := t
       have hv := length_verdict_table_le e pk msg sig ok
-      have hbv := hb (e.verdict pk msg sig ok).1
       rw [length_encSigState, length_encSigState]
-      simp only [fsigOnBackdoor, hp, encSilentOption_some, encSilentOption_none, List.length_cons,
-        List.length_nil, length_encProd, hbits]
-      omega
+      enc_len [fsigOnBackdoor, hp]
 
 /-- The encoded reply of `fsigOnBackdoor` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
     (sigBackPort.reply (fsigOnBackdoor b e).1).length ≤ (encSigState e).length := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   have hk : ∀ b : Bool, (sigBackPort.reply (.keyGenPending b)).length = (encBool b).length + 1 :=
     fun _ => rfl
   have hs : ∀ o : Option (List Bool),
@@ -523,7 +495,6 @@ theorem length_reply_fsigOnBackdoor_le (b : SigBackQ) (e : SigState) :
   have ha : (sigBackPort.reply .ack).length = 3 := rfl
   rw [length_encSigState]
   rcases b with _ | pk | _ | sig | _ | ok <;>
-    simp only [fsigOnBackdoor, hk, hs, hv, ha, hb] <;>
-    omega
+    enc_len [fsigOnBackdoor, hk, hs, hv, ha]
 
 end Cslib.Crypto.Protocols.UC

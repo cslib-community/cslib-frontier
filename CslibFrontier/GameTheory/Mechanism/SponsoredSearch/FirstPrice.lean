@@ -17,6 +17,7 @@ public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -334,9 +335,7 @@ theorem not_exists_isGFPEquilibrium_noOverbid [Fintype ι] [DecidableEq ι]
               exact (hby_gt.trans_le (hσ.unassigned_le t y hyr)).trans_le (hnoOver (σ t))
           have hynot : y ∉ Finset.univ.map σ := fun hmem =>
             let ⟨t, _, ht⟩ := Finset.mem_map.1 hmem; hyr ⟨t, ht⟩
-          have hcard_gt := Finset.card_le_card hsub_v
-          rw [Finset.card_insert_of_notMem hynot, Finset.card_map, Finset.card_fin] at hcard_gt
-          omega
+          clear hhi hy hne_r; finset_card
       simpa only [Finset.card_map, Fin.card_Iio] using Finset.card_le_card hsub
     obtain ⟨s, hsr, hs⟩ := exists_slot_le_of_card_gt_le (halloc b' hb'_nn) hcard_le
     have hdev := heq.noDeviation (σ r) z hz_nn
@@ -1376,10 +1375,8 @@ theorem interimAllocation_gfp_of_strictMonoOn {ι : Type*} [Fintype ι] [LinearO
       rw [integral_indicator_const _ (hE_meas S), smul_eq_mul, hmeas_E S hS, mul_assoc]]
   -- Group the powerset sum by cardinality `r : Fin (Fintype.card ι)`.
   have hmaps (S : Finset ι) (hS : S ∈ (Finset.univ.erase i).powerset) :
-      S.card ∈ Finset.range (Fintype.card ι) := by
-    have hle := Finset.card_le_card (Finset.mem_powerset.1 hS)
-    rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ] at hle
-    exact Finset.mem_range.2 (by have := Fintype.card_pos_iff.2 ⟨i⟩; omega)
+      S.card ∈ Finset.range (Fintype.card ι) :=
+    Finset.mem_range.2 (by finset_card [Finset.mem_powerset.1 hS])
   rw [← Finset.sum_fiberwise_of_maps_to hmaps, interimCtrPoly,
     Fin.sum_univ_eq_sum_range (f := fun r : ℕ =>
       slotCtr μ r * ((Fintype.card ι - 1).choose r : ℝ) * (1 - ν.real (Set.Iic v)) ^ r *

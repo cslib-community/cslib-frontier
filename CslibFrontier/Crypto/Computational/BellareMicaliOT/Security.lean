@@ -16,7 +16,7 @@ import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Computational Security of Word-Level CRS Bellare–Micali Oblivious Transfer
@@ -159,10 +159,10 @@ theorem advantage_bmOTReceiverPrivacyGame_le (F : PrimeOrderGroupFamily)
     (distinguish : ℕ → F.Desc → List Bool → BMOTReceiverMsg → Game) (n : ℕ) :
     Game.advantage (bmOTReceiverPrivacyGame F setup chooseCRS distinguish false n)
       (bmOTReceiverPrivacyGame F setup chooseCRS distinguish true n) ≤ 2 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal (ProbComp.eval (chooseCRS n d)) _ _ fun ⟨C, st⟩ => ?_
-  exact Game.advantage_bind_le_of_closeTo (closeTo_bmOTReceiverQuery_choice F n d C)
-    (distinguish n d st)
+  unfold bmOTReceiverPrivacyGame
+  peel_binds d crs
+  exact Game.advantage_bind_le_of_closeTo (closeTo_bmOTReceiverQuery_choice F n d crs.1)
+    (distinguish n d crs.2)
 
 /-- **Unconditional receiver privacy**: against every (possibly unbounded, malicious) sender
 choosing any CRS group element `C : F.Carrier d`, the choice-bit distinguishing advantage is
@@ -322,7 +322,7 @@ attribute [local fun_prop]
     IsPPTOn (encBMOTSimIn F) encBMOTSimOut
       (fun s : BMOTSimIn F =>
         bmOTSemiHonestSenderSim F s.secParam s.desc s.crs s.choice s.chosenMsg) := by
-  ppt [bmOTSemiHonestSenderSim]
+  realize_ppt [bmOTSemiHonestSenderSim]
 
 /-- Real game for semi-honest sender privacy: runs `bmOTSetup`, lets `env.choose` pick group
 element messages `(m₀, m₁)` and choice `σ`, executes the honest protocol, and feeds the receiver's
@@ -380,9 +380,8 @@ theorem isPPT_bmOTSemiHonestToDDHDistinguisher (F : DecodablePrimeOrderGroupFami
     (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) (henv : env.IsPPT) :
     PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (bmOTSemiHonestToDDHDistinguisher F env) := by
   obtain ⟨hc, hd⟩ := henv
-  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, bmOTSemiHonestToDDHDistinguisher]
-  refine (hc.preprocess (by polytime)).bind_with
-    (.cond (by polytime) (.bind_with (by ppt) (hd.preprocess (by polytime))) (by ppt))
+  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT]
+  realize_ppt [bmOTSemiHonestToDDHDistinguisher]
 
 /-- Exact algebraic equivalence between the honest sender response and the DDH reduction's
 constructed response when `Z = (c * r) • g`. -/
@@ -767,10 +766,7 @@ theorem isPPT_bmOTMaliciousToWordCDHAdversary (F : DecodablePrimeOrderGroupFamil
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun x => bmOTMaliciousToWordCDHAdversary F R x.1 x.2) := by
   obtain ⟨hc, hg⟩ := hR
-  dsimp only [bmOTMaliciousToWordCDHAdversary]
-  refine (hc.preprocess (by polytime)).bind_with (.cond (by polytime) ?_ (by ppt))
-  exact IsPPTOn.bind_with (by ppt) (IsPPTOn.bind_with (by ppt)
-    ((hg.preprocess (by polytime)).bind_with (by ppt)))
+  realize_ppt [bmOTMaliciousToWordCDHAdversary]
 
 /-- Algebraic recovery identity: when `pk₀ + pk₁ = c • g` and `cᵢ = r • pkᵢ + mᵢ`, subtracting
 `m₀` and `m₁` from `c₀` and `c₁` and adding recovers `(c * r) • g`. -/
@@ -882,8 +878,7 @@ private theorem bmOT_malicious_real_advantage_ideal (F : DecodablePrimeOrderGrou
     Game.advantage_bind_le_nnreal _ _ _ fun c =>
       F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_triple_le n d (K c)
   rw [hreal_eq, ← hU_eq]
-  calc _ ≤ 1 / 2 ^ n + 3 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add h1 h2)
-    _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
+  game_trans using [h1, h2]
 
 private noncomputable def bmOTMaliciousCDHIdeal (F : DecodablePrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) (R : BMOTMaliciousReceiver F.toPrimeOrderGroupFamily) : Game :=
@@ -974,12 +969,10 @@ private theorem bmOT_malicious_cdhIdeal_advantage_cdhWord (F : DecodablePrimeOrd
       (F.toPrimeOrderGroupFamily.cdhWordGame setup
         (bmOTMaliciousToWordCDHAdversary F R) n) ≤ 2 / 2 ^ n := by
   unfold PrimeOrderGroupFamily.cdhWordGame Game.withSetup
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  peel_binds d
   simp only [bmOTMaliciousCDHIdeal, bmOTMaliciousToWordCDHAdversary, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun c =>
-    Game.advantage_bind_le_nnreal _ _ _ fun r =>
-      Game.advantage_bind_le_nnreal _ _ _ fun ch => ?_
+  peel_binds c r ch
   by_cases hv : bmOTValidQuery F d (F.encode d (c • F.generator d)) ch.query = true
   · simp only [hv, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
       F.encodeElGamalPublicKey_eq_encode, pmf_norm]

@@ -16,7 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Notation
 
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The hashed parity inverter as a PPT word program
@@ -124,41 +124,7 @@ theorem isPPTOn_wordInverter {α : Type} {input : α ↪ List Bool} {f : List Bo
     (himage : ComputableInPolyTime image input encBits) (c d degree : ℕ) :
     IsPPTOn input encBits
       (fun a => wordInverter f (evaluate a) c d degree (parameter a) (image a)) := by
-  -- The five sampled values (coins, index, matrix, digest, masks) are kept alongside the input.
-  let e₅ := encProd (encProd (encProd (encProd (encProd input encBits) encUnary) encBits) encBits)
-    encBits
-  have hhash : ComputableInPolyTime hashCount encUnary encUnary :=
-    computableInPolyTime_hashCount (by fun_prop)
-  have hinput : ComputableInPolyTime
-      (fun q : ((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool => q.1.1.1.1.1)
-      e₅ input := by fun_prop
-  have hevaluate' : ComputableInPolyTime
-      (fun ((p, obs), tape) => evaluate p.1.1.1.1.1.1 obs tape :
-        ((((((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool) ×
-          (ℕ × List Bool)) × List Bool) → Bool)
-      (encProd (encProd (encProd e₅ encBits) (encProd encUnary encBits)) encBits) encBool :=
-    hevaluate.comp (show ComputableInPolyTime
-      (fun ((p, obs), tape) => ((p.1.1.1.1.1.1, obs), tape) :
-        ((((((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool) ×
-          (ℕ × List Bool)) × List Bool) → (α × (ℕ × List Bool)) × List Bool)
-      (encProd (encProd (encProd e₅ encBits) (encProd encUnary encBits)) encBits)
-      (encProd (encProd input (encProd encUnary encBits)) encBits) by fun_prop)
-  have hpredictor : ComputableInPolyTime
-      (fun p : (((((α × List Bool) × ℕ) × List Bool) × List Bool) × List Bool) × List Bool =>
-        predictWithCoins (evaluate p.1.1.1.1.1.1) (parameter p.1.1.1.1.1.1)
-          (image p.1.1.1.1.1.1) p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.1.1.1.1.2 p.2)
-      (encProd e₅ encBits) encBool :=
-    computableInPolyTime_predictWithCoins hevaluate' (by fun_prop) (by fun_prop)
-      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  exact IsPPTOn.bind_with (left := encBits)
-    (isPPTOn_sampleList.preprocess
-      (computableInPolyTime_coinBudget c d hparameter (by fun_prop))) <|
-    IsPPTOn.bind_with (left := encUnary) (isPPTOn_sampleDyadicIndex (by fun_prop)) <|
-    IsPPTOn.bind_with (left := encBits) (isPPTOn_sampleList.preprocess (by fun_prop)) <|
-    IsPPTOn.bind_with (left := encBits) (isPPTOn_sampleList.preprocess (by fun_prop)) <|
-    IsPPTOn.bind_with (left := encBits) (isPPTOn_sampleList.preprocess (by fun_prop))
-      (polyTime_wordDecode degree hf hpredictor (hparameter.comp hinput)
-        (himage.comp hinput) (ComputableInPolyTime.snd _ _)).isPPTOn
+  realize_ppt [wordInverter]
 
 /-- The tape budget covers every well-formed public observation at this dimension. -/
 theorem observation_coinBudget_le (c d n : ℕ) (image : List Bool)

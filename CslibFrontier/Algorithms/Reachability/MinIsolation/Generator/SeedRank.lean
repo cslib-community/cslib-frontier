@@ -14,8 +14,8 @@ import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Scale
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Base-six accumulation from a retained binary seed rank
@@ -99,7 +99,7 @@ private theorem step_inSpace (encContext : κ ↪ List Bool) (code : κ → ℕ 
   have hi := encRegisters_cursor_budget encContext hid
   have ha := encRegisters_accumulator_budget encContext hid
   have hc' := budget_comp_linear hc (budget_prod hctx hi)
-  have hb := budget_comp_lin natTestBit (linear_mul 32) (budget_prod hrank hi)
+  have hb := budget_natTestBit hrank hi
   have hd := budget_finite (encC := encNat) Bool.toNat (budget_boolAnd hc' hb)
   have hnew := budget_natAdd (budget_natMul (budget_const 6) ha) hd
   exact (encRegisters_mk_budget encContext hctx hrank (budget_natSucc hi) hnew).of_enc_eq
@@ -114,9 +114,7 @@ private theorem length_iterate_le (encContext : κ ↪ List Bool) (code : κ →
   have hacc : (encNat (accumulateRank code {q with width := k})).length ≤ 3 * k := by
     rw [length_encNat_eq_size]
     exact size_accumulateWeightDigits_le _
-  simp only [encRegisters_apply, encRegistersFields, encRequest_apply, encRequestFields,
-    length_encProd]
-  omega
+  enc_len [encRegisters_apply, encRegistersFields, encRequest_apply, encRequestFields]
 
 /-- With a native linear-space code-bit routine, compute the unscaled weight from a runtime seed
 rank. The budget includes the numeric seed width as well as the encoded input. -/
@@ -183,9 +181,7 @@ theorem weightRank_inSpace [Inhabited κ] (encContext : κ ↪ List Bool) (code 
   have hl := encWeightRequest_layer_budget encContext hid
   have hwidth : (fun q : WeightRequest κ =>
       (encRequest encContext q.seed).length + q.seed.width) ≼ B := by
-    refine .of_le fun q => ?_
-    simp only [B, encWeightRequest_apply, encWeightRequestFields, length_encProd]
-    omega
+    refine .of_le fun q => by enc_len [B, encWeightRequest_apply, encWeightRequestFields]
   have ha := budget_comp (accumulateRank_inSpace encContext code hc) hs hwidth
   have hw := budget_comp_linear scaleAccumulatedWeight_inSpace (budget_prod hl ha)
   exact (budget_ite (budget_natIsZero hl) (budget_const 0) hw).of_enc_eq fun q => by

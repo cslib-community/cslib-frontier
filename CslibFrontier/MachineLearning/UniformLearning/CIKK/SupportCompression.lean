@@ -19,10 +19,10 @@ import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.BigOperators
 
@@ -847,8 +847,8 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
   let goodH : Set (Fin n → Fin m₀) := {h | Set.InjOn h (S : Set (Fin n))}
   have hbadH : (PMF.uniformOfFintype (Fin n → Fin m₀)).toOuterMeasure goodHᶜ ≤
       ENNReal.ofReal (1 / 8) := by
-    rw [ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by norm_num),
-      PMF.toOuterMeasure_uniformOfFintype_toReal]
+    ennreal_to_real
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
     simp only [goodH, Set.mem_compl_iff, Set.mem_ofPred_eq]
     have hm0_pos : (0 : ℝ) < m₀ := Nat.cast_pos.2 (Nat.pos_of_ne_zero (NeZero.ne m₀))
     have hcard_pos : (0 : ℝ) < Fintype.card (Fin n → Fin m₀) := Nat.cast_pos.2 Fintype.card_pos
@@ -896,8 +896,9 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
         ext r
         simp only [Set.mem_preimage, Ev, Set.mem_ofPred_eq, eval_cikkCompressedBase]
         rfl
-      rw [hpre, ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) (by norm_num),
-        PMF.toOuterMeasure_uniformOfFintype_toReal]
+      rw [hpre]
+      ennreal_to_real
+      rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
       simp only [Set.mem_ofPred_eq]
       have hexp := expect_uniformError_liftInput_le f g_hyp S hdep h hh inT hTsub
       have havg : (∑ r : BitString m₀, uniformError f (fun x => g_hyp (liftInput h inT r x))) /
@@ -920,15 +921,10 @@ theorem learns_cikkCompressedBase {n m₀ M ℓ e' g s_tgt : ℕ} [NeZero m₀]
       nlinarith
     exact (PMF.toOuterMeasure_bind_failure_le _ _ goodΩ _ _ hstep2).trans
       (add_le_add hbadΩ le_rfl)
-  calc (cikkCompressedSeed n m₀ ℓ e' g).toOuterMeasure Ev
-      ≤ (PMF.uniformOfFintype (Fin n → Fin m₀)).toOuterMeasure goodHᶜ +
-          (ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 2)) :=
-        PMF.toOuterMeasure_bind_failure_le _ _ goodH _ _ hstep1
-    _ ≤ ENNReal.ofReal (1 / 8) + (ENNReal.ofReal (1 / 8) + ENNReal.ofReal (1 / 2)) :=
-        add_le_add hbadH le_rfl
-    _ = ENNReal.ofReal (1 - 1 / 4) := by
-        rw [← ENNReal.ofReal_add (by norm_num) (by norm_num),
-          ← ENNReal.ofReal_add (by norm_num) (by norm_num)]
-        congr 1; norm_num
+  have hstep := PMF.toOuterMeasure_bind_failure_le _ _ goodH _ _ hstep1
+  have : (0 : ℝ) ≤ 1 - 1 / 4 := by norm_num
+  dsimp only [cikkCompressedSeed]
+  ennreal_to_real at hstep hbadH ⊢
+  linarith
 
 end Cslib.MachineLearning.UniformLearning

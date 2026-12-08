@@ -23,8 +23,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Depth-space evaluation of De Morgan circuits (Borodin's simulation)
@@ -244,23 +246,11 @@ private theorem listScanStep_inSpace :
   exact (budget_ite hdone (budget_const none) (budget_optionSome hbody)).of_enc_eq fun p =>
     congrArg (encSilentOption encListScanState) (listScanStep_eq_ite p).symm
 
-private theorem getElem?_encList_at {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
-    {k : ℕ} (hk : k < l.length) :
-    encList encE l =
-      encList encE (l.take k) ++ delimit (encE l[k]) ++ encList encE (l.drop (k + 1)) := by
-  have hsplit : l = l.take k ++ [l[k]] ++ l.drop (k + 1) := by
-    rw [List.append_assoc, List.singleton_append, ← List.drop_eq_getElem_cons hk,
-      List.take_append_drop]
-  conv_lhs => rw [hsplit]
-  simp only [encList_append, encList_cons, encList_nil, List.append_nil]
-
 private theorem encList_take_succ {ε : Type} (encE : ε ↪ List Bool) (l : List ε)
     {k : ℕ} (hk : k < l.length) :
     (encList encE (l.take (k + 1))).length =
       (encList encE (l.take k)).length + 2 * (encE l[k]).length + 1 := by
-  rw [List.take_succ_eq_append_getElem hk, encList_append, encList_cons, encList_nil,
-    List.append_nil, List.length_append, length_delimit]
-  omega
+  enc_len [List.take_succ_eq_append_getElem hk, encList_append, List.append_nil]
 
 private def listScanFinal {ε : Type} (encE : ε ↪ List Bool) (p : ℕ × List ε) : ListScanState :=
   match p.2[p.1]? with
@@ -301,7 +291,7 @@ private theorem listScan_step_inData {ε : Type} (encE : ε ↪ List Bool) (p : 
       st.acc = if st.idx = p.1 then (encE p.2[st.idx]).take j else [])
     (hst' : listScanStep (st, (p.1, encList encE p.2)) = some st') :
     ∃ m' < m, ListScanInv encE p m' st' := by
-  have hdecomp := getElem?_encList_at encE p.2 hlt
+  have hdecomp := encList_split_at encE p.2 hlt
   set off := (encList encE (p.2.take st.idx)).length with hoff
   set w := encE p.2[st.idx] with hw
   have hlen_raw : (encList encE p.2).length =
@@ -311,9 +301,7 @@ private theorem listScan_step_inData {ε : Type} (encE : ε ↪ List Bool) (p : 
   have hread : (encList encE p.2)[st.pos]? = some w[j] := by
     rw [hpos_eq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
       show off + 2 * j + 1 - off = 2 * j + 1 by omega,
-      List.getElem?_append_left (by
-        rw [length_delimit]
-        omega),
+      List.getElem?_append_left (by enc_len),
       getElem?_delimit_two_mul_add_one hj, List.getElem?_eq_getElem hj]
   simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin, htgt] at hst'
   cases hst'
@@ -343,7 +331,7 @@ private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
       st.acc = if st.idx = p.1 then (encE p.2[st.idx]).take j else [])
     (hst' : listScanStep (st, (p.1, encList encE p.2)) = some st') :
     ∃ m' < m, ListScanInv encE p m' st' := by
-  have hdecomp := getElem?_encList_at encE p.2 hlt
+  have hdecomp := encList_split_at encE p.2 hlt
   set off := (encList encE (p.2.take st.idx)).length with hoff
   set w := encE p.2[st.idx] with hw
   have hlen_raw : (encList encE p.2).length =
@@ -354,9 +342,7 @@ private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
   · have hread : (encList encE p.2)[st.pos]? = some true := by
       rw [hpos_eq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
         show off + 2 * j - off = 2 * j by omega,
-        List.getElem?_append_left (by
-          rw [length_delimit]
-          omega), getElem?_delimit_two_mul hjlt]
+        List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul hjlt]
     simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin] at hst'
     cases hst'
     refine ⟨2 * ((encList encE p.2).length + 1 - (st.pos + 1)) + 1, by omega,
@@ -371,9 +357,7 @@ private theorem listScan_step_tag {ε : Type} (encE : ε ↪ List Bool) (p : ℕ
     have hread : (encList encE p.2)[st.pos]? = some false := by
       rw [hpos_eq, hjeq, hdecomp, List.append_assoc, List.getElem?_append_right (by omega),
         show off + 2 * w.length - off = 2 * w.length by omega,
-        List.getElem?_append_left (by
-          rw [length_delimit]
-          omega), getElem?_delimit_two_mul_length]
+        List.getElem?_append_left (by enc_len), getElem?_delimit_two_mul_length]
     simp only [listScanStep, hdone, Bool.false_eq_true, ↓reduceIte, hread, hin, htgt] at hst'
     by_cases heq : st.idx = p.1
     · simp only [heq, ↓reduceIte] at hst'
@@ -473,15 +457,7 @@ private theorem listScan_budget_inv {ε : Type} (encE : ε ↪ List Bool) (p : �
         rw [hcase.2.2.2]
         exact Nat.zero_le _
   have hlog_in := log2_length_encProd_le encNat (encList encE) p
-  have hst_len : (encListScanState st).length =
-      2 * (encNat st.pos).length + 1 +
-      (2 * (encNat st.idx).length + 1 +
-      (2 * (encNat st.target).length + 1 +
-      (2 * st.acc.length + 1 + 7))) := by
-    simp only [encListScanState_apply, encListScanStateFields, length_encProd, encBits_apply,
-      encBool_apply, List.length_singleton]
-  rw [hst_len, htgt]
-  omega
+  enc_len [encListScanState_apply, encListScanStateFields, htgt] at hlog_in ⊢
 
 private theorem listScan_stop_inv {ε : Type} (encE : ε ↪ List Bool) (p : ℕ × List ε)
     {m : ℕ} {st : ListScanState} (hinv : ListScanInv encE p m st)
@@ -1450,9 +1426,7 @@ theorem computableInSpace_evalCircuit_depth :
       computableInLogSpace_bitsLength.comp (ComputableInLogSpace.fst encBits (encCircuit 1))
     refine (hlog.inSpace_of_length_log ⟨1, fun p => ?_⟩).mono_le fun p => Nat.le_add_left _ _
     rw [one_mul]
-    have hle : p.1.length ≤ (encEvalInput p).length := by
-      simp only [encEvalInput, length_encProd, encBits_apply]
-      omega
+    have hle : p.1.length ≤ (encEvalInput p).length := by enc_len [encEvalInput]
     exact length_encNat_le_log2 hle
   have hn : ComputableInSpace (fun p : EvalInput => p.2.1) encEvalInput encNat B :=
     inputCount_inSpace.mono_le fun _ => Nat.le_add_left _ _

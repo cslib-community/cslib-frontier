@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT.Cases
+public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
@@ -36,7 +37,8 @@ blowups. It flattens irrefutable product matches (`fun (a, b) => …`, `let (a, 
 the goal and local certificates, converts `Option` and `Sum` matches via `option_match_to_elim` and
 `sum_match_to_elim`, shares computed `let` bindings via `comp'`/`preprocess`, handles encoding
 coercions (`encoding_comp`, `unary_to_binary`), decoders, capped queries
-(`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, monadic `bind`/`map`
+(`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, `OracleComp.replicate`
+(`IsPPTOn.replicate`), `Unit`-domain certificate auto-lifting, monadic `bind`/`map`
 (certifying the first stage first so intermediate encodings are uniquely determined), bitstring and
 framed-list operations (`++`, `::`, `map`, `flatMap`, `filter`, `find?`, `reverse`, `all`, `any`,
 `contains`, `count`, `getD`, `zip`, `range`, `take`, `drop`, `tail`, `replicate`), unary and binary
@@ -207,6 +209,8 @@ private meta partial def mkTupleArgMVar (dom ty : Expr) : MetaM Expr := do
     let b ← mkTupleArgMVar dom (ty.getArg! 1)
     withLocalDeclD `x dom fun x => do
       mkLambdaFVars #[x] (← mkAppM ``Prod.mk #[mkApp a x, mkApp b x])
+  else if ty.isConstOf ``PUnit then
+    withLocalDeclD `x dom fun x => mkLambdaFVars #[x] (mkConst ``PUnit.unit ty.constLevels!)
   else mkFreshExprMVar (← mkArrow dom ty)
 
 private meta def runPlainFunProp (goal : MVarId) (maxSteps : Nat := 128) : MetaM Unit := do
@@ -606,6 +610,7 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
             (``ite, #[``IsPPTOn.cond, ``IsPPTOn.ite]),
             (``Option.elim, #[``IsPPTOn.optionElim]),
             (``Sum.elim, #[``Internal.pptSumElim]),
+            (``OracleComp.replicate, #[``IsPPTOn.replicate]),
             (``Bind.bind, #[``IsPPTOn.bind_with]), (``Functor.map, #[``IsPPTOn.map_with])] do
           if body.isAppOf h then if ← tryRules rs then return
         if ← tryLocalCall goal ``IsPPTOn 5 4 0 2 ``IsPPTOn.preprocess recSolve then return

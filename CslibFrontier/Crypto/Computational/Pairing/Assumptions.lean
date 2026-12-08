@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
@@ -21,8 +20,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime.Init
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pairing-based hardness assumptions and direct consequences
@@ -447,25 +445,12 @@ private theorem computableInPolyTime_symmetricDDHCheck :
           (P.G₀.encode x.groupParameters x.rightPublic)
           (P.G₀.encode x.groupParameters x.candidateShared))
       P.G₀.encDDHInput encBool := by
-  have hflat : ComputableInPolyTime
-      (fun x : P.G₀.DDHInput =>
-        (x.secParam, x.groupParameters, P.G₀.encode x.groupParameters x.leftPublic,
-          P.G₀.encode x.groupParameters x.rightPublic,
-          P.G₀.encode x.groupParameters x.candidateShared))
-      P.G₀.encDDHInput
-      (encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits)))) :=
-    (ComputableInPolyTime.id' (encIn := P.G₀.encDDHInput)).of_enc_eq fun x =>
-      (P.G₀.encDDHInput_apply x).symm
-  have hr1 := (ComputableInPolyTime.snd _ _).comp hflat
-  have hr2 := (ComputableInPolyTime.snd _ _).comp hr1
-  have hr3 := (ComputableInPolyTime.snd _ _).comp hr2
-  have hd := (ComputableInPolyTime.fst _ _).comp hr1
-  have h1 := P.computableInPolyTime_pairEncoded.comp (hd.prod
-    (((ComputableInPolyTime.fst _ _).comp hr2).prod ((ComputableInPolyTime.fst _ _).comp hr3)))
-  have h2 := P.computableInPolyTime_pairEncoded.comp (hd.prod
-    ((P.G₀.computableInPolyTime_encode_generator hd).prod
-      ((ComputableInPolyTime.snd _ _).comp hr3)))
-  exact (h1.beq h2).of_enc_eq fun x => by simp [symmetricDDHCheck, beq_eq_decide]
+  have _ := P.computableInPolyTime_pairEncoded
+  have _ := P.G₀.encDDHInput_groupParameters_polyTime .id'
+  have _ := P.G₀.encDDHInput_leftPublic_polyTime .id'
+  have _ := P.G₀.encDDHInput_rightPublic_polyTime .id'
+  have _ := P.G₀.encDDHInput_candidateShared_polyTime .id'
+  realize_ppt [symmetricDDHCheck]
 
 /-- Distinguisher checking equation (15.8) when `P` is a symmetric pairing (`P.G₁ = P.G₀.self`).
 -/
@@ -543,12 +528,8 @@ theorem isPPT_dlTargetToZeroAdversary
       fun x => adversary x.1 x.2) :
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
       fun x => P.dlTargetToZeroAdversary adversary x.1 x.2 := by
-  have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
-      (encProd encUnary (encProd P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
-  exact hA.preprocess ((by fun_prop : ComputableInPolyTime (fun x : _ => x.1) _ encUnary).prod
-    (hd.prod (P.computableInPolyTime_pairEncoded.comp (hd.prod
-      ((by fun_prop : ComputableInPolyTime (fun x : _ => x.2.2) _ encBits).prod
-        (P.G₁.computableInPolyTime_encode_generator hd))))))
+  have _ := P.computableInPolyTime_pairEncoded
+  realize_ppt [dlTargetToZeroAdversary]
 
 /-- **Discrete-log hardness in `G₀` implies discrete-log hardness in `GT`** ([BonehShoup2023],
 Section 15.4, p. 625: computing discrete logarithms in `G₀` is no harder than in `GT`). -/
@@ -579,12 +560,8 @@ theorem isPPT_dlTargetToOneAdversary
       fun x => adversary x.1 x.2) :
     IsPPTOn (encProd encUnary (encProd P.G₁.toFamily.encDesc encBits)) encBits
       fun x => P.dlTargetToOneAdversary adversary x.1 x.2 := by
-  have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
-      (encProd encUnary (encProd P.G₀.encDesc encBits)) P.G₀.encDesc := by fun_prop
-  exact hA.preprocess ((by fun_prop : ComputableInPolyTime (fun x : _ => x.1) _ encUnary).prod
-    (hd.prod (P.computableInPolyTime_pairEncoded.comp (hd.prod
-      ((P.G₀.computableInPolyTime_encode_generator hd).prod
-        (by fun_prop : ComputableInPolyTime (fun x : _ => x.2.2) _ encBits))))))
+  have _ := P.computableInPolyTime_pairEncoded
+  realize_ppt [dlTargetToOneAdversary]
 
 /-- **Discrete-log hardness in `G₁` implies discrete-log hardness in `GT`** ([BonehShoup2023],
 Section 15.4, p. 625: computing discrete logarithms in `G₁` is no harder than in `GT`). -/

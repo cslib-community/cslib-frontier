@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Simplification
+public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 
@@ -20,11 +21,9 @@ extended Karchmer–Wigderson rectangle bound [Hastad1998, Lemma 4.1].
 
 ## Main definitions
 
-- `Cslib.Circuits.Formula.Hastad.coordWeight`, `Cslib.Circuits.Formula.Hastad.rpWeight`: single
-  coordinate and product weights under `R_p`.
-- `Cslib.Circuits.Formula.Hastad.rpProb`, `Cslib.Circuits.Formula.Hastad.rpCondProb`,
-  `Cslib.Circuits.Formula.Hastad.rpExpect`: `R_p` probability, conditional probability, and
-  expectation on `PartialAssignment (Fin n)`.
+- `Cslib.Circuits.Formula.Hastad.rpCondProb`, `Cslib.Circuits.Formula.Hastad.rpExpect`:
+  conditional probability and expectation under `R_p` (built on `Cslib.BitString.rpWeight` and
+  `Cslib.BitString.rpProb`).
 - `Cslib.Circuits.Formula.Hastad.IsFilter`, `Cslib.Circuits.Formula.Hastad.liftFilter`:
   extension-closed restriction sets and single-coordinate lifting [Hastad1998, Definition 2.1].
 - `Cslib.Circuits.Formula.Hastad.Aset`, `Cslib.Circuits.Formula.Hastad.Bset`,
@@ -60,44 +59,16 @@ open Cslib.BitString Finset Function
 
 section RandomRestrictionWeights
 
-/-- Probability weight of a single coordinate value under `R_p`. -/
-@[expose] noncomputable def coordWeight (p : ℝ) : Option Bool → ℝ
-  | none => p
-  | some _ => (1 - p) / 2
-
-@[simp] private theorem coordWeight_none (p : ℝ) : coordWeight p none = p := rfl
-
-@[simp] private theorem coordWeight_some (p : ℝ) (b : Bool) :
-    coordWeight p (some b) = (1 - p) / 2 := rfl
-
-private theorem coordWeight_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (x : Option Bool) :
-    0 ≤ coordWeight p x := by
-  cases x <;> simp [coordWeight] <;> linarith
-
-/-- The single-coordinate `R_p` weights sum to `1`. -/
-theorem sum_coordWeight_eq_one (p : ℝ) : ∑ x : Option Bool, coordWeight p x = 1 := by
-  rw [Fintype.sum_option]
-  simp [coordWeight]
-  ring
-
-/-- Probability weight of a restriction `ρ : PartialAssignment (Fin n)` under `R_p`. -/
-@[expose] noncomputable def rpWeight {n : ℕ} (p : ℝ) (ρ : PartialAssignment (Fin n)) : ℝ :=
-  ∏ i : Fin n, coordWeight p (ρ i)
-
-theorem rpWeight_nonneg {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (ρ : PartialAssignment (Fin n)) : 0 ≤ rpWeight p ρ :=
-  Finset.prod_nonneg fun i _ => coordWeight_nonneg hp0 hp1 (ρ i)
-
 /-- Product of coordinate weights away from coordinate `i`. -/
 private noncomputable def restWeight {n : ℕ} (p : ℝ) (ρ : PartialAssignment (Fin n))
     (i : Fin n) : ℝ :=
-  ∏ k ∈ (Finset.univ : Finset (Fin n)).erase i, coordWeight p (ρ k)
+  ∏ k ∈ (Finset.univ : Finset (Fin n)).erase i, rpCoordWeight p (ρ k)
 
 private theorem rpWeight_eq_coordWeight_mul_restWeight {n : ℕ} (p : ℝ)
     (ρ : PartialAssignment (Fin n)) (i : Fin n) :
-    rpWeight p ρ = coordWeight p (ρ i) * restWeight p ρ i := by
+    rpWeight p ρ = rpCoordWeight p (ρ i) * restWeight p ρ i := by
   unfold rpWeight restWeight
-  exact (Finset.mul_prod_erase (Finset.univ : Finset (Fin n)) (fun k => coordWeight p (ρ k))
+  exact (Finset.mul_prod_erase (Finset.univ : Finset (Fin n)) (fun k => rpCoordWeight p (ρ k))
     (Finset.mem_univ i)).symm
 
 private theorem restWeight_update {n : ℕ} (p : ℝ) (ρ : PartialAssignment (Fin n))
@@ -110,33 +81,14 @@ private theorem restWeight_update {n : ℕ} (p : ℝ) (ρ : PartialAssignment (F
 
 private theorem rpWeight_update {n : ℕ} (p : ℝ) (ρ : PartialAssignment (Fin n))
     (i : Fin n) (x : Option Bool) :
-    rpWeight p (update ρ i x) = coordWeight p x * restWeight p ρ i := by
+    rpWeight p (update ρ i x) = rpCoordWeight p x * restWeight p ρ i := by
   rw [rpWeight_eq_coordWeight_mul_restWeight p (update ρ i x) i, update_self, restWeight_update]
-
-theorem sum_rpWeight_eq_one {n : ℕ} (p : ℝ) :
-    ∑ ρ : PartialAssignment (Fin n), rpWeight p ρ = 1 := by
-  have h := (Fintype.prod_sum (fun (_ : Fin n) (x : Option Bool) => coordWeight p x)).symm
-  simp only [sum_coordWeight_eq_one, Finset.prod_const_one] at h
-  exact h
-
-/-- `R_p` probability mass of a finite set of restrictions. -/
-@[expose] noncomputable def rpProb {n : ℕ} (p : ℝ)
-    (S : Finset (PartialAssignment (Fin n))) : ℝ :=
-  ∑ ρ ∈ S, rpWeight p ρ
-
-theorem rpProb_nonneg {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (S : Finset (PartialAssignment (Fin n))) : 0 ≤ rpProb p S :=
-  Finset.sum_nonneg fun ρ _ => rpWeight_nonneg hp0 hp1 ρ
-
-theorem rpProb_mono {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {S T : Finset (PartialAssignment (Fin n))} (h : S ⊆ T) : rpProb p S ≤ rpProb p T :=
-  Finset.sum_le_sum_of_subset_of_nonneg h fun ρ _ _ => rpWeight_nonneg hp0 hp1 ρ
 
 theorem rpProb_le_one {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (S : Finset (PartialAssignment (Fin n))) : rpProb p S ≤ 1 := by
   calc
     rpProb p S ≤ rpProb p Finset.univ := rpProb_mono hp0 hp1 (Finset.subset_univ S)
-    _ = 1 := sum_rpWeight_eq_one p
+    _ = 1 := sum_rpWeight p
 
 theorem rpProb_union_le {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
     (S T : Finset (PartialAssignment (Fin n))) :
@@ -173,7 +125,7 @@ theorem rpProb_block_empty_eq {n : ℕ} (p : ℝ) (S : Finset (Fin n)) :
     rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) => ∀ i ∈ S, ρ i ≠ none) =
       (1 - p) ^ S.card := by
   let g : Fin n → Option Bool → ℝ := fun i o =>
-    if i ∈ S then (if o = none then 0 else coordWeight p o) else coordWeight p o
+    if i ∈ S then (if o = none then 0 else rpCoordWeight p o) else rpCoordWeight p o
   have hsum_eq :
       rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) => ∀ i ∈ S, ρ i ≠ none) =
         ∑ ρ : PartialAssignment (Fin n), ∏ i : Fin n, g i (ρ i) := by
@@ -200,7 +152,7 @@ theorem rpProb_block_empty_eq {n : ℕ} (p : ℝ) (S : Finset (Fin n)) :
   rw [hsum_eq, ← Fintype.prod_sum (fun i o => g i o)]
   have hfactor : ∀ i : Fin n, ∑ o : Option Bool, g i o = if i ∈ S then 1 - p else 1 := fun i => by
     rw [Fintype.sum_option]
-    by_cases hi : i ∈ S <;> simp [g, hi, coordWeight] <;> ring
+    by_cases hi : i ∈ S <;> simp [g, hi, rpCoordWeight] <;> ring
   simp [hfactor]
 
 /-- Union bound under `R_p`: if every block `block j` has at least `k` coordinates, the
@@ -347,7 +299,7 @@ theorem rpCondProb_inter_eq_mul {n : ℕ} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤
 theorem rpCondProb_univ {n : ℕ} (p : ℝ) (E : Finset (PartialAssignment (Fin n))) :
     rpCondProb p E Finset.univ = rpProb p E := by
   unfold rpCondProb
-  simp [show rpProb (n := n) p Finset.univ = 1 from sum_rpWeight_eq_one p]
+  simp [show rpProb (n := n) p Finset.univ = 1 from sum_rpWeight p]
 
 theorem rpCondProb_empty {n : ℕ} (p : ℝ) (Δ : Finset (PartialAssignment (Fin n))) :
     rpCondProb p ∅ Δ = 0 := by
@@ -382,7 +334,7 @@ theorem rpExpect_const_mul {n : ℕ} (p c : ℝ) (f : PartialAssignment (Fin n) 
 
 theorem rpExpect_const {n : ℕ} (p c : ℝ) : rpExpect (n := n) p (fun _ => c) = c := by
   unfold rpExpect
-  rw [← Finset.sum_mul, sum_rpWeight_eq_one, one_mul]
+  rw [← Finset.sum_mul, sum_rpWeight, one_mul]
 
 theorem rpExpect_indicator {n : ℕ} (p : ℝ) (S : Finset (PartialAssignment (Fin n))) :
     rpExpect p (fun ρ => if ρ ∈ S then (1 : ℝ) else 0) = rpProb p S := by
@@ -400,15 +352,6 @@ theorem rpExpect_indicator {n : ℕ} (p : ℝ) (S : Finset (PartialAssignment (F
 
 theorem qParam_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1) : 0 ≤ qParam p :=
   div_nonneg (by linarith) (by linarith)
-
-theorem rpWeight_eq_qParam_mul_update {n : ℕ} {p : ℝ} (hp1 : p ≠ 1)
-    {ρ : PartialAssignment (Fin n)} {i : Fin n} (hi : ρ i = none) (b : Bool) :
-    rpWeight p ρ = qParam p * rpWeight p (update ρ i (some b)) := by
-  have h1p : 1 - p ≠ 0 := sub_ne_zero.mpr (Ne.symm hp1)
-  rw [rpWeight_eq_coordWeight_mul_restWeight p ρ i, hi, coordWeight_none,
-    rpWeight_update, coordWeight_some]
-  unfold qParam
-  field_simp [h1p]
 
 end RandomRestrictionWeights
 
@@ -521,10 +464,11 @@ private theorem rpProb_eq_mul_liftFilter (p : ℝ) {i : Fin n}
       (fun _ _ => rfl)
   rw [hbij]
   have hpt : ∀ ρ ∈ T, ∑ x : Option Bool, rpWeight p (update ρ i x) = restWeight p ρ i :=
-    fun ρ _ => by simp_rw [rpWeight_update, ← Finset.sum_mul, sum_coordWeight_eq_one, one_mul]
+    fun ρ _ => by simp_rw [rpWeight_update, ← Finset.sum_mul, sum_rpCoordWeight, one_mul]
   rw [Finset.sum_congr rfl hpt, Finset.mul_sum]
   refine Finset.sum_congr rfl fun ρ hρ => ?_
-  rw [rpWeight_eq_coordWeight_mul_restWeight p ρ i, hT ρ hρ, coordWeight_none]
+  rw [rpWeight_eq_coordWeight_mul_restWeight p ρ i, hT ρ hρ]
+  rfl
 
 /-- Conditioning on `S` (all having `ρ i = none`) gives the exact same conditional probability for a
 coordinate-`i`-independent event `E` as conditioning on `liftFilter S i` whenever `0 < p`. -/
@@ -958,7 +902,7 @@ theorem rpProb_le_qParam_mul_of_update {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p < 1)
     ∑ ρ ∈ S, rpWeight p ρ
         = ∑ ρ ∈ S, qParam p * rpWeight p (f ρ) :=
           Finset.sum_congr rfl fun ρ hρ =>
-            rpWeight_eq_qParam_mul_update (ne_of_lt hp1) (hfree ρ hρ) val
+            rpWeight_eq_mul_update_some (ne_of_lt hp1) (hfree ρ hρ) val
     _ = qParam p * ∑ ρ ∈ S, rpWeight p (f ρ) := (Finset.mul_sum _ _ _).symm
     _ = qParam p * ∑ σ ∈ S.image f, rpWeight p σ := by rw [Finset.sum_image hinj]
     _ ≤ qParam p * ∑ σ ∈ T, rpWeight p σ :=

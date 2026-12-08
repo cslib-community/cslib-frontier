@@ -16,8 +16,9 @@ untracked working-tree files (`include_untracked=False`). When any added or modi
 sequential `;`-packing (excluding `<;>`, `<;> [...]` goal-arm separators, `ram[...]`/`ram_exact[...]`/
 `pm[...]` DSL statement separators, bracketed math notations `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`,
 `[T;T⁻¹]`, `cov[...; ...]`, `Var[...; ...]`, `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
-single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs) heavily or to
-stay at or below review thresholds (`60` / `100` / `--warn-over`), it appends an advisory
+single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs) heavily, to
+stay at or below review thresholds (`60` / `100` / `--warn-over`), or to add net-new `;`-packing to a
+modified proof without reducing unpacked lines, it appends an advisory
 `Semicolon-packing notice` reporting unpacked line estimates. Added or lengthened unnamed `example`
 proofs over `LONG_PROOF` lines across `EXAMPLE_ROOTS` are also reported in an advisory
 `Long unnamed example proofs` section (without entering `long_proofs()` or `queue_pr.py`'s `Proofs:`
@@ -70,20 +71,29 @@ FILE_SUMMARY_LIMIT = 15
 LARGE_FILE_DELTA = 100
 # Advisory semicolon-packing thresholds (policy/workflow.md, "Targeting long proofs").
 SEMICOLON_MIN_BODY_LINES = 20
-SEMICOLON_MOD_CROSSING_MIN = 3
+SEMICOLON_MOD_CROSSING_MIN = 1
 SEMICOLON_MOD_CROSSING_DELTA = 2
-SEMICOLON_NEW_CROSSING_MIN = 3
+SEMICOLON_NEW_CROSSING_MIN = 1
 SEMICOLON_MOD_JUMP_MIN = 4
 SEMICOLON_NEW_HEAVY_MIN = 8
 # Lean.Parser.charLitFnAux/quotedCharCoreFn: one character, or a supported escape.
 # Apostrophes inside identifiers are primes, not the start of character literals.
 CHAR_LITERAL = re.compile(r"(?<![\w'!?])'(?:\\(?:[\\\"'rnt]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})|[^\\'])'")
 MODIFIERS = r"(?:(?:public|private|protected|noncomputable|unsafe|partial|nonrec|scoped|local|meta)\s+)*"
+OPEN_IN_PREFIX = (
+    r"(?:open(?:[ \t]+scoped)?[ \t]+"
+    r"(?:(?!(?<![\w'!?«.`])in(?![\w'!?»]))[^\n])+"
+    r"[ \t]+in[ \t]+)+"
+)
 DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)", re.M  # without `.{u}`
+    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
+    + MODIFIERS + r"(theorem|lemma)\s+((?:(?!\.\{)\S)+)",
+    re.M,  # without `.{u}`
 )
 EXAMPLE_DECL = re.compile(
-    r"^(?:@\[[^\]\n]*\]\s*)*" + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))", re.M
+    r"^(?:@\[[^\]\n]*\]\s*)*(?:" + OPEN_IN_PREFIX + r"(?:@\[[^\]\n]*\]\s*)*)?"
+    + MODIFIERS + r"(example)(?![\w'!?]|\.(?!\{))",
+    re.M,
 )
 EXAMPLE_ROOTS = ("CslibFrontier/", "CslibFrontierTests/", "CslibFrontierKiCadTests/")
 COMMAND = re.compile(
@@ -368,10 +378,22 @@ NON_PACKING_BRACKET = re.compile(
     r"(?:<;>\s*|(?<![\w'!])!!|≈ᶠ?|(?<![\w'.!?])(?:cov|Var|eVar))\[|"
     r"\[(?=T;\s*T⁻¹\])"
 )
-# Idiomatic terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pair (AGENTS.md, "Proof hygiene").
-SIMP_HEAD = re.compile(r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all)(?![\w'!?])")
+# Idiomatic terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pair.
+# Note: `check_hygiene.py`'s `FINISHING_RE` intentionally remains restricted to the tactics
+# accepted by Lean's `linter.flexible` after bare `simp`; here we only exempt semicolon-packing
+# for `simp ...; <closer>` (including `simp only`/`dsimp only`/`wram_simp`) closed by strict
+# goal-closing core, Mathlib, or `CslibFrontier/Tactic/` tactics (never partial/simplifier tactics
+# such as `update_simp`, `ennreal_to_real`, `supp_cases`, `pmf_swap`, `wram_simp`, or `peel_binds`).
+SIMP_HEAD = re.compile(
+    r"(?<![\w'.!?])(?:d?simp(?:[ \t]+only)?|simp_all|wram_simp)(?![\w'!?])"
+)
 TERMINAL_CLOSER = re.compile(
-    r"[ \t]*(?:omega|linarith|nlinarith|norm_num|ring|grind|tauto)(?![\w'!?])"
+    r"[ \t]*(?:"
+    r"omega|norm_num|ring|grind|tauto|(?:cast_)?n?linarith!?"
+    r"|fits|wram_omega|stride_omega|finset_card|enc_len|fin_index|circuit_bound"
+    r"|negligible|lrat_tauto|decide_parse|decide_step_band"
+    r"|polytime|logspace|space|degree|ppt|realize_ppt"
+    r")(?![\w'!?])"
 )
 _OPEN_DELIMS = "([{⟨⦃⟪"
 _CLOSE_DELIMS = ")]}⟩⦄⟫"
@@ -441,7 +463,7 @@ def _followed_by_semicolon(text: str, pos: int, end: int) -> bool:
 
 
 def _terminal_simp_semicolon_offsets(text: str) -> set[int]:
-    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all ...; <closer>` pairs."""
+    """Offsets of `;` in idiomatic single- or multi-line `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closer>` pairs."""
     excluded: set[int] = set()
     size = len(text)
     for match in SIMP_HEAD.finditer(text):
@@ -479,7 +501,7 @@ def count_packed_semicolons(body_syntax: str) -> int:
     nested `[...]` blocks while still counting packed subproofs inside `⟪...⟫` or `(...)`),
     top-level `;` separators in `<;> [...]`, `!![...]`, `≈[...; ...]`, `≈ᶠ[...; ...]`, `[T;T⁻¹]`,
     `cov[...; ...]`, `Var[...; ...]`, and `eVar[...; ...]`, trailing end-of-line `;`, and idiomatic
-    single- or multi-line terminal `simp`/`dsimp`/`simp_all ...; <finishing tactic>` pairs
+    single- or multi-line terminal `simp`/`dsimp`/`simp_all`/`wram_simp ...; <closing tactic>` pairs
     (`AGENTS.md`, "Proof hygiene").
     """
     if ";" not in body_syntax:
@@ -666,19 +688,42 @@ def _select_semicolon_packed(
         unpacked = row["unpacked_lines"]
         old_packed = prev["packed_semicolons"] if prev is not None else None
         old_lines = prev["body_lines"] if prev is not None else None
+        old_unpacked = prev["unpacked_lines"] if prev is not None else None
         delta_packed = packed - old_packed if old_packed is not None else None
         crossed = tuple(t for t in thresholds if body_lines <= t < unpacked)
         if old_packed is not None:
+            newly_crossed = old_unpacked is not None and any(
+                old_unpacked <= t < unpacked for t in crossed
+            )
+            grew_crossing = (
+                bool(crossed)
+                and old_lines is not None
+                and old_unpacked is not None
+                and body_lines > old_lines
+                and unpacked > old_unpacked
+            )
             crossing_trigger = (
                 bool(crossed)
                 and packed >= SEMICOLON_MOD_CROSSING_MIN
-                and delta_packed is not None
-                and delta_packed >= SEMICOLON_MOD_CROSSING_DELTA
+                and (
+                    newly_crossed
+                    or grew_crossing
+                    or (
+                        delta_packed is not None
+                        and delta_packed >= SEMICOLON_MOD_CROSSING_DELTA
+                    )
+                )
             )
             heavy_trigger = (
                 body_lines >= SEMICOLON_MIN_BODY_LINES
                 and delta_packed is not None
                 and delta_packed >= SEMICOLON_MOD_JUMP_MIN
+            )
+            packing_regression = (
+                delta_packed is not None
+                and delta_packed > 0
+                and old_unpacked is not None
+                and unpacked >= old_unpacked
             )
         else:
             crossing_trigger = bool(crossed) and packed >= SEMICOLON_NEW_CROSSING_MIN
@@ -686,13 +731,16 @@ def _select_semicolon_packed(
                 body_lines >= SEMICOLON_MIN_BODY_LINES
                 and packed >= SEMICOLON_NEW_HEAVY_MIN
             )
-        if crossing_trigger or heavy_trigger:
+            packing_regression = False
+        if crossing_trigger or heavy_trigger or packing_regression:
             found.append({
                 **row,
                 "old_body_lines": old_lines,
                 "old_packed_semicolons": old_packed,
+                "old_unpacked_lines": old_unpacked,
                 "delta_packed_semicolons": delta_packed,
                 "crossed_thresholds": crossed,
+                "packing_regression": packing_regression,
             })
     return sorted(found, key=_semicolon_packed_sort_key)
 
@@ -711,7 +759,7 @@ def semicolon_packed_proofs(
     *,
     warn_over: int = COMPRESSION_PASS_PROOF,
 ) -> list[dict]:
-    """Added or modified proofs whose sequential `;`-packing crosses review thresholds or jumps sharply."""
+    """Added or modified proofs whose sequential `;`-packing crosses review thresholds, jumps sharply, or adds packing without reducing unpacked lines."""
     return _select_semicolon_packed(_proof_deltas(old, new), warn_over=warn_over)
 
 
@@ -726,7 +774,7 @@ def semicolon_packed_examples(
     *,
     warn_over: int = COMPRESSION_PASS_PROOF,
 ) -> list[dict]:
-    """Added or modified unnamed `example` proofs whose sequential `;`-packing crosses thresholds or jumps sharply."""
+    """Added or modified unnamed `example` proofs whose sequential `;`-packing crosses thresholds, jumps sharply, or adds packing without reducing unpacked lines."""
     return _select_semicolon_packed(_example_deltas(old, new), warn_over=warn_over)
 
 
@@ -835,7 +883,8 @@ def report_changes(
         packed_lines = [
             "### Semicolon-packing notice (advisory)\n\n"
             f"{len(packed_rows)} added or modified proof(s) use sequential `;`-packing that "
-            "hides line count or jumps sharply; joining lines with `;` does not make a proof "
+            "hides line count, jumps sharply, or adds `;`-packing without reducing unpacked lines; "
+            "joining lines with `;` does not make a proof "
             "shorter (policy/workflow.md, \"Targeting long proofs\"; policy/review.md, \"Review record\").\n"
         ]
         for item in packed_rows:
@@ -849,6 +898,11 @@ def report_changes(
             if item["crossed_thresholds"]:
                 crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
                 semi_detail += f"; crosses {crossed_str}"
+            if item.get("packing_regression"):
+                semi_detail += (
+                    f"; unpacked {item['old_unpacked_lines']} -> {item['unpacked_lines']}, "
+                    "net-new `;`-packing without reducing unpacked lines"
+                )
             packed_lines.append(
                 f'- {item["body_lines"]} lines (~{item["unpacked_lines"]} unpacked, '
                 f'{semi_detail}): `{item["full_name"]}` ({item["file"]}:{item["line"]})'
@@ -923,13 +977,19 @@ def report_changes(
                 )
             else:
                 semi_detail = f"{item['packed_semicolons']} packed `;`"
-            crossed_note = ""
+            notes: list[str] = []
             if item["crossed_thresholds"]:
                 crossed_str = ", ".join(f">{t}" for t in item["crossed_thresholds"])
-                crossed_note = f", crossing {crossed_str}"
+                notes.append(f"crossing {crossed_str}")
+            if item.get("packing_regression"):
+                notes.append(
+                    f"unpacked {item['old_unpacked_lines']} -> {item['unpacked_lines']}, "
+                    "net-new `;`-packing without reducing unpacked lines"
+                )
+            extra_note = f", {'; '.join(notes)}" if notes else ""
             msg = (
                 f"`{item['full_name']}` has {item['body_lines']} proof-body lines "
-                f"(~{item['unpacked_lines']} unpacked with {semi_detail}{crossed_note}). "
+                f"(~{item['unpacked_lines']} unpacked with {semi_detail}{extra_note}). "
                 "Joining lines with `;` does not make a proof shorter "
                 "(policy/workflow.md#targeting-long-proofs)."
             )
@@ -1167,6 +1227,8 @@ theorem statement_have (i : Fin 3) :
 set_option maxRecDepth 1000 in
 theorem prefixed : True := by
   trivial
+open Classical in private theorem inline_open_prefixed : True := by
+  trivial
 private meta def excluded_meta : Nat :=
   1 +
   2
@@ -1188,7 +1250,7 @@ end Sample
         ("absolute", 1), ("absolute_argument", 1), ("or_patterns", 2), ("match_statement", 2),
         ("match_lines", 1), ("nested_match", 1), ("bar_discriminant", 1),
         ("match_discriminant", 1), ("structure_body", 1), ("statement_have", 1), ("prefixed", 1),
-        ("before_meta_section", 1)
+        ("inline_open_prefixed", 1), ("before_meta_section", 1)
     ]
     for row in rows[-3:]:
         assert row["name"] in sample.splitlines()[row["line"] - 1]

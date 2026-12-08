@@ -207,7 +207,7 @@ theorem pval_constCoeffs (p ℓ : ℕ) (fl c : List ℕ) :
     pval p fl (constCoeffs ℓ c) =
       (ofCoeffList (cutCoeffs ℓ c)).map (Nat.castRingHom (Ring p fl)) := by
   ext j
-  rw [NativeRecovery.coeff_pval, coeff_map, coeff_ofCoeffList]
+  rw [coeff_pval, coeff_map, coeff_ofCoeffList]
   by_cases hj : j < ℓ
   · rw [constCoeffs, List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_map,
       List.getElem_range, val_singleton, getD_cutCoeffs _ hj, eq_natCast]
@@ -304,7 +304,7 @@ theorem interpRecover_eq {P ℓ : ℕ} {fl : List ℕ}
   have hpval : pval P fl (interp P fl pts ys) = Z' := hg.trans hZ.symm
   refine List.map_congr_left fun j _ => ?_
   have hval : val P fl ((interp P fl pts ys).getD j []) = val P fl [Z.coeff j] := by
-    rw [← NativeRecovery.coeff_pval, hpval, val_singleton, coeff_map, eq_natCast]
+    rw [← coeff_pval, hpval, val_singleton, coeff_map, eq_natCast]
   simpa using mod_eq_of_val_eq hval (length_pos_of_irreducible hirr)
 
 /-- **The binary digits are interpolation points of `A_P`.** The binary digits below

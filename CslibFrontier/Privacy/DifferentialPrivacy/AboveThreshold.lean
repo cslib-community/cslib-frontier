@@ -12,6 +12,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 public import CslibFrontier.Privacy.DifferentialPrivacy.Sensitivity
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # AboveThreshold and the sparse vector technique with discrete Laplace noise
@@ -131,9 +132,7 @@ theorem aboveThresholdAux_apply_le {ν : PMF ℤ} {c : ℝ≥0∞} {s : ℤ} (hc
       refine tsum_le_tsum fun v => ?_
       simp only [Equiv.coe_addRight]
       by_cases hv : T ≤ a + v
-      · have hv' : T + s ≤ b + ((v + 2 * s : ℤ) : ℝ) := by
-          push_cast
-          linarith [hab'.1]
+      · have hv' : T + s ≤ b + ((v + 2 * s : ℤ) : ℝ) := by cast_linarith [hab'.1]
         simp only [hv, hv', ↓reduceIte]
         exact (mul_le_mul_left (hν v) _).trans_eq (mul_assoc _ _ _)
       · simp only [hv, ↓reduceIte, mul_zero, zero_le]

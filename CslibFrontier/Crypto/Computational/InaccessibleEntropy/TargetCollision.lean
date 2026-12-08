@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -538,10 +539,8 @@ theorem succProbability_targetCollisionGame_rompelCompression_le
             (rompelCompressionInverter G adversary) n) =
           (PMF.uniformOfFintype (Fin Dq)).bind fun a => candTrial a.val := by
       dsimp only [randomCollisionGame, rompelCompressionInverter, candTrial, Dq, W]
-      simp only [ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleDyadicIndex,
-        BitString.eval_sampleList, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def]
-      rw [PMF.bind_comm (BitString.uniformList W) (PMF.uniformOfFintype (Fin Dq))]
-      exact PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm (BitString.uniformList W) _ _
+      simp only [eval_sampleDyadicIndex, BitString.eval_sampleList, pmf_norm]
+      pmf_swap
     have hqStar_eq :
         candTrial qStar =
           ProbComp.eval (targetCollisionGame G.inLen hShift validBase shoupAdv n) := by

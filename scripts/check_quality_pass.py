@@ -7,11 +7,13 @@ Usage: python3 scripts/check_quality_pass.py (--pr N | --file PATH | --event PAT
 Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of scope):
 - Preprocessing strips fenced code blocks (``` / ~~~, 0–3 leading spaces) and closed `<!-- -->`.
 - Header: column-0 standalone line (case-insensitive, optional trailing spaces/tabs): plain
-  `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings), or ATX heading
-  (`#`–`######` + space/tab) with optional trailing `:`. The last recognized header wins.
-- Items: column-0 `-` or `*` list lines for `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``),
-  skipping range lines (`- Q1–Q5: ...`). Optional template labels (`Reuse (...):`, `Proofs —`,
-  `(Reuse):`) are stripped. If a tag repeats, the last occurrence wins.
+  `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings unless the next
+  non-blank line is a `Q1`–`Q5` list item), or ATX heading (`#`–`######` + space/tab) with
+  optional trailing `:`. The last recognized header wins.
+- Items: column-0 `-` or `*` list lines (with optional task-list checkbox `[ ]`/`[x]`/`[X]`) for
+  `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``), skipping range lines (`- Q1–Q5: ...`).
+  Optional template labels (`Reuse (...):`, `Proofs —`, `(Reuse):`) are stripped. If a tag
+  repeats, the last occurrence wins.
 - Wrapped answers: indented non-blank lines (`  ` / `\\t`) attach across blank lines (including
   sub-bullets and indented headings like `  #### Details`); unindented non-bullet lines attach
   without a blank line. Blocks end at a column-0 ATX heading, thematic break (`---`/`***`/`___`),
@@ -50,10 +52,14 @@ TEMPLATE_CUTOFF = "2026-12-04T14:55:22Z"
 _PLAIN_HDRS = frozenset({
     "quality pass:", "**quality pass:**", "**quality pass**:", "`quality pass:`", "`quality pass`:",
 })
-_ATX_HDRS = _PLAIN_HDRS | frozenset({"quality pass", "**quality pass**", "`quality pass`"})
+_COLONLESS_PLAIN_HDRS = frozenset({"quality pass", "**quality pass**", "`quality pass`"})
+_ATX_HDRS = _PLAIN_HDRS | _COLONLESS_PLAIN_HDRS
 _ATX_RE = re.compile(r"#{1,6}(?:[ \t]+|$)")
 _BULLET_RE = re.compile(r"[-*][ \t]+")
-_ITEM_RE = re.compile(r"[-*][ \t]+(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)", re.I)
+_ITEM_RE = re.compile(
+    r"[-*][ \t]+(?:\[[ xX]\][ \t]+)?(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)",
+    re.I,
+)
 _RANGE_RE = re.compile(r"[ \t]*[–—\-][ \t]*(?:\*\*|`)?Q[2-5]\b", re.I)
 _DELIM_RE = re.compile(
     r"[()\n]|:(?!=|//)(?:[*_`]+(?=[ \t\n]|\Z))?"
@@ -66,10 +72,13 @@ _BOUND = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*]|_+(?!\w))|\Z)"
 _STATUS_RE = re.compile(rf"(?:changed|checked|declined|n/a){_BOUND}", re.I)
 _INFORMAL_RE = re.compile(rf"(?:pass|passed|cleaned|clean|done|skipped|ok){_BOUND}", re.I)
 _JOIN_RE = re.compile(r"[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*", re.I)
-_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*")
+_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*(?:\[[ xX]\][ \t]+)?")
 _LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
 _LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
 _ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
+_PLACEHOLDER_PREFIX_RE = re.compile(
+    r"(?:todo|tbd|tba|fixme|xxx)[*_]*(?:(?=\s|[:,.;!?—–)\]}])|\Z)", re.I
+)
 _DECOR = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
 _STATUS_LEAD = " \t\r\n*_`[(<\"'…."
 _PLACEHOLDERS = frozenset({
@@ -172,14 +181,24 @@ def strip_fences_and_comments(text: str) -> str:
     return "".join(out)
 
 
-def _is_header(line: str) -> bool:
+def _match_q_item(line: str) -> re.Match[str] | None:
+    item = _ITEM_RE.match(line)
+    if item is not None and _RANGE_RE.match(item.group("rest")) is None:
+        return item
+    return None
+
+
+def _is_header(line: str, *, allow_colonless_plain: bool = False) -> bool:
     if not line or line[0] in " \t":
         return False
     s = line.rstrip(" \t")
     if (atx := _ATX_RE.match(s)) is not None:
         tail = s[atx.end():]
         return len(tail) <= 24 and tail.lower() in _ATX_HDRS
-    return len(s) <= 24 and s.lower() in _PLAIN_HDRS
+    if len(s) > 24:
+        return False
+    low = s.lower()
+    return low in _PLAIN_HDRS or (allow_colonless_plain and low in _COLONLESS_PLAIN_HDRS)
 
 
 def _is_hr(line: str) -> bool:
@@ -250,38 +269,58 @@ def _combine_answer(rest: str, continuation: list[str]) -> str:
     return _strip_label(full, allow_paren_colon=lead is None)
 
 
-def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
-    text = _LEAD_BULLET_RE.sub("", answer.lstrip(), count=1).lstrip(_STATUS_LEAD)
-    if (m := pattern.match(text, 0)) is None:
+def _strip_status_from(text: str, pos: int, pattern: re.Pattern[str]) -> int | None:
+    n = len(text)
+    while pos < n and text[pos].isspace():
+        pos += 1
+    if (bul := _LEAD_BULLET_RE.match(text, pos)) is not None:
+        pos = bul.end()
+    while pos < n and text[pos] in _STATUS_LEAD:
+        pos += 1
+    if (m := pattern.match(text, pos)) is None:
         return None
     pos = m.end()
     while (j := _JOIN_RE.match(text, pos)) and (nxt := pattern.match(text, j.end())):
         pos = nxt.end()
     sep = _TAIL_RE.match(text, pos)
-    return text[sep.end():] if sep else text[pos:]
+    return sep.end() if sep else pos
 
 
 def _is_bare_placeholder(text: str) -> bool:
-    trimmed = _LEAD_BULLET_RE.sub("", text.strip(), count=1).strip().strip("*_`")
+    stripped = text.strip()
+    if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
+        stripped = stripped[bul.end():].strip()
+    trimmed = stripped.strip("*_`")
     if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
         return True
     s = trimmed.strip(_DECOR)
-    return not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS)
+    if not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS):
+        return True
+    # Check placeholder prefixes without unwrapping inline backtick code spans (e.g. `` `TODO` ``).
+    pref = stripped.lstrip(" \t\r\n*_([\"'")
+    return _PLACEHOLDER_PREFIX_RE.match(pref) is not None
 
 
 def is_placeholder(answer: str) -> bool:
-    """True when `answer` (or payload after a leading status tag) is empty or placeholder."""
+    """True when `answer` (or payload after leading status/informal tags) is empty or placeholder."""
     if _is_bare_placeholder(answer):
         return True
-    for pat in (_STATUS_RE, _INFORMAL_RE):
-        if (payload := _strip_status(answer, pat)) is not None:
-            return _is_bare_placeholder(payload)
-    return False
+    pos, matched = 0, False
+    while True:
+        nxt = None
+        for pat in (_STATUS_RE, _INFORMAL_RE):
+            if (end := _strip_status_from(answer, pos, pat)) is not None and end > pos:
+                nxt = end
+                break
+        if nxt is None:
+            break
+        pos, matched = nxt, True
+    return _is_bare_placeholder(answer[pos:]) if matched else False
 
 
 def has_status_tag(answer: str) -> bool:
     """True when `answer` starts with a template status word (`STATUS_TAGS`)."""
-    return _strip_status(answer, _STATUS_RE) is not None
+    return _strip_status_from(answer, 0, _STATUS_RE) is not None
 
 
 def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, list[str]]], bool]:
@@ -296,7 +335,7 @@ def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, l
         elif _ATX_RE.match(line):
             other = other or (not raw and bool(_Q_TAG_RE.search(line.upper())))
             break
-        elif (item := _ITEM_RE.match(line)) and not _RANGE_RE.match(item.group("rest")):
+        elif (item := _match_q_item(line)) is not None:
             cur, saw_blank = [], False
             raw[item.group("tag").upper()] = (item.group("rest"), cur)
         elif line.startswith(("  ", "\t")):
@@ -332,7 +371,14 @@ def check_body(body: str) -> Report:
     """Inspect a Markdown PR description for its newest standalone `Quality pass:` block."""
     cleaned = strip_fences_and_comments(body)
     lines = cleaned.splitlines()
-    last_hdr = next((i for i in range(len(lines) - 1, -1, -1) if _is_header(lines[i])), None)
+    next_nonblank_item = False
+    last_hdr: int | None = None
+    for i in range(len(lines) - 1, -1, -1):
+        if _is_header(lines[i], allow_colonless_plain=next_nonblank_item):
+            last_hdr = i
+            break
+        if lines[i].strip():
+            next_nonblank_item = _match_q_item(lines[i]) is not None
     if last_hdr is None:
         return (Report(False, True, (), (), ()) if _has_other_layout(cleaned)
                 else Report(True, False, ITEMS, (), ()))
@@ -362,7 +408,8 @@ def format_markdown(report: Report) -> str:
             "Format advisory: this PR description mentions `Quality pass` / `Q1`–`Q5` in a layout "
             "outside the recognized PR template form, so item-level checks were skipped (review "
             "manually).", "",
-            "Recognized form: a column-0 standalone `Quality pass:` line (or ATX `#`–`######` "
+            "Recognized form: a column-0 standalone `Quality pass:` line (or colonless "
+            "`Quality pass` directly followed by a `Q1`–`Q5` list line, or ATX `#`–`######` "
             "`Quality pass[:]` heading, optionally wrapped in `**` or `` ` ``), followed by "
             "column-0 `- Q1`–`- Q5` (or `* Q1`–`* Q5`) list lines, wrapped continuation lines, "
             f"and leading status tags (`{tags}`).",

@@ -17,9 +17,7 @@ public import CslibFrontier.Crypto.Protocols.UndeniableSig
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
@@ -28,7 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Word-level undeniable signatures: interactive soundness and no-oracle batch invisibility
@@ -243,7 +241,7 @@ variable (F : DecodablePrimeOrderGroupFamily)
 theorem isPPTOn_undeniableSampleElem :
     IsPPTOn (encProd encUnary F.encDesc) encBits
       (fun x : ℕ × F.Desc => F.undeniableSampleElem x.1 x.2) := by
-  ppt [undeniableSampleElem]
+  realize_ppt [undeniableSampleElem]
 
 /-- Word-level undeniable signing: validates canonical group-element encoding on `mW` and
 returns `some (x • m)` (`none` on malformed message words, avoiding collision with `encode d 0`). -/
@@ -280,7 +278,7 @@ using `sampleExp n d`. -/
 theorem isPPTOn_undeniableConfirmChallenge :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encWordChallenge
       (fun p : ℕ × F.Desc × List Bool => F.undeniableConfirmChallenge p.1 p.2.1 p.2.2) := by
-  ppt [undeniableConfirmChallenge]
+  realize_ppt [undeniableConfirmChallenge]
 
 /-- Word-level confirmation check: validates canonical encodings for `pk`, `z`, and `resp`, and
 checks `resp = a • z + b • pk` (so non-canonical `sigWord` cannot be confirmed). -/
@@ -588,13 +586,9 @@ structure WordConfirmNoOracleForger (F : DecodablePrimeOrderGroupFamily) where
 theorem WordConfirmNoOracleForger.isPPT_toWordCDH {F : DecodablePrimeOrderGroupFamily}
     {A : WordConfirmNoOracleForger F} (hA : A.IsPPT) :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
-      (fun x => A.toWordCDH x.1 x.2) :=
-  (hA.1.preprocess
-    ((ComputableInPolyTime.id'
-      (encIn := F.toPrimeOrderGroupFamily.encWordCDHInput)).of_enc_eq
-      (g := fun x : ℕ × F.Desc × List Bool × List Bool =>
-        (x.1, (⟨x.2.1, x.2.2.1, x.2.2.2⟩ : WordCDHInstance F)))
-      fun ⟨_, _, _, _⟩ => rfl)).map (encWordForgeOutput_sigWord_polyTime .id')
+      (fun x => A.toWordCDH x.1 x.2) := by
+  have _ := hA.1
+  realize_ppt [WordConfirmNoOracleForger.toWordCDH]
 
 /-- No-oracle, random-message, single-key interactive confirmation unforgeability game: `A` gets
 `(pkW, mW)` sampled from `schnorrSigKeyGen` and `undeniableSampleElem` with no signing,
@@ -792,16 +786,12 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ => step a₁ b₁ a₂ b₂
   have hadv : Game.advantage (F.undeniableDisavowSoundGame n d m x D) exactGame ≤ 4 / 2 ^ n := by
     simp only [undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm]
-    game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
+    game_trans using [F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
         (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂]
-    · exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂
-    · peel_binds a₁ b₁
-      exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)
-    · exact le_of_eq (by ring)
+          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂,
+      by
+        peel_binds a₁ b₁
+        exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)]
   have hexact : Game.succProbability exactGame ≤ (F.order d : ℝ≥0)⁻¹ := by
     refine F.succProbability_le_inv_order d ?_
     obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
@@ -945,21 +935,11 @@ private theorem advantage_sampleExp_replicate_le {τ : Type} [Fintype τ] [Nonem
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
       1 / 2 ^ n + (k : ℝ≥0) * c := by
-  let mid : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
-  have h1 : Game.advantage _ mid ≤ 1 / 2 ^ n :=
+  game_trans using [
     F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
-      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
-  have h2 :
-      Game.advantage mid
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
-        (k : ℝ≥0) * c := by
-    dsimp only [mid]
-    peel_binds α
-    exact Game.advantage_replicate_uniform_le k sampler hc (cont α)
-  game_trans [mid] using [h1, h2]
+      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α),
+    by peel_binds α
+       exact Game.advantage_replicate_uniform_le k sampler hc (cont α)]
 
 private theorem undeniableBatchInvisSingleKeyNoOracleReal_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
@@ -1052,25 +1032,8 @@ private theorem advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretM
         (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
           D.toSingleSecretMultiDDH n) +
         (2 + 3 * count n : ℝ≥0) / 2 ^ n := by
-  have hreal := F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n
-  have hrand := F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n
-  calc
-    Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
-        (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n)
-      ≤ (1 + count n : ℝ≥0) / 2 ^ n +
-          (Game.advantage
-            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
-              D.toSingleSecretMultiDDH n)
-            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
-              D.toSingleSecretMultiDDH n) +
-            (1 + 2 * count n : ℝ≥0) / 2 ^ n) := by
-          game_trans
-            [F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
-              D.toSingleSecretMultiDDH n,
-             F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
-              D.toSingleSecretMultiDDH n]
-            using [hreal, le_rfl, hrand]
-    _ = _ := by ring
+  game_trans using [F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n, le_rfl,
+    F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n]
 
 /-- Concrete `DDH` reduction bound for single-key, no-oracle, random-message batch signature
 invisibility, obtained directly from `PrimeOrderGroupFamily.advantage_singleSecretMultiDDHGame_le`

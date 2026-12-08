@@ -27,6 +27,35 @@ namespace Cslib.Algorithms.WordRAM.Strassen
 
 open Cslib.WordRAM Cslib.WordRAM.Signed
 
+/-- Reload the parent frame, locate the child product, and dispatch to the continuation
+for this child. The native prefix leaves memory untouched and charges at most 42 instructions. -/
+private theorem resumeParent {w p k a b out scratch frames frame : ℕ} {u v : ℕ → ℤ}
+    (phase : Fin 7) {parent child returned : Data 64}
+    (hp : NodeHeader p (k + 1) a b out scratch frames frame parent)
+    (hl : NodeLayout p (k + 1) a b out scratch frames frame)
+    (hc : NodeResult p k (scratch + 2 * (4 ^ k * p)) (scratch + 3 * (4 ^ k * p))
+      frames (frame + 7) u v child returned)
+    (saved : ∀ j : Fin 7, child.mem (frame + j.val) =
+      if j.val = 6 then phase.val + 1 else parent.regs (field j))
+    (haddr : Fits w (addressBound frames frame (k + 1))) :
+    ∃ z, NodeHeader p (k + 1) a b out scratch frames frame z ∧ ChildBuffers p k scratch z ∧
+      z.mem = returned.mem ∧ ∀ {y T}, ExecWithin w (stage phase.succ) z y T →
+      ExecWithin w step returned y (T + 42) := by
+  obtain ⟨s, load, sm, sh, sphase, _, _⟩ :=
+    exec_restore_parent phase parent child returned u v hp hl hc saved haddr
+  obtain ⟨r, locate, rh, rc, rm, rr⟩ := exec_locateChild_header s sh hl haddr
+  refine ⟨dispatchState phase.succ r,
+    rh.of_regs_eq (fun i _ hi => dispatchState_regs _ r i (by rintro rfl; contradiction)),
+    rc.of_regs_eq (fun i _ hi => dispatchState_regs _ r i (by rintro rfl; contradiction)),
+    (dispatchState_mem _ r).trans (rm.trans sm), fun run => ?_⟩
+  have hphase : r.regs Reg.phase = phase.succ.val := by regs_frame
+  have dispatched := exec_dispatch phase.succ r _ rh.zero_eq hphase
+    (haddr.of_le (by unfold addressBound; lia)) run
+  have depthTest : ¬(Cond.eq Reg.depth Reg.zero).Holds s := by
+    simp only [Cond.holds_eq, sh.depth_eq, sh.zero_eq]; lia
+  have : dispatchBudget phase.succ ≤ 20 := by unfold dispatchBudget; split <;> lia
+  exact (load.seq (ExecWithin.branch_neg depthTest (locate.seq dispatched))).mono (by lia)
+
 /-- The next actual parent iteration derives the next pending child from the previous
 actual child return. Every load, comparison, tag, accumulation, form and push is charged. -/
 theorem exec_step_resume_next {w p k A B a b out scratch frames frame : ℕ}
@@ -50,37 +79,19 @@ theorem exec_step_resume_next {w p k A B a b out scratch frames frame : ℕ}
       (∀ d, ¬NodeWrites p (k + 1) out scratch frames frame d → y.mem d = returned.mem d) := by
   let current : Fin 7 := ⟨phase.val, by omega⟩
   let next : Fin 7 := ⟨phase.val + 1, by omega⟩
-  let selected : Fin 8 := ⟨phase.val + 1, by omega⟩
   have ho := hl.output_before
   have hs := hl.scratch_before
   have hf := hl.frames_before
   have hsize : 4 ^ (k + 1) * p = 4 * (4 ^ k * p) := by rw [pow_succ]; ring
   obtain ⟨originalA, originalB, partialWords, productWords⟩ := pending.after_result hl hchild
-  obtain ⟨s, load, sm, sh, sphase, _, _⟩ := exec_restore_parent current parent child returned
-    _ _ hp hl hchild pending.saved haddr
-  obtain ⟨r, locate, rh, rc, rm, rr⟩ := exec_locateChild_header s sh hl haddr
-  let z := dispatchState selected r
-  have zm : z.mem = returned.mem := (dispatchState_mem selected r).trans (rm.trans sm)
-  have zh : NodeHeader p (k + 1) a b out scratch frames frame z :=
-    rh.of_regs_eq (fun i _ hi => dispatchState_regs selected r i (by rintro rfl; contradiction))
-  have zc : ChildBuffers p k scratch z :=
-    rc.of_regs_eq (fun i _ hi => dispatchState_regs selected r i (by rintro rfl; contradiction))
+  obtain ⟨z, zh, zc, zm, resume⟩ := resumeParent current hp hl hchild pending.saved haddr
   obtain ⟨y, stageRun, ready, leftValues, rightValues, outputs, parentPhase, memory⟩ :=
     exec_stage_next phase z u v zh zc hl hu hv
       (by simpa only [zm] using originalA) (by simpa only [zm] using originalB)
       (by simpa only [zm] using partialWords) (by simpa only [zm] using productWords) hmag haddr
-  have rphase : r.regs Reg.phase = selected.val := by regs_frame
-  have dispatched := exec_dispatch selected r y rh.zero_eq rphase
-    (haddr.of_le (by unfold addressBound; omega)) stageRun
-  have depthTest : ¬(Cond.eq Reg.depth Reg.zero).Holds s := by
-    simp only [Cond.holds_eq, sh.depth_eq, sh.zero_eq]; omega
-  have dispatch_le : dispatchBudget selected ≤ 20 := by unfold dispatchBudget; split <;> omega
-  have he : ExecWithin (w + 2) step returned y
-      (receiveBudget current (4 ^ k * p) + 52 * (4 ^ k * p) + 92) :=
-    (load.seq (ExecWithin.branch_neg depthTest (locate.seq dispatched))).mono
-      (by dsimp only [current] at *; omega)
+  have he := resume stageRun
   obtain ⟨hleft', hright'⟩ := hl.inputs_of_stage memory
-  refine ⟨y, he, ⟨ready, leftValues, rightValues,
+  refine ⟨y, he.mono (by lia), ⟨ready, leftValues, rightValues,
     fun j hj => (hleft' j hj).trans ((congrFun zm _).trans (originalA j hj)),
     fun j hj => (hright' j hj).trans ((congrFun zm _).trans (originalB j hj)),
     outputs, ?_⟩, ?_⟩
@@ -114,26 +125,10 @@ theorem exec_step_resume_finish {w p k A B a b out scratch frames frame : ℕ}
     ∃ y, ExecWithin (w + 2) step returned y (26 * (4 ^ k * p) + 55) ∧
       NodeResult p (k + 1) out scratch frames frame u v returned y := by
   obtain ⟨_, _, partialWords, productWords⟩ := pending.after_result hl hchild
-  obtain ⟨s, load, sm, sh, sphase, _, _⟩ := exec_restore_parent 6 parent child returned
-    _ _ hp hl hchild pending.saved haddr
-  obtain ⟨r, locate, rh, rc, rm, rr⟩ := exec_locateChild_header s sh hl haddr
-  let z := dispatchState 7 r
-  have zm : z.mem = returned.mem := (dispatchState_mem 7 r).trans (rm.trans sm)
-  have zh : NodeHeader p (k + 1) a b out scratch frames frame z :=
-    rh.of_regs_eq (fun i _ hi => dispatchState_regs 7 r i (by rintro rfl; contradiction))
-  have zc : ChildBuffers p k scratch z :=
-    rc.of_regs_eq (fun i _ hi => dispatchState_regs 7 r i (by rintro rfl; contradiction))
+  obtain ⟨z, zh, zc, zm, resume⟩ := resumeParent 6 hp hl hchild pending.saved haddr
   obtain ⟨y, stageRun, result⟩ := exec_stage_finish z u v zh zc hl hu hv
     (by simpa [zm] using partialWords) (by simpa only [zm] using productWords) hmag haddr
-  have rphase : r.regs Reg.phase = 7 := by regs_frame
-  have dispatched := exec_dispatch 7 r y rh.zero_eq rphase
-    (haddr.of_le (by unfold addressBound; omega)) stageRun
-  have depthTest : ¬(Cond.eq Reg.depth Reg.zero).Holds s := by
-    simp only [Cond.holds_eq, sh.depth_eq, sh.zero_eq]; omega
-  have he : ExecWithin (w + 2) step returned y (26 * (4 ^ k * p) + 55) :=
-    (load.seq (ExecWithin.branch_neg depthTest (locate.seq dispatched))).mono
-      (by norm_num [dispatchBudget]; omega)
-  exact ⟨y, he, { result with
+  exact ⟨y, (resume stageRun).mono (by lia), { result with
     outside := fun d hd => by simpa only [zm] using result.outside d hd }⟩
 
 end Cslib.Algorithms.WordRAM.Strassen

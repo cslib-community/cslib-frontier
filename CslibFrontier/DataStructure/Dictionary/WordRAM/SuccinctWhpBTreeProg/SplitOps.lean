@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -462,6 +460,7 @@ theorem realizesBounded_writeSplitFourLayout :
     obtain ⟨B, hv, hu1, hu2, hu3⟩ := h
     rcases hv.hwEq with rfl
     dsimp only
+    proj_nf at *
     have hnr := hv.hnodeRange
     have hhdr := hv.hhdrIdx
     have hi1 : r.nodeBase + idx1 < B.totalNodes := by omega
@@ -526,21 +525,6 @@ private theorem writeSliceAllocGen_eq_layout (cp : WhpCoreParams) (base sIdx new
     writeSliceAllocGenProg (((cp, base), sIdx), newA) =
       writeSliceAllocLayoutProg (whpBTreeSliceRef cp base sIdx, newA) := by
   simp only [writeSliceAllocGenProg, writeSliceAllocLayoutProg, whpBTreeSliceRef, pure_bind]
-
-private theorem whp_ownedSet_outside {c U V w n_max base sIdx a : ℕ}
-    (hth : whpThreshold c ≤ n_max)
-    (ha : a < base + offBktMeta c U V w n_max ∨
-      (base + offFbStart c U V w n_max ≤ a ∧ a < base + offBtMeta c U V w n_max) ∨
-      base + offTrieChild0 c U V w n_max ≤ a) :
-    a ∉ (whpBTreeSliceRef (mkWhpCoreParams c U V w n_max) base sIdx).ownedSet
-      (whpBTreePoolBounds n_max) := by
-  have hoff := largeOffsetChain c U V w n_max
-  simp only [BTreeSliceRef.ownedSet, BTreeSliceRef.hdrOwnedSet, BTreeSliceRef.nodeOwnedSet,
-    BTreeSliceRef.seg, whpBTreeSliceRef, whpBTreePoolBounds, wp_large_offBktMeta hth,
-    wp_large_offBtMeta hth, wp_large_offBtKeys hth, wp_large_offBtVals hth,
-    wp_large_globalPtrBits hth, wp_large_nodeMetaBits hth, wp_large_keysWordBits hth,
-    wp_large_valsWordBits hth, wp_large_w hth, Set.mem_union, Set.mem_Ico]
-  omega
 
 /-- Shared 4-write frame lemma for proactive root/child splits: writing 3 nodes `(idx1, nd1)`,
 `(idx2, nd2)`, `(idx3, nd3)` below `newA` followed by `writeSliceAllocGenProg` establishes
@@ -670,8 +654,8 @@ theorem clientResult_splitNodeOpProg {c U V w n_max : ℕ} (hth : whpThreshold c
        (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) := by
   unfold splitNodeOpProg; exact clientResult_splitFullNodeGenProg hth nd s
 
-/-- Opaque 4-write split helper (`3` node writes + `writeSliceAlloc`) so `ensureAndSplitRootGenProg`
-and `descendSplitStepGenProg` perform only a single subroutine reindexing instead of four. -/
+/-- Opaque 4-write split helper (`3` node writes + `writeSliceAlloc`) so `descendSplitStepGenProg`
+performs only a single subroutine reindexing instead of four. -/
 @[irreducible] def writeSplitFourOpProg :
     (((WhpCoreParams × ℕ) × ℕ) ×
       (((ℕ × (ℕ × (ℕ × ℕ))) × (ℕ × (ℕ × (ℕ × ℕ)))) × ((ℕ × (ℕ × (ℕ × ℕ))) × ℕ))) →
@@ -740,17 +724,6 @@ theorem writeSplitFourOpProg_eq
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind, writeSplitFourLayoutProg_eq]
   simp only [writeBTreeNodeLayoutProg, writeSliceAllocLayoutProg,
     writeBTreeNodeGenProg, writeSliceAllocGenProg, whpBTreeSliceRef, pure_bind]
-
-theorem clientState_bind_pure {α : Type} (m : Memory.Prog Unit)
-    (a : α) (s : Memory.State) :
-    (Memory.spec 0).clientState s (m >>= fun _ => pure a) =
-      (Memory.spec 0).clientState s m := by
-  rw [clientState_bind]; rfl
-
-theorem clientResult_bind_pure {α : Type} (m : Memory.Prog Unit)
-    (a : α) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (m >>= fun _ => pure a) = a := by
-  rw [clientResult_bind, StateTransitionSpec.clientResult_pure]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

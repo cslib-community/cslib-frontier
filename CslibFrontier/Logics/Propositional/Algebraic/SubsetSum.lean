@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Ring.GeomSum
@@ -134,10 +134,8 @@ coefficients `cᵢ` summing to `m`. -/
 /-- The subset-sum polynomial has degree at most one. -/
 public theorem totalDegree_subsetSumPoly_le (c : ι → F) (m : F) :
     (subsetSumPoly c m).totalDegree ≤ 1 := by
-  refine (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_C]; omega)
-    ((totalDegree_finsetSum _ _).trans (Finset.sup_le fun i _ => ?_)))
-  exact (totalDegree_mul _ _).trans (by
-    rw [totalDegree_C, zero_add]; exact (totalDegree_monomial_le _ _).trans (by simp))
+  unfold subsetSumPoly
+  total_degree
 
 /-- The subset-sum polynomial has exact degree `1` whenever some coefficient `c i₀` is nonzero. -/
 public theorem totalDegree_subsetSumPoly {c : ι → F} {i₀ : ι} (hi : c i₀ ≠ 0) (m : F) :
@@ -298,8 +296,8 @@ private theorem totalDegree_aeval_le_natDegree {S : MvPolynomial ι F} (hS : S.t
 
 omit [Fintype ι] in
 private theorem totalDegree_sum_X_le (A : Finset ι) :
-    (∑ i ∈ A, (X i : MvPolynomial ι F)).totalDegree ≤ 1 :=
-  totalDegree_finsetSum_le fun i _ => totalDegree_X_le i
+    (∑ i ∈ A, (X i : MvPolynomial ι F)).totalDegree ≤ 1 := by
+  total_degree
 
 omit [Fintype ι] in
 private theorem totalDegree_descPochhammer_aeval_le {S : MvPolynomial ι F} (hS : S.totalDegree ≤ 1)
@@ -361,14 +359,14 @@ private theorem aeval_sub_mem_derivable {L : List (MvPolynomial ι F)} {d : ℕ}
   · simp
   · rw [← geom_sum₂_mul]
     refine PC.mul_mem_derivable hYZ ?_
-    have hYZd : (Y - Z).totalDegree ≤ 1 := (totalDegree_sub _ _).trans (max_le hY hZ)
-    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k :=
-      totalDegree_finsetSum_le fun j hj => by
-        have hjlt : j < k + 1 := Finset.mem_range.1 hj
-        have h1 := (totalDegree_pow Y j).trans (by simpa using Nat.mul_le_mul_left j hY)
-        have h2 := (totalDegree_pow Z (k - j)).trans
-          (by simpa using Nat.mul_le_mul_left (k - j) hZ)
-        exact (totalDegree_mul _ _).trans (by omega)
+    have hYZd : (Y - Z).totalDegree ≤ 1 := by total_degree
+    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k := by
+      total_degree
+      rename_i j hj
+      have hjlt : j < k + 1 := Finset.mem_range.1 hj
+      have := Nat.mul_le_mul_left j hY
+      have := Nat.mul_le_mul_left (k - j) hZ
+      omega
     simpa only [Nat.add_sub_cancel] using (Nat.add_le_add hYZd hgs).trans (by omega)
 
 omit [Fintype ι] in
@@ -498,8 +496,7 @@ public theorem PC.refutableInDegree_subsetSumPoly_one {m : F}
         simp only [SA, SB, B, subsetSumPoly, map_one, one_mul]; linear_combination hpart
       exact heq ▸ Submodule.neg_mem _ (PC.mem_derivable_of_mem hax_mem
         ((totalDegree_subsetSumPoly_le _ _).trans (by dsimp only [d, k]; omega)))
-    have hsub := aeval_sub_mem_derivable (totalDegree_sum_X_le B)
-      ((totalDegree_sub _ _).trans (max_le (by rw [totalDegree_C]; omega) hSA)) hlin
+    have hsub := aeval_sub_mem_derivable (totalDegree_sum_X_le B) (by total_degree) hlin
       (descPochhammer F (B.card + 1))
       ((descPochhammer_natDegree F _).le.trans (by dsimp only [d, k]; omega))
     let g : Polynomial F := (descPochhammer F (B.card + 1)).comp (Polynomial.C m - Polynomial.X)

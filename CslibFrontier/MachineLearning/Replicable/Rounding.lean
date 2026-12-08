@@ -13,9 +13,9 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Languages.Probabilistic.Semantics
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Order.Floor.BigOperators
 
 /-!
@@ -402,8 +402,7 @@ theorem isReplicableFor_roundGridProg_of_concentrates {w δ β : ℝ} (hw : 0 < 
               (roundGrid w N i (est S₁), roundGrid w N i (est S₂)) := by
     simp only [roundGridProg, Program.toAlgorithm_deterministic,
       Algorithm.pairedOutput_deterministic, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    exact congrArg (PMF.bind (Probability.PMF.iid D m)) (funext fun S₁ => PMF.bind_comm _ _ _)
+    pmf_swap
   rw [Algorithm.disagreeProb, hcomm]
   let good : Set (Fin m → X) := {S | |est S - target D| ≤ δ}
   let c : ℝ := 2 * δ / w + 1 / N

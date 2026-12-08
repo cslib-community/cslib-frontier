@@ -12,7 +12,8 @@ public import CslibFrontier.Algorithms.Lean.TrimmedYates
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Stages
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.Record
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Three-transform zeta/pointwise-product/Möbius kernel on the word RAM
@@ -196,96 +197,79 @@ theorem exec_runTransformTriple {w d domPtr free rootF rootG preFs preGs preHs c
   have hdom_of {m : ℕ → ℕ} (hm : ∀ a < free, m a = x.mem a) : HoldsDom m domPtr dom :=
     fun p hp => by rw [hm _ (by omega), hm _ (by omega)]; exact hdom p hp
   dsimp only [tripleSpace] at hfit_free
+  simp only [exists_and_left]
+  refine WP.exists_execWithin_preserves runTransformTriple_preserves ?_
   -- Phase 1: the stages of `f`
-  let u₀ := ((x.set rStageCurRoot rootF).set rFbRoots preFs).set rSignMode 0
-  have he₀ : ExecWithin (B := .standard) w
-      (ram[ rStageCurRoot ← Reg.trieF; rFbRoots ← rPreFsBase; rSignMode ← #0 ]) x u₀ 3 := by
-    wram_exec [htF_reg, hpFs]
-  obtain ⟨u₁, free₁, he_stF, hu₁_ro, hu₁_free, hlo₁, hhi₁, hstF, hfr₁, hreg₁⟩ :=
-    exec_stagesCode (initRoot := rootF) (fbBase := preFs) (signMode := 0)
-      (P_low := P_low) (G := f) (B₀ := W) (B := B) u₀
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hfree_pos
-      hnd hdom hdom_below hdom_closed htrieF (fun X _ => hf_eq X)
-      (fun hpos => ⟨(hfb_valid hpos).1, (hfb_valid hpos).2.2.2.1⟩)
-      hf_le hB_fg hfit_B (hfit_free.of_le (by omega)) hfit_mask
+  wram_exec * [runTransformTriple]
+  refine WP.of_spec' (by
+    exact Exists.imp (fun _ => exists_and_left.mp) <|
+      exec_stagesCode (initRoot := rootF) (fbBase := preFs) (signMode := 0)
+        (P_low := P_low) (G := f) (B₀ := W) (B := B)
+        (((x.set rStageCurRoot rootF).set rFbRoots preFs).set rSignMode 0)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) hfree_pos
+        hnd hdom hdom_below hdom_closed htrieF (fun X _ => hf_eq X)
+        (fun hpos => ⟨(hfb_valid hpos).1, (hfb_valid hpos).2.2.2.1⟩)
+        hf_le hB_fg hfit_B (by fits) hfit_mask) ?_
+  rintro u₁ he_stF ⟨free₁, hu₁_ro, hu₁_free, hlo₁, hhi₁, hstF, hfr₁, hreg₁⟩
   -- Phase 2: the stages of `g`
-  let u₂ := (((u₁.set rQFsBase free).set rStageCurRoot rootG).set rFbRoots preGs).set rSignMode 0
-  have he₂ : ExecWithin (B := .standard) w (ram[
-      rQFsBase ← rRootsOut;
-      rStageCurRoot ← Reg.trieG;
-      rFbRoots ← rPreGsBase;
-      rSignMode ← #0 ]) u₁ u₂ 4 := by
-    wram_exec [hu₁_ro, show u₁.regs Reg.trieG = rootG by regs_frame,
-      show u₁.regs rPreGsBase = preGs by regs_frame]
-  have below₂ : ∀ a < free, u₂.mem a = x.mem a := fun a ha => hfr₁ a (Or.inl ha)
-  obtain ⟨u₃, free₂, he_stG, hu₃_ro, hu₃_free, hlo₂, hhi₂, hstG, hfr₂, hreg₃⟩ :=
-    exec_stagesCode (initRoot := rootG) (fbBase := preGs) (signMode := 0)
-      (P_low := P_low) (G := g) (B₀ := W) (B := B) u₂
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by omega)
-      hnd (hdom_of below₂) (by omega) hdom_closed
-      ((htrieG.congr_below below₂).mono_bound (by omega)) (fun X _ => hg_eq X)
-      (fun hpos => by
-        obtain ⟨-, hpg, -, -, hfbG, -⟩ := hfb_valid hpos
-        exact ⟨by omega, tables_transport below₂ (by omega) (fun k hk => by omega) hfbG⟩)
-      hg_le hB_fg hfit_B (hfit_free.of_le (by omega)) hfit_mask
+  wram_exec *
+  have below₂ : ∀ a < free, u₁.mem a = x.mem a := fun a ha => hfr₁ a (Or.inl ha)
+  refine WP.of_spec' (by
+    exact Exists.imp (fun _ => exists_and_left.mp) <|
+      exec_stagesCode (initRoot := rootG) (fbBase := preGs) (signMode := 0)
+        (P_low := P_low) (G := g) (B₀ := W) (B := B)
+        ((((u₁.set rQFsBase free).set rStageCurRoot rootG).set rFbRoots preGs).set rSignMode 0)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by omega)
+        hnd (hdom_of below₂) (by omega) hdom_closed
+        ((htrieG.congr_below below₂).mono_bound (by omega)) (fun X _ => hg_eq X)
+        (fun hpos => by
+          obtain ⟨-, hpg, -, -, hfbG, -⟩ := hfb_valid hpos
+          exact ⟨by omega, tables_transport below₂ (by omega) (fun k hk => by omega) hfbG⟩)
+        hg_le hB_fg hfit_B (by fits) hfit_mask) ?_
+  rintro u₃ he_stG ⟨free₂, hu₃_ro, hu₃_free, hlo₂, hhi₂, hstG, hfr₂, hreg₃⟩
   -- Phase 3: `tabulateMul` on stage `d` of `f` and `g`
-  have hf_f0_d : Fits w (free + d) := hfit_free.of_le (by omega)
-  have hf_f1_d : Fits w (free₁ + d) := hfit_free.of_le (by omega)
-  obtain ⟨u₄, he₄, hu₄_qGs, hu₄_cr, hu₄_fbr, hu₄_mem⟩ : ∃ u₄, ExecWithin (B := .standard) w (ram[
-      rQGsBase ← rRootsOut;
-      rGenTmp ← rQFsBase + Reg.dim;
-      rStageCurRoot ← *rGenTmp;
-      rGenTmp ← rQGsBase + Reg.dim;
-      rStageFbRoot ← *rGenTmp ]) u₃ u₄ 5 ∧
-      u₄.regs rQGsBase = free₁ ∧ u₄.regs rStageCurRoot = u₄.mem (free + d) ∧
-      u₄.regs rStageFbRoot = u₄.mem (free₁ + d) ∧ u₄.mem = u₃.mem := by
-    wram_exec [hu₃_ro, show u₃.regs rQFsBase = free by regs_frame,
-      show u₃.regs Reg.dim = d by regs_frame]
-    wram_simp
-  have below₄ (a : ℕ) (ha : a < free₁) : u₄.mem a = u₁.mem a :=
-    (congrFun hu₄_mem a).trans (hfr₂ a (Or.inl ha))
+  wram_exec *
+  have below₄ (a : ℕ) (ha : a < free₁) : u₃.mem a = u₁.mem a := hfr₂ a (Or.inl ha)
   obtain ⟨stFnF_d, htrF_d, heqF_d⟩ :=
     tables_transport (hi := free₂) below₄ (by omega) (fun k hk => by omega) hstF d le_rfl
   obtain ⟨stFnG_d, htrG_d, heqG_d⟩ := hstG d le_rfl
-  obtain ⟨u₅, free₃, h0Fn, he_mul, hu₅_sav, hu₅_free, hlo₃, hhi₃, htr_h0, heq_h0, hfr₃, hreg₅⟩ :=
-    exec_tabulateMul (valF := subsetZeta f) (valG := subsetZeta g) (B := B) u₄
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by omega) hu₄_cr hu₄_fbr hnd
-      (hdom_of fun a ha => (below₄ a (by omega)).trans (hfr₁ a (Or.inl ha))) (by omega)
-      htrF_d (by rwa [hu₄_mem]) (hzeta_d hf_le heqF_d) (hzeta_d hg_le heqG_d)
-      (fun X _ => (hH_le X).trans (le_trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos d)) hB_H))
-      hfit_B (hfit_free.of_le (by omega)) hfit_mask
+  refine WP.of_spec' (by
+    exact Exists.imp (fun _ => exists_and_left.mp ∘ Exists.imp fun _ => exists_and_left.mp) <|
+      exec_tabulateMul (valF := subsetZeta f) (valG := subsetZeta g) (B := B) _
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) (by omega) (by wram_simp) (by wram_simp) hnd
+        (hdom_of fun a ha => (below₄ a (by omega)).trans (hfr₁ a (Or.inl ha))) (by omega)
+        htrF_d htrG_d (hzeta_d hf_le heqF_d) (hzeta_d hg_le heqG_d)
+        (fun X _ => (hH_le X).trans (le_trans (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos d)) hB_H))
+        hfit_B (by fits) hfit_mask) ?_
+  rintro u₅ he_mul ⟨free₃, h0Fn, hu₅_sav, hu₅_free, hlo₃, hhi₃, htr_h0, heq_h0, hfr₃, hreg₅⟩
   -- Phase 4: the stages of `H` with `signMode = 1` (coefficient `-1`)
-  let u₆ := ((u₅.set rStageCurRoot free₂).set rFbRoots preHs).set rSignMode 1
-  have he₆ : ExecWithin (B := .standard) w
-      (ram[ rStageCurRoot ← Reg.builtRoot; rFbRoots ← rPreHsBase; rSignMode ← #1 ]) u₅ u₆ 3 := by
-    wram_exec [hu₅_sav, show u₅.regs rPreHsBase = preHs by regs_frame]
-  have below₆ : ∀ a < free, u₆.mem a = x.mem a := fun a ha =>
+  wram_exec *
+  have below₆ : ∀ a < free, u₅.mem a = x.mem a := fun a ha =>
     (hfr₃ a (Or.inl (by omega))).trans ((below₄ a (by omega)).trans (hfr₁ a (Or.inl ha)))
-  obtain ⟨y, endFree, he_stH, hy_ro, hy_free, hlo₄, hhi₄, hstH, hfr₄, hreg_y⟩ :=
-    exec_stagesCode (initRoot := free₂) (fbBase := preHs) (signMode := 1)
-      (P_low := P_low) (G := H) (B₀ := 4 ^ d * W ^ 2) (B := B) u₆
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by omega)
-      hnd (hdom_of below₆) (by omega) hdom_closed htr_h0 heq_h0
-      (fun hpos => by
-        obtain ⟨-, -, hph, -, -, hfbH⟩ := hfb_valid hpos
-        exact ⟨by omega, tables_transport below₆ (by omega) (fun k hk => by omega) hfbH⟩)
-      hH_le hB_H hfit_B (hfit_free.of_le (by omega)) hfit_mask
-  have htot : ExecWithin w runTransformTriple x y (tripleTime d dom.length) :=
-    (he₀.seq (he_stF.seq (he₂.seq (he_stG.seq (he₄.seq (he_mul.seq (he₆.seq he_stH))))))).mono
-      (by dsimp [tripleTime]; omega)
-  have y_eq_u₃ : ∀ a < free₂, y.mem a = u₃.mem a := fun a ha => by
-    rw [hfr₄ a (Or.inl (by omega)), ← hu₄_mem]; exact hfr₃ a (Or.inl ha)
+  refine WP.of_spec' (by
+    exact Exists.imp (fun _ => exists_and_left.mp) <|
+      exec_stagesCode (initRoot := free₂) (fbBase := preHs) (signMode := 1)
+        (P_low := P_low) (G := H) (B₀ := 4 ^ d * W ^ 2) (B := B)
+        (((u₅.set rStageCurRoot free₂).set rFbRoots preHs).set rSignMode 1)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by omega)
+        hnd (hdom_of below₆) (by omega) hdom_closed htr_h0 heq_h0
+        (fun hpos => by
+          obtain ⟨-, -, hph, -, -, hfbH⟩ := hfb_valid hpos
+          exact ⟨by omega, tables_transport below₆ (by omega) (fun k hk => by omega) hfbH⟩)
+        hH_le hB_H hfit_B (by fits) hfit_mask) ?_
+  rintro y he_stH ⟨endFree, hy_ro, hy_free, hlo₄, hhi₄, hstH, hfr₄, hreg_y⟩
+  have y_eq_u₃ : ∀ a < free₂, y.mem a = u₃.mem a := fun a ha =>
+    (hfr₄ a (Or.inl (by omega))).trans (hfr₃ a (Or.inl ha))
   have y_eq_u₁ : ∀ a < free₁, y.mem a = u₁.mem a := fun a ha =>
     (y_eq_u₃ a (by omega)).trans (hfr₂ a (Or.inl ha))
-  refine ⟨y, free, free₁, free₃, endFree, htot, by regs_frame, by regs_frame, hy_ro, hy_free,
-    by omega, by dsimp [tripleSpace]; omega, by omega, by omega, by omega,
-    tables_transport y_eq_u₁ (by omega) (fun k hk => by omega) hstF,
-    tables_transport y_eq_u₃ (by omega) (fun k hk => by omega) hstG, hstH, ?_, fun a ha => ?_,
-    fun i hi => htot.regs_eq (runTransformTriple_preserves i hi)⟩
+  refine ⟨by dsimp [tripleTime]; omega, fun hf => ⟨free, by regs_frame, free₁, by regs_frame,
+    free₃, hy_ro, endFree, hy_free, by omega, by dsimp [tripleSpace]; omega, by omega, by omega,
+    by omega, tables_transport y_eq_u₁ (by omega) (fun k hk => by omega) hstF,
+    tables_transport y_eq_u₃ (by omega) (fun k hk => by omega) hstG, hstH, ?_, fun a ha => ?_, hf⟩⟩
   · exact (hstH d le_rfl).imp fun outFn ⟨htr, heq⟩ => ⟨htr, fun X hX => by
       rw [heq X hX, coveringProduct_eq_subsetMobius]
       simpa only [one_ne_zero, ↓reduceIte, htake] using congrArg Signed.encode
@@ -294,7 +278,7 @@ theorem exec_runTransformTriple {w d domPtr free rootF rootG preFs preGs preHs c
   · exact ha.elim
       (fun ha => (y_eq_u₁ a (by omega)).trans (hfr₁ a (Or.inl ha)))
       fun ha => (hfr₄ a (Or.inr ha)).trans <| (hfr₃ a (Or.inr (by omega))).trans <|
-        hu₄_mem ▸ (hfr₂ a (Or.inr (by omega))).trans (hfr₁ a (Or.inr (by omega)))
+        (hfr₂ a (Or.inr (by omega))).trans (hfr₁ a (Or.inr (by omega)))
 
 /-- Loop invariant across queries `q ∈ [0, Cs.length]` in `solveFromTries`. -/
 @[expose] def QueryInv {d : ℕ} (s outBase rootF rootG qPtr preFs preGs preHs : ℕ)

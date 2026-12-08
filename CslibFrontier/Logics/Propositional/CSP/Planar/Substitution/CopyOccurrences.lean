@@ -51,15 +51,15 @@ private def replacementLocalOccurrence
     (B : ℕ) (F : CSP Src ℕ) (i : Fin F.length)
     (o : (gadgets F[i.val].rel).body.Occurrence) :
     (instantiate B F.zipIdx[i.val].2 F.zipIdx[i.val].1.scope
-      (gadgets F.zipIdx[i.val].1.rel).template).Occurrence := by
-  have he : F.zipIdx[i.val] = (F[i.val], i.val) := by
+      (gadgets F.zipIdx[i.val].1.rel).template).Occurrence :=
+  let he : F.zipIdx[i.val] = (F[i.val], i.val) := by
     simpa only [Nat.zero_add] using
       (List.getElem_zipIdx (l := F) (i := i.val)
         (show i.val < F.zipIdx.length from by
           simpa only [List.length_zipIdx] using i.isLt))
-  have hbody := congrArg (fun entry : Constraint Src ℕ × ℕ =>
-    instantiate B entry.2 entry.1.scope (gadgets entry.1.rel).template) he
-  exact hbody.symm ▸ instantiatedOccurrence (gadgets F[i.val].rel) B i.val F[i.val].scope o
+  (congrArg (fun entry : Constraint Src ℕ × ℕ =>
+    instantiate B entry.2 entry.1.scope (gadgets entry.1.rel).template) he).symm ▸
+      instantiatedOccurrence (gadgets F[i.val].rel) B i.val F[i.val].scope o
 
 /-- Copy an actual local occurrence through the exact original replacement operation. -/
 def replacementOccurrence

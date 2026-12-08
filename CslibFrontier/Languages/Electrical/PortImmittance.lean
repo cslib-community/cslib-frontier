@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Impedance and admittance of one-ports on frequency bands
@@ -281,13 +282,11 @@ theorem not_holds_of_violated {E : ImmittanceBounds} {re im sq : ℚ}
   · have := h3 a ha; rw [him] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
   · have := h4 a ha; rw [him] at this; exact absurd (by exact_mod_cast h) (not_lt.2 this)
   · have := h5 a ha
-    have h0 : (0 : ℝ) ≤ a := by exact_mod_cast h.1
-    have : (a : ℝ) * a ≤ sq := by rw [← hsq]; nlinarith
+    have : (a : ℝ) * a ≤ sq := by rw [← hsq]; cast_nlinarith only [h.1, this]
     exact absurd (by exact_mod_cast h.2) (not_lt.2 this)
   · have := h6 a ha
     rcases h with h | h
-    · have : (a : ℝ) < 0 := by exact_mod_cast h
-      linarith [norm_nonneg z]
+    · cast_linarith only [h, this, norm_nonneg z]
     · have : (sq : ℝ) ≤ a * a := by rw [← hsq]; nlinarith [norm_nonneg z]
       exact absurd (by exact_mod_cast h) (not_lt.2 this)
 
@@ -484,8 +483,7 @@ private theorem lo_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : �
   cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
     Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
   rw [← ha]
-  push_cast
-  linarith [hx, hy]
+  cast_linarith only [hx, hy]
 
 private theorem hi_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, s ≤ (a : ℝ))
     (hy : ∀ a ∈ y, t ≤ (a : ℝ)) :
@@ -494,8 +492,7 @@ private theorem hi_add {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, s ≤ (
   cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
     Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
   rw [← ha]
-  push_cast
-  linarith [hx, hy]
+  cast_linarith only [hx, hy]
 
 /-- The **tightened** bounds: the modulus is at least `|Re z|` and `|Im z|` and at most
 `max |reLo| |reHi| + max |imLo| |imHi|`, and both parts lie in `[-absHi, absHi]`. -/
@@ -514,8 +511,7 @@ private theorem lo_neg {x : Option ℚ} {t : ℝ} (hx : ∀ b ∈ x, t ≤ (b : 
     ∀ a ∈ x.map Neg.neg, (a : ℝ) ≤ -t := by
   intro a ha
   obtain ⟨b, hb, rfl⟩ := Option.mem_map.1 ha
-  push_cast
-  linarith [hx b hb]
+  cast_linarith only [hx b hb]
 
 private theorem hi_rect {x y : Option ℚ} {t : ℝ} (hx : ∀ a ∈ x, (a : ℝ) ≤ t)
     (hy : ∀ b ∈ y, t ≤ (b : ℝ)) : ∀ c ∈ Option.map₂ (fun a b => max |a| |b|) x y, |t| ≤ c := by
@@ -563,8 +559,7 @@ private theorem lo_sub {x y : Option ℚ} {s t : ℝ} (hx : ∀ a ∈ x, (a : �
   cases x <;> cases y <;> simp_all only [Option.map₂_some_some, Option.map₂_none_left,
     Option.map₂_none_right, Option.mem_def, Option.some.injEq, reduceCtorEq, forall_eq']
   rw [← ha]
-  push_cast
-  linarith [hx, hy]
+  cast_linarith only [hx, hy]
 
 /-- **Composition for a sum** (series impedances, parallel admittances): if `z₁` and `z₂` satisfy
 `E₁` and `E₂`, then `z₁ + z₂` satisfies `E₁.add E₂`. -/

@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningMaskSeeds
--- Reads private `withMaskSeedOracles` and `read_ne_maskSeed_length`, plus `maskSeedGame`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningMaskSeeds
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.PMFSwap
 
@@ -36,15 +35,21 @@ namespace Cslib.Crypto.MLDSA.FIPS204
 open Cslib.Probability Cslib.Quantum
 open scoped Cslib.Probability.PMF
 
-private abbrev Row := BitString 512 → FixedBytes 64
+/-- Table assigning a 64-byte Algorithm 7 mask seed to each 512-bit message representative. -/
+abbrev MaskSeedRow := BitString 512 → FixedBytes 64
 
-private def Xofs.signWithRow (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
-    (row : Row) : Option (List Byte) := do
+/-- Sign `q` using a caller-supplied 64-byte mask-seed table indexed by the 512-bit message
+representative instead of deriving the mask seed via Algorithm 7 line 7. -/
+@[expose] def Xofs.signWithRow (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
+    (row : MaskSeedRow) : Option (List Byte) := do
   guard (q.context.length ≤ 255)
-  H.runSigning s (H.startSigningWithSeed s key (formatMessage q.message q.context) fun _ μ =>
-    (row (BitString.ofList 512 μ)).toList)
+  let sk ← decodePrivate s key
+  let A ← H.expandA s sk.rho
+  let μ := H.representativeFromTr sk.tr (formatMessage q.message q.context)
+  H.signingRetries s sk A μ (H.expandMask s (row (BitString.ofList 512 μ)).toList)
 
-private abbrev Unchanged (H G : Xofs) (bits : ℕ) :=
+/-- Two XOF pairs agree on SHAKE256 for every input bit-length different from `bits`. -/
+abbrev Xofs.AgreeOffLength (H G : Xofs) (bits : ℕ) : Prop :=
   ∀ x : List Bool, x.length ≠ bits → ∀ k, H.h256.read x k = G.h256.read x k
 
 private theorem commitmentInput_length_ne_maskSeed (s : Level)
@@ -53,14 +58,18 @@ private theorem commitmentInput_length_ne_maskSeed (s : Level)
   rw [commitmentInput_length s w hμ]
   cases s <;> decide
 
-private theorem challenge_unchanged {H G : Xofs} {bits : ℕ} (raw : Unchanged H G bits) (s : Level)
+/-- `Xofs.sampleInBall` agrees on two XOF pairs that agree off `bits` when the digest bit-length
+differs from `bits`. -/
+theorem Xofs.sampleInBall_of_agreeOffLength {H G : Xofs} {bits : ℕ}
+    (raw : H.AgreeOffLength G bits) (s : Level)
     {d : List Byte} (hd : 8 * d.length ≠ bits) : H.sampleInBall s d = G.sampleInBall s d :=
   congrArg (sampleInBallBytes s) (raw _ (by rwa [Keccak.length_bytesToBitsLE]) _)
 
 /-- A signing attempt is insensitive to changes at a single input length disjoint from
 its mask-expansion, commitment-hash and sparse-challenge inputs. -/
-private theorem attempt_congr_of_read {H G : Xofs} {bits : ℕ} {s : Level} {sk : PrivateKey s}
-    {A : PublicMatrix s} {μ : List Bool} {r : FixedBytes 64} {κ : ℕ} (raw : Unchanged H G bits)
+theorem Xofs.attempt_congr_of_agreeOffLength {H G : Xofs} {bits : ℕ} {s : Level} {sk : PrivateKey s}
+    {A : PublicMatrix s} {μ : List Bool} {r : FixedBytes 64} {κ : ℕ}
+    (raw : H.AgreeOffLength G bits)
     (hn : 528 ≠ bits) (hw : ∀ w, (commitmentInput s w μ).length ≠ bits)
     (hc : 8 * digestBytes s ≠ bits) :
     H.attempt s sk A μ r.toList κ = G.attempt s sk A μ r.toList κ := by
@@ -71,19 +80,21 @@ private theorem attempt_congr_of_read {H G : Xofs} {bits : ℕ} {s : Level} {sk 
   have digest w : H.commitmentDigest s w μ = G.commitmentDigest s w μ := raw _ (hw w) _
   have challenge w : H.sampleInBall s (G.commitmentDigest s w μ) =
       G.sampleInBall s (G.commitmentDigest s w μ) :=
-    challenge_unchanged raw s (by rwa [length_commitmentDigest])
+    Xofs.sampleInBall_of_agreeOffLength raw s (by rwa [length_commitmentDigest])
   simp only [Xofs.attempt, Xofs.attemptWithMask, Xofs.expandMask, nonce, digest, challenge]
 
-private theorem verify_eq_of_reads {G H : Xofs} {bits : ℕ} (s : Level) (pk : List Byte)
-    (hA : G.h128 = H.h128) (raw : Unchanged G H bits) (hb : 512 < bits)
+/-- `Xofs.verify` agrees on two XOF pairs with identical SHAKE128 and SHAKE256 agreeing off
+`bits`, provided digest bit-lengths, message representatives and commitment lengths are disjoint
+from `bits`. -/
+theorem Xofs.verify_congr_of_agreeOffLength {G H : Xofs} {bits : ℕ} (s : Level) (pk : List Byte)
+    (hA : G.h128 = H.h128) (raw : G.AgreeOffLength H bits) (hc : 8 * digestBytes s ≠ bits)
     (hw : ∀ w {μ : List Bool}, μ.length = 512 → (commitmentInput s w μ).length ≠ bits)
     (good : ∀ m, G.messageRepresentative pk m = H.messageRepresentative pk m) (f : Forgery) :
     G.verify s pk f.message f.context f.signature =
       H.verify s pk f.message f.context f.signature := by
-  refine Xofs.verify_congr_of_reads _ _ _ _ _ (Xofs.expandA_congr hA s _) (fun d hd => ?_)
+  refine Xofs.verify_congr_of_reads _ _ _ _ _ (Xofs.expandA_congr hA s _)
+    (fun d hd => Xofs.sampleInBall_of_agreeOffLength raw s (hd ▸ hc))
     (fun _ _ => good _) (fun w => raw _ (hw w (length_messageRepresentative ..)) _)
-  have : digestBytes s ≤ 64 := by cases s <;> decide
-  exact challenge_unchanged raw s (by lia)
 
 section Coupled
 
@@ -113,11 +124,11 @@ private theorem sign_eq_row {keys : KeyPair} (hg : p.background.keyGen s seed = 
   have seedRead := read_of_mem_sampleSigningMaskSeeds hp i (BitString.ofList 512 μ)
   rw [BitString.ofFn_ofList len] at seedRead
   by_cases ctx : q.context.length ≤ 255
-  · simp only [Xofs.sign, Xofs.signWithRow, Xofs.signInternal, Xofs.runSigning, Xofs.startSigning,
-      Xofs.startSigningWithSeed, Xofs.startDecodedSigning, guard, ctx, ↓reduceIte, Option.pure_def,
-      Option.bind_eq_bind, Option.bind_some, dec, hm, rep, rep', seedRead, mat, bgMat]
+  · simp only [Xofs.sign, Xofs.signInternal_eq, Xofs.signWithRow, Xofs.signingRetries, guard, ctx,
+      ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some, dec, hm, rep, rep',
+      seedRead, mat, bgMat]
     exact congrArg (firstAccepted s.params.ℓ · 814 0) (funext fun κ =>
-      attempt_congr_of_read (r := rows (i, BitString.ofList 512 μ)) (κ := κ)
+      Xofs.attempt_congr_of_agreeOffLength (r := rows (i, BitString.ofList 512 μ)) (κ := κ)
         (read_ne_maskSeed_length hp) (by decide)
         (fun w => commitmentInput_length_ne_maskSeed s w len) (by cases s <;> decide))
   · simp [Xofs.sign, Xofs.signWithRow, guard, ctx]
@@ -128,14 +139,17 @@ end Coupled
 
 namespace QuantumSigningForger
 
-private noncomputable def signingTapeTranscript (C : QuantumSigningForger) {V : Type} [Zero V]
+/-- Signed forgery transcript obtained by supplying per-call signing randomness from `tape`. -/
+@[expose] noncomputable def signingTapeTranscript (C : QuantumSigningForger) {V : Type} [Zero V]
     (H : Xofs) (pk : List Byte) (sign : V → SigningQuery → Option (List Byte))
     (tape : List V) : PMF (Forgery × List Forgery) :=
   ((OracleComp.interpret (OracleComp.withSampleListWhen isSigningCall (0 : V)
     (fun r => C.signingCommand H (sign r))) (C.program pk)).run (C.initial, tape)).map
     fun (f, st, _) => (f, st.2)
 
-private noncomputable def sampledSigningTranscript (C : QuantumSigningForger)
+/-- Signed forgery transcript obtained by drawing fresh uniform signing randomness in `V` on each
+classical signing call. -/
+@[expose] noncomputable def sampledSigningTranscript (C : QuantumSigningForger)
     {V : Type} [Fintype V] [Zero V] (H : Xofs) (pk : List Byte)
     (sign : V → SigningQuery → Option (List Byte)) : PMF (Forgery × List Forgery) :=
   let command := fun r => C.signingCommand H (sign r)
@@ -143,7 +157,9 @@ private noncomputable def sampledSigningTranscript (C : QuantumSigningForger)
     if isSigningCall q then (PMF.uniformOfFintype V).bind fun r => command r q st
     else command 0 q st) (C.program pk)).run C.initial).map fun (f, st) => (f, st.2)
 
-private theorem uniform_signingTapeTranscript (C : QuantumSigningForger) {V : Type}
+/-- Presampling a uniform tape of `n` signing inputs agrees with online sampling under a signing
+budget `C.SigningCallsLe n`. -/
+theorem uniform_signingTapeTranscript (C : QuantumSigningForger) {V : Type}
     [Fintype V] [Zero V] (H : Xofs) (pk : List Byte) (sign : V → SigningQuery → Option (List Byte))
     {n : ℕ} (hn : C.SigningCallsLe n) :
     ((PMF.uniformOfFintype (Fin n → V)).bind fun r =>
@@ -154,15 +170,19 @@ private theorem uniform_signingTapeTranscript (C : QuantumSigningForger) {V : Ty
   simpa only [signingTapeTranscript, sampledSigningTranscript, PMF.map_bind, PMF.bind_map,
     PMF.map_comp, Function.comp_def] using congrArg (PMF.map fun x => (x.1, x.2.2)) law
 
-private noncomputable def rowCommand (C : QuantumSigningForger) (H : Xofs) (s : Level)
-    (keys : KeyPair) (row : Row) :=
+/-- Oracle command handler using `H` for coherent queries and `Xofs.signWithRow` for signing. -/
+@[expose] noncomputable def rowCommand (C : QuantumSigningForger) (H : Xofs) (s : Level)
+    (keys : KeyPair) (row : MaskSeedRow) :=
   C.signingCommand H (fun q => H.signWithRow s keys.secretKey q row)
 
 private noncomputable def rowTranscript (C : QuantumSigningForger) (H : Xofs) (s : Level)
-    (keys : KeyPair) (tape : List Row) : PMF (Forgery × List Forgery) :=
+    (keys : KeyPair) (tape : List MaskSeedRow) : PMF (Forgery × List Forgery) :=
   C.signingTapeTranscript H keys.publicKey (fun row q => H.signWithRow s keys.secretKey q row) tape
 
-private theorem run_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Level}
+/-- When message representatives agree between `p.shared` and `p.background`, running any
+`n`-signing-call program with `hedgeCommand` on `t` produces the same joint output and state
+distribution as running it with `rowCommand` on `rows`. -/
+theorem run_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Level}
     {seed : FixedBytes 32} {a b n : ℕ} {t : Fin n ↪ FixedBytes 32} {ha : 1024 ≤ a}
     {hb : 64 ≤ b} {rows : SigningMaskSeeds n} {p : SigningMaskSeedOracles}
     (hp : p ∈ (base.sampleSigningMaskSeeds s seed t ha hb rows).support)
@@ -200,30 +220,32 @@ private theorem transcript_eq_rows (C : QuantumSigningForger) {base : Xofs} {s :
       C.rowTranscript p.background s keys (List.ofFn fun i μ => rows (i, μ)) := by
   have cmd : C.rowCommand p.background s keys = fun r =>
       C.signingCommand p.background fun q => p.background.signWithRow s keys.secretKey q r := rfl
-  have h0 : (0 : Row) = fun _ _ => 0 := rfl
+  have h0 : (0 : MaskSeedRow) = fun _ _ => 0 := rfl
   simpa only [transcriptWithHedges, rowTranscript, signingTapeTranscript, cmd, h0,
-    PMF.map_comp, Function.comp_def, probOracleSpec, unifSpec, Width, Row] using
+    PMF.map_comp, Function.comp_def, probOracleSpec, unifSpec, Width, MaskSeedRow] using
     congrArg (PMF.map fun x => (x.1, x.2.2)) (run_eq_rows C hp hg good (hn keys.publicKey))
 
-private noncomputable def privateTranscript (C : QuantumSigningForger) (H : Xofs) (s : Level)
+/-- Signed forgery transcript when each classical signing call draws a fresh uniform 64-byte mask
+seed privately. -/
+@[expose] noncomputable def privateTranscript (C : QuantumSigningForger) (H : Xofs) (s : Level)
     (keys : KeyPair) : PMF (Forgery × List Forgery) :=
   C.sampledSigningTranscript (V := FixedBytes 64) H keys.publicKey
     fun r q => H.signWithRow s keys.secretKey q (fun _ => r)
 
 private theorem uniform_row_reply (H : Xofs) (s : Level) (key : List Byte) (q : SigningQuery)
     {α : Type} (k : Option (List Byte) → PMF α) :
-    (PMF.uniformOfFintype Row).bind (fun row => k (H.signWithRow s key q row)) =
+    (PMF.uniformOfFintype MaskSeedRow).bind (fun row => k (H.signWithRow s key q row)) =
     (PMF.uniformOfFintype (FixedBytes 64)).bind
       (fun r => k (H.signWithRow s key q (fun _ => r))) := by
   classical
   let tr := ((decodePrivate s key).map PrivateKey.tr).getD []
   let i := BitString.ofList 512 (H.representativeFromTr tr (formatMessage q.message q.context))
-  have hit (row : Row) : H.signWithRow s key q row = H.signWithRow s key q (fun _ => row i) := by
+  have hit (row : MaskSeedRow) :
+      H.signWithRow s key q row = H.signWithRow s key q (fun _ => row i) := by
     cases dec : decodePrivate s key with
-    | none => simp [Xofs.signWithRow, Xofs.runSigning, Xofs.startSigningWithSeed, dec]
-    | some sk => simp [Xofs.signWithRow, Xofs.runSigning, Xofs.startSigningWithSeed,
-        Xofs.startDecodedSigning, dec, i, tr]
-  have law : (PMF.uniformOfFintype Row).map (fun row => row i) =
+    | none => simp [Xofs.signWithRow, dec]
+    | some sk => simp [Xofs.signWithRow, dec, i, tr]
+  have law : (PMF.uniformOfFintype MaskSeedRow).map (fun row => row i) =
       PMF.uniformOfFintype (FixedBytes 64) := by
     rw [← PMF.pi_uniformOfFintype (ι := BitString 512) (α := fun _ => FixedBytes 64)]
     exact PMF.pi_map_eval _ i
@@ -235,7 +257,7 @@ private theorem uniform_rows_transcript (C : QuantumSigningForger) (H : Xofs) (s
     (PMF.uniformOfFintype (SigningMaskSeeds n)).bind
         (fun rows => C.rowTranscript H s keys (List.ofFn fun i μ => rows (i, μ))) =
       C.privateTranscript H s keys := by
-  let U := PMF.uniformOfFintype Row
+  let U := PMF.uniformOfFintype MaskSeedRow
   have joint := OracleComp.IsCostBounded.run_interpret_presample_when isSigningCall
     (hn keys.publicKey) U (fun _ _ => 0) (C.rowCommand H s keys) C.initial
   have convert (q : Request C) (st : State C) :
@@ -253,7 +275,7 @@ private theorem uniform_rows_transcript (C : QuantumSigningForger) (H : Xofs) (s
   rw [← PMF.uniformOfFintype_map_equiv (Equiv.curry (Fin n) (BitString 512) (FixedBytes 64))] at eq
   simp only [rowTranscript, privateTranscript, signingTapeTranscript, sampledSigningTranscript,
     rowCommand, PMF.bind_map, PMF.map_bind, PMF.map_comp,
-    Function.comp_def, Equiv.curry_apply, SigningMaskSeeds, Row, Width,
+    Function.comp_def, Equiv.curry_apply, SigningMaskSeeds, MaskSeedRow, Width,
     probOracleSpec] at eq ⊢
   convert eq using 1
   congr 1
@@ -261,13 +283,15 @@ private theorem uniform_rows_transcript (C : QuantumSigningForger) (H : Xofs) (s
 /-- Fresh-digest forgery in the finite random-XOF game when Algorithm 7 draws a private
 64-byte mask seed on each signing call. Expansion, rejection sampling, coherent queries and
 verification use the same sampled pair of XOFs throughout. -/
-noncomputable def privateMaskSeedGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
+@[expose] noncomputable def privateMaskSeedGame (C : QuantumSigningForger) (s : Level) (base : Xofs)
     (a b : ℕ) : Game := do
   let H ← base.uniformPrefixes a b
   let seed ← PMF.uniformOfFintype (FixedBytes 32)
   scoreTranscript H s SignedMatrixTrial.newDigestWin (H.keyGen s seed) (C.privateTranscript H s)
 
-private def representativeBad (s : Level) (seed : FixedBytes 32) (p : SigningMaskSeedOracles) :=
+/-- Bad event that installing the programmed mask seeds changes the message representative of
+some formatted message under the generated public key. -/
+@[expose] def representativeBad (s : Level) (seed : FixedBytes 32) (p : SigningMaskSeedOracles) :=
   ∃ keys, p.background.keyGen s seed = some keys ∧ ∃ m,
     p.shared.messageRepresentative keys.publicKey m ≠
       p.background.messageRepresentative keys.publicKey m
@@ -296,8 +320,10 @@ private theorem score_eq_rows (C : QuantumSigningForger) {base : Xofs} {s : Leve
       refine congrArg (PMF.map · _) (funext fun ⟨f, log⟩ => congrArg
         (fun v : Option Bool => (v.getD false && !log.contains f) &&
           !log.any fun g => g.signature.take (digestBytes s) == f.signature.take (digestBytes s))
-        (verify_eq_of_reads s keys.publicKey (agree_off_sampleSigningMaskSeeds hp).1
-          (read_ne_maskSeed_length hp) (by decide) (commitmentInput_length_ne_maskSeed s) rep f))
+        (Xofs.verify_congr_of_agreeOffLength s keys.publicKey
+          (agree_off_sampleSigningMaskSeeds hp).1
+          (read_ne_maskSeed_length hp) (by cases s <;> decide)
+          (commitmentInput_length_ne_maskSeed s) rep f))
 
 private theorem avg_score_rows (C : QuantumSigningForger) (H : Xofs) (s : Level)
     (keys : Option KeyPair) {n : ℕ} (hn : C.SigningCallsLe n) :
@@ -389,7 +415,9 @@ theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Le
   exact Game.advantage_bind_le seeds _ _ fun seed => Game.advantage_bind_le tables _ _ fun rows =>
     fixed_rows_bound C s base seed ha hb hn hsize rows
 
-private theorem dist_matrixTrial_sharedMaskSeedGame (C : QuantumSigningForger) (s : Level)
+/-- Replacing the signed-trial fresh-digest game with the shared-device mask-seed game incurs at
+most the hedge-collision birthday bound. -/
+theorem dist_matrixTrial_sharedMaskSeedGame (C : QuantumSigningForger) (s : Level)
     (base : Xofs) {a b n : ℕ} (ha : 1024 ≤ a) (hb : 894 ≤ b) (hn : C.SigningCallsLe n)
     (hsize : n ≤ 2 ^ 256) (score : SignedMatrixTrial s → Bool) :
     dist (((base.uniformPrefixes a b).bind (C.matrixTrial s)).map (·.any score))

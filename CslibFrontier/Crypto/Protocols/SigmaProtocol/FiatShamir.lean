@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Languages.Probabilistic.Presample
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Probability.PMF
 
@@ -141,13 +142,14 @@ theorem fiatShamir_correct {P : SigmaProtocol X Y T C Z} {keyGen : PMF (X × Y)}
   obtain ⟨key, hmem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hkeys
   simp only [fiatShamir, interpret_map, interpret_query, StateT.run_map,
     PMF.monad_map_eq_map, PMF.mem_support_map_iff] at hsigned hverified
-  obtain ⟨r, hr, rfl⟩ := hsigned
+  obtain ⟨⟨c, cache₁⟩, hr, rfl⟩ := hsigned
   obtain ⟨r', hr', rfl⟩ := hverified
-  change r' ∈ (oracle C (hashPoint (m, coins.1)) r.2).support at hr'
-  rw [oracle, memoize_of_some _ _ _ _ (lookup_of_mem_support_oracle hr),
+  dsimp only [oracle, StateT.run] at hr
+  change r' ∈ (oracle C (hashPoint (m, coins.1)) cache₁).support at hr'
+  rw [oracle, memoize_of_some _ _ _ _ (RandomOracle.mem_support_memoize_lookup _ _ hr).1,
     PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hr'
   subst hr'
-  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins r.1
+  exact hP.accepts_of_mem_support_commit (hkey key hmem) hcoins c
 
 /-! ### The reduction -/
 

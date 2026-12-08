@@ -294,19 +294,14 @@ theorem bcsROMKnowledgeSoundness_bound [DecidableEq Stmt] [DecidableEq Chal]
     run_interpret_bcsStickyMemoize_map Set.univ doomed decSym defaultSym σ
       (bcsVerifyROM iop encSym x prf) (tr_P, tr_FS₁) flag₁ ▸
       (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hV_sticky, rfl⟩
-  obtain ⟨chals, ⟨hlen_ch, hsteps_ch⟩, hdoomed, hiop_acc⟩ :=
+  obtain ⟨chals, hchain, hdoomed, hiop_acc⟩ :=
     exists_doomed_and_iopVerify_of_mem_support_bcsVerifyROM iop hdec defaultSym σ
       hV_mem hgood₃ (Set.mem_univ x)
   have horacles_eq :
       bcsExtractOracles decSym defaultSym tr_P d prf.roots =
-        bcsExtractOracles decSym defaultSym tr_MT₃ d prf.roots := funext fun j => by
-    have hmem_forb : prf.roots j ∈ tr_FS₂.flatMap (fun ((_, rts, _), _) => rts.take r) := by
-      rw [← hfs₂_eq, List.mem_flatMap]
-      refine ⟨_, hsteps_ch j.val (by simp [j.isLt]), ?_⟩
-      dsimp only
-      rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
-      exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
-    exact (htr_P_eq ▸ hextract_eq (prf.roots j) hmem_forb).symm
+        bcsExtractOracles decSym defaultSym tr_MT₃ d prf.roots := funext fun j =>
+    (htr_P_eq ▸ hextract_eq (prf.roots j)
+      (hfs₂_eq ▸ mem_flatMap_take_of_validFSChain hchain j)).symm
   exact hnot_rel_P (by simpa only [bcsExtractWitness, horacles_eq] using
     hks.extract_of_doomed x _ chals hdoomed hiop_acc)
 

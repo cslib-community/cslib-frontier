@@ -22,7 +22,7 @@ public section
 
 namespace Turing.MultiTapePTM.BlockComputation.QueryReplay.Load
 
-open MultiTapeNTM.ChoiceTable MultiTapeNTM.ConfigurationGraph
+open MultiTapeNTM.ConfigurationGraph
 
 variable {k s : ℕ} {Q : Type}
 
@@ -114,7 +114,7 @@ canonical-code guard. FAIL and noncanonical labels never initialize a replay sta
 theorem load_label_ofFn (e : Q ≃ Fin s) (N b positive negative : ℕ) [NeZero b]
     (bits : Cslib.BitString (Encoding.width k s b)) (J : Option (Fin k) → ℤ)
     (hinput : J none = (positive : ℤ) - negative) :
-    Label.load e (N, b, (positive, negative), List.ofFn bits) =
+    Label.load e ⟨N, b, (positive, negative), List.ofFn bits⟩ =
       (decodeChecked (Encoding.encode e) (Encoding.decode e) bits).map
         (loadView N b J) := by
   have hd := Encoding.NativeChecked.parse_ofFn e b bits
@@ -135,7 +135,7 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (w : List Bool)
     (hinput : J none = (positive : ℤ) - negative) (t : ℕ) :
     (encConfig ((machine M).runFrom w (load (w.length, b, (positive, negative), raw)) t)).length ≤
       1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
-        Nat.card OutputTrack + 1) := by
+        Nat.card OutputSummary + 1) := by
   rw [load_eq_loadView w.length b positive negative raw hcanonical J hinput]
   exact length_runFrom_loadView_le M w b J (raw.toView b) t
 

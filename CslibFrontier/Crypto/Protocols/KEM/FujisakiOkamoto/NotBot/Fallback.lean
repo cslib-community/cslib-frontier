@@ -91,13 +91,7 @@ private theorem pi_eq_bind_map_fbTable [DecidableEq M] [Fintype M] [Fintype CT] 
   have hfac : (fun _ : Bool × M × CT => κ) = fun x =>
       (κ.bind fun a => κ.map (a, ·)).map (fun ab => if bad x then ab.2 else ab.1) := by
     funext x
-    split_ifs
-    · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-      exact (PMF.map_id κ).symm
-    · simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      conv_rhs => enter [2, a]; rw [show (fun _ : K => a) = Function.const K a from rfl,
-        PMF.map_const]
-      exact (PMF.bind_pure κ).symm
+    split_ifs <;> pmf_swap
   have hpair := pi_bind_pair (fun _ : Bool × M × CT => κ) (fun _ _ => κ)
   have hinj : Function.Injective fun c : CT => ((false, s, c) : Bool × M × CT) :=
     fun c c' h => by simpa using h

@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Probabilistic.Selection
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform bounds for indexed predictors
@@ -77,14 +77,7 @@ theorem isPPTOn_selectPredictor {α : Type} {input : α ↪ List Bool}
     (hobservation : ComputableInPolyTime observation input encBits) :
     IsPPTOn input encBool (fun a =>
       selectPredictor (count a) (trials a) (source a) (predict a) (observation a)) := by
-  have htrial := hpredict.preprocess
-    (input := encProd (encProd input encUnary) (encProd encBits encBool))
-    (prepare := fun x : (α × ℕ) × (List Bool × Bool) => (x.1, x.2.1)) (by fun_prop)
-  exact IsPPTOn.bind_with (left := encUnary)
-    (IsPPTOn.selectBest ((hsource.preprocess (by fun_prop)).bind_with
-      (htrial.map_with (by fun_prop))) hcount htrials)
-    (hpredict.preprocess (input := encProd input encUnary)
-      (prepare := fun x : α × ℕ => (x, observation x.1)) (by fun_prop))
+  realize_ppt [selectPredictor]
 
 attribute [program_certificate] isPPTOn_selectPredictor
 
@@ -137,12 +130,9 @@ theorem HasGapWithAdvice.eventually_indexed_error_ge {pair : SamplablePair} {gap
   have hefficient : IsPPTOn encAdvisedInput encBool
       (fun ((n, word), observation) => selectPredictor (count n)
         ((n + 1) * (4 * inverseTolerance n) ^ 2) (pair.sample n)
-        (predict (n, word)) observation) :=
-    isPPTOn_selectPredictor (by fun_prop) (by fun_prop)
-      (pair.efficient.preprocess (by fun_prop))
-      (hpredict.preprocess
-        (prepare := fun x : (((ℕ × List Bool) × List Bool) × ℕ) × List Bool =>
-          ((x.1.1.1, x.1.2), x.2)) (by fun_prop)) (by fun_prop)
+        (predict (n, word)) observation) := by
+    have _ := pair.efficient
+    realize_ppt
   have hselected := SamplablePair.hasGapWithAdvice_iff_word.mp hgap _ hefficient
   have hdecay := (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num))
     |>.polynomiallyBounded_mul hcount.polynomiallyBounded

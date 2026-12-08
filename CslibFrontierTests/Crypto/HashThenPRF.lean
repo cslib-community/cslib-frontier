@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 import CslibFrontier.Probability.HashFamily.Polynomial
+import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -26,7 +27,8 @@ Checks the finite and word PRF composition APIs as a `module` client:
 - the real composition keeps both keys fixed across repeated queries and rejects bad words;
 - the ideal collector stores a repeated valid query once and skips a rejected query of the same
   length;
-- the ideal games have zero advantage when only one word is valid.
+- the ideal games have zero advantage when only one word is valid;
+- encrypted CBC uses independent keys, accepts the empty word, and rejects an over-cap word.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -37,24 +39,39 @@ open scoped ENNReal NNReal
 private def readFirstReply (msg : List Bool) : OracleDistinguisher := fun _ _ =>
   (fun reply => reply.headD false) <$> ProbOracleComp.query ((), msg)
 
-/-- With identity hash and PRF evaluators, the word reduction returns the first bit of a
-one-bit request and rejects all other lengths. -/
+private def oneBitHash (_ : ℕ) (_ msg : List Bool) : List Bool :=
+  [msg.headD false, false]
+
+private def oneBitReply (_ query : List Bool) : List Bool :=
+  if query[1]? = some false then query.take 1 else [true, true]
+
+example : (oneBitReply [false] [false, true]).length = 2 := rfl
+
+/-- The reply cap is one bit on the hash image. A two-bit input outside that image can
+receive a longer reply. The reduction accepts one-bit messages and rejects other lengths. -/
 example (msg : List Bool) :
-    ProbComp.eval (prfRealGame (fun _ => 1) (fun _ query => query)
+    ProbComp.eval (prfRealGame (fun _ => 2) oneBitReply
       (hashThenPRFWordReduction (fun _ => 2) (fun _ => 1)
-        (fun _ word => word.length == 1) (fun _ _ word => word) (readFirstReply msg)) 1) =
+        (fun _ word => word.length == 1) oneBitHash (readFirstReply msg)) 1) =
       PMF.pure (msg.length == 1 && msg.headD false) := by
   rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := fun _ => 2)
-    (inLen := fun _ => 1) (outLen := fun _ => 1)
-    (fun _ word => word.length == 1) (fun _ _ word => word) (fun _ query => query)
-    (fun _ _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ h => h) (readFirstReply msg) 1]
+    (inLen := fun _ => 2) (outLen := fun _ => 1)
+    (fun _ word => word.length == 1) oneBitHash oneBitReply
+    1 (fun _ _ _ _ => rfl) (fun _ _ _ _ _ _ => by simp [oneBitReply, oneBitHash])
+    (readFirstReply msg)]
   simp only [hashThenPRFWordRealGame, readFirstReply, ProbOracleComp.run_map,
     ProbOracleComp.run_query,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const,
-    hashThenPRF]
+    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, hashThenPRF]
   by_cases h : msg.length = 1
-  · simp [h]
+  · simp [oneBitReply, oneBitHash, h]
   · simp [beq_eq_false_iff_ne.mpr h]
+
+example :
+    (hashThenPRFWordReduction (fun _ => 2) (fun _ => 1) (fun _ _ => true)
+      (fun _ key _ => key) (readFirstReply [true]) 1 []).QueriesSatisfy
+        (fun q => q.2.length = 2) :=
+  queriesSatisfy_hashThenPRFWordReduction _ _ _ _ _ _ _
+    (P := fun word => word.length = 2) (fun _ _ hkey _ => hkey)
 
 private def checkRepeatedReply : OracleDistinguisher := fun _ _ => do
   let first ← ProbOracleComp.query ((), [true])
@@ -94,7 +111,7 @@ example (A : OracleDistinguisher) :
   intro valid H
   have hbound := advantage_prfIdealGame_hashThenPRFWordReduction_le
     (keyLen := fun _ => 2) (inLen := fun _ => 1) (outLen := fun _ => 1)
-    valid H (fun _ _ _ _ _ => rfl) A 1
+    valid H 1 (fun _ _ _ _ => rfl) A
   have hnoCollision (ms : List (List Bool)) (k : BitString 2) :
       ¬ ∃ m ∈ ms, ∃ m' ∈ ms, m ≠ m' ∧ valid 1 m = true ∧ valid 1 m' = true ∧
         BitString.ofList 1 (H 1 (List.ofFn k) m) = BitString.ofList 1 (H 1 (List.ofFn k) m') := by
@@ -233,5 +250,26 @@ example (T : BitString 1 → BitString 1) (msg : List Bool) :
   interpret_hashThenPRFWordReduction_eq_hashReduction (keyLen := fun _ => 2)
     (inLen := fun _ => 1) (outLen := fun _ => 1) (valid := fun _ word => word.length == 1)
     (H := fun _ _ word => word) 1 (fun _ _ _ hv => beq_iff_eq.mp hv) T (readFirstReply msg)
+
+private def ecbcKeyCheck : OracleDistinguisher := fun _ _ => do
+  let empty ← ProbOracleComp.query ((), [])
+  let block ← ProbOracleComp.query ((), [true])
+  let overCap ← ProbOracleComp.query ((), [true, true])
+  return (empty == [true]) && (block == [false]) && overCap.isEmpty
+
+/-- With the toy evaluator `F(k, x) = k XOR x`, the empty reply is the outer key, and the reply
+to `[true]` is the XOR of both keys and `[true]`. The observed pair has probability `1/4` with
+independent one-bit keys and would be impossible with a reused key. -/
+example :
+    ProbComp.eval (hashThenPRFWordRealGame id (lpBlockValid (fun _ => 1))
+      (fun _ => cbcMacFamily (List.zipWith xor)) (List.zipWith xor) ecbcKeyCheck 1) true =
+      1 / 4 := by
+  simp only [hashThenPRFWordRealGame, ecbcKeyCheck, ProbOracleComp.run_bind,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, ProbComp.eval_bind,
+    ProbComp.eval_pure, id_eq, BitString.eval_sampleList, BitString.uniformList_succ,
+    BitString.uniformList_zero, PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
+  norm_num [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype,
+    Fintype.sum_bool, hashThenPRF, lpBlockValid, cbcMacFamily, cbcMacWord,
+    BitString.listRows, BitString.listRow, BitString.ofFn_ofList_eq_take, ← ENNReal.mul_inv]
 
 end Cslib.Crypto.PRF.Tests

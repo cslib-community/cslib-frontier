@@ -25,6 +25,7 @@ import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.Fintype.Pi
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -552,17 +553,6 @@ theorem berlekampWelch_permanent_selfReduction_two_thirds {p n : ℕ} [Fact p.Pr
 
 /-! ### 3. Quadratic and Cubic Ising Partition Function Self-Reduction over `ZMod p` -/
 
-/-- Helper: every linear polynomial `C a + X * C b` has degree at most `1`. -/
-private theorem degree_C_add_X_mul_C_le_one {R : Type*} [CommRing R] (a b : R) :
-    (Polynomial.C a + Polynomial.X * Polynomial.C b).degree ≤ (1 : WithBot ℕ) := by
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_C_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc (Polynomial.X * Polynomial.C b).degree
-        ≤ Polynomial.X.degree + (Polynomial.C b).degree := Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add Polynomial.degree_X_le Polynomial.degree_C_le
-      _ = (1 : WithBot ℕ) := rfl
-
 /-- An ordered pair of spin indices for a quadratic Ising interaction. -/
 @[ext]
 structure IsingEdge (n : ℕ) where
@@ -822,19 +812,7 @@ theorem isingPartitionLinePoly_eval {R : Type*} [CommRing R] {n m₂ m₃ : ℕ}
 private theorem degree_ising_factor_le_one {R : Type*} [CommRing R] (a b : R) (k : ℕ) :
     (1 + (Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree ≤
       (1 : WithBot ℕ) := by
-  have hsign : ((-1 : R[X]) ^ k).degree ≤ (0 : WithBot ℕ) := by
-    have hC : (-1 : R[X]) ^ k = Polynomial.C ((-1 : R) ^ k) := by
-      simp only [map_pow, map_neg, map_one]
-    rw [hC]
-    exact Polynomial.degree_C_le
-  refine (Polynomial.degree_add_le _ _).trans (max_le ?_ ?_)
-  · exact Polynomial.degree_one_le.trans (WithBot.coe_le_coe.2 (Nat.zero_le 1))
-  · calc ((Polynomial.C a + Polynomial.X * Polynomial.C b) * (-1 : R[X]) ^ k).degree
-        ≤ (Polynomial.C a + Polynomial.X * Polynomial.C b).degree + ((-1 : R[X]) ^ k).degree :=
-          Polynomial.degree_mul_le _ _
-      _ ≤ (1 : WithBot ℕ) + (0 : WithBot ℕ) :=
-          add_le_add (degree_C_add_X_mul_C_le_one a b) hsign
-      _ = (1 : WithBot ℕ) := rfl
+  compute_degree!
 
 /-- Helper: a product of `m` polynomials each of degree `≤ 1` has degree `≤ m`. -/
 private theorem degree_fin_prod_le {R : Type*} [CommRing R] {m : ℕ} (f : Fin m → R[X])

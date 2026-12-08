@@ -76,44 +76,44 @@ def compEquiv (hk : 0 < k) (hl : 0 < l) :
     letI : Fact (2 ≤ (n ^ k) ^ l) := ⟨two_le_pow (n := n ^ k) hl⟩
     letI := (J.comp I).inputStructure (n := n)
     letI : Fact (2 ≤ n ^ (l * k)) := ⟨two_le_pow (n := n) (Nat.mul_pos hl hk)⟩
-    Fin ((n ^ k) ^ l) ≃[language L''] Fin (n ^ (l * k)) := by
+    Fin ((n ^ k) ^ l) ≃[language L''] Fin (n ^ (l * k)) :=
   letI := I.inputStructure (n := n)
   letI : Fact (2 ≤ n ^ k) := ⟨two_le_pow (n := n) hk⟩
   letI := J.inputStructure (n := n ^ k)
   letI : Fact (2 ≤ (n ^ k) ^ l) := ⟨two_le_pow (n := n ^ k) hl⟩
   letI := (J.comp I).inputStructure (n := n)
   letI : Fact (2 ≤ n ^ (l * k)) := ⟨two_le_pow (n := n) (Nat.mul_pos hl hk)⟩
-  have hcard : (n ^ k) ^ l = n ^ (l * k) := by rw [← pow_mul, Nat.mul_comm k l]
+  let hcard : (n ^ k) ^ l = n ^ (l * k) := by rw [← pow_mul, Nat.mul_comm k l]
   let e := finCongr hcard
-  refine { e with map_fun' := ?_, map_rel' := ?_ }
-  · intro r f x
-    cases f with
-    | inl f => exact isEmptyElim f
-    | inr f =>
-      cases f <;> apply Fin.ext
-      · rfl
-      · rfl
-      · exact congrArg (· - 1) hcard
-  · intro r R x
-    cases R with
-    | inl R =>
-      let v : Fin r → Fin l → Fin k → Fin n :=
-        fun a j => lexEquiv.symm (lexEquiv.symm (x a) j)
-      have hx (a : Fin r) : lexEquiv.symm (e (x a)) = flattenTuple (v a) := by
-        apply lexEquiv.injective
-        apply Fin.ext
-        rw [Equiv.apply_symm_apply]
-        change (x a).val = lexRank (flattenTuple (v a))
-        rw [lexRank_flattenTuple]
-        simp only [v, Equiv.apply_symm_apply, lexRank]
-      change ((J.comp I).rel R).Realize (fun p => lexEquiv.symm (e (x p.1)) p.2) ↔ _
-      simp only [hx]
-      rw [J.realize_comp_rel I hk R v]
-      change (J.rel R).Realize (fun p => lexEquiv (lexEquiv.symm (lexEquiv.symm (x p.1) p.2))) ↔
-        (J.rel R).Realize (fun p => lexEquiv.symm (x p.1) p.2)
-      simp only [Equiv.apply_symm_apply]
-    | inr R =>
-      cases R <;> rfl
+  { e with
+    map_fun' := fun {r} f x => by
+      cases f with
+      | inl f => exact isEmptyElim f
+      | inr f =>
+        cases f <;> apply Fin.ext
+        · rfl
+        · rfl
+        · exact congrArg (· - 1) hcard
+    map_rel' := fun {r} R x => by
+      cases R with
+      | inl R =>
+        let v : Fin r → Fin l → Fin k → Fin n :=
+          fun a j => lexEquiv.symm (lexEquiv.symm (x a) j)
+        have hx (a : Fin r) : lexEquiv.symm (e (x a)) = flattenTuple (v a) := by
+          apply lexEquiv.injective
+          apply Fin.ext
+          rw [Equiv.apply_symm_apply]
+          change (x a).val = lexRank (flattenTuple (v a))
+          rw [lexRank_flattenTuple]
+          simp only [v, Equiv.apply_symm_apply, lexRank]
+        change ((J.comp I).rel R).Realize (fun p => lexEquiv.symm (e (x p.1)) p.2) ↔ _
+        simp only [hx]
+        rw [J.realize_comp_rel I hk R v]
+        change (J.rel R).Realize (fun p => lexEquiv (lexEquiv.symm (lexEquiv.symm (x p.1) p.2))) ↔
+          (J.rel R).Realize (fun p => lexEquiv.symm (x p.1) p.2)
+        simp only [Equiv.apply_symm_apply]
+      | inr R =>
+        cases R <;> rfl }
 
 /-- The composition isomorphism changes only the type-level expression for the same size. -/
 @[simp] theorem compEquiv_apply_val (hk : 0 < k) (hl : 0 < l) (x : Fin ((n ^ k) ^ l)) :

@@ -535,14 +535,14 @@ private theorem rpWeight_eq_pow_free {n : ℕ} (p : ℝ) (ρ : PartialAssignment
     rpWeight p ρ = p ^ #ρ.free * ((1 - p) / 2) ^ (n - #ρ.free) := by
   unfold rpWeight
   rw [← Finset.prod_mul_prod_compl ρ.free]
-  have h1 : ∏ i ∈ ρ.free, coordWeight p (ρ i) = p ^ #ρ.free := by
-    calc ∏ i ∈ ρ.free, coordWeight p (ρ i)
+  have h1 : ∏ i ∈ ρ.free, rpCoordWeight p (ρ i) = p ^ #ρ.free := by
+    calc ∏ i ∈ ρ.free, rpCoordWeight p (ρ i)
         = ∏ _ ∈ ρ.free, p := Finset.prod_congr rfl fun i hi => by
             rw [PartialAssignment.mem_free.1 hi]
             rfl
       _ = p ^ #ρ.free := Finset.prod_const _
-  have h2 : ∏ i ∈ ρ.freeᶜ, coordWeight p (ρ i) = ((1 - p) / 2) ^ (n - #ρ.free) := by
-    calc ∏ i ∈ ρ.freeᶜ, coordWeight p (ρ i)
+  have h2 : ∏ i ∈ ρ.freeᶜ, rpCoordWeight p (ρ i) = ((1 - p) / 2) ^ (n - #ρ.free) := by
+    calc ∏ i ∈ ρ.freeᶜ, rpCoordWeight p (ρ i)
         = ∏ _ ∈ ρ.freeᶜ, ((1 - p) / 2) := Finset.prod_congr rfl fun i hi => by
             have hne : ρ i ≠ none := by simpa [PartialAssignment.mem_free] using hi
             cases hρi : ρ i with

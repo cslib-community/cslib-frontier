@@ -15,6 +15,7 @@ public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ArcsinSeries
 import CslibFrontier.Foundations.BooleanAnalysis.Majority
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.Tannery
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Real.Pi.Wallis
@@ -197,9 +198,7 @@ theorem tendsto_levelWeight_signVal_majority (j : ℕ) :
     rw [hlim]
     refine (ih.mul hq).congr' ?_
     filter_upwards [eventually_ge_atTop (j + 1)] with m hm
-    have hpos : (0 : ℝ) < 2 * m - 2 * j - 1 := by
-      have : (j : ℝ) + 1 ≤ m := by exact_mod_cast hm
-      linarith
+    have hpos : (0 : ℝ) < 2 * m - 2 * j - 1 := by cast_linarith
     have hden : (0 : ℝ) < (2 * j + 2) * (2 * j + 3) * (2 * m - 2 * j - 1) := by positivity
     have h' : levelWeight (2 * (j + 1) + 1) (fun x => signVal (majority (2 * m + 1) x)) =
         levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x)) *
@@ -291,11 +290,10 @@ theorem levelWeight_signVal_majority_le {m j : ℕ} (h : 2 * (2 * j + 1) < 2 * m
   have hcm2 := sq_centralBinom_div_four_pow_le hm
   set n : ℝ := 2 * ((j : ℝ) + r) + 1 with hn
   set k : ℝ := 2 * (j : ℝ) + 1 with hk
-  have hk1 : 1 ≤ k := by rw [hk]; linarith [(j.cast_nonneg : (0 : ℝ) ≤ j)]
+  have hk1 : 1 ≤ k := by rw [hk]; cast_linarith
   have hnk : 2 * k ≤ n := by
-    have : (2 * j + 1 : ℝ) < 2 * r := by exact_mod_cast (by omega : 2 * j + 1 < 2 * r)
     rw [hn, hk]
-    linarith
+    cast_linarith [show 2 * j + 1 < 2 * r by omega]
   -- the factor `A = (π/2) n c_r c_m` is at most `1 + 2k/n`
   have hA : π / 2 * n * cr * cm ≤ 1 + 2 * k / n := by
     have hnpos : 0 < n := by linarith
@@ -339,10 +337,8 @@ theorem levelWeight_signVal_majority_mem_Icc {m j : ℕ} (h : 2 * (2 * j + 1) ^ 
   refine ⟨hlow.trans (le_levelWeight_signVal_majority (by omega)), ?_⟩
   have h515 := levelWeight_signVal_majority_le (m := m) (j := j) (by omega)
   have hk : (0 : ℝ) < 2 * j + 1 := by positivity
-  have hn : (2 * ((2 * j + 1 : ℕ) : ℝ) ^ 2) ≤ 2 * m + 1 := by exact_mod_cast h
-  push_cast at hn
   have hratio : 2 * (2 * j + 1 : ℝ) / (2 * m + 1) ≤ 1 / (2 * j + 1) := by
-    rw [div_le_div_iff₀ (by positivity) hk]; nlinarith
+    rw [div_le_div_iff₀ (by positivity) hk]; cast_nlinarith
   have hL0 : 0 ≤ 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) := by
     have := pi_pos; positivity
   calc levelWeight (2 * j + 1) (fun x => signVal (majority (2 * m + 1) x))
@@ -416,10 +412,8 @@ theorem le_sum_Ioc_levelWeight_signVal_majority {m J : ℕ} (h : 2 * (2 * J + 1)
   set n : ℝ := 2 * m + 1 with hn
   set L : ℕ → ℝ := fun j => 2 / π * ((Nat.centralBinom j : ℝ) / 4 ^ j / (2 * j + 1)) with hL
   have hA0 : 0 ≤ A := by positivity
-  have hk1 : 1 ≤ k := by rw [hk]; linarith [(J.cast_nonneg : (0 : ℝ) ≤ J)]
-  have hkn : 2 * k ^ 2 ≤ n := by
-    have : ((2 * (2 * J + 1) ^ 2 : ℕ) : ℝ) ≤ ((2 * m + 1 : ℕ) : ℝ) := by exact_mod_cast h
-    push_cast at this; rw [hk, hn]; linarith
+  have hk1 : 1 ≤ k := by rw [hk]; cast_linarith
+  have hkn : 2 * k ^ 2 ≤ n := by rw [hk, hn]; cast_linarith
   have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
   rw [sum_Ioc_levelWeight_signVal_majority_eq (by omega)]
   -- each low weight is at most `L j + (2/n) (2/π) C(2j, j)/4^j`
@@ -510,7 +504,7 @@ theorem sum_fourierCoeff_sq_signVal_majority_le {ε : ℝ} (hε : 0 < ε) {d : �
         sum_Ioc_levelWeight_signVal_majority_le m J
     _ ≤ ε := by
       set k : ℝ := 2 * J + 1 with hk
-      have hk1 : 1 ≤ k := by rw [hk]; linarith [(J.cast_nonneg : (0 : ℝ) ≤ J)]
+      have hk1 : 1 ≤ k := by rw [hk]; cast_linarith
       have hkK : 8 / (π ^ 3 * ε ^ 2) + 3 ≤ k := by rw [hk]; linarith
       have hsk : 0 < √k := Real.sqrt_pos.2 (by linarith)
       have hsk2 : √k ^ 2 = k := Real.sq_sqrt (by linarith)
@@ -740,7 +734,7 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
   have hst : 0 < √t := Real.sqrt_pos.2 htpos
   have hn1 : √n ≤ n := by
     rw [Real.sqrt_le_left (by positivity)]
-    nlinarith [(m.cast_nonneg : (0 : ℝ) ≤ m)]
+    cast_nlinarith
   have herr1 : 2 / n * (2 / π * ρ / √t) ≤ (4 / π) / √(t * n) := by
     rw [hsqrt]
     have : 2 / n * (2 / π * ρ / √t) = (4 / π) * ρ / (n * √t) := by field_simp; ring
@@ -761,10 +755,8 @@ theorem noiseStability_signVal_majority_le {ρ : ℝ} (h₀ : 0 ≤ ρ) (h₁ : 
       have hmt : (1 : ℝ) + (m + 1 : ℕ) * t ≤ (1 + t) ^ (m + 1) := hb
       have h2 : (1 - t) ^ (m + 1) * (1 + (m + 1 : ℕ) * t) ≤ 1 :=
         (mul_le_mul_of_nonneg_left hmt (pow_nonneg h1t _)).trans hprod
-      push_cast at h2
-      have h3 : 0 ≤ (1 - t) ^ (m + 1) := pow_nonneg h1t _
       rw [hn]
-      nlinarith
+      cast_nlinarith [pow_nonneg h1t (m + 1)]
     have : ρ ^ (m + 1) ≤ √(2 / (t * n)) := Real.le_sqrt_of_sq_le hsq
     rwa [Real.sqrt_div' 2 (by positivity : (0 : ℝ) ≤ t * n)] at this
   have hconst : 4 / π + √2 ≤ 3 := by
@@ -858,8 +850,7 @@ theorem eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq {ε : ℝ} (h
   have hW := card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq f hf
   have hsq := sq_expect_abs_sum_signVal_two_mul_add_one m
   have hbound := hM m (by omega)
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast (by omega : 1 ≤ m)
-  have hm0 : (0 : ℝ) < 2 * m := by linarith
+  have hm0 : (0 : ℝ) < 2 * m := by cast_linarith
   -- `n W^1[f] ≤ T_n² ≤ T_{2m+1}² = (2m + 1) W^1[Maj_{2m+1}]`, and `2m ≤ n`
   have hchain : (2 * m : ℝ) * levelWeight 1 (fun x => signVal (f x)) ≤
       (2 * m + 1) * levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) := by
@@ -874,7 +865,7 @@ theorem eventually_levelWeight_one_le_of_fourierCoeff_singleton_eq {ε : ℝ} (h
   calc (2 * m : ℝ) * levelWeight 1 (fun x => signVal (f x))
       ≤ (2 * m + 1) * levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) := hchain
     _ = 2 * m * (levelWeight 1 (fun x => signVal (majority (2 * m + 1) x)) *
-          ((2 * m + 1) / (2 * m))) := by field_simp
+          ((2 * m + 1) / (2 * m))) := by field_simp [show (m : ℝ) ≠ 0 by linarith]
     _ ≤ 2 * m * (2 / π + ε) := mul_le_mul_of_nonneg_left hbound hm0.le
 
 end Cslib.BitString

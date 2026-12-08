@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -351,11 +352,9 @@ theorem DEMOneTimeKeyINDCPAOn.negligible_parityWordAdvantage {msgLen keyLen : �
     {A : ℕ → List Bool → ProbComp Bool}
     (hA : IsPPTOn (encProd encUnary encBits) encBool (fun ⟨n, ct⟩ => A n ct)) :
     Negligible (parityWordAdvantage msgLen keyLen encryptSym A) := by
-  refine ((hsec _ (isPPT_parityWordToDEMAdversary hmsgLen hA)).const_mul (1 / 2 : ℝ≥0)).congr
-    fun n => ?_
-  apply NNReal.coe_injective
-  simpa [NNReal.coe_mul] using
-    (parityWordAdvantage_eq_half_mul_demKeyGameOn msgLen keyLen encryptSym A (hpos n)).symm
+  have _ := hsec _ (isPPT_parityWordToDEMAdversary hmsgLen hA)
+  negligible using fun n =>
+    (parityWordAdvantage_eq_half_mul_demKeyGameOn msgLen keyLen encryptSym A (hpos n)).le
 
 end ParityPredictionWord
 

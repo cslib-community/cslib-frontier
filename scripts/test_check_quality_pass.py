@@ -117,6 +117,10 @@ class RecognizedTemplateTests(unittest.TestCase):
             "**Quality pass**:",
             "`Quality pass:`",
             "`Quality pass`:",
+            "Quality pass",
+            "quality pass   ",
+            "**Quality pass**",
+            "`Quality pass`",
             "## Quality pass",
             "## Quality pass:",
             "### Quality pass:",
@@ -125,10 +129,70 @@ class RecognizedTemplateTests(unittest.TestCase):
             "## **Quality pass:**",
             "### **Quality pass**",
         )
-        items = "- Q1: checked — ok.\n" + TAIL_Q2_Q5
+        items = "- Q1: checked — reused `Foo`.\n" + TAIL_Q2_Q5
         for hdr in headers:
             rep = cqp.check_body(f"Intro.\n\n{hdr}\n\n{items}")
             self.assertFalse(rep.needs_notice, (hdr, rep))
+        # Colonless plain headers also work with no blank line before `- Q1`.
+        for hdr in ("Quality pass", "**Quality pass**", "`Quality pass`"):
+            rep = cqp.check_body(f"Intro.\n\n{hdr}\n{items}")
+            self.assertFalse(rep.needs_notice, (hdr, rep))
+
+    def test_colonless_plain_header_pr12440_and_boundaries(self):
+        # Exact PR #12440 description: column-0 `Quality pass` without a colon followed by Q1–Q5.
+        pr12440_body = (
+            "This PR proves that the PMAC0 digest reduction has the same decision law against the "
+            "guarded lazy tag oracle and a uniform table at the declared width.\n\n"
+            "Quality pass\n\n"
+            "- Q1 checked. The table equality reuses the fixed-width ideal-game law and "
+            "query-sensitive cache congruence.\n"
+            "- Q2 checked. The trace proof uses the existing bounded fold and tags only retained "
+            "block and position pairs.\n"
+            "- Q3 checked. The two-block fixture rejects crossed pairs, and the repeat-query "
+            "fixture exercises the equality through an ordinary import.\n"
+            "- Q4 changed. The PR now contains the ideal-game layer. The real game and residue "
+            "challenger move to the quantitative comparison.\n"
+            "- Q5 checked. The exported trace theorem supplies the validity and width used by "
+            "the ideal-game law, and the real-game comparison can reuse that same theorem.\n\n"
+            "Strict focused Lean passed.\n"
+        )
+        rep = cqp.check_body(pr12440_body)
+        self.assertFalse(rep.needs_notice, rep)
+        self.assertFalse(rep.format_advisory)
+        self.assertFalse(rep.missing_block)
+
+        # Item-level checks still run under colonless plain headers (missing & placeholder items).
+        missing_q5 = (
+            "Quality pass\n\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q4: checked — 20 lines.\n"
+        )
+        rep_miss = cqp.check_body(missing_q5)
+        self.assertFalse(rep_miss.format_advisory)
+        self.assertEqual(rep_miss.missing_items, ("Q5",))
+
+        placeholder_q1 = "**Quality pass**\n- Q1: TODO\n" + TAIL_Q2_Q5
+        rep_ph = cqp.check_body(placeholder_q1)
+        self.assertFalse(rep_ph.format_advisory)
+        self.assertEqual(rep_ph.placeholder_items, ("Q1",))
+
+        # HTML comment between colonless header and `- Q1` is stripped before lookahead.
+        comment_gap = "Quality pass\n<!-- note -->\n- Q1: checked — reused `Foo`.\n" + TAIL_Q2_Q5
+        self.assertFalse(cqp.check_body(comment_gap).needs_notice)
+
+        # Trailing colonless `Quality pass` followed by prose does NOT hijack an earlier header.
+        trailing_prose = (
+            CLEAN_BODY
+            + "\nQuality pass\nThis trailing prose mentions quality pass without Q items.\n"
+        )
+        self.assertFalse(cqp.check_body(trailing_prose).needs_notice)
+
+        # A newer colonless header followed by Q1–Q5 supersedes an earlier placeholder block.
+        superseded = (
+            "Quality pass:\n- Q1: TODO\n\n"
+            "Quality pass\n\n- Q1: checked — fixed.\n" + TAIL_Q2_Q5
+        )
+        self.assertFalse(cqp.check_body(superseded).needs_notice)
 
     def test_bullet_markers_labels_and_crlf(self):
         body = (
@@ -165,7 +229,7 @@ class RecognizedTemplateTests(unittest.TestCase):
         # Duplicate Qk inside one block: last wins.
         dup = "Quality pass:\n- Q1: …\n- Q1: checked — fixed.\n" + TAIL_Q2_Q5
         self.assertFalse(cqp.check_body(dup).needs_notice)
-        dup_todo = "Quality pass:\n- Q1: checked — ok.\n- Q1: TODO\n" + TAIL_Q2_Q5
+        dup_todo = "Quality pass:\n- Q1: checked — reused `Foo`.\n- Q1: TODO\n" + TAIL_Q2_Q5
         self.assertEqual(cqp.check_body(dup_todo).placeholder_items, ("Q1",))
 
         # Multiple standalone headers: last (newest) wins.
@@ -175,11 +239,33 @@ class RecognizedTemplateTests(unittest.TestCase):
         # Thematic break stops block before later Q4.
         hr_stop = (
             "Quality pass:\n"
-            "- Q1: checked — ok.\n- Q2: checked — ok.\n"
-            "- Q3: checked — ok.\n- Q5: checked — ok.\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q5: n/a — internal helper.\n"
             "- - -\n- Q4: checked — outside block.\n"
         )
         self.assertEqual(cqp.check_body(hr_stop).missing_items, ("Q4",))
+
+    def test_task_list_checkboxes_recognized_on_q_items(self):
+        body = (
+            "Quality pass:\n"
+            "- [x] Q1 Reuse: changed — reused `Foo.bar`.\n"
+            "- [X] **Q2** Tactics: checked — used `omega`.\n"
+            "- [ ] `Q3` Hypotheses: checked — verified `n = 0`.\n"
+            "* [x] Q4 Proofs: declined — not run.\n"
+            "- [x] q5 Public surface: n/a — internal helper.\n"
+        )
+        self.assertFalse(cqp.check_body(body).needs_notice)
+
+        # Colonless plain header also works with task-list Q items.
+        colonless = "Quality pass\n\n- [x] Q1: checked — reused `Foo`.\n" + TAIL_Q2_Q5
+        self.assertFalse(cqp.check_body(colonless).needs_notice)
+
+        # Placeholders and missing items are still enforced under checkbox bullets.
+        ph = "Quality pass:\n- [x] Q1: TODO\n" + TAIL_Q2_Q5
+        self.assertEqual(cqp.check_body(ph).placeholder_items, ("Q1",))
+        # Negative control: non-checkbox bracket markers remain format advisories.
+        bad = "Quality pass:\n- [y] Q1: checked — reused `Foo`.\n"
+        self.assertTrue(cqp.check_body(bad).format_advisory)
 
     def test_fences_and_html_comments(self):
         fenced_only = (
@@ -267,6 +353,22 @@ class PlaceholderAndStatusTests(unittest.TestCase):
             "- Q1 Reuse: done",
             "- Q1 Reuse: pass — TODO",
             "- Q1 Reuse: ok",
+            "- Q1 Reuse: checked: n/a",
+            "- Q1 Reuse: checked: ok",
+            "- Q1 Reuse: checked — ok.",
+            "- Q1 Reuse: checked: done",
+            "- Q1 Reuse: checked: pass",
+            "- Q1 Reuse: checked — clean.",
+            "- Q1 Reuse: checked — skipped",
+            "- Q1 Reuse: checked — TBD later",
+            "- Q1 Reuse: checked — TODO check imports",
+            "- Q1 Reuse: checked — TODO: fill in",
+            "- Q1 Reuse: checked — **TODO**: fill in",
+            "- Q1 Reuse: checked — (TBD later)",
+            "- Q1 Reuse: `TODO`",
+            "- Q1 Reuse: checked — FIXME verify callers",
+            "- Q1 Reuse: checked — TBA after CI",
+            "- Q1 Reuse: checked — XXX follow up",
         ):
             rep = cqp.check_body(f"Quality pass:\n{bad_q1}\n{TAIL_Q2_Q5}")
             self.assertEqual(rep.placeholder_items, ("Q1",), bad_q1)
@@ -277,7 +379,19 @@ class PlaceholderAndStatusTests(unittest.TestCase):
             "- Q1 Reuse: declined — not run",
             "- Q1 Reuse: n/a — internal helper",
             "- Q1 Reuse: N/A — non-applicable",
-            "- Q1 Reuse: checked — ok.",
+            "- Q1 Reuse: checked — no duplicates.",
+            "- Q1 Reuse: checked — 0 unused.",
+            "- Q1 Reuse: checked — removed stale TODO comments.",
+            "- Q1 Reuse: checked — no FIXME left.",
+            "- Q1 Reuse: checked — TODO-free (removed all TODOs in Foo.lean).",
+            "- Q1 Reuse: checked — `TODO` comments removed from `Bar.lean`.",
+            "- Q1 Reuse: checked — TODO/FIXME markers removed from Foo.lean.",
+            "- Q1 Reuse: checked — `tbd` field removed.",
+            "- Q1 Reuse: checked — XXX-encoded lemma renamed.",
+            "- Q1 Reuse: checked — `todo_helper` reused.",
+            "- Q1 Reuse: checked — `checked_todo` handles it.",
+            "- Q1 Reuse: checked: n/a — internal refactor.",
+            "- Q1 Reuse: checked: pass — verified `n = 0`.",
             "- Q1 Reuse: checked! Reused `Foo`.",
             "- Q1 Reuse: changed/checked — reused `Foo`.",
             "- Q1 Reuse: changed, checked — reused `Foo`.",
@@ -310,8 +424,8 @@ class PlaceholderAndStatusTests(unittest.TestCase):
 
     def test_partial_empty_and_absent_blocks(self):
         partial = (
-            "Quality pass:\n- Q1: checked — ok.\n- Q2: checked — ok.\n"
-            "- Q3: checked — ok.\n- Q5: checked — ok.\n\n"
+            "Quality pass:\n- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q5: n/a — internal helper.\n\n"
             "## Validation\n- Q4 is in another section.\n"
         )
         self.assertEqual(cqp.check_body(partial).missing_items, ("Q4",))
@@ -337,7 +451,16 @@ class FormatAdvisoryTests(unittest.TestCase):
         layouts = (
             "Quality pass: Q1–Q5\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
             "## Quality pass: Q1–Q5\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
-            "Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
+            "Quality pass\n\nThis PR checked reuse and proof lengths.\n",
+            "**Quality pass**\n\nThis PR checked reuse and proof lengths.\n",
+            "Quality pass\n\n- Checked reuse and tactics.\n",
+            "Quality pass\n\n- Q1–Q5: checked — all good.\n",
+            "Quality pass\n\nQ1 Reuse: checked — ok.\nQ2 Tactics: checked — ok.\n",
+            "Quality pass\n\n| Item | Note |\n| Q1 | checked — ok |\n",
+            "Quality pass\n\n### Q1 Reuse\nchecked — ok.\n",
+            "Quality pass\n",
+            "  Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
+            "Summary of Quality pass\n\n- Q1: checked — ok.\n" + TAIL_Q2_Q5,
             "  Quality pass:\n  - Q1: checked — ok.\n",
             "- **Quality pass:**\n  - **Q1 (Reuse):** checked — ok.\n",
             "Quality pass: Q1–Q5 checked — Q1: ok; Q2: ok; Q3: ok; Q4: ok; Q5: ok.",
@@ -349,7 +472,6 @@ class FormatAdvisoryTests(unittest.TestCase):
             "## Quality pass\n\n### q1 reuse\nchecked — ok.\n",
             "Quality pass:\n1. Q1 Reuse: checked — ok.\n",
             "Quality pass:\nQ1 Reuse: checked — ok.\nQ2 Tactics: checked — ok.\n",
-            "Quality pass:\n- [x] Q1 Reuse: checked — ok.\n",
             "Quality pass:\n- Q1–Q5: checked — all good.\n",
         )
         for body in layouts:
@@ -389,10 +511,13 @@ class LinearTimeTests(unittest.TestCase):
             "parens_in_q1": "Quality pass:\n- Q1 " + "(" * 60_000,
             "balanced_parens": "Quality pass:\n- Q1 " + "(a)" * 20_000,
             "checked_slash": "Quality pass:\n- Q1: " + "checked/" * 7_500,
-            "dup_q1_lines": "Quality pass:\n" + "- Q1: checked — ok.\n" * 3_000,
-            "hr_stars": "Quality pass:\n- Q1: checked — ok.\n" + "*" * 60_000 + "!",
+            "checked_colon": "Quality pass:\n- Q1: " + "checked: " * 7_500,
+            "dup_q1_lines": "Quality pass:\n" + "- Q1: checked — reused `Foo`.\n" * 3_000,
+            "hr_stars": "Quality pass:\n- Q1: checked — reused `Foo`.\n" + "*" * 60_000 + "!",
             "q1_reuse_label": "Quality pass:\n- Q1: " + "Reuse " * 10_000 + "!",
             "degenerate_comments": "<!-->" * 12_000,
+            "colonless_blanks": "Quality pass\n" + "\n" * 30_000 + "prose\n",
+            "colonless_repeated": "Quality pass\n" * 5_000,
         }
         for name, text in payloads.items():
             t0 = time.perf_counter()
@@ -465,7 +590,7 @@ class CliTests(unittest.TestCase):
             base = _write_and_commit(repo, {"README.md": "hi\n"}, init=True)
             _write_and_commit(repo, {"CslibFrontier/New.lean": "def x := 1\n"})
             partial = (
-                "Quality pass:\n- Q1: checked — ok.\n- Q2: checked — ok.\n"
+                "Quality pass:\n- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
                 "- Q3: …\n- Q5: prose without tag.\n"
             )
             code, out, summ = self._run_event(

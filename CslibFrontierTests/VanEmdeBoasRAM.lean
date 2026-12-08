@@ -206,6 +206,13 @@ theorem fixture_predecessor_call (query : ℕ) (hq : Fits 8 query) :
     (bounded_set (bounded_set (caller_bounded query hq) stackBase (by decide)) tag (by decide))
     fixture_valid fixture_represented (by decide) (by decide) rfl rfl rfl rfl
 
+-- At the eight-bit boundary, deletion can push one parent address. The stack pointer reaches
+-- 255, then returns to 254. The last address still holds the caller's original word.
+example :
+    ((program.eval 8 3 (((caller 1).set stackBase 254).set tag 3)).map
+      (fun (z, _) => (z.regs sp, z.mem 254, z.mem 255, z.mem 18))) = some (254, 8, 173, 0) := by
+  decide
+
 /-- Non-vacuous instantiation of `erase_call` on the fixture tree with hostile outside memory. -/
 theorem fixture_erase_call (key : ℕ) (hk : Fits 8 key) :
     ∃ (z : Data 32) (n : ℕ), n + 1 ≤ 176 ∧

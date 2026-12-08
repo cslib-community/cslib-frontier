@@ -91,8 +91,7 @@ theorem IsCostBounded.run_interpret_sampleListWhen_congr {Q S V W α : Type} {sp
     cases hq : selected q with
     | false =>
       simp only [run_interpret_bind, run_interpret_query, withSampleListWhen, hq, ↓reduceIte,
-        Bool.false_eq_true, Probability.PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map,
-        Function.comp_def, off q hq]
+        Bool.false_eq_true, pmf_norm, off q hq]
       exact congrArg (fun k => (g w₀ q s).bind k)
         (funext fun v => ih v.1 vs ws (by simpa [hq] using len) on v.2)
     | true =>
@@ -100,8 +99,7 @@ theorem IsCostBounded.run_interpret_sampleListWhen_congr {Q S V W α : Type} {sp
       | nil => simp [hq] at len
       | cons equal tail =>
         simp only [run_interpret_bind, run_interpret_query, withSampleListWhen, hq, ↓reduceIte,
-          withSampleList, List.headD_cons, List.tail_cons, Probability.PMF.monad_bind_eq_bind,
-          PMF.monad_map_eq_map, PMF.map_bind, PMF.bind_map, Function.comp_def, equal q hq]
+          withSampleList, List.headD_cons, List.tail_cons, pmf_norm, equal q hq]
         exact congrArg (fun k => (g _ q s).bind k)
           (funext fun v => ih v.1 _ _ (by simpa [hq] using len) tail v.2)
 
@@ -125,18 +123,14 @@ theorem IsCostBounded.run_interpret_presample_when {Query State Value α : Type}
     cases hq : selected q with
     | false =>
       simp only [run_interpret_bind, run_interpret_query, withSampleListWhen, hq, Bool.toNat_false,
-        Nat.add_zero, Bool.false_eq_true, ↓reduceIte, Probability.PMF.monad_bind_eq_bind,
-        PMF.map_bind, PMF.bind_map, Function.comp_def]
+        Nat.add_zero, Bool.false_eq_true, ↓reduceIte, pmf_norm]
       pmf_swap with result
       rw [← ih result.1 result.2, PMF.bind_map]; rfl
     | true =>
       simp only [run_interpret_bind, run_interpret_query, withSampleListWhen, hq, Bool.toNat_true,
-        ↓reduceIte, Probability.PMF.iid, withSampleList, Probability.PMF.monad_bind_eq_bind,
-        PMF.monad_map_eq_map, PMF.map_bind, PMF.bind_bind, PMF.bind_map, PMF.map_comp,
-        Function.comp_def, List.ofFn_succ, Fin.cons_zero, Fin.cons_succ, List.headD_cons,
-        List.tail_cons]
-      refine congrArg (source.bind ·) (funext fun value => ?_)
-      pmf_swap with result
+        ↓reduceIte, Probability.PMF.iid, withSampleList, pmf_norm, List.ofFn_succ, Fin.cons_zero,
+        Fin.cons_succ, List.headD_cons, List.tail_cons]
+      pmf_swap with value result
       rw [← ih result.1 result.2, PMF.bind_map]; rfl
 
 end OracleComp

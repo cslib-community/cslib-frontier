@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.RandomLoop
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.RealizeRand
 
 /-!
 # Bit-Level Bitstream View and Uniform Bitstream Sampler on the Word RAM
@@ -273,30 +274,12 @@ private theorem realizesRand_sampleBitStepGen :
       (WordEncoding.encode (α := SampleBitEnv × ℕ))
       (WordEncoding.encode (α := ℕ))
       SampleBitStepPre (fun _ _ => 6) (fun _ _ => 1) := by
-  have hcoin : RealizesRand .exact
-      (fun (d : SampleBitEnv × ℕ) =>
-        Fin.val <$> ProbOracleComp.sample (ProbComp.unifFin d.1.oneConst))
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      (fun _ _ _ => True) (fun _ _ => 1) (fun _ _ => 1) :=
-    (RealizesRand.coin (WordEncoding.encode (α := SampleBitEnv × ℕ)) ⟨2, by decide⟩).congr
-      fun ⟨_, _⟩ => rfl
-  have hseq : RealizesRand .exact sampleBitStepGenProg
-      (WordEncoding.encode (α := SampleBitEnv × ℕ))
-      (WordEncoding.encode (α := ℕ)) _ _ _ :=
-    (RealizesRand.bind hcoin realizes_writeSampledBitDet.toRand (fun _ _ => 4) (fun _ _ => 0)).congr
-      (p' := sampleBitStepGenProg) fun ⟨_, _⟩ => rfl
-  refine hseq.consequence ?_
-  intro w ⟨env, curBit⟩ s _ _ ⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩
-  refine ⟨⟨trivial, fun coinBit s' hsup => ?_⟩, le_rfl, by omega⟩
-  rw [RandomizedSpec.run_map, RandomizedSpec.withCoins_run_sample, ProbComp.eval_unifFin,
-    PMF.map_comp] at hsup
-  obtain ⟨c, _, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hsup
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-  refine ⟨⟨totalBits, hw_eq, hcb_lt, hfit_next, hfr_st⟩, ?_, le_rfl⟩
-  simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
-    memoryCost_pure, Nat.add_zero]
-  exact le_rfl
+  realize [realizes_writeSampledBitDet]
+  · exact fun _ _ => h
+  · refine Finset.sup_le fun i _ => ?_
+    simp only [writeSampledBitDetProg, memoryCost_bind', memoryCost_writeBitsAtGenProg,
+      memoryCost_pure]
+    omega
 
 /-- Runtime-bounded loop sampling `fuel` independent bits into `[curBit, curBit + fuel)`. -/
 def sampleBitsLoop (env : SampleBitEnv) :
@@ -441,8 +424,9 @@ private theorem sampleBitsLoop_valid_and_wf {w totalBits : ℕ} {env : SampleBit
     have hstep_wf (c : Fin (env.oneConst + 1)) :
         Memory.WellFormed w
           { mem := writeBitsAt env.streamBase bitOff₀ 1 env.w s₀.mem c.val,
-            frontier := s₀.frontier } :=
-      ⟨hwf₀.frontier_fits, hw_eq.symm ▸ writeBitsAt_lt_two_pow hw_pos hwf₀.mem_fits c.val⟩
+            frontier := s₀.frontier } := by
+      rw [hw_eq]
+      exact hwf₀.writeBitsAt hw_pos c.val
     refine ⟨?_, ?_⟩
     · dsimp only [sampleBitsLoop]
       refine StateTransitionSpec.DemonicValid.bind hdv_step fun b₁ s₁ _ hrun₁ => ?_

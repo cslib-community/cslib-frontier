@@ -15,8 +15,8 @@ import CslibFrontier.Probability.Guessing.Leakage
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 
 /-!
 # Second-preimage experiments and finite bounds
@@ -145,12 +145,9 @@ theorem card_not_hasSecondPreimage_div_le {M T : Type*} [Fintype M] [Fintype T]
     {s : ℝ} (hs : 0 < s) (hM : s * Fintype.card T ≤ Fintype.card M) :
     ((Finset.univ.filter fun m : M => ¬ HasSecondPreimage H m).card : ℝ) / Fintype.card M ≤
       1 / s := by
-  have hcard : ((Finset.univ.filter fun m : M => ¬ HasSecondPreimage H m).card : ℝ) ≤
-      Fintype.card T := by
-    exact_mod_cast card_not_hasSecondPreimage_le H
   refine div_le_of_le_mul₀ (Nat.cast_nonneg _) (by positivity) ?_
   rw [one_div, inv_mul_eq_div, le_div_iff₀ hs]
-  nlinarith
+  cast_nlinarith [card_not_hasSecondPreimage_le H]
 
 /-- Distributional split behind (8.22): for any input law `sample`, an inverter `A` either finds
 a second preimage when invoked as `x ↦ A (f x)` or hits the challenge `x` itself. -/

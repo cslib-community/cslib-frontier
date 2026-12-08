@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.SlotArray
 public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
@@ -420,10 +419,6 @@ private theorem realizes_writeRem :
     | exact masked_addr_lt h.1.rem_lt
     | fits [h.1.f_lt, rem_sh_add_le (slot &&& d.slotMask) h.1.remPack_le, h.1.fMask_lt_f, h.2]
 
-private theorem clientResult_readFull_le (s : Memory.State) (x : ClusterInput × ℕ) :
-    (Memory.spec 0).clientResult s (readFullProg x) ≤ 1 :=
-  Nat.and_le_right
-
 private theorem clientState_readFull (s : Memory.State) (x : ClusterInput × ℕ) :
     (Memory.spec 0).clientState s (readFullProg x) = s := rfl
 
@@ -494,7 +489,7 @@ private theorem realizes_backLen :
   rintro ⟨cnt, rem⟩ t hinv hg _
   have h2w := h.two_cap_lt
   have hd0 := h.q_lt
-  refine ⟨⟨⟨by dsimp only; omega, by fits⟩, h, ?_⟩, ?_, ?_⟩
+  refine ⟨⟨⟨by dsimp only; omega, by dsimp only; fits⟩, h, ?_⟩, ?_, ?_⟩
   · split_ifs
     exact ⟨by dsimp only at *; omega, by dsimp only at *; fits⟩
   all_goals (rw [clientResult_backLenStep]; dsimp only; split_ifs <;> omega)
@@ -662,7 +657,7 @@ private theorem realizes_occBefore :
   obtain ⟨hcs, ho, ha⟩ := h
   have h2w := hcs.two_cap_lt
   dsimp only at h2w ho ha
-  refine iterationSafe_of_stepInv _ _ w (d0, o, a)
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j (m : ℕ × ℕ) _ => m.1 + j = a ∧ m.2 ≤ m.1) ?_ ⟨by simp, by simp⟩
   rintro j ⟨m, occ⟩ t ⟨hmj, hocc⟩
   have hb := clientResult_readOcc_le t (d0, o + m)
@@ -973,7 +968,7 @@ private theorem realizes_scanLoop :
     Realizes .exact scanLoopProg WordEncoding.encode WordEncoding.encode
       (fun w env _ => env.Safe w) (fun _ _ => 0) := by
   realize [realizes_scanLoopStep]
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j (m : ScanState) _ => m.i + j = d.ℓ ∧ m.Bounds d) ?_
     ⟨Nat.zero_add _, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, Nat.zero_le 1⟩
   rintro j m t ⟨hij, hb⟩
@@ -1141,7 +1136,7 @@ private theorem realizes_shiftRight :
         ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧ x.2.2 ≤ x.2.1 ∧ x.2.1 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
   realize [realizes_shiftRightStep]
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j (pos : ℕ) _ => j ≤ pos ∧ pos ≤ d.2.1)
     ?_ ⟨h.2.2.1, le_rfl⟩
   rintro j pos t ⟨hj, hpos⟩
@@ -1293,7 +1288,7 @@ private theorem realizes_shiftLeft :
       (fun w x _ => ClusterSafe w x.1.1 ∧ x.1.2 < x.1.1.slotCap ∧ x.2.1 + x.2.2 ≤ x.1.1.slotCap)
       (fun _ _ => 0) := by
   realize [realizes_shiftLeftStep]
-  refine iterationSafe_of_stepInv _ _ w d
+  refine iterationSafe_of_stepInv _ _ w _
     (fun j (pos : ℕ) _ => pos + j ≤ d.1.1.slotCap)
     ?_ h.2.2
   rintro j pos t hpos

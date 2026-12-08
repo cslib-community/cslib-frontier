@@ -13,7 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -197,15 +197,6 @@ private theorem expect_seed_bad_top_le {c U n_max : ℕ} (hth : kickThreshold c 
           exact hG_bound
         linarith
 
-private theorem slabScale_pow12_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (slabScale n_max) ^ 12 ≤ n_max := by
-  have h12 := numFac_mul_scale_pow12_le hth
-  have hF : 1 ≤ SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-  have hpow : 1 * (slabScale n_max) ^ 12 ≤
-      SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 :=
-    Nat.mul_le_mul_right _ hF
-  exact (one_mul ((slabScale n_max) ^ 12)).symm.trans_le (hpow.trans h12)
-
 private theorem sMaxKick_succ_le_bound {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     ((sMaxKick c n_max + 1 : ℕ) : ℝ) ≤ 256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) := by
   have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
@@ -253,29 +244,6 @@ private theorem image_toW_card_le_eight_nMax {c U n_max : ℕ} (hth : kickThresh
   have hl2 : (slabScale n_max) ^ 2 ≤ (slabScale n_max) ^ 12 :=
     Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
   exact Finset.card_image_le.trans (by omega)
-
-private theorem evalSingleSeed_eq_evalSalted {c U n_max : ℕ} (j : Fin 32)
-    (θ : KickSeedPrefix c U n_max 32) {s : ℕ} (hs : s < 2 ^ SuccinctWhp.bCharWhp n_max)
-    {w : ℕ} (hw : w < 2 ^ SuccinctWhp.w0Whp U) (b : ℕ) :
-    evalSingleSeed c U n_max j θ s w b =
-      (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-        (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-        (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
-        (⟨s, hs⟩, ⟨w, hw⟩)).val &&& (2 ^ b - 1) := by
-  unfold evalSingleSeed
-  change (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
-      (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩,
-       ⟨w % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).val &&&
-      (2 ^ b - 1) = _
-  have hs_eq : (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max,
-      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨s, hs⟩ :=
-    Fin.ext (Nat.mod_eq_of_lt hs)
-  have hw_eq : (⟨w % 2 ^ SuccinctWhp.w0Whp U,
-      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) = ⟨w, hw⟩ :=
-    Fin.ext (Nat.mod_eq_of_lt hw)
-  rw [hs_eq, hw_eq]
 
 private theorem kickFullSaltHash_update_evalSalted {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (j : Fin 32) (θ₀ : KickSeedPrefix c U n_max 32) (sd : SingleKickSeed c U n_max)
@@ -496,8 +464,7 @@ private theorem expect_salt_factor_out {c U n_max : ℕ} (hth : kickThreshold c 
       exact_mod_cast hle
     have hsup := expect_sup_minValidSalt_succ_le hth j θ₀ (BOf θ₀) hB_cap
     have hmul : (#(BOf θ₀) : ℝ) ^ 3 * ((#(BOf θ₀) : ℝ) + 3) ≤ 3 * (#(BOf θ₀) : ℝ) ^ 4 := by
-      have hm2 : (2 : ℝ) ≤ #(BOf θ₀) := by exact_mod_cast hB2
-      nlinarith [pow_nonneg (by linarith : (0 : ℝ) ≤ #(BOf θ₀)) 3]
+      cast_nlinarith [pow_nonneg (Nat.cast_nonneg (α := ℝ) #(BOf θ₀)) 3]
     calc 𝔼 sd, (if Cond (Function.update θ₀ j sd) then
             (bktSubWork c U n_max j (Function.update θ₀ j sd) (BOf θ₀) : ℝ) else 0)
         ≤ 𝔼 sd, (#(BOf θ₀) : ℝ) ^ 3 *

@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -289,10 +290,8 @@ private noncomputable def seedErrX {α β T Seed : Type} [Fintype T] [Fintype Se
 
 private theorem swap_joint {α β T : Type} (S : CondState α β T) :
     S.swap.joint = S.joint.map fun ⟨τ, x, y⟩ => (τ, (y, x)) := by
-  simp only [swap, joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-  simp only [PMF.map, Function.comp_def]
-  exact PMF.bind_comm (S.PY τ) (S.PX τ) _
+  dsimp only [swap, joint]
+  pmf_swap
 
 /-- Initial unconditioned state on `Unit`. -/
 private noncomputable def init {α β : Type} (PX₀ : PMF α) (PY₀ : PMF β) :
@@ -396,14 +395,12 @@ private theorem condY_joint {α β T L : Type} [Fintype T] [Fintype L]
       (S.PX τ).bind fun x =>
         ((J.map Prod.fst).bind fun ℓ => (conditionalSnd J ℓ).map (ℓ, ·)).map
           fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y)) := by
-    rw [PMF.bind_comm]
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+    pmf_swap
   have hrhs :
       (S.PX τ).bind (fun x => J.map fun ⟨ℓ, y⟩ => ((τ, ℓ), (x, y))) =
       (S.PX τ).bind fun x => (S.PY τ).map fun y => ((τ, leak τ y), (x, y)) := by
-    refine congrArg ((S.PX τ).bind ·) (funext fun x => ?_)
-    simp only [J, PMF.map_comp, Function.comp_def]
+    dsimp only [J]
+    pmf_swap
   calc _ = (J.map Prod.fst).bind fun ℓ =>
           (S.PX τ).bind fun x => (conditionalSnd J ℓ).map fun y => ((τ, ℓ), (x, y)) := by
         simp only [PMF.bind_map, Function.comp_def, J]
@@ -697,16 +694,13 @@ private theorem extractX_dist_le {α β T Seed Obs : Type} {nX m : ℕ}
   let f : T × (β × BitString m) → Obs × BitString m := fun ⟨τ, y, z⟩ => (obsOut τ y, z)
   have hL : (S.joint.map fun ⟨τ, x, y⟩ => (obsOut τ y, ext (projX x) (seed τ y) + shift τ y)) =
       (S.μ.bind fun τ => (P τ).map (τ, ·)).map f := by
-    simp only [joint, P, f, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    refine congrArg (S.μ.bind ·) (funext fun τ => ?_)
-    simp only [PMF.map, Function.comp_def]
-    exact PMF.bind_comm (S.PX τ) (S.PY τ) _
+    dsimp only [joint, P, f]
+    pmf_swap
   have hR : ((S.joint.map fun ⟨τ, _, y⟩ => obsOut τ y).bind fun o =>
         (PMF.uniformOfFintype (BitString m)).map fun u => (o, u)) =
       (S.μ.bind fun τ => (Q τ).map (τ, ·)).map f := by
-    simp only [joint, Q, f, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_const]
-    rw [PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
+    dsimp only [joint, Q, f]
+    pmf_swap
   rw [hL, hR]
   refine (dist_map_le _ _ f).trans ?_
   rw [dist_bind_pair]
@@ -1316,9 +1310,8 @@ theorem isLinearWeakSeedCB_vander {t ℓ : ℕ} (hℓ : ℓ ≠ 0) (ht : t + 1 �
         B.bind fun b => J.map fun yy => (u, fun j => vanderCB t ℓ hℓ b (yy.2 j) (α' j))) =
       μ.bind Q := by
     conv_lhs => rw [← hrec]
-    rw [PMF.bind_comm]
-    simp only [Q, PMF.bind_bind]
-    exact congrArg (μ.bind ·) (funext fun _ => PMF.bind_comm _ _ _)
+    dsimp only [Q]
+    pmf_swap
   rw [hLHS, hRHS]
   let G : Set Leak := {rest | δ / Fintype.card Leak ≤ (μ rest).toReal}
   have hGc : Gᶜ = {rest | (μ rest).toReal < δ / Fintype.card Leak} := by ext; simp [G, not_le]

@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Native realization of existing Module-LWE key generation and decryption
@@ -69,13 +70,8 @@ private theorem keyGenCoefficients_polyTime :
       (encProd (encProd encUnary encNat)
         (encProd (encList (encList encNat)) (encProd (encList encIntBin) (encList encIntBin))))
       (encList encNat) := by
-  unfold keyGenCoefficients
-  have hcast := ComputableInPolyTime.intBin_natCast
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · fun_prop
-  · apply ComputableInPolyTime.intBin_emodNat'
-    · fun_prop
-    · fun_prop
+  have _ := ComputableInPolyTime.intBin_natCast
+  realize_ppt [keyGenCoefficients]
 
 private def keyGenWords (a : KeyGenInput) : List Bool :=
   encProd encBits (encList encNat) (a.2.1,
@@ -86,27 +82,10 @@ private def keyGenWords (a : KeyGenInput) : List Bool :=
 
 private theorem keyGenWords_polyTime :
     ComputableInPolyTime keyGenWords keyGenInputEncoding encBits := by
-  have hrows := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have hdecode := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hcoeff := keyGenCoefficients_polyTime
-  have hinput : ComputableInPolyTime
-      (fun a : KeyGenInput => (((a.1.1.1 * a.1.1.2), a.1.2),
-        ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.1,
-          (Decoder.list Decoder.intBin).decode a.2.2.1,
-          (Decoder.list Decoder.intBin).decode a.2.2.2)))
-      keyGenInputEncoding
-      (encProd (encProd encUnary encNat)
-        (encProd (encList (encList encNat))
-          (encProd (encList encIntBin) (encList encIntBin)))) := by
-    unfold keyGenInputEncoding
-    apply ComputableInPolyTime.prod
-    · fun_prop
-    · exact (hrows.comp (by fun_prop)).prod
-        ((hdecode.comp (by fun_prop)).prod (hdecode.comp (by fun_prop)))
-  have h := (show ComputableInPolyTime (fun a : KeyGenInput => a.2.1)
-      keyGenInputEncoding encBits by unfold keyGenInputEncoding; fun_prop).prod
-    (hcoeff.comp hinput)
-  exact h.of_enc_eq fun _ => rfl
+  have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
+  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
+  have _ := keyGenCoefficients_polyTime
+  realize_ppt [keyGenWords, keyGenInputEncoding]
 
 private theorem keyGenCoefficients_ofFn {d q : ℕ} (hq : 0 < q)
     (A : _root_.Matrix (Fin d) (Fin d) (ZMod q)) (s e : Fin d → ℤ) :
@@ -172,12 +151,7 @@ private theorem decryptSecretCoeffs_polyTime :
         decryptSecretCoeffs p.1.1.1 p.1.1.2 p.1.2 p.2)
       (encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encUnary)
       (encList encNat) := by
-  unfold decryptSecretCoeffs
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · fun_prop
-  · apply ComputableInPolyTime.intBin_emodNat'
-    · fun_prop
-    · fun_prop
+  realize_ppt [decryptSecretCoeffs]
 
 private def decryptProducts (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : List ℤ) :
     List (List ℕ) :=
@@ -191,29 +165,9 @@ private theorem decryptProducts_polyTime :
       (encProd (encProd (encProd encUnary encUnary) encNat)
         (encProd (encList (encList encNat)) (encList encIntBin)))
       (encList (encList encNat)) := by
-  unfold decryptProducts
-  have hmul := computableInPolyTime_negacyclicMulResidues
-  have hsec := decryptSecretCoeffs_polyTime
-  apply ComputableInPolyTime.mapWithInput (encA := encUnary)
-  · fun_prop
-  · let encP := encProd (encProd (encProd (encProd encUnary encUnary) encNat)
-      (encProd (encList (encList encNat)) (encList encIntBin))) encUnary
-    have hsec_in : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          (((p.1.1.1.2, p.1.1.2), p.1.2.2), p.2))
-        encP (encProd (encProd (encProd encUnary encNat) (encList encIntBin)) encUnary) := by
-      fun_prop
-    have hs : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          decryptSecretCoeffs p.1.1.1.2 p.1.1.2 p.1.2.2 p.2)
-        encP (encList encNat) := hsec.comp hsec_in
-    have hmul_in : ComputableInPolyTime
-        (fun p : (((ℕ × ℕ) × ℕ) × List (List ℕ) × List ℤ) × ℕ =>
-          ((p.1.1.1.2, p.1.1.2),
-            (p.1.2.1.getD (p.2 + 1) [], decryptSecretCoeffs p.1.1.1.2 p.1.1.2 p.1.2.2 p.2)))
-        encP (encProd (encProd encUnary encNat) (encProd (encList encNat) (encList encNat))) := by
-      fun_prop
-    simpa only [Function.comp_def] using hmul.comp hmul_in
+  have _ := computableInPolyTime_negacyclicMulResidues
+  have _ := decryptSecretCoeffs_polyTime
+  realize_ppt [decryptProducts]
 
 private def columnSum (prods : List (List ℕ)) (i : ℕ) : ℕ :=
   (prods.map fun row => row.getD i 0).sum
@@ -221,10 +175,7 @@ private def columnSum (prods : List (List ℕ)) (i : ℕ) : ℕ :=
 private theorem columnSum_polyTime :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => columnSum p.1 p.2)
       (encProd (encList (encList encNat)) encUnary) encNat := by
-  unfold columnSum
-  apply Turing.MultiTapeTM.ComputableInPolyTime.binary_sum.comp
-  apply ComputableInPolyTime.mapWithInput (by fun_prop)
-  fun_prop
+  realize_ppt [columnSum]
 
 private def decryptedBit (q v_i sum_i : ℕ) : Bool :=
   let diff := (((v_i : ℤ) - (sum_i : ℤ)) % (q : ℤ)).toNat
@@ -233,25 +184,8 @@ private def decryptedBit (q v_i sum_i : ℕ) : Bool :=
 private theorem decryptedBit_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => decryptedBit p.1.1 p.1.2 p.2)
       (encProd (encProd encNat encNat) encNat) encBool := by
-  unfold decryptedBit
-  have hcast := ComputableInPolyTime.intBin_natCast
-  have hdiv := Turing.MultiTapeTM.ComputableInPolyTime.binary_div
-  have hsub := Turing.MultiTapeTM.ComputableInPolyTime.binary_sub
-  have hq : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.1)
-      (encProd (encProd encNat encNat) encNat) encNat := by fun_prop
-  have hdiff : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ => (((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat)
-      (encProd (encProd encNat encNat) encNat) encNat :=
-    ComputableInPolyTime.intBin_emodNat' (by fun_prop) hq
-  have hbound : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × ℕ =>
-        let diff := (((p.1.2 : ℤ) - (p.2 : ℤ)) % (p.1.1 : ℤ)).toNat
-        if diff ≤ p.1.1 / 2 then diff else p.1.1 - diff)
-      (encProd (encProd encNat encNat) encNat) encNat :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.binary_le.comp (hdiff.prod (hdiv.comp (hq.prod (.const 2)))))
-      hdiff (hsub.comp (hq.prod hdiff))
-  exact ComputableInPolyTime.binary_lt.comp ((hdiv.comp (hq.prod (.const 4))).prod hbound)
+  have _ := ComputableInPolyTime.intBin_natCast
+  realize_ppt [decryptedBit]
 
 private abbrev DecryptEnv := ((ℕ × ℕ) × List ℕ) × List (List ℕ)
 
@@ -266,9 +200,8 @@ private theorem makeDecryptEnv_polyTime :
       (encProd (encProd (encProd encUnary encUnary) encNat)
         (encProd (encList (encList encNat)) (encList encIntBin)))
       decryptEnvEncoding := by
-  unfold makeDecryptEnv decryptEnvEncoding
-  have hprods := decryptProducts_polyTime
-  fun_prop
+  have _ := decryptProducts_polyTime
+  realize_ppt [makeDecryptEnv, decryptEnvEncoding]
 
 private def decryptBitsFromEnv (e : DecryptEnv) : List Bool :=
   (List.range e.1.1.1).map fun i =>
@@ -276,21 +209,9 @@ private def decryptBitsFromEnv (e : DecryptEnv) : List Bool :=
 
 private theorem decryptBitsFromEnv_polyTime :
     ComputableInPolyTime decryptBitsFromEnv decryptEnvEncoding encBits := by
-  unfold decryptBitsFromEnv decryptEnvEncoding
-  have hbit := decryptedBit_polyTime
-  have hcol := columnSum_polyTime
-  apply ComputableInPolyTime.mapToBitsWithInput (enc := encUnary)
-  · fun_prop
-  · let encP := encProd (encProd (encProd (encProd encUnary encNat) (encList encNat))
-      (encList (encList encNat))) encUnary
-    have hsum_in : ComputableInPolyTime (fun p : DecryptEnv × ℕ => (p.1.2, p.2))
-        encP (encProd (encList (encList encNat)) encUnary) := by fun_prop
-    have hsum : ComputableInPolyTime (fun p : DecryptEnv × ℕ => columnSum p.1.2 p.2)
-        encP encNat := hcol.comp hsum_in
-    have hbit_in : ComputableInPolyTime
-        (fun p : DecryptEnv × ℕ => ((p.1.1.1.2, p.1.1.2.getD p.2 0), columnSum p.1.2 p.2))
-        encP (encProd (encProd encNat encNat) encNat) := by fun_prop
-    simpa only [Function.comp_def] using hbit.comp hbit_in
+  have _ := decryptedBit_polyTime
+  have _ := columnSum_polyTime
+  realize_ppt [decryptBitsFromEnv, decryptEnvEncoding]
 
 private def decryptBits (k n q : ℕ) (ct_rows : List (List ℕ)) (s_ints : List ℤ) : List Bool :=
   decryptBitsFromEnv (makeDecryptEnv (((k, n), q), ct_rows, s_ints))
@@ -319,22 +240,10 @@ private def decryptWords (a : DecryptInput) : List Bool :=
 
 private theorem decryptWords_polyTime :
     ComputableInPolyTime decryptWords decryptInputEncoding encBits := by
-  unfold decryptWords
-  have hct := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
-  have hs := (Decoder.list Decoder.intBin).computableInPolyTime
-  have hinput : ComputableInPolyTime
-      (fun a : DecryptInput =>
-        (a.1, ((Decoder.list (Decoder.list Decoder.nat)).decode a.2.2,
-          (Decoder.list Decoder.intBin).decode a.2.1)))
-      decryptInputEncoding
-      (encProd (encProd (encProd encUnary encUnary) encNat)
-        (encProd (encList (encList encNat)) (encList encIntBin))) := by
-    unfold decryptInputEncoding
-    apply ComputableInPolyTime.prod
-    · fun_prop
-    · exact (hct.comp (by fun_prop)).prod (hs.comp (by fun_prop))
-  have h := decryptBits_polyTime.comp hinput
-  exact h
+  have _ := (Decoder.list (Decoder.list Decoder.nat)).computableInPolyTime
+  have _ := (Decoder.list Decoder.intBin).computableInPolyTime
+  have _ := decryptBits_polyTime
+  realize_ppt [decryptWords, decryptInputEncoding]
 
 private theorem valMinAbs_natAbs {q : ℕ} (hq : 0 < q) (x : ZMod q) :
     x.valMinAbs.natAbs = if x.val ≤ q / 2 then x.val else q - x.val := by

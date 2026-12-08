@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.Kilian.NP
 public import CslibFrontier.Crypto.Computational.MerkleTree.Extract
-public import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.PCP.Completeness
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -20,11 +18,10 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
@@ -712,16 +709,12 @@ private theorem eval_kilianChallenges_set (V : PCPVerifier α) (n i : ℕ) (hi :
       ProbComp.eval (kilianChallenges V n x) := by
   let src := BitString.sampleList (V.coins x)
   have hsp := ProbComp.eval_replicate_splice src i (n - 1 - i)
+  dsimp only [src] at hsp
   rw [kilianChallenges, show n = i + ((n - 1 - i) + 1) by omega]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure]
-  conv_lhs =>
-    arg 2
-    ext ρ₀
-    rw [← hsp]
-  rw [← hsp]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine congrArg (PMF.bind (ProbComp.eval src)) (funext fun ρ₀ => ?_)
-  rw [PMF.bind_comm (ProbComp.eval src) (ProbComp.eval (OracleComp.replicate i src))]
+  simp only [pmf_norm]
+  simp_rw [← hsp]
+  simp only [pmf_norm]
+  pmf_hoist (ProbComp.eval (OracleComp.replicate i src))
   refine Probability.PMF.bind_congr_on_support _ _ _ fun front hfront => ?_
   have hlen : front.length = i := ((ProbComp.mem_support_replicate_iff i src front).mp hfront).1
   simp only [← hlen, listSet_append_cons, PMF.bind_const]

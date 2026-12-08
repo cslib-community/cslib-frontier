@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -186,17 +187,14 @@ theorem advantage_bind_sampleCramerShoupTripleExponents_le (n : ℕ) (d : F.Desc
           k (a : ZMod (F.order d)) (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d)) := by
     simp only [sampleCramerShoupTripleExponents, pmf_norm]
   rw [hbind]
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun bc =>
-        k α (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d))) _).trans ?_
-  have h1 := F.advantage_bind_sampleExp_le n d (fun α =>
+  let midCont (α : ZMod (F.order d)) : Game :=
     (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun bc =>
-      k α (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d)))
-  have h2 := advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-    (fun α => F.advantage_bind_sampleCramerShoupPair_le n d (k α))
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := add_le_add h1 h2
-    _ = 3 / 2 ^ n := by ring
+      k α (bc.1 : ZMod (F.order d)) (bc.2 : ZMod (F.order d))
+  game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind midCont]
+    using [F.advantage_bind_sampleExp_le n d midCont, by
+      dsimp only [midCont]
+      peel_binds α
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (k α)]
 
 /-- Replacing `sampleCramerShoupSK n d` by six independent uniform draws on `ZMod (F.order d)`
 changes `Game.advantage` by at most `6 / 2 ^ n`. -/
@@ -228,28 +226,27 @@ theorem advantage_bind_sampleCramerShoupSK_le (n : ℕ) (d : F.Desc)
               (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
               (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d)) := by
     simp only [sampleCramerShoupSK, pmf_norm]
-    refine congrArg _ (funext fun p =>
-      congrArg _ (funext fun p₁ => congrArg _ (funext fun p₂ => ?_)))
+    peel_binds p p₁ p₂
     exact hcast p.1 p.2 p₁.1 p₁.2 p₂.1 p₂.2
   rw [hbind]
-  have hstep1 := F.advantage_bind_sampleCramerShoupPair_le n d (fun σ τ =>
+  let u := PMF.uniformOfFintype (ZMod (F.order d))
+  let mid1Cont (σ τ : ZMod (F.order d)) : Game :=
     (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₁ =>
       (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
         kZMod σ τ (p₁.1 : ZMod (F.order d)) (p₁.2 : ZMod (F.order d))
-          (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d)))
-  have hstep2 := advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-    (fun σ => advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-      (fun τ => F.advantage_bind_sampleCramerShoupPair_le n d (fun σ₁ τ₁ =>
-        (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
-          kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d)))))
-  have hstep3 := advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-    (fun σ => advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-      (fun τ => advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-        (fun σ₁ => advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _
-          (fun τ₁ => F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)))))
-  exact ((Game.advantage_triangle _ _ _).trans
-    (add_le_add hstep1 ((Game.advantage_triangle _ _ _).trans (add_le_add hstep2 hstep3)))).trans_eq
-    (by ring)
+          (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
+  let mid2Cont (σ τ σ₁ τ₁ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (F.sampleCramerShoupPair n d)).bind fun p₂ =>
+      kZMod σ τ σ₁ τ₁ (p₂.1 : ZMod (F.order d)) (p₂.2 : ZMod (F.order d))
+  game_trans [u.bind fun σ => u.bind fun τ => mid1Cont σ τ,
+      u.bind fun σ => u.bind fun τ => u.bind fun σ₁ => u.bind fun τ₁ => mid2Cont σ τ σ₁ τ₁]
+    using [F.advantage_bind_sampleCramerShoupPair_le n d mid1Cont, by
+      dsimp only [u, mid1Cont, mid2Cont]
+      peel_binds σ τ
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (mid2Cont σ τ), by
+      dsimp only [u, mid2Cont]
+      peel_binds σ τ σ₁ τ₁
+      exact F.advantage_bind_sampleCramerShoupPair_le n d (kZMod σ τ σ₁ τ₁)]
 
 
 @[local fun_prop]

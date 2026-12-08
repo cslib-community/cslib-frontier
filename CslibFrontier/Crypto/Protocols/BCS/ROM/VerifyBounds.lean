@@ -242,7 +242,7 @@ theorem exists_validFSChain_and_iopVerify_of_mem_support_bcsVerifyROM
     funext fun j => by simp [bcsChallenge, hFS, rootPrefix, j.isLt]
   let h : List Bool → List Bool := fun q => (tr_MT₃'.lookup q).getD []
   have hh : ∀ k v, tr_MT₃'.lookup k = some v → h k = v := fun k v hv => by simp [h, hv]
-  have heval_MT := (RandomOracle.mem_support_run_memoize_lookup _ _ hmt_mem).2.2 h hh
+  have heval_MT := (RandomOracle.mem_support_run_memoize_lookup _ _ hmt_mem).2.2.1 h hh
   supp_cases hmt_mem [bcsVerifyOpeningsProg, run_interpret_bind, run_interpret_pure] with
     ⟨⟨_, _⟩, hchecks, -, rfl⟩
   have hpaths := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hchecks d

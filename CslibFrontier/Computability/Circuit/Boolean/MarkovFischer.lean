@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter
 public import CslibFrontier.Computability.Circuit.Monotone.DualRail
-import CslibFrontier.Computability.Circuit.CompositionDepth
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Circuit.Simulation
 import CslibFrontier.Foundations.Data.BitString.Weight.ZeroExtend
 import Mathlib.Data.List.GetD
@@ -193,20 +193,7 @@ theorem fischerCompile_spec {n m : ℕ} (c : Circuit signature n m) :
     simp only [Circuit.size_comp, Circuit.size_append, Circuit.size_wiring, Circuit.size_oneGate,
       Circuit.id, hmono_sz]
     omega
-  · unfold fischerCompile
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    have hprep : (((Circuit.id signature n).append (windowedInverter n 0 (n + 1))).append
-        ((Circuit.oneGate (σ := signature) (.const true) id).comp
-          (Circuit.wiring signature Fin.elim0))).depth ≤
-        Nat.clog 2 n ^ 2 + 2 * Nat.clog 2 n +
-          Nat.clog 2 (n + 1) * (Nat.clog 2 (n + 1) + 7) / 2 + 1 :=
-      (Circuit.depth_append_le _ _).trans (max_le
-        ((Circuit.depth_append_le _ _).trans (max_le (by simp [Circuit.id]) hd))
-        ((Circuit.depth_comp_le _ _).trans
-          (by simp only [Circuit.depth_oneGate, Circuit.depth_wiring]; omega)))
-    have h2 := (Circuit.depth_comp_le (Circuit.wiring signature (mkRailWiring n)) _).trans
-      (by simp only [Circuit.depth_wiring, Nat.zero_add]; exact hprep)
-    omega
+  · circuit_bound [fischerCompile, Circuit.id]
   · intro x; funext j
     simp only [fischerCompile, Circuit.eval_comp, Circuit.eval_wiring, Circuit.eval_append,
       Circuit.id, Function.comp_id]
@@ -590,25 +577,7 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
       Circuit.id]
     erw [hcsz, hmono_sz, hsz]
     linarith [hbin]
-  · unfold compileBand
-    have hconst_d : ∀ b : Bool,
-        ((Circuit.oneGate (σ := signature) (.const b) id).comp
-          (Circuit.wiring signature (Fin.elim0 : Fin 0 → Fin n))).depth ≤ 1 :=
-      fun b => (Circuit.depth_comp_le _ _).trans
-        (by rw [Circuit.depth_oneGate, Circuit.depth_wiring])
-    have hdual_d : (((Monotone.dualRail cH).mapOp Monotone.toDeMorgan).comp
-        (Circuit.wiring signature (bandToDualWiring n))).depth ≤ cH.depth :=
-      (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero, hmono_d])
-    have hid_d : (Circuit.id signature n).depth ≤ 0 := by simp [Circuit.id]
-    refine (Circuit.depth_comp_le _ _).trans ?_
-    refine (Nat.add_le_add hcd ((Circuit.depth_comp_le _ _).trans (Nat.add_le_add
-      ((Circuit.depth_append_le _ _).trans
-        (max_le_max (Nat.le_of_eq (Circuit.depth_wiring _)) hdual_d))
-      ((Circuit.depth_append_le _ _).trans (max_le_max
-        ((Circuit.depth_append_le _ _).trans (max_le_max hid_d hd))
-        ((Circuit.depth_append_le _ _).trans
-          (max_le_max (hconst_d false) (hconst_d true)))))))).trans ?_
-    omega
+  · circuit_bound [compileBand, Circuit.id, hmono_d]
 
 /-! ### Masked-band Markov pigeonhole sharpness -/
 

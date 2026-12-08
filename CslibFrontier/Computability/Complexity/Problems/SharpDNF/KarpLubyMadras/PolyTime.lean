@@ -11,13 +11,11 @@ public import CslibFrontier.Computability.Complexity.Problems.SharpDNF.KarpLubyM
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Logics.Propositional.DNF.Encoding
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -73,12 +71,7 @@ private def ctxValue (c : Ctx) (v : ℕ) : Bool :=
 @[local fun_prop]
 private theorem computableInPolyTime_ctxValue : ComputableInPolyTime
     (fun p : Ctx × ℕ => ctxValue p.1 p.2) (encProd encCtx encNat) encBool := by
-  have hword : ComputableInPolyTime
-      (fun p : Ctx × ℕ => wordAssignment p.1.1.2 p.1.2 p.2) (encProd encCtx encNat) encBool := by
-    unfold wordAssignment
-    exact ComputableInPolyTime.bitsGetDWithInput (by fun_prop)
-      (ComputableInPolyTime.idxOfWithInput (by fun_prop) (by fun_prop)) false
-  polytime [ctxValue, Term.force]
+  realize_ppt [ctxValue, Term.force, wordAssignment]
 
 private def litValue (c : Ctx) (l : Literal ℕ) : Bool := Literal.eval (ctxValue c) l
 private def termValue (c : Ctx) (t : Term ℕ) : Bool := Term.eval (ctxValue c) t
@@ -134,12 +127,7 @@ theorem computableInPolyTime_width :
 @[local fun_prop]
 theorem computableInPolyTime_consistent :
     ComputableInPolyTime (Term.consistent (V := ℕ)) encTerm encBool := by
-  unfold Term.consistent
-  refine ComputableInPolyTime.allWithInput (list := id) (by fun_prop) ?_
-  refine ComputableInPolyTime.allWithInput (list := Prod.fst) (by fun_prop) ?_
-  exact ComputableInPolyTime.bool_or'
-    (ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.beq (by fun_prop) (by fun_prop)))
-    (ComputableInPolyTime.beq (by fun_prop) (by fun_prop))
+  realize_ppt [Term.consistent]
 
 private def belowWidths (φ : DNF ℕ) (k : ℕ) : Bool :=
   φ.all fun t => !t.consistent || decide (k < t.width)
@@ -167,55 +155,35 @@ theorem computableInPolyTime_padding : ComputableInPolyTime
 theorem computableInPolyTime_accepts : ComputableInPolyTime
     (Function.uncurry fun φ : DNF ℕ => Function.uncurry (accepts φ))
     (encProd encDNF (encProd encUnary encBits)) encBool := by
-  have hfirst : ComputableInPolyTime (fun q : DNF ℕ × ℕ × List Bool => firstHit q.1 q.2.1 q.2.2)
+  have _ : ComputableInPolyTime (fun q : DNF ℕ × ℕ × List Bool => firstHit q.1 q.2.1 q.2.2)
       (encProd encDNF (encProd encUnary encBits)) encBool := computableInPolyTime_firstHit
-  change ComputableInPolyTime (fun q : DNF ℕ × ℕ × List Bool =>
-    !(q.2.2.take (padding q.1 q.2.1)).any id &&
-      firstHit q.1 q.2.1 (q.2.2.drop (padding q.1 q.2.1))) _ _
-  polytime
+  realize_ppt [Function.uncurry, accepts]
 
 /-! ### Probabilistic polynomial time -/
 
-private theorem isPPTOn_branch : IsPPTOn (encProd encDNF encUnary) encBool (fun q : DNF ℕ × ℕ =>
-    if q.2 < q.1.length then
-      accepts q.1 q.2 <$> BitString.sampleList (padding q.1 q.2 + CNF.numVars q.1)
-    else pure false) := by
-  have h := CNF.computableInPolyTime_numVars encNat
-  have hacc : ComputableInPolyTime (fun r : (DNF ℕ × ℕ) × List Bool => accepts r.1.1 r.1.2 r.2)
+/-- **One trial is a strict probabilistic polynomial-time program.** -/
+theorem isPPTOn_trial : IsPPTOn encDNF encBool (trial (V := ℕ)) := by
+  have _ := CNF.computableInPolyTime_numVars encNat
+  have _ : ComputableInPolyTime (fun r : (DNF ℕ × ℕ) × List Bool => accepts r.1.1 r.1.2 r.2)
       (encProd (encProd encDNF encUnary) encBits) encBool :=
     computableInPolyTime_accepts.comp
-      (g := fun r : (DNF ℕ × ℕ) × List Bool => (r.1.1, r.1.2, r.2)) (by fun_prop)
-  exact IsPPTOn.ite (condition := fun q : DNF ℕ × ℕ => q.2 < q.1.length) (by fun_prop)
-    (IsPPTOn.of_seeded (f := fun r : (DNF ℕ × ℕ) × List Bool => accepts r.1.1 r.1.2 r.2)
-      (by fun_prop) hacc)
-    (ComputableInPolyTime.const false).isPPTOn
-
-/-- **One trial is a strict probabilistic polynomial-time program.** -/
-theorem isPPTOn_trial : IsPPTOn encDNF encBool (trial (V := ℕ)) :=
-  IsPPTOn.bind_with (first := fun φ : DNF ℕ => ProbComp.sampleDyadicIndex φ.length)
-    (second := fun φ i => if i < φ.length then
-      accepts φ i <$> BitString.sampleList (padding φ i + CNF.numVars φ) else pure false)
-    (isPPTOn_sampleDyadicIndex (by fun_prop)) isPPTOn_branch
+      (g := fun r : (DNF ℕ × ℕ) × List Bool => (r.1.1, r.1.2, r.2)) (by realize_ppt)
+  realize_ppt [trial]
 
 /-- The number of trials, in unary. -/
 theorem computableInPolyTime_trialBudget : ComputableInPolyTime
     (Function.uncurry fun φ : DNF ℕ => Function.uncurry (trialBudget φ))
     (encProd encDNF (encProd encUnary encUnary)) encUnary := by
-  change ComputableInPolyTime (fun x : DNF ℕ × ℕ × ℕ => trialBudget x.1 x.2.1 x.2.2) _ _
-  fun_prop [trialBudget]
+  realize_ppt [Function.uncurry, trialBudget]
 
 /-- **The Karp–Luby–Madras estimator is a strict probabilistic polynomial-time program** on the
 formula and the unary parameters `p` and `t`, with the estimate written in binary. -/
 theorem isPPTOn_estimate : IsPPTOn (encProd encDNF (encProd encUnary encUnary))
     (encProd encNat encNat) (Function.uncurry fun φ : DNF ℕ => Function.uncurry (estimate φ)) := by
-  have hnv := CNF.computableInPolyTime_numVars encNat
-  exact IsPPTOn.map_with (program := fun x : DNF ℕ × ℕ × ℕ =>
-      OracleComp.countTrue (trialBudget x.1 x.2.1 x.2.2) (trial x.1))
-    (f := fun x s => (s * 2 ^ (CNF.numVars x.1 - minWidth x.1), 3 * (x.2.2 + 1) * x.2.1 ^ 2))
-    (IsPPTOn.countTrue (program := fun x : DNF ℕ × ℕ × ℕ => trial x.1)
-      (IsPPTOn.preprocess (program := trial) (prepare := fun x : DNF ℕ × ℕ × ℕ => x.1)
-        isPPTOn_trial (by fun_prop)) computableInPolyTime_trialBudget)
-    (by fun_prop)
+  have _ := CNF.computableInPolyTime_numVars encNat
+  have _ := IsPPTOn.countTrue (program := fun x : DNF ℕ × ℕ × ℕ => trial x.1)
+    (isPPTOn_trial.preprocess (by realize_ppt)) computableInPolyTime_trialBudget
+  realize_ppt [Function.uncurry, estimate]
 
 end KarpLubyMadras
 

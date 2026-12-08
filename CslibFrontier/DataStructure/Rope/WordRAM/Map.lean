@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Rope.WordRAM.Fold
+import CslibFrontier.Computability.WordRAM.LoopPrefix
 import CslibFrontier.Computability.WordRAM.WordStack
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
@@ -42,8 +43,8 @@ takes `words t` words after `A`, where `Rope.WordRAM.words` is defined with the 
   `42 * records t + (c + 6) * t.toList.length + 14` for a step bounded by `c`.
 
 The proof treats one subtree at a time. `copy_spec` shows, by induction on the subtree, that the
-loop from the state with the subtree's task on top reaches a state where the task is popped and
-its copy is stored, and that any run of the loop from there extends to a run from the start.
+loop executes a finite prefix from the state with the subtree's task on top until its copy has
+been stored. At a node, the left and right child prefixes compose in traversal order.
 -/
 
 public section
@@ -309,13 +310,13 @@ private def dispatch {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 +
   .branch (.lt one tag) (nodeCode.rename own)
     (.branch (.eq tag one) (leafCode s res) (ram[ free ← free + two ]))
 
-private def mapLoop {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
-  .loop (.lt zero top) (.seq (fetch.rename own) (dispatch s res))
+private def mapBody {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
+  .seq (fetch.rename own) (dispatch s res)
 
 /-- `Rope.map` with the step `s`: copy the rope at `rRoot` from the word at `rFree`, replacing each
 element by the value that `s` leaves in `res`. The task stack is at `rStack`. -/
 def mapCode {r : ℕ} (s : Step r) (res : Fin r) : Code .standard (16 + r) :=
-  .seq (setup.rename own) (mapLoop s res)
+  .seq (setup.rename own) (.loop (.lt zero top) (mapBody s res))
 
 private theorem own_injective {r : ℕ} : (own : Fin 16 → Fin (16 + r)).Injective :=
   Fin.castAdd_injective 16 r
@@ -475,12 +476,10 @@ private structure Copied (f : ℕ → ℕ) (R : σ → Data r → Prop) (T cap S
   frame : ∀ m, m ≠ p → m < F ∨ F + words u ≤ m ∧ m < T ∨ T + cap * 2 ≤ m → m < S ∨ S + len ≤ m →
     x'.mem m = x.mem m
 
-/-- One iteration of the copy loop, followed by the rest of the loop. -/
-private theorem iter {T n k : ℕ} {x x' : Data (16 + r)} (hx : Fixed T x)
-    (htop : x.regs top = n + 1)
-    (h : ExecWithin w (.seq (fetch.rename own) (dispatch s res)) x x' k) :
-    ∀ y τ, ExecWithin w (mapLoop s res) x' y τ → ExecWithin w (mapLoop s res) x y (τ + (k + 2)) :=
-  fun _ _ hy => (h.loop_iter (by simp [Cond.holds_lt, hx.zero, htop]) hy).mono (by omega)
+private theorem Ready.active {L A T cap a p F : ℕ} {rest : List CopyTask} {u : Rope ℕ}
+    {x : Data (16 + r)} (h : Ready L A T cap a p F rest u x) :
+    (Cond.lt zero MapReg.top).Holds x := by
+  simp [Cond.holds_lt, h.fixed.zero, h.top]
 
 private theorem fetch_full (hs : s.Spec w g R Q c S len) {L A T cap a p F : ℕ}
     {rest : List (CopyTask)} {u : Rope ℕ} {x : Data (16 + r)} {b : σ}
@@ -510,13 +509,18 @@ private theorem fetch_full (hs : s.Spec w g R Q c S len) {L A T cap a p F : ℕ}
 private theorem free_ne (k : Fin 16) (hk : k ≠ MapLocal.rFree) : (own k : Fin (16 + r)) ≠ free :=
   own_ne hk
 
-private theorem empty_case (hs : s.Spec w g R Q c S len) {L A T cap a p F : ℕ}
-    {rest : List (CopyTask)} {x : Data (16 + r)} {b : σ}
-    (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S)
-    (hI : Ready L A T cap a p F rest .empty x) (hb : R b (x.comap bank)) :
-    ∃ x', Copied f R T cap S len p F rest .empty b x x' ∧
-      ∀ y τ, ExecWithin w (mapLoop s res) x' y τ →
-        ExecWithin w (mapLoop s res) x y (τ + mapTime c .empty) := by
+/-- The copy of one subtree, from the state before its task is popped. -/
+private abbrev CopySpec (w c S len : ℕ) (g : σ → ℕ → σ) (R : σ → Data r → Prop) (s : Step r)
+    (f : ℕ → ℕ) (res : Fin r) (L A T cap : ℕ) (u : Rope ℕ) : Prop :=
+  ∀ a p F (rest : List (CopyTask)) (b : σ) (x : Data (16 + r)), Ready L A T cap a p F rest u x →
+    R b (x.comap bank) →
+    ∃ x', Copied f R T cap S len p F rest u (u.foldl g b) x x' ∧
+      LoopPrefix w (.lt zero top) (mapBody s res) x x' (mapTime c u)
+
+private theorem empty_case (hs : s.Spec w g R Q c S len) {L A T cap : ℕ}
+    (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S) :
+    CopySpec w c S len g R s f res L A T cap .empty := by
+  intro a p F rest b x hI hb
   obtain ⟨x₁, h₁, hx₁, htop, hs₁, -, htag, hlen, hfree, hp, hF, hF1, hm, hb₁⟩ :=
     fetch_full hs hfit hTS hI hb
   obtain ⟨-, h0, h1⟩ := hI.enc
@@ -530,7 +534,7 @@ private theorem empty_case (hs : s.Spec w g R Q c S len) {L A T cap a p F : ℕ}
       (ExecWithin.branch_neg (by simp [Cond.holds_eq, hx₁.one, htag, h0]) hop)
   refine ⟨x₁.set free (F + 2), ⟨hx₁.of fun k hk => ?_, ?_, hs₁, by simp [Data.set_regs, words],
     hs.set hb₁ (fun j _ => (own_ne_bank _ j).symm) _, hp, fun L' m hL hm' => ?_,
-    fun m h₁ h₂ _ => ?_⟩, fun y τ hy => (iter hI.fixed hI.top (h₁.seq hd) y τ hy).mono ?_⟩
+    fun m h₁ h₂ _ => ?_⟩, (LoopPrefix.single hI.active (h₁.seq hd)).mono ?_⟩
   · rw [Data.set_regs, Function.update_of_ne (free_ne k (by rcases hk with rfl | rfl | rfl | rfl
       <;> decide))]
   · rw [Data.set_regs, Function.update_of_ne (show (top : Fin (16 + r)) ≠ free from
@@ -586,14 +590,10 @@ private theorem leafCode_spec (hs : s.Spec w g R Q c S len)
   exact (hreg _ _ _ _ h₀).trans ((hr₃ k h₁ h₂).trans (hr₂ k h₁ h₂ h₃))
 
 private theorem leaf_case (hs : s.Spec w g R Q c S len)
-    (hread : ∀ b a (y : Data r), R (g b a) y → y.regs res = f a) {L A T cap a p F : ℕ}
-    {rest : List (CopyTask)} {xs : List ℕ} {x : Data (16 + r)} {b : σ}
-    (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S)
-    (hI : Ready L A T cap a p F rest (.leaf xs) x) (hb : R b (x.comap bank))
-    (hQ : ∀ v ∈ xs, Q v) :
-    ∃ x', Copied f R T cap S len p F rest (.leaf xs) ((Rope.leaf xs).foldl g b) x x' ∧
-      ∀ y τ, ExecWithin w (mapLoop s res) x' y τ →
-        ExecWithin w (mapLoop s res) x y (τ + mapTime c (.leaf xs)) := by
+    (hread : ∀ b a (y : Data r), R (g b a) y → y.regs res = f a) {L A T cap : ℕ} {xs : List ℕ}
+    (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S) (hQ : ∀ v ∈ xs, Q v) :
+    CopySpec w c S len g R s f res L A T cap (.leaf xs) := by
+  intro a p F rest b x hI hb
   obtain ⟨x₁, h₁, hx₁, htop, hs₁, hcur, htag, hlen, hfree, hp, hF, hF1, hm, hb₁⟩ :=
     fetch_full hs hfit hTS hI hb
   obtain ⟨hle, h0, h1, hxs⟩ := hI.enc
@@ -612,7 +612,7 @@ private theorem leaf_case (hs : s.Spec w g R Q c S len)
     (hr₄ _ (by decide) (by decide) (by decide) (by decide)).trans htop,
     hs₁.frame fun m h₁ h₂ => hm₄ m (by omega) (by omega), by rw [hfree']; simp [words]; omega,
     hR, (hm₄ p (by omega) (by omega)).trans hp, fun L' m hL hm' => ?_, fun m h₁ h₂ h₃ => ?_⟩,
-    fun y τ hy => (iter hI.fixed hI.top (h₁.seq hd) y τ hy).mono (by simp only [mapTime]; omega)⟩
+    (LoopPrefix.single hI.active (h₁.seq hd)).mono (by simp only [mapTime]; omega)⟩
   all_goals try (rcases hk with rfl | rfl | rfl | rfl <;> decide)
   · simp only [words] at hL hm'
     refine ⟨by simp; omega, ?_, ?_, fun k hk => ?_⟩
@@ -674,15 +674,6 @@ private theorem node_step (hs : s.Spec w g R Q c S len) {L A T cap a p F n h : �
   · rw [hm₂ F (by omega) (.inl (by omega)), hF, h0]
   · rw [hm₂ (F + 1) (by omega) (.inl (by omega)), hF1, h1]
   · rw [hF2, hm _ (by omega) (by omega) (by omega), h2]
-/-- The copy of one subtree, from the state before its task is popped. -/
-private abbrev CopySpec (w c S len : ℕ) (g : σ → ℕ → σ) (R : σ → Data r → Prop) (s : Step r)
-    (f : ℕ → ℕ) (res : Fin r) (L A T cap : ℕ) (u : Rope ℕ) : Prop :=
-  ∀ a p F (rest : List (CopyTask)) (b : σ) (x : Data (16 + r)), Ready L A T cap a p F rest u x →
-    R b (x.comap bank) →
-    ∃ x', Copied f R T cap S len p F rest u (u.foldl g b) x x' ∧
-      ∀ y τ, ExecWithin w (mapLoop s res) x' y τ →
-        ExecWithin w (mapLoop s res) x y (τ + mapTime c u)
-
 private theorem node_case (hs : s.Spec w g R Q c S len) {L A T cap n h : ℕ}
     {tl tr : Rope ℕ} (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S)
     (ihl : CopySpec w c S len g R s f res L A T cap tl)
@@ -712,7 +703,7 @@ private theorem node_case (hs : s.Spec w g R Q c S len) {L A T cap n h : ℕ}
       x₄.mem k = x₃.mem k := fun k h₁ h₂ => hC₄.frame k h₁ (by omega) (.inl (by omega))
   refine ⟨x₄, ⟨hC₄.fixed, hC₄.top, hC₄.stack, by rw [hC₄.free]; simp only [words]; omega,
     hC₄.state, ?_, fun L' m hL hm' => ?_, fun k h₁ h₂ h₃ => ?_⟩,
-    fun y τ hy => (iter hI.fixed hI.top h₂ y _ (hc₃ y _ (hc₄ y τ hy))).mono ?_⟩
+    ((LoopPrefix.single hI.active h₂).trans (hc₃.trans hc₄)).mono ?_⟩
   · rw [m₄ p (by omega) (.inl (by omega)), m₃ p (by omega) (.inl (by omega)), hp₂]
   · simp only [words] at hL hm'
     have e : ∀ q, F ≤ q → q < F + words tl + words tr + 5 → m q = x₄.mem q :=
@@ -738,8 +729,8 @@ private theorem copy_spec (hs : s.Spec w g R Q c S len)
     (hread : ∀ b a (y : Data r), R (g b a) y → y.regs res = f a) {L A T cap : ℕ}
     (hfit : Fits w (T + cap * 2)) (hTS : T + cap * 2 ≤ S) :
     ∀ u : Rope ℕ, (∀ v ∈ u.toList, Q v) → CopySpec w c S len g R s f res L A T cap u
-  | .empty, _ => fun _ _ _ _ _ _ hI hb => empty_case hs hfit hTS hI hb
-  | .leaf xs, hQ => fun _ _ _ _ _ _ hI hb => leaf_case hs hread hfit hTS hI hb (by simpa using hQ)
+  | .empty, _ => empty_case hs hfit hTS
+  | .leaf xs, hQ => leaf_case hs hread hfit hTS (by simpa using hQ)
   | .node _ _ tl tr, hQ => node_case hs hfit hTS
       (copy_spec hs hread hfit hTS tl fun v hv => hQ v (by simp [hv]))
       (copy_spec hs hread hfit hTS tr fun v hv => hQ v (by simp [hv]))
@@ -779,12 +770,11 @@ theorem mapCode_spec {L A T cap a : ℕ} {z : σ} {t : Rope ℕ} {x : Data (16 +
       he.congr fun k hk => (hm₁ k (.inl (by omega))).symm, hLA, le_rfl, by omega, by omega⟩
   obtain ⟨y, hC, hc⟩ := copy_spec (res := res) hs hread hfit hTS t hQ a A (A + 1) [] z x₁ hI
     (hs.frame hz hbank fun m h₁ _ => hm₁ m (.inr (by omega)))
-  have hexit : ExecWithin w (mapLoop s res) y y 2 :=
-    ExecWithin.loop_exit (by simp [Cond.holds_lt, hC.fixed.zero, hC.top])
+  have run := hc.finish (by simp [Cond.holds_lt, hC.fixed.zero, hC.top])
   have hm : ∀ m, m ≠ A → m < A + 1 ∨ A + 1 + words t ≤ m ∧ m < T ∨ T + cap * 2 ≤ m →
       m < S ∨ S + len ≤ m → y.mem m = x.mem m := fun m h₁ h₂ h₃ => by
     rw [hC.frame m h₁ h₂ h₃]; exact hm₁ m (by omega)
-  refine ⟨y, (h₁.seq (hc y 2 hexit)).mono (by have := mapTime_le c t; omega), hC.slot,
+  refine ⟨y, (h₁.seq run).mono (by have := mapTime_le c t; omega), hC.slot,
     hC.enc _ y.mem le_rfl fun _ _ _ => rfl, hC.state,
     he.congr fun k hk => (hm k (by omega) (.inl (by omega)) (.inl (by omega))).symm,
     fun m h₁ h₂ => hm m (by omega) (by omega) h₂⟩

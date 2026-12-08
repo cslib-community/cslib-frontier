@@ -11,9 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Foundations.Data.List.Extract
+import CslibFrontier.Tactic.Space
 
 /-!
 # The nondeterministic universal machine within a space budget
@@ -327,12 +327,14 @@ public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
       by_cases h : p x = 0 <;> simp [nuSym, h]
 
+@[local fun_prop]
 private lemma nuKey_budget {c : γ → SCfg} {a : γ → Option ℕ}
     (hc : ComputableInSpace c encIn eCfg Bs) (ha : ComputableInSpace a encIn eSym Bs) :
     ComputableInSpace (fun x => nuKey (c x) (a x)) encIn eKey Bs :=
   eKey_mk_budget (budget_optionGetD 0 (eCfg_state_budget hc)) ha
     (budget_comp_linear (of_inO reads_inO) (eCfg_workTapes_budget hc))
 
+@[local fun_prop]
 private lemma nuApply_budget {e : γ → Act} {c : γ → SCfg} {a : γ → Option ℕ}
     (he : ComputableInSpace e encIn eAct Bs) (hc : ComputableInSpace c encIn eCfg Bs)
     (ha : ComputableInSpace a encIn eSym Bs) :
@@ -343,6 +345,7 @@ private lemma nuApply_budget {e : γ → Act} {c : γ → SCfg} {a : γ → Opti
     (budget_comp_linear (of_inO applyTapes_inO)
       (budget_prod (eCfg_workTapes_budget hc) (eAct_workTapes_budget he)))
 
+@[local fun_prop]
 private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
     (hc : ComputableInSpace c encIn eCfg Bs) (hb : ComputableInSpace b encIn encUnary Bs) :
     ComputableInSpace (fun x => decide ((eCfg (c x)).length ≤ b x)) encIn encBool Bs := by
@@ -353,6 +356,7 @@ private lemma fits_budget {c : γ → SCfg} {b : γ → ℕ}
     (of_inO ComputableInO.unaryLe).weaken linear_succ
   exact budget_comp_linear hle (budget_prod (budget_comp_linear hlen hc) hb)
 
+@[local fun_prop]
 private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
     (ho : ComputableInSpace o encIn (encList encUnary) Bs)
     (ha : ComputableInSpace a encIn eSym Bs) :
@@ -363,66 +367,25 @@ private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
     of_inO keepTwo_inO
   exact budget_comp_linear (f := fun x => (o x, a x)) hk (budget_prod ho ha)
 
-private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
-    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encSilentOption encBool) encBool)) Bs) :
-    ComputableInSpace (fun x => nuNext (p x)) encIn eNU Bs := by
-  have hs := hp.fst'
-  have hans := hp.snd'.fst'
-  have hch := hp.snd'.snd'
-  have hT := eNU_table_budget hs
-  have hR := eNU_rest_budget hs
-  have hB := eNU_budget_budget hs
-  have hC := eNU_cfg_budget hs
-  have hO := eNU_out_budget hs
-  have hsym := nuSym_budget (eCfg_inputPos_budget hC) hans
-  have hE := budget_headD default hR
-  have hfire : ComputableInSpace (fun x => ({ (p x).1 with
-      rest := (p x).1.table
-      cfg := nuApply ((p x).1.rest.headD default).2 (p x).1.cfg
-        (nuSym (p x).1.cfg.inputPos (p x).2.1)
-      out := ((p x).1.out ++ ((p x).1.rest.headD default).2.output.toList).take 2 } : NUState))
-      encIn eNU Bs :=
-    eNU_mk_budget hT hT hB (nuApply_budget hE.snd' hC hsym)
-      (keepTwo_budget hO (eAct_output_budget hE.snd'))
-  have hskip : ComputableInSpace (fun x => ({ (p x).1 with rest := (p x).1.rest.tail } : NUState))
-      encIn eNU Bs :=
-    eNU_mk_budget hT (budget_tail hR) hB hC hO
-  have heq : ComputableInSpace (fun q : Key × Key => decide (q.1 = q.2)) (encProd eKey eKey)
-      encBool fun q => (encProd eKey eKey q).length := of_inO (ComputableInO.eq eKey)
-  have hmatch := budget_comp_linear heq (budget_prod hE.fst' (nuKey_budget hC hsym))
-  have hfits := fits_budget (nuApply_budget hE.snd' hC hsym) hB
-  have hrej := budget_const (encIn := encIn) (Bs := Bs) (encB := eNU) nuReject
-  exact (budget_ite (budget_isEmpty hR) hrej
-    (budget_ite (budget_finite (encC := encBool) Bool.not hch) hskip
-      (budget_ite hmatch (budget_ite hfits hfire hrej) hrej))).of_enc_eq fun _ => rfl
-
-private lemma nu_id : ComputableInSpace (fun s : NUState => s) eNU eNU fun s => (eNU s).length :=
-  of_inO (ComputableInO.of_eq fun _ => rfl)
+attribute [local fun_prop] nuSym_budget
 
 public theorem budgetedNUniversal_query_inSpace :
-    ComputableInSpace budgetedNUniversal.query eNU encNat fun s => (eNU s).length :=
-  budget_natPred (eCfg_inputPos_budget (eNU_cfg_budget nu_id))
+    ComputableInSpace budgetedNUniversal.query eNU encNat fun s => (eNU s).length := by
+  space [budgetedNUniversal]
 
 public theorem budgetedNUniversal_next_inSpace :
     ComputableInSpace budgetedNUniversal.next
       (encProd eNU (encProd (encSilentOption encBool) encBool))
-      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length :=
-  nuNext_budget (of_inO (ComputableInO.of_eq fun _ => rfl))
+      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length := by
+  space [budgetedNUniversal, nuNext]
 
 public theorem budgetedNUniversal_halted_inSpace :
-    ComputableInSpace budgetedNUniversal.halted eNU encBool fun s => (eNU s).length :=
-  (budget_finite (encC := encBool) Bool.not
-    (budget_optionIsSome (eCfg_state_budget (eNU_cfg_budget nu_id)))).of_enc_eq fun _ => rfl
+    ComputableInSpace budgetedNUniversal.halted eNU encBool fun s => (eNU s).length := by
+  space [budgetedNUniversal]
 
 public theorem budgetedNUniversal_accept_inSpace :
     ComputableInSpace budgetedNUniversal.accept eNU encBool fun s => (eNU s).length := by
-  have heq : ComputableInSpace (fun q : List ℕ × List ℕ => decide (q.1 = q.2))
-      (encProd (encList encUnary) (encList encUnary)) encBool
-      fun q => (encProd (encList encUnary) (encList encUnary) q).length :=
-    of_inO (ComputableInO.eq (encList encUnary))
-  exact (budget_comp_linear (f := fun s : NUState => (s.out, [eBit true])) heq
-    (budget_prod (eNU_out_budget nu_id) (budget_const [eBit true]))).of_enc_eq
-    fun _ => rfl
+  space [budgetedNUniversal]
 
 end Certificates
 

@@ -20,6 +20,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Fin
 import Mathlib.Data.ZMod.Basic
@@ -1031,6 +1032,44 @@ theorem evalWith_verdict_false_le (law : List Bool → PMF Bool) (P : Params)
       (countLaw_tail (law bits) hsamples he))
   exact le_abs_sub_of_le_of_le le_rfl (not_lt.1 (of_decide_eq_false hc.1)) (by linarith)
 
+private theorem exp_neg_six_le : Real.exp (-6) ≤ 1 / 400 := by
+  have h6 : Real.exp (-6) = Real.exp (-1) ^ 6 := by
+    rw [← Real.exp_natCast_mul]
+    norm_num
+  rw [h6]
+  calc Real.exp (-1) ^ 6 ≤ 0.3678794412 ^ 6 :=
+        pow_le_pow_left₀ (Real.exp_pos _).le Real.exp_neg_one_lt_d9.le 6
+    _ ≤ 1 / 400 := by norm_num
+
+/-- With at least `192 d ^ 2` samples and tolerance `1 / (4 d)`, as at `Params.figure1`
+(`Params.figure1_verifierSamples_ge_sq`), the verifier accepts a claim within `1 / (8 d)` of the
+probability the step law gives with probability at least `1 - 1 / 200`: Hoeffding's bound with
+margin `1 / (8 d)` is `2 exp (-6)`. -/
+theorem one_sub_le_evalWith_verdict_true (law : List Bool → PMF Bool) (P : Params) {d : ℝ}
+    (hd : 0 < d) (hs : 192 * d ^ 2 ≤ (P.verifierSamples : ℝ))
+    (htol : P.verifierTolerance = 1 / (4 * d)) (bits : List Bool) (claim : Fin (P.grid + 1))
+    (h : |(claim.val : ℝ) / P.grid - (law bits true).toReal| ≤ 1 / (8 * d)) :
+    1 - ENNReal.ofReal (1 / 200) ≤
+      OracleComp.evalWith (sumHandler ProbComp.unifOracle law) (verdict P bits claim) true := by
+  have hsamples : 0 < P.verifierSamples := by
+    have : (0 : ℝ) < P.verifierSamples := (by positivity : (0 : ℝ) < 192 * d ^ 2).trans_le hs
+    exact_mod_cast this
+  refine one_sub_le_of_add_eq_one ((add_comm _ _).trans (PMF.apply_true_add_apply_false _))
+    (le_trans (evalWith_verdict_false_le law P hsamples bits claim
+      (e := 1 / (8 * d)) (by positivity) ?_) (ENNReal.ofReal_le_ofReal ?_))
+  · have hhalf : 1 / (8 * d) + 1 / (8 * d) = 1 / (4 * d) := by
+      field_simp
+      norm_num
+    rw [htol]
+    linarith
+  · have hexp : Real.exp (-2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2) ≤ Real.exp (-6) := by
+      refine Real.exp_le_exp.2 ?_
+      have : (6 : ℝ) ≤ 2 * (P.verifierSamples : ℝ) * (1 / (8 * d)) ^ 2 := by
+        rw [one_div, inv_pow, ← div_eq_mul_inv, le_div_iff₀ (by positivity)]
+        nlinarith
+      linarith
+    linarith [exp_neg_six_le]
+
 /-- At a deterministic step every sample is the bit prescribed by the step law, so the count is
 all or nothing. -/
 private theorem evalWith_countTrue_of_pure {law : List Bool → PMF Bool} {bits : List Bool}
@@ -1314,11 +1353,6 @@ private theorem figure1_abort_false_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T) (ν
   · rw [div_le_div_iff₀ (by positivity) (by positivity)]
     linarith
 
-private theorem toReal_one_sub_ofReal {v : ℝ} (h0 : 0 ≤ v) (h1 : v ≤ 1) :
-    (1 - ENNReal.ofReal v).toReal = 1 - v := by
-  rw [ENNReal.toReal_sub_of_le (ENNReal.ofReal_le_one.2 h1) ENNReal.one_ne_top,
-    ENNReal.toReal_one, ENNReal.toReal_ofReal h0]
-
 /-- The acceptance bound of `accept_ge` for a whole run from the empty history, in real
 numbers. -/
 private theorem accept_run_toReal (law : List Bool → PMF Bool) (P : Params) [NeZero P.grid]
@@ -1332,12 +1366,8 @@ private theorem accept_run_toReal (law : List Bool → PMF Bool) (P : Params) [N
       (ev law (run P (honestProposer P) B) true).toReal := by
   have hacc := accept_ge law P B hfar hver P.rounds [] (honestProposer P).init B.init
   change _ * lawFrom law P.rounds [] true ≤ ev law (run P (honestProposer P) B) true + _ at hacc
-  have hfin := PMF.apply_ne_top (ev law (run P (honestProposer P) B)) true
-  have hreal := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hfin, by
-    simp [ENNReal.mul_eq_top]⟩) hacc
-  rw [ENNReal.toReal_add hfin (by simp [ENNReal.mul_eq_top]), ENNReal.toReal_mul,
-    ENNReal.toReal_mul, ENNReal.toReal_mul, toReal_one_sub_ofReal hvc0 hvc1,
-    ENNReal.toReal_ofReal hqc, ENNReal.toReal_natCast, ← ev_output] at hreal
+  rw [← ev_output] at hacc
+  ennreal_to_real at hacc
   linarith
 
 /-- The rejection bound of `reject_ge` for a whole run of `n + 1` rounds from the empty history,
@@ -1367,16 +1397,11 @@ private theorem reject_run_toReal (law : List Bool → PMF Bool) (P : Params) [N
   rw [ev_output (bestLaw law b n), lawFrom_bestLaw law b n (n + 1) [] (by simp)] at hclose
   have hUtop : rejectValue law b (n + 1) [] ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top (rejectValue_le_one law _ (n + 1) [])
-  have hclose' := ENNReal.toReal_mono (ENNReal.add_ne_top.2 ⟨hUtop,
-    ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top⟩) hclose
-  rw [ENNReal.toReal_add hUtop (ENNReal.mul_ne_top ENNReal.coe_ne_top ENNReal.ofReal_ne_top),
-    ENNReal.toReal_mul, ENNReal.coe_toReal, ENNReal.toReal_ofReal hb] at hclose'
+  ennreal_to_real at hclose
   have hqc1' : qc ≤ 1 := by
     have : (0 : ℝ) ≤ n := Nat.cast_nonneg n
     nlinarith
-  have hrej' := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hrej
-  rw [ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_pow, toReal_one_sub_ofReal hvc0 hvc1,
-    toReal_one_sub_ofReal hqc0 hqc1'] at hrej'
+  ennreal_to_real at hrej
   have hbern : 1 - ((n : ℝ) + 1) * qc ≤ (1 - qc) ^ (n + 1) := by
     have h := one_add_mul_le_pow (a := -qc) (by linarith) (n + 1)
     rw [show (1 : ℝ) + -qc = 1 - qc by ring] at h
@@ -1387,7 +1412,7 @@ private theorem reject_run_toReal (law : List Bool → PMF Bool) (P : Params) [N
       ≤ (1 - vc) * (1 - ((n : ℝ) + 1) * qc) * (rejectValue law b (n + 1) []).toReal :=
         mul_le_mul_of_nonneg_left (by linarith) (mul_nonneg (by linarith) (by linarith))
     _ ≤ (1 - vc) * (1 - qc) ^ (n + 1) * (rejectValue law b (n + 1) []).toReal := by gcongr
-    _ ≤ _ := hrej'
+    _ ≤ _ := hrej
 
 private theorem completeness_figure1_of_one_le (hK : 0 < K) {T : ℕ} (hT : 1 ≤ T)
     {law : List Bool → PMF Bool}
@@ -1406,11 +1431,10 @@ private theorem completeness_figure1_of_one_le (hK : 0 < K) {T : ℕ} (hT : 1 �
   have hslack : (1 - 1 / 50 : ℝ) * T * (1 / (50 * T)) = 49 / 2500 := by
     field_simp
     ring
-  have hyes' : (2 / 3 : ℝ) ≤ (ev law (output T) true).toReal := by
-    simpa [ev] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hyes
+  change 2 / 3 ≤ ev law (output T) true at hyes
+  ennreal_to_real at hyes
   change 3 / 5 ≤ ev law (run (Params.figure1 K T) (honestProposer (Params.figure1 K T)) B) true
-  rw [← ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by simp)) (PMF.apply_ne_top _ _),
-    ENNReal.toReal_div, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  ennreal_to_real
   linarith
 
 private theorem soundness_figure1_succ (hK : 0 < K) (T : ℕ) {law : List Bool → PMF Bool}
@@ -1441,15 +1465,14 @@ private theorem soundness_figure1_succ (hK : 0 < K) (T : ℕ) {law : List Bool �
   have hKb : (K : ℝ) * (5 / (8 * (⌈150 * (K : ℝ)⌉₊ : ℝ))) ≤ 1 / 240 := by
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
     linarith
-  have hno' : ((ev law (output (T + 1))) true).toReal ≤ 1 / 3 := by
-    simpa [ev] using ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp)) hno
+  change ev law (output (T + 1)) true ≤ 1 / 3 at hno
+  ennreal_to_real at hno
   have hout := Probability.PMF.toReal_true_add_toReal_false (ev law (output (T + 1)))
   have hrun := Probability.PMF.toReal_true_add_toReal_false
     (ev law (run (Params.figure1 K (T + 1)) A (honestChallenger (Params.figure1 K (T + 1)))))
   change ev law (run (Params.figure1 K (T + 1)) A
     (honestChallenger (Params.figure1 K (T + 1)))) true ≤ 2 / 5
-  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (by finiteness), ENNReal.toReal_div,
-    ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  ennreal_to_real
   linarith
 
 end Proofs
@@ -1482,11 +1505,10 @@ theorem completeness_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ) {law : List Bo
     push_cast
     field_simp
     ring
-  have hyes' : (2 / 3 : ℝ) ≤ (ev law (output (T + 1)) true).toReal := by
-    simpa [ev] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hyes
+  change 2 / 3 ≤ ev law (output (T + 1)) true at hyes
+  ennreal_to_real at hyes
   change 3 / 5 ≤ ev law (run (Params.default K T) (honestProposer (Params.default K T)) B) true
-  rw [← ENNReal.toReal_le_toReal (ENNReal.div_ne_top (by simp) (by simp)) (PMF.apply_ne_top _ _),
-    ENNReal.toReal_div, ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  ennreal_to_real
   linarith
 
 /-- **Soundness, as a step.** A step toward [BrownCohenIrvingPiliouras2024, Theorem 6.2], not
@@ -1517,14 +1539,13 @@ theorem soundness_of_lipschitzAt_stepLaw {K : ℝ≥0} (hK : 0 < K) (T : ℕ)
     (fun bits k h => default_verdict_true_le hK T law bits k h) hL
   have hK20 : (K : ℝ) * (5 / (100 * (K : ℝ))) = 1 / 20 := by field_simp; ring
   rw [hq, hK20] at hrej
-  have hno' : ((ev law (output (T + 1))) true).toReal ≤ 1 / 3 := by
-    simpa [ev] using ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp)) hno
+  change ev law (output (T + 1)) true ≤ 1 / 3 at hno
+  ennreal_to_real at hno
   have hout := Probability.PMF.toReal_true_add_toReal_false (ev law (output (T + 1)))
   have hrun := Probability.PMF.toReal_true_add_toReal_false
     (ev law (run (Params.default K T) A (honestChallenger (Params.default K T))))
   change ev law (run (Params.default K T) A (honestChallenger (Params.default K T))) true ≤ 2 / 5
-  rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (by finiteness), ENNReal.toReal_div,
-    ENNReal.toReal_ofNat, ENNReal.toReal_ofNat]
+  ennreal_to_real
   linarith
 
 /-- **Completeness at `Params.figure1`, as a step.** A step toward

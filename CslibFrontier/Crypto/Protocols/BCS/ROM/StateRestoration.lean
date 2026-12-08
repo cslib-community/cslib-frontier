@@ -1494,14 +1494,8 @@ private theorem bcsJointExec_mem_good_properties [DecidableEq Stmt] [DecidableEq
     eq_of_validFSChain_ofFn hinv₃.2.2.1 hchain' hchain₃
   have horacles_eq :
       bcsExtractOracles decSym defaultSym s₁.1.1.1 d prf.roots =
-        bcsExtractOracles decSym defaultSym s₃.1.1.1 d prf.roots := funext fun j => by
-    have hmem_forb : prf.roots j ∈ s₂.1.1.2.flatMap (fun ((_, rts, _), _) => rts.take r) := by
-      rw [List.mem_flatMap]
-      refine ⟨_, hchain₂.2 j.val (by simp [j.isLt]), ?_⟩
-      dsimp only
-      rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
-      exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
-    exact (htr₁₂ ▸ hextract₂₃ (prf.roots j) hmem_forb).symm
+        bcsExtractOracles decSym defaultSym s₃.1.1.1 d prf.roots := funext fun j =>
+    (htr₁₂ ▸ hextract₂₃ (prf.roots j) (mem_flatMap_take_of_validFSChain hchain₂ j)).symm
   have hiop_acc :
       iopVerify iop x chals (bcsExtractOracles decSym defaultSym s₁.1.1.1 d prf.roots) = true := by
     simpa only [horacles_eq, hch_eq] using hiop_acc'

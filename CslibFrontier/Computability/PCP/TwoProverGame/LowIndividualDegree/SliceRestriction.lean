@@ -121,9 +121,9 @@ open scoped MatrixOrder ComplexOrder Kronecker Matrix.Norms.L2Operator
 variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
 private noncomputable def restrictAnswerPOVM
-    (M : POVM (Answer F (m + 1)) ι) (t : F) : POVM (Answer F m) ι := by
-  classical
-  exact (M.toMeasurement.map (restrictAnswer t)).toPOVM
+    (M : POVM (Answer F (m + 1)) ι) (t : F) : POVM (Answer F m) ι :=
+  open scoped Classical in
+  (M.toMeasurement.map (restrictAnswer t)).toPOVM
 
 /-- Restrict a finite tensor strategy while retaining its local spaces and shared state. -/
 noncomputable def restrictSliceTensor

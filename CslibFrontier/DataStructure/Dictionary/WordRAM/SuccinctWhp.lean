@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Fixed-Capacity Succinct Dynamic Dictionary with High-Probability `O_c(1)` Operations
@@ -716,49 +716,20 @@ private theorem span_exec_whp {c U V w n_max base : ℕ}
       x₁.regs baseReg = base ∧
       x₁.regs frontierReg = base + whpSpace c U V w n_max ∧
       (∀ j : Fin 0, x₁.regs ((subroutineCode c U V w n_max).initParams j) = Fin.elim0 j) := by
-  let s₁ := x.set baseReg (x.regs frontierReg)
-  let s₂ := s₁.set curReg (whpSpace c U V w n_max)
-  let s₃ := s₂.set frontierReg (base + whpSpace c U V w n_max)
-  have e₁ : ExecWithin (B := .exact) w (.op (.copy baseReg frontierReg)) x s₁ 1 :=
-    ExecWithin.copy
-  have e₂ : ExecWithin (B := .exact) w (.op (.const curReg (whpSpace c U V w n_max))) s₁ s₂ 1 :=
-    ExecWithin.const (hfit.of_le (Nat.le_add_left _ _))
-  have e₃ : ExecWithin (B := .exact) w
-      (.op (.exactBin .add frontierReg frontierReg curReg)) s₂ s₃ 1 := by
-    apply ExecWithin.op
-    rw [Op.eval_exactBin]
-    have hfr₂ : s₂.regs frontierReg = base :=
-      (set_regs_sReg_ne _ (by decide) _).trans ((set_regs_sReg_ne _ (by decide) _).trans hfr)
-    have hcur₂ : s₂.regs curReg = whpSpace c U V w n_max := by
-      simp only [s₂, Data.set_regs, update_sReg, ↓reduceIte]
-    rw [hfr₂, hcur₂]
-    exact Data.put_of_fits hfit
-  refine ⟨s₃, e₁.seq (e₂.seq e₃), rfl, ?_, ?_, fun j => Fin.elim0 j⟩
-  · unfold s₃ s₂ s₁ frontierReg; unfold frontierReg at hfr
-    simp only [Data.set_regs, update_sReg, Fin.reduceEq, ↓reduceIte, hfr]
-  · unfold s₃ frontierReg
-    simp only [Data.set_regs, update_sReg, ↓reduceIte]
+  dsimp only [subroutineCode]
+  wram_exec * [update_sReg]
+  exact ⟨rfl, by wram_simp [update_sReg], by wram_simp [update_sReg], fun j => Fin.elim0 j⟩
 
 private theorem exec_setResampleBaseCode {w base off : ℕ}
     (hfit : Fits w (base + off))
     {x : Data rWhp} (hbase : x.regs baseReg = base) :
     Exec w (setResampleBaseCode off) x (x.set (sReg 0) (base + off)) 2 := by
-  let x₁ := x.set (sReg 0) off
-  have e₁ : Exec (B := .exact) w (.op (.const (sReg 0) off)) x x₁ 1 :=
-    Exec.const (hfit.of_le (Nat.le_add_left _ _))
-  have e₂ : Exec (B := .exact) w (.op (.exactBin .add (sReg 0) baseReg (sReg 0)))
-      x₁ (x.set (sReg 0) (base + off)) 1 := by
-    have hx_set : x₁.set (sReg 0) (base + off) = x.set (sReg 0) (base + off) := by
-      cases x; simp [x₁, Data.set]
-    rw [← hx_set]
-    apply Exec.op
-    rw [Op.eval_exactBin]
-    have hb₁ : x₁.regs baseReg = base := (set_regs_sReg_ne _ (by decide) _).trans hbase
-    have h0₁ : x₁.regs (sReg 0) = off := by
-      simp only [x₁, Data.set_regs, update_sReg, ↓reduceIte]
-    rw [hb₁, h0₁]
-    exact Data.put_of_fits hfit
-  exact e₁.seq e₂
+  have hx_set : (x.set (sReg 0) off).set (sReg 0) (base + off) = x.set (sReg 0) (base + off) := by
+    cases x
+    simp [Data.set]
+  refine WP.Exact.exec ?_
+  wram_exec * [setResampleBaseCode, update_sReg]
+  rw [hx_set]
 
 /-- One seed-resampling stage of `initLargeCode`: point `sReg 0` at `base + off`, then resample
 the double-tabulation seed stored there. -/
@@ -783,7 +754,7 @@ private theorem resampleStage_execRand {w w₀ base off c_tab d b_char M : ℕ} 
   have hr := (BitPackedDoubleTabulation.resampleCode_execRand hw hw₀
     (resampleStage_regs0 y (base + off)) hfit).rename resampleReg_injective
   simpa only [resampleStage, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-    using (exec_setResampleBaseCode (hfit.of_le (Nat.le_add_right _ _)) hbase).seqRand hr
+    using (exec_setResampleBaseCode (by fits) hbase).seqRand hr
 
 private theorem isQueryBounded_resampleStage {w w₀ base off c_tab d b_char M : ℕ}
     (y : Data rWhp) :
@@ -811,7 +782,7 @@ private theorem mem_support_resampleStage {w w₀ base off c_tab d b_char M : �
       (∀ a, (a < base + off ∨ base + off + BitPackedDoubleTabulation.space w c_tab d b_char M ≤ a) →
         z.1.mem a = y.mem a) ∧
       z.2 = 2 + BitPackedDoubleTabulation.resampleSteps w c_tab d b_char M := by
-  have hya := hy.set (i := sReg 0) (hfit.of_le (Nat.le_add_right _ _))
+  have hya := hy.set (i := sReg 0) (v := base + off) (by fits)
   rw [resampleStage, ← bind_pure_comp] at hz
   obtain ⟨u, hu, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hz
   cases OracleComp.eq_of_mem_supportWith_pure hp
@@ -1257,21 +1228,15 @@ succinct dynamic dictionary (`Dynamic.spec U V n_max`). -/
     (bounded := by exact fun h => h.1)
     (arguments_fit := by
       intro s o hval i hi
-      have h32 := thirtyTwo_le_whpSpace c U V w n_max
-      have hfit2 : Fits w 2 := hfit.of_le (by omega)
-      have hfit1 : Fits w 1 := hfit2.of_le (by decide)
-      have hfit0 : Fits w 0 := hfit2.of_le (by decide)
+      have := thirtyTwo_le_whpSpace c U V w n_max
       rcases of_decide_eq_true hi with rfl | rfl | rfl <;> cases o with
-      | query u =>
-        dsimp only [encode]
-        split_ifs <;> first | exact hfit0 | exact u.isLt.trans hU
       | insert u v =>
+        have := hval.2
         dsimp only [encode]
-        split_ifs <;>
-          first | exact hfit1 | exact u.isLt.trans hU | exact hval.2.trans hV | exact hfit0
-      | delete u =>
+        split_ifs <;> fits
+      | _ =>
         dsimp only [encode]
-        split_ifs <;> first | exact hfit2 | exact u.isLt.trans hU | exact hfit0)
+        split_ifs <;> fits)
     (encode_matches := by
       intro o regs
       cases o <;>

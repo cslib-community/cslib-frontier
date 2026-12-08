@@ -417,6 +417,10 @@ _TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
         "`stride_omega` / `wram_arith`",
         *_STRIDE_OMEGA_TOKENS,
     ),
+    "CslibFrontier.Tactic.SumMatch": _tactic_spec(
+        "`sum_match_to_elim`",
+        "sum_match_to_elim", "sumMatchToElim", "SumMatch", "Tactic.SumMatch",
+    ),
     "CslibFrontier.Tactic.UpdateSimp": _tactic_spec(
         "`update_simp` / `stride_omega` / `wram_arith`",
         "update_simp", "updateSimp", "reduceUpdate", "reduceUpdateStep",

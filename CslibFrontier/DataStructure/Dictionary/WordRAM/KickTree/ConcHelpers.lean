@@ -14,6 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -32,7 +33,8 @@ Shared internal building block used by
   `numFac_mul_cubbies_mul_cubbySize_le`, `keyBits_lt_log_of_lt`).
 * `(Seed 0, Seed 1)` coordinate maps and pre-permutation identities (`cLoc01Seed`,
   `inPre01Seed`, `inPre01Seed_lt`, `inPre01Seed_disj_and_inj`, `encodeKey_cLocal_eq_cLoc01Seed`,
-  `encodeKey_sPref_eq_prePerm`, `sPrefBucket`, `sPrefLoad`, `cubbyLoad_eq_fac0_cLoc01`,
+  `evalSingleSeed_eq_evalSalted`, `encodeKey_sPref_eq_prePerm`, `sPrefBucket`, `sPrefLoad`,
+  `cubbyLoad_eq_fac0_cLoc01`,
   `sPrefLoad_intraNREquiv_eq`, `uSlotOf`, `uSlotOf_lt`, `card_le_mul_nMax_of_cubbyLoad_le`,
   `sPrefLoad_le_two_of_lt_keyBits`).
 * Unified single-seed and `KickSeedPrefix` bottom-table reductions (`maskSaltedSeed2`,
@@ -51,6 +53,8 @@ open Cslib.DataStructure.HashFamily.WordRAM
 open Cslib.Probability
 open Finset
 open scoped BigOperators ENNReal
+
+attribute [local wram_arith] qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff cubbyExp
 
 /-- Per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4`. -/
 @[expose] def bktCapKick (n_max : ℕ) : ℕ :=
@@ -128,9 +132,7 @@ theorem bktTableCells_le_choose (m : ℕ) :
 /-- Above `kickThreshold c`, `4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max`. -/
 theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
-  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
+  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by wram_omega
   have hbm : qTabKick c ≤ bMinKick c := by
     rw [bMinKick_eq]
     have hq1 : 1 ≤ qTabKick c := by omega
@@ -207,8 +209,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         u.val >>> Nat.log 2 n_max := by
       rw [← Nat.shiftRight_add, ← Nat.shiftRight_add]
       congr 1
-      unfold SuccinctWhp.bWhp cubbyExp
-      omega
+      wram_omega
     rw [hsh, Nat.shiftRight_eq_div_pow]
     by_cases hm : Nat.log 2 n_max ≤ keyBits U
     · refine Nat.div_lt_of_lt_mul ?_
@@ -225,8 +226,7 @@ theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
         SuccinctWhp.bWhp n_max + cubbyExp n_max + 2))
   have hq_exp :
       keyBits U - Nat.log 2 n_max + (SuccinctWhp.bWhp n_max + cubbyExp n_max + 2) ≤ keyBits U := by
-    unfold SuccinctWhp.bWhp cubbyExp at hkey ⊢
-    omega
+    wram_omega
   have hq_sh := (Nat.shiftLeft_lt hquot_lt).trans_le (Nat.pow_le_pow_right two_pos hq_exp)
   have hcomb1 :
       ((facOfSeed0 hs5 s0 u ||| (cLoc01Seed hs5 s0 s1 u <<< SuccinctWhp.bWhp n_max)) |||
@@ -261,6 +261,31 @@ theorem encodeKey_cLocal_eq_cLoc01Seed {c U n_max : ℕ}
       (v.val &&& (2 ^ SuccinctWhp.bCharWhp n_max - 1)) = v.val := by
     rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt v.isLt]
   rw [hs0, hand_eq]
+
+/-- Unfolds `evalSingleSeed` into `BitPackedDoubleTabulation.evalSalted` masked to `b` low bits
+when `s < 2 ^ bCharWhp n_max` and `w < 2 ^ w0Whp U`. -/
+theorem evalSingleSeed_eq_evalSalted {c U n_max : ℕ} (j : Fin 32)
+    (θ : KickSeedPrefix c U n_max 32) {s : ℕ} (hs : s < 2 ^ SuccinctWhp.bCharWhp n_max)
+    {w : ℕ} (hw : w < 2 ^ SuccinctWhp.w0Whp U) (b : ℕ) :
+    evalSingleSeed c U n_max j θ s w b =
+      (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+        (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+        (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
+        (⟨s, hs⟩, ⟨w, hw⟩)).val &&& (2 ^ b - 1) := by
+  unfold evalSingleSeed
+  change (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
+      (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ j)
+      (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩,
+       ⟨w % 2 ^ SuccinctWhp.w0Whp U, Nat.mod_lt _ (Nat.two_pow_pos _)⟩)).val &&&
+      (2 ^ b - 1) = _
+  have hs_eq : (⟨s % 2 ^ SuccinctWhp.bCharWhp n_max,
+      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨s, hs⟩ :=
+    Fin.ext (Nat.mod_eq_of_lt hs)
+  have hw_eq : (⟨w % 2 ^ SuccinctWhp.w0Whp U,
+      Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) = ⟨w, hw⟩ :=
+    Fin.ext (Nat.mod_eq_of_lt hw)
+  rw [hs_eq, hw_eq]
 
 /-- Rewrites `(encodeKey c U n_max θ u).sPref` as `intraNREquiv` applied to the pre-permutation
 `inPre01Seed` slot. -/
@@ -431,17 +456,9 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
         (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (θ 2)
         (⟨0, Nat.two_pow_pos _⟩,
           ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩)).val &&&
-        (cubbySize n_max - 1)) := by
-    unfold evalSingleSeed
-    dsimp only
-    have hs0 : (⟨0 % 2 ^ SuccinctWhp.bCharWhp n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ :
-        Fin (2 ^ SuccinctWhp.bCharWhp n_max)) = ⟨0, Nat.two_pow_pos _⟩ := Fin.ext (Nat.zero_mod _)
-    have hin : (⟨inPre01Seed hs5 (θ 0) (θ 1) u % 2 ^ SuccinctWhp.w0Whp U,
-          Nat.mod_lt _ (Nat.two_pow_pos _)⟩ : Fin (2 ^ SuccinctWhp.w0Whp U)) =
-        ⟨inPre01Seed hs5 (θ 0) (θ 1) u, inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u⟩ :=
-      Fin.ext (Nat.mod_eq_of_lt (inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u))
-    rw [hs0, hin]
-    rfl
+        (cubbySize n_max - 1)) :=
+    evalSingleSeed_eq_evalSalted 2 θ (Nat.two_pow_pos _)
+      (inPre01Seed_lt hth hkey hs5 (θ 0) (θ 1) u) (cubbyExp n_max)
   have hp : (encodeKey c U n_max θ u).sPref =
       (intraNREquiv c U n_max θ pfx
         ⟨((((u.val >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) &&& (cubbySize n_max - 1)) ^^^
@@ -631,9 +648,7 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   have h640 := bCharWhp_ge_mul_ell hth
-  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold cubbyExp
-    omega
+  have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   refine toOuterMeasure_kickSeed_of_bot_dens_le hth hk hsix_le_b 2
     (fun (_ : Unit) => (⟨0, Nat.two_pow_pos _⟩ : Fin (2 ^ SuccinctWhp.bCharWhp n_max)))
     (fun _ _ _ => rfl) _ fun θ₀ => ?_
@@ -656,9 +671,7 @@ theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
 theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max := by
   have hm := log_ge_of_kickThreshold hth
-  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold SuccinctWhp.bCharWhp
-    omega
+  have hb4 : 4 ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   exact (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos hb4)
 
 /-- Product bound `numBucketsWhp n_max * cubbiesPerFac n_max * cubbySize n_max ≤ n_max`. -/
@@ -704,8 +717,7 @@ theorem keyBits_lt_log_of_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
   have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have hell := sixtyFive_le_logLogFactor hth
-  unfold SuccinctWhp.bWhp cubbyExp at hkey
-  omega
+  wram_omega
 
 /-- In the tiny-universe edge case `keyBits U < bWhp + cubbyExp + 2`, `sPrefLoad ≤ 2`. -/
 theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
@@ -718,9 +730,7 @@ theorem sPrefLoad_le_two_of_lt_keyBits {c U n_max : ℕ} (hth : kickThreshold c 
   have hquot0 : ∀ u : Fin U, (encodeKey c U n_max θ u).quot = 0 := by
     intro u
     have hq := (valid_encodeKey hth θ u).2.2.2.2
-    have hfb : fullQuotBits U n_max = 0 := by
-      unfold fullQuotBits bucketIndexBits
-      omega
+    have hfb : fullQuotBits U n_max = 0 := by wram_omega
     rw [hfb, pow_zero] at hq
     omega
   let g (u : Fin U) : Fin 2 := ⟨(encodeKey c U n_max θ u).bWrap, (valid_encodeKey hth θ u).2.2.1⟩

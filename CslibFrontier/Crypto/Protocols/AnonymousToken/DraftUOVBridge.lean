@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -422,7 +423,10 @@ private theorem romDraftJointStep_map_state
     split_ifs with href
     swap
     · simp [ProbOracleComp.runWith_pure, PMF.pure_bind]
-    have hreplay := (ROMSignature.interpret_oracle_mono_and_replay _ hok).2 cache₁ fun _ _ h => h
+    have hreplay :=
+      (RandomOracle.mem_support_run_memoize_lookup _ _ hok).2.2.2 cache₁ fun _ _ h => h
+    change (OracleComp.interpret (ROMSignature.oracle Digest) _).run cache₁ =
+      PMF.pure (true, cache₁) at hreplay
     simp only [romDraftSpendPreCond, Bool.and_eq_true] at hpre
     simp [ProbOracleComp.runWith_query, UOV.HashAndSign.romExtractedIssuerHandler,
       DraftSpendRequest.toSpendRequest, Conservation.SpendRequest.inputNote, hpre, hreplay,

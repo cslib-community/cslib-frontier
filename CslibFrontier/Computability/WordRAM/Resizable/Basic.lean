@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -821,13 +822,6 @@ private def growLoopRegs (regs : Fin r → ℕ) (result cur idx zero one : Fin r
   let base := Function.update (Function.update (Function.update regs zero 0) one 1) result f
   Function.update (if i = 0 then base else Function.update base cur (f + i)) idx (i + 1)
 
-private theorem growLoopRegs_ne {regs : Fin r → ℕ} {j : Fin r} {f i : ℕ}
-    (hi : j ≠ idx) (hc : j ≠ cur) :
-    growLoopRegs regs result cur idx zero one f i j =
-      Function.update (Function.update (Function.update regs zero 0) one 1) result f j := by
-  dsimp only [growLoopRegs]; rw [Function.update_of_ne hi]
-  split_ifs <;> simp [Function.update_of_ne hc]
-
 private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs : Fin r → ℕ} {f : ℕ}
     (Q : ℕ → (ℕ → ℕ) → Prop) (hpos : 0 < regs count) (hL : f + regs count ≤ L_peak)
     (hcd : count ≠ result ∧ count ≠ cur ∧ count ≠ idx ∧ count ≠ zero ∧ count ≠ one) {m₀ : ℕ → ℕ}
@@ -841,8 +835,7 @@ private theorem growLoop_exec {w L_peak T : ℕ} {body : RCode .exact r} {regs :
         z.frontier = f + regs count ∧ Q (regs count - 1) z.mem := by
   have hcnt (i : ℕ) : growLoopRegs regs result cur idx zero one f i count = regs count := by
     obtain ⟨hcr, hcc, hci, hcz, hco⟩ := hcd
-    rw [growLoopRegs_ne hci hcc, Function.update_of_ne hcr, Function.update_of_ne hco,
-      Function.update_of_ne hcz]
+    update_simp [growLoopRegs]
   have hidx_val (i : ℕ) : growLoopRegs regs result cur idx zero one f i idx = i + 1 :=
     Function.update_self ..
   refine (RDemonicExec.loop_rel
@@ -863,9 +856,8 @@ private theorem growLoop_inc {w L_peak f i : ℕ} {regs : Fin r → ℕ} {m : �
       ⟨Function.update (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1)),
         m, f + (i + 1) + 1⟩ 1 P :=
   (RDemonicExec.exactBin hfr (by
-    dsimp only; rw [BinOp.evalExact, Function.update_of_ne hci.symm, Function.update_of_ne hco.symm,
-      growLoopRegs_ne hio.symm hco.symm, Function.update_of_ne hro.symm, Function.update_self]
-    simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
+    dsimp only [BinOp.evalExact]
+    update_simp [growLoopRegs]) hfit).mono le_rfl fun _ hz => by
       subst hz
       have hregs : Function.update (Function.update
           (growLoopRegs regs result cur idx zero one f i) cur (f + (i + 1))) idx (i + 1 + 1) =
@@ -938,10 +930,8 @@ theorem growDirtyCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin
     have hg' : DemonicGrow w f k x.mem y.mem := Nat.sub_add_cancel hpos ▸ hg
     have hg₀ := ((hx.set (i := zero) (fits_zero w)).set (i := one) h1).grow (dst := result) hw hg'
     have hfk' : Fits w (k - 1 + 1) := Nat.sub_add_cancel hpos ▸ hfk
-    refine ⟨?_, hg', hfr, by simp [hr, growLoopRegs_ne hri hrc, hk0, f],
-      fun j hjr hjc hji hjz hjo => by
-        rw [hr, growLoopRegs_ne hji hjc, Function.update_of_ne hjr, Function.update_of_ne hjo,
-          Function.update_of_ne hjz]⟩
+    refine ⟨?_, hg', hfr, by update_simp [hr, growLoopRegs],
+      fun j hjr hjc hji hjz hjo => by update_simp [hr, growLoopRegs]⟩
     cases y
     subst hr hfr
     dsimp only [growLoopRegs]
@@ -1015,8 +1005,7 @@ theorem growZeroCode_exec {w L_peak : ℕ} {count result cur idx zero one : Fin 
         subst hm; change i < k - 1 at hi
         exact seq_grow_store_zero (T := 1)
           (fun a ha => hx.zero_above (Nat.le_of_add_right_le ha)) hcz'.symm
-          (by dsimp only; rw [growLoopRegs_ne hiz.symm hcz'.symm, Function.update_of_ne hrz.symm,
-            Function.update_of_ne hzo, Function.update_self])
+          (by update_simp [growLoopRegs])
           ((Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f).trans hL_peak)
           (hw.of_le (Nat.add_le_add_left (by omega : i + 1 + 1 ≤ k) f))
           (growLoop_inc hci' hco' hio hro (by omega) (hfk.of_le (by omega)) ⟨rfl, rfl, rfl⟩)

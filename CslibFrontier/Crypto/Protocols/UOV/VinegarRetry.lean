@@ -1080,8 +1080,7 @@ theorem advantage_psExperiment_retry_shift_le [Fintype Target] [Nonempty Target]
   rw [min_comm] at hcap
   rw [show psExperimentSim (retryTrapdoorSystem base K₂) D =
       psExperimentSim (retryTrapdoorSystem base K₁) D from rfl]
-  game_trans [ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D)]
-    using [hcap, le_rfl]
+  game_trans using [hcap, le_rfl]
 
 private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
@@ -1109,8 +1108,7 @@ private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [
   rw [psExperimentReal, retryTrapdoorSystem, blockKeyTrapdoorSystem, blockKeyGen]
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
-  refine CloseTo.bind_right (PMF.uniformOfFintype (Matrix (Fin v) (Fin m) 𝔽)) fun O _ => ?_
-  refine CloseTo.bind_right _ fun P₁ _ => ?_
+  peel_binds O P₁
   let err : (Fin m → Matrix (Fin v) (Fin m) 𝔽) → ℝ≥0∞ := fun P₂ =>
     if (τ : ℝ≥0∞) ≤ vinegarSingularityProb (BlockKeyMaterial.mk O P₁.val P₂ P₁.property) then 1
     else (Q : ℝ≥0∞) * (τ : ℝ≥0∞) ^ Kexp

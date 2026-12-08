@@ -13,13 +13,10 @@ public import CslibFrontier.Computability.MCSP.PartialNP
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Computability.Complexity.Problems.CMMSA.Size
 import CslibFrontier.Computability.MCSP.PartialHardness.EvaluatorPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.MinRep
 import CslibFrontier.Foundations.Data.BitString.FunctionTables
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Seeding the CMMSA construction with random tables
@@ -157,10 +154,8 @@ variable {α : Type} {input : α ↪ List Bool}
 @[fun_prop]
 theorem computableInPolyTime_lamOf (lam₀ : ℕ) {I : α → CMMSAInstance}
     (hI : ComputableInPolyTime I input CMMSAInstance.encoding) :
-    ComputableInPolyTime (fun a => lamOf lam₀ (I a)) input encUnary :=
-  ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const lam₀)
-    ((ComputableInPolyTime.unary_pow 2).comp (ComputableInPolyTime.unary_add'
-      ((ComputableInPolyTime.encoding_length _).comp hI) (ComputableInPolyTime.const 1)))
+    ComputableInPolyTime (fun a => lamOf lam₀ (I a)) input encUnary := by
+  polytime [lamOf]
 
 /-- The explicit tables are polynomial-time in the instance and the random string. -/
 @[fun_prop]
@@ -168,25 +163,23 @@ theorem computableInPolyTime_seededTables (lam₀ : ℕ) {I : α → CMMSAInstan
     {r : α → List Bool} (hI : ComputableInPolyTime I input CMMSAInstance.encoding)
     (hr : ComputableInPolyTime r input encBits) :
     ComputableInPolyTime (fun a => seededTables lam₀ (I a) (r a)) input (encList encBits) := by
-  have hL := computableInPolyTime_lamOf lam₀ hI
-  have h₁ := ComputableInPolyTime.fst input encUnary
-  have h₂ := ComputableInPolyTime.snd input encUnary
-  have h₁₁ := ComputableInPolyTime.fst (encProd input encUnary) encUnary
-  -- the block size `2 ^ W`, from the triple `((a, v), y)`
-  have hB := ComputableInPolyTime.unary_pow_clog_const (ComputableInPolyTime.unary_mul'
-    (computableInPolyTime_maxWeight ((hI.comp h₁).comp h₁₁)) ((hL.comp h₁).comp h₁₁)) 2 2
+  have _ : ComputableInPolyTime (fun a => (I a).weights) input (encList encUnary) :=
+    CMMSAInstance.isPolyTime_weights hI
+  have _ : ComputableInPolyTime (fun p : α × ℕ => 2 ^ varLength (I p.1) (lamOf lam₀ (I p.1)) p.2)
+      (encProd input encUnary) encUnary :=
+    ComputableInPolyTime.unary_pow_clog_const
+      (ComputableInPolyTime.unary_mul'
+        (ComputableInPolyTime.listGetD_binary 0 (CMMSAInstance.isPolyTime_weights (by polytime))
+          (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+        (by polytime)) 2 2
+  have hB : ComputableInPolyTime
+      (fun p : (α × ℕ) × ℕ => 2 ^ Nat.clog 2 (maxWeight (I p.1.1) * lamOf lam₀ (I p.1.1)))
+      (encProd (encProd input encUnary) encUnary) encUnary :=
+    ComputableInPolyTime.unary_pow_clog_const
+      (ComputableInPolyTime.unary_mul' (computableInPolyTime_maxWeight (by polytime))
+        (by polytime)) 2 2
   simp only [← seedWidth_eq] at hB
-  -- the table length `2 ^ ℓ v`, from the pair `(a, v)`
-  have hlen := ComputableInPolyTime.unary_pow_clog_const (ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.listGetD_binary 0 (CMMSAInstance.isPolyTime_weights (hI.comp h₁))
-      (ComputableInPolyTime.unary_to_binary.comp h₂)) (hL.comp h₁)) 2 2
-  unfold seededTables
-  exact ComputableInPolyTime.mapWithInput (ComputableInPolyTime.unary_range'
-      ((ComputableInPolyTime.length_list _).comp (CMMSAInstance.isPolyTime_weights hI)))
-    (ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.unary_range' hlen)
-      (ComputableInPolyTime.bitsGetDWithInput ((hr.comp h₁).comp h₁₁)
-        (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (h₂.comp h₁₁) hB)
-          (.snd _ _)) false))
+  polytime [seededTables]
 
 /-! ### The randomized reduction -/
 

@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Computability.Interactive.Security.Oracle
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
@@ -777,8 +778,7 @@ private theorem eval_pbsSampleBlindingCoins (n : ℕ) (d : F.Desc) :
           ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind fun t₃ =>
             ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).map fun t₄ =>
               F.toPbsBlindingCoinsWord d ⟨t₁, t₂, t₃, t₄⟩ := by
-  simp only [pbsSampleBlindingCoins, pbsSampleSignerCoins, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, PMF.bind_map, PMF.map_comp, Function.comp_def,
+  simp only [pbsSampleBlindingCoins, pbsSampleSignerCoins, pmf_norm,
     toPbsBlindingCoinsWord, encScalar, Function.Embedding.coeFn_mk, encNat_apply,
     ZMod.val_natCast]
   rfl
@@ -1047,8 +1047,9 @@ private theorem pbsSignSessionHonest_step (d : F.Desc) (m : ℕ) (sk : List Bool
   have hview := F.pbsViewValidWord_honest d sk u zv hsk sc
     (F.pbsBlindChallengeWord d (List.ofFn c₀) bc)
   obtain ⟨hrec, hver⟩ := F.pbsVerifyWord_unblind_honest d sk u zv hsk sc bc (List.ofFn c₀)
+  dsimp only [ROMSignature.oracle] at hc₀
   have hor := ROMSignature.run_oracle_of_lookup_eq_some
-    (ROMSignature.lookup_of_mem_support_oracle hc₀)
+    (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₀).1
   simp only [htake, hview, ↓reduceIte, pbsROMVerify, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     hrec]

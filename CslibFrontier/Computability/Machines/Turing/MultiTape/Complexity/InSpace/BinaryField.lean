@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Linear workspace for table-free binary-polynomial operations
@@ -229,16 +230,14 @@ private theorem fold_inSpace {α : Type} {encIn : α ↪ List Bool}
           9 * (g p).length + 1 := by
     have h := fold_lengths (g p) ((bits p).take i) (initial p) ((g p).length - 1)
       (hwords p).1 (hwords p).2 le_rfl
-    simp only [encRegisters_apply, encRegistersFields, length_encProd, coefficients_length]
-    omega
+    enc_len [encRegisters_apply, encRegistersFields, coefficients_length]
   have hfold := foldlWith hg hbits hinit advance_inSpace
     (Q := fun p => 24 * ((encIn p).length + 1))
     (B := fun p => 9 * (g p).length + 1)
     (fun p i _ => by
       have h := hstates p i
       have hm := hmodulus p
-      simp only [length_encProd, coefficients_length, encBool_apply, List.length_singleton]
-      omega)
+      enc_len [coefficients_length])
     (fun p i _ => hstates p i)
   exact (encRegisters_product_budget hfold).weaken
     (.of_le_linear 100 100 fun p => by
@@ -267,13 +266,10 @@ theorem fieldMulMod_inSpace :
   have hinit := encRegisters_mk_budget hleft hzero
   have hout := fold_inSpace hg hright hinit
     (fun p => by simp [pad_length])
+    (fun p => by enc_len [encMulInput_apply, encMulInputFields, coefficients_length])
     (fun p => by
-      simp only [encMulInput_apply, encMulInputFields, length_encProd, coefficients_length]
-      omega)
-    (fun p => by
-      simp only [coefficients_length, pad_length, List.length_tail,
-        encMulInput_apply, encMulInputFields, length_encProd]
-      omega)
+      enc_len [coefficients_length, pad_length, List.length_tail,
+        encMulInput_apply, encMulInputFields])
   refine hout.of_enc_eq fun p => ?_
   rw [fold_agrees, fieldMulMod, modMulBits, pad_nil]
   simp only [pad_eq, List.length_tail, Fin.val_cast]
@@ -321,13 +317,8 @@ theorem modBits_inSpace :
   have hinit := encRegisters_mk_budget hone hzero
   have hout := fold_inSpace hg hf hinit
     (fun p => by simp [pad_length])
-    (fun p => by
-      simp only [encRemainderInput_apply, encRemainderInputFields,
-        length_encProd, coefficients_length]
-      omega)
-    (fun p => by
-      simp only [encRemainderInput_apply, encRemainderInputFields, length_encProd]
-      omega)
+    (fun p => by enc_len [encRemainderInput_apply, encRemainderInputFields, coefficients_length])
+    (fun p => by enc_len [encRemainderInput_apply, encRemainderInputFields])
   refine hout.of_enc_eq fun p => ?_
   rw [fold_agrees, modBits, pad_one, pad_nil]
   simp only [List.length_tail, Nat.sub_sub]

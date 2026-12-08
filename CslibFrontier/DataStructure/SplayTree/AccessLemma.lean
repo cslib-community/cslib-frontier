@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.SplayTree.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Sleator–Tarjan's Access Lemma, Static Optimality, and Update Bounds
@@ -230,8 +231,7 @@ theorem one_le_splayCost (res : SplayResult α) : 1 ≤ splayCost res :=
 /-- An amortized `splayCost` bound gives the same amortized bound on rotations. -/
 private theorem rotations_amortized_le {res : SplayResult α} {a c b : ℝ}
     (h : (splayCost res : ℝ) + a - c ≤ b) : (res.rotations : ℝ) + a - c ≤ b := by
-  have : (res.rotations : ℝ) ≤ splayCost res := by exact_mod_cast rotations_le_splayCost res
-  linarith
+  cast_linarith [rotations_le_splayCost res]
 
 /-! ### Elementary AM-GM Binary-Logarithm Inequality and Bottom-Up Access Lemma -/
 
@@ -290,7 +290,7 @@ private theorem splayUp_double_amortized_le {w : α → ℝ} (hw : ∀ y, 0 < w 
   have hr_root := nodeRank_congr (subtreeWeight_plug_congr w ctx hsw)
   have hpot_plug := potential_plug_sub_eq w ctx hsw
   have hite : (if ctx.isEmpty then (0 : ℝ) else 1) ≤ 1 := by split <;> norm_num
-  push_cast; linarith
+  cast_linarith
 
 /-- **Bottom-Up Access Lemma** ([SleatorTarjan1985b], Section 2, Lemma 1, p. 658):
 for any positive weights `w`, bottom-up splaying of `(x, l, r)` through `ctx` has amortized
@@ -862,7 +862,7 @@ theorem unitPotential_le_card_mul_logb {t : BinaryTree α} (ht : Ordered t) :
   simpa only [unitPotential, Finset.sum_const, nsmul_eq_mul] using h
 
 private theorem logb_two_card_add_one_nonneg (n : ℕ) : 0 ≤ Real.logb 2 ((n : ℝ) + 1) :=
-  Real.logb_nonneg (by norm_num) (by linarith [Nat.cast_nonneg (α := ℝ) n])
+  Real.logb_nonneg (by norm_num) (by cast_linarith)
 
 private theorem unitPotential_splay_node {t : BinaryTree α} (ht : Ordered t) (hne : t ≠ .nil)
     (x : α) :
@@ -955,10 +955,8 @@ theorem join_unitPotential_amortized_le {t₁ t₂ : BinaryTree α}
     ((join t₁ t₂).rotations : ℝ) +
         unitPotential (join t₁ t₂).tree - (unitPotential t₁ + unitPotential t₂) ≤
       3 * Real.logb 2 ((elements t₁).card + (elements t₂).card + 1) + 1 := by
-  have hn₁_nn : (0 : ℝ) ≤ (elements t₁).card := Nat.cast_nonneg _
-  have hn₂_nn : (0 : ℝ) ≤ (elements t₂).card := Nat.cast_nonneg _
   have hL : 0 ≤ Real.logb 2 (((elements t₁).card : ℝ) + (elements t₂).card + 1) :=
-    Real.logb_nonneg (by norm_num) (by linarith)
+    Real.logb_nonneg (by norm_num) (by cast_linarith)
   cases t₁ with
   | nil => simp only [join, unitPotential_nil, Nat.cast_zero]; linarith
   | node a l r =>

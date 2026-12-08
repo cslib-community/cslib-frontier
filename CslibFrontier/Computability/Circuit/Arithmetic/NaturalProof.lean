@@ -15,10 +15,10 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -442,13 +442,8 @@ theorem not_hasVPSuccinctHittingSets_of_finite {K : Type u} [Field K] [Finite K]
       MvPolynomial.coeff_X, hne, sub_zero] at hcoeff
     exact one_ne_zero hcoeff
   have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by
-    have h1 : (MvPolynomial.X α₀ ^ q : MvPolynomial (MonomialIndex (v n) (d n)) K).totalDegree ≤
-        q := by
-      rw [MvPolynomial.X_pow_eq_monomial]
-      exact (MvPolynomial.totalDegree_monomial_le _ _).trans (by simp)
-    have h2 : (MvPolynomial.X α₀ : MvPolynomial (MonomialIndex (v n) (d n)) K).totalDegree ≤
-        q := (MvPolynomial.totalDegree_X_le _).trans (by omega)
-    exact ((MvPolynomial.totalDegree_sub _ _).trans (max_le h1 h2)).trans (by omega)
+    dsimp only [D₀]
+    total_degree
   have hD₀_cw : ComputedWithin D₀ (2 * q + 5) := by
     have hpow_cw : ∀ k : ℕ, ComputedWithin
         (MvPolynomial.X α₀ ^ k : MvPolynomial (MonomialIndex (v n) (d n)) K) (2 * k + 1) := by
@@ -646,8 +641,7 @@ theorem eval_coeffVec_eq_zero_of_approximatedWithin_of_totalDegree_le
     rw [coeff_map, LaurentPolynomial.coeff_toLaurentSeries] at h
     have hα : α.val.degree ≤ d := α.property
     simpa only [Qt, MvPolynomial.coeff_truncateTotalDegree, hα, ite_true] using h
-  · exact hD _
-      ((MvPolynomial.totalDegree_map_le _ Qt).trans hQt_deg)
+  · exact hD _ (by total_degree)
       (hQt_cw.map (LaurentPolynomial.eval₂ (RingHom.id K) u))
 
 /-- **Unconditional border-closure equivalence for `VP` and `VPBar`**
@@ -845,8 +839,8 @@ theorem not_vanishes_on_sparse_of_totalDegree_lt_card
     exact mem_support_iff.1 hm h0
   have hDS_deg : DS.totalDegree ≤ D.totalDegree := by
     rw [hDS_eq]
-    refine totalDegree_finsetSum_le fun k hk => ?_
-    exact (totalDegree_monomial_le _ _).trans (le_totalDegree (Finset.mem_filter.1 hk).1)
+    total_degree
+    exact le_totalDegree (Finset.mem_filter.1 ‹_›).1
   obtain ⟨x, -, hx⟩ :=
     MvPolynomial.exists_eval_ne_zero_of_totalDegree_lt_card hDS0 (hDS_deg.trans_lt hT)
   refine ⟨ofCoeffVec (fun α => if α ∈ S then x α else 0), totalDegree_ofCoeffVec_le _,
@@ -1019,10 +1013,7 @@ theorem totalDegree_linearMatrixEntryPoly_le
     (i : Fin a) (j : Fin b) :
     (linearMatrixEntryPoly (d := d) L i j).totalDegree ≤ 1 := by
   rw [linearMatrixEntryPoly]
-  refine totalDegree_finsetSum_le fun α _ => ?_
-  exact (totalDegree_mul _ _).trans (by
-    rw [totalDegree_C, zero_add]
-    exact MvPolynomial.totalDegree_X_le α)
+  total_degree
 
 /-- The `r × r` minor distinguisher polynomial of a linear matrix map `L` on rows `I` and columns
 `J`, in the degree-`≤ d` coefficient variables `MonomialIndex n d` ([GrochowKumarSaksSaraf2017];

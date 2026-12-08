@@ -27,18 +27,14 @@ public import CslibFrontier.Languages.Probabilistic.UniformNat
 -- `import all`: reads private `Unlinkability` definitions (`PauseResult`, `runPause`,
 -- `resumeAfterCom`, `preLoopSim`, `challengeLoopSim`) for exact law equalities.
 import all CslibFrontier.Crypto.Protocols.AnonymousToken.Unlinkability
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 
 /-!
@@ -1088,27 +1084,7 @@ private theorem isOraclePPTOn_queryProofWord {Caller : Type} {encIn : Caller ↪
     (hwit : ComputableInPolyTime witFn encIn encProofWitness) :
     IsOraclePPTOn encIn (encSilentOption encBits)
       (fun a => queryProofWord proofBound (nFn a) (ckFn a) (stmtFn a) (witFn a)) := by
-  have hq : ComputableInPolyTime
-      (fun a => encProofQuery ⟨stmtFn a, witFn a⟩) encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := encProofQuery) (encIn := encProofQuery)
-      (encOut := encBits) fun _ => rfl).comp (encProofQuery_mk_polyTime hstmt hwit)
-  have hsum : ComputableInPolyTime
-      (fun a => (ckFn a).length + (encProofQuery ⟨stmtFn a, witFn a⟩).length) encIn encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.length_bits.comp hck)
-      (ComputableInPolyTime.length_bits.comp hq)
-  have hlim : ComputableInPolyTime
-      (fun a => 1 + proofBound (nFn a) ((ckFn a).length +
-        (encProofQuery ⟨stmtFn a, witFn a⟩).length))
-      encIn encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.const 1)
-      (hproofBound.comp (hn.prod hsum))
-  have htake : IsOraclePPTOn encIn encBits
-      (fun a => List.take (1 + proofBound (nFn a) ((ckFn a).length +
-        (encProofQuery ⟨stmtFn a, witFn a⟩).length)) <$>
-        ProbOracleComp.query ((), encProofQuery ⟨stmtFn a, witFn a⟩)) :=
-    IsOraclePPTOn.query_take () hq hlim
-  exact htake.map_with
-    ((Decoder.option Decoder.bits).computableInPolyTime.comp (ComputableInPolyTime.snd _ _))
+  realize_ppt [queryProofWord]
 
 private theorem take_encOption_bits_decode {bound : ℕ} (pi : List Bool)
     (hlen : pi.length + 1 ≤ bound) :

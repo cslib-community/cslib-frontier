@@ -500,7 +500,7 @@ theorem eval_run_prvSimReduction {σ : Type} (B : ℕ → PrvSimAdversary ValidC
       fun p => (PMF.uniformOfFintype _).bind (G p.1 p.2))
   · rw [PMF.bind_map]; rfl
   · rw [uniformList_map_keyFn_permFn, ← Cslib.Probability.PMF.uniformOfFintype_prod]
-    simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]; rfl
+    simp only [pmf_norm, G]
 
 /-! ### The exact bound -/
 

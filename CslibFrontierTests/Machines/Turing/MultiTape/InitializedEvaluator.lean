@@ -23,23 +23,31 @@ namespace CslibFrontierTests.InitializedEvaluator
 open Turing MultiTapeTM MultiTapePTM.BlockComputation
 open Cslib.TreeEval.Ary.Packed
 
+-- Named records retain the former binary field order and all framing bit-for-bit.
+example (m : Initializer.Metadata) : Initializer.encMetadata m =
+    encProd ScheduleSearch.encStartArgs encParameters (m.args, m.parameters) := rfl
+
+example (s : Initializer.State) : Initializer.encState s =
+    encProd Initializer.encMetadata (encProd encNat (encProd (encList encNat) encNat))
+      (s.metadata, s.cursor, s.bank, s.limit) := rfl
+
 /-- A small generic initializer with two child cells and four total bank cells. -/
-def seed : Initializer.State := (((1, 1, 0, 0), (1, 2, 2, 17)), 0, [], 1)
+def seed : Initializer.State := ⟨⟨⟨1, 1, 0, 0⟩, (1, 2, 2, 17)⟩, 0, [], 1⟩
 
 example : (Initializer.machine 0).runFrom [] seed 1 =
-    (((1, 1, 0, 0), (1, 2, 2, 17)), 1, [17], 2) := by decide
+    ⟨⟨⟨1, 1, 0, 0⟩, (1, 2, 2, 17)⟩, 1, [17], 2⟩ := by decide
 
 example : (Initializer.machine 0).runFrom [] seed 3 =
-    (((1, 1, 0, 0), (1, 2, 2, 17)), 3, [17, 17, 17], 4) := by decide
+    ⟨⟨⟨1, 1, 0, 0⟩, (1, 2, 2, 17)⟩, 3, [17, 17, 17], 4⟩ := by decide
 
 example : (Initializer.machine 0).runFrom [] seed 4 =
-    (((1, 1, 0, 0), (1, 2, 2, 17)), 4, [17, 17, 17, 17], 4) := by decide
+    ⟨⟨⟨1, 1, 0, 0⟩, (1, 2, 2, 17)⟩, 4, [17, 17, 17, 17], 4⟩ := by decide
 
 example : (Initializer.machine 0).halted
-    (((1, 1, 0, 0), (0, 0, 0, 0)), 0, [], 1) = true := by decide
+    ⟨⟨⟨1, 1, 0, 0⟩, (0, 0, 0, 0)⟩, 0, [], 1⟩ = true := by decide
 
-example : Initializer.step 0 (((0, 0, 0, 0), (0, 1, 0, 0)), 0, [], 1) =
-    (((0, 0, 0, 0), (0, 1, 0, 0)), 1, [0], 0) := by decide
+example : Initializer.step 0 ⟨⟨⟨0, 0, 0, 0⟩, (0, 1, 0, 0)⟩, 0, [], 1⟩ =
+    ⟨⟨⟨0, 0, 0, 0⟩, (0, 1, 0, 0)⟩, 1, [0], 0⟩ := by decide
 
 /-- The singleton source-machine control encoding. -/
 abbrev code : Fin 1 ≃ Fin 1 := Equiv.refl _
@@ -59,21 +67,21 @@ theorem selected_prime : fieldModulus 1 6 = 17 := by
   rfl
 
 /-- Actual metadata selection agrees with the small concrete execution below. -/
-theorem prepared : Initializer.prepare 0 1 (1, 1, 0, 0) =
-    (((1, 1, 0, 0), (3, 2, 8, 17)), 0, [], 1) := by
+theorem prepared : Initializer.prepare 0 1 ⟨1, 1, 0, 0⟩ =
+    ⟨⟨⟨1, 1, 0, 0⟩, (3, 2, 8, 17)⟩, 0, [], 1⟩ := by
   simp only [Initializer.prepare, parameters]
-  change (((1, 1, 0, 0), (3, 2, 8, fieldModulus 1 6)), 0, [], 1) = _
+  change (⟨⟨⟨1, 1, 0, 0⟩, (3, 2, 8, fieldModulus 1 6)⟩, 0, [], 1⟩ : Initializer.State) = _
   rw [selected_prime]
 
 example : observe ((InitializedEvaluator.machine control code).runFrom [true]
-    (InitializedEvaluator.start 0 1 (1, 1, 0, 0)) 7) =
+    (InitializedEvaluator.start 0 1 ⟨1, 1, 0, 0⟩) 7) =
       some ([20] ++ List.replicate 3 17) := by
   rw [InitializedEvaluator.start, prepared]
   decide
 
 example : (InitializedEvaluator.machine control code).halted
     ((InitializedEvaluator.machine control code).runFrom [true]
-      (InitializedEvaluator.start 0 1 (1, 1, 0, 0)) 7) = true := by
+      (InitializedEvaluator.start 0 1 ⟨1, 1, 0, 0⟩) 7) = true := by
   rw [InitializedEvaluator.start, prepared]
   decide
 

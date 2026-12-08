@@ -33,6 +33,7 @@ identifies `ZMod 2` with `Bool`; it equals Mathlib's `ZMod.ringEquivOfPrime`
 * `Cslib.BitString.bitVal_zmod_two_injective`, `Cslib.BitString.bitVal_zmod_two_surjective`:
   reading bits in `𝔽₂` via `bitVal (ZMod 2)` is bijective.
 * `Cslib.BitString.bitEquiv_symm_foldl_xor`: `bitEquiv.symm` turns a fold over `xor` into a sum.
+* `Cslib.BitString.signVal_bitEquiv_add`: `signVal ∘ bitEquiv` is a character of `(ZMod 2, +)`.
 
 ## References
 
@@ -87,5 +88,11 @@ theorem bitEquiv_symm_foldl_xor (l : List Bool) :
   rw [← map_list_sum]
   congr 1
   simp [List.sum_eq_foldl, Bool.add_eq_xor, Bool.zero_eq_false]
+
+/-- The `{±1}` sign character `signVal ∘ bitEquiv` turns addition in `ZMod 2` into multiplication.
+-/
+theorem signVal_bitEquiv_add (a b : ZMod 2) :
+    signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
+  rw [map_add, Bool.add_eq_xor, signVal_xor]
 
 end Cslib.BitString

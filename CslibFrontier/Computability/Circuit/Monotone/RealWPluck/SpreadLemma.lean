@@ -13,12 +13,12 @@ public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Foundations.Combinatorics.SetFamily.RaoEncodingStep
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -100,16 +100,11 @@ theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
   set q₀ : ℚ := min 1 (4 * (K : ℚ) * r₀⁻¹)
   have hq₀0 : (0 : ℚ) ≤ q₀ := le_min zero_le_one (by positivity)
   have hq₀_le_p : (q₀ : ℝ) ≤ p := by
-    have h1 : (q₀ : ℝ) ≤ 4 * (K : ℝ) * (r₀ : ℝ)⁻¹ := by
-      have h1q : q₀ ≤ 4 * (K : ℚ) * r₀⁻¹ := min_le_right _ _
-      have h1r := (Rat.cast_le (K := ℝ)).mpr h1q
-      push_cast at h1r
-      exact h1r
     have h2 : 4 * (K : ℝ) < (r₀ : ℝ) * p := (div_lt_iff₀ hp0).mp hr₀_lo
     have h3 : 4 * (K : ℝ) * (r₀ : ℝ)⁻¹ < p := by
       rw [← div_eq_mul_inv, div_lt_iff₀ hr₀_pos_R]
       linarith
-    exact le_trans h1 h3.le
+    cast_linarith [show q₀ ≤ 4 * (K : ℚ) * r₀⁻¹ from min_le_right _ _]
   have hbridge : (Cslib.SetFamily.ratBernProb q₀ (Cslib.SetFamily.upperClosure H) : ℝ) =
       bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
     rw [Cslib.SetFamily.ratBernProb, Cslib.SetFamily.upperClosure, Finset.sum_filter, Rat.cast_sum]
@@ -122,9 +117,7 @@ theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
     · simp only [hY, ↓reduceIte, Rat.cast_zero]
   have hrao_R : (4 / 5 : ℝ) ≤ bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
     rw [← hbridge]
-    have h := (Rat.cast_le (K := ℝ)).mpr hrao
-    norm_num at h
-    exact h
+    cast_linarith [hrao]
   have hmono := bernoulliProb_mono_param (E := fun Y => ∃ A ∈ H, A ⊆ Y)
     (by exact_mod_cast hq₀0) hq₀_le_p hp1
     (fun _ _ hAB ⟨C, hCH, hCA⟩ => ⟨C, hCH, Finset.Subset.trans hCA hAB⟩)

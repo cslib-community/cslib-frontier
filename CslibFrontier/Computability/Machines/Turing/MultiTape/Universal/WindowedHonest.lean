@@ -159,7 +159,7 @@ lemma length_eSol_le {D r : ℕ} {s : Sol} (hw : WInv D (D + 2) 0 (2 * r + 1) s.
 theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
     (hw : WInv (descLen d) (descLen d + 2) 0 (2 * r + 1) s.1)
     (ho : (encList encUnary s.2).length ≤ 3) :
-    Tstep ⟨(d, b, s.1), r, s.2⟩ ≤ stepK (descLen d) * (b * (Nat.log 2 b + 2) + r + 1) := by
+    Tstep ⟨⟨d, b, s.1⟩, r, s.2⟩ ≤ stepK (descLen d) * (b * (Nat.log 2 b + 2) + r + 1) := by
   obtain ⟨w, o⟩ := s
   dsimp only at hw ho ⊢
   have hDB : descLen d ≤ descLen d + 2 := by omega
@@ -186,13 +186,13 @@ theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
     rw [mul_comm] at h
     exact h.trans (Nat.mul_le_mul_left _ hbX)
   -- the evaluation of the recursion
-  have hBC : blockCost (d, b, w) ≤ 4 * costA (descLen d) (descLen d + 2) * X := by
-    have hcost := blockCost_le (a := (d, b, w)) hDB
+  have hBC : blockCost ⟨d, b, w⟩ ≤ 4 * costA (descLen d) (descLen d + 2) * X := by
+    have hcost := blockCost_le (a := ⟨d, b, w⟩) hDB
       ((hw.extract b).mono le_rfl (min_le_right _ _))
     have hpow : 2 ^ (Nat.log 2 b + 1 + 1) ≤ 4 * b := by
       have := Nat.pow_log_le_self 2 (show b ≠ 0 by omega)
       rw [pow_succ, pow_succ]; omega
-    calc blockCost (d, b, w)
+    calc blockCost ⟨d, b, w⟩
         ≤ 2 ^ (Nat.log 2 b + 1 + 1) * (Nat.log 2 b + 1 + 1) *
             costA (descLen d) (descLen d + 2) := hcost
       _ ≤ 4 * b * (Nat.log 2 b + 1 + 1) * costA (descLen d) (descLen d + 2) := by gcongr
@@ -204,7 +204,7 @@ theorem honest_step_cost (d : Desc) {b r : ℕ} {s : Sol} (hb : 1 ≤ b)
         (4 * descLen d + 2 * (96 * (descLen d + 1) ^ 2) + 14) * X := by
     linarith
   have p₂ : (w.2.length + 1) ^ 2 * (2 * descLen d + 1 + (2 * b + 1 + (eWin w).length) + 1 +
-      blockCost (d, b, w)) ≤ (descLen d + 2) ^ 2 * ((2 * descLen d + 96 * (descLen d + 1) ^ 2 +
+      blockCost ⟨d, b, w⟩) ≤ (descLen d + 2) ^ 2 * ((2 * descLen d + 96 * (descLen d + 1) ^ 2 +
         4 * costA (descLen d) (descLen d + 2) + 5) * X) :=
     Nat.mul_le_mul (Nat.pow_le_pow_left (by omega) 2) (by linarith)
   have p₃ : 2 * (eWin (block d b w).1).length + 1 + (encList encUnary (block d b w).2).length ≤

@@ -293,10 +293,13 @@ theorem mem_support_run_memoize_invariant {Query : Type} [BEq Query] [LawfulBEq 
       (tr'.map Prod.fst).Nodup ∧
       (∀ e ∈ tr', e.2 ∈ (dist e.1).support) ∧
       (∀ h : Query → Value, TraceConsistentWith h tr' → res = OracleComp.evalPure h prog) := by
-  obtain ⟨-, hsub, heval⟩ := RandomOracle.mem_support_run_memoize_lookup dist prog hmem
+  obtain ⟨-, hsub, heval, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist prog hmem
   obtain ⟨hnodup', hsupp'⟩ := OracleComp.run_interpret_invariant (memoize dist)
     (fun s => (s.map Prod.fst).Nodup ∧ ∀ e ∈ s, e.2 ∈ (dist e.1).support)
-    (fun q _ h _ _ hs => (mem_support_memoize_nodup dist q h.1 h.2 hs).2.2)
+    (fun q s h _ _ hs =>
+      ⟨RandomOracle.nodup_fst_of_mem_support_memoize dist q h.1 hs,
+       (RandomOracle.memoize_invariant dist (fun q' v' => v' ∈ (dist q').support) q s h.2
+         (fun _ hv => hv) _ hs).2⟩)
     prog tr ⟨hnodup, hsupp⟩ res tr' hmem
   exact ⟨hsub, hnodup', hsupp', fun h hcons =>
     heval h fun k v hv => hcons (k, v) (List.mem_of_lookup_eq_some hv)⟩
@@ -350,7 +353,7 @@ theorem pathQueriedInTrace_of_mem_support_merkleVerifyProg (dist : List Bool →
   supp_cases hmem [merkleVerifyProg, merkleRootOfPathProg, merkleInputsProg,
     OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.run_interpret_pure]
     with ⟨⟨cand, tr₂⟩, ⟨_, ⟨⟨⟨inputs, pos⟩, tr₁⟩, hfold, rfl⟩, hcand⟩, rfl, rfl⟩
-  obtain ⟨-, -, heval₁⟩ :=
+  obtain ⟨-, -, heval₁, -⟩ :=
     RandomOracle.mem_support_run_memoize_lookup dist
       (path.foldlM merkleInputsStepProg ([leaf], i)) hfold
   obtain ⟨hhead_lk, hlk₂, -⟩ :=
@@ -387,7 +390,7 @@ theorem pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg {β : Type*}
     supp_cases hmem [List.mapM_cons, OracleComp.run_interpret_bind, OracleComp.run_interpret_pure]
       with ⟨⟨c, tr₁⟩, hc, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
     rw [hcheck b] at hc
-    obtain ⟨hlk₂, hsub₂, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
+    obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
     have hhd := pathQueriedInTrace_of_mem_support_merkleVerifyProg dist d (root b) (pos b)
       (leaf b) (path b) hc fun k v hk => hh k v (hlk₂ k v hk)
     intro b' hb'

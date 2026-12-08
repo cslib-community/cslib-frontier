@@ -129,15 +129,11 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
         (by omega)⟩
   choose tp htp using hround
   -- a common time bound for the rounds of an instance, over the finitely many short words
-  let tRw : List Bool → ℕ := fun w => if h : ∃ p, encPos p = w then tp h.choose else 0
+  let tRw : List Bool → ℕ := Function.extend encPos tp 0
   let tR : α → ℕ := fun a => (List.finite_length_le Bool (ℓ a)).toFinset.sup tRw
   have htR (a : α) (p : π) (hp : (encPos p).length ≤ ℓ a) : tp p ≤ tR a := by
     have hmem : encPos p ∈ (List.finite_length_le Bool (ℓ a)).toFinset := by simpa using hp
-    have h1 : tRw (encPos p) = tp p := by
-      have hex : ∃ q, encPos q = encPos p := ⟨p, rfl⟩
-      simp only [tRw, hex, ↓reduceDIte]
-      exact congrArg tp (encPos.injective hex.choose_spec)
-    exact h1 ▸ Finset.le_sup (f := tRw) hmem
+    exact encPos.injective.extend_apply tp 0 p ▸ Finset.le_sup (f := tRw) hmem
   -- the specifications
   let tP : α → ℕ := fun a => tI a + (I a).length + 2
   let sP : α → ℕ := fun a =>

@@ -12,8 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
@@ -28,6 +26,7 @@ import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Random prime and modulus generation
@@ -191,10 +190,10 @@ private theorem eval_primeAttempt_apply (n p : ℕ) (b : Bool) :
     simp
   · exact fun q hq => by simp [PMF.map_apply, Ne.symm hq]
 
-/-- An attempt passes the test on a number that is not prime with probability at most `2⁻ⁿ`. -/
+/-- An attempt passes the test on a number that is not prime with probability at most `4⁻ⁿ`. -/
 private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
     (ProbComp.eval (primeAttempt n)).toOuterMeasure {a | a.2 = true ∧ ¬ a.1.Prime} ≤
-      (2 ^ n)⁻¹ := by
+      (4 ^ n)⁻¹ := by
   rw [eval_primeAttempt]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ _ fun p => ?_
   rw [PMF.toOuterMeasure_map_apply]
@@ -203,7 +202,7 @@ private theorem toOuterMeasure_primeAttempt_not_prime_le (n : ℕ) :
   · have hset : (fun verdict => (p, verdict)) ⁻¹' {a : ℕ × Bool | a.2 = true ∧ ¬ a.1.Prime} =
         {true} := Set.ext fun _ => by simp [hp]
     rw [hset, PMF.toOuterMeasure_apply_singleton]
-    exact eval_millerRabinTest_le_of_not_prime hp n
+    exact eval_millerRabinTest_le_quarter_pow_of_not_prime hp n
 
 /-- An attempt on a prime candidate passes, so an attempt fails with at most the probability
 that the candidate is not prime. -/
@@ -240,7 +239,7 @@ private theorem eval_retry_primeAttempt_some (n : ℕ) (a : ℕ × Bool) :
 
 /-- **The generator returns a number that is not prime with probability at most `3 n² 2⁻ⁿ`**
 ([KatzLindell2020], Section 9.2.1): by a union bound, each of the `3 n²` attempts passes the
-test on a number that is not prime with probability at most `2⁻ⁿ`. -/
+test on a number that is not prime with probability at most `4⁻ⁿ ≤ 2⁻ⁿ`. -/
 theorem toOuterMeasure_randomPrime_not_prime_le (n : ℕ) :
     (ProbComp.eval (randomPrime n)).toOuterMeasure {found | ∃ p, found = some p ∧ ¬ p.Prime} ≤
       3 * n ^ 2 * (2 ^ n)⁻¹ := by
@@ -252,7 +251,7 @@ theorem toOuterMeasure_randomPrime_not_prime_le (n : ℕ) :
       (primeAttempt n) (3 * n ^ 2))).toOuterMeasure (some '' {a : ℕ × Bool | ¬ a.1.Prime}) ≤
       (3 * n ^ 2 : ℕ) * (2 ^ n)⁻¹ :=
     OracleComp.toOuterMeasure_evalWith_retry_le _ _ _ _
-      (toOuterMeasure_primeAttempt_not_prime_le n) _
+      ((toOuterMeasure_primeAttempt_not_prime_le n).trans (by gcongr; norm_num)) _
   rw [eval_randomPrime, PMF.toOuterMeasure_map_apply, hpre]
   simpa using h
 
@@ -607,40 +606,29 @@ private theorem computableInPolyTime_combine :
       (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
       (encProd (encSilentOption encNat) (encSilentOption encNat))
       (encSilentOption (encProd encNat (encProd encNat encNat))) := by
-  have htriple : ComputableInPolyTime (fun pq : ℕ × ℕ => some (pq.1 * pq.2, pq.1, pq.2))
-      (encProd encNat encNat) (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    (ComputableInPolyTime.optionSome _).comp
-      ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
-        (ComputableInPolyTime.snd encNat encNat)).prod
-        ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.snd encNat encNat)))
   have hinner : ComputableInPolyTime
       (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
       (encProd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat)
       (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat)
-      (ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.const none)
-      (htriple.comp ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _)))
+    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime)
+      (by polytime)
   have hcombine : ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ =>
         x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
       (encProd (encSilentOption encNat) (encSilentOption encNat))
       (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat)
-      (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const none) hinner
+    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime) hinner
   exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
     Probability.IsPPTOn encUnary (encSilentOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
+  have := computableInPolyTime_combine
   have hcombine : ComputableInPolyTime
       (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
       (encProd (encProd encUnary (encSilentOption encNat)) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    computableInPolyTime_combine.comp
-      ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
-        (ComputableInPolyTime.snd _ _))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) := by polytime
   have hsecond : Probability.IsPPTOn (encProd encUnary (encSilentOption encNat))
       (encSilentOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
         (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=

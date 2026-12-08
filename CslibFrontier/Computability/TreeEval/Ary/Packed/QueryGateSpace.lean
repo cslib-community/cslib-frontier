@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native components of the same-input packed interpolation loop
@@ -124,16 +125,9 @@ theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
       fun q => (encState encG q).length) :
     ComputableInSpace (request start) (encState encG) (encSilentOption encT)
       (fun q => (encState encG q).length) := by
-  have hid := budget_id (enc := encState encG) (.refl _)
-  have hlimit := encParams_limit_budget encG (encState_params_budget encG hid)
-  have hk := encState_counter_budget encG hid
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encT) (enc := encSilentOption encT)).inO_one)
-      hstart
-  refine (budget_ite (budget_natLt hk hlimit) hsome
-    (budget_const (encB := encSilentOption encT) none)).of_enc_eq ?_
-  intro q
-  by_cases h : q.counter < q.params.limit <;> simp [request, h]
+  space [request]
+
+attribute [local fun_prop] mulMod_inSpace addMod_inSpace
 
 /-- Resumption computes the complete existing coordinate weight and one modular sum update.
 The cost of extracting the returned table value is explicitly required. -/
@@ -143,42 +137,21 @@ theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     ComputableInSpace (fun q : State γ × τ => resume answer q.1 q.2)
       (encProd (encState encG) encT) (encState encG)
       (fun q => (encProd (encState encG) encT q).length) := by
-  have hq := fst (encState encG) encT
-  have ht := snd (encState encG) encT
-  have hpar := encState_params_budget encG hq
-  have hgrid := encParams_grid_budget encG hpar
-  have hp := encGridParams_modulus_budget hgrid
-  have hs := encGridParams_alphabet_budget hgrid
-  have hn := encGridParams_coords_budget hgrid
-  have hx := encParams_point_budget encG hpar
-  have hk := encState_counter_budget encG hq
-  have hacc := encState_acc_budget encG hq
-  have hweight := budget_comp_linear gridWeight_inSpace
-    (budget_prod (budget_prod hp (budget_prod hs (budget_prod hn hk))) hx)
-  have hvalue := budget_comp_linear hanswer ht
-  have hmul := budget_comp_linear mulMod_inSpace
-    (budget_prod hp (budget_prod hvalue hweight))
-  have hsum := budget_comp_linear addMod_inSpace
-    (budget_prod hp (budget_prod hacc hmul))
-  have hnew := budget_ite (budget_natIsZero hp)
-    (budget_const (encB := encNat) 0) hsum
-  refine (encState_mk_budget encG hpar (budget_natSucc hk) hnew).of_enc_eq ?_
-  intro q
-  by_cases h : q.1.params.grid.modulus = 0 <;> simp [resume, gridSumStep, h]
+  have : ComputableInSpace
+      (fun q : State γ × τ => gridWeight q.1.params.grid.modulus q.1.params.grid.alphabet
+        q.1.params.grid.coords q.1.counter q.1.params.point)
+      (encProd (encState encG) encT) encNat (fun q => (encProd (encState encG) encT q).length) :=
+    budget_comp_linear (f := fun q : State γ × τ =>
+      ((q.1.params.grid.modulus, q.1.params.grid.alphabet, q.1.params.grid.coords, q.1.counter),
+        q.1.params.point)) gridWeight_inSpace (by space)
+  dsimp only [resume, gridSumStep]
+  space
 
 /-- Testing the limit uses only binary comparison of the counter and the supplied limit. -/
 theorem controller_halted_inSpace (encG : γ ↪ List Bool) (q : Params γ) :
     ComputableInSpace (controller q).halted (encState encG) encBool
       (fun st => (encState encG st).length) := by
-  have hid := budget_id (enc := encState encG) (.refl _)
-  have hlimit := encParams_limit_budget encG (encState_params_budget encG hid)
-  have hk := encState_counter_budget encG hid
-  refine (budget_finite (encC := encBool) Bool.not (budget_natLt hk hlimit)).of_enc_eq ?_
-  intro st
-  simp only [controller]
-  by_cases h : st.counter < st.params.limit
-  · simp [h, Nat.not_le_of_gt h]
-  · simp [h, Nat.le_of_not_gt h]
+  space [controller]
 
 /-- The assignment caller's query component, including supplier initialization. -/
 theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)

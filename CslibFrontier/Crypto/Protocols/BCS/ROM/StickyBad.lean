@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
+import Mathlib.Data.List.OfFn
 
 /-!
 # Forbidden Merkle digests, out-of-order Fiat–Shamir targets, and bad-state bounds for `bcsMemoize`
@@ -37,6 +38,8 @@ the sticky-bad handler wrapper `bcsStickyMemoize` analyzed via
 ## Main results
 
 * `Cslib.Crypto.Protocols.BCS.length_bcsForbiddenDigests_le`,
+  `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_not_elim`,
+  `Cslib.Crypto.Protocols.BCS.mem_flatMap_take_of_validFSChain`,
   `Cslib.Crypto.Protocols.BCS.mem_bcsForbiddenDigests_of_not_bcsGoodState_cons`,
   `Cslib.Crypto.Protocols.BCS.length_fsOutOfOrderTargets_le`: cardinality and bad-transition
   containment bounds for `bcsForbiddenDigests` and `fsOutOfOrderTargets`.
@@ -98,6 +101,19 @@ theorem mem_bcsForbiddenDigests_not_elim {r : ℕ} {Stmt Chal : Type}
     not_and] at hnot
   rcases hnot with ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
   exact ⟨h1, fun ⟨q, d'⟩ hp => ⟨fun h => h2 (q, d') hp h.symm, fun h => h3 (q, d') hp h.symm⟩, h4⟩
+
+/-- Every root `roots j` of a valid `r`-round Fiat–Shamir chain in `tr_FS` appears among the first
+`r` roots of some entry of `tr_FS`. -/
+theorem mem_flatMap_take_of_validFSChain {r : ℕ} {Stmt Chal : Type}
+    {tr_FS : List (BCSFSQuery Stmt Chal × Chal)} {x : Stmt}
+    {roots : Fin r → List Bool} {chals : List Chal}
+    (hchain : ValidFSChain tr_FS x (List.ofFn roots) chals) (j : Fin r) :
+    roots j ∈ tr_FS.flatMap (fun ((_, rts, _), _) => rts.take r) := by
+  rw [List.mem_flatMap]
+  refine ⟨_, hchain.2 j.val (by simp [j.isLt]), ?_⟩
+  dsimp only
+  rw [List.take_of_length_le (by simp [Nat.succ_le_of_lt j.isLt]), ← rootPrefix_eq_take_ofFn]
+  exact List.mem_ofFn.mpr ⟨Fin.last j.val, by simp⟩
 
 /-- If `BCSGoodState` holds on `st` and prepending `(msg, ans)` to `st.1` violates `BCSGoodState`,
 then `ans` belongs to `bcsForbiddenDigests r st`. -/

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRouting
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
@@ -22,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Single-key challenge program for cascade child channels
@@ -118,51 +118,33 @@ private theorem isOraclePPTOn_challengeHandler {family : List Bool → List Bool
     IsOraclePPTOn encChallengeCall (encProd encBits encChallengeState)
       (fun x : ChallengeCall => cascadeChildChallengeHandler family x.1.width x.1.security
         x.1.count x.1.selected x.1.keys x.2.1 x.2.2) := by
-  let hparams := ComputableInPolyTime.fst encChallengeParameters
-    (encProd encCascadeChildRequest encChallengeState)
-  let hrequestState := ComputableInPolyTime.snd encChallengeParameters
-    (encProd encCascadeChildRequest encChallengeState)
-  let hchannel := hrequestState.fst'.fst'
-  let hchannelBin := ComputableInPolyTime.unary_to_binary.comp hchannel
-  let hstate := hrequestState.snd'
-  let hcache := encChallengeState_idealAnswers_polyTime hstate
-  let hcursor := encChallengeState_assigned_polyTime hstate
-  let hn := encChallengeParameters_security_polyTime hparams
-  let hcount := encChallengeParameters_count_polyTime hparams
-  let hselected := encChallengeParameters_selected_polyTime hparams
-  let hwidth := encChallengeParameters_width_polyTime hparams
-  let hkeys := encChallengeParameters_keys_polyTime hparams
-  let hblock := ComputableInPolyTime.bitsRowWithInput hwidth (.const 0) hrequestState.fst'.snd'
-  let hnext := hcursor.unary_max' (hchannel.unary_add' (.const 1))
-  let hnextState := encChallengeState_mk_polyTime hnext hcache
-  have hguard : ComputableInPolyTime (fun x : ChallengeCall =>
-      decide (x.2.1.1 < x.1.count ∧ x.2.1.1 ≤ x.2.2.assigned)) encChallengeCall encBool :=
-    ComputableInPolyTime.decide_and (hchannel.unary_lt' hcount) (hchannel.unary_le' hcursor)
+  have hchannelBin : ComputableInPolyTime (fun x : ChallengeCall => x.2.1.1)
+      encChallengeCall encNat := ComputableInPolyTime.unary_to_binary.comp (by polytime)
   simp only [cascadeChildChallengeHandler]
-  refine IsOraclePPTOn.ite hguard ?_
-    (((ComputableInPolyTime.const ([] : List Bool)).prod hstate).isPPTOn.isOraclePPTOn)
-  refine IsOraclePPTOn.ite (hchannelBin.binary_lt' hselected) ?_ ?_
-  · have hsample := IsPPTOn.memoize (compute := fun (x : ChallengeCall) (_ : ℕ × List Bool) =>
-        BitString.sampleList x.1.security) hn.sampleList (hchannel.prod hblock) hcache
-    let hin := ComputableInPolyTime.fst encChallengeCall
-      (encProd encBits (encMemoCache encCascadeChildRequest encBits))
-    let hout := ComputableInPolyTime.snd encChallengeCall
-      (encProd encBits (encMemoCache encCascadeChildRequest encBits))
+  refine IsOraclePPTOn.ite (by polytime) ?_
+    (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
+  refine IsOraclePPTOn.ite (hchannelBin.binary_lt' (by polytime)) ?_ ?_
+  · have hsample := IsPPTOn.memoize (input := encChallengeCall)
+      (keyEncoding := encCascadeChildRequest)
+      (compute := fun (x : ChallengeCall) (_ : ℕ × List Bool) =>
+        BitString.sampleList x.1.security)
+      (query := fun x => (x.2.1.1, BitString.listRow x.1.width 0 x.2.1.2))
+      (cache := fun x => x.2.2.idealAnswers)
+      (ComputableInPolyTime.sampleList (by polytime)) (by polytime) (by polytime)
     simpa only [ProbOracleComp.sample_map, bind_pure_comp] using
       (hsample.isOraclePPTOn (Operation := Unit)).map_with
         (f := fun x out =>
           (out.1, CascadeChildChallengeState.mk (max x.2.2.assigned (x.2.1.1 + 1)) out.2))
-        (hout.fst'.prod (encChallengeState_mk_polyTime (hnext.comp hin) hout.snd'))
-  · refine IsOraclePPTOn.ite (hchannelBin.decide_eq' hselected) ?_ ?_
-    · let hin := ComputableInPolyTime.fst encChallengeCall encBits
-      let hout := ComputableInPolyTime.snd encChallengeCall encBits
-      simpa only [bind_pure_comp, Functor.map_map, Function.comp_def] using
-        (IsOraclePPTOn.query_take () hblock hn).map_with
-          (f := fun x reply => (reply, { x.2.2 with assigned := max x.2.2.assigned (x.2.1.1 + 1) }))
-          (hout.prod (hnextState.comp hin))
-    · let hkey := ComputableInPolyTime.bitsRowWithInput hn hchannel hkeys
-      exact (((hEval.comp (hkey.prod hblock)).bitsTakeWithInput hn).prod hnextState)
-        |>.isPPTOn.isOraclePPTOn
+        (by polytime)
+  · refine IsOraclePPTOn.ite (hchannelBin.decide_eq' (by polytime)) ?_ ?_
+    · simpa only [bind_pure_comp, Functor.map_map, Function.comp_def] using
+        (IsOraclePPTOn.query_take (input := encChallengeCall) ()
+          (request := fun x : ChallengeCall => BitString.listRow x.1.width 0 x.2.1.2)
+          (limit := fun x => x.1.security) (by polytime) (by polytime)).map_with
+          (f := fun (x : ChallengeCall) reply =>
+            (reply, { x.2.2 with assigned := max x.2.2.assigned (x.2.1.1 + 1) }))
+          (by polytime)
+    · exact (ComputableInPolyTime.isPPTOn (by polytime)).isOraclePPTOn
 
 private theorem challengeHandler_bounds (family : List Bool → List Bool → List Bool)
     (width n count selected : ℕ) (keys : List Bool) (request : ℕ × List Bool)
@@ -245,40 +227,25 @@ private theorem isOraclePPTOn_challengeAt {α : Type} {input : α ↪ List Bool}
         x.2.selected x.2.keys (program x.1)) := by
   let encCaller := encProd input encChallengeParameters
   let encCall := encHandlerCall encCaller (encFinEnum Unit) encChallengeState
-  let params := ComputableInPolyTime.snd input encChallengeParameters
-  let hparams := params.comp (ComputableInPolyTime.fst encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) encChallengeState))
-  let hrequestState := ComputableInPolyTime.snd encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) encChallengeState)
-  let hword := hrequestState.fst'.snd'
-  let hdecode := ((ComputableInPolyTime.undelimit.comp hword).length_bits_comp).prod
-    (ComputableInPolyTime.dropDelimited.comp hword)
   let handler (x : α × ChallengeParameters) (request : Unit × List Bool) state :=
     cascadeChildChallengeHandler family x.2.width x.2.security x.2.count x.2.selected
       x.2.keys (decodeChildRequest request.2) state
   have hhandler : IsOraclePPTOn encCall (encProd encBits encChallengeState)
       (fun x => handler x.1 x.2.1 x.2.2) :=
-    (isOraclePPTOn_challengeHandler hEval).preprocess (hparams.prod
-      (hdecode.prod hrequestState.snd'))
-  let hresourceParams := params.comp (ComputableInPolyTime.fst encCaller encBits)
-  let hcount := encChallengeParameters_count_polyTime hresourceParams
-  let hwidth := encChallengeParameters_width_polyTime hresourceParams
-  let hn := encChallengeParameters_security_polyTime hresourceParams
-  let fourCountWidth := (ComputableInPolyTime.const 4).unary_mul'
-    (((ComputableInPolyTime.const 2).unary_mul' hcount).unary_add' (.const 1) |>.unary_add' hwidth)
-  let hresources := (fourCountWidth.unary_add'
-    ((ComputableInPolyTime.const 2).unary_mul' hn)).unary_add' (.const 5)
+    (isOraclePPTOn_challengeHandler hEval).preprocess (input := encCall)
+      (prepare := fun x => (x.1.2, decodeChildRequest x.2.1.2, x.2.2))
+      (by polytime [decodeChildRequest])
   have hrun := hprogram.run_interpret_preprocess_open
     (operationEncoding := encFinEnum Unit) (stateEncoding := encChallengeState)
     (handler := handler) (prepare := Prod.fst) (initial := fun _ => ⟨0, []⟩)
     (resources := fun x _ => 4 * (2 * x.2.count + 1 + x.2.width) + 2 * x.2.security + 5)
-    (ComputableInPolyTime.fst input encChallengeParameters) hhandler (.const _)
+    (by polytime) hhandler (.const _)
     (fun x state => ∀ entry ∈ state.idealAnswers, entry.2.length ≤ x.2.security)
-    (fun _ => by simp) hresources (fun x request state hcache result hresult => by
+    (fun _ => by simp) (by polytime) (fun x request state hcache result hresult => by
       obtain ⟨hcache', hreply, hgrowth⟩ := challengeHandler_bounds family x.2.width x.2.security
         x.2.count x.2.selected x.2.keys (decodeChildRequest request.2) state result hcache hresult
       exact ⟨hcache', by omega, hgrowth⟩)
-  refine (hrun.map (ComputableInPolyTime.fst _ _)).congr ?_
+  refine (hrun.map (f := Prod.fst) (by polytime)).congr ?_
   intro x State oracle state
   unfold cascadeChildChallengeAtProgram
   rw [ProbOracleComp.interpret_simulate]
@@ -310,12 +277,11 @@ theorem isOraclePPTOn_cascadeChildChallengeWithIndex {α : Type} {input : α ↪
     IsOraclePPTOn input encBool
       (fun a => cascadeChildChallengeWithIndex family (width a) (n a) (count a)
         (selected a) (program a)) := by
-  let hin := ComputableInPolyTime.fst input encBits
-  let hkeys := ComputableInPolyTime.snd input encBits
-  let hparams := encChallengeParameters_mk_polyTime (hwidth.comp hin) (hn.comp hin)
-    (hcount.comp hin) (hselected.comp hin) hkeys
-  have hrun := (isOraclePPTOn_challengeAt hEval hprogram).preprocess (hin.prod hparams)
-  exact ((hcount.unary_mul' hn).sampleList.isOraclePPTOn (Operation := Unit)).bind_with hrun
+  exact ((ComputableInPolyTime.sampleList (count := fun a => count a * n a)
+    (by polytime)).isOraclePPTOn (Operation := Unit)).bind_with
+    ((isOraclePPTOn_challengeAt hEval hprogram).preprocess (input := encProd input encBits)
+      (prepare := fun p : α × List Bool => (p.1, ⟨width p.1, n p.1, count p.1, selected p.1, p.2⟩))
+      (by polytime))
 
 /-- Sample a challenge index from `indexBits` fair bits. If it is in range, draw one private
 `n`-bit key per channel and run the client with the simulated child oracle. An out-of-range
@@ -345,15 +311,15 @@ theorem isOraclePPTOn_cascadeChildChallengeProgram {α : Type} {input : α ↪ L
     (hbits : ComputableInPolyTime indexBits input encUnary) :
     IsOraclePPTOn input encBool (fun a =>
       cascadeChildChallengeProgram family (width a) (n a) (count a) (indexBits a) (program a)) := by
-  let hin := ComputableInPolyTime.fst input encNat
-  let hselected := ComputableInPolyTime.snd input encNat
-  let hcountBin := ComputableInPolyTime.unary_to_binary.comp (hcount.comp hin)
-  have hrun := isOraclePPTOn_cascadeChildChallengeWithIndex hEval (hprogram.preprocess hin)
-    (hwidth.comp hin) (hn.comp hin) (hcount.comp hin) hselected
   unfold cascadeChildChallengeProgram
-  exact ((hbits.sampleBinaryNat).isOraclePPTOn (Operation := Unit)).bind_with
-    (IsOraclePPTOn.ite (hselected.binary_lt' hcountBin) hrun
-      ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
+  exact ((hbits.sampleBinaryNat).isOraclePPTOn (Operation := Unit)).bind_with (IsOraclePPTOn.ite
+    (ComputableInPolyTime.binary_lt' (by polytime)
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
+    (isOraclePPTOn_cascadeChildChallengeWithIndex hEval
+      (hprogram.preprocess (input := encProd input encNat) (prepare := Prod.fst) (by polytime))
+      (width := fun p => width p.1) (n := fun p => n p.1) (count := fun p => count p.1)
+      (selected := Prod.snd) (by polytime) (by polytime) (by polytime) (by polytime))
+    ((ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn))
 
 private theorem isQueryBounded_cascadeChildChallengeHandler
     (family : List Bool → List Bool → List Bool) (width n count selected : ℕ)

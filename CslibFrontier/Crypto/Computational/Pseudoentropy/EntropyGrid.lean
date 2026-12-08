@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import Mathlib.Algebra.Order.Floor.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Foundations.Data.Nat.Div
 
@@ -230,8 +231,7 @@ private theorem rounded_budget (unit guess : ℕ) {entropy : ℝ}
   · exact .inl (by simp)
   · refine .inr ?_
     rw [Nat.cast_mul, Nat.cast_sub (by lia : 1 ≤ 2 * guess)]
-    push_cast
-    linarith [mul_le_mul_of_nonneg_left hguess (Nat.cast_nonneg unit)]
+    cast_nlinarith [hguess]
 
 /-- Rounding both true entropies down supplies a valid candidate. Four grid steps of
 pseudoentropy suffice; no algorithm for computing either entropy is assumed. -/
@@ -275,11 +275,9 @@ theorem exists_valid (n sourceBits bound : ℕ) {observationEntropy labelEntropy
         D * (sourceBits - observationEntropy - labelEntropy) := by
       by_cases hsmall : first + second + 2 ≤ D * sourceBits
       · rw [Nat.cast_sub hsmall, mul_sub, mul_sub]
-        push_cast
-        linarith only [hfirst_lt, hsecond_lt]
+        cast_linarith only [hfirst_lt, hsecond_lt]
       · rw [Nat.sub_eq_zero_of_le (by lia)]
-        push_cast
-        exact mul_nonneg hDr.le (by linarith only [htotal, hobservation, hlabel])
+        cast_nlinarith only [hDr, htotal, hobservation, hlabel]
     simpa only [remainingBits, ← hD_def, hquot, hrem, Nat.cast_mul, Nat.cast_ofNat, mul_assoc]
       using rounded_budget (scale n sourceBits bound) _ hremaining
 

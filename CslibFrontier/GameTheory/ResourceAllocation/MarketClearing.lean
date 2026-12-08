@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -29,7 +30,6 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -513,9 +513,7 @@ private theorem IsRegularMarketClearing.concaveOn_priceTaking {D : ℝ → ℝ �
     obtain ⟨N, hN⟩ := exists_nat_gt (D L t / (g μ - g L))
     refine ⟨N, fun n hn => ?_⟩
     have hlow : D L t + ((n + 1 : ℕ) : ℝ) * g L ≤ Cseq n := by
-      have hn_gt : D L t / (g μ - g L) < ((n + 1 : ℕ) : ℝ) := by
-        have : (N : ℝ) ≤ n := by exact_mod_cast hn
-        push_cast; linarith
+      have hn_gt : D L t / (g μ - g L) < ((n + 1 : ℕ) : ℝ) := by cast_linarith [hn]
       have := (div_lt_iff₀ (sub_pos.2 hL_lt)).1 hn_gt
       dsimp only [Cseq]; nlinarith
     have hhigh : Cseq n ≤ D H t + ((n + 1 : ℕ) : ℝ) * g H := by
@@ -1200,8 +1198,7 @@ theorem IsRegularMarketClearing.existsUnique_isMarketNashEquilibrium
       (hsol i _ hμ_lo).lt_of_pos (hgap_anti i _ hμ_lo) ⟨by positivity, by linarith⟩ (by
         simp only [gap, show C / 2 / C = 1 / 2 by field_simp]
         linarith [hi₁ i, (hD.invPriceScale_spec hμ_lo).1])
-    have hcard' : (2 : ℝ) ≤ Fintype.card ι := by exact_mod_cast hcard
-    calc C ≤ Fintype.card ι * (C / 2) := by nlinarith
+    calc C ≤ Fintype.card ι * (C / 2) := by cast_nlinarith [hcard]
       _ = ∑ _i : ι, C / 2 := by simp
       _ < ∑ i, sol i μ_lo := Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun i _ => hgt i
   -- Intermediate value theorem for aggregate demand `∑ i, sol i μ` in `μ`.

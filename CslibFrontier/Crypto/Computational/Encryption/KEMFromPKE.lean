@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -175,10 +176,7 @@ theorem eval_gameOn_kemToPKEAdversary_true (keyLen : ℕ → ℕ)
   rw [eval_gameOn_kemToPKEAdversary]
   simp only [pmf_norm, kemIdealGame, kemIdealGameWith, kemRealGameWith, encryptKeyEncaps,
     BitString.eval_sampleList, ↓reduceIte]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with k : 1
-  rw [PMF.bind_comm]
+  pmf_swap
 
 /-- Exact loss-one reduction for the encrypted-key KEM: a step toward [BonehShoup2023],
 Exercise 11.9(e), not the cited result, which is the asymptotic statement whose premise is
