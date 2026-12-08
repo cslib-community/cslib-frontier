@@ -110,15 +110,56 @@ TACTICS = {
 }
 
 
+_BACKTICK_RUN = re.compile(r"`+")
+
+
+def _fence_marker(line: str) -> tuple[str, int, str] | None:
+    """Return `(char, width, tail)` if `line` starts with >=3 backticks or tildes."""
+    marker = line.lstrip(" \t")
+    if marker[:1] not in ("`", "~"):
+        return None
+    ch = marker[0]
+    tail = marker.lstrip(ch)
+    width = len(marker) - len(tail)
+    return (ch, width, tail) if width >= 3 else None
+
+
+def _is_fence_opener(line: str) -> bool:
+    info = _fence_marker(line)
+    return info is not None and (info[0] == "~" or "`" not in info[2])
+
+
+def _paragraph_end(text: str, start: int) -> int:
+    """End offset of the Markdown paragraph containing `start` (stopping at blank or fence line)."""
+    n = len(text)
+    pos = start
+    while pos < n:
+        nl = text.find("\n", pos)
+        end = n if nl == -1 else nl
+        line = text[pos:end]
+        if not line.strip(" \t") or _is_fence_opener(line):
+            return pos
+        pos = end + 1
+    return n
+
+
 def strip_markdown(text: str) -> str:
-    """The text with fenced code blocks and closed HTML comments removed in linear time."""
+    """The text with fenced code blocks and closed HTML comments removed in linear time.
+
+    Balanced inline backtick code spans are skipped outside fences so literal `` `<!--` `` does
+    not start an HTML comment or desynchronize subsequent fenced code blocks."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     last_close = text.rfind("-->")
     out: list[str] = []
     fence: tuple[str, int] | None = None
-    pos = 0
+    pos = emit_from = 0
     line_end = -1
     n = len(text)
+    para_end = 0
+    runs_by_width: dict[int, list[int]] = {}
+    cursors: dict[int, int] = {}
+    bt = cm = -1
+    bt_line = cm_line = -1
     while pos < n:
         if pos > line_end:
             line_end = text.find("\n", pos)
@@ -126,29 +167,65 @@ def strip_markdown(text: str) -> str:
                 line_end = n
         in_fence = fence is not None
         if pos == 0 or text[pos - 1] == "\n":
-            line = text[pos:line_end]
-            marker = line.lstrip(" \t")
-            if marker[:1] in ("`", "~"):
-                ch = marker[0]
-                tail = marker.lstrip(ch)
-                width = len(marker) - len(tail)
+            info = _fence_marker(text[pos:line_end])
+            if info is not None:
+                ch, width, tail = info
                 if fence is None:
-                    if width >= 3 and (ch == "~" or "`" not in tail):
+                    if ch == "~" or "`" not in tail:
                         fence = (ch, width)
                 elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
                     fence = None
         if in_fence or fence is not None:
+            if pos > emit_from:
+                out.append(text[emit_from:pos])
             out.append(text[line_end:line_end + 1])
-        else:
-            start = text.find("<!--", pos, line_end)
-            if start != -1 and start + 4 <= last_close:
-                end = text.find("-->", start + 4)
-                out.append(text[pos:start])
-                out.append("\n" if text.find("\n", start, end) != -1 else " ")
-                pos = end + 3
+            pos = emit_from = line_end + 1
+            continue
+        if pos + 4 > last_close:
+            pos = line_end + 1
+            continue
+        if bt_line != line_end or (bt != -1 and bt < pos):
+            bt = text.find("`", pos, line_end)
+            bt_line = line_end
+        if cm_line != line_end or (cm != -1 and cm < pos):
+            cm = text.find("<!--", pos, line_end)
+            cm_line = line_end
+        if cm != -1 and (bt == -1 or cm < bt):
+            if cm + 4 <= last_close:
+                end = text.find("-->", cm + 4)
+                out.append(text[emit_from:cm])
+                out.append("\n" if text.find("\n", cm, end) != -1 else " ")
+                pos = emit_from = end + 3
                 continue
-            out.append(text[pos:line_end + 1])
+            pos = line_end + 1
+            continue
+        if bt != -1:
+            bt_end = bt + 1
+            while bt_end < line_end and text[bt_end] == "`":
+                bt_end += 1
+            width = bt_end - bt
+            if bt >= para_end:
+                para_end = _paragraph_end(text, line_end + 1) if line_end < n else n
+                runs_by_width = defaultdict(list)
+                cursors = {}
+                for m in _BACKTICK_RUN.finditer(text, bt, para_end):
+                    runs_by_width[m.end() - m.start()].append(m.start())
+            runs = runs_by_width.get(width)
+            cur = cursors.get(width, 0)
+            if runs is not None:
+                while cur < len(runs) and runs[cur] < bt_end:
+                    cur += 1
+                cursors[width] = cur
+            if runs is not None and cur < len(runs):
+                close_end = runs[cur] + width
+                cursors[width] = cur + 1
+                pos = close_end
+                continue
+            pos = bt_end
+            continue
         pos = line_end + 1
+    if emit_from < n:
+        out.append(text[emit_from:])
     return "".join(out)
 
 
@@ -190,7 +267,7 @@ def is_candidate(token: str) -> bool:
 # --- Reading declarations from Lean sources -------------------------------------------------------
 
 MODIFIERS = (r"(?:(?:private|protected|public|noncomputable|partial|unsafe|nonrec|"
-             r"scoped(?:\[[^\]]*\])?|local|meta)\s+)*")
+             r"scoped(?:[ \t]*\[[^\]]*\])?|local|meta)\s+)*")
 IDENT = r"[^\s:({\[⦃⟨,|@]+"
 DECL = re.compile(
     rf"^{MODIFIERS}(theorem|lemma|def|abbrev|instance|axiom|opaque|irreducible_def|"
@@ -435,6 +512,15 @@ def parse_source(text: str, decls: Declarations) -> None:
         # Respect the member/body context above before recognizing a command. Generated names
         # need its header, including when only a companion name was searched.
         cmd_line = _strip_attrs(_strip_in_prefixes(line))
+        if pending_custom is not None and (
+            DECL.match(cmd_line)
+            or NAMESPACE.match(cmd_line)
+            or SECTION.match(cmd_line)
+            or END.match(cmd_line)
+            or CUSTOM_DECL_CMD.match(cmd_line)
+        ):
+            emit_custom(*pending_custom)
+            pending_custom = None
         custom = None if pending_custom is not None else CUSTOM_DECL_CMD.match(cmd_line)
         if pending_custom is not None or custom is not None:
             if pending_custom is not None:

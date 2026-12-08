@@ -150,6 +150,51 @@ class CheckPrNamesTests(unittest.TestCase):
         self.assertEqual(cpn.extract_tokens("<!---> `keepB`"), ["keepB"])
         self.assertEqual(cpn.extract_tokens("a <!-- unclosed `keepC`"), ["keepC"])
 
+    def test_strip_markdown_skips_inline_code_spans_before_html_comments(self) -> None:
+        # Inline `` `<!--` `` followed by a real HTML comment must NOT swallow tokens in between.
+        inline_then_comment = (
+            "We handle `<!--` comments and check `realDecl` and `secondDecl`.\n"
+            "<!-- a real comment -->\n"
+            "And `thirdDecl`."
+        )
+        self.assertEqual(
+            cpn.extract_tokens(inline_then_comment),
+            ["<!--", "realDecl", "secondDecl", "thirdDecl"],
+        )
+
+        # Inline `` `<!--` `` followed by a fenced HTML block must NOT desynchronize the fence.
+        inline_then_fence = (
+            "We handle `<!--` and check `realDecl`.\n"
+            "```html\n<!-- example -->\n```\n"
+            "And `afterFence`."
+        )
+        self.assertEqual(
+            cpn.extract_tokens(inline_then_fence),
+            ["<!--", "realDecl", "afterFence"],
+        )
+
+        # Multi-backtick and multi-line inline code spans containing `<!--` are skipped verbatim.
+        multi_bt = (
+            "Use `` `<!--` `` and `realDecl`.\n"
+            "<!-- hidden `ghost` -->\n"
+            "And `after`."
+        )
+        self.assertEqual(cpn.extract_tokens(multi_bt), ["`<!--`", "realDecl", "after"])
+
+        multiline_span = (
+            "Use ``multi\n<!-- not a comment\n`` and `realDecl`.\n"
+            "<!-- real comment -->\n"
+            "And `after`."
+        )
+        self.assertEqual(
+            cpn.extract_tokens(multiline_span),
+            ["multi\n<!-- not a comment", "realDecl", "after"],
+        )
+
+        # Unclosed inline backticks do NOT swallow a subsequent real HTML comment.
+        unclosed_bt = "Stray `` before <!-- `hidden` --> and `realDecl`."
+        self.assertEqual(cpn.extract_tokens(unclosed_bt), ["realDecl"])
+
     def test_nested_bracket_attributes_and_scoped_modifiers_resolve(self) -> None:
         self.write(
             "CslibFrontier/Demo/NestedAttrs.lean",
@@ -162,6 +207,7 @@ class CheckPrNamesTests(unittest.TestCase):
             "theorem nested_mul_orig : True := trivial\n"
             "@[aesop (rule_sets := [PolyTime])] section InnerSec\n"
             "scoped[MyNS] def scoped_decl : Nat := 1\n"
+            "scoped [MyNS] def spaced_scoped_decl : Nat := 2\n"
             "end InnerSec\n"
             "@[aesop (rule_sets := [PolyTime])] syntax \"nested_attr_tac\" : tactic\n"
             "structure AttributedFields where\n"
@@ -174,6 +220,7 @@ class CheckPrNamesTests(unittest.TestCase):
             "Cslib.Demo.Attrs.nested_mul_orig",
             "Cslib.Demo.Attrs.nested_add_alias",
             "Cslib.Demo.Attrs.scoped_decl",
+            "Cslib.Demo.Attrs.spaced_scoped_decl",
             "Cslib.Demo.Attrs.AttributedFields.taggedField",
             "nested_attr_tac",
         ]
@@ -208,6 +255,8 @@ class CheckPrNamesTests(unittest.TestCase):
             "  exact `(command|\n"
             "    dec_structure phantomEnc phantomDec : S where\n"
             "      f : decNat)\n\n"
+            "dec_structure encTruncatedOnly\n"
+            "theorem after_incomplete_custom : True := trivial\n\n"
             "end Cslib.Demo.Codec\n",
         )
         valid = [
@@ -239,6 +288,8 @@ class CheckPrNamesTests(unittest.TestCase):
             "FieldCollision.dec_structure",
             "FieldCollision.port_equiv",
             "FieldCollision.afterField",
+            "Cslib.Demo.Codec.encTruncatedOnly",
+            "Cslib.Demo.Codec.after_incomplete_custom",
         ]
         for name in valid:
             with self.subTest(name=name):
@@ -282,6 +333,9 @@ class CheckPrNamesTests(unittest.TestCase):
             "nested_attrs": lambda n: "@[" + "[" * (n // 2) + "]" * (n // 2) + "] theorem f : True := trivial\n",
             "unclosed_attrs": lambda n: "@[" * (n // 2) + " theorem f : True := trivial\n",
             "many_fences": lambda n: "```\n" * (n // 4),
+            "inline_bt_then_cm": lambda n: "`a` " * (n // 4) + "<!-- real -->",
+            "unclosed_bt_distinct": lambda n: " ".join("`" * (i % 7 + 1) for i in range(n // 5)) + " <!-- real --> `end`",
+            "many_cm_then_bt": lambda n: "<!--x-->" * (n // 8) + " `end`",
         }
         for name, make in cases.items():
             t0 = time.perf_counter()

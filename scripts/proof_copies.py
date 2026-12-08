@@ -693,7 +693,11 @@ def _lean_rel_paths(root: Path, subdir: str) -> list[str]:
 
 
 def _line_fingerprint(words: tuple[str, ...]) -> tuple[int, int, int, int, int, int]:
-    """Cheap punctuation-count invariant of a normalized line (exact whenever `«` is absent)."""
+    """Cheap punctuation-count invariant of a normalized line (exact whenever `«` is absent).
+
+    Counts only tokens preserved verbatim by `line_shape` (ignoring guillemet identifiers such as
+    `«x:y»` or `«x=y»`, which `line_shape` abstracts to `?`), so equal shapes always share equal
+    fingerprints."""
     c_lp = c_lb = c_cm = c_eq = c_co = c_an = 0
     for t in words:
         if len(t) == 1:
@@ -709,11 +713,13 @@ def _line_fingerprint(words: tuple[str, ...]) -> tuple[int, int, int, int, int, 
                 c_co += 1
             elif t == "⟨":
                 c_an += 1
-        else:
-            if "=" in t:
-                c_eq += t.count("=")
-            if ":" in t:
-                c_co += t.count(":")
+        elif t == ":=":
+            c_co += 1
+            c_eq += 1
+        elif t == "=>":
+            c_eq += 1
+        elif t == "::":
+            c_co += 2
     return (c_lp, c_lb, c_cm, c_eq, c_co, c_an)
 
 
@@ -755,7 +761,7 @@ def _fast_strip_comments_strings(text: str) -> str | None:
             lit = CHAR_LITERAL.match(text, j)
             if lit:
                 out.append(text[pos:j])
-                out.append(" ")
+                out.append("\n" if "\n" in lit[0] else " ")
                 pos = i = lit.end()
             else:
                 i = j + 1
