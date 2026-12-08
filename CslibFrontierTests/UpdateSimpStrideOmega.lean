@@ -245,11 +245,32 @@ example (p : Prop) [Decidable p] (s₁ s₂ : DepState) (hs : s₁ = s₂)
       g k + (if p then s₁ else s₂).f i + s₁.f j ∧ s₁ = s₂ :=
   ⟨by update_simp [hs], hs⟩
 
--- Partially-applied non-recursive `def` still unfolds when `eq_1` has higher arity
+-- Partially-applied non-recursive `def` still unfolds when `eq_1` has higher arity,
+-- preserving `Simp.Result`'s reducible-defeq invariant on non-top-level and `let`-body calls
 private def testMapParam (f : ℕ → ℕ) (a v k : ℕ) : ℕ := Function.update f a v k
 
-example (f : ℕ → ℕ) (a v k : ℕ) (h : k ≠ a) : testMapParam f a v k = f k := by
-  update_simp [testMapParam]
+private def testLetParam (f : ℕ → ℕ) (a v k : ℕ) : ℕ :=
+  let g := Function.update f a v
+  g k
+
+example (P : ℕ → Prop) (f g : ℕ → ℕ) (a v c k : ℕ) (h : k ≠ a) (hc : f k ≠ c)
+    (hP : P (f k)) (hp : P (testMapParam f a v k)) :
+    testMapParam f a v k = f k ∧ P (testMapParam f a v k) ∧ P (testLetParam f a v k) ∧
+      Function.update g c 99 (testMapParam f a v k) = g (f k) ∧ P (f k) := by
+  update_simp [testMapParam] at hp
+  refine ⟨by update_simp [testMapParam], by update_simp [testMapParam]; exact hP,
+    by update_simp [testLetParam]; exact hP, by update_simp [testMapParam], hp⟩
+
+-- Semireducible structure type alias inside `ite` never crashes `reduceProj?`
+private def ToyAlias : Type := ToyState
+
+example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyAlias) (f g : ℕ → ℕ) (a k : ℕ)
+    (h : k ≠ a) (hs : s₁ = @ite ToyAlias p _ ⟨Function.update f a 7, 0⟩ ⟨f, 0⟩) :
+    Function.update g a 7 k + (if p then s₁ else s₂).arr k = g k + (if p then s₁ else s₂).arr k ∧
+      Function.update g a 7 k + (if p then (if q then s₁ else s₂).arr else g) k =
+        g k + (if p then (if q then s₁ else s₂).arr else g) k ∧
+      s₁.arr k = f k :=
+  ⟨by update_simp, by update_simp, by update_simp [hs]⟩
 
 -- Non-`Data` nested `ite` projection with no `Function.update` makes no spurious progress
 example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyState) (g : ℕ → ℕ) (k : ℕ)

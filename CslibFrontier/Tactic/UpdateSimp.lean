@@ -341,7 +341,9 @@ private def unwrapHead? (cfg : Config) (e : Expr) (allow : Expr → MetaM Bool) 
     let info ← getConstInfo name
     unless info.hasValue && info.levelParams.length == us.length do return none
     let val ← instantiateValueLevelParams info us
-    return some { expr := val.betaRev e.getAppRevArgs (useZeta := false), proof? := none }
+    let rhs := val.betaRev e.getAppRevArgs (useZeta := false)
+    let pf ← mkExpectedTypeHint (← mkEqRefl e) (← mkEq e rhs)
+    return some { expr := rhs, proof? := some pf }
   | _ => return none
 
 /-- Test whether `e` is an application of a structure projection function or `Expr.proj`. -/
@@ -386,16 +388,23 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
     return some ({ expr := mkAppN field extra, proof? := none }, false)
   if extra.isEmpty then
     let projFn := mkAppN fn.getAppFn (args.extract 0 info.numParams)
-    let .forallE _ _ cod _ ← whnf (← inferType projFn) | return none
+    let .forallE _ dom cod _ ← whnf (← inferType projFn) | return none
     if cod.hasLooseBVars then return none
     if let some it := matchIte? d then
-      let t' := mkApp projFn it.tBranch
-      let e' := mkApp projFn it.eBranch
-      let res ← mkAppOptM ``ite #[some cod, some it.p, some it.dec, some t', some e']
-      let pf ← mkAppOptM ``apply_ite
-        #[some it.γ, some cod, some projFn, some it.p, some it.dec,
-          some it.tBranch, some it.eBranch]
-      return some ({ expr := res, proof? := some pf }, isData)
+      let saved ← saveState
+      try
+        let t' := mkApp projFn it.tBranch
+        let e' := mkApp projFn it.eBranch
+        let res ← mkAppOptM ``ite #[some cod, some it.p, some it.dec, some t', some e']
+        let pf ← withDefault do
+          let p ← mkAppOptM ``apply_ite
+            #[some dom, some cod, some projFn, some it.p, some it.dec,
+              some it.tBranch, some it.eBranch]
+          mkExpectedTypeHint p (← mkEq fn res)
+        return some ({ expr := res, proof? := some pf }, isData)
+      catch _ =>
+        saved.restore
+        return none
     let allowStruct (e : Expr) : MetaM Bool := do
       if e.isAppOfArity ``ite 5 || e.isLet then return true
       if isData && (e.isAppOfArity `Cslib.WordRAM.Data.write 4 ||
@@ -405,9 +414,15 @@ private def reduceProj? (cfg : Config) (fn : Expr) : MetaM (Option (Simp.Result 
         if cfg.unfoldDefs.contains n then return true
       return (← projectCore? e info.i).isSome
     if let some rd ← unwrapHead? cfg d allowStruct then
-      let nextFn := mkApp projFn rd.expr
-      let pf? ← rd.proof?.mapM fun p => mkCongrArg projFn p
-      return some ({ expr := nextFn, proof? := pf? }, false)
+      let saved ← saveState
+      try
+        let nextFn := mkApp projFn rd.expr
+        let pf? ← rd.proof?.mapM fun p => withDefault do
+          mkExpectedTypeHint (← mkCongrArg projFn p) (← mkEq fn nextFn)
+        return some ({ expr := nextFn, proof? := pf? }, false)
+      catch _ =>
+        saved.restore
+        return none
   return none
 
 /-- Unfold one head step of `fn` if `fn` is a local `let`-bound `fvar`, a constant in
@@ -471,6 +486,22 @@ private def mkUpdateEqProof (fn : Expr) (u : UpdateApp) (k heq : Expr) : MetaM E
   let pCongr ← mkCongrArg fn heq
   mkEqTrans pCongr pSelf
 
+/-- Peel under a `let`/`have` binder `let x := val; ...`, preserving sharing if `x` still occurs
+in the simplified result and attaching a proof whose syntactic type matches `orig`. -/
+private def peelUnderLet (orig : Expr) (n : Name) (ty val : Expr)
+    (peelBody : Expr → MetaM (Option Simp.Result)) : MetaM (Option Simp.Result) :=
+  withLetDecl n ty val (nondep := false) fun x => do
+    let some r ← peelBody x | return none
+    let e' := r.expr
+    let finalE :=
+      if e'.containsFVar x.fvarId! then Expr.letE n ty val (e'.abstract #[x]) false else e'
+    let rawPf ← match r.proof? with
+      | none => mkEqRefl e'
+      | some pf => pure pf
+    let pfWrapped := Expr.letE n ty val (rawPf.abstract #[x]) false
+    let pf ← mkExpectedTypeHint pfWrapped (← mkEq orig finalE)
+    return some { expr := finalE, proof? := some pf }
+
 /-- Try a single peeling step on `(fn k)`, preserving local `let` structure to avoid exponential
 term duplication on chains like `let gm₁ := if ...; let gm₂ := if ...; ...`. -/
 private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
@@ -479,39 +510,21 @@ private partial def peelApplied (cfg : Config) (fn k : Expr) (fuel : Nat) :
   let fn := fn.cleanupAnnotations
   -- 1. Head `let`: `((let x := val; body) k)` is defeq to `let x := val; (body k)`.
   if let .letE n ty val body _ := fn then
-    let orig := mkApp fn k
-    let res? ← withLetDecl n ty val (nondep := false) fun x => do
-      let bodyInst := body.instantiate1 x
-      match ← peelApplied cfg bodyInst k (fuel - 1) with
-      | none => return none
-      | some r =>
-        let e' := r.expr
-        let (finalExpr, pf?) ←
-          if e'.containsFVar x.fvarId! then
-            let finalE := Expr.letE n ty val (e'.abstract #[x]) false
-            match r.proof? with
-            | none => pure (finalE, none)
-            | some pf =>
-              let pfWrapped := Expr.letE n ty val (pf.abstract #[x]) false
-              let eqTy ← mkEq orig finalE
-              pure (finalE, some (← mkExpectedTypeHint pfWrapped eqTy))
-          else
-            match r.proof? with
-            | none => pure (e', some (← mkEqRefl e'))
-            | some pf =>
-              let pfWrapped := Expr.letE n ty val (pf.abstract #[x]) false
-              let eqTy ← mkEq orig e'
-              pure (e', some (← mkExpectedTypeHint pfWrapped eqTy))
-        return some { expr := finalExpr, proof? := pf? }
-    return res?
-  -- 2. Head `lambda`: `((fun x => body) k)` beta-reduces cleanly.
+    return ← peelUnderLet (mkApp fn k) n ty val fun x =>
+      peelApplied cfg (body.instantiate1 x) k (fuel - 1)
+  -- 2. Head `lambda`: `((fun x => body) k)` beta-reduces cleanly (peeling nested `let`s too).
   if let .lam _ _ body _ := fn then
     let reduced := body.instantiate1 k
-    if let .app fn' k' := reduced then
-      match ← peelApplied cfg fn' k' (fuel - 1) with
-      | some r => return some { expr := r.expr, proof? := r.proof? }
-      | none => return some { expr := reduced, proof? := none }
-    return some { expr := reduced, proof? := none }
+    let rec peelReduced (e : Expr) (f : Nat) : MetaM (Option Simp.Result) := do
+      if f == 0 then return none
+      match e with
+      | .app fn' k' => peelApplied cfg fn' k' (f - 1)
+      | .letE n ty val b _ =>
+        peelUnderLet e n ty val fun x => peelReduced (b.instantiate1 x) (f - 1)
+      | _ => return none
+    match ← peelReduced reduced fuel with
+    | some r => return some r
+    | none => return some { expr := reduced, proof? := none }
   -- 3. `Data.mem`/`Data.regs` and general structure projections (constructors, `ite`, `let`s).
   if let some (pr, isDataProj) ← reduceProj? cfg fn then
     let stepRes ← pr.addExtraArgs #[k]
