@@ -12931,6 +12931,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Input
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeProgram
 public import CslibFrontier.DataStructure.Dictionary.CuckooHashing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationBounds
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle.EgidyGlasserPleyer.SearchProblem
 public import CslibFrontier.Crypto.Computational.MLDSA.SignedExtraction
 public import CslibFrontier.Crypto.Computational.GMW.Simulator
 public import CslibFrontier.Foundations.Data.Nat.Asymptotics
