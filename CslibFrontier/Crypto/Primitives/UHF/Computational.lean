@@ -297,8 +297,10 @@ theorem IsComputationalUHF.isMultiQueryUHF {encD : D ↪ List Bool} {encM : M �
     IsMultiQueryUHF encD encM setup valid H := by
   refine Game.Indistinguishable.of_negligible_succProbability fun A hA => ?_
   rcases isEmpty_or_nonempty M with hM | ⟨⟨fallback⟩⟩
-  · have hnil (ms : List M) : ms = [] := ms.eq_nil_iff_forall_not_mem.mpr fun m _ => hM.false m
-    simp [multiQueryGame, Game.withSetup, hnil, Game.succProbability]
+  · have hgame (n : ℕ) :=
+      multiQueryGame_eq_pure_false_of_subsingleton_valid setup valid H A n
+        (fun _ _ m _ _ _ => (hM.false m).elim)
+    simp [hgame, Game.succProbability]
   obtain ⟨cs, ds, hs⟩ := hsetup.length_le
   obtain ⟨ca, da, ha⟩ := hA.length_le
   let Q (n : ℕ) := ca * (2 * n + 2 + cs * (n + 1) ^ ds) ^ da
