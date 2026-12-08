@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.Fits
 
 /-!
 # Complete charged native query scans
@@ -60,7 +61,6 @@ theorem exec_scan {w N capacity : ℕ} (child : Bool) (x : Data registers) (inpu
         ¬(Block.mk (x.regs stamps) capacity).Owns a → y.mem a = x.mem a) ∧
       (∀ i, ¬ScanLocal i → y.regs i = x.regs i) := by
   let E := x.regs epoch + 1
-  have hE : Fits w E := hwidth.of_le (by dsimp [E]; omega)
   let P (j : ℕ) (y : Data registers) : Prop :=
     y.regs epoch = E ∧
     y.regs childCount = (scanSet child (x.regs term) input j).card ∧
@@ -80,15 +80,14 @@ theorem exec_scan {w N capacity : ℕ} (child : Bool) (x : Data registers) (inpu
     have hyt := hfrozen term (by decide)
     have hq := hcodes (y.regs index) hk
     have hcap := htable.card_le
-    obtain ⟨z, hz, hidx, hcz, htz, hmf, hrf⟩ := exec_scanInsert child y
+    obtain ⟨z, hz, hidx, hcz, htz, hmf, hrf⟩ := exec_scanInsert (w := w) child y
       (scanSet child (x.regs term) input (y.regs index)) (input (y.regs index))
       (by rw [hyb]; exact hread _ hk) hcount
       (by simpa only [hyo, hys, hye] using htable) hq
       (by simpa only [hyo, hys] using hsep)
       (by regs_frame) (by regs_frame) (by regs_frame)
-      (hwidth.of_le (by omega)) (hwidth.of_le (by rw [hyb]; omega))
-      (hwidth.of_le (by rw [hys]; omega)) (hwidth.of_le (by rw [hyo, hcount]; omega))
-      (hwidth.of_le (by rw [hcount]; omega)) (hwidth.of_le (by omega))
+      (by fits) (by rw [hyb]; fits) (by rw [hys]; fits) (by rw [hyo, hcount]; fits)
+      (by rw [hcount]; fits) (by fits)
     have hsource (i : ℕ) (hi : i < N) : z.mem (x.regs listBase + i) = input i := by
       rw [hmf _ (by simp only [hyo, Block.Owns]; omega) (by simp only [hys, Block.Owns]; omega)]
       exact hread i hi
@@ -99,8 +98,7 @@ theorem exec_scan {w N capacity : ℕ} (child : Bool) (x : Data registers) (inpu
         (by simpa only [hys] using has)).trans (hframe a hao has)
     · exact fun i hi => (hrf i (fun h => hi (Or.inl h))).trans (hfrozen i hi)
   refine WP.exists_execWithin ?_
-  dsimp only [E] at hE
-  wram_exec [scan, scanSetup, h1, hE]
+  wram_exec (disch := first | fits | omega) [scan, scanSetup, h1]
   wram_call (ExecWithin.loop_count P (fun _ hy => (hy.2.2.2.2.2 count (by decide)).trans hN)
     hstep (by wram_simp; exact Nat.zero_le _)
     ⟨by wram_simp; rfl, by wram_simp; simp [scanSet_zero],

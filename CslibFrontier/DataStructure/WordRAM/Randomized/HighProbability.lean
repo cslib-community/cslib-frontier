@@ -540,6 +540,91 @@ variable {B : Basis} {r_ds k_init w base : ℕ}
   {P : SubroutineCode B r_ds k_init} {D : StateTransitionSpec.{u, v, z}}
   {params : Fin k_init → ℕ} {s₀ : D.State}
 
+private theorem toHighProb_setup_exec (C : StateTransitionImpl P D w base params s₀)
+    {x₁ : Data r_ds} (hx₁ : x₁.Bounded w) (hb : x₁.regs P.baseReg = base)
+    (hfr : x₁.regs P.frontierReg = base + C.space)
+    (hpar : ∀ j, x₁.regs (P.initParams j) = params j)
+    (hz : ∀ a ∈ (Block.mk base C.space).footprint, x₁.mem a = 0) :
+    ∃ (m₀ : ProbComp (Data r_ds × ℕ)) (ν₀ : PMF (Unit × Data r_ds)),
+      ExecRand w P.initSetup x₁ m₀ ∧
+      OracleComp.IsQueryBounded m₀ 0 ∧
+      (∀ z ∈ m₀.support, z.2 ≤ C.setupTime) ∧
+      ν₀.map Prod.snd = (Prod.fst <$> m₀).eval ∧
+      (∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (PMF.pure ()) θ) ∧
+      ∀ p ∈ ν₀.support,
+        p.2.regs P.frontierReg = base + C.space ∧
+        C.rep s₀ p.2 ∧
+        Modifies (Block.mk base C.space).footprint x₁.mem p.2.mem := by
+  obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
+  refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
+  · intro z hz
+    supp_cases hz
+    exact hn₀
+  · simp [ProbComp.eval_pure]
+  · intro θ
+    cases θ
+    simp
+  · intro p hp
+    supp_cases hp
+    exact ⟨hfr', hrep, hmod⟩
+
+private theorem toHighProb_step_exec (C : StateTransitionImpl P D w base params s₀)
+    (worstCaseTime : ℕ) (hpot : ∀ x, C.potential x = 0)
+    (hcharge : ∀ {s o}, D.valid s o → C.charge s o ≤ worstCaseTime)
+    (o : D.Op) (ν : PMF (CoupledState Unit D.State r_ds))
+    (hsupp : ∀ t ∈ ν.support, D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs) :
+    ∃ (m_step : CoupledState Unit D.State r_ds → ProbComp (Data r_ds × ℕ))
+      (μ_step : CoupledState Unit D.State r_ds → PMF (CoupledState Unit D.State r_ds × ℕ)),
+      (∀ t ∈ ν.support,
+        ExecRand w P.code t.data (m_step t) ∧
+        (μ_step t).map (fun p => (p.1.data, p.2)) = (m_step t).eval ∧
+        ∀ p ∈ (μ_step t).support,
+          ∃ a : D.Result o,
+            D.step t.state o p.1.state a ∧
+            C.decode o p.1.data.regs = some a ∧
+            C.rep p.1.state p.1.data ∧
+            Modifies (Block.mk base C.space).footprint t.data.mem p.1.data.mem) ∧
+      (∀ θ', (((ν.bind μ_step).map Prod.fst).map CoupledState.seed) θ' ≤ 1 * (PMF.pure ()) θ') ∧
+      (False → ∃ s', ∀ p ∈ (ν.bind μ_step).support, p.1.state = s') ∧
+      (ν.bind μ_step).toOuterMeasure {p | worstCaseTime < p.2} ≤ 0 := by
+  classical
+  let hasInv : CoupledState Unit D.State r_ds → Prop := fun t =>
+    D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
+  have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
+      ∀ ht : hasInv t, ∃ a : D.Result o,
+        Exec w P.code t.data q.1 q.2.2 ∧
+        D.step t.state o q.2.1 a ∧
+        C.decode o q.1.regs = some a ∧
+        C.rep q.2.1 q.1 ∧
+        Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
+        q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
+    intro t
+    by_cases ht : hasInv t
+    · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
+      exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
+    · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
+  choose q hq using hwit
+  refine ⟨fun t => pure ((q t).1, (q t).2.2),
+    fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
+  · intro t ht_mem
+    obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
+    refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
+    supp_cases hp
+    exact ⟨a, hstep, hdec, hrep', hmod⟩
+  · intro θ'
+    cases θ'
+    simp [PMF.map_bind]
+  · refine le_of_eq ?_
+    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+    rintro p hp hlt
+    supp_cases hp with ⟨t, ht_mem, rfl⟩
+    obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
+    have hpot1 := hpot (q t).1
+    have hpot2 := hpot t.data
+    have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
+    change worstCaseTime < (q t).2.2 at hlt
+    omega
+
 /-- Canonical embedding of an unamortized deterministic `StateTransitionImpl` (`potential = 0` and
 uniform per-operation step bound `worstCaseTime`) into `HighProbStateTransitionImpl` with
 `failureProb = 0`. -/
@@ -572,57 +657,8 @@ noncomputable def toHighProb (C : StateTransitionImpl P D w base params s₀)
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval
   span_exec := C.span_exec
-  setup_exec hx₁ hb hfr hpar hz := by
-    obtain ⟨y, ⟨n₀, hn₀, he⟩, hfr', hrep, _, hmod⟩ := C.setup_exec hx₁ hb hfr hpar hz
-    refine ⟨pure (y, n₀), PMF.pure ((), y), he.execRand, .pure _ 0, ?_, ?_, ?_, ?_⟩
-    · intro z hz
-      supp_cases hz
-      exact hn₀
-    · simp [ProbComp.eval_pure]
-    · intro θ
-      cases θ
-      simp
-    · intro p hp
-      supp_cases hp
-      exact ⟨hfr', hrep, hmod⟩
-  step_exec _ o ν _ _ hsupp := by
-    classical
-    let hasInv : CoupledState Unit D.State r_ds → Prop := fun t =>
-      D.valid t.state o ∧ C.rep t.state t.data ∧ C.argMatch o t.data.regs
-    have hwit : ∀ t, ∃ q : Data r_ds × D.State × ℕ,
-        ∀ ht : hasInv t, ∃ a : D.Result o,
-          Exec w P.code t.data q.1 q.2.2 ∧
-          D.step t.state o q.2.1 a ∧
-          C.decode o q.1.regs = some a ∧
-          C.rep q.2.1 q.1 ∧
-          Modifies (Block.mk base C.space).footprint t.data.mem q.1.mem ∧
-          q.2.2 + C.potential q.1 ≤ C.charge t.state o + C.potential t.data := by
-      intro t
-      by_cases ht : hasInv t
-      · obtain ⟨y, s', a, n, h⟩ := C.step_exec o ht.2.1 ht.1 ht.2.2
-        exact ⟨(y, s', n), fun _ => ⟨a, h⟩⟩
-      · exact ⟨(t.data, t.state, 0), fun h => absurd h ht⟩
-    choose q hq using hwit
-    refine ⟨fun t => pure ((q t).1, (q t).2.2),
-      fun t => PMF.pure (⟨(), (q t).2.1, (q t).1⟩, (q t).2.2), ?_, ?_, nofun, ?_⟩
-    · intro t ht_mem
-      obtain ⟨a, he, hstep, hdec, hrep', hmod, _⟩ := hq t (hsupp t ht_mem)
-      refine ⟨he.execRand, by simp [ProbComp.eval_pure], fun p hp => ?_⟩
-      supp_cases hp
-      exact ⟨a, hstep, hdec, hrep', hmod⟩
-    · intro θ'
-      cases θ'
-      simp [PMF.map_bind]
-    · refine le_of_eq ?_
-      rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-      rintro p hp hlt
-      supp_cases hp with ⟨t, ht_mem, rfl⟩
-      obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
-      have hpot1 := hpot (q t).1
-      have hpot2 := hpot t.data
-      have hc_le : C.charge t.state o ≤ worstCaseTime := hcharge (hsupp t ht_mem).1
-      change worstCaseTime < (q t).2.2 at hlt
-      omega
+  setup_exec hx₁ hb hfr hpar hz := C.toHighProb_setup_exec hx₁ hb hfr hpar hz
+  step_exec _ o ν _ _ hsupp := C.toHighProb_step_exec worstCaseTime hpot hcharge o ν hsupp
 
 end Cslib.DataStructure.WordRAM.StateTransitionImpl
 

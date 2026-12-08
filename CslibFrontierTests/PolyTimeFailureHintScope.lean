@@ -6,7 +6,7 @@ Authors: Samuel Schlesinger
 
 module
 
-public import CslibFrontier.Tactic.PolyTime
+-- `import all`: exercises the private `failureHint` extension and internal wrappers directly.
 import all CslibFrontier.Tactic.PolyTime
 
 /-! # Failure-hint scope and exceptional exits
@@ -15,6 +15,8 @@ These internal controls seed real backend failures inside the invocation wrapper
 nested invocations. Lean's own exception constructors exercise resource and interrupt exits
 without changing search limits or relying on machine-dependent resource exhaustion.
 -/
+
+set_option linter.privateModule false
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime
 
@@ -45,9 +47,7 @@ private meta def observeAll (action : TacticM Unit) : TacticM (Except Exception 
   (inferInstance : MonadAlwaysExcept Exception TacticM).except.tryCatch
     (do action; pure (.ok ())) (fun ex => pure (.error ex))
 
-elab (name := checkFailureScope) "check_failure_scope " outer:term ", " inner:term : tactic => do
-  let outer ← Term.elabType outer
-  let inner ← Term.elabType inner
+private meta def checkFailureScope (outer inner : Expr) : TacticM Unit := do
   let message ← failureMessage <| Internal.withFailureHint "polytime" do
     let nested ← failureMessage <| Internal.withFailureHint "polytime" do
       seedHint inner
@@ -85,13 +85,15 @@ elab (name := checkFailureScope) "check_failure_scope " outer:term ", " inner:te
     unless (failureHint.getState (← getEnv)).isNone do
       throwError "failure hint escaped an exceptional exit"
 
-local allow_unused_tactic checkFailureScope
-
 #guard_msgs in
 example (outerMissing innerMissing : List Bool → Bool) :
     (outerMissing, innerMissing) = (outerMissing, innerMissing) := by
-  check_failure_scope (ComputableInPolyTime outerMissing encBits encBool),
-    (ComputableInPolyTime innerMissing encBits encBool)
-  rfl
+  run_tac do
+    let outerId := mkIdent `outerMissing
+    let innerId := mkIdent `innerMissing
+    checkFailureScope
+      (← Term.elabType (← `(ComputableInPolyTime $outerId encBits encBool)))
+      (← Term.elabType (← `(ComputableInPolyTime $innerId encBits encBool)))
+    evalTactic (← `(tactic| rfl))
 
 end CslibFrontierTests.PolyTimeFailureHintScope

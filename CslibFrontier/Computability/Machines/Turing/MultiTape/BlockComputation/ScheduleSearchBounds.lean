@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Quantitative selected-parameter bounds for schedule search
@@ -155,11 +156,10 @@ theorem selected_metadataSpace_le (N b σ q d B : ℕ) (hd : 0 < d) (hB : 0 < B)
 private theorem context_le_metadataSpace (N b σ q m alphabet limit p d r : ℕ) :
     (ConcreteSupplier.encContext (N, b, σ, q, m, alphabet, limit)).length ≤
       ConcreteSupplier.metadataSpace N b σ q m alphabet limit p d r := by
-  simp only [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace,
+  enc_len [ConcreteSupplier.encContext, ConcreteSupplier.metadataSpace,
     QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
-  omega
+    Interpolation.encContext_apply, Interpolation.encContextFields]
 
 /-- One selected candidate has linear bank storage and logarithmic storage per tree level. -/
 theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : ℕ, 0 < b →

@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Foundations.NumberTheory.AKS.Coefficients
 import Mathlib.Tactic.Linarith
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Multiplication modulo `X^r - 1` and `n` on the word RAM
@@ -118,10 +118,10 @@ private theorem view_update {m f : ℕ → ℕ} {t len k₀ : ℕ} (hk₀ : k₀
   funext a
   by_cases ha : a = t + k₀
   · subst ha; simp [view, hk₀]
-  · rw [Function.update_of_ne ha]
+  · update_simp
     simp only [view]
     split_ifs with h
-    · rw [Function.update_of_ne (by omega)]
+    · update_simp
     · rfl
 
 /-- The partial row sum `∑_{j' < j, (i + j') mod r = k} p i q j'`. -/
@@ -141,115 +141,38 @@ private theorem partSum_row (p q : ℕ → ℕ) (r i k : ℕ) :
     partSum p q r i r k = partSum p q r (i + 1) 0 k := by
   simp [partSum, rowSum, sum_range_succ]
 
-/-- The registers that every phase preserves. -/
-private def Regs (a b t r n : ℕ) (y : Data 14) : Prop := y.regs pa = a ∧ y.regs pb = b ∧
-  y.regs pt = t ∧ y.regs rr = r ∧ y.regs nn = n ∧ y.regs one = 1 ∧ y.regs zero = 0
-
-/-- The block hypotheses of `exec`, with `m` the original memory. -/
-private structure Hyp (w a b t r n : ℕ) (m : ℕ → ℕ) : Prop where
-  hn0 : 0 < n
-  hta : t + r ≤ a ∨ a + r ≤ t
-  htb : t + r ≤ b ∨ b + r ≤ t
-  hpa : ∀ i' < r, m (a + i') < n
-  hpb : ∀ j' < r, m (b + j') < n
-  hfa : Fits w (a + r)
-  hfb : Fits w (b + r)
-  hft : Fits w (t + r)
-  hf2 : Fits w (2 * r)
-  hfn : Fits w (n * n + n)
-
-private theorem clear_step {w a b t r n : ℕ} {m : ℕ → ℕ} (H : Hyp w a b t r n m) (y : Data 14)
-    (hy : Regs a b t r n y ∧ y.mem = view m t (y.regs i) (fun _ => 0))
-    (hc : y.regs i < r) :
-    ∃ z, ExecWithin w clearBody y z 3 ∧
-      (Regs a b t r n z ∧ z.mem = view m t (y.regs i + 1) (fun _ => 0)) ∧
-      z.regs i = y.regs i + 1 := by
-  obtain ⟨⟨hya, hyb, hyt, hyr, hyn, hyo, hyz⟩, hym⟩ := hy
-  have hft := H.hft
-  have hf2 := H.hf2
-  unfold clearBody Regs
-  wram_exec [hya, hyb, hyt, hyr, hyn, hyo, hyz]
-  wram_simp [hya, hyb, hyt, hyr, hyn, hyo, hyz]
-  rw [hym]
-  funext a'
-  simp only [Function.update_apply, view]
-  split_ifs <;> first | rfl | omega
-
-private theorem inner_step {w a b t r n I : ℕ} {m : ℕ → ℕ} (H : Hyp w a b t r n m) (hIr : I < r)
-    (y : Data 14)
-    (hy : Regs a b t r n y ∧ y.regs i = I ∧ y.regs u = m (a + I) ∧
-      y.mem = view m t r
-        (fun k' => partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I (y.regs j) k' % n))
-    (hc : y.regs j < r) :
-    ∃ z, ExecWithin w innerBody y z 11 ∧
-      (Regs a b t r n z ∧ z.regs i = I ∧ z.regs u = m (a + I) ∧
-        z.mem = view m t r
-          (fun k' =>
-            partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I (y.regs j + 1) k' % n)) ∧
-      z.regs j = y.regs j + 1 := by
-  obtain ⟨⟨hya, hyb, hyt, hyr, hyn, hyo, hyz⟩, hyi, hyu, hym⟩ := hy
-  obtain ⟨hn0, -, htb, hpa, hpb, -, hfb, hft, hf2, hfn⟩ := H
-  obtain ⟨J, hJ⟩ : ∃ J, y.regs j = J := ⟨_, rfl⟩
-  have hlt : J < r := by simpa only [hJ] using hc
-  rw [hJ] at hym
-  obtain ⟨k₀, hk₀⟩ : ∃ k₀, (I + J) % r = k₀ := ⟨_, rfl⟩
-  have hk₀r : k₀ < r := hk₀ ▸ Nat.mod_lt _ (by omega)
-  obtain ⟨p, hp⟩ : ∃ p, m (a + I) = p := ⟨_, rfl⟩
-  obtain ⟨q, hq⟩ : ∃ q, m (b + J) = q := ⟨_, rfl⟩
+private theorem inner_step {w a b t r n I J : ℕ} {m : ℕ → ℕ} (hn0 : 0 < n)
+    (htb : t + r ≤ b ∨ b + r ≤ t) (hpa : m (a + I) < n) (hpb : m (b + J) < n)
+    (hfb : Fits w (b + r)) (hft : Fits w (t + r)) (hf2 : Fits w (2 * r)) (hfn : Fits w (n * n + n))
+    (hIr : I < r) (hJr : J < r) (y : Data 14) (hyb : y.regs pb = b) (hyt : y.regs pt = t)
+    (hyr : y.regs rr = r) (hyn : y.regs nn = n) (hyo : y.regs one = 1) (hyi : y.regs i = I)
+    (hyu : y.regs u = m (a + I)) (hJ : y.regs j = J)
+    (hym : y.mem = view m t r
+      (fun k' => partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I J k' % n)) :
+    WP w innerBody y fun z t' => t' ≤ 11 ∧ z.regs j = J + 1 ∧
+      z.mem = view m t r
+        (fun k' => partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I (J + 1) k' % n) := by
+  set k₀ := (I + J) % r with hk₀
+  have hk₀r : k₀ < r := Nat.mod_lt _ (by omega)
+  set p := m (a + I)
+  set q := m (b + J)
   have hQJ : y.mem (b + J) = q := by
-    rw [hym, view_of_not_mem (by rcases htb with h | h <;> omega), hq]
-  obtain ⟨S, hS⟩ : ∃ S, partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I J k₀ = S :=
-    ⟨_, rfl⟩
-  have hSm : y.mem (t + k₀) = S % n := by rw [hym, view_add hk₀r, hS]
-  have hprod : p * q ≤ n * n := Nat.mul_le_mul (hp ▸ hpa I hIr).le (hq ▸ hpb J hlt).le
+    rw [hym, view_of_not_mem (by rcases htb with h | h <;> omega)]
+  set S := partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I J k₀ with hS
+  have hSm : y.mem (t + k₀) = S % n := by rw [hym, view_add hk₀r]
+  have hprod : p * q ≤ n * n := Nat.mul_le_mul hpa.le hpb.le
   have hSn : S % n < n := Nat.mod_lt _ hn0
   have hRn : (S % n + p * q) % n < n := Nat.mod_lt _ hn0
-  unfold innerBody innerProd innerAcc Regs
-  wram_exec [hya, hyb, hyt, hyr, hyn, hyo, hyz, hyi, hyu, hp, hJ, hQJ, hk₀, hSm]
-  wram_simp [hya, hyb, hyt, hyr, hyn, hyo, hyz, hyi, hyu, hp, hJ]
-  rw [hym, view_update hk₀r]
+  wram_exec * [innerBody, innerProd, innerAcc, hyb, hyt, hyr, hyn, hyo, hyi, hyu, hJ, hQJ, ← hk₀,
+    hSm]
+  wram_simp [hJ, hym, view_update hk₀r]
   congr 1 with k' : 1
-  rw [partSum_succ, Function.update_apply, hp, hq]
+  rw [partSum_succ, Function.update_apply]
   by_cases h : k' = k₀
-  · subst h; simp [hk₀, hS, Nat.mod_add_mod]
+  · subst h
+    simp [← hk₀, ← hS, p, q, Nat.mod_add_mod]
   · have h' : ¬(I + J) % r = k' := fun h' => h (hk₀ ▸ h'.symm)
     simp only [h, h', ↓reduceIte, Nat.add_zero]
-
-private theorem outer_step {w a b t r n : ℕ} {m : ℕ → ℕ} (H : Hyp w a b t r n m) (y : Data 14)
-    (hy : Regs a b t r n y ∧ y.mem = view m t r
-      (fun k' => partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r (y.regs i) 0 k' % n))
-    (hc : y.regs i < r) :
-    ∃ z, ExecWithin w outerBody y z (13 * r + 6) ∧
-      (Regs a b t r n z ∧ z.mem = view m t r
-        (fun k' =>
-          partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r (y.regs i + 1) 0 k' % n)) ∧
-      z.regs i = y.regs i + 1 := by
-  obtain ⟨⟨hya, hyb, hyt, hyr, hyn, hyo, hyz⟩, hym⟩ := hy
-  obtain ⟨I, hI⟩ : ∃ I, y.regs i = I := ⟨_, rfl⟩
-  have hlt : I < r := by simpa only [hI] using hc
-  rw [hI] at hym
-  have hPI : y.mem (a + I) = m (a + I) := by
-    rw [hym, view_of_not_mem (by rcases H.hta with h | h <;> omega)]
-  have hfa := H.hfa
-  have hf2 := H.hf2
-  let P (k : ℕ) (z : Data 14) : Prop :=
-    Regs a b t r n z ∧ z.regs i = I ∧ z.regs u = m (a + I) ∧
-      z.mem = view m t r
-        (fun k' => partSum (fun i' => m (a + i')) (fun j' => m (b + j')) r I k k' % n)
-  wram_exec [outerBody, hya, hI, hPI]
-  refine WP.name fun y₁ hy₁ => ?_
-  have hj₁ : y₁.regs j = 0 := by subst hy₁; wram_simp
-  have hP₁ : P (y₁.regs j) y₁ := by
-    subst hy₁
-    simp only [P, Regs]
-    wram_simp [hya, hyb, hyt, hyr, hyn, hyo, hyz, hI, hym]
-  obtain ⟨y₂, hrun₂, ⟨⟨hya₂, hyb₂, hyt₂, hyr₂, hyn₂, hyo₂, hyz₂⟩, hyi₂, _, hym₂⟩, _⟩ :=
-    ExecWithin.loop_count P (fun _ ⟨⟨_, _, _, hlim, _, _, _⟩, _⟩ => hlim) (inner_step H hlt)
-      (by omega) hP₁
-  refine WP.of_execWithin hrun₂ ?_
-  unfold Regs
-  wram_exec [hyi₂, hyo₂]
-  wram_simp [hya₂, hyb₂, hyt₂, hyr₂, hyn₂, hyo₂, hyz₂, hyi₂, hym₂, hI, hj₁, partSum_row]
 
 /-- **Multiplication modulo `X^r - 1` and `n`.** If the product block `[t, t + r)` is disjoint
 from both factor blocks, the factors' coefficients are below `n ≥ 1`, and the word size holds the
@@ -266,42 +189,49 @@ theorem exec {w : ℕ} (x : Data 14) {a b t r n : ℕ} (ha : x.regs pa = a) (hb 
         Cslib.AKS.mulCoeff n r (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) k') ∧
       (∀ a', ¬(t ≤ a' ∧ a' < t + r) → y.mem a' = x.mem a') ∧
       y.regs pa = a ∧ y.regs pb = b ∧ y.regs pt = t ∧ y.regs rr = r ∧ y.regs nn = n := by
-  have H : Hyp w a b t r n x.mem := ⟨hn0, hta, htb, hpa, hpb, hfa, hfb, hft, hf2, hfn⟩
-  let Clear (k : ℕ) (z : Data 14) := Regs a b t r n z ∧
-    z.mem = view x.mem t k (fun _ => 0)
-  let Product (k : ℕ) (z : Data 14) := Regs a b t r n z ∧ z.mem =
-    view x.mem t r (fun k' =>
-      partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r k 0 k' % n)
-  wram_exec [program]
-  refine WP.name fun x₀ hx₀ => ?_
-  have hi₀ : x₀.regs i = 0 := by subst hx₀; wram_simp
-  have hx₀' : Clear (x₀.regs i) x₀ := by
-    subst hx₀
-    simp only [Clear, Regs]
-    wram_simp [ha, hb, ht, hr, hn]
+  wram_exec * [program]
+  refine WP.loop_count (N := r) (T := 3)
+    (fun k z => z.mem = view x.mem t k (fun _ => 0))
+    (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le]) ?_ ?_ ?_
+  · wram_simp
     funext a'
     simp [view]
-  obtain ⟨y₁, hrun₁, ⟨⟨hya, hyb, hyt, hyr, hyn, hyo, hyz⟩, hym⟩, _⟩ :=
-    ExecWithin.loop_count Clear (fun _ ⟨⟨_, _, _, hlim, _, _, _⟩, _⟩ => hlim) (clear_step H)
-      (by omega) hx₀'
-  refine WP.of_execWithin hrun₁ ?_
-  wram_exec
-  refine WP.name fun y₂ hy₂ => ?_
-  have hi₂ : y₂.regs i = 0 := by subst hy₂; wram_simp
-  have hy₂' : Product (y₂.regs i) y₂ := by
-    subst hy₂
-    simp only [Product, Regs]
-    wram_simp [hya, hyb, hyt, hyr, hyn, hyo, hyz, hym]
-    congr 1
-  obtain ⟨y₃, hrun₃, ⟨⟨hya₃, hyb₃, hyt₃, hyr₃, hyn₃, _, _⟩, hym₃⟩, _⟩ :=
-    ExecWithin.loop_count Product (fun _ ⟨⟨_, _, _, hlim, _, _, _⟩, _⟩ => hlim) (outer_step H)
-      (by omega) hy₂'
-  refine WP.of_execWithin hrun₃ ⟨?_, fun k' hk' => ?_, fun a' ha' => ?_, hya₃, hyb₃, hyt₃, hyr₃,
-    hyn₃⟩
-  · rw [hi₀, hi₂, Nat.sub_zero]
-    nlinarith
-  · rw [hym₃, view_add hk']
-    simp only [Cslib.AKS.mulCoeff, partSum, rowSum, sum_range_zero, add_zero]
-  · rw [hym₃, view_of_not_mem ha']
+  · intro I hIr v mem hI hym
+    wram_simp at hI hym
+    wram_exec * [clearBody, ht, hI]
+    wram_simp [hI, hym]
+    funext a'
+    simp only [Function.update_apply, view]
+    split_ifs <;> first | rfl | omega
+  · intro v₁ m₁ _ hm₁
+    wram_simp at hm₁
+    wram_exec *
+    refine WP.loop_count (N := r) (T := 13 * r + 6)
+      (fun I z => z.mem = view x.mem t r (fun k' =>
+        partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I 0 k' % n))
+      (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le])
+      (by wram_simp [hm₁, partSum, rowSum, sum_range_zero, Nat.zero_mod]) ?_ ?_
+    · intro I hIr v₂ m₂ hI hym₂
+      wram_simp at hI hym₂
+      have hPI : m₂ (a + I) = x.mem (a + I) := by
+        rw [hym₂, view_of_not_mem (by rcases hta with h | h <;> omega)]
+      wram_exec * [outerBody, ha, hI, hPI]
+      refine WP.loop_count (N := r) (T := 11)
+        (fun J z => z.mem = view x.mem t r (fun k' =>
+          partSum (fun i' => x.mem (a + i')) (fun j' => x.mem (b + j')) r I J k' % n))
+        (by decide) (by wram_simp [hr]) (by wram_simp [Nat.zero_le])
+        (by wram_simp [hym₂])
+        (fun J hJr v₃ m₃ hJ hym₃ => inner_step hn0 htb (hpa I hIr) (hpb J hJr) hfb hft hf2 hfn
+          hIr hJr _ (by wram_simp [hb]) (by wram_simp [ht]) (by wram_simp [hr]) (by wram_simp [hn])
+          (by wram_simp) (by wram_simp [hI]) (by wram_simp) hJ hym₃) ?_
+      intro v₄ m₄ _ hym₄
+      wram_simp at hym₄
+      wram_exec * [hI]
+      wram_simp [hI, hym₄, partSum_row]
+    · intro v₅ m₅ _ hym₅
+      wram_simp [ha, hb, ht, hr, hn] at hym₅ ⊢
+      refine ⟨by nlinarith, fun k' hk' => ?_, fun a' ha' => by rw [hym₅, view_of_not_mem ha']⟩
+      rw [hym₅, view_add hk']
+      simp only [Cslib.AKS.mulCoeff, partSum, rowSum, sum_range_zero, add_zero]
 
 end Cslib.Algorithms.WordRAM.AKS.PolyMul

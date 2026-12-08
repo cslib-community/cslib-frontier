@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.DataStructure.StateTransition.ClientMap
@@ -479,7 +480,6 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
     (hfit : Fits w (metaBase + offCompItems U w N)) (i : Fin 36) :
     Fits w (mkCompParams U V w N i) := by
   have hoff : Fits w (offCompItems U w N) := lt_of_le_of_lt (Nat.le_add_left _ _) hfit
-  have hw_fit : Fits w w := Nat.lt_two_pow_self
   have hmax_fit : Fits w (max N 1) := max_n_one_lt_two_pow_w hw hnU hU
   have h2b_le : 2 ^ bucketBits N ≤ max N 1 :=
     (Nat.pow_le_pow_right two_pos (bucketBits_le_totalMicroBits N)).trans (totalMicroBuckets_le N)
@@ -487,19 +487,10 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
   have hslab_fit : Fits w (slabSize N) := hmax_fit.of_le (slabSize_le_max_n_one N)
   have h2slab_fit : Fits w (2 * slabSize N) := by
     rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
-    · have h1 : slabSize N = 1 := by simp [slabSize, slabBits, hb0]
-      rw [h1]; exact fits_const_of_offCompItems hfit (by decide)
-    · have hcube := numBuckets_mul_slabScale_cubed_le hb_pos
-      have hK := (slabSize_eq_sq_of_pos hb_pos).1
-      have hB := numBuckets_pos N
-      have hS := two_le_slabScale N
-      have hle : 2 * slabSize N ≤ numBuckets N * (slabScale N) ^ 3 := by
-        rw [hK]
-        calc 2 * (slabScale N) ^ 2 = 1 * ((slabScale N) ^ 2 * 2) := by ring
-          _ ≤ numBuckets N * ((slabScale N) ^ 2 * slabScale N) :=
-            Nat.mul_le_mul hB (Nat.mul_le_mul_left _ hS)
-          _ = numBuckets N * (slabScale N) ^ 3 := by ring
-      exact hmax_fit.of_le (by omega)
+    · simp only [slabSize, slabBits, hb0, ↓reduceIte, pow_zero]
+      exact fits_const_of_offCompItems hfit (by decide)
+    · have := (slabSize_eq_sq_of_pos hb_pos).1
+      fits [numBuckets_mul_slabScale_cubed_le hb_pos, numBuckets_pos N, two_le_slabScale N]
   have hdir_fit : Fits w (dirSlabsPerBucket N) := by
     rcases Nat.eq_zero_or_pos (bucketBits N) with hb0 | hb_pos
     · simp only [dirSlabsPerBucket, hb0, ↓reduceIte]
@@ -530,52 +521,22 @@ theorem fits_mkCompParams {U V w N metaBase : ℕ}
         fits_of_le_globalMetaLen_comp hb_pos hw hnU hU ho_le,
         fits_of_le_globalMetaLen_comp hb_pos hw hnU hU hm_le⟩
   have hmicro_fit : Fits w (numMicroPerBucket N) := by
-    have h1 : numMicroPerBucket N ≤ totalMicroBuckets N := by
-      rw [totalMicroBuckets_eq_mul]; exact Nat.le_mul_of_pos_left _ (numBuckets_pos N)
-    exact hmax_fit.of_le (h1.trans (totalMicroBuckets_le N))
+    have := totalMicroBuckets_eq_mul N
+    fits [numBuckets_pos N, totalMicroBuckets_le N]
   have hM_fit : Fits w (maxTailItems N) := by
     rcases Nat.eq_zero_or_pos (maxTailItems N) with h0 | hpos
     · rw [h0]; exact fits_const_of_offCompItems hfit (by decide)
     · exact lt_of_le_of_lt (maxTailItems_le_of_pos hpos |>.trans hnU) hU
   have hoffLM_fit : ∀ c ≤ 8, Fits w (offCompLMSub U w N c) := fun c hc =>
     lt_of_le_of_lt (by stride_omega) hoff
-  fin_cases i <;> simp only [mkCompParams]
-  · exact hw_fit
-  · exact lt_of_le_of_lt hnU hU
-  · exact lt_of_le_of_lt (by omega) hU
-  · exact lt_of_le_of_lt (quotientBits_le_of_le_pow hU.le) hw_fit
-  · exact lt_of_le_of_lt (Nat.clog_le_of_le_pow hV) hw_fit
-  · exact hoffLM_fit 0 (by decide)
-  · exact hoffLM_fit 1 (by decide)
-  · exact hoffLM_fit 2 (by decide)
-  · exact hoffLM_fit 3 (by decide)
-  · exact hoffLM_fit 4 (by decide)
-  · exact hoffLM_fit 5 (by decide)
-  · exact hoffLM_fit 6 (by decide)
-  · exact hoffLM_fit 7 (by decide)
-  · exact hoffLM_fit 8 (by decide)
-  · exact lt_of_le_of_lt (effBucketPosBits_le_of_lt_pow hnU hU) hw_fit
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact lt_of_le_of_lt (globalPtrBits_le_of_lt_pow hnU hU) hw_fit
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact lt_of_le_of_lt (by wram_omega) hoff
-  · exact hM_fit
-  · exact h2b_fit.of_le (le_of_lt Nat.lt_two_pow_self)
-  · exact h2b_fit.of_le (Nat.sub_le _ _)
-  · exact hslab_fit
-  · exact hslab_fit.of_le (Nat.sub_le _ _)
-  · exact h2slab_fit
-  · exact hdir_fit
-  · exact hdir_fit.of_le (Nat.sub_le _ _)
-  · exact htail_fit
-  · exact hgm_fit.1
-  · exact hgm_fit.2.1
-  · exact hgm_fit.2.2.1
-  · exact hgm_fit.2.2.2
-  · exact hmicro_fit
-  · exact lt_of_le_of_lt ((Nat.min_le_left _ _).trans hnU) hU
-  · exact hoff
-  · exact lt_of_le_of_lt (by wram_omega) hoff
+  fin_cases i <;> simp only [mkCompParams, valBits]
+  all_goals first
+    | fits [Nat.lt_two_pow_self (n := w), quotientBits_le_of_le_pow (n := N) hU.le,
+        Nat.clog_le_of_le_pow hV, effBucketPosBits_le_of_lt_pow hnU hU,
+        globalPtrBits_le_of_lt_pow hnU hU, Nat.min_le_left N (effBucketCap N),
+        hgm_fit.1, hgm_fit.2.1, hgm_fit.2.2.1, hgm_fit.2.2.2]
+    | exact hoffLM_fit _ (by decide)
+    | wram_omega
 /-! ## Section 4: Compacted Slot Resolution, Owner-Bucket Recovery, and Key Reconstruction -/
 
 /-- Read `bCount N gm b` at `metaBase` in `Memory.Prog` (`¬ReadsWidth`). -/

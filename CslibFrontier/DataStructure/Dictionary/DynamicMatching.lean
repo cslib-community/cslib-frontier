@@ -14,6 +14,7 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.SymmDiff
 public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Nat.Log
+import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
@@ -132,9 +133,8 @@ private theorem binItem_injective (U' n' : ℕ) : Function.Injective (binItem U'
 
 @[simp]
 private theorem ballItem_ne_binItem {U' n' : ℕ} (a : Fin U') (b : Fin n') :
-    ballItem n' a ≠ binItem U' b := fun h => by
-  have := congrArg Fin.val h; simp only [ballItem, binItem, Fin.val_castAdd, Fin.val_natAdd] at this
-  omega
+    ballItem n' a ≠ binItem U' b := by
+  fin_index [ballItem, binItem]
 
 /-- Test whether a combined item `z : Fin (U' + n')` is a bin `binItem U' b`. -/
 def asBin? {U' n' : ℕ} (z : Fin (U' + n')) : Option (Fin n') :=
@@ -152,9 +152,8 @@ private theorem asBin?_eq_some_iff {U' n' : ℕ} {z : Fin (U' + n')} {b : Fin n'
     asBin? z = some b ↔ z = binItem U' b :=
   ⟨fun h => by
     dsimp only [asBin?] at h; split_ifs at h with hle
-    exact Fin.ext (by
-      have hb := congrArg Fin.val (Option.some.inj h)
-      simp only [binItem, Fin.val_natAdd] at hb ⊢; omega),
+    have hb := Option.some.inj h
+    fin_index [binItem],
    fun h => h ▸ asBin?_binItem b⟩
 
 /-- Combined active item set `A ⊕ B` inside `Fin (U' + n')`. -/

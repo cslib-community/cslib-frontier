@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Equivalence between one-way functions and one-time digital signatures, and necessity for EUF-CMA
@@ -314,13 +315,9 @@ theorem lamportVerify_lamportSign (f : List Bool → List Bool) (n : ℕ)
     (msg : List Bool) (hmsg : msg.length = n)
     (sig : List Bool) (hsig : sig ∈ (ProbComp.eval (lamportSign keys.2 msg)).support) :
     lamportVerify f keys.1 msg sig = true := by
-  simp only [lamportKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  obtain ⟨skWords, hskWords, rfl⟩ := hkeys
+  supp_cases hkeys [lamportKeyGen] with ⟨skWords, hskWords, rfl⟩
   obtain ⟨hskLen, hskElem⟩ := (ProbComp.mem_support_replicate_iff _ _ _).mp hskWords
-  simp only [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte,
-    ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsig
-  subst hsig
+  supp_cases hsig [lamportSign, frames_encList_bits, hskLen, hmsg, beq_self_eq_true, ↓reduceIte]
   simp only [lamportVerify, frames_encList_bits, List.length_map, List.length_range, hskLen, hmsg,
     beq_self_eq_true, Bool.true_and, List.all_eq_true, List.mem_range, Bool.and_eq_true,
     beq_iff_eq]

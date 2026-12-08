@@ -22,6 +22,7 @@ import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
@@ -507,13 +508,9 @@ private theorem jks_single_expect {r : ℕ} (x : BitString (2 * r + 1)) (i : Fin
           (if jksAliceBit x R ≠ R i then (1 : ℝ) else 0) =
       if x i then 1 / 2 - ((2 * r).choose r : ℝ) / 2 ^ (2 * r + 1)
       else 1 / 2 + ((2 * r).choose r : ℝ) / 2 ^ (2 * r + 1) := by
-  have hunif : ∀ R : BitString (2 * r + 1),
-      (Probability.PMF.uniformOfFintype (BitString (2 * r + 1)) R).toReal =
-        (2 ^ (2 * r + 1) : ℝ)⁻¹ := fun R => by
-    simp only [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_fun,
-      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow,
-      ENNReal.toReal_ofNat]
-  simp_rw [hunif, ← mul_sum, sum_boole]
+  simp only [Probability.PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ← mul_sum, sum_boole]
+  ennreal_to_real
   rw [card_jksAliceBit_ne x i]
   have hle := Nat.choose_le_two_pow (2 * r) r
   have hpow : (2 ^ (2 * r + 1) : ℝ) = 2 * (2 ^ (2 * r) : ℝ) := by

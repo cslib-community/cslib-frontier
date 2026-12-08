@@ -17,6 +17,7 @@ import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Adaptive multi-challenge left-or-right chosen-plaintext security
@@ -443,9 +444,8 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
   · intro a
     simp [invariant]
   · intro a i loopState hi hinv next hnext
-    simp only [lorStepOn, apply_ite ProbComp.eval, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext
-    obtain ⟨choice, hchoice_supp, c, hc_supp, rfl⟩ := hnext
+    supp_cases hnext [lorStepOn, apply_ite ProbComp.eval] with
+      ⟨choice, hchoice_supp, c, hc_supp, rfl⟩
     have hst := hstLen (security a) loopState.1 loopState.2 choice hchoice_supp
     have hst_le : loopState.1.length ≤ stMax a :=
       hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ hi.le) _)
@@ -453,10 +453,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
       (hmsgLen (security a) loopState.1 loopState.2 choice hchoice_supp).trans
         (Nat.mul_le_mul_left cm (Nat.pow_le_pow_left (by omega) dm))
     have hct : c.length ≤ ctMax a := by
-      cases hval : valid (security a) (pk a) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) <;>
-        simp only [hval, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_pure_iff] at hc_supp
-      · subst hc_supp
-        exact Nat.zero_le _
+      rcases hc_supp with ⟨_, hc_supp⟩ | ⟨_, rfl⟩
       · have hm_le :
             (encMsg (if bit a then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
               msgMax a := by
@@ -474,6 +471,7 @@ theorem isPPTOn_lorRunOn {α : Type} {input : α ↪ List Bool}
           enc_len [encKeyedInput]
         exact (hencLen (security a, pk a, _) c hc_supp).trans
           (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left hkeyed de))
+      · exact Nat.zero_le _
     refine ⟨?_, ?_⟩
     · dsimp only
       have hmul : (i + 1) * stBound (security a) =

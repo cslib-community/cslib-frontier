@@ -10,8 +10,6 @@ module
 public import CslibFrontier.DataStructure.VanEmdeBoas.Erase
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Model
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
-import CslibFrontier.Computability.WordRAM.SymbolicExec
-import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -49,7 +47,7 @@ nonempty cluster's cached maximum.
 * [E. Demaine, *Divide and conquer: van Emde Boas trees*, Lecture 4][Demaine2015VanEmdeBoas]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.VanEmdeBoas.WordRAM
 
@@ -116,13 +114,10 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       EraseUnwindState stackBase₀ sp₀ z ∧
       Rep (.node (some (newMin, Tree.clusterMax newMin s' c')) s' c') base z.mem ∧
       (∀ a, a ≠ base + 2 → z.mem a = s.mem a) := by
-  have ⟨h0, h1, h2, h3, h4, h5, _, hsp_eq⟩ := hs
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have h5_d := five_le_span d
   have h5_d1 := five_le_span (d + 1)
   have hsum_end := summary_end_le_span d
   dsimp only [summaryOffset] at hsum_end
-  have hf_b5 : Fits w (base + 5) := ha.of_le (by omega)
   have finish (M' : ℕ) (hstep : ∃ z, ExecWithin w eraseUnwindBody s z 22 ∧
       EraseUnwindState stackBase₀ sp₀ z ∧ z.mem = Function.update s.mem (base + 2) M')
       (hM'_eq : M' = Tree.clusterMax newMin s' c') :
@@ -144,8 +139,7 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
   · have hsum0 : s.mem (base + 5) = 0 := hsum_hdr.1
     refine finish newMin ?_ (by simp [Tree.clusterMax, Tree.maximum, hbs])
     apply WP.exists_execWithin
-    wram_exec [eraseUnwindBody, readAt, writeAt,
-      h0, h1, h2, h5, hsp_eq, hsp_val, hsum0, hm, Nat.add_sub_cancel]
+    wram_exec * [eraseUnwindBody, readAt, writeAt, Nat.add_sub_cancel]
     exact ⟨by struct_frame hs, by wram_simp⟩
   · obtain ⟨hsum1 : s.mem (base + 5) = 1, ⟨_, hsM_mem⟩, _⟩ := hsum_hdr
     dsimp only [summaryOffset] at hsM_mem
@@ -160,18 +154,12 @@ private theorem eraseUnwindBody_spec {d w stackBase₀ sp₀ base newMin : ℕ}
       simpa only [Nat.add_assoc] using hh.2.1.2
     have hend_k := cluster_end_le_span d hsM_lt
     dsimp only [clusterOffset] at hend_k
-    have hf_sM1 : Fits w (sM' + 1) :=
-      ha.of_le (by have := (universeSize_le_span d).trans (span_le_succ d); omega)
-    have hf_ch2 : Fits w (base + 5 + (sM' + 1) * span d + 2) := ha.of_le (by omega)
-    have hf_mx : Fits w (sM' * universeSize d + cM') :=
-      ha.of_le (by have := index_lt_span hsM_lt hcM_lt; omega)
-    have hf_sum2 : Fits w (base + 5 + 2) := ha.of_le (by omega)
+    have := (universeSize_le_span d).trans (span_le_succ d)
+    have := index_lt_span hsM_lt hcM_lt
     refine finish (sM' * universeSize d + cM') ?_
       (by simp [Tree.clusterMax, Tree.maximum, hbs, hsM_lt, k, hck])
     apply WP.exists_execWithin
-    wram_exec [eraseUnwindBody, readAt, writeAt,
-      h0, h1, h2, h3, h4, h5, hsp_eq, hsp_val, hsum1, hsM_mem, hq, hspan, hcM_mem,
-      Nat.add_sub_cancel]
+    wram_exec * [eraseUnwindBody, readAt, writeAt, Nat.add_sub_cancel]
     exact ⟨by struct_frame hs, by wram_simp⟩
 
 private abbrev EraseRun (w stackBase₀ sp₀ base : ℕ) {d : ℕ} (tree : Tree d) (s : Data 32) :=
@@ -219,7 +207,7 @@ private theorem erase_push_step
       EraseRun w stackBase₀ (sp₀ + 1) P (child.erase X) next) :
     EraseRun w stackBase₀ sp₀ base tree' s := by
   obtain ⟨next, he, hentry, _, hrc_next, hnext_away, hclose⟩ := hstep
-  have childRun := hrec hentry hrc_next (by lia) (by lia) (hfit.of_le (by lia))
+  have childRun := hrec hentry hrc_next (by lia) (by lia) (by fits)
   apply StackRun.step (by simp [Cond.holds_lt, hs.zero_eq, hs.runFlag_eq]) he childRun
   rintro _ ret ⟨hret, hrep, hframe⟩
   obtain ⟨parent, pop, hparent, treeRep, hframe'⟩ := hclose ret hret hrep hframe
@@ -250,7 +238,6 @@ private theorem exists_execWithin_eraseBody_internal
       y.mem = Function.update s.mem (base + 1) newMin →
       WP w eraseTail y fun z T' => T' ≤ 16 ∧ P z) :
     ∃ z, ExecWithin w eraseDescentBody s z 50 ∧ P z := by
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   have h5_d := five_le_span d
   have h5_d1 := five_le_span (d + 1)
   have hsum_end := summary_end_le_span d
@@ -261,11 +248,9 @@ private theorem exists_execWithin_eraseBody_internal
   have hnot_lt_m : ¬key < m := not_lt.mpr hge
   have hnot_gt_M : ¬M < key := not_lt.mpr hle
   have hm_ne_M : m ≠ M := Nat.ne_of_lt hm_lt
-  have hbase5 : Fits w (base + 5) := ha.of_le (by omega)
   apply WP.exists_execWithin
   unfold eraseDescentBody readAt writeAt
-  wram_exec* -split [hpres, hm, hM, hq, hspan, splitSize, childSpan,
-    hnot_lt_m, hnot_gt_M, hm_ne_M, hqne]
+  wram_exec * -split [splitSize, childSpan, hnot_lt_m, hnot_gt_M, hm_ne_M, hqne]
   refine WP.cut (fun y T₁ => T₁ ≤ 15 ∧ StackEntry stackBase₀ sp₀ base key y ∧
     y.regs high = i.val ∧ y.regs low = lo ∧
     y.regs child = base + clusterOffset d i.val ∧
@@ -285,21 +270,14 @@ private theorem exists_execWithin_eraseBody_internal
       dsimp only [clusterOffset] at hend_i
       have hce := (ht.2.2.1 i).extrema_of_bounds hbi
       have hlow_lt : lo < universeSize d := hce.1.trans_lt hce.2.1
-      have hf_sum1 : Fits w (base + 5 + 1) := ha.of_le (by omega)
-      have hf_hi1 : Fits w (i.val + 1) := ha.of_le (by omega)
-      have hf_ch1 : Fits w (base + 5 + (i.val + 1) * span d + 1) := ha.of_le (by omega)
-      have hf_new : Fits w (i.val * universeSize d + lo) :=
-        ha.of_le (by have := index_lt_span i.isLt hlow_lt; omega)
-      wram_exec* [hxm, hsm_mem, hcm_mem]
+      have := index_lt_span i.isLt hlow_lt
+      wram_exec * [hxm]
       exact ⟨by struct_frame hs, by wram_simp, by wram_simp,
         by wram_simp [clusterOffset, Nat.add_assoc], by wram_simp, by wram_simp,
         by wram_simp [hnew]⟩
     · obtain ⟨hnew, hi_eq, hlo_eq⟩ := hcase_ne hxm
       obtain ⟨hdiv, hmod, hend_i⟩ := le_max_descent_safe (x := key) ht hr (by rw [hM]; omega)
       dsimp only [clusterOffset] at hend_i
-      have hf_lo : Fits w (key % universeSize d) := ha.of_le (by omega)
-      have hf_hi1 : Fits w (key / universeSize d + 1) := ha.of_le (by omega)
-      have hf_ch : Fits w (base + 5 + (key / universeSize d + 1) * span d) := ha.of_le (by omega)
       wram_exec* [coordinates, hxm, hqne]
       exact ⟨by struct_frame hs, by wram_simp [hi_eq], by wram_simp [hlo_eq],
         by wram_simp [clusterOffset, hi_eq, Nat.add_assoc], by wram_simp, by wram_simp,
@@ -316,15 +294,13 @@ private theorem erase_leaf_spec {w stackBase₀ sp₀ base key m M : ℕ} {s : D
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have hMlt : M < 2 := (ht.extrema_of_bounds rfl).2.1
   have h5_le := five_le_span 0
-  have hbase4 : Fits w (base + 4) := ha.of_le (by omega)
   obtain ⟨hpres : s.mem base = 1, ⟨hm, hM⟩, hq, hspan⟩ := hr.header
   apply erase_finish hs
   by_cases hxm : key = m
   · have her : (Tree.leaf (some (m, M))).erase key = Tree.leaf (some (M, M)) := by
       simp [Tree.erase, hxm, heq_mM]
     rw [her]; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, readAt, writeAt, hpres, hm, hM, hq, splitSize,
-      hlt_m, hgt_M, heq_mM, hxm]
+    wram_exec * [eraseDescentBody, readAt, writeAt, splitSize, hlt_m, hgt_M, heq_mM, hxm]
     refine ⟨by wram_simp, by constructor <;> wram_simp *, ?_, fun a ha' => by wram_simp⟩
     change Header 0 (some (M, M)) base _
     simp only [Header, Option.isSome_some, ↓reduceIte, splitSize, childSpan]
@@ -334,8 +310,7 @@ private theorem erase_leaf_spec {w stackBase₀ sp₀ base key m M : ℕ} {s : D
     have her : (Tree.leaf (some (m, M))).erase key = Tree.leaf (some (m, m)) := by
       simp [Tree.erase, hxM, Ne.symm heq_mM]
     rw [her]; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, readAt, writeAt, hpres, hm, hM, hq, splitSize,
-      hlt_m, hgt_M, heq_mM, hxm]
+    wram_exec * [eraseDescentBody, readAt, writeAt, splitSize, hlt_m, hgt_M, heq_mM, hxm]
     refine ⟨by wram_simp, by constructor <;> wram_simp *, ?_, fun a ha' => by wram_simp⟩
     change Header 0 (some (m, m)) base _
     simp only [Header, Option.isSome_some, ↓reduceIte, splitSize, childSpan]
@@ -366,7 +341,7 @@ private theorem erase_unwind_node {d w stackBase₀ sp₀ base m M newMin : ℕ}
     (by simpa using hs₂_h 1 (by decide))
     (by simpa [hq, splitSize] using hs₂_h 3 (by decide))
     (by simpa [hspan, childSpan] using hs₂_h 4 (by decide))
-    hs'_val hc'_val ho' hrs₂ hrc₂ hdisj (hfit.of_le (by omega))
+    hs'_val hc'_val ho' hrs₂ hrc₂ hdisj (by fits)
 
 /-- Single-recursion case 1 on an internal node: when `cluster i` is a singleton containing `lo`,
 clear `cluster i`'s `present` flag in `O(1)`, push the parent address, and recurse only on
@@ -397,8 +372,6 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
   have hsum_end := summary_end_le_span d
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
-  have hf_ch2 : Fits w (base + clusterOffset d i.val + 2) := ha.of_le (by omega)
   let c' := Function.update cluster i ((cluster i).withBounds none)
   let s' := summary.erase i.val
   have her : (Tree.node (some (m, M)) summary cluster).erase key =
@@ -417,7 +390,7 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
   have hhdr_i := hci_y.header
   simp only [Header, hcb] at hhdr_i
   obtain ⟨hy_ch1 : y.mem (base + clusterOffset d i.val) = 1, ⟨hy_cm, hy_cM⟩, _⟩ := hhdr_i
-  wram_exec* [eraseTail, readAt, hhi, hlo, hch, hy_ch1, hy_cm, hy_cM]
+  wram_exec * [eraseTail, readAt]
   refine ⟨by struct_frame hy, by wram_simp, ?_, ?_, ?_⟩
   · exact rep_frame hr.2.1 fun a ha_lo ha_hi => by
       have hsc := summary_end_le_clusterOffset d i.val
@@ -429,7 +402,7 @@ private theorem erase_node_summary_spec {d w stackBase₀ sp₀ base key m M new
     let m₁ := Function.update s.mem (base + clusterOffset d i.val) 0
     have hr₁ : Rep (.node (some (m, M)) summary c') base m₁ :=
       rep_replace_cluster hr i (by simpa only [writeBounds] using rep_writeBounds (hr.2.2 i) none)
-        fun a ha => Function.update_of_ne (by omega) _ _
+        fun a ha => by update_simp
     let m₂ := fun a => if a < sp₀ ∧ a ≠ base + 1 then s₂.mem a else m₁ a
     have hr₂ : Rep (.node (some (m, M)) s' c') base m₂ := by
       refine rep_replace_summary hr₁ (rep_frame hrs₂ fun a ha_lo ha_hi => ?_) fun a ha => ?_
@@ -477,11 +450,9 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   let ch := base + clusterOffset d i.val
   have hch_lo : base + 5 ≤ ch := by dsimp only [ch, clusterOffset]; omega
   have hch_hi : ch + span d ≤ base + span (d + 1) := by dsimp only [ch]; omega
-  have hf_ch2 : Fits w (ch + 2) := ha.of_le (by omega)
   let c' := Function.update cluster i ((cluster i).erase lo)
   have her : (Tree.node (some (m, M)) summary cluster).erase key =
       Tree.node (some (newMin, Tree.clusterMax newMin summary c')) summary c' := by
@@ -497,7 +468,7 @@ private theorem erase_node_cluster_spec {d w stackBase₀ sp₀ base key m M new
   have hhdr_i := hci_y.header
   simp only [Header, hcb] at hhdr_i
   obtain ⟨hy_ch1 : y.mem (base + clusterOffset d i.val) = 1, ⟨hy_cm, hy_cM⟩, _⟩ := hhdr_i
-  wram_exec* [eraseTail, readAt, hlo, hch, hy_ch1, hy_cm, hy_cM, hcm]
+  wram_exec * [eraseTail, readAt, hcm]
   refine ⟨by struct_frame hy, by wram_simp, ?_, ?_, ?_⟩
   · exact rep_frame (hr.2.2 i) fun a ha_lo ha_hi => by update_simp [hym, ch, clusterOffset]
   · intro a ha_t ha_sp
@@ -569,12 +540,10 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
       EraseRun w stackBase₀ (sp₀ + 1) P (child.erase X) s') :
     EraseRun w stackBase₀ sp₀ base ((Tree.node (some (m, M)) summary cluster).erase key) s := by
   have heq_mM : m ≠ M := Nat.ne_of_lt hm_lt
-  have ha : Fits w (base + span (d + 1)) := hfit.of_le (by omega)
   obtain ⟨newMin, i, lo, htarget, hcase_eq, hcase_ne⟩ :=
     eraseTarget_spec ht hm_lt (not_lt.mp hgt_M)
   have h5_d := five_le_span d
   have hend_i := cluster_end_le_span d i.isLt
-  have hf_ch2 : Fits w (base + clusterOffset d i.val + 2) := ha.of_le (by omega)
   rcases hcb : (cluster i).bounds with _ | ⟨cm, cM⟩
   · refine erase_node_noop hs ht hr hm_lt hlt_m hgt_M hcase_eq hcase_ne
       (hcase_ne fun h => by obtain ⟨_, _, _, hbi, _⟩ := hcase_eq h; simp [hcb] at hbi).1
@@ -583,7 +552,7 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
     have hy_ch0 : y.mem (base + clusterOffset d i.val) = 0 := by
       rw [hym]; simpa only [hcb, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] using
         (hr.2.2 i).header.1
-    wram_exec* [eraseTail, hch, hy_ch0]
+    wram_exec * [eraseTail]
     exact ⟨by wram_simp, by constructor <;> wram_simp *, by wram_simp [hym, hr],
       fun _ _ => by wram_simp [hym]⟩
   · by_cases hcm : cm = cM
@@ -601,7 +570,7 @@ private theorem erase_node_spec {d w stackBase₀ sp₀ base key m M : ℕ}
         simp only [Header, hcb, Option.isSome_some, ↓reduceIte] at hhdr_i
         obtain ⟨hy_ch1, ⟨hy_cm, hy_cM⟩, _⟩ := hhdr_i
         rw [← hym] at hy_ch1 hy_cm hy_cM
-        wram_exec* [eraseTail, readAt, hlo, hch, hy_ch1, hy_cm, hy_cM, hlow]
+        wram_exec * [eraseTail, readAt, hlow]
         exact ⟨by wram_simp, by constructor <;> wram_simp *, by wram_simp [hym, hr],
           fun _ _ => by wram_simp [hym]⟩
     · exact erase_node_cluster_spec hs ht hr hm_lt hlt_m hgt_M htarget hcase_eq hcase_ne
@@ -613,41 +582,39 @@ private theorem erase_spec {d w stackBase₀ sp₀ base key : ℕ} {tree : Tree 
     (hr : Rep tree base s.mem) (hsp_le : stackBase₀ ≤ sp₀)
     (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + d)) :
     EraseRun w stackBase₀ sp₀ base (tree.erase key) s := by
-  have ha : Fits w (base + span d) := hfit.of_le (by omega)
   have h5_le := five_le_span d
-  have hbase4 : Fits w (base + 4) := ha.of_le (by omega)
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · have h0 : s.mem base = 0 := hheader.1
     rw [Tree.erase_eq_of_not_contains ht (Tree.not_contains_of_bounds_none hb key)]
     apply erase_finish hs; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, h0]
+    wram_exec * [eraseDescentBody]
     exact ⟨by wram_simp, by constructor <;> wram_simp *, by wram_simp [hr], fun _ _ => by wram_simp⟩
   obtain ⟨hpres : s.mem base = 1, ⟨hm, hM⟩, hq, hspan⟩ := hheader
   have he := ht.extrema_of_bounds hb
   by_cases hlt_m : key < m
   · rw [Tree.erase_eq_of_not_contains ht fun hc => by have := he.2.2.2.2 key hc; omega]
     apply erase_finish hs; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, readAt, hpres, hm, hlt_m]
+    wram_exec * [eraseDescentBody, readAt, hlt_m]
     exact ⟨by wram_simp, by constructor <;> wram_simp *, by wram_simp [hr], fun _ _ => by wram_simp⟩
   by_cases hgt_M : M < key
   · rw [Tree.erase_eq_of_not_contains ht fun hc => by have := he.2.2.2.2 key hc; omega]
     apply erase_finish hs; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, readAt, hpres, hm, hM, hlt_m, hgt_M]
+    wram_exec * [eraseDescentBody, readAt, hlt_m, hgt_M]
     exact ⟨by wram_simp, by constructor <;> wram_simp *, by wram_simp [hr], fun _ _ => by wram_simp⟩
   by_cases heq_mM : m = M
   · have her : tree.erase key = tree.withBounds none := by
       have hxm : key = m := by omega
       cases tree <;> (obtain rfl := hb; simp [Tree.erase, Tree.withBounds, heq_mM, hxm])
     rw [her]; apply erase_finish hs; apply WP.exists_execWithin
-    wram_exec* [eraseDescentBody, readAt, hpres, hm, hM, hlt_m, hgt_M, heq_mM]
+    wram_exec * [eraseDescentBody, readAt, hlt_m, hgt_M, heq_mM]
     refine ⟨by wram_simp, by constructor <;> wram_simp *, ?_, fun a ha' => by wram_simp⟩
     simpa only [writeBounds, Data.set_mem, Data.write_mem] using rep_writeBounds hr none
   have hm_lt : m < M := lt_of_le_of_ne he.1 heq_mM
   cases tree with
   | leaf b =>
     obtain rfl : b = some (m, M) := hb
-    exact erase_leaf_spec hs ht hr hm_lt hlt_m hgt_M ha
+    exact erase_leaf_spec hs ht hr hm_lt hlt_m hgt_M (by fits)
   | @node d b summary cluster =>
     obtain rfl : b = some (m, M) := hb
     exact erase_node_spec hs ht hr hm_lt hlt_m hgt_M hsp_le hdisj hfit

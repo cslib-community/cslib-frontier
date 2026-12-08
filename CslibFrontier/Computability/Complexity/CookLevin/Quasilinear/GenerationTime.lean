@@ -15,12 +15,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Writing the quasi-linear Cook–Levin formula in quasi-linear time
@@ -169,11 +169,7 @@ private theorem encList_stretch (F : (ℕ × ℕ) × Option Bool → Clause ℕ)
 private theorem polyTime_nextState {w : ℕ → ℕ} (hw : ComputableInPolyTime w encUnary encUnary) :
     ComputableInPolyTime (nextState w) (encProd (encProd encUnary encNat) encBool)
       (encProd encUnary encNat) := by
-  have hκ : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool => q.1.1)
-      (encProd (encProd encUnary encNat) encBool) encUnary := (fst _ _).comp (fst _ _)
-  have hi : ComputableInPolyTime (fun q : (ℕ × ℕ) × Bool => q.1.2)
-      (encProd (encProd encUnary encNat) encBool) encNat := (snd _ _).comp (fst _ _)
-  exact hκ.prod (binary_add' hi (unary_to_binary.comp (hw.comp hκ)))
+  polytime [nextState]
 
 private theorem polyTime_block {F : (ℕ × ℕ) × Option Bool → Clause ℕ}
     (hF : ComputableInPolyTime F (encProd (encProd encUnary encNat) (encSilentOption encBool))
@@ -182,21 +178,7 @@ private theorem polyTime_block {F : (ℕ × ℕ) × Option Bool → Clause ℕ}
     {sym : Bool → Option Bool} (hsym : ComputableInPolyTime sym encBool (encSilentOption encBool)) :
     ComputableInPolyTime (block F w sym) (encProd (encProd encUnary encNat) encBool)
       (encList (encClause encNat)) := by
-  have hκ : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => r.1.1.1)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) encUnary :=
-    (fst _ _).comp ((fst _ _).comp (fst _ _))
-  have hi : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => r.1.1.2 + r.2)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) encNat :=
-    binary_add' ((snd _ _).comp ((fst _ _).comp (fst _ _))) (unary_to_binary.comp (snd _ _))
-  have hb : ComputableInPolyTime (fun r : ((ℕ × ℕ) × Bool) × ℕ => sym r.1.2)
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) (encSilentOption encBool) :=
-    hsym.comp ((snd _ _).comp (fst _ _))
-  have hone : ComputableInPolyTime
-      (fun r : ((ℕ × ℕ) × Bool) × ℕ => F ((r.1.1.1, r.1.1.2 + r.2), sym r.1.2))
-      (encProd (encProd (encProd encUnary encNat) encBool) encUnary) (encClause encNat) :=
-    hF.comp ((hκ.prod hi).prod hb)
-  exact (mapWithInput (range.comp (hw.comp ((fst _ _).comp (fst _ _)))) hone).of_enc_eq
-    fun _ => rfl
+  polytime [block]
 
 /-- The time of a pass over `y` bits with states of length at most `s ≤ 3 M`, from an input of
 length at most `4 M + 3 y`, is linear in `y` times a power of `M`. -/
@@ -397,13 +379,11 @@ private theorem Quasi.of_stretch (hT : ∀ a, 2 ≤ T a) {F : (ℕ × ℕ) × Op
 /-- The number of bits of a time, less one, for the numbers `v = (t n, n)`. -/
 private def timeBits (K : ℕ) (v : ℕ × ℕ) : ℕ := max v.1.size (v.2 + 2).size + K
 
+@[local fun_prop]
 private theorem polyTime_timeBits (K : ℕ) :
     ComputableInPolyTime (timeBits K) (encProd encNat encNat) encUnary := by
-  have h1 : ComputableInPolyTime (fun v : ℕ × ℕ => v.1.size) (encProd encNat encNat)
-      encUnary := binary_size.comp (fst _ _)
-  have h2 : ComputableInPolyTime (fun v : ℕ × ℕ => (v.2 + 2).size) (encProd encNat encNat)
-      encUnary := binary_size.comp (binary_add' (snd _ _) (const 2))
-  exact unary_add' (unary_max' h1 h2) (const K)
+  have := binary_size
+  polytime [timeBits]
 
 variable (enc : α ↪ List Bool) (t : ℕ → ℕ)
 
@@ -528,13 +508,13 @@ private theorem quasi_formula (k S : ℕ) (D : MachineData) (K c : ℕ)
   have hQL (a : α) : Q (numbers enc t a) ≤ L (numbers enc t a) :=
     (Nat.add_le_add_left (Nat.mul_le_mul_left _ (hMAXI a)) _).trans
       ((Layout.mk k S (timeBits K (numbers enc t a))).inSymStart_add_le D.pairs.length)
-  have hP : ComputableInPolyTime P (encProd encNat encNat) encNat :=
-    (Layout.computableInPolyTime_inSymStart k S D.pairs.length).comp (polyTime_timeBits K)
-  have hw : ComputableInPolyTime w encUnary encUnary :=
-    unary_mul' (const 4) (Layout.computableInPolyTime_G k S D.pairs.length)
-  have hQ : ComputableInPolyTime Q (encProd encNat encNat) encNat :=
-    binary_add' hP (binary_mul' (unary_to_binary.comp (hw.comp (polyTime_timeBits K)))
-      (snd _ _))
+  have := Layout.computableInPolyTime_inSymStart k S D.pairs.length
+  have := Layout.computableInPolyTime_G k S D.pairs.length
+  have hP : ComputableInPolyTime P (encProd encNat encNat) encNat := by polytime
+  have hw : ComputableInPolyTime w encUnary encUnary := by polytime
+  have hQ : ComputableInPolyTime Q (encProd encNat encNat) encNat := by
+    dsimp only [Q]
+    polytime
   have hL : ComputableInPolyTime L (encProd encNat encNat) encNat :=
     binary_two_pow.comp (Layout.computableInPolyTime_addressBits k S D.pairs.length
       (polyTime_timeBits K))

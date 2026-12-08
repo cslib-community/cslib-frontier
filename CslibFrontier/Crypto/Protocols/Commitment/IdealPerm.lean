@@ -18,6 +18,7 @@ import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
@@ -398,10 +399,7 @@ theorem permComHiding_advantage_le
   have h1 := permComHidingWorld_closeTo_ideal spec m₁ A hQ
   have hclose := h0.trans h1.symm
   rw [← two_mul] at hclose
-  have hadv := (Game.closeTo_iff_coe_advantage_le).mp hclose
-  refine ENNReal.coe_le_coe.mp ?_
-  simpa only [ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_natCast, ENNReal.coe_ofNat,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), mul_assoc] using hadv
+  ennreal_to_nnreal [mul_assoc] using Game.closeTo_iff_coe_advantage_le.mp hclose
 
 end PermHiding
 

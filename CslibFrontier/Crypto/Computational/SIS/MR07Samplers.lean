@@ -28,23 +28,15 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.ZMod.Basic
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
 /-!
@@ -128,7 +120,7 @@ public section
 
 namespace Cslib.Crypto.SIS.MR07
 
-open Turing.MultiTapeTM ComputableInPolyTime Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
+open Turing.MultiTapeTM Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
 open Mathlib.Tactic.Matrix ZLattice
 open scoped IntTable RatTable LinearSystemInput LinearSolveResult SampleZInput
 open scoped ENNReal RealInnerProductSpace _root_.Matrix
@@ -139,9 +131,10 @@ attribute [local irreducible] SampleZInput.enc IntTable.enc RatTable.enc
 /-! ### 1. Shared linear-algebra helpers (`ListMatrix.dotProduct`, `Rat.floor`, `solveFloorMul`) -/
 
 /-- Polynomial-time certificate for casting an `IntTable` entrywise to a `RatTable`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableToRatTable :
     ComputableInPolyTime (Cslib.RowTable.map (Int.cast : ℤ → ℚ)) IntTable.enc RatTable.enc := by
-  fun_prop [Cslib.RowTable.map]
+  realize_ppt [Cslib.RowTable.map]
 
 /-- Row-wise integer matrix-vector multiplication `B *ᵥ v` via `ListMatrix.dotProduct`. -/
 def intTableMulVec (B : IntTable) (v : List ℤ) : List ℤ :=
@@ -149,33 +142,11 @@ def intTableMulVec (B : IntTable) (v : List ℤ) : List ℤ :=
     ListMatrix.dotProduct B.numCols (B.rows.getD r []) v
 
 /-- Polynomial-time certificate for `intTableMulVec`. -/
+@[local fun_prop]
 theorem computableInPolyTime_intTableMulVec :
     ComputableInPolyTime (fun p : IntTable × List ℤ => intTableMulVec p.fst p.snd)
       (encProd IntTable.enc (encList encIntBin)) (encList encIntBin) := by
-  unfold intTableMulVec
-  let encIn := encProd IntTable.enc (encList encIntBin)
-  have hrows : ComputableInPolyTime (fun p : IntTable × List ℤ => List.range p.fst.numRows)
-      encIn (encList encUnary) := by
-    have hnr : ComputableInPolyTime (fun p : IntTable × List ℤ => p.fst.numRows)
-        encIn encUnary := by fun_prop
-    exact unary_range' hnr
-  have hrowStep : ComputableInPolyTime
-      (fun q : (IntTable × List ℤ) × ℕ =>
-        ListMatrix.dotProduct q.fst.fst.numCols (q.fst.fst.rows.getD q.snd []) q.fst.snd)
-      (encProd encIn encUnary) encIntBin := by
-    let encQ := encProd encIn encUnary
-    have hnc : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.numCols)
-        encQ encUnary := by fun_prop
-    have hrowL : ComputableInPolyTime
-        (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.rows.getD q.snd [])
-        encQ (encList encIntBin) := by
-      have hr : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.fst.rows)
-          encQ (encList (encList encIntBin)) := by fun_prop
-      exact listGetDWithInput hr (snd encIn encUnary) []
-    have hv : ComputableInPolyTime (fun q : (IntTable × List ℤ) × ℕ => q.fst.snd)
-        encQ (encList encIntBin) := by fun_prop
-    exact listDotProduct.comp (hnc.prod (hrowL.prod hv))
-  exact mapWithInput hrows hrowStep
+  realize_ppt [intTableMulVec]
 
 /-- Shared exact rational-solve, coordinatewise `Rat.floor`, and integer multiply-back helper:
 solves `mat *ᵥ ξ = rhs`, sets `k = ⌊ξ⌋`, and returns `mat *ᵥ k` via `intTableMulVec`. -/
@@ -184,6 +155,7 @@ def solveFloorMul (dim : ℕ) (mat : IntTable) (rhs : List ℚ) : List ℤ :=
   let k := (List.range dim).map fun i => (sol.getD i 0).floor
   intTableMulVec mat k
 
+@[local fun_prop]
 private theorem computableInPolyTime_solveFloorMul {α : Type} {encIn : α ↪ List Bool}
     {dim : α → ℕ} {mat : α → IntTable} {rhs : α → List ℚ}
     (hdim : ComputableInPolyTime dim encIn encUnary)
@@ -191,68 +163,7 @@ private theorem computableInPolyTime_solveFloorMul {α : Type} {encIn : α ↪ L
     (hrhs : ComputableInPolyTime rhs encIn (encList encRat)) :
     ComputableInPolyTime (fun a => solveFloorMul (dim a) (mat a) (rhs a))
       encIn (encList encIntBin) := by
-  have hmatRat : ComputableInPolyTime (fun a => (mat a).map (Int.cast : ℤ → ℚ))
-      encIn RatTable.enc := computableInPolyTime_intTableToRatTable.comp hmat
-  have hsys : ComputableInPolyTime
-      (fun a => LinearSystemInput.mk ((mat a).map (Int.cast : ℤ → ℚ)) (rhs a))
-      encIn LinearSystemInput.enc := by fun_prop
-  have hres := ratSolve_computableInPolyTime.comp hsys
-  have hsol : ComputableInPolyTime
-      (fun a => (ratSolve ⟨(mat a).map (Int.cast : ℤ → ℚ), rhs a⟩).solution.getD
-        (List.replicate (dim a) 0))
-      encIn (encList encRat) :=
-    optionGetDWithInput (by fun_prop) (by fun_prop)
-  have hk : ComputableInPolyTime
-      (fun a => (List.range (dim a)).map fun i =>
-        (((ratSolve ⟨(mat a).map (Int.cast : ℤ → ℚ), rhs a⟩).solution.getD
-          (List.replicate (dim a) 0)).getD i 0).floor)
-      encIn (encList encIntBin) := by
-    have := hsol.comp (fst encIn encUnary)
-    exact mapWithInput (unary_range' hdim) (by fun_prop)
-  dsimp only [solveFloorMul] at hk ⊢
-  exact (hmat.prod hk).trans computableInPolyTime_intTableMulVec
-
-private theorem computableInPolyTime_gridRhs {α : Type} {encIn : α ↪ List Bool}
-    {dim : α → ℕ} {q : α → ℤ} {r' : α → List ℤ}
-    (hdim : ComputableInPolyTime dim encIn encUnary)
-    (hq : ComputableInPolyTime q encIn encIntBin)
-    (hr' : ComputableInPolyTime r' encIn (encList encIntBin)) :
-    ComputableInPolyTime
-      (fun a => (List.range (dim a)).map fun i => Rat.divInt (-((r' a).getD i 0)) (q a))
-      encIn (encList encRat) := by
-  fun_prop
-
-private theorem computableInPolyTime_gridPost {α : Type} {encIn : α ↪ List Bool}
-    {dim : α → ℕ} {q : α → ℤ} {r' bk : α → List ℤ}
-    (hdim : ComputableInPolyTime dim encIn encUnary)
-    (hq : ComputableInPolyTime q encIn encIntBin)
-    (hr' : ComputableInPolyTime r' encIn (encList encIntBin))
-    (hbk : ComputableInPolyTime bk encIn (encList encIntBin)) :
-    ComputableInPolyTime
-      (fun a =>
-        ((List.range (dim a)).map fun i => -((r' a).getD i 0) - q a * (bk a).getD i 0,
-         (List.range (dim a)).map fun i => -((bk a).getD i 0)))
-      encIn (encProd (encList encIntBin) (encList encIntBin)) := by
-  fun_prop
-
-private theorem computableInPolyTime_vecIntToRat {α : Type} {encIn : α ↪ List Bool}
-    {dim : α → ℕ} {v : α → List ℤ}
-    (hdim : ComputableInPolyTime dim encIn encUnary)
-    (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
-    ComputableInPolyTime
-      (fun a => (List.range (dim a)).map fun i => ((v a).getD i 0 : ℚ))
-      encIn (encList encRat) := by
-  fun_prop
-
-private theorem computableInPolyTime_vecSub {α : Type} {encIn : α ↪ List Bool}
-    {dim : α → ℕ} {u v : α → List ℤ}
-    (hdim : ComputableInPolyTime dim encIn encUnary)
-    (hu : ComputableInPolyTime u encIn (encList encIntBin))
-    (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
-    ComputableInPolyTime
-      (fun a => (List.range (dim a)).map fun i => (u a).getD i 0 - (v a).getD i 0)
-      encIn (encList encIntBin) := by
-  fun_prop
+  realize_ppt [solveFloorMul]
 
 /-! ### 2. Strict-PPT discrete-grid Gaussian sampler (`sampleGridGaussian`) -/
 
@@ -308,38 +219,15 @@ noncomputable def sampleGridGaussian (inp : GridSampleInput) : ProbComp (List �
   let r' ← (List.range inp.dim).mapM fun i => sampleZ (gridCoordInput inp i)
   pure (gridReduceInt inp.dim inp.modulus inp.basis r')
 
-private theorem computableInPolyTime_gridReduceInt :
-    ComputableInPolyTime
-      (fun p : GridSampleInput × List ℤ => gridReduceInt p.1.dim p.1.modulus p.1.basis p.2)
-      (encProd GridSampleInput.enc (encList encIntBin))
-      (encProd (encList encIntBin) (encList encIntBin)) := by
-  have hrhs := computableInPolyTime_gridRhs
-    (dim := fun p : GridSampleInput × List ℤ => p.1.dim)
-    (q := fun p => (p.1.modulus : ℤ)) (r' := Prod.snd)
-    (by fun_prop) (by fun_prop) (snd _ _)
-  have hbk := computableInPolyTime_solveFloorMul
-    (dim := fun p : GridSampleInput × List ℤ => p.1.dim)
-    (mat := fun p => p.1.basis) (by fun_prop) (by fun_prop) hrhs
-  exact computableInPolyTime_gridPost
-    (dim := fun p : GridSampleInput × List ℤ => p.1.dim)
-    (q := fun p => (p.1.modulus : ℤ)) (r' := Prod.snd)
-    (by fun_prop) (by fun_prop) (snd _ _) hbk
-
 /-- Strict-PPT certificate for `sampleGridGaussian`. -/
 theorem isPPTOn_sampleGridGaussian :
     IsPPTOn GridSampleInput.enc (encProd (encList encIntBin) (encList encIntBin))
       sampleGridGaussian := by
-  have hcoord : ComputableInPolyTime (fun p : GridSampleInput × ℕ => gridCoordInput p.1 p.2)
-      (encProd GridSampleInput.enc encUnary) SampleZInput.enc := by
-    fun_prop [gridCoordInput]
-  have htrav : IsPPTOn GridSampleInput.enc (encList encIntBin)
+  have _ : IsPPTOn GridSampleInput.enc (encList encIntBin)
       (fun inp => (List.range inp.dim).mapM fun i => sampleZ (gridCoordInput inp i)) :=
-    IsPPTOn.mapMWith (isPPTOn_sampleZ.preprocess hcoord) (by fun_prop)
-  have hres := htrav.map_with
-    (f := fun inp r' => gridReduceInt inp.dim inp.modulus inp.basis r')
-    computableInPolyTime_gridReduceInt
-  refine hres.congr fun inp => ?_
-  simp only [sampleGridGaussian, bind_pure_comp]
+    IsPPTOn.mapMWith (element := encUnary)
+      (isPPTOn_sampleZ.preprocess (by realize_ppt [gridCoordInput])) (by realize_ppt)
+  realize_ppt [sampleGridGaussian, gridReduceInt]
 
 /-- `CloseTo` bound for `sampleGridGaussian` against `PMF.piFin` of 1-D discrete Gaussians at
 width `q * √sSq` and centers `q * t_i`, pushed forward by `gridReduceInt`. -/
@@ -497,50 +385,18 @@ noncomputable def sampleQuotientModS (inp : QuotientSampleInput) : ProbComp (Lis
     pure (if D = 0 then List.replicate inp.dim 0
       else quotientReduceInt inp.dim inp.basis inp.sublattice coords)
 
-private theorem computableInPolyTime_quotientReduceInt :
-    ComputableInPolyTime
-      (fun p : QuotientSampleInput × List ℕ =>
-        quotientReduceInt p.1.dim p.1.basis p.1.sublattice p.2)
-      (encProd QuotientSampleInput.enc (encList encNat)) (encList encIntBin) := by
-  let encIn := encProd QuotientSampleInput.enc (encList encNat)
-  have hdim : ComputableInPolyTime (fun p : QuotientSampleInput × List ℕ => p.1.dim)
-      encIn encUnary := by fun_prop
-  have hB : ComputableInPolyTime (fun p : QuotientSampleInput × List ℕ => p.1.basis)
-      encIn IntTable.enc := by fun_prop
-  have hS : ComputableInPolyTime (fun p : QuotientSampleInput × List ℕ => p.1.sublattice)
-      encIn IntTable.enc := by fun_prop
-  have hxInt : ComputableInPolyTime
-      (fun p : QuotientSampleInput × List ℕ => p.2.map (Nat.cast : ℕ → ℤ))
-      encIn (encList encIntBin) := by fun_prop
-  have hv0 := (hB.prod hxInt).trans computableInPolyTime_intTableMulVec
-  have hrhs := computableInPolyTime_vecIntToRat hdim hv0
-  have hsk := computableInPolyTime_solveFloorMul hdim hS hrhs
-  exact computableInPolyTime_vecSub hdim hv0 hsk
-
 /-- Strict-PPT certificate for `sampleQuotientModS`. -/
 theorem isPPTOn_sampleQuotientModS :
     IsPPTOn QuotientSampleInput.enc (encList encIntBin) sampleQuotientModS := by
-  have hcoord : IsPPTOn (encProd QuotientSampleInput.enc encUnary) encNat
-      (fun p : QuotientSampleInput × ℕ =>
-        sampleModNat
-          (if quotientIndex p.1.basis p.1.sublattice = 0 then 0
-            else Nat.clog 2 (quotientIndex p.1.basis p.1.sublattice) + p.1.extraBits)
-          (quotientIndex p.1.basis p.1.sublattice)) :=
-    isPPTOn_sampleModNat (by fun_prop) (by fun_prop)
-  have htrav : IsPPTOn QuotientSampleInput.enc (encList encNat)
+  have _ : IsPPTOn QuotientSampleInput.enc (encList encNat)
       (fun inp => (List.range inp.dim).mapM fun _ =>
         sampleModNat
           (if quotientIndex inp.basis inp.sublattice = 0 then 0
             else Nat.clog 2 (quotientIndex inp.basis inp.sublattice) + inp.extraBits)
           (quotientIndex inp.basis inp.sublattice)) :=
-    IsPPTOn.mapMWith hcoord (by fun_prop)
-  have hres := htrav.map_with
-    (f := fun inp coords =>
-      if quotientIndex inp.basis inp.sublattice = 0 then List.replicate inp.dim (0 : ℤ)
-      else quotientReduceInt inp.dim inp.basis inp.sublattice coords)
-    (ite_decide (by fun_prop) (by fun_prop) computableInPolyTime_quotientReduceInt)
-  refine hres.congr fun inp => ?_
-  simp only [sampleQuotientModS, bind_pure_comp]
+    IsPPTOn.mapMWith (element := encUnary)
+      (isPPTOn_sampleModNat (by realize_ppt) (by realize_ppt)) (by realize_ppt)
+  realize_ppt [sampleQuotientModS, quotientReduceInt]
 
 /-- `sampleModNat (Nat.clog 2 D + extraBits) D` read in `ZMod D` is within `1 / 2 ^ extraBits`
 of `PMF.uniformOfFintype (ZMod D)` in `CloseTo`. -/

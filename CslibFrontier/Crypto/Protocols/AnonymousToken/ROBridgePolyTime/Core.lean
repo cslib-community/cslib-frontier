@@ -647,10 +647,7 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
       let sd ← BitString.sampleList (sdLen n)
       let com ← BitString.sampleList (comLen n)
       pure (sd, com))).support) : out.1.length = sdLen n ∧ out.2.length = comLen n := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at ho
-    rcases ho with ⟨sd, hsd, com, hcom, rfl⟩
-    rw [BitString.eval_sampleList] at hsd hcom
+    supp_cases ho [BitString.eval_sampleList] with ⟨sd, hsd, com, hcom, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hsd,
       BitString.length_of_mem_support_uniformList hcom⟩
   obtain ⟨hout, htrace⟩ := RandomOracle.memoize_invariant _

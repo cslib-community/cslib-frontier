@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.AffineHash
 import CslibFrontier.Foundations.Data.BitString.WordCount
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Public coins emulate a count over private coins
@@ -325,14 +326,11 @@ theorem value_le (B Z K μ : ℕ) (hBK : B ≤ K) (hμ : 0 < μ) (V : List Bool 
             exact (evalRat_le_one true (shape B Z g)
               fun _ => Nat.cast_le.2 (Bool.toNat_le _)).trans
               (le_add_of_le_of_nonneg h1 (by positivity))
-          · have hle : (2 : ℚ) ^ κ * countFrom g V (p ++ List.ofFn m) ≤
-                μ * 2 ^ ((List.ofFn c).count true) * N := by
-              exact_mod_cast not_lt.1 fun h => hm (mem_filter.2 ⟨mem_univ m, h⟩)
-            have hle' : (μ : ℚ) ^ verifierMoves g * countFrom g V (p ++ List.ofFn m) /
+          · have hle' : (μ : ℚ) ^ verifierMoves g * countFrom g V (p ++ List.ofFn m) /
                 2 ^ ((List.ofFn c).count true) ≤ μ ^ (verifierMoves g + 1) * N / 2 ^ κ := by
               rw [div_le_div_iff₀ (by positivity) (by positivity), pow_succ]
-              linarith [mul_le_mul_of_nonneg_left hle
-                (pow_nonneg (Nat.cast_nonneg (α := ℚ) μ) (verifierMoves g))]
+              cast_nlinarith [not_lt.1 fun h => hm (mem_filter.2 ⟨mem_univ m, h⟩),
+                pow_nonneg (Nat.cast_nonneg (α := ℚ) μ) (verifierMoves g)]
             linarith [ih _ (hbB.trans hBK) (p ++ List.ofFn m)]
         · rw [decide_eq_false hloc, Bool.toNat_false, Nat.cast_zero, zero_mul]
           exact add_nonneg hsum_nonneg (by positivity)
@@ -478,8 +476,7 @@ theorem one_sub_le_value (B Z K : ℕ) (hBK : B ≤ K) (hZ : B + K ≤ Z) (V : L
       refine le_trans ?_ (sum_le_sum fun r _ => hpt r)
       rw [sum_sub_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
         Fintype.card_fin, nsmul_eq_mul, sum_boole, filter_mem_eq_inter, univ_inter]
-      push_cast
-      nlinarith
+      cast_nlinarith
     · rw [countFrom_prover] at hN
       obtain ⟨y, -, hy⟩ := exists_mem_eq_sup univ univ_nonempty
         fun y : Fin n → Bool => countFrom g V (p ++ List.ofFn y)

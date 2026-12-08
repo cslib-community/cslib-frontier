@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.ReducedKWise
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
@@ -298,9 +299,7 @@ private theorem realizesBounded_initTableWrite :
           (2 * rChunk w₀ b b')) < w :=
       packSlot_sh_lt hc_lt.le
     have hval_lt := clmul_lt_two_pow_two_mul hu_lt hv_lt
-    have hsh_add : 2 * rChunk w₀ b b' + sh ≤ w := by
-      have hmul_sub := Nat.mul_le_mul_right (2 * rChunk w₀ b b') hsub_lt
-      rw [Nat.add_one_mul] at hmul_sub; omega
+    have hsh_add : 2 * rChunk w₀ b b' + sh ≤ w := by stride_omega
     have hv_shr_lt : (idx &&& (2 ^ rChunk w₀ b b' - 1)) >>> 1 < 2 ^ (rChunk w₀ b b' - 1) := by
       rw [Nat.shiftRight_eq_div_pow, pow_one]
       exact Nat.div_lt_of_lt_mul (by rwa [← pow_succ', Nat.sub_add_cancel hc_pos])
@@ -395,10 +394,7 @@ private theorem initTableGenProg_aux {w w₀ b b' k hashBase : ℕ} {s₀ : Memo
         let newWord := masked ^^^
           (clmul (idx >>> rChunk w₀ b b') (idx &&& (2 ^ rChunk w₀ b b' - 1)) <<< sh)
         have hnew_pack_lt : newWord < 2 ^ (2 ^ rPack w w₀ b b' * (2 * rChunk w₀ b b')) := by
-          have hmul_sub : ((idx &&& (2 ^ rPack w w₀ b b' - 1)) + 1) * (2 * rChunk w₀ b b') ≤
-              2 ^ rPack w w₀ b b' * (2 * rChunk w₀ b b') :=
-            Nat.mul_le_mul_right _ hsub_lt
-          wram_omega [xor_shiftLeft_lt_two_pow hmasked_lt hval_lt]
+          stride_omega [xor_shiftLeft_lt_two_pow hmasked_lt hval_lt]
         set s₁ := (Memory.spec 0).clientState s (initTableStepGenProg ((hp, hashBase), idx))
         have hs₁_mem : s₁.mem = Function.update s.mem
             (ReducedKWise.tabBase hashBase w₀ b b' k + (idx >>> rPack w w₀ b b')) newWord := by

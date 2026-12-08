@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.VisitorPop
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual skipped transitions in the fused Chan–He visitor
@@ -63,9 +64,7 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
   have hcredit (T : ℕ) :
       109 + (Cursor.mk es ns).credit a T ≤ (Cursor.mk (e :: es) ns).credit a T := by
     simp only [Cursor.credit, hremaining]
-    have hd := Nat.mul_le_mul_right (visitTime a.n a.m a.N + 316) hdec
-    rw [Nat.add_mul, Nat.one_mul] at hd
-    omega
+    stride_omega
   refine ⟨y, hbody, ?_, hremaining, hdec, hcredit, hheap⟩
   refine {
     bounded := hbody.bounded h.bounded
@@ -87,9 +86,6 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
     exactOutput := by rw [hremaining]; exact h.exactOutput
     protectedMemory := fun p hp => (hmem p (Or.inl hp)).trans (h.protectedMemory p hp) }
   rw [hheap]
-  have hb := h.heapBudget
-  have hd := Nat.mul_le_mul_right (ChanHe.Traversal.allocationSize a.n a.m a.N)
-    (show (Cursor.mk es ns).work ≤ (Cursor.mk (e :: es) ns).work by omega)
-  omega
+  stride_omega [h.heapBudget]
 
 end Cslib.Algorithms.WordRAM.ThreeSum.Decision.Visitor

@@ -389,8 +389,7 @@ private theorem length_napOfSub_log (k D d P : ℕ) :
     let L := Nat.log2 (encPortQuery (w, a, p)).length + 1
     have hL : 1 ≤ L := Nat.le_add_left _ _
     have hw_le : w.length ≤ (encPortQuery (w, a, p)).length := by
-      simp only [encPortQuery, length_encProd, encBits_apply]
-      omega
+      enc_len [encPortQuery]
     have hln : (encNat w.length).length ≤ L := length_encNat_le_log2 hw_le
     obtain ⟨hla_lt, -⟩ := of_decide_eq_true hs
     have hla_le : (encNat a).length ≤ E * (L + 1) :=

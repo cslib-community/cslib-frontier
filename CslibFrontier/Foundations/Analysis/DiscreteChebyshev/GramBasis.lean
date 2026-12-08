@@ -10,13 +10,13 @@ public import CslibFrontier.Foundations.Analysis.DiscreteChebyshev.GridsAndRodri
 public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -346,7 +346,7 @@ theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (h
       let q := p - C c * gramPoly n (k + 1)
       have hq_deg : q.natDegree ≤ k := by
         obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hk
-        have hle : q.natDegree ≤ k + 1 := by dsimp [q]; compute_degree; omega
+        have hle : q.natDegree ≤ k + 1 := by nat_degree
         have htop : q.coeff (k + 1) = 0 := by
           simp only [q, coeff_sub, coeff_C_mul, hp_eq ▸ coeff_natDegree, hdeg ▸ coeff_natDegree, c]
           field_simp
@@ -383,12 +383,10 @@ theorem gramCoeff_eq_leadingCoeff_div {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p
     rcases k with _ | k
     · exact Or.inr rfl
     · left
-      have hle : s.natDegree ≤ k := by
-        refine natDegree_sum_le_of_forall_le _ _ fun d hd ↦ ?_
-        have hdk : d ≤ k := Nat.lt_succ_iff.1 (Finset.mem_range.1 hd)
-        exact (natDegree_C_mul_le _ _).trans
-          ((gramPoly_natDegree_and_leadingCoeff hn (by omega)).1.le.trans hdk)
-      omega
+      have _ (d : ℕ) (hd : d ∈ Finset.range (k + 1)) :=
+        (gramPoly_natDegree_and_leadingCoeff hn (d := d)
+          (Nat.lt_trans (Finset.mem_range.1 hd) hk)).1
+      nat_degree
   have hg_deg := (gramPoly_natDegree_and_leadingCoeff hn hk).1
   have hgk : (gramPoly n k).coeff k = (gramPoly n k).leadingCoeff := by rw [leadingCoeff, hg_deg]
   have hcoeff : p.leadingCoeff = gramCoeff n k p * (gramPoly n k).leadingCoeff := by
@@ -467,7 +465,7 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
   have hp_deg : p.natDegree ≤ d := by
     obtain ⟨hdeg1, _⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
     obtain ⟨hdeg0, _⟩ := gramPoly_natDegree_and_leadingCoeff hn (Nat.lt_of_succ_lt hd)
-    have hle : p.natDegree ≤ d + 1 := by dsimp [p]; compute_degree; omega
+    have hle : p.natDegree ≤ d + 1 := by nat_degree
     have htop : p.coeff (d + 1) = 0 := by
       simp only [p, coeff_sub, mul_assoc, coeff_C_mul, coeff_X_mul,
         hdeg1 ▸ coeff_natDegree, hdeg0 ▸ coeff_natDegree, leadingCoeff_gramPoly_succ_div hn hd]
@@ -485,8 +483,8 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
       gramInner_gramPoly hn hd (by omega), ite_eq_right (by omega), zero_add]
   have hcoeff_lt (e : ℕ) (he : e + 1 < d) : gramCoeff n e p = 0 := by
     have hxe_deg : (X * gramPoly n e).natDegree ≤ e + 1 := by
-      have := (gramPoly_natDegree_and_leadingCoeff hn (by omega : e < n)).1
-      compute_degree; omega
+      have _ := (gramPoly_natDegree_and_leadingCoeff hn (by omega : e < n)).1
+      nat_degree
     rw [hcoeff_p (by omega), gramInner_mul_X_left,
       eq_sum_gramCoeff hn (by omega : e + 1 < n) hxe_deg, gramInner_symm, ← gramCoeff_def,
       gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) (by omega) _, mul_zero]

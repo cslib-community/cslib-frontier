@@ -20,7 +20,8 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Counter-stateful MACs from nonce-based MACs
@@ -308,14 +309,10 @@ private theorem nodup_of_mem_support_run_counterSigningOracle {n : ℕ} {sk : Li
         ((List.range counter).map (BitString.lowBits (M.nonceLen n))).reverse)
     (fun ⟨⟨⟩, w⟩ ⟨j, issued⟩ ⟨hjle, hissued⟩ _ ⟨_, _⟩ hmem => by
       by_cases hj : (decide (j < 2 ^ M.nonceLen n) && w.length == M.msgLen n) = true
-      · simp only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        obtain ⟨_, -, -, rfl, rfl⟩ := hmem
+      · supp_cases hmem [counterSigningOracle, hj]
         exact ⟨decide_eq_true_iff.mp ((Bool.and_eq_true _ _).mp hj).1,
           by simp [hissued, List.range_succ]⟩
-      · simp only [counterSigningOracle, hj, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-          PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        obtain ⟨-, rfl, rfl⟩ := hmem
+      · supp_cases hmem [counterSigningOracle, hj, Bool.false_eq_true]
         exact ⟨hjle, hissued⟩)
     (adversary n []) (0, []) (by simp) result (counter, issued) hr
   rw [hinv.2]
@@ -361,10 +358,7 @@ private theorem isOraclePPTOn_counterHandler {bound : ℕ → ℕ → ℕ}
       (fun pair : (ℕ × List Bool) × ((Unit × List Bool) × ℕ) =>
         M.counterHandler pair.1.1 bound pair.2.1 pair.2.2) := by
   have hnonce := M.nonceLen_polyTime
-  unfold counterHandler
-  exact IsOraclePPTOn.ite (by fun_prop)
-    ((IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)).map_with (by fun_prop))
-    (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
+  realize_ppt [counterHandler]
 
 /-- The counter handler's reply and counter growth are bounded by the truncation bound and the
 nonce length, whatever the external oracle answers. -/
@@ -376,11 +370,10 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
         (encUnary j).length + (bound c.1 request.2.length + 2 * M.nonceLen c.1 + 2) := by
   unfold counterHandler at hresult
   split_ifs at hresult with hj
-  · obtain ⟨_, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
+  · supp_cases hresult with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
     have := List.length_take_le (bound c.1 request.2.length) raw
     enc_len [BitString.length_lowBits]
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+  · supp_cases hresult
     enc_len
 
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -170,9 +168,8 @@ theorem initial_inSpace : ComputableInSpace (initial E) encArgs (encState E)
 /-- The native guard tests only actual counters and the stored decision. -/
 theorem pending_inSpace (k : ℕ) : ComputableInSpace (pending k) encCaller encBool
     (fun a => (encCaller a).length) := by
-  have := budget_comp_linear (ScheduleCounter.valid_inSpace k) (by space : ComputableInSpace
-    (fun a : CallerState => (a.cursor, a.args.horizon)) encCaller (encProd encNat encNat)
-    fun a => (encCaller a).length)
+  have := budget_comp_linear (encIn := encCaller) (ScheduleCounter.valid_inSpace k)
+    (f := fun a : CallerState => (a.cursor, a.args.horizon)) (by space)
   space [pending]
 
 /-- The request charges the complete actual runtime arguments. -/
@@ -186,9 +183,8 @@ theorem request_inSpace (k : ℕ) : ComputableInSpace (request E k) encCaller
 theorem resume_inSpace : ComputableInSpace (fun a : CallerState × E.State => resume E a.1 a.2)
     (encProd encCaller E.encState) encCaller
     (fun a => (encProd encCaller E.encState a).length) := by
-  have := budget_comp_linear E.outcome_inSpace (by space : ComputableInSpace
-    (fun a : CallerState × E.State => (a.1.args, a.2)) (encProd encCaller E.encState)
-    (encProd encArgs E.encState) fun a => (encProd encCaller E.encState a).length)
+  have := budget_comp_linear (encIn := encProd encCaller E.encState) E.outcome_inSpace
+    (f := fun a : CallerState × E.State => (a.1.args, a.2)) (by space)
   refine (by space : ComputableInSpace (fun a : CallerState × E.State =>
       CallerState.mk a.1.args (if (E.outcome (a.1.args, a.2)).isSome then a.1.cursor
         else a.1.cursor + 1) (E.outcome (a.1.args, a.2)))

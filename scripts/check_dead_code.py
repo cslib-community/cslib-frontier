@@ -1,18 +1,24 @@
 #!/usr/bin/env python3
 """Catch orphaned `private` declarations and unused imports in changed Lean files.
 
-Usage: python3 scripts/check_dead_code.py [--base REF [--whole-file] | --all | --report | --list [PREFIX]]
+Usage: python3 scripts/check_dead_code.py [--base REF [--ref TARGET] [--whole-file]
+           | --all [--ref TARGET] | --report [--ref TARGET] | --list [PREFIX] [--ref TARGET]]
            [--root DIR]
-       python3 scripts/check_dead_code.py --pure-imports [--base REF [--whole-file] [--github] [--limit N]
-           | --report | --list [PREFIX]] [--root DIR]
+       python3 scripts/check_dead_code.py --pure-imports [--base REF [--ref TARGET] [--whole-file]
+           [--github] [--limit N] | --report [--ref TARGET] | --list [PREFIX] [--ref TARGET]]
+           [--root DIR]
 
 Mechanical dead-code checks that read only Lean sources (no Lean installation or build outputs).
 Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly advisory
 (`--pure-imports`, always exiting 0, run in CI's non-blocking `pr-notices` job):
 
-1. Orphaned `private` declarations (under `CslibFrontier/`).
+1. Orphaned `private` declarations (under `CslibFrontier/`, `CslibFrontierTests/`,
+   `CslibFrontierKiCadTests/`).
    Flags top-level `private theorem`, `private lemma`, `private def` and `private abbrev`
-   declarations that have zero references outside their own command span within the file.
+   declarations under `CslibFrontier/`, and `private def` / `private abbrev` declarations under
+   `CslibFrontierTests/` and `CslibFrontierKiCadTests/` (never `private theorem`/`lemma` in tests,
+   which serve as top-level test assertions), that have zero references outside their own command
+   span within the file.
    Exemptions that avoid false positives:
    - Attribute-registered declarations (`@[simp]`, `@[fun_prop]`, `@[ext]`, `@[local ...]`,
      `@[aesop ...]`, `@[wram_arith]`, etc.) and non-checked kinds (`private instance`,
@@ -23,6 +29,9 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
    - Declarations explicitly listed in a `## Main ...` section of the file's module docstring
      (e.g., modules whose main results are `private` because they speak about `import all`
      internals).
+   - Under test roots (`CslibFrontierTests/`, `CslibFrontierKiCadTests/`): `: Unit` / `: PUnit`
+     tactic/elaboration checks, documented parameterless `where` structure witnesses, and
+     declarations marked with `-- shake: keep` on the preceding comment block or declaration line.
    - References via dot notation (`.bar`), qualified names (`Foo.bar`), unqualified names (`bar`),
      guillemet-escaped names (`«bar»`), and Lean interpolated strings (`s!"... {bar}"`) all count
      as uses; comments and docstrings are masked.
@@ -32,14 +41,18 @@ Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly adv
      the finding is suppressed rather than risking a false positive on an uncertain command
      boundary.
 
-2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
-   `CslibFrontierKiCadTests/`).
+2. Unused tactic-only imports and duplicate/subsumed imports (under `CslibFrontier/`,
+   `CslibFrontierTests/`, `CslibFrontierKiCadTests/`).
    Flags plain private `import Mathlib.Tactic.<X>` and leaf pure-tactic
    `import CslibFrontier.Tactic.<X>` lines when none of the tactics, attributes, simp sets, helper
    lemmas, or implicit dischargers provided or publicly re-exported by `<X>` appears in
    uncommented, non-string code outside the import header. Skips `public import`, `meta import`,
    `import all`, import lines carrying `-- shake: keep`, files carrying `-- shake: keep-all`,
    and import-only re-export hub files.
+   Also flags exact duplicate imports and same-phase subsumed imports (`public import M` or
+   `import all M` subsuming plain `import M`; `public meta import M` or `meta import all M`
+   subsuming `meta import M`), while preserving valid incomparable pairs (`public import M` +
+   `import all M`) and cross-phase pairs (`import M` + `meta import M`).
 
 3. Unused pure-lemma leaf imports (advisory only, via `--pure-imports`; under `CslibFrontier/`,
    `CslibFrontierTests/`, `CslibFrontierKiCadTests/`).
@@ -106,6 +119,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -516,7 +530,11 @@ def _has_shake_keep_on_span(
 
 
 def _skip_header_ws_and_comments(text: str, pos: int) -> int:
-    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments."""
+    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments.
+
+    Stops before `/-!` and `/--` doc comments (excluding `/---` dividers), matching
+    `scripts/ci/select_guide._skip_ws_and_comments`.
+    """
     n = len(text)
     while pos < n:
         ch = text[pos]
@@ -528,6 +546,8 @@ def _skip_header_ws_and_comments(text: str, pos: int) -> int:
             pos = n if nl < 0 else nl + 1
             continue
         if ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            if text.startswith(("/-!", "/--"), pos) and not text.startswith("/---", pos):
+                break
             depth = 1
             pos += 2
             while pos < n and depth > 0:
@@ -571,19 +591,53 @@ def _consume_module_ident(text: str, pos: int) -> int:
     return pos
 
 
-def _parse_header_import_spans(
-    text: str,
-) -> tuple[list[tuple[int, int, bool, bool, bool, str]], int] | None:
-    """Parse header import spans `(start, end, is_pub, is_meta, is_all, mod)` and `body_off`
-    using `parse_header_spans_text` (preserving 1-to-1 character offsets even with tabs and
-    guillemet-quoted `--` / `/-` components)."""
+def _line_starts(text: str) -> list[int]:
+    """Sorted 0-based start offset of every line in `text` (line 1 starts at 0)."""
+    starts = [0]
+    pos = text.find("\n")
+    while pos != -1:
+        starts.append(pos + 1)
+        pos = text.find("\n", pos + 1)
+    return starts
+
+
+def _offset_to_line(line_starts: list[int], offset: int) -> int:
+    """1-based line number for 0-based character `offset`."""
+    return bisect.bisect_right(line_starts, offset)
+
+
+_HeaderImportSpan = tuple[int, int, bool, bool, bool, str]
+_ParsedHeader = tuple[bool, bool, list[_HeaderImportSpan], int]
+
+
+def _at_header_kw_boundary(text: str, end: int) -> bool:
+    return end >= len(text) or text[end].isspace() or text.startswith(("--", "/-"), end)
+
+
+def _parse_header(text: str) -> _ParsedHeader | None:
+    """Parse Lean 4 header returning `(is_module, has_prelude, imports, body_off)` or `None`.
+
+    Each entry in `imports` is `(start, end, is_pub, is_meta, is_all, mod)` using
+    `parse_header_spans_text` (preserving 1-to-1 character offsets even with tabs, line-wrapped
+    imports, `private import`, comments, and guillemet-quoted `--` / `/-` components).
+    `body_off` is positioned past `module`/`prelude` and the final import directive.
+    """
     for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
         try:
-            _, spans = parse_header_spans_text(candidate, resolve_module_paths=False)
+            seen_module, spans = parse_header_spans_text(candidate, resolve_module_paths=False)
         except AmbiguousHeader:
             continue
-        parsed: list[tuple[int, int, bool, bool, bool, str]] = []
-        body_off = 0
+        has_prelude = False
+        hdr_end = 0
+        pos = _skip_header_ws_and_comments(candidate, 0)
+        if seen_module and candidate.startswith("module", pos) and _at_header_kw_boundary(candidate, pos + 6):
+            hdr_end = pos + 6
+            pos = _skip_header_ws_and_comments(candidate, hdr_end)
+        if candidate.startswith("prelude", pos) and _at_header_kw_boundary(candidate, pos + 7):
+            has_prelude = True
+            hdr_end = pos + 7
+        parsed: list[_HeaderImportSpan] = []
+        body_off = hdr_end
         for stmt_start, imp in spans:
             pos = stmt_start
             if imp.is_public and candidate.startswith("public", pos):
@@ -599,7 +653,7 @@ def _parse_header_import_spans(
             stmt_end = _consume_module_ident(candidate, pos)
             parsed.append((stmt_start, stmt_end, imp.is_public, imp.is_meta, imp.is_all, imp.module))
             body_off = max(body_off, stmt_end)
-        return parsed, body_off
+        return seen_module, has_prelude, parsed, body_off
     return None
 
 
@@ -609,8 +663,8 @@ class Finding:
 
     path: str
     line: int
-    kind: str  # "private", "import", "pure_import", or "public_pure_import"
-    name: str  # full declaration name ("private") or imported module ("import" / "pure_import" / "public_pure_import")
+    kind: str  # "private", "import", "duplicate_import", "pure_import", or "public_pure_import"
+    name: str  # full declaration name ("private") or imported module ("import" / "duplicate_import" / "pure_import" / "public_pure_import")
     detail: str
 
     @property
@@ -665,14 +719,10 @@ def ext_command_starts(syntax: str) -> list[int]:
     return starts
 
 
-def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
-    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return
-    `(kw, name, kw_off, name_end_off)`.
-
-    Handles arbitrarily ordered `@[...]` attribute blocks and `open ... in` / `set_option ... in` /
-    `omit ... in` / `include ... in` / `variable ... in` / `attribute ... in` prefixes. Any `@[...]`
-    attribute on the declaration suppresses reporting.
-    """
+def _parse_private_decl_with_mod(cmd: str) -> tuple[str, str, int, int, int] | None:
+    """Internal helper returning `(kw, name, mod_off, kw_off, name_end_off)` for an unattributed
+    `private theorem|lemma|def|abbrev`, where `mod_off` is the offset of the declaration's
+    modifier span (after any `open ... in` / `set_option ... in` prefixes)."""
     pos = _skip_space(cmd, 0)
     has_attr = False
     while pos < len(cmd):
@@ -711,7 +761,22 @@ def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
     name_match = _NAME_RE.match(cmd, name_pos)
     if not name_match:
         return None
-    return kw, name_match.group(0), match.start(2), name_match.end()
+    return kw, name_match.group(0), match.start(1), match.start(2), name_match.end()
+
+
+def parse_private_decl(cmd: str) -> tuple[str, str, int, int] | None:
+    """If `cmd` is an unattributed `private theorem|lemma|def|abbrev`, return
+    `(kw, name, kw_off, name_end_off)`.
+
+    Handles arbitrarily ordered `@[...]` attribute blocks and `open ... in` / `set_option ... in` /
+    `omit ... in` / `include ... in` / `variable ... in` / `attribute ... in` prefixes. Any `@[...]`
+    attribute on the declaration suppresses reporting.
+    """
+    parsed = _parse_private_decl_with_mod(cmd)
+    if parsed is None:
+        return None
+    kw, name, _mod_off, kw_off, name_end_off = parsed
+    return kw, name, kw_off, name_end_off
 
 
 def _has_intervening_command(
@@ -765,6 +830,13 @@ def _has_intervening_command(
     return False
 
 
+_ID_REST_RUN_RE = re.compile(rf"[{_ID_REST}]+")
+_GUILLEMET_RUN_RE = re.compile(r"«[^«»\n]*»")
+_ID_REST_CHAR_RE = re.compile(rf"[{_ID_REST}]")
+_ID_LOOKBEHIND_CHAR_RE = re.compile(rf"[{_ID_LOOKBEHIND}]")
+_UNIT_RETURN_TYPES = frozenset({"Unit", "PUnit", "_root_.Unit", "_root_.PUnit"})
+
+
 def _reference_pattern(name: str) -> re.Pattern[str]:
     """Regex matching references to `name` via bare, qualified, dot-notation, or escaped forms."""
     last = name.rsplit(".", 1)[-1]
@@ -776,6 +848,188 @@ def _reference_pattern(name: str) -> re.Pattern[str]:
     return re.compile(rf"(?<![{_ID_LOOKBEHIND}])(?:{'|'.join(alts)})(?![{_ID_REST}])")
 
 
+def _build_rev_trie(targets: set[str]) -> dict[str, object]:
+    """Reversed-character trie for linear-time suffix matching after internal `!` / `?`."""
+    root: dict[str, object] = {}
+    for target in targets:
+        node = root
+        for ch in reversed(target):
+            nxt = node.get(ch)
+            if nxt is None:
+                nxt = {}
+                node[ch] = nxt
+            node = nxt  # type: ignore[assignment]
+        node[""] = target
+    return root
+
+
+def _index_private_refs(
+    code: str,
+    plain_targets: set[str],
+    guillemet_targets: set[str],
+) -> dict[str, list[int]]:
+    """Index all boundary-valid start offsets of candidate names in `code` in a single `O(N)` pass.
+
+    Matches `_reference_pattern` identically: for plain identifiers, every match ends at the end of
+    a maximal `[_ID_REST]+` run and starts either at the run's beginning or immediately after an
+    internal `!` or `?` (matched in linear time via a lazily built reversed trie).
+    """
+    positions: dict[str, list[int]] = {}
+    if plain_targets:
+        rev_trie: dict[str, object] | None = None
+        has_bang_or_q = "!" in code or "?" in code
+        for m in _ID_REST_RUN_RE.finditer(code):
+            tok = m.group(0)
+            if tok in plain_targets:
+                lst = positions.get(tok)
+                if lst is None:
+                    positions[tok] = [m.start()]
+                else:
+                    lst.append(m.start())
+            if has_bang_or_q and ("!" in tok or "?" in tok) and len(tok) > 1 and (
+                "!" in tok[:-1] or "?" in tok[:-1]
+            ):
+                if rev_trie is None:
+                    rev_trie = _build_rev_trie(plain_targets)
+                run_start = m.start()
+                node: dict[str, object] = rev_trie
+                internal_hits: list[tuple[str, int]] = []
+                for idx in range(len(tok) - 1, 0, -1):
+                    nxt = node.get(tok[idx])
+                    if nxt is None:
+                        break
+                    node = nxt  # type: ignore[assignment]
+                    matched = node.get("")
+                    if matched is not None and tok[idx - 1] in ("!", "?"):
+                        internal_hits.append((matched, run_start + idx))  # type: ignore[arg-type]
+                for matched, off in reversed(internal_hits):
+                    lst = positions.get(matched)
+                    if lst is None:
+                        positions[matched] = [off]
+                    else:
+                        lst.append(off)
+    if guillemet_targets:
+        size = len(code)
+        for m in _GUILLEMET_RUN_RE.finditer(code):
+            tok = m.group(0)
+            if tok not in guillemet_targets:
+                continue
+            s, e = m.start(), m.end()
+            if s > 0 and _ID_LOOKBEHIND_CHAR_RE.fullmatch(code[s - 1]):
+                continue
+            if e < size and _ID_REST_CHAR_RE.fullmatch(code[e]):
+                continue
+            lst = positions.get(tok)
+            if lst is None:
+                positions[tok] = [s]
+            else:
+                lst.append(s)
+    return positions
+
+
+def _extract_decl_sig_info(
+    cmd: str, kw_off: int, name_end_off: int
+) -> tuple[str, str, str] | None:
+    """Return `(binders, return_type, body_op)` for a declaration command, or `None`."""
+    try:
+        sig_end_rel, body_start_rel = signature_end(cmd[kw_off:])
+    except ValueError:
+        return None
+    sig_end = kw_off + sig_end_rel
+    body_op = cmd[sig_end : kw_off + body_start_rel].strip()
+    sig_tail = cmd[name_end_off:sig_end]
+    depth = 0
+    n = len(sig_tail)
+    for i, ch in enumerate(sig_tail):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in _CLOSING_DELIMS:
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch == ":":
+            if (i > 0 and sig_tail[i - 1] == ":") or (i + 1 < n and sig_tail[i + 1] == ":"):
+                continue
+            return sig_tail[:i].strip(), sig_tail[i + 1 :].strip(), body_op
+    return sig_tail.strip(), "", body_op
+
+
+def _has_shake_keep_for_decl(
+    text: str,
+    code: str,
+    all_comments: list[tuple[int, int]],
+    line_comments: list[tuple[int, int]],
+    start: int,
+    name_end: int,
+) -> bool:
+    """Whether a declaration carries `-- shake: keep` on its header line or immediately preceding
+    standalone `--` comment lines (including directly above a preceding `/-- ... -/` docstring)."""
+    if not line_comments:
+        return False
+    if _has_shake_keep_on_span(text, line_comments, start, name_end):
+        return True
+    # If `start` is immediately preceded by a `/-- ... -/` docstring (without blank lines),
+    # allow `-- shake: keep` directly above that docstring as well.
+    anchor = start
+    if all_comments:
+        cidx = bisect.bisect_right(all_comments, (anchor, anchor)) - 1
+        while cidx >= 0 and all_comments[cidx][1] > anchor:
+            cidx -= 1
+        if cidx >= 0:
+            dcs, dce = all_comments[cidx]
+            if (
+                text.startswith("/--", dcs)
+                and not text.startswith("/---", dcs)
+                and not text[dce:anchor].strip()
+                and text[dce:anchor].count("\n") <= 1
+            ):
+                nl = text.rfind("\n", 0, dcs)
+                doc_line_start = 0 if nl == -1 else nl + 1
+                if not text[doc_line_start:dcs].strip():
+                    anchor = doc_line_start
+    idx = bisect.bisect_left(line_comments, (anchor, 0)) - 1
+    cur = anchor
+    while idx >= 0:
+        cs, ce = line_comments[idx]
+        gap = text[ce:cur]
+        if gap.count("\n") > 1 or (code[ce:cur] and not code[ce:cur].isspace()):
+            break
+        nl = text.rfind("\n", 0, cs)
+        line_start = 0 if nl == -1 else nl + 1
+        if text[line_start:cs].strip():
+            break
+        if _SHAKE_KEEP_LINE_RE.search(text, cs + 2, ce):
+            return True
+        cur = line_start
+        idx -= 1
+    return False
+
+
+def _has_preceding_docstring(
+    text: str,
+    all_comments: list[tuple[int, int]],
+    pos: int,
+) -> bool:
+    """Whether `pos` is immediately preceded (modulo whitespace and ordinary comments) by a
+    `/-- ... -/` doc comment."""
+    if not all_comments:
+        return False
+    idx = bisect.bisect_right(all_comments, (pos, pos)) - 1
+    cur = pos
+    while idx >= 0:
+        cs, ce = all_comments[idx]
+        if ce > cur:
+            idx -= 1
+            continue
+        if text[ce:cur].strip():
+            return False
+        if text.startswith("/--", cs) and not text.startswith("/---", cs):
+            return True
+        if text.startswith("/-!", cs):
+            return False
+        cur = cs
+        idx -= 1
+    return False
+
+
 def orphaned_private_decls(
     text: str,
     rel: str,
@@ -783,8 +1037,16 @@ def orphaned_private_decls(
     code: str | None = None,
     syntax: str | None = None,
 ) -> list[Finding]:
-    """Return orphaned `private theorem|lemma|def|abbrev` declarations in a library source file."""
+    """Return orphaned `private` declarations in a checked Lean source file.
+
+    Checks `private theorem|lemma|def|abbrev` under `CslibFrontier/` and `private def|abbrev`
+    under `TEST_ROOTS` (never `private theorem|lemma` in tests, and exempting `: Unit`/`: PUnit`
+    tactic checks, documented parameterless `where` structure witnesses, and `-- shake: keep`).
+    """
     if "private" not in text:
+        return []
+    is_test = rel.startswith(TEST_ROOTS)
+    if is_test and "def" not in text and "abbrev" not in text:
         return []
     if code is None or syntax is None:
         try:
@@ -797,50 +1059,252 @@ def orphaned_private_decls(
     if not starts:
         return []
     bounds = starts + [len(syntax)]
-    prefixes = scope_prefixes(syntax)
-    listed: set[str] | None = None
-    findings: list[Finding] = []
+
+    # Collect candidate private declarations in one pass, then index all identifier occurrences in
+    # a single O(N) pass over `code` instead of scanning the file per declaration.
+    candidates: list[tuple[int, int, str, str, int, int, int, tuple[str, ...], bool]] = []
+    plain_targets: set[str] = set()
+    guillemet_targets: set[str] = set()
     for start, end in zip(starts, bounds[1:]):
-        parsed = parse_private_decl(syntax[start:end])
+        parsed = _parse_private_decl_with_mod(syntax[start:end])
         if parsed is None:
             continue
-        kw, name, kw_off, name_end_off = parsed
-        ref_pat = _reference_pattern(name)
-        if ref_pat.search(code, 0, start) or ref_pat.search(code, end):
+        kw, name, mod_off, kw_off, name_end_off = parsed
+        if is_test and kw not in ("def", "abbrev"):
             continue
+        last = name.rsplit(".", 1)[-1]
+        alts: list[str] = []
+        use_fallback = False
+        if _PLAIN_IDENT.fullmatch(last):
+            plain_targets.add(last)
+            alts.append(last)
+        elif (
+            last.startswith("«")
+            and last.endswith("»")
+            and "«" not in last[1:-1]
+            and "»" not in last[1:-1]
+            and "\n" not in last
+        ):
+            guillemet_targets.add(last)
+            alts.append(last)
+            inner = last[1:-1]
+            if _PLAIN_IDENT.fullmatch(inner):
+                plain_targets.add(inner)
+                alts.append(inner)
+        else:
+            use_fallback = True
+        candidates.append(
+            (start, end, kw, name, mod_off, kw_off, name_end_off, tuple(alts), use_fallback)
+        )
+
+    if not candidates:
+        return []
+
+    ref_positions = _index_private_refs(code, plain_targets, guillemet_targets)
+    prefixes: list[tuple[int, str]] | None = None
+    listed: set[str] | None = None
+    listed_suffixes: set[str] = set()
+    line_starts: list[int] | None = None
+    all_comments: list[tuple[int, int]] | None = None
+    line_comments: list[tuple[int, int]] | None = None
+    findings: list[Finding] = []
+
+    for start, end, kw, name, mod_off, kw_off, name_end_off, alts, use_fallback in candidates:
         name_end = start + name_end_off
-        last_hit: int | None = None
-        for m in ref_pat.finditer(code, name_end, end):
-            last_hit = m.start()
+        if use_fallback:
+            ref_pat = _reference_pattern(name)
+            if ref_pat.search(code, 0, start) or ref_pat.search(code, end):
+                continue
+            last_hit: int | None = None
+            for m in ref_pat.finditer(code, name_end, end):
+                last_hit = m.start()
+        else:
+            used_outside = False
+            last_hit = None
+            for alt in alts:
+                pos_list = ref_positions.get(alt)
+                if not pos_list:
+                    continue
+                if pos_list[0] < start or pos_list[-1] >= end:
+                    used_outside = True
+                    break
+                hi = bisect.bisect_left(pos_list, end) - 1
+                if hi >= 0 and pos_list[hi] >= name_end:
+                    if last_hit is None or pos_list[hi] > last_hit:
+                        last_hit = pos_list[hi]
+            if used_outside:
+                continue
+
         if last_hit is not None and _has_intervening_command(
             syntax, name_end, last_hit, code=code
         ):
             continue
+
+        if is_test:
+            cmd = syntax[start:end]
+            sig_info = _extract_decl_sig_info(cmd, kw_off, name_end_off)
+            if sig_info is not None:
+                binders, ret_type, body_op = sig_info
+                if kw == "def" and ret_type in _UNIT_RETURN_TYPES:
+                    continue
+                if kw == "def" and body_op == "where" and not binders:
+                    if all_comments is None:
+                        all_comments = comment_spans(text, code)
+                    if _has_preceding_docstring(text, all_comments, start + mod_off):
+                        continue
+            if "keep" in text:
+                if all_comments is None:
+                    all_comments = comment_spans(text, code)
+                if line_comments is None:
+                    line_comments = [(s, e) for s, e in all_comments if text.startswith("--", s)]
+                if _has_shake_keep_for_decl(text, code, all_comments, line_comments, start, name_end):
+                    continue
+
         if listed is None:
             listed = set(ccf.listed_identifiers(text))
+            listed_suffixes = {tok.rsplit(".", 1)[-1] for tok in listed if "." in tok}
         last = name.rsplit(".", 1)[-1]
-        if listed and (
-            name in listed
-            or last in listed
-            or any(tok.endswith("." + last) for tok in listed)
-        ):
+        if listed and (name in listed or last in listed or last in listed_suffixes):
             continue
         decl_off = start + kw_off
+        if prefixes is None:
+            prefixes = scope_prefixes(syntax)
         prefix = prefixes[bisect.bisect_right(prefixes, decl_off, key=lambda x: x[0]) - 1][1]
         full_name = name.removeprefix("_root_.") if name.startswith("_root_.") else prefix + name
-        line = text.count("\n", 0, decl_off) + 1
+        if line_starts is None:
+            line_starts = _line_starts(text)
+        line = _offset_to_line(line_starts, decl_off)
+        if is_test:
+            detail = (
+                f"orphaned `private {kw} {name}` has no references in this file "
+                "(remove it, use it, turn a witness into `example`, or add `-- shake: keep` "
+                "if it is an intentional compile-time witness)"
+            )
+        else:
+            detail = (
+                f"orphaned `private {kw} {name}` has no references in this file "
+                "(remove it, use it, or make it public if it is intended API)"
+            )
         findings.append(
             Finding(
                 path=rel,
                 line=line,
                 kind="private",
                 name=full_name,
-                detail=(
-                    f"orphaned `private {kw} {name}` has no references in this file "
-                    "(remove it, use it, or make it public if it is intended API)"
-                ),
+                detail=detail,
             )
         )
+    return findings
+
+
+def _format_import_directive(is_pub: bool, is_meta: bool, is_all: bool, mod: str) -> str:
+    parts: list[str] = []
+    if is_pub:
+        parts.append("public")
+    if is_meta:
+        parts.append("meta")
+    parts.append("import")
+    if is_all:
+        parts.append("all")
+    parts.append(mod)
+    return " ".join(parts)
+
+
+def duplicate_imports(
+    text: str,
+    rel: str,
+    *,
+    parsed_header: _ParsedHeader | None = None,
+) -> list[Finding]:
+    """Return exact duplicate and same-phase subsumed import directives in a Lean header.
+
+    Preserves valid Lean 4 incomparable pairs (`public import M` + `import all M`) and valid
+    cross-phase pairs (`import M` + `meta import M`).
+    """
+    if "import" not in text:
+        return []
+    header = parsed_header if parsed_header is not None else _parse_header(text)
+    if header is None:
+        return []
+    _, _, header_imports, _ = header
+    if len(header_imports) < 2:
+        return []
+
+    by_phase_mod: dict[tuple[str, bool], list[tuple[int, int, bool, bool, bool, str]]] = defaultdict(
+        list
+    )
+    for idx, (start, _end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
+        by_phase_mod[(mod, is_meta)].append((idx, start, is_pub, is_meta, is_all, mod))
+
+    if len(by_phase_mod) == len(header_imports):
+        return []
+
+    line_starts: list[int] | None = None
+    findings: list[Finding] = []
+    for entries in by_phase_mod.values():
+        if len(entries) < 2:
+            continue
+        # First flag any entry strictly subsumed by another directive in the same phase.
+        subsumed_idxs: set[int] = set()
+        for idx, start, is_pub, is_meta, is_all, mod in entries:
+            subsumer = next(
+                (
+                    other
+                    for other in entries
+                    if other[0] != idx
+                    and other[2] >= is_pub
+                    and other[4] >= is_all
+                    and (other[2], other[4]) != (is_pub, is_all)
+                ),
+                None,
+            )
+            if subsumer is not None:
+                subsumed_idxs.add(idx)
+                if line_starts is None:
+                    line_starts = _line_starts(text)
+                line = _offset_to_line(line_starts, start)
+                sup_line = _offset_to_line(line_starts, subsumer[1])
+                sub_form = _format_import_directive(is_pub, is_meta, is_all, mod)
+                sup_form = _format_import_directive(subsumer[2], subsumer[3], subsumer[4], mod)
+                findings.append(
+                    Finding(
+                        path=rel,
+                        line=line,
+                        kind="duplicate_import",
+                        name=mod,
+                        detail=(
+                            f"redundant `{sub_form}` is subsumed by `{sup_form}` on line {sup_line} "
+                            "(remove the redundant import)"
+                        ),
+                    )
+                )
+        # Among non-subsumed entries, flag exact duplicates of an earlier identical directive.
+        first_by_kind: dict[tuple[bool, bool], int] = {}
+        for idx, start, is_pub, is_meta, is_all, mod in entries:
+            if idx in subsumed_idxs:
+                continue
+            kind_key = (is_pub, is_all)
+            if kind_key not in first_by_kind:
+                first_by_kind[kind_key] = start
+                continue
+            if line_starts is None:
+                line_starts = _line_starts(text)
+            line = _offset_to_line(line_starts, start)
+            first_line = _offset_to_line(line_starts, first_by_kind[kind_key])
+            dup_form = _format_import_directive(is_pub, is_meta, is_all, mod)
+            findings.append(
+                Finding(
+                    path=rel,
+                    line=line,
+                    kind="duplicate_import",
+                    name=mod,
+                    detail=(
+                        f"duplicate `{dup_form}` (already imported on line {first_line}; "
+                        "remove the duplicate)"
+                    ),
+                )
+            )
+    findings.sort(key=lambda f: (f.line, f.name))
     return findings
 
 
@@ -862,6 +1326,7 @@ def unused_tactic_imports(
     *,
     code: str | None = None,
     syntax: str | None = None,
+    parsed_header: _ParsedHeader | None = None,
 ) -> list[Finding]:
     """Return clearly unused single-tactic imports (`Mathlib.Tactic.*` / `CslibFrontier.Tactic.*`)."""
     if not _has_tracked_tactic_prefix(text):
@@ -873,9 +1338,9 @@ def unused_tactic_imports(
             return []
     if _has_shake_keep_all(text, code):
         return []
-    parsed_header = _parse_header_import_spans(text)
-    if parsed_header is not None:
-        header_imports, body_off = parsed_header
+    header = parsed_header if parsed_header is not None else _parse_header(text)
+    if header is not None:
+        _, _, header_imports, body_off = header
         if _is_import_only_hub(syntax, body_off):
             return []
         body = syntax[body_off:]
@@ -908,6 +1373,7 @@ def unused_tactic_imports(
             private_tactics.append((start, mod))
     if not private_tactics:
         return []
+    line_starts: list[int] | None = None
     findings: list[Finding] = []
     seen_mods: set[str] = set()
     for offset, mod in private_tactics:
@@ -917,7 +1383,9 @@ def unused_tactic_imports(
         hint, pattern = TACTIC_IMPORTS[mod]
         if pattern.search(body):
             continue
-        line = text.count("\n", 0, offset) + 1
+        if line_starts is None:
+            line_starts = _line_starts(text)
+        line = _offset_to_line(line_starts, offset)
         findings.append(
             Finding(
                 path=rel,
@@ -939,10 +1407,6 @@ _PLAIN_DOTTED_RE = re.compile(rf"^{_PLAIN_DOTTED}$")
 _ADVISORY_NAME_RE = re.compile(_PLAIN_DOTTED)
 _IDENT_TOKEN_RE = re.compile(_PLAIN_IDENT_SEG)
 _DECL_NAME_BOUNDARY_RE = re.compile(r"(?:\Z|[\s:(\[{⟨⦃]|\.\{)")
-_HEADER_IMPORT_FULL_RE = re.compile(
-    r"^[ \t]*(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?"
-    rf"(?P<mod>{_PLAIN_DOTTED})[ \t\r]*$"
-)
 _PURE_SCOPE_HEAD_RE = re.compile(r"(?:variable|open|set_option|include|omit)\b")
 _PURE_SECTION_RE = re.compile(rf"(?P<pub>public\s+)?section(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z")
 _PURE_NAMESPACE_RE = re.compile(rf"namespace\s+(?P<name>{_PLAIN_DOTTED})\Z")
@@ -1146,51 +1610,24 @@ def _pop_scope(stack: list[_ScopeEntry], name: str | None) -> bool:
 
 
 def _iter_header_imports(
-    syntax: str,
-) -> tuple[bool, list[tuple[int, int, bool, bool, bool, str]], int]:
-    """Parse header import lines from comment/string-masked `syntax`.
+    text: str,
+    *,
+    parsed_header: _ParsedHeader | None = None,
+) -> tuple[bool, list[_HeaderImportSpan], int]:
+    """Parse Lean 4 header imports via `_parse_header` (handling line-wrapped imports, `private
+    import`, tabs, comments, and guillemets consistently).
 
     Returns `(is_module, imports, body_off)` where each entry is
-    `(start, end, is_pub, is_meta, is_all, mod)` and `body_off` is the line-start offset of the
-    first non-header line (or `len(syntax)`). Returns `(False, [], pos)` on `prelude` files.
+    `(start, end, is_pub, is_meta, is_all, mod)` and `body_off` lies past `module`/`prelude` and
+    the final import directive. Returns `(False, [], pos)` on `prelude` or ambiguous headers.
     """
-    saw_module = False
-    imports: list[tuple[int, int, bool, bool, bool, str]] = []
-    pos = 0
-    size = len(syntax)
-    while pos < size:
-        nl = syntax.find("\n", pos)
-        line_end = size if nl == -1 else nl
-        next_pos = size if nl == -1 else nl + 1
-        line = syntax[pos:line_end]
-        stripped = line.strip()
-        if not stripped:
-            pos = next_pos
-            continue
-        if stripped == "prelude":
-            return False, [], pos
-        if stripped == "module":
-            if saw_module or imports:
-                break
-            saw_module = True
-            pos = next_pos
-            continue
-        match = _HEADER_IMPORT_FULL_RE.match(line)
-        if match:
-            imports.append(
-                (
-                    pos + match.start(),
-                    pos + match.end(),
-                    bool(match.group("pub")),
-                    bool(match.group("meta")),
-                    bool(match.group("all")),
-                    match.group("mod"),
-                )
-            )
-            pos = next_pos
-            continue
-        break
-    return saw_module, imports, pos
+    header = parsed_header if parsed_header is not None else _parse_header(text)
+    if header is None:
+        return False, [], 0
+    seen_module, has_prelude, imports, body_off = header
+    if has_prelude:
+        return False, [], body_off
+    return seen_module, imports, body_off
 
 
 def _extract_header_pub_imports(text: str) -> tuple[str, ...]:
@@ -1239,7 +1676,7 @@ def _advance_ns_depth(syntax: str, start: int, end: int, depth: int) -> tuple[in
     return depth, False
 
 
-def _extract_public_namespaces(syntax: str) -> frozenset[str]:
+def _extract_public_namespaces(syntax: str, *, text: str | None = None) -> frozenset[str]:
     """Under-approximate namespaces guaranteed to be publicly registered by a `module` file.
 
     Only records namespace prefixes of non-`private`, non-`meta` top-level declarations at bracket
@@ -1249,7 +1686,7 @@ def _extract_public_namespaces(syntax: str) -> frozenset[str]:
     """
     if "«" in syntax:
         return frozenset()
-    is_mod, _, body_off = _iter_header_imports(syntax)
+    is_mod, _, body_off = _iter_header_imports(text if text is not None else syntax)
     if not is_mod:
         return frozenset()
     starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
@@ -1359,7 +1796,7 @@ def classify_pure_lemma_module(
             return None
     if "@[" in syntax:
         return None
-    is_mod, header_imports, body_off = _iter_header_imports(syntax)
+    is_mod, header_imports, body_off = _iter_header_imports(text)
     if not is_mod:
         return None
     pub_imports: list[str] = []
@@ -1510,7 +1947,6 @@ class ModuleIndex:
         )
         self._pub_ns_cache: dict[str, frozenset[str]] = {}
         self._closure_cache: dict[str, frozenset[str]] = {}
-        self._pattern_cache: dict[str, re.Pattern[str]] = {}
 
     def _rel_for(self, mod: str) -> str | None:
         if not mod.startswith(_LIB_MOD_PREFIX):
@@ -1540,38 +1976,40 @@ class ModuleIndex:
         """Return a view reading changed/added/deleted `CslibFrontier` files from git commit `ref`
         while reusing per-file caches for untouched files (with an independent closure cache)."""
         override: set[str] | None = set()
-        diff = ccf.git(
-            self.root,
+        diff_args = [
             "diff",
             "--no-ext-diff",
             "--no-renames",
             "--name-only",
             "-z",
             ref,
-            "--",
-            "CslibFrontier",
-        )
+        ]
+        if self._git_ref is not None:
+            diff_args.append(self._git_ref)
+        diff_args.extend(["--", "CslibFrontier"])
+        diff = ccf.git(self.root, *diff_args)
         if diff.returncode != 0:
             override = None
         else:
             for rel in diff.stdout.split("\0"):
                 if rel.endswith(".lean"):
                     override.add(rel)
-            untracked = ccf.git(
-                self.root,
-                "ls-files",
-                "--others",
-                "--exclude-standard",
-                "-z",
-                "--",
-                "CslibFrontier",
-            )
-            if untracked.returncode != 0:
-                override = None
-            else:
-                for rel in untracked.stdout.split("\0"):
-                    if rel.endswith(".lean"):
-                        override.add(rel)
+            if self._git_ref is None:
+                untracked = ccf.git(
+                    self.root,
+                    "ls-files",
+                    "--others",
+                    "--exclude-standard",
+                    "-z",
+                    "--",
+                    "CslibFrontier",
+                )
+                if untracked.returncode != 0:
+                    override = None
+                else:
+                    for rel in untracked.stdout.split("\0"):
+                        if rel.endswith(".lean"):
+                            override.add(rel)
         return ModuleIndex(
             self.root,
             git_ref=ref,
@@ -1635,22 +2073,12 @@ class ModuleIndex:
             _, syn = masks(text)
         except ValueError:
             return frozenset()
-        return _extract_public_namespaces(syn)
+        return _extract_public_namespaces(syn, text=text)
 
     def public_namespaces(self, mod: str) -> frozenset[str]:
         return self._lookup(  # type: ignore[return-value]
             mod, self._pub_ns_cache, "public_namespaces", frozenset(), self._parse_pub_ns
         )
-
-    def ref_pattern(self, mod: str, info: PureLemmaInfo) -> re.Pattern[str]:
-        pat = self._pattern_cache.get(mod)
-        if pat is None:
-            alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
-            pat = re.compile(
-                rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{_ADVISORY_ID_REST}])"
-            )
-            self._pattern_cache[mod] = pat
-        return pat
 
 
 def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
@@ -1695,13 +2123,156 @@ def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
     return frozenset(tokens)
 
 
+class _CoverageIndex:
+    """Reference-counted transitive `public import` coverage across a set of source imports.
+
+    Supports `O(|info.pub_imports|)` module-coverage checks and lazy `O(|needed_ns|)` namespace
+    checks when excluding at most one source import, avoiding `O(M^2 * C)` closure rebuilds.
+    """
+
+    def __init__(self, sources: set[str], index: ModuleIndex) -> None:
+        self.index = index
+        self.counts: Counter[str] = Counter()
+        self.unique_owner: dict[str, str] = {}
+        for src in sources:
+            for dep in index.pub_closure(src):
+                new_cnt = self.counts[dep] + 1
+                self.counts[dep] = new_cnt
+                if new_cnt == 1:
+                    self.unique_owner[dep] = src
+        self._always_ns: set[str] | None = None
+        self._single_ns_owner: dict[str, str] = {}
+
+    def covers_mods(self, reqs: tuple[str, ...], excluded_src: str | None) -> bool:
+        if not reqs:
+            return True
+        excl_closure = self.index.pub_closure(excluded_src) if excluded_src is not None else frozenset()
+        return all(self.counts[req] > (1 if req in excl_closure else 0) for req in reqs)
+
+    def covers_namespaces(self, needed_ns: set[str], excluded_src: str | None) -> bool:
+        if not needed_ns:
+            return True
+        if self._always_ns is None:
+            always_ns: set[str] = set()
+            single_owner: dict[str, str] = {}
+            for cmod, cnt in self.counts.items():
+                ns_set = self.index.public_namespaces(cmod)
+                if not ns_set:
+                    continue
+                if cnt >= 2:
+                    always_ns |= ns_set
+                    for ns in ns_set:
+                        single_owner.pop(ns, None)
+                else:
+                    owner = self.unique_owner[cmod]
+                    for ns in ns_set:
+                        if ns in always_ns:
+                            continue
+                        prev = single_owner.get(ns)
+                        if prev is None:
+                            single_owner[ns] = owner
+                        elif prev != owner:
+                            always_ns.add(ns)
+                            del single_owner[ns]
+            self._always_ns = always_ns
+            self._single_ns_owner = single_owner
+        always_ns = self._always_ns
+        single_owner = self._single_ns_owner
+        return all(
+            ns in always_ns or (ns in single_owner and single_owner[ns] != excluded_src)
+            for ns in needed_ns
+        )
+
+
+_ADVISORY_ID_REST_RUN_RE = re.compile(rf"[{_ADVISORY_ID_REST}]+")
+_LIB_MOD_START_RE = re.compile(rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])CslibFrontier\.")
+
+
+def _find_matched_pure_refs(body: str, cand_info: dict[str, PureLemmaInfo]) -> set[str]:
+    """Return subset of `cand_info` keys referenced in `body` in a single `O(|body|)` pass."""
+    short_to_mods: dict[str, list[str]] = defaultdict(list)
+    for mod, info in cand_info.items():
+        for short_name in info.short_names:
+            short_to_mods[short_name].append(mod)
+
+    matched_mods: set[str] = set()
+    if short_to_mods:
+        rev_trie: dict[str, object] | None = None
+        has_bang_or_q = "!" in body or "?" in body
+        for m in _ADVISORY_ID_REST_RUN_RE.finditer(body):
+            tok = m.group(0)
+            mods = short_to_mods.get(tok)
+            if mods is not None:
+                matched_mods.update(mods)
+            if has_bang_or_q and ("!" in tok or "?" in tok) and len(tok) > 1 and (
+                "!" in tok[:-1] or "?" in tok[:-1]
+            ):
+                if rev_trie is None:
+                    rev_trie = _build_rev_trie(set(short_to_mods))
+                node: dict[str, object] = rev_trie
+                for idx in range(len(tok) - 1, 0, -1):
+                    nxt = node.get(tok[idx])
+                    if nxt is None:
+                        break
+                    node = nxt  # type: ignore[assignment]
+                    hit = node.get("")
+                    if hit is not None and tok[idx - 1] in ("!", "?"):
+                        matched_mods.update(short_to_mods[hit])  # type: ignore[index]
+
+    if len(matched_mods) < len(cand_info) and _LIB_MOD_PREFIX in body:
+        mod_trie: dict[str, object] = {}
+        for mod in cand_info:
+            if mod in matched_mods:
+                continue
+            parts = mod.split(".")
+            if parts[0] != "CslibFrontier" or len(parts) < 2:
+                continue
+            tnode = mod_trie
+            for seg in parts[1:]:
+                nxt = tnode.get(seg)
+                if nxt is None:
+                    nxt = {}
+                    tnode[seg] = nxt
+                tnode = nxt  # type: ignore[assignment]
+            tnode[""] = mod
+        if mod_trie:
+            size = len(body)
+            for m in _LIB_MOD_START_RE.finditer(body):
+                pos = m.end()
+                tnode = mod_trie
+                while pos < size:
+                    seg_m = _ADVISORY_ID_REST_RUN_RE.match(body, pos)
+                    if seg_m is None:
+                        break
+                    nxt = tnode.get(seg_m.group(0))
+                    if nxt is None:
+                        break
+                    tnode = nxt  # type: ignore[assignment]
+                    hit = tnode.get("")
+                    if hit is not None:
+                        matched_mods.add(hit)  # type: ignore[arg-type]
+                    pos = seg_m.end()
+                    if pos >= size or body[pos] != ".":
+                        break
+                    pos += 1
+    return matched_mods
+
+
 def _is_pure_import_covered(
     info: PureLemmaInfo,
-    base_mods: set[str],
+    base_mods: set[str] | frozenset[str] | None,
     index: ModuleIndex,
     open_tokens: frozenset[str] | None,
+    *,
+    coverage: _CoverageIndex | None = None,
+    excluded_src: str | None = None,
+    covered_mods: set[str] | frozenset[str] | None = None,
+    covered_ns_box: list[set[str] | None] | None = None,
+    kept_self: bool = False,
 ) -> bool:
     """Whether `info`'s direct `public import`s and any opened namespaces are covered by `base_mods`."""
+    if kept_self:
+        return True
     needed_ns = (
         {ns for ns in info.namespaces if ns.rsplit(".", 1)[-1] in open_tokens}
         if info.namespaces and open_tokens
@@ -1709,15 +2280,41 @@ def _is_pure_import_covered(
     )
     if not info.pub_imports and not needed_ns:
         return True
-    covered_mods: set[str] = set()
-    for bmod in base_mods:
-        covered_mods |= index.pub_closure(bmod)
+    if coverage is not None:
+        if not coverage.covers_mods(info.pub_imports, excluded_src):
+            return False
+        if needed_ns:
+            for cmod in info.pub_imports:
+                needed_ns -= index.public_namespaces(cmod)
+                if not needed_ns:
+                    return True
+            return coverage.covers_namespaces(needed_ns, excluded_src)
+        return True
+    if covered_mods is None:
+        assert base_mods is not None
+        computed: set[str] = set()
+        for bmod in base_mods:
+            computed |= index.pub_closure(bmod)
+        covered_mods = computed
     if any(req not in covered_mods for req in info.pub_imports):
         return False
     if needed_ns:
         # Check direct public imports first: they usually expose the same namespace immediately.
+        for cmod in info.pub_imports:
+            needed_ns -= index.public_namespaces(cmod)
+            if not needed_ns:
+                return True
+        if covered_ns_box is not None:
+            if covered_ns_box[0] is None:
+                all_ns: set[str] = set()
+                for cmod in covered_mods:
+                    all_ns |= index.public_namespaces(cmod)
+                covered_ns_box[0] = all_ns
+            return needed_ns <= covered_ns_box[0]
         direct_set = set(info.pub_imports)
-        for cmod in (*info.pub_imports, *(m for m in covered_mods if m not in direct_set)):
+        for cmod in covered_mods:
+            if cmod in direct_set:
+                continue
             needed_ns -= index.public_namespaces(cmod)
             if not needed_ns:
                 return True
@@ -1733,6 +2330,7 @@ def unused_pure_lemma_imports(
     code: str | None = None,
     syntax: str | None = None,
     exclude_mods: set[str] | frozenset[str] = frozenset(),
+    parsed_header: _ParsedHeader | None = None,
 ) -> list[Finding]:
     """Return unused plain private `import CslibFrontier.<M>` lines for pure-lemma leaf modules."""
     if _LIB_MOD_PREFIX not in text or _has_unsafe_lex_syntax(text):
@@ -1742,10 +2340,10 @@ def unused_pure_lemma_imports(
             code, syntax = masks(text)
         except ValueError:
             return []
-    if _has_shake_keep_all(text, code) or _is_import_only_hub(syntax):
+    if _has_shake_keep_all(text, code):
         return []
-    is_mod, header_imports, _ = _iter_header_imports(syntax)
-    if not is_mod or not header_imports:
+    is_mod, header_imports, body_off = _iter_header_imports(text, parsed_header=parsed_header)
+    if not is_mod or not header_imports or _is_import_only_hub(syntax, body_off):
         return []
 
     line_comments = _line_comment_spans(text, code) if "keep" in text else []
@@ -1780,14 +2378,8 @@ def unused_pure_lemma_imports(
     if not cand_offsets:
         return []
 
-    code_chars = list(code)
-    syn_chars = list(syntax)
-    for start, end, *_ in header_imports:
-        span_len = end - start
-        code_chars[start:end] = [" "] * span_len
-        syn_chars[start:end] = [" "] * span_len
-    body_code = "".join(code_chars)
-    body_syntax = "".join(syn_chars)
+    body_code = code[body_off:]
+    body_syntax = syntax[body_off:]
 
     if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
         return []
@@ -1801,7 +2393,7 @@ def unused_pure_lemma_imports(
             probe_hits[pat] = hit
         return hit
 
-    remaining: set[str] = set()
+    unprobed_cands: dict[str, PureLemmaInfo] = {}
     for mod in sorted(cand_offsets):
         info = cand_info[mod]
         probe_pat = _DYNAMICALLY_PROBED_MODULES.get(mod)
@@ -1817,7 +2409,14 @@ def unused_pure_lemma_imports(
         ):
             kept_fixed.add(mod)
             continue
-        if module_index.ref_pattern(mod, info).search(body_code):
+        unprobed_cands[mod] = info
+    if not unprobed_cands:
+        return []
+
+    matched_in_body = _find_matched_pure_refs(body_code, unprobed_cands)
+    remaining: set[str] = set()
+    for mod in unprobed_cands:
+        if mod in matched_in_body:
             kept_fixed.add(mod)
         else:
             remaining.add(mod)
@@ -1828,24 +2427,51 @@ def unused_pure_lemma_imports(
     if any(cand_info[m].namespaces for m in remaining):
         open_tokens = _extract_open_tokens(body_syntax)
 
-    # Single partition pass: `kept | remaining` is invariant across moves, so check each candidate
-    # once against every other import; any uncovered candidate must stay in `kept`. Then flag only
-    # candidates covered by `kept` alone, keeping simultaneous removal sound on diamonds and chains.
+    # Single partition pass with reference-counted closure coverage (`O(M * C)`). Modules that also
+    # appear in `kept_fixed` (e.g. `public import M` or `import all M` alongside plain `import M`)
+    # remain imported via `kept_fixed`, so dropping the plain `import M` loses no coverage.
     all_imports = kept_fixed | remaining
+    coverage = _CoverageIndex(all_imports, module_index)
     kept = set(kept_fixed)
     droppable: list[str] = []
     for mod in sorted(remaining, key=lambda m: (cand_offsets[m], m)):
-        others = all_imports - {mod}
-        if _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
+        in_kept_fixed = mod in kept_fixed
+        if _is_pure_import_covered(
+            cand_info[mod],
+            None,
+            module_index,
+            open_tokens,
+            coverage=coverage,
+            excluded_src=None if in_kept_fixed else mod,
+            kept_self=in_kept_fixed,
+        ):
             droppable.append(mod)
         else:
             kept.add(mod)
 
+    if not droppable:
+        return []
+
+    kept_closure: set[str] = set()
+    for kmod in kept:
+        kept_closure |= module_index.pub_closure(kmod)
+    kept_ns_box: list[set[str] | None] = [None]
+    line_starts: list[int] | None = None
     findings: list[Finding] = []
     for mod in droppable:
-        if not _is_pure_import_covered(cand_info[mod], kept, module_index, open_tokens):
+        if not _is_pure_import_covered(
+            cand_info[mod],
+            None,
+            module_index,
+            open_tokens,
+            covered_mods=kept_closure,
+            covered_ns_box=kept_ns_box,
+            kept_self=mod in kept_fixed,
+        ):
             continue
-        line = text.count("\n", 0, cand_offsets[mod]) + 1
+        if line_starts is None:
+            line_starts = _line_starts(text)
+        line = _offset_to_line(line_starts, cand_offsets[mod])
         findings.append(
             Finding(
                 path=rel,
@@ -1938,6 +2564,7 @@ def public_pure_lemma_imports(
     code: str | None = None,
     syntax: str | None = None,
     exclude_mods: set[str] | frozenset[str] = frozenset(),
+    parsed_header: _ParsedHeader | None = None,
 ) -> list[Finding]:
     """Return proof-only or unused `public import CslibFrontier.<M>` lines for pure-lemma modules."""
     if (
@@ -1952,19 +2579,23 @@ def public_pure_lemma_imports(
             code, syntax = masks(text)
         except ValueError:
             return []
-    if _has_shake_keep_all(text, code) or _is_import_only_hub(syntax):
+    if _has_shake_keep_all(text, code):
         return []
-    is_mod, header_imports, body_off = _iter_header_imports(syntax)
-    if not is_mod or not header_imports:
+    is_mod, header_imports, body_off = _iter_header_imports(text, parsed_header=parsed_header)
+    if not is_mod or not header_imports or _is_import_only_hub(syntax, body_off):
         return []
 
     line_comments = _line_comment_spans(text, code) if "keep" in text else []
     pub_kept_fixed: set[str] = set()
+    priv_non_meta_imports: set[str] = set()
     keep_marked: set[str] = set()
     cand_offsets: dict[str, int] = {}
     cand_info: dict[str, PureLemmaInfo] = {}
     for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
-        if not is_pub or is_meta:
+        if is_meta:
+            continue
+        if not is_pub:
+            priv_non_meta_imports.add(mod)
             continue
         next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
         has_keep = _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start)
@@ -1990,21 +2621,16 @@ def public_pure_lemma_imports(
     if not cand_offsets:
         return []
 
-    code_chars = list(code)
-    syn_chars = list(syntax)
-    for start, end, *_ in header_imports:
-        span_len = end - start
-        code_chars[start:end] = [" "] * span_len
-        syn_chars[start:end] = [" "] * span_len
-    body_code = "".join(code_chars)
-    body_syntax = "".join(syn_chars)
+    body_code = code[body_off:]
+    body_syntax = syntax[body_off:]
 
     if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
         return []
 
-    non_proof_code = _mask_proof_bodies(body_code, syntax, body_off)
+    non_proof_code = _mask_proof_bodies(code, syntax, body_off)
     if non_proof_code is None:
         return []
+    non_proof_body = non_proof_code[body_off:]
 
     probe_hits: dict[re.Pattern[str], bool] = {}
 
@@ -2027,48 +2653,92 @@ def public_pure_lemma_imports(
             any(n.endswith("_apply") for n in info.short_names) and _uses_tactic(_GROWTH_POLY_RE)
         )
 
-    pub_remaining: set[str] = set()
-    used_in_proofs: set[str] = set()
+    unprobed_cands: dict[str, PureLemmaInfo] = {}
     for mod in sorted(cand_offsets):
         info = cand_info[mod]
-        ref_pat = module_index.ref_pattern(mod, info)
-        if ref_pat.search(non_proof_code) or _is_dynamically_probed(mod, info):
+        if _is_dynamically_probed(mod, info):
             pub_kept_fixed.add(mod)
-            continue
-        if ref_pat.search(body_code):
-            used_in_proofs.add(mod)
-        pub_remaining.add(mod)
-    if not pub_remaining:
+        else:
+            unprobed_cands[mod] = info
+    if not unprobed_cands:
         return []
+
+    matched_non_proof = _find_matched_pure_refs(non_proof_body, unprobed_cands)
+    remaining_cands: dict[str, PureLemmaInfo] = {}
+    for mod, info in unprobed_cands.items():
+        if mod in matched_non_proof:
+            pub_kept_fixed.add(mod)
+        else:
+            remaining_cands[mod] = info
+    if not remaining_cands:
+        return []
+
+    used_in_proofs = _find_matched_pure_refs(body_code, remaining_cands)
+    pub_remaining = set(remaining_cands)
 
     open_tokens: frozenset[str] | None = None
     if any(cand_info[m].namespaces for m in pub_remaining):
         open_tokens = _extract_open_tokens(body_syntax)
 
-    # Single partition pass over the file's `public` non-meta imports only, keeping simultaneous
-    # demotion/removal sound on diamonds and chains.
+    # Single partition pass over the file's `public` non-meta imports only (`O(M * C)`).
     all_pub_imports = pub_kept_fixed | pub_remaining
+    coverage = _CoverageIndex(all_pub_imports, module_index)
     pub_kept = set(pub_kept_fixed)
     droppable: list[str] = []
     for mod in sorted(pub_remaining, key=lambda m: (cand_offsets[m], m)):
-        others = all_pub_imports - {mod}
-        if _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
+        in_kept_fixed = mod in pub_kept_fixed
+        if _is_pure_import_covered(
+            cand_info[mod],
+            None,
+            module_index,
+            open_tokens,
+            coverage=coverage,
+            excluded_src=None if in_kept_fixed else mod,
+            kept_self=in_kept_fixed,
+        ):
             droppable.append(mod)
         else:
             pub_kept.add(mod)
 
+    if not droppable:
+        return []
+
+    kept_closure: set[str] = set()
+    for kmod in pub_kept:
+        kept_closure |= module_index.pub_closure(kmod)
+    kept_ns_box: list[set[str] | None] = [None]
+    line_starts: list[int] | None = None
     findings: list[Finding] = []
     for mod in droppable:
-        if not _is_pure_import_covered(cand_info[mod], pub_kept, module_index, open_tokens):
+        if not _is_pure_import_covered(
+            cand_info[mod],
+            None,
+            module_index,
+            open_tokens,
+            covered_mods=kept_closure,
+            covered_ns_box=kept_ns_box,
+            kept_self=mod in pub_kept_fixed,
+        ):
             continue
-        line = text.count("\n", 0, cand_offsets[mod]) + 1
+        if line_starts is None:
+            line_starts = _line_starts(text)
+        line = _offset_to_line(line_starts, cand_offsets[mod])
         if mod in used_in_proofs:
-            detail = (
-                f"proof-only public pure-lemma import `{mod}` (only referenced in "
-                "theorem/lemma/example proof bodies and its public imports are already covered "
-                "by other `public import`s; demote to plain `import`, or add `-- shake: keep` "
-                "if downstream clients intentionally rely on its re-export)"
-            )
+            if mod in priv_non_meta_imports:
+                detail = (
+                    f"proof-only public pure-lemma import `{mod}` (only referenced in "
+                    "theorem/lemma/example proof bodies and its public imports are already covered "
+                    "by other `public import`s; remove it—a private import already exists in this "
+                    "file—or add `-- shake: keep` if downstream clients intentionally rely on its "
+                    "re-export)"
+                )
+            else:
+                detail = (
+                    f"proof-only public pure-lemma import `{mod}` (only referenced in "
+                    "theorem/lemma/example proof bodies and its public imports are already covered "
+                    "by other `public import`s; demote to plain `import`, or add `-- shake: keep` "
+                    "if downstream clients intentionally rely on its re-export)"
+                )
         else:
             detail = (
                 f"unused public pure-lemma import `{mod}` (none of its exported lemmas appears "
@@ -2114,6 +2784,68 @@ def _advisory_import_all_targets(text: str) -> set[str] | None:
     return None
 
 
+def _read_git_batch(
+    root: Path, specs: list[str], *, chunk_size: int = 2000
+) -> list[str | None]:
+    """Read `specs` (blob OIDs or `rev:path`) via batched `git cat-file --batch` calls.
+
+    Returns a list aligned with `specs`, with `None` for missing, ambiguous, non-blob, or
+    unreadable entries. Decodes blobs as UTF-8 with universal-newline normalization matching
+    `Path.read_text` and `git show`.
+    """
+    if not specs:
+        return []
+    out: list[str | None] = []
+    for start in range(0, len(specs), chunk_size):
+        chunk = specs[start : start + chunk_size]
+        valid_indices: list[int] = []
+        valid_specs: list[str] = []
+        for idx, spec in enumerate(chunk):
+            if "\n" not in spec and "\r" not in spec:
+                valid_indices.append(idx)
+                valid_specs.append(spec)
+        chunk_out: list[str | None] = [None] * len(chunk)
+        if not valid_specs:
+            out.extend(chunk_out)
+            continue
+        stdin_bytes = "".join(f"{spec}\n" for spec in valid_specs).encode("utf-8")
+        proc = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=root,
+            input=stdin_bytes,
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            out.extend(chunk_out)
+            continue
+        buf = proc.stdout
+        pos = 0
+        for idx in valid_indices:
+            nl = buf.find(b"\n", pos)
+            if nl < 0:
+                break
+            header = buf[pos:nl].decode("utf-8", errors="replace")
+            pos = nl + 1
+            parts = header.split()
+            if (
+                len(parts) == 3
+                and parts[1] in ("blob", "tree", "commit", "tag")
+                and parts[2].isdigit()
+            ):
+                obj_type = parts[1]
+                size = int(parts[2])
+                payload = buf[pos : pos + size]
+                pos += size + 1
+                if obj_type == "blob":
+                    chunk_out[idx] = (
+                        payload.decode("utf-8", errors="replace")
+                        .replace("\r\n", "\n")
+                        .replace("\r", "\n")
+                    )
+        out.extend(chunk_out)
+    return out
+
+
 def _find_import_all_targets_at_ref(
     root: Path,
     git_ref: str,
@@ -2152,12 +2884,12 @@ def _find_import_all_targets_at_ref(
     elif grep.returncode > 1:
         return None if advisory else set()
     extract_targets = _advisory_import_all_targets if advisory else _extract_import_all_targets
+    sorted_rels = sorted(rels)
+    texts = _read_git_batch(root, [f"{git_ref}:{rel}" for rel in sorted_rels])
     targets: set[str] = set()
-    for rel in sorted(rels):
-        show = ccf.git(root, "show", f"{git_ref}:{rel}")
-        if show.returncode != 0:
+    for text in texts:
+        if text is None:
             continue
-        text = show.stdout
         if "import" in text and "all" in text:
             found = extract_targets(text)
             if found is None:
@@ -2262,33 +2994,45 @@ def scan_text(
     module_index: ModuleIndex | None = None,
 ) -> list[Finding]:
     """Run enabled dead-code checks on a single file's source text."""
-    need_private = check_private and rel.startswith(LIBRARY_ROOT) and "private" in text
-    need_tactic_imports = (
-        check_imports
-        and rel.startswith(CHECKED_ROOTS)
-        and _has_tracked_tactic_prefix(text)
-    )
-    need_pure_imports = (
-        check_pure_imports
-        and module_index is not None
-        and rel.startswith(CHECKED_ROOTS)
-        and _LIB_MOD_PREFIX in text
-    )
-    if not need_private and not need_tactic_imports and not need_pure_imports:
+    in_checked = rel.startswith(CHECKED_ROOTS)
+    if not in_checked:
         return []
+    findings: list[Finding] = []
+    need_private = (
+        check_private
+        and "private" in text
+        and (
+            rel.startswith(LIBRARY_ROOT)
+            or (rel.startswith(TEST_ROOTS) and ("def" in text or "abbrev" in text))
+        )
+    )
+    need_tactic_imports = check_imports and _has_tracked_tactic_prefix(text)
+    need_pure_imports = (
+        check_pure_imports and module_index is not None and _LIB_MOD_PREFIX in text
+    )
+    parsed_header: _ParsedHeader | None = None
+    if (check_imports or need_pure_imports) and "import" in text:
+        parsed_header = _parse_header(text)
+        if check_imports and parsed_header is not None:
+            findings.extend(duplicate_imports(text, rel, parsed_header=parsed_header))
+    if not need_private and not need_tactic_imports and not need_pure_imports:
+        findings.sort(key=lambda f: (f.line, f.kind, f.name))
+        return findings
     try:
         code, syntax = masks(text)
     except ValueError:
-        return []
+        findings.sort(key=lambda f: (f.line, f.kind, f.name))
+        return findings
     if _has_shake_keep_all(text, code):
         need_tactic_imports = False
         need_pure_imports = False
-    findings: list[Finding] = []
     if need_private:
         findings.extend(orphaned_private_decls(text, rel, code=code, syntax=syntax))
     tactic_flagged: set[str] = set()
     if need_tactic_imports or (need_pure_imports and _has_tracked_tactic_prefix(text)):
-        tac_findings = unused_tactic_imports(text, rel, code=code, syntax=syntax)
+        tac_findings = unused_tactic_imports(
+            text, rel, code=code, syntax=syntax, parsed_header=parsed_header
+        )
         if need_tactic_imports:
             findings.extend(tac_findings)
         tactic_flagged = {f.name for f in tac_findings}
@@ -2302,6 +3046,7 @@ def scan_text(
                 code=code,
                 syntax=syntax,
                 exclude_mods=tactic_flagged,
+                parsed_header=parsed_header,
             )
         )
         if rel.startswith(LIBRARY_ROOT):
@@ -2313,6 +3058,7 @@ def scan_text(
                     code=code,
                     syntax=syntax,
                     exclude_mods=tactic_flagged,
+                    parsed_header=parsed_header,
                 )
             )
     findings.sort(key=lambda f: (f.line, f.kind, f.name))
@@ -2356,10 +3102,28 @@ def _scan_worker(args: tuple[str, str, bool, bool, bool]) -> list[Finding]:
     )
 
 
-def all_checked_files(root: Path, prefix: str = "") -> list[str]:
+def all_checked_files(
+    root: Path, prefix: str = "", *, git_ref: str | None = None
+) -> list[str]:
     """All `.lean` files under `CHECKED_ROOTS`, optionally filtered by a repo-relative prefix."""
     norm = prefix.strip("/")
-    files: list[str] = []
+    if git_ref is not None:
+        tops = [top.rstrip("/") for top in CHECKED_ROOTS]
+        ls = ccf.git(root, "ls-tree", "-r", "-z", git_ref, "--", *tops)
+        if ls.returncode != 0:
+            sys.exit(f"git ls-tree failed for {git_ref}: {ls.stderr.strip()}")
+        files: list[str] = []
+        for entry in ls.stdout.split("\0"):
+            if not entry or "\t" not in entry:
+                continue
+            meta, rel = entry.split("\t", 1)
+            mode = meta.split(" ", 1)[0]
+            if mode not in ("100644", "100755") or not rel.endswith(".lean"):
+                continue
+            if not norm or rel == norm or rel.startswith(norm + "/"):
+                files.append(rel)
+        return sorted(files)
+    files = []
     for top in CHECKED_ROOTS:
         top_dir = top.rstrip("/")
         base = root / top_dir
@@ -2376,18 +3140,41 @@ def all_checked_files(root: Path, prefix: str = "") -> list[str]:
     return sorted(files)
 
 
+def _index_lib_text_worker(
+    args: tuple[str, str],
+) -> tuple[str, tuple[str, ...], PureLemmaInfo | None]:
+    text, rel = args
+    info = classify_pure_lemma_module(text)
+    pub = info.pub_imports if info is not None else _extract_header_pub_imports(text)
+    return _module_name(rel), pub, info
+
+
 def _build_parallel_index(
-    root: Path, workers: int
+    root: Path, workers: int, *, git_ref: str | None = None
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, PureLemmaInfo | None]]:
     """Pre-index all `CslibFrontier/**/*.lean` headers and pure-lemma summaries in parallel."""
-    lib_rels = all_checked_files(root, "CslibFrontier")
+    lib_rels = all_checked_files(root, "CslibFrontier", git_ref=git_ref)
     if not lib_rels:
         return {}, {}
     pub_map: dict[str, tuple[str, ...]] = {}
     pure_map: dict[str, PureLemmaInfo | None] = {}
-    lib_work = [(str(root / rel), rel) for rel in lib_rels if (root / rel).is_file()]
+    if git_ref is not None:
+        texts = _read_git_batch(root, [f"{git_ref}:{rel}" for rel in lib_rels])
+        lib_work = [
+            (text, rel)
+            for rel, text in zip(lib_rels, texts)
+            if text is not None
+        ]
+        if not lib_work:
+            return {}, {}
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for mod, pub, info in pool.map(_index_lib_text_worker, lib_work, chunksize=128):
+                pub_map[mod] = pub
+                pure_map[mod] = info
+        return pub_map, pure_map
+    lib_work_paths = [(str(root / rel), rel) for rel in lib_rels if (root / rel).is_file()]
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        for mod, pub, info in pool.map(_index_lib_worker, lib_work, chunksize=128):
+        for mod, pub, info in pool.map(_index_lib_worker, lib_work_paths, chunksize=128):
             pub_map[mod] = pub
             pure_map[mod] = info
     return pub_map, pure_map
@@ -2402,11 +3189,12 @@ def scan_tree(
     check_imports: bool = True,
     check_pure_imports: bool = False,
     module_index: ModuleIndex | None = None,
+    git_ref: str | None = None,
 ) -> list[Finding]:
     """Scan the given repo-relative `.lean` files, filtering out `import all` targets."""
     if not rels:
         return []
-    if parallel and len(rels) > 64:
+    if git_ref is None and parallel and len(rels) > 64:
         private_import_all = (find_import_all_targets(root) or set()) if check_private else set()
         pure_import_all = (
             find_import_all_targets(root, advisory=True) if check_pure_imports else set()
@@ -2438,31 +3226,60 @@ def scan_tree(
         findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
         return findings
 
-    index = (
-        (module_index if module_index is not None else ModuleIndex(root))
-        if check_pure_imports
-        else None
-    )
-    raw_findings: list[Finding] = []
-    for rel in rels:
-        path = root / rel
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        raw_findings.extend(
-            scan_text(
-                text,
-                rel,
-                check_private=check_private,
-                check_imports=check_imports,
-                check_pure_imports=check_pure_imports,
-                module_index=index,
+    if check_pure_imports:
+        if module_index is not None:
+            index: ModuleIndex | None = module_index
+        elif git_ref is not None and len(rels) > 64:
+            workers = max(1, min(os.cpu_count() or 1, 8))
+            pub_map, pure_map = _build_parallel_index(root, workers, git_ref=git_ref)
+            index = ModuleIndex(
+                root,
+                preloaded_pub=pub_map,
+                preloaded_pure=pure_map,
+                git_ref=git_ref,
             )
-        )
+        else:
+            index = ModuleIndex(root, git_ref=git_ref)
+    else:
+        index = None
+
+    raw_findings: list[Finding] = []
+    if git_ref is not None:
+        texts = _read_git_batch(root, [f"{git_ref}:{rel}" for rel in rels])
+        for rel, text in zip(rels, texts):
+            if text is None:
+                continue
+            raw_findings.extend(
+                scan_text(
+                    text,
+                    rel,
+                    check_private=check_private,
+                    check_imports=check_imports,
+                    check_pure_imports=check_pure_imports,
+                    module_index=index,
+                )
+            )
+    else:
+        for rel in rels:
+            path = root / rel
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            raw_findings.extend(
+                scan_text(
+                    text,
+                    rel,
+                    check_private=check_private,
+                    check_imports=check_imports,
+                    check_pure_imports=check_pure_imports,
+                    module_index=index,
+                )
+            )
     private_exempt = find_import_all_targets(
         root,
         {_module_name(f.path) for f in raw_findings if f.kind == "private"},
         advisory=False,
+        git_ref=git_ref,
     )
     pure_exempt = find_import_all_targets(
         root,
@@ -2472,13 +3289,14 @@ def scan_tree(
             if f.kind in ("pure_import", "public_pure_import")
         },
         advisory=True,
+        git_ref=git_ref,
     )
     exempt_modules = {
         "private": private_exempt,
         "pure_import": pure_exempt,
         "public_pure_import": pure_exempt,
     }
-    findings: list[Finding] = []
+    findings = []
     for finding in raw_findings:
         modules = exempt_modules.get(finding.kind, set())
         if modules is not None and _module_name(finding.path) not in modules:
@@ -2487,27 +3305,105 @@ def scan_tree(
     return findings
 
 
+def _resolve_commit(root: Path, rev: str, label: str = "revision") -> str:
+    """Resolve `rev` to a commit SHA, exiting cleanly on invalid refs."""
+    resolved = ccf.git(root, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
+    if resolved.returncode:
+        sys.exit(f"cannot resolve the {label} {rev}: {resolved.stderr.strip()}")
+    return resolved.stdout.strip()
+
+
+def _comparison_base(root: Path, ref: str, *, target_ref: str | None = None) -> str:
+    """The merge base of `ref` and `target_ref` (or `HEAD`), or `ref` itself when there is none."""
+    base_sha = _resolve_commit(root, ref, label="comparison base")
+    target = _resolve_commit(root, target_ref, label="target revision") if target_ref is not None else "HEAD"
+    mb = ccf.git(root, "merge-base", base_sha, target).stdout.strip()
+    return mb or base_sha
+
+
+def _changed_files_with_renames(
+    root: Path, base_sha: str, *, target_ref: str | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """Return `(added, modified_map)` between `base_sha` and `target_ref` (or working tree).
+
+    Uses git rename detection (`-M`) so moved/renamed files appear in `modified_map` mapping
+    `new_path -> old_path` (while in-place edits map `path -> path`), preventing pre-existing
+    findings in moved files from becoming false newly-added blocking errors.
+    """
+    diff_args = ["diff", "--no-ext-diff", "-M", "--name-status", "-z", base_sha]
+    if target_ref is not None:
+        diff_args.append(target_ref)
+    diff_args.append("--")
+    diff = ccf.git(root, *diff_args)
+    if diff.returncode:
+        sys.exit(f"git diff failed: {diff.stderr.strip()}")
+    fields = diff.stdout.split("\0")
+    added: list[str] = []
+    modified: dict[str, str] = {}
+    i = 0
+    n = len(fields)
+    while i < n:
+        status = fields[i]
+        if not status:
+            break
+        if status.startswith(("R", "C")):
+            if i + 2 >= n:
+                break
+            old_path, new_path = fields[i + 1], fields[i + 2]
+            i += 3
+            if status.startswith("R"):
+                modified[new_path] = old_path
+            else:
+                added.append(new_path)
+        else:
+            if i + 1 >= n:
+                break
+            path = fields[i + 1]
+            i += 2
+            if status == "A":
+                added.append(path)
+            elif status in ("M", "T"):
+                modified[path] = path
+    if target_ref is None:
+        untracked = ccf.git(root, "ls-files", "--others", "--exclude-standard", "-z")
+        for path in untracked.stdout.split("\0"):
+            if path and path not in modified:
+                added.append(path)
+    return sorted(set(added) - set(modified)), modified
+
+
 def check_against_base(
     root: Path,
     ref: str,
     *,
+    target_ref: str | None = None,
     check_private: bool = True,
     check_imports: bool = True,
     check_pure_imports: bool = False,
 ) -> tuple[list[Finding], list[Finding], int]:
-    """Compare dead-code findings in added/modified files against the comparison base.
+    """Compare dead-code findings in added/modified/renamed files against the comparison base.
 
+    Pass `target_ref` to audit a committed revision without checking it out in the working tree.
     Returns `(new_findings, preexisting_findings, checked_file_count)`.
     """
-    base = ccf.comparison_base(root, ref)
-    added, modified = ccf.changed_files(root, ref)
+    resolved_target = (
+        _resolve_commit(root, target_ref, label="target revision")
+        if target_ref is not None
+        else None
+    )
+    base = _comparison_base(root, ref, target_ref=resolved_target)
+    added, modified_map = _changed_files_with_renames(root, base, target_ref=resolved_target)
     added_lean = [p for p in added if p.endswith(".lean") and p.startswith(CHECKED_ROOTS)]
-    modified_lean = [p for p in modified if p.endswith(".lean") and p.startswith(CHECKED_ROOTS)]
-    all_changed = sorted(set(added_lean + modified_lean))
+    modified_lean = {
+        new_p: old_p
+        for new_p, old_p in modified_map.items()
+        if new_p.endswith(".lean") and new_p.startswith(CHECKED_ROOTS)
+    }
+    all_changed = sorted(set(added_lean) | set(modified_lean))
     if not all_changed:
         return [], [], 0
 
-    current_index = ModuleIndex(root) if check_pure_imports else None
+    current_index = ModuleIndex(root, git_ref=resolved_target) if check_pure_imports else None
     current = scan_tree(
         root,
         all_changed,
@@ -2516,6 +3412,7 @@ def check_against_base(
         check_imports=check_imports,
         check_pure_imports=check_pure_imports,
         module_index=current_index,
+        git_ref=resolved_target,
     )
     if not current:
         return [], [], len(all_changed)
@@ -2526,14 +3423,17 @@ def check_against_base(
         by_path[finding.path].append(finding)
 
     mod_private_cands = {
-        _module_name(rel)
-        for rel, path_findings in by_path.items()
-        if rel not in added_set and any(f.kind == "private" for f in path_findings)
-    }
-    mod_pure_cands = {
-        _module_name(rel)
+        _module_name(modified_lean[rel])
         for rel, path_findings in by_path.items()
         if rel not in added_set
+        and rel in modified_lean
+        and any(f.kind == "private" for f in path_findings)
+    }
+    mod_pure_cands = {
+        _module_name(modified_lean[rel])
+        for rel, path_findings in by_path.items()
+        if rel not in added_set
+        and rel in modified_lean
         and any(f.kind in ("pure_import", "public_pure_import") for f in path_findings)
     }
     base_private_exempt = (
@@ -2547,42 +3447,52 @@ def check_against_base(
         else set()
     )
 
+    mod_rels = [rel for rel in sorted(by_path) if rel not in added_set and rel in modified_lean]
+    base_texts = dict(
+        zip(
+            mod_rels,
+            _read_git_batch(root, [f"{base}:{modified_lean[rel]}" for rel in mod_rels]),
+        )
+    )
+
     base_index: ModuleIndex | None = None
     new_findings: list[Finding] = []
     preexisting: list[Finding] = []
     for rel, path_findings in sorted(by_path.items()):
-        if rel in added_set:
+        if rel in added_set or rel not in modified_lean:
             new_findings.extend(path_findings)
             continue
-        show = ccf.git(root, "show", f"{base}:{rel}")
-        if show.returncode != 0:
+        base_rel = modified_lean[rel]
+        base_text = base_texts.get(rel)
+        if base_text is None:
             new_findings.extend(path_findings)
             continue
-        mod = _module_name(rel)
-        # If `rel` was exempted by `import all` at `base`, its `private` declarations and
-        # pure-lemma imports were NOT dead at `base` (tactic imports are never `import all`-exempt).
-        need_base_private = check_private and mod not in base_private_exempt
+        base_mod = _module_name(base_rel)
+        # If `base_rel` was exempted by `import all` at `base`, its `private` declarations and
+        # pure-lemma imports were NOT dead at `base` (tactic/duplicate imports are never `import all`-exempt).
+        need_base_private = check_private and base_mod not in base_private_exempt
         need_base_pure = (
             check_pure_imports
-            and (base_pure_exempt is None or mod not in base_pure_exempt)
+            and (base_pure_exempt is None or base_mod not in base_pure_exempt)
             and any(f.kind in ("pure_import", "public_pure_import") for f in path_findings)
         )
         if need_base_pure and base_index is None:
             assert current_index is not None
             base_index = current_index.at_git_ref(base)
-        base_keys = {
+        base_counts = Counter(
             f.key
             for f in scan_text(
-                show.stdout,
-                rel,
+                base_text,
+                base_rel,
                 check_private=need_base_private,
                 check_imports=check_imports,
                 check_pure_imports=need_base_pure,
                 module_index=base_index if need_base_pure else None,
             )
-        }
+        )
         for finding in path_findings:
-            if finding.key in base_keys:
+            if base_counts[finding.key] > 0:
+                base_counts[finding.key] -= 1
                 preexisting.append(finding)
             else:
                 new_findings.append(finding)
@@ -2605,10 +3515,12 @@ def format_summary(
             f"{counts['pure_import']} unused pure-lemma import(s){pub_suffix}."
         )
     else:
+        dup_count = counts["duplicate_import"]
+        dup_suffix = f", {dup_count} duplicate/subsumed import(s)" if dup_count else ""
         header = (
             f"Scanned {checked_count} file(s): "
             f"{counts['private']} orphaned private declaration(s), "
-            f"{counts['import']} unused tactic import(s)."
+            f"{counts['import']} unused tactic import(s){dup_suffix}."
         )
     lines = [header]
     if findings:
@@ -2746,6 +3658,11 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         help=f"maximum ::warning annotations emitted with --github (0 = unlimited, default {DEFAULT_ANNOTATION_LIMIT})",
     )
     parser.add_argument(
+        "--ref",
+        default=None,
+        help="inspect a committed revision instead of the working tree",
+    )
+    parser.add_argument(
         "--whole-file",
         action="store_true",
         help="with --base, include pre-existing findings in modified files too",
@@ -2769,19 +3686,21 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     )
 
     if args.list is not None:
-        rels = all_checked_files(args.root, args.list)
-        findings = scan_tree(args.root, rels, parallel=True, **scan_flags)
+        resolved_ref = _resolve_commit(args.root, args.ref, label="target revision") if args.ref is not None else None
+        rels = all_checked_files(args.root, args.list, git_ref=resolved_ref)
+        findings = scan_tree(args.root, rels, parallel=True, git_ref=resolved_ref, **scan_flags)
         print(format_summary(findings, len(rels), pure_only=args.pure_imports))
         return 0
 
     if args.report or args.all:
-        rels = all_checked_files(args.root)
-        findings = scan_tree(args.root, rels, parallel=True, **scan_flags)
+        resolved_ref = _resolve_commit(args.root, args.ref, label="target revision") if args.ref is not None else None
+        rels = all_checked_files(args.root, git_ref=resolved_ref)
+        findings = scan_tree(args.root, rels, parallel=True, git_ref=resolved_ref, **scan_flags)
         print(format_summary(findings, len(rels), pure_only=args.pure_imports))
         return 1 if (args.all and findings) else 0
 
     new_findings, preexisting, checked_count = check_against_base(
-        args.root, args.base, **scan_flags
+        args.root, args.base, target_ref=args.ref, **scan_flags
     )
     reported = new_findings + preexisting if args.whole_file else new_findings
     if args.pure_imports:

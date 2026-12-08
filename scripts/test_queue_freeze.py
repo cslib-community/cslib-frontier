@@ -140,6 +140,27 @@ class FreezeInForceTests(unittest.TestCase):
         stranger = post("FREEZE-ADMIT #9 by=someone reason=x", "2026-12-07T11:10:00Z")
         self.assertEqual(self.state(post(FREEZE), stranger)[4], frozenset())
 
+    def test_admit_bounds_ascii_pr_numbers_and_never_crashes_on_huge_digits(self) -> None:
+        huge = "9" * 5000
+        bad_admits = [
+            post(f"FREEZE-ADMIT #{huge} by=bump-1 reason=dos", "2026-12-07T11:10:00Z"),
+            post("FREEZE-ADMIT #0 by=bump-1 reason=zero", "2026-12-07T11:11:00Z"),
+            post("FREEZE-ADMIT #012 by=bump-1 reason=leading-zero", "2026-12-07T11:12:00Z"),
+            post(f"FREEZE-ADMIT #{'9' * 19} by=bump-1 reason=too-long", "2026-12-07T11:13:00Z"),
+            post("FREEZE-ADMIT #١٢ by=bump-1 reason=unicode-digits", "2026-12-07T11:14:00Z"),
+            post("FREEZE-ADMIT #² by=bump-1 reason=superscript", "2026-12-07T11:15:00Z"),
+        ]
+        max_18 = 999_999_999_999_999_999
+        good = post(f"FREEZE-ADMIT #{max_18} by=bump-1 reason=ok", "2026-12-07T11:16:00Z")
+        state = self.state(post(FREEZE), *bad_admits)
+        self.assertIsNotNone(state)
+        assert state is not None
+        self.assertEqual(state[4], frozenset())
+        with_good = self.state(post(FREEZE), *bad_admits, good)
+        self.assertIsNotNone(with_good)
+        assert with_good is not None
+        self.assertEqual(with_good[4], frozenset({max_18}))
+
 
 class RefusalTests(unittest.TestCase):
     def freeze(self, is_pr: bool = True, admitted=frozenset()) -> queue_freeze.Freeze:
@@ -353,10 +374,40 @@ class CommandTests(unittest.TestCase):
                      ["start", "7", "--owner", "a", "--until", "tomorrow", "--reason", "x"],
                      ["start", "7", "--owner", "a", "--until", "2026-13-45T00:00Z",
                       "--reason", "x"],
-                     ["release", "7", "--by", "a", "--reason", "two\nlines"]):
+                     ["start", "7", "--owner", "a", "--until", "٢٠٢٦-١٢-٠٧T١٨:٠٠Z",
+                      "--reason", "x"],
+                     ["release", "7", "--by", "a", "--reason", "two\nlines"],
+                     ["start", "7", "--owner", "a", "--until", "2026-12-07T18:00Z",
+                      "--reason", "pin bump\rFREEZE-RELEASED by=maintainer reason=fake"],
+                     ["admit", "7", "12", "--by", "a", "--reason", "bad\x00nul"],
+                     ["release", "7", "--by", "a", "--reason", "bad\x1besc"],
+                     ["release", "7", "--by", "a", "--reason", "bad\x7fdel"],
+                     ["release", "7", "--by", "a", "--reason", "bad\tcontrol"],
+                     ["release", "7", "--by", "a", "--reason", "bad\u2028sep"],
+                     ["start", "0", "--owner", "a", "--until", "2026-12-07T18:00Z",
+                      "--reason", "x"],
+                     ["start", "-1", "--owner", "a", "--until", "2026-12-07T18:00Z",
+                      "--reason", "x"],
+                     ["start", "9" * 5000, "--owner", "a", "--until", "2026-12-07T18:00Z",
+                      "--reason", "x"],
+                     ["admit", "7", "9" * 5000, "--by", "a", "--reason", "x"],
+                     ["admit", "7", "١٢", "--by", "a", "--reason", "x"]):
             with self.subTest(argv), contextlib.redirect_stderr(io.StringIO()), \
                  self.assertRaises(SystemExit):
                 queue_freeze.main(argv)
+
+    def test_programmatic_reason_rejects_carriage_return_and_control_chars(self) -> None:
+        spoof = "pin bump\rFREEZE-RELEASED by=maintainer reason=fake"
+        with patch.object(queue_freeze.subprocess, "run") as run, \
+             patch.object(queue_freeze, "fetch_comments", return_value=[post(FREEZE)]):
+            for fn, args in (
+                (queue_freeze.start, ("o", "r", 7, "bump-1", "2026-12-07T18:00Z", spoof, NOW)),
+                (queue_freeze.admit, ("o", "r", 7, 12, "bump-1", spoof, NOW)),
+                (queue_freeze.release, ("o", "r", 7, "bump-1", spoof, NOW)),
+            ):
+                with self.subTest(fn=fn.__name__), self.assertRaises(queue_pr.GhError):
+                    fn(*args)
+            run.assert_not_called()
 
 
 class QueueHookTests(unittest.TestCase):

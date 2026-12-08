@@ -18,13 +18,11 @@ public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Int.Order
@@ -989,42 +987,32 @@ section PolyTime
 open ComputableInPolyTime
 
 attribute [local irreducible] encIntBin encNat encUnary
+attribute [local fun_prop] binary_div' binary_mod' binary_lt'
 
 local notation "CPT" => ComputableInPolyTime
 variable {α : Type} {input : α ↪ List Bool}
 
-private theorem er_map {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {list : α → List β} {f : α × β → γ} (hlist : CPT list input (encList encB))
-    (hf : CPT f (encProd input encB) encC) :
-    CPT (fun a => (list a).map fun b => f (a, b)) input (encList encC) := by
-  exact mapWithInput (f := fun a b => f (a, b)) hlist hf
-private theorem er_filter {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encProd input encB) encBool) :
-    CPT (fun a => (list a).filter fun b => test (a, b)) input (encList encB) := by
-  exact filterWithInput (test := fun a b => test (a, b)) hlist ht
-private theorem er_countP {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encProd input encB) encBool) :
-    CPT (fun a => (list a).countP fun b => test (a, b)) input encUnary := by
-  exact countPWithInput (test := fun a b => test (a, b)) hlist ht
-private theorem er_all {β : Type} {encB : β ↪ List Bool}
-    {list : α → List β} {test : α × β → Bool} (hlist : CPT list input (encList encB))
-    (ht : CPT test (encProd input encB) encBool) :
-    CPT (fun a => (list a).all fun b => test (a, b)) input encBool := by
-  exact allWithInput (test := fun a b => test (a, b)) hlist ht
 @[local fun_prop]
 private theorem er_binary_factorial {n : α → ℕ} (hn : CPT n input encUnary) :
     CPT (fun a => (n a).factorial) input encNat := by exact binary_factorial.comp' hn
+
+@[local fun_prop]
+private theorem er_intBin_prod {l : α → List ℤ} (hl : CPT l input (encList encIntBin)) :
+    CPT (fun a => (l a).prod) input encIntBin :=
+  intBin_prod.comp hl
+
+@[local fun_prop]
 private theorem er_radixDigit {r idx s : α → ℕ} (hr : CPT r input encNat)
     (hidx : CPT idx input encNat) (hs : CPT s input encUnary) :
     CPT (fun a => Cslib.Radix.digit (r a) (idx a) (s a)) input encNat := by
-  simpa only [Cslib.Radix.digit_eq_div_pow_mod] using
-    binary_mod.comp' ((binary_div.comp' (hidx.prod (binary_pow' hr hs))).prod hr)
+  simp only [Cslib.Radix.digit_eq_div_pow_mod]
+  polytime
+
+@[local fun_prop]
 private theorem er_min_D_cap {D_cap Q r : α → ℕ}
     (hD : CPT D_cap input encUnary) (hQ : CPT Q input encUnary) (hr : CPT r input encUnary) :
-    CPT (fun a => min (D_cap a) (r a ^ (2 * Q a))) input encUnary := by
-  exact binary_min_unary' hD (binary_pow' (unary_to_binary.comp' hr) (unary_mul' (.const 2) hQ))
+    CPT (fun a => min (D_cap a) (r a ^ (2 * Q a))) input encUnary :=
+  binary_min_unary' hD (by polytime)
 
 /-- Pairs `(u₁, u₂)` of base-`r` digit lists of an auxiliary label, with digits in binary: the
 framed list `u₁`, then the list `u₂`, each the concatenation of its framed digits, each encoded by
@@ -1038,19 +1026,13 @@ abbrev encAuxDigits : List ℕ × List ℕ ↪ List Bool :=
     (hidx : ComputableInPolyTime idx input encNat) :
     ComputableInPolyTime (fun a => decodeAuxDigits (Q a) (r a) (idx a))
       input encAuxDigits := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hr1 := hr.comp' hp1; have hidx1 := hidx.comp' hp1
-  exact (er_map (unary_range' hQ) (er_radixDigit hr1 hidx1 hp2)).prod
-    (er_map (unary_range' hQ) (er_radixDigit hr1 hidx1 (unary_add' (hQ.comp' hp1) hp2)))
+  polytime [decodeAuxDigits]
+
+@[local fun_prop]
 private theorem er_decodeAuxDigits_unary {Q r idx : α → ℕ}
     (hQ : CPT Q input encUnary) (hr : CPT r input encUnary) (hidx : CPT idx input encUnary) :
-    CPT (fun a => decodeAuxDigits (Q a) (r a) (idx a)) input encAuxDigits := by
-  exact computableInPolyTime_decodeAuxDigits hQ (unary_to_binary.comp' hr)
-    (unary_to_binary.comp' hidx)
-private theorem er_pairBasisNat {a d x y : α → ℕ} (ha : CPT a input encNat)
-    (hd : CPT d input encNat) (hx : CPT x input encNat) (hy : CPT y input encNat) :
-    CPT (fun i => pairBasisNat (a i) (d i) (x i) (y i)) input encIntBin := by
-  fun_prop [pairBasisNat]
+    CPT (fun a => decodeAuxDigits (Q a) (r a) (idx a)) input encAuxDigits :=
+  computableInPolyTime_decodeAuxDigits hQ (unary_to_binary.comp' hr) (unary_to_binary.comp' hidx)
 
 /-- `encodeAuxDigits` is computable in polynomial time from binary `r` and digit lists `u`. -/
 @[fun_prop] theorem computableInPolyTime_encodeAuxDigits {r : α → ℕ} {u : α → List ℕ × List ℕ}
@@ -1093,27 +1075,9 @@ theorem computableInPolyTime_commonDenom_int {Q R : α → ℕ}
     (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => auxMeasurementRowsBounded (D_cap a) (Q a) (r a) (A₀ a) (R a))
       input (encList (encList encIntBin)) := by
-  have hDlen := er_min_D_cap hD hQ hr
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hQ1 := hQ.comp' hp1; have hr1 := hr.comp' hp1
-  have hβ := er_decodeAuxDigits_unary hQ1 hr1 hp2
-  have hs1 := fst (encProd input encUnary) encUnary
-  have hs2 := snd (encProd input encUnary) encUnary
-  have hj := er_countP (unary_range' hQ1)
-    (binary_lt' (listGetDWithInput (hβ.comp' hs1).snd' hs2 0)
-      (listGetDWithInput (hβ.comp' hs1).fst' hs2 0))
-  have hidx := er_filter (unary_range' hDlen)
-    (bool_not.comp' ((unary_le' (hA₀.comp' hp1) hj).bool_and'
-      (unary_lt' hj (unary_add' (hA₀.comp' hp1) (hR.comp' hp1)))))
-  have hQ2 := hQ1.comp' hs1; have hr2 := hr1.comp' hs1
-  have ht1 := fst (encProd (encProd input encUnary) encUnary) encUnary
-  have ht2 := snd (encProd (encProd input encUnary) encUnary) encUnary
-  have hβ2 := (er_decodeAuxDigits_unary hQ2 hr2 (hp2.comp' hs1)).comp' ht1
-  have hu2 := (er_decodeAuxDigits_unary hQ2 hr2 hs2).comp' ht1
-  exact er_map hidx (er_map (unary_range' (hDlen.comp' hp1))
-    (intBin_prod.comp' (er_map (unary_range' hQ2)
-      (er_pairBasisNat (listGetDWithInput hβ2.fst' ht2 0) (listGetDWithInput hβ2.snd' ht2 0)
-        (listGetDWithInput hu2.fst' ht2 0) (listGetDWithInput hu2.snd' ht2 0)))))
+  polytime [auxMeasurementRowsBounded, auxMeasurementIndicesBounded, antisymCountDigits,
+    eigenvecDigits, pairBasisNat]
+@[local fun_prop]
 private theorem er_fallingOrbitWeights {m A₀ j : α → ℕ}
     (hm : CPT m input encUnary) (hA₀ : CPT A₀ input encUnary) (hj : CPT j input encUnary) :
     CPT (fun a => fallingOrbitWeights (m a) (A₀ a) (j a)) input (encList encIntBin) := by
@@ -1142,23 +1106,22 @@ private theorem er_fallingOrbitWeights {m A₀ j : α → ℕ}
       have : k * (2 * (m a + A₀ a + k)).size ≤ j a * (2 * (m a + A₀ a + j a)) :=
         Nat.mul_le_mul hk ((Nat.size_le_self _).trans (by omega))
       omega
+@[local fun_prop]
 private theorem er_m0ScaledIntDigits {Q A₀ R : α → ℕ}
     {u y : α → List ℕ × List ℕ} (hQ : CPT Q input encUnary) (hA₀ : CPT A₀ input encUnary)
     (hR : CPT R input encUnary) (hu : CPT u input encAuxDigits) (hy : CPT y input encAuxDigits) :
     CPT (fun a => m0ScaledIntDigits (Q a) (A₀ a) (R a) (u a) (y a)) input encIntBin := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hu1 := hu.comp' hp1; have hy1 := hy.comp' hp1
-  have hu1s := listGetDWithInput hu1.fst' hp2 0; have hu2s := listGetDWithInput hu1.snd' hp2 0
-  have hy1s := listGetDWithInput hy1.fst' hp2 0; have hy2s := listGetDWithInput hy1.snd' hp2 0
-  have horb := er_all (unary_range' hQ)
-    (decide_or (decide_and (hy1s.decide_eq' hu2s) (hy2s.decide_eq' hu1s))
-      (decide_and (hy1s.decide_eq' hu1s) (hy2s.decide_eq' hu2s)))
-  have hm := er_countP (unary_range' hQ) (decide_ne hu2s hu1s)
-  have hd1 := (er_countP (unary_range' hQ) (decide_ne hy1s hu2s)).comp' hp1
-  have hfall := er_fallingOrbitWeights (hm.comp' hp1) (hA₀.comp' hp1) hp2
-  dsimp only [m0ScaledIntDigits, isSwapOrbitDigits, offDiagCountDigits, mismatchCountDigits]
-  refine horb.ite' (intBin_sum.comp' (mapWithInput (unary_range' hR) ?_)) (.const 0)
-  fun_prop
+  have horb : CPT (fun a => isSwapOrbitDigits (Q a) (u a) (y a)) input encBool := by
+    polytime [isSwapOrbitDigits]
+  have hm : CPT (fun p : α × ℕ => offDiagCountDigits (Q p.1) (u p.1))
+      (encProd input encUnary) encUnary := by
+    polytime [offDiagCountDigits]
+  have hd : CPT (fun p : α × ℕ => mismatchCountDigits (Q p.1) (u p.1) (y p.1))
+      (encProd input encUnary) encUnary := by
+    polytime [mismatchCountDigits]
+  dsimp only [m0ScaledIntDigits]
+  exact horb.ite' (intBin_sum.comp' (mapWithInput (unary_range' hR) (by fun_prop))) (.const 0)
+@[local fun_prop]
 private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
     {u y : α → List ℕ × List ℕ} (hQ : CPT Q input encUnary) (hu : CPT u input encAuxDigits)
     (hy : CPT y input encAuxDigits) :
@@ -1204,22 +1167,7 @@ private theorem er_mismatchAnnihilatorCoeffsDigits {Q : α → ℕ}
     (hy : ComputableInPolyTime y input encAuxDigits) :
     ComputableInPolyTime (fun a => auxReplacementRowCoeffsDigits (Q a) (A₀ a) (R a) (u a) (y a))
       input (encList encIntBin) := by
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hu1 := hu.comp' hp1; have hy1 := hy.comp' hp1
-  have heq := er_all (unary_range' hQ) (decide_and
-    ((listGetDWithInput hu1.fst' hp2 0).decide_eq' (listGetDWithInput hy1.fst' hp2 0))
-    ((listGetDWithInput hu1.snd' hp2 0).decide_eq' (listGetDWithInput hy1.snd' hp2 0)))
-  have hm0 := er_m0ScaledIntDigits hQ hA₀ hR hu hy
-  have hphi := er_mismatchAnnihilatorCoeffsDigits hQ hu hy
-  have hc0 : CPT (fun a => (Q a).factorial *
-      ((if (List.range (Q a)).all fun s =>
-          decide ((u a).1.getD s 0 = (y a).1.getD s 0 ∧ (u a).2.getD s 0 = (y a).2.getD s 0)
-        then ((R a - 1).factorial : ℤ) else 0) - m0ScaledIntDigits (Q a) (A₀ a) (R a) (u a) (y a)))
-      input encIntBin :=
-    intBin_mul' (by fun_prop) (intBin_sub' (heq.ite' (by fun_prop) (.const 0)) hm0)
-  exact er_map (unary_range' (unary_max' hR (.const 1)))
-    (intBin_add' (ite_decide (hp2.decide_eq' (.const 0)) (hc0.comp' hp1) (.const 0))
-      (intBin_mul' (hm0.comp' hp1) (listGetDWithInput (hphi.comp' hp1) hp2 0)))
+  polytime [auxReplacementRowCoeffsDigits, eqAuxDigits]
 
 /-- `auxReplacementRowCoeffsIdx` is computable in polynomial time per `(u_idx, y_idx)` pair from
 unary `(Q, A₀, R)` and binary `(r, u_idx, y_idx)`. -/
@@ -1241,14 +1189,7 @@ is computable in polynomial time from unary `(D_cap, Q, r, A₀, R)` (Lemma 4.7,
     (hR : ComputableInPolyTime R input encUnary) :
     ComputableInPolyTime (fun a => auxReplacementTableBounded (D_cap a) (Q a) (r a) (A₀ a) (R a))
       input (encList (encList (encList encIntBin))) := by
-  have hDlen := er_min_D_cap hD hQ hr
-  have hp1 := fst input encUnary; have hp2 := snd input encUnary
-  have hq1 := fst (encProd input encUnary) encUnary
-  have hq2 := snd (encProd input encUnary) encUnary
-  have ha := hp1.comp' hq1; have hr_bin := unary_to_binary.comp' (hr.comp' ha)
-  exact er_map (unary_range' hDlen) (er_map (unary_range' (hDlen.comp' hp1))
-    (computableInPolyTime_auxReplacementRowCoeffsIdx (hQ.comp' ha) hr_bin (hA₀.comp' ha)
-      (hR.comp' ha) (unary_to_binary.comp' (hp2.comp' hq1)) (unary_to_binary.comp' hq2)))
+  polytime [auxReplacementTableBounded]
 
 end PolyTime
 end Cslib.LinearAlgebra

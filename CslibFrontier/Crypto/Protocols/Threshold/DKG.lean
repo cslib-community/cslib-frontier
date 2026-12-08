@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Distributed Key Generation: Simulation Security Game and Static `Π_sdkg` Core
@@ -826,13 +826,11 @@ theorem sdkgStaticRealExec_eq_idealExecution [Fintype F] (params : Params F Part
       idealExecution (dlKeyGen params g) C
         (sdkgStaticSimulator params g h Q hStar L corruptCoins) := by
   let equiv := staticCoinsEquiv Q C (Finset.mem_sdiff.mpr ⟨hhStarQ, hhStarC⟩) corruptCoins
-  rw [sdkgStaticRealExec, ← uniformOfFintype_map_equiv equiv.symm, PMF.map_comp]
+  rw [sdkgStaticRealExec]
   simp only [idealExecution, dlKeyGen, sdkgStaticSimulator, pmf_norm]
-  simp_rw [uniformOfFintype_bind_map]
-  congr 1
-  funext ⟨total, restCoins, starBlind⟩
-  exact sdkgStaticOutcome_shifted_eq params g h Q C hhStarQ hhStarC hL corruptCoins
-    total restCoins starBlind
+  relabel_uniform equiv.symm with p
+  exact (sdkgStaticOutcome_shifted_eq params g h Q C hhStarQ hhStarC hL corruptCoins
+    p.1 p.2.1 p.2.2).symm
 
 /-- **Non-rushing, fixed-qualified-set, consistent-input intermediate step** toward
 [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not** full malicious `Π_sdkg`):
@@ -1146,14 +1144,12 @@ theorem sdkgNonRushingDisqualRealExec_eq_idealExecution [Fintype F] (params : Pa
   unfold sdkgNonRushingDisqualSimulator
   rw [idealExecution_map_view, ← hstatic]
   unfold sdkgNonRushingDisqualRealExec sdkgStaticRealExec
-  rw [← uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp]
-  congr 1
-  funext honestCoins
-  exact sdkgNonRushingDisqualOutcome_allMessages_eq params g h (mem_qualOf_of_notMem corruptMsgs)
+  relabel_uniform e with honestCoins
+  exact (sdkgNonRushingDisqualOutcome_allMessages_eq params g h (mem_qualOf_of_notMem corruptMsgs)
     corruptMsgs (corruptCoinsOf params g h C corruptMsgs) honestCoins
     (qualified_allMessages params g h C corruptMsgs _)
     fun j hj => extractCoins_spec params hg h hC _
-      (mem_qualOf.mp (Finset.mem_inter.mp hj).left (Finset.mem_inter.mp hj).right)
+      (mem_qualOf.mp (Finset.mem_inter.mp hj).left (Finset.mem_inter.mp hj).right)).symm
 
 /-- **Malicious non-rushing static dealers with complaint-based disqualification**, an
 intermediate step toward [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not**

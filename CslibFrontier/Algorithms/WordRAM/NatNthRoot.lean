@@ -15,7 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 public import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # A charged native integer `k`-th root
@@ -79,33 +79,30 @@ theorem exec {w : ℕ} (x : Data 6) (hm : 1 ≤ x.regs m) (h1 : Fits w 1)
   set b := x.regs m
   set e := x.regs k
   set N := x.regs n
-  wram_exec [program]
-  let I (y : Data 6) : Prop := y.regs m = b ∧ y.regs k = e ∧ y.regs n = N ∧ y.regs one = 1 ∧
+  wram_exec * [program]
+  let I (y : Data 6) : Prop :=
     y.regs i ≤ e ∧ (y.regs p = b ^ y.regs i ∨ (N < y.regs p ∧ N < b ^ e)) ∧ y.mem = x.mem
-  refine WP.of_spec (ExecWithin.loop_invariant (T := 4) I (fun y => e - y.regs i) ?_ ?_) ?_
-  · rintro y ⟨hym, hyk, hyn, hyo, hyi, hyp, hymem⟩ hc
-    have hlt : y.regs i < e := by simpa only [Cond.holds_lt, hyk] using hc
+  refine WP.loop_invariant (T := 4) I (fun y => e - y.regs i)
+    (by dsimp only [I]; wram_simp; exact ⟨Nat.zero_le _, Or.inl (pow_zero b).symm⟩) ?_ ?_
+  · rintro v mem ⟨hyi, hyp, hymem⟩ hc
+    wram_simp [Cond.holds_lt, b, e, N] at hyi hyp hymem hc
     unfold body
-    by_cases hover : N < y.regs p
-    · wram_exec [hyn, hyk, hover]
-      dsimp only [I]
-      wram_simp [hym, hyk, hyn, hyo, hymem, le_rfl]
-      refine ⟨Or.inr ⟨hover, ?_⟩, by omega⟩
-      exact hyp.elim (fun h => hover.trans_le (h ▸ Nat.pow_le_pow_right hm hyi)) And.right
-    · have hpow : y.regs p = b ^ y.regs i := hyp.resolve_right fun h => hover h.1
-      have hmul : Fits w (y.regs p * b) := by
-        fits [Nat.mul_le_mul_right b (show y.regs p ≤ N by omega)]
-      wram_exec [hyn, hym, hyo, hover, hmul]
-      dsimp only [I]
-      wram_simp [hym, hyk, hyn, hyo, hymem, hpow, ← pow_succ]
+    by_cases hover : N < v p
+    · wram_exec * [hover]
+      wram_simp [I, b, e, N, le_rfl, hymem]
+      exact ⟨Or.inr ⟨hover,
+        hyp.elim (fun h => hover.trans_le (h ▸ Nat.pow_le_pow_right hm hyi)) And.right⟩, by omega⟩
+    · have hpow : v p = b ^ v i := hyp.resolve_right fun h => hover h.1
+      have hmul : Fits w (v p * b) := by
+        fits [Nat.mul_le_mul_right b (show v p ≤ N by omega)]
+      wram_exec * [hover, hmul]
+      wram_simp [I, b, e, N, hpow, ← pow_succ, hymem]
       exact ⟨⟨by omega, Or.inl trivial⟩, by omega⟩
-  · dsimp only [I, b, e, N]; wram_simp; simp
-  · rintro y ⟨⟨hym, hyk, hyn, hyo, hyi, hyp, hymem⟩, hc⟩
-    have hend : y.regs i = e := by simp only [Cond.holds_lt, hyk] at hc; omega
-    rw [hend] at hyp
-    refine ⟨by wram_simp; omega, ?_, ?_, hym, hyk, hyn, hyo, hymem⟩
-    · exact hyp.elim (fun h => by rw [h]) fun h => ⟨by omega, by omega⟩
-    · exact fun hle => hyp.resolve_right fun h => by omega
+  · rintro v mem ⟨hyi, hyp, hymem⟩ hc
+    wram_simp [Cond.holds_lt, b, e, N] at hyi hyp hymem hc ⊢
+    rw [show v i = e by omega] at hyp
+    exact ⟨by omega, hyp.elim (fun h => by rw [h]) fun h => ⟨by omega, by omega⟩,
+      fun hle => hyp.resolve_right fun h => by omega, hymem⟩
 
 /-- Run the capped power on any injectively chosen registers. -/
 theorem exec_rename {r w : ℕ} (f : Fin 6 → Fin r) (hf : f.Injective) (x : Data r)
@@ -148,6 +145,10 @@ def capMap : Fin 6 → Fin 10 := ![mid, k, n, p, i, one]
 
 theorem capMap_injective : capMap.Injective := by decide
 
+@[local wram_simps] private theorem capMap_regs :
+    capMap CapPow.m = mid ∧ capMap CapPow.k = k ∧ capMap CapPow.n = n ∧
+    capMap CapPow.p = p ∧ capMap CapPow.one = one := by decide
+
 /-- One probe: halve the interval according to the capped power of its midpoint. -/
 def body : Code .standard 10 :=
   .seq (ram[ mid ← lo + hi; mid ← mid / two ]) (.seq (CapPow.program.rename capMap)
@@ -170,66 +171,54 @@ theorem exec {w : ℕ} (x : Data 10) (hk : 1 ≤ x.regs k) (hkfit : Fits w (x.re
   have he0 : e ≠ 0 := by omega
   have h1 : Fits w 1 := by fits
   have hn1 : Fits w (N + 1) := by fits [show N + 1 ≤ N * N + 2 * N + 2 by nlinarith]
-  wram_exec [program]
-  let I (y : Data 10) : Prop := y.regs n = N ∧ y.regs k = e ∧ y.regs one = 1 ∧ y.regs two = 2 ∧
-    y.regs t = y.regs lo + 1 ∧ y.regs lo < y.regs hi ∧ y.regs hi ≤ N + 1 ∧
-    y.regs lo ^ e ≤ N ∧ N < y.regs hi ^ e ∧ y.mem = x.mem
-  refine WP.of_spec
-    (ExecWithin.loop_invariant (T := 6 * e + 11) I
-      (fun y => Nat.clog 2 (y.regs hi - y.regs lo)) ?_ ?_) ?_
-  · rintro y ⟨hyn, hyk, hyo, hyt2, hyt, hlohi, hhi, hlo, hhip, hymem⟩ hc
-    obtain ⟨l, hl⟩ : ∃ l, y.regs lo = l := ⟨_, rfl⟩
-    obtain ⟨h, hh⟩ : ∃ h, y.regs hi = h := ⟨_, rfl⟩
-    simp only [hl, hh] at hlohi hlo hhip hyt hhi
-    have hgap : l + 1 < h := by simpa only [Cond.holds_lt, hyt, hh] using hc
+  wram_exec * [program]
+  let I (y : Data 10) : Prop := y.regs one = 1 ∧ y.regs t = y.regs lo + 1 ∧
+    y.regs lo < y.regs hi ∧ y.regs hi ≤ N + 1 ∧ y.regs lo ^ e ≤ N ∧ N < y.regs hi ^ e ∧
+    y.mem = x.mem
+  refine WP.loop_invariant (T := 6 * e + 11) I (fun y => Nat.clog 2 (y.regs hi - y.regs lo))
+    ?_ ?_ ?_
+  · dsimp only [I]
+    wram_simp
+    exact ⟨le_rfl, by simp [he0],
+      Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_self_pow he0 _)⟩
+  · rintro v mem ⟨hyo, hyt, hlohi, hhi, hlo, hhip, hymem⟩ hc
+    wram_simp [Cond.holds_lt, N, e] at hyo hyt hlohi hhi hlo hhip hymem hc
+    set l := v lo
+    set h := v hi
+    have hgap : l + 1 < h := by omega
     have hsum : Fits w (l + h) := by fits [show l + h ≤ N * N + 2 * N + 2 by nlinarith]
     have hprod_mid : Fits w (N * ((l + h) / 2)) := by
       fits [show N * ((l + h) / 2) ≤ N * N + 2 * N + 2 from
         (Nat.mul_le_mul_left N (by omega : (l + h) / 2 ≤ N)).trans (by omega)]
     unfold body
-    generalize hsub : CapPow.program.rename capMap = sub
-    wram_exec [hl, hh, hyt2]
-    subst hsub
-    refine WP.of_spec (ExecWithin.rename_post capMap_injective (CapPow.exec _ ?_ h1 ?_ ?_)) ?_
-    · rw [Data.comap_regs, show capMap CapPow.m = mid from rfl]; wram_simp; omega
-    · rw [Data.comap_regs, show capMap CapPow.k = k from rfl]; wram_simp [hyk]; exact hkfit
-    · rw [Data.comap_regs, Data.comap_regs, show capMap CapPow.n = n from rfl,
-        show capMap CapPow.m = mid from rfl]
-      wram_simp [hyn]; exact hprod_mid
-    rintro y₂ ⟨⟨hple, -, hy₂m, hy₂k, hy₂n, hy₂o, hy₂mem⟩, hframe⟩
-    simp only [Data.comap_regs, Data.comap_mem, show capMap CapPow.m = mid from rfl,
-      show capMap CapPow.k = k from rfl, show capMap CapPow.n = n from rfl,
-      show capMap CapPow.p = p from rfl, show capMap CapPow.one = one from rfl]
-      at hple hy₂m hy₂k hy₂n hy₂o hy₂mem ⊢
-    wram_simp [hyn, hyk] at hple hy₂m hy₂k hy₂n hy₂o hy₂mem ⊢
+    wram_exec *
+    wram_call (CapPow.exec (w := w)) renamed capMap_injective [hkfit, hprod_mid]
+      with y₂ ⟨⟨hple, -, -, -, -, hy₂o, hy₂mem⟩, hout₂⟩
+    wram_simp [N, e] at hple hy₂o hy₂mem
     have hy₂lo : y₂.regs lo = l := by regs_frame
     have hy₂hi : y₂.regs hi = h := by regs_frame
-    have hy₂two : y₂.regs two = 2 := by regs_frame
+    have hy₂m : y₂.regs mid = (l + h) / 2 := by regs_frame
+    have hy₂n : y₂.regs n = N := by regs_frame
     have hl1 : Fits w (l + 1) := by fits [show l + 1 ≤ l + h by omega]
     have hm1 : Fits w ((l + h) / 2 + 1) := by fits [show (l + h) / 2 + 1 ≤ l + h by omega]
-    wram_exec [hy₂n, hy₂o, hy₂m, hy₂lo, hy₂hi]
+    wram_exec * [hy₂n, hy₂o, hy₂m, hy₂lo, hy₂hi]
     · have hpow : N < ((l + h) / 2) ^ e := by
         by_contra hle; exact absurd (hple.mpr (not_lt.mp hle)) (not_le.mpr hc)
       dsimp only [I]
-      wram_simp [hy₂n, hy₂k, hy₂o, hy₂two, hy₂lo, hy₂mem, hymem]
+      wram_simp [hy₂o, hy₂lo, hy₂mem, hymem]
       exact ⟨⟨by omega, by omega, hlo, hpow⟩,
         Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega)⟩
     · have hpow : ((l + h) / 2) ^ e ≤ N := hple.mp (not_lt.mp hc)
       dsimp only [I]
-      wram_simp [hy₂n, hy₂k, hy₂o, hy₂two, hy₂hi, hy₂mem, hymem]
+      wram_simp [hy₂o, hy₂hi, hy₂mem, hymem]
       exact ⟨⟨by omega, hhi, hpow, hhip⟩,
         Nat.clog_two_lt_clog_two_of_le_half (by omega) (by omega)⟩
-  · dsimp only [I, N, e]
-    wram_simp
-    exact ⟨le_rfl, by simp [show x.regs k ≠ 0 from he0],
-      Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_self_pow he0 _)⟩
-  · rintro y ⟨⟨hyn, hyk, hyo, hytwo, hyt, hlohi, -, hlo, hhip, hymem⟩, hc⟩
-    have hhi : y.regs hi = y.regs lo + 1 := by simp only [Cond.holds_lt, hyt] at hc; omega
+  · rintro v mem ⟨hyo, hyt, hlohi, -, hlo, hhip, hymem⟩ hc
+    wram_simp [Cond.holds_lt, N, e] at hyo hyt hlohi hlo hhip hymem hc ⊢
+    have hhi : v hi = v lo + 1 := by omega
     rw [hhi] at hhip
-    refine ⟨?_, (Nat.nthRoot_eq_of_le_of_lt hlo hhip).symm, hyn, hyk, hyo, hytwo, hymem⟩
-    wram_simp
-    dsimp only [N, e]
-    exact le_rfl
+    exact ⟨by rw [show 6 * e + 11 + 2 = 6 * e + 13 by omega],
+      (Nat.nthRoot_eq_of_le_of_lt hlo hhip).symm, hyo, hymem⟩
 
 /-- Run the binary search on any injectively chosen registers. -/
 theorem exec_rename {r w : ℕ} (f : Fin 10 → Fin r) (hf : f.Injective) (x : Data r)

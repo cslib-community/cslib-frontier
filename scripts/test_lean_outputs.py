@@ -34,6 +34,37 @@ class ReferenceFormatTests(unittest.TestCase):
             self.assertEqual(list(lo.constant_references(ilean)), [("M.f", "M", info)])
 
 
+class ParseJsonLinesTests(unittest.TestCase):
+    def test_parse_json_lines_and_load_constants_ignore_lean_warnings(self) -> None:
+        const_row = {"n": "Cslib.A.f", "m": "CslibFrontier.A", "k": "def", "e": "def",
+                     "tidy": False, "r": [1, 0, 1, 5], "tb": []}
+        dup_row = {"dup": ["Cslib.A.f", "Cslib.B.g"], "k": "def"}
+        stdout = "\n".join([
+            "LeanOutputs.lean:12:0: warning: unused variable",
+            "{α : Type} (x : α)",
+            "{not valid json",
+            "[1, 2, 3]",
+            '"a bare string"',
+            json.dumps(const_row),
+            "",
+            json.dumps(dup_row),
+            json.dumps({"unrelated": True}),
+        ])
+        self.assertEqual(lo.parse_json_lines(stdout), [const_row, dup_row, {"unrelated": True}])
+        self.assertEqual(lo.parse_constants_output(stdout), ({"Cslib.A.f": const_row}, [dup_row]))
+        done = subprocess.CompletedProcess([], 0, stdout=stdout, stderr="")
+        with mock.patch.object(lo, "run", return_value=done):
+            constants, duplicates = lo.load_constants(pathlib.Path("build"), ["CslibFrontier.A"])
+        self.assertEqual(constants, {"Cslib.A.f": const_row})
+        self.assertEqual(duplicates, [dup_row])
+
+        # Unescaped Unicode line separators (`\u2028`/`\u2029`) inside a JSON string must not split
+        # the JSON line; CRLF endings still parse cleanly.
+        row_u = {"n": "Cslib.U.f", "doc": "line1\u2028line2\u2029line3"}
+        raw_u = json.dumps(row_u, ensure_ascii=False) + "\r\n"
+        self.assertEqual(lo.parse_json_lines(raw_u), [row_u])
+
+
 class OutputCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -429,18 +460,60 @@ class CompiledConstantsTests(unittest.TestCase):
             for key in ("n", "m", "e", "tidy", "tb", "r"):
                 self.assertEqual(exp_row[key], full_row[key], (name, key))
             self.assertEqual(exp_row["k"], full_row["e"], name)
-        # Missing `.olean.private` must still fail under `--exported-only`.
-        with tempfile.TemporaryDirectory(prefix="lean-outputs-incomplete-") as incomplete_dir:
-            inc = pathlib.Path(incomplete_dir)
-            for p in self.build.glob("SplitB.*"):
-                if not p.name.endswith(".private"):
-                    shutil.copy2(p, inc / p.name)
+        # Missing `.olean.private`, missing `.olean.server`, or missing both must fail closed
+        # in both full and `--exported-only` modes.
+        for drop in ((".private",), (".server",), (".server", ".private")):
+            for flags in ([], ["--exported-only"]):
+                with self.subTest(drop=drop, flags=flags), \
+                        tempfile.TemporaryDirectory(prefix="lean-outputs-incomplete-") as inc_dir:
+                    inc = pathlib.Path(inc_dir)
+                    for p in self.build.glob("SplitB.*"):
+                        if not any(p.name.endswith(suffix) for suffix in drop):
+                            shutil.copy2(p, inc / p.name)
+                    proc = subprocess.run(
+                        ["lake", "env", "lean", "--run", "scripts/LeanOutputs.lean",
+                         *flags, str(inc)],
+                        cwd=lo.ROOT, input="SplitB\n", text=True, capture_output=True)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("incomplete split module outputs", proc.stderr)
+
+    def test_read_module_parts_retains_all_compacted_regions(self) -> None:
+        probe = """import LeanOutputs
+
+open CslibFrontierScripts.LeanOutputs
+
+unsafe def checkRegions (splitBase classicBase : System.FilePath) : IO Unit := do
+  let (_, _, s1, r1) ← readModuleParts splitBase false
+  unless s1 && r1.size == 3 do
+    throw <| IO.userError s!"expected 3 regions for full split module, got split={s1} n={r1.size}"
+  let (_, _, s2, r2) ← readModuleParts splitBase true
+  unless s2 && r2.size == 2 do
+    throw <| IO.userError s!"expected 2 regions for exported split, got split={s2} n={r2.size}"
+  let (_, _, s3, r3) ← readModuleParts classicBase false
+  unless !s3 && r3.size == 1 do
+    throw <| IO.userError s!"expected 1 region for full classic, got split={s3} n={r3.size}"
+  let (_, _, s4, r4) ← readModuleParts classicBase true
+  unless !s4 && r4.size == 1 do
+    throw <| IO.userError s!"expected 1 region for exported classic, got split={s4} n={r4.size}"
+"""
+        with tempfile.TemporaryDirectory(prefix="lean-outputs-regions-") as tmp:
+            tdir = pathlib.Path(tmp)
+            lean_out = tdir / "LeanOutputs.olean"
+            subprocess.run(["lake", "env", "lean", "-o", str(lean_out), "scripts/LeanOutputs.lean"],
+                           cwd=lo.ROOT, check=True, capture_output=True, text=True)
+            probe_src = tdir / "Probe.lean"
+            split_path = str(self.build / "SplitA.olean").replace("\\", "\\\\")
+            classic_path = str(self.build / "ClassicC.olean").replace("\\", "\\\\")
+            probe_src.write_text(
+                probe + f'\n#eval checkRegions "{split_path}" "{classic_path}"\n'
+            )
+            env = {**os.environ}
             proc = subprocess.run(
-                ["lake", "env", "lean", "--run", "scripts/LeanOutputs.lean",
-                 "--exported-only", str(inc)],
-                cwd=lo.ROOT, input="SplitB\n", text=True, capture_output=True)
-            self.assertNotEqual(proc.returncode, 0)
-            self.assertIn("incomplete split module outputs", proc.stderr)
+                ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$1"',
+                 str(tdir), str(probe_src)],
+                cwd=lo.ROOT, env=env, text=True, capture_output=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_invalid_arguments_report_usage(self) -> None:
         for bad in (["--unknown"], ["--no-duplicates"], ["--exported-only", "--exported-only"],

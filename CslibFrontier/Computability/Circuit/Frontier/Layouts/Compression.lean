@@ -128,40 +128,45 @@ theorem ncard_internal_add_join_le [DecidableEq V] [Finite E] {B B' : List V}
     exact he f.property
   exact (ncard_union_eq hdisj).symm.trans_le (ncard_le_ncard hsub)
 
+private theorem merge_ncard_edgeCut_take_le [DecidableEq V] [Finite E] {B B' : List V}
+    (hB : B ∈ c.blocks) (hB' : B' ∈ c.blocks) (hne : B ≠ B') (hlen : B'.length ≤ B.length)
+    (hcut : (G.edgeCut ({v | v ∈ B} ∪ {v | v ∈ B'})).ncard ≤ d) :
+    ∀ C ∈ (c.toCompressionBlocks.merge hB hB' hne hcut).blocks, ∀ k < C.length,
+      (G.edgeCut {v | v ∈ C.take k}).ncard ≤ d * Nat.log 2 C.length := by
+  rw [CompressionBlocks.blocks_merge]
+  simp only [Finset.mem_insert, Finset.mem_erase]
+  rintro C (rfl | ⟨-, -, hC⟩) k hk
+  · rw [List.length_append] at hk ⊢
+    rw [List.take_append]
+    rcases lt_or_ge k B.length with hk' | hk'
+    · rw [Nat.sub_eq_zero_of_le hk'.le, List.take_zero, List.append_nil]
+      exact (c.ncard_edgeCut_take_le B hB k hk').trans
+        (Nat.mul_le_mul_left d (Nat.log_mono_right (by omega)))
+    · rw [List.take_of_length_le hk']
+      have hb : B'.length ≠ 0 := by omega
+      have h₁ := G.ncard_edgeCut_union_le {v | v ∈ B} {v | v ∈ B'.take (k - B.length)}
+      have h₃ := c.ncard_edgeCut_le B hB
+      have h₄ := c.ncard_edgeCut_take_le B' hB' (k - B.length) (by omega)
+      have h₅ : Nat.log 2 B'.length + 1 ≤ Nat.log 2 (B.length + B'.length) := by
+        rw [← Nat.log_mul_base one_lt_two hb]
+        exact Nat.log_mono_right (by omega)
+      have h₆ := Nat.mul_le_mul_left d h₅
+      simp only [Nat.mul_add, Nat.mul_one] at h₆
+      simp only [List.mem_append, Set.ofPred_or]
+      omega
+  · exact c.ncard_edgeCut_take_le C hC k hk
+
 /-- **Ordered merge.** Replace two distinct blocks `B` and `B'` joined by an edge (with
 `B'.length ≤ B.length` and at most `d` edges leaving their union) by `B ++ B'`. -/
 def merge [DecidableEq V] [Finite E] {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈ c.blocks)
     (hne : B ≠ B') (hlen : B'.length ≤ B.length)
     (hjoin : (G.edgeCut {v | v ∈ B} ∩ G.edgeCut {v | v ∈ B'}).Nonempty)
-    (hcut : (G.edgeCut ({v | v ∈ B} ∪ {v | v ∈ B'})).ncard ≤ d) : Compression G d := by
-  have hmem {C : List V} : C ∈ insert (B ++ B') ((c.blocks.erase B).erase B') ↔
-      C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ c.blocks) := by
-    simp only [Finset.mem_insert, Finset.mem_erase]
-  refine { toCompressionBlocks := c.toCompressionBlocks.merge hB hB' hne hcut
-           ncard_edgeCut_take_le := ?_, card_le := ?_ }
-  all_goals rw [CompressionBlocks.blocks_merge]
-  · simp only [hmem]
-    rintro C (rfl | ⟨-, -, hC⟩) k hk
-    · rw [List.length_append] at hk ⊢
-      rw [List.take_append]
-      rcases lt_or_ge k B.length with hk' | hk'
-      · rw [Nat.sub_eq_zero_of_le hk'.le, List.take_zero, List.append_nil]
-        exact (c.ncard_edgeCut_take_le B hB k hk').trans
-          (Nat.mul_le_mul_left d (Nat.log_mono_right (by omega)))
-      · rw [List.take_of_length_le hk']
-        have hb : B'.length ≠ 0 := by omega
-        have h₁ := G.ncard_edgeCut_union_le {v | v ∈ B} {v | v ∈ B'.take (k - B.length)}
-        have h₃ := c.ncard_edgeCut_le B hB
-        have h₄ := c.ncard_edgeCut_take_le B' hB' (k - B.length) (by omega)
-        have h₅ : Nat.log 2 B'.length + 1 ≤ Nat.log 2 (B.length + B'.length) := by
-          rw [← Nat.log_mul_base one_lt_two hb]
-          exact Nat.log_mono_right (by omega)
-        have h₆ := Nat.mul_le_mul_left d h₅
-        simp only [Nat.mul_add, Nat.mul_one] at h₆
-        simp only [List.mem_append, Set.ofPred_or]
-        omega
-    · exact c.ncard_edgeCut_take_le C hC k hk
-  · have hcard := c.card_insert_append_erase_add_one hB hB' hne
+    (hcut : (G.edgeCut ({v | v ∈ B} ∪ {v | v ∈ B'})).ncard ≤ d) : Compression G d where
+  toCompressionBlocks := c.toCompressionBlocks.merge hB hB' hne hcut
+  ncard_edgeCut_take_le := by exact merge_ncard_edgeCut_take_le c hB hB' hne hlen hcut
+  card_le := by
+    rw [CompressionBlocks.blocks_merge]
+    have hcard := c.card_insert_append_erase_add_one hB hB' hne
     have hinc := c.ncard_internal_add_join_le hB hB' hne
     have := hjoin.ncard_pos
     have := c.card_le

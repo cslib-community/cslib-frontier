@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -236,11 +237,9 @@ private theorem length_encSimState {X T E Z : Type} (padK ds : ℕ)
             | .idle => 1
             | .active e _ => padLen padK ds encE e + 1) + 5 := by
   change (encPaddedRep encX encT encE encZ _).length = _
-  rcases s with ⟨fc, _, tr, _⟩
-  simp only [encPaddedRep, stateTail, length_encProd, encBool_apply, List.length_singleton]
-  rcases tr with _ | ⟨_, _, _⟩
-  · cases fc <;> simp [encSum_inl, encUnary_apply] <;> omega
-  · simp [encSum_inr]; omega
+  rcases s with ⟨fc, _, _ | ⟨_, _, _⟩, _⟩
+  · cases fc <;> enc_len [encPaddedRep, stateTail]
+  · enc_len [encPaddedRep, stateTail]
 
 /-! ### Polynomial bounds and transitive multi-step invariant -/
 
@@ -318,7 +317,7 @@ private theorem SimBounds.sim_split (B : SimBounds cfg simComp decX decW encT en
   have h1 := B.hs κ x e tz htz
   have hlen : (encProd encUnary (encProd encX encE) (κ, x, e)).length + 1 =
       (2 * κ + 2 * (encX x).length + 3) + (encE e).length := by
-    simp only [length_encProd, encUnary_apply, List.length_replicate]; omega
+    enc_len
   rw [hlen] at h1
   have h2 : (2 * κ + 2 * (encX x).length + 3 + (encE e).length) ^ B.ds ≤
       2 ^ B.ds * ((2 * κ + 2 * (encX x).length + 3) ^ B.ds + (encE e).length ^ B.ds) :=
@@ -731,8 +730,8 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
         · exact hraw (by simp) ms.2
         · obtain ⟨z, hz⟩ := htr x t hm
           have hl := length_encSimState B.padK B.ds encX encT encE encZ ms.2
-          simp only [hz, length_encProd] at hl
-          simp [sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum]; omega
+          enc_len [hz, sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum,
+            length_sigmaZKNetPort_reply] at hl ⊢
     | deliverCommit x t =>
       obtain ⟨hrel, hrep⟩ := simStep_deliverCommit_rel B p mw x t hreq.1 hreq.2 s y hy
       exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
@@ -746,8 +745,8 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
         · exact hraw (by simp) _
         · obtain ⟨x, t, hz⟩ := hrTr z hm
           have hl := length_encSimState B.padK B.ds encX encT encE encZ (simEnsureResp s).2
-          simp only [hz, length_encProd] at hl
-          simp [sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum]; omega
+          enc_len [hz, sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum,
+            length_sigmaZKNetPort_reply] at hl ⊢
     | deliverResp z =>
       obtain ⟨hrel, hrep⟩ := simStep_deliverResp_rel B p mw z s y hy
       exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩

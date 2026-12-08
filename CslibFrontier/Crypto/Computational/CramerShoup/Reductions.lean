@@ -9,12 +9,8 @@ module
 public import CslibFrontier.Crypto.Computational.CramerShoup.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
@@ -261,17 +257,7 @@ private theorem computableInPolyTime_isCramerShoupCollision
     ComputableInPolyTime
       (fun a => F.isCramerShoupCollision H (d a) (ct_q a) (ad_q a) (ct a) (ad a))
       encIn encBool := by
-  have hmodx : ComputableInPolyTime
-      (fun a => ofBits (H (d a, extractCramerShoupTuple (ct_q a) (ad_q a))) % F.order (d a))
-      encIn encNat :=
-    ComputableInPolyTime.binary_mod' (by realize_ppt) (by fun_prop)
-  have hmody : ComputableInPolyTime
-      (fun a => ofBits (H (d a, extractCramerShoupTuple (ct a) (ad a))) % F.order (d a))
-      encIn encNat :=
-    ComputableInPolyTime.binary_mod' (by realize_ppt) (by fun_prop)
-  exact (by realize_ppt : ComputableInPolyTime
-    (fun a => extractCramerShoupTuple (ct_q a) (ad_q a) != extractCramerShoupTuple (ct a) (ad a))
-    encIn encBool).bool_and' (hmodx.beq hmody)
+  realize_ppt [isCramerShoupCollision]
 
 /-- Phase 1 decryption oracle handler for Cramer–Shoup (`hasAD = true` for `cca2ADPhase1Oracle`,
 `hasAD = false` for `cca2Phase1Oracle`). -/
@@ -332,9 +318,7 @@ private theorem computableInPolyTime_cramerShoupPhase1Reply
     (hreq : ComputableInPolyTime req encIn encBits) :
     ComputableInPolyTime
       (fun a => F.cramerShoupPhase1Reply hasAD H isElem (d a) (sk a) (req a)) encIn encBits := by
-  have hsplit := (computableInPolyTime_splitCramerShoupQuery hasAD).comp hreq
-  exact (computableInPolyTime_decodeCramerShoup_comp F hH hisElem hd hsk
-    hsplit.fst' hsplit.snd').encoding_comp
+  realize_ppt [cramerShoupPhase1Reply]
 
 @[local fun_prop]
 private theorem computableInPolyTime_cramerShoupPhase2Reply
@@ -351,9 +335,7 @@ private theorem computableInPolyTime_cramerShoupPhase2Reply
     ComputableInPolyTime
       (fun a => F.cramerShoupPhase2Reply hasAD H isElem (d a) (sk a) (ct a) (ad a) (req a))
       encIn encBits := by
-  have hsplit := (computableInPolyTime_splitCramerShoupQuery hasAD).comp hreq
-  exact ((hsplit.fst'.beq hct).bool_and' (hsplit.snd'.beq had)).ite (.const [])
-    (computableInPolyTime_cramerShoupPhase1Reply F hasAD hH hisElem hd hsk hreq)
+  realize_ppt [cramerShoupPhase2Reply]
 
 @[local fun_prop]
 private theorem computableInPolyTime_cramerShoupCollisionPhase2Reply
@@ -539,12 +521,7 @@ theorem isPPT_cramerShoupMsgToDDHDistinguisher
     (hA : adversary.IsPPT encMsg encAD) (bit : Bool) :
     (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit).IsPPT := by
   have := F.computableInPolyTime_encodeCramerShoupChallenge hH
-  unfold DDHDistinguisher.IsPPT
-  dsimp only [cramerShoupMsgToDDHDistinguisher]
-  refine (isPPTOn_sampleCramerShoupSK F (by fun_prop) (by fun_prop)).bind_with ?_
-  refine (isPPTOn_run_cramerShoupPhase1Oracle F hasAD hH hisElem hA
-    (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)).bind_with ?_
-  realize_ppt
+  realize_ppt [DDHDistinguisher.IsPPT, cramerShoupMsgToDDHDistinguisher]
 
 /-- `cramerShoupADToDDHDistinguisher` is uniform strict PPT whenever `H` and `isElem` are
 computable in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary with associated
@@ -649,15 +626,7 @@ theorem isPPTOn_cramerShoupMsgToCollisionFinder
         F.cramerShoupMsgToCollisionFinder hasAD encodeMsg encodeAD H isElem adversary bit
           p.1 p.2) := by
   have := F.computableInPolyTime_encodeCramerShoupChallenge hH
-  unfold cramerShoupMsgToCollisionFinder
-  refine (isPPTOn_sampleCramerShoupTripleExponents F (by fun_prop) (by fun_prop)).bind_with ?_
-  refine (isPPTOn_sampleCramerShoupSK F (by fun_prop) (by fun_prop)).bind_with ?_
-  refine (isPPTOn_run_cramerShoupPhase1Oracle F hasAD hH hisElem hA
-    (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)).bind_with ?_
-  refine IsPPTOn.cond (by realize_ppt) ?_ ((ComputableInPolyTime.const ([], [])).isPPTOn)
-  refine (isPPTOn_run_cramerShoupCollisionPhase2Oracle F hasAD hH hisElem hA
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
-    (by realize_ppt)).bind_with (by realize_ppt)
+  realize_ppt [cramerShoupMsgToCollisionFinder]
 
 /-- `cramerShoupADToCollisionFinder` is uniform strict PPT whenever `H` and `isElem` are computable
 in polynomial time and `adversary` is a strict oracle PPT 1CCA adversary with associated data. -/

@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum
 public import Cslib.Probability.PMF
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Signatures in the random-oracle model
@@ -220,12 +221,9 @@ theorem run_oracle_of_lookup_eq_some {q : Query} {cache : List (Query × Digest)
 theorem length_le_of_mem_support_oracle {q : Query} {cache : List (Query × Digest)}
     {result : Digest × List (Query × Digest)} (h : result ∈ (oracle Digest q cache).support) :
     result.2.length ≤ cache.length + 1 := by
-  cases hlookup : cache.lookup q <;>
-    simp only [oracle, memoize, hlookup, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind,
-      PMF.mem_support_pure_iff, PMF.mem_support_bind_iff] at h
-  · obtain ⟨_, _, rfl⟩ := h
-    exact le_rfl
-  · exact h.symm ▸ Nat.le_succ _
+  cases hlookup : cache.lookup q <;> supp_cases h [oracle, memoize, hlookup]
+  · exact le_rfl
+  · exact Nat.le_succ _
 
 /-- Answer a forger's calls: sign with the secret key, recording the message, or query the
 oracle. Signing and the forger share the oracle. -/

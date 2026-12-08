@@ -62,6 +62,9 @@ certificates (`realizesBounded_readPackedGen`, `realizesBounded_writePackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_writePackedGen`: uniform
   parameter-free `RealizesBounded .exact` / `Realizes .exact` certificates for `readPackedGenProg`
   and `writePackedGenProg`.
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_readPackedGen`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.memoryCost_writePackedGen`:
+  exact `memoryCost` equations for `readPackedGenProg` and `writePackedGenProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_writePackedGen`: framed
   correctness-and-cost triples for `readPackedGenProg` and `writePackedGenProg` at arbitrary
@@ -193,6 +196,18 @@ theorem writePackedCode_not_readsWidth :
 `((((base, offset), (k, w)), idx), val)`. -/
 @[expose] def writePackedGenProg : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog Unit
   | ((((base, offset), (k, w)), idx), val) => writePackedProg base offset k w idx val
+
+/-- Exact `2`-query cost of `readPackedGenProg`. -/
+theorem memoryCost_readPackedGen (d : ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
+    memoryCost (readPackedGenProg d) s = 2 := by
+  rcases d with ⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩
+  rfl
+
+/-- Exact `4`-query cost of `writePackedGenProg`. -/
+theorem memoryCost_writePackedGen (d : (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (writePackedGenProg d) s = 4 := by
+  rcases d with ⟨⟨⟨⟨base, offset⟩, ⟨k, w⟩⟩, idx⟩, val⟩
+  rfl
 
 /-- Framed correctness-and-cost triple for `readPackedGenProg` at arbitrary `base + offset`: reads
 `readPacked (base + offset) k w s.mem idx` in at most `2` memory operations with an empty

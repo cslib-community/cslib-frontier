@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.TupleSampler
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Markov
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Direct-product decoding
@@ -396,7 +397,7 @@ theorem sum_card_filter_dpDecode_ne_le (C' : (Fin k → U) → Fin k → V) (f :
   set w : ℕ := #Pᶜ
   set n : ℕ := Fintype.card U
   set N : ℕ := Fintype.card (Trial U k)
-  have hn : (0 : ℝ) < n := by exact_mod_cast Fintype.card_pos
+  have hn : (0 : ℝ) < n := Nat.cast_pos.2 Fintype.card_pos
   have hSpos : (0 : ℝ) < #S := lt_of_lt_of_le (by positivity) hS
   have hlog4 : 0 < Real.log (4 / δ) :=
     Real.log_pos (by rw [lt_div_iff₀ hδ]; linarith)
@@ -419,16 +420,14 @@ theorem sum_card_filter_dpDecode_ne_le (C' : (Fin k → U) → Fin k → V) (f :
     have hk' : #P + w = k := (card_add_card_compl P).trans (Fintype.card_fin k)
     have hN : (N : ℝ) = k * n ^ k := by
       simp [N, n]
-    have hk0 : (0 : ℝ) < k := by
-      rw [← hk']; push_cast; linarith [(Nat.cast_nonneg #P : (0 : ℝ) ≤ _)]
+    have hk0 : (0 : ℝ) < k := by cast_linarith
     have hratio : δ / 16 ≤ n ^ (#P + 1) * θ / N := by
       rw [hN, le_div_iff₀ (by positivity)]
       have hpow : (n : ℝ) ^ (#P + 1) * (n ^ w / n) = n ^ k := by
         rw [← congrArg (fun e => (n : ℝ) ^ e) hk', pow_succ]; field_simp; ring
-      have hkw : (k : ℝ) ≤ 2 * w := by exact_mod_cast hk
       calc δ / 16 * (k * n ^ k) ≤ δ / 2 * (w / 4) * n ^ k := by
-            have := mul_le_mul_of_nonneg_left hkw (by positivity : (0 : ℝ) ≤ δ / 16 * n ^ k)
-            linarith
+            cast_nlinarith [show k ≤ 2 * w from hk,
+              mul_nonneg hδ.le (pow_nonneg (Nat.cast_nonneg (α := ℝ) n) k)]
         _ = δ / 2 * n ^ w * (n ^ (#P + 1) * (w / (4 * n))) := by
             rw [← hpow]; field_simp
         _ ≤ #S * (n ^ (#P + 1) * (w / (4 * n))) :=

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Correctness and memory-cost specifications for basic subroutines (internal)
@@ -337,8 +338,8 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
   let optFn : Fin n → Option (Fin n) := fun v =>
     if v = r then some r
     else argMinFin n (fun col => a[v.val][col.val] && col != v) (fun col => c[v.val][col.val])
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
-  have h2 : Fits w 2 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h1 : Fits w 1 := hws.of_le (by wram_omega)
+  have h2 : Fits w 2 := hws.of_le (by wram_omega)
   have hn_pos : 0 < n := r.pos
   have hf_pos : 0 < s₀.frontier := by dsimp only [wsSize] at hf; nlinarith
   have hframe := frame_le_frames hk
@@ -369,11 +370,8 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
       obtain ⟨harg_safe, harg_vh, harg_mc, harg_s, harg_r⟩ := argMinArrayProg_spec
         (candPredBase ws n) (candCostBase ws n) (fun col => a[m][col.val] && col != vFin)
         (fun col => c[m][col.val]) s1 h2
-        (hws.of_le (by dsimp only [wsSize, candPredBase]; omega))
-        (hws.of_le (by dsimp only [wsSize, candCostBase]; omega))
-        (hws.of_le (by dsimp only [wsSize]; omega))
-        (by dsimp only [wsSize, candPredBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-        (by dsimp only [wsSize, candCostBase] at hf hfr ⊢; rw [hrow_fr]; omega)
+        (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega)) (hws.of_le (by wram_omega))
+        (by rw [hrow_fr]; wram_omega) (by rw [hrow_fr]; wram_omega)
         (fun col => (hvalues col).1)
         (fun col => (hvalues col).2)
       dsimp only [s1, rowArgs, vFin] at harg_s harg_r hrow_fr hrow_mod hrow_mc harg_mc
@@ -383,9 +381,9 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         dsimp only [sa]
         valid_prog [hrow_vh, harg_vh] with [harg_s]
         all_goals first
-          | exact hws.of_le (by simp only [wsSize]; omega)
-          | (simp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; rw [hrow_fr]; omega)
-          | (simp only [wsSize, frameParentBase, frameBase] at hf hfr ⊢; omega)
+          | exact hws.of_le (by wram_omega)
+          | (rw [hrow_fr]; wram_omega)
+          | omega | wram_omega
       · prog_cost [selectOuterStep, sa, harg_s]
       · unfold selectOuterStep
         dsimp only [sa]

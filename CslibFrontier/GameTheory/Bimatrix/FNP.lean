@@ -11,8 +11,6 @@ public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.Computability.Complexity.Classes.TFNP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
@@ -23,6 +21,7 @@ import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -269,48 +268,29 @@ private theorem clearMat_polytime {α : Type} {encIn : α ↪ List Bool}
     (hD : ComputableInPolyTime D encIn encIntBin)
     (hM : ComputableInPolyTime M encIn (encList (encList encRat))) :
     ComputableInPolyTime (fun x => clearMat (D x) (M x)) encIn encIntTable := by
-  unfold clearMat
-  refine mapWithInput (encA := encList encRat) hM ?_
-  refine mapWithInput (encA := encRat) (snd _ _) ?_
-  exact scaledEntry_polytime (hD.comp ((fst _ _).comp (fst _ _))) (snd _ _)
-
-@[local fun_prop]
-private theorem codeFst_polytime :
-    ComputableInPolyTime (fun c : BimatrixCode => c.matA) encBimatrix
-      (encList (encList encRat)) :=
-  encBimatrix_matA_polyTime .id'
-
-@[local fun_prop]
-private theorem codeSnd_polytime :
-    ComputableInPolyTime (fun c : BimatrixCode => c.matB) encBimatrix
-      (encList (encList encRat)) :=
-  encBimatrix_matB_polyTime .id'
+  polytime [clearMat, encIntTable]
 
 @[fun_prop]
 theorem codeRows_polytime :
     ComputableInPolyTime rows encBimatrix encUnary := by
-  unfold rows
-  exact (length_list _).comp codeFst_polytime
+  polytime [rows]
 
 @[fun_prop]
 theorem codeCols_polytime :
     ComputableInPolyTime cols encBimatrix encUnary := by
-  unfold cols
-  exact (length_list _).comp ((headD (encA := encList encRat) []).comp codeFst_polytime)
+  polytime [cols]
 
 @[fun_prop]
 theorem wellFormedB_polytime :
     ComputableInPolyTime wellFormedB encBimatrix encBool := by
-  have hallCols : ∀ {M : BimatrixCode → List (List ℚ)},
-      ComputableInPolyTime M encBimatrix (encList (encList encRat)) →
-      ComputableInPolyTime (fun c : BimatrixCode => (M c).all fun r => decide (r.length = c.cols))
-        encBimatrix encBool := fun hM =>
-    allWithInput (encA := encList encRat) hM
-      (decide_eq' ((length_list encRat).comp (snd _ _)) (codeCols_polytime.comp (fst _ _)))
-  have ha1 := hallCols codeFst_polytime
-  have ha2 := hallCols codeSnd_polytime
-  unfold wellFormedB
-  fun_prop
+  have hB := encBimatrix_matB_polyTime .id'
+  have hlenB := ((length_list _).comp hB).decide_eq' codeRows_polytime
+  have hrow := ((length_list encRat).comp (snd _ _)).decide_eq' (codeCols_polytime.comp (fst _ _))
+  have ha1 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
+    (encBimatrix_matA_polyTime .id') hrow
+  have ha2 := allWithInput (encA := encList encRat) (test := fun c r => decide (r.length = cols c))
+    hB hrow
+  polytime [wellFormedB]
 
 /-! ### Section 3: Exact FNP verifier -/
 
@@ -410,11 +390,8 @@ private theorem scaleVecNum_polytime {α : Type} {encIn : α ↪ List Bool}
     (hD : ComputableInPolyTime D encIn encIntBin)
     (hv : ComputableInPolyTime v encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => scaleVecNum (D x) (v x)) encIn (encList encIntBin) := by
-  unfold scaleVecNum
-  refine mapWithInput (encA := encRatData) hv ?_
-  exact intBin_mul' ((fst encIntBin encNat).comp (snd _ _))
-    (intBin_tdiv' (hD.comp (fst _ _))
-      (intBin_natCast.comp ((snd encIntBin encNat).comp (snd _ _))))
+  have := intBin_natCast
+  polytime [scaleVecNum]
 
 @[local fun_prop]
 private theorem transposeRows_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -423,11 +400,7 @@ private theorem transposeRows_polytime {α : Type} {encIn : α ↪ List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hM : ComputableInPolyTime M encIn encIntTable) :
     ComputableInPolyTime (fun x => transposeRows (m x) (n x) (M x)) encIn encIntTable := by
-  unfold transposeRows
-  refine mapWithInput (encA := encUnary) (range.comp hn) ?_
-  refine mapWithInput (encA := encUnary) (range.comp (hm.comp (fst _ _))) ?_
-  exact computableInPolyTime_rowEntry (hM.comp ((fst _ _).comp (fst _ _)))
-    (snd _ _) ((snd _ _).comp (fst _ _))
+  polytime [transposeRows, encIntTable]
 
 @[local fun_prop]
 private theorem rowPayoffs_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -436,21 +409,18 @@ private theorem rowPayoffs_polytime {α : Type} {encIn : α ↪ List Bool}
     (hk : ComputableInPolyTime k encIn encUnary)
     (hv : ComputableInPolyTime v encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => rowPayoffs (M x) (k x) (v x)) encIn (encList encIntBin) := by
-  unfold rowPayoffs
-  refine mapWithInput (encA := encList encIntBin) hM ?_
-  exact listDotProduct.comp ((hk.comp (fst _ _)).prod ((snd _ _).prod (hv.comp (fst _ _))))
+  have := listDotProduct
+  polytime [rowPayoffs]
 
 @[local fun_prop]
 private theorem clearMatA_polytime :
     ComputableInPolyTime clearMatA encBimatrix encIntTable := by
-  unfold clearMatA
-  exact clearMat_polytime clearScale_polytime codeFst_polytime
+  polytime [clearMatA]
 
 @[local fun_prop]
 private theorem clearMatB_polytime :
     ComputableInPolyTime clearMatB encBimatrix encIntTable := by
-  unfold clearMatB
-  exact clearMat_polytime clearScale_polytime codeSnd_polytime
+  polytime [clearMatB]
 
 @[local fun_prop]
 private theorem pay1Vec_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -458,9 +428,7 @@ private theorem pay1Vec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hyl : ComputableInPolyTime yl encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => pay1Vec (c x) (yl x)) encIn (encList encIntBin) := by
-  unfold pay1Vec
-  exact rowPayoffs_polytime (clearMatA_polytime.comp hc) (codeCols_polytime.comp hc)
-    (scaleVecNum_polytime (vecProdDen_polytime hyl) hyl)
+  polytime [pay1Vec]
 
 @[local fun_prop]
 private theorem pay2Vec_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -468,12 +436,7 @@ private theorem pay2Vec_polytime {α : Type} {encIn : α ↪ List Bool}
     (hc : ComputableInPolyTime c encIn encBimatrix)
     (hxl : ComputableInPolyTime xl encIn (encList encRatData)) :
     ComputableInPolyTime (fun x => pay2Vec (c x) (xl x)) encIn (encList encIntBin) := by
-  unfold pay2Vec
-  exact rowPayoffs_polytime
-    (transposeRows_polytime (codeRows_polytime.comp hc) (codeCols_polytime.comp hc)
-      (clearMatB_polytime.comp hc))
-    (codeRows_polytime.comp hc)
-    (scaleVecNum_polytime (vecProdDen_polytime hxl) hxl)
+  polytime [pay2Vec]
 
 @[local fun_prop]
 private theorem brCheck_polytime {α : Type} {encIn : α ↪ List Bool}
@@ -482,9 +445,7 @@ private theorem brCheck_polytime {α : Type} {encIn : α ↪ List Bool}
     (hmix : ComputableInPolyTime mix encIn encIntBin)
     (hpays : ComputableInPolyTime pays encIn (encList encIntBin)) :
     ComputableInPolyTime (fun x => brCheck (D x) (mix x) (pays x)) encIn encBool := by
-  unfold brCheck
-  refine allWithInput (encA := encIntBin) hpays ?_
-  exact intBin_le' (intBin_mul' (hD.comp (fst _ _)) (snd _ _)) (hmix.comp (fst _ _))
+  polytime [brCheck]
 
 private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     {c : α → BimatrixCode} {w : α → List Bool} {dec : α → List (ℤ × ℕ) × List (ℤ × ℕ)}
@@ -499,43 +460,38 @@ private theorem verifiesDecoded_polytime {α : Type} {encIn : α ↪ List Bool}
     (fst _ _).comp hdec
   have hyl : ComputableInPolyTime (fun x => (dec x).2) encIn (encList encRatData) :=
     (snd _ _).comp hdec
-  have hDx := vecProdDen_polytime hxl
-  have hDy := vecProdDen_polytime hyl
-  have hxs := scaleVecNum_polytime hDx hxl
-  have hys := scaleVecNum_polytime hDy hyl
-  have hp1 := pay1Vec_polytime hc hyl
-  have hp2 := pay2Vec_polytime hc hxl
   have hm1 : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).rows
         (scaleVecNum (vecProdDen (dec x).1) (dec x).1) (pay1Vec (c x) (dec x).2))
-      encIn encIntBin := listDotProduct.comp ((codeRows_polytime.comp hc).prod (hxs.prod hp1))
+      encIn encIntBin :=
+    listDotProduct.comp (by polytime : ComputableInPolyTime
+      (fun x => ((c x).rows, scaleVecNum (vecProdDen (dec x).1) (dec x).1,
+        pay1Vec (c x) (dec x).2))
+      encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
   have hm2 : ComputableInPolyTime
       (fun x => ListMatrix.dotProduct (c x).cols
         (scaleVecNum (vecProdDen (dec x).2) (dec x).2) (pay2Vec (c x) (dec x).1))
-      encIn encIntBin := listDotProduct.comp ((codeCols_polytime.comp hc).prod (hys.prod hp2))
-  have hallCanon : ∀ {v : α → List (ℤ × ℕ)},
-      ComputableInPolyTime v encIn (encList encRatData) →
-      ComputableInPolyTime (fun x => (v x).all isCanonicalNonnegPair) encIn encBool := fun hv =>
-    allWithInput (encA := encRatData) hv (isCanonicalNonnegPair_polytime.comp (snd _ _))
-  unfold verifiesDecoded
-  refine bool_and' ?_ (brCheck_polytime hDy hm2 hp2)
-  refine bool_and' ?_ (brCheck_polytime hDx hm1 hp1)
-  refine bool_and' ?_ (decide_eq' (intBin_sum.comp hys) hDy)
-  refine bool_and' ?_ (decide_eq' (intBin_sum.comp hxs) hDx)
-  refine bool_and' ?_ (hallCanon hyl)
-  refine bool_and' ?_ (hallCanon hxl)
-  refine bool_and' ?_ (decide_eq' ((length_list encRatData).comp hyl) (codeCols_polytime.comp hc))
-  exact bool_and' (decide_eq' hreenc hw)
-    (decide_eq' ((length_list encRatData).comp hxl) (codeRows_polytime.comp hc))
+      encIn encIntBin :=
+    listDotProduct.comp (by polytime : ComputableInPolyTime
+      (fun x => ((c x).cols, scaleVecNum (vecProdDen (dec x).2) (dec x).2,
+        pay2Vec (c x) (dec x).1))
+      encIn (encProd encUnary (encProd (encList encIntBin) (encList encIntBin))))
+  have h1 := hreenc.decide_eq' hw
+  have h2 := ((length_list encRatData).comp hxl).decide_eq' (codeRows_polytime.comp hc)
+  have h3 := ((length_list encRatData).comp hyl).decide_eq' (codeCols_polytime.comp hc)
+  have h4 := (intBin_sum.comp (by polytime : ComputableInPolyTime
+    (fun x => scaleVecNum (vecProdDen (dec x).1) (dec x).1) encIn (encList encIntBin))).decide_eq'
+    (vecProdDen_polytime hxl)
+  have h5 := (intBin_sum.comp (by polytime : ComputableInPolyTime
+    (fun x => scaleVecNum (vecProdDen (dec x).2) (dec x).2) encIn (encList encIntBin))).decide_eq'
+    (vecProdDen_polytime hyl)
+  polytime [verifiesDecoded]
 
 private theorem verifiesBimatrixNash_polytime :
     ComputableInPolyTime verifiesBimatrixNash (encProd encBimatrix encBits) encBool := by
-  have hdec := verifiesDecoded_polytime (fst encBimatrix encBits) (snd encBimatrix encBits)
+  have := verifiesDecoded_polytime (fst encBimatrix encBits) (snd encBimatrix encBits)
     (witnessDecoder_polytime.comp (snd encBimatrix encBits))
-  have hi := ite' (bool_not.comp (wellFormedB_polytime.comp (fst encBimatrix encBits)))
-    (bitsIsEmpty.comp (snd encBimatrix encBits)) hdec
-  exact hi.of_enc_eq (encD := encBool) fun p => by
-    simp only [verifiesBimatrixNash, Function.comp_apply]
+  polytime [verifiesBimatrixNash]
 
 private lemma encWitness_eq_pairs (x y : List ℚ) :
     encWitness ⟨x, y⟩ =

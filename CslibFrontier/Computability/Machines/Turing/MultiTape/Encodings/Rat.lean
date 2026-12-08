@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import Mathlib.Data.Rat.Init
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Rat.Lemmas
 
 /-!
@@ -61,9 +62,7 @@ theorem encRat_apply (q : ℚ) : encRat q = encRatData (q.num, q.den) := rfl
 /-- Exact encoded bit length of `encRat q`. -/
 theorem length_encRat (q : ℚ) :
     (encRat q).length = 2 * q.num.natAbs.size + q.den.size + 3 := by
-  simp only [encRat_apply, encRatData, length_encProd, length_encIntBin, encNat_apply,
-    Nat.size_eq_bits_len]
-  omega
+  enc_len [encRat_apply, encRatData, length_encIntBin, encNat_apply, Nat.size_eq_bits_len]
 
 /-- Every encoded rational uses at least `4` bits. -/
 theorem four_le_length_encRat (q : ℚ) : 4 ≤ (encRat q).length := by

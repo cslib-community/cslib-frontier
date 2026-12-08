@@ -64,14 +64,14 @@ abbrev State (k : ℕ) (Q : Type) :=
 @[expose] noncomputable def start (e : Q ≃ Fin s) (st : QueryGate.State Context) :
     SupplierChunk.State k Q :=
   let context := st.params.context
-  SupplierChunk.prepare e ((context.chunkWidth, context.chunk),
+  SupplierChunk.prepare e ⟨(context.chunkWidth, context.chunk),
     { inputLength := context.inputLength
       blockWidth := context.blockWidth
       schedule := context.schedule
       interval := context.interval
       limit := st.params.limit
       counter := st.counter
-      stride := context.stride })
+      stride := context.stride }⟩
 
 /-- Default metadata affects only `init`; actual interpolation states are prepared separately. -/
 @[expose] def template : QueryGate.Params Context :=
@@ -100,7 +100,7 @@ theorem initial_inSpace : ComputableInSpace (initial (k := k) (Q := Q))
   unfold encState QueryGate.encMachineState
   space [initial, QueryGate.initial]
 
-open scoped QueryGate Supplier in
+open scoped QueryGate Supplier SupplierChunk in
 /-- Preparing each table request uses native space linear in the actual caller storage. -/
 theorem start_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (start (k := k) e) (QueryGate.encState encContext)

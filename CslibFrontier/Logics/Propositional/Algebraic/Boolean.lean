@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.In
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Combinatorics.Nullstellensatz
 
@@ -128,9 +129,8 @@ theorem setOf_mem_boolAxioms [Fintype σ] :
 
 /-- A Boolean axiom has total degree at most two. -/
 theorem totalDegree_boolAxiom_le (i : σ) : (boolAxiom i : MvPolynomial σ R).totalDegree ≤ 2 := by
-  refine (totalDegree_sub _ _).trans (max_le ?_ ((totalDegree_monomial_le _ _).trans (by simp)))
-  rw [X_pow_eq_monomial]
-  exact (totalDegree_monomial_le _ _).trans (by simp)
+  rw [boolAxiom]
+  total_degree
 
 /-- Over a nontrivial ring, a Boolean axiom is nonzero: its coefficient at `X i ^ 2` is `1`. -/
 theorem boolAxiom_ne_zero [Nontrivial R] (i : σ) : (boolAxiom i : MvPolynomial σ R) ≠ 0 := by
@@ -232,13 +232,11 @@ theorem NS.refutableInDegree_of_forall_not_isBoolSolution {F : List (MvPolynomia
       simp only [g, map_sub, map_one, map_sum, map_mul, eval_C, eval_indicatorPoly, mul_ite,
         mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
       rw [mul_inv_cancel₀ (hf y), sub_self]
-  have hgdeg : ∀ x, (g x).totalDegree ≤ Fintype.card σ := fun x =>
-    (totalDegree_mul _ _).trans (by
-      rw [totalDegree_C, zero_add]; exact totalDegree_indicatorPoly_le x)
-  have hGdeg : (1 - ∑ x, f x * g x).totalDegree ≤ Fintype.card σ + D :=
-    (totalDegree_sub _ _).trans (max_le (by rw [totalDegree_one]; omega)
-      ((totalDegree_finsetSum _ _).trans (Finset.sup_le fun x _ =>
-        (totalDegree_mul _ _).trans (by have := hF _ (hfF x); have := hgdeg x; omega))))
+  have := totalDegree_indicatorPoly_le (ι := σ) (R := K)
+  have hgdeg (x : σ → Bool) : (g x).totalDegree ≤ Fintype.card σ := by total_degree
+  have hGdeg : (1 - ∑ x, f x * g x).totalDegree ≤ Fintype.card σ + D := by
+    have (x : σ → Bool) : (f x).totalDegree ≤ D := hF _ (hfF x)
+    total_degree
   have hsum : ∑ t : (σ → Bool) ⊕ σ, Sum.elim f boolAxiom t * Sum.elim g b t = 1 := by
     rw [Fintype.sum_sum_type]
     simp only [Sum.elim_inl, Sum.elim_inr] at hbeq ⊢

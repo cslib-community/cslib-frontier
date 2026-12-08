@@ -137,6 +137,61 @@ class RangedArtifactTests(unittest.TestCase):
                     if len(parts) > 1:
                         self.assertGreaterEqual(min(length for _, length in parts[:-1]), 64 * 1024)
 
+    def test_parts_handles_zero_and_rejects_invalid_bounds(self):
+        for workers in (1, 4, 16):
+            self.assertEqual(ranged.parts(0, workers), [])
+        with self.assertRaises(ValueError):
+            ranged.parts(-1, 4)
+        with self.assertRaises(ValueError):
+            ranged.parts(100, 0)
+
+    def test_short_pread_loops_to_verify_full_crc_and_rejects_unexpected_eof(self):
+        small_files = {"build.tar.gz": b"0123456789abcdef" * 32, "metadata.json": METADATA}
+        limits = {"build.tar.gz": 4096, "metadata.json": 1024}
+        server = self.serve(bundle(small_files))
+        real_pread = os.pread
+        calls = 0
+
+        def short_pread(fd, count, offset):
+            nonlocal calls
+            calls += 1
+            return real_pread(fd, min(count, 3), offset)
+
+        with patch.object(ranged.os, "pread", side_effect=short_pread):
+            self.assertEqual(self.fetch(server, limits=limits),
+                             len(small_files["build.tar.gz"]) + len(METADATA))
+        self.assertGreater(calls, 10)
+
+        # Unexpected EOF before all bytes are read must raise Unavailable, not compare a prefix CRC.
+        for path in list(self.destination.iterdir()):
+            path.unlink()
+        with patch.object(ranged.os, "pread", side_effect=[b"0123", b""]):
+            self.assert_unavailable("verifying build.tar.gz failed: unexpected EOF at byte 4",
+                                    server, limits=limits)
+
+    def test_pwrite_zero_bytes_aborts_without_infinite_loop_or_network_retry(self):
+        server = self.serve()
+        with patch.object(ranged.os, "pwrite", return_value=0) as pwrite:
+            self.assert_unavailable("writing build.tar.gz failed: short write", server, workers=2)
+        self.assertLessEqual(len(self.parts_requested(server)), 2)
+        self.assertLessEqual(pwrite.call_count, 2)
+
+    def test_partial_pwrite_completes_full_payload(self):
+        server = self.serve()
+        real_pwrite = os.pwrite
+        calls = 0
+
+        def partial_pwrite(fd, data, offset):
+            nonlocal calls
+            calls += 1
+            return real_pwrite(fd, data[:min(len(data), 4096)], offset)
+
+        with patch.object(ranged.os, "pwrite", side_effect=partial_pwrite):
+            self.fetch(server, workers=2)
+        self.assertGreater(calls, 10)
+        self.assertEqual((self.destination / "build.tar.gz").read_bytes(), ARCHIVE)
+        self.assertEqual((self.destination / "metadata.json").read_bytes(), METADATA)
+
     def test_fetch_writes_each_stored_file_from_concurrent_ranges(self):
         server = self.serve()
         self.assertEqual(self.fetch(server), len(ARCHIVE) + len(METADATA))

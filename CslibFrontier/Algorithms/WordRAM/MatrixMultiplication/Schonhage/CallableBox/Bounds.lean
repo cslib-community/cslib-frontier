@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBox.Exec
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Complete callable instruction bounds for box products
@@ -25,6 +26,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.CallableBoxPro
 open Cslib.WordRAM CallableProduct
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] timeBound coreTime QueriedProduct.inputEnd BoxProduct.workShape
+
 /-- All real adaptation work is linear in original input size, plus source execution. -/
 theorem timeBound_le (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) :
     timeBound m t qs + 3 ≤ 3 * (BoxProduct.timeBound (21 * m) m t qs + 1) +
@@ -33,8 +36,7 @@ theorem timeBound_le (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) :
     Nat.clog_le_of_le_pow (Nat.lt_two_pow_self.le)
   have hD : 0 < D m := Nat.pow_pos (by decide)
   have hND : N ≤ N * D m := Nat.le_mul_of_pos_right N hD
-  unfold timeBound coreTime QueriedProduct.inputEnd
-  omega
+  wram_omega
 
 /-- The complete standalone charge is controlled by the same finite native work shape. -/
 theorem timeBound_le_shape (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) :
@@ -43,11 +45,7 @@ theorem timeBound_le_shape (m t : ℕ) {N : ℕ} (qs : List (Fin N × Fin N)) :
   let G := (21 * m + 1) ^ 2
   let S := BoxProduct.workShape (21 * m) m t N qs.length
   have hG : 1 ≤ G := by dsimp only [G]; nlinarith only [Nat.zero_le m]
-  have hS : N * D m + qs.length + 1 ≤ S := by
-    dsimp only [S, BoxProduct.workShape]
-    calc N * D m + qs.length + 1 = 1 + N * D m + qs.length := by omega
-      _ ≤ _ := (Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans
-        ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
+  have hS : N * D m + qs.length + 1 ≤ S := by wram_omega
   have hlin := (Nat.mul_le_mul_left 2048 hS).trans
     (Nat.mul_le_mul_right S (show 2048 ≤ 2048 * G by omega))
   have hbase := BoxProduct.timeBound_le (L := 21 * m) (m := m) (by omega) t qs

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Runtime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -239,8 +240,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
 theorem length_encState (s : State) :
     (encState s).length = 2 * (Runtime.encState s.runtime).length +
       2 * (encNat s.pos).length + 3 := by
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encState_apply, encStateFields]
 
 /-- All live states fit a uniform budget; oversized cuts cost binary bits, not unary storage. -/
 theorem length_run_le (δ : Bool × Bool → Bool) (p : Runtime.Input) {t : ℕ}
@@ -256,8 +256,7 @@ theorem length_run_le (δ : Bool × Bool → Bool) (p : Runtime.Input) {t : ℕ}
     have hs' : (encNat p.data.suffix.length).length ≤ (encData p.data).length + 1 := by
       have h1 := encData_suffix_length_le p.data
       have h2 := length_encNat_le_self p.data.suffix.length
-      simp only [encBits_apply] at h1
-      omega
+      enc_len at h1
     have h₁ := (hlt_pow p.data.cut).trans_le
       (Nat.pow_le_pow_right (by omega : 1 ≤ 2) (encData_cut_length_le p.data))
     have h₂ := (hlt_pow p.data.suffix.length).trans_le

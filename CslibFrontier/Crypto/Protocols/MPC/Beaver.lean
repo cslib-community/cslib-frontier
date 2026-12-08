@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -568,15 +569,9 @@ theorem le_advantage_tamperedOpeningBitGame {p : ℕ} [NeZero p] (hp : 2 ≤ p)
     · by_cases hg1 : g = 1
       · simp [PMF.uniformOfFintype_apply, hg1]
       · simp [PMF.uniformOfFintype_apply, hg0, hg1]
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hreal]
-  have hsucc_real : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by
-    simp [Game.succProbability]
-  have hsucc_ideal :
-      (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ) ≤ 1 / 2 := by
-    rw [Game.coe_succProbability]
-    have htr := ENNReal.toReal_mono (by simp) hideal_le
-    simpa [ENNReal.toReal_inv, ENNReal.toReal_ofNat, one_div] using htr
-  rw [hsucc_real, show ((1 / 2 : ℝ≥0) : ℝ) = 1 / 2 by norm_num]
-  linarith [le_abs_self (1 - (Game.succProbability (tamperedOpeningIdealBitGame p blindGuess) : ℝ))]
+  ennreal_to_real at hideal_le
+  rw [← NNReal.coe_le_coe, hreal, Game.coe_advantage_pure_true_left]
+  push_cast
+  linarith
 
 end Cslib.Crypto.Protocols.MPC.Beaver

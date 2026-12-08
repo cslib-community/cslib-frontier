@@ -59,6 +59,91 @@ private theorem eq_evalCode_of_eval_tseitinSatCNF {n : ℕ} {gates : List (Op ×
   have h := (eval_tseitinSatCNF_eq_true_iff [] n gates o σ).mp hσ
   exact (eval_tseitinCNF_eq_true_iff_evalCode hcode σ).mp h.2.2
 
+private theorem tseitinSat_list_ofFn_eq {n m : ℕ} (σ : Finset.range (n + m) → Bool) :
+    (List.ofFn fun i : Fin n =>
+        σ ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩) =
+      List.ofFn fun i : Fin n =>
+        if hw : (i : ℕ) ∈ Finset.range (n + m) then σ ⟨i, hw⟩ else false := by
+  refine List.ext_getElem (by simp) fun i h₁ _ => ?_
+  have hi : i < n := by simpa using h₁
+  have hmi : i ∈ Finset.range (n + m) :=
+    Finset.mem_range.mpr (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _))
+  simp only [List.getElem_ofFn, hmi, ↓reduceDIte]
+
+private theorem tseitinSatAssignmentEquiv_toFun_prop {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (x : {x : Fin n → Bool // evalOutput (List.ofFn x) gates o = true}) :
+    (tseitinSatCNF [] n gates o).eval
+      (fun w => if _ : w ∈ Finset.range (n + gates.length) then
+        (evalCode interpretation false (List.ofFn x.val) gates).getD w false else false) =
+      true := by
+  let vals := evalCode interpretation false (List.ofFn x.val) gates
+  let ext : ℕ → Bool := fun w =>
+    if hw : w ∈ Finset.range (n + gates.length) then vals.getD w false else false
+  have hin (i : ℕ) (hi : i < n) : vals.getD i false = x.val ⟨i, hi⟩ := by
+    obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x.val) gates
+    dsimp [vals]
+    rw [← hr, List.getD_append _ _ _ _ (by simp [hi]),
+      List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_ofFn]
+  have hext (w : ℕ) (hw : w < n + gates.length) : ext w = vals.getD w false := by
+    dsimp only [ext]
+    simp only [Finset.mem_range.mpr hw, ↓reduceDIte]
+  have heqFn : (List.ofFn fun i : Fin n => ext i) = List.ofFn x.val := by
+    refine List.ext_getElem (by simp) fun i h₁ _ => ?_
+    have hi : i < n := by simpa using h₁
+    rw [List.getElem_ofFn, List.getElem_ofFn,
+      hext i (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _)), hin i hi]
+  have hcnf : (tseitinCNF n gates).eval ext = true := by
+    rw [eval_tseitinCNF_eq_true_iff_evalCode hcode ext, heqFn]
+    exact hext
+  rw [eval_tseitinSatCNF_eq_true_iff]
+  refine ⟨?_, fun i hi => by simp at hi, hcnf⟩
+  change ext o = true
+  rw [hext o ho]
+  exact x.property
+
+private theorem tseitinSatAssignmentEquiv_invFun_prop {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates) (ho : o < n + gates.length)
+    (σ : {σ : Finset.range (n + gates.length) → Bool //
+      (tseitinSatCNF [] n gates o).eval
+        (fun w => if hw : w ∈ Finset.range (n + gates.length) then σ ⟨w, hw⟩ else false) =
+          true}) :
+    evalOutput (List.ofFn fun i : Fin n =>
+      σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩)
+      gates o = true := by
+  let ext : ℕ → Bool := fun w =>
+    if hw : w ∈ Finset.range (n + gates.length) then σ.val ⟨w, hw⟩ else false
+  have hval := eq_evalCode_of_eval_tseitinSatCNF hcode σ.property o ho
+  have ho' := ((eval_tseitinSatCNF_eq_true_iff [] n gates o ext).mp σ.property).1
+  rw [tseitinSat_list_ofFn_eq σ.val, evalOutput, ← hval]
+  exact ho'
+
+private theorem tseitinSatAssignmentEquiv_left_inv {n : ℕ} {gates : List (Op × List ℕ)}
+    (x : Fin n → Bool) :
+    (fun i : Fin n => (evalCode interpretation false (List.ofFn x) gates).getD i.val false) =
+      x := by
+  ext i
+  obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x) gates
+  rw [← hr, List.getD_append _ _ _ _ (by simp [i.isLt]),
+    List.getD_eq_getElem _ _ (by simp [i.isLt])]
+  simp
+
+private theorem tseitinSatAssignmentEquiv_right_inv {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}
+    (hcode : Program.IsCodeFrom signature n 0 gates)
+    (σ : {σ : Finset.range (n + gates.length) → Bool //
+      (tseitinSatCNF [] n gates o).eval
+        (fun w => if hw : w ∈ Finset.range (n + gates.length) then σ ⟨w, hw⟩ else false) =
+          true}) :
+    (fun w : Finset.range (n + gates.length) =>
+      (evalCode interpretation false (List.ofFn fun i : Fin n =>
+        σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩)
+        gates).getD w.val false) = σ.val := by
+  obtain ⟨σ, hσ⟩ := σ
+  ext w
+  have hval := eq_evalCode_of_eval_tseitinSatCNF hcode hσ w.val (Finset.mem_range.mp w.property)
+  rw [tseitinSat_list_ofFn_eq σ, ← hval]
+  simp only [w.property, ↓reduceDIte]
+
 /-- Explicit assignment bijection between bit strings accepted by a single-output well-formed
 gate list and satisfying assignments of `tseitinSatCNF [] n gates o` on
 `Finset.range (n + gates.length)`. -/
@@ -70,78 +155,14 @@ def tseitinSatAssignmentEquiv {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ
           (fun w => if hw : w ∈ Finset.range (n + gates.length) then σ ⟨w, hw⟩ else false) =
             true} where
   toFun x :=
-    ⟨fun w => (evalCode interpretation false (List.ofFn x.val) gates).getD w.val false, by
-      let vals := evalCode interpretation false (List.ofFn x.val) gates
-      let ext : ℕ → Bool := fun w =>
-        if hw : w ∈ Finset.range (n + gates.length) then vals.getD w false else false
-      have hin (i : ℕ) (hi : i < n) : vals.getD i false = x.val ⟨i, hi⟩ := by
-        obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x.val) gates
-        dsimp [vals]
-        rw [← hr, List.getD_append _ _ _ _ (by simp [hi]),
-          List.getD_eq_getElem _ _ (by simpa using hi), List.getElem_ofFn]
-      have hext (w : ℕ) (hw : w < n + gates.length) : ext w = vals.getD w false := by
-        dsimp only [ext]
-        simp only [Finset.mem_range.mpr hw, ↓reduceDIte]
-      have heqFn : (List.ofFn fun i : Fin n => ext i) = List.ofFn x.val := by
-        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-        have hi : i < n := by simpa using h₁
-        rw [List.getElem_ofFn, List.getElem_ofFn,
-          hext i (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _)), hin i hi]
-      have hcnf : (tseitinCNF n gates).eval ext = true := by
-        rw [eval_tseitinCNF_eq_true_iff_evalCode hcode ext, heqFn]
-        exact hext
-      rw [eval_tseitinSatCNF_eq_true_iff]
-      refine ⟨?_, fun i hi => by simp at hi, hcnf⟩
-      change ext o = true
-      rw [hext o ho]
-      exact x.property⟩
+    ⟨fun w => (evalCode interpretation false (List.ofFn x.val) gates).getD w.val false,
+      tseitinSatAssignmentEquiv_toFun_prop hcode ho x⟩
   invFun σ :=
     ⟨fun i => σ.val
-        ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩, by
-      let ext : ℕ → Bool := fun w =>
-        if hw : w ∈ Finset.range (n + gates.length) then σ.val ⟨w, hw⟩ else false
-      have hval := eq_evalCode_of_eval_tseitinSatCNF hcode σ.property o ho
-      have ho' := ((eval_tseitinSatCNF_eq_true_iff [] n gates o ext).mp σ.property).1
-      have hof : (List.ofFn fun i : Fin n =>
-          σ.val ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩) =
-          List.ofFn fun i : Fin n => ext i := by
-        refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-        have hi : i < n := by simpa using h₁
-        have hmi : i ∈ Finset.range (n + gates.length) :=
-          Finset.mem_range.mpr (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _))
-        dsimp only [ext]
-        simp only [List.getElem_ofFn, hmi, ↓reduceDIte]
-      rw [hof, evalOutput, ← hval]
-      change ext o = true
-      exact ho'⟩
-  left_inv x := by
-    obtain ⟨x, hx⟩ := x
-    ext i
-    obtain ⟨r, hr⟩ := prefix_evalCode interpretation false (List.ofFn x) gates
-    change (evalCode interpretation false (List.ofFn x) gates).getD i.val false = x i
-    rw [← hr, List.getD_append _ _ _ _ (by simp [i.isLt]),
-      List.getD_eq_getElem _ _ (by simp [i.isLt])]
-    simp
-  right_inv σ := by
-    obtain ⟨σ, hσ⟩ := σ
-    ext w
-    change (evalCode interpretation false (List.ofFn fun i : Fin n =>
-      σ ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩)
-      gates).getD w.val false = σ w
-    let ext : ℕ → Bool := fun u =>
-      if hu : u ∈ Finset.range (n + gates.length) then σ ⟨u, hu⟩ else false
-    have hval := eq_evalCode_of_eval_tseitinSatCNF hcode hσ w.val (Finset.mem_range.mp w.property)
-    have hof : (List.ofFn fun i : Fin n =>
-        σ ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩) =
-        List.ofFn fun i : Fin n => ext i := by
-      refine List.ext_getElem (by simp) fun i h₁ _ => ?_
-      have hi : i < n := by simpa using h₁
-      have hmi : i ∈ Finset.range (n + gates.length) :=
-        Finset.mem_range.mpr (Nat.lt_of_lt_of_le hi (Nat.le_add_right _ _))
-      dsimp only [ext]
-      simp only [List.getElem_ofFn, hmi, ↓reduceDIte]
-    rw [hof, ← hval]
-    simp only [w.property, ↓reduceDIte]
+        ⟨i.val, Finset.mem_range.mpr (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right _ _))⟩,
+      tseitinSatAssignmentEquiv_invFun_prop hcode ho σ⟩
+  left_inv x := Subtype.ext (tseitinSatAssignmentEquiv_left_inv x.val)
+  right_inv σ := Subtype.ext (tseitinSatAssignmentEquiv_right_inv hcode σ)
 
 /-- **`tseitinSatCNF` preserves the exact number of accepting input bitstrings.** -/
 theorem card_evalOutput_eq_modelCountOn_tseitinSatCNF {n : ℕ} {gates : List (Op × List ℕ)} {o : ℕ}

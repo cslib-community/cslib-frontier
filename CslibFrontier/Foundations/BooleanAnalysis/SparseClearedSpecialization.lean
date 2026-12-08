@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseBranching
 public import CslibFrontier.Foundations.Data.Polynomial.BivariateCoeffNorm1
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Finset.Sum
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Rational-to-cleared-denominator specialization and exact division recovery
@@ -152,8 +152,7 @@ theorem natDegree_parityBaseDigitCleared_le [CommRing R] (ℓ j : ℕ) (Δ A_i :
     {d : ℕ} (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (parityBaseDigitCleared ℓ j Δ A_i).natDegree ≤ d := by
   dsimp only [parityBaseDigitCleared]
-  compute_degree
-  omega
+  nat_degree
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, `hPolyCleared Δ A_i` has
 `natDegree ≤ 2 * d`. -/
@@ -161,8 +160,7 @@ theorem natDegree_hPolyCleared_le [CommRing R] (Δ A_i : Polynomial R) {d : ℕ}
     (hΔ : Δ.natDegree = 0) (hA : A_i.natDegree ≤ d) :
     (hPolyCleared Δ A_i).natDegree ≤ 2 * d := by
   dsimp only [hPolyCleared]
-  compute_degree
-  omega
+  nat_degree
 
 /-- When `Δ` has `natDegree = 0` and `A_i` has `natDegree ≤ d`, the `s`-th coefficient of
 `parityFactorCleared ℓ Δ A_i` has `natDegree ≤ d * (1 + 2 * s)`. -/
@@ -173,7 +171,7 @@ theorem natDegree_coeff_parityFactorCleared_le [CommRing R] (ℓ : ℕ) (Δ A_i 
   split_ifs with hs
   · have he := natDegree_parityBaseDigitCleared_le ℓ s Δ A_i hΔ hA
     have hh := natDegree_hPolyCleared_le Δ A_i hΔ hA
-    compute_degree
+    nat_degree
     nlinarith
   · simp
 
@@ -192,12 +190,10 @@ theorem natDegree_coeff_prod_parityFactorCleared_le [CommRing R] (I : Finset κ)
   | insert a I ha ih =>
     intro s
     rw [prod_insert ha, card_insert_of_notMem ha, Polynomial.coeff_mul]
-    refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun p hp => ?_
-    rw [Finset.mem_antidiagonal] at hp
-    have h1 :=
-      natDegree_coeff_parityFactorCleared_le ℓ Δ (A_i a) hΔ (hA a (mem_insert_self a I)) p.1
-    have h2 := ih (fun i hi => hA i (mem_insert_of_mem hi)) p.2
-    compute_degree
+    have _ := natDegree_coeff_parityFactorCleared_le ℓ Δ (A_i a) hΔ (hA a (mem_insert_self a I))
+    have _ := ih (fun i hi => hA i (mem_insert_of_mem hi))
+    nat_degree
+    have := Finset.mem_antidiagonal.mp ‹_›
     nlinarith
 
 /-- For `s < ℓ`, the `s`-th coefficient of `∏ i ∈ I, parityFactorCleared ℓ Δ (A_i i)` has

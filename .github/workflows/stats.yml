@@ -14,8 +14,9 @@ permissions:
 jobs:
   stats:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install pinned Tokei
@@ -30,7 +31,7 @@ jobs:
           node tools/stats/test_dashboard.cjs
       - name: Build actual history
         run: python3 tools/stats/build.py --tokei "$RUNNER_TEMP/tokei-bin/tokei"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: source-history-dashboard
           path: tools/stats/_site

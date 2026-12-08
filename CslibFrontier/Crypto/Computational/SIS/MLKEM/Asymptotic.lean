@@ -10,9 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Family
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Security
 public import CslibFrontier.Crypto.Computational.LWE.Module.Native
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -475,11 +474,10 @@ theorem advantage_gameOn_le (A : Encryption.WordAdversary) (κ : ℕ) :
             (ProbComp.eval (sampleVecCBD ((P κ).k + 1) (P κ).n (P κ).q (P κ).η₂))
             (ciphertextReduction P A true κ))) +
         ((P κ).k * (P κ).k * (P κ).n : ℝ≥0) / 2 ^ κ := by
-  exact (Game.advantage_triangle _ _ _).trans (add_le_add
-    ((Game.advantage_triangle _ _ _).trans
-      (add_le_add (advantage_gameOn_cpaExperiment_le P A false κ)
-        (cpaAdvantage_le (P κ) (wordAdversary P A κ))))
-    ((Game.advantage_comm _ _).trans_le (advantage_gameOn_cpaExperiment_le P A true κ)))
+  game_trans using [advantage_gameOn_cpaExperiment_le P A false κ,
+    show Game.advantage _ _ ≤ _ from cpaAdvantage_le (P κ) (wordAdversary P A κ),
+    advantage_gameOn_cpaExperiment_le P A true κ]
+  exact le_rfl
 
 end Bridge
 

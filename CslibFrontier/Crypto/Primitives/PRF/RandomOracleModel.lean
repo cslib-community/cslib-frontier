@@ -11,7 +11,7 @@ public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Crypto.Primitives.PRF.Finite
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -443,10 +443,7 @@ theorem negligible_roAdvantage_prependKey {Key X M T : ℕ → Type}
     {A : ∀ n, ROAdversary (X n) (T n) (M n) (T n)} {Q : ℕ → ℕ} (hQ : PolynomiallyBounded Q)
     (hA : ∀ n, (A n).IsOracleQueryBounded (Q n)) :
     Negligible fun n => roAdvantage (prependKey (encode n)) (A n) := by
-  refine negligible_of_le (hKey.polynomiallyBounded_mul hQ) fun n => ?_
-  rw [← NNReal.coe_le_coe]
-  have h := roAdvantage_prependKey_le (hencode n) (hA n)
-  simpa [div_eq_mul_inv] using h
+  negligible using fun n => roAdvantage_prependKey_le (hencode n) (hA n)
 
 /-! ### The book's bit strings -/
 

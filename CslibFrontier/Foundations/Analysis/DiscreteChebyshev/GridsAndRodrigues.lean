@@ -15,6 +15,7 @@ import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Algebra.Polynomial.Monic
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
@@ -266,9 +267,7 @@ private theorem shiftDiff_natDegree_and_leadingCoeff (p : ℝ[X]) {c : ℝ} (hc 
     ring
   have hsub_deg (k : ℕ) : ((X + C c) ^ (k + 1) - X ^ (k + 1)).natDegree ≤ k := by
     rw [hbin_sub k]
-    refine natDegree_sum_le_of_forall_le _ _ fun j hj ↦ ?_
-    exact (natDegree_C_mul_le _ _).trans
-      ((natDegree_X_pow_le j).trans (Nat.lt_succ_iff.1 (Finset.mem_range.1 hj)))
+    nat_degree
   have hdecomp : p.comp (X + C c) - p =
       ∑ i ∈ range (m + 2), C (p.coeff i) * ((X + C c) ^ i - X ^ i) := by
     conv_lhs => rw [p.as_sum_range_C_mul_X_pow, hm]

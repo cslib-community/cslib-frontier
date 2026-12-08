@@ -703,15 +703,13 @@ private theorem partEmitCorrLoop_spec {w n : ℕ} (L : PartLayout w n)
     have hcount := h.count_le two_ne_zero (k := cEdgeLen) (by omega)
     let e₀ : Fin m := corrIds[a.idx]'(by omega)
     have := e₀.isLt
+    have := L.hfit_end
     have hcorr_at : st.mem (L.bufBase + 14 * n + m + a.idx) = e₀ := by
       rw [h.frame.2 _ (by omega) (by simp only [Set.mem_union, Set.mem_Ico]; omega)]
       simpa [hr, hcorr_len, e₀, m] using (congrArg (·[a.idx]?) hcorr).symm
     have hcov : ∀ e, covAt (a.idx + 1) e → covAt a.idx e ∨ e = e₀ := fun e ⟨q, hq, he⟩ =>
       (Nat.lt_succ_iff_lt_or_eq.mp hq).imp (fun hq => ⟨q, hq, he⟩) fun hq => by
         subst hq; exact (Option.some_inj.mp ((List.getElem?_eq_getElem _).symm.trans he)).symm
-    have hfits : Fits w (a.idx + 1) ∧ Fits w (a.count + 1) ∧
-        Fits w (L.bufBase + 14 * n + 14 * m) :=
-      ⟨L.hfit_end.of_le (by omega), L.hfit_end.of_le (by omega), L.hfit_end.of_le (by omega)⟩
     rw [partEmitCorrStepSafe_def, partEmitCorrStep_def]; dsimp only [stepD]; rw [hcorr_at]
     by_cases hz : st.mem (L.bufBase + 14 * n + e₀.val) = 0
     · let t₁ : Memory.State := ⟨Function.update st.mem (L.bufBase + 14 * n + e₀.val) 2, st.frontier⟩
@@ -721,12 +719,12 @@ private theorem partEmitCorrLoop_spec {w n : ℕ} (L : PartLayout w n)
         (c := a.count) ((partCongrEdges_of_agree_buf L fun x hx => hb₁ x (by omega)).1 hin)
         (fun x hx => (hb₁ x (by omega)).symm ▸ hwf.mem_fits x) (by dsimp only [t₁]; omega)
         (by dsimp only [t₁]; omega)
-      refine ⟨⟨h16, hfits.1, hfits.2.1, hfits.2.2, by omega, by omega, fun _ => by
+      refine ⟨⟨h16, by fits, by fits, by fits, by omega, by omega, fun _ => by
         rw [partCopyIndexedEdgeSafe_def]; dsimp only [t₁]; exact ⟨h16, by omega, by omega⟩⟩,
         FramedTriple.read_bind (c := 10) (by omega) ?_⟩
       rw [hcorr_at]; refine FramedTriple.read_bind (c := 9) (by omega) ?_
       rw [ite_eq_left hz]
-      refine (FramedTriple.write_bind (c := 8) (by omega) (h16.of_le (by omega))
+      refine (FramedTriple.write_bind (c := 8) (by omega) (by fits)
         (FramedTriple.call (c₂ := 0) hcp subset_rfl fun _ t₂ ⟨hfr₂, hhold⟩ hm₂ =>
           FramedTriple.pure ⟨rfl, by dsimp only; omega, _, h.snoc two_ne_zero (by omega) hz
             (List.getElem_mem _) hcov (by omega) hfr₂ (Set.insert_eq _ _ ▸
@@ -734,7 +732,7 @@ private theorem partEmitCorrLoop_spec {w n : ℕ} (L : PartLayout w n)
         (by region_omega)
       rw [hm₂.2 _ (by dsimp only [t₁]; omega) (by simp only [Set.mem_Ico]; omega)]
       exact Function.update_self ..
-    · refine ⟨⟨h16, hfits.1, hfits.2.1, hfits.2.2, by omega, by omega, fun h0 => absurd h0 hz⟩,
+    · refine ⟨⟨h16, by fits, by fits, by fits, by omega, by omega, fun h0 => absurd h0 hz⟩,
         FramedTriple.read_bind (c := 10) (by omega) ?_⟩
       rw [hcorr_at]; refine FramedTriple.read_bind (c := 9) (by omega) ?_
       rw [ite_eq_right hz]

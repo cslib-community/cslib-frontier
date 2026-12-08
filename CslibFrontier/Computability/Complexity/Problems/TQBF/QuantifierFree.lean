@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Quantifier-free Boolean formulas and their polynomial-time evaluation
@@ -181,9 +182,7 @@ private theorem length_evalStep_le (σ : ℕ → Bool) (stack : List Bool) (t : 
   simp only [QBF.evalStep]
   cases k <;> simp only [QBF.evalStepAt] <;>
     rcases stack with _ | ⟨a, _ | ⟨b, stack⟩⟩ <;>
-    simp only [encList_cons, List.length_append, length_delimit, encList_nil, List.length_nil,
-      List.headD_nil, List.headD_cons, List.tail_nil, List.tail_cons, encBool_apply,
-      List.length_singleton] <;> omega
+    enc_len [List.headD_nil, List.headD_cons, List.tail_nil, List.tail_cons]
 
 /-- **Evaluating a formula from its tokens is polynomial-time**, under the assignment making
 exactly the listed variables true. On a quantifier-free formula the scan returns its value

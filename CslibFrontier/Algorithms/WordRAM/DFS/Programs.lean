@@ -14,6 +14,7 @@ import CslibFrontier.Algorithms.WordRAM.DFS.Transpose
 import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.List.GetD
 
 /-!
@@ -56,6 +57,9 @@ private abbrev mArcs : Fin 28 := ⟨2, by decide⟩
 end Reg
 
 open Reg
+
+attribute [local wram_arith] kOffAddr kEdgeAddr kRevOffAddr kRevEdgeAddr kCurAddr kVisAddr kOrdAddr
+  kStkAddr kCompAddr kTopAddr kFinAddr
 
 /-! ### Forward DFS, transpose and Kosaraju peeling as one pass (`O(N + M)`) -/
 
@@ -107,11 +111,9 @@ theorem sccIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N)
     with s₂ ⟨hs₂_rcsr, hs₂_off, hs₂_edge, hs₂_out, hs₂_fr⟩
   have hs₂_fr0 : ∀ r : Fin 28, r.val < 18 → r ≠ offB → r ≠ edgeB → s₂.regs r = x.regs r :=
     fun r hr hno hne => (hs₂_fr r hr hno hne).trans (hs₁_fr r hr)
-  have htop_le : kOrdAddr wb N Mc + N ≤ kTopAddr wb N Mc + Mc + 4 := by
-    simp only [kOrdAddr, kTopAddr]; omega
+  have htop_le : kOrdAddr wb N Mc + N ≤ kTopAddr wb N Mc + Mc + 4 := by wram_omega
   wram_exec * [hs₂_fr0, hordB, hNv]
-  have hfin_eq : kOrdAddr wb N Mc + N = kFinAddr wb N Mc := by
-    simp only [kOrdAddr, kFinAddr]; omega
+  have hfin_eq : kOrdAddr wb N Mc + N = kFinAddr wb N Mc := by wram_omega
   have hs₃_dregs : DfsRegs (kRevOffAddr wb N Mc) (kRevEdgeAddr wb N Mc)
       (kVisAddr wb N Mc) (kFinAddr wb N Mc) (kStkAddr wb N Mc)
       (s₂.set finB (kOrdAddr wb N Mc + N)) := by
@@ -123,17 +125,16 @@ theorem sccIndexCode_spec {N w : ℕ} (hN : 0 < N) (adj : Fin N → List (Fin N)
           rw [length_topologicalSort_finRange]; exact hidx)).val :=
     fun idx hidx => by
       mem_upd
-      rw [hs₂_out _ (by dsimp only [kRevOffAddr, kRevEdgeAddr, kCurAddr, kOrdAddr]; omega)]
+      rw [hs₂_out _ (by wram_omega)]
       exact hs₁_omem idx hidx
   wram_call (kosarajuIndexCode_spec hN adj wb Mc hmc hfit hs₃_dregs ..)
     [hs₂_fr0, hNv, hordB, hcompB, hs₂_rcsr, hs₁_olen, hs₃_omem]
     with y ⟨hy_comp, hy_out, hy_fr⟩
   refine ⟨by omega, hy_comp, fun a ha => ?_,
     fun r hr h1 h2 h3 => (hy_fr r hr).trans (by wram_simp [hs₂_fr0 r hr h1 h2])⟩
-  rw [hy_out a (by simp only [kVisAddr]; omega)]
+  rw [hy_out a (by wram_omega)]
   mem_upd
-  rw [hs₂_out a (by dsimp only [kRevOffAddr, kRevEdgeAddr, kCurAddr]; omega),
-    hs₁_out a (by dsimp only [kVisAddr, kOrdAddr, kStkAddr]; omega)]
+  rw [hs₂_out a (by wram_omega), hs₁_out a (by wram_omega)]
 
 /-! ### Graphs in CSR form -/
 
@@ -193,7 +194,7 @@ theorem csrAt_init (G : Graph) :
     rw [List.getElem?_append_left (by rw [hoffs]; omega)]
     simp [Nat.lt_succ_of_le hu]
   · have hadr : kEdgeAddr 3 G.n + csrOffset G.adj u.val + k =
-        G.n + 1 + (csrOffset G.adj u.val + k) + 3 := by simp only [kEdgeAddr]; omega
+        G.n + 1 + (csrOffset G.adj u.val + k) + 3 := by wram_omega
     rw [hadr, Data.init_mem_succ, List.getD_eq_getElem?_getD]
     simp only [encodeCSR, List.getElem?_cons_succ]
     rw [List.getElem?_append_right (by rw [hoffs]; omega), hoffs, Nat.add_sub_cancel_left,
@@ -218,6 +219,8 @@ theorem inputFits_encodeCSR (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     · have := e.isLt; fits
 
 end Graph
+
+attribute [local wram_arith] Graph.wordBound
 
 /-! ### End-to-end programs -/
 
@@ -252,9 +255,7 @@ private theorem setupCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound)
   have hm2 : (Data.init G.encodeCSR : Data 28).mem 2 = G.m := rfl
   wram_exec * [setupCode, Data.init_regs, hm1, hm2]
   refine ⟨rfl, by wram_simp [Data.init_regs], ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;>
-    dsimp only [kOffAddr, kEdgeAddr, kRevOffAddr, kRevEdgeAddr, kCurAddr, kVisAddr,
-      kOrdAddr, kStkAddr, kCompAddr] <;> omega
+    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩ <;> wram_simp <;> wram_omega
 
 /-- One step of the reversed copy `out[i] := ord[N - 1 - i]`. -/
 private def revCopyBody : Code .standard 28 := ram[
@@ -368,12 +369,9 @@ theorem topoCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     (fun hn0 => List.eq_nil_of_length_eq_zero
       (by simp [topoWords, length_topologicalSort_finRange, hn0]))
     fun hN s ⟨hs_mem, _, hs_n, hs_r, _, _, _, hs_ord, _⟩ => ?_
-  set O := kOrdAddr 3 G.n G.m with hO_def
+  set O := kOrdAddr 3 G.n G.m
   set P := O + G.n with hP_def
-  have hP_fit : Fits w (P + G.n + 1) := by
-    have : P + G.n + 1 ≤ G.wordBound := by
-      rw [hP_def, hO_def]; simp only [kOrdAddr, Graph.wordBound]; omega
-    fits
+  have hP_fit : Fits w (P + G.n + 1) := by wram_omega
   have hlen : (topoWords G).length = G.n := by simp [topoWords, length_topologicalSort_finRange]
   refine WP.exists_execWithin ?_
   wram_call (forwardDFSCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n
@@ -409,11 +407,8 @@ theorem sccCode_spec (G : Graph) {w : ℕ} (hfit : Fits w G.wordBound) :
     fun hN s ⟨hs_mem, _, hs_n, hs_r, hs_cur, hs_roff, hs_redge, hs_ord, hs_comp⟩ => ?_
   set C := kCompAddr 3 G.n G.m with hC_def
   set P := C - 1 with hP_def
-  have hC : C = P + 1 := by rw [hP_def, hC_def]; simp only [kCompAddr]; omega
-  have hP_fit : Fits w (P + G.n + 1) := by
-    have : P + G.n + 1 ≤ G.wordBound := by
-      rw [hP_def, hC_def]; simp only [kCompAddr, Graph.wordBound]; omega
-    fits
+  have hC : C = P + 1 := by wram_omega
+  have hP_fit : Fits w (P + G.n + 1) := by wram_omega
   have hlen : (sccWords G).length = G.n := by simp [sccWords]
   refine WP.exists_execWithin ?_
   wram_call (sccIndexCode_spec hN G.adj 3 G.m le_rfl (fits_top G hfit) hs_r hs_n hs_cur hs_roff

@@ -433,16 +433,14 @@ theorem dirichletForm_sub_const (P : MarkovChain S) (π : PMF S) (f : S → ℝ)
 /-- Passing to the lazy chain halves the Dirichlet form. -/
 theorem dirichletForm_lazy (P : MarkovChain S) (π : PMF S) (f : S → ℝ) :
     P.lazy.dirichletForm π f = P.dirichletForm π f / 2 := by
-  unfold dirichletForm
-  have hterm (x y : S) :
-      (π x).toReal * (P.lazy x y).toReal * (f x - f y) ^ 2 =
-        ((π x).toReal * (P x y).toReal * (f x - f y) ^ 2) / 2 := by
-    rcases eq_or_ne x y with rfl | hxy
-    · simp
-    · rw [lazy_apply_of_ne P hxy, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
-      ring
-  simp_rw [hterm, ← sum_div]
-  ring
+  simp only [dirichletForm, mul_div_assoc, sum_div]
+  congr 1
+  refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
+  rcases eq_or_ne x y with rfl | hxy
+  · simp
+  · rw [lazy_apply_of_ne P hxy]
+    ennreal_to_real
+    ring
 
 /-- **Dirichlet form identity for reversible Markov chains** ([LevinPeres2017], Lemma 13.6,
 pp. 181–182): `𝓔(f) = ⟨f, f⟩_π - ⟨f, P f⟩_π`. -/

@@ -61,7 +61,7 @@ DEFAULT_JOBS_CAP = 8
 def layout(root: Path) -> tuple[Path, list[Path]]:
     """The root package's Lean build directory, and the source directories of its libraries and
     executables relative to `root`, most specific first (`lakefile.toml`)."""
-    config = tomllib.loads((root / "lakefile.toml").read_text())
+    config = tomllib.loads((root / "lakefile.toml").read_text(encoding="utf-8"))
     lib_dir = root / config.get("buildDir", ".lake/build") / config.get("leanLibDir", "lib/lean")
     package = Path(config.get("srcDir", "."))
     targets = config.get("lean_lib", []) + config.get("lean_exe", [])
@@ -84,7 +84,7 @@ def restored(trace: Path) -> bool:
     """Whether Lake wrote `trace` when it restored the outputs from a cache rather than building
     them. An unreadable trace counts as restored, so the file is checked."""
     try:
-        data = json.loads(trace.read_text())
+        data = json.loads(trace.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return True
     return not isinstance(data, dict) or data.get("synthetic") is True
@@ -113,10 +113,16 @@ def restored_files(root: Path, files: list[str] | None = None,
     built = built_files(root, lib_dir, dirs) if files is None or built_under else set()
     selected = built if files is None else set(files)
     selected |= {rel for rel in built if any(Path(rel).is_relative_to(path) for path in built_under)}
+    root_resolved = root.resolve()
     for rel in selected:
         path = Path(rel)
-        if (path.is_absolute() or ".." in path.parts or path.suffix != ".lean"
-                or not (root / path).is_file()):
+        if path.is_absolute() or ".." in path.parts or path.suffix != ".lean":
+            raise ValueError(f"not an existing checkout-relative Lean source: {rel!r}")
+        try:
+            resolved = (root / path).resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise ValueError(f"not an existing checkout-relative Lean source: {rel!r}") from None
+        if not resolved.is_relative_to(root_resolved) or not resolved.is_file():
             raise ValueError(f"not an existing checkout-relative Lean source: {rel!r}")
     return [rel for rel in sorted(selected)
             if (trace := trace_path(rel, lib_dir, dirs)) is None or restored(trace)]
@@ -189,7 +195,7 @@ def _proc_children(pid: int) -> list[int]:
                     if not entry.name.isdigit():
                         continue
                     try:
-                        stat_text = (entry / "stat").read_text()
+                        stat_text = (entry / "stat").read_text(encoding="utf-8", errors="replace")
                         rparen = stat_text.rfind(")")
                         if rparen != -1:
                             fields = stat_text[rparen + 1:].split()
@@ -203,7 +209,8 @@ def _proc_children(pid: int) -> list[int]:
     if not read_children_file and shutil.which("pgrep"):
         # Portable POSIX fallback (e.g. macOS):
         try:
-            res = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True)
+            res = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace")
             if res.returncode == 0:
                 children.extend(int(p) for p in res.stdout.split() if p.isdigit())
         except OSError:
@@ -336,6 +343,7 @@ def elaborate(root: Path, rel: str, env: Mapping[str, str] | None = None,
     with tempfile.TemporaryDirectory(prefix="cslib-frontier-lean-", dir=parent) as tmpdir:
         run_env = {**base_env, "TMPDIR": tmpdir, "TEMP": tmpdir, "TMP": tmpdir}
         with subprocess.Popen(cmd, cwd=root, env=run_env, text=True,
+                              encoding="utf-8", errors="replace",
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
             if active is not None and active_lock is not None:
                 with active_lock:
@@ -356,6 +364,19 @@ def elaborate(root: Path, rel: str, env: Mapping[str, str] | None = None,
         return subprocess.CompletedProcess(cmd, proc.returncode, output)
 
 
+def _safe_print(text: str, *, file=None, flush: bool = False) -> None:
+    """Print `text`, replacing unencodable characters if `file` uses a non-UTF-8 encoding."""
+    target = sys.stdout if file is None else file
+    line = text + "\n"
+    try:
+        target.write(line)
+    except UnicodeEncodeError:
+        encoding = getattr(target, "encoding", None) or "ascii"
+        target.write(line.encode(encoding, errors="replace").decode(encoding, errors="replace"))
+    if flush:
+        target.flush()
+
+
 def report_result(rel: str, result: subprocess.CompletedProcess, failed: list[str],
                   print_lock: threading.Lock | None) -> None:
     """Record and print any elaboration failure or message for `rel`."""
@@ -366,10 +387,10 @@ def report_result(rel: str, result: subprocess.CompletedProcess, failed: list[st
         message = (f"FAIL  {rel} (restored or missing trace; messages from it or its "
                    f"imports)\n{result.stdout.rstrip()}")
         if print_lock is None:
-            print(message, flush=True)
+            _safe_print(message, flush=True)
         else:
             with print_lock:
-                print(message, flush=True)
+                _safe_print(message, flush=True)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -392,20 +413,21 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     started = time.monotonic()
     try:
         jobs = resolve_jobs(args.jobs)
-        selected = json.loads(args.files_from.read_text()) if args.files_from else None
+        selected = (json.loads(args.files_from.read_text(encoding="utf-8"))
+                    if args.files_from else None)
         if args.files_from and (not isinstance(selected, list)
                                 or any(not isinstance(rel, str) for rel in selected)):
             raise ValueError("--files-from must contain a JSON list of source paths")
         files = restored_files(root, selected, args.built_under)
     except (OSError, ValueError) as error:
-        print(f"Cannot audit restored sources: {error}", file=sys.stderr)
+        _safe_print(f"Cannot audit restored sources: {error}", file=sys.stderr)
         return 1
     workers = min(jobs, max(1, len(files)))
     worker_env = ({**os.environ, "LEAN_NUM_THREADS": "1"}
                   if workers > 1 and os.environ.get("LEAN_NUM_THREADS") != "1" else None)
     if args.progress:
         mode = "serially" if workers == 1 else f"with {workers} worker(s)"
-        print(f"Cache-restore audit: checking {len(files)} source(s) {mode}.", flush=True)
+        _safe_print(f"Cache-restore audit: checking {len(files)} source(s) {mode}.", flush=True)
     failed: list[str] = []
     print_lock = threading.Lock() if workers > 1 else None
     active_procs: set[subprocess.Popen] | None = set() if workers > 1 else None
@@ -420,11 +442,11 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             line = (f"Cache-restore audit [{index + 1}/{len(files)}]: {rel} "
                     f"(elapsed {time.monotonic() - started:.1f}s)")
             if print_lock is None:
-                print(line, flush=True)
+                _safe_print(line, flush=True)
             else:
                 with print_lock:
                     if stopping is None or not stopping.is_set():
-                        print(line, flush=True)
+                        _safe_print(line, flush=True)
         if workers == 1:
             return elaborate(root, rel)
         kwargs: dict[str, object] = {}
@@ -491,13 +513,13 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                     pass
     elapsed = time.monotonic() - started
     if failed:
-        print(f"Re-elaborating {len(failed)} file(s) with restored or missing traces "
-              "printed messages that `lake build --wfail --iofail` did not replay; "
-              f"see #4523. Audit elapsed {elapsed:.1f}s.",
-              file=sys.stderr)
+        _safe_print(f"Re-elaborating {len(failed)} file(s) with restored or missing traces "
+                    "printed messages that `lake build --wfail --iofail` did not replay; "
+                    f"see #4523. Audit elapsed {elapsed:.1f}s.",
+                    file=sys.stderr)
         return 1
-    print(f"Files with restored or missing traces re-elaborated cleanly ({len(files)}) "
-          f"in {elapsed:.1f}s.")
+    _safe_print(f"Files with restored or missing traces re-elaborated cleanly ({len(files)}) "
+                f"in {elapsed:.1f}s.")
     return 0
 
 

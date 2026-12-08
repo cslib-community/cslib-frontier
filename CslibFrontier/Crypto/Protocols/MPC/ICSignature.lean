@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform.AffineLine
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -212,12 +213,6 @@ private theorem forge_decide_eq {q : ℕ} [Fact (Nat.Prime q)] {sig sig' : Signa
   rw [decide_eq_decide, and_iff_right hs, forge_eq_iff,
     mul_inv_eq_iff_eq_mul₀ (sub_ne_zero.mpr hm), mul_comm b, eq_comm]
 
-private theorem probability_le_one_div_of_eval_le {α : ProbComp Bool} {m : ℕ}
-    (hm : m ≠ 0) (h : (ProbComp.eval α) true ≤ (m : ℝ≥0∞)⁻¹) :
-    Pr[α] ≤ 1 / (m : ℝ) := by
-  rw [one_div, ← ENNReal.toReal_natCast, ← ENNReal.toReal_inv]
-  exact ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr hm)) h
-
 /-- **Exact Unforgeability / Non-repudiation (unit key `b : (ZMod q)ˣ`)**: for prime `q` and any
 forged `sig'` with `sig'.val ≠ sig.val`, `icForgeUnitsGame` accepts with exact probability `0` when
 `sig'.mask = sig.mask` and `(q - 1)⁻¹` when `sig'.mask ≠ sig.mask`. -/
@@ -357,10 +352,10 @@ theorem eval_icBatchForgeUnitsAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)] (s : Z
 /-- Real-valued `k`-fold adaptive unforgeability bound `≤ 1 / (q - 1) ^ k` over `(ZMod q)ˣ`. -/
 theorem probability_icBatchForgeUnitsAdvGame_le {q k : ℕ} [Fact (Nat.Prime q)]
     (s : ZMod q) (adv : BatchSignature q k → ProbComp (BatchSignature q k)) :
-    Pr[icBatchForgeUnitsAdvGame q k s adv] ≤ 1 / (((q - 1) ^ k : ℕ) : ℝ) :=
-  probability_le_one_div_of_eval_le
-    (pow_ne_zero k (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime q).one_lt))
-    (eval_icBatchForgeUnitsAdvGame_le s adv)
+    Pr[icBatchForgeUnitsAdvGame q k s adv] ≤ 1 / (((q - 1) ^ k : ℕ) : ℝ) := by
+  have := pow_ne_zero k (Nat.sub_ne_zero_of_lt (Fact.out : Nat.Prime q).one_lt)
+  rw [one_div]
+  ennreal_to_real using eval_icBatchForgeUnitsAdvGame_le s adv
 
 /-! ### 3. Dealer-to-Intermediary consistency check (honest `I, R`, corrupt `D`) -/
 

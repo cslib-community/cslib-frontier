@@ -24,8 +24,6 @@ import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Output
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSqrt
@@ -3752,8 +3750,7 @@ private theorem intMatDim_inSpace :
   have htest : ComputableInSpace test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
     (by space : ComputableInSpace test (encProd encNat encNat) encBool
-      fun p => (encProd encNat encNat p).length).weaken
-      (.of_le_linear 2 2 fun p => by simp only [length_encProd]; omega)
+      fun p => (encProd encNat encNat p).length).weaken (.of_le_linear 2 2 fun p => by enc_len)
   have hcount : ComputableInSpace (fun L => (List.range L).countP fun i => test (i, L))
       encNat encNat (fun L => (encNat L).length) :=
     (countWith hid htest).weaken (.of_le_linear 2 0 fun L => by
@@ -3795,10 +3792,8 @@ private theorem fallbackGate_inSpace (emptyVal : Bool) :
       (fun p : (ℕ × ℕ × ℕ) × Bool =>
         (Op.const (if p.1.2.1 = 0 then emptyVal else false), ([] : List ℕ)))
       WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-  have h0 := budget_ite (budget_natEq stepIn_L_inSpace (budget_const 0))
-    (budget_const (encB := encGate) (Op.const emptyVal, []))
-    (budget_const (encB := encGate) (Op.const false, []))
-  exact h0.of_enc_eq fun p => congrArg encGate (by simp only [decide_eq_true_eq]; split_ifs <;> rfl)
+  have := stepIn_L_inSpace
+  space
 
 private theorem eval_depth_const_singleton {L : ℕ} (fb : Bool) (x : BitString L) :
     evalW [(Op.const fb, [])] x L = fb ∧ depthW L [(Op.const fb, [])] L = 1 := by
@@ -3959,15 +3954,14 @@ private theorem mem_LogspaceUniformNC_two_of_berkSpec
     polynomiallyBounded_berkNumG hdim_pos hW_pos hdim_le hKw
   have hnumG_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => numG p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
-    simpa only [numG, decide_eq_true_eq] using
-      budget_ite hval_sp (berkTotalGates_inSpace hdim_sp hW_sp) (budget_const 1)
+    have := berkTotalGates_inSpace hdim_sp hW_sp
+    space [numG]
   have hgCode_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => gCode p.1.2.1 p.1.2.2)
       WriterSpec.encStepIn encGate fun p => wBudget p.1 := by
-    simpa only [gCode, decide_eq_true_eq] using
-      budget_ite hval_sp
-        (berkGateCode_inSpace (baseBitGate := fun p => baseBitGate p.1.2.1)
-          stepIn_L_inSpace hdim_sp hW_sp stepIn_i_inSpace hbase_sp)
-        (fallbackGate_inSpace emptyVal)
+    have := berkGateCode_inSpace (baseBitGate := fun p => baseBitGate p.1.2.1)
+      stepIn_L_inSpace hdim_sp hW_sp stepIn_i_inSpace hbase_sp
+    have := fallbackGate_inSpace emptyVal
+    space [gCode]
   have houtW_sp : ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => outW p.1.2.1)
       WriterSpec.encStepIn encNat fun p => wBudget p.1 := by
     simpa only [outW, decide_eq_true_eq] using budget_ite hval_sp hout_sp stepIn_L_inSpace

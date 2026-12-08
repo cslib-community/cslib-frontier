@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseParitySchedule
 import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -113,10 +114,9 @@ theorem Feasible.mul_rowCost_le_of_le_two_mul {β n n' b_occ w_width M' : ℕ}
   have hlam'_pos : 0 < Nat.clog 2 n' := Nat.clog_pos one_lt_two (by omega)
   have hlam_pos : 0 < Nat.clog 2 n := hlam'_pos.trans_le (Nat.clog_mono_right 2 hn'_le)
   have hsqrt_le : Real.sqrt (Nat.clog 2 n) ≤ 2 * Real.sqrt (Nat.clog 2 n') := by
-    have hnat : (Nat.clog 2 n : ℝ) ≤ 2 * Nat.clog 2 n' :=
-      mod_cast Nat.clog_two_le_two_mul_of_le_two_mul hn_le (by omega)
     rw [← Real.sqrt_sq zero_le_two, ← Real.sqrt_mul (sq_nonneg 2)]
-    exact Real.sqrt_le_sqrt (by linarith [Nat.cast_nonneg (α := ℝ) (Nat.clog 2 n')])
+    exact Real.sqrt_le_sqrt
+      (by cast_linarith [Nat.clog_two_le_two_mul_of_le_two_mul hn_le (by omega)])
   have hnu_le : Nat.clog 2 (Nat.clog 2 n') ≤ Nat.clog 2 (Nat.clog 2 n) :=
     Nat.clog_mono_right 2 (Nat.clog_mono_right 2 hn'_le)
   have hfrac :
@@ -177,33 +177,30 @@ private theorem log_add_sixteen_bounds {n : ℕ} (hn : 16384 ≤ n) :
     rw [Real.log_pow, Nat.cast_ofNat] at hlog_pow
     rw [← one_add_one_eq_two, Real.exp_add]
     nlinarith only [hlog_pow, Real.exp_one_lt_three, Real.exp_pos 1, Real.log_two_gt_d9]
-  have hlam_r : (14 : ℝ) ≤ lam := Nat.cast_le.mpr hlam14
   have hX_le_lam : X ≤ (lam : ℝ) := by
     have hpow_lam : (n : ℝ) ≤ (2 : ℝ) ^ lam := mod_cast Nat.le_pow_clog one_lt_two n
-    have h16 : (16 : ℝ) ≤ n := mod_cast (by omega : 16 ≤ n)
-    have hn_pow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by rw [pow_succ']; linarith
+    have hn_pow : (n : ℝ) + 16 ≤ (2 : ℝ) ^ (lam + 1) := by rw [pow_succ']; cast_linarith
     have hlog : X ≤ ((lam : ℝ) + 1) * Real.log 2 := by
       simpa only [Real.log_pow, Nat.cast_add, Nat.cast_one] using
         Real.log_le_log (by positivity) hn_pow
     calc X ≤ ((lam : ℝ) + 1) * 0.7 :=
           hlog.trans (mul_le_mul_of_nonneg_left (by linarith [Real.log_two_lt_d9]) (by positivity))
-      _ ≤ lam := by linarith
+      _ ≤ lam := by cast_linarith
   have hlam_lt_4X : (lam : ℝ) < 4 * X := by
     have hpow_r : (2 : ℝ) ^ (lam - 1) < (n : ℝ) + 16 :=
       mod_cast (by omega : 2 ^ (lam - 1) < n + 16)
     have hlog_lam := Real.log_lt_log (by positivity) hpow_r
     rw [Real.log_pow, Nat.cast_sub (Nat.one_le_of_lt hlam14), Nat.cast_one] at hlog_lam
-    nlinarith only [hlog_lam, hlam_r, Real.log_two_gt_d9]
+    cast_nlinarith only [hlog_lam, hlam14, Real.log_two_gt_d9]
   have hnu_le_4L : (nu : ℝ) ≤ 4 * L := by
     have hnu4 : 4 ≤ nu := (Nat.lt_clog_iff_pow_lt one_lt_two).mpr (by omega : 2 ^ 3 < lam)
-    have hnu_r : (4 : ℝ) ≤ nu := Nat.cast_le.mpr hnu4
     have hc : (2 : ℝ) ^ (nu - 1) < (lam : ℝ) :=
       mod_cast (Nat.lt_clog_iff_pow_lt one_lt_two).mp (Nat.sub_one_lt_of_lt hnu4)
     have h1 := Real.log_lt_log (by positivity) (hc.trans hlam_lt_4X)
     have h4eq : (4 : ℝ) = (2 : ℝ) ^ (2 : ℕ) := by norm_num
     rw [Real.log_pow, Real.log_mul (by norm_num) hX_pos.ne', h4eq, Real.log_pow,
       Nat.cast_ofNat, Nat.cast_sub (Nat.one_le_of_lt hnu4), Nat.cast_one] at h1
-    nlinarith only [h1, hnu_r, hL2, Real.log_two_gt_d9, Real.log_two_lt_d9]
+    cast_nlinarith only [h1, hnu4, hL2, Real.log_two_gt_d9, Real.log_two_lt_d9]
   exact ⟨hlam14, (two_mul_cube_le_two_pow_pred hlam14).trans h2pow_lt.le, hX_le_lam, hnu_le_4L⟩
 
 /-- **Explicit discrete-to-continuous scale bound:**
@@ -243,8 +240,7 @@ theorem div_sqrt_clog_le_interpolationScale {n : ℕ} (hn : 16384 ≤ n) :
   have hsqrt_le : Real.sqrt (lam : ℝ) ≤ 2 * (lam.sqrt : ℝ) := by
     have hsq_lam : (lam : ℝ) ≤ ((lam.sqrt : ℝ) + 1) ^ 2 :=
       mod_cast (by simpa only [sq] using (Nat.lt_succ_sqrt lam).le)
-    linarith [Real.sqrt_le_iff.mpr ⟨add_nonneg (Nat.cast_nonneg _) zero_le_one, hsq_lam⟩,
-      Nat.one_le_cast (α := ℝ).mpr hsqrt_pos]
+    cast_linarith [Real.sqrt_le_iff.mpr ⟨by positivity, hsq_lam⟩]
   have hdiv_le :
       ((n / lam.sqrt : ℕ) : ℝ) ≤ 2 * ((n : ℝ) * (nu : ℝ) ^ 2 / Real.sqrt (lam : ℝ)) := by
     refine Nat.cast_div_le.trans ?_
@@ -385,10 +381,9 @@ theorem Feasible.branch_domainExaminationBound_le_two_pow_interpolationScale [Fi
     have hR := hF.thirtyTwo_le_rowBound
     have hr := hF.two_le_numGroups
     have hlog1 : 0 ≤ Real.log (2 * (numNodes n' : ℝ) / rowBound β n') :=
-      Real.log_nonneg ((one_le_div (Nat.cast_pos.mpr (by omega))).mpr
-        (by exact_mod_cast (by omega : rowBound β n' ≤ 2 * numNodes n')))
+      Real.log_nonneg ((one_le_div (by cast_linarith)).mpr (by cast_linarith))
     have hlog2 : 0 ≤ Real.log (2 * (auxDim n' : ℝ) + 1) :=
-      Real.log_nonneg (by linarith [Nat.cast_nonneg (α := ℝ) (auxDim n')])
+      Real.log_nonneg (by cast_linarith)
     positivity
   set M_coeff : ℕ := k * (2 * c + 4) + 4
   have hexp_pow :
@@ -398,7 +393,7 @@ theorem Feasible.branch_domainExaminationBound_le_two_pow_interpolationScale [Fi
         ≤ (2 : ℝ) ^ (2 * ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n')) :=
           exp_le_two_rpow_two_mul (by rw [mul_assoc]; positivity)
       _ ≤ (2 : ℝ) ^ ((65792 * M_coeff * (β + 3) : ℕ) * interpolationScale N) :=
-          Real.rpow_le_rpow_of_exponent_le one_le_two (by push_cast; nlinarith)
+          Real.rpow_le_rpow_of_exponent_le one_le_two (by cast_nlinarith)
   calc 2 * (numNodes n' : ℝ) * (numGroups n' : ℝ) *
         Real.exp ((M_coeff : ℝ) * (n' : ℝ) * rowCost β n')
       ≤ (2 : ℝ) ^ (2 * interpolationScale N) *

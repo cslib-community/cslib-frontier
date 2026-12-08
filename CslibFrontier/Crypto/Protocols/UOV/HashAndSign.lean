@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
@@ -32,6 +31,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -681,9 +681,7 @@ private theorem saltedOverwrite_eq_psExperimentReal {Salt : Type} [DecidableEq M
     · simp only [RandomOracle.overwriteProgramHandler, saltedSamplePre, saltedPSHandler,
         TrapdoorPreimageSystem.sampleRealPair, ↓reduceDIte, StateT.run, runWith_norm, pmf_norm,
         ProbComp.eval_uniform]
-      congr 1 with r : 1
-      rw [PMF.bind_comm]
-      congr 1 with y : 1
+      pmf_swap with r y
       rw [← PMF.pi_map_eval (fun t => ProbComp.eval (sys.invert sk t)) y, PMF.bind_map]; rfl
     · simp only [RandomOracle.overwriteProgramHandler, saltedPSHandler, memoize, StateT.run]
       cases cache.lookup hq <;> simp only [runWith_norm, pmf_norm, ProbComp.eval_uniform]
@@ -837,8 +835,7 @@ private theorem saltedTrack_sim_saltedEmbed {Salt : Type} [DecidableEq M] [Decid
   · rcases q with m | hq <;> dsimp only [saltedTrackHandler, saltedEmbedHandler]
     · cases hyj : st.yAtJ <;>
         simp only [saltedRelate, hyj, PMF.map, Function.comp_def, pmf_norm]
-      simp_rw [PMF.bind_comm (ProbComp.eval (sys.sampleSimPair pk)) (PMF.uniformOfFintype Target)]
-      exact PMF.bind_comm _ _ _
+      pmf_swap
     · cases hlu : st.cache.lookup hq with
       | some _ =>
         cases hyj : st.yAtJ <;>
@@ -2157,10 +2154,8 @@ private theorem eval_detPSOneDistinguisher [DecidableEq M] [DecidableEq Target]
           fun ((mStar, sigStar), (cache, signed, hCount)) =>
             detStateHitCheck (sys.check pk) q_H jStar mStar sigStar cache signed hCount := by
   simp only [detPSOneDistinguisher, runWith_norm, pmf_norm, ProbComp.eval_uniform]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun jStar _ =>
-    PMF.bind_congr_on_support _ _ _ fun yxStar _ =>
-      PMF.bind_congr_on_support _ _ _ fun ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩ _ => ?_
+  pmf_swap with jStar yxStar res
+  rcases res with ⟨⟨mStar, sigStar⟩, cache, signed, hCount⟩
   dsimp only [detStateHitCheck, checkWithHashIndex]
   cases cache.lookup mStar with
   | some _ => simp only [Option.map_some, runWith_norm, pmf_norm]
@@ -2422,9 +2417,7 @@ private theorem detPSOneReal_le_targetExperiment [DecidableEq M] [DecidableEq Ta
             (detInvHandler sys pk jStar.val yStar)).run ([], 0))).map
             fun ((_, sigStar), _) => sys.check pk yStar sigStar := by
     simp only [detInverter, pmf_norm, ProbComp.eval_uniform, ProbComp.eval_unifFin]
-    rw [PMF.bind_comm]
-    refine PMF.bind_congr_on_support _ _ _ fun _ _ =>
-      PMF.bind_congr_on_support _ _ _ fun _ _ => (PMF.bind_pure_comp _ _).symm
+    pmf_swap
   rw [hlhs_eq, hrhs_eq]
   refine PMF.bind_apply_mono_on_support _ _ fun jStar _ => ?_
   have hinv_from_embed (yStar : Target) :
@@ -3544,9 +3537,8 @@ private theorem romBindingExperiment_saltedScheme_eq
           ((ROMSignature.oracle Target (m, s)).run c).bind fun x =>
             (ProbComp.eval (sys.invert sk x.1)).bind fun xOpt =>
               PMF.pure (some (s, xOpt), x.2, accepted ++ [req]) := fun m c req => by
-      refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
-      rw [PMF.bind_comm]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨y, c'⟩ _ => ?_
+      pmf_swap with s yc
+      rcases yc with ⟨y, c'⟩
       simpa only [← PMF.bind_pure_comp, pmf_norm] using congrArg
         (PMF.map fun xOpt : Option Preimage => (some (s, xOpt), (c', accepted ++ [req])))
         (PMF.pi_map_eval (fun y => ProbComp.eval (sys.invert sk y)) y)

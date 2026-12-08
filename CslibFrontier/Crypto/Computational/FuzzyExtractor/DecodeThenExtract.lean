@@ -11,9 +11,8 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -489,10 +488,8 @@ theorem securityAdvantage_lweFuzzyExtractor_le
       LWE.advantage (PMF.uniformOfFintype (Fin l → ZMod q)) W (hardcoreKeyReduction D) +
         LWE.advantage (PMF.uniformOfFintype (Fin l → ZMod q)) W (hardcoreUniformReduction D) := by
   simp only [LWE.advantage, securityAdvantage]
-  rw [realGame_hardcoreKeyReduction decode, realGame_hardcoreUniformReduction decode,
-    randomGame_hardcoreKeyReduction,
-    Game.advantage_comm ((lweFuzzyExtractor m k l q decode).idealGame W D)]
-  exact Game.advantage_triangle _ _ _
+  rw [realGame_hardcoreKeyReduction decode, realGame_hardcoreUniformReduction decode]
+  game_trans using [le_rfl, randomGame_hardcoreKeyReduction D, le_rfl]
 
 end Hardcore
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Core
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Coefficient
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
@@ -164,7 +165,7 @@ theorem edgeWeight_sq (deg : V → ℕ) (θ : ℝ) (u v : V) :
 
 private theorem sqrt_two_le_sqrt_deg_sub_one {d : ℕ} (hd : 3 ≤ d) :
     √2 ≤ √((d : ℝ) - 1) :=
-  sqrt_le_sqrt (by linarith [Nat.ofNat_le_cast (α := ℝ).mpr hd])
+  sqrt_le_sqrt (by cast_linarith)
 
 private theorem edgeWeight_sq_le_half {deg : V → ℕ} {θ : ℝ} {u v : V} (hu : 3 ≤ deg u)
     (hv : 3 ≤ deg v) : edgeWeight deg θ u v ^ 2 ≤ θ ^ 2 / 2 := by
@@ -485,10 +486,8 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
       rw [SimpleGraph.neighborFinset, ← ncard_eq_toFinset_card'] at h1
       rw [le_sub_iff_add_le]
       exact_mod_cast h1.trans_le (hsimple b)
-    have hdb : (3 : ℝ) ≤ deg b := Nat.ofNat_le_cast.mpr (hlo b)
-    have hda : (3 : ℝ) ≤ deg a := Nat.ofNat_le_cast.mpr (hlo a)
-    have hsb_pos : 0 < √((deg b : ℝ) - 1) := sqrt_pos.mpr (by linarith)
-    have hsa_pos : 0 < √((deg a : ℝ) - 1) := sqrt_pos.mpr (by linarith)
+    have hsb_pos : 0 < √((deg b : ℝ) - 1) := sqrt_pos.mpr (by cast_linarith [hlo b])
+    have hsa_pos : 0 < √((deg a : ℝ) - 1) := sqrt_pos.mpr (by cast_linarith [hlo a])
     calc edgeWeight deg θ a b ^ 2 *
           ∑ z ∈ strictStepSet H deg θ (r + 1) a b, bestWalkWeight H deg θ (r + 1) b z ^ 2
         ≤ edgeWeight deg θ a b ^ 2 *
@@ -500,7 +499,7 @@ private theorem edgeWeight_sq_mul_sum_strictStepSet_le (hθ0 : 0 ≤ θ) (hθ1 :
       _ = (θ ^ 2) ^ (r + 1 + 1) / (√((deg a : ℝ) - 1) * √2) := by
           rw [edgeWeight_sq, pow_succ' (θ ^ 2) (r + 1)]
           field_simp
-          rw [sq_sqrt (by linarith)]
+          rw [sq_sqrt (by cast_linarith [hlo b])]
 
 /-- **Root truncation square sum.** At any vertex `u` with `3 ≤ deg u ≤ d` and radius `r + 1 ≥ 1`,
 the squared entries of `bestWalkWeight` that strictly improve from radius `r` to `r + 1` sum to at
@@ -641,7 +640,7 @@ theorem pairCorrelation_comm (d₁ d₂ : ℕ) : pairCorrelation d₁ d₂ = pai
 private theorem pairWeight_le_one {d₁ d₂ : ℕ} (h₁ : 3 ≤ d₁) (h₂ : 3 ≤ d₂) :
     pairWeight d₁ d₂ ≤ 1 := by
   have hs {d : ℕ} (hd : 3 ≤ d) : 1 ≤ √(√((d : ℝ) - 1)) :=
-    Real.one_le_sqrt.mpr (Real.one_le_sqrt.mpr (by linarith [Nat.ofNat_le_cast (α := ℝ).mpr hd]))
+    Real.one_le_sqrt.mpr (Real.one_le_sqrt.mpr (by cast_linarith))
   have hprod := one_le_mul_of_one_le_of_one_le (hs h₁) (hs h₂)
   exact (div_le_one (by linarith)).mpr hprod
 
@@ -857,8 +856,8 @@ private theorem lt_pairCorrelation_of_bounds {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d�
     (h3 : u * (r_hi + 1) < 2 * s_lo) : u < pairCorrelation d₁ d₂ := by
   set a : ℝ := (d₁ : ℝ) - 1
   set b : ℝ := (d₂ : ℝ) - 1
-  have ha : 0 < a := by linarith [Nat.ofNat_le_cast (α := ℝ).mpr hd₁]
-  have hb : 0 < b := by linarith [Nat.ofNat_le_cast (α := ℝ).mpr hd₂]
+  have ha : 0 < a := by cast_linarith
+  have hb : 0 < b := by cast_linarith
   set p : ℝ := a * b
   have hp : 0 < p := mul_pos ha hb
   have hs_eq : √(√a) * √(√b) = √(√p) := by
@@ -889,13 +888,11 @@ private theorem arccos_pairCorrelation_le {d₁ d₂ : ℕ} (hd₁ : 3 ≤ d₁)
 /-- Diagonal evaluation: `pairCorrelation d d = Gaussian.vertexCorrelation d` for `d ≥ 1`. -/
 theorem pairCorrelation_self {d : ℕ} (hd : 1 ≤ d) :
     pairCorrelation d d = Gaussian.vertexCorrelation d := by
-  have hdR : (1 : ℝ) ≤ d := by exact_mod_cast hd
-  have hs : √((d : ℝ) - 1) ^ 2 = (d : ℝ) - 1 := sq_sqrt (by linarith)
+  have hs : √((d : ℝ) - 1) ^ 2 = (d : ℝ) - 1 := sq_sqrt (by cast_linarith)
   rw [pairCorrelation, pairWeight, Gaussian.vertexCorrelation, mul_self_sqrt (sqrt_nonneg _)]
   rcases eq_or_lt_of_le hd with rfl | h1
   · norm_num
-  · have hne : √((d : ℝ) - 1) ≠ 0 :=
-      (sqrt_pos.mpr (by linarith [Nat.ofNat_le_cast (α := ℝ).mpr h1])).ne'
+  · have hne : √((d : ℝ) - 1) ≠ 0 := (sqrt_pos.mpr (by cast_linarith)).ne'
     field_simp
     nlinarith [hs]
 
@@ -1040,10 +1037,10 @@ theorem layoutBound_five_weighted : LayoutBound 5 WeightedKernel.fiveCoefficient
   rcases (by omega : (d₁ = 4 ∧ d₂ = 4) ∨ (d₁ = 3 ∧ d₂ = 5) ∨ (d₁ = 4 ∧ d₂ = 5) ∨
       (d₁ = 5 ∧ d₂ = 5)) with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · rw [pairCorrelation_four_four, arccos_cos (by positivity) (by linarith [pi_pos])]
-    push_cast; linarith [pi_lt_d4]
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_three_five_le]
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_four_five_le]
-  · rw [pairCorrelation_five_five]; push_cast; linarith
+    cast_linarith [pi_lt_d4]
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_three_five_le]
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_four_five_le]
+  · rw [pairCorrelation_five_five]; cast_linarith
 
 /-- **Degree-six weighted layout bound.** Connected loopless multigraphs of maximum degree six
 have layouts of width `(sixCoefficient + o(1)) β₁ + o(|V|)`, where
@@ -1057,11 +1054,11 @@ theorem layoutBound_six_weighted : LayoutBound 6 WeightedKernel.sixCoefficient :
   rcases (by omega : (d₁ = 4 ∧ d₂ = 5) ∨ (d₁ = 3 ∧ d₂ = 6) ∨ (d₁ = 4 ∧ d₂ = 6) ∨
       (d₁ = 5 ∧ d₂ = 5) ∨ (d₁ = 5 ∧ d₂ = 6) ∨ (d₁ = 6 ∧ d₂ = 6)) with
     ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_four_five_le]
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_three_six_le]
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_four_six_le]
-  · rw [pairCorrelation_five_five]; push_cast; linarith [WeightedKernel.arccos_four_fifths_le]
-  · push_cast; linarith [WeightedKernel.arccos_pairCorrelation_five_six_le]
-  · rw [pairCorrelation_six_six]; push_cast; linarith
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_four_five_le]
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_three_six_le]
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_four_six_le]
+  · rw [pairCorrelation_five_five]; cast_linarith [WeightedKernel.arccos_four_fifths_le]
+  · cast_linarith [WeightedKernel.arccos_pairCorrelation_five_six_le]
+  · rw [pairCorrelation_six_six]; cast_linarith
 
 end Cslib.Circuits.Frontier

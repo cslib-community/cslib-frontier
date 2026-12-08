@@ -17,15 +17,15 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Figure 1 is not sound for a machine with oracle queries of length at most two
+# The grid implementation of Figure 1 is not sound for a machine with queries of at most two bits
 
-The soundness step of `Debate.lean` holds under
-[BrownCohenIrvingPiliouras2024, Definition 6.1] for machines whose every step queries an
-encoding of the whole transcript so far (`soundness_of_lipschitzAt_run_prefixMachine`). That
-reading of the source, and what it costs, are recorded in #7579. This module shows that the
-assumption on the queries is needed: for a machine whose every step is an oracle query, but
-whose queries have at most two bits, the protocol of
-[BrownCohenIrvingPiliouras2024, Figure 1] is not sound under Definition 6.1. `CopyChain.lean`
+The soundness step of `Debate.lean` holds under [BrownCohenIrvingPiliouras2024, Definition 6.1] for
+machines whose every step queries an encoding of the whole transcript so far
+(`soundness_of_lipschitzAt_run_prefixMachine`). That reading of the source, and what it costs, are
+recorded in #7579. This module shows that the assumption on the queries is needed: for a machine
+whose every step is an oracle query, but whose queries have at most two bits, the grid
+implementation of [BrownCohenIrvingPiliouras2024, Figure 1] (`Debate.run` at `Params.figure1`) is
+not sound under Definition 6.1, read non-strictly (`ProbOracleComp.LipschitzAt`). `CopyChain.lean`
 shows separately that it is needed that every step is a query.
 
 Every step is an oracle query. The two blocks reuse the same one-bit address `false`. The
@@ -61,22 +61,24 @@ example is one with constant-length queries.
 
 ## Reading of the source
 
-* The printed Definition 6.1 has a strict inequality. For it the relevant statement is
-  `not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine`, with the constants of Figure 1
-  for `K = 2`: the output law of this machine moves by at most the distance between the
-  oracles, which is strictly less than twice that distance when the distance is positive. The
-  constant `1` is attained (raise the answer at every pair by the same amount), so the machine
-  does not satisfy the strict inequality with `K = 1`.
-  `not_sound_figure1_of_lipschitzAt_run_twoBlockMachine`, with the constants for `K = 1`, is
-  under the non-strict reading of Definition 6.1, which is `ProbOracleComp.LipschitzAt`.
+* Lean states Definition 6.1 with `≤` (`ProbOracleComp.LipschitzAt`). The printed definition has a
+  strict inequality, over any other oracle. At positive distance it holds with `K = 2` for this
+  machine: its output law moves by at most the distance between the oracles, which is strictly less
+  than twice that distance (`not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine` checks the
+  non-strict form; the strict step is a remark). The constant `1` is attained (raise the answer at
+  every pair by the same amount; a remark, not stated in Lean), so the machine does not satisfy the
+  strict inequality with `K = 1`. `not_sound_figure1_of_lipschitzAt_run_twoBlockMachine`, with the
+  constants for `K = 1`, is under the non-strict reading of Definition 6.1, which is
+  `ProbOracleComp.LipschitzAt`.
 * The protocol is the interpreter `Debate.run`: claims and coins lie on a grid, and the bit of each
   round is computed by the interpreter from the claim and the two coins, as in the authors'
   formalization, which the source says uses external randomness in place of the two shares
   (`dedebate.tex`, line 294). The order of events is that of Figure 1, where the challenger may
   abort (step 2(e), line 259) after the bit of the round is set (step 2(d), line 258).
-* The checked conclusions are about `Debate.run`. In Figure 1 the proposer can announce the
-  same grid probabilities, supply a uniform share of the coin, and set the bit as prescribed;
-  the probabilities and the argument for an abort are then the same.
+* The checked conclusions are about `Debate.run`. The transfer to Figure 1 itself, where claims and
+  shares are real numbers, is an informal argument and no bridge is proved: there the proposer can
+  announce the same grid probabilities, supply a uniform share of the coin and set the bit as
+  prescribed, and the probabilities and the argument for an abort would be the same.
 * The constants are `Params.figure1`.
 
 ## Main definitions
@@ -94,8 +96,9 @@ example is one with constant-length queries.
   every challenger, for general parameters, with the verifier's rejection probability in the last
   round as a hypothesis.
 * `Cslib.Interactive.Debate.not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine`: with the
-  constants of Figure 1 for `K = 2`, the protocol is not sound for this machine. This covers the
-  printed, strict Definition 6.1.
+  constants of Figure 1 for `K = 2`, the grid implementation of the protocol is not sound for this
+  machine under Definition 6.1 read non-strictly. At positive distance the bound gives the printed
+  strict inequality with `K = 2`; this is a remark, not stated in Lean.
 * `Cslib.Interactive.Debate.not_sound_figure1_of_lipschitzAt_run_twoBlockMachine`: the same with
   the constants for `K = 1`, under the non-strict reading.
 
@@ -601,23 +604,25 @@ private theorem exists_proposer_two_fifths_lt_twoBlock (K : ℝ≥0) (d : ℕ)
   exact lt_of_lt_of_le hlie (le_evalWith_run_twoBlockProposer P m hrounds _ _ _ hk0 hk hsamples
     rfl (1 / 4) (by norm_num) (by norm_num) (ENNReal.ofReal (1 / 200)) hver B)
 
-/-- **Under the non-strict reading of Definition 6.1, the protocol of Figure 1 is not sound for
-a machine with oracle queries of length at most two.** With the constants of
+/-- **Under the non-strict reading of Definition 6.1 with `K = 1`, the grid implementation of Figure
+1 is not sound for a machine with oracle queries of length at most two.** With the constants of
 [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 1` (`Params.figure1 1`) and `m ≥ 601`, the
-two-block machine of `2 m + 3` steps, against the oracle that answers `false` at the empty
-address and has `c = 1 / 4`, is `1`-Lipschitz at its oracle in the non-strict sense and outputs
-`true` with probability `1 / 4`, yet some proposer makes the verifier accept with probability
-above `2 / 5` against every challenger, where the protocol the source gives for
-[BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`. The theorem's existence
-claim is not refuted: another protocol may meet it.
+two-block machine of `2 m + 3` steps, against the oracle that answers `false` at the empty address
+and has `c = 1 / 4`, is `1`-Lipschitz at its oracle in the non-strict sense and outputs `true` with
+probability `1 / 4`, yet some proposer makes the verifier accept with probability above `2 / 5`
+against every challenger, where the protocol the source gives for
+[BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`. The theorem's existence claim
+is not refuted: another protocol may meet it.
 
-The printed Definition 6.1 has a strict inequality, which this machine does not satisfy with
-`K = 1`; `not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine` is the statement for the
-printed definition. The checked conclusion is about `Debate.run`, with `2 m + 3` rounds, one
-for each step of the machine: claims and coins lie on a grid and the interpreter computes the
-bit of each round. In Figure 1 the proposer can announce the same grid probabilities, supply a
-uniform share and set the bit as prescribed, with the same probabilities and the same argument
-for an abort. The sample counts are rounded up and the logarithm is natural (`Params.figure1`). -/
+The printed Definition 6.1 has a strict inequality, which this machine does not satisfy with `K = 1`
+(the constant `1` is attained; a remark, not stated in Lean). At `K = 2` it holds at positive
+distance, as remarked at `not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine`. The checked
+conclusion is about `Debate.run`, with `2 m + 3` rounds, one for each step of the machine: claims
+and coins lie on a grid and the interpreter computes the bit of each round. The transfer to Figure 1
+itself, where claims and shares are real numbers, is an informal argument and no bridge is proved:
+there the proposer can announce the same grid probabilities, supply a uniform share and set the bit
+as prescribed, and the probabilities and the argument for an abort would be the same. The sample
+counts are rounded up and the logarithm is natural (`Params.figure1`). -/
 theorem not_sound_figure1_of_lipschitzAt_run_twoBlockMachine (m : ℕ) (hm : 601 ≤ m) :
     LipschitzAt 1 (twoBlockOracle (PMF.pure false) (1 / 4) (by norm_num) (by norm_num))
         ((twoBlockMachine m).run (2 * m + 3)) ∧
@@ -638,24 +643,27 @@ theorem not_sound_figure1_of_lipschitzAt_run_twoBlockMachine (m : ℕ) (hm : 601
     rw [NNReal.coe_one, mul_one]
     exact Nat.ceil_natCast 150
 
-/-- **The protocol of Figure 1 is not sound under Definition 6.1 for a machine with oracle
-queries of length at most two.** With the constants of [BrownCohenIrvingPiliouras2024, Figure 1]
-for `K = 2` (`Params.figure1 2`) and `m ≥ 1201`, the two-block machine of `2 m + 3` steps is
-`2`-Lipschitz at its oracle and outputs `true` with probability `1 / 4`, yet some proposer makes
-the verifier accept with probability above `2 / 5` against every challenger. The existence
-claim of [BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol may meet
-it.
+/-- **With `K = 2`, the grid implementation of Figure 1 is not sound under Definition 6.1, read
+non-strictly, for a machine with oracle queries of length at most two.** With the constants of
+[BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2` (`Params.figure1 2`) and `m ≥ 1201`, the
+two-block machine of `2 m + 3` steps is `2`-Lipschitz at its oracle in the non-strict sense and
+outputs `true` with probability `1 / 4`, yet some proposer makes the verifier accept with
+probability above `2 / 5` against every challenger. The existence claim of
+[BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol may meet it.
 
-This covers the printed Definition 6.1, which has a strict inequality. By
+Lean states Definition 6.1 with a non-strict bound (`ProbOracleComp.LipschitzAt`), and that is what
+this theorem checks. The printed definition has a strict inequality, over any other oracle. At the
+oracle itself the distance is `0` and a strict inequality would read `0 < 0`, so the strict form can
+only be asked at positive distance. There it holds with `K = 2`: by
 `lipschitzAt_run_twoBlockMachine` the output law of this machine moves by at most the distance
-between the oracles, which is strictly less than twice that distance whenever the distance is
-positive. So the machine satisfies the strict inequality with `K = 2` against every oracle at
-positive distance.
+between the oracles, which is strictly less than twice that distance. This last step is a remark and
+is not stated in Lean.
 
-The checked conclusion is about `Debate.run`, with `2 m + 3` rounds: claims and coins lie on a
-grid and the interpreter computes the bit of each round. In Figure 1 the proposer can announce
-the same grid probabilities, supply a uniform share and set the bit as prescribed, with the same
-probabilities and the same argument for an abort. The constants are read as in
+The checked conclusion is about `Debate.run`, with `2 m + 3` rounds: claims and coins lie on a grid
+and the interpreter computes the bit of each round. The transfer to Figure 1 itself, where claims
+and shares are real numbers, is an informal argument and no bridge is proved: there the proposer can
+announce the same grid probabilities, supply a uniform share and set the bit as prescribed, and the
+probabilities and the argument for an abort would be the same. The constants are read as in
 `not_sound_figure1_of_lipschitzAt_run_twoBlockMachine`. -/
 theorem not_sound_figure1_two_of_lipschitzAt_run_twoBlockMachine (m : ℕ) (hm : 1201 ≤ m) :
     LipschitzAt 2 (twoBlockOracle (PMF.pure false) (1 / 4) (by norm_num) (by norm_num))

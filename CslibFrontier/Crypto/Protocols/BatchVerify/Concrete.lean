@@ -589,10 +589,7 @@ theorem inv_le_batchSchnorrSmallSoundness_succProbability (q L : ℕ → ℕ) (G
   simp only [hzero, decide_true, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
     pow_one] at hge
   rw [← heq] at hge
-  have hL0 : (L n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (L n))
-  rw [← Game.coe_succProbability_ennreal, ← ENNReal.coe_natCast, ← ENNReal.coe_inv hL0,
-    ENNReal.coe_le_coe] at hge
-  exact hge
+  ennreal_to_nnreal [Game.succProbability] using hge
 
 end NonVacuity
 

@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Algebra.BigOperators.Group.List.Basic
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Positivity
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
 
 /-!
@@ -113,9 +114,7 @@ theorem encRatUnary_apply (q : ℚ) :
 /-- Exact bit length of `encRatUnary q`. -/
 theorem length_encRatUnary (q : ℚ) :
     (encRatUnary q).length = 2 * q.num.natAbs + q.den + 7 := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encRatUnary_apply, length_encProd, hb, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encRatUnary_apply]
 
 /-- Every rational's denominator is bounded above by `(encRatUnary q).length`. -/
 theorem den_le_length_encRatUnary (q : ℚ) : q.den ≤ (encRatUnary q).length := by

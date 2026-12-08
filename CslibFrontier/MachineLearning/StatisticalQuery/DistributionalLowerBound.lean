@@ -421,21 +421,21 @@ inductive DetOneMStatAlg (X : Type*) (L : ℕ) : ℕ → Type _ where
 
 /-! ### Core bad-set and tolerance lemmas for `HasStatDimAtLeast` -/
 
+open Classical in
 /-- For a single query `h : X → Fin L` and bin `ℓ`, the set of distributions in `𝒟₀` where
 $|p'_\ell - p_\ell| > \kappa \sqrt{p_\ell}$ has size strictly less than $|\mathcal{D}_0| / d$. -/
 private noncomputable def binBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
-    (D : PMF X) (κ : ℝ) (h : X → Fin L) (ℓ : Fin L) : Finset (PMF X) := by
-  classical
-  exact 𝒟₀.filter fun D' ↦
+    (D : PMF X) (κ : ℝ) (h : X → Fin L) (ℓ : Fin L) : Finset (PMF X) :=
+  𝒟₀.filter fun D' ↦
     0 < mvstatProb L D h {ℓ} ∧
       κ * Real.sqrt (mvstatProb L D h {ℓ}) <
         |mvstatProb L D' h {ℓ} - mvstatProb L D h {ℓ}|
 
+open Classical in
 /-- Total bad set $B(h) = \bigcup_{\ell \in \mathrm{Fin}\,L} B_\ell(h)$ for query `h`. -/
 private noncomputable def queryBadSet {X : Type*} [Fintype X] {L : ℕ} (𝒟₀ : Finset (PMF X))
-    (D : PMF X) (κ : ℝ) (h : X → Fin L) : Finset (PMF X) := by
-  classical
-  exact Finset.univ.biUnion fun ℓ : Fin L ↦ binBadSet 𝒟₀ D κ h ℓ
+    (D : PMF X) (κ : ℝ) (h : X → Fin L) : Finset (PMF X) :=
+  Finset.univ.biUnion fun ℓ : Fin L ↦ binBadSet 𝒟₀ D κ h ℓ
 
 private theorem card_binBadSet_lt {X : Type*} [Fintype X] {L : ℕ}
     {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} {d : ℕ}

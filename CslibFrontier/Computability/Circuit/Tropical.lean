@@ -229,11 +229,11 @@ inductive TropPoly (Var : Type*) where
   | mul : TropPoly Var → TropPoly Var → TropPoly Var
   deriving DecidableEq
 
+open Classical in
 /-- The finset of distinct monomials appearing in a formal tropical polynomial `p`. -/
 @[expose] noncomputable def TropPoly.monomialSet (p : TropPoly Var) :
-    Finset (TropMonomial Var) := by
-  classical
-  exact match p with
+    Finset (TropMonomial Var) :=
+  match p with
   | .constZero => {0}
   | .var x => {Finsupp.single x 1}
   | .add p q => p.monomialSet ∪ q.monomialSet

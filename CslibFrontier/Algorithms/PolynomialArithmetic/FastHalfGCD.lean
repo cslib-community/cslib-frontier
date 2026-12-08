@@ -11,7 +11,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 public import Mathlib.Algebra.Polynomial.FieldDivision
 
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -140,13 +140,13 @@ theorem entryDegLe_mul {F : Type*} [Semiring F] {M N : PolyMat2 F} {k₁ k₂ : 
     (M.mul N).EntryDegLe (k₁ + k₂) := by
   obtain ⟨hma, hmb, hmc, hmd⟩ := hM
   obtain ⟨hna, hnb, hnc, hnd⟩ := hN
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul] <;> compute_degree <;> omega
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul] <;> nat_degree
 
 theorem entryDegLe_euclidStep_mul {F : Type*} [Ring F] {M : PolyMat2 F} {q : F[X]} {k dq : ℕ}
     (hM : M.EntryDegLe k) (hq : q.natDegree ≤ dq) :
     ((euclidStep q).mul M).EntryDegLe (k + dq) := by
   obtain ⟨hma, hmb, hmc, hmd⟩ := hM
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul, euclidStep] <;> compute_degree <;> omega
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> dsimp only [mul, euclidStep] <;> nat_degree
 
 /-- Every common divisor of `(u, v)` divides `(M.apply u v)`, and when `det M = ±1`, conversely. -/
 theorem dvd_iff_of_det_eq_pm_one {F : Type*} [CommRing F] {M : PolyMat2 F}
@@ -232,9 +232,7 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
   have hu0_lt : u0.natDegree < m := mod_X_pow_deg_lt r₀ hm
   have hu1_lt : u1.natDegree < m := mod_X_pow_deg_lt r₁ hm
   have herr_lt (P₁ P₂ : F[X]) (h₁ : P₁.natDegree ≤ k) (h₂ : P₂.natDegree ≤ k) :
-      (P₁ * u0 + P₂ * u1).natDegree < k + m := by
-    compute_degree
-    omega
+      (P₁ * u0 + P₂ * u1).natDegree < k + m := by nat_degree
   have hb1_eq : b₀ = (M.apply a0 a1).1 * X ^ m + (M.a * u0 + M.b * u1) := by
     have h1 : (M.apply r₀ r₁).1 = b₀ := congrArg Prod.fst happly
     rw [← h1]
@@ -266,10 +264,8 @@ private theorem apply_shift_deg {F : Type*} [Field F] {M : PolyMat2 F} {r₀ r�
   rw [hb2_eq]
   rcases ha''lt with h0 | hlt
   · rw [h0, zero_mul, zero_add]
-    compute_degree
-    omega
-  · compute_degree
-    omega
+    nat_degree
+  · nat_degree
 
 private theorem euclidStep_step_props {F : Type*} [Field F] {R : PolyMat2 F} {r₀ r₁ b₀ b₁ : F[X]}
     (hRdet : R.det = 1 ∨ R.det = -1) (happly : R.apply r₀ r₁ = (b₀, b₁)) :

@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.NumberTheory.Harmonic
 import CslibFrontier.Computability.WordRAM.Randomized.LoopSegment
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.Sort
 import Mathlib.Data.Rat.BigOperators
@@ -1259,13 +1260,12 @@ private theorem outerBody_drift_step {w : ℕ} {input : List ℕ} {x : Data 16}
     have hcost := sum_childStack_le subCost subCost_nonneg
       (List.countP_le_length.trans_eq (length_memSlice vlo vhi x.mem))
       (hread_yk : readStack input.length (y k) = pushChildren S₀ vlo vhi _ _)
-    have hstep : ((8 + t k + 2 : ℕ) : ℝ) ≤ 28 * (vhi - vlo : ℕ) := by
-      exact_mod_cast (by omega : 8 + t k + 2 ≤ 28 * (vhi - vlo))
     dsimp only
     rw [show ((8 + t k : ℕ) : ℝ≥0∞) + 2 = ENNReal.ofReal ((8 + t k + 2 : ℕ) : ℝ) by
           rw [ENNReal.ofReal_natCast]; push_cast; rfl,
         expPotential, ← ENNReal.ofReal_add (by positivity) (list_sum_subCost_nonneg _)]
-    exact ENNReal.ofReal_le_ofReal (by linarith)
+    exact ENNReal.ofReal_le_ofReal
+      (by cast_linarith [show 8 + t k + 2 ≤ 28 * (vhi - vlo) by omega])
 
 private theorem outerInv_init_of_mem {w : ℕ} {input : List ℕ} {x : Data 16}
     (hw : logWidth 3 input.length ≤ w)
@@ -1357,12 +1357,10 @@ private theorem expPotential_init_le {n : ℕ} {x_init : Data 16}
     refine ENNReal.ofReal_le_ofReal ?_
     have hlog : (harmonic n : ℝ) ≤ (Nat.log 2 n : ℝ) + 1 := by
       exact_mod_cast harmonic_le_log_add_one n
-    have hn_le : (n : ℝ) + 1 ≤ 2 * n := by exact_mod_cast (by omega : n + 1 ≤ 2 * n)
     calc subCost n
         ≤ 56 * ((n : ℝ) + 1) * (harmonic n : ℝ) := subCost_le_formula n
       _ ≤ 56 * ((n : ℝ) + 1) * ((Nat.log 2 n : ℝ) + 1) := by gcongr
-      _ ≤ ((112 * n * (Nat.log 2 n + 1) : ℕ) : ℝ) := by
-          push_cast; nlinarith [show (0 : ℝ) ≤ Nat.log 2 n + 1 by positivity]
+      _ ≤ ((112 * n * (Nat.log 2 n + 1) : ℕ) : ℝ) := by cast_nlinarith
   · simp
 
 private theorem halted_sorted_realizes {w : ℕ} {input : List ℕ} {y : Data 16}

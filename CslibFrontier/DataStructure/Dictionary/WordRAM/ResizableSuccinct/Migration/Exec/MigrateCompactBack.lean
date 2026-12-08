@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -156,20 +157,17 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
   set arenaB := newMeta + offNew
   have h225_old : 225 ≤ offCompItems U w N_old := le_offCompItems_225 U w N_old
   have h225_new : 225 ≤ offNew := le_offCompItems_225 U w N_new
-  have hfit_ar : Fits w (arenaB + arenaW) := hpeak_eq ▸ hfit_peak
+  have hfit_ar : Fits w (base + offCompItems U w N_old + offNew + arenaW) := hpeak_eq ▸ hfit_peak
   have hiwn_le_aw : iwNew ≤ arenaW := (le_max_right _ _).trans (Nat.le_add_right _ 6)
-  have hfit_nm : Fits w (newMeta + offNew) := hfit_ar.of_le (Nat.le_add_right _ _)
-  have hfit1 : Fits w 1 := hfit_nm.of_le (by omega)
   -- Leftward copy #1: `[newMeta, newMeta + offNew)` -> `[base, base + offNew)`
   obtain ⟨z₈, hcont_cl1, hz₈b, hz₈f, hz₈_fr, hcp_cl1, hout_cl1, hf₈⟩ :=
     copyLeftStep_exec (C := 1008 * n + 879) mNewMeta mBase mOffNew hz₄b hz₄f_eq hz₄_fr_reg
       hz₄_nm hz₄_base hz₄_off (mReg_ne (by decide)) (mReg_ne (by decide)) (mReg_ne (by decide))
-      (Nat.le_add_right _ _) ((Nat.le_add_right arenaB arenaW).trans_eq hpeak_eq.symm) hfit1
+      (Nat.le_add_right _ _) ((Nat.le_add_right arenaB arenaW).trans_eq hpeak_eq.symm) (by fits)
       (by wram_omega [offCompItems_le_linear hw hNU_new hhdr_z₄.fits_U])
   -- Leftward copy #2: `[arenaB, arenaB + iwNew)` -> `[base + offNew, base + offNew + iwNew)`
-  have hfit_ib : Fits w (base + offNew) := hfit_nm.of_le (by wram_omega)
   obtain ⟨hex_ib, hz₉b⟩ := RDemonicExec.add_bdd mItemBase mBase mOffNew (base + offNew) hz₈b hz₈f.le
-    (by rw [(hf₈ _ rfl).trans hz₄_base, (hf₈ _ rfl).trans hz₄_off]) hfit_ib
+    (by rw [(hf₈ _ rfl).trans hz₄_base, (hf₈ _ rfl).trans hz₄_off]) (by fits)
   set z₉ := z₈.set mItemBase (base + offNew)
   have hf_4_9 : MigFrame _ z₄ z₉ := hf₈.set_right
   obtain ⟨z₁₃, hcont_cl2, hz₁₃b, hz₁₃f, -, hcp_cl2, hout_cl2, hf₁₃⟩ :=
@@ -177,7 +175,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
       (by simp [z₉, RData.set, hz₈_fr]) ((hf_4_9 _ rfl).trans hz₄_ar) (by simp [z₉, RData.set])
       ((hf_4_9 _ rfl).trans hz₄_iwn) (mReg_ne (by decide)) (mReg_ne (by decide))
       (mReg_ne (by decide)) (by wram_omega)
-      ((Nat.add_le_add_left hiwn_le_aw arenaB).trans_eq hpeak_eq.symm) hfit1
+      ((Nat.add_le_add_left hiwn_le_aw arenaB).trans_eq hpeak_eq.symm) (by fits)
       (by wram_omega [compactedItemWords_le_linear (U := U) (V := V) (w := w) (N := N_new) (n := n)
             hw hU.le hV])
   have hf_4_13 := hf_4_9.trans hf₁₃
@@ -194,7 +192,7 @@ theorem migrateCompactBackCode_exec {U V w N_old N_new n base : ℕ}
     (by simp [z₁₄, RData.set, (hf_4_13 _ rfl).trans hz₄_pf, peakF, frNew])
   set z₁₅ := z₁₄.set mK (peakF - frNew)
   obtain ⟨hex_sh, hzb, hzf_raw, hz_clear_lt, hf_sh⟩ :=
-    exec_shrink hz₁₅b hfit1 hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, RData.set, peakF, frNew])
+    exec_shrink hz₁₅b (by fits) hz₁₃f le_rfl hfrNew_le (by simp [z₁₅, RData.set, peakF, frNew])
   set z := shrinkPost mK mIdx mZero mOne z₁₅
   have hf_all := (hf_4_13.set_right.set_right).trans hf_sh
   have hzf : z.frontier = base + compactedEpochWords U V w N_new n := hzf_raw.trans (by

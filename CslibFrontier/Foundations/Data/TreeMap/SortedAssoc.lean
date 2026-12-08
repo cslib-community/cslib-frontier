@@ -29,7 +29,7 @@ Ported from `cslib-community/EpsilonEridani` at commit `1966ab476`:
 
 public section
 
-variable {α β : Type} [LinearOrder α]
+variable {α β : Type*} [LinearOrder α]
 
 namespace Std.TreeMap
 

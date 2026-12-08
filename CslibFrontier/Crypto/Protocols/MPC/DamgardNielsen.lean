@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Protocols.MPC.Broadcast
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Linear
 public import Mathlib.Data.Matrix.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.LinearAlgebra.Vandermonde
 
@@ -640,12 +640,7 @@ theorem eval_map_secrets_and_restrict_sampleDoubleShareBatch {F : Type} [Field F
   rw [eval_sampleDoubleShareBatch_eq_pi]
   let f (sh : Fin m → DoubleShare F) : F × (I → DoubleShare F) :=
     (Shamir.Polynomial.reconstruct params.point (degTShares sh), I.restrict sh)
-  let eProd : (Fin k → F × (I → DoubleShare F)) ≃
-      ((Fin k → F) × (Fin k → (I → DoubleShare F))) :=
-    { toFun := fun g => (fun l => (g l).fst, fun l => (g l).snd)
-      invFun := fun p l => (p.fst l, p.snd l)
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
+  let eProd := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => F) (fun _ => I → DoubleShare F)
   have hcomp :
       (fun (sh : Fin k → Fin m → DoubleShare F) =>
           (fun l => Shamir.Polynomial.reconstruct params.point (degTShares (sh l)),
@@ -657,7 +652,9 @@ theorem eval_map_secrets_and_restrict_sampleDoubleShareBatch {F : Type} [Field F
           (ProbComp.eval (sampleDoubleShare params ((Fintype.card_fin m).symm ▸ h2t))).map f) =
         fun _ : Fin k => PMF.uniformOfFintype (F × (I → DoubleShare F)) :=
     funext fun _ => hsingle
-  rw [hconst, PMF.pi_uniformOfFintype, PMF.uniformOfFintype_map_equiv]
+  rw [hconst, PMF.pi_uniformOfFintype]
+  conv_rhs => rw [← PMF.map_id (PMF.uniformOfFintype _)]
+  relabel_uniform eProd
 
 /-! ### 3. Damgård–Nielsen 1-Round Online Multiplication -/
 
@@ -890,8 +887,8 @@ private theorem realJoint_dn07MulProtocol_eq_idealJoint_of_deg2T {F : Type} [Fie
       left_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel]
       right_inv := fun ⟨_, _, _⟩ => by simp only [sub_sub_cancel] }
   rw [eval_idealJoint_dn07Mul params h2t I xy sec hrec, Protocol.realJoint,
-    evalWith_dn07MulProtocol, PMF.map_comp, ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  refine congrArg (PMF.map · _) (funext fun dd => ?_)
+    evalWith_dn07MulProtocol]
+  relabel_uniform e with dd
   have hmsgs :
       (fun j => dn07MulStep (xy j) (dd.deal j).deg2T) = fun j =>
         Shamir.share (doubleParams params ((Fintype.card_fin m).symm ▸ h2t))
@@ -903,7 +900,7 @@ private theorem realJoint_dn07MulProtocol_eq_idealJoint_of_deg2T {F : Type} [Fie
         Shamir.share params dd.randT sec :=
     funext (dn07MulFinish_eq_share_of_deg2T params h2t xy rW sec hxy dd)
   refine Prod.ext (funext fun i => ?_) ?_
-  · simp only [Function.comp_def, e, Equiv.coe_fn_mk]
+  · simp only [e, Equiv.coe_fn_mk]
     rw [← hmsgs]
     have hdegT : Shamir.share params dd.randT sec i.val - (sec - dd.secret) =
         (dd.deal i.val).degT := by
@@ -918,9 +915,9 @@ private theorem realJoint_dn07MulProtocol_eq_idealJoint_of_deg2T {F : Type} [Fie
       dsimp only [dn07MulStep] at hs
       rw [← hs, sub_sub_cancel]
     refine congrArg (fun x => dn07ViewOf i.val (xy i.val) x _) ?_
-    ext <;> assumption
-  · simp only [Function.comp_def, e, Equiv.coe_fn_mk]
-    exact hout.symm
+    exact DoubleShare.ext hdegT.symm hdeg2T.symm
+  · simp only [e, Equiv.coe_fn_mk]
+    exact hout
 
 /-- **DN07 Online Privacy on Degree-`t` Shamir Inputs:** for any `2 * params.threshold < m`
 and any degree-`t` Shamir input shares `(x, y)`, the ideal joint distribution under
