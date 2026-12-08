@@ -122,7 +122,7 @@ theorem fisherInformation_sum_le (hw : ∀ t, 0 ≤ w t) (hf : ∀ t x, 0 < f t 
     (integrable_finsetSum _ fun t _ => (hJ t).const_mul (w t))
     (deriv_sqrt_sum_sq_le hw hf hd hpos)
   rw [integral_finsetSum _ fun t _ => (hJ t).const_mul (w t)] at hI
-  simp only [fisherInformation, integral_const_mul] at hI ⊢
+  simp only [fisherInformation_def, integral_const_mul] at hI ⊢
   calc 4 * ∫ x, deriv (fun y => √(∑ t, w t * f t y)) x ^ 2
       ≤ 4 * ∑ t, w t * ∫ x, deriv (fun y => √(f t y)) x ^ 2 := by linarith
     _ = ∑ t, w t * (4 * ∫ x, deriv (fun y => √(f t y)) x ^ 2) := by
