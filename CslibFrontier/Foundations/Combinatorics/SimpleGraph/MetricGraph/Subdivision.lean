@@ -754,64 +754,70 @@ private theorem dist_le_subdivideToMetric [Finite V] {B : Finset (MetricGraph W)
       · simp only [subdivideToMetric, lift_edgePoint, dist_edgePoint_edgePoint_of_edge_ne he]
         exact hViaEdge d₁' d₂' r₁ r₂
 
+private theorem subdivideToMetric_bijective [Finite V] {B : Finset (MetricGraph W)}
+    (hV : ∀ v : V, vertex v ∈ B) : Function.Bijective (subdivideToMetric hV) := by
+  refine ⟨fun p q hpq => dist_eq_zero.mp <| le_antisymm
+    (by simpa only [hpq, dist_self] using dist_le_subdivideToMetric hV p q) dist_nonneg, ?_⟩
+  intro y
+  induction y using ind_simple with
+  | vertex v => exact ⟨vertex ⟨vertex v, hV v⟩, by simp only [subdivideToMetric, lift_vertex]⟩
+  | edgePoint d u =>
+    by_cases hu : edgePoint d u ∈ B
+    · exact ⟨vertex ⟨edgePoint d u, hu⟩, by simp only [subdivideToMetric, lift_vertex]⟩
+    · classical
+      let P : Finset unitInterval := B.preimage (edgePoint d) (edgePoint_injective d).injOn
+      have hP_mem (r : unitInterval) : r ∈ P ↔ edgePoint d r ∈ B := Finset.mem_preimage
+      have hu0 : (0 : ℝ) < u := lt_of_le_of_ne u.property.1 fun h => hu <| by
+        rw [show u = 0 from Subtype.ext h.symm, edgePoint_zero]
+        exact hV d.fst
+      have hu1 : (u : ℝ) < 1 := lt_of_le_of_ne u.property.2 fun h => hu <| by
+        rw [show u = 1 from Subtype.ext h, edgePoint_one]
+        exact hV d.snd
+      let P_lt := P.filter (fun q : unitInterval => (q : ℝ) < u)
+      let P_gt := P.filter (fun q : unitInterval => (u : ℝ) < q)
+      have hlt_ne : P_lt.Nonempty := ⟨0, Finset.mem_filter.mpr
+        ⟨(hP_mem 0).mpr (by rw [edgePoint_zero]; exact hV d.fst), hu0⟩⟩
+      have hgt_ne : P_gt.Nonempty := ⟨1, Finset.mem_filter.mpr
+        ⟨(hP_mem 1).mpr (by rw [edgePoint_one]; exact hV d.snd), hu1⟩⟩
+      let s : unitInterval := P_lt.max' hlt_ne
+      let t : unitInterval := P_gt.min' hgt_ne
+      have hsF := Finset.mem_filter.mp (P_lt.max'_mem hlt_ne)
+      have htF := Finset.mem_filter.mp (P_gt.min'_mem hgt_ne)
+      have hst : (s : ℝ) < t := hsF.2.trans htF.2
+      have hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < t → edgePoint d r ∉ B := by
+        intro r hsr hrt hrB
+        have hrP := (hP_mem r).mpr hrB
+        rcases lt_trichotomy (r : ℝ) u with hru | hru | hur
+        · exact absurd (Finset.le_max' P_lt r (Finset.mem_filter.mpr ⟨hrP, hru⟩))
+            (not_le_of_gt hsr)
+        · exact hu ((congrArg (edgePoint d) (Subtype.ext hru)).symm ▸ hrB)
+        · exact absurd (Finset.min'_le P_gt r (Finset.mem_filter.mpr ⟨hrP, hur⟩))
+            (not_le_of_gt hrt)
+      have hneV : (⟨edgePoint d s, (hP_mem s).mp hsF.1⟩ : { z // z ∈ B }) ≠
+          ⟨edgePoint d t, (hP_mem t).mp htF.1⟩ :=
+        fun h => hst.ne (congrArg Subtype.val (edgePoint_injective d (congrArg Subtype.val h)))
+      let d' : (subdivide W B hV).graph.Dart :=
+        ⟨(_, _), ⟨hneV, d, s, t, hst, rfl, rfl, hno⟩⟩
+      obtain ⟨_, rfl_s, rfl_t⟩ :=
+        subAdj_witness_eq (subDart_spec d').1 hst (subDart_spec d').2.1 (subDart_spec d').2.2.1
+      let τ : unitInterval := ⟨((u : ℝ) - s) / (t - s),
+        div_nonneg (sub_nonneg.mpr hsF.2.le) (sub_nonneg.mpr hst.le),
+        div_le_one_of_le₀ (by linarith) (sub_nonneg.mpr hst.le)⟩
+      refine ⟨edgePoint d' τ, ?_⟩
+      simp only [subdivideToMetric, lift_edgePoint]
+      congr 1
+      ext
+      change (1 - (((u : ℝ) - s) / (t - s))) * subDartStart d' +
+          (((u : ℝ) - s) / (t - s)) * subDartEnd d' = (u : ℝ)
+      rw [rfl_s, rfl_t]
+      field_simp [sub_ne_zero.mpr hst.ne']
+      ring
+
 /-- The isometric equivalence `MetricGraph (subdivide W B hV) ≃ᵢ MetricGraph W`. -/
 noncomputable def subdivideEquiv [Finite V] {B : Finset (MetricGraph W)}
     (hV : ∀ v : V, vertex v ∈ B) :
     MetricGraph (subdivide W B hV) ≃ᵢ MetricGraph W where
-  toEquiv := Equiv.ofBijective (subdivideToMetric hV) ⟨by
-    intro p q hpq
-    exact dist_eq_zero.mp <| le_antisymm
-      (by simpa only [hpq, dist_self] using dist_le_subdivideToMetric hV p q) dist_nonneg, by
-    intro y
-    induction y using ind_simple with
-    | vertex v => exact ⟨vertex ⟨vertex v, hV v⟩, by simp only [subdivideToMetric, lift_vertex]⟩
-    | edgePoint d u =>
-      by_cases hu : edgePoint d u ∈ B
-      · exact ⟨vertex ⟨edgePoint d u, hu⟩, by simp only [subdivideToMetric, lift_vertex]⟩
-      · classical
-        let P : Finset unitInterval := B.preimage (edgePoint d) (edgePoint_injective d).injOn
-        have hP_mem (r : unitInterval) : r ∈ P ↔ edgePoint d r ∈ B := Finset.mem_preimage
-        have hu0 : (0 : ℝ) < u := lt_of_le_of_ne u.property.1 fun h => hu <| by
-          rw [show u = 0 from Subtype.ext h.symm, edgePoint_zero]; exact hV d.fst
-        have hu1 : (u : ℝ) < 1 := lt_of_le_of_ne u.property.2 fun h => hu <| by
-          rw [show u = 1 from Subtype.ext h, edgePoint_one]; exact hV d.snd
-        let P_lt := P.filter (fun q : unitInterval => (q : ℝ) < u)
-        let P_gt := P.filter (fun q : unitInterval => (u : ℝ) < q)
-        have hlt_ne : P_lt.Nonempty := ⟨0, Finset.mem_filter.mpr
-          ⟨(hP_mem 0).mpr (by rw [edgePoint_zero]; exact hV d.fst), hu0⟩⟩
-        have hgt_ne : P_gt.Nonempty := ⟨1, Finset.mem_filter.mpr
-          ⟨(hP_mem 1).mpr (by rw [edgePoint_one]; exact hV d.snd), hu1⟩⟩
-        let s : unitInterval := P_lt.max' hlt_ne
-        let t : unitInterval := P_gt.min' hgt_ne
-        have hsF := Finset.mem_filter.mp (P_lt.max'_mem hlt_ne)
-        have htF := Finset.mem_filter.mp (P_gt.min'_mem hgt_ne)
-        have hst : (s : ℝ) < t := hsF.2.trans htF.2
-        have hno : ∀ r : unitInterval, (s : ℝ) < r → (r : ℝ) < t → edgePoint d r ∉ B := by
-          intro r hsr hrt hrB
-          have hrP := (hP_mem r).mpr hrB
-          rcases lt_trichotomy (r : ℝ) u with hru | hru | hur
-          · exact absurd (Finset.le_max' P_lt r (Finset.mem_filter.mpr ⟨hrP, hru⟩))
-              (not_le_of_gt hsr)
-          · exact hu ((congrArg (edgePoint d) (Subtype.ext hru)).symm ▸ hrB)
-          · exact absurd (Finset.min'_le P_gt r (Finset.mem_filter.mpr ⟨hrP, hur⟩))
-              (not_le_of_gt hrt)
-        have hneV : (⟨edgePoint d s, (hP_mem s).mp hsF.1⟩ : { z // z ∈ B }) ≠
-            ⟨edgePoint d t, (hP_mem t).mp htF.1⟩ :=
-          fun h => hst.ne (congrArg Subtype.val (edgePoint_injective d (congrArg Subtype.val h)))
-        let d' : (subdivide W B hV).graph.Dart :=
-          ⟨(_, _), ⟨hneV, d, s, t, hst, rfl, rfl, hno⟩⟩
-        obtain ⟨_, rfl_s, rfl_t⟩ :=
-          subAdj_witness_eq (subDart_spec d').1 hst (subDart_spec d').2.1 (subDart_spec d').2.2.1
-        let τ : unitInterval := ⟨((u : ℝ) - s) / (t - s),
-          div_nonneg (sub_nonneg.mpr hsF.2.le) (sub_nonneg.mpr hst.le),
-          div_le_one_of_le₀ (by linarith) (sub_nonneg.mpr hst.le)⟩
-        refine ⟨edgePoint d' τ, ?_⟩
-        simp only [subdivideToMetric, lift_edgePoint]
-        congr 1; ext
-        change (1 - (((u : ℝ) - s) / (t - s))) * subDartStart d' +
-            (((u : ℝ) - s) / (t - s)) * subDartEnd d' = (u : ℝ)
-        rw [rfl_s, rfl_t]
-        field_simp [sub_ne_zero.mpr hst.ne']; ring⟩
+  toEquiv := Equiv.ofBijective (subdivideToMetric hV) (subdivideToMetric_bijective hV)
   isometry_toFun := Isometry.of_dist_eq fun p q =>
     le_antisymm (subdivideToMetric_dist_le hV p q) (dist_le_subdivideToMetric hV p q)
 

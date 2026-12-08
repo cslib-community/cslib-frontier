@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -54,6 +55,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compGmPushReadProg :
     (CompParams × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
@@ -139,11 +142,9 @@ theorem memoryCost_compGmPushSlabGenProg_le
     (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compGmPushSlabGenProg d) s ≤ 38 := by
   rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  dsimp only [compGmPushSlabGenProg, compGmPushReadProg, compGmPushApplyProg,
-    compGmPushWriteOwnerProg, compGmPushWriteLinksProg, compGmPushFinishProg]
-  simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-    memoryCost_writeCompGMGenProg, memoryCost_pure]
-  split_ifs <;> simp
+  prog_cost [compGmPushSlabGenProg, compGmPushReadProg, compGmPushApplyProg,
+    compGmPushWriteOwnerProg, compGmPushWriteLinksProg, compGmPushFinishProg,
+    memoryCost_readCompGMGenProg, memoryCost_writeCompGMGenProg]
 
 /-- Precondition for pushing a slab in global metadata. -/
 @[expose] def CompGmPushSlabPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
@@ -385,13 +386,11 @@ theorem validProg_compGmPushSlabGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {
   obtain ⟨hq_lt, hq_eq, htop_lt, htop_eq, h0_lt⟩ := gmPush_q_indices hb_pos hb
   dsimp only [compGmPushSlabGenProg]
   refine validProg_bind (by
+    have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+      validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
     dsimp only [compGmPushReadProg]
     rw [hq_eq, htop_eq]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hq_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    exact validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, htop_lt⟩) (validProg_pure _)) ?_
+    valid_prog [rd hq_lt, rd h0_lt, rd htop_lt] with [clientState_readCompGMGenProg]) ?_
   rw [clientState_compGmPushReadProg, clientResult_compGmPushReadProg hb_pos hb s]
   set q_b := compGmAt metaBase U w N s.mem (gmQIdx b)
   set p_new := compGmAt metaBase U w N s.mem 0

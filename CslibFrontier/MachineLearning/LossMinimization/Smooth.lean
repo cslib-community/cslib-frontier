@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.LossMinimization.RLM
 public import Mathlib.Analysis.Calculus.FDeriv.Basic
 import CslibFrontier.Foundations.Analysis.Calculus.LipschitzDeriv
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.MeasureTheory.Integral.Prod
 
@@ -147,9 +148,8 @@ theorem IsRLM.sub_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {R : E → 
     (z' : Z) :
     ℓ (A (Function.update S i z')) (S i) - ℓ (A S) (S i) ≤
       5 * β / (σ * m) * (ℓ (A S) (S i) + ℓ (A (Function.update S i z')) z') := by
-  have hm : (0 : ℝ) < m := by exact_mod_cast i.pos
   have h := hA.mul_sub_le_of_lipschitzWith_fderiv hR hconv hdiff hsmooth hnonneg hβ S i z'
-  rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+  rw [div_mul_eq_mul_div, le_div_iff₀ (by cast_nlinarith [i.pos])]
   linarith
 
 variable [MeasurableSpace Z]
@@ -171,7 +171,6 @@ theorem IsRLM.replaceOneGap_le_of_lipschitzWith_fderiv {ℓ : E → Z → ℝ} {
   rw [replaceOneGap_def, integral_empiricalRisk_comp ℓ _ A hint', Finset.mul_expect]
   refine Finset.expect_le_expect fun i _ => ?_
   set μ := Measure.pi fun _ : Fin m => D
-  have hm : (0 : ℝ) < m := by exact_mod_cast i.pos
   have hc : 0 ≤ 5 * (β : ℝ) / (σ * m) := by positivity
   -- Both `ℓ(A S, z_i)` and `ℓ(A S⁽ⁱ⁾, z')` have expectation `𝔼 [ℓ(A S, z_i)]`.
   have hold_int : Integrable (fun p : (Fin m → Z) × Z => ℓ (A p.1) (p.1 i)) (μ.prod D) :=
@@ -275,9 +274,7 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     (hint' : ∀ i, Integrable (fun S => ℓ (A S) (S i)) (Measure.pi fun _ : Fin m => D))
     {w : E} (hw : w ∈ K) (hwB : ‖w‖ ≤ B) (hwint : Integrable (ℓ w) D) :
     ∫ S, trueRisk ℓ D (A S) ∂(Measure.pi fun _ : Fin m => D) ≤ trueRisk ℓ D w + ε := by
-  have hm' : (0 : ℝ) < m := by exact_mod_cast hm
   have hr0 : 0 < r := by rw [hr]; positivity
-  have hB2 : B ^ 2 ≠ 0 := by positivity
   -- `r m ≥ 50 β / ε`, so `2β ≤ r m` and `5β / (r m) ≤ ε / 10`.
   have hrm : 50 * (β : ℝ) ≤ ε * (r * m) := by
     have h1 : 150 * (β : ℝ) * B ^ 2 ≤ ε ^ 2 * m := by
@@ -291,7 +288,7 @@ theorem IsRLM.integral_trueRisk_le_add_of_lipschitzWith_fderiv {ℓ : E → Z �
     have : 0 ≤ (1 - ε) * (r * m) := mul_nonneg (by linarith) (by positivity)
     nlinarith [β.property]
   have hc : 5 * (β : ℝ) / (r * m) ≤ ε / 10 := by
-    rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+    rw [div_le_div_iff₀ (by cast_nlinarith) (by norm_num)]
     linarith
   set μ := Measure.pi fun _ : Fin m => D
   have hgap := hA.replaceOneGap_le_tikhonov_of_lipschitzWith_fderiv hK hr0 hconv hdiff hsmooth

@@ -22,6 +22,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Card
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.Product
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -96,13 +97,7 @@ theorem probDist_le_one {α : Type*} [Fintype α] (f g : α → Bool) (μ : PMF 
   calc
     probDist f g μ ≤ ∑ x : α, (μ x).toReal :=
       Finset.sum_le_sum fun x _ ↦ by split_ifs <;> simp
-    _ = 1 := by
-      have h := PMF.tsum_coe μ
-      rw [tsum_fintype] at h
-      have hne : ∀ x ∈ (Finset.univ : Finset α), μ x ≠ ⊤ := fun x _ ↦ PMF.apply_ne_top μ x
-      have hreal := congr_arg ENNReal.toReal h
-      rw [ENNReal.toReal_sum hne, ENNReal.toReal_one] at hreal
-      exact hreal
+    _ = 1 := Cslib.Probability.PMF.sum_toReal μ
 
 theorem probDist_self {α : Type*} [Fintype α] (f : α → Bool) (μ : PMF α) :
     probDist f f μ = 0 := by
@@ -431,15 +426,7 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
       rw [← hlaw, Cslib.Probability.PMF.bind_apply_toReal]
       refine Finset.sum_congr rfl fun y _ ↦ ?_
       congr 1
-      rw [PMF.map_apply, ENNReal.tsum_toReal_eq (fun ω ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top)]
-      rw [tsum_fintype]
-      refine Finset.sum_congr rfl fun ω _ ↦ ?_
-      by_cases h : (fun i ↦ E.Ψ (ω i) (y i)) = x
-      · simp [h]
-      · simp [h, Ne.symm h]
+      simpa only [eq_comm] using Cslib.Probability.PMF.map_apply_toReal (PMF.iid E.P n) _ x
     simp_rw [probDist_eq_sum]
     have hfg : ∀ (ω : Fin n → E.Ω) (y : Fin n → Fin m),
         f y = g (fun i ↦ E.Ψ (ω i) (y i)) := by
@@ -496,6 +483,14 @@ theorem distToMonotone_le_liftedFunction {m r n : ℕ} {μ₁ : PMF (Fin m)}
             simp
   exact havg.trans_eq hEq
 
+private theorem iid_uniformCube_blocksEquiv (n r : ℕ) (x : Fin (n * r) → Bool) :
+    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (BitString.blocksEquiv x)).toReal =
+      ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
+  congr 1
+  simp only [PMF.uniformOfFintype_apply, PMF.iid_apply, Fintype.card_pi, Fintype.card_bool,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
+    ← ENNReal.inv_pow, ← pow_mul, mul_comm]
+
 /-- Flattened uniform-cube distance preservation: if `([m], μ₁)` is `r`-locally
 embedded, then `ε(f; μ₁^{⊗ n}) ≤ ε(g; U^{⊗ (n·r)})`. -/
 theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
@@ -517,16 +512,7 @@ theorem distToMonotone_le_liftedFunctionFlat {m r n : ℕ} {μ₁ : PMF (Fin m)}
       refine Fintype.sum_equiv e _ _ fun x ↦ ?_
       have hfg : liftedFunctionFlat E.φ f x = liftedFunction E.φ f (e x) := rfl
       have hh : h x = (h ∘ e.symm) (e x) := by simp
-      have hmass :
-          ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal =
-            ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (e x)).toReal := by
-        rw [PMF.uniformOfFintype_apply, PMF.iid_apply, ENNReal.toReal_prod]
-        simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool,
-          Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.toReal_inv,
-          Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-          inv_pow]
-        rw [← pow_mul, mul_comm]
-      rw [hfg, hh, hmass]
+      rw [hfg, hh, ← iid_uniformCube_blocksEquiv n r x]
     have he_mono : Monotone e := fun _ _ h i j ↦ h (finProdFinEquiv (i, j))
     have hes_mono : Monotone e.symm := fun _ _ h k ↦
       h (finProdFinEquiv.symm k).1 (finProdFinEquiv.symm k).2
@@ -674,14 +660,8 @@ theorem expect_sqrt_cubeNegSensitivity_le {m r n : ℕ} {μ₁ : PMF (Fin m)}
           ∑ z : Fin n → Fin r → Bool,
             if blockMap E.φ z = y then (PMF.iid μ₂ n z).toReal else 0 := by
       intro y
-      rw [← hpush, PMF.map_apply, ENNReal.tsum_toReal_eq (fun z ↦ by
-        split_ifs
-        · exact PMF.apply_ne_top _ _
-        · exact ENNReal.zero_ne_top), tsum_fintype]
-      refine Finset.sum_congr rfl fun z _ ↦ ?_
-      by_cases h : blockMap E.φ z = y
-      · simp [h]
-      · simp [h, Ne.symm h]
+      rw [← hpush]
+      simpa only [eq_comm] using Cslib.Probability.PMF.map_apply_toReal (PMF.iid μ₂ n) _ y
     calc
       ∑ y : Fin n → Fin m, (PMF.iid μ₁ n y).toReal * Real.sqrt (negSensitivity f y)
           = ∑ y : Fin n → Fin m, ∑ z : Fin n → Fin r → Bool,
@@ -875,15 +855,6 @@ theorem repeatAll_pullbackLocalTest_sound_and_complete {m r n : ℕ} {R Q : Type
       rw [one_div_le_one_div (by linarith only [hk]) (by norm_num)]
       linarith only [hk]
     linarith only [hpow, hbern, h13]
-
-private theorem iid_uniformCube_blocksEquiv (n r : ℕ) (x : Fin (n * r) → Bool) :
-    ((PMF.iid (PMF.uniformOfFintype (Fin r → Bool)) n) (BitString.blocksEquiv x)).toReal =
-      ((PMF.uniformOfFintype (Fin (n * r) → Bool)) x).toReal := by
-  rw [PMF.uniformOfFintype_apply, PMF.iid_apply, ENNReal.toReal_prod]
-  simp only [PMF.uniformOfFintype_apply, Fintype.card_pi, Fintype.card_bool,
-    Finset.prod_const, Finset.card_univ, Fintype.card_fin, ENNReal.toReal_inv,
-    Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat, inv_pow]
-  rw [← pow_mul, mul_comm]
 
 /-- Given an `r`-local embedding (`r > 0`)
 of `([m], μ₁)` into `({0, 1}^r, U)`, the lifted function `g = liftedFunctionFlat E.φ f` satisfies

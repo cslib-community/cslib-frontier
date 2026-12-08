@@ -575,12 +575,6 @@ theorem ftPhaseProg_spec {w n mRef : ℕ} {es : List (IndexedEdge n)}
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp he
       rw [← hweight, ← (hin i hi).2.2.1]
       exact hwf.mem_fits _
-  have hfit_2m : Fits w (2 * es.length + 1) := by
-    by_cases hm0 : es.length = 0
-    · rw [hm0]; exact h16.of_le (by omega)
-    · exact hwf.frontier_fits.of_le (by omega)
-  have hfit_sel : Fits w (selLen0 + n + 1) := hfit_fr.of_le (by omega)
-  have hn : Fits w n := hfit_fr.of_le (by omega)
   have hmul_div : n * ((2 * mRef) / n) ≤ 2 * mRef := Nat.mul_div_le (2 * mRef) n
   -- The heap block at `s.frontier`, then the auxiliary block, then the threshold.
   let s₁ : Memory.State := ⟨clear s.mem s.frontier (9 * n + 5), s.frontier + (9 * n + 5)⟩
@@ -591,23 +585,24 @@ theorem ftPhaseProg_spec {w n mRef : ℕ} {es : List (IndexedEdge n)}
     (clear_of_not_owns (by simp only [Block.Owns]; omega)).trans
       (clear_of_not_owns (by simp only [Block.Owns]; omega))
   have hwf₂ : Memory.WellFormed w s₂ := wellFormed_clientState (s := s₁)
-    (wellFormed_clientState hwf (validHistory_alloc (hfit_fr.of_le (by omega))))
-    (validHistory_alloc (hfit_fr.of_le (by omega)))
-  obtain ⟨hinv₁, hemp₁⟩ := framed_alloc hn hK s
+    (wellFormed_clientState hwf (validHistory_alloc (by fits)))
+    (validHistory_alloc (by fits))
+  obtain ⟨hinv₁, hemp₁⟩ := framed_alloc (n := n) (by fits) hK s
   have hpot₁ : potential n ((layout n s.frontier).abs s₁) = 0 := by
-    obtain ⟨-, -, -, -, -, -, -, h, -⟩ := allocProg_spec hwf hn hK (hfit_fr.of_le (by omega))
+    obtain ⟨-, -, -, -, -, -, -, h, -⟩ := allocProg_spec (n := n) hwf (by fits) hK (by fits)
     exact h
   obtain ⟨hinv₂, habs₂, hpot₂⟩ := framed_preserved (s' := s₂) hinv₁
     (fun a ha => clear_of_not_owns (by
       simp only [footprint, Finset.mem_Ico] at ha; simp only [Block.Owns]; omega))
-    (by dsimp only; omega) (hfit_fr.of_le (by omega))
+    (by dsimp only; omega) (by fits)
   obtain ⟨hsafe_ct, hv_ct, hs_ct, hthresh, -, -, hc_ct⟩ :=
-    computeThreshProg_spec (s := s₂) hfit_mRef (hfit_fr.of_le (by omega)) hn1
+    computeThreshProg_spec (s := s₂) hfit_mRef (by fits) hn1
   have hft_ct := FramedTriple.of_readOnly hv_ct hs_ct rfl hc_ct.le
   let ctx : FTCtx := ⟨n, es.length, edgeBase, offBase, adjBase, s.frontier, s₁.frontier,
     selBufBase, (Memory.spec 0).clientResult s₂ (computeThreshProg n mRef)⟩
   have hs_ctx : FTStatic w n K mRef selLen0 ctx es s₂ :=
-    { fit16 := h16, cn := rfl, cm := rfl, hn := hn, hK := hK, fit2m := hfit_2m, fitSel := hfit_sel
+    { fit16 := h16, cn := rfl, cm := rfl, hn := by fits, hK := hK
+      fit2m := by cases h : es.length <;> fits [hwf.frontier_fits], fitSel := by fits
       fitFh := by region_omega, fitAux := by region_omega, fitOff := by region_omega
       fitAdj := by region_omega, fitEdge := by region_omega
       offFr := by region_omega, adjFr := by region_omega, edgeFr := by region_omega

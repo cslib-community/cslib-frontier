@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.MaskReduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Deterministic evaluation of PMAC0 on words
@@ -78,6 +77,8 @@ most the scheduled output width. A malformed message returns the empty word. -/
     (outer input.outerKey digest).take (outWidth n)
   else []
 
+attribute [local fun_prop] UHF.computableInPolyTime_xorHashTaggedWord
+
 /-- The flat-word PMAC0 evaluator is deterministic polynomial time for polynomial-time
 schedules and polynomial-time inner and outer functions. -/
 theorem computableInPolyTime_pmac0WordEval {p ℓ width digestWidth outWidth : ℕ → ℕ}
@@ -93,27 +94,10 @@ theorem computableInPolyTime_pmac0WordEval {p ℓ width digestWidth outWidth : �
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime (pmac0WordEval p ℓ width digestWidth outWidth inner outer)
       encPMAC0WordInput encBits := by
-  have hn := encPMAC0WordInput_level_polyTime ComputableInPolyTime.id'
-  have hm := encPMAC0WordInput_message_polyTime ComputableInPolyTime.id'
-  have hvalid := (computableInPolyTime_pmac0MessageWordValid hp hℓ hwidth).comp (hn.prod hm)
-  have hblocks := ComputableInPolyTime.bitsCompleteRowsWithInput (hwidth.comp hn) hm
-  have htagged := (ComputableInPolyTime.zipIdx encBits).comp
-    (hblocks.listTakeWithInput (hℓ.comp hn))
-  let EBlock := encProd encBits encUnary
-  have hcaller := ComputableInPolyTime.fst encPMAC0WordInput EBlock
-  have hlevel := hn.comp hcaller
-  have htag := UHF.computableInPolyTime_xorHashTaggedWord (hℓ.comp hlevel)
-    (ComputableInPolyTime.snd encPMAC0WordInput EBlock).fst'
-    (ComputableInPolyTime.snd encPMAC0WordInput EBlock).snd'
-  have hmask := (computableInPolyTime_pmac0MaskWordHash hp hℓ hwidth).comp
-    (hlevel.prod ((encPMAC0WordInput_maskKey_polyTime hcaller).prod htag))
-  have hreplies := ComputableInPolyTime.mapWithInput
-    (f := fun d (block, i) => inner d.innerKey
-      (pmac0MaskWordHash p ℓ width d.level d.maskKey (UHF.xorHashTaggedWord (ℓ d.level) block i)))
-    htagged (hinner.comp ((encPMAC0WordInput_innerKey_polyTime hcaller).prod hmask))
-  have hxor := ComputableInPolyTime.bitsXorWithInput (hdigest.comp hn) hreplies
-  have hreply := houter.comp ((encPMAC0WordInput_outerKey_polyTime .id').prod hxor)
-  exact .ite hvalid (hreply.bitsTakeWithInput (hout.comp hn)) (.const [])
+  have _ := computableInPolyTime_pmac0MessageWordValid hp hℓ hwidth
+  have _ := computableInPolyTime_pmac0MaskWordHash hp hℓ hwidth
+  have _ := ComputableInPolyTime.zipIdx encBits
+  realize_ppt [pmac0WordEval]
 
 /-- The deterministic evaluator agrees with the table interpretation for every
 fixed key and input word, including the empty reply on malformed inputs. -/

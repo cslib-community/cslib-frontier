@@ -30,6 +30,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Finiteness
 import CslibFrontier.Crypto.Game.Order
 import Mathlib.Data.List.GetD
@@ -836,11 +837,7 @@ theorem succProbability_targetCollisionGame_naorYungCompressionEval_le
   have hcover :
       ∀ t ∈ μ.support, W t = true → ∃ s : Fin (dyadicSize (n + 1)), Wi s t = true := by
     rintro ⟨choice, K, x₁⟩ ht hW
-    simp only [μ, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at ht
-    obtain ⟨choice', _, K', _, ⟨x₁', _, htuple⟩⟩ := ht
-    injection htuple with h1 h23
-    injection h23 with h2 h3
-    subst h1 h2 h3
+    supp_cases ht [μ] with ⟨choice', -, K', -, x₁', -, rfl, rfl, rfl⟩
     rw [isCollision_eq_true_iff] at hW
     obtain ⟨hx₀_v, hx₁_v, hne, hcol⟩ := hW
     obtain ⟨i, hi_lt, hw_ne, hw_col⟩ :=

@@ -15,14 +15,12 @@ public import CslibFrontier.Logics.Propositional.CNF.Encoding
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Cook–Levin formulas of quasi-linear size for any time bound
@@ -218,7 +216,7 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
           ∀ d ∈ f a, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3 := by
   obtain ⟨K, c, clauseBits, pos, clause, hbits, hpos, hclause, h⟩ :=
     exists_local_cnf_of_mem_NTIME hH
-  set κ : α → ℕ := fun a => max (t (enc a).length).size ((enc a).length + 2).size + K with hκdef
+  set κ : α → ℕ := fun a => max (t (enc a).length).size ((enc a).length + 2).size + K
   refine ⟨c, fun a => (List.range (2 ^ clauseBits (κ a))).map
     fun i => clause ((κ a, i), (enc a)[pos (κ a, i)]?), ?_, fun a => ?_⟩
   swap
@@ -226,29 +224,20 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
     obtain ⟨hsat, hthree, hlen, hvar⟩ := h a
     exact ⟨hsat.trans ⟨fun hs => ⟨fun d hd => (hthree d hd).le, hs⟩, And.right⟩, hlen, hvar⟩
   have henc : ComputableInPolyTime (fun a => enc a) enc encBits := .of_eq fun _ => rfl
-  have hn : ComputableInPolyTime (fun a => (enc a).length) enc encUnary :=
-    (show ComputableInPolyTime (fun x : List Bool => x.length) encBits encUnary by
-      fun_prop).comp henc
+  have hlen_enc := encoding_length enc
   -- the number of bits of a time
-  have hta : ComputableInPolyTime (fun a => (t (enc a).length).size) enc encUnary :=
-    binary_size.comp (unary_to_binary.comp ht)
-  have htn : ComputableInPolyTime (fun a => ((enc a).length + 2).size) enc encUnary := by
-    have hn2 : ComputableInPolyTime (fun a => (enc a).length + 2) enc encUnary := by fun_prop
-    exact binary_size.comp (unary_to_binary.comp hn2)
+  have hta := binary_size.comp (unary_to_binary.comp ht)
+  have htn := binary_size.comp (unary_to_binary.comp
+    (by polytime : ComputableInPolyTime (fun a => (enc a).length + 2) enc encUnary))
   have hκ : ComputableInPolyTime κ enc encUnary := by
     have := unary_max' hta htn
-    simp only [hκdef]
-    fun_prop
+    polytime [κ]
   -- the number of clauses, in unary through the bound `c T⁴`
   have hnum : ComputableInPolyTime (fun a => 2 ^ clauseBits (κ a)) enc encUnary := by
-    have hbin : ComputableInPolyTime (fun a => 2 ^ clauseBits (κ a)) enc encNat :=
-      binary_two_pow.comp (hbits.comp hκ)
     have hbound : ComputableInPolyTime (fun a => c * (t (enc a).length + (enc a).length + 2) ^ 4)
-        enc encUnary := by
-      have hT : ComputableInPolyTime (fun a => t (enc a).length + (enc a).length + 2) enc
-          encUnary := unary_add' (unary_add' ht hn) (const 2)
-      exact unary_mul' (const c) ((unary_pow 4).comp hT)
-    refine (binary_min_unary' hbound hbin).of_enc_eq fun a =>
+        enc encUnary :=
+      unary_mul' (const c) ((unary_pow 4).comp (unary_add' (unary_add' ht hlen_enc) (const 2)))
+    refine (binary_min_unary' hbound (by polytime)).of_enc_eq fun a =>
       congrArg _ (Nat.min_eq_right ?_).symm
     obtain ⟨-, -, hlen, -⟩ := h a
     rw [List.length_map, List.length_range] at hlen
@@ -258,18 +247,15 @@ public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t :
           Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.log_le_self _ _) 3)
       _ = c * T ^ 4 := by ring
   -- a clause, from the instance and its index
+  have hkey : ComputableInPolyTime (fun p : α × ℕ => (κ p.1, p.2)) (encProd enc encUnary)
+      (encProd encUnary encNat) := (hκ.comp (fst _ _)).prod (unary_to_binary.comp (snd _ _))
+  have hsym : ComputableInPolyTime (fun p : α × ℕ => (enc p.1)[pos (κ p.1, p.2)]?)
+      (encProd enc encUnary) (encSilentOption encBool) :=
+    (listGetElem?_binary encBool).comp
+      ((bitsToList.comp (henc.comp (fst _ _))).prod (hpos.comp hkey))
   have hone : ComputableInPolyTime (fun p : α × ℕ =>
-      clause ((κ p.1, p.2), (enc p.1)[pos (κ p.1, p.2)]?)) (encProd enc encUnary)
-      (encClause encNat) := by
-    have hi : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd enc encUnary) encNat :=
-      unary_to_binary.comp (snd _ _)
-    have hkey : ComputableInPolyTime (fun p : α × ℕ => (κ p.1, p.2)) (encProd enc encUnary)
-        (encProd encUnary encNat) := (hκ.comp (fst _ _)).prod hi
-    have hsym : ComputableInPolyTime (fun p : α × ℕ => (enc p.1)[pos (κ p.1, p.2)]?)
-        (encProd enc encUnary) (encSilentOption encBool) :=
-      (listGetElem?_binary encBool).comp
-        ((bitsToList.comp (henc.comp (fst _ _))).prod (hpos.comp hkey))
-    exact hclause.comp (hkey.prod hsym)
-  exact (mapWithInput (range.comp hnum) hone).of_enc_eq fun _ => rfl
+      clause ((κ p.1, p.2), (enc p.1)[pos (κ p.1, p.2)]?))
+      (encProd enc encUnary) (encClause encNat) := hclause.comp (hkey.prod hsym)
+  polytime
 
 end Cslib.Complexity.CookLevin.Quasilinear

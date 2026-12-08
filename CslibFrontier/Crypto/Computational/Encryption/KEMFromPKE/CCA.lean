@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # CCA security of encrypted-key encapsulation
@@ -254,10 +255,7 @@ theorem decrypt_encryptKeyEncaps_some {keyLen : ℕ → ℕ}
       c ∈ (ProbComp.eval (encrypt n pk m)).support → decrypt n sk c = some m)
     (h : (k, ct) ∈ (ProbComp.eval (encryptKeyEncaps keyLen encrypt n pk)).support) :
     decrypt n sk ct = some k := by
-  simp only [encryptKeyEncaps, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at h
-  obtain ⟨k', hk, ct', hct, heq⟩ := h
-  cases heq
+  supp_cases h [encryptKeyEncaps, BitString.eval_sampleList] with ⟨k', hk, ct', hct, rfl, rfl⟩
   exact hcorrect _ _ (BitString.length_of_mem_support_uniformList hk) hct
 
 end Cslib.Crypto.Encryption

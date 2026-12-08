@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -182,9 +183,7 @@ theorem computableInPolyTime_wordGenerator {taps : ℕ → List Bool} {ℓ : ℕ
     (htaps.comp ComputableInPolyTime.length_bits) (hℓ.comp ComputableInPolyTime.length_bits)
     ((ComputableInPolyTime.const []).prod ComputableInPolyTime.id') computableInPolyTime_clock
     (growth := fun _ => 2) (.const 2) fun _ _ => by
-      simp only [clock, step, encProd_apply, encBits_apply, List.length_append, length_delimit,
-        List.length_cons, List.length_nil, zero_add, List.length_tail, add_tsub_cancel_right]
-      omega
+      enc_len [clock, step, List.length_tail]
   have h : wordGenerator taps ℓ =
       fun seed => ((clock (taps seed.length))^[ℓ seed.length] ([], seed)).1 := by
     funext seed

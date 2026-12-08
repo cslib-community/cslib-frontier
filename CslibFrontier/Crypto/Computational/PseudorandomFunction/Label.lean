@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Garbling labels from a length-preserving pseudorandom function
@@ -170,15 +171,10 @@ private theorem isOraclePPTOn_labelHandler :
 private theorem length_le_of_mem_support_labelHandler {m : ℕ} {request : Unit × List Bool}
     {reply : List Bool} (hreply : reply ∈ OracleComp.support (labelHandler m request)) :
     reply.length ≤ m + 1 := by
-  unfold labelHandler at hreply
-  split at hreply
-  · obtain ⟨value, hvalue, hreply⟩ := OracleComp.mem_supportWith_bind_iff.mp hreply
-    obtain ⟨value, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
-    obtain ⟨colour, hcolour, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-    obtain ⟨colour, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hcolour
-    simp only [List.length_append, List.length_take]
+  supp_cases hreply [labelHandler] with ⟨_, _, ⟨_, _, rfl⟩, _, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, rfl⟩
+  · simp only [List.length_append, List.length_take]
     omega
-  · simp [OracleComp.eq_of_mem_supportWith_pure hreply]
+  · simp
 
 /-- **Efficiency of the reduction.** For every uniform strict oracle-PPT label distinguisher `W`,
 `labelReduction W` is uniform strict oracle PPT. -/

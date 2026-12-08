@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBase
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.RebRole
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.Bounds
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Fast Deletion Move-Last Rebuild Slice Relocation
@@ -46,6 +47,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-- Sub-helper 6.2c (collision reset): reset `rebSlice`, advance `rebCandSalt`, and zero cursors
 (`d = ((cp, base), rIdx)`). -/
@@ -140,14 +143,10 @@ private theorem delMoveRebCollisionProg_fastStep {c U V w n_max base rIdx : ℕ}
     (by decide) (henv.fits_const (by decide))
     nofun hw2_step.2.1 hw2_step.2.2.1 (val := 0)
   simp only [delMoveRebCollisionProg, pure_bind]
-  refine ⟨?_, validProg_bind hrs_vp (validProg_bind hvp_c ?_), ?_⟩
-  · simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-    dsimp only [s1] at hrs_mc hst_c hres_c hmc_c hw1_mc hw2_mc hw3_mc ⊢
-    rw [hst_c, hres_c, hmc_c]; omega
-  · rw [hst_c, hres_c]
-    exact validProg_bind hw1_vp (validProg_bind hw2_vp hw3_vp)
-  · rw [clientState_bind, clientState_bind, hst_c, hres_c, clientState_bind, clientState_bind]
-    exact ((hrs_step.trans hw1_step).trans hw2_step).trans hw3_step
+  refine ⟨by prog_cost [s1, hst_c, hres_c, hmc_c, hrs_mc, hw1_mc, hw2_mc, hw3_mc],
+    by valid_prog [hrs_vp, hvp_c, hw1_vp, hw2_vp, hw3_vp] with [hst_c, hres_c], ?_⟩
+  rw [clientState_bind, clientState_bind, hst_c, hres_c, clientState_bind, clientState_bind]
+  exact ((hrs_step.trans hw1_step).trans hw2_step).trans hw3_step
 
 /-- Sub-helper 6.2c (insert+inc): insert `(fp_cand_last, loc_del)` into `rIdx` and increment
 `rebInsCount`. -/

@@ -94,13 +94,9 @@ private theorem successorUnwindBody_summary_spec {d w stackBase₀ sp₀ base j 
   have ⟨hz, ho, hfive, _, hsp_eq, _, hout_eq, hmem⟩ := hs
   have hend := cluster_end_le_span d hj
   dsimp only [clusterOffset] at hend
-  have hj1 : Fits w (j + 1) :=
-    ha.of_le (by have := (universeSize_le_span d).trans (span_le_succ d); omega)
-  have hch1 : Fits w (base + 5 + (j + 1) * span d + 1) :=
-    ha.of_le (by have := five_le_span d; omega)
-  have hans : Fits w (j * universeSize d + cm) :=
-    ha.of_le (by have := index_lt_span hj hcm_lt; omega)
-  apply WP.exists_execWithin
+  have := (universeSize_le_span d).trans (span_le_succ d)
+  have := five_le_span d
+  have := index_lt_span hj hcm_lt
   wram_exec [successorUnwindBody, popFrame, readAt,
     hz, ho, hfive, hsp_eq, hout_eq, hmem, hk, hpay, hqv, htv, hcm,
     Nat.add_sub_assoc, Nat.add_zero]
@@ -112,8 +108,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
     (hr : Rep tree base s.mem) (hans : tree.successor query = some ans)
     (hsp_le : stackBase₀ ≤ sp₀) (hdisj : base + span d ≤ sp₀) (hfit : Fits w (sp₀ + 4 * d)) :
     SuccessorRun w d stackBase₀ sp₀ ans s := by
-  have ha : Fits w (base + span d) := hfit.of_le (by omega)
-  have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
+  have := five_le_span d
   have hheader := hr.header
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
   · cases tree <;> simp_all [Tree.bounds, Tree.successor]
@@ -145,10 +140,8 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
     have hu_le : universeSize d ≤ span (d + 1) :=
       (universeSize_le_span d).trans (span_le_succ d)
     have hqne : universeSize d ≠ 0 := Nat.ne_of_gt (universeSize_pos d)
-    have hw_lo : Fits w (query % universeSize d) := ha.of_le (by omega)
-    have hw_hi1 : Fits w (query / universeSize d + 1) := ha.of_le (by omega)
-    have hw_ch2 : Fits w (base + 5 + (query / universeSize d + 1) * span d + 2) :=
-      ha.of_le (by have := five_le_span d; dsimp only [clusterOffset] at hend; omega)
+    have := five_le_span d
+    dsimp only [clusterOffset] at hend
     let i : Fin (universeSize d) := ⟨query / universeSize d, hi⟩
     let lo := query % universeSize d
     let ch := base + clusterOffset d i.val
@@ -196,7 +189,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
           dsimp only [clusterOffset] at hend_j
           mem_frame
         exact hans_eq ▸ successorUnwindBody_summary_spec hs₂ hk_mem hpay_mem hqv_mem htv_mem
-          hj hcm_s₁ hcm_lt ha (hfit.of_le (by omega))
+          hj hcm_s₁ hcm_lt (by fits) (by fits)
     rcases hcb : (cluster i).bounds with _ | ⟨cm, cM⟩
     · have hch0 : s.mem (base + 5 + (query / universeSize d + 1) * span d) = 0 := by
         rw [hch_eq]
@@ -227,8 +220,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
         obtain ⟨y, hy_lt, hy_suc⟩ := Tree.successor_isSome_of_lt_max (ht.2.2.1 i) hcb hlo_cM
         have hans_eq : i.val * universeSize d + y = ans := by
           simpa only [hy_suc, Option.map_some, Option.some.injEq] using hans'
-        have hw_pay : Fits w (query / universeSize d * universeSize d) :=
-          ha.of_le (by have := index_lt_span hi (universeSize_pos d); omega)
+        have := index_lt_span hi (universeSize_pos d)
         have hstep : ∃ next, ExecWithin w successorDescentBody s next 42 ∧
             StackEntry stackBase₀ (sp₀ + 4) ch lo next ∧
             (next.mem sp₀ = 0 ∧ next.mem (sp₀ + 1) = i.val * universeSize d ∧
@@ -249,7 +241,7 @@ private theorem successor_some_spec {d w stackBase₀ sp₀ base query ans : ℕ
           (fun h => ⟨UnwindState.stackBase_eq h, h.sp_eq⟩) ?_
         intro s₁ s₂ hs₂ hk_mem hpay_mem _ _ _
         exact hans_eq ▸ successorUnwindBody_cluster_spec hs₂ hk_mem hpay_mem
-          (hfit.of_le (by omega)) (ha.of_le (by have := index_lt_span i.isLt hy_lt; omega))
+          (by fits) (by fits [index_lt_span i.isLt hy_lt])
       · have hlo_mx : ¬query % universeSize d < cM := hlo_cM
         have hc_max : (cluster i).maximum.any (lo < ·) = false := by
           simp [Tree.maximum, hcb, hlo_cM]
@@ -270,8 +262,7 @@ private theorem successor_none_spec {d w stackBase₀ sp₀ base query : ℕ} {t
     ∃ s₁, ExecWithin w successorDescent s s₁ 46 ∧
       s₁.regs stackBase = stackBase₀ ∧ s₁.regs sp = sp₀ ∧
       s₁.regs found = 0 ∧ s₁.regs out = 0 ∧ s₁.mem = s.mem := by
-  have ha : Fits w (base + span d) := hfit.of_le (by omega)
-  have hbase4 : Fits w (base + 4) := ha.of_le (by have := five_le_span d; omega)
+  have := five_le_span d
   have hheader := hr.header
   have hstep : ∃ s₁, ExecWithin w successorDescentBody s s₁ 42 ∧
       s₁.regs zero = 0 ∧ s₁.regs runFlag = 0 ∧ s₁.regs stackBase = stackBase₀ ∧

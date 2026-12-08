@@ -12,8 +12,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.PolyTime.BinaryField
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.CoeffList
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -34,6 +35,8 @@ See #12028 for the underlying affine verifier.
   time in the explicit table, term list and variable words.
 * `Cslib.BinaryField.polynomialOfTerms_ofCoefficients`: converting constant-first coefficients
   to terms represents the corresponding polynomial in one chosen variable.
+* `Cslib.BinaryField.polynomialOfTerms_mulTerms`: multiplying two lists of terms represents the
+  product in the same basis.
 -/
 
 public section
@@ -70,30 +73,27 @@ private theorem polyTime_evalWord {α : Type} {input : α ↪ List Bool}
     (hterm : ComputableInPolyTime term input enc) :
     ComputableInPolyTime (fun a => evalWord (table a) (values a) (term a)) input encBits := by
   unfold evalWord
-  let context := encProd encTable (encList encBits)
-  let stepInput := encProd (encProd context encBits) encNat
-  have hcontext := (fst (encProd context encBits) encNat).fst'
-  have htable' := (fst encTable (encList encBits)).comp hcontext
-  have hvalues' := (snd encTable (encList encBits)).comp hcontext
-  have hacc := (fst (encProd context encBits) encNat).snd'
-  have hindex := snd (encProd context encBits) encNat
+  have hwidth := (length_list (encList encBits)).comp htable
   have hstep : ComputableInPolyTime
       (fun p : ((List (List (List Bool)) × List (List Bool)) × List Bool) × ℕ =>
-        fieldMul p.1.1.1 p.1.2 (p.1.1.2.getD p.2 [])) stepInput encBits :=
-    computableInPolyTime_fieldMul' htable' hacc (listGetD_binary [] hvalues' hindex)
-  have hwidth := (length_list (encList encBits)).comp htable
-  have hinit : ComputableInPolyTime (fun a => listXor (table a).length [(term a).coefficient])
-      input encBits := by fun_prop
+        fieldMul p.1.1.1 p.1.2 (p.1.1.2.getD p.2 []))
+      (encProd (encProd (encProd encTable (encList encBits)) encBits) encNat) encBits :=
+    computableInPolyTime_fieldMul' (by polytime) (by polytime)
+      (listGetD_binary [] (by polytime) (by polytime))
   refine foldlWith_inv (step := fun p acc i => fieldMul p.1 acc (p.2.getD i []))
     (htable.prod hvalues) (enc_factors_polyTime hterm)
-    hinit hstep (fun a word => word.length = (table a).length)
+    (by polytime : ComputableInPolyTime
+      (fun a => listXor (table a).length [(term a).coefficient]) input encBits) hstep
+    (fun a word => word.length = (table a).length)
     (fun a => length_listXor _ _) (fun a _ i _ _ => length_fieldMul _ _ _)
-    hwidth.polyBounded_length ?_
-  intro a word hword
+    hwidth.polyBounded_length fun a word hword => ?_
   simp only [encBits_apply, hword, Function.comp_apply, encUnary_apply, List.length_replicate,
     le_refl]
 
 end PolynomialTerm
+
+attribute [local fun_prop] PolynomialTerm.enc_mk_polyTime PolynomialTerm.enc_coefficient_polyTime
+  PolynomialTerm.enc_factors_polyTime PolynomialTerm.polyTime_evalWord
 
 /-- Evaluate the list of terms using the supplied multiplication table. Replies and coefficients
 are interpreted as basis coordinates, with missing bits treated as zero. -/
@@ -120,6 +120,13 @@ theorem polynomialOfTerms_eq_sum {F : Type*} [Field F] [Algebra (ZMod 2) F] {n :
         MvPolynomial.C (fieldOfBits B term.coefficient) *
           (term.factors.map MvPolynomial.X).prod).sum := by
   simp only [polynomialOfTerms]
+
+/-- Concatenating term lists represents the sum of their polynomials. -/
+theorem polynomialOfTerms_flatMap {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) {α : Type*} (rows : List α) (terms : α → List PolynomialTerm) :
+    polynomialOfTerms B (rows.flatMap terms) =
+      (rows.map fun row => polynomialOfTerms B (terms row)).sum := by
+  simp only [polynomialOfTerms_eq_sum, List.sum_map_flatMap]
 
 /-- Turn constant-first coefficients into terms in one variable. The term for degree `i`
 contains `i` copies of the binary variable index. -/
@@ -159,15 +166,45 @@ theorem computableInPolyTime_ofCoefficients {I : Type} {enc : I ↪ List Bool}
     (hcoefficients : ComputableInPolyTime coefficients enc (encList encBits)) :
     ComputableInPolyTime (fun a => PolynomialTerm.ofCoefficients (index a) (coefficients a))
       enc (encList PolynomialTerm.enc) := by
-  let entry := encProd encBits encUnary
-  have hentry := snd encNat entry
-  have hstep : ComputableInPolyTime
-      (fun p : ℕ × (List Bool × ℕ) => (⟨p.2.1, List.replicate p.2.2 p.1⟩ : PolynomialTerm))
-      (encProd encNat entry) PolynomialTerm.enc :=
-    PolynomialTerm.enc_mk_polyTime ((fst encBits encUnary).comp hentry)
-      (replicate ((snd encBits encUnary).comp hentry) (fst encNat entry))
-  unfold PolynomialTerm.ofCoefficients
-  exact mapWith hstep hindex ((zipIdx encBits).comp hcoefficients)
+  have := zipIdx encBits
+  polytime [PolynomialTerm.ofCoefficients]
+
+/-- Multiply two term lists in the supplied multiplication table. One term is emitted per
+pair, with multiplied coefficients and concatenated factor lists. -/
+def mulTerms (table : List (List (List Bool))) (left right : List PolynomialTerm) :
+    List PolynomialTerm :=
+  left.flatMap fun a => right.map fun b =>
+    ⟨fieldMul table a.coefficient b.coefficient, a.factors ++ b.factors⟩
+
+/-- In the basis represented by the table, the output represents the product of the inputs. -/
+theorem polynomialOfTerms_mulTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Basis (Fin n) (ZMod 2) F} {table : List (List (List Bool))}
+    (htable : IsMulTable B table) (left right : List PolynomialTerm) :
+    polynomialOfTerms B (mulTerms table left right) =
+      polynomialOfTerms B left * polynomialOfTerms B right := by
+  rw [mulTerms, polynomialOfTerms_flatMap]
+  simp only [polynomialOfTerms_eq_sum, List.map_map, Function.comp_def]
+  rw [← List.sum_map_mul_right]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro a _
+  rw [← List.sum_map_mul_left]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro b _
+  simp only [fieldOfBits_fieldMul htable, List.map_append, List.prod_append, map_mul]
+  ac_rfl
+
+/-- Pairwise multiplication is polynomial-time in the explicit table and both framed lists. -/
+@[fun_prop]
+theorem computableInPolyTime_mulTerms {I : Type} {enc : I ↪ List Bool}
+    {table : I → List (List (List Bool))} {left right : I → List PolynomialTerm}
+    (htable : ComputableInPolyTime table enc encTable)
+    (hleft : ComputableInPolyTime left enc (encList PolynomialTerm.enc))
+    (hright : ComputableInPolyTime right enc (encList PolynomialTerm.enc)) :
+    ComputableInPolyTime (fun a => mulTerms (table a) (left a) (right a))
+      enc (encList PolynomialTerm.enc) := by
+  polytime [mulTerms]
 
 /-- Under the multiplication-table specification, the evaluator computes the represented
 multivariate polynomial on the decoded inputs. An out-of-range variable has value zero. -/
@@ -196,12 +233,6 @@ theorem computableInPolyTime_evalPolynomialWords {α : Type} {input : α ↪ Lis
     (hvalues : ComputableInPolyTime values input (encList encBits)) :
     ComputableInPolyTime (fun a => evalPolynomialWords (table a) (terms a) (values a))
       input encBits := by
-  unfold evalPolynomialWords
-  have hin := fst input PolynomialTerm.enc
-  have hterm := PolynomialTerm.polyTime_evalWord (htable.comp hin) (hvalues.comp hin)
-    (snd input PolynomialTerm.enc)
-  have hwords := mapWith hterm id' hterms
-  have hwidth := (length_list (encList encBits)).comp htable
-  fun_prop
+  polytime [evalPolynomialWords]
 
 end Cslib.BinaryField

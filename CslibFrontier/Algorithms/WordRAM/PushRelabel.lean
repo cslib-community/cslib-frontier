@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.List.RowMajorFinRange
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -684,10 +685,8 @@ private theorem rtfInv_length_eq {inst : Instance} {st : RTFState inst.toNetwork
     ext v
     have hm : v ∈ st.done ++ st.todo ↔ v ≠ inst.s ∧ v ≠ inst.t := hinv.mem_iff v
     simpa [and_comm] using hm
-  rw [← List.toFinset_card_of_nodup hinv.nodup, hfs,
-    Finset.card_erase_of_mem (Finset.mem_erase.mpr ⟨hst.symm, Finset.mem_univ _⟩),
-    Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
-  omega
+  rw [← List.toFinset_card_of_nodup hinv.nodup, hfs]
+  finset_card
 
 private theorem gapLevel_minimal {V : Type*} [Fintype V] {h : V → ℕ} {j : ℕ}
     (hj0 : 0 < j) (hjn : j < Fintype.card V) (hj : ∀ v, h v ≠ j) :

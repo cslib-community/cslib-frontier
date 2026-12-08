@@ -455,6 +455,187 @@ private theorem isPebbleBackAndForth_pebbleDownward (L : FirstOrder.Language)
         let ⟨c, hc⟩ := hI.back hT i d
         ⟨c, insert i T, Set.insert_subset_insert hST, hc⟩⟩
 
+private abbrev ColoredIsoMem {k : ℕ} (J : Set (Fin k) → (Fin k → V) → (Fin k → W) → Prop)
+    (σ : V × W → Bool) (d : Finset (V × W)) : Prop :=
+  d.card ≤ k ∧
+    ∃ (S : Finset (Fin k)) (a : Fin k → V) (b : Fin k → W),
+      J (S : Set (Fin k)) a b ∧ S.card ≤ d.card ∧
+        ∀ x ∈ d, (∃ i ∈ S, a i = x.1) ∧ (σ x = true ↔ ∃ i ∈ S, a i = x.1 ∧ b i = x.2)
+
+omit [Fintype V] [DecidableEq V] [Fintype W] [DecidableEq W] [DecidableEq C]
+  [DecidableRel G.Adj] [DecidableRel H.Adj] in
+private theorem coloredIsoDuplicator_restrict {k : ℕ}
+    {J : Set (Fin k) → (Fin k → V) → (Fin k → W) → Prop}
+    (hJ_mono : ∀ ⦃S₁ S₂ : Set (Fin k)⦄ ⦃a b⦄, S₁ ⊆ S₂ → J S₂ a b → J S₁ a b)
+    (hJ_piso : ∀ ⦃S : Finset (Fin k)⦄ ⦃a b⦄, J (S : Set (Fin k)) a b →
+      (∀ i ∈ S, colG (a i) = colH (b i)) ∧
+      (∀ i ∈ S, ∀ j ∈ S, (a i = a j ↔ b i = b j) ∧ (G.Adj (a i) (a j) ↔ H.Adj (b i) (b j))))
+    {σ : V × W → Bool} {d e : Finset (V × W)}
+    (h : ColoredIsoMem J σ d) (hed : e ⊆ d) : ColoredIsoMem J σ e := by
+  obtain ⟨hd, S, a, b, hJS, -, hcov⟩ := h
+  have hcol_graph := hJ_piso hJS
+  have hex : ∀ x : {x // x ∈ e}, ∃ i ∈ S, a i = x.val.1 := fun x => (hcov x.val (hed x.property)).1
+  let pick : {x // x ∈ e} → Fin k := fun x => (hex x).choose
+  have hpick_mem : ∀ x : {x // x ∈ e}, pick x ∈ S := fun x => (hex x).choose_spec.1
+  have hpick_eq : ∀ x : {x // x ∈ e}, a (pick x) = x.val.1 := fun x => (hex x).choose_spec.2
+  let S' : Finset (Fin k) := e.attach.image pick
+  have hS'_sub : S' ⊆ S := fun i hi => by
+    obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hi
+    exact hpick_mem x
+  have hS'_card : S'.card ≤ e.card := Finset.card_image_le.trans_eq Finset.card_attach
+  refine ⟨(Finset.card_le_card hed).trans hd, S', a, b,
+    hJ_mono (Finset.coe_subset.2 hS'_sub) hJS, hS'_card, fun x hx => ?_⟩
+  refine ⟨⟨pick ⟨x, hx⟩, Finset.mem_image.2 ⟨⟨x, hx⟩, Finset.mem_attach _ _, rfl⟩,
+    hpick_eq ⟨x, hx⟩⟩, ?_⟩
+  rw [(hcov x (hed hx)).2]
+  constructor
+  · rintro ⟨i, hiS, hai, hbi⟩
+    refine ⟨pick ⟨x, hx⟩, Finset.mem_image.2 ⟨⟨x, hx⟩, Finset.mem_attach _ _, rfl⟩,
+      hpick_eq ⟨x, hx⟩, ?_⟩
+    have heq_a : a (pick ⟨x, hx⟩) = a i := (hpick_eq ⟨x, hx⟩).trans hai.symm
+    exact ((hcol_graph.2 (pick ⟨x, hx⟩) (hpick_mem ⟨x, hx⟩) i hiS).1.1 heq_a).trans hbi
+  · rintro ⟨i, hiS', hai, hbi⟩
+    exact ⟨i, hS'_sub hiS', hai, hbi⟩
+
+omit [Fintype V] [Fintype W] [DecidableEq C] [DecidableRel G.Adj] [DecidableRel H.Adj] in
+private theorem coloredIsoDuplicator_extend {k : ℕ}
+    {J : Set (Fin k) → (Fin k → V) → (Fin k → W) → Prop}
+    (hJ : @Cslib.Logic.FO.IsPebbleBackAndForth (Cslib.Logic.FO.coloredGraphLanguage C) V W
+      (Cslib.Logic.FO.coloredGraphStructure G colG)
+      (Cslib.Logic.FO.coloredGraphStructure H colH) k J)
+    (hJ_piso : ∀ ⦃S : Finset (Fin k)⦄ ⦃a b⦄, J (S : Set (Fin k)) a b →
+      (∀ i ∈ S, colG (a i) = colH (b i)) ∧
+      (∀ i ∈ S, ∀ j ∈ S, (a i = a j ↔ b i = b j) ∧ (G.Adj (a i) (a j) ↔ H.Adj (b i) (b j))))
+    {σ : V × W → Bool} {d : Finset (V × W)}
+    (h : ColoredIsoMem J σ d) (hd : d.card < k) (x : V × W) :
+    ∃ τ, (∀ y ∈ d, τ y = σ y) ∧ ColoredIsoMem J τ (insert x d) := by
+  let _ : (Cslib.Logic.FO.coloredGraphLanguage C).Structure V :=
+    Cslib.Logic.FO.coloredGraphStructure G colG
+  let _ : (Cslib.Logic.FO.coloredGraphLanguage C).Structure W :=
+    Cslib.Logic.FO.coloredGraphStructure H colH
+  by_cases hx : x ∈ d
+  · exact ⟨σ, fun _ _ => rfl, by rwa [Finset.insert_eq_of_mem hx]⟩
+  · obtain ⟨-, S, a, b, hJS, hScard, hcov⟩ := h
+    have hStep : ∃ (S₁ : Finset (Fin k)) (a₁ : Fin k → V) (b₁ : Fin k → W),
+        J (S₁ : Set (Fin k)) a₁ b₁ ∧ S ⊆ S₁ ∧
+          (∀ i ∈ S, a₁ i = a i ∧ b₁ i = b i) ∧
+          S₁.card ≤ (insert x d).card ∧ (∃ i ∈ S₁, a₁ i = x.1) := by
+      by_cases hpeb : ∃ i ∈ S, a i = x.1
+      · exact ⟨S, a, b, hJS, Finset.Subset.rfl, fun _ _ => ⟨rfl, rfl⟩,
+          hScard.trans (Finset.card_le_card (Finset.subset_insert x d)), hpeb⟩
+      · have hlt : S.card < (Finset.univ : Finset (Fin k)).card := by
+          rw [Finset.card_univ, Fintype.card_fin]
+          omega
+        obtain ⟨i₀, -, hi₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
+        obtain ⟨w', hJw'⟩ := hJ.forth hJS i₀ x.1
+        refine ⟨insert i₀ S, Function.update a i₀ x.1, Function.update b i₀ w',
+          by simpa only [Finset.coe_insert] using hJw', Finset.subset_insert i₀ S,
+          fun i hi => ?_, ?_, ⟨i₀, Finset.mem_insert_self i₀ S, Function.update_self ..⟩⟩
+        · have hne : i ≠ i₀ := fun heq => hi₀ (heq ▸ hi)
+          exact ⟨Function.update_of_ne hne _ _, Function.update_of_ne hne _ _⟩
+        · rw [Finset.card_insert_of_notMem hi₀, Finset.card_insert_of_notMem hx]
+          omega
+    obtain ⟨S₁, a₁, b₁, hJS₁, hSS₁, hag, hS₁card, hxpeb⟩ := hStep
+    have hcol_graph₁ := hJ_piso hJS₁
+    let τ : V × W → Bool := Function.update σ x (decide (∃ i ∈ S₁, a₁ i = x.1 ∧ b₁ i = x.2))
+    refine ⟨τ, fun y hy => Function.update_of_ne (by rintro rfl; exact hx hy) _ _,
+      by rw [Finset.card_insert_of_notMem hx]; omega, S₁, a₁, b₁, hJS₁, hS₁card, fun y hy => ?_⟩
+    rcases Finset.mem_insert.1 hy with rfl | hyd
+    · refine ⟨hxpeb, ?_⟩
+      simp only [τ, Function.update_self, decide_eq_true_eq]
+    · have hne : y ≠ x := fun heq => hx (heq ▸ hyd)
+      obtain ⟨⟨i₀, hi₀S, hai₀⟩, hσy⟩ := hcov y hyd
+      refine ⟨⟨i₀, hSS₁ hi₀S, (hag i₀ hi₀S).1.trans hai₀⟩, ?_⟩
+      rw [show τ y = σ y from Function.update_of_ne hne _ _, hσy]
+      constructor
+      · rintro ⟨i, hiS, hai, hbi⟩
+        exact ⟨i, hSS₁ hiS, (hag i hiS).1.trans hai, (hag i hiS).2.trans hbi⟩
+      · rintro ⟨i, hiS₁, hai, hbi⟩
+        have ha_eq : a₁ i₀ = a₁ i := ((hag i₀ hi₀S).1.trans hai₀).trans hai.symm
+        have hb_eq : b₁ i₀ = b₁ i := (hcol_graph₁.2 i₀ (hSS₁ hi₀S) i hiS₁).1.1 ha_eq
+        exact ⟨i₀, hi₀S, hai₀, (hag i₀ hi₀S).2.symm.trans (hb_eq.trans hbi)⟩
+
+private theorem coloredIsoDuplicator_not_falsifies {k : ℕ}
+    {J : Set (Fin k) → (Fin k → V) → (Fin k → W) → Prop}
+    (hcard : ∀ c : C, (Finset.univ.filter fun v : V => colG v = c).card =
+      (Finset.univ.filter fun w : W => colH w = c).card)
+    (hJ_piso : ∀ ⦃S : Finset (Fin k)⦄ ⦃a b⦄, J (S : Set (Fin k)) a b →
+      (∀ i ∈ S, colG (a i) = colH (b i)) ∧
+      (∀ i ∈ S, ∀ j ∈ S, (a i = a j ↔ b i = b j) ∧ (G.Adj (a i) (a j) ↔ H.Adj (b i) (b j))))
+    {σ : V × W → Bool} {d : Finset (V × W)}
+    (h : ColoredIsoMem J σ d) {cl : Clause (V × W)}
+    (hcl : cl ∈ coloredIsoCNF G H colG colH) (hf : Falsifies σ d cl) : False := by
+  obtain ⟨-, S, a, b, hJS, -, hcov⟩ := h
+  have hcol_graph := hJ_piso hJS
+  rcases mem_coloredIsoCNF.1 hcl with ⟨v, rfl⟩ | ⟨w, rfl⟩ |
+      ⟨v, w₁, w₂, -, -, hne, rfl⟩ | ⟨w, v₁, v₂, -, -, hne, rfl⟩ |
+      ⟨v₁, w₁, v₂, w₂, -, -, hnadj, rfl⟩
+  · have hBpos : 0 < (Finset.univ.filter fun w : W => colH w = colG v).card := by
+      rw [← hcard (colG v)]
+      exact Finset.card_pos.2 ⟨v, Finset.mem_filter.2 ⟨Finset.mem_univ v, rfl⟩⟩
+    obtain ⟨w₀, hw₀⟩ := Finset.card_pos.1 hBpos
+    have hw₀_col : colH w₀ = colG v := (Finset.mem_filter.1 hw₀).2
+    have hmem₀ : (v, w₀) ∈ d :=
+      (hf ((v, w₀), true) (mem_coloredIsoTotalityClause.2 ⟨w₀, hw₀_col, rfl⟩)).1
+    obtain ⟨i, hiS, hai⟩ := (hcov (v, w₀) hmem₀).1
+    have hbi_col : colH (b i) = colG v := (hcol_graph.1 i hiS).symm.trans (congrArg colG hai)
+    have hf_star := hf ((v, b i), true) (mem_coloredIsoTotalityClause.2 ⟨b i, hbi_col, rfl⟩)
+    have htrue : σ (v, b i) = true := (hcov (v, b i) hf_star.1).2.2 ⟨i, hiS, hai, rfl⟩
+    exact hf_star.2 htrue
+  · let A : Finset V := Finset.univ.filter fun v : V => colG v = colH w
+    let B : Finset W := Finset.univ.filter fun w' : W => colH w' = colH w
+    have hAB : A.card = B.card := hcard (colH w)
+    have hA_in_d : ∀ v ∈ A, (v, w) ∈ d ∧ σ (v, w) ≠ true := fun v hv =>
+      hf ((v, w), true)
+        (mem_coloredIsoSurjectivityClause.2 ⟨v, (Finset.mem_filter.1 hv).2, rfl⟩)
+    have hA_peb : ∀ v ∈ A, ∃ i ∈ S, a i = v := fun v hv => (hcov (v, w) (hA_in_d v hv).1).1
+    let g : V → W := fun v => if hv : v ∈ A then b (hA_peb v hv).choose else w
+    have hg_mem : ∀ v ∈ A, g v ∈ B := fun v hv => by
+      have hchoose := (hA_peb v hv).choose_spec
+      simp only [g, dite_eq_left hv, B, Finset.mem_filter, Finset.mem_univ, true_and]
+      calc colH (b (hA_peb v hv).choose)
+          = colG (a (hA_peb v hv).choose) := (hcol_graph.1 _ hchoose.1).symm
+        _ = colG v := congrArg colG hchoose.2
+        _ = colH w := (Finset.mem_filter.1 hv).2
+    have hg_inj : Set.InjOn g (A : Set V) := fun v₁ hv₁ v₂ hv₂ heq => by
+      have hv₁' : v₁ ∈ A := hv₁
+      have hv₂' : v₂ ∈ A := hv₂
+      simp only [g, dite_eq_left hv₁', dite_eq_left hv₂'] at heq
+      have h1 := (hA_peb v₁ hv₁').choose_spec
+      have h2 := (hA_peb v₂ hv₂').choose_spec
+      have ha_eq : a (hA_peb v₁ hv₁').choose = a (hA_peb v₂ hv₂').choose :=
+        (hcol_graph.2 _ h1.1 _ h2.1).1.2 heq
+      exact h1.2.symm.trans (ha_eq.trans h2.2)
+    have him_eq : A.image g = B := Finset.eq_of_subset_of_card_le
+      (Finset.image_subset_iff.2 hg_mem)
+      (by rw [Finset.card_image_of_injOn hg_inj, hAB])
+    have hw_im : w ∈ A.image g := him_eq ▸ Finset.mem_filter.2 ⟨Finset.mem_univ w, rfl⟩
+    obtain ⟨v, hvA, hgv⟩ := Finset.mem_image.1 hw_im
+    simp only [g, dite_eq_left hvA] at hgv
+    have hchoose := (hA_peb v hvA).choose_spec
+    have htrue : σ (v, w) = true :=
+      (hcov (v, w) (hA_in_d v hvA).1).2.2 ⟨(hA_peb v hvA).choose, hchoose.1, hchoose.2, hgv⟩
+    exact (hA_in_d v hvA).2 htrue
+  · have h1 := hf ((v, w₁), false) (by simp [coloredIsoPairClause])
+    have h2 := hf ((v, w₂), false) (by simp [coloredIsoPairClause])
+    obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ := (hcov (v, w₁) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
+    obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ := (hcov (v, w₂) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
+    have hb_eq : b i₁ = b i₂ := (hcol_graph.2 i₁ hi₁ i₂ hi₂).1.1 (hai₁.trans hai₂.symm)
+    exact hne (hbi₁.symm.trans (hb_eq.trans hbi₂))
+  · have h1 := hf ((v₁, w), false) (by simp [coloredIsoPairClause])
+    have h2 := hf ((v₂, w), false) (by simp [coloredIsoPairClause])
+    obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ := (hcov (v₁, w) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
+    obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ := (hcov (v₂, w) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
+    have ha_eq : a i₁ = a i₂ := (hcol_graph.2 i₁ hi₁ i₂ hi₂).1.2 (hbi₁.trans hbi₂.symm)
+    exact hne (hai₁.symm.trans (ha_eq.trans hai₂))
+  · have h1 := hf ((v₁, w₁), false) (by simp [coloredIsoPairClause])
+    have h2 := hf ((v₂, w₂), false) (by simp [coloredIsoPairClause])
+    obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ := (hcov (v₁, w₁) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
+    obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ := (hcov (v₂, w₂) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
+    have hadj := (hcol_graph.2 i₁ hi₁ i₂ hi₂).2
+    rw [hai₁, hai₂, hbi₁, hbi₂] at hadj
+    exact hnadj hadj
+
 /-- **First-order pebble game → Boolean existential pebble game** ([ToranWorz2023];
 [AtseriasDalmau2008], Definition 2): if Duplicator wins the infinite color-preserving `k`-pebble
 game between `(G, colG)` and `(H, colH)` from the empty position and corresponding color classes
@@ -490,173 +671,20 @@ private noncomputable def coloredIsoDuplicatorStrategyOfPebble {k : ℕ}
     @isPebbleBackAndForth_pebbleDownward V W (Cslib.Logic.FO.coloredGraphLanguage C)
       (Cslib.Logic.FO.coloredGraphStructure G colG)
       (Cslib.Logic.FO.coloredGraphStructure H colH) k I hI
-  have hJ_mono : ∀ {S₁ S₂ : Set (Fin k)} {a b}, S₁ ⊆ S₂ → J S₂ a b → J S₁ a b :=
-    fun hsub ⟨T, hTsub, hT⟩ => ⟨T, hsub.trans hTsub, hT⟩
-  have hJ_piso : ∀ {S : Finset (Fin k)} {a b}, J (S : Set (Fin k)) a b →
+  have hJ_mono : ∀ ⦃S₁ S₂ : Set (Fin k)⦄ ⦃a b⦄, S₁ ⊆ S₂ → J S₂ a b → J S₁ a b :=
+    fun _ _ _ _ hsub ⟨T, hTsub, hT⟩ => ⟨T, hsub.trans hTsub, hT⟩
+  have hJ_piso : ∀ ⦃S : Finset (Fin k)⦄ ⦃a b⦄, J (S : Set (Fin k)) a b →
       (∀ i ∈ S, colG (a i) = colH (b i)) ∧
       (∀ i ∈ S, ∀ j ∈ S, (a i = a j ↔ b i = b j) ∧ (G.Adj (a i) (a j) ↔ H.Adj (b i) (b j))) :=
-    fun h => Cslib.Logic.FO.partialIsoOn_coloredGraph_iff.1 (hJ.partialIsoOn h)
-  { Mem σ d := d.card ≤ k ∧
-      ∃ (S : Finset (Fin k)) (a : Fin k → V) (b : Fin k → W),
-        J (S : Set (Fin k)) a b ∧ S.card ≤ d.card ∧
-          ∀ x ∈ d, (∃ i ∈ S, a i = x.1) ∧ (σ x = true ↔ ∃ i ∈ S, a i = x.1 ∧ b i = x.2)
+    fun _ _ _ h => Cslib.Logic.FO.partialIsoOn_coloredGraph_iff.1 (hJ.partialIsoOn h)
+  { Mem := ColoredIsoMem J
     nonempty := ⟨fun _ => false, ∅, Nat.zero_le k, ∅, a₀, b₀,
       ⟨∅, by simp, hI₀⟩, le_rfl, fun _ hx => False.elim (Finset.notMem_empty _ hx)⟩
     card_le := fun h => h.1
-    restrict := fun {σ d e} h hed => by
-      obtain ⟨hd, S, a, b, hJS, -, hcov⟩ := h
-      have hcol_graph := hJ_piso hJS
-      have hex : ∀ x : {x // x ∈ e}, ∃ i ∈ S,
-          a i = x.val.1 := fun x => (hcov x.val (hed x.property)).1
-      let pick : {x // x ∈ e} → Fin k := fun x => (hex x).choose
-      have hpick_mem : ∀ x : {x // x ∈ e}, pick x ∈ S := fun x => (hex x).choose_spec.1
-      have hpick_eq : ∀ x : {x // x ∈ e}, a (pick x) = x.val.1 := fun x => (hex x).choose_spec.2
-      let S' : Finset (Fin k) := e.attach.image pick
-      have hS'_sub : S' ⊆ S := fun i hi => by
-        obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hi
-        exact hpick_mem x
-      have hS'_card : S'.card ≤ e.card :=
-        Finset.card_image_le.trans_eq Finset.card_attach
-      refine ⟨(Finset.card_le_card hed).trans hd, S', a, b,
-        hJ_mono (Finset.coe_subset.2 hS'_sub) hJS, hS'_card, fun x hx => ?_⟩
-      refine ⟨⟨pick ⟨x, hx⟩, Finset.mem_image.2 ⟨⟨x, hx⟩, Finset.mem_attach _ _, rfl⟩,
-        hpick_eq ⟨x, hx⟩⟩, ?_⟩
-      rw [(hcov x (hed hx)).2]
-      constructor
-      · rintro ⟨i, hiS, hai, hbi⟩
-        refine ⟨pick ⟨x, hx⟩, Finset.mem_image.2 ⟨⟨x, hx⟩, Finset.mem_attach _ _, rfl⟩,
-          hpick_eq ⟨x, hx⟩, ?_⟩
-        have heq_a : a (pick ⟨x, hx⟩) = a i := (hpick_eq ⟨x, hx⟩).trans hai.symm
-        exact ((hcol_graph.2 (pick ⟨x, hx⟩) (hpick_mem ⟨x, hx⟩) i hiS).1.1 heq_a).trans hbi
-      · rintro ⟨i, hiS', hai, hbi⟩
-        exact ⟨i, hS'_sub hiS', hai, hbi⟩
-    extend := fun {σ d} h hd x => by
-      by_cases hx : x ∈ d
-      · exact ⟨σ, fun _ _ => rfl, by rwa [Finset.insert_eq_of_mem hx]⟩
-      · obtain ⟨-, S, a, b, hJS, hScard, hcov⟩ := h
-        have hStep : ∃ (S₁ : Finset (Fin k)) (a₁ : Fin k → V) (b₁ : Fin k → W),
-            J (S₁ : Set (Fin k)) a₁ b₁ ∧ S ⊆ S₁ ∧
-              (∀ i ∈ S, a₁ i = a i ∧ b₁ i = b i) ∧
-              S₁.card ≤ (insert x d).card ∧ (∃ i ∈ S₁, a₁ i = x.1) := by
-          by_cases hpeb : ∃ i ∈ S, a i = x.1
-          · exact ⟨S, a, b, hJS, Finset.Subset.rfl, fun _ _ => ⟨rfl, rfl⟩,
-              hScard.trans (Finset.card_le_card (Finset.subset_insert x d)), hpeb⟩
-          · have hlt : S.card < (Finset.univ : Finset (Fin k)).card := by
-              rw [Finset.card_univ, Fintype.card_fin]
-              omega
-            obtain ⟨i₀, -, hi₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-            obtain ⟨w', hJw'⟩ := hJ.forth hJS i₀ x.1
-            refine ⟨insert i₀ S, Function.update a i₀ x.1, Function.update b i₀ w',
-              by simpa only [Finset.coe_insert] using hJw', Finset.subset_insert i₀ S,
-              fun i hi => ?_, ?_, ⟨i₀, Finset.mem_insert_self i₀ S, Function.update_self ..⟩⟩
-            · have hne : i ≠ i₀ := fun heq => hi₀ (heq ▸ hi)
-              exact ⟨Function.update_of_ne hne _ _, Function.update_of_ne hne _ _⟩
-            · rw [Finset.card_insert_of_notMem hi₀, Finset.card_insert_of_notMem hx]
-              omega
-        obtain ⟨S₁, a₁, b₁, hJS₁, hSS₁, hag, hS₁card, hxpeb⟩ := hStep
-        have hcol_graph₁ := hJ_piso hJS₁
-        let τ : V × W → Bool :=
-          Function.update σ x (decide (∃ i ∈ S₁, a₁ i = x.1 ∧ b₁ i = x.2))
-        refine ⟨τ, fun y hy => Function.update_of_ne (by rintro rfl; exact hx hy) _ _,
-          by rw [Finset.card_insert_of_notMem hx]; omega, S₁, a₁, b₁, hJS₁, hS₁card,
-          fun y hy => ?_⟩
-        rcases Finset.mem_insert.1 hy with rfl | hyd
-        · refine ⟨hxpeb, ?_⟩
-          simp only [τ, Function.update_self, decide_eq_true_eq]
-        · have hne : y ≠ x := fun heq => hx (heq ▸ hyd)
-          obtain ⟨⟨i₀, hi₀S, hai₀⟩, hσy⟩ := hcov y hyd
-          refine ⟨⟨i₀, hSS₁ hi₀S, (hag i₀ hi₀S).1.trans hai₀⟩, ?_⟩
-          rw [show τ y = σ y from Function.update_of_ne hne _ _, hσy]
-          constructor
-          · rintro ⟨i, hiS, hai, hbi⟩
-            exact ⟨i, hSS₁ hiS, (hag i hiS).1.trans hai, (hag i hiS).2.trans hbi⟩
-          · rintro ⟨i, hiS₁, hai, hbi⟩
-            have ha_eq : a₁ i₀ = a₁ i := ((hag i₀ hi₀S).1.trans hai₀).trans hai.symm
-            have hb_eq : b₁ i₀ = b₁ i :=
-              (hcol_graph₁.2 i₀ (hSS₁ hi₀S) i hiS₁).1.1 ha_eq
-            exact ⟨i₀, hi₀S, hai₀, (hag i₀ hi₀S).2.symm.trans (hb_eq.trans hbi)⟩
-    not_falsifies := fun {σ d} h cl hcl hf => by
-      obtain ⟨-, S, a, b, hJS, -, hcov⟩ := h
-      have hcol_graph := hJ_piso hJS
-      rcases mem_coloredIsoCNF.1 hcl with ⟨v, rfl⟩ | ⟨w, rfl⟩ |
-          ⟨v, w₁, w₂, -, -, hne, rfl⟩ | ⟨w, v₁, v₂, -, -, hne, rfl⟩ |
-          ⟨v₁, w₁, v₂, w₂, -, -, hnadj, rfl⟩
-      · -- Totality clause for `v`
-        have hBpos : 0 < (Finset.univ.filter fun w : W => colH w = colG v).card := by
-          rw [← hcard (colG v)]
-          exact Finset.card_pos.2 ⟨v, Finset.mem_filter.2 ⟨Finset.mem_univ v, rfl⟩⟩
-        obtain ⟨w₀, hw₀⟩ := Finset.card_pos.1 hBpos
-        have hw₀_col : colH w₀ = colG v := (Finset.mem_filter.1 hw₀).2
-        have hmem₀ : (v, w₀) ∈ d :=
-          (hf ((v, w₀), true) (mem_coloredIsoTotalityClause.2 ⟨w₀, hw₀_col, rfl⟩)).1
-        obtain ⟨i, hiS, hai⟩ := (hcov (v, w₀) hmem₀).1
-        have hbi_col : colH (b i) = colG v := (hcol_graph.1 i hiS).symm.trans (congrArg colG hai)
-        have hf_star := hf ((v, b i), true) (mem_coloredIsoTotalityClause.2 ⟨b i, hbi_col, rfl⟩)
-        have htrue : σ (v, b i) = true := (hcov (v, b i) hf_star.1).2.2 ⟨i, hiS, hai, rfl⟩
-        exact hf_star.2 htrue
-      · -- Surjectivity clause for `w`
-        let A : Finset V := Finset.univ.filter fun v : V => colG v = colH w
-        let B : Finset W := Finset.univ.filter fun w' : W => colH w' = colH w
-        have hAB : A.card = B.card := hcard (colH w)
-        have hA_in_d : ∀ v ∈ A, (v, w) ∈ d ∧ σ (v, w) ≠ true := fun v hv =>
-          hf ((v, w), true)
-            (mem_coloredIsoSurjectivityClause.2 ⟨v, (Finset.mem_filter.1 hv).2, rfl⟩)
-        have hA_peb : ∀ v ∈ A, ∃ i ∈ S, a i = v := fun v hv => (hcov (v, w) (hA_in_d v hv).1).1
-        let g : V → W := fun v => if hv : v ∈ A then b (hA_peb v hv).choose else w
-        have hg_mem : ∀ v ∈ A, g v ∈ B := fun v hv => by
-          have hchoose := (hA_peb v hv).choose_spec
-          simp only [g, dite_eq_left hv, B, Finset.mem_filter, Finset.mem_univ, true_and]
-          calc colH (b (hA_peb v hv).choose)
-              = colG (a (hA_peb v hv).choose) := (hcol_graph.1 _ hchoose.1).symm
-            _ = colG v := congrArg colG hchoose.2
-            _ = colH w := (Finset.mem_filter.1 hv).2
-        have hg_inj : Set.InjOn g (A : Set V) := fun v₁ hv₁ v₂ hv₂ heq => by
-          have hv₁' : v₁ ∈ A := hv₁
-          have hv₂' : v₂ ∈ A := hv₂
-          simp only [g, dite_eq_left hv₁', dite_eq_left hv₂'] at heq
-          have h1 := (hA_peb v₁ hv₁').choose_spec
-          have h2 := (hA_peb v₂ hv₂').choose_spec
-          have ha_eq : a (hA_peb v₁ hv₁').choose = a (hA_peb v₂ hv₂').choose :=
-            (hcol_graph.2 _ h1.1 _ h2.1).1.2 heq
-          exact h1.2.symm.trans (ha_eq.trans h2.2)
-        have him_eq : A.image g = B := Finset.eq_of_subset_of_card_le
-          (Finset.image_subset_iff.2 hg_mem)
-          (by rw [Finset.card_image_of_injOn hg_inj, hAB])
-        have hw_im : w ∈ A.image g := him_eq ▸ Finset.mem_filter.2 ⟨Finset.mem_univ w, rfl⟩
-        obtain ⟨v, hvA, hgv⟩ := Finset.mem_image.1 hw_im
-        simp only [g, dite_eq_left hvA] at hgv
-        have hchoose := (hA_peb v hvA).choose_spec
-        have htrue : σ (v, w) = true :=
-          (hcov (v, w) (hA_in_d v hvA).1).2.2 ⟨(hA_peb v hvA).choose, hchoose.1, hchoose.2, hgv⟩
-        exact (hA_in_d v hvA).2 htrue
-      · -- Functionality clause `¬x_{v, w₁} ∨ ¬x_{v, w₂}`
-        have h1 := hf ((v, w₁), false) (by simp [coloredIsoPairClause])
-        have h2 := hf ((v, w₂), false) (by simp [coloredIsoPairClause])
-        obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ :=
-          (hcov (v, w₁) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
-        obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ :=
-          (hcov (v, w₂) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
-        have hb_eq : b i₁ = b i₂ := (hcol_graph.2 i₁ hi₁ i₂ hi₂).1.1 (hai₁.trans hai₂.symm)
-        exact hne (hbi₁.symm.trans (hb_eq.trans hbi₂))
-      · -- Injectivity clause `¬x_{v₁, w} ∨ ¬x_{v₂, w}`
-        have h1 := hf ((v₁, w), false) (by simp [coloredIsoPairClause])
-        have h2 := hf ((v₂, w), false) (by simp [coloredIsoPairClause])
-        obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ :=
-          (hcov (v₁, w) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
-        obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ :=
-          (hcov (v₂, w) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
-        have ha_eq : a i₁ = a i₂ := (hcol_graph.2 i₁ hi₁ i₂ hi₂).1.2 (hbi₁.trans hbi₂.symm)
-        exact hne (hai₁.symm.trans (ha_eq.trans hai₂))
-      · -- Adjacency preservation clause `¬x_{v₁, w₁} ∨ ¬x_{v₂, w₂}`
-        have h1 := hf ((v₁, w₁), false) (by simp [coloredIsoPairClause])
-        have h2 := hf ((v₂, w₂), false) (by simp [coloredIsoPairClause])
-        obtain ⟨i₁, hi₁, hai₁, hbi₁⟩ :=
-          (hcov (v₁, w₁) h1.1).2.1 (Bool.eq_true_of_not_eq_false h1.2)
-        obtain ⟨i₂, hi₂, hai₂, hbi₂⟩ :=
-          (hcov (v₂, w₂) h2.1).2.1 (Bool.eq_true_of_not_eq_false h2.2)
-        have hadj := (hcol_graph.2 i₁ hi₁ i₂ hi₂).2
-        rw [hai₁, hai₂, hbi₁, hbi₂] at hadj
-        exact hnadj hadj }
+    restrict := fun h hed => coloredIsoDuplicator_restrict hJ_mono hJ_piso h hed
+    extend := fun h hd x => coloredIsoDuplicator_extend hJ hJ_piso h hd x
+    not_falsifies := fun h cl hcl hf =>
+      coloredIsoDuplicator_not_falsifies hcard hJ_piso h hcl hf }
 
 /-- **Resolution width lower bound from the infinite color-preserving pebble game**
 ([ToranWorz2023]; [AtseriasDalmau2008], Lemma 3): if Duplicator wins the infinite color-preserving

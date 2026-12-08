@@ -25,6 +25,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.List.GetD
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -117,7 +118,6 @@ theorem exists_assignment_of_checkAxis [NeZero n]
   let η : ℝ := 1 / (1000 * d ^ 3)
   let L (i : Fin n) (z : Fin n → F) (t : F) := (lines i z).slope * t + (lines i z).intercept
   have hn : 0 < n := NeZero.pos n
-  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
   have hd : (0 : ℝ) < d := by dsimp [d]; positivity
   have hnd : (n : ℝ) ≤ d := by dsimp [d]; linarith
   have hqr : (1000 : ℝ) * d ^ 3 ≤ Fintype.card F := by dsimp [d]; exact_mod_cast hq
@@ -129,7 +129,7 @@ theorem exists_assignment_of_checkAxis [NeZero n]
     apply one_div_le_one_div_of_le (by positivity)
     calc 400 * (n : ℝ) ^ 2 ≤ 1000 * d ^ 2 := by gcongr; norm_num
       _ ≤ 1000 * d ^ 3 := mul_le_mul_of_nonneg_left
-        (pow_le_pow_right₀ (by dsimp [d]; linarith : 1 ≤ d) (by decide : 2 ≤ 3)) (by norm_num)
+        (pow_le_pow_right₀ (le_add_of_nonneg_left (Nat.cast_nonneg _)) (by decide)) (by norm_num)
   have hε : η ≤ 1 / (800 * (n : ℝ) ^ 3) := by
     apply one_div_le_one_div_of_le (by positivity)
     gcongr; norm_num
@@ -404,15 +404,10 @@ theorem exists_assignment_of_axisRound (π : List Bool → Bool) {n p : ℕ}
         p ^ n / (100 * (n + 1)) := by
   have h := closeTo_axisRound π n p precision ({false} : Set Bool)
   rw [_root_.PMF.toOuterMeasure_apply_singleton, _root_.PMF.toOuterMeasure_apply_singleton] at h
-  have he : (1 / 2 ^ precision : ENNReal) ≠ ⊤ := by finiteness
-  have hm : ((Prover.ofProof π).run (axisRound n p precision) ()).map Prod.fst false ≠ ⊤ :=
-    _root_.PMF.apply_ne_top _ _
-  have h' := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hm, ENNReal.add_ne_top.mpr ⟨he, he⟩⟩) h
-  simp only [ENNReal.toReal_add hm (ENNReal.add_ne_top.mpr ⟨he, he⟩), ENNReal.toReal_add he he,
-    ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at h'
-  rw [← add_div, one_add_one_eq_two] at h'
+  ennreal_to_real at h
+  rw [← add_div, one_add_one_eq_two] at h
   have hb := exists_assignment_of_checkAxis (proofPoint π p) (proofAxis π p)
-    (n := n) (by simpa only [ZMod.card] using hq) (h'.trans_lt hrej)
+    (n := n) (by simpa only [ZMod.card] using hq) (h.trans_lt hrej)
   simpa only [ZMod.card] using hb
 
 private theorem valid_of_mem_axisChallenge {n p precision : ℕ} [NeZero n] [NeZero p]

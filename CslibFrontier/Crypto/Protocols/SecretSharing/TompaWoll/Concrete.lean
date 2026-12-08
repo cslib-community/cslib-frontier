@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete cheating detection for algebraic-MAC Shamir sharing
@@ -193,14 +194,9 @@ theorem forgeGame_succWithin (params : ∀ κ, Shamir.Params (F κ) (Party κ)) 
         forgeWins (params κ) (m κ) (T κ) (S κ) (secret κ) r
           (f fun i => authShare (params κ) (m κ) r (secret κ) i.val) := by
     unfold forgeGame
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    refine congrArg _ (funext fun r => ?_)
-    have hK : (A κ fun i => authShare (params κ) (m κ) r (secret κ) i.val).eval =
-        (PMF.pi K).map fun f => f fun i => authShare (params κ) (m κ) r (secret κ) i.val :=
-      (PMF.pi_map_eval K _).symm
-    rw [hK, PMF.bind_map]
-    rfl
+    pmf_swap with r
+    rw [← PMF.pi_map_eval (fun σ => (A κ σ).eval)]
+    simp only [pmf_norm, PMF.map, K]
   have hle : (forgeGame (params κ) (m κ) (T κ) (S κ) (secret κ) (A κ)) true ≤
       ((Fintype.card (F κ) : ℝ≥0∞) ^ m κ)⁻¹ := by
     rw [hmix]

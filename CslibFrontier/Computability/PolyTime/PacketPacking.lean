@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.List.OfFn
 import Mathlib.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Computing the packing of Lemma D.3 in polynomial time
@@ -378,15 +379,12 @@ theorem computableInPolyTime_bestLabel :
     split_ifs with h
     · omega
     · simp only [pow_zero]; omega
-  have hsize : PolyBounded (fun q => (encStepIn q).length)
-      (fun q => poly (encStreamSlotIn (bestLabelIn q)).length) :=
-    (PolyBounded.of_polynomiallyBounded (fun s => (encStreamSlotIn s).length) hpoly).comp
-      computableInPolyTime_bestLabelIn.polyBounded_length
   have hc : c.IsPolynomial := by
-    refine ⟨(hIn.1.add (((PolyBounded.self).add (.const 2)).mul hsize)).mono fun q => ?_,
-      (hIn.2.add hsize).mono fun q => ?_⟩
-    · exact Nat.add_le_add_left ((hB _).1.trans (Nat.mul_le_mul_right _ (hcount q))) _
-    · exact Nat.add_le_add_left (hB _).2 _
+    refine ⟨?_, ?_⟩
+    · growth_poly [hIn.1, hpoly, computableInPolyTime_bestLabelIn,
+        fun q => (hB (bestLabelIn q)).1.trans (Nat.mul_le_mul_right _ (hcount q))]
+    · growth_poly [hIn.2, hpoly, computableInPolyTime_bestLabelIn,
+        fun q => (hB (bestLabelIn q)).2]
   exact (c.polyTime hc).of_enc_eq fun ⟨⟨⟨_, _⟩, _⟩, _⟩ => rfl
 
 /-- One step of the pass is polynomial-time. -/
@@ -459,19 +457,13 @@ theorem computableInPolyTime_labelPass :
       (fun x : PackingInput => ((List.replicate x.1.1 none, List.replicate x.1.2.1 none) :
         PartialWords)) encPackingInput encPartialSchedules := by
     polytime [encPackingInput, encPartialSchedules]
-  let bound (x : PackingInput) : ℕ :=
-    2 * (2 * (encPackingInput x).length) *
-      (2 * (encPackingInput x).length * (2 * (encPackingInput x).length + 1) + 3) + 1
-  have hsize : PolyBounded (fun x => (encPackingInput x).length) bound := by
-    have h := PolyBounded.self (size := fun x : PackingInput => (encPackingInput x).length)
-    exact ((((PolyBounded.const 2).mul ((PolyBounded.const 2).mul h)).mul
-      ((((PolyBounded.const 2).mul h).mul (((PolyBounded.const 2).mul h).add
-        (.const 1))).add (.const 3))).add (.const 1))
   refine (ComputableInPolyTime.foldlWith_spec hpar hlist hinit computableInPolyTime_labelStep
     (fun x _ words => WordsInvariant x.1.1 x.1.2.1 (cappedLength x.1.2.2 x.2.1
       (x.2.2.map Prod.swap).length) x.2.1 words)
-    (fun x => ?_) (fun x _ words slot _ h => wordsInvariant_labelStep h slot) hsize
-    (fun x _ words _ h => ?_)).1
+    (fun x => ?_) (fun x _ words slot _ h => wordsInvariant_labelStep h slot)
+    (size := fun x => 2 * (2 * (encPackingInput x).length) *
+      (2 * (encPackingInput x).length * (2 * (encPackingInput x).length + 1) + 3) + 1)
+    (by growth_poly) (fun x _ words _ h => ?_)).1
   · refine ⟨List.length_replicate, List.length_replicate, ?_, ?_⟩ <;>
       intro o ho w hw <;> rcases List.mem_replicate.mp ho with ⟨_, rfl⟩ <;> cases hw
   · obtain ⟨h1, h2, hw1, hw2⟩ := h
@@ -812,11 +804,9 @@ private theorem computableInPolyTime_maxLoadOf :
       (classIndices (edgeWordPairs y.1.2.1 y.1.2.2 y.2)).map (· + 1)) encWordsInput
       (encList encUnary) :=
     ComputableInPolyTime.mapWithInput hcs (by polytime)
-  have hgrowth : PolyBounded (fun y : WordsInput => (encWordsInput y).length)
-      (fun y => (encWordsInput y).length + 1) := PolyBounded.self.add (.const 1)
   refine ComputableInPolyTime.foldlWith_of_bounded_growth (par := fun _ : WordsInput => (0 : ℕ))
     (step := fun _ s v => max s v) (encP := encUnary) (.const 0) hlist (.const 0) hstep
-    hgrowth ?_
+    (growth := fun y => (encWordsInput y).length + 1) (by growth_poly) ?_
   intro y s v hv
   obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hv
   have hlt := mem_classIndices_lt hc

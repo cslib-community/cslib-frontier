@@ -64,9 +64,10 @@ LABEL = "queue-freeze"
 LABEL_DESCRIPTION = "Holds a merge-queue freeze (scripts/queue_freeze.py)"
 # The longest a single FREEZE line binds; a forgotten freeze cannot stall the queue for longer.
 FREEZE_LEASE = datetime.timedelta(hours=12)
+PR_NUMBER = re.compile(r"[1-9][0-9]{0,17}")
 FREEZE_LINE = re.compile(rf"FREEZE owner=(\S+) until=({queue_pr.RECORD_TIME}) reason=(.*)")
 RELEASE_LINE = re.compile(r"FREEZE-RELEASED by=(\S+) reason=(.*)")
-ADMIT_LINE = re.compile(r"FREEZE-ADMIT #(\d+) by=(\S+) reason=(.*)")
+ADMIT_LINE = re.compile(rf"FREEZE-ADMIT #({PR_NUMBER.pattern}) by=(\S+) reason=(.*)")
 ID = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -87,7 +88,7 @@ def fetch_holders(owner: str, name: str) -> list[tuple[int, bool]]:
     for item in queue_pr.gh_rest_items(
             f"repos/{owner}/{name}/issues?labels={LABEL}&state=open&per_page=100"):
         number = item.get("number") if isinstance(item, dict) else None
-        if not isinstance(number, int) or isinstance(number, bool):
+        if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
             raise GhError("GitHub returned a labelled item without its number")
         holders.append((number, "pull_request" in item))
     return sorted(holders)
@@ -102,7 +103,7 @@ def fetch_comments(owner: str, name: str, number: int) -> list[ReviewPost]:
             f"repos/{owner}/{name}/issues/{number}/comments?per_page=100"):
         posted = item.get("created_at") if isinstance(item, dict) else None
         if not isinstance(posted, str) or not re.fullmatch(
-                r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", posted):
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", posted):
             raise GhError("GitHub returned a comment without its time")
         user = item.get("user")
         login = user.get("login") if isinstance(user, dict) else None
@@ -256,6 +257,17 @@ def _ensure_label(owner: str, name: str) -> None:
         raise GhError(result.stderr.strip() or result.stdout.strip())
 
 
+def _has_control_chars(value: str) -> bool:
+    """Whether `value` contains ASCII control characters (`< 0x20`, `0x7f`) or Unicode line breaks."""
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F or ch in "\x85\u2028\u2029" for ch in value)
+
+
+def _check_reason(reason: str) -> str:
+    if _has_control_chars(reason) or not any(ch.isalnum() for ch in reason):
+        raise GhError("reason must be a single line of printable text without control characters")
+    return reason.strip()
+
+
 def start(owner: str, name: str, number: int, freeze_owner: str, until: str, reason: str,
           now: datetime.datetime) -> str:
     """Label `number`, then post its FREEZE line; returns the line.
@@ -263,6 +275,7 @@ def start(owner: str, name: str, number: int, freeze_owner: str, until: str, rea
     The label only makes the holder discoverable and is never removed by these commands, so a
     freeze in force is always found; a failure after labelling leaves a label that freezes
     nothing."""
+    reason = _check_reason(reason)
     expires = queue_pr._record_time(until)
     if expires <= now:
         raise GhError(f"until={until} has already passed")
@@ -285,6 +298,7 @@ def admit(owner: str, name: str, number: int, pr: int, by: str, reason: str,
           now: datetime.datetime) -> str:
     """Post `FREEZE-ADMIT #pr by=<by>` on `number`. An admission counts only under the freeze
     that `by` owns, so one from an id that owns no freeze in force there is not posted."""
+    reason = _check_reason(reason)
     owners = freeze_owners(fetch_comments(owner, name, number), now)
     if by not in owners:
         raise GhError(f"`{by}` owns no freeze in force on #{number}"
@@ -304,6 +318,7 @@ def release(owner: str, name: str, number: int, by: str, reason: str,
     maintainer, is not posted. The label stays: removing it could hide a freeze that another
     owner starts or renews at the same moment, and without a line in force it freezes nothing.
     It goes when the holder is closed or merged."""
+    reason = _check_reason(reason)
     owners = freeze_owners(fetch_comments(owner, name, number), now)
     if not owners:
         raise GhError(f"no freeze is in force on #{number}; nothing was posted")
@@ -347,14 +362,21 @@ def _id(value: str) -> str:
     return value
 
 
+def _pr_number(value: str) -> int:
+    if not PR_NUMBER.fullmatch(value):
+        raise argparse.ArgumentTypeError("a positive integer (1 to 18 ASCII digits)")
+    return int(value)
+
+
 def _reason(value: str) -> str:
-    if "\n" in value or not any(ch.isalnum() for ch in value):
-        raise argparse.ArgumentTypeError("one line of text")
+    if _has_control_chars(value) or not any(ch.isalnum() for ch in value):
+        raise argparse.ArgumentTypeError("one line of printable text without control characters")
     return value.strip()
 
 
 def _until(value: str) -> str:
-    if not re.fullmatch(queue_pr.RECORD_TIME, value) or _time(value) is None:
+    if (not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z", value)
+            or _time(value) is None):
         raise argparse.ArgumentTypeError("a UTC time written YYYY-MM-DDTHH:MMZ")
     return value
 
@@ -366,17 +388,17 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="report freezes in force")
     starting = commands.add_parser("start", help="label NUMBER and post its FREEZE line")
-    starting.add_argument("number", type=int, help="the pull request or issue that holds it")
+    starting.add_argument("number", type=_pr_number, help="the pull request or issue that holds it")
     starting.add_argument("--owner", type=_id, required=True, dest="freeze_owner")
     starting.add_argument("--until", type=_until, required=True)
     starting.add_argument("--reason", type=_reason, required=True)
     admitting = commands.add_parser("admit", help="let PR be queued during the freeze on NUMBER")
-    admitting.add_argument("number", type=int)
-    admitting.add_argument("pr", type=int)
+    admitting.add_argument("number", type=_pr_number)
+    admitting.add_argument("pr", type=_pr_number)
     admitting.add_argument("--by", type=_id, required=True)
     admitting.add_argument("--reason", type=_reason, required=True)
     releasing = commands.add_parser("release", help="end the freeze on NUMBER")
-    releasing.add_argument("number", type=int)
+    releasing.add_argument("number", type=_pr_number)
     releasing.add_argument("--by", type=_id, required=True)
     releasing.add_argument("--reason", type=_reason, required=True)
     args = parser.parse_args(argv)

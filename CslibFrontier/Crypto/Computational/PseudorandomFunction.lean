@@ -246,18 +246,30 @@ structure PseudorandomFunctionOver (inLen outLen : ℕ → ℕ)
     (fun adversary n => ProbComp.eval (prfIdealGame inLen outLen adversary n))
     (IsOraclePPT encBool)
 
+/-- Evaluating the family at the all-zero key and a polynomial-time query schedule computes
+the reply width in unary. -/
+theorem prfOutLen_polyTime_of_query {outLen : ℕ → ℕ}
+    {family : List Bool → List Bool → List Bool} {query : ℕ → List Bool}
+    (hfamily : ComputableInPolyTime (fun pair => family pair.1 pair.2)
+      (encProd encBits encBits) encBits)
+    (hquery : ComputableInPolyTime query encUnary encBits)
+    (hlen : ∀ n, (family (List.replicate n false) (query n)).length = outLen n) :
+    ComputableInPolyTime outLen encUnary encUnary := by
+  have heval := hfamily.comp ((ComputableInPolyTime.bitsReplicate false).prod hquery)
+  exact (ComputableInPolyTime.length_bits.comp heval).of_enc_eq fun n =>
+    congrArg encUnary (hlen n).symm
+
 /-- Evaluate the family at the all-zero key and a valid all-zero query to compute the output width
 in unary. -/
 theorem PseudorandomFunctionOver.outLen_polyTime {inLen outLen : ℕ → ℕ}
     {family : List Bool → List Bool → List Bool} (h : PseudorandomFunctionOver inLen outLen family)
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
     ComputableInPolyTime outLen encUnary encUnary := by
-  have hzeros := ComputableInPolyTime.bitsReplicate false
-  have heval := h.polyTime.comp (hzeros.prod (hzeros.comp hinLen))
-  refine (ComputableInPolyTime.length_bits.comp heval).of_enc_eq fun n => ?_
-  have hwidth := h.length_eq (List.replicate n false) (List.replicate (inLen n) false)
-    (by simp only [List.length_replicate])
-  simpa only [List.length_replicate, Function.comp_def] using congrArg encUnary hwidth.symm
+  refine prfOutLen_polyTime_of_query h.polyTime
+    ((ComputableInPolyTime.bitsReplicate false).comp hinLen) fun n => ?_
+  simpa only [Function.comp_apply, List.length_replicate] using
+    h.length_eq (List.replicate n false) (List.replicate (inLen n) false)
+      (by simp only [List.length_replicate])
 
 /-- A length-preserving pseudorandom function: `PseudorandomFunctionOver id id`, whose keys, valid
 queries and answers all have `n` bits ([BonehShoup2023], Attack Game 4.2 and Definition 4.2,

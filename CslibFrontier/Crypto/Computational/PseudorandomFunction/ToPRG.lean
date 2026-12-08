@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Pseudorandom generator from a word-level pseudorandom function
@@ -159,13 +160,11 @@ private theorem length_mem_runWith_mapM_queryTake {α State : Type}
     ys.length = xs.length := by
   induction xs generalizing s s' ys with
   | nil =>
-    simp only [List.mapM_nil, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at h
-    simp [h.1]
+    supp_cases h [List.mapM_nil, ProbOracleComp.runWith_pure]
+    rfl
   | cons a xs ih =>
-    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff,
-      ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
-    rcases h with ⟨⟨r, s₁⟩, _, ⟨rs, s₂⟩, hrs, rfl, -⟩
+    supp_cases h [List.mapM_cons, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
+      ⟨⟨r, s₁⟩, _, ⟨rs, s₂⟩, hrs, rfl, _⟩
     simp [ih s₁ s₂ rs hrs]
 
 /-- Every supported execution of `prgFromPRFReductionPrefix` on `(n, aux)` returns `(n, out)` with
@@ -177,9 +176,8 @@ theorem length_mem_runWith_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ →
     (hout : (out, s') ∈ (ProbOracleComp.runWith oracle
       (prgFromPRFReductionPrefix ℓ inLen outLen x (n, aux)) s).support) :
     out.1 = n ∧ out.2.length = ℓ n * outLen n := by
-  simp only [prgFromPRFReductionPrefix, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hout
-  rcases hout with ⟨⟨replies, s₁⟩, hrep, rfl, -⟩
+  supp_cases hout [prgFromPRFReductionPrefix, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_pure] with ⟨⟨replies, s₁⟩, hrep, rfl, _⟩
   have hlen := length_mem_runWith_mapM_queryTake oracle _ _ s s₁ replies hrep
   simp only [List.length_ofFn] at hlen
   refine ⟨rfl, ?_⟩
@@ -347,17 +345,13 @@ private theorem computableInPolyTime_outLen_of_pos
       (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)) encUnary (encList encBits))
     (hpos : ∀ n, 0 < ℓ n) :
     ComputableInPolyTime outLen encUnary encUnary := by
-  have heq (n : ℕ) :
-      outLen n = (family (List.replicate n false)
-        ((List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)).headD [])).length := by
-    simp only [List.headD_eq_head?_getD, List.head?_eq_getElem?, List.getElem?_ofFn, hpos n,
-      ↓reduceDIte, Option.getD_some]
-    simpa only [List.length_replicate] using
-      (hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
-        (by simp only [List.length_ofFn, List.length_replicate])).symm
-  simpa only [← heq, Function.comp_def] using ComputableInPolyTime.length_bits_comp
-    (hfamily.polyTime.comp ((ComputableInPolyTime.bitsReplicate false).prod
-      ((ComputableInPolyTime.headD []).comp hx)))
+  refine prfOutLen_polyTime_of_query hfamily.polyTime
+    ((ComputableInPolyTime.headD []).comp hx) fun n => ?_
+  simp only [Function.comp_apply, List.headD_eq_head?_getD, List.head?_eq_getElem?,
+    List.getElem?_ofFn, hpos n, ↓reduceDIte, Option.getD_some]
+  simpa only [List.length_replicate] using
+    hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
+      (by simp only [List.length_ofFn, List.length_replicate])
 
 /-- **Pseudorandom generator from a pseudorandom function** ([BonehShoup2023], §4.4.4,
 Theorem 4.8, p. 138): evaluating a `PseudorandomFunctionOver inLen outLen` at `ℓ n` efficiently

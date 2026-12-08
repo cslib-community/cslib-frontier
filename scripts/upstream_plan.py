@@ -22,6 +22,7 @@ Subcommands:
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
@@ -102,14 +103,8 @@ DOC_FENCE_RE = re.compile(
     r"^[ \t]*(?P<fence>`{3,}|~{3,})[^\n]*\n.*?(?:\n[ \t]*(?P=fence)[ \t]*(?=\n|$)|\Z)",
     re.M | re.S,
 )
-DOC_INLINE_RE = re.compile(
-    r"(?P<escape>\\.)"
-    r"|(?P<math>\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)"
-    r"|(?P<link>(?<!!)\[(?P<link_text>(?:`+[^`\n]*`+|\\.|[^\[\]`\\])*)\]\(\s*"
-    r"(?P<link_target><[^>\s]+>|[^)\s\"']+)"
-    r"(?:\s+(?:\"[^\"]*\"|'[^']*'|\([^)\n]*\)))?\s*\))"
-    r"|(?P<code_fence>`+)(?P<code>(?:(?!\n[ \t]*\n)[\s\S])+?)(?<!`)(?P=code_fence)(?!`)"
-)
+_DOC_INLINE_TRIGGER_RE = re.compile(r"[\\$\[`]")
+_LINK_TEXT_SPECIAL_RE = re.compile(r"[\[\]\\`]")
 FAST_DOC_DIGIT_RE = re.compile(r"\d")
 
 STANDALONE_CODE_ISSUE_RE = re.compile(r"^\s*#(?P<num>\d{3,5})\s*$")
@@ -685,9 +680,299 @@ def load_baselines(root: pathlib.Path) -> dict[str, list[str]]:
     return dict(by_path)
 
 
+def _blank_span(span: str) -> str:
+    """Replace every non-newline character with a space, preserving exact character offsets."""
+    if "\n" not in span:
+        return " " * len(span)
+    return "\n".join(" " * len(part) for part in span.split("\n"))
+
+
 def _blank_preserving_newlines(match: re.Match[str]) -> str:
     """Replace every non-newline character with a space, preserving exact character offsets."""
-    return "\n".join(" " * len(part) for part in match.group(0).split("\n"))
+    return _blank_span(match.group(0))
+
+
+def _scan_doc_inline(text: str, *, need_issues: bool) -> tuple[str, list[tuple[int, int]]]:
+    """Mask inline escapes, math, links, and code spans in a single O(n) pass.
+
+    Replaces the former `DOC_INLINE_RE` whose nested `link_text` (`O(2^n)`) and `code_fence`
+    (`O(n^3)`) groups backtracked superlinearly on long runs of backticks or unclosed brackets.
+    Preserves exact character offsets via `_blank_span` and collects standalone code-span and
+    link issue references when `need_issues` is true.
+    """
+    n = len(text)
+    issue_positions: list[tuple[int, int]] = []
+
+    # Pre-index maximal backtick runs once in O(n), grouped by paragraph (separated by `\n[ \t]*\n`)
+    # for inline code spans and by line for inline code inside Markdown link text.
+    run_meta: dict[int, tuple[int, int, int]] = {}
+    para_runs: dict[tuple[int, int], list[int]] = defaultdict(list)
+    line_runs: dict[tuple[int, int], list[int]] = defaultdict(list)
+    next_same_para: dict[int, int] = {}
+    next_same_line: dict[int, int] = {}
+    if "`" in text:
+        prev_para_run: dict[tuple[int, int], int] = {}
+        prev_line_run: dict[tuple[int, int], int] = {}
+        para_id = 0
+        line_id = 0
+        line_start = 0
+        while line_start < n:
+            nl = text.find("\n", line_start)
+            line_end = nl if nl != -1 else n
+            if line_start > 0 and nl != -1 and text[line_start:line_end].strip(" \t") == "":
+                para_id += 1
+            elif "`" in text[line_start:line_end]:
+                pos = line_start
+                while pos < line_end:
+                    bt = text.find("`", pos, line_end)
+                    if bt == -1:
+                        break
+                    bt_end = bt + 1
+                    while bt_end < line_end and text[bt_end] == "`":
+                        bt_end += 1
+                    k = bt_end - bt
+                    run_meta[bt] = (k, para_id, line_id)
+                    pkey = (para_id, k)
+                    prev_p = prev_para_run.get(pkey)
+                    if prev_p is not None:
+                        next_same_para[prev_p] = bt
+                    prev_para_run[pkey] = bt
+                    para_runs[pkey].append(bt)
+                    lkey = (line_id, k)
+                    prev_l = prev_line_run.get(lkey)
+                    if prev_l is not None:
+                        next_same_line[prev_l] = bt
+                    prev_line_run[lkey] = bt
+                    line_runs[lkey].append(bt)
+                    pos = bt_end
+            if nl == -1:
+                break
+            line_id += 1
+            line_start = nl + 1
+
+    def find_code_close(pos: int, *, same_line: bool) -> tuple[int | None, int]:
+        meta = run_meta.get(pos)
+        if meta is not None:
+            k, _, _ = meta
+            closer = next_same_line.get(pos) if same_line else next_same_para.get(pos)
+            return closer, k
+        # `pos` sits inside a maximal backtick run (e.g. immediately after an escaped backtick).
+        run_start = pos - 1
+        while run_start > 0 and text[run_start - 1] == "`":
+            run_start -= 1
+        run_k, pid, lid = run_meta[run_start]
+        k = run_k - (pos - run_start)
+        runs = line_runs.get((lid, k)) if same_line else para_runs.get((pid, k))
+        if not runs:
+            return None, k
+        idx = bisect_right(runs, pos + k)
+        return (runs[idx] if idx < len(runs) else None), k
+
+    last_link_close = text.rfind("](")
+    visited_link_j: set[int] = set()
+    angle_fail_until = -1
+    bare_fail_until = -1
+    dquote_fail_until = -1
+    squote_fail_until = -1
+    paren_title_fail_until = -1
+
+    def parse_link_target(start: int) -> tuple[str, int] | None:
+        nonlocal angle_fail_until, bare_fail_until
+        nonlocal dquote_fail_until, squote_fail_until, paren_title_fail_until
+        k = start
+        while k < n and text[k].isspace():
+            k += 1
+        if k >= n:
+            return None
+        if text[k] == "<":
+            if k < angle_fail_until:
+                return None
+            t_end = k + 1
+            while t_end < n and text[t_end] != ">" and not text[t_end].isspace():
+                t_end += 1
+            if t_end == k + 1 or t_end >= n or text[t_end] != ">":
+                angle_fail_until = max(angle_fail_until, t_end)
+                return None
+            target = text[k:t_end + 1]
+            after_target = t_end + 1
+            is_angle = True
+        else:
+            if k < bare_fail_until:
+                return None
+            t_end = k
+            while t_end < n and text[t_end] not in ")\"'" and not text[t_end].isspace():
+                t_end += 1
+            if t_end == k:
+                return None
+            target = text[k:t_end]
+            after_target = t_end
+            is_angle = False
+
+        p = after_target
+        while p < n and text[p].isspace():
+            p += 1
+        had_ws = p > after_target
+        if p < n and text[p] == ")":
+            return target, p + 1
+        if had_ws and p < n and text[p] in "\"'(":
+            delim = text[p]
+            q_end = -1
+            if delim == '"':
+                if p >= dquote_fail_until:
+                    q_end = text.find('"', p + 1)
+                    if q_end == -1:
+                        dquote_fail_until = n
+            elif delim == "'":
+                if p >= squote_fail_until:
+                    q_end = text.find("'", p + 1)
+                    if q_end == -1:
+                        squote_fail_until = n
+            else:
+                if p >= paren_title_fail_until:
+                    scan = p + 1
+                    while scan < n and text[scan] not in ")\n":
+                        scan += 1
+                    if scan < n and text[scan] == ")":
+                        q_end = scan
+                    else:
+                        paren_title_fail_until = max(paren_title_fail_until, scan)
+            if q_end != -1:
+                p2 = q_end + 1
+                while p2 < n and text[p2].isspace():
+                    p2 += 1
+                if p2 < n and text[p2] == ")":
+                    return target, p2 + 1
+                if delim == "(":
+                    paren_title_fail_until = max(paren_title_fail_until, q_end)
+
+        if is_angle:
+            angle_fail_until = max(angle_fail_until, t_end)
+        else:
+            bare_fail_until = max(bare_fail_until, t_end)
+        return None
+
+    def scan_link(start: int) -> tuple[int, str, str] | None:
+        if start >= last_link_close:
+            return None
+        j = start + 1
+        while j < n:
+            if j in visited_link_j:
+                return None
+            visited_link_j.add(j)
+            m = _LINK_TEXT_SPECIAL_RE.search(text, j)
+            if m is None:
+                return None
+            s = m.start()
+            if s != j:
+                if s in visited_link_j:
+                    return None
+                visited_link_j.add(s)
+            ch = text[s]
+            if ch == "]":
+                if s + 1 < n and text[s + 1] == "(":
+                    parsed = parse_link_target(s + 2)
+                    if parsed is not None:
+                        target, end_pos = parsed
+                        return end_pos, text[start + 1:s], target
+                return None
+            if ch == "[":
+                return None
+            if ch == "\\":
+                if s + 1 < n and text[s + 1] != "\n":
+                    j = s + 2
+                    continue
+                return None
+            close_bt, k = find_code_close(s, same_line=True)
+            if close_bt is None:
+                return None
+            j = close_bt + k
+        return None
+
+    out: list[str] = []
+    i = 0
+    dd_exhausted = False
+    while i < n:
+        trigger = _DOC_INLINE_TRIGGER_RE.search(text, i)
+        if trigger is None:
+            out.append(text[i:])
+            break
+        pos = trigger.start()
+        if pos > i:
+            out.append(text[i:pos])
+        i = pos
+        ch = text[i]
+
+        if ch == "\\":
+            if i + 1 < n and text[i + 1] != "\n":
+                out.append("  ")
+                i += 2
+            else:
+                out.append("\\")
+                i += 1
+            continue
+
+        if ch == "$":
+            if i + 1 < n and text[i + 1] == "$":
+                if not dd_exhausted:
+                    close_dd = text.find("$$", i + 3)
+                    if close_dd != -1:
+                        end = close_dd + 2
+                        out.append(_blank_span(text[i:end]))
+                        i = end
+                        continue
+                    dd_exhausted = True
+                out.append("$")
+                i += 1
+                continue
+            if i + 1 < n and text[i + 1] not in "$\n":
+                nl = text.find("\n", i + 1)
+                limit = nl if nl != -1 else n
+                close_d = text.find("$", i + 2, limit)
+                if close_d != -1:
+                    end = close_d + 1
+                    out.append(" " * (end - i))
+                    i = end
+                    continue
+            out.append("$")
+            i += 1
+            continue
+
+        if ch == "[":
+            if i == 0 or text[i - 1] != "!":
+                link = scan_link(i)
+                if link is not None:
+                    end, link_text, target = link
+                    if need_issues:
+                        raw_target = target.strip("<>")
+                        if fm := FRONTIER_ISSUE_URL_RE.search(raw_target):
+                            issue_positions.append((i, int(fm.group("num"))))
+                        elif not EXTERNAL_REPO_URL_RE.search(raw_target):
+                            for bm in BARE_ISSUE_RE.finditer(link_text):
+                                issue_positions.append((i, int(bm.group("num"))))
+                    out.append(_blank_span(text[i:end]))
+                    i = end
+                    continue
+            out.append("[")
+            i += 1
+            continue
+
+        # ch == "`": inline code span within one paragraph (exact matching backtick run length).
+        close_bt, k = find_code_close(i, same_line=False)
+        if close_bt is not None:
+            end = close_bt + k
+            if need_issues:
+                code_body = text[i + k:close_bt]
+                if cm := STANDALONE_CODE_ISSUE_RE.match(code_body):
+                    prefix = text[max(0, i - 40):i]
+                    if not EXTERNAL_ISSUE_PREFIX_RE.search(prefix):
+                        issue_positions.append((i, int(cm.group("num"))))
+            out.append(_blank_span(text[i:end]))
+            i = end
+        else:
+            out.append(text[i:i + k])
+            i += k
+
+    return "".join(out), issue_positions
 
 
 def scan_docstring(
@@ -717,29 +1002,7 @@ def scan_docstring(
 
     issue_positions: list[tuple[int, int]] = []
     if "`" in masked or "$" in masked or "\\" in masked or "](" in masked:
-        pre_inline = masked
-
-        def replace_inline(m: re.Match[str]) -> str:
-            if need_issues:
-                code_body = m.group("code")
-                if code_body is not None:
-                    if cm := STANDALONE_CODE_ISSUE_RE.match(code_body):
-                        prefix = pre_inline[max(0, m.start() - 40):m.start()]
-                        if not EXTERNAL_ISSUE_PREFIX_RE.search(prefix):
-                            issue_positions.append((m.start(), int(cm.group("num"))))
-                else:
-                    target = m.group("link_target")
-                    if target is not None:
-                        raw_target = target.strip("<>")
-                        if fm := FRONTIER_ISSUE_URL_RE.search(raw_target):
-                            issue_positions.append((m.start(), int(fm.group("num"))))
-                        elif not EXTERNAL_REPO_URL_RE.search(raw_target):
-                            link_text = m.group("link_text") or ""
-                            for bm in BARE_ISSUE_RE.finditer(link_text):
-                                issue_positions.append((m.start(), int(bm.group("num"))))
-            return _blank_preserving_newlines(m)
-
-        masked = DOC_INLINE_RE.sub(replace_inline, masked)
+        masked, issue_positions = _scan_doc_inline(masked, need_issues=need_issues)
 
     citations: set[str] = set()
     if need_cites:

@@ -19,6 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Real.Basic
@@ -148,11 +150,8 @@ theorem bennettGillQuery_injective :
 
 private theorem length_bennettGillQuery_le {y : List Bool} {n i : ℕ} (hy : y.length = n)
     (hi : i < 3 * n) : (bennettGillQuery y i).length ≤ 5 * n + 2 := by
-  have hisz : (encNat i).length ≤ 3 * n := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact (Nat.size_le.mpr Nat.lt_two_pow_self).trans hi.le
-  simp only [bennettGillQuery, List.length_cons, List.length_append, length_delimit, hy]
-  omega
+  have hisz : (encNat i).length ≤ i := Nat.size_eq_bits_len i ▸ Nat.size_le_self i
+  enc_len [bennettGillQuery, hy]
 
 open Classical in
 /-- **Bennett–Gill length-tripling range language** [BennettGill1981]: `z ∈ bennettGillLanguage A`
@@ -721,14 +720,12 @@ private theorem measure_agreeAll_eq_zero (cand : Candidate) :
           ring
       _ = 2 := by rw [ENNReal.mul_inv_cancel hpow_ne_zero hpow_ne_top, mul_one]
   by_contra hne0
-  have hle1 : randomOracleMeasure E ≤ 1 :=
-    (MeasureTheory.measure_mono (Set.subset_univ _)).trans_eq MeasureTheory.measure_univ
-  have hpos_real : 0 < (randomOracleMeasure E).toReal :=
-    ENNReal.toReal_pos hne0 (ne_top_of_le_ne_top ENNReal.one_ne_top hle1)
+  have hpos_real : 0 < (randomOracleMeasure E).toReal := by
+    ennreal_to_real using pos_iff_ne_zero.mpr hne0
   obtain ⟨k₁, hk₁⟩ := exists_nat_gt (2 / (randomOracleMeasure E).toReal)
   let k := max (max K₀ 1) k₁
-  have hk_real := ENNReal.toReal_mono ENNReal.ofNat_ne_top (hle_two k (le_max_left _ _))
-  rw [ENNReal.toReal_mul, ENNReal.toReal_pow, ENNReal.toReal_ofNat] at hk_real
+  have hk_real := hle_two k (le_max_left _ _)
+  ennreal_to_real at hk_real
   have hk_gt : 2 / (randomOracleMeasure E).toReal < (2 : ℝ) ^ k := by
     have hk_ge : k₁ ≤ k := le_max_right _ _
     have hlt_pow : k < 2 ^ k := Nat.lt_two_pow_self

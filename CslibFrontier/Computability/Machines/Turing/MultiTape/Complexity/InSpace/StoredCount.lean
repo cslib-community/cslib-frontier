@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Summing and counting over a range with a stored counter
@@ -82,8 +83,7 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
     hf.comp_logSpace_context (f := fun q : CountState × α => (q.1.idx, q.2))
       (S := fun a => S a + Nat.log2 (encA a).length)
       (by fun_prop)
-      (.of_le fun q => by
-        simp only [encCountState_apply, encCountStateFields, length_encProd]; omega)
+      (.of_le fun q => by enc_len [encCountState_apply, encCountStateFields])
       fun _ => by omega
   have hconst {β : Type} (encB : β ↪ List Bool) (b : β) :
       ComputableInSpace (fun _ : CountState × α => b) (encProd encCountState encA) encB
@@ -117,8 +117,7 @@ theorem ComputableInSpace.sumWith {α : Type} {encA : α ↪ List Bool} {m : α 
       have h₁ := length_encNat_mono hj
       have h₂ : (encNat (∑ i ∈ range j, f (i, a))).length ≤ cs * (S a + 1) :=
         (length_encNat_mono (sum_mono_set (fun i => f (i, a)) (range_mono hj))).trans (hcs a)
-      simp only [encCountState_apply, encCountStateFields, length_encProd]
-      omega)
+      enc_len [encCountState_apply, encCountStateFields])
   refine (encCountState_count_budget hloop).weaken ⟨4 * cm + cs + 6, fun a => ?_⟩
   dsimp only
   have hn := hmout a

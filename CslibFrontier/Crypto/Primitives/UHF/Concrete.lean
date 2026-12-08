@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Crypto.Primitives.UHF.PolynomialPrediction
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete universal-hash bounds, reductions, and boundary refutations
@@ -65,12 +66,7 @@ theorem succWithin_multiQueryExperiment {K M Y : ℕ → Type} {Resource : Type*
       (fun (A : ∀ n, ProbComp (List (M n))) n => ProbComp.eval (multiQueryExperiment (H n) (A n)))
       Within (fun n r => (Nat.choose (Q n r) 2 : ℝ≥0) * ε n) := by
   intro n r A hw
-  have hle := eval_multiQueryExperiment_le (hH n) (hQ n r A hw)
-  have hfin : (((Nat.choose (Q n r) 2 : ℕ) : ℝ≥0∞) * (ε n : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.coe_ne_top
-  rw [Game.succProbability]
-  refine (ENNReal.toNNReal_mono hfin hle).trans_eq ?_
-  simp only [ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, ENNReal.toNNReal_coe]
+  ennreal_to_nnreal [Game.succProbability] using eval_multiQueryExperiment_le (hH n) (hQ n r A hw)
 
 /-- Conditional algebraic reduction step—not the cited Lemma 7.1 endpoint
 (`Cslib.Crypto.UHF.IsComputationalUHF.isMultiQueryUHF` in

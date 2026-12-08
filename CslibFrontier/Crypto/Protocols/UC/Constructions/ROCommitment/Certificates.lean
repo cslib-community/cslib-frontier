@@ -626,9 +626,7 @@ private theorem simState_growth_delCommit (sb ob : ℕ → ℕ) (p : PPTParam 2)
   have hdsc : (encN sc').length ≤ (encN s.simCommit).length + (ob p.secParam + 1) :=
     hsc.elim (fun e => e ▸ Nat.le_add_right _ _) fun ⟨hs0, h, hlt, e⟩ => by
       have := length_encNat_le_of_lt_two_pow hlt
-      simp only [e, hs0, encN, encSilentOption_none, encSilentOption_some, List.length_nil,
-        List.length_cons]
-      omega
+      enc_len [e, hs0, encN]
   have hdrs : (encR rs').length ≤ (encR s.recState).length + ((encNat c).length + 2) :=
     hrs.elim (fun e => by rw [e, hwait]; exact Nat.le_add_right _ _) fun ⟨e, _⟩ => by
       rw [e]
@@ -636,8 +634,7 @@ private theorem simState_growth_delCommit (sb ob : ℕ → ℕ) (p : PPTParam 2)
       simp only [List.length_cons]
       omega
   have hdex : (encB ex').length ≤ (encB s.extracted).length + 2 := by
-    cases ex' <;> simp only [encB, encSilentOption_none, encSilentOption_some, List.length_nil,
-      List.length_cons, encBool_apply] <;> omega
+    cases ex' <;> enc_len [encB]
   have := len_sim_sameOpen (s := s) (s' := ⟨s.cache, sc', s.simOpen, rs', ex'⟩)
     (dca := 0) rfl hdsc hdrs hdex le_rfl
   change 2 ≤ _ ∧ _
@@ -672,9 +669,7 @@ private theorem simState_growth_raw (sb ob : ℕ → ℕ) (p : PPTParam 2) (q : 
   · have := length_encNat_le_of_lt_two_pow hh
     have := len_sim_sameOpen (s := s) (s' := { s with simCommit := some h })
       (dc := ob p.secParam + 1) (dr := 0) (de := 0) (dca := 0) rfl
-      (by simp only [hsc, encN, encSilentOption_none, encSilentOption_some, List.length_nil,
-        List.length_cons]
-          omega) le_rfl le_rfl le_rfl
+      (by enc_len [hsc, encN]) le_rfl le_rfl le_rfl
     rw [hr, hs]
     change (true :: false :: true :: false :: true :: encNat h).length ≤ _ ∧ _
     simp only [List.length_cons]
@@ -705,13 +700,13 @@ private theorem poly_rate {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb
   unfold encP; realize_ppt [simRate]
 
 private def roCommitSimCert {sb ob : ℕ → ℕ} (hp : ROCommitParamsEfficient sb ob) :
-    PPTCertificate (roCommitSim sb ob) idealIf (WordInterface.net roCommitRealNetPort) := by
+    PPTCertificate (roCommitSim sb ob) idealIf (WordInterface.net roCommitRealNetPort) :=
   let g (p : PPTParam 2) (w : List Bool) :=
     4 * qlen (roCommitRealNetPort.queryDecoder.decode w) + simRate sb ob p
   have hg : CPT (fun z : PPTParam 2 × List Bool => g z.1 z.2) (encProd encP encBits) encUnary := by
     have := poly_rate hp
     realize_ppt [g, qlen]
-  exact ⟨fun _ _ => simCodec, (const (encIn := encP) (encOut := encBits) (simCodec.enc {})).isPPTOn,
+  ⟨fun _ _ => simCodec, (const (encIn := encP) (encOut := encBits) (simCodec.enc {})).isPPTOn,
     oppt_roCommitSim_handle hp, WordCodec.computable_normalize_ofDecoder decSimState,
     g, hg.polyBounded_length.mono fun _ => by simp, fun p req s _ hr => by
       simp only [wordHandle] at hr

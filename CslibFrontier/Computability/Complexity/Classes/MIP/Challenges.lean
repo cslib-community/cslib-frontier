@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Two independent field-vector challenges for the tableau protocol
@@ -67,9 +68,7 @@ theorem exists_vectors_of_mem_support_sampleTableauChallenges {R p precision : �
     (hc : c ∈ (ProbComp.eval (sampleTableauChallenges R p precision)).support) :
     ∃ r z : Fin R → ZMod p, c =
       (List.ofFn fun j => (r j).val, List.ofFn fun j => (z j).val) := by
-  simp only [sampleTableauChallenges, ProbComp.eval_bind, ProbComp.eval_map,
-    _root_.PMF.mem_support_bind_iff, _root_.PMF.mem_support_map_iff] at hc
-  obtain ⟨a, ha, b, hb, rfl⟩ := hc
+  supp_cases hc [sampleTableauChallenges] with ⟨a, ha, b, hb, rfl⟩
   obtain ⟨r, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex ha
   obtain ⟨z, rfl⟩ := ProbComp.exists_vector_of_mem_support_replicate_sampleModIndex hb
   exact ⟨r, z, rfl⟩

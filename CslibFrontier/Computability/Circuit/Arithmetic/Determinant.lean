@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VP
 public import Mathlib.LinearAlgebra.Matrix.MvPolynomial
 public import Mathlib.LinearAlgebra.Matrix.Permanent
 public import CslibFrontier.Computability.Circuit.Bird
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 
 /-!
@@ -109,9 +109,8 @@ variable {K : Type u} [CommRing K]
 
 /-- The generic determinant has total degree at most `n`. -/
 theorem totalDegree_det_genericMatrix_le (n : ℕ) : (genericMatrix K n).det.totalDegree ≤ n := by
-  rw [Matrix.det_apply]
-  exact totalDegree_finsetSum_le fun _ _ => (totalDegree_smul_le ..).trans <|
-    (totalDegree_finsetProd_le_card_mul fun _ _ => totalDegree_X_le _).trans_eq (by simp)
+  simp only [Matrix.det_apply, genericMatrix, Matrix.of_apply]
+  total_degree
 
 /-! ### The permanent family -/
 

@@ -1252,6 +1252,57 @@ private def halveMPToBool (VReg MReg PReg : Type*) :
   left_inv _ := rfl
   right_inv _ := rfl
 
+private theorem honestHalveProver_norm_initState {V : QIPVerifier m VReg MReg} (hm : 4 ≤ m)
+    (P : UnitaryProver V PReg) :
+    let mid := (m / 2) / 2
+    let φ := unitaryEquiv (unitaryRight (P.turn ⟨mid - 1, by omega⟩))
+      (P.stateAfter (mid - 1) (by omega))
+    ‖(WithLp.toLp 2 fun x : HalveMReg VReg MReg × PReg =>
+        if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0 :
+        EuclideanSpace ℂ (HalveMReg VReg MReg × PReg))‖ = 1 := by
+  let mid := (m / 2) / 2
+  let φ := unitaryEquiv (unitaryRight (P.turn ⟨mid - 1, by omega⟩))
+    (P.stateAfter (mid - 1) (by omega))
+  have hφ : ‖φ‖ = 1 := by
+    simp only [φ, LinearIsometryEquiv.norm_map, UnitaryProver.norm_stateAfter]
+  have hsq :
+      ‖(WithLp.toLp 2 fun x : HalveMReg VReg MReg × PReg =>
+          if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0 :
+          EuclideanSpace ℂ (HalveMReg VReg MReg × PReg))‖ ^ 2 = ‖φ‖ ^ 2 := by
+    rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
+    let emb : ((VReg × MReg) × PReg) → HalveMReg VReg MReg × PReg :=
+      fun z => ((false, z.fst.fst, z.fst.snd), z.snd)
+    have hsplit :
+        (∑ x : HalveMReg VReg MReg × PReg,
+            ‖if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0‖ ^
+              2) =
+          ∑ x ∈ univ.filter (fun x : HalveMReg VReg MReg × PReg => x.fst.fst = false),
+            ‖φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd)‖ ^ 2 := by
+      rw [Finset.sum_filter]
+      refine sum_congr rfl fun x _ => ?_
+      split_ifs <;> simp
+    rw [hsplit]
+    refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
+    · intro z _
+      simp [emb]
+    · intro z₁ _ z₂ _ h
+      rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
+      rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
+      change (((false, v₁, m₁), p₁) : (Bool × VReg × MReg) × PReg) = ((false, v₂, m₂), p₂) at h
+      simp only [Prod.mk.injEq] at h
+      rcases h with ⟨⟨_, rfl, rfl⟩, rfl⟩
+      rfl
+    · intro x hx
+      simp only [mem_filter, mem_univ, true_and] at hx
+      rcases x with ⟨⟨mb, v, mm⟩, p⟩
+      change mb = false at hx
+      subst hx
+      exact ⟨((v, mm), p), mem_univ _, rfl⟩
+    · intro z _
+      rfl
+  rw [hφ, one_pow] at hsq
+  exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp (by rw [one_pow]; exact hsq)
+
 /-- Honest prover for `halveVerifier V hm` simulating a prover `P` for `V`. -/
 private noncomputable def honestHalveProver {V : QIPVerifier m VReg MReg} (hm : 4 ≤ m)
     (P : UnitaryProver V PReg) : UnitaryProver (halveVerifier V hm) PReg where
@@ -1262,47 +1313,7 @@ private noncomputable def honestHalveProver {V : QIPVerifier m VReg MReg} (hm : 
       (P.stateAfter (mid - 1) (by omega))
     WithLp.toLp 2 fun x =>
       if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0
-  norm_initState := by
-    let mid := (m / 2) / 2
-    let φ := unitaryEquiv (unitaryRight (P.turn ⟨mid - 1, by omega⟩))
-      (P.stateAfter (mid - 1) (by omega))
-    have hφ : ‖φ‖ = 1 := by
-      simp only [φ, LinearIsometryEquiv.norm_map, UnitaryProver.norm_stateAfter]
-    have hsq :
-        ‖(WithLp.toLp 2 fun x : HalveMReg VReg MReg × PReg =>
-            if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0 :
-            EuclideanSpace ℂ (HalveMReg VReg MReg × PReg))‖ ^ 2 = ‖φ‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-      let emb : ((VReg × MReg) × PReg) → HalveMReg VReg MReg × PReg :=
-        fun z => ((false, z.fst.fst, z.fst.snd), z.snd)
-      have hsplit :
-          (∑ x : HalveMReg VReg MReg × PReg,
-              ‖if x.fst.fst = false then φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd) else 0‖ ^
-                2) =
-            ∑ x ∈ univ.filter (fun x : HalveMReg VReg MReg × PReg => x.fst.fst = false),
-              ‖φ.ofLp ((x.fst.snd.fst, x.fst.snd.snd), x.snd)‖ ^ 2 := by
-        rw [Finset.sum_filter]
-        refine sum_congr rfl fun x _ => ?_
-        split_ifs <;> simp
-      rw [hsplit]
-      refine (Finset.sum_bij (fun z _ => emb z) ?_ ?_ ?_ ?_).symm
-      · intro z _; simp [emb]
-      · intro z₁ _ z₂ _ h
-        rcases z₁ with ⟨⟨v₁, m₁⟩, p₁⟩
-        rcases z₂ with ⟨⟨v₂, m₂⟩, p₂⟩
-        change (((false, v₁, m₁), p₁) : (Bool × VReg × MReg) × PReg) = ((false, v₂, m₂), p₂) at h
-        simp only [Prod.mk.injEq] at h
-        rcases h with ⟨⟨_, rfl, rfl⟩, rfl⟩
-        rfl
-      · intro x hx
-        simp only [mem_filter, mem_univ, true_and] at hx
-        rcases x with ⟨⟨mb, v, mm⟩, p⟩
-        change mb = false at hx
-        subst hx
-        exact ⟨((v, mm), p), mem_univ _, rfl⟩
-      · intro z _; rfl
-    rw [hφ, one_pow] at hsq
-    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp (by rw [one_pow]; exact hsq)
+  norm_initState := honestHalveProver_norm_initState hm P
   turn k :=
     let mid := (m / 2) / 2
     let uFalse : unitaryGroup (MReg × PReg) ℂ :=

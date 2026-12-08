@@ -36,6 +36,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -646,10 +647,7 @@ private theorem memoizeLeafWord_support (d : ℕ) (sdLen comLen : ℕ → ℕ)
       let sd ← BitString.sampleList (sdLen n)
       let com ← BitString.sampleList (comLen n)
       pure (sd, com))).support) : out.1.length = sdLen n ∧ out.2.length = comLen n := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at ho
-    rcases ho with ⟨sd, hsd, com, hcom, rfl⟩
-    rw [BitString.eval_sampleList] at hsd hcom
+    supp_cases ho [BitString.eval_sampleList] with ⟨sd, hsd, com, hcom, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hsd,
       BitString.length_of_mem_support_uniformList hcom⟩
   obtain ⟨hout, htrace⟩ := RandomOracle.memoize_invariant _
@@ -1665,10 +1663,7 @@ a `Game.succProbability` bound `Game.succProbability p ≤ (rhs.toNNReal + a) + 
 theorem succProbability_le_add_of_ennreal {p : PMF Bool} {rhs : ENNReal} (hrhs : rhs ≠ ⊤)
     {a b : ℝ≥0} (h : p true ≤ rhs + (((a + b : ℝ≥0) : ENNReal))) :
     Game.succProbability p ≤ (rhs.toNNReal + a) + b := by
-  have hnn := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨hrhs, ENNReal.coe_ne_top⟩) h
-  rw [ENNReal.toNNReal_add hrhs ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hnn
-  simpa only [Game.succProbability, add_assoc] using hnn
+  ennreal_to_nnreal [Game.succProbability, add_assoc] using h
 
 end
 

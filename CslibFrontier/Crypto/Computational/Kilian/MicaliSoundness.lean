@@ -692,9 +692,8 @@ private theorem not_micaliGoodState_of_mem_support_micaliSoundnessProg [Decidabl
       ((OracleComp.interpret (micaliMemoize V σ m) (micaliSoundnessProg V L P)).run
         ([], [])).support) :
     ¬ MicaliGoodState V L st' := by
-  simp only [micaliSoundnessProg, interp_norm, pmf_norm, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-  obtain ⟨⟨⟨x, proof⟩, st₁⟩, hP, ⟨ok, st₃⟩, hMV, hwin, rfl⟩ := hmem
+  supp_cases hmem [micaliSoundnessProg, interp_norm] with
+    ⟨⟨⟨x, proof⟩, st₁⟩, hP, ⟨ok, st₃⟩, hMV, hwin, rfl⟩
   obtain ⟨hx_not_L, rfl⟩ : x ∉ L ∧ ok = true := by
     simpa [Bool.and_eq_true, decide_eq_true_eq] using hwin.symm
   supp_cases hMV [micaliVerify, run_interpret_bind] with ⟨⟨ρs, st₂⟩, hFS_call, hKV⟩

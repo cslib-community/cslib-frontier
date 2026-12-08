@@ -12,6 +12,7 @@ public import CslibFrontier.Tactic.FailureNote
 public import CslibFrontier.Tactic.CertificatePreparation
 public meta import Lean.Elab.Tactic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 
 /-!
 # Composing explicit workspace certificates

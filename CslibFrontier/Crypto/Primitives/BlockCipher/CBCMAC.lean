@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Control.Monad.Writer
 import CslibFrontier.Foundations.Data.Fintype.AgreeOn
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Finset.Density
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.List.Lex
@@ -273,12 +273,10 @@ private theorem card_cbcNodeSet_le {q ℓ : ℕ} (inputs : Fin q → CBCInput n 
       exact Finset.mem_erase.2 ⟨ha.2, ha.1⟩
     have h2 : [] ∈ (cbcRevBlocks (inputs i)).tails.toFinset := by
       simp [List.mem_tails]
-    have h3 := Finset.card_erase_of_mem h2
     have h4 := List.toFinset_card_le (cbcRevBlocks (inputs i)).tails
     rw [List.length_tails, length_cbcRevBlocks] at h4
     have h5 := (inputs i).1.isLt
-    have h6 := Finset.card_le_card h1
-    omega
+    finset_card
   simpa using Finset.sum_le_card_nsmul Finset.univ _ ℓ fun i _ => hstep i
 private def cbcGoodFunction {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
     (g : BitString n → BitString n) : Prop :=

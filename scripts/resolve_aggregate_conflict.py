@@ -5,11 +5,13 @@
 header followed by one import line per module, in hash order (`aggregate_order.import_key`). Two
 branches that add modules between the same neighbours conflict as text, and `merge=union` keeps
 imports that one side deleted and can misorder the added ones. This driver merges the import lines
-three ways as sets: it keeps every line that either side added and drops every line of the base
-that either side deleted, then writes the header and the lines in that order. The header (the
-lines before the first import) must be the same in all three versions and every later line an
-import (`import M` or `public import M`). Otherwise the driver leaves `git merge-file`'s text
-merge, with conflict markers where it finds them, and exits nonzero, so git reports a conflict.
+three ways keyed by module name: it keeps every module that either side added and drops every module
+of the base that either side deleted without conflict, refusing duplicate modules in any side,
+conflicting modifiers (`import M` vs `public import M`), and edit-vs-delete conflicts, then writes
+the header and the lines in that order. The header (the lines before the first import) must be the
+same in all three versions and every later line an import (`import M` or `public import M`).
+Otherwise the driver leaves `git merge-file`'s text merge, with conflict markers where it finds
+them, and exits nonzero, so git reports a conflict.
 
 `.gitattributes` names the driver `leanagg` for the aggregates; enable it once per clone with
 
@@ -31,7 +33,13 @@ import subprocess
 import sys
 import tempfile
 
-from aggregate_order import import_key
+try:
+    from .aggregate_order import import_key
+except ImportError:
+    _SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent)
+    if _SCRIPTS_DIR not in sys.path:
+        sys.path.insert(0, _SCRIPTS_DIR)
+    from aggregate_order import import_key
 
 IMPORT = re.compile(r"(?:public )?import (\S+)")
 
@@ -53,15 +61,43 @@ def split(text: str, side: str) -> tuple[list[str], list[str]]:
     return lines[:start], lines[start:]
 
 
+def _index_imports(lines: list[str], side: str) -> dict[str, str]:
+    """Map each imported module name to its import line, refusing duplicate modules."""
+    indexed: dict[str, str] = {}
+    for line in lines:
+        module = IMPORT.fullmatch(line).group(1)
+        if module in indexed:
+            raise Refusal(f"the {side} version imports `{module}` more than once")
+        indexed[module] = line
+    return indexed
+
+
 def merge_aggregate(base: str, ours: str, theirs: str) -> str:
     """Merge three versions of an aggregate, or raise `Refusal`."""
     (header, base_lines), (ours_header, ours_lines), (theirs_header, theirs_lines) = (
         split(text, side) for text, side in ((base, "base"), (ours, "ours"), (theirs, "theirs")))
     if not header == ours_header == theirs_header:
         raise Refusal("the headers before the imports differ")
-    kept, ours_set, theirs_set = set(base_lines), set(ours_lines), set(theirs_lines)
-    merged = (ours_set | theirs_set) - (kept - ours_set) - (kept - theirs_set)
-    lines = sorted(merged, key=lambda line: (import_key(IMPORT.fullmatch(line).group(1)), line))
+    base_map = _index_imports(base_lines, "base")
+    ours_map = _index_imports(ours_lines, "ours")
+    theirs_map = _index_imports(theirs_lines, "theirs")
+    merged: list[tuple[str, str]] = []
+    for module in base_map.keys() | ours_map.keys() | theirs_map.keys():
+        b, o, t = base_map.get(module), ours_map.get(module), theirs_map.get(module)
+        if o == t or t == b:
+            chosen = o
+        elif o == b:
+            chosen = t
+        elif b is None:
+            raise Refusal(f"both sides added `{module}` differently")
+        elif o is None or t is None:
+            raise Refusal(f"one side deleted `{module}` and the other changed it")
+        else:
+            raise Refusal(f"both sides changed `{module}` differently")
+        if chosen is not None:
+            merged.append((module, chosen))
+    merged.sort(key=lambda item: import_key(item[0]))
+    lines = [line for _, line in merged]
     return "".join(f"{line}\n" for line in header + lines)
 
 
@@ -90,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"resolve_aggregate_conflict: {err}; leaving a text merge as a conflict",
               file=sys.stderr)
     subprocess.run(["git", "merge-file", "-L", "ours", "-L", "base", "-L", "theirs",
-                    args.ours, args.base, args.theirs])
+                    "--", args.ours, args.base, args.theirs])
     return 1
 
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Foundations.Data.List.Fold
@@ -33,10 +34,16 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 @[expose] def normalize (p : ℕ) (point : List ℕ) : List ℕ := point.map (fun v => v % p)
 
 /-- Modulus and actual stored point. -/
-abbrev Args := ℕ × List ℕ
+structure Args where
+  /-- Field modulus used to reduce each coordinate. -/
+  modulus : ℕ
+  /-- Stored list of padded register coordinates. -/
+  point : List ℕ
 
-/-- Both the modulus and the complete point storage are charged. -/
-@[expose] noncomputable def encArgs : Args ↪ List Bool := encProd encNat (encList encNat)
+/-- Frame the binary modulus before the binary-encoded coordinate list. -/
+enc_structure encArgs : Args where
+  modulus : encNat,
+  point : (encList encNat)
 
 /-- Canonicalization preserves the actual number of point coordinates. -/
 theorem length_normalize (p : ℕ) (point : List ℕ) :
@@ -72,10 +79,10 @@ private theorem length_enc_normalize_le (p : ℕ) (point : List ℕ) :
 
 /-- Native reduction uses space linear in actual modulus and point storage. -/
 theorem normalize_inSpace :
-    ComputableInSpace (fun a : Args => normalize a.1 a.2) encArgs (encList encNat)
+    ComputableInSpace (fun a : Args => normalize a.modulus a.point) encArgs (encList encNat)
       (fun a => (encArgs a).length) := by
-  have hp := fst encNat (encList encNat)
-  have hl := snd encNat (encList encNat)
+  have hp := encArgs_modulus_budget (budget_id (.refl _))
+  have hl := encArgs_point_budget (budget_id (.refl _))
   have hinit : ComputableInSpace (fun _ : Args => ([] : List ℕ)) encArgs (encList encNat)
       (fun a => (encArgs a).length) := budget_const []
   have hstep : ComputableInSpace (fun a : (ℕ × List ℕ) × ℕ => a.1.2 ++ [a.2 % a.1.1])
@@ -84,31 +91,33 @@ theorem normalize_inSpace :
     have hs := fst (encProd encNat (encList encNat)) encNat
     have hv := snd (encProd encNat (encList encNat)) encNat
     exact budget_snoc hs.snd' (budget_natMod hv hs.fst')
-  have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.2.length) :
-      (encList encNat ((a.2.take i).foldl (fun acc v => acc ++ [v % a.1]) [])).length ≤
+  have hstates (a : Args) (i : ℕ) (_hi : i ≤ a.point.length) :
+      (encList encNat ((a.point.take i).foldl (fun acc v => acc ++ [v % a.modulus]) [])).length ≤
         (encArgs a).length := by
     rw [List.foldl_append_singleton_eq_append_map, List.nil_append]
-    change (encList encNat (normalize a.1 (a.2.take i))).length ≤ _
-    have hn := length_enc_normalize_le a.1 (a.2.take i)
-    have ht := length_encList_take_le encNat a.2 i
-    enc_len [encArgs]
-  have hspace (a : Args) (i : ℕ) (hi : i < a.2.length) :
+    change (encList encNat (normalize a.modulus (a.point.take i))).length ≤ _
+    have hn := length_enc_normalize_le a.modulus (a.point.take i)
+    have ht := length_encList_take_le encNat a.point i
+    enc_len [encArgs_apply, encArgsFields]
+  have hspace (a : Args) (i : ℕ) (hi : i < a.point.length) :
       (encProd (encProd encNat (encList encNat)) encNat
-        ((a.1, (a.2.take i).foldl (fun acc v => acc ++ [v % a.1]) []), a.2[i])).length ≤
+        ((a.modulus, (a.point.take i).foldl (fun acc v => acc ++ [v % a.modulus]) []),
+          a.point[i])).length ≤
           16 * ((encArgs a).length + 1) := by
     have hs := hstates a i hi.le
     have hv := length_le_encList_of_mem encNat (List.getElem_mem hi)
-    enc_len [encArgs] at *
+    enc_len [encArgs_apply, encArgsFields] at *
   have hfold := ComputableInSpace.foldlWith
     (encIn := encArgs) (encP := encNat) (encA := encNat) (encL := encList encNat)
-    (encB := encList encNat) (par := fun a : Args => a.1) (list := fun a : Args => a.2)
+    (encB := encList encNat) (par := fun a : Args => a.modulus) (list := fun a : Args => a.point)
     (init := fun _ : Args => ([] : List ℕ))
     (step := fun p acc v => acc ++ [v % p])
     (Sp := fun a => (encArgs a).length) (Sl := fun a => (encArgs a).length)
     (Si := fun a => (encArgs a).length)
     (Q := fun a => 16 * ((encArgs a).length + 1)) (B := fun a => (encArgs a).length)
     hp hl hinit hstep hspace hstates
-  refine hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encArgs]) |>.of_enc_eq ?_
+  refine hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encArgs_apply, encArgsFields])
+    |>.of_enc_eq ?_
   intro a
   simp only [List.foldl_append_singleton_eq_append_map, List.nil_append, normalize]
 

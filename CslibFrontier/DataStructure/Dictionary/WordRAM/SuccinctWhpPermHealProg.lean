@@ -11,7 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Certified `Memory.Prog` Implementations of `locState`, `permuteByTarget`, and `fastToCsr`
@@ -57,6 +59,9 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local wram_arith] offPoolOwner offPoolFreeStack offBackAux offQuotWhp offHashFp
+  offHashBkt
 
 /-! ## Section 1: Overflow-Free 2-Bit `offLocState` Accessors -/
 
@@ -221,25 +226,6 @@ private theorem locStateOffsetProg_spec {totalLoc w F b loc : ℕ} (hw : 0 < w) 
     let highSh ← pure (high <<< k0)
     pure (low ^^^ highSh)
 
-private theorem highSh_fits {w v1 k0 : ℕ} (hw2 : 2 ≤ w) (hk0 : k0 ≤ 2) :
-    Fits w ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0) := by
-  change ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0) < 2 ^ w
-  rw [Nat.shiftLeft_eq, Nat.one_shiftLeft]
-  have hm : v1 &&& (2 ^ (2 - k0) - 1) < 2 ^ (2 - k0) := by
-    rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _)
-  calc (v1 &&& (2 ^ (2 - k0) - 1)) * 2 ^ k0
-      < 2 ^ (2 - k0) * 2 ^ k0 := Nat.mul_lt_mul_of_pos_right hm (Nat.two_pow_pos _)
-    _ = 2 ^ 2 := by rw [← Nat.pow_add, Nat.sub_add_cancel hk0]
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hw2
-
-private theorem low_xor_highSh_fits {w v0 v1 bOff k0 : ℕ} (hw2 : 2 ≤ w) (hk0 : k0 ≤ 2) :
-    Fits w (((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^
-      ((v1 &&& ((1 <<< (2 - k0)) - 1)) <<< k0)) := by
-  refine Nat.xor_lt_two_pow ?_ (highSh_fits hw2 hk0)
-  rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
-  exact (Nat.mod_lt _ (Nat.two_pow_pos _)).trans_le
-    ((Nat.pow_le_pow_right two_pos hk0).trans (Nat.pow_le_pow_right two_pos hw2))
-
 theorem realizes_readLocStateGen :
     Realizes .exact readLocStateGenProg
       (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)))
@@ -255,28 +241,18 @@ theorem realizes_readLocStateGen :
     obtain ⟨M, hw_in, hw3, h2T, hb_lt, hloc_lt, hfit_seg⟩ := h
     subst w_in
     have hw : 0 < w := by omega
-    have hw2 : 2 ≤ w := by omega
     have hidx : b * totalLoc + loc < M * totalLoc := mul_add_lt_mul_bound hb_lt hloc_lt
     have hw_off_lt := wordOffset_add_one_lt_packedWords (k := 2) hw hidx
     have hb_off_lt : bitOffset 2 w (b * totalLoc + loc) < w := bitOffset_lt hw
     obtain ⟨hof_st, hof_res, _, _⟩ := locStateOffsetProg_spec (F := 0) (totalLoc := totalLoc)
       (w := w) (b := b) (loc := loc) hw s
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-    have h1_fit : Fits w 1 := h2_fit.of_le (by decide)
     dsimp only [LocStateOffsetPre] at *
     simp only [hof_st, hof_res, hcs_r] at *
     first
-    | exact ⟨trivial, hw3, h2T, hloc_lt, hfit_seg.of_le (by omega)⟩
-    | exact h1_fit
-    | exact h2_fit
+    | exact ⟨trivial, hw3, h2T, hloc_lt, by fits⟩
     | omega
-    | exact hfit_seg.of_le (by omega)
+    | fits
     | (rw [Nat.one_shiftLeft]; exact Nat.one_le_two_pow)
-    | (change 1 <<< _ < 2 ^ w; rw [Nat.one_shiftLeft]
-       exact Nat.pow_lt_pow_right (by decide) (by omega))
-    | (refine highSh_fits hw2 ?_; omega)
-    | (refine low_xor_highSh_fits hw2 ?_; omega)
   )
 
 private theorem ite_lowWidth_two (w idx : ℕ) :
@@ -366,25 +342,6 @@ theorem readLocStateGenProg_spec {c U V w n_max base b loc : ℕ} {s : Memory.St
     let diff1 ← pure (old1 ^^^ val1)
     Memory.write addr1 (word1 ^^^ diff1)
 
-private theorem writeLoc_diff0_fits {w v0 val bOff k0 : ℕ} (hbw : bOff + k0 ≤ w) :
-    Fits w ((((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) <<< bOff) := by
-  change ((((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) <<< bOff) < 2 ^ w
-  have hxor : (((v0 >>> bOff) &&& ((1 <<< k0) - 1)) ^^^ (val &&& ((1 <<< k0) - 1))) < 2 ^ k0 := by
-    rw [Nat.one_shiftLeft]
-    refine Nat.xor_lt_two_pow ?_ ?_ <;>
-      (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-  rw [Nat.shiftLeft_eq]
-  calc _ < 2 ^ k0 * 2 ^ bOff := Nat.mul_lt_mul_of_pos_right hxor (Nat.two_pow_pos _)
-    _ = 2 ^ (bOff + k0) := by rw [← Nat.pow_add, Nat.add_comm]
-    _ ≤ 2 ^ w := Nat.pow_le_pow_right two_pos hbw
-
-private theorem writeLoc_diff1_fits {w v1 val k0 : ℕ} (hk1 : 2 - k0 ≤ w) :
-    Fits w ((v1 &&& ((1 <<< (2 - k0)) - 1)) ^^^ ((val >>> k0) &&& ((1 <<< (2 - k0)) - 1))) := by
-  change ((v1 &&& ((1 <<< (2 - k0)) - 1)) ^^^ ((val >>> k0) &&& ((1 <<< (2 - k0)) - 1))) < 2 ^ w
-  rw [Nat.one_shiftLeft]
-  refine (Nat.xor_lt_two_pow ?_ ?_).trans_le (Nat.pow_le_pow_right two_pos hk1) <;>
-    (rw [Nat.and_two_pow_sub_one_eq_mod]; exact Nat.mod_lt _ (Nat.two_pow_pos _))
-
 theorem realizes_writeLocStateGen :
     Realizes .exact writeLocStateGenProg
       (WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ))
@@ -405,25 +362,14 @@ theorem realizes_writeLocStateGen :
     have hb_off_lt : bitOffset 2 w (b * totalLoc + loc) < w := bitOffset_lt hw
     obtain ⟨hof_st, hof_res, _, _⟩ := locStateOffsetProg_spec (F := 0) (totalLoc := totalLoc)
       (w := w) (b := b) (loc := loc) hw s
-    have h2_fit : Fits w 2 :=
-      (by decide : 2 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-    have h1_fit : Fits w 1 := h2_fit.of_le (by decide)
     dsimp only [LocStateOffsetPre] at *
     simp only [hof_st, hof_res, hcs_r] at *
     first
-    | exact ⟨trivial, hw3, h2T, hloc_lt, hfit_seg.of_le (by omega)⟩
-    | exact h1_fit
-    | exact h2_fit
+    | exact ⟨trivial, hw3, h2T, hloc_lt, by fits⟩
     | omega
-    | exact hfit_seg.of_le (by omega)
+    | fits
     | (rw [Nat.one_shiftLeft]; exact Nat.one_le_two_pow)
-    | (change 1 <<< _ < 2 ^ w; rw [Nat.one_shiftLeft]
-       exact Nat.pow_lt_pow_right (by decide) (by omega))
-    | (refine writeLoc_diff0_fits ?_; omega)
-    | (refine Nat.xor_lt_two_pow (hmem.mem_fits _) (writeLoc_diff0_fits ?_); omega)
-    | (refine writeLoc_diff1_fits ?_; omega)
-    | (rw [Function.update_of_ne (by omega)]
-       refine Nat.xor_lt_two_pow (hmem.mem_fits _) (writeLoc_diff1_fits ?_); omega)
+    | (rw [Function.update_of_ne (by omega)]; fits)
   )
 
 theorem writeLocStateGenProg_spec {c U V w n_max base b loc val : ℕ} {s : Memory.State}
@@ -872,7 +818,7 @@ private def PermEvalPre (w : ℕ) : (PermRt × ℕ) × ℕ → Memory.State → 
 
 private theorem front_add_pool_lt_n_max {n_max bpVal : ℕ} (h : bpVal < poolSizeWhp n_max) :
     numBucketsWhp n_max * capFrontWhp n_max + bpVal < n_max := by
-  unfold poolSizeWhp at h; omega
+  wram_omega
 
 private theorem realizes_permEvalActDest :
     Realizes .exact permEvalActDestProg
@@ -1197,9 +1143,7 @@ private theorem permInnerStepProg_step {c U V w n_max base mode running curDest 
   have hq_b := seg_add_le (base := base) hseg.1
   have hv_b := seg_add_le (base := base) hseg.2.1
   have hpa_b := seg_add_le (base := base) hseg.2.2.1
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   dsimp only
   unfold permInnerStepProg
   dsimp only [mkPermRt, prBase, prW, prQuotBits, prValBits, prPermActBits,
@@ -2143,8 +2087,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       packedWords (16 * M) (globalPtrBits n_max) w = offFbStart c U V w n_max := rfl
   have hls_end : offLocState c U V w n_max +
       packedWords (M * totalLocalCoordsWhp n_max) 2 w = offBktMeta c U V w n_max := rfl
-  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by
-    unfold offPoolOwner offPoolFreeStack offBackAux; omega
+  have hpo_ge : offBackPtr c U V w n_max ≤ offPoolOwner c U V w n_max := by wram_omega
   have hdisj := perm_seg_disjoint c U V w n_max
   have ⟨hrep_qv, hrep_bm, hrep_bp, hrep_pool⟩ :=
     let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hqv, _, hbm, hbp, hpool, _⟩ := hrep
@@ -2218,10 +2161,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
     permuteByTargetProg_spec (mode := 1) henv hq_sfb hv_sfb heval
   set s_p := (Memory.spec 0).clientState s_fb (permuteByTargetProg (prt, 1))
   -- Stage 3: the header word `mem[base] := 2` marks the CSR mode.
-  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by
-    have : 32 ≤ largeSpaceWhp c U V w n_max := by
-      dsimp only [largeSpaceWhp]; omega
-    omega
+  have hbase_lt : base < base + largeSpaceWhp c U V w n_max := by wram_omega
   obtain ⟨_, hrun⟩ : ∃ C, CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s
       (fastToCsrGenProg (mkWhpCoreParams c U V w n_max, base))
       { mem := Function.update s_p.mem base 2, frontier := s_p.frontier } () C := by
@@ -2232,8 +2172,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
       (CostBoundedStep.mk rfl rfl le_rfl hvp_fb).bind <|
       (CostBoundedStep.mk rfl rfl le_rfl hp_vp).bind <|
       .memWrite hbase_lt (henv.fits_const (by decide))⟩
-  have h32_q : 32 ≤ offQuotWhp c w n_max := by
-    change offHashBkt ≤ _; unfold offQuotWhp offHashFp; omega
+  have h32_q : 32 ≤ offQuotWhp c w n_max := by wram_omega
   -- Every word but the header, outside the permuted `(q, v)` arrays and the written `fbStart`
   -- array, is unchanged.
   have hframe : ∀ a, a ≠ base → (a < base + offQuotWhp c w n_max ∨
@@ -2247,7 +2186,7 @@ theorem fastToCsrGenProg_spec {c U V w n_max base : ℕ} {θ : SeedWhp c U n_max
   rw [hrun.clientState_eq]
   refine ⟨?_, ⟨?_, fun b hb => ?_, fun i hi => ?_⟩, hp_f.trans hf_fb, hrun.validProg, ?_⟩
   · refine SeedWhpMemRep.congr_hash hw (fun a ha1 ha2 => (hframe a ?_ (Or.inl ha2)).symm) hseed
-    dsimp only [offHashBkt] at ha1; omega
+    wram_omega
   · dsimp only [hdrMode]; rw [Nat.add_zero, Function.update_self]
   · rw [readPacked_update_outside hw (Nat.lt_succ_of_le hb) (Or.inl (by omega)),
       readPacked_congr hw (fun a ⟨_, _⟩ => hp_out a (Or.inr (by omega))) (Nat.lt_succ_of_le hb)]

@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Workspace-relocatable randomized contraction on the word RAM
@@ -208,8 +209,7 @@ theorem holdsMatrix_init_append {r n : ℕ} (pfx : List ℕ) (W : Fin n → Fin 
   intro i j
   have hlt : i.val * n + j.val < (flattenMatrix W).length := by
     rw [length_flattenMatrix]
-    have h1 := Nat.mul_le_mul_right n i.isLt
-    rw [Nat.succ_mul] at h1; omega
+    stride_omega
   rw [show (1 + pfx.length) + i.val * n + j.val = (pfx.length + (i.val * n + j.val)) + 1 by omega,
     Data.init_mem_succ, List.getD_eq_getElem?_getD,
     List.getElem?_append_right (Nat.le_add_right pfx.length _)]
@@ -285,10 +285,7 @@ private theorem ContractState.eq_of_heldGraph_eq {w wb db str k t : ℕ} {W W' :
 
 theorem matAddr_lt_end {wb str k : ℕ} (hstr : k ≤ str) (i j : Fin k) :
     wb + i.val * str + j.val < wb + str * k := by
-  have hj : j.val < str := lt_of_lt_of_le j.isLt hstr
-  have hmul : (i.val + 1) * str ≤ k * str := Nat.mul_le_mul_right str i.isLt
-  rw [Nat.succ_mul, Nat.mul_comm k str] at hmul
-  omega
+  stride_omega [i.isLt, j.isLt]
 
 theorem matAddr_mem_Ico {wb str k : ℕ} (hstr : k ≤ str) (i j : Fin k) :
     wb + i.val * str + j.val ∈ Finset.Ico wb (wb + str * k) :=
@@ -305,9 +302,9 @@ theorem matAddr_inj {wb str k : ℕ} (hstr : k ≤ str) {i₁ j₁ i₂ j₂ : F
   have hj₂ : j₂.val < str := lt_of_lt_of_le j₂.isLt hstr
   have hi_eq : i₁.val = i₂.val := by
     rcases lt_trichotomy i₁.val i₂.val with hlt | heq | hgt
-    · have := Nat.mul_le_mul_right str hlt; rw [Nat.succ_mul] at this; omega
+    · stride_omega
     · exact heq
-    · have := Nat.mul_le_mul_right str hgt; rw [Nat.succ_mul] at this; omega
+    · stride_omega
   exact ⟨Fin.ext hi_eq, Fin.ext (by rw [hi_eq] at h; omega)⟩
 
 theorem matAddr_ne_degAddr {wb db str k : ℕ} (hstr : k ≤ str)
@@ -321,8 +318,7 @@ theorem workspaceFootprint_mono {wb db str k₁ k₂ : ℕ} (hle : k₁ ≤ k₂
     workspaceFootprint wb db str k₁ ⊆ workspaceFootprint wb db str k₂ := by
   intro a ha
   simp only [workspaceFootprint, Finset.mem_union, Finset.mem_Ico] at ha ⊢
-  have hmul : str * k₁ ≤ str * k₂ := Nat.mul_le_mul_left str hle
-  omega
+  stride_omega
 
 /-- A square workspace `workspaceFootprint wb db k k` lies in `[a, b)` whenever `a ≤ wb`,
 `wb + k * k ≤ db` and `db + k ≤ b`. -/

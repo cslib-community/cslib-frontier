@@ -267,63 +267,71 @@ theorem card_cfiVertexOn_torusGraph {n : ℕ} [NeZero n] (hn : 3 ≤ n)
   rw [hsum]
   ring
 
+private abbrev torusHavenβ (n : ℕ) (S : Finset (ZMod n × ZMod n)) : Set (ZMod n × ZMod n) :=
+  {v : ZMod n × ZMod n |
+    ∃ r₀ c₀ : ZMod n, (∀ c, (r₀, c) ∉ S) ∧ (∀ r, (r, c₀) ∉ S) ∧
+      ∃ p : (torusGraph n).Walk (r₀, c₀) v, ∀ x ∈ p.support, x ∉ S}
+
+private theorem torusHaven_nonempty (n : ℕ) [NeZero n] (hn : 2 ≤ n)
+    {S : Finset (ZMod n × ZMod n)} (hS : S.card ≤ n - 1) : (torusHavenβ n S).Nonempty := by
+  have hrow_lt : (S.image Prod.fst).card < (Finset.univ : Finset (ZMod n)).card := by
+    rw [Finset.card_univ, ZMod.card]
+    exact (Finset.card_image_le.trans hS).trans_lt (by omega)
+  obtain ⟨r₀, -, hr₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hrow_lt
+  have hcol_lt : (S.image Prod.snd).card < (Finset.univ : Finset (ZMod n)).card := by
+    rw [Finset.card_univ, ZMod.card]
+    exact (Finset.card_image_le.trans hS).trans_lt (by omega)
+  obtain ⟨c₀, -, hc₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hcol_lt
+  have hr₀' : ∀ c, (r₀, c) ∉ S := fun c hc => hr₀ (Finset.mem_image.2 ⟨(r₀, c), hc, rfl⟩)
+  have hc₀' : ∀ r, (r, c₀) ∉ S := fun r hr => hc₀ (Finset.mem_image.2 ⟨(r, c₀), hr, rfl⟩)
+  exact ⟨(r₀, c₀), r₀, c₀, hr₀', hc₀', Walk.nil, fun x hx => by
+    rw [Walk.support_nil, List.mem_singleton] at hx
+    subst hx
+    exact hr₀' c₀⟩
+
+private theorem torusHaven_connected (n : ℕ) [NeZero n] (hn : 2 ≤ n)
+    {S : Finset (ZMod n × ZMod n)} {u v : ZMod n × ZMod n}
+    (hu : u ∈ torusHavenβ n S) (hv : v ∈ torusHavenβ n S) :
+    ∃ p : (torusGraph n).Walk u v, ∀ x ∈ p.support, x ∉ S := by
+  obtain ⟨r₁, c₁, hr₁, _, p₁, hp₁⟩ := hu
+  obtain ⟨r₂, c₂, _, hc₂, p₂, hp₂⟩ := hv
+  obtain ⟨qrow, hqrow⟩ := torus_walk_row hn r₁ c₁ c₂
+  obtain ⟨qcol, hqcol⟩ := torus_walk_col hn r₁ r₂ c₂
+  refine ⟨p₁.reverse.append (qrow.append (qcol.append p₂)), fun x hx => ?_⟩
+  rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
+  · rw [Walk.support_reverse, List.mem_reverse] at hx
+    exact hp₁ x hx
+  · rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
+    · have hx' : x = (r₁, x.2) := Prod.ext (hqrow x hx) rfl
+      rw [hx']
+      exact hr₁ x.2
+    · rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
+      · have hx' : x = (x.1, c₂) := Prod.ext rfl (hqcol x hx)
+        rw [hx']
+        exact hc₂ x.1
+      · exact hp₂ x hx
+
+private theorem torusHaven_closed (n : ℕ) {S : Finset (ZMod n × ZMod n)}
+    {u v : ZMod n × ZMod n} (hu : u ∈ torusHavenβ n S) (hv : v ∉ S)
+    (hadj : (torusGraph n).Adj u v) : v ∈ torusHavenβ n S := by
+  obtain ⟨r₀, c₀, hr₀, hc₀, p, hp⟩ := hu
+  refine ⟨r₀, c₀, hr₀, hc₀, p.concat hadj, fun x hx => ?_⟩
+  rw [Walk.support_concat] at hx
+  rcases List.mem_append.1 hx with hx | hx
+  · exact hp x hx
+  · exact List.mem_singleton.1 hx ▸ hv
+
 /-- **Torus haven of order `n - 1`**: for any separator `S` of at most `n - 1` vertices in the
 `n × n` torus (`2 ≤ n`), the component containing every untouched row and every untouched column
 forms a Seymour–Thomas haven of order `n - 1`. -/
 def torusHaven (n : ℕ) [NeZero n] (hn : 2 ≤ n) : (torusGraph n).Haven (n - 1) where
-  β S := {v : ZMod n × ZMod n |
-    ∃ r₀ c₀ : ZMod n, (∀ c, (r₀, c) ∉ S) ∧ (∀ r, (r, c₀) ∉ S) ∧
-      ∃ p : (torusGraph n).Walk (r₀, c₀) v, ∀ x ∈ p.support, x ∉ S}
-  disjoint _ v hv := by
-    obtain ⟨_, _, _, _, p, hp⟩ := hv
-    exact hp v p.end_mem_support
-  nonempty {S} hS := by
-    have hrow_lt : (S.image Prod.fst).card < (Finset.univ : Finset (ZMod n)).card := by
-      rw [Finset.card_univ, ZMod.card]
-      exact (Finset.card_image_le.trans hS).trans_lt (by omega)
-    obtain ⟨r₀, -, hr₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hrow_lt
-    have hcol_lt : (S.image Prod.snd).card < (Finset.univ : Finset (ZMod n)).card := by
-      rw [Finset.card_univ, ZMod.card]
-      exact (Finset.card_image_le.trans hS).trans_lt (by omega)
-    obtain ⟨c₀, -, hc₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hcol_lt
-    have hr₀' : ∀ c, (r₀, c) ∉ S := fun c hc =>
-      hr₀ (Finset.mem_image.2 ⟨(r₀, c), hc, rfl⟩)
-    have hc₀' : ∀ r, (r, c₀) ∉ S := fun r hr =>
-      hc₀ (Finset.mem_image.2 ⟨(r, c₀), hr, rfl⟩)
-    exact ⟨(r₀, c₀), r₀, c₀, hr₀', hc₀', Walk.nil, fun x hx => by
-      rw [Walk.support_nil, List.mem_singleton] at hx
-      subst hx
-      exact hr₀' c₀⟩
-  connected {S} _ u hu v hv := by
-    obtain ⟨r₁, c₁, hr₁, _, p₁, hp₁⟩ := hu
-    obtain ⟨r₂, c₂, _, hc₂, p₂, hp₂⟩ := hv
-    obtain ⟨qrow, hqrow⟩ := torus_walk_row hn r₁ c₁ c₂
-    obtain ⟨qcol, hqcol⟩ := torus_walk_col hn r₁ r₂ c₂
-    refine ⟨p₁.reverse.append (qrow.append (qcol.append p₂)), fun x hx => ?_⟩
-    rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
-    · rw [Walk.support_reverse, List.mem_reverse] at hx
-      exact hp₁ x hx
-    · rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
-      · have hxr := hqrow x hx
-        have hx' : x = (r₁, x.2) := Prod.ext hxr rfl
-        rw [hx']
-        exact hr₁ x.2
-      · rcases (Walk.mem_support_append_iff _ _).1 hx with hx | hx
-        · have hxc := hqcol x hx
-          have hx' : x = (x.1, c₂) := Prod.ext rfl hxc
-          rw [hx']
-          exact hc₂ x.1
-        · exact hp₂ x hx
-  closed {S} _ {u v} hu hv hadj := by
-    obtain ⟨r₀, c₀, hr₀, hc₀, p, hp⟩ := hu
-    refine ⟨r₀, c₀, hr₀, hc₀, p.concat hadj, fun x hx => ?_⟩
-    rw [Walk.support_concat] at hx
-    rcases List.mem_append.1 hx with hx | hx
-    · exact hp x hx
-    · exact List.mem_singleton.1 hx ▸ hv
-  anti {S S'} hsub _ v hv := by
-    obtain ⟨r₀, c₀, hr₀, hc₀, p, hp⟩ := hv
-    exact ⟨r₀, c₀, fun c hc => hr₀ c (hsub hc), fun r hr => hc₀ r (hsub hr),
+  β := torusHavenβ n
+  disjoint _ v := fun ⟨_, _, _, _, p, hp⟩ => hp v p.end_mem_support
+  nonempty hS := torusHaven_nonempty n hn hS
+  connected _ _ hu _ hv := torusHaven_connected n hn hu hv
+  closed {_} _ {_ _} hu hv hadj := torusHaven_closed n hu hv hadj
+  anti hsub _ _ := fun ⟨r₀, c₀, hr₀, hc₀, p, hp⟩ =>
+    ⟨r₀, c₀, fun c hc => hr₀ c (hsub hc), fun r hr => hc₀ r (hsub hr),
       p, fun x hx hS => hp x hx (hsub hS)⟩
 
 /-- Characterization of membership in `(torusHaven n hn).β S`. -/
@@ -431,6 +439,99 @@ private theorem card_edgeCut_le_of_closed [DecidableEq V] {m Δ : ℕ} (ends : F
   refine (Finset.sum_le_card_nsmul _ _ Δ fun v _ => hdeg v).trans ?_
   rw [smul_eq_mul, Nat.mul_comm]
 
+private theorem havenOfMinBalancedCut_nonempty [DecidableEq V] {m Δ t : ℕ} (ends : Fin m → Sym2 V)
+    (hdeg : ∀ v, (Multigraph.incidence ends v).card ≤ Δ)
+    (ht_cut : Δ * t < Multigraph.minBalancedCut ends)
+    (ht_card : 3 * t < Fintype.card V) {S : Finset V} (hS : S.card ≤ t) :
+    {v : V | v ∉ S ∧ 2 * Fintype.card V <
+      3 * (reachComp (Multigraph.toSimpleGraph ends) S v).card}.Nonempty := by
+  set B := Multigraph.toSimpleGraph ends
+  have hno_bal : ∀ A : Finset V,
+      (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) →
+      Fintype.card V ≤ 3 * A.card → 3 * A.card ≤ 2 * Fintype.card V → False := by
+    intro A hclosed h1 h2
+    have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends h1 h2
+    have hle := card_edgeCut_le_of_closed ends hdeg hclosed
+    have hmul : Δ * S.card ≤ Δ * t := Nat.mul_le_mul_left Δ hS
+    omega
+  by_contra hnone
+  have hnone' : ∀ v ∉ S, 3 * (reachComp B S v).card ≤ 2 * Fintype.card V :=
+    fun v hv => le_of_not_gt fun hgt => hnone ⟨v, hv, hgt⟩
+  have hsmall : ∀ v ∉ S, 3 * (reachComp B S v).card < Fintype.card V := by
+    intro v hv
+    have hle2 : 3 * (reachComp B S v).card ≤ 2 * Fintype.card V := hnone' v hv
+    by_contra hge
+    push Not at hge
+    exact hno_bal (reachComp B S v) (fun x hx y hy hadj => reachComp_closed hx hy hadj) hge hle2
+  classical
+  let F : Finset (Finset V) := Finset.univ.filter fun A =>
+    A ⊆ Sᶜ ∧ (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) ∧ 3 * A.card < Fintype.card V
+  have hF_ne : F.Nonempty := ⟨∅, Finset.mem_filter.2 ⟨Finset.mem_univ _, Finset.empty_subset _,
+    fun _ hx => False.elim (Finset.notMem_empty _ hx), by simp; omega⟩⟩
+  obtain ⟨A, hAF, hA_max⟩ := F.exists_max_image Finset.card hF_ne
+  obtain ⟨hAS, hA_closed, hA_lt⟩ := (Finset.mem_filter.1 hAF).2
+  have hcard_union : (S ∪ A).card < (Finset.univ : Finset V).card := by
+    rw [Finset.card_univ]
+    have := Finset.card_union_le S A
+    omega
+  obtain ⟨v, -, hvSA⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_union
+  have hvS : v ∉ S := fun h => hvSA (Finset.mem_union_left A h)
+  have hvA : v ∉ A := fun h => hvSA (Finset.mem_union_right S h)
+  set C := reachComp B S v
+  have hdisj : Disjoint A C := by
+    rw [Finset.disjoint_left]
+    intro w hwA hwC
+    obtain ⟨p, hp⟩ := mem_reachComp_iff.1 hwC
+    have hreach_closed : ∀ {a b : V} (q : B.Walk a b),
+        (∀ x ∈ q.support, x ∉ S) → a ∈ A → b ∈ A := by
+      intro a b q
+      induction q with
+      | nil => intro _ ha; exact ha
+      | @cons a₁ b₁ c₁ hab q' ih =>
+        intro hq ha₁
+        have hb₁ : b₁ ∉ S := hq b₁ (List.mem_cons_of_mem _ q'.start_mem_support)
+        exact ih (fun z hz => hq z (List.mem_cons_of_mem _ hz)) (hA_closed a₁ ha₁ b₁ hb₁ hab)
+    have hv_in_A : v ∈ A := hreach_closed p.reverse (fun x hx => by
+      rw [Walk.support_reverse, List.mem_reverse] at hx
+      exact hp x hx) hwA
+    exact hvA hv_in_A
+  let A' := A ∪ C
+  have hA'_sub : A' ⊆ Sᶜ := Finset.union_subset hAS reachComp_subset_compl
+  have hA'_closed : ∀ x ∈ A', ∀ y ∉ S, B.Adj x y → y ∈ A' := fun x hx y hy hadj => by
+    rcases Finset.mem_union.1 hx with hxA | hxC
+    · exact Finset.mem_union_left C (hA_closed x hxA y hy hadj)
+    · exact Finset.mem_union_right A (reachComp_closed hxC hy hadj)
+  have hC_pos : 0 < C.card := Finset.card_pos.2 ⟨v, mem_reachComp_self hvS⟩
+  have hA'_card : A'.card = A.card + C.card := Finset.card_union_of_disjoint hdisj
+  have hA'_ge : Fintype.card V ≤ 3 * A'.card := by
+    by_contra hlt
+    push Not at hlt
+    have hA'F : A' ∈ F := Finset.mem_filter.2 ⟨Finset.mem_univ _, hA'_sub, hA'_closed, hlt⟩
+    have hle := hA_max A' hA'F
+    omega
+  have hA'_le : 3 * A'.card ≤ 2 * Fintype.card V := by
+    have hC_lt : 3 * C.card < Fintype.card V := hsmall v hvS
+    omega
+  exact hno_bal A' hA'_closed hA'_ge hA'_le
+
+private theorem havenOfMinBalancedCut_connected {m : ℕ} (ends : Fin m → Sym2 V)
+    {S : Finset V} {u v : V}
+    (hu : u ∉ S ∧ 2 * Fintype.card V < 3 * (reachComp (Multigraph.toSimpleGraph ends) S u).card)
+    (hv : v ∉ S ∧ 2 * Fintype.card V < 3 * (reachComp (Multigraph.toSimpleGraph ends) S v).card) :
+    ∃ p : (Multigraph.toSimpleGraph ends).Walk u v, ∀ x ∈ p.support, x ∉ S := by
+  classical
+  by_contra hno
+  have hnotMem : v ∉ reachComp (Multigraph.toSimpleGraph ends) S u := fun hm =>
+    hno (mem_reachComp_iff.1 hm)
+  have hdisj := reachComp_disjoint_of_notMem hnotMem
+  have hsum : (reachComp (Multigraph.toSimpleGraph ends) S u).card +
+      (reachComp (Multigraph.toSimpleGraph ends) S v).card ≤ Fintype.card V := by
+    rw [← Finset.card_union_of_disjoint hdisj]
+    exact Finset.card_le_univ _
+  have hu2 := hu.2
+  have hv2 := hv.2
+  omega
+
 /-- **Haven from balanced cut expansion**: if every vertex of a finite multigraph
 `ends : Fin m → Sym2 V` is incident to at most `Δ` non-loop edges, `Δ * t < minBalancedCut ends`,
 and `3 * t < |V|`, then deleting any separator `S` of size at most `t` from
@@ -444,96 +545,11 @@ noncomputable def havenOfMinBalancedCut [DecidableEq V] {m Δ t : ℕ} (ends : F
   β S := {v : V |
     v ∉ S ∧ 2 * Fintype.card V < 3 * (reachComp (Multigraph.toSimpleGraph ends) S v).card}
   disjoint _ _ hv := hv.1
-  nonempty {S} hS := by
-    set B := Multigraph.toSimpleGraph ends
-    have hno_bal : ∀ A : Finset V,
-        (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) →
-        Fintype.card V ≤ 3 * A.card → 3 * A.card ≤ 2 * Fintype.card V → False := by
-      intro A hclosed h1 h2
-      have hcut := Multigraph.minBalancedCut_le_card_edgeCut ends h1 h2
-      have hle := card_edgeCut_le_of_closed ends hdeg hclosed
-      have hmul : Δ * S.card ≤ Δ * t := Nat.mul_le_mul_left Δ hS
-      omega
-    by_contra hnone
-    have hnone' : ∀ v ∉ S, 3 * (reachComp B S v).card ≤ 2 * Fintype.card V :=
-      fun v hv => le_of_not_gt fun hgt => hnone ⟨v, hv, hgt⟩
-    -- Every vertex outside `S` has component size `≤ 2|V|/3`, hence `< |V|/3` by `hno_bal`.
-    have hsmall : ∀ v ∉ S, 3 * (reachComp B S v).card < Fintype.card V := by
-      intro v hv
-      have hle2 : 3 * (reachComp B S v).card ≤ 2 * Fintype.card V := hnone' v hv
-      by_contra hge
-      push Not at hge
-      exact hno_bal (reachComp B S v) (fun x hx y hy hadj => reachComp_closed hx hy hadj) hge hle2
-    -- Pick a maximal closed subset `A ⊆ Sᶜ` with `3 * A.card < |V|`.
-    classical
-    let F : Finset (Finset V) := Finset.univ.filter fun A =>
-      A ⊆ Sᶜ ∧ (∀ x ∈ A, ∀ y ∉ S, B.Adj x y → y ∈ A) ∧ 3 * A.card < Fintype.card V
-    have hF_ne : F.Nonempty := ⟨∅, Finset.mem_filter.2 ⟨Finset.mem_univ _, Finset.empty_subset _,
-      fun _ hx => False.elim (Finset.notMem_empty _ hx), by simp; omega⟩⟩
-    obtain ⟨A, hAF, hA_max⟩ := F.exists_max_image Finset.card hF_ne
-    obtain ⟨hAS, hA_closed, hA_lt⟩ := (Finset.mem_filter.1 hAF).2
-    -- Since `|A| + |S| < |V|`, there is a vertex `v ∉ S ∪ A`.
-    have hcard_union : (S ∪ A).card < (Finset.univ : Finset V).card := by
-      rw [Finset.card_univ]
-      have := Finset.card_union_le S A
-      omega
-    obtain ⟨v, -, hvSA⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_union
-    have hvS : v ∉ S := fun h => hvSA (Finset.mem_union_left A h)
-    have hvA : v ∉ A := fun h => hvSA (Finset.mem_union_right S h)
-    set C := reachComp B S v
-    have hdisj : Disjoint A C := by
-      rw [Finset.disjoint_left]
-      intro w hwA hwC
-      obtain ⟨p, hp⟩ := mem_reachComp_iff.1 hwC
-      have hreach_closed : ∀ {a b : V} (q : B.Walk a b),
-          (∀ x ∈ q.support, x ∉ S) → a ∈ A → b ∈ A := by
-        intro a b q
-        induction q with
-        | nil => intro _ ha; exact ha
-        | @cons a₁ b₁ c₁ hab q' ih =>
-          intro hq ha₁
-          have hb₁ : b₁ ∉ S := hq b₁ (List.mem_cons_of_mem _ q'.start_mem_support)
-          exact ih (fun z hz => hq z (List.mem_cons_of_mem _ hz)) (hA_closed a₁ ha₁ b₁ hb₁ hab)
-      have hv_in_A : v ∈ A := hreach_closed p.reverse (fun x hx => by
-        rw [Walk.support_reverse, List.mem_reverse] at hx
-        exact hp x hx) hwA
-      exact hvA hv_in_A
-    let A' := A ∪ C
-    have hA'_sub : A' ⊆ Sᶜ := Finset.union_subset hAS reachComp_subset_compl
-    have hA'_closed : ∀ x ∈ A', ∀ y ∉ S, B.Adj x y → y ∈ A' := fun x hx y hy hadj => by
-      rcases Finset.mem_union.1 hx with hxA | hxC
-      · exact Finset.mem_union_left C (hA_closed x hxA y hy hadj)
-      · exact Finset.mem_union_right A (reachComp_closed hxC hy hadj)
-    have hC_pos : 0 < C.card := Finset.card_pos.2 ⟨v, mem_reachComp_self hvS⟩
-    have hA'_card : A'.card = A.card + C.card := Finset.card_union_of_disjoint hdisj
-    have hA'_ge : Fintype.card V ≤ 3 * A'.card := by
-      by_contra hlt
-      push Not at hlt
-      have hA'F : A' ∈ F := Finset.mem_filter.2 ⟨Finset.mem_univ _, hA'_sub, hA'_closed, hlt⟩
-      have hle := hA_max A' hA'F
-      omega
-    have hA'_le : 3 * A'.card ≤ 2 * Fintype.card V := by
-      have hC_lt : 3 * C.card < Fintype.card V := hsmall v hvS
-      omega
-    exact hno_bal A' hA'_closed hA'_ge hA'_le
-  connected {S} _ u hu v hv := by
-    by_contra hno
-    have hnotMem : v ∉ reachComp (Multigraph.toSimpleGraph ends) S u := fun hm =>
-      hno (mem_reachComp_iff.1 hm)
-    have hdisj := reachComp_disjoint_of_notMem hnotMem
-    have hsum : (reachComp (Multigraph.toSimpleGraph ends) S u).card +
-        (reachComp (Multigraph.toSimpleGraph ends) S v).card ≤ Fintype.card V := by
-      rw [← Finset.card_union_of_disjoint hdisj]
-      exact Finset.card_le_univ _
-    have hu2 := hu.2
-    have hv2 := hv.2
-    omega
-  closed {S} _ {u v} hu hv hadj := by
-    have heq : reachComp (Multigraph.toSimpleGraph ends) S v =
-        reachComp (Multigraph.toSimpleGraph ends) S u :=
-      reachComp_eq_of_mem (reachComp_closed (mem_reachComp_self hu.1) hv hadj)
-    exact ⟨hv, heq ▸ hu.2⟩
-  anti {S S'} hsub _ v hv :=
+  nonempty hS := havenOfMinBalancedCut_nonempty ends hdeg ht_cut ht_card hS
+  connected _ _ hu _ hv := havenOfMinBalancedCut_connected ends hu hv
+  closed {_} _ {_ _} hu hv hadj :=
+    ⟨hv, (reachComp_eq_of_mem (reachComp_closed (mem_reachComp_self hu.1) hv hadj)) ▸ hu.2⟩
+  anti hsub _ v hv :=
     ⟨fun hS => hv.1 (hsub hS),
       lt_of_lt_of_le hv.2 (Nat.mul_le_mul_left 3 (Finset.card_le_card (reachComp_anti hsub v)))⟩
 

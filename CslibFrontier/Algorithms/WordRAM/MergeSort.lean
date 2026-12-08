@@ -13,6 +13,7 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Data.List.Sort
 
 /-!
@@ -721,17 +722,13 @@ theorem stableMergePrefix_step {keys source output merged : List ℕ} {width p l
       (q = p ∧ slice (output ++ merged) (q * (2 * width)) (2 * width) = merged) ∨
       slice (output ++ merged) (q * (2 * width)) (2 * width) = [] := by
     rcases lt_trichotomy q p with hqp | rfl | hpq
-    · have hq1 := Nat.mul_le_mul_right (2 * width) (Nat.succ_le_of_lt hqp)
-      rw [Nat.succ_mul] at hq1
-      exact Or.inl (slice_append_left (by rw [ho.length_eq, hlo]; omega))
+    · exact Or.inl (slice_append_left (by rw [ho.length_eq, hlo]; stride_omega))
     · have hqEq : q * (2 * width) = output.length := hlo.symm.trans ho.length_eq.symm
       refine Or.inr (Or.inl ⟨rfl, ?_⟩)
       rw [slice, hqEq, List.drop_left' rfl, List.take_of_length_le hM_le]
-    · have hp1 := Nat.mul_le_mul_right (2 * width) (Nat.succ_le_of_lt hpq)
-      rw [Nat.succ_mul] at hp1
-      have hend : (output ++ merged).length ≤ q * (2 * width) := by
+    · have hend : (output ++ merged).length ≤ q * (2 * width) := by
         simp only [List.length_append, ho.length_eq, hlo]
-        omega
+        stride_omega
       refine Or.inr (Or.inr ?_)
       rw [slice, List.drop_eq_nil_of_le hend, List.take_nil]
   refine ⟨by simp only [List.length_append, ho.length_eq, hM_len]; omega, ?_, ⟨?_, ?_⟩⟩

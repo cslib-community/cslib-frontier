@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.MvPolynomial.HomogeneousComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Sym.Card
 import Mathlib.FieldTheory.Fixed
@@ -1055,9 +1056,7 @@ private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommRing K
       rw [Polynomial.coeff_monomial_same]
       rcases hg with rfl | ⟨i, rfl⟩
       · simp
-      · rw [X]
-        exact (MvPolynomial.totalDegree_monomial_le (Finsupp.single i 1) (1 : K)).trans_eq
-          (by simp)
+      · total_degree
     · simp [Polynomial.coeff_monomial, hr]
   | algebraMap a =>
     intro r
@@ -1074,18 +1073,7 @@ private theorem baseSetGraphPiece_le_restrictTotalDegree {K : Type*} [CommRing K
   | mul p₁ p₂ _ _ ih1 ih2 =>
     intro r
     rw [Polynomial.coeff_mul]
-    have hsum_deg (s : Finset (ℕ × ℕ)) (f : ℕ × ℕ → MvPolynomial (Fin n) K) :
-        (∑ ab ∈ s, f ab).totalDegree ≤ s.sup fun ab => (f ab).totalDegree := by
-      classical
-      induction s using Finset.induction with
-      | empty => simp
-      | @insert ab s hab ih =>
-        rw [Finset.sum_insert hab, Finset.sup_insert]
-        exact (MvPolynomial.totalDegree_add _ _).trans (sup_le le_sup_left (ih.trans le_sup_right))
-    refine (hsum_deg _ _).trans (Finset.sup_le fun ab hab => ?_)
-    have hsum : ab.1 + ab.2 = r := Finset.mem_antidiagonal.mp hab
-    exact (MvPolynomial.totalDegree_mul _ _).trans
-      ((Nat.add_le_add (ih1 ab.1) (ih2 ab.2)).trans_eq hsum)
+    total_degree
 
 private theorem restrictTotalDegree_finrank_le (K : Type*) [Field K] (n t : ℕ) :
     FiniteDimensional K (MvPolynomial.restrictTotalDegree (Fin n) K t) ∧

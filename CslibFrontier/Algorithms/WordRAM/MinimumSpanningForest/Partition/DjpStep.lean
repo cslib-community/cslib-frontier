@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.ValidProg
@@ -499,30 +500,24 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
       L.itemBase = res.sh.itemBase ∧ L.nodeBase = res.sh.nodeBase ∧
       L.bufBase = res.env.bufBase ∧ L.initFrontier = s.frontier := by
   let m := es.length
-  have hfit_csr : Fits w (s.frontier + (2 * n + 4 * m + 1)) := hfit.of_le (by omega)
-  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt hfit_csr
+  have hft_csr := buildUndirCSR_spec h16 hwf hin hin_lt (by fits)
   obtain ⟨-, -, -, hcsr1, hcsr2, hfr1, hwf1, hcsr_hold⟩ := framedTriple_iff_realization.mp hft_csr
   set csr := (Memory.spec 0).clientResult s (buildUndirCSR ⟨n, m, edgeBase⟩)
   set s1 := (Memory.spec 0).clientState s (buildUndirCSR ⟨n, m, edgeBase⟩)
-  have hfit_pool : Fits w (s1.frontier + 3 * (2 * m + 1) + 12 * (4 * m + 1) + 16) := by
-    rw [hfr1]; exact hfit.of_le (by omega)
-  obtain ⟨hv_pool, hm_pool, hp1, hp2, hfr2, hmod2, hwf2⟩ := allocPool_spec hwf1 hfit_pool
+  obtain ⟨hv_pool, hm_pool, hp1, hp2, hfr2, hmod2, hwf2⟩ :=
+    allocPool_spec (maxItems := 2 * m) (maxNodes := 4 * m) hwf1 (by fits)
   set pool := (Memory.spec 0).clientResult s1 (allocPool (2 * m) (4 * m))
   set s2 := (Memory.spec 0).clientState s1 (allocPool (2 * m) (4 * m))
   let bufBase := s2.frontier
   let s3 : Memory.State := ⟨s2.mem, bufBase + (14 * n + 14 * m)⟩
-  have hfit_buf : Fits w (bufBase + (14 * n + 14 * m)) := by
-    dsimp only [bufBase]; rw [hfr2, hfr1]; exact hfit.of_le (by omega)
+  have hfit_buf : Fits w (bufBase + (14 * n + 14 * m)) := by dsimp only [bufBase]; fits
   have hwf3 : Memory.WellFormed w s3 := ⟨hfit_buf, fun a => hwf2.mem_fits a⟩
-  have h2n : Fits w (2 * n) := hfit.of_le (by omega)
-  have hm : Fits w m := hfit.of_le (by omega)
-  have h0_fit : Fits w 0 := h16.of_le (by omega)
-  have hft_z1 := fillConstProg_spec (base := bufBase) (val := 0) (count := 2 * n) hwf3 h0_fit h2n
-    (by dsimp only [s3]; omega)
+  have hft_z1 := fillConstProg_spec (base := bufBase) (val := 0) (count := 2 * n) hwf3
+    (by fits) (by fits) (by dsimp only [s3]; omega)
   obtain ⟨hv_z1, -, hmod_z1, hfr4, hwf4, hval4⟩ := framedTriple_iff_realization.mp hft_z1
   set s4 := (Memory.spec 0).clientState s3 (fillConstProg bufBase 0 (2 * n))
-  have hft_z2 := fillConstProg_spec (base := bufBase + 14 * n) (val := 0) (count := m) hwf4 h0_fit
-    hm (by rw [hfr4]; dsimp only [s3]; omega)
+  have hft_z2 := fillConstProg_spec (base := bufBase + 14 * n) (val := 0) (count := m) hwf4
+    (by fits) (by fits) (by rw [hfr4]; dsimp only [s3]; omega)
   obtain ⟨hv_z2, -, hmod_z2, hfr5, hwf5, hval5⟩ := framedTriple_iff_realization.mp hft_z2
   set s5 := (Memory.spec 0).clientState s4 (fillConstProg (bufBase + 14 * n) 0 m)
   have hagree_z1 : ∀ x, x ∉ Set.Ico bufBase (bufBase + 2 * n) → s4.mem x = s3.mem x :=
@@ -557,8 +552,8 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
   have hedges_in : ∀ j < m, s.mem (edgeBase + 4 * j) < n ∧ s.mem (edgeBase + 4 * j + 1) < n :=
     fun j hj => ⟨(hin j hj).1 ▸ es[j].u.isLt, (hin j hj).2.1 ▸ es[j].v.isLt⟩
   have hsafe : partSetupSafe w ⟨n, m, edgeBase, maxsize⟩ s := by
-    rw [partSetupSafe_def]
-    exact ⟨h16, hin_lt, hfit_csr, hedges_in, hfit_pool, hfit_buf, h2n, hm⟩
+    rw [partSetupSafe_def]; dsimp only [m]
+    exact ⟨h16, hin_lt, by fits, hedges_in, by rw [hfr1]; fits, hfit_buf, by fits, by fits⟩
   have hval4' : ∀ j < 2 * n, s5.mem (bufBase + j) = 0 := fun j hj =>
     (hagree_z2 _ (by region_omega)).trans (hval4 j hj)
   let L : PartLayout w n :=
@@ -570,7 +565,7 @@ theorem partSetup_spec {w n edgeBase maxsize : ℕ} {es : List (IndexedEdge n)}
       hadj_it := by rw [hcsr2, hp1, hfr1]; omega,
       hit_nd := by rw [hp1, hp2],
       hnd_buf := by dsimp only [bufBase]; rw [hp2, hfr2],
-      hfit_end := by dsimp only [bufBase]; rw [hfr2, hfr1]; exact hfit.of_le (by omega),
+      hfit_end := by dsimp only [bufBase, m]; rw [hfr2, hfr1]; fits,
       hfit_fuel := hfit.of_le (by dsimp only [partSHFuel, shFuelBound, partRankThreshold]; omega) }
   dsimp only
   rw [hres_eq, hs'_eq]

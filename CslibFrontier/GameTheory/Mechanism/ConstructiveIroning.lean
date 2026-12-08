@@ -12,6 +12,7 @@ public import CslibFrontier.GameTheory.Mechanism.Ironing
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.GameTheory.Mechanism.FirstPrice
+import CslibFrontier.Tactic.FinIndex
 import Mathlib.Analysis.Convex.Continuous
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.Slope
@@ -1301,9 +1302,7 @@ private theorem discreteRevenueEnvelope_eq_chord_of_lt (s : Fin m)
     by_cases hrmid : r = mid
     · rw [hrmid]
       linarith [le_max_right 0 (D.upperTailVirtualSurplus mid - (sl * D.upperTailProb mid + ic))]
-    · have hout : r ≤ a ∨ b ≤ r := by
-        simp only [a, mid, b, Fin.ext_iff, Fin.le_def, Fin.val_castSucc, Fin.val_succ] at hrmid ⊢
-        omega
+    · have hout : r ≤ a ∨ b ≤ r := by fin_index [a, mid, b]
       have hsec := le_secant_outside_of_slope_anti (D.upperTailProb_strictMono.strictMonoOn univ)
         (fun _ _ _ _ _ huv hvw => D.discreteRevenueEnvelope_slope_anti huv hvw)
         trivial trivial trivial hab hout
@@ -1385,9 +1384,7 @@ theorem isDiscreteIronedVirtualValue_ironedVirtualValue :
   monotone := by
     refine Fin.monotone_iff_le_succ.2 fun i => ?_
     rw [D.ironedVirtualValue_castSucc_eq, D.ironedVirtualValue_succ_eq]
-    exact D.discreteRevenueEnvelope_slope_anti
-      (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
-      (by simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
+    exact D.discreteRevenueEnvelope_slope_anti (by fin_index) (by fin_index)
   tail_le k := by
     rw [D.sum_ironedVirtualValue_Ici k, ← D.upperTailVirtualSurplus_rev_succ k]
     exact D.upperTailVirtualSurplus_le_envelope _
@@ -1455,8 +1452,7 @@ theorem IsDiscreteIronedVirtualValue.eq_ironedVirtualValue {m : ℕ} {D : Discre
       refine lt_of_le_of_ne (Finset.le_sup' Δ (Finset.mem_univ _)) fun heq => ?_
       have hmin : sStar ≤ t.castSucc.castSucc :=
         Finset.min'_le Smax _ (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq⟩)
-      exact not_lt.2 hmin (by
-        rw [ht_mid]; simp only [Fin.lt_def, Fin.val_castSucc, Fin.val_succ]; omega)
+      exact not_lt.2 hmin (by fin_index [ht_mid])
     have hnext_le : Δ t.succ.succ ≤ M := Finset.le_sup' Δ (Finset.mem_univ _)
     have h1 := hΔsucc (Fin.rev i.succ)
     have h2 := hΔsucc (Fin.rev i.castSucc)

@@ -426,10 +426,7 @@ private theorem stepROFn_hashGroup_mem (F : DecodablePrimeOrderGroupFamily) (out
     exact ⟨t, ht, realH1Of_encode F d _ x t (by simpa [ht] using hro)⟩
   | none =>
     rw [stepROFn, RandomOracle.answer_of_none _ ro (.hashGroup d x) hro] at hmem
-    simp only [oprfROSample, sampleUnitElem, ProbComp.eval_uniform, pmf_norm] at hmem
-    simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.ext_iff] at hmem
-    obtain ⟨t, -, hv, hro'⟩ := hmem
-    rw [hv, hro']
+    supp_cases hmem [oprfROSample, sampleUnitElem] with ⟨_, ⟨_, ⟨t, rfl⟩, rfl⟩, rfl, rfl⟩
     exact ⟨t, rfl, realH1Of_encode F d _ x t (by simp)⟩
 
 -- Explicit `dec` parameter bridges the classical and structural `DecidableEq` instances used in
@@ -498,8 +495,7 @@ private theorem stepH1Fn_support (F : DecodablePrimeOrderGroupFamily) (d : F.Des
     exact hx
   | none =>
     rw [stepH1Fn, RandomOracle.answer_of_none _ h1 x hx] at hm
-    simp only [PMF.mem_support_map_iff, Prod.ext_iff] at hm
-    obtain ⟨t', -, rfl, rfl⟩ := hm
+    supp_cases hm
     simp
 
 private theorem stepH1Fn_realToUnified (F : DecodablePrimeOrderGroupFamily)
@@ -1481,10 +1477,7 @@ private theorem realU_keep_inl_eval_none (F : DecodablePrimeOrderGroupFamily) (o
   have hfn := realFnHandler_inl_eval_none F outBits κ h1 inp hp g.st.2
   rw [hinv.desc_eq] at hfn
   rw [hfn] at hm
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hm
-  obtain ⟨⟨v₁, ro₁⟩, hro₁, r₀, -, heq⟩ := hm
-  obtain ⟨_, hst⟩ := Prod.mk.inj heq
-  rw [← hst]
+  supp_cases hm with ⟨⟨v₁, ro₁⟩, hro₁, r₀, -, -, rfl⟩
   have hinv₁ := realU_keep_ro_hashGroup F outBits κ C d d k inp g hinv hro₁
   obtain ⟨t, rfl, ht0⟩ := stepROFn_hashGroup_mem F outBits κ d g.st.2 hinv.h1_inv inp hro₁
   refine { hinv₁ with

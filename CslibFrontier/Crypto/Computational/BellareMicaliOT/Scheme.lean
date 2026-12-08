@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level CRS Bellare–Micali 1-out-of-2 Oblivious Transfer
@@ -335,13 +336,9 @@ theorem bmOT_correct (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     resp.accepted = true ∧
       bmOTReceiverDecrypt F.toPrimeOrderGroupFamily d σ b resp =
         F.encode d (if σ then m₁ else m₀) := by
-  simp only [bmOTReceiverQuery, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hq
-  obtain ⟨b', _, rfl, rfl⟩ := hq
+  supp_cases hq [bmOTReceiverQuery] with ⟨b', _, rfl, rfl⟩
   have hvalid := bmOTValidQuery_bmOTReceiverMsgOf F d C σ b
-  simp only [bmOTSenderRespond, hvalid, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hs
-  obtain ⟨r, _, rfl⟩ := hs
+  supp_cases hs [bmOTSenderRespond, hvalid] with ⟨r, _, rfl⟩
   refine ⟨rfl, ?_⟩
   simp only [bmOTReceiverDecrypt, ↓reduceIte, bmOTReceiverMsgOf_encode]
   cases σ <;>

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Binary-counted folds in polynomial space
@@ -34,7 +35,7 @@ The port uses the standard `Nat.fold` and the existing plain space calculus, wit
 machine or computability predicate.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapeTM.ComputableInPolySpace
 
@@ -68,11 +69,9 @@ theorem natFold [Inhabited α] [Inhabited β]
   have hstart : ComputableInPolySpace (fun x => (x, 0, init x))
       encIn (encProd encIn (encProd encNat encState)) :=
     id'.prod ((of_polyTime (by polytime)).prod hinit)
-  have hsize : PolyBounded (fun x => (encIn x).length)
-      (fun x => 2 * (encIn x).length + 2 * (encNat (count x)).length + bound x + 2) :=
-    ((((PolyBounded.const 2).mul PolyBounded.self).add
-      ((PolyBounded.const 2).mul hcount.polyBounded_length)).add hbound).add (PolyBounded.const 2)
-  have hrun := iterate hcount hstart hadvance hsize (fun x k hk => by
+  have hrun := iterate hcount hstart hadvance
+    (B := fun x => 2 * (encIn x).length + 2 * (encNat (count x)).length + bound x + 2)
+    (by growth_poly) (fun x k hk => by
     rw [iterate_advance]
     have hi := length_encNat_mono hk
     have ha := hstates x k hk

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctBucketOps
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -263,9 +264,6 @@ theorem deleteSwapGenProg_mk (U V w n_max h_space : ℕ) (d : DeleteSwapArgs) :
 theorem memoryCost_deleteSwapProg_le (U V w n_max h_space : ℕ)
     (d : DeleteSwapArgs) (s : Memory.State) :
     memoryCost (deleteSwapProg U V w n_max h_space d) s ≤ 50 := by
-  simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
-    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk,
-    ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
   let s₁ := (Memory.spec 0).clientState s
     (unlinkIfIndexedProg U V w n_max h_space (((d.base, d.bucket), d.microLast), d.lastIdx))
   have h1 := memoryCost_unlinkIfIndexedProg_le U V w n_max h_space
@@ -276,7 +274,8 @@ theorem memoryCost_deleteSwapProg_le (U V w n_max h_space : ℕ)
     ((Memory.spec 0).clientState s₁
       (copyLastPayloadProg U V w n_max h_space ((d.base, d.bucket), d.phys)))
   dsimp only [s₁] at h2 h3
-  omega
+  prog_cost [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
+    copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
 
 /-- Precondition for `deleteSwapProg` in `Realizes`. -/
 @[expose]
@@ -769,13 +768,10 @@ private theorem deleteFoundProg_prePop_spec
     rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
       clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
   have hcost_base : memoryCost prog s ≤ 16 + memoryCost tail s₁ := by
-    simp only [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
-      readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk,
-      pure_bind, ← PFunctor.FreeM.bind_eq_bind]
-    rw [memoryCost_bind, memoryCost_bind, clientState_readBucketCountProg,
-      clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
     dsimp only [s₁, j_last, phys_del, gm₀] at hc_u1 hc_bc ⊢
-    exact Nat.le_trans (Nat.add_le_add hc_u1 (Nat.add_le_add_right hc_bc _)) (by omega)
+    prog_cost [prog, tail, d_swap, deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
+      readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, s₁, j_last, gm₀,
+      clientState_readBucketCountProg, clientResult_readBucketCountProg (base, b) s₁ hb, hgm_u1]
   by_cases hlt : j_del < j_last
   · have hmem_last : j_last < effBucketCap n_max → j_last ∈ L₁ b m_last := fun hcap =>
       (hmem₁ b hb m_last hm_last_lt j_last).mpr

@@ -10,17 +10,12 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.PCP.Approximation.IndependentSet
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.SingleMinded
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Linarith
 
 /-!
 # Complexity and inapproximability of single-minded combinatorial auctions
@@ -407,42 +402,14 @@ theorem computableInPolyTime_bidsDisjointBool :
 @[fun_prop]
 theorem computableInPolyTime_allCompatibleBool :
     ComputableInPolyTime allCompatibleBool (encList encBid) encBool := by
-  unfold allCompatibleBool
-  have hcomp : ComputableInPolyTime
-      (fun p : (Bid × ℕ) × (Bid × ℕ) =>
-        match p with | ((b₁, i), (b₂, j)) => decide (i = j) || bidsDisjointBool b₁ b₂)
-      (encProd (encProd encBid encUnary) (encProd encBid encUnary)) encBool := by
-    have heq := unary_beq (snd encBid encUnary |>.comp (fst _ _))
-      (snd encBid encUnary |>.comp (snd _ _))
-    have hdisj := computableInPolyTime_bidsDisjointBool.comp
-      ((fst encBid encUnary |>.comp (fst _ _)).prod (fst encBid encUnary |>.comp (snd _ _)))
-    exact bool_or' heq hdisj
-  have hinner : ComputableInPolyTime
-      (fun x : List (Bid × ℕ) × (Bid × ℕ) =>
-        match x with | (l, (b₁, i)) => l.all fun q => decide (i = q.2) || bidsDisjointBool b₁ q.1)
-      (encProd (encList (encProd encBid encUnary)) (encProd encBid encUnary)) encBool :=
-    allWith hcomp (snd _ _) (fst _ _)
-  have houter : ComputableInPolyTime
-      (fun z : List (Bid × ℕ) =>
-        z.all fun p => z.all fun q => decide (p.2 = q.2) || bidsDisjointBool p.1 q.1)
-      (encList (encProd encBid encUnary)) encBool :=
-    allWith hinner id' id'
-  exact houter.comp (zipIdx encBid)
+  polytime [allCompatibleBool]
 
 /-- `SingleMindedWDP.verifier` is computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encSingleMindedWDP encBits) encBool := by
-  have hsum : ComputableInPolyTime (fun l : List Bid => (l.map Bid.value).sum)
-      (encList encBid) encNat :=
-    binary_sum.comp (map (encBid_value_polyTime id'))
-  have hcheck : ComputableInPolyTime checkSelected
-      (encWithEntries encSingleMindedWDP encBid) encBool :=
-    bool_and'
-      (computableInPolyTime_allCompatibleBool.comp (snd encSingleMindedWDP (encList encBid)))
-      (binary_le' (encSingleMindedWDP_target_polyTime (fst _ _))
-        (hsum.comp (snd encSingleMindedWDP (encList encBid))))
-  exact computableInPolyTime_maskVerifier (encSingleMindedWDP_bids_polyTime id') hcheck
+  have := binary_sum
+  exact computableInPolyTime_maskVerifier (by polytime) (by polytime [checkSelected])
 
 /-- **`SingleMindedWDP` belongs to `NP`** ([BlumrosenNisan2007], Proposition 11.5, p. 271). -/
 theorem mem_NP : SingleMindedWDP ∈ NP encSingleMindedWDP :=
@@ -702,57 +669,13 @@ theorem card_items_toSingleMindedWDP_le_sq (x : IndependentSetInstance) :
 theorem computableInPolyTime_toSingleMindedWDP :
     ComputableInPolyTime toSingleMindedWDP encIndependentSetInstance encSingleMindedWDP := by
   have hedgeItem : ComputableInPolyTime (fun p : ℕ × ℕ => edgeItem p.1 p.2)
-      (encProd encUnary encUnary) encNat := by
-    unfold edgeItem
-    exact unary_to_binary.comp (unary_pair.comp (unary_min.prod unary_max))
-  have hidx : ComputableInPolyTime
-      (fun x : IndependentSetInstance => x.graph.distinctVertices.zipIdx)
-      encIndependentSetInstance (encList (encProd encNat encUnary)) :=
-    (zipIdx encNat).comp (Graph.computableInPolyTime_distinctVertices.comp
-      (encIndependentSetInstance_graph_polyTime id'))
-  let encEntry : ℕ × ℕ ↪ List Bool := encProd encNat encUnary
-  let encPar : Graph × List (ℕ × ℕ) ↪ List Bool := encProd encGraph (encList encEntry)
-  let encOuter : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) ↪ List Bool := encProd encPar encEntry
-  have hadj : ComputableInPolyTime
-      (fun y : ((Graph × List (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) =>
-        match y with | (((G, _), (v, _)), (w, _)) => G.adjBool v w)
-      (encProd encOuter encEntry) encBool := by
-    exact Graph.computableInPolyTime_adjBool_comp
-      (fst encGraph (encList encEntry) |>.comp (fst encPar encEntry |>.comp (fst _ _)))
-      (fst encNat encUnary |>.comp (snd encPar encEntry |>.comp (fst _ _)))
-      (fst encNat encUnary |>.comp (snd _ _))
-  have hfilt : ComputableInPolyTime
-      (fun u : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) =>
-        match u with | ((G, idxs), (v, _)) => idxs.filter fun q => G.adjBool v q.1)
-      encOuter (encList encEntry) :=
-    filterWith hadj id' (snd encGraph (encList encEntry) |>.comp (fst _ _))
-  have hmapItem : ComputableInPolyTime
-      (fun y : ((Graph × List (ℕ × ℕ)) × (ℕ × ℕ)) × (ℕ × ℕ) =>
-        match y with | (((_, _), (_, i)), (_, j)) => edgeItem i j)
-      (encProd encOuter encEntry) encNat :=
-    hedgeItem.comp
-      ((snd encNat encUnary |>.comp (snd encPar encEntry |>.comp (fst _ _))).prod
-        (snd encNat encUnary |>.comp (snd _ _)))
-  have hbundle : ComputableInPolyTime
-      (fun u : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) =>
-        match u with
-        | ((G, idxs), (v, i)) =>
-          (idxs.filter fun q => G.adjBool v q.1).map fun q => edgeItem i q.2)
-      encOuter (encList encNat) :=
-    mapWith hmapItem id' hfilt
-  have hbid : ComputableInPolyTime
-      (fun u : (Graph × List (ℕ × ℕ)) × (ℕ × ℕ) =>
-        match u with
-        | ((G, idxs), (v, i)) =>
-          (⟨(idxs.filter fun q => G.adjBool v q.1).map fun q => edgeItem i q.2, 1⟩ :
-            SingleMindedWDP.Bid))
-      encOuter SingleMindedWDP.encBid :=
-    SingleMindedWDP.encBid_mk_polyTime hbundle (const 1)
-  have hbids : ComputableInPolyTime
-      (fun x : IndependentSetInstance => (toSingleMindedWDP x).bids)
-      encIndependentSetInstance (encList SingleMindedWDP.encBid) :=
-    mapWith hbid ((encIndependentSetInstance_graph_polyTime id').prod hidx) hidx
-  exact encSingleMindedWDP_mk_polyTime hbids (encIndependentSetInstance_m_polyTime id')
+      (encProd encUnary encUnary) encNat :=
+    unary_to_binary.comp (unary_pair.comp (unary_min.prod unary_max))
+  have := Graph.computableInPolyTime_distinctVertices
+  have hadj : ComputableInPolyTime (fun p : Graph × ℕ × ℕ => p.1.adjBool p.2.1 p.2.2)
+      (encProd encGraph (encProd encNat encNat)) encBool :=
+    Graph.computableInPolyTime_adjBool_comp (by polytime) (by polytime) (by polytime)
+  polytime [toSingleMindedWDP]
 
 end IndependentSet
 

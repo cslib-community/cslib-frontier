@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Transfer
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Computing each tile's actual kernel arguments
@@ -26,6 +27,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.QueriedProduct
 
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+attribute [local wram_arith] memoryEnd stampBase scratchBase outputBase groupedBase originalBase
+  codeBase BandPreparation.memoryEnd
 
 /-- Actual tile-index arithmetic and kernel-argument setup cost twenty-one instructions.
 Only the two real offset words are read. Every unsigned arithmetic fit follows from the
@@ -57,16 +61,10 @@ public theorem exec_tileArguments {w L m N Q t a b : ℕ} (x : Data 160)
   have hc : t % B < B := Nat.mod_lt t hB
   have hcH : (t % B + B) * H ≤ 2 * B * H := Nat.mul_le_mul_right H (by omega)
   have horder : C + 2 * B * H ≤ memoryEnd L m N Q := by
-    have h := (producers_le_snapshot L m N Q).1
-    have h' := (transfer_bounds L m N Q).2.1
-    dsimp only [C, B, H, BandPreparation.memoryEnd] at *
-    omega
-  have hcodes : codeBase L m N Q + Q ≤ memoryEnd L m N Q := by
-    unfold memoryEnd stampBase scratchBase outputBase groupedBase originalBase; omega
-  have hgroups : groupedBase L m N Q + Q ≤ memoryEnd L m N Q := by
-    unfold memoryEnd stampBase scratchBase outputBase; omega
-  have htiles : offsetBase L m N Q + B ^ 2 + 1 ≤ memoryEnd L m N Q := by
-    dsimp only [B]; unfold codeBase at hcodes; omega
+    wram_omega [(producers_le_snapshot L m N Q).1, (transfer_bounds L m N Q).2.1]
+  have hcodes : codeBase L m N Q + Q ≤ memoryEnd L m N Q := by wram_omega [Nat.zero_le (10 ^ L)]
+  have hgroups : groupedBase L m N Q + Q ≤ memoryEnd L m N Q := by wram_omega [Nat.zero_le (10 ^ L)]
+  have htiles : offsetBase L m N Q + B ^ 2 + 1 ≤ memoryEnd L m N Q := by wram_omega
   have hmem : Fits w (memoryEnd L m N Q) := allocated_fits hfit (Nat.le_add_right _ _)
   dsimp only [B, H, C] at hB hH hr hc hcH horder htiles
   refine WP.exists_execWithin ?_

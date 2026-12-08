@@ -108,15 +108,11 @@ private theorem readCoords_exec {w n : ℕ} (k : MatrixSegment) (e : Fin n × Fi
     ∃ z, Exec w k.readCoords d z (bodyCost k - 4) ∧
       z.regs row = (coords k e).1.val ∧ z.regs col = (coords k e).2.val ∧
       z.regs cur = d.regs cur + (words k e).length ∧ z.mem = d.mem ∧ Frame d z := by
-  have h₁ := hn.of_le (by omega : 2 + e.1.val ≤ 2 + n)
-  have h₂ := hn.of_le (by omega : 2 + e.2.val ≤ 2 + n)
-  have hw1 := hn.of_le (by omega : 1 ≤ 2 + n)
   cases k <;> simp only [words, List.length_cons, List.length_nil] at hi hf ⊢
   all_goals
     obtain ⟨ha, hb⟩ := Block.holdsList_cons_iff.mp hi
     try obtain ⟨hb, _⟩ := Block.holdsList_cons_iff.mp hb
-    have hinc := hf.of_le (by omega : d.regs cur + 1 ≤ _)
-    wram_exec [MatrixSegment.readCoords, bodyCost, ho, ht, ha, hb, h₁, h₂, hw1, hinc, hf]
+    wram_exec [MatrixSegment.readCoords, bodyCost, ho, ht, ha, hb, hf]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · wram_simp [coords, ht, ha, hb]; rfl
     · wram_simp [coords, ht, ha, hb]; rfl
@@ -133,21 +129,18 @@ private theorem markBody_exec {w n b : ℕ} (k : MatrixSegment) (e : Fin n × Fi
     ∃ z, Exec w k.markBody d z (bodyCost k) ∧
       z.regs cur = d.regs cur + (words k e).length ∧
       z.mem = Function.update d.mem (address b (coords k e)) 1 ∧ Frame d z := by
-  have hd : Fits w (2 + n) := hw.of_le (by nlinarith)
-  obtain ⟨a, ha, hr, hc, hu, hm, hfr⟩ := readCoords_exec k e d ho ht hi hf hd
+  obtain ⟨a, ha, hr, hc, hu, hm, hfr⟩ := readCoords_exec k e d ho ht hi hf (by fits)
   have hp' := (hfr pitch (by decide) (by decide) (by decide)).trans hp
   have hb' := (hfr base (by decide) (by decide) (by decide)).trans hb
   have ho' := (hfr one (by decide) (by decide) (by decide)).trans ho
-  have hfit := hw.of_le (Nat.le_of_lt (address_lt b (coords k e)))
-  unfold address at hfit
-  have hf' := hfit.of_le (by omega : (coords k e).1.val * (2 + n) + (coords k e).2.val ≤ _)
-  have hf'' := hf'.of_le (by omega : (coords k e).1.val * (2 + n) ≤ _)
+  have hfit : Fits w (b + (coords k e).1.val * (2 + n) + (coords k e).2.val) := by
+    have := address_lt b (coords k e); unfold address at this; fits
   let c : Code .standard 12 := ram[ row ← row * pitch; row ← row + col; row ← row + base;
     *row ← one ]
   have hs : ∃ z, Exec w c a z 4 ∧
       z.regs cur = a.regs cur ∧ z.mem = Function.update a.mem (address b (coords k e)) 1 ∧
       Frame a z := by
-    wram_exec [c, hr, hc, hp', hb', ho', hf', hf'', hfit]
+    wram_exec [c, hr, hc, hp', hb', ho', hfit]
     refine ⟨?_, ?_, ?_⟩
     · wram_simp
     · wram_simp [address, hr, hp', hc, hb', ho']
@@ -324,14 +317,12 @@ private theorem prepare_exec {w n b : ℕ} {T : ExchTables (Fin n)} {d : Data 12
     (h : MatrixInput w b T d) :
     ∃ z, Exec w buildMatrix.prepare d z (4 * ((2 + n) * (2 + n)) + 5) ∧
       Partial (n := n) b d (d.regs cur) [] z := by
-  have hw := h.fits.of_le (by have := h.sourceEnd; have := h.targetEnd; have := h.firstEnd
-                              have := h.secondEnd; have := h.disjoint
-                              omega : b + (2 + n) * (2 + n) ≤ _)
-  have hs := hw.of_le (by omega : (2 + n) * (2 + n) ≤ _)
+  have hw : Fits w (b + (2 + n) * (2 + n)) := by
+    fits [h.fits, h.sourceEnd, h.targetEnd, h.firstEnd, h.secondEnd, h.disjoint]
   have hx : ∃ a, Exec w (ram[ col ← pitch * pitch; col ← base + col; row ← base ]) d a 3 ∧
       a.regs row = b ∧ a.regs col = b + (2 + n) * (2 + n) ∧ a.mem = d.mem ∧
       ∀ j, j ≠ row → j ≠ col → a.regs j = d.regs j := by
-    wram_exec [h.pitch, h.base, hs, hw]
+    wram_exec [h.pitch, h.base, hw]
     refine ⟨?_, ?_, ?_, ?_⟩
     · wram_simp [h.base]
     · wram_simp [h.pitch, h.base]

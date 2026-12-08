@@ -33,6 +33,7 @@ import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.ZMod.Basic
@@ -4670,9 +4671,7 @@ private theorem unary_sum_polyTime :
     induction l with
     | nil => simp
     | cons a l ih =>
-      simp only [List.sum_cons, encList_cons, List.length_append, length_delimit,
-        encUnary_apply, List.length_replicate]
-      omega
+      enc_len [List.sum_cons]
   have hfold := foldl' (encA := encUnary) (encB := encUnary) (encL := encList encUnary)
     (list := id) (init := fun _ => 0) (step := fun a b => a + b)
     id' (const 0) unary_add (B := fun l => (encList encUnary l).length) .self

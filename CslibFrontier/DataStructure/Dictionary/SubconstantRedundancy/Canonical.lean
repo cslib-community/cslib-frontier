@@ -411,22 +411,145 @@ theorem canonical_nFloor_ge_pow_256 {U V n R p_min q_min p_max q_max : ℕ}
   · rw [targetSize_eq_levelScale_pow hpos] at hlo
     exact (Nat.pow_le_pow_left (hr256.trans (r_le_levelScale hpos h4r)) 9).trans hlo
 
+private theorem canonicalSchedule_nFloor_step_le {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hlt : ℓ < treeDepth U (redundancyRatio n R)) :
+    branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ *
+        nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1) ≤
+      nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have hS17 := canonical_cumBranchBits_add_seventeen_le h hlt
+  rw [nFloor_succ_eq_div (by omega)]
+  exact Nat.mul_div_le _ _
+
+private theorem canonicalSchedule_quotOne_pos {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    0 < quotUnivOne n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) := by
+  dsimp only [quotUnivOne]
+  set step := branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 0 *
+    2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1
+  have hstep_pos : 1 ≤ step := Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)
+  exact (Nat.le_div_iff_mul_le hstep_pos).mpr (by have := h.two_le_n; omega)
+
+private theorem canonicalSchedule_branchBits_pos {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hlt : ℓ < treeDepth U (redundancyRatio n R)) :
+    0 < branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have := canonical_cumBranchBits_add_seventeen_le h hlt
+  dsimp only [branchBits]
+  omega
+
+private theorem canonicalSchedule_delta_lt_nFloor {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hℓ : ℓ ≤ treeDepth U (redundancyRatio n R)) :
+    delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ <
+      nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have hy8 : 8 ≤ nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ :=
+    le_trans (by decide) (canonical_nFloor_ge_pow_256 h hℓ)
+  have h2d := two_mul_delta_le_nFloor_of_eight_le hy8
+  omega
+
+private theorem canonicalSchedule_inner_cap_le {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hlt : ℓ < treeDepth U (redundancyRatio n R)) :
+    2 ^ branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ *
+        (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1) -
+          delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1)) ≤
+      nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ -
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have hy8 : 8 ≤ nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1) :=
+    le_trans (by decide) (canonical_nFloor_ge_pow_256 h hlt)
+  have h10 := ten_mul_delta_le_branchFactor_mul_delta_succ
+    (canonical_cumBranchBits_add_seventeen_le h hlt) hy8
+  have hnf := canonicalSchedule_nFloor_step_le h ℓ hlt
+  have hd_next := two_mul_delta_le_nFloor_of_eight_le hy8
+  change branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ *
+      (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1) -
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1)) ≤
+    nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ -
+      delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ
+  rw [Nat.mul_sub]
+  omega
+
+private theorem canonicalSchedule_root_cap_le {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    2 ^ branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 *
+        (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2 -
+          delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2) ≤
+      nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 +
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 := by
+  have hk2 : 2 ≤ treeDepth U (redundancyRatio n R) := two_le_treeDepth U (redundancyRatio n R)
+  change branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 *
+      (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2 -
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2) ≤
+    nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 +
+      delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1
+  calc branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 *
+        (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2 -
+          delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2)
+      ≤ branchFactor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 *
+          nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 2 :=
+        Nat.mul_le_mul_left _ (Nat.sub_le _ _)
+    _ ≤ nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 :=
+        canonicalSchedule_nFloor_step_le h 1 (by omega)
+    _ ≤ nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 +
+          delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 :=
+        Nat.le_add_right _ _
+
+private theorem canonicalSchedule_idBits_step_le {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hlt : ℓ < treeDepth U (redundancyRatio n R)) :
+    branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ +
+        idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) (ℓ + 1) ≤
+      idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have hS17 := canonical_cumBranchBits_add_seventeen_le h hlt
+  have h4 := four_mul_branchBits_add_idBits_succ_le (by omega)
+    ((Nat.one_le_pow 9 256 (by decide)).trans (canonical_nFloor_ge_pow_256 h hlt))
+  omega
+
+private theorem canonicalSchedule_nHigh_le_two_pow_idBits {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (ℓ : ℕ)
+    (hℓ : ℓ ≤ treeDepth U (redundancyRatio n R)) :
+    nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ +
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ ≤
+      2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ := by
+  have hnF := canonical_nFloor_ge_pow_256 h hℓ
+  have hd := two_mul_delta_le_nFloor_of_eight_le (le_trans (by decide) hnF)
+  have hy1 : 1 ≤ nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ :=
+    (Nat.one_le_pow 9 256 (by decide)).trans hnF
+  calc nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ +
+        delta n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ
+      ≤ 2 * max (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ) 1 := by
+        rw [max_eq_left hy1]
+        omega
+    _ ≤ 2 ^ Nat.clog 2
+          (2 * max (nFloor n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ) 1) :=
+        Nat.le_pow_clog Nat.one_lt_two _
+    _ ≤ 2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) ℓ :=
+        Nat.pow_le_pow_right Nat.two_pos (by dsimp only [idBits]; omega)
+
+private theorem canonicalSchedule_univ_le_padded {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    U + n ≤
+      2 ^ branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 0 *
+        2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1 *
+        quotUnivOne n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) := by
+  dsimp only [quotUnivOne, branchFactor]
+  set step :=
+    2 ^ branchBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 0 *
+      2 ^ idBits n U (redundancyRatio n R) (treeDepth U (redundancyRatio n R)) 1
+  have hstep_pos : 0 < step := Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)
+  have hdiv := Nat.div_add_mod (U + n + step - 1) step
+  have hmod := Nat.mod_lt (U + n + step - 1) hstep_pos
+  have hn2 := h.two_le_n
+  change U + n ≤ step * ((U + n + step - 1) / step)
+  omega
+
 /-- **Canonical Section 5 parameter schedule** instantiated from `(U, V, n, R, q_min, p_max)`
 under `ValidRegime` ([LiLiangYuZhou2024, Sections 5.1–5.2]). -/
 def canonicalSchedule {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) : TreeSchedule :=
   let r := redundancyRatio n R
   let k := treeDepth U r
-  have hS17 : ∀ ℓ < k, cumBranchBits n U r k ℓ + 17 ≤ cumBranchBits n U r k (ℓ + 1) :=
-    fun ℓ hlt => canonical_cumBranchBits_add_seventeen_le h hlt
-  have hstep_nf : ∀ ℓ < k, branchFactor n U r k ℓ * nFloor n U r k (ℓ + 1) ≤ nFloor n U r k ℓ :=
-    fun ℓ hlt => by
-      rw [nFloor_succ_eq_div (by have := hS17 ℓ hlt; omega)]
-      exact Nat.mul_div_le _ _
-  have hnF8 : ∀ ℓ ≤ k, 256 ^ 9 ≤ nFloor n U r k ℓ :=
-    fun ℓ hℓ => canonical_nFloor_ge_pow_256 h hℓ
-  have h1_le_256 : 1 ≤ 256 ^ 9 := Nat.one_le_pow 9 256 (by decide)
-  have h8_le_256 : 8 ≤ 256 ^ 9 := by decide
   { univ := U
     valBound := V
     cap := n
@@ -441,62 +564,18 @@ def canonicalSchedule {U V n R p_min q_min p_max q_max : ℕ}
     val_pos := h.val_pos
     two_le_cap := h.two_le_n
     two_le_depth := two_le_treeDepth U r
-    quotOne_pos := by
-      dsimp only [quotUnivOne]
-      set step := branchFactor n U r k 0 * 2 ^ idBits n U r k 1
-      have hstep_pos : 1 ≤ step := Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)
-      exact (Nat.le_div_iff_mul_le hstep_pos).mpr (by have := h.two_le_n; omega)
+    quotOne_pos := canonicalSchedule_quotOne_pos h
     nFloor_zero := by simp [nFloor, numNodes, cumBranchBits]
-    nFloor_pos := fun ℓ hℓ => h1_le_256.trans (hnF8 ℓ hℓ)
-    branchBits_pos := fun ℓ hlt => by
-      have := hS17 ℓ hlt
-      dsimp only [branchBits]
-      omega
-    delta_lt_nFloor := fun ℓ h1 hℓ => by
-      have hy8 := h8_le_256.trans (hnF8 ℓ hℓ)
-      have h2d := two_mul_delta_le_nFloor_of_eight_le hy8
-      omega
-    nFloor_step_le := hstep_nf
-    inner_cap_le := fun ℓ h2 hlt => by
-      have h10 := ten_mul_delta_le_branchFactor_mul_delta_succ (hS17 ℓ hlt)
-        (h8_le_256.trans (hnF8 (ℓ + 1) hlt))
-      have hnf := hstep_nf ℓ hlt
-      have hd_next := two_mul_delta_le_nFloor_of_eight_le
-        (h8_le_256.trans (hnF8 (ℓ + 1) hlt))
-      change branchFactor n U r k ℓ * (nFloor n U r k (ℓ + 1) - delta n U r k (ℓ + 1)) ≤
-        nFloor n U r k ℓ - delta n U r k ℓ
-      rw [Nat.mul_sub]
-      omega
-    root_cap_le := by
-      have hk2 : 2 ≤ k := two_le_treeDepth U r
-      change branchFactor n U r k 1 * (nFloor n U r k 2 - delta n U r k 2) ≤
-        nFloor n U r k 1 + delta n U r k 1
-      calc branchFactor n U r k 1 * (nFloor n U r k 2 - delta n U r k 2)
-          ≤ branchFactor n U r k 1 * nFloor n U r k 2 := Nat.mul_le_mul_left _ (Nat.sub_le _ _)
-        _ ≤ nFloor n U r k 1 := hstep_nf 1 (by omega)
-        _ ≤ nFloor n U r k 1 + delta n U r k 1 := Nat.le_add_right _ _
-    idBits_step_le := fun ℓ h1 hlt => by
-      have h4 := four_mul_branchBits_add_idBits_succ_le (by have := hS17 ℓ hlt; omega)
-        (h1_le_256.trans (hnF8 (ℓ + 1) hlt))
-      have := hS17 ℓ hlt
-      omega
-    nHigh_le_two_pow_idBits := fun ℓ h1 hℓ => by
-      have hd := two_mul_delta_le_nFloor_of_eight_le (h8_le_256.trans (hnF8 ℓ hℓ))
-      have hy1 : 1 ≤ nFloor n U r k ℓ := h1_le_256.trans (hnF8 ℓ hℓ)
-      calc nFloor n U r k ℓ + delta n U r k ℓ
-          ≤ 2 * max (nFloor n U r k ℓ) 1 := by rw [max_eq_left hy1]; omega
-        _ ≤ 2 ^ Nat.clog 2 (2 * max (nFloor n U r k ℓ) 1) := Nat.le_pow_clog Nat.one_lt_two _
-        _ ≤ 2 ^ idBits n U r k ℓ :=
-            Nat.pow_le_pow_right Nat.two_pos (by dsimp only [idBits]; omega)
-    univ_le_padded := by
-      dsimp only [quotUnivOne, branchFactor]
-      set step := 2 ^ branchBits n U r k 0 * 2 ^ idBits n U r k 1
-      have hstep_pos : 0 < step := Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)
-      have hdiv := Nat.div_add_mod (U + n + step - 1) step
-      have hmod := Nat.mod_lt (U + n + step - 1) hstep_pos
-      have hn2 := h.two_le_n
-      change U + n ≤ step * ((U + n + step - 1) / step)
-      omega }
+    nFloor_pos := fun ℓ hℓ =>
+      (Nat.one_le_pow 9 256 (by decide)).trans (canonical_nFloor_ge_pow_256 h hℓ)
+    branchBits_pos := canonicalSchedule_branchBits_pos h
+    delta_lt_nFloor := fun ℓ _ hℓ => canonicalSchedule_delta_lt_nFloor h ℓ hℓ
+    nFloor_step_le := canonicalSchedule_nFloor_step_le h
+    inner_cap_le := fun ℓ _ hlt => canonicalSchedule_inner_cap_le h ℓ hlt
+    root_cap_le := canonicalSchedule_root_cap_le h
+    idBits_step_le := fun ℓ _ hlt => canonicalSchedule_idBits_step_le h ℓ hlt
+    nHigh_le_two_pow_idBits := fun ℓ _ hℓ => canonicalSchedule_nHigh_le_two_pow_idBits h ℓ hℓ
+    univ_le_padded := canonicalSchedule_univ_le_padded h }
 
 @[simp]
 theorem canonicalSchedule_univ {U V n R p_min q_min p_max q_max : ℕ}

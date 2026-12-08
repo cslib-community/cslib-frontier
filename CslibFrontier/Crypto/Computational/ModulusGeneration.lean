@@ -12,21 +12,15 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Retry
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Analysis.ENNRealOneSubInvPow
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Random prime and modulus generation
@@ -561,84 +555,30 @@ theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
 attribute [local irreducible] Probability.IsPPTOn
 
 /-- Candidates are a strict PPT program in `n`, given in unary. -/
+@[local fun_prop]
 theorem isPPTOn_primeCandidate : Probability.IsPPTOn encUnary encNat primeCandidate := by
-  have hvalue : ComputableInPolyTime (fun x : ℕ × List Bool => ofBits (x.2 ++ [true]))
-      (encProd encUnary encBits) encNat :=
-    ComputableInPolyTime.bitsToNat.comp (by fun_prop)
-  refine (Probability.IsPPTOn.of_seeded (count := fun n : ℕ => n - 1) (by fun_prop)
-    hvalue).congr fun n => ?_
-  simp only [primeCandidate, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  realize_ppt [primeCandidate]
 
 /-- An attempt is a strict PPT program in `n`, given in unary. -/
 theorem isPPTOn_primeAttempt :
     Probability.IsPPTOn encUnary (encProd encNat encBool) primeAttempt := by
-  have htest : Probability.IsPPTOn (encProd encUnary encNat) encBool
-      fun x : ℕ × ℕ => millerRabinTest x.2 x.1 :=
-    isPPTOn_millerRabinTest.preprocess (prepare := fun x : ℕ × ℕ => (x.2, x.1)) (by fun_prop)
-  have hstep : Probability.IsPPTOn (encProd encUnary encNat) (encProd encNat encBool)
-      fun x : ℕ × ℕ => (fun verdict => (x.2, verdict)) <$> millerRabinTest x.2 x.1 :=
-    htest.map_with (f := fun x verdict => (x.2, verdict)) (by fun_prop)
-  refine (isPPTOn_primeCandidate.bind_with
-    (second := fun n p => (fun verdict => (p, verdict)) <$> millerRabinTest p n) hstep).congr
-    fun n => ?_
-  simp only [primeAttempt, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  have _ := isPPTOn_millerRabinTest
+  realize_ppt [primeAttempt]
 
 /-- **The generator is a strict PPT program** in `n`, given in unary. -/
+@[local fun_prop]
 theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encSilentOption encNat)
     randomPrime := by
-  have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) := by
-    refine (show ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
-        found.elim none fun a => some a.1)
-      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) by fun_prop).of_enc_eq
-      fun found => ?_
-    cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
-    (by fun_prop) (by fun_prop)).map hfst).congr fun n => ?_
+    (by realize_ppt) (by realize_ppt)).map (f := fun found : Option (ℕ × Bool) =>
+      found.map Prod.fst) (by realize_ppt)).congr fun n => ?_
   simp only [randomPrime, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
   rfl
-
-/-- Combining two optional primes into an optional modulus takes polynomial time. -/
-private theorem computableInPolyTime_combine :
-    ComputableInPolyTime
-      (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encSilentOption encNat) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) := by
-  have hinner : ComputableInPolyTime
-      (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
-      (encProd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat)
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime)
-      (by polytime)
-  have hcombine : ComputableInPolyTime
-      (fun x : Option ℕ × Option ℕ =>
-        x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-      (encProd (encSilentOption encNat) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
-    ComputableInPolyTime.optionElimWithInput (encB := encNat) (by polytime) (by polytime) hinner
-  exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
     Probability.IsPPTOn encUnary (encSilentOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
-  have := computableInPolyTime_combine
-  have hcombine : ComputableInPolyTime
-      (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encProd encUnary (encSilentOption encNat)) (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) := by polytime
-  have hsecond : Probability.IsPPTOn (encProd encUnary (encSilentOption encNat))
-      (encSilentOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
-        (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=
-    (isPPTOn_randomPrime.preprocess (prepare := fun x : ℕ × Option ℕ => x.1)
-      (by fun_prop)).map_with
-      (f := fun x second => x.2.bind fun p => second.map fun q => (p * q, p, q)) hcombine
-  refine (isPPTOn_randomPrime.bind_with (second := fun n first =>
-    (fun second => first.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime n)
-    hsecond).congr fun n => ?_
-  simp only [genModulus, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]
-  rfl
+  realize_ppt [genModulus]
 
 end Cslib.Crypto

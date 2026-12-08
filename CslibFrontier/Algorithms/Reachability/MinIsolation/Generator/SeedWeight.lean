@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Scale
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.JustesenBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # A native weight pass on a read-only Justesen seed
@@ -64,24 +64,17 @@ def machine (ctx : Context) : QueryMachine (SeedDigits.State Context) :=
 
 private theorem codeBit_inSpace :
     ComputableInSpace (fun p : Context × ℕ => codeBit p.1 p.2) (encProd encContext encNat)
-      encBool (fun p => (encProd encContext encNat p).length) := by
-  have hctx := fst encContext encNat
-  exact budget_comp_linear fieldContext_indexedBit_inSpace
-    (budget_prod (budget_prod (encContext_field_budget hctx)
-      (encContext_column_budget hctx)) (snd encContext encNat))
+      encBool (fun p => (encProd encContext encNat p).length) :=
+  budget_comp_linear fieldContext_indexedBit_inSpace
+    (f := fun p : Context × ℕ => ((p.1.field, p.1.column), p.2)) (by space)
 
+open scoped SeedDigits in
 private theorem finishWeight_inSpace :
     let e := SeedDigits.encState Context encContext
     ComputableInSpace finishWeight e encNat (fun s => (e s).length) := by
-  let e := SeedDigits.encState Context encContext
-  have hid := budget_id (enc := e) (.refl _)
-  have hctx := SeedDigits.encState_context_budget Context encContext hid
-  have hlayer := encContext_layer_budget hctx
-  have hacc := SeedDigits.encState_accumulator_budget Context encContext hid
-  have hzero := budget_const (encIn := e) (Bs := fun s => (e s).length) (encB := encNat) 0
-  have hscaled := budget_comp_linear scaleAccumulatedWeight_inSpace (budget_prod hlayer hacc)
-  exact (budget_ite (budget_natEq hlayer hzero) hzero hscaled).of_enc_eq fun s => by
-    by_cases h : s.context.layer = 0 <;> simp [finishWeight, h]
+  intro e
+  have := scaleAccumulatedWeight_inSpace
+  space [finishWeight]
 
 /-- The actual Justesen query pass has native components linear in their encoded arguments. -/
 theorem parts_inSpace (ctx : Context) :
@@ -235,18 +228,12 @@ private theorem locate_inSpace :
     (fun x => by simp [encInput_apply, encInputFields])
   exact encLocated_mk_budget Context encContext hctx.frameLength hctx
 
+open scoped SeedDigits QueryMachine in
 private theorem enter_budget {α : Type} {enc : α ↪ List Bool}
     {loc : α → Located Context} {budget : α → ℕ}
     (h : ComputableInSpace loc enc (encLocated Context encContext) budget) :
     ComputableInSpace (fun x => enter (loc x)) enc encRuntimeState budget := by
-  have hzero : ComputableInSpace (fun _ : α => 0) enc encNat budget :=
-    budget_const 0
-  have hflag : ComputableInSpace (fun _ : α => false) enc encBool budget :=
-    budget_const false
-  exact encLocated_mk_budget ScanState encScanState
-    (QueryMachine.encLocated_offset_budget Context encContext h)
-    (SeedDigits.encState_mk_budget Context encContext
-      (QueryMachine.encLocated_inner_budget Context encContext h) hzero hzero hflag)
+  space [enter]
 
 /-- Native initialization charges the prepared header's length, independently of seed length. -/
 theorem load_inSpace :

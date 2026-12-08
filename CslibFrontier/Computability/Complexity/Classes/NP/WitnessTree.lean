@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lex
 
 /-!
@@ -348,9 +349,7 @@ theorem computableInPolyTime_acceptsWith (T : WitnessTree enc A) {π : Type} {en
       enc (encList encBits) :=
     iterateWith (par := par) (count := T.len) (init := fun _ => [[]])
       (step := fun p nodes => prune p (expand nodes)) hpar T.len_polytime (const [[]]) hprune
-      (bound := fun x => (width x + 1) * (2 * T.len x + 1))
-      ((hwidth.add (.const 1)).mul (((PolyBounded.const 2).mul T.len_polytime.polyBounded).add
-        (.const 1)))
+      (bound := fun x => (width x + 1) * (2 * T.len x + 1)) (by growth_poly [T.len_polytime])
       fun x i hi => by
         obtain ⟨hilen, hicard⟩ := hstate x i
         refine (length_encList_le encBits _ (b := T.len x) fun u hu => ?_).trans

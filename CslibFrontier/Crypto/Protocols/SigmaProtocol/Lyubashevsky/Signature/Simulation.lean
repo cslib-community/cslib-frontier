@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Visible signing simulation
@@ -115,9 +116,7 @@ private theorem counterfactual_hit_le {Ω M α : Type} [DecidableEq M]
   have hlength : ∀ A v, v ∈ (history A).support →
       (v.2.2.2.map entryToPair).length ≤ R := by
     intro A v hv
-    simp only [history, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hv
-    obtain ⟨h, hh, trace, ht, rfl⟩ := hv
+    supp_cases hv [history] with ⟨h, hh, trace, ht, rfl⟩
     simpa only [List.length_map] using
       (hnext A h hh).length_transcript_le (oracle (BitString k)) ht
   have hb := lyubashevsky_commit_lookup_le n m k q γ β R hγ history

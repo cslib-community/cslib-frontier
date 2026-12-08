@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.CoreProg
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
+import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -105,22 +106,9 @@ private theorem fillExpandRowProg_spec {w n ws k : ℕ} (x0 : Fin n)
       · unfold expandRowStep
         dsimp only [ra]
         have hframe := frame_le_frames hk
-        refine validHistory_read_bind (by wram_omega)
-          (validHistory_read_bind (by wram_omega)
-            (validHistory_read_bind (by wram_omega)
-              (validHistory_read_bind (by wram_omega) ?_)))
-        refine validHistory_write_bind (by wram_omega) ?_ (validHistory_pure w _ _)
-        rw [hout_eq]
-        exact hws.of_le
-          (by wram_omega [((expandParentTable f inCycle bEntry bExit x0 q)[m]).isLt])
-      · unfold expandRowStep
-        dsimp only [ra]
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        all_goals wram_omega
+      · prog_cost [expandRowStep, ra]
       · simp [expandRowStep, ra, client_simps]
       · intro addr haddr
         dsimp only [nextParentBase] at haddr
@@ -205,19 +193,16 @@ public theorem expandLevelProg_spec {w n ws k : ℕ} (x0 : Fin n)
   unfold expandLevelProg
   dsimp only [la]
   refine ⟨hsafe, ?_, ?_, ?_, ?_, ?_⟩
-  · refine validHistory_read_bind (by wram_omega) ?_
-    rw [hrep]
-    refine validHistory_read_bind (by wram_omega [x0.isLt]) ?_
-    rw [hqx0]
-    refine validHistory_read_bind (by wram_omega [(q[x0.val]).isLt]) ?_
-    rw [hbx_qx0]
-    exact validHistory_bind_step hrow.2.1 hcopy.2.1
-  · rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hrep,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hqx0,
-      memoryCost_bind', memoryCost_read, clientResult_read, clientState_read, hbx_qx0,
-      memoryCost_bind']
-    have hr_c : memoryCost (fillExpandRowProg ra) s₀ ≤ 5 * n := hrow.2.2.1
+  · valid_prog [hcopy.2.1] with [hrep, hqx0, hbx_qx0]
+    · wram_omega
+    · simp only [hrep]
+      wram_omega [x0.isLt]
+    · simp only [hrep, hqx0]
+      wram_omega [(q[x0.val]).isLt]
+    · simpa only [hrep, hqx0, hbx_qx0] using hrow.2.1
+  · have hr_c : memoryCost (fillExpandRowProg ra) s₀ ≤ 5 * n := hrow.2.2.1
     have hc_c : memoryCost (copyWordsProg ca) s1 ≤ 2 * n := hcopy.2.2.1
+    prog_cost [hrep, hqx0, hbx_qx0]
     wram_omega
   · have hcopy_fr := hcopy.2.2.2.1
     dsimp only [s1, ra] at hcopy_fr

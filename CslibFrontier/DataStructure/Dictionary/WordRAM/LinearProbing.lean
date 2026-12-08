@@ -189,11 +189,11 @@ theorem isKWiseIndependentHash_hashFn (U n_max : ℕ) :
 @[expose, wram_arith] def space (n_max : ℕ) : ℕ :=
   KWise.space n_max 5 + 3 * tableSize n_max
 
+attribute [local wram_arith] KWise.space KWise.spaceFromB trinomialDeg
+
 /-- `space n_max` is $O(n_{\max})$: specifically `space n_max ≤ 49 * max n_max 4 + 13`. -/
 theorem space_le (n_max : ℕ) : space n_max ≤ 49 * max n_max 4 + 13 := by
-  have h1 := KWise.two_pow_two_mul_chunkBits_le n_max
-  have h2 := tableSize_le_sixteen_mul n_max
-  dsimp only [space, KWise.space, KWise.spaceFromB]; omega
+  wram_omega [KWise.two_pow_two_mul_chunkBits_le n_max, tableSize_le_sixteen_mul n_max]
 
 /-! ## Section 2: Open-addressed table invariant, termination, and cluster witness -/
 
@@ -1019,7 +1019,7 @@ theorem Rep.supported {U V n_max w base : ℕ} {θ : Seed U n_max}
     Rep U V n_max w base θ s x' :=
   ⟨hbdd, (hregs 0 rfl).trans hrep.reg_base,
     kwise_rep_congr hrep.kwise_rep fun a hlt hge =>
-      hmem a (Block.mem_footprint.mpr ⟨hge, by dsimp only [space]; omega⟩),
+      hmem a (Block.mem_footprint.mpr ⟨hge, by wram_omega⟩),
     tableInv_congr hrep.table_inv hmem⟩
 
 private theorem fits_max_U_add_one_of_hw {w U n_max : ℕ}
@@ -1027,8 +1027,7 @@ private theorem fits_max_U_add_one_of_hw {w U n_max : ℕ}
     Fits w (max U 2 + 1) := by
   set q := trinomialDeg U (tableLog n_max)
   have hq : 2 ≤ q := by
-    have : 1 ≤ 3 ^ trinomialStep U (tableLog n_max) := Nat.one_le_pow _ 3 (by decide)
-    dsimp only [q, trinomialDeg]; omega
+    wram_omega [Nat.one_le_pow (trinomialStep U (tableLog n_max)) 3 (by decide)]
   have hU_le : U ≤ 2 ^ q := le_two_pow_trinomialDeg U (tableLog n_max)
   have h4 : 4 ≤ 2 ^ q := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hq
   have h2q : 2 ^ (q + 1) ≤ 2 ^ (2 * q) := Nat.pow_le_pow_right (by decide) (by omega)

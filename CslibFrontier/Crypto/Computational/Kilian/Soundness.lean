@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Kilian
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Probability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
@@ -585,13 +585,9 @@ theorem HashFamily.kilianSound (hH : HashFamily H) {enc : α ↪ List Bool} {L :
           length_le_length_encList _ _
       _ ≤ c₂ * ((encKilianCommitment enc cm).length + 1) ^ d₂ := hlen₂ cm
       _ ≤ c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by gcongr
-  have hpoly : PolynomiallyBounded fun n => c₂ * (c₁ * (3 * n + 2) ^ d₁ + 1) ^ d₂ := by
-    fun_prop
   have hbind := (merklePositionBinding_of_hashFamily hH fun _ leaf => leaf.length == 1).negligible _
     (isPPT_kilianBindingAdversary hV hcoins hP)
-  refine negligible_of_le ((negligible_geometric (by norm_num : (1 / 2 : NNReal) < 1)).add
-    (hbind.sqrt.polynomiallyBounded_mul hpoly)) fun n => ?_
-  exact succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
+  negligible using fun n => succProbability_kilianSoundnessGame_le L P n _ hpcp.sound (hM n)
 
 /-- **Verifier input size against strict PPT provers**: for a PCP verifier using
 `O(log |enc x|)` random bits and any uniform strict PPT cheating prover `P`, every verifier view
@@ -628,9 +624,7 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
       rwa [hin] at h₁
     obtain ⟨hx, hroot, hstate⟩ :
         (enc cm.stmt).length ≤ B₁ n ∧ cm.root.length ≤ B₁ n ∧ cm.state.length ≤ B₁ n := by
-      simp only [encKilianCommitment_apply, encKilianMessage_apply, length_encProd,
-        encBits_apply] at hcm
-      omega
+      enc_len [encKilianCommitment_apply, encKilianMessage_apply] at hcm
     rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs_mem
     have hchal_elem : ∀ ρ ∈ ρs, ρ.length ≤ c * (B₁ n + 1) := by
       intro ρ hρ
@@ -644,12 +638,8 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
     have hresp : (encKilianResponse resp).length ≤ Bresp n := by
       have ha := hlen₂ (n, cm.state, ρs) resp hresp_mem
       refine ha.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left ?_ d₂))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-      dsimp only [B₂]
-      omega
-    simp only [encKilianView_apply, encKilianClaim_apply, length_encProd, encBits_apply, hk]
-    dsimp only [pBound]
-    omega
+      enc_len [B₂]
+    enc_len [encKilianView_apply, encKilianClaim_apply, hk, pBound]
 
 /-- **Machine-level verifier runtime and space against strict PPT provers**: under a
 polynomial-time hash with `n`-bit digests and a polynomial-time PCP verifier using `O(log |enc x|)`

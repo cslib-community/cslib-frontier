@@ -11,7 +11,6 @@ from pathlib import Path
 import common
 
 _ISSUE_RE = re.compile(r"\[#(\d+)\]\(https://github\.com/cslib-community/cslib-frontier/(?:issues|pull)/\1\)|(?<!\w)#(\d+)\b")
-_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 _CODE_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_.₀-₉']*)`")
 
 # Subtrees in `CslibFrontier/` presenting already-landed infrastructure and frontier milestones
@@ -109,7 +108,7 @@ def _extract_issues(text: str) -> list[int]:
 
 
 def _clean_md(text: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", text)
+    s = common.strip_md_links(text)
     s = s.replace("**", "")
     return re.sub(r"\s+", " ", s).strip()
 
@@ -338,12 +337,58 @@ _PROSE_S_BULLET = re.compile(
     r"^-\s+\*\*((?:[A-Za-z.]+\s*)?(?:\d+|[A-Z])(?:\s*§[^\s*]+|\.\d+[^\s*]*)(?:\([^)]+\))?)\*\*"
     r"\s*(?:\(([^)]+)\))?:\s*(.+)$"
 )
-_LEAN_LINK_RE = re.compile(r"\[([^\]]+)\]\(\.\./((?:CslibFrontier|CslibFrontierTests)/[^)#]+\.lean)(?:#[^)]*)?\)")
 _CHAPTER_NUM_RE = re.compile(r"(?:^|[\s§])(\d+)(?:[.\s§(]|$)")
 _SOURCE_DEFECT_RE = re.compile(
     r"(?:source[\s-]+issue|source[\s-]+corrected|corrected\s+(?:definition|statement|endpoint|formula|bound|range|claim|version))",
     re.IGNORECASE,
 )
+
+
+def _find_lean_links(text: str) -> list[tuple[str, str]]:
+    """Find `(label, rel_path)` for `[label](../CslibFrontier[Tests]/...lean[#...])` in O(n) time."""
+    out: list[tuple[str, str]] = []
+    n = len(text)
+    i = 0
+    cached_rparen = -1
+    cached_hash = -1
+    prefixes = ("../CslibFrontier/", "../CslibFrontierTests/")
+    while i < n:
+        open_b = text.find("[", i)
+        if open_b < 0:
+            break
+        close_b = text.find("]", open_b + 1)
+        if close_b < 0:
+            break
+        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
+            i = close_b + 1
+            continue
+        url_start = close_b + 2
+        if cached_rparen < url_start:
+            cached_rparen = text.find(")", url_start)
+            if cached_rparen < 0:
+                break
+        close_p = cached_rparen
+        matched_prefix = ""
+        for pfx in prefixes:
+            if text.startswith(pfx, url_start):
+                matched_prefix = pfx
+                break
+        if not matched_prefix:
+            i = url_start
+            continue
+        if cached_hash < url_start:
+            hpos = text.find("#", url_start)
+            cached_hash = hpos if hpos >= 0 else n
+        path_end = close_p if close_p < cached_hash else cached_hash
+        if (
+            path_end - (url_start + len(matched_prefix)) >= 6
+            and text.startswith(".lean", path_end - 5)
+        ):
+            out.append((text[open_b + 1 : close_b], text[url_start + 3 : path_end]))
+            i = close_p + 1
+        else:
+            i = url_start
+    return out
 
 
 def _split_table_row(line: str) -> list[str] | None:
@@ -444,7 +489,7 @@ def _defect_kind(note: str) -> str:
 def _extract_row_artifacts(raw_note: str, doc_index: common.DocIndex) -> tuple[list[dict], list[dict], list[int]]:
     lean_files: list[dict] = []
     seen_f: set[str] = set()
-    for label, rel in _LEAN_LINK_RE.findall(raw_note):
+    for label, rel in _find_lean_links(raw_note):
         if rel not in seen_f:
             seen_f.add(rel)
             is_test = rel.startswith("CslibFrontierTests/")
@@ -486,7 +531,7 @@ def _extract_row_artifacts(raw_note: str, doc_index: common.DocIndex) -> tuple[l
 
 
 def _clean_errata_note(raw: str) -> str:
-    s = _MD_LINK_RE.sub(r"\1", raw)
+    s = common.strip_md_links(raw)
     s = s.replace(r"\|", "|").replace("**", "")
     s = re.sub(r"\s+", " ", s).strip()
     if len(s) > 720:

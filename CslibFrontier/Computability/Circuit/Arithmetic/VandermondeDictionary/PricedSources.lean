@@ -141,6 +141,64 @@ private theorem exists_minorTable_ne_zero {K : Type} [Field K] {n : ℕ} (v : Fi
   rw [hm, Matrix.det_transpose, Matrix.det_vandermonde_ne_zero_iff]
   exact hv.comp f.injective
 
+private theorem PricedDictionarySources.toDictionarySources_exists_pricing {K : Type} [Field K]
+    (S : PricedDictionarySources K) (α η Cη : ℝ) (hα : 0 < α) (hη : 0 < η)
+    (hlt : α + η < S.certExponent) :
+    ∀ᶠ d : ℕ in atTop, ∀ a t D L : ℕ, Even d → 1 ≤ a → (t : ℝ) ≤ (d : ℝ) ^ α →
+      logb 2 D ≤ Cη * (d : ℝ) ^ η → ∀ (A : Fin D → Finset (Fin (d * a)))
+        (term : Fin L → Finset (Fin D)), IsVandermondeDictionary K t A term →
+        ∃ P : DictionaryPricing K d a D,
+          P.Certifies A term S.lamp S.radius (S.nearStar + log 2) S.sharing := by
+  filter_upwards [S.exists_pricing α η Cη hα hη hlt] with d hd
+  intro a t D L hde ha ht hD A term hdict
+  obtain ⟨X, _, P, u, o, pairing, supplierNorm, hu, habs, hcert, hrad, ⟨v₀, hv₀, h14⟩, hup⟩ :=
+    hd a t D L hde ha ht hD A term hdict
+  -- The weighted price of a Vandermonde minor table is above `⊥`.
+  have hbot (v : Fin (d * a) → K) (hv : Function.Injective v) :
+      P.weightedPrice (u ∘ siteOf)
+        (minorTensor (Matrix.rectVandermonde v 1 (d * a / 2)).transpose)
+        (binaryWeights (slotBias d a)) ≠ ⊥ := by
+    obtain ⟨x, hx⟩ := exists_minorTable_ne_zero v hv
+    exact P.weightedPrice_ne_bot _ _ _ (x := x) hx
+  -- The label of each column in each product.
+  have hcover (ℓ : Fin L) (k : Fin (d * a)) : ∃ f, f ∈ term ℓ ∧ k ∈ A f := by
+    have hk : k ∈ (term ℓ).biUnion A := by
+      rw [(hdict.2.1 ℓ).2]
+      exact Finset.mem_univ k
+    exact Finset.mem_biUnion.mp hk
+  choose g hg using hcover
+  refine ⟨{ price := fun C => (P.weightedPrice (u ∘ siteOf) (minorTensor C)
+              (binaryWeights (slotBias d a))).toReal
+            pairing := pairing
+            supplierNorm := supplierNorm
+            abs_pairing_le := habs }, hcert, hrad, ⟨v₀, hv₀, ?_⟩, ?_⟩
+  · -- The lower price: Theorem 14, then Lemma 15.
+    set W := P.weightedPrice (u ∘ siteOf)
+      (minorTensor (Matrix.rectVandermonde v₀ 1 (d * a / 2)).transpose)
+      (binaryWeights (slotBias d a))
+    -- The upper price at the displacement `0` makes the weighted price finite.
+    have htop : W ≠ ⊤ := by
+      have h := hup v₀ hv₀ 0 le_rfl (fun _ => by norm_num) g hg
+        (transportBudget (slotBias d a)) fun _ => by
+          simp [supplyDistance, Real.softplus_transportCost_one, transportBudget]
+      exact ne_top_of_le_ne_top (EReal.coe_ne_top _) h
+    have h15 := exteriorValue_le_weightedPrice_add P
+      (Matrix.rectVandermonde v₀ 1 (d * a / 2)).transpose u o hu (slotBias d a)
+    have h : ((transportBudget (slotBias d a) -
+        S.nearStar * ((1 + d / a) * log (d * a) ^ 2) : ℝ) : EReal) ≤
+        W + ((d * log 2 : ℝ) : EReal) := h14.trans h15
+    rw [← EReal.coe_toReal htop (hbot v₀ hv₀), ← EReal.coe_add, EReal.coe_le_coe_iff] at h
+    change _ ≤ W.toReal
+    have hY : 0 ≤ (1 + (d : ℝ) / a) * log (d * a) ^ 2 := by positivity
+    have hd0 : (0 : ℝ) ≤ d := Nat.cast_nonneg d
+    have := S.nearStar_nonneg
+    have := log_nonneg (one_le_two : (1 : ℝ) ≤ 2)
+    nlinarith
+  · -- The upper price.
+    intro v hv τ hτ hτn g' hg' B hB
+    exact (EReal.toReal_le_toReal (hup v hv τ hτ hτn g' hg' B hB) (hbot v hv)
+      (EReal.coe_ne_top _)).trans_eq (EReal.toReal_coe _)
+
 /-- **The abstract sources.** The weighted price of the minor tables in the priced space prices
 every dictionary: the exterior near-star estimate and the inequality of the parity correction
 (Lemma 15) in the priced space give the lower price with the deficit constant `nearStar + log 2`.
@@ -158,54 +216,7 @@ private noncomputable def PricedDictionarySources.toDictionarySources {K : Type}
   star_nonneg := add_nonneg S.nearStar_nonneg (log_nonneg one_le_two)
   sharing := S.sharing
   sharing_nonneg := S.sharing_nonneg
-  exists_pricing α η Cη hα hη hlt := by
-    filter_upwards [S.exists_pricing α η Cη hα hη hlt] with d hd
-    intro a t D L hde ha ht hD A term hdict
-    obtain ⟨X, _, P, u, o, pairing, supplierNorm, hu, habs, hcert, hrad, ⟨v₀, hv₀, h14⟩, hup⟩ :=
-      hd a t D L hde ha ht hD A term hdict
-    -- The weighted price of a Vandermonde minor table is above `⊥`.
-    have hbot (v : Fin (d * a) → K) (hv : Function.Injective v) :
-        P.weightedPrice (u ∘ siteOf)
-          (minorTensor (Matrix.rectVandermonde v 1 (d * a / 2)).transpose)
-          (binaryWeights (slotBias d a)) ≠ ⊥ := by
-      obtain ⟨x, hx⟩ := exists_minorTable_ne_zero v hv
-      exact P.weightedPrice_ne_bot _ _ _ (x := x) hx
-    -- The label of each column in each product.
-    have hcover (ℓ : Fin L) (k : Fin (d * a)) : ∃ f, f ∈ term ℓ ∧ k ∈ A f := by
-      have hk : k ∈ (term ℓ).biUnion A := by rw [(hdict.2.1 ℓ).2]; exact Finset.mem_univ k
-      exact Finset.mem_biUnion.mp hk
-    choose g hg using hcover
-    refine ⟨{ price := fun C => (P.weightedPrice (u ∘ siteOf) (minorTensor C)
-                (binaryWeights (slotBias d a))).toReal
-              pairing := pairing
-              supplierNorm := supplierNorm
-              abs_pairing_le := habs }, hcert, hrad, ⟨v₀, hv₀, ?_⟩, ?_⟩
-    · -- The lower price: Theorem 14, then Lemma 15.
-      set W := P.weightedPrice (u ∘ siteOf)
-        (minorTensor (Matrix.rectVandermonde v₀ 1 (d * a / 2)).transpose)
-        (binaryWeights (slotBias d a))
-      -- The upper price at the displacement `0` makes the weighted price finite.
-      have htop : W ≠ ⊤ := by
-        have h := hup v₀ hv₀ 0 le_rfl (fun _ => by norm_num) g hg
-          (transportBudget (slotBias d a)) fun _ => by
-            simp [supplyDistance, Real.softplus_transportCost_one, transportBudget]
-        exact ne_top_of_le_ne_top (EReal.coe_ne_top _) h
-      have h15 := exteriorValue_le_weightedPrice_add P
-        (Matrix.rectVandermonde v₀ 1 (d * a / 2)).transpose u o hu (slotBias d a)
-      have h : ((transportBudget (slotBias d a) -
-          S.nearStar * ((1 + d / a) * log (d * a) ^ 2) : ℝ) : EReal) ≤
-          W + ((d * log 2 : ℝ) : EReal) := h14.trans h15
-      rw [← EReal.coe_toReal htop (hbot v₀ hv₀), ← EReal.coe_add, EReal.coe_le_coe_iff] at h
-      change _ ≤ W.toReal
-      have hY : 0 ≤ (1 + (d : ℝ) / a) * log (d * a) ^ 2 := by positivity
-      have hd0 : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-      have := S.nearStar_nonneg
-      have := log_nonneg (one_le_two : (1 : ℝ) ≤ 2)
-      nlinarith
-    · -- The upper price.
-      intro v hv τ hτ hτn g' hg' B hB
-      exact (EReal.toReal_le_toReal (hup v hv τ hτ hτn g' hg' B hB) (hbot v hv)
-        (EReal.coe_ne_top _)).trans_eq (EReal.toReal_coe _)
+  exists_pricing := S.toDictionarySources_exists_pricing
 
 /-- A conditional step of [Anonymous, Section 9][Anonymous2026MonotoneCNF]. The pointwise
 certificate, exterior near-star estimate and upper price in a priced space are open hypotheses

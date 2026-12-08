@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -96,14 +97,12 @@ theorem maskedSample_mass_ge {α β : Type} (source : ProbComp α)
   obtain ⟨value, hvalue, bit, hbit, rfl⟩ := hpair
   refine (mul_le_mul (hsource value hvalue)
     ((maskBit_mass_ge _ _ _ hmaskMass.2 (hmask value hvalue) hbit).trans
-      (ENNReal.toReal_mono (PMF.apply_ne_top _ _)
-        (le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit)))
+      (by ennreal_to_real using
+        le_map_apply (ProbComp.eval (maskBit (mask value) (truth value))) (observe value, ·) bit))
     (div_nonneg hmaskMass.1 (by norm_num)) ENNReal.toReal_nonneg).trans ?_
-  rw [← ENNReal.toReal_mul]
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-  rw [PMF.bind_apply]
-  exact le_tsum (f := fun x => ProbComp.eval source x *
-    ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit)) value
+  ennreal_to_real using (PMF.bind_apply _ _ _).symm ▸
+    le_tsum (f := fun x => ProbComp.eval source x *
+      ((ProbComp.eval (maskBit (mask x) (truth x))).map (observe x, ·)) (observe value, bit)) value
 
 /-- A dyadic lower bound on positive mask probabilities bounds the extra information carried
 by a masked label, independently of how the mask was obtained. -/

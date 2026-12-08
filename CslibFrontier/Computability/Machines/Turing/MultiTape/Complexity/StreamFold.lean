@@ -10,6 +10,7 @@ module
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.StreamFold
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Streaming fold combinator for paired framed lists
@@ -59,22 +60,19 @@ theorem ComputableInTimeAndSpace.streamFold_pair_list {α σ β γ : Type}
   obtain ⟨cf, hf⟩ := computableInTimeAndSpace_of_const (encIn := encS) (encOut := encUnit) ()
   let d := max dn de + 1
   let K := 3 ^ d * (cn + ce + 1) + 4
-  have hstep_pow : ∀ x j (hj : j < (elems x).length),
+  have hstep_pow (x : γ) (j : ℕ) (hj : j < (elems x).length) :
       cn * ((encProd encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
           1) ^ dn ≤ cn * (3 ^ d * (lMax x + 1) ^ d) ∧
         ce * ((encProd encS encA (streamState (init x) next (elems x) j, (elems x)[j])).length +
             1) ^ de ≤ ce * (3 ^ d * (lMax x + 1) ^ d) := by
-    intro x j hj
     have hs0 := hS x j hj.le
     have ha := hA x j hj
     have hlen_p : (encProd encS encA (streamState (init x) next (elems x) j,
-        (elems x)[j])).length + 1 ≤ 3 * (lMax x + 1) := by
-      simp only [length_encProd]; omega
-    have hpow_le : ∀ {e : ℕ}, e ≤ d →
+        (elems x)[j])).length + 1 ≤ 3 * (lMax x + 1) := by enc_len
+    have hpow_le {e : ℕ} (he : e ≤ d) :
         ((encProd encS encA (streamState (init x) next (elems x) j,
-          (elems x)[j])).length + 1) ^ e ≤ 3 ^ d * (lMax x + 1) ^ d := by
-      intro e he
-      exact (Nat.pow_le_pow_left hlen_p e).trans
+          (elems x)[j])).length + 1) ^ e ≤ 3 ^ d * (lMax x + 1) ^ d :=
+      (Nat.pow_le_pow_left hlen_p e).trans
         ((Nat.pow_le_pow_right (by omega) he).trans_eq (Nat.mul_pow _ _ _))
     exact ⟨Nat.mul_le_mul_left _ (hpow_le (by omega)),
       Nat.mul_le_mul_left _ (hpow_le (by omega))⟩

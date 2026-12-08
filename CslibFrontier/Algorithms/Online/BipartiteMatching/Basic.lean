@@ -13,6 +13,7 @@ public import Cslib.Probability.PMF
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -704,11 +705,8 @@ noncomputable def expectedMatchingSize (μ : RandAlg L) (arrivals : List (Finset
 private theorem expectedMatchingSize_eq_toReal_tsum (μ : RandAlg L) (arrivals : List (Finset L)) :
     expectedMatchingSize μ arrivals =
       (∑' A, μ A * ((A.runMatching arrivals).card : ℝ≥0∞)).toReal := by
-  have hfin : ∀ A, μ A * ((A.runMatching arrivals).card : ℝ≥0∞) ≠ ∞ := fun A =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top μ A) (ENNReal.natCast_ne_top _)
-  rw [ENNReal.tsum_toReal_eq hfin]
-  refine tsum_congr fun A => ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast]
+  rw [expectedMatchingSize]
+  ennreal_to_real
 
 theorem expectedMatchingSize_nonneg (μ : RandAlg L) (arrivals : List (Finset L)) :
     0 ≤ expectedMatchingSize μ arrivals :=
@@ -746,19 +744,12 @@ theorem exists_expectedMatchingSize_le {ι : Type*} [Fintype ι] (ν : PMF ι)
     ∃ i ∈ ν.support, expectedMatchingSize μ (arrivals i) ≤ B := by
   obtain ⟨i, hi, hle⟩ := Cslib.Probability.PMF.exists_mem_support_tsum_mul_le ν μ
     (fun i A => ((A.runMatching (arrivals i)).card : ℝ≥0∞)) (ε := ENNReal.ofReal B) fun A _ => by
-      have hA := h A
       rw [tsum_fintype]
-      have hsum_ne_top :
-          (∑ i : ι, ν i * ((A.runMatching (arrivals i)).card : ℝ≥0∞)) ≠ ∞ :=
-        ENNReal.sum_ne_top.mpr fun i _ =>
-          ENNReal.mul_ne_top (PMF.apply_ne_top ν i) (ENNReal.natCast_ne_top _)
-      rw [← ENNReal.ofReal_toReal hsum_ne_top, ENNReal.ofReal_le_ofReal_iff hB,
-        ENNReal.toReal_sum fun i _ =>
-          ENNReal.mul_ne_top (PMF.apply_ne_top ν i) (ENNReal.natCast_ne_top _)]
-      simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using hA
+      ennreal_to_real
+      exact h A
   refine ⟨i, hi, ?_⟩
   rw [expectedMatchingSize_eq_toReal_tsum]
-  exact ENNReal.toReal_le_of_le_ofReal hB hle
+  ennreal_to_real using hle
 
 end RandAlg
 

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level random-oracle DH-KEM and certified Gap-CDH reduction
@@ -341,11 +342,8 @@ theorem run_dhKEMDecapsWordOracle_of_mem_support (keyLen : ℕ → ℕ) (n : ℕ
     (F.dhKEMDecapsWordOracle keyLen n d keys.secretKey out.ciphertext).run
         (fun req => pure (F.dhKEMROAnswer d H req.2)) =
       pure (some out.key) := by
-  simp only [dhKEMKeyGenWordProb, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, F.smul_encode] at hkeys
-  obtain ⟨x, -, rfl⟩ := hkeys
-  rw [F.run_dhKEMEncapsWordProb, ProbComp.eval_map, PMF.mem_support_map_iff] at hout
-  obtain ⟨y, -, rfl⟩ := hout
+  supp_cases hkeys [dhKEMKeyGenWordProb, F.smul_encode] with ⟨x, -, rfl⟩
+  supp_cases hout [F.run_dhKEMEncapsWordProb] with ⟨y, -, rfl⟩
   simp
 
 /-- Word-level ROM IND-CCA oracle answer for Construction 12.19: `.hash w` replies via
@@ -512,14 +510,10 @@ private theorem isOraclePPTOn_findSomeM? {α : Type} {input : α ↪ List Bool}
     refine IsOraclePPTOn.iterateWith_of_bounded_growth
       (hcount := by realize_ppt) (hinitial := by realize_ppt) hstep (PolyBounded.const 0) ?_
     intro a s next hnext
-    simp only [searchStep, OracleComp.support] at hnext
     by_cases hc : (s.found.isSome || s.remaining.isEmpty) = true
-    · simp only [hc, ↓reduceIte, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hnext
-      subst hnext
+    · supp_cases hnext [searchStep, hc]
       enc_len [encSearchState_apply]
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, OracleComp.mem_supportWith_map_iff] at hnext
-      obtain ⟨r, hr, hnext⟩ := hnext
-      subst hnext
+    · supp_cases hnext [searchStep, hc, Bool.false_eq_true] with ⟨r, hr, rfl⟩
       obtain ⟨hf, hne⟩ : s.found = none ∧ s.remaining ≠ [] := by
         cases h1 : s.found <;> cases h2 : s.remaining <;> simp_all
       cases hrem : s.remaining with
@@ -545,12 +539,11 @@ theorem mem_support_findSomeM?
   induction table with
   | nil => simp [List.findSomeM?_nil, OracleComp.support] at h
   | cons e rest ih =>
-    simp only [List.findSomeM?_cons, OracleComp.support, OracleComp.mem_supportWith_bind_iff] at h
-    obtain ⟨r, hr, h'⟩ := h
+    supp_cases h [List.findSomeM?_cons] with ⟨r, hr, h'⟩
     cases r with
     | some w =>
-      simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff, Option.some.injEq] at h'
-      exact ⟨e, List.mem_cons_self, h' ▸ hr⟩
+      supp_cases h' [Option.some.injEq]
+      exact ⟨e, List.mem_cons_self, hr⟩
     | none =>
       obtain ⟨e', he', hse'⟩ := ih h'
       exact ⟨e', List.mem_cons_of_mem e he', hse'⟩
@@ -582,14 +575,13 @@ private theorem dhkem_eq_key_of_mem_support_select {w : List Bool} {e : DHKEMSim
   have hpure {b : Bool} (hv : some v ∈ OracleComp.support
       (pure (if b then some e.key else none) : WordOracleComp Unit (Option (List Bool)))) :
       v = e.key := by
-    simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hv
+    supp_cases hv with hv
     split_ifs at hv
     exact Option.some.inj hv
   have hmap {q : WordOracleComp Unit Bool}
       (hv : some v ∈ OracleComp.support ((fun b => if b then some e.key else none) <$> q)) :
       v = e.key := by
-    simp only [OracleComp.support, OracleComp.mem_supportWith_map_iff] at hv
-    obtain ⟨(_ | _), _, hb⟩ := hv
+    supp_cases hv with ⟨(_ | _), _, hb⟩
     · simp at hb
     · exact Option.some.inj hb.symm
   rcases h with h | h <;> by_cases hd : e.isDecaps <;>
@@ -651,21 +643,14 @@ private theorem simWordHandler_preserve (keyLen : ℕ → ℕ)
         (encList encDHKEMSimEntry t').length ≤
           (encList encDHKEMSimEntry table).length +
             (4 * w.length + 2 * keyLen n + 16) := by
-    simp only [simLookupWord, OracleComp.support, OracleComp.mem_supportWith_bind_iff] at hm
-    obtain ⟨found, hfound, hm⟩ := hm
+    supp_cases hm [simLookupWord] with ⟨found, hfound, hm⟩
     cases found with
     | some k =>
-      simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hm
-      obtain ⟨rfl, rfl⟩ := hm
+      supp_cases hm
       obtain ⟨e, he, hse⟩ := mem_support_findSomeM? hfound
       exact ⟨hinv, hsel e _ hse ▸ hinv e he, by omega⟩
     | none =>
-      have hm' : (key, t') ∈ OracleComp.support (do
-          let k ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-          pure (k, DHKEMSimEntry.mk isDec w k :: table)) := hm
-      simp only [OracleComp.support, OracleComp.mem_supportWith_bind_iff,
-        OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hm'
-      obtain ⟨_, hk, rfl, rfl⟩ := hm'
+      supp_cases hm with ⟨_, hk, rfl, rfl⟩
       have hks : key ∈ OracleComp.support
           (ProbOracleComp.sample (BitString.sampleList (keyLen n))) := hk
       have hlen : key.length = keyLen n := by
@@ -680,21 +665,15 @@ private theorem simWordHandler_preserve (keyLen : ℕ → ℕ)
       obtain ⟨h1, h2, h3⟩ := hlookup false (hashSelectWord w)
         (fun _ _ hv => dhkem_eq_key_of_mem_support_select (.inl hv)) hmem
       exact ⟨h1, by omega, h3⟩
-    · simp only [simWordHandler, helem, Bool.false_eq_true, ↓reduceIte, OracleComp.support,
-        OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
-      obtain ⟨rfl, rfl⟩ := hmem
+    · supp_cases hmem [simWordHandler, helem, Bool.false_eq_true]
       exact ⟨hinv, by simp,
         by omega⟩
   | decaps =>
     by_cases hbad : (!F.isElem (d, w) || w == cStar) = true
-    · simp only [simWordHandler, hbad, ↓reduceIte, OracleComp.support,
-        OracleComp.supportWith_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
-      obtain ⟨rfl, rfl⟩ := hmem
+    · supp_cases hmem [simWordHandler, hbad]
       exact ⟨hinv, by simp,
         by omega⟩
-    · simp only [simWordHandler, hbad, Bool.false_eq_true, ↓reduceIte, OracleComp.support,
-        OracleComp.mem_supportWith_map_iff, Prod.mk.injEq] at hmem
-      obtain ⟨⟨key, t'⟩, hlk, rfl, rfl⟩ := hmem
+    · supp_cases hmem [simWordHandler, hbad, Bool.false_eq_true] with ⟨⟨key, t'⟩, hlk, rfl, rfl⟩
       obtain ⟨h1, h2, h3⟩ := hlookup true (decapsSelectWord w)
         (fun _ _ hv => dhkem_eq_key_of_mem_support_select (.inr hv)) hlk
       exact ⟨h1, by simp [encSilentOption]; omega, h3⟩
@@ -712,9 +691,7 @@ private theorem isOraclePPTOn_extractDHWord {α : Type} {input : α ↪ List Boo
     htable hextSel fun _ e v hv => by
     by_cases hd : e.isDecaps
     · simp [extractSelectWord, hd, OracleComp.support] at hv
-    · simp only [extractSelectWord, hd, Bool.false_eq_true, ↓reduceIte, OracleComp.support,
-        OracleComp.mem_supportWith_map_iff] at hv
-      obtain ⟨b, _, hb⟩ := hv
+    · supp_cases hv [extractSelectWord, hd, Bool.false_eq_true] with ⟨b, _, hb⟩
       cases b <;> simp only [↓reduceIte, reduceCtorEq, Option.some.injEq] at hb
       exact hb ▸ Nat.le_add_right _ _
   realize_ppt [extractDHWord]

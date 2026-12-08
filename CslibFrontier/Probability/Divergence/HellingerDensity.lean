@@ -20,29 +20,34 @@ For two probability densities `f` and `g` with respect to a measure `ρ`, the *H
 of [Tsybakov2009] (Definition 2.3, Eq. (2.12), p. 83) is `H² = ∫ (√f - √g)² dρ = 2 (1 - B)`
 (property (iii), p. 83).
 
-This file states what the trace bounds of `Probability/DitherMixture` need, for measures given by
-explicit real densities, without a general theory of Hellinger distance for measures:
+This file proves the steps that the trace bounds of `Probability/DitherMixture` need, for measures
+given by explicit real densities. It is not a general theory of Hellinger distance for measures,
+and it does not state the cited results in full:
 
-* **Le Cam's inequality** (`Cslib.Probability.abs_measureReal_withDensity_sub_le`): every
-  measurable set `A` has `|P A - Q A| ≤ √(1 - B²)`. This is the upper bound of
-  [Tsybakov2009], Lemma 2.3, Eq. (2.17), p. 86, `V ≤ H √(1 - H² / 4)`, rewritten with
-  `H² = 2 (1 - B)`. The proof writes `P A - Q A = ∫ (1_A - 1/2) (f - g)` and applies the
-  Cauchy–Schwarz inequality to `((1_A - 1/2) (√f - √g)) · (√f + √g)`.
+* **An advantage bound from the affinity**
+  (`Cslib.Probability.abs_measureReal_withDensity_sub_le`): every measurable set `A` has
+  `|P A - Q A| ≤ √(1 - B²)`. This is a step after [Tsybakov2009], Lemma 2.3, Eq. (2.17), p. 86,
+  for explicit densities: only the upper bound `V ≤ H √(1 - H² / 4)`, rewritten with
+  `H² = 2 (1 - B)`; the lower bound of that lemma is not proved. The proof writes
+  `P A - Q A = ∫ (1_A - 1/2) (f - g)` and applies the Cauchy–Schwarz inequality to
+  `((1_A - 1/2) (√f - √g)) · (√f + √g)`.
 * **The Gaussian affinity** (`Cslib.Probability.integral_sqrt_gaussianPDFReal_mul_sqrt`): for two
   Gaussian densities of equal variance `v`, `B = exp (-(m₀ - m₁)² / (8 v))`, by completing the
   square pointwise; and its product form over independent coordinates
   (`Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`). These are proved here, not
   taken from a source.
-* **Tensorization** (`Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`): the affinity of
-  product densities is the product of the affinities ([Tsybakov2009], property (iv), p. 83).
+* **Affinities of product densities** (`Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`): the
+  affinity of product densities is the product of the affinities, a step after [Tsybakov2009],
+  property (iv), p. 83, for densities with respect to a product measure.
 
 ## Main results
 
 * `Cslib.Probability.integrable_sqrt_mul_sqrt`: `√f √g` is integrable.
-* `Cslib.Probability.abs_measureReal_withDensity_sub_le`: Le Cam's inequality.
+* `Cslib.Probability.abs_measureReal_withDensity_sub_le`: the advantage bound (upper bound of
+  Le Cam's inequality, explicit densities).
 * `Cslib.Probability.integral_sqrt_gaussianPDFReal_mul_sqrt`,
   `Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`: Gaussian affinities.
-* `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`: tensorization.
+* `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`: affinities of product densities.
 
 ## References
 
@@ -59,11 +64,6 @@ open scoped ENNReal NNReal
 
 variable {X : Type*} [MeasurableSpace X] {ρ : Measure X} {f g : X → ℝ}
 
-/-- `2 √a √b ≤ a + b` for `a, b ≥ 0`. -/
-private theorem two_mul_sqrt_mul_sqrt_le {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    2 * (√a * √b) ≤ a + b := by
-  nlinarith [sq_nonneg (√a - √b), Real.sq_sqrt ha, Real.sq_sqrt hb]
-
 /-- The product `√f √g` of the square roots of two nonnegative integrable functions is
 integrable, being at most `(f + g) / 2`. -/
 theorem integrable_sqrt_mul_sqrt (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrable f ρ)
@@ -72,22 +72,16 @@ theorem integrable_sqrt_mul_sqrt (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrabl
     ((Real.continuous_sqrt.comp_aestronglyMeasurable hf.1).mul
       (Real.continuous_sqrt.comp_aestronglyMeasurable hg.1)) (ae_of_all _ fun x => ?_)
   rw [Real.norm_of_nonneg (by positivity)]
-  have := two_mul_sqrt_mul_sqrt_le (hf0 x) (hg0 x)
+  have := two_mul_le_add_sq √(f x) √(g x)
+  rw [Real.sq_sqrt (hf0 x), Real.sq_sqrt (hg0 x)] at this
   simp only [Pi.add_apply]
   linarith
 
-/-- The measure with density `f ≥ 0` gives `A` the mass `∫ x in A, f x ∂ρ`. -/
-private theorem measureReal_withDensity_ofReal (hf0 : 0 ≤ f) (hf : Integrable f ρ) {A : Set X}
-    (hA : MeasurableSet A) :
-    (ρ.withDensity fun x => ENNReal.ofReal (f x)).real A = ∫ x in A, f x ∂ρ := by
-  rw [measureReal_def, withDensity_apply _ hA,
-    ← ofReal_integral_eq_lintegral_ofReal hf.integrableOn (ae_of_all _ fun x => hf0 x),
-    ENNReal.toReal_ofReal (setIntegral_nonneg hA fun x _ => hf0 x)]
-
-/-- **Le Cam's inequality** for probability densities. If `f, g ≥ 0` are integrable with
-`∫ f = ∫ g = 1`, every measurable set `A` has `|P A - Q A| ≤ √(1 - B²)` for the laws `P`, `Q`
-with densities `f`, `g` and the affinity `B = ∫ √f √g` ([Tsybakov2009], Lemma 2.3, Eq. (2.17),
-p. 86, with `H² = 2 (1 - B)`). -/
+/-- **An advantage bound from the Hellinger affinity**, for explicit probability densities. If
+`f, g ≥ 0` are integrable with `∫ f = ∫ g = 1`, every measurable set `A` has
+`|P A - Q A| ≤ √(1 - B²)` for the laws `P`, `Q` with densities `f`, `g` and the affinity
+`B = ∫ √f √g`. A step after [Tsybakov2009], Lemma 2.3, Eq. (2.17), p. 86: only its upper bound,
+rewritten with `H² = 2 (1 - B)`, and only for measures with explicit densities. -/
 theorem abs_measureReal_withDensity_sub_le (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrable f ρ)
     (hg : Integrable g ρ) (hf1 : ∫ x, f x ∂ρ = 1) (hg1 : ∫ x, g x ∂ρ = 1) {A : Set X}
     (hA : MeasurableSet A) :
@@ -138,7 +132,12 @@ theorem abs_measureReal_withDensity_sub_le (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf :
       hg1]
     ring
   rw [e1, e2, e3] at hcs
-  rw [measureReal_withDensity_ofReal hf0 hf hA, measureReal_withDensity_ofReal hg0 hg hA]
+  have hm (u : X → ℝ) (hu0 : 0 ≤ u) (hu : Integrable u ρ) :
+      (ρ.withDensity fun x => ENNReal.ofReal (u x)).real A = ∫ x in A, u x ∂ρ := by
+    rw [withDensity_real_apply_eq_integral (hu.aemeasurable.ennreal_ofReal.restrict)
+      (ae_of_all _ fun _ _ => ENNReal.ofReal_lt_top) hA.nullMeasurableSet]
+    exact setIntegral_congr_fun hA fun x _ => ENNReal.toReal_ofReal (hu0 x)
+  rw [hm f hf0 hf, hm g hg0 hg]
   refine Real.abs_le_sqrt ?_
   nlinarith [hcs]
 
@@ -168,8 +167,9 @@ theorem integral_sqrt_gaussianPDFReal_mul_sqrt (m₀ m₁ : ℝ) {v : ℝ≥0} (
   simp only [sqrt_gaussianPDFReal_mul_sqrt m₀ m₁ hv, integral_const_mul,
     integral_gaussianPDFReal_eq_one _ hv, mul_one]
 
-/-- **Tensorization of the affinity.** For product densities on a finite product, the affinity is
-the product of the affinities of the factors ([Tsybakov2009], property (iv), p. 83). -/
+/-- **The affinity of product densities.** For product densities on a finite product, the
+affinity is the product of the affinities of the factors. A step after [Tsybakov2009],
+property (iv), p. 83, for explicit densities with respect to a product measure. -/
 theorem integral_sqrt_prod_mul_sqrt_prod {ι : Type*} [Fintype ι] {E : ι → Type*}
     [∀ i, MeasurableSpace (E i)] {μ : (i : ι) → Measure (E i)} [∀ i, SigmaFinite (μ i)]
     {f g : (i : ι) → E i → ℝ} (hf0 : ∀ i x, 0 ≤ f i x) (hg0 : ∀ i x, 0 ≤ g i x) :

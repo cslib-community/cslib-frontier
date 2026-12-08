@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Native
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds for Arithmetic-Circuit VOLE-ZK and Native Simulation
@@ -105,17 +106,15 @@ theorem succProbability_voleCircuitCheckGame_le_mixture {F : Type} [Field F] [Fi
     Game.succProbability (voleCircuitCheckGame C adv) ≤
       (Fintype.card F : ℝ≥0)⁻¹ +
         (1 - (Fintype.card F : ℝ≥0)⁻¹) * (2 / (Fintype.card F : ℝ≥0)) := by
-  have hsound := circuitCheck_sound C adv.statement hfalse α adv.prover
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    ← PMF.toOuterMeasure_apply_singleton, voleCircuitCheckGame, PMF.toOuterMeasure_map_apply,
-    ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_sub, ENNReal.coe_one,
-    ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
-    ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_ofNat,
-    ENNReal.coe_natCast]
-  refine le_trans (MeasureTheory.measure_mono ?_) hsound
-  rintro ⟨_, verOut, _⟩ hr
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hr
-  simpa using (⟨(), hr⟩ : ∃ x' : Unit, verOut = some x')
+  have hle : (voleCircuitCheckGame C adv) true ≤
+      (Fintype.card F : ℝ≥0∞)⁻¹ + (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / Fintype.card F) := by
+    rw [← PMF.toOuterMeasure_apply_singleton, voleCircuitCheckGame, PMF.toOuterMeasure_map_apply]
+    refine le_trans (MeasureTheory.measure_mono ?_)
+      (circuitCheck_sound C adv.statement hfalse α adv.prover)
+    rintro ⟨_, verOut, _⟩ hr
+    simp only [Set.mem_preimage, Set.mem_singleton_iff, decide_eq_true_eq] at hr
+    simpa using (⟨(), hr⟩ : ∃ x' : Unit, verOut = some x')
+  ennreal_to_nnreal [Game.succProbability, ENNReal.toNNReal_sub] using hle
 
 /-- Simpler `3 / |F|` circuit soundness bound independent of `C.size`. -/
 theorem succProbability_voleCircuitCheckGame_le {F : Type} [Field F] [Fintype F]

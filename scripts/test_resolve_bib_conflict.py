@@ -159,28 +159,96 @@ class MergeBibTests(unittest.TestCase):
         text = (rbc.ROOT / "references.bib").read_text(encoding="utf-8")
         self.assertEqual(rbc.merge_bib(text, text, text), text)
 
+    def test_leading_percent_comments_attach_to_following_entry(self) -> None:
+        base = bib(
+            entry("Alpha2000"),
+            "% Note about Zeta2000\n% Second line\n" + entry("Zeta2000"),
+        )
+        ours = bib(
+            entry("Alpha2000"),
+            "% Note about Kappa2001\n" + entry("Kappa2001"),
+            "% Note about Zeta2000\n% Second line\n" + entry("Zeta2000"),
+        )
+        theirs = bib(
+            entry("Alpha2000"),
+            entry("Beta2001"),
+            "% Note about Zeta2000\n% Second line\n" + entry("Zeta2000"),
+        )
+        pre, blocks = rbc.split_entries(base, "base")
+        self.assertEqual(pre, "")
+        self.assertEqual(blocks["alpha2000"], entry("Alpha2000"))
+        self.assertEqual(
+            blocks["zeta2000"],
+            "% Note about Zeta2000\n% Second line\n" + entry("Zeta2000"),
+        )
+        self.assertEqual(
+            rbc.merge_bib(base, ours, theirs),
+            bib(
+                entry("Alpha2000"),
+                entry("Beta2001"),
+                "% Note about Kappa2001\n" + entry("Kappa2001"),
+                "% Note about Zeta2000\n% Second line\n" + entry("Zeta2000"),
+            ),
+        )
+
+    def test_deleting_commented_entry_drops_its_comment(self) -> None:
+        base = bib(entry("Alpha2000"), "% Zeta note\n" + entry("Zeta2000"))
+        ours = bib(entry("Alpha2000"))
+        theirs = bib(entry("Alpha2000"), entry("Beta2001"), "% Zeta note\n" + entry("Zeta2000"))
+        self.assertEqual(
+            rbc.merge_bib(base, ours, theirs),
+            bib(entry("Alpha2000"), entry("Beta2001")),
+        )
+
+    def test_file_header_comment_separated_by_blank_line_stays_in_preamble(self) -> None:
+        header = "% File header\n% Keep sorted.\n\n"
+        base = header + bib(entry("Beta2000"))
+        ours = header + bib(entry("Alpha1999"), entry("Beta2000"))
+        theirs = header + bib(entry("Beta2000"), entry("Gamma2001"))
+        pre, blocks = rbc.split_entries(base, "base")
+        self.assertEqual(pre, header)
+        self.assertEqual(blocks["beta2000"], entry("Beta2000"))
+        self.assertEqual(
+            rbc.merge_bib(base, ours, theirs),
+            header + bib(entry("Alpha1999"), entry("Beta2000"), entry("Gamma2001")),
+        )
+
+    def test_inline_comment_on_previous_entry_header_stays_with_previous_entry(self) -> None:
+        text = "@article{Alpha2000, % inline\n@article{Beta2000,\n  title = {B}\n}\n"
+        pre, blocks = rbc.split_entries(text, "base")
+        self.assertEqual(pre, "")
+        self.assertEqual(blocks["alpha2000"], "@article{Alpha2000, % inline")
+        self.assertEqual(blocks["beta2000"], "@article{Beta2000,\n  title = {B}\n}")
+
 
 class MergeReportTests(unittest.TestCase):
+    TREE = b"a" * 40
     STAGES = b"".join(b"100644 %s %d\treferences.bib\0" % (b"0" * 40, s) for s in (1, 2, 3))
     MESSAGES = (b"1\0references.bib\0Auto-merging\0Auto-merging references.bib\n\0"
                 b"1\0references.bib\0CONFLICT (contents)\0CONFLICT (content): Merge conflict in "
                 b"references.bib\n\0")
 
     def test_parses_stages_and_messages(self) -> None:
-        tree, stages, messages = rbc.merge_report(b"t" * 40 + b"\0" + self.STAGES + b"\0"
+        tree, stages, messages = rbc.merge_report(self.TREE + b"\0" + self.STAGES + b"\0"
                                                   + self.MESSAGES)
-        self.assertEqual(tree, "t" * 40)
+        self.assertEqual(tree, "a" * 40)
         self.assertEqual([stage for _, _, stage, _ in stages], ["1", "2", "3"])
         self.assertEqual(messages, [([b"references.bib"], "Auto-merging"),
                                     ([b"references.bib"], "CONFLICT (contents)")])
 
     def test_malformed_output_is_refused(self) -> None:
-        good = b"t" * 40 + b"\0" + self.STAGES + b"\0" + self.MESSAGES
+        good = self.TREE + b"\0" + self.STAGES + b"\0" + self.MESSAGES
         for bad in (good[:-1], good + b"x\0", good.replace(b"\t", b" ", 1),
                     good.replace(b"\x001\0references.bib", b"\0x\0references.bib", 1),
                     good.replace(b"\x001\0references.bib", b"\x000\0references.bib", 1),
-                    b"t" * 40 + b"\0" + self.STAGES):
-            with self.subTest(bad=bad[-40:]):
+                    self.TREE + b"\0" + self.STAGES,
+                    b"t" * 40 + b"\0" + self.STAGES + b"\0" + self.MESSAGES,
+                    b"--help" + b"\0" + self.STAGES + b"\0" + self.MESSAGES,
+                    b"a" * 39 + b"\0" + self.STAGES + b"\0" + self.MESSAGES,
+                    b"A" * 40 + b"\0" + self.STAGES + b"\0" + self.MESSAGES,
+                    good.replace(b"0" * 40, b"--batch", 1),
+                    good.replace(b"0" * 40, b"z" * 40, 1)):
+            with self.subTest(bad=bad[:60]):
                 with self.assertRaisesRegex(rbc.Refusal, "unexpected `git merge-tree` output"):
                     rbc.merge_report(bad)
 
@@ -345,6 +413,24 @@ class GitTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("unexpected; falling back to a text merge", stderr.getvalue())
         self.assertIn("<<<<<<< ours", paths[1].read_text(encoding="utf-8"))
+
+    def test_driver_handles_dash_prefixed_paths_on_fallback(self) -> None:
+        old_cwd = pathlib.Path.cwd()
+        try:
+            os.chdir(self.root)
+            names = ("-base", "-ours", "-theirs")
+            texts = (bib(entry("Alpha2000", "Base")),
+                     bib(entry("Alpha2000", "Ours")),
+                     bib(entry("Alpha2000", "Theirs")))
+            for name, text in zip(names, texts):
+                (self.root / name).write_text(text, encoding="utf-8")
+            with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                status = rbc.driver(*names)
+            self.assertEqual(status, 1)
+            self.assertIn("falling back to a text merge", stderr.getvalue())
+            self.assertIn("<<<<<<< ours", (self.root / "-ours").read_text(encoding="utf-8"))
+        finally:
+            os.chdir(old_cwd)
 
     def test_driver_resolves_git_merge_and_falls_back_to_markers(self) -> None:
         self.git("config", "merge.bibkeys.driver",

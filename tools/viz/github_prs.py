@@ -59,6 +59,13 @@ def retry(request):
     for attempt in range(6):
         try:
             return request()
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 404):
+                raise
+            if attempt == 5:
+                raise
+            print(f"github: retrying after {e}", file=sys.stderr, flush=True)
+            time.sleep(5 * (attempt + 1))
         except (urllib.error.URLError, http.client.HTTPException, OSError,
                 ValueError, RuntimeError, TimeoutError) as e:
             if attempt == 5:
@@ -82,13 +89,22 @@ def graphql(query: str, variables: dict, tok: str) -> dict:
 def _pages(query: str, repo: str, tok: str):
     owner, name = repo.split("/")
     after = None
+    seen_cursors: set[str] = set()
     while True:
         variables = {"owner": owner, "name": name, "after": after}
         prs = graphql(query, variables, tok)["repository"]["pullRequests"]
-        yield prs["nodes"]
-        if not prs["pageInfo"]["hasNextPage"]:
+        nodes = [node for node in (prs.get("nodes") or []) if node is not None]
+        yield nodes
+        info = prs.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
             return
-        after = prs["pageInfo"]["endCursor"]
+        cursor = info.get("endCursor")
+        if not isinstance(cursor, str) or not cursor or cursor in seen_cursors:
+            raise RuntimeError(
+                "GitHub pullRequests pagination returned a missing or repeated endCursor"
+            )
+        seen_cursors.add(cursor)
+        after = cursor
 
 
 def fetch(repo: str = DEFAULT_REPO, tok: str | None = None) -> list[dict]:
@@ -96,7 +112,7 @@ def fetch(repo: str = DEFAULT_REPO, tok: str | None = None) -> list[dict]:
     tok = tok or token()
     if not tok:
         raise RuntimeError("no GITHUB_TOKEN or GH_TOKEN")
-    return [pr for nodes in _pages(QUERY, repo, tok) for pr in nodes]
+    return [pr for nodes in _pages(QUERY, repo, tok) for pr in nodes if pr is not None]
 
 
 def update(previous: list[dict], repo: str = DEFAULT_REPO,
@@ -108,16 +124,17 @@ def update(previous: list[dict], repo: str = DEFAULT_REPO,
     tok = tok or token()
     if not tok:
         raise RuntimeError("no GITHUB_TOKEN or GH_TOKEN")
-    stamps = [p.get("updatedAt") for p in previous]
-    if not previous or not all(stamps):
+    stamps = [p.get("updatedAt") for p in previous if p is not None]
+    if not previous or len(stamps) != len(previous) or not all(stamps):
         return fetch(repo, tok)
     since = max(parse_iso(s) for s in stamps) - dt.timedelta(minutes=OVERLAP_MINUTES)
     by_number = {p["number"]: p for p in previous}
     for nodes in _pages(RECENT, repo, tok):
-        fresh = [p for p in nodes if parse_iso(p["updatedAt"]) >= since]
+        valid = [p for p in nodes if p is not None]
+        fresh = [p for p in valid if parse_iso(p["updatedAt"]) >= since]
         for p in fresh:
             by_number[p["number"]] = p
-        if len(fresh) < len(nodes):
+        if len(fresh) < len(valid):
             break
     return sorted(by_number.values(), key=lambda p: (p["createdAt"], p["number"]))
 
@@ -126,14 +143,17 @@ def load_previous(source: str) -> list[dict]:
     """The previously published list, or `[]` when there is none yet (HTTP 404 or no file).
     Any other failure raises rather than silently refetching everything."""
     if source.startswith(("http://", "https://")):
-        try:
+        def request():
             req = urllib.request.Request(source, headers={"User-Agent": "cslib-frontier-viz"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                return json.load(r)
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return []
-            raise
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return json.load(r)
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    return []
+                raise
+
+        return retry(request)
     from pathlib import Path
     p = Path(source)
     return json.loads(p.read_text()) if p.exists() else []

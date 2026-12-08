@@ -16,9 +16,11 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Chosen-ciphertext security and plaintext integrity imply authenticated encryption
@@ -182,15 +184,13 @@ theorem isOraclePPT_ciToCCAAdversary {ctBound Q : ℕ → ℕ}
     intro caller request state _ result hresult
     unfold ciToCCAHandler at hresult
     split_ifs at hresult with hlenEq
-    · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
+    · supp_cases hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
       have hcl : (BitString.listRow caller.1.1 state.1 caller.2).length = request.2.length :=
         (BitString.length_listRow _ _ _).trans (beq_iff_eq.mp hlenEq).symm
       dsimp only [EState]
       enc_len
-    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
+    · supp_cases hresult
       exact ⟨trivial, by simp, by simp⟩
   ppt [ciToCCAAdversary]
 
@@ -232,11 +232,9 @@ theorem isOraclePPT_ciToRandEncForgeAdversary {ctBound Q : ℕ → ℕ}
     intro caller request state _ result hresult
     unfold ciToRandEncForgeHandler at hresult
     split_ifs at hresult
-    · obtain ⟨ct, hct, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hct
-      rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
+    · supp_cases hresult
       exact ⟨trivial, (List.length_take_le _ _).trans (by lia), by enc_len⟩
-    · rcases OracleComp.eq_of_mem_supportWith_pure hresult with rfl
+    · supp_cases hresult
       exact ⟨trivial, by simp, by simp⟩
   ppt [ciToRandEncForgeAdversary]
 
@@ -303,12 +301,9 @@ private theorem length_le_of_mem_support_runWith_ciPairOracle (E : SymmetricCiph
   · intro rem ⟨⟨⟩, msg⟩ s hs a s' hstep
     unfold SymmetricCipher.ciPairOracle at hstep
     split_ifs at hstep
-    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      rcases hstep with ⟨_, _, rfl, rfl⟩
+    · supp_cases hstep
       simp only [List.length_cons]; omega
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-      rcases hstep with ⟨rfl, rfl⟩
+    · supp_cases hstep
       omega
 
 /-- The first `k` random chunks of `rawBits`, most recent first. -/
@@ -437,8 +432,6 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
       (Game.succProbability (ProbComp.eval
         (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) : ℝ) +
       (Q n : ℝ) / (2 : ℝ) ^ n := by
-  have hfin : (Q n : ENNReal) / (2 : ENNReal) ^ n ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (by simp)
   have hleENN :
       (ProbComp.eval (E.ciGame adversary n)) true ≤
         (ProbComp.eval (E.ccaGame (ciToCCAAdversary ctBound Q adversary) false n)) true +
@@ -477,12 +470,8 @@ private theorem succProbability_ciGame_le_ccaFalse (E : SymmetricCipher)
         fun ⟨_, pairs⟩ hmem => uniformList_chunksBelow_contains_le (Q n) n pairs.length
           (length_le_of_mem_support_runWith_ciPairOracle E n (Q n) k hq hmem) _
     · simp [not_not.mp ((PMF.mem_support_iff _ _).not.mp hk)]
-  have hleNN := (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ true, hfin⟩) hleENN).trans
-    (ENNReal.toNNReal_add (PMF.apply_ne_top _ true) hfin).le
-  rw [ENNReal.toNNReal_div, ENNReal.toNNReal_natCast, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat] at hleNN
-  exact_mod_cast hleNN
+  ennreal_to_nnreal at hleENN
+  exact_mod_cast hleENN
 
 private noncomputable def ccaTruePairOracle (E : SymmetricCipher) (n ctBound : ℕ) (k : List Bool)
     (rawBits : List Bool) (request : Unit × List Bool) :
@@ -508,16 +497,12 @@ private theorem length_of_mem_support_ccaTruePairOracle (E : SymmetricCipher) (n
   intro ⟨⟨⟩, msg⟩ ⟨idx0, rUsed0, cts0⟩ hr0 a st' hstep
   unfold ccaTruePairOracle at hstep
   split_ifs at hstep
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hstep
-    obtain ⟨_, _, hstepEq⟩ := hstep
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstepEq
+  · supp_cases hstep
     intro r hr
     rcases List.mem_cons.mp hr with rfl | hr'
     · exact BitString.length_listRow _ _ _
     · exact hr0 r hr'
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hstep
+  · supp_cases hstep
     exact hr0
 
 private theorem eval_run_ccaTruePairOracle_proj_cca (E : SymmetricCipher) (n ctBound : ℕ)

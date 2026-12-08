@@ -43,6 +43,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -200,8 +201,7 @@ theorem PPWithOracle_subset_PPolyOn_of_PP_subset_PPolyOn {A : Set (List Bool)}
   change x ∈ L ↔ encAdvIn (shortMembers S (Q.eval x.length), x) ∈ encAdvIn '' M_pair
   rw [encAdvIn.injective.mem_set_image]
   have hle_len : x.length ≤ (encAdvIn (shortMembers S (Q.eval x.length), x)).length := by
-    simp only [encAdvIn, length_encProd, encBits_apply]
-    omega
+    enc_len [encAdvIn]
   have hp_le : p.eval x.length ≤ p.eval (encAdvIn (shortMembers S (Q.eval x.length), x)).length :=
     Polynomial.eval_mono p hle_len
   rw [hL x]
@@ -465,8 +465,7 @@ theorem MAEXP_subset_PEXP : MAEXP encBits ⊆ PEXP encBits := by
       PPTIME encBits fun n =>
         C * 2 ^ (D * n ^ k) * (n + 1) ^ D + (2 * n + 1 + 2 ^ n ^ k) ^ d := by
     refine preimage_mem_PPTIME (C := 1) hpad_PPTIME hpad_inO fun x => ?_
-    simp only [encBits_apply, ArthurMerlin.length_expPadWord]
-    omega
+    enc_len [ArthurMerlin.length_expPadWord]
   have hA_eq : A = ArthurMerlin.expPadWord k ⁻¹' (ArthurMerlin.expPadWord k '' A) :=
     Set.ext fun _ => (ArthurMerlin.expPadWord_injective k).mem_set_image.symm
   rw [hA_eq]
@@ -1793,9 +1792,7 @@ private theorem wireBits_succ_mem_CountingLevel
         fun ⟨x, u⟩ => ?_⟩⟩
   set r := env.W.eval x.length
   have hxle : x.length ≤ (encWireQuery ⟨x, u⟩).length := by
-    rw [encWireQuery_apply, encWireQueryFields, length_encProd]
-    simp only [encBits_apply]
-    omega
+    enc_len [encWireQuery_apply, encWireQueryFields]
   have hrle : r + 2 ≤ (env.W + 2).eval (encWireQuery ⟨x, u⟩).length := by
     simp only [Polynomial.eval_add, Polynomial.eval_ofNat, r]
     exact Nat.add_le_add_right (Polynomial.eval_mono env.W hxle) 2

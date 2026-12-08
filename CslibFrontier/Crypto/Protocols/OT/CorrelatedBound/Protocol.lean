@@ -15,6 +15,8 @@ import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -209,8 +211,7 @@ private theorem stepsTranscriptOfView_eq_transcriptPure_of_mem_support
     {recv : (i : Fin 2) → sc.Received i}
     (h : recv ∈ (steps.evalWith noOracleWorld st).support) (i : Fin 2) :
     stepsTranscriptOfView steps i (st i) (recv i) = stepsTranscriptPure steps st := by
-  rw [stepsEvalWith_eq_pure, PMF.mem_support_pure_iff] at h
-  subst h
+  supp_cases h [stepsEvalWith_eq_pure]
   exact stepsTranscriptOfView_execPure steps st i
 
 /-- In every supported execution of a two-party plain-channel protocol, Alice (`0`) and Bob (`1`)
@@ -220,8 +221,7 @@ theorem transcriptOfView_zero_eq_one {sc : Schedule 2 noOracleSpec} {In Coins Ou
     {res : ((i : Fin 2) → PartyView In Coins sc i) × ((i : Fin 2) → Out i)}
     (h : res ∈ (proto.evalWith noOracleWorld x).support) :
     transcriptOfView proto 0 (res.1 0) = transcriptOfView proto 1 (res.1 1) := by
-  simp only [Protocol.evalWith_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
-  rcases h with ⟨_, _, recv, hrecv_supp, rfl⟩
+  supp_cases h [Protocol.evalWith_eq] with ⟨_, _, recv, hrecv_supp, rfl⟩
   exact (stepsTranscriptOfView_eq_transcriptPure_of_mem_support proto.steps hrecv_supp 0).trans
     (stepsTranscriptOfView_eq_transcriptPure_of_mem_support proto.steps hrecv_supp 1).symm
 
@@ -279,11 +279,8 @@ private theorem partyView_eq_of_mem_support_evalWith
       out i = proto.outputOfView i (views i) := by
   have h01 := transcriptOfView_zero_eq_one proto hev
   have hout := Protocol.snd_eq_outputOfView_of_mem_support_evalWith hev
-  simp only [Protocol.evalWith_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
-    stepsEvalWith_eq_pure, PMF.mem_support_pure_iff] at hev
-  rcases hev with ⟨r, _, _, rfl, hres⟩
-  have hv := congrFun (congrArg Prod.fst hres.symm) i
-  dsimp only at hv
+  supp_cases hev [Protocol.evalWith_eq, stepsEvalWith_eq_pure] with ⟨r, _, hviews, _⟩
+  have hv := congrFun hviews.symm i
   refine ⟨?_, congrFun hout i⟩
   have htr : transcriptOfView proto 0 (views 0) = transcriptOfView proto i (views i) := by
     fin_cases i
@@ -592,9 +589,8 @@ private theorem partyView_input_eq_of_mem_support_evalWith
     {out : (i : Fin 2) → Out i}
     (h : (views, out) ∈ (proto.evalWith noOracleWorld x).support) (i : Fin 2) :
     (views i).input = x i := by
-  simp only [Protocol.evalWith_eq, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at h
-  rcases h with ⟨_, _, _, _, hres⟩
-  exact congrArg (fun p => (p.1 i).input) hres.symm
+  supp_cases h [Protocol.evalWith_eq] with ⟨_, _, _, _, hviews, _⟩
+  exact congrArg (fun v => (v i).input) hviews.symm
 
 private theorem transcriptOfView_zero_eq_one_of_mem_support_bind {Ω : Type*}
     {In Coins Out : Fin 2 → Type} (proto : Protocol 2 noOracleSpec sc In Coins Out)
@@ -602,7 +598,7 @@ private theorem transcriptOfView_zero_eq_one_of_mem_support_bind {Ω : Type*}
     {views : (i : Fin 2) → PartyView In Coins sc i} {out : (i : Fin 2) → Out i}
     (h : (views, out) ∈ (μ.bind fun a => proto.evalWith noOracleWorld (f a)).support) :
     transcriptOfView proto 0 (views 0) = transcriptOfView proto 1 (views 1) := by
-  obtain ⟨_, _, hev⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
+  supp_cases h with ⟨_, _, hev⟩
   exact transcriptOfView_zero_eq_one proto hev
 
 private theorem output_eq_of_mem_support_bind {Ω : Type*}
@@ -614,7 +610,7 @@ private theorem output_eq_of_mem_support_bind {Ω : Type*}
     out i = proto.outputOfView i ⟨(views i).input, (views i).coins,
       stepsReceivedOfTranscript proto.steps i ((views i).input, (views i).coins)
         (transcriptOfView proto 0 (views 0))⟩ := by
-  obtain ⟨_, _, hev⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
+  supp_cases h with ⟨_, _, hev⟩
   obtain ⟨hvw, hout⟩ := partyView_eq_of_mem_support_evalWith proto hev i
   exact hout.trans (congrArg (proto.outputOfView i) hvw)
 
@@ -637,11 +633,8 @@ private theorem indepUniform_of_map_eq_bind_bind_uniform {Ω α β γ δ : Type*
         (sim a).map fun v => (f a v, b)) :
     IndepUniform ν X Y := by
   refine indepUniform_of_map_eq_bind_uniform (μ.bind fun a => (sim a).map (f a)) ?_
-  rw [h, PMF.bind_bind]
-  congr 1 with a : 1
-  rw [PMF.bind_map]
-  simp only [← PMF.bind_pure_comp, Function.comp_def]
-  exact PMF.bind_comm _ _ _
+  rw [h]
+  pmf_swap
 
 private theorem map_eq_map_eval_idealJoint {δ : Type*} {X In Coins Out : Fin 2 → Type}
     {I : Finset (Fin 2)} {f : Functionality 2 X Out}
@@ -760,10 +753,8 @@ theorem rot_le_mutualInfo
     have hmem : (({0} : Finset (Fin 2)).restrict views, out) ∈
         (ProbComp.eval (idealJoint (rotFunctionality k) {0} (S {0}) fun _ => ())).support := by
       rw [hPriv0]; exact (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hω, rfl⟩
-    simp only [eval_idealJoint_rotFunctionality, idealROT_eq_map, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨_, ⟨⟨sb, ch⟩, _, rfl⟩, _, _, hy_eq⟩
-    rw [← congrArg Prod.snd hy_eq]
+    supp_cases hmem [eval_idealJoint_rotFunctionality, idealROT_eq_map] with
+      ⟨_, ⟨⟨sb, ch⟩, rfl⟩, _, _, _, rfl⟩
     rfl
   have hAlicePriv :
       IndepUniform real (fun ω => (ω.2 0, transcriptOfView proto 0 (ω.1 0)))
@@ -902,7 +893,7 @@ private theorem chosenOT_inOfSupport {k : ℕ}
     {out : (i : Fin 2) → (batchOTSpec k Bool).Answer () i}
     (hmem : (views, out) ∈ (realCorrelatedWithInput proto source (pairVec x0 x1)).support) :
     (views 0).input.1 = x0 ∧ (views 1).input.1 = x1 := by
-  obtain ⟨_, _, hev⟩ := (PMF.mem_support_bind_iff _ _ _).mp hmem
+  supp_cases hmem [realCorrelatedWithInput] with ⟨_, _, hev⟩
   exact ⟨congrArg Prod.fst (partyView_input_eq_of_mem_support_evalWith proto hev 0),
     congrArg Prod.fst (partyView_input_eq_of_mem_support_evalWith proto hev 1)⟩
 
@@ -982,9 +973,8 @@ private theorem chosenOT_bobPriv {k : ℕ}
         (PMF.uniformOfFintype (Fin k → Bool)).bind fun u =>
           realCorrelatedWithInput proto source
             (pairVec (eQ0 (otPairEquiv xy.1 (xy.2, u))) (eQ1 xy.1)) := by
-    rw [hRealUnif, PMF.bind_comm, ← uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map]
-    congr 1 with x1 : 1
+    rw [hRealUnif, ← uniformOfFintype_prod]
+    pmf_swap with x1
     relabel_uniform (otPairEquiv x1)
   rw [hRealRe, PMF.map_bind]; congr 1 with ⟨x1, y1⟩ : 1
   rw [PMF.map_bind]; congr 1 with u : 1
@@ -1040,11 +1030,7 @@ theorem chosenOT_le_mutualInfo
       (PMF.uniformOfFintype (Fin k → Bool)).bind fun x1 =>
         realCorrelatedWithInput proto source (pairVec (eQ0 x0) (eQ1 x1)) := by
     dsimp only [real, realWithInputDist, inputDist]
-    simp only [PMF.bind_bind]
-    rw [PMF.bind_comm]; congr 1 with x0 : 1
-    simp only [PMF.bind_map]
-    rw [PMF.bind_comm]
-    congr 1 with x1 : 1
+    pmf_swap with x0 x1
     exact congrArg source.bind (funext fun _ => congrArg (proto.evalWith noOracleWorld)
       (funext fun i => by fin_cases i <;> rfl))
   have hPriv0 : ∀ x, ProbComp.eval (idealJoint (batchOTFunctionality k Bool) {0} (S {0}) x) =
@@ -1056,18 +1042,14 @@ theorem chosenOT_le_mutualInfo
   have hCorrect : ∀ ω ∈ real.support, ∀ j : Fin k,
       ω.2 1 j = otSelect ((ω.1 0).input.1 j false, (ω.1 0).input.1 j true) ((ω.1 1).input.1 j) := by
     rintro ⟨views, out⟩ hω j
-    rw [hRealUnif, PMF.mem_support_bind_iff] at hω
-    rcases hω with ⟨x0, _, hω⟩
-    rw [PMF.mem_support_bind_iff] at hω
-    rcases hω with ⟨x1, _, hω⟩
+    supp_cases hω [hRealUnif] with ⟨x0, x1, hω⟩
     obtain ⟨hin0, hin1⟩ := chosenOT_inOfSupport proto source (eQ0 x0) (eQ1 x1) hω
     have hmem : (({0} : Finset (Fin 2)).restrict views, out) ∈
         (ProbComp.eval (idealJoint (batchOTFunctionality k Bool) {0} (S {0})
           (pairVec (eQ0 x0) (eQ1 x1)))).support := by
       rw [hPriv0]; exact (PMF.mem_support_map_iff _ _ _).mpr ⟨_, hω, rfl⟩
-    rw [eval_idealJoint_batchOT, PMF.mem_support_map_iff] at hmem
-    rcases hmem with ⟨_, _, hy_eq⟩
-    rw [hin0, hin1, ← congrFun (congrArg (fun p => p.2 1) hy_eq) j]
+    supp_cases hmem [eval_idealJoint_batchOT] with ⟨_, _, _, rfl⟩
+    rw [hin0, hin1]
     change x0 j (x1 j) = otSelect (x0 j false, x0 j true) (x1 j)
     cases x1 j <;> rfl
   have hInputEq : real.map (fun ω => ((ω.1 0).input, (ω.1 1).input)) = inputDist :=
@@ -1136,9 +1118,7 @@ theorem commProtocol_rot_le_mutualInfo [Finite X] [Finite Y] {k : ℕ}
   have hCorr' : ∀ ω ∈ ν.support, ∀ j : Fin k,
       (outB (ω.2.1, ω.2.2) j).2 = otSelect (outA (ω.1, ω.2.2) j) (outB (ω.2.1, ω.2.2) j).1 := by
     rintro ⟨x, y, t⟩ hω j
-    rw [hTrLaw, PMF.mem_support_map_iff] at hω
-    obtain ⟨⟨x', y'⟩, hxy, heq⟩ := hω
-    obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj heq
+    supp_cases hω [hTrLaw] with ⟨⟨x', y'⟩, hxy, rfl, rfl, rfl⟩
     exact hCorrect _ _ j hxy
   have hMu : ν.map (fun q => (q.1, q.2.1)) = μ := by
     rw [hTrLaw, PMF.map_comp]; exact PMF.map_id μ

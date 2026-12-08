@@ -16,6 +16,8 @@ import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Primrec
 import CslibFrontier.Probability.BitString.CoinFlips
 import CslibFrontier.Probability.BitString.Rademacher
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Computability.Primrec.List
 
 /-!
@@ -195,8 +197,7 @@ union `⋃ w ∈ L, prefixCylinderList w`. -/
 theorem toReal_coinFlips_biUnion_list (L : List (List Bool)) :
     (Cslib.BitString.coinFlips (⋃ w ∈ L, prefixCylinderList w)).toReal =
       (finitePrefixMass L : ℝ) := by
-  rw [coinFlips_biUnion_list, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_pow]
-  simp [finitePrefixMass]
+  simp [coinFlips_biUnion_list, finitePrefixMass, ENNReal.toReal_mul]
 
 /-- Every finite cylinder union mass `finitePrefixMass L` is nonnegative. -/
 theorem finitePrefixMass_nonneg (L : List (List Bool)) : 0 ≤ finitePrefixMass L := by
@@ -205,10 +206,9 @@ theorem finitePrefixMass_nonneg (L : List (List Bool)) : 0 ≤ finitePrefixMass 
 
 /-- Every finite cylinder union mass `finitePrefixMass L` is at most `1`. -/
 theorem finitePrefixMass_le_one (L : List (List Bool)) : finitePrefixMass L ≤ 1 := by
-  have hm := ENNReal.toReal_mono (measure_ne_top Cslib.BitString.coinFlips _)
-    (measure_mono (Set.subset_univ (⋃ w ∈ L, prefixCylinderList w)))
-  rw [toReal_coinFlips_biUnion_list, measure_univ, ENNReal.toReal_one] at hm
-  exact_mod_cast hm
+  rw [← Rat.cast_le (K := ℝ), Rat.cast_one, ← toReal_coinFlips_biUnion_list]
+  have h : Cslib.BitString.coinFlips (⋃ w ∈ L, prefixCylinderList w) ≤ 1 := prob_le_one
+  ennreal_to_real using h
 
 private def reCand (e : Code) (j : ℕ) : Option (List Bool) :=
   (decode (α := List Bool × ℕ) j).bind fun wf =>
@@ -274,10 +274,9 @@ private theorem monotone_biUnion_reWords (e : Code) :
     ⟨w, (Nat.distinctValues_prefix (reCand e) hmn).subset hw, Set.Subset.rfl⟩
 
 theorem monotone_reCoverMass (e : Code) : Monotone (reCoverMass e) := fun _ _ hmn => by
-  have hm := ENNReal.toReal_mono (measure_ne_top Cslib.BitString.coinFlips _)
-    (measure_mono (monotone_biUnion_reWords e hmn))
-  rw [toReal_coinFlips_biUnion_list, toReal_coinFlips_biUnion_list] at hm
-  exact_mod_cast hm
+  have hm := measure_mono (μ := Cslib.BitString.coinFlips) (monotone_biUnion_reWords e hmn)
+  ennreal_to_real at hm
+  exact_mod_cast (toReal_coinFlips_biUnion_list _ ▸ toReal_coinFlips_biUnion_list _ ▸ hm)
 
 theorem reCoverMass_le_one (e : Code) (t : ℕ) : reCoverMass e t ≤ 1 :=
   finitePrefixMass_le_one (reWords e t)
@@ -1595,11 +1594,8 @@ private theorem card_filter_trueCount_le (n : ℕ) {δ : ℝ} (hδ : 0 ≤ δ) :
         ring
       rw [hS_eq, abs_mul, show |(-2 : ℝ)| = 2 by norm_num]
     exact le_abs.mp (by linarith)
-  have hcard_union : ((Finset.univ.filter fun y : Fin n → Bool =>
-      δ * n ≤ |(trueCount y : ℝ) - (n : ℝ) / 2|).card : ℝ) ≤ (A.card : ℝ) + (B.card : ℝ) := by
-    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le A B)
-  rw [hB_eq] at hcard_union
-  linarith [card_filter_sum_signVal_ge n hδ]
+  cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le A B),
+    card_filter_sum_signVal_ge n hδ]
 
 private def devCount (w : List Bool) : ℕ :=
   w.foldr (fun b c => bif b then c + 1 else c) 0
@@ -1655,10 +1651,7 @@ private theorem real_sub_mul_lt_of_nat {n k a b : ℕ} (hn : 0 < n) (hk : 0 < k)
   by_cases hba : b ≤ a
   · have h1 : (k : ℝ) * ((a - b : ℕ) : ℝ) < n := by exact_mod_cast h
     rw [Nat.cast_sub hba] at h1; linarith
-  · have : (a : ℝ) < b := by exact_mod_cast Nat.lt_of_not_ge hba
-    have : (0 : ℝ) < k := by exact_mod_cast hk
-    have : (0 : ℝ) < n := by exact_mod_cast hn
-    nlinarith
+  · cast_nlinarith [Nat.lt_of_not_ge hba]
 
 private theorem mem_deviation_filter {k n : ℕ} (hk : 0 < k) {w : List Bool}
     (hw : w.length = n) (hmem : devTestMem k w) :

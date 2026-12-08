@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
@@ -18,8 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -27,6 +26,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Randomized prefix-free precomposition for word PRFs
@@ -36,8 +36,8 @@ program's query budget. An independent encoding key therefore makes a pair of ca
 prefix-compatible with probability at most `choose(Q, 2) * ε`. This is the ideal-game
 bound toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 238, equation (6.26).
 The asymptotic word-model composition theorem applies this bound and two certified prefix-free
-reductions. The comparison with the textbook domains and the CMAC instance are tracked in
-#5801.
+reductions. `randomizedBlockPrecomposition_indistinguishable` specializes it to encodings into
+nonempty bounded lists of bit blocks, as used in the independent-key CMAC construction.
 
 ## Main definitions
 
@@ -108,20 +108,15 @@ private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : Lis
   split at hresult
   · rw [memoize] at hresult
     split at hresult
-    · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-      subst result
+    · supp_cases hresult [wordQueryRunDist_pure]
       simp
     · simp only [guardedOracleReply] at hresult
       split at hresult
-      · simp only [wordQueryRunDist_sample_bind, wordQueryRunDist_pure,
-          PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+      · supp_cases hresult [wordQueryRunDist_sample_bind, wordQueryRunDist_pure]
         exact ⟨List.subset_cons_self _ _, by simp⟩
       · rename_i hconflict
-        simp only [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
-          wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map,
-          PMF.mem_support_pure_iff] at hresult
-        subst result
+        supp_cases hresult [map_eq_bind_pure_comp, bind_assoc, Function.comp_def, pure_bind,
+          wordQueryRunDist_query_bind, wordQueryRunDist_pure, PMF.pure_map]
         refine ⟨List.subset_cons_self _ _, List.pairwise_singleton _ _, ?_⟩
         intro word hword
         rw [List.mem_singleton] at hword
@@ -130,8 +125,7 @@ private theorem guardedOracleStep_log (valid : List Bool → Bool) (encode : Lis
         intro entry hentry hprefix
         exact hconflict (List.any_eq_true.mpr ⟨entry, hentry, (prefixConflict_eq_true _ _).mpr
           ((prefixCompatible_comm _ _).mp hprefix)⟩)
-  · simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
+  · supp_cases hresult [wordQueryRunDist_pure]
     simp
 
 /-- Sequential execution appends the two chronological external query logs. -/
@@ -182,8 +176,7 @@ private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
   induction program generalizing cache result with
   | pure a =>
     change result ∈ (wordQueryRunDist oracle (pure (a, cache))).support at hresult
-    simp only [wordQueryRunDist_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
+    supp_cases hresult [wordQueryRunDist_pure]
     simp
   | liftBind op cont ih =>
     cases op with
@@ -191,17 +184,15 @@ private theorem guardedOracleRun_log {α : Type} (valid : List Bool → Bool)
       change result ∈ (wordQueryRunDist oracle (do
         let (coin, state) ← (StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run cache
         (guardedOracleRun valid encode outLen (cont coin)).run state)).support at hresult
-      simp only [StateT.run_lift, bind_assoc, pure_bind, wordQueryRunDist_sample_bind,
-        PMF.mem_support_bind_iff] at hresult
-      obtain ⟨coin, _, hrest⟩ := hresult
+      supp_cases hresult [StateT.run_lift, bind_assoc, pure_bind, wordQueryRunDist_sample_bind] with
+        ⟨coin, hrest⟩
       exact ih coin cache hrest
     | inr request =>
       change result ∈ (wordQueryRunDist oracle (do
         let (reply, state) ← guardedOracleStep valid encode outLen request.2 cache
         (guardedOracleRun valid encode outLen (cont reply)).run state)).support at hresult
-      simp only [wordQueryRunDist_bind, PMF.mem_support_bind_iff,
-        PMF.mem_support_map_iff] at hresult
-      obtain ⟨⟨⟨reply, middle⟩, earlier⟩, hfirst, ⟨later, hrest, rfl⟩⟩ := hresult
+      supp_cases hresult [wordQueryRunDist_bind] with
+        ⟨⟨⟨reply, middle⟩, earlier⟩, hfirst, ⟨later, hrest, rfl⟩⟩
       obtain ⟨hsub, hearlier, hentries⟩ :=
         guardedOracleStep_log valid encode outLen request.2 cache oracle hfirst
       obtain ⟨hlater, hnew⟩ := ih reply middle hrest
@@ -221,10 +212,8 @@ private theorem isPrefixFreeOn_guardedOracleRun {α β : Type} (valid targetVali
     IsPrefixFreeOn targetValid targetOutLen
       (finish <$> (guardedOracleRun valid encode outLen program).run []) := by
   intro oracle _ _ result hresult
-  simp only [map_eq_bind_pure_comp, wordQueryRunDist_bind, wordQueryRunDist_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_map_iff, PMF.mem_support_pure_iff,
-    Function.comp_def] at hresult
-  obtain ⟨first, hfirst, _, rfl, rfl⟩ := hresult
+  supp_cases hresult [map_eq_bind_pure_comp, wordQueryRunDist_bind, wordQueryRunDist_pure,
+    Function.comp_def] with ⟨first, hfirst, -, rfl⟩
   have hpair := (guardedOracleRun_log valid encode outLen oracle program [] hfirst).1
   let : Std.Symm (fun a b : List Bool => ¬ PrefixCompatible a b) :=
     ⟨fun a b h hprefix => h ((prefixCompatible_comm _ _).mp hprefix)⟩
@@ -273,7 +262,7 @@ private theorem guardedOracleStep_size_le {valid : List Bool → Bool}
       split at hvalue
       · rw [ProbOracleComp.support_sample, BitString.eval_sampleList] at hvalue
         exact (BitString.length_of_mem_support_uniformList hvalue).le
-      · obtain ⟨raw, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
+      · supp_cases hvalue with ⟨raw, -, rfl⟩
         exact List.length_take_le _ raw
     obtain ⟨hwidth, hentries, hgrowth⟩ := ProbOracleComp.memoize_call_size_le encBits encBits
       (guardedOracleReply encode outLen cache) query cache outLen
@@ -281,8 +270,7 @@ private theorem guardedOracleStep_size_le {valid : List Bool → Bool}
     exact ⟨by simpa only [encBits_apply] using hentries,
       by simpa only [encBits_apply] using hwidth,
       by simpa only [encBits_apply, Nat.add_assoc] using hgrowth⟩
-  · rw [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hresult
-    subst result
+  · supp_cases hresult
     exact ⟨hcache, Nat.zero_le _, Nat.le_add_right _ _⟩
 
 private noncomputable def guardedReductionWith (seed : ℕ → ProbComp (List Bool))
@@ -380,8 +368,7 @@ private theorem isPrefixFreeOraclePPT_guardedReductionWith {seed : ℕ → ProbC
       (guardedReductionWith seed valid encode outLen A finish) := by
   refine ⟨isOraclePPT_guardedReductionWith hseed hvalid hencode houtLen hfinish hA, ?_⟩
   intro n oracle hinvalid hwidth result hresult
-  rw [guardedReductionWith, wordQueryRunDist_sample_bind, PMF.mem_support_bind_iff] at hresult
-  obtain ⟨key, _, hrun⟩ := hresult
+  supp_cases hresult [guardedReductionWith, wordQueryRunDist_sample_bind] with ⟨key, -, hrun⟩
   exact isPrefixFreeOn_guardedOracleRun (valid n) (targetValid n) (encode n key)
     (outLen n) (targetOutLen n) (A n []) (finish n key) oracle hinvalid hwidth result hrun
 
@@ -556,8 +543,8 @@ private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool
     · rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hresult with hhit | hmiss
       · exact hhit.2 ▸ hbad
       · exact hmiss.2.2 ▸ hbad.mono (List.subset_cons_self _ _)
-    · rw [PMF.mem_support_pure_iff] at hresult
-      simpa only [hresult]
+    · supp_cases hresult
+      exact hbad
   · intro req cache _ _ reply next hnext
     by_cases hvalid : valid req.2 = true
     · cases hlookup : cache.lookup req.2 with
@@ -569,10 +556,8 @@ private theorem closeTo_guardedReal_unguardedReal {α : Type} (valid : List Bool
               (distribution.map (fun r => (r, (req.2, r) :: cache))) (reply, next) = 0 := by
             apply (PMF.apply_eq_zero_iff _ _).mpr
             intro hmem
-            rw [PMF.mem_support_map_iff] at hmem
-            obtain ⟨r, _, heq⟩ := hmem
-            have heq' : (req.2, r) :: cache = next := congrArg Prod.snd heq
-            exact hnext (heq' ▸ guardedBad_cons_of_conflict encode cache req.2 r hlookup hconflict)
+            supp_cases hmem with ⟨r, -, -, rfl⟩
+            exact hnext (guardedBad_cons_of_conflict encode cache req.2 r hlookup hconflict)
           simp only [guardedRealCall, unguardedRealCall, hvalid, ite_true, memoize, hlookup,
             hconflict, bind_pure_comp, PMF.monad_map_eq_map, hzero]
         · simp [guardedRealCall, unguardedRealCall, hvalid, memoize, hlookup, hconflict]
@@ -600,13 +585,11 @@ private theorem runWith_unguardedReal {α : Type} (valid : List Bool → Bool)
         · have heq : next = cache := hhit.2
           exact heq ▸ hc
         · obtain ⟨_, hvalue, hcache⟩ := hmiss
-          have heq : next = (req.2, value) :: cache := hcache
-          have hreply : value = reply req.2 := (PMF.mem_support_pure_iff _ _).mp hvalue
-          rw [heq, hreply]
+          supp_cases hvalue
+          rw [show next = (req.2, reply req.2) :: cache from hcache]
           exact fun _ he => (List.mem_cons.mp he).elim (· ▸ rfl) (hc _)
-      · simp only [unguardedRealCall, ite_eq_right hvalid, PMF.mem_support_pure_iff] at hnext
-        have heq : next = cache := congrArg Prod.snd hnext
-        exact heq ▸ hc)
+      · supp_cases hnext [unguardedRealCall, ite_eq_right hvalid]
+        exact hc)
     (by
       intro req cache hc
       by_cases hvalid : valid req.2 = true
@@ -741,8 +724,7 @@ private theorem guardedIdealCall_projection {valid targetValid : List Bool → B
         refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
           Function.comp_def, PMF.map], ?_⟩
         intro result hresult
-        rw [PMF.mem_support_map_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+        supp_cases hresult with ⟨reply, -, rfl⟩
         intro entry he
         obtain ⟨prior, hp, heq⟩ := hinv entry he
         exact ⟨prior, List.mem_cons_of_mem _ hp, heq⟩
@@ -770,8 +752,7 @@ private theorem guardedIdealCall_projection {valid targetValid : List Bool → B
         refine ⟨by simp [cachedDistOracle, hvalid, memoize, hlookup,
           Function.comp_def, PMF.map], ?_⟩
         intro result hresult
-        rw [PMF.mem_support_map_iff] at hresult
-        obtain ⟨reply, _, rfl⟩ := hresult
+        supp_cases hresult with ⟨reply, -, rfl⟩
         intro entry hentry
         rcases List.mem_cons.mp hentry with rfl | hentry
         · exact ⟨(q, reply), List.mem_cons_self, rfl⟩
@@ -857,8 +838,7 @@ theorem toOuterMeasure_prefixCompatible_cachedIdealQueries_le {K X : Type*} {α 
         PrefixCompatible (rpf outcome.2 a) (rpf outcome.2 b)} ≤ (Q.choose 2 : ℝ≥0∞) * ε := by
   apply h.prob_prefixCompatible_of_independent_messages_le
   intro s hs
-  rw [PMF.mem_support_map_iff] at hs
-  obtain ⟨result, hresult, rfl⟩ := hs
+  supp_cases hs with ⟨result, hresult, rfl⟩
   have hlen := length_le_of_mem_runState_cachedSamplerOracle hQ hresult
   have hvalid := valid_of_mem_runState_cachedSamplerOracle valid
     (BitString.sampleList outLen) program hresult
@@ -917,12 +897,11 @@ private theorem ideal_guardedConflictDistinguisher_le (seed : ℕ → ProbComp (
     exact ⟨a, ha, b, hb, fun h => hne (Subtype.ext (hea.symm.trans (h.trans heb))),
       by simpa only [hea, heb] using hprefix⟩
 
-/-- Concrete word-model step toward [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
-equation (6.22), with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
+/-- Concrete bound for equation (6.22) of [BonehShoup2023], v0.6, Theorem 6.9, printed p. 237,
+in the word model, with `Q.choose 2 * ε n` counting unordered pairs of queries. The guarded
 output and conflict distinguishers are strict oracle-PPT and prefix-free. The same programs
 work at every level and query cap, and each preserves the source's external query budget.
-The seed and the uniform PRF key are sampled independently. The bounded-block specialization,
-the CMAC instance, and independent source checking and registration are tracked in #5801. -/
+The seed and the uniform PRF key are sampled independently. -/
 theorem exists_prefixFreeReductions_randomizedPrecomposition
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -980,8 +959,9 @@ uniform `n`-bit PRF key and an independent efficiently samplable encoding key. V
 predicates describe the source and target word domains, with malformed queries getting empty
 replies. Valid encodings must lie in the target query domain, and randomized prefix-freeness
 is required only on the source domain. The two certified reductions give the concrete pair
-factor `Q.choose 2 * ε` in place of the coarser factor in (6.22). The textbook's bounded
-block-domain specialization and the CMAC instance are tracked in #5801. -/
+factor `Q.choose 2 * ε` in place of the coarser factor in (6.22).
+See `randomizedBlockPrecomposition_indistinguishable` for the bounded-block target
+specialization. -/
 theorem randomizedPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid targetValid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool → List Bool} {outLen : ℕ → ℕ}
@@ -1005,21 +985,16 @@ theorem randomizedPrecomposition_indistinguishable
     hseed hvalid heval houtLen hencode htarget hF.length_eq hA
   obtain ⟨c, d, hbudget⟩ := hA.query_bounds
   let Q (n : ℕ) := c * (n + 2) ^ d
-  have hQpoly : PolynomiallyBounded Q := by
-    unfold Q
-    fun_prop
-  have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
-    simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
-  refine negligible_of_le (((hF.secure B hB).add (hF.secure C hC)).add herror) fun n => ?_
-  exact (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+  have _ := hF.secure B hB
+  have _ := hF.secure C hC
+  negligible using fun n => (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
     using (hbudget n []).1)).2.2
 
-/-- Bounded-block composition in the strict oracle-PPT word model, a step toward
-[BonehShoup2023], v0.6, Theorem 6.9, pp. 237–238. The evaluator concatenates at most
+/-- Theorem 6.9 of [BonehShoup2023], v0.6, pp. 237–238, in the strict oracle-PPT
+bounded-block word model. The evaluator concatenates at most
 `maxBlocks n` bit blocks on valid source queries, and randomized prefix-freeness ensures
 the output is nonempty. The target PRF accepts nonempty aligned words within the cap.
-Width zero is allowed at levels where the source domain is empty. The independent source
-check and registration are tracked in #5801. -/
+Width zero is allowed at levels where the source domain is empty. -/
 theorem randomizedBlockPrecomposition_indistinguishable
     {seed : ℕ → ProbComp (List Bool)} {valid : ℕ → List Bool → Bool}
     {blockWidth maxBlocks outLen : ℕ → ℕ}
@@ -1038,8 +1013,8 @@ theorem randomizedBlockPrecomposition_indistinguishable
     (hencode : ∀ n key msg, encode n key msg.val =
       (rpf n key msg).val.flatMap List.ofFn)
     (hε : Negligible ε)
-    (hF : PrefixFreePseudorandomFunctionOn (fun n word =>
-      decide (0 < word.length) && boundedBlockWordValid blockWidth maxBlocks n word) outLen F) :
+    (hF : PrefixFreePseudorandomFunctionOn
+      (nonemptyBlockWordValid blockWidth maxBlocks) outLen F) :
     Game.Indistinguishable
       (fun A n => ProbComp.eval (randomizedPrecompositionRealGame seed valid encode F A n))
       (fun A n => ProbComp.eval (prfIdealGameOn valid outLen A n))
@@ -1054,10 +1029,13 @@ theorem randomizedBlockPrecomposition_indistinguishable
   refine randomizedPrecomposition_indistinguishable hseed hvalid heval houtLen hflat ?_ hε hF
   intro n key _ msg hmsg
   have hlen := List.length_pos_iff.mpr ((hflat n).ne_nil key ⟨msg, hmsg⟩)
-  rw [Bool.and_eq_true, decide_eq_true_eq]
-  refine ⟨hlen, ?_⟩
-  rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
-  simpa [boundedBlockWordValid, List.length_flatMap] using
-    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property
+  refine nonemptyBlockWordValid_spec.mpr ⟨hlen, ?_⟩
+  have hlength :
+      (encode n key msg).length = (rpf n key ⟨msg, hmsg⟩).val.length * blockWidth n := by
+    rw [show encode n key msg = _ from hencode n key ⟨msg, hmsg⟩]
+    simp [List.length_flatMap]
+  rw [hlength]
+  exact ⟨Nat.dvd_of_mod_eq_zero (Nat.mul_mod_left _ _),
+    Nat.mul_le_mul_right (blockWidth n) (rpf n key ⟨msg, hmsg⟩).property⟩
 
 end Cslib.Crypto.PRF

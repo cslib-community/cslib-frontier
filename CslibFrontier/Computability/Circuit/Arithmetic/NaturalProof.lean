@@ -441,9 +441,7 @@ theorem not_hasVPSuccinctHittingSets_of_finite {K : Type u} [Field K] [Finite K]
     simp only [D₀, AddMonoidAlgebra.coeff_sub_apply, hpow, MvPolynomial.coeff_monomial, ↓reduceIte,
       MvPolynomial.coeff_X, hne, sub_zero] at hcoeff
     exact one_ne_zero hcoeff
-  have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by
-    dsimp only [D₀]
-    total_degree
+  have hD₀_deg : D₀.totalDegree ≤ 2 * q + 5 := by total_degree
   have hD₀_cw : ComputedWithin D₀ (2 * q + 5) := by
     have hpow_cw : ∀ k : ℕ, ComputedWithin
         (MvPolynomial.X α₀ ^ k : MvPolynomial (MonomialIndex (v n) (d n)) K) (2 * k + 1) := by

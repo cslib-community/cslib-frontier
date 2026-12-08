@@ -14,13 +14,15 @@ public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Crypto.Computational.Signature
 public import CslibFrontier.Crypto.Computational.WordSignature
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The Hash-and-Sign Paradigm from Collision-Resistant Hashing
@@ -151,9 +153,7 @@ theorem mem_support_keyGen {n : ℕ} {keys : List Bool × List Bool}
     ∃ keys₀ ∈ (ProbComp.eval (S.keyGen n)).support,
       ∃ s : List Bool, s.length = n ∧
         keys = (encProd encBits encBits (keys₀.1, s), encProd encBits encBits (keys₀.2, s)) := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨keys₀, hkeys₀, s, hs, rfl⟩
+  supp_cases hkeys [keyGen, BitString.eval_sampleList] with ⟨keys₀, hkeys₀, s, hs, rfl⟩
   exact ⟨keys₀, hkeys₀, s, BitString.length_of_mem_support_uniformList hs, rfl⟩
 
 /-- Correctness of Construction 13.3: for any length-preserving hash family (`|H s msg| = |s|`),
@@ -322,10 +322,7 @@ theorem isOraclePPT_baseForger
     (fun _ _ => True) (fun _ => trivial) (by realize_ppt)
     (fun c request state _ result hresult => by
       cases state
-      dsimp only [hashSigningHandler] at hresult
-      rw [bind_pure_comp] at hresult
-      obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+      supp_cases hresult [hashSigningHandler] with ⟨_, ⟨raw, -, rfl⟩, rfl⟩
       exact ⟨trivial, List.length_take_le _ _, Nat.le_add_right _ _⟩)
   realize_ppt [baseForger]
 
@@ -506,10 +503,7 @@ theorem succProbability_eufCmaGame_le
         exact le_add_right le_rfl
       · rw [isCollision_collisionOf_of_isSome H hfresh hfind]
         exact le_add_left le_rfl
-  unfold Game.succProbability
-  refine (ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) key).trans_eq ?_
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
+  ennreal_to_nnreal [Game.succProbability] using key
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 
@@ -590,8 +584,7 @@ theorem SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign
     (isOraclePPT_baseForger H hH hboundPoly hadversary)
   have hcol := hcr.negligible (collisionFinder S H hH hlen adversary)
     (isPPT_collisionFinder S H hH hlen hadversary)
-  exact negligible_of_le (hbase.add hcol)
-    (succProbability_eufCmaGame_le S H hH hlen hbound_le adversary)
+  negligible using succProbability_eufCmaGame_le S H hH hlen hbound_le adversary
 
 /-- **Theorem 13.4** specialized to a bundled `HashFamily` ([KatzLindell2020], Section 13.3,
 p. 468). -/

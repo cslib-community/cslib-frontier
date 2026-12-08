@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Communication.Randomized
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.ENat.IInf
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Unbounded-error communication
@@ -133,14 +134,10 @@ theorem SolvesUnbounded.exists_solves (h : P.SolvesUnbounded R A B) :
   have hN : (0 : ℝ) < 2 ^ a * 2 ^ b := by positivity
   rw [div_lt_iff₀ hN] at hlt
   -- `k < 2 ^ a * 2 ^ b / 2` forces `2 k + 1 ≤ 2 ^ a * 2 ^ b`.
-  have hk : 2 * k + 1 ≤ 2 ^ a * 2 ^ b := by
-    have : (2 * k : ℝ) < 2 ^ a * 2 ^ b := by linarith
-    have : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast this
-    omega
-  have hk' : (2 * k + 1 : ℝ) ≤ 2 ^ a * 2 ^ b := by exact_mod_cast hk
+  have hk : 2 * k < 2 ^ a * 2 ^ b := by exact_mod_cast (by linarith : (2 * k : ℝ) < 2 ^ a * 2 ^ b)
   rw [div_le_iff₀ hN]
   field_simp
-  linarith
+  cast_linarith
 
 theorem uppComplexity_le_depth (h : P.SolvesUnbounded R A B) : uppComplexity R A B ≤ P.depth :=
   ENat.iInf₂_subtype_natCast_le h

@@ -167,7 +167,7 @@ for `PartialMCSP.BinaryGate`. For `n ≥ 2`, a read-once program deciding `S` on
 size, deciding Bipartite Permutation Independent Set with parameter `n`. -/
 theorem exists_isReadOnce_independentSet_of_forall_accepts_iff (hn : 2 ≤ n)
     {S : Set PartialMCSP.Instance}
-    (hS : ∀ G : BipartitePermutationGraph, 2 ≤ G.1 →
+    (hS : ∀ G : BipartitePermutationGraph, 2 ≤ G.n →
       (G ∈ BipartitePermutationIndependentSet ↔ PartialMCSP.ilangoInstance G ∈ S))
     {P : NBP (Fin (2 ^ (6 * n))) (Option Bool) k} (hP : P.IsReadOnce)
     (h : ∀ t, P.Accepts t ↔ (⟨6 * n, t, 6 * n - 1⟩ : PartialMCSP.Instance) ∈ S) :
@@ -181,7 +181,7 @@ theorem exists_isReadOnce_independentSet_of_forall_accepts_iff (hn : 2 ≤ n)
 
 private theorem factorial_le_two_mul_size_of_forall_accepts_iff_set (hn : 2 ≤ n)
     {S : Set PartialMCSP.Instance}
-    (hS : ∀ G : BipartitePermutationGraph, 2 ≤ G.1 →
+    (hS : ∀ G : BipartitePermutationGraph, 2 ≤ G.n →
       (G ∈ BipartitePermutationIndependentSet ↔ PartialMCSP.ilangoInstance G ∈ S))
     {P : NBP (Fin (2 ^ (6 * n))) (Option Bool) k} (hP : P.IsReadOnce)
     (h : ∀ t, P.Accepts t ↔ (⟨6 * n, t, 6 * n - 1⟩ : PartialMCSP.Instance) ∈ S) :

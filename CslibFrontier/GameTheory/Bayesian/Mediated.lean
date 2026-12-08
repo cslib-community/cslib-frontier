@@ -529,26 +529,10 @@ private theorem exAnte_det_bound_parityAntiCoordGame (i j₀ : Fin 3) (hne : j�
     refine (Finset.sum_le_sum fun p _ => hpt p).trans ?_
     have hsum_neq : ∑ p : Bool × Bool, (if prof p i ≠ prof p (i + 1) then (1 : ℝ) else 0) = 2 := by
       subst h1
-      have h01 : ((0 : Fin 3) + 1) = 1 := rfl
-      have h11 : ((1 : Fin 3) + 1) = 2 := rfl
-      have h21 : ((2 : Fin 3) + 1) = 0 := rfl
-      fin_cases i
-      · rw [Fin.zero_eta, h01] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
-        rcases Bool.eq_false_or_eq_true (d 0 false) with ha | ha <;>
-          rcases Bool.eq_false_or_eq_true (d 0 true) with hb | hb <;>
-          simp [ha, hb] <;> norm_num
-      · rw [Fin.mk_one, h11] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
-        rcases Bool.eq_false_or_eq_true (d 1 false) with ha | ha <;>
-          rcases Bool.eq_false_or_eq_true (d 1 true) with hb | hb <;>
-          simp [ha, hb] <;> norm_num
-      · have h2 : (⟨2, by decide⟩ : Fin 3) = 2 := rfl
-        rw [h2, h21] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
-        rcases Bool.eq_false_or_eq_true (d 2 false) with ha | ha <;>
-          rcases Bool.eq_false_or_eq_true (d 2 true) with hb | hb <;>
-          simp [ha, hb] <;> norm_num
+      cases hfa : d i false <;> cases htr : d i true <;>
+        rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;>
+        norm_num [Fin.reduceAdd] at hd <;>
+        norm_num [prof, hd, hfa, htr, Fintype.sum_prod_type]
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
       Fintype.card_bool, hsum_neq]
     norm_num
@@ -573,19 +557,9 @@ private theorem exAnte_det_bound_parityAntiCoordGame (i j₀ : Fin 3) (hne : j�
     refine (Finset.sum_le_sum fun p _ => hpt p).trans ?_
     have hsum_true : ∑ p : Bool × Bool, (if prof p (i + 2) = true then (1 : ℝ) else 0) = 2 := by
       subst h2
-      have h02 : ((0 : Fin 3) + 2) = 2 := rfl
-      have h12 : ((1 : Fin 3) + 2) = 0 := rfl
-      have h22 : ((2 : Fin 3) + 2) = 1 := rfl
-      fin_cases i
-      · rw [Fin.zero_eta, h02] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
-        norm_num
-      · rw [Fin.mk_one, h12] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
-        norm_num
-      · have h2 : (⟨2, by decide⟩ : Fin 3) = 2 := rfl
-        rw [h2, h22] at hd ⊢
-        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool]
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;>
+        simp only [Fin.reduceAdd] at hd ⊢ <;>
+        simp only [prof, hd, Fintype.sum_prod_type, Fintype.sum_bool] <;>
         norm_num
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_prod,
       Fintype.card_bool, hsum_true]
@@ -610,92 +584,42 @@ theorem evenParityUniform_isExAnte2ResilientCE :
     Mediator.sum_interimDeviateKernel_mul]
   simp only [Mediator.ofDist, ExAnteCoalitionDev.toInterim]
   rw [sum_evenParityUniform_mul]
+  let recVec (p : Bool × Bool) : Fin 3 → Bool := fun m =>
+    match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2
   have hdet (δ : ∀ j : C, Bool → Bool) :
       (1 / 4 : ℝ) * ∑ p : Bool × Bool,
         parityAntiCoordGame.payoff i
-          (patchCoalition C (fun j : C => δ j (match j.val with
-            | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2))
-            (fun m => match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2)) ≤
-        3 / 2 := by
-    have hex : ∃ (j₀ : Fin 3), j₀ ≠ i ∧ j₀ ∉ C := by
-      have hlt : C.card < (Finset.univ : Finset (Fin 3)).card := by
-        simp only [Finset.card_univ, Fintype.card_fin]; omega
-      obtain ⟨j₀, -, hj₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-      exact ⟨j₀, fun h => hj₀ (h ▸ hi), hj₀⟩
-    obtain ⟨j₀, hj₀_ne, hj₀_not⟩ := hex
+          (patchCoalition C (fun j : C => δ j (recVec p j.val)) (recVec p)) ≤ 3 / 2 := by
+    have hlt : C.card < (Finset.univ : Finset (Fin 3)).card := by
+      simp only [Finset.card_univ, Fintype.card_fin]
+      omega
+    obtain ⟨j₀, -, hj₀⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
     let d : Fin 3 → Bool → Bool := fun j b => if hj : j ∈ C then δ ⟨j, hj⟩ b else b
     have hpatch (p : Bool × Bool) :
-        patchCoalition C (fun j : C => δ j (match j.val with
-            | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2))
-          (fun m => match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2) =
-          fun m => d m (match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2) := by
+        patchCoalition C (fun j : C => δ j (recVec p j.val)) (recVec p) =
+          fun m => d m (recVec p m) := by
       funext m
       by_cases hm : m ∈ C <;> simp [patchCoalition, d, hm]
     simp_rw [hpatch]
-    exact exAnte_det_bound_parityAntiCoordGame i j₀ hj₀_ne d (fun b => by simp [d, hj₀_not])
+    exact exAnte_det_bound_parityAntiCoordGame i j₀ (fun h => hj₀ (h ▸ hi)) d
+      (fun b => by simp [d, hj₀])
   let tablePMF : PMF (∀ j : C, Bool → Bool) :=
-    PMF.pi fun j : C =>
-      (dev.switch (fun _ => ()) j false).bind fun b₀ =>
-        (dev.switch (fun _ => ()) j true).map fun b₁ b => cond b b₁ b₀
-  have htable_eval (j : C) (s : Bool) :
-      tablePMF.map (fun δ => δ j s) = dev.switch (fun _ => ()) j s := by
-    have hcomp : (fun δ : ∀ m : C, Bool → Bool => δ j s) =
-        (fun f : Bool → Bool => f s) ∘ (fun δ => δ j) := rfl
-    rw [hcomp, ← PMF.map_comp]
-    dsimp only [tablePMF]
-    rw [PMF.pi_map_eval]
-    cases s
-    · rw [PMF.map_bind]
-      have hinner (b₀ : Bool) :
-          ((dev.switch (fun _ => ()) j true).map fun b₁ b => cond b b₁ b₀).map
-              (fun f => f false) = PMF.pure b₀ := by
-        rw [PMF.map_comp]
-        exact PMF.map_const _ b₀
-      simp_rw [hinner]
-      exact PMF.bind_pure _
-    · rw [PMF.map_bind]
-      have hinner (b₀ : Bool) :
-          ((dev.switch (fun _ => ()) j true).map fun b₁ b => cond b b₁ b₀).map
-              (fun f => f true) = dev.switch (fun _ => ()) j true := by
-        rw [PMF.map_comp]
-        exact PMF.map_id _
-      simp_rw [hinner]
-      exact PMF.bind_const _ _
+    PMF.pi fun j : C => PMF.pi fun b : Bool => dev.switch (fun _ => ()) j b
   have hpi_eq (sC : ∀ j : C, Bool) :
       PMF.pi (fun j : C => dev.switch (fun _ => ()) j (sC j)) =
         tablePMF.map (fun δ (j : C) => δ j (sC j)) := by
-    have hmap :
-        PMF.pi (fun j : C => ((dev.switch (fun _ => ()) j false).bind fun b₀ =>
-          (dev.switch (fun _ => ()) j true).map fun b₁ b => cond b b₁ b₀).map
-            fun f => f (sC j)) =
-          tablePMF.map (fun δ (j : C) => δ j (sC j)) :=
-      PMF.pi_map (fun j : C => (dev.switch (fun _ => ()) j false).bind fun b₀ =>
-        (dev.switch (fun _ => ()) j true).map fun b₁ b => cond b b₁ b₀)
+    simpa only [PMF.pi_map_eval] using
+      PMF.pi_map (fun j : C => PMF.pi fun b : Bool => dev.switch (fun _ => ()) j b)
         (fun j f => f (sC j))
-    rw [← hmap]
-    congr 1
-    funext j
-    have heq := htable_eval j (sC j)
-    have hcomp : (fun δ : ∀ m : C, Bool → Bool => δ j (sC j)) =
-        (fun f : Bool → Bool => f (sC j)) ∘ (fun δ => δ j) := rfl
-    rw [hcomp, ← PMF.map_comp] at heq
-    dsimp only [tablePMF] at heq
-    rw [PMF.pi_map_eval] at heq
-    exact heq.symm
   have havg :
       (1 / 4 : ℝ) * ∑ p : Bool × Bool,
         ∑ aC : ∀ j : C, Bool,
-          (PMF.pi (fun j : C => dev.switch (fun _ => ()) j (match j.val with
-              | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2)) aC).toReal *
-            parityAntiCoordGame.payoff i
-              (patchCoalition C aC fun m =>
-                match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2) =
+          (PMF.pi (fun j : C => dev.switch (fun _ => ()) j (recVec p j.val)) aC).toReal *
+            parityAntiCoordGame.payoff i (patchCoalition C aC (recVec p)) =
       ∑ δ : ∀ j : C, Bool → Bool, (tablePMF δ).toReal *
         ((1 / 4 : ℝ) * ∑ p : Bool × Bool,
           parityAntiCoordGame.payoff i
-            (patchCoalition C (fun j : C => δ j (match j.val with
-              | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2))
-              (fun m => match m with | ⟨0, _⟩ => p.1 | ⟨1, _⟩ => p.2 | ⟨2, _⟩ => p.1 ^^ p.2))) := by
+            (patchCoalition C (fun j : C => δ j (recVec p j.val)) (recVec p))) := by
     simp_rw [hpi_eq, PMF.sum_map_mul]
     rw [Finset.sum_comm, Finset.mul_sum]
     refine Finset.sum_congr rfl fun δ _ => ?_

@@ -11,25 +11,69 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import Iterator
 
 DEFAULT_REPO_URL = "https://github.com/cslib-community/cslib-frontier"
 LOCAL_DOC_PREFIXES = ("./CslibFrontier/", "./Cslib/")
 
-_HEADER_RE = re.compile(r"/-!\s*\n(.*?)-/", re.DOTALL)
-_BIB_ENTRY_RE = re.compile(r"^@\w+\{\s*([^,\s]+)\s*,(.*?)^\}", re.MULTILINE | re.DOTALL)
-_BIB_FIELD_RE = re.compile(r"^\s*(\w+)\s*=\s*\{(.*?)\}\s*,?\s*$", re.MULTILINE | re.DOTALL)
-_CITE_KEY_RE = re.compile(r"\[([A-Z][A-Za-z0-9_:-]{2,}\d{2,4}[A-Za-z0-9_]*)\]")
+_BIB_ENTRY_START_RE = re.compile(r"^@([A-Za-z]+)[ \t]*\{[ \t]*([^,\s]+)[ \t]*,", re.MULTILINE)
+_BIB_FIELD_HEAD_RE = re.compile(r"([A-Za-z_][\w-]*)\s*=\s*")
+_CITE_CAND_RE = re.compile(r"\[([A-Z][A-Za-z0-9_:-]{4,})\]")
+_TWO_DIGITS_RE = re.compile(r"\d{2}")
 _LATEX_BRACE_RE = re.compile(r"\{([^{}]*)\}")
 _DECL_LINE_RE = re.compile(
-    r"^(?:@\[[^\]]+\]\s*)*(?:public\s+)?(?:noncomputable\s+)?(?:protected\s+)?"
-    r"(theorem|lemma|def|abbrev|structure|inductive|class)\s+([A-Za-z_][A-Za-z0-9_.₀-₉']*)",
+    r"^(?:@\[[^\]\n]+\][ \t]*)*(?:public[ \t]+)?(?:noncomputable[ \t]+)?(?:protected[ \t]+)?"
+    r"(theorem|lemma|def|abbrev|structure|inductive|class)[ \t]+([A-Za-z_][A-Za-z0-9_.₀-₉']*)",
     re.MULTILINE,
 )
 _PRIVATE_RE = re.compile(r"^\s*private\s+")
-_NS_STMT_RE = re.compile(r"^(namespace|section|end)(?:\s+([A-Za-z0-9_.']+))?\s*$", re.MULTILINE)
-_IMPORT_RE = re.compile(r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.']+)", re.MULTILINE)
+_NS_STMT_RE = re.compile(
+    r"^(?:noncomputable[ \t]+)?(namespace|section|end)(?:[ \t]+([A-Za-z0-9_.']+))?[ \t]*$",
+    re.MULTILINE,
+)
+_IMPORT_RE = re.compile(r"^(?:public[ \t]+)?import[ \t]+(CslibFrontier\.[A-Za-z0-9_.']+)", re.MULTILINE)
 _GUIDE_TITLE_RE = re.compile(r'#doc\s*\(Manual\)\s*"([^"]+)"')
 _GUIDE_TAG_RE = re.compile(r'tag\s*:=\s*"([^"]+)"')
+
+
+def iter_md_links(text: str) -> Iterator[tuple[int, int, str, str]]:
+    """Yield `(start, end, label, target)` for every Markdown `[label](target)` link in O(n) time."""
+    n = len(text)
+    i = 0
+    while i < n:
+        open_b = text.find("[", i)
+        if open_b < 0:
+            return
+        close_b = text.find("]", open_b + 1)
+        if close_b < 0:
+            return
+        if close_b == open_b + 1 or close_b + 1 >= n or text[close_b + 1] != "(":
+            i = close_b + 1
+            continue
+        close_p = text.find(")", close_b + 2)
+        if close_p < 0:
+            return
+        if close_p == close_b + 2:
+            i = close_p + 1
+            continue
+        yield open_b, close_p + 1, text[open_b + 1 : close_b], text[close_b + 2 : close_p]
+        i = close_p + 1
+
+
+def strip_md_links(text: str) -> str:
+    """Replace every `[label](target)` link with `label` in O(n) time."""
+    if "[" not in text:
+        return text
+    out: list[str] = []
+    pos = 0
+    for start, end, label, _ in iter_md_links(text):
+        out.append(text[pos:start])
+        out.append(label)
+        pos = end
+    if pos == 0:
+        return text
+    out.append(text[pos:])
+    return "".join(out)
 
 
 @dataclasses.dataclass
@@ -130,12 +174,68 @@ def repo_meta(repo: Path, repo_url: str = DEFAULT_REPO_URL) -> dict:
 
 def _clean_bib_value(val: str) -> str:
     val = re.sub(r"\s+", " ", val).strip()
-    val = re.sub(r"\\url\{([^}]+)\}", r"\1", val)
+    val = re.sub(r"\\url\{([^{}]+)\}", r"\1", val)
     for _ in range(3):
         val = _LATEX_BRACE_RE.sub(r"\1", val)
     val = (val.replace(r"\&", "&").replace("---", "—").replace("--", "–")
            .replace(r"\neq", "≠").replace("$", ""))
     return val.strip()
+
+
+def _parse_bib_fields(body: str) -> dict[str, str]:
+    """Parse BibTeX `name = value` fields in O(n) time, handling balanced braces and `\\"` escapes."""
+    fields: dict[str, str] = {}
+    i, n = 0, len(body)
+    while i < n:
+        while i < n and body[i] in " \t\r\n,":
+            i += 1
+        if i >= n or body[i] == "}":
+            break
+        m = _BIB_FIELD_HEAD_RE.match(body, i)
+        if not m:
+            nl = body.find("\n", i)
+            if nl < 0:
+                break
+            i = nl + 1
+            continue
+        fname = m.group(1).lower()
+        i = m.end()
+        if i >= n:
+            break
+        if body[i] == "{":
+            depth = 1
+            i += 1
+            start = i
+            while i < n and depth > 0:
+                if body[i] == "{":
+                    depth += 1
+                elif body[i] == "}":
+                    depth -= 1
+                i += 1
+            val = body[start : i - 1 if depth == 0 else i]
+        elif body[i] == '"':
+            i += 1
+            start = i
+            escaped = False
+            while i < n:
+                ch = body[i]
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    break
+                i += 1
+            val = body[start:i]
+            if i < n:
+                i += 1
+        else:
+            start = i
+            while i < n and body[i] not in ",}\r\n":
+                i += 1
+            val = body[start:i].strip()
+        fields[fname] = val
+    return fields
 
 
 def load_bibliography(repo: Path) -> dict[str, dict]:
@@ -144,14 +244,25 @@ def load_bibliography(repo: Path) -> dict[str, dict]:
     if not bib_path.is_file():
         return {}
     text = bib_path.read_text(encoding="utf-8", errors="replace")
+    return parse_bibliography_text(text)
+
+
+def parse_bibliography_text(text: str) -> dict[str, dict]:
+    """Parse raw BibTeX text into `{key: {author, title, year, note, url}}` in O(n) time."""
     entries: dict[str, dict] = {}
-    for m in _BIB_ENTRY_RE.finditer(text):
-        key, body = m.group(1), m.group(2)
-        fields: dict[str, str] = {}
-        for fm in _BIB_FIELD_RE.finditer(body):
-            fname = fm.group(1).lower()
-            if fname in ("author", "title", "year", "note", "url", "doi", "eprint"):
-                fields[fname] = _clean_bib_value(fm.group(2))
+    matches = list(_BIB_ENTRY_START_RE.finditer(text))
+    for idx, m in enumerate(matches):
+        etype = m.group(1).lower()
+        if etype in ("comment", "preamble", "string"):
+            continue
+        key = m.group(2)
+        end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        raw_fields = _parse_bib_fields(text[m.end() : end_pos])
+        fields: dict[str, str] = {
+            fname: _clean_bib_value(val)
+            for fname, val in raw_fields.items()
+            if fname in ("author", "title", "year", "note", "url", "doi", "eprint")
+        }
         author = fields.get("author", "")
         if " and " in author:
             parts = [p.split(",")[0].strip() for p in author.split(" and ")]
@@ -172,7 +283,10 @@ def load_bibliography(repo: Path) -> dict[str, dict]:
 def extract_citations(text: str, bib: dict[str, dict]) -> list[str]:
     """Return deduplicated `references.bib` keys cited in `text`."""
     seen: list[str] = []
-    for k in _CITE_KEY_RE.findall(text):
+    for k in _CITE_CAND_RE.findall(text):
+        start = max(3, k.rfind(":") + 1, k.rfind("-") + 1)
+        if not _TWO_DIGITS_RE.search(k, start):
+            continue
         if (not bib or k in bib) and k not in seen:
             seen.append(k)
     return seen
@@ -206,10 +320,28 @@ def load_guide_links(repo: Path) -> dict[str, dict]:
 
 def parse_module_header(text: str) -> tuple[str, str, list[str]]:
     """Extract `(title, first_summary_paragraph, main_results_bullets)` from a module's `/-! ... -/`."""
-    m = _HEADER_RE.search(text)
-    if not m:
+    block: str | None = None
+    pos = 0
+    n = len(text)
+    while pos < n:
+        idx = text.find("/-!", pos)
+        if idx < 0:
+            break
+        j = idx + 3
+        last_nl = -1
+        while j < n and text[j].isspace():
+            if text[j] == "\n":
+                last_nl = j
+            j += 1
+        if last_nl >= 0:
+            close = text.find("-/", last_nl + 1)
+            if close < 0:
+                return "", "", []
+            block = text[last_nl + 1 : close]
+            break
+        pos = j
+    if block is None:
         return "", "", []
-    block = m.group(1)
     lines = block.splitlines()
     title = ""
     summary_lines: list[str] = []
@@ -264,44 +396,72 @@ def count_public_decls(text: str) -> tuple[int, int]:
 class LineIndex:
     """Fast character-offset to 1-based line-number and active Lean namespace lookup."""
 
-    __slots__ = ("_nl", "_ns_pos", "_ns_val")
+    __slots__ = ("_nl", "_ns_pos", "_ns_node", "_ns_nodes", "_ns_cache")
 
     def __init__(self, text: str, track_namespaces: bool = False) -> None:
         self._nl = [i for i, ch in enumerate(text) if ch == "\n"]
         self._ns_pos: list[int] = []
-        self._ns_val: list[str] = []
+        self._ns_node: list[int] = []
+        self._ns_nodes: list[tuple[int, str]] = [(-1, "")]
+        self._ns_cache: dict[int, str] = {0: ""}
         if track_namespaces:
-            stack: list[tuple[str, list[str]]] = []
+            stack: list[tuple[str, list[str], int]] = []
+            cur_node = 0
             for m in _NS_STMT_RE.finditer(text):
                 kw, arg = m.group(1), (m.group(2) or "").strip()
+                old_node = cur_node
                 if kw == "namespace" and arg:
                     segs = arg.split(".")
-                    stack.append(("ns", segs))
+                    new_node = len(self._ns_nodes)
+                    self._ns_nodes.append((cur_node, arg))
+                    stack.append(("ns", segs, cur_node))
+                    cur_node = new_node
                 elif kw == "section":
-                    stack.append(("sec", arg.split(".") if arg else []))
+                    stack.append(("sec", arg.split(".") if arg else [], cur_node))
                 elif kw == "end":
                     if not arg and stack:
-                        stack.pop()
+                        _, _, cur_node = stack.pop()
                     elif arg:
                         rem = arg.split(".")
-                        while stack and rem:
-                            kind, segs = stack[-1]
-                            if segs == rem[-len(segs):]:
-                                rem = rem[: -len(segs)]
-                                stack.pop()
+                        rem_len = len(rem)
+                        while stack and rem_len > 0:
+                            _, segs, _ = stack[-1]
+                            k = len(segs)
+                            if k and k <= rem_len and rem[rem_len - k : rem_len] == segs:
+                                rem_len -= k
+                                _, _, cur_node = stack.pop()
                             else:
-                                stack.pop()
+                                _, _, cur_node = stack.pop()
                                 break
-                cur = ".".join(seg for kind, segs in stack if kind == "ns" for seg in segs)
-                self._ns_pos.append(m.start())
-                self._ns_val.append(cur)
+                if cur_node != old_node:
+                    self._ns_pos.append(m.start())
+                    self._ns_node.append(cur_node)
 
     def line_at(self, pos: int) -> int:
         return bisect.bisect_left(self._nl, pos) + 1
 
     def namespace_at(self, pos: int) -> str:
         idx = bisect.bisect_right(self._ns_pos, pos) - 1
-        return self._ns_val[idx] if idx >= 0 else ""
+        if idx < 0:
+            return ""
+        node = self._ns_node[idx]
+        cached = self._ns_cache.get(node)
+        if cached is not None:
+            return cached
+        parts: list[str] = []
+        cur = node
+        while cur > 0:
+            anc = self._ns_cache.get(cur)
+            if anc is not None:
+                parts.append(anc)
+                break
+            parent, seg = self._ns_nodes[cur]
+            parts.append(seg)
+            cur = parent
+        parts.reverse()
+        res = ".".join(parts)
+        self._ns_cache[node] = res
+        return res
 
 
 def find_decl_line(text: str, short_or_qual: str) -> int | None:

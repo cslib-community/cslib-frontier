@@ -958,9 +958,9 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
     mem_degreeLT.mp (wrappedDeBruijnPolynomial_mem_degreeLT g v)
   have hqdegree : (n : WithBot ℕ) < q.degree := by
     rwa [degree_eq_natDegree hq.ne_zero, Nat.cast_lt]
-  have hhigh (v) : (wrappedDeBruijnPolynomial g v + X ^ n).degree < q.degree :=
-    (degree_add_le _ _).trans_lt (max_lt ((hlow v).trans hqdegree)
-      ((degree_X_pow_le n).trans_lt hqdegree))
+  have hhigh (v) : (wrappedDeBruijnPolynomial (k := k) g v + X ^ n).degree < q.degree := by
+    compute_degree!
+    exact ⟨(hlow v).trans hqdegree, hqdegree⟩
   have htranslate (v) : e v + AdjoinRoot.root q ^ n =
       AdjoinRoot.mk q (wrappedDeBruijnPolynomial g v + X ^ n) := by
     simp only [e, wrappedDeBruijnEmbedding, map_add, map_pow, AdjoinRoot.mk_X]
@@ -982,10 +982,9 @@ theorem wrappedDeBruijnEmbedding_evaluationDomain {p q : (ZMod 2)[X]}
     · rintro (⟨v, rfl⟩ | ⟨v, rfl⟩)
       · exact ⟨_, mem_degreeLT.mpr ((hlow v).trans (by exact_mod_cast Nat.lt_succ_self n)), rfl⟩
       · refine ⟨_, mem_degreeLT.mpr ?_, (htranslate v).symm⟩
-        have hsucc : (n : WithBot ℕ) < ((n + 1 : ℕ) : WithBot ℕ) :=
-          Nat.cast_lt.mpr (Nat.lt_succ_self n)
-        exact (degree_add_le _ _).trans_lt
-          (max_lt ((hlow v).trans hsucc) ((degree_X_pow_le n).trans_lt hsucc))
+        compute_degree!
+        exact ⟨(hlow v).trans (Nat.cast_lt.mpr (Nat.lt_succ_self n)),
+          Nat.cast_lt.mpr (Nat.lt_succ_self n)⟩
     · rintro ⟨r, hr, rfl⟩
       let a := r.coeff n
       have hr' : r - C a * X ^ n ∈ degreeLT (ZMod 2) n := by

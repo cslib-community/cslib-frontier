@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadCorrect
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Streamed schedule window membership
@@ -59,34 +60,22 @@ theorem inWindow_eq (k c σ i δ j : ℕ) :
 theorem inWindow_inSpace (k c : ℕ) :
     ComputableInSpace (inWindow k c) encWindowArgs encBool
       (fun a => (encWindowArgs a).length) := by
-  have hid := budget_id (enc := encWindowArgs) (.refl _)
-  have hs := encWindowArgs_schedule_budget hid
-  have hi := encWindowArgs_target_budget hid
-  have hd := encWindowArgs_port_budget hid
-  have hj := encWindowArgs_candidate_budget hid
-  have hpi := budget_comp_linear (read_inSpace k c 2) (budget_prod hs hi)
-  have hni := budget_comp_linear (read_inSpace k c 0) (budget_prod hs hi)
-  have hpj := budget_comp_linear (read_inSpace k c 2) (budget_prod hs hj)
-  have hnj := budget_comp_linear (read_inSpace k c 0) (budget_prod hs hj)
-  have hone :=
-    budget_const (encIn := encWindowArgs) (Bs := fun a => (encWindowArgs a).length) (encB := encNat)
-      1
-  have htwo :=
-    budget_const (encIn := encWindowArgs) (Bs := fun a => (encWindowArgs a).length) (encB := encNat)
-      2
-  have ha := budget_natAdd hpj hni
-  have hb := budget_natAdd (budget_natAdd hnj hpi) hd
-  have hleft := budget_natLt (budget_natAdd hb hone) (budget_natAdd ha hone)
-  have hright := budget_natLt (budget_natAdd ha htwo) hb
-  have hfalse :=
-    budget_const (encIn := encWindowArgs) (Bs := fun a => (encWindowArgs a).length)
-      (encB := encBool) false
-  have htrue :=
-    budget_const (encIn := encWindowArgs) (Bs := fun a => (encWindowArgs a).length)
-      (encB := encBool) true
-  exact (budget_ite hleft hfalse (budget_ite hright hfalse htrue)).of_enc_eq
-    fun ⟨σ, i, δ, j⟩ => by
-      simp only [inWindow, decide_eq_true_eq]
-      split_ifs <;> simp_all
+  have htarget : ComputableInSpace (fun a : WindowArgs => (a.schedule, a.target)) encWindowArgs
+      (encProd encNat encNat) (fun a => (encWindowArgs a).length) := by space
+  have hcand : ComputableInSpace (fun a : WindowArgs => (a.schedule, a.candidate)) encWindowArgs
+      (encProd encNat encNat) (fun a => (encWindowArgs a).length) := by space
+  have := budget_comp_linear (read_inSpace k c 2) htarget
+  have := budget_comp_linear (read_inSpace k c 0) htarget
+  have := budget_comp_linear (read_inSpace k c 2) hcand
+  have := budget_comp_linear (read_inSpace k c 0) hcand
+  have hmain : ComputableInSpace (fun a : WindowArgs =>
+      let pi := read k c 2 (a.schedule, a.target)
+      let ni := read k c 0 (a.schedule, a.target)
+      let pj := read k c 2 (a.schedule, a.candidate)
+      let nj := read k c 0 (a.schedule, a.candidate)
+      decide (pj + ni + 1 ≤ nj + pi + a.port + 1 ∧ nj + pi + a.port ≤ pj + ni + 2))
+      encWindowArgs encBool (fun a => (encWindowArgs a).length) := by
+    space
+  exact hmain.of_enc_eq fun ⟨_, _, _, _⟩ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.ScheduleRead

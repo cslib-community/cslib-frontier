@@ -25,6 +25,18 @@ example :
       pure (decide (word.length ≤ m))) n) :=
   isPPT_prfIdealGame (by fun_prop)
 
+-- A rejected request returns an empty reply, and repeated accepted requests keep their order.
+example :
+    wordQueryRunDist (fun word => word ++ [false])
+      (ProbOracleComp.simulate (guardWordOracleQuery (fun word => word.length == 1) (List.take 1))
+        (do
+          let replies ← [[false], [], [true], [false]].mapM fun word =>
+            id <$> ProbOracleComp.query ((), word)
+          return (replies, replies.length))) =
+      PMF.pure (([[false], [], [true], [false]], 4), [[false], [true], [false]]) := by
+  rw [wordQueryRunDist_simulate_guard, wordQueryRunDist_mapM_query_pure, PMF.pure_map]
+  rfl
+
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)
   let first ← ProbOracleComp.query ((), word)

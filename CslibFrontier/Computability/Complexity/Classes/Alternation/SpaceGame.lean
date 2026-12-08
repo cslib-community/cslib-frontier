@@ -15,10 +15,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Fin.Embedding
@@ -224,22 +224,15 @@ theorem EXP_subset_APSPACE : EXP enc ⊆ APSPACE enc := by
       ((of_inO ComputableInDegree.id'.inO_one).of_enc_eq
         (encB := encBits) (g := fun a => enc a) fun _ => rfl)).weaken hin)
   have hn : ComputableInSpace n enc encNat Bs := budget_length hx
-  have hE : ComputableInSpace E enc encNat Bs :=
-    budget_natAdd (budget_natAdd (budget_natAdd (budget_natPow hn d) (budget_const c₁))
-      (budget_const c₂)) hn
-  have hT : ComputableInSpace T enc encNat Bs := by
-    refine budget_natPow_variable (budget_const 2) hE (.of_le_linear 3 3 fun a => ?_)
-    have h2 : (encNat 2).length = 2 := rfl
-    have hEl : (encNat (E a)).length ≤ E a :=
-      length_encNat_le_of_lt_two_pow Nat.lt_two_pow_self
-    simp only [h2, Bs]
-    nlinarith
+  have hE : ComputableInSpace E enc encNat Bs := by space
+  have hT : ComputableInSpace T enc encNat Bs :=
+    budget_natPow_constBase 2 hE (.of_le fun a => by simp [Bs])
   have hN : ComputableInSpace N enc encNat Bs :=
     outWire_inSpace (k := k) (State := State) hT hn
-  have hM : ComputableInSpace M enc encNat Bs :=
-    budget_natAdd hn (budget_natAdd (budget_const 2)
-      (budget_natMul (budget_natAdd hT (budget_const 1))
-        (blockSize_inSpace (k := k) (State := State) hT)))
+  have hM : ComputableInSpace M enc encNat Bs := by
+    have := blockSize_inSpace (k := k) (State := State) hT
+    dsimp only [M, numGates]
+    fun_prop
   have hBs : PolyBounded (fun a => (enc a).length) Bs := by growth_poly
   have hJ := encClaim_mk_budget hx hT hN (budget_const (encB := encBool) true)
   have hJM := encClaim_mk_budget hx hT hM (budget_const (encB := encBool) true)

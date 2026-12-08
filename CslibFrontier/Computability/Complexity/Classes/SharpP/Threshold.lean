@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.MetricOracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Counting functions and their threshold languages
@@ -50,10 +50,8 @@ theorem threshold_polyTimeOracleProgram
       (· = fun q : α × ℕ => decide (q.2 ≤ f q.1)) := by
   have hred : MetricReducible (encProd enc encNat) enc encBool encNat
       (fun q : α × ℕ => decide (q.2 ≤ f q.1)) f :=
-    ⟨Prod.fst, fun q => decide (q.1.2 ≤ q.2), ComputableInPolyTime.fst _ _,
-      ComputableInPolyTime.binary_le'
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.snd _ _), fun _ => rfl⟩
+    ⟨Prod.fst, fun q => decide (q.1.2 ≤ q.2), by polytime,
+      ComputableInPolyTime.binary_le' (by polytime) (by polytime), fun _ => rfl⟩
   exact hred.polyTimeOracleProgram (p := p + 1) fun a =>
     (hp a).trans_lt (Nat.pow_lt_pow_right (by norm_num) (by simp))
 
@@ -68,10 +66,7 @@ theorem computableInPolyTimeWithOracle_threshold
   classical
   let A := (encProd enc encNat) '' {q : α × ℕ | q.2 ≤ f q.1}
   refine ⟨fun a => BinarySearch.search (enc a) (p.eval (enc a).length + 1),
-    BinarySearch.isOraclePPTOn_search ComputableInPolyTime.id'.encoding_comp
-      (ComputableInPolyTime.unary_add'
-        ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc))
-        (ComputableInPolyTime.const 1)), fun a => ?_⟩
+    BinarySearch.isOraclePPTOn_search (by polytime) (by polytime), fun a => ?_⟩
   apply BinarySearch.interpret_id_search
   · intro k
     change encProd enc encNat (a, k) ∈ A ↔ k ≤ f a

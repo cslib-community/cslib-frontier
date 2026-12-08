@@ -22,8 +22,10 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.UniformNat
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Security of Merkle signatures
@@ -485,9 +487,7 @@ theorem succProbability_indexedEufCmaGame_le
   set X := realExp S H depth hH hlen hcap adversary n with hX
   have hsupp : ∀ t ∈ X.support, t.1.length = n ∧ t.2.1.length = 2 ^ depth n := by
     intro t ht
-    simp only [X, realExp, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff,
-      PMF.mem_support_map_iff] at ht
-    obtain ⟨k, hk, keys, hkeys, r, _, rfl⟩ := ht
+    supp_cases ht [X, realExp] with ⟨k, hk, keys, hkeys, r, _, rfl⟩
     exact ⟨BitString.length_of_mem_support_uniformList hk,
       ((ProbComp.mem_support_replicate_iff _ _ _).mp hkeys).1⟩
   have hsplit : ProbComp.eval ((scheme S H depth hH hlen hcap).indexedEufCmaGame adversary n) true ≤
@@ -517,17 +517,7 @@ theorem succProbability_indexedEufCmaGame_le
       ← Fin.sum_univ_eq_sum_range (fun i => ProbComp.eval
         (S.eufOneTimeGame (oneTimeForgerAt S H depth bound adversary i) n) true)]
   rw [← havg] at hsplit
-  have hfin : ProbComp.eval (collisionGame H (fun _ _ => true)
-        (collisionFinder S H depth hH hlen hcap adversary) n) true +
-      ((2 ^ depth n : ℕ) : ℝ≥0∞) *
-        ProbComp.eval (S.eufOneTimeGame (oneTimeForger S H depth bound adversary) n) true ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)⟩
-  have h := ENNReal.toNNReal_mono hfin hsplit
-  rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-    (ENNReal.mul_ne_top (by simp) (PMF.apply_ne_top _ _)), ENNReal.toNNReal_mul,
-    ENNReal.toNNReal_natCast] at h
-  simpa only [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using h
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_pow, Nat.cast_ofNat, add_comm] using hsplit
 
 /-! ### Efficiency of the reductions -/
 
@@ -685,9 +675,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     | none => simp
     | some e =>
       have hmem := length_le_encList_of_mem (encProd encBits encBits) (List.mem_of_getElem? hget)
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit] at hmem
-      simp only [Option.getD_some]
-      constructor <;> omega
+      constructor <;> enc_len [Option.getD_some] at hmem ⊢
   have hvks : (keys.map Prod.fst).length ≤ L := by
     rw [List.length_map]
     exact (length_le_length_encList _ keys).trans hkeysL
@@ -710,19 +698,14 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hvk := (hkeyLen u).1
     have hp := hpath u
     refine ⟨?_, ?_⟩
-    · simp only [encodeSignature, encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
-    · enc_len [hdecode, encProd_apply]
+    · enc_len [encodeSignature]
+    · enc_len [hdecode]
   unfold plantedHandler at hres
   dsimp only at hres
   split_ifs at hres with hguard hi
-  · obtain ⟨ots, hots, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hots
+  · supp_cases hres with ⟨ots, ⟨raw, -, rfl⟩, rfl⟩
     exact hpair i _ ((List.length_take_le (bound n) raw).trans (Nat.le_add_right _ _))
-  · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    simp only [ProbOracleComp.support_sample, signWith, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig
-    obtain ⟨ots, hots, rfl⟩ := hsig
+  · supp_cases hres [ProbOracleComp.support_sample, signWith] with ⟨sig, ⟨ots, hots, rfl⟩, rfl⟩
     have hotsLen := hsignLen (_, _) ots hots
     simp only [encBits_apply, encProd_apply, List.length_append, length_delimit, hlen] at hotsLen
     set u := (IndexedSignatureScheme.requestDecoder.decode w).1
@@ -730,7 +713,7 @@ private theorem plantedHandler_bound (hlen : ∀ k m, (H k m).length = k.length)
     have hpow : cs * (2 * (keys.getD u ([], [])).2.length + 1 + k.length + 1) ^ ds ≤
         cs * (3 * L + 2) ^ ds := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
     exact hpair u ots ((hotsLen.trans hpow).trans (Nat.le_add_left _ _))
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+  · supp_cases hres
     exact ⟨by simp, Nat.le_add_right _ _⟩
 
 include hH hlen hcap in

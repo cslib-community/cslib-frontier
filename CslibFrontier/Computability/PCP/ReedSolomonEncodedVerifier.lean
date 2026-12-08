@@ -21,6 +21,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The assembled encoded additive Reed–Solomon verifier
@@ -442,12 +443,9 @@ private theorem isOraclePPTOn_checkEncodedOnTapeWithTransform {Op γ : Type}
     (prepare := id) (resources := fun x _ => width x) .id' hread' (by realize_ppt) ?_).of_eq ?_
   · rintro x ⟨tag, address⟩ value hvalue
     cases tag
-    · simp only [routedReedSolomonReply, Bool.false_eq_true, ite_false] at hvalue
-      obtain ⟨_, hread, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
-      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hread
+    · supp_cases hvalue [routedReedSolomonReply, Bool.false_eq_true]
       exact hbound x address _ (List.length_take_le _ _)
-    · simp only [routedReedSolomonReply, ite_true] at hvalue
-      obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hvalue
+    · supp_cases hvalue [routedReedSolomonReply]
       exact List.length_take_le _ _
   · intro x
     simp only [checkEncodedOnTapeWithTransform, ProbOracleComp.simulate,
@@ -905,8 +903,8 @@ private theorem eval_checkOnTape_eq_pure_true_of_eval_check_eq_pure_true (w : �
         (fun q => pure (reply q)))) accept).mpr
     ⟨tape, BitString.mem_support_uniformList_iff.mpr htape, by simp only [hpoint,
       PMF.mem_support_pure_iff]⟩
-  rw [h, PMF.mem_support_pure_iff] at hmem
-  simpa only [hmem] using hpoint
+  supp_cases hmem [h]
+  exact hpoint
 
 private theorem exists_paired_proofs_of_mem {Op : Type} {w k : ℕ}
     (hw : 2 ≤ w) {table : List (List (List Bool))}

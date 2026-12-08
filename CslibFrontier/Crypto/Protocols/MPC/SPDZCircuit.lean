@@ -16,6 +16,7 @@ import CslibFrontier.Probability.Product.Reindex
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Multi-Party SPDZ Online Arithmetic Circuit Evaluation, `MACCheck` Soundness, and Privacy
@@ -723,10 +724,8 @@ noncomputable def sampleAuthTriple (q m : ℕ) [NeZero q] (alpha : ZMod q) :
 theorem mem_support_sampleAuthTriple_valid {q m : ℕ} [NeZero q] [NeZero m] (alpha : ZMod q)
     {tr : AuthTriple q m} (htr : tr ∈ (ProbComp.eval (sampleAuthTriple q m alpha)).support) :
     tr.Valid alpha := by
-  simp only [sampleAuthTriple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff,
-    ProbComp.mem_support_sampleAdditiveShares_iff] at htr
-  rcases htr with ⟨aVal, _, bVal, _, cVal, hc, aMac, haMac, bMac, hbMac, cMac, hcMac, rfl⟩
+  supp_cases htr [sampleAuthTriple, ProbComp.mem_support_sampleAdditiveShares_iff] with
+    ⟨aVal, bVal, cVal, hc, aMac, haMac, bMac, hbMac, cMac, hcMac, rfl⟩
   refine ⟨?_, ?_, ?_, hc⟩ <;> simp [AuthShare.Valid, AuthShare.macSum, AuthShare.secret,
     haMac, hbMac, hcMac, hc]
 
@@ -1244,9 +1243,7 @@ private theorem delta_eq_zero_of_mem_support_sampleAuthTriple {q m : ℕ} [NeZer
     (alpha : ZMod q) {tr : AuthTriple q m}
     (htr : tr ∈ (ProbComp.eval (sampleAuthTriple q m alpha)).support) :
     tr.a.delta = 0 ∧ tr.b.delta = 0 ∧ tr.c.delta = 0 := by
-  simp only [sampleAuthTriple, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htr
-  rcases htr with ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl⟩
+  supp_cases htr [sampleAuthTriple]
   exact ⟨rfl, rfl, rfl⟩
 
 private theorem mulLine_wire_eq {q inCount size : ℕ}

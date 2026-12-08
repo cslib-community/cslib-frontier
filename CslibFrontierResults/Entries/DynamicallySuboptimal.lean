@@ -6,6 +6,8 @@ Authors: Renfei Zhou
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.DataStructure.SplayTree.Deque.Greedy
+import CslibFrontier.DataStructure.SplayTree.Deque.SplayTheorem
 import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 import CslibFrontier.DataStructure.SplayTree.Geometry.Traversal
 import CslibFrontier.DataStructure.SplayTree.PatternLinear
@@ -19,7 +21,8 @@ import CslibFrontier.DataStructure.SplayTree.WordRAMPatternLinear
 Registers the headline theorems from [Zhou2026DynamicallySuboptimal]
 (`DynamicallySuboptimal/Abstract.lean` at commit `cec89367d5137bf8334b522171bdb377db2ac8cf`)
 covering pattern-avoiding weakly visible grids, Geometric Greedy binary search trees, and
-bottom-up splay trees on pattern-avoiding sequences and BST preorder traversals.
+bottom-up splay trees on pattern-avoiding sequences, BST preorder traversals, chronological
+splits, and full-deque operation sequences.
 -/
 
 open Cslib.DataStructure.SplayTree
@@ -188,7 +191,12 @@ register_result "splay-bst-split-linear" where
     exists_splay_splitRotations_linear,
     splitCost_eq_splitRotations_add_length
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12435 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12435#issuecomment-7509684873) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–158, results lines 422–434) against the headline statements at b198e2b87f (merged \
+    verbatim as 91d99e58ed)."
   scope := "There exists a uniform constant C : ℕ such that for every [LinearOrder α], every \
     Ordered tree t : BinaryTree α, and every chronological pivot sequence xs : List α of keys \
     in t, splitCost xs t ≤ C * (elements t).card and splitRotations xs t ≤ C * (elements t).card \
@@ -212,10 +220,72 @@ register_result "greedy-bst-split-linear" where
     exists_greedy_split_linear,
     exists_greedy_split_from_heights_linear
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Non-author automated review posted on PR #12435 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12435#issuecomment-7509684873) \
+    checked Abstract.lean at cec89367d5137bf8334b522171bdb377db2ac8cf (definitions lines \
+    24–66 and 160–202, results lines 436–440) against the headline statements at b198e2b87f \
+    (merged verbatim as 91d99e58ed)."
   scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial tree \
     t : BinaryTree (Fin n) (with no Ordered or key-coverage assumption), and any pivot list \
     xs : List (Fin n), greedySplitCost (initialHeights t) xs ≤ C * n, and more generally \
     greedySplitCost h xs ≤ C * n for any FreshAt h 1 height frontier h (allowing repeated pivots \
     as zero-cost no-ops without List.Nodup). Generalizes the source's full-BST and \
     duplicate-free-pivot assumptions."
+
+open Cslib.DataStructure.SplayTree.Deque in
+register_result "splay-bst-deque-linear" where
+  title := "Linear full-deque cost and rotation bounds for bottom-up splay trees"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.splay_deque_linear, Abstract.splay_deque_rotations_linear",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 444–452 \
+        (definitions lines 24–66, 232–305)" }
+  ]
+  theorems := [
+    exists_splay_dequeCost_linear,
+    exists_splay_dequeRotations_linear,
+    exists_keyed_splay_dequeCost_linear,
+    exists_keyed_splay_dequeRotations_linear
+  ]
+  review := .recorded
+  scope := "There exists a uniform constant C : ℕ such that for any initial tree shape \
+    t : BinaryTree Unit and any legal sequence ops : List DequeOp (Legal t.numNodes ops), \
+    dequeCost t ops ≤ C * (t.numNodes + ops.length) and dequeRotations t ops ≤ C * \
+    (t.numNodes + ops.length), with keyed versions keyedDequeCost t ops and \
+    keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) for any t : BinaryTree α and \
+    ops : List (KeyedOp α) satisfying Legal t.numNodes (ops.map KeyedOp.op). Execution \
+    (dequeStep returning SplayTree.SplayResult) is defined directly via SplayTree.splayMin and \
+    SplayTree.splayMax; extends the source's shape-only bounds to arbitrary keyed trees (pushes \
+    insert KeyedOp.key, pops ignore KeyedOp.key and pop the tree's minimum or maximum node, and \
+    the shape legality domain is weaker than KeyedOp.Allowed)."
+
+open Cslib.DataStructure.SplayTree.Deque.Greedy in
+register_result "greedy-bst-deque-linear" where
+  title := "Linear full-deque cost for Geometric Greedy BST"
+  topic := "data structures"
+  sources := [
+    { paper := Zhou2026DynamicallySuboptimal,
+      theorem := "Abstract.greedy_deque_linear",
+      locator := "DynamicallySuboptimal/Abstract.lean, commit \
+        cec89367d5137bf8334b522171bdb377db2ac8cf, lines 454–459 \
+        (definitions lines 24–66, 160–203, 261–352)" }
+  ]
+  theorems := [
+    exists_greedy_dequeCost_linear,
+    exists_greedy_dequeCost_fromTree_linear
+  ]
+  review := .recorded
+  scope := "There exists a uniform constant C : ℕ such that for all n : ℕ, any initial key \
+    set s : Finset (Fin n), any starting tree t : BinaryTree (Fin s.card), and any \
+    Physical.Legal s ops : List (KeyedOp (Fin n)), Greedy.dequeCost s (treeHistory s t) ops ≤ \
+    C * (s.card + ops.length), and more generally Greedy.dequeCost s H ops ≤ \
+    C * (s.card + ops.length) for any nonpositive initial history H : History n. The latter \
+    covers the larger abstract nonpositive-history row process where s governs Physical.Legal \
+    and Physical.Survives separately from H (even H = ∅ on both one-step extreme pops, which \
+    no single fixed BST realizes), whereas treeHistory recovers the literal initial-BST model \
+    when SearchTree.Ordered t and SearchTree.elements t = Finset.univ (for non-full or non-BST \
+    t, Geometry.initialStack fills every rank column from the common floor through its negated \
+    zero-based SearchTree.depth, including unsuccessful searches; depth 0 for .nil)."

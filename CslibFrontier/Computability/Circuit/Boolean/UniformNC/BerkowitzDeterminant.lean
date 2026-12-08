@@ -3752,8 +3752,7 @@ private theorem intMatDim_inSpace :
   have htest : ComputableInSpace test (encProd encNat encNat) encBool
       (fun p => (encNat p.1).length + (encNat p.2).length) :=
     (by space : ComputableInSpace test (encProd encNat encNat) encBool
-      fun p => (encProd encNat encNat p).length).weaken
-      (.of_le_linear 2 2 fun p => by simp only [length_encProd]; omega)
+      fun p => (encProd encNat encNat p).length).weaken (.of_le_linear 2 2 fun p => by enc_len)
   have hcount : ComputableInSpace (fun L => (List.range L).countP fun i => test (i, L))
       encNat encNat (fun L => (encNat L).length) :=
     (countWith hid htest).weaken (.of_le_linear 2 0 fun L => by

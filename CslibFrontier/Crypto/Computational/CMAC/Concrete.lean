@@ -16,7 +16,7 @@ import CslibFrontier.Tactic.PolyTime
 This module packages concrete finite-resource reduction witnesses for independent-mask CMAC, a
 step toward the analysis of CMAC in [BonehShoup2023], Section 6.10, tracked in #5801 (using
 independent keys for CBC-MAC and the two masks, and the full CBC output). It reuses
-`CslibFrontier/Crypto/Computational/CMAC.lean`'s `cbcBlockValid_cmacRpfWord` and
+`CslibFrontier/Crypto/Computational/CMAC.lean`'s `nonemptyBlockWordValid_cmacRpfWord` and
 `isRandPrefixFreeEncoding_cmacRpfWord` and
 `CslibFrontier/Crypto/Computational/CBCMAC.lean`'s `cbcMacToPrfDistinguisher`:
 
@@ -64,7 +64,8 @@ private theorem two_mul_cbcCollision_eq (n q l : ℕ) :
 analysis of CMAC in [BonehShoup2023], Section 6.10, tracked in #5801 (using independent keys and
 the full CBC output). Every strict oracle-PPT distinguisher `A` on `boundedBitWordValid id ℓ`
 reduces to two query-preserving prefix-free distinguishers `B, C` on
-`cbcBlockValid (fun i => ℓ i + 1)` with explicit mask-collision error `(q.choose 2 : ℝ≥0) / 2 ^ n`.
+`nonemptyBlockWordValid id (fun i => ℓ i + 1)` with explicit mask-collision error
+`(q.choose 2 : ℝ≥0) / 2 ^ n`.
 -/
 private theorem exists_prefixFreeReductions_cmacIndependentMasks
     {family : List Bool → List Bool → List Bool}
@@ -73,8 +74,8 @@ private theorem exists_prefixFreeReductions_cmacIndependentMasks
     {ℓ : ℕ → ℕ} (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
     {A : OracleDistinguisher} (hA : IsOraclePPT (Operation := Unit) encBool A) :
     ∃ B C : OracleDistinguisher,
-      IsPrefixFreeOraclePPT (cbcBlockValid (fun i => ℓ i + 1)) id B ∧
-      IsPrefixFreeOraclePPT (cbcBlockValid (fun i => ℓ i + 1)) id C ∧
+      IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun i => ℓ i + 1)) id B ∧
+      IsPrefixFreeOraclePPT (nonemptyBlockWordValid id (fun i => ℓ i + 1)) id C ∧
       ∀ n q, (A n []).IsQueryBounded q →
         (B n []).IsQueryBounded q ∧ (C n []).IsQueryBounded q ∧
         Game.advantage
@@ -84,12 +85,16 @@ private theorem exists_prefixFreeReductions_cmacIndependentMasks
             (ProbComp.eval (prfIdealGameOn (boundedBitWordValid id ℓ) id A n)) ≤
           Game.advantage
               (ProbComp.eval
-                (prfRealGameOn (cbcBlockValid (fun i => ℓ i + 1)) (cbcMacFamily family) B n))
-              (ProbComp.eval (prfIdealGameOn (cbcBlockValid (fun i => ℓ i + 1)) id B n)) +
+                (prfRealGameOn (nonemptyBlockWordValid id (fun i => ℓ i + 1)) (cbcMacFamily family)
+                  B n))
+              (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun i => ℓ i + 1))
+                id B n)) +
             Game.advantage
               (ProbComp.eval
-                (prfRealGameOn (cbcBlockValid (fun i => ℓ i + 1)) (cbcMacFamily family) C n))
-              (ProbComp.eval (prfIdealGameOn (cbcBlockValid (fun i => ℓ i + 1)) id C n)) +
+                (prfRealGameOn (nonemptyBlockWordValid id (fun i => ℓ i + 1)) (cbcMacFamily family)
+                  C n))
+              (ProbComp.eval (prfIdealGameOn (nonemptyBlockWordValid id (fun i => ℓ i + 1))
+                id C n)) +
             (q.choose 2 : ℝ≥0) / 2 ^ n := by
   have hpolyValid : ComputableInPolyTime (fun p : ℕ × List Bool => boundedBitWordValid id ℓ p.1 p.2)
       (encProd encUnary encBits) encBool := by
@@ -97,12 +102,12 @@ private theorem exists_prefixFreeReductions_cmacIndependentMasks
   obtain ⟨B, C, hB, hC, hbound⟩ := exists_prefixFreeReductions_randomizedPrecomposition
     (seed := fun n => BitString.sampleList (n + n))
     (valid := boundedBitWordValid id ℓ)
-    (targetValid := cbcBlockValid (fun i => ℓ i + 1))
+    (targetValid := nonemptyBlockWordValid id (fun i => ℓ i + 1))
     (encode := cmacRpfWord) (outLen := id) (F := cbcMacFamily family)
     (ε := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
     (isPPTOn_sampleList.preprocess (by fun_prop)) hpolyValid computableInPolyTime_cmacRpfWord
     (by fun_prop) (isRandPrefixFreeEncoding_cmacRpfWord ℓ)
-    (fun _ key _ msg hmsg => cbcBlockValid_cmacRpfWord key msg hmsg)
+    (fun _ key _ msg hmsg => nonemptyBlockWordValid_cmacRpfWord key msg hmsg)
     (fun k _ _ => length_cbcMacFamily hlen k _) hA
   refine ⟨B, C, hB, hC, fun n q hq => ?_⟩
   simpa only [div_eq_mul_inv] using hbound n q hq

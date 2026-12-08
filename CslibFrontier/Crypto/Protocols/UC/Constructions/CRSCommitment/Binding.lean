@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # CRS-Hybrid Dual-Mode DDH Commitment: Completeness and Binding
@@ -147,9 +148,7 @@ theorem closeEval_execIdeal_inr (S : FcomAdversary
 theorem mem_support_crsSample {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc} {κ : ℕ}
     {crs : CRSTriple} (hcrs : crs ∈ (crsSample F d κ).eval.support) :
     ∃ x s t : ℕ, crs = crsOfExponents F (d κ) x s t := by
-  simp only [crsSample, ProbComp.eval_bind, ProbComp.eval_pure, F.smul_encode,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hcrs
-  rcases hcrs with ⟨x, _, s, _, t, _, rfl⟩
+  supp_cases hcrs [crsSample, F.smul_encode] with ⟨x, -, s, -, t, -, rfl⟩
   exact ⟨x, s, t, rfl⟩
 
 /-- Closed PMF evaluator running a party-port program `p` against `corruptRouter C fcrs` from
@@ -401,8 +400,7 @@ theorem fixedCRS_step_party_notMem (F : PrimeOrderGroupFamily) (d : ℕ → F.De
         simp only [evalFcrsProg_pure, Function.comp_def, PMF.map_bind, PMF.pure_map, hclamp,
           Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure]
         refine ⟨fun _ _ _ hp => ?_, trivial⟩
-        erw [PMF.mem_support_bind_iff] at hp
-        rcases hp with ⟨r, _, hp⟩; erw [PMF.mem_support_pure_iff] at hp; cases hp
+        supp_cases hp with ⟨r, -, ⟨rfl, rfl⟩, rfl⟩
         have hlen := length_dualModeCommit_le F (d κ) x s t b (r % F.order (d κ))
         exact ⟨rfl, hlen.1, hlen.2, Nat.mod_lt r (NeZero.pos _)⟩
       | committed _ _ | opened _ _ =>
@@ -524,18 +522,14 @@ theorem eval_exec_crsCommitProtocol_eq_fixedCRS {α : Type} (F : PrimeOrderGroup
     · erw [closeEval_crsCommitReal_inl_of_notMem F d κ hi]
       have h := fixedCRS_step_party_notMem F d κ C x s t hi inp st ⟨rfl, hst⟩
       refine ⟨fun _ _ hp => ?_, ?_⟩
-      · rw [PMF.mem_support_map_iff] at hp
-        rcases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, hEq⟩
-        cases hEq
+      · supp_cases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, -, rfl⟩
         exact h.1 _ s' c' hs
       · simp only [PMF.map_comp, Function.comp_def]; exact h.2
   · erw [closeEval_crsCommitReal_inr_inl]; exact Machine.closeEval_pure_step ⟨rfl, hst⟩ rfl
   · erw [closeEval_crsCommitReal_inr_inr_inl]
     have h := fixedCRS_step_channel F d κ C crs₀ hclamp nq st ⟨rfl, hst⟩
     refine ⟨fun _ _ hp => ?_, ?_⟩
-    · rw [PMF.mem_support_map_iff] at hp
-      rcases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, hEq⟩
-      cases hEq
+    · supp_cases hp with ⟨⟨⟨_, s'⟩, c'⟩, hs, -, rfl⟩
       exact h.1 _ s' c' hs
     · simp only [PMF.map_comp, Function.comp_def]; exact h.2
   · erw [closeEval_crsCommitReal_inr_inr_inr_inl]

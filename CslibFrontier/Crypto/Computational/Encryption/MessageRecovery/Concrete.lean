@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Bounds and Recovery Attacks for Message Recovery
@@ -138,9 +139,7 @@ theorem advantage_demKeyGameOn_of_recovery
   have hA'_len : ∀ m ct mHat,
       mHat ∈ (ProbComp.eval (A' m ct)).support → mHat.length = msgLen m := by
     intro m ct mHat hmHat
-    simp only [A', ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmHat
-    obtain ⟨raw, -, rfl⟩ := hmHat
+    supp_cases hmHat [A'] with ⟨raw, -, rfl⟩
     split_ifs with hlen
     · exact beq_iff_eq.mp hlen
     · simp
@@ -148,9 +147,7 @@ theorem advantage_demKeyGameOn_of_recovery
       ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
         ∀ mHat ∈ (ProbComp.eval (A' n ct)).support, mHat = m := by
     intro k hk m hm ct hct mHat hmHat
-    simp only [A', ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmHat
-    obtain ⟨raw, hraw, rfl⟩ := hmHat
+    supp_cases hmHat [A'] with ⟨raw, hraw, rfl⟩
     obtain rfl := hrec k hk m hm ct hct raw hraw
     simp [hm]
   have hgame : ∀ bit : Bool,
