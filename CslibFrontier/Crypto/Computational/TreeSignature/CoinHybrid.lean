@@ -763,48 +763,23 @@ private theorem isOraclePPTOn_chain :
   have hmul := Nat.mul_le_mul_right (2 * (2 * K a + 1 + B a) + 1) (hi.trans (Nat.sub_le _ _))
   enc_len [encCertState_apply, hpath, hlen, K, B] at hpk hsk hlist hmul ⊢
 
-omit hkg hkb hsg hsb hdepth in
-/-- `sigBound` is monotone in both bounds. -/
-theorem sigBound_mono {K K' L L' : ℕ} (hK : K ≤ K') (hL : L ≤ L') :
-    sigBound cs ds cB dB K L ≤ sigBound cs ds cB dB K' L' := by
-  unfold sigBound
-  have h1 : cB * (2 * K + L + 5) ^ dB ≤ cB * (2 * K' + L' + 5) ^ dB :=
-    Nat.mul_le_mul_left cB (Nat.pow_le_pow_left (by omega) dB)
-  exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
-
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_certifyO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encCertState
-      (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) ∧
-    ∀ p : ℕ × List Bool, ∀ c ∈ OracleComp.support (certifyO S T depth p.1 p.2),
-      c.node.length = depth p.1 - 1 ∧ c.keyPair.2.length ≤ 3 * savedCoinBudget ck dk cb db p.1 ∧
-      c.certificates.length = depth p.1 - 1 ∧
-      ∀ e ∈ c.certificates, e.1.length ≤ 3 * savedCoinBudget ck dk cb db p.1 ∧
-        e.2.length ≤ sigBound cs ds cB dB (3 * savedCoinBudget ck dk cb db p.1)
-          (3 * savedCoinBudget ck dk cb db p.1) := by
-  obtain ⟨hchain, hchainInv⟩ := isOraclePPTOn_chain hkg hkb hsg hsb hdepth
+      (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
+  have hchain := (isOraclePPTOn_chain hkg hkb hsg hsb hdepth).1
   have hchainPair := hchain.preprocess
     (input := encProd (encProd encUnary encBits) (encProd encBits encBits))
     (prepare := fun p : (ℕ × List Bool) × (List Bool × List Bool) =>
       (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ChainLoopIn))
     (by fun_prop)
-  refine ⟨(isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with
-    hchainPair, ?_⟩
-  intro p c hc
-  simp only [certifyO, OracleComp.support, OracleComp.mem_supportWith_bind_iff] at hc
-  obtain ⟨root, hroot, hc⟩ := hc
-  have hrootLen := length_le_of_mem_support_nodeKeyO hkg hkb hroot
-  obtain ⟨hpath, -, hsk, hlen, hcerts⟩ := hchainInv ⟨⟨p.1, p.2⟩, root⟩ c hc
-  have hK : loopKeyBound ck dk cb db ⟨⟨p.1, p.2⟩, root⟩ ≤ 3 * savedCoinBudget ck dk cb db p.1 := by
-    change savedCoinBudget ck dk cb db p.1 + root.1.length + root.2.length ≤ _; omega
-  exact ⟨hpath, hsk.trans hK, hlen, fun e he =>
-    ⟨(hcerts e he).1.trans hK, (hcerts e he).2.trans (sigBound_mono hK hK)⟩⟩
+  exact (isOraclePPTOn_nodeKeyO (ComputableInPolyTime.fst _ _) (.const [])).bind_with hchainPair
 
 include hkg hkb hsg hsb hdepth in
 private theorem isOraclePPTOn_signO_aux :
     IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun p : ℕ × List Bool => signO S T depth p.1 p.2) := by
-  have hcert := (isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth).1
+  have hcert := isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
   unfold signO
   refine IsOraclePPTOn.ite (by fun_prop) ?_ ((ComputableInPolyTime.const []).isOraclePPTOn)
   simp only [List.getLastD_eq_getLast?, List.getLast?_eq_getElem?, ← List.getD_eq_getElem?_getD]
@@ -870,7 +845,7 @@ theorem isOraclePPTOn_certifyO (hdepth : ComputableInPolyTime depth encUnary enc
     IsOraclePPTOn (encProd encUnary encBits) encCertState
       (fun p : ℕ × List Bool => certifyO S T depth p.1 p.2) := by
   obtain ⟨_, _, _, _, _, _, _, _, hkg, hkb, hsg, hsb⟩ := exists_seeded_bounds (T := T)
-  exact (isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth).1
+  exact isOraclePPTOn_certifyO_aux hkg hkb hsg hsb hdepth
 
 /-- The oracle signer is uniformly strict oracle PPT in `(n, msg)`. -/
 theorem isOraclePPTOn_signO (hdepth : ComputableInPolyTime depth encUnary encUnary) :

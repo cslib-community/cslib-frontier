@@ -27,6 +27,10 @@ reply lengths along every execution of an oracle-PPT program, neither finite-sta
 open substitution requires a user-supplied `resources` polynomial, state-length bound, invariant,
 or support case split.
 
+## Main definitions
+
+* `Cslib.Probability.encStatelessHandlerCall`: the encoded input of a stateless oracle handler.
+
 ## Main results
 
 * `Cslib.Probability.IsOraclePPTOn.run_interpret_preprocess_open_of_finite`,
@@ -51,6 +55,13 @@ open Turing.MultiTapeTM
 variable {Operation External α β Caller State : Type} [DecidableEq Operation] [DecidableEq External]
   {source : α ↪ List Bool} {input : Caller ↪ List Bool} {output : β ↪ List Bool}
   {operationEncoding : Operation ↪ List Bool} {stateEncoding : State ↪ List Bool}
+
+/-- The input of a stateless oracle handler: the caller's input, then the request (an operation
+and its word). Each pair frames its first part, so this is
+`encProd input (encProd operationEncoding encBits)`. -/
+abbrev encStatelessHandlerCall {Caller Operation : Type} (input : Caller ↪ List Bool)
+    (operationEncoding : Operation ↪ List Bool) : Caller × (Operation × List Bool) ↪ List Bool :=
+  encProd input (encProd operationEncoding encBits)
 
 /-- Open stateful substitution when `State` is finite, requiring no state bound, invariant, or
 reply-length bound. -/
@@ -103,7 +114,7 @@ theorem IsOraclePPTOn.interpret_preprocess_open
     {prepare : Caller → α}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
-    (hhandler : IsOraclePPTOn (encProd input (encProd operationEncoding encBits)) encBits
+    (hhandler : IsOraclePPTOn (encStatelessHandlerCall input operationEncoding) encBits
       fun pair => handler pair.1 pair.2) :
     IsOraclePPTOn input output (fun a => OracleComp.interpret
       (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) (handler a))
@@ -131,7 +142,7 @@ theorem IsOraclePPTOn.isOraclePPTOn_simulate
     {prepare : Caller → α}
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
-    (hhandler : IsOraclePPTOn (encProd input (encProd operationEncoding encBits)) encBits
+    (hhandler : IsOraclePPTOn (encStatelessHandlerCall input operationEncoding) encBits
       fun pair => handler pair.1 pair.2) :
     IsOraclePPTOn input output
       (fun a => ProbOracleComp.simulate (handler a) (program (prepare a))) := by
@@ -178,7 +189,7 @@ theorem IsOraclePPT.interpret_preprocess_open
     {prepare : Caller → ℕ × List Bool}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
-    (hhandler : IsOraclePPTOn (encProd input (encProd operationEncoding encBits)) encBits
+    (hhandler : IsOraclePPTOn (encStatelessHandlerCall input operationEncoding) encBits
       fun pair => handler pair.1 pair.2) :
     IsOraclePPTOn input output (fun a => OracleComp.interpret
       (OracleComp.sumHandler (fun n => ProbOracleComp.sample (ProbComp.unifFin n)) (handler a))
@@ -192,7 +203,7 @@ theorem IsOraclePPT.isOraclePPTOn_simulate
     {prepare : Caller → ℕ × List Bool}
     (hprogram : IsOraclePPT output program)
     (hprepare : ComputableInPolyTime prepare input (encProd encUnary encBits))
-    (hhandler : IsOraclePPTOn (encProd input (encProd operationEncoding encBits)) encBits
+    (hhandler : IsOraclePPTOn (encStatelessHandlerCall input operationEncoding) encBits
       fun pair => handler pair.1 pair.2) :
     IsOraclePPTOn input output
       (fun a => ProbOracleComp.simulate (handler a) (program (prepare a).1 (prepare a).2)) :=

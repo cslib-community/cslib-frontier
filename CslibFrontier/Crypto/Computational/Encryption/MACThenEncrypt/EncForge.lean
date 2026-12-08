@@ -17,8 +17,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Plaintext integrity of MAC-then-Encrypt

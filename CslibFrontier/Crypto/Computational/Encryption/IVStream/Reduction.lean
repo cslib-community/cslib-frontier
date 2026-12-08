@@ -16,12 +16,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Foundations.Data.BitString.List.Operations
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The PRF reduction for random-IV modes
@@ -37,9 +35,8 @@ oracle. The modes differ only in the program `bodyQueries n iv msg` that compute
 message `msg` from initial value `iv`; the program may depend on the message, as CBC mode's does.
 `ivModeToPrfDistinguisher bodyQueries` is the reduction for any such program.
 
-1. The distinguisher is uniform strict oracle PPT whenever the adversary is, `bodyQueries` is
-   strict oracle PPT on `(1ⁿ, iv, msg)` and no output of `bodyQueries` is longer than the message
-   (`isOraclePPT_ivModeToPrfDistinguisher`).
+1. The distinguisher is uniform strict oracle PPT whenever the adversary is and `bodyQueries` is
+   strict oracle PPT on `(1ⁿ, iv, msg)` (`isOraclePPT_ivModeToPrfDistinguisher`).
 2. Against the keyed oracle, if the body queries compute `body n k iv msg` from every `n`-bit
    initial value on whole-block messages, its output law is that of the adversary in the CPA game
    of `ivModeEncrypt body` (`eval_prfRealGame_ivModeToPrfDistinguisher`).
@@ -136,8 +133,6 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
     (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (_hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
-      reply.length ≤ msg.length)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
       ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux :=
@@ -150,20 +145,15 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
       (by realize_ppt))).isOraclePPT
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
-`(1ⁿ, iv, msg)` and none of their outputs is longer than the message, then for every uniform
-strict oracle-PPT adversary, `ivModeToPrfDistinguisher bodyQueries adversary bit` is uniform
-strict oracle PPT. The length condition is sufficient, not necessary: a mode whose body is longer
-than the message is not covered. -/
+`(1ⁿ, iv, msg)`, then for every uniform strict oracle-PPT adversary,
+`ivModeToPrfDistinguisher bodyQueries adversary bit` is uniform strict oracle PPT. -/
 theorem isOraclePPT_ivModeToPrfDistinguisher
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
     (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
-      reply.length ≤ msg.length)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivModeToPrfDistinguisher bodyQueries adversary bit) :=
-  isOraclePPT_ivModeToPrfDistinguisher_blockLen ComputableInPolyTime.id' hbody hbodyLen
-    hadversary bit
+  isOraclePPT_ivModeToPrfDistinguisher_blockLen ComputableInPolyTime.id' hbody hadversary bit
 
 /-! ### The real game -/
 
@@ -353,11 +343,8 @@ theorem isOraclePPT_ivStreamToPrfDistinguisher
     (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
-    IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) := by
-  refine isOraclePPT_ivModeToPrfDistinguisher (isOraclePPTOn_ivStreamBodyQueries hks)
-    (fun _ _ _ _ hreply => ?_) hadversary bit
-  obtain ⟨ks, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-  simp
+    IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) :=
+  isOraclePPT_ivModeToPrfDistinguisher (isOraclePPTOn_ivStreamBodyQueries hks) hadversary bit
 
 /-- **Real game.** If, under every key of length `n`, the keystream queries answered by the keyed
 oracle compute `keystream n k iv blocks` from every `n`-bit initial value `iv`, then against the
