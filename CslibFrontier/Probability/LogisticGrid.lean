@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Softplus
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.BigOperators.Expect
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Field.GeomSum
 import Mathlib.Algebra.Order.BigOperators.Expect
 
@@ -49,10 +50,9 @@ open scoped BigOperators
 theorem abs_midpointGrid_le {n : ℕ} {M : ℝ} (hM : 0 ≤ M) (ℓ : Fin n) :
     |midpointGrid n M ℓ| ≤ M := by
   have hn : (0 : ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero (Fin.pos ℓ).ne'
-  have hℓ : (ℓ : ℝ) + 1 ≤ n := by exact_mod_cast ℓ.isLt
   have h0 : 0 ≤ (2 * (ℓ : ℝ) + 1) * M / n := by positivity
   have h2 : (2 * (ℓ : ℝ) + 1) * M / n ≤ 2 * M := by
-    rw [div_le_iff₀ hn]; nlinarith
+    rw [div_le_iff₀ hn]; cast_nlinarith only [ℓ.isLt, hM]
   rw [midpointGrid, abs_le]
   constructor <;> linarith
 
@@ -181,9 +181,8 @@ theorem inv_eight_mul_le_expect_softplusEntropy {p : ℕ} {M : ℝ} (hM : 1 ≤ 
   have hFJ (j : ℕ) (hj : j < J) : 1 / 4 ≤ F j := by
     apply quarter_le_softplusEntropy
     rw [abs_of_nonneg (by positivity)]
-    have hjJ : (j : ℝ) + 1 ≤ J := by exact_mod_cast hj
     have hJM : (J : ℝ) ≤ p / M := Nat.floor_le (by positivity)
-    calc ((j : ℝ) + 1 / 2) * (M / p) ≤ J * (M / p) := by gcongr; linarith
+    calc ((j : ℝ) + 1 / 2) * (M / p) ≤ J * (M / p) := by gcongr; cast_linarith only [hj]
       _ ≤ p / M * (M / p) := by gcongr
       _ = 1 := by field_simp
   have hsum : (J : ℝ) / 4 ≤ ∑ j : Fin p, F j := by

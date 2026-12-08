@@ -1086,8 +1086,7 @@ theorem exists_polys_of_batchStmt_mem_proximityLang {F : Type} [Field F] [Fintyp
         simpa only [DeepALISystem.batchStmt, Fin.addCases_left] using h
   let Q_poly : Fin (q_extra + 1) → F[X] :=
     Fin.cases hQ0.choose fun j => (hQsucc j).choose
-  let P : Fin w → F[X] := fun i =>
-    if hi : ∃ u : Fin M, sys.maskCol u = i then (hmask hi.choose).choose else 0
+  let P : Fin w → F[X] := Function.extend sys.maskCol (fun u => (hmask u).choose) 0
   have hQ_deg : ∀ j : Fin (q_extra + 1), (Q_poly j).degree < (sys.params.dim 0 + 1 : ℕ) :=
     Fin.cases hQ0.choose_spec.1 fun j => (hQsucc j).choose_spec.1
   have hQ_eval : ∀ j : Fin (q_extra + 1), (Q_poly j).eval z = op.quotVals j :=
@@ -1095,39 +1094,32 @@ theorem exists_polys_of_batchStmt_mem_proximityLang {F : Type} [Field F] [Fintyp
   have hQ_ag : ∀ (j : Fin (q_extra + 1)) (s : Fin (2 ^ sys.params.d)), s ∈ D' →
       Q_orc j s = (Q_poly j).eval (sys.evalDom s) :=
     Fin.cases hQ0.choose_spec.2.2 fun j => (hQsucc j).choose_spec.2.2
+  have hP_factors : Function.FactorsThrough (fun u => (hmask u).choose) sys.maskCol :=
+    fun u₁ u₂ hcol => eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
+      (hinterp_card.trans hD'_card) (hmask u₁).choose_spec.1 (hmask u₂).choose_spec.1
+      fun s hs => ((hmask u₁).choose_spec.2.2 s hs).symm.trans <|
+        (congrArg (fun c => T c s) hcol).trans ((hmask u₂).choose_spec.2.2 s hs)
+  have hP_mask_eq : ∀ u : Fin M, P (sys.maskCol u) = (hmask u).choose :=
+    fun u => hP_factors.extend_apply 0 u
   have hP_deg : ∀ i : Fin w, (P i).degree < (sys.params.dim 0 + 1 : ℕ) := fun i => by
-    dsimp only [P]
-    split_ifs with hi
-    · exact (hmask hi.choose).choose_spec.1
-    · rw [degree_zero]
+    by_cases hi : ∃ u : Fin M, sys.maskCol u = i
+    · obtain ⟨u, rfl⟩ := hi
+      rw [hP_mask_eq u]
+      exact (hmask u).choose_spec.1
+    · rw [show P i = 0 from Function.extend_apply' _ _ _ hi, degree_zero]
       exact WithBot.bot_lt_coe _
-  have hP_mask_eq : ∀ u : Fin M, P (sys.maskCol u) = (hmask u).choose := fun u => by
-    have hi : ∃ u' : Fin M, sys.maskCol u' = sys.maskCol u := ⟨u, rfl⟩
-    have hP_def : P (sys.maskCol u) = (hmask hi.choose).choose := dite_eq_left hi
-    rw [hP_def]
-    refine eq_of_degree_lt_of_eval_eq_on sys.evalDom_injective
-      (hinterp_card.trans hD'_card) (hmask hi.choose).choose_spec.1 (hmask u).choose_spec.1
-      fun s hs => ?_
-    have h₁ := (hmask hi.choose).choose_spec.2.2 s hs
-    have h₂ := (hmask u).choose_spec.2.2 s hs
-    have hcol : T (sys.maskCol hi.choose) s = T (sys.maskCol u) s :=
-      congrArg (fun c => T c s) hi.choose_spec
-    exact h₁.symm.trans (hcol.trans h₂)
   refine ⟨P, Q_poly, ?_, ?_, hP_deg, hQ_deg,
     fun u => by rw [hP_mask_eq u]; exact (hmask u).choose_spec.2.1, hQ_eval⟩
   · rw [Fintype.mem_piFinset]
     intro i
-    dsimp only [traceColCandList, P]
-    split_ifs with hi
-    · rw [mem_agreePolyList]
-      refine ⟨(hmask hi.choose).choose_spec.1, hD'_card.trans (Finset.card_le_card fun s hs => ?_)⟩
-      rw [Finset.mem_filter]
-      refine ⟨Finset.mem_univ s, ?_⟩
-      have h := (hmask hi.choose).choose_spec.2.2 s hs
-      have hcol : T (sys.maskCol hi.choose) s = T i s :=
-        congrArg (fun c => T c s) hi.choose_spec
-      exact h.symm.trans hcol
-    · exact Finset.mem_singleton_self 0
+    dsimp only [traceColCandList]
+    by_cases hi : ∃ u : Fin M, sys.maskCol u = i
+    · obtain ⟨u, rfl⟩ := hi
+      rw [ite_eq_left ⟨u, rfl⟩, hP_mask_eq u, mem_agreePolyList]
+      exact ⟨(hmask u).choose_spec.1, hD'_card.trans (Finset.card_le_card fun s hs =>
+        Finset.mem_filter.mpr ⟨Finset.mem_univ s, ((hmask u).choose_spec.2.2 s hs).symm⟩)⟩
+    · rw [ite_eq_right hi, show P i = 0 from Function.extend_apply' _ _ _ hi]
+      exact Finset.mem_singleton_self 0
   · rw [Fintype.mem_piFinset]
     intro j
     rw [mem_agreePolyList]

@@ -200,16 +200,19 @@ def pushChildren : Code .standard 128 :=
   .seq prepareThird (.seq pushFrame (.seq prepareSecond
     (.seq pushFrame (.seq prepareFirst pushFrame))))
 
-/-- A popped record either skips exactly the mathematical guard or executes the complete node. -/
-def body : Code .standard 128 :=
-  let f := slot 0
-  let n₀ := slot 2
-  let n₁ := slot 4
-  let n₂ := slot 6
+/-- Test a popped record's fuel and three lengths, then run the supplied live-node code in the
+same register bank. A skipped descriptor executes one self-copy. -/
+def dispatch {r : ℕ} (bank : Fin 128 → Fin r) (live : Code .standard r) : Code .standard r :=
+  let z := bank zero
+  let f := bank (slot 0)
   let selfCopy := Code.op (B := Basis.standard) (.copy f f)
-  .seq popFrame (.branch (.eq f zero) selfCopy
-    (.branch (.eq n₀ zero) selfCopy (.branch (.eq n₁ zero) selfCopy
-      (.branch (.eq n₂ zero) selfCopy (.seq visit pushChildren)))))
+  .branch (.eq f z) selfCopy
+    (.branch (.eq (bank (arrayLength 0)) z) selfCopy
+      (.branch (.eq (bank (arrayLength 1)) z) selfCopy
+        (.branch (.eq (bank (arrayLength 2)) z) selfCopy live)))
+
+/-- Pop one pending record and, when live, visit it and push its three children. -/
+def body : Code .standard 128 := .seq popFrame (dispatch id (.seq visit pushChildren))
 
 /-- The actual pending-word stack, including zero-fuel and empty entries, controls the loop. -/
 def loop : Code .standard 128 := .loop (.lt zero (registers WordStack.len)) body

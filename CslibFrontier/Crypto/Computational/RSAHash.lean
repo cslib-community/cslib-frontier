@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Collision resistance from RSA
@@ -233,46 +234,38 @@ theorem isPPT_rsaHashToRSA {A : CollisionFinderFor RSAHashKey}
       (fun p => A p.1 p.2)) : (rsaHashToRSA A).IsPPT := by
   have hrun := hA.preprocess
     (prepare := fun x : RSAInput => (x.secParam, (⟨x.publicKey, x.challenge⟩ : RSAHashKey)))
-    (by fun_prop)
-  have hsnd := ComputableInPolyTime.snd encRSAInput (encProd encBits encBits)
-  have hd₁ := rsaHashDecoder.computableInPolyTime.comp hsnd.fst'
-  have hd₂ := rsaHashDecoder.computableInPolyTime.comp hsnd.snd'
-  have hroot := computableInPolyTime_rsaHashRoot
-    (N := fun p : RSAInput × (List Bool × List Bool) => p.1.publicKey.N)
-    (e := fun p => p.1.publicKey.e) (y := fun p => p.1.challenge)
-    (by fun_prop) (by fun_prop) (by fun_prop) hd₁.fst' hd₁.snd' hd₂.fst' hd₂.snd'
+    (by polytime)
+  have hdec := rsaHashDecoder.computableInPolyTime
   refine (hrun.map_with
     (f := fun x pair => rsaHashRoot x.publicKey.N x.publicKey.e x.challenge
       (rsaHashDecoder.decode pair.1).1 (rsaHashDecoder.decode pair.1).2
-      (rsaHashDecoder.decode pair.2).1 (rsaHashDecoder.decode pair.2).2) hroot).congr fun x => ?_
+      (rsaHashDecoder.decode pair.2).1 (rsaHashDecoder.decode pair.2).2)
+    (computableInPolyTime_rsaHashRoot (by polytime) (by polytime) (by polytime)
+      (by polytime) (by polytime) (by polytime) (by polytime))).congr fun x => ?_
   simp only [rsaHashToRSA, Functor.map_map]
 
 /-- The RSA hash is computable in polynomial time from the key and the word. -/
 theorem computableInPolyTime_rsaHash :
     ComputableInPolyTime (fun p : RSAHashKey × List Bool => rsaHash p.1 p.2)
       (encProd encRSAHashKey encBits) encNat := by
-  have hd := rsaHashDecoder.computableInPolyTime.comp
-    (ComputableInPolyTime.snd encRSAHashKey encBits)
-  have hN : ComputableInPolyTime (fun p : RSAHashKey × List Bool => p.1.publicKey.N)
-      (encProd encRSAHashKey encBits) encNat := by fun_prop
+  have hdec := rsaHashDecoder.computableInPolyTime
   exact ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_mul'
-      (computableInPolyTime_powMod hN hd.fst' (by fun_prop))
-      (computableInPolyTime_powMod hN (by fun_prop) hd.snd')) hN
+      (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime))
+      (computableInPolyTime_powMod (by polytime) (by polytime) (by polytime))) (by polytime)
 
 /-- The domain test of the RSA hash is computable in polynomial time. -/
 theorem computableInPolyTime_validRSAHashInput :
     ComputableInPolyTime
       (fun p : (ℕ × RSAHashKey) × List Bool => validRSAHashInput p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encRSAHashKey) encBits) encBool := by
-  have hd := rsaHashDecoder.computableInPolyTime.comp
-    (ComputableInPolyTime.snd (encProd encUnary encRSAHashKey) encBits)
-  have hN : ComputableInPolyTime (fun p : (ℕ × RSAHashKey) × List Bool => p.1.2.publicKey.N)
-      (encProd (encProd encUnary encRSAHashKey) encBits) encNat := by fun_prop
-  exact (((hd.encoding_comp.beq (ComputableInPolyTime.snd _ _)).bool_and'
-    (hd.fst'.binary_lt' hN)).bool_and'
-    (ComputableInPolyTime.decide_eq' (hd.fst'.binary_gcd' hN) (.const 1))).bool_and'
-    (hd.snd'.binary_lt' (by fun_prop))
+  have hdec := rsaHashDecoder.computableInPolyTime
+  have hcop : ComputableInPolyTime
+      (fun p : (ℕ × RSAHashKey) × List Bool =>
+        decide (Nat.Coprime (rsaHashDecoder.decode p.2).1 p.1.2.publicKey.N))
+      (encProd (encProd encUnary encRSAHashKey) encBits) encBool :=
+    ComputableInPolyTime.decide_eq' (by polytime) (.const 1)
+  polytime [validRSAHashInput]
 
 /-- A collision of the RSA hash at a key with prime `e` and a unit base `y < N` decodes to pairs
 from which `rsaHashRoot` computes an `e`-th root of `y`. -/

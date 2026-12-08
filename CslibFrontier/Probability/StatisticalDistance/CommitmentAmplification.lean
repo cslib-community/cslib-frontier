@@ -16,10 +16,10 @@ import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.GCongr
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -728,8 +728,7 @@ theorem amplifyCommitment_exists {p q g η : ℝ} (hp0 : 0 ≤ p) (hq0 : 0 ≤ q
         exact h
       have hm_gt : 13 * Real.log (1 / g) < (m : ℝ) := by
         dsimp only [m]
-        push_cast
-        linarith [Nat.le_ceil (13 * Real.log (1 / g))]
+        cast_linarith [Nat.le_ceil (13 * Real.log (1 / g))]
       have hlog_pow : Real.log (1 / g) < (m : ℝ) * Real.log (13 / 12) := by
         have hm0 : (0 : ℝ) < m := Nat.cast_pos.mpr (Nat.succ_pos _)
         nlinarith

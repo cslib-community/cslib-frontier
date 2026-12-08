@@ -28,12 +28,11 @@ open MultiTapeTM
 
 /-- Actual search arguments and a binary counter through the first excluded schedule number. -/
 @[expose] noncomputable def callerSpace (k : ℕ) (args : Args) : ℕ :=
-  let (_, _, q) := args
-  8 * ((encArgs args).length + 2 * (k + 1) * q + 1)
+  8 * ((encArgs args).length + 2 * (k + 1) * args.horizon + 1)
 
 /-- One retained caller plus one evaluator within allowance `A N b q`, with call framing. -/
 @[expose] noncomputable def space (k : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (N b q : ℕ) : ℕ :=
-  2 * callerSpace k (N, b, q) + A N b q + 2
+  2 * callerSpace k ⟨N, b, q⟩ + A N b q + 2
 
 /-- The complete schedule counter uses only linearly many horizon bits. -/
 theorem counter_encoding_le (k q σ : ℕ) (hσ : σ ≤ 3 ^ ((k + 1) * q)) :
@@ -47,44 +46,45 @@ theorem counter_encoding_le (k q σ : ℕ) (hσ : σ ≤ 3 ^ ((k + 1) * q)) :
 /-- Every possible decision payload and every in-range cursor fit the same caller allowance. -/
 theorem caller_encoding_le (k N b q σ : ℕ) (result : Option Bool)
     (hσ : σ ≤ 3 ^ ((k + 1) * q)) :
-    (encCaller ((N, b, q), σ, result)).length ≤ callerSpace k (N, b, q) := by
+    (encCaller ⟨⟨N, b, q⟩, σ, result⟩).length ≤ callerSpace k ⟨N, b, q⟩ := by
   have hc := counter_encoding_le k q σ hσ
   have hr : (encSilentOption encBool result).length ≤ 2 := by
     cases result <;> simp only [encSilentOption_none, encSilentOption_some, List.length_nil,
       List.length_cons, encBool_apply] <;> omega
-  simp only [encCaller, length_encProd, callerSpace]
+  simp only [encCaller_apply, encCallerFields, length_encProd, callerSpace]
   omega
 
 /-- Resumption cannot pass the first excluded schedule number. -/
 theorem resume_counter_le {k : ℕ} (E : Evaluator)
     (N b q σ : ℕ) (result : Option Bool) (returned : E.State)
-    (hpending : pending k ((N, b, q), σ, result) = true) :
-    cursor (resume E ((N, b, q), σ, result) returned) ≤ 3 ^ ((k + 1) * q) := by
-  have hσ := ScheduleCounter.succ_le_bound (Eq.mp (Bool.and_eq_true _ _) hpending).2
-  cases ho : E.outcome ((N, b, q), returned) <;>
-    simp only [resume, ho, cursor] <;> omega
+    (hpending : pending k ⟨⟨N, b, q⟩, σ, result⟩ = true) :
+    (resume E ⟨⟨N, b, q⟩, σ, result⟩ returned).cursor ≤ 3 ^ ((k + 1) * q) := by
+  have hσ : σ + 1 ≤ 3 ^ ((k + 1) * q) :=
+    ScheduleCounter.succ_le_bound (Eq.mp (Bool.and_eq_true _ _) hpending).2
+  cases ho : E.outcome (⟨N, b, q⟩, returned) <;>
+    simp only [resume, ho] <;> omega
 
 /-- Each physical prefix of one candidate stores just one caller and the actual callee. -/
 theorem runFrom_one_encoding_le {k : ℕ} (E : Evaluator) (A : ℕ → ℕ → ℕ → ℕ)
     (N b q σ : ℕ) (result : Option Bool) (w : List Bool) (T : ℕ)
-    (hpending : pending k ((N, b, q), σ, result) = true)
-    (hpre : ∀ u < T, E.machine.halted (E.machine.runFrom w (E.start (N, b, σ, q)) u) = false)
-    (hhalt : E.machine.halted (E.machine.runFrom w (E.start (N, b, σ, q)) T) = true)
-    (hsize : ∀ u ≤ T, (E.encState (E.machine.runFrom w (E.start (N, b, σ, q)) u)).length ≤
+    (hpending : pending k ⟨⟨N, b, q⟩, σ, result⟩ = true)
+    (hpre : ∀ u < T, E.machine.halted (E.machine.runFrom w (E.start ⟨N, b, σ, q⟩) u) = false)
+    (hhalt : E.machine.halted (E.machine.runFrom w (E.start ⟨N, b, σ, q⟩) T) = true)
+    (hsize : ∀ u ≤ T, (E.encState (E.machine.runFrom w (E.start ⟨N, b, σ, q⟩) u)).length ≤
       A N b q)
     (t : ℕ) (ht : t ≤ T + 2) :
-    (encState E ((machine E k).runFrom w (.inl ((N, b, q), σ, result)) t)).length ≤
+    (encState E ((machine E k).runFrom w (.inl ⟨⟨N, b, q⟩, σ, result⟩) t)).length ≤
       space k A N b q := by
-  let c : CallerState := ((N, b, q), σ, result)
-  let start := E.start (N, b, σ, q)
+  let c : CallerState := ⟨⟨N, b, q⟩, σ, result⟩
+  let start := E.start ⟨N, b, σ, q⟩
   have hσ := (ScheduleCounter.valid_eq_true_iff k σ q).mp (Eq.mp (Bool.and_eq_true _ _) hpending).2
   have hcaller := caller_encoding_le k N b q σ result hσ.le
   have hnext : (encCaller (resume E c (E.machine.runFrom w start T))).length ≤
-      callerSpace k (N, b, q) := by
-    change (encCaller (match E.outcome ((N, b, q), E.machine.runFrom w start T) with
-      | some answer => ((N, b, q), σ, some answer)
-      | none => ((N, b, q), σ + 1, none))).length ≤ _
-    cases ho : E.outcome ((N, b, q), E.machine.runFrom w start T) <;>
+      callerSpace k ⟨N, b, q⟩ := by
+    change (encCaller (match E.outcome (⟨N, b, q⟩, E.machine.runFrom w start T) with
+      | some answer => ⟨⟨N, b, q⟩, σ, some answer⟩
+      | none => ⟨⟨N, b, q⟩, σ + 1, none⟩)).length ≤ _
+    cases ho : E.outcome (⟨N, b, q⟩, E.machine.runFrom w start T) <;>
       apply caller_encoding_le <;> omega
   have hreq : request E k c = some start := by
     simp only [request, c, hpending, ↓reduceIte, start]

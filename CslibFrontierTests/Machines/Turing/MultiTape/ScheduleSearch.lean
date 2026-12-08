@@ -24,6 +24,18 @@ namespace CslibFrontierTests.ScheduleSearch
 
 open Turing MultiTapeTM MultiTapePTM.BlockComputation
 
+-- Named records retain the former binary field order and all framing bit-for-bit.
+example (a : ScheduleSearch.Args) : ScheduleSearch.encArgs a =
+    encProd encNat (encProd encNat encNat) (a.inputLength, a.blockWidth, a.horizon) := rfl
+
+example (a : ScheduleSearch.StartArgs) : ScheduleSearch.encStartArgs a =
+    encProd encNat (encProd encNat (encProd encNat encNat))
+      (a.inputLength, a.blockWidth, a.schedule, a.horizon) := rfl
+
+example (c : ScheduleSearch.CallerState) : ScheduleSearch.encCaller c =
+    encProd ScheduleSearch.encArgs (encProd encNat (encSilentOption encBool))
+      (c.args, c.cursor, c.result) := rfl
+
 /-- The singleton control-state encoding used by the numeric header examples. -/
 abbrev code : Fin 1 ≃ Fin 1 := Equiv.refl _
 
@@ -52,11 +64,11 @@ example : ScheduleCounter.valid 0 (1, 0) = false := by decide
 def returned (first second : ℕ) : InitializedEvaluator.State 0 (Fin 1) :=
   .inr (.inl ((1, 1, 0, 1, 3, 8, 64), (17, 1, 2), [first, second, 17, 17], [], none))
 
-example : InitializedEvaluator.outcome code ((1, 1, 1), returned 18 17) = some false := by
+example : InitializedEvaluator.outcome code (⟨1, 1, 1⟩, returned 18 17) = some false := by
   decide
-example : InitializedEvaluator.outcome code ((1, 1, 1), returned 18 19) = some true := by
+example : InitializedEvaluator.outcome code (⟨1, 1, 1⟩, returned 18 19) = some true := by
   decide
-example : InitializedEvaluator.outcome code ((1, 1, 1), returned 20 17) = none := by decide
+example : InitializedEvaluator.outcome code (⟨1, 1, 1⟩, returned 20 17) = none := by decide
 
 /-- A source that halts on its first step without accepting. -/
 def stop : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =>
@@ -66,23 +78,23 @@ def stop : MultiTapeTM 0 Bool (Fin 1) := MultiTapeTM.ofTr 0 fun _ _ _ =>
 noncomputable abbrev evaluator : ScheduleSearch.Evaluator :=
   InitializedEvaluator.scheduleEvaluator stop code
 
-example : ScheduleSearch.resume evaluator ((1, 1, 1), 1, none) (returned 18 17) =
-    ((1, 1, 1), 1, some false) := by decide
-example : ScheduleSearch.resume evaluator ((1, 1, 1), 1, none) (returned 18 19) =
-    ((1, 1, 1), 1, some true) := by decide
-example : ScheduleSearch.resume evaluator ((1, 1, 1), 1, none) (returned 20 17) =
-    ((1, 1, 1), 2, none) := by decide
-example : (ScheduleSearch.caller 0).halted ((1, 1, 1), 1, some false) = true := by decide
-example : (ScheduleSearch.caller 0).halted ((1, 1, 1), 3, none) = true := by decide
-example : (ScheduleSearch.caller 0).halted ((1, 1, 1), 2, none) = false := by decide
+example : ScheduleSearch.resume evaluator ⟨⟨1, 1, 1⟩, 1, none⟩ (returned 18 17) =
+    ⟨⟨1, 1, 1⟩, 1, some false⟩ := by decide
+example : ScheduleSearch.resume evaluator ⟨⟨1, 1, 1⟩, 1, none⟩ (returned 18 19) =
+    ⟨⟨1, 1, 1⟩, 1, some true⟩ := by decide
+example : ScheduleSearch.resume evaluator ⟨⟨1, 1, 1⟩, 1, none⟩ (returned 20 17) =
+    ⟨⟨1, 1, 1⟩, 2, none⟩ := by decide
+example : (ScheduleSearch.caller 0).halted ⟨⟨1, 1, 1⟩, 1, some false⟩ = true := by decide
+example : (ScheduleSearch.caller 0).halted ⟨⟨1, 1, 1⟩, 3, none⟩ = true := by decide
+example : (ScheduleSearch.caller 0).halted ⟨⟨1, 1, 1⟩, 2, none⟩ = false := by decide
 
 /-- The generic search theorem applies to the Williams instance. -/
 example (w : List Bool) (b q : ℕ) [NeZero b] : ∃ T,
     (ScheduleSearch.machine evaluator 0).halted
       ((ScheduleSearch.machine evaluator 0).runFrom w
-        (ScheduleSearch.initial evaluator (w.length, b, q)) T) = true ∧
+        (ScheduleSearch.initial evaluator ⟨w.length, b, q⟩) T) = true ∧
     ScheduleSearch.answer ((ScheduleSearch.machine evaluator 0).runFrom w
-      (ScheduleSearch.initial evaluator (w.length, b, q)) T) =
+      (ScheduleSearch.initial evaluator ⟨w.length, b, q⟩) T) =
         RootDecision.boundaryDecision stop w (q * b) := by
   obtain ⟨T, hhalt, hanswer, -⟩ := ScheduleSearch.exists_runFrom_boundaryDecision
     (InitializedEvaluator.scheduleEvaluator_correct stop code) w b q

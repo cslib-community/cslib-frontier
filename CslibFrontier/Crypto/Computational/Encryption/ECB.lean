@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Crypto.Primitives.BlockCipher.ECB
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -157,11 +158,6 @@ noncomputable def ecbToPrpDistinguisher (ℓ : ℕ → ℕ) (A : Encryption.Adve
 
 /-! ### Admissible pairs -/
 
-/-- Reading words of `w` bits as bit strings is injective. -/
-private theorem ofList_injOn {w : ℕ} {x y : List Bool} (hx : x.length = w) (hy : y.length = w)
-    (h : BitString.ofList w x = BitString.ofList w y) : x = y := by
-  rw [← BitString.ofFn_ofList hx, ← BitString.ofFn_ofList hy, h]
-
 /-- An admissible word pair gives an admissible pair of block lists. -/
 private theorem distinctAdmissible_of_ecbValid {ℓ : ℕ → ℕ} {n : ℕ} {m₀ m₁ : List Bool}
     (h : E.ecbValid ℓ n [] m₀ m₁ = true) :
@@ -172,7 +168,7 @@ private theorem distinctAdmissible_of_ecbValid {ℓ : ℕ → ℕ} {n : ℕ} {m�
   obtain ⟨⟨⟨⟨hlen, -⟩, hℓ⟩, h₀⟩, h₁⟩ := h
   have hnodup {m : List Bool} (hm : (E.ecbBlocks n m).Nodup) :
       ((E.ecbBlocks n m).map (BitString.ofList (E.blockLen n))).Nodup :=
-    hm.map_on fun x hx y hy hxy => ofList_injOn (BitString.length_of_mem_listRows hx)
+    hm.map_on fun x hx y hy hxy => BitString.ofList_injOn _ (BitString.length_of_mem_listRows hx)
       (BitString.length_of_mem_listRows hy) hxy
   simp only [ECB.distinctAdmissible, List.length_map, BitString.length_listRows, hlen,
     decide_eq_true_eq, true_and]

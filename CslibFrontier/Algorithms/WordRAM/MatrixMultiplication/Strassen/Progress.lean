@@ -32,19 +32,6 @@ open Cslib.WordRAM Cslib.WordRAM.Signed
     Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k (phase.val + 1) u v s r
   else Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k phase.val u v s r
 
-/-- Quarters with zero contribution need no native write to reach the next partial sum. -/
-theorem progressValue_eq_next (p k : ℕ) (phase : Fin 7) (done : Fin 4 → Bool)
-    (u v : ℕ → ℤ) (s : Fin 4) (j : ℕ)
-    (hzero : done s = false →
-      Cslib.Algorithms.MatrixMultiplication.Strassen.contribution phase s = 0) :
-    progressValue p k phase done u v s j =
-      Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue p k (phase.val + 1) u v s j := by
-  cases hd : done s
-  · simp only [progressValue, hd, Bool.false_eq_true, ite_false,
-      Cslib.Algorithms.MatrixMultiplication.Strassen.partialValue_succ, hzero hd,
-      zero_mul, add_zero]
-  · simp only [progressValue, hd, ite_true]
-
 /-- Both sides of the intra-stage invariant inherit the proved four-contribution bound. -/
 theorem progressValue_natAbs_le {p k A B j : ℕ} (phase : Fin 7) (done : Fin 4 → Bool)
     (u v : ℕ → ℤ) (s : Fin 4)

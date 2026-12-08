@@ -105,6 +105,27 @@ variable {V : Type*}
     simp only [imps_cons, Proposition.size, ih, proofSize_cons, List.length_cons]
     omega
 
+/-- The symbol size of an atomic formula `var v` is `1`. -/
+theorem Formula.size_var (v : V) : (var v).size = 1 := rfl
+
+/-- The symbol size of `⊥` is `1`. -/
+theorem Formula.size_bot : (⊥ : Formula V).size = 1 := rfl
+
+/-- The symbol size of `¬φ` (`φ → ⊥`) is `φ.size + 2`. -/
+theorem Formula.size_neg (φ : Formula V) : (Proposition.neg φ).size = φ.size + 2 := rfl
+
+/-- Substitution on an atomic variable returns the substituted formula. -/
+theorem subst_atom {α : Type*} (σ : α → Formula V) (a : α) :
+    (var a).subst σ = σ a := rfl
+
+/-- Substitution fixes `⊥`. -/
+theorem subst_falsum {α : Type*} (σ : α → Formula V) :
+    (⊥ : Formula α).subst σ = ⊥ := rfl
+
+/-- Substitution commutes with negation. -/
+theorem subst_neg {α : Type*} (σ : α → Formula V) (A : Formula α) :
+    (Proposition.neg A).subst σ = Proposition.neg (A.subst σ) := rfl
+
 /-- Substitution commutes with conjunction. -/
 theorem subst_and {α : Type*} (σ : α → Formula V) (A B : Formula α) :
     (Proposition.and A B).subst σ = .and (A.subst σ) (B.subst σ) := rfl

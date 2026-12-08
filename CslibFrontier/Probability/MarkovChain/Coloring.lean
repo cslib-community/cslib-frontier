@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.OptimalCoupling
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -339,10 +340,7 @@ theorem exists_coupling_glauberColoringOn (hq : G.maxDegree < q) {U : Finset V}
     have hupd (c : Fin q × Fin q) :
         (hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℝ) =
           (1 - if x w ≠ y w then 1 else 0) + 1 * if c.1 ≠ c.2 then 1 else 0 := by
-      have h' : ((hammingDist (Function.update x w c.1) (Function.update y w c.2) : ℕ) : ℝ) +
-          ((if x w ≠ y w then 1 else 0 : ℕ) : ℝ) = 1 + ((if c.1 ≠ c.2 then 1 else 0 : ℕ) : ℝ) :=
-        mod_cast (hxy ▸ hammingDist_update_update x y w c.1 c.2)
-      push_cast at h'; linarith
+      cast_linarith only [hxy ▸ hammingDist_update_update x y w c.1 c.2]
     simp only [hupd]
     rw [sum_affine (γ w) _ 1, one_mul]
     have hev : ∑ c, ((γ w) c).toReal * (if c.1 ≠ c.2 then (1 : ℝ) else 0) =

@@ -13,9 +13,7 @@ public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Boosting.Sampling
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Languages.Probabilistic.Notation
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Fresh masks for a pseudoentropy pair
@@ -154,10 +152,8 @@ theorem maskedSample_prediction_gap {α β : Type} [Fintype α] (source : ProbCo
 theorem isPPTOn_maskBit {α : Type} {input : α ↪ List Bool} {mask : α → ProbComp Bool}
     {truth : α → Bool} (hmask : IsPPTOn input encBool mask)
     (htruth : ComputableInPolyTime truth input encBool) :
-    IsPPTOn input encBool (fun a => maskBit (mask a) (truth a)) :=
-  hmask.bind_with (IsPPTOn.cond (.snd input encBool)
-    (isPPTOn_uniform_bool (encProd input encBool))
-    ((ComputableInPolyTime.fst input encBool).trans htruth).isPPTOn)
+    IsPPTOn input encBool (fun a => maskBit (mask a) (truth a)) := by
+  realize_ppt [maskBit]
 
 /-- Masked sampling composes a certified source, observation, label, and mask. All callbacks may
 capture the original input, and all intermediate encodings are charged. -/
@@ -172,10 +168,8 @@ theorem isPPTOn_maskedSample {α β γ : Type} {input : α ↪ List Bool}
       (encProd input sample) encBool)
     (hmask : IsPPTOn (encProd input sample) encBool (fun pair => mask pair.1 pair.2)) :
     IsPPTOn input (encProd output encBool)
-      (fun a => maskedSample (source a) (observe a) (truth a) (mask a)) :=
-  hsource.bind_with ((isPPTOn_maskBit hmask htruth).map_with
-    (((ComputableInPolyTime.fst (encProd input sample) encBool).trans hobserve).prod
-      (.snd _ encBool)))
+      (fun a => maskedSample (source a) (observe a) (truth a) (mask a)) := by
+  realize_ppt [maskedSample]
 
 /-- Predict from one public observation by simulating a random-coordinate masked hybrid.
 Hidden labels and masks are computed only on independently generated surrounding samples. -/
@@ -225,14 +219,7 @@ theorem isPPTOn_maskedSequencePredictor {Param α β : Type} {input : Param ↪ 
       (fun pair => test pair.1 pair.2))
     (hobservation : ComputableInPolyTime observation input output) :
     IsPPTOn input encBool (fun a => maskedSequencePredictor (source a) (observe a)
-      (truth a) (mask a) (count a) (test a) (observation a)) :=
-  let p1 := ComputableInPolyTime.fst input encBool
-  let eL := encList (encProd output encBool)
-  isPPTOn_bitPredictor (isPPTOn_sequenceTest
-    ((isPPTOn_maskedSample hsource hobserve htruth hmask).preprocess p1)
-    ((hsource.map_with (f := fun a x => (observe a x, truth a x))
-      (hobserve.prod htruth)).preprocess p1) (p1.trans hcount)
-    (htest.preprocess ((ComputableInPolyTime.fst (encProd input encBool) eL).fst'.prod
-      (.snd _ eL))) ((p1.trans hobservation).prod (.snd input encBool)))
+      (truth a) (mask a) (count a) (test a) (observation a)) := by
+  realize_ppt [maskedSequencePredictor]
 
 end Cslib.Crypto.Pseudoentropy

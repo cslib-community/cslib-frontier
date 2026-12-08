@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -198,13 +199,9 @@ theorem advantage_hybrid_le :
           (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) true) := by
   simp only [Experiment.advantage, eval_cpaExperiment_hybridDistinguisher_false,
     eval_cpaExperiment_hybridDistinguisher_true]
-  refine (Game.advantage_triangle _ (ProbComp.eval
-    (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) false)) _).trans ?_
-  refine (add_le_add le_rfl (Game.advantage_triangle _ (ProbComp.eval
-    (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) true)) _)).trans_eq ?_
-  rw [Game.advantage_comm (ProbComp.eval
-    (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) true))]
-  ac_rfl
+  game_trans [ProbComp.eval (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) false),
+    ProbComp.eval (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) true)] using
+    [le_rfl, le_rfl, le_rfl]
 
 /-- Concrete finite-instance step (not the cited theorem [BonehShoup2023], Exercise 11.9(b),
 §11.8, pp. 460–461; see `CslibFrontier/Crypto/Computational/Encryption/Hybrid.lean` and

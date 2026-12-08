@@ -30,7 +30,7 @@ namespace Cslib.PartyTensor
 
 open scoped Kronecker Matrix
 
-variable {K : Type}
+variable {K : Type*}
 
 /-- The coefficient matrix of a two-party tensor, with party zero indexing rows. -/
 @[expose] def toMatrix (t : PartyTensor K (Fin 2)) : Matrix (t.Index 0) (t.Index 1) K :=
@@ -68,7 +68,7 @@ private theorem rank_le_of_cover {κ : Type} [Fintype κ] (s : PartyTensor K (Fi
 
 /-- Matrix rank on two-party tensors. Pullback along a map of parties to `Fin 2` evaluates
 the rank across that cut. -/
-noncomputable def SpectralPoint.matrixRank (K : Type) [Field K] : SpectralPoint K (Fin 2) where
+noncomputable def SpectralPoint.matrixRank (K : Type*) [Field K] : SpectralPoint K (Fin 2) where
   toFun t := t.toMatrix.rank
   nonneg _ := Nat.cast_nonneg _
   map_one := by

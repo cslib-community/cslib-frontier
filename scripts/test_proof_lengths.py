@@ -140,6 +140,42 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual(by_name["natCast_mul_ofNat_eq"]["body_lines"], 1)
         self.assertEqual(by_name["natCast_mul_ofNat_eq"]["group"], "Tactics")
 
+    def test_single_line_open_in_prefix_declarations_and_examples(self) -> None:
+        # Regression (PR #12412): `open Classical in private theorem foo ...` on one line was
+        # previously invisible to `DECL` and `EXAMPLE_DECL`.
+        source = (
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "namespace Demo\n"
+            "open Classical in private theorem inline_open (n : Nat) : n = n := by\n"
+            "  rfl\n\n"
+            "open scoped BigOperators in theorem inline_scoped : True := by\n"
+            "  trivial\n\n"
+            "open Classical in open scoped BigOperators in @[simp] private lemma chained_open : True := by\n"
+            "  trivial\n\n"
+            "open Classical in\n"
+            "private theorem multiline_open : True := by\n"
+            "  trivial\n\n"
+            "open Classical in example : True := by\n"
+            "  trivial\n"
+            "end Demo\n"
+        )
+        rows = pl.scan(source, "CslibFrontier/Crypto/Demo.lean")
+        self.assertEqual(
+            [(r["full_name"], r["kind"], r["line"], r["body_lines"]) for r in rows],
+            [
+                ("Demo.inline_open", "theorem", 5, 1),
+                ("Demo.inline_scoped", "theorem", 8, 1),
+                ("Demo.chained_open", "lemma", 11, 1),
+                ("Demo.multiline_open", "theorem", 15, 1),
+            ],
+        )
+        ex_rows = [r for r, _ in pl.scan_example_bodies(source, "CslibFrontier/Crypto/Demo.lean")]
+        self.assertEqual(
+            [(r["full_name"], r["line"], r["body_lines"]) for r in ex_rows],
+            [("Demo.example (line 18)", 18, 1)],
+        )
+
     def test_groups_are_unshadowed_and_preserve_existing_names(self) -> None:
         prefixes = [prefix for _, prefix in pl.GROUPS]
         for idx, prefix in enumerate(prefixes):
@@ -927,6 +963,13 @@ class ProofLengthsTests(unittest.TestCase):
             "CslibFrontier/A.lean": (
                 mk_proof("cross_100", 105, 4, "old")
                 + mk_proof("cross_60_mod", 62, 1, "old")
+                + mk_proof("grow_packed_cross_60", 32, 12, "old")
+                + mk_proof("grow_already_over_60", 37, 12, "old")
+                + mk_proof("newly_cross_60_one_semi", 58, 1, "old")
+                + mk_proof("duck_60_two_semis", 61, 0, "old")
+                + mk_proof("unpack_same_total", 45, 10, "old")
+                + mk_proof("unpack_shorter", 45, 10, "old")
+                + mk_proof("cosmetic_packed", 39, 12, "old")
                 + mk_proof("noise_plus_one", 94, 4, "old")
                 + mk_proof("no_new_pack", 100, 10, "old")
                 + mk_proof("fewer_semis", 105, 15, "old")
@@ -942,7 +985,21 @@ class ProofLengthsTests(unittest.TestCase):
                 mk_proof("cross_100", 85, 10, "new")
                 # Crosses >60 (59L, packed 1->3, +2, unpacked 62): flagged.
                 + mk_proof("cross_60_mod", 56, 3, "new")
-                # Only +1 semicolon while crossing >100 (98L, packed 4->5): ignored.
+                # PR #11048 regression: grew raw 44->51 with 12->12 (+0) packed `;`, newly crossing >60 (56->63 unpacked): flagged.
+                + mk_proof("grow_packed_cross_60", 39, 12, "new")
+                # Already >60 unpacked (49L+12=61), grew raw & unpacked (55L+12=67, +0 `;`) while <=60 raw: flagged.
+                + mk_proof("grow_already_over_60", 43, 12, "new")
+                # Newly crosses >60 unpacked via +1 `;` (59L+1=60 -> 59L+2=61): flagged.
+                + mk_proof("newly_cross_60_one_semi", 57, 2, "new")
+                # Ducks under 60L raw by adding 2 `;` (61L+0=61 -> 59L+2=61): flagged.
+                + mk_proof("duck_60_two_semis", 57, 2, "new")
+                # Unpacking semicolons onto separate lines (55L+10=65 -> 58L+7=65): ignored.
+                + mk_proof("unpack_same_total", 51, 7, "new")
+                # Unpacking & shortening (55L+10=65 -> 56L+8=64): ignored.
+                + mk_proof("unpack_shorter", 48, 8, "new")
+                # Cosmetic edit leaving raw and unpacked unchanged (51L+12=63 -> 51L+12=63): ignored.
+                + mk_proof("cosmetic_packed", 39, 12, "new")
+                # Only +1 semicolon while already >100 unpacked and raw unchanged (98L, packed 4->5): ignored.
                 + mk_proof("noise_plus_one", 93, 5, "new")
                 # Shrunk below 100 without adding semicolons (95L, packed 10->10): ignored.
                 + mk_proof("no_new_pack", 85, 10, "new")
@@ -954,10 +1011,14 @@ class ProofLengthsTests(unittest.TestCase):
                 + mk_proof("tiny_jump", 8, 4, "new")
                 # New proof crossing >60 with 5 packed (58L, unpacked 63): flagged.
                 + mk_proof("new_cross_60", 53, 5, "new")
-                # New proof crossing >60 at exact min 3 packed (59L, unpacked 62): flagged.
+                # New proof crossing >60 with 3 packed (59L, unpacked 62): flagged.
                 + mk_proof("new_cross_60_min", 56, 3, "new")
-                # New proof crossing >60 with only 2 packed (59L, unpacked 61): ignored.
-                + mk_proof("new_below_min", 57, 2, "new")
+                # PR #11048 regression: new proof crossing >60 with 2 packed (59L, unpacked 61): flagged.
+                + mk_proof("new_cross_60_two", 57, 2, "new")
+                # New proof crossing >60 with 1 packed (60L, unpacked 61): flagged.
+                + mk_proof("new_cross_60_one", 59, 1, "new")
+                # New proof at exact 60 unpacked (59L + 1 `;` = 60): ignored.
+                + mk_proof("new_at_60", 58, 1, "new")
                 # New heavy proof >=20L with 8 packed (25L, unpacked 33): flagged.
                 + mk_proof("new_heavy", 17, 8, "new")
                 # Tiny new proof <20L with 8 packed (10L): ignored.
@@ -983,9 +1044,15 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("new_cross_200", 195, None, 8, None, (200,)),
                 ("cross_100", 95, 4, 10, 6, (100,)),
+                ("grow_already_over_60", 55, 12, 12, 0, (60,)),
                 ("new_cross_60", 58, None, 5, None, (60,)),
+                ("grow_packed_cross_60", 51, 12, 12, 0, (60,)),
                 ("new_cross_60_min", 59, None, 3, None, (60,)),
                 ("cross_60_mod", 59, 1, 3, 2, (60,)),
+                ("duck_60_two_semis", 59, 0, 2, 2, (60,)),
+                ("new_cross_60_two", 59, None, 2, None, (60,)),
+                ("newly_cross_60_one_semi", 59, 1, 2, 1, (60,)),
+                ("new_cross_60_one", 60, None, 1, None, (60,)),
                 ("jump_only", 80, 2, 6, 4, ()),
                 ("moved_packed", 50, 2, 6, 4, ()),
                 ("new_heavy", 25, None, 8, None, ()),
@@ -1212,10 +1279,12 @@ class ProofLengthsTests(unittest.TestCase):
                 mk_example(70, 0, "existing_test")
                 # New >60 example -> flagged.
                 + mk_example(64, 0, "new_long_test")
-                # New example crossing >60 at exact min 3 packed (59L, unpacked 62) -> flagged.
+                # New example crossing >60 with 3 packed (59L, unpacked 62) -> flagged.
                 + mk_example(56, 3, "new_packed_test")
-                # New example crossing >60 with only 2 packed (59L, unpacked 61) -> ignored.
-                + mk_example(57, 2, "new_below_min_test")
+                # New example crossing >60 with 2 packed (59L, unpacked 61) -> flagged.
+                + mk_example(57, 2, "new_two_packed_test")
+                # New example at exact 60 unpacked (59L + 1 `;` = 60) -> ignored.
+                + mk_example(58, 1, "new_at_60_test")
             ),
         }
 
@@ -1242,6 +1311,7 @@ class ProofLengthsTests(unittest.TestCase):
             [
                 ("CslibFrontierTests/ExTest.lean", 59, None, 3, None, (60,)),
                 ("CslibFrontier/Ex.lean", 59, 1, 3, 2, (60,)),
+                ("CslibFrontierTests/ExTest.lean", 59, None, 2, None, (60,)),
             ],
         )
 

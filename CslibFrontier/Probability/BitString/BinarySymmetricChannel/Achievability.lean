@@ -13,11 +13,11 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 import CslibFrontier.Foundations.Combinatorics.BinomialTail
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.Filter.AtTopBot.Archimedean
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -272,9 +272,7 @@ theorem exists_code_decodingError_le (p : I) (r K : ℕ) :
     have h2 : ∑ m ∈ B, ballBound p r E m ≤ ∑ m, ballBound p r E m :=
       sum_le_sum_of_subset_of_nonneg (subset_univ _) fun m _ _ => ballBound_nonneg p r E m
     rw [sum_const, nsmul_eq_mul] at h1
-    have h3 : (K + 1 : ℝ) ≤ #B := by exact_mod_cast hlt
-    push_cast at hE
-    nlinarith
+    cast_nlinarith only [hlt, hE, h1, h2, hβ0]
   set G : Finset (Fin (2 * K)) := {m | ballBound p r E m ≤ 2 * β} with hG
   have hGK : K ≤ #G := by
     have := card_filter_add_card_filter_not (s := univ) (fun m : Fin (2 * K) =>
@@ -332,8 +330,7 @@ private theorem sum_filter_lt_choose_mul_pow_le {n r : ℕ} (p : I) {ρ : ℝ} (
     ((sum_filter_le_sub_choose_mul_pow_le n p.property.1 p.property.2 h0).trans_eq ?_)
   · obtain ⟨hk, hrk⟩ := mem_filter.mp hk
     refine mem_filter.mpr ⟨hk, ?_⟩
-    have : (r + 1 : ℝ) ≤ k := by exact_mod_cast hrk
-    linarith
+    cast_linarith only [hrk, hr]
   · rcases eq_or_ne (n : ℝ) 0 with hn | hn
     · rw [hn, mul_zero, mul_zero, zero_pow two_ne_zero, mul_zero, zero_div, neg_zero]
     · congr 1

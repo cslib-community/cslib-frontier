@@ -1693,6 +1693,21 @@ private def matchesLocalCert (ctx : Ctx) (cand : Expr) : MetaM Bool := do
   (← localCerts ctx).anyM fun (_, args) =>
     withNewMCtxDepth do return (← matchMethodCall args cand).isSome
 
+/-- Build a certificate for a call wired to the given live-word positions. -/
+def wireCall (rule : Name) (env : Env) (d arg certificate encoding : Expr)
+    (positions : Array Nat) : TermElabM Expr := do
+  let k := positions.size
+  let finK := mkApp (mkConst ``Fin) (mkNatLit k)
+  let finEnv := mkApp (mkConst ``Fin) (mkNatLit env.k)
+  let ix ← liftMetaM do vecOf (← positions.toList.mapM (finLit env.k)) finEnv
+  let f ← mkLambdaFVars #[d] arg
+  let hwTy ← withLocalDeclD `e env.ty fun e => withLocalDeclD `i finK fun i => do
+    let lhs := mkApp (← mkAppM ``DFunLike.coe #[encoding, f.beta #[e]]) i
+    let rhs := mkApp (← mkAppM ``DFunLike.coe #[env.input, e]) (mkApp ix i)
+    mkForallFVars #[e, i] (← mkEq lhs rhs)
+  let hw ← proveResult hwTy k
+  mkAppM rule #[certificate, f, env.input, ix, hw]
+
 /-- Wire a matched method's encoded argument to live words, retaining its domain. -/
 private def reindexCall (comb : Combinators) (env : Env) (d arg certificate : Expr)
     (positions : Array Nat) : TermElabM Out := do
@@ -1701,17 +1716,7 @@ private def reindexCall (comb : Combinators) (env : Env) (d arg certificate : Ex
     throwError "realize: expected a `{comb.label}` method certificate{indentExpr ty}"
   let argClean ← etaContractStructures arg
   let args := ty.getAppArgs
-  let k := positions.size
-  let finK := mkApp (mkConst ``Fin) (mkNatLit k)
-  let finEnv := mkApp (mkConst ``Fin) (mkNatLit env.k)
-  let ix ← liftMetaM do vecOf (← positions.toList.mapM (finLit env.k)) finEnv
-  let f ← mkLambdaFVars #[d] argClean
-  let hwTy ← withLocalDeclD `e env.ty fun e => withLocalDeclD `i finK fun i => do
-    let lhs := mkApp (← mkAppM ``DFunLike.coe #[args[6]!, f.beta #[e]]) i
-    let rhs := mkApp (← mkAppM ``DFunLike.coe #[env.input, e]) (mkApp ix i)
-    mkForallFVars #[e, i] (← mkEq lhs rhs)
-  let hw ← proveResult hwTy k
-  let proof ← mkAppM comb.reindex #[certificate, f, env.input, ix, hw]
+  let proof ← wireCall comb.reindex env d argClean certificate args[6]! positions
   let safe ← withLocalDeclD `w (mkConst ``Nat) fun w =>
     withLocalDeclD `s (mkConst ``Memory.State) fun s => do
       mkLambdaFVars #[w, d, s] (← reduceProjections (args[8]!.beta #[w, argClean, s]))

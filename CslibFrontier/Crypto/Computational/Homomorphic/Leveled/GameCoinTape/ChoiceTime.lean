@@ -212,52 +212,50 @@ end ModLeveledChoiceJob
 public section
 
 /-- The three actual selector blocks and the compact primitive runtime metadata. -/
-abbrev ModLeveledSelectorInput := ModLeveledPrimitiveParameters × List Bool × List Bool × List Bool
+structure ModLeveledSelectorInput where
+  /-- Compact primitive runtime metadata. -/
+  primitive : ModLeveledPrimitiveParameters
+  /-- First selector block choosing the branch hop. -/
+  hopBits : List Bool
+  /-- Second selector block choosing the reverse index. -/
+  reverseBits : List Bool
+  /-- Third selector block choosing the bit index. -/
+  bitBits : List Bool
 
-/-- Native framing for the compact selector input. -/
-abbrev encModLeveledSelectorInput :=
-  encProd encModLeveledPrimitiveParameters (encProd encBits (encProd encBits encBits))
+/-- Right-nested encoding of framed primitive parameters and the three selector blocks. -/
+enc_structure encModLeveledSelectorInput : ModLeveledSelectorInput where
+  primitive : encModLeveledPrimitiveParameters, hopBits : encBits, reverseBits : encBits,
+  bitBits : encBits
 
 namespace ModLeveledGameParameters
 
-/-- External choice arguments, including the raw common payload. -/
-abbrev ChoiceInput := ModLeveledGameParameters × List Bool × List Bool
-
-/-- Public key of the target from the outer base game. -/
-abbrev ChoiceInput.targetKey : ChoiceInput → List Bool := Prod.fst ∘ Prod.snd
-
-/-- Raw choice tape selected from the complete game input. -/
-abbrev ChoiceInput.tape : ChoiceInput → List Bool := Prod.snd ∘ Prod.snd
-
 /-- Read three contiguous width-sized blocks. On short tapes the cuts retain their raw length. -/
 @[expose] def selectorInput (x : ChoiceInput) : ModLeveledSelectorInput :=
-  let i := x.1.primitive.indexCoins
-  let t := ChoiceInput.tape x
-  (x.1.primitive, t.take i, (t.drop i).take i, ((t.drop i).drop i).take i)
+  let i := x.parameters.primitive.indexCoins
+  let t := x.tape
+  ⟨x.parameters.primitive, t.take i, (t.drop i).take i, ((t.drop i).drop i).take i⟩
 
 /-- Original modular selector, including the two zero-range fallback cases and rejection. -/
 @[expose] def selectorTag (x : ModLeveledSelectorInput) : Bool × Bool :=
-  let (m, hopBits, reverseBits, bitBits) := x
-  let D := m.depth
-  let C := m.capacity
+  let D := x.primitive.depth
+  let C := x.primitive.capacity
   if 0 < D ∧ 0 < C then
-    let hop := min 3 (BitString.binaryValue hopBits % 3)
+    let hop := min 3 (BitString.binaryValue x.hopBits % 3)
     if hop = 0 then (false, false) else if hop = 1 then (false, true)
-    else if min D (BitString.binaryValue reverseBits % D) = 0 then
-      if min C (BitString.binaryValue bitBits % C) = 0 then (true, false) else (true, true)
+    else if min D (BitString.binaryValue x.reverseBits % D) = 0 then
+      if min C (BitString.binaryValue x.bitBits % C) = 0 then (true, false) else (true, true)
     else (true, true)
   else (true, false)
 
 /-- The link receives two selector blocks and the allocated primitive key-generation prefix. -/
 @[expose] def linkJob (x : ChoiceInput) : ModLeveledChoiceJob :=
-  let m := x.1.primitive
-  ⟨m, ChoiceInput.targetKey x, ((ChoiceInput.tape x).drop m.indexCoins).take
-    (2 * m.indexCoins + m.depth * m.keyCoins)⟩
+  let m := x.parameters.primitive
+  ⟨m, x.targetKey, (x.tape.drop m.indexCoins).take (2 * m.indexCoins + m.depth * m.keyCoins)⟩
 
 /-- The zero-link branch uses the common payload following all three selector blocks. -/
 @[expose] def zeroInput (x : ChoiceInput) : ChoiceInput :=
-  let i := x.1.primitive.indexCoins
-  (x.1, ChoiceInput.targetKey x, (((ChoiceInput.tape x).drop i).drop i).drop i)
+  let i := x.parameters.primitive.indexCoins
+  ⟨x.parameters, x.targetKey, ((x.tape.drop i).drop i).drop i⟩
 
 private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLeveledSelectorInput
     (encProd encBool encBool) := by
@@ -271,11 +269,11 @@ private theorem selectorTag_poly : ComputableInPolyTime selectorTag encModLevele
       ((ComputableInPolyTime.bitsBinaryValue.comp hbits).prod
         (ComputableInPolyTime.unary_to_binary.comp hb)))
   have hh := hidx (input := encModLeveledSelectorInput) (b := fun _ => 3)
-    (bits := fun x => x.2.1) (.const _) (by fun_prop)
-  have hr := hidx (input := encModLeveledSelectorInput) (b := fun x => x.1.depth)
-    (bits := fun x => x.2.2.1) (by fun_prop) (by fun_prop)
-  have hk := hidx (input := encModLeveledSelectorInput) (b := fun x => x.1.capacity)
-    (bits := fun x => x.2.2.2) (by fun_prop) (by fun_prop)
+    (bits := ModLeveledSelectorInput.hopBits) (.const _) (by fun_prop)
+  have hr := hidx (input := encModLeveledSelectorInput) (b := fun x => x.primitive.depth)
+    (bits := ModLeveledSelectorInput.reverseBits) (by fun_prop) (by fun_prop)
+  have hk := hidx (input := encModLeveledSelectorInput) (b := fun x => x.primitive.capacity)
+    (bits := ModLeveledSelectorInput.bitBits) (by fun_prop) (by fun_prop)
   dsimp only [idx] at hh hr hk
   unfold selectorTag
   refine .ite_decide (by polytime) ?_ (.const _)
@@ -323,14 +321,14 @@ theorem choose_eq_dispatch
     let zero := zeroLinkChooseCoins evalK evalE evalCh m.n m.depth m.capacity m.keyCoins m.encCoins
       z.targetKey z.tape
     let tag := selectorTag (selectorInput x)
-    x.1.choose evalK evalE evalCh x.targetKey x.tape =
+    x.parameters.choose evalK evalE evalCh x.targetKey x.tape =
       if tag.1 then (if tag.2 then rejectLeveledChoice else tagLeveledChoice true false zero)
       else (if tag.2 then tagLeveledChoice false true (swapLeveledChoice link)
         else tagLeveledChoice false false link) := by
-  dsimp only [choose, modLeveledChooseCoins, selectorInput, selectorTag, zeroInput, linkJob,
-    ChoiceInput.targetKey, ChoiceInput.tape, Function.comp_apply]
-  have hf : 3 * x.1.primitive.indexCoins =
-      x.1.primitive.indexCoins + (x.1.primitive.indexCoins + x.1.primitive.indexCoins) := by omega
+  dsimp only [choose, modLeveledChooseCoins, selectorInput, selectorTag, zeroInput, linkJob]
+  have hf : 3 * x.parameters.primitive.indexCoins =
+      x.parameters.primitive.indexCoins +
+        (x.parameters.primitive.indexCoins + x.parameters.primitive.indexCoins) := by omega
   rw [hf]
   simp only [List.drop_drop, Nat.add_assoc]
   split_ifs <;> simp_all
@@ -347,10 +345,12 @@ theorem exists_choose_dispatch_bound :
       j.primitive.indexCoins j.primitive.keyCoins j.primitive.depth j.primitive.capacity
       j.pk j.seed)
       encModLeveledChoiceJob (Encryption.encChoiceOut encBool) TL SL →
-    ComputableInO (fun x : ChoiceInput => zeroLinkChooseCoins evalK evalE evalCh x.1.primitive.n
-      x.1.primitive.depth x.1.primitive.capacity x.1.primitive.keyCoins x.1.primitive.encCoins
-      x.2.1 x.2.2) encModLeveledChoiceReplay (Encryption.encChoiceOut encBool) TZ SZ →
-    ComputableInO (fun x : ChoiceInput => x.1.choose evalK evalE evalCh x.2.1 x.2.2)
+    ComputableInO (fun x : ChoiceInput => zeroLinkChooseCoins evalK evalE evalCh
+      x.parameters.primitive.n x.parameters.primitive.depth x.parameters.primitive.capacity
+      x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
+      encModLeveledChoiceReplay (Encryption.encChoiceOut encBool) TZ SZ →
+    ComputableInO (fun x : ChoiceInput =>
+        x.parameters.choose evalK evalE evalCh x.targetKey x.tape)
       encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
       (fun x => (encModLeveledChoiceReplay x).length +
         P (encModLeveledSelectorInput (selectorInput x)).length + choiceBranchCost TL TZ x)
@@ -364,21 +364,22 @@ theorem exists_choose_dispatch_bound :
   let P := fun n : ℕ => (n+1)^d + (n+1)^e
   refine ⟨P, by dsimp only [P]; fun_prop, by intro x y h; dsimp only [P]; gcongr, ?_⟩
   intro evalK evalE evalCh TL SL TZ SZ hl hz
-  have hm := ComputableInO.fst encModLeveledGameParameters (encProd encBits encBits)
+  have hm := encModLeveledChoiceReplay_parameters_inO
   have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
   have hi := encModLeveledPrimitiveParameters_indexCoins_inO.comp_linear hp
-  have htail := ComputableInO.snd encModLeveledGameParameters (encProd encBits encBits)
-  have ht := htail.snd'
+  have hpk := encModLeveledChoiceReplay_targetKey_inO
+  have ht := encModLeveledChoiceReplay_tape_inO
   have htake := ComputableInO.of_linear ComputableInDegree.bitsTake
   have hdrop := ComputableInO.of_linear ComputableInDegree.bitsDrop
   have hrem := hdrop.comp_linear (ht.prod hi)
   have hrest := hdrop.comp_linear (hrem.prod hi)
-  have hselector := hp.prod ((htake.comp_linear (ht.prod hi)).prod
-    ((htake.comp_linear (hrem.prod hi)).prod (htake.comp_linear (hrest.prod hi))))
+  have hselector := encModLeveledSelectorInput_mk_inO hp (htake.comp_linear (ht.prod hi))
+    (htake.comp_linear (hrem.prod hi)) (htake.comp_linear (hrest.prod hi))
   have htag := hsd.inO.comp hselector
-  have hlink := hl.comp (encModLeveledChoiceJob_mk_inO hp htail.fst'
+  have hlink := hl.comp (encModLeveledChoiceJob_mk_inO hp hpk
     (htake.comp_linear (hrem.prod (hwd.inO.comp hp))))
-  have hzero := hz.comp (hm.prod (htail.fst'.prod (hdrop.comp_linear (hrest.prod hi))))
+  have hzero := hz.comp (encModLeveledChoiceReplay_mk_inO hm hpk
+    (hdrop.comp_linear (hrest.prod hi)))
   have hreject := ComputableInO.const (encIn := encModLeveledChoiceReplay)
     (encMid := Encryption.encChoiceOut encBool) rejectLeveledChoice
   have hzeroSide := ComputableInO.ite htag.snd' hreject ((tag_linear true false).comp_linear hzero)
@@ -387,10 +388,11 @@ theorem exists_choose_dispatch_bound :
     ((tag_linear false false).comp_linear hlink)
   have hraw := ComputableInO.ite htag.fst' hzeroSide hlinkSide
   have hwle (x : ChoiceInput) :
-      ((encModLeveledPrimitiveParameters x.1.primitive).length + 1)^d ≤
+      ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1)^d ≤
         ((encModLeveledSelectorInput (selectorInput x)).length + 1)^d := by
     apply Nat.pow_le_pow_left
-    simp only [encModLeveledSelectorInput, selectorInput, length_encProd]
+    simp only [encModLeveledSelectorInput_apply, encModLeveledSelectorInputFields, selectorInput,
+      length_encProd]
     omega
   refine (hraw.mono 64 ?_ ?_).of_enc_eq (fun x =>
     congrArg (Encryption.encChoiceOut encBool) (choose_eq_dispatch evalK evalE evalCh x))
@@ -399,9 +401,8 @@ theorem exists_choose_dispatch_bound :
     have h := hwle x
     by_cases h₁ : (selectorTag (selectorInput x)).1 = true <;>
       by_cases h₂ : (selectorTag (selectorInput x)).2 = true <;>
-      dsimp only [Function.comp_apply, ChoiceInput.targetKey, ChoiceInput.tape, choiceBranchCost,
-        P, selectorInput, linkJob, zeroInput,
-        encModLeveledChoiceReplay] at h h₁ h₂ ⊢ <;>
+      dsimp only [Function.comp_apply, choiceBranchCost, P, selectorInput, linkJob,
+        zeroInput] at h h₁ h₂ ⊢ <;>
       simp (config := { failIfUnchanged := false }) only [Bool.not_eq_true] at h₁ h₂ <;>
       simp only [h₁, h₂, Bool.false_eq_true, ite_true, ite_false] <;> omega
 

@@ -118,12 +118,13 @@ theorem selected_point_cost_le {d B : ℕ} (hd : 0 < d) (hB : 0 < B) :
 
 /-- Native parameter initialization already supplies a uniform binary metadata-size estimate. -/
 theorem prepared_metadata_le (k s : ℕ) : ∃ C, ∀ N b σ q : ℕ,
-    (Initializer.encMetadata ((Initializer.prepare k s (N, b, σ, q)).1)).length ≤
+    (Initializer.encMetadata (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata).length ≤
       C * (N.size + b.size + σ.size + q.size + 1) := by
   obtain ⟨c, hc⟩ := MultiTapeTM.ComputableInSpace.length_le (Initializer.prepare_inSpace k s)
   refine ⟨4 * c, fun N b σ q => ?_⟩
-  have h := hc (N, b, σ, q)
-  simp only [Initializer.encState, Initializer.encArgs, Initializer.prepare,
+  have h := hc ⟨N, b, σ, q⟩
+  simp only [Initializer.encState_apply, Initializer.encStateFields,
+    ScheduleSearch.encStartArgs_apply, ScheduleSearch.encStartArgsFields, Initializer.prepare,
     length_encProd, length_encNat_eq_size] at h ⊢
   rw [Nat.mul_comm 4 c, Nat.mul_assoc]
   refine Nat.le_trans ?_ (h.trans (Nat.mul_le_mul_left c ?_)) <;> omega
@@ -246,7 +247,7 @@ theorem initialized_allowance_le (k s : ℕ) (Q : Type) : ∃ C, ∀ N b σ q : 
     simp only [ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace, length_encNat_eq_size,
       Nat.mul_assoc 2 r, hrep]
     omega
-  have hinit : Initializer.space k ((Initializer.prepare k s (N, b, σ, q)).1) ≤ init * R := by
+  have hinit : Initializer.space k (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata ≤ init * R := by
     have hmetadataR := (hci N b σ q).trans (Nat.mul_le_mul_left ci hargs)
     have hinit0 := Initializer.space_prepare_le k s N b σ q
     have hinit1 := Nat.mul_le_mul_left (192 * (d + 1))

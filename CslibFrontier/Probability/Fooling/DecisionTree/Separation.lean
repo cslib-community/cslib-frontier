@@ -14,6 +14,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.StatisticalDistance.Coupling
 import CslibFrontier.Probability.StatisticalDistance.Event
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Logic.Equiv.Fin.Rotate
 
 /-!
@@ -573,10 +574,9 @@ private theorem four_hasSeparation : HasSeparation (Fin 4) 3 := by
     ((ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top U E)
       (U.toOuterMeasure.mono hsub)).trans ?_)
   rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  have hcard : (#{z | z ∈ E} : ℝ) ≤ 4 := by exact_mod_cast fourMismatch_card i
   simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
   norm_num
-  linarith
+  cast_linarith! only [fourMismatch_card i]
 
 /-- **Goldreich's separation at the printed length.**
 [Goldreich, Exercise 8.32(1)][Goldreich2007DraftR4] (March 2007, printed pp. 377–378).

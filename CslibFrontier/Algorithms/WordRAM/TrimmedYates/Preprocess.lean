@@ -13,7 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Regs
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Triple
 import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Low-cardinality preprocessing for trimmed Yates on the word RAM
@@ -149,79 +149,65 @@ theorem exec_preprocessCode {w d s baseFree rootF rootG qPtr W : ℕ}
   have hL_pos : 1 ≤ L_low := hL_low_def ▸ lowCount_pos d s
   have hsp_bound := solveSpace_split (baseFree := baseFree) (nQ := Cs.length)
     (H_pk := highPeak s Cs) hL_low_def
-  -- Step 1: allocate the coordinate buffer `[baseFree, baseFree + d)`
-  have hf_ldb : Fits w (baseFree + d) := hfit_space.of_le (by omega)
-  let s₀ := (((x.set rZero 0).set rOne 1).set rCoordsPtr baseFree).set Reg.free (baseFree + d)
-  have he_s0 : ExecWithin (B := .standard) w (ram[
-      rZero ← #0;
-      rOne ← #1;
-      rCoordsPtr ← Reg.free;
-      Reg.free ← Reg.free + Reg.dim ]) x s₀ 4 := by
-    wram_exec [hd, hfree]
-  -- Step 2: the identity coordinates at `baseFree`
-  obtain ⟨s₁, he_ic, hs₁_coords, hs₁_fr, hs₁_regs⟩ :=
-    exec_initIdentityCoords s₀ (by regs_frame) (by regs_frame) (by regs_frame) hf_ldb hfit_d
+  simp only [exists_and_left]
+  refine WP.exists_execWithin ?_
+  -- Step 1-2: allocate the coordinate buffer `[baseFree, baseFree + d)` and fill `[0 .. d - 1]`
+  wram_exec * [preprocessCode]
+  wram_call (exec_initIdentityCoords (coordsPtr := baseFree))
+    with s₁ ⟨hs₁_coords, hs₁_fr, hs₁_regs⟩
   -- Step 3: `genLowSubsets` on `List.finRange d` at `baseFree + d`
-  let s₂ := ((s₁.set rCoordsLen d).set rMaxCard s).set rDomPtr (baseFree + d)
-  have he_p2 : ExecWithin (B := .standard) w
-      (ram[ rCoordsLen ← Reg.dim; rMaxCard ← Reg.thresh; rDomPtr ← Reg.free ]) s₁ s₂ 3 := by
-    wram_exec [show s₁.regs Reg.dim = d by regs_frame, show s₁.regs Reg.thresh = s by regs_frame,
-      show s₁.regs Reg.free = baseFree + d by regs_frame]
+  wram_exec *
   have hfr_len : (List.finRange d).length = d := List.length_finRange
-  obtain ⟨s₃, he_glow, hs₃_dlen, hs₃_dom, hs₃_fr, hs₃_regs⟩ :=
-    exec_genLowSubsets (domPtr := baseFree + d) (k := s) (List.finRange d) s₂ (by regs_frame)
-      (by regs_frame) (by regs_frame) (by simp [s₂]) (by regs_frame) (by regs_frame)
-      (List.nodup_finRange d) hs₁_coords (by simp)
-      (by rw [hfr_len, ← lowCount, hL_low_def]; exact hfit_space.of_le (by omega)) hfit_mask
-  rw [hfr_len, ← lowCount, hL_low_def] at he_glow
-  have hlow_spec := prefixesUpTo_spec s (List.nodup_finRange d)
+  have hnd_fr : (List.finRange d).Nodup := List.nodup_finRange d
+  have hfit_dom :
+      Fits w (baseFree + d + 2 * ∑ j ∈ range (s + 1), (List.finRange d).length.choose j) := by
+    rw [hfr_len, ← lowCount, hL_low_def]
+    fits
+  wram_call (exec_genLowSubsets (domPtr := baseFree + d) (k := s) (List.finRange d))
+    [hfr_len] with s₃ ⟨hs₃_dlen, hs₃_dom, hs₃_fr, hs₃_regs⟩
+  have hlow_spec := prefixesUpTo_spec s hnd_fr
   have hlow_len : (prefixesUpTo s (List.finRange d)).length = L_low := by
-    rw [length_prefixesUpTo s (List.nodup_finRange d), hfr_len, ← lowCount, hL_low_def]
+    rw [length_prefixesUpTo s hnd_fr, hfr_len, ← lowCount, hL_low_def]
   generalize prefixesUpTo s (List.finRange d) = lowDom at hs₃_dlen hs₃_dom hlow_spec hlow_len
   have hlow_mem_iff (X : Finset (Fin d)) : X ∈ lowDom ↔ #X ≤ s := by simp [hlow_spec.2]
   -- Step 4: `runTransformTriple` on `lowDom` with cutoff `0`
-  have hf_ps : Fits w (baseFree + d + (lowDom.length + lowDom.length)) :=
-    hfit_space.of_le (by omega)
-  have hf_2L : Fits w (lowDom.length + lowDom.length) := hf_ps.of_le (by omega)
-  let s₄ := ((((s₃.set Reg.entryPtr (baseFree + d)).set Reg.entryCount lowDom.length).set rGenTmp
-    (lowDom.length + lowDom.length)).set Reg.free
-      (baseFree + d + (lowDom.length + lowDom.length))).set rStageCutoff 0
-  have he_p4 : ExecWithin w solvePreStageCode s₃ s₄ 5 := by
-    wram_exec [solvePreStageCode, show s₃.regs rDomPtr = baseFree + d by regs_frame, hs₃_dlen]
-  have hbelow₄ : ∀ a < baseFree, s₄.mem a = x.mem a := fun a ha =>
+  have h2L : lowDom.length + lowDom.length = 2 * L_low := by omega
+  wram_exec * [solvePreStageCode, h2L]
+  have hbelow₄ : ∀ a < baseFree, s₃.mem a = x.mem a := fun a ha =>
     (hs₃_fr a (Or.inl (by omega))).trans (hs₁_fr a (Or.inl ha))
-  obtain ⟨s₅, preFs, preGs, preHs, outBase, he_pre, hs₅_qFs, hs₅_qGs, hs₅_ro, hs₅_fr,
+  refine WP.of_spec' (by
+    simpa only [exists_and_left] using
+      exec_runTransformTriple (free := baseFree + d + 2 * L_low) (cutoff := 0)
+        (preFs := s₃.regs rPreFsBase) (preGs := s₃.regs rPreGsBase) (preHs := s₃.regs rPreHsBase)
+        (P_low := fun _ => False) (W := W)
+        (((((s₃.set Reg.entryPtr (baseFree + d)).set Reg.entryCount lowDom.length).set rGenTmp
+          (2 * L_low)).set Reg.free (baseFree + d + 2 * L_low)).set rStageCutoff 0)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) (by regs_frame) (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp)
+        (by wram_simp) (by omega) hlow_spec.1 hs₃_dom (by omega)
+        (fun X hX _ _ => ⟨fun _ => (hlow_mem_iff _).2 (card_erase_le.trans ((hlow_mem_iff X).1 hX)),
+          fun h => (Nat.not_lt_zero _ h).elim⟩)
+        ((htrieF.congr_below hbelow₄).mono_bound (by omega))
+        ((htrieG.congr_below hbelow₄).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
+        (fun hpos => by omega) hfit_val (by rw [hlow_len]; fits)) ?_
+  rintro s₅ he_pre ⟨preFs, hs₅_qFs, preGs, hs₅_qGs, preHs, hs₅_ro, outBase, hs₅_fr,
     hpf_lo, hpf_hi, hpFs_lt, hpGs_lt, hpHs_lt, hpreF_st, hpreG_st, hpreH_st,
-    ⟨preOutFn, hpreOut_tr, hpreOut_eq⟩, hs₅_frame, hs₅_regs⟩ :=
-    exec_runTransformTriple (free := baseFree + d + 2 * L_low) (cutoff := 0)
-      (preFs := s₄.regs rPreFsBase) (preGs := s₄.regs rPreGsBase) (preHs := s₄.regs rPreHsBase)
-      (P_low := fun _ => False) (W := W) s₄ (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) rfl rfl rfl
-      (by simp [s₄]; omega) (by omega) hlow_spec.1 hs₃_dom (by omega)
-      (fun X hX _ _ => ⟨fun _ => (hlow_mem_iff _).2 (card_erase_le.trans ((hlow_mem_iff X).1 hX)),
-        fun h => (Nat.not_lt_zero _ h).elim⟩)
-      ((htrieF.congr_below hbelow₄).mono_bound (by omega))
-      ((htrieG.congr_below hbelow₄).mono_bound (by omega)) hf_eq hg_eq hf_le hg_le
-      (fun hpos => by omega) hfit_val (by rw [hlow_len]; exact hfit_space.of_le (by omega))
+    ⟨preOutFn, hpreOut_tr, hpreOut_eq⟩, hs₅_frame, hs₅_regs⟩
   rw [hlow_len] at hpf_hi
   -- Step 5: the answer header at `outBase` and the query-loop state
-  have hf_qw : Fits w (outBase + 1 + Cs.length) := hfit_space.of_le (by omega)
-  obtain ⟨s₆, he_p5, hs₆_qi, hs₆P⟩ : ∃ s₆, ExecWithin w preSaveCode s₅ s₆ 8 ∧
-      s₆.regs rQueryIdx = 0 ∧
-      QueryInv s outBase rootF rootG qPtr preFs preGs preHs f g Cs s₅.mem 0 s₆ := by
-    wram_exec [preSaveCode, hs₅_qFs, hs₅_qGs, hs₅_ro, hs₅_fr, show s₅.regs rOne = 1 by regs_frame,
-      show s₅.regs Reg.queryCount = Cs.length by regs_frame]
-    dsimp only [QueryInv]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun a ha => ?_, ?_, by simp⟩
-    all_goals first | regs_frame | wram_simp
-  refine ⟨s₆, s₅.mem, outBase, preFs, preGs, preHs, preOutFn,
-    (he_s0.seq (he_ic.seq (he_p2.seq (he_glow.seq (he_p4.seq (he_pre.seq he_p5)))))).mono
-      (by rw [hlow_len, hL_low_def]),
-    by omega, by omega, hf_qw, fun a ha => (hs₅_frame a (Or.inl (by omega))).trans (hbelow₄ a ha),
-    ⟨hpFs_lt, hpGs_lt, hpHs_lt⟩,
+  wram_exec * [preSaveCode]
+  refine ⟨?_,
+    s₅.mem, outBase, by omega, by omega, by fits,
+    fun a ha => (hs₅_frame a (Or.inl (by omega))).trans (hbelow₄ a ha),
+    preFs, preGs, preHs, ⟨hpFs_lt, hpGs_lt, hpHs_lt⟩,
     fun k hk => (hpreF_st k hk).imp fun _ h => ⟨h.1, fun Y hY => h.2 Y ((hlow_mem_iff Y).2 hY)⟩,
     fun k hk => (hpreG_st k hk).imp fun _ h => ⟨h.1, fun Y hY => h.2 Y ((hlow_mem_iff Y).2 hY)⟩,
     fun k hk => (hpreH_st k hk).imp fun _ h => ⟨h.1, fun Y hY => h.2 Y ((hlow_mem_iff Y).2 hY)⟩,
-    hpreOut_tr, fun Y hY => hpreOut_eq Y ((hlow_mem_iff Y).2 hY), hs₆_qi, hs₆_qi ▸ hs₆P⟩
+    preOutFn, hpreOut_tr, fun Y hY => hpreOut_eq Y ((hlow_mem_iff Y).2 hY), by wram_simp, ?_⟩
+  · rw [hfr_len, ← lowCount, hlow_len, hL_low_def]
+    omega
+  · dsimp only [QueryInv]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun a ha => ?_, ?_, by simp⟩
+    all_goals first | regs_frame | wram_simp
 
 end Cslib.Algorithms.WordRAM.TrimmedYates

@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.BlockModeWord
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
@@ -22,8 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The PRF reduction for random-IV modes
@@ -128,33 +124,7 @@ private theorem isOraclePPTOn_ivModePrfHandler
     IsOraclePPTOn (encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)) encBits
       (fun pair : (ℕ × List Bool) × (Unit × List Bool) =>
         ivModePrfHandler bodyQueries pair.1.1 bit pair.2) := by
-  let E := encProd (encProd encUnary encBits) (encProd (encFinEnum Unit) encBits)
-  have hn : ComputableInPolyTime (fun p : (ℕ × List Bool) × (Unit × List Bool) => p.1.1)
-      E encUnary := by
-    dsimp only [E]
-    fun_prop
-  have hcond : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
-        blockPairValid p.1.1 (undelimit p.2.2) (dropDelimited p.2.2)) E encBool := by
-    dsimp only [E]
-    unfold blockPairValid
-    fun_prop
-  have hmsg : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Unit × List Bool) =>
-        if bit then dropDelimited p.2.2 else undelimit p.2.2) E encBits := by
-    cases bit <;> dsimp only [E] <;> fun_prop
-  have hyes : IsOraclePPTOn (Operation := Unit) (encProd E encBits) encBits
-      (fun q : ((ℕ × List Bool) × (Unit × List Bool)) × List Bool =>
-        (q.2 ++ ·) <$>
-          bodyQueries q.1.1.1 q.2 (if bit then dropDelimited q.1.2.2 else undelimit q.1.2.2)) :=
-    (hbody.preprocess ((hn.comp (ComputableInPolyTime.fst _ _)).prod
-      ((ComputableInPolyTime.snd _ _).prod (hmsg.comp (ComputableInPolyTime.fst _ _))))).map_with
-      (f := fun q body => q.2 ++ body)
-      (ComputableInPolyTime.bitsAppend (by fun_prop) (ComputableInPolyTime.snd _ _))
-  unfold ivModePrfHandler
-  exact IsOraclePPTOn.cond hcond
-    (IsOraclePPTOn.bind_with ((isPPTOn_sampleList.preprocess hn).isOraclePPTOn) hyes)
-    (ComputableInPolyTime.isOraclePPTOn (ComputableInPolyTime.const []))
+  cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid]
 
 /-- If no output of the body queries is longer than the message, every answer of the handler has
 at most `n` bits more than the request. -/
@@ -192,17 +162,7 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
       ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux := by
-  let ECaller := encProd encUnary encBits
-  let EReq := encProd (encFinEnum Unit) encBits
-  have hprepHandler : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
-      (encProd ECaller EReq) (encProd ECaller EReq) := by
-    dsimp only [ECaller, EReq]; fun_prop
-  have hres : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool => blockLen p.1.1 + p.2.length)
-      (encProd ECaller encBits) encUnary := by
-    dsimp only [ECaller]; fun_prop
-  change IsOraclePPTOn ECaller encBool
+  change IsOraclePPTOn (encProd encUnary encBits) encBool
     (fun caller : ℕ × List Bool => ProbOracleComp.simulate
       (ivModePrfHandler bodyQueries (blockLen caller.1) bit) (adversary caller.1 []))
   simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
@@ -210,8 +170,11 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     (handler := fun caller : ℕ × List Bool => ivModePrfHandler bodyQueries (blockLen caller.1) bit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
     (resources := fun caller request => blockLen caller.1 + request.length)
-    hadversary (by dsimp only [ECaller]; fun_prop)
-    ((isOraclePPTOn_ivModePrfHandler hbody bit).preprocess hprepHandler) hres
+    hadversary (by realize_ppt)
+    ((isOraclePPTOn_ivModePrfHandler hbody bit).preprocess
+      (prepare := fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
+      (by realize_ppt))
+    (by realize_ppt)
     fun _ _ _ hreply => length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
@@ -408,15 +371,7 @@ theorem isOraclePPTOn_ivStreamBodyQueries
     IsOraclePPTOn (encKeyedInput encBits) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) =>
         (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n)) := by
-  let EIn := encKeyedInput encBits
-  have hargs : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
-      (encProd encUnary (encProd encBits encUnary)) := by
-    dsimp only [EIn]; fun_prop
-  exact (hks.preprocess hargs).map_with
-    (f := fun a ks => List.zipWith xor ks a.2.2)
-    (ComputableInPolyTime.bitsZipWithInput xor (ComputableInPolyTime.snd _ _)
-      (by dsimp only [EIn]; fun_prop))
+  realize_ppt
 
 /-- **Efficiency of the reduction.** If the keystream queries are strict oracle PPT on
 `(1ⁿ, iv, 1^blocks)`, then for every uniform strict oracle-PPT adversary,

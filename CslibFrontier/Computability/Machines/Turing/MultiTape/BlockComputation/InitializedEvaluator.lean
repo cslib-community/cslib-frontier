@@ -46,7 +46,7 @@ variable {k s : ℕ} {Q : Type}
 abbrev State (k : ℕ) (Q : Type) := Initializer.State ⊕ ConcreteEvaluator.State k Q
 
 /-- Runtime arguments enter a fresh streamed initializer. -/
-@[expose] def start (k s : ℕ) (args : Initializer.Args) : State k Q :=
+@[expose] def start (k s : ℕ) (args : ScheduleSearch.StartArgs) : State k Q :=
   .inl (Initializer.prepare k s args)
 
 /-- Enter the concrete evaluator using only the actual completed initializer state. -/
@@ -84,7 +84,7 @@ theorem resume_inSpace : ComputableInSpace (resume (k := k) (Q := Q)) Initialize
 
 /-- Native entry computes selected metadata from actual binary arguments. -/
 theorem start_inSpace : ComputableInSpace (start (Q := Q) k s)
-    Initializer.encArgs encState (fun a => (Initializer.encArgs a).length) := by
+    ScheduleSearch.encStartArgs encState (fun a => (ScheduleSearch.encStartArgs a).length) := by
   have hinl := of_inO (ComputableInO.inl Initializer.encState
     (ConcreteEvaluator.encState (k := k) (Q := Q)))
   exact (budget_comp_linear hinl (Initializer.prepare_inSpace k s)).of_enc_eq fun _ => rfl
@@ -100,9 +100,10 @@ theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 omit [Finite Q] in
 /-- Decode only returned active evaluator banks; incomplete or suspended states give no decision. -/
 @[expose] def outcome (e : Q ≃ Fin s) : ScheduleSearch.Args × State k Q → Option Bool
-  | ((_, b, _), .inr (.inl ((_, _, _, _, m, _, _), (p, _, r), bank, _, _))) =>
-    RootDecision.classify k e (b, Cslib.TreeEval.Ary.Packed.RawController.Output.decode
-      ⟨⟨Encoding.width k s b, m, p, r, 0⟩, bank⟩)
+  | (args, .inr (.inl ((_, _, _, _, m, _, _), (p, _, r), bank, _, _))) =>
+    RootDecision.classify k e (args.blockWidth,
+      Cslib.TreeEval.Ary.Packed.RawController.Output.decode
+        ⟨⟨Encoding.width k s args.blockWidth, m, p, r, 0⟩, bank⟩)
   | _ => none
 
 open Cslib.TreeEval.Ary.Packed in
@@ -113,7 +114,7 @@ theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) 
   let encC := RawController.Query.encContext ConcreteSupplier.encContext
   have ha := fst ScheduleSearch.encArgs encC
   have hc := snd ScheduleSearch.encArgs encC
-  have hb := ha.snd'.fst'
+  have hb := ScheduleSearch.encArgs_blockWidth_budget ha
   have hcontext := hc.fst'
   have hfull := hc.snd'
   have hpar := hfull.fst'

@@ -893,20 +893,20 @@ noncomputable def dartBreakpoints [Finite V] (W : WeightedGraph V) (p : MetricGr
   let a := dist p (vertex d.fst)
   let b := dist p (vertex d.snd)
   let w := W.weight d.edge
-  if h : ∃ s₀ : unitInterval, edgePoint d s₀ = p then
-    let s₀ := Classical.choose h
-    let c₁ := min ((s₀ : ℝ) * w) (b + w)
-    let c₂ := min (-(s₀ : ℝ) * w) a
-    let t₂ := Set.projIcc 0 1 zero_le_one ((c₁ - a) / (2 * w))
-    let t₃ := Set.projIcc 0 1 zero_le_one ((b + w - c₂) / (2 * w))
-    {edgePoint d s₀, edgePoint d t₂, edgePoint d t₃}
-  else
-    {edgePoint d (Set.projIcc 0 1 zero_le_one ((b + w - a) / (2 * w)))}
+  Function.extend (edgePoint d)
+    (fun s₀ =>
+      let c₁ := min ((s₀ : ℝ) * w) (b + w)
+      let c₂ := min (-(s₀ : ℝ) * w) a
+      let t₂ := Set.projIcc 0 1 zero_le_one ((c₁ - a) / (2 * w))
+      let t₃ := Set.projIcc 0 1 zero_le_one ((b + w - c₂) / (2 * w))
+      {edgePoint d s₀, edgePoint d t₂, edgePoint d t₃})
+    (fun _ => {edgePoint d (Set.projIcc 0 1 zero_le_one ((b + w - a) / (2 * w)))})
+    p
 
 theorem dartBreakpoints_card_le [Finite V] (W : WeightedGraph V) (p : MetricGraph W)
     (d : W.graph.Dart) : (dartBreakpoints W p d).card ≤ 3 := by
   classical
-  unfold dartBreakpoints
+  rw [dartBreakpoints, Function.extend_def]
   split_ifs
   · exact (Finset.card_insert_le _ _).trans
       (Nat.succ_le_succ ((Finset.card_insert_le _ _).trans (by simp)))
@@ -921,46 +921,48 @@ theorem dartBreakpoints_symm [Finite V] (W : WeightedGraph V) (p : MetricGraph W
     ⟨fun ⟨s₀, hs⟩ => ⟨unitInterval.symm s₀, by simpa only [edgePoint_symm'] using hs⟩,
      fun ⟨s₀, hs⟩ => ⟨unitInterval.symm s₀, (edgePoint_symm d s₀).trans hs⟩⟩
   by_cases h : ∃ s₀ : unitInterval, edgePoint d s₀ = p
-  · have hs : ∃ s₀ : unitInterval, edgePoint d.symm s₀ = p := hboth.mpr h
-    simp only [dartBreakpoints, hs, h, ↓reduceDIte]
-    set s := Classical.choose h
-    set s' := Classical.choose hs
-    have hs_eq : s' = unitInterval.symm s :=
-      edgePoint_injective d.symm <|
-        (Classical.choose_spec hs).trans ((edgePoint_symm d s).trans (Classical.choose_spec h)).symm
-    let a := dist p (vertex d.fst); let b := dist p (vertex d.snd); let w := W.weight d.edge
+  · obtain ⟨s, rfl⟩ := h
+    let s' := unitInterval.symm s
+    have hs_eq : edgePoint d s = edgePoint d.symm s' := (edgePoint_symm d s).symm
+    conv_lhs => rw [hs_eq]
+    simp only [dartBreakpoints, (edgePoint_injective d.symm).extend_apply,
+      (edgePoint_injective d).extend_apply]
+    let a := dist (edgePoint d.symm s') (vertex d.fst)
+    let b := dist (edgePoint d.symm s') (vertex d.snd)
+    let w := W.weight d.edge
     have hw0 : w ≠ 0 := hw.ne'
     have hsnd : d.symm.snd = d.fst := rfl
     have hsym_t2 : Set.projIcc 0 1 zero_le_one ((min ((s' : ℝ) * W.weight d.symm.edge)
-          (dist p (vertex d.symm.snd) + W.weight d.symm.edge) - dist p (vertex d.symm.fst)) /
-          (2 * W.weight d.symm.edge)) =
+          (dist (edgePoint d.symm s') (vertex d.symm.snd) + W.weight d.symm.edge) -
+          dist (edgePoint d.symm s') (vertex d.symm.fst)) / (2 * W.weight d.symm.edge)) =
         unitInterval.symm
           (Set.projIcc 0 1 zero_le_one ((b + w - min (-(s : ℝ) * w) a) / (2 * w))) := by
       rw [unitInterval.symm_projIcc]; congr 1
-      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, hs_eq, unitInterval.coe_symm_eq]
+      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, s', unitInterval.coe_symm_eq]
       change (min ((1 - (s : ℝ)) * w) (a + w) - b) / (2 * w) =
         1 - (b + w - min (-(s : ℝ) * w) a) / (2 * w)
       have : min ((1 - (s : ℝ)) * w) (a + w) = w + min (-(s : ℝ) * w) a := by
         rw [← min_add_add_left]; congr 1 <;> ring
       rw [this]; field_simp [hw0]; ring
     have hsym_t3 : Set.projIcc 0 1 zero_le_one
-        ((dist p (vertex d.symm.snd) + W.weight d.symm.edge -
-          min (-(s' : ℝ) * W.weight d.symm.edge) (dist p (vertex d.symm.fst))) /
+        ((dist (edgePoint d.symm s') (vertex d.symm.snd) + W.weight d.symm.edge -
+          min (-(s' : ℝ) * W.weight d.symm.edge) (dist (edgePoint d.symm s') (vertex d.symm.fst))) /
           (2 * W.weight d.symm.edge)) =
         unitInterval.symm
           (Set.projIcc 0 1 zero_le_one ((min ((s : ℝ) * w) (b + w) - a) / (2 * w))) := by
       rw [unitInterval.symm_projIcc]; congr 1
-      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, hs_eq, unitInterval.coe_symm_eq]
+      simp only [Dart.fst_symm, hsnd, Dart.edge_symm, s', unitInterval.coe_symm_eq]
       change (a + w - min (-(1 - (s : ℝ)) * w) b) / (2 * w) =
         1 - (min ((s : ℝ) * w) (b + w) - a) / (2 * w)
       have : min (-(1 - (s : ℝ)) * w) b = min ((s : ℝ) * w) (b + w) - w := by
         rw [← min_sub_sub_right]; congr 1 <;> ring
       rw [this]; field_simp [hw0]; ring
-    rw [show edgePoint d.symm s' = edgePoint d s from by rw [hs_eq, edgePoint_symm],
-      hsym_t2, edgePoint_symm, hsym_t3, edgePoint_symm]
+    rw [hsym_t2, hsym_t3, edgePoint_symm, edgePoint_symm, edgePoint_symm]
+    dsimp only [a, b, w]
+    rw [← hs_eq]
     ext x; simp only [Finset.mem_insert, Finset.mem_singleton]; tauto
   · have hns : ¬ ∃ s₀ : unitInterval, edgePoint d.symm s₀ = p := by rwa [hboth]
-    simp only [dartBreakpoints, h, hns, ↓reduceDIte]
+    simp only [dartBreakpoints, Function.extend_apply' _ _ _ h, Function.extend_apply' _ _ _ hns]
     have hsnd : d.symm.snd = d.fst := rfl
     have hsym_eq : Set.projIcc 0 1 zero_le_one
         ((dist p (vertex d.symm.snd) + W.weight d.symm.edge -
@@ -1058,21 +1060,19 @@ private theorem dist_point_edgePoint_piecewise_affine [Finite V] (W : WeightedGr
       rw [le_div_iff₀ (by linarith)] at hc
       rw [hs' r hrs hrt, min_eq_right (by linarith)]; ring
   by_cases hp : ∃ s₀ : unitInterval, edgePoint d s₀ = p
-  · let s₀ := Classical.choose hp
-    have hp_eq : p = edgePoint d s₀ := (Classical.choose_spec hp).symm
+  · obtain ⟨s₀, rfl⟩ := hp
     let c₁ := min ((s₀ : ℝ) * w) (b + w)
     let c₂ := min (-(s₀ : ℝ) * w) a
     let t₂ := Set.projIcc 0 1 zero_le_one ((c₁ - a) / (2 * w))
     let t₃ := Set.projIcc 0 1 zero_le_one ((b + w - c₂) / (2 * w))
     have hformula (r : unitInterval) :
-        dist p (edgePoint d r) =
-          min (|(s₀ : ℝ) - r| * w) (min (a + (r : ℝ) * w) (b + (1 - (r : ℝ)) * w)) := by
-      dsimp only [a, b, w]; rw [hp_eq]; exact dist_edgePoint_eq_min_same d s₀ r
-    have hmem : edgePoint d s₀ ∈ dartBreakpoints W p d ∧
-        edgePoint d t₂ ∈ dartBreakpoints W p d ∧ edgePoint d t₃ ∈ dartBreakpoints W p d := by
-      dsimp only [dartBreakpoints]; split_ifs
-      simp only [Finset.mem_insert, Finset.mem_singleton]
-      exact ⟨Or.inl rfl, Or.inr (Or.inl rfl), Or.inr (Or.inr rfl)⟩
+        dist (edgePoint d s₀) (edgePoint d r) =
+          min (|(s₀ : ℝ) - r| * w) (min (a + (r : ℝ) * w) (b + (1 - (r : ℝ)) * w)) :=
+      dist_edgePoint_eq_min_same d s₀ r
+    have hmem : edgePoint d s₀ ∈ dartBreakpoints W (edgePoint d s₀) d ∧
+        edgePoint d t₂ ∈ dartBreakpoints W (edgePoint d s₀) d ∧
+        edgePoint d t₃ ∈ dartBreakpoints W (edgePoint d s₀) d := by
+      simp [dartBreakpoints, (edgePoint_injective d).extend_apply, t₂, t₃, c₁, c₂, a, b, w]
     rcases avoids hmem.1 with hs₀s | hts₀
     · refine affine_min (fun r hrs _ => ?_) hmem.2.2
       rw [hformula r, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (hs₀s.trans hrs))]
@@ -1098,7 +1098,8 @@ private theorem dist_point_edgePoint_piecewise_affine [Finite V] (W : WeightedGr
       rw [hm, min_comm]; congr 1; ring
     have hmem : edgePoint d (Set.projIcc 0 1 zero_le_one ((b + w - a) / (2 * w))) ∈
         dartBreakpoints W p d := by
-      dsimp only [dartBreakpoints]; split_ifs; exact Finset.mem_singleton_self _
+      rw [dartBreakpoints, Function.extend_apply' _ _ _ hp]
+      exact Finset.mem_singleton_self _
     exact affine_min (fun r _ _ => hformula r) hmem
 
 /-- On any subdivision containing `pointBreakpoints W p`, the distance from `p` is affine
