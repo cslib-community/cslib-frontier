@@ -21,11 +21,11 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Word-level Boneh–Franklin `BasicIdent` encryption over pairing group families
+# Word-level Boneh–Franklin `BasicIdent` target-group variant over pairing group families
 
-This module instantiates the algebraic `BasicIdent` core (`Cslib.Crypto.BonehFranklinIBE`) over an
-arbitrary `Cslib.Crypto.PairingGroupFamily` `P` on binary words, with messages in the target group
-`P.GT`:
+This module instantiates the target-group message variant of the algebraic `BasicIdent` core
+(`Cslib.Crypto.BonehFranklinIBE`) over an arbitrary `Cslib.Crypto.PairingGroupFamily` `P` on
+binary words, with messages in the target group `P.GT`:
 
 * `setup P setupGen n`: draws group parameters `d ← setupGen n`, samples master secret
   `s ← P.G₀.sampleExp n d`, and outputs `(⟨d, s • g₀⟩, ⟨d, s⟩)`.
@@ -58,20 +58,24 @@ correctness by reducing directly to `BonehFranklinIBE.Params.decrypt_encrypt`.
 
 ## Scope and deviations
 
-* Messages live directly in the target group `P.GT` (encoded as `P.GT.encode d m`) without applying
-  a second random oracle `H₂ : GT → {0, 1}^n` or KDF+DEM padding as in `[BonehShoup2023]` `E_BF`
-  (§15.6.3.2); accordingly, security in `BonehFranklinIBE.Security` rests on `DecisionBDH` rather
-  than Boneh–Franklin's Computational BDH.
+* Messages live directly in the target group `P.GT` (encoded as `P.GT.encode d m`) rather than
+  passing through `[BonehShoup2023]` `E_BF` (§15.6.3.1, KDF + symmetric encryption, proved under
+  Decision BDH + KDF + symmetric-encryption security in §15.6.3.3 Theorem 15.6) or through
+  Boneh–Franklin's second random oracle `H₂ : GT → {0, 1}^n` (SIAM J. Comput. 2003, §4.1,
+  Theorem 4.1, under Computational BDH). Accordingly, selective-ID ROM security in
+  `BonehFranklinIBE.Security` rests on `DecisionBDH` (`[BonehShoup2023]` §15.6.3.2, Attack
+  Game 15.8 / Definition 15.12).
 * Both master key generation (`setup`) and encryption (`encryptToPoint`) draw exponents from
   `P.G₀.sampleExp n d` (including `0 mod q`), matching `BonehFranklinIBE.lean`. No
-  `register_result` entry is claimed for `[BonehShoup2023]` Theorem 15.6.
+  `register_result` entry is claimed for `[BonehShoup2023]` Theorem 15.6 or Boneh–Franklin
+  Theorem 4.1.
 
 ## References
 
 * Dan Boneh and Matthew Franklin, *Identity-Based Encryption from the Weil Pairing*, CRYPTO 2001 /
-  SIAM J. Comput., 2003.
+  SIAM J. Comput., 2003, Section 4.1.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 15.6.
+  Section 15.6.3.
 -/
 
 public section

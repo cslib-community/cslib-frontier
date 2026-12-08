@@ -49,8 +49,9 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.BonehFranklinIBESecurity
 
-open Cslib Cslib.Crypto Cslib.Crypto.BonehFranklinIBE Cslib.Crypto.PrimeOrderGroupFamily
-open Cslib.Probability Turing.MultiTapeTM CslibFrontierTests.Crypto.PrimeFieldGroups
+open Cslib Cslib.Crypto Cslib.Crypto.BonehFranklinIBE Cslib.Crypto.Encryption
+open Cslib.Crypto.PrimeOrderGroupFamily Cslib.Probability Turing.MultiTapeTM
+open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-- Encoded field multiplication modulo `p` on binary residues. -/
 private def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
@@ -206,7 +207,7 @@ private theorem findSecretMod7_encode (s : ℕ) (hs : s < 7) :
 /-- Selective-ID ROM adversary breaking `BasicIdent` over `primePairing` (`ZMod 7`): queries
 `H₁(id*)`, recovers the small-order master secret `s < 7` from `mpk`, derives `sk = s • H₁(id*)`,
 and decrypts the challenge ciphertext in `guess`. -/
-private def breakAdversary : SelectiveROMIBEAdversary where
+private def breakAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ mpk := do
     let qStar ← List.take 3 <$> ProbOracleComp.query
@@ -230,7 +231,7 @@ private theorem computableInPolyTime_findSecretMod7 :
   simp only [hbeq]
   realize_ppt
 
-private theorem isPPT_breakAdversary : breakAdversary.IsPPT where
+private theorem isPPT_breakAdversary : breakAdversary.IsPPT encBits where
   target := by dsimp only [breakAdversary]; realize_ppt
   choose := by
     dsimp only [breakAdversary]
@@ -274,14 +275,14 @@ example :
   ⟨isPPTOn_setup primePairing isPPTOn_constSetupGen,
     isPPT_bfDBDHDistinguisher primePairing primeTargetMembership isPPT_breakAdversary false⟩
 
-private def extractInChooseAdversary : SelectiveROMIBEAdversary where
+private def extractInChooseAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [true])
     return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
   guess _ _ _ := pure true
 
-private def extractInGuessAdversary : SelectiveROMIBEAdversary where
+private def extractInGuessAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ :=
     pure ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
@@ -289,21 +290,21 @@ private def extractInGuessAdversary : SelectiveROMIBEAdversary where
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [true])
     return true
 
-private def h1TargetAdversary : SelectiveROMIBEAdversary where
+private def h1TargetAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (false, [true])
     return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
   guess _ _ _ := pure true
 
-private def extractOtherIdAdversary : SelectiveROMIBEAdversary where
+private def extractOtherIdAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ := do
     let _ ← ProbOracleComp.query (spec := fun _ : Bool × List Bool => List Bool) (true, [false])
     return ((primePairing.GT.encode d7 (0 : ZMod 7), primePairing.GT.encode d7 (1 : ZMod 7)), [])
   guess _ _ _ := pure true
 
-private def invalidChallengeAdversary : SelectiveROMIBEAdversary where
+private def invalidChallengeAdversary : SelectiveIBEAdversaryOf (List Bool) Bool where
   target _ := pure ([true], [])
   choose _ _ _ :=
     pure ((Nat.bits 7, primePairing.GT.encode d7 (1 : ZMod 7)), [])
@@ -328,26 +329,27 @@ example (n : ℕ) (bit : Bool) :
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · unfold bfSelectiveROMGame extractInChooseAdversary constSetupGen realROMOracle
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, lookupOrSampleG₁, ↓reduceIte, beq_self_eq_true, hvalid01.1,
-      hvalid01.2, Bool.and_self, Bool.not_true, Bool.and_false, Bool.false_or, PMF.pure_bind,
-      PMF.bind_map, PMF.pure_map, PMF.bind_bind, Function.comp_def, PMF.bind_const]
+      ProbOracleComp.runWith_pure, RandomOracle.answer, PMF.map_comp, ↓reduceIte,
+      beq_self_eq_true, hvalid01.1, hvalid01.2, Bool.and_self, Bool.not_true, Bool.and_false,
+      Bool.false_or, PMF.pure_bind, PMF.bind_map, PMF.pure_map, PMF.bind_bind,
+      Function.comp_def, PMF.bind_const]
   · unfold bfSelectiveROMGame extractInGuessAdversary constSetupGen realROMOracle
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, lookupOrSampleG₁, ↓reduceIte, beq_self_eq_true, hvalid01.1,
-      hvalid01.2, Bool.and_self, Bool.not_true, Bool.and_false, Bool.false_or,
-      Function.update_self, PMF.pure_bind, PMF.bind_map, PMF.pure_map, Function.comp_def,
-      PMF.bind_const]
+      ProbOracleComp.runWith_pure, RandomOracle.answer, PMF.map_comp, ↓reduceIte,
+      beq_self_eq_true, hvalid01.1, hvalid01.2, Bool.and_self, Bool.not_true, Bool.and_false,
+      Bool.false_or, Function.update_self, PMF.pure_bind, PMF.bind_map, PMF.pure_map,
+      Function.comp_def, PMF.bind_const]
   · unfold bfSelectiveROMGame h1TargetAdversary constSetupGen realROMOracle
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, lookupOrSampleG₁, ↓reduceIte, Bool.false_eq_true, hvalid01.1,
-      hvalid01.2, Bool.and_self, Bool.not_false, PMF.pure_bind, PMF.bind_map, PMF.pure_map,
-      PMF.bind_bind, Function.comp_def, PMF.bind_const]
+      ProbOracleComp.runWith_pure, RandomOracle.answer, PMF.map_comp, ↓reduceIte,
+      Bool.false_eq_true, hvalid01.1, hvalid01.2, Bool.and_self, Bool.not_false, PMF.pure_bind,
+      PMF.bind_map, PMF.pure_map, PMF.bind_bind, Function.comp_def, PMF.bind_const]
   · unfold bfSelectiveROMGame extractOtherIdAdversary constSetupGen realROMOracle
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, lookupOrSampleG₁, ↓reduceIte, hvalid01.1, hvalid01.2,
-      Bool.and_self, Bool.false_or, (by decide : ([false] == [true]) = false), Bool.not_false,
-      PMF.pure_bind, PMF.bind_map, PMF.pure_map, PMF.bind_bind, Function.comp_def,
-      PMF.bind_const]
+      ProbOracleComp.runWith_pure, RandomOracle.answer, PMF.map_comp, ↓reduceIte, hvalid01.1,
+      hvalid01.2, Bool.and_self, Bool.false_or, (by decide : ([false] == [true]) = false),
+      Bool.not_false, PMF.pure_bind, PMF.bind_map, PMF.pure_map, PMF.bind_bind,
+      Function.comp_def, PMF.bind_const]
   · unfold bfSelectiveROMGame invalidChallengeAdversary constSetupGen
     have hbad : primeTargetMembership.isElemT d7 (Nat.bits 7) = false := by decide
     simp only [ProbComp.eval_pure, ProbOracleComp.runWith_pure, hbad, Bool.false_and,
@@ -379,8 +381,8 @@ example : ¬ BFSelectiveROMSecure primePairing primeTargetMembership constSetupG
       primePairing.G₀.smul_encode d7 s (primePairing.G₀.generator d7)
     rw [hsmul, findSecretMod7_encode s hs_lt]
     simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realROMOracle, lookupOrSampleG₁,
-      ↓reduceIte, Bool.false_eq_true, Prod.map, id_eq, Function.comp_def, htake3,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, realROMOracle, RandomOracle.answer,
+      PMF.map_comp, ↓reduceIte, Bool.false_eq_true, Prod.map, id_eq, Function.comp_def, htake3,
       Function.update_self, hvalid01.1, hvalid01.2, Bool.and_self, PMF.pure_bind, PMF.bind_map,
       PMF.pure_map, PMF.bind_bind]
     rw [Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b), PMF.bind_const]

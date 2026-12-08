@@ -7,17 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
+public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Crypto.Computational.BonehFranklinIBE.Scheme
-public import CslibFrontier.Crypto.Computational.Encryption.Basic
+public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
+public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
@@ -39,25 +38,30 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
-# Selective-ID ROM IND-sID-CPA security of Boneh–Franklin `BasicIdent` from Decision BDH
+# Selective-ID, target-group message ROM security of Boneh–Franklin `BasicIdent` from Decision BDH
 
-This module proves that the word-level Boneh–Franklin `BasicIdent` scheme
-(`CslibFrontier/Crypto/Computational/BonehFranklinIBE/Scheme.lean`) over any `PairingGroupFamily`
-`P` with a polynomial-time target-group membership predicate `TargetMembership P` is selectively
-semantically secure (`BFSelectiveROMSecure`) in the random-oracle model for `H₁ : ID → G₁`,
-directly under the existing standard `Cslib.Crypto.PairingGroupFamily.DecisionBDH` assumption.
+This module proves that the selective-ID, target-group message variant of word-level
+Boneh–Franklin `BasicIdent` (`CslibFrontier/Crypto/Computational/BonehFranklinIBE/Scheme.lean`)
+over any `PairingGroupFamily` `P` with a polynomial-time target-group membership predicate
+`TargetMembership P` is selectively semantically secure (`BFSelectiveROMSecure`) in the
+random-oracle model for a single lazy identity oracle `H₁ : ID → G₁`, with pre-setup target
+commitment and direct `P.GT` message masking, directly under the existing standard
+`Cslib.Crypto.PairingGroupFamily.DecisionBDH` assumption.
 
 ## Adversary model and game
 
-A `SelectiveROMIBEAdversary` commits to a target identity `id*` before seeing the master public key
-(matching `Encryption.SelectiveIBEAdversaryOf`), and then runs its `choose` and `guess` stages with
-two word oracles (`Operation := Bool`): channel `false` evaluates the lazy random oracle
-`H₁ : List Bool → P.G₁.Carrier d` (returning canonical encodings in `G₁`), and channel `true`
-extracts `s • H₁(id)` while logging whether `id*` was extracted. The challenge is admissible when
-both messages are canonical target-group encodings (`tm.isElemT d m₀ && tm.isElemT d m₁`).
+An adversary `SelectiveIBEAdversaryOf (List Bool) Bool` commits to a target identity `id*` before
+seeing the master public key (`Encryption.SelectiveIBEAdversaryOf`), and then runs its `choose`
+and `guess` stages with two word oracles (`Operation := Bool`): channel `false` evaluates the lazy
+random oracle `H₁ : List Bool → P.G₁.Carrier d` via `Cslib.RandomOracle.answer` (returning
+canonical encodings in `G₁`), and channel `true` extracts `s • H₁(id)` while logging whether
+`id*` was extracted. The challenge is admissible when both messages are canonical target-group
+encodings (`tm.isElemT d m₀ && tm.isElemT d m₁`).
 
 ## Proof structure
 
@@ -82,41 +86,42 @@ Given a Decision BDH challenge `(n, d, u₀, u₁, v₀, w₁, z)` where `u₀ =
 
 ## Main definitions
 
-* `Cslib.Crypto.BonehFranklinIBE.SelectiveROMIBEAdversary`,
-  `Cslib.Crypto.BonehFranklinIBE.SelectiveROMIBEAdversary.IsPPT`: selective-ID ROM adversary and
-  uniform strict oracle-PPT admissibility.
 * `Cslib.Crypto.BonehFranklinIBE.RealROMState`,
-  `Cslib.Crypto.BonehFranklinIBE.lookupOrSampleG₁`,
-  `Cslib.Crypto.BonehFranklinIBE.realROMOracle`: lazy `H₁` and key-extraction oracle state and
-  transition law for the real selective-ID game.
+  `Cslib.Crypto.BonehFranklinIBE.realROMOracle`: lazy `H₁` (via `Cslib.RandomOracle.answer`) and
+  key-extraction oracle state and transition law for the real selective-ID game.
 * `Cslib.Crypto.BonehFranklinIBE.bfSelectiveROMGame`,
-  `Cslib.Crypto.BonehFranklinIBE.BFSelectiveROMSecure`: selective-ID IND-sID-CPA ROM game and
-  security notion for `BasicIdent`.
+  `Cslib.Crypto.BonehFranklinIBE.BFSelectiveROMSecure`: selective-ID, target-group message ROM
+  game and security notion for `BasicIdent`.
 * `Cslib.Crypto.BonehFranklinIBE.SimState`, `Cslib.Crypto.BonehFranklinIBE.simROMOracle`,
   `Cslib.Crypto.BonehFranklinIBE.bfDBDHDistinguisher`: simulator oracle state, PPT simulator
-  oracle, and uniform strict-PPT Decision BDH reduction.
+  oracle (using `Cslib.memoize`), and uniform strict-PPT Decision BDH reduction.
 
 ## Main results
 
 * `Cslib.Crypto.BonehFranklinIBE.isPPT_bfDBDHDistinguisher`: uniform strict-PPT certificate for
   `bfDBDHDistinguisher`.
 * `Cslib.Crypto.BonehFranklinIBE.DecisionBDH.bfSelectiveROMSecure`: `PairingGroupFamily.DecisionBDH`
-  implies `BFSelectiveROMSecure`.
+  implies `BFSelectiveROMSecure` for the selective-ID, target-group message variant of `BasicIdent`.
 
 ## Scope and deviations
 
-* **Target-group encryption instead of `H₂` / KDF+DEM (`[BonehShoup2023]` `E_BF`, §15.6.3.2):**
+* **Target-group message variant (vs. `[BonehShoup2023]` §15.6.3.1 `E_BF` and
+  Boneh–Franklin §4.1):**
   messages live in the target group `P.GT` (filtered by `TargetMembership.isElemT`) and are blinded
-  directly via `P.GT.add` rather than hashed through a second random oracle `H₂ : GT → {0, 1}^n`
-  or a key-derivation / DEM layer. Consequently the security reduction relies on **Decision BDH**
-  (`PairingGroupFamily.DecisionBDH`, Attack Game 15.8 / Definition 15.12) instead of
-  **Computational BDH** (Theorem 15.6).
-* **Selective-ID ROM game instead of adaptive IND-ID-CPA:** `SelectiveROMIBEAdversary` and
-  `bfSelectiveROMGame` model the selective-ID ROM experiment (committing to `id*` before seeing
-  `mpk` and before querying `H₁` or `Extract`) rather than full adaptive IND-ID-CPA
-  (`[BonehShoup2023]`, Theorem 15.6; tracked in `#5739`). There is no `register_result`
-  claim for Theorem 15.6 here.
-* **Unconditional `G₁` hashing and all-of-`ZMod q` scalar sampling:** `lookupOrSampleG₁` samples
+  directly via `P.GT.add` using a single lazy identity oracle `H₁ : ID → G₁`, rather than using
+  `[BonehShoup2023]` §15.6.3.1's KDF + symmetric-encryption construction (`E_BF`, proved under
+  (Decision BDH + KDF + symmetric-encryption security in §15.6.3.3 Theorem 15.6) or
+  Boneh–Franklin's second random oracle `H₂ : GT → {0, 1}^n` (SIAM J. Comput. 2003, §4.1,
+  Theorem 4.1, under Computational BDH). Accordingly, the security reduction rests on
+  `PairingGroupFamily.DecisionBDH` (`[BonehShoup2023]` §15.6.3.2, Attack Game 15.8 /
+  Definition 15.12).
+* **Pre-setup selective-ID target commitment (vs. adaptive IND-ID-CPA):**
+  `SelectiveIBEAdversaryOf (List Bool) Bool` and `bfSelectiveROMGame` model the selective-ID ROM
+  experiment (committing to `id*` before seeing `mpk` and before querying `H₁` or `Extract`,
+  matching `[BonehShoup2023]` Attack Game 15.7 / Definition 15.11) rather than full adaptive
+  IND-ID-CPA (`Theorem 15.6`; tracked in `#5739`). There is no `register_result` claim for
+  `[BonehShoup2023]` Theorem 15.6 or Boneh–Franklin Theorem 4.1 here.
+* **Unconditional `G₁` hashing and all-of-`ZMod q` scalar sampling:** `RandomOracle.answer` samples
   `H₁(id)` uniformly over all of `G₁` (including the identity element `0 • g₁`) rather than
   excluding `0`, and `sampleExp` samples `s, r ← ZMod q` (including `0 mod q`). These match the
   unconditional group and exponent sampling interfaces of `PairingGroupFamily`.
@@ -124,9 +129,9 @@ Given a Decision BDH challenge `(n, d, u₀, u₁, v₀, w₁, z)` where `u₀ =
 ## References
 
 * Dan Boneh and Matthew Franklin, *Identity-Based Encryption from the Weil Pairing*, CRYPTO 2001 /
-  SIAM J. Comput., 2003.
+  SIAM J. Comput., 2003, Section 4.1 (Theorem 4.1).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 15.6 (Attack Games 15.7–15.8, Definitions 15.11–15.12, pp. 647–650).
+  Section 15.6 (Attack Games 15.7–15.8, Definitions 15.11–15.12, Section 15.6.3, pp. 647–652).
 -/
 
 public section
@@ -136,67 +141,34 @@ namespace Cslib.Crypto.BonehFranklinIBE
 open Probability OracleComp Turing.MultiTapeTM Encryption
 open scoped ENNReal NNReal PairingGroupFamily
 
-/-! ### Selective-ID ROM adversary and real `BasicIdent` game -/
-
-/-- A selective-ID adversary in the random-oracle model for `BasicIdent`: `target` commits to a
-target identity and saved state from `n` alone, while `choose` and `guess` query two word oracles
-on `Operation := Bool` (`false` = random oracle `H₁`, `true` = key extraction `Extract`). -/
-structure SelectiveROMIBEAdversary where
-  /-- Choose target identity `id*` and saved state from `n` alone. -/
-  target : ℕ → ProbComp (List Bool × List Bool)
-  /-- Given `(n, state, mpk)`, query `H₁`/`Extract` and output `((m₀, m₁), state')`. -/
-  choose : ℕ → List Bool → List Bool →
-    WordOracleComp Bool ((List Bool × List Bool) × List Bool)
-  /-- Given `(n, state', ct)`, query `H₁`/`Extract` and output a distinguishing bit. -/
-  guess : ℕ → List Bool → List Bool → WordOracleComp Bool Bool
-
-/-- Uniform strict (oracle) PPT admissibility for all three stages of a
-`SelectiveROMIBEAdversary`. -/
-structure SelectiveROMIBEAdversary.IsPPT (adversary : SelectiveROMIBEAdversary) : Prop where
-  /-- Target selection is uniform strict PPT in `n`. -/
-  target : IsPPTOn encUnary (encProd encBits encBits) adversary.target
-  /-- Message selection is uniform strict oracle PPT in `(n, state, mpk)`. -/
-  choose : IsOraclePPTOn (Operation := Bool) (encProd encUnary (encProd encBits encBits))
-    (encChoiceOut encBits) (fun ⟨n, state, mpk⟩ => adversary.choose n state mpk)
-  /-- Guessing is uniform strict oracle PPT in `(n, state', ct)`. -/
-  guess : IsOraclePPTOn (Operation := Bool) encGuessInput encBool
-    (fun ⟨n, state, ct⟩ => adversary.guess n state ct)
+/-! ### Real `BasicIdent` selective-ID ROM game -/
 
 /-- State of the ideal lazy random oracle `H₁ : ID → G₁` together with a Boolean recording whether
 the target identity `id*` was submitted to `Extract`. -/
 abbrev RealROMState (P : PairingGroupFamily) (d : P.G₀.Desc) : Type :=
-  (List Bool → Option (P.G₁.Carrier d)) × Bool
-
-/-- Look up `id` in the lazy `H₁` cache, sampling a fresh uniform `G₁` element `γ • g₁` (bijective
-with uniform `G₁` by `smul_generator_bijective`) if absent. -/
-@[expose] noncomputable def lookupOrSampleG₁ (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (id : List Bool) (cache : List Bool → Option (P.G₁.Carrier d)) :
-    PMF (P.G₁.Carrier d × (List Bool → Option (P.G₁.Carrier d))) :=
-  match cache id with
-  | some q => PMF.pure (q, cache)
-  | none =>
-    (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun γ =>
-      let q := γ • P.G₁.generator d
-      (q, Function.update cache id (some q))
+  RandomOracle.Cache (fun _ : List Bool => P.G₁.Carrier d) × Bool
 
 /-- The real lazy `H₁` + `Extract` oracle for master secret `s : ZMod q` and target identity
-`idStar`: channel `false` evaluates `H₁(id)`, channel `true` evaluates `s • H₁(id)` and marks
-`extractedTarget = true` if `id = idStar`. -/
+`idStar`: channel `false` evaluates `H₁(id)` via `RandomOracle.answer`, channel `true` evaluates
+`s • H₁(id)` and marks `extractedTarget = true` if `id = idStar`. -/
 @[expose] noncomputable def realROMOracle (P : PairingGroupFamily) (d : P.G₀.Desc)
     (s : ZMod (P.G₀.order d)) (idStar : List Bool) (request : Bool × List Bool)
     (state : RealROMState P d) : PMF (List Bool × RealROMState P d) :=
-  (lookupOrSampleG₁ P d request.2 state.1).map fun ⟨q, cache'⟩ =>
-    if request.1 then
-      (P.G₁.encode d (extractKey s q), (cache', state.2 || (request.2 == idStar)))
-    else
-      (P.G₁.encode d q, (cache', state.2))
+  (RandomOracle.answer
+    (fun _ : List Bool =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+    request.2 state.1).map fun ⟨q, cache'⟩ =>
+      if request.1 then
+        (P.G₁.encode d (extractKey s q), (cache', state.2 || (request.2 == idStar)))
+      else
+        (P.G₁.encode d q, (cache', state.2))
 
-/-- **Selective-ID IND-sID-CPA game in the random-oracle model** for word-level Boneh–Franklin
-`BasicIdent` over `P`, target-group membership predicate `tm`, and group parameter generator
-`setupGen`. -/
+/-- **Selective-ID, target-group message ROM game** (single lazy identity oracle `H₁`, `P.GT`
+message masking, pre-setup target commitment) for word-level Boneh–Franklin `BasicIdent` over
+`P`, target-group membership predicate `tm`, and group parameter generator `setupGen`. -/
 @[expose] noncomputable def bfSelectiveROMGame (P : PairingGroupFamily) (tm : TargetMembership P)
-    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool)
-    (n : ℕ) : Game :=
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool)
+    (bit : Bool) (n : ℕ) : Game :=
   (ProbComp.eval (adversary.target n)).bind fun ⟨idStar, st₀⟩ =>
     (ProbComp.eval (setupGen n)).bind fun d =>
       (ProbComp.eval (P.G₀.sampleExp n d)).bind fun s =>
@@ -206,7 +178,10 @@ with uniform `G₁` by `smul_generator_bijective`) if absent. -/
         (ProbOracleComp.runWith oracle (adversary.choose n st₀ mpk) (fun _ => none, false)).bind
           fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, stROM₁⟩ =>
             if tm.isElemT d m₀ && tm.isElemT d m₁ then
-              (lookupOrSampleG₁ P d idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+              (RandomOracle.answer
+                (fun _ : List Bool =>
+                  (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+                idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
                 (ProbComp.eval (encryptToPoint P n d pk (P.G₁.encode d qStar)
                   (if bit then m₁ else m₀))).bind fun ct =>
                   (ProbOracleComp.runWith oracle (adversary.guess n st₁ ct)
@@ -215,14 +190,14 @@ with uniform `G₁` by `smul_generator_bijective`) if absent. -/
             else
               PMF.pure false
 
-/-- **Selective-ID IND-sID-CPA security in the random-oracle model** for word-level Boneh–Franklin
-`BasicIdent`. -/
+/-- **Selective-ID, target-group message ROM security** for word-level Boneh–Franklin `BasicIdent`
+against three-stage selective adversaries (`SelectiveIBEAdversaryOf (List Bool) Bool`). -/
 @[expose] def BFSelectiveROMSecure (P : PairingGroupFamily) (tm : TargetMembership P)
     (setupGen : ℕ → ProbComp P.G₀.Desc) : Prop :=
   Game.Indistinguishable
     (fun adversary n => bfSelectiveROMGame P tm setupGen adversary false n)
     (fun adversary n => bfSelectiveROMGame P tm setupGen adversary true n)
-    SelectiveROMIBEAdversary.IsPPT
+    (SelectiveIBEAdversaryOf.IsPPT encBits)
 
 /-! ### Uniform strict-PPT Decision BDH distinguisher -/
 
@@ -233,11 +208,12 @@ abbrev SimState : Type := List (List Bool × ℕ) × Bool
 
 /-- Encoding of `SimState`. -/
 private abbrev encSimState : SimState ↪ List Bool :=
-  encProd (encList (encProd encBits encNat)) encBool
+  encProd (encMemoCache encBits encNat) encBool
 
 /-- PPT simulated `H₁` + `Extract` oracle for DBDH challenge `(u₁, w₁)` and target identity
-`idStar`: answers `H₁(id*) = w₁`, lazily samples `t ← P.G₀.sampleExp n d` for `id ≠ id*` to answer
-`H₁(id) = t • g₁` and `Extract(id) = t • u₁`, and marks `bad = true` on `Extract(id*)`. -/
+`idStar`: answers `H₁(id*) = w₁`, lazily memoizes `t ← P.G₀.sampleExp n d` via `Cslib.memoize`
+for `id ≠ id*` to answer `H₁(id) = t • g₁` and `Extract(id) = t • u₁`, and marks `bad = true` on
+`Extract(id*)`. -/
 @[expose] noncomputable def simROMOracle (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (u₁Word w₁Word idStar : List Bool) (request : Bool × List Bool) (state : SimState) :
     ProbComp (List Bool × SimState) :=
@@ -246,20 +222,17 @@ private abbrev encSimState : SimState ↪ List Bool :=
       pure ([], (state.1, true))
     else
       pure (w₁Word, state)
-  else
+  else do
+    let (t, cache') ← memoize (fun _ : List Bool => P.G₀.sampleExp n d) request.2 state.1
     let base := if request.1 then u₁Word else P.G₁.encode d (P.G₁.generator d)
-    if (state.1.lookup request.2).isSome then
-      let t := (state.1.lookup request.2).getD 0
-      pure (P.G₁.smul (d, t, base), state)
-    else do
-      let t ← P.G₀.sampleExp n d
-      pure (P.G₁.smul (d, t, base), ((request.2, t) :: state.1, state.2))
+    pure (P.G₁.smul (d, t, base), (cache', state.2))
 
 /-- **Decision BDH distinguisher** built from a selective-ID ROM adversary and a challenge bit:
 embeds `(u₀, u₁, v₀, w₁, z)` into `mpk = ⟨d, u₀⟩`, `H₁(id*) = w₁`, `Extract(id) = t • u₁`, and
 challenge ciphertext `⟨v₀, m_bit + z⟩`. -/
 @[expose] noncomputable def bfDBDHDistinguisher (P : PairingGroupFamily) (tm : TargetMembership P)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) : P.DBDHDistinguisher :=
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) :
+    P.DBDHDistinguisher :=
   fun n d u₀ u₁ v₀ w₁ z => do
     let ⟨idStar, st₀⟩ ← adversary.target n
     let mpk := encProd P.G₀.encDesc encBits (d, P.G₀.encode d u₀)
@@ -284,37 +257,72 @@ private abbrev SimCaller (P : PairingGroupFamily) : Type :=
 private abbrev encSimCaller (P : PairingGroupFamily) : SimCaller P ↪ List Bool :=
   encProd encUnary (encProd P.G₀.encDesc (encProd encBits (encProd encBits encBits)))
 
-/-- `simROMOracle` is uniform strict PPT on its handler call encoding. -/
+/-- Polymorphic helper avoiding `encHandlerCall` unfolding inside `IsPPTOn.memoize`. -/
+private theorem isPPTOn_memoSampleExp (P : PairingGroupFamily) {α : Type} {enc : α ↪ List Bool}
+    {n : α → ℕ} {d : α → P.G₀.Desc} {q : α → List Bool} {c : α → List (List Bool × ℕ)}
+    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc P.G₀.encDesc)
+    (hq : ComputableInPolyTime q enc encBits)
+    (hc : ComputableInPolyTime c enc (encMemoCache encBits encNat)) :
+    IsPPTOn enc (encProd encNat (encMemoCache encBits encNat))
+      (fun a => memoize (fun _ : List Bool => P.G₀.sampleExp (n a) (d a)) (q a) (c a)) :=
+  IsPPTOn.memoize (compute := fun a _ => P.G₀.sampleExp (n a) (d a))
+    (P.G₀.isPPTOn_sampleExp hn hd) hq hc
+
+/-- Memoized miss branch of `simROMOracle` is uniform strict PPT via `IsPPTOn.memoize`. -/
+private theorem isPPTOn_simMiss (P : PairingGroupFamily)
+    (h1 : ComputableInPolyTime (fun x : SimCaller P × (Bool × List Bool) × SimState => x)
+      (encHandlerCall (encSimCaller P) encBool encSimState)
+      (encHandlerCall (encSimCaller P) encBool encSimState)) :
+    IsPPTOn (encHandlerCall (encSimCaller P) encBool encSimState)
+      (encProd encBits encSimState)
+      (fun x : SimCaller P × (Bool × List Bool) × SimState => do
+        let p ← memoize (fun _ : List Bool => P.G₀.sampleExp x.1.1 x.1.2.1) x.2.1.2 x.2.2.1
+        let base := if x.2.1.1 then x.1.2.2.1 else P.G₁.encode x.1.2.1 (P.G₁.generator x.1.2.1)
+        pure (P.G₁.smul (x.1.2.1, p.1, base), (p.2, x.2.2.2))) := by
+  have hcaller := h1.fst'
+  have hreq := h1.snd'.fst'
+  have hst := h1.snd'.snd'
+  have hmemo := isPPTOn_memoSampleExp P hcaller.fst' hcaller.snd'.fst' hreq.snd' hst.fst'
+  have h2 : ComputableInPolyTime
+      (fun p : (SimCaller P × (Bool × List Bool) × SimState) × (ℕ × List (List Bool × ℕ)) => p)
+      (encProd (encHandlerCall (encSimCaller P) encBool encSimState)
+        (encProd encNat (encMemoCache encBits encNat)))
+      (encProd (encHandlerCall (encSimCaller P) encBool encSimState)
+        (encProd encNat (encMemoCache encBits encNat))) :=
+    ComputableInPolyTime.id'
+  have hp1 := h2.fst'
+  have hp2 := h2.snd'
+  have hd' := hcaller.snd'.fst'.comp hp1
+  have hsmul : ComputableInPolyTime
+      (fun p : (SimCaller P × (Bool × List Bool) × SimState) × (ℕ × List (List Bool × ℕ)) =>
+        P.G₁.smul (p.1.1.2.1, p.2.1, if p.1.2.1.1 then p.1.1.2.2.1 else
+          P.G₁.encode p.1.1.2.1 (P.G₁.generator p.1.1.2.1)))
+      (encProd (encHandlerCall (encSimCaller P) encBool encSimState)
+        (encProd encNat (encMemoCache encBits encNat))) encBits :=
+    P.G₁.computableInPolyTime_smul.comp
+      (hd'.prod (hp2.fst'.prod (ComputableInPolyTime.ite' (hreq.fst'.comp hp1)
+        (hcaller.snd'.snd'.fst'.comp hp1) (P.G₁.computableInPolyTime_encode_generator hd'))))
+  exact hmemo.bind_with (hsmul.prod (hp2.snd'.prod (hst.snd'.comp hp1))).isPPTOn
+
+/-- `simROMOracle` is uniform strict PPT on its handler call encoding via `IsPPTOn.memoize`. -/
 private theorem isPPTOn_simROMOracle (P : PairingGroupFamily) :
     IsPPTOn (encHandlerCall (encSimCaller P) encBool encSimState)
       (encProd encBits encSimState)
       (fun x =>
         simROMOracle P x.1.1 x.1.2.1 x.1.2.2.1 x.1.2.2.2.1 x.1.2.2.2.2 x.2.1 x.2.2) := by
-  have hbeq : ∀ a b : List Bool, (a == b) = decide (a = b) := fun a b => by
-    simp [beq_eq_decide]
-  have hid : ComputableInPolyTime
-      (fun x : SimCaller P × (Bool × List Bool) × SimState => x.2.1.2)
-      (encHandlerCall (encSimCaller P) encBool encSimState) encBits := by
-    dsimp only [encHandlerCall, encSimCaller, encSimState]; fun_prop
-  have htbl : ComputableInPolyTime
-      (fun x : SimCaller P × (Bool × List Bool) × SimState => x.2.2.1)
+  have h1 : ComputableInPolyTime (fun x : SimCaller P × (Bool × List Bool) × SimState => x)
       (encHandlerCall (encSimCaller P) encBool encSimState)
-      (encList (encProd encBits encNat)) := by
-    dsimp only [encHandlerCall, encSimCaller, encSimState]; fun_prop
-  have hlook := ComputableInPolyTime.listLookup_with htbl hid
-  have hisSome : ComputableInPolyTime
-      (fun x : SimCaller P × (Bool × List Bool) × SimState =>
-        (x.2.2.1.lookup x.2.1.2).isSome)
-      (encHandlerCall (encSimCaller P) encBool encSimState) encBool := hlook.optionIsSome
-  have htHit : ComputableInPolyTime
-      (fun x : SimCaller P × (Bool × List Bool) × SimState =>
-        (x.2.2.1.lookup x.2.1.2).getD 0)
-      (encHandlerCall (encSimCaller P) encBool encSimState) encNat :=
-    hlook.optionGetDWithInput (by fun_prop)
-  unfold simROMOracle
-  simp only [hbeq]
-  dsimp only [encHandlerCall, encSimCaller, encSimState]
-  realize_ppt
+      (encHandlerCall (encSimCaller P) encBool encSimState) :=
+    ComputableInPolyTime.id'
+  have hhit : IsPPTOn (encHandlerCall (encSimCaller P) encBool encSimState)
+      (encProd encBits encSimState)
+      (fun x => if x.2.1.1 then pure ([], (x.2.2.1, true)) else pure (x.1.2.2.2.1, x.2.2)) :=
+    IsPPTOn.cond h1.snd'.fst'.fst'
+      (((ComputableInPolyTime.const ([] : List Bool)).prod
+        (h1.snd'.snd'.fst'.prod (ComputableInPolyTime.const true))).isPPTOn)
+      ((h1.fst'.snd'.snd'.snd'.fst'.prod h1.snd'.snd').isPPTOn)
+  exact IsPPTOn.cond (h1.snd'.fst'.snd'.beq h1.fst'.snd'.snd'.snd'.snd') hhit
+    (isPPTOn_simMiss P h1)
 
 /-- Resource-allowance function for `simROMOracle`. -/
 private def simResourceBound (P : PairingGroupFamily) (c₁ k₁ co ko : ℕ) (d : P.G₀.Desc)
@@ -322,7 +330,8 @@ private def simResourceBound (P : PairingGroupFamily) (c₁ k₁ co ko : ℕ) (d
   8 * r.length + 2 * (c₁ * ((P.G₀.encDesc d).length + 1) ^ k₁) +
     4 * (co * ((P.G₀.encDesc d).length + 1) ^ ko) + 8
 
-/-- Resource allowance bound for `simROMOracle` on valid group-element caller words. -/
+/-- Resource allowance bound for `simROMOracle` on valid group-element caller words, reusing
+`memoize_cache_growth_le`. -/
 private theorem simROMOracle_preserve (P : PairingGroupFamily)
     {c₁ k₁ co ko : ℕ}
     (hG₁ : ∀ (d : P.G₁.toFamily.Desc) (x : P.G₁.toFamily.Carrier d),
@@ -352,31 +361,36 @@ private theorem simROMOracle_preserve (P : PairingGroupFamily)
     · have hw := hG₁' d w₁
       dsimp only
       exact ⟨trivial, by omega, by omega⟩
-    · refine ⟨trivial, by simp, ?_⟩
-      simp only [encSimState, length_encProd, encBool_apply, List.length_singleton]
+    · have hlenRes : (encSimState (state.1, true)).length =
+          2 * (encMemoCache encBits encNat state.1).length + 2 := by
+        enc_len [encSimState]
+      have hlenSt : (encSimState state).length =
+          2 * (encMemoCache encBits encNat state.1).length + 1 + (encBool state.2).length := by
+        enc_len [encSimState]
+      refine ⟨trivial, by simp, ?_⟩
+      dsimp only
       omega
-  · simp only [hEq, Bool.false_eq_true, ↓reduceIte] at hres
-    cases hlk : state.1.lookup req.2 with
-    | some t =>
-      simp only [hlk, Option.isSome_some, Option.getD_some, ↓reduceIte, ProbComp.eval_pure,
-        PMF.support_pure, Set.mem_singleton_iff] at hres
-      rcases hres with rfl
-      have hsm := hsmulLen t req.1
-      dsimp only
-      exact ⟨trivial, by omega, by omega⟩
-    | none =>
-      simp only [hlk, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
-        Set.mem_singleton_iff] at hres
-      obtain ⟨t, ht, rfl⟩ := hres
-      have htLen := (length_encNat_mono (P.G₀.lt_order_of_mem_support_sampleExp ht).le).trans
-        (hord d)
-      have hsm := hsmulLen t req.1
-      dsimp only
-      simp only [encSimState, length_encProd, encList_cons, List.length_append]
-      have hdel : (delimit (encProd encBits encNat (req.2, t))).length =
-          2 * (2 * req.2.length + 1 + (encNat t).length) + 1 := by enc_len
-      exact ⟨trivial, by omega, by omega⟩
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_memoize,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
+      Set.mem_singleton_iff] at hres
+    obtain ⟨⟨t, cache'⟩, hmem, rfl⟩ := hres
+    have hgrowth := memoize_cache_growth_le encBits encNat
+      (fun _ => ProbComp.eval (P.G₀.sampleExp n d)) req.2 state.1
+      (co * ((P.G₀.encDesc d).length + 1) ^ ko)
+      (fun t' ht' => (length_encNat_mono (P.G₀.lt_order_of_mem_support_sampleExp ht').le).trans
+        (hord d))
+      (t, cache') hmem
+    have hsm := hsmulLen t req.1
+    have hlenRes : (encSimState (cache', state.2)).length =
+        2 * (encMemoCache encBits encNat cache').length + 1 + (encBool state.2).length := by
+      enc_len [encSimState]
+    have hlenSt : (encSimState state).length =
+        2 * (encMemoCache encBits encNat state.1).length + 1 + (encBool state.2).length := by
+      enc_len [encSimState]
+    simp only [encBits_apply] at hgrowth
+    dsimp only
+    rw [hlenRes, hlenSt]
+    exact ⟨trivial, by omega, by omega⟩
 
 /-- Polynomial-time certificate for the `simROMOracle` resource-allowance function. -/
 private theorem computableInPolyTime_simResources (P : PairingGroupFamily) {α : Type}
@@ -439,7 +453,7 @@ private theorem isPPTOn_simOracleRun (P : PairingGroupFamily) {Caller α β : Ty
     (computableInPolyTime_simResources P hd c₁ k₁ co ko) hpres
 
 private theorem isPPTOn_bfChooseRun (P : PairingGroupFamily)
-    {adversary : SelectiveROMIBEAdversary} (hA : adversary.IsPPT) :
+    {adversary : SelectiveIBEAdversaryOf (List Bool) Bool} (hA : adversary.IsPPT encBits) :
     IsPPTOn (encProd P.encDBDHInput (encProd encBits encBits))
       (encProd (encChoiceOut encBits) encSimState)
       (fun a => (ProbOracleComp.runState (adversary.choose a.1.secParam a.2.2
@@ -459,7 +473,8 @@ private theorem isPPTOn_bfChooseRun (P : PairingGroupFamily)
   · dsimp only [encSimState]; realize_ppt
 
 private theorem isPPTOn_bfGuessRun (P : PairingGroupFamily)
-    {adversary : SelectiveROMIBEAdversary} (hA : adversary.IsPPT) (bit : Bool) :
+    {adversary : SelectiveIBEAdversaryOf (List Bool) Bool} (hA : adversary.IsPPT encBits)
+    (bit : Bool) :
     IsPPTOn (encProd (encProd P.encDBDHInput (encProd encBits encBits))
         (encProd (encChoiceOut encBits) encSimState))
       (encProd encBool encSimState)
@@ -488,7 +503,8 @@ private theorem isPPTOn_bfGuessRun (P : PairingGroupFamily)
   · dsimp only [encChoiceOut, encSimState]; fun_prop
 
 private theorem isPPTOn_bfChallengeBranch (P : PairingGroupFamily) (tm : TargetMembership P)
-    {adversary : SelectiveROMIBEAdversary} (hA : adversary.IsPPT) (bit : Bool) :
+    {adversary : SelectiveIBEAdversaryOf (List Bool) Bool} (hA : adversary.IsPPT encBits)
+    (bit : Bool) :
     IsPPTOn (encProd (encProd P.encDBDHInput (encProd encBits encBits))
         (encProd (encChoiceOut encBits) encSimState)) encBool (fun p =>
       if tm.isElemT p.1.1.groupParameters p.2.1.1.1 && tm.isElemT p.1.1.groupParameters p.2.1.1.2
@@ -508,7 +524,8 @@ private theorem isPPTOn_bfChallengeBranch (P : PairingGroupFamily) (tm : TargetM
 
 /-- **Uniform strict-PPT certificate** for `bfDBDHDistinguisher`. -/
 theorem isPPT_bfDBDHDistinguisher (P : PairingGroupFamily) (tm : TargetMembership P)
-    {adversary : SelectiveROMIBEAdversary} (hA : adversary.IsPPT) (bit : Bool) :
+    {adversary : SelectiveIBEAdversaryOf (List Bool) Bool} (hA : adversary.IsPPT encBits)
+    (bit : Bool) :
     (bfDBDHDistinguisher P tm adversary bit).IsPPT := by
   let stage1 (x : P.DBDHInput) (t : List Bool × List Bool) : ProbComp Bool := do
     let out₁ ← (ProbOracleComp.runState (adversary.choose x.secParam t.2
@@ -551,7 +568,7 @@ private def castSimState (P : PairingGroupFamily) (d : P.G₀.Desc) (s : SimStat
     IdealSimState P d :=
   (s.1.map fun e => (e.1, (e.2 : ZMod (P.G₀.order d))), s.2)
 
-/-- Exact-uniform twin of `simROMOracle`. -/
+/-- Exact-uniform twin of `simROMOracle`, memoizing `ZMod (P.G₀.order d)` via `Cslib.memoize`. -/
 private noncomputable def idealSimOracle (P : PairingGroupFamily) (d : P.G₀.Desc)
     (u₁ w₁ : P.G₁.Carrier d) (idStar : List Bool) (request : Bool × List Bool)
     (state : IdealSimState P d) : PMF (List Bool × IdealSimState P d) :=
@@ -561,15 +578,26 @@ private noncomputable def idealSimOracle (P : PairingGroupFamily) (d : P.G₀.De
     else
       PMF.pure (P.G₁.encode d w₁, state)
   else
-    let base := if request.1 then u₁ else P.G₁.generator d
-    match state.1.lookup request.2 with
-    | some t => PMF.pure (P.G₁.encode d (t • base), state)
-    | none =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun t =>
-        (P.G₁.encode d (t • base), ((request.2, t) :: state.1, state.2))
+    (memoize (fun _ : List Bool => PMF.uniformOfFintype (ZMod (P.G₀.order d))) request.2
+      state.1).map fun (t, cache') =>
+      let base := if request.1 then u₁ else P.G₁.generator d
+      (P.G₁.encode d (t • base), (cache', state.2))
+
+/-- `CloseTo` congruence through `Cslib.memoize` for pointwise-close sampler distributions. -/
+private theorem closeTo_memoize {Key Value : Type} [BEq Key]
+    (d₁ d₂ : Key → PMF Value) (k : Key) (cache : List (Key × Value)) {ε : ℝ≥0∞}
+    (h : CloseTo (d₁ k) (d₂ k) ε) :
+    CloseTo (memoize d₁ k cache) (memoize d₂ k cache) ε := by
+  cases hlk : cache.lookup k with
+  | some v =>
+    rw [memoize_of_some _ _ _ _ hlk, memoize_of_some _ _ _ _ hlk]
+    exact (CloseTo.refl _).mono zero_le
+  | none =>
+    rw [memoize_of_none _ _ _ hlk, memoize_of_none _ _ _ hlk]
+    exact h.map fun v => (v, (k, v) :: cache)
 
 /-- One call of `simROMOracle` commutes with `castSimState` to `idealSimOracle` within
-`1 / 2 ^ n`. -/
+`1 / 2 ^ n`, via `ProbComp.eval_memoize` and `Cslib.memoize_map`. -/
 private theorem closeTo_simROMOracle_idealSimOracle (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (u₁ w₁ : P.G₁.Carrier d) (idStar : List Bool) (request : Bool × List Bool) (state : SimState) :
     CloseTo
@@ -584,35 +612,51 @@ private theorem closeTo_simROMOracle_idealSimOracle (P : PairingGroupFamily) (n 
     cases request.1 <;> simp only [↓reduceIte, Bool.false_eq_true, ProbComp.eval_pure, PMF.pure_map]
     · exact (CloseTo.refl _).mono zero_le
     · exact (CloseTo.refl _).mono zero_le
-  · simp only [hEq, Bool.false_eq_true, ↓reduceIte, castSimState, List.lookup_map_snd]
-    cases hlook : state.1.lookup request.2 with
-    | some t =>
-      simp only [Option.isSome_some, Option.getD_some, Option.map_some, ↓reduceIte,
-        ProbComp.eval_pure, PMF.pure_map]
-      cases request.1 <;> simp only [↓reduceIte, Bool.false_eq_true, P.G₁.smul_encode]
-      · exact (CloseTo.refl _).mono zero_le
-      · exact (CloseTo.refl _).mono zero_le
-    | none =>
-      simp only [Option.isSome_none, Option.map_none, Bool.false_eq_true, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-      have hmap : ((ProbComp.eval (P.G₀.sampleExp n d)).bind fun t =>
-            PMF.pure (P.G₁.smul (d, t, if request.1 then P.G₁.encode d u₁
+  · simp only [hEq, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_memoize,
+      ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    let post : ZMod (P.G₀.order d) × List (List Bool × ZMod (P.G₀.order d)) →
+        List Bool × IdealSimState P d :=
+      fun p =>
+        (P.G₁.encode d (p.1 • if request.1 then u₁ else P.G₁.generator d), (p.2, state.2))
+    have hmap :
+        ((memoize (fun _ : List Bool => ProbComp.eval (P.G₀.sampleExp n d)) request.2 state.1).bind
+          fun p => PMF.pure
+            (P.G₁.smul (d, p.1, if request.1 then P.G₁.encode d u₁
               else P.G₁.encode d (P.G₁.generator d)),
-              ((request.2, t) :: state.1).map fun e => (e.1, (e.2 : ZMod (P.G₀.order d))),
-              state.2)) =
-          ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d))).map
-            fun t => (P.G₁.encode d (t • if request.1 then u₁ else P.G₁.generator d),
-              ((request.2, t) :: state.1.map fun e => (e.1, (e.2 : ZMod (P.G₀.order d))),
-                state.2)) := by
+              castSimState P d (p.2, state.2))) =
+          (memoize (fun _ : List Bool =>
+              (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
+            request.2 (castSimState P d state).1).map post := by
+      have hmem := memoize_map (m := PMF) (Function.Embedding.refl (List Bool))
+        (Nat.cast : ℕ → ZMod (P.G₀.order d))
+        (fun _ => ProbComp.eval (P.G₀.sampleExp n d))
+        (fun _ => (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
+        (fun _ => rfl) request.2 state.1
+      rw [PMF.map] at *
+      have hlhs : ((memoize (fun _ : List Bool => ProbComp.eval (P.G₀.sampleExp n d))
+            request.2 state.1).bind fun p =>
+          PMF.pure (P.G₁.smul (d, p.1, if request.1 then P.G₁.encode d u₁
+            else P.G₁.encode d (P.G₁.generator d)), castSimState P d (p.2, state.2))) =
+          ((fun result => (Nat.cast result.1, result.2.map fun e =>
+            ((Function.Embedding.refl (List Bool)) e.1, (e.2 : ZMod (P.G₀.order d))))) <$>
+            memoize (fun _ : List Bool => ProbComp.eval (P.G₀.sampleExp n d))
+              request.2 state.1).map post := by
+        change _ = (PMF.map _ _).map post
         rw [PMF.map_comp, PMF.map]
-        congr 1 with t : 1
-        cases request.1 <;> simp [Function.comp_def, P.G₁.smul_encode]
-      rw [hmap]
-      have hcl := (P.G₀.closeTo_uniform_sampleExp n d).symm.map (fun t : ZMod (P.G₀.order d) =>
-        (P.G₁.encode d (t • if request.1 then u₁ else P.G₁.generator d),
-          ((request.2, t) :: state.1.map fun e => (e.1, (e.2 : ZMod (P.G₀.order d))), state.2)))
-      simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one, ENNReal.coe_pow,
-        ENNReal.coe_ofNat] using hcl
+        congr 1 with ⟨t, cache'⟩ : 1
+        cases hreq : request.1 <;>
+          simp [post, castSimState, Function.comp_def, P.G₁.smul_encode, hreq]
+      rw [hlhs, hmem]
+      rfl
+    have hcloseMemo := closeTo_memoize
+      (fun _ : List Bool =>
+        (ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
+      (fun _ : List Bool => PMF.uniformOfFintype (ZMod (P.G₀.order d)))
+      request.2 (castSimState P d state).1
+      (by simpa only [ENNReal.coe_div (pow_ne_zero n two_ne_zero), ENNReal.coe_one,
+          ENNReal.coe_pow, ENNReal.coe_ofNat] using (P.G₀.closeTo_uniform_sampleExp n d).symm)
+    rw [hmap]
+    exact hcloseMemo.map post
 
 /-- Running a `Q`-query `WordOracleComp Bool` against `simROMOracle` commutes with `castSimState`
 to `idealSimOracle` within `Q / 2 ^ n`. -/
@@ -632,7 +676,10 @@ private theorem closeTo_runState_sim_ideal (P : PairingGroupFamily) (n : ℕ) (d
 /-- Pre-sampling `H₁(idStar)` commutes with `realROMOracle`. -/
 private noncomputable def preloadTarget (P : PairingGroupFamily) (d : P.G₀.Desc)
     (idStar : List Bool) (s : RealROMState P d) : PMF (RealROMState P d) :=
-  (lookupOrSampleG₁ P d idStar s.1).map fun ⟨_, cache'⟩ => (cache', s.2)
+  (RandomOracle.answer
+    (fun _ : List Bool =>
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+    idStar s.1).map fun ⟨_, cache'⟩ => (cache', s.2)
 
 private theorem preloadTarget_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     (s : ZMod (P.G₀.order d)) (idStar : List Bool) (req : Bool × List Bool)
@@ -640,7 +687,7 @@ private theorem preloadTarget_step (P : PairingGroupFamily) (d : P.G₀.Desc)
     ((realROMOracle P d s idStar req st).bind fun x => (preloadTarget P d idStar x.2).map
         (x.1, ·)) =
       (preloadTarget P d idStar st).bind (realROMOracle P d s idStar req) := by
-  unfold realROMOracle preloadTarget lookupOrSampleG₁
+  unfold realROMOracle preloadTarget RandomOracle.answer
   by_cases hEq : req.2 = idStar
   · subst hEq
     cases h : st.1 req.2 with
@@ -700,7 +747,8 @@ private theorem idealSimOracle_step_embed (P : PairingGroupFamily) (d : P.G₀.D
       else
         (realROMOracle P d α idStar req (embedSimState P d idStar w₁ s)).map fun y =>
           (y.1, y.2, y.2.2) := by
-  unfold idealSimOracle realROMOracle lookupOrSampleG₁ embedSimState
+  unfold idealSimOracle realROMOracle RandomOracle.answer
+  dsimp only [embedSimState]
   by_cases hEq : req.2 = idStar
   · subst hEq
     cases req.1 <;> simp
@@ -708,12 +756,15 @@ private theorem idealSimOracle_step_embed (P : PairingGroupFamily) (d : P.G₀.D
     simp only [hEq, hbeq, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Bool.or_false]
     cases hlook : s.1.lookup req.2 with
     | some t =>
-      simp only [Option.map_some, PMF.pure_map]
+      rw [memoize_of_some _ _ _ _ hlook]
+      simp only [Option.map_some, PMF.monad_pure_eq_pure, PMF.pure_map]
       cases req.1
       · simp
       · simp only [↓reduceIte, extractKey, smul_comm t α]
     | none =>
-      simp only [Option.map_none, PMF.map_comp, Function.comp_def]
+      rw [memoize_of_none _ _ _ hlook]
+      simp only [Option.map_none, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+        PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       congr 1 with t : 1
       have hupd : (fun id => if id = idStar then some w₁ else
           (((req.2, t) :: s.1).lookup id).map (· • P.G₁.generator d)) =
@@ -780,14 +831,9 @@ private theorem idealSimOracle_bad_absorb (P : PairingGroupFamily) (d : P.G₀.D
         simp only [↓reduceIte, Bool.false_eq_true, PMF.support_pure,
           Set.mem_singleton_iff] at hx <;>
         (rcases hx with rfl; first | rfl | exact hst)
-    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at hx
-      cases hlk : st.1.lookup req.2 with
-      | some t =>
-        simp only [hlk, PMF.support_pure, Set.mem_singleton_iff] at hx
-        rcases hx with rfl; exact hst
-      | none =>
-        simp only [hlk, PMF.mem_support_map_iff] at hx
-        obtain ⟨_, _, rfl⟩ := hx; exact hst
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte, PMF.mem_support_map_iff,
+        RandomOracle.mem_support_memoize_iff] at hx
+      obtain ⟨⟨_, _⟩, _, rfl⟩ := hx; exact hst
 
 private theorem realROMOracle_bad_absorb (P : PairingGroupFamily) (d : P.G₀.Desc)
     (α : ZMod (P.G₀.order d)) (idStar : List Bool) (q : _) (st : RealROMState P d)
@@ -859,7 +905,7 @@ private theorem idealSim_prog_eq_realROM_prog (P : PairingGroupFamily) (d : P.G�
           have h2 : ((O₂ (.inr req) (embedSimState P d idStar w₁ s)).bind fun y =>
               ((OracleComp.interpret O₂ (cont y.1)).run y.2).map fun z => z.1 && !z.2.2) =
               PMF.pure false := by
-            simp only [O₂, realROMOracle, lookupOrSampleG₁, embedSimState, hkill.1, hkill.2,
+            simp only [O₂, realROMOracle, RandomOracle.answer, embedSimState, hkill.1, hkill.2,
               ↓reduceIte, beq_self_eq_true, Bool.or_true, PMF.pure_map, PMF.pure_bind]
             exact map_run_eq_pure_false_of_bad O₂ Prod.snd habs₂ (cont _) _ rfl
           exact h1.trans h2.symm
@@ -878,7 +924,7 @@ private theorem idealSim_prog_eq_realROM_prog (P : PairingGroupFamily) (d : P.G�
 /-- Combined two-stage game equality between `idealSimOracle` (on DBDH real tuple) and
 `realROMOracle` (with preloaded `H₁(id*) = γ • g₁`). -/
 private theorem idealSim_eq_idealReal (P : PairingGroupFamily) (tm : TargetMembership P)
-    (d : P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ)
+    (d : P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ)
     (idStar st₀ : List Bool) (α β γ : ZMod (P.G₀.order d)) :
     let u₀ := α • P.G₀.generator d
     let u₁ := α • P.G₁.generator d
@@ -952,7 +998,8 @@ private theorem idealSim_eq_idealReal (P : PairingGroupFamily) (tm : TargetMembe
 ciphertext masks `m_bit` with an independent uniform element of `GT`, so the `false` and `true`
 experiments are identical. -/
 private theorem dbdhRandomGame_false_eq_true (P : PairingGroupFamily) (tm : TargetMembership P)
-    (setup : ℕ → PMF P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (n : ℕ) :
+    (setup : ℕ → PMF P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool)
+    (n : ℕ) :
     P.dbdhRandomGame setup (bfDBDHDistinguisher P tm adversary false) n =
       P.dbdhRandomGame setup (bfDBDHDistinguisher P tm adversary true) n := by
   unfold PairingGroupFamily.dbdhRandomGame Game.withSetup dbdhRandomExperiment
@@ -1011,7 +1058,7 @@ private theorem exists_poly_query_bounds (P : PairingGroupFamily)
     (setupGen : ℕ → ProbComp P.G₀.Desc)
     (hdesc : ∃ cd kd, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
       (P.G₀.encDesc d).length ≤ cd * (n + 1) ^ kd)
-    {adversary : SelectiveROMIBEAdversary} (hA : adversary.IsPPT) :
+    {adversary : SelectiveIBEAdversaryOf (List Bool) Bool} (hA : adversary.IsPPT encBits) :
     ∃ Q₁ Q₂ : ℕ → ℕ, PolynomiallyBounded Q₁ ∧ PolynomiallyBounded Q₂ ∧
       ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
         ∀ t ∈ (ProbComp.eval (adversary.target n)).support,
@@ -1088,8 +1135,8 @@ private theorem exists_poly_query_bounds (P : PairingGroupFamily)
 
 /-- Intermediate hybrid game: exact uniform `(α, β, γ)` with `idealSimOracle`. -/
 private noncomputable def idealDBDHGame (P : PairingGroupFamily) (tm : TargetMembership P)
-    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool)
-    (n : ℕ) : Game :=
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool)
+    (bit : Bool) (n : ℕ) : Game :=
   (ProbComp.eval (setupGen n)).bind fun d =>
     (ProbComp.eval (adversary.target n)).bind fun ⟨idStar, st₀⟩ =>
       (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
@@ -1121,7 +1168,7 @@ private theorem realROMOracle_preserves_entry (P : PairingGroupFamily) (d : P.G�
   refine ProbOracleComp.runWith_invariant (realROMOracle P d α idStar)
     (fun s => s.1 idStar = some qStar) ?_ prog st hst res st' hout
   intro req s hs a s' hsupp
-  simp only [realROMOracle, lookupOrSampleG₁, PMF.mem_support_map_iff] at hsupp
+  simp only [realROMOracle, RandomOracle.answer, PMF.mem_support_map_iff] at hsupp
   obtain ⟨⟨q0, ca'⟩, hca, hres⟩ := hsupp
   have hca' : s'.1 = ca' := by
     rcases req with ⟨b, id⟩
@@ -1142,14 +1189,17 @@ private theorem realROMOracle_preserves_entry (P : PairingGroupFamily) (d : P.G�
 /-- For fixed `(d, idStar, st₀, α)`, replacing lazy `H₁(idStar)` by preloaded uniform `γ • g₁`
 and switching to `idealSimOracle` is exact. -/
 private theorem idealReal_eq_idealDBDH_fixed (P : PairingGroupFamily) (tm : TargetMembership P)
-    (d : P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ)
+    (d : P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ)
     (idStar st₀ : List Bool) (α : ZMod (P.G₀.order d)) :
     ((ProbOracleComp.runWith (realROMOracle P d α idStar)
         (adversary.choose n st₀ (encProd P.G₀.encDesc encBits (d,
           P.G₀.encode d (α • P.G₀.generator d)))) (fun _ => none, false)).bind
       fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, stROM₁⟩ =>
         if tm.isElemT d m₀ && tm.isElemT d m₁ then
-          (lookupOrSampleG₁ P d idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+          (RandomOracle.answer
+            (fun _ : List Bool =>
+              (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+            idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
             (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
               let ct := encProd encBits encBits
                 (P.G₀.encode d (β • P.G₀.generator d),
@@ -1196,7 +1246,10 @@ private theorem idealReal_eq_idealDBDH_fixed (P : PairingGroupFamily) (tm : Targ
           (adversary.choose n st₀ (encProd P.G₀.encDesc encBits (d,
             P.G₀.encode d (α • P.G₀.generator d)))) st').bind fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, real₁⟩ =>
           if tm.isElemT d m₀ && tm.isElemT d m₁ then
-            (lookupOrSampleG₁ P d idStar real₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+            (RandomOracle.answer
+              (fun _ : List Bool =>
+                (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+              idStar real₁.1).bind fun ⟨qStar, cache₁'⟩ =>
               (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
                 let ct := encProd encBits encBits
                   (P.G₀.encode d (β • P.G₀.generator d),
@@ -1205,7 +1258,7 @@ private theorem idealReal_eq_idealDBDH_fixed (P : PairingGroupFamily) (tm : Targ
                 (ProbOracleComp.runWith (realROMOracle P d α idStar)
                   (adversary.guess n st₁ ct) (cache₁', real₁.2)).map fun ⟨g, s₂⟩ => g && !s₂.2
           else PMF.pure false := by
-    simp only [preloadTarget, lookupOrSampleG₁, PMF.map_comp, PMF.bind_map, Function.comp_def]
+    simp only [preloadTarget, RandomOracle.answer, PMF.map_comp, PMF.bind_map, Function.comp_def]
     congr 1 with γ : 1
     rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (P.G₀.order d)))]
     refine PMF.bind_congr_on_support _ _ _ fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, real₁⟩ hreal₁ => ?_
@@ -1222,22 +1275,25 @@ private theorem idealReal_eq_idealDBDH_fixed (P : PairingGroupFamily) (tm : Targ
   by_cases hv : (tm.isElemT d m₀ && tm.isElemT d m₁) = true
   · simp only [hv, ↓reduceIte, preloadTarget, PMF.bind_map, Function.comp_def]
     cases hlk : stROM₁.1 idStar with
-    | some qStar => simp [lookupOrSampleG₁, hlk]
+    | some qStar => simp [RandomOracle.answer, hlk]
     | none =>
-      simp only [lookupOrSampleG₁, hlk, PMF.bind_map, Function.comp_def, Function.update_self,
-        PMF.pure_bind]
+      simp only [RandomOracle.answer, hlk, PMF.map_comp, PMF.bind_map, Function.comp_def,
+        Function.update_self, PMF.pure_bind]
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, PMF.bind_const]
 
 /-- Fixed-parameter real game body using `encryptToPoint` (approximate encryption exponent). -/
 private noncomputable def realStageGame (P : PairingGroupFamily) (tm : TargetMembership P)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
     (idStar st₀ : List Bool) (α : ZMod (P.G₀.order d)) : Game :=
   (ProbOracleComp.runWith (realROMOracle P d α idStar)
     (adversary.choose n st₀ (encProd P.G₀.encDesc encBits (d,
       P.G₀.encode d (α • P.G₀.generator d)))) (fun _ => none, false)).bind
     fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, stROM₁⟩ =>
       if tm.isElemT d m₀ && tm.isElemT d m₁ then
-        (lookupOrSampleG₁ P d idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+        (RandomOracle.answer
+          (fun _ : List Bool =>
+            (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+          idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
           (ProbComp.eval (encryptToPoint P n d (P.G₀.encode d (α • P.G₀.generator d))
             (P.G₁.encode d qStar) (if bit then m₁ else m₀))).bind fun ct =>
             (ProbOracleComp.runWith (realROMOracle P d α idStar)
@@ -1246,14 +1302,17 @@ private noncomputable def realStageGame (P : PairingGroupFamily) (tm : TargetMem
 
 /-- Fixed-parameter real game body with exact uniform encryption exponent `β : ZMod q`. -/
 private noncomputable def idealEncryptStageGame (P : PairingGroupFamily) (tm : TargetMembership P)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
     (idStar st₀ : List Bool) (α : ZMod (P.G₀.order d)) : Game :=
   (ProbOracleComp.runWith (realROMOracle P d α idStar)
     (adversary.choose n st₀ (encProd P.G₀.encDesc encBits (d,
       P.G₀.encode d (α • P.G₀.generator d)))) (fun _ => none, false)).bind
     fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, stROM₁⟩ =>
       if tm.isElemT d m₀ && tm.isElemT d m₁ then
-        (lookupOrSampleG₁ P d idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+        (RandomOracle.answer
+          (fun _ : List Bool =>
+            (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+          idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
           (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
             let ct := encProd encBits encBits
               (P.G₀.encode d (β • P.G₀.generator d),
@@ -1266,7 +1325,7 @@ private noncomputable def idealEncryptStageGame (P : PairingGroupFamily) (tm : T
 /-- Replacing the encryption randomness draw `sampleExp` inside `encryptToPoint` by exact uniform
 `β : ZMod q` costs at most `1 / 2 ^ n` for any fixed `(d, idStar, st₀, α)`. -/
 private theorem advantage_encrypt_sampleExp_le (P : PairingGroupFamily) (tm : TargetMembership P)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
     (idStar st₀ : List Bool) (α : ZMod (P.G₀.order d)) :
     Game.advantage (realStageGame P tm adversary bit n d idStar st₀ α)
       (idealEncryptStageGame P tm adversary bit n d idStar st₀ α) ≤ (1 : ℝ≥0) / 2 ^ n := by
@@ -1296,14 +1355,14 @@ private theorem advantage_encrypt_sampleExp_le (P : PairingGroupFamily) (tm : Ta
 /-- Hop A: replacing `setup` and `encryptToPoint` exponent draws by exact uniform `α, β` and
 switching to `idealDBDHGame` costs at most `2 / 2 ^ n`. -/
 private theorem advantage_real_idealDBDH_le (P : PairingGroupFamily) (tm : TargetMembership P)
-    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool)
-    (n : ℕ) :
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool)
+    (bit : Bool) (n : ℕ) :
     Game.advantage (bfSelectiveROMGame P tm setupGen adversary bit n)
       (idealDBDHGame P tm setupGen adversary bit n) ≤ (2 : ℝ≥0) / 2 ^ n := by
   unfold bfSelectiveROMGame idealDBDHGame
   rw [PMF.bind_comm (ProbComp.eval (adversary.target n))]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d _ => ?_
-  refine Game.advantage_bind_le_of_support _ _ _ fun ⟨idStar, st₀⟩ _ => ?_
+  peel_binds d t
+  rcases t with ⟨idStar, st₀⟩
   have h1 := P.G₀.advantage_bind_sampleExp_le n d
     (realStageGame P tm adversary bit n d idStar st₀)
   have h2 := Game.advantage_bind_le_of_support (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
@@ -1317,7 +1376,10 @@ private theorem advantage_real_idealDBDH_le (P : PairingGroupFamily) (tm : Targe
       (ProbOracleComp.runWith oracle (adversary.choose n st₀ mpk) (fun _ => none, false)).bind
         fun ⟨⟨⟨m₀, m₁⟩, st₁⟩, stROM₁⟩ =>
           if tm.isElemT d m₀ && tm.isElemT d m₁ then
-            (lookupOrSampleG₁ P d idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
+            (RandomOracle.answer
+              (fun _ : List Bool =>
+                (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map (· • P.G₁.generator d))
+              idStar stROM₁.1).bind fun ⟨qStar, cache₁'⟩ =>
               (ProbComp.eval (encryptToPoint P n d pk (P.G₁.encode d qStar)
                 (if bit then m₁ else m₀))).bind fun ct =>
                 (ProbOracleComp.runWith oracle (adversary.guess n st₁ ct)
@@ -1357,7 +1419,7 @@ private theorem advantage_real_idealDBDH_le (P : PairingGroupFamily) (tm : Targe
 /-- Two-stage statistical distance between `simROMOracle` and `idealSimOracle` for fixed DBDH
 challenge `(d, α, β, γ)` and target `(idStar, st₀)`. -/
 private theorem closeTo_sim_ideal_twoStage (P : PairingGroupFamily) (tm : TargetMembership P)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
     (α β γ : ZMod (P.G₀.order d)) (idStar st₀ : List Bool) {Q₁ Q₂ : ℕ}
     (hQ₁ : (adversary.choose n st₀ (encProd P.G₀.encDesc encBits (d,
       P.G₀.encode d (α • P.G₀.generator d)))).IsQueryBounded Q₁)
@@ -1456,8 +1518,8 @@ private theorem closeTo_sim_ideal_twoStage (P : PairingGroupFamily) (tm : Target
 /-- Hop B: replacing `simROMOracle` with `idealSimOracle` across all `Q₁ + Q₂` oracle queries
 moves the game by at most `(Q₁ + Q₂) / 2 ^ n`. -/
 private theorem advantage_idealDBDH_dbdhReal_le (P : PairingGroupFamily) (tm : TargetMembership P)
-    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveROMIBEAdversary) (bit : Bool)
-    (n : ℕ) (Q₁ Q₂ : ℕ)
+    (setupGen : ℕ → ProbComp P.G₀.Desc) (adversary : SelectiveIBEAdversaryOf (List Bool) Bool)
+    (bit : Bool) (n : ℕ) (Q₁ Q₂ : ℕ)
     (hQ : ∀ d ∈ (ProbComp.eval (setupGen n)).support,
       ∀ t ∈ (ProbComp.eval (adversary.target n)).support,
         ∀ u₀ v₀ : P.G₀.Carrier d,
@@ -1479,15 +1541,9 @@ private theorem advantage_idealDBDH_dbdhReal_le (P : PairingGroupFamily) (tm : T
   unfold idealDBDHGame PairingGroupFamily.dbdhRealGame Game.withSetup dbdhRealExperiment
     bfDBDHDistinguisher
   simp only [ProbComp.eval_bind, ProbComp.eval_uniform]
-  refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-  rw [PMF.bind_comm (ProbComp.eval (adversary.target n))]
-  refine Game.advantage_bind_le_of_support _ _ _ fun α _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (adversary.target n))]
-  refine Game.advantage_bind_le_of_support _ _ _ fun β _ => ?_
-  rw [PMF.bind_comm (ProbComp.eval (adversary.target n))]
-  refine Game.advantage_bind_le_of_support _ _ _ fun γ _ => ?_
-  refine Game.advantage_bind_le_of_support _ _ _ fun ⟨idStar, st₀⟩ ht => ?_
-  obtain ⟨hQ₁, hQ₂⟩ := hQ d hd (idStar, st₀) ht (α • P.G₀.generator d) (β • P.G₀.generator d)
+  peel_binds d α β γ t
+  rcases t with ⟨idStar, st₀⟩
+  obtain ⟨hQ₁, hQ₂⟩ := hQ d d_mem (idStar, st₀) t_mem (α • P.G₀.generator d) (β • P.G₀.generator d)
   have hcl := closeTo_sim_ideal_twoStage P tm adversary bit n d α β γ idStar st₀ hQ₁ hQ₂
   have hadv := Game.closeTo_iff_coe_advantage_le.mp hcl
   have hcoe : (((Q₁ + Q₂ : ℕ) : ℝ≥0∞) * (1 / 2 ^ n)) =
@@ -1535,7 +1591,7 @@ private theorem advantage_idealDBDH_dbdhReal_le (P : PairingGroupFamily) (tm : T
 is at most `(Q₁ + Q₂ + 2) / 2 ^ n`. -/
 private theorem advantage_bfSelectiveROMGame_dbdhReal_le (P : PairingGroupFamily)
     (tm : TargetMembership P) (setupGen : ℕ → ProbComp P.G₀.Desc)
-    (adversary : SelectiveROMIBEAdversary) (bit : Bool) (n : ℕ) (Q₁ Q₂ : ℕ)
+    (adversary : SelectiveIBEAdversaryOf (List Bool) Bool) (bit : Bool) (n : ℕ) (Q₁ Q₂ : ℕ)
     (hQ : ∀ d ∈ (ProbComp.eval (setupGen n)).support,
       ∀ t ∈ (ProbComp.eval (adversary.target n)).support,
         ∀ u₀ v₀ : P.G₀.Carrier d,
@@ -1568,10 +1624,13 @@ private theorem advantage_bfSelectiveROMGame_dbdhReal_le (P : PairingGroupFamily
     _ = ((Q₁ + Q₂ + 2 : ℕ) : ℝ≥0) / 2 ^ n := by
         push_cast; rw [← add_div, add_comm]
 
-/-- **Selective-ID IND-sID-CPA security of Boneh–Franklin `BasicIdent` under `DecisionBDH`**:
-for any `PairingGroupFamily` `P`, polynomial-time target-group membership predicate `tm`, and
-polynomially length-bounded group-parameter generator `setupGen`, `P.DecisionBDH` implies
-`BFSelectiveROMSecure P tm setupGen`. -/
+/-- **Selective-ID, target-group message ROM security of Boneh–Franklin `BasicIdent` under
+`DecisionBDH`**: for any `PairingGroupFamily` `P`, polynomial-time target-group membership
+predicate `tm`, and polynomially length-bounded group-parameter generator `setupGen`,
+`P.DecisionBDH` implies `BFSelectiveROMSecure P tm setupGen` (selective-ID game with pre-setup
+target commitment, single lazy identity oracle `H₁`, and direct `P.GT` message masking; distinct
+from `[BonehShoup2023]` `E_BF` in §15.6.3.1 / §15.6.3.3 Theorem 15.6 and Boneh–Franklin SIAM J.
+Comput. 2003 §4.1 Theorem 4.1). -/
 theorem DecisionBDH.bfSelectiveROMSecure (P : PairingGroupFamily) (tm : TargetMembership P)
     {setupGen : ℕ → ProbComp P.G₀.Desc}
     (hdesc : ∃ cd kd, ∀ n, ∀ d ∈ (ProbComp.eval (setupGen n)).support,
@@ -1579,49 +1638,28 @@ theorem DecisionBDH.bfSelectiveROMSecure (P : PairingGroupFamily) (tm : TargetMe
     (hDBDH : P.DecisionBDH fun n => ProbComp.eval (setupGen n)) :
     BFSelectiveROMSecure P tm setupGen := by
   intro adversary hA
+  dsimp only
   obtain ⟨Q₁, Q₂, hQ₁, hQ₂, hQ⟩ := exists_poly_query_bounds P setupGen hdesc hA
-  have hstat : Negligible fun n => (((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) :=
-    (by fun_prop : PolynomiallyBounded fun n => Q₁ n + Q₂ n + 2).negligible_div_two_pow
   have hdbdhF := hDBDH _ (isPPT_bfDBDHDistinguisher P tm hA false)
   have hdbdhT := hDBDH _ (isPPT_bfDBDHDistinguisher P tm hA true)
-  refine negligible_of_le (((hstat.add hdbdhF).add hdbdhT).add hstat) fun n => ?_
-  have h1 := advantage_bfSelectiveROMGame_dbdhReal_le P tm setupGen adversary false n
-    (Q₁ n) (Q₂ n) (hQ n)
-  have h2 := advantage_bfSelectiveROMGame_dbdhReal_le P tm setupGen adversary true n
-    (Q₁ n) (Q₂ n) (hQ n)
-  let rf := P.dbdhRealGame (fun m => ProbComp.eval (setupGen m))
+  let rf n := P.dbdhRealGame (fun m => ProbComp.eval (setupGen m))
     (bfDBDHDistinguisher P tm adversary false) n
-  let rt := P.dbdhRealGame (fun m => ProbComp.eval (setupGen m))
+  let rt n := P.dbdhRealGame (fun m => ProbComp.eval (setupGen m))
     (bfDBDHDistinguisher P tm adversary true) n
-  let df := P.dbdhRandomGame (fun m => ProbComp.eval (setupGen m))
+  let df n := P.dbdhRandomGame (fun m => ProbComp.eval (setupGen m))
     (bfDBDHDistinguisher P tm adversary false) n
-  let dt := P.dbdhRandomGame (fun m => ProbComp.eval (setupGen m))
+  let dt n := P.dbdhRandomGame (fun m => ProbComp.eval (setupGen m))
     (bfDBDHDistinguisher P tm adversary true) n
-  have hmid : df = dt := dbdhRandomGame_false_eq_true P tm _ adversary n
-  have hstep1 : Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n) df ≤
-      Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n) rf +
-        Game.advantage rf df := Game.advantage_triangle _ _ _
-  have hstep2 : Game.advantage dt (bfSelectiveROMGame P tm setupGen adversary true n) ≤
-      Game.advantage rt dt +
-        Game.advantage (bfSelectiveROMGame P tm setupGen adversary true n) rt := by
-    rw [Game.advantage_comm rt dt,
-      Game.advantage_comm (bfSelectiveROMGame P tm setupGen adversary true n) rt]
-    exact Game.advantage_triangle _ _ _
-  calc Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n)
-        (bfSelectiveROMGame P tm setupGen adversary true n)
-      ≤ Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n) df +
-        Game.advantage dt (bfSelectiveROMGame P tm setupGen adversary true n) := by
-          rw [← hmid]; exact Game.advantage_triangle _ _ _
-    _ ≤ (Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n) rf +
-          Game.advantage rf df) +
-        (Game.advantage rt dt +
-          Game.advantage (bfSelectiveROMGame P tm setupGen adversary true n) rt) :=
-        add_le_add hstep1 hstep2
-    _ ≤ ((((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) + Game.advantage rf df) +
-        (Game.advantage rt dt + (((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n)) :=
-        add_le_add (add_le_add h1 le_rfl) (add_le_add le_rfl h2)
-    _ = ((((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) + Game.advantage rf df +
-          Game.advantage rt dt) + (((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) := by
-        simp only [add_assoc]
+  have hle : ∀ n, Game.advantage (bfSelectiveROMGame P tm setupGen adversary false n)
+      (bfSelectiveROMGame P tm setupGen adversary true n) ≤
+      (((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) + Game.advantage (rf n) (df n) +
+        Game.advantage (rt n) (dt n) + (((Q₁ n + Q₂ n + 2 : ℕ) : ℝ≥0) / 2 ^ n) := fun n => by
+    have h1 := advantage_bfSelectiveROMGame_dbdhReal_le P tm setupGen adversary false n
+      (Q₁ n) (Q₂ n) (hQ n)
+    have h2 := advantage_bfSelectiveROMGame_dbdhReal_le P tm setupGen adversary true n
+      (Q₁ n) (Q₂ n) (hQ n)
+    have hmid : df n = dt n := dbdhRandomGame_false_eq_true P tm _ adversary n
+    game_trans [rf n, df n, rt n] using [h1, le_rfl, (by rw [hmid, Game.advantage_comm]), h2]
+  negligible [rf, rt, df, dt] using hle
 
 end Cslib.Crypto.BonehFranklinIBE
