@@ -230,9 +230,8 @@ private theorem decryptBits_polyTime :
       (encProd (encProd (encProd encUnary encUnary) encNat)
         (encProd (encList (encList encNat)) (encList encIntBin)))
       encBits := by
-  have _ := decryptBitsFromEnv_polyTime
-  have _ := makeDecryptEnv_polyTime
-  realize_ppt [decryptBits]
+  have h := decryptBitsFromEnv_polyTime.comp makeDecryptEnv_polyTime
+  simpa only [Function.comp_def, decryptBits] using h
 
 private def decryptWords (a : DecryptInput) : List Bool :=
   decryptBits a.1.1.1 a.1.1.2 a.1.2

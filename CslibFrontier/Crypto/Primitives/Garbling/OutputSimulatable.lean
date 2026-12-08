@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.P
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -177,9 +176,7 @@ theorem tokenDecode_polyTime {tag : ℕ → List Bool → List Bool}
     ComputableInPolyTime (fun (d, Y) => tokenDecode tag d Y) (encProd encBits encBits)
       (encSilentOption encBits) := by
   have _ := tokenDecInfoDecoder.computable
-  unfold tokenDecode tokenDecodeCheck
-  option_match_to_elim
-  realize_ppt
+  realize_ppt [tokenDecode, tokenDecodeCheck]
 
 /-- Deterministic output reverser for raw-token decoding (`spec.tag = fun _ => id`): decodes the
 wire-token pairs `(tok₀, tok₁)` from `d` and concatenates the `y`-selected tokens. -/
@@ -191,9 +188,7 @@ private def tokenReverse (d y : List Bool) : List Bool :=
 private theorem tokenReverse_polyTime :
     ComputableInPolyTime (fun (d, y) => tokenReverse d y) (encProd encBits encBits) encBits := by
   have _ := tokenDecInfoDecoder.computable
-  unfold tokenReverse
-  option_match_to_elim
-  realize_ppt
+  realize_ppt [tokenReverse]
 
 /-- Replace a garbling scheme's decoding algorithm with token-checked output decoding: `fn`,
 `encInfo`, `encode`, and `evalGarbled` are unchanged, while `decInfo` stores the tagged per-wire

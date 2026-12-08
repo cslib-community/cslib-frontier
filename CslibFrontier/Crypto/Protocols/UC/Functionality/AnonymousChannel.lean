@@ -625,7 +625,7 @@ private theorem computable_anonHandle :
 private theorem computable_anonReqOut :
     ComputableInPolyTime (fun p : ℕ × List Bool => AnonOutput.req p.1 p.2)
       (encProd encNat encBits) anonInputPort.reply :=
-  (by polytime : ComputableInPolyTime (fun p : ℕ × List Bool =>
+  (by realize_ppt : ComputableInPolyTime (fun p : ℕ × List Bool =>
     (Sum.inr (Sum.inl p) : ℕ ⊕ (ℕ × List Bool) ⊕ List Bool))
     (encProd encNat encBits) (encSum encNat (encSum (encProd encNat encBits) encBits))).of_enc_eq
     fun _ => rfl
@@ -633,7 +633,7 @@ private theorem computable_anonReqOut :
 @[local fun_prop]
 private theorem computable_anonReplyOut :
     ComputableInPolyTime AnonOutput.reply encBits anonInputPort.reply :=
-  (by polytime : ComputableInPolyTime (fun r : List Bool =>
+  (by realize_ppt : ComputableInPolyTime (fun r : List Bool =>
     (Sum.inr (Sum.inr r) : ℕ ⊕ (ℕ × List Bool) ⊕ List Bool)) encBits
     (encSum encNat (encSum (encProd encNat encBits) encBits))).of_enc_eq fun _ => rfl
 
@@ -717,18 +717,19 @@ private theorem computable_fanon_issuer (n : ℕ) {reqDom repDom : ℕ → List 
   let bSend : (Fin (n + 1) × AnonState n) → (ℕ × List Bool) → Option AnonOutput × AnonState n :=
     fun b hr => fanonOnInput (fun _ _ => false) repDom 0 (.sendReply hr.1 hr.2) b.2
   have htail2 := ComputableInPolyTime.sumElimSnd (left := bPoll) (right := bSend)
-    (by polytime : ComputableInPolyTime
+    (by realize_ppt : ComputableInPolyTime
       (fun q : (Fin (n + 1) × AnonState n) × Unit => bPoll q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encUnit)
       (encProd (anonPartyPort n).reply (encAnonState n))) (computable_fanon_sendReply n hrep)
   have htail1 := ComputableInPolyTime.sumElimSnd (left := bNoop (α := ℕ))
     (right := fun b s => Sum.elim (bPoll b) (bSend b) s)
-    (by polytime : ComputableInPolyTime (fun q : (Fin (n + 1) × AnonState n) × ℕ => bNoop q.1 q.2)
+    (by realize_ppt : ComputableInPolyTime
+      (fun q : (Fin (n + 1) × AnonState n) × ℕ => bNoop q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encNat)
       (encProd (anonPartyPort n).reply (encAnonState n))) htail2
   have hsum := (ComputableInPolyTime.sumElimSnd (left := bNoop (α := List Bool))
     (right := fun b s => Sum.elim (bNoop b) (fun s' => Sum.elim (bPoll b) (bSend b) s') s)
-    (by polytime : ComputableInPolyTime
+    (by realize_ppt : ComputableInPolyTime
       (fun q : (Fin (n + 1) × AnonState n) × List Bool => bNoop q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encBits)
       (encProd (anonPartyPort n).reply (encAnonState n))) htail1).comp
@@ -787,11 +788,11 @@ private theorem computable_fanon_client (n : ℕ) {reqDom : ℕ → List Bool �
     exact helim.of_enc_eq fun q => by dsimp only [bPoll]; cases q.1.2.entries[q.2]? <;> rfl
   have htail2 := ComputableInPolyTime.sumElimSnd (left := bNoop (α := Unit))
     (right := bNoop (α := ℕ × List Bool))
-    (by polytime : ComputableInPolyTime
+    (by realize_ppt : ComputableInPolyTime
       (fun q : (Fin (n + 1) × AnonState n) × Unit => bNoop q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) encUnit)
       (encProd (anonPartyPort n).reply (encAnonState n)))
-    (by polytime : ComputableInPolyTime
+    (by realize_ppt : ComputableInPolyTime
       (fun q : (Fin (n + 1) × AnonState n) × (ℕ × List Bool) => bNoop q.1 q.2)
       (encProd (encProd (encFinEnum (Fin (n + 1))) (encAnonState n)) (encProd encNat encBits))
       (encProd (anonPartyPort n).reply (encAnonState n)))
@@ -864,17 +865,16 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
       (fun p : (Fin (n + 1) × AnonInput) × AnonState n =>
         fanonOnInput reqDom repDom p.1.1 p.1.2 p.2)
       (encProd (anonPartyPort n).query (encAnonState n))
-      (encProd (anonPartyPort n).reply (encAnonState n)) :=
-    (ComputableInPolyTime.ite_decide
-      ((ComputableInPolyTime.of_finite (fun i : Fin (n + 1) => decide (i = 0))
-        (encIn := encFinEnum (Fin (n + 1))) (encOut := encBool)).comp
-        ((ComputableInPolyTime.fst (encFinEnum (Fin (n + 1))) anonInputPort.query).comp
-          (ComputableInPolyTime.fst (anonPartyPort n).query (encAnonState n))))
-      (computable_fanon_issuer n (reqDom := reqDom) hrep)
+      (encProd (anonPartyPort n).reply (encAnonState n)) := by
+    let encQ := encProd (anonPartyPort n).query (encAnonState n)
+    let encR := encProd (anonPartyPort n).reply (encAnonState n)
+    have hbranch {f g : (Fin (n + 1) × AnonInput) × AnonState n → Option AnonOutput × AnonState n}
+        (_ : ComputableInPolyTime f encQ encR) (_ : ComputableInPolyTime g encQ encR) :
+        ComputableInPolyTime (fun p => if p.1.1 = 0 then f p else g p) encQ encR := by
+      realize_ppt
+    refine (hbranch (computable_fanon_issuer n (reqDom := reqDom) hrep)
       (computable_fanon_client n hreq)).of_enc_eq fun ⟨⟨i, x⟩, _⟩ => by
-        by_cases hi : i = 0
-        · simp only [hi, ↓reduceIte, fanonOnInput, Function.comp_apply]
-        · simp only [hi, ↓reduceIte, fanonOnInput, Function.comp_apply]; rfl
+      by_cases hi : i = 0 <;> simp only [hi, ↓reduceIte, fanonOnInput] <;> rfl
   have hwordIn : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         let q := (anonPartyPort n).queryDecoder.decode p.1
@@ -895,7 +895,7 @@ theorem fanon_isPPT (n : ℕ) {reqDom repDom : ℕ → List Bool → Bool}
         (ComputableInPolyTime.snd _ _)))).of_enc_eq fun _ => rfl
   refine ⟨{
     stateCodec := anonStateCodec n
-    init := (by polytime : ComputableInPolyTime
+    init := (by realize_ppt : ComputableInPolyTime
       (fun p : ℕ × Finset (Fin (n + 1)) => ({ secParam := p.1 } : AnonState n))
       (encProd encUnary (encFinite (Finset (Fin (n + 1))))) (encAnonState n)).encoding_comp.isPPTOn
       |>.congr fun _ => by
