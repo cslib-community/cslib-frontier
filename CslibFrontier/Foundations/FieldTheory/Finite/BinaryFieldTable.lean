@@ -188,6 +188,13 @@ theorem fieldOfBits_modulusBasis (l word : List Bool) :
   simp only [listRow, Nat.zero_mul, List.drop_zero, List.take_append, List.take_replicate,
     polyOfBits_append, polyOfBits_replicate_false, mul_zero, add_zero]
 
+/-- A word within the modulus width decodes to its full polynomial residue. -/
+theorem fieldOfBits_modulusBasis_of_length_le (l word : List Bool)
+    (h : word.length ≤ l.length) :
+    fieldOfBits (modulusBasis l) word = AdjoinRoot.mk (polyOfBits (l ++ [true]))
+      (polyOfBits word) := by
+  rw [fieldOfBits_modulusBasis, List.take_of_length_le h]
+
 /-- The executable table multiplies in the supplied modulus's basis when the modulus is
 irreducible. -/
 theorem isMulTable_modulusBasis (l : List Bool)
