@@ -15,7 +15,9 @@ The check counts tidy statements per module and compares the counts with
 Every count must equal its baseline entry (a module without an entry, such as a new one, has
 none). A count above its entry is a new tidy statement. A count below it fails too, until the
 baseline is lowered in the same change: otherwise the unused allowance would let a removed
-statement come back later. `--update` rewrites the baseline with the current counts; it refuses
+statement come back later. Allowlisted modules in `scripts/tidy_allowlist.txt` that no longer
+have any public tidy statements also fail in check mode until removed from the allowlist.
+`--update` rewrites the baseline with the current counts; it refuses
 to raise an entry unless `--allow-increase` is given, for instance when a module that has tidy
 statements is moved.
 

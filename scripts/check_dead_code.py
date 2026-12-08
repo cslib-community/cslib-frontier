@@ -270,12 +270,13 @@ _PREFIX_SCAN = re.compile(
 )
 _PLAIN_IDENT = re.compile(rf"^[{_ID_FIRST}][{_ID_REST}]*$")
 
+_IMPORT_MOD_PAT = rf"[{_ID_FIRST}][{_ID_REST}]*(?:\.[{_ID_FIRST}][{_ID_REST}]*)*"
 _IMPORT_LINE_RE = re.compile(
-    r"^[ \t]*(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>[A-Za-z0-9_.]+)",
+    rf"^[ \t]*(?P<pub>public\s+)?(?:private\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>{_IMPORT_MOD_PAT})",
     re.M,
 )
 _IMPORT_ALL_RE = re.compile(
-    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+all\s+([A-Za-z0-9_.]+)",
+    rf"^[ \t]*(?:(?:public|private)\s+)?(?:meta\s+)?import\s+all\s+({_IMPORT_MOD_PAT})",
     re.M,
 )
 _IMPORT_ALL_GIT_GREP_RE = (
@@ -492,13 +493,18 @@ def _has_shake_keep_on_span(
     line_comments: list[tuple[int, int]],
     start: int,
     end: int,
+    *,
+    next_start: int | None = None,
 ) -> bool:
-    """Whether any `--` line comment on the line(s) spanned by `[start, end)` has `shake: keep`."""
+    """Whether any `--` line comment on the line(s) spanned by `[start, end)` (before any
+    following import on the same line) carries `shake: keep`."""
     if not line_comments:
         return False
     line_start = text.rfind("\n", 0, start) + 1
     nl = text.find("\n", end)
     line_end = len(text) if nl == -1 else nl
+    if next_start is not None and next_start < line_end:
+        line_end = next_start
     idx = bisect.bisect_left(line_comments, (line_start, 0))
     while idx < len(line_comments):
         cs, ce = line_comments[idx]
@@ -510,22 +516,56 @@ def _has_shake_keep_on_span(
     return False
 
 
-def _consume_module_ident(syntax: str, pos: int) -> int:
-    """Advance past a `.`-separated Lean module identifier (including `«...»`) in `syntax`."""
-    n = len(syntax)
+def _skip_header_ws_and_comments(text: str, pos: int) -> int:
+    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments."""
+    n = len(text)
     while pos < n:
-        if syntax[pos] == "«":
-            close = syntax.find("»", pos + 1)
+        ch = text[pos]
+        if ch.isspace():
+            pos += 1
+            continue
+        if ch == "-" and pos + 1 < n and text[pos + 1] == "-":
+            nl = text.find("\n", pos + 2)
+            pos = n if nl < 0 else nl + 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            depth = 1
+            pos += 2
+            while pos < n and depth > 0:
+                if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "-":
+                    depth += 1
+                    pos += 2
+                elif text[pos] == "-" and pos + 1 < n and text[pos + 1] == "/":
+                    depth -= 1
+                    pos += 2
+                else:
+                    pos += 1
+            continue
+        break
+    return pos
+
+
+def _consume_module_ident(text: str, pos: int) -> int:
+    """Advance past a `.`-separated Lean module identifier (including `«...»`) in unmasked `text`."""
+    n = len(text)
+    while pos < n:
+        if text[pos] == "«":
+            close = text.find("»", pos + 1)
             if close < 0:
                 return n
             pos = close + 1
         else:
             start = pos
-            while pos < n and not syntax[pos].isspace() and syntax[pos] not in ".«":
+            while (
+                pos < n
+                and not text[pos].isspace()
+                and text[pos] not in ".«"
+                and not text.startswith(("--", "/-"), pos)
+            ):
                 pos += 1
             if pos == start:
                 break
-        if pos < n and syntax[pos] == ".":
+        if pos < n and text[pos] == ".":
             pos += 1
             continue
         break
@@ -533,10 +573,11 @@ def _consume_module_ident(syntax: str, pos: int) -> int:
 
 
 def _parse_header_import_spans(
-    text: str, syntax: str
+    text: str,
 ) -> tuple[list[tuple[int, int, bool, bool, bool, str]], int] | None:
     """Parse header import spans `(start, end, is_pub, is_meta, is_all, mod)` and `body_off`
-    using `parse_header_spans_text` (preserving 1-to-1 character offsets even with tabs)."""
+    using `parse_header_spans_text` (preserving 1-to-1 character offsets even with tabs and
+    guillemet-quoted `--` / `/-` components)."""
     for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
         try:
             _, spans = parse_header_spans_text(candidate, resolve_module_paths=False)
@@ -546,17 +587,17 @@ def _parse_header_import_spans(
         body_off = 0
         for stmt_start, imp in spans:
             pos = stmt_start
-            if imp.is_public and syntax.startswith("public", pos):
-                pos = _skip_space(syntax, pos + 6)
-            elif not imp.is_public and syntax.startswith("private", pos):
-                pos = _skip_space(syntax, pos + 7)
-            if imp.is_meta and syntax.startswith("meta", pos):
-                pos = _skip_space(syntax, pos + 4)
-            if syntax.startswith("import", pos):
-                pos = _skip_space(syntax, pos + 6)
-            if imp.is_all and syntax.startswith("all", pos):
-                pos = _skip_space(syntax, pos + 3)
-            stmt_end = _consume_module_ident(syntax, pos)
+            if imp.is_public and candidate.startswith("public", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 6)
+            elif not imp.is_public and candidate.startswith("private", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 7)
+            if imp.is_meta and candidate.startswith("meta", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 4)
+            if candidate.startswith("import", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 6)
+            if imp.is_all and candidate.startswith("all", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 3)
+            stmt_end = _consume_module_ident(candidate, pos)
             parsed.append((stmt_start, stmt_end, imp.is_public, imp.is_meta, imp.is_all, imp.module))
             body_off = max(body_off, stmt_end)
         return parsed, body_off
@@ -833,7 +874,7 @@ def unused_tactic_imports(
             return []
     if _has_shake_keep_all(text, code):
         return []
-    parsed_header = _parse_header_import_spans(text, syntax)
+    parsed_header = _parse_header_import_spans(text)
     if parsed_header is not None:
         header_imports, body_off = parsed_header
         if _is_import_only_hub(syntax, body_off):
@@ -857,11 +898,12 @@ def unused_tactic_imports(
     line_comments = _line_comment_spans(text, code) if "keep" in text else []
     keep_marked: set[str] = set()
     private_tactics: list[tuple[int, str]] = []
-    for start, end, is_pub, is_meta, is_all, mod in header_imports:
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
         if is_pub or is_meta or is_all:
             continue
         if mod in TACTIC_IMPORTS:
-            if _has_shake_keep_on_span(text, line_comments, start, end):
+            next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+            if _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start):
                 keep_marked.add(mod)
                 continue
             private_tactics.append((start, mod))
@@ -1712,10 +1754,11 @@ def unused_pure_lemma_imports(
     keep_marked: set[str] = set()
     cand_offsets: dict[str, int] = {}
     cand_info: dict[str, PureLemmaInfo] = {}
-    for start, end, is_pub, is_meta, is_all, mod in header_imports:
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
         if is_meta:
             continue
-        has_keep = _has_shake_keep_on_span(text, line_comments, start, end)
+        next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+        has_keep = _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start)
         if has_keep:
             keep_marked.add(mod)
             cand_offsets.pop(mod, None)
@@ -1921,10 +1964,11 @@ def public_pure_lemma_imports(
     keep_marked: set[str] = set()
     cand_offsets: dict[str, int] = {}
     cand_info: dict[str, PureLemmaInfo] = {}
-    for start, end, is_pub, is_meta, is_all, mod in header_imports:
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
         if not is_pub or is_meta:
             continue
-        has_keep = _has_shake_keep_on_span(text, line_comments, start, end)
+        next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+        has_keep = _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start)
         if has_keep or is_all:
             keep_marked.add(mod)
             cand_offsets.pop(mod, None)

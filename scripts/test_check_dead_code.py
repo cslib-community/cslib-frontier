@@ -826,6 +826,18 @@ class UnusedTacticImportTests(unittest.TestCase):
                 "theorem t : True := trivial\n",
                 [(2, "Mathlib.Tactic.Ring")],
             ),
+            (
+                "guillemet_dash_dash_does_not_bypass_next_import",
+                "module\nimport «foo--bar»\nimport Mathlib.Tactic.Ring\n"
+                "theorem t : True := trivial\n",
+                [(3, "Mathlib.Tactic.Ring")],
+            ),
+            (
+                "same_line_shake_keep_does_not_bleed_left",
+                "module\nimport Mathlib.Tactic.Ring import Init -- shake: keep\n"
+                "theorem t : True := trivial\n",
+                [(2, "Mathlib.Tactic.Ring")],
+            ),
         ]
         for label, text, expected in cases:
             with self.subTest(label=label):
@@ -833,11 +845,17 @@ class UnusedTacticImportTests(unittest.TestCase):
                 self.assertEqual([(f.line, f.name) for f in found], expected)
 
         # Valid pragmas: multiline import with `-- shake: keep` on the module line, duplicate
-        # import with `-- shake: keep` on the second copy, and multi-pragma `-- shake: keep-all`.
+        # import with `-- shake: keep` on the second copy, trailing same-line `-- shake: keep`,
+        # and multi-pragma `-- shake: keep-all`.
         clean_cases = [
             (
                 "multiline_shake_keep",
                 "module\nimport\n  Mathlib.Tactic.Ring -- shake: keep\n"
+                "theorem t : True := trivial\n",
+            ),
+            (
+                "same_line_shake_keep_last_import",
+                "module\nimport Init import Mathlib.Tactic.Ring -- shake: keep\n"
                 "theorem t : True := trivial\n",
             ),
             (
@@ -1004,6 +1022,14 @@ class ImportAllTests(unittest.TestCase):
         self.write(
             "CslibFrontierTests/BrokenComment.lean",
             'module\n-- import all CslibFrontier.StillDead\ndef bad := "unterminated\n',
+        )
+        # AmbiguousHeader fallback must still catch `private import all` and prime-named modules.
+        self.assertEqual(
+            cdc._extract_import_all_targets(
+                "module\nimport «bad/mod»\nprivate import all CslibFrontier.M\n"
+                "import all CslibFrontier.M'\n"
+            ),
+            {"CslibFrontier.M", "CslibFrontier.M'"},
         )
         rels = [f"CslibFrontier/{name}.lean" for name in targets] + ["CslibFrontier/StillDead.lean"]
         # Non-git scan path.
