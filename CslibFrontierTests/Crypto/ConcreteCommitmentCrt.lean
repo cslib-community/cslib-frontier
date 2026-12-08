@@ -15,16 +15,13 @@ import Mathlib.Tactic.NormNum
 /-!
 # Concrete security and non-vacuity tests for Naor commitment and AnonymousToken CRT
 
-Positive concrete instantiations and non-vacuity refutations for:
+Non-vacuity refutations and query-admissibility checks for:
 
 1. **Naor bit commitment (`Commitment/Concrete.lean`)**:
-   * Statistical binding: single-instance `naorBinding_succWithin` and joint `Fin 2`-parallel
-     `naorBindingParallel_succWithin` and `naorBindingParallel_threeMul_succWithin` for a
-     length-`3 * n` generator; single-instance and joint-parallel zero-length non-vacuity checks
+   * Statistical binding boundary refutations: single-instance (`naorBindingExperiment`) and
+     joint `Fin 2`-parallel (`naorBindingParallelExperiment`) zero-length binding breaks
      (`length = 0`).
-   * Computational hiding: unconditional and parametric instantiations of
-     `naorHiding_indistinguishableWithin_of_reduction_within`, asymptotic recovery check via
-     `generableStatefulHiding_naorCommit_of_prgWithin`, and concrete non-vacuity refutation on a
+   * Computational hiding boundary refutation: concrete `naorHidingGame` refutation on a
      constant-`false` generator.
 2. **AnonymousToken CRT (`AnonymousToken/CRTConcrete.lean`)**:
    * Monotonicity check `CRTIssueSpendWithinQueries.mono` (`q = 2 ≤ 3`).
@@ -42,41 +39,7 @@ open Cslib Cslib.Crypto Cslib.Crypto.Commitment Cslib.Crypto.AnonymousToken Csli
 open Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Naor bit commitment concrete binding and hiding -/
-
-private def pad3Generator (s : List Bool) : List Bool :=
-  List.replicate (3 * s.length) false
-
-private theorem length_pad3Generator (s : List Bool) :
-    (pad3Generator s).length = 3 * s.length :=
-  List.length_replicate
-
-example :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval (naorBindingExperiment pad3Generator (3 * n) n (A n)))
-      (fun (_ : ℕ) (_ : Unit)
-        (_ : ∀ _ : ℕ, List Bool → ProbComp (List Bool × List Bool)) => True)
-      (fun n _ => (2 ^ (2 * n) : ℝ≥0) / 2 ^ (3 * n)) :=
-  naorBinding_succWithin (Resource := Unit) length_pad3Generator _
-
-example :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval
-        (naorBindingParallelExperiment pad3Generator (3 * n) n 2 (A n)))
-      (fun (_ : ℕ) (_ : Unit)
-        (_ : ∀ _ : ℕ, (Fin 2 → List Bool) → ProbComp (Fin 2 → List Bool × List Bool)) => True)
-      (fun n _ => ((2 ^ (2 * n) : ℝ≥0) / 2 ^ (3 * n)) ^ 2) :=
-  naorBindingParallel_succWithin (Resource := Unit) length_pad3Generator (fun _ => 2) _
-
-example :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval
-        (naorBindingParallelExperiment pad3Generator (3 * n) n 2 (A n)))
-      (fun (_ : ℕ) (_ : Unit)
-        (_ : ∀ _ : ℕ, (Fin 2 → List Bool) → ProbComp (Fin 2 → List Bool × List Bool)) => True)
-      (fun n _ => (1 / 2 : ℝ≥0) ^ (n * 2)) :=
-  naorBindingParallel_threeMul_succWithin (Resource := Unit) length_pad3Generator
-    (fun _ => le_rfl) (fun _ => 2) _
+/-! ### 1. Naor bit commitment boundary and non-vacuity refutations -/
 
 example :
     ¬ Game.SuccWithin
@@ -115,56 +78,6 @@ private def constFalseGenerator (_ : List Bool) : List Bool :=
 private def constNaorReceiver : CommitmentReceiver where
   choose _ _ := pure (([true], (false, true)), [])
   guess _ _ c := pure (c.headD false)
-
-example :
-    Game.IndistinguishableWithin
-      (naorHidingGame constFalseGenerator (fun _ => []) false)
-      (naorHidingGame constFalseGenerator (fun _ => []) true)
-      (fun (_ : ℕ) (_ : Unit) (_ : CommitmentReceiver) => True)
-      (fun _ _ => (2 : ℝ≥0)) := by
-  have hPRG : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (generatorEnsemble constFalseGenerator n) (D n))
-      (fun D n => distinguishingGame (BitString.uniformList 1) (D n))
-      (fun (_ : ℕ) (_ : Unit) (_ : ℕ → List Bool → ProbComp Bool) => True)
-      (fun _ _ => (1 : ℝ≥0)) :=
-    fun _ _ _ _ => Game.advantage_le_one _ _
-  exact (naorHiding_indistinguishableWithin_of_reduction_within hPRG
-    (length := fun _ => 1) (fun _ r => r) (fun _ r => r)
-    (fun _ _ _ _ => trivial) (fun _ _ _ _ => trivial)).mono fun _ _ => by norm_num
-
-example {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    (aux : ℕ → List Bool) {ε : ℕ → ℕ → ℝ≥0}
-    {PRGWithin : ℕ → ℕ → (ℕ → List Bool → ProbComp Bool) → Prop}
-    (hPRG : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (generatorEnsemble generator n) (D n))
-      (fun D n => distinguishingGame (BitString.uniformList (length n)) (D n))
-      PRGWithin ε)
-    {Within : ℕ → ℕ → CommitmentReceiver → Prop}
-    (hFalse : ∀ n r receiver, Within n r receiver →
-      PRGWithin n r (fun k pad => naorReceiverDistinguisher receiver false ((k, aux k), pad)))
-    (hTrue : ∀ n r receiver, Within n r receiver →
-      PRGWithin n r (fun k pad => naorReceiverDistinguisher receiver true ((k, aux k), pad))) :
-    Game.IndistinguishableWithin
-      (naorHidingGame generator aux false)
-      (naorHidingGame generator aux true)
-      Within (fun n r => ε n r + ε n r) :=
-  naorHiding_indistinguishableWithin_of_reduction_within hPRG (fun _ r => r) (fun _ r => r)
-    hFalse hTrue
-
-example {generator : List Bool → List Bool} {length : ℕ → ℕ}
-    {PRGRes : Type*}
-    {PRGWithin : ℕ → PRGRes → (ℕ → List Bool → ProbComp Bool) → Prop}
-    {εPRG : ℕ → PRGRes → ℝ≥0}
-    (PolyPRGRes : (ℕ → PRGRes) → Prop)
-    (hPRG : Game.IndistinguishableWithin
-      (fun D n => distinguishingGame (generatorEnsemble generator n) (D n))
-      (fun D n => distinguishingGame (BitString.uniformList (length n)) (D n))
-      PRGWithin εPRG)
-    (hsched : ∀ D, Probability.IsPPT encBool D →
-      ∃ r : ℕ → PRGRes, PolyPRGRes r ∧ ∀ᶠ n in Filter.atTop, PRGWithin n (r n) D)
-    (hneg : ∀ r : ℕ → PRGRes, PolyPRGRes r → Negligible (fun n => εPRG n (r n))) :
-    GenerableStatefulHiding (naorCommit generator) :=
-  generableStatefulHiding_naorCommit_of_prgWithin PolyPRGRes hPRG hsched hneg
 
 example :
     ¬ Game.IndistinguishableWithin

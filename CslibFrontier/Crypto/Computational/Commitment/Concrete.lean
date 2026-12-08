@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Commitment
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Event
 
@@ -79,10 +80,8 @@ private theorem eval_replicateFin_sampleList (len rep : ℕ) :
     rfl
   have hpi : ProbComp.eval (OracleComp.replicateFin rep (BitString.sampleList len)) =
       ProbComp.eval
-        (OracleComp.replicateFin rep (List.ofFn <$> ProbComp.uniform (BitString len))) := by
-    rw [OracleComp.replicateFin, OracleComp.replicateFin, ProbComp.eval_pi_eq_piFin,
-      ProbComp.eval_pi_eq_piFin]
-    simp only [hcoord]
+        (OracleComp.replicateFin rep (List.ofFn <$> ProbComp.uniform (BitString len))) :=
+    ProbComp.eval_pi_congr fun _ => hcoord
   rw [hpi, ProbComp.eval_replicateFin_map_coords, ProbComp.eval_replicateFin,
     ProbComp.eval_uniform]
 
@@ -99,78 +98,60 @@ private theorem naorBindingProb_ne_top (generator : List Bool → List Bool) (le
   rw [naorBindingProb]
   exact Probability.PMF.toOuterMeasure_ne_top _ _
 
+private theorem eval_bind_bool_toOuterMeasure_le {α β : Type} (p : PMF α)
+    (f : α → ProbComp β) (d : α → β → Bool) (bad : Set α)
+    (hgood : ∀ x ∉ bad, ∀ outs, d x outs = false) :
+    (p.bind fun x => (ProbComp.eval (f x)).bind fun outs =>
+        ProbComp.eval (pure (d x outs))).toOuterMeasure {true} ≤
+      p.toOuterMeasure bad := by
+  refine (Cslib.Probability.PMF.toOuterMeasure_bind_le_add p _ bad {true} 0 ?_).trans
+    (by simp only [add_zero, le_rfl])
+  intro x _ hx
+  have hzero : (fun outs : β => ProbComp.eval (pure (d x outs))) = fun _ => PMF.pure false :=
+    funext fun outs => by rw [ProbComp.eval_pure, hgood x hx outs]
+  simp only [hzero, PMF.bind_const, PMF.toOuterMeasure_apply_singleton, PMF.pure_apply,
+    Bool.true_eq_false, ↓reduceIte, le_refl]
+
 private theorem naorBindingExperiment_true_le
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (n : ℕ)
     (A : List Bool → ProbComp (List Bool × List Bool)) :
     ProbComp.eval (naorBindingExperiment generator (length n) n A) true ≤
       naorBindingProb generator length n := by
-  classical
-  rw [naorBindingExperiment, ProbComp.eval_bind, BitString.eval_sampleList, PMF.bind_apply,
-    naorBindingProb, PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun r => ?_
-  by_cases hr : r ∈ {r | ¬ NaorBinding generator n r}
-  · rw [Set.indicator_of_mem hr]
-    exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ true)
-  · rw [Set.indicator_of_notMem hr]
-    have hbind : NaorBinding generator n r := fun s₀ s₁ hs₀ hs₁ heq =>
-      hr (Set.mem_ofPred_eq.mpr fun h => h s₀ s₁ hs₀ hs₁ heq)
-    have hzero : (fun outs : List Bool × List Bool =>
-        ProbComp.eval (pure (decide (outs.1.length = n ∧ outs.2.length = n ∧
-          naorCommit generator r false outs.1 = naorCommit generator r true outs.2)))) =
-        fun _ => PMF.pure false :=
-      funext fun ⟨s₀, s₁⟩ => by
-        rw [ProbComp.eval_pure, decide_eq_false (fun h => hbind s₀ s₁ h.1 h.2.1 h.2.2)]
-    simp only [ProbComp.eval_bind]
-    rw [hzero, PMF.bind_const, PMF.pure_apply]
-    simp
+  rw [naorBindingExperiment, ProbComp.eval_bind, BitString.eval_sampleList,
+    ← PMF.toOuterMeasure_apply_singleton, naorBindingProb]
+  simp only [ProbComp.eval_bind]
+  refine eval_bind_bool_toOuterMeasure_le (BitString.uniformList (length n)) A
+    (fun r outs => decide (outs.1.length = n ∧ outs.2.length = n ∧
+      naorCommit generator r false outs.1 = naorCommit generator r true outs.2))
+    {r | ¬ NaorBinding generator n r} ?_
+  intro r hr ⟨s₀, s₁⟩
+  rw [decide_eq_false_iff_not]
+  exact fun ⟨hs₀, hs₁, heq⟩ => hr fun h => h s₀ s₁ hs₀ hs₁ heq
 
 private theorem naorBindingParallelExperiment_true_le
     (generator : List Bool → List Bool) (length : ℕ → ℕ) (n rep : ℕ)
     (A : (Fin rep → List Bool) → ProbComp (Fin rep → List Bool × List Bool)) :
     ProbComp.eval (naorBindingParallelExperiment generator (length n) n rep A) true ≤
       naorBindingProb generator length n ^ rep := by
-  classical
-  simp only [naorBindingParallelExperiment, ProbComp.eval_bind, eval_replicateFin_sampleList,
-    PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_apply]
   let p := fun _ : Fin rep => PMF.uniformOfFintype (BitString (length n))
   let bad : Fin rep → Set (BitString (length n)) :=
     fun _ => {r | ¬ NaorBinding generator n (List.ofFn r)}
+  simp only [naorBindingParallelExperiment, ProbComp.eval_bind, eval_replicateFin_sampleList,
+    PMF.bind_map, Function.comp_def, ← PMF.toOuterMeasure_apply_singleton]
   calc
-    (∑' u : Fin rep → BitString (length n),
-        PMF.pi p u *
-          ((ProbComp.eval (A fun i => List.ofFn (u i))).bind fun outs =>
-            ProbComp.eval (pure (decide (∀ i : Fin rep,
-              (outs i).1.length = n ∧ (outs i).2.length = n ∧
-                naorCommit generator (List.ofFn (u i)) false (outs i).1 =
-                  naorCommit generator (List.ofFn (u i)) true (outs i).2)))) true)
+    ((PMF.pi p).bind fun u => (ProbComp.eval (A fun i => List.ofFn (u i))).bind fun outs =>
+        ProbComp.eval (pure (decide (∀ i : Fin rep,
+          (outs i).1.length = n ∧ (outs i).2.length = n ∧
+            naorCommit generator (List.ofFn (u i)) false (outs i).1 =
+              naorCommit generator (List.ofFn (u i)) true (outs i).2)))).toOuterMeasure {true}
       ≤ (PMF.pi p).toOuterMeasure {u | ∀ i, u i ∈ bad i} := by
-        rw [PMF.toOuterMeasure_apply]
-        refine tsum_le_tsum fun u => ?_
-        by_cases hu : u ∈ {u : Fin rep → BitString (length n) | ∀ i, u i ∈ bad i}
-        · rw [Set.indicator_of_mem hu]
-          exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ true)
-        · rw [Set.indicator_of_notMem hu]
-          obtain ⟨i, hi⟩ := not_forall.mp (fun h => hu (Set.mem_ofPred_eq.mpr h))
-          have hfalse : ∀ outs : Fin rep → List Bool × List Bool,
-              decide (∀ j : Fin rep,
-                (outs j).1.length = n ∧ (outs j).2.length = n ∧
-                  naorCommit generator (List.ofFn (u j)) false (outs j).1 =
-                    naorCommit generator (List.ofFn (u j)) true (outs j).2) = false := by
-            intro outs
-            rw [decide_eq_false_iff_not, not_forall]
-            refine ⟨i, fun ⟨hs₀, hs₁, heq⟩ => ?_⟩
-            have hbind : NaorBinding generator n (List.ofFn (u i)) := by simpa [bad] using hi
-            exact hbind _ _ hs₀ hs₁ heq
-          have hzero : (fun outs : Fin rep → List Bool × List Bool =>
-              ProbComp.eval (pure (decide (∀ j : Fin rep,
-                (outs j).1.length = n ∧ (outs j).2.length = n ∧
-                  naorCommit generator (List.ofFn (u j)) false (outs j).1 =
-                    naorCommit generator (List.ofFn (u j)) true (outs j).2)))) =
-              fun _ => PMF.pure false :=
-            funext fun outs => by rw [ProbComp.eval_pure, hfalse outs]
-          rw [hzero, PMF.bind_const, PMF.pure_apply]
-          simp
+        refine eval_bind_bool_toOuterMeasure_le (PMF.pi p)
+          (fun u => A fun i => List.ofFn (u i)) _ {u | ∀ i, u i ∈ bad i} ?_
+        intro u hu outs
+        obtain ⟨i, hi⟩ := not_forall.mp (fun h => hu (Set.mem_ofPred_eq.mpr h))
+        have hbind : NaorBinding generator n (List.ofFn (u i)) := by simpa [bad] using hi
+        rw [decide_eq_false_iff_not, not_forall]
+        exact ⟨i, fun ⟨hs₀, hs₁, heq⟩ => hbind _ _ hs₀ hs₁ heq⟩
     _ = ∏ i : Fin rep, (p i).toOuterMeasure (bad i) :=
         Probability.PMF.toOuterMeasure_pi_forall p bad
     _ = naorBindingProb generator length n ^ rep := by
