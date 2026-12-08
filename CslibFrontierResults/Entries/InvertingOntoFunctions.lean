@@ -6,7 +6,7 @@ Authors: Christian Reitwiessner
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Refinement
 
 /-! # Fenner, Fortnow, Naik and Rogers: Propositions Q and Q′ -/
 
@@ -48,3 +48,36 @@ register_result "ffnr-q-prime-characterizations" where
     which is the case of an oracle in P. The first bit of a word is its prefix of length at most \
     one, so an empty accepting computation or solution has the empty first bit; the source does \
     not consider empty ones."
+
+register_result "ffnr-q-prime-npsv" where
+  title := "Under Proposition Q′, total single-valued NP functions are computable in polynomial \
+    time"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.PropositionQ'.polyTimeSelectable_of_NPSV
+  ]
+  review := .recorded
+  scope := "Lemma 8 of the 6 Nov 1995 version of the paper (the journal version's numbering is \
+    not yet checked), stated relative to every oracle language; the source is unrelativized, \
+    which is the case of an oracle in P."
+
+register_result "ffnr-npmv-tfnp-refinements" where
+  title := "Refinements of total NPMV functions in TFNP lie between Q and Q′; graphs in P give \
+    P = NP"
+  topic := "structural complexity"
+  sources := [
+    { paper := FennerFortnowNaikRogers2003, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Complexity.PropositionQ.exists_TFNP_refinement,
+    Cslib.Complexity.propositionQ'_of_exists_TFNP_refinement,
+    Cslib.Complexity.PWithOracle_eq_NPWithOracle_of_graph_mem_PWithOracle
+  ]
+  review := .recorded
+  scope := "Theorem 5 (i) and (ii) and Proposition 4 of the 6 Nov 1995 version of the paper (the \
+    journal version's numbering is not yet checked), stated relative to every oracle language; \
+    the source is unrelativized, which is the case of an oracle in P. A refinement in TFNP is a \
+    total relation in TFNP contained in the given one."

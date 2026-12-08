@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Refinement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-! Concrete clients for the search classes relative to an oracle. -/
@@ -55,6 +55,11 @@ example (A : Set (List Bool)) :
       fun _ _ h => by subst h; rfl⟩, fun _ => ⟨_, rfl⟩,
     fun x => [decide (x ∈ A)],
     (computableInPolyTimeWithOracle_mem A).map (g := fun b => [b]) (by fun_prop), fun _ => rfl⟩
+
+/-- The answer relation is single-valued, so the class `NPSV` is not empty either. -/
+example (A : Set (List Bool)) : answerRel A ∈ NPSVWithOracle A encBits :=
+  ⟨FNPWithOracle_subset_NPMVWithOracle (answerRel_mem_FNPWithOracle A),
+    fun _ _ _ h h' => h.trans h'.symm⟩
 
 end CslibFrontierTests.TFNPOracle
 
