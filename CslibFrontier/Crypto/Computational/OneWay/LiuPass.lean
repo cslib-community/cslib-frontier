@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -145,7 +146,7 @@ d \log_2 |x|$ window (`OneWay.exists_eventually_real_abs_sub_le_timeBoundedNat`)
   full version `arXiv:2009.11514v1` (Sections 3, 4, and 5).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto
 
@@ -319,14 +320,10 @@ private theorem condEPPRG_real_threshold_accept_le
         (ProbComp.eval (H y)).map fun v => decide (m - k - g_err ≤ v) := by
     simp only [hpG_map, pmf_norm, thresholdDistinguisher, ← hm₀_def, ← hm_def, hthr_eq]
   set B : ℝ := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ) with hB_def
-  have hB3 : 3 ≤ B := by
-    have hlog_real : ((γ : ℝ) + 5) + (α : ℝ) * (Nat.log 2 n : ℝ) ≤ n := mod_cast hlog_bound
-    have hc_real : (c : ℝ) ≤ γ + 1 := mod_cast hc_le
-    linarith only [hB_def, hlog_real, hc_real]
+  have hB3 : 3 ≤ B := by cast_linarith [hB_def, hlog_bound, hc_le]
   have hent_pG : B ≤ PMF.entropy pG_dist := by
     have htake := entropy_ofList_take_ge hm_le_m₀ p_full
-    have hsub : ((m₀ - m : ℕ) : ℝ) = c := mod_cast (by omega : m₀ - m = c)
-    linarith only [hB_def, hn_ent, htake, hsub]
+    cast_linarith [hB_def, hn_ent, htake, show m₀ - m = c by omega]
   have hlow : ∀ y ∈ pG_dist.support, timeBoundedNat t (List.ofFn y) < m - k - g_err := by
     intro y hy
     have hy' : List.ofFn y ∈ (pG_dist.map List.ofFn).support :=
@@ -376,9 +373,7 @@ private theorem oneSided_succ_le_of_threshold_bounds
     exact inv_anti₀ (by positivity) (mod_cast hsq)
   set B : ℝ := (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) - (c : ℝ) with hB_def
   have hexp_eq : (m : ℝ) - (B - 3) = (((γ + α) * Nat.log 2 n + 3 : ℕ) : ℝ) := by
-    have hm_real : (m : ℝ) + (c : ℝ) = (n : ℝ) + (γ : ℝ) * (Nat.log 2 n : ℝ) := by
-      exact_mod_cast hm_add
-    rw [hB_def]; push_cast; linarith only [hm_real]
+    cast_linarith [hB_def]
   have hexp_bound : (2 : ℝ) ^ ((m : ℝ) - (B - 3)) ≤ 8 * ((m + 1 : ℕ) : ℝ) ^ (γ + α) := by
     rw [hexp_eq, Real.rpow_natCast]
     have hpow_nat : 2 ^ ((γ + α) * Nat.log 2 n + 3) ≤ 8 * (m + 1) ^ (γ + α) := by

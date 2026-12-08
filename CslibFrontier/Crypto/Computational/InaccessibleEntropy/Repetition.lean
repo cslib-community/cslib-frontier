@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -455,9 +456,7 @@ theorem repEscape_le_dyadicSize_mul_escape (t inLen₀ outLen₀ : ℕ → ℕ)
           ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (dyadicSize_pos rCount).ne')
             (ENNReal.natCast_ne_top _),
           one_mul, Fin.sum_univ_eq_sum_range (fun k => idxGame k true)]
-  simpa only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.toReal_mul,
-    ENNReal.toReal_natCast] using
-    ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _))
-      hle_ennreal
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  ennreal_to_real using hle_ennreal
 
 end Cslib.Crypto

@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.Cipher
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -425,14 +425,8 @@ theorem DEMOneTimeKeyINDCPAOf.negligible_rouletteDEMAdvantage
     (hdem : DEMOneTimeKeyINDCPAOf encIndex keyLen encryptSym)
     {A : ℕ → List Bool → ProbComp RouletteBet} (hA : Probability.IsPPT encBet A) :
     Negligible (rouletteDEMAdvantage keyLen encryptSym A) := by
-  have hadv :
-      Negligible (fun n => Experiment.advantage
-        (demKeyGame keyLen encryptSym (rouletteToDEMAdversary id A) false n)
-        (demKeyGame keyLen encryptSym (rouletteToDEMAdversary id A) true n)) :=
-    hdem (rouletteToDEMAdversary id A)
-      (isPPT_rouletteToDEMAdversary ComputableInPolyTime.id' hA)
-  exact negligible_of_le
-    (hadv.add_fun (by simpa only [Nat.cast_ofNat, id_eq] using negligible_const_div_two_pow 74))
-    (rouletteDEMAdvantage_le_demKeyGame_add id keyLen encryptSym A)
+  have _ := hdem (rouletteToDEMAdversary id A)
+    (isPPT_rouletteToDEMAdversary ComputableInPolyTime.id' hA)
+  negligible using rouletteDEMAdvantage_le_demKeyGame_add id keyLen encryptSym A
 
 end Cslib.Crypto.Encryption

@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.SaksZhou.Sweep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NestedLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -199,9 +200,8 @@ private theorem FrameBound.length_le {d n blocks total : ℕ}
   have := length_encNat_mono (h.reg.residual.trans hb)
   have := length_encNat_mono (h.reg.hits.trans he)
   change _ ≤ 32 * ((encNat M).length + 1)
-  simp only [encSweepFrame, NestedLoop.encFrame_apply, NestedLoop.encFrameFields, encSweepJob_apply,
-    encSweepJobFields, encSweepState_apply, encSweepStateFields, length_encProd]
-  omega
+  enc_len [encSweepFrame, NestedLoop.encFrame_apply, NestedLoop.encFrameFields,
+    encSweepJob_apply, encSweepJobFields, encSweepState_apply, encSweepStateFields]
 
 /-- A binary length bound for one suspended frame. It counts depth, matrix width,
 block count, and the total number of sweeps, independently of the shared seed. -/
@@ -274,12 +274,10 @@ theorem sweepLoop_inSpace {D S G answerBits n steps starts scale : α → ℕ}
         exact hanswer _ _ _ hchild.level hchild.row hchild.column
   · rintro a ⟨f, o⟩ ⟨hf, ho⟩
     have hlen : (encSweepFrame f).length ≤ F a := hf.length_le
-    rw [length_encProd]
     cases o with
-    | none => simp only [encSilentOption_none, List.length_nil]; omega
+    | none => enc_len
     | some v =>
       have := ho v rfl
-      simp only [encSilentOption_some, List.length_cons]
-      omega
+      enc_len
 
 end Cslib.Probability.SaksZhou

@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -835,10 +836,7 @@ theorem BlockCipher.StrongPRP.indcca_halfBlockCipher {F : BlockCipher} (hF : F.S
     have hsmall : (((2 : ℝ) ^ n)⁻¹) ^ 2 ≤ ((2 : ℝ) ^ n)⁻¹ :=
       (sq _).trans_le (mul_le_of_le_one_right (by positivity)
         (inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)))
-    have hchoose : (0 : ℝ) ≤ Q.choose 2 := Nat.cast_nonneg _
-    refine hbound.trans ?_
-    push_cast
-    nlinarith
+    refine hbound.trans (by cast_nlinarith)
   exact (hreal false).trans (hideal.trans (hreal true).symm)
 
 /-- The all-ones forger makes no queries and its output decrypts, so it wins `encForgeGame`

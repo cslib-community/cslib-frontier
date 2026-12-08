@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.M
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.HashCore
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -168,20 +167,14 @@ private theorem realizesBounded_writeHashParamsLo :
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit_hash := fits_hash_of_fits_offCompItems hfit_dst
     have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals (
     set t := reducedTrinomialStep (epochQBits U N) (epochHashB N) (totalMicroBits N)
     change 2 * reducedChunkBits t < w at hc_lt
-    have hpow2c : Fits w (2 ^ (2 * reducedChunkBits t)) := Nat.pow_lt_pow_right one_lt_two hc_lt
-    have hpowm : Fits w (2 ^ (epochQBits U N - 1)) :=
-      Nat.pow_lt_pow_right one_lt_two (by have := qBits_pos U N; omega)
     have hl0_le : reducedHalfLimbs t ≤ 27 := reducedHalfLimbs_le t
-    have hspace_fit : Fits w (epochHashSpace U w N) := hfit_hash.of_le (by omega)
     have hp_le : reducedPackShift t w ≤ reducedChunkBits t + reducedChunkBits t :=
       (reducedPackShift_le t w).trans_eq (two_mul _)
-    have h2c_eq : reducedChunkBits t + reducedChunkBits t = 2 * reducedChunkBits t := by ring
     try rw [Nat.shiftLeft_eq, one_mul]
     try rw [Nat.shiftRight_eq_div_pow, pow_one]
     first
@@ -191,18 +184,15 @@ private theorem realizesBounded_writeHashParamsLo :
     | exact Nat.div_le_self _ _
     | exact (by omega :
         (epochQBits U N - 1) / 2 + (epochQBits U N - 1) / 2 ≤ epochQBits U N - 1)
-    | exact hw_fit.of_le (by omega)
-    | exact h225.of_le (by omega)
-    | exact hpow2c.of_le (Nat.pow_le_pow_right two_pos (by omega))
-    | exact hpowm.of_le (Nat.pow_le_pow_right two_pos (by omega))
-    | (rw [h2c_eq]
-       exact hspace_fit.of_le (by
-         change 1 + reducedHalfLimbs t * 6 +
-           2 ^ (2 * reducedChunkBits t - reducedPackShift t w) ≤
-           (1 + 3 * (2 * reducedHalfLimbs t)) +
-           2 ^ (2 * reducedChunkBits t - reducedPackShift t w)
-         omega))
-    | (refine ⟨?_, hfit27.of_le (by omega)⟩
+    | fits [qBits_pos U N]
+    | (rw [← two_mul]
+       change Fits w (1 + reducedHalfLimbs t * 6 +
+         2 ^ (2 * reducedChunkBits t - reducedPackShift t w))
+       change Fits w (dstMetaBase + epochHdrWords +
+         ((1 + 3 * (2 * reducedHalfLimbs t)) +
+           2 ^ (2 * reducedChunkBits t - reducedPackShift t w))) at hfit_hash
+       fits)
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))
@@ -289,20 +279,14 @@ private theorem realizesBounded_writeHashParamsHi :
     obtain ⟨_, _, _, _, hc_lt, _, _, _, _, _, _⟩ :=
       computeHashCore_arith hw hN hNU hU hfit_dst
     have hfit27 : Fits w (dstMetaBase + 27) := fits_add_of_fits_offCompItems hfit_dst (by decide))
-  all_goals try exact h225.of_le (by decide)
-  all_goals try exact hfit27.of_le (by omega)
+  all_goals try fits
   all_goals try (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
   all_goals (
     set t := reducedTrinomialStep (epochQBits U N) (epochHashB N) (totalMicroBits N)
     change 2 * reducedChunkBits t < w at hc_lt
-    have hpow2c : Fits w (2 ^ (2 * reducedChunkBits t)) := Nat.pow_lt_pow_right one_lt_two hc_lt
-    have hp_le : reducedPackShift t w ≤ 2 * reducedChunkBits t := reducedPackShift_le t w
-    try rw [Nat.shiftLeft_eq, one_mul]
     first
-    | exact hw_fit.of_le (by omega)
-    | (rw [← two_mul]; exact hpow2c)
-    | exact hpow2c.of_le (Nat.pow_le_pow_right two_pos hp_le)
-    | (refine ⟨?_, hfit27.of_le (by omega)⟩
+    | fits [reducedPackShift_le t w]
+    | (refine ⟨?_, by fits⟩
        try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
        try simp only [prog_runClient_state_bind, prog_runClient_state_write]
        omega))

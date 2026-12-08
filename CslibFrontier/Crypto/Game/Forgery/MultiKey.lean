@@ -26,6 +26,7 @@ import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The multi-key MAC verification game
@@ -208,23 +209,16 @@ private theorem eval_multiKeyVqFirstWinExperiment_continuing {K M Tag : Type} [I
   · intro q st h
     simp [recordFirstWinningSlot, h]
   · intro q st r h reply t ht
-    cases q <;>
-      simp only [recordFirstWinningSlot, h, Option.isSome_some, ite_true, ProbComp.eval_pure,
-        PMF.mem_support_pure_iff] at ht <;>
-      exact (congrArg (fun x => x.2.winningSlots.head?) ht).trans h
+    cases q <;> supp_cases ht [recordFirstWinningSlot, h, Option.isSome_some, ite_true] <;> exact h
   · intro q st r h reply t ht
     cases q with
     | inl pair =>
       rcases pair with ⟨i, m⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-      obtain ⟨tag, -, heq⟩ := ht
-      exact (congrArg (fun x => x.2.winningSlots.head?) heq).trans h
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness]
+      exact h
     | inr pair =>
       rcases pair with ⟨⟨i, m⟩, tag⟩
-      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm, Bool.false_or,
-        PMF.mem_support_pure_iff] at ht
-      rw [congrArg (fun x => x.2.winningSlots.head?) ht]
+      supp_cases ht [recordWinningSlots, vqOracle, vqOracleWithFreshness, Bool.false_or]
       split <;> simp [h]
 
 /-- Existence of the recorded winning slot has the same law as the multi-key game's win flag. -/

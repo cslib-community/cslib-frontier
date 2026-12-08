@@ -18,8 +18,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Choose
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
@@ -1005,13 +1004,9 @@ theorem randomizedPrecomposition_indistinguishable
     hseed hvalid heval houtLen hencode htarget hF.length_eq hA
   obtain ⟨c, d, hbudget⟩ := hA.query_bounds
   let Q (n : ℕ) := c * (n + 2) ^ d
-  have hQpoly : PolynomiallyBounded Q := by
-    unfold Q
-    fun_prop
-  have herror : Negligible (fun n => (Q n).choose 2 * ε n) := by
-    simpa only [mul_comm] using hε.mul_polynomiallyBounded hQpoly.choose_two
-  refine negligible_of_le (((hF.secure B hB).add (hF.secure C hC)).add herror) fun n => ?_
-  exact (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
+  have _ := hF.secure B hB
+  have _ := hF.secure C hC
+  negligible using fun n => (hbound n (Q n) (by simpa only [Q, List.length_nil, Nat.add_zero]
     using (hbudget n []).1)).2.2
 
 /-- Bounded-block composition in the strict oracle-PPT word model, a step toward

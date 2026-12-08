@@ -30,6 +30,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.Positivity
 import CslibFrontier.Tactic.SuppCases
@@ -1129,12 +1130,9 @@ theorem exists_blockwiseSign_length_bound (hE : IsPolyTimeEncoder E) :
   refine ⟨fun n ℓ => cs * (2 * n + 2 * (2 * (ck * (n + 1) ^ dk) + ℓ + 1) + 4) ^ ds,
     by realize_ppt, fun n sk hsk m tag htag => ?_⟩
   have hkeyLen := hlenk n sk hsk
-  simp only [encUnary_apply, List.length_replicate, encBits_apply] at hkeyLen
   have htagLen := hlens (n, sk, m) tag htag
-  have : (encSignInput (n, sk, m)).length = 2 * n + 2 * sk.length + m.length + 2 := by
-    simp only [encSignInput, length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-    omega
-  exact htagLen.trans (Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
+  exact htagLen.trans (Nat.mul_le_mul_left cs
+    (Nat.pow_le_pow_left (by enc_len [encSignInput] at hkeyLen ⊢) ds))
 
 variable (E) in
 /-- Word-oracle wrapper around `blockwiseSigningOracle`: tags `request.2` using `blockwiseSign`,
@@ -1183,9 +1181,7 @@ private theorem run_interpret_blockwiseSigningOracle_toAdversary (F : BlockwiseM
 private theorem length_encLog_cons (m : List Bool) (tag : Tag) (log : List (List Bool × Tag)) :
     (encLog ((m, tag) :: log)).length =
       2 * (2 * m.length + (encTag tag).length + 1) + 1 + (encLog log).length := by
-  simp only [encLog, encForgerOutput, encList_cons, List.length_append, length_delimit,
-    length_encProd, encBits_apply]
-  omega
+  enc_len [encLog, encForgerOutput]
 
 /-- `blockwiseGame E F.toAdversary` is strict PPT on the security parameter `n` whenever `E` is
 a polynomial-time encoder and `F` is a strict oracle-PPT blockwise forger. -/
@@ -1314,9 +1310,7 @@ private theorem blockwiseBoundedSimulator_bound {tagBound : ℕ → ℕ}
     (Nat.mul_le_mul_right _ (length_blockInputs_le E (M.msgLen c.1) r request.2))
   have : (encTag (r, tags)).length ≤
       2 * fieldWidth (M.msgLen c.1) + request.2.length * (2 * tagBound c.1 + 2) + 1 := by
-    simp only [encTag, length_encProd, encBits_apply,
-      BitString.length_of_mem_support_uniformList hr]
-    omega
+    enc_len [encTag, BitString.length_of_mem_support_uniformList hr]
   have := length_encLog_cons request.2 (r, tags) log
   dsimp only
   exact ⟨by omega, by omega⟩

@@ -455,7 +455,7 @@ private noncomputable abbrev encDoubleCaller : DoubleCaller ↪ List Bool :=
 
 /-- Input bundle for one `doubleHandler` oracle call: caller data, query word, and signed log. -/
 private structure DoubleHandlerIn where
-  /-- Fixed caller data `((n, slot), (pk0, sk1))`. -/
+  /-- Fixed caller data `((n, slot), (plantedPk, otherSk))`. -/
   caller : DoubleCaller
   /-- Incoming unit port and encoded request word. -/
   request : Unit × List Bool

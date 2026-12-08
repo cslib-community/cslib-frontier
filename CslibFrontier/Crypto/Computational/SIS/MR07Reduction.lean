@@ -36,6 +36,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Data.Nat.Log
 
@@ -616,10 +617,7 @@ theorem isPPTOn_mr07GIVPReduction {P : SISParams} (hP : MR07ParamPolyTime P) (c 
           T'.numRows = P.n inp.secParam ∧ T'.numCols = P.n inp.secParam ∧ T'.WellFormed ∧
           ∀ j < P.n inp.secParam, intTableColSqNorm T' j ≤ intTableMaxColSqNorm T) := by
     intro inp T T' hT'
-    unfold mr07GIVPShortenStep at hT'
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hT'
-    obtain ⟨u, _, rfl⟩ := hT'
+    supp_cases hT' [mr07GIVPShortenStep] with ⟨u, _, rfl⟩
     exact guardedUpdateIntTable_invariants (P.n inp.secParam) T (intTableMaxSqNormIdx T) u
   refine (IsPPTOn.iterateWith_spec (input := GIVPInput.enc) (stateEncoding := IntTable.enc)
     (count := roundsFn) (initial := GIVPInput.basisB) (step := mr07GIVPShortenStep P c F)
@@ -846,9 +844,7 @@ theorem mr07GIVPReduction_succProb_ge
     intro T hGood T' hT'
     obtain ⟨hTeq, -, hdetT, hsubT⟩ := hGood.props
     obtain ⟨hr, hc, hwf, hli, hmem⟩ := hGood
-    simp only [step, mr07GIVPShortenStep, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hT'
-    obtain ⟨u, hu, rfl⟩ := hT'
+    supp_cases hT' [step, mr07GIVPShortenStep] with ⟨u, hu, rfl⟩
     obtain ⟨hu_len, hu_mem⟩ :=
       mem_support_mr07IncGDDReduction_mem_intLattice P F _ B (entryMat T) hB hdetT hsubT rfl hTeq hu
     let iStar : Fin n :=

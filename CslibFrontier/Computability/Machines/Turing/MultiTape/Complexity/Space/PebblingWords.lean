@@ -170,23 +170,17 @@ theorem diffIndex_inSpace :
     obtain ⟨h₁, h₂⟩ := foldl_diffStep_le (p.1.take i) p.2 0 false
     have h₃ := length_encNat_le_self ((p.1.take i).foldl diffStep (p.2, 0, false)).2.1
     have h₄ : (p.1.take i).length ≤ p.1.length := by simp
-    simp only [encS, length_encProd, encBits_apply]
-    have : (encBool ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2).length ≤ 1 := by
-      cases ((p.1.take i).foldl diffStep (p.2, 0, false)).2.2 <;> decide
-    omega
+    enc_len [encS]
   have hfold := foldl (encA := encBool) (encL := encBits) (encB := encS) (fst encBits encBits)
     (budget_prod (snd encBits encBits) (budget_const (0, false))) hstep
     (Q := fun p => 8 * (p.1.length + p.2.length) + 20)
     (B := fun p => 4 * (p.1.length + p.2.length) + 8)
     (fun p i hi => by
       have := hstate p i
-      simp only [length_encProd] at this ⊢
-      have : (encBool (p.1[i])).length ≤ 1 := by cases p.1[i] <;> decide
-      omega)
+      enc_len at this ⊢)
     (fun p i _ => hstate p i)
   refine (fst' (snd' hfold)).weaken (.of_le_linear 32 32 fun p => ?_) |>.of_enc_eq fun p => ?_
-  · simp only [length_encProd, encBits_apply]
-    omega
+  · enc_len
   · rw [foldl_diffStep, zero_add]
 
 variable {α π : Type} {encIn : α ↪ List Bool} {encP : π ↪ List Bool} {Bs : α → ℕ} {d : ℕ}
@@ -279,13 +273,10 @@ private theorem countTrue_inSpace :
     (Q := fun u => 2 * u.length + 3) (B := fun u => u.length)
     (fun u i hi => by
       have := hstate u i
-      simp only [length_encProd]
-      have : (encBool (u[i])).length ≤ 1 := by cases u[i] <;> decide
-      omega)
+      enc_len)
     (fun u i _ => hstate u i)
   refine hfold.weaken (.of_le_linear 8 8 fun u => ?_) |>.of_enc_eq fun u => ?_
-  · simp only [encBits_apply]
-    omega
+  · enc_len
   · rw [foldl_countStep, zero_add]
 
 /-! ### Moves -/
@@ -380,8 +371,7 @@ theorem budget_wordStep {child : π → ℕ → Fin d → ℕ} {s : π → ℕ} 
   have hi₁ := budget_natSucc hi
   have heq : ComputableInSpace (fun x => decide ((u x).drop (diffIndex (u x) (v x) + 1) =
       (v x).drop (diffIndex (u x) (v x) + 1))) encIn encBool Bs :=
-    budget_comp_lin (of_inO ComputableInO.eqWords) (.of_le_linear 1 1 fun _ => by
-      simp only [length_encProd, encBits_apply]; omega)
+    budget_comp_lin (of_inO ComputableInO.eqWords) (.of_le_linear 1 1 fun _ => by enc_len)
       (budget_prod (budget_comp_linear bitsDrop (budget_prod hu hi₁))
         (budget_comp_linear bitsDrop (budget_prod hv hi₁)))
   have hcount := budget_natLt (budget_comp_linear countTrue_inSpace hv) (budget_natSucc hs)
@@ -436,13 +426,8 @@ private theorem scan_le (q : List (ℕ × List Bool) × ℕ) :
     listMax_le fun a ha => by
       have h₁ : (encProd encNat encBits a).length ≤ (encTable q.1).length :=
         length_le_encList_of_mem _ ha
-      have h₂ : (encProd encNat (encProd encNat encBits) (q.2, a)).length =
-          2 * (encNat q.2).length + 1 + (encProd encNat encBits a).length := length_encProd _ _ _
-      change (encProd encNat (encProd encNat encBits) (q.2, a)).length ≤ _
-      omega
-  have h₂ : (encProd encTable encNat q).length = 2 * (encTable q.1).length + 1 +
-      (encNat q.2).length := length_encProd _ _ _
-  omega
+      enc_len at h₁ ⊢
+  enc_len at h ⊢
 
 /-- The test of an entry against an index, as `List.lookup` compares. -/
 private theorem keyEq_inSpace :

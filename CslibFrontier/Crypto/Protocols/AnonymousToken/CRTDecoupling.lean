@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
@@ -677,11 +678,9 @@ theorem crtDecouple_advantage_le [DecidableEq C] [Fintype IV]
     Probability.PMF.bind_apply_le_add_on_support _ true fun ⟨_, b, c⟩ _ => by
       cases b <;> cases c <;> simp
   have hadv := Game.advantage_le_of_apply_le (PMF.apply_ne_top _ _) hmix.1 hmix.2
-  have hE := ENNReal.toReal_le_add hunion (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-  have hB := ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top qTok)
-    (PMF.apply_ne_top _ _)) (g85Bad_le_hiding setup)
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast] at hB
-  have hb := ENNReal.toReal_mono (PMF.apply_ne_top _ _) (hiding_true_le_binding setup)
+  have hB := g85Bad_le_hiding setup
+  have hb := hiding_true_le_binding setup
+  ennreal_to_real at hunion hB hb
   rw [Experiment.coe_advantage, Experiment.coe_succProbability, g85IvCollisionProb]
   nlinarith [Nat.cast_nonneg (α := ℝ) qTok, le_abs_self
     ((ProbComp.eval

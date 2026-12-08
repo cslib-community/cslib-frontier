@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game.Hybrid
 public import CslibFrontier.Computability.Probabilistic.Repeat
 public import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -229,15 +230,10 @@ theorem ComputationallyIndistinguishable.replicate_bind {orig repl : ℕ → Pro
     sequenceTest (repl n) (orig n) (count n) (test n) challenge
   have hred : IsPPT encBool red := by
     realize_ppt [red]
-  have hpoly : PolynomiallyBounded (fun n => dyadicSize (count n)) := by
-    have := hcount.polynomiallyBounded
-    fun_prop
-  have hgame (p : ProbComp (List Bool)) (d : List Bool → ProbComp Bool) :
-      distinguishingGame (ProbComp.eval p) d = ProbComp.eval (p >>= d) := by
-    simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ProbComp.eval_bind]
-  refine negligible_of_le ((h red hred).polynomiallyBounded_mul hpoly) fun n => le_of_eq ?_
-  dsimp only
-  rw [hgame, hgame, hgame, hgame, bind_assoc, bind_assoc]
-  exact sequenceTest_advantage (repl n) (orig n) (count n) (test n)
+  have hredAdv := h red hred
+  simp only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind] at hredAdv
+  negligible using fun n => by
+    simpa only [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, ← ProbComp.eval_bind,
+      bind_assoc] using (sequenceTest_advantage (repl n) (orig n) (count n) (test n)).le
 
 end Cslib.Crypto

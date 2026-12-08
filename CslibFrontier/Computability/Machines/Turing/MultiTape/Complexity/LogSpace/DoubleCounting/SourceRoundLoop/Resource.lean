@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Source controller resources with the supplied single-round machine
@@ -33,17 +33,14 @@ variable {κ τ μ : Type}
 @[expose] def roundContext (size source : κ → ℕ) (r : Registers κ) : SourceRound.Context :=
   ⟨size r.context, source r.context, r.radius, r.tally⟩
 
+open scoped SourceRound in
 /-- Read the round arguments in workspace linear in the suspended loop registers. -/
 theorem roundContext_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
     (hsize : ComputableInSpace size encContext encNat (fun c => (encContext c).length))
     (hsource : ComputableInSpace source encContext encNat (fun c => (encContext c).length)) :
     ComputableInSpace (roundContext size source) (encRegisters encContext)
       SourceRound.encContext (fun r => (encRegisters encContext r).length) := by
-  have hr := budget_id (enc := encRegisters encContext) (.refl _)
-  have hc := encRegisters_context_budget encContext hr
-  exact SourceRound.encContext_mk_budget (budget_comp_linear hsize hc)
-    (budget_comp_linear hsource hc) (encRegisters_radius_budget encContext hr)
-    (encRegisters_tally_budget encContext hr)
+  space [roundContext]
 
 /-- Prepare the source-round entry in workspace linear in the suspended loop registers. -/
 theorem roundEntry_inSpace (size source : κ → ℕ) (encContext : κ ↪ List Bool)
@@ -61,10 +58,8 @@ theorem start_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     (encContext : κ ↪ List Bool) {context : α → κ} {fuel : α → ℕ}
     (hcontext : ComputableInSpace context enc encContext S)
     (hfuel : ComputableInSpace fuel enc encNat S) :
-    ComputableInSpace (fun a => start (context a) (fuel a)) enc (encRegisters encContext) S :=
-  encRegisters_mk_budget encContext hcontext hfuel
-    (ComputableInSpace.budget_const 0)
-    (ComputableInSpace.budget_const (⟨1, 0⟩ : Tally))
+    ComputableInSpace (fun a => start (context a) (fuel a)) enc (encRegisters encContext) S := by
+  space [start]
 
 /-- Reachable scalar loop boundaries have the original context and polynomial count and sum. -/
 @[expose] def Admissible (context : κ) (size limit : ℕ) (r : Registers κ) : Prop :=

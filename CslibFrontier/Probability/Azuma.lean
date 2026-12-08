@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -289,9 +290,7 @@ theorem seqProcess_ge_le (step : ∀ t : ℕ, (Fin t → α) → PMF α)
       · simp only [Set.indicator_of_notMem hh, zero_mul, zero_le]
     have hdiv : ((seqProcess step n).toOuterMeasure E).toReal ≤
         Real.exp (s ^ 2 * V / 8 - s * ε) := by
-      have hm := ENNReal.toReal_mono ENNReal.ofReal_ne_top hmarkov
-      rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (Real.exp_pos _).le,
-        ENNReal.toReal_ofReal (Real.exp_pos _).le] at hm
+      ennreal_to_real at hmarkov
       rwa [Real.exp_sub, le_div_iff₀ (Real.exp_pos _)]
     refine hdiv.trans_eq (congrArg Real.exp ?_)
     dsimp only [s]

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Hardness of bounded-alternation quantified SAT
@@ -142,8 +143,7 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   have hz : z.length = 2 * width a := by simp [z, length_block, two_mul]
   have hrun := (htm (a, z)).runFrom_initCfg
   have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * width a + 1 := by
-    simp only [length_encProd, encBits_apply, hz]
-    omega
+    enc_len [hz]
   rw [hlen, encProd_apply, encBits_apply] at hrun
   have hbase : (baseFormula (tab a) (width a)).eval σ = W (a, z) := by
     rw [Bool.eq_iff_iff, eval_baseFormula]

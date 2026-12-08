@@ -19,6 +19,7 @@ import CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.Code.VanishingReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -255,10 +256,7 @@ private theorem exists_affinePairedSubcheck_accept {p : BinaryAffineVerifierInpu
   refine ⟨accept, fun tape => (hdet tape).choose_spec, fun hfar => ?_⟩
   rw [show {seed | accept seed = false} = accept ⁻¹' ({false} : Set Bool) from rfl,
     ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map, ← haccept]
-  have hfinite : bound ≠ ∞ := by
-    apply ENNReal.div_ne_top ENNReal.one_ne_top
-    positivity
-  apply (ENNReal.toReal_le_toReal hfinite (PMF.apply_ne_top _ _)).mpr
+  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   by_contra! hsmall
   have hdenom : 3 ≤ denominator := by dsimp [denominator]; omega
   obtain ⟨f, hf, herror⟩ := exists_polynomial_close_of_canonicalPairedRejection hw hmod
@@ -485,19 +483,18 @@ theorem binaryAffineCanonicalPairedReedSolomonRandomCheck_rejection_ge
     labelAccept quotientAccept (fun tape _ => hlabelLaw tape) (fun tape _ => hquotientLaw tape)
     hscale haddress hanswer hfield' hunsat
   have hbound : bound.toReal ≤ (1 / 200 : ℝ) := by
-    simp only [bound, ENNReal.toReal_div, ENNReal.toReal_one, ENNReal.toReal_mul,
-      ENNReal.toReal_natCast, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
+    dsimp only [bound]
+    ennreal_to_real
     apply one_div_le_one_div_of_le (by norm_num)
     have hdenom : (200 : ℝ) ≤ ((200 + 10 * k : ℕ) : ℝ) := by exact_mod_cast (by omega :
       200 ≤ 200 + 10 * k)
     exact hdenom.trans (le_mul_of_one_le_right (by positivity) (one_le_pow₀ (by norm_num)))
   rw [min_eq_left hbound, min_self] at hmain
-  have hfinite : bound ≠ ∞ := by
-    apply ENNReal.div_ne_top ENNReal.one_ne_top
-    positivity
-  apply (ENNReal.toReal_le_toReal hfinite (PMF.apply_ne_top _ _)).mp
-  rw [← PMF.toOuterMeasure_apply_singleton]
-  apply hmain
+  have hrej := hmain ?_ ?_
+  · rw [Set.ofPred_eq_eq_singleton, PMF.toOuterMeasure_apply_singleton] at hrej
+    dsimp only [bound] at hrej
+    ennreal_to_real at hrej ⊢
+    exact hrej
   · intro hfar
     apply hlabelBound
     intro f hf

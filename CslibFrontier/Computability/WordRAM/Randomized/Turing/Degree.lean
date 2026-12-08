@@ -38,9 +38,9 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Finite configurations, fair-coin simulation, and explicit degree bounds
@@ -417,13 +417,12 @@ private theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
     (hmem : cfg' ∈ (stepRandSim w prec p cfg).support) :
     cfg'.BoundedIn w (labelBound p.toGeneric) (E + 1) := by
   cases cfg with
-  | faulted => cases OracleComp.eq_of_mem_supportWith_pure hmem; trivial
+  | faulted => supp_cases hmem [stepRandSim]; trivial
   | running fs =>
     obtain ⟨hw, hpc, hE⟩ := hcfg
     cases hr : randAt p fs.pc with
     | none =>
-      simp only [stepRandSim, hr] at hmem
-      cases OracleComp.eq_of_mem_supportWith_pure hmem
+      supp_cases hmem [stepRandSim, hr]
       cases hst : FiniteState.step w p.toGeneric fs with
       | none => simp [detStepFinite, cfgOfResult, hst, FiniteRandCfg.BoundedIn]
       | some u =>
@@ -440,9 +439,7 @@ private theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
     | some ds =>
       rcases ds with ⟨dst, src⟩
       by_cases hfit : Fits w (fs.regs src)
-      · simp only [stepRandSim, hr, hfit, ↓reduceIte, OracleComp.mem_supportWith_bind_iff] at hmem
-        obtain ⟨k, hk, hkp⟩ := hmem
-        cases OracleComp.eq_of_mem_supportWith_pure hkp
+      · supp_cases hmem [stepRandSim, hr, hfit] with ⟨k, hk, rfl⟩
         have hk' :
             k ∈ (ProbComp.sampleModNat ((fs.regs src).size + prec) (fs.regs src + 1)).support :=
           hk
@@ -455,10 +452,10 @@ private theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
         have hpc' : fs.pc + 1 ≤ labelBound p.toGeneric := by
           simp [labelBound, Program.length_toGeneric]; omega
         exact ⟨(hw.set dst hklt).withPC _, hpc', hE.trans (Nat.le_succ _)⟩
-      · simp only [stepRandSim, hr, hfit, ↓reduceIte] at hmem
-        cases OracleComp.eq_of_mem_supportWith_pure hmem; trivial
+      · supp_cases hmem [stepRandSim, hr, hfit]
+        trivial
   | halted v fs =>
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
+    supp_cases hmem [stepRandSim]
     exact ⟨hcfg.1, hcfg.2.1, hcfg.2.2.1, hcfg.2.2.2.trans (Nat.le_succ _)⟩
 
 /-- Every outcome supported by `runRandSim` from a bounded state stays bounded with at most
@@ -469,12 +466,10 @@ theorem runRandSim_boundedIn {w prec : ℕ} {p : Program B r} :
       cfg' ∈ (runRandSim w prec p n cfg).support →
       cfg'.BoundedIn w (labelBound p.toGeneric) (E + n)
   | 0, E, cfg, cfg', hcfg, hmem => by
-    simp only [runRandSim, OracleComp.iterate_zero] at hmem
-    cases OracleComp.eq_of_mem_supportWith_pure hmem
+    supp_cases hmem [runRandSim, OracleComp.iterate_zero]
     simpa using hcfg
   | n + 1, E, cfg, cfg', hcfg, hmem => by
-    rw [runRandSim, OracleComp.iterate_succ_bind] at hmem
-    obtain ⟨mid, hmid, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hmem
+    supp_cases hmem [runRandSim, OracleComp.iterate_succ_bind] with ⟨mid, hmid, hrest⟩
     have hres := runRandSim_boundedIn (stepRandSim_boundedIn hcfg hmid) hrest
     simpa only [Nat.add_assoc, Nat.add_comm 1 n] using hres
 
@@ -716,8 +711,7 @@ private theorem tidySampleList_seq_halting (x out₀ : List Bool) :
       (UniformListMachine.config x (some ()) 0 out₀ (Nat.zero_le _)))).support,
       r.tapes.state = none := by
   intro r hr
-  rw [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] at hr
-  obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
+  supp_cases hr [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)]
   rfl
 
 private theorem tidySampleList_rew_halting (x out₀ : List Bool) :
@@ -729,10 +723,9 @@ private theorem tidySampleList_rew_halting (x out₀ : List Bool) :
           r))).support,
         final.tapes.state = none := by
   intro r hr final hfinal
-  rw [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] at hr
-  obtain ⟨tail, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
-  rw [eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
-  rw [hfinal]
+  supp_cases hr [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] with
+    ⟨tail, _, rfl⟩
+  supp_cases hfinal [eval_runClosedConfigFrom_ofDeterministic]
   have hrew := Turing.MultiTapeTM.runFrom_rewindInput (input := x) ⟨x.length + 1, by omega⟩
     Fin.elim0 Fin.elim0 (out₀ ++ tail)
   simpa only [Turing.MultiTapeMachine.Sequential.start, UniformListMachine.config,
@@ -787,16 +780,10 @@ private theorem tidySampleList_computesTidily (x : List Bool) :
   rw [show 2 * x.length + 3 = (x.length + 1) + (x.length + 2) by omega, hcfg]
   refine ⟨by simpa [PMF.map_comp, Function.comp_def] using tidySampleList_map_eq x out₀ s,
     fun final hfinal => ?_⟩
-  rw [PMF.mem_support_map_iff] at hfinal
-  obtain ⟨f, hf, hfeq⟩ := hfinal
-  rw [tidySampleList, hseq] at hf
-  simp only [Bind.bind, PMF.mem_support_bind_iff] at hf
-  obtain ⟨r, hr, hf'⟩ := hf
-  rw [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] at hr
-  obtain ⟨tail, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hr
-  simp only [PMF.mem_support_map_iff, eval_runClosedConfigFrom_ofDeterministic,
-    PMF.mem_support_pure_iff, exists_eq_left] at hf'
-  obtain rfl := hf'
+  supp_cases hfinal with ⟨f, hf, hfeq⟩
+  supp_cases hf [tidySampleList, hseq, eval_runClosedConfigFrom_ofDeterministic] with ⟨r, hr, rfl⟩
+  supp_cases hr [UniformListMachine.eval_run_config x x.length 0 out₀ (Nat.zero_add _)] with
+    ⟨tail, _, rfl⟩
   rw [← (Prod.mk.inj hfeq).1]
   simp [Turing.MultiTapeMachine.Sequential.right, Turing.MultiTapeMachine.Sequential.start,
     UniformListMachine.config, Turing.Cfg.mapState, Turing.Cfg.withState,
@@ -1458,8 +1445,7 @@ private theorem loopStep_sample_hmSample {kLen : ℕ} {SLen : Type}
     (ComputesTidily.of_deterministic (Operation := Empty) hLen).mono
       (Nat.mul_le_mul_left _ ((Nat.pow_le_pow_left (by omega) 2).trans hXp2))
   refine (hmLen.comp true (t₂ := 2 * (w + prec) + 12) (fun _ _ _ _ _ hw => by
-    rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hw
-    obtain ⟨rfl, _⟩ := hw
+    supp_cases hw [ProbOracleComp.runWith_pure]
     simpa only [encUnary_apply, List.length_replicate] using
       (tidySampleList_computesTidily (List.replicate b true)).mono
         (by simp only [List.length_replicate]; omega))).mono ?_
@@ -1505,8 +1491,7 @@ private theorem loopStep_sample_phase {kF kLen : ℕ} {SF SLen : Type}
     (prog₂ := fun _ => pure (encUnary b) >>= fun _ =>
       ProbOracleComp.sample (BitString.sampleList b))
     (fun _ _ _ _ _ hw => by
-      rw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hw
-      obtain ⟨rfl, rfl⟩ := hw
+      supp_cases hw [ProbOracleComp.runWith_pure]
       exact hmSample)
   have hprog : (pure (delimit (loopStateEnc B r s)) >>= fun w₁ =>
       (fun w₂ => w₁ ++ w₂) <$> (pure (encUnary b) >>= fun _ =>
@@ -1527,14 +1512,8 @@ private theorem loopStep_round_mem_le {w prec L b : ℕ} (s : LoopState B r)
     (ha : (word, st') ∈ ((ProbOracleComp.sample ((fun bits => delimit (loopStateEnc B r s) ++ bits)
       <$> BitString.sampleList b)).runWith oracle st).support) :
     (encBits word).length ≤ 2 * L + w + prec + 1 := by
-  rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
-  obtain ⟨w1, hw1, hfeq⟩ := ha
-  obtain ⟨rfl, _⟩ := Prod.mk.inj hfeq
-  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-  obtain ⟨bits, hbits, rfl⟩ := hw1
-  change bits ∈ (BitString.sampleList b).support at hbits
-  rw [← ProbComp.support_eval, BitString.eval_sampleList,
-    BitString.mem_support_uniformList_iff] at hbits
+  supp_cases ha [ProbOracleComp.runWith_sample] with ⟨_, ⟨bits, hbits, rfl⟩, rfl, _⟩
+  rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hbits
   enc_len
 
 private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
@@ -1552,15 +1531,9 @@ private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
     (ofDeterministic (Oracle := Empty) tmNext).ComputesTidily (encBits word)
       (cNext * 2 ^ D * (L + w + prec + 1) ^ D)
       (pure (nextLoopWord p (s, word.drop (delimit (loopStateEnc B r s)).length))) := by
-  rw [ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at ha
-  obtain ⟨w1, hw1, hfeq⟩ := ha
-  obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
-  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-  obtain ⟨bits, hbits, hbeq⟩ := hw1
+  supp_cases ha [ProbOracleComp.runWith_sample] with ⟨w1, ⟨bits, hbits, hbeq⟩, hw1_eq, _⟩
   rw [hw1_eq] at hbeq
-  change bits ∈ (BitString.sampleList b).support at hbits
-  rw [← ProbComp.support_eval, BitString.eval_sampleList,
-    BitString.mem_support_uniformList_iff] at hbits
+  rw [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] at hbits
   have hword : encBits word = encProd (loopStateEnc B r) encBits (s, bits) := by
     rw [encBits_apply, ← hbeq]; rfl
   have hwl :
@@ -1671,12 +1644,8 @@ private theorem loopInvariant_step {w prec T E n : ℕ} (p : Program B r) (hn : 
   rcases hinv with ⟨cfg, rfl, hcfg⟩
   rw [wordStep_of_enc] at hw'
   have hne : T - n ≠ 0 := by omega
-  simp only [hne, ↓reduceIte, ProbOracleComp.runWith_sample, PMF.mem_support_map_iff] at hw'
-  obtain ⟨w1, hw1, hfeq⟩ := hw'
-  obtain ⟨hw1_eq, _⟩ := Prod.mk.inj hfeq
-  rw [ProbComp.support_eval, OracleComp.mem_supportWith_map_iff] at hw1
-  obtain ⟨bits, hbits, hbeq⟩ := hw1
-  rw [hw1_eq] at hbeq
+  supp_cases hw' [hne, ProbOracleComp.runWith_sample] with ⟨_, ⟨bits, hbits, hbeq⟩, rfl, _⟩
+  rw [ProbComp.support_eval] at hbits
   have hsub : T - n - 1 = T - (n + 1) := by omega
   have hmem : stepNextCfg w p cfg bits ∈ (stepRandSim w prec p cfg).support := by
     rw [stepRandSim_eq_map_sampleList]

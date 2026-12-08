@@ -67,86 +67,7 @@ open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
-/-! ## Section 1: Direct `extractPagePair` Update Lemmas for Initializer Writes -/
-
-private theorem extractPagePair_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
-    (mem : ℕ → ℕ) (side : Bool) {vp val : ℕ} (hvp : vp < L.maxPages)
-    (hval : val < 2 ^ L.ptrB) :
-    let m' := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem
-      (4 * vp + Bool.rec 0 1 side) val
-    (extractPagePair L m').pageOf = (fun s' vp' =>
-      if s' = side ∧ vp' = vp then val else (extractPagePair L mem).pageOf s' vp') ∧
-    (extractPagePair L m').ownerSide = (extractPagePair L mem).ownerSide ∧
-    (extractPagePair L m').ownerVp = (extractPagePair L mem).ownerVp := by
-  dsimp only
-  have hw := hvL.hwEq ▸ hvL.hw_pos
-  have hread (c : ℕ) (hc : c = 2 ∨ c = 3) (P : ℕ) :
-      readPacked (L.metaBase + L.offDir) L.ptrB L.w
-          (writePacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * vp + Bool.rec 0 1 side) val)
-          (4 * P + c) =
-        readPacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * P + c) :=
-    readPacked_writePacked_of_ne hw mem
-      (by rcases hc with rfl | rfl <;> cases side <;> dsimp only <;> omega) val
-  refine ⟨?_, ?_, ?_⟩
-  · ext s' vp'
-    unfold extractPagePair
-    dsimp only
-    by_cases hlt : vp' < L.maxPages
-    · simp only [hlt, ↓reduceIte]
-      by_cases heq : s' = side ∧ vp' = vp
-      · obtain ⟨rfl, rfl⟩ := heq
-        simp only [and_self, ↓reduceIte]
-        exact readPacked_writePacked_self _ _ _ mem _ hval
-      · simp only [heq, ↓reduceIte]
-        have hne : 4 * vp' + Bool.rec 0 1 s' ≠ 4 * vp + Bool.rec 0 1 side := fun h =>
-          heq (by cases s' <;> cases side <;> dsimp only [Bool.rec] at h <;>
-            first | exact ⟨rfl, by omega⟩ | exact absurd h (by omega))
-        exact readPacked_writePacked_of_ne hw mem hne val
-    · simp only [hlt, ↓reduceIte]
-      rw [ite_eq_right fun ⟨_, h⟩ => hlt (h ▸ hvp)]
-  · ext P
-    dsimp only [extractPagePair]
-    simp only [hread 2 (Or.inl rfl)]
-  · ext P
-    dsimp only [extractPagePair]
-    simp only [hread 3 (Or.inr rfl)]
-
-private theorem extractPagePair_writeOwner {L : PageArenaLayout} (hvL : L.Valid L.w)
-    (mem : ℕ → ℕ) {P sb vp : ℕ} (hP : P < L.maxPages) (hsb : sb < 2 ^ L.ptrB)
-    (hvp : vp < 2 ^ L.ptrB) :
-    let m₁ := writePacked (L.metaBase + L.offDir) L.ptrB L.w mem (4 * P + 2) sb
-    let m₂ := writePacked (L.metaBase + L.offDir) L.ptrB L.w m₁ (4 * P + 3) vp
-    (extractPagePair L m₂).pageOf = (extractPagePair L mem).pageOf ∧
-    (extractPagePair L m₂).ownerSide =
-      Function.update (extractPagePair L mem).ownerSide P (decide (sb ≠ 0)) ∧
-    (extractPagePair L m₂).ownerVp =
-      Function.update (extractPagePair L mem).ownerVp P vp := by
-  dsimp only
-  have hw := hvL.hwEq ▸ hvL.hw_pos
-  refine ⟨?_, ?_, ?_⟩
-  · ext s' vp'
-    dsimp only [extractPagePair]
-    rw [readPacked_writePacked_of_ne hw _ (by cases s' <;> dsimp only <;> omega) vp,
-      readPacked_writePacked_of_ne hw mem (by cases s' <;> dsimp only <;> omega) sb]
-  · ext P'
-    dsimp only [extractPagePair]
-    by_cases heq : P' = P
-    · subst heq
-      simp only [hP, ↓reduceIte, Function.update_self]
-      rw [readPacked_writePacked_of_ne hw _ (by omega) vp,
-        readPacked_writePacked_self _ _ _ mem _ hsb]
-    · simp only [Function.update_of_ne heq]
-      rw [readPacked_writePacked_of_ne hw _ (by omega) vp,
-        readPacked_writePacked_of_ne hw mem (by omega) sb]
-  · ext P'
-    dsimp only [extractPagePair]
-    by_cases heq : P' = P
-    · subst heq
-      simp only [hP, ↓reduceIte, Function.update_self,
-        readPacked_writePacked_self _ _ _ _ _ hvp]
-    · simp only [Function.update_of_ne heq]
-      rw [readPacked_writePacked_of_ne hw _ (by omega) vp,
-        readPacked_writePacked_of_ne hw mem (by omega) sb]
+/-! ## Section 1: Direct `extractPagePair` Update Lemmas for Tail Initializer Writes -/
 
 private theorem extractPagePair_writeTailRes {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {k val : ℕ} (hk : k < 4 * L.pgB) (hval : val < 2 ^ L.ptrB) :
@@ -370,9 +291,12 @@ private theorem pageInitDirStep_framed {L : PageArenaLayout} {s : Memory.State} 
     rw [show (if (0 : ℕ) = 0 then 0 else 1) = 0 from rfl] at hw1
     rw [show (if (1 : ℕ) = 0 then 0 else 1) = 1 from rfl] at hw2
     framed_triple
-    obtain ⟨hwo_po, hwo_os, hwo_ov⟩ := extractPagePair_writeOwner hvL m2 hc h0_p hcur_p
-    obtain ⟨hwp2_po, hwp2_os, hwp2_ov⟩ := extractPagePair_writePageOf hvL m1 true hc h0_p
-    obtain ⟨hwp1_po, hwp1_os, hwp1_ov⟩ := extractPagePair_writePageOf hvL s.mem false hc hcur_p
+    obtain ⟨hwo_po, hwo_os, hwo_ov⟩ :=
+      extractPagePair_writeOwner hvL.hw_pos m2 hc h0_p hcur_p
+    obtain ⟨hwp2_po, hwp2_os, hwp2_ov⟩ :=
+      extractPagePair_writePageOf hvL.hw_pos m1 true hc h0_p
+    obtain ⟨hwp1_po, hwp1_os, hwp1_ov⟩ :=
+      extractPagePair_writePageOf hvL.hw_pos s.mem false hc hcur_p
     refine ⟨by omega, hwf_wp (hwf_wp hwf2), rfl, fun vp _ hne => ?_, fun _ => ?_⟩
     · simp only [m2, m1] at hwo_po hwo_os hwo_ov hwp2_po hwp2_os hwp2_ov hwp1_po hwp1_os hwp1_ov ⊢
       rw [hwo_po, hwp2_po, hwp1_po, hwo_os, hwp2_os, hwp1_os, hwo_ov, hwp2_ov, hwp1_ov]

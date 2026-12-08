@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PolyTime.Init
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Uniform digital signature schemes and existential unforgeability
@@ -311,16 +312,13 @@ private theorem isPPTOn_run_guardedSigningOracle
     (computableInPolyTime_signResources c d)
   intro caller request queried _ result hresult
   split_ifs at hresult
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hresult
-    obtain ⟨sig, hsig, rfl⟩ := hresult
+  · supp_cases hresult with ⟨sig, hsig, rfl⟩
     have hsigLen := hlen (caller.2.2, request.2) sig hsig
     simp only [encBits_apply, length_encProd] at hsigLen
     refine ⟨trivial, by lia, ?_⟩
     simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
     lia
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hresult
-    subst result
+  · supp_cases hresult
     exact ⟨trivial, by simp, by lia⟩
 
 /-- Running an oracle-PPT forger against `signingOracleOn (adm n) sign` is uniformly strict PPT in
@@ -562,13 +560,10 @@ theorem length_le_one_of_mem_support_run_oneTimeSigningOracle (S : SignatureSche
   intro ⟨⟨⟩, req⟩ s hs a s' hmem
   rw [oneTimeSigningOracle, oneTimeSigningOracleOn] at hmem
   split_ifs at hmem with hempty
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hmem
-    obtain ⟨_, _, heq⟩ := hmem
-    cases heq
+  · supp_cases hmem
     simp
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem
-    exact (Prod.mk.inj hmem).2 ▸ hs
+  · supp_cases hmem
+    exact hs
 
 private theorem run_oneTimeSigningOracle_apply_eq_zero_of_not_agree (S : SignatureScheme)
     {α : Type} (n : ℕ) (sk : List Bool) {agree : List Bool → Prop} (prog : WordOracleComp Unit α)
@@ -587,8 +582,8 @@ private theorem run_oneTimeSigningOracle_apply_eq_zero_of_not_agree (S : Signatu
   · rw [Bool.and_eq_true, List.isEmpty_iff] at hempty
     obtain ⟨-, rfl⟩ := hempty
     exact absurd (fun _ h => nomatch h) hstate
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-    exact (Prod.mk.inj hnext).2 ▸ hstate
+  · supp_cases hnext
+    exact hstate
 
 /-- If `S.sign sk₁` and `S.sign sk₂` agree on all requests satisfying `agree`, then running any
 adaptive program against `oneTimeSigningOracle` under `sk₁` and `sk₂` assigns the same probability
@@ -720,15 +715,12 @@ theorem isOraclePPT_limitToOneQuery {adm : ℕ → List Bool → Bool}
     intro caller request state _ result hresult
     unfold oneTimeFilterHandler at hresult
     split_ifs at hresult with hstate hadmit
-    · have heq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst heq
+    · supp_cases hresult
       simp [encBool_apply]
-    · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-      obtain ⟨rawSig, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+    · supp_cases hresult
       refine ⟨trivial, (List.length_take_le _ _).trans (by lia), ?_⟩
       simp [encBool_apply]
-    · have heq := OracleComp.eq_of_mem_supportWith_pure hresult
-      subst heq
+    · supp_cases hresult
       simp [encBool_apply]
   exact (hrun.map (ComputableInPolyTime.fst _ _)).isOraclePPT
 
@@ -831,9 +823,9 @@ theorem isOraclePPT_restrictQueries {adm : ℕ → List Bool → Bool}
         (ComputableInPolyTime.snd (encProd encUnary encBits) encBits))))
     fun caller request reply hreply => ?_).isOraclePPT
   split_ifs at hreply
-  · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+  · supp_cases hreply
     exact List.length_take_le _ _
-  · rw [OracleComp.eq_of_mem_supportWith_pure hreply]
+  · supp_cases hreply
     exact Nat.zero_le _
 
 /-- Running `restrictQueries adm bound adversary` against the signing oracle on every word is

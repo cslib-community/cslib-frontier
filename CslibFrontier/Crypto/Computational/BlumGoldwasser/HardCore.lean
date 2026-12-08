@@ -13,7 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
@@ -710,10 +710,9 @@ theorem RabinOneWay.negligible_rabinParityGame {gen : BlumGen}
   rw [negligible_iff_coe]
   intro k
   let inv := rabinGLInverter evaluate c d (k + 1)
+  have _ := hRabin _ (isPPTOn_rabinGLInverter heval c d (k + 1))
   have hInv : Negligible fun n =>
-      4 * (Game.succProbability (rabinInversionGame gen inv n) + 5 / 2 ^ n) :=
-    ((hRabin _ (isPPTOn_rabinGLInverter heval c d (k + 1))).add
-      (negligible_const_div_two_pow 5)).const_mul 4
+      4 * (Game.succProbability (rabinInversionGame gen inv n) + 5 / 2 ^ n) := by negligible
   have htail : Filter.Tendsto (fun n : ℕ =>
       (n : ℝ) ^ k * (1 / (precision (k + 1) n : ℝ))) Filter.atTop (nhds 0) := by
     refine squeeze_zero (fun n => by positivity) (fun n => ?_)

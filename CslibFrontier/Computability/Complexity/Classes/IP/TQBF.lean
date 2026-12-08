@@ -138,7 +138,7 @@ private theorem val_natCast_of_lt {n : ℕ} (hn : n < I.modulus) :
 
 private theorem step_cons (t : ArithQBF.Kind × ℕ) (ts : List (ArithQBF.Kind × ℕ))
     (St : List Claim) :
-    Machine.step I ⟨t :: ts, St, true⟩ = stepAt t.1 (I, ⟨t :: ts, St, true⟩) := by
+    Machine.step I ⟨t :: ts, St, true⟩ = stepAt t.1 ⟨I, ⟨t :: ts, St, true⟩⟩ := by
   simp only [Machine.step, List.isEmpty_cons, Bool.not_false, Bool.and_self, ↓reduceIte,
     List.headD_cons]
 

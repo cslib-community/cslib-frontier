@@ -27,7 +27,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 -- `multiKeyVqToSingleDyadicForger`.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Tactic.ENNRealToNNReal
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -675,9 +675,6 @@ theorem MACScheme.SUFCMAVq.negligible_multiKeyVqWordGameWithSetup {M : MACScheme
       (hsetup.preprocess (ComputableInPolyTime.fst encUnary encBits)) hA
   obtain ⟨c, d, hlen⟩ := hsetup.length_le
   let maxKeys (n : ℕ) := c * (n + 1) ^ d + 1
-  have hpoly : PolynomiallyBounded (fun n => 2 * maxKeys n) :=
-    (PolynomiallyBounded.const 2).mul (((PolynomiallyBounded.const c).mul
-      ((PolynomiallyBounded.id.add (.const 1)).pow d)).add (.const 1))
   have hkeys (n : ℕ) (choice : MultiKeyVqWordSetup) (hchoice : choice ∈ (setup n).eval.support) :
       choice.additionalKeys + 1 ≤ maxKeys n := by
     have hcount : choice.additionalKeys ≤ (encMultiKeyVqWordSetup choice).length := by
@@ -685,8 +682,8 @@ theorem MACScheme.SUFCMAVq.negligible_multiKeyVqWordGameWithSetup {M : MACScheme
     have hbound := hlen n choice hchoice
     simp only [encUnary_apply, List.length_replicate] at hbound
     exact Nat.succ_le_succ (hcount.trans hbound)
-  refine negligible_of_le ((h.negligible reduction hred).mul_polynomiallyBounded hpoly) fun n => ?_
-  simpa only [mul_comm] using M.multiKeyVqWordGameWithSetup_le_mul_single tagLimit setup A n
-    (maxKeys n) (hcap n) (hkeys n)
+  have _ := h.negligible reduction hred
+  negligible using fun n =>
+    M.multiKeyVqWordGameWithSetup_le_mul_single tagLimit setup A n (maxKeys n) (hcap n) (hkeys n)
 
 end Cslib.Crypto

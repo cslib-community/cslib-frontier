@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -76,29 +77,47 @@ open Finset Probability Quantum _root_.Turing.MultiTapeTM
 
 /-! ### `FP^A` certificate for `oraclePathRun` and `BQP^A ⊆ PP^A` -/
 
-private abbrev PathLoopState := List (Option GateCode) × (List Bool × List Bool × Bool)
+/-- Loop state for the single-instruction oracle path simulator. -/
+private structure PathLoopState where
+  /-- Remaining gate/oracle instructions to execute. -/
+  gates : List (Option GateCode)
+  /-- Current computational-basis bitstring. -/
+  state : List Bool
+  /-- Remaining Hadamard branch path bits. -/
+  path : List Bool
+  /-- Accumulated phase sign bit. -/
+  sign : Bool
 
-private abbrev encPathLoopState : PathLoopState ↪ List Bool :=
-  encProd (encList (encOption encGateCode)) (encProd encBits (encProd encBits encBool))
+/-- Binary encoding of `PathLoopState`, encoding `(gates, state, path, sign)` in field order as
+`encProd (encList (encOption encGateCode)) (encProd encBits (encProd encBits encBool))`. -/
+private enc_structure encPathLoopState : PathLoopState where
+  gates : (encList (encOption encGateCode)),
+  state : encBits,
+  path : encBits,
+  sign : encBool
 
 private def pathLoopPopStep (a b : ℕ) (st : PathLoopState) : WordQueryComp Unit PathLoopState :=
-  match st.1 with
+  match st.gates with
   | [] => pure st
-  | some g :: rest => pure (rest, pathStep st.2 g)
+  | some g :: rest =>
+    let res := pathStep (st.state, st.path, st.sign) g
+    pure ⟨rest, res.1, res.2.1, res.2.2⟩
   | none :: rest =>
-    if 0 < b ∧ a < st.2.1.length then
-      match decodeQueryWord (st.2.1.take a) with
-      | none => pure (rest, st.2)
+    if 0 < b ∧ a < st.state.length then
+      match decodeQueryWord (st.state.take a) with
+      | none => pure ⟨rest, st.state, st.path, st.sign⟩
       | some w =>
-        (fun ans => (rest, st.2.1.set a (st.2.1.getD a false ^^ ans), st.2.2.1, st.2.2.2)) <$>
+        (fun ans => ⟨rest, st.state.set a (st.state.getD a false ^^ ans), st.path, st.sign⟩) <$>
           queryBit w
-    else pure (rest, st.2)
+    else pure ⟨rest, st.state, st.path, st.sign⟩
 
 private theorem interpret_pathLoopPopStep (A : Set (List Bool)) (a b : ℕ) (st : PathLoopState) :
     OracleComp.interpret (m := Id) (languageOracle A) (pathLoopPopStep a b st) =
-      match st.1 with
+      match st.gates with
       | [] => st
-      | inst :: rest => (rest, oraclePathStep A a b st.2 inst) := by
+      | inst :: rest =>
+        let res := oraclePathStep A a b (st.state, st.path, st.sign) inst
+        ⟨rest, res.1, res.2.1, res.2.2⟩ := by
   rcases st with ⟨_ | ⟨_ | g, rest⟩, s, π, σ⟩
   · rfl
   · dsimp only [pathLoopPopStep, oraclePathStep]
@@ -111,8 +130,9 @@ private theorem interpret_pathLoopPopStep (A : Set (List Bool)) (a b : ℕ) (st 
         rfl
       | some w =>
         rw [OracleComp.interpret_map, Option.elim_some]
-        change (rest, s.set a (s.getD a false ^^
-          OracleComp.interpret (m := Id) (languageOracle A) (queryBit w)), π, σ) = _
+        change (⟨rest, s.set a (s.getD a false ^^
+          OracleComp.interpret (m := Id) (languageOracle A) (queryBit w)), π, σ⟩ :
+          PathLoopState) = _
         rw [interpret_queryBit]
     · rw [ite_eq_right h, ite_eq_right h]; rfl
   · rfl
@@ -120,8 +140,9 @@ private theorem interpret_pathLoopPopStep (A : Set (List Bool)) (a b : ℕ) (st 
 private theorem iterate_interpret_pathLoopPopStep (A : Set (List Bool)) (a b : ℕ)
     (gs : List (Option GateCode)) (inner : List Bool × List Bool × Bool) :
     OracleComp.interpret (m := Id) (languageOracle A)
-      (OracleComp.iterate gs.length (pathLoopPopStep a b) (gs, inner)) =
-      ([], gs.foldl (oraclePathStep A a b) inner) := by
+      (OracleComp.iterate gs.length (pathLoopPopStep a b) ⟨gs, inner.1, inner.2.1, inner.2.2⟩) =
+      let res := gs.foldl (oraclePathStep A a b) inner
+      ⟨[], res.1, res.2.1, res.2.2⟩ := by
   induction gs generalizing inner with
   | nil => rfl
   | cons inst rest ih =>
@@ -129,7 +150,7 @@ private theorem iterate_interpret_pathLoopPopStep (A : Set (List Bool)) (a b : �
     change OracleComp.interpret (m := Id) (languageOracle A)
       (OracleComp.iterate rest.length (pathLoopPopStep a b)
         (OracleComp.interpret (m := Id) (languageOracle A)
-          (pathLoopPopStep a b (inst :: rest, inner)))) = _
+          (pathLoopPopStep a b ⟨inst :: rest, inner.1, inner.2.1, inner.2.2⟩))) = _
     rw [interpret_pathLoopPopStep, List.foldl_cons]
     exact ih (oraclePathStep A a b inner inst)
 
@@ -148,38 +169,39 @@ private theorem length_encPathLoopState_step_le (a b : ℕ) (st next : PathLoopS
       | none =>
         rw [hdec, OracleComp.interpret_pure] at hnext
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
-        enc_len
+        enc_len [encPathLoopState_apply]
       | some w =>
         rw [hdec, OracleComp.interpret_map] at hnext
         obtain ⟨ans, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-        enc_len [List.length_set]
+        enc_len [encPathLoopState_apply, List.length_set]
     · rw [OracleComp.interpret_pure] at hnext
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
-      enc_len
+      enc_len [encPathLoopState_apply]
   · dsimp only [pathLoopPopStep] at hnext
     rw [OracleComp.interpret_pure] at hnext
     obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
     have hp : (encProd encBits (encProd encBits encBool) (pathStep (s, π, σ) g)).length ≤
         (encProd encBits (encProd encBits encBool) (s, π, σ)).length := by
       obtain ⟨_ | _, t, cs⟩ := g <;> simp [pathStep]
-    enc_len at hp ⊢
+    enc_len [encPathLoopState_apply] at hp ⊢
 
 private theorem pathLoopPopStep_interpret_eq (qW rW : ℕ) (st : PathLoopState) :
     OracleComp.interpret ProbOracleComp.query (pathLoopPopStep qW rW st) =
-    if st.1.isEmpty then pure st
-    else if (st.1.headD none).isSome then
-      pure (st.1.tail, pathStep st.2 ((st.1.headD none).getD (false, 0, [])))
-    else if decide (0 < rW ∧ qW < st.2.1.length) &&
-        (decodeQueryWord (st.2.1.take qW)).isSome then
-      (fun ans => (st.1.tail,
-        if qW < st.2.1.length then
-          st.2.1.take qW ++
-            (st.2.1.getD qW false ^^ ans) :: st.2.1.drop (qW + 1)
-        else st.2.1,
-        st.2.2.1, st.2.2.2)) <$>
+    if st.gates.isEmpty then pure st
+    else if (st.gates.headD none).isSome then
+      let res := pathStep (st.state, st.path, st.sign) ((st.gates.headD none).getD (false, 0, []))
+      pure ⟨st.gates.tail, res.1, res.2.1, res.2.2⟩
+    else if decide (0 < rW ∧ qW < st.state.length) &&
+        (decodeQueryWord (st.state.take qW)).isSome then
+      (fun ans => ⟨st.gates.tail,
+        if qW < st.state.length then
+          st.state.take qW ++
+            (st.state.getD qW false ^^ ans) :: st.state.drop (qW + 1)
+        else st.state,
+        st.path, st.sign⟩) <$>
         OracleComp.interpret ProbOracleComp.query
-          (queryBit ((decodeQueryWord (st.2.1.take qW)).getD []))
-    else pure (st.1.tail, st.2) := by
+          (queryBit ((decodeQueryWord (st.state.take qW)).getD []))
+    else pure ⟨st.gates.tail, st.state, st.path, st.sign⟩ := by
   rcases st with ⟨_ | ⟨_ | g, rest⟩, s, π', σ⟩
   · rfl
   · simp only [pathLoopPopStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
@@ -205,11 +227,11 @@ private theorem isOraclePPTOn_pathLoopPopStep {γ : Type} {encIn : γ ↪ List B
         OracleComp.interpret ProbOracleComp.query (pathLoopPopStep (qW p.1) (rW p.1) p.2)) := by
   have _ := computableInPolyTime_pathStep
   have _ : ComputableInPolyTime
-      (fun p : γ × PathLoopState => decodeQueryWord (p.2.2.1.take (qW p.1)))
+      (fun p : γ × PathLoopState => decodeQueryWord (p.2.state.take (qW p.1)))
       (encProd encIn encPathLoopState) (encOption encBits) :=
     computableInPolyTime_decodeQueryWord (by realize_ppt)
   have _ := isOraclePPTOn_queryBit (by realize_ppt : ComputableInPolyTime
-    (fun p : γ × PathLoopState => (decodeQueryWord (p.2.2.1.take (qW p.1))).getD [])
+    (fun p : γ × PathLoopState => (decodeQueryWord (p.2.state.take (qW p.1))).getD [])
     (encProd encIn encPathLoopState) encBits)
   simp only [pathLoopPopStep_interpret_eq]
   realize_ppt
@@ -226,24 +248,26 @@ private theorem computableInPolyTimeWithOracle_oraclePathRun {γ : Type} {encIn 
       (fun c => oraclePathRun A (qW c) (rW c) (gs c) (x c) (π c))
       encIn (encProd encBits encBool) := by
   have hcount : ComputableInPolyTime (fun c => (gs c).length) encIn encUnary := by realize_ppt
-  have hinit : ComputableInPolyTime (fun c => (gs c, (x c, π c, false))) encIn encPathLoopState :=
-    by realize_ppt
+  have hinit : ComputableInPolyTime (fun c => (⟨gs c, x c, π c, false⟩ : PathLoopState))
+      encIn encPathLoopState := by realize_ppt
   have hiter_ppt := IsOraclePPTOn.iterateWith_of_bounded_growth hcount hinit
     (isOraclePPTOn_pathLoopPopStep hqW hrW) (.const 0)
     fun c st next hnext => length_encPathLoopState_step_le (qW c) (rW c) st next hnext
   have hprog_ppt : IsOraclePPTOn encIn encPathLoopState
       (fun c => OracleComp.interpret ProbOracleComp.query
         (OracleComp.iterate (gs c).length (pathLoopPopStep (qW c) (rW c))
-          (gs c, (x c, π c, false)))) := by
+          ⟨gs c, x c, π c, false⟩)) := by
     simpa only [OracleComp.interpret_iterate] using hiter_ppt
   have hraw : ComputableInPolyTimeWithOracle A
-      (fun c => ([], (gs c).foldl (oraclePathStep A (qW c) (rW c)) (x c, π c, false)))
+      (fun c =>
+        let res := (gs c).foldl (oraclePathStep A (qW c) (rW c)) (x c, π c, false)
+        (⟨[], res.1, res.2.1, res.2.2⟩ : PathLoopState))
       encIn encPathLoopState :=
     ⟨fun c => OracleComp.iterate (gs c).length (pathLoopPopStep (qW c) (rW c))
-        (gs c, (x c, π c, false)),
+        ⟨gs c, x c, π c, false⟩,
      hprog_ppt,
      fun c => iterate_interpret_pathLoopPopStep A (qW c) (rW c) (gs c) (x c, π c, false)⟩
-  convert hraw.map (g := fun st : PathLoopState => (st.2.1, st.2.2.2))
+  convert hraw.map (g := fun st : PathLoopState => (st.state, st.sign))
     (output := encProd encBits encBool) (by realize_ppt) using 1
   funext c
   unfold oraclePathRun

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.SeededPlurality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Randomized time bounds with a power in the exponent
@@ -110,18 +111,16 @@ private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool
     le_two_mul_mul_of_le_mul_add (htℓ a)
       (two_rpow_mul_pow_le_two_rpow_mul_pow le_rfl (le_max_left d 1)) hP₁
   have hstart : ((enc a).length : ℝ) + tℓ a ≤ K * P a := by
-    rw [show (K : ℝ) = 2 * c + 1 by simp [K]]
-    linarith
+    dsimp only [K]
+    cast_linarith
   have hseed : (w.length : ℝ) ≤ l * ((tℓ a : ℝ) + 1) := by
     rw [hw]
     have h := hlen a
     rw [encUnary_apply, List.length_replicate] at h
     exact_mod_cast h
   have hframe : ((encProd enc encBits (a, w)).length : ℝ) ≤ J * (P a + 1) := by
-    have hK : (1 : ℝ) ≤ K := by exact_mod_cast (show 1 ≤ K by dsimp only [K]; omega)
     have hseed' : (w.length : ℝ) ≤ l * (K * (P a + 1)) :=
-      hseed.trans (mul_le_mul_of_nonneg_left
-        (by linarith [show (0 : ℝ) ≤ (enc a).length from Nat.cast_nonneg _]) (Nat.cast_nonneg l))
+      hseed.trans (mul_le_mul_of_nonneg_left (by dsimp only [K]; cast_linarith) (Nat.cast_nonneg l))
     have hprefix : 2 * ((enc a).length : ℝ) + 1 ≤ 3 * (P a + 1) := by linarith
     simp only [length_encProd, encBits_apply, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
       Nat.cast_one]
@@ -131,18 +130,15 @@ private theorem exists_seededClockOfWidth {β : Type} {encOut : β ↪ List Bool
   have hverifier := reduction_add_time_le hP₁ hX₁ (C := 1) zero_le_one hframe
     (show X a ≤ 1 * X a by rw [one_mul]) (htV (a, w))
   have hstep : (tV (a, w) : ℝ) ≤ M * (X a * P a ^ (f + 1)) := by
-    have hMv : (M : ℝ) = 1 + k * (2 * J + 1 : ℝ) ^ f + k := by
-      simp [M]
-    rw [hMv]
+    dsimp only [M]
     rw [mul_one] at hverifier
-    linarith
+    cast_linarith
   have hlarge : P a ≤ X a * P a ^ (f + 1) :=
     (le_self_pow₀ hP₁ (Nat.succ_ne_zero f)).trans
       (le_mul_of_one_le_left (by positivity) hX₁)
   have hwork : ((enc a).length : ℝ) + tℓ a + tV (a, w) ≤
       (K + M : ℕ) * (X a * P a ^ (f + 1)) := by
-    rw [Nat.cast_add]
-    linarith [mul_le_mul_of_nonneg_left hlarge (Nat.cast_nonneg K)]
+    cast_nlinarith [hlarge]
   have henv := power_reduction_envelope_le (C := C) (d := d') (e := f)
     (x := (μ a + 1 : ℝ)) (y := ((enc a).length + 1 : ℝ)) (R := (D : ℝ))
     (q := q) (r := p) (le_add_of_nonneg_left (Nat.cast_nonneg _))
