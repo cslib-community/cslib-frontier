@@ -218,6 +218,14 @@ theorem gramAlpha_pos {n i : ℕ} (hi : i + 1 < n) : 0 < gramAlpha n i := by
   have hn0 : (0 : ℝ) < n := by cast_linarith
   positivity
 
+private theorem sq_gramAlpha {n i : ℕ} (hi : i + 1 < n) :
+    (gramAlpha n i) ^ 2 =
+      ((n : ℝ) / ((i + 1 : ℕ) : ℝ)) ^ 2 *
+        ((((i + 1 : ℕ) : ℝ) ^ 2 - 1 / 4) / ((n : ℝ) ^ 2 - ((i + 1 : ℕ) : ℝ) ^ 2)) := by
+  have hnum : 0 < ((i + 1 : ℕ) : ℝ) ^ 2 - 1 / 4 := by cast_nlinarith
+  have hden : 0 < (n : ℝ) ^ 2 - ((i + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
+  rw [gramAlpha, mul_pow, Real.sq_sqrt (by positivity)]
+
 /-- Ratio of consecutive leading coefficients of `gramPoly` equals `2 * gramAlpha n d`. -/
 theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
     (gramPoly n (d + 1)).leadingCoeff = 2 * gramAlpha n d * (gramPoly n d).leadingCoeff := by
@@ -225,114 +233,43 @@ theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < 
   obtain ⟨_, hl1⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
   rw [hl0, hl1]
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
+  have hpos0 := gramNormFactor_pos hn (Nat.lt_of_succ_lt hd)
+  have hpos1 := gramNormFactor_pos hn hd
+  have halph := gramAlpha_pos hd
+  refine (sq_eq_sq₀ (by positivity) (by positivity)).1 ?_
+  simp only [mul_pow, div_pow, inv_pow, sq_gramNormFactor, sq_gramAlpha hd]
   have h2d : ((2 * (d + 1)).factorial : ℝ) =
       (2 * (d + 1 : ℝ)) * (2 * (d : ℝ) + 1) * ((2 * d).factorial : ℝ) := by
-    rw [show 2 * (d + 1) = (2 * d + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ,
-      Nat.cast_mul, Nat.cast_mul]
+    rw [show 2 * (d + 1) = (2 * d + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ]
     push_cast
     ring
-  have hd1_fac : ((d + 1).factorial : ℝ) = (d + 1 : ℝ) * (d.factorial : ℝ) := by
-    rw [Nat.factorial_succ, Nat.cast_mul]; push_cast; ring
-  have hnd_fac : ((n + (d + 1)).factorial : ℝ) = (n + d + 1 : ℝ) * ((n + d).factorial : ℝ) := by
-    rw [show n + (d + 1) = (n + d) + 1 by omega, Nat.factorial_succ, Nat.cast_mul]
+  have hd1 : ((d + 1).factorial : ℝ) = (d + 1 : ℝ) * (d.factorial : ℝ) := by
+    rw [Nat.factorial_succ]
     push_cast
     ring
-  have hnd_sub : ((n - d - 1).factorial : ℝ) =
-    (n - d - 1 : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) := by
-    rw [show n - d - 1 = (n - (d + 1) - 1) + 1 by omega, Nat.factorial_succ, Nat.cast_mul,
-      show n - (d + 1) - 1 + 1 = n - d - 1 by omega]
-    rw [Nat.cast_sub (by omega : 1 ≤ n - d), Nat.cast_sub (by omega : d ≤ n)]
+  have hnd : ((n + (d + 1)).factorial : ℝ) = (n + d + 1 : ℝ) * ((n + d).factorial : ℝ) := by
+    rw [show n + (d + 1) = (n + d) + 1 by omega, Nat.factorial_succ]
     push_cast
     ring
-  have hnorm_ratio : gramNormFactor n d / gramNormFactor n (d + 1) =
-      (d + 1 : ℝ) * Real.sqrt ((2 * (d : ℝ) + 3) / ((2 * (d : ℝ) + 1) * ((n + d +
-        1 : ℝ) * (n - d - 1 : ℝ)))) := by
-    have hpos0 := gramNormFactor_pos hn (Nat.lt_of_succ_lt hd)
-    have hpos1 := gramNormFactor_pos hn hd
-    have hsq : (gramNormFactor n d / gramNormFactor n (d + 1)) ^ 2 =
-        ((d + 1 : ℝ) * Real.sqrt ((2 * (d : ℝ) + 3) /
-          ((2 * (d : ℝ) + 1) * ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))))) ^ 2 := by
-      have h1sq : (gramNormFactor n (d + 1)) ^ 2 =
-          ((n + (d + 1)).factorial : ℝ) /
-            ((2 * (d + 1 : ℝ) + 1) * (n : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) *
-              ((d + 1).factorial : ℝ) ^ 2) := by
-        simpa [Nat.cast_add, Nat.cast_one] using sq_gramNormFactor n (d + 1)
-      rw [div_pow, sq_gramNormFactor n d, h1sq, mul_pow, Real.sq_sqrt (by
-        have : (0 : ℝ) < n - d - 1 := by cast_linarith
-        positivity)]
-      rw [hnd_fac, hnd_sub, hd1_fac]
-      have hne1 : ((n + d).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-      have hne2 : ((n - (d + 1) - 1).factorial : ℝ) ≠ 0 :=
-        Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-      have hne3 : (d.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-      have hne4 : (2 * (d : ℝ) + 1) ≠ 0 := by positivity
-      have hne5 : (n + d + 1 : ℝ) ≠ 0 := by positivity
-      have hne6 : (n - d - 1 : ℝ) ≠ 0 := by cast_linarith
-      have hne7 : (d + 1 : ℝ) ≠ 0 := by positivity
-      field_simp
-      ring
-    have hrhs_nonneg : 0 ≤ (d + 1 : ℝ) * Real.sqrt ((2 * (d : ℝ) + 3) /
-        ((2 * (d : ℝ) + 1) * ((n + d + 1 : ℝ) * (n - d - 1 : ℝ)))) := by positivity
-    exact (sq_eq_sq₀ (div_nonneg hpos0.le hpos1.le) hrhs_nonneg).1 hsq
-  have halph : 2 * gramAlpha n d =
-      ((n : ℝ) / (d + 1 : ℝ)) *
-        Real.sqrt ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d +
-          1 : ℝ) * (n - d - 1 : ℝ))) := by
-    unfold gramAlpha
-    have heq1 : (((d + 1 : ℕ) : ℝ) ^ 2 - 1 / 4) = (2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / 4 := by
-      push_cast; ring
-    have heq2 : ((n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2) = (n + d + 1 : ℝ) * (n - d - 1 : ℝ) := by
-      push_cast; ring
-    have h4 : Real.sqrt 4 = 2 := by
-      rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
-    rw [heq1, heq2, show ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / 4) /
-        ((n + d + 1 : ℝ) * (n - d - 1 : ℝ)) =
-        ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))) / 4 by ring,
-      Real.sqrt_div (by
-        have : 0 < (n + d + 1 : ℝ) * (n - d - 1 : ℝ) := by
-          apply mul_pos <;> cast_linarith
-        positivity),
-      h4]
+  have hsub : ((n - d - 1).factorial : ℝ) =
+      (n - d - 1 : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) := by
+    rw [show n - d - 1 = (n - (d + 1) - 1) + 1 by omega, Nat.factorial_succ,
+      show n - (d + 1) - 1 + 1 = n - d - 1 by omega, Nat.cast_mul,
+      Nat.cast_sub (by omega : 1 ≤ n - d), Nat.cast_sub (by omega : d ≤ n)]
     push_cast
     ring
-  rw [halph]
-  have h1 : (gramNormFactor n (d + 1))⁻¹ =
-      (gramNormFactor n d)⁻¹ * (gramNormFactor n d / gramNormFactor n (d + 1)) := by
-    have hne := (gramNormFactor_pos hn (Nat.lt_of_succ_lt hd)).ne'
-    field_simp
-  rw [h1, hnorm_ratio, h2d, hd1_fac, pow_succ]
-  have hsqrt_comb :
-      Real.sqrt ((2 * (d : ℝ) + 3) / ((2 * (d : ℝ) + 1) * ((n + d + 1 : ℝ) * (n - d - 1 : ℝ)))) *
-        (2 * (d : ℝ) + 1) =
-      Real.sqrt ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))) := by
-    have hnd : 0 < (n + d + 1 : ℝ) * (n - d - 1 : ℝ) := by
-      apply mul_pos <;> cast_linarith
-    have h2d1_pos : 0 < 2 * (d : ℝ) + 1 := by positivity
-    conv_lhs =>
-      arg 2
-      rw [← Real.sqrt_sq h2d1_pos.le]
-    rw [← Real.sqrt_mul (by positivity)]
-    congr 1
-    field_simp
-  have hne_d : (d.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-  have hne_d1 : (d + 1 : ℝ) ≠ 0 := by positivity
-  calc (gramNormFactor n d)⁻¹ * ((d + 1 : ℝ) *
-          Real.sqrt ((2 * (d : ℝ) + 3) / ((2 * (d : ℝ) + 1) * ((n + d +
-            1 : ℝ) * (n - d - 1 : ℝ))))) *
-        ((2 * (d + 1 : ℝ)) * (2 * (d : ℝ) + 1) * ((2 * d).factorial : ℝ)) /
-        ((d + 1 : ℝ) * (d.factorial : ℝ)) ^ 3 * (((n : ℝ) / 2) ^ d * ((n : ℝ) / 2))
-      = (gramNormFactor n d)⁻¹ * ((2 * d).factorial : ℝ) / (d.factorial : ℝ) ^ 3 *
-          ((n : ℝ) / 2) ^ d * ((n : ℝ) / (d + 1 : ℝ)) *
-          (Real.sqrt ((2 * (d : ℝ) + 3) / ((2 * (d : ℝ) + 1) * ((n + d +
-            1 : ℝ) * (n - d - 1 : ℝ)))) *
-            (2 * (d : ℝ) + 1)) := by
-        field_simp
-    _ = ((n : ℝ) / (d + 1 : ℝ)) *
-          Real.sqrt ((2 * (d : ℝ) + 1) * (2 * (d : ℝ) + 3) / ((n + d + 1 : ℝ) * (n - d - 1 : ℝ))) *
-        ((gramNormFactor n d)⁻¹ * ((2 * d).factorial : ℝ) / (d.factorial : ℝ) ^ 3 *
-          ((n : ℝ) / 2) ^ d) := by
-        rw [hsqrt_comb]
-        ring
+  rw [h2d, hd1, hnd, hsub, pow_succ]
+  have hden : (n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2 ≠ 0 := by
+    have : 0 < (n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
+    exact this.ne'
+  have hne1 : ((n + d).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
+  have hne2 : ((n - (d + 1) - 1).factorial : ℝ) ≠ 0 :=
+    Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
+  have hne3 : (d.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
+  have hne4 : (n - d - 1 : ℝ) ≠ 0 := by cast_linarith
+  push_cast at hden ⊢
+  field_simp
+  ring
 
 /-- Discrete Chebyshev expansion coefficient `gramInner n p (gramPoly n d)`. -/
 noncomputable def gramCoeff (n d : ℕ) (p : ℝ[X]) : ℝ :=
@@ -684,109 +621,44 @@ theorem prod_gramAlpha {n k : ℕ} (hk : k < n) :
       (n : ℝ) ^ k * Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
         Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
         Real.sqrt (techProd k) := by
+  refine (sq_eq_sq₀
+    (Finset.prod_nonneg fun i hi => by
+      have hi' : i < k := Finset.mem_range.1 hi
+      exact (gramAlpha_pos (by omega)).le)
+    (by positivity)).1 ?_
+  rw [← Finset.prod_pow, mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity),
+    Real.sq_sqrt (by positivity), Real.sq_sqrt (techProd_pos k).le]
   induction k with
   | zero =>
-    have hn0 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-    have hfac0 : (0 : ℝ) < Real.sqrt (n.factorial : ℝ) :=
-      Real.sqrt_pos.2 (Nat.cast_pos.2 (Nat.factorial_pos n))
-    simp [techProd, div_self hn0.ne', div_self hfac0.ne']
+    have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+    have hfac : (n.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero n)
+    simp [techProd, hn0, hfac]
   | succ k ih =>
-    have hk_lt : k < n := Nat.lt_of_succ_lt hk
-    rw [Finset.prod_range_succ, ih hk_lt]
-    have hnk_pos : (0 : ℝ) < ((n - k : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-    have hnk1_pos : (0 : ℝ) < ((n - (k + 1) : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-    have hn_pos : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
-    have hk1_pos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := by positivity
-    have hsub : ((n - k : ℕ) : ℝ) = ((n - (k + 1) : ℕ) : ℝ) + 1 := by
-      rw [Nat.cast_sub (by omega), Nat.cast_sub (by omega)]
-      push_cast
-      ring
+    rw [Finset.prod_range_succ, ih (Nat.lt_of_succ_lt hk), sq_gramAlpha hk]
+    have htech : techProd (k + 1) = techProd k *
+        ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) / (k + 1 : ℝ) ^ 2) :=
+      Finset.prod_range_succ _ k
     have hfac1 : ((n - k).factorial : ℝ) =
         ((n - k : ℕ) : ℝ) * ((n - (k + 1)).factorial : ℝ) := by
       rw [show n - k = (n - (k + 1)) + 1 by omega, Nat.factorial_succ, Nat.cast_mul,
         show n - (k + 1) + 1 = n - k by omega]
     have hfac2 : ((n + (k + 1)).factorial : ℝ) =
-        ((n + k + 1 : ℝ)) * ((n + k).factorial : ℝ) := by
-      rw [show n + (k + 1) = (n + k) + 1 by omega, Nat.factorial_succ, Nat.cast_mul]
+        (n + k + 1 : ℝ) * ((n + k).factorial : ℝ) := by
+      rw [show n + (k + 1) = (n + k) + 1 by omega, Nat.factorial_succ]
       push_cast
       ring
-    have htech : techProd (k + 1) = techProd k *
-        ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) / (k + 1 : ℝ) ^ 2) := by
-      simp only [techProd, Finset.prod_range_succ]
-    have halpha : gramAlpha n k =
-        ((n : ℝ) / (k + 1 : ℝ)) *
-          Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-            ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ))) := by
-      unfold gramAlpha
-      have he1 : (((k + 1 : ℕ) : ℝ) ^ 2 - 1 / 4) =
-          ((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2) := by push_cast; ring
-      have he2 : ((n : ℝ) ^ 2 - ((k + 1 : ℕ) : ℝ) ^ 2) =
-          (n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ) := by
-        rw [Nat.cast_sub (by omega)]
-        push_cast
-        ring
-      rw [he1, he2]
-      push_cast
-      rfl
-    rw [halpha, htech, Real.sqrt_mul (techProd_pos k).le]
-    have hsqrt_comb :
-        Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-          Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
-          Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-            ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ))) =
-        Real.sqrt ((n : ℝ) / ((n - (k + 1) : ℕ) : ℝ)) *
-          Real.sqrt (((n - (k + 1)).factorial : ℝ) / ((n + (k + 1)).factorial : ℝ)) *
-          ((k + 1 : ℝ) * Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-            (k + 1 : ℝ) ^ 2)) := by
-      have hsq :
-          (Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-            Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
-            Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-              ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ)))) ^ 2 =
-          (Real.sqrt ((n : ℝ) / ((n - (k + 1) : ℕ) : ℝ)) *
-            Real.sqrt (((n - (k + 1)).factorial : ℝ) / ((n + (k + 1)).factorial : ℝ)) *
-            ((k + 1 : ℝ) * Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-              (k + 1 : ℝ) ^ 2))) ^ 2 := by
-        have hp1 : 0 ≤ (((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-            ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ)) := by
-          have : (0 : ℝ) ≤ (k + 1 : ℝ) - 1 / 2 := by linarith [show (0 : ℝ) ≤ k by positivity]
-          positivity
-        have hp2 : 0 ≤ (((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) / (k + 1 : ℝ) ^ 2 := by
-          have : (0 : ℝ) ≤ (k + 1 : ℝ) - 1 / 2 := by linarith [show (0 : ℝ) ≤ k by positivity]
-          positivity
-        rw [mul_pow, mul_pow, mul_pow, mul_pow, mul_pow,
-          Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity), Real.sq_sqrt hp1,
-          Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity), Real.sq_sqrt hp2,
-          hfac1, hfac2]
-        have hne1 : ((n + k).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-        have hne2 : ((n - (k + 1)).factorial : ℝ) ≠ 0 :=
-          Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-        have hne3 : (n + k + 1 : ℝ) ≠ 0 := by positivity
-        field_simp
-      exact (sq_eq_sq₀ (by positivity) (by positivity)).1 hsq
-    calc (n : ℝ) ^ k * Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-          Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) * Real.sqrt (techProd k) *
-          (((n : ℝ) / (k + 1 : ℝ)) *
-            Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-              ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ))))
-        = (n : ℝ) ^ (k + 1) / (k + 1 : ℝ) * Real.sqrt (techProd k) *
-            (Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-              Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
-              Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-                ((n + k + 1 : ℝ) * ((n - (k + 1) : ℕ) : ℝ)))) := by
-          rw [pow_succ]
-          ring
-      _ = (n : ℝ) ^ (k + 1) / (k + 1 : ℝ) * Real.sqrt (techProd k) *
-            (Real.sqrt ((n : ℝ) / ((n - (k + 1) : ℕ) : ℝ)) *
-              Real.sqrt (((n - (k + 1)).factorial : ℝ) / ((n + (k + 1)).factorial : ℝ)) *
-              ((k + 1 : ℝ) * Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-                (k + 1 : ℝ) ^ 2))) := by
-          rw [hsqrt_comb]
-      _ = (n : ℝ) ^ (k + 1) * Real.sqrt ((n : ℝ) / ((n - (k + 1) : ℕ) : ℝ)) *
-            Real.sqrt (((n - (k + 1)).factorial : ℝ) / ((n + (k + 1)).factorial : ℝ)) *
-            (Real.sqrt (techProd k) * Real.sqrt ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) /
-              (k + 1 : ℝ) ^ 2)) := by
-          field_simp
+    have hden : (n : ℝ) ^ 2 - ((k + 1 : ℕ) : ℝ) ^ 2 ≠ 0 := by
+      have : 0 < (n : ℝ) ^ 2 - ((k + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
+      exact this.ne'
+    have hnk : ((n - k : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+    have hnk1 : ((n - (k + 1) : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+    have hne1 : ((n + k).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
+    rw [htech, hfac1, hfac2, pow_succ]
+    rw [Nat.cast_sub (by omega : k ≤ n)] at hnk ⊢
+    rw [Nat.cast_sub (by omega : k + 1 ≤ n)] at hnk1 ⊢
+    push_cast at hden hnk hnk1 ⊢
+    field_simp
+    ring
 
 theorem leadingCoeff_gramPoly_eq_prod {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) :
     (gramPoly n k).leadingCoeff = 2 ^ k * ∏ i ∈ range k, gramAlpha n i := by

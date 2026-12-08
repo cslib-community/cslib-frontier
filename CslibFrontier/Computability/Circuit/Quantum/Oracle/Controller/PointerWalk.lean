@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Program
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -107,17 +107,15 @@ theorem isOraclePPTOn_walk : IsOraclePPTOn encUnary encBool walk := by
     isOraclePPTOn_round fun _ _ _ => ?_
   simp only [encBool_apply, List.length_singleton, Nat.add_zero, le_refl]
 
-private theorem isOraclePPTOn_prepare {α : Type} (input : α ↪ List Bool) :
-    IsOraclePPTOn input encUnit (fun _ => prepare) :=
-  (isOraclePPTOn_gate input _).bind
-    ((isOraclePPTOn_gate encUnit _).bind (isOraclePPTOn_gate encUnit _))
+attribute [local fun_prop] isOraclePPTOn_walk
 
 /-- A native certificate for preparation, all adaptive rounds and terminal measurement. It
 quantifies over arbitrary stateful word oracles, not only the intended quantum handler. -/
 theorem isOraclePPT_program : IsOraclePPT encBool program := by
-  refine IsOraclePPTOn.isOraclePPT ((isOraclePPTOn_prepare (encProd encUnary encBits)).bind_with
-    ((isOraclePPTOn_walk.preprocess (by fun_prop)).bind ((isOraclePPTOn_gate encBool _).bind
-      (isOraclePPTOn_requestBit encUnit (.inl .measure) (.const (encUnary 0))))))
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, false, 2, [])
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, true, 2, [])
+  have _ := isOraclePPTOn_gate (Operation := Unit) encUnit (false, true, 0, [])
+  realize_ppt [program, prepare, requestBit]
 
 /-- Every address branch makes two elementary calls and one coherent query. -/
 theorem isCostBounded_phase (cost : Operation → ℕ) (address : Bool) :

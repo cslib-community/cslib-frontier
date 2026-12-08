@@ -11,10 +11,11 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRep
 import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.PreservesMask
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 import Mathlib.Data.List.GetD
 
@@ -226,43 +227,31 @@ private theorem exec_childTestCode {w b N E n p : ℕ} {P : PackedState} (x z : 
   rw [hK] at hlt ⊢
   have hNw : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
     (Nat.pow_le_pow_right (by decide) (by omega))
-  have h1 : Fits w 1 := hNw.of_le (by omega)
-  have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
+  refine WP.exists_execWithin ?_
+  unfold childTestCode
   by_cases hKN : K < N
-  · have hc : (Cond.lt Reg.scanIdx Reg.argN).Holds z := by
-      simp only [Cond.holds_lt, hK, hN]; exact hKN
-    have hrow : GateRowAt (b + 5) K (P.gateRows.getD K ⟨0, 0, 0⟩) z.mem := by
+  · have hrow : GateRowAt (b + 5) K (P.gateRows.getD K ⟨0, 0, 0⟩) z.mem := by
       rw [hm]; exact hI.gateRow (by omega)
-    obtain ⟨z', e, m, t, k⟩ := exec_gateReadsCode z hK ho hA hG hp hrow
-      (haddr.of_le (by omega)) (hNw.of_le (by omega)) hgates
-    refine ⟨z', (ExecWithin.branch_pos hc e).mono (by omega), m, ?_, k⟩
-    rw [t]
-    simp only [childTest, hKN, ↓reduceIte]
-  · have hc : ¬ (Cond.lt Reg.scanIdx Reg.argN).Holds z := by
-      simp only [Cond.holds_lt, hK, hN]; exact hKN
-    have he : K - N < E := by omega
+    wram_exec * [hK, hN, hKN]
+    wram_call (exec_gateReadsCode (G := b + 5) (K := K) (p := p) (gates := P.gates)
+        (r := P.gateRows.getD K ⟨0, 0, 0⟩)) [hrow, hgates]
+      with z' ⟨m, t, k⟩
+    exact ⟨by omega, m, by rw [t]; simp only [childTest, hKN, ↓reduceIte], k⟩
+  · have he : K - N < E := by omega
     have hv : z.mem (b + 5 + 2 * N + K) = P.eqnRows.getD (K - N) 0 := by
       rw [hm, show b + 5 + 2 * N + K = b + 5 + 3 * N + (K - N) by omega]
       exact hI.eqnRow (e := K - N) (by omega)
     have hfv := heq _ he
-    have hf : Fits w (b + 5 + 2 * N + K) := haddr.of_le (by omega)
-    have ht : childTest N p P K = ((P.eqnRows.getD (K - N) 0).testBit (N + 1) &&
-        (P.eqnRows.getD (K - N) 0).testBit p) := by
-      simp only [childTest, hKN, ↓reduceIte]
-    obtain ⟨z', e, m, t, k⟩ : ∃ z', ExecWithin w eqnChildTest z z' 8 ∧ z'.mem = z.mem ∧
-        z'.regs Reg.result = (childTest N p P K).toNat ∧
-        ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨
-          i = Reg.wT ∨ 14 ≤ i.val) → z'.regs i = z.regs i := by
-      rw [ht]
-      refine WP.exists_execWithin ?_
-      unfold eqnChildTest
-      wram_exec [hK, hD, hN, hp, ho, hv, hfv, hf, hNw, hb, Nat.shiftRight_and_one,
-        Bool.toNat_and_toNat]
-      refine ⟨rfl, by wram_simp, fun i hi => ?_⟩
-      rcases hi with rfl | rfl | rfl | rfl | hi
-      all_goals first | wram_simp |
-        (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)
-    exact ⟨z', (ExecWithin.branch_neg hc e).mono (by omega), m, t, k⟩
+    have hb₁ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit (N + 1))
+    have hb₂ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit p)
+    have hb₃ := Bool.toNat_le ((P.eqnRows.getD (K - N) 0).testBit (N + 1) &&
+      (P.eqnRows.getD (K - N) 0).testBit p)
+    wram_exec * [hK, hN, hKN, eqnChildTest, hD, hp, ho, hv, Nat.shiftRight_and_one,
+      Bool.toNat_and_toNat]
+    refine ⟨rfl, by wram_simp [childTest, hKN], fun i hi => ?_⟩
+    rcases hi with rfl | rfl | rfl | rfl | hi
+    all_goals try (have := not_mem_lowRegs hi)
+    all_goals wram_simp
 
 /-- Register exceptions in the frame for `exec_childrenCode`. -/
 abbrev childrenChanged : List (Fin 32) := [Reg.argA, Reg.argC, Reg.argD, Reg.passBase, Reg.passLen]
@@ -286,96 +275,72 @@ theorem exec_childrenCode {w b N E n p : ℕ} {P : PackedState} (x : Data 32)
       y.regs Reg.wT =
         (((pGetChildren N E p P).map (childCode N)).tail.head?).getD (N + E) ∧
       Set.EqOn y.regs x.regs (keptRegs childrenChanged) := by
-  have hg : x.mem (b + 2) = P.gates := hI.gates
-  obtain ⟨y₀, e₀, m₀, a₀, p₀, d₀, l₀, r₀⟩ : ∃ y, ExecWithin w (ram[ cA ← #2;
-      cA ← Reg.base + cA; Reg.argA ← *cA; cA ← #5; Reg.passBase ← Reg.base + cA;
-      cA ← Reg.argN + Reg.argN; Reg.argD ← Reg.passBase + cA; Reg.passLen ← Reg.argN + Reg.numE ] :
-      Code .standard 32) x y 8 ∧ y.mem = x.mem ∧ y.regs Reg.argA = P.gates ∧
-      y.regs Reg.passBase = b + 5 ∧ y.regs Reg.argD = b + 5 + 2 * N ∧
-      y.regs Reg.passLen = N + E ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.argD → i ≠ Reg.passBase →
-        i ≠ Reg.passLen → y.regs i = x.regs i := by
-    have f₁ : Fits w (b + 5 + (N + N)) := haddr.of_le (by omega)
-    have f₂ : Fits w (N + N) := haddr.of_le (by omega)
-    have f₃ : Fits w (b + 5) := haddr.of_le (by omega)
-    have f₄ : Fits w (b + 2) := haddr.of_le (by omega)
-    have f₅ : Fits w (N + E) := haddr.of_le (by omega)
-    have f₆ : Fits w 5 := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [hb, hN, hE, hg, hgates, f₁, f₂, f₃, f₄, f₅, f₆]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; omega, by wram_simp,
-      fun i hi h₁ h₂ h₃ h₄ => by
-        fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-          exact absurd rfl h₂ | exact absurd rfl h₃ | exact absurd rfl h₄ | wram_simp⟩
-  have hN₀ : y₀.regs Reg.argN = N :=
-    (r₀ _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans hN
-  have hp₀ : y₀.regs Reg.argB = p :=
-    (r₀ _ (by decide) (by decide) (by decide) (by decide) (by decide)).trans hp
-  have hfit : Fits w (N + E + 1) := haddr.of_le (by omega)
-  obtain ⟨y₁, e₁, m₁, r₁, F₁, -⟩ := exec_scanCode (T := 21) childTestCode (childTest N p P) y₀ l₀
-    hfit fun z hm hr hlt ho =>
-      exec_childTestCode (n := n) (p := p) x z (hm.trans m₀) hlt ho ((hr _ (by decide)).trans a₀)
-        ((hr _ (by decide)).trans p₀) ((hr _ (by decide)).trans d₀)
-        ((hr _ (by decide)).trans hN₀) ((hr _ (by decide)).trans hp₀) hpN hw haddr hI hgl hel
-        hgates heq
   set F := ((List.range (N + E)).find? (childTest N p P)).getD (N + E) with hF
-  obtain ⟨y₂, e₂, m₂, c₂, r₂⟩ : ∃ y, ExecWithin w (.op (.copy Reg.argC Reg.wT) :
-      Code .standard 32) y₁ y 1 ∧ y.mem = y₁.mem ∧ y.regs Reg.argC = F ∧
-      ∀ i : Fin 32, i ≠ Reg.argC → y.regs i = y₁.regs i :=
-    ⟨y₁.set Reg.argC (y₁.regs Reg.wT), ⟨1, le_rfl, .op rfl⟩, rfl,
-      by simp [Data.set, F₁], fun i hi => by simp [Data.set, Function.update_of_ne hi]⟩
-  have hA₂ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → y₂.regs i = y₀.regs i :=
-    fun i hi h => (r₂ i h).trans (r₁ i hi)
-  have hNE : y₂.regs Reg.passLen = N + E := (hA₂ _ (by decide) (by decide)).trans l₀
-  obtain ⟨y₃, e₃, m₃, r₃, F₃, -⟩ := exec_scanCode (T := 24) childTest₂
-    (fun K => (K != F) && childTest N p P K) y₂ hNE hfit (fun z hm hr hlt ho => by
-      have hm' : z.mem = y₀.mem := by rw [hm, m₂, m₁]
-      have hr' : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → z.regs i = y₀.regs i :=
-        fun i hi h => (hr i hi).trans (hA₂ i hi h)
-      obtain ⟨z₁, t₁, tm₁, ts₁, tr₁⟩ := exec_childTestCode (n := n) (p := p) x z (hm'.trans m₀)
-        hlt ho ((hr' _ (by decide) (by decide)).trans a₀)
-        ((hr' _ (by decide) (by decide)).trans p₀) ((hr' _ (by decide) (by decide)).trans d₀)
-        ((hr' _ (by decide) (by decide)).trans hN₀) ((hr' _ (by decide) (by decide)).trans hp₀)
-        hpN hw haddr hI hgl hel hgates heq
-      have hK₁ : z₁.regs Reg.scanIdx = z.regs Reg.scanIdx := tr₁ _ (.inl rfl)
-      have hC₁ : z₁.regs Reg.argC = F :=
-        (tr₁ _ (.inr (.inr (.inr (.inr (by decide)))))).trans ((hr _ (by decide)).trans c₂)
-      obtain ⟨z₂, t₂, tm₂, ts₂, tr₂⟩ : ∃ z', ExecWithin w
-          (ram[ if Reg.scanIdx = Reg.argC then [ Reg.result ← #0 ]
-            else [ Reg.result ← Reg.result ] ] : Code .standard 32) z₁ z' 3 ∧
-          z'.mem = z₁.mem ∧
-          z'.regs Reg.result = ((z.regs Reg.scanIdx != F) &&
-            childTest N p P (z.regs Reg.scanIdx)).toNat ∧
-          ∀ i : Fin 32, i ≠ Reg.result → z'.regs i = z₁.regs i := by
-        have h0 : Fits w 0 := hfit.of_le (by omega)
-        refine WP.exists_execWithin ?_
-        by_cases hKF : z.regs Reg.scanIdx = F
-        · have hv : ((z.regs Reg.scanIdx != F) && childTest N p P (z.regs Reg.scanIdx)).toNat =
-              0 := by simp [hKF]
-          wram_exec [hK₁, hC₁, hKF, h0]
-          exact ⟨rfl, by wram_simp; exact hv.symm,
-            fun i hi => by fin_cases i <;> first | exact absurd rfl hi | wram_simp⟩
-        · have hv : ((z.regs Reg.scanIdx != F) && childTest N p P (z.regs Reg.scanIdx)).toNat =
-              (childTest N p P (z.regs Reg.scanIdx)).toNat := by
-            rw [bne_iff_ne.mpr hKF, Bool.true_and]
-          wram_exec [hK₁, hC₁, hKF, ts₁]
-          exact ⟨rfl, by wram_simp; exact hv.symm,
-            fun i hi => by fin_cases i <;> first | exact absurd rfl hi | wram_simp⟩
-      refine ⟨z₂, (t₁.seq t₂).mono (by omega), by rw [tm₂, tm₁], ts₂, fun i hi => ?_⟩
-      have hi' : i ≠ Reg.result := by
-        rcases hi with rfl | rfl | rfl | rfl | hi
-        all_goals first | decide | (intro h; subst h; exact absurd hi (by decide))
-      rw [tr₂ i hi', tr₁ i hi])
   have hfirst : F = (((pGetChildren N E p P).map (childCode N)).head?).getD (N + E) := by
     rw [map_childCode_pGetChildren, List.head?_filter]
-  refine ⟨y₃, (e₀.seq (e₁.seq (e₂.seq e₃))).mono (by omega), by rw [m₃, m₂, m₁, m₀], ?_, ?_,
-    fun {i} hm => ?_⟩
-  · rw [r₃ _ (by decide), c₂, hfirst]
-  · rw [F₃, ← List.head?_filter, hF, head?_filter_ne_head, map_childCode_pGetChildren]
-  · rcases (show 14 ≤ i.val ∧ i ∉ childrenChanged from hm) with ⟨hi, hmem⟩
-    simp only [childrenChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
-    rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅⟩
-    rw [r₃ i hi, r₂ i h₂, r₁ i hi, r₀ i hi h₁ h₃ h₄ h₅]
+  refine WP.exists_execWithin ?_
+  wram_exec * [childrenCode, hb, hN, hE, hI.gates]
+  wram_call (exec_scanCode (T := 21) childTestCode (childTest N p P) (N := N + E))
+    with y₁ ⟨m₁, r₁, F₁, -⟩
+  · wram_exec * [F₁]
+    wram_call (exec_scanCode (T := 24) childTest₂ (fun K => (K != F) && childTest N p P K)
+        (N := N + E))
+      with y₃ ⟨m₃, r₃, F₃, -⟩
+    · refine ⟨by omega, by wram_simp [m₃, m₁], ?_,
+        by rw [F₃, ← List.head?_filter, hF, head?_filter_ne_head, map_childCode_pGetChildren],
+        fun {i} hm => ?_⟩
+      · wram_simp [r₃ Reg.argC (by decide)]
+        exact hfirst
+      · rcases (show 14 ≤ i.val ∧ i ∉ childrenChanged from hm) with ⟨hi, hmem⟩
+        simp only [childrenChanged, List.mem_cons, List.not_mem_nil, or_false, not_or] at hmem
+        rcases hmem with ⟨h₁, h₂, h₃, h₄, h₅⟩
+        have := not_mem_lowRegs hi
+        wram_simp [r₃ i hi, r₁ i hi]
+    · intro z hm hr hlt ho
+      wram_simp at hm
+      refine WP.exists_execWithin ?_
+      unfold childTest₂
+      have hreg (r : Fin 32) (h14 : 14 ≤ r.val) (hC : r ≠ Reg.argC) :
+          z.regs r = y₁.regs r := by
+        rw [hr r h14]
+        wram_simp
+      have hc := exec_childTestCode (n := n) (p := p) x z (hm.trans m₁) hlt ho
+        ((hreg _ (by decide) (by decide)).trans (by wram_simp [r₁ Reg.argA (by decide)]))
+        ((hreg _ (by decide) (by decide)).trans (by wram_simp [r₁ Reg.passBase (by decide)]))
+        ((hreg _ (by decide) (by decide)).trans (by
+          wram_simp [r₁ Reg.argD (by decide)]
+          omega))
+        ((hreg _ (by decide) (by decide)).trans (by wram_simp [r₁ Reg.argN (by decide), hN]))
+        ((hreg _ (by decide) (by decide)).trans (by wram_simp [r₁ Reg.argB (by decide), hp]))
+        hpN hw haddr hI hgl hel hgates heq
+      wram_call hc with z₁ ⟨tm₁, ts₁, tr₁⟩
+      have hK₁ : z₁.regs Reg.scanIdx = z.regs Reg.scanIdx := tr₁ _ (.inl rfl)
+      have hC₁ : z₁.regs Reg.argC = F :=
+        (tr₁ _ (.inr (.inr (.inr (.inr (by decide)))))).trans
+          ((hr _ (by decide)).trans (by wram_simp [← hF]))
+      by_cases hKF : z.regs Reg.scanIdx = F
+      · wram_exec * [hK₁, hC₁, hKF]
+        refine ⟨by wram_simp [tm₁], ?_, fun i hi => ?_⟩
+        · wram_simp
+          simp [hKF]
+        · rcases hi with rfl | rfl | rfl | rfl | hi
+          all_goals try (have := not_mem_lowRegs hi)
+          all_goals wram_simp [tr₁]
+      · wram_exec * [hK₁, hC₁, hKF, ts₁]
+        refine ⟨by wram_simp [tm₁], ?_, fun i hi => ?_⟩
+        · wram_simp [ts₁]
+          simp [bne_iff_ne.mpr hKF]
+        · rcases hi with rfl | rfl | rfl | rfl | hi
+          all_goals try (have := not_mem_lowRegs hi)
+          all_goals wram_simp [tr₁]
+  · intro z hm hr hlt ho
+    exact exec_childTestCode (n := n) (p := p) x z hm hlt ho
+      ((hr _ (by decide)).trans (by wram_simp))
+      ((hr _ (by decide)).trans (by wram_simp))
+      ((hr _ (by decide)).trans (by wram_simp; omega))
+      ((hr _ (by decide)).trans (by wram_simp [hN]))
+      ((hr _ (by decide)).trans (by wram_simp [hp]))
+      hpN hw haddr hI hgl hel hgates heq
 
 /-! ### The evaluation oracle of the affine representation
 
@@ -504,68 +469,65 @@ private theorem exec_auxBody {w N E y Q Z K k : ℕ} {P : PackedState} (z : Data
         | some v => Function.update z.mem (Z + k) v
         | none => z.mem) := by
   have hNw : Fits w (2 ^ (N + 1)) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hNw' : Fits w (2 ^ N) := hNw.of_le (Nat.pow_le_pow_right (by decide) (by omega))
-  have h1 : Fits w 1 := hNw'.of_le Nat.one_le_two_pow
-  have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
-  have hfk : Fits w (k + 1) := hfZ.of_le (by omega)
-  have hfZk : Fits w (Z + k) := hfZ.of_le (by omega)
   refine WP.exists_execWithin ?_
   unfold auxBody
   by_cases hKE : K < E
   case' pos =>
     have hv' := hv hKE
     have hfv' := hfv hKE
-    have hfa : Fits w (Q + K) := hfQ.of_le (by omega)
     have hbit : (P.eqnRows.getD K 0 >>> (N + 1)) &&& 1 =
         ((P.eqnRows.getD K 0).testBit (N + 1)).toNat := Nat.shiftRight_and_one _ _
     have hmod : P.eqnRows.getD K 0 &&& 2 ^ (N + 1) - 1 = P.eqnRows.getD K 0 % 2 ^ (N + 1) :=
       Nat.and_two_pow_sub_one_eq_mod _ _
-    have hfm : Fits w (P.eqnRows.getD K 0 % 2 ^ (N + 1)) := hNw.of_le (Nat.mod_lt _ (by simp)).le
+    have hfm := Nat.mod_lt (P.eqnRows.getD K 0) (Nat.two_pow_pos (N + 1))
     cases ha : (P.eqnRows.getD K 0).testBit (N + 1)
     case' false =>
       have hr : auxRow N E y P K = none := by
         simp only [auxRow, eqnAuxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
-      wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hfv', hfa, hbit,
-        ha, hb, hfK, Bool.toNat_false]
+      wram_exec * [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hbit, ha,
+        Bool.toNat_false]
     case' true =>
       have hr : auxRow N E y P K = some (P.eqnRows.getD K 0 % 2 ^ (N + 1)) := by
         simp only [auxRow, eqnAuxRow, hKE, ha, ↓reduceIte]
-      wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hfv', hfa, hbit,
-        ha, hb, hfK, hmod, hfm, hfk, hfZk, Bool.toNat_true]
+      wram_exec * [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hv', hbit, ha,
+        hmod, Bool.toNat_true]
   case' neg =>
     have hpN : K - E < N := by omega
-    have hfp : Fits w (K - E) := hfK.of_le (by omega)
     have hbit : (P.params >>> (K - E)) &&& 1 = (P.params.testBit (K - E)).toNat :=
       Nat.shiftRight_and_one _ _
     have hsh : 1 <<< (K - E) = 2 ^ (K - E) := Nat.one_shiftLeft _
     have hp2 : 2 ^ (K - E) < 2 ^ N := Nat.pow_lt_pow_right (by decide) hpN
-    have hfp2 : Fits w (2 ^ (K - E)) := hNw'.of_le hp2.le
+    have hN1lt : 2 ^ N < 2 ^ (N + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
     have hor : 2 ^ (K - E) ||| 2 ^ N < 2 ^ (N + 1) :=
-      Nat.or_lt_two_pow (hp2.trans (Nat.pow_lt_pow_right (by decide) (by omega)))
-        (Nat.pow_lt_pow_right (by decide) (by omega))
-    have hfor : Fits w (2 ^ (K - E) ||| 2 ^ N) := hNw.of_le hor.le
+      Nat.or_lt_two_pow (hp2.trans hN1lt) hN1lt
     cases ha : P.params.testBit (K - E)
     case' false =>
       have hr : auxRow N E y P K = none := by
         simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, Bool.false_eq_true]
-      wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb, hfK,
-        hfpar, Bool.toNat_false]
+      wram_exec * [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hbit, ha,
+        Bool.toNat_false]
     case' true =>
       by_cases hyp : K - E = y
       case' pos =>
         subst hyp
         have hr : auxRow N E (K - E) P K = some (2 ^ (K - E) ||| 2 ^ N) := by
-          simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, unitWord,
-            beq_self_eq_true]
-        wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb,
-          hfK, hfpar, hsh, hfp2, hfor, hfk, hfZk, Bool.toNat_true]
+          simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, unitWord, beq_self_eq_true]
+        wram_exec * [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hbit, ha, hsh,
+          Bool.toNat_true]
       case' neg =>
         have hr : auxRow N E y P K = some (2 ^ (K - E)) := by
           simp only [auxRow, paramAuxRow, hKE, ha, ↓reduceIte, unitWord,
             beq_eq_false_iff_ne.2 hyp, Bool.false_eq_true, Nat.or_zero]
-        wram_exec [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hfp, hbit, ha, hb,
-          hfK, hfpar, hsh, hfp2, hfk, hfZk, hyp, Bool.toNat_true]
-  all_goals exact ⟨by wram_simp, by wram_simp; simp [hr], by wram_simp; rw [hr]⟩
+        wram_exec * [hK, hk, hQ, hZ, hone, hmask, htwo, hN1, hpar, hE, hy, hKE, hbit, ha, hsh,
+          hyp, Bool.toNat_true]
+  all_goals exact ⟨by wram_simp, by wram_simp; simp [hr], by wram_simp [hr]⟩
+
+private theorem evalAuxCode_preserves {i : Fin 32} (hi : 14 ≤ i.val) : evalAuxCode.Preserves i := by
+  have hbank := Code.preservesAll_rename_of_false
+    (keep := fun j : Fin 32 => decide (14 ≤ j.val)) (f := calleeBank)
+    (fun j => by simp [calleeBank_val]) elimCode
+  exact Code.preserves_of_preservesAllPred (P := fun j : Fin 32 => 14 ≤ j.val)
+    (by simp only [evalAuxCode, Code.preservesAll, hbank]; decide) i hi
 
 /-- The time bound of `evalAuxCode` in the library's Word-RAM cost model. -/
 @[expose] def evalAuxTime (N E : ℕ) : ℕ := 18 * (E + N) + 30 * (E + N + 2) * (N + 1) + 34
@@ -597,130 +559,99 @@ theorem exec_evalAuxCode {w b N E n y a : ℕ} {P : PackedState} (x : Data 32)
   set Z := b + 5 + 3 * N + E + n + 2 * N with hZdef
   set L : ℕ → List ℕ := fun j => (List.range j).filterMap (auxRow N E y P) with hL
   have hNw : Fits w (2 ^ (N + 1)) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have hNw' : Fits w (2 ^ N) := hNw.of_le (Nat.pow_le_pow_right (by decide) (by omega))
-  have h1 : Fits w 1 := hNw'.of_le Nat.one_le_two_pow
-  have hpm : x.mem b = P.params := hI.params
-  -- start
-  obtain ⟨y₀, e₀, m₀, q₀, z₀, o₀, n₀, t₀, k₀, p₀, l₀, i₀, w₀⟩ :
-      ∃ y, ExecWithin w auxStart x y 18 ∧
-      y.mem = x.mem ∧ y.regs eQ = Q ∧ y.regs eZ = Z ∧ y.regs eOne = 1 ∧ y.regs eN1 = N + 1 ∧
-      y.regs eTwoN = 2 ^ N ∧ y.regs eMask = 2 ^ (N + 1) - 1 ∧ y.regs ePar = P.params ∧
-      y.regs eLim = E + N ∧ y.regs eK = 0 ∧ y.regs eW = 0 := by
-    have hs₁ : 1 <<< N = 2 ^ N := Nat.one_shiftLeft _
-    have hs₂ : 1 <<< (N + 1) = 2 ^ (N + 1) := Nat.one_shiftLeft _
-    have hle : 1 ≤ 2 ^ (N + 1) := Nat.one_le_two_pow
-    refine WP.exists_execWithin ?_
-    wram_exec [auxStart, hb, hN, hE, hn, hpm, hpar, hs₁, hs₂, hNw, hNw', hle]
-    exact ⟨rfl, by wram_simp; omega, by wram_simp; omega, by wram_simp, by wram_simp,
-      by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
-  -- the copy loop
+  have hN1lt : 2 ^ N < 2 ^ (N + 1) := Nat.pow_lt_pow_right (by decide) (by omega)
   have hLle : ∀ j, (L j).length ≤ j := fun j =>
     (List.length_filterMap_le _ _).trans (List.length_range).le
-  let Inv (j : ℕ) (z : Data 32) : Prop :=
-    z.regs eW = (L j).length ∧
-      (∀ i, auxBody.Preserves i → z.regs i = y₀.regs i) ∧
-      Block.HoldsList Z (L j) z.mem ∧
-      ∀ c, (c < Z ∨ Z + j ≤ c) → z.mem c = x.mem c
-  have hbody (z : Data 32) (hz : Inv (z.regs eK) z) (hlt : z.regs eK < E + N) :
-      ∃ z', ExecWithin w auxBody z z' 16 ∧ Inv (z.regs eK + 1) z' ∧
-        z'.regs eK = z.regs eK + 1 := by
-    obtain ⟨hk, hr, hrec, hfr⟩ := hz
-    obtain ⟨K, hK⟩ : ∃ K, z.regs eK = K := ⟨_, rfl⟩
-    rw [hK] at hk hrec hfr hlt ⊢
-    have hkK := hLle K
-    obtain ⟨z', he, hK', hk', hm'⟩ := exec_auxBody (N := N) (E := E) (y := y) (Q := Q)
-      (Z := Z) (P := P) z hK hk ((hr _ (by decide)).trans q₀) ((hr _ (by decide)).trans z₀)
-      ((hr _ (by decide)).trans o₀) ((hr _ (by decide)).trans k₀)
-      ((hr _ (by decide)).trans t₀) ((hr _ (by decide)).trans n₀)
-      ((hr _ (by decide)).trans p₀) ((hr _ (by decide)).trans ((e₀.regs_eq (by decide)).trans hE))
-      ((hr _ (by decide)).trans ((e₀.regs_eq (by decide)).trans hy)) hlt
-      (fun hKE => by rw [hfr _ (.inl (by omega))]; exact hI.eqnRow (e := K) (by omega))
-      (fun hKE => heq K hKE) hpar hw (haddr.of_le (by omega)) (haddr.of_le (by omega))
-      (haddr.of_le (by omega))
-    have hLs : L (K + 1) = L K ++ (auxRow N E y P K).toList := filterMap_range_succ _ K
-    refine ⟨z', he, ⟨by rw [hk', hLs, List.length_append],
-      fun i hi => (he.regs_eq hi).trans (hr i hi), ?_⟩, hK'⟩
-    rw [hLs, hm']
-    cases auxRow N E y P K with
-    | none => exact ⟨by simpa using hrec, fun c hc => hfr c (by omega)⟩
-    | some v =>
-      exact ⟨hrec.append_one v, fun c hc =>
-        (Function.update_of_ne (by omega) _ _).trans (hfr c (by omega))⟩
-  obtain ⟨y₁, e₁, ⟨k₁, r₁, rec₁, fr₁⟩, K₁⟩ := ExecWithin.loop_count (body := auxBody) (index := eK)
-    (limit := eLim) Inv (fun z hz => (hz.2.1 _ (by decide)).trans l₀) hbody (by rw [i₀]; omega)
-    ⟨by rw [w₀, i₀]; rfl, fun _ _ => rfl, by rw [i₀]; exact Block.holdsList_nil _ _,
-      fun c _ => by rw [m₀]⟩
-  -- the row of `a` and the arguments of the elimination
-  set W := L (E + N) ++ [unitWord N a false] with hW
-  have hWlen : W.length = (L (E + N)).length + 1 := by simp [hW]
-  have hkle := hLle (E + N)
-  obtain ⟨y₂, e₂, m₂, a₂, b₂, c₂⟩ : ∃ y, ExecWithin w auxLast y₁ y 6 ∧
-      y.mem = Function.update y₁.mem (Z + (L (E + N)).length) (unitWord N a false) ∧
-      y.regs eK = N ∧ y.regs eW = W.length ∧ y.regs eV = Z := by
-    have hO : y₁.regs eOne = 1 := (r₁ _ (by decide)).trans o₀
-    have hZ₁ : y₁.regs eZ = Z := (r₁ _ (by decide)).trans z₀
-    have hA : y₁.regs Reg.argQ = a := (r₁ _ (by decide)).trans ((e₀.regs_eq (by decide)).trans ha)
-    have hN₁ : y₁.regs Reg.argN = N := (r₁ _ (by decide)).trans ((e₀.regs_eq (by decide)).trans hN)
-    have hu : 1 <<< a = unitWord N a false := by simp [unitWord, Nat.one_shiftLeft]
-    have hfu : Fits w (unitWord N a false) := hNw'.of_le (by
-      simp only [unitWord, Bool.false_eq_true, ↓reduceIte, Nat.or_zero]
-      exact (Nat.pow_lt_pow_right (by decide) haN).le)
+  have hs₁ : 1 <<< N = 2 ^ N := Nat.one_shiftLeft _
+  have hs₂ : 1 <<< (N + 1) = 2 ^ (N + 1) := Nat.one_shiftLeft _
+  have hu : 1 <<< a = unitWord N a false := by simp [unitWord, Nat.one_shiftLeft]
+  have hu_lt : unitWord N a false < 2 ^ N := by
+    simp only [unitWord, Bool.false_eq_true, ↓reduceIte, Nat.or_zero]
+    exact Nat.pow_lt_pow_right (by decide) haN
+  obtain ⟨z, hz, hres, hfr⟩ : ∃ z, ExecWithin w evalAuxCode x z (evalAuxTime N E) ∧
+      z.regs Reg.result = (pEvaluateAux N E a P (fun j => j == y)).toNat ∧
+      ∀ c, (c < Z ∨ Z + E + N + 1 ≤ c) → z.mem c = x.mem c := by
     refine WP.exists_execWithin ?_
-    wram_exec [auxLast, hO, hZ₁, hA, hN₁, k₁, hu, hfu]
-    exact ⟨by wram_simp, by wram_simp, by wram_simp; exact hWlen.symm, by wram_simp⟩
-  have hrows₂ : Block.HoldsList Z W y₂.mem := m₂ ▸ rec₁.append_one _
-  have hWlt : ∀ v ∈ W, v < 2 ^ (N + 1) := by
-    intro v hv
-    rcases List.mem_append.1 hv with hv | hv
-    · obtain ⟨K, hK, hKv⟩ := List.mem_filterMap.1 hv
-      have hK' := List.mem_range.1 hK
-      unfold auxRow eqnAuxRow paramAuxRow at hKv
-      split_ifs at hKv with h₁ h₂ h₃ <;> cases hKv
-      · exact Nat.mod_lt _ (by simp)
-      · rw [unitWord_eq (by omega : K - E < N)]; exact rowWord_toDenseRow_lt _ _ _
-    · rw [List.mem_singleton.1 hv, unitWord_eq haN]
-      exact rowWord_toDenseRow_lt _ _ _
-  -- the elimination
-  have hcb : ∀ j : Fin 14, calleeBank j = ⟨j.val, by omega⟩ := fun j => Fin.ext (calleeBank_val j)
-  obtain ⟨u, hu, hu12, -, hum⟩ := exec_elimCode_words (n := N) (b := Z) W (y₂.comap calleeBank)
-    (by rw [Data.comap_regs, hcb]; exact a₂) (by rw [Data.comap_regs, hcb]; exact b₂)
-    (by rw [Data.comap_regs, hcb]; exact c₂)
-    (fun j hj => by simpa [List.getD_eq_getElem?_getD, hj] using hrows₂.get j hj) hWlt (by omega)
-    (haddr.of_le (by rw [hWlen]; omega))
-  obtain ⟨y₃, e₃, ⟨h12, hm₃⟩, -⟩ := ExecWithin.rename_post calleeBank_injective
-    (Q := fun z => z.regs 12 = ((cols W N).all fun v => !v.testBit N).toNat ∧
-      ∀ c, (c < Z ∨ Z + W.length ≤ c) → z.mem c = y₂.mem c)
-    ⟨u, hu, hu12, fun c hc => hum c hc⟩
-  have hL₃ : y₃.regs eLim = ((cols W N).all fun v => !v.testBit N).toNat := by
-    rw [Data.comap_regs, hcb] at h12; exact h12
-  have hm₃' : ∀ c, (c < Z ∨ Z + W.length ≤ c) → y₃.mem c = y₂.mem c := hm₃
-  have hWdef : auxWords N E a P (fun j => j == y) = W := by rw [auxWords_eq_filterMap]
-  obtain ⟨y₄, e₄, m₄, s₄⟩ : ∃ d, ExecWithin w
-      (ram[ eV ← #1; Reg.result ← eV - eLim ] : Code .standard 32) y₃ d 2 ∧ d.mem = y₃.mem ∧
-      d.regs Reg.result = (pEvaluateAux N E a P (fun j => j == y)).toNat := by
-    have hval : 1 - ((cols W N).all fun v => !v.testBit N).toNat =
-        (pEvaluateAux N E a P (fun j => j == y)).toNat := by
-      rw [pEvaluateAux, hWdef]
-      cases ((cols W N).all fun v => !v.testBit N) <;> rfl
-    have hle := Bool.toNat_le ((cols W N).all fun v => !v.testBit N)
-    have hfv : Fits w (1 - ((cols W N).all fun v => !v.testBit N).toNat) := h1.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [hL₃, h1, hle, hfv]
-    exact ⟨rfl, by wram_simp; exact hval⟩
-  have he := e₀.seq (e₁.seq (e₂.seq (e₃.seq e₄)))
-  have hbank := Code.preservesAll_rename_of_false (keep := fun i : Fin 32 => decide (14 ≤ i.val))
-    (f := calleeBank) (fun j => by simp [calleeBank_val]) elimCode
-  refine ⟨y₄, he.mono ?_, s₄, fun i hi => he.regs_eq
-    (Code.preserves_of_preservesAllPred (P := fun i : Fin 32 => 14 ≤ i.val) (by
-      simp only [Code.preservesAll, hbank]; decide) i hi), fun c hc => ?_⟩
-  · have hm : W.length ≤ E + N + 1 := by omega
-    have : 30 * (W.length + 1) * (N + 1) ≤ 30 * (E + N + 2) * (N + 1) :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
-    rw [i₀, Nat.sub_zero]
-    unfold evalAuxTime
-    omega
-  · rw [m₄, hm₃' c (by rw [hWlen]; omega), m₂, Function.update_of_ne (by omega)]
-    exact fr₁ c (by omega)
+    wram_exec * [evalAuxCode, auxStart, hb, hN, hE, hn, hI.params, hs₁, hs₂]
+    refine WP.loop_count (N := E + N) (T := 16)
+      (fun j z => z.regs eW = (L j).length ∧ Block.HoldsList Z (L j) z.mem ∧
+        ∀ c, (c < Z ∨ Z + j ≤ c) → z.mem c = x.mem c)
+      (by decide) (by wram_simp) (by wram_simp [Nat.zero_le])
+      ⟨by wram_simp; rfl, by wram_simp; exact Block.holdsList_nil _ _, fun _ _ => rfl⟩ ?_ ?_
+    · intro K hlt _ mem hK ⟨hk, hrec, hfr⟩
+      wram_simp at hK hk hrec hfr
+      have hkK := hLle K
+      have hhv : K < E → mem (Q + K) = P.eqnRows.getD K 0 := fun hKE => by
+        rw [hfr _ (.inl (by omega))]; exact hI.eqnRow (e := K) (by omega)
+      wram_call (exec_auxBody (N := N) (E := E) (y := y) (Q := Q) (Z := Z) (K := K)
+          (k := (L K).length) (P := P))
+          [hK, hk, show b + (N + N + N) + 5 = Q by omega,
+            show b + (N + N + N) + 5 + E + n + N + N = Z by omega, hhv, heq K]
+        with z' ⟨hK', hk', hm'⟩
+      wram_simp at hm'
+      have hLs : L (K + 1) = L K ++ (auxRow N E y P K).toList := filterMap_range_succ _ K
+      refine ⟨le_rfl, hK', by rw [hk', hLs, List.length_append], ?_⟩
+      rw [hLs, hm']
+      cases auxRow N E y P K with
+      | none => exact ⟨by simpa using hrec, fun c hc => hfr c (by omega)⟩
+      | some v =>
+        exact ⟨hrec.append_one v, fun c hc => by dsimp only; update_simp; exact hfr c (by omega)⟩
+    · intro v₁ m₁ hK₁ ⟨k₁, rec₁, fr₁⟩
+      wram_simp at hK₁ k₁ rec₁ fr₁
+      set W := L (E + N) ++ [unitWord N a false] with hW
+      have hWlen : W.length = (L (E + N)).length + 1 := by simp [hW]
+      have hkle := hLle (E + N)
+      wram_exec * [auxLast, k₁, ha, hN, hu,
+        show b + (N + N + N) + 5 + E + n + N + N = Z by omega]
+      have hrows₂ : Block.HoldsList Z W (Function.update m₁ (Z + (L (E + N)).length)
+          (unitWord N a false)) := rec₁.append_one _
+      have hWlt : ∀ v ∈ W, v < 2 ^ (N + 1) := by
+        intro v hv
+        rcases List.mem_append.1 hv with hv | hv
+        · obtain ⟨K, hK, hKv⟩ := List.mem_filterMap.1 hv
+          have hK' := List.mem_range.1 hK
+          unfold auxRow eqnAuxRow paramAuxRow at hKv
+          split_ifs at hKv with h₁ h₂ h₃ <;> cases hKv
+          · exact Nat.mod_lt _ (by simp)
+          · rw [unitWord_eq (by omega : K - E < N)]; exact rowWord_toDenseRow_lt _ _ _
+        · rw [List.mem_singleton.1 hv, unitWord_eq haN]
+          exact rowWord_toDenseRow_lt _ _ _
+      have hcb : ∀ j : Fin 14, calleeBank j = ⟨j.val, by omega⟩ :=
+        fun j => Fin.ext (calleeBank_val j)
+      have helim (z₀ : Data 32) (hzK : z₀.regs eK = N) (hzW : z₀.regs eW = W.length)
+          (hzV : z₀.regs eV = Z)
+          (hzm : z₀.mem = Function.update m₁ (Z + (L (E + N)).length) (unitWord N a false)) :
+          ∃ y₃, ExecWithin w (elimCode.rename calleeBank) z₀ y₃
+            (30 * (W.length + 1) * (N + 1)) ∧
+            y₃.regs eLim = ((cols W N).all fun v => !v.testBit N).toNat ∧
+            ∀ c, (c < Z ∨ Z + W.length ≤ c) →
+              y₃.mem c = Function.update m₁ (Z + (L (E + N)).length) (unitWord N a false) c := by
+        obtain ⟨u, hu', hu12, -, hum⟩ := exec_elimCode_words (w := w) (n := N) (b := Z) W
+          (Data.comap calleeBank z₀) (by rw [Data.comap_regs, hcb]; exact hzK)
+          (by rw [Data.comap_regs, hcb]; exact hzW) (by rw [Data.comap_regs, hcb]; exact hzV)
+          (fun j hj => by simpa [hzm, List.getD_eq_getElem?_getD, hj] using hrows₂.get j hj) hWlt
+          (by omega) (by rw [hWlen]; fits)
+        obtain ⟨y₃, e₃, ⟨h12, hm₃⟩, -⟩ := ExecWithin.rename_post calleeBank_injective
+          (Q := fun z => z.regs 12 = ((cols W N).all fun v => !v.testBit N).toNat ∧
+            ∀ c, (c < Z ∨ Z + W.length ≤ c) → z.mem c =
+              Function.update m₁ (Z + (L (E + N)).length) (unitWord N a false) c)
+          ⟨u, hu', hu12, fun c hc => by simpa [hzm] using hum c hc⟩
+        exact ⟨y₃, e₃, by rw [Data.comap_regs, hcb] at h12; exact h12, hm₃⟩
+      wram_call helim [hWlen] with y₃ ⟨hL₃, hm₃'⟩
+      have hval : 1 - ((cols W N).all fun v => !v.testBit N).toNat =
+          (pEvaluateAux N E a P (fun j => j == y)).toNat := by
+        rw [pEvaluateAux, auxWords_eq_filterMap]
+        cases ((cols W N).all fun v => !v.testBit N) <;> rfl
+      have hle := Bool.toNat_le ((cols W N).all fun v => !v.testBit N)
+      wram_exec * [hL₃]
+      have : 30 * (W.length + 1) * (N + 1) ≤ 30 * (E + N + 2) * (N + 1) :=
+        Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by omega))
+      refine ⟨by wram_simp [evalAuxTime]; omega, by wram_simp [hval], fun c hc => ?_⟩
+      wram_simp
+      rw [hm₃' c (by rw [hWlen]; omega)]
+      update_simp
+      exact fr₁ c (by omega)
+  exact ⟨z, hz, hres, fun i hi => hz.regs_eq (evalAuxCode_preserves hi), hfr⟩
 
 /-! ### The affine representation
 
@@ -773,12 +704,6 @@ private theorem exec_farTail {w b N y S pm : ℕ} {pb ev cb : Bool} (z : Data 32
     ∃ z', ExecWithin w farTail z z' 9 ∧ z'.mem = z.mem ∧ z'.regs Reg.argC = y + 1 ∧
       z'.regs Reg.tmp₂ = S + (if (pb && (ev != cb)) then 2 ^ y else 0) := by
   have hNw : Fits w (2 ^ N) := Nat.pow_lt_pow_right (by decide) (by omega)
-  have h1 : Fits w 1 := hNw.of_le Nat.one_le_two_pow
-  have hy2 : Fits w (2 ^ y) := hfit.of_le (by omega)
-  have hS' : Fits w S := hfit.of_le (Nat.le_add_right _ _)
-  have h0 : Fits w 0 := h1.of_le (by omega)
-  have hsr : Fits w (pm >>> y) :=
-    hpar.of_le (by rw [Nat.shiftRight_eq_div_pow]; exact Nat.div_le_self _ _)
   have hbit : pm >>> y &&& 1 = pb.toNat := by rw [Nat.shiftRight_and_one, hpb]
   have hsh : 1 <<< y = 2 ^ y := Nat.one_shiftLeft _
   have l₀ : 0 <<< y = 0 := by simp
@@ -794,9 +719,9 @@ private theorem exec_farTail {w b N y S pm : ℕ} {pb ev cb : Bool} (z : Data 32
   unfold farTail
   cases pb <;> cases ev <;> cases cb
   all_goals
-    wram_exec [hy, hres, hc, hS, hb, hpm, hpar, hsr, hbit, h1, hy2, hfy, hS', hfit, hsh, h0,
-      l₀, l₁, l₂, l₃, l₄, l₅, l₆, l₇, l₈, Nat.add_zero, Bool.toNat_true, Bool.toNat_false]
-    exact ⟨rfl, by wram_simp, by first | (wram_simp; done) | (wram_simp; simp)⟩
+    wram_exec * [hy, hres, hc, hS, hb, hpm, hbit, hsh, l₀, l₁, l₂, l₃, l₄, l₅, l₆, l₇, l₈,
+      Nat.add_zero, Bool.toNat_true, Bool.toNat_false]
+    exact ⟨rfl, by wram_simp, by wram_simp; simp⟩
 
 /-- The time bound of `findAffineRepCode` in the library's Word-RAM cost model: `N + 1` oracle
 queries and `11 N + 6` further instructions. -/
@@ -835,84 +760,74 @@ theorem exec_findAffineRepCode {w b N E n a : ℕ} {P : PackedState} (x : Data 3
     P.params.testBit y && (pEvaluateAux N E a P (fun j => j == y) != cst)
   set M : ℕ → ℕ := fun j => (((List.range j).filter q).map (2 ^ ·)).sum
   have hNw : Fits w (2 ^ N) := Nat.pow_lt_pow_right (by decide) (by omega)
-  -- the constant query
-  obtain ⟨x₁, e₁, m₁, c₁⟩ : ∃ y, ExecWithin w farStart x y 1 ∧ y.mem = x.mem ∧
-      y.regs Reg.argC = N := by
-    have hfN : Fits w N := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [farStart, hN, hfN]
-    exact ⟨rfl, by wram_simp⟩
-  obtain ⟨x₂, e₂, s₂, r₂, m₂⟩ := exec_evalAuxCode x₁ (by regs_frame) (by regs_frame)
-    (by regs_frame) (by regs_frame) c₁ (by regs_frame) haN hw (htop ▸ haddr)
-    (by rw [m₁]; exact hI) hel hpar heq
+  have hbody_pres : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₂ →
+      (Code.seq evalAuxCode farTail).Preserves i := fun i hi hC h2 =>
+    ⟨evalAuxCode_preserves hi, Code.preserves_of_preservesAllPred
+      (P := fun r : Fin 32 => 14 ≤ r.val ∧ r ≠ Reg.argC ∧ r ≠ Reg.tmp₂) (by decide) i ⟨hi, hC, h2⟩⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [findAffineRepCode, farStart, hN]
+  wram_call (exec_evalAuxCode (b := b) (N := N) (E := E) (n := n) (y := N) (a := a) (P := P))
+      [htop ▸ haddr, hI, hel, hpar, heq]
+    with x₂ ⟨s₂, r₂, m₂⟩
   rw [htop] at m₂
-  obtain ⟨x₃, e₃, m₃, t₃, u₃, c₃⟩ : ∃ y, ExecWithin w farInit x₂ y 3 ∧ y.mem = x₂.mem ∧
-      y.regs Reg.tmp₁ = cst.toNat ∧ y.regs Reg.tmp₂ = 0 ∧ y.regs Reg.argC = 0 := by
-    have hs : x₂.regs Reg.result = cst.toNat := by rw [s₂, pEvaluateAux_eq_N]
-    have hf : Fits w cst.toNat := hNw.of_le ((Bool.toNat_le _).trans Nat.one_le_two_pow)
-    refine WP.exists_execWithin ?_
-    wram_exec [farInit, hs, hf]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp⟩
-  have hx₃ : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ →
-      x₃.regs i = x.regs i := fun i hi hC h₁ h₂ => by
-    rw [e₃.regs_eq (Code.preserves_of_preservesAllPred
-      (P := fun j => j ≠ Reg.argC ∧ j ≠ Reg.tmp₁ ∧ j ≠ Reg.tmp₂) (by decide) i ⟨hC, h₁, h₂⟩),
-      r₂ i hi, e₁.regs_eq (show farStart.Preserves i from fun h => hC (Option.some.inj h).symm)]
-  have hm₃ : ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
-      b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → x₃.mem c = x.mem c := fun c hc => by
-    rw [m₃, m₂ c hc, m₁]
-  -- the loop over the parameters
-  let Inv (j : ℕ) (z : Data 32) : Prop :=
-    z.regs Reg.tmp₂ = M j ∧
-      (∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₂ → z.regs i = x₃.regs i) ∧
+  have hs : x₂.regs Reg.result = cst.toNat := by rw [s₂, pEvaluateAux_eq_N]
+  have hcst := Bool.toNat_le cst
+  wram_exec * [farInit, hs]
+  refine WP.loop_count (N := N) (T := evalAuxTime N E + 9)
+    (fun j z => z.regs Reg.tmp₂ = M j ∧
       ∀ c, (c < b + 5 + 3 * N + E + n + 2 * N ∨
-        b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = x.mem c
-  have hbody (z : Data 32) (hz : Inv (z.regs Reg.argC) z) (hlt : z.regs Reg.argC < N) :
-      ∃ z', ExecWithin w (.seq evalAuxCode farTail) z z' (evalAuxTime N E + 9) ∧
-        Inv (z.regs Reg.argC + 1) z' ∧ z'.regs Reg.argC = z.regs Reg.argC + 1 := by
-    obtain ⟨hS, hr, hm⟩ := hz
-    obtain ⟨j, hj⟩ : ∃ j, z.regs Reg.argC = j := ⟨_, rfl⟩
-    rw [hj] at hS hlt ⊢
-    have kx : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ →
-        z.regs i = x.regs i := fun i hi h₁ h₂ h₃ => (hr i hi h₁ h₃).trans (hx₃ i hi h₁ h₂ h₃)
-    have hIz : Stored ⟨b, N, E, n⟩ P z.mem :=
+        b + 5 + 3 * N + E + n + 2 * N + E + N + 1 ≤ c) → z.mem c = x.mem c)
+    (hbody_pres _ (by decide) (by decide) (by decide))
+    (by wram_simp [r₂ Reg.argN (by decide), hN]) (by wram_simp [Nat.zero_le])
+    ⟨by wram_simp; rfl, fun c hc => by wram_simp [m₂ c hc]⟩ ?_ ?_
+  · intro j hlt v mem hj ⟨hS, hm⟩
+    wram_simp at hj hS hm
+    have hIz : Stored ⟨b, N, E, n⟩ P mem :=
       hI.of_eq_below hgl hel.le hpl hk
         fun c hc => hm c (.inl (by dsimp only [Layout.top] at hc; omega))
-    have hbz : z.regs Reg.base = b := by regs_frame
-    obtain ⟨z₁, f₁, s₁, k₁, n₁⟩ := exec_evalAuxCode z hbz (by regs_frame) (by regs_frame)
-      (by regs_frame) hj (by regs_frame) haN hw (htop ▸ haddr) hIz hel hpar heq
+    set z₀ := Data.havoc (evalAuxCode.seq farTail)
+      (((x₂.set Reg.tmp₁ cst.toNat).set Reg.tmp₂ 0).set Reg.argC 0) v mem
+    have hreg : ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argC → i ≠ Reg.tmp₁ → i ≠ Reg.tmp₂ →
+        z₀.regs i = x.regs i := fun i hi hC h1 h2 => by
+      rw [Data.havoc_regs_of_preserves (hbody_pres i hi hC h2)]
+      wram_simp [r₂ i hi]
+    have heval := exec_evalAuxCode (b := b) (N := N) (E := E) (n := n) (y := j) (a := a)
+      (P := P) z₀
+      ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans hb)
+      ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans hN)
+      ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans hE)
+      ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans hn)
+      hj ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans ha)
+      haN hw (htop ▸ haddr) (by rwa [Data.havoc_mem]) hel hpar heq
+    wram_call heval with z₁ ⟨s₁, k₁, n₁⟩
     rw [htop] at n₁
+    wram_simp [z₀] at n₁
     have hc₁ : z₁.regs Reg.tmp₁ = cst.toNat := by
-      rw [k₁ _ (by decide), hr _ (by decide) (by decide) (by decide), t₃]
+      rw [k₁ _ (by decide),
+        Data.havoc_regs_of_preserves (hbody_pres _ (by decide) (by decide) (by decide))]
+      wram_simp
     have hMj : M j < 2 ^ j := sum_map_two_pow_filter_range_lt j q
     have h2 : 2 ^ (j + 1) ≤ 2 ^ N := Nat.pow_le_pow_right (by decide) hlt
-    have hfit : Fits w (M j + 2 ^ j) := hNw.of_le (by rw [Nat.pow_succ] at h2; omega)
-    obtain ⟨z₂, f₂, m₂', c₂, S₂⟩ := exec_farTail (y := j) (S := M j)
-      (pb := P.params.testBit j) z₁ (by rw [k₁ _ (by decide), hj]) s₁ hc₁
-      (by rw [k₁ _ (by decide), hS]) (by rw [k₁ _ (by decide), hbz])
-      (by rw [n₁ b (.inl (by omega)), hm b (.inl (by omega))]; exact hI.params) rfl hpar hw
-      hfit (haddr.of_le (by omega))
-    refine ⟨z₂, f₁.seq f₂, ⟨?_, fun i hi h₁ h₂ => ?_, fun c hc => ?_⟩, c₂⟩
-    · rw [S₂]
-      exact (sum_filter_range_succ q j).symm
-    · rw [f₂.regs_eq (Code.preserves_of_preservesAllPred
-        (P := fun r : Fin 32 => 14 ≤ r.val ∧ r ≠ Reg.argC ∧ r ≠ Reg.tmp₂)
-        (by decide) i ⟨hi, h₁, h₂⟩), k₁ i hi, hr i hi h₁ h₂]
-    · rw [m₂', n₁ c hc, hm c hc]
-  obtain ⟨x₄, e₄, ⟨S₄, r₄, m₄⟩, c₄⟩ := ExecWithin.loop_count (index := Reg.argC)
-    (limit := Reg.argN) (body := .seq evalAuxCode farTail) Inv
-    (fun z hz => (hz.2.1 _ (by decide) (by decide) (by decide)).trans
-      ((hx₃ _ (by decide) (by decide) (by decide) (by decide)).trans hN)) hbody
-    (by rw [c₃]; omega) ⟨by rw [c₃, u₃]; rfl, fun _ _ _ _ => rfl, hm₃⟩
-  refine ⟨x₄, (e₁.seq (e₂.seq (e₃.seq e₄))).mono ?_, ?_, by rw [S₄]; rfl, c₄,
-    fun i hi h₁ h₂ h₃ => ?_, hI.of_eq_below hgl hel.le hpl hk
-      fun c hc => m₄ c (.inl (by dsimp only [Layout.top] at hc; omega)), m₄⟩
-  · have h : N * (evalAuxTime N E + 9 + 2) = N * evalAuxTime N E + 11 * N := by ring
-    have h' : (N + 1) * evalAuxTime N E = N * evalAuxTime N E + evalAuxTime N E := by ring
-    rw [c₃, Nat.sub_zero]
-    unfold findAffineRepTime
-    omega
-  · rw [r₄ _ (by decide) (by decide) (by decide), t₃]; rfl
-  · rw [r₄ i hi h₁ h₃, hx₃ i hi h₁ h₂ h₃]
+    rw [Nat.pow_succ] at h2
+    have htail := exec_farTail (b := b) (N := N) (y := j) (S := M j) (pm := P.params)
+      (pb := P.params.testBit j) (ev := pEvaluateAux N E a P (fun k => k == j)) (cb := cst) z₁
+      ((k₁ _ (by decide)).trans hj) s₁ hc₁ ((k₁ _ (by decide)).trans hS)
+      ((k₁ _ (by decide)).trans ((hreg _ (by decide) (by decide) (by decide) (by decide)).trans hb))
+      (by rw [n₁ b (.inl (by omega)), hm b (.inl (by omega))]; exact hI.params)
+      rfl hpar hw (by fits) (by fits)
+    wram_call htail with z₂ ⟨m₂', c₂, S₂⟩
+    exact ⟨by omega, c₂, S₂.trans (sum_filter_range_succ q j).symm,
+      fun c hc => by rw [m₂', n₁ c hc, hm c hc]⟩
+  · intro _ _ hC ⟨S₄, m₄⟩
+    have htime : N * (evalAuxTime N E + 9 + 2) = N * evalAuxTime N E + 11 * N := by ring
+    have htime' : (N + 1) * evalAuxTime N E = N * evalAuxTime N E + evalAuxTime N E := by ring
+    refine ⟨by wram_simp [findAffineRepTime]; omega, ?_, S₄, hC, fun i hi h₁ h₂ h₃ => ?_,
+      hI.of_eq_below hgl hel.le hpl hk
+        fun c hc => m₄ c (.inl (by dsimp only [Layout.top] at hc; omega)), m₄⟩
+    · rw [Data.havoc_regs_of_preserves (hbody_pres _ (by decide) (by decide) (by decide))]
+      wram_simp
+      rfl
+    · rw [Data.havoc_regs_of_preserves (hbody_pres i hi h₁ h₃)]
+      wram_simp [r₂ i hi]
 
 end Cslib.Algorithms.WordRAM.Refuter4n

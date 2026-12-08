@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 /-!
 # Word RAMs simulate multi-tape Turing machines
@@ -121,13 +122,7 @@ theorem tapeAddr_injective {k n : ℕ} {i j : Fin k} {z z' : ℤ}
   unfold tapeAddr at h
   have hi := two_mul_add_sgnOf_lt i z
   have hj := two_mul_add_sgnOf_lt j z'
-  have hm : magOf z = magOf z' := by
-    rcases lt_trichotomy (magOf z) (magOf z') with hlt | heq | hgt
-    · have : 2 * k * (magOf z + 1) ≤ 2 * k * magOf z' := Nat.mul_le_mul_left _ hlt
-      rw [Nat.mul_succ] at this; omega
-    · exact heq
-    · have : 2 * k * (magOf z' + 1) ≤ 2 * k * magOf z := Nat.mul_le_mul_left _ hgt
-      rw [Nat.mul_succ] at this; omega
+  have hm : magOf z = magOf z' := by stride_omega
   rw [hm] at h
   have hs := sgnOf_le_one z
   have hs' := sgnOf_le_one z'
@@ -148,8 +143,7 @@ theorem tapeAddr_lt {k n : ℕ} (i : Fin k) {z : ℤ} {d : ℕ} (hz : z.natAbs �
     tapeAddr k n i z < n + 1 + 2 * k * (d + 1) := by
   have hm : magOf z ≤ d := by unfold magOf; split <;> omega
   have := two_mul_add_sgnOf_lt i z
-  have : 2 * k * magOf z ≤ 2 * k * d := Nat.mul_le_mul_left _ hm
-  unfold tapeAddr; rw [Nat.mul_succ]; omega
+  unfold tapeAddr; stride_omega
 
 /-! ### Moving a head -/
 
@@ -190,9 +184,8 @@ theorem tapeAddr_lt_iff : tapeAddr k n i z < n + 1 + 2 * k ↔ magOf z = 0 := by
   unfold tapeAddr
   constructor
   · intro h
-    by_contra hm
-    have : 2 * k * 1 ≤ 2 * k * magOf z := Nat.mul_le_mul_left _ (by omega)
-    omega
+    by_contra h0
+    exact absurd (Nat.le_mul_of_pos_right (2 * k) (Nat.pos_of_ne_zero h0)) (by omega)
   · intro h; rw [h]; omega
 
 theorem magOf_eq_zero_iff : magOf z = 0 ↔ z = 0 ∨ z = -1 := by
@@ -691,7 +684,7 @@ private theorem headCode_spec {x : Data (regs k)} (hc : Consts n m x) {p : Fin (
   | neg =>
     have hv : x.regs rHead - x.regs rOne = moveInputPos p .neg := by
       simp only [SignType.cast] at hmv; rw [hp, hc.one]; omega
-    refine ⟨_, (execWithin_sub (hv ▸ hfit.of_le (by omega))).mono (by omega), ?_, ?_, rfl⟩
+    refine ⟨_, (execWithin_sub (hv ▸ by fits)).mono (by omega), ?_, ?_, rfl⟩
     · wram_simp; exact hv
     · intro r hr; wram_simp
   | pos =>
@@ -763,7 +756,7 @@ private theorem actionCode_spec (act : Action k Bool Q) {inp : List Bool} {c : C
   simp only [List.mem_finRange, ite_true] at hT₁
   have hc₁ : Consts inp.length m y₁ := hx.consts.of_eq fun d hd _ _ ht _ _ _ => hr₁ d hd ht
   obtain ⟨y₂, h₂, hh₂, hr₂, hm₂⟩ := headCode_spec (w := w) hc₁ (p := c.inputPos)
-    (by rw [hr₁ _ (by simp) (by fin_index)]; exact hx.head) act.inputTape (by unfold Fits; omega)
+    (by rw [hr₁ _ (by simp) (by fin_index)]; exact hx.head) act.inputTape (by fits)
   have hc₂ : Consts inp.length m y₂ := hc₁.of_eq fun d _ _ hh _ _ _ _ => hr₂ d hh
   obtain ⟨y₃, h₃, hv₃, hp₃, hr₃, hm₃⟩ := outCode_spec (x := y₂) (l := c.output)
     (by rw [hr₂ _ (by fin_index), hr₁ _ (by simp) (by fin_index)]; exact hx.val)
@@ -1076,9 +1069,7 @@ theorem executes_simProgram (hδ : ∀ q a s, tm.tr q a s = δ q a s) (e : Q ≃
     hbound hout' t₀ 0 x (by omega) hsx
   obtain ⟨n, hn, hexec⟩ := hx₁.seq hy₁
   refine ⟨n + 1, ?_, ?_⟩
-  · unfold simTime
-    have := Nat.mul_le_mul_right (stepCost k m + 2) ht₀
-    omega
+  · unfold simTime; stride_omega
   · have h := hexec.executes rVal
     rwa [hsy.val, ← hhalts.runFrom_eq ht₀] at h
 

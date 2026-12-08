@@ -15,8 +15,8 @@ public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Finset.NAry
 
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Abel
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -165,11 +165,7 @@ theorem evalMonomial_charVal_lt_of_ne [DecidableEq Var] {m m' : TropMonomial Var
   · obtain ⟨x, hx', hnx⟩ := Finset.not_subset.mp hs
     have hpos : 0 < (m'.support \ m.support).card :=
       Finset.card_pos.mpr ⟨x, Finset.mem_sdiff.mpr ⟨hx', hnx⟩⟩
-    have h1 : ((m'.support ∩ m.support).card : ℝ) ≤ (m.support.card : ℝ) :=
-      Nat.cast_le.mpr hinter
-    have h2 : (1 : ℝ) ≤ ((m'.support \ m.support).card : ℝ) := by
-      exact_mod_cast hpos
-    linarith
+    cast_linarith
 
 /-- Indicator monomial of a finite set `S : Finset Var`. -/
 @[expose] noncomputable def finsetMonomial (S : Finset Var) : TropMonomial Var :=

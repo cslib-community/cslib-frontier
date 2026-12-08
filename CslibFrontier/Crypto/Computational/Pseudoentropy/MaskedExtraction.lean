@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pseudoentropy.Masking
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.RepeatedExtraction
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
+import CslibFrontier.Tactic.Negligible
 
 /-!
 # Extracting fresh masked labels
@@ -155,17 +156,13 @@ theorem maskedSample_dyadic_mass_ge_eventually {α β : ℕ → Type}
       (2 : ℝ) ^ (-((sourceBits n + n + 2 : ℕ) : ℝ)) ≤
         (ProbComp.eval (maskedSample (source n) (observe n) (truth n) mask) pair).toReal := by
   have hvanishes :=
-    negligible_iff_coe.mp
-      ((negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)).polynomiallyBounded_mul
-        hbound) 0
-  simp only [pow_zero, one_mul, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-    NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat] at hvanishes
+    negligible_iff_coe.mp (show Negligible fun n => (bound n : ℝ≥0) / 2 ^ n by negligible) 0
+  simp only [pow_zero, one_mul, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow,
+    NNReal.coe_ofNat] at hvanishes
   filter_upwards [hvanishes.eventually_le_const (by norm_num : (0 : ℝ) < 1)] with n hn mask hmask
     pair hpair
-  have hn' : (bound n : ℝ) / 2 ^ n ≤ 1 := by
-    simpa only [one_div, inv_pow, div_eq_mul_inv, one_mul] using hn
   have hpow : bound n ≤ 2 ^ n := by
-    exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn'
+    exact_mod_cast (div_le_one (by positivity : (0 : ℝ) < 2 ^ n)).mp hn
   have hlog : Nat.log 2 (bound n) ≤ n := by
     simpa only [Nat.log_pow Nat.one_lt_two] using Nat.log_mono_right (b := 2) hpow
   exact (Real.rpow_le_rpow_of_exponent_le (by norm_num)

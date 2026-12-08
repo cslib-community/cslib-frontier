@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Soundness and Query-Bounded Oracle Indistinguishability for Batch Verification
@@ -154,9 +155,8 @@ private theorem closeTo_batchVerifierOracle {Query : Type} (S : Query → Type)
       simp [idealBatchOracle, hv]
     rw [batchVerifierOracle, hright]
     refine Game.closeTo_iff_advantage_le.mpr ?_
-    rw [Game.advantage_pure_false, Game.succProbability]
-    simpa only [ENNReal.toNNReal_coe] using
-      ENNReal.toNNReal_mono ENNReal.coe_ne_top (hsound req hv)
+    rw [Game.advantage_pure_false]
+    ennreal_to_nnreal [Game.succProbability] using hsound req hv
 
 /-- Shared adaptive `Q`-query indistinguishability of stateless `taggedBatchOracle` vs.
 `taggedIdealBatchOracle` with error `(M n : ℝ≥0)⁻¹`. -/
@@ -232,13 +232,9 @@ theorem batchAddSoundness_succWithin (q : ℕ → ℕ) (G : ℕ → Type*) (m : 
   by_cases hbad : ∃ i, lhs i ≠ rhs i
   · have hpr : ((PMF.uniformOfFintype (Fin (m n) → ZMod (q n))).map fun s =>
         decide (∃ i, lhs i ≠ rhs i) && decide (batchCheckAdd s lhs rhs)) true ≤
-        ((q n : ℝ≥0)⁻¹ : ℝ≥0∞) := by
+        (q n : ℝ≥0∞)⁻¹ := by
       simpa [hbad] using eval_batchCheckAdd_le_inv_q (q := q n) hbad
-    rw [Game.succProbability]
-    have hq0 : (q n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero
-    simpa only [ENNReal.coe_inv hq0, ENNReal.toNNReal_coe] using
-      ENNReal.toNNReal_mono ENNReal.coe_ne_top
-        (by simpa [ENNReal.coe_inv hq0] using hpr)
+    ennreal_to_nnreal [Game.succProbability] using hpr
   · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → ZMod (q n))).map fun s =>
         decide (∃ i, lhs i ≠ rhs i) && decide (batchCheckAdd s lhs rhs)) =
         PMF.pure false := by
@@ -271,15 +267,12 @@ theorem batchSchnorrSmallSoundness_succWithin (q L : ℕ → ℕ) (G : ℕ → T
       (fun n _ => (L n : ℝ≥0)⁻¹) := by
   refine succWithin_bind_of_le batches _ (fun n => (L n : ℝ≥0)⁻¹) fun n entries => ?_
   by_cases hbad : ∃ i, ¬ (entries i).valid (g n)
-  · have hpr := eval_batchVerifySchnorrSmall_le_inv (hL n) (g n) hbad
-    rw [Game.succProbability]
-    have hL0 : (L n : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (L n))
-    have hpr' : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
+  · have hpr' : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
         decide (∃ i, ¬ (entries i).valid (g n)) &&
           decide (batchVerifySchnorrSmall (g n) s entries)) true ≤
-        (((L n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      simpa [hbad, ENNReal.coe_inv hL0] using hpr
-    simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono ENNReal.coe_ne_top hpr'
+        (L n : ℝ≥0∞)⁻¹ := by
+      simpa [hbad] using eval_batchVerifySchnorrSmall_le_inv (hL n) (g n) hbad
+    ennreal_to_nnreal [Game.succProbability] using hpr'
   · have hfalse : ((PMF.uniformOfFintype (Fin (m n) → Fin (L n))).map fun s =>
         decide (∃ i, ¬ (entries i).valid (g n)) &&
           decide (batchVerifySchnorrSmall (g n) s entries)) = PMF.pure false := by

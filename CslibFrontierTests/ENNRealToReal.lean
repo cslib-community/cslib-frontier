@@ -44,6 +44,12 @@ example (P : ι → Prop) [DecidablePred P] (p : PMF ι) (s : Finset ι) :
       ∑ i ∈ s, if P i then (p i).toReal else 0 := by
   ennreal_to_real
 
+-- `Set.indicator` under both `∑'` and `∑` (via `indicator_ne_top` and `toReal_indicator`).
+example (p : PMF α) (s : Set α) (t : Finset α) :
+    (∑' a, s.indicator p a).toReal = ∑' a, s.indicator (fun a => (p a).toReal) a ∧
+      (∑ i ∈ t, s.indicator p i).toReal = ∑ i ∈ t, s.indicator (fun i => (p i).toReal) i :=
+  ⟨by ennreal_to_real, by ennreal_to_real⟩
+
 -- Quantified nonnegativity hypotheses discharge `ENNReal.ofReal` side conditions under binders.
 example (p : PMF α) (f : α → ℝ) (hf : ∀ a, 0 ≤ f a) (hf1 : ∀ a, p a * ENNReal.ofReal (f a) ≠ ∞) :
     (∑' a, p a * ENNReal.ofReal (f a)).toReal = ∑' a, (p a).toReal * f a := by
@@ -146,6 +152,21 @@ example (p : PMF α) (a : α) (c : NNReal) (hc : c ≤ 1) (k : ℕ) (h : p a ≤
     (p a).toReal ≤ (1 - (c : ℝ)) ^ k := by
   ennreal_to_real using h
 
+-- Truncated subtraction discharges `≤ 1` for probabilities, powers of `1 - x`, `ENNReal.ofReal`,
+-- and closed numeric bounds; without `r ≤ 1`, `(1 - ENNReal.ofReal r).toReal` stays visible.
+example (p : PMF α) (a : α) (k : ℕ) {r : ℝ} (hr0 : 0 ≤ r) (hr1 : r ≤ 1) :
+    (1 - p a).toReal = 1 - (p a).toReal ∧
+      (1 - (1 - p a) ^ k).toReal = 1 - (1 - (p a).toReal) ^ k ∧
+      (1 - ENNReal.ofReal r).toReal = 1 - r ∧ (1 - ENNReal.ofReal (1 / 200)).toReal = 1 - 1 / 200 ∧
+      (ENNReal.ofReal (1 - 1 / 4)).toReal = 1 - 1 / 4 ∧ (1 - (1 / 2 : ℝ≥0∞)).toReal = 1 - 1 / 2 :=
+  ⟨by ennreal_to_real, by ennreal_to_real, by ennreal_to_real, by ennreal_to_real,
+    by ennreal_to_real, by ennreal_to_real⟩
+
+example (p : PMF α) (a : α) (r : ℝ) (_hr0 : 0 ≤ r) (h : p a ≤ 2 * (1 - ENNReal.ofReal r)) :
+    (p a).toReal ≤ 2 * (1 - ENNReal.ofReal r).toReal := by
+  ennreal_to_real at h
+  exact h
+
 -- Without it, `(1 - x).toReal` is left as it is.
 example (p : PMF α) (a : α) (x : ℝ≥0∞) (h : p a ≤ 2 * (1 - x)) :
     (p a).toReal ≤ 2 * (1 - x).toReal := by
@@ -222,5 +243,17 @@ Add the missing fact as a hypothesis, or register it as a `finiteness` rule.
 #guard_msgs in
 example (x : ℝ≥0∞) (h : x ≠ 0) : x.toReal ≠ 0 := by
   ennreal_to_real at h
+
+-- Boundary check: `Set.indicator` still requires the underlying value to be finite.
+/--
+error: ennreal_to_real: could not show that
+  s.indicator f a + 1
+is finite. `finiteness` is left with
+  s.indicator f a ≠ ∞
+Add the missing fact as a hypothesis, or register it as a `finiteness` rule.
+-/
+#guard_msgs in
+example (s : Set α) (f : α → ℝ≥0∞) (a : α) : s.indicator f a + 1 ≤ 3 := by
+  ennreal_to_real
 
 end CslibFrontierTests.ENNRealToReal

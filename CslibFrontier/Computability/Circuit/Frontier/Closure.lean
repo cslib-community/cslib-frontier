@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Tactic.Ring
 
@@ -1242,11 +1243,10 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
   · -- Depleted branch: `S'.ncard < K_n` implies `t ≥ n - o(n)`.
     have hlogS'_le : Real.logb qU S'.ncard ≤ Real.logb qU (K n) :=
       Real.logb_le_logb_of_le hqU hS'pos (Nat.cast_le.mpr hsmall.le)
-    have hn_pos : (0 : ℝ) < n := by exact_mod_cast hn1
     have hnt : (n : ℝ) - t ≤ ε / (2 * L) * n := by linarith
     have hLnt : L * ((n : ℝ) - t) < ε * n := by
       have heq : L * (ε / (2 * L) * n) = (ε / 2) * n := by field_simp [hLpos.ne']
-      linarith [mul_le_mul_of_nonneg_left hnt hLpos.le, mul_pos hε hn_pos]
+      cast_nlinarith [mul_le_mul_of_nonneg_left hnt hLpos.le]
     have hrg_nonneg : (0 : ℝ) ≤ ((r - 1 : ℕ) : ℝ) * g' := by positivity
     -- `(L - ε) n + ((r-1) k - L) t = (r-1) k t + L (n - t) - ε n < (r-1) k t`.
     linarith
@@ -1314,8 +1314,6 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
     have hs'_nonneg : 0 ≤ s' := by positivity
     have hs_eff_ge : s' ≤ s_eff := le_add_of_nonneg_right (by positivity)
     have hlogK_nonneg : 0 ≤ Real.logb qU (K n) := Real.logb_nonneg hqU (by exact_mod_cast hK1)
-    have hmin1 : ((min a nW : ℕ) : ℝ) ≤ a := by exact_mod_cast min_le_left a nW
-    have hmin2 : ((min a nW : ℕ) : ℝ) ≤ nW := by exact_mod_cast min_le_right a nW
     have hseff_id : s_eff - t = s' + (t : ℝ) / (A + η) := by
       simp only [s_eff]
       ring
@@ -1326,7 +1324,8 @@ theorem eventually_slicing_surplus {r : ℕ} (hr : 2 ≤ r) {A : ℝ} (hA : 0 < 
         (A + η) * N.cycleRankOn W + η * V + C :=
       (hπ t_step ht_step t_step le_rfl (by omega)).2
     have hfront := hn s_eff V ρ_eff w_eff (by positivity) (Nat.cast_nonneg _)
-      (by linarith) (by linarith) (by linarith) (by linarith)
+      (by linarith) (by cast_linarith [min_le_right a nW])
+      (by cast_linarith [min_le_left a nW]) (by linarith)
     have hinv_le : 1 / (A + η) ≤ 1 / A := one_div_le_one_div_of_le hA (by linarith)
     have hmul_le : (1 + 1 / (A + η)) * (t : ℝ) ≤ L * t :=
       mul_le_mul_of_nonneg_right (by simp only [L]; linarith) (Nat.cast_nonneg (α := ℝ) t)
@@ -1364,8 +1363,7 @@ theorem eventually_switched_slicing_surplus {S : ∀ n, Set (Fin n → U)} {K : 
   have hle_inner : c.program.arityExcess ≤ c.innerSize := by
     simpa [Circuit.innerSize] using c.program.arityExcess_le_mul_innerGates hfan
   refine ⟨t, g', q, hqfan, fun w => Nat.lt_succ_iff.mp (hlt5 w), hex, hle_inner, ?_⟩
-  push_cast at hlt
-  linarith
+  cast_linarith
 
 end Slicing
 

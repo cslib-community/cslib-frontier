@@ -27,6 +27,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
@@ -2462,9 +2463,8 @@ private theorem exec_fyDecodeCode {w work d ds idx : ℕ} (x : Data 44)
           by_cases hjq : j.val = st.2.2 % len
           · rw [show poolBase + j.val = poolBase + st.2.2 % len by omega,
               Function.update_self, hlast_mem, ite_eq_left hjq.symm]
-          · rw [Function.update_of_ne (by omega : poolBase + j.val ≠ poolBase + st.2.2 % len),
-              Function.update_of_ne (by dsimp only [poolBase, len, k] at *; omega :
-                poolBase + j.val ≠ work + k), ite_eq_right (Ne.symm hjq)]
+          · rw [ite_eq_right (Ne.symm hjq)]
+            update_simp [poolBase, len, k]
             exact hpool.get j.val (by dsimp only [st, len] at *; omega))
       (by wram_simp; omega)
       ⟨by wram_simp [hy1_r zWork (by decide) (by decide), hwork],
@@ -4324,14 +4324,11 @@ private theorem exec_domDfsPushCode {w work d t sp c l r : ℕ} {rc rl rr : Fin 
   · rw [Modifies.block_iff]
     intro a ha
     dsimp only at ha
-    simp only [y, u5, u4, u3, u2, u1, Data.set_mem, Data.write_mem, hu_m]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Function.update_of_ne (by omega)]
-  · simp only [y, u5, u4, u3, u2, u1, Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega), Function.update_self]
-  · simp only [y, u5, u4, u3, u2, u1, Data.set_mem, Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_self]
-  · simp only [y, u5, u4, u3, u2, u1, Data.set_mem, Data.write_mem, Function.update_self]
+    update_simp [y, u5, u4, u3, u2, u1]
+    rw [hu_m]
+  · update_simp [y, u5, u4, u3, u2, u1]
+  · update_simp [y, u5, u4, u3, u2, u1]
+  · update_simp [y, u5, u4, u3, u2, u1]
   · simp only [y, u5, u4, u3, u2, u1, Data.set_regs, Data.write_regs,
       Function.update_of_ne hneSp, Function.update_of_ne (hne_s2 hi), hu_r i hi]
 private theorem exec_domDfsPopCode {w work d t sp c l r : ℕ} (x : Data 44)

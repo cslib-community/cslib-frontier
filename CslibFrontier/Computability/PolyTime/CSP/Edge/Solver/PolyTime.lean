@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 
@@ -58,11 +59,9 @@ private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
       simp [checkedStep, hi, encOptimizeState_apply, encOptimizeStateFields, encBool_apply]
     | some out =>
       have hw := safeImprove_width ⟨F, bits⟩ hi
-      simp only [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
-        encOptimizeState_apply, encOptimizeStateFields, length_encProd, length_encList_encBool,
-        encBool_apply, List.length_cons, List.length_nil, occurrences_eq_map_incidenceList,
-        List.length_map] at hw ⊢
-      omega
+      enc_len [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
+        encOptimizeState_apply, encOptimizeStateFields, length_encList_encBool,
+        occurrences_eq_map_incidenceList, List.length_map] at hw ⊢
 
 private def ValidState (F : CSP Table ℕ) (state : OptimizeState) : Prop :=
   ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.labels = buffer f

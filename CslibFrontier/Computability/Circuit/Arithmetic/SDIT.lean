@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import Mathlib.Combinatorics.SimpleGraph.Matching
 import CslibFrontier.Algorithms.Matching.Tutte
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Funext
 
 /-!
@@ -152,9 +153,7 @@ public theorem totalDegree_toMatrix_le (A : SymbolicLinearMatrix) (i j : Fin A.d
     (A.toMatrix i j).totalDegree ≤ 1 := by
   refine totalDegree_listSum_le _ fun p hp => ?_
   obtain ⟨t, _, rfl⟩ := List.mem_map.1 hp
-  split_ifs
-  · exact (totalDegree_C_mul_le _ _).trans (totalDegree_X_le _)
-  · simp
+  split_ifs <;> total_degree
 
 /-- `A.toMatrix.det` has a determinantal representation of size `A.dim`. -/
 public theorem hasDeterminantalRepresentation_det_toMatrix (A : SymbolicLinearMatrix) :

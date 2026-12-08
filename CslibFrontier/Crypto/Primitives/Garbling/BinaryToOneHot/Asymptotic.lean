@@ -26,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
@@ -1087,16 +1088,8 @@ theorem CircularCorrelationRobust.negligible_oneHotObvAdvantage
     Negligible fun k => oneHotObvAdvantage hash width B k := by
   have hCCR := hccr.negligible_advantage (isOraclePPT_oneHotReduction hccr.polyTime hw hpow hB)
     (isTweakUnique_oneHotReduction hash width B)
-  have hev : ∀ᶠ k in Filter.atTop, oneHotObvAdvantage hash width B k =
-      CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
-        ((CCR.codec k).adapt (oneHotReduction hash width B k [])) := by
-    filter_upwards [hpow.eventually_lt_two_pow.mono fun _ hk => Nat.lt_two_pow_self.le.trans hk.le]
-      with k hk
-    exact oneHotObvAdvantage_eq hash width B hk
-  intro d
-  refine (hCCR d).congr' ?_
-  filter_upwards [hev] with k hk
-  simp [hk]
+  negligible eventually (hpow.eventually_lt_two_pow.mono fun k hk =>
+    (oneHotObvAdvantage_eq hash width B (Nat.lt_two_pow_self.le.trans hk.le)).le)
 
 /-- This is this library's own asymptotic gadget-obliviousness theorem—in the standard model,
 single-challenge, against uniform strict PPT two-stage adversaries and the fixed uniform word

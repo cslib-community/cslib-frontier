@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMulCheck
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete-Security Bounds for Ring VOLE IT-MACs and Masked Multiplication over `ZMod n`
@@ -105,13 +106,8 @@ private theorem succProbability_eq_div_minFac {n A : ℕ} [NeZero n] {P : ZMod n
         = (A : ℝ≥0) * (((n / n.minFac : ℕ) : ℝ≥0) * (n.minFac : ℝ≥0)) := by ring
       _ = (A : ℝ≥0) * (n : ℝ≥0) := by rw [hdiv]
   rw [PMF.toOuterMeasure_apply_singleton] at houter
-  have hnn := congrArg ENNReal.toNNReal houter
-  have hrhs : (((A : ℝ≥0∞) * ((n / n.minFac : ℕ) : ℝ≥0∞)) / (n : ℝ≥0∞)).toNNReal =
-      (A : ℝ≥0) / (n.minFac : ℝ≥0) := by
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast,
-      ENNReal.toNNReal_natCast, ENNReal.toNNReal_natCast]
-    exact hmul
-  simpa [Game.succProbability, hrhs] using hnn
+  ennreal_to_nnreal at houter
+  simpa only [Game.succProbability, hmul] using houter
 
 /-! ### IT-MAC opening soundness over `ZMod n` (`1 / n.minFac` & `1 / p`) -/
 

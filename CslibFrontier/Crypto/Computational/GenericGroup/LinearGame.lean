@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.ENNRealToNNReal
 import Mathlib.Algebra.Field.ZMod
 
 /-!
@@ -1188,17 +1189,14 @@ theorem succProbability_linearGame_le [NeZero q] [Fintype S] [DecidableEq S]
           ε * (q : ℝ≥0) ^ Fintype.card ι) :
     (linearGame W A).succProbability ≤
       (((3 * T + Fintype.card ι + 1 + Fintype.card κ).choose 2 : ℕ) : ℝ≥0) / q + ε := by
-  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
   have hle : linearGame W A true ≤
-      (((((3 * T + Fintype.card ι + 1 + Fintype.card κ).choose 2 : ℕ) : ℝ≥0) / q + ε : ℝ≥0) :
-        ℝ≥0∞) := by
+      (((3 * T + Fintype.card ι + 1 + Fintype.card κ).choose 2 : ℕ) : ℝ≥0∞) / q + ε := by
     refine (linearGame_le_bind_permLinearGame W A).trans
       (PMF.bind_apply_le_on_support _ fun j _ => ?_)
     rw [permLinearGame_eq_bind_detGame]
     refine PMF.bind_apply_le_on_support _ fun Ω _ => ?_
-    refine (detGame_apply_le hq W (fun g u => ProbOracleComp.isQueryBounded_fixCoins
-      (isQueryBounded_relabelOut j hA g u) _) ε hW).trans_eq ?_
-    rw [ENNReal.coe_add, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hle).trans_eq (ENNReal.toNNReal_coe _)
+    exact detGame_apply_le hq W (fun g u => ProbOracleComp.isQueryBounded_fixCoins
+      (isQueryBounded_relabelOut j hA g u) _) ε hW
+  ennreal_to_nnreal [Game.succProbability] using hle
 
 end Cslib.Crypto.GenericGroup

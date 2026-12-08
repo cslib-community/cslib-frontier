@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Readback
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QuerySpec
 import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual record readback after one-slot production
@@ -103,9 +104,7 @@ theorem exec_construct {w n D g p : ℕ} (values : ℕ → ℤ)
     (by rw [cursor.pieces]; exact hH)
     (by rw [hi, cursor.chunks, cursor.pieces]
         change chunk * H + idx.piece < K * H
-        have hm := Nat.mul_le_mul_right H (Nat.succ_le_of_lt hchunk)
-        rw [Nat.succ_mul] at hm
-        omega)
+        stride_omega)
     (by rw [cursor.stride, cursor.size, cursor.dimension])
     (by rw [hmod, cursor.pieceLength, cursor.size]; exact hfirst)
     (by rw [hdiv, hdesc.1, cursor.modulus]; exact idx.residue.isLt)

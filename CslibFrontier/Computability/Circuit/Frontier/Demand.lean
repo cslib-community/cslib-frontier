@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 
 /-!
@@ -59,9 +60,8 @@ theorem isLittleO_log_affine {α β : ℝ} (hα : 0 ≤ α) (hβ : 1 ≤ β) :
     (Eventually.of_forall fun n =>
       Real.log_nonneg (by linarith [mul_nonneg hα (Nat.cast_nonneg n)])) ?_
   filter_upwards [eventually_ge_atTop 1] with n hn
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  rw [← Real.log_mul (by positivity) (by positivity)]
-  exact Real.log_le_log (by positivity) (by nlinarith)
+  rw [← Real.log_mul (by positivity) (by cast_linarith)]
+  exact Real.log_le_log (by positivity) (by cast_nlinarith)
 
 /-- Changing from base `q ≥ 2` to the natural logarithm costs at most the factor
 `1 / log 2 ≤ 4 + 1 / log 2`. -/
@@ -114,10 +114,9 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
     eventually_const_le_mul (|C| + η * κ) hδ] with n hE hlogn hn1 hC
   intro s v w hs hv hvκ hdemand hsupply
   by_contra! hsn
-  have hN : (1 : ℝ) ≤ n := by exact_mod_cast hn1
   -- The size of the circuit is at most `(1 + 1/A) n`, so the graph has `O(n)` vertices.
   have hεn : 0 ≤ ε * n := by positivity
-  have hsA : s ≤ (1 + 1 / A) * n := by nlinarith
+  have hsA : s ≤ (1 + 1 / A) * n := by cast_nlinarith
   have hv' : v ≤ κ * (2 + 1 / A) * n + κ := by
     linarith [mul_le_mul_of_nonneg_left (show n + s + 1 ≤ (2 + 1 / A) * n + 1 by nlinarith) hκ]
   -- The logarithmic term of the demand.
@@ -136,7 +135,7 @@ theorem eventually_lt_of_demand {A : ℝ} (hA : 0 < A) {κ : ℝ} (hκ : 0 ≤ �
   have hBn : η * B * n = η / A * n + η * κ * (2 + 1 / A) * n := by rw [hB_def]; ring
   have hηBn : η * B * n ≤ A * ε / 2 * n := mul_le_mul_of_nonneg_right hηB (Nat.cast_nonneg n)
   have hδn : δ * n = A * ε * n / 10 := by rw [hδ_def]; ring
-  linarith [le_abs_self C, (by positivity : 0 < A * ε * n)]
+  cast_nlinarith [le_abs_self C, mul_pos hA hε]
 
 /-- **Demand with a margin.** Below `(1 + 1/A - ε) n`, the frontier, the error, and the
 logarithmic term fall short of `n` by the linear margin `A ε n / 2`: for some slack `η > 0`,

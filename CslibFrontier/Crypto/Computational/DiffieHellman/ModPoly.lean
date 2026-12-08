@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -177,17 +178,6 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
       (fun z : (ℕ × List ℕ) × ℕ => polyMulLinear z.1.1 z.2 z.1.2)
       (encProd (encProd encNat (encList encNat)) encNat) (encList encNat) := by
     fun_prop
-  have hqPoly : PolyBounded (fun a => (encIn a).length) fun a => (encNat (q a)).length :=
-    hq.polyBounded_length
-  have hcsPoly : PolyBounded (fun a => (encIn a).length) fun a => (cs a).length :=
-    hcs.polyBounded_length.mono fun a => length_le_length_encList encNat (cs a)
-  have hinitPoly : PolyBounded (fun a => (encIn a).length) fun a => (init a).length :=
-    hinit.polyBounded_length.mono fun a => length_le_length_encList encNat (init a)
-  have hSize : PolyBounded (fun a => (encIn a).length)
-      fun a => (encList encNat (init a)).length +
-        ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1) :=
-    hinit.polyBounded_length.add ((hinitPoly.add hcsPoly).mul
-      (((PolyBounded.const 2).mul hqPoly).add (.const 1)))
   exact (ComputableInPolyTime.foldlWith_spec
     (step := fun q acc c => polyMulLinear q c acc) hq hcs hinit hstep
     (fun a pre acc =>
@@ -202,7 +192,9 @@ theorem computableInPolyTime_foldl_polyMulLinear {γ : Type} {encIn : γ ↪ Lis
       have hlen' := length_polyMulLinear_le (q a) c acc
       simp only [List.length_append, List.length_singleton]
       exact Or.inr ⟨by omega, fun x hx => mem_polyMulLinear_lt hx⟩)
-    hSize
+    (size := fun a => (encList encNat (init a)).length +
+      ((init a).length + (cs a).length) * (2 * (encNat (q a)).length + 1))
+    (by growth_poly)
     fun a pre acc hpre hinv => by
       rcases hinv with ⟨_, rfl⟩ | ⟨hlen, hlt⟩
       · exact Nat.le_add_right _ _
@@ -303,12 +295,6 @@ theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
   have hzip : ComputableInPolyTime (fun a => (coeffs a).zip (powersWords a))
       encIn (encList (encProd encNat encBits)) := by
     fun_prop
-  have hSize : PolyBounded (fun a => (encIn a).length)
-      fun a => max (F.encode (d a) 0).length (cap a) := by
-    have h0 := hzero.polyBounded_length
-    have hc : PolyBounded (fun a => (encIn a).length) cap := by
-      simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded_length
-    exact (h0.add hc).mono fun a => Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩
   exact ComputableInPolyTime.foldlWith_inv (step := step) (hd.prod hcap) hzip hzero hstep
     (fun a acc => acc.length ≤ max (F.encode (d a) 0).length (cap a))
     (fun _ => le_max_left _ _)
@@ -317,7 +303,7 @@ theorem computableInPolyTime_evalPowers (F : PrimeOrderGroupFamily) {γ : Type}
       split_ifs with h
       · exact h.trans (le_max_right _ _)
       · simp)
-    hSize
+    (size := fun a => max (F.encode (d a) 0).length (cap a)) (by growth_poly)
     (fun _ acc h => h)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

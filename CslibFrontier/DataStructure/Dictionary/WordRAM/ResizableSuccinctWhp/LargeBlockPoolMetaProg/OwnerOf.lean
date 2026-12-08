@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Owner-Lookup Metadata Program for `BlockPoolState`
@@ -94,19 +95,16 @@ private theorem ownerOf_p_top_bounds {bp : BlockPoolState} (hcv : bp.CoreValid) 
   have hns := bp.nSide_eq
   unfold BlockPoolState.rem at hns
   have hrem := Nat.mod_lt bp.nSide hK_pos
-  have hp_lt_mul : p < (bp.bFull + 1) * bp.K := by
-    rw [Nat.add_one_mul]
+  have hp_lt_mul : p < (bp.bFull + 1) * bp.K := by stride_omega
+  have hdiv_le : p / bp.K ≤ bp.bFull := by
+    have : p / bp.K < bp.bFull + 1 := by stride_omega
     omega
-  have hdiv_le : p / bp.K ≤ bp.bFull :=
-    Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hK_pos).mpr hp_lt_mul)
   rcases lt_or_eq_of_le hdiv_le with hlt | heq
   · have hlt' := hcv.effBlk_lt_bFull hlt (p % bp.K)
     exact ⟨hlt'.le, Or.inl hlt'⟩
   · have hmod_rem : p % bp.K < bp.rem := by
-      have := Nat.div_add_mod p bp.K
-      rw [heq, Nat.mul_comm] at this
       unfold BlockPoolState.rem
-      omega
+      stride_omega [Nat.mul_comm bp.K (p / bp.K)]
     rw [heq, hcv.effBlk_bFull]
     exact ⟨le_rfl, Or.inr hmod_rem⟩
 
@@ -148,13 +146,8 @@ private theorem ownerOf_bounds {p : ℕ} {L : BlockPoolLayout} {bp : BlockPoolSt
     hP_top.2, fun ht1 => ?_, fun ht2 => ?_, fun hn1 hn2 => ?_⟩
   · have hP_lt := hlt_top (by omega)
     have hsb := hcv.slab_bwd P hP_lt ht1
-    have hoff := Nat.mod_lt p hcv.K_pos
-    have hq_le : (bp.blkMeta2 P + 1) * bp.K ≤ bp.q (bp.blkMeta1 P) * bp.K :=
-      Nat.mul_le_mul_right _ hsb.2.1
-    rw [Nat.add_one_mul] at hq_le
-    refine ⟨hP_lt, hrep.M_eq ▸ hsb.1, ?_⟩
-    unfold BlockPoolState.bktCount
-    omega
+    have := hcv.K_pos
+    refine ⟨hP_lt, hrep.M_eq ▸ hsb.1, by unfold BlockPoolState.bktCount; stride_omega⟩
   · have hP_lt := hlt_top (by omega)
     have hac := hcv.act_bwd P hP_lt ht2
     have hcur_le := (hcv.bkt_bounds (bp.blkMeta1 P) hac.1).2.2.2.2

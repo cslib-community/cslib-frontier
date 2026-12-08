@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # MAC-then-encrypt over the one-block PRF cipher: random pads
@@ -527,23 +528,16 @@ theorem isOraclePPT_mteCIToPrfDistinguisher (M : MACScheme) (ptLen : ℕ → ℕ
       (isOraclePPTOn_mteCIToPrfHandler M ptLen hptLenPoly) (.const [])
       (fun _ _ => True) (fun _ => trivial) (by fun_prop)
     intro p request log _ result hresult
-    unfold mteCIToPrfHandler at hresult
-    dsimp only at hresult
-    split_ifs at hresult with hlenEq
-    · obtain ⟨tag, _, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨r, hr, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      have hrLen : r.length = p.1.1 := BitString.length_of_mem_support_uniformList <| by
+    supp_cases hresult [mteCIToPrfHandler] with
+      ⟨_, _, _, r, hr, _, ⟨rawPad, _, rfl⟩, rfl⟩ | ⟨_, rfl⟩
+    · have hrLen : r.length = p.1.1 := BitString.length_of_mem_support_uniformList <| by
         rwa [← BitString.eval_sampleList, ← ProbOracleComp.support_sample]
-      obtain ⟨pad, hpad, hresult⟩ := OracleComp.mem_supportWith_bind_iff.mp hresult
-      obtain ⟨rawPad, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hpad
-      cases OracleComp.eq_of_mem_supportWith_pure hresult
       refine ⟨trivial, ?_, ?_⟩
       · simp only [List.length_append, List.length_zipWith, List.length_take, hrLen]; omega
       · simp only [encList_cons, List.length_append, length_delimit, encBits_apply,
           List.length_zipWith, List.length_take, hrLen]
         lia
-    · cases OracleComp.eq_of_mem_supportWith_pure hresult
-      exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
+    · exact ⟨trivial, by simp, Nat.le_add_right _ _⟩
   unfold mteCIToPrfDistinguisher
   exact (IsOraclePPTOn.cond (by polytime)
     ((M.keyGen_ppt.preprocess

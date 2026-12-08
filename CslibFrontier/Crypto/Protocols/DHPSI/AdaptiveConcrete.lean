@@ -21,6 +21,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete correctness of DH-PSI against adaptive adversaries
@@ -354,10 +355,7 @@ theorem adaptiveCorrectnessGame_succWithin (α β : ∀ κ, (ZMod (q κ))ˣ) :
           ∀ s ∈ ((A κ).run fun x => pure (H x)).eval.support, s.1.card * s.2.card ≤ r.pairs)
       (fun κ r => ((r.queries.choose 2 + r.pairs : ℕ) : ℝ≥0) / Fintype.card (G κ)) :=
   fun κ r A hA => by
-    refine (ENNReal.toNNReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (by simp))
-      (adaptiveCorrectnessGame_apply_true_le (α κ) (β κ) hA.1 hA.2)).trans_eq ?_
-    rw [ENNReal.toNNReal_mul, ENNReal.toNNReal_natCast, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_natCast]
-    exact (div_eq_mul_inv _ _).symm
+    ennreal_to_nnreal [Game.succProbability, ← div_eq_mul_inv] using
+      adaptiveCorrectnessGame_apply_true_le (α κ) (β κ) hA.1 hA.2
 
 end Cslib.Crypto.Protocols.DHPSI

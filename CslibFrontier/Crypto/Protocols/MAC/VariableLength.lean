@@ -23,6 +23,7 @@ import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
@@ -1417,14 +1418,8 @@ theorem succProbability_blockwiseGame_le (F : BlockwiseMACForger) (tagBound : �
       Game.succProbability
         (ProbComp.eval (M.eufCmaGame (M.blockwiseBoundedReduction fullEncoder tagBound F) n)) +
         ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n) := by
-  have hle := M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
-  have herr : ((↑(((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0) / 2 ^ fieldWidth (M.msgLen n)) : ℝ≥0∞)) =
-      ((∑ i ∈ Finset.range Q, i : ℕ) : ℝ≥0∞) / 2 ^ fieldWidth (M.msgLen n) := by
-    simp [ENNReal.coe_div (pow_ne_zero _ two_ne_zero)]
-  rw [← herr] at hle
-  have hm := ENNReal.toNNReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.coe_ne_top⟩) hle
-  rwa [ENNReal.toNNReal_add (PMF.apply_ne_top _ _) ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at hm
+  ennreal_to_nnreal [Game.succProbability] using
+    M.blockwiseGame_le_blockwiseBoundedReduction F tagBound n Q hF htagBound
 
 /-! ### Uniform asymptotic security and separations -/
 

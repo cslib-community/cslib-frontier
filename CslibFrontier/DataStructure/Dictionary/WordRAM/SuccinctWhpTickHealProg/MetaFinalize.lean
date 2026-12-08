@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Final Bucket Metadata, Trie-Child Zeroing, and Header Finalization for `csrToFastGenProg`
@@ -671,9 +672,9 @@ theorem writeHealHdrsAndTrieMetaProg_spec {c U V w n_max base freeTop : ℕ}
     repeat refine StepSpec.bind (StepSpec.write (by omega)
       (by first | exact hft_fit | exact h5_fit | exact h1_fit | exact h0_fit)) ?_
     exact StepSpec.pure _ _
-  have hm_ge16 : ∀ a, (a < base ∨ base + 16 ≤ a) → m_fin a = m_tm1 a := by
-    intro a ha; dsimp only [m_fin, upd]
-    repeat rw [Function.update_of_ne (by omega)]
+  have hm_ge16 : ∀ a, (a < base ∨ base + 16 ≤ a) → m_fin a = m_tm1 a := fun a ha => by
+    dsimp only [m_fin, upd]
+    update_simp
   have h0_pow : 0 < 2 ^ gBits := Nat.two_pow_pos _
   have hhdrs :
       m_fin (base + hdrMode) = 1 ∧
@@ -696,9 +697,7 @@ theorem writeHealHdrsAndTrieMetaProg_spec {c U V w n_max base freeTop : ℕ}
       hdrStageCursor, hdrDirtyCount, hdrDirtyIdx, hdrRebCandSalt, hdrRebScanCursor,
       hdrRebInsCount, hdrRebCollision, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc,
       hdrBuf1ItemAlloc]
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (
-      repeat rw [Function.update_of_ne (by omega)]
-      exact Function.update_self _ _ _)
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> update_simp
   refine ⟨by rw [hstep.state_eq], hstep.valid, ?_⟩
   rw [hstep.state_eq]; dsimp only
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := hhdrs

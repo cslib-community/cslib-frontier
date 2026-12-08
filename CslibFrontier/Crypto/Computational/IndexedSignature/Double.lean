@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.Negligible
@@ -441,11 +442,8 @@ theorem succProbability_indexedEufCmaGame_double_le {S : IndexedSignatureScheme}
     · simp
     · rcases out with ⟨⟨_ | _ | u, msg, σ⟩, signed⟩ <;>
         simp [doubleKeyDecoder.decode_enc, -encProd_apply, -Cslib.Encoding.encProd_apply]
-  have hne : (2 : ℝ≥0∞) *
-      (ProbComp.eval (S.indexedEufCmaGame (S.doubleForger bound adversary) n)) true ≠ ⊤ :=
-    ENNReal.mul_ne_top ENNReal.ofNat_ne_top (PMF.apply_ne_top _ _)
-  simpa only [Game.succProbability, ENNReal.toNNReal_mul, ENNReal.toNNReal_ofNat] using
-    ENNReal.toNNReal_mono hne (htwo ▸ hgame.trans (add_le_add (hslot false) (hslot true)))
+  ennreal_to_nnreal [Game.succProbability] using
+    htwo ▸ hgame.trans (add_le_add (hslot false) (hslot true))
 
 /-! ### Strict oracle-PPT efficiency of `doubleForger` -/
 

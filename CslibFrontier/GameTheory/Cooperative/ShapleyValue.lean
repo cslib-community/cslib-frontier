@@ -216,10 +216,6 @@ private theorem card_fin_lt {n : ℕ} (m : Fin n) :
     (Finset.univ.filter (fun k : Fin n => k < m)).card = (m : ℕ) := by
   rw [Finset.filter_gt_eq_Iio, Fin.card_Iio]
 
-private theorem card_fin_gt {n : ℕ} (m : Fin n) :
-    (Finset.univ.filter (fun k : Fin n => m < k)).card = n - 1 - (m : ℕ) := by
-  rw [Finset.filter_lt_eq_Ioi, Fin.card_Ioi]
-
 omit [DecidableEq A] in
 private theorem card_orderPredecessors (σ : Fin (Fintype.card A) ≃ A) (i : A) :
     (orderPredecessors σ i).card = (σ.symm i : ℕ) := by
@@ -239,108 +235,78 @@ private theorem card_filter_orderPredecessors_eq (i : A) {S : Finset A}
   set n := Fintype.card A
   set s := S.card
   have hiS : i ∉ S := fun hi => (Finset.mem_erase.1 (hS hi)).1 rfl
-  have hs_lt : s < n := by dsimp only [n, s]; finset_card
+  have hs_lt : s < n := by
+    dsimp only [n, s]
+    finset_card
   let iPos : Fin n := ⟨s, hs_lt⟩
-  set R : Finset A := (Finset.univ.erase i) \ S
-  let LIdx := {k : Fin n // k < iPos}
-  let GIdx := {k : Fin n // iPos < k}
-  let LVal := {x : A // x ∈ S}
-  let GVal := {x : A // x ∈ R}
-  -- Bijection between orderings with `orderPredecessors σ i = S` and pairs `(LIdx ≃ LVal) ×
-  -- (GIdx ≃ GVal)`.
-  let bij : {σ : Fin n ≃ A // orderPredecessors σ i = S} ≃ (LIdx ≃ LVal) × (GIdx ≃ GVal) :=
-    { toFun := fun ⟨σ, hσ⟩ =>
-        have hpos_eq : σ.symm i = iPos :=
-          Fin.ext ((card_orderPredecessors σ i).symm.trans (hσ ▸ rfl))
-        have hσ_iPos : σ iPos = i := by
-          rw [← hpos_eq, σ.apply_symm_apply]
-        -- `σ` maps positions before (after) `iPos` onto `S` (onto `R`).
-        ( σ.subtypeEquiv fun k => by
-            rw [← hσ, mem_orderPredecessors, σ.symm_apply_apply, hpos_eq],
-          σ.subtypeEquiv fun k => by
-            simp only [R, ← hσ, Finset.mem_sdiff, Finset.mem_erase, mem_orderPredecessors,
-              σ.symm_apply_apply, Finset.mem_univ, and_true, not_lt, ← hσ_iPos,
-              σ.injective.ne_iff]
-            exact ⟨fun h => ⟨h.ne', h.le⟩, fun h => lt_of_le_of_ne h.2 h.1.symm⟩ )
-      invFun := fun ⟨eL, eG⟩ =>
-        let fwd : Fin n → A := fun k =>
-          if hlt : k < iPos then (eL ⟨k, hlt⟩).val
-          else if hgt : iPos < k then (eG ⟨k, hgt⟩).val
-          else i
-        have hmemR : ∀ x : A, x ∉ S → x ≠ i → x ∈ R := fun x hxS hxi =>
-          Finset.mem_sdiff.2 ⟨Finset.mem_erase.2 ⟨hxi, Finset.mem_univ x⟩, hxS⟩
-        let bwd : A → Fin n := fun x =>
-          if hxS : x ∈ S then (eL.symm ⟨x, hxS⟩).val
-          else if hxi : x = i then iPos
-          else (eG.symm ⟨x, hmemR x hxS hxi⟩).val
-        have hleft : Function.LeftInverse bwd fwd := fun k => by
-          dsimp only [fwd, bwd]
-          by_cases hlt : k < iPos
-          · simp only [hlt, (eL ⟨k, hlt⟩).property, ↓reduceDIte, Subtype.eta,
-              Equiv.symm_apply_apply]
-          · by_cases hgt : iPos < k
-            · obtain ⟨hmemE, hnotS⟩ := Finset.mem_sdiff.1 (eG ⟨k, hgt⟩).property
-              simp only [hlt, hgt, hnotS, (Finset.mem_erase.1 hmemE).1, ↓reduceDIte, Subtype.eta,
-                Equiv.symm_apply_apply]
-            · have heq : k = iPos := le_antisymm (not_lt.1 hgt) (not_lt.1 hlt)
-              subst heq
-              simp only [lt_irrefl, hiS, ↓reduceDIte]
-        have hright : Function.RightInverse bwd fwd := fun x => by
-          dsimp only [fwd, bwd]
-          by_cases hxS : x ∈ S
-          · simp only [hxS, (eL.symm ⟨x, hxS⟩).property, ↓reduceDIte, Subtype.eta,
-              Equiv.apply_symm_apply]
-          · by_cases hxi : x = i
-            · subst hxi
-              simp only [hxS, ↓reduceDIte, lt_irrefl]
-            · have hkgt : iPos < (eG.symm ⟨x, hmemR x hxS hxi⟩).val :=
-                (eG.symm ⟨x, hmemR x hxS hxi⟩).property
-              simp only [hxS, hxi, not_lt_of_gt hkgt, hkgt, ↓reduceDIte, Subtype.eta,
-                Equiv.apply_symm_apply]
-        ⟨⟨fwd, bwd, hleft, hright⟩, by
-          ext x
-          simp only [orderPredecessors, Finset.mem_filter, Finset.mem_univ, true_and]
-          change bwd x < bwd i ↔ x ∈ S
-          have hbwdi : bwd i = iPos := by simp only [bwd, hiS, ↓reduceDIte]
-          rw [hbwdi]
-          dsimp only [bwd]
-          by_cases hxS : x ∈ S
-          · simp only [hxS, ↓reduceDIte, (eL.symm ⟨x, hxS⟩).property]
-          · simp only [hxS, ↓reduceDIte, iff_false]
-            by_cases hxi : x = i
-            · simp only [hxi, ↓reduceDIte, lt_irrefl, not_false_eq_true]
-            · simp only [hxi, ↓reduceDIte]
-              exact not_lt_of_gt (eG.symm ⟨x, hmemR x hxS hxi⟩).property⟩
-      left_inv := fun ⟨σ, hσ⟩ => by
-        ext k
-        have hpos_eq : σ.symm i = iPos :=
-          Fin.ext ((card_orderPredecessors σ i).symm.trans (hσ ▸ rfl))
-        change (if hlt : k < iPos then σ k else if hgt : iPos < k then σ k else i) = σ k
-        split_ifs with hlt hgt
-        iterate 2 rfl
-        · have heq : k = iPos := le_antisymm (not_lt.1 hgt) (not_lt.1 hlt)
-          rw [heq, ← hpos_eq, σ.apply_symm_apply]
-      right_inv := fun ⟨eL, eG⟩ => by
-        ext ⟨k, hk⟩
-        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).val
-            else if hgt : iPos < k then (eG ⟨k, hgt⟩).val else i) = (eL ⟨k, hk⟩).val
-          split_ifs
-          rfl
-        · change (if hlt : k < iPos then (eL ⟨k, hlt⟩).val
-            else if hgt : iPos < k then (eG ⟨k, hgt⟩).val else i) = (eG ⟨k, hk⟩).val
-          have hnotlt : ¬ k < iPos := not_lt_of_gt hk
-          split_ifs
-          rfl }
-  have hcard_LIdx : Fintype.card LIdx = s := (Fintype.card_subtype _).trans (card_fin_lt iPos)
-  have hcard_LVal : Fintype.card LVal = s := Fintype.card_coe S
-  have hcard_GIdx : Fintype.card GIdx = n - 1 - s :=
-    (Fintype.card_subtype _).trans (card_fin_gt iPos)
-  have hcard_GVal : Fintype.card GVal = n - 1 - s := by
-    rw [Fintype.card_coe]; dsimp only [R, n, s]; finset_card
-  have hequivL : LIdx ≃ LVal := Fintype.equivOfCardEq (hcard_LIdx.trans hcard_LVal.symm)
-  have hequivG : GIdx ≃ GVal := Fintype.equivOfCardEq (hcard_GIdx.trans hcard_GVal.symm)
-  rw [← Fintype.card_subtype, Fintype.card_congr bij, Fintype.card_prod,
-    Fintype.card_equiv hequivL, Fintype.card_equiv hequivG, hcard_LIdx, hcard_GIdx]
+  let K := {k : Fin n // k ≠ iPos}
+  let B := {x : A // x ≠ i}
+  let eIdx : Option ({k : K // k.val < iPos} ⊕ {k : K // ¬ k.val < iPos}) ≃ Fin n :=
+    (Equiv.sumCompl (fun k : K => k.val < iPos)).optionCongr.trans (Equiv.optionSubtypeNe iPos)
+  let eVal : Option ({x : B // x.val ∈ S} ⊕ {x : B // x.val ∉ S}) ≃ A :=
+    (Equiv.sumCompl (fun x : B => x.val ∈ S)).optionCongr.trans (Equiv.optionSubtypeNe i)
+  let Φ (p : ({k : K // k.val < iPos} ≃ {x : B // x.val ∈ S}) ×
+      ({k : K // ¬ k.val < iPos} ≃ {x : B // x.val ∉ S})) : Fin n ≃ A :=
+    eIdx.symm.trans ((p.1.sumCongr p.2).optionCongr.trans eVal)
+  have hΦ_inj : Function.Injective Φ := fun ⟨eL₁, eG₁⟩ ⟨eL₂, eG₂⟩ h => by
+    refine Prod.ext (Equiv.ext fun k => ?_) (Equiv.ext fun k => ?_)
+    · simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inl k))))) h
+    · simpa [Φ] using congrArg (fun σ => eVal.symm (σ (eIdx (some (Sum.inr k))))) h
+  have himg : Finset.univ.filter (fun σ : Fin n ≃ A => orderPredecessors σ i = S) =
+      Finset.univ.image Φ := by
+    ext σ
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+    constructor
+    · intro hσ
+      have hpos : σ.symm i = iPos :=
+        Fin.ext ((card_orderPredecessors σ i).symm.trans (hσ ▸ rfl))
+      let σ' : K ≃ B := σ.subtypeEquiv fun k => by
+        simpa [← hpos] using (σ.injective.ne_iff (x := k) (y := σ.symm i)).symm
+      have hlt : ∀ k : K, k.val < iPos ↔ (σ' k).val ∈ S := fun k => by
+        rw [← hσ, mem_orderPredecessors, hpos]
+        exact (σ.symm_apply_apply k.val).symm ▸ Iff.rfl
+      refine ⟨(σ'.subtypeEquiv hlt, σ'.subtypeEquiv fun k => not_congr (hlt k)), ?_⟩
+      ext k
+      obtain ⟨z, rfl⟩ := eIdx.surjective k
+      simp only [Φ, Equiv.trans_apply, Equiv.symm_apply_apply, Equiv.optionCongr_apply]
+      rcases z with _ | (a | b)
+      · change i = σ iPos
+        rw [← hpos, σ.apply_symm_apply]
+      · rfl
+      · rfl
+    · rintro ⟨⟨eL, eG⟩, rfl⟩
+      have hσi : (Φ (eL, eG)).symm i = iPos := by
+        have h1 : eVal.symm i = none := eVal.symm_apply_eq.mpr rfl
+        simp only [Φ, Equiv.symm_trans_apply, Equiv.symm_symm, h1]
+        rfl
+      ext x
+      rw [mem_orderPredecessors, hσi]
+      obtain ⟨z, rfl⟩ := eVal.surjective x
+      simp only [Φ, Equiv.symm_trans_apply, Equiv.symm_symm, Equiv.symm_apply_apply]
+      rcases z with _ | (a | b)
+      · change iPos < iPos ↔ i ∈ S
+        simp [hiS]
+      · exact ⟨fun _ => a.property, fun _ => (eL.symm a).property⟩
+      · exact ⟨fun h => absurd h (eG.symm b).property, fun h => absurd h b.property⟩
+  have hLIdx : Fintype.card {k : K // k.val < iPos} = s :=
+    (Fintype.card_congr (Equiv.subtypeSubtypeEquivSubtype fun h => ne_of_lt h)).trans
+      ((Fintype.card_subtype _).trans (card_fin_lt iPos))
+  have hLVal : Fintype.card {x : B // x.val ∈ S} = s :=
+    (Fintype.card_congr
+      (Equiv.subtypeSubtypeEquivSubtype (p := (· ≠ i)) (q := (· ∈ S))
+        fun hx hxi => hiS (hxi ▸ hx))).trans (Fintype.card_coe S)
+  have hGIdx : Fintype.card {k : K // ¬ k.val < iPos} = n - 1 - s := by
+    have h1 := Fintype.card_congr eIdx
+    simp only [Fintype.card_option, Fintype.card_sum, hLIdx, Fintype.card_fin] at h1
+    omega
+  have hGVal : Fintype.card {x : B // x.val ∉ S} = n - 1 - s := by
+    have h1 := Fintype.card_congr eVal
+    simp only [Fintype.card_option, Fintype.card_sum, hLVal] at h1
+    omega
+  rw [himg, Finset.card_image_of_injective _ hΦ_inj, Finset.card_univ, Fintype.card_prod,
+    Fintype.card_equiv (Fintype.equivOfCardEq (hLIdx.trans hLVal.symm)),
+    Fintype.card_equiv (Fintype.equivOfCardEq (hGIdx.trans hGVal.symm)),
+    hLIdx, hGIdx]
 
 /-- Equivalence of the subset-size formula `shapleyValue` ([JainMahdian2007], Section 15.6.1,
 p. 403) and the uniform permutation-average formula `permShapleyValue` ([TardosVazirani2007],
