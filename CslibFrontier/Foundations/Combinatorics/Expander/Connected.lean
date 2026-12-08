@@ -449,14 +449,13 @@ this bound does not depend on the degree `d = |D|`, so it is stronger. -/
 theorem exists_walk_length_le_clog_of_spectralExpansion_lt (h : G.spectralExpansion < 1 / 4)
     (u v : V) : ∃ w : G.toSimpleGraph.Walk u v, w.length ≤ Nat.clog 4 (Fintype.card V) := by
   set t := Nat.clog 4 (Fintype.card V)
-  have hN : (Fintype.card V : ℝ) ≤ 4 ^ t := by exact_mod_cast Nat.le_pow_clog (by norm_num) _
   have hlam : G.spectralExpansion ^ t ≤ (1 / 4) ^ t := by gcongr
-  have hpos : (0 : ℝ) ≤ Fintype.card V - 1 := by
-    rw [sub_nonneg]; exact Nat.one_le_cast.2 (Fintype.card_pos_iff.2 ⟨u⟩)
   obtain ⟨k, rfl⟩ := G.exists_neighbor_pow_eq (t := t) (by
     calc G.spectralExpansion ^ t * (Fintype.card V - 1) ≤ (1 / 4) ^ t * (Fintype.card V - 1) :=
-          mul_le_mul_of_nonneg_right hlam hpos
-      _ < (1 / 4) ^ t * 4 ^ t := by gcongr; linarith
+          mul_le_mul_of_nonneg_right hlam (by cast_linarith [Fintype.card_pos_iff.2 ⟨u⟩])
+      _ < (1 / 4) ^ t * 4 ^ t := by
+        gcongr
+        cast_linarith [Nat.le_pow_clog (b := 4) (by norm_num) (Fintype.card V)]
       _ = 1 := by rw [← mul_pow]; norm_num) u v
   exact G.exists_walk_length_le_neighbor_pow t u k
 

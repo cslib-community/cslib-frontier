@@ -951,14 +951,8 @@ private theorem logb_subIndepCount_le_of_step [Fintype V] {arc : V → V → Pro
               treePot (subRootRatio arc v)) := Finset.sum_le_sum hchild
       _ = _ := by
         rw [Finset.sum_sub_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum]
-  have hcard_r : ((arcSubtree arc u).card : ℝ) =
-      1 + ∑ v ∈ arcKids arc u, ((arcSubtree arc v).card : ℝ) := by
-    exact_mod_cast card_arcSubtree_eq hrank hin u
-  have hedges_r : (subEdges arc u : ℝ) =
-      ((arcKids arc u).card : ℝ) + ∑ v ∈ arcKids arc u, (subEdges arc v : ℝ) := by
-    exact_mod_cast subEdges_eq hrank hin u
-  rw [logb_subIndepCount_eq hrank hin u, hcard_r, hedges_r]
-  linarith
+  rw [logb_subIndepCount_eq hrank hin u]
+  cast_linarith [card_arcSubtree_eq hrank hin u, subEdges_eq hrank hin u]
 
 /-- Bottom-up Tree-DP invariant: every internal vertex `u` satisfies `p(T_u) ∈ [1 / 2, 4 / 5]`
 and the quadratic-potential entropy bound. -/

@@ -486,13 +486,12 @@ theorem circleMap_dist_le [Finite V] {v₀ : V} {c : W.graph.Walk v₀ v₀} (hc
   rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
   let d : ℝ := Int.fract ((t - s) / L) * L
   obtain ⟨hd0, hdL⟩ : 0 ≤ d ∧ d < L := fract_mul_mem_Ico hL _
-  have hk_nn : 0 ≤ (⌊(t - s) / L⌋ : ℝ) := by
-    exact_mod_cast Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)
   have ht_shift : t - s = d + (⌊(t - s) / L⌋ : ℝ) * L := eq_fract_mul_add_floor_mul hL _
   have hs_shift := eq_fract_mul_add_floor_mul hL s
   let r := Int.fract (s / L) * L
   obtain ⟨hr0, hrl⟩ : 0 ≤ r ∧ r < L := fract_mul_mem_Ico hL _
-  refine le_trans ?_ (show d ≤ t - s by nlinarith)
+  refine le_trans ?_ (show d ≤ t - s by
+    cast_nlinarith [Int.floor_nonneg.mpr (div_nonneg (sub_nonneg.mpr hst) hL.le)])
   rw [show t = (s + d) + (⌊(t - s) / L⌋ : ℝ) * L by linarith,
     circleMap_add_int_mul hc _ ⌊(t - s) / L⌋]
   have hsm : circleMap hc s = walkPoint c r := rfl

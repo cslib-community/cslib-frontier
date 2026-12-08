@@ -106,7 +106,6 @@ theorem exists_abs_sum_walk_pow_le (hG : G.toSimpleGraph.Preconnected) {f : V �
   rw [hproj, ZeroMemClass.coe_zero] at hlim
   obtain ⟨N₀, hN₀⟩ := Metric.tendsto_atTop.1 hlim ε hε
   refine ⟨max N₀ 1, fun N hN v => ?_⟩
-  have hN1 : (1 : ℝ) ≤ N := by exact_mod_cast le_of_max_le_right hN
   have hiter (j : ℕ) (x : EuclideanSpace ℝ V) : (W^[j] x).ofLp = (G.walk ^ j) x.ofLp := by
     induction j generalizing x with
     | zero => rfl
@@ -116,7 +115,7 @@ theorem exists_abs_sum_walk_pow_le (hG : G.toSimpleGraph.Preconnected) {f : V �
   rw [birkhoffAverage, birkhoffSum] at hcoord
   simp only [id, WithLp.ofLp_smul, WithLp.ofLp_sum, Pi.smul_apply, Finset.sum_apply, hiter,
     smul_eq_mul, Real.norm_eq_abs, abs_mul, abs_inv, Nat.abs_cast] at hcoord
-  rw [inv_mul_le_iff₀ (by linarith)] at hcoord
+  rw [inv_mul_le_iff₀ (by cast_linarith [le_of_max_le_right hN])] at hcoord
   linarith
 
 /-! ### Visit counts and their moments -/
