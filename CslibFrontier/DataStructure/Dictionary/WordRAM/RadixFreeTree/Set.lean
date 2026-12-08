@@ -17,6 +17,7 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -107,11 +108,8 @@ private theorem memBit_writeBitSlice_ne {base w idx idx' val : ℕ} (hw : 0 < w)
   have hdisj := readBitSlice_writeBitSlice_of_disjoint (base := base)
     (wOff := idx / w) (bOff := idx % w) (k := 1)
     (wOff' := idx' / w) (bOff' := idx' % w) (k' := 1) (w := w)
-    (Nat.mod_lt _ hw) (Nat.mod_lt _ hw) (by
-      have h1 : (idx / w) * w + idx % w = idx := by rw [Nat.mul_comm, Nat.div_add_mod]
-      have h2 : (idx' / w) * w + idx' % w = idx' := by rw [Nat.mul_comm, Nat.div_add_mod]
-      rw [h1, h2]
-      omega) mem val
+    (Nat.mod_lt _ hw) (Nat.mod_lt _ hw)
+    (by stride_omega [Nat.mul_comm (idx / w) w, Nat.mul_comm (idx' / w) w]) mem val
   unfold readBitSlice at hdisj
   have hmin : ∀ r, r < w → min 1 (w - r) = 1 := fun r hr => Nat.min_eq_left (by omega)
   have hp1 : 2 ^ 1 - 1 = 1 := rfl
@@ -148,8 +146,7 @@ private theorem extractFreeTreeAt_eq_of_outside_level {p : FreeTreeParams} {fron
     extractFreeTreeAt p m₁ h nodeIdx = extractFreeTreeAt p m₂ h nodeIdx :=
   extractFreeTreeAt_congr_levels hv hh (fun l hl' a ha => heq a fun hm => by
     simp only [FreeTreeParams.levelRegion, Set.mem_Ico] at ha hm
-    have : (l + 1) * p.regWords ≤ lvl * p.regWords := Nat.mul_le_mul_right _ (by omega)
-    omega) hbd
+    stride_omega) hbd
 
 private theorem head?_eq_none_iff_any_false {B : ℕ} (f : Fin B → Bool) :
     (BitString.positions f).head? = none ↔ (List.ofFn f).any id = false := by
@@ -397,18 +394,13 @@ private theorem levelRegion_subset_treeLevelsRegion {p : FreeTreeParams} {lvl h 
     p.levelRegion lvl ⊆ treeLevelsRegion p h := by
   intro x hx
   simp only [FreeTreeParams.levelRegion, treeLevelsRegion, Set.mem_Ico] at hx ⊢
-  have hmul : (lvl + 1) * p.regWords ≤ (h + 1) * p.regWords :=
-    Nat.mul_le_mul_right _ (by omega : lvl + 1 ≤ h + 1)
-  rw [Nat.succ_mul] at hx hmul
-  omega
+  stride_omega
 
 private theorem treeLevelsRegion_mono {p : FreeTreeParams} {h₁ h₂ : ℕ} (hle : h₁ ≤ h₂) :
     treeLevelsRegion p h₁ ⊆ treeLevelsRegion p h₂ := by
   intro x hx
   simp only [treeLevelsRegion, Set.mem_Ico] at hx ⊢
-  have hmul : (h₁ + 1) * p.regWords ≤ (h₂ + 1) * p.regWords :=
-    Nat.mul_le_mul_right p.regWords (by omega : h₁ + 1 ≤ h₂ + 1)
-  omega
+  stride_omega
 
 private theorem freeTreeSetAt_zero_ft {p : FreeTreeParams} {nodeIdx slot occBit : ℕ}
     {s : Memory.State} (hwf : Memory.WellFormed p.frp.w s) (hv : p.Valid s.frontier)
@@ -742,8 +734,7 @@ private theorem realizesBounded_freeTreeSetAt_succ {k : ℕ} (hh : k + 1 < 6)
     | exact (Nat.pow_pos hv.B_pos).ne' | exact Nat.mod_lt _ (Nat.pow_pos hv.B_pos)
     | exact hbit
     | exact (nodeFirstZero_framedTriple hv₁ hsp.2 (by omega) hch).1.1
-    | (have hmul : (k + 1) * p.regWords ≤ 6 * p.regWords := Nat.mul_le_mul_right _ (by omega)
-       omega)
+    | stride_omega
     | (rw [freeTreeSetAt_nfz_st hv₁ hsp.2 (k := k) (by omega) hch]
        have hpre := nodeReadBitSlicePre hv₁ hh hnd hco hb2
        exact ⟨hpre.1, rfl, hpre.2.2.1, hpre.2.2.2.1, hpre.2.2.2.2⟩)
