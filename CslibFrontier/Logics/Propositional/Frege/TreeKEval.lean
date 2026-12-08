@@ -1009,7 +1009,8 @@ namespace Cslib.Logic.PL.CNF
 
 /-- Depth-`1`, linear-line (`L.length ≤ 4 * ls.length`) simulation of Resolution proofs in
 unbounded-fan-in De Morgan `AC⁰`-Frege (`PHP.DMFrege.IsProof`): each hypothesis emits `1` line and
-each resolution step emits `4` lines (two weakenings, cut, and contraction). -/
+each resolution step emits `3` lines (two weakenings moving each pivot ahead of its filtered tail,
+followed by a direct cut producing `ofClause (c₁.resolvent c₂ v)`). -/
 theorem IsProof.dmFrege {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Clause V)}
     (h : φ.IsProof ls) :
     ∃ L, PHP.DMFrege.IsProof (φ.map PHP.DMFormula.ofClause) L ∧
@@ -1027,33 +1028,27 @@ theorem IsProof.dmFrege {V : Type*} [DecidableEq V] {φ : CNF V} {ls : List (Cla
     omega
   | @resolvent ls c₁ c₂ v _ hc₁ hc₂ _ _ ih =>
     obtain ⟨L, hL, hmem, hdep, hlen⟩ := ih
-    let R : List (PHP.DMFormula V) := (c₁.resolvent c₂ v).map fun l => .lit l.1 l.2
-    have hRdep : ∀ x ∈ R, x.depth ≤ 0 := fun _ hx => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
-      simp
-    have hsub (b : Bool) {c : Clause V} (hr : ∀ l ∈ c, l ≠ (v, b) → l ∈ c₁.resolvent c₂ v) :
-        ∀ x ∈ c.map (fun l => PHP.DMFormula.lit l.1 l.2),
-          x ∈ PHP.DMFormula.lit v b :: R := fun _ hx => by
+    let lits (c : Clause V) : List (PHP.DMFormula V) := c.map fun l => .lit l.1 l.2
+    let R₁ := lits (c₁.filter (· ≠ (v, true)))
+    let R₂ := lits (c₂.filter (· ≠ (v, false)))
+    have hsub (b : Bool) (c : Clause V) :
+        ∀ x ∈ lits c, x ∈ PHP.DMFormula.lit v b :: lits (c.filter (· ≠ (v, b))) := fun _ hx => by
       obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hx
       by_cases hlv : l = (v, b)
-      · exact hlv ▸ List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_map_of_mem (hr l hl hlv))
-    have hL₁ := hL.weaken (hmem c₁ hc₁)
-      (hsub true fun _ hl hlv => Clause.mem_resolvent.mpr (.inl ⟨hl, hlv⟩))
-    have hL₂ := hL₁.weaken (List.mem_cons_of_mem _ (hmem c₂ hc₂))
-      (hsub false fun _ hl hlv => Clause.mem_resolvent.mpr (.inr ⟨hl, hlv⟩))
-    have hL₃ := hL₂.cut (a := .lit v true) (gs := R) (List.mem_cons_of_mem _ List.mem_cons_self)
-      (by simp)
-    have hL₄ := hL₃.weaken List.mem_cons_self fun _ hx => (List.mem_append.mp hx).elim id id
-    have hcons_dep (b : Bool) : (PHP.DMFormula.or (.lit v b :: R)).depth ≤ 1 :=
-      PHP.DMFormula.depth_or_le (List.forall_mem_cons.mpr ⟨by simp, hRdep⟩)
-    refine ⟨_, hL₄, List.forall_mem_cons.mpr ⟨List.mem_cons_self,
+      · rw [hlv]
+        exact List.mem_cons_self
+      · exact List.mem_cons_of_mem _ (List.mem_map_of_mem (List.mem_filter.mpr ⟨hl, by simp [hlv]⟩))
+    have hL₁ := hL.weaken (hmem c₁ hc₁) (hsub true c₁)
+    have hL₂ := hL₁.weaken (List.mem_cons_of_mem _ (hmem c₂ hc₂)) (hsub false c₂)
+    have hL₃ := hL₂.cut (a := .lit v true) (gs := R₂) (List.mem_cons_of_mem _ List.mem_cons_self)
+      (by simpa only [PHP.DMFormula.neg_lit, Bool.not_true] using List.mem_cons_self)
+    have hres : PHP.DMFormula.ofClause (c₁.resolvent c₂ v) = .or (R₁ ++ R₂) := by
+      simp [PHP.DMFormula.ofClause, Clause.resolvent, R₁, R₂, lits, List.map_append]
+    refine ⟨_, hL₃, List.forall_mem_cons.mpr ⟨hres ▸ List.mem_cons_self,
         fun c' h' => by simp [hmem c' h']⟩,
-      List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_or_le hRdep,
-        List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_or_le
-            fun _ hx => (List.mem_append.mp hx).elim (hRdep _) (hRdep _),
-          List.forall_mem_cons.mpr ⟨hcons_dep false,
-            List.forall_mem_cons.mpr ⟨hcons_dep true, hdep⟩⟩⟩⟩, ?_⟩
+      List.forall_mem_cons.mpr ⟨hres ▸ PHP.DMFormula.depth_ofClause_le _,
+        List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le ((v, false) :: _),
+          List.forall_mem_cons.mpr ⟨PHP.DMFormula.depth_ofClause_le ((v, true) :: _), hdep⟩⟩⟩, ?_⟩
     simp only [List.length_cons]
     omega
 
