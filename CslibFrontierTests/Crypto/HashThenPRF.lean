@@ -49,7 +49,7 @@ example (msg : List Bool) :
   rw [eval_prfRealGame_hashThenPRFWordReduction (keyLen := fun _ => 2)
     (inLen := fun _ => 1) (outLen := fun _ => 1)
     (fun _ word => word.length == 1) (fun _ _ word => word) (fun _ query => query)
-    (fun _ _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ h => h) (readFirstReply msg) 1]
+    1 (fun _ _ _ hv => beq_iff_eq.mp hv) (fun _ _ h => h) (readFirstReply msg)]
   simp only [hashThenPRFWordRealGame, readFirstReply, ProbOracleComp.run_map,
     ProbOracleComp.run_query,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.pure_map, PMF.bind_const,
@@ -96,7 +96,7 @@ example (A : OracleDistinguisher) :
   intro valid H
   have hbound := advantage_prfIdealGame_hashThenPRFWordReduction_le
     (keyLen := fun _ => 2) (inLen := fun _ => 1) (outLen := fun _ => 1)
-    valid H (fun _ _ _ _ _ => rfl) A 1
+    valid H 1 (fun _ _ _ _ => rfl) A
   have hnoCollision (ms : List (List Bool)) (k : BitString 2) :
       ¬ ∃ m ∈ ms, ∃ m' ∈ ms, m ≠ m' ∧ valid 1 m = true ∧ valid 1 m' = true ∧
         BitString.ofList 1 (H 1 (List.ofFn k) m) = BitString.ofList 1 (H 1 (List.ofFn k) m') := by

@@ -181,10 +181,10 @@ answers. Invalid messages receive the empty word in both experiments. -/
 theorem eval_prfRealGame_hashThenPRFWordReduction {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+    (n : ℕ) (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
       (H n key msg).length = inLen n)
     (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) :
     ProbComp.eval (prfRealGame inLen F (hashThenPRFWordReduction keyLen outLen valid H A) n) =
       ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n) := by
   simp only [prfRealGame, hashThenPRFWordRealGame, hashThenPRFWordReduction,
@@ -197,7 +197,7 @@ theorem eval_prfRealGame_hashThenPRFWordReduction {keyLen inLen outLen : ℕ →
   have hprfKey := BitString.length_of_mem_support_uniformList hf
   refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
   by_cases hv : valid n req.2 = true
-  · have hlen := hH n hashKey req.2 (BitString.length_of_mem_support_uniformList hh) hv
+  · have hlen := hH hashKey req.2 (BitString.length_of_mem_support_uniformList hh) hv
     have hcap :=
       (hF prfKey (H n hashKey req.2) (hprfKey.symm ▸ hlen)).trans (congrArg outLen hprfKey)
     simp only [hashThenPRFWordHandler, hv, ite_true, ProbOracleComp.run_map,
@@ -308,9 +308,9 @@ private theorem map_fst_runWith_answer_uniformList_eq_eager (inLen outLen : ℕ)
 
 private theorem eval_prfIdealGame_hashThenPRFWordReduction (keyLen inLen outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+    (n : ℕ) (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
       (H n key msg).length = inLen n)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) :
     ProbComp.eval (prfIdealGame inLen outLen (hashThenPRFWordReduction keyLen outLen valid H A) n) =
       (PMF.uniformOfFintype (BitString (keyLen n))).bind fun key =>
         (ProbOracleComp.runWith (RandomOracle.answer fun _ => BitString.uniformList (outLen n))
@@ -328,7 +328,7 @@ private theorem eval_prfIdealGame_hashThenPRFWordReduction (keyLen inLen outLen 
   simp only [validWordProgram, ProbOracleComp.run_simulate]
   refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
   by_cases hv : valid n req.2 = true
-  · have hwidth := hH n (List.ofFn key) req.2 List.length_ofFn hv
+  · have hwidth := hH (List.ofFn key) req.2 List.length_ofFn hv
     simp [hashThenPRFWordHandler, hv, ProbOracleComp.run_map, ProbOracleComp.run_query,
       randomFunctionOracle, hwidth, List.take_of_length_le List.length_ofFn.le]
   · simp [hashThenPRFWordHandler, hv, ProbOracleComp.run_pure]
@@ -382,9 +382,9 @@ Attack Game 7.2. Digests have the PRF's input width. Both games reject invalid w
 answer repetitions consistently. -/
 theorem advantage_prfIdealGame_hashThenPRFWordReduction_le {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+    (n : ℕ) (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
       (H n key msg).length = inLen n)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) :
     (Game.advantage
       (ProbComp.eval
         (prfIdealGame inLen outLen (hashThenPRFWordReduction keyLen outLen valid H A) n))
@@ -417,7 +417,7 @@ theorem advantage_prfIdealGame_hashThenPRFWordReduction_le {keyLen inLen outLen 
     exact ⟨fun ⟨m, hm, m', hm', hne, _, _, heq⟩ => ⟨m, hm, m', hm', hne, heq⟩,
       fun ⟨m, hm, m', hm', hne, heq⟩ => ⟨m, hm, m', hm', hne, hv m hm, hv m' hm', heq⟩⟩
   rw [Game.advantage_comm, ← Game.closeTo_iff_coe_advantage_le, hprob,
-    eval_prfIdealGame_hashThenPRFWordReduction keyLen inLen outLen valid H hH]
+    eval_prfIdealGame_hashThenPRFWordReduction keyLen inLen outLen valid H n hH]
   change CloseTo (law.map Prod.fst) _ _
   nth_rw 1 [← PMF.bind_const seed (law.map Prod.fst)]
   exact CloseTo.bind_right_tsum seed fun key _ => by
@@ -433,10 +433,10 @@ the certified collector's multi-query collision success. -/
 theorem advantage_hashThenPRFWord_le_add_multiQuery {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+    (n : ℕ) (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
       (H n key msg).length = inLen n)
     (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) :
     let B := hashThenPRFWordReduction keyLen outLen valid H A
     Game.advantage (ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n))
         ((ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst) ≤
@@ -447,9 +447,9 @@ theorem advantage_hashThenPRFWord_le_add_multiQuery {keyLen inLen outLen : ℕ �
           (fun p => hashThenPRFWordIdealQueries outLen valid A (p.1, [])) n) := by
   intro B
   have hcollision := advantage_prfIdealGame_hashThenPRFWordReduction_le
-    (outLen := outLen) valid H hH A n
+    (outLen := outLen) valid H n hH A
   rw [← Game.coe_succProbability_ennreal] at hcollision
-  rw [← eval_prfRealGame_hashThenPRFWordReduction valid H F hH hF A n]
+  rw [← eval_prfRealGame_hashThenPRFWordReduction valid H F n hH hF A]
   exact (Game.advantage_triangle _ (ProbComp.eval (prfIdealGame inLen outLen B n)) _).trans
     (add_le_add le_rfl (ENNReal.coe_le_coe.mp hcollision))
 
@@ -458,10 +458,10 @@ model. The single-pair wrapper uses the strict fair-bit sampler of Lemma 7.1. -/
 theorem advantage_hashThenPRFWord_le_add_collision {keyLen inLen outLen : ℕ → ℕ}
     (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
     (F : List Bool → List Bool → List Bool)
-    (hH : ∀ n key msg, key.length = keyLen n → valid n msg = true →
+    (n : ℕ) (hH : ∀ key msg, key.length = keyLen n → valid n msg = true →
       (H n key msg).length = inLen n)
     (hF : ∀ key query, query.length = inLen key.length → (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n Q : ℕ) (hQ : (A n []).IsQueryBounded Q) :
+    (A : OracleDistinguisher) (Q : ℕ) (hQ : (A n []).IsQueryBounded Q) :
     let B := hashThenPRFWordReduction keyLen outLen valid H A
     Game.advantage (ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F A n))
         ((ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (n, []))).map Prod.fst) ≤
@@ -472,7 +472,7 @@ theorem advantage_hashThenPRFWord_le_add_collision {keyLen inLen outLen : ℕ �
             (hashThenPRFWordHash keyLen inLen H) (fun p => UHF.collisionPairReduction []
               (hashThenPRFWordIdealQueries outLen valid A (p.1, []))) n) := by
   intro B
-  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F hH hF A n).trans ?_
+  refine (advantage_hashThenPRFWord_le_add_multiQuery valid H F n hH hF A).trans ?_
   refine add_le_add le_rfl (UHF.succProbability_multiQueryGame_le_collisionPairReduction
     (fun k => pure k) (fun k _ => valid k) (hashThenPRFWordHash keyLen inLen H) []
     (fun p => hashThenPRFWordIdealQueries outLen valid A (p.1, [])) n
@@ -512,6 +512,6 @@ theorem hashThenPRFWord_indistinguishable {keyLen inLen outLen : ℕ → ℕ}
   have hcollision :=
     (hUHF.isMultiQueryUHF ComputableInPolyTime.id'.isPPTOn).negligible_succProbability _ hC
   exact negligible_of_le ((hPRF.secure _ hB).add hcollision)
-    fun n => advantage_hashThenPRFWord_le_add_multiQuery valid H F hwidth hPRF.length_eq A n
+    fun n => advantage_hashThenPRFWord_le_add_multiQuery valid H F n (hwidth n) hPRF.length_eq A
 
 end Cslib.Crypto.PRF

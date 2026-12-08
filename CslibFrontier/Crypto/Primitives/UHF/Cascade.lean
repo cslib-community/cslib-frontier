@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Crypto.Negligible.Dyadic
 
 /-!
@@ -53,35 +52,8 @@ private theorem cascade_collision_extend
   rw [cascadeFamily_append hLen key hWidth hLeft hab, cascadeFamily_append hLen key hWidth
     hRight hab, hEq]
 
-/-- The PRF domain consists of aligned words with one extra block beyond the hash cap. -/
-private def cascadeOracleValid (width hops : ℕ → ℕ) (n : ℕ) (word : List Bool) : Bool :=
-  (word.length % width n == 0) && decide (word.length ≤ (hops n + 1) * width n)
-
-private theorem computableInPolyTime_cascadeOracleValid {width hops : ℕ → ℕ}
-    (hWidth : ComputableInPolyTime width encUnary encUnary)
-    (hHops : ComputableInPolyTime hops encUnary encUnary) :
-    ComputableInPolyTime (fun p : ℕ × List Bool => cascadeOracleValid width hops p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-  have hLength := ComputableInPolyTime.length_bits.comp (.snd encUnary encBits)
-  have hBlockWidth := hWidth.comp (.fst encUnary encBits)
-  have hCap := (hHops.comp (.fst encUnary encBits)).unary_add' (.const 1)
-  exact ((hLength.unary_mod' hBlockWidth).unary_beq (.const 0)).bool_and'
-    (hLength.unary_le' (hCap.unary_mul' hBlockWidth))
-
-private theorem cascadeOracleValid_spec {width hops : ℕ → ℕ} {n : ℕ} {word : List Bool}
-    (h : cascadeOracleValid width hops n word = true) :
-    width n ∣ word.length ∧ word.length ≤ (hops n + 1) * width n := by
-  simp only [cascadeOracleValid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  exact ⟨Nat.dvd_of_mod_eq_zero h.1, h.2⟩
-
-private theorem cascadeOracleValid_append {width hops : ℕ → ℕ} {n : ℕ}
-    {word block : List Bool} (hAligned : width n ∣ word.length)
-    (hBlocks : word.length ≤ hops n * width n) (hBlock : block.length = width n) :
-    cascadeOracleValid width hops n (word ++ block) = true := by
-  simp only [cascadeOracleValid, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-    List.length_append, hBlock, Nat.add_mod_right, Nat.mod_eq_zero_of_dvd hAligned,
-    true_and, Nat.add_mul, Nat.one_mul]
-  exact Nat.add_le_add_right hBlocks _
+private abbrev cascadeOracleValid (width hops : ℕ → ℕ) : ℕ → List Bool → Bool :=
+  PRF.boundedBlockWordValid width (fun n => hops n + 1)
 
 private theorem prefixFree_cascade_extended
     {width hops : ℕ → ℕ} {family : List Bool → List Bool → List Bool}
@@ -91,9 +63,10 @@ private theorem prefixFree_cascade_extended
     (hWidth : ∀ᶠ n in Filter.atTop, 0 < width n) :
     PrefixFreePseudorandomFunctionOn (cascadeOracleValid width hops) id
       (cascadeFamily width family) :=
-  hF.prefixFree_cascade (computableInPolyTime_cascadeOracleValid hIn hHops) hIn
-    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (cascadeOracleValid_spec h).1)
-    (fun _ _ h => (cascadeOracleValid_spec h).2)
+  hF.prefixFree_cascade
+    (PRF.computableInPolyTime_boundedBlockWordValid hIn (hHops.unary_add' (.const 1))) hIn
+    (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (PRF.boundedBlockWordValid_spec h).1)
+    (fun _ _ h => (PRF.boundedBlockWordValid_spec h).2)
 
 /-- The collision reductions require positive width on every admitted word. -/
 private def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
@@ -152,7 +125,7 @@ theorem PseudorandomFunctionOver.isComputationalUHF_cascade
     (computableInPolyTime_positiveBlockDomain hIn hValid)
     (fun n word hw => ⟨(positiveBlockDomain_spec hw).1,
       hAligned n word (positiveBlockDomain_spec hw).2⟩)
-    (fun hw hb => cascadeOracleValid_append (hAligned _ _ (positiveBlockDomain_spec hw).2)
+    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ _ (positiveBlockDomain_spec hw).2)
       (hBlocks _ _ (positiveBlockDomain_spec hw).2) hb)
     (cascade_collision_extend_of_positive hF hAligned) negligible_inv_two_pow
   apply Game.Indistinguishable.of_negligible_succProbability
@@ -187,7 +160,7 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
   have hProbe : ∀ᶠ n in Filter.atTop,
       cascadeOracleValid width hops n (List.replicate (width n) false) = true :=
     Filter.Eventually.of_forall fun n =>
-      cascadeOracleValid_append (word := []) (Nat.dvd_zero _) (Nat.zero_le _)
+      PRF.boundedBlockWordValid_append (word := []) (Nat.dvd_zero _) (Nat.zero_le _)
         (List.length_replicate (a := false))
   have hValidOfPositive {n word} (h : positiveBlockDomain width valid n word = true) :
       valid n word = true :=
@@ -200,7 +173,7 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
     hPositiveAligned (fun n word hw => Nat.div_le_of_le_mul (by
       simpa only [Nat.mul_comm] using hBlocks n word (hValidOfPositive hw)))
     hHops.polynomiallyBounded
-    (fun hw hb => cascadeOracleValid_append (hAligned _ _ (hValidOfPositive hw))
+    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ _ (hValidOfPositive hw))
       (hBlocks _ _ (hValidOfPositive hw)) hb) hProbe
     (cascade_collision_extend_of_positive hF hAligned) hAlphabet negligible_inv_two_pow
   apply Game.Indistinguishable.of_negligible_succProbability
@@ -214,7 +187,8 @@ namespace UHF
 /-- The concrete cascade bound of [BonehShoup2023], v0.6, Corollary 7.5, equation
 (7.11) (printed p. 260), at a specified security parameter. The hash domain consists of aligned
 bit words and the reduction gives its oracle one extra block. The block alphabet must have room
-for a block absent from the batch as in Theorem 7.4. The witness for the one-block PRF game
+for a block absent from the batch as in Theorem 7.4. At width zero, only the empty
+word can be valid, so collisions are impossible. The witness for the one-block PRF game
 may vary with the security parameter. The birthday term retains the number of unordered pairs,
 `Q.choose 2`. -/
 theorem succProbability_multiQueryGame_cascade_le_pointwise
@@ -228,10 +202,9 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
     (hGuess : IsPPTOn (encProd encUnary encUnary) (encList encBits) guessBatch)
-    (hWidth : 0 < width n)
     (hAligned : ∀ word, valid n word = true → width n ∣ word.length)
     (hBlocks : ∀ word, valid n word = true → word.length ≤ ℓ * width n)
-    (hAlphabet : ℓ * Q < 2 ^ width n)
+    (hAlphabet : 0 < width n → ℓ * Q < 2 ^ width n)
     (hBudget : ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q) :
     ∃ reduction : OracleDistinguisher, IsOraclePPT encBool reduction ∧
       (reduction n []).IsQueryBounded Q ∧
@@ -240,6 +213,19 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
       (Q * (ℓ + 1) : ℕ) * Game.advantage
         (ProbComp.eval (prfRealGame width family reduction n))
         (ProbComp.eval (prfIdealGame width id reduction n)) + Q.choose 2 / (2 : ℝ≥0) ^ n := by
+  rcases Nat.eq_zero_or_pos (width n) with hw | hWidth
+  · have hEmpty {word} (h : valid n word = true) : word = [] := by
+      simpa only [hw, Nat.zero_dvd, List.length_eq_zero_iff] using hAligned word h
+    have hNoCollision (guesses : List (List Bool)) (key : BitString n) :
+        ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n u = true ∧ valid n v = true ∧
+          cascadeFamily width family (List.ofFn key) u =
+            cascadeFamily width family (List.ofFn key) v :=
+      fun ⟨_, _, _, _, hne, hu, hv, _⟩ => hne ((hEmpty hu).trans (hEmpty hv).symm)
+    refine ⟨fun _ _ => pure false, (ComputableInPolyTime.const false).isPPTOn.isOraclePPTOn,
+      .pure _ _, ?_⟩
+    simp only [multiQueryGame, Game.withSetup_pure, ProbComp.eval_pure, ProbComp.eval_bind,
+      hNoCollision, decide_false, PMF.bind_const]
+    simp [Game.succProbability]
   have hExtend {key left right block : List Bool} (hk : key.length = n)
       (hl : valid n left = true) (hr : valid n right = true) (hb : block.length = width n)
       (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
@@ -255,11 +241,13 @@ theorem succProbability_multiQueryGame_cascade_le_pointwise
     (oracleValid := cascadeOracleValid width (fun _ => ℓ)) (cascadeFamily width family)
     guessBatch n ℓ hBudget
     (fun word hw => Nat.div_le_of_le_mul (by simpa only [Nat.mul_comm] using hBlocks word hw))
-    hAlphabet (fun hw hb => cascadeOracleValid_append (hAligned _ hw) (hBlocks _ hw) hb) hExtend
+    (hAlphabet hWidth)
+    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ hw) (hBlocks _ hw) hb) hExtend
   obtain ⟨reduction, hppt, hqueries, hCascade⟩ := advantage_cascade_le_pointwise
     (valid := cascadeOracleValid width (fun _ => ℓ)) (adversary := batch) n (ℓ + 1) Q
-    (computableInPolyTime_cascadeOracleValid hIn (.const ℓ)) hIn hWidth
-    (fun _ h => (cascadeOracleValid_spec h).1) (fun _ h => (cascadeOracleValid_spec h).2) hLen hEval
+    (PRF.computableInPolyTime_boundedBlockWordValid hIn (.const (ℓ + 1))) hIn hWidth
+    (fun _ h => (PRF.boundedBlockWordValid_spec h).1)
+    (fun _ h => (PRF.boundedBlockWordValid_spec h).2) hLen hEval
     (isOraclePPT_prefixFreeBatchReduction hIn .id' (.const Q) hValid hGuess)
     (isPrefixFreeOn_prefixFreeBatchReduction guessBatch n n
       (fun word hw => ⟨hWidth, hAligned word hw⟩))

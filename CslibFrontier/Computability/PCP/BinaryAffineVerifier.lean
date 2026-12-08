@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
+import Mathlib.Data.List.GetD
 
 /-!
 # A shared-tape binary affine verifier
@@ -26,6 +27,8 @@ at that point. Each phase runs only when the preceding phase accepts.
 
 * `Cslib.PCP.isOraclePPTOn_binaryAffineRandomCheck`: strict oracle time for the shared-tape
   composition given certificates for the two supplied checks and input preparation.
+* `Cslib.PCP.run_binaryAffineRandomCheck`: for fixed replies, both comparisons have their
+  decoded field semantics.
 -/
 
 public section
@@ -98,6 +101,94 @@ noncomputable def binaryAffineRandomCheck (a : α) : WordOracleComp Op Bool := d
     (BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth)))
   binaryAffineCheckOnTape labelChannel comparisonChannel quotientChannel prepare
     checkLabeling checkQuotient a tape
+
+private theorem fieldOfBits_getD_labels {F : Type*} [AddCommMonoid F] [Module (ZMod 2) F]
+    {n : ℕ} (B : Module.Basis (Fin n) (ZMod 2) F)
+    (slots : List AffineLabelSlot) (label : AffineLabelSlot → List Bool)
+    (address : List Bool) (i : ℕ) :
+    fieldOfBits B (((slots.map fun slot => (label slot).take n) ++ [address]).getD i []) =
+      ((slots.map fun slot => fieldOfBits B (label slot)) ++
+        [fieldOfBits B address]).getD i 0 := by
+  rw [← List.getD_map _ [] (fieldOfBits B)]
+  simp only [List.map_append, List.map_map, List.map_singleton, Function.comp_def,
+    fieldOfBits_take, fieldOfBits_nil]
+
+/-- On fixed raw replies the shared-tape program runs the supplied subchecks and tests the
+decoded vanishing and affine equations at the same field point. The affine variables are the
+decoded labels followed by that point, with zero for missing variables. The supplied modulus is
+irreducible and the vanishing points are distinct after decoding. -/
+theorem run_binaryAffineRandomCheck (a : α) (reply : Op × List Bool → List Bool)
+    [Fact (Irreducible (polyOfBits ((prepare a).modulusTail ++ [true])))]
+    (hroots : ((prepare a).roots.map
+      (AdjoinRoot.mk (polyOfBits ((prepare a).modulusTail ++ [true])) ∘ polyOfBits)).Nodup) :
+    let p := prepare a
+    let g := polyOfBits (p.modulusTail ++ [true])
+    let B := modulusBasis p.modulusTail
+    let roots := (p.roots.map (AdjoinRoot.mk g ∘ polyOfBits)).toFinset
+    let oracle := fun q => pure (reply q)
+    (binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel prepare
+      checkLabeling checkQuotient a).run oracle = do
+      let tape ← BitString.sampleList (max p.labelingWidth (max p.quotientWidth p.pointWidth))
+      if ← (checkLabeling (a, tape.take p.labelingWidth)).run oracle then
+        let accepted ← (checkQuotient (a, tape.take p.quotientWidth)).run oracle
+        let e : BinaryEvaluationInput := ⟨p.modulusTail, p.pointWidth, p.roots, tape⟩
+        let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.pointWidth tape
+        let value (op : Op) := fieldOfBits B (reply (op, e.address))
+        let labels := p.slots.map fun slot =>
+          fieldOfBits B (reply (labelChannel, slot.address p.modulusTail e.address))
+        let values := labels ++ [point]
+        return accepted &&
+          decide (value comparisonChannel = (Lagrange.nodal roots id).eval point *
+            value quotientChannel) &&
+          decide (value comparisonChannel =
+            MvPolynomial.eval (fun i => values.getD i 0) (polynomialOfTerms B p.terms))
+      else
+        return false := by
+  simp only [binaryAffineRandomCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  congr 1
+  funext tape
+  simp only [binaryAffineCheckOnTape, ProbOracleComp.run_bind]
+  congr 1
+  funext accepted
+  cases accepted
+  · simp
+  · have hvanish := ((prepare a).evaluationInput tape).run_checkVanishing
+      comparisonChannel quotientChannel
+      (checkQuotient (a, tape.take (prepare a).quotientWidth)) reply hroots
+    simp only [← fieldOfBits_modulusBasis] at hvanish
+    simp only [↓reduceIte, ProbOracleComp.run_bind, hvanish, bind_assoc]
+    congr 1
+    funext quotientAccepted
+    cases quotientAccepted
+    · simp
+    · simp only [Bool.true_and, pure_bind]
+      have hcompare := AffineWordComparison.run_check labelChannel comparisonChannel
+        ((prepare a).comparisonInput tape) (isMulTable_modulusBasis (prepare a).modulusTail) reply
+      split
+      next hpass =>
+        have hproduct := of_decide_eq_true hpass
+        rw [hcompare]
+        simp only [BinaryAffineVerifierInput.comparisonInput, fieldOfBits_getD_labels,
+          BinaryAffineVerifierInput.evaluationInput]
+        let e : BinaryEvaluationInput :=
+          ⟨(prepare a).modulusTail, (prepare a).pointWidth, (prepare a).roots, tape⟩
+        have hpoint : fieldOfBits (modulusBasis (prepare a).modulusTail) e.address =
+            (decodeBinaryEvaluationPoint (polyOfBits ((prepare a).modulusTail ++ [true]))
+              (prepare a).pointWidth tape : AdjoinRoot _) := e.fieldOfBits_address
+        simp only [e] at hpoint
+        simp only [hpoint]
+        apply congrArg pure
+        apply Bool.eq_iff_iff.mpr
+        rw [Bool.and_eq_true]
+        exact ⟨fun h => ⟨decide_eq_true hproduct, decide_eq_true (of_decide_eq_true h)⟩,
+          fun h => decide_eq_true (of_decide_eq_true h.2)⟩
+      next hfail =>
+        have hproduct := mt decide_eq_true hfail
+        rw [ProbOracleComp.run_pure]
+        apply congrArg pure
+        apply Bool.eq_iff_iff.mpr
+        rw [Bool.and_eq_true]
+        exact ⟨fun h => Bool.noConfusion h, fun h => (hproduct (of_decide_eq_true h.1)).elim⟩
 
 private theorem isOraclePPTOn_binaryAffineCheckOnTape [DecidableEq Op] [Finite Op]
     {encIn : α ↪ List Bool}

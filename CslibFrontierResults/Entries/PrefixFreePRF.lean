@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
 
@@ -68,7 +69,8 @@ register_result "cascade-multi-query-universality" where
     polynomial-time computable in unary in the asymptotic theorem. The reduction appends \
     one fresh block and derives the needed prefix-free PRF on the extended domain. This is \
     the direct multi-query route through Theorem 7.4, with negligible reciprocal of the \
-    block alphabet size, or room for a fresh block at the specified parameter. The \
+    block alphabet size, or enough room for a fresh block at the specified positive width. \
+    At width zero the batch cannot contain distinct valid messages. The \
     single-pair result also follows in this regime. The single-pair entry covers the route \
     through Theorem 7.3 for small alphabets. The uniform reduction gives asymptotic security. \
     The pointwise witness of (7.11) may vary with the parameter. Its advantage is for the \
@@ -148,3 +150,23 @@ register_result "extendable-prefix-free-prf-multi-query-universality" where
     and tests equality of fixed-width replies. The adversary's strict PPT certificate gives \
     the query cap. Equation (7.9) keeps the sharper birthday term choose(Q, 2) over the \
     size of the reply alphabet."
+
+register_result "nested-mac-word-prf" where
+  title := "Nested MAC with zero-padded cascade digests is a word PRF"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.7",
+      locator := "v0.6, §6.5.1.2, printed p. 234, equation (6.20) and Figure 6.5b on p. 233" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable,
+    Cslib.Crypto.PRF.advantage_nmac_le_of_freshBlockRoom
+  ]
+  scope := "Uniform strict oracle-PPT word tests. The base PRF has n-bit keys and outputs and \
+    a block width at least n. The real game uses two independent uniform keys, with zeros \
+    appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
+    function on the same bounded whole-block domain, including the empty message. Both \
+    return empty replies for malformed words. The pointwise companion to (6.20) retains \
+    the exact pair count. At positive width it requires room for a fresh block. At width zero \
+    only the empty word is valid, so no distinct valid messages collide. \
+    The certified inner wrapper may vary with n."
