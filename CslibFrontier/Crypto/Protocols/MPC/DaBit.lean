@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -318,9 +319,8 @@ theorem sum_output_b2aProtocol {q m : ℕ} [NeZero m] [NeZero q] (x : Fin m → 
       ((i : Fin m) → ZMod q)}
     (hres : res ∈ ((b2aProtocol q m).evalWith (daBitWorld q m) x).support) :
     (∑ i : Fin m, res.snd i) = ((bitEquiv (∑ i : Fin m, x i)).toNat : ZMod q) := by
-  rw [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, ProbComp.eval_map,
-    PMF.map_comp, PMF.mem_support_map_iff] at hres
-  obtain ⟨d, hd, rfl⟩ := hres
+  supp_cases hres [b2aProtocol, evalWith_oracleBroadcastProtocol, daBitWorld, PMF.map_comp] with
+    ⟨d, hd, rfl⟩
   obtain ⟨b, ha, hb⟩ := (mem_support_sampleDaBit_iff d).mp hd
   have hc : bitEquiv (∑ j : Fin m, (x j + d.boolShares j)) =
       xor (bitEquiv (∑ j : Fin m, x j)) b := by
@@ -503,9 +503,7 @@ noncomputable def sampleEdaBit (q k m : ℕ) [NeZero q] : ProbComp (EdaBit q k m
 theorem consistent_of_mem_support_sampleEdaBit {q k m : ℕ} [NeZero m] [NeZero q]
     {e : EdaBit q k m} (he : e ∈ (ProbComp.eval (sampleEdaBit q k m)).support) :
     e.Consistent := by
-  simp only [sampleEdaBit, pmf_norm, ProbComp.eval_uniform, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at he
-  obtain ⟨r, _, arith, harith, bitSh, hbitSh, rfl⟩ := he
+  supp_cases he [sampleEdaBit] with ⟨r, arith, harith, bitSh, hbitSh, rfl⟩
   rw [EdaBit.Consistent, EdaBit.arithSecret, ProbComp.sum_sampleAdditiveShares _ harith]
   congr 1
   ext j

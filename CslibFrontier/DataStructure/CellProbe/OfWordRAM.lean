@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-RAM-to-Cell-Probe Data-Structure Simulation Bridges and Lower-Bound Transfer
@@ -666,11 +667,8 @@ private theorem mem_support_runFrom_cons_fst {Op : Type*} {Result : Op → Type}
     ∃ z_full ∈ ((P_cp.step o).run m₀).support,
       ∃ tm_rem ∈ ((P_cp.runFrom z_full.1.2 ops_rem).map Prod.fst).support,
         tm = (⟨o, z_full.1.1⟩ :: tm_rem.1, tm_rem.2) := by
-  rw [P_cp.runFrom_cons_fst, PMF.mem_support_bind_iff] at htm
-  obtain ⟨_, hz₁, htm_rem⟩ := htm
-  obtain ⟨z_full, hz_full, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz₁
-  obtain ⟨tm_rem, htm_rem_mem, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp htm_rem
-  exact ⟨z_full, hz_full, tm_rem, htm_rem_mem, rfl⟩
+  supp_cases htm [P_cp.runFrom_cons_fst] with ⟨_, ⟨z_full, hz_full, rfl⟩, tm_rem, htm_rem_mem, rfl⟩
+  exact ⟨z_full, hz_full, tm_rem, (PMF.mem_support_map_iff _ _ _).mpr htm_rem_mem, rfl⟩
 
 private theorem mem_support_map_fst_runSeq_of_map {Op : Type*} {Result : Op → Type}
     {cells wCell : ℕ} {α : Type*}
@@ -680,12 +678,8 @@ private theorem mem_support_map_fst_runSeq_of_map {Op : Type*} {Result : Op → 
     (htr : tr ∈ ((P_cp.runSeq ops).map Prod.fst).support) :
     ∃ a ∈ ν₀.support, ∃ m_fin,
       (tr, m_fin) ∈ ((P_cp.runFrom (packOf a) ops).map Prod.fst).support := by
-  rw [Cslib.CellProbe.Randomized.Scheme.runSeq, hinit, PMF.map_bind,
-    PMF.mem_support_bind_iff] at htr
-  obtain ⟨_, hm₀, htr_from⟩ := htr
-  obtain ⟨a, ha, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hm₀
-  rw [PMF.map_comp, PMF.mem_support_map_iff] at htr_from
-  obtain ⟨⟨⟨tr', m_fin⟩, pr⟩, htm, rfl⟩ := htr_from
+  supp_cases htr [Cslib.CellProbe.Randomized.Scheme.runSeq, hinit, PMF.map_bind,
+    PMF.map_comp] with ⟨_, ⟨a, ha, rfl⟩, ⟨⟨tr', m_fin⟩, pr⟩, htm, rfl⟩
   exact ⟨a, ha, m_fin, (PMF.mem_support_map_iff _ _ _).mpr ⟨((tr', m_fin), pr), htm, rfl⟩⟩
 
 private theorem tsum_expectedProbesFrom_cons_le {Op : Type*} {Result : Op → Type}
@@ -837,9 +831,8 @@ private theorem simFlatOps_induction {B : Basis} {r regCells wCell w base space 
   induction hex with
   | nil s ν =>
     refine ⟨fun p _ tm htm => ?_, by simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom]⟩
-    simp only [Cslib.CellProbe.Randomized.Scheme.runFrom, PMF.pure_map, PMF.support_pure,
-      Set.mem_singleton_iff] at htm
-    rw [htm, StateTransitionSpec.run_nil]
+    supp_cases htm [Cslib.CellProbe.Randomized.Scheme.runFrom]
+    rw [StateTransitionSpec.run_nil]
   | @cons s o ops_rem ν ν_final μ_step T_step T_rest hstep _ ih =>
     have hsum_fin : (∑' p, ν p * T_step p) ≠ ⊤ := ne_top_of_le_ne_top hT_fin le_self_add
     have hsupp₁ := bounded_zeroOutside_bind_map ν μ_step (fun _ q => (q.1, q.2.2)) Prod.snd
@@ -856,7 +849,7 @@ private theorem simFlatOps_induction {B : Basis} {r regCells wCell w base space 
     refine ⟨?_, ?_⟩
     · intro p hp tm htm
       obtain ⟨vy, hvy, tm_rem, htm_rem, rfl⟩ := (hstep_cp p hp).1 tm htm
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvy
+      supp_cases hvy with ⟨q, hq, rfl⟩
       simp [StateTransitionSpec.run_cons, ((hstep p hp).2.2 q.1 q.2.1 q.2.2 hq).2.1,
         hcorr_rem (q.1, q.2.2) (mem_support_bind_map hp hq) tm_rem htm_rem]
     · refine tsum_expectedProbesFrom_cons_le P_cp ν μ_step (fun _ q => (q.1, q.2.2))
@@ -1149,8 +1142,7 @@ theorem ExecStepsOfFn.toExecFlatProgramOps
       (μ_flat p).map Prod.snd by dsimp only [μ_flat]; rw [PMF.map_comp, PMF.map_comp]; rfl]
       at hpdist
     refine ⟨C.arguments_fit o hvo, hpdist, fun ℓ outVal y hq => ?_⟩
-    obtain ⟨q₀, hq₀, hq_eq⟩ := (PMF.mem_support_map_iff _ _ _).mp hq
-    obtain ⟨rfl, _, rfl⟩ := Prod.mk.inj hq_eq
+    supp_cases hq [μ_flat] with ⟨q₀, hq₀, rfl, _, rfl⟩
     obtain ⟨hdec, hrep, hmod⟩ := hq_all q₀ hq₀
     exact ⟨C.bounded hrep, hdec, hmod⟩
 
@@ -1517,7 +1509,7 @@ private theorem ObliviousSequenceImpl.initFresh_seqOutcome
   obtain ⟨ν₀, _, hinv₀, hsupp₀⟩ :=
     C.initFresh_exec (x := d₀') ⟨hd₀.1, fun _ => fits_zero w⟩ hfr hpar (fun _ _ => rfl)
   refine ⟨ν₀, hinv₀, fun t ht => ?_⟩
-  obtain ⟨z₀, hz₀, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+  supp_cases ht with ⟨z₀, hz₀, rfl⟩
   exact ⟨(hsupp₀ z₀ hz₀).1, fun a ha => (hsupp₀ z₀ hz₀).2.2 a ha⟩
 
 private theorem simExecStepsRand_induction {B : Basis} {r_ds k_init regCells wCell w base space : ℕ}
@@ -1631,7 +1623,7 @@ theorem ObliviousSequenceImpl.exists_cellProbe_of_execRand
       dsimp only [P_cp]
       rw [PMF.map_bind, PMF.bind_map]
       refine Cslib.Probability.PMF.bind_congr_on_support ν₀_seq _ _ fun t ht => ?_
-      obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
+      supp_cases ht [ν₀_seq]
       simp [SeqOutcome.ofLatentState, PMF.map_comp, Function.comp_def]
     exact hrun_eq ▸ hcontract
   · intro ops hv
@@ -1692,9 +1684,8 @@ private theorem simExecStepsLasVegas_induction
   induction hex with
   | nil ν =>
     refine ⟨fun t ht tm htm => ?_, by simp [Cslib.CellProbe.Randomized.Scheme.expectedProbesFrom]⟩
-    simp only [Cslib.CellProbe.Randomized.Scheme.runFrom, PMF.pure_map, PMF.support_pure,
-      Set.mem_singleton_iff] at htm
-    rw [htm, List.append_nil]
+    supp_cases htm [Cslib.CellProbe.Randomized.Scheme.runFrom]
+    rw [List.append_nil]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨t, ht, rfl⟩
   | @cons o ops_rem ν ν_final μ_step T_step T_rest hstep _ ih =>
     have hsum_fin : (∑' t, ν t * T_step t) ≠ ⊤ := ne_top_of_le_ne_top hT_fin le_self_add
@@ -1716,7 +1707,7 @@ private theorem simExecStepsLasVegas_induction
     refine ⟨?_, ?_⟩
     · intro t ht tm htm
       obtain ⟨vy, hvy, tm_rem, htm_rem, rfl⟩ := (hstep_cp t ht).1 tm htm
-      obtain ⟨q, hq, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hvy
+      supp_cases hvy with ⟨q, hq, rfl⟩
       simpa only [SeqOutcome.appendStep, List.append_assoc, List.singleton_append,
         ((hstep t ht).2.2.2.2 q hq).2.1, Option.getD_some] using
         hcorr_rem (t.appendStep o q) (mem_support_bind_map ht hq) tm_rem htm_rem

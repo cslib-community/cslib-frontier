@@ -14,6 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Distributional refinements of randomized specifications
@@ -183,10 +184,10 @@ theorem exists_clientRun_of_mem_support {p : D.toSpec.Client α} {s s' : D.toSpe
     ∃ tr, D.toSpec.ClientRun s p a s' tr := by
   induction hv generalizing a s' with
   | pure s b =>
-    obtain ⟨rfl, rfl⟩ := Prod.ext_iff.mp ((PMF.mem_support_pure_iff _ _).mp h)
+    supp_cases h [show D.run (.pure b) s = PMF.pure (b, s) from rfl]
     exact ⟨[], .pure _ _⟩
   | liftBind o k hv_o _ ih =>
-    obtain ⟨⟨r, s₁⟩, hstep, hrest⟩ := (PMF.mem_support_bind_iff _ _ _).mp h
+    supp_cases h [RandomizedSpec.run_liftBind] with ⟨⟨r, s₁⟩, hstep, hrest⟩
     obtain ⟨tr, htr⟩ := ih s₁ r hstep hrest
     exact ⟨_, .liftBind o k r hv_o hstep htr⟩
 
@@ -319,8 +320,7 @@ theorem demonicValid_sample_bind {q : ProbComp β} {k : β → OracleComp D.with
     refine StateTransitionSpec.DemonicValid.liftBind (D := D.withCoins.toSpec) (Sum.inl n)
       (fun i => ProbOracleComp.sample (cont i) >>= k) trivial fun s' i hstep => ?_
     change (i, s') ∈ ((ProbComp.unifOracle n).bind fun i => PMF.pure (i, s)).support at hstep
-    obtain ⟨_, _, h⟩ := (PMF.mem_support_bind_iff _ _ _).mp hstep
-    obtain ⟨-, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp h)
+    supp_cases hstep
     exact ih i
 
 /-- A closed sampler followed by a continuation draws a value, then runs the continuation from
@@ -707,8 +707,7 @@ noncomputable def withCoins : RandomizedRefinement D.withCoins F.withCoins :=
       cases o with
       | inl n =>
         rw [coinMethods, RandomizedSpec.run_query, RandomizedSpec.withCoins_law_inl] at h
-        obtain ⟨_, _, h⟩ := (PMF.mem_support_map_iff _ _ _).mp h
-        obtain ⟨-, rfl⟩ := Prod.mk.inj h
+        supp_cases h with ⟨_, _, -, rfl⟩
         exact hi
       | inr o =>
         rw [coinMethods, RandomizedSpec.withCoins_run_liftRight] at h
@@ -833,9 +832,7 @@ noncomputable def toRandomized (M : Refinement D E) :
   .ofLaw M.methods M.inv M.abs
     (fun o hi hv => StateTransitionSpec.toRandomized_demonicValid (M.valid o hi hv))
     (fun {e} o hi hv a e' h => by
-      rw [StateTransitionSpec.run_toRandomized, PMF.mem_support_pure_iff] at h
-      have he' : e' = E.clientState e (M.methods o) := congrArg Prod.snd h
-      subst he'
+      supp_cases h [StateTransitionSpec.run_toRandomized]
       exact (M.correct o hi hv (E.clientRun_canonical e (M.methods o)
         ((E.demonicValid_iff_validHistory_runClient e _).mp (M.valid o hi hv)))).2)
     (fun {e} o hi hv => by

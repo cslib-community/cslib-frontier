@@ -14,9 +14,9 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Cast
 import Mathlib.Tactic.Linarith
@@ -236,9 +236,7 @@ private theorem mem_of_mem_support_forgetfulAnswer {Key Block : Type}
     {q : Query Key Block} {st st' : Key → Cslib.RandomPermutation.Cache Block} {a : Block}
     (hmem : (a, st') ∈ (forgetfulAnswer q st).support) :
     ∀ k e, e ∈ st k → e ∈ st' k := by
-  simp only [forgetfulAnswer, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨b, c⟩, hbc, h_eq⟩ := hmem
-  cases h_eq
+  supp_cases hmem [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   intro k e he
   by_cases hk : k = q.1
   · subst hk
@@ -254,9 +252,7 @@ private theorem mem_of_mem_support_forgetfulAnswer_forward {Key Block : Type}
     {k : Key} {x y : Block} {st st' : Key → Cslib.RandomPermutation.Cache Block}
     (hmem : (y, st') ∈ (forgetfulAnswer (k, .forward x) st).support) :
     (x, y) ∈ st' k := by
-  simp only [forgetfulAnswer, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨b, c⟩, hbc, h_eq⟩ := hmem
-  cases h_eq
+  supp_cases hmem [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   simp only [Function.update_self]
   rcases Cslib.RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨hhit, hc⟩ | ⟨-, hc⟩ <;>
     dsimp only at hc <;> rw [hc]
@@ -270,11 +266,8 @@ private theorem hasDMCollision_of_mem_support_daviesMeyerCollisionProgram {Key B
     (hmem : (true, st) ∈
       ((interpret forgetfulAnswer (daviesMeyerCollisionProgram A)).run st₀).support) :
     HasDMCollision st := by
-  unfold daviesMeyerCollisionProgram at hmem
-  simp only [interp_norm, pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨⟨⟨⟨k1, x1⟩, ⟨k2, x2⟩⟩, stA⟩, -, ⟨y1, st1⟩, hy1, ⟨y2, st2⟩, hy2, hres⟩ := hmem
-  obtain ⟨hbool, hst⟩ := Prod.mk.inj hres
-  subst hst
+  supp_cases hmem [daviesMeyerCollisionProgram, interp_norm] with
+    ⟨⟨⟨⟨k1, x1⟩, ⟨k2, x2⟩⟩, stA⟩, _, ⟨y1, st1⟩, hy1, ⟨y2, st2⟩, hy2, hbool, rfl⟩
   have hcond : (k1, x1) ≠ (k2, x2) ∧ y1 + x1 = y2 + x2 := of_decide_eq_true hbool.symm
   exact hasDMCollision_of_mem hcond.1 hcond.2
     (mem_of_mem_support_forgetfulAnswer hy2 k1 (x1, y1)
@@ -421,9 +414,7 @@ private theorem forgetfulAnswer_size_grow {Key Block : Type}
     (hmem : x ∈ (forgetfulAnswer q st).support) :
     ∑ k : Key, (x.2 k).length ≤ (∑ k : Key, (st k).length) + 1 := by
   rcases x with ⟨a, st'⟩
-  simp only [forgetfulAnswer, PMF.mem_support_map_iff] at hmem
-  obtain ⟨⟨b, c⟩, hbc, h_eq⟩ := hmem
-  cases h_eq
+  supp_cases hmem [forgetfulAnswer] with ⟨⟨b, c⟩, hbc, rfl, rfl⟩
   have hc_len : c.length ≤ (st q.1).length + 1 := by
     rcases Cslib.RandomPermutation.mem_support_forgetfulAnswer hbc with ⟨-, hc⟩ | ⟨-, hc⟩ <;>
       dsimp only at hc <;> simp [hc]

@@ -17,10 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Generated-key Regev security from decision LWE
@@ -178,9 +178,7 @@ theorem length_of_mem_support_encryptSerialized {n m w : ℕ} {publicWord : List
     {message : Bool} {c : List Bool}
     (hc : c ∈ (ProbComp.eval (encryptSerialized n m w publicWord message)).support) :
     c.length = (n + 1) * w := by
-  simp only [encryptSerialized, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hc
-  obtain ⟨coins, -, rfl⟩ := hc
+  supp_cases hc [encryptSerialized] with ⟨coins, -, rfl⟩
   exact length_encryptWithCoinsSerialized n m w publicWord message coins
 
 /-- Compute the canonical residue of `c ⬝ᵥ (1, -t)` modulo `2 ^ w` from raw secret and ciphertext
@@ -228,10 +226,9 @@ theorem keyGenSerialized_encryptSerialized_correct {n m w η : ℕ} (hw : 0 < w)
     {ciphertext : List Bool}
     (hc : ciphertext ∈ (ProbComp.eval (encryptSerialized n m w keys.1 μ)).support) :
     decryptSerialized n w keys.2 ciphertext = μ := by
-  rw [LWE.eval_keyGenSerialized, PMF.mem_support_map_iff] at hkeys
-  obtain ⟨typedKeys, htypedKeys, rfl⟩ := hkeys
-  rw [LWE.serializePublicMatrix, eval_encryptSerialized_toBinary, PMF.mem_support_map_iff] at hc
-  obtain ⟨typedCiphertext, htypedCiphertext, rfl⟩ := hc
+  supp_cases hkeys [LWE.eval_keyGenSerialized] with ⟨typedKeys, htypedKeys, rfl⟩
+  supp_cases hc [LWE.serializePublicMatrix, eval_encryptSerialized_toBinary] with
+    ⟨typedCiphertext, htypedCiphertext, rfl⟩
   rw [decryptSerialized_serialize]
   exact keyGen_encrypt_correct hw hmargin htypedKeys μ htypedCiphertext
 
