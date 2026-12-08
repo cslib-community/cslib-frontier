@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.MapOp
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Element distinctness in linear time on the word RAM
@@ -27,7 +29,7 @@ within `16 (n + 1)` instructions, the final `halt` included, at every word size 
 (`Cslib.Algorithms.WordRAM.ElementDistinctness.inputFits`). The decider allocates its table with
 `Cslib.WordRAM.alloc` and reads and
 writes it with `Cslib.WordRAM.readAt` and `Cslib.WordRAM.writeAt`; its correctness rests on the
-loop rule `Cslib.WordRAM.ExecWithin.loop_invariant`.
+loop rule `Cslib.WordRAM.WP.loop_invariant`.
 
 ## Main definitions
 
@@ -195,18 +197,17 @@ private theorem fits_two_mul_add_one {n : ℕ} (hw : logWidth 2 n ≤ w) : Fits 
 /-- Every instance fits at the logarithmic threshold used by the decider, and at every larger
 word size. Thus the input-fit premise in its uniform decision theorem is always satisfied. -/
 theorem inputFits (a : Input) (hw : logWidth 2 a.val.length ≤ w) : InputFits w a.val := by
-  have hn : Fits w a.val.length := (fits_two_mul_add_one hw).of_le (by omega)
-  exact ⟨hn, fun v hv => hn.of_le (a.property v hv).le⟩
+  have := fits_two_mul_add_one hw
+  exact ⟨by fits, fun v hv => by fits [a.property v hv]⟩
 
 private theorem setup_spec (hw : Fits w (2 * l.length + 1)) :
     ∃ y, ExecWithin w setup (.init l) y (4 * l.length + 13) ∧ Invariant l y := by
-  have h1 : Fits w 1 := by fits
   refine WP.exists_execWithin ?_
-  wram_exec [setup, Data.init_regs, Data.init_mem_zero]
+  wram_exec * [setup, Data.init_regs, Data.init_mem_zero]
   refine WP.of_execWithin (alloc_exec (w := w) (frontier := front) (count := cnt) (result := base)
-    (cur := cur) (zero := zero) (one := one) (by decide) h1
+    (cur := cur) (zero := zero) (one := one) (by decide) (by fits)
     (by wram_simp; fits)).within ?_
-  wram_exec
+  wram_exec *
   refine ⟨by simp +decide, by simp +decide, by simp +decide, by simp +decide,
     fun j hj => by simp +decide [clear, Nat.not_le.mpr hj, List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem hj],
@@ -223,7 +224,7 @@ private theorem not_nodup_of_mem_take {t : ℕ} (ht : t < l.length) (h : l[t] �
 either processes the next entry or stops. -/
 private theorem body_spec (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.length + 1))
     {y : Data 12} (hy : Invariant l y) (hc : (Cond.lt idx base).Holds y) :
-    ∃ y', ExecWithin w body y y' 8 ∧ Invariant l y' ∧
+    WP w body y fun y' t => t ≤ 8 ∧ Invariant l y' ∧
       l.length + 1 - y'.regs idx < l.length + 1 - y.regs idx := by
   have hbase := hy.base_eq; have hone := hy.one_eq
   obtain ⟨t, ht⟩ : ∃ t, y.regs idx = t + 1 := ⟨y.regs idx - 1, by have := hy.idx_pos; omega⟩
@@ -233,9 +234,7 @@ private theorem body_spec (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.l
     rcases hy.state with h | h; exacts [by simpa [ht] using h, by omega]
   have hv : l[t] < l.length := hl _ (List.getElem_mem htn)
   have hyt : y.mem (t + 1) = l[t] := hy.input t htn
-  have hfit (v : ℕ) (h : v ≤ 2 * l.length + 1) : Fits w v := hw.of_le h
-  refine WP.exists_execWithin ?_
-  wram_exec [body, readAt, writeAt, hbase, hone, ht, hyt, hseen _ hv, hfit]
+  wram_exec * [body, readAt, writeAt, hbase, hone, ht, hyt, hseen _ hv]
   · have hfound : l[t] ∈ l.take t := by
       by_contra hnf; simp only [hnf, ↓reduceIte] at *; omega
     refine ⟨⟨?_, ?_, ?_, ?_, fun j hj => by simpa using hy.input j hj,
@@ -247,7 +246,7 @@ private theorem body_spec (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.l
     all_goals wram_simp [hone, hbase, ht, hans, Data.write_mem]
     any_goals omega
     · intro j hj
-      rw [Function.update_of_ne (by omega)]
+      update_simp
       exact hy.input j hj
     · rw [List.take_succ_eq_append_getElem htn, List.nodup_append]
       exact ⟨hnd, List.nodup_singleton _, fun _ ha _ hb =>
@@ -257,8 +256,8 @@ private theorem body_spec (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.l
       by_cases hu' : u = l[t]
       · subst hu'; simp only [Function.update_self, htake, List.mem_append, List.mem_singleton,
           or_true, ↓reduceIte]
-      · simp only [Function.update_of_ne (show l.length + 1 + u ≠ l.length + 1 + l[t] by omega),
-          hseen u hu, htake, List.mem_append, List.mem_singleton, hu', or_false]
+      · update_simp
+        simp only [hseen u hu, htake, List.mem_append, List.mem_singleton, hu', or_false]
 
 /-- When the loop stops, the answer is `1` exactly if the input has no duplicates. -/
 private theorem exit_spec {y : Data 12} (hy : Invariant l y) (hc : ¬(Cond.lt idx base).Holds y) :
@@ -274,11 +273,11 @@ size that holds `2 n + 1`, the decider leaves in register `ans` the answer to wh
 no duplicates, within `14 n + 15` instructions. -/
 theorem answers (hl : ∀ v ∈ l, v < l.length) (hw : Fits w (2 * l.length + 1)) :
     decider.Answers ans w l l.Nodup (14 * l.length + 15) := by
-  obtain ⟨y, hy, hI⟩ := setup_spec hw
-  obtain ⟨z, hz, hIz, hcz⟩ := ExecWithin.loop_invariant (cond := .lt idx base) (body := body)
-    (Invariant l) (fun y => l.length + 1 - y.regs idx) (T := 8)
-    (fun x hx hc => body_spec hl hw hx hc) hI
-  refine ⟨z, (hy.seq hz).mono ?_, exit_spec hIz hcz⟩
+  refine WP.exists_execWithin ?_
+  unfold decider
+  wram_call (setup_spec hw) with y hI
+  refine WP.loop_invariant (T := 8) (Invariant l) (fun y => l.length + 1 - y.regs idx) hI
+    (fun _ _ hIx hc => body_spec hl hw hIx hc) fun _ _ hIz hcz => ⟨?_, exit_spec hIz hcz⟩
   have := hI.idx_pos
   omega
 
