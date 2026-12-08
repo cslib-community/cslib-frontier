@@ -2154,7 +2154,7 @@ private def encodePolys {n m : ℕ} (sys : F2PolySystem n m) : List ℕ :=
         (sys.polys i).monomials.flatMap fun mono => mono.length :: mono.map Fin.val
 
 /-- Combined syntactic size of `sys`: `m + totalMonomials + totalLiterals`. -/
-@[expose] def F2PolySystem.syntaxSize {n m : ℕ} (sys : F2PolySystem n m) : ℕ :=
+@[expose, local wram_arith] def F2PolySystem.syntaxSize {n m : ℕ} (sys : F2PolySystem n m) : ℕ :=
   m + (∑ i : Fin m, (sys.polys i).monomials.length) + ∑ i : Fin m, (sys.polys i).totalLiterals
 
 private theorem length_encodePoly {n : ℕ} (p : F2Poly n) :
@@ -2202,7 +2202,8 @@ word bits suffice). -/
 /-- Explicit worst-case Word-RAM instruction bound of `lptwyProgram` (`reps` independent LPTWY
 rounds on `sys` at degree bound `d`):
 `O((reps + 1) * (n₂ + 1) * (n₁ + (n₂ + 3) * m + sys.syntaxSize + 1) * 2 ^ (n - n₂))`. -/
-@[expose] def lptwyWordRAMTime {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) : ℕ :=
+@[expose, local wram_arith]
+def lptwyWordRAMTime {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) : ℕ :=
   reps * ((2 * lptwyBlock n d + 1) *
     ((50 * (n - lptwyBlock n d) + 20 * sys.syntaxSize + 20 * ((lptwyBlock n d + 3) * m) +
       15 * (lptwyBlock n d + 3) + 120) * 2 ^ (n - lptwyBlock n d)) +
@@ -2385,6 +2386,8 @@ private abbrev lptwyTblBase {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m) : ℕ
 private abbrev lptwyVotesBase {n m : ℕ} (d : ℕ) (sys : F2PolySystem n m) : ℕ :=
   lptwyTblBase d sys + 2 ^ (n - lptwyBlock n d)
 
+attribute [local wram_arith] lptwyValsBase lptwyRBase lptwyGBase lptwyTblBase lptwyVotesBase
+
 /-- Immutable register and input-memory frame preserved throughout `lptwyCode`. -/
 private structure LptwyFrame {n m : ℕ} (d reps : ℕ) (sys : F2PolySystem n m) (x : Data 38) :
     Prop where
@@ -2441,13 +2444,11 @@ private theorem LptwyFrame.of_delimit {n m d reps : ℕ} {sys : F2PolySystem n m
     have hlt : 5 + idx.val < lptwyValsBase sys := by
       have hidx := idx.isLt
       simp only [length_encodePolys] at hidx
-      unfold lptwyValsBase
-      omega
+      wram_omega
     exact (hmem (5 + idx.val) hlt).trans (hx.sys_mem idx)
 
 private theorem m_le_syntaxSize {n m : ℕ} (sys : F2PolySystem n m) : m ≤ sys.syntaxSize := by
-  unfold F2PolySystem.syntaxSize
-  omega
+  wram_omega
 
 private theorem two_pow_n2_le_two_pow_n1 (n d : ℕ) :
     2 ^ lptwyBlock n d ≤ 2 ^ (n - lptwyBlock n d) := by
@@ -2458,8 +2459,7 @@ private theorem votes_end_le_wordBound {n m : ℕ} (d reps : ℕ) (sys : F2PolyS
     lptwyVotesBase d sys + 2 ^ (n - lptwyBlock n d) + 1 ≤ lptwyWordBound d reps sys := by
   have hm := m_le_syntaxSize sys
   have hpow := two_pow_n2_le_two_pow_n1 n d
-  unfold lptwyVotesBase lptwyTblBase lptwyGBase lptwyRBase lptwyValsBase lptwyWordBound
-  omega
+  wram_omega
 
 /-! ##### Subroutine 1: `popcountCode` (Hamming weight `#(maskSet n₁ xMask)` into `lCnt`) -/
 
@@ -5136,9 +5136,7 @@ private theorem lptwySetupCode_spec {w n m d reps : ℕ} (sys : F2PolySystem n m
   have hshlb : 1 <<< (n - lptwyBlock n d - lptwyBlock n d) =
       2 ^ (n - lptwyBlock n d - lptwyBlock n d) := by
     simp only [Nat.shiftLeft_eq, one_mul]
-  have hvals : 4 + sys.syntaxSize + 1 = lptwyValsBase sys := by
-    unfold lptwyValsBase
-    omega
+  have hvals : 4 + sys.syntaxSize + 1 = lptwyValsBase sys := by wram_omega
   have hrbase : lptwyValsBase sys + m = lptwyRBase sys := rfl
   have hgbase : lptwyRBase sys + (lptwyBlock n d + 3) * m = lptwyGBase d sys := rfl
   have htblbase : lptwyGBase d sys + 2 ^ lptwyBlock n d = lptwyTblBase d sys := rfl
@@ -5178,8 +5176,7 @@ private theorem lptwyCode_law {w n m d reps : ℕ} (sys : F2PolySystem n m)
   · unfold lptwyAmplifiedPMF
     congr 1 with ωs : 1
     simp only [Bool.false_or, Nat.zero_le, true_and]
-  · unfold lptwyWordRAMTime
-    omega
+  · wram_omega
 
 private theorem randBitsBounded_lptwyProgram {w n m d reps T : ℕ}
     (sys : F2PolySystem n m) (hw : Fits w (lptwyWordBound d reps sys))
@@ -5194,8 +5191,7 @@ private theorem randBitsBounded_lptwyProgram {w n m d reps T : ℕ}
   have hrun := hseq.runRand_program LptwyReg.foundReg (T := T) fun z hz => by
     obtain ⟨z0, hz0, rfl⟩ := Cslib.OracleComp.mem_supportWith_map_iff.mp hz
     have hbound := (hsupl z0 hz0).right
-    unfold lptwyWordRAMTime at hT
-    omega
+    wram_omega
   have ⟨hpres, huses⟩ : roundsLoop.Preserves LptwyReg.one ∧
       roundsLoop.usesRandSrc LptwyReg.one = true := by
     unfold roundsLoop roundBody roundVerifyCode zeroVotesCode copyLoop copyBody sampleRCode
@@ -5235,9 +5231,7 @@ theorem lptwyProgram_spec {w n m d reps T : ℕ} (sys : F2PolySystem n m)
         (lptwyRandCalls (n := n) (m := m) d reps) ∧
       (evalRand w lptwyProgram T (State.init (encodeLptwyInput d reps sys))).map RandCfg.accepts =
         lptwyAmplifiedPMF reps d sys := by
-  have hTpos : 1 ≤ lptwyWordRAMTime d reps sys := by
-    unfold lptwyWordRAMTime
-    omega
+  have hTpos : 1 ≤ lptwyWordRAMTime d reps sys := by wram_omega
   obtain ⟨hhalt, hcalls, -, hlaw⟩ :=
     (lptwyCode_law sys hw).program LptwyReg.foundReg (T' := T) (by omega)
       RandCfg.accepts (fun _ _ => rfl)

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch.Program
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxQuery.Prepare
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Original input and allocation for a native query batch
@@ -25,6 +26,9 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
 
 open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] BoxQuery.magnitudeBound BoxQuery.queryAddressBound
+  BoxQuery.stackCapacity
+
 /-- Original headers, signed leaf arrays, and ordinary wanted output codes. -/
 @[expose] def input {L : ℕ} (m t : ℕ) (qs : List (OutStr L))
     (a b : Fin (10 ^ L) → ℤ) : List ℕ :=
@@ -33,32 +37,32 @@ open Cslib.WordRAM Cslib.Algorithms.MatrixMultiplication.Schonhage
     qs.map (fun η => (PrunedQuery.queryIndex η).val)
 
 /-- First wanted code, immediately after both original arrays. -/
-@[expose] def queryBase (L : ℕ) : ℕ := 5 + 2 * 10 ^ L
+@[expose, local wram_arith] def queryBase (L : ℕ) : ℕ := 5 + 2 * 10 ^ L
 
 /-- Shared geometry follows the entire wanted array. -/
-@[expose] def directoryBase (L N : ℕ) : ℕ := queryBase L + N
+@[expose, local wram_arith] def directoryBase (L N : ℕ) : ℕ := queryBase L + N
 
 /-- Compact descriptors follow the shared directory. -/
-@[expose] def recordBase (L m t N : ℕ) : ℕ :=
+@[expose, local wram_arith] def recordBase (L m t N : ℕ) : ℕ :=
   directoryBase L N + (m - t + 1) * 10 ^ L
 
 /-- Retained signed values follow the compact descriptors. -/
-@[expose] def valueBase (L m t N : ℕ) : ℕ :=
+@[expose, local wram_arith] def valueBase (L m t N : ℕ) : ℕ :=
   recordBase L m t N + 3 * (boxes L m t).card
 
 /-- The work stack starts beyond all retained table words. -/
-@[expose] def stackBase (L m t N : ℕ) : ℕ :=
+@[expose, local wram_arith] def stackBase (L m t N : ℕ) : ℕ :=
   valueBase L m t N + (boxes L m t).card
 
 /-- Results follow the entire uncleared work-stack allocation. -/
-@[expose] def outputBase (L m t N : ℕ) : ℕ :=
+@[expose, local wram_arith] def outputBase (L m t N : ℕ) : ℕ :=
   stackBase L m t N + 5 * BoxQuery.stackCapacity L
 
 /-- End of every potentially written word, including the result array. -/
 @[expose] def memoryEnd (L m t N : ℕ) : ℕ := outputBase L m t N + N
 
 /-- One original-input scalar bound covers adaptation, construction and batch execution. -/
-@[expose] def originalAddressBound (L m t N : ℕ) : ℕ :=
+@[expose, local wram_arith] def originalAddressBound (L m t N : ℕ) : ℕ :=
   100000 * (L + m + t + N + (L + 1) * 10 ^ L + 64)
 
 /-- Shared construction is paid once; the final twelve instructions adapt the batch layout. -/
@@ -114,25 +118,18 @@ theorem input_fits {w L m t A B : ℕ} (qs : List (OutStr L))
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
   constructor
   · rw [length_input]
-    refine haddr.of_le ?_
-    unfold originalAddressBound
-    omega
+    exact haddr.of_le (by wram_omega)
   · intro v hv
     simp only [input, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with ((hv | hv) | hv) | hv
-    · rcases hv with rfl | rfl | rfl | rfl <;> refine haddr.of_le ?_ <;>
-        unfold originalAddressBound <;> omega
+    · rcases hv with rfl | rfl | rfl | rfl <;> exact haddr.of_le (by wram_omega)
     · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hv
-      exact (Signed.encode_fits (hmag.of_natAbs_le ((ha i).trans
-        (by unfold BoxQuery.magnitudeBound; omega)))).mono (by omega)
+      exact (Signed.encode_fits (hmag.of_natAbs_le ((ha i).trans (by wram_omega)))).mono (by omega)
     · obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hv
-      exact (Signed.encode_fits (hmag.of_natAbs_le ((hb i).trans
-        (by unfold BoxQuery.magnitudeBound; omega)))).mono (by omega)
+      exact (Signed.encode_fits (hmag.of_natAbs_le ((hb i).trans (by wram_omega)))).mono (by omega)
     · obtain ⟨η, _, rfl⟩ := List.mem_map.mp hv
-      refine haddr.of_le ?_
       have := (PrunedQuery.queryIndex η).isLt
-      unfold originalAddressBound
-      omega
+      exact haddr.of_le (by wram_omega)
 
 /-- Original bounds cover the unchanged complete shared-table constructor. -/
 theorem constructor_address_le (L m t N : ℕ) (hm : m ≤ L) :
@@ -140,8 +137,7 @@ theorem constructor_address_le (L m t N : ℕ) (hm : m ≤ L) :
       (m - t + 1) * 10 ^ L + 10) ≤ originalAddressBound L m t N := by
   have := Nat.mul_le_mul_right (10 ^ L) (by omega : m - t + 1 ≤ L + 1)
   have := Nat.le_mul_of_pos_left (10 ^ L) (by omega : 0 < L + 1)
-  unfold directoryBase queryBase originalAddressBound
-  omega
+  wram_omega
 
 /-- Original bounds also cover the batch kernel, including every cursor increment. -/
 theorem query_address_le (L m t N : ℕ) (hm : m ≤ L) :
@@ -152,8 +148,6 @@ theorem query_address_le (L m t N : ℕ) (hm : m ≤ L) :
   rw [BoxTable.count_eligible_eq_card_boxes] at hK
   have hS := Nat.mul_le_mul_right (10 ^ L) (by omega : m - t + 1 ≤ L + 1)
   have hT : 10 ^ L ≤ (L + 1) * 10 ^ L := Nat.le_mul_of_pos_left _ (by omega)
-  unfold BoxQuery.queryAddressBound outputBase stackBase valueBase recordBase
-    directoryBase queryBase BoxQuery.stackCapacity originalAddressBound
-  omega
+  wram_omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxBatch
