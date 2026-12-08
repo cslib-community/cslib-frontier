@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.KWiseIndependent
+import CslibFrontier.Foundations.Data.Finset.Density
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -41,6 +42,8 @@ This module provides exact natural-number fiber-cardinality identities for restr
   `{z : X // z ≠ x}`.
 * `Cslib.Probability.IsKWiseIndependentHash.expect_eq_expect_fiber`: law of total expectation
   `(𝔼 s, f s) = 𝔼 a : Y, 𝔼 s : {s // h s x = a}, f s.val` across single-point hash fibers.
+* `Cslib.Probability.IsKWiseIndependentHash.pi_sigma`: dependent product of `k`-wise
+  independent hash families over disjoint index fibers `Σ j, W j`.
 * `Cslib.Probability.dens_le_of_hash_fiber`: uniform fiber-wise upper bound on `(dens {θ | Bad θ})`
   under `(k + 1)`-wise independence by conditioning on `h θ x = v₀`.
 -/
@@ -186,6 +189,68 @@ theorem expect_eq_expect_fiber {𝕜 : Type*} [Semifield 𝕜] [CharZero 𝕜] {
   have : Nonempty Y := ⟨a⟩
   simp only [Equiv.sigmaFiberEquiv_apply, div_div]
   rw [mul_comm, ← Nat.cast_mul, hh.card_fiber_eq x a]
+
+private noncomputable def sigmaFiber {J : Type*} {W : J → Type*}
+    (T : Finset (Σ j : J, W j)) (j : J) : Finset (W j) :=
+  open scoped Classical in
+  T.biUnion fun p => if h : p.1 = j then {h ▸ p.2} else ∅
+
+private theorem mem_sigmaFiber_iff {J : Type*} {W : J → Type*}
+    {T : Finset (Σ j : J, W j)} {j : J} {w : W j} :
+    w ∈ sigmaFiber T j ↔ (⟨j, w⟩ : Σ j : J, W j) ∈ T := by
+  classical
+  simp only [sigmaFiber, mem_biUnion]
+  constructor
+  · rintro ⟨⟨j', w'⟩, hmem, hw⟩
+    split_ifs at hw with h
+    · subst h
+      rw [mem_singleton.mp hw]
+      exact hmem
+    · simp at hw
+  · intro hmem
+    exact ⟨⟨j, w⟩, hmem, by simp⟩
+
+private theorem sum_card_sigmaFiber {J : Type*} [Fintype J] {W : J → Type*}
+    (T : Finset (Σ j : J, W j)) : ∑ j : J, #(sigmaFiber T j) = #T := by
+  classical
+  rw [← card_sigma]
+  refine card_bij (fun p _ => (⟨p.1, p.2⟩ : Σ j : J, W j))
+    (fun p hp => mem_sigmaFiber_iff.mp (mem_sigma.mp hp).2)
+    (fun ⟨j₁, w₁⟩ _ ⟨j₂, w₂⟩ _ h => by
+      obtain ⟨rfl, hw⟩ := Sigma.mk.inj h
+      cases eq_of_heq hw
+      rfl)
+    fun ⟨j, w⟩ hw =>
+      ⟨⟨j, w⟩, mem_sigma.mpr ⟨mem_univ j, mem_sigmaFiber_iff.mpr hw⟩, rfl⟩
+
+omit [Nonempty Y] in
+/-- Dependent product of `k`-wise independent hash families on disjoint index fibers `W j`:
+evaluating `(θ, ⟨j, w⟩) ↦ H j (θ j) w` across `Σ j, W j` is `k`-wise independent. -/
+theorem pi_sigma {J : Type*} [Fintype J] [DecidableEq J]
+    {Bot : Type*} [Fintype Bot] {W : J → Type*}
+    {k : ℕ} {H : ∀ j : J, Bot → W j → Y} (hh : ∀ j, IsKWiseIndependentHash k (H j)) :
+    IsKWiseIndependentHash k
+      (fun (θ : J → Bot) (p : Σ j : J, W j) => H p.1 (θ p.1) p.2) where
+  dens_filter_restrict_eq {T} hT y := by
+    classical
+    let yj (j : J) (w : sigmaFiber T j) : Y := y ⟨⟨j, w.val⟩, mem_sigmaFiber_iff.mp w.property⟩
+    have hcard_sum := sum_card_sigmaFiber T
+    have hset : ({θ : J → Bot | T.restrict (fun p => H p.1 (θ p.1) p.2) = y} :
+          Finset (J → Bot)) =
+        piFinset fun j => {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} := by
+      ext θ
+      simp only [mem_filter, mem_univ, true_and, mem_piFinset, funext_iff, Finset.restrict]
+      exact ⟨fun hθ j ⟨w, hw⟩ => hθ ⟨⟨j, w⟩, mem_sigmaFiber_iff.mp hw⟩,
+        fun hθ ⟨⟨j, w⟩, hmem⟩ => hθ j ⟨w, mem_sigmaFiber_iff.mpr hmem⟩⟩
+    rw [hset, Fintype.dens_piFinset]
+    have hprod :
+        ∏ j : J, (Finset.dens {b : Bot | (sigmaFiber T j).restrict (H j b) = yj j} : ℚ≥0) =
+          ∏ j : J, ((card Y : ℚ≥0) ^ #(sigmaFiber T j))⁻¹ :=
+      prod_congr rfl fun j _ =>
+        (hh j).dens_filter_restrict_eq
+          ((single_le_sum (fun _ _ => Nat.zero_le _) (mem_univ j)).trans (hcard_sum ▸ hT))
+          (yj j)
+    rw [hprod, prod_inv_distrib, prod_pow_eq_pow_sum, hcard_sum]
 
 end Cslib.Probability.IsKWiseIndependentHash
 

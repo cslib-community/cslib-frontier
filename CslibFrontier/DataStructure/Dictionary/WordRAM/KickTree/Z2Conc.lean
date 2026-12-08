@@ -1142,17 +1142,6 @@ private theorem z2CubeSumTrunc_mem_bad24 {c U n_max : ℕ} (hth : kickThreshold 
   rw [← hcard]
   simp only [hcap, and_true]
 
-private theorem z2_mConc_scale_le_kIndep {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    2 * mConc c n_max * (4 * (slabScale n_max) ^ 10) ≤ kIndepKick n_max := by
-  have h8 := mConc_scaled_le_slabScale_sq hth (k := 8) (by decide)
-  have hL12 : (slabScale n_max) ^ 12 ≤ kIndepKick n_max :=
-    Nat.pow_le_pow_right (slabScale_pos n_max) (by decide)
-  calc 2 * mConc c n_max * (4 * (slabScale n_max) ^ 10)
-      = (8 * mConc c n_max) * (slabScale n_max) ^ 10 := by ring
-    _ ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 := Nat.mul_le_mul_right _ h8
-    _ = (slabScale n_max) ^ 12 := by ring
-    _ ≤ kIndepKick n_max := hL12
-
 private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U)) (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
     (hinv24 : ∀ θ s, Z2Of (Function.update θ 24 s) = Z2Of θ) :
@@ -1165,7 +1154,9 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
   obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
-  refine toOuterMeasure_kickSeed_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) hsub_le_b 24
+  refine toOuterMeasure_kickSeed_of_bot_dens_le hth
+    (mConc_mul_scale_pow_le_kIndepKick hth (a := 4) (p := 10) (by decide) (by decide))
+    hsub_le_b 24
     (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10

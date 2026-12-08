@@ -67,6 +67,9 @@ Pure mathematical building block toward the STOC 2022 `k`-kick tree dynamic dict
   `FeistelQuotient.keyBits U`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.expect_cubbySnapshotProbeBound_bot_le`:
   single-cubby `≤ 164 * max (Nat.iterLog (k' + 1) (2 ^ (6 * ell))) 1` probe expectation bound.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.nrHalfLow_six_mul`,
+  `nrHalfHigh_six_mul`: even-width NR half-widths `nrHalfLow (6 * ell) = 3 * ell` and
+  `nrHalfHigh (6 * ell) = 3 * ell`.
 
 ## References
 
@@ -145,6 +148,16 @@ private theorem composePermDist_nrBlockSeedDist_eq {Bot : Type*} [Fintype Bot] [
     refine PMF.map_congr_on_support _ _ _ fun s _ => ?_
     simp only [Function.comp_def, nrComposedEquiv_succ, splitFin, Equiv.coe_fn_mk]
 
+/-- Even-width lower NR half width `nrHalfLow (6 * ell) = 3 * ell`. -/
+theorem nrHalfLow_six_mul (ell : ℕ) : nrHalfLow (6 * ell) = 3 * ell := by
+  unfold nrHalfLow
+  omega
+
+/-- Even-width upper NR half width `nrHalfHigh (6 * ell) = 3 * ell`. -/
+theorem nrHalfHigh_six_mul (ell : ℕ) : nrHalfHigh (6 * ell) = 3 * ell := by
+  unfold nrHalfHigh
+  omega
+
 private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell : ℕ}
     (h₀ : Bot → Fin (2 ^ nrHalfLow (6 * ell)) → Fin (2 ^ nrHalfHigh (6 * ell)))
     (h₁ : Bot → Fin (2 ^ nrHalfHigh (6 * ell)) → Fin (2 ^ nrHalfLow (6 * ell)))
@@ -158,11 +171,8 @@ private theorem nrBlock_dist_le {Bot T : Type*} [Fintype Bot] [Fintype T] {ell :
       (PMF.uniformOfFintype (T ↪ Fin (2 ^ (6 * ell)))) ≤ 9 / (2 ^ (3 * ell) : ℝ) := by
   have : Nonempty Bot := hh₀.nonempty
   have : Nonempty (T ↪ Fin (2 ^ (6 * ell))) := ⟨y⟩
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
   refine (dist_permTupleKernel_nrBlock_le hh₀ hh₁ hh₂ hT y).trans ?_
-  rw [hlow]
+  rw [nrHalfLow_six_mul ell]
   have hc6 : Fintype.card T * (Fintype.card T - 1) ≤ 6 := by
     rcases (by omega : Fintype.card T = 0 ∨ Fintype.card T = 1 ∨
       Fintype.card T = 2 ∨ Fintype.card T = 3) with h | h | h | h <;> simp [h]
@@ -351,12 +361,8 @@ theorem nr_word_lt_w0Whp {U n_max : ℕ}
   let pfx := f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
   let jr (d : Fin 3) : Fin 32 := ⟨3 + 3 * r.val + d.val, by omega⟩
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
-  have hhigh : nrHalfHigh (6 * ell) = 3 * ell := by
-    unfold nrHalfHigh
-    omega
+  have hlow := nrHalfLow_six_mul ell
+  have hhigh := nrHalfHigh_six_mul ell
   { f₀ := fun lo =>
       ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
@@ -389,12 +395,8 @@ private theorem intraNREquiv_eq_salted {c U n_max : ℕ}
   let ell := Dynamic.logLogFactor n_max
   let pfx := f.val ||| (cl.val <<< SuccinctWhp.bWhp n_max)
   let sh := SuccinctWhp.bWhp n_max + cubbyExp n_max + 1
-  have hlow : nrHalfLow (6 * ell) = 3 * ell := by
-    unfold nrHalfLow
-    omega
-  have hhigh : nrHalfHigh (6 * ell) = 3 * ell := by
-    unfold nrHalfHigh
-    omega
+  have hlow := nrHalfLow_six_mul ell
+  have hhigh := nrHalfHigh_six_mul ell
   unfold intraNREquiv
   refine congrArg (nrComposedEquiv (6 * ell) 7) (funext fun r => ?_)
   unfold intraNRBlocks nrBlocksSalted cubbyExp
