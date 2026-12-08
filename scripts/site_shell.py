@@ -2191,9 +2191,9 @@ def _pick_placeholder_prefix(raw: str) -> str:
     """Return a short `\\x00`-framed prefix guaranteed absent from `raw` in O(n) time."""
     if "\x00" not in raw:
         return "\x00T"
-    used = {int(m.group(1)) for m in _PLACEHOLDER_NONCE_RE.finditer(raw)}
+    used = {m.group(1) for m in _PLACEHOLDER_NONCE_RE.finditer(raw)}
     nonce = 0
-    while nonce in used:
+    while str(nonce) in used:
         nonce += 1
     return f"\x00T{nonce}:"
 
@@ -2348,7 +2348,6 @@ def scan_inline_links(text: str, render_cb) -> str:
             out.append("[")
             i = lb + 1
             continue
-        label = text[lb + 1:rb]
         k = j + 1
         while k < n and text[k] in " \t\n":
             k += 1
@@ -2363,13 +2362,14 @@ def scan_inline_links(text: str, render_cb) -> str:
                 out.append("[")
                 i = lb + 1
                 continue
-            url = text[k + 1:gt].strip()
             end = text.find(")", gt + 1)
             if end == -1:
                 angle_fail_until = max(angle_fail_until, gt)
                 out.append("[")
                 i = lb + 1
                 continue
+            label = text[lb + 1:rb]
+            url = text[k + 1:gt].strip()
             out.append(render_cb(label, url))
             i = end + 1
             continue
@@ -2395,7 +2395,7 @@ def scan_inline_links(text: str, render_cb) -> str:
             out.append("[")
             i = lb + 1
             continue
-        url = text[url_start:k]
+        url_end = k
         if text[k] != ")":
             # Skip optional link title until closing `)`.
             end = text.find(")", k)
@@ -2404,6 +2404,8 @@ def scan_inline_links(text: str, render_cb) -> str:
                 i = lb + 1
                 continue
             k = end
+        label = text[lb + 1:rb]
+        url = text[url_start:url_end]
         out.append(render_cb(label, url))
         i = k + 1
     return "".join(out)
@@ -2452,6 +2454,8 @@ class WorkflowLinkRewriter:
         frag = f"#{split.fragment}" if split.fragment else ""
         if not rel_path:
             return frag or None
+        if "\x00" in rel_path:
+            return None
         target = (source_md.parent / rel_path).resolve()
         try:
             repo_rel = target.relative_to(self.repo).as_posix()

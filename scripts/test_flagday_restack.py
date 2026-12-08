@@ -69,6 +69,8 @@ class FlagdayRestackTests(unittest.TestCase):
             (None, None),
             ({}, {"name": "fork"}),
             ({"login": "alice"}, {}),
+            ({"login": 123}, {"name": "fork"}),
+            ({"login": "alice"}, {"name": ["fork"]}),
         ):
             with self.subTest(owner=bad_owner, repo=bad_repo):
                 deleted = make_pr(4, cross=True, maintainer=True, owner=bad_owner, repo=bad_repo)

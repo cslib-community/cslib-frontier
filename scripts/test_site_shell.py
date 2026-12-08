@@ -991,6 +991,13 @@ class InlineMarkdownScannerTests(unittest.TestCase):
             self.render("[`code`][`code`]", ref_defs={"`code`": "https://example.com/c"}),
             '<a href="https://example.com/c"><code>code</code></a>',
         )
+        # >4300-digit sentinel-like nonce must not trip Python's int_max_str_digits ValueError.
+        huge_nonce = "\x00T" + "9" * 5000 + ":"
+        self.assertEqual(self.render(f"`hi` {huge_nonce}"), f"<code>hi</code> {huge_nonce}")
+        self.assertEqual(site_shell._pick_placeholder_prefix(huge_nonce), "\x00T0:")
+        # Embedded NUL in relative link target (literal or stashed code token) must not crash Path.resolve().
+        self.assertEqual(self.render("[lbl](\x00T0\x00)"), "lbl")
+        self.assertEqual(self.render("[lbl](`code`)"), "lbl")
 
     def test_inline_scanners_handle_markdown_edge_cases_and_adversarial_inputs(self):
         self.assertEqual(
@@ -1020,6 +1027,10 @@ class InlineMarkdownScannerTests(unittest.TestCase):
             site_shell.scan_inline_links("[a]((" * 1000 + ")", lambda l, u: u),
             "[a]((" * 1000 + ")",
         )
+        nested_open = "[" * 4000 + "](" * 4000
+        self.assertEqual(site_shell.scan_inline_links(nested_open, lambda l, u: u), nested_open)
+        nested_angle = "[" * 4000 + "a" + "](<" * 4000 + ")>"
+        self.assertEqual(site_shell.scan_inline_links(nested_angle, lambda l, u: u), nested_angle)
         self.assertEqual(self.render("`" * 4000 + "x"), "`" * 4000 + "x")
         self.assertEqual(self.render("*a " * 4000), "*a " * 4000)
         self.assertEqual(

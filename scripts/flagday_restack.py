@@ -85,7 +85,7 @@ def push_url(repository: str, info: dict) -> str | None:
     repo_info = info.get("headRepository")
     owner = owner_info.get("login") if isinstance(owner_info, dict) else None
     name = repo_info.get("name") if isinstance(repo_info, dict) else None
-    if not owner or not name:
+    if not isinstance(owner, str) or not owner or not isinstance(name, str) or not name:
         return None
     return f"https://github.com/{owner}/{name}.git"
 
