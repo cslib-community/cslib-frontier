@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Unif
 public import CslibFrontier.Computability.MCSP.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
@@ -671,8 +669,6 @@ private theorem computableInPolyTime_gateInputs :
   have := of_finite (encIn := encOp) (encOut := encBool) fun x : Op => (x == .and) || (x == .or)
   polytime [gateInputs]
 
-attribute [local fun_prop] binary_lt' bitsBinaryValue
-
 @[local fun_prop]
 private theorem computableInPolyTime_decodeCompactGate :
     ComputableInPolyTime
@@ -684,19 +680,16 @@ private theorem computableInPolyTime_decodeCompactGate :
     (by polytime) (by polytime) (by polytime)
   polytime [decodeCompactGate]
 
-@[local fun_prop]
 private theorem computableInPolyTime_compactGates :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactGates p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits) (encList encGate) := by
   polytime [compactGates]
 
-@[local fun_prop]
 private theorem computableInPolyTime_compactOutput :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => compactOutput p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encBits) encNat := by
   polytime [compactOutput]
 
-@[local fun_prop]
 private theorem computableInPolyTime_compactTruthTable_raw :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => compactTruthTable p.1.1 p.1.2 p.2)

@@ -19,8 +19,6 @@ import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.SeedEn
 import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 import CslibFrontier.Computability.Complexity.HardnessEncoding.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.PolyTime

@@ -18,13 +18,10 @@ public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.VariableCopyPlacement
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -990,7 +987,7 @@ section PolyTime
 open ComputableInPolyTime
 
 attribute [local irreducible] encIntBin encNat encUnary
-attribute [local fun_prop] binary_lt' binary_div' binary_mod' binary_pow'
+attribute [local fun_prop] binary_div' binary_mod' binary_lt'
 
 local notation "CPT" => ComputableInPolyTime
 variable {α : Type} {input : α ↪ List Bool}
@@ -1003,11 +1000,6 @@ private theorem er_binary_factorial {n : α → ℕ} (hn : CPT n input encUnary)
 private theorem er_intBin_prod {l : α → List ℤ} (hl : CPT l input (encList encIntBin)) :
     CPT (fun a => (l a).prod) input encIntBin :=
   intBin_prod.comp hl
-
-@[local fun_prop]
-private theorem er_intBin_sum {l : α → List ℤ} (hl : CPT l input (encList encIntBin)) :
-    CPT (fun a => (l a).sum) input encIntBin :=
-  intBin_sum.comp hl
 
 @[local fun_prop]
 private theorem er_radixDigit {r idx s : α → ℕ} (hr : CPT r input encNat)

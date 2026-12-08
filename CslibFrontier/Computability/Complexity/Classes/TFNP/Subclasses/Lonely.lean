@@ -100,12 +100,6 @@ private theorem flipHead_eq_ite (u : List Bool) :
   cases u <;> rfl
 
 @[local fun_prop]
-private theorem zeroVertex_pt {encIn : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) :
-    ComputableInPolyTime (fun a => zeroVertex (n a)) encIn encBits :=
-  (bitsReplicate false).comp hn
-
-@[local fun_prop]
 private theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → List Bool}
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun a => flipHead (u a)) encIn encBits := by
@@ -682,7 +676,6 @@ private theorem computableInPolyTime_swapBits {enc : α ↪ List Bool}
     ComputableInPolyTime (fun a => swapBits (x a) (y a) (z a)) enc encBits := by
   polytime [swapBits]
 
-@[local fun_prop]
 private theorem computableInPolyTime_uniqueNeighbor {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u : α → List Bool}
     (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
@@ -702,7 +695,6 @@ private theorem computableInPolyTime_undirectedEdge_comp {enc : α ↪ List Bool
     ComputableInPolyTime (fun a => undirectedEdge N₁ N₂ a (u a) (v a)) enc encBool := by
   polytime [undirectedEdge]
 
-@[local fun_prop]
 private theorem computableInPolyTime_leafDartInv {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u v : α → List Bool}
     (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)

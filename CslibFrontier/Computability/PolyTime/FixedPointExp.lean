@@ -69,7 +69,7 @@ namespace Cslib.FixedPointExp
 
 open Turing.MultiTapeTM ComputableInPolyTime
 
-attribute [local fun_prop] binary_mul' binary_div' binary_min'
+attribute [local fun_prop] binary_div' binary_min'
 
 /-! ### 1. Alternating `arctan` remainder bound -/
 

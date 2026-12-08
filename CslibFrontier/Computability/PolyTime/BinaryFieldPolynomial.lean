@@ -65,7 +65,6 @@ private def evalWord (table : List (List (List Bool))) (values : List (List Bool
   term.factors.foldl (fun acc i => fieldMul table acc (values.getD i []))
     (listXor table.length [term.coefficient])
 
-@[local fun_prop]
 private theorem polyTime_evalWord {α : Type} {input : α ↪ List Bool}
     {table : α → List (List (List Bool))} {values : α → List (List Bool)}
     {term : α → PolynomialTerm}

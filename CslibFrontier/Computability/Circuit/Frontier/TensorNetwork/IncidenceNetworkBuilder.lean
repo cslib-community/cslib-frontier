@@ -11,9 +11,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolyTime
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
 import CslibFrontier.Tactic.PolyTime
@@ -104,13 +102,11 @@ private theorem blockRange_pt {J b : α → ℕ} {sys : α → List (List (List 
   simp only [List.blockRange, List.range'_eq_map_range]
   polytime [List.blockStart]
 
-@[local fun_prop]
 private theorem padRow_pt {e : α → ℕ} (he : ComputableInPolyTime e input encUnary) :
     ComputableInPolyTime (fun x => padRow (e x)) input (DescribedNetwork.encVertex encDesc) := by
   have : ComputableInPolyTime e input encNat := unary_to_binary.comp he
   polytime [padRow]
 
-@[local fun_prop]
 private theorem padCol_pt {e : α → ℕ} (he : ComputableInPolyTime e input encUnary) :
     ComputableInPolyTime (fun x => padCol (e x)) input (DescribedNetwork.encVertex encDesc) := by
   have : ComputableInPolyTime e input encNat := unary_to_binary.comp he

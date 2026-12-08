@@ -276,7 +276,7 @@ private def symbolAt (clause : (ℕ × ℕ) × Option Bool → Clause ℕ) (B : 
   else none
 
 attribute [local fun_prop] ComputableInPolyTime.binary_div' ComputableInPolyTime.binary_mod'
-  ComputableInPolyTime.binary_lt' ComputableInPolyTime.binary_pow'
+  ComputableInPolyTime.binary_lt'
 
 private theorem polyTime_locate {clauseBits : ℕ → ℕ} {pos : ℕ × ℕ → ℕ} {κ B : ℕ → ℕ}
     (hbits : ComputableInPolyTime clauseBits encUnary encUnary)

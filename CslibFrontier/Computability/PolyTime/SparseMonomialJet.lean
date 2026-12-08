@@ -14,9 +14,6 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
 public import Mathlib.Algebra.Polynomial.Taylor
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.BooleanAnalysis.SparseClearedSpecialization
@@ -925,7 +922,7 @@ section PolyTime
 
 open Turing MultiTapeTM MultiTapeTM.ComputableInPolyTime
 
-attribute [local fun_prop] intBin_sum singleton_intBin_polytime intBin_pow'
+attribute [local fun_prop] singleton_intBin_polytime
 
 variable {α : Type} {encIn : α ↪ List Bool}
 

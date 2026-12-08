@@ -11,12 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.ExchangeReplacement
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -580,8 +577,7 @@ section PolyTime
 open ComputableInPolyTime
 variable {Input : Type} {encIn : Input ↪ List Bool}
 
-attribute [local fun_prop] computableInPolyTime_commonDenom_int binary_mod'
-  computableInPolyTime_restrictGroupColumnsWithInput
+attribute [local fun_prop] computableInPolyTime_commonDenom_int binary_mod' binary_max'
 
 /-- Compositional plain polynomial-time certificate for `withNeutralScopesList`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesListWithInput
@@ -617,15 +613,6 @@ private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → L
     ComputableInPolyTime (fun x => scopeIncidencesList (n_free x) (scopes x))
       encIn (encList (encProd encNat encNat)) := by
   polytime [scopeIncidencesList]
-
-@[local fun_prop]
-private theorem binary_max_one_pt {r : Input → ℕ} (hr : ComputableInPolyTime r encIn encNat) :
-    ComputableInPolyTime (fun x => max (r x) 1) encIn encNat := by
-  refine (by polytime : ComputableInPolyTime (fun x => if r x = 0 then 1 else r x)
-    encIn encNat).of_enc_eq fun x => congrArg encNat ?_
-  split_ifs with h
-  · rw [h, Nat.zero_max]
-  · exact Nat.max_eq_left (Nat.pos_of_ne_zero h)
 
 @[local fun_prop]
 private theorem rdb_normalizeScheduleWord
@@ -675,7 +662,6 @@ private theorem rdb_normalizeScheduleWord
   have := listGetD_binary (encA := encList encNat) [] (hfs.comp' hp1) (snd _ _).fst'
   polytime
 
-@[local fun_prop]
 private theorem computableInPolyTime_equivTuple :
     ComputableInPolyTime ReplacementDesignData.equivTuple
       encReplacementDesignData encReplacementDesignTuple := by
@@ -691,43 +677,43 @@ private theorem computableInPolyTime_equivTuple_symm :
 @[fun_prop] theorem computableInPolyTime_varGroups {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).varGroups) encIn (encList encVarSets) := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).fst'.fst'
 @[fun_prop] theorem computableInPolyTime_factorGroups {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).factorGroups) encIn encSchedules := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.2.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_incidences {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encProd encNat encNat)) := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.1.2.2) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.snd'
 @[fun_prop] theorem computableInPolyTime_copyCount {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).copyCount) encIn encNat := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.fst'
 @[fun_prop] theorem computableInPolyTime_placements {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).placements) encIn encCopyPlacements := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.2.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_measurementMatrix {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).measurementMatrix)
       encIn encIntTable := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.1.2.2) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.fst'.snd'.snd'
 @[fun_prop] theorem computableInPolyTime_groupMeasurementMatrices
     {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).groupMeasurementMatrices)
       encIn (encList (encList encIntTable)) := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_denom {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).denom) encIn encIntBin := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.2.1) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_replacementRows {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
     ComputableInPolyTime (fun x => (d x).replacementRows)
       encIn (encList encIntTable) := by
-  exact (by polytime : ComputableInPolyTime (fun x => (d x).equivTuple.2.2.2.2) _ _)
+  exact (computableInPolyTime_equivTuple.comp hd).snd'.snd'.snd'.snd'
 
 /-- **Lemma 4.7 polynomial-time certificate (`buildReplacementDesignData`)**:
 `buildReplacementDesignData` is computable in polynomial time from unary parameters

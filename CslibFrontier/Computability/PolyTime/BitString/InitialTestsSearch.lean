@@ -23,10 +23,7 @@ import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Probability.SmallBias.Random
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Tactic.EncLen
@@ -176,13 +173,6 @@ theorem dG_le_hDist_succ_mul {m B : ℕ} (hm : 1 ≤ m) (hB : 1 ≤ B) :
   rw [hDist_succ_eq hm hB, ← Nat.ceilDiv_eq_add_pred_div]; exact Nat.le_ceilDiv_mul (by positivity)
 
 private abbrev encMB : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
-
-attribute [local fun_prop] bitsLow bitsRowsWithInput bitsListDot bitsRowWithInput
-  bitsCountWithInput bitsZipWithInput bitsGetDWithInput binary_two_pow unary_log_two binary_le'
-
-@[local fun_prop]
-private theorem clog2_polyTime : ComputableInPolyTime (Nat.clog 2) encUnary encUnary :=
-  unary_clog_const 2
 
 section
 variable {α : Type} {e : α ↪ List Bool} {m B : α → ℕ}
@@ -490,6 +480,7 @@ private theorem checkSmallBiasShifts_cert_aux :
     decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1)
   have htest : ComputableInPolyTime (fun p : BiasQ × ℕ => testFn p.1 p.2)
       (encProd encBiasQ encNat) encBool := by
+    have := @binary_le'
     polytime [testFn]
   exact allPositiveIndices_cert (fun q => q.1.1) id
     (fun q => (q.2.length == q.1.2.1) && q.2.all (fun row => row.length == q.1.1)) testFn

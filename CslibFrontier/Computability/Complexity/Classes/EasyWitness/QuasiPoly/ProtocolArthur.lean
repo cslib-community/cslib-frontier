@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fr
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 import CslibFrontier.Tactic.PolyTime
 
@@ -121,8 +120,6 @@ def arthur (f : List Bool → List Bool) (c d : ℕ) (q : Polynomial ℕ)
 section polytime
 
 open ComputableInPolyTime
-
-attribute [local fun_prop] binary_le' binary_min_unary'
 
 /-- The length of the proofs is polynomial-time in `n`, in unary. -/
 @[local fun_prop]
