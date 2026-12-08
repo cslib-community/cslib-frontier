@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSp
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Per-activation length and state-growth bounds for `dhSim`
@@ -162,9 +163,7 @@ theorem length_encDhSimState_of_rel {F : DecodablePrimeOrderGroupFamily}
       (encSilentOption encDhExps s0.exps).length + (3 * B.orderCap p.replyBound + 2) := by
     rcases h.exps with heq | ⟨e, heq, h0, h1⟩
     · rw [heq]; omega
-    · simp only [heq, encSilentOption_some, List.length_cons, encDhExps_apply, encDhExpsFields,
-        length_encProd]
-      omega
+    · enc_len [heq, encDhExps_apply, encDhExpsFields]
   have hsp : (encNat s.auth.secParam).length ≤ (encNat s0.auth.secParam).length + p.secParam := by
     rcases h.secParam with heq | heq
     · rw [heq]; omega
@@ -174,20 +173,12 @@ theorem length_encDhSimState_of_rel {F : DecodablePrimeOrderGroupFamily}
     rw [length_encAuthSlot, length_encAuthSlot]
     rcases h.slotMsg i with heq | ⟨m, heq, hm⟩
     · rw [heq]; omega
-    · simp only [heq, encSilentOption_some, List.length_cons, encBits_apply]
-      omega
+    · enc_len [heq]
   have hs0 : (encAuthSlot s.auth.slot0).length ≤
       (encAuthSlot s0.auth.slot0).length + 2 * (max (B.shareCap p.replyBound) mw + 1) := hslot 0
   have hs1 : (encAuthSlot s.auth.slot1).length ≤
       (encAuthSlot s0.auth.slot1).length + 2 * (max (B.shareCap p.replyBound) mw + 1) := hslot 1
-  have hlen (st : DhSimState) : (encDhSimState st).length =
-      2 * (encSilentOption encDhExps st.exps).length + 1 +
-        (2 * (encNat st.auth.secParam).length + 1 +
-          (2 * (encAuthSlot st.auth.slot0).length + 1 + (encAuthSlot st.auth.slot1).length)) := by
-    simp only [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields,
-      length_encProd]
-  rw [hlen s, hlen s0]
-  omega
+  enc_len [encDhSimState_apply, encDhSimStateFields, encDuplexState_apply, encDuplexStateFields]
 
 /-- Upper bound on the encoded optional slot message lengths of `s` under `DhSimRel`. -/
 theorem slotLen_le_of_rel {F : DecodablePrimeOrderGroupFamily}
@@ -200,7 +191,7 @@ theorem slotLen_le_of_rel {F : DecodablePrimeOrderGroupFamily}
       max (B.shareCap p.replyBound) mw + 1 + (encDhSimState s0).length := by
     rcases hrel.slotMsg i with heq | ⟨m, heq, hm⟩
     · rw [heq]; have := slotMsg_length_le_encDhSimState s0 i; omega
-    · simp only [heq, encSilentOption_some, List.length_cons, encBits_apply]; omega
+    · enc_len [heq]
   exact max_le (hslot 0) (hslot 1)
 
 private theorem decode_status_desc_le {F : DecodablePrimeOrderGroupFamily}
@@ -280,9 +271,7 @@ private theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
             | none => exact .inr ⟨m, by simp [AuthSlot.submit, hm], ha i m rfl⟩
             | some prev => exact .inl (by simp [AuthSlot.submit, hm])
           · exact .inl (by rw [DuplexState.get_set_of_ne _ hik])
-        · simp only [WordPort.sum, encSum_inl, duplexPartyPort_reply, encSilentOption_none,
-            List.length_cons, List.length_nil]
-          omega
+        · enc_len [WordPort.sum, duplexPartyPort_reply]
       | recv =>
         have hsd : DuplexState.routed (fun _ _ => true) C (.inl (k, .recv)) d =
             (.inl (d.get (1 - k)).read, d) := by
@@ -296,20 +285,16 @@ private theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
           · exact le_rfl
           · simp only [encSilentOption_none, List.length_nil, Nat.zero_le]
         have hm := hslotMax (1 - k)
-        simp only [WordPort.sum, encSum_inl, duplexPartyPort_reply, List.length_cons]
-        omega
+        enc_len [WordPort.sum, duplexPartyPort_reply]
     · have hsd : DuplexState.routed (fun _ _ => true) C (.inl (k, x)) d = (.inl none, d) := by
         simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]; rfl
       dsimp only; rw [hsd]
       refine ⟨htriv.1, htriv.2, ?_⟩
-      simp only [WordPort.sum, encSum_inl, duplexPartyPort_reply, encSilentOption_none,
-        List.length_cons, List.length_nil]
-      omega
+      enc_len [WordPort.sum, duplexPartyPort_reply]
   · refine ⟨htriv.1, htriv.2, ?_⟩
     have hm := hslotMax k
     change (duplexNetPort.reply (.inr (d.get k).msg)).length ≤ _
-    simp only [WordPort.sum, encSum_inr, duplexBackdoorPort_reply, List.length_cons]
-    omega
+    enc_len [WordPort.sum, duplexBackdoorPort_reply]
   · refine ⟨DuplexState.secParam_set _ _ _, fun i => ?_, ?_⟩
     · by_cases hik : i = k
       · subst hik
@@ -320,9 +305,7 @@ private theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
           change ((d.set k (d.get k).release).get i).msg = _
           rw [DuplexState.get_set_of_ne _ hik])
     · change (duplexNetPort.reply (.inr none)).length ≤ _
-      simp only [WordPort.sum, encSum_inr, duplexBackdoorPort_reply, encSilentOption_none,
-        List.length_cons, List.length_nil]
-      omega
+      enc_len [WordPort.sum, duplexBackdoorPort_reply]
 
 /-- Single-step invariant and reply-length bound for any supported outcome of a lowered `dhSim F`
 activation whose `send` payload (if any) has length at most `mw`. -/
@@ -349,9 +332,7 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
       obtain rfl := OracleComp.eq_of_mem_supportWith_pure (hdec ▸ hy')
       have hdl := decode_status_desc_le B p.replyBound w hdec
       refine ⟨DhSimRel.refl B p mw s, ?_⟩
-      simp only [WordPort.sum, encSum_inr, dhRawNetPort_reply, encSum_inl, encSilentOption_some,
-        List.length_cons]
-      omega
+      enc_len [WordPort.sum, dhRawNetPort_reply]
   · obtain ⟨w, hy'⟩ := mem_support_status_bind (descDecoder := descDecoder) p.replyBound _ hy
     rcases hdec : (dhIdealNetPort F descDecoder).replyDecoder.decode (List.take p.replyBound w) with
       _ | st
@@ -402,7 +383,7 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
           fin_cases i
           · change (encSilentOption encBits s.auth.slot0.msg).length ≤ _; omega
           · change (encSilentOption encBits s.auth.slot1.msg).length ≤ _; omega
-        · simp only [heq, encSilentOption_some, List.length_cons, encBits_apply]; omega
+        · enc_len [heq]
       have hauth1_sp : auth₁.secParam = p.secParam := by
         dsimp only [auth₁, dhSyncAuth]
         split_ifs <;> simp
@@ -419,7 +400,6 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
       have h0 : (encSilentOption encBits auth₁.slot0.msg).length ≤ _ := hauth1_len 0
       have h1 : (encSilentOption encBits auth₁.slot1.msg).length ≤ _ := hauth1_len 1
       change ((dhRealNetPort F descDecoder).reply (.inr (.inr _))).length ≤ _
-      simp only [WordPort.sum, encSum_inr, dhRawNetPort_reply, List.length_cons] at hrep ⊢
-      omega
+      enc_len [WordPort.sum, dhRawNetPort_reply] at hrep ⊢
 
 end Cslib.Crypto.Protocols.UC

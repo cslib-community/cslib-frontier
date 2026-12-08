@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -378,11 +379,9 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
   · obtain ⟨_, htag, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp htag
     have := List.length_take_le (bound c.1 request.2.length) raw
-    simp only [length_encProd, encBits_apply, BitString.length_lowBits, encUnary_apply,
-      List.length_replicate]
-    omega
+    enc_len [BitString.length_lowBits]
   · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
-    simp only [List.length_nil, encUnary_apply, List.length_replicate]; omega
+    enc_len
 
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and
 every polynomial-time truncation bound. -/

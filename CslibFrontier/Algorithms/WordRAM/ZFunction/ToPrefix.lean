@@ -80,10 +80,7 @@ private structure Scan (z : Array ℕ) (t j : ℕ) (acc : Array ℕ) (x : Data 8
 
 private theorem setup_spec {w : ℕ} (z : Array ℕ) (hw : Fits w (2 * z.size + 1)) :
     ∃ x, ExecWithin w setup (.init z.toList) x 6 ∧ Scan z 1 1 #[] x := by
-  have h1 : Fits w 1 := hw.of_le (by omega)
-  have hout : Fits w (z.size + 1) := hw.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [setup, Data.init_regs, Data.init_mem_zero, Array.length_toList, h1, hout]
+  wram_exec [setup, Data.init_regs, Data.init_mem_zero, Array.length_toList]
   refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_,
     by wram_simp, Block.holdsList_nil _ _⟩
   exact (Block.holdsList_init (r := 8) z.toList).frame fun a _ ha => by
@@ -102,23 +99,15 @@ private theorem step_spec {w : ℕ} {z : Array ℕ} {t j : ℕ} {acc : Array ℕ
         Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hjn, Option.getD_some]
     · have heq : t = j := by omega
       simp [heq]
-  have haddr : Fits w (1 + j) := hw.of_le (by omega)
-  have hwidth : Fits w (t - j) := hw.of_le (by omega)
   by_cases hskip : z.getD j 0 < t - j
   · simp only [ite_eq_left hskip]
     have htest := hcmp.mpr hskip
-    have hincr : Fits w (j + 1) := hw.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [stepCode, h.one_eq, h.start_eq, h.target_eq, haddr, hwidth, htest, hincr]
+    wram_exec [stepCode, h.one_eq, h.start_eq, h.target_eq, htest]
     exact ⟨by wram_simp [h.one_eq], by wram_simp [h.out_eq], by wram_simp [h.target_eq],
       by wram_simp, h.input, h.header, h.written⟩
   · simp only [ite_eq_right hskip]
     have htest : ¬x.mem (1 + j) < t - j := fun hh => hskip (hcmp.mp hh)
-    have hout : Fits w (z.size + 1 + t) := hw.of_le (by omega)
-    have hincr : Fits w (t + 1) := hw.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [stepCode, h.one_eq, h.out_eq, h.start_eq, h.target_eq, haddr, hwidth, htest,
-      hout, hincr]
+    wram_exec [stepCode, h.one_eq, h.out_eq, h.start_eq, h.target_eq, htest]
     refine ⟨by wram_simp [h.one_eq], by wram_simp [h.out_eq], by wram_simp,
       by wram_simp [h.start_eq], ?_, ?_, ?_⟩
     · exact h.input.frame fun a _ ha => by
@@ -154,8 +143,7 @@ private theorem loop_spec {w : ℕ} (z : Array ℕ) (t j : ℕ) (acc : Array ℕ
     refine ⟨x, (ExecWithin.loop_exit hc).mono (by unfold remaining; omega), ?_, ?_⟩
     · rw [h.out_eq, outputList_eq_iff]
       exact ⟨by rw [h.header, Array.length_toList]; omega, h.written⟩
-    · rw [h.out_eq]
-      exact hw.of_le (by omega)
+    · exact h.out_eq ▸ by fits
 termination_by (z.size + 1 - t) + (z.size + 1 - j)
 decreasing_by all_goals omega
 
@@ -179,12 +167,11 @@ theorem toPrefixProgram_executes_zArray {α : Type*} [DecidableEq α] (p : Array
     (hw : Fits w (2 * p.size + 1)) :
     ∃ steps, ExecutesList w toPrefixProgram (.init (zArray p).toList)
       (KMP.computePrefix p).toList steps ∧ steps ≤ 20 * p.size + 9 := by
-  have hn : Fits w p.size := hw.of_le (by omega)
   have hi : InputFits w (zArray p).toList := by
-    refine ⟨by simpa using hn, fun v hv => ?_⟩
+    refine ⟨(Array.length_toList.trans (size_zArray p)) ▸ by fits, fun v hv => ?_⟩
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hv
     rw [Array.getElem_toList, getElem_zArray]
-    exact hn.of_le (List.lcpLen_le_length_left _ _)
+    fits [List.lcpLen_le_length_left p.toList (p.toList.drop i), Array.length_toList (xs := p)]
   simpa only [zToPrefix_zArray, size_zArray] using
     toPrefixProgram_computesListInTime (zArray p) w (by simpa using hw) hi
 

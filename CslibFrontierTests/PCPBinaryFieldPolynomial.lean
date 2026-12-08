@@ -11,6 +11,7 @@ module
 import all CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 import CslibFrontier.Computability.PCP.BinaryAlphabetConstraint
 import CslibFrontier.Computability.PCP.BinaryTernaryConstraint
+import CslibFrontier.Computability.PCP.TernaryPredicateTable
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
 import Mathlib.Data.Finset.Card
 import Mathlib.Tactic.FinCases
@@ -171,5 +172,15 @@ example :
     [[], [false, true]] ![5, 7, 5] [![0, 1, 0]] 5
   rw [hcount] at h
   exact h
+
+-- The callback rejects [1, 2, 1], but its middle index is outside the alphabet.
+example :
+    let accepts := fun t : Fin 3 → ℕ => !(t 0 == 1 && t 2 == 1)
+    ![1, 0, 1] ∈ PCP.rejectingTernaryTuples 2 accepts ∧
+      ![0, 0, 1] ∉ PCP.rejectingTernaryTuples 2 accepts ∧
+      ![1, 2, 1] ∉ PCP.rejectingTernaryTuples 2 accepts := by
+  intro accepts
+  simp only [PCP.mem_rejectingTernaryTuples, accepts]
+  decide
 
 end CslibFrontierTests.PCPBinaryFieldPolynomial

@@ -13,6 +13,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete query accounting, collision breaks, and plug-and-pray sharpness for Merkle signatures
@@ -299,14 +300,8 @@ theorem succProbability_indexedEufCmaGame_oneQueryLeafZeroPkForger (S : Signatur
       exact undelimit_publicKey H k otsKeys
     have hver0 : verify S H depth keys.1 0 m₀ sig₀ = true :=
       verify_sign hlen n keys hkeys hpos m₀ sig₀ hsig₀
-    have hsig_eq : ∃ ots, sig₀ = encodeSignature (otsKeys.getD 0 ([], [])).1 ots
-        (merklePath H k (otsKeys.map Prod.fst) 0) := by
-      rw [heq] at hsig₀
-      simp only [sign, secretKey, secretKeyDecoder.decode_enc, signWith, ProbComp.eval_bind,
-        ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hsig₀
-      obtain ⟨ots, _, hsig_eq⟩ := hsig₀
-      exact ⟨ots, hsig_eq⟩
-    obtain ⟨ots, rfl⟩ := hsig_eq
+    rw [heq] at hsig₀
+    supp_cases hsig₀ [sign, secretKey, secretKeyDecoder.decode_enc, signWith] with ⟨ots, _, rfl⟩
     have hmem0 : otsKeys.getD 0 ([], []) ∈ (ProbComp.eval (S.keyGen n)).support := by
       rcases otsKeys with _ | ⟨hd, tl⟩
       · exact absurd hotsLen (Nat.ne_of_lt Nat.one_le_two_pow)
@@ -377,9 +372,7 @@ private theorem succProbability_eufOneTimeGame_oneTimeForgerAt_le
     PMF.pure (decide ((setup.2.getD 0 ([], [])).1 = vk.1))) true
   refine PMF.bind_apply_mono_on_support _ true fun setup hsetup => ?_
   have hk_len : setup.1.length = n := by
-    simp only [plantKeys, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, BitString.eval_sampleList] at hsetup
-    obtain ⟨k, hk, _, _, _, _, rfl⟩ := hsetup
+    supp_cases hsetup [plantKeys, BitString.eval_sampleList] with ⟨k, hk, _, _, _, _, rfl⟩
     exact BitString.length_of_mem_support_uniformList hk
   have hmem0 : setup.2.getD 0 ([], []) ∈ (ProbComp.eval (S.keyGen n)).support := by
     have hsupp : setup.2.getD 0 ([], []) ∈

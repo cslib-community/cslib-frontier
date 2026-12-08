@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.Dedup
 
 /-!
@@ -382,9 +383,7 @@ theorem invalidReplyExperiment_eq_zero_of_correct
     simp only [invalidReplyExperiment, ProbComp.eval_map]
     apply PMF.map_eq_pure_iff.mpr
     intro run hrun
-    simp only [runExtracted, ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hrun
-    obtain ⟨keys, hkeys, res, hres, rfl⟩ := hrun
+    supp_cases hrun [runExtracted] with ⟨keys, hkeys, res, hres, rfl⟩
     simp only [anyInvalidReply, List.any_eq_false, Bool.not_eq_true', Bool.not_eq_false]
     exact ProbOracleComp.forall_mem_runLog (fun p σ hσ => hS keys hkeys _ σ hσ) (B keys.1) hres
   simp [Experiment.succProbability, Game.succProbability, hfalse]
@@ -893,9 +892,7 @@ private theorem actMQConservationExperiment_zero_eq_pure_false
     Conservation.runExtractedConservation, ProbComp.eval_map]
   apply Probability.PMF.map_eq_pure_iff.mpr
   intro run hrun
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, res, hres, rfl⟩ := hrun
+  supp_cases hrun with ⟨keys, _, res, hres, rfl⟩
   have hnil : res.2 = [] := by
     dsimp only [rangeBoundedAdversary] at hres
     rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
@@ -904,9 +901,8 @@ private theorem actMQConservationExperiment_zero_eq_pure_false
       res.1 res.2 hres
     intro req log rfl a log' hstep
     have hfalse : requestInRange 0 req = false := by cases req <;> simp [requestInRange]
-    simp only [hfalse, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    exact hstep.2
+    supp_cases hstep [hfalse, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+    rfl
   simp [Conservation.extractedConservationAccept, hnil, Conservation.spentDebit,
     Conservation.spendsIn, Conservation.spends]
 
@@ -925,13 +921,11 @@ private theorem noteForger_rangeBoundedAdversary_support
       (Conservation.noteForger com tag S (rangeBoundedAdversary bound A)))).support) :
     NoteInRange bound run.output.payload.message ∧
       ∀ entry ∈ run.log, NoteInRange bound entry.1.message := by
-  simp only [runExtracted, Conservation.noteForger, rangeBoundedAdversary, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, result, hres, rfl⟩ := hrun
-  simp only [ProbOracleComp.runLog, ProbOracleComp.runState_bind, ProbOracleComp.runState_pure,
-    StateT.run_bind, StateT.run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hres
-  obtain ⟨⟨⟨_, accepted⟩, outerLog⟩, hcomp, rfl⟩ := hres
+  supp_cases hrun [runExtracted, Conservation.noteForger, rangeBoundedAdversary] with
+    ⟨keys, _, result, hres, rfl⟩
+  supp_cases hres [ProbOracleComp.runLog, ProbOracleComp.runState_bind,
+    ProbOracleComp.runState_pure, StateT.run_bind, StateT.run_pure] with
+    ⟨⟨⟨_, accepted⟩, outerLog⟩, hcomp, rfl⟩
   have hhandler :
       (fun req => OracleComp.interpret
         (OracleComp.sumHandler
@@ -946,8 +940,7 @@ private theorem noteForger_rangeBoundedAdversary_support
     · rw [OracleComp.interpret_pure]; rfl
   rw [ProbOracleComp.interpret_simulate, hhandler, ProbOracleComp.eval_runState,
     ProbOracleComp.runWith_run_interpret] at hcomp
-  simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hcomp
-  rcases hcomp with ⟨⟨_, accepted', outerLog'⟩, hcomp', ⟨-, rfl⟩, rfl⟩
+  supp_cases hcomp with ⟨⟨_, accepted', outerLog'⟩, hcomp', ⟨_, rfl⟩, rfl⟩
   have hinv :
       (∀ r ∈ accepted', requestInRange bound r = true) ∧
         ∀ e ∈ outerLog', NoteInRange bound e.1.message := by
@@ -958,17 +951,13 @@ private theorem noteForger_rangeBoundedAdversary_support
           ∀ e ∈ st.2, NoteInRange bound e.1.message)
       (fun req st ⟨hacc, hlog⟩ a st' hstep => ?_)
       (A keys.1) ([], []) ⟨by simp, by simp⟩ _ _ hcomp'
-    obtain ⟨⟨⟨a', acc'⟩, log'⟩, hinner, hwrap⟩ := (PMF.mem_support_map_iff _ _ _).mp hstep
-    dsimp only at hwrap
-    obtain ⟨_, rfl⟩ := Prod.mk.inj hwrap
+    supp_cases hstep with ⟨⟨⟨a', acc'⟩, log'⟩, hinner, _, rfl⟩
     simp only [boundedNoteForgerHandler, StateT.run] at hinner
     by_cases hrange : requestInRange bound req = true
     · simp only [hrange, ↓reduceIte, Conservation.noteForgerHandler] at hinner
       split_ifs at hinner
-      · simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-          ProbOracleComp.runWith_pure, ProbComp.eval_map, PMF.mem_support_bind_iff,
-          PMF.mem_support_map_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-        obtain ⟨⟨_, midLog⟩, ⟨σ, -, rfl, rfl⟩, ⟨-, rfl⟩, rfl⟩ := hinner
+      · supp_cases hinner [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+          ProbOracleComp.runWith_pure] with ⟨⟨_, midLog⟩, ⟨σ, _, rfl, rfl⟩, ⟨_, rfl⟩, rfl⟩
         refine ⟨fun r hr_mem => ?_, fun e he_mem => ?_⟩
         · rcases List.mem_append.mp hr_mem with hr_mem | hr_mem
           · exact hacc r hr_mem
@@ -981,12 +970,9 @@ private theorem noteForger_rangeBoundedAdversary_support
             | spend sr =>
               simp only [requestInRange, decide_eq_true_eq] at hrange
               exact ⟨hrange.2.2.1, hrange.2.2.2.1⟩
-      · simp only [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-        obtain ⟨⟨-, rfl⟩, rfl⟩ := hinner
+      · supp_cases hinner [ProbOracleComp.runWith_pure]
         exact ⟨hacc, hlog⟩
-    · simp only [hrange, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure,
-        PMF.mem_support_pure_iff, Prod.mk.injEq] at hinner
-      obtain ⟨⟨-, rfl⟩, rfl⟩ := hinner
+    · supp_cases hinner [hrange, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
       exact ⟨hacc, hlog⟩
   refine ⟨?_, hinv.2⟩
   cases hfn : Conservation.findNoteForgery accepted' with
@@ -1207,11 +1193,9 @@ theorem clawExperiment_clawReduction_gCollisionForger_eq_pure_false
   intro run' hrun'
   rw [eval_runClaw_clawReduction_eq S (UOV.structuredTarget F G) id (UOV.structuredTarget F G)
     (fun _ _ => rfl)] at hrun'
-  obtain ⟨run, hrun, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hrun'
-  simp only [runExtracted, gCollisionForger, ProbOracleComp.runLog_query_bind_pure,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, -, _, ⟨σ, -, rfl⟩, rfl⟩ := hrun
+  supp_cases hrun' with ⟨run, hrun, rfl⟩
+  supp_cases hrun [runExtracted, gCollisionForger, ProbOracleComp.runLog_query_bind_pure] with
+    ⟨keys, _, _, ⟨σ, _, rfl⟩, rfl⟩
   dsimp only [clawAccept, clawExecutionOfExtracted, id_eq]
   rw [Bool.and_eq_false_iff, decide_eq_false_iff_not]
   left
@@ -1357,10 +1341,8 @@ private theorem clawExperiment_zeroOpeningClawAttack_eq_false_of_exists
   simp only [clawExperiment, ProbComp.eval_map]
   apply Probability.PMF.map_eq_pure_iff.mpr
   intro run hrun
-  simp only [runClaw, zeroOpeningClawAttack, ProbOracleComp.runLog_query_bind_pure,
-    ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff, PMF.mem_support_pure_iff] at hrun
-  obtain ⟨keys, hkeys, _, ⟨sig, hsig, rfl⟩, rfl⟩ := hrun
+  supp_cases hrun [runClaw, zeroOpeningClawAttack, ProbOracleComp.runLog_query_bind_pure] with
+    ⟨keys, hkeys, _, ⟨sig, hsig, rfl⟩, rfl⟩
   dsimp only [clawAccept]
   rw [Bool.and_eq_false_iff, List.all_map]
   exact Or.inr (Bool.eq_false_iff.mpr fun h =>

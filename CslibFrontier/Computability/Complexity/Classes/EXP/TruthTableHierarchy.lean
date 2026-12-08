@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Flatten
 
@@ -265,8 +266,7 @@ private theorem polyTimeReducible_boundedHalting_of_oneTT {β : Type} {encB : β
     delimit (eDesc d_r) ++ (delimit (eDesc d_d) ++ delimit (List.replicate M false))
   let wrap : List Bool → List Bool := fun b => pref ++ b
   have hwrap_len (b : List Bool) : M ≤ (wrap b).length ∧ b.length ≤ (wrap b).length := by
-    simp only [wrap, pref, List.length_append, length_delimit, List.length_replicate]
-    omega
+    enc_len [wrap, pref]
   have hwrap_poly : ComputableInPolyTime wrap encBits encBits :=
     ComputableInPolyTime.bitsAppend (.const pref) .id'
   refine ⟨fun b => q (wrap b, 0), hq.comp (hwrap_poly.prod (.const 0)), fun b => ?_⟩
@@ -280,8 +280,7 @@ private theorem polyTimeReducible_boundedHalting_of_oneTT {β : Type} {encB : β
     (by simp only [wrap, pref, List.append_assoc, dropDelimited_delimit_append])
     (hrun_r w (2 ^ w.length) (le_trans (le_max_left _ _) hTM))
     (fun u hu => by
-      have hlen : (encProd encBits encBits (w, u)).length ≤ 2 * w.length + 2 := by
-        simp only [length_encProd, encBits_apply]; omega
+      have hlen : (encProd encBits encBits (w, u)).length ≤ 2 * w.length + 2 := by enc_len
       exact hrun_d (w, u) (2 ^ w.length)
         ((Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) ed)).trans
           ((le_max_right _ _).trans hTM)))
@@ -651,9 +650,7 @@ private theorem length_encBTTEntry_le {k N : ℕ} {e : BTTEntry} (h : EntryBound
     exact (List.sum_le_sum fun x hx => hbound x hx).trans (by simp)
   have hmul : e.pairs.length * (4 * N + 16) ≤ k * (4 * N + 16) :=
     Nat.mul_le_mul_right _ hlen
-  rw [encBTTEntry_apply, encBTTEntryFields, length_encProd]
-  simp only [encUnary_apply, List.length_replicate]
-  omega
+  enc_len [encBTTEntry_apply, encBTTEntryFields]
 
 private theorem length_encBTTState_le {k N : ℕ} {st : BTTState} (h : StateBounded k N st) :
     (encBTTState st).length ≤
@@ -694,15 +691,11 @@ private theorem length_encBTTState_le {k N : ℕ} {st : BTTState} (h : StateBoun
         2 * (encProd encUnary encBool p).length + 1 ≤ 2 * (2 * N + 3) + 1 := by
       intro p hp
       have hpN := hass p hp
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      have hb : (encBool p.2).length = 1 := by cases p.2 <;> rfl
-      omega
+      enc_len
     exact (List.sum_le_sum hpbound).trans (by
       simp only [List.map_const', List.sum_replicate, smul_eq_mul]
       exact Nat.mul_le_mul_right _ haleN)
-  rw [encBTTState_apply]
-  simp only [encBTTStateFields, length_encProd]
-  omega
+  enc_len [encBTTState_apply, encBTTStateFields]
 
 private theorem greedyDisjoint_sublist (s : ℕ) (B : List BTTEntry) :
     List.Sublist (greedyDisjoint s B) B := by
@@ -1416,9 +1409,7 @@ private theorem computableInPolyTime_bttEnumList :
   ComputableInPolyTime.bitsEnumList_of_polyBounded computableInPolyTime_bttPayloadLen
     (PolyBounded.of_forall_le 1 1 fun p => by
       have h := two_pow_bttPayloadLen_le p
-      simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, one_mul,
-        pow_one]
-      omega)
+      enc_len [one_mul, pow_one])
 
 /-- Enumerated length-`L_eff` block of words sharing `w`'s decoded prefix. -/
 private def bttWords (p : List Bool × ℕ) : List (List Bool) :=
@@ -1558,8 +1549,7 @@ private theorem computableInPolyTime_bttDiagRun :
     (PolyBounded.of_polynomiallyBounded _ hpolyB)
     (fun p i _ => by
       set M := (encProd encBits encUnary p).length + 1
-      have hpM : p.1.length + p.2 + 1 ≤ M := by
-        simp only [M, length_encProd, encBits_apply, encUnary_apply, List.length_replicate]; omega
+      have hpM : p.1.length + p.2 + 1 ≤ M := by enc_len [M]
       have hkM : (undelimit p.1).length ≤ M := by have := length_undelimit_le p.1; omega
       have hNM : p.2 ≤ M := by omega
       have h2L : (bttWords p).length ≤ M := by
@@ -2027,17 +2017,13 @@ private theorem not_polyTimeBTTReducible_bttDiagLang_of_sparse {S : Set (List Bo
       simp only [encBits_apply, hw]; exact (le_max_left _ _).trans hTM_n))
     (fun w hw j hj => by
       have hw' : w.length = n := hw
-      have hplen : (encProd encBits encUnary (w, j)).length ≤ 2 * n + 1 + k := by
-        simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, hw']
-        omega
+      have hplen : (encProd encBits encUnary (w, j)).length ≤ 2 * n + 1 + k := by enc_len [hw']
       exact ⟨hrun_q (w, j) N ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).trans
         ((le_max_left _ _).trans ((le_max_right _ _).trans hTM_n))),
         (hqlen (w, j)).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))⟩)
     (fun w hw ans hans => by
       have hw' : w.length = n := hw
-      have hlen : (encProd encBits encBits (w, ans)).length ≤ 2 * n + 1 + k := by
-        simp only [length_encProd, encBits_apply, hw']
-        omega
+      have hlen : (encProd encBits encBits (w, ans)).length ≤ 2 * n + 1 + k := by enc_len [hw']
       exact hrun_d (w, ans) N ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).trans
         ((le_max_left _ _).trans ((le_max_right _ _).trans ((le_max_right _ _).trans hTM_n)))))
     hiff
@@ -2127,8 +2113,7 @@ private theorem computableInPolyTime_towerPredState :
     (par := id) (count := id) (init := fun _ => (4, 0)) (step := towerPredStep)
     .id' .id' (.const (4, 0)) hstep
     (bound := fun n => 3 * n + 10)
-    (PolyBounded.of_forall_le 10 1 fun n => by
-      simp only [encUnary_apply, List.length_replicate, pow_one]; omega)
+    (PolyBounded.of_forall_le 10 1 fun n => by enc_len [pow_one])
     (fun n i hi => ?_)
   have hinv : ∀ j, ((towerPredStep n)^[j] (4, 0)).1 ≤ max 4 n ∧
       ((towerPredStep n)^[j] (4, 0)).2 ≤ j := by
@@ -2142,9 +2127,7 @@ private theorem computableInPolyTime_towerPredState :
       · exact ⟨by omega, by omega⟩
       · exact ⟨ih.1, by omega⟩
   have h := hinv i
-  simp only [id_eq] at hi ⊢
-  simp only [length_encProd, encUnary_apply, List.length_replicate] at h ⊢
-  omega
+  enc_len [id_eq] at h hi ⊢
 
 @[fun_prop]
 private theorem computableInPolyTime_towerPred :
@@ -2262,9 +2245,7 @@ private theorem sim_tt_decider_bound {d_d : Desc} {d : List Bool × List Bool �
     (htd : cd * (2 * L + 1 + B + 1) ^ ed ≤ 2 ^ L) :
     universal (d_d, (encProd encBits encBits (w, ans)).map eBit, 2 ^ L) =
       ([eBit (d (w, ans))], true) := by
-  have hlen : (encProd encBits encBits (w, ans)).length ≤ 2 * L + 1 + B := by
-    simp only [length_encProd, encBits_apply, hw_len]
-    omega
+  have hlen : (encProd encBits encBits (w, ans)).length ≤ 2 * L + 1 + B := by enc_len [hw_len]
   exact hrun_d (w, ans) (2 ^ L)
     ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).trans htd)
 
@@ -2282,9 +2263,7 @@ private theorem sim_tt_query_bound {d_q : Desc} {q : List Bool × ℕ → List B
     universal (d_q, (encProd encBits encUnary (w, j)).map eBit, 2 ^ L) =
         ((q (w, j)).map eBit, true) ∧
       (q (w, j)).length ≤ 2 ^ L := by
-  have hplen : (encProd encBits encUnary (w, j)).length ≤ 2 * L + 1 + B := by
-    simp only [length_encProd, encBits_apply, encUnary_apply, List.length_replicate, hw_len]
-    omega
+  have hplen : (encProd encBits encUnary (w, j)).length ≤ 2 * L + 1 + B := by enc_len [hw_len]
   exact ⟨hrun_q (w, j) (2 ^ L)
       ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).trans htq),
     (hqlen (w, j)).trans ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).trans hql)⟩

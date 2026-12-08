@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailRemove
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteSlab
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Amortized `O(1)` Compacted Slot Pop (`compPopBackSlotGenProg`)
@@ -47,6 +48,8 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compPopBackSingleGenProg : CompParams × ℕ → Memory.Prog Unit
   | (cp, metaBase) => do
@@ -180,13 +183,10 @@ theorem compPopBackSlotGenProg_effect {metaBase itemBase U V w N m_cap b : ℕ}
       ((readGM_r_result hb_pos hb s_fix₁).trans hrb1_f)
       ((readGM_q_result hb_pos hb s_fix₁).trans hqb1_f)).1
     have hcost : memoryCost (compPopBackSlotGenProg d) s = 76 + memoryCost finish s₁ := by
-      dsimp only [d, finish, compPopBackSlotGenProg, compPopBackMultiGenProg]
-      simp only [cpBucketBits_mk, hb0, ↓reduceIte, hq_eq, hr_eq, Realization.memoryCost_bind',
-        memoryCost_compRemoveLastTailItemGenProg, memoryCost_readCompGMGenProg]
-      rw [clientResult_readCompGMGenProg hr_idx_lt, clientState_readCompGMGenProg,
-        clientResult_readCompGMGenProg hq_idx_lt, clientState_readCompGMGenProg, hrb1_s, hqb1_s]
-      dsimp only [s₁, d]
-      omega
+      prog_cost [d, finish, s₁, compPopBackSlotGenProg, compPopBackMultiGenProg, cpBucketBits_mk,
+        hb0, hq_eq, hr_eq, memoryCost_compRemoveLastTailItemGenProg, memoryCost_readCompGMGenProg,
+        clientResult_readCompGMGenProg hr_idx_lt, clientState_readCompGMGenProg,
+        clientResult_readCompGMGenProg hq_idx_lt, hrb1_s, hqb1_s]
     -- The ghost run accounts for the potential in both branches. Only the
     -- compacted program's frame, coupling, and charge depend on demotion.
     suffices hrun : CompOpFrame metaBase itemBase U V w N m_cap s s' ∧
@@ -340,8 +340,8 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
   simp only [cpBucketBits_mk]
   apply validProg_ite
   · intro _
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
+    valid_prog [validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), 0))
+        ⟨henv.compMetaEnv, h0_lt⟩] with [clientState_readCompGMGenProg]
     exact validProg_writeCompGMGen ⟨henv.compMetaEnv, h0_lt⟩
   · intro hb0
     have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
@@ -359,21 +359,17 @@ theorem validProg_compPopBackSlotGen {w : ℕ} {d : (CompParams × (ℕ × ℕ))
     have hr_lt := gmRIdx_lt hb_pos hb
     have hqr : 4 + (b + b + b) + 1 = gmRIdx b ∧ 4 + (b + b + b) = gmQIdx b := by
       simp only [gmRIdx, gmQIdx]; omega
+    have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+      validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨henv1.compMetaEnv, hi⟩
     rw [hqr.1, hqr.2]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv1.compMetaEnv, hr_lt⟩) ?_
-    rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_lt]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv1.compMetaEnv, hq_lt⟩) ?_
-    rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hq_lt]
-    apply validProg_ite
-    · intro hr0_eq
-      apply validProg_ite
-      · intro hq_pos_eq
-        obtain ⟨_, _, hcount, hdemote⟩ :=
-          removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
-        exact validProg_compDemoteSlabGen ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos,
-          hdemote hr0_eq hq_pos_eq, hcpl1, Nat.le_of_succ_le (hcount.le.trans hm_cap)⟩
-      · intro _; exact validProg_pure ()
-    · intro _; exact validProg_pure ()
+    valid_prog [rd hr_lt, rd hq_lt]
+      with [clientState_readCompGMGenProg,
+        clientResult_readCompGMGenProg hr_lt, clientResult_readCompGMGenProg hq_lt]
+    rename_i hr0_eq hq_pos_eq
+    obtain ⟨_, _, hcount, hdemote⟩ :=
+      removeTail_slab_spec hb_pos hslot hb hr_pos hgm1 hcpl1.gm_eq
+    exact validProg_compDemoteSlabGen ⟨U, V, N, m_cap, _, rfl, henv1, hb_pos,
+      hdemote hr0_eq hq_pos_eq, hcpl1, Nat.le_of_succ_le (hcount.le.trans hm_cap)⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 

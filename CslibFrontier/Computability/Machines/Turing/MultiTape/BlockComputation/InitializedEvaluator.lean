@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerOutput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BitList
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # A native evaluator with streamed runtime initialization
@@ -75,19 +75,16 @@ variable [Finite Q]
 /-- The handoff charges the actual selected header and constructed bank. -/
 theorem resume_inSpace : ComputableInSpace (resume (k := k) (Q := Q)) Initializer.encState
     ConcreteEvaluator.encState (fun a => (Initializer.encState a).length) := by
-  have hinl := of_inO (ComputableInO.inl
-    (Cslib.TreeEval.Ary.Packed.RawController.Query.encContext ConcreteSupplier.encContext)
-    (encProd
-      (Cslib.TreeEval.Ary.Packed.RawController.Query.encContext ConcreteSupplier.encContext)
-      (QueryReplay.GateReply.encState (k := k) (Q := Q))))
-  exact (budget_comp_linear hinl (Initializer.result_inSpace k)).of_enc_eq fun _ => rfl
+  have := Initializer.result_inSpace k
+  unfold ConcreteEvaluator.encState
+  space [resume]
 
 /-- Native entry computes selected metadata from actual binary arguments. -/
 theorem start_inSpace : ComputableInSpace (start (Q := Q) k s)
     ScheduleSearch.encStartArgs encState (fun a => (ScheduleSearch.encStartArgs a).length) := by
-  have hinl := of_inO (ComputableInO.inl Initializer.encState
-    (ConcreteEvaluator.encState (k := k) (Q := Q)))
-  exact (budget_comp_linear hinl (Initializer.prepare_inSpace k s)).of_enc_eq fun _ => rfl
+  have := Initializer.prepare_inSpace k s
+  unfold encState
+  space [start]
 
 /-- Native linear-space certificates for both phases and their handoff. -/
 theorem machine_linearSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -107,41 +104,26 @@ omit [Finite Q] in
   | _ => none
 
 open Cslib.TreeEval.Ary.Packed in
+open scoped ScheduleSearch RawController.Output in
 /-- Returned-bank extraction and header-only root classification are native. -/
 theorem outcome_inSpace (e : Q ≃ Fin s) : ComputableInSpace (outcome (k := k) e)
     (encProd ScheduleSearch.encArgs encState) (encSilentOption encBool)
     (fun a => (encProd ScheduleSearch.encArgs encState a).length) := by
   let encC := RawController.Query.encContext ConcreteSupplier.encContext
-  have ha := fst ScheduleSearch.encArgs encC
-  have hc := snd ScheduleSearch.encArgs encC
-  have hb := ScheduleSearch.encArgs_blockWidth_budget ha
-  have hcontext := hc.fst'
-  have hfull := hc.snd'
-  have hpar := hfull.fst'
-  have hraw := hfull.snd'
-  have hm := hcontext.snd'.snd'.snd'.snd'.fst'
-  have hp := hpar.fst'
-  have hr := hpar.snd'.snd'
-  have hbank := hraw.fst'
-  have hwidth := budget_comp_linear (Encoding.width_inSpace k s) hb
-  have hdecodeArgs := RawController.Output.encArgs_mk_budget
-    (RawController.Output.encParams_mk_budget hwidth hm hp hr
-      (budget_const (encB := encNat) 0)) hbank
+  have := Encoding.width_inSpace k s
+  have hdecodeArgs : ComputableInSpace
+      (fun a : ScheduleSearch.Args × RawController.Query.Context ConcreteSupplier.Context =>
+        ⟨⟨Encoding.width k s a.1.blockWidth, a.2.1.2.2.2.2.1, a.2.2.1.1, a.2.2.1.2.2, 0⟩,
+          a.2.2.2.1⟩)
+      (encProd ScheduleSearch.encArgs encC) RawController.Output.encArgs
+      fun a => (encProd ScheduleSearch.encArgs encC a).length := by space
   have hword := budget_comp_linear listToBits
     (budget_comp_linear RawController.Output.decode_inSpace hdecodeArgs)
   have hroot := budget_comp_linear (RootDecision.classify_inSpace (k := k) e)
-    (budget_prod hb hword)
-  have hsuspended := budget_const (encIn := encProd ScheduleSearch.encArgs
-    (encProd encC (QueryReplay.GateReply.encState (k := k) (Q := Q))))
-    (Bs := fun a => (encProd ScheduleSearch.encArgs
-      (encProd encC (QueryReplay.GateReply.encState (k := k) (Q := Q))) a).length)
-    (encB := encSilentOption encBool) none
-  have hinitial :=
-    budget_const (Bs := fun a => (encProd ScheduleSearch.encArgs Initializer.encState a).length)
-      (encIn := encProd ScheduleSearch.encArgs Initializer.encState)
-    (encB := encSilentOption encBool) none
-  exact (sumElimSnd hinitial (sumElimSnd hroot hsuspended)).of_enc_eq fun a => by
-    rcases a with ⟨args, initial | (active | suspended)⟩ <;> rfl
+    (budget_prod (ScheduleSearch.encArgs_blockWidth_budget (fst ScheduleSearch.encArgs encC)) hword)
+  exact (sumElimSnd (budget_const (encB := encSilentOption encBool) none)
+    (sumElimSnd hroot (budget_const (encB := encSilentOption encBool) none))).of_enc_eq fun a => by
+      rcases a with ⟨args, initial | (active | suspended)⟩ <;> rfl
 
 /-- The initialized concrete evaluator as a schedule-search evaluator: schedule `σ` enters
 through `start`, and a returned bank's root is classified by `outcome`. -/

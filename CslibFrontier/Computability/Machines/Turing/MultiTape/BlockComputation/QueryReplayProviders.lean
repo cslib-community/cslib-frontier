@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native assembly of provider windows
@@ -123,34 +123,22 @@ private theorem zeroMap_inSpace : ComputableInSpace (fun l : List ℕ => l.map (
 private theorem block_inSpace (h : Fin k) (d : Fin 3) : ComputableInSpace
     (fun a : Args k Q => block a.width a.ports a.previous a.providers h d) encArgs (encList encNat)
     (fun a => (encArgs a).length) := by
-  have hb := of_inO (encArgs_width_inO (k := k) (Q := Q))
-  have hports := of_inO (encArgs_ports_inO (k := k) (Q := Q))
-  have hprevious := of_inO (encArgs_previous_inO (k := k) (Q := Q))
-  have hproviders := of_inO (encArgs_providers_inO (k := k) (Q := Q))
-  have hport := budget_comp_linear
-    (of_inO (ComputableInO.pi_apply (encSilentOption (encFinite (Fin 3))) d))
-    (budget_comp_linear (of_inO (ComputableInO.pi_apply
-      (encPi (encSilentOption (encFinite (Fin 3)))) h)) hports)
-  have hpreviousCells := budget_comp_linear (of_inO (ComputableInO.pi_apply (encList encNat) h))
-    hprevious.snd'.snd'.snd'
-  have hblank := budget_comp_linear zeroMap_inSpace
-    (budget_comp_linear (listTake encNat) (budget_prod hpreviousCells hb))
-  have hprovider := budget_comp_linear
-    (of_inO (ComputableInO.pi_apply (encRawResult (k := k) (Q := Q)) d))
-    (budget_comp_linear
-      (of_inO (ComputableInO.pi_apply (encPi (encRawResult (k := k) (Q := Q))) h)) hproviders)
-  have hproviderCells := budget_comp_linear (of_inO (ComputableInO.pi_apply (encList encNat) h))
-    hprovider.snd'.snd'.snd'
-  have hpair := fst (encArgs (k := k) (Q := Q)) (encFinite (Fin 3))
+  let P := encProd (encArgs (k := k) (Q := Q)) (encFinite (Fin 3))
+  have hblankArg : ComputableInSpace (fun a : Args k Q => (a.previous.2.2.2 h, a.width))
+      encArgs (encProd (encList encNat) encNat) fun a => (encArgs a).length := by space
+  have hblank := budget_comp_linear zeroMap_inSpace (budget_comp_linear (listTake encNat) hblankArg)
+  have hdrop := budget_comp_linear (listDrop encNat)
+    (by space : ComputableInSpace
+      (fun p : Args k Q × Fin 3 => ((p.1.providers h d).2.2.2 h, p.2.val * p.1.width))
+      P (encProd (encList encNat) encNat) fun p => (P p).length)
   have hselected := budget_comp_linear (listTake encNat)
-    (budget_prod (budget_comp_linear (listDrop encNat)
-      (budget_prod (budget_comp_linear hproviderCells hpair)
-        (budget_natMul (budget_finite (encC := encNat) Fin.val
-          (snd (encArgs (k := k) (Q := Q)) (encFinite (Fin 3))))
-          (budget_comp_linear hb hpair)))) (budget_comp_linear hb hpair))
-  have hid : ComputableInSpace (fun a : Args k Q => a) encArgs encArgs
-      (fun a => (encArgs a).length) := of_inO ComputableInDegree.id'.inO_one
-  refine (budget_comp_linear (optionElimSnd hblank hselected) (budget_prod hid hport)).of_enc_eq ?_
+    (by space : ComputableInSpace
+      (fun p : Args k Q × Fin 3 => (((p.1.providers h d).2.2.2 h).drop (p.2.val * p.1.width),
+        p.1.width)) P (encProd (encList encNat) encNat) fun p => (P p).length)
+  refine (budget_comp_linear (optionElimSnd hblank hselected)
+    (by space : ComputableInSpace (fun a : Args k Q => (a, a.ports h d))
+      encArgs (encProd encArgs (encSilentOption (encFinite (Fin 3))))
+      fun a => (encArgs a).length)).of_enc_eq ?_
   intro a
   cases hp : a.ports h d <;> simp [block, hp]
 

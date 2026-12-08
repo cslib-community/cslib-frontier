@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -276,23 +277,11 @@ private theorem subBorrow2x2_spec {w pLo pHi prodLo prodHi : ℕ}
     out.1 + out.2 * 2 ^ w = (pLo + pHi * 2 ^ w) - (prodLo + prodHi * 2 ^ w) ∧ out.1 < 2 ^ w ∧
     (prodLo ≤ pLo → prodHi ≤ pHi) ∧ (pLo < prodLo → prodHi < pHi) := by
   dsimp only [subBorrow2x2]
-  have hhi_le : prodHi ≤ pHi := by nlinarith [Nat.two_pow_pos w]
-  have hpr_le : prodHi * 2 ^ w ≤ pHi * 2 ^ w := Nat.mul_le_mul_right _ hhi_le
   split_ifs with hle_lo
-  · have := Nat.sub_mul pHi prodHi (2 ^ w)
-    refine ⟨?_, ?_, fun _ => hhi_le, fun h => by omega⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
-  · have hhi_gt : prodHi < pHi := by nlinarith [Nat.two_pow_pos w]
-    have : (pHi - prodHi - 1) * 2 ^ w + 2 ^ w = pHi * 2 ^ w - prodHi * 2 ^ w := by
-      rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega), Nat.sub_mul]
-    refine ⟨?_, ?_, fun h => by omega, fun _ => hhi_gt⟩
-    · dsimp only
-      omega
-    · dsimp only
-      omega
+  · exact ⟨by stride_omega [Nat.sub_mul pHi prodHi (2 ^ w)], by omega,
+      fun _ => by stride_omega, fun h => by omega⟩
+  · exact ⟨by stride_omega [Nat.sub_mul (pHi - prodHi) 1 (2 ^ w), Nat.sub_mul pHi prodHi (2 ^ w)],
+      by omega, fun h => by omega, fun _ => by stride_omega⟩
 private theorem realizes_subBorrow2x2Gen :
     Realizes .exact subBorrow2x2GenProg WordEncoding.encode WordEncoding.encode
       (fun w (m, ((pLo, pHi), (qLo, qHi))) _ => 0 < w ∧ m = 2 ^ w - 1 ∧ pLo < 2 ^ w ∧
@@ -737,10 +726,7 @@ private theorem mulAdd_two_word {w q v V : ℕ} (hw : 11 ≤ w) (hq : q < 2 ^ w)
   have hsum : ac.1 + (m.2 + ac.2) * 2 ^ w = q * V + v := by
     have h1 := hac.1
     linear_combination h1 + hm_eq
-  have hqv_lt : q * V + v < 2 ^ w * 2 ^ w :=
-    ((Nat.add_lt_add_of_le_of_lt (Nat.mul_le_mul_left q hV.le) hv).trans_eq
-      (by rw [← Nat.add_one_mul])).trans_le (Nat.mul_le_mul_right _ hq)
-  exact ⟨hsum, hac.2.1, (Nat.mul_lt_mul_right (Nat.two_pow_pos w)).mp (by omega)⟩
+  exact ⟨hsum, hac.2.1, by stride_omega [Nat.mul_le_mul_left q hV.le]⟩
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `packLeafSpilloverGenProg`. -/
 theorem realizes_packLeafSpilloverGen :

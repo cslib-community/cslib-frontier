@@ -628,9 +628,7 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
       rwa [hin] at h₁
     obtain ⟨hx, hroot, hstate⟩ :
         (enc cm.stmt).length ≤ B₁ n ∧ cm.root.length ≤ B₁ n ∧ cm.state.length ≤ B₁ n := by
-      simp only [encKilianCommitment_apply, encKilianMessage_apply, length_encProd,
-        encBits_apply] at hcm
-      omega
+      enc_len [encKilianCommitment_apply, encKilianMessage_apply] at hcm
     rw [kilianChallenges, ProbComp.mem_support_replicate_iff] at hρs_mem
     have hchal_elem : ∀ ρ ∈ ρs, ρ.length ≤ c * (B₁ n + 1) := by
       intro ρ hρ
@@ -644,12 +642,8 @@ theorem length_kilianVerifierInput_of_isPPT_le {enc : α ↪ List Bool} {c : ℕ
     have hresp : (encKilianResponse resp).length ≤ Bresp n := by
       have ha := hlen₂ (n, cm.state, ρs) resp hresp_mem
       refine ha.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left ?_ d₂))
-      simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply]
-      dsimp only [B₂]
-      omega
-    simp only [encKilianView_apply, encKilianClaim_apply, length_encProd, encBits_apply, hk]
-    dsimp only [pBound]
-    omega
+      enc_len [B₂]
+    enc_len [encKilianView_apply, encKilianClaim_apply, hk, pBound]
 
 /-- **Machine-level verifier runtime and space against strict PPT provers**: under a
 polynomial-time hash with `n`-bit digests and a polynomial-time PCP verifier using `O(log |enc x|)`

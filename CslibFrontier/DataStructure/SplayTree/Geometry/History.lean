@@ -113,12 +113,23 @@ theorem Represents.freshAt {n : ℕ} {points : History n} {h : HeightState n} {t
 @[expose] def inSweepRectangle {n : ℕ} (t : ℕ) (a x : Fin n) (bottom : ℤ) (p : Point n) : Prop :=
   keyBetween a x p.1 ∧ bottom ≤ p.2 ∧ p.2 ≤ (t : ℤ)
 
+/-- Decidability of `Geometry.inSweepRectangle`. -/
+instance instDecidableInSweepRectangle {n : ℕ} (t : ℕ) (a x : Fin n) (bottom : ℤ)
+    (p : Point n) : Decidable (inSweepRectangle t a x bottom p) :=
+  inferInstanceAs (Decidable (keyBetween a x p.1 ∧ bottom ≤ p.2 ∧ p.2 ≤ (t : ℤ)))
+
 /-- `(x, bottom)` lies in `points` below `t` and is the unique point of `points` in the closed
 rectangle spanned by `(x, bottom)` and `(a, t)`. -/
 @[expose] def historyRectangleEmpty {n : ℕ} (points : History n) (t : ℕ)
     (a x : Fin n) (bottom : ℤ) : Prop :=
   (x, bottom) ∈ points ∧ bottom < (t : ℤ) ∧
     ∀ p ∈ points, inSweepRectangle t a x bottom p → p = (x, bottom)
+
+/-- Decidability of `Geometry.historyRectangleEmpty`. -/
+instance instDecidableHistoryRectangleEmpty {n : ℕ} (G : History n) (t : ℕ)
+    (a x : Fin n) (bottom : ℤ) : Decidable (historyRectangleEmpty G t a x bottom) :=
+  inferInstanceAs (Decidable ((x, bottom) ∈ G ∧ bottom < (t : ℤ) ∧
+    ∀ p ∈ G, inSweepRectangle t a x bottom p → p = (x, bottom)))
 
 /-- Any empty-rectangle witness in column `x` must be that column's highest occupied point. -/
 theorem empty_witness_is_top {n : ℕ} {points : History n} {h : HeightState n}

@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test suite)
 
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.HashFamily.Polynomial
 import Mathlib.Tactic.NormNum
 
@@ -28,12 +30,14 @@ Checks the finite and word PRF composition APIs as a `module` client:
 - the ideal collector stores a repeated valid query once and skips a rejected query of the same
   length;
 - the ideal games have zero advantage when only one word is valid;
-- encrypted CBC uses independent keys, accepts the empty word, and rejects an over-cap word.
+- encrypted CBC uses independent keys, accepts the empty word, and rejects an over-cap word;
+- extendability preserves collisions after a common extension and can fail for a real collision;
+- the generic encrypted-PRF theorem applies to CBC with n-bit blocks, including level zero.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
 
-open Cslib.Probability
+open Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
 private def readFirstReply (msg : List Bool) : OracleDistinguisher := fun _ _ =>
@@ -271,5 +275,47 @@ example :
   norm_num [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype,
     Fintype.sum_bool, hashThenPRF, boundedBlockWordValid, id_eq, cbcMacFamily, cbcMacWord,
     BitString.listRows, BitString.listRow, BitString.ofFn_ofList_eq_take, ← ENNReal.mul_inv]
+
+/-- A constant digest preserves a collision, even when the valid inputs differ. -/
+example : IsBlockExtendableOn (fun _ => 1) (boundedBlockWordValid (fun _ => 1) (fun _ => 1))
+    (fun _ _ => [false]) := by
+  intro key left right block hl hr hb he
+  rfl
+
+private def firstBitAfterExtension (_ : List Bool) (word : List Bool) : List Bool :=
+  [decide (1 < word.length) && word.headD false]
+
+/-- The two different one-block inputs collide, but appending the same block separates them. -/
+example : ¬ IsBlockExtendableOn (fun _ => 1) (boundedBlockWordValid (fun _ => 1) (fun _ => 1))
+    firstBitAfterExtension := by
+  intro h
+  unfold IsBlockExtendableOn at h
+  have he := h (key := []) (left := [false]) (right := [true]) (block := [false])
+    (by decide) (by decide) (by decide) (by decide)
+  exact (by decide :
+    firstBitAfterExtension [] [false, false] ≠ firstBitAfterExtension [] [true, false]) he
+
+/-- The inner CBC hypothesis needs security only on nonempty queries, even though the composition
+accepts the empty message. The block width is the identity schedule. -/
+example {F : List Bool → List Bool → List Bool} (hF : PseudorandomFunction F) :
+    Game.Indistinguishable
+      (fun A n => ProbComp.eval (hashThenPRFWordRealGame id
+        (boundedBlockWordValid id (fun _ => 1)) (fun _ => cbcMacFamily F) F A n))
+      (fun A n => (ProbComp.eval (hashThenPRFWordIdealRun id
+        (boundedBlockWordValid id (fun _ => 1)) A (n, []))).map Prod.fst)
+      (IsOraclePPT encBool) := by
+  have hExtend :
+      IsBlockExtendableOn id (boundedBlockWordValid id (fun _ => 1)) (cbcMacFamily F) := by
+    intro key left right block hl hr hb hEq
+    rcases Nat.eq_zero_or_pos key.length with hn | hn
+    · have hbEmpty : block = [] := List.length_eq_zero_iff.mp (hb.trans hn)
+      simpa only [hbEmpty, List.append_nil] using hEq
+    · simp only [cbcMacFamily] at hEq ⊢
+      rw [cbcMacWord_append_block F hn key (boundedBlockWordValid_spec.mp hl).1 hb,
+        cbcMacWord_append_block F hn key (boundedBlockWordValid_spec.mp hr).1 hb, hEq]
+  refine PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
+    (width := id) (ℓ := fun _ => 1) ?_ (fun key => length_cbcMacFamily hF.length_eq key [])
+    hF .id' (.const 1) hExtend negligible_inv_two_pow
+  exact hF.prefixFreePRF_cbcMac (.const 2)
 
 end Cslib.Crypto.PRF.Tests

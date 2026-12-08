@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realiz
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ports and hybrid-parent certificates for plain-model JUC signatures
@@ -588,37 +589,30 @@ private theorem jucSigHybrid_preserve_tick (m : ℕ) {sb : PPTParam 2 → ℕ}
       p.replyBound (((jucSigHybrid m p.secParam p.corrupted).handle (.inr t)).run s))) :
     (encJucState m y.2).length ≤ (encJucState m s).length + (34 * sb p + 4 * m + 136) := by
   rcases t with j | ⟨i, j⟩
-  · simp only [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query] with ⟨r, hr, hy'⟩
     have hsr := hsub p _ r hr
     split_ifs at hy'
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure] at hy'
-      obtain ⟨_, -, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain ⟨k, hk, hy'''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy''
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'''
+    · supp_cases hy' [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        ProbOracleComp.simulate_pure] with ⟨-, -, k, hk, rfl⟩
       have hfk := length_encJucState_fetchKey_le s r k j
       have hsk := hsub p _ k hk; exact hfk.trans (by omega)
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    · supp_cases hy' [ProbOracleComp.simulate_pure]
       have hc0 : (encJucSide m ((s.side 0).collect r)).length ≤
           (encJucSide m (s.side 0)).length + (8 * (sigPartyPort.reply r).length + 16) := by
         have := length_encJucSide_collect_le (s.side 0) r; omega
       exact (length_encJucState_updateSide_le s 0 _ _ hc0).trans (by omega)
-  · simp only [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query] with ⟨r, hr, hy'⟩
     have hsr := hsub p _ r hr
     have hc : (encJucSide m ((s.side i).collect r)).length ≤
         (encJucSide m (s.side i)).length + (8 * (sigPartyPort.reply r).length + 16) := by
       have := length_encJucSide_collect_le (s.side i) r; omega
     cases hnx : ((s.side i).collect r).next i j <;> rw [hnx] at hy'
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    · supp_cases hy' [ProbOracleComp.simulate_pure]
       exact (length_encJucState_updateSide_le s i _ _ hc).trans (by omega)
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure] at hy'
-      obtain ⟨_, -, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy''
+    · supp_cases hy' [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        ProbOracleComp.simulate_pure]
       have hact : (encJucSide m { (s.side i).collect r with active := some j }).length ≤
           (encJucSide m (s.side i)).length + (8 * (sigPartyPort.reply r).length + m + 18) := by
         simp only [encJucSide_apply, encJucSideFields, length_encProd, encOption_some,
@@ -635,9 +629,8 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
   have hsub : ∀ p q r, r ∈ OracleComp.support
       ((WordInterface.net sigPartyPort).lowerQuery p.replyBound q) →
       (sigPartyPort.reply r).length ≤ sb p := fun p q _ hr => by
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
-    exact hsb p q w
+    supp_cases hr [WordInterface.lowerQuery]
+    exact hsb p q _
   have hqlen : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool =>
         ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode x.2)).length)
@@ -660,7 +653,7 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
         (by simpa only [encUnary_apply, List.length_replicate] using hqlen.polyBounded_length))).add
       (PolyBounded.const (4 * m))).add (PolyBounded.const 136)
     preserve := fun p req s res hres => by
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      supp_cases hres [wordHandle] with ⟨y, hy, rfl⟩
       replace hy := congrArg (fun st : JucState m =>
         y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net sigPartyPort)
           p.replyBound (((jucSigHybrid m p.secParam p.corrupted).handle
@@ -668,11 +661,9 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
               req.1 req.2)).run st))) ((jucStateCodec m).decode_enc s) |>.mp hy
       change (encJucState m y.2).length ≤ (encJucState m s).length + _
       rcases req with ⟨⟨⟨⟩⟩ | ⟨⟨⟩⟩, w⟩
-      · simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
+      · supp_cases hy [WordInterface.protocol, WordInterface.sum, WordInterface.net,
           jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hy
-        obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] with ⟨r, hr, rfl⟩
         have h1 := length_encJucState_onParty_le s r
           ((jucPartyPort m).queryDecoder.decode w).1 ((jucPartyPort m).queryDecoder.decode w).2
         rw [Prod.mk.eta] at h1
@@ -798,44 +789,35 @@ private theorem jucHybrid_step_outBounded {m : ℕ} [NeZero m] (κ b B : ℕ) (C
     ((JucHybI m).reply q y.1).length ≤ B + 4 ∧ JucOutBounded B y.2 := by
   have hrB : ∀ q' r, r ∈ OracleComp.support ((WordInterface.net sigPartyPort).lowerQuery b q') →
       (sigPartyPort.reply r).length ≤ B := fun _ _ hr => by
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw; exact hsub w
+    supp_cases hr [WordInterface.lowerQuery]
+    exact hsub _
   have hunit : ((jucTickPort m).reply ()).length ≤ B + 4 := Nat.zero_le _
   rcases q with ⟨i, req⟩ | j | ⟨i, j⟩
-  · simp only [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+  · supp_cases hy [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure] with ⟨r, hr, rfl⟩
     have hcol := jucSide_collect_sigOut_le (fun j' => (hs j').2 i) (hrB _ r hr)
     obtain ⟨hout, hsig'⟩ := sigSlots_onInput_out_le (hs req.ssid).1 (hcol req.ssid) i req.input
     exact ⟨hout, jucOutBounded_updateSide hs fun j' sig h => by
       by_cases hj : j' = req.ssid
       · subst hj; simpa [JucState.onParty] using hsig' sig (by simpa [JucState.onParty] using h)
       · exact hcol j' sig (by simpa [Function.update_of_ne hj] using h)⟩
-  · simp only [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query] with ⟨r, hr, hy'⟩
     split_ifs at hy'
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure] at hy'
-      obtain ⟨_, -, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain ⟨k, hk, hy'''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy''
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'''
+    · supp_cases hy' [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        ProbOracleComp.simulate_pure] with ⟨-, -, k, hk, rfl⟩
       exact ⟨hunit, jucOutBounded_fetchKey hs (hrB _ r hr) (hrB _ k hk) j⟩
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    · supp_cases hy' [ProbOracleComp.simulate_pure]
       exact ⟨hunit, jucOutBounded_updateSide hs
         (jucSide_collect_sigOut_le (fun j' => (hs j').2 0) (hrB _ r hr))⟩
-  · simp only [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query] at hy
-    obtain ⟨r, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hy [jucSigHybrid, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+      ProbOracleComp.simulate_query] with ⟨r, hr, hy'⟩
     have hcol := jucSide_collect_sigOut_le (fun j' => (hs j').2 i) (hrB _ r hr)
     cases hnx : ((s.side i).collect r).next i j <;> rw [hnx] at hy'
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
+    · supp_cases hy' [ProbOracleComp.simulate_pure]
       exact ⟨hunit, jucOutBounded_updateSide hs hcol⟩
-    · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure] at hy'
-      obtain ⟨_, -, hy''⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy''
+    · supp_cases hy' [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        ProbOracleComp.simulate_pure]
       exact ⟨hunit, jucOutBounded_updateSide hs hcol⟩
 
 private theorem routedHybridWrap_party_step {m : ℕ} [NeZero m] {κ b B : ℕ}
@@ -878,11 +860,8 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
       omega
   · dsimp only [routeCorrupt, routeNet] at hx
     split_ifs at hx
-    · dsimp only [hybridWrap, StateT.run, Functor.map, StateT.map] at hx
-      simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_pure] at hx
-      obtain ⟨y, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+    · supp_cases hx [hybridWrap, StateT.run, Functor.map, StateT.map, ProbOracleComp.lowerWith,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨y, hy, rfl⟩
       have ⟨h1, h2⟩ := routedHybridWrap_party_step hsub i req s hs y hy
       change (false :: (jucPartyPort m).reply y.1).length ≤ B + 8 ∧ _
       simp only [List.length_cons]
@@ -891,13 +870,9 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
       refine ⟨?_, hs⟩
       change (false :: encOption sigIOPort.reply none).length ≤ B + 8
       simp
-  · dsimp only [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map] at hx
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure, liftParty_bind, liftParty_pure] at hx
-    obtain ⟨y, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨z, hz, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+  · supp_cases hx [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map,
+      ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure,
+      liftParty_bind, liftParty_pure] with ⟨-, ⟨z, hz, rfl⟩, rfl⟩
     change z ∈ OracleComp.support (ProbOracleComp.lowerWith
       (WordInterface.protocol sigPartyPort sigRealNetPort) b
       (liftParty (((jucSigHybrid m κ C).handle (.inr t)).run s))) at hz
@@ -905,19 +880,12 @@ private theorem routedHybridWrap_step_outBounded {m : ℕ} [NeZero m] (κ b B : 
     refine ⟨?_, (hbase (.inr t) s hs z hz).2⟩
     change 2 ≤ B + 8
     omega
-  · dsimp only [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map,
-      liftM, monadLift, MonadLift.monadLift, StateT.lift] at hx
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure] at hx
-    obtain ⟨_, hy, hx'⟩ := OracleComp.mem_supportWith_bind_iff.mp hx
-    obtain ⟨_, hr, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+  · supp_cases hx [routeCorrupt, routeNet, hybridWrap, StateT.run, Functor.map, StateT.map,
+      liftM, monadLift, MonadLift.monadLift, StateT.lift, ProbOracleComp.lowerWith,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure] with ⟨_, ⟨_, hr, rfl⟩, rfl⟩
     change _ ∈ OracleComp.support (ProbOracleComp.simulate _ (Sum.inr <$> queryAdv nq)) at hr
-    rw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, WordInterface.lowerQuery] at hr
-    obtain ⟨_, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-    obtain ⟨_, ht, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
-    obtain ⟨w, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp ht
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy'
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hx'
+    supp_cases hr [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+      WordInterface.lowerQuery] with ⟨_, ⟨_, ⟨w, -, rfl⟩, rfl⟩, rfl⟩
     have h1 := hnet w
     dsimp only [WordInterface.exec, WordInterface.sum, WordInterface.net]
     change (true :: true :: sigRealNetPort.reply
@@ -942,11 +910,7 @@ theorem jucSigHybrid_parentCap (m : ℕ) [NeZero m] {Q R : Type}
   have hB : ComputableInPolyTime B encEnvParam encUnary := by
     realize_ppt [B, param]
   refine ⟨fun e => B e + 8, by realize_ppt, fun e _ oracle sO s0 hs0 => ?_⟩
-  have hs0' : s0 = ({} : JucState m) := by
-    have hmem : s0 ∈ (pure ({} : JucState m) : ProbComp (JucState m)).eval.support := hs0
-    rw [ProbComp.eval_pure, PMF.support_pure] at hmem
-    exact Set.mem_singleton_iff.mp hmem
-  subst hs0'
+  supp_cases hs0 [routeCorrupt, hybridWrap, jucSigHybrid]
   refine RepliesFitOn.of_inv (routeCorrupt C (hybridWrap (jucSigHybrid m e.secParam C)))
     _ _ e.replyBound (B e + 8) (JucOutBounded (B e))
     (fun q s x hs hx => routedHybridWrap_step_outBounded e.secParam e.replyBound (B e) C

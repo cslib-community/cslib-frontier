@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Pre-Padded State Codec and Single-Step Bounds for `sigmaZKSim`
@@ -496,44 +496,42 @@ private theorem simEnsureTranscript_rel (B : SimBounds cfg simComp decX decW enc
   dsimp only [simEnsureTranscript] at hms
   cases htr : s.simTranscript with
   | some xtz =>
-    rcases xtz with ⟨_, _, z⟩; rw [htr] at hms
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hms
+    rcases xtz with ⟨_, _, z⟩
+    supp_cases hms [htr, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact ⟨SimRel.refl B p mw s, rfl, fun _ _ h => by cases h; exact ⟨z, htr⟩⟩
   | none =>
-    rw [htr] at hms; cases hfc : s.fcom with
+    rw [htr] at hms
+    cases hfc : s.fcom with
     | idle =>
-      rw [hfc] at hms; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hms; exact hnoop
+      supp_cases hms [hfc, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+      exact hnoop
     | active e ph =>
-      rw [hfc] at hms; dsimp only at hms; split_ifs at hms with hrd
-      · simp only [pollFzkMembership, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-          ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net] at hms
-        obtain ⟨ox, hox, hcont⟩ := OracleComp.mem_supportWith_bind_iff.mp hms
-        obtain ⟨r, hr, hox'⟩ := OracleComp.mem_supportWith_bind_iff.mp hox
-        obtain ⟨w, hw, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-        obtain ⟨u, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hw
-        cases hr' : (zkIdealNetPort decX decW).replyDecoder.decode (List.take p.replyBound u) with
-        | inl _ =>
-          rw [hr'] at hox'; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hox'
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure hcont; exact hnoop
-        | inr ox0 =>
-          rw [hr'] at hox'; obtain rfl := OracleComp.eq_of_mem_supportWith_pure hox'
-          cases ox with
-          | none => obtain rfl := OracleComp.eq_of_mem_supportWith_pure hcont; exact hnoop
-          | some x =>
-            simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample] at hcont
-            obtain ⟨tz, htz, hfin⟩ := OracleComp.mem_supportWith_bind_iff.mp hcont
-            obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
-            have hx : (encX x).length ≤ B.xCap p.replyBound := by
-              have h1 := length_encX_le_zkIdealNetPort_reply decX decW x
-              have h2 := B.hx (List.take p.replyBound u); rw [hr'] at h2
-              have h3 : (List.take p.replyBound u).length ≤ p.replyBound := List.length_take_le _ _
-              exact h1.trans (h2.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
-            have htz' : tz ∈ (simComp p.secParam x e).eval.support := by
-              simpa [OracleComp.support] using htz
-            refine ⟨⟨by rw [hfc]; exact .inl ⟨ph, rfl⟩, (SimRel.refl B p mw s).ver,
-              .inr ⟨htr, hx, e, ph, rfl, B.sim_split hx e htz'⟩⟩, rfl,
-              fun _ _ h => by cases h; exact ⟨tz.2, rfl⟩⟩
-      · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hms; exact hnoop
+      simp only [hfc] at hms
+      split_ifs at hms with hrd
+      · supp_cases hms [pollFzkMembership, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, WordInterface.lowerQuery, WordInterface.net]
+          with ⟨ox, ⟨r, ⟨_, ⟨u, -, rfl⟩, rfl⟩, hox'⟩, hcont⟩
+        rcases hr' : (zkIdealNetPort decX decW).replyDecoder.decode (List.take p.replyBound u)
+          with _ | (_ | x)
+        case inr.some =>
+          supp_cases hox' [hr', ProbOracleComp.simulate_pure]
+          supp_cases hcont [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+            ProbOracleComp.simulate_pure, ProbOracleComp.support_sample] with ⟨tz, htz', rfl⟩
+          have hx : (encX x).length ≤ B.xCap p.replyBound := by
+            have h1 := length_encX_le_zkIdealNetPort_reply decX decW x
+            have h2 := B.hx (List.take p.replyBound u)
+            rw [hr'] at h2
+            have h3 : (List.take p.replyBound u).length ≤ p.replyBound := List.length_take_le _ _
+            exact h1.trans (h2.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)))
+          refine ⟨⟨by rw [hfc]; exact .inl ⟨ph, rfl⟩, (SimRel.refl B p mw s).ver,
+            .inr ⟨htr, hx, e, ph, rfl, B.sim_split hx e htz'⟩⟩, rfl,
+            fun _ _ h => by cases h; exact ⟨tz.2, rfl⟩⟩
+        all_goals
+          supp_cases hox' [hr', ProbOracleComp.simulate_pure]
+          supp_cases hcont [ProbOracleComp.simulate_pure]
+          exact hnoop
+      · supp_cases hms [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
+        exact hnoop
 
 private theorem simEnsureResp_rel (B : SimBounds cfg simComp decX decW encT encE encZ)
     (p : PPTParam 2) (mw : ℕ) (s : SigmaZKSimState X T E Z) :
@@ -616,29 +614,26 @@ private theorem simStep_deliverCommit_rel [DecidableEq X] [DecidableEq T] [Decid
         (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
           (.inr (.inl (.deliverCommit x t)))).run s))) :
     SimRel B p mw s y.2 ∧ y.1 = .inr (.inl .ack) := by
-  dsimp only [sigmaZKSim, StateT.run] at hy
-  by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-  · simp only [h1, ↓reduceIte] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-  · simp only [h1, ↓reduceIte] at hy
-    cases hv : s.verifier <;> rw [hv] at hy <;> dsimp only at hy
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-    · rename_i e; by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-      · simp only [h0, ↓reduceIte] at hy
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
+    apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure] with ⟨-, rfl⟩ | ⟨-, hy⟩
+  · exact ⟨SimRel.refl B p mw s, rfl⟩
+  · cases hv : s.verifier <;> rw [hv] at hy <;> dsimp only at hy
+    case committed e =>
+      by_cases h0 : (0 : Fin 2) ∈ p.corrupted
+      · supp_cases hy [h0, ProbOracleComp.simulate_pure]
         refine ⟨⟨?_, .inr ⟨.inl hv, hx, ht⟩, ?_⟩, rfl⟩
         · cases s.fcom <;> simp [ValComState.applyOpen]
         · rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp
-      · simp only [h0, ↓reduceIte, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-        obtain ⟨ms, hms, hfin⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+      · supp_cases hy [h0, ProbOracleComp.simulate_bind] with ⟨ms, hms, hfin⟩
         obtain ⟨hrel, hver, _⟩ := simEnsureTranscript_rel B p mw s hms
-        split_ifs at hfin <;> obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
+        split_ifs at hfin <;> supp_cases hfin [ProbOracleComp.simulate_pure]
         · refine ⟨hrel.trans ⟨?_, .inr ⟨.inl (hver.trans hv), hx, ht⟩, ?_⟩, rfl⟩
           · cases ms.2.fcom <;> simp [ValComState.applyOpen]
           · rcases ms.2.simTranscript with _ | ⟨_, _, _⟩ <;> simp
         · exact ⟨hrel, rfl⟩
     all_goals
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
+      supp_cases hy [ProbOracleComp.simulate_pure]
+      exact ⟨SimRel.refl B p mw s, rfl⟩
 
 private theorem simStep_deliverResp_rel [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (B : SimBounds cfg simComp decX decW encT encE encZ) (p : PPTParam 2) (mw : ℕ)
@@ -648,36 +643,31 @@ private theorem simStep_deliverResp_rel [DecidableEq X] [DecidableEq T] [Decidab
         (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle
           (.inr (.inl (.deliverResp z)))).run s))) :
     SimRel B p mw s y.2 ∧ y.1 = .inr (.inl .ack) := by
-  dsimp only [sigmaZKSim, StateT.run] at hy
   obtain ⟨hrRel, hrVer, _⟩ := simEnsureResp_rel B p mw s
-  by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-  · simp only [h1, ↓reduceIte] at hy
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-  · simp only [h1, ↓reduceIte] at hy
-    cases hv : s.verifier <;> rw [hv] at hy <;> dsimp only at hy
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-    · rename_i e x t; by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> simp only [h0, ↓reduceIte] at hy
+  supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
+    apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure] with ⟨-, rfl⟩ | ⟨-, hy⟩
+  · exact ⟨SimRel.refl B p mw s, rfl⟩
+  · cases hv : s.verifier <;> rw [hv] at hy <;> dsimp only at hy
+    case opened e x t =>
+      by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> simp only [h0, ↓reduceIte] at hy
       · split_ifs at hy
-        · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-          obtain ⟨_, _, h1⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-          obtain ⟨_, _, h2⟩ := OracleComp.mem_supportWith_bind_iff.mp h1
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure h2
+        · supp_cases hy [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
           exact ⟨⟨(SimRel.refl B p mw s).fcom, .inl ⟨e, t, hv⟩,
             (SimRel.refl B p mw s).simTr⟩, rfl⟩
-        · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+        · supp_cases hy [ProbOracleComp.simulate_pure]
           exact ⟨⟨(SimRel.refl B p mw s).fcom, trivial, (SimRel.refl B p mw s).simTr⟩, rfl⟩
       · split_ifs at hy
-        · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-          obtain ⟨_, _, h1⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure h1
+        · supp_cases hy [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pure]
           exact ⟨hrRel.trans ⟨(SimRel.refl B p mw _).fcom, .inl ⟨e, t, hrVer.trans hv⟩,
             (SimRel.refl B p mw _).simTr⟩, rfl⟩
-        · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+        · supp_cases hy [ProbOracleComp.simulate_pure]
           exact ⟨hrRel.trans ⟨(SimRel.refl B p mw _).fcom, trivial,
             (SimRel.refl B p mw _).simTr⟩, rfl⟩
-        · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨hrRel, rfl⟩
-    · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
+        · supp_cases hy [ProbOracleComp.simulate_pure]
+          exact ⟨hrRel, rfl⟩
+    all_goals
+      supp_cases hy [ProbOracleComp.simulate_pure]
+      exact ⟨SimRel.refl B p mw s, rfl⟩
 
 private theorem simStep_initChallenge_rel [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     (B : SimBounds cfg simComp decX decW encT encE encZ) (p : PPTParam 2) (mw : ℕ)
@@ -687,20 +677,20 @@ private theorem simStep_initChallenge_rel [DecidableEq X] [DecidableEq T] [Decid
         (((sigmaZKSim cfg simComp p.secParam p.corrupted).handle (.inr (.inl .initChallenge))).run
           s))) :
     SimRel B p mw s y.2 ∧ y.1 = .inr (.inl .ack) := by
-  dsimp only [sigmaZKSim, StateT.run] at hy; split_ifs at hy
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
-  · cases hv : s.verifier <;> rw [hv] at hy
-    · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-        ProbOracleComp.simulate_sample] at hy
-      obtain ⟨e, he, hfin⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
-      have he' := B.hc p.secParam e (by simpa [OracleComp.support] using he)
-      refine ⟨⟨?_, .inr he', by rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp⟩, rfl⟩
-      cases s.fcom with
-      | idle => exact .inr ⟨rfl, Nat.le_add_right_of_le he'⟩
-      | active _ ph0 => exact .inl ⟨ph0, rfl⟩
-    all_goals
-      obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy; exact ⟨SimRel.refl B p mw s, rfl⟩
+  supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
+    apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure] with ⟨-, rfl⟩ | ⟨-, hy⟩
+  · exact ⟨SimRel.refl B p mw s, rfl⟩
+  · cases hv : s.verifier with
+    | idle =>
+      supp_cases hy [hv, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+        ProbOracleComp.simulate_pure, ProbOracleComp.support_sample] with ⟨e, he, rfl⟩
+      have he' := B.hc p.secParam e he
+      exact ⟨⟨s.fcom.casesOn (.inr ⟨rfl, he'.trans (Nat.le_add_right _ _)⟩)
+        (fun _ ph0 => .inl ⟨ph0, rfl⟩),
+        .inr he', by rcases s.simTranscript with _ | ⟨_, _, _⟩ <;> simp⟩, rfl⟩
+    | _ =>
+      supp_cases hy [hv, ProbOracleComp.simulate_pure]
+      exact ⟨SimRel.refl B p mw s, rfl⟩
 
 /-- Single-step invariant and reply-length bound (`|reply| ≤ |encSimState nextState|`) for every
 lowered activation of `sigmaZKSim`. -/
@@ -723,7 +713,7 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     hsmall (r := .inr (.inl r)) (by
       simp [sigmaZKRealNetPort, sigmaZKRawNetPort, WordPort.sum] at hr ⊢; omega)
   rcases q with ⟨_, _⟩ | oq | rq
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  · supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact ⟨SimRel.refl B p mw s, hsmall (by
       simp [sigmaZKRealNetPort, zkPartyPort, WordPort.sum, WordPort.party]) s⟩
   · cases oq with
@@ -731,13 +721,12 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
       obtain ⟨hrel, hrep⟩ := simStep_initChallenge_rel B p mw s y hy
       exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
     | readCommit =>
-      dsimp only [sigmaZKSim, StateT.run] at hy; split_ifs at hy
-      · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
-        exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
-      · simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-        obtain ⟨ms, hms, hfin⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hfin
-        obtain ⟨hrel, _, htr⟩ := simEnsureTranscript_rel B p mw s hms; refine ⟨hrel, ?_⟩
+      supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
+        apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_pure] with ⟨-, rfl⟩ | ⟨-, ms, hms, rfl⟩
+      · exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
+      · obtain ⟨hrel, _, htr⟩ := simEnsureTranscript_rel B p mw s hms
+        refine ⟨hrel, ?_⟩
         rcases hm : ms.1 with _ | ⟨x, t⟩
         · exact hraw (by simp) ms.2
         · obtain ⟨z, hz⟩ := htr x t hm
@@ -748,8 +737,9 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
       obtain ⟨hrel, hrep⟩ := simStep_deliverCommit_rel B p mw x t hreq.1 hreq.2 s y hy
       exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
     | readResp =>
-      dsimp only [sigmaZKSim, StateT.run] at hy
-      split_ifs at hy <;> obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+      supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith,
+        apply_ite (ProbOracleComp.simulate _), ProbOracleComp.simulate_pure]
+        with ⟨-, rfl⟩ | ⟨-, rfl⟩
       · exact ⟨SimRel.refl B p mw s, hraw (by simp) s⟩
       · obtain ⟨hrRel, _, hrTr⟩ := simEnsureResp_rel B p mw s; refine ⟨hrRel, ?_⟩
         rcases hm : (simEnsureResp s).1 with _ | z
@@ -761,7 +751,7 @@ theorem simStep_bounds [DecidableEq X] [DecidableEq T] [DecidableEq Z]
     | deliverResp z =>
       obtain ⟨hrel, hrep⟩ := simStep_deliverResp_rel B p mw z s y hy
       exact ⟨hrel, hrep ▸ hraw (by simp) y.2⟩
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hy
+  · supp_cases hy [sigmaZKSim, StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
     exact simStep_valCom_bounds decT decE decZ B p mw rq hreq s
 
 end Bounds

@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.Subperm
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Partition Component Evaluation and Remainder MSF Solver
@@ -357,7 +358,7 @@ private theorem evalAndLiftDTComp_spec {w r0 tableFrontier n : ℕ}
         fun _ _ => Nat.zero_le _⟩⟩
   · have hm_pos : 0 < r.compLocal.length := Nat.pos_of_ne_zero hm0
     let s₁ : Memory.State := ⟨s.mem, s.frontier + 4 * r.compLocal.length⟩
-    have hfit_alloc : Fits w (s.frontier + 4 * r.compLocal.length) := hfit.of_le (by omega)
+    have hfit_alloc : Fits w (s.frontier + 4 * r.compLocal.length) := by fits
     have hchoose : r.numVerts.choose 2 ≤ r.compLocal.length * r0 := by
       rw [Nat.choose_two_right]
       exact Nat.div_le_of_le_mul <|
@@ -511,9 +512,8 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
     simp only [List.length_append, List.length_flatMap, PartitionRoundWitness.compGlobal,
       List.length_map] at this
     omega
-  have hmul_edges_le := Nat.mul_le_mul_right r0 hsum_edges_le
   have hfit_tot : Fits w (s.frontier + 5 * (rounds.map fun r => r.compLocal.length).sum +
-      (rounds.map fun r => r.compLocal.length).sum * r0) := hfit.of_le (by omega)
+      (rounds.map fun r => r.compLocal.length).sum * r0) := by stride_omega
   have hopt_sum : (rounds.map fun r =>
       optDepth (edgeEnds (r.compLocal.map IndexedEdge.toWeighted))).sum ≤ optDepthMN m' n :=
     (partition_optDepth_sum_le hsimp_es'
@@ -588,9 +588,9 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
           (htab.congr htib fun a ha => hframe a (ha.trans_le htf_fc))
           (htib.mono le_rfl fun a ha => hframe a (ha.trans_le htf_fc))
           (by omega) (by omega) (by omega)
-          (hfit_tot.of_le (by
-            have := Nat.mul_le_mul_right r0 hsum_edges1; rw [Nat.add_mul] at this; omega))
-        refine ⟨⟨h16, hfit_tot.of_le (by dsimp only; omega), hsafe_rc,
+          (by stride_omega [(Nat.add_mul ((rounds.take k).map (·.compLocal.length)).sum
+            r.compLocal.length r0)])
+        refine ⟨⟨h16, by dsimp only; fits, hsafe_rc,
             by dsimp only; rw [hres_rc, hst_rc]; exact hsafe_ev⟩, _, ?_,
           Memory.FramedTriple.call_eq hrc_eq (Set.empty_subset _) <|
             Memory.FramedTriple.call hev_ft (by region_omega) fun fcLen' t' hpost hm =>
@@ -621,7 +621,7 @@ theorem pr02EvalDTLoop_spec {w r0 tableFrontier n m' : ℕ}
     subset_rfl fun st t hinv hm => Memory.FramedTriple.pure ?_) ?_ fun _ _ => id⟩
   · obtain ⟨_, hfc_le, hs'_fr, hwf', F_comps, hF_len, hF_flat, hF_holds, hF_msf⟩ := hinv
     rw [List.take_length] at hfc_le hs'_fr
-    exact ⟨hfc_le.trans hsum_le, hm.1, by omega, hwf', F_comps, hF_len, hF_flat, hF_holds,
+    exact ⟨hfc_le.trans hsum_le, hm.1, by stride_omega, hwf', F_comps, hF_len, hF_flat, hF_holds,
       fun i => hF_msf i.val i.isLt i.isLt⟩
   · simp only [pot, List.drop_zero]; omega
 
@@ -759,7 +759,7 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
       ⟨⟨List.Subperm.refl _, isAcyclic_nil, rfl⟩, fun _ _ => Nat.zero_le _⟩⟩
   · -- Stage 1: retag `H_rem` with list indices as edge identifiers.
     obtain ⟨rb, s₁, h_rb, h_s1, h1, hmod1, hrb_eq, hs1_fr, hwf1, hholds1⟩ :=
-      (retagIndexedProg_spec h16 hwf hrem_holds hrem_lt (hfit.of_le (by omega))).exists_eq
+      (retagIndexedProg_spec h16 hwf hrem_holds hrem_lt (by fits)).exists_eq
     -- Stage 2: contract endpoints onto conglomerate labels.
     obtain ⟨ceb, s₂, h_ceb, h_s2, h2, hmod2, hceb_eq, hs2_fr, hwf2, H_conglom, hHcon_len,
       hholds2, hHcon_entries⟩ :=
@@ -767,7 +767,9 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         hholds1 (by simp [hrb_eq, hs1_fr])
         (fun u => (hmod1.2 _ (by omega) (Set.notMem_empty _)).trans (hconglom_mem u))
         (by omega) (fun e _ => ⟨(conglomFn e.u).isLt, (conglomFn e.v).isLt⟩)
-        (hfit.of_le (by simp [hs1_fr]; omega))).exists_eq
+        (by
+          simp only [hs1_fr, List.length_mapIdx]
+          fits)).exists_eq
     simp only [List.length_mapIdx] at h_ceb h_s2 h2 hceb_eq hs2_fr hHcon_len hHcon_entries
     have hHc : H_conglom = H_rem.mapIdx fun i e =>
         (⟨conglomFn e.u, conglomFn e.v, e.weight, i⟩ : IndexedEdge nConglom) := by
@@ -796,13 +798,10 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
         exact ⟨_, List.getElem_mem hi, huv.imp (by rintro rfl; exact hu) (by rintro rfl; exact hv)⟩
     have hiter_a : H_rem.length * Nat.iterClogBeta ((2 * H_rem.length) / cr.numVertices)
         cr.numVertices ≤ 4 * H_rem.length + 20 * n' := by
-      have h1 := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) H_rem.length
-        cr.numVertices
+      have h1 := Nat.mul_iterClogBeta_div_le_iterLog (by decide : 1 ≤ 3) H_rem.length cr.numVertices
       simp only [Nat.reduceAdd, Nat.reduceMul, Nat.mul_assoc] at h1
-      have h3 := Nat.mul_le_mul_left cr.numVertices
-        ((max_le_max le_rfl (Nat.iterLog_mono 3 (hcr2_le.trans (hnConglom_le.trans hn'_le)))).trans
-          hr0_log)
-      omega
+      stride_omega [(max_le_max le_rfl
+        (Nat.iterLog_mono 3 (hcr2_le.trans (hnConglom_le.trans hn'_le)))).trans hr0_log]
     have hfit4 : Fits w (s₃.frontier + (21 * H_rem.length + 8 * cr.numVertices +
         76 * H_rem.length * Nat.iterClogBeta ((2 * H_rem.length) / cr.numVertices)
           cr.numVertices + 3)) :=
@@ -864,11 +863,10 @@ theorem pr02SolveHRemProg_spec {w n' nConglom n₀ r0 hRemBase conglomBase : ℕ
     · unfold pr02SolveHRemNonEmptySafe pr02SolveHRemPrepSafe retagIndexedProgSafe liftHRemProgSafe
       dsimp only [d]
       rw [hres_prep, hst_prep, h_rb, h_s1, h_ceb, h_s2, h_dr, h_s4]
-      refine ⟨h16, ⟨h16, ⟨h16, hrem_lt, hfit.of_le (by omega)⟩,
-        hfit.of_le (by omega), fun j hj => ?_, by rw [hceb_eq, hs2_fr],
-        hfit.of_le (by omega), hHcon_len ▸ hholds2.endpoints_lt⟩,
+      refine ⟨h16, ⟨h16, ⟨h16, hrem_lt, by fits⟩, by fits, fun j hj => ?_,
+        by rw [hceb_eq, hs2_fr], by fits, hHcon_len ▸ hholds2.endpoints_lt⟩,
         h16, by rw [hcr1_eq, hs3_fr], hfit4, hHa_len ▸ hholds3.endpoints_lt,
-        h16, hdr_fr_ed, fun k hk => ?_, hfit.of_le (by omega)⟩
+        h16, hdr_fr_ed, fun k hk => ?_, by fits⟩
       · obtain ⟨hu, hv⟩ := hholds1.endpoints_lt j (by simpa using hj)
         omega
       · rw [(hmsfa_holds k (by omega)).2.2.2]

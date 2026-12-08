@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 public import CslibFrontier.Computability.WordRAM.Signed.Encoding
 import CslibFrontier.Computability.GenericRAM.Signed.Fits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.WordRAM.Allocation
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.Notation
@@ -8106,8 +8107,7 @@ theorem turingComputableInPolyTime_costScaling :
         split_ifs <;> omega
       omega
   obtain ⟨width, hwidth_tm, hwidth_ge⟩ := exists_unary_majorant
-    (((PolyBounded.const 3).mul PolyBounded.self).add (PolyBounded.const 16) :
-      PolyBounded L (fun inst => 3 * L inst + 16))
+    (show PolyBounded L (fun inst => 3 * L inst + 16) by growth_poly)
   have hallowed : ∀ inst : CostFlowInstance, Fits (width inst) inst.wordBound := fun inst => by
     set P := 2 ^ L inst
     have h2pos : 1 ≤ P := Nat.one_le_two_pow
@@ -8133,9 +8133,8 @@ theorem turingComputableInPolyTime_costScaling :
       encCostFlowInstance (encList encNat) :=
     (Turing.MultiTapeTM.ComputableInPolyTime.id' (encIn := encCostFlowInstance)).of_enc_eq
       fun _ => rfl
-  have htime : PolyBounded L (fun inst => mcfTime inst.n inst.maxAbsCost) := by
-    refine (((PolyBounded.const 250000).mul
-      ((PolyBounded.self.add (PolyBounded.const 1)).pow 4))).mono fun inst => ?_
+  have hlog (inst : CostFlowInstance) :
+      Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) ≤ 2 * L inst + 3 := by
     have hn := hn_le inst
     have hC := hcost_lt inst
     have hL1 : 1 ≤ L inst := by have := hlen_enc inst; omega
@@ -8149,23 +8148,12 @@ theorem turingComputableInPolyTime_costScaling :
         ring
       rw [hpow]
       nlinarith
-    have hlog : Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) ≤ 2 * L inst + 3 :=
-      (Nat.log_lt_of_lt_pow (by omega) harg).le
+    exact (Nat.log_lt_of_lt_pow (by omega) harg).le
+  have htime : PolyBounded L (fun inst => mcfTime inst.n inst.maxAbsCost) := by
     unfold mcfTime
-    have hm1 : 50000 * (inst.n + 1) ^ 3 *
-        (Nat.log 2 ((inst.n + 1) * (inst.maxAbsCost + 1) + 2) + 1) ≤
-        50000 * (L inst + 1) ^ 3 * (3 * (L inst + 1)) := by
-      gcongr
-      omega
-    have hm2 : (inst.n + 1) ^ 3 ≤ (L inst + 1) ^ 4 :=
-      (Nat.pow_le_pow_left (by omega) 3).trans (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
-    have h4 : 50000 * (L inst + 1) ^ 3 * (3 * (L inst + 1)) = 150000 * (L inst + 1) ^ 4 := by ring
-    omega
-  have hlen : PolyBounded L (fun inst => inst.answerWords.length) :=
-    (PolyBounded.self.add (PolyBounded.const 1)).mono fun inst => by
-      have h1 := length_answerWords_le inst
-      have h2 := hlen_enc inst
-      nlinarith
+    growth_poly [hn_le, hlog]
+  have hlen : PolyBounded L (fun inst => inst.answerWords.length) := by
+    growth_poly [length_answerWords_le, hn_le]
   exact computesListInTime_costScalingMinCostFlow.turingComputableInPolyTime_of_width
     Cslib.WordRAM.checkedOp_polyTime hwidth_tm hallowed hfits hencode htime hlen
 

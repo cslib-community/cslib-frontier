@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Combined parameter and ID input
@@ -236,17 +237,12 @@ private theorem parameters_inSpace : ComputableInSpace Input.parameters encInput
 not charge or retain the choice suffix. -/
 theorem start_inSpace : ComputableInSpace start encInput encContext
     (fun x => (encParameters x.parameters).length) := by
-  have hp := parameters_inSpace
-  have hn := budget_comp_linear natSize (encParameters_dimension_budget hp)
-  have hw := budget_comp_linear natSize (encParameters_width_budget hp)
-  have hone : ComputableInSpace (fun _ : Input => 1) encInput encNat
-      (fun x => (encParameters x.parameters).length) :=
-    budget_const 1
-  have hlen := budget_natAdd (budget_natAdd (budget_natAdd hn hn) hone) hw
-  have hoff := budget_natAdd (budget_natAdd hlen hlen) hone
-  have hprep := budget_comp_linear prepare_inSpace hp
-  have hload := budget_optionGetD (encB := encState) rejected hprep
-  exact (encContext_mk_budget hoff hload).of_enc_eq fun x => by
+  have := parameters_inSpace
+  have := prepare_inSpace
+  refine (by space : ComputableInSpace (fun x : Input =>
+      Context.mk (2 * (2 * x.parameters.dimension.size + 1 + x.parameters.width.size) + 1)
+        ((prepare x.parameters).getD rejected))
+      encInput encContext fun x => (encParameters x.parameters).length).of_enc_eq fun x => by
     apply congrArg encContext
     simp only [start]
     congr 1
@@ -254,33 +250,25 @@ theorem start_inSpace : ComputableInSpace start encInput encContext
 
 private theorem feed_inSpace : ComputableInSpace (fun p : State × Bool => feed p.1 p.2)
     (encProd encState encBool) encState (fun p => (encProd encState encBool p).length) := by
-  have hs := fst encState encBool
-  have hb := snd encState encBool
-  exact budget_ite (budget_comp_linear (halted_inSpace 0) hs) hs
-    (budget_comp_linear (next_inSpace 0) (budget_prod hs (budget_optionSome hb)))
+  have := halted_inSpace 0
+  have := next_inSpace 0
+  space [feed]
 
 /-- Native header skipping and bit delivery reuse the certified reader step. -/
 theorem step_inSpace : ComputableInSpace step (encProd encContext encBool) encContext
     (fun p => (encProd encContext encBool p).length) := by
-  have hc := fst encContext encBool
-  have hk := encContext_skip_budget hc
-  have hr := encContext_reader_budget hc
-  exact (encContext_mk_budget (budget_natPred hk)
-    (budget_ite (budget_natIsZero hk)
-      (budget_comp_linear feed_inSpace (budget_prod hr (snd encContext encBool))) hr)).of_enc_eq
-    fun (⟨k, _⟩, _) => by cases k <;> simp [step]
+  have := feed_inSpace
+  refine (by space : ComputableInSpace (fun p : Context × Bool =>
+      Context.mk (p.1.skip - 1) (if p.1.skip = 0 then feed p.1.reader p.2 else p.1.reader))
+      (encProd encContext encBool) encContext
+      fun p => (encProd encContext encBool p).length).of_enc_eq fun (⟨k, _⟩, _) => by
+    cases k <;> simp [step]
 
 /-- Native completion checks account for truncated IDs and retained reader context. -/
 theorem finish_inSpace : ComputableInSpace finish encContext (encSilentOption encNat)
     (fun s => (encContext s).length) := by
-  have hid := of_inO
-    (ComputableInO.of_eq (encIn := encContext) (encMid := encContext) fun _ => rfl)
-  have hr := encContext_reader_budget hid
-  exact (budget_ite (budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-      (budget_prod (budget_natIsZero (encContext_skip_budget hid))
-        (budget_natEq (encState_cursor_budget hr) (encState_width_budget hr))))
-    (budget_comp_linear result_inSpace hr) (budget_const none)).of_enc_eq fun s => by
-      simp [finish, Bool.and_eq_true]
+  have := result_inSpace
+  space [finish]
 
 /-- One actual native machine performs prefix dispatch, parameter preparation and streaming
 ID decoding. Its workspace is uniform in runtime parameters and independent of suffix length.

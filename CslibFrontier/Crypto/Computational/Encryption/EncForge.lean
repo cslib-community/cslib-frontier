@@ -17,6 +17,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Fresh-Message Encryption Unforgeability
@@ -273,13 +274,9 @@ private theorem mem_support_ciPairOracle (E : SymmetricCipher) (n : ℕ) (k : Li
     prog result queriedPairs hmem
   unfold ciPairOracle at hstep
   split_ifs at hstep with hlen
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨ct, hct, hpairEq⟩ := hstep
-    cases hpairEq
+  · supp_cases hstep with ⟨ct, hct, rfl, rfl⟩
     exact Or.inr ⟨beq_iff_eq.mp hlen, _, hct, rfl⟩
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-    cases hstep
+  · supp_cases hstep
     exact Or.inl rfl
 
 /-- **Quantitative `EncForge` vs. `CiphertextIntegrity` bound**: for every `SymmetricCipher`,
@@ -443,13 +440,9 @@ private theorem mem_support_etmForgeJointOracle (E : SymmetricCipher) (M : MACSc
     (fun msg s a s' hstep => ?_) prog result queriedPairs hmem
   unfold etmForgeJointOracle at hstep
   split_ifs at hstep with hlen
-  · simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨c, hc, tag, _, hpairEq⟩ := hstep
-    cases hpairEq
+  · supp_cases hstep with ⟨c, hc, tag, _, rfl, rfl⟩
     exact Or.inr ⟨beq_iff_eq.mp hlen, _, hc, rfl⟩
-  · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hstep
-    cases hstep
+  · supp_cases hstep
     exact Or.inl rfl
 
 /-- **Quantitative `EncForge` to `EUFCMA` bound for Encrypt-then-MAC**

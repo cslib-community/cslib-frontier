@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.I
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Env
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.Internal
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Compacted `GlobalMeta` Tail Removal (`compRemoveTailGMOnlyGenProg`)
@@ -54,6 +55,8 @@ attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResul
 attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 private def compRemoveTailReadGMProg : (CompParams × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × (ℕ × ℕ))
   | ((cp, metaBase), b) => do
@@ -332,26 +335,21 @@ theorem validProg_compRemoveTailGMOnlyGen {w : ℕ} {d : (CompParams × ℕ) × 
   have hptr_last_lt := gmTailPtrFlatIdx_lt hb_pos (htail.owner_lt_maxTailItems ht_last_lt)
   have hown_del_lt :=
     gmTailOwnerIdx_lt hb_pos (lt_of_lt_of_le (htail.ptr_lt b hb _ hr_del_lt) htail.ntails_le)
-  have hrd_v : ValidProg w 0 s
-      (compRemoveTailReadGMProg ((mkCompParams U V w N, metaBase), b)) := by
+  dsimp only [compRemoveTailGMOnlyGenProg]
+  valid_prog with [clientState_compRemoveTailReadGMProg,
+    clientResult_compRemoveTailReadGMProg hb_pos hb htail hr_pos]
+  · have rd {i : ℕ} (hi : i < globalMetaLen N) :=
+      validProg_readCompGMGen (d := ((mkCompParams U V w N, metaBase), i)) ⟨mkEnv s rfl, hi⟩
     dsimp only [compRemoveTailReadGMProg, succinct_param_simps]
     rw [hr_eq]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hr_idx_lt⟩) ?_
-    rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_idx_lt]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hptr_del_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, h1_lt⟩) ?_
-    rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h1_lt]
-    exact validProg_bind (validProg_readCompGMGen ⟨mkEnv s rfl, hown_last_lt⟩) (validProg_pure _)
-  dsimp only [compRemoveTailGMOnlyGenProg]
-  refine validProg_bind hrd_v ?_
-  rw [clientState_compRemoveTailReadGMProg,
-    clientResult_compRemoveTailReadGMProg hb_pos hb htail hr_pos]
-  dsimp only [compRemoveTailWriteGMProg, succinct_param_simps]
-  rw [hr_eq]
-  exact validProg_writeCompGM_bind ⟨mkEnv s rfl, hptr_last_lt⟩ fun s1 hs1 =>
-    validProg_writeCompGM_bind ⟨mkEnv s1 hs1, hown_del_lt⟩ fun s2 hs2 =>
-      validProg_writeCompGM_bind ⟨mkEnv s2 (hs2.trans hs1), hr_idx_lt⟩ fun s3 hs3 =>
-        validProg_writeCompGMGen ⟨mkEnv s3 (hs3.trans (hs2.trans hs1)), h1_lt⟩
+    valid_prog [rd hr_idx_lt, rd hptr_del_lt, rd h1_lt, rd hown_last_lt]
+      with [clientState_readCompGMGenProg, clientResult_readCompGMGenProg hr_idx_lt,
+        clientResult_readCompGMGenProg h1_lt]
+  · dsimp only [compRemoveTailWriteGMProg, succinct_param_simps]
+    rw [hr_eq]
+    exact validProg_writeCompGM_bind ⟨mkEnv s rfl, hptr_last_lt⟩ fun s1 hs1 =>
+      validProg_writeCompGM_bind ⟨mkEnv s1 hs1, hown_del_lt⟩ fun s2 hs2 =>
+        validProg_writeCompGM_bind ⟨mkEnv s2 (hs2.trans hs1), hr_idx_lt⟩ fun s3 hs3 =>
+          validProg_writeCompGMGen ⟨mkEnv s3 (hs3.trans (hs2.trans hs1)), h1_lt⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
