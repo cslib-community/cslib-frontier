@@ -31,6 +31,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.BitString.List.Rows
+import CslibFrontier.Foundations.Data.List.FilterMap
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
@@ -60,8 +64,23 @@ The reduction `switchReduction` talks through `codec b d` (which encodes arithme
 Because arbitrary gate indices `tweak : ℕ` are supported without truncation, the identity
 `eval_run_switchReduction` and advantage equality `switchControlSimAdvantage_eq` hold at every
 parameter `k : ℕ`, with no size cutoff. Under `ArithmeticCCR ringBits labelDims hash`, every
-PPT adversary has negligible advantage against `switchSimWord` (a control-bit-conditioned step
-toward obliviousness [Heath2024]).
+PPT adversary has negligible advantage against `switchSimWord`. This establishes asymptotic
+control-bit-conditioned security via the two-stage PPT challenge interface (`SwitchAdversary`,
+`SwitchControlSimSecure`); reaching full [Heath2024] Theorem 4 obliviousness (#5293) additionally
+requires randomized oblivious switch systems whose control-bit distribution is statistically
+independent of the inputs. Nontrivial security under `ArithmeticCCR` requires super-logarithmic
+label width `(labelDims k + 1) * (ringBits k + 1) ∈ ω(log k)` (at constant or `O(log k)`
+schedules only `2 ^ ((labelDims k + 1) * (ringBits k + 1))` offsets `Δ` exist—at `ringBits k =
+labelDims k = 0` only `Δ = fun _ => 1` has parity `1`—so constant-schedule instantiations hold
+vacuously). Moreover, `admissibleSwitch` is verified for soundness (`toSystem` succeeds with a
+well-formed satisfying system whenever `admissibleSwitch = true`; malformed or unreduced challenges
+branch to `none` in the experiments, which suffices for security over arbitrary adversaries).
+
+The `ZMod (2 ^ (b + 1))` word codec (`wordNat`, `ringWord`, `wordToRing`) stays co-located with
+`colOf` and `codec` here because it parameterizes `2 ^ (b + 1)` by unary bit-width `b : ℕ` and
+packs unpadded `(d + 1) * (b + 1)`-bit rows directly for `WordOracleComp` and
+`ComputableInPolyTime`, whereas generic `ZMod` and `BitString` modules target fixed-width
+`BitString n` or binary moduli.
 
 ## Main definitions
 
@@ -69,10 +88,13 @@ toward obliviousness [Heath2024]).
   robustness over `ZMod (2 ^ (ringBits k + 1))` and
   `Fin (labelDims k + 1) → ZMod (2 ^ (ringBits k + 1))`.
 * `Cslib.Crypto.Garbling.Switch.WordSwitchGate`, `Cslib.Crypto.Garbling.Switch.SwitchChallenge`,
-  `Cslib.Crypto.Garbling.Switch.SwitchSimInput`, `Cslib.Crypto.Garbling.Switch.WordSwitchView`:
-  word-level ASTs and encodings for switch systems, challenges, simulator inputs, and views.
+  `Cslib.Crypto.Garbling.Switch.SwitchSimInput`, `Cslib.Crypto.Garbling.Switch.WordSwitchView`,
+  `Cslib.Crypto.Garbling.Switch.SwitchAdversary`: word-level ASTs, encodings, and two-stage
+  adversary type for switch systems, challenges, simulator inputs, and views.
 * `Cslib.Crypto.Garbling.Switch.switchSimWord`: PPT control-bit-conditioned word simulator.
 * `Cslib.Crypto.Garbling.Switch.switchReduction`: certified oracle-PPT CCR reduction.
+* `Cslib.Crypto.Garbling.Switch.SwitchControlSimSecure`: asymptotic control-bit-conditioned
+  security predicate.
 
 ## Main results
 
@@ -106,20 +128,16 @@ open Probability Turing.MultiTapeTM
 
 section ArithmeticCodec
 
-/-- Two divides `2 ^ (b + 1)` for every `b : ℕ`. -/
-theorem two_dvd_two_pow_succ (b : ℕ) : 2 ∣ 2 ^ (b + 1) :=
-  dvd_pow_self 2 (Nat.succ_ne_zero b)
-
 /-- Colour map on `Fin (d + 1) → ZMod (2 ^ (b + 1))`: parity of coordinate `0`. -/
 @[expose] def colOf (b d : ℕ) :
     (Fin (d + 1) → ZMod (2 ^ (b + 1))) →+ ZMod 2 :=
-  (ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2)).toAddMonoidHom.comp
+  (ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2)).toAddMonoidHom.comp
     (Pi.evalAddMonoidHom (fun _ : Fin (d + 1) => ZMod (2 ^ (b + 1))) 0)
 
 /-- Coordinate-1 vector always provides an offset of colour `1`. -/
 instance nonemptyOffset (b d : ℕ) :
     Nonempty {Δ : Fin (d + 1) → ZMod (2 ^ (b + 1)) // colOf b d Δ = 1} :=
-  ⟨⟨fun _ => 1, map_one (ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2))⟩⟩
+  ⟨⟨fun _ => 1, map_one (ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2))⟩⟩
 
 /-- Natural-number value decoded from the first `b + 1` bits of `w` in LSB-first order. -/
 @[expose] def wordNat (b : ℕ) (w : List Bool) : ℕ :=
@@ -151,7 +169,7 @@ theorem wordToRing_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
     rw [wordNat, htake, hrev, BitString.binaryValue_binaryWord]
   rw [wordToRing, hval, ZMod.natCast_zmod_val]
 
-theorem ringWord_wordToRing (b : ℕ) {w : List Bool} (hw : w.length = b + 1) :
+private theorem ringWord_wordToRing (b : ℕ) {w : List Bool} (hw : w.length = b + 1) :
     ringWord b (wordToRing b w) = w := by
   have hval : (wordToRing b w).val = wordNat b w := by
     rw [wordToRing, ZMod.val_natCast, Nat.mod_eq_of_lt (wordNat_lt b w)]
@@ -165,20 +183,6 @@ theorem ringWord_wordToRing (b : ℕ) {w : List Bool} (hw : w.length = b + 1) :
   have heq := BitString.binaryValue_injective_of_length_eq hlen hbin
   rw [ringWord, hval, ← BitString.binaryWord_reverse_eq_lowBits (wordNat_lt b w), heq,
     List.reverse_reverse, List.take_of_length_le hw.le]
-
-theorem ringWord_injective (b : ℕ) : Function.Injective (ringWord b) := fun x y h => by
-  rw [← wordToRing_ringWord b x, ← wordToRing_ringWord b y, h]
-
-/-- Bitwise equivalence between `ZMod (2 ^ (b + 1))` and `BitString (b + 1)`. -/
-@[expose] def ringEquiv (b : ℕ) : ZMod (2 ^ (b + 1)) ≃ BitString (b + 1) where
-  toFun x := BitString.ofList (b + 1) (ringWord b x)
-  invFun u := wordToRing b (List.ofFn u)
-  left_inv x := by
-    dsimp only
-    rw [BitString.ofFn_ofList (length_ringWord b x), wordToRing_ringWord]
-  right_inv u := by
-    dsimp only
-    rw [ringWord_wordToRing b (by simp), BitString.ofList_ofFn]
 
 /-- Flatten a label `Fin (d + 1) → ZMod (2 ^ (b + 1))` into `(d + 1) * (b + 1)` bits. -/
 @[expose] def switchLabelBits (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) : List Bool :=
@@ -202,53 +206,28 @@ private theorem listRow_switchLabelBits (b d : ℕ) (lbl : Fin (d + 1) → ZMod 
     BitString.listRow_flatten_ofFn (fun j : Fin (d + 1) => ringWord b (lbl j))
       (fun j => length_ringWord b (lbl j)) i
 
-theorem switchLabelOfWord_switchLabelBits (b d : ℕ)
+private theorem switchLabelOfWord_switchLabelBits (b d : ℕ)
     (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
     switchLabelOfWord b d (switchLabelBits b d lbl) = lbl := by
   funext i
   rw [switchLabelOfWord, listRow_switchLabelBits, wordToRing_ringWord]
 
-theorem switchLabelBits_injective (b d : ℕ) :
+private theorem switchLabelBits_injective (b d : ℕ) :
     Function.Injective (switchLabelBits b d) := fun x y h => by
   rw [← switchLabelOfWord_switchLabelBits b d x, ← switchLabelOfWord_switchLabelBits b d y, h]
 
-private theorem flatten_ofFn_listRow (c width : ℕ) :
-    ∀ (w : List Bool), w.length = c * width →
-      (List.ofFn fun i : Fin c => BitString.listRow width i.val w).flatten = w := by
-  induction c with
-  | zero =>
-    intro w hw
-    simp only [Nat.zero_mul, List.length_eq_zero_iff] at hw
-    subst hw
-    rfl
-  | succ c ih =>
-    intro w hw
-    have hw_ge : width ≤ w.length := by
-      rw [hw, Nat.succ_mul]
-      omega
-    have h0 : BitString.listRow width (0 : Fin (c + 1)).val w = w.take width := by
-      rw [Fin.val_zero, BitString.listRow, Nat.zero_mul, List.drop_zero,
-        List.take_append_of_le_length hw_ge]
-    have hsucc : (fun i : Fin c => BitString.listRow width (i.succ : ℕ) w) =
-        fun i : Fin c => BitString.listRow width i.val (w.drop width) := by
-      funext i
-      simp only [BitString.listRow, Fin.val_succ, Nat.add_mul, Nat.one_mul,
-        Nat.add_comm _ width, ← List.drop_drop]
-    have htakeDrop : w.take width ++ w.drop width = w := List.take_append_drop width w
-    rw [List.ofFn_succ, List.flatten_cons, h0, hsucc,
-      ih (w.drop width) (by simp [hw, Nat.succ_mul]), htakeDrop]
-
-theorem switchLabelBits_switchLabelOfWord (b d : ℕ) {w : List Bool}
+private theorem switchLabelBits_switchLabelOfWord (b d : ℕ) {w : List Bool}
     (hw : w.length = (d + 1) * (b + 1)) :
     switchLabelBits b d (switchLabelOfWord b d w) = w := by
   have hrow : (fun i : Fin (d + 1) => ringWord b (switchLabelOfWord b d w i)) =
       fun i : Fin (d + 1) => BitString.listRow (b + 1) i.val w := by
     funext i
     rw [switchLabelOfWord, ringWord_wordToRing b (BitString.length_listRow _ _ _)]
-  rw [switchLabelBits, hrow, flatten_ofFn_listRow (d + 1) (b + 1) w hw]
+  rw [switchLabelBits, hrow]
+  simpa only [BitString.listRows, List.map_range_eq_ofFn] using
+    BitString.flatten_listRows_of_length hw
 
-/-- Bijection between arithmetic labels and bit strings of length `(d + 1) * (b + 1)`. -/
-@[expose] def labelEquiv (b d : ℕ) :
+private def labelEquiv (b d : ℕ) :
     (Fin (d + 1) → ZMod (2 ^ (b + 1))) ≃ BitString ((d + 1) * (b + 1)) where
   toFun lbl := BitString.ofList ((d + 1) * (b + 1)) (switchLabelBits b d lbl)
   invFun u := switchLabelOfWord b d (List.ofFn u)
@@ -259,7 +238,7 @@ theorem switchLabelBits_switchLabelOfWord (b d : ℕ) {w : List Bool}
     dsimp only
     rw [switchLabelBits_switchLabelOfWord b d (by rw [List.length_ofFn]), BitString.ofList_ofFn]
 
-theorem uniformList_map_switchLabelOfWord (b d n : ℕ) :
+private theorem uniformList_map_switchLabelOfWord (b d n : ℕ) :
     (BitString.uniformList (n * ((d + 1) * (b + 1)))).map
         (fun coins (i : Fin n) =>
           switchLabelOfWord b d (BitString.listRow ((d + 1) * (b + 1)) i.val coins)) =
@@ -278,20 +257,6 @@ theorem uniformList_map_switchLabelOfWord (b d n : ℕ) :
   rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
     PMF.uniformOfFintype_map_equiv]
 
-/-- Uniform `(d + 1) * (b + 1)` bits decode to a uniform label. -/
-theorem uniformList_map_switchLabelOfWord_single (b d : ℕ) :
-    (BitString.uniformList ((d + 1) * (b + 1))).map (switchLabelOfWord b d) =
-      PMF.uniformOfFintype (Fin (d + 1) → ZMod (2 ^ (b + 1))) := by
-  have hcongr : (BitString.uniformList ((d + 1) * (b + 1))).map (switchLabelOfWord b d) =
-      (BitString.uniformList ((d + 1) * (b + 1))).map
-        (((labelEquiv b d).symm : _ → _) ∘ BitString.ofList ((d + 1) * (b + 1))) := by
-    refine Probability.PMF.map_congr_on_support _ _ _ fun w hw => ?_
-    have hlen : w.length = (d + 1) * (b + 1) := BitString.length_of_mem_support_uniformList hw
-    change switchLabelOfWord b d w =
-      switchLabelOfWord b d (List.ofFn (BitString.ofList ((d + 1) * (b + 1)) w))
-    rw [BitString.ofFn_ofList hlen]
-  rw [hcongr, ← PMF.map_comp, BitString.uniformList_ofList, PMF.uniformOfFintype_map_equiv]
-
 /-- Colour bit of a label word: bit `0` encodes `colOf b d lbl = 1`. -/
 theorem colOf_eq_one_iff (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
     decide (colOf b d lbl = 1) = (switchLabelBits b d lbl).getD 0 false := by
@@ -307,15 +272,17 @@ theorem colOf_eq_one_iff (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) 
   rw [h0, Nat.testBit_zero]
   simp only [colOf, AddMonoidHom.comp_apply, RingHom.toAddMonoidHom_eq_coe,
     AddMonoidHom.coe_ofClass, Pi.evalAddMonoidHom_apply]
-  have hnat : ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2) (lbl 0) = ((lbl 0).val : ZMod 2) := by
+  have hnat : ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2) (lbl 0) =
+      ((lbl 0).val : ZMod 2) := by
     conv_lhs => rw [← ZMod.natCast_zmod_val (lbl 0), map_natCast]
-  have hval : (ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2) (lbl 0)).val = (lbl 0).val % 2 := by
+  have hval : (ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2) (lbl 0)).val =
+      (lbl 0).val % 2 := by
     rw [hnat, ZMod.val_natCast]
   rcases Nat.mod_two_eq_zero_or_one (lbl 0).val with hmod | hmod
-  · have hzero : ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2) (lbl 0) = 0 :=
+  · have hzero : ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2) (lbl 0) = 0 :=
       ZMod.val_injective 2 (by simpa [ZMod.val_zero] using hval.trans hmod)
     simp [hzero, hmod]
-  · have hone : ZMod.castHom (two_dvd_two_pow_succ b) (ZMod 2) (lbl 0) = 1 :=
+  · have hone : ZMod.castHom (dvd_pow_self 2 (Nat.succ_ne_zero b)) (ZMod 2) (lbl 0) = 1 :=
       ZMod.val_injective 2 (by simpa [ZMod.val_one] using hval.trans hmod)
     simp [hone, hmod]
 
@@ -326,83 +293,90 @@ hashing the `(d + 1) * (b + 1)`-bit label word with `encNat t`. -/
     Fin (d + 1) → ZMod (2 ^ (b + 1)) :=
   switchLabelOfWord b d (hash (switchLabelBits b d lbl) (encNat t))
 
+private def codecDecodeQuery (b d : ℕ) :
+    Unit × List Bool →
+      Option (CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1))))
+  | ((), word) =>
+    let lblLen := (d + 1) * (b + 1)
+    let hdrLen := lblLen + (b + 1)
+    if hdrLen ≤ word.length ∧ encNat (ofBits (word.drop hdrLen)) = word.drop hdrLen then
+      some ⟨switchLabelOfWord b d (word.take lblLen),
+        ofBits (word.drop hdrLen),
+        wordToRing b ((word.drop lblLen).take (b + 1))⟩
+    else none
+
+private theorem codec_decodeQuery_eq_some_iff (b d : ℕ) :
+    ∀ (raw : Unit × List Bool)
+      (q : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1)))),
+      codecDecodeQuery b d raw = some q ↔
+        ((), switchLabelBits b d q.label ++ ringWord b q.shift ++ encNat q.tweak) = raw := by
+  rintro ⟨⟨⟩, word⟩ ⟨lbl, tweak, shift⟩
+  dsimp only [codecDecodeQuery]
+  set lblLen := (d + 1) * (b + 1)
+  set hdrLen := lblLen + (b + 1)
+  by_cases hcond : hdrLen ≤ word.length ∧ encNat (ofBits (word.drop hdrLen)) = word.drop hdrLen
+  · simp only [hcond, ↓reduceIte, Option.some.injEq, CCR.Arithmetic.Query.mk.injEq,
+      Prod.mk.injEq, true_and]
+    constructor
+    · rintro ⟨rfl, rfl, rfl⟩
+      have hlen1 : (word.take lblLen).length = lblLen := by
+        rw [List.length_take]; omega
+      have hlen2 : ((word.drop lblLen).take (b + 1)).length = b + 1 := by
+        rw [List.length_take, List.length_drop]; omega
+      rw [switchLabelBits_switchLabelOfWord b d hlen1, ringWord_wordToRing b hlen2, hcond.2]
+      have hdrop : (word.drop lblLen).take (b + 1) ++ word.drop hdrLen = word.drop lblLen := by
+        have h1 : word.drop hdrLen = (word.drop lblLen).drop (b + 1) := by
+          dsimp only [hdrLen]
+          rw [List.drop_drop, Nat.add_comm]
+        rw [h1, List.take_append_drop]
+      rw [List.append_assoc, hdrop, List.take_append_drop]
+    · rintro rfl
+      have hlenL : (switchLabelBits b d lbl).length = lblLen := length_switchLabelBits b d lbl
+      have hlenS : (ringWord b shift).length = b + 1 := length_ringWord b shift
+      have hhdr : (switchLabelBits b d lbl ++ ringWord b shift).length = hdrLen := by
+        simp [hdrLen, hlenL, hlenS]
+      have hdrop1 : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop lblLen =
+          ringWord b shift ++ encNat tweak := by
+        rw [List.append_assoc, List.drop_left' hlenL]
+      have hdrop2 : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop hdrLen =
+          encNat tweak := by
+        rw [List.drop_left' hhdr]
+      refine ⟨?_, ?_, ?_⟩
+      · rw [List.append_assoc, List.take_left' hlenL, switchLabelOfWord_switchLabelBits]
+      · rw [hdrop2]
+        exact Decoder.nat.decode_enc tweak
+      · rw [hdrop1, List.take_left' hlenS, wordToRing_ringWord]
+  · simp only [hcond, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
+    rintro rfl
+    have hlenL : (switchLabelBits b d lbl).length = lblLen := length_switchLabelBits b d lbl
+    have hlenS : (ringWord b shift).length = b + 1 := length_ringWord b shift
+    have hhdr : (switchLabelBits b d lbl ++ ringWord b shift).length = hdrLen := by
+      simp [hdrLen, hlenL, hlenS]
+    have hlenAll : hdrLen ≤
+        (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).length := by
+      simp [hdrLen, hlenL, hlenS]
+    have hdrop : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop hdrLen =
+        encNat tweak := List.drop_left' hhdr
+    have hdec : ofBits (encNat tweak) = tweak := Decoder.nat.decode_enc tweak
+    exact hcond ⟨hlenAll, by rw [hdrop, hdec]⟩
+
 /-- Word-channel codec for `CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1)))
 (ZMod (2 ^ (b + 1)))`: fixed-width label and shift words followed by canonical `encNat tweak`. -/
-@[expose] def codec (b d : ℕ) :
+def codec (b d : ℕ) :
     OracleCodec Unit
       (CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1))))
       fun _ => Fin (d + 1) → ZMod (2 ^ (b + 1)) where
   encodeQuery q :=
     ((), switchLabelBits b d q.label ++ ringWord b q.shift ++ encNat q.tweak)
-  decodeQuery
-    | ((), word) =>
-      let lblLen := (d + 1) * (b + 1)
-      let hdrLen := lblLen + (b + 1)
-      if hdrLen ≤ word.length ∧ encNat (ofBits (word.drop hdrLen)) = word.drop hdrLen then
-        some ⟨switchLabelOfWord b d (word.take lblLen),
-          ofBits (word.drop hdrLen),
-          wordToRing b ((word.drop lblLen).take (b + 1))⟩
-      else none
-  decodeQuery_eq_some_iff := by
-    rintro ⟨⟨⟩, word⟩ ⟨lbl, tweak, shift⟩
-    dsimp only
-    set lblLen := (d + 1) * (b + 1)
-    set hdrLen := lblLen + (b + 1)
-    by_cases hcond : hdrLen ≤ word.length ∧ encNat (ofBits (word.drop hdrLen)) = word.drop hdrLen
-    · simp only [hcond, ↓reduceIte, Option.some.injEq, CCR.Arithmetic.Query.mk.injEq,
-        Prod.mk.injEq, true_and]
-      constructor
-      · rintro ⟨rfl, rfl, rfl⟩
-        have hlen1 : (word.take lblLen).length = lblLen := by
-          rw [List.length_take]; omega
-        have hlen2 : ((word.drop lblLen).take (b + 1)).length = b + 1 := by
-          rw [List.length_take, List.length_drop]; omega
-        rw [switchLabelBits_switchLabelOfWord b d hlen1, ringWord_wordToRing b hlen2, hcond.2]
-        have hdrop : (word.drop lblLen).take (b + 1) ++ word.drop hdrLen = word.drop lblLen := by
-          have h1 : word.drop hdrLen = (word.drop lblLen).drop (b + 1) := by
-            dsimp only [hdrLen]
-            rw [List.drop_drop, Nat.add_comm]
-          rw [h1, List.take_append_drop]
-        rw [List.append_assoc, hdrop, List.take_append_drop]
-      · rintro rfl
-        have hlenL : (switchLabelBits b d lbl).length = lblLen := length_switchLabelBits b d lbl
-        have hlenS : (ringWord b shift).length = b + 1 := length_ringWord b shift
-        have hhdr : (switchLabelBits b d lbl ++ ringWord b shift).length = hdrLen := by
-          simp [hdrLen, hlenL, hlenS]
-        have hdrop1 : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop lblLen =
-            ringWord b shift ++ encNat tweak := by
-          rw [List.append_assoc, List.drop_left' hlenL]
-        have hdrop2 : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop hdrLen =
-            encNat tweak := by
-          rw [List.drop_left' hhdr]
-        refine ⟨?_, ?_, ?_⟩
-        · rw [List.append_assoc, List.take_left' hlenL, switchLabelOfWord_switchLabelBits]
-        · rw [hdrop2]
-          exact Decoder.nat.decode_enc tweak
-        · rw [hdrop1, List.take_left' hlenS, wordToRing_ringWord]
-    · simp only [hcond, ↓reduceIte, reduceCtorEq, false_iff, Prod.mk.injEq, true_and]
-      rintro rfl
-      have hlenL : (switchLabelBits b d lbl).length = lblLen := length_switchLabelBits b d lbl
-      have hlenS : (ringWord b shift).length = b + 1 := length_ringWord b shift
-      have hhdr : (switchLabelBits b d lbl ++ ringWord b shift).length = hdrLen := by
-        simp [hdrLen, hlenL, hlenS]
-      have hlenAll : hdrLen ≤
-          (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).length := by
-        simp [hdrLen, hlenL, hlenS]
-      have hdrop : (switchLabelBits b d lbl ++ ringWord b shift ++ encNat tweak).drop hdrLen =
-          encNat tweak := List.drop_left' hhdr
-      have hdec : ofBits (encNat tweak) = tweak := Decoder.nat.decode_enc tweak
-      exact hcond ⟨hlenAll, by rw [hdrop, hdec]⟩
+  decodeQuery := codecDecodeQuery b d
+  decodeQuery_eq_some_iff := codec_decodeQuery_eq_some_iff b d
   encodeReply _ := ⟨switchLabelBits b d, switchLabelBits_injective b d⟩
 
-/-- Cost of a word request for tweak `t`: one if it carries `encNat t` after the fixed-width
-label and shift words. -/
-@[expose] def tweakCost (b d t : ℕ) (request : Unit × List Bool) : ℕ :=
+private def tweakCost (b d t : ℕ) (request : Unit × List Bool) : ℕ :=
   let hdrLen := (d + 1) * (b + 1) + (b + 1)
   if hdrLen ≤ request.2.length ∧ request.2.drop hdrLen = encNat t then 1 else 0
 
-/-- Every query with tweak `t` incurs unit `tweakCost b d t` on its encoded request. -/
-theorem tweakCost_encodeQuery (b d t : ℕ)
+private theorem tweakCost_encodeQuery (b d t : ℕ)
     (q : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1)))) :
     (if q.tweak = t then 1 else 0) ≤ tweakCost b d t ((codec b d).encodeQuery q) := by
   obtain ⟨lbl, t', shift⟩ := q
@@ -425,6 +399,13 @@ theorem tweakCost_encodeQuery (b d t : ℕ)
     rw [htweakCost]
   · exact Nat.zero_le _
 
+/-- Wire representation of an arithmetic CCR query under `codec b d`. -/
+theorem codec_encodeQuery (b d : ℕ)
+    (q : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1))) (ZMod (2 ^ (b + 1)))) :
+    (codec b d).encodeQuery q =
+      ((), switchLabelBits b d q.label ++ ringWord b q.shift ++ encNat q.tweak) := by
+  rfl
+
 /-- Word oracle of a typed arithmetic oracle answers an encoded query with the label bits of the
 sampled reply. -/
 theorem wordOracle_codec_encodeQuery {b d : ℕ}
@@ -440,13 +421,20 @@ end ArithmeticCodec
 /-- **Arithmetic circular correlation robustness** over `ZMod (2 ^ (ringBits k + 1))` and
 `Fin (labelDims k + 1) → ZMod (2 ^ (ringBits k + 1))`, an assumption novel to this library
 extending `CCR.Arithmetic` and adapting Boolean `CircularCorrelationRobust`
-([ZahurRosulekEvans2015], §4.1) to arithmetic Free-XOR switch-system labels. At level `k`,
-evaluating
-`hash` on label words of `(labelDims k + 1) * (ringBits k + 1)` bits and binary tweaks `encNat t`
-gives an arithmetic hash `hashAt (ringBits k) (labelDims k) hash` such that no uniform strict
-oracle-PPT word distinguisher making at most one query per tweak `t` distinguishes the keyed
-arithmetic circular oracle `(lbl, t, shift) ↦ H(lbl - Δ, t) + shift • Δ` (for uniform `Δ` with
-coordinate-0 parity `1`) from a fresh uniform label oracle, except with negligible advantage. -/
+([ZahurRosulekEvans2015], §4.1) to arithmetic Free-XOR switch-system labels; neither direction is
+implied by or proved from Boolean `CircularCorrelationRobust`. At level `k`, evaluating `hash` on
+label words of `(labelDims k + 1) * (ringBits k + 1)` bits and binary tweaks `encNat t` gives an
+arithmetic hash `hashAt (ringBits k) (labelDims k) hash` such that no tweak-unique uniform strict
+oracle-PPT word distinguisher separates the keyed circular oracle
+`(lbl, t, shift) ↦ H(lbl - Δ, t) + shift • Δ` (for uniform `Δ` with coordinate-0 parity `1`) from
+fresh uniform random labels, except with negligible advantage.
+
+Plausible whenever `hash` acts as a keyed tweakable circular-correlation-robust PRF on sufficiently
+wide keys and `(labelDims k + 1) * (ringBits k + 1) ∈ ω(log k)`. When `(labelDims k + 1) *
+(ringBits k + 1) = O(log k)` (for example constant schedules, and in particular `ringBits k =
+labelDims k = 0` where only `Δ = fun _ => 1` has parity `1`), only `2 ^ ((labelDims k + 1) *
+(ringBits k + 1))` offsets `Δ` exist, so a PPT adversary can test/recover `Δ` and `ArithmeticCCR`
+fails cleanly (making downstream security theorems vacuous on constant schedules). -/
 structure ArithmeticCCR (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) : Prop where
   /-- Ring bit-width schedule is polynomial-time in the unary security parameter. -/
@@ -467,23 +455,7 @@ structure ArithmeticCCR (ringBits labelDims : ℕ → ℕ)
     (fun W : OracleDistinguisher => IsOraclePPT encBool W ∧
       ∀ k, CCR.Arithmetic.IsTweakUnique ((codec (ringBits k) (labelDims k)).adapt (W k [])))
 
-/-- Helper unfolding `ArithmeticCCR ringBits labelDims hash` to a negligible finite
-`CCR.Arithmetic.advantage` bound for every tweak-unique uniform strict oracle-PPT
-distinguisher. -/
-theorem ArithmeticCCR.negligible_advantage {ringBits labelDims : ℕ → ℕ}
-    {hash : List Bool → List Bool → List Bool} (h : ArithmeticCCR ringBits labelDims hash)
-    {W : OracleDistinguisher} (hW : IsOraclePPT encBool W)
-    (hunique : ∀ k, CCR.Arithmetic.IsTweakUnique
-      ((codec (ringBits k) (labelDims k)).adapt (W k []))) :
-    Negligible fun k =>
-      CCR.Arithmetic.advantage (hashAt (ringBits k) (labelDims k) hash)
-        (colOf (ringBits k) (labelDims k))
-        ((codec (ringBits k) (labelDims k)).adapt (W k [])) :=
-  h.secure W ⟨hW, hunique⟩
-
 /-! ### Word AST, admissibility checker, word simulator, and asymptotic experiments -/
-
-section WordSyntax
 
 /-- Encoding abbreviation for wire references (`Sum.inl` input, `Sum.inr` internal). -/
 abbrev encWireRef : (ℕ ⊕ ℕ) ↪ List Bool := encSum encUnary encUnary
@@ -604,34 +576,16 @@ enc_structure encWordSwitchView : WordSwitchView where
   material : (encList encWordMaterial),
   input : (encList encBits)
 
-/-- Encode a typed `Material` over `Fin (d + 1) → ZMod (2 ^ (b + 1))` as a `WordMaterial`. -/
-@[expose] def wordMaterialOf (b d : ℕ) :
+private def wordMaterialOf (b d : ℕ) :
     Material (Fin (d + 1) → ZMod (2 ^ (b + 1))) → WordMaterial
   | .none => none
   | .colour bit => some (.inl (decide (bit = 1)))
   | .shift diff => some (.inr (switchLabelBits b d diff))
 
 /-- Encode a typed `SwitchView` as a `WordSwitchView`. -/
-@[expose] def wordViewOf (b d : ℕ) {n : ℕ}
+def wordViewOf (b d : ℕ) {n : ℕ}
     (V : SwitchView (Fin (d + 1) → ZMod (2 ^ (b + 1))) n) : WordSwitchView :=
   ⟨V.material.map (wordMaterialOf b d), List.ofFn fun i => switchLabelBits b d (V.input i)⟩
-
-/-- Convert a `WordMaterial` back to a typed `Material` at `(b, d)`. -/
-@[expose] def materialOfWord (b d : ℕ) :
-    WordMaterial → Material (Fin (d + 1) → ZMod (2 ^ (b + 1)))
-  | none => .none
-  | some (.inl bit) => .colour (if bit then 1 else 0)
-  | some (.inr diff) => .shift (switchLabelOfWord b d diff)
-
-@[simp] theorem materialOfWord_wordMaterialOf (b d : ℕ)
-    (m : Material (Fin (d + 1) → ZMod (2 ^ (b + 1)))) :
-    materialOfWord b d (wordMaterialOf b d m) = m := by
-  cases m with
-  | none => rfl
-  | colour c =>
-    fin_cases c <;> simp [wordMaterialOf, materialOfWord] <;> rfl
-  | shift s =>
-    simp [wordMaterialOf, materialOfWord, switchLabelOfWord_switchLabelBits]
 
 /-- A two-stage adversary against control-bit-conditioned switch garbling. -/
 abbrev SwitchAdversary (σ : Type) :=
@@ -703,8 +657,10 @@ abbrev SwitchAdversary (σ : Type) :=
   else (false, st.2)
 
 /-- Runtime admissibility predicate for a `SwitchChallenge` at ring bit-width `b`: dimensions and
-output wire references match, every coordinate is `< 2 ^ (b + 1)`, every gate is well-placed
-with distinct outputs, and every gate holds modulo `2 ^ (b + 1)`. -/
+output wire references match, every coordinate is canonically reduced (`< 2 ^ (b + 1)`), every
+gate is well-placed with distinct outputs, and every gate holds modulo `2 ^ (b + 1)`. Verified for
+soundness (`toSystem` succeeds with a well-formed satisfying system when `admissibleSwitch = true`;
+malformed or unreduced challenges evaluate `guess state none`, so completeness is unneeded). -/
 @[expose] def admissibleSwitch (b : ℕ) (ch : SwitchChallenge) : Bool :=
   let M := 2 ^ (b + 1)
   decide (ch.input.length = ch.numInputs) &&
@@ -730,13 +686,11 @@ with distinct outputs, and every gate holds modulo `2 ^ (b + 1)`. -/
 @[expose] def SwitchChallenge.toSimInput (b : ℕ) (ch : SwitchChallenge) : SwitchSimInput :=
   ⟨ch.numInputs, ch.numInternal, ch.gates, ch.controls b⟩
 
-/-- Decode an in-bounds wire reference `ℕ ⊕ ℕ` to `Fin n ⊕ Fin N`. -/
-@[expose] def toWire? (n N : ℕ) : ℕ ⊕ ℕ → Option (Fin n ⊕ Fin N)
+private def toWire? (n N : ℕ) : ℕ ⊕ ℕ → Option (Fin n ⊕ Fin N)
   | .inl i => if h : i < n then some (.inl ⟨i, h⟩) else none
   | .inr j => if h : j < N then some (.inr ⟨j, h⟩) else none
 
-/-- Decode a `WordSwitchGate` to a typed `SwitchGate n N (ZMod (2 ^ (b + 1)))`. -/
-@[expose] def toGate? (b n N : ℕ) (g : WordSwitchGate) :
+private def toGate? (b n N : ℕ) (g : WordSwitchGate) :
     Option (SwitchGate n N (ZMod (2 ^ (b + 1)))) :=
   if g.kind == 0 then
     (g.terms.mapM fun p => (toWire? n N p.1).map fun w' =>
@@ -752,7 +706,7 @@ with distinct outputs, and every gate holds modulo `2 ^ (b + 1)`. -/
   else none
 
 /-- Typed switch system decoded from an admissible `SwitchChallenge`. -/
-@[expose] def toSystem (b : ℕ) (ch : SwitchChallenge) :
+def toSystem (b : ℕ) (ch : SwitchChallenge) :
     Option (SwitchSystem ch.numInputs ch.numOutputs ch.numInternal (ZMod (2 ^ (b + 1)))) := do
   let gates ← ch.gates.mapM (toGate? b ch.numInputs ch.numInternal)
   let outs ← ch.outputs.mapM (toWire? ch.numInputs ch.numInternal)
@@ -770,10 +724,6 @@ extending `ch.toInput` by `ch.internal`. -/
 @[expose] def SwitchChallenge.toAssignment (b : ℕ) (ch : SwitchChallenge) :
     Fin ch.numInputs ⊕ Fin ch.numInternal → ZMod (2 ^ (b + 1)) :=
   Sum.elim (ch.toInput b) fun j => (ch.internal.getD j.val 0 : ZMod (2 ^ (b + 1)))
-
-@[simp] theorem length_setTrue (defined : List Bool) (idx : ℕ) :
-    (setTrue defined idx).length = defined.length := by
-  simp [setTrue]
 
 private theorem getD_setTrue {defined : List Bool} {idx k : ℕ} (hk : k < defined.length) :
     (setTrue defined idx).getD k false = (defined.getD k false || decide (k = idx)) := by
@@ -827,18 +777,22 @@ private theorem setFromBits_setTrue {n N : ℕ} {defBits : List Bool} (hlen : de
     simp only [setFromBits, Set.mem_ofPred_eq, getD_setTrue hj, Bool.or_eq_true,
       decide_eq_true_eq, Set.mem_insert_iff, Sum.inr.injEq, Fin.ext_iff, or_comm]
 
-private theorem mapM_option_cons_eq_some {α β : Type*} (f : α → Option β) (a : α) (as : List α)
-    (bs : List β) (h : (a :: as).mapM f = some bs) :
-    ∃ b bs', f a = some b ∧ as.mapM f = some bs' ∧ bs = b :: bs' := by
-  rw [List.mapM_cons] at h
-  cases ha : f a with
-  | none => simp [ha] at h
-  | some b =>
-    cases has : as.mapM f with
-    | none => simp [ha, has] at h
-    | some bs' =>
-      rw [ha, has] at h
-      exact ⟨b, bs', rfl, rfl, Option.some.inj h.symm⟩
+private theorem wireValNat_cast_of_toWire? {b n N : ℕ} {inp int_ : List ℕ}
+    {w : ℕ ⊕ ℕ} {w' : Fin n ⊕ Fin N} (hw : toWire? n N w = some w') :
+    (wireValNat inp int_ w : ZMod (2 ^ (b + 1))) =
+      Sum.elim (fun i => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
+        (fun j => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) w' := by
+  cases w with
+  | inl i =>
+    simp only [toWire?] at hw
+    split_ifs at hw with hi
+    obtain rfl := Option.some.inj hw.symm
+    rfl
+  | inr j =>
+    simp only [toWire?] at hw
+    split_ifs at hw with hj
+    obtain rfl := Option.some.inj hw.symm
+    rfl
 
 private theorem wordTermSum_cast {b n N : ℕ} {inp int_ : List ℕ} {defBits : List Bool}
     (hlen : defBits.length = N) (terms : List ((ℕ ⊕ ℕ) × ℕ))
@@ -879,20 +833,7 @@ private theorem wordTermSum_cast {b n N : ℕ} {inp int_ : List ℕ} {defBits : 
     · simp only [List.foldl_cons]
       rw [hsum, ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, add_assoc]
       simp only [SwitchGate.termSum, List.map_cons, List.sum_cons, smul_eq_mul]
-      have hwire : (wireValNat inp int_ w : ZMod (2 ^ (b + 1))) =
-          Sum.elim (fun i => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
-            (fun j => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) w' := by
-        cases w with
-        | inl i =>
-          simp only [toWire?] at hw'
-          split_ifs at hw' with hi
-          obtain rfl : w' = .inl ⟨i, hi⟩ := Option.some.inj hw'.symm
-          rfl
-        | inr j =>
-          simp only [toWire?] at hw'
-          split_ifs at hw' with hj
-          obtain rfl : w' = .inr ⟨j, hj⟩ := Option.some.inj hw'.symm
-          rfl
+      have hwire := wireValNat_cast_of_toWire? (b := b) (inp := inp) (int_ := int_) hw'
       rw [hwire]
 
 private theorem mem_of_mapM_toWire? {b n N : ℕ} :
@@ -905,7 +846,7 @@ private theorem mem_of_mapM_toWire? {b n N : ℕ} :
     subst hm
     exact nomatch hp
   | q :: ts, typedTs, hm, p, hp => by
-    obtain ⟨hd, rest, hq, hts, rfl⟩ := mapM_option_cons_eq_some _ q ts typedTs hm
+    obtain ⟨hd, rest, hq, hts, rfl⟩ := List.mapM_option_cons_eq_some _ q ts typedTs hm
     simp only [Option.map_eq_some_iff] at hq
     rcases hq with ⟨w', hw', rfl⟩
     rcases List.mem_cons.mp hp with rfl | hrest
@@ -930,7 +871,7 @@ private theorem stepAdmissible_affine_sound {b n N : ℕ} {inp int_ : List ℕ}
   obtain ⟨typedTerms, hm, hsum⟩ := wordTermSum_cast (b := b) (inp := inp) (int_ := int_)
     hlen g.terms fun p hp => (ht p hp).1
   refine ⟨.affine typedTerms (g.bias : ZMod (2 ^ (b + 1))) ⟨g.out, hout⟩,
-    setTrue defB g.out, ?_, ?_, by simp [hlen], setFromBits_setTrue hlen hout, ?_, ?_⟩
+    setTrue defB g.out, ?_, ?_, by simp [setTrue, hlen], setFromBits_setTrue hlen hout, ?_, ?_⟩
   · simp only [toGate?, hk, beq_self_eq_true, ↓reduceIte, hm, Option.bind_some, hout, ↓reduceDIte]
   · simp [stepAdmissible, hs, hk]
   · refine ⟨fun p hp => ?_, ?_⟩
@@ -963,28 +904,16 @@ private theorem stepAdmissible_switch_sound {b n N : ℕ} {inp int_ : List ℕ}
   obtain ⟨_, ctrl', hctrl, hctrlSet⟩ := wireDefined_of_length hlen hctrlD
   have hfresh' : defB[g.out]?.getD false = false := by
     simpa only [List.getD_eq_getElem?_getD] using hfresh
-  refine ⟨.switch src' ⟨g.out, hout⟩ ctrl', setTrue defB g.out, ?_, ?_, by simp [hlen],
+  refine ⟨.switch src' ⟨g.out, hout⟩ ctrl', setTrue defB g.out, ?_, ?_, by simp [setTrue, hlen],
     setFromBits_setTrue hlen hout, ⟨hsrcSet, hctrlSet, by simp [setFromBits, hfresh']⟩, ?_⟩
   · simp [toGate?, hk, hsrc, hctrl, hout]
   · simp [stepAdmissible, hs, hk]
   · set σ := Sum.elim (fun i : Fin n => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
       (fun j : Fin N => (int_.getD j.val 0 : ZMod (2 ^ (b + 1))))
-    have hsrcV : (wireValNat inp int_ g.src : ZMod (2 ^ (b + 1))) = σ src' := by
-      cases hgs : g.src with
-      | inl i =>
-        simp only [hgs, toWire?] at hsrc; split_ifs at hsrc with hi
-        obtain rfl := Option.some.inj hsrc.symm; rfl
-      | inr j =>
-        simp only [hgs, toWire?] at hsrc; split_ifs at hsrc with hj
-        obtain rfl := Option.some.inj hsrc.symm; rfl
-    have hctrlV : (wireValNat inp int_ g.ctrl : ZMod (2 ^ (b + 1))) = σ ctrl' := by
-      cases hgc : g.ctrl with
-      | inl i =>
-        simp only [hgc, toWire?] at hctrl; split_ifs at hctrl with hi
-        obtain rfl := Option.some.inj hctrl.symm; rfl
-      | inr j =>
-        simp only [hgc, toWire?] at hctrl; split_ifs at hctrl with hj
-        obtain rfl := Option.some.inj hctrl.symm; rfl
+    have hsrcV : (wireValNat inp int_ g.src : ZMod (2 ^ (b + 1))) = σ src' :=
+      wireValNat_cast_of_toWire? hsrc
+    have hctrlV : (wireValNat inp int_ g.ctrl : ZMod (2 ^ (b + 1))) = σ ctrl' :=
+      wireValNat_cast_of_toWire? hctrl
     have hcvMod : ((wireValNat inp int_ g.ctrl % 2 ^ (b + 1) : ℕ) : ZMod (2 ^ (b + 1))) =
         σ ctrl' := by
       rw [ZMod.natCast_mod, hctrlV]
@@ -1030,24 +959,12 @@ private theorem stepAdmissible_join_sound {b n N : ℕ} {inp int_ : List ℕ}
     simp only [ZMod.natCast_mod] at hz
     have hsrcV : (wireValNat inp int_ g.src : ZMod (2 ^ (b + 1))) =
         Sum.elim (fun i : Fin n => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
-          (fun j : Fin N => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) src' := by
-      cases hgs : g.src with
-      | inl i =>
-        simp only [hgs, toWire?] at hsrc; split_ifs at hsrc with hi
-        obtain rfl := Option.some.inj hsrc.symm; rfl
-      | inr j =>
-        simp only [hgs, toWire?] at hsrc; split_ifs at hsrc with hj
-        obtain rfl := Option.some.inj hsrc.symm; rfl
+          (fun j : Fin N => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) src' :=
+      wireValNat_cast_of_toWire? hsrc
     have hrhsV : (wireValNat inp int_ g.rhs : ZMod (2 ^ (b + 1))) =
         Sum.elim (fun i : Fin n => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
-          (fun j : Fin N => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) rhs' := by
-      cases hgr : g.rhs with
-      | inl i =>
-        simp only [hgr, toWire?] at hrhs; split_ifs at hrhs with hi
-        obtain rfl := Option.some.inj hrhs.symm; rfl
-      | inr j =>
-        simp only [hgr, toWire?] at hrhs; split_ifs at hrhs with hj
-        obtain rfl := Option.some.inj hrhs.symm; rfl
+          (fun j : Fin N => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) rhs' :=
+      wireValNat_cast_of_toWire? hrhs
     simpa only [SwitchGate.Holds, hsrcV, hrhsV] using hz
 
 private theorem foldl_stepAdmissible_sound {b n N : ℕ} {inp int_ : List ℕ} :
@@ -1132,14 +1049,8 @@ private theorem isOpen_of_toGate? {b n N : ℕ} {inp int_ : List ℕ}
       simp only [SwitchGate.isOpen, WordSwitchGate.isOpenWord, hk1, decide_true, ↓reduceIte]
       have hcv : Sum.elim (fun i => (inp.getD i.val 0 : ZMod (2 ^ (b + 1))))
           (fun j => (int_.getD j.val 0 : ZMod (2 ^ (b + 1)))) ctrl' =
-          (wireValNat inp int_ g.ctrl : ZMod (2 ^ (b + 1))) := by
-        cases hc : g.ctrl with
-        | inl i =>
-          simp only [hc, toWire?] at hctrl; split_ifs at hctrl with hi
-          obtain rfl := Option.some.inj hctrl.symm; rfl
-        | inr j =>
-          simp only [hc, toWire?] at hctrl; split_ifs at hctrl with hj
-          obtain rfl := Option.some.inj hctrl.symm; rfl
+          (wireValNat inp int_ g.ctrl : ZMod (2 ^ (b + 1))) :=
+        (wireValNat_cast_of_toWire? hctrl).symm
       rw [hcv]
       have hmod : (wireValNat inp int_ g.ctrl : ZMod (2 ^ (b + 1))) = 0 ↔
           wireValNat inp int_ g.ctrl % 2 ^ (b + 1) = 0 := by
@@ -1168,12 +1079,11 @@ private theorem controls_map_gate {b n N : ℕ} {inp int_ : List ℕ}
     subst hm
     rfl
   | cons g gs ih =>
-    obtain ⟨g', gs', hg, hgs, rfl⟩ := mapM_option_cons_eq_some _ g gs typedGs hm
+    obtain ⟨g', gs', hg, hgs, rfl⟩ := List.mapM_option_cons_eq_some _ g gs typedGs hm
     simp only [List.map_cons, isOpen_of_toGate? hg, ih hgs]
 
-/-- Any admissible `SwitchChallenge` decodes to a well-formed typed `SwitchSystem` whose
-assignment satisfies the system on `ch.toInput b`, with controls matching `ch.controls b`. -/
-theorem toSystem_of_admissible {b : ℕ} {ch : SwitchChallenge} (h : admissibleSwitch b ch = true) :
+private theorem toSystem_of_admissible {b : ℕ} {ch : SwitchChallenge}
+    (h : admissibleSwitch b ch = true) :
     ∃ S, toSystem b ch = some S ∧ S.WellFormed ∧
       S.Satisfies (ch.toInput b) (ch.toAssignment b) ∧
       S.controls (ch.toAssignment b) = ch.controls b := by
@@ -1204,8 +1114,8 @@ attribute [local fun_prop] encWordSwitchGate_kind_polyTime encWordSwitchGate_ter
   encWordSwitchView_input_polyTime encWordSwitchView_mk_polyTime
   ComputableInPolyTime.binary_mod'
 
-@[fun_prop]
-theorem wireValid_polyTime :
+@[local fun_prop]
+private theorem wireValid_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × (ℕ ⊕ ℕ) => wireValid p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encUnary) encWireRef) encBool := by
   unfold wireValid
@@ -1215,8 +1125,8 @@ theorem wireValid_polyTime :
   · polytime
   · polytime
 
-@[fun_prop]
-theorem wireValid_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem wireValid_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n N : γ → ℕ} {w : γ → ℕ ⊕ ℕ}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hN : ComputableInPolyTime N encIn encUnary)
@@ -1224,8 +1134,8 @@ theorem wireValid_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => wireValid (n x) (N x) (w x)) encIn encBool :=
   wireValid_polyTime.comp ((hn.prod hN).prod hw)
 
-@[fun_prop]
-theorem wireDefined_polyTime :
+@[local fun_prop]
+private theorem wireDefined_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × (ℕ ⊕ ℕ) => wireDefined p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encBits) encWireRef) encBool := by
   unfold wireDefined
@@ -1235,8 +1145,8 @@ theorem wireDefined_polyTime :
   · polytime
   · polytime
 
-@[fun_prop]
-theorem wireDefined_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem wireDefined_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {defB : γ → List Bool} {w : γ → ℕ ⊕ ℕ}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hdef : ComputableInPolyTime defB encIn encBits)
@@ -1244,16 +1154,14 @@ theorem wireDefined_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => wireDefined (n x) (defB x) (w x)) encIn encBool :=
   wireDefined_polyTime.comp ((hn.prod hdef).prod hw)
 
-/-- Encoding for `(input, internal)` wire-value tables paired as lists of natural numbers. -/
-abbrev encWireValues : (List ℕ × List ℕ) ↪ List Bool :=
+private abbrev encWireValues : (List ℕ × List ℕ) ↪ List Bool :=
   encProd (encList encNat) (encList encNat)
 
-/-- Encoding for lists of `(wire, coefficient)` affine-gate terms. -/
-abbrev encTermList : List ((ℕ ⊕ ℕ) × ℕ) ↪ List Bool :=
+private abbrev encTermList : List ((ℕ ⊕ ℕ) × ℕ) ↪ List Bool :=
   encList (encProd encWireRef encNat)
 
-@[fun_prop]
-theorem wireValNat_polyTime :
+@[local fun_prop]
+private theorem wireValNat_polyTime :
     ComputableInPolyTime (fun p : (List ℕ × List ℕ) × (ℕ ⊕ ℕ) => wireValNat p.1.1 p.1.2 p.2)
       (encProd encWireValues encWireRef) encNat := by
   unfold wireValNat
@@ -1263,8 +1171,8 @@ theorem wireValNat_polyTime :
   · polytime
   · polytime
 
-@[fun_prop]
-theorem wireValNat_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem wireValNat_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {inp int_ : γ → List ℕ} {w : γ → ℕ ⊕ ℕ}
     (hinp : ComputableInPolyTime inp encIn (encList encNat))
     (hint : ComputableInPolyTime int_ encIn (encList encNat))
@@ -1272,8 +1180,8 @@ theorem wireValNat_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun x => wireValNat (inp x) (int_ x) (w x)) encIn encNat :=
   wireValNat_polyTime.comp ((hinp.prod hint).prod hw)
 
-@[fun_prop]
-theorem wordTermSum_polyTime :
+@[local fun_prop]
+private theorem wordTermSum_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × List ℕ × List ℕ × List ((ℕ ⊕ ℕ) × ℕ) =>
         wordTermSum (2 ^ (p.1 + 1)) p.2.1 p.2.2.1 p.2.2.2)
@@ -1303,8 +1211,8 @@ theorem wordTermSum_polyTime :
       (encProd (encProd encP encNat) (encProd encWireRef encNat)) encNat)
     (fun _ => Nat.zero_le _) (fun _ _ _ _ _ => (Nat.mod_lt _ (by positivity)).le)
 
-@[fun_prop]
-theorem wordTermSum_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem wordTermSum_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b : γ → ℕ} {inp int_ : γ → List ℕ} {ts : γ → List ((ℕ ⊕ ℕ) × ℕ)}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hinp : ComputableInPolyTime inp encIn (encList encNat))
@@ -1314,21 +1222,20 @@ theorem wordTermSum_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encNat :=
   wordTermSum_polyTime.comp (hb.prod (hinp.prod (hint.prod hts)))
 
-@[fun_prop]
-theorem setTrue_polyTime :
+@[local fun_prop]
+private theorem setTrue_polyTime :
     ComputableInPolyTime (fun p : List Bool × ℕ => setTrue p.1 p.2)
       (encProd encBits encUnary) encBits := by
   unfold setTrue
   fun_prop
 
-/-- Encoding for single-gate admissibility checks on gate context, defined bits, and gate. -/
-abbrev encGateCheckInput :
+private abbrev encGateCheckInput :
     ((ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate) ↪ List Bool :=
   encProd (encProd encUnary (encProd encUnary (encProd encUnary encWireValues)))
     (encProd encBits encWordSwitchGate)
 
-@[fun_prop]
-theorem stepAffineOk_polyTime :
+@[local fun_prop]
+private theorem stepAffineOk_polyTime :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
         stepAffineOk p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
@@ -1366,8 +1273,8 @@ theorem stepAffineOk_polyTime :
   unfold stepAffineOk
   polytime
 
-@[fun_prop]
-theorem stepSwitchOk_polyTime :
+@[local fun_prop]
+private theorem stepSwitchOk_polyTime :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
         stepSwitchOk p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
@@ -1392,8 +1299,8 @@ theorem stepSwitchOk_polyTime :
   unfold stepSwitchOk
   polytime
 
-@[fun_prop]
-theorem stepJoinOk_polyTime :
+@[local fun_prop]
+private theorem stepJoinOk_polyTime :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
         stepJoinOk p.1.1 p.1.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
@@ -1408,8 +1315,8 @@ theorem stepJoinOk_polyTime :
   unfold stepJoinOk
   polytime
 
-@[fun_prop]
-theorem stepGateOk_polyTime :
+@[local fun_prop]
+private theorem stepGateOk_polyTime :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ × ℕ × List ℕ × List ℕ) × (Bool × List Bool)) × WordSwitchGate =>
         stepGateOk p.1.1.1 p.1.1.2.1 p.1.1.2.2.1 p.1.1.2.2.2.1 p.1.1.2.2.2.2 p.1.2.2 p.2)
@@ -1431,8 +1338,8 @@ theorem stepGateOk_polyTime :
     (ComputableInPolyTime.ite (encC := encBool) (by polytime) hsw
       (ComputableInPolyTime.ite (encC := encBool) (by polytime) hjoin (by polytime)))
 
-@[fun_prop]
-theorem stepAdmissible_polyTime :
+@[local fun_prop]
+private theorem stepAdmissible_polyTime :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ × ℕ × List ℕ × List ℕ) × (Bool × List Bool)) × WordSwitchGate =>
         stepAdmissible p.1.1.1 p.1.1.2.1 p.1.1.2.2.1 p.1.1.2.2.2.1 p.1.1.2.2.2.2 p.1.2 p.2)
@@ -1474,14 +1381,13 @@ private theorem admissibleSwitch_fold_polyTime :
     (fun _ => by simp)
     (fun p acc g _ hacc => by
       simp only [stepAdmissible]
-      split_ifs <;> simp [hacc])
+      split_ifs <;> simp [setTrue, hacc])
     (size := fun p : ℕ × SwitchChallenge => p.2.numInternal + 3)
     (by growth_poly)
     (fun p acc hacc => by
       enc_len [hacc])
 
-@[fun_prop]
-theorem admissibleSwitch_polyTime :
+private theorem admissibleSwitch_polyTime :
     ComputableInPolyTime (fun p : ℕ × SwitchChallenge => admissibleSwitch p.1 p.2)
       (encProd encUnary encSwitchChallenge) encBool := by
   let encIn := encProd encUnary encSwitchChallenge
@@ -1530,8 +1436,8 @@ theorem admissibleSwitch_polyTime :
   exact hand.comp
     ((hand.comp ((hand.comp ((hand.comp (hdim.prod hinp)).prod hint)).prod houts)).prod hfold1)
 
-@[fun_prop]
-theorem isOpenWord_polyTime :
+@[local fun_prop]
+private theorem isOpenWord_polyTime :
     ComputableInPolyTime
       (fun p : ℕ × List ℕ × List ℕ × WordSwitchGate =>
         WordSwitchGate.isOpenWord p.1 p.2.1 p.2.2.1 p.2.2.2)
@@ -1540,114 +1446,75 @@ theorem isOpenWord_polyTime :
   unfold WordSwitchGate.isOpenWord
   fun_prop
 
-@[fun_prop]
-theorem controls_polyTime :
-    ComputableInPolyTime (fun p : ℕ × SwitchChallenge => p.2.controls p.1)
-      (encProd encUnary encSwitchChallenge) encBits := by
-  unfold SwitchChallenge.controls
-  exact ComputableInPolyTime.mapToBitsWithInput (by polytime) (by polytime)
-
-@[fun_prop]
-theorem toSimInput_polyTime :
-    ComputableInPolyTime (fun p : ℕ × SwitchChallenge => p.2.toSimInput p.1)
-      (encProd encUnary encSwitchChallenge) encSwitchSimInput := by
-  unfold SwitchChallenge.toSimInput
-  fun_prop
-
-end WordSyntax
-
 /-! #### Modular word arithmetic for labels and the control-bit-conditioned word simulator -/
 
-section WordArith
-
-/-- Add two `(b + 1)`-bit ring words modulo `2 ^ (b + 1)`. -/
-@[expose] def ringAddWord (b : ℕ) (x y : List Bool) : List Bool :=
+private def ringAddWord (b : ℕ) (x y : List Bool) : List Bool :=
   BitString.lowBits (b + 1) (wordNat b x + wordNat b y)
 
-/-- Subtract two `(b + 1)`-bit ring words modulo `2 ^ (b + 1)`. -/
-@[expose] def ringSubWord (b : ℕ) (x y : List Bool) : List Bool :=
+private def ringSubWord (b : ℕ) (x y : List Bool) : List Bool :=
   BitString.lowBits (b + 1) (2 ^ (b + 1) + wordNat b x - wordNat b y)
 
-/-- Scale a `(b + 1)`-bit ring word by `c : ℕ` modulo `2 ^ (b + 1)`. -/
-@[expose] def ringSmulWord (b c : ℕ) (x : List Bool) : List Bool :=
+private def ringSmulWord (b c : ℕ) (x : List Bool) : List Bool :=
   BitString.lowBits (b + 1) (c * wordNat b x)
 
-/-- Zero label word of `(d + 1) * (b + 1)` `false` bits. -/
-@[expose] def labelZeroWord (b d : ℕ) : List Bool :=
+private def labelZeroWord (b d : ℕ) : List Bool :=
   List.replicate ((d + 1) * (b + 1)) false
 
-/-- Read a wire's label word from the unified label table `input ++ internal`. -/
-@[expose] def labelGet (n : ℕ) (labels : List (List Bool)) (w : ℕ ⊕ ℕ) : List Bool :=
+private def labelGet (n : ℕ) (labels : List (List Bool)) (w : ℕ ⊕ ℕ) : List Bool :=
   w.elim (fun i => labels.getD i []) (fun j => labels.getD (n + j) [])
 
-/-- Update internal wire `y`'s label word inside the unified table `input ++ internal`. -/
-@[expose] def setLabel (n : ℕ) (labels : List (List Bool)) (y : ℕ) (lbl : List Bool) :
+private def setLabel (n : ℕ) (labels : List (List Bool)) (y : ℕ) (lbl : List Bool) :
     List (List Bool) :=
   labels.set (n + y) lbl
 
-/-- Coordinate-wise modular addition of two label words over `Fin (d + 1) → ZMod (2 ^ (b + 1))`. -/
-@[expose] def labelAddWord (b d : ℕ) (x y : List Bool) : List Bool :=
+private def labelBinWord (op : ℕ → List Bool → List Bool → List Bool)
+    (b d : ℕ) (x y : List Bool) : List Bool :=
   ((List.range (d + 1)).map fun i =>
-    ringAddWord b (BitString.listRow (b + 1) i x) (BitString.listRow (b + 1) i y)).flatten
+    op b (BitString.listRow (b + 1) i x) (BitString.listRow (b + 1) i y)).flatten
 
-/-- Coordinate-wise modular subtraction of two label words. -/
-@[expose] def labelSubWord (b d : ℕ) (x y : List Bool) : List Bool :=
-  ((List.range (d + 1)).map fun i =>
-    ringSubWord b (BitString.listRow (b + 1) i x) (BitString.listRow (b + 1) i y)).flatten
+private abbrev labelAddWord (b d : ℕ) (x y : List Bool) : List Bool :=
+  labelBinWord ringAddWord b d x y
 
-/-- Coordinate-wise scalar multiplication of a label word by `c : ℕ`. -/
-@[expose] def labelSmulWord (b d c : ℕ) (x : List Bool) : List Bool :=
+private abbrev labelSubWord (b d : ℕ) (x y : List Bool) : List Bool :=
+  labelBinWord ringSubWord b d x y
+
+private def labelSmulWord (b d c : ℕ) (x : List Bool) : List Bool :=
   ((List.range (d + 1)).map fun i => ringSmulWord b c (BitString.listRow (b + 1) i x)).flatten
 
-/-- Linear combination of wire labels for an affine gate over `ZMod (2 ^ (b + 1))`. -/
-@[expose] def labelTermSumWord (b d n : ℕ) (labels : List (List Bool))
+private def labelTermSumWord (b d n : ℕ) (labels : List (List Bool))
     (terms : List ((ℕ ⊕ ℕ) × ℕ)) : List Bool :=
   terms.foldl
     (fun acc p => labelAddWord b d acc (labelSmulWord b d p.2 (labelGet n labels p.1)))
     (labelZeroWord b d)
 
-@[simp] theorem length_ringAddWord (b : ℕ) (x y : List Bool) :
+private theorem length_ringAddWord (b : ℕ) (x y : List Bool) :
     (ringAddWord b x y).length = b + 1 := by
   simp [ringAddWord]
 
-@[simp] theorem length_ringSubWord (b : ℕ) (x y : List Bool) :
+private theorem length_ringSubWord (b : ℕ) (x y : List Bool) :
     (ringSubWord b x y).length = b + 1 := by
   simp [ringSubWord]
 
-@[simp] theorem length_ringSmulWord (b c : ℕ) (x : List Bool) :
-    (ringSmulWord b c x).length = b + 1 := by
-  simp [ringSmulWord]
-
-@[simp] theorem length_labelZeroWord (b d : ℕ) :
+private theorem length_labelZeroWord (b d : ℕ) :
     (labelZeroWord b d).length = (d + 1) * (b + 1) := by
   simp [labelZeroWord]
-
-private theorem map_range_eq_ofFn {α : Type*} (m : ℕ) (f : ℕ → α) :
-    (List.range m).map f = List.ofFn fun i : Fin m => f i.val := by
-  apply List.ext_getElem (by simp)
-  intro i _ _
-  simp
 
 private theorem length_flatten_map_range (b d : ℕ) (f : ℕ → List Bool)
     (hf : ∀ i, (f i).length = b + 1) :
     ((List.range (d + 1)).map f).flatten.length = (d + 1) * (b + 1) := by
-  rw [map_range_eq_ofFn]
+  rw [List.map_range_eq_ofFn]
   simp only [List.length_flatten, List.map_ofFn, Function.comp_def, hf, List.sum_ofFn,
     Finset.sum_const, Finset.card_fin, smul_eq_mul]
 
-@[simp] theorem length_labelAddWord (b d : ℕ) (x y : List Bool) :
+private theorem length_labelAddWord (b d : ℕ) (x y : List Bool) :
     (labelAddWord b d x y).length = (d + 1) * (b + 1) :=
   length_flatten_map_range b d _ fun _ => length_ringAddWord b _ _
 
-@[simp] theorem length_labelSubWord (b d : ℕ) (x y : List Bool) :
+private theorem length_labelSubWord (b d : ℕ) (x y : List Bool) :
     (labelSubWord b d x y).length = (d + 1) * (b + 1) :=
   length_flatten_map_range b d _ fun _ => length_ringSubWord b _ _
 
-@[simp] theorem length_labelSmulWord (b d c : ℕ) (x : List Bool) :
-    (labelSmulWord b d c x).length = (d + 1) * (b + 1) :=
-  length_flatten_map_range b d _ fun _ => length_ringSmulWord b c _
-
-theorem length_labelTermSumWord (b d n : ℕ) (labels : List (List Bool))
+private theorem length_labelTermSumWord (b d n : ℕ) (labels : List (List Bool))
     (terms : List ((ℕ ⊕ ℕ) × ℕ)) :
     (labelTermSumWord b d n labels terms).length = (d + 1) * (b + 1) := by
   unfold labelTermSumWord
@@ -1663,13 +1530,13 @@ theorem length_labelTermSumWord (b d n : ℕ) (labels : List (List Bool))
     simp only [List.foldl_cons]
     exact ih _ (length_labelAddWord _ _ _ _)
 
-theorem colOf_add_one_eq_not (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
+private theorem colOf_add_one_eq_not (b d : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
     decide (colOf b d lbl + 1 = 1) = !(switchLabelBits b d lbl).getD 0 false := by
   rw [← colOf_eq_one_iff b d lbl]
   generalize colOf b d lbl = c
   fin_cases c <;> decide
 
-theorem wordNat_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
+private theorem wordNat_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) :
     wordNat b (ringWord b x) = x.val := by
   have h := congrArg ZMod.val (wordToRing_ringWord b x)
   rw [wordToRing, ZMod.val_natCast, Nat.mod_eq_of_lt (wordNat_lt b _)] at h
@@ -1682,12 +1549,12 @@ private theorem lowBits_eq_ringWord_of_cast_eq {b v : ℕ} {z : ZMod (2 ^ (b + 1
   congr 1
   rw [← ZMod.val_natCast, h]
 
-theorem ringAddWord_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) (w : List Bool) :
+private theorem ringAddWord_ringWord (b : ℕ) (x : ZMod (2 ^ (b + 1))) (w : List Bool) :
     ringAddWord b (ringWord b x) w = ringWord b (x + wordToRing b w) := by
   apply lowBits_eq_ringWord_of_cast_eq
   rw [Nat.cast_add, wordNat_ringWord, ZMod.natCast_zmod_val, wordToRing]
 
-theorem ringSubWord_ringWord (b : ℕ) (x y : ZMod (2 ^ (b + 1))) :
+private theorem ringSubWord_ringWord (b : ℕ) (x y : ZMod (2 ^ (b + 1))) :
     ringSubWord b (ringWord b x) (ringWord b y) = ringWord b (x - y) := by
   apply lowBits_eq_ringWord_of_cast_eq
   rw [wordNat_ringWord, wordNat_ringWord]
@@ -1695,12 +1562,12 @@ theorem ringSubWord_ringWord (b : ℕ) (x y : ZMod (2 ^ (b + 1))) :
   rw [Nat.cast_sub hy, Nat.cast_add, ZMod.natCast_self, zero_add,
     ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
 
-theorem ringSmulWord_ringWord (b c : ℕ) (x : ZMod (2 ^ (b + 1))) :
+private theorem ringSmulWord_ringWord (b c : ℕ) (x : ZMod (2 ^ (b + 1))) :
     ringSmulWord b c (ringWord b x) = ringWord b ((c : ZMod (2 ^ (b + 1))) * x) := by
   apply lowBits_eq_ringWord_of_cast_eq
   rw [Nat.cast_mul, wordNat_ringWord, ZMod.natCast_zmod_val]
 
-theorem labelZeroWord_eq_switchLabelBits (b d : ℕ) :
+private theorem labelZeroWord_eq_switchLabelBits (b d : ℕ) :
     labelZeroWord b d = switchLabelBits b d 0 := by
   symm
   rw [switchLabelBits]
@@ -1713,38 +1580,40 @@ theorem labelZeroWord_eq_switchLabelBits (b d : ℕ) :
   rw [hzero, List.ofFn_const, List.flatten_replicate_replicate]
   rfl
 
-theorem labelAddWord_switchLabelBits (b d : ℕ) (lbl₁ : Fin (d + 1) → ZMod (2 ^ (b + 1)))
+private theorem labelAddWord_switchLabelBits (b d : ℕ) (lbl₁ : Fin (d + 1) → ZMod (2 ^ (b + 1)))
     (w : List Bool) :
     labelAddWord b d (switchLabelBits b d lbl₁) w =
       switchLabelBits b d (lbl₁ + switchLabelOfWord b d w) := by
-  rw [labelAddWord, map_range_eq_ofFn]
+  rw [labelAddWord, labelBinWord, List.map_range_eq_ofFn]
   conv_rhs => rw [switchLabelBits]
   congr 1
   exact congrArg List.ofFn (funext fun i => by
     rw [listRow_switchLabelBits, ringAddWord_ringWord]
     rfl)
 
-theorem labelSubWord_switchLabelBits (b d : ℕ) (lbl₁ lbl₂ : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
+private theorem labelSubWord_switchLabelBits (b d : ℕ)
+    (lbl₁ lbl₂ : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
     labelSubWord b d (switchLabelBits b d lbl₁) (switchLabelBits b d lbl₂) =
       switchLabelBits b d (lbl₁ - lbl₂) := by
-  rw [labelSubWord, map_range_eq_ofFn]
+  rw [labelSubWord, labelBinWord, List.map_range_eq_ofFn]
   conv_rhs => rw [switchLabelBits]
   congr 1
   exact congrArg List.ofFn (funext fun i => by
     rw [listRow_switchLabelBits, listRow_switchLabelBits, ringSubWord_ringWord]
     rfl)
 
-theorem labelSmulWord_switchLabelBits (b d c : ℕ) (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
+private theorem labelSmulWord_switchLabelBits (b d c : ℕ)
+    (lbl : Fin (d + 1) → ZMod (2 ^ (b + 1))) :
     labelSmulWord b d c (switchLabelBits b d lbl) =
       switchLabelBits b d ((c : ZMod (2 ^ (b + 1))) • lbl) := by
-  rw [labelSmulWord, map_range_eq_ofFn]
+  rw [labelSmulWord, List.map_range_eq_ofFn]
   conv_rhs => rw [switchLabelBits]
   congr 1
   exact congrArg List.ofFn (funext fun i => by
     rw [listRow_switchLabelBits, ringSmulWord_ringWord]
     rfl)
 
-theorem labelTermSumWord_switchLabelBits {b d n N : ℕ} {labels : List (List Bool)}
+private theorem labelTermSumWord_switchLabelBits {b d n N : ℕ} {labels : List (List Bool)}
     {A : Fin n ⊕ Fin N → Fin (d + 1) → ZMod (2 ^ (b + 1))}
     (hlabels : ∀ w w', toWire? n N w = some w' →
       labelGet n labels w = switchLabelBits b d (A w')) :
@@ -1772,7 +1641,7 @@ theorem labelTermSumWord_switchLabelBits {b d n N : ℕ} {labels : List (List Bo
     simp [SwitchGate.termSum]
   | cons p ts ih =>
     intro typedTs hm
-    obtain ⟨hd, rest, hp, hrest, rfl⟩ := mapM_option_cons_eq_some _ p ts typedTs hm
+    obtain ⟨hd, rest, hp, hrest, rfl⟩ := List.mapM_option_cons_eq_some _ p ts typedTs hm
     simp only [Option.map_eq_some_iff] at hp
     rcases hp with ⟨w', hw', rfl⟩
     simp only [List.foldl_cons, hlabels p.1 w' hw', labelSmulWord_switchLabelBits,
@@ -1782,30 +1651,22 @@ theorem labelTermSumWord_switchLabelBits {b d n N : ℕ} {labels : List (List Bo
 
 /-! ##### Polynomial-time certificates for word arithmetic -/
 
-@[fun_prop]
-theorem wordNat_polyTime :
+@[local fun_prop]
+private theorem wordNat_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool => wordNat p.1 p.2)
       (encProd encUnary encBits) encNat := by
   unfold wordNat
   fun_prop
 
-@[fun_prop]
-theorem wordNat_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
-    {b : γ → ℕ} {w : γ → List Bool}
-    (hb : ComputableInPolyTime b encIn encUnary)
-    (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun x => wordNat (b x) (w x)) encIn encNat :=
-  wordNat_polyTime.comp (hb.prod hw)
-
-@[fun_prop]
-theorem ringAddWord_polyTime :
+@[local fun_prop]
+private theorem ringAddWord_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => ringAddWord p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits := by
   unfold ringAddWord
   fun_prop
 
-@[fun_prop]
-theorem ringAddWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem ringAddWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b : γ → ℕ} {x y : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hx : ComputableInPolyTime x encIn encBits)
@@ -1813,8 +1674,8 @@ theorem ringAddWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun a => ringAddWord (b a) (x a) (y a)) encIn encBits :=
   ringAddWord_polyTime.comp (hb.prod (hx.prod hy))
 
-@[fun_prop]
-theorem ringSubWord_polyTime :
+@[local fun_prop]
+private theorem ringSubWord_polyTime :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => ringSubWord p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) encBits := by
   let E := encProd encUnary (encProd encBits encBits)
@@ -1828,8 +1689,8 @@ theorem ringSubWord_polyTime :
   unfold ringSubWord
   exact ComputableInPolyTime.bitsLow (by fun_prop) hdiff
 
-@[fun_prop]
-theorem ringSubWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem ringSubWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b : γ → ℕ} {x y : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hx : ComputableInPolyTime x encIn encBits)
@@ -1837,15 +1698,15 @@ theorem ringSubWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun a => ringSubWord (b a) (x a) (y a)) encIn encBits :=
   ringSubWord_polyTime.comp (hb.prod (hx.prod hy))
 
-@[fun_prop]
-theorem ringSmulWord_polyTime :
+@[local fun_prop]
+private theorem ringSmulWord_polyTime :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => ringSmulWord p.1.1 p.1.2 p.2)
       (encProd (encProd encUnary encNat) encBits) encBits := by
   unfold ringSmulWord
   fun_prop
 
-@[fun_prop]
-theorem ringSmulWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem ringSmulWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b c : γ → ℕ} {x : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hc : ComputableInPolyTime c encIn encNat)
@@ -1853,8 +1714,8 @@ theorem ringSmulWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun a => ringSmulWord (b a) (c a) (x a)) encIn encBits :=
   ringSmulWord_polyTime.comp ((hb.prod hc).prod hx)
 
-@[fun_prop]
-theorem labelZeroWord_polyTime :
+@[local fun_prop]
+private theorem labelZeroWord_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => labelZeroWord p.1 p.2)
       (encProd encUnary encUnary) encBits := by
   have hw : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 + 1) * (p.1 + 1))
@@ -1863,20 +1724,18 @@ theorem labelZeroWord_polyTime :
   unfold labelZeroWord
   exact (ComputableInPolyTime.bitsReplicate false).comp hw
 
-@[fun_prop]
-theorem labelZeroWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+private theorem labelZeroWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b d : γ → ℕ}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary) :
     ComputableInPolyTime (fun a => labelZeroWord (b a) (d a)) encIn encBits :=
   labelZeroWord_polyTime.comp (hb.prod hd)
 
-/-- Encoding for a wire-label table keyed by input-wire count `n`. -/
-abbrev encLabelTable : (ℕ × List (List Bool)) ↪ List Bool :=
+private abbrev encLabelTable : (ℕ × List (List Bool)) ↪ List Bool :=
   encProd encUnary (encList encBits)
 
-@[fun_prop]
-theorem labelGet_polyTime :
+@[local fun_prop]
+private theorem labelGet_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List (List Bool)) × (ℕ ⊕ ℕ) => labelGet p.1.1 p.1.2 p.2)
       (encProd encLabelTable encWireRef) encBits := by
   unfold labelGet
@@ -1889,8 +1748,8 @@ theorem labelGet_polyTime :
       ComputableInPolyTime.unary_add' (by fun_prop) (by fun_prop)
     fun_prop
 
-@[fun_prop]
-theorem labelGet_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem labelGet_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {labels : γ → List (List Bool)} {w : γ → ℕ ⊕ ℕ}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hl : ComputableInPolyTime labels encIn (encList encBits))
@@ -1898,8 +1757,8 @@ theorem labelGet_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     ComputableInPolyTime (fun a => labelGet (n a) (labels a) (w a)) encIn encBits :=
   labelGet_polyTime.comp ((hn.prod hl).prod hw)
 
-@[fun_prop]
-theorem setLabel_polyTime :
+@[local fun_prop]
+private theorem setLabel_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List (List Bool)) × (ℕ × List Bool) =>
         setLabel p.1.1 p.1.2 p.2.1 p.2.2)
       (encProd encLabelTable (encProd encUnary encBits))
@@ -1911,8 +1770,8 @@ theorem setLabel_polyTime :
   unfold setLabel
   exact ComputableInPolyTime.listSetWithInput encBits (by fun_prop) hidx (by fun_prop)
 
-@[fun_prop]
-theorem setLabel_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem setLabel_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {labels : γ → List (List Bool)} {y : γ → ℕ} {lbl : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hl : ComputableInPolyTime labels encIn (encList encBits))
@@ -1922,160 +1781,68 @@ theorem setLabel_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn (encList encBits) :=
   setLabel_polyTime.comp ((hn.prod hl).prod (hy.prod hlbl))
 
-@[fun_prop]
-theorem labelAddWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-        labelAddWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encBits := by
-  have hb : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.1.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := by fun_prop
-  have hb1 : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.1.1 + 1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := ComputableInPolyTime.unary_add' hb (by fun_prop)
-  have hrow : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := by fun_prop
-  have hx : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.2.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encBits := by fun_prop
-  have hy : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.2.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encBits := by fun_prop
-  have hr1 := ComputableInPolyTime.bitsRowWithInput hb1 hrow hx
-  have hr2 := ComputableInPolyTime.bitsRowWithInput hb1 hrow hy
-  have hcoord := ringAddWord_comp_polyTime hb hr1 hr2
-  have hd1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (List Bool × List Bool) => p.1.2 + 1)
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary :=
-    ComputableInPolyTime.unary_add' (by fun_prop) (by fun_prop)
-  have hrange := ComputableInPolyTime.range.comp hd1
-  unfold labelAddWord
-  exact ComputableInPolyTime.bitsFlatten (ComputableInPolyTime.mapWithInput hrange hcoord)
-
-theorem labelAddWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+private theorem labelBinWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {op : ℕ → List Bool → List Bool → List Bool}
+    (hop : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => op p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encBits encBits)) encBits)
     {b d : γ → ℕ} {x y : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hx : ComputableInPolyTime x encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
-    ComputableInPolyTime (fun a => labelAddWord (b a) (d a) (x a) (y a)) encIn encBits := by
-  have h : ComputableInPolyTime (fun a => ((b a, d a), (x a, y a))) encIn
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) :=
-    (hb.prod hd).prod (hx.prod hy)
-  exact ComputableInPolyTime.comp'
-    (f := fun p : (ℕ × ℕ) × (List Bool × List Bool) => labelAddWord p.1.1 p.1.2 p.2.1 p.2.2)
-    (g := fun a => ((b a, d a), (x a, y a)))
-    labelAddWord_polyTime h
-
-@[fun_prop]
-theorem labelSubWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
-        labelSubWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encBits := by
-  have hb : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.1.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := by fun_prop
-  have hb1 : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.1.1 + 1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := ComputableInPolyTime.unary_add' hb (by fun_prop)
-  have hrow : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encUnary := by fun_prop
-  have hx : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.2.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encBits := by fun_prop
-  have hy : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × ℕ => q.1.2.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary)
-      encBits := by fun_prop
-  have hr1 := ComputableInPolyTime.bitsRowWithInput hb1 hrow hx
-  have hr2 := ComputableInPolyTime.bitsRowWithInput hb1 hrow hy
-  have hcoord := ringSubWord_comp_polyTime hb hr1 hr2
-  have hd1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (List Bool × List Bool) => p.1.2 + 1)
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) encUnary :=
-    ComputableInPolyTime.unary_add' (by fun_prop) (by fun_prop)
-  have hrange := ComputableInPolyTime.range.comp hd1
-  unfold labelSubWord
+    ComputableInPolyTime (fun a => labelBinWord op (b a) (d a) (x a) (y a)) encIn encBits := by
+  have hfst := ComputableInPolyTime.fst encIn encUnary
+  have hsnd := ComputableInPolyTime.snd encIn encUnary
+  have hb1 : ComputableInPolyTime (fun q : γ × ℕ => b q.1 + 1) (encProd encIn encUnary) encUnary :=
+    ComputableInPolyTime.unary_add' (hb.comp hfst) (ComputableInPolyTime.const 1)
+  have hr1 := ComputableInPolyTime.bitsRowWithInput hb1 hsnd (hx.comp hfst)
+  have hr2 := ComputableInPolyTime.bitsRowWithInput hb1 hsnd (hy.comp hfst)
+  have hcoord := hop.comp ((hb.comp hfst).prod (hr1.prod hr2))
+  have hrange := ComputableInPolyTime.range.comp
+    (ComputableInPolyTime.unary_add' hd (ComputableInPolyTime.const 1))
+  unfold labelBinWord
   exact ComputableInPolyTime.bitsFlatten (ComputableInPolyTime.mapWithInput hrange hcoord)
 
-theorem labelSubWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem labelAddWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b d : γ → ℕ} {x y : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hx : ComputableInPolyTime x encIn encBits)
     (hy : ComputableInPolyTime y encIn encBits) :
-    ComputableInPolyTime (fun a => labelSubWord (b a) (d a) (x a) (y a)) encIn encBits := by
-  have h : ComputableInPolyTime (fun a => ((b a, d a), (x a, y a))) encIn
-      (encProd (encProd encUnary encUnary) (encProd encBits encBits)) :=
-    (hb.prod hd).prod (hx.prod hy)
-  exact ComputableInPolyTime.comp'
-    (f := fun p : (ℕ × ℕ) × (List Bool × List Bool) => labelSubWord p.1.1 p.1.2 p.2.1 p.2.2)
-    (g := fun a => ((b a, d a), (x a, y a)))
-    labelSubWord_polyTime h
+    ComputableInPolyTime (fun a => labelAddWord (b a) (d a) (x a) (y a)) encIn encBits :=
+  labelBinWord_comp_polyTime ringAddWord_polyTime hb hd hx hy
 
-@[fun_prop]
-theorem labelSmulWord_polyTime :
-    ComputableInPolyTime (fun p : (ℕ × ℕ) × (ℕ × List Bool) =>
-        labelSmulWord p.1.1 p.1.2 p.2.1 p.2.2)
-      (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encBits := by
-  have hb : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × List Bool)) × ℕ => q.1.1.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary)
-      encUnary := by fun_prop
-  have hb1 : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × List Bool)) × ℕ => q.1.1.1 + 1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary)
-      encUnary := ComputableInPolyTime.unary_add' hb (by fun_prop)
-  have hrow : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × List Bool)) × ℕ => q.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary)
-      encUnary := by fun_prop
-  have hc : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × List Bool)) × ℕ => q.1.2.1)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary)
-      encNat := by fun_prop
-  have hx : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (ℕ × List Bool)) × ℕ => q.1.2.2)
-      (encProd (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary)
-      encBits := by fun_prop
-  have hr1 := ComputableInPolyTime.bitsRowWithInput hb1 hrow hx
-  have hcoord := ringSmulWord_comp_polyTime hb hc hr1
-  have hd1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (ℕ × List Bool) => p.1.2 + 1)
-      (encProd (encProd encUnary encUnary) (encProd encNat encBits)) encUnary :=
-    ComputableInPolyTime.unary_add' (by fun_prop) (by fun_prop)
-  have hrange := ComputableInPolyTime.range.comp hd1
-  unfold labelSmulWord
-  exact ComputableInPolyTime.bitsFlatten (ComputableInPolyTime.mapWithInput hrange hcoord)
+@[local fun_prop]
+private theorem labelSubWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {b d : γ → ℕ} {x y : γ → List Bool}
+    (hb : ComputableInPolyTime b encIn encUnary)
+    (hd : ComputableInPolyTime d encIn encUnary)
+    (hx : ComputableInPolyTime x encIn encBits)
+    (hy : ComputableInPolyTime y encIn encBits) :
+    ComputableInPolyTime (fun a => labelSubWord (b a) (d a) (x a) (y a)) encIn encBits :=
+  labelBinWord_comp_polyTime ringSubWord_polyTime hb hd hx hy
 
-theorem labelSmulWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+private theorem labelSmulWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b d c : γ → ℕ} {x : γ → List Bool}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
     (hc : ComputableInPolyTime c encIn encNat)
     (hx : ComputableInPolyTime x encIn encBits) :
     ComputableInPolyTime (fun a => labelSmulWord (b a) (d a) (c a) (x a)) encIn encBits := by
-  have h : ComputableInPolyTime (fun a => ((b a, d a), (c a, x a))) encIn
-      (encProd (encProd encUnary encUnary) (encProd encNat encBits)) :=
-    (hb.prod hd).prod (hc.prod hx)
-  exact ComputableInPolyTime.comp'
-    (f := fun p : (ℕ × ℕ) × (ℕ × List Bool) => labelSmulWord p.1.1 p.1.2 p.2.1 p.2.2)
-    (g := fun a => ((b a, d a), (c a, x a)))
-    labelSmulWord_polyTime h
+  have hfst := ComputableInPolyTime.fst encIn encUnary
+  have hsnd := ComputableInPolyTime.snd encIn encUnary
+  have hb1 : ComputableInPolyTime (fun q : γ × ℕ => b q.1 + 1) (encProd encIn encUnary) encUnary :=
+    ComputableInPolyTime.unary_add' (hb.comp hfst) (ComputableInPolyTime.const 1)
+  have hr1 := ComputableInPolyTime.bitsRowWithInput hb1 hsnd (hx.comp hfst)
+  have hcoord := ringSmulWord_comp_polyTime (hb.comp hfst) (hc.comp hfst) hr1
+  have hrange := ComputableInPolyTime.range.comp
+    (ComputableInPolyTime.unary_add' hd (ComputableInPolyTime.const 1))
+  unfold labelSmulWord
+  exact ComputableInPolyTime.bitsFlatten (ComputableInPolyTime.mapWithInput hrange hcoord)
 
-@[fun_prop]
-theorem labelTermSumWord_polyTime :
+@[local fun_prop]
+private theorem labelTermSumWord_polyTime :
     ComputableInPolyTime
       (fun p : ((ℕ × ℕ) × (ℕ × List (List Bool))) × List ((ℕ ⊕ ℕ) × ℕ) =>
         labelTermSumWord p.1.1.1 p.1.1.2 p.1.2.1 p.1.2.2 p.2)
@@ -2122,7 +1889,8 @@ theorem labelTermSumWord_polyTime :
     (by growth_poly)
     (fun p acc hacc => by enc_len [hacc])
 
-theorem labelTermSumWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+@[local fun_prop]
+private theorem labelTermSumWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {b d n : γ → ℕ} {labels : γ → List (List Bool)} {ts : γ → List ((ℕ ⊕ ℕ) × ℕ)}
     (hb : ComputableInPolyTime b encIn encUnary)
     (hd : ComputableInPolyTime d encIn encUnary)
@@ -2140,12 +1908,7 @@ theorem labelTermSumWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (g := fun a => (((b a, d a), (n a, labels a)), ts a))
     labelTermSumWord_polyTime h
 
-end WordArith
-
-section WordSimulator
-
-/-- Simulate one `WordSwitchGate` deterministically from up-front random coin rows. -/
-@[expose] def simGateWord (b d n : ℕ) (hash : List Bool → List Bool → List Bool)
+private def simGateWord (b d n : ℕ) (hash : List Bool → List Bool → List Bool)
     (coins : List Bool) (st : List (List Bool) × List WordMaterial)
     (gc : WordSwitchGate × Bool) : List (List Bool) × List WordMaterial :=
   let lbls := st.1
@@ -2172,36 +1935,26 @@ section WordSimulator
     (lbls, mats ++ [some (.inr (labelSubWord b d rhsLbl srcLbl))])
   else (lbls, mats ++ [none])
 
-/-- Fold `simGateWord` across `inp.gates.zip inp.controls` from padded initial input labels. -/
-@[expose] def simLoop (b d : ℕ) (hash : List Bool → List Bool → List Bool)
+private def simLoop (b d : ℕ) (hash : List Bool → List Bool → List Bool)
     (inp : SwitchSimInput) (coins : List Bool) : List (List Bool) × List WordMaterial :=
   let w := (d + 1) * (b + 1)
   let initLabels := BitString.listRows inp.numInputs w coins ++
     List.replicate inp.numInternal (labelZeroWord b d)
   (inp.gates.zip inp.controls).foldl (simGateWord b d inp.numInputs hash coins) (initLabels, [])
 
-/-- Deterministic view constructor from up-front coins `coins`. -/
-@[expose] def simViewWord (b d : ℕ) (hash : List Bool → List Bool → List Bool)
+private def simViewWord (b d : ℕ) (hash : List Bool → List Bool → List Bool)
     (inp : SwitchSimInput) (coins : List Bool) : WordSwitchView :=
   let res := simLoop b d hash inp coins
   ⟨res.2, BitString.listRows inp.numInputs ((d + 1) * (b + 1)) coins⟩
 
 /-- Uniform control-bit-conditioned PPT word simulator for garbled switch systems. -/
-@[expose] noncomputable def switchSimWord (ringBits labelDims : ℕ → ℕ)
+noncomputable def switchSimWord (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) (k : ℕ) (inp : SwitchSimInput) :
     ProbComp WordSwitchView :=
   let b := ringBits k
   let d := labelDims k
   (simViewWord b d hash inp) <$>
     BitString.sampleList ((inp.numInputs + inp.gates.length) * ((d + 1) * (b + 1)))
-
-private theorem mem_of_mem_set {α : Type*} {l : List α} {i : ℕ} {v x : α}
-    (h : x ∈ l.set i v) : x ∈ l ∨ x = v := by
-  rcases List.mem_iff_getElem.mp h with ⟨j, hj, rfl⟩
-  rw [List.getElem_set]
-  split_ifs
-  · exact .inr rfl
-  · exact .inl (List.getElem_mem (by rw [List.length_set] at hj; exact hj))
 
 private theorem length_encWordMaterial_le {w : ℕ} :
     ∀ {m : WordMaterial}, (∀ d, m = some (.inr d) → d.length = w) →
@@ -2255,44 +2008,48 @@ private theorem simGateWord_sw_polyTime {hash : List Bool → List Bool → List
   let encP := encProd (encProd encUnary encUnary) (encProd encUnary encBits)
   let encB := encProd (encList encBits) (encList encWordMaterial)
   let E := encProd (encProd encP encB) (encProd encWordSwitchGate encBool)
-  have hb : ComputableInPolyTime (fun p : SimStepArg => p.1.1.1.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : SimStepArg => p.1.1.1.2) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : SimStepArg => p.1.1.2.1) E encUnary := by fun_prop
-  have hlbls : ComputableInPolyTime (fun p : SimStepArg => p.1.2.1) E (encList encBits) := by
-    fun_prop
   have hmats : ComputableInPolyTime (fun p : SimStepArg => p.1.2.2) E
       (encList encWordMaterial) := by fun_prop
-  have hout : ComputableInPolyTime (fun p : SimStepArg => p.2.1.out) E encUnary := by fun_prop
-  have hsrc : ComputableInPolyTime (fun p : SimStepArg => p.2.1.src) E encWireRef := by fun_prop
   have hw : ComputableInPolyTime
       (fun p : SimStepArg => (p.1.1.1.2 + 1) * (p.1.1.1.1 + 1)) E encUnary :=
     ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_add' hd (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.unary_add' hb (ComputableInPolyTime.const 1))
-  have hrowIdx := ComputableInPolyTime.unary_add' hn
+      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1))
+  have hrowIdx := ComputableInPolyTime.unary_add'
+    (by fun_prop : ComputableInPolyTime (fun p : SimStepArg => p.1.1.2.1) E encUnary)
     (ComputableInPolyTime.length_list' (encA := encWordMaterial) hmats)
   have hidxNat := ComputableInPolyTime.encoding_comp
     (ComputableInPolyTime.length_list_binary' (enc := encWordMaterial) hmats)
-  have hcoins : ComputableInPolyTime (fun p : SimStepArg => p.1.1.2.2) E encBits := by fun_prop
-  have hrLbl := ComputableInPolyTime.bitsRowWithInput hw hrowIdx hcoins
+  have hrLbl := ComputableInPolyTime.bitsRowWithInput hw hrowIdx
+    (by fun_prop : ComputableInPolyTime (fun p : SimStepArg => p.1.1.2.2) E encBits)
   have hctrl : ComputableInPolyTime
       (fun p : SimStepArg => labelGet p.1.1.2.1 p.1.2.1 p.2.1.ctrl) E encBits := by fun_prop
   have hctrlBit : ComputableInPolyTime
       (fun p : SimStepArg => (labelGet p.1.1.2.1 p.1.2.1 p.2.1.ctrl).getD 0 false) E encBool :=
     ComputableInPolyTime.bitsGetDWithInput hctrl (by fun_prop) false
-  have hsrcLbl := labelGet_comp_polyTime hn hlbls hsrc
   have hhLbl := hhash.comp (hctrl.prod hidxNat)
   have hnot : ComputableInPolyTime
       (fun p : SimStepArg => !(labelGet p.1.1.2.1 p.1.2.1 p.2.1.ctrl).getD 0 false) E encBool :=
     (ComputableInPolyTime.of_finite Bool.not).comp hctrlBit
   have hnil : ComputableInPolyTime (fun _ : SimStepArg => ([] : List WordMaterial))
       E (encList encWordMaterial) := ComputableInPolyTime.const []
-  have hswOpen := (setLabel_comp_polyTime hn hlbls hout
-      (labelAddWord_comp_polyTime hb hd hsrcLbl hrLbl)).prod
+  have hswOpenLbl : ComputableInPolyTime (fun p : SimStepArg =>
+      setLabel p.1.1.2.1 p.1.2.1 p.2.1.out (labelAddWord p.1.1.1.1 p.1.1.1.2
+        (labelGet p.1.1.2.1 p.1.2.1 p.2.1.src)
+        (BitString.listRow ((p.1.1.1.2 + 1) * (p.1.1.1.1 + 1)) (p.1.1.2.1 + p.1.2.2.length)
+          p.1.1.2.2))) E (encList encBits) :=
+    setLabel_comp_polyTime (by fun_prop) (by fun_prop) (by fun_prop)
+      (labelAddWord_comp_polyTime (by fun_prop) (by fun_prop) (by fun_prop) hrLbl)
+  have hswOpen := hswOpenLbl.prod
     (ComputableInPolyTime.listAppend' hmats
       (ComputableInPolyTime.cons' (wordMaterial_colour_polyTime.comp hnot) hnil))
-  have hswClosed := (setLabel_comp_polyTime hn hlbls hout
-      (labelAddWord_comp_polyTime hb hd hsrcLbl hhLbl)).prod
+  have hswClosedLbl : ComputableInPolyTime (fun p : SimStepArg =>
+      setLabel p.1.1.2.1 p.1.2.1 p.2.1.out (labelAddWord p.1.1.1.1 p.1.1.1.2
+        (labelGet p.1.1.2.1 p.1.2.1 p.2.1.src) (hash (labelGet p.1.1.2.1 p.1.2.1 p.2.1.ctrl)
+          (encNat p.1.2.2.length)))) E (encList encBits) :=
+    setLabel_comp_polyTime (by fun_prop) (by fun_prop) (by fun_prop)
+      (labelAddWord_comp_polyTime (by fun_prop) (by fun_prop) (by fun_prop) hhLbl)
+  have hswClosed := hswClosedLbl.prod
     (ComputableInPolyTime.listAppend' hmats
       (ComputableInPolyTime.cons' (wordMaterial_colour_polyTime.comp hctrlBit) hnil))
   dsimp only
@@ -2311,27 +2068,21 @@ private theorem simGateWord_polyTime {hash : List Bool → List Bool → List Bo
   let encP := encProd (encProd encUnary encUnary) (encProd encUnary encBits)
   let encB := encProd (encList encBits) (encList encWordMaterial)
   let E := encProd (encProd encP encB) (encProd encWordSwitchGate encBool)
-  have hb : ComputableInPolyTime (fun p : SimStepArg => p.1.1.1.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : SimStepArg => p.1.1.1.2) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : SimStepArg => p.1.1.2.1) E encUnary := by fun_prop
   have hlbls : ComputableInPolyTime (fun p : SimStepArg => p.1.2.1) E (encList encBits) := by
     fun_prop
   have hmats : ComputableInPolyTime (fun p : SimStepArg => p.1.2.2) E
       (encList encWordMaterial) := by fun_prop
-  have hout : ComputableInPolyTime (fun p : SimStepArg => p.2.1.out) E encUnary := by fun_prop
-  have hterms : ComputableInPolyTime (fun p : SimStepArg => p.2.1.terms)
-      E (encList (encProd encWireRef encNat)) := by fun_prop
-  have hsrc : ComputableInPolyTime (fun p : SimStepArg => p.2.1.src) E encWireRef := by fun_prop
-  have hrhs : ComputableInPolyTime (fun p : SimStepArg => p.2.1.rhs) E encWireRef := by fun_prop
-  have hsrcLbl := labelGet_comp_polyTime hn hlbls hsrc
-  have hrhsLbl := labelGet_comp_polyTime hn hlbls hrhs
   have hmNone := ComputableInPolyTime.listAppend' hmats
     (ComputableInPolyTime.const [(none : WordMaterial)])
-  have haff := (setLabel_comp_polyTime hn hlbls hout
-    (labelTermSumWord_comp_polyTime hb hd hn hlbls hterms)).prod hmNone
+  have haffLbl : ComputableInPolyTime (fun p : SimStepArg =>
+      setLabel p.1.1.2.1 p.1.2.1 p.2.1.out (labelTermSumWord p.1.1.1.1 p.1.1.1.2 p.1.1.2.1
+        p.1.2.1 p.2.1.terms)) E (encList encBits) := by fun_prop
+  have haff := haffLbl.prod hmNone
+  have hdiff : ComputableInPolyTime (fun p : SimStepArg =>
+      labelSubWord p.1.1.1.1 p.1.1.1.2 (labelGet p.1.1.2.1 p.1.2.1 p.2.1.rhs)
+        (labelGet p.1.1.2.1 p.1.2.1 p.2.1.src)) E encBits := by fun_prop
   have hmJoin := ComputableInPolyTime.listAppend' hmats
-    (ComputableInPolyTime.cons'
-      (wordMaterial_shift_polyTime.comp (labelSubWord_comp_polyTime hb hd hrhsLbl hsrcLbl))
+    (ComputableInPolyTime.cons' (wordMaterial_shift_polyTime.comp hdiff)
       (ComputableInPolyTime.const ([] : List WordMaterial)))
   have hjoin := hlbls.prod hmJoin
   have hdef := hlbls.prod hmNone
@@ -2360,7 +2111,7 @@ private theorem simLoopInv_preserve (hash : List Bool → List Bool → List Boo
   split_ifs <;> refine ⟨by simp [h2], ?_, ?_, ?_⟩
   · simp [setLabel, h1]
   · intro l hl'
-    rcases mem_of_mem_set hl' with hl' | rfl
+    rcases List.mem_or_eq_of_mem_set hl' with hl' | rfl
     · exact hl l hl'
     · exact length_labelTermSumWord _ _ _ _ _
   · intro m hm' d hd
@@ -2369,7 +2120,7 @@ private theorem simLoopInv_preserve (hash : List Bool → List Bool → List Boo
     · simp only [List.mem_singleton] at hm'; cases hm'; cases hd
   · simp [setLabel, h1]
   · intro l hl'
-    rcases mem_of_mem_set hl' with hl' | rfl
+    rcases List.mem_or_eq_of_mem_set hl' with hl' | rfl
     · exact hl l hl'
     · exact length_labelAddWord _ _ _ _
   · intro m hm' d hd
@@ -2378,7 +2129,7 @@ private theorem simLoopInv_preserve (hash : List Bool → List Bool → List Boo
     · simp only [List.mem_singleton] at hm'; cases hm'; cases hd
   · simp [setLabel, h1]
   · intro l hl'
-    rcases mem_of_mem_set hl' with hl' | rfl
+    rcases List.mem_or_eq_of_mem_set hl' with hl' | rfl
     · exact hl l hl'
     · exact length_labelAddWord _ _ _ _
   · intro m hm' d hd
@@ -2424,8 +2175,7 @@ private theorem simLoopInv_enc_bound (p : (ℕ × ℕ) × SwitchSimInput × List
       length_encWordMaterial_le (hm m hm')
   enc_len [he1, he2]
 
-@[fun_prop]
-theorem simLoop_polyTime {hash : List Bool → List Bool → List Bool}
+private theorem simLoop_polyTime {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
@@ -2485,8 +2235,7 @@ theorem simLoop_polyTime {hash : List Bool → List Bool → List Bool}
       simLoopInv_enc_bound p consumed st hpre hinv)
   exact hspec.1
 
-@[fun_prop]
-theorem simViewWord_polyTime {hash : List Bool → List Bool → List Bool}
+private theorem simViewWord_polyTime {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits) :
     ComputableInPolyTime
@@ -2507,7 +2256,7 @@ theorem simViewWord_polyTime {hash : List Bool → List Bool → List Bool}
   unfold simViewWord
   fun_prop
 
-theorem simViewWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+private theorem simViewWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -2562,10 +2311,6 @@ theorem isPPTOn_switchSimWord {ringBits labelDims : ℕ → ℕ}
   have hview := simViewWord_comp_polyTime hhash hrb hld hinp hcoins
   simpa only [switchSimWord] using (ComputableInPolyTime.sampleList hlen).map_with hview
 
-end WordSimulator
-
-section Experiments
-
 /-- The real asymptotic control-bit switch garbling experiment against a two-stage adversary. -/
 @[expose] noncomputable def switchRealExperiment (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
@@ -2604,7 +2349,9 @@ input-dependent control bits `ch.controls (ringBits k)`. -/
 
 /-- Asymptotic control-bit-conditioned security: a single uniform strict PPT simulator on
 `SwitchSimInput` induces views indistinguishable from real garbling to every uniform strict PPT
-two-stage adversary. -/
+two-stage adversary. This exposes the two-stage PPT word-challenge interface needed by `#5293`
+rather than full `[Heath2024]` Theorem 4 obliviousness (which additionally requires simulation
+without input-dependent `controls`). -/
 @[expose] def SwitchControlSimSecure (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) : Prop :=
   ∃ sim : ℕ → SwitchSimInput → ProbComp WordSwitchView,
@@ -2614,12 +2361,7 @@ two-stage adversary. -/
         encBool encσ B →
       Negligible fun k => switchControlSimAdvantage ringBits labelDims hash sim B k
 
-end Experiments
-
-section WordReduction
-
-/-- Context passed across oracle steps in `switchReduction`. -/
-structure SwitchOracleCtx where
+private structure SwitchOracleCtx where
   /-- Ring bit-width `b` (`2 ^ (b + 1)`). -/
   b : ℕ
   /-- Label dimension index `d` (`d + 1` ring coordinates). -/
@@ -2634,8 +2376,7 @@ structure SwitchOracleCtx where
   internal : List ℕ
   deriving DecidableEq
 
-/-- Encoding for a `SwitchOracleCtx`, framing parameters and wire tables before `internal`. -/
-enc_structure encSwitchOracleCtx : SwitchOracleCtx where
+private enc_structure encSwitchOracleCtx : SwitchOracleCtx where
   b : encUnary,
   d : encUnary,
   numInputs : encUnary,
@@ -2643,8 +2384,7 @@ enc_structure encSwitchOracleCtx : SwitchOracleCtx where
   input : (encList encNat),
   internal : (encList encNat)
 
-/-- Reduction context extracted from a `SwitchChallenge` at ring width `b` and label dim `d`. -/
-@[expose] def SwitchChallenge.toOracleCtx (b d : ℕ) (ch : SwitchChallenge) :
+private def SwitchChallenge.toOracleCtx (b d : ℕ) (ch : SwitchChallenge) :
     SwitchOracleCtx :=
   ⟨b, d, ch.numInputs, ch.gates, ch.input, ch.internal⟩
 
@@ -2658,28 +2398,25 @@ private theorem SwitchChallenge.toOracleCtx_comp_polyTime {γ : Type} {encIn : �
   unfold SwitchChallenge.toOracleCtx
   fun_prop
 
-/-- State threaded across gates in `switchReduction`. -/
-structure GateState where
+private structure GateState where
   /-- Active label words for input and internal wires (`numInputs + numInternal` entries). -/
   labels : List (List Bool)
   /-- Garbled gate materials emitted so far. -/
   mats : List WordMaterial
   deriving DecidableEq
 
-/-- Encoding for a `GateState`, framing active wire `labels` before emitted `mats`. -/
-enc_structure encGateState : GateState where
+private enc_structure encGateState : GateState where
   labels : (encList encBits),
   mats : (encList encWordMaterial)
 
-/-- Pad or truncate `bs` with `false` to exact length `w`. -/
-@[expose] def padWord (w : ℕ) (bs : List Bool) : List Bool :=
+private def padWord (w : ℕ) (bs : List Bool) : List Bool :=
   bs.take w ++ List.replicate (w - bs.length) false
 
-@[simp] theorem length_padWord (w : ℕ) (bs : List Bool) : (padWord w bs).length = w := by
+@[simp] private theorem length_padWord (w : ℕ) (bs : List Bool) : (padWord w bs).length = w := by
   simp only [padWord, List.length_append, List.length_take, List.length_replicate]
   omega
 
-@[simp] theorem padWord_eq_self {w : ℕ} {bs : List Bool} (h : bs.length = w) :
+@[simp] private theorem padWord_eq_self {w : ℕ} {bs : List Bool} (h : bs.length = w) :
     padWord w bs = bs := by
   simp [padWord, h]
 
@@ -2695,8 +2432,7 @@ private theorem padWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   unfold padWord
   exact ComputableInPolyTime.bitsAppend htake hrep
 
-/-- Execute one switch-gate step of `switchReduction` against the word CCR oracle. -/
-@[expose] def wordGateStepSwitch (hash : List Bool → List Bool → List Bool)
+private def wordGateStepSwitch (hash : List Bool → List Bool → List Bool)
     (ctx : SwitchOracleCtx) (st : GateState) (g : WordSwitchGate) :
     WordOracleComp Unit GateState :=
   let idx := st.mats.length
@@ -2718,8 +2454,7 @@ private theorem padWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     pure ⟨setLabel ctx.numInputs st.labels g.out (labelAddWord ctx.b ctx.d srcLbl hLbl),
       st.mats ++ [some (.inl ctrlBit)]⟩
 
-/-- One gate step of `switchReduction`, reading gate `st.mats.length` from `ctx.gates`. -/
-@[expose] def wordGateStep (hash : List Bool → List Bool → List Bool)
+private def wordGateStep (hash : List Bool → List Bool → List Bool)
     (ctx : SwitchOracleCtx) (st : GateState) : WordOracleComp Unit GateState :=
   let idx := st.mats.length
   let g := ctx.gates.getD idx (WordSwitchGate.join (.inl 0) (.inl 0))
@@ -2735,27 +2470,32 @@ private theorem padWord_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     pure ⟨st.labels, st.mats ++ [some (.inr (labelSubWord ctx.b ctx.d rhsLbl srcLbl))]⟩
   else pure ⟨st.labels, st.mats ++ [none]⟩
 
-/-- Loop phase of `switchReduction`: iterate `wordGateStep` across `ctx.gates.length` gates. -/
-@[expose] def switchReductionLoop (hash : List Bool → List Bool → List Bool)
+private def switchReductionLoop (hash : List Bool → List Bool → List Bool)
     (ctx : SwitchOracleCtx) (initLabels : List (List Bool)) : WordOracleComp Unit GateState :=
   OracleComp.iterate ctx.gates.length (wordGateStep hash ctx) ⟨initLabels, []⟩
 
-/-- Uniform oracle-PPT CCR distinguisher reducing asymptotic switch-garbling privacy against
-control-bit simulation (`switchSimWord`) to `ArithmeticCCR`. -/
-@[expose] noncomputable def switchReduction (ringBits labelDims : ℕ → ℕ)
+private noncomputable def switchReductionThen (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) {σ : Type}
-    (B : ℕ → SwitchAdversary σ) : OracleDistinguisher := fun k _ => do
+    (B : ℕ → SwitchAdversary σ) (k : ℕ) (ch : SwitchChallenge) (state : σ) :
+    WordOracleComp Unit Bool :=
   let b := ringBits k
   let d := labelDims k
+  let w := (d + 1) * (b + 1)
+  ProbOracleComp.sample (BitString.sampleList (ch.numInputs * w)) >>= fun coins =>
+  switchReductionLoop hash (ch.toOracleCtx b d)
+    (BitString.listRows ch.numInputs w coins ++
+      List.replicate ch.numInternal (labelZeroWord b d)) >>= fun st =>
+  ProbOracleComp.sample
+    ((B k).guess state (some ⟨st.mats, BitString.listRows ch.numInputs w coins⟩))
+
+/-- Uniform oracle-PPT CCR distinguisher reducing asymptotic switch-garbling privacy against
+control-bit simulation (`switchSimWord`) to `ArithmeticCCR`. -/
+noncomputable def switchReduction (ringBits labelDims : ℕ → ℕ)
+    (hash : List Bool → List Bool → List Bool) {σ : Type}
+    (B : ℕ → SwitchAdversary σ) : OracleDistinguisher := fun k _ => do
   let (ch, state) ← ProbOracleComp.sample ((B k).choose ())
-  if admissibleSwitch b ch then
-    let w := (d + 1) * (b + 1)
-    let coins ← ProbOracleComp.sample (BitString.sampleList (ch.numInputs * w))
-    let initLabels := BitString.listRows ch.numInputs w coins ++
-      List.replicate ch.numInternal (labelZeroWord b d)
-    let st ← switchReductionLoop hash (ch.toOracleCtx b d) initLabels
-    let view : WordSwitchView := ⟨st.mats, BitString.listRows ch.numInputs w coins⟩
-    ProbOracleComp.sample ((B k).guess state (some view))
+  if admissibleSwitch (ringBits k) ch then
+    switchReductionThen ringBits labelDims hash B k ch state
   else
     ProbOracleComp.sample ((B k).guess state none)
 
@@ -2781,19 +2521,6 @@ private theorem tweakCost_stepReq (b d idx t : ℕ) (ctrlLbl shiftWord : List Bo
   by_cases h : idx = t
   · subst h; simp
   · simp [h]
-
-private theorem isCostBounded_bind_support {ι : Type} {spec : ι → Type} {α β : Type}
-    {cost : ι → ℕ} {prog : OracleComp spec α} {next : α → OracleComp spec β} {n m : ℕ}
-    (h : OracleComp.IsCostBounded cost prog n)
-    (hnext : ∀ a ∈ prog.support, OracleComp.IsCostBounded cost (next a) m) :
-    OracleComp.IsCostBounded cost (prog >>= next) (n + m) := by
-  induction h with
-  | pure a n =>
-    exact (hnext a (Set.mem_singleton_iff.mpr rfl)).mono (by omega)
-  | liftBind q cont n _ ih =>
-    rw [show n + cost q + m = n + m + cost q by omega]
-    exact .liftBind q _ (n + m) fun a =>
-      ih a fun b hb => hnext b (Set.mem_iUnion.mpr ⟨a, Set.mem_iUnion.mpr ⟨trivial, hb⟩⟩)
 
 private theorem mats_length_mem_wordGateStep (hash : List Bool → List Bool → List Bool)
     (ctx : SwitchOracleCtx) (st : GateState) (next : GateState)
@@ -2826,7 +2553,7 @@ private theorem isCostBounded_iterate_wordGateStep
   | 0, st => .pure st _
   | kRem + 1, st => by
     rw [OracleComp.iterate_succ_bind]
-    refine (isCostBounded_bind_support (isCostBounded_wordGateStep hash ctx st t)
+    refine ((isCostBounded_wordGateStep hash ctx st t).bind_on_support
       (m := if st.mats.length + 1 ≤ t then 1 else 0) fun next hnext => ?_).mono ?_
     · rw [← mats_length_mem_wordGateStep hash ctx st next hnext]
       exact isCostBounded_iterate_wordGateStep hash ctx t kRem next
@@ -2843,7 +2570,7 @@ theorem isTweakUnique_switchReduction (ringBits labelDims : ℕ → ℕ)
   refine (codec (ringBits k) (labelDims k)).isCostBounded_adapt
     (wordCost := tweakCost (ringBits k) (labelDims k) t)
     (tweakCost_encodeQuery (ringBits k) (labelDims k) t) ?_
-  unfold switchReduction switchReductionLoop
+  unfold switchReduction switchReductionThen switchReductionLoop
   refine ((ProbOracleComp.isCostBounded_sample _ _).bind (m := 1) fun x => ?_).mono (by simp)
   rcases x with ⟨ch, state⟩
   dsimp only
@@ -2856,6 +2583,23 @@ theorem isTweakUnique_switchReduction (ringBits labelDims : ℕ → ℕ)
     simp
   · exact (ProbOracleComp.isCostBounded_sample _ _).mono (by omega)
 
+@[local fun_prop]
+private theorem mkGateState_polyTime :
+    ComputableInPolyTime
+      (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
+      (encProd (encList encBits) (encList encWordMaterial)) encGateState := by
+  fun_prop
+
+private def ctxGate (p : SwitchOracleCtx × GateState) : WordSwitchGate :=
+  p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0))
+
+@[local fun_prop]
+private theorem ctxGate_polyTime :
+    ComputableInPolyTime ctxGate (encProd encSwitchOracleCtx encGateState) encWordSwitchGate := by
+  unfold ctxGate
+  exact ComputableInPolyTime.listGetDWithInput (by fun_prop)
+    (ComputableInPolyTime.length_list' (encA := encWordMaterial) (by fun_prop)) _
+
 private theorem wordGateStepSwitch_open_req_polyTime :
     ComputableInPolyTime (fun p : (SwitchOracleCtx × GateState) × WordSwitchGate =>
         padWord ((p.1.1.d + 1) * (p.1.1.b + 1)) (labelGet p.1.1.numInputs p.1.2.labels p.2.ctrl) ++
@@ -2865,31 +2609,31 @@ private theorem wordGateStepSwitch_open_req_polyTime :
       (encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate) encBits := by
   let E := encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate
   let P := (SwitchOracleCtx × GateState) × WordSwitchGate
-  have hb : ComputableInPolyTime (fun p : P => p.1.1.b) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : P => p.1.1.d) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : P => p.1.1.numInputs) E encUnary := by fun_prop
-  have hin : ComputableInPolyTime (fun p : P => p.1.1.input) E (encList encNat) := by fun_prop
-  have hint : ComputableInPolyTime (fun p : P => p.1.1.internal) E (encList encNat) := by fun_prop
-  have hlbls : ComputableInPolyTime (fun p : P => p.1.2.labels) E (encList encBits) := by fun_prop
-  have hmats : ComputableInPolyTime (fun p : P => p.1.2.mats) E (encList encWordMaterial) := by
-    fun_prop
-  have hout : ComputableInPolyTime (fun p : P => p.2.out) E encUnary := by fun_prop
-  have hsrc : ComputableInPolyTime (fun p : P => p.2.src) E encWireRef := by fun_prop
-  have hctrlW : ComputableInPolyTime (fun p : P => p.2.ctrl) E encWireRef := by fun_prop
   have hw : ComputableInPolyTime (fun p : P => (p.1.1.d + 1) * (p.1.1.b + 1)) E encUnary :=
     ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_add' hd (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.unary_add' hb (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1))
   have hb1 : ComputableInPolyTime (fun p : P => p.1.1.b + 1) E encUnary :=
-    ComputableInPolyTime.unary_add' hb (ComputableInPolyTime.const 1)
+    ComputableInPolyTime.unary_add' (by fun_prop) (ComputableInPolyTime.const 1)
   have houtWord := ComputableInPolyTime.bitsLow hb1
-    (ComputableInPolyTime.listGetDWithInput hint hout 0)
-  have hsrcVal := wireValNat_comp_polyTime hin hint hsrc
-  have hsrcWord := ComputableInPolyTime.bitsLow hb1 hsrcVal
-  have hshift := ringSubWord_comp_polyTime hb houtWord hsrcWord
-  have hpad := padWord_comp_polyTime hw (labelGet_comp_polyTime hn hlbls hctrlW)
+    (ComputableInPolyTime.listGetDWithInput
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.internal) E (encList encNat))
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.2.out) E encUnary) 0)
+  have hsrcWord := ComputableInPolyTime.bitsLow hb1
+    (wireValNat_comp_polyTime
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.input) E (encList encNat))
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.internal) E (encList encNat))
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.2.src) E encWireRef))
+  have hshift := ringSubWord_comp_polyTime
+    (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.b) E encUnary) houtWord hsrcWord
+  have hpad := padWord_comp_polyTime hw
+    (labelGet_comp_polyTime
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.numInputs) E encUnary)
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.2.labels) E (encList encBits))
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.2.ctrl) E encWireRef))
   have hidxNat := ComputableInPolyTime.encoding_comp
-    (ComputableInPolyTime.length_list_binary' (enc := encWordMaterial) hmats)
+    (ComputableInPolyTime.length_list_binary' (enc := encWordMaterial)
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.2.mats) E _))
   exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend hpad hshift) hidxNat
 
 private theorem wordGateStepSwitch_open_post_polyTime :
@@ -2902,14 +2646,9 @@ private theorem wordGateStepSwitch_open_post_polyTime :
       (encProd (encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate) encBits)
       encGateState := by
   let E := encProd (encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate) encBits
-  have hb : ComputableInPolyTime
-      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.1.b)
-      E encUnary := by fun_prop
-  have hd : ComputableInPolyTime
-      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.1.d)
-      E encUnary := by fun_prop
-  have hn : ComputableInPolyTime
-      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.1.numInputs)
+  have hni : ComputableInPolyTime
+      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool =>
+        q.1.1.1.numInputs)
       E encUnary := by fun_prop
   have hlbls : ComputableInPolyTime
       (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.2.labels)
@@ -2920,14 +2659,19 @@ private theorem wordGateStepSwitch_open_post_polyTime :
   have hout : ComputableInPolyTime
       (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.2.out)
       E encUnary := by fun_prop
+  have hb : ComputableInPolyTime
+      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.1.b)
+      E encUnary := by fun_prop
+  have hd : ComputableInPolyTime
+      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.1.1.d)
+      E encUnary := by fun_prop
   have hsrc : ComputableInPolyTime
       (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.1.2.src)
       E encWireRef := by fun_prop
-  have hr : ComputableInPolyTime
-      (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool => q.2)
-      E encBits := by fun_prop
-  have hlblPost := setLabel_comp_polyTime hn hlbls hout
-    (labelAddWord_comp_polyTime hb hd (labelGet_comp_polyTime hn hlbls hsrc) hr)
+  have hlblPost := setLabel_comp_polyTime hni hlbls hout
+    (labelAddWord_comp_polyTime hb hd (labelGet_comp_polyTime hni hlbls hsrc)
+      (ComputableInPolyTime.snd
+        (encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate) encBits))
   have hcb : ComputableInPolyTime
       (fun q : ((SwitchOracleCtx × GateState) × WordSwitchGate) × List Bool =>
         (labelGet q.1.1.1.numInputs q.1.1.2.labels q.1.2.ctrl).getD 0 false) E encBool :=
@@ -2939,10 +2683,7 @@ private theorem wordGateStepSwitch_open_post_polyTime :
   have hmPost := ComputableInPolyTime.listAppend' hmats
     (ComputableInPolyTime.cons' (wordMaterial_colour_polyTime.comp hnot)
       (ComputableInPolyTime.const ([] : List WordMaterial)))
-  have hmk : ComputableInPolyTime
-      (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
-      (encProd (encList encBits) (encList encWordMaterial)) encGateState := by fun_prop
-  exact hmk.comp (hlblPost.prod hmPost)
+  exact mkGateState_polyTime.comp (hlblPost.prod hmPost)
 
 private theorem wordGateStepSwitch_open_isOraclePPT :
     IsOraclePPTOn (encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate)
@@ -2981,14 +2722,11 @@ private theorem wordGateStepSwitch_isOraclePPT {hash : List Bool → List Bool �
       encGateState (fun p => wordGateStepSwitch hash p.1.1 p.1.2 p.2) := by
   let E := encProd (encProd encSwitchOracleCtx encGateState) encWordSwitchGate
   let P := (SwitchOracleCtx × GateState) × WordSwitchGate
-  have hb : ComputableInPolyTime (fun p : P => p.1.1.b) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : P => p.1.1.d) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : P => p.1.1.numInputs) E encUnary := by fun_prop
-  have hlbls : ComputableInPolyTime (fun p : P => p.1.2.labels) E (encList encBits) := by fun_prop
+  have hni : ComputableInPolyTime (fun p : P => p.1.1.numInputs) E encUnary := by fun_prop
+  have hlbls : ComputableInPolyTime (fun p : P => p.1.2.labels) E (encList encBits) := by
+    fun_prop
   have hmats : ComputableInPolyTime (fun p : P => p.1.2.mats) E (encList encWordMaterial) := by
     fun_prop
-  have hout : ComputableInPolyTime (fun p : P => p.2.out) E encUnary := by fun_prop
-  have hsrc : ComputableInPolyTime (fun p : P => p.2.src) E encWireRef := by fun_prop
   have hctrl : ComputableInPolyTime (fun p : P => labelGet p.1.1.numInputs p.1.2.labels p.2.ctrl)
       E encBits := by fun_prop
   have hctrlBit : ComputableInPolyTime
@@ -2996,8 +2734,13 @@ private theorem wordGateStepSwitch_isOraclePPT {hash : List Bool → List Bool �
     ComputableInPolyTime.bitsGetDWithInput hctrl (by fun_prop) false
   have hidxNat := ComputableInPolyTime.encoding_comp
     (ComputableInPolyTime.length_list_binary' (enc := encWordMaterial) hmats)
-  have hclosedLbl := setLabel_comp_polyTime hn hlbls hout
-    (labelAddWord_comp_polyTime hb hd (labelGet_comp_polyTime hn hlbls hsrc)
+  have hclosedLbl := setLabel_comp_polyTime hni hlbls
+    (by fun_prop : ComputableInPolyTime (fun p : P => p.2.out) E encUnary)
+    (labelAddWord_comp_polyTime
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.b) E encUnary)
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.1.d) E encUnary)
+      (labelGet_comp_polyTime hni hlbls
+        (by fun_prop : ComputableInPolyTime (fun p : P => p.2.src) E encWireRef))
       (hhash.comp (hctrl.prod hidxNat)))
   have hclosedMat := ComputableInPolyTime.listAppend' hmats
     (ComputableInPolyTime.cons' (wordMaterial_colour_polyTime.comp hctrlBit)
@@ -3007,11 +2750,8 @@ private theorem wordGateStepSwitch_isOraclePPT {hash : List Bool → List Bool �
           (labelAddWord p.1.1.b p.1.1.d (labelGet p.1.1.numInputs p.1.2.labels p.2.src)
             (hash (labelGet p.1.1.numInputs p.1.2.labels p.2.ctrl) (encNat p.1.2.mats.length))),
         p.1.2.mats ++ [some (.inl ((labelGet p.1.1.numInputs p.1.2.labels
-          p.2.ctrl).getD 0 false))]⟩ : GateState)) E encGateState := by
-    have hmk : ComputableInPolyTime
-        (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
-        (encProd (encList encBits) (encList encWordMaterial)) encGateState := by fun_prop
-    exact hmk.comp (hclosedLbl.prod hclosedMat)
+          p.2.ctrl).getD 0 false))]⟩ : GateState)) E encGateState :=
+    mkGateState_polyTime.comp (hclosedLbl.prod hclosedMat)
   unfold wordGateStepSwitch
   exact IsOraclePPTOn.cond (by fun_prop) wordGateStepSwitch_open_isOraclePPT hclosed.isOraclePPTOn
 
@@ -3024,33 +2764,26 @@ private theorem wordGateStep_aff_polyTime :
       (encProd encSwitchOracleCtx encGateState) encGateState := by
   let E := encProd encSwitchOracleCtx encGateState
   let P := SwitchOracleCtx × GateState
-  have hb : ComputableInPolyTime (fun p : P => p.1.b) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : P => p.1.d) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : P => p.1.numInputs) E encUnary := by fun_prop
   have hlbls : ComputableInPolyTime (fun p : P => p.2.labels) E (encList encBits) := by fun_prop
   have hmats : ComputableInPolyTime (fun p : P => p.2.mats) E (encList encWordMaterial) := by
     fun_prop
-  have hg : ComputableInPolyTime
-      (fun p : P => p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0)))
-      E encWordSwitchGate :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop)
-      (ComputableInPolyTime.length_list' (encA := encWordMaterial) hmats) _
-  have hgout : ComputableInPolyTime
-      (fun p : P => (p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0))).out)
-      E encUnary := (by fun_prop : ComputableInPolyTime WordSwitchGate.out _ _).comp hg
+  have hgout : ComputableInPolyTime (fun p : P => (ctxGate p).out) E encUnary :=
+    (by fun_prop : ComputableInPolyTime WordSwitchGate.out encWordSwitchGate encUnary).comp
+      ctxGate_polyTime
   have hgterms : ComputableInPolyTime
-      (fun p : P => (p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0))).terms)
-      E (encList (encProd encWireRef encNat)) :=
-    (by fun_prop : ComputableInPolyTime WordSwitchGate.terms _ _).comp hg
-  have hl := setLabel_comp_polyTime hn hlbls hgout
-    (labelTermSumWord_comp_polyTime hb hd hn hlbls hgterms)
+      (fun p : P => (ctxGate p).terms) E (encList (encProd encWireRef encNat)) :=
+    (by fun_prop : ComputableInPolyTime WordSwitchGate.terms encWordSwitchGate _).comp
+      ctxGate_polyTime
+  have hl := setLabel_comp_polyTime
+    (by fun_prop : ComputableInPolyTime (fun p : P => p.1.numInputs) E encUnary) hlbls hgout
+    (labelTermSumWord_comp_polyTime
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.b) E encUnary)
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.d) E encUnary)
+      (by fun_prop : ComputableInPolyTime (fun p : P => p.1.numInputs) E encUnary)
+      hlbls hgterms)
   have hmNone := ComputableInPolyTime.listAppend' hmats
     (ComputableInPolyTime.const [(none : WordMaterial)])
-  have hmk : ComputableInPolyTime
-      (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
-      (encProd (encList encBits) (encList encWordMaterial)) encGateState := by fun_prop
-  dsimp only
-  exact hmk.comp (hl.prod hmNone)
+  exact mkGateState_polyTime.comp (hl.prod hmNone)
 
 private theorem wordGateStep_join_polyTime :
     ComputableInPolyTime (fun p : SwitchOracleCtx × GateState =>
@@ -3061,33 +2794,25 @@ private theorem wordGateStep_join_polyTime :
       (encProd encSwitchOracleCtx encGateState) encGateState := by
   let E := encProd encSwitchOracleCtx encGateState
   let P := SwitchOracleCtx × GateState
-  have hb : ComputableInPolyTime (fun p : P => p.1.b) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun p : P => p.1.d) E encUnary := by fun_prop
-  have hn : ComputableInPolyTime (fun p : P => p.1.numInputs) E encUnary := by fun_prop
   have hlbls : ComputableInPolyTime (fun p : P => p.2.labels) E (encList encBits) := by fun_prop
   have hmats : ComputableInPolyTime (fun p : P => p.2.mats) E (encList encWordMaterial) := by
     fun_prop
-  have hg : ComputableInPolyTime
-      (fun p : P => p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0)))
-      E encWordSwitchGate :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop)
-      (ComputableInPolyTime.length_list' (encA := encWordMaterial) hmats) _
-  have hgrhs : ComputableInPolyTime
-      (fun p : P => (p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0))).rhs)
-      E encWireRef := (by fun_prop : ComputableInPolyTime WordSwitchGate.rhs _ _).comp hg
-  have hgsrc : ComputableInPolyTime
-      (fun p : P => (p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0))).src)
-      E encWireRef := (by fun_prop : ComputableInPolyTime WordSwitchGate.src _ _).comp hg
+  have hgrhs : ComputableInPolyTime (fun p : P => (ctxGate p).rhs) E encWireRef :=
+    (by fun_prop : ComputableInPolyTime WordSwitchGate.rhs encWordSwitchGate encWireRef).comp
+      ctxGate_polyTime
+  have hgsrc : ComputableInPolyTime (fun p : P => (ctxGate p).src) E encWireRef :=
+    (by fun_prop : ComputableInPolyTime WordSwitchGate.src encWordSwitchGate encWireRef).comp
+      ctxGate_polyTime
+  have hni : ComputableInPolyTime (fun p : P => p.1.numInputs) E encUnary := by fun_prop
+  have hdiff := labelSubWord_comp_polyTime
+    (by fun_prop : ComputableInPolyTime (fun p : P => p.1.b) E encUnary)
+    (by fun_prop : ComputableInPolyTime (fun p : P => p.1.d) E encUnary)
+    (labelGet_comp_polyTime hni hlbls hgrhs)
+    (labelGet_comp_polyTime hni hlbls hgsrc)
   have hm := ComputableInPolyTime.listAppend' hmats
-    (ComputableInPolyTime.cons' (wordMaterial_shift_polyTime.comp
-      (labelSubWord_comp_polyTime hb hd (labelGet_comp_polyTime hn hlbls hgrhs)
-        (labelGet_comp_polyTime hn hlbls hgsrc)))
+    (ComputableInPolyTime.cons' (wordMaterial_shift_polyTime.comp hdiff)
       (ComputableInPolyTime.const ([] : List WordMaterial)))
-  have hmk : ComputableInPolyTime
-      (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
-      (encProd (encList encBits) (encList encWordMaterial)) encGateState := by fun_prop
-  dsimp only
-  exact hmk.comp (hlbls.prod hm)
+  exact mkGateState_polyTime.comp (hlbls.prod hm)
 
 private theorem wordGateStep_isOraclePPT {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
@@ -3099,43 +2824,16 @@ private theorem wordGateStep_isOraclePPT {hash : List Bool → List Bool → Lis
   have hlbls : ComputableInPolyTime (fun p : P => p.2.labels) E (encList encBits) := by fun_prop
   have hmats : ComputableInPolyTime (fun p : P => p.2.mats) E (encList encWordMaterial) := by
     fun_prop
-  have hg : ComputableInPolyTime
-      (fun p : P => p.1.gates.getD p.2.mats.length (WordSwitchGate.join (.inl 0) (.inl 0)))
-      E encWordSwitchGate :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop)
-      (ComputableInPolyTime.length_list' (encA := encWordMaterial) hmats) _
   have hmNone := ComputableInPolyTime.listAppend' hmats
     (ComputableInPolyTime.const [(none : WordMaterial)])
-  have hmk : ComputableInPolyTime
-      (fun s : List (List Bool) × List WordMaterial => (⟨s.1, s.2⟩ : GateState))
-      (encProd (encList encBits) (encList encWordMaterial)) encGateState := by fun_prop
   have hdef : ComputableInPolyTime (fun p : P => (⟨p.2.labels, p.2.mats ++ [none]⟩ : GateState))
-      E encGateState := hmk.comp (hlbls.prod hmNone)
+      E encGateState := mkGateState_polyTime.comp (hlbls.prod hmNone)
   have hsw := (wordGateStepSwitch_isOraclePPT hhash).preprocess
-    ((ComputableInPolyTime.id' (encIn := E)).prod hg)
+    ((ComputableInPolyTime.id' (encIn := E)).prod ctxGate_polyTime)
   unfold wordGateStep
   refine IsOraclePPTOn.cond (by fun_prop) wordGateStep_aff_polyTime.isOraclePPTOn ?_
   refine IsOraclePPTOn.cond (by fun_prop) hsw ?_
   exact IsOraclePPTOn.cond (by fun_prop) wordGateStep_join_polyTime.isOraclePPTOn hdef.isOraclePPTOn
-
-private theorem length_mem_le_encList {α : Type} (enc : α ↪ List Bool) {a : α} {xs : List α}
-    (ha : a ∈ xs) : (enc a).length ≤ (encList enc xs).length := by
-  rw [length_encList]
-  have hle := List.single_le_sum (fun x _ => Nat.zero_le x) (2 * (enc a).length + 1)
-    (List.mem_map_of_mem (f := fun y => 2 * (enc y).length + 1) ha)
-  omega
-
-private theorem length_encList_bits_le_mul {xs : List (List Bool)} {M : ℕ}
-    (hxs : ∀ x ∈ xs, x.length ≤ M) :
-    (encList encBits xs).length ≤ xs.length * (2 * M + 1) := by
-  induction xs with
-  | nil => simp
-  | cons x xs ih =>
-    have hx : x.length ≤ M := hxs x List.mem_cons_self
-    have htl := ih fun y hy => hxs y (List.mem_cons_of_mem x hy)
-    simp only [length_encList, List.map_cons, List.sum_cons, List.length_cons, encBits_apply,
-      Nat.succ_mul] at *
-    omega
 
 private theorem length_encList_wordMat_le_mul {w : ℕ} {ms : List WordMaterial}
     (hms : ∀ m ∈ ms, ∀ d, m = some (.inr d) → d.length = w) :
@@ -3164,7 +2862,7 @@ private theorem gateStateInv_setLabel_mem {n w : ℕ} {orig ls : List (List Bool
     ∀ l ∈ setLabel n ls idx v, l ∈ orig ∨ l.length = w := by
   intro l hl
   simp only [setLabel] at hl
-  rcases mem_of_mem_set hl with h1 | rfl
+  rcases List.mem_or_eq_of_mem_set hl with h1 | rfl
   · exact hmem l h1
   · exact .inr hv
 
@@ -3215,12 +2913,12 @@ private theorem gateStateInv_bound (a : SwitchOracleCtx × List (List Bool)) (i 
   have hlabels : (encList encBits st.labels).length ≤
       a.2.length * (2 * ((encList encBits a.2).length + (a.1.d + 1) * (a.1.b + 1)) + 1) := by
     rw [← hlenL]
-    refine length_encList_bits_le_mul fun l hl => ?_
+    refine length_encList_le_mul encBits le_rfl fun l hl => ?_
     rcases hmemL l hl with h | h
     · have := length_mem_le_encList encBits h
-      simp only [encBits_apply] at this
+      simp only [encBits_apply] at this ⊢
       omega
-    · omega
+    · simp only [encBits_apply]; omega
   have hmats : (encList encWordMaterial st.mats).length ≤
       a.1.gates.length * (2 * ((a.1.d + 1) * (a.1.b + 1) + 4) + 1) := by
     refine (length_encList_wordMat_le_mul hmemM).trans ?_
@@ -3402,16 +3100,7 @@ private theorem switchReduction_then_isOraclePPT {ringBits labelDims : ℕ → �
       encBool encσ B) :
     IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encBool
-      fun q =>
-        ProbOracleComp.sample (BitString.sampleList (q.2.1.numInputs *
-          ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)))) >>= fun coins =>
-        switchReductionLoop hash (q.2.1.toOracleCtx (ringBits q.1.1) (labelDims q.1.1))
-          (BitString.listRows q.2.1.numInputs ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1))
-            coins ++ List.replicate q.2.1.numInternal
-            (labelZeroWord (ringBits q.1.1) (labelDims q.1.1))) >>= fun st =>
-        ProbOracleComp.sample ((B q.1.1).guess q.2.2 (some ⟨st.mats,
-          BitString.listRows q.2.1.numInputs
-            ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)) coins⟩)) := by
+      fun q => switchReductionThen ringBits labelDims hash B q.1.1 q.2.1 q.2.2 := by
   let tailThen : ((ℕ × List Bool) × SwitchChallenge × σ) × List Bool →
       GateState → WordOracleComp Unit Bool := fun q st =>
     ProbOracleComp.sample ((B q.1.1.1).guess q.1.2.2 (some ⟨st.mats,
@@ -3427,25 +3116,25 @@ private theorem switchReduction_then_isOraclePPT {ringBits labelDims : ℕ → �
           (labelZeroWord (ringBits q.1.1) (labelDims q.1.1))) >>= tailThen (q, coins))
     hloop
 
+private theorem switchReduction_k_polyTime {σ : Type} (encσ : σ ↪ List Bool) :
+    ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.1.1)
+      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encUnary :=
+  (ComputableInPolyTime.fst encUnary encBits).comp
+    (ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encSwitchChallenge encσ))
+
 private theorem switchReduction_guessNone_isOraclePPT {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → SwitchAdversary σ}
     (hB : TwoStage.IsPPT encUnit encSwitchChallenge (encSilentOption encWordSwitchView)
       encBool encσ B) :
     IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encBool
-      fun q => ProbOracleComp.sample ((B q.1.1).guess q.2.2 none) := by
-  have hk : ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.1.1)
-      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp
-      (ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encSwitchChallenge encσ))
-  have hst : ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.2.2)
-      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encσ :=
-    (ComputableInPolyTime.snd encSwitchChallenge encσ).comp
-      (ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encSwitchChallenge encσ))
-  exact twoStage_guess_isOraclePPTOn
+      fun q => ProbOracleComp.sample ((B q.1.1).guess q.2.2 none) :=
+  twoStage_guess_isOraclePPTOn
     (k := fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.1.1)
     (st := fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.2.2)
-    (view := fun _ => none) hB hk hst
+    (view := fun _ => none) hB (switchReduction_k_polyTime encσ)
+    ((ComputableInPolyTime.snd encSwitchChallenge encσ).comp
+      (ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)))
     (ComputableInPolyTime.const (encOut := encSilentOption encWordSwitchView) none)
 
 private theorem switchReduction_adm_polyTime (ringBits : ℕ → ℕ) {σ : Type}
@@ -3453,19 +3142,9 @@ private theorem switchReduction_adm_polyTime (ringBits : ℕ → ℕ) {σ : Type
     ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ =>
         admissibleSwitch (ringBits q.1.1) q.2.1)
       (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encBool := by
-  have hk : ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.1.1)
-      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encUnary :=
-    (ComputableInPolyTime.fst encUnary encBits).comp
-      (ComputableInPolyTime.fst (encProd encUnary encBits) (encProd encSwitchChallenge encσ))
-  have hch : ComputableInPolyTime (fun q : (ℕ × List Bool) × SwitchChallenge × σ => q.2.1)
-      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encSwitchChallenge :=
-    (ComputableInPolyTime.fst encSwitchChallenge encσ).comp
-      (ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encSwitchChallenge encσ))
-  have hrb : ComputableInPolyTime
-      (fun q : (ℕ × List Bool) × SwitchChallenge × σ => ringBits q.1.1)
-      (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encUnary :=
-    hring.comp hk
-  have hpair := hrb.prod hch
+  have hpair := (hring.comp (switchReduction_k_polyTime encσ)).prod
+    ((ComputableInPolyTime.fst encSwitchChallenge encσ).comp
+      (ComputableInPolyTime.snd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)))
   simpa only [Function.comp_def] using admissibleSwitch_polyTime.comp hpair
 
 private theorem switchReduction_body_isOraclePPT {ringBits labelDims : ℕ → ℕ}
@@ -3480,29 +3159,12 @@ private theorem switchReduction_body_isOraclePPT {ringBits labelDims : ℕ → �
     IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encUnary encBits) (encProd encSwitchChallenge encσ)) encBool
       fun q => if admissibleSwitch (ringBits q.1.1) q.2.1 then
-        ProbOracleComp.sample (BitString.sampleList (q.2.1.numInputs *
-          ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)))) >>= fun coins =>
-        switchReductionLoop hash (q.2.1.toOracleCtx (ringBits q.1.1) (labelDims q.1.1))
-          (BitString.listRows q.2.1.numInputs ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1))
-            coins ++ List.replicate q.2.1.numInternal
-            (labelZeroWord (ringBits q.1.1) (labelDims q.1.1))) >>= fun st =>
-        ProbOracleComp.sample ((B q.1.1).guess q.2.2 (some ⟨st.mats,
-          BitString.listRows q.2.1.numInputs
-            ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)) coins⟩))
+        switchReductionThen ringBits labelDims hash B q.1.1 q.2.1 q.2.2
       else ProbOracleComp.sample ((B q.1.1).guess q.2.2 none) :=
   IsOraclePPTOn.cond
     (condition := fun q : (ℕ × List Bool) × SwitchChallenge × σ =>
       admissibleSwitch (ringBits q.1.1) q.2.1)
-    (yes := fun q =>
-      ProbOracleComp.sample (BitString.sampleList (q.2.1.numInputs *
-        ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)))) >>= fun coins =>
-      switchReductionLoop hash (q.2.1.toOracleCtx (ringBits q.1.1) (labelDims q.1.1))
-        (BitString.listRows q.2.1.numInputs ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1))
-          coins ++ List.replicate q.2.1.numInternal
-          (labelZeroWord (ringBits q.1.1) (labelDims q.1.1))) >>= fun st =>
-      ProbOracleComp.sample ((B q.1.1).guess q.2.2 (some ⟨st.mats,
-        BitString.listRows q.2.1.numInputs
-          ((labelDims q.1.1 + 1) * (ringBits q.1.1 + 1)) coins⟩)))
+    (yes := fun q => switchReductionThen ringBits labelDims hash B q.1.1 q.2.1 q.2.2)
     (no := fun q => ProbOracleComp.sample ((B q.1.1).guess q.2.2 none))
     (switchReduction_adm_polyTime ringBits encσ hring)
     (switchReduction_then_isOraclePPT hring hdim hhash hB)
@@ -3527,16 +3189,8 @@ theorem isOraclePPT_switchReduction {ringBits labelDims : ℕ → ℕ}
       (ComputableInPolyTime.const (encOut := encUnit) ()))).isOraclePPTOn
   let body : (ℕ × List Bool) → (SwitchChallenge × σ) → WordOracleComp Unit Bool :=
     fun p chs => if admissibleSwitch (ringBits p.1) chs.1 then
-      ProbOracleComp.sample (BitString.sampleList (chs.1.numInputs *
-        ((labelDims p.1 + 1) * (ringBits p.1 + 1)))) >>= fun coins =>
-      switchReductionLoop hash (chs.1.toOracleCtx (ringBits p.1) (labelDims p.1))
-        (BitString.listRows chs.1.numInputs ((labelDims p.1 + 1) * (ringBits p.1 + 1))
-          coins ++ List.replicate chs.1.numInternal
-          (labelZeroWord (ringBits p.1) (labelDims p.1))) >>= fun st =>
-      ProbOracleComp.sample ((B p.1).guess chs.2 (some ⟨st.mats,
-        BitString.listRows chs.1.numInputs
-          ((labelDims p.1 + 1) * (ringBits p.1 + 1)) coins⟩))
-      else ProbOracleComp.sample ((B p.1).guess chs.2 none)
+      switchReductionThen ringBits labelDims hash B p.1 chs.1 chs.2
+    else ProbOracleComp.sample ((B p.1).guess chs.2 none)
   have hmain : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
       (fun p => ProbOracleComp.sample ((B p.1).choose ()) >>= body p) :=
     hchoose.bind_with (second := body) (switchReduction_body_isOraclePPT hring hdim hhash hB)
@@ -3548,10 +3202,6 @@ theorem isOraclePPT_switchReduction {ringBits labelDims : ℕ → ℕ}
     (program' := fun p : ℕ × List Bool => switchReduction ringBits labelDims hash B p.1 p.2)
     fun p State oracle ext =>
       congrArg (fun prog => ProbOracleComp.runWith oracle prog ext) (heq p)).isOraclePPT
-
-end WordReduction
-
-section Security
 
 private def LabelStateRel (b d n N : ℕ)
     (A : Fin n ⊕ Fin N → Fin (d + 1) → ZMod (2 ^ (b + 1)))
@@ -3627,13 +3277,6 @@ private theorem labelStateRel_setLabel {b d n N : ℕ}
         Function.update_of_ne hne']
       exact hrel.2 (.inr j) (.inr ⟨j, hj⟩) (by simp [toWire?, hj])
 
-private theorem length_mapM_option {α β : Type*} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ys.length = xs.length
-  | [], _, h => by simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; rfl
-  | x :: xs, ys, h => by
-    obtain ⟨_, _, _, hxs, rfl⟩ := mapM_option_cons_eq_some f x xs ys h
-    simp [length_mapM_option hxs]
-
 private theorem toSystem_eq_some_gates {b : ℕ} {ch : SwitchChallenge}
     {S : SwitchSystem ch.numInputs ch.numOutputs ch.numInternal (ZMod (2 ^ (b + 1)))}
     (hs : toSystem b ch = some S) :
@@ -3654,18 +3297,8 @@ private theorem toSystem_eq_some_gates {b : ℕ} {ch : SwitchChallenge}
 private theorem toAssignment_wireValNat' {b : ℕ} {ch : SwitchChallenge}
     {w : ℕ ⊕ ℕ} {w' : Fin ch.numInputs ⊕ Fin ch.numInternal}
     (hw : toWire? ch.numInputs ch.numInternal w = some w') :
-    (wireValNat ch.input ch.internal w : ZMod (2 ^ (b + 1))) = ch.toAssignment b w' := by
-  cases w with
-  | inl i =>
-    simp only [toWire?] at hw
-    split_ifs at hw with hi
-    obtain rfl := Option.some.inj hw
-    rfl
-  | inr j =>
-    simp only [toWire?] at hw
-    split_ifs at hw with hj
-    obtain rfl := Option.some.inj hw
-    rfl
+    (wireValNat ch.input ch.internal w : ZMod (2 ^ (b + 1))) = ch.toAssignment b w' :=
+  wireValNat_cast_of_toWire? hw
 
 private theorem wordGateStepSwitch_req_eq {b d idx : ℕ} {ch : SwitchChallenge}
     {labels : List (List Bool)} {A : Fin ch.numInputs ⊕ Fin ch.numInternal →
@@ -3945,7 +3578,7 @@ private theorem eval_switchReductionLoop {b d : ℕ} {ch : SwitchChallenge}
       ProbComp.eval_pure, PMF.map, PMF.pure_bind]
   | cons g gs ih =>
     obtain ⟨g', typedGs, hg, hgs, rfl⟩ :=
-      mapM_option_cons_eq_some _ g gs typedRemaining hmap
+      List.mapM_option_cons_eq_some _ g gs typedRemaining hmap
     have hget : ch.gates.getD matsPrefix.length (WordSwitchGate.join (.inl 0) (.inl 0)) = g := by
       have h0 := congrArg (fun xs => xs[0]?) hdrop
       simp only [List.getElem?_drop, Nat.add_zero, List.getElem?_cons_zero] at h0
@@ -3986,8 +3619,8 @@ theorem eval_run_switchReduction (ringBits labelDims : ℕ → ℕ)
           | none => (B k).guess state none
         else (B k).guess state none) := by
   rw [OracleCodec.run_adapt]
-  simp only [switchReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-    ProbComp.eval_bind]
+  simp only [switchReduction, switchReductionThen, ProbOracleComp.run_bind,
+    ProbOracleComp.run_sample, ProbComp.eval_bind]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨ch, state⟩ _ => ?_
   by_cases hadm : admissibleSwitch (ringBits k) ch = true
   · obtain ⟨S, hsys, _, _, _⟩ := toSystem_of_admissible hadm
@@ -4191,7 +3824,7 @@ private theorem simLoop_eq_simGatesDet {b d n N : ℕ} (hash : List Bool → Lis
     subst hmap
     simp [simGatesDet]
   | g :: gs, typedGs, bs, labels, matsPrefix, A, seeds, hmap, hbs, hrel, hseeds => by
-    obtain ⟨g', typedGs', hg, hgs, rfl⟩ := mapM_option_cons_eq_some _ g gs typedGs hmap
+    obtain ⟨g', typedGs', hg, hgs, rfl⟩ := List.mapM_option_cons_eq_some _ g gs typedGs hmap
     cases bs with
     | nil => simp at hbs
     | cons b0 bs =>
@@ -4263,10 +3896,7 @@ private theorem simViewWord_toSimInput_eq (b d : ℕ) (hash : List Bool → List
   rw [hfold, hrows]
   rfl
 
-/-- On every admissible challenge `ch` with decoded system `toSystem (ringBits k) ch = some S`,
-`switchSimWord` has the exact output law of mapping `Switch.simulate S H col (ch.controls b)`
-through `wordViewOf (ringBits k) (labelDims k)`. -/
-theorem eval_switchSimWord (ringBits labelDims : ℕ → ℕ)
+private theorem eval_switchSimWord (ringBits labelDims : ℕ → ℕ)
     (hash : List Bool → List Bool → List Bool) (k : ℕ) {ch : SwitchChallenge}
     {S : SwitchSystem ch.numInputs ch.numOutputs ch.numInternal (ZMod (2 ^ (ringBits k + 1)))}
     (hs : toSystem (ringBits k) ch = some S) :
@@ -4275,7 +3905,7 @@ theorem eval_switchSimWord (ringBits labelDims : ℕ → ℕ)
         (colOf (ringBits k) (labelDims k)) (ch.controls (ringBits k)))).map
         (wordViewOf (ringBits k) (labelDims k)) := by
   have hgs := toSystem_eq_some_gates hs
-  have heq_len : S.gates.length = ch.gates.length := length_mapM_option hgs
+  have heq_len : S.gates.length = ch.gates.length := List.length_mapM_option hgs
   have hctrls : (ch.controls (ringBits k)).length = S.gates.length := by
     simp [SwitchChallenge.controls, heq_len]
   have hsim : (ProbComp.eval (Switch.simulate S (hashAt (ringBits k) (labelDims k) hash)
@@ -4395,9 +4025,9 @@ theorem ArithmeticCCR.negligible_switchControlSimAdvantage {ringBits labelDims :
     Negligible fun k =>
       switchControlSimAdvantage ringBits labelDims hash
         (switchSimWord ringBits labelDims hash) B k := by
-  have hneg := h.negligible_advantage
-    (isOraclePPT_switchReduction h.ringBits_polyTime h.labelDims_polyTime h.polyTime hB)
-    (fun k => isTweakUnique_switchReduction ringBits labelDims hash B k)
+  have hneg := h.secure _
+    ⟨isOraclePPT_switchReduction h.ringBits_polyTime h.labelDims_polyTime h.polyTime hB,
+      fun k => isTweakUnique_switchReduction ringBits labelDims hash B k⟩
   simpa only [switchControlSimAdvantage_eq] using hneg
 
 /-- Step toward asymptotic oblivious switch-garbling privacy under ArithmeticCCR: `switchSimWord`
@@ -4409,7 +4039,5 @@ theorem ArithmeticCCR.switchControlSimSecure {ringBits labelDims : ℕ → ℕ}
   ⟨switchSimWord ringBits labelDims hash,
     isPPTOn_switchSimWord h.ringBits_polyTime h.labelDims_polyTime h.polyTime,
     fun _ hB => h.negligible_switchControlSimAdvantage hB⟩
-
-end Security
 
 end Cslib.Crypto.Garbling.Switch

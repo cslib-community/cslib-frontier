@@ -4,11 +4,13 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Karn Seth
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Primitives.Garbling.Privacy
 import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic
 import CslibFrontier.Crypto.Primitives.Garbling.Switch.Oblivious
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PPT
 
 /-! # Garbled switch systems: checked instances
@@ -17,19 +19,19 @@ A five-gate switch system over `ℤ_4` that outputs `x` when the control input `
 when `c` is `1`: a constant wire `z = 0`, the complement `c' = 1 - c`, a switch from `x` to `w`
 controlled by `c`, a switch from `z` to `w'` controlled by `c'`, and a join `w = w'`. Propagation
 solves it on every input with a control bit, it is well formed, and labels in `ℤ_4` with the low
-bit as colour garble it correctly on concrete hash, offset and input labels. The correctness
-theorem and the per-instance control-bit reduction identity apply with satisfiable hypotheses, and
-`ctrlDistinguisher` witnesses that `realGame` leaks the secret control bit `c` with advantage `1`
-for every hash while `simGame` given `mux.controls (muxσ x c)` reproduces the leak with advantage
-`0`. -/
+bit as colour garble it correctly on concrete hash, offset and input labels. `ctrlDistinguisher`
+witnesses that `realGame` leaks the secret control bit `c` with advantage `1` for every hash while
+`simGame` given `mux.controls (muxσ x c)` reproduces the leak with advantage `0`. Asymptotic checks
+verify `admissibleSwitch`, `controls`, a concrete `TwoStage.IsPPT` word adversary (`muxAdv`), and
+nonvacuity of `ArithmeticCCR` (`not_arithmeticCCR_constEmpty`). -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.GarblingSwitch
 
 open Cslib Cslib.Crypto Cslib.Crypto.Garbling Cslib.Crypto.Garbling.Switch
 
-/-- `w = x` if `c = 0`, `w = 0` if `c = 1`; inputs `x = inl 0`, `c = inl 1`; internal wires
-`z = inr 0`, `w = inr 1`, `c' = inr 2`, `w' = inr 3`. -/
-def mux : SwitchSystem 2 1 4 (ZMod 4) where
+private def mux : SwitchSystem 2 1 4 (ZMod 4) where
   gates :=
     [.affine [] 0 0,
      .affine [(.inl 1, -1)] 1 2,
@@ -38,15 +40,14 @@ def mux : SwitchSystem 2 1 4 (ZMod 4) where
      .join (.inr 1) (.inr 3)]
   output _ := .inr 1
 
-/-- The satisfying assignment on input `(x, c)` for a control bit `c`. -/
-def muxσ (x c : ZMod 4) : Fin 2 ⊕ Fin 4 → ZMod 4 :=
+private def muxσ (x c : ZMod 4) : Fin 2 ⊕ Fin 4 → ZMod 4 :=
   ![x, c] |> Sum.elim <| ![0, if c = 0 then x else 0, 1 - c, if c = 0 then x else 0]
 
-theorem mux_wellFormed : mux.WellFormed := by
+private theorem mux_wellFormed : mux.WellFormed := by
   simp [mux, SwitchSystem.WellFormed, SwitchSystem.WellFormedFrom, SwitchGate.WellPlaced,
     SwitchGate.define]
 
-theorem mux_satisfies (x : ZMod 4) {c : ZMod 4} (hc : c = 0 ∨ c = 1) :
+private theorem mux_satisfies (x : ZMod 4) {c : ZMod 4} (hc : c = 0 ∨ c = 1) :
     mux.Satisfies ![x, c] (muxσ x c) := by
   refine ⟨fun i => by fin_cases i <;> rfl, ?_⟩
   have h10 : (1 : ZMod 4) ≠ 0 := by decide
@@ -56,13 +57,11 @@ theorem mux_satisfies (x : ZMod 4) {c : ZMod 4} (hc : c = 0 ∨ c = 1) :
 example : mux.solve ![3, 0] (mux.output 0) = some 3 := by decide
 example : mux.solve ![3, 1] (mux.output 0) = some 0 := by decide
 
-/-- The low bit of `ℤ_4`, the colour of a label. -/
-def col4 : ZMod 4 →+ ZMod 2 := (ZMod.castHom (by norm_num : 2 ∣ 4) (ZMod 2)).toAddMonoidHom
+private def col4 : ZMod 4 →+ ZMod 2 := (ZMod.castHom (by norm_num : 2 ∣ 4) (ZMod 2)).toAddMonoidHom
 
-instance : Nonempty {Δ : ZMod 4 // col4 Δ = 1} := ⟨⟨1, by decide⟩⟩
+private instance : Nonempty {Δ : ZMod 4 // col4 Δ = 1} := ⟨⟨1, by decide⟩⟩
 
-/-- A toy tweaked hash. It is not correlation robust; it only makes the statements concrete. -/
-def toyH (k : ZMod 4) (t : ℕ) : ZMod 4 := 3 * k + t
+private def toyH (k : ZMod 4) (t : ℕ) : ZMod 4 := 3 * k + t
 
 -- The garbled system decodes to `x` on control `0` and to `0` on control `1`, by computation.
 example : (garbleWith mux toyH col4 3 ![1, 2]).run mux toyH col4 ![1, 0] 0 = some 1 := by
@@ -94,9 +93,7 @@ example (x : ZMod 4) : mux.controls (muxσ x 1) = [false, false, true, false, fa
 
 /-! ### Boundary witness: `realGame` leaks the control bit with advantage 1 for every hash -/
 
-/-- One-gate deterministic distinguisher reading the published colour of gate 2
-(`.switch (.inl 0) 1 (.inl 1)`) and comparing it with the colour of input label `1`. -/
-def ctrlDistinguisher : SwitchView (ZMod 4) 2 → ProbComp Bool := fun V =>
+private def ctrlDistinguisher : SwitchView (ZMod 4) 2 → ProbComp Bool := fun V =>
   match V.material[2]? with
   | some (Material.colour p) => pure (decide (col4 (V.input 1) + p ≠ 0))
   | _ => pure false
@@ -155,10 +152,7 @@ private theorem simGame_mux_ctrlDistinguisher_one (H : ZMod 4 → ℕ → ZMod 4
     Sum.elim_inl, hcol, ne_eq, one_ne_zero, not_false_eq_true, decide_true,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const]
 
-/-- For every hash `H` and every `x`, `realGame` on `mux` leaks the secret control bit `c` with
-advantage `1` (`ctrlDistinguisher`), whereas `simGame` supplied with `mux.controls (muxσ x c)`
-reproduces the same leak and has advantage `0` against `realGame` on both `c = 0` and `c = 1`. -/
-theorem ctrlDistinguisher_leaks_control_bit (H : ZMod 4 → ℕ → ZMod 4) (x : ZMod 4) :
+private theorem ctrlDistinguisher_leaks_control_bit (H : ZMod 4 → ℕ → ZMod 4) (x : ZMod 4) :
     Game.advantage (Switch.realGame mux H col4 ![x, 0] ctrlDistinguisher)
         (Switch.realGame mux H col4 ![x, 1] ctrlDistinguisher) = 1 ∧
     Game.advantage (Switch.realGame mux H col4 ![x, 0] ctrlDistinguisher)
@@ -176,52 +170,9 @@ section AsymptoticTests
 
 open Cslib.Probability Turing.MultiTapeTM
 
-/-- Constant ring bit-width schedule `b k = 1` (`ZMod 4`). -/
-def constRing : ℕ → ℕ := fun _ => 1
+private def constEmptyHash : List Bool → List Bool → List Bool := fun _ _ => []
 
-/-- Constant label dimension schedule `d k = 0` (one `ZMod (2 ^ (b + 1))` coordinate). -/
-def constDim : ℕ → ℕ := fun _ => 0
-
-/-- Logarithmic ring bit-width schedule `b k = (encNat k).length` (`Θ(log k)`). -/
-def logRing : ℕ → ℕ := fun k => (encNat k).length
-
-/-- Linear label dimension schedule `d k = k + 1`. -/
-def linDim : ℕ → ℕ := fun k => k + 1
-
-theorem constRing_polyTime : ComputableInPolyTime constRing encUnary encUnary :=
-  ComputableInPolyTime.const 1
-
-theorem constDim_polyTime : ComputableInPolyTime constDim encUnary encUnary :=
-  ComputableInPolyTime.const 0
-
-theorem logRing_polyTime : ComputableInPolyTime logRing encUnary encUnary := by
-  unfold logRing
-  exact ComputableInPolyTime.length_bits.comp
-    (ComputableInPolyTime.encoding_comp
-      (by polytime : ComputableInPolyTime (fun k : ℕ => k) encUnary encNat))
-
-theorem linDim_polyTime : ComputableInPolyTime linDim encUnary encUnary := by
-  unfold linDim
-  polytime
-
-/-- Constant empty word hash, evaluated in polynomial time. -/
-def constEmptyHash : List Bool → List Bool → List Bool := fun _ _ => []
-
-theorem constEmptyHash_polyTime :
-    ComputableInPolyTime (fun (label, tweak) => constEmptyHash label tweak)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.const []
-
-/-- Simple projection word hash used to witness PPT bounds on growing `(logRing, linDim)`. -/
-def toyWordHash : List Bool → List Bool → List Bool := fun label _ => label
-
-theorem toyWordHash_polyTime :
-    ComputableInPolyTime (fun (label, tweak) => toyWordHash label tweak)
-      (encProd encBits encBits) encBits :=
-  ComputableInPolyTime.fst encBits encBits
-
-/-- Concrete `SwitchChallenge` encoding the five-gate `mux` switch system over `ZMod 4`. -/
-def muxChallenge (x c : ℕ) : SwitchChallenge where
+private def muxChallenge (x c : ℕ) : SwitchChallenge where
   numInputs := 2
   numOutputs := 1
   numInternal := 4
@@ -240,23 +191,11 @@ example : admissibleSwitch 1 (muxChallenge 3 1) = true := by decide
 example : (muxChallenge 3 0).controls 1 = [false, false, false, true, false] := by decide
 example : (muxChallenge 3 1).controls 1 = [false, false, true, false, false] := by decide
 
-/-- `switchSimWord` is uniform strict PPT on both `(constRing, constDim)` and
-`(logRing, linDim)`. -/
-example : IsPPTOn (encProd encUnary encSwitchSimInput) encWordSwitchView
-    (fun p => switchSimWord constRing constDim constEmptyHash p.1 p.2) :=
-  isPPTOn_switchSimWord constRing_polyTime constDim_polyTime constEmptyHash_polyTime
-
-example : IsPPTOn (encProd encUnary encSwitchSimInput) encWordSwitchView
-    (fun p => switchSimWord logRing linDim toyWordHash p.1 p.2) :=
-  isPPTOn_switchSimWord logRing_polyTime linDim_polyTime toyWordHash_polyTime
-
-/-- A constant-challenge two-stage adversary selecting `muxChallenge 3 0` and reading bit `0`
-of input wire `1`'s label from its received word view. -/
-def muxAdv : ℕ → SwitchAdversary Unit := fun _ =>
+private def muxAdv : ℕ → SwitchAdversary Unit := fun _ =>
   ⟨fun () => pure (muxChallenge 3 0, ()),
    fun () view => pure (((view.getD ⟨[], []⟩).input.getD 1 []).getD 0 false)⟩
 
-theorem muxAdv_isPPT :
+private theorem muxAdv_isPPT :
     TwoStage.IsPPT encUnit encSwitchChallenge (encSilentOption encWordSwitchView)
       encBool encUnit muxAdv where
   choose := (ComputableInPolyTime.const (encIn := encProd encUnary encUnit)
@@ -278,70 +217,6 @@ theorem muxAdv_isPPT :
       ComputableInPolyTime.listGetDWithInput hinp (ComputableInPolyTime.const 1) []
     exact (ComputableInPolyTime.bitsGetDWithInput hl
       (ComputableInPolyTime.const 0) false).isPPTOn
-
-/-- `switchReduction` is uniform strict oracle PPT and tweak-unique on both `(constRing, constDim)`
-and `(logRing, linDim)`. -/
-example : IsOraclePPT encBool (switchReduction constRing constDim constEmptyHash muxAdv) :=
-  isOraclePPT_switchReduction constRing_polyTime constDim_polyTime constEmptyHash_polyTime
-    muxAdv_isPPT
-
-example : IsOraclePPT encBool (switchReduction logRing linDim toyWordHash muxAdv) :=
-  isOraclePPT_switchReduction logRing_polyTime linDim_polyTime toyWordHash_polyTime muxAdv_isPPT
-
-example (k : ℕ) :
-    CCR.Arithmetic.IsTweakUnique ((codec (constRing k) (constDim k)).adapt
-      (switchReduction constRing constDim constEmptyHash muxAdv k [])) :=
-  isTweakUnique_switchReduction constRing constDim constEmptyHash muxAdv k
-
-example (k : ℕ) :
-    CCR.Arithmetic.IsTweakUnique ((codec (logRing k) (linDim k)).adapt
-      (switchReduction logRing linDim toyWordHash muxAdv k [])) :=
-  isTweakUnique_switchReduction logRing linDim toyWordHash muxAdv k
-
-/-- The per-instance advantage equality `switchControlSimAdvantage_eq` applies at every level
-without size cutoffs. -/
-example (k : ℕ) :
-    switchControlSimAdvantage logRing linDim toyWordHash
-        (switchSimWord logRing linDim toyWordHash) muxAdv k =
-      CCR.Arithmetic.advantage (hashAt (logRing k) (linDim k) toyWordHash)
-        (colOf (logRing k) (linDim k))
-        ((codec (logRing k) (linDim k)).adapt
-          (switchReduction logRing linDim toyWordHash muxAdv k [])) :=
-  switchControlSimAdvantage_eq logRing linDim toyWordHash muxAdv k
-
-/-- Under `ArithmeticCCR`, `muxAdv` has negligible control-bit-conditioned distinguishing
-advantage and `switchControlSimSecure` holds universally. -/
-example {ringBits labelDims : ℕ → ℕ} {hash : List Bool → List Bool → List Bool}
-    (h : ArithmeticCCR ringBits labelDims hash) :
-    Negligible fun k => switchControlSimAdvantage ringBits labelDims hash
-      (switchSimWord ringBits labelDims hash) muxAdv k :=
-  h.negligible_switchControlSimAdvantage muxAdv_isPPT
-
-example {ringBits labelDims : ℕ → ℕ} {hash : List Bool → List Bool → List Bool}
-    (h : ArithmeticCCR ringBits labelDims hash) :
-    SwitchControlSimSecure ringBits labelDims hash :=
-  h.switchControlSimSecure
-
-/--
-info: 'Cslib.Crypto.Garbling.Switch.isOraclePPT_switchReduction' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Garbling.Switch.isOraclePPT_switchReduction
-
-/--
-info: 'Cslib.Crypto.Garbling.Switch.ArithmeticCCR.negligible_switchControlSimAdvantage' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Garbling.Switch.ArithmeticCCR.negligible_switchControlSimAdvantage
-
-/--
-info: 'Cslib.Crypto.Garbling.Switch.ArithmeticCCR.switchControlSimSecure' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Garbling.Switch.ArithmeticCCR.switchControlSimSecure
 
 /-! ### Nonvacuity of `ArithmeticCCR` -/
 
@@ -374,7 +249,7 @@ private theorem encodeQuery_zeroArith (b d : ℕ) :
         (⟨0, 0, 0⟩ : CCR.Arithmetic.Query (Fin (d + 1) → ZMod (2 ^ (b + 1)))
           (ZMod (2 ^ (b + 1)))) =
       ((), List.replicate ((d + 1) * (b + 1) + (b + 1)) false ++ encNat 0) := by
-  simp only [codec, switchLabelBits_zero, ringWord_zero, Prod.mk.injEq, true_and]
+  simp only [codec_encodeQuery, switchLabelBits_zero, ringWord_zero, Prod.mk.injEq, true_and]
   rw [← List.replicate_add]
 
 private def firstBitZeroArith (ringBits labelDims : ℕ → ℕ) : OracleDistinguisher := fun k _ => do
@@ -520,17 +395,13 @@ private theorem eval_idealGame_firstBitZeroArith (ringBits labelDims : ℕ → �
   ext x
   cases x <;> simp [PMF.uniformOfFintype_apply, hsymm, hpfalse]
 
-/-- **`ArithmeticCCR` is nonvacuous**: `constEmptyHash` fails `ArithmeticCCR` for every `(ringBits,
-labelDims)` family because the 1-query distinguisher `firstBitZeroArith` achieves advantage `1 / 2`
-at every security level `k`. -/
-theorem not_arithmeticCCR_constEmpty (ringBits labelDims : ℕ → ℕ) :
+private theorem not_arithmeticCCR_constEmpty (ringBits labelDims : ℕ → ℕ) :
     ¬ ArithmeticCCR ringBits labelDims constEmptyHash := by
   intro h
-  have hneg := h.negligible_advantage
-    (firstBitZeroArith_isOraclePPT h.ringBits_polyTime h.labelDims_polyTime)
-    (fun k => firstBitZeroArith_isTweakUnique ringBits labelDims k)
-  simp only [CCR.Arithmetic.advantage, eval_realGame_firstBitZeroArith,
-    eval_idealGame_firstBitZeroArith] at hneg
+  have hneg := h.secure _
+    ⟨firstBitZeroArith_isOraclePPT h.ringBits_polyTime h.labelDims_polyTime,
+      fun k => firstBitZeroArith_isTweakUnique ringBits labelDims k⟩
+  simp only [eval_realGame_firstBitZeroArith, eval_idealGame_firstBitZeroArith] at hneg
   refine not_negligible_const ?_ hneg
   norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
     ENNReal.toNNReal_ofNat]

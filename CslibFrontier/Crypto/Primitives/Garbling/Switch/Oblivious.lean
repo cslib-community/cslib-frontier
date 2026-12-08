@@ -63,14 +63,16 @@ switch has control label `K ctrl + Δ`, and its source and output labels differ 
 With the keyed oracle the reduction outputs the real view exactly; with the fresh oracle it
 outputs the simulated view.
 
-No hardness assumption is applied and no obliviousness bound is concluded: the system, input,
-assignment, hash and distinguisher are fixed, the simulator is given the input-dependent control
-bits `S.controls σ`, and running time / PPT efficiency is not tracked. Reaching [Heath2024]
-Theorem 4 obliviousness (#5293) requires randomized oblivious switch systems whose control-bit
-distribution is statistically close to an input-independent distribution, the statistical-distance
-hop removing `S.controls σ` from the simulator, a scheme family with adversary-chosen `(S, x)`,
-PPT certificates for the simulator and reduction, and either Boolean CCR (Definition 1) or a
-separate `Prop`-valued asymptotic arithmetic CCR assumption.
+Within this module, no hardness assumption is applied and no obliviousness bound is concluded:
+the system, input, assignment, hash and distinguisher are fixed, the simulator is given the
+input-dependent control bits `S.controls σ`, and running time is not tracked.
+`CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic` lifts `Switch.reduction` to a
+uniform strict PPT control-bit simulator `switchSimWord`, a uniform strict oracle-PPT reduction
+`switchReduction`, and asymptotic control-bit-conditioned security under the separate
+`Prop`-valued assumption `ArithmeticCCR`. Reaching full [Heath2024] Theorem 4 obliviousness
+(#5293) further requires randomized oblivious switch systems whose control-bit distribution is
+statistically close to an input-independent distribution, together with the statistical-distance hop
+removing `S.controls σ` from the simulator.
 
 The source is Heath's Appendix A (ePrint 2024/139): Theorem 4 is the obliviousness theorem, and
 the hybrids of Figure 4 replace the hash of each open switch's control label by a fresh label,
