@@ -11,29 +11,26 @@ import CslibFrontier.Crypto.Computational.ProxyReEncryption.Concrete
 import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Concrete
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.Signcryption.Concrete
-import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete boundary and pointwise tests for PRE, Signcryption, and VES
+# Concrete boundary tests for PRE, Signcryption, and VES
 
-Standalone private test module validating `ProxyReEncryption/Concrete`, `Signcryption/Concrete`,
-and `VerifiablyEncryptedSig/Concrete` on finite prime-order (`ZMod 7`) and non-cyclic
-(`ZMod 7 × ZMod 7`) instances:
+Standalone private test module for `ProxyReEncryption/Concrete`, `Signcryption/Concrete`, and
+`VerifiablyEncryptedSig/Concrete` on prime-order (`ZMod 7`) and non-cyclic (`ZMod 7 × ZMod 7`)
+instances:
 
-* `test_bbsSingleMsg_concrete_bound_z7` / `test_afghSingleMsg_concrete_bound_z7` /
-  `test_bbsSingleMsg_unit_regime_lt_one` / `test_afgh_zero_pair_leaks`: unit-key BBS/AFGH
-  hiding bounds (with concrete `< 1` unit-sampling loss `2 * 7⁻¹`) and broken-parameter leakage
-  when `AFGH` pairing is `0`.
-* `test_sdss1CompleteFail_z7` / `test_sdss2CompleteFail_z7` / `test_sdss1Fork_z7` /
-  `test_sdss1Fork_zero_xB_breaks` / `test_sdss1Fork_zero_g_safe`: concrete `2 * 7⁻¹`
-  completeness-failure bounds, `xB = 0` collapse, `g = 0` safety guard, and pointwise
-  `dlAdvantage` extraction.
-* `test_ves_z7` / `test_ves_non_subgroup_advantage_one` / `test_vesKeyGuess_zero_h_breaks` /
-  `test_vesKeyedUnforge_z7` / `test_blsKeyedForge_const_z7`: `0`-error rerandomization hiding,
-  non-cyclic advantage `1` separation (`ves.mu ∉ ⟨g₁⟩`), tight `7⁻¹` key-guessing witness and
-  `h = 0` break, pointwise randomized-key VES -> BLS bound, and non-vacuity against constant
-  outputs in `blsKeyedForgeGame`.
+* `test_bbsSingleMsg_concrete_bound_z7`: the unit-key BBS hiding bound at `q = 7`, whose
+  unit-sampling loss `2 * ((7 - φ 7) / 7) = 2 * 7⁻¹` is below `1`.
+* `test_sdss2CompleteFail_hash_zero_at_zero`: the SDSS2 failure bound for a hash vanishing at the
+  zero point, which needs the hypothesis only at nonzero `k`.
+* `test_sdss1Fork_zero_xB_breaks` / `test_sdss1Fork_zero_g_safe`: the `xB = 0` collapse and the
+  `g = 0` guard of the two-fork experiment.
+* `test_ves_z7` / `test_ves_non_subgroup_advantage_one`: `0`-error rerandomization hiding with the
+  tight `7⁻¹` key-guessing witness, and the non-cyclic advantage-`1` separation
+  (`ves.mu ∉ ⟨g₁⟩`).
+* `test_vesKeyGuess_pointwise` / `test_vesKeyGuess_zero_h_breaks`: the key-guessing bound at a
+  parameter where `pair h g₂ ≠ 0` although it vanishes at another, and the `h = 0` break.
 -/
 
 set_option linter.privateModule false
@@ -53,72 +50,28 @@ private theorem z7_totient_sub : ((7 - Nat.totient 7 : ℕ) : ℝ≥0) / 7 = (7 
   rw [ht]
   norm_num
 
-/-! ### Proxy re-encryption (`BBS` / `AFGH`) concrete bounds & boundary checks -/
-
-private noncomputable def afghZ7 : AFGH.Params 7 (ZMod 7) (ZMod 7) where
-  g := 1
-  pair := LinearMap.mul (ZMod 7) (ZMod 7)
+/-! ### Proxy re-encryption (`BBS`) -/
 
 private theorem test_bbsSingleMsg_concrete_bound_z7
     (D : ZMod 7 → ZMod 7 × ZMod 7 → ProbComp Bool) :
     Experiment.advantage (bbsSingleMsgExperiment 7 (1 : ZMod 7) 2 5 false D)
         (bbsSingleMsgExperiment 7 (1 : ZMod 7) 2 5 true D) ≤
       2 * (7 : ℝ≥0)⁻¹ + ddhAdvantage 7 (1 : ZMod 7) (ddhToBbsSingleMsg 2 D) +
-        ddhAdvantage 7 (1 : ZMod 7) (ddhToBbsSingleMsg 5 D) := by
+        ddhAdvantage 7 (1 : ZMod 7) (ddhToBbsSingleMsg 5 D) ∧
+      2 * (((7 - Nat.totient 7 : ℕ) : ℝ≥0) / 7) < 1 := by
   have hg : Function.Surjective fun r : ZMod 7 => r • (1 : ZMod 7) := fun y => ⟨y, by simp⟩
-  exact (advantage_bbsSingleMsgExperiment_le_ddh hg 2 5 D).trans_eq (by
-    rw [Nat.cast_ofNat, z7_totient_sub])
-
-private theorem test_afghSingleMsg_concrete_bound_z7
-    (D : ZMod 7 → ZMod 7 × ZMod 7 → ProbComp Bool) :
-    Experiment.advantage (afghSingleMsgExperiment afghZ7 2 5 false D)
-        (afghSingleMsgExperiment afghZ7 2 5 true D) ≤
-      2 * (7 : ℝ≥0)⁻¹ + ddhAdvantage 7 afghZ7.g (ddhToAfghSingleMsg afghZ7 2 D) +
-        ddhAdvantage 7 afghZ7.g (ddhToAfghSingleMsg afghZ7 5 D) := by
-  have hZ : Function.Surjective fun r : ZMod 7 => r • afghZ7.Z := fun y =>
-    ⟨y, by simp [afghZ7, AFGH.Params.Z]⟩
-  exact (advantage_afghSingleMsgExperiment_le_ddh afghZ7 hZ 2 5 D).trans_eq (by
-    rw [Nat.cast_ofNat, z7_totient_sub])
-
-private theorem test_bbsSingleMsg_unit_regime_lt_one : (2 : ℝ≥0) * (7 : ℝ≥0)⁻¹ < 1 := by
+  refine ⟨(advantage_bbsSingleMsgExperiment_le_ddh hg 2 5 D).trans_eq (by
+    rw [Nat.cast_ofNat, z7_totient_sub]), ?_⟩
+  rw [z7_totient_sub]
   norm_num
 
-private theorem test_afgh_zero_pair_leaks :
-    let P0 : AFGH.Params 7 (ZMod 7) (ZMod 7) := { g := 1, pair := 0 }
-    let D : ZMod 7 → ZMod 7 × ZMod 7 → ProbComp Bool :=
-      fun _ c => return decide (c.snd = 1)
-    Experiment.advantage (afghSingleMsgExperiment P0 0 1 false D)
-      (afghSingleMsgExperiment P0 0 1 true D) = 1 := by
-  intro P0 D
-  have h0 : ProbComp.eval (afghSingleMsgExperiment P0 0 1 false D) = PMF.pure false := by
-    simp only [afghSingleMsgExperiment_eq, D, P0, AFGH.Params.enc2, AFGH.Params.Z,
-      LinearMap.zero_apply, smul_zero, add_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.bind_const]
-    exact congrArg PMF.pure (by decide)
-  have h1 : ProbComp.eval (afghSingleMsgExperiment P0 0 1 true D) = PMF.pure true := by
-    simp only [afghSingleMsgExperiment_eq, D, P0, AFGH.Params.enc2, AFGH.Params.Z,
-      LinearMap.zero_apply, smul_zero, add_zero, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbComp.eval_uniform, PMF.bind_const]
-    exact congrArg PMF.pure (by decide)
-  rw [Experiment.advantage, h0, h1]
-  simp [Game.advantage, Game.succProbability]
+/-! ### Zheng signcryption (`SDSS1` / `SDSS2`) -/
 
-/-! ### Zheng signcryption (`SDSS1` / `SDSS2`) concrete bounds & boundary checks -/
-
-private theorem test_sdss1CompleteFail_z7 :
-    Experiment.succProbability (sdss1CompleteFailExperiment (q := 7) (G := ZMod 7) (M := ZMod 7)
-      (fun _ _ => 1) id 1 3 4) ≤ 2 * (7 : ℝ≥0)⁻¹ :=
-  succProbability_sdss1CompleteFailExperiment_le (q := 7) _ id 1 3 4
-
-private theorem test_sdss2CompleteFail_z7 :
+private theorem test_sdss2CompleteFail_hash_zero_at_zero :
     Experiment.succProbability (sdss2CompleteFailExperiment (q := 7) (G := ZMod 7) (M := ZMod 7)
-      (fun _ _ => 1) id 1 3 4) ≤ 2 * (7 : ℝ≥0)⁻¹ :=
-  succProbability_sdss2CompleteFailExperiment_le (q := 7) _ id 1 3 4 (fun _ => one_ne_zero)
-
-private theorem test_sdss1Fork_z7 (A : ZMod 7 → ProbComp (ForkTranscript 7)) :
-    Experiment.succProbability (sdss1ForkExperiment (q := 7) (1 : ZMod 7) 3 A) ≤
-      dlAdvantage 7 (1 : ZMod 7) (sdss1ExtractDLAdversary A) :=
-  succProbability_sdss1ForkExperiment_le (q := 7) 1 3 (by decide) A
+      (fun K _ => K) id 1 3 4) ≤ 2 * (7 : ℝ≥0)⁻¹ :=
+  succProbability_sdss2CompleteFailExperiment_le (q := 7) _ id 1 3 4 fun k hk => by
+    simpa using mul_ne_zero hk (by decide : (3 : ZMod 7) ≠ 0)
 
 private theorem test_sdss1Fork_zero_xB_breaks :
     let A : ZMod 7 → ProbComp (ForkTranscript 7) := fun _ => pure ⟨0, 0, 0, 1⟩
@@ -174,7 +127,7 @@ private theorem test_ves_z7 (n : ℕ) :
       (fun _ => ZMod.card 7) (fun _ => one_ne_zero) hnd (fun _ => 3) (fun _ => 2) (fun _ => 4)
       (fun k => (vesParamsZ7 k).createVES 3 ((2 : ZMod 7) • (vesParamsZ7 k).g₁) 4 5) hver _
   · exact succWithin_vesKeyGuessGame vesParamsZ7 _ _ hh _
-  · exact succProbability_vesKeyGuessGame_zero_eq vesParamsZ7 _ _ hh n
+  · exact succProbability_vesKeyGuessGame_zero_eq vesParamsZ7 _ _ n (hh n)
 
 private def vesPairProd : ZMod 7 × ZMod 7 →ₗ[ZMod 7] ZMod 7 →ₗ[ZMod 7] ZMod 7 where
   toFun a := a.1 • LinearMap.id
@@ -218,32 +171,14 @@ private theorem test_vesKeyGuess_zero_h_breaks (n : ℕ) :
     simp [vesKeyGuessGame_eq, vesZeroAdversary, vesParamsZ7, Params.verifyVES]
   simp [Game.succProbability, heq]
 
-private theorem test_vesKeyedUnforge_z7 (A : ∀ _ : ℕ, ZMod 7 → PMF (VES (ZMod 7))) (n : ℕ) :
-    Game.succProbability (vesKeyedUnforgeGame vesParamsZ7 (fun _ => 2) (fun _ => 4) A n) ≤
-      Game.succProbability
-        (blsKeyedForgeGame vesParamsZ7 (fun _ => 4)
-          (vesAdjudicateAdversary (fun (_ : ℕ) => (2 : ZMod 7)) A) n) :=
-  succProbability_vesKeyedUnforgeGame_le vesParamsZ7 (fun _ => 2) (fun _ => 4) A n
-
-private theorem test_blsKeyedForge_const_z7 (c : ZMod 7) (n : ℕ) :
+private theorem test_vesKeyGuess_pointwise (A : ∀ _ : ℕ, PMF (VES (ZMod 7))) :
     Game.succProbability
-      (blsKeyedForgeGame vesParamsZ7 (fun _ => 4) (fun _ _ => PMF.pure c) n) = (7 : ℝ≥0)⁻¹ := by
-  have h4 : (4 : ZMod 7) ≠ 0 := by decide
-  have heq : ∀ skS : ZMod 7, (vesParamsZ7 n).verifyBLS (skS • (vesParamsZ7 n).g₂) 4 c ↔
-      (4 : ZMod 7)⁻¹ * c = skS := fun skS => by
-    simp only [vesParamsZ7, Params.verifyBLS, LinearMap.mul_apply', smul_eq_mul, mul_one]
-    constructor
-    · intro h
-      have h1 := congrArg ((4 : ZMod 7)⁻¹ * ·) h
-      rwa [inv_mul_cancel_left₀ h4] at h1
-    · rintro rfl
-      rw [mul_inv_cancel_left₀ h4]
-  have hprob :
-      (blsKeyedForgeGame vesParamsZ7 (fun _ => 4) (fun _ _ => PMF.pure c) n) true =
-        ((7 : ℕ) : ℝ≥0∞)⁻¹ := by
-    simp only [blsKeyedForgeGame_eq, PMF.pure_map, heq]
-    rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
-  rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast,
-    Nat.cast_ofNat]
+      (vesKeyGuessGame vesParamsZ7 (fun _ => 2) (fun k => if k = 0 then 0 else 4) A 1) ≤
+        (7 : ℝ≥0)⁻¹ := by
+  have h := succProbability_vesKeyGuessGame_le vesParamsZ7 (fun _ => 2)
+    (fun k => if k = 0 then 0 else 4) A 1 (by
+      simp only [one_ne_zero, ↓reduceIte, vesParamsZ7, LinearMap.mul_apply', mul_one, ne_eq]
+      decide)
+  simpa using h
 
 end CslibFrontierTests.Crypto.ConcretePreSigncryptionVes

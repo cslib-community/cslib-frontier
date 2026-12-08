@@ -10,17 +10,14 @@ module
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Field.ZMod
 
 /-!
-# Concrete rerandomization-hiding, key-guessing, and BLS-reduction bounds for BGLS VES
+# Concrete rerandomization-hiding and key-guessing bounds for BGLS VES
 
-Builds concrete hiding, key-guessing, and randomized-key adjudication reduction bounds over
-`Cslib.Crypto.VerifiablyEncryptedSig`:
+Builds concrete hiding and key-guessing bounds over `Cslib.Crypto.VerifiablyEncryptedSig`:
 
 1. **Exact (`ε = 0`) rerandomization hiding (`vesReRand_indistinguishableWithin_of_eq_smul`,
    `vesReRand_indistinguishableWithin`):**
@@ -34,20 +31,14 @@ Builds concrete hiding, key-guessing, and randomized-key adjudication reduction 
 3. **Unconditional key-guessing bound and tightness witness (`succProbability_vesKeyGuessGame_le`,
    `succWithin_vesKeyGuessGame`, `succProbability_vesKeyGuessGame_zero_eq`):**
    Over uniform `skS : ZMod (q n)` (`[Fact (q n).Prime]`), any keyless `VES` adversary succeeds
-   against `verifyVES` with probability at most `(q n)⁻¹` whenever `pair h g₂ ≠ 0`, and the zero
-   ciphertext `(0, 0)` achieves exact success probability `(q n)⁻¹`.
-4. **Pointwise randomized-key VES -> BLS unforgeability inequality
-   (`succProbability_vesKeyedUnforgeGame_le`):**
-   Drawing `skS` uniformly from `ZMod (q n)` and handing `pkS = skS • (P n).g₂` to the adversary,
-   `vesKeyedUnforgeGame` success probability is bounded pointwise by `blsKeyedForgeGame` success
-   probability for `vesAdjudicateAdversary skA A` (`verifyBLS_adjudicate_of_verifyVES`).
+   against `verifyVES` with probability at most `(q n)⁻¹` whenever `pair h g₂ ≠ 0` at that `n`, and
+   the zero ciphertext `(0, 0)` achieves exact success probability `(q n)⁻¹`.
 
 ## Scope
 
-Fixed-group-family concrete `PMF` games; polynomial-time Turing encodings (`IsPPT`) and full
-multi-query chosen-message / co-CDH signing oracles are formalized separately in
-`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security` and out of scope here
-(`#5285`, `#11120`).
+Fixed-group-family concrete `PMF` games. VES unforgeability (adaptive, with hash, signing, and
+adjudication oracles, reduced to BLS forgery) is proved in
+`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security` and is not restated here.
 
 ## Main definitions
 
@@ -58,10 +49,6 @@ multi-query chosen-message / co-CDH signing oracles are formalized separately in
 * `Cslib.Crypto.VerifiablyEncryptedSig.vesKeyGuessGame`,
   `Cslib.Crypto.VerifiablyEncryptedSig.vesZeroAdversary`: uniform signer-key guessing game and
   matching tightness witness.
-* `Cslib.Crypto.VerifiablyEncryptedSig.vesKeyedUnforgeGame`,
-  `Cslib.Crypto.VerifiablyEncryptedSig.blsKeyedForgeGame`,
-  `Cslib.Crypto.VerifiablyEncryptedSig.vesAdjudicateAdversary`: randomized-key VES/BLS
-  unforgeability games and adjudication reduction map.
 
 ## Main results
 
@@ -74,8 +61,6 @@ multi-query chosen-message / co-CDH signing oracles are formalized separately in
   `Cslib.Crypto.VerifiablyEncryptedSig.succWithin_vesKeyGuessGame`,
   `Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesKeyGuessGame_zero_eq`: tight `(q n)⁻¹`
   key-guessing upper bound and witness.
-* `Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesKeyedUnforgeGame_le`: pointwise
-  `BLS -> VES` unforgeability inequality under uniform `skS`.
 -/
 
 public section
@@ -152,12 +137,11 @@ theorem vesReRand_indistinguishableWithin {Resource : Type*}
     (hver : ∀ n, (P n).verifyVES (skS n • (P n).g₂) (skA n • (P n).g₂) (h n) (ves n))
     (Within : ℕ → Resource → (∀ n, VES (G₁ n) → PMF Bool) → Prop) :
     Game.IndistinguishableWithin (vesReRandGame P (fun n => skA n • (P n).g₁) ves)
-      (vesCreateVESGame P skS (fun n => skA n • (P n).g₁) h) Within (fun _ _ => 0) :=
-  vesReRand_indistinguishableWithin_of_eq_smul P skS skA h ves
-    (fun n => (P n).adjudicate_eq_sign_of_verifyVES (hnd n) (hver n))
-    (fun n => ((ZMod.smul_left_bijective_of_card_eq (hcard n) (hg₁ n)).surjective
-      (ves n).mu).imp fun _ => Eq.symm)
-    Within
+      (vesCreateVESGame P skS (fun n => skA n • (P n).g₁) h) Within (fun _ _ => 0) := by
+  intro n r D _
+  rw [vesReRandGame_eq, vesCreateVESGame_eq,
+    (P n).reRandDist_eq_createVESDist (hcard n) (hg₁ n) (hnd n) (skS n) (skA n) (h n) (hver n),
+    Game.advantage_self]
 
 /-- Deterministic distinguisher testing whether `v.mu ∈ ⟨g₁⟩`. -/
 @[expose] noncomputable def vesSubgroupDistinguisher [∀ n, NeZero (q n)]
@@ -238,11 +222,11 @@ private lemma verifyVES_unique_skS {G₁ G₂ GT : Type*} {q : ℕ} [Fact q.Prim
 /-- Pointwise `(q n)⁻¹` signer-key guessing bound for any randomized `VES` adversary whenever
 `pair h g₂ ≠ 0`. -/
 theorem succProbability_vesKeyGuessGame_le
-    [∀ n, Fact (q n).Prime] [∀ n, DecidableEq (GT n)]
+    [∀ m, NeZero (q m)] [∀ n, DecidableEq (GT n)]
     (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n))
     (pkA₂ : ∀ n, G₂ n) (h : ∀ n, G₁ n)
-    (hh : ∀ n, (P n).pair (h n) (P n).g₂ ≠ 0)
-    (A : ∀ n, PMF (VES (G₁ n))) (n : ℕ) :
+    (A : ∀ n, PMF (VES (G₁ n))) (n : ℕ) [Fact (q n).Prime]
+    (hh : (P n).pair (h n) (P n).g₂ ≠ 0) :
     Game.succProbability (vesKeyGuessGame P pkA₂ h A n) ≤ (q n : ℝ≥0)⁻¹ := by
   have hle : (vesKeyGuessGame P pkA₂ h A n) true ≤ (q n : ℝ≥0∞)⁻¹ := by
     rw [vesKeyGuessGame_eq]
@@ -251,7 +235,7 @@ theorem succProbability_vesKeyGuessGame_le
     dsimp only [Function.comp_def]
     refine Probability.PMF.bind_apply_le_on_support _ fun ves _ => ?_
     refine (Probability.PMF.uniformOfFintype_bind_pure_apply_true_le fun sk₁ h₁ sk₂ h₂ =>
-      verifyVES_unique_skS (P n) (hh n) ves (of_decide_eq_true h₁)
+      verifyVES_unique_skS (P n) hh ves (of_decide_eq_true h₁)
         (of_decide_eq_true h₂)).trans_eq ?_
     rw [ZMod.card]
   have hne : (q n : ℝ≥0∞)⁻¹ ≠ ∞ :=
@@ -267,7 +251,7 @@ theorem succWithin_vesKeyGuessGame {Resource : Type*}
     (hh : ∀ n, (P n).pair (h n) (P n).g₂ ≠ 0)
     (Within : ℕ → Resource → (∀ n, PMF (VES (G₁ n))) → Prop) :
     Game.SuccWithin (vesKeyGuessGame P pkA₂ h) Within (fun n _ => (q n : ℝ≥0)⁻¹) :=
-  fun n _ A _ => succProbability_vesKeyGuessGame_le P pkA₂ h hh A n
+  fun n _ A _ => succProbability_vesKeyGuessGame_le P pkA₂ h A n (hh n)
 
 /-- Zero-ciphertext adversary `⟨0, 0⟩` attaining exact success probability `(q n)⁻¹` in
 `vesKeyGuessGame` whenever `pair h g₂ ≠ 0`. -/
@@ -277,85 +261,21 @@ theorem succWithin_vesKeyGuessGame {Resource : Type*}
 /-- Tightness witness: `vesZeroAdversary` succeeds in `vesKeyGuessGame` with exact probability
 `(q n)⁻¹` when `pair h g₂ ≠ 0`. -/
 theorem succProbability_vesKeyGuessGame_zero_eq
-    [∀ n, Fact (q n).Prime] [∀ n, DecidableEq (GT n)]
+    [∀ m, NeZero (q m)] [∀ n, DecidableEq (GT n)]
     (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n))
-    (pkA₂ : ∀ n, G₂ n) (h : ∀ n, G₁ n)
-    (hh : ∀ n, (P n).pair (h n) (P n).g₂ ≠ 0) (n : ℕ) :
+    (pkA₂ : ∀ n, G₂ n) (h : ∀ n, G₁ n) (n : ℕ) [Fact (q n).Prime]
+    (hh : (P n).pair (h n) (P n).g₂ ≠ 0) :
     Game.succProbability (vesKeyGuessGame P pkA₂ h vesZeroAdversary n) = (q n : ℝ≥0)⁻¹ := by
   have h0 : (P n).verifyVES ((0 : ZMod (q n)) • (P n).g₂) (pkA₂ n) (h n) ⟨0, 0⟩ := by
     simp [Params.verifyVES]
   have hiff (skS : ZMod (q n)) :
       (P n).verifyVES (skS • (P n).g₂) (pkA₂ n) (h n) ⟨0, 0⟩ ↔ 0 = skS :=
-    ⟨fun hsk => (verifyVES_unique_skS (P n) (hh n) ⟨0, 0⟩ hsk h0).symm,
+    ⟨fun hsk => (verifyVES_unique_skS (P n) hh ⟨0, 0⟩ hsk h0).symm,
      fun hs => hs ▸ h0⟩
   have hprob : (vesKeyGuessGame P pkA₂ h vesZeroAdversary n) true = (q n : ℝ≥0∞)⁻¹ := by
     simp only [vesKeyGuessGame_eq, vesZeroAdversary, PMF.pure_map, hiff]
     rw [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card]
   rw [Game.succProbability, hprob, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-
-/-- Keyless randomized-key `VES` unforgeability game drawing `skS ← ZMod (q n)`, passing
-`pkS = skS • g₂` to `A`, and verifying under `(pkS, skA • g₂, h)`. -/
-noncomputable def vesKeyedUnforgeGame [∀ n, NeZero (q n)]
-    (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n)) [∀ n, DecidableEq (GT n)]
-    (skA : ∀ n, ZMod (q n)) (h : ∀ n, G₁ n)
-    (A : ∀ n, G₂ n → PMF (VES (G₁ n))) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun skS =>
-    (A n (skS • (P n).g₂)).map fun ves =>
-      decide ((P n).verifyVES (skS • (P n).g₂) (skA n • (P n).g₂) (h n) ves)
-
-/-- Unfolding equation for `vesKeyedUnforgeGame`. -/
-theorem vesKeyedUnforgeGame_eq [∀ n, NeZero (q n)]
-    (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n)) [∀ n, DecidableEq (GT n)]
-    (skA : ∀ n, ZMod (q n)) (h : ∀ n, G₁ n)
-    (A : ∀ n, G₂ n → PMF (VES (G₁ n))) (n : ℕ) :
-    vesKeyedUnforgeGame P skA h A n =
-      (PMF.uniformOfFintype (ZMod (q n))).bind fun skS =>
-        (A n (skS • (P n).g₂)).map fun ves =>
-          decide ((P n).verifyVES (skS • (P n).g₂) (skA n • (P n).g₂) (h n) ves) := by
-  simp only [vesKeyedUnforgeGame]
-
-/-- Keyless randomized-key `BLS` unforgeability game drawing `skS ← ZMod (q n)`, passing
-`pkS = skS • g₂` to `B`, and verifying under `(pkS, h)`. -/
-noncomputable def blsKeyedForgeGame [∀ n, NeZero (q n)]
-    (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n)) [∀ n, DecidableEq (GT n)]
-    (h : ∀ n, G₁ n) (B : ∀ n, G₂ n → PMF (G₁ n)) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun skS =>
-    (B n (skS • (P n).g₂)).map fun σ =>
-      decide ((P n).verifyBLS (skS • (P n).g₂) (h n) σ)
-
-/-- Unfolding equation for `blsKeyedForgeGame`. -/
-theorem blsKeyedForgeGame_eq [∀ n, NeZero (q n)]
-    (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n)) [∀ n, DecidableEq (GT n)]
-    (h : ∀ n, G₁ n) (B : ∀ n, G₂ n → PMF (G₁ n)) (n : ℕ) :
-    blsKeyedForgeGame P h B n =
-      (PMF.uniformOfFintype (ZMod (q n))).bind fun skS =>
-        (B n (skS • (P n).g₂)).map fun σ =>
-          decide ((P n).verifyBLS (skS • (P n).g₂) (h n) σ) := by
-  simp only [blsKeyedForgeGame]
-
-/-- BLS signature extractor induced by adjudicating `A`'s `VES` output with `skA`. -/
-@[expose] noncomputable def vesAdjudicateAdversary
-    (skA : ∀ n, ZMod (q n)) (A : ∀ n, G₂ n → PMF (VES (G₁ n)))
-    (n : ℕ) (pkS : G₂ n) : PMF (G₁ n) :=
-  (A n pkS).map (adjudicate (skA n))
-
-/-- Pointwise randomized-key `BLS -> VES` unforgeability inequality: for uniform `skS ← ZMod (q n)`,
-`vesKeyedUnforgeGame` success probability is at most `blsKeyedForgeGame` success probability for
-`vesAdjudicateAdversary skA A`. -/
-theorem succProbability_vesKeyedUnforgeGame_le [∀ n, NeZero (q n)]
-    [∀ n, DecidableEq (GT n)]
-    (P : ∀ n, Params (G₁ n) (G₂ n) (GT n) (q n))
-    (skA : ∀ n, ZMod (q n)) (h : ∀ n, G₁ n)
-    (A : ∀ n, G₂ n → PMF (VES (G₁ n))) (n : ℕ) :
-    Game.succProbability (vesKeyedUnforgeGame P skA h A n) ≤
-      Game.succProbability (blsKeyedForgeGame P h (vesAdjudicateAdversary skA A) n) := by
-  refine Game.succProbability_mono ?_
-  rw [vesKeyedUnforgeGame_eq, blsKeyedForgeGame_eq]
-  refine Probability.PMF.bind_apply_mono_on_support _ true fun skS _ => ?_
-  simp only [vesAdjudicateAdversary, PMF.map_comp, Function.comp_def]
-  refine Probability.PMF.map_true_mono _ fun ves _ hves => ?_
-  rw [decide_eq_true_eq] at hves ⊢
-  exact (P n).verifyBLS_adjudicate_of_verifyVES hves
 
 end VesConcrete
 

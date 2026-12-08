@@ -58,8 +58,8 @@ challenges.
 ## Main results
 
 * `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss1CompleteFailExperiment_le`,
-  `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss2CompleteFailExperiment_le`: exact
-  `2 * q⁻¹` completeness-failure bounds over uniform `(k, xA)`.
+  `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss2CompleteFailExperiment_le`:
+  `≤ 2 * q⁻¹` completeness-failure bounds over uniform `(k, xA)`.
 * `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss1ForkExperiment_le`,
   `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss2ForkExperiment_le`: pointwise
   `dlAdvantage` upper bounds on two-fork key recovery when `xB ≠ 0`.
@@ -194,11 +194,11 @@ theorem succProbability_sdss1CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] 
   simp [unsigncrypt1_signcrypt1 H kdf g xA xB k m hk hden]
 
 /-- Concrete `2 * q⁻¹` completeness-failure bound for `SDSS2` over uniform `(k, xA)` whenever
-`H (k • (xB • g)) m ≠ 0`. -/
+`H (k • (xB • g)) m ≠ 0` for every nonzero `k`. -/
 theorem succProbability_sdss2CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] {G M : Type}
     [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
     (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M)
-    (hH : ∀ k : ZMod q, H (k • (xB • g)) m ≠ 0) :
+    (hH : ∀ k : ZMod q, k ≠ 0 → H (k • (xB • g)) m ≠ 0) :
     Experiment.succProbability (sdss2CompleteFailExperiment H kdf g xB m) ≤
       (2 : ℝ≥0) * (q : ℝ≥0)⁻¹ := by
   refine succProbability_completeFail_le q _ (fun k => -((H (k • (xB • g)) m)⁻¹))
@@ -207,8 +207,8 @@ theorem succProbability_sdss2CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] 
     intro h
     apply hx
     have h1 := congrArg (· * (H (k • (xB • g)) m)⁻¹) (eq_neg_of_add_eq_zero_right h)
-    rwa [mul_assoc, mul_inv_cancel₀ (hH k), mul_one, neg_mul, one_mul] at h1
-  simp [unsigncrypt2_signcrypt2 H kdf g xA xB k m hk (hH k) hden]
+    rwa [mul_assoc, mul_inv_cancel₀ (hH k hk), mul_one, neg_mul, one_mul] at h1
+  simp [unsigncrypt2_signcrypt2 H kdf g xA xB k m hk (hH k hk) hden]
 
 end CompletenessFailure
 
