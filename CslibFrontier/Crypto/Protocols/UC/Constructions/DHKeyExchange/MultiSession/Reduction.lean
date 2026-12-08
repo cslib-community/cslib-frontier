@@ -1325,10 +1325,9 @@ private theorem dhMultiIdealMachine_handle_inr_inr_inr_empty (F : DecodablePrime
   dsimp only
   simp only [ne_eq, not_true_eq_false, false_or, ← Bool.or_eq_true]
   split_ifs with hreq
-  · erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_bind,
-      ← PMF.bind_pure_comp]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun e _ => ?_
-    dsimp only [dhMultiIdealDuplexStep, Function.comp_apply]
+  · erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.map_bind, PMF.bind_bind]
+    peel_binds e
+    dsimp only [dhMultiIdealDuplexStep]
     erw [PMF.pure_bind]
     have hcur : (assocGet ke'.sessions (routedNetSID a)).getD ke'.emptySession =
         (assocGet ke.sessions (routedNetSID a)).getD ke.emptySession := by
@@ -2301,13 +2300,13 @@ private theorem eval_runFrom_dhMultiIdeal_empty_step3_key_first (F : DecodablePr
     simp only [dhIdealPairDraw, ProbComp.eval_bind, ProbComp.eval_pure]
     exact PMF.bind_comm _ _ _
   conv_rhs => erw [hid, PMF.bind_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun kVal _ => ?_
+  peel_binds kVal
   erw [PMF.bind_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind,
     PMF.map_bind, closeEval_parFinLazy_unitResource_none _ sid s0E hsEn, PMF.bind_map]
   simp only [PMF.pure_bind]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun eVal he => ?_
+  peel_binds eVal
   rw [eval_runFrom_dhMultiIdeal_empty_step3_key_first_out i sid hinv hnot eVal kVal]
-  exact ih _ _ _ _ _ (idealLazyInv3_key_first_step F i sid hinv hnot he kVal)
+  exact ih _ _ _ _ _ (idealLazyInv3_key_first_step F i sid hinv hnot eVal_mem kVal)
 
 private theorem eval_runFrom_dhMultiIdeal_empty_step3_key (F : DecodablePrimeOrderGroupFamily)
     {SID : Type} [DecidableEq SID] (κ : ℕ) (d : F.Desc) {β : Type}
@@ -3302,23 +3301,17 @@ theorem advantage_dhMulti_prog_le_of_queryBounded (F : DecodablePrimeOrderGroupF
     multiDDHRandomGame_dhMulti_eq F gen Q prog κ evalF blockEq
   have hrealHop : gReal.advantage mReal ≤ 2 * (↑(Q κ + 1) : ℝ≥0) / 2 ^ κ := by
     rw [hmReal]
-    exact Game.advantage_bind_le_nnreal (gen κ).eval _ _ fun d =>
-      advantage_iid_realTriple_le F κ d (Q κ + 1) (evalF d)
+    peel_binds d
+    exact advantage_iid_realTriple_le F κ d (Q κ + 1) (evalF d)
   have hmidHop := F.toPrimeOrderGroupFamily.advantage_multiDDHGame_le (fun n => (gen n).eval)
     (fun n => Q n + 1) (fun _ => 1) D κ
   have hrandHop : mRand.advantage gIdeal ≤ 2 * (↑(Q κ + 1) : ℝ≥0) / 2 ^ κ := by
     rw [hmRand, Game.advantage_comm]
-    exact Game.advantage_bind_le_nnreal (gen κ).eval _ _ fun d =>
-      advantage_iid_randomTriple_le F κ d (Q κ + 1) (evalF d)
-  have h1 : gReal.advantage mRand ≤
-      2 * (↑(Q κ + 1) : ℝ≥0) / 2 ^ κ + mReal.advantage mRand :=
-    (Game.advantage_triangle gReal mReal mRand).trans (add_le_add hrealHop le_rfl)
-  have h2 : gReal.advantage gIdeal ≤ gReal.advantage mRand + mRand.advantage gIdeal :=
-    Game.advantage_triangle gReal mRand gIdeal
+    peel_binds d
+    exact advantage_iid_randomTriple_le F κ d (Q κ + 1) (evalF d)
   simp_rw [sideEq (dhRealTriple F κ), sideEq (dhRandomTriple F κ)]
-  refine (h2.trans (add_le_add h1 hrandHop)).trans ?_
-  refine (add_le_add (add_le_add le_rfl hmidHop) le_rfl).trans_eq (NNReal.eq ?_)
-  push_cast; ring
+  simp only [Nat.cast_add, Nat.cast_one] at hrealHop hmidHop hrandHop ⊢
+  game_trans [mReal, mRand] using [hrealHop, hmidHop, hrandHop]
 
 /-- **Tight single-DDH concrete reduction for all-honest multi-session UC DHKE** (#11047, #8377,
 #6043, #5293): for any `Q κ`-query-bounded absorbed execution `absorbAdversary ∅ A Z κ aux`, the

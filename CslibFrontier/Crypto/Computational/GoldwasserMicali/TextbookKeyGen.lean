@@ -23,7 +23,6 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.RejectionSampling
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
@@ -31,13 +30,11 @@ import CslibFrontier.Foundations.Data.ZMod.CRTUnits
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RejectionSampling
 import CslibFrontier.Probability.DDGTree.Rejection
-import CslibFrontier.Probability.Option
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.FieldTheory.Finite.Basic
@@ -821,18 +818,17 @@ theorem advantage_textbookGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : �
         (qrRealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n)
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrDistinguisher adversary) n) +
       12 / 2 ^ n := by
+  let ideal (bit : Bool) :=
+    Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
+      encrypt adversary bit n
   have hhop (bit : Bool) :
       Game.advantage
         (ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary bit n))
-        (Encryption.publicKeyGame (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
-          encrypt adversary bit n) ≤
-        1 / 2 ^ n := by
+        (ideal bit) ≤ 1 / 2 ^ n := by
     rw [Encryption.eval_game_eq_publicKeyGame]
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  exact (h4.trans (add_le_add
-    (add_le_add le_rfl (advantage_idealPublicKeyGame_le_qr hsize adversary))
-    le_rfl)).trans_eq (by ring)
+  game_trans [ideal false, ideal true] using
+    [hhop false, advantage_idealPublicKeyGame_le_qr hsize adversary, hhop true]
 
 /-- Single-bit IND-CPA step toward #5293 for textbook Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encrypt`) from `QuadraticResiduosityHard` alone, parameterized by a modulus
@@ -884,20 +880,18 @@ theorem advantage_textbookWordGame_le_qr (maxLen : ℕ → ℕ) {gen : ℕ → P
         (qrRealGame (fun k => ProbComp.eval (gen k)) (qrWordDistinguisher maxLen adversary) n)
         (qrIdealGame (fun k => ProbComp.eval (gen k)) (qrWordDistinguisher maxLen adversary) n) +
       (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n := by
+  let ideal (bit : Bool) :=
+    publicKeyWordGame maxLen (publicKeyLaw (fun k => ProbComp.eval (gen k)) n) adversary bit n
   have hhop (bit : Bool) :
       Game.advantage
         (ProbComp.eval
           (Encryption.gameOn (validBoundedWords maxLen) (textbookKeyGen gen)
             encryptWord adversary bit n))
-        (publicKeyWordGame maxLen (publicKeyLaw (fun k => ProbComp.eval (gen k)) n)
-          adversary bit n) ≤
-        1 / 2 ^ n := by
+        (ideal bit) ≤ 1 / 2 ^ n := by
     rw [Encryption.eval_gameOn_eq_publicKeyGameOn]
     exact Game.advantage_bind_le_of_closeTo (closeTo_textbookKeyGen_publicKeyLaw gen n) _
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  refine (h4.trans (add_le_add (add_le_add le_rfl
-    (advantage_idealPublicKeyWordGame_le_qr maxLen hsize adversary)) le_rfl)).trans_eq ?_
-  ring
+  game_trans [ideal false, ideal true] using
+    [hhop false, advantage_idealPublicKeyWordGame_le_qr maxLen hsize adversary, hhop true]
 
 /-- Multi-bit IND-CPA step toward #5293 for textbook bitwise Goldwasser–Micali encryption
 (`textbookKeyGen gen`, `encryptWord`) from `QuadraticResiduosityHard` alone, parameterized by a
