@@ -8382,6 +8382,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Memory
 public import CslibFrontier.Probability.MarkovChain.PortObstruction
 public import CslibFrontier.Foundations.Data.BitString.ParityInterpolation
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.Onto
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.Call
 public import CslibFrontier.Computability.Complexity.Problems.TSP.HeldKarp
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ColorPart
