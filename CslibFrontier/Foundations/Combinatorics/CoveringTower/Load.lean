@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Data.Finset.Sym
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.InnerProductSpace.PiL2
 
@@ -270,10 +271,9 @@ private theorem alg {C N y k : ℝ} (hC : 0 ≤ C) (hN : 0 ≤ N) (hy : 0 ≤ y)
   linarith
 
 theorem NN2_nonneg (hb : 0 < b) (m : Sym2 T.Fl → ℕ) : 0 ≤ T.NN2 m := by
-  have hb1 : (1 : ℝ) ≤ b := by exact_mod_cast hb
   unfold NN2
   refine mul_nonneg ?_ (Finset.sum_nonneg fun q _ => ?_)
-  · have : (0 : ℝ) ≤ b - 1 := by linarith
+  · have : (0 : ℝ) ≤ b - 1 := by cast_linarith
     positivity
   · split_ifs <;> positivity
 

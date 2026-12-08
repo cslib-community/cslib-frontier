@@ -12,10 +12,10 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Relation
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -884,8 +884,7 @@ private theorem step_finset_le_two {s : Finset V} {p : V → ℝ}
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_singleton_self v₂))
     have hstep := step_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     rw [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne]
-    push_cast
-    linarith
+    cast_linarith
 
 /-- `Finset`-indexed root potential step for `s.card ≤ 3`. -/
 private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
@@ -912,8 +911,7 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
     have hstep := root_two_children hp1_lo hp1_hi hp2_lo hp2_hi
     simp only [Finset.prod_pair hne, Finset.sum_pair hne, Finset.card_pair hne,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
-    linarith
+    cast_linarith
   · obtain ⟨v₁, v₂, v₃, hne12, hne13, hne23, rfl⟩ := Finset.card_eq_three.mp h3
     obtain ⟨hp1_lo, hp1_hi⟩ := hp v₁ (Finset.mem_insert_self v₁ _)
     obtain ⟨hp2_lo, hp2_hi⟩ := hp v₂ (Finset.mem_insert_of_mem (Finset.mem_insert_self v₂ _))
@@ -926,9 +924,8 @@ private theorem root_finset_le_three {s : Finset V} {p : V → ℝ}
       Finset.sum_insert hnot1, Finset.sum_pair hne23,
       Finset.card_insert_of_notMem hnot1, Finset.card_pair hne23,
       Finset.insert_nonempty, ↓reduceIte]
-    push_cast
     rw [← mul_assoc]
-    linarith
+    cast_linarith
 
 /-- Propagates the subtree entropy bound from children `arcKids arc u` to `u` given a local
 potential step `hstep`. Shared between internal vertices and roots. -/
@@ -1217,13 +1214,13 @@ theorem logb_indepSetCount_fromRel_le_capped [Finite V] {B : Digraph V} (hB : B.
     dsimp only [cap]
     rw [arborescenceCappedEdges, finsum_eq_sum_of_fintype, Nat.cast_sum]
     exact Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
-  have hR : ((arborescenceActiveRoots B).ncard : ℝ) ≤
-      ((Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card : ℝ) := by
+  have hR : (arborescenceActiveRoots B).ncard ≤
+      (Finset.univ.filter fun r => (¬∃ u, arc' u r) ∧ ∃ v, arc' r v).card := by
     rw [← ncard_coe_finset]
-    exact_mod_cast ncard_le_ncard hroots_sub (toFinite _)
+    exact ncard_le_ncard hroots_sub (toFinite _)
   rw [Nat.card_eq_fintype_card]
   rw [hE] at hcore
-  linarith
+  cast_linarith
 
 /-- **Bounded-out-degree out-forest independent-set bound.** When internal vertices have out-degree
 at most `2` and roots have out-degree at most `3`,

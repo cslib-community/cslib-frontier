@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Foundations.Data.Finset.Variance
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Connectivity and spectral expansion
@@ -124,10 +125,8 @@ private theorem expect_ite_neighbor_eq_nonneg {v : V}
   have hcard := card_filter_add_card_filter_not (s := (univ : Finset D))
     (fun i ↦ G.neighbor v i = v)
   rw [card_univ] at hcard
-  have hle : (#{i | ¬G.neighbor v i = v} : ℝ) ≤ #{i | G.neighbor v i = v} := by
-    rw [edgeCount] at hv
-    exact_mod_cast (by omega : #{i | ¬G.neighbor v i = v} ≤ #{i | G.neighbor v i = v})
-  nlinarith
+  rw [edgeCount] at hv
+  cast_nlinarith
 
 /-- If at least half of the edges at every vertex are self-loops, the walk operator is positive
 semidefinite: `0 ≤ 𝔼 v, f v * G.walk f v` for every `f`. -/
@@ -566,8 +565,7 @@ theorem card_pow_lt_two_mul_card_mul_card_filter_neighbor_pow_eq [DecidableEq V]
   have hP' : 1 / (2 * n) < P := by linarith
   rw [div_lt_div_iff₀ (by positivity) (by positivity), one_mul] at hP'
   rw [hcount, ← Nat.cast_lt (α := ℝ)]
-  push_cast
-  linarith
+  cast_linarith
 
 end PointwiseMixing
 
