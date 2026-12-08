@@ -7,9 +7,8 @@ Authors: Renfei Zhou
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.FourRussians.Defs
-public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
+import CslibFrontier.Computability.WordRAM.FourRussians.Defs
+import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
 
 /-!
 # Four-Russians BitOp Predicates and Concrete Witness Tests

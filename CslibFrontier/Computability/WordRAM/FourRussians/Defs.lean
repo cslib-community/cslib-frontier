@@ -36,7 +36,7 @@ predicates or implicit `w = O(log n)` assumptions.
 ## Main results
 
 * `Cslib.WordRAM.FourRussians.capBitOps_isRegOnly`,
-  `Cslib.WordRAM.FourRussians.capBitOps_not_readsWidth`: register-only and width-blindness
+  `Cslib.WordRAM.FourRussians.capBitOps_readsWidth`: register-only and word-width-read
   preservation for `capBitOps`.
 * `Cslib.WordRAM.FourRussians.lookupTableCompatible_iff_bounds`,
   `Cslib.WordRAM.FourRussians.LookupTableCompatible.of_exact`,
@@ -45,11 +45,10 @@ predicates or implicit `w = O(log n)` assumptions.
 * `Cslib.WordRAM.FourRussians.NonAdaptiveFriendly.toLookupTableFriendly`: sequential lowering of
   1-round parallel queries into `LookupTableFriendly`.
 * `Cslib.WordRAM.FourRussians.LookupTableCompatible.atCap`,
-  `Cslib.WordRAM.FourRussians.LookupTableFriendly.atCap`: primary `n`-free `L`-capped bounds.
+  `Cslib.WordRAM.FourRussians.LookupTableFriendly.atCap`: `n`-free `L`-capped arithmetic parameter
+  and oracle-execution envelopes.
 * `Cslib.WordRAM.FourRussians.LookupTableCompatible.atSize`,
-  `Cslib.WordRAM.FourRussians.LookupTableCompatible.atSize_nat`,
-  `Cslib.WordRAM.FourRussians.LookupTableFriendly.atSize`,
-  `Cslib.WordRAM.FourRussians.LookupTableFriendly.atWordWidth`: thin `n`- and `w`-indexed
+  `Cslib.WordRAM.FourRussians.LookupTableFriendly.atWordWidth`: `n`- and `w`-indexed parameter
   corollaries.
 
 ## References
@@ -164,20 +163,18 @@ theorem capBitOps_isRegOnly {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMa
   | branch _ _ _ ih₁ ih₂ => exact and_congr ih₁ ih₂
   | loop _ _ ih | loopUntil _ _ ih => exact ih
 
-/-- `capBitOps` preserves absence of word-width reads. -/
-theorem capBitOps_not_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
+/-- `capBitOps` preserves word-width reads. -/
+theorem capBitOps_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
     (c : Code (extendBitOps B ops none) r) :
-    ¬(capBitOps kMax c).ReadsWidth ↔ ¬c.ReadsWidth := by
-  have hr : (capBitOps kMax c).ReadsWidth ↔ c.ReadsWidth := by
-    induction c with
-    | op o =>
-      simp only [capBitOps, Cslib.Program.Code.map, Sum.map]
-      cases o <;> rfl
-    | skip | rand => rfl
-    | seq _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
-    | branch _ _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
-    | loop _ _ ih | loopUntil _ _ ih => exact ih
-  exact not_congr hr
+    (capBitOps kMax c).ReadsWidth ↔ c.ReadsWidth := by
+  induction c with
+  | op o =>
+    simp only [capBitOps, Cslib.Program.Code.map, Sum.map]
+    cases o <;> rfl
+  | skip | rand => rfl
+  | seq _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
+  | branch _ _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
 
 private theorem capBitOps_mapSimulates_capped {B : Basis} {q r : ℕ} {ops : Fin q → BitOp}
     {k₁ k₂ : ℕ} (hk : k₁ ≤ k₂) (c : Code (extendBitOps B ops none) r) :
@@ -233,13 +230,6 @@ theorem CompatibleAt.output_lt {c : ℕ} {f : BitOp} (hf : CompatibleAt c f)
 /-- `f` is lookup-table compatible if it is `CompatibleAt c f` for some `c`. -/
 @[expose] def LookupTableCompatible (f : BitOp) : Prop := ∃ c, CompatibleAt c f
 
-/-- A lookup-table compatible operation admits a fixed exponent bounding all outputs below
-`2 ^ (c * (k + 1))`. -/
-theorem LookupTableCompatible.output_lt {f : BitOp} (hf : LookupTableCompatible f) :
-    ∃ c, CompatibleAt c f ∧ ∀ k (x : Fin (2 ^ k)), f k x < 2 ^ (c * (k + 1)) :=
-  let ⟨c, hc⟩ := hf
-  ⟨c, hc, hc.output_lt⟩
-
 /-- Equivalence between `LookupTableCompatible` and decoupled time/width bounds `(c, d)`. -/
 theorem lookupTableCompatible_iff_bounds {f : BitOp} :
     LookupTableCompatible f ↔
@@ -258,23 +248,28 @@ theorem lookupTableCompatible_iff_bounds {f : BitOp} :
         (Nat.mul_le_mul_right _ (le_max_of_le_right (le_max_right _ _)))⟩
 
 /-- Build `LookupTableCompatible` from a structured `Code .exact` program running in at most
-`2 ^ (c * (k + 1)) - 1` steps. -/
+`2 ^ (c * (k + 1))` steps (lifted internally to exponent `max c 2 + 1`). -/
 theorem LookupTableCompatible.of_exact {f : BitOp} {c r : ℕ} (p : Code .exact r)
     (out : Fin r) (hnw : ¬p.ReadsWidth)
     (he : ∀ k (x : Fin (2 ^ k)),
-      ∃ y, ExecWithin (c * (k + 1)) p (.init [k, x.val]) y (2 ^ (c * (k + 1)) - 1) ∧
+      ∃ y, ExecWithin (c * (k + 1)) p (.init [k, x.val]) y (2 ^ (c * (k + 1))) ∧
         y.regs out = f k x) : LookupTableCompatible f := by
   let p' : Code .standard r := p.mapSimulates .exactStandard
   have hnw' : ¬p'.ReadsWidth := fun h => hnw (Code.readsWidth_of_mapSimulates .exactStandard h)
   have hnwP : ¬(p'.program out).ReadsWidth := Code.not_readsWidth_program hnw' out
-  refine ⟨max c 2, le_max_right _ _, r, p'.program out, hnwP, fun k x => ?_⟩
+  let c' := max c 2 + 1
+  refine ⟨c', by omega, r, p'.program out, hnwP, fun k x => ?_⟩
   obtain ⟨y, ⟨n, hn, hex⟩, hreg⟩ := he k x
   have hex' := ((hex.mapSimulates .exactStandard).executes out).mono_width hnwP
-    (Nat.mul_le_mul_right _ (le_max_left c 2))
+    (Nat.mul_le_mul_right _ (by omega : c ≤ c'))
   refine ⟨n + 1, ?_, hreg ▸ hex'⟩
   have hpow : 2 ^ (c * (k + 1)) ≤ 2 ^ (max c 2 * (k + 1)) :=
-    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left _ _))
-  have hpos : 0 < 2 ^ (c * (k + 1)) := Nat.two_pow_pos _
+    Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (le_max_left c 2))
+  have h2 : 2 ^ (max c 2 * (k + 1)) + 1 ≤ 2 ^ (c' * (k + 1)) := by
+    have heq : c' * (k + 1) = max c 2 * (k + 1) + (k + 1) := by ring
+    have hpos : 2 ≤ 2 ^ (k + 1) := Nat.pow_le_pow_right two_pos (Nat.succ_pos k)
+    rw [heq, pow_add]
+    nlinarith [Nat.two_pow_pos (max c 2 * (k + 1))]
   omega
 
 /-- Build `LookupTableCompatible` from any polynomially time-bounded width-blind standard
@@ -317,8 +312,8 @@ with word-width guard `max (a * L) w₀ ≤ w`). -/
           max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = L → d.regs srcX = x.val →
           ∃ y, ExecWithin w (capBitOps (L / r + s) code) d y T ∧ y.regs dst = g L x
 
-/-- 1-round parallel subclass of `LookupTableFriendly` (`qAns` injective and disjoint from
-`srcL`, `srcX`, `qK`, and `qX`). -/
+/-- 1-round parallel subclass of `LookupTableFriendly` (`qAns` injective and disjoint from `qK`
+and `qX`). -/
 @[expose] def NonAdaptiveFriendly (g : BitOp) : Prop :=
   ∃ (a q : ℕ) (ops : Fin q → BitOp), 1 ≤ a ∧ (∀ i, LookupTableCompatible (ops i)) ∧
     ∀ r, 1 ≤ r →
@@ -326,14 +321,12 @@ with word-width guard `max (a * L) w₀ ≤ w`). -/
         (srcL srcX dst : Fin nReg) (qK qX qAns : Fin m → Fin nReg)
         (splitCode combineCode : Code .standard nReg),
         srcL ≠ srcX ∧ Function.Injective qAns ∧
-        (∀ j, qAns j ≠ srcL ∧ qAns j ≠ srcX) ∧
         (∀ j₁ j₂, qAns j₁ ≠ qK j₂ ∧ qAns j₁ ≠ qX j₂) ∧
         IsRegOnlyCode splitCode ∧ ¬splitCode.ReadsWidth ∧
         IsRegOnlyCode combineCode ∧ ¬combineCode.ReadsWidth ∧
         ∀ L w (x : Fin (2 ^ L)) (d : Data nReg),
           max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = L → d.regs srcX = x.val →
           ∃ y₁, ExecWithin w splitCode d y₁ T₁ ∧
-            y₁.regs srcL = L ∧ y₁.regs srcX = x.val ∧
             (∀ j, ∃ _ : y₁.regs (qK j) ≤ L / r + s,
               ∃ hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j),
                 Fits w (ops (which j) (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩)) ∧
@@ -417,18 +410,15 @@ private theorem querySeq_exec {q m nReg L s r w : ℕ} (ops : Fin q → BitOp)
     have hinterp : (extendBitOps .standard ops (some (L / r + s))).interp w (.inr (which j))
         (dprev.regs ∘ ![qK j, qX j]) = some v := by
       dsimp only [extendBitOps]
+      rw [hfn]
       have hcond : ((some (L / r + s)).all fun x =>
-          decide ((dprev.regs ∘ ![qK j, qX j]) 0 ≤ x)) = true ∧
-          (dprev.regs ∘ ![qK j, qX j]) 1 < 2 ^ (dprev.regs ∘ ![qK j, qX j]) 0 := by
-        simp only [Function.comp_def, Matrix.cons_val_zero, Matrix.cons_val_one, hk_eq, hx_eq]
+          decide ((![y₁.regs (qK j), y₁.regs (qX j)]) 0 ≤ x)) = true ∧
+          (![y₁.regs (qK j), y₁.regs (qX j)]) 1 <
+            2 ^ (![y₁.regs (qK j), y₁.regs (qX j)]) 0 := by
+        simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
         exact ⟨decide_eq_true hcap, hxlt⟩
       rw [dite_eq_left_of_eq_true (eq_true hcond)]
-      simp only [Function.comp_def, Matrix.cons_val_zero, Matrix.cons_val_one, hx_eq, v]
-      have h_eq : ∀ {a b : ℕ} (ha : y₁.regs (qX j) < 2 ^ a) (hb : y₁.regs (qX j) < 2 ^ b),
-          a = b → ops (which j) a ⟨y₁.regs (qX j), ha⟩ = ops (which j) b ⟨y₁.regs (qX j), hb⟩ := by
-        rintro a b ha hb rfl
-        rfl
-      exact congrArg some (h_eq _ hxlt hk_eq)
+      rfl
     refine ⟨dnext, hprev.seq (ExecWithin.alu hinterp hfit), hmem,
       fun i hi => ?_, fun j' hj' hx' => ?_⟩
     · have hne : qAns j ≠ i := hi j (Nat.lt_succ_self t)
@@ -469,7 +459,7 @@ theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
   rintro ⟨a, q, ops, ha, hops, hr⟩
   refine ⟨a, q, ops, ha, hops, fun r hr1 => ?_⟩
   obtain ⟨m, s, T₁, T₂, w₀, nReg, which, srcL, srcX, dst, qK, qX, qAns, splitCode, combineCode,
-    hsrc, hinj, hdisjSrc, hdisjQ, hsReg, hsNW, hcReg, hcNW, hrun⟩ := hr r hr1
+    hsrc, hinj, hdisjQ, hsReg, hsNW, hcReg, hcNW, hrun⟩ := hr r hr1
   let h0 := baseHomExtendBitOps .standard ops none
   let code := Code.seq (splitCode.mapOp h0)
     (Code.seq (querySeqUncapped ops which qK qX qAns m le_rfl) (combineCode.mapOp h0))
@@ -484,7 +474,7 @@ theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
     · exact hcNW (Code.readsWidth_of_mapOp h0 h)
   refine ⟨s, T₁ + m + T₂, w₀, nReg, srcL, srcX, dst, code, hsrc, hreg, hnw, ?_⟩
   intro L w x d hw hb hL hX
-  obtain ⟨y₁, hy₁, _, _, hq, hcomb⟩ := hrun L w x d hw hb hL hX
+  obtain ⟨y₁, hy₁, hq, hcomb⟩ := hrun L w x d hw hb hL hX
   obtain ⟨d₂, hd₂, hmem, hkeep, hvals⟩ :=
     querySeq_exec ops which qK qX qAns hinj hdisjQ hq m le_rfl
   obtain ⟨y₂, hy₂, hdst⟩ := hcomb d₂ hmem (fun i hi => hkeep i fun j _ => hi j)
@@ -503,8 +493,10 @@ theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
 
 /-! ## Strictly `n`-free `.atCap` envelopes and `.atSize` / `.atWordWidth` corollaries -/
 
-/-- Primary `n`-free envelope for `LookupTableCompatible` up to runtime bit cap `L`: table size
-`≤ C * 2 ^ (2 * L)` bits and build work `≤ C * 2 ^ ((c + 1) * L)`. -/
+/-- Arithmetic parameter envelope for `LookupTableCompatible` up to bit-width bound `L`:
+provides `c, C` with `CompatibleAt c f`, `2 ^ (L + 1) * (c * (L + 1)) ≤ C * 2 ^ (2 * L)`, and
+`2 ^ (L + 1) * 2 ^ (c * (L + 1)) ≤ C * 2 ^ ((c + 1) * L)` (for downstream table compilation,
+while physical table construction belongs to the `#12446` bridge). -/
 theorem LookupTableCompatible.atCap {f : BitOp} (hf : LookupTableCompatible f) :
     ∃ c C : ℕ, CompatibleAt c f ∧
       ∀ L, 2 ^ (L + 1) * (c * (L + 1)) ≤ C * 2 ^ (2 * L) ∧
@@ -581,8 +573,12 @@ private theorem two_rpow_mul_log_le {M : ℕ} (hM : 1 ≤ M) {δ : ℝ} (hδ : 0
   exact Real.rpow_le_rpow (by positivity)
     (by exact_mod_cast Nat.pow_log_le_self 2 (by omega)) hδ
 
-/-- Primary `n`-free envelope for `LookupTableFriendly` up to runtime bit cap `L` (`2 ^ (ε * L)`
-table size and build work). All runtime calls `k ≤ L` share one table at `kMax = L / r + s`. -/
+/-- Arithmetic parameter and oracle-execution envelope for `LookupTableFriendly` at cap bound `L`
+and exponent `0 < ε`: picks `kMax := L / r + s` and a width-blind `ops`-extended program
+executing all `k ≤ L` in `O(1)` steps with `q * 2 ^ (kMax + 1) * (cMax * (kMax + 1))` and
+`q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1))` bounded by `C * 2 ^ (ε * L)` (oracle-basis
+execution and parameter bounds only, deferring physical table compilation and oracle elimination to
+the `#12446` bridge). -/
 theorem LookupTableFriendly.atCap {g : BitOp} (hg : LookupTableFriendly g)
     {ε : ℝ} (hε : 0 < ε) :
     ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
@@ -651,8 +647,9 @@ theorem LookupTableFriendly.atCap {g : BitOp} (hg : LookupTableFriendly g)
   rw [capBitOps_mapSimulates_capped hcap_le code] at hy'
   exact ⟨hlt_w, hreal1, hreal2, y, hy', hgy⟩
 
-/-- Thin `n`-indexed corollary of `LookupTableCompatible.atCap` (`δ` clamped internally, explicit
-chunk size `k = Nat.log 2 n / m`). -/
+/-- Parameter-bound corollary of `LookupTableCompatible.atCap` at `k = Nat.log 2 n / m`,
+bounding `2 ^ (k + 1) * (c * (k + 1))` and `2 ^ (k + 1) * 2 ^ (c * (k + 1))` by
+`C * (n : ℝ) ^ δ` alongside `c * (k + 1) < logWidth 1 n`. -/
 theorem LookupTableCompatible.atSize {f : BitOp} (hf : LookupTableCompatible f)
     {δ : ℝ} (hδ : 0 < δ) :
     ∃ c m C n₀ : ℕ, CompatibleAt c f ∧ 1 ≤ m ∧ 1 ≤ n₀ ∧
@@ -687,67 +684,11 @@ theorem LookupTableCompatible.atSize {f : BitOp} (hf : LookupTableCompatible f)
         (Nat.cast_nonneg C))
   exact ⟨hlogw, hr1, hr2⟩
 
-/-- Existential natural-number size corollary of `LookupTableCompatible.atCap`, yielding `O(n)`
-table size and build work for `m = max (2 * c) (c + 1)`. -/
-theorem LookupTableCompatible.atSize_nat {f : BitOp} (hf : LookupTableCompatible f) :
-    ∃ c m C n₀ : ℕ, CompatibleAt c f ∧ 1 ≤ m ∧ 1 ≤ n₀ ∧
-      ∀ n, n₀ ≤ n → let k := Nat.log 2 n / m
-        c * (k + 1) < logWidth 1 n ∧
-        2 ^ (k + 1) * (c * (k + 1)) ≤ C * n ∧
-        2 ^ (k + 1) * 2 ^ (c * (k + 1)) ≤ C * n := by
-  obtain ⟨c, C, hc, hcap⟩ := hf.atCap
-  let m := max (2 * c) (c + 1)
-  refine ⟨c, m, C, 2 ^ (2 * m * c), hc, by omega, Nat.two_pow_pos _, fun n hn => ?_⟩
-  have hn_pos : 1 ≤ n := (Nat.two_pow_pos _).trans_le hn
-  have hlogw : c * (Nat.log 2 n / m + 1) < logWidth 1 n :=
-    mul_log_div_add_one_lt_logWidth (by omega) (Nat.le_log_of_pow_le Nat.one_lt_two hn)
-      (le_max_left _ _)
-  have hpow_n : 2 ^ ((c + 1) * (Nat.log 2 n / m)) ≤ n :=
-    (Nat.pow_le_pow_right two_pos ((Nat.mul_le_mul_right _ (le_max_right _ _)).trans
-      (Nat.mul_div_le _ _))).trans (Nat.pow_log_le_self 2 (by omega))
-  have hpow2_n : 2 ^ (2 * (Nat.log 2 n / m)) ≤ n :=
-    (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ (Nat.le_succ_of_le hc.1))).trans hpow_n
-  obtain ⟨h1, h2⟩ := hcap (Nat.log 2 n / m)
-  exact ⟨hlogw, h1.trans (Nat.mul_le_mul_left C hpow2_n), h2.trans (Nat.mul_le_mul_left C hpow_n)⟩
-
-/-- Thin `n`-indexed corollary of `LookupTableFriendly.atCap` at `L = M * Nat.log 2 n` and
-`ε = δ / max M 1`. -/
-theorem LookupTableFriendly.atSize {g : BitOp} (hg : LookupTableFriendly g)
-    (M : ℕ) {δ : ℝ} (hδ : 0 < δ) :
-    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
-      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
-      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
-      (∀ i, CompatibleAt cMax (ops i)) ∧
-      ∀ n w k (x : Fin (2 ^ k)) (d : Data nReg),
-        1 ≤ n → k ≤ M * Nat.log 2 n → max (a * (M * Nat.log 2 n)) w₀ ≤ w →
-        d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
-        let kMax := (M * Nat.log 2 n) / r + s
-        cMax * (kMax + 1) < w ∧
-        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ δ ∧
-        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ δ ∧
-        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = g k x := by
-  let M' := max M 1
-  have hM'_pos : 0 < (M' : ℝ) := by exact_mod_cast (by omega : 0 < M')
-  have hε : 0 < δ / M' := div_pos hδ hM'_pos
-  obtain ⟨a, q, cMax, r, s, T, w₀, nReg, C, ops, srcL, srcX, dst, code,
-    ha, hr1, hsrc, hreg, hnw, hcMax, hcap⟩ := hg.atCap hε
-  refine ⟨a, q, cMax, r, s, T, w₀, nReg, C, ops, srcL, srcX, dst, code,
-    ha, hr1, hsrc, hreg, hnw, hcMax, fun n w k x d hn hk hw hb hL hX => ?_⟩
-  obtain ⟨hwlt, h1, h2, y, hy, hgy⟩ := hcap (M * Nat.log 2 n) w k x d hk hw hb hL hX
-  have hM_le_real : ((M * Nat.log 2 n : ℕ) : ℝ) ≤ (M' : ℝ) * Nat.log 2 n := by
-    push_cast
-    exact mul_le_mul_of_nonneg_right (by exact_mod_cast le_max_left M 1) (Nat.cast_nonneg _)
-  have hexp_le : (δ / M') * ((M * Nat.log 2 n : ℕ) : ℝ) ≤ δ * Nat.log 2 n :=
-    (mul_le_mul_of_nonneg_left hM_le_real (by positivity)).trans_eq (by
-      field_simp [hM'_pos.ne'])
-  have hrpow : (2 : ℝ) ^ ((δ / M') * ((M * Nat.log 2 n : ℕ) : ℝ)) ≤ (n : ℝ) ^ δ :=
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num) hexp_le).trans (two_rpow_mul_log_le hn hδ.le)
-  exact ⟨hwlt, h1.trans (mul_le_mul_of_nonneg_left hrpow (Nat.cast_nonneg C)),
-    h2.trans (mul_le_mul_of_nonneg_left hrpow (Nat.cast_nonneg C)), y, hy, hgy⟩
-
-/-- Thin word-width corollary of `LookupTableFriendly.atCap` for `L ≤ logWidth C_w M` and
-`ε = δ / max C_w 1`, giving `O_δ(M ^ δ)` table space and build work with an existential multiplier
-`1 ≤ a` (`max (a * L) w₀ ≤ w`). -/
+/-- Word-width parameter corollary of `LookupTableFriendly.atCap` for `L ≤ logWidth C_w M` and
+`ε = δ / max C_w 1`, bounding `q * 2 ^ (kMax + 1) * (cMax * (kMax + 1))` and
+`q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1))` by `(C : ℝ) * (M : ℝ) ^ δ` alongside
+oracle-basis execution under cap `kMax` (physical table compilation is deferred to the `#12446`
+bridge). -/
 theorem LookupTableFriendly.atWordWidth {g : BitOp} (hg : LookupTableFriendly g)
     (C_w : ℕ) {δ : ℝ} (hδ : 0 < δ) :
     ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)

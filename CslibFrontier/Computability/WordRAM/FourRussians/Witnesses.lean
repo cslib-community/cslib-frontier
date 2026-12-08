@@ -17,9 +17,8 @@ import CslibFrontier.Foundations.Data.Nat.Bitwise.SumTree
 # Concrete Four-Russians BitOp Witnesses and Non-Vacuity Separations
 
 Provides concrete bit operations (`popcountBitOp`, `countZerosBitOp`), positive compatibility and
-1-round parallel / adaptive reducibility certificates (`popcountBitOp_lookupTableCompatible`,
-`popcountBitOp_nonAdaptiveFriendly`, `popcountBitOp_lookupTableFriendly`), width-dependence
-witness (`countZerosBitOp_lookupTableCompatible`, `countZerosBitOp_two_ne_four`), and a
+1-round parallel reducibility certificates (`popcountBitOp_lookupTableCompatible`,
+`popcountBitOp_nonAdaptiveFriendly`, `countZerosBitOp_lookupTableCompatible`), and a
 super-exponential non-compatible separation (`superexp_not_lookupTableCompatible`).
 
 ## Main definitions
@@ -30,12 +29,10 @@ super-exponential non-compatible separation (`superexp_not_lookupTableCompatible
 ## Main results
 
 * `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableCompatible`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`,
-  `Cslib.WordRAM.FourRussians.popcountBitOp_lookupTableFriendly`: positive compatibility and
-  1-round parallel / adaptive reducibility certificates for `popcountBitOp` (plus concrete
-  `atCap`, `atSize`, and `atWordWidth` envelope instantiations).
+  `Cslib.WordRAM.FourRussians.popcountBitOp_nonAdaptiveFriendly`: positive compatibility and
+  1-round parallel reducibility certificates for `popcountBitOp`.
 * `Cslib.WordRAM.FourRussians.countZerosBitOp_lookupTableCompatible`: compatibility certificate
-  and width-`k` separation witness for `countZerosBitOp`.
+  for `countZerosBitOp`.
 * `Cslib.WordRAM.FourRussians.superexp_not_lookupTableCompatible`: non-vacuity separation proving
   `fun k _ => 2 ^ (k * k)` is not `LookupTableCompatible`.
 -/
@@ -173,7 +170,7 @@ private theorem popcountCode_exec (k : ℕ) (x : Fin (2 ^ k)) :
           by simpa [Data.set] using hy6⟩
 
 private theorem six_mul_add_ten_le_pow (k : ℕ) :
-    6 * k + 10 ≤ 2 ^ (4 * (k + 1)) - 1 := by
+    6 * k + 10 ≤ 2 ^ (4 * (k + 1)) := by
   induction k with
   | zero => decide
   | succ m ih =>
@@ -208,304 +205,166 @@ theorem countZerosBitOp_lookupTableCompatible : LookupTableCompatible countZeros
   wram_exec [hy6, hy2]
   exact ⟨le_trans (by omega) (six_mul_add_ten_le_pow k), by simp [countZerosBitOp, popcountBitOp]⟩
 
-/-! ## `NonAdaptiveFriendly` and `LookupTableFriendly` for `popcountBitOp` -/
+/-! ## `NonAdaptiveFriendly` for `popcountBitOp` -/
 
-private def pcPrefixChunks (r : ℕ) : (t : ℕ) → t ≤ r - 1 → Code .standard (8 + 3 * r)
+private def pcChunkLoop (r : ℕ) : (t : ℕ) → t ≤ r → Code .standard (7 + 3 * r)
   | 0, _ => .skip
   | t + 1, ht =>
-    let j : Fin r := ⟨t, by omega⟩
-    let qK : Fin (8 + 3 * r) := ⟨8 + j.val, by omega⟩
-    let qX : Fin (8 + 3 * r) := ⟨8 + r + j.val, by omega⟩
-    .seq (pcPrefixChunks r t (Nat.le_of_lt ht))
+    let qK : Fin (7 + 3 * r) := ⟨7 + t, by omega⟩
+    let qX : Fin (7 + 3 * r) := ⟨7 + r + t, by omega⟩
+    .seq (pcChunkLoop r t (Nat.le_of_lt ht))
       (.seq (.op (.copy qK ⟨3, by omega⟩))
-        (.seq (.op (Op.bin .and qX ⟨5, by omega⟩ ⟨7, by omega⟩))
-          (.op (Op.bin .shiftRight ⟨5, by omega⟩ ⟨5, by omega⟩ ⟨3, by omega⟩))))
+        (.seq (.op (Op.bin .and qX ⟨4, by omega⟩ ⟨5, by omega⟩))
+          (.op (Op.bin .shiftRight ⟨4, by omega⟩ ⟨4, by omega⟩ ⟨3, by omega⟩))))
 
-private def pcPrefixCode (r : ℕ) : Code .standard (8 + 3 * r) :=
-  if h2 : 2 ≤ r then
-    .seq (.op (.const ⟨7, by omega⟩ 1))
-      (.seq (.op (Op.bin .shiftLeft ⟨7, by omega⟩ ⟨7, by omega⟩ ⟨3, by omega⟩))
-        (.seq (.op (Op.bin .sub ⟨7, by omega⟩ ⟨7, by omega⟩ ⟨6, by omega⟩))
-          (pcPrefixChunks r (r - 1) le_rfl)))
-  else .skip
+private def pcSplitCode (r : ℕ) : Code .standard (7 + 3 * r) :=
+  .seq (.op (.const ⟨2, by omega⟩ r))
+    (.seq (.op (Op.bin .div ⟨3, by omega⟩ ⟨0, by omega⟩ ⟨2, by omega⟩))
+      (.seq (.op (.const ⟨6, by omega⟩ 1))
+        (.seq (.op (Op.bin .add ⟨3, by omega⟩ ⟨3, by omega⟩ ⟨6, by omega⟩))
+          (.seq (.op (.copy ⟨4, by omega⟩ ⟨1, by omega⟩))
+            (.seq (.op (Op.bin .shiftLeft ⟨5, by omega⟩ ⟨6, by omega⟩ ⟨3, by omega⟩))
+              (.seq (.op (Op.bin .sub ⟨5, by omega⟩ ⟨5, by omega⟩ ⟨6, by omega⟩))
+                (pcChunkLoop r r le_rfl)))))))
 
-private def pcSplitCode (r : ℕ) (hr : 1 ≤ r) : Code .standard (8 + 3 * r) :=
-  let rL : Fin (8 + 3 * r) := ⟨0, by omega⟩
-  let rX : Fin (8 + 3 * r) := ⟨1, by omega⟩
-  let rR : Fin (8 + 3 * r) := ⟨2, by omega⟩
-  let rQ : Fin (8 + 3 * r) := ⟨3, by omega⟩
-  let rRem : Fin (8 + 3 * r) := ⟨4, by omega⟩
-  let rCur : Fin (8 + 3 * r) := ⟨5, by omega⟩
-  let rOne : Fin (8 + 3 * r) := ⟨6, by omega⟩
-  let jLast : Fin r := ⟨r - 1, by omega⟩
-  let qKLast : Fin (8 + 3 * r) := ⟨8 + jLast.val, by omega⟩
-  let qXLast : Fin (8 + 3 * r) := ⟨8 + r + jLast.val, by omega⟩
-  let initCode : Code .standard (8 + 3 * r) :=
-    .seq (.op (.const rR r))
-      (.seq (.op (Op.bin .div rQ rL rR))
-        (.seq (.op (Op.bin .mod rRem rL rR))
-          (.seq (.op (.copy rCur rX))
-            (.op (.const rOne 1)))))
-  let tailCode : Code .standard (8 + 3 * r) :=
-    .seq (.op (Op.bin .add qKLast rQ rRem))
-      (.op (.copy qXLast rCur))
-  .seq initCode (.seq (pcPrefixCode r) tailCode)
-
-private def pcCombineAux (r : ℕ) : (t : ℕ) → t ≤ r → Code .standard (8 + 3 * r)
+private def pcCombineAux (r : ℕ) : (t : ℕ) → t ≤ r → Code .standard (7 + 3 * r)
   | 0, _ => .op (.const ⟨2, by omega⟩ 0)
   | t + 1, ht =>
-    let qAns : Fin (8 + 3 * r) := ⟨8 + 2 * r + t, by omega⟩
     .seq (pcCombineAux r t (Nat.le_of_lt ht))
-      (.op (Op.bin .add ⟨2, by omega⟩ ⟨2, by omega⟩ qAns))
+      (.op (Op.bin .add ⟨2, by omega⟩ ⟨2, by omega⟩ ⟨7 + 2 * r + t, by omega⟩))
 
-private theorem pcPrefixChunks_reg_nw (r : ℕ) :
-    ∀ t (ht : t ≤ r - 1),
-      IsRegOnlyCode (pcPrefixChunks r t ht) ∧ ¬(pcPrefixChunks r t ht).ReadsWidth
+private theorem pcChunkLoop_reg_nw (r : ℕ) :
+    ∀ t (ht : t ≤ r), IsRegOnlyCode (pcChunkLoop r t ht) ∧ ¬(pcChunkLoop r t ht).ReadsWidth
   | 0, _ => ⟨trivial, id⟩
   | t + 1, ht => by
-    obtain ⟨h1, h2⟩ := pcPrefixChunks_reg_nw r t (Nat.le_of_lt ht)
+    obtain ⟨h1, h2⟩ := pcChunkLoop_reg_nw r t (Nat.le_of_lt ht)
     refine ⟨⟨h1, trivial, trivial, trivial⟩, fun h => by
-      simp [pcPrefixChunks, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h2] at h⟩
+      simp [pcChunkLoop, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h2] at h⟩
 
-private theorem pcSplitCode_reg_nw (r : ℕ) (hr : 1 ≤ r) :
-    IsRegOnlyCode (pcSplitCode r hr) ∧ ¬(pcSplitCode r hr).ReadsWidth := by
-  have hpre : IsRegOnlyCode (pcPrefixCode r) ∧ ¬(pcPrefixCode r).ReadsWidth := by
-    by_cases h2 : 2 ≤ r
-    · obtain ⟨h1, hnw⟩ := pcPrefixChunks_reg_nw r (r - 1) le_rfl
-      dsimp only [pcPrefixCode]
-      split_ifs
-      refine ⟨⟨trivial, trivial, trivial, h1⟩, fun h => by
-        simp [Code.ReadsWidth, Op.ReadsWidth, Op.bin, hnw] at h⟩
-    · dsimp only [pcPrefixCode]
-      split_ifs
-      exact ⟨trivial, id⟩
-  unfold pcSplitCode
-  refine ⟨⟨⟨trivial, trivial, trivial, trivial, trivial⟩, hpre.1, trivial, trivial⟩, fun h => by
-    simp [Code.ReadsWidth, Op.ReadsWidth, Op.bin, hpre.2] at h⟩
+private theorem pcSplitCode_reg_nw (r : ℕ) :
+    IsRegOnlyCode (pcSplitCode r) ∧ ¬(pcSplitCode r).ReadsWidth := by
+  obtain ⟨h1, h2⟩ := pcChunkLoop_reg_nw r r le_rfl
+  refine ⟨⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, h1⟩, fun h => by
+    simp [pcSplitCode, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h2] at h⟩
 
 private theorem pcCombineAux_reg_nw (r : ℕ) :
-    ∀ t (ht : t ≤ r),
-      IsRegOnlyCode (pcCombineAux r t ht) ∧ ¬(pcCombineAux r t ht).ReadsWidth
+    ∀ t (ht : t ≤ r), IsRegOnlyCode (pcCombineAux r t ht) ∧ ¬(pcCombineAux r t ht).ReadsWidth
   | 0, _ => ⟨trivial, id⟩
   | t + 1, ht => by
     obtain ⟨h1, h2⟩ := pcCombineAux_reg_nw r t (Nat.le_of_lt ht)
     refine ⟨⟨h1, trivial⟩, fun h => by
       simp [pcCombineAux, Code.ReadsWidth, Op.ReadsWidth, Op.bin, h2] at h⟩
 
-private theorem pcPrefixChunks_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 2 ≤ r)
-    (hw : max L (max r 2) ≤ w) :
-    ∀ t (ht : t ≤ r - 1) (d : Data (8 + 3 * r)),
-      d.regs ⟨3, by omega⟩ = L / r →
-      d.regs ⟨5, by omega⟩ = x.val →
-      d.regs ⟨7, by omega⟩ = 2 ^ (L / r) - 1 →
-      ∃ y, ExecWithin w (pcPrefixChunks r t ht) d y (3 * t) ∧
-        y.regs ⟨3, by omega⟩ = L / r ∧
-        y.regs ⟨5, by omega⟩ = x.val / 2 ^ (t * (L / r)) ∧
-        y.regs ⟨7, by omega⟩ = 2 ^ (L / r) - 1 ∧
-        (∀ i : Fin (8 + 3 * r), i.val < 8 ∨ 8 + 2 * r ≤ i.val →
-          i.val ≠ 5 → y.regs i = d.regs i) ∧
-        (∀ (j : Fin r), j.val < t →
-          y.regs ⟨8 + j.val, by omega⟩ = L / r ∧
-          y.regs ⟨8 + r + j.val, by omega⟩ = (x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)) := by
+private theorem chunk_width_lt {r L w : ℕ} (hr : 2 ≤ r) (hw : max L (max r 3) ≤ w) :
+    L / r + 1 < w := by
+  have hdiv : L / r ≤ L / 2 := Nat.div_le_div_left hr (by omega)
+  omega
+
+private theorem pcChunkLoop_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 2 ≤ r)
+    (hw : max L (max r 3) ≤ w) :
+    ∀ t (ht : t ≤ r) (d : Data (7 + 3 * r)),
+      d.regs ⟨3, by omega⟩ = L / r + 1 →
+      d.regs ⟨4, by omega⟩ = x.val →
+      d.regs ⟨5, by omega⟩ = 2 ^ (L / r + 1) - 1 →
+      ∃ y, ExecWithin w (pcChunkLoop r t ht) d y (3 * t) ∧
+        y.regs ⟨3, by omega⟩ = L / r + 1 ∧
+        y.regs ⟨4, by omega⟩ = x.val / 2 ^ (t * (L / r + 1)) ∧
+        y.regs ⟨5, by omega⟩ = 2 ^ (L / r + 1) - 1 ∧
+        ∀ (j : Fin r), j.val < t →
+          y.regs ⟨7 + j.val, by omega⟩ = L / r + 1 ∧
+          y.regs ⟨7 + r + j.val, by omega⟩ =
+            (x.val / 2 ^ (j.val * (L / r + 1))) % 2 ^ (L / r + 1) := by
   intro t
   induction t with
   | zero =>
     intro ht d hQ hCur hMask
-    refine ⟨d, ⟨0, Nat.zero_le _, Cslib.Program.Exec.skip⟩, hQ, by simpa using hCur, hMask,
-      fun _ _ _ => rfl, fun j hj => absurd hj (Nat.not_lt_zero _)⟩
+    exact ⟨d, ⟨0, Nat.zero_le _, Cslib.Program.Exec.skip⟩, hQ, by simpa using hCur, hMask,
+      fun j hj => absurd hj (Nat.not_lt_zero _)⟩
   | succ m ih =>
     intro ht d hQ hCur hMask
-    obtain ⟨y₁, hex₁, hQ₁, hCur₁, hMask₁, hpres₁, hchunks₁⟩ :=
+    obtain ⟨y₁, hex₁, hQ₁, hCur₁, hMask₁, hchunks₁⟩ :=
       ih (Nat.le_of_lt ht) d hQ hCur hMask
-    have hq_lt : L / r < w :=
-      (Nat.div_le_div_left hr (by omega)).trans_lt (by omega)
-    have hpow_fit : Fits w (2 ^ (L / r)) := Nat.pow_lt_pow_right one_lt_two hq_lt
-    have hmod_fit : Fits w ((x.val / 2 ^ (m * (L / r))) % 2 ^ (L / r)) :=
+    have hpow_fit : Fits w (2 ^ (L / r + 1)) :=
+      Nat.pow_lt_pow_right one_lt_two (chunk_width_lt hr hw)
+    have hmod_fit : Fits w ((x.val / 2 ^ (m * (L / r + 1))) % 2 ^ (L / r + 1)) :=
       (Nat.mod_lt _ (Nat.two_pow_pos _)).trans hpow_fit
-    have hshr_fit : Fits w (x.val / 2 ^ ((m + 1) * (L / r))) :=
+    have hshr_fit : Fits w (x.val / 2 ^ ((m + 1) * (L / r + 1))) :=
       (Nat.div_le_self _ _).trans_lt (x.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
-    have hdiv_eq : (x.val / 2 ^ (m * (L / r))) >>> (L / r) =
-        x.val / 2 ^ ((m + 1) * (L / r)) := by
+    have hdiv_eq : (x.val / 2 ^ (m * (L / r + 1))) >>> (L / r + 1) =
+        x.val / 2 ^ ((m + 1) * (L / r + 1)) := by
       rw [Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul, ← pow_add,
-        show m * (L / r) + L / r = (m + 1) * (L / r) by ring]
+        show m * (L / r + 1) + (L / r + 1) = (m + 1) * (L / r + 1) by ring]
     refine WP.exists_execWithin (WP.seq (WP.of_execWithin hex₁ ?_))
     wram_exec [hQ₁, hCur₁, hMask₁, Nat.and_two_pow_sub_one_eq_mod, hdiv_eq]
-    refine ⟨by wram_simp [hQ₁], by wram_simp, by wram_simp [hMask₁], fun i hi hi5 => ?_,
-      fun j hj => ?_⟩
-    · wram_simp [Fin.ext_iff, show i.val ≠ 8 + m by omega,
-        show i.val ≠ 8 + r + m by omega, show i.val ≠ 5 from hi5]
-      exact hpres₁ i hi hi5
-    · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with heq | hlt
-      · refine ⟨by wram_simp [Fin.ext_iff, heq, hQ₁], by wram_simp [Fin.ext_iff, heq]⟩
-      · obtain ⟨hc1, hc2⟩ := hchunks₁ j hlt
-        refine ⟨?_, ?_⟩
-        · wram_simp [Fin.ext_iff, show 8 + j.val ≠ 8 + m by omega,
-            show 8 + j.val ≠ 8 + r + m by omega, hc1]
-        · wram_simp [Fin.ext_iff, show 8 + r + j.val ≠ 8 + m by omega,
-            show 8 + r + j.val ≠ 8 + r + m by omega, hc2]
+    refine ⟨by wram_simp [hQ₁], by wram_simp, by wram_simp [hMask₁], fun j hj => ?_⟩
+    rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj) with heq | hlt
+    · refine ⟨by wram_simp [Fin.ext_iff, heq, hQ₁], by wram_simp [Fin.ext_iff, heq]⟩
+    · obtain ⟨hc1, hc2⟩ := hchunks₁ j hlt
+      refine ⟨?_, ?_⟩
+      · wram_simp [Fin.ext_iff, show 7 + j.val ≠ 7 + m by omega,
+          show 7 + j.val ≠ 7 + r + m by omega, hc1]
+      · wram_simp [Fin.ext_iff, show 7 + r + j.val ≠ 7 + m by omega,
+          show 7 + r + j.val ≠ 7 + r + m by omega, hc2]
 
-private theorem pcPrefixCode_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 1 ≤ r)
-    (hw : max L (max r 2) ≤ w) (d : Data (8 + 3 * r))
-    (hQ : d.regs ⟨3, by omega⟩ = L / r) (hCur : d.regs ⟨5, by omega⟩ = x.val)
-    (hOne : d.regs ⟨6, by omega⟩ = 1) :
-    ∃ y, ExecWithin w (pcPrefixCode r) d y (3 * (r - 1) + 3) ∧
-      y.regs ⟨3, by omega⟩ = L / r ∧
-      y.regs ⟨5, by omega⟩ = x.val / 2 ^ ((r - 1) * (L / r)) ∧
-      (∀ i : Fin (8 + 3 * r), i.val < 8 ∨ 8 + 2 * r ≤ i.val →
-        i.val ≠ 5 → i.val ≠ 7 → y.regs i = d.regs i) ∧
-      (∀ (j : Fin r), j.val < r - 1 →
-        y.regs ⟨8 + j.val, by omega⟩ = L / r ∧
-        y.regs ⟨8 + r + j.val, by omega⟩ = (x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)) := by
-  by_cases h2 : 2 ≤ r
-  · have hq_lt : L / r < w := (Nat.div_le_div_left h2 (by omega)).trans_lt (by omega)
-    have hpow_fit : Fits w (2 ^ (L / r)) := Nat.pow_lt_pow_right one_lt_two hq_lt
-    have hmask_fit : Fits w (2 ^ (L / r) - 1) := (Nat.sub_le _ 1).trans_lt hpow_fit
-    have h1_fit : Fits w 1 :=
-      (by decide : 1 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-    rw [pcPrefixCode]
-    simp only [h2, ↓reduceDIte]
-    refine WP.exists_execWithin ?_
-    wram_exec [hQ, hCur, hOne, Nat.one_shiftLeft]
-    refine WP.name fun d₃ hd₃ => ?_
-    obtain ⟨y, hy, hyQ, hyCur, _, hyPres, hyChunks⟩ :=
-      pcPrefixChunks_exec (x := x) h2 hw (r - 1) le_rfl d₃
-        (by simp [hd₃, Data.set, Fin.ext_iff, hQ]) (by simp [hd₃, Data.set, Fin.ext_iff, hCur])
-        (by simp [hd₃, Data.set])
-    refine WP.of_execWithin hy ⟨by omega, hyQ, hyCur, fun i hi hi5 hi7 => ?_, hyChunks⟩
-    exact (hyPres i hi hi5).trans (by simp [hd₃, Data.set, Fin.ext_iff, hi7])
-  · have hr1 : r = 1 := by omega
-    rw [pcPrefixCode]
-    simp only [h2, ↓reduceDIte]
-    exact ⟨d, ⟨0, Nat.zero_le _, Cslib.Program.Exec.skip⟩, hQ, by simpa [hr1] using hCur,
-      fun _ _ _ _ => rfl, fun j hj => by omega⟩
-
-private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 1 ≤ r)
-    (hw : max L (max r 2) ≤ w) {d : Data (8 + 3 * r)}
+private theorem pcSplitCode_exec {r L w : ℕ} {x : Fin (2 ^ L)} (hr : 2 ≤ r)
+    (hw : max L (max r 3) ≤ w) {d : Data (7 + 3 * r)}
     (hd0 : d.regs ⟨0, by omega⟩ = L) (hd1 : d.regs ⟨1, by omega⟩ = x.val) :
-    ∃ y, ExecWithin w (pcSplitCode r hr) d y (3 * r + 7) ∧
-      y.regs ⟨0, by omega⟩ = L ∧ y.regs ⟨1, by omega⟩ = x.val ∧
-      (∀ (j : Fin r), y.regs ⟨8 + j.val, by omega⟩ =
-        if j.val < r - 1 then L / r else L / r + L % r) ∧
-      (∀ (j : Fin r), y.regs ⟨8 + r + j.val, by omega⟩ =
-        if j.val < r - 1 then (x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)
-        else x.val / 2 ^ ((r - 1) * (L / r))) := by
-  have h1_fit : Fits w 1 :=
-    (by decide : 1 < 2 ^ 2).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+    ∃ y, ExecWithin w (pcSplitCode r) d y (3 * r + 7) ∧
+      (∀ (j : Fin r), y.regs ⟨7 + j.val, by omega⟩ = L / r + 1) ∧
+      (∀ (j : Fin r), y.regs ⟨7 + r + j.val, by omega⟩ =
+        (x.val / 2 ^ (j.val * (L / r + 1))) % 2 ^ (L / r + 1)) := by
   have hr_fit : Fits w r := Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hL_fit : Fits w L := Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hQ_fit : Fits w (L / r) := (Nat.div_le_self L r).trans_lt hL_fit
-  have hRem_fit : Fits w (L % r) := (Nat.mod_lt L hr).trans hr_fit
+  have h1_fit : Fits w 1 :=
+    (by decide : 1 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos (by omega))
+  have hQ_fit : Fits w (L / r) := (Nat.div_le_self L r).trans_lt
+    (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
+  have hQ1_fit : Fits w (L / r + 1) :=
+    (chunk_width_lt hr hw).trans Nat.lt_two_pow_self
   have hx_fit : Fits w x.val := x.isLt.trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hLastK_fit : Fits w (L / r + L % r) := by
-    have : L / r + L % r ≤ L := by
-      have hdm := Nat.div_add_mod L r
-      have : L / r ≤ r * (L / r) := Nat.le_mul_of_pos_left _ hr
-      omega
-    exact this.trans_lt hL_fit
-  have hLastX_fit : Fits w (x.val / 2 ^ ((r - 1) * (L / r))) :=
-    (Nat.div_le_self _ _).trans_lt hx_fit
-  wram_exec [pcSplitCode, hd0, hd1]
-  refine WP.name fun d₅ hd₅ => ?_
-  obtain ⟨y₁, hy₁, hyQ, hyCur, hyPres, hyChunks⟩ := pcPrefixCode_exec (x := x) hr hw d₅
-    (by simp [hd₅, Data.set, Fin.ext_iff]) (by simp [hd₅, Data.set, Fin.ext_iff])
-    (by simp [hd₅, Data.set])
-  refine WP.of_execWithin hy₁ ?_
-  have hlt8 : ∀ (k : ℕ) (_ : k < 5), k < 8 ∧ k ≠ 5 ∧ k ≠ 7 := fun _ _ => by omega
-  have hpres : ∀ (k : ℕ) (hk : k < 5), y₁.regs ⟨k, by omega⟩ = d₅.regs ⟨k, by omega⟩ :=
-    fun k hk => hyPres ⟨k, by omega⟩ (Or.inl (hlt8 k hk).1) (hlt8 k hk).2.1 (hlt8 k hk).2.2
-  have hRem_eq : y₁.regs ⟨4, by omega⟩ = L % r := by
-    simpa [hd₅, Data.set, Fin.ext_iff] using hpres 4 (by omega)
-  wram_exec [hyQ, hyCur, hRem_eq]
-  have h0_eq : y₁.regs ⟨0, by omega⟩ = L :=
-    (by simpa [hd₅, Data.set, Fin.ext_iff] using hpres 0 (by omega) :
-      y₁.regs ⟨0, by omega⟩ = d.regs ⟨0, by omega⟩).trans hd0
-  have h1_eq : y₁.regs ⟨1, by omega⟩ = x.val :=
-    (by simpa [hd₅, Data.set, Fin.ext_iff] using hpres 1 (by omega) :
-      y₁.regs ⟨1, by omega⟩ = d.regs ⟨1, by omega⟩).trans hd1
-  refine ⟨by wram_simp [Fin.ext_iff, show (0 : ℕ) ≠ 8 + (r - 1) by omega,
-      show (0 : ℕ) ≠ 8 + r + (r - 1) by omega, h0_eq],
-    by wram_simp [Fin.ext_iff, show (1 : ℕ) ≠ 8 + (r - 1) by omega,
-      show (1 : ℕ) ≠ 8 + r + (r - 1) by omega, h1_eq], fun j => ?_, fun j => ?_⟩
-  · by_cases hj : j.val < r - 1
-    · wram_simp [Fin.ext_iff, show 8 + j.val ≠ 8 + (r - 1) by omega,
-        show 8 + j.val ≠ 8 + r + (r - 1) by omega, hj, (hyChunks j hj).1]
-    · have hj_eq : j.val = r - 1 := by omega
-      wram_simp [Fin.ext_iff, hj, hj_eq, show 8 + (r - 1) ≠ 8 + r + (r - 1) by omega]
-  · by_cases hj : j.val < r - 1
-    · wram_simp [Fin.ext_iff, show 8 + r + j.val ≠ 8 + (r - 1) by omega,
-        show 8 + r + j.val ≠ 8 + r + (r - 1) by omega, hj, (hyChunks j hj).2]
-    · have hj_eq : j.val = r - 1 := by omega
-      wram_simp [Fin.ext_iff, hj, hj_eq]
+  have hpow_fit : Fits w (2 ^ (L / r + 1)) :=
+    Nat.pow_lt_pow_right one_lt_two (chunk_width_lt hr hw)
+  have hmask_fit : Fits w (2 ^ (L / r + 1) - 1) := (Nat.sub_le _ 1).trans_lt hpow_fit
+  refine WP.exists_execWithin ?_
+  wram_exec [pcSplitCode, hd0, hd1, Nat.one_shiftLeft]
+  refine WP.name fun d₇ hd₇ => ?_
+  obtain ⟨y, hy, _, _, _, hyChunks⟩ := pcChunkLoop_exec (x := x) hr hw r le_rfl d₇
+    (by simp [hd₇, Data.set, Fin.ext_iff]) (by simp [hd₇, Data.set, Fin.ext_iff])
+    (by simp [hd₇, Data.set])
+  exact WP.of_execWithin hy ⟨by omega, fun j => (hyChunks j j.isLt).1,
+    fun j => (hyChunks j j.isLt).2⟩
 
-private theorem popcount_chunks_eq {r L : ℕ} (x : Fin (2 ^ L)) (hr : 1 ≤ r) :
-    (Finset.range r).sum (fun j =>
-      if j < r - 1 then ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length
-      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length) =
-        popcountBitOp L x := by
-  have hprefix : ∀ t ≤ r - 1,
-      (Finset.range t).sum (fun j =>
-          ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length) +
-        ((x.val / 2 ^ (t * (L / r))) % 2 ^ (L - t * (L / r))).bitIndices.length =
-        (x.val % 2 ^ L).bitIndices.length := by
+private theorem popcount_split (k x : ℕ) :
+    (x % 2 ^ k).bitIndices.length + (x / 2 ^ k).bitIndices.length = x.bitIndices.length := by
+  have hx : x < 2 ^ x := Nat.lt_two_pow_self
+  have hkx : x < 2 ^ (k + x) := hx.trans_le (Nat.pow_le_pow_right two_pos (Nat.le_add_left x k))
+  have hdiv : x / 2 ^ k < 2 ^ x := (Nat.div_le_self x _).trans_lt hx
+  simpa [Nat.mod_eq_of_lt hkx, Nat.mod_eq_of_lt hdiv] using (popcount_mod_add k x x).symm
+
+private theorem popcount_chunks_eq {r k L : ℕ} (x : Fin (2 ^ L)) (hLk : L ≤ r * k) :
+    (Finset.range r).sum (fun j => ((x.val / 2 ^ (j * k)) % 2 ^ k).bitIndices.length) =
+      popcountBitOp L x := by
+  have hprefix : ∀ t,
+      (Finset.range t).sum (fun j => ((x.val / 2 ^ (j * k)) % 2 ^ k).bitIndices.length) +
+        (x.val / 2 ^ (t * k)).bitIndices.length = x.val.bitIndices.length := by
     intro t
     induction t with
-    | zero =>
-      intro _
-      simp
+    | zero => simp
     | succ m ih =>
-      intro hm
-      have hle_m : (m + 1) * (L / r) ≤ L := by
-        have h1 : m + 1 ≤ r := by omega
-        calc (m + 1) * (L / r) ≤ r * (L / r) := Nat.mul_le_mul_right _ h1
-          _ ≤ L := Nat.mul_div_le L r
-      have hsplit : L - m * (L / r) = L / r + (L - (m + 1) * (L / r)) := by
-        have hstep : (m + 1) * (L / r) = m * (L / r) + L / r := by ring
-        have hle' : m * (L / r) + L / r ≤ L := hstep ▸ hle_m
-        rw [hstep]
-        generalize m * (L / r) = A at hle' ⊢
-        generalize L / r = B at hle' ⊢
-        omega
-      have hadd := popcount_mod_add (L / r) (L - (m + 1) * (L / r)) (x.val / 2 ^ (m * (L / r)))
-      rw [← hsplit] at hadd
-      have hdiv : (x.val / 2 ^ (m * (L / r))) / 2 ^ (L / r) = x.val / 2 ^ ((m + 1) * (L / r)) := by
-        rw [Nat.div_div_eq_div_mul, ← pow_add, show m * (L / r) + L / r = (m + 1) * (L / r) by ring]
-      rw [hdiv] at hadd
-      rw [Finset.sum_range_succ, Nat.add_assoc, ← hadd]
-      exact ih (Nat.le_of_lt hm)
-  have hlast : L - (r - 1) * (L / r) = L / r + L % r := by
-    refine Nat.sub_eq_of_eq_add ?_
-    calc L = r * (L / r) + L % r := (Nat.div_add_mod L r).symm
-      _ = ((r - 1) + 1) * (L / r) + L % r := by rw [Nat.sub_add_cancel hr]
-      _ = L / r + L % r + (r - 1) * (L / r) := by ring
-  nth_rw 1 [← Nat.sub_add_cancel hr]
-  rw [Finset.sum_range_succ, ← hlast]
-  have hpre_sum : (Finset.range (r - 1)).sum (fun j =>
-      if j < r - 1 then ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length
-      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
-      (Finset.range (r - 1)).sum (fun j =>
-        ((x.val / 2 ^ (j * (L / r))) % 2 ^ (L / r)).bitIndices.length) :=
-    Finset.sum_congr rfl fun j hj => by
-      split_ifs with hlt
-      · rfl
-      · exact absurd (Finset.mem_range.mp hj) hlt
-  have htail_ite : (if r - 1 < r - 1
-      then ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r)).bitIndices.length
-      else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length) =
-      ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L - (r - 1) * (L / r))).bitIndices.length := by
-    split_ifs with hlt
-    · exact absurd hlt (lt_irrefl _)
-    · rfl
-  rw [hpre_sum, htail_ite]
-  exact (hprefix (r - 1) le_rfl).trans (by simp [popcountBitOp, Nat.mod_eq_of_lt x.isLt])
+      have hdiv : (x.val / 2 ^ (m * k)) / 2 ^ k = x.val / 2 ^ ((m + 1) * k) := by
+        rw [Nat.div_div_eq_div_mul, ← pow_add, show m * k + k = (m + 1) * k by ring]
+      rw [Finset.sum_range_succ, Nat.add_assoc, ← hdiv, popcount_split, ih]
+  have hzero : x.val / 2 ^ (r * k) = 0 :=
+    Nat.div_eq_of_lt (x.isLt.trans_le (Nat.pow_le_pow_right two_pos hLk))
+  simpa [popcountBitOp, hzero] using hprefix r
 
-private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f : Fin r → ℕ)
-    (d : Data (8 + 3 * r))
-    (hans : ∀ j : Fin r, d.regs ⟨8 + 2 * r + j.val, by omega⟩ = f j) :
+private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 3) ≤ w) (f : Fin r → ℕ)
+    (d : Data (7 + 3 * r))
+    (hans : ∀ j : Fin r, d.regs ⟨7 + 2 * r + j.val, by omega⟩ = f j) :
     ∀ t (ht : t ≤ r),
       (Finset.range t).sum (fun j => if h : j < r then f ⟨j, h⟩ else 0) ≤ L →
       ∃ y, ExecWithin w (pcCombineAux r t ht) d y (t + 1) ∧
         y.regs ⟨2, by omega⟩ = (Finset.range t).sum (fun j => if h : j < r then f ⟨j, h⟩ else 0) ∧
-        ∀ j : Fin r, y.regs ⟨8 + 2 * r + j.val, by omega⟩ = f j := by
+        ∀ j : Fin r, y.regs ⟨7 + 2 * r + j.val, by omega⟩ = f j := by
   intro t
   induction t with
   | zero =>
@@ -515,7 +374,7 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
     refine WP.exists_execWithin ?_
     wram_exec
     refine ⟨by simp, fun j => ?_⟩
-    have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
+    have hne : (⟨7 + 2 * r + j.val, by omega⟩ : Fin (7 + 3 * r)) ≠ ⟨2, by omega⟩ :=
       Fin.ne_of_val_ne <| by
         dsimp
         omega
@@ -535,47 +394,53 @@ private theorem pcCombineAux_exec {r L w : ℕ} (hw : max L (max r 2) ≤ w) (f 
     have hfit : Fits w (sum_prev + f ⟨m, ht⟩) :=
       (hsum_step ▸ hsum_le).trans_lt
         (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
-    have hy_ans : y₁.regs ⟨8 + 2 * r + m, by omega⟩ = f ⟨m, ht⟩ := hyans ⟨m, ht⟩
+    have hy_ans : y₁.regs ⟨7 + 2 * r + m, by omega⟩ = f ⟨m, ht⟩ := hyans ⟨m, ht⟩
     dsimp only [pcCombineAux]
     refine WP.exists_execWithin ?_
     wram_exec
     refine WP.of_execWithin hy₁ ?_
     wram_exec [hy2, hy_ans]
     refine ⟨hsum_step, fun j => ?_⟩
-    have hne : (⟨8 + 2 * r + j.val, by omega⟩ : Fin (8 + 3 * r)) ≠ ⟨2, by omega⟩ :=
+    have hne : (⟨7 + 2 * r + j.val, by omega⟩ : Fin (7 + 3 * r)) ≠ ⟨2, by omega⟩ :=
       Fin.ne_of_val_ne <| by
         dsimp
         omega
     simp [hne, hyans j]
 
-private theorem pcLastChunk_lt {r L x : ℕ} (hr : 1 ≤ r) (hx : x < 2 ^ L) :
-    x / 2 ^ ((r - 1) * (L / r)) < 2 ^ (L / r + L % r) := by
-  rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add]
-  have heq : L / r + L % r + (r - 1) * (L / r) = L := by
-    have hdm := Nat.div_add_mod L r
-    have hmul : r * (L / r) = (r - 1) * (L / r) + L / r := by
-      rw [show r * (L / r) = ((r - 1) + 1) * (L / r) by rw [Nat.sub_add_cancel hr],
-        add_mul, one_mul]
-    rw [hmul] at hdm
-    generalize (r - 1) * (L / r) = P at hdm ⊢
-    omega
-  rwa [heq]
-
-private def pcChunk (L r : ℕ) (x : Fin (2 ^ L)) (j : Fin r) : ℕ :=
-  if j.val < r - 1 then
-    ((x.val / 2 ^ (j.val * (L / r))) % 2 ^ (L / r)).bitIndices.length
-  else ((x.val / 2 ^ ((r - 1) * (L / r))) % 2 ^ (L / r + L % r)).bitIndices.length
-
-private theorem pcChunk_le (L r : ℕ) (hr : 1 ≤ r) (x : Fin (2 ^ L)) (j : Fin r) :
-    pcChunk L r x j ≤ L := by
-  have hlast : L / r + L % r ≤ L := by
-    have hdm := Nat.div_add_mod L r
-    have : L / r ≤ r * (L / r) := Nat.le_mul_of_pos_left _ hr
-    omega
-  dsimp only [pcChunk]
-  split_ifs
-  · exact (popcount_mod_le _ _).trans (Nat.div_le_self L r)
-  · exact (popcount_mod_le _ _).trans hlast
+private theorem popcountBitOp_nonAdaptiveFriendly_one :
+    ∃ (m s T₁ T₂ w₀ nReg : ℕ) (which : Fin m → Fin 1)
+      (srcL srcX dst : Fin nReg) (qK qX qAns : Fin m → Fin nReg)
+      (splitCode combineCode : Code .standard nReg),
+      srcL ≠ srcX ∧ Function.Injective qAns ∧
+      (∀ j₁ j₂, qAns j₁ ≠ qK j₂ ∧ qAns j₁ ≠ qX j₂) ∧
+      IsRegOnlyCode splitCode ∧ ¬splitCode.ReadsWidth ∧
+      IsRegOnlyCode combineCode ∧ ¬combineCode.ReadsWidth ∧
+      ∀ L w (x : Fin (2 ^ L)) (d : Data nReg),
+        max (1 * L) w₀ ≤ w → d.Bounded w → d.regs srcL = L → d.regs srcX = x.val →
+        ∃ y₁, ExecWithin w splitCode d y₁ T₁ ∧
+          (∀ j, ∃ _ : y₁.regs (qK j) ≤ L / 1 + s,
+            ∃ hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j),
+              Fits w (![popcountBitOp] (which j) (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩)) ∧
+          ∀ d₂ : Data nReg, d₂.mem = y₁.mem →
+            (∀ i, (∀ j, qAns j ≠ i) → d₂.regs i = y₁.regs i) →
+            (∀ j (hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j)),
+              d₂.regs (qAns j) =
+                ![popcountBitOp] (which j) (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩) →
+            ∃ y₂, ExecWithin w combineCode d₂ y₂ T₂ ∧ y₂.regs dst = popcountBitOp L x := by
+  let splitCode : Code .standard 5 := .seq (.op (.copy 3 0)) (.op (.copy 4 1))
+  refine ⟨1, 0, 2, 0, 2, 5, fun _ => 0, 0, 1, 2, fun _ => 3, fun _ => 4, fun _ => 2,
+    splitCode, .skip, by decide, fun _ _ _ => Subsingleton.elim _ _,
+    fun _ _ => ⟨by simp [Fin.ext_iff], by simp [Fin.ext_iff]⟩, ⟨trivial, trivial⟩,
+    fun h => by simp [splitCode, Code.ReadsWidth, Op.ReadsWidth] at h,
+    trivial, id, fun L w x d hw _ hL hX => ?_⟩
+  refine WP.exists_execWithin ?_
+  wram_exec [splitCode, hL, hX]
+  refine ⟨fun _ => ⟨by simp, x.isLt, ?_⟩, fun d₂ _ _ hd2 => ?_⟩
+  · have hle : popcountBitOp L x ≤ L := by
+      rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
+      exact popcount_mod_le L x.val
+    exact hle.trans_lt (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))
+  · exact ⟨d₂, ⟨0, Nat.zero_le _, .skip⟩, hd2 0 x.isLt⟩
 
 /-- `popcountBitOp` is 1-round `NonAdaptiveFriendly`. -/
 theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp := by
@@ -583,133 +448,67 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
   refine ⟨1, 1, ![popcountBitOp], le_rfl, fun i => by
     fin_cases i
     exact popcountBitOp_lookupTableCompatible, fun r hr => ?_⟩
-  let qK : Fin r → Fin (8 + 3 * r) := fun j => ⟨8 + j.val, by omega⟩
-  let qX : Fin r → Fin (8 + 3 * r) := fun j => ⟨8 + r + j.val, by omega⟩
-  let qAns : Fin r → Fin (8 + 3 * r) := fun j => ⟨8 + 2 * r + j.val, by omega⟩
-  obtain ⟨hregS, hnwS⟩ := pcSplitCode_reg_nw r hr
-  obtain ⟨hregC, hnwC⟩ := pcCombineAux_reg_nw r r le_rfl
-  refine ⟨r, r - 1, 3 * r + 7, r + 1, max r 2, 8 + 3 * r, fun _ => 0,
-    ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
-    pcSplitCode r hr, pcCombineAux r r le_rfl, Fin.ne_of_val_ne Nat.zero_ne_one,
-    fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
-    fun j => ⟨Fin.ne_of_val_ne <| by
-      dsimp [qAns]
-      omega, Fin.ne_of_val_ne <| by
-      dsimp [qAns]
-      omega⟩,
-    fun j₁ j₂ => ⟨Fin.ne_of_val_ne <| by
-      dsimp [qAns, qK]
-      omega, Fin.ne_of_val_ne <| by
-      dsimp [qAns, qX]
-      omega⟩,
-    hregS, hnwS, hregC, hnwC, fun L w x d hw _ hL hX => ?_⟩
-  have hw' : max L (max r 2) ≤ w := by simpa [one_mul] using hw
-  obtain ⟨y₁, hy₁, hyL, hyX, hyK, hyXchunks⟩ := pcSplitCode_exec hr hw' hL hX
-  have hchunk : ∀ (j : Fin r) (hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j)),
-      popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩ = pcChunk L r x j := fun j _ => by
-    simp only [popcountBitOp]
-    rw [hyXchunks j, pcChunk]
-    split_ifs
-    · rfl
-    · rw [Nat.mod_eq_of_lt (pcLastChunk_lt hr x.isLt)]
-  have hqueries : ∀ j : Fin r, ∃ _ : y₁.regs (qK j) ≤ L / r + (r - 1),
-      ∃ hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j),
-        Fits w (popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩) := fun j => by
-    have hcap : y₁.regs (qK j) ≤ L / r + (r - 1) := by
-      have := Nat.mod_lt L hr
-      rw [hyK j]
-      split_ifs <;> omega
-    have hlt : y₁.regs (qX j) < 2 ^ y₁.regs (qK j) := by
-      rw [hyK j, hyXchunks j]
-      split_ifs
-      · exact Nat.mod_lt _ (Nat.two_pow_pos _)
-      · exact pcLastChunk_lt hr x.isLt
-    exact ⟨hcap, hlt, (hchunk j hlt ▸ pcChunk_le L r hr x j).trans_lt
-      (Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (by omega)))⟩
-  refine ⟨y₁, hy₁, hyL, hyX, hqueries, fun d₂ _ _ hd2 => ?_⟩
-  have hsum_eq : (Finset.range r).sum (fun j =>
-      if h : j < r then pcChunk L r x ⟨j, h⟩ else 0) = popcountBitOp L x := by
-    rw [← popcount_chunks_eq x hr]
-    exact Finset.sum_congr rfl fun j hj => by simp [Finset.mem_range.mp hj, pcChunk]
-  have hpop_le : popcountBitOp L x ≤ L := by
-    rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
-    exact popcount_mod_le L x.val
-  obtain ⟨y₂, hy₂, hy2_dst, _⟩ := pcCombineAux_exec hw' (pcChunk L r x) d₂
-    (fun j => (hd2 j (hqueries j).2.1).trans (hchunk j _)) r le_rfl (hsum_eq ▸ hpop_le)
-  exact ⟨y₂, hy₂, hy2_dst.trans hsum_eq⟩
+  by_cases hr2 : 2 ≤ r
+  · let qK : Fin r → Fin (7 + 3 * r) := fun j => ⟨7 + j.val, by omega⟩
+    let qX : Fin r → Fin (7 + 3 * r) := fun j => ⟨7 + r + j.val, by omega⟩
+    let qAns : Fin r → Fin (7 + 3 * r) := fun j => ⟨7 + 2 * r + j.val, by omega⟩
+    obtain ⟨hregS, hnwS⟩ := pcSplitCode_reg_nw r
+    obtain ⟨hregC, hnwC⟩ := pcCombineAux_reg_nw r r le_rfl
+    refine ⟨r, 1, 3 * r + 7, r + 1, max r 3, 7 + 3 * r, fun _ => 0,
+      ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
+      pcSplitCode r, pcCombineAux r r le_rfl, Fin.ne_of_val_ne Nat.zero_ne_one,
+      fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
+      fun j₁ j₂ => ⟨Fin.ne_of_val_ne <| by
+        dsimp [qAns, qK]
+        omega, Fin.ne_of_val_ne <| by
+        dsimp [qAns, qX]
+        omega⟩,
+      hregS, hnwS, hregC, hnwC, fun L w x d hw _ hL hX => ?_⟩
+    have hw' : max L (max r 3) ≤ w := by simpa [one_mul] using hw
+    obtain ⟨y₁, hy₁, hyK, hyX⟩ := pcSplitCode_exec hr2 hw' hL hX
+    have hqueries : ∀ j : Fin r, ∃ _ : y₁.regs (qK j) ≤ L / r + 1,
+        ∃ hx : y₁.regs (qX j) < 2 ^ y₁.regs (qK j),
+          Fits w (popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hx⟩) := fun j => by
+      have hlt : y₁.regs (qX j) < 2 ^ y₁.regs (qK j) := by
+        rw [hyK j, hyX j]
+        exact Nat.mod_lt _ (Nat.two_pow_pos _)
+      have hle : popcountBitOp (y₁.regs (qK j)) ⟨y₁.regs (qX j), hlt⟩ ≤ L / r + 1 := by
+        dsimp only [popcountBitOp]
+        rw [← Nat.mod_eq_of_lt hlt, hyK j]
+        exact popcount_mod_le _ _
+      exact ⟨by rw [hyK j], hlt, hle.trans_lt ((chunk_width_lt hr2 hw').trans Nat.lt_two_pow_self)⟩
+    refine ⟨y₁, hy₁, hqueries, fun d₂ _ _ hd2 => ?_⟩
+    have hLk : L ≤ r * (L / r + 1) := by
+      have hmod := Nat.mod_lt L (by omega : 0 < r)
+      have hdm := Nat.div_add_mod L r
+      nlinarith
+    have hsum_eq : (Finset.range r).sum (fun j => if h : j < r then
+        ((x.val / 2 ^ (j * (L / r + 1))) % 2 ^ (L / r + 1)).bitIndices.length else 0) =
+        popcountBitOp L x := by
+      rw [← popcount_chunks_eq x hLk]
+      exact Finset.sum_congr rfl fun j hj => by simp [Finset.mem_range.mp hj]
+    have hpop_le : popcountBitOp L x ≤ L := by
+      rw [popcountBitOp, ← Nat.mod_eq_of_lt x.isLt]
+      exact popcount_mod_le L x.val
+    have hd2_ans : ∀ j : Fin r, d₂.regs (qAns j) =
+        ((x.val / 2 ^ (j.val * (L / r + 1))) % 2 ^ (L / r + 1)).bitIndices.length := fun j => by
+      rw [hd2 j (hqueries j).2.1]
+      simp [popcountBitOp, qX, hyX j]
+    obtain ⟨y₂, hy₂, hy2_dst, _⟩ := pcCombineAux_exec hw' _ d₂ hd2_ans r le_rfl (hsum_eq ▸ hpop_le)
+    exact ⟨y₂, hy₂, hy2_dst.trans hsum_eq⟩
+  · have hr1 : r = 1 := by omega
+    subst hr1
+    exact popcountBitOp_nonAdaptiveFriendly_one
 
-/-- `popcountBitOp` is lookup-table friendly, deduced directly from
-`popcountBitOp_nonAdaptiveFriendly`. -/
-theorem popcountBitOp_lookupTableFriendly : LookupTableFriendly popcountBitOp :=
-  popcountBitOp_nonAdaptiveFriendly.toLookupTableFriendly
-
-/-- Concrete `O(2 ^ (L / 2))`-space and build-work lookup-table envelope for `popcountBitOp` via
-`LookupTableFriendly.atCap`. -/
-theorem popcountBitOp_atCap_half :
-    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
-      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
-      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
-      (∀ i, CompatibleAt cMax (ops i)) ∧
-      ∀ L w k (x : Fin (2 ^ k)) (d : Data nReg),
-        k ≤ L → max (a * L) w₀ ≤ w → d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
-        let kMax := L / r + s
-        cMax * (kMax + 1) < w ∧
-        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤
-          (C : ℝ) * (2 : ℝ) ^ ((1 / 2 : ℝ) * L) ∧
-        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤
-          (C : ℝ) * (2 : ℝ) ^ ((1 / 2 : ℝ) * L) ∧
-        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
-  popcountBitOp_lookupTableFriendly.atCap (by norm_num)
-
-/-- Concrete `O(√n)` lookup-table envelope for `popcountBitOp` on `k ≤ 2 * Nat.log 2 n` via
-`LookupTableFriendly.atSize`. -/
-theorem popcountBitOp_atSize_sqrt :
-    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
-      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
-      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
-      (∀ i, CompatibleAt cMax (ops i)) ∧
-      ∀ n w k (x : Fin (2 ^ k)) (d : Data nReg),
-        1 ≤ n → k ≤ 2 * Nat.log 2 n → max (a * (2 * Nat.log 2 n)) w₀ ≤ w →
-        d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
-        let kMax := (2 * Nat.log 2 n) / r + s
-        cMax * (kMax + 1) < w ∧
-        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ∧
-        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (n : ℝ) ^ (1 / 2 : ℝ) ∧
-        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
-  popcountBitOp_lookupTableFriendly.atSize 2 (by norm_num : (0 : ℝ) < 1 / 2)
-
-/-- Concrete `O(√M)` word-width lookup-table envelope for `popcountBitOp` on `k ≤ L ≤ logWidth 1 M`
-via `LookupTableFriendly.atWordWidth`. -/
-theorem popcountBitOp_atWordWidth_sqrt :
-    ∃ (a q cMax r s T w₀ nReg C : ℕ) (ops : Fin q → BitOp)
-      (srcL srcX dst : Fin nReg) (code : Code (extendBitOps .standard ops none) nReg),
-      1 ≤ a ∧ 1 ≤ r ∧ srcL ≠ srcX ∧ IsRegOnlyCode code ∧ ¬code.ReadsWidth ∧
-      (∀ i, CompatibleAt cMax (ops i)) ∧
-      ∀ M L w k (x : Fin (2 ^ k)) (d : Data nReg),
-        1 ≤ M → L ≤ logWidth 1 M → k ≤ L → max (a * L) w₀ ≤ w →
-        d.Bounded w → d.regs srcL = k → d.regs srcX = x.val →
-        let kMax := L / r + s
-        cMax * (kMax + 1) < w ∧
-        ((q * 2 ^ (kMax + 1) * (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧
-        ((q * 2 ^ (kMax + 1) * 2 ^ (cMax * (kMax + 1)) : ℕ) : ℝ) ≤ (C : ℝ) * (M : ℝ) ^ (1 / 2 : ℝ) ∧
-        ∃ y, ExecWithin w (capBitOps kMax code) d y T ∧ y.regs dst = popcountBitOp k x :=
-  popcountBitOp_lookupTableFriendly.atWordWidth 1 (by norm_num : (0 : ℝ) < 1 / 2)
-
-/-! ## Non-vacuity separations -/
-
-/-- `countZerosBitOp` genuinely depends on its explicit width argument `k`, even on identical
-numerical values (`1`). -/
-theorem countZerosBitOp_two_ne_four :
-    countZerosBitOp 2 ⟨1, by decide⟩ ≠ countZerosBitOp 4 ⟨1, by decide⟩ := by
-  decide
+/-! ## Non-vacuity separation -/
 
 /-- Super-exponential operations violate the polynomial-in-`2 ^ (c * (k + 1))` output envelope and
 cannot be `LookupTableCompatible`. -/
 theorem superexp_not_lookupTableCompatible :
     ¬LookupTableCompatible (fun k _ => 2 ^ (k * k)) := by
   intro h
-  obtain ⟨c, _, hlt⟩ := h.output_lt
-  have hbad := hlt (2 * c + 1) ⟨0, Nat.two_pow_pos _⟩
+  obtain ⟨c, hc⟩ := h
+  have hbad := hc.output_lt (2 * c + 1) ⟨0, Nat.two_pow_pos _⟩
   have hpow : (2 * c + 1) * (2 * c + 1) < c * (2 * c + 1 + 1) :=
     (Nat.pow_lt_pow_iff_right one_lt_two).mp hbad
   nlinarith
