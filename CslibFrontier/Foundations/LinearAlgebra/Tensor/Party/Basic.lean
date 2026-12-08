@@ -193,7 +193,7 @@ theorem localApply_comp {α β γ : I → Type} [∀ p, Fintype (β p)] [∀ p, 
   rw [Finset.prod_mul_distrib, mul_assoc]
 
 /-- Local maps applied to a sum. -/
-theorem localApply_sum {α β : I → Type} [∀ p, Fintype (β p)] {κ : Type} [Fintype κ]
+theorem localApply_sum {α β : I → Type} [∀ p, Fintype (β p)] {κ : Type*} [Fintype κ]
     (L : ∀ p, α p → β p → K) (f : κ → (∀ p, β p) → K) (x : ∀ p, α p) :
     localApply L (fun y => ∑ k, f k y) x = ∑ k, localApply L (f k) x := by
   simp only [localApply, Finset.mul_sum]

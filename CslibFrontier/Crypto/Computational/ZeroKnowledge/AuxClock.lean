@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -294,8 +295,7 @@ theorem AuxiliaryInputZeroKnowledge.unboundedAuxiliaryInputZeroKnowledge
         c_A * ((encProd (encProd encUnary enc) encBits ((n, a n), v)).length + 1) ^ d_A ≤
           T_A n (a n) := by
       refine Nat.mul_le_mul_left c_A (Nat.pow_le_pow_left ?_ d_A)
-      simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
-      omega
+      enc_len
     have hgame_real (n : ℕ) :
         distinguishingGame (zkRealView (prover n (a n) (w n)) (Vstar n (a n) (z_V n)))
           (adversary n (a n) (z_A n)) =
@@ -401,12 +401,9 @@ theorem UnboundedAuxiliaryInputZeroKnowledge.instanceAuxiliaryInputZeroKnowledge
   let c : ℕ := c₀ * 3 ^ d₀
   refine ⟨S, c, d₀, hS_aux, ?_, ?_⟩
   · intro x z m hm
-    have hlen_eq : (encProd encUnary enc ((enc x).length, x)).length =
-        2 * (enc x).length + 1 + (enc x).length := by
-      simp
     have hlen :
         (encProd encUnary enc ((enc x).length, x)).length + 1 ≤ 3 * ((enc x).length + 1) := by
-      omega
+      enc_len
     refine hS₀_take (enc x).length x z (le_trans ?_ hm)
     dsimp only [c]
     rw [Nat.mul_assoc, ← Nat.mul_pow]

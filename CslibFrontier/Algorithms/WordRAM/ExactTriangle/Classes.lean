@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.QueryScan
 import CslibFrontier.Computability.WordRAM.SymbolicExec.CanonicalCall
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -156,16 +157,14 @@ theorem exec {w : ℕ} (x : Data 20) (R : ℕ → ℕ) (h1 : Fits w 1)
       · rw [hkj] at hkey ⊢
         exact ⟨by update_simp; exact (hupairs q hq hkey).1,
           by update_simp; exact (hupairs q hq hkey).2⟩
-      · have hmul' : s * (k + 1) ≤ s * v cursor := Nat.mul_le_mul_left s (by omega)
-        have hstep' : s * (k + 1) = s * k + s := Nat.mul_succ s k
-        obtain ⟨hp1, hp2⟩ := hpairs k (by omega) q hq hkey
-        exact ⟨by update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; omega)]; exact hp1,
-          by update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; omega)]; exact hp2⟩
+      · obtain ⟨hp1, hp2⟩ := hpairs k (by omega) q hq hkey
+        refine ⟨?_, ?_⟩
+        · update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; stride_omega)]; exact hp1
+        · update_simp; rw [huframe _ (by dsimp only [C] at hrank hcle ⊢; stride_omega)]; exact hp2
     · intro a hab had
       update_simp
       rw [huframe a (by dsimp only [C] at hcle ⊢; omega)]
-      exact hframe a (by omega) (by
-        have := Nat.mul_le_mul_left s (show v cursor ≤ v cursor + 1 by omega); omega)
+      exact hframe a (by omega) (by stride_omega)
   case post =>
     rintro v m ⟨hk, hcounts, hpairs, hframe⟩
     have hdone : v cursor = p := by omega

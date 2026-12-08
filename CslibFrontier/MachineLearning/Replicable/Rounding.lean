@@ -15,6 +15,7 @@ public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Algebra.Order.Floor.BigOperators
 
@@ -195,12 +196,11 @@ private theorem thresholdRound_disagree_le_of_le {a b : ℝ} (hab : a < b) {N : 
         linarith [(div_le_iff₀ hN).mp (show (b - a) * i / N ≤ x₂ - a by linarith)])
     fun i _ j _ hij => Fin.ext (Int.ofNat.inj hij)
   have hfloor : ⌊u₁⌋ ≤ ⌊u₂⌋ := Int.floor_mono (by dsimp only [u₁, u₂]; gcongr)
-  have hsz : ((Finset.Ioc ⌊u₁⌋ ⌊u₂⌋).card : ℝ) = ⌊u₂⌋ - ⌊u₁⌋ := by
-    rw [Int.card_Ioc]
-    exact_mod_cast Int.toNat_of_nonneg (sub_nonneg.mpr hfloor)
+  have hsz : ((Finset.Ioc ⌊u₁⌋ ⌊u₂⌋).card : ℤ) = ⌊u₂⌋ - ⌊u₁⌋ := by
+    rw [Int.card_Ioc, Int.toNat_of_nonneg (sub_nonneg.mpr hfloor)]
   have hudiff : u₂ - u₁ = (N : ℝ) * ((x₂ - x₁) / (b - a)) := by dsimp only [u₁, u₂]; ring
   rw [div_le_iff₀ hN, add_mul, one_div_mul_cancel hN.ne']
-  linarith [(Nat.cast_le (α := ℝ)).mpr hcard, Int.sub_one_lt_floor u₁, Int.floor_le u₂]
+  cast_linarith [Int.sub_one_lt_floor u₁, Int.floor_le u₂]
 
 /-- **Discrete randomized-threshold rounding lemma** [ImpagliazzoLeiPitassiSorrell2022]: for any
 `a < b` and `[NeZero N]`, two real numbers `x₁, x₂` thresholded against a shared uniform seed
@@ -244,10 +244,8 @@ private theorem roundGrid_disagree_le_of_le {w : ℝ} (hw : 0 < w) {N : ℕ} [Ne
       rw [Fin.sum_univ_eq_sum_range (fun i : ℕ => ⌊x₂ / w + (i : ℝ) / N⌋) N,
         Fin.sum_univ_eq_sum_range (fun i : ℕ => ⌊x₁ / w + (i : ℝ) / N⌋) N,
         Int.sum_floor_add_div (x₂ / w) N, Int.sum_floor_add_div (x₁ / w) N]
-  have hcardR := (Int.cast_le (R := ℝ)).mpr hcard
-  push_cast at hcardR
   rw [div_le_iff₀ hN, add_mul, one_div_mul_cancel hN.ne']
-  linarith [Int.sub_one_lt_floor ((N : ℝ) * (x₁ / w)), Int.floor_le ((N : ℝ) * (x₂ / w)),
+  cast_linarith [Int.sub_one_lt_floor ((N : ℝ) * (x₁ / w)), Int.floor_le ((N : ℝ) * (x₂ / w)),
     show (N : ℝ) * (x₂ / w) - N * (x₁ / w) = (x₂ - x₁) / w * N by ring]
 
 /-- **Periodic grid rounding lemma** [ImpagliazzoLeiPitassiSorrell2022]: for any `w > 0` and
@@ -316,14 +314,11 @@ private theorem volume_continuousRoundGridBin_ne_le_of_le {w : ℝ} (hw : 0 < w)
     rintro u ⟨⟨hu0, hu1⟩, hne⟩
     have hlt : ⌊y₁ + u⌋ < ⌊y₂ + u⌋ := lt_of_le_of_ne (Int.floor_mono (by linarith)) hne
     have h1 := Int.lt_floor_add_one (y₁ + u)
-    have h2 : ((⌊y₁ + u⌋ : ℤ) : ℝ) + 1 ≤ y₂ + u := by
-      exact_mod_cast (Int.cast_le.mpr hlt).trans (Int.floor_le (y₂ + u))
     have h3 : ⌊y₁⌋ ≤ ⌊y₁ + u⌋ := Int.floor_mono (by linarith)
-    have h4 : ⌊y₁ + u⌋ < ⌊y₁⌋ + 2 := Int.floor_lt.mpr (by push_cast; linarith)
-    rcases (show ⌊y₁ + u⌋ = ⌊y₁⌋ ∨ ⌊y₁ + u⌋ = ⌊y₁⌋ + 1 by omega) with h | h <;>
-      have h' := congrArg (Int.cast (R := ℝ)) h <;> push_cast at h'
-    · exact Or.inl ⟨max_le hu0 (by linarith), by linarith⟩
-    · exact Or.inr ⟨by linarith, hu1⟩
+    have h4 : ⌊y₁ + u⌋ < ⌊y₁⌋ + 2 := Int.floor_lt.mpr (by cast_linarith)
+    rcases (show ⌊y₁ + u⌋ = ⌊y₁⌋ ∨ ⌊y₁ + u⌋ = ⌊y₁⌋ + 1 by omega) with h | h
+    · exact Or.inl ⟨max_le hu0 (by cast_linarith [Int.floor_le (y₂ + u)]), by cast_linarith⟩
+    · exact Or.inr ⟨by cast_linarith [Int.floor_le (y₂ + u)], hu1⟩
   refine (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
   rw [Real.volume_Ico, Real.volume_Ico, ← hydiff]
   rcases le_total y₂ k with hk2 | hk2

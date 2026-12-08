@@ -737,6 +737,111 @@ private theorem sum_fin_two_pow_prefix {m : ℕ} (f : ℕ → ℝ) :
   simp only [mem_filter, mem_range]
   omega
 
+private theorem invOneAddScaledFixed_childLook {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (wNormS : StreamSchedule Op Struct) (hmW : m ≤ κ * wNormS.slack)
+    (i : Fin (2 ^ (m + 1))) :
+    (if i.val ≤ m then
+        ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
+          (invScaledNormFixed m κ wNormS hmW i.val)).toSchedule
+      else
+        (FixedSchedule.const wNormS.slack wNormS.slack_pos wNormS.ValidEnv 0
+          (by norm_num)).toSchedule).lookaheadCoeff ≤
+      16 + max (9 + dyadicSwitchLookahead κ wNormS.lookaheadCoeff)
+        (invScaledLookahead κ wNormS.lookaheadCoeff) := by
+  split_ifs
+  · change ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
+      (invScaledNormFixed m κ wNormS hmW i.val)).inner.lookaheadCoeff ≤ _
+    rw [FixedSchedule.lookahead_mul, lookahead_invScaledNormFixed]
+    have hWgt := lookahead_dyadicWeightNormFixed_le m κ wNormS hmW i.val
+    omega
+  · exact Nat.zero_le _
+
+private theorem invOneAddScaledFixed_val {Op : Type u} {Struct : Type v}
+    (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack)
+    {env : Op → ℕ → ℤ} {sEnv : Struct → Bool} (hS : S.ValidEnv env sEnv) :
+    let d := S.slack
+    let hd := S.slack_pos
+    let V := S.ValidEnv
+    let SF := FixedSchedule.ofSchedule S
+    let posQ := ((FixedSchedule.const d hd V 0 (by norm_num)).max SF).congrVal
+      (fun val sEnv => Max.max 0 (S.targetVal val sEnv)) (fun _ => by push_cast; rfl)
+    let h2pow_abs : |(1 / (2 : ℚ) ^ m : ℚ)| ≤ 1 := by
+      rw [abs_of_nonneg (by positivity)]
+      exact (div_le_one (by positivity)).mpr (one_le_pow₀ (by norm_num))
+    let wNormS := ((FixedSchedule.const d hd V (1 / (2 : ℚ) ^ m) h2pow_abs).pairAvg posQ).toSchedule
+    let children : Fin (2 ^ (m + 1)) → StreamSchedule Op Struct := fun i =>
+      if i.val ≤ m then
+        ((dyadicWeightNormFixed m κ wNormS hm i.val).mul
+          (invScaledNormFixed m κ wNormS hm i.val)).toSchedule
+      else (FixedSchedule.const d hd V 0 (by norm_num)).toSchedule
+    shiftClipVal ((m : ℤ) + 2)
+      ((∑ i : Fin (2 ^ (m + 1)),
+          (children i).targetVal (fun op => streamVal (env op)) sEnv) / (2 : ℝ) ^ (m + 1)) =
+      1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal (fun op => streamVal (env op)) sEnv)) := by
+  intro d hd V SF posQ h2pow_abs wNormS children
+  set q := S.targetVal (fun op => streamVal (env op)) sEnv
+  have hq_hi : q ≤ 1 := (abs_le.mp (S.abs_targetVal_le_one hS)).2
+  have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
+    rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
+  set w := 1 + Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
+  have hw_lo : 1 ≤ w := by
+    dsimp only [w]
+    linarith [le_max_left (0 : ℝ) ((2 : ℝ) ^ m * q)]
+  have hw_hi : w ≤ (2 : ℝ) ^ (m + 1) := by
+    have hu_le := max_zero_two_pow_mul_le m hq_hi
+    have h1_le : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
+    have hp : (2 : ℝ) ^ (m + 1) = (2 : ℝ) ^ m + (2 : ℝ) ^ m := by ring
+    dsimp only [w]
+    linarith
+  have hwNorm : wNormS.targetVal (fun op => streamVal (env op)) sEnv = w / (2 : ℝ) ^ (m + 1) := by
+    change (((1 / (2 : ℚ) ^ m : ℚ) : ℝ) + Max.max 0 q) / 2 = w / (2 : ℝ) ^ (m + 1)
+    push_cast
+    dsimp only [w]
+    rw [hmax_mul]
+    have hp : (2 : ℝ) ^ (m + 1) = 2 * (2 : ℝ) ^ m := by ring
+    rw [hp]
+    field_simp
+  have hwNorm_nonneg : 0 ≤ wNormS.targetVal (fun op => streamVal (env op)) sEnv := by
+    rw [hwNorm]
+    positivity
+  have hw_rec : (2 : ℝ) ^ (m + 1) *
+      Max.max 0 (wNormS.targetVal (fun op => streamVal (env op)) sEnv) = w := by
+    rw [max_eq_right hwNorm_nonneg, hwNorm]
+    exact mul_div_cancel₀ w (by positivity)
+  have hchild_val : ∀ i : Fin (2 ^ (m + 1)),
+      (children i).targetVal (fun op => streamVal (env op)) sEnv =
+        if i.val ≤ m then
+          (1 / 2) * (dyadicWeight m i.val w *
+            ((1 / (2 : ℝ) ^ (i.val + 1)) *
+              (1 / Max.max (1 / 4) (Min.min 1 (w / (2 : ℝ) ^ (i.val + 1))))))
+        else 0 := by
+    intro i
+    dsimp only [children]
+    by_cases hi : i.val ≤ m
+    · simp only [hi, ↓reduceIte, FixedSchedule.toSchedule]
+      rw [hw_rec]
+      ring
+    · simp [hi, FixedSchedule.toSchedule]
+  have havg_val :
+      (∑ i : Fin (2 ^ (m + 1)),
+          (children i).targetVal (fun op => streamVal (env op)) sEnv) / (2 : ℝ) ^ (m + 1) =
+        (1 / (2 : ℝ) ^ (m + 2)) * (1 / w) := by
+    simp_rw [hchild_val]
+    rw [sum_fin_two_pow_prefix (fun r => (1 / 2) * (dyadicWeight m r w *
+      ((1 / (2 : ℝ) ^ (r + 1)) *
+        (1 / Max.max (1 / 4) (Min.min 1 (w / (2 : ℝ) ^ (r + 1))))))),
+      ← mul_sum, ← inv_eq_sum_dyadicWeight ⟨hw_lo, hw_hi⟩]
+    have hp : (2 : ℝ) ^ (m + 2) = 2 * (2 : ℝ) ^ (m + 1) := by ring
+    rw [hp]
+    field_simp
+  rw [havg_val]
+  refine shiftClipVal_eq_of_mul_eq ?_ ?_ ((div_le_one (by linarith)).mpr hw_lo)
+  · have hz : ((m : ℤ) + 2) = ((m + 2 : ℕ) : ℤ) := by omega
+    rw [hz, zpow_natCast]
+    field_simp
+  · have h0 : 0 ≤ 1 / w := by positivity
+    linarith
+
 /-- Uncompiled `FixedSchedule` computing `1 / (1 + max 0 (2 ^ m * S.targetVal val sEnv))` via the
 smooth dyadic partition of unity over `r ∈ {0, ..., m}`. -/
 noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
@@ -756,110 +861,29 @@ noncomputable def invOneAddScaledFixed {Op : Type u} {Struct : Type v}
   let twoPowInvF := FixedSchedule.const d hd V (1 / (2 : ℚ) ^ m) h2pow_abs
   let wNormF := twoPowInvF.pairAvg posQ
   let wNormS := wNormF.toSchedule
-  -- Restate `hm` against `wNormS.slack` so later rewrites avoid unfolding `wNormS`.
   have hmW : m ≤ κ * wNormS.slack := hm
   let cC := 16 + max (9 + dyadicSwitchLookahead κ wNormS.lookaheadCoeff)
     (invScaledLookahead κ wNormS.lookaheadCoeff)
   let children : Fin (2 ^ (m + 1)) → StreamSchedule Op Struct := fun i =>
-    if hi : i.val ≤ m then
+    if i.val ≤ m then
       ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
         (invScaledNormFixed m κ wNormS hmW i.val)).toSchedule
     else
       (FixedSchedule.const d hd V 0 (by norm_num)).toSchedule
-  have hChildLook : ∀ i : Fin (2 ^ (m + 1)), (children i).lookaheadCoeff ≤ cC := by
-    intro i
-    dsimp only [children]
-    split_ifs with hi
-    · change ((dyadicWeightNormFixed m κ wNormS hmW i.val).mul
-        (invScaledNormFixed m κ wNormS hmW i.val)).inner.lookaheadCoeff ≤ cC
-      rw [FixedSchedule.lookahead_mul, lookahead_invScaledNormFixed]
-      have hWgt := lookahead_dyadicWeightNormFixed_le m κ wNormS hmW i.val
-      dsimp only [cC]
-      omega
-    · exact Nat.zero_le _
   have hTree : m + 1 ≤ (κ + 1) * d := by
-    rw [Nat.add_mul, Nat.one_mul]
-    exact Nat.add_le_add hm hd
+    rw [Nat.add_mul, Nat.one_mul]; exact Nat.add_le_add hm hd
   let avgRaw := balancedAvgSchedule d hd (m + 1) (κ + 1) hTree children cC
     (fun i => by dsimp only [children]; split_ifs <;> rfl)
-    hChildLook
+    (invOneAddScaledFixed_childLook m κ wNormS hmW)
   let avgF : FixedSchedule d hd V avgRaw.targetVal :=
     (FixedSchedule.ofSchedule avgRaw).weaken (fun hS i => by
-      dsimp only [children]
-      split_ifs <;> exact hS)
+      dsimp only [children]; split_ifs <;> exact hS)
   let shiftedF := avgF.shiftClip ((m : ℤ) + 2) (κ + 2) (by
-    have h2 : 2 ≤ 2 * d := Nat.le_mul_of_pos_right 2 hd
-    have hm2 : m + 2 ≤ (κ + 2) * d := by
-      rw [Nat.add_mul]
-      exact Nat.add_le_add hm h2
-    exact_mod_cast hm2)
+    exact_mod_cast (by rw [Nat.add_mul]; exact Nat.add_le_add hm (Nat.le_mul_of_pos_right 2 hd) :
+      m + 2 ≤ (κ + 2) * d))
   shiftedF.congrVal
     (fun val sEnv => 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv)))
-    (fun {env sEnv} hS => by
-      set q := S.targetVal (fun op => streamVal (env op)) sEnv
-      have hq_hi : q ≤ 1 := (abs_le.mp (S.abs_targetVal_le_one hS)).2
-      have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
-        rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
-      set w := 1 + Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
-      have hw_lo : 1 ≤ w := by
-        dsimp only [w]
-        linarith [le_max_left (0 : ℝ) ((2 : ℝ) ^ m * q)]
-      have hw_hi : w ≤ (2 : ℝ) ^ (m + 1) := by
-        have hu_le := max_zero_two_pow_mul_le m hq_hi
-        have h1_le : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
-        have hp : (2 : ℝ) ^ (m + 1) = (2 : ℝ) ^ m + (2 : ℝ) ^ m := by ring
-        dsimp only [w]
-        linarith
-      have hwNorm : wNormS.targetVal (fun op => streamVal (env op)) sEnv =
-          w / (2 : ℝ) ^ (m + 1) := by
-        change (((1 / (2 : ℚ) ^ m : ℚ) : ℝ) + Max.max 0 q) / 2 = w / (2 : ℝ) ^ (m + 1)
-        push_cast
-        dsimp only [w]
-        rw [hmax_mul]
-        have hp : (2 : ℝ) ^ (m + 1) = 2 * (2 : ℝ) ^ m := by ring
-        rw [hp]
-        field_simp
-      have hwNorm_nonneg : 0 ≤ wNormS.targetVal (fun op => streamVal (env op)) sEnv := by
-        rw [hwNorm]
-        positivity
-      have hw_rec : (2 : ℝ) ^ (m + 1) *
-          Max.max 0 (wNormS.targetVal (fun op => streamVal (env op)) sEnv) = w := by
-        rw [max_eq_right hwNorm_nonneg, hwNorm]
-        exact mul_div_cancel₀ w (by positivity)
-      have hchild_val : ∀ i : Fin (2 ^ (m + 1)),
-          (children i).targetVal (fun op => streamVal (env op)) sEnv =
-            if i.val ≤ m then
-              (1 / 2) * (dyadicWeight m i.val w *
-                ((1 / (2 : ℝ) ^ (i.val + 1)) *
-                  (1 / Max.max (1 / 4) (Min.min 1 (w / (2 : ℝ) ^ (i.val + 1))))))
-            else 0 := by
-        intro i
-        dsimp only [children]
-        by_cases hi : i.val ≤ m
-        · simp only [hi, ↓reduceDIte, ↓reduceIte, FixedSchedule.toSchedule]
-          rw [hw_rec]
-          ring
-        · simp [hi, FixedSchedule.toSchedule]
-      have havg_val : avgRaw.targetVal (fun op => streamVal (env op)) sEnv =
-          (1 / (2 : ℝ) ^ (m + 2)) * (1 / w) := by
-        change (∑ i : Fin (2 ^ (m + 1)),
-            (children i).targetVal (fun op => streamVal (env op)) sEnv) /
-          (2 : ℝ) ^ (m + 1) = _
-        simp_rw [hchild_val]
-        rw [sum_fin_two_pow_prefix (fun r => (1 / 2) * (dyadicWeight m r w *
-          ((1 / (2 : ℝ) ^ (r + 1)) *
-            (1 / Max.max (1 / 4) (Min.min 1 (w / (2 : ℝ) ^ (r + 1))))))),
-          ← mul_sum, ← inv_eq_sum_dyadicWeight ⟨hw_lo, hw_hi⟩]
-        have hp : (2 : ℝ) ^ (m + 2) = 2 * (2 : ℝ) ^ (m + 1) := by ring
-        rw [hp]
-        field_simp
-      rw [havg_val]
-      refine shiftClipVal_eq_of_mul_eq ?_ ?_ ((div_le_one (by linarith)).mpr hw_lo)
-      · have hz : ((m : ℤ) + 2) = ((m + 2 : ℕ) : ℤ) := by omega
-        rw [hz, zpow_natCast]
-        field_simp
-      · have h0 : 0 ≤ 1 / w := by positivity
-        linarith)
+    (fun hS => invOneAddScaledFixed_val m κ S hm hS)
 
 /-- Uncompiled `StreamSchedule` computing `1 / (1 + max 0 (2 ^ m * S.targetVal val sEnv))` for
 `m ≤ κ * S.slack` via an `(m + 1)`-level balanced binary-tree average over dyadic
@@ -868,6 +892,61 @@ partition-of-unity terms (helper; not a machine-space certificate, see #9181). -
     (m κ : ℕ) (S : StreamSchedule Op Struct) (hm : m ≤ κ * S.slack) :
     StreamSchedule Op Struct :=
   (invOneAddScaledFixed m κ S hm).toSchedule
+
+private theorem rationalRamp4NormFixed_pScaled_val (m : ℕ) (q : ℝ) :
+    let s := 1 / (1 + Max.max (0 : ℝ) ((2 : ℝ) ^ m * q))
+    shiftClipVal (3 - (m : ℤ)) ((-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / 32) =
+      (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / (4 * (2 : ℝ) ^ m) := by
+  set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
+  set s := 1 / (1 + u)
+  have hu0 : 0 ≤ u := le_max_left 0 _
+  have hs0 : 0 ≤ s := by dsimp only [s]; positivity
+  have hs1 : s ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
+  set P := -3 + 6 * s - 4 * s ^ 2 + s ^ 3
+  have hP_lo : -3 ≤ P := by dsimp only [P]; nlinarith [sq_nonneg (s - 2)]
+  have hP_hi : P ≤ 0 := by dsimp only [P]; nlinarith [sq_nonneg (s - 3 / 2)]
+  have h2m_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
+  refine shiftClipVal_eq_of_mul_eq ?_ ?_
+    ((div_nonpos_of_nonpos_of_nonneg hP_hi (by positivity)).trans zero_le_one)
+  · rw [zpow_sub₀ (by norm_num), zpow_natCast]
+    norm_num
+    field_simp
+    ring
+  · rw [le_div_iff₀ (by positivity)]
+    linarith
+
+private theorem rationalRamp4NormFixed_val (m : ℕ) {q : ℝ} (hq_hi : q ≤ 1) :
+    let s := 1 / (1 + Max.max (0 : ℝ) ((2 : ℝ) ^ m * q))
+    shiftClipVal 3
+      ((((1 / 4 : ℚ) : ℝ) * Max.max 0 q +
+        (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / (4 * (2 : ℝ) ^ m)) / 2) =
+      Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m := by
+  dsimp only
+  have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
+    rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
+  set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
+  set s := 1 / (1 + u)
+  set P := -3 + 6 * s - 4 * s ^ 2 + s ^ 3
+  have hramp_eq : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m =
+      Max.max 0 q + P / (2 : ℝ) ^ m := by
+    have hdec := rationalRamp4Unit_eq_poly_add_inv ((2 : ℝ) ^ m * q)
+    have hdec' : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) = u + P := by grind
+    rw [hdec', add_div, hmax_mul, mul_div_cancel_left₀ _ (by positivity)]
+  have havg_eq :
+      (((1 / 4 : ℚ) : ℝ) * Max.max 0 q + P / (4 * (2 : ℝ) ^ m)) / 2 =
+        (Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m) / 8 := by
+    rw [hramp_eq]
+    push_cast
+    field_simp
+    ring
+  change shiftClipVal 3 ((((1 / 4 : ℚ) : ℝ) * Max.max 0 q + P / (4 * (2 : ℝ) ^ m)) / 2) = _
+  rw [havg_eq]
+  have hramp_lo : 0 ≤ Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m :=
+    div_nonneg (Cslib.rationalRamp4Unit_nonneg _) (by positivity)
+  have hramp_hi : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m ≤ 1 :=
+    (div_le_one (by positivity)).mpr
+      ((Cslib.rationalRamp4Unit_le _).trans (max_zero_two_pow_mul_le m hq_hi))
+  exact shiftClipVal_eq_of_mul_eq (by norm_num; ring) (by linarith) hramp_hi
 
 /-- Uncompiled `FixedSchedule` computing
 `Cslib.rationalRamp4Unit (2 ^ m * S.targetVal val sEnv) / 2 ^ m` (helper after
@@ -900,63 +979,17 @@ noncomputable def rationalRamp4NormFixed {Op : Type u} {Struct : Type v}
       (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / 32)
     (fun _ => by push_cast; ring)
   let pScaled := (p32.shiftClip (3 - (m : ℤ)) 3 (by
-      have h3 : (3 : ℤ) ≤ ((3 * d : ℕ) : ℤ) := by
-        exact_mod_cast Nat.le_mul_of_pos_right 3 hd
+      have h3 : (3 : ℤ) ≤ ((3 * d : ℕ) : ℤ) := by exact_mod_cast Nat.le_mul_of_pos_right 3 hd
       omega)).congrVal
     (fun val sEnv =>
       let s := 1 / (1 + Max.max 0 ((2 : ℝ) ^ m * S.targetVal val sEnv))
       (-3 + 6 * s - 4 * s ^ 2 + s ^ 3) / (4 * (2 : ℝ) ^ m))
-    (fun {env sEnv} _ => by
-      set q := S.targetVal (fun op => streamVal (env op)) sEnv
-      set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
-      set s := 1 / (1 + u)
-      have hu0 : 0 ≤ u := le_max_left 0 _
-      have hs0 : 0 ≤ s := by dsimp only [s]; positivity
-      have hs1 : s ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
-      set P := -3 + 6 * s - 4 * s ^ 2 + s ^ 3
-      have hP_lo : -3 ≤ P := by dsimp only [P]; nlinarith [sq_nonneg (s - 2)]
-      have hP_hi : P ≤ 0 := by dsimp only [P]; nlinarith [sq_nonneg (s - 3 / 2)]
-      have h2m_ge1 : (1 : ℝ) ≤ (2 : ℝ) ^ m := one_le_pow₀ (by norm_num)
-      refine shiftClipVal_eq_of_mul_eq ?_ ?_
-        ((div_nonpos_of_nonpos_of_nonneg hP_hi (by positivity)).trans zero_le_one)
-      · rw [zpow_sub₀ (by norm_num), zpow_natCast]
-        norm_num
-        field_simp
-        ring
-      · rw [le_div_iff₀ (by positivity)]
-        linarith)
+    (fun _ => rationalRamp4NormFixed_pScaled_val m _)
   let avgRamp := (c1_4.mul posQ).pairAvg pScaled
   let raw := avgRamp.shiftClip 3 3 (by exact_mod_cast Nat.le_mul_of_pos_right 3 hd)
   raw.congrVal
     (fun val sEnv => Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * S.targetVal val sEnv) / (2 : ℝ) ^ m)
-    (fun {env sEnv} hS => by
-      set q := S.targetVal (fun op => streamVal (env op)) sEnv
-      have hq_hi : q ≤ 1 := (abs_le.mp (S.abs_targetVal_le_one hS)).2
-      have hmax_mul : Max.max (0 : ℝ) ((2 : ℝ) ^ m * q) = (2 : ℝ) ^ m * Max.max 0 q := by
-        rw [mul_max_of_nonneg _ _ (by positivity : (0 : ℝ) ≤ 2 ^ m), mul_zero]
-      set u := Max.max (0 : ℝ) ((2 : ℝ) ^ m * q)
-      set s := 1 / (1 + u)
-      set P := -3 + 6 * s - 4 * s ^ 2 + s ^ 3
-      have hramp_eq : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m =
-          Max.max 0 q + P / (2 : ℝ) ^ m := by
-        have hdec := rationalRamp4Unit_eq_poly_add_inv ((2 : ℝ) ^ m * q)
-        have hdec' : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) = u + P := by grind
-        rw [hdec', add_div, hmax_mul, mul_div_cancel_left₀ _ (by positivity)]
-      have havg_eq :
-          (((1 / 4 : ℚ) : ℝ) * Max.max 0 q + P / (4 * (2 : ℝ) ^ m)) / 2 =
-            (Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m) / 8 := by
-        rw [hramp_eq]
-        push_cast
-        field_simp
-        ring
-      change shiftClipVal 3 ((((1 / 4 : ℚ) : ℝ) * Max.max 0 q + P / (4 * (2 : ℝ) ^ m)) / 2) = _
-      rw [havg_eq]
-      have hramp_lo : 0 ≤ Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m :=
-        div_nonneg (Cslib.rationalRamp4Unit_nonneg _) (by positivity)
-      have hramp_hi : Cslib.rationalRamp4Unit ((2 : ℝ) ^ m * q) / (2 : ℝ) ^ m ≤ 1 :=
-        (div_le_one (by positivity)).mpr
-          ((Cslib.rationalRamp4Unit_le _).trans (max_zero_two_pow_mul_le m hq_hi))
-      exact shiftClipVal_eq_of_mul_eq (by norm_num; ring) (by linarith) hramp_hi)
+    (fun hS => rationalRamp4NormFixed_val m (abs_le.mp (S.abs_targetVal_le_one hS)).2)
 
 /-- Uncompiled `StreamSchedule` computing the normalized rational correction ramp
 `Cslib.rationalRamp4Unit (2 ^ m * S.targetVal val sEnv) / 2 ^ m` whenever `m ≤ κ * S.slack`
@@ -1152,6 +1185,81 @@ see #9181). -/
     StreamSchedule (RowStreamIdx ι) Struct :=
   (rowCompressionNewDefaultFixed d hd items hNodup n K).toSchedule
 
+private theorem rowCompressionUpdateFixed_rad32_val (u : ℝ) (wy : Fin 2 → ℝ) :
+    ((7 / 8 : ℚ) : ℝ) *
+        Max.max ((((1 / 2 : ℚ) : ℝ) * Max.max |wy 0| |wy 1| + -u) / 2) ((0 : ℚ) : ℝ) =
+      Cslib.RowCompression.radius u wy / 32 := by
+  push_cast
+  unfold Cslib.RowCompression.radius Cslib.RowCompression.entrySize
+  have hpos4 : (0 : ℝ) ≤ 1 / 4 := by norm_num
+  have hinner : ((1 / 2 : ℝ) * Max.max |wy 0| |wy 1| + -u) / 2 =
+      (1 / 4) * (Max.max |wy 0| |wy 1| - 2 * u) := by ring
+  have hmax : Max.max ((1 / 4 : ℝ) * (Max.max |wy 0| |wy 1| - 2 * u)) 0 =
+      (1 / 4) * Max.max (Max.max |wy 0| |wy 1| - 2 * u) 0 := by
+    rw [mul_max_of_nonneg _ 0 hpos4, mul_zero]
+  rw [hinner, hmax]
+  ring
+
+private theorem rowCompressionUpdateFixed_defScaled_val (z' : ℝ) (ν : Fin 2) (q : ℚ) :
+    (if ν = 0 then (q : ℝ) * z' else ((0 : ℚ) : ℝ)) =
+      Cslib.RowCompression.defaultEntry z' ν * (q : ℝ) := by
+  unfold Cslib.RowCompression.defaultEntry
+  by_cases hν : ν = 0
+  · simp only [hν, ↓reduceIte]; ring
+  · simp [hν]
+
+private theorem rowCompressionUpdateFixed_upd64_val {ι : Type u} [DecidableEq ι]
+    (items : List ι) (n K : ℕ) (y : ι) (ν : Fin 2)
+    (ρ z : ℝ) (w : ι → Fin 2 → ℝ) :
+    let u := Cslib.RowCompression.threshold items.toFinset n ρ z w
+    let z' := Cslib.RowCompression.newDefault items.toFinset n K ρ z w
+    (Max.max (-(Cslib.RowCompression.radius u (w y) / 32))
+        (Min.min ((w y ν - Cslib.RowCompression.defaultEntry z' ν) / 32)
+          (Cslib.RowCompression.radius u (w y) / 32)) +
+      Cslib.RowCompression.defaultEntry z' ν * ((1 / 32 : ℚ) : ℝ)) / 2 =
+      Cslib.RowCompression.update items.toFinset n K ρ z w y ν / 64 := by
+  intro u z'
+  unfold Cslib.RowCompression.update Cslib.RowCompression.updateEntry
+  have hpos32 : (0 : ℝ) ≤ 1 / 32 := by norm_num
+  have h1 : -(Cslib.RowCompression.radius u (w y) / 32) =
+      (1 / 32) * (-Cslib.RowCompression.radius u (w y)) := by ring
+  have h2 : (w y ν - Cslib.RowCompression.defaultEntry z' ν) / 32 =
+      (1 / 32) * (w y ν - Cslib.RowCompression.defaultEntry z' ν) := by ring
+  have h3 : Cslib.RowCompression.radius u (w y) / 32 =
+      (1 / 32) * Cslib.RowCompression.radius u (w y) := by ring
+  rw [h1, h2, h3, ← mul_min_of_nonneg _ _ hpos32, ← mul_max_of_nonneg _ _ hpos32]
+  push_cast
+  ring
+
+private theorem rowCompressionUpdateFixed_val {ι : Type u} [DecidableEq ι]
+    (items : List ι) (n K : ℕ) (y : ι) (ν : Fin 2)
+    {env : RowStreamIdx ι → ℕ → ℤ} (hV : RowUpdateValidEnv items y env) :
+    shiftClipVal 6
+      (Cslib.RowCompression.update items.toFinset n K
+        (streamVal (env .floor)) (streamVal (env .oldDefault))
+        (fun x μ => streamVal (env (.entry x μ))) y ν / 64) =
+      Cslib.RowCompression.update items.toFinset n K
+        (streamVal (env .floor)) (streamVal (env .oldDefault))
+        (fun x μ => streamVal (env (.entry x μ))) y ν := by
+  set ρ := streamVal (env .floor)
+  set z := streamVal (env .oldDefault)
+  set w : ι → Fin 2 → ℝ := fun x μ => streamVal (env (.entry x μ))
+  set z' := Cslib.RowCompression.newDefault items.toFinset n K ρ z w
+  have hz'_mem := newDefault_mem_unit (s := items.toFinset) (n := n) (K := K)
+    hV.floor_norm.2 hV.oldDefault_norm.2
+    (fun x hx μ => (hV.entry_norm x (List.mem_toFinset.mp hx) μ).2)
+  have hdef_mem : Cslib.RowCompression.defaultEntry z' ν ∈ Set.Icc (-1 : ℝ) 1 := by
+    unfold Cslib.RowCompression.defaultEntry
+    split_ifs
+    · exact ⟨by linarith [hz'_mem.1], hz'_mem.2⟩
+    · exact ⟨by norm_num, by norm_num⟩
+  have hwy_mem := abs_le.mp (hV.target_norm ν).2
+  have hupd_mem := Cslib.RowCompression.update_mem_Icc
+    (s := items.toFinset) (n := n) (K := K) (ρ := ρ) (z := z) (w := w) y ν
+  exact shiftClipVal_eq_of_mul_eq (by norm_num; ring)
+    ((le_min hwy_mem.1 hdef_mem.1).trans hupd_mem.1)
+    (hupd_mem.2.trans (max_le hwy_mem.2 hdef_mem.2))
+
 /-- Uncompiled `FixedSchedule` computing `Cslib.RowCompression.update` for entry `(y, ν)` via
 `rowCompressionThresholdFixed` and `rowCompressionNewDefaultFixed` (helper after
 [OpenAI2026LogSpace, Section 8.2]; see #9181). -/
@@ -1184,19 +1292,7 @@ noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
       let u := Cslib.RowCompression.threshold items.toFinset n
         (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ))
       Cslib.RowCompression.radius u (fun μ => val (.entry y μ)) / 32)
-    (fun {env _} _ => by
-      push_cast
-      unfold Cslib.RowCompression.radius Cslib.RowCompression.entrySize
-      set sY := Max.max |streamVal (env (.entry y 0))| |streamVal (env (.entry y 1))|
-      set u := Cslib.RowCompression.threshold items.toFinset n
-        (streamVal (env .floor)) (streamVal (env .oldDefault))
-        (fun x μ => streamVal (env (.entry x μ)))
-      have hpos4 : (0 : ℝ) ≤ 1 / 4 := by norm_num
-      have hinner : ((1 / 2 : ℝ) * sY + -u) / 2 = (1 / 4) * (sY - 2 * u) := by ring
-      have hmax : Max.max ((1 / 4 : ℝ) * (sY - 2 * u)) 0 = (1 / 4) * Max.max (sY - 2 * u) 0 := by
-        rw [mul_max_of_nonneg _ 0 hpos4, mul_zero]
-      rw [hinner, hmax]
-      ring)
+    (fun {env _} _ => rowCompressionUpdateFixed_rad32_val _ (fun μ => streamVal (env (.entry y μ))))
   let defScaled (q : ℚ) (hq : |q| ≤ 1) :=
     (FixedSchedule.dite (ν = 0)
         (fun _ => (FixedSchedule.const (Struct := Struct) d hd V q hq).mul newDefF)
@@ -1205,12 +1301,7 @@ noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
         let z' := Cslib.RowCompression.newDefault items.toFinset n K
           (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ))
         Cslib.RowCompression.defaultEntry z' ν * (q : ℝ))
-      (fun _ => by
-        unfold Cslib.RowCompression.defaultEntry
-        by_cases hν : ν = 0
-        · simp only [hν, ↓reduceDIte, ↓reduceIte]
-          ring
-        · simp [hν])
+      (fun _ => rowCompressionUpdateFixed_defScaled_val _ ν q)
   let def16 := defScaled (1 / 16) (by norm_num)
   let def32 := defScaled (1 / 32) (by norm_num)
   let diff32 := ((c1_16.mul wyNu).pairAvg def16.neg).congrVal
@@ -1224,51 +1315,13 @@ noncomputable def rowCompressionUpdateFixed {ι : Type u} [DecidableEq ι]
     (fun val _ =>
       Cslib.RowCompression.update items.toFinset n K
         (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ)) y ν / 64)
-    (fun {env _} _ => by
-      set ρ := streamVal (env .floor)
-      set z := streamVal (env .oldDefault)
-      set w : ι → Fin 2 → ℝ := fun x μ => streamVal (env (.entry x μ))
-      set u := Cslib.RowCompression.threshold items.toFinset n ρ z w
-      set z' := Cslib.RowCompression.newDefault items.toFinset n K ρ z w
-      change (Max.max (-(Cslib.RowCompression.radius u (w y) / 32))
-          (Min.min ((w y ν - Cslib.RowCompression.defaultEntry z' ν) / 32)
-            (Cslib.RowCompression.radius u (w y) / 32)) +
-        Cslib.RowCompression.defaultEntry z' ν * ((1 / 32 : ℚ) : ℝ)) / 2 = _
-      unfold Cslib.RowCompression.update Cslib.RowCompression.updateEntry
-      have hpos32 : (0 : ℝ) ≤ 1 / 32 := by norm_num
-      have h1 : -(Cslib.RowCompression.radius u (w y) / 32) =
-          (1 / 32) * (-Cslib.RowCompression.radius u (w y)) := by ring
-      have h2 : (w y ν - Cslib.RowCompression.defaultEntry z' ν) / 32 =
-          (1 / 32) * (w y ν - Cslib.RowCompression.defaultEntry z' ν) := by ring
-      have h3 : Cslib.RowCompression.radius u (w y) / 32 =
-          (1 / 32) * Cslib.RowCompression.radius u (w y) := by ring
-      rw [h1, h2, h3, ← mul_min_of_nonneg _ _ hpos32, ← mul_max_of_nonneg _ _ hpos32]
-      push_cast
-      ring)
+    (fun _ => rowCompressionUpdateFixed_upd64_val items n K y ν _ _ _)
   let raw := upd64.shiftClip 6 6 (by exact_mod_cast Nat.le_mul_of_pos_right 6 hd)
   raw.congrVal
     (fun val _ =>
       Cslib.RowCompression.update items.toFinset n K
         (val .floor) (val .oldDefault) (fun x μ => val (.entry x μ)) y ν)
-    (fun {env _} hV => by
-      set ρ := streamVal (env .floor)
-      set z := streamVal (env .oldDefault)
-      set w : ι → Fin 2 → ℝ := fun x μ => streamVal (env (.entry x μ))
-      set z' := Cslib.RowCompression.newDefault items.toFinset n K ρ z w
-      have hz'_mem := newDefault_mem_unit (s := items.toFinset) (n := n) (K := K)
-        hV.floor_norm.2 hV.oldDefault_norm.2
-        (fun x hx μ => (hV.entry_norm x (List.mem_toFinset.mp hx) μ).2)
-      have hdef_mem : Cslib.RowCompression.defaultEntry z' ν ∈ Set.Icc (-1 : ℝ) 1 := by
-        unfold Cslib.RowCompression.defaultEntry
-        split_ifs
-        · exact ⟨by linarith [hz'_mem.1], hz'_mem.2⟩
-        · exact ⟨by norm_num, by norm_num⟩
-      have hwy_mem := abs_le.mp (hV.target_norm ν).2
-      have hupd_mem := Cslib.RowCompression.update_mem_Icc
-        (s := items.toFinset) (n := n) (K := K) (ρ := ρ) (z := z) (w := w) y ν
-      exact shiftClipVal_eq_of_mul_eq (by norm_num; ring)
-        ((le_min hwy_mem.1 hdef_mem.1).trans hupd_mem.1)
-        (hupd_mem.2.trans (max_le hwy_mem.2 hdef_mem.2)))
+    (fun hV => rowCompressionUpdateFixed_val items n K y ν hV)
 
 /-- Uncompiled primitive `StreamSchedule` over `RowStreamIdx ι` computing coordinate `(y, ν)` of
 the compressed row `Cslib.RowCompression.update items.toFinset n K` (helper after

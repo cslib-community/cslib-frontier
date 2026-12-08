@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.Flatten
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
 
@@ -526,8 +527,7 @@ private theorem isOraclePPTOn_cbcBodyQueries :
     hcount hinit hstep (growth := fun a => 3 * a.1)
     ((PolyBounded.const 3).mul hn.polyBounded)
     (fun a (blocks, prev, acc) next hnext => by
-      obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      obtain ⟨reply, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
+      supp_cases hnext [cbcBodyStep] with ⟨c, ⟨reply, -, rfl⟩, rfl⟩
       have htailLen : (encList encBits blocks.tail).length ≤ (encList encBits blocks).length :=
         ((List.tail_sublist blocks).flatMap (delimit ∘ encBits)).length_le
       have htake := List.length_take_le a.1 reply
@@ -540,14 +540,12 @@ private theorem isOraclePPTOn_cbcBodyQueries :
 private theorem length_le_of_mem_support_cbcBodyQueries (n : ℕ) (iv msg reply : List Bool)
     (hreply : reply ∈ OracleComp.support (cbcBodyQueries n iv msg)) :
     reply.length ≤ msg.length := by
-  dsimp only [cbcBodyQueries] at hreply
-  obtain ⟨⟨_, _, acc⟩, hstate, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
+  supp_cases hreply [cbcBodyQueries] with ⟨⟨_, _, acc⟩, hstate, rfl⟩
   have hinv := OracleComp.iterate_invariant
     (invariant := fun i (_, _, a) => a.length ≤ i * n)
     (by simp)
     (fun i (blocks, prev, a) _ ha next hnext => by
-      obtain ⟨c, hc, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-      obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hc
+      supp_cases hnext [cbcBodyStep] with ⟨c, ⟨raw, -, rfl⟩, rfl⟩
       have htake := List.length_take_le n raw
       simp only [List.length_append, Nat.succ_mul]
       omega)

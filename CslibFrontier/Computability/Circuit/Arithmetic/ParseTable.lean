@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Comb
 import CslibFrontier.Computability.Circuit.WireNumber
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.ParameterCoeffNorm
 
 /-!
@@ -163,10 +163,8 @@ theorem totalDegree_coeff_table_le (d : ℕ) (hd : 1 ≤ d) (g : Fin (s + 1))
       rw [table_one]
       refine CoeffDegLE.sum (D := 1) _ (fun i _ => ?_) μ
       intro ν
-      rw [coeff_C_mul]
-      refine (totalDegree_mul _ _).trans ?_
-      rw [totalDegree_X, coeff_X]
-      split_ifs <;> simp
+      rw [coeff_C_mul, coeff_X]
+      split_ifs <;> total_degree
     | d + 2, _ =>
       rw [table_add_two]
       refine CoeffDegLE.sum _ (fun e _ => CoeffDegLE.sum _ fun a _ => CoeffDegLE.sum _

@@ -23,13 +23,11 @@ import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import CslibFrontier.Probability.SmallBias.Random
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -175,41 +173,32 @@ theorem dG_le_hDist_succ_mul {m B : ℕ} (hm : 1 ≤ m) (hB : 1 ≤ B) :
   rw [hDist_succ_eq hm hB, ← Nat.ceilDiv_eq_add_pred_div]; exact Nat.le_ceilDiv_mul (by positivity)
 
 private abbrev encMB : ℕ × ℕ ↪ List Bool := encProd encUnary encUnary
+
 section
 variable {α : Type} {e : α ↪ List Bool} {m B : α → ℕ}
   (hm : ComputableInPolyTime m e encUnary) (hB : ComputableInPolyTime B e encUnary)
-include hm
-private theorem mu_polyTime : ComputableInPolyTime (fun a => Nat.log 2 (m a) + 1) e encUnary :=
-  .unary_add'
-    ((ComputableInPolyTime.binary_log_two.comp ComputableInPolyTime.unary_to_binary).comp hm)
-    (.const 1)
-include hB
+include hm hB
 @[fun_prop] theorem greedyRowListLength_polyTime :
-    ComputableInPolyTime (fun a => greedyRowListLength (B a) (m a)) e encUnary :=
-  .unary_mul' (.unary_mul' (.const 20000) ((unary_pow 2).comp hB))
-    ((unary_pow 2).comp (mu_polyTime hm))
+    ComputableInPolyTime (fun a => greedyRowListLength (B a) (m a)) e encUnary := by
+  polytime [greedyRowListLength]
 @[fun_prop] theorem initialRowWeightBound_polyTime :
-    ComputableInPolyTime (fun a => initialRowWeightBound (B a) (m a)) e encUnary :=
-  .unary_mul' (.unary_mul' (.const 320000) ((unary_pow 2).comp hB))
-    ((unary_pow 3).comp (mu_polyTime hm))
+    ComputableInPolyTime (fun a => initialRowWeightBound (B a) (m a)) e encUnary := by
+  polytime [initialRowWeightBound]
 @[fun_prop] theorem dG_polyTime : ComputableInPolyTime (fun a => dG (m a) (B a)) e encUnary :=
   unary_min' hm (initialRowWeightBound_polyTime hm hB)
-@[fun_prop] theorem ellG_polyTime : ComputableInPolyTime (fun a => ellG (m a) (B a)) e encUnary :=
-  have hd := dG_polyTime hm hB
-  (unary_clog_const 2).comp (unary_div.comp ((unary_sub' (.unary_add' hm hd) (.const 1)).prod hd))
+@[fun_prop] theorem ellG_polyTime :
+    ComputableInPolyTime (fun a => ellG (m a) (B a)) e encUnary := by
+  polytime [ellG]
 @[fun_prop] theorem qG_polyTime : ComputableInPolyTime (fun a => qG (m a) (B a)) e encUnary :=
-  have hd := dG_polyTime hm hB
-  unary_pow_clog_const (unary_div.comp ((unary_sub' (.unary_add' hm hd) (.const 1)).prod hd)) 2 2
-@[fun_prop] theorem cG_polyTime : ComputableInPolyTime (fun a => cG (m a) (B a)) e encUnary :=
-  have h8 := unary_mul' (.const 8) hB
-  unary_div.comp ((unary_sub' (.unary_add' (dG_polyTime hm hB) h8) (.const 1)).prod h8)
-@[fun_prop] theorem hDist_polyTime : ComputableInPolyTime (fun a => hDist (m a) (B a)) e encUnary :=
-  have h100 := unary_mul' (.unary_mul' (.const 100) hB) (mu_polyTime hm)
-  .unary_sub' (unary_div.comp
-    ((unary_sub' (.unary_add' (dG_polyTime hm hB) h100) (.const 1)).prod h100)) (.const 1)
+  unary_pow_clog_const (by polytime) 2 2
+@[fun_prop] theorem cG_polyTime : ComputableInPolyTime (fun a => cG (m a) (B a)) e encUnary := by
+  polytime [cG]
+@[fun_prop] theorem hDist_polyTime :
+    ComputableInPolyTime (fun a => hDist (m a) (B a)) e encUnary := by
+  polytime [hDist]
 @[fun_prop] theorem biasDen_polyTime :
-    ComputableInPolyTime (fun a => biasDen (m a) (B a)) e encUnary :=
-  .unary_mul' (.unary_mul' (.const 200) hB) (mu_polyTime hm)
+    ComputableInPolyTime (fun a => biasDen (m a) (B a)) e encUnary := by
+  polytime [biasDen]
 end
 
 /-! ### Private streaming `IndexFold` and matrix-search combinators -/
@@ -276,13 +265,13 @@ private theorem allPositiveIndices_cert {α γ : Type} {encIn : α ↪ List Bool
     (hf : ∀ a, allPositiveIndices (width a) (ctx a) (initOk a) test = f a) :
     ∃ c : NativeCertificate f encIn encBool,
       c.FactorTimePolySpace (fun a => 2 ^ width a + 1) := by
-  have hp1 := fst encNat (encProd encCtx encBool)
-  have hp2 := snd encNat (encProd encCtx encBool)
-  have hbody := hp2.fst'.prod (.bool_and' hp2.snd' (bool_or.comp'
-    ((decide_eq' hp1 (.const 0)).prod (htest.comp' (hp2.fst'.prod hp1)))))
+  have hbody : ComputableInPolyTime
+      (fun p : ℕ × (γ × Bool) => (p.2.1, p.2.2 && (decide (p.1 = 0) || test p.2.1 p.1)))
+      (encProd encNat (encProd encCtx encBool)) (encProd encCtx encBool) := by
+    polytime
   refine ⟨_, (((IndexFold.certificate_factorTimePolySpace
-    (NativeCertificate.ofPolyTime_isPolynomial (binary_two_pow.comp' hw))
-    (NativeCertificate.ofPolyTime_isPolynomial (hctx.prod hinit))
+    (NativeCertificate.ofPolyTime_isPolynomial (by polytime))
+    (NativeCertificate.ofPolyTime_isPolynomial (by polytime))
     (.ofPolyTime hbody) (K := fun _ => 1)
     (B := fun a => 2 * (encCtx (ctx a)).length + 2)
     (fun _ => le_rfl) (by growth_poly)
@@ -356,22 +345,25 @@ private theorem searchMatrix_cert {α Q : Type} {encIn : α ↪ List Bool} {encQ
         (fun a => (2 ^ (rowsOf (qOf a) * colsOf (qOf a)) + 1) * (2 ^ wCheck (qOf a) + 1)) := by
   obtain ⟨_, hCheck⟩ := hCheck
   let encPay := encProd encBool (encList encBits)
-  let encSt := encProd encQ encPay; let encFull := encProd encNat encSt
-  have hra := hrows.comp hq; have hca := hcols.comp hq; have hrcQ := unary_mul' hrows hcols
-  have hinit := hq.prod ((ComputableInPolyTime.const (encOut := encBool) false).prod
-    (bitsRowsWithInput hra hca (.const [])))
-  have hp2 := snd encNat encSt; have hpQ := hp2.fst'; have hpPay := hp2.snd'
-  have hcand := bitsRowsWithInput (hrows.comp hpQ) (hcols.comp hpQ)
-    (bitsLow (hrcQ.comp hpQ) (fst encNat encSt))
-  have hx1 := fst (encProd encPay (encList encBits)) encBool
-  have hx2 := snd (encProd encPay (encList encBits)) encBool
-  have hSel := hx1.fst'.fst'.ite hx1.fst'
-    (hx2.ite ((ComputableInPolyTime.const (encOut := encBool) true).prod hx1.snd') hx1.fst')
-  have hPayStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime (hpPay.prod hcand)).mono
+  let encSt := encProd encQ encPay
+  let encFull := encProd encNat encSt
+  let cand (p : ℕ × (Q × (Bool × List (List Bool)))) : List (List Bool) :=
+    listRows (rowsOf p.2.1) (colsOf p.2.1) (lowBits (rowsOf p.2.1 * colsOf p.2.1) p.1)
+  have hcand : ComputableInPolyTime cand encFull (encList encBits) := by polytime
+  have hinit : ComputableInPolyTime
+      (fun a => (qOf a, (false, listRows (rowsOf (qOf a)) (colsOf (qOf a)) []))) encIn encSt := by
+    polytime
+  have hPayStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime
+      (enc := encFull) (eβ := encProd encPay (encList encBits))
+      (f := fun p => (p.2.2, cand p)) (by polytime)).mono
       fun _ => Nat.le_add_left 1 _).prod_same
-    (hCheck.comp_polyPre (hpQ.prod hcand) fun _ => Nat.le_add_left 1 _)).comp_ofPolyTime
-    (fun _ => Nat.le_add_left 1 _) hSel
-  have hStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime hpQ).mono
+    (hCheck.comp_polyPre (enc := encFull) (f := fun p => (p.2.1, cand p))
+      (by polytime) fun _ => Nat.le_add_left 1 _)).comp_ofPolyTime
+    (fun _ => Nat.le_add_left 1 _) (eγ := encPay)
+    (r := fun x : ((Bool × List (List Bool)) × List (List Bool)) × Bool =>
+      if x.1.1.1 then x.1.1 else if x.2 then (true, x.1.2) else x.1.1) (by polytime)
+  have hStep := (((NativeCertificate.FactorTimePolySpace.ofPolyTime
+      (enc := encFull) (eβ := encQ) (f := fun p => p.2.1) (by polytime)).mono
       fun _ => Nat.le_add_left 1 _).prod_same hPayStep).congr
     (f' := searchMatrixStep rowsOf colsOf check) (fun _ => rfl)
   let B (a : α) : ℕ :=
@@ -383,7 +375,7 @@ private theorem searchMatrix_cert {α Q : Type} {encIn : α ↪ List Bool} {encQ
     obtain ⟨hq_eq, ⟨w, hw⟩, -, -⟩ := run_searchMatrixStep_inv rowsOf colsOf check j (qOf a)
     enc_len [encSt, encPay, List.length_singleton, hq_eq, hw, length_encList_listRows, B]
   exact ⟨_, (IndexFold.certificate_factorTimePolySpace
-    (NativeCertificate.ofPolyTime_isPolynomial (binary_two_pow.comp (hrcQ.comp hq)))
+    (NativeCertificate.ofPolyTime_isPolynomial (by polytime))
     (NativeCertificate.ofPolyTime_isPolynomial hinit) hStep
     (K := fun a => 2 ^ wCheck (qOf a) + 1) (B := B)
     (fun _ => Nat.le_add_left 1 _) hBP
@@ -391,15 +383,6 @@ private theorem searchMatrix_cert {α Q : Type} {encIn : α ↪ List Bool} {encQ
       (run_searchMatrixStep_inv rowsOf colsOf check j (qOf a)).1)) hB).snd.snd.snd⟩
 
 /-! ### Polynomial-time and streaming checkers -/
-private theorem checkMatrixShape_polyTime {α : Type} {encIn : α ↪ List Bool} (r c : α → ℕ)
-    (M : α → List (List Bool)) (hr : ComputableInPolyTime r encIn encUnary)
-    (hc : ComputableInPolyTime c encIn encUnary)
-    (hM : ComputableInPolyTime M encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => ((M a).length == r a) && (M a).all fun row => row.length == c a)
-      encIn encBool :=
-  .bool_and' (.beq ((length_list encBits).comp hM) hr)
-    (allWithInput hM (.beq (length_bits_comp (snd encIn encBits))
-      (hc.comp (fst encIn encBits))))
 private theorem list_eq_ofFn_ofList {r c : ℕ} {M : List (List Bool)}
     (hlen : M.length = r) (hrows : ∀ row ∈ M, row.length = c) :
     M = List.ofFn fun i : Fin r => List.ofFn (ofList c (M.getD i.val [])) := by
@@ -491,28 +474,17 @@ private theorem checkSmallBiasShifts_cert_aux :
         (fun q : BiasQ => checkSmallBiasShifts q.1.1 q.1.2.1 q.1.2.2.1 q.1.2.2.2 q.2)
         encBiasQ encBool,
       c.FactorTimePolySpace (fun q => 2 ^ q.1.1 + 1) := by
-  have hq1 := fst encBiasHdr (encList encBits); have hq2 := snd encBiasHdr (encList encBits)
-  have hellQ := hq1.fst'; have hdQ := hq1.snd'.fst'
-  have hshape := checkMatrixShape_polyTime (encIn := encBiasQ) (fun q => q.1.2.1) (fun q => q.1.1)
-    (fun q => q.2) hdQ hellQ hq2
   let testFn (q : BiasQ) (idx : ℕ) : Bool :=
     let odd := q.2.countP (fun row => listDot row (lowBits q.1.1 idx))
     let diff := (q.1.2.1 - 2 * odd) + (2 * odd - q.1.2.1)
     decide (diff * q.1.2.2.2 ≤ q.1.2.2.1 * q.1.2.1)
-  have hp1 := fst encBiasQ encNat; have hp2 := snd encBiasQ encNat
-  have hhdrP := hq1.comp' hp1; have hdP := hdQ.comp' hp1
-  have hr1 := fst (encProd encBiasQ encNat) encBits
-  have hr2 := snd (encProd encBiasQ encNat) encBits
-  have hodd := countPWithInput (test := fun p row => listDot row (lowBits p.1.1.1 p.2))
-    (hq2.comp' hp1) (bitsListDot hr2 (bitsLow (hellQ.comp' (hp1.comp' hr1)) (hp2.comp' hr1)))
-  have h2odd := unary_mul' (.const 2) hodd
-  have hdiff := unary_add' (.unary_sub' hdP h2odd) (.unary_sub' h2odd hdP)
-  have htest := binary_le.comp ((binary_mul' (unary_to_binary.comp hdiff)
-    hhdrP.snd'.snd'.snd').prod (binary_mul' hhdrP.snd'.snd'.fst'
-      (unary_to_binary.comp hdP)))
+  have htest : ComputableInPolyTime (fun p : BiasQ × ℕ => testFn p.1 p.2)
+      (encProd encBiasQ encNat) encBool := by
+    have := @binary_le'
+    polytime [testFn]
   exact allPositiveIndices_cert (fun q => q.1.1) id
     (fun q => (q.2.length == q.1.2.1) && q.2.all (fun row => row.length == q.1.1)) testFn
-    hellQ (.of_eq fun _ => rfl) hshape htest fun _ => rfl
+    (by polytime) (.of_eq fun _ => rfl) (by polytime) htest fun _ => rfl
 /-- Native `ComputableInO` certificate for `checkSmallBiasShifts`. -/
 theorem checkSmallBiasShifts_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -536,8 +508,9 @@ theorem checkSmallBiasShifts_polyTime {α : Type} {encIn : α ↪ List Bool}
       (fun a => checkSmallBiasShifts (ell a) (d a) (maxBiasNum a) (maxBiasDen a) (shifts a))
       encIn encBool := by
   obtain ⟨_, h⟩ := checkSmallBiasShifts_cert_aux
-  exact (h.comp_polyPre ((hell.prod (hd.prod (hnum.prod hden))).prod hshifts)
-    fun _ => Nat.le_add_left 1 _).polyTime (hq.add (.const 1))
+  exact (h.comp_polyPre (enc := encIn) (f := fun a =>
+    ((ell a, d a, maxBiasNum a, maxBiasDen a), shifts a)) (by polytime) fun _ =>
+      Nat.le_add_left 1 _).polyTime (hq.add (.const 1))
 /-- Specialization of `checkSmallBiasShifts_polyTime` when `2 ^ ell ≤ 2 * m + 1`. -/
 theorem checkSmallBiasShifts_polyTime_of_two_pow_le {α : Type} {encIn : α ↪ List Bool}
     {m ell d maxBiasNum maxBiasDen : α → ℕ} {shifts : α → List (List Bool)}
@@ -606,24 +579,15 @@ private theorem checkLocalCodeDistance_cert_aux :
         (fun q : LocalQ => checkLocalCodeDistance q.1.1 q.1.2.1 q.1.2.2 q.2)
         encLocalQ encBool,
       c.FactorTimePolySpace (fun q => 2 ^ q.1.2.1 + 1) := by
-  have hq1 := fst encLocalCodeParams (encList encBits)
-  have hq2 := snd encLocalCodeParams (encList encBits)
-  have hdQ := hq1.snd'.fst'
-  have hshape := checkMatrixShape_polyTime (encIn := encLocalQ) (fun q => q.1.1)
-    (fun q => q.1.2.1) (fun q => q.2) hq1.fst' hdQ hq2
   let testFn (q : LocalQ) (idx : ℕ) : Bool :=
     let w := lowBits q.1.2.1 idx
     !(q.2.all (fun row => !listDot row w)) || decide (q.1.2.2 ≤ w.count true)
-  have hp1 := fst encLocalQ encNat; have hp2 := snd encLocalQ encNat
-  have hw := bitsLow (hdQ.comp' hp1) hp2; have hr1 := fst (encProd encLocalQ encNat) encBits
-  have hr2 := snd (encProd encLocalQ encNat) encBits
-  have hall := allWithInput (test := fun p row => !listDot row (lowBits p.1.1.2.1 p.2))
-    (hq2.comp' hp1) (bool_not.comp' (bitsListDot hr2 (hw.comp' hr1)))
-  have htest := bool_or.comp ((bool_not.comp hall).prod
-    (unary_le' (hq1.snd'.snd'.comp hp1) (bitsCountWithInput hw (.const true))))
+  have htest : ComputableInPolyTime (fun p : LocalQ × ℕ => testFn p.1 p.2)
+      (encProd encLocalQ encNat) encBool := by
+    polytime [testFn]
   exact allPositiveIndices_cert (fun q => q.1.2.1) id
     (fun q => (q.2.length == q.1.1) && q.2.all (fun row => row.length == q.1.2.1)) testFn
-    hdQ (.of_eq fun _ => rfl) hshape htest fun _ => rfl
+    (by polytime) (.of_eq fun _ => rfl) (by polytime) htest fun _ => rfl
 /-- Native `ComputableInO` certificate for `checkLocalCodeDistance`. -/
 theorem checkLocalCodeDistance_computableInO :
     ∃ pT pS : ℕ → ℕ, Cslib.PolynomiallyBounded pT ∧ Cslib.PolynomiallyBounded pS ∧
@@ -674,11 +638,10 @@ private theorem findSmallBiasShifts_cert_aux {α : Type} {encIn : α ↪ List Bo
         (fun a => findSmallBiasShifts (ell a) (d a) (num a) (den a)) encIn (encList encBits),
       c.FactorTimePolySpace (fun a => (2 ^ (d a * ell a) + 1) * (2 ^ ell a + 1)) := by
   obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : BiasHdr => q.1)
+    (qOf := fun a => (ell a, d a, num a, den a))
+    (rowsOf := fun q : BiasHdr => q.2.1) (colsOf := fun q : BiasHdr => q.1)
     (check := fun q : BiasHdr => checkSmallBiasShifts q.1 q.2.1 q.2.2.1 q.2.2.2)
-    (hell.prod (hd.prod (hnum.prod hden)))
-    (snd encUnary (encProd encUnary (encProd encNat encNat))).fst'
-    (fst encUnary (encProd encUnary (encProd encNat encNat)))
-    checkSmallBiasShifts_cert_aux
+    (by polytime) (by polytime) (by polytime) checkSmallBiasShifts_cert_aux
   exact ⟨_, h.congr fun _ => rfl⟩
 /-- Native `ComputableInO` certificate for `findSmallBiasShifts`. -/
 theorem findSmallBiasShifts_computableInO :
@@ -730,9 +693,9 @@ private theorem findLocalCheckMatrix_cert_aux {α : Type} {encIn : α ↪ List B
         (fun a => findLocalCheckMatrix (c a) (d a) (md a)) encIn (encList encBits),
       cert.FactorTimePolySpace (fun a => (2 ^ (c a * d a) + 1) * (2 ^ d a + 1)) := by
   obtain ⟨_, h⟩ := searchMatrix_cert (wCheck := fun q : LocalHdr => q.2.1)
-    (check := fun q : LocalHdr => checkLocalCodeDistance q.1 q.2.1 q.2.2) (hc.prod (hd.prod hmin))
-    (fst encUnary (encProd encUnary encUnary)) (snd encUnary (encProd encUnary encUnary)).fst'
-    checkLocalCodeDistance_cert_aux
+    (qOf := fun a => (c a, d a, md a)) (rowsOf := fun q => q.1) (colsOf := fun q => q.2.1)
+    (check := fun q => checkLocalCodeDistance q.1 q.2.1 q.2.2)
+    (by polytime) (by polytime) (by polytime) checkLocalCodeDistance_cert_aux
   exact ⟨_, h.congr fun _ => rfl⟩
 /-- Native `ComputableInO` certificate for `findLocalCheckMatrix`. -/
 theorem findLocalCheckMatrix_computableInO :
@@ -909,38 +872,24 @@ theorem buildShortenedTannerRows_polyTime {α : Type} {encIn : α ↪ List Bool}
     ComputableInPolyTime
       (fun a => buildShortenedTannerRows (m a) (ell a) (d a) (c a) (shifts a) (H0 a))
       encIn (encList encBits) := by
-  have hq := binary_to_unary_bounded (binary_two_pow.comp hell) hbound hle
-  unfold buildShortenedTannerRows
-  have hp1 := fst encIn encUnary; have hp2 := fst (encProd encIn encUnary) encUnary
-  have hp3 := fst (encProd (encProd encIn encUnary) encUnary) encUnary
-  have ha := (hp1.comp' hp2).comp' hp3; have hvIdx := ((snd encIn encUnary).comp' hp2).comp' hp3
-  have hi := (snd (encProd encIn encUnary) encUnary).comp' hp3; have hell_x := hell.comp' ha
-  have he := snd (encProd (encProd encIn encUnary) encUnary) encUnary; have hd_x := hd.comp' ha
-  have hport := unary_mod.comp' (he.prod hd_x)
-  have huBits := bitsLow hell_x (unary_to_binary.comp' (unary_div.comp' (he.prod hd_x)))
-  have hsBits := bitsRowWithInput hell_x (.const 0) (listGetDWithInput (hshifts.comp' ha) hport [])
-  have hvBits := bitsLow hell_x (unary_to_binary.comp' hvIdx)
-  have haRow := listGetDWithInput (hH0.comp' ha) hi []
+  have hq : ComputableInPolyTime (fun a => 2 ^ ell a) encIn encUnary :=
+    binary_to_unary_bounded (binary_two_pow.comp hell) hbound hle
   have hside (side : Bool) : ComputableInPolyTime
       (fun a => (List.range (2 ^ ell a)).flatMap fun vIdx =>
-        let vBits := lowBits (ell a) vIdx; (List.range (c a)).map fun i =>
-          let aRow := (H0 a).getD i []; (List.range (m a)).map fun e =>
+        let vBits := lowBits (ell a) vIdx
+        (List.range (c a)).map fun i =>
+          let aRow := (H0 a).getD i []
+          (List.range (m a)).map fun e =>
             if d a == 0 then false else
-              let uBits := lowBits (ell a) (e / d a); let port := e % d a
+              let uBits := lowBits (ell a) (e / d a)
+              let port := e % d a
               let sBits := listRow (ell a) 0 ((shifts a).getD port [])
               let endBits := if side then uBits.zipWith Bool.xor sBits else uBits
               if !(endBits.zipWith Bool.xor vBits).any id then aRow.getD port false else false)
-      encIn (encList encBits) :=
-    have hendBits := ite (ComputableInPolyTime.const (encOut := encBool) side)
-      (bitsZipWithInput Bool.xor huBits hsBits) huBits
-    have hcond := bool_not.comp' (bitsAnyWithInput (test := fun _ => id)
-      (bitsZipWithInput Bool.xor hendBits hvBits) (snd _ encBool))
-    flatMapWithInput (unary_range' hq) (mapWithInput (unary_range' (hc.comp' hp1))
-      (mapToBitsWithInput (unary_range' (hm.comp' (hp1.comp' hp2)))
-        (ite (beq hd_x (.const 0)) (.const false)
-          (ite hcond (bitsGetDWithInput haRow hport false) (.const false)))))
+      encIn (encList encBits) := by
+    polytime
   refine ((hside false).listAppend' (hside true)).of_enc_eq fun a => ?_
-  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil]
+  simp only [buildShortenedTannerRows, List.flatMap_cons, List.flatMap_nil, List.append_nil]
 
 /-! ### Unconditional Lemma 6.1 initial-tests assembly and native resource bounds -/
 private theorem exists_shifts_params {m B : ℕ} [NeZero (dG m B)] (hB : 1 ≤ B) :

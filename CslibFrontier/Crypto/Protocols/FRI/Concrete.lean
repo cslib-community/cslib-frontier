@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete
 public import CslibFrontier.Crypto.Protocols.FRI.BatchSoundness
 public import CslibFrontier.Crypto.Protocols.FRI.JohnsonSoundness
 public import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Query-bounded concrete `Game.SuccWithin` soundness for FRI, Batched FRI, and BCS-FRI
@@ -60,14 +61,6 @@ open Cslib.Code Cslib.OracleComp Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.P
 
 /-! ### Adapters from `ℝ≥0∞` soundness bounds to `Game.SuccWithin` -/
 
-private theorem succWithin_of_apply_true_le_coe {Adversary Resource : Type*}
-    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (h : ∀ n r adversary, Within n r adversary → game adversary n true ≤ (ε n r : ℝ≥0∞)) :
-    Game.SuccWithin game Within ε := by
-  intro n r adversary hw
-  simpa using ENNReal.toNNReal_mono ENNReal.coe_ne_top (h n r adversary hw)
-
 private theorem friRBRError_ne_top {F : Type} [Field F] [Fintype F]
     (params : FRIParams F) (e B : ℕ) :
     friRBRError params e B ≠ ⊤ := by
@@ -92,10 +85,8 @@ theorem friIOP_interactiveGame_succWithin_of_johnson {Resource : Type*}
     Game.SuccWithin (fun P _ => iopInteractiveGame (friIOP params) stmt P) Within
       (fun _ _ => Real.toNNReal (friJohnsonCommitError params mJ) +
         (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ params.d) ^ params.q) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  have hd0 : ((2 : ℝ≥0) ^ params.d) ≠ 0 := by positivity
-  simpa only [ENNReal.coe_add, ENNReal.ofNNReal_toNNReal, ENNReal.coe_pow,
-    ENNReal.coe_div hd0, ENNReal.coe_natCast, ENNReal.coe_ofNat] using
+  intro _ _ P _
+  ennreal_to_nnreal [Game.succProbability, ← ENNReal.ofNNReal_toNNReal] using
     friIOP_interactiveGame_le_of_johnson params hmJ he hfar P
 
 private theorem friBCS_family_romSoundness_of_rbr {F : ℕ → Type}
@@ -287,10 +278,8 @@ theorem friIOP_family_interactiveGame_succWithin_of_johnson {F : ℕ → Type}
       Within
       (fun n _ => Real.toNNReal (friJohnsonCommitError (params n) (mJ n)) +
         (((2 ^ (params n).d - e n - 1 : ℕ) : ℝ≥0) / 2 ^ (params n).d) ^ (params n).q) := by
-  refine succWithin_of_apply_true_le_coe fun n _ P _ => ?_
-  have hd0 : ((2 : ℝ≥0) ^ (params n).d) ≠ 0 := by positivity
-  simpa only [ENNReal.coe_add, ENNReal.ofNNReal_toNNReal, ENNReal.coe_pow,
-    ENNReal.coe_div hd0, ENNReal.coe_natCast, ENNReal.coe_ofNat] using
+  intro n _ P _
+  ennreal_to_nnreal [Game.succProbability, ← ENNReal.ofNNReal_toNNReal] using
     friIOP_interactiveGame_le_of_johnson (params n) (hmJ n) (he n) (hfar n) (P n)
 
 /-- Asymptotic `Game.Indistinguishable` recovery against `PMF.pure false` for an `n`-indexed
@@ -343,13 +332,11 @@ private theorem inv_card_friChal_le_friRBRError_toNNReal {F : Type} [Field F] [F
     rw [← one_div]
     exact div_le_div₀ (by positivity) (by exact_mod_cast hB) (by positivity)
       (by exact_mod_cast hcard)
-  have h1 : (((Fintype.card (FRIChal F params.d params.q) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      friRBRError params e (friJohnsonCommitBound params mJ) := by
-    refine (ENNReal.coe_le_coe.mpr hnn).trans ?_
-    rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast,
-      ENNReal.coe_natCast]
-    exact le_max_left _ _
-  simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono (friRBRError_ne_top params e _) h1
+  have := friRBRError_ne_top params e (friJohnsonCommitBound params mJ)
+  have hmax : (friJohnsonCommitBound params mJ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) ≤
+      friRBRError params e (friJohnsonCommitBound params mJ) := le_max_left _ _
+  ennreal_to_nnreal at hmax
+  exact hnn.trans hmax
 
 private theorem exists_isCostBounded_of_bind {ι : Type} {spec : OracleSpec ι}
     (hne : ∀ q, Nonempty (spec q)) {α β : Type} {cost : ι → ℕ}
@@ -643,8 +630,7 @@ theorem not_friIOP_interactiveGame_succWithin_lt_half {Resource : Type*}
   have hhalf : Game.succProbability
       (iopInteractiveGame (friIOP oneRoundCheatParams) oneRoundFarWord
         (fun _ => PMF.pure 0)) = (1 / 2 : ℝ≥0) := by
-    simp only [Game.succProbability, oneRoundCheat_eval_true, ENNReal.toNNReal_div,
-      ENNReal.toNNReal_one, ENNReal.toNNReal_ofNat]
+    ennreal_to_nnreal [Game.succProbability] using oneRoundCheat_eval_true
   exact hε.trans_eq hhalf.symm
 
 end NonVacuity

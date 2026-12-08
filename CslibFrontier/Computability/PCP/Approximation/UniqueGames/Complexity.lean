@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Words
 import CslibFrontier.Computability.PCP.Encoded.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.OptionMatch
 import CslibFrontier.Tactic.PolyTime
 
@@ -147,8 +148,7 @@ private lemma optBound_spec (L : ℕ) (o : Option (Fin L → Fin L)) :
     have hpi : (encUGFn L f).length ≤ Fintype.card (Fin L) * (2 * L + 1) :=
       length_encPi_le (encFinEnum (Fin L)) f fun i =>
         (length_encFinEnum_lt (f i)).le.trans (by simp)
-    simp only [Fintype.card_fin, encUGFn, encSilentOption_some, List.length_cons] at hpi ⊢
-    omega
+    enc_len [Fintype.card_fin, encUGFn] at hpi ⊢
 
 private lemma candBound_spec (L : ℕ) (c : Fin L → Bool) :
     (encUGCand L c).length ≤ 3 * L := by
@@ -167,7 +167,7 @@ private lemma length_encUGState_eq (L : ℕ) (S : State (Fin L)) :
     (encUGState L S).length =
       4 * (encUGTable L S.table).length + 2 * (encUGCand L S.cand).length +
         2 * (encUGVerts S.stack).length + (encUGVerts S.comp).length + 4 := by
-  simp only [encUGState_apply, length_encProd]; omega
+  enc_len [encUGState_apply]
 
 private lemma length_encUGTable_le_mul (L : ℕ) (t : List (Option (Fin L → Fin L))) :
     (encUGTable L t).length ≤ t.length * (2 * (L * (2 * L + 1) + 1) + 1) :=
@@ -187,16 +187,12 @@ private theorem poly_slots (L : ℕ) :
     (encL := encList (encUGEdge L)) g.edges e he
   have hle : (encList (encUGEdge L) g.edges).length ≤ (encUGGraph L g).length := by
     change _ ≤ (encProd encUnary (encList (encUGEdge L)) (g.vertices, g.edges)).length
-    rw [length_encProd]
-    dsimp only
-    omega
+    enc_len
   have hend : e.src + 1 ≤ (encUGEdge L e).length ∧ e.dst + 1 ≤ (encUGEdge L e).length := by
     rw [show (encUGEdge L e).length =
         (encProd encUnary (encProd encUnary (encUGFn L)) (e.src, e.dst, e.constraint)).length
-      from rfl, length_encProd, length_encProd]
-    dsimp only
-    simp only [encUnary_apply, List.length_replicate]
-    omega
+      from rfl]
+    enc_len
   simp only [encUnary_apply, List.length_replicate]
   exact max_le (Nat.le_add_right _ _) (by omega)
 
@@ -400,8 +396,7 @@ private lemma length_encUGState_scan_le (L : ℕ) (labels : List (Fin L))
     let S₀ : State (Fin L) :=
       { table := S.table, cand := S.cand, stack := rest, comp := u :: S.comp }
     have hS₀ : (encUGState L S₀).length ≤ (encUGState L S).length := by
-      simp only [S₀, length_encUGState_eq, hs, encUGVerts, encList_cons, List.length_append]
-      omega
+      enc_len [S₀, length_encUGState_eq, hs, encUGVerts]
     have hfold : ∀ (l : List (Edge (Fin L → Fin L))) (acc : State (Fin L)),
         (∀ e ∈ l, e ∈ g.edges) →
         (encUGState L (l.foldl (visit labels) acc)).length ≤
@@ -441,8 +436,7 @@ private lemma length_encUGState_settle_le (L : ℕ) [NeZero L] (labels : List (F
   have hcand := candBound_spec L (settle labels S).cand
   have hcomp : (settle labels S).comp = [] := rfl
   have hstack : (settle labels S).stack = S.stack := rfl
-  simp only [length_encUGState_eq, hstack, hcomp, encUGVerts, encList_nil, List.length_nil]
-  omega
+  enc_len [length_encUGState_eq, hstack, hcomp, encUGVerts]
 
 private theorem poly_step (L : ℕ) [NeZero L] :
     ComputableInPolyTime
@@ -490,13 +484,8 @@ private lemma length_encUGState_step_le (L : ℕ) [NeZero L]
       have htab := length_encUGTable_le_mul L (start acc e.src).table
       rw [hstartLen] at htab
       have hcand := candBound_spec L (fun _ : Fin L => true)
-      have hst : (encUGVerts [e.src]).length = 2 * e.src + 1 := by
-        simp [encUGVerts, encList_cons, encList_nil, length_delimit, encUnary_apply]
-      rw [length_encUGState_eq]
       dsimp only [start] at htab ⊢
-      rw [hst]
-      simp only [encList_nil, List.length_nil]
-      omega
+      enc_len [length_encUGState_eq, encUGVerts]
     have hiter := length_encUGState_iterate_scan_le L (List.finRange L) g
       (start acc e.src) (slots g)
     have hstack : (encUGVerts ((scan (List.finRange L) g)^[slots g]
@@ -531,9 +520,7 @@ private theorem poly_run (L : ℕ) [NeZero L] :
     simp only [List.take_zero, List.foldl_nil, init, List.length_replicate, true_and]
     have htab := length_encList_replicate_none (slots g) (encUGFn L)
     have hcand := candBound_spec L (fun _ : Fin L => true)
-    rw [length_encUGState_eq]
-    simp only [htab, encUGVerts, encList_nil, List.length_nil, runBound]
-    omega
+    enc_len [length_encUGState_eq, htab, encUGVerts, runBound]
   | succ j ih =>
     obtain ⟨hlen, hbound⟩ := ih (Nat.le_of_succ_le hj)
     have htake : g.edges.take (j + 1) = g.edges.take j ++ [g.edges[j]] := by

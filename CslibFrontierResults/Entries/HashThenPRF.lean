@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 
 /-!
@@ -32,3 +33,21 @@ register_result "hash-then-prf-computational-security" where
     are allowed, and malformed messages receive empty replies in both games. The explicit \
     wrappers have strict PPT certificates and the single-pair bound uses bounded fair-bit \
     rejection sampling."
+
+register_result "encrypted-prefix-free-prf" where
+  title := "Encrypting an extendable prefix-free PRF gives a word PRF"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.5",
+      locator := "v0.6, §6.5, (6.17), printed pp. 230–231, and §7.3.1, p. 264" }
+  ]
+  theorems := [
+    Cslib.Crypto.PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
+  ]
+  scope := "Strict oracle-PPT word tests on up to the unary polynomial-time block cap. \
+    The two keys are independent, uniform n-bit strings. The inner prefix-free PRF accepts \
+    nonempty queries through an extra block. The empty word's digest has the declared width, \
+    and appending a common block preserves collisions on the smaller domain. The reciprocal \
+    inner reply-space size is negligible. Both encrypted games accept the empty word and give \
+    empty replies to malformed words. Width and block cap are unary polynomial-time schedules. \
+    At width zero the only valid word is empty."

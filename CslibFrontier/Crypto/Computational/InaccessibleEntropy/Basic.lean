@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Real sample entropy and accessible average max-entropy
@@ -177,7 +178,7 @@ $F^{-1}(F(x))$ (`[HHRVW2020]`, Section 3.2, Definition 3.3, p. 12). -/
 theorem isCollisionFinder_sanitizeCollisionFinder {α β : Type*} [DecidableEq β]
     (F : α → β) (A : α → PMF α) : IsCollisionFinder F (sanitizeCollisionFinder F A) := by
   intro x _ hy
-  obtain ⟨x', _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  supp_cases hy [sanitizeCollisionFinder]
   split_ifs with h
   · exact h
   · rfl
@@ -264,7 +265,7 @@ theorem IsWordCollisionFinder.isCollisionFinder {inLen outLen : ℕ → ℕ}
     IsCollisionFinder (wordToFinMap (inLen n) (outLen n) (evalWord n))
       (fun z => (ProbComp.eval (A n (List.ofFn z))).map (BitString.ofList (inLen n))) := by
   intro z z' hz'
-  obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz'
+  supp_cases hz' with ⟨raw, hraw, rfl⟩
   obtain ⟨hlen, heval⟩ := hA n (List.ofFn z) List.length_ofFn raw hraw
   simp only [wordToFinMap, BitString.ofFn_ofList hlen, heval]
 
@@ -281,9 +282,7 @@ theorem isWordCollisionFinder_sanitizeWordCollisionFinder (inLen : ℕ → ℕ)
     (evalWord : ℕ → List Bool → List Bool) (A : ℕ → List Bool → ProbComp (List Bool)) :
     IsWordCollisionFinder inLen evalWord (sanitizeWordCollisionFinder inLen evalWord A) := by
   intro n zWord hz raw hraw
-  simp only [sanitizeWordCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hraw
-  obtain ⟨u, _, rfl⟩ := hraw
+  supp_cases hraw [sanitizeWordCollisionFinder]
   split_ifs with h
   · simpa only [Bool.and_eq_true, beq_iff_eq] using h
   · exact ⟨hz, rfl⟩

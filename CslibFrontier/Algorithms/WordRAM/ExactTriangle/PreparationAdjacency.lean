@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Instances
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Adjacency in prepared native ExactTriangle matrices
@@ -90,15 +91,9 @@ theorem instance_adjacency {n D g p : ℕ} (values : ℕ → ℤ)
     change (values (2 * (n * n) + pairIndex (a, c)) % (p : ℤ)).toNat = _; rw [hAC]; rfl
   have hloadR (b c : Fin n) : R (N + (b.val * n + c.val)) = (wBC b c).natMod p := by
     change (values (n * n + pairIndex (b, c)) % (p : ℤ)).toNat = _; rw [hBC]; rfl
-  have hli (a : Fin n) {m : ℕ} (hm : m < D) : a.val * D + m < n * D := by
-    have hi := Nat.mul_le_mul_right D a.isLt
-    rw [Nat.succ_mul] at hi
-    omega
+  have hli (a : Fin n) {m : ℕ} (hm : m < D) : a.val * D + m < n * D := by stride_omega [a.isLt]
   have hri (b : Fin n) {m : ℕ} (hm : m < D) : m * n + b.val < n * D := by
-    have hi := Nat.mul_le_mul_right n hm
-    rw [Nat.succ_mul, Nat.mul_comm D n] at hi
-    have hb := b.isLt
-    omega
+    stride_omega [b.isLt, Nat.mul_comm D n]
   have hout : y.regs Instances.output = 5 + 6 * N + p + 2 * N * p + 3 * K := h.2.2.2.1
   dsimp only
   rw [hout]
@@ -107,11 +102,7 @@ theorem instance_adjacency {n D g p : ℕ} (values : ℕ → ℤ)
     obtain ⟨hvertex, hv⟩ := piece_coordinate hD hg c hc
     let v : Fin A.length := ⟨c.val % B, hv⟩
     have hm : v.val * p + label.val < D := by
-      have hstep := Nat.mul_le_mul_right p v.isLt
-      have hl := label.isLt
-      change (v.val + 1) * p ≤ min B (n - idx.piece * B) * p at hstep
-      rw [Nat.add_mul, Nat.one_mul] at hstep
-      omega
+      stride_omega [show v.val < min B (n - idx.piece * B) from v.isLt, label.isLt]
     have hleft := hL ⟨_, hli a hm⟩
     have hright := hR ⟨_, hri b hm⟩
     change y.mem (A.dst + (a.val * D + (v.val * p + label.val))) = _ at hleft

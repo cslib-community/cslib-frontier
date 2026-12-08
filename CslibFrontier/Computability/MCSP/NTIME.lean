@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Streaming.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # MCSP in nondeterministic quasi-linear time
@@ -241,12 +242,9 @@ private theorem run_inO : ∃ d, ComputableInO run (encProd encState encBits) en
   obtain ⟨d, h⟩ := ComputableInO.foldl_bits_pair_of_polyTime polyTime_step stateBound
     (fun q i hi => by
       rw [foldl_step]
-      simp only [stateBound, encState_apply, length_encProd, encNat_apply, Nat.size_eq_bits_len,
-        encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate,
-        encBits_apply]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
         simp only [List.length_take]; omega)
-      omega)
+      enc_len [stateBound, encState_apply, encNat_apply, Nat.size_eq_bits_len])
   exact ⟨d, h⟩
 
 /-! ### The polylogarithmic bound -/
@@ -316,10 +314,8 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     simp only [Function.comp_apply, length_encProd, encBits_apply]
     have hrun : (encState (run (init s₁ a.length w, a))).length =
         stateBound (init s₁ a.length w, a) := by
-      simp only [run, foldl_step, stateBound, init, encState_apply, length_encProd,
-        encUnary_apply, List.length_replicate, encNat_apply, Nat.size_eq_bits_len, encBool_apply,
-        List.length_singleton, encBits_apply]
-      omega
+      enc_len [run, foldl_step, stateBound, init, encState_apply, encNat_apply,
+        Nat.size_eq_bits_len]
     rw [hrun]
     simp only [stateBound, init, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, hw, certLen]
     set N := a.length

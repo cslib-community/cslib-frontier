@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Sort
 
 /-!
@@ -156,9 +157,7 @@ theorem mem_support_sampleReedSolomonPathStep {width : ℕ} {table : List (List 
     {parent : List (List Bool)} {step : ReedSolomonPathStep}
     (h : step ∈ (ProbComp.eval (sampleReedSolomonPathStep width table parent)).support) :
     ∃ (row : Bool) (mask : List Bool), step = reedSolomonPathStep width table parent row mask := by
-  simp only [eval_sampleReedSolomonPathStep, PMF.mem_support_bind_iff,
-    PMF.mem_support_map_iff] at h
-  obtain ⟨row, _, mask, _, hstep⟩ := h
+  supp_cases h [eval_sampleReedSolomonPathStep] with ⟨row, mask, -, hstep⟩
   exact ⟨row, mask, hstep.symm⟩
 
 open ComputableInPolyTime in

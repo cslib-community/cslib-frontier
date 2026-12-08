@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
@@ -81,9 +82,7 @@ private theorem table_polyTime :
     (encP := encUnary) (encIn := encIn) (par := Prod.fst) (list := fun p => p.2.reverse)
     (init := fun p => List.replicate (p.1 + 1) 1) (step := fun a t c => update a c t)
     (fst _ _) ((listReverse encUnary).comp (snd _ _))
-    (replicate (unary_succ.comp (fst _ _)) (const _)) update_polyTime (B := B)
-    ((PolyBounded.self.add (.const 1)).mul
-      (((PolyBounded.const 2).mul (PolyBounded.self.add (.const 1))).add (.const 1)))
+    (replicate (unary_succ.comp (fst _ _)) (const _)) update_polyTime (B := B) (by growth_poly)
     (fun p i _ => ?_)
   · convert h using 1
     funext p

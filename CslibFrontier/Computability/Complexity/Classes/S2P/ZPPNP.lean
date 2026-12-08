@@ -34,6 +34,7 @@ import CslibFrontier.Probability.BitString.AffineHash
 import CslibFrontier.Probability.BitString.AffineHash.Word
 import CslibFrontier.Probability.PairwiseIndependentHash
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.BigOperators
@@ -685,8 +686,7 @@ private theorem isOraclePPTOn_extractBitsProgram :
     hcount (ComputableInPolyTime.const []) isOraclePPTOn_extractStepProgram
     (fun _ i pref => pref.length = i) (fun _ => rfl)
     (fun q₀ i pref _ hinv next hnext => by
-      simp only [extractStepProgram, OracleComp.interpret_map] at hnext
-      obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+      supp_cases hnext [extractStepProgram, OracleComp.interpret_map]
       simp only [List.length_append, List.length_singleton, hinv])
     hsize
     (fun q₀ i pref hi hinv => by
@@ -896,14 +896,11 @@ private theorem isOraclePPTOn_buildTrialListProgram :
     (fun inp i st => st.trialIdx = i ∧ st.found.length ≤ i ∧ ∀ y ∈ st.found, y.length = inp.lenY)
     (fun _ => ⟨rfl, Nat.zero_le _, fun _ hy => nomatch hy⟩)
     (fun inp i st _ ⟨hidx, hlen, hy⟩ next hnext => by
-      simp only [caiTrialStepProgram, OracleComp.interpret_bind] at hnext
-      obtain ⟨b, -, hb⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
+      supp_cases hnext [caiTrialStepProgram, OracleComp.interpret_bind] with ⟨b, -, hb⟩
       cases b
-      · simp only [Bool.false_eq_true, ↓reduceIte, OracleComp.interpret_pure] at hb
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hb
+      · supp_cases hb [Bool.false_eq_true, OracleComp.interpret_pure]
         exact ⟨by simp only [hidx], by simpa only using hlen.trans (Nat.le_succ i), hy⟩
-      · simp only [↓reduceIte, OracleComp.interpret_map] at hb
-        obtain ⟨y, hySup, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hb
+      · supp_cases hb [OracleComp.interpret_map] with ⟨y, hySup, rfl⟩
         have hyLen := isOraclePPTOn_extractBitsProgram.2 (trialSeedQuery inp st.trialIdx) y hySup
         simp only [trialSeedQuery, Bool.false_eq_true, ↓reduceIte] at hyLen
         refine ⟨by simp only [hidx], ?_, fun w hw => ?_⟩
@@ -1060,25 +1057,18 @@ private theorem isOraclePPTOn_caiRoundLoop :
     (fun inp i st _ ⟨hidx, hlen, hz⟩ next hnext => by
       dsimp only [caiRoundStepProgram] at hnext
       by_cases hres : st.result.isSome
-      · rw [ite_eq_left hres, OracleComp.interpret_pure] at hnext
-        obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext
+      · supp_cases hnext [ite_eq_left hres, OracleComp.interpret_pure]
         exact ⟨by simp only [hidx], by simp only [hlen.trans (Nat.le_succ i)], hz⟩
-      · rw [ite_eq_right hres, OracleComp.interpret_bind] at hnext
-        obtain ⟨hasY, -, hnext₁⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
+      · supp_cases hnext [ite_eq_right hres, OracleComp.interpret_bind] with ⟨hasY, -, hnext₁⟩
         by_cases hY : !hasY
-        · rw [ite_eq_left hY, OracleComp.interpret_pure] at hnext₁
-          obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext₁
+        · supp_cases hnext₁ [ite_eq_left hY, OracleComp.interpret_pure]
           exact ⟨by simp only [hidx], by simp only [hlen.trans (Nat.le_succ i)], hz⟩
-        · rw [ite_eq_right hY, OracleComp.interpret_bind] at hnext₁
-          obtain ⟨trialSt, -, hnext₂⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext₁
-          rw [OracleComp.interpret_bind] at hnext₂
-          obtain ⟨hasZ, -, hnext₃⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext₂
+        · supp_cases hnext₁ [ite_eq_right hY, OracleComp.interpret_bind] with
+            ⟨trialSt, -, hasZ, -, hnext₃⟩
           by_cases hZ : !hasZ
-          · rw [ite_eq_left hZ, OracleComp.interpret_pure] at hnext₃
-            obtain rfl := OracleComp.eq_of_mem_supportWith_pure hnext₃
+          · supp_cases hnext₃ [ite_eq_left hZ, OracleComp.interpret_pure]
             exact ⟨by simp only [hidx], by simp only [hlen.trans (Nat.le_succ i)], hz⟩
-          · rw [ite_eq_right hZ, OracleComp.interpret_map] at hnext₃
-            obtain ⟨z, hzSup, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext₃
+          · supp_cases hnext₃ [ite_eq_right hZ, OracleComp.interpret_map] with ⟨z, hzSup, rfl⟩
             have hzLen := isOraclePPTOn_extractBitsProgram.2
               (caiQueryZ inp trialSt.found) z hzSup
             simp only [caiQueryZ, ↓reduceIte] at hzLen

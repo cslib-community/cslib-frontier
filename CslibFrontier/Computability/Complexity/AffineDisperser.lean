@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Threshold
 public import Cslib.Computability.Languages.Slice
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # A function in `P` with `B₂` circuit complexity `3.5 N - O(N / log N)`
@@ -96,14 +97,11 @@ theorem eventually_le_size_of_computes_explicitDisperser :
       C.Computes fullInterpretation (single (explicitDisperser N)) →
         7 / 2 * (N : ℝ) - 42 * N / (Nat.log 2 N + 1) - 7 ≤ C.size := by
   filter_upwards [eventually_explicitThreshold_le] with N hN C hC
-  have h : (7 * N : ℝ) ≤ 2 * C.size + 14 * (explicitThreshold N + 1) := by
-    exact_mod_cast seven_mul_le_two_mul_size_add_explicitThreshold C hC
   have hl : (0 : ℝ) < Nat.log 2 N + 1 := by positivity
-  have hT : (explicitThreshold N : ℝ) ≤ 6 * N / (Nat.log 2 N + 1) := by
-    rw [le_div_iff₀ hl, mul_comm]
-    exact_mod_cast hN
+  have hT : (explicitThreshold N : ℝ) ≤ 6 * N / (Nat.log 2 N + 1) :=
+    (le_div_iff₀ hl).mpr (by cast_linarith)
   have h42 : 42 * (N : ℝ) / (Nat.log 2 N + 1) = 7 * (6 * N / (Nat.log 2 N + 1)) := by ring
-  linarith
+  cast_linarith [seven_mul_le_two_mul_size_add_explicitThreshold C hC]
 
 /-- The language of the explicit disperser: the bit lists `x` with
 `explicitDisperser x.length x = true`. Its slice at length `N` is `explicitDisperser N`. -/

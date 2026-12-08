@@ -154,13 +154,12 @@ theorem zigzags_le_boundaries (c : Entry α) (fs : List (Frame (Entry α)))
 /-! ### Eligible-role potential and survivor dates -/
 
 /-- Number of eligible (non-leaf) entries in a stamped tree. -/
-@[expose] def potential : BinaryTree (Entry α) → ℕ
-  | .nil => 0
-  | .node a l r => a.eligible.toNat + potential l + potential r
+@[expose] def potential : BinaryTree (Entry α) → ℕ :=
+  treeFlagSum Entry.eligible
 
 /-- Number of eligible entries along a list of entries. -/
-@[expose] def pathFlags (p : List (Entry α)) : ℕ :=
-  (p.map fun e => e.eligible.toNat).sum
+@[expose] def pathFlags : List (Entry α) → ℕ :=
+  listFlagSum Entry.eligible
 
 /-- Initial `.leaf`-stamped trees have zero eligibility potential. -/
 @[simp] theorem potential_initial (t : BinaryTree α) : potential (initial t) = 0 := by
@@ -171,23 +170,18 @@ theorem zigzags_le_boundaries (c : Entry α) (fs : List (Frame (Entry α)))
         potential (initial l) + potential (initial r) = 0
       simp [hl, hr, Entry.eligible, Role.eligible]
 
-private def offPotential (fs : List (Frame (Entry α))) : ℕ :=
-  (fs.map fun f => potential f.other).sum
-
 private theorem plug_potential (t : BinaryTree (Entry α)) (fs : List (Frame (Entry α))) :
-    potential (plug t fs) = potential t + pathFlags (fs.map Frame.entry) + offPotential fs := by
-  induction fs generalizing t with
-  | nil => simp [plug, pathFlags, offPotential]
-  | cons f fs ih =>
-      rcases f with ⟨dir, a, b⟩
-      cases dir <;> simp [plug, ih, Frame.fill, potential, pathFlags, offPotential] <;> omega
+    potential (plug t fs) =
+      potential t + pathFlags (fs.map Frame.entry) + offFlagSum Entry.eligible fs :=
+  treeFlagSum_plug Entry.eligible t fs
 
 private theorem rebuild_potential (now : ℕ) (x : Entry α) (l r : BinaryTree (Entry α))
     (fs : List (Frame (Entry α))) :
     potential (rebuild (Entry.stamp now) x l r fs) =
-      potential l + potential r + offPotential fs + (fs.length + 1) / 2 + zigzags fs + 1 := by
+      potential l + potential r + offFlagSum Entry.eligible fs +
+        (fs.length + 1) / 2 + zigzags fs + 1 := by
   induction l, r, fs using rebuild.induct (Entry.stamp now) <;>
-    simp_all [rebuild, potential, Entry.stamp, Entry.eligible, zigzags, offPotential,
+    simp_all [rebuild, potential, treeFlagSum, Entry.stamp, Entry.eligible, zigzags, offFlagSum,
       Role.eligible] <;> omega
 
 /-- Each zig-zig pair supplies one ineligible fresh `.leaf` node, yielding the
@@ -195,8 +189,10 @@ exact spine-arm potential balance identity. -/
 theorem Spine.potential_balance (s : Spine (Entry α)) (now : ℕ) :
     potential (s.stampedAfter now) + pathFlags s.path =
       potential s.before + s.path.length / 2 + s.zigzags + 1 := by
-  simp [Spine.stampedAfter, Spine.before, Spine.path, Spine.zigzags, rebuild_potential,
-    plug_potential, potential, pathFlags]
+  simp only [Spine.stampedAfter, Spine.before, Spine.path, Spine.zigzags, rebuild_potential,
+    plug_potential]
+  simp only [potential, treeFlagSum, pathFlags, listFlagSum, List.length_cons, List.length_map,
+    List.map_cons, List.sum_cons]
   omega
 
 /-- Concatenated inorder lists of all off-path subtrees along `fs`. -/
@@ -229,10 +225,8 @@ theorem Spine.inorder_perm_path_offPath (s : Spine α) :
 
 /-- No-duplicate keys on `inorder s.before` imply no-duplicate keys on `s.path`. -/
 theorem Spine.nodup_path (s : Spine α) (f : α → β) (hn : ((inorder s.before).map f).Nodup) :
-    (s.path.map f).Nodup := by
-  have h := (s.inorder_perm_path_offPath.map f).nodup_iff.mp hn
-  rw [List.map_append, List.nodup_append] at h
-  exact h.1
+    (s.path.map f).Nodup :=
+  nodup_of_perm_append s.inorder_perm_path_offPath hn
 
 private theorem rebuild_source (stamp : Role → α → α) (x : α) (l r : BinaryTree α)
     (fs : List (Frame α)) {v : α} (hv : v ∈ inorder (rebuild stamp x l r fs)) :
@@ -253,20 +247,12 @@ theorem Spine.survivor_date [DecidableEq α] (s : Spine (Entry α)) (now : ℕ)
     (hv : v ∈ inorder (s.stampedAfter now)) :
     ∃ z ∈ inorder s.before, z.key = v.key ∧
       v.date = if v.key ∈ s.path.map Entry.key then now else z.date := by
-  have hperm := s.inorder_perm_path_offPath
-  have hnd := (hperm.map Entry.key).nodup_iff.mp hn
-  rw [List.map_append, List.nodup_append] at hnd
-  have hoff (h : v ∈ s.offPath) : ∃ z ∈ inorder s.before, z.key = v.key ∧
-      v.date = if v.key ∈ s.path.map Entry.key then now else z.date := by
-    have hnot : v.key ∉ s.path.map Entry.key := fun hk =>
-      hnd.2.2 _ hk _ (List.mem_map_of_mem h) rfl
-    exact ⟨v, hperm.mem_iff.mpr (List.mem_append_right _ h), rfl, by simp [hnot]⟩
-  rcases rebuild_source _ _ _ _ _ hv with h | h | h | ⟨u, hu, tag, rfl⟩
-  · exact hoff (List.mem_append_left _ (List.mem_append_left _ h))
-  · exact hoff (List.mem_append_left _ (List.mem_append_right _ h))
-  · exact hoff (List.mem_append_right _ h)
-  · exact ⟨u, hperm.mem_iff.mpr (List.mem_append_left _ hu), rfl,
-      (ite_eq_left (List.mem_map_of_mem (f := Entry.key) hu)).symm⟩
+  apply survivor_date_of_perm s.inorder_perm_path_offPath hn
+  rcases rebuild_source _ _ _ _ _ hv with h | h | h | ⟨u, hu, _, rfl⟩
+  · exact .inl (List.mem_append_left _ (List.mem_append_left _ h))
+  · exact .inl (List.mem_append_left _ (List.mem_append_right _ h))
+  · exact .inl (List.mem_append_right _ h)
+  · exact .inr ⟨u, hu, rfl, rfl⟩
 
 /-! ### Search-path visibility from date-valid closed-interval trees -/
 

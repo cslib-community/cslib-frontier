@@ -17,6 +17,7 @@ public import Mathlib.Basic.Sign.Basic
 public import Mathlib.Data.Nat.Sqrt
 public import Mathlib.Order.Interval.Finset.Nat
 
+import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Operations
@@ -2592,125 +2593,15 @@ theorem exp_neg_eleven_le_sup_sign_sub_rat {m : ℕ} (hm : 1 ≤ m) (d : ℕ) (p
 
 /-! ### 5. Bernstein–de la Vallée Poussin polynomial lower bound on `|x|` -/
 
-private noncomputable def fejerKernel (K : ℕ) (φ : ℝ) : ℝ :=
-  1 + 2 * ∑ m ∈ Ico 1 K, (1 - (m : ℝ) / (K : ℝ)) * Real.cos ((m : ℝ) * φ)
-
-private theorem sum_cos_sub_eq_fejer (K : ℕ) (φ : ℝ) :
-    ∑ a ∈ range K, ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      (K : ℝ) + 2 * ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) := by
-  have hdiag : ∀ a ∈ range K,
-      ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-        1 + (∑ b ∈ (range K).filter (· < a), Real.cos (((a : ℝ) - (b : ℝ)) * φ)) +
-          ∑ b ∈ (range K).filter (a < ·), Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    intro a ha
-    have hpart : range K = insert a ((range K).filter (· < a) ∪ (range K).filter (a < ·)) := by
-      ext b
-      simp only [mem_range, mem_insert, mem_union, mem_filter]
-      have haK : a < K := mem_range.mp ha
-      omega
-    have hnot : a ∉ (range K).filter (· < a) ∪ (range K).filter (a < ·) := by simp
-    have hdisj : Disjoint ((range K).filter (· < a)) ((range K).filter (a < ·)) := by
-      rw [Finset.disjoint_left]
-      intro b h1 h2
-      simp only [mem_filter] at h1 h2
-      omega
-    conv_lhs => rw [hpart]
-    rw [Finset.sum_insert hnot, Finset.sum_union hdisj, sub_self, zero_mul, Real.cos_zero,
-      add_assoc]
-  rw [Finset.sum_congr rfl hdiag, Finset.sum_add_distrib, Finset.sum_add_distrib,
-    Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
-  have hsym : ∑ a ∈ range K, ∑ b ∈ (range K).filter (a < ·),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      ∑ a ∈ range K, ∑ b ∈ (range K).filter (· < a),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    rw [Finset.sum_sigma', Finset.sum_sigma']
-    refine Finset.sum_bij (fun p _ => ⟨p.snd, p.fst⟩) ?_ ?_ ?_ ?_
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter] at hp ⊢
-      exact ⟨hp.right.left, hp.left, hp.right.right⟩
-    · intro p₁ _ p₂ _ heq
-      cases p₁
-      cases p₂
-      simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-      ext <;> simp [heq.left, heq.right]
-    · intro q hq
-      simp only [mem_sigma, mem_range, mem_filter] at hq
-      refine ⟨⟨q.snd, q.fst⟩, ?_, rfl⟩
-      simp only [mem_sigma, mem_range, mem_filter]
-      exact ⟨hq.right.left, hq.left, hq.right.right⟩
-    · intro p _
-      dsimp only
-      rw [← Real.cos_neg]
-      congr 1
-      ring
-  have hlower : ∑ a ∈ range K, ∑ b ∈ (range K).filter (· < a),
-        Real.cos (((a : ℝ) - (b : ℝ)) * φ) =
-      ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) := by
-    have h1 : ∑ m ∈ Ico 1 K, ((K - m : ℕ) : ℝ) * Real.cos ((m : ℝ) * φ) =
-        ∑ m ∈ Ico 1 K, ∑ _b ∈ range (K - m), Real.cos ((m : ℝ) * φ) := by
-      refine Finset.sum_congr rfl fun m _ => ?_
-      rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-    rw [h1, Finset.sum_sigma', Finset.sum_sigma']
-    refine Finset.sum_bij (fun p _ => ⟨p.fst - p.snd, p.snd⟩) ?_ ?_ ?_ ?_
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter, mem_Ico] at hp ⊢
-      omega
-    · intro p₁ hp₁ p₂ hp₂ heq
-      rcases p₁ with ⟨a₁, b₁⟩
-      rcases p₂ with ⟨a₂, b₂⟩
-      simp only [mem_sigma, mem_range, mem_filter] at hp₁ hp₂
-      simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-      have hb : b₁ = b₂ := heq.right
-      have ha : a₁ = a₂ := by omega
-      subst ha
-      subst hb
-      rfl
-    · intro q hq
-      rcases q with ⟨m, b⟩
-      simp only [mem_sigma, mem_Ico, mem_range] at hq
-      refine ⟨⟨m + b, b⟩, ?_, ?_⟩
-      · simp only [mem_sigma, mem_range, mem_filter]
-        omega
-      · simp only [Sigma.mk.injEq, heq_eq_eq]
-        exact ⟨by omega, trivial⟩
-    · intro p hp
-      simp only [mem_sigma, mem_range, mem_filter] at hp
-      dsimp only
-      rw [Nat.cast_sub hp.right.right.le]
-  rw [hsym, hlower]
-  ring
-
-private theorem fejerKernel_nonneg {K : ℕ} (hK : 1 ≤ K) (φ : ℝ) :
-    0 ≤ fejerKernel K φ := by
-  have hK_pos : (0 : ℝ) < K := by exact_mod_cast (show 0 < K by omega)
-  suffices hmul : (K : ℝ) * fejerKernel K φ =
-      (∑ j ∈ range K, Real.cos ((j : ℝ) * φ)) ^ 2 +
-        (∑ j ∈ range K, Real.sin ((j : ℝ) * φ)) ^ 2 by
-    have hsq : 0 ≤ (K : ℝ) * fejerKernel K φ := by
-      rw [hmul]
-      positivity
-    exact nonneg_of_mul_nonneg_right hsq hK_pos
-  have hexp :
-      (∑ j ∈ range K, Real.cos ((j : ℝ) * φ)) ^ 2 +
-        (∑ j ∈ range K, Real.sin ((j : ℝ) * φ)) ^ 2 =
-      ∑ a ∈ range K, ∑ b ∈ range K, Real.cos (((a : ℝ) - (b : ℝ)) * φ) := by
-    rw [sq, sq, Finset.sum_mul_sum, Finset.sum_mul_sum, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    rw [sub_mul, Real.cos_sub]
-  rw [hexp, sum_cos_sub_eq_fejer]
-  dsimp only [fejerKernel]
-  rw [mul_add, mul_one, ← mul_assoc, mul_comm (K : ℝ) 2, mul_assoc, Finset.mul_sum]
-  congr 1
-  congr 1
-  refine Finset.sum_congr rfl fun m hm => ?_
-  have hmK : m ≤ K := (mem_Ico.mp hm).right.le
-  rw [Nat.cast_sub hmK]
-  field_simp [hK_pos.ne']
+private theorem mul_fejerKernel_eq {K : ℕ} (hK : 1 ≤ K) (φ : ℝ) :
+    (K : ℝ) * Polynomial.fejerKernel K φ =
+      1 + 2 * ∑ m ∈ Ico 1 K, (1 - (m : ℝ) / (K : ℝ)) * Real.cos ((m : ℝ) * φ) := by
+  have hK_ne : (K : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  rw [Polynomial.fejerKernel_eq, one_div, ← mul_assoc, mul_inv_cancel₀ hK_ne, one_mul]
 
 private noncomputable def vpKernel (M : ℕ) (θ : ℝ) : ℝ :=
-  2 * fejerKernel (2 * M) (2 * θ - Real.pi) - fejerKernel M (2 * θ - Real.pi)
+  2 * (((2 * M : ℕ) : ℝ) * Polynomial.fejerKernel (2 * M) (2 * θ - Real.pi)) -
+    (M : ℝ) * Polynomial.fejerKernel M (2 * θ - Real.pi)
 
 private theorem vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (θ : ℝ) :
     vpKernel M θ = 1 +
@@ -2723,7 +2614,8 @@ private theorem vpKernel_expand {M : ℕ} (hM : 1 ≤ M) (θ : ℝ) :
     intro m
     rw [mul_sub, Real.cos_sub, Real.cos_nat_mul_pi, Real.sin_nat_mul_pi, mul_zero, add_zero]
     ring_nf
-  dsimp only [vpKernel, fejerKernel]
+  dsimp only [vpKernel]
+  rw [mul_fejerKernel_eq (by omega : 1 ≤ 2 * M), mul_fejerKernel_eq hM]
   rw [← Finset.Ico_union_Ico_eq_Ico hM (by omega : M ≤ 2 * M),
     Finset.sum_union (Finset.Ico_disjoint_Ico_consecutive 1 M (2 * M))]
   have hsimp1 : ∀ m ∈ Ico 1 M,
@@ -2830,14 +2722,15 @@ private theorem sum_midpoint_cos_even_zero {L r : ℕ} (hr1 : 1 ≤ r) (hrL : r 
   rw [hsin0, zero_div]
 
 private theorem sum_midpoint_fejer_eq {L K : ℕ} (hK : 1 ≤ K) (hKL : K ≤ 2 * L) :
-    (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L), fejerKernel K (2 * midAngle L j - Real.pi) = 1 := by
+    (1 / (2 * (L : ℝ))) * ∑ j ∈ range (2 * L),
+        (K : ℝ) * Polynomial.fejerKernel K (2 * midAngle L j - Real.pi) = 1 := by
   have hL_pos : (0 : ℝ) < L := by exact_mod_cast (show 0 < L by omega)
   have hcos_shift : ∀ m : ℕ, ∀ j : ℕ,
       Real.cos ((m : ℝ) * (2 * midAngle L j - Real.pi)) =
         (-1 : ℝ) ^ m * Real.cos (2 * (m : ℝ) * midAngle L j) := fun m j => by
     rw [mul_sub, Real.cos_sub, Real.cos_nat_mul_pi, Real.sin_nat_mul_pi, mul_zero, add_zero]
     ring_nf
-  simp only [fejerKernel]
+  simp_rw [mul_fejerKernel_eq hK]
   rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one,
     ← Finset.mul_sum, Finset.sum_comm]
   have hzero : ∑ m ∈ Ico 1 K, ∑ j ∈ range (2 * L),
@@ -3330,11 +3223,14 @@ private theorem vp_midpoint_l1_le_three {L M : ℕ} (hM : 1 ≤ M) (hL : 2 * M �
   have hL_pos : (0 : ℝ) < L := by exact_mod_cast (show 0 < L by omega)
   have hpt : ∀ j ∈ range (2 * L),
       |vpKernel M (midAngle L j)| ≤
-        2 * fejerKernel (2 * M) (2 * midAngle L j - Real.pi) +
-          fejerKernel M (2 * midAngle L j - Real.pi) := fun j _ => by
+        2 * (((2 * M : ℕ) : ℝ) * Polynomial.fejerKernel (2 * M) (2 * midAngle L j - Real.pi)) +
+          (M : ℝ) * Polynomial.fejerKernel M (2 * midAngle L j - Real.pi) := fun j _ => by
     dsimp only [vpKernel]
-    have h1 := fejerKernel_nonneg (by omega : 1 ≤ 2 * M) (2 * midAngle L j - Real.pi)
-    have h2 := fejerKernel_nonneg hM (2 * midAngle L j - Real.pi)
+    have h1 : 0 ≤ ((2 * M : ℕ) : ℝ) *
+        Polynomial.fejerKernel (2 * M) (2 * midAngle L j - Real.pi) :=
+      mul_nonneg (Nat.cast_nonneg _) (Polynomial.fejerKernel_nonneg (by omega) _)
+    have h2 : 0 ≤ (M : ℝ) * Polynomial.fejerKernel M (2 * midAngle L j - Real.pi) :=
+      mul_nonneg (Nat.cast_nonneg _) (Polynomial.fejerKernel_nonneg hM _)
     exact (abs_sub _ _).trans (by rw [abs_of_nonneg (by linarith), abs_of_nonneg h2])
   have hsum_le := Finset.sum_le_sum hpt
   rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hsum_le

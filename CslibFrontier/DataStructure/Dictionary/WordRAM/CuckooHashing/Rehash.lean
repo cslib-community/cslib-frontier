@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -333,10 +334,9 @@ private theorem replayLoopInner_execWithin {w base c_exp n_max U : ℕ}
     have hbody : 29 + (evictRounds (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl
         ⟨ks[idx], idx⟩ * evictIterSteps c_exp n_max U + 10 + 13) + 2 ≤
         replayIterSteps c_exp n_max U := by
-      have := Nat.mul_le_mul_right (evictIterSteps c_exp n_max U)
-        (evictRounds_le (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩)
       dsimp only [replayIterSteps]
-      omega
+      stride_omega
+        [evictRounds_le (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩]
     simp only [pureReplayFrom, hlt, ↓reduceDIte]
     cases hev_eq :
         pureEvict (evalHash1 θ) (evalHash2 θ) (maxEvictions n_max) tbl ⟨ks[idx], idx⟩ with
@@ -410,8 +410,7 @@ private theorem replayLoopCode_execWithin {w base c_exp n_max U : ℕ}
     with y ⟨hy_0, hy_hdr, hy_hash, hy_res, hy_frame⟩
   rw [pureReplayFrom_eq_pureReplay] at hy_res
   refine ⟨?_, hy_0, hy_hdr, hy_hash, hy_res, by mem_frame⟩
-  have := Nat.mul_le_mul_right (replayIterSteps c_exp n_max U) hlen_le
-  omega
+  stride_omega
 
 /-! ### Las Vegas full-table rehashing (`rehashLoopCode`, `rehashLoopCode_execCodeDist`) -/
 

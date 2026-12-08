@@ -11,12 +11,10 @@ public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Memoize
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.List.GetD
 
@@ -180,10 +178,13 @@ private enc_structure encForgerCaller : ForgerCaller where
 
 @[local fun_prop]
 private theorem isPPTOn_plantNodeKeys (S : IndexedSignatureScheme) {slotBound : ℕ → ℕ}
-    (hslot : ComputableInPolyTime slotBound encUnary encUnary) :
-    IsPPTOn encForgerTarget encKeys
-      (fun c : ForgerTarget =>
-        plantNodeKeys S slotBound c.input.parameter c.target c.input.vk) := by
+    {γ : Type} {enc : γ ↪ List Bool} {n target : γ → ℕ} {vk : γ → List Bool}
+    (hslot : ComputableInPolyTime slotBound encUnary encUnary)
+    (hn : ComputableInPolyTime n enc encUnary)
+    (htarget : ComputableInPolyTime target enc encUnary)
+    (hvk : ComputableInPolyTime vk enc encBits) :
+    IsPPTOn enc encKeys
+      (fun a => plantNodeKeys S slotBound (n a) (target a) (vk a)) := by
   have _ := S.keyGen_ppt
   dsimp only [plantNodeKeys]
   fun_prop
@@ -223,12 +224,9 @@ private theorem isOraclePPTOn_signEdgeM (S : IndexedSignatureScheme) {γ : Type}
       else
         List.take (sigCap a) <$>
           ProbOracleComp.sample (S.sign ((keys a).getD (idx a) ([], [])).2 (u a) (msg a)))
-    (IsOraclePPTOn.ite (by fun_prop)
-      (IsOraclePPTOn.query_take () (by fun_prop) hsigCap)
-      (((S.sign_ppt.preprocess
-        (prepare := fun a => (((keys a).getD (idx a) ([], [])).2, u a, msg a))
-        (by fun_prop)).isOraclePPTOn (Operation := Unit)).map_with (by fun_prop)))
-    (hpath.prod hu) hedges
+    (IsOraclePPTOn.ite (by realize_ppt)
+      (IsOraclePPTOn.query_take () (by realize_ppt) hsigCap) (by realize_ppt))
+    (by realize_ppt) hedges
 
 private theorem length_le_of_mem_support_signEdgeRaw (S : IndexedSignatureScheme)
     (keys : List (List Bool × List Bool)) (target sigCap idx u : ℕ) (msg : List Bool)
@@ -237,112 +235,6 @@ private theorem length_le_of_mem_support_signEdgeRaw (S : IndexedSignatureScheme
   unfold signEdgeRaw at hσ
   split_ifs at hσ <;>
     (obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hσ; exact List.length_take_le _ _)
-
-/-- Step parameters for `certifyStepPlanted`. -/
-private structure StepPlantedArgs where
-  keys : List (List Bool × List Bool)
-  target : ℕ
-  sigCap : ℕ
-  leaf : List Bool
-
-private enc_structure encStepPlantedArgs : StepPlantedArgs where
-  keys : encKeys,
-  target : encUnary,
-  sigCap : encUnary,
-  leaf : encBits
-
-/-- Input to `certifyStepPlanted`. -/
-private structure StepPlantedIn where
-  args : StepPlantedArgs
-  state : PlantedCertState
-
-private enc_structure encStepPlantedIn : StepPlantedIn where
-  args : encStepPlantedArgs,
-  state : encPlantedCert
-
-/-- Intermediate result after `visitNodeM` inside `certifyStepPlanted`. -/
-private structure VisitResult where
-  childSlot : ℕ
-  visited : NodeSlotCache
-
-private enc_structure encVisitResult : VisitResult where
-  childSlot : encUnary,
-  visited : encNodeCache
-
-/-- State after `visitNodeM` inside `certifyStepPlanted`. -/
-private structure StepPlantedMid where
-  base : StepPlantedIn
-  visit : VisitResult
-
-private enc_structure encStepPlantedMid : StepPlantedMid where
-  base : encStepPlantedIn,
-  visit : encVisitResult
-
-/-- Result of `signEdgeM` inside `certifyStepPlanted`. -/
-private structure SignEdgeResult where
-  sig : List Bool
-  edges : EdgeSigCache
-
-private enc_structure encSignEdgeResult : SignEdgeResult where
-  sig : encBits,
-  edges : encEdgeCache
-
-private theorem isOraclePPTOn_certifyStepPlanted (S : IndexedSignatureScheme) :
-    IsOraclePPTOn encStepPlantedIn encPlantedCert
-      (fun q : StepPlantedIn =>
-        certifyStepPlanted S q.args.keys q.args.target q.args.sigCap q.args.leaf q.state) := by
-  have hvisit : IsOraclePPTOn encStepPlantedIn encVisitResult
-      (fun q => (fun p => (⟨p.1, p.2⟩ : VisitResult)) <$>
-        visitNodeM q.args.keys.length
-          (q.state.chain.node ++ [q.args.leaf.getD q.state.chain.node.length false])
-          q.state.caches.visited) :=
-    (isOraclePPTOn_visitNodeM (enc := encStepPlantedIn) (cap := fun q => q.args.keys.length)
-      (path := fun q => q.state.chain.node ++ [q.args.leaf.getD q.state.chain.node.length false])
-      (visited := fun q => q.state.caches.visited)
-      (by polytime) (by polytime) (by polytime)).map_with
-      (f := fun _ p => (⟨p.1, p.2⟩ : VisitResult)) (by polytime)
-  have hsign : IsOraclePPTOn encStepPlantedMid encSignEdgeResult
-      (fun r => (fun p => (⟨p.1, p.2⟩ : SignEdgeResult)) <$>
-        signEdgeM S r.base.args.keys r.base.args.target r.base.args.sigCap
-          r.base.state.chain.node r.base.state.chain.slot
-          (r.base.args.leaf.getD r.base.state.chain.node.length false).toNat
-          (r.base.args.keys.getD r.visit.childSlot ([], [])).1 r.base.state.caches.edges) :=
-    (isOraclePPTOn_signEdgeM S (enc := encStepPlantedMid)
-      (keys := fun r => r.base.args.keys) (target := fun r => r.base.args.target)
-      (sigCap := fun r => r.base.args.sigCap) (path := fun r => r.base.state.chain.node)
-      (idx := fun r => r.base.state.chain.slot)
-      (u := fun r => (r.base.args.leaf.getD r.base.state.chain.node.length false).toNat)
-      (msg := fun r => (r.base.args.keys.getD r.visit.childSlot ([], [])).1)
-      (edges := fun r => r.base.state.caches.edges)
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime)).map_with
-      (f := fun _ p => (⟨p.1, p.2⟩ : SignEdgeResult)) (by polytime)
-  have hmid := (hsign.map_with (output := encPlantedCert)
-      (f := fun (mid : StepPlantedMid) (res : SignEdgeResult) =>
-        (⟨⟨mid.base.state.chain.node ++
-            [mid.base.args.leaf.getD mid.base.state.chain.node.length false],
-          mid.visit.childSlot,
-          mid.base.state.chain.certificates ++
-            [((mid.base.args.keys.getD mid.visit.childSlot ([], [])).1, res.sig)]⟩,
-          ⟨mid.visit.visited, res.edges⟩⟩ : PlantedCertState))
-      (by polytime)).preprocess
-    (input := encProd encStepPlantedIn encVisitResult)
-    (prepare := fun p : StepPlantedIn × VisitResult => (⟨p.1, p.2⟩ : StepPlantedMid))
-    (by polytime)
-  dsimp only at hmid
-  refine (hvisit.bind_with
-    (second := fun (q : StepPlantedIn) (v : VisitResult) =>
-      (fun res : SignEdgeResult =>
-        (⟨⟨q.state.chain.node ++ [q.args.leaf.getD q.state.chain.node.length false],
-          v.childSlot,
-          q.state.chain.certificates ++ [((q.args.keys.getD v.childSlot ([], [])).1, res.sig)]⟩,
-          ⟨v.visited, res.edges⟩⟩ : PlantedCertState)) <$>
-      (fun p => (⟨p.1, p.2⟩ : SignEdgeResult)) <$>
-        signEdgeM S q.args.keys q.args.target q.args.sigCap q.state.chain.node q.state.chain.slot
-          (q.args.leaf.getD q.state.chain.node.length false).toNat
-          (q.args.keys.getD v.childSlot ([], [])).1 q.state.caches.edges)
-    hmid).congr fun q _ _ _ => ?_
-  simp only [certifyStepPlanted, map_eq_pure_bind, bind_assoc, pure_bind]
 
 /-- Input to `certifyPlanted`. -/
 private structure CertLoopIn where
@@ -460,11 +352,8 @@ private theorem isOraclePPTOn_certifyPlanted (S : IndexedSignatureScheme) {depth
     (initial := fun a => (⟨⟨[], 0, []⟩, a.caches⟩ : PlantedCertState))
     (step := fun (a : CertLoopIn) state =>
       certifyStepPlanted S a.keys a.target a.sigCap a.leaf state)
-    (by fun_prop) (by fun_prop)
-    ((isOraclePPTOn_certifyStepPlanted S).preprocess
-      (prepare := fun pair : CertLoopIn × PlantedCertState =>
-        (⟨⟨pair.1.keys, pair.1.target, pair.1.sigCap, pair.1.leaf⟩, pair.2⟩ : StepPlantedIn))
-      (by fun_prop))
+    (by realize_ppt) (by realize_ppt)
+    (by realize_ppt [certifyStepPlanted])
     (fun a i state => PlantedLoopInv (encCertLoopIn a).length (encCertLoopIn a).length a i state)
     (fun a => ⟨rfl, Nat.zero_le _, rfl, List.forall_mem_nil _,
       fun e he => by
@@ -498,33 +387,6 @@ private theorem isOraclePPTOn_certifyPlanted (S : IndexedSignatureScheme) {depth
       dsimp only [bound] at hcB' hvB heB hnode ⊢
       enc_len [encPlantedCert_apply, encSlotCert_apply, encPlantedCaches_apply])).1
 
-/-- Signing-oracle request paired with `PlantedState`. -/
-private structure ReqAndState where
-  request : Unit × List Bool
-  state : PlantedState
-
-private enc_structure encReqAndState : ReqAndState where
-  request : (encProd (encFinEnum Unit) encBits),
-  state : encPlantedState
-
-/-- Full input bundle for `plantedTreeHandler`. -/
-private structure HandlerCall where
-  caller : ForgerCaller
-  call : ReqAndState
-
-private enc_structure encHandlerCall : HandlerCall where
-  caller : encForgerCaller,
-  call : encReqAndState
-
-/-- `HandlerCall` paired with the sampled leaf. -/
-private structure HandlerLeaf where
-  base : HandlerCall
-  leaf : List Bool
-
-private enc_structure encHandlerLeaf : HandlerLeaf where
-  base : encHandlerCall,
-  leaf : encBits
-
 private theorem isOraclePPTOn_plantedTreeHandler (S : IndexedSignatureScheme)
     {depth sigCap : ℕ → ℕ}
     (hdepth : ComputableInPolyTime depth encUnary encUnary)
@@ -536,66 +398,21 @@ private theorem isOraclePPTOn_plantedTreeHandler (S : IndexedSignatureScheme)
         plantedTreeHandler S depth pair.1.keys pair.1.ctx.target
           (sigCap pair.1.ctx.input.parameter) pair.1.ctx.input.parameter
           pair.2.1 pair.2.2) := by
-  have hcert := (isOraclePPTOn_certifyPlanted S hdepth).preprocess (input := encHandlerLeaf)
-    (prepare := fun q : HandlerLeaf =>
-      (⟨q.base.caller.keys, q.base.caller.ctx.target,
-        sigCap q.base.caller.ctx.input.parameter, q.base.caller.ctx.input.parameter,
-        q.leaf, q.base.call.state.inner⟩ : CertLoopIn)) (by fun_prop)
-  have hsignLast := isOraclePPTOn_signEdgeM S (enc := encProd encHandlerLeaf encPlantedCert)
-    (keys := fun r => r.1.base.caller.keys)
-    (target := fun r => r.1.base.caller.ctx.target)
-    (sigCap := fun r => sigCap r.1.base.caller.ctx.input.parameter)
-    (path := fun r => r.2.chain.node)
-    (idx := fun r => r.2.chain.slot)
-    (u := fun r => (r.1.leaf.getLastD false).toNat)
-    (msg := fun r => r.1.base.call.request.2)
-    (edges := fun r => r.2.caches.edges)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-  have hleafBody : IsOraclePPTOn encHandlerLeaf (encProd encBits encPlantedState)
-      (fun q : HandlerLeaf =>
-        if q.base.call.state.log.seenLeaves.contains q.leaf then
-          pure ([], ⟨q.base.call.state.inner,
-            ⟨q.base.call.request.2 :: q.base.call.state.log.queried,
-              q.base.call.state.log.seenLeaves, true⟩⟩)
-        else do
-          let cert ← certifyPlanted S depth q.base.caller.keys q.base.caller.ctx.target
-            (sigCap q.base.caller.ctx.input.parameter) q.base.caller.ctx.input.parameter
-            q.leaf q.base.call.state.inner
-          let (σ, edges'') ← signEdgeM S q.base.caller.keys q.base.caller.ctx.target
-            (sigCap q.base.caller.ctx.input.parameter) cert.chain.node cert.chain.slot
-            (q.leaf.getLastD false).toNat q.base.call.request.2 cert.caches.edges
-          return (encodeSignature q.leaf cert.chain.certificates σ,
-            ⟨⟨cert.caches.visited, edges''⟩,
-              ⟨q.base.call.request.2 :: q.base.call.state.log.queried,
-                q.leaf :: q.base.call.state.log.seenLeaves, false⟩⟩)) :=
-    IsOraclePPTOn.cond (by fun_prop) (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
-      (hcert.bind_with (hsignLast.bind_with (ComputableInPolyTime.isOraclePPTOn (by fun_prop))))
-  have hmain : IsOraclePPTOn encHandlerCall (encProd encBits encPlantedState)
-      (fun h : HandlerCall =>
-        plantedTreeHandler S depth h.caller.keys h.caller.ctx.target
-          (sigCap h.caller.ctx.input.parameter) h.caller.ctx.input.parameter
-          h.call.request h.call.state) := by
-    unfold plantedTreeHandler
-    exact IsOraclePPTOn.ite
-      (condition := fun h : HandlerCall => h.call.request.2.length = h.caller.ctx.input.parameter)
-      (ComputableInPolyTime.decide_eq' (encB := encUnary) (by polytime) (by polytime))
-      (IsOraclePPTOn.cond
-        (condition := fun h : HandlerCall => h.call.state.log.bad)
-        (by fun_prop)
-        (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
-        (((by fun_prop : ComputableInPolyTime (fun h : HandlerCall =>
-            depth h.caller.ctx.input.parameter) encHandlerCall encUnary).sampleList).isOraclePPTOn
-          |>.bind_with (hleafBody.preprocess
-            (input := encProd encHandlerCall encBits)
-            (prepare := fun p : HandlerCall × List Bool => (⟨p.1, p.2⟩ : HandlerLeaf))
-            (by fun_prop))))
-      (ComputableInPolyTime.isOraclePPTOn (by fun_prop))
-  exact hmain.preprocess
-    (input := encProd encForgerCaller (encProd (encProd (encFinEnum Unit) encBits) encPlantedState))
-    (prepare := fun pair : ForgerCaller × ((Unit × List Bool) × PlantedState) =>
-      (⟨pair.1, ⟨pair.2.1, pair.2.2⟩⟩ : HandlerCall))
-    (by fun_prop)
+  have _ : IsOraclePPTOn
+      (encProd
+        (encProd encForgerCaller (encProd (encProd (encFinEnum Unit) encBits) encPlantedState))
+        encBits)
+      encPlantedCert
+      (fun p =>
+        certifyPlanted S depth p.1.1.keys p.1.1.ctx.target
+          (sigCap p.1.1.ctx.input.parameter) p.1.1.ctx.input.parameter p.2
+          ⟨p.1.2.2.inner.visited, p.1.2.2.inner.edges⟩) :=
+    (isOraclePPTOn_certifyPlanted S hdepth).preprocess
+      (prepare := fun p : (ForgerCaller × ((Unit × List Bool) × PlantedState)) × List Bool =>
+        ⟨p.1.1.keys, p.1.1.ctx.target, sigCap p.1.1.ctx.input.parameter,
+          p.1.1.ctx.input.parameter, p.2, ⟨p.1.2.2.inner.visited, p.1.2.2.inner.edges⟩⟩)
+      (by realize_ppt)
+  realize_ppt [plantedTreeHandler]
 
 private def plantedStateGrowth (depth sigCap : ℕ → ℕ) (c : ForgerCaller)
     (w : List Bool) : ℕ :=
@@ -678,28 +495,6 @@ private theorem plantedTreeHandler_preserve (S : IndexedSignatureScheme) (depth 
         Nat.sub_le (depth c.ctx.input.parameter) 1]
   · rw [OracleComp.eq_of_mem_supportWith_pure hresult]; exact hpure bad
 
-/-- Input bundle for `extractForgery`. -/
-private structure ExtractIn where
-  depthVal : ℕ
-  target : ℕ
-  visited : NodeSlotCache
-  msg : List Bool
-  sig : List Bool
-
-private enc_structure encExtractIn : ExtractIn where
-  depthVal : encUnary,
-  target : encUnary,
-  visited : encNodeCache,
-  msg : encBits,
-  sig : encBits
-
-private theorem computableInPolyTime_extractForgery :
-    ComputableInPolyTime
-      (fun q : ExtractIn =>
-        extractForgery q.depthVal q.target q.visited q.msg q.sig)
-      encExtractIn (encProd encUnary (encProd encBits encBits)) := by
-  polytime [extractForgery]
-
 /-- The planted-node reduction `indexedForger` is uniformly strict oracle PPT whenever `depth`,
 `slotBound`, and `sigCap` are polynomial-time in unary and `adversary` is strict oracle PPT. -/
 theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound sigCap : ℕ → ℕ}
@@ -711,8 +506,7 @@ theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound 
       (indexedForger S depth slotBound sigCap adversary) := by
   have hgrowthP : ComputableInPolyTime (fun p : ForgerCaller × List Bool =>
       plantedStateGrowth depth sigCap p.1 p.2) (encProd encForgerCaller encBits) encUnary := by
-    dsimp only [plantedStateGrowth]
-    fun_prop
+    realize_ppt [plantedStateGrowth]
   have hgrowth : PolyBounded (fun p => (encProd encForgerCaller encBits p).length)
       (fun p => plantedStateGrowth depth sigCap p.1 p.2) := by
     simpa only [encUnary_apply, List.length_replicate] using hgrowthP.polyBounded_length
@@ -726,71 +520,25 @@ theorem isOraclePPT_indexedForger (S : IndexedSignatureScheme) {depth slotBound 
         encProd encUnary encBits (c.ctx.input.parameter, (c.keys.getD 0 ([], [])).1)))
     (initial := fun _ => initPlantedState)
     (growth := plantedStateGrowth depth sigCap)
-    (by fun_prop) (isOraclePPTOn_plantedTreeHandler S hdepth hsigCap)
-    (.const initPlantedState)
+    (by realize_ppt) (isOraclePPTOn_plantedTreeHandler S hdepth hsigCap)
+    (by realize_ppt)
     (fun c state => (∀ e ∈ state.inner.visited, e.2 ≤ c.keys.length) ∧
       (∀ e ∈ state.inner.edges, e.2.length ≤ sigCap c.ctx.input.parameter))
     (fun _ => ⟨fun _ h => List.mem_singleton.mp h ▸ Nat.zero_le _, List.forall_mem_nil _⟩)
     hgrowth (plantedTreeHandler_preserve S depth sigCap)
-  have hextract : ComputableInPolyTime
-      (fun pair : ForgerCaller × ((List Bool × List Bool) × PlantedState) =>
-        extractForgery (depth pair.1.ctx.input.parameter) pair.1.ctx.target
-          pair.2.2.inner.visited pair.2.1.1 pair.2.1.2)
-      (encProd encForgerCaller (encProd (encProd encBits encBits) encPlantedState))
-      (encProd encUnary (encProd encBits encBits)) :=
-    computableInPolyTime_extractForgery.comp
-      (by polytime : ComputableInPolyTime
-        (fun pair : ForgerCaller × ((List Bool × List Bool) × PlantedState) =>
-          (⟨depth pair.1.ctx.input.parameter, pair.1.ctx.target,
-            pair.2.2.inner.visited, pair.2.1.1, pair.2.1.2⟩ : ExtractIn))
-        (encProd encForgerCaller (encProd (encProd encBits encBits) encPlantedState)) encExtractIn)
-  have hplant := ((isPPTOn_plantNodeKeys S hslot).isOraclePPTOn (Operation := Unit)).preprocess
-    (input := encProd encForgerInput encUnary)
-    (prepare := fun p : ForgerInput × ℕ => (⟨p.1, p.2⟩ : ForgerTarget))
-    (by fun_prop)
-  dsimp only at hplant
-  have hrunExt := (hrun.bind_with
-      (second := fun (c : ForgerCaller) (out : (List Bool × List Bool) × PlantedState) =>
-        pure (extractForgery (depth c.ctx.input.parameter) c.ctx.target
-          out.2.inner.visited out.1.1 out.1.2))
-      hextract.isOraclePPTOn).preprocess
-    (input := encProd (encProd encForgerInput encUnary) encKeys)
-    (prepare := fun p : (ForgerInput × ℕ) × List (List Bool × List Bool) =>
-      (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : ForgerCaller))
-    (by fun_prop)
-  dsimp only at hrunExt
-  have hsample := (isPPTOn_sampleDyadicIndex
-    (by fun_prop : ComputableInPolyTime (fun inp : ForgerInput => slotBound inp.parameter)
-      encForgerInput encUnary)).isOraclePPTOn (Operation := Unit)
-  have hmain : IsOraclePPTOn encForgerInput (encProd encUnary (encProd encBits encBits))
-      (fun inp : ForgerInput =>
-        indexedForger S depth slotBound sigCap adversary inp.parameter inp.vk) := by
-    unfold indexedForger indexedForgerAt
-    exact hsample.bind_with
-      (second := fun (inp : ForgerInput) (target : ℕ) => do
-        let keys ← ProbOracleComp.sample (plantNodeKeys S slotBound inp.parameter target inp.vk)
-        let out ← (OracleComp.interpret
+  have _ : IsOraclePPTOn
+      (encProd (encProd (encProd encUnary encBits) encUnary) encKeys)
+      (encProd (encProd encBits encBits) encPlantedState)
+      (fun p =>
+        (OracleComp.interpret
           (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
-            (plantedTreeHandler S depth keys target (sigCap inp.parameter) inp.parameter))
-          (adversary inp.parameter
-            (encProd encUnary encBits (inp.parameter, (keys.getD 0 ([], [])).1)))).run
-          initPlantedState
-        pure (extractForgery (depth inp.parameter) target out.2.inner.visited out.1.1 out.1.2))
-      (hplant.bind_with
-        (second := fun (p : ForgerInput × ℕ) (keys : List (List Bool × List Bool)) => do
-          let out ← (OracleComp.interpret
-            (OracleComp.sumHandler
-              (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
-              (plantedTreeHandler S depth keys p.2 (sigCap p.1.parameter) p.1.parameter))
-            (adversary p.1.parameter
-              (encProd encUnary encBits (p.1.parameter, (keys.getD 0 ([], [])).1)))).run
-            initPlantedState
-          pure (extractForgery (depth p.1.parameter) p.2 out.2.inner.visited out.1.1 out.1.2))
-        hrunExt)
-  refine IsOraclePPTOn.isOraclePPT (hmain.preprocess
-    (input := encProd encUnary encBits)
-    (prepare := fun p : ℕ × List Bool => (⟨p.1, p.2⟩ : ForgerInput))
-    (by fun_prop))
+            (plantedTreeHandler S depth p.2 p.1.2 (sigCap p.1.1.1) p.1.1.1))
+          (adversary p.1.1.1 (encProd encUnary encBits (p.1.1.1, (p.2.getD 0 ([], [])).1)))).run
+          initPlantedState) :=
+    hrun.preprocess
+      (prepare := fun p : ((ℕ × List Bool) × ℕ) × List (List Bool × List Bool) =>
+        ⟨⟨⟨p.1.1.1, p.1.1.2⟩, p.1.2⟩, p.2⟩) (by realize_ppt)
+  realize_ppt [indexedForger, indexedForgerAt, extractForgery]
 
 end TreeSignature
 

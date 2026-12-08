@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Calling a logarithmic-space function from short registers
@@ -37,13 +37,11 @@ variable {α ρ σ β Q : Type} {encA : α ↪ List Bool} {encR : ρ ↪ List Bo
 
 private theorem log2_le_pair (p : ρ × α) :
     Nat.log2 (encA p.2).length ≤ Nat.log2 (encProd encR encA p).length := by
-  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-  exact Nat.log_mono_right (by rw [length_encProd]; omega)
+  simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (by enc_len)
 
 private theorem log2_le_pair' (p : ρ × α) :
     Nat.log2 (encR p.1).length ≤ Nat.log2 (encProd encR encA p).length := by
-  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-  exact Nat.log_mono_right (by rw [length_encProd]; omega)
+  simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (by enc_len)
 
 /-- A function within space linear in the registers and logarithmic in the input is computable in
 logarithmic space on the short registers. -/

@@ -595,7 +595,7 @@ private theorem fiberBlockPoly_natDegree_le {F : Type*} [CommRing F] {B E d : �
     (v : BlockIdx B E d → F) (e : Fin B) (j : Fin E) :
     (fiberBlockPoly v e j).natDegree ≤ d - 1 :=
   natDegree_sum_le_of_forall_le _ _ fun r _ =>
-    (natDegree_C_mul_le _ _).trans ((natDegree_X_pow_le _).trans (by omega))
+    (fun (_ : (r : ℕ) ≤ d - 1) => by compute_degree!) (Nat.le_sub_one_of_lt r.isLt)
 
 private theorem exists_fiberBlockPoly_ne_zero {F : Type*} [CommRing F] {B E d : ℕ}
     {v : BlockIdx B E d → F} (hv : ∃ i, v i ≠ 0) :
@@ -1708,13 +1708,12 @@ private theorem mul_card_artinSchreier_fiber_le {p : ℕ} [Fact p.Prime] {F : Ty
   have huα : u α ≠ 0 := by rw [hU_def] at hα; exact (Finset.mem_filter.mp hα).2
   have hR_deg : ∀ e : Fin p, (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree ≤
       (p - 1) * E * t := fun e => by
-    have he_le : (e : ℕ) ≤ p - 1 := by have := e.isLt; omega
-    calc (G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)).natDegree
-        ≤ (p - 1 - (e : ℕ)) * (E * t) + ((e : ℕ) * E) * t :=
-          Polynomial.natDegree_mul_le_of_le (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hG_deg))
-            (natDegree_pow_le.trans (Nat.mul_le_mul_left _ hQ_deg.le))
-      _ = ((p - 1 - (e : ℕ)) + (e : ℕ)) * E * t := by ring
-      _ = (p - 1) * E * t := by rw [Nat.sub_add_cancel he_le]
+    have := e.isLt
+    compute_degree
+    refine (Nat.add_le_add (Nat.mul_le_mul_left _ hG_deg)
+      (Nat.mul_le_mul_left _ hQ_deg.le)).trans_eq ?_
+    dsimp only [E, t]
+    rw [← Nat.mul_assoc, ← Nat.add_mul, ← Nat.add_mul, Nat.sub_add_cancel (by omega)]
   exact mul_card_le_fiberBlock_natDegree hE_pos v
     (fun e => G ^ (p - 1 - (e : ℕ)) * Q ^ ((e : ℕ) * E)) hR_deg rfl
     (artinSchreier_auxPoly_ne_zero hα hp_prime.pos hE_pos hpE

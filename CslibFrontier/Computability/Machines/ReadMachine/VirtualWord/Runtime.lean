@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform runtime virtual-word access
@@ -201,48 +202,28 @@ theorem header_inSpace : ComputableInSpace (fun s : State => decode s.header.rev
 /-- The runtime address is added to the original-word offset only after initialization. -/
 theorem query_inSpace : ComputableInSpace machine.query encState encNat
     (fun s => (encState s).length) := by
-  have hid := budget_id (enc := encState) (.refl _)
-  have hc := encScan_cursor_budget (encState_toScan_budget hid)
-  exact budget_ite (encState_ready_budget hid)
-    (budget_natAdd hc (encData_address_budget header_inSpace)) hc
+  have := header_inSpace
+  space [machine]
 
 /-- Halting depends only on the fetched-bit flag. -/
 theorem halted_inSpace : ComputableInSpace machine.halted encState encBool
-    (fun s => (encState s).length) :=
-  budget_finite (encC := encBool) Option.isSome (encState_bit_budget (budget_id (.refl _)))
+    (fun s => (encState s).length) := by
+  space [machine]
 
 /-- Header loading and the single original-input read use space linear in compact state. -/
 theorem next_inSpace : ComputableInSpace machine.next
     (encProd encState (encSilentOption encBool)) encState
     (fun p => (encProd encState (encSilentOption encBool) p).length) := by
-  have hs := fst encState (encSilentOption encBool)
-  have hscan := encState_toScan_budget hs
-  have hh := encScan_header_budget hscan
-  have hc := encScan_cursor_budget hscan
-  have hp := encState_payload_budget hs
-  have hr := encState_ready_budget hs
-  have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encSilentOption encBool))
-  have hsome := budget_finite (encC := encSilentOption encBool) some hb
-  have hsingleton := hb.of_enc_eq (encC := encBits)
-    (g := fun p : State × Option Bool => [p.2.getD false]) (fun _ => rfl)
   have hcons : ComputableInSpace
       (fun p : State × Option Bool => p.2.getD false :: p.1.header)
       (encProd encState (encSilentOption encBool)) encBits
       (fun p => (encProd encState (encSilentOption encBool) p).length) :=
-    (hsingleton.append hh (fun _ => rfl)).weaken (.add (.refl _) (.refl _))
-  have hn := budget_natSucc hc
-  have hstep := encScan_mk_budget hh hn
-  have hf := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
-    (encProd encState (encSilentOption encBool) p).length) (encB := encBool) false
-  have ht := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
-    (encProd encState (encSilentOption encBool) p).length) (encB := encBool) true
-  have hnone := budget_const (encIn := encProd encState (encSilentOption encBool)) (Bs := fun p =>
-    (encProd encState (encSilentOption encBool) p).length) (encB := encSilentOption encBool) none
-  exact budget_ite hr (encState_mk_budget hscan hp ht hsome)
-    (budget_ite hp (encState_mk_budget (encScan_mk_budget hcons hn) hf hf hnone)
-      (budget_ite hb (encState_mk_budget hstep ht hf hnone)
-        (encState_mk_budget hstep hf ht hnone)))
+    ((by space : ComputableInSpace (fun p : State × Option Bool => [p.2.getD false])
+      (encProd encState (encSilentOption encBool)) encBits _).append
+      (by space : ComputableInSpace (fun p : State × Option Bool => p.1.header)
+        (encProd encState (encSilentOption encBool)) encBits _)
+      (fun _ => rfl)).weaken (.add (.refl _) (.refl _))
+  space [machine]
 
 /-- No output is accumulated while scanning. -/
 theorem emit_inSpace : ComputableInSpace machine.emit
@@ -252,11 +233,10 @@ theorem emit_inSpace : ComputableInSpace machine.emit
 /-- The final answer uses the existing native selector certificate. -/
 theorem finish_inSpace : ComputableInSpace machine.finish encState encBits
     (fun s => (encState s).length) := by
-  have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (encState_bit_budget (budget_id (.refl _)))
-  have ha := budget_comp_linear answer_inSpace (budget_prod header_inSpace hb)
-  exact budget_ite halted_inSpace (budget_finite (encC := encBits) (fun b => [b]) ha)
-    (budget_const [])
+  have := header_inSpace
+  have := budget_comp_linear (encIn := encState) answer_inSpace
+    (f := fun s : State => (decode s.header.reverse, s.bit.getD false)) (by space)
+  space [machine]
 
 private theorem before_initialized (h x : List Bool) {t : ℕ} (ht : t < 2 * h.length + 1) :
     (machine.run (delimit h ++ x) t).bit = none ∧

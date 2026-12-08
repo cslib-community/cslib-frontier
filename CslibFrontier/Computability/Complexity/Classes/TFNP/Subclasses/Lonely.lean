@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # The Involution (`Lonely`) Characterization and Completeness Theorem for `PPA`
@@ -103,6 +99,7 @@ private theorem flipHead_eq_ite (u : List Bool) :
     flipHead u = if u.isEmpty then [] else (!u.headD false) :: u.tail := by
   cases u <;> rfl
 
+@[local fun_prop]
 private theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → List Bool}
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun a => flipHead (u a)) encIn encBits := by
@@ -119,19 +116,7 @@ theorem computableInPolyTime_isLonelyPartner {enc : α ↪ List Bool}
     (hI : ComputableInPolyTime I (encProd enc encBits) encBits) :
     ComputableInPolyTime (fun x : α × List Bool => isLonelyPartner I x.1 x.2)
       (encProd enc encBits) encBool := by
-  unfold isLonelyPartner
-  have hfst := fst enc encBits
-  have hsnd := snd enc encBits
-  have hII : ComputableInPolyTime (fun x : α × List Bool => I (x.1, I x))
-      (encProd enc encBits) encBits := hI.comp (hfst.prod hI)
-  have hne : ComputableInPolyTime (fun x : α × List Bool => decide (I x ≠ x.2))
-      (encProd enc encBits) encBool :=
-    (ComputableInPolyTime.bool_not.comp (decide_eq' hI hsnd)).of_enc_eq fun x => by
-      by_cases h : I x = x.2 <;> simp [h]
-  have heq : ComputableInPolyTime (fun x : α × List Bool => decide (I (x.1, I x) = x.2))
-      (encProd enc encBits) encBool := decide_eq' hII hsnd
-  exact (bool_and' hne heq).of_enc_eq fun x => by
-    by_cases h1 : I x = x.2 <;> by_cases h2 : I (x.1, I x) = x.2 <;> simp [h1, h2]
+  polytime [isLonelyPartner]
 
 /-- The involution (`Lonely`) search relation on `{0, 1} ^ (n a)`: a vertex `u` of length `n a`
 is a solution if either `u = 0 ^ (n a)` has a distinct involutive partner or `u ≠ 0 ^ (n a)` is a
@@ -258,14 +243,11 @@ theorem lonelyRel_mem_FNP {enc : α ↪ List Bool} {n : α → ℕ} {I : α × L
     ?_, fun a u => ?_⟩
   · have hlen : ComputableInPolyTime (fun x : α × List Bool => decide (x.2.length = n x.1))
         (encProd enc encBits) encBool :=
-      decide_eq' (length_bits.comp (snd enc encBits)) (hn.comp (fst enc encBits))
-    have hlp := computableInPolyTime_isLonelyPartner hI
-    have hz : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = zeroVertex (n x.1)))
-        (encProd enc encBits) encBool :=
-      decide_eq' (snd enc encBits)
-        (computableInPolyTime_zeroVertex_comp (hn.comp (fst enc encBits)))
-    exact bool_and' hlen ((decide_eq' hlp hz).of_enc_eq fun x => by
-      cases isLonelyPartner I x.1 x.2 <;> cases decide (x.2 = zeroVertex (n x.1)) <;> rfl)
+      decide_eq' (by polytime : ComputableInPolyTime (fun x : α × List Bool => x.2.length)
+        (encProd enc encBits) encUnary) (by polytime)
+    have hzero : ComputableInPolyTime (fun x : α × List Bool => decide (x.2 = zeroVertex (n x.1)))
+        (encProd enc encBits) encBool := decide_eq' (snd enc encBits) (by polytime)
+    exact bool_and' hlen (ComputableInPolyTime.beq (by polytime) hzero)
   · simp [lonelyRel]
 
 /-- A uniform polynomial-time involution family on positive-dimensional cubes is in `TFNP`. -/
@@ -288,28 +270,14 @@ theorem lonelyRel_searchReducible_leafRel {enc : α ↪ List Bool} {n : α → �
       ComputableInPolyTime N₂ (encProd enc encBits) encBits ∧
       PreservesWidth m N₁ ∧ PreservesWidth m N₂ ∧
       SearchReducible enc enc (lonelyRel n I) (leafRel m N₁ N₂) := by
-  have hn' : ComputableInPolyTime (fun a => n a + 1) enc encUnary := by fun_prop
-  have hN₁ : ComputableInPolyTime (lonelyToLeafN₁ I) (encProd enc encBits) encBits := by
-    unfold lonelyToLeafN₁
-    have hc : ComputableInPolyTime (fun p : α × List Bool => !p.2.headD false)
-        (encProd enc encBits) encBool := by fun_prop
-    have hyes : ComputableInPolyTime (fun p : α × List Bool => false :: I (p.1, p.2.tail))
-        (encProd enc encBits) encBits := by fun_prop
-    have hno : ComputableInPolyTime (fun p : α × List Bool => true :: flipHead p.2.tail)
-        (encProd enc encBits) encBits :=
-      bitsCons (const true) (computableInPolyTime_flipHead (bitsTail.comp (snd enc encBits)))
-    exact hc.ite hyes hno
-  have hN₂ : ComputableInPolyTime (lonelyToLeafN₂ (α := α)) (encProd enc encBits) encBits := by
-    unfold lonelyToLeafN₂
-    fun_prop
-  refine ⟨fun a => n a + 1, lonelyToLeafN₁ I, lonelyToLeafN₂, hn', hN₁, hN₂,
+  refine ⟨fun a => n a + 1, lonelyToLeafN₁ I, lonelyToLeafN₂, by polytime,
+    by polytime [lonelyToLeafN₁], by polytime [lonelyToLeafN₂],
     fun a _ hw => length_lonelyToLeafN₁ (hI_len a) hw, fun _ _ hw => length_lonelyToLeafN₂ hw, ?_⟩
   exact .of_isTotalSearch
     (isTotalSearch_leafRel
       (fun a _ hw => length_lonelyToLeafN₁ (hI_len a) hw)
       (fun _ _ hw => length_lonelyToLeafN₂ hw))
-    ComputableInPolyTime.id' (g := fun p => p.2.tail)
-    (ComputableInPolyTime.bitsTail.comp (.snd enc encBits))
+    ComputableInPolyTime.id' (g := fun p => p.2.tail) (by polytime)
     fun a _ hw => lonelyRel_tail_of_leafRel (hpos a) hw
 
 /-- Every uniform polynomial-time positive-dimensional involution family is in `PPA`. -/
@@ -699,14 +667,14 @@ private theorem leafRel_of_lonelyRel {n : α → ℕ} {N₁ N₂ : α × List Bo
       simpa only [s, swapBits_invol, swapBits_right] using congrArg (swapBits p₀ p₁) hs_eq
     exact ⟨hu_len, by simp [z, hu_odd, hu_ne_z]⟩
 
+@[local fun_prop]
 private theorem computableInPolyTime_swapBits {enc : α ↪ List Bool}
     {x y z : α → List Bool}
     (hx : ComputableInPolyTime x enc encBits)
     (hy : ComputableInPolyTime y enc encBits)
     (hz : ComputableInPolyTime z enc encBits) :
     ComputableInPolyTime (fun a => swapBits (x a) (y a) (z a)) enc encBits := by
-  unfold swapBits
-  exact (decide_eq' hz hx).ite_decide hy ((decide_eq' hz hy).ite_decide hx hz)
+  polytime [swapBits]
 
 private theorem computableInPolyTime_uniqueNeighbor {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u : α → List Bool}
@@ -714,14 +682,10 @@ private theorem computableInPolyTime_uniqueNeighbor {enc : α ↪ List Bool}
     (hN₂ : ComputableInPolyTime N₂ (encProd enc encBits) encBits)
     (hu : ComputableInPolyTime u enc encBits) :
     ComputableInPolyTime (fun a => uniqueNeighbor N₁ N₂ a (u a)) enc encBits := by
-  unfold uniqueNeighbor
-  have h1 : ComputableInPolyTime (fun a => N₁ (a, u a)) enc encBits := hN₁.comp (id'.prod hu)
-  have h2 : ComputableInPolyTime (fun a => N₂ (a, u a)) enc encBits := hN₂.comp (id'.prod hu)
-  have hc : ComputableInPolyTime
-      (fun a => undirectedEdge N₁ N₂ a (u a) (N₁ (a, u a))) enc encBool :=
-    (computableInPolyTime_undirectedEdge hN₁ hN₂ (snd enc encBits) hN₁).comp (id'.prod hu)
-  exact hc.ite h1 h2
+  have := computableInPolyTime_undirectedEdge hN₁ hN₂ (snd enc encBits) hN₁
+  polytime [uniqueNeighbor]
 
+@[local fun_prop]
 private theorem computableInPolyTime_undirectedEdge_comp {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u v : α → List Bool}
     (hN₁ : ComputableInPolyTime N₁ (encProd enc encBits) encBits)
@@ -729,23 +693,7 @@ private theorem computableInPolyTime_undirectedEdge_comp {enc : α ↪ List Bool
     (hu : ComputableInPolyTime u enc encBits)
     (hv : ComputableInPolyTime v enc encBits) :
     ComputableInPolyTime (fun a => undirectedEdge N₁ N₂ a (u a) (v a)) enc encBool := by
-  unfold undirectedEdge
-  have hne : ComputableInPolyTime (fun a => decide (u a ≠ v a)) enc encBool :=
-    (bool_not.comp (decide_eq' hu hv)).of_enc_eq fun a => by
-      dsimp only [Function.comp_apply]
-      by_cases h : u a = v a <;> simp [h]
-  have hhasNbr : ∀ {p q : α → List Bool},
-      ComputableInPolyTime p enc encBits → ComputableInPolyTime q enc encBits →
-      ComputableInPolyTime (fun a => decide (N₁ (a, p a) = q a ∨ N₂ (a, p a) = q a))
-        enc encBool := fun {p q} hp hq =>
-    (bool_or' (decide_eq' (hN₁.comp (id'.prod hp)) hq)
-      (decide_eq' (hN₂.comp (id'.prod hp)) hq)).of_enc_eq fun a => by
-        by_cases h1 : N₁ (a, p a) = q a <;> by_cases h2 : N₂ (a, p a) = q a <;> simp [h1, h2]
-  exact (bool_and' hne (bool_and' (hhasNbr hu hv) (hhasNbr hv hu))).of_enc_eq fun a => by
-    by_cases h1 : u a ≠ v a <;>
-      by_cases h2 : N₁ (a, u a) = v a ∨ N₂ (a, u a) = v a <;>
-      by_cases h3 : N₁ (a, v a) = u a ∨ N₂ (a, v a) = u a <;>
-      simp [h1, h2, h3]
+  polytime [undirectedEdge]
 
 private theorem computableInPolyTime_leafDartInv {enc : α ↪ List Bool}
     {N₁ N₂ : α × List Bool → List Bool} {u v : α → List Bool}
@@ -755,27 +703,7 @@ private theorem computableInPolyTime_leafDartInv {enc : α ↪ List Bool}
     (hv : ComputableInPolyTime v enc encBits) :
     ComputableInPolyTime (fun a => leafDartInv N₁ N₂ a (u a) (v a)) enc
       (encProd encBits encBits) := by
-  unfold leafDartInv
-  have hflip : ComputableInPolyTime (fun a => flipHead (u a)) enc encBits :=
-    computableInPolyTime_flipHead hu
-  have hedge_uv := computableInPolyTime_undirectedEdge_comp hN₁ hN₂ hu hv
-  have h1u : ComputableInPolyTime (fun a => N₁ (a, u a)) enc encBits := hN₁.comp (id'.prod hu)
-  have h2u : ComputableInPolyTime (fun a => N₂ (a, u a)) enc encBits := hN₂.comp (id'.prod hu)
-  have hw : ComputableInPolyTime
-      (fun a => if N₁ (a, u a) = v a then N₂ (a, u a) else N₁ (a, u a)) enc encBits :=
-    (decide_eq' h1u hv).ite_decide h2u h1u
-  have hedge_uw := computableInPolyTime_undirectedEdge_comp hN₁ hN₂ hu hw
-  have hwv_ne : ComputableInPolyTime
-      (fun a => decide ((if N₁ (a, u a) = v a then N₂ (a, u a) else N₁ (a, u a)) ≠ v a))
-      enc encBool :=
-    (bool_not.comp (decide_eq' hw hv)).of_enc_eq fun a => by
-      dsimp only [Function.comp_apply]
-      generalize (if N₁ (a, u a) = v a then N₂ (a, u a) else N₁ (a, u a)) = wa
-      generalize v a = va
-      by_cases h : wa = va <;> simp [h]
-  exact (decide_eq' hu hv).ite_decide (hflip.prod hflip)
-    ((bool_not.comp hedge_uv).ite (hv.prod hu)
-      ((bool_and' hedge_uw hwv_ne).ite (hu.prod hw) (hu.prod hv)))
+  polytime [leafDartInv]
 
 /-- Every uniform polynomial-time `leafRel` family search-reduces to a uniform polynomial-time
 positive-dimensional `lonelyRel` family. -/
@@ -791,66 +719,53 @@ theorem leafRel_searchReducible_lonelyRel {enc : α ↪ List Bool} {n : α → �
       (∀ a, 1 ≤ m a) ∧ PreservesWidth m I ∧
       SearchReducible enc enc (leafRel n N₁ N₂) (lonelyRel m I) := by
   have hwidth_pt : ComputableInPolyTime (leafToLonelyWidth n) enc encUnary := by
-    unfold leafToLonelyWidth
-    exact (decide_eq' hn (const 0)).ite_decide (const 1) (unary_mul' (const 2) hn)
+    polytime [leafToLonelyWidth]
   have hpos : ∀ a, 1 ≤ leafToLonelyWidth n a := fun a => by
-    unfold leafToLonelyWidth; split_ifs <;> omega
+    unfold leafToLonelyWidth
+    split_ifs <;> omega
   have hlen : PreservesWidth (leafToLonelyWidth n) (leafToLonelyMap n N₁ N₂) :=
     fun a _ hw => length_leafToLonelyMap (hN₁_len a) (hN₂_len a) hw
-  have hfst := fst enc encBits
-  have hsnd := snd enc encBits
-  have hk : ComputableInPolyTime (fun p : α × List Bool => n p.1) (encProd enc encBits) encUnary :=
-    hn.comp hfst
-  have hz : ComputableInPolyTime (fun p : α × List Bool => zeroVertex (n p.1))
-      (encProd enc encBits) encBits := computableInPolyTime_zeroVertex_comp hk
-  have hodd_z : ComputableInPolyTime
-      (fun p : α × List Bool => hasOddDegree N₁ N₂ p.1 (zeroVertex (n p.1)))
-      (encProd enc encBits) encBool :=
-    (computableInPolyTime_hasOddDegree hN₁ hN₂).comp (hfst.prod hz)
-  have hcond : ComputableInPolyTime
-      (fun p : α × List Bool => decide (n p.1 = 0) || !hasOddDegree N₁ N₂ p.1 (zeroVertex (n p.1)))
-      (encProd enc encBits) encBool :=
-    bool_or' (decide_eq' hk (const 0)) (bool_not.comp hodd_z)
-  have hp₀ : ComputableInPolyTime
-      (fun p : α × List Bool => zeroVertex (n p.1) ++ zeroVertex (n p.1))
-      (encProd enc encBits) encBits := bitsAppend hz hz
-  have hv₀ : ComputableInPolyTime
-      (fun p : α × List Bool => uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1)))
-      (encProd enc encBits) encBits :=
-    (computableInPolyTime_uniqueNeighbor hN₁ hN₂
-      (computableInPolyTime_zeroVertex_comp hn)).comp hfst
-  have hp₁ : ComputableInPolyTime
-      (fun p : α × List Bool =>
-        zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1)))
-      (encProd enc encBits) encBits := bitsAppend hz hv₀
-  have hswap : ComputableInPolyTime
-      (fun p : α × List Bool =>
-        swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
-          (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2)
-      (encProd enc encBits) encBits := computableInPolyTime_swapBits hp₀ hp₁ hsnd
-  have htake : ComputableInPolyTime (fun p : α × List Bool =>
-      (swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
-        (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).take (n p.1))
-      (encProd enc encBits) encBits := by fun_prop
-  have hdrop : ComputableInPolyTime (fun p : α × List Bool =>
-      (swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
-        (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).drop (n p.1))
-      (encProd enc encBits) encBits := by fun_prop
+  have hodd0 : ComputableInPolyTime (fun p : α × List Bool =>
+      hasOddDegree N₁ N₂ p.1 (zeroVertex (n p.1))) (encProd enc encBits) encBool :=
+    (computableInPolyTime_hasOddDegree hN₁ hN₂).comp
+      (g := fun p : α × List Bool => (p.1, zeroVertex (n p.1))) (by polytime)
+  have hu0 : ComputableInPolyTime (fun p : α × List Bool =>
+      uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) (encProd enc encBits) encBits :=
+    (computableInPolyTime_uniqueNeighbor hN₁ hN₂ (u := fun a => zeroVertex (n a))
+      (by polytime)).comp (g := Prod.fst) (fst enc encBits)
   have hlift {N : α × List Bool → List Bool}
       (hN : ComputableInPolyTime N (encProd enc encBits) encBits) :
       ComputableInPolyTime (fun q : (α × List Bool) × List Bool => N (q.1.1, q.2))
-        (encProd (encProd enc encBits) encBits) encBits :=
-    hN.comp ((hfst.comp (fst _ _)).prod (snd _ _))
-  have hdart := (computableInPolyTime_leafDartInv (enc := encProd enc encBits)
-    (hlift hN₁) (hlift hN₂) htake hdrop).of_enc_eq fun _ => rfl
+        (encProd (encProd enc encBits) encBits) encBits := by polytime
+  have hswap : ComputableInPolyTime (fun p : α × List Bool =>
+      swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
+        (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2)
+      (encProd enc encBits) encBits := by polytime
+  have htake : ComputableInPolyTime (fun p : α × List Bool =>
+      (swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
+        (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).take (n p.1))
+      (encProd enc encBits) encBits := by polytime
+  have hdrop : ComputableInPolyTime (fun p : α × List Bool =>
+      (swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
+        (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).drop (n p.1))
+      (encProd enc encBits) encBits := by polytime
+  have hdart : ComputableInPolyTime (fun p : α × List Bool =>
+      leafDartInv N₁ N₂ p.1
+        ((swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
+          (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).take (n p.1))
+        ((swapBits (zeroVertex (n p.1) ++ zeroVertex (n p.1))
+          (zeroVertex (n p.1) ++ uniqueNeighbor N₁ N₂ p.1 (zeroVertex (n p.1))) p.2).drop (n p.1)))
+      (encProd enc encBits) (encProd encBits encBits) :=
+    (computableInPolyTime_leafDartInv (enc := encProd enc encBits)
+      (hlift hN₁) (hlift hN₂) htake hdrop).of_enc_eq fun _ => rfl
   have hmap_pt : ComputableInPolyTime (leafToLonelyMap n N₁ N₂) (encProd enc encBits) encBits := by
     unfold leafToLonelyMap
-    exact hcond.ite hsnd
-      (computableInPolyTime_swapBits hp₀ hp₁ (bitsAppend hdart.fst' hdart.snd'))
+    exact (by polytime : ComputableInPolyTime
+      (fun p : α × List Bool => decide (n p.1 = 0) || !hasOddDegree N₁ N₂ p.1 (zeroVertex (n p.1)))
+      (encProd enc encBits) encBool).ite' (snd enc encBits) (by polytime)
   have hrec_pt : ComputableInPolyTime (leafFromLonelyWitness n N₁ N₂)
       (encProd enc encBits) encBits := by
-    unfold leafFromLonelyWitness
-    exact hcond.ite hz htake
+    polytime [leafFromLonelyWitness]
   exact ⟨leafToLonelyWidth n, leafToLonelyMap n N₁ N₂, hwidth_pt, hmap_pt, hpos, hlen,
     .of_isTotalSearch (isTotalSearch_lonelyRel hpos hlen) id' hrec_pt
       fun a _ hw => leafRel_of_lonelyRel (hN₁_len a) (hN₂_len a) hw⟩
@@ -892,13 +807,11 @@ theorem Lonely_mem_PPA : Lonely ∈ PPA encLonely := by
   have heval : ComputableInPolyTime
       (fun p : (ℕ × CircuitCode) × List Bool =>
         match p with | ((k, cI), u) => evalCircuitCode (k + 1) cI u)
-      (encProd encLonely encBits) encBits := by
-    have hfst := fst encLonely encBits
-    refine (computableInPolyTime_evalCircuitCode (unary_add' hfst.fst' (const 1)) hfst.snd'
-      (snd encLonely encBits)).of_enc_eq ?_
-    rintro ⟨⟨k, cI⟩, u⟩
-    rfl
-  exact lonelyRel_mem_PPA (by fun_prop) heval (fun _ => Nat.succ_pos _)
+      (encProd encLonely encBits) encBits :=
+    (computableInPolyTime_evalCircuitCode (encIn := encProd encLonely encBits)
+      (n := fun p => p.1.1 + 1) (code := fun p => p.1.2) (u := fun p => p.2)
+      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+  exact lonelyRel_mem_PPA (by polytime) heval (fun _ => Nat.succ_pos _)
     fun _ _ _ => length_evalCircuitCode _ _ _
 
 /-- Every uniform polynomial-time positive-dimensional involution family compiles to circuit
@@ -910,9 +823,8 @@ theorem lonelyRel_searchReducible_Lonely {enc : α ↪ List Bool} {n : α → �
     (hpos : ∀ a, 1 ≤ n a) (hI_len : PreservesWidth n I) :
     SearchReducible enc encLonely (lonelyRel n I) Lonely := by
   obtain ⟨code, hcode, hsem⟩ := exists_uniformCircuitCodes hn hn hI hI_len
-  have hk : ComputableInPolyTime (fun a => n a - 1) enc encUnary :=
-    unary_sub.comp (hn.prod (const 1))
-  refine .of_isTotalSearch isTotalSearch_Lonely (hk.prod hcode) (snd enc encBits) fun a u hw => ?_
+  refine .of_isTotalSearch isTotalSearch_Lonely (f := fun a => (n a - 1, code a))
+    (by polytime) (snd enc encBits) fun a u hw => ?_
   have hna : n a - 1 + 1 = n a := Nat.sub_add_cancel (hpos a)
   change u.length = n a - 1 + 1 ∧
     (isLonelyPartner (fun | ((k, cI), v) => evalCircuitCode (k + 1) cI v)

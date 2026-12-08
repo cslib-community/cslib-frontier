@@ -102,42 +102,38 @@ theorem exists_mergedBlock_superset [DecidableEq V] {B B' C : List V}
 /-- Concatenate two distinct blocks when the cut of their union fits the budget. -/
 def merge [DecidableEq V] {B B' : List V} (hB : B ∈ c.blocks) (hB' : B' ∈ c.blocks)
     (hne : B ≠ B') (hcut : (G.edgeCut ({v | v ∈ B} ∪ {v | v ∈ B'})).ncard ≤ d) :
-    CompressionBlocks G d := by
-  have hd (v : V) (hv : v ∈ B) : v ∉ B' := fun hv' => hne (c.eq_of_mem B hB B' hB' v hv hv')
-  have hrest (C : List V) (hC : C ∈ c.blocks) (hCB : C ≠ B) (hCB' : C ≠ B') (v : V)
-      (hv : v ∈ C) : v ∉ B ∧ v ∉ B' :=
-    ⟨fun h => hCB (c.eq_of_mem C hC B hB v hv h),
-      fun h => hCB' (c.eq_of_mem C hC B' hB' v hv h)⟩
-  have hmem {C : List V} : C ∈ insert (B ++ B') ((c.blocks.erase B).erase B') ↔
-      C = B ++ B' ∨ (C ≠ B' ∧ C ≠ B ∧ C ∈ c.blocks) := by
-    simp only [Finset.mem_insert, Finset.mem_erase]
-  refine { blocks := insert (B ++ B') ((c.blocks.erase B).erase B')
-           exists_mem := ?_, eq_of_mem := ?_, nodup := ?_, ne_nil := ?_,
-           ncard_edgeCut_le := ?_ }
-  · intro v
+    CompressionBlocks G d where
+  blocks := insert (B ++ B') ((c.blocks.erase B).erase B')
+  exists_mem v := by
     obtain ⟨C, hC, hv⟩ := c.exists_mem v
     obtain ⟨D, hD, hCD⟩ := c.exists_mergedBlock_superset hB hB' hC
     exact ⟨D, hD, hCD _ hv⟩
-  · simp only [hmem]
+  eq_of_mem := by
+    simp only [Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨hC₁, hC₂, hC⟩) C' (rfl | ⟨hC₁', hC₂', hC'⟩) v hv hv'
     · rfl
     · rw [List.mem_append] at hv
-      have := hrest C' hC' hC₂' hC₁' v hv'
-      tauto
+      rcases hv with hv | hv
+      · exact (hC₂' (c.eq_of_mem C' hC' B hB v hv' hv)).elim
+      · exact (hC₁' (c.eq_of_mem C' hC' B' hB' v hv' hv)).elim
     · rw [List.mem_append] at hv'
-      have := hrest C hC hC₂ hC₁ v hv
-      tauto
+      rcases hv' with hv' | hv'
+      · exact (hC₂ (c.eq_of_mem C hC B hB v hv hv')).elim
+      · exact (hC₁ (c.eq_of_mem C hC B' hB' v hv hv')).elim
     · exact c.eq_of_mem C hC C' hC' v hv hv'
-  · simp only [hmem]
+  nodup := by
+    simp only [Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     · exact List.nodup_append.2 ⟨c.nodup B hB, c.nodup B' hB',
-        fun a ha b hb hab => hd a ha (hab ▸ hb)⟩
+        fun a ha b hb hab => hne (c.eq_of_mem B hB B' hB' a ha (hab ▸ hb))⟩
     · exact c.nodup C hC
-  · simp only [hmem]
+  ne_nil := by
+    simp only [Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     · exact List.append_ne_nil_of_left_ne_nil (c.ne_nil B hB) _
     · exact c.ne_nil C hC
-  · simp only [hmem]
+  ncard_edgeCut_le := by
+    simp only [Finset.mem_insert, Finset.mem_erase]
     rintro C (rfl | ⟨-, -, hC⟩)
     · simpa only [List.mem_append, Set.ofPred_or] using hcut
     · exact c.ncard_edgeCut_le C hC

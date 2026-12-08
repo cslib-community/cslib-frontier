@@ -540,7 +540,6 @@ private theorem compileClauseDedup_step_mem {F : List (MvPolynomial V R)}
       toBoolPoly_eq_mul_erase (R := R) hlc, ← one_sub_truthPoly_sq_sub (R := R) l]
     ring
   · rw [hev_w₅]
-    simp only [List.length_cons] at hqdeg
     have := Clause.totalDegree_toBoolPoly_le (R := R) (c.erase l)
     total_degree
 

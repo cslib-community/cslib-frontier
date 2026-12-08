@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -175,9 +176,6 @@ end Certificates
 /-- The size of a state of the union, in the sizes of the states of the machines. -/
 theorem length_eUnion_le {encS : σ ↪ List Bool} {encT : τ ↪ List Bool} (s : UnionState σ τ) :
     (eUnion σ τ encS encT s).length ≤ 2 * (encS s.left).length + 2 * (encT s.right).length + 8 := by
-  obtain ⟨l, r, o⟩ := s
-  have : (encSilentOption encBool o).length ≤ 2 := by cases o <;> simp
-  simp only [eUnion_apply, length_encProd]
-  omega
+  obtain ⟨l, r, _ | b⟩ := s <;> enc_len [eUnion_apply]
 
 end Turing.NondeterministicQueryMachine

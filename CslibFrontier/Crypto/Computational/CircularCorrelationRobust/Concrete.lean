@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete distinguishing attacks on circular correlation robustness
@@ -380,42 +380,7 @@ theorem isQueryBounded_twoQuerySepXorDistinguisher (expectedDiff : ℕ → Bool)
 theorem isOraclePPT_twoQuerySepXorDistinguisher {expectedDiff : ℕ → Bool}
     (hexp : ComputableInPolyTime expectedDiff encUnary encBool) :
     IsOraclePPT encBool (twoQuerySepXorDistinguisher expectedDiff) := by
-  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => decide (p.1 = 0))
-      (encProd encUnary encBits) encBool := by polytime
-  have hyes : IsOraclePPTOn (encProd encUnary encBits) encBool (fun _ => pure false) :=
-    (ComputableInPolyTime.const (α := ℕ × List Bool) false).isOraclePPTOn (Operation := Unit)
-  have hreq₀ : ComputableInPolyTime
-      (fun p : ℕ × List Bool => List.replicate (2 * p.1 + 3) false)
-      (encProd encUnary encBits) encBits := by polytime
-  have hreq₁ : ComputableInPolyTime
-      (fun p : (ℕ × List Bool) × List Bool =>
-        List.replicate (p.1.1 + 2) false ++ [true] ++ List.replicate p.1.1 false)
-      (encProd (encProd encUnary encBits) encBits) encBits := by polytime
-  have hq₀ := IsOraclePPTOn.query_take (Operation := Unit) () hreq₀ (ComputableInPolyTime.const 1)
-  have hq₁ := IsOraclePPTOn.query_take (Operation := Unit) () hreq₁ (ComputableInPolyTime.const 1)
-  have hout : ComputableInPolyTime
-      (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-        xor (p.1.2.headD false) (p.2.headD false) == expectedDiff p.1.1.1)
-      (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool := by
-    have he : ComputableInPolyTime
-        (fun p : ((ℕ × List Bool) × List Bool) × List Bool => expectedDiff p.1.1.1)
-        (encProd (encProd (encProd encUnary encBits) encBits) encBits) encBool :=
-      hexp.comp (by polytime)
-    polytime
-  have hno : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
-      (fun p : ℕ × List Bool => do
-        let r₀ ← List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), List.replicate (2 * p.1 + 3) false)
-        let r₁ ← List.take 1 <$>
-          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-            ((), List.replicate (p.1 + 2) false ++ [true] ++ List.replicate p.1 false)
-        return (xor (r₀.headD false) (r₁.headD false) == expectedDiff p.1)) :=
-    hq₀.bind_with (hq₁.bind_with hout.isOraclePPTOn)
-  refine (IsOraclePPTOn.cond hcond hyes hno).congr fun p _ _ _ => ?_
-  by_cases hk0 : p.1 = 0
-  · simp only [twoQuerySepXorDistinguisher, hk0, decide_true, ↓reduceIte]
-  · simp only [twoQuerySepXorDistinguisher, hk0, decide_false, Bool.false_eq_true, ↓reduceIte]
+  realize_ppt [twoQuerySepXorDistinguisher]
 
 private def ccrZeroQuery (k : ℕ) : CCR.Query (BitString (k + 1) × Bool) (BitString k) :=
   ⟨(0, false), 0, false⟩

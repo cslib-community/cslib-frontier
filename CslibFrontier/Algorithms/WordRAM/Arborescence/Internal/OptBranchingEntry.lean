@@ -12,6 +12,8 @@ import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Super-root reduction and `optimumBranchingProg` entry (internal)
@@ -33,6 +35,7 @@ attribute [local client_simps] StateTransitionSpec.clientState
   StateTransitionSpec.runClient_pure'
   runClient_read runClient_write runClient_allocDirty runClient_ite
   prog_clientState_ite
+attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 @[local client_simps] private theorem local_fst_snd_signedNegProg (w : ℕ)
     (s : Memory.State) (u : ℕ) :
@@ -206,7 +209,7 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
           Signed.encode (superRootCostFin wt)[xFin.val][y.val]) := by
   let m := n + 1
   let ra : SuperRootRowArgs := ⟨n, xFin.val, ws⟩
-  have h1 : Fits w 1 := hws.of_le (by dsimp only [wsSize]; omega)
+  have h1 : Fits w 1 := hws.of_le (by wram_omega)
   have hx_lt := xFin.isLt
   have hrow := iterate_spec superRootRowStep SuperRootRowStepSafe w ra 5 m
     (fun y idxR sr =>
@@ -260,11 +263,8 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
             (do Memory.write (curAdjBase ws m + xFin.val * m + y) a
                 Memory.write (curCostBase ws m + xFin.val * m + y) c
                 pure (y + 1))) :=
-        validHistory_write_bind
-          (by dsimp only [wsSize, curAdjBase, m] at hf hfr_r hcell_xy ⊢; omega) ha
-          (validHistory_write_bind
-            (by dsimp only [wsSize, curCostBase, m] at hf hfr_r hcell_xy ⊢; omega) hc
-            (validHistory_pure w _ _))
+        validHistory_write_bind (by wram_omega) ha
+          (validHistory_write_bind (by wram_omega) hc (validHistory_pure w _ _))
       refine ⟨by
           dsimp only [SuperRootRowStepSafe, ra]
           refine ⟨hx_lt, hy, hws, hin_fit, fun hx_n hy_n => ?_⟩
@@ -274,16 +274,14 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
         fun u v => ?_, fun u v => ?_, fun y0 hy0 => ?_⟩
       · unfold superRootRowStep
         dsimp only [ra]
-        refine validHistory_read_bind (by dsimp only [wsSize, m] at hf hfr_r ⊢; omega) ?_
+        refine validHistory_read_bind (by omega) ?_
         by_cases hx_n : xFin.val < n
         · simp only [hx_n, ↓reduceIte]
           by_cases hy_n : y < n
           · simp only [hy_n, ↓reduceIte]
             have hcell_in := List.mul_add_lt_sq hy_n hx_n
-            refine validHistory_read_bind
-              (by dsimp only [wsSize, m] at hf hfr_r hws_lo hcell_in ⊢; omega)
-              (validHistory_read_bind
-                (by dsimp only [wsSize, m] at hf hfr_r hws_lo hcell_in ⊢; omega) ?_)
+            refine validHistory_read_bind (by omega) <|
+              validHistory_read_bind (by omega) ?_
             refine validHistory_bind_step (validHistory_signedNegProg w _ _) ?_
             rw [clientState_signedNegProg, hw_yx hy_n hx_n, clientResult_signedNegProg]
             refine hwr _ _
@@ -301,9 +299,9 @@ private theorem fillSuperRootRowProg_spec {w n ws : ℕ} (xFin : Fin (n + 1))
         by_cases hx_n : xFin.val < n <;> by_cases hy_n : y < n <;>
           simp only [hx_n, hy_n, ↓reduceIte, client_simps] <;> omega
       · have := List.mul_add_lt_sq u.isLt v.isLt
-        exact (hout _ (by dsimp only [curAdjBase, curCostBase, m]; omega)).trans (ha_r u v)
+        exact (hout _ (by wram_omega)).trans (ha_r u v)
       · have := List.mul_add_lt_sq u.isLt v.isLt
-        exact (hout _ (by dsimp only [curAdjBase, curCostBase, m]; omega)).trans (hwt_r u v)
+        exact (hout _ (by wram_omega)).trans (hwt_r u v)
       · rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hy0) with hlt | rfl
         · update_simp [hstep.2, curAdjBase, curCostBase]
           exact hdone_r y0 hlt
@@ -358,21 +356,15 @@ private theorem superRootProg_spec {w n ws : ℕ}
           curCostBase ws m + k * m + m ≤ addr →
           ((Memory.spec 0).clientState s (fillSuperRootRowProg ⟨n, k, ws⟩)).mem addr =
             s.mem addr :=
-        fun addr h => hrow.2.2.2.2.1 addr
-          (by dsimp only [xFin, curAdjBase, curCostBase, m] at h ⊢; omega)
+        fun addr h => hrow.2.2.2.2.1 addr (by wram_omega)
       refine ⟨by dsimp only [SuperRootOuterStepSafe]; exact ⟨hws.of_le
           (by dsimp only [wsSize, m] at hk ⊢; nlinarith), hrow.1⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold superRootOuterStep
-        dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_bind_step hrow.2.1 (validHistory_pure w _ _))
-      · unfold superRootOuterStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind']
-        have hc_r : memoryCost (fillSuperRootRowProg ⟨n, k, ws⟩) s ≤ 5 * m := hrow.2.2.1
-        simp only [client_simps]
+        valid_prog [hrow.2.1]
         omega
+      · have hc_r : memoryCost (fillSuperRootRowProg ⟨n, k, ws⟩) s ≤ 5 * m := hrow.2.2.1
+        prog_cost [superRootOuterStep]
       · unfold superRootOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -385,8 +377,7 @@ private theorem superRootProg_spec {w n ws : ℕ}
         exact hrow.2.2.2.2.1 addr
           (by have hmul_le := Nat.mul_le_mul_right m (Nat.succ_le_of_lt hk)
               rw [Nat.succ_mul] at hmul_le
-              dsimp only [xFin, curAdjBase, curCostBase, m] at hmul_le haddr ⊢
-              omega)
+              wram_omega)
       · unfold superRootOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1
@@ -395,11 +386,11 @@ private theorem superRootProg_spec {w n ws : ℕ}
         refine ⟨trivial, hrow_fr.trans hfr, ?_, ?_, ?_⟩
         · intro u v
           have := List.mul_add_lt_sq u.isLt v.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact ha_s u v
         · intro u v
           have := List.mul_add_lt_sq u.isLt v.isLt
-          rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega))]
+          rw [hdisj _ (Or.inl (by wram_omega))]
           exact hwt_s u v
         · intro x0 y0 hx0
           rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hx0) with hlt | heq
@@ -409,8 +400,7 @@ private theorem superRootProg_spec {w n ws : ℕ}
               linarith [Nat.succ_mul x0.val m]
             have hk_mul : k * m + m ≤ m * m := by
               simpa [Nat.succ_mul] using Nat.mul_le_mul_right m hk
-            rw [hdisj _ (Or.inl (by dsimp only [curAdjBase]; omega)),
-              hdisj _ (Or.inr (Or.inl (by dsimp only [curAdjBase, curCostBase]; omega)))]
+            rw [hdisj _ (Or.inl (by wram_omega)), hdisj _ (Or.inr (Or.inl (by wram_omega)))]
             exact hdone_o x0 y0 hlt
           · have hx_eq : x0 = xFin := Fin.ext heq
             subst hx_eq
@@ -491,15 +481,11 @@ private theorem extractBranchingProg_spec {w : ℕ} (a : ExtractArgs) (s₀ : Me
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold extractBranchingStep
         dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_write_bind (by omega)
-            (by split_ifs <;> exact hfit_n.of_le (by omega))
-            (validHistory_pure w _ _))
-      · unfold extractBranchingStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        · omega
+        · omega
+        · split_ifs <;> exact hfit_n.of_le (by omega)
+      · prog_cost [extractBranchingStep]
       · simp [extractBranchingStep, client_simps, hfr]
       · intro addr haddr
         simp only [extractBranchingStep, client_simps]
@@ -656,12 +642,11 @@ public theorem optimumBranchingProg_spec {w M₀ : ℕ} (I : BranchingInput)
     exact validHistory_write_bind (by rw [hs4_fr]; dsimp only [outAddr, ws, m]; omega)
       (hfit_top.of_le (by dsimp only [outAddr, ws, m]; omega))
       (validHistory_bind_step hext.2.1 (validHistory_pure w _ _))
-  · rw [memoryCost_bind', memoryCost_allocDirty]
-    simp only [memoryCost_write, client_simps]
-    have cSr := hsr.2.2.1
+  · have cSr := hsr.2.2.1
     have cCore := hcore.2.2.1
     have cExt := hext.2.2.1
     dsimp only [s4w, s4, s3, s1, ca, extA, outAddr, ws, m, I] at cSr cCore cExt ⊢
+    prog_cost [clientState_allocDirty, clientState_write]
     have hid : 1 + (1 + ((5 * (n + 1) + 1) * (n + 1) +
         ((43 * (n + 1) ^ 3 + 18 * (n + 1) ^ 2 + 6 * (n + 1)) + (1 + (2 * n + 0))))) + 2 =
         43 * (n + 1) ^ 3 + 23 * (n + 1) ^ 2 + 9 * (n + 1) + 3 := by ring

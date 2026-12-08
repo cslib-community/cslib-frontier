@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -368,11 +369,9 @@ theorem isPPTOn_runTwoRound {α β Caller : Type} {enc : α ↪ List Bool} {encB
     IsPPTOn input (encProd encB encTwoRoundState)
       (fun c => runTwoRound (fun q => reply1 (c, q)) (fun q => reply2 (c, q))
         (Vstar (prepare c).1 (prepare c).2.1 (prepare c).2.2) .init) := by
-  have hlen_state : ∀ s : TwoRoundState, s.round ≤ 2 → s.challenge.length = 3 →
+  have hlen_state (s : TwoRoundState) (hs1 : s.round ≤ 2) (hs2 : s.challenge.length = 3) :
       (encTwoRoundState s).length ≤ 9 := by
-    intro s hs1 hs2
-    simp only [encTwoRoundState_apply, encTwoRoundStateFields, length_encProd, encUnary_apply,
-      List.length_replicate, encBits_apply, hs2]; omega
+    enc_len [encTwoRoundState_apply, encTwoRoundStateFields, hs2]
   refine hV.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (stateEncoding := encTwoRoundState)
     (handler := fun c q s =>

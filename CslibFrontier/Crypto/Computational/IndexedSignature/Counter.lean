@@ -19,6 +19,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Counter-stateful signatures from indexed signatures
@@ -147,9 +148,7 @@ theorem counterVerify_of_mem_support_counterSigningOracle (n : ℕ) (keys : List
     (hresult :
       result ∈ (ProbComp.eval (S.counterSigningOracle n keys.2 request (j, signed))).support) :
     S.counterVerify keys.1 request.2 result.1 = true ∧ result.2 = (j + 1, request.2 :: signed) := by
-  obtain ⟨sig, hsig, rfl⟩ := (by
-    simpa only [counterSigningOracle, hj, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] using hresult)
+  supp_cases hresult [counterSigningOracle, hj] with ⟨sig, hsig, rfl⟩
   exact ⟨counterVerify_sign n keys hkeys hj request.2 sig hsig, rfl⟩
 
 /-! ### Efficiency of the game -/
@@ -218,9 +217,7 @@ theorem isPPTOn_run_counterSigningOracle {adversary : Forger}
   unfold counterSigningOracle at hresult
   dsimp only at hresult
   split_ifs at hresult with hj
-  · obtain ⟨sig, hsig, rfl⟩ := (by
-      simpa only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-        PMF.mem_support_pure_iff] using hresult)
+  · supp_cases hresult with ⟨sig, hsig, rfl⟩
     have hsigLen := hlen (caller.2.2, j, request.2) sig hsig
     simp only [encBits_apply, encUnary_apply, length_encProd, List.length_replicate] at hsigLen
     have hpow : c * (2 * caller.2.2.length + 1 + (2 * j + 1 + request.2.length) + 1) ^ d ≤
@@ -229,8 +226,7 @@ theorem isPPTOn_run_counterSigningOracle {adversary : Forger}
     refine ⟨trivial, ?_, ?_⟩
     · enc_len
     · enc_len
-  · obtain rfl : result = ([], j, signed) := by
-      simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hresult
+  · supp_cases hresult
     exact ⟨trivial, by simp, by lia⟩
 
 /-- The whole counter EUF-CMA experiment is uniformly strict PPT in its unary security parameter
@@ -359,12 +355,10 @@ private theorem map_run_jointOracle {n : ℕ} {sk : List Bool} {bound : ℕ → 
     (by simp)
   · rintro ⟨⟨⟩, w⟩ ⟨j, signed⟩ hinv a ⟨j', signed'⟩ hmem
     by_cases hj : j < S.capacity n
-    · rw [jointOracle_of_lt hj hinv, PMF.mem_support_bind_iff] at hmem
-      obtain ⟨_, -, hmem⟩ := hmem
-      cases (PMF.mem_support_pure_iff _ _).mp hmem
+    · supp_cases hmem [jointOracle_of_lt hj hinv]
       exact List.forall_mem_cons.2 ⟨Nat.lt_succ_self _,
         fun e he => (hinv e he).trans (Nat.lt_succ_self _)⟩
-    · cases (PMF.mem_support_pure_iff _ _).mp (jointOracle_of_le hj ▸ hmem)
+    · supp_cases hmem [jointOracle_of_le hj]
       exact hinv
   · rintro ⟨⟨⟩, w⟩ ⟨j, signed⟩ hinv
     by_cases hj : j < S.capacity n
@@ -479,11 +473,10 @@ private theorem counterHandler_bound {bound : ℕ → ℕ → ℕ} (c : ℕ × L
         (encUnary j).length + (bound c.1 request.2.length + 2 * S.capacity c.1 + 1) := by
   unfold counterHandler at hresult
   split_ifs at hresult with hj
-  · obtain ⟨sig, hsig, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-    obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+  · supp_cases hresult with ⟨sig, ⟨raw, -, rfl⟩, rfl⟩
     have htake := List.length_take_le (bound c.1 request.2.length) raw
     enc_len
-  · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
+  · supp_cases hresult
     enc_len
 
 /-- The counter forger's reduction is uniformly strict oracle PPT for every oracle-PPT forger and

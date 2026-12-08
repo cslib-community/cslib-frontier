@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.Classes
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ChunkCatalogue
 public import CslibFrontier.Algorithms.ExactTriangle.Splitting
 public import Mathlib.Data.Nat.Nth
-import CslibFrontier.Foundations.Data.Nat.Div
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Native query ranks and the finite ExactTriangle chunks
@@ -129,12 +129,10 @@ theorem query_readback (rho : Fin p) (mem : ℕ → ℕ) (base : ℕ)
   change mem (base + 2 * Nat.count P t) = t / n ∧
     mem (base + 2 * Nat.count P t + 1) = t % n at hcoords
   rw [hcount] at hcoords
-  have hn : 0 < n := Nat.pos_of_ne_zero fun h => by simpa [h] using q.1.isLt
-  have hrow : t / n = q.1.val := by
-    rw [← hqindex, pairIndex, Nat.mul_comm q.1.val n, Nat.mul_add_div hn,
-      Nat.div_eq_of_lt q.2.isLt, Nat.add_zero]
-  have hcol : t % n = q.2.val := by rw [← hqindex, pairIndex, Nat.mul_add_mod_of_lt q.2.isLt]
-  exact ⟨q, ⟨hq, hrank, hcoords.1.trans hrow, hcoords.2.trans hcol⟩,
+  have htq : t = q.1.val * n + q.2.val := hqindex.symm
+  have hq2 := q.2.isLt
+  rw [htq] at hcoords
+  exact ⟨q, ⟨hq, hrank, hcoords.1.trans (by stride_omega), hcoords.2.trans (by stride_omega)⟩,
     fun r hr => rankIn_injOn _ hr.1 hq (hr.2.1.trans hrank.symm)⟩
 
 /-- Every occupied position of a native chunk names exactly one member of the existing finite
@@ -160,9 +158,9 @@ theorem chunk_readback (D : ℕ) (rho : Fin p) (mem : ℕ → ℕ) (base : ℕ)
   have hrRem := hr.trans_le (min_le_right _ _)
   obtain ⟨q, hq, huniq⟩ := query_readback wAB hp R hR rho mem base hread
     (k * queryCap n D + r) (by omega)
-  have hchunk : q ∈ chunkOf wAB D p rho k := (mem_chunkOf wAB hp R hR D rho k q).mpr
-    ⟨(mem_class wAB hp R hR rho q).mp hq.1,
-      by rw [← rank_residueClass wAB hp R hR, hq.2.1, Nat.mul_add_div_of_lt k hrCap]⟩
+  have hchunk : q ∈ chunkOf wAB D p rho k := by
+    rw [mem_chunkOf wAB hp R hR, ← rank_residueClass wAB hp R hR, hq.2.1]
+    exact ⟨(mem_class wAB hp R hR rho q).mp hq.1, by stride_omega⟩
   exact ⟨q, ⟨hchunk, hq.2⟩, fun q' hq' => huniq q'
     ⟨(mem_class wAB hp R hR rho q').mpr ((mem_chunkOf wAB hp R hR D rho k q').mp hq'.1).1, hq'.2⟩⟩
 

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Native zero-link choice on the original adversary tape
@@ -361,16 +362,10 @@ private theorem zeroSize_le (j : ModLeveledChoiceJob)
   let size := (encModLeveledPrimitiveParameters m).length
   let job := (encModLeveledChoiceJob j).length
   have hm : size ≤ 7 * v := by
-    dsimp only [size, v, m]
-    simp only [encModLeveledPrimitiveParameters_apply, encModLeveledPrimitiveParametersFields,
-      length_encProd, encUnary_apply, List.length_replicate]
-    omega
+    enc_len [size, v, m, encModLeveledPrimitiveParameters_apply,
+      encModLeveledPrimitiveParametersFields]
   have hj : job ≤ 2 * size + 2 * K + 2 + m.zeroLinkPrefix := by
-    dsimp only [job]
-    simp only [encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields, length_encProd,
-      encBits_apply]
-    dsimp only [size, m]
-    omega
+    enc_len [job, size, m, encModLeveledChoiceJob_apply, encModLeveledChoiceJobFields]
   have hd : m.depth ≤ v := by dsimp only [v]; omega
   have hc : m.capacity ≤ v := by dsimp only [v]; omega
   have hk : m.keyCoins ≤ v := by dsimp only [v]; omega

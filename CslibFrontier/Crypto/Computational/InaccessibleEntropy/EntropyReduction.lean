@@ -12,10 +12,10 @@ public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.Basic
 public import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Probability.HashFamily.Collisions
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
@@ -738,9 +738,8 @@ private theorem shrunkHash_randomCollision_succProbability_eq (n₁ m₁ j s : �
           PMF.pure (decide (shrunkCollPred (n₁ n) (m₁ n) (j n) (s n) (evalWord₁ n)
             ⟨⟨z, iRows⟩, oRows⟩ raw))) true).toReal := by
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, randomCollisionGame,
-    ProbComp.eval_bind, Cslib.BitString.eval_sampleList, ProbComp.eval_pure,
-    uniformList_shrunkHashInLen_eq (n₁ n) (m₁ n) (s n), PMF.monad_bind_eq_bind, PMF.bind_bind,
-    PMF.bind_map, PMF.bind_apply_toReal, Function.comp_def]
+    Cslib.BitString.eval_sampleList, uniformList_shrunkHashInLen_eq (n₁ n) (m₁ n) (s n),
+    PMF.bind_apply_toReal, pmf_norm]
 
 open Classical in
 private theorem shrunkHash_escape_succProbability_eq (n₁ m₁ s : ℕ → ℕ)
@@ -754,12 +753,10 @@ private theorem shrunkHash_escape_succProbability_eq (n₁ m₁ s : ℕ → ℕ)
           PMF.pure (decide
             (shrunkEscPred (n₁ n) (evalWord₁ n) (L₁ n) z raw))) true).toReal := by
   simp only [Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, accessibleEscapeGame,
-    shrunkHashEscapeInverter, ProbComp.eval_bind, Cslib.BitString.eval_sampleList,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.bind_bind]
+    shrunkHashEscapeInverter, Cslib.BitString.eval_sampleList, pmf_norm]
   rw [Cslib.BitString.uniformList, uniformList_mul_eq_map_blocks, uniformList_mul_eq_map_blocks]
-  simp only [PMF.bind_map, PMF.bind_apply_toReal, Function.comp_def,
-    listRow_zero_ofFn, Cslib.BitString.ofList_ofFn, PMF.pure_bind, ShrunkHashInput.packWord,
-    InputHashedInput.packWord, shrunkEscPred]
+  simp only [PMF.bind_apply_toReal, listRow_zero_ofFn, Cslib.BitString.ofList_ofFn,
+    ShrunkHashInput.packWord, InputHashedInput.packWord, shrunkEscPred, pmf_norm]
 
 open Classical in
 private theorem shrunkBadIn_sum_le {w₁ out₁ j₀ s : ℕ} (f₁ : BitString w₁ → BitString out₁)

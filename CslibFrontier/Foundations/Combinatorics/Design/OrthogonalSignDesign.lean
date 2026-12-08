@@ -83,44 +83,52 @@ structure IsSignOrthogonalMatrix {ι : Type*} [Fintype ι]
   /-- Distinct rows are pairwise orthogonal. -/
   rows_orthogonal : ∀ i j, i ≠ j → ∑ k, A i k * A j k = 0
 
+private noncomputable abbrev normalizedRowMatrixVal {ι : Type*} [Fintype ι]
+    (A : Matrix ι ι ℤ) : Matrix ι ι ℂ :=
+  Matrix.of fun i j => ((A i j : ℝ) / Real.sqrt (#(rowSupport A i) : ℝ) : ℂ)
+
+private theorem normalizedRowMatrixVal_mem_unitaryGroup {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (A : Matrix ι ι ℤ) (hA : IsSignOrthogonalMatrix A) :
+    normalizedRowMatrixVal A ∈ Matrix.unitaryGroup ι ℂ := by
+  rw [Matrix.mem_unitaryGroup_iff]
+  ext i j
+  rw [Matrix.mul_apply, Matrix.one_apply]
+  have hterm_star : ∀ k,
+      normalizedRowMatrixVal A i k * star (normalizedRowMatrixVal A) k j =
+      (((A i k : ℝ) * (A j k : ℝ) /
+        (Real.sqrt (#(rowSupport A i) : ℝ) * Real.sqrt (#(rowSupport A j) : ℝ)) : ℝ) : ℂ) := by
+    intro k
+    rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, normalizedRowMatrixVal,
+      Matrix.of_apply, Matrix.of_apply, RCLike.star_def, map_div₀, Complex.conj_ofReal,
+      Complex.conj_ofReal]
+    push_cast
+    ring
+  simp_rw [hterm_star]
+  rw [← Complex.ofReal_sum, ← Finset.sum_div]
+  by_cases hij : i = j
+  · subst hij
+    have hcard_pos : (0 : ℝ) < (#(rowSupport A i) : ℝ) := by
+      exact_mod_cast (hA.row_nonempty i).card_pos
+    have hsum_sq : ∑ k, (A i k : ℝ) * (A i k : ℝ) = (#(rowSupport A i) : ℝ) := by
+      have hterm : ∀ k, (A i k : ℝ) * (A i k : ℝ) = if k ∈ rowSupport A i then 1 else 0 := by
+        intro k
+        rcases hA.entries i k with h0 | h1 | hm1
+        · simp [mem_rowSupport, h0]
+        · simp [mem_rowSupport, h1]
+        · simp [mem_rowSupport, hm1]
+      simp_rw [hterm]
+      simp
+    rw [ite_eq_left rfl, hsum_sq, Real.mul_self_sqrt hcard_pos.le,
+      div_self hcard_pos.ne', Complex.ofReal_one]
+  · have horth : ∑ k, (A i k : ℝ) * (A j k : ℝ) = 0 := by
+      exact_mod_cast hA.rows_orthogonal i j hij
+    rw [ite_eq_right hij, horth, zero_div, Complex.ofReal_zero]
+
 /-- Row-normalized matrix `Ā` obtained by scaling row `i` of `A` by `1 / √|S(A, i)|`,
 shown to be unitary. -/
 noncomputable def normalizedRowMatrix {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Matrix ι ι ℤ) (hA : IsSignOrthogonalMatrix A) : Matrix.unitaryGroup ι ℂ :=
-  ⟨Matrix.of fun i j => ((A i j : ℝ) / Real.sqrt (#(rowSupport A i) : ℝ) : ℂ), by
-    rw [Matrix.mem_unitaryGroup_iff]
-    ext i j
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    have hterm_star : ∀ k,
-        (Matrix.of fun i j => ((A i j : ℝ) / Real.sqrt (#(rowSupport A i) : ℝ) : ℂ)) i k *
-          star (Matrix.of fun i j => ((A i j : ℝ) / Real.sqrt (#(rowSupport A i) : ℝ) : ℂ)) k j =
-        (((A i k : ℝ) * (A j k : ℝ) /
-          (Real.sqrt (#(rowSupport A i) : ℝ) * Real.sqrt (#(rowSupport A j) : ℝ)) : ℝ) : ℂ) := by
-      intro k
-      rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_apply, Matrix.of_apply,
-        Matrix.of_apply, RCLike.star_def, map_div₀, Complex.conj_ofReal, Complex.conj_ofReal]
-      push_cast
-      ring
-    simp_rw [hterm_star]
-    rw [← Complex.ofReal_sum, ← Finset.sum_div]
-    by_cases hij : i = j
-    · subst hij
-      have hcard_pos : (0 : ℝ) < (#(rowSupport A i) : ℝ) := by
-        exact_mod_cast (hA.row_nonempty i).card_pos
-      have hsum_sq : ∑ k, (A i k : ℝ) * (A i k : ℝ) = (#(rowSupport A i) : ℝ) := by
-        have hterm : ∀ k, (A i k : ℝ) * (A i k : ℝ) = if k ∈ rowSupport A i then 1 else 0 := by
-          intro k
-          rcases hA.entries i k with h0 | h1 | hm1
-          · simp [mem_rowSupport, h0]
-          · simp [mem_rowSupport, h1]
-          · simp [mem_rowSupport, hm1]
-        simp_rw [hterm]
-        simp
-      rw [ite_eq_left rfl, hsum_sq, Real.mul_self_sqrt hcard_pos.le,
-        div_self hcard_pos.ne', Complex.ofReal_one]
-    · have horth : ∑ k, (A i k : ℝ) * (A j k : ℝ) = 0 := by
-        exact_mod_cast hA.rows_orthogonal i j hij
-      rw [ite_eq_right hij, horth, zero_div, Complex.ofReal_zero]⟩
+  ⟨normalizedRowMatrixVal A, normalizedRowMatrixVal_mem_unitaryGroup A hA⟩
 
 theorem normalizedRowMatrix_apply {ι : Type*} [Fintype ι] [DecidableEq ι]
     (A : Matrix ι ι ℤ) (hA : IsSignOrthogonalMatrix A) (i j : ι) :

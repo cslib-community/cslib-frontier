@@ -253,17 +253,32 @@ structure Requests where
   theorems : Bool := false
   external : Bool := false
 
+/-- Merge two line-range requests for the same module (`none` means the whole module `*`). -/
+def mergeLineRequest (old new : Option (Array (Nat × Nat))) : Option (Array (Nat × Nat)) :=
+  match old, new with
+  | none, _ | _, none => none
+  | some rs1, some rs2 => some (rs1 ++ rs2)
+
 def readRequests : IO Requests := do
   let stdin ← IO.getStdin
   let mut r : Requests := {}
+  let mut seenModules : Std.HashSet String := {}
   repeat
     let line ← stdin.getLine
     if line.isEmpty then break
     match (line.trimAscii.toString.splitOn " ").filter (· ≠ "") with
-    | ["env", m] => r := { r with modules := r.modules.push m }
+    | ["env", m] =>
+      unless seenModules.contains m do
+        seenModules := seenModules.insert m
+        r := { r with modules := r.modules.push m }
     | ["lines", m, spec] =>
-      r := { r with modules := r.modules.push m
-                    lineRequests := r.lineRequests.insert m (parseRanges spec) }
+      let modules := if seenModules.contains m then r.modules else r.modules.push m
+      seenModules := seenModules.insert m
+      let parsed := parseRanges spec
+      let merged := match r.lineRequests[m]? with
+        | some prev => mergeLineRequest prev parsed
+        | none => parsed
+      r := { r with modules, lineRequests := r.lineRequests.insert m merged }
     | ["decl", n] => r := { r with wanted := r.wanted.insert n.toName }
     | ["theorems"] => r := { r with theorems := true }
     | ["external"] => r := { r with external := true }
@@ -292,10 +307,17 @@ unsafe def readModules (libDir : System.FilePath) (modules : Array String) :
       missing := missing.push mod
       continue
     let split ← (base.addExtension "private").pathExists
+    let server ← (base.addExtension "server").pathExists
+    unless split == server do
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
     let paths := if split then #[base, base.addExtension "server", base.addExtension "private"]
       else #[base]
     let parts ← readModuleDataParts paths
     regions := regions ++ parts.map (·.2)
+    let some (exportedData, _) := parts[0]? |
+      throw <| IO.userError s!"cannot read {base}"
+    unless exportedData.isModule == split do
+      throw <| IO.userError s!"incomplete split module outputs for {base}"
     let some (data, _) := parts[if split then 2 else 0]? |
       throw <| IO.userError s!"cannot read {base}"
     out := out.push

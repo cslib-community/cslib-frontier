@@ -14,14 +14,12 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.MapOp
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.BitString.Block
 import CslibFrontier.Foundations.Data.BitString.List
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Multi-output MCSP is in NP
@@ -355,8 +353,8 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     ComputableInPolyTime (fun a => accepts (n a) (m a) (bits a) (gates a) (outs a))
       encIn encBool := by
   have hk : ComputableInPolyTime (fun a => testArity (n a) (m a)) encIn encUnary := by
-    unfold testArity
-    exact unary_mul' hn (unary_min' hm (const 1))
+    have := unary_min' hm (const 1)
+    polytime [testArity]
   have henum := bitsEnumList hk hsize hbudget
   have hwidth : ComputableInPolyTime (fun a => 2 ^ testArity (n a) (m a)) encIn encUnary := by
     simpa only [Function.comp_def, BitString.length_enumList] using (length_list encBits).comp henum
@@ -365,9 +363,7 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
   have hcode := computableInPolyTime_codeCheck hn hgates
   have hbound : ComputableInPolyTime (fun a => (outs a).all (· < n a + (gates a).length))
       encIn encBool :=
-    allWithInput houts (binary_lt' (snd encIn encNat) (unary_to_binary.comp (unary_add.comp
-      ((hn.comp (fst encIn encNat)).prod ((length_list encGate).comp
-        (hgates.comp (fst encIn encNat)))))))
+    allWithInput houts (binary_lt' (snd encIn encNat) (unary_to_binary.comp (by polytime)))
   have hinner : ComputableInPolyTime
       (fun q : (γ × List Bool) × (List Bool × ℕ) =>
         evalOutput q.1.2 (gates q.1.1) q.2.2 == MCSP.tableValue q.2.1 q.1.2)
@@ -375,14 +371,11 @@ private theorem computableInPolyTime_accepts {γ : Type} {encIn : γ ↪ List Bo
     (computableInPolyTime_evalOutput (fst _ _).snd' (hgates.comp (fst _ _).fst')
       (snd _ _).snd').beq (MCSP.computableInPolyTime_tableValue.comp
         ((snd _ _).fst'.prod (fst _ _).snd'))
-  have houter : ComputableInPolyTime
-      (fun p : γ × List Bool => ((BitString.listRows (m p.1) (2 ^ testArity (n p.1) (m p.1))
-        (bits p.1)).zip (outs p.1)).all fun r => evalOutput p.2 (gates p.1) r.2 ==
-          MCSP.tableValue r.1 p.2)
-      (encProd encIn encBits) encBool :=
-    allWithInput (hpairs.comp (fst encIn encBits)) hinner
-  unfold accepts
-  exact bool_and' (bool_and' hcode hbound) (allWithInput henum houter)
+  have houter := allWithInput
+    (test := fun (p : γ × List Bool) (r : List Bool × ℕ) =>
+      evalOutput p.2 (gates p.1) r.2 == MCSP.tableValue r.1 p.2)
+    (hpairs.comp (fst encIn encBits)) hinner
+  polytime [accepts]
 
 /-- The fields of an instance, as `encInstance` writes them. -/
 private theorem computableInPolyTime_fields :
@@ -402,17 +395,15 @@ theorem computableInPolyTime_booleanVerifier :
       (encProd encInstance encBits) encUnary := hf.snd'.snd'.fst'
   have hbits : ComputableInPolyTime (fun p : Instance × List Bool => p.1.tableBits)
       (encProd encInstance encBits) encBits := hf.snd'.snd'.snd'
-  have hw := snd encInstance encBits
-  have hread := computableInPolyTime_readCertificate hn hs hw
+  have hread := computableInPolyTime_readCertificate hn hs (snd encInstance encBits)
   have hdrop : ComputableInPolyTime
       (fun p : Instance × List Bool => p.2.drop (certLength p.1.arity p.1.threshold))
-      (encProd encInstance encBits) encBits :=
-    bitsDropWithInput hw (by unfold certLength; fun_prop)
+      (encProd encInstance encBits) encBits := by polytime [certLength]
   have houts : ComputableInPolyTime
       (fun p : Instance × List Bool => readOutputs p.1.arity p.1.outputs p.1.threshold p.2)
       (encProd encInstance encBits) (encList encNat) := by
     unfold readOutputs
-    exact mapWithInput (bitsRowsWithInput hm (unary_add' hn hs) hdrop)
+    exact mapWithInput (bitsRowsWithInput hm (by polytime) hdrop)
       (unary_to_binary.comp (bitsCountWithInput (snd _ _) (const true)))
   refine computableInPolyTime_accepts hn hm hbits hread.fst' houts
     (size := fun L => L * L) (by fun_prop) fun p => ?_
@@ -434,13 +425,11 @@ theorem computableInPolyTime_booleanVerifier :
 theorem computableInPolyTime_verifier :
     ComputableInPolyTime verifier (encProd encInstance encBits) encBool := by
   have hf := computableInPolyTime_fields.comp (fst encInstance encBits)
-  have hread := computableInPolyTime_readCertificate (hf.fst') (hf.snd'.snd'.fst')
+  have hread := computableInPolyTime_readCertificate hf.fst' hf.snd'.snd'.fst'
     (snd encInstance encBits)
-  have hnc : ComputableInPolyTime (fun q : (Instance × List Bool) × (Op × List ℕ) => nonConst q.2.1)
-      (encProd (encProd encInstance encBits) encGate) encBool :=
-    (of_finite (encIn := encOp) (encOut := encBool) nonConst).comp (snd _ _).fst'
-  unfold verifier
-  exact bool_and' computableInPolyTime_booleanVerifier (allWithInput hread.fst' hnc)
+  have := computableInPolyTime_booleanVerifier
+  have := of_finite (encIn := encOp) (encOut := encBool) nonConst
+  polytime [verifier]
 
 /-! ### Membership in NP -/
 

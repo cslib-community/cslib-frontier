@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
 
@@ -1809,11 +1810,9 @@ theorem succProbability_prfIdealGameOn_macToPrfOnDistinguisher_le
       simp
     · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply,
         reduceCtorEq, zero_le]
-  rw [heval, Game.succProbability]
-  refine (ENNReal.toNNReal_mono (ENNReal.div_ne_top ENNReal.one_ne_top (by positivity))
-    (PMF.bind_apply_le_on_support _ fun ⟨out, queried, cache⟩ hmem =>
-      hpostLe (prfIdealLogOracleOn_inv valid outLen adversary n hmem))).trans_eq ?_
-  simp [ENNReal.toNNReal_ofNat]
+  ennreal_to_nnreal [heval, Game.succProbability] using
+    PMF.bind_apply_le_on_support (f := post) _ fun _ hmem =>
+      hpostLe (prfIdealLogOracleOn_inv valid outLen adversary n hmem)
 
 /-- The ideal-game tag guessing bound for length-preserving word PRFs. -/
 theorem succProbability_prfIdealGame_macToPrfDistinguisher_le (adversary : Forger) (n : ℕ) :

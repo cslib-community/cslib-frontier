@@ -611,19 +611,7 @@ private theorem isFeasibleBasisRows_polytime {α : Type} {encIn : α ↪ List Bo
     (hT : ComputableInPolyTime T encIn (encList encUnary)) :
     ComputableInPolyTime
       (fun x => isFeasibleBasisRows (k x) (d x) (allRows x) (rhsAll x) (T x)) encIn encBool := by
-  have hM : ComputableInPolyTime (fun x => subRows (k x) (allRows x) (T x)) encIn encIntTable := by
-    fun_prop
-  have hcv : ComputableInPolyTime
-      (fun x => cramerVecRows (k x) (subRows (k x) (allRows x) (T x)) (subRhs (rhsAll x) (T x)))
-      encIn (encList encIntBin) := by fun_prop
-  unfold isFeasibleBasisRows
-  refine bool_and' (by fun_prop) (allWithInput (range.comp hd) ?_)
-  have hrow : ComputableInPolyTime
-      (fun p : α × ℕ => (List.range (k p.1)).map fun j => rowEntry (allRows p.1) p.2 j)
-      (encProd encIn encUnary) (encList encIntBin) := by fun_prop
-  have hdot := listDotProduct.comp
-    ((hk.comp (fst encIn encUnary)).prod (hrow.prod (hcv.comp (fst encIn encUnary))))
-  exact intBin_le' (intBin_mul' (by fun_prop) hdot) (by fun_prop)
+  polytime [isFeasibleBasisRows]
 
 /-- Bundled integer inequality system `(M, b)` with its row-table and RHS-list representations. -/
 private structure IntSystem (m n k : ℕ) where

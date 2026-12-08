@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Ciphertext-mauling attacks on symmetric ciphers
@@ -224,9 +225,7 @@ private theorem mem_support_encDist {E : SymmetricCipher} {bit : Bool} {n : ℕ}
     {p : List Bool × List Bool} (hp : p ∈ (E.encDist bit n).support) :
     p.1 ∈ (ProbComp.eval (E.keyGen n)).support ∧
       p.2 ∈ (ProbComp.eval (E.encrypt n p.1 (List.replicate n bit))).support := by
-  simp only [encDist, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hp
-  obtain ⟨k, hk, ct, hct, rfl⟩ := hp
+  supp_cases hp [encDist] with ⟨k, hk, ct, hct, rfl⟩
   exact ⟨hk, hct⟩
 
 private theorem eval_ccaOneTimeGame_maulCCAAdversary_eq_bind (E : SymmetricCipher)

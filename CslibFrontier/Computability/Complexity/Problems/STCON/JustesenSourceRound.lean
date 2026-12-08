@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.Space
 
 /-!
 # Retained Justesen source round
@@ -84,11 +85,10 @@ abbrev JustesenRetainedSourceRoundState :=
 theorem justesenRetainedSourceRoundEntry_inSpace :
     let E := SourceRoundLoop.encRegisters encJustesenSourceContext
     ComputableInSpace justesenRetainedSourceRoundEntry E encJustesenRetainedSourceRoundState
-      (fun r => (E r).length) := by
-  have hctx := budget_id (enc := encJustesenSourceContext) (.refl _)
-  exact SourceRoundLoop.retainedRoundEntry_inSpace JustesenSourceContext.size
+      (fun r => (E r).length) :=
+  SourceRoundLoop.retainedRoundEntry_inSpace JustesenSourceContext.size
     JustesenSourceContext.sourceID encJustesenSourceContext encJustesenRoundCallbackState
-    (encJustesenSourceContext_size_budget hctx) (encJustesenSourceContext_sourceID_budget hctx)
+    (encJustesenSourceContext_size_budget (by space)) (by space)
 
 /-- The retained round inherits scalar operations and its context-dependent transition. -/
 theorem justesenRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [Fintype State]
@@ -110,10 +110,9 @@ theorem justesenRetainedSourceRound_parts_inSpace {k : ℕ} {State : Type} [Fint
   let start := justesenRoundCallbackStart r.context.adjacency
   obtain ⟨hq, hn, hh, hf⟩ := justesenRoundCallback_parts_inSpace ntm c
   have hsnd := snd encJustesenSourceContext (SourceRound.encMachineState _ C)
-  have hentry := budget_comp_linear justesenRoundCallbackStart_inSpace
-    (budget_prod (encJustesenSourceContext_adjacency_budget
-      (fst encJustesenSourceContext SourceRound.encState))
-      (snd encJustesenSourceContext SourceRound.encState))
+  have hentry := budget_comp_linear (encIn := encProd encJustesenSourceContext SourceRound.encState)
+    justesenRoundCallbackStart_inSpace
+    (f := fun p : JustesenSourceContext × SourceRound.State => (p.1.adjacency, p.2)) (by space)
   exact ⟨(budget_comp_linear
       (SourceRound.machine_query_inSpace C ctx N start justesenRoundCallbackReply hq) hsnd : _),
     (SourceRoundLoop.retainedRound_next_inSpace JustesenSourceContext.size

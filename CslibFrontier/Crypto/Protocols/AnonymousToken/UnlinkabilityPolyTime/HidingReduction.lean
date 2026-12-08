@@ -35,7 +35,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Uniform.DyadicSum
 import CslibFrontier.Tactic.EncLen
@@ -1272,27 +1272,8 @@ theorem negligible_unlinkabilityWordGame_of_wordMultiProofZK
     (unlinkHidingReductionWord Com tag S bound sys nfGen preRounds challengeSpends adv)
     (isPPT_unlinkHidingReductionWord Com tag htag S bound hbound sys nfGen hnfGen preRounds
       challengeSpends hpreRounds hchallengeSpends adv hadv)
-  have hprePoly : PolynomiallyBounded preRounds := by
-    obtain ⟨c, d, h⟩ := hpreRounds.polyBounded_length.exists_le
-    exact polynomiallyBounded_iff_le.mpr ⟨c, d, by
-      simpa only [encUnary_apply, List.length_replicate] using h⟩
-  have hchalPoly : PolynomiallyBounded challengeSpends := by
-    obtain ⟨c, d, h⟩ := hchallengeSpends.polyBounded_length.exists_le
-    exact polynomiallyBounded_iff_le.mpr ⟨c, d, by
-      simpa only [encUnary_apply, List.length_replicate] using h⟩
-  have hdyadPoly :
-      PolynomiallyBounded (fun n => 2 * dyadicSize (2 + preRounds n + challengeSpends n)) := by
-    fun_prop
-  have htwoPoly : PolynomiallyBounded (fun _ : ℕ => 2) := by fun_prop
-  have hdom := (hZK.polynomiallyBounded_mul htwoPoly).add_fun
-    (hHide.polynomiallyBounded_mul hdyadPoly)
-  refine negligible_of_le hdom fun n => ?_
-  rw [← NNReal.coe_le_coe]
-  have hle := unlinkabilityWordGame_advantage_le Com nfGen tag S bound sys proofBound hproofP
-    hproofS hproofMono preRounds challengeSpends adv n
-  refine hle.trans_eq (by
-    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, Nat.cast_mul]
-    ring)
+  negligible using fun n => unlinkabilityWordGame_advantage_le Com nfGen tag S bound sys
+    proofBound hproofP hproofS hproofMono preRounds challengeSpends adv n
 
 end WordUnlinkabilityGame
 

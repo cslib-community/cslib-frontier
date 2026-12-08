@@ -9,21 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Computability.Interactive.Security.Repeat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.Uniform.Translate
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Direct and eavesdropping security of Schnorr identification in the strict-PPT model
@@ -475,35 +467,10 @@ theorem isPPTOn_schnorrRealTranscript {γ : Type} {encIn : γ ↪ List Bool}
       (fun a => F.schnorrRealTranscript (n a) (d a) (α a) (m a)) := by
   have hα_val (a : γ) : ((α a : ZMod (F.order (d a)))).val = α a % F.order (d a) :=
     ZMod.val_natCast (F.order (d a)) (α a)
+  have _ := F.computableInPolyTime_generator
   unfold schnorrRealTranscript
   simp only [hα_val]
-  refine (F.isPPTOn_sampleExp hn hd).bind_with ?_
-  have hm' : ComputableInPolyTime (fun p : γ × ℕ => m p.1) (encProd encIn encNat) encUnary :=
-    hm.comp (by fun_prop)
-  refine hm'.sampleList.bind_with ?_
-  let encMid := encProd (encProd encIn encNat) encBits
-  have hd' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => d p.1.1) encMid F.encDesc :=
-    hd.comp (by fun_prop)
-  have hα' : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => α p.1.1) encMid encNat :=
-    hα.comp (by fun_prop)
-  have hr : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => p.1.2) encMid encNat := by
-    fun_prop
-  have hc : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => p.2) encMid encBits := by
-    fun_prop
-  have hq := F.computableInPolyTime_order.comp hd'
-  have hg := F.computableInPolyTime_generator.comp hd'
-  have ht := F.computableInPolyTime_smul.comp (hd'.prod (hr.prod hg))
-  have hc_nat : ComputableInPolyTime (fun p : (γ × ℕ) × List Bool => ofBits p.2)
-      encMid encNat :=
-    ComputableInPolyTime.bitsToNat.comp hc
-  have hz : ComputableInPolyTime
-      (fun p : (γ × ℕ) × List Bool =>
-        ((p.1.2 + ofBits p.2 * (α p.1.1 % F.order (d p.1.1))) % F.order (d p.1.1)).bits)
-      encMid encBits :=
-    (ComputableInPolyTime.binary_mod'
-      (.binary_add' hr (.binary_mul' hc_nat (.binary_mod' hα' hq))) hq).of_enc_eq
-        fun _ => rfl
-  exact (ht.prod (hc.prod hz)).isPPTOn
+  realize_ppt
 
 /-- `schnorrSimulatedTranscript` is uniform strict PPT when the security parameter, group
 description, encoded public key, and challenge length are computable in polynomial time. -/
@@ -515,12 +482,10 @@ theorem isPPTOn_schnorrSimulatedTranscript {γ : Type} {encIn : γ ↪ List Bool
     (hm : ComputableInPolyTime m encIn encUnary) :
     IsPPTOn encIn encTranscript
       (fun a => F.schnorrSimulatedTranscript (n a) (d a) (u a) (m a)) := by
-  unfold schnorrSimulatedTranscript
-  refine hm.sampleList.bind_with ?_
-  refine (F.isPPTOn_schnorrSimulateWord.preprocess
-    (prepare := fun p : γ × List Bool => ((n p.1, d p.1), u p.1, p.2))
-    (by fun_prop)).bind_with ?_
-  exact ComputableInPolyTime.isPPTOn (by fun_prop)
+  have _ := F.isPPTOn_schnorrSimulateWord
+  realize_ppt [schnorrSimulatedTranscript]
+
+attribute [local fun_prop] isPPTOn_schnorrRealTranscript isPPTOn_schnorrSimulatedTranscript
 
 /-- **The direct impersonator `A.toDirect k Q` is uniform strict PPT** when the eavesdropping
 adversary `A` is and both `k` and `Q` are computable in polynomial time. -/
@@ -530,19 +495,8 @@ theorem isPPT_toDirect {k Q : ℕ → ℕ}
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
     (A.toDirect k Q).IsPPT := by
   refine ⟨?_, hA.2⟩
-  let encIn := encProd encUnary (encProd F.encDesc encBits)
-  have hrep : IsPPTOn encIn (encList encTranscript)
-      (fun p : ℕ × F.Desc × List Bool =>
-        OracleComp.replicate (Q p.1)
-          (F.schnorrSimulatedTranscript p.1 p.2.1 p.2.2 (k p.1))) :=
-    (F.isPPTOn_schnorrSimulatedTranscript
-      (by fun_prop)
-      (by fun_prop)
-      (by fun_prop)
-      (by fun_prop)).replicate (by fun_prop)
-  exact hrep.bind_with (hA.1.preprocess
-    (prepare := fun p : (ℕ × F.Desc × List Bool) × List (List Bool × List Bool × List Bool) =>
-      (p.1.1, (p.1.2.1, p.1.2.2, p.2))) (by fun_prop))
+  have _ := hA.1
+  realize_ppt [SchnorrEavesdropAdversary.toDirect]
 
 /-- **The rewinding discrete-logarithm adversary built from an eavesdropper is uniform strict PPT**
 when the eavesdropper is and `k` and `Q` are computable in polynomial time. -/
@@ -595,38 +549,10 @@ theorem isPPTOn_schnorrDirectProbExperiment {k : ℕ → ℕ}
     {A : F.SchnorrImpersonator} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrDirectProbExperiment k A p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 (encProd encBits encBits)
-  let E2 := encProd E1 (encProd encBits encBits)
-  let E3 := encProd E2 encBits
-  let E4 := encProd E3 encBits
-  have hk_t := hk
-  have hcommit : IsPPTOn E1 (encProd encBits encBits)
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => A.commit p.1.1 (p.1.2, p.2.1)) :=
-    hA.1.preprocess
-      (prepare := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => (p.1.1, (p.1.2, p.2.1)))
-      (by fun_prop)
-  have hchal : IsPPTOn E2 encBits
-      (fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool) =>
-        BitString.sampleList (k q.1.1.1)) :=
-    ComputableInPolyTime.sampleList (by fun_prop)
-  have hresp : IsPPTOn E3 encBits
-      (fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        A.respond r.1.1.1.1 (r.1.2.2, r.2)) :=
-    hA.2.preprocess
-      (prepare := fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) ×
-          List Bool =>
-        (r.1.1.1.1, (r.1.2.2, r.2)))
-      (by fun_prop)
-  have hver : ComputableInPolyTime
-      (fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        F.encodeSchnorrVerify s.1.1.1.1.2 s.1.1.1.2.1 s.1.1.2.1 s.1.2 s.2)
-      E4 encBool := by
-    fun_prop
-  unfold schnorrDirectProbExperiment
-  exact F.isPPTOn_schnorrSigKeyGen.bind_with
-    (hcommit.bind_with (hchal.bind_with (hresp.bind_with hver.isPPTOn)))
+  have _ := F.isPPTOn_schnorrSigKeyGen
+  have _ := hA.1
+  have _ := hA.2
+  realize_ppt [schnorrDirectProbExperiment]
 
 /-- Replacing `schnorrSigKeyGen` with ideal uniform key generation in `schnorrDirectProbGame`
 changes the game advantage by at most `1 / 2 ^ n`. -/
@@ -719,62 +645,10 @@ theorem isPPTOn_schnorrEavesdropProbExperiment {k Q : ℕ → ℕ}
     {A : F.SchnorrEavesdropAdversary} (hA : A.IsPPT) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.schnorrEavesdropProbExperiment k Q A p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 (encProd encBits encBits)
-  let E2 := encProd E1 (encList encTranscript)
-  let E3 := encProd E2 (encProd encBits encBits)
-  let E4 := encProd E3 encBits
-  let E5 := encProd E4 encBits
-  have hk_t := hk
-  have hQ_t := hQ
-  have hsk_nat : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => ofBits p.2.2) E1 encNat :=
-    (ComputableInPolyTime.bitsToNat.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.2.2) E1 encBits))
-  have hviews : IsPPTOn E1 (encList encTranscript)
-      (fun p : (ℕ × F.Desc) × (List Bool × List Bool) =>
-        OracleComp.replicate (Q p.1.1)
-          (F.schnorrRealTranscript p.1.1 p.1.2 (ofBits p.2.2 : ZMod (F.order p.1.2)) (k p.1.1))) :=
-    (F.isPPTOn_schnorrRealTranscript
-      (n := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.1.1)
-      (d := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => p.1.2)
-      (α := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => ofBits p.2.2)
-      (m := fun p : (ℕ × F.Desc) × (List Bool × List Bool) => k p.1.1)
-      (by fun_prop) (by fun_prop) hsk_nat (by fun_prop)).replicate (by fun_prop)
-  have hcommit : IsPPTOn E2 (encProd encBits encBits)
-      (fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool) =>
-        A.commit q.1.1.1 (q.1.1.2, q.1.2.1, q.2)) :=
-    hA.1.preprocess
-      (prepare := fun q : ((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool) =>
-        (q.1.1.1, (q.1.1.2, q.1.2.1, q.2)))
-      (by fun_prop)
-  have hchal : IsPPTOn E3 encBits
-      (fun r : (((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool) =>
-        BitString.sampleList (k r.1.1.1.1)) :=
-    ComputableInPolyTime.sampleList (by fun_prop)
-  have hresp : IsPPTOn E4 encBits
-      (fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        A.respond s.1.1.1.1.1 (s.1.2.2, s.2)) :=
-    hA.2.preprocess
-      (prepare := fun s : ((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool =>
-        (s.1.1.1.1.1, (s.1.2.2, s.2)))
-      (by fun_prop)
-  have hver : ComputableInPolyTime
-      (fun u : (((((ℕ × F.Desc) × (List Bool × List Bool)) ×
-          List (List Bool × List Bool × List Bool)) × (List Bool × List Bool)) × List Bool) ×
-          List Bool =>
-        F.encodeSchnorrVerify u.1.1.1.1.1.2 u.1.1.1.1.2.1 u.1.1.2.1 u.1.2 u.2)
-      E5 encBool := by
-    fun_prop
-  unfold schnorrEavesdropProbExperiment
-  exact F.isPPTOn_schnorrSigKeyGen.bind_with
-    (hviews.bind_with (hcommit.bind_with (hchal.bind_with (hresp.bind_with hver.isPPTOn))))
+  have _ := F.isPPTOn_schnorrSigKeyGen
+  have _ := hA.1
+  have _ := hA.2
+  realize_ppt [schnorrEavesdropProbExperiment]
 
 /-- Replacing `schnorrSigKeyGen` with ideal uniform key generation in `schnorrEavesdropProbGame`
 changes the game advantage by at most `1 / 2 ^ n`. -/

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -157,24 +158,21 @@ theorem weightFn_le_maxWeight (I : OptimalBSTInstance) (i j : ℕ) :
 theorem FitsWidth.inputFits {I : OptimalBSTInstance} {w : ℕ} (hw : I.FitsWidth w) :
     InputFits w I.encode := by
   obtain ⟨hwAddr, hwVal⟩ := hw
-  dsimp only [addrBound] at hwAddr
-  dsimp only [valueBound] at hwVal
+  dsimp only [addrBound, valueBound] at hwAddr hwVal
   have hlen := I.length_encode
-  refine ⟨hwAddr.of_le (by omega), fun v hv => ?_⟩
+  refine ⟨by fits, fun v hv => ?_⟩
   simp only [encode, List.singleton_append, List.mem_cons] at hv
   rcases hv with rfl | hwt
-  · exact hwAddr.of_le (by omega)
+  · fits
   · have hle : v ≤ I.maxWeight := List.le_max_of_le' 0 hwt le_rfl
-    exact hwVal.of_le (by nlinarith)
+    fits [Nat.le_mul_of_pos_left I.maxWeight (show 0 < I.numKeys + 1 by omega)]
 
 /-- Every `OptimalBSTInstance` admits a fitting word width. -/
 theorem inputAdmissible : InputAdmissible (fun _ => encode) FitsWidth := by
   intro I
-  let B := max I.addrBound I.valueBound
-  obtain ⟨w, hw0, _⟩ := InputFits.exists_width I.encode B
-  have hB : Fits w B := (fits_self B).mono hw0
-  have hw : I.FitsWidth w :=
-    ⟨hB.of_le (Nat.le_max_left _ _), hB.of_le (Nat.le_max_right _ _)⟩
+  obtain ⟨w, hw0, _⟩ := InputFits.exists_width I.encode (max I.addrBound I.valueBound)
+  have hB : Fits w (max I.addrBound I.valueBound) := (fits_self _).mono hw0
+  have hw : I.FitsWidth w := ⟨by fits, by fits⟩
   exact ⟨w, hw, hw.inputFits⟩
 
 /-- `I.weightFn` satisfies the quadrangle inequality and interval monotonicity required by Knuth's
@@ -464,6 +462,8 @@ private def MidDiagMem (I : OptimalBSTInstance) (d i : ℕ) (mem : ℕ → ℕ) 
     ∀ i' < i, memTable I mem i' (i' + d + 1) =
       ⟨optCost I.weightFn i' (i' + d + 1), optRoot I.weightFn i' (i' + d + 1)⟩
 
+attribute [local wram_arith] costAddr costBase rootAddr rootBase stride
+
 private theorem diagBoundaryMem_init (I : OptimalBSTInstance) :
     DiagBoundaryMem I 0 (Data.init I.encode : Data 22).mem := by
   refine ⟨fun _ _ => rfl, fun a b _ hab => ?_⟩
@@ -472,9 +472,9 @@ private theorem diagBoundaryMem_init (I : OptimalBSTInstance) :
   unfold memTable
   split_ifs with h
   · have hc : (Data.init I.encode : Data 22).mem (costAddr I a b) = 0 :=
-      init_mem_above I.encode (by dsimp only [costAddr, costBase]; omega)
+      init_mem_above I.encode (by wram_omega)
     have hr : (Data.init I.encode : Data 22).mem (rootAddr I a b) = 0 :=
-      init_mem_above I.encode (by dsimp only [rootAddr, rootBase, costBase]; omega)
+      init_mem_above I.encode (by wram_omega)
     rw [hc, hr]
   · rfl
 
@@ -498,13 +498,10 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
       ∀ a b, (a ≠ i ∨ b ≠ j) → memTable I mem' a b = memTable I mem a b := by
   intro mem'
   have hoff_ij := offset_lt_sq I hi hj
-  have hcr_ne : costAddr I i j ≠ rootAddr I i j := by
-    dsimp only [costAddr, rootAddr, rootBase]
-    omega
   refine ⟨?_, fun a b hne => ?_⟩
   · rw [memTable_in_bounds I mem' hi hj]
     dsimp only [mem']
-    rw [Function.update_of_ne hcr_ne, Function.update_self, Function.update_self]
+    update_simp
   · unfold memTable
     split_ifs with hab
     · have hoff_ab := offset_lt_sq I hab.1 hab.2
@@ -512,10 +509,7 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
         obtain ⟨rfl, rfl⟩ := offset_inj I hab.2 hj heq
         rcases hne with h | h <;> exact h rfl
       dsimp only [mem']
-      rw [Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega),
-        Function.update_of_ne (by dsimp only [costAddr]; omega),
-        Function.update_of_ne (by dsimp only [rootAddr]; omega),
-        Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega)]
+      update_simp
     · rfl
 
 private theorem midDiagMem_step (I : OptimalBSTInstance) {d i : ℕ}
@@ -529,8 +523,7 @@ private theorem midDiagMem_step (I : OptimalBSTInstance) {d i : ℕ}
   obtain ⟨hself, hother⟩ := memTable_write_cell I mem hi_le hj_le
     (optCost I.weightFn i (i + d + 1)) (optRoot I.weightFn i (i + d + 1))
   refine ⟨fun addr hlt => ?_, fun a b hb hab => ?_, fun i' hi' => ?_⟩
-  · rw [Function.update_of_ne (by dsimp only [rootAddr, rootBase]; omega),
-      Function.update_of_ne (by dsimp only [costAddr]; omega)]
+  · update_simp
     exact hm.1 addr hlt
   · rw [hother a b (by omega)]
     exact hm.2.1 a b hb hab
@@ -578,15 +571,14 @@ private theorem exec_evalCandCode {w : ℕ} (I : OptimalBSTInstance)
       optCost I.weightFn k (i + d + 1) := by
     simpa only [costAddr, Nat.add_assoc] using
       congrArg Entry.cost ((memTable_in_bounds I st.mem (by omega) (by omega)).symm.trans ht2)
-  have hfit_cand : Fits w (optCost I.weightFn i (k - 1) + optCost I.weightFn k (i + d + 1)) :=
+  have hf : Fits w (optCost I.weightFn i (k - 1) + optCost I.weightFn k (i + d + 1)) :=
     hwVal.of_le (by
       have hsub : (k - 1 - i) + (i + d + 1 - k) ≤ I.numKeys + 1 := by omega
       nlinarith [optCost_le_mul_maxWeight I i (k - 1),
         optCost_le_mul_maxWeight I k (i + d + 1)])
-  wram_exec * [evalCandCode, evalCandLeft, evalCandRight, hm_left, hm_right, hfit_cand]
-  · refine ⟨rfl, ?_⟩
-    wram_simp * [hm_left, hm_right, Table.candidate, ht1, ht2]
-  all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
+  wram_exec * [evalCandCode, evalCandLeft, evalCandRight, hm_left, hm_right, hf, stride, costBase]
+  refine ⟨rfl, ?_⟩
+  wram_simp * [hm_left, hm_right, Table.candidate, ht1, ht2]
 
 private theorem exec_scanInitCode {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound) (hwVal : Fits w I.valueBound)
@@ -692,17 +684,15 @@ private theorem exec_cellWriteCode {w : ℕ} (I : OptimalBSTInstance)
   have hoff : i * (I.numKeys + 1) + (i + d + 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
     offset_lt_sq I (by omega) (by omega)
   have hread_w : st.mem (2 + (i * stride I + (i + d + 1))) = I.weightFn i (i + d + 1) := by
-    rw [hm.1 _ (by dsimp only [stride, costBase]; omega)]
+    rw [hm.1 _ (by wram_omega)]
     exact bst_read_weight I (by omega) (by omega)
-  have hfit_sum : Fits w (I.weightFn i (i + d + 1) + st.regs regBestCost) := by
-    rw [hbest_opt.1]
-    have hsub : i + d + 1 - i ≤ I.numKeys + 1 := by omega
-    exact hwVal.of_le (by nlinarith [optCost_le_mul_maxWeight I i (i + d + 1)])
-  wram_exec * [cellWriteCode, cellAddWeight, cellStoreBoth, hread_w, hfit_sum]
-  · refine ⟨by wram_simp *, ?_⟩
-    wram_simp * [Data.set_mem, Data.write_mem, hread_w, hbest_opt.1, hbest_opt.2]
-    simpa only [costAddr, rootAddr, Nat.add_assoc] using midDiagMem_step I hi_lt hm
-  all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
+  have hopt_le := (optCost_le_mul_maxWeight I i (i + d + 1)).trans
+    (Nat.mul_le_mul_right I.maxWeight (by omega : i + d + 1 - i ≤ I.numKeys + 1))
+  wram_exec * [cellWriteCode, cellAddWeight, cellStoreBoth, hread_w, hbest_opt.1,
+    stride, costBase, rootBase]
+  refine ⟨by wram_simp *, ?_⟩
+  wram_simp * [Data.set_mem, Data.write_mem, hread_w, hbest_opt.1, hbest_opt.2]
+  simpa only [costAddr, rootAddr, Nat.add_assoc] using midDiagMem_step I hi_lt hm
 
 /-! ## Parameterized execution of `bstCode` -/
 
@@ -903,15 +893,12 @@ private theorem exec_knuthWindowCode {w : ℕ} (I : OptimalBSTInstance)
       offset_lt_sq I (by omega) (by omega)
     have hmt1 := memTable_in_bounds I st.mem (a := i) (b := i + d) (by omega) (by omega)
     have hmt2 := memTable_in_bounds I st.mem (a := i + 1) (b := i + d + 1) (by omega) (by omega)
-    wram_exec * [knuthWindowPos, hd0]
-    · refine ⟨rfl, ?_, ?_⟩
-      · wram_simp * [Window.knuth, show i + 1 < i + d + 1 by omega, hmt1, rootAddr]
+    wram_exec * [knuthWindowPos, hd0, stride, costBase, rootBase]
+    refine ⟨rfl, ?_, ?_⟩ <;>
+      · wram_simp * [Window.knuth, show i + 1 < i + d + 1 by omega, hmt1, hmt2,
+          rootAddr, rootBase, costBase, stride]
         congr 1
         omega
-      · wram_simp * [Window.knuth, show i + 1 < i + d + 1 by omega, hmt2, rootAddr]
-        congr 1
-        omega
-    all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
   · have hd_zero : d = 0 := by omega
     wram_exec * [hd0]
     exact ⟨rfl, by wram_simp * [Window.knuth, hd_zero], by wram_simp * [Window.knuth, hd_zero]⟩

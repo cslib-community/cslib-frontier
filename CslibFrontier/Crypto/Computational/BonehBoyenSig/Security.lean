@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Weak chosen-message security of Boneh–Boyen short signatures under `QSDHHard`
@@ -173,13 +174,7 @@ theorem weakVerifyWord_weakSignWord (P : DecodablePairingGroupFamily) (n : ℕ) 
     (hkeys : (pk, sk) ∈ (ProbComp.eval (weakKeyGen P.toPairingGroupFamily n d)).support)
     (m : ℕ) (hm : (sk.xNat + m : ZMod (P.G₀.order d)) ≠ 0) :
     weakVerifyWord P pk m (weakSignWord P.toPairingGroupFamily sk m) = true := by
-  simp only [weakKeyGen, weakKeyGenPair, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hkeys
-  rcases hkeys with ⟨α, -, x, -, hpair⟩
-  have hpk : pk = ⟨d, P.G₀.smul (d, α, P.G₀.encode d (P.G₀.generator d)),
-      P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d))⟩ := congrArg Prod.fst hpair
-  have hsk : sk = ⟨d, α, x⟩ := congrArg Prod.snd hpair
-  subst hpk hsk
+  supp_cases hkeys [weakKeyGen, weakKeyGenPair] with ⟨α, -, x, -, rfl, rfl⟩
   dsimp only [weakVerifyWord]
   rw [weakSignWord_eq_encode_weakSignVal]
   have h1 : P.isElem₀ (d, P.G₀.encode d (weakSignVal ((α : ZMod (P.G₀.order d)) •

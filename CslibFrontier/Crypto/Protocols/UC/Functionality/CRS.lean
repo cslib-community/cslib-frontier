@@ -13,9 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Ideal Common Reference String Functionality `F_crs`
@@ -221,20 +220,20 @@ private theorem fcrs_handle_step {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS �
     · rw [corruptRouter_handle_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
       change (encSilentOption enc (some crs)).length ≤ (enc crs).length + 2
-      simp only [encSilentOption_some, List.length_cons]; omega
+      enc_len
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hx
       refine ofPure hx ?_
       change (encSum (encSilentOption enc) enc (Sum.inl (some crs))).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encSilentOption_some, List.length_cons]; omega
+      enc_len
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
       change (encSum (encSilentOption enc) enc (Sum.inl none)).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
+      enc_len
   · rw [corruptRouter_handle_inr_inr] at hx
     refine ofPure hx ?_
     change (encSum (encSilentOption enc) enc (Sum.inr crs)).length ≤ (enc crs).length + 2
-    simp only [encSum_inr, List.length_cons]; omega
+    enc_len
 
 private theorem fcrs_repliesFitOn_of_le {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool}
     (dec : Decoder enc) (sample : ℕ → ProbComp CRS) (κ : ℕ) (C : Finset (Fin n))

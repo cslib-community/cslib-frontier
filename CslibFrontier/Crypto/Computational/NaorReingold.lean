@@ -13,10 +13,10 @@ public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -490,10 +490,8 @@ theorem multiDDHRealTupleLaw_bind_naorReingoldTableEval {β : Type} (d : F.Desc)
       (PMF.uniformOfFintype (BitString k → ZMod (F.order d))).bind fun B =>
         (PMF.uniformOfFintype (Fin n → ZMod (F.order d))).bind fun α =>
           f (F.naorReingoldHybridEval d k B α) := by
-  simp only [multiDDHRealTupleLaw, PMF.bind_map, Function.comp_def]
-  rw [PMF.bind_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (BitString k → ZMod (F.order d)))]
-  congr 1 with B : 1
+  simp only [multiDDHRealTupleLaw, pmf_norm]
+  pmf_swap with B
   have hfn (α_k : ZMod (F.order d)) (α : Fin n → ZMod (F.order d)) :
       F.naorReingoldTableEval d k hk
         (fun i => (B i • F.generator d, (α_k * B i) • F.generator d)) α =

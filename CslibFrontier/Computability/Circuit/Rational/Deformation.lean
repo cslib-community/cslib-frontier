@@ -205,7 +205,6 @@ private lemma uni_totalDegree_le (p : K[X]) : (uni p).totalDegree ≤ p.natDegre
   simp only [map_sum, map_mul, map_pow, uni, Polynomial.coe_eval₂RingHom, Polynomial.eval₂_C,
     Polynomial.eval₂_X]
   total_degree
-  exact Nat.le_of_lt_succ (Finset.mem_range.mp ‹_›)
 
 private lemma coeffP_natDegree_le (R : Matrix (ZMod d) (ZMod d) K[X]) (D : ℕ)
     (hR : ∀ i j, (R i j).natDegree ≤ D) (a b : ZMod d) :

@@ -19,9 +19,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Equ
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Composing step-machine resource certificates
@@ -66,9 +66,7 @@ namespace Countdown
 
 public lemma length_encCountdown (c : Countdown) :
     (encCountdown c).length = 2 * (encNat c.k).length + 4 + (encNat c.len).length := by
-  simp only [encCountdown_apply, encCountdownFields, length_encProd, encBool_apply,
-    List.length_singleton]
-  lia
+  enc_len [encCountdown_apply, encCountdownFields]
 
 end Countdown
 
@@ -89,8 +87,7 @@ public lemma length_encCompState (s : CompState σf σg) :
     (encCompState encF encG s).length = 2 * (2 * (encG s.g.1).length + 1 + (encNat s.g.2).length)
       + 1 + (2 * (encPhase s.phase).length + 1 + (2 * (encF s.f).length + 1 +
         (2 * (encNat s.cd.k).length + 1 + (2 * 1 + 1 + (encNat s.cd.len).length)))) := by
-  simp only [encCompState_apply, encCompStateFields, length_encProd, Countdown.length_encCountdown]
-  lia
+  enc_len [encCompState_apply, encCompStateFields, Countdown.length_encCountdown]
 
 /-! ### Countdowns -/
 
@@ -148,8 +145,7 @@ lemma symbol_inO : ComputableInO (fun p : ℕ × Countdown => p.2.symbol p.1)
   · simp only [symbol]
     split_ifs <;> simp_all
   all_goals
-    simp only [length_encProd, encBool_apply, List.length_singleton]
-    split_ifs <;> omega
+    split_ifs <;> enc_len
 
 end Countdown
 
@@ -208,11 +204,10 @@ lemma foldl_push_inO {γ : Type} {encIn : γ ↪ List Bool} {list : γ → List 
     (B := fun x => (encCountdown (cd x)).length + (list x).length)
     (fun x i _ => by
       have := hstep x i
-      simp only [length_encProd, encBool_apply, List.length_singleton]
-      exact Nat.pow_le_pow_left (by omega) 2)
+      exact Nat.pow_le_pow_left (by enc_len) 2)
     (fun x i _ => by
       have := hstep x i
-      simp only [length_encProd, encBool_apply, List.length_singleton]; omega)
+      enc_len)
     (fun x i _ => hstep x i)
   refine h.mono 64 (fun x => ?_) fun x => ?_
   all_goals
@@ -291,8 +286,7 @@ attribute [local fun_prop] arg_g_inO arg_phase_inO arg_f_inO arg_cd_inO
 
 lemma length_encArg_le (p : CompState σf σg × Option Bool) :
     (encArg encF encG p).length ≤ 2 * (encCompState encF encG p.1).length + 3 := by
-  rw [length_encProd]
-  cases p.2 <;> simp
+  rcases p with ⟨_, _ | _⟩ <;> enc_len
 
 /-! The parts of a step, against the size `L` of the state and the bounds of the step. -/
 

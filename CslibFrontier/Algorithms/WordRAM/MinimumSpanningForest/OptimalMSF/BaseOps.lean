@@ -636,7 +636,6 @@ private theorem retagIndexedProg_word_spec {w srcBase count : ℕ} {s : Memory.S
   have hr := readStride4_spec (w := w) (base := srcBase) (idx := k) (s := t) (by rw [htfr]; omega)
   have hsrc_mem : ∀ q < 4, t.mem (srcBase + 4 * k + q) = s.mem (srcBase + 4 * k + q) :=
     fun q hq => hframe _ (by omega)
-  have hfit_k1 : Fits w (k + 1) := hfit.of_le (by omega)
   let ewGoal : Stride4Words := ⟨s.mem (srcBase + 4 * k), s.mem (srcBase + 4 * k + 1),
     s.mem (srcBase + 4 * k + 2), k⟩
   have hft_s := stride4WriteAfterRead_ft (w := w) (cRead := 4) (outBase := s.frontier) (k := k)
@@ -647,14 +646,13 @@ private theorem retagIndexedProg_word_spec {w srcBase count : ℕ} {s : Memory.S
         simpa using hsrc_mem 0 (by decide)
       dsimp only [ewGoal]
       rw [h0, hsrc_mem 1 (by decide), hsrc_mem 2 (by decide)])
-    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (hfit_k1.of_le (Nat.le_succ k))
+    (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (show Fits w k by fits)
   obtain ⟨hr_ew, hr_st⟩ := (framedTriple_iff_realization.mp hr).2.2.2
   have hmem_t := hwt.mem_fits
   refine ⟨⟨h16, ⟨h16, by dsimp only; rw [htfr]; omega⟩, ?_⟩, hft_s⟩
-  dsimp only
+  dsimp only [writeStride4Safe]
   rw [hr_st, hr_ew]
-  exact ⟨h16, hfit_k1, hmem_t _, hmem_t _, hmem_t _, hfit_k1.of_le (Nat.le_succ k),
-    by dsimp only; rw [htfr]; omega⟩
+  exact ⟨h16, by fits, hmem_t _, hmem_t _, hmem_t _, by fits, by rw [htfr]; omega⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `retagIndexedProg`. -/
 theorem realizes_retagIndexedProg : Realizes .exact
@@ -1174,7 +1172,6 @@ private theorem liftHRemProg_word_spec {w hRemBase msfBase count : ℕ} {s : Mem
     hframe _ (by omega)
   have hr := liftHRemRead_spec (w := w) (hRemBase := hRemBase) (msfBase := msfBase)
     (idx := k) (s := t) (by rw [htfr]; omega) (by rw [htfr, hidx_eq]; omega)
-  have hfit_k1 : Fits w (k + 1) := hfit.of_le (by omega)
   let ewGoal : Stride4Words :=
     ⟨s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3)),
       s.mem (hRemBase + 4 * s.mem (msfBase + 4 * k + 3) + 1),
@@ -1192,11 +1189,11 @@ private theorem liftHRemProg_word_spec {w hRemBase msfBase count : ℕ} {s : Mem
     (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _) (hwf.mem_fits _)
   obtain ⟨hr_ew, hr_st⟩ := (framedTriple_iff_realization.mp hr).2.2.2
   have hmem_t := hwt.mem_fits
-  refine ⟨⟨h16, hfit_k1, ⟨h16, by dsimp only; rw [htfr]; omega,
+  refine ⟨⟨h16, by fits, ⟨h16, by dsimp only; rw [htfr]; omega,
     ⟨h16, by dsimp only; rw [htfr, hidx_eq]; omega⟩⟩, ?_⟩, hft_s⟩
-  dsimp only
+  dsimp only [writeStride4Safe]
   rw [hr_st, hr_ew]
-  exact ⟨h16, hfit_k1, hmem_t _, hmem_t _, hmem_t _, hmem_t _, by dsimp only; rw [htfr]; omega⟩
+  exact ⟨h16, by fits, hmem_t _, hmem_t _, hmem_t _, hmem_t _, by rw [htfr]; omega⟩
 
 /-- Uniform `Realizes .exact` certificate (`work = 0`) for `liftHRemProg`. -/
 theorem realizes_liftHRemProg : Realizes .exact

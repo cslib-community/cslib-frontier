@@ -162,6 +162,67 @@ private theorem potential_ofFreshPMF {wMass μ ep hlen hseed hinv} (F R : ℝ≥
     (ofFreshPMF M st wMass μ ep hlen hseed hinv).potential F R = 0 := by
   simp only [potential, ofFreshPMF, hlen, CharP.cast_eq_zero, zero_mul, mul_zero, add_zero]
 
+private theorem pushforward_supp_inv (subMass : Machine → ℝ≥0∞) (μ : Machine → PMF Machine)
+    (ep' : Epoch)
+    (hker : ∀ x, subMass x ≠ 0 → ∀ y ∈ (μ x).support,
+      M.seedOf y = M.seedOf x ∧ M.pieceInv ep' st' y)
+    (y : Machine) (hy : (∑' x, subMass x * μ x y) ≠ 0) : M.pieceInv ep' st' y := by
+  by_contra hnot
+  apply hy
+  rw [tsum_eq_zero_iff]
+  intro x
+  by_cases hx : subMass x = 0
+  · simp only [hx, zero_mul]
+  · have hy0 : μ x y = 0 := by
+      by_contra hμ
+      exact hnot (hker x hx y ((PMF.mem_support_iff (μ x) y).mpr hμ)).2
+    simp only [hy0, mul_zero]
+
+private theorem pushforward_seed_le (P : M.EpochPiece st)
+    (subMass : Machine → ℝ≥0∞) (phantom' : ℝ≥0∞) (μ : Machine → PMF Machine)
+    (ep' : Epoch) (hle : ∀ x, subMass x ≤ P.mass x)
+    (hcap : P.totalMass + P.phantom ≤ (∑' x, subMass x) + phantom')
+    (hker : ∀ x, subMass x ≠ 0 → ∀ y ∈ (μ x).support,
+      M.seedOf y = M.seedOf x ∧ M.pieceInv ep' st' y)
+    (θ : Seed) :
+    (∑' y, Set.indicator {y | θ = M.seedOf y} (fun y => ∑' x, subMass x * μ x y) y) ≤
+      ((∑' y, ∑' x, subMass x * μ x y) + phantom') * (M.seedSlack * M.seedLaw θ) := by
+  classical
+  have hsplit : ∀ x y,
+      Set.indicator {y | θ = M.seedOf y} (fun y => subMass x * μ x y) y =
+      Set.indicator {x | θ = M.seedOf x} subMass x * μ x y := by
+    intro x y
+    by_cases hx : subMass x = 0
+    · simp only [hx, zero_mul, Set.indicator_apply, ite_self]
+    · by_cases hy : μ x y = 0
+      · simp only [hy, mul_zero, Set.indicator_apply, ite_self]
+      · have hs := (hker x hx y ((PMF.mem_support_iff (μ x) y).mpr hy)).1
+        simp only [Set.indicator_apply, Set.mem_ofPred_eq, hs]
+        split_ifs <;> simp
+  have hind : (∑' y, Set.indicator {y | θ = M.seedOf y} (fun y => ∑' x, subMass x * μ x y) y) =
+      ∑' x, Set.indicator {x | θ = M.seedOf x} subMass x := by
+    trans ∑' y, ∑' x, Set.indicator {y | θ = M.seedOf y} (fun y => subMass x * μ x y) y
+    · refine tsum_congr fun y => ?_
+      by_cases hθ : θ = M.seedOf y
+      · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hθ, ↓reduceIte]
+      · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hθ, ↓reduceIte, tsum_zero]
+    · rw [tsum_comm]
+      refine tsum_congr fun x => ?_
+      simp_rw [hsplit]
+      rw [ENNReal.tsum_mul_left, (μ x).tsum_coe, mul_one]
+  have hmass : (∑' y, ∑' x, subMass x * μ x y) = ∑' x, subMass x := by
+    rw [tsum_comm]
+    refine tsum_congr fun x => ?_
+    rw [ENNReal.tsum_mul_left, (μ x).tsum_coe, mul_one]
+  rw [hind, hmass]
+  calc
+    (∑' x, Set.indicator {x | θ = M.seedOf x} subMass x)
+        ≤ ∑' x, Set.indicator {x | θ = M.seedOf x} P.mass x :=
+      tsum_le_tsum fun x => Set.indicator_le_indicator (hle x)
+    _ ≤ (P.totalMass + P.phantom) * (M.seedSlack * M.seedLaw θ) := P.seed_le θ
+    _ ≤ ((∑' x, subMass x) + phantom') * (M.seedSlack * M.seedLaw θ) :=
+      mul_le_mul_left hcap (M.seedSlack * M.seedLaw θ)
+
 /-- Push a sub-mass `subMass ≤ P.mass` forward along a seed-preserving kernel `μ`. -/
 private noncomputable def pushforward (P : M.EpochPiece st)
     (subMass : Machine → ℝ≥0∞) (phantom' : ℝ≥0∞) (μ : Machine → PMF Machine)
@@ -173,53 +234,8 @@ private noncomputable def pushforward (P : M.EpochPiece st)
   phantom := phantom'
   epoch := ep'
   len_le := hlen'
-  supp_inv := fun y hy => by
-    by_contra hnot
-    apply hy
-    rw [tsum_eq_zero_iff]
-    intro x
-    by_cases hx : subMass x = 0
-    · simp only [hx, zero_mul]
-    · have hy0 : μ x y = 0 := by
-        by_contra hμ
-        exact hnot (hker x hx y ((PMF.mem_support_iff (μ x) y).mpr hμ)).2
-      simp only [hy0, mul_zero]
-  seed_le := fun θ => by
-    classical
-    have hsplit : ∀ x y,
-        Set.indicator {y | θ = M.seedOf y} (fun y => subMass x * μ x y) y =
-        Set.indicator {x | θ = M.seedOf x} subMass x * μ x y := by
-      intro x y
-      by_cases hx : subMass x = 0
-      · simp only [hx, zero_mul, Set.indicator_apply, ite_self]
-      · by_cases hy : μ x y = 0
-        · simp only [hy, mul_zero, Set.indicator_apply, ite_self]
-        · have hs := (hker x hx y ((PMF.mem_support_iff (μ x) y).mpr hy)).1
-          simp only [Set.indicator_apply, Set.mem_ofPred_eq, hs]
-          split_ifs <;> simp
-    have hind : (∑' y, Set.indicator {y | θ = M.seedOf y} (fun y => ∑' x, subMass x * μ x y) y) =
-        ∑' x, Set.indicator {x | θ = M.seedOf x} subMass x := by
-      trans ∑' y, ∑' x, Set.indicator {y | θ = M.seedOf y} (fun y => subMass x * μ x y) y
-      · refine tsum_congr fun y => ?_
-        by_cases hθ : θ = M.seedOf y
-        · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hθ, ↓reduceIte]
-        · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hθ, ↓reduceIte, tsum_zero]
-      · rw [tsum_comm]
-        refine tsum_congr fun x => ?_
-        simp_rw [hsplit]
-        rw [ENNReal.tsum_mul_left, (μ x).tsum_coe, mul_one]
-    have hmass : (∑' y, ∑' x, subMass x * μ x y) = ∑' x, subMass x := by
-      rw [tsum_comm]
-      refine tsum_congr fun x => ?_
-      rw [ENNReal.tsum_mul_left, (μ x).tsum_coe, mul_one]
-    rw [hind, hmass]
-    calc
-      (∑' x, Set.indicator {x | θ = M.seedOf x} subMass x)
-          ≤ ∑' x, Set.indicator {x | θ = M.seedOf x} P.mass x :=
-        tsum_le_tsum fun x => Set.indicator_le_indicator (hle x)
-      _ ≤ (P.totalMass + P.phantom) * (M.seedSlack * M.seedLaw θ) := P.seed_le θ
-      _ ≤ ((∑' x, subMass x) + phantom') * (M.seedSlack * M.seedLaw θ) :=
-        mul_le_mul_left hcap (M.seedSlack * M.seedLaw θ)
+  supp_inv := pushforward_supp_inv subMass μ ep' hker
+  seed_le := pushforward_seed_le P subMass phantom' μ ep' hle hcap hker
 
 /-- The total mass of `pushforward` equals the total pushed-forward `subMass`. -/
 private theorem totalMass_pushforward {st' : State} {P : M.EpochPiece st}

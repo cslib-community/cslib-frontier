@@ -115,6 +115,127 @@ private def glueBag {n₁ n₂ : ℕ} (b₁ : Fin (n₁ + 1) → Finset V) (b₂
   if hi : i.val ≤ n₁ then b₁ ⟨i.val, by omega⟩
   else b₂ ⟨i.val - (n₁ + 1), by omega⟩
 
+omit [DecidableEq V] in
+private theorem glue_parent_lt {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
+    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
+    (i : Fin (n₁ + n₂ + 2)) (hi : i ≠ 0) : glueParent D₁.parent D₂.parent i < i := by
+  dsimp only [glueParent]
+  split_ifs with h1 h2
+  · exact Fin.lt_def.2 (Fin.lt_def.1 (D₁.parent_lt ⟨i.val, by omega⟩
+      fun h => hi (Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ) h))))
+  · exact Fin.lt_def.2 (by dsimp; omega)
+  · have hne : (⟨i.val - (n₁ + 1), by omega⟩ : Fin (n₂ + 1)) ≠ 0 := fun h =>
+      h2 (by have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h; dsimp at this; omega)
+    have hlt := Fin.lt_def.1 (D₂.parent_lt _ hne)
+    exact Fin.lt_def.2 (by dsimp at hlt ⊢; omega)
+
+private theorem glue_exists_mem_bag {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
+    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
+    (v : V) (hv : v ∈ U₁ ∪ U₂) : ∃ i, v ∈ glueBag D₁.bag D₂.bag i := by
+  rcases Finset.mem_union.1 hv with h1 | h2
+  · obtain ⟨i, hi⟩ := D₁.exists_mem_bag v h1
+    exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi]⟩
+  · obtain ⟨i, hi⟩ := D₂.exists_mem_bag v h2
+    refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
+    have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
+    simp only [glueBag, hnot, ↓reduceDIte]
+    simpa [Nat.add_sub_cancel_left] using hi
+
+private theorem glue_exists_adj_mem_bag {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
+    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
+    (hnoedge : ∀ u ∈ U₁, ∀ v ∈ U₂, G.Adj u v → u ∈ U₂ ∨ v ∈ U₁)
+    (u : V) (hu : u ∈ U₁ ∪ U₂) (v : V) (hv : v ∈ U₁ ∪ U₂) (huv : G.Adj u v) :
+    ∃ i, u ∈ glueBag D₁.bag D₂.bag i ∧ v ∈ glueBag D₁.bag D₂.bag i := by
+  have fromD1 (hu1 : u ∈ U₁) (hv1 : v ∈ U₁) :
+      ∃ i, u ∈ glueBag D₁.bag D₂.bag i ∧ v ∈ glueBag D₁.bag D₂.bag i := by
+    obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1 v hv1 huv
+    exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
+  have fromD2 (hu2 : u ∈ U₂) (hv2 : v ∈ U₂) :
+      ∃ i, u ∈ glueBag D₁.bag D₂.bag i ∧ v ∈ glueBag D₁.bag D₂.bag i := by
+    obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2 v hv2 huv
+    refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
+    have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
+    simp only [glueBag, hnot, ↓reduceDIte]
+    simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
+  rcases Finset.mem_union.1 hu with hu1 | hu2 <;> rcases Finset.mem_union.1 hv with hv1 | hv2
+  · exact fromD1 hu1 hv1
+  · exact (hnoedge u hu1 v hv2 huv).elim (fun hu2' => fromD2 hu2' hv2) (fun hv1' => fromD1 hu1 hv1')
+  · exact (hnoedge v hv1 u hu2 huv.symm).elim
+      (fun hv2' => fromD2 hu2 hv2') (fun hu1' => fromD1 hu1' hv1)
+  · exact fromD2 hu2 hv2
+
+omit [DecidableEq V] in
+private theorem glue_top_unique {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
+    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
+    (hinter : ∀ v, v ∈ U₁ → v ∈ U₂ → v ∈ D₁.bag 0 ∧ v ∈ D₂.bag 0)
+    (v : V) (i j : Fin (n₁ + n₂ + 2))
+    (hi : v ∈ glueBag D₁.bag D₂.bag i)
+    (hit : i = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent i))
+    (hj : v ∈ glueBag D₁.bag D₂.bag j)
+    (hjt : j = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent j)) : i = j := by
+  have htop1 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : k.val ≤ n₁,
+      v ∈ glueBag D₁.bag D₂.bag k →
+      (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
+      v ∈ D₁.bag ⟨k.val, by omega⟩ ∧
+        (⟨k.val, by omega⟩ = (0 : Fin (n₁ + 1)) ∨ v ∉ D₁.bag (D₁.parent ⟨k.val, by omega⟩)) := by
+    intro k hk hvk hvkt
+    simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
+    have hple : (D₁.parent ⟨k.val, by omega⟩).val ≤ n₁ :=
+      Nat.le_of_lt_succ (D₁.parent ⟨k.val, by omega⟩).isLt
+    simp only [hple, ↓reduceDIte] at hvkt
+    have hfin : (⟨(D₁.parent ⟨k.val, by omega⟩).val, Nat.lt_succ_of_le hple⟩ : Fin (n₁ + 1)) =
+        D₁.parent ⟨k.val, by omega⟩ := Fin.ext rfl
+    rw [hfin] at hvkt
+    rcases hvkt with rfl | hnp
+    · exact ⟨hvk, Or.inl rfl⟩
+    · exact ⟨hvk, Or.inr hnp⟩
+  have htop2 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : ¬ (k.val ≤ n₁),
+      v ∈ glueBag D₁.bag D₂.bag k →
+      (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
+      v ∈ D₂.bag ⟨k.val - (n₁ + 1), by omega⟩ ∧
+        (⟨k.val - (n₁ + 1), by omega⟩ = (0 : Fin (n₂ + 1)) ∨
+          v ∉ D₂.bag (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩)) ∧
+        (k.val = n₁ + 1 → v ∉ D₁.bag 0) := by
+    intro k hk hvk hvkt
+    simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
+    have hk0 : k ≠ 0 := fun h => hk (by rw [h]; exact Nat.zero_le _)
+    have hnp := hvkt.resolve_left hk0
+    by_cases hkeq : k.val = n₁ + 1
+    · simp only [hkeq, ↓reduceDIte, Fin.val_zero, Nat.zero_le] at hnp
+      exact ⟨hvk, Or.inl (Fin.ext (by dsimp; omega)), fun _ => hnp⟩
+    · simp only [hkeq, ↓reduceDIte] at hnp
+      have hnot : ¬ (n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val ≤ n₁) := by omega
+      simp only [hnot, ↓reduceDIte] at hnp
+      refine ⟨hvk, Or.inr ?_, fun h => absurd h hkeq⟩
+      have heq : (⟨n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val - (n₁ + 1),
+          by omega⟩ : Fin (n₂ + 1)) = D₂.parent ⟨k.val - (n₁ + 1), by omega⟩ :=
+        Fin.ext (by dsimp; omega)
+      rwa [heq] at hnp
+  by_cases hi1 : i.val ≤ n₁ <;> by_cases hj1 : j.val ≤ n₁
+  · obtain ⟨hi', hit'⟩ := htop1 i hi1 hi hit
+    obtain ⟨hj', hjt'⟩ := htop1 j hj1 hj hjt
+    exact Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ)
+      (D₁.top_unique v _ _ hi' hit' hj' hjt'))
+  · obtain ⟨hi', -⟩ := htop1 i hi1 hi hit
+    obtain ⟨hj', hjt', hnot0⟩ := htop2 j hj1 hj hjt
+    obtain ⟨hb1, hb2⟩ := hinter v (D₁.bag_subset _ hi') (D₂.bag_subset _ hj')
+    have h0eq := D₂.top_unique v _ 0 hj' hjt' hb2 (Or.inl rfl)
+    have hjeq : j.val = n₁ + 1 := by
+      have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
+    exact absurd hb1 (hnot0 hjeq)
+  · obtain ⟨hi', hit', hnot0⟩ := htop2 i hi1 hi hit
+    obtain ⟨hj', -⟩ := htop1 j hj1 hj hjt
+    obtain ⟨hb1, hb2⟩ := hinter v (D₁.bag_subset _ hj') (D₂.bag_subset _ hi')
+    have h0eq := D₂.top_unique v _ 0 hi' hit' hb2 (Or.inl rfl)
+    have hieq : i.val = n₁ + 1 := by
+      have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
+    exact absurd hb1 (hnot0 hieq)
+  · obtain ⟨hi', hit', -⟩ := htop2 i hi1 hi hit
+    obtain ⟨hj', hjt', -⟩ := htop2 j hj1 hj hjt
+    have heq := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) (D₂.top_unique v _ _ hi' hit' hj' hjt')
+    dsimp at heq
+    exact Fin.ext (by omega)
+
 /-- Glue `D₂` (covering `U₂`) as a child of the root `0` of `D₁` (covering `U₁`), whenever all
 shared vertices `U₁ ∩ U₂` lie in both root bags and no edge crosses between `U₁ \ U₂` and
 `U₂ \ U₁`. -/
@@ -124,127 +245,18 @@ private def SubRootedDecomp.glue {G : SimpleGraph V} {U₁ U₂ : Finset V} {n�
     (hnoedge : ∀ u ∈ U₁, ∀ v ∈ U₂, G.Adj u v → u ∈ U₂ ∨ v ∈ U₁) :
     SubRootedDecomp G (U₁ ∪ U₂) (n₁ + n₂ + 1) where
   parent := glueParent D₁.parent D₂.parent
-  parent_zero := by
-    apply Fin.ext
+  parent_zero := Fin.ext (by
     simp only [glueParent, Fin.val_zero, Nat.zero_le, ↓reduceDIte]
-    exact congrArg (Fin.val : Fin (n₁ + 1) → ℕ) D₁.parent_zero
-  parent_lt i hi := by
-    dsimp only [glueParent]
-    split_ifs with h1 h2
-    · exact Fin.lt_def.2 (Fin.lt_def.1 (D₁.parent_lt ⟨i.val, by omega⟩
-        fun h => hi (Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ) h))))
-    · exact Fin.lt_def.2 (by dsimp; omega)
-    · have hne : (⟨i.val - (n₁ + 1), by omega⟩ : Fin (n₂ + 1)) ≠ 0 := by
-        intro h; exact h2 (by have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h; dsimp at this; omega)
-      have hlt := Fin.lt_def.1 (D₂.parent_lt _ hne)
-      exact Fin.lt_def.2 (by dsimp at hlt ⊢; omega)
+    exact congrArg (Fin.val : Fin (n₁ + 1) → ℕ) D₁.parent_zero)
+  parent_lt := glue_parent_lt D₁ D₂
   bag := glueBag D₁.bag D₂.bag
   bag_subset i := by
-    dsimp only [glueBag]
-    split_ifs with h1
+    dsimp only [glueBag]; split_ifs
     · exact (D₁.bag_subset _).trans Finset.subset_union_left
     · exact (D₂.bag_subset _).trans Finset.subset_union_right
-  exists_mem_bag v hv := by
-    rcases Finset.mem_union.1 hv with h1 | h2
-    · obtain ⟨i, hi⟩ := D₁.exists_mem_bag v h1
-      exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi]⟩
-    · obtain ⟨i, hi⟩ := D₂.exists_mem_bag v h2
-      refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-      have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-      simp only [glueBag, hnot, ↓reduceDIte]
-      simpa [Nat.add_sub_cancel_left] using hi
-  exists_adj_mem_bag u hu v hv huv := by
-    rcases Finset.mem_union.1 hu with hu1 | hu2 <;> rcases Finset.mem_union.1 hv with hv1 | hv2
-    · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1 v hv1 huv
-      exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · rcases hnoedge u hu1 v hv2 huv with hu2' | hv1'
-      · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2' v hv2 huv
-        refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-        have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-        simp only [glueBag, hnot, ↓reduceDIte]
-        simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-      · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1 v hv1' huv
-        exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · rcases hnoedge v hv1 u hu2 huv.symm with hv2' | hu1'
-      · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2 v hv2' huv
-        refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-        have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-        simp only [glueBag, hnot, ↓reduceDIte]
-        simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-      · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1' v hv1 huv
-        exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2 v hv2 huv
-      refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-      have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-      simp only [glueBag, hnot, ↓reduceDIte]
-      simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-  top_unique v i j hi hit hj hjt := by
-    have htop1 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : k.val ≤ n₁,
-        v ∈ glueBag D₁.bag D₂.bag k →
-        (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
-        v ∈ D₁.bag ⟨k.val, by omega⟩ ∧
-          (⟨k.val, by omega⟩ = (0 : Fin (n₁ + 1)) ∨ v ∉ D₁.bag (D₁.parent ⟨k.val, by omega⟩)) := by
-      intro k hk hvk hvkt
-      simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
-      have hple : (D₁.parent ⟨k.val, by omega⟩).val ≤ n₁ :=
-        Nat.le_of_lt_succ (D₁.parent ⟨k.val, by omega⟩).isLt
-      simp only [hple, ↓reduceDIte] at hvkt
-      have hfin : (⟨(D₁.parent ⟨k.val, by omega⟩).val, Nat.lt_succ_of_le hple⟩ : Fin (n₁ + 1)) =
-          D₁.parent ⟨k.val, by omega⟩ := Fin.ext rfl
-      rw [hfin] at hvkt
-      rcases hvkt with rfl | hnp
-      · exact ⟨hvk, Or.inl rfl⟩
-      · exact ⟨hvk, Or.inr hnp⟩
-    have htop2 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : ¬ (k.val ≤ n₁),
-        v ∈ glueBag D₁.bag D₂.bag k →
-        (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
-        v ∈ D₂.bag ⟨k.val - (n₁ + 1), by omega⟩ ∧
-          (⟨k.val - (n₁ + 1), by omega⟩ = (0 : Fin (n₂ + 1)) ∨
-            v ∉ D₂.bag (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩)) ∧
-          (k.val = n₁ + 1 → v ∉ D₁.bag 0) := by
-      intro k hk hvk hvkt
-      simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
-      have hk0 : k ≠ 0 := fun h => hk (by rw [h]; exact Nat.zero_le _)
-      have hnp := hvkt.resolve_left hk0
-      by_cases hkeq : k.val = n₁ + 1
-      · simp only [hkeq, ↓reduceDIte, Fin.val_zero, Nat.zero_le] at hnp
-        exact ⟨hvk, Or.inl (Fin.ext (by dsimp; omega)), fun _ => hnp⟩
-      · simp only [hkeq, ↓reduceDIte] at hnp
-        have hnot : ¬ (n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val ≤ n₁) := by omega
-        simp only [hnot, ↓reduceDIte] at hnp
-        refine ⟨hvk, Or.inr ?_, fun h => absurd h hkeq⟩
-        have heq : (⟨n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val - (n₁ + 1),
-            by omega⟩ : Fin (n₂ + 1)) = D₂.parent ⟨k.val - (n₁ + 1), by omega⟩ :=
-          Fin.ext (by dsimp; omega)
-        rwa [heq] at hnp
-    by_cases hi1 : i.val ≤ n₁ <;> by_cases hj1 : j.val ≤ n₁
-    · obtain ⟨hi', hit'⟩ := htop1 i hi1 hi hit
-      obtain ⟨hj', hjt'⟩ := htop1 j hj1 hj hjt
-      exact Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ)
-        (D₁.top_unique v _ _ hi' hit' hj' hjt'))
-    · obtain ⟨hi', -⟩ := htop1 i hi1 hi hit
-      obtain ⟨hj', hjt', hnot0⟩ := htop2 j hj1 hj hjt
-      have hv1 : v ∈ U₁ := D₁.bag_subset _ hi'
-      have hv2 : v ∈ U₂ := D₂.bag_subset _ hj'
-      obtain ⟨hb1, hb2⟩ := hinter v hv1 hv2
-      have h0eq := D₂.top_unique v _ 0 hj' hjt' hb2 (Or.inl rfl)
-      have hjeq : j.val = n₁ + 1 := by
-        have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
-      exact absurd hb1 (hnot0 hjeq)
-    · obtain ⟨hi', hit', hnot0⟩ := htop2 i hi1 hi hit
-      obtain ⟨hj', -⟩ := htop1 j hj1 hj hjt
-      have hv1 : v ∈ U₁ := D₁.bag_subset _ hj'
-      have hv2 : v ∈ U₂ := D₂.bag_subset _ hi'
-      obtain ⟨hb1, hb2⟩ := hinter v hv1 hv2
-      have h0eq := D₂.top_unique v _ 0 hi' hit' hb2 (Or.inl rfl)
-      have hieq : i.val = n₁ + 1 := by
-        have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
-      exact absurd hb1 (hnot0 hieq)
-    · obtain ⟨hi', hit', -⟩ := htop2 i hi1 hi hit
-      obtain ⟨hj', hjt', -⟩ := htop2 j hj1 hj hjt
-      have heq := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) (D₂.top_unique v _ _ hi' hit' hj' hjt')
-      dsimp at heq
-      exact Fin.ext (by omega)
+  exists_mem_bag := glue_exists_mem_bag D₁ D₂
+  exists_adj_mem_bag := glue_exists_adj_mem_bag D₁ D₂ hnoedge
+  top_unique := glue_top_unique D₁ D₂ hinter
 
 private theorem SubRootedDecomp.glue_bag_zero {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
     (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)

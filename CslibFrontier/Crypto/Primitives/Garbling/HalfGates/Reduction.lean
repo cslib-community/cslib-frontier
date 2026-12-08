@@ -13,11 +13,11 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -757,9 +757,8 @@ private theorem eval_realExperiment_prvSimReduction {σ : Type}
         else ProbComp.eval ((B k).guess state none) := by
   simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_prvSimReduction]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  dsimp only
+  pmf_swap with qs
+  rcases qs with ⟨query, state⟩
   split_ifs
   · rw [← realGame_reduction _ _ _ _ BitString.add_self]
     simp only [PRF.realExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]
@@ -778,9 +777,8 @@ private theorem eval_idealExperiment_prvSimReduction {σ : Type}
         else ProbComp.eval ((B k).guess state none) := by
   simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
     eval_run_prvSimReduction]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun ⟨query, state⟩ => ?_)
-  dsimp only
+  pmf_swap with qs
+  rcases qs with ⟨query, state⟩
   split_ifs with hguard
   · rw [← simGame_reduction _ _ _ _ (slotTweak_injective k query.fn hguard.2)]
     simp only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform]

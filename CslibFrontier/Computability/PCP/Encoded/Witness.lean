@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
 
@@ -688,8 +689,7 @@ private theorem length_encSelectedAlphabet (a : SelectedAlphabet) :
     (encSelectedAlphabet a).length ≤ 21 := by
   have hpi : (encPi (Index := Fin 6) encBool a.2).length ≤ 6 * (2 * 1 + 1) :=
     length_encPi_le encBool a.2 fun _ => by simp
-  simp only [encSelectedAlphabet, length_encProd, encBool_apply, List.length_singleton]
-  omega
+  enc_len [encSelectedAlphabet]
 
 /-- Iterating normalized label compilation for logarithmically many rounds runs in polynomial
 time. -/
@@ -775,8 +775,7 @@ theorem isPolyTime_amplifyIterLabels_clog {Input : Type} {input : Input ↪ List
                 (Nat.pow_le_pow_right (Nat.le_max_right _ _) hi))
           _ = _ := by ring
       rw [← hfst] at hgr
-      simp only [length_encProd]
-      omega
+      enc_len
   exact hsndEnc.comp hiter
 
 end AmplifyLabels

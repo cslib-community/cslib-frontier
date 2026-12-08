@@ -17,13 +17,10 @@ public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Naor's bit commitment scheme from pseudorandom generators
@@ -121,7 +118,7 @@ theorem OneWay.exists_pseudorandomGenerator_three_mul {f : List Bool → List Bo
     ∃ generator : List Bool → List Bool,
       PseudorandomGenerator generator (fun n => 3 * n + 1) := by
   obtain ⟨g, hg⟩ := hf.exists_pseudorandomGenerator
-  exact ⟨_, hg.amplify (fun n => 3 * n + 1) (by polytime) (fun n => by lia)⟩
+  exact ⟨_, hg.amplify (fun n => 3 * n + 1) (by realize_ppt) (fun n => by lia)⟩
 
 /-! ### Naor bit commitment -/
 
@@ -157,10 +154,8 @@ theorem computableInPolyTime_naorCommit {α : Type} {input : α ↪ List Bool}
     (hb : ComputableInPolyTime b input encBool)
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime (fun a => naorCommit generator (r a) (b a) (seed a))
-      input encBits :=
-  let hy := hg.comp' hseed
-  hb.ite (ComputableInPolyTime.bitsXorWithInput hy.length_bits_comp
-    (hy.cons' (hr.cons' (.const [])))) hy
+      input encBits := by
+  realize_ppt [naorCommit]
 
 /-! ### Algebraic and distributional laws -/
 
@@ -198,7 +193,7 @@ theorem PseudorandomGenerator.naorCommit_indistinguishable_uniform
     ComputationallyIndistinguishable (naorCommitEnsemble generator r b)
       (fun n => BitString.uniformList (length n)) := by
   simpa only [← naorCommitEnsemble_eq_map, uniformList_map_naorCommit_id] using
-    hG.indistinguishable.map (f := fun n y => naorCommit id (r n) (b n) y) (by polytime)
+    hG.indistinguishable.map (f := fun n y => naorCommit id (r n) (b n) y) (by realize_ppt)
 
 /-- **Computational hiding of Naor bit commitment (deterministic-family formulation).**
 Commitments to any two deterministic polynomial-time bit families `b₀` and `b₁` under any
@@ -273,19 +268,7 @@ theorem isPPTOn_commitmentHidingGame {commit : List Bool → Bool → List Bool 
     (hR : receiver.IsPPT) :
     IsPPTOn (encProd encUnary (encProd encBits encBool)) encBool
       (fun ⟨n, aux, bit⟩ => commitmentHidingGame commit receiver aux bit n) := by
-  let E0 := encProd encUnary (encProd encBits encBool)
-  let EChoice := encProd (encProd encBits (encProd encBool encBool)) encBits
-  exact (IsPPTOn.preprocess hR.choose (input := E0)
-      (prepare := fun p : ℕ × List Bool × Bool => (p.1, p.2.1)) (by polytime)).bind_with
-    ((by polytime : ComputableInPolyTime
-        (fun p : (ℕ × List Bool × Bool) × ((List Bool × Bool × Bool) × List Bool) => p.1.1)
-        (encProd E0 EChoice) encUnary).sampleList.bind_with
-      (IsPPTOn.preprocess hR.guess (input := encProd (encProd E0 EChoice) encBits)
-        (prepare := fun p :
-            ((ℕ × List Bool × Bool) × ((List Bool × Bool × Bool) × List Bool)) × List Bool =>
-          (p.1.1.1, p.1.2.2,
-            commit p.1.2.1.1 (if p.1.1.2.2 then p.1.2.1.2.2 else p.1.2.1.2.1) p.2))
-        (by polytime)))
+  realize_ppt [commitmentHidingGame]
 
 /-- For any fixed challenge selector `bit`, the commitment-hiding experiment is a strict PPT
 indexed family on `(n, aux)`. -/
@@ -297,7 +280,7 @@ theorem isPPT_commitmentHidingGame {commit : List Bool → Bool → List Bool �
     (hR : receiver.IsPPT) (bit : Bool) :
     IsPPT encBool (fun n aux => commitmentHidingGame commit receiver aux bit n) :=
   (isPPTOn_commitmentHidingGame hcommit hR).preprocess (input := encProd encUnary encBits)
-    (prepare := fun p : ℕ × List Bool => (p.1, p.2, bit)) (by polytime)
+    (prepare := fun p : ℕ × List Bool => (p.1, p.2, bit)) (by realize_ppt)
 
 /-- For any polynomial-time auxiliary family `aux`, the commitment-hiding experiment is strict PPT
 in the unary security parameter `n`. -/
@@ -412,9 +395,8 @@ theorem CommitmentReceiver.isPPT_ofDeterministic {r : ℕ → List Bool} {b₀ b
     (hb₁ : ComputableInPolyTime b₁ encUnary encBool)
     (hD : Probability.IsPPT encBool D) :
     (CommitmentReceiver.ofDeterministic r b₀ b₁ D).IsPPT :=
-  ⟨(by polytime : ComputableInPolyTime _ _ _).isPPTOn,
-    IsPPTOn.preprocess hD (input := encProd encUnary (encProd encBits encBits))
-      (prepare := fun p : ℕ × List Bool × List Bool => (p.1, p.2.2)) (by polytime)⟩
+  ⟨by realize_ppt [CommitmentReceiver.ofDeterministic],
+    by realize_ppt [CommitmentReceiver.ofDeterministic]⟩
 
 @[simp] theorem eval_commitmentHidingGame_ofDeterministic
     (commit : List Bool → Bool → List Bool → List Bool)
@@ -475,14 +457,7 @@ noncomputable def naorReceiverDistinguisher (receiver : CommitmentReceiver) (bit
 theorem isPPTOn_naorReceiverDistinguisher {receiver : CommitmentReceiver}
     (hR : receiver.IsPPT) (bit : Bool) :
     IsPPTOn encAdvisedInput encBool (naorReceiverDistinguisher receiver bit) := by
-  let EChoice := encProd (encProd encBits (encProd encBool encBool)) encBits
-  exact (IsPPTOn.preprocess hR.choose (input := encAdvisedInput)
-      (prepare := Prod.fst) (by polytime)).bind_with
-    (IsPPTOn.preprocess hR.guess (input := encProd encAdvisedInput EChoice)
-      (prepare := fun p :
-          ((ℕ × List Bool) × List Bool) × ((List Bool × Bool × Bool) × List Bool) =>
-        (p.1.1.1, p.2.2, naorCommit id p.2.1.1 (if bit then p.2.1.2.2 else p.2.1.2.1) p.1.2))
-      (by polytime))
+  realize_ppt [naorReceiverDistinguisher]
 
 /-- Specializing `naorReceiverDistinguisher receiver bit` to a deterministic polynomial-time
 auxiliary input family `aux` yields a strict PPT uniform distinguisher. -/
@@ -491,7 +466,7 @@ theorem isPPT_naorReceiverDistinguisher {receiver : CommitmentReceiver}
     (haux : ComputableInPolyTime aux encUnary encBits) (bit : Bool) :
     IsPPT encBool (fun n pad => naorReceiverDistinguisher receiver bit ((n, aux n), pad)) :=
   (isPPTOn_naorReceiverDistinguisher hR bit).preprocess (input := encProd encUnary encBits)
-    (prepare := fun p : ℕ × List Bool => ((p.1, aux p.1), p.2)) (by polytime)
+    (prepare := fun p : ℕ × List Bool => ((p.1, aux p.1), p.2)) (by realize_ppt)
 
 /-- Running `commitmentHidingGame (naorCommit generator)` against `receiver` coincides with running
 `naorReceiverDistinguisher receiver bit` against the PRG output `generatorEnsemble generator n`.
@@ -781,9 +756,8 @@ theorem computableInPolyTime_naorCommitAt {α : Type} {input : α ↪ List Bool}
     (hpad : ComputableInPolyTime pad input encBits) :
     ComputableInPolyTime
       (fun a => naorCommitAt generator (r a) (openFlag a) (b a) (seed a) (pad a))
-      input encBits :=
-  hopen.ite (computableInPolyTime_naorCommit hg hr hb hseed)
-    (computableInPolyTime_naorCommit .id' hr hb hpad)
+      input encBits := by
+  realize_ppt [naorCommitAt]
 
 /-- When the unopened pad is drawn uniformly from `BitString.uniformList m`, the committed bit at
 an unopened coordinate is information-theoretically hidden and may be replaced by
@@ -841,7 +815,7 @@ theorem computableInPolyTime_naorMaskBits {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun a => naorMaskBits (openFlags a) (bits a))
       input encBits := by
   simp_rw [naorMaskBits_eq_map]
-  polytime
+  realize_ppt
 
 /-- Batch commitment using `seeds` at opened coordinates and pre-expanded `pads` at unopened
 coordinates. -/
@@ -904,7 +878,7 @@ theorem computableInPolyTime_naorCommitSplit {α : Type} {input : α ↪ List Bo
       (fun a => naorCommitSplit generator (r a) (openFlags a) (bits a) (seeds a) (pads a))
       input (encList encBits) := by
   simp_rw [naorCommitSplit_eq_map]
-  exact ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
+  realize_ppt
 
 /-- When the unopened pads are drawn independently from `BitString.sampleList m`, the distribution
 of `naorCommitSplit` depends only on the masked bits `naorMaskBits openFlags bits`. -/
@@ -1013,7 +987,7 @@ theorem computableInPolyTime_naorSelectSeeds {α : Type} {input : α ↪ List Bo
       (fun a => naorSelectSeeds (s a) (openFlags a) (bits a) (seeds a))
       input (encList encBits) := by
   simp_rw [naorSelectSeeds_eq_map]
-  exact ComputableInPolyTime.mapWithInput (by polytime) (by polytime)
+  realize_ppt
 
 /-- Select `generator seed` at opened coordinates and `pad` at unopened coordinates. -/
 def naorSelectPads (generator : List Bool → List Bool) :
@@ -1091,9 +1065,8 @@ theorem computableInPolyTime_naorVerify {α : Type} {input : α ↪ List Bool}
     (hseed : ComputableInPolyTime seed input encBits) :
     ComputableInPolyTime
       (fun a => naorVerify generator (n a) (r a) (c a) (b a) (seed a))
-      input encBool :=
-  (hseed.length_bits_comp.decide_eq' hn).bool_and'
-    (hc.beq (computableInPolyTime_naorCommit hg hr hb hseed))
+      input encBool := by
+  realize_ppt [naorVerify]
 
 theorem naorVerify_naorCommit {generator : List Bool → List Bool} {n : ℕ}
     (r : List Bool) (b : Bool) {seed : List Bool} (hseed : seed.length = n) :
@@ -1196,12 +1169,8 @@ def PseudorandomGenerator.naorGenerableBitCommitment
   verify := naorVerify generator
   polyTime_challengeLength := PRG.polyTime_length hG.polyTime hG.length_eq
   polyTime_commitLength := PRG.polyTime_length hG.polyTime hG.length_eq
-  polyTime_commit := by
-    have := hG.polyTime
-    polytime
-  polyTime_verify := by
-    have := hG.polyTime
-    polytime
+  polyTime_commit := by realize_ppt
+  polyTime_verify := by realize_ppt
   length_commit _ _ _ _ hseed := by rw [length_naorCommit, hG.length_eq, hseed]
   verify_commit _ r b _ hseed := naorVerify_naorCommit r b hseed
   eq_commit_of_verify h := eq_naorCommit_of_naorVerify h

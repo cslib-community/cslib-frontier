@@ -152,8 +152,7 @@ theorem insert_dispatch_spec {d w base key : ℕ} {tree : Tree d} {s : Data 32}
       Rep (tree.insert key) base z.mem ∧
       z.regs out = 0 ∧
       (∀ a, a < base ∨ base + span d ≤ a → z.mem a = s.mem a) := by
-  have hw : Fits w 5 := ha.of_le (by have := five_le_span d; omega)
-  apply WP.exists_execWithin
+  have := five_le_span d
   wram_exec [program, setup, hroot, harg, htag]
   wram_call (insertLoop_spec (base := base) (key := key) (tree := tree) ..) framed [hr]
     with v m ⟨hrep, hframe⟩
@@ -216,8 +215,7 @@ theorem member_dispatch_spec {d w base query : ℕ} {tree : Tree d} {s : Data 32
       z.regs out = (if tree.member query then 1 else 0) ∧
       z.regs found = (if tree.member query then 1 else 0) ∧
       z.mem = s.mem := by
-  have hw : Fits w 5 := ha.of_le (by have := five_le_span d; omega)
-  apply WP.exists_execWithin
+  have := five_le_span d
   wram_exec [program, setup, hroot, harg, htag]
   wram_call (memberLoop_spec (base := base) (query := query) (tree := tree) ..) framed [hr]
     with v m ⟨hout, hfound, hmem⟩
@@ -284,8 +282,7 @@ theorem successor_dispatch_spec {d w base stackBase₀ query : ℕ} {tree : Tree
       Rep tree base z.mem ∧
       z.regs sp = stackBase₀ ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  have hw : Fits w 5 := hstk_fit.of_le (by have := five_le_span d; omega)
-  apply WP.exists_execWithin
+  have := five_le_span d
   wram_exec [program, setup, hroot, hstk, harg, htag]
   wram_call (successor_loop_spec (stackBase₀ := stackBase₀) (base := base) (query := query)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hfound, hans, hsp, hrep, hframe⟩
@@ -370,8 +367,7 @@ theorem erase_dispatch_spec {d w base stackBase₀ key : ℕ} {tree : Tree d} {s
       z.regs sp = stackBase₀ ∧
       (∀ a, (a < base ∨ base + span d ≤ a) →
         (a < stackBase₀ ∨ stackBase₀ + d ≤ a) → z.mem a = s.mem a) := by
-  have hw : Fits w 5 := hstk_fit.of_le (by have := five_le_span d; omega)
-  apply WP.exists_execWithin
+  have := five_le_span d
   wram_exec [program, setup, hroot, hstk, harg, htag]
   wram_call (erase_loop_spec (stackBase₀ := stackBase₀) (base := base) (key := key)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hrep, hsp, hframe⟩
@@ -409,8 +405,7 @@ theorem predecessor_dispatch_spec {d w base stackBase₀ query : ℕ} {tree : Tr
       Rep tree base z.mem ∧
       z.regs sp = stackBase₀ ∧
       (∀ a, a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a → z.mem a = s.mem a) := by
-  have hw : Fits w 5 := hstk_fit.of_le (by have := five_le_span d; omega)
-  apply WP.exists_execWithin
+  have := five_le_span d
   wram_exec [program, setup, hroot, hstk, harg, htag]
   wram_call (predecessor_loop_spec (stackBase₀ := stackBase₀) (base := base) (query := query)
     (tree := tree) ..) framed [hr, hstk] with v m ⟨hfound, hans, hsp, hrep, hframe⟩
@@ -446,8 +441,6 @@ theorem minimum_dispatch_spec {d w base : ℕ} {tree : Tree d} {s : Data 32}
       (if z.regs found = 0 then none else some (z.regs out)) = tree.minimum ∧
       z.mem = s.mem := by
   have h5_le := five_le_span d
-  have hw : Fits w 5 := ha.of_le (by omega)
-  have hbase1 : Fits w (base + 1) := ha.of_le (by omega)
   have hheader := hr.header
   apply WP.exists_execWithin
   rcases hb : tree.bounds with _ | ⟨m, M⟩ <;> rw [hb] at hheader
@@ -519,16 +512,8 @@ private theorem allocSpanCode_exec {w base d : ℕ} {x : Data 32}
       x₁.mem = x.mem ∧ x₁.regs root = base ∧
       x₁.regs tableBase = base + (span d + 4 * (d + 1)) ∧ x₁.regs depth = d := by
   have h5_le := five_le_span d
-  have hw5 : Fits w 5 := ha.of_le (by omega)
-  have hspan : Fits w (span d) := ha.of_le (by omega)
-  have hd : Fits w d := ha.of_le (by omega)
-  have hf_d1 : Fits w (d + 1) := ha.of_le (by omega)
-  have hf_4d1 : Fits w ((d + 1) * 4) := ha.of_le (by omega)
-  have hf_sp : Fits w (span d + (d + 1) * 4) := ha.of_le (by omega)
-  have hf_end : Fits w (base + (span d + (d + 1) * 4)) := ha.of_le (by omega)
-  apply WP.exists_execWithin
   wram_exec [allocSpanCode, initSetup, hfr]
-  wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) hspan hd)
+  wram_call (sizeLoop_spec (w := w) (d := d) d (k := 0) (by omega) (by fits) (by fits))
     [hdepth, universeSize, span]
     with s₂ ⟨hs₂0, hs₂1, hs₂2, hs₂3, hs₂4, hs₂5, hs₂r, hs₂d, _, hs₂t, hs₂m⟩
   wram_exec [hs₂1, hs₂4, hs₂r, hs₂d, hs₂t]
@@ -543,10 +528,6 @@ private theorem initSetupCode_exec {w base d : ℕ} {x₁ : Data 32}
       Rep (Tree.empty d) base y.mem ∧
       Modifies (Block.mk base (span d + 4 * (d + 1))).footprint x₁.mem y.mem := by
   have h5_le := five_le_span d
-  have hw4 : Fits w 4 := ha.of_le (by omega)
-  have hf_d1 : Fits w (d + 1) := ha.of_le (by omega)
-  have hf_4d1 : Fits w ((d + 1) * 4) := ha.of_le (by omega)
-  have hf_end : Fits w (base + span d + (d + 1) * 4) := ha.of_le (by omega)
   obtain ⟨z, ⟨n, hn, he_init⟩, hrep, hr_z, hstk_z, _, hframe⟩ :=
     init_dispatch_spec ha hroot hdepth
   have hd_z : z.regs depth = d := (by regs_frame : z.regs depth = x₁.regs depth).trans hdepth
@@ -705,16 +686,9 @@ theorem arguments_fit {d w base stackBase₀ : ℕ}
     (hstk_lo : base + span d ≤ stackBase₀) (hstk_fit : Fits w (stackBase₀ + 4 * d))
     {s : Finset ℕ} (o : Operation) (ho : (spec d w).valid s o) (j : Fin 32) :
     Fits w (encodeOp o j) := by
-  have h5_le := five_le_span d
-  have hu_le := universeSize_le_span d
-  have h5 : Fits w 5 := hstk_fit.of_le (by omega)
-  cases o <;> simp only [encodeOp] <;> split_ifs
-  all_goals first
-    | exact fits_zero w
-    | exact h5
-    | exact h5.of_le (by decide)
-    | exact ho
-    | exact hstk_fit.of_le (by dsimp only [spec] at ho; omega)
+  have := five_le_span d
+  have := universeSize_le_span d
+  cases o <;> simp only [encodeOp] at ho ⊢ <;> split_ifs <;> fits
 
 private theorem decode_option_nat {regs : Fin 32 → ℕ} {r : Option ℕ}
     (hf : regs found = if r.isSome then 1 else 0)
@@ -746,8 +720,7 @@ theorem program_step_spec {d w base stackBase₀ : ℕ} {s : Finset ℕ} {x : Da
       (∀ a, (a < base ∨ base + span d ≤ a) →
         (a < stackBase₀ ∨ stackBase₀ + 4 * d ≤ a) → y.mem a = x.mem a) := by
   obtain ⟨t, hvalid, rfl, hrep⟩ := hx.tree
-  have ha : Fits w (base + span d) := hstk_fit.of_le (by omega)
-  have hstk_d : Fits w (stackBase₀ + d) := hstk_fit.of_le (by omega)
+  have ha : Fits w (base + span d) := by fits
   cases o with
   | insert k =>
     obtain ⟨y, n, hn, he, hyb, hyr, hr', hstk', -, hfr⟩ :=
@@ -772,7 +745,7 @@ theorem program_step_spec {d w base stackBase₀ : ℕ} {s : Finset ℕ} {x : Da
     dsimp only [decodeOp, spec]; rw [hd]; rfl
   | erase k =>
     obtain ⟨y, n, hn, he, hyb, hyr, hr', hstk', -, -, hfr⟩ :=
-      erase_call hx.bounded hvalid hrep hstk_lo hstk_d hx.root_eq hx.stackBase_eq harg.2 harg.1
+      erase_call hx.bounded hvalid hrep hstk_lo (by fits) hx.root_eq hx.stackBase_eq harg.2 harg.1
     exact ⟨y, n, by omega, he, rfl,
       ⟨hyb, hr', hstk', t.erase k, Tree.valid_erase hvalid k, Tree.elements_erase hvalid k, hyr⟩,
       fun a ha_t ha_s => hfr a ha_t (by omega)⟩
@@ -1151,22 +1124,13 @@ operation (`potential = 0`). -/
     (decode := decodeOrderedSetOp)
     (bounded := FinSetRep.bounded)
     (arguments_fit := fun o _ j _ => by
-      have h5_le := five_le_span d
-      have hu_le := universeSize_le_span d
-      have h5 : Fits w 5 := ha.of_le (by omega)
+      have := five_le_span d
+      have := universeSize_le_span d
       cases o with
       | contains q | insert q | delete q | successor q =>
-        simp only [encodeOrderedSetOp]
-        split_ifs
-        all_goals first
-          | exact fits_zero w
-          | exact h5.of_le (by decide)
-          | exact ha.of_le (by have := q.isLt; omega)
-      | minimum =>
-        simp only [encodeOrderedSetOp]
-        split_ifs
-        · exact h5
-        · exact fits_zero w)
+        have := q.isLt
+        simp only [encodeOrderedSetOp]; split_ifs <;> fits
+      | minimum => simp only [encodeOrderedSetOp]; split_ifs <;> fits)
     (encode_matches := fun o regs => by
       cases o <;> simp +decide [argMatchOrderedSetOp, encodeOrderedSetOp])
     (rep_supported := fun hreg hmem hbdd hr => by

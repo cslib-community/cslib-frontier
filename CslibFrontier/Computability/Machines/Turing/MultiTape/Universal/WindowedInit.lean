@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TakeDropUnary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.Degree
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
@@ -196,19 +197,31 @@ private lemma recode_inO : ComputableInO (fun x : List ℕ => x.map fun a => som
 
 /-! ### The intermediate value -/
 
-/-- The intermediate value: the description, `t` in unary and the coded input cells. -/
-private abbrev eMid : Desc × ℕ × List (Option ℕ) ↪ List Bool :=
-  encProd eDesc (encProd encUnary (encList eSym))
+/-- The intermediate value of the initial-window construction: the description, `t` in unary,
+and the coded input cells. -/
+private structure MidState where
+  /-- Machine description. -/
+  desc : Desc
+  /-- Step count `t` (encoded in unary). -/
+  steps : ℕ
+  /-- Recoded input tape cells `x.map fun a => some (a + 1)`. -/
+  cells : List (Option ℕ)
+
+/-- Framing encoding of `MidState`: `eDesc desc`, unary `steps`, and `encList eSym cells` in field
+order, matching `encProd eDesc (encProd encUnary (encList eSym))`. -/
+private enc_structure eMid : MidState where
+  desc : eDesc, steps : encUnary, cells : (encList eSym)
 
 /-- The intermediate value, in time linear in the encoded input plus `O((t + 1) * (L + 1))`. -/
 private lemma mid_inO : ComputableInO
-    (fun i : Desc × List ℕ × ℕ => (i.1, i.2.2, i.2.1.map fun a => some (a + 1))) eIn eMid
+    (fun i : Desc × List ℕ × ℕ => (⟨i.1, i.2.2, i.2.1.map fun a => some (a + 1)⟩ : MidState))
+    eIn eMid
     (fun i => (eIn i).length + (i.2.2 + 1) * ((encNat i.2.2).length + 1))
     fun i => (eIn i).length + (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by
   have hd := fst eDesc (encProd (encList encUnary) encNat)
   have hx := (snd eDesc (encProd (encList encUnary) encNat)).fst'
   have ht := (snd eDesc (encProd (encList encUnary) encNat)).snd'
-  refine (hd.prod ((toUnary_inO.comp ht).prod (recode_inO.comp_linear hx))).mono 4
+  refine (eMid_mk_inO hd (toUnary_inO.comp ht) (recode_inO.comp_linear hx)).mono 4
     (fun i => ?_) fun i => ?_
   all_goals
     have h := length_le_encProd_left (encList encUnary) encNat i.2
@@ -216,14 +229,14 @@ private lemma mid_inO : ComputableInO
 
 /-- The first problem from the intermediate value, in time linear in its encoding plus cubic in the
 length of the description. -/
-private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) =>
-      (⟨m.1, m.2.1, (some m.1.q₀, ⟨0, [some 0].take m.2.1, m.2.2.take (m.2.1 + 1)⟩ ::
-        List.replicate m.1.tapes ⟨0, [], []⟩)⟩ : Prob))
-    eMid eProb (fun m => (eMid m).length + (descLen m.1 + 1) ^ 3)
-    fun m => (eMid m).length + (descLen m.1 + 1) ^ 3 := by
-  have pd := fst eDesc (encProd encUnary (encList eSym))
-  have pt := (snd eDesc (encProd encUnary (encList eSym))).fst'
-  have pxs := (snd eDesc (encProd encUnary (encList eSym))).snd'
+private lemma fin_inO : ComputableInO (fun m : MidState =>
+      (⟨m.desc, m.steps, (some m.desc.q₀, ⟨0, [some 0].take m.steps, m.cells.take (m.steps + 1)⟩ ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩)⟩ : Prob))
+    eMid eProb (fun m => (eMid m).length + (descLen m.desc + 1) ^ 3)
+    fun m => (eMid m).length + (descLen m.desc + 1) ^ 3 := by
+  have pd := eMid_desc_inO
+  have pt := eMid_steps_inO
+  have pxs := eMid_cells_inO
   have hf : ComputableInO (fun d : Desc => (d.tapes, d.q₀, d.table)) eDesc
       (encProd encUnary (encProd encUnary (encList (encProd eKey eAct))))
       (fun d => (eDesc d).length) fun d => (eDesc d).length :=
@@ -241,29 +254,31 @@ private lemma fin_inO : ComputableInO (fun m : Desc × ℕ × List (Option ℕ) 
   have hr := (takeU eSym).comp_linear (pxs.prod (hs.comp_linear pt))
   have htape :=
     ((const (encIn := eMid) (encMid := encIntUnary) (0 : ℤ)).prod (hl.prod hr)).of_enc_eq
-      (encOut := eTape) (g := fun m : Desc × ℕ × List (Option ℕ) =>
-        (⟨0, if decide (m.2.1 = 0) then [] else [some 0], m.2.2.take (m.2.1 + 1)⟩ : Tape))
+      (encOut := eTape) (g := fun m : MidState =>
+        (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape))
       fun m => rfl
   have hb := (ComputableInDegree.replicate eTape).inO.comp
     ((hf.fst'.comp_linear pd).prod (const (encMid := eTape) (⟨0, [], []⟩ : Tape)))
   have hw := (htape.prod hb).of_enc_eq (encOut := encList eTape)
-    (g := fun m : Desc × ℕ × List (Option ℕ) =>
-      (⟨0, if decide (m.2.1 = 0) then [] else [some 0], m.2.2.take (m.2.1 + 1)⟩ : Tape) ::
-        List.replicate m.1.tapes ⟨0, [], []⟩)
+    (g := fun m : MidState =>
+      (⟨0, if decide (m.steps = 0) then [] else [some 0], m.cells.take (m.steps + 1)⟩ : Tape) ::
+        List.replicate m.desc.tapes ⟨0, [], []⟩)
     fun m => rfl
   refine (((eProb_mk_inO pd pt (hq.prod hw)).mono 512 (fun m => ?_) fun m => ?_).of_enc_eq
     fun ⟨_, t, _⟩ => by cases t <;> simp [eProb_apply, eProbFields])
   all_goals
-    have htapes : m.1.tapes ≤ descLen m.1 := by
+    have htapes : m.desc.tapes ≤ descLen m.desc := by
       enc_len [descLen, eDesc_apply]
-    have hcube : ((encProd encUnary eTape (m.1.tapes, (⟨0, [], []⟩ : Tape))).length + 1) ^ 3 ≤
-        216 * (descLen m.1 + 1) ^ 3 := by
+    have hcube : ((encProd encUnary eTape (m.desc.tapes, (⟨0, [], []⟩ : Tape))).length + 1) ^ 3 ≤
+        216 * (descLen m.desc + 1) ^ 3 := by
       have hk : (eTape (⟨0, [], []⟩ : Tape)).length = 4 := rfl
       rw [length_encProd, hk, encUnary_apply, List.length_replicate]
-      calc _ ≤ (6 * (descLen m.1 + 1)) ^ 3 := Nat.pow_le_pow_left (by omega) 3
+      calc _ ≤ (6 * (descLen m.desc + 1)) ^ 3 := Nat.pow_le_pow_left (by omega) 3
         _ = _ := by ring
     clear pd pt pxs hf hq hz hl hs hr htape hb hw
-    have he : (eMid m).length = (encProd eDesc (encProd encUnary (encList eSym)) m).length := rfl
+    have he : (eMid m).length =
+        (encProd eDesc (encProd encUnary (encList eSym)) (m.desc, m.steps, m.cells)).length :=
+      congrArg List.length (eMid_apply m)
     simp only [Function.comp_apply]
     split_ifs <;> omega
 
@@ -282,6 +297,6 @@ theorem initProb_inO :
     have h₁ := length_encList_recode i.2.1
     have h₂ := length_le_length_encList encUnary i.2.1
     have h₃ : i.2.2 ≤ (i.2.2 + 1) * ((encNat i.2.2).length + 1) := by nlinarith
-    enc_len at *
+    enc_len [eMid_apply] at *
 
 end Turing.MultiTapeTM.Universal.Windowed

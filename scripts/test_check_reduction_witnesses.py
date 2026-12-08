@@ -385,6 +385,77 @@ class BaselineTests(unittest.TestCase):
                 path.write_text(json.dumps({UNCERTIFIED: value}))
                 self.assertEqual(c.load_baseline(path), {UNCERTIFIED: value})
 
+    def test_module_path_and_control_delimiter_validation(self) -> None:
+        bad_entries = (
+            entry(""),
+            entry("   "),
+            entry(".lean"),
+            entry("/.lean"),
+            entry("CslibFrontier/.lean"),
+            entry("../a.lean"),
+            entry("./a.lean"),
+            entry("CslibFrontier/../A.lean"),
+            entry("CslibFrontier//A.lean"),
+            entry("CslibFrontier\\A.lean"),
+            entry("CslibFrontier/A .lean"),
+            entry("CslibFrontier/ A.lean"),
+            entry("/CslibFrontier/A.lean"),
+            entry("CslibFrontier/Crypto/Schnorr"),
+            entry(" CslibFrontier/Crypto/Schnorr.lean "),
+            entry("CslibFrontier/Crypto/Schnorr.lean\t"),
+            entry("CslibFrontier/Crypto/Schnorr.lean\n"),
+            entry("CslibFrontier/Crypto/Schnorr.lean\r"),
+            entry("CslibFrontier/Crypto/Schnorr\x00.lean"),
+            entry("CslibFrontier/Crypto/Schnorr\x0b.lean"),
+            entry("CslibFrontier/Crypto/Schnorr\x0c.lean"),
+            entry("CslibFrontier/Crypto/Schnorr\x7f.lean"),
+            {**VIA_ENTRY, "equality_module": "CslibFrontier/Crypto/GarblingWord"},
+            {**VIA_ENTRY, "equality_module": ".lean"},
+            {**VIA_ENTRY, "equality_module": "CslibFrontier/.lean"},
+            {**VIA_ENTRY, "equality_module": "../GarblingWord.lean"},
+            {**VIA_ENTRY, "equality_module": "CslibFrontier//GarblingWord.lean"},
+            {**VIA_ENTRY, "equality_module": "CslibFrontier\\GarblingWord.lean"},
+            {**VIA_ENTRY, "equality_module": "CslibFrontier/GarblingWord .lean"},
+            {**VIA_ENTRY, "equality_module": "CslibFrontier/Crypto/GarblingWord.lean\n"},
+            {**VIA_ENTRY, "program": "Cslib.Crypto.P\tinjected"},
+            {**VIA_ENTRY, "program": " Cslib.Crypto.P"},
+            {**VIA_ENTRY, "program": "Cslib.Crypto.P\x00"},
+            {**VIA_ENTRY, "certificate": "Cslib.Crypto.C\ninjected"},
+            {**VIA_ENTRY, "certificate": "Cslib.Crypto.C\x0b"},
+            {**VIA_ENTRY, "equality": "Cslib.Crypto.E\rinjected"},
+            {**VIA_ENTRY, "equality": "Cslib.Crypto.E\x0c"},
+            {**VIA_ENTRY, "headline": "Cslib.Crypto.H\tmore"},
+            {**VIA_ENTRY, "headline": "Cslib.Crypto.H "},
+            {**VIA_ENTRY, "headline": "Cslib.Crypto.H\x7f"},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\tName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\nName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\rName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x00Name": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x0bName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x0cName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Bad\x7fName": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {" Cslib.Crypto.Leading": "concrete"}},
+            {**SCOPED_ENTRY, "consumers": {"Cslib.Crypto.Trailing ": "concrete"}},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "baseline.json"
+            for value in bad_entries:
+                self.assertFalse(c.valid_entry(value), value)
+                path.write_text(json.dumps({UNCERTIFIED: value}))
+                with self.assertRaises(SystemExit, msg=value):
+                    c.load_baseline(path)
+            for bad_key in ("", "   ", f" {UNCERTIFIED}", f"{UNCERTIFIED} ",
+                            f"{UNCERTIFIED}\tbad", f"{UNCERTIFIED}\nbad",
+                            f"{UNCERTIFIED}\rbad", f"{UNCERTIFIED}\x00bad",
+                            f"{UNCERTIFIED}\x0bbad", f"{UNCERTIFIED}\x0cbad",
+                            f"{UNCERTIFIED}\x7fbad"):
+                path.write_text(json.dumps({bad_key: entry(SCHNORR_PATH)}))
+                with self.assertRaises(SystemExit, msg=bad_key):
+                    c.load_baseline(path)
+            # Empty `why` stays loadable for `--update-baseline` and is flagged by `compare`.
+            path.write_text(json.dumps({UNCERTIFIED: entry(SCHNORR_PATH, "gap", "")}))
+            self.assertEqual(c.load_baseline(path), {UNCERTIFIED: entry(SCHNORR_PATH, "gap", "")})
+
     def test_update_keeps_justifications_and_drops_stale_entries(self) -> None:
         reductions, _ = c.parse(OUTPUT)
         baseline = {EXEMPT: BASELINE[EXEMPT], CERTIFIED: entry(ELGAMAL_PATH),
@@ -408,6 +479,11 @@ class CheckerChangedTests(unittest.TestCase):
         for changed, expected in ((["scripts/reduction_witnesses_baseline.json"], True),
                                   (["scripts/SecurityPremises.lean"], True),
                                   (["scripts/check_reduction_witnesses.py"], True),
+                                  (["scripts/check_security_premises.py"], True),
+                                  (["scripts/check_hardness_assumptions.py"], True),
+                                  (["scripts/check_encoding_readability.py"], True),
+                                  (["scripts/check_changed_files.py"], True),
+                                  (["scripts/lean_outputs.py"], True),
                                   (["scripts/security_premises_baseline.json"], False),
                                   (["CslibFrontier/Crypto/Schnorr.lean", "AGENTS.md"], False)):
             with mock.patch.object(c.cer.ccf, "changed_files", return_value=(changed, [])):

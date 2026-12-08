@@ -17,6 +17,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # End-to-end Word-RAM auction client drivers (`epsMainProg`, `scaledSolveProg`, `scaledMainProg`)
@@ -278,8 +279,7 @@ theorem epsMainProg_spec {w C : ℕ} (inst : EpsInstance) (hε : 0 < inst.eps)
   refine ⟨⟨by fits, by fits, hsafe_s⟩, validHistory_bind_step hv_s (validHistory_pure w _ _),
     ?_, ?_, ?_⟩
   · rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-    have := Nat.mul_le_mul_right (4 * inst.n + 6) hbids_le
-    omega
+    stride_omega
   · rwa [clientState_bind, clientState_pure, clientResult_bind, clientResult_pure]
   · rw [clientResult_bind, clientResult_pure, inst.length_assignment]
     exact (hws_n ▸ hfit_ws).of_le (Nat.le_succ _)
@@ -346,8 +346,7 @@ theorem scaledSolveProg_spec {w C : ℕ} (inst : Instance)
   refine ⟨⟨by fits, by fits, by fits, hsafe_s⟩, hv_s, ?_,
     hws_s, hws_n, hws_sc, hM_le, hM_ge, hC_s, hout_s, hfit_ws⟩
   unfold scaledSolveProg
-  have := Nat.mul_le_mul_right (4 * inst.n + 6) hbids_le
-  omega
+  stride_omega
 
 end
 

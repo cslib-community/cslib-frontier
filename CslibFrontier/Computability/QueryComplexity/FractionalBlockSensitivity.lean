@@ -317,7 +317,7 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
       · rw [ENNReal.mul_top (by exact_mod_cast hρ)]
         exact le_top
     set S : Set (BitString n) := {z' | f z' ≠ f z}
-    set v : Block n → ℝ := fun B => (S.indicator p (flipBlock B z)).toReal
+    set v : Block n → ℝ := fun B => S.indicator (fun x => (p x).toReal) (flipBlock B z)
     have hvi (i : Fin n) :
         ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B ≤ ε.toReal := by
       calc ∑ B ∈ Finset.univ.filter (fun B : Block n => i ∈ B), v B
@@ -325,15 +325,14 @@ theorem isMarginallyStableAt_iff_fractionalBlockSensitivityAt_le {ρ : ℝ≥0} 
             Finset.sum_le_sum fun B _ => by
               ennreal_to_real using Set.indicator_le_self S p (flipBlock B z)
         _ = (p.toOuterMeasure {z' | z' i ≠ z i}).toReal := by
-            rw [toOuterMeasure_ne_eq_sum p z i, ENNReal.toReal_sum fun B _ => p.apply_ne_top _]
+            rw [toOuterMeasure_ne_eq_sum p z i]
+            ennreal_to_real
         _ ≤ ε.toReal := by ennreal_to_real using hp i
     have hv := sum_le_mul_of_forall (f := f) (x := z) (v := v) ENNReal.toReal_nonneg
-      (fun B => ENNReal.toReal_nonneg)
+      (fun B => Set.indicator_nonneg (fun _ _ => ENNReal.toReal_nonneg) _)
       (fun B hB => by simp [v, Set.indicator_of_notMem (show flipBlock B z ∉ S from hB)]) hvi
     have hle : ∑ B, v B ≤ ρ * ε.toReal :=
       hv.trans (mul_le_mul_of_nonneg_right h ENNReal.toReal_nonneg)
-    have hfin (B : Block n) : S.indicator p (flipBlock B z) ≠ ⊤ :=
-      ne_top_of_le_ne_top (p.apply_ne_top _) (Set.indicator_le_self _ p _)
     rw [toOuterMeasure_eq_sum p z]
     ennreal_to_real
     exact hle

@@ -122,7 +122,6 @@ private theorem one_sub_pow_le_figure1 {N k d m : ℕ} (hN : 0 < N)
   have hδ1 : 1 / (4 * (d : ℝ) + 1) ≤ 1 := by
     rw [div_le_one (by positivity)]
     cast_linarith
-  have hδE : ENNReal.ofReal (1 / (4 * (d : ℝ) + 1)) ≤ 1 := ENNReal.ofReal_le_one.mpr hδ1
   refine (pow_le_pow_left' (tsub_le_tsub_left hδ 1) m).trans ?_
   ennreal_to_real
   calc (1 - 1 / (4 * (d : ℝ) + 1)) ^ m ≤ Real.exp (-1) := by
@@ -174,8 +173,6 @@ theorem exists_lie_two_fifths_lt_figure1 (P : Params) {d : ℕ} (hd : 150 ≤ d)
   have hinv : 1 / (P.grid : ℝ) ≤ 1 / 10000 :=
     one_div_le_one_div_of_le (by norm_num) (by linarith)
   have hpow := one_sub_pow_le_figure1 hNnat hδ₀ hm
-  have h1 : ENNReal.ofReal (1 / 200) ≤ 1 := ENNReal.ofReal_le_one.mpr (by norm_num)
-  have h2 : (1 - (k : ℝ≥0∞) / P.grid) ^ m ≤ 1 := pow_le_one₀ (by positivity) tsub_le_self
   have h3 : (k : ℝ≥0∞) / P.grid ≤ 1 :=
     ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast hkN)
   ennreal_to_real at hpow ⊢

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.Fits
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -97,19 +98,10 @@ theorem classPages_zero (spp : ℕ) : classPages 0 spp = 0 := rfl
 
 private theorem div_pred_of_mod_eq_zero {cnt spp : ℕ} (hspp : 0 < spp) (h0 : cnt ≠ 0)
     (hm : cnt % spp = 0) : (cnt - 1) / spp = cnt / spp - 1 := by
-  have hq : cnt = spp * (cnt / spp) := by
-    have hmod := Nat.div_add_mod cnt spp
-    omega
-  have hpos : 0 < cnt / spp := by
-    rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-    · rw [hd, Nat.mul_zero] at hq
-      exact absurd hq h0
-    · exact hd
+  have hq : cnt = spp * (cnt / spp) := by stride_omega
+  have hle : spp ≤ cnt := Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hm)
   have hsub : cnt - 1 = spp * (cnt / spp - 1) + (spp - 1) := by
-    calc cnt - 1 = spp * (cnt / spp) - 1 := congrArg (· - 1) hq
-      _ = spp * (cnt / spp - 1 + 1) - 1 := by rw [Nat.sub_add_cancel hpos]
-      _ = spp * (cnt / spp - 1) + spp - 1 := by rw [Nat.mul_add, Nat.mul_one]
-      _ = spp * (cnt / spp - 1) + (spp - 1) := by omega
+    rw [Nat.mul_sub, Nat.mul_one, ← hq]; omega
   rw [hsub, Nat.mul_add_div hspp, Nat.div_eq_of_lt (Nat.sub_lt hspp Nat.one_pos), Nat.add_zero]
 
 theorem classPages_succ {cnt spp : ℕ} (hspp : 0 < spp) :
@@ -123,20 +115,14 @@ theorem classPages_succ {cnt spp : ℕ} (hspp : 0 < spp) :
     have hdiv_pred : (cnt - 1) / spp = if cnt % spp = 0 then cnt / spp - 1 else cnt / spp := by
       split_ifs with hm
       · exact div_pred_of_mod_eq_zero hspp h0 hm
-      · have hmod := Nat.div_add_mod cnt spp
-        have hm_pos : 0 < cnt % spp := Nat.pos_of_ne_zero hm
-        have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by omega
+      · have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by stride_omega
         rw [hsub, Nat.mul_add_div hspp,
           Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)),
           Nat.add_zero]
     rw [hdiv_pred]
     split_ifs with hm
-    · have hpos : 0 < cnt / spp := by
-        rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-        · have hdm := Nat.div_add_mod cnt spp
-          rw [hd, hm, Nat.mul_zero, Nat.zero_add] at hdm
-          exact absurd hdm.symm h0
-        · exact hd
+    · have hpos : 0 < cnt / spp :=
+        Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hm)) hspp
       omega
     · rfl
 
@@ -1160,14 +1146,8 @@ private theorem slab_arena_slot_ne {c : SlabPoolConfig} {g : ℕ → ℕ × ℕ}
   intro heq
   obtain ⟨hspp₁, _, hmul₁⟩ := hgeom cl₁ hcl₁
   obtain ⟨hspp₂, _, hmul₂⟩ := hgeom cl₂ hcl₂
-  have hb₁ : k₁ % (g cl₁).1 * (g cl₁).2 + j₁ < c.pageCells := by
-    have := Nat.mul_le_mul_right (g cl₁).2 (Nat.mod_lt k₁ hspp₁)
-    rw [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at this
-    omega
-  have hb₂ : k₂ % (g cl₂).1 * (g cl₂).2 + j₂ < c.pageCells := by
-    have := Nat.mul_le_mul_right (g cl₂).2 (Nat.mod_lt k₂ hspp₂)
-    rw [Nat.succ_eq_add_one, Nat.add_mul, Nat.one_mul] at this
-    omega
+  have hb₁ : k₁ % (g cl₁).1 * (g cl₁).2 + j₁ < c.pageCells := by stride_omega
+  have hb₂ : k₂ % (g cl₂).1 * (g cl₂).2 + j₂ < c.pageCells := by stride_omega
   rw [Nat.add_assoc _ (_ * _), Nat.add_assoc _ (_ * _)] at heq
   obtain ⟨hoff, hq⟩ := Nat.eq_of_add_mul_eq hb₁ hb₂
     ((Nat.add_comm _ _).trans (heq.trans (Nat.add_comm _ _)))
@@ -1382,12 +1362,8 @@ private theorem div_eq_classPages_of_mod_eq_zero {cnt spp : ℕ} (hspp : 0 < spp
   by_cases h0 : cnt = 0
   · subst h0
     simp [classPages]
-  · have hq := Nat.div_add_mod cnt spp
-    have hpos : 0 < cnt / spp := by
-      rcases Nat.eq_zero_or_pos (cnt / spp) with hd | hd
-      · rw [hd, hmod] at hq
-        omega
-      · exact hd
+  · have hpos : 0 < cnt / spp :=
+      Nat.div_pos (Nat.le_of_dvd (Nat.pos_of_ne_zero h0) (Nat.dvd_of_mod_eq_zero hmod)) hspp
     simp only [classPages, ite_eq_right h0, div_pred_of_mod_eq_zero hspp h0 hmod]
     omega
 
@@ -1397,9 +1373,7 @@ private theorem classPages_lt_of_mod_ne_zero {cnt spp : ℕ} (hspp : 0 < spp)
     intro h
     subst h
     exact hmod (Nat.zero_mod spp)
-  have hq := Nat.div_add_mod cnt spp
-  have hm_pos : 0 < cnt % spp := Nat.pos_of_ne_zero hmod
-  have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by omega
+  have hsub : cnt - 1 = spp * (cnt / spp) + (cnt % spp - 1) := by stride_omega
   simp only [classPages, ite_eq_right h0]
   rw [hsub, Nat.mul_add_div hspp,
     Nat.div_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ 1) (Nat.mod_lt cnt hspp)), Nat.add_zero]
@@ -1960,13 +1934,8 @@ private theorem slabPoolRep_alloc_view {c : SlabPoolConfig} {g : ℕ → ℕ × 
 
 private theorem slab_cnt_lt_of_div {cnt spp maxP maxS : ℕ} (hspp_pos : 0 < spp)
     (hspp_le : spp ≤ maxS) (hp : cnt / spp < maxP) : cnt < maxP * maxS := by
-  have hd := Nat.div_add_mod cnt spp
-  have hm := Nat.mod_lt cnt hspp_pos
-  have h1 : spp * (cnt / spp + 1) ≤ maxP * maxS := by
-    rw [Nat.mul_comm maxP maxS]
-    exact Nat.mul_le_mul hspp_le hp
-  rw [Nat.mul_add, Nat.mul_one] at h1
-  omega
+  have h1 : cnt < maxP * spp := by stride_omega
+  stride_omega
 
 private theorem framedTriple_allocSlabProg_tail {w : ℕ} {a : SlabAllocArgs} {g : ℕ → ℕ × ℕ}
     {sl : ℕ → List SlabEntry} {s₀ s₂ : Memory.State} {pg : ℕ}
@@ -2789,25 +2758,14 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
 /-! ## Section 6: Uniform Parameter-Free `Realizes .exact` Certificates -/
 
 private theorem mul_add_lt_mul_of_lt {a A b B : ℕ} (ha : a < A) (hb : b < B) :
-    a * B + b < A * B := by
-  have : a + 1 ≤ A := ha
-  calc a * B + b < a * B + B := Nat.add_lt_add_left hb _
-    _ = (a + 1) * B := by rw [Nat.add_mul, Nat.one_mul]
-    _ ≤ A * B := Nat.mul_le_mul_right B this
+    a * B + b < A * B := by stride_omega
 
 private theorem slab_arena_idx_lt_total {pg s spp sc pageCells maxPages j : ℕ}
     (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp) (hj : j < sc) :
     pg * pageCells + s % spp * sc + j < maxPages * pageCells := by
-  have hm : s % spp < spp := Nat.mod_lt _ hspp
-  have hmul : spp * sc ≤ pageCells := by
-    rw [Nat.mul_comm]
-    exact (Nat.le_div_iff_mul_le hspp).mp hsc
-  have h1 : (s % spp + 1) * sc ≤ spp * sc := Nat.mul_le_mul_right sc hm
-  have h2 : s % spp * sc + j < pageCells := by
-    rw [Nat.add_mul, Nat.one_mul] at h1
-    omega
-  rw [Nat.add_assoc]
-  exact mul_add_lt_mul_of_lt hpg h2
+  have hmul : spp * sc ≤ pageCells := by stride_omega
+  have h2 : s % spp * sc + j < pageCells := by stride_omega
+  stride_omega
 
 private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
     (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
@@ -2822,15 +2780,8 @@ private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
   · by_cases hsc0 : sc = 0
     · simp only [hsc0, Nat.mul_zero, Nat.add_zero]
       exact lt_trans (mul_add_lt_mul_of_lt hpg (Nat.pos_of_ne_zero hpc)) hcap
-    · have hm : s % spp < spp := Nat.mod_lt _ hspp
-      have hmul : spp * sc ≤ pageCells := by
-        rw [Nat.mul_comm]
-        exact (Nat.le_div_iff_mul_le hspp).mp hsc
-      have h1 : (s % spp + 1) * sc ≤ spp * sc := Nat.mul_le_mul_right sc hm
-      have h2 : s % spp * sc < pageCells := by
-        rw [Nat.add_mul, Nat.one_mul] at h1
-        have : 0 < sc := Nat.pos_of_ne_zero hsc0
-        omega
+    · have hmul : spp * sc ≤ pageCells := by stride_omega
+      have h2 : s % spp * sc < pageCells := by stride_omega
       exact lt_trans (mul_add_lt_mul_of_lt hpg h2) hcap
 
 private theorem SlabPoolEnv.maxPages_fits {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c) :

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Self-Contained Word-RAM Double Tabulation and High-Independence Hashing (`[Thorup2013]`)
@@ -143,6 +144,8 @@ theorem topWords_add_botWords (c d b : ℕ) :
 @[expose] def botAddr (base c d b : ℕ) (j : Fin d) (y : Fin (2 ^ b)) : ℕ :=
   base + c * d * 2 ^ b + j.val * 2 ^ b + y.val
 
+attribute [local wram_arith] topWords botWords space topAddr botAddr
+
 theorem topAddr_lt_base_add_topWords (base c d b : ℕ) (i : Fin c) (j : Fin d) (ch : Fin (2 ^ b)) :
     topAddr base c b i j ch < base + topWords c d b := by
   dsimp only [topAddr, topWords]
@@ -265,11 +268,11 @@ theorem SeedRep.congr_mem {base c d b M : ℕ}
   have hsp := topWords_add_botWords c d b
   refine ⟨fun i j ch => ?_, fun j y => ?_⟩
   · have hlt := topAddr_lt_base_add_topWords base c d b i j ch
-    have hge : base ≤ topAddr base c b i j ch := by dsimp only [topAddr]; omega
-    rw [heq _ hge (by dsimp only [topWords, botWords] at hsp hlt; omega)]
+    have hge : base ≤ topAddr base c b i j ch := by wram_omega
+    rw [heq _ hge (by wram_omega)]
     exact hrep.1 i j ch
   · have hlt := botAddr_lt_base_add_space base c d b j y
-    have hge : base ≤ botAddr base c d b j y := by dsimp only [botAddr]; omega
+    have hge : base ≤ botAddr base c d b j y := by wram_omega
     rw [heq _ hge hlt]
     exact hrep.2 j y
 
@@ -282,12 +285,12 @@ theorem extractSeed_congr_mem {base c d b M : ℕ} {mem mem' : ℕ → ℕ}
   · funext i j ch
     rw [extractTop_apply, extractTop_apply]
     have hlt := topAddr_lt_base_add_topWords base c d b i j ch
-    have hge : base ≤ topAddr base c b i j ch := by dsimp only [topAddr]; omega
-    rw [heq _ hge (by dsimp only [topWords, botWords] at hsp hlt; omega)]
+    have hge : base ≤ topAddr base c b i j ch := by wram_omega
+    rw [heq _ hge (by wram_omega)]
   · funext j y
     rw [extractBot_apply, extractBot_apply]
     have hlt := botAddr_lt_base_add_space base c d b j y
-    have hge : base ≤ botAddr base c d b j y := by dsimp only [botAddr]; omega
+    have hge : base ≤ botAddr base c d b j y := by wram_omega
     rw [heq _ hge hlt]
 
 /-! ## Section 2: Register layout and randomized seed resampling (`resampleCode`) -/
@@ -398,8 +401,7 @@ theorem resampleCode_execRand {w base c d b M : ℕ} {x : Data 12}
     (hfit_1 : Fits w 1) :
     ExecRand w (resampleCode c d b M) x (resampleComp base c d b M x) := by
   have hsp := topWords_add_botWords c d b
-  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) :=
-    hfit_space.of_le (by dsimp only [topWords, botWords] at hsp; omega)
+  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) := by wram_omega
   have hfit_top : Fits w (base + c * d * 2 ^ b) := by fits
   have hfit_bot : Fits w (d * 2 ^ b) := by fits
   unfold resampleCode resampleSetup1Code resampleSetup2Code
@@ -463,9 +465,7 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
   refine ⟨hy2_0, ⟨?_, ?_⟩, ?_, ?_⟩
   · intro i j ch
     have hidx_lt : (j.val * c + i.val) * 2 ^ b + ch.val < c * d * 2 ^ b := by
-      have h := topAddr_lt_base_add_topWords base c d b i j ch
-      dsimp only [topAddr, topWords] at h
-      omega
+      wram_omega [topAddr_lt_base_add_topWords base c d b i j ch]
     have hm_eq : z2.1.mem (topAddr base c b i j ch) = z1.1.mem (topAddr base c b i j ch) := by
       dsimp only [topAddr]
       rw [Nat.add_assoc]
@@ -488,12 +488,8 @@ theorem mem_support_resampleComp {base c d b M : ℕ} {x : Data 12}
     change z2.1.mem (botAddr base c d b j y) = (extractBot base c d b M z2.1.mem j y).val
     rw [extractBot_apply, Cslib.WordRAM.wordOfNat_val_of_lt hlt_val]
   · intro a ha
-    have ha2 : a < base + c * d * 2 ^ b ∨ base + c * d * 2 ^ b + d * 2 ^ b ≤ a := by
-      dsimp only [topWords, botWords] at hsp
-      omega
-    have ha1 : a < base ∨ base + c * d * 2 ^ b ≤ a := by
-      dsimp only [topWords, botWords] at hsp
-      omega
+    have ha2 : a < base + c * d * 2 ^ b ∨ base + c * d * 2 ^ b + d * 2 ^ b ≤ a := by wram_omega
+    have ha1 : a < base ∨ base + c * d * 2 ^ b ≤ a := by wram_omega
     change z2.1.mem a = x.mem a
     rw [hframe2 a ha2]
     exact hframe1 a ha1
@@ -690,8 +686,7 @@ private theorem evalSetupCode_exec {w base c d b : ℕ} {x : Data 12}
     (hfit_pow_b : Fits w (2 ^ b)) :
     Exec w (evalSetupCode c d b) x (evalSetupData base c d b x) 8 := by
   have hsp := topWords_add_botWords c d b
-  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) :=
-    hfit_space.of_le (by dsimp only [topWords, botWords] at hsp; omega)
+  have hfit_end : Fits w (base + c * d * 2 ^ b + d * 2 ^ b) := by wram_omega
   unfold evalSetupCode evalSetupData
   wram_exec [hbase]
 
@@ -782,8 +777,7 @@ private theorem innerLoop_exec {w base c d b U r2 r4 r5 : ℕ} {x_init : Data 12
           calc c ≤ c + 1 := Nat.le_succ c
             _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
             _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        dsimp only [space]
-        omega)
+        wram_omega)
     refine WP.Exact.exists_exec (WP.Exact.loop_iter hc ?_)
     wram_exec [innerBody, h3, h6, h7, h8, h10, hch_eq, hmem_at, hxor_eq, hshift_eq,
       show base + (j.val * c + i) * 2 ^ b + ch.val = topAddr base c b ⟨i, hi_lt⟩ j ch from rfl]
@@ -842,8 +836,7 @@ private theorem outerLoop_exec {w base c d b U M : ℕ} {x_init : Data 12}
           calc c ≤ c + 1 := Nat.le_succ c
             _ ≤ (c + 1) * d := Nat.le_mul_of_pos_right _ hd_pos
             _ ≤ (c + 1) * d * 2 ^ b := Nat.le_mul_of_pos_right _ hb_pos
-        dsimp only [space]
-        omega)
+        wram_omega)
     obtain ⟨yj, hyj⟩ : ∃ v, simpleTabTuple T₁ (charDigits c b u) ⟨j, hj_lt⟩ = v := ⟨_, rfl⟩
     have hmem_bot : x_init.mem (botAddr base c d b ⟨j, hj_lt⟩ yj) = (T₂ ⟨j, hj_lt⟩ yj).val :=
       hbot ⟨j, hj_lt⟩ yj
@@ -1087,25 +1080,23 @@ abbrev provableD (c_exp : ℕ) : ℕ :=
 abbrev provableB (n_max : ℕ) : ℕ :=
   (1 + Nat.clog 2 (max n_max 4)) / 2
 
-theorem one_le_provableC (c_exp : ℕ) : 1 ≤ provableC c_exp := by
-  dsimp only [provableC]
-  omega
+attribute [local wram_arith] provableC provableD provableB
+
+theorem one_le_provableC (c_exp : ℕ) : 1 ≤ provableC c_exp := by wram_omega
 
 theorem one_le_provableB (n_max : ℕ) : 1 ≤ provableB n_max := by
-  dsimp only [provableB]
   have h2 : 2 = Nat.clog 2 4 := by decide
   have hclog : 2 ≤ Nat.clog 2 (max n_max 4) := by
     rw [h2]
     exact Nat.clog_mono_right 2 (le_max_right n_max 4)
-  omega
+  wram_omega
 
 /-- `2 ^ provableB n_max ≤ 4 * max n_max 4` for every `n_max : ℕ`. -/
 theorem two_pow_provableB_le (n_max : ℕ) : 2 ^ provableB n_max ≤ 4 * max n_max 4 := by
   have hb_le : provableB n_max ≤ Nat.log 2 (max n_max 4) + 2 := by
-    dsimp only [provableB]
     have hclog : Nat.clog 2 (max n_max 4) ≤ Nat.log 2 (max n_max 4) + 1 :=
       Nat.clog_le_of_le_pow (le_of_lt (Nat.lt_pow_succ_log_self (by decide) _))
-    omega
+    wram_omega
   calc 2 ^ provableB n_max
       ≤ 2 ^ (Nat.log 2 (max n_max 4) + 2) := Nat.pow_le_pow_right (by decide) hb_le
     _ = 4 * 2 ^ Nat.log 2 (max n_max 4) := by ring
@@ -1116,20 +1107,17 @@ footprint `space (provableC c_exp) (provableD c_exp) (provableB n_max)`. -/
 theorem two_pow_provableB_le_space (c_exp n_max : ℕ) :
     2 ^ provableB n_max ≤ space (provableC c_exp) (provableD c_exp) (provableB n_max) := by
   have hc : 1 ≤ provableC c_exp := one_le_provableC c_exp
-  have hd : 1 ≤ provableD c_exp := by dsimp only [provableD]; omega
+  have hd : 1 ≤ provableD c_exp := by wram_omega
   have hle : 1 * 2 ^ provableB n_max ≤
       ((provableC c_exp + 1) * provableD c_exp) * 2 ^ provableB n_max :=
     Nat.mul_le_mul_right _ (by nlinarith)
-  dsimp only [space]
-  omega
+  wram_omega
 
 /-- Whenever `U ≤ max n_max 4 ^ c_exp`, `U ≤ 2 ^ (provableC c_exp * provableB n_max)`. -/
 theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
     (hU : U ≤ max n_max 4 ^ c_exp) :
     U ≤ 2 ^ (provableC c_exp * provableB n_max) := by
-  have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * provableB n_max := by
-    dsimp only [provableB]
-    omega
+  have hclog_le : Nat.clog 2 (max n_max 4) ≤ 2 * provableB n_max := by wram_omega
   have hn_le : max n_max 4 ≤ 2 ^ (2 * provableB n_max) :=
     (Nat.le_pow_clog (by decide) (max n_max 4)).trans (Nat.pow_le_pow_right (by decide) hclog_le)
   calc U ≤ max n_max 4 ^ c_exp := hU

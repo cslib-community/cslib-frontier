@@ -569,18 +569,14 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   let adj := off + (n + 1)
   let cur := adj + 4 * m
   let fEnd := cur + n
-  have hfit_n1 : Fits w (n + 1) := hfit.of_le (by omega)
-  have hfit_m1 : Fits w (m + 1) := hfit.of_le (by omega)
-  have hfit_2m : Fits w (2 * m) := hfit.of_le (by omega)
-  have hfit_off : Fits w (off + (n + 1)) := hfit.of_le (by omega)
-  have hfit_adj : Fits w (off + (n + 1) + 4 * m) := hfit.of_le (by omega)
+  have hfit_off : Fits w (off + (n + 1)) := by fits
   let s₀ : Memory.State := ⟨clear s.mem off (n + 1), off + (n + 1)⟩
   have hwf₀ : Memory.WellFormed w s₀ := hwf.step (o := .alloc (n + 1)) hfit_off
   have hin₀ : HoldsIndexedEdges edgeBase es s₀.mem :=
     hin.congr fun x hx1 hx2 => clear_of_not_owns (by dsimp only [Block.Owns]; omega)
   have hzero₀ : ∀ j < n + 1, s₀.mem (off + j) = 0 := fun j hj =>
     clear_of_owns (Block.owns_add (b := ⟨off, n + 1⟩) hj)
-  obtain ⟨hsafe₁, hft_cnt⟩ := csrCount_framed h16 hwf₀ hfit_m1 hfit_2m hin₀
+  obtain ⟨hsafe₁, hft_cnt⟩ := csrCount_framed h16 hwf₀ (by fits) (by fits) hin₀
     (by omega) (by dsimp only [s₀]; omega) hzero₀
   let s₁ := (Memory.spec 0).clientState s₀ (iterate csrCountStep ⟨edgeBase, off⟩ m 0)
   obtain ⟨hv₁, hm₁, hmod₁, hs₁_fr, hwf₁, hdeg₁, hend₁⟩ := framedTriple_iff_realization.mp hft_cnt
@@ -601,8 +597,8 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
     rw [hs₁_sum (n + 1) (le_refl (n + 1)), Finset.sum_range_succ]
     rw [show degAt n = 0 from dite_eq_right (Nat.lt_irrefl n), Nat.add_zero, hsum_deg]
   have hsum_fit : Fits w (∑ i ∈ Finset.range (n + 1), s₁.mem (off + i)) :=
-    hsum_n1 ▸ hfit_2m
-  have hft_ps := prefixSumProg_spec hwf₁ hfit_n1 (by rw [hs₁_fr]) hsum_fit
+    hsum_n1 ▸ (by fits : Fits w (2 * m))
+  have hft_ps := prefixSumProg_spec hwf₁ (by fits) (by rw [hs₁_fr]) hsum_fit
   let s₂_pre := (Memory.spec 0).clientState s₁ (prefixSumProg off (n + 1))
   obtain ⟨hv_ps, hm_ps, hmod_ps, hs₂_res, hs₂_fr, hwf₂_pre, hs₂_vals⟩ :=
     framedTriple_iff_realization.mp hft_ps
@@ -622,7 +618,7 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
         (hmod₁.mem_eq_of_not_mem (by dsimp only [s₀]; omega) (by region_omega)))
   let s₂_cur : Memory.State := ⟨s₂_pre.mem, fEnd⟩
   have hwf₂_cur : Memory.WellFormed w s₂_cur :=
-    ⟨hfit.of_le (by dsimp only [s₂_cur, fEnd, cur, adj, off, m]; omega), hwf₂_pre.mem_fits⟩
+    ⟨by dsimp only [s₂_cur, fEnd, cur, adj, off, m]; fits, hwf₂_pre.mem_fits⟩
   have hs₂_copy_fit : ∀ i < n, Fits w (s₂_cur.mem (off + i)) := fun i hi => hwf₂_pre.mem_fits _
   let s₂ := (Memory.spec 0).clientState s₂_cur (Memory.copy off cur n)
   have hcp := Memory.FramedTriple.copy (s := s₂_cur) (src := off) (dst := cur) (n := n)
@@ -638,7 +634,7 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
   have hs₂_cur_eq : ∀ u : Fin n, s₂.mem (cur + u.val) = offFn u.castSucc := fun u => by
     rw [hs₂_mem_eq, Cslib.WordRAM.ArrayCopy.copyPrefix_read u.isLt]
     exact hoffFn_eq u.val (by omega)
-  obtain ⟨hsafe₃, hft_sc⟩ := csrScatter_framed offFn h16 hfit_m1 hfit_n1 hfit_2m
+  obtain ⟨hsafe₃, hft_sc⟩ := csrScatter_framed offFn h16 (by fits) (by fits) (by fits)
     ⟨rfl, rfl, by omega⟩ hs₂_fr_eq hwf₂ hs₂_in hoffFn_mono hoffFn_diff hoffVal_n hs₂_cur_eq
   refine ⟨hsafe₁, hs₁_fr, hs₂_fr.trans hs₁_fr, hsum_fit, hsafe₃, ?_⟩
   exact Memory.FramedTriple.mono
@@ -646,8 +642,9 @@ private theorem buildUndirCSR_word_spec {w n edgeBase : ℕ} {es : List (Indexed
     (Memory.FramedTriple.allocBlock_bind hfit_off
     (Memory.FramedTriple.seq hft_cnt (by region_omega)
     (Memory.FramedTriple.seq hft_ps (by region_omega)
-    (Memory.FramedTriple.allocBlockDirty_bind_at (hs₂_fr.trans hs₁_fr) hfit_adj
-    (Memory.FramedTriple.allocBlockDirty_bind (hfit.of_le (by omega) : Fits w (cur + n))
+    (Memory.FramedTriple.allocBlockDirty_bind_at (hs₂_fr.trans hs₁_fr)
+      (show Fits w (off + (n + 1) + 4 * m) by fits)
+    (Memory.FramedTriple.allocBlockDirty_bind (show Fits w (cur + n) by fits)
     (Memory.FramedTriple.seq hcp (by region_omega)
     (Memory.FramedTriple.call hft_sc (by region_omega)
       fun _ t₃ ⟨hfr₃, hwt₃, hperm₃⟩ (hm₃ : Memory.Modifies _ s₂ t₃) => by

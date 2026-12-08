@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
@@ -179,11 +178,8 @@ private theorem exists_aeval_update_one_eq (x : σ) (p : MvPolynomial σ R) :
       rw [map_add, Finsupp.degree_single]
     have h2 : (∑ i ∈ range (m x), (X x : MvPolynomial σ R) ^ i).totalDegree ≤ m x - 1 := by
       total_degree
-      exact Nat.le_sub_one_of_lt (mem_range.1 ‹_›)
     have h3 : m.degree ≤ p.totalDegree := le_totalDegree hm
     total_degree
-    simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply]
-    omega
 
 private theorem one_sub_X_mul_aeval_update_zero_mem {x : σ} (hx : boolAxiom x ∈ F)
     {g : MvPolynomial σ R} (hg : g ∈ F) (hgd : g.totalDegree ≤ d) :
@@ -245,8 +241,7 @@ private theorem refutableInDegree_of_cases {x : σ} (hx : boolAxiom x ∈ F)
         have eq : L * (X v * q) = X v * (L * q) := mul_left_comm _ _ _
         simp only [Submodule.mem_comap, LinearMap.mulLeft_apply] at hq ⊢
         rw [eq]
-        refine X_mul_mem_derivable hq (eq ▸ (totalDegree_mul _ _).trans ?_)
-        omega) 1 h1
+        refine X_mul_mem_derivable hq (eq ▸ by total_degree)) 1 h1
     simpa using this
   -- with `L`, every input of the restriction to `x := a'` is derivable
   obtain ⟨ls, hls, h1, hd⟩ := h₁
@@ -392,9 +387,8 @@ private theorem monomial_sub_mapRange_mem {m : σ →₀ ℕ} (hbool : ∀ x ∈
     have hstep : X x * (monomial n (1 : R) - monomial (cap n) 1) ∈ derivable F d := by
       refine X_mul_mem_derivable ih (by
         have := (degree_mapRange_min_one n).trans_le (card_support_le_degree n)
-        total_degree
-        simp only [Finsupp.sum, id_eq, ← Finsupp.degree_apply, hcap]
-        omega)
+        rw [← hcap] at this
+        total_degree)
     by_cases hx : n x = 0
     · have : cap (Finsupp.single x 1 + n) = Finsupp.single x 1 + cap n := by
         ext i
@@ -431,7 +425,7 @@ theorem sub_mem_derivable_of_forall_eval_bitPoint (hbool : ∀ v, boolAxiom v �
     {p q : MvPolynomial σ R} (hp : p.totalDegree ≤ d) (hq : q.totalDegree ≤ d)
     (h : ∀ x : σ → Bool, eval (BitString.bitPoint x) p = eval (BitString.bitPoint x) q) :
     p - q ∈ derivable F d := by
-  have hrd : (p - q).totalDegree ≤ d := (totalDegree_sub _ _).trans (max_le hp hq)
+  have hrd : (p - q).totalDegree ≤ d := by total_degree
   have h0 (x : σ → Bool) : eval (BitString.bitPoint x) (p - q) = 0 := by
     rw [map_sub, h x, sub_self]
   generalize p - q = r at hrd h0 ⊢

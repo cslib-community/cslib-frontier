@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Polynomial-time runs of a fixed deterministic machine
@@ -257,9 +258,7 @@ theorem computableInPolyTime_trackedRun (tm : MultiTapeTM k Bool State) :
       StackTape.length_nil], by simp [FiniteCfg.init], fun i => by simp⟩)
     (fun _ _ _ _ h => h.trackedStep)
     (size := fun x => C * ((encProd encBits encUnary x).length +
-      (encProd encBits encUnary x).length + 1))
-    ((PolyBounded.const _).mul ((PolyBounded.self.add PolyBounded.self).add
-      (PolyBounded.const 1))) ?_).1
+      (encProd encBits encUnary x).length + 1)) (by growth_poly) ?_).1
   intro x i c hi hc
   refine (hC _ _ _ hc).trans (Nat.mul_le_mul_left C ?_)
   have h1 := length_le_encProd_left encBits encUnary x

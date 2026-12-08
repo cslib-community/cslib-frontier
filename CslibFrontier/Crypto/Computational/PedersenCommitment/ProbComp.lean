@@ -17,7 +17,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -118,17 +118,7 @@ theorem isPPTOn_pedersenCommitProb :
     IsPPTOn (encProd encUnary (encProd F.pedersenScheme.encodeKey encBits))
       (encProd encBits encBits)
       (fun ((n, key, msg) : ℕ × F.PedersenKey × List Bool) => F.pedersenCommitProb n key msg) := by
-  let E := encProd encUnary (encProd F.pedersenScheme.encodeKey encBits)
-  have hd : ComputableInPolyTime
-      (fun x : ℕ × F.PedersenKey × List Bool => x.2.1.desc) E F.encDesc := by
-    dsimp only [E, pedersenScheme]
-    fun_prop
-  have hr := (ComputableInPolyTime.snd E encNat).encoding_comp
-  have heval := F.pedersenPublicOperations.computableInPolyTime_commit
-    (key := fun p : (ℕ × F.PedersenKey × List Bool) × ℕ => p.1.2.1)
-    (message := fun p => p.1.2.2) (by fun_prop) (by fun_prop) hr
-  unfold pedersenCommitProb
-  exact (F.isPPTOn_sampleExp (by fun_prop) hd).bind_with heval.isPPTOn
+  realize_ppt [pedersenCommitProb, pedersenScheme]
 
 /-- The sampled output is the existing Pedersen commitment-and-opening map applied to the
 approximately uniform residue law. -/
@@ -197,14 +187,7 @@ Pedersen commitment key `⟨d, (α : ZMod (F.order d)) • F.generator d⟩`. -/
 theorem isPPTOn_pedersenKeyGenProb :
     IsPPTOn (encProd encUnary F.encDesc) F.pedersenScheme.encodeKey
       (fun p : ℕ × F.Desc => F.pedersenKeyGenProb p.1 p.2) := by
-  have hmk : ComputableInPolyTime
-      (fun q : (ℕ × F.Desc) × ℕ =>
-        (⟨q.1.2, (q.2 : ZMod (F.order q.1.2)) • F.generator q.1.2⟩ : F.PedersenKey))
-      (encProd (encProd encUnary F.encDesc) encNat) F.pedersenScheme.encodeKey := by
-    dsimp only [pedersenScheme]
-    fun_prop
-  unfold pedersenKeyGenProb
-  exact (F.isPPTOn_sampleExp (by fun_prop) (by fun_prop)).bind_with hmk.isPPTOn
+  realize_ppt [pedersenKeyGenProb, pedersenScheme]
 
 /-- The output law of `pedersenKeyGenProb n d` is the key map `α ↦ ⟨d, α • g⟩` applied to the
 approximately uniform residue law `(ProbComp.eval (F.sampleExp n d)).map Nat.cast`. -/
@@ -379,54 +362,9 @@ theorem isPPTOn_pedersenHidingProbExperiment {adversary : Encryption.WordAdversa
     (hA : adversary.IsPPT) (bit : Bool) :
     IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p : ℕ × F.Desc => F.pedersenHidingProbExperiment adversary bit p.1 p.2) := by
-  let E0 := encProd encUnary F.encDesc
-  let E1 := encProd E0 F.pedersenScheme.encodeKey
-  let E2 := encProd E1 (Encryption.encChoiceOut encBits)
-  let E3 := encProd E2 (encProd encBits encBits)
-  have henc : ComputableInPolyTime
-      (fun k : F.PedersenKey => F.pedersenScheme.encodeKey k)
-      F.pedersenScheme.encodeKey encBits := .of_eq fun _ => rfl
-  have hchoose : IsPPTOn E1 (Encryption.encChoiceOut encBits)
-      (fun p : (ℕ × F.Desc) × F.PedersenKey =>
-        adversary.choose p.1.1 (F.pedersenScheme.encodeKey p.2)) :=
-    hA.choose.preprocess
-      (parameter := fun p : (ℕ × F.Desc) × F.PedersenKey => p.1.1)
-      (auxiliary := fun p : (ℕ × F.Desc) × F.PedersenKey => F.pedersenScheme.encodeKey p.2)
-      (by fun_prop) (henc.comp (by fun_prop))
-  have hmsg : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-            F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-        else q.2.1.1)
-      E2 encBits := by
-    dsimp only [E2, E1, pedersenScheme]
-    fun_prop
-  have hcommit : IsPPTOn E2 (encProd encBits encBits)
-      (fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        F.pedersenCommitProb q.1.1.1 q.1.2
-          (if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-          else q.2.1.1)) :=
-    F.isPPTOn_pedersenCommitProb.preprocess
-      (prepare := fun q : ((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool) =>
-        (q.1.1.1, q.1.2,
-          if bit && F.validPedersenMessageBool q.1.2.desc q.2.1.1 &&
-              F.validPedersenMessageBool q.1.2.desc q.2.1.2 then q.2.1.2
-          else q.2.1.1))
-      ((by fun_prop : ComputableInPolyTime _ E2 encUnary).prod
-        ((by fun_prop : ComputableInPolyTime _ E2 F.pedersenScheme.encodeKey).prod hmsg))
-  have hguess : IsPPTOn E3 encBool
-      (fun r : (((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool)) ×
-          (List Bool × List Bool) =>
-        adversary.guess r.1.1.1.1 r.1.2.2 r.2.1) :=
-    hA.guess.preprocess
-      (prepare := fun r : (((ℕ × F.Desc) × F.PedersenKey) × Encryption.ChoiceOut (List Bool)) ×
-          (List Bool × List Bool) =>
-        (r.1.1.1.1, r.1.2.2, r.2.1))
-      (by fun_prop)
-  unfold pedersenHidingProbExperiment
-  exact F.isPPTOn_pedersenKeyGenProb.bind_with
-    (hchoose.bind_with (hcommit.bind_with hguess))
+  have hkg := F.isPPTOn_pedersenKeyGenProb
+  have hcm := F.isPPTOn_pedersenCommitProb
+  realize_ppt [pedersenHidingProbExperiment, pedersenScheme]
 
 private theorem advantage_pedersenHidingGame_pedersenKeyDistProb_hidingGame_le
     (setup : ℕ → PMF F.Desc) (adversary : Encryption.WordAdversary) (bit : Bool) (n : ℕ) :

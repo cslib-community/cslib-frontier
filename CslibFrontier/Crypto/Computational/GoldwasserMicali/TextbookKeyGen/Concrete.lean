@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
@@ -459,10 +459,8 @@ theorem indcpa_textbookGoldwasserMicali_of_controlWithin {gen : ℕ → ProbComp
   obtain ⟨kGlue, sGlue, c, d, hconc⟩ := indcpaControlWithin_textbookGoldwasserMicali hsize hQR
   intro adversary hA
   obtain ⟨B, hB₁, hB₂, hwB⟩ := hA.exists_withinStageControl
-  have hwrap : PolynomiallyBounded
-      (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B).profile :=
-    Encryption.polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂
-  have herr := ((hneg _ hwrap).const_mul 2).add (negligible_const_div_two_pow 12)
-  exact negligible_of_le herr fun n => hconc n B adversary (hwB n)
+  have _ := hneg (Encryption.twoStageWrapperControlProfile kGlue sGlue c d B)
+    (Encryption.polynomiallyBounded_twoStageWrapperSteps hB₁ hB₂)
+  negligible using fun n => hconc n B adversary (hwB n)
 
 end Cslib.Crypto.GoldwasserMicali

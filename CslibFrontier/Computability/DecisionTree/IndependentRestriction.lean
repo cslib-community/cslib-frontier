@@ -14,7 +14,7 @@ import CslibFrontier.Computability.DecisionTree.Composition
 import CslibFrontier.Computability.DecisionTree.Prune
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.GCongr
@@ -229,8 +229,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
   cases r with
   | zero =>
     rw [runBound, ite_eq_left rfl, mul_one]
-    exact ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-      (μ.toOuterMeasure.mono Set.inter_subset_left)
+    exact PMF.toOuterMeasure_toReal_mono μ Set.inter_subset_left
   | succ r =>
     induction t generalizing A v a r with
     | leaf b =>
@@ -256,8 +255,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
         cases r' with
         | zero =>
           rw [runBound, ite_eq_left rfl, mul_one]
-          exact ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-            (μ.toOuterMeasure.mono Set.inter_subset_left)
+          exact PMF.toOuterMeasure_toReal_mono μ Set.inter_subset_left
         | succ r' =>
           cases b
           exacts [ih₀ B w c hd r', ih₁ B w c hd r']
@@ -273,8 +271,7 @@ private theorem toReal_cylinder_inter_meets_le {p : ℝ} (hμ : PMF.IsKWiseIndep
           simp only [mem_sdiff, mem_inter, mem_insert] at hj ⊢
           rcases hj with ⟨⟨rfl | hj, hf⟩, hjA⟩
           exacts [absurd hi hjA, ⟨⟨hj, hf⟩, hjA⟩]
-        refine (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-          (μ.toOuterMeasure.mono hmeets)).trans ((ih _ A v a (by omega) _).trans ?_)
+        refine (PMF.toOuterMeasure_toReal_mono μ hmeets).trans ((ih _ A v a (by omega) _).trans ?_)
         exact mul_le_mul_of_nonneg_left (runBound_mono hp0 (Nat.le_succ _) _) ENNReal.toReal_nonneg
       · refine toReal_cylinder_inter_meets_node_le hμ hp hi (by omega) v a r _
           fun b o r' => ih b _ _ _ ?_ r'
@@ -301,8 +298,7 @@ theorem toReal_toOuterMeasure_exists_lt_card_queries_inter_free_le
       meets t ∅ (fun _ => false) (s + 1) := fun ρ ⟨x, hx⟩ =>
     ⟨ρ.fill x, PartialAssignment.agrees_fill ρ x, fun j hj => absurd hj (notMem_empty j),
       by rwa [sdiff_empty]⟩
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (μ.toOuterMeasure.mono hsub)).trans h
+  exact (PMF.toOuterMeasure_toReal_mono μ hsub).trans h
 
 /-- The counting in Lemma 56: the choices of `min T (s + 1)` of the `T` trees, of the answers, and
 of `s + 1` free queries among those of the chosen trees. -/

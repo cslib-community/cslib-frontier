@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Integer Power (`powProg`) and Mixed-Radix Lookup (`lookupAssign`)
@@ -187,14 +188,10 @@ theorem lookupAssign_state (args : LookupArgs) (s : Memory.State) :
 
 theorem lookupAssign_cost (args : LookupArgs) (s : Memory.State) :
     memoryCost (lookupAssign args) s ≤ args.outLen := by
-  unfold lookupAssign
-  rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
-  simpa using memoryCost_iterate_le_of lookupStep 1 ⟨args.dom, args.target⟩
-    (fun a t => by
-      unfold lookupStep
-      rw [memoryCost_bind', memoryCost_read]
-      split_ifs <;> simp)
+  have := memoryCost_iterate_le_of lookupStep 1 ⟨args.dom, args.target⟩
+    (fun _ _ => by prog_cost [lookupStep, ite_self])
     args.outLen ⟨args.outPtr, args.idx, 0, 0⟩ s
+  prog_cost [lookupAssign]
 
 theorem lookupAssign_valid {w : ℕ} (args : LookupArgs) {s : Memory.State}
     (hb : args.outPtr + args.outLen ≤ s.frontier) :

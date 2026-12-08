@@ -18,6 +18,7 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.BigOperators
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -310,9 +311,7 @@ private theorem numLeaves_query_parityArgs {N R t : ℕ} (ht : t ≠ 0) (r : Fin
 private theorem length_parityArgs_le {N R t : ℕ} {r : Fin R} (hr : (r : ℕ) ≤ N) :
     (parityArgs (t := t) N r).length ≤ t + 6 * Nat.size N + 3 := by
   have := Nat.size_le_size hr
-  simp only [parityArgs, List.length_append, List.length_map, length_delimit, length_encProd,
-    encNat_apply, Nat.size_eq_bits_len, List.length_ofFn]
-  omega
+  enc_len [parityArgs, List.length_map, encNat_apply, Nat.size_eq_bits_len, List.length_ofFn]
 
 /-- **Sparse promise problems have local AND-O-XOR formulas.** If at most `2 ^ k N` words of
 length `N` are yes-instances, then the promise problem is in the local AND-O-XOR class with, at

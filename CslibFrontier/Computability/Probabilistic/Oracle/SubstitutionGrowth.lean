@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Stateful oracle substitution with bounded state growth
@@ -286,13 +287,10 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_budget
         have hresLen := hr_bound (a, request, s) ExtState oracle ext ext' res hmem
         have hop := hopMax request.1
         have hrepBound : res.1.length ≤ R a := by
-          refine (le_trans ?_ hresLen).trans (Nat.mul_le_mul_left rC (Nat.pow_le_pow_left ?_ _)) <;>
-          · simp only [encHandlerCall, length_encProd, encBits_apply]; omega
-        have hstateEnc :
-            (encProd stateEncoding encUnary (res.2, k + 1)).length ≤
-              (encProd stateEncoding encUnary (s, k)).length + resources' a request.2 := by
-          simp only [length_encProd, encUnary_apply, List.length_replicate, resources']; omega
-        exact ⟨⟨hinv', hguard.1, hstepLen⟩, hrepBound.trans (Nat.le_add_right _ _), hstateEnc⟩
+          refine (le_trans ?_ hresLen).trans
+            (Nat.mul_le_mul_left rC (Nat.pow_le_pow_left ?_ _)) <;> enc_len [encHandlerCall]
+        exact ⟨⟨hinv', hguard.1, hstepLen⟩, hrepBound.trans (Nat.le_add_right _ _),
+          by enc_len [resources']⟩
       · rw [cappedHandler, ite_eq_right hguard] at hresult
         obtain rfl := OracleComp.eq_of_mem_supportWith_pure hresult
         exact ⟨⟨hinv, hkQ, hlen⟩, Nat.zero_le _, Nat.le_add_right _ _⟩)
@@ -348,7 +346,7 @@ theorem IsOraclePPTOn.run_interpret_preprocess_open_of_bounded_growth
   refine Nat.add_le_add_left ((hg_bound (a, request.2)).trans ?_) _
   dsimp only [G]
   gcongr gC * ?_ ^ gD
-  simp only [length_encProd, encBits_apply]; omega
+  enc_len
 
 section Wrappers
 

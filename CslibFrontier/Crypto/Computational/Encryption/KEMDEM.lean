@@ -148,11 +148,8 @@ theorem eval_cpaExperiment_hybridDistinguisher_false (b : Bool) :
     ProbComp.eval (E.cpaExperiment sampleKey (hybridDistinguisher D valid A b) false) =
       ProbComp.eval ((E.hybrid D).cpaExperiment (fun _ => valid) A b) := by
   simp only [cpaExperiment, PKE.cpaExperiment, hybridDistinguisher, hybrid, Bool.false_eq_true,
-    ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, eval_lrExperiment,
-    PMF.bind_bind]
-  congr 1 with keys : 1
-  rw [PMF.bind_comm]
-  congr 1 with choice : 1
+    ↓reduceIte, eval_lrExperiment, pmf_norm]
+  pmf_swap with keys choice
   split <;> simp only [PMF.bind_const]
 
 /-- With a random key, `hybridDistinguisher D valid A b` runs the one-time experiment of
@@ -161,8 +158,7 @@ theorem eval_cpaExperiment_hybridDistinguisher_true (b : Bool) :
     ProbComp.eval (E.cpaExperiment sampleKey (hybridDistinguisher D valid A b) true) =
       ProbComp.eval (D.oneTimeExperiment sampleKey valid (hybridCipherAdversary E A) b) := by
   simp only [cpaExperiment, Cipher.oneTimeExperiment, hybridDistinguisher,
-    hybridCipherAdversary, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-    eval_lrExperiment, PMF.bind_bind]
+    hybridCipherAdversary, ↓reduceIte, eval_lrExperiment, pmf_norm]
   pmf_swap
 
 /-- `hybridHiddenBitDistinguisher D valid A` averages the experiments of

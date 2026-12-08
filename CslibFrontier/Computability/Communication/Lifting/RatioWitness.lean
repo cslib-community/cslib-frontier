@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Communication.Lifting.UnsafeWitness
 public import CslibFrontier.Computability.Communication.Lifting.DangerousParameters
 import CslibFrontier.Foundations.Combinatorics.Subsets.Geometric
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Intrinsic ratio eligibility for unsafe parity witnesses
@@ -65,12 +65,11 @@ theorem exists_ratio_parityTest_of_not_isSafe [NeZero m]
     have hR := hratio J hJF hJne (ParityTest.extendAssignment J a) hA
     obtain ⟨ht, hupper, _⟩ := hord J a hR
     refine ⟨ht, ?_⟩
-    have hcount : (#{S : Finset I | S.card < order J a} + 1 : ℝ) ≤ (n : ℝ) ^ order J a := by
-      exact_mod_cast card_filter_card_lt_add_one_le_pow_of_card_le (α := I) hn
-        (by simpa only [Fintype.card_coe, Fintype.card_fin] using card_le_univ I) (order J a)
     have hd : 0 < σ ^ #J * #(agreeOn Y J (ParityTest.extendAssignment J a)) :=
       mul_pos (pow_pos hσ _) (Nat.cast_pos.mpr (card_pos.mpr hA))
-    have htwo : 2 * (#{S : Finset I | S.card < order J a} + 1 : ℝ) ≤ ratio J a := by linarith
+    have htwo : 2 * (#{S : Finset I | S.card < order J a} + 1 : ℝ) ≤ ratio J a := by
+      cast_linarith [card_filter_card_lt_add_one_le_pow_of_card_le (α := I) hn
+        (by simpa only [Fintype.card_coe, Fintype.card_fin] using card_le_univ I) (order J a)]
     simpa only [mul_assoc] using (le_div_iff₀ hd).mp htwo
   obtain ⟨I, w, _, hcan, _, hPne, helig, hbias⟩ :=
     exists_parityTest_of_not_isSafe g σ F Y hY hσ.le (fun _ J a => order J a)
@@ -117,8 +116,7 @@ theorem exists_ratio_parityTest_of_isDense_not_isSafe [NeZero m]
       (1 / 2 : ℝ) * (1 / (2 * n) : ℝ) ^ w.parity.card < w.bias g x := by
   apply exists_ratio_parityTest_of_not_isSafe g σ F Y hYne hn hσ _ x hunsafe
   intro J hJ hJne α hA
-  have hnR : (2 : ℝ) ≤ n := by exact_mod_cast hn
-  have hbase : 1 ≤ τ / σ := by nlinarith [sq_nonneg (n : ℝ)]
+  have hbase : 1 ≤ τ / σ := by cast_nlinarith
   exact hgap.trans ((le_self_pow₀ hbase (card_ne_zero.mpr hJne)).trans
     (hY.le_conditioning_ratio hσ hJ hJne α hA))
 

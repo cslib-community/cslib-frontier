@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Reduction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # One-way functions separate P from NP
@@ -76,7 +74,7 @@ randomized version, for a decision procedure in `BPP`, is in
 
 namespace Cslib.Crypto
 
-open Complexity Probability Turing.MultiTapeTM ComputableInPolyTime
+open Complexity Probability Turing.MultiTapeTM
 
 /-- **The preimage-prefix problem** of `f`: the instances `(n, y, u)` such that some input `x` of
 length `n` that starts with `u` satisfies `f x = y`. -/
@@ -134,18 +132,7 @@ theorem computableInPolyTime_preimagePrefixVerifier
     (hf : ComputableInPolyTime f encBits encBits) :
     ComputableInPolyTime (preimagePrefixVerifier f) (encProd encPreimagePrefix encBits)
       encBool := by
-  change ComputableInPolyTime
-    (fun p : (ℕ × List Bool × List Bool) × List Bool =>
-      decide (p.1.2.2.length ≤ p.1.1) &&
-        f (p.1.2.2 ++ p.2.take (p.1.1 - p.1.2.2.length)) == p.1.2.1)
-    (encProd encPreimagePrefix encBits) encBool
-  have hp := ComputableInPolyTime.id' (encIn := encProd encPreimagePrefix encBits)
-  have hlength := ComputableInPolyTime.length_bits.comp hp.fst'.snd'.snd'
-  exact ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.unary_le.comp (hlength.prod hp.fst'.fst'))
-    ((hf.comp (ComputableInPolyTime.bitsAppend hp.fst'.snd'.snd'
-      (ComputableInPolyTime.bitsTakeWithInput hp.snd'
-        (ComputableInPolyTime.unary_sub' hp.fst'.fst' hlength)))).beq hp.fst'.snd'.fst')
+  polytime [preimagePrefixVerifier]
 
 /-- **The preimage-prefix problem is in `NP`** for every function computable in polynomial
 time. -/
@@ -238,23 +225,15 @@ theorem computableInPolyTime_preimageSearch_of_input {γ : Type} {encIn : γ ↪
     (hq : ComputableInPolyTime q encIn (encProd encUnary encBits)) :
     ComputableInPolyTime (fun x => preimageSearch (D x) (q x)) encIn encBits := by
   unfold preimageSearch
-  refine iterateWithInput_of_bounded_growth hq.fst' (const []) ?_ ⟨.const 1, fun x u => ?_⟩
-  · have hinst : ComputableInPolyTime (fun p : γ × List Bool =>
-        (p.1, ((q p.1).1, (q p.1).2, p.2 ++ [false])))
-        (encProd encIn encBits) (encProd encIn encPreimagePrefix) :=
-      (fst _ _).prod ((hq.comp (fst _ _)).fst'.prod ((hq.comp (fst _ _)).snd'.prod
-        (bitsAppend (snd _ _) (const [false]))))
-    unfold preimageSearchStep
-    exact bitsAppend (snd _ _) (bitsCons (bool_not.comp (hD.comp hinst)) (const []))
-  · simp [preimageSearchStep]
+  refine ComputableInPolyTime.iterateWithInput_of_bounded_growth (by polytime) (by polytime)
+    (by polytime [preimageSearchStep]) ⟨.const 1, fun x u => by simp [preimageSearchStep]⟩
 
 /-- **The search is polynomial-time** when the decision procedure is. -/
 @[fun_prop]
 theorem computableInPolyTime_preimageSearch {D : ℕ × List Bool × List Bool → Bool}
     (hD : ComputableInPolyTime D encPreimagePrefix encBool) :
     ComputableInPolyTime (preimageSearch D) (encProd encUnary encBits) encBits :=
-  computableInPolyTime_preimageSearch_of_input (D := fun _ => D) (hD.comp
-    (ComputableInPolyTime.snd _ _)) ComputableInPolyTime.id'
+  computableInPolyTime_preimageSearch_of_input (D := fun _ => D) (by polytime) (by polytime)
 
 /-- **Inversion from the preimage-prefix problem.** If the preimage-prefix problem of `f` is in
 `P`, a deterministic polynomial-time algorithm, told the length of the input, finds a preimage of

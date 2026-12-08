@@ -14,8 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadRow
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.WidthSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native initialization of the checked local gate supplier
@@ -116,55 +115,42 @@ are read from the assignment counter. -/
         words := Assignments.labels k
           { limit, counter, stride, width := Encoding.width k s blockWidth } }
 
+open scoped Assignments Providers.Labels Gate in
 /-- All preparation work from explicit label words uses native space linear in the binary
 metadata and the words. Original input symbols remain on the query input, outside this state. -/
 theorem prepareWords_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (prepareWords (k := k) e) encWordArgs CheckedGate.encState
       (fun a => (encWordArgs a).length) := by
-  have hb := of_inO (encWordArgs_blockWidth_inO (k := k))
-  have hwords := of_inO (encWordArgs_words_inO (k := k))
-  have hprevious := Assignments.encWords_previous_budget hwords
-  have haddress := budget_prod (of_inO (encWordArgs_schedule_inO (k := k)))
-    (of_inO (encWordArgs_interval_inO (k := k)))
-  have hports := budget_comp_linear (ScheduleRead.providerMap_inSpace k) haddress
-  have hcombined := budget_comp_linear (Providers.Labels.combine_inSpace (k := k) e)
-    (Providers.Labels.encArgs_mk_budget hb hports hprevious
-      (Assignments.encWords_providers_budget hwords))
+  let E := encWordArgs (k := k)
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hget : ComputableInSpace (fun o : Option (RawResult k Q) => o.getD empty)
-      (encSilentOption encRawResult) encRawResult
-      (fun o => (encSilentOption encRawResult o).length) :=
-    of_inO (ComputableInDegree.getD (enc₁ := encRawResult) empty).inO_one
-  have hisSome : ComputableInSpace (fun o : Option (RawResult k Q) => o.isSome)
-      (encSilentOption encRawResult) encBool (fun o => (encSilentOption encRawResult o).length) :=
-    of_inO (ComputableInDegree.isSome encRawResult).inO_one
-  have horigin := budget_comp_linear (ScheduleRead.origin_inSpace k 0) haddress
-  have hload := budget_comp_linear (Load.load_inSpace (k := k) (Q := Q))
-    (budget_prod (of_inO (encWordArgs_inputLength_inO (k := k)))
-      (budget_prod hb (budget_prod horigin (budget_comp_linear hget hcombined))))
-  refine (budget_ite (budget_comp_linear hisSome hcombined)
-    (budget_comp_linear (of_inO (ComputableInO.inr encBits (Gate.encState (k := k) (Q := Q))))
-      (budget_prod (Gate.encContext_mk_budget horigin.fst' horigin.snd'
-        (budget_comp_linear (ScheduleRead.fullrow_inSpace k) haddress))
-        hload))
-    (budget_comp_linear (of_inO (ComputableInO.inl encBits (Gate.encState (k := k) (Q := Q))))
-      hprevious)).of_enc_eq ?_
+  have := ScheduleRead.providerMap_inSpace k
+  have := Providers.Labels.combine_inSpace (k := k) e
+  have := ScheduleRead.origin_inSpace k 0
+  have := ScheduleRead.fullrow_inSpace k
+  have := Load.load_inSpace (k := k) (Q := Q)
+  refine (by space : ComputableInSpace (fun a : WordArgs k =>
+      let comb := Providers.Labels.combine e ⟨a.blockWidth,
+        ScheduleRead.providerMap k (a.schedule, a.interval), a.words.previous, a.words.providers⟩
+      let orig := ScheduleRead.origin k 0 (a.schedule, a.interval)
+      if comb.isSome then
+        (Sum.inr (⟨orig.1, orig.2, ScheduleRead.fullrow k (a.schedule, a.interval)⟩,
+          Load.load (a.inputLength, a.blockWidth, orig, comb.getD empty)) : CheckedGate.State k Q)
+      else Sum.inl a.words.previous) E
+      (encSum encBits (Gate.encState (k := k) (Q := Q))) fun a => (E a).length).of_enc_eq ?_
   rintro ⟨N, b, σ, i, words⟩
   cases hc : Providers.Labels.combine e ⟨b, ScheduleRead.providerMap k (σ, i), words.previous,
       words.providers⟩ <;>
     simp [prepareWords, hc, CheckedGate.encState]
 
+open scoped Assignments in
 /-- All preparation work uses native space linear in actual binary metadata and assignment
 storage. Original input symbols remain on the query input, outside this state. -/
 theorem prepare_inSpace (e : Q ≃ Fin s) :
     ComputableInSpace (prepare (k := k) e) encArgs CheckedGate.encState
       (fun a => (encArgs a).length) := by
-  have hb := of_inO encArgs_blockWidth_inO
-  have hwords := budget_comp_linear (Assignments.labels_inSpace k)
-    (Assignments.encArgs_mk_budget (of_inO encArgs_limit_inO) (of_inO encArgs_counter_inO)
-      (of_inO encArgs_stride_inO) (budget_comp_linear (Encoding.width_inSpace k s) hb))
-  exact (budget_comp_linear (prepareWords_inSpace (k := k) e)
-    (encWordArgs_mk_budget (of_inO encArgs_inputLength_inO) hb (of_inO encArgs_schedule_inO)
-      (of_inO encArgs_interval_inO) hwords)).of_enc_eq fun _ => rfl
+  have := Assignments.labels_inSpace k
+  have := Encoding.width_inSpace k s
+  have := prepareWords_inSpace (k := k) e
+  space [prepare]
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Supplier

@@ -27,12 +27,14 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FreeModule.Finite.Basic
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.PrincipalIdealDomain
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Ring
 
 /-!
@@ -756,10 +758,9 @@ private theorem bmDisc_sub_shift {s : ℕ → K} {P Q : K[X]} {c : K} {sh L degQ
 
 private theorem natDegree_sub_shift_le {P Q : K[X]} {c : K} {sh L degQ : ℕ}
     (hP : P.natDegree ≤ L) (hQ : Q.natDegree ≤ degQ) (hsh : sh + degQ ≤ L) :
-    (P - C c * X ^ sh * Q).natDegree ≤ L :=
-  (Polynomial.natDegree_sub_le P _).trans <| max_le hP <|
-    Polynomial.natDegree_mul_le.trans <| (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans
-      (by simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega)
+    (P - C c * X ^ sh * Q).natDegree ≤ L := by
+  compute_degree!
+  omega
 
 private theorem bmInv_init (s : ℕ → K) : BMInv s 0 (bmInit K) :=
   ⟨⟨by simp [bmInit], by simp [bmInit], fun _ _ hlt => absurd hlt (Nat.not_lt_zero _)⟩,
@@ -2254,11 +2255,8 @@ private theorem natDegree_add_C_X_pow_mul_le {p M degB shift : ℕ} [Fact p.Prim
     {C B : Polynomial (ZMod p)} {c : ZMod p}
     (hC : C.natDegree ≤ M) (hB : B.natDegree ≤ degB) (hsh : shift + degB ≤ M) :
     (C + Polynomial.C c * X ^ shift * B).natDegree ≤ M := by
-  have hq : (Polynomial.C c * X ^ shift * B).natDegree ≤ M :=
-    Polynomial.natDegree_mul_le.trans <|
-      (Nat.add_le_add_right Polynomial.natDegree_mul_le _).trans <| by
-        simp only [Polynomial.natDegree_C, Polynomial.natDegree_X_pow]; omega
-  exact (Polynomial.natDegree_add_le C _).trans (max_le hC hq)
+  compute_degree!
+  omega
 
 private theorem bmDiscLoop_exec {w M p N seqBase cBase : ℕ} [Fact p.Prime]
     {s : ℕ → ZMod p} {C : Polynomial (ZMod p)} {L : ℕ}
@@ -5384,9 +5382,8 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsPoly_frame hF (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨idx, hidx⟩ => ?_⟩
-  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (by dsimp only [outBase]; omega),
-      Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
+  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
+    update_simp
     simp only [List.length_cons, List.length_append, List.length_map,
       List.length_finRange, List.length_range]
     dsimp only [f]
@@ -5394,18 +5391,15 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
   · cases idx with
     | zero =>
       dsimp only [Block.read]
-      rw [show outBase + 1 + 0 = outBase + 1 by omega,
-        hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-        Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
-      rfl
+      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
+      update_simp
     | succ i1 =>
       cases i1 with
       | zero =>
         dsimp only [Block.read]
-        rw [show outBase + 1 + 1 = outBase + 2 by omega,
-          hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-          Function.update_self]
-        rfl
+        rw [hmod2 _ (Block.notMem_footprint (by omega)),
+          hmod1 _ (Block.notMem_footprint (by omega))]
+        update_simp
       | succ k =>
         have hk_lt : k < S.dim + (f.natDegree + 1) := by
           simp only [List.length_cons, List.length_append, List.length_map,

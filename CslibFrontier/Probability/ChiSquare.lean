@@ -167,15 +167,10 @@ theorem echiSquare_eq_ofReal [Finite α] {p q : PMF α} (h : p.support ⊆ q.sup
 
 theorem chiSquare_eq_sum [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = ∑ a, ((p a).toReal - (q a).toReal) ^ 2 / (q a).toReal := by
-  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum]
-  · refine Finset.sum_congr rfl fun a _ => ?_
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · rw [ENNReal.toReal_div, ENNReal.toReal_ofReal (sq_nonneg _)]
-  · intro a _
-    by_cases ha : q a = 0
-    · simp [ha, apply_eq_zero_of_support h ha]
-    · exact ENNReal.div_ne_top ENNReal.ofReal_ne_top ha
+  have hne := echiSquare_ne_top_iff.mpr h
+  rw [echiSquare, tsum_fintype] at hne
+  rw [chiSquare, echiSquare, tsum_fintype, ENNReal.toReal_sum (ENNReal.sum_ne_top.mp hne)]
+  ennreal_to_real
 
 theorem chiSquare_eq_sum_div_sub_one [Fintype α] {p q : PMF α} (h : p.support ⊆ q.support) :
     chiSquare p q = (∑ a, (p a).toReal ^ 2 / (q a).toReal) - 1 := by

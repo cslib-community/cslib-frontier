@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Geometry.Polygonal.Route
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
 import CslibFrontier.Foundations.Geometry.Polygonal.Join
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Interior parameters of polygonal routes
@@ -40,11 +40,9 @@ theorem IsSimple.atEnd_of_eval_eq_endpoint {p : Route} (hp : p.IsSimple)
 /-- An interior segment parameter is never either original route end. -/
 theorem not_atEnd_of_mem_Ioo (p : Route) (i : Fin p.segments)
     {t : ℝ} (ht : t ∈ Set.Ioo 0 1) (tag : Bool) : ¬p.AtEnd i t tag := by
-  have hi0 : (0 : ℝ) ≤ i.val := Nat.cast_nonneg _
-  have hi1 : (i.val : ℝ) + 1 ≤ p.segments := by exact_mod_cast i.isLt
   cases tag <;> simp only [AtEnd, position, Bool.false_eq_true, ↓reduceIte]
-  · linarith [ht.1]
-  · linarith [ht.2]
+  · cast_linarith [ht.1]
+  · cast_linarith [i.isLt, ht.2]
 
 /-- An endpoint parameter of a segment gives its listed point and route position. -/
 theorem exists_point_at_end_parameter {p : Route} (k : Fin p.segments) {u : ℝ}

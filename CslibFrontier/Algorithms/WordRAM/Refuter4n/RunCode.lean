@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word-RAM code for the run of the packed `4n - 9d` refuter
@@ -303,10 +304,8 @@ private theorem exec_runCode_inv (C : Circuit (fullSignature 2 Bool) n 1) {w : �
     rw [hy.choice.argA_lt_iff] at h11
     exact Option.not_isSome_iff_eq_none.1 h11
   refine ⟨k, y, (e₁.seq (e₂.seq ((e₃.mono (chooseTime_mono _ _ hk₀)).seq e₄))).mono ?_, hy, hterm⟩
-  have hm := Nat.mul_le_mul_right (iterTime C + 2) (refuterMeasure_initialState_le C)
-  simp only [runTime, iterTime] at hm ⊢
-  rw [Function.iterate_zero, id_eq]
-  omega
+  simp only [runTime, iterTime, Function.iterate_zero, id_eq]
+  stride_omega [refuterMeasure_initialState_le C]
 
 /-- **The run of the refuter on the Word-RAM.** At every admitted width, `runCode` runs from the
 input `encode C` in at most `runTime C` instructions, in the library's Word-RAM cost model, and

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -327,11 +328,9 @@ private theorem eval_pprfFromPair_uniform {σ : Type}
         pprfFromPair generator idealLeaf A n xStar state depth front
           (selectChild n ch (!bit)) (selectChild n ch bit))) =
       ProbComp.eval (pprfHybridAt generator idealLeaf A n xStar state (depth + 1)) := by
-  simp only [ProbComp.eval_bind, pprfHybridAt, OracleComp.replicate_snoc, ProbComp.eval_map,
-    BitString.eval_sampleList, PMF.bind_bind, PMF.bind_map, Function.comp_def,
+  simp only [pmf_norm, pprfHybridAt, OracleComp.replicate_snoc, BitString.eval_sampleList,
     List.append_assoc, List.cons_append, List.nil_append]
-  rw [PMF.bind_comm]
-  refine congrArg _ (funext fun front => ?_)
+  pmf_swap with front
   rw [eval_uniformList_selectChild_pair n (xStar.getD depth false)
     (fun sib next => ProbComp.eval
       (pprfFromPair generator idealLeaf A n xStar state depth front sib next))]
@@ -345,18 +344,14 @@ private theorem eval_prgReal_pprfHopAt {σ : Type}
     ProbComp.eval ((generator <$> BitString.sampleList n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n depth) := by
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map,
-    Function.comp_def, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
-  · simp only [hlen, ↓reduceIte, ProbComp.eval_bind]
-    rw [PMF.bind_comm]
-    have hd := hlen.symm ▸ hdepth
-    simp only [pprfHybridAt, ProbComp.eval_bind, BitString.eval_sampleList]
-    exact congrArg _ (funext fun front =>
-      eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar hd state front)
+  · simp only [hlen, ↓reduceIte, pprfHybridAt, BitString.eval_sampleList, pmf_norm]
+    pmf_swap with front
+    exact eval_pprfFromPair_generated idealLeaf (adversary n) n depth xStar (hlen.symm ▸ hdepth)
+      state front
   · simp [hlen, PMF.bind_const]
 
 private theorem eval_prgIdeal_pprfHopAt {σ : Type}
@@ -366,10 +361,9 @@ private theorem eval_prgIdeal_pprfHopAt {σ : Type}
     ProbComp.eval (BitString.sampleList (2 * n) >>=
         pprfHopAt generator inLen idealLeaf adversary n depth) =
       ProbComp.eval (pprfHybridGame generator inLen idealLeaf adversary n (depth + 1)) := by
-  simp only [ProbComp.eval_bind, BitString.eval_sampleList, pprfHopAt]
-  rw [PMF.bind_comm]
-  simp only [pprfHybridGame, ProbComp.eval_bind]
-  refine congrArg _ (funext fun ⟨xStar, state⟩ => ?_)
+  simp only [pmf_norm, BitString.eval_sampleList, pprfHopAt, pprfHybridGame]
+  pmf_swap with x
+  rcases x with ⟨xStar, state⟩
   by_cases hlen : xStar.length = inLen n
   · simp only [hlen, ↓reduceIte]
     exact eval_pprfFromPair_uniform generator idealLeaf (adversary n) n depth xStar state

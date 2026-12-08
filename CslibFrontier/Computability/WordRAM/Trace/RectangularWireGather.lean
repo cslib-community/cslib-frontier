@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Native gather of a consecutive interval from each row of a wire tape
@@ -49,13 +50,9 @@ private theorem source_range (L : Layout) (i : ℕ) (hi : i < count L) :
   have hc : 0 < L.columns := by
     by_contra! h
     simp [count, show L.columns = 0 by omega] at hi
-  have hr : i / L.columns < L.rows := by
-    apply (Nat.div_lt_iff_lt_mul hc).2
-    exact hi
-  have hm := Nat.mul_le_mul_left L.pitch hr.le
-  have hb := Nat.mod_lt i hc
-  simp only [sourceAt, sourceEnd, Nat.mul_comm L.rows L.pitch]
-  omega
+  have hr : i / L.columns < L.rows := (Nat.div_lt_iff_lt_mul hc).2 hi
+  simp only [sourceAt, sourceEnd]
+  stride_omega
 
 private abbrev base : Fin 12 := 0
 private abbrev pitch : Fin 12 := 1

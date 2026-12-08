@@ -587,46 +587,54 @@ private def shiftFiberInv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
         Pi.zero_apply]⟩⟩
   else ⟨y.1, ⟨y.2.val, by rw [y.2.property, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩
 
+private theorem shiftFiber_left_inv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
+    (x : ZqCfiVert k q 0) :
+    shiftFiberInv u w h (shiftFiberFun u w h x) = x := by
+  rcases x with ⟨ux, ⟨α, hα⟩⟩
+  by_cases hx : ux = u
+  · subst ux
+    have h1 : shiftFiberFun u w h ⟨u, ⟨α, hα⟩⟩ =
+        ⟨u, ⟨α + Pi.single ⟨w, h.symm⟩ 1, by
+          simp only [Pi.add_apply, Finset.sum_add_distrib, hα, Pi.zero_apply, zero_add,
+            Fintype.sum_pi_single', Pi.single_eq_same]⟩⟩ := by
+      simp only [shiftFiberFun, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberInv, ↓reduceDIte]
+    exact Sigma.ext rfl (heq_of_eq (Subtype.ext (add_sub_cancel_right α _)))
+  · have h1 : shiftFiberFun u w h ⟨ux, ⟨α, hα⟩⟩ = castAway u ⟨ux, ⟨α, hα⟩⟩ hx := by
+      simp only [shiftFiberFun, hx, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberInv, castAway, hx, ↓reduceDIte]
+    rfl
+
+private theorem shiftFiber_right_inv {k q : ℕ} (u w : Fin k) (h : u ≠ w)
+    (y : ZqCfiVert k q (Pi.single u 1)) :
+    shiftFiberFun u w h (shiftFiberInv u w h y) = y := by
+  rcases y with ⟨uy, ⟨β, hβ⟩⟩
+  by_cases hy : uy = u
+  · subst uy
+    have h1 : shiftFiberInv u w h ⟨u, ⟨β, hβ⟩⟩ =
+        ⟨u, ⟨β - Pi.single ⟨w, h.symm⟩ 1, by
+          simp only [Pi.sub_apply, Finset.sum_sub_distrib, hβ, Pi.single_eq_same,
+            Fintype.sum_pi_single', sub_self, Pi.zero_apply]⟩⟩ := by
+      simp only [shiftFiberInv, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberFun, ↓reduceDIte]
+    exact Sigma.ext rfl (heq_of_eq (Subtype.ext (sub_add_cancel β _)))
+  · have h1 : shiftFiberInv u w h ⟨uy, ⟨β, hβ⟩⟩ =
+        ⟨uy, ⟨β, by rw [hβ, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩ := by
+      simp only [shiftFiberInv, hy, ↓reduceDIte]
+    rw [h1]
+    simp only [shiftFiberFun, castAway, hy, ↓reduceDIte]
+
 /-- Coordinate bijection `ZqCfiVert k q 0 ≃ ZqCfiVert k q (Pi.single u 1)` shifting fiber `u`
 along direction `w ≠ u` by `+1` and leaving every other fiber untouched. -/
 private def shiftFiber {k q : ℕ} (u w : Fin k) (h : u ≠ w) :
     ZqCfiVert k q 0 ≃ ZqCfiVert k q (Pi.single u 1) where
   toFun := shiftFiberFun u w h
   invFun := shiftFiberInv u w h
-  left_inv x := by
-    rcases x with ⟨ux, ⟨α, hα⟩⟩
-    by_cases hx : ux = u
-    · subst ux
-      have h1 : shiftFiberFun u w h ⟨u, ⟨α, hα⟩⟩ =
-          ⟨u, ⟨α + Pi.single ⟨w, h.symm⟩ 1, by
-            simp only [Pi.add_apply, Finset.sum_add_distrib, hα, Pi.zero_apply, zero_add,
-              Fintype.sum_pi_single', Pi.single_eq_same]⟩⟩ := by
-        simp only [shiftFiberFun, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberInv, ↓reduceDIte]
-      exact Sigma.ext rfl (heq_of_eq (Subtype.ext (add_sub_cancel_right α _)))
-    · have h1 : shiftFiberFun u w h ⟨ux, ⟨α, hα⟩⟩ = castAway u ⟨ux, ⟨α, hα⟩⟩ hx := by
-        simp only [shiftFiberFun, hx, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberInv, castAway, hx, ↓reduceDIte]
-      rfl
-  right_inv y := by
-    rcases y with ⟨uy, ⟨β, hβ⟩⟩
-    by_cases hy : uy = u
-    · subst uy
-      have h1 : shiftFiberInv u w h ⟨u, ⟨β, hβ⟩⟩ =
-          ⟨u, ⟨β - Pi.single ⟨w, h.symm⟩ 1, by
-            simp only [Pi.sub_apply, Finset.sum_sub_distrib, hβ, Pi.single_eq_same,
-              Fintype.sum_pi_single', sub_self, Pi.zero_apply]⟩⟩ := by
-        simp only [shiftFiberInv, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberFun, ↓reduceDIte]
-      exact Sigma.ext rfl (heq_of_eq (Subtype.ext (sub_add_cancel β _)))
-    · have h1 : shiftFiberInv u w h ⟨uy, ⟨β, hβ⟩⟩ =
-          ⟨uy, ⟨β, by rw [hβ, Pi.single_eq_of_ne hy, Pi.zero_apply]⟩⟩ := by
-        simp only [shiftFiberInv, hy, ↓reduceDIte]
-      rw [h1]
-      simp only [shiftFiberFun, castAway, hy, ↓reduceDIte]
+  left_inv := shiftFiber_left_inv u w h
+  right_inv := shiftFiber_right_inv u w h
 
 private theorem shiftFiber_of_ne {k q : ℕ} (u w : Fin k) (h : u ≠ w)
     (x : ZqCfiVert k q 0) (hx : x.1 ≠ u) :

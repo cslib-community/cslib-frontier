@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.STCON.LayeredParameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.FlatQuery
+import CslibFrontier.Tactic.Space
 
 /-!
 # Fixed subdivision endpoints for layered STCON
@@ -81,14 +82,7 @@ and chain bound. -/
 theorem subdivisionEndpointIDs_inSpace :
     ComputableInSpace subdivisionEndpointIDs (encProd encLayeredParameters encNat)
       (encProd encNat encNat) (fun p => (encProd encLayeredParameters encNat p).length) := by
-  have hp := fst encLayeredParameters encNat
-  have hb := snd encLayeredParameters encNat
-  have hw := encLayeredParameters_width_budget hp
-  have hl := budget_natPred hw
-  have hs := budget_comp_linear rootID_inSpace
-    (budget_prod (encLayeredParameters_source_budget hp) hb)
-  have ht := budget_comp_linear rootID_inSpace
-    (budget_prod (budget_natAdd hl (budget_natMul hw hl)) hb)
-  exact budget_prod hs ht
+  have := rootID_inSpace
+  space [subdivisionEndpointIDs]
 
 end Cslib.Complexity.STCON

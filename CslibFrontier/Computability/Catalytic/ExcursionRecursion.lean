@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.SharedRecursion
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Tactic.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 
@@ -180,9 +179,8 @@ private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
   have hreg := budget_registers hctx
   have hf := hreg.fst'.fst'
   have ho := hreg.fst'.snd'
-  have hkc := hreg.snd'
-  have hk := hkc.fst'
-  have hc := hkc.snd'
+  have hk := hreg.snd'.fst'
+  have hc := hreg.snd'.snd'
   have hnode : ComputableInSpace R.node _ encK Bs :=
     (budget_let (budget_prod (budget_finite (encC := encBool)
       (fun f : Frame L m => R.side (f.getD (0, R.loc)).1) hf) hk) h.leave hctx hS).of_enc_eq
@@ -194,7 +192,6 @@ private theorem body_inSpace (h : R.InSpace encA encK encC encB S) :
       (budget_prod hc (budget_finite (encC := encFinite L)
         (fun f : Frame L m => (f.getD (0, R.loc)).2) hf))) h.step hctx hS).of_enc_eq
       fun ⟨⟨⟨_, _⟩, _, _⟩, _⟩ => rfl
-  have := budget_finite (encC := encBool) Option.isSome hf
   have := budget_finite (encC := encBool)
     (fun f : Frame L m => decide ((f.getD (0, R.loc)).1 = Fin.last m)) hf
   have := budget_let (budget_prod hnode hafter.snd') h.out hctx hS

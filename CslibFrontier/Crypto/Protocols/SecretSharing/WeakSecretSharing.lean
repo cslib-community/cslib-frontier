@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Conditional Reconstruction for Shamir Shares under a Dispute and Accusation Interface (`n > 3t`)
@@ -448,13 +449,9 @@ theorem matchesCoeffs_iff_matchesPolyOn (params : Params F Party) (acc : Finset 
     let p : _root_.Polynomial F :=
       ∑ k : Fin (params.threshold + 1), _root_.Polynomial.C (coeffs k) * _root_.Polynomial.X ^ k.val
     refine ⟨p, ⟨?_, ?_⟩, ?_⟩
-    · refine (_root_.Polynomial.degree_sum_le _ _).trans_lt ?_
-      refine (Finset.sup_lt_iff (WithBot.bot_lt_coe (params.threshold + 1 : ℕ))).mpr ?_
-      intro k _
-      refine (_root_.Polynomial.degree_mul_le _ _).trans_lt ?_
-      refine (add_le_add _root_.Polynomial.degree_C_le
-        (le_of_eq (_root_.Polynomial.degree_X_pow k.val))).trans_lt ?_
-      rw [zero_add]
+    · refine (_root_.Polynomial.degree_sum_le _ _).trans_lt
+        ((Finset.sup_lt_iff (WithBot.bot_lt_coe (params.threshold + 1 : ℕ))).mpr fun k _ => ?_)
+      compute_degree
       exact WithBot.coe_lt_coe.mpr k.isLt
     · intro i hi
       simp only [p, _root_.Polynomial.eval_finsetSum, _root_.Polynomial.eval_mul,

@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -282,15 +283,12 @@ theorem one_sub_inv_le_advantage_nsSigmaRes_cofactor (p q : ℕ → ℕ) {len : 
     exact card_pow_cofactor_eq_one_mul_le hkey
   have houter :
       nsSigmaResRandomGame p q (cofactorDistinguisher p q s) κ true ≤
-        (((msgModulus (s κ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
+        (1 : ℕ) / (msgModulus (s κ) : ℝ≥0∞) := by
     rw [nsSigmaResRandomGame]
     simp only [cofactorDistinguisher, ProbComp.eval_bind, ProbComp.eval_uniform,
-      ProbComp.eval_pure]
-    rw [Cslib.Probability.PMF.bind_pure_decide_apply_true]
-    refine (Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle).trans_eq ?_
-    rw [Nat.cast_one, one_div, ← ENNReal.coe_natCast (msgModulus (s κ)),
-      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr hmsg_pos.ne')]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top houter).trans_eq (ENNReal.toNNReal_coe _)
+      ProbComp.eval_pure, Cslib.Probability.PMF.bind_pure_decide_apply_true]
+    exact Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div hmsg_pos hle
+  ennreal_to_nnreal [Game.succProbability, Nat.cast_one, one_div] using houter
 
 /-! ### Unconditional `1`-query IND-CCA2 homomorphic malleability attack -/
 

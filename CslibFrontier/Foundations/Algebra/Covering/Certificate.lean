@@ -52,7 +52,7 @@ namespace Cslib.Covering
 
 open Finset
 
-variable {M : Type*} [CommMonoid M] {B : Type} [Fintype B]
+variable {M : Type*} [CommMonoid M] {B : Type*} [Fintype B]
 
 /-- A *certificate* of level `k` and weight at most `W` for `t`: `t * C ^ k` is covered by the
 products `C ^ u j * ∏ β, A β ^ v j β` with `u j + ∑ β, v j β = k`, and the numbers

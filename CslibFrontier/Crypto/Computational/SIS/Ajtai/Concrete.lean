@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.SIS.Ajtai
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Boundary Attacks and Refutations for SIS and Ajtai Hashing
@@ -206,21 +206,12 @@ theorem isPPT_qBasisSolver (P : SISParams)
     (hm : ComputableInPolyTime P.m encUnary encUnary)
     (hq : ComputableInPolyTime P.q encUnary encNat) :
     (qBasisSolver P).IsPPT := by
-  have hsec := SISParams.computableInPolyTime_secParam (P := P)
-  have hqInt : ComputableInPolyTime (fun p : P.Input × ℕ => (P.q p.1.secParam : ℤ))
-      (encProd P.encInput encUnary) encIntBin :=
-    ComputableInPolyTime.intBin_natCast.comp
-      (hq.comp (hsec.comp (ComputableInPolyTime.fst _ _)))
-  have hzero : ComputableInPolyTime (fun p : P.Input × ℕ => p.2 == 0)
-      (encProd P.encInput encUnary) encBool :=
-    ComputableInPolyTime.unary_beq (ComputableInPolyTime.snd _ _) (.const 0)
+  have _ := SISParams.computableInPolyTime_secParam (P := P)
   have hlist : ComputableInPolyTime
       (fun x : P.Input => (List.range (P.m x.secParam)).map fun i =>
         if i == 0 then (P.q x.secParam : ℤ) else 0)
-      P.encInput (encList encIntBin) :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (hm.comp hsec))
-      (hzero.ite' hqInt (.const 0))
+      P.encInput (encList encIntBin) := by
+    realize_ppt
   have hcomp : ComputableInPolyTime
       (fun x : P.Input => SIS.encodeVec (qBasisVec (P.q x.secParam) (P.m x.secParam)))
       P.encInput encBits := by

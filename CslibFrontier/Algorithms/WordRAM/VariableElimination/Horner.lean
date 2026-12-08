@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Memory
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.Radix
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.List
 
@@ -195,15 +196,9 @@ theorem evalScopeIdx_cost (args : EvalScopeArgs) (s : Memory.State) :
   rw [memoryCost_bind', memoryCost_pure, Nat.add_zero, Nat.mul_comm]
   refine memoryCost_iterate_le_of evalScopeStep (args.outLen + 1) _ (fun st t => ?_)
     args.scopeLen ⟨args.scopePtr, 0, 1⟩ s
-  unfold evalScopeStep
-  dsimp only
-  rw [memoryCost_bind', memoryCost_read, clientState_read, clientResult_read, memoryCost_bind']
-  split_ifs
-  · rw [memoryCost_pure, memoryCost_pure]; omega
-  · rw [lookupAssign_state, memoryCost_pure]
-    have hlk := lookupAssign_cost ⟨args.dom, t.mem st.cur, args.outPtr, args.outLen, args.idx⟩ t
-    dsimp only at hlk
-    omega
+  have hlk := lookupAssign_cost ⟨args.dom, t.mem st.cur, args.outPtr, args.outLen, args.idx⟩ t
+  dsimp only at hlk
+  prog_cost [evalScopeStep]
 
 theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     (hout : args.outPtr + args.outLen ≤ s.frontier)
@@ -225,19 +220,11 @@ theorem evalScopeIdx_valid {w : ℕ} (args : EvalScopeArgs) {s : Memory.State}
     have hstep : (Memory.spec w).ValidHistory s
         ((Memory.spec w).clientHistory s (evalScopeStep (env, ⟨cur, acc, pow⟩))) := by
       unfold evalScopeStep
-      refine validHistory_read_bind hlt (validHistory_bind_step ?_ (validHistory_pure w _ _))
-      split_ifs
-      exacts [validHistory_pure w s _, lookupAssign_valid _ hout]
-    have hcur_next : ((Memory.spec 0).clientResult s
-        (evalScopeStep (env, ⟨cur, acc, pow⟩))).cur = cur + 1 := by
-      rw [evalScopeStep_result]
-    change (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s
-        (evalScopeStep (env, ⟨cur, acc, pow⟩) >>= iterate evalScopeStep env len))
-    refine validHistory_bind_step hstep ?_
-    rw [evalScopeStep_state]
-    let r := (Memory.spec 0).clientResult s (evalScopeStep (env, ⟨cur, acc, pow⟩))
-    exact ih r.cur (by rw [hcur_next]; omega) r.acc r.pow
+      valid_prog
+      exact lookupAssign_valid _ hout
+    rw [iterate]
+    valid_prog [hstep] with [evalScopeStep_state, evalScopeStep_result]
+    exact ih _ (by dsimp only; omega) _ _
 
 theorem evalScopeIdx_result {args : EvalScopeArgs} {outScope fScope : List ℕ}
     {s : Memory.State}

@@ -19,6 +19,8 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.BitString.List.All
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -94,9 +96,8 @@ namespace OneWayAmplification
 
 /-! ### Geometric amplification bounds -/
 
-private theorem inv_two_mul_le_one {m : ℕ} (hm : 0 < m) : 1 / (2 * (m : ℝ)) ≤ 1 := by
-  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
-  exact div_le_one_of_le₀ (by linarith) (by positivity)
+private theorem inv_two_mul_le_one {m : ℕ} (hm : 0 < m) : 1 / (2 * (m : ℝ)) ≤ 1 :=
+  div_le_one_of_le₀ (by cast_linarith) (by positivity)
 
 private theorem pow_one_sub_inv_two_mul_le {q : ℕ} (hq : 0 < q) (r : ℕ) :
     (1 - 1 / (2 * (q : ℝ))) ^ (2 * q * r) ≤ (1 / 2 : ℝ) ^ r := by
@@ -109,7 +110,6 @@ private theorem pow_one_sub_inv_two_mul_le {q : ℕ} (hq : 0 < q) (r : ℕ) :
 
 private theorem pow_one_sub_le_inv_two_mul {q m : ℕ} (hq : 0 < q) (hm : 0 < m) :
     (1 - 1 / (2 * (m : ℝ))) ^ (4 * q * m) ≤ 1 / (2 * (q : ℝ)) := by
-  have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
   have h := Real.one_sub_pow_le_one_div_one_add_mul (by positivity) (inv_two_mul_le_one hm)
     (4 * q * m)
@@ -118,7 +118,7 @@ private theorem pow_one_sub_le_inv_two_mul {q m : ℕ} (hq : 0 < q) (hm : 0 < m)
     field_simp
     ring
   rw [hmul] at h
-  exact h.trans (one_div_le_one_div_of_le (by positivity) (le_add_of_nonneg_left zero_le_one))
+  exact h.trans (one_div_le_one_div_of_le (by cast_linarith) (le_add_of_nonneg_left zero_le_one))
 
 private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
     {famProb invProb gProb : ENNReal} (hinv_top : invProb ≠ ⊤) (hg_top : gProb ≠ ⊤)
@@ -137,13 +137,8 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   let θ : ℝ := 1 / (2 * (m_np : ℝ))
   have hθ_nonneg : 0 ≤ θ := by dsimp [θ]; positivity
   have hθ_le_one : θ ≤ 1 := inv_two_mul_le_one hm_pos
-  let c : ENNReal := ENNReal.ofReal θ
-  have h1mc_top : (1 - c) ^ (4 * q * m_np) ≠ ⊤ :=
-    ENNReal.pow_ne_top (tsub_le_self.trans_lt ENNReal.one_lt_top).ne
   have hgood_real : gProb.toReal ≤ invProb.toReal + (1 - θ) ^ (4 * q * m_np) := by
-    have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hinv_top, h1mc_top⟩) hgood
-    rwa [ENNReal.toReal_add hinv_top h1mc_top, ENNReal.toReal_pow, ← ENNReal.ofReal_one,
-      ← ENNReal.ofReal_sub 1 hθ_nonneg, ENNReal.toReal_ofReal (sub_nonneg.mpr hθ_le_one)] at hle
+    ennreal_to_real using hgood
   have ht_pow : (1 - θ) ^ (4 * q * m_np) ≤ 1 / (2 * (q : ℝ)) :=
     pow_one_sub_le_inv_two_mul hq hm_pos
   have hgood_lt : gProb.toReal ≤ 1 - 1 / (2 * (q : ℝ)) :=
@@ -151,13 +146,8 @@ private theorem amplification_real_bound {n q p : ℕ} (hq : 0 < q) (hp : 0 < p)
   have hgood_pow_le : gProb.toReal ^ k ≤ (1 / 2 : ℝ) ^ (n + 1) :=
     (pow_le_pow_left₀ ENNReal.toReal_nonneg hgood_lt k).trans
       (pow_one_sub_inv_two_mul_le hq (n + 1))
-  have hk_top : (k : ENNReal) * c ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top k) ENNReal.ofReal_ne_top
-  have hg_pow_top : gProb ^ k ≠ ⊤ := ENNReal.pow_ne_top hg_top
   have hpar_real : famProb.toReal ≤ gProb.toReal ^ k + (k : ℝ) * θ := by
-    have hle := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hg_pow_top, hk_top⟩) hpar
-    rwa [ENNReal.toReal_add hg_pow_top hk_top, ENNReal.toReal_pow,
-      ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_ofReal hθ_nonneg] at hle
+    ennreal_to_real using hpar
   have hk_θ : (k : ℝ) * θ = 1 / (2 * (p : ℝ)) := by
     have hkR : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hk_pos.ne'
     dsimp [θ, m_np]; push_cast; field_simp

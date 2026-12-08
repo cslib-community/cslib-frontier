@@ -906,11 +906,8 @@ private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (F
   ]
   have hZ_err (a b c : Fin n) :
       ((C (-1 / 8 : R) + C (1 / 4 : R) * (Z a * Z b)) * (X c ^ 2 - 1)).totalDegree ≤ 4 := by
-    dsimp only [Z]
     total_degree
-  refine ⟨(1 / 8 : R), 1 + Z v₁ + Z v₂ + Z v₃, errs, by norm_num, ?_, ?_, ?_⟩
-  · dsimp only [Z]
-    total_degree
+  refine ⟨(1 / 8 : R), 1 + Z v₁ + Z v₂ + Z v₃, errs, by norm_num, by total_degree, ?_, ?_⟩
   · intro p hp
     simp only [errs, List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl | rfl
@@ -1039,12 +1036,10 @@ private noncomputable def psatzPseudoExpectationOfSOS {m n d : ℕ} {H : Fin m �
         have h2 : E.toLinearMap (t ^ 2 * ((errs.map fun p => p.1 * p.2).sum *
             ∏ g ∈ T, affineSub n R g)) = 0 := by
           have hprod_deg : (∏ g ∈ T, affineSub n R g).totalDegree ≤ #T := by
-            refine (totalDegree_finsetProd _ _).trans ?_
-            calc ∑ g ∈ T, (affineSub n R g).totalDegree
-                ≤ ∑ g ∈ T, 1 := Finset.sum_le_sum fun g hg =>
-                  (totalDegree_affineSub_le g).trans
-                    (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le
-              _ = #T := by simp only [Finset.sum_const, smul_eq_mul, mul_one]
+            have h1 : ∀ g ∈ T, (affineSub n R g).totalDegree ≤ 1 := fun g hg =>
+              (totalDegree_affineSub_le g).trans
+                (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le
+            total_degree
           have hrew_aux : ∀ (L : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R))
               (a b : MvPolynomial (Fin n) R),
               a * ((L.map fun p => p.1 * p.2).sum * b) =

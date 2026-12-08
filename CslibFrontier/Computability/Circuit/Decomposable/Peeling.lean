@@ -100,6 +100,78 @@ decreasing_by
   · exact (P.rank_product w l r hg).1
   · exact (P.rank_product w l r hg).2
 
+open Classical in
+private theorem eraseNode_gate_eq {v₀ w : N} {g : Gate N}
+    (hg : (if w = v₀ then Gate.leaf else P.gate w) = g) (hne : g ≠ .leaf) :
+    w ≠ v₀ ∧ P.gate w = g := by
+  by_cases hw : w = v₀
+  · simp only [hw, ↓reduceIte] at hg
+    exact absurd hg.symm hne
+  · simp only [hw, ↓reduceIte] at hg
+    exact ⟨hw, hg⟩
+
+open Classical in
+private theorem eraseNode_values_subsingleton (v₀ w : N)
+    (hg : (if w = v₀ then Gate.leaf else P.gate w) = .leaf) :
+    (P.eraseValues v₀ w).Subsingleton := by
+  unfold eraseValues
+  by_cases hw : w = v₀
+  · simp only [hw, ↓reduceIte]
+    exact subsingleton_empty
+  · simp only [hw, ↓reduceIte] at hg ⊢
+    split
+    · exact P.values_subsingleton w hg
+    · rename_i c hgw
+      rw [hgw] at hg
+      cases hg
+    · rename_i l r hgw
+      rw [hgw] at hg
+      cases hg
+
+open Classical in
+private theorem eraseNode_values_union (v₀ w : N) (c : Finset N)
+    (hg : (if w = v₀ then Gate.leaf else P.gate w) = .union c) (x : ι → U) :
+    (P.scope w).domRestrict x ∈ P.eraseValues v₀ w ↔
+      ∃ u ∈ c, (P.scope u).domRestrict x ∈ P.eraseValues v₀ u := by
+  obtain ⟨hw, hg⟩ := eraseNode_gate_eq P hg (by simp)
+  rw [eraseValues]
+  simp only [hw, ↓reduceIte]
+  split
+  · rename_i hgw
+    rw [hg] at hgw
+    cases hgw
+  · rename_i c' hgw
+    rw [hg] at hgw
+    injection hgw with hc'
+    subst hc'
+    simp only [mem_ofPred_eq]
+    exact ⟨fun ⟨u, hu, h⟩ => ⟨u, hu, h⟩, fun ⟨u, hu, h⟩ => ⟨u, hu, h⟩⟩
+  · rename_i l' r' hgw
+    rw [hg] at hgw
+    cases hgw
+
+open Classical in
+private theorem eraseNode_values_product (v₀ w l r : N)
+    (hg : (if w = v₀ then Gate.leaf else P.gate w) = .product l r) (x : ι → U) :
+    (P.scope w).domRestrict x ∈ P.eraseValues v₀ w ↔
+      (P.scope l).domRestrict x ∈ P.eraseValues v₀ l ∧
+        (P.scope r).domRestrict x ∈ P.eraseValues v₀ r := by
+  obtain ⟨hw, hg⟩ := eraseNode_gate_eq P hg (by simp)
+  rw [eraseValues]
+  simp only [hw, ↓reduceIte]
+  split
+  · rename_i hgw
+    rw [hg] at hgw
+    cases hgw
+  · rename_i c' hgw
+    rw [hg] at hgw
+    cases hgw
+  · rename_i l' r' hgw
+    rw [hg] at hgw
+    injection hgw with hll hrr
+    subst hll hrr
+    rfl
+
 /-- The decomposable DAG obtained by replacing the node `v₀` with an empty leaf and recomputing
 acceptance bottom-up along the rank order. -/
 noncomputable def eraseNode (v₀ : N) : DecomposableDAG ι U N :=
@@ -109,74 +181,19 @@ noncomputable def eraseNode (v₀ : N) : DecomposableDAG ι U N :=
     gate := fun w => if w = v₀ then .leaf else P.gate w
     rank := P.rank
     values := P.eraseValues v₀
-    values_subsingleton := fun w hg => by
-      unfold eraseValues
-      by_cases hw : w = v₀
-      · simp only [hw, ↓reduceIte]
-        exact subsingleton_empty
-      · simp only [hw, ↓reduceIte] at hg ⊢
-        split
-        · exact P.values_subsingleton w hg
-        · rename_i c hgw
-          rw [hgw] at hg
-          cases hg
-        · rename_i l r hgw
-          rw [hgw] at hg
-          cases hg
-    scope_union := fun w c hg u hu => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        exact P.scope_union w c hg u hu
-    rank_union := fun w c hg u hu => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        exact P.rank_union w c hg u hu
-    values_union := fun w c hg x => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        rw [eraseValues]
-        simp only [hw, ↓reduceIte]
-        split
-        · rename_i hgw; rw [hg] at hgw; cases hgw
-        · rename_i c' hgw
-          rw [hg] at hgw
-          injection hgw with hc'
-          subst hc'
-          simp only [mem_ofPred_eq]
-          exact ⟨fun ⟨u, hu, h⟩ => ⟨u, hu, h⟩, fun ⟨u, hu, h⟩ => ⟨u, hu, h⟩⟩
-        · rename_i l' r' hgw; rw [hg] at hgw; cases hgw
-    scope_product := fun w l r hg => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        exact P.scope_product w l r hg
-    disjoint_product := fun w l r hg => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        exact P.disjoint_product w l r hg
-    rank_product := fun w l r hg => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        exact P.rank_product w l r hg
-    values_product := fun w l r hg x => by
-      by_cases hw : w = v₀
-      · simp [hw] at hg
-      · simp only [hw, ↓reduceIte] at hg
-        rw [eraseValues]
-        simp only [hw, ↓reduceIte]
-        split
-        · rename_i hgw; rw [hg] at hgw; cases hgw
-        · rename_i c' hgw; rw [hg] at hgw; cases hgw
-        · rename_i l' r' hgw
-          rw [hg] at hgw
-          injection hgw with hll hrr
-          subst hll hrr
-          rfl }
+    values_subsingleton := eraseNode_values_subsingleton P v₀
+    scope_union := fun w c hg u hu =>
+      P.scope_union w c (eraseNode_gate_eq P hg (by simp)).2 u hu
+    rank_union := fun w c hg u hu =>
+      P.rank_union w c (eraseNode_gate_eq P hg (by simp)).2 u hu
+    values_union := eraseNode_values_union P v₀
+    scope_product := fun w l r hg =>
+      P.scope_product w l r (eraseNode_gate_eq P hg (by simp)).2
+    disjoint_product := fun w l r hg =>
+      P.disjoint_product w l r (eraseNode_gate_eq P hg (by simp)).2
+    rank_product := fun w l r hg =>
+      P.rank_product w l r (eraseNode_gate_eq P hg (by simp)).2
+    values_product := eraseNode_values_product P v₀ }
 
 @[simp] theorem eraseNode_scope (v₀ : N) : (P.eraseNode v₀).scope = P.scope := by rfl
 @[simp] theorem eraseNode_root (v₀ : N) : (P.eraseNode v₀).root = P.root := by rfl
