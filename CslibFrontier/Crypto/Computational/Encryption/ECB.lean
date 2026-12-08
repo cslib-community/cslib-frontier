@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -418,18 +419,6 @@ theorem isOraclePPT_ecbToPrpDistinguisher {ℓ : ℕ → ℕ}
       let c ← ProbOracleComp.sample (A.choose i.1 [])
       E.ecbChallenge ℓ A i.1 b c) hstage).isOraclePPT
 
-private theorem isQueryBounded_mapM_query {D : Type} (xs : List D) :
-    (List.mapM (fun x : D => ProbOracleComp.query (spec := fun _ : D => D) x) xs).IsQueryBounded
-      xs.length := by
-  induction xs with
-  | nil => simp only [List.mapM_nil, List.length_nil]; exact .pure _ 0
-  | cons x xs ih =>
-    simp only [List.mapM_cons, List.length_cons]
-    refine (OracleComp.IsCostBounded.bind (n := 1) (m := xs.length)
-      (ProbOracleComp.IsQueryBounded.query x) fun _ => ?_).mono (by omega)
-    exact (OracleComp.IsCostBounded.bind (n := xs.length) (m := 0) ih fun _ =>
-      .pure _ 0).mono (by omega)
-
 /-- **Query count of the distinguisher.** Regardless of the one-time adversary `A`,
 `ecbToPrpDistinguisher E ℓ A` makes at most `ℓ n` block-cipher queries at parameter `n`: it
 encrypts at most one admissible message of at most `ℓ n` blocks. -/
@@ -452,8 +441,9 @@ theorem isQueryBounded_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
       rcases p with ⟨⟨m₀, m₁⟩, _⟩
       simp only [MessagePair.select]
       cases b <;> [exact hadm'.2.1; exact hadm'.1 ▸ hadm'.2.1]
-    refine (OracleComp.IsCostBounded.bind (n := (p.1.select b).length) (m := 0)
-      (isQueryBounded_mapM_query _) fun _ => ?_).mono hselLen
+    refine (OracleComp.IsCostBounded.bind (n := (p.1.select b).length * 1) (m := 0)
+      (OracleComp.IsCostBounded.mapM fun x _ => ProbOracleComp.IsQueryBounded.query x)
+      fun _ => ?_).mono (by omega)
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
   · simp only [hadm, Bool.false_eq_true, ↓reduceIte]
     exact .pure _ (ℓ n)

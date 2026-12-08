@@ -463,6 +463,9 @@ private def nonceCTRBlockCost (n : ℕ) (request : Unit × List Bool) : ℕ :=
   | none => 0
   | some (pair, _, _) => pair.msg₀.length / n
 
+/-- External-query version of `OracleComp.IsQueryBounded.isCostBounded_mul`: at most `Q` external
+queries, each satisfying `p`, cost at most `Q * M` when the queries satisfying `p` cost at most
+`M`, with private coins free. -/
 private theorem isCostBounded_of_isQueryBounded_queriesSatisfy
     {Query α : Type} {spec : OracleSpec Query} {p : Query → Prop} {cost : Query → ℕ}
     {program : ProbOracleComp spec α} {Q M : ℕ}
@@ -472,22 +475,13 @@ private theorem isCostBounded_of_isQueryBounded_queriesSatisfy
   induction hq with
   | pure a n => exact .pure a (n * M)
   | liftBind q cont n _ ih =>
+    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
+    rw [Nat.add_mul]
+    refine (OracleComp.IsCostBounded.liftBind q cont (n * M) fun a => ih a (hcont a)).mono
+      (Nat.add_le_add_left ?_ _)
     cases q with
-    | inl k =>
-      simp only [Sum.elim_inl, add_zero]
-      refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨Nat.zero_le _, fun a => ?_⟩
-      simp only [Sum.elim_inl, Nat.sub_zero]
-      exact ih a ((OracleComp.QueriesSatisfy.liftBind_iff.mp hp).2 a)
-    | inr req =>
-      have ⟨hpreq, hpcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-      have hcm : cost req ≤ M := hcost req hpreq
-      have hbind : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-          (OracleComp.query (Sum.inr req) >>= cont) (n * M + cost req) := by
-        refine (OracleComp.IsCostBounded.liftBind_iff).mpr ⟨?_, fun a => ?_⟩
-        · simp only [Sum.elim_inr]; exact Nat.le_add_left _ _
-        · simp only [Sum.elim_inr, Nat.add_sub_cancel]
-          exact ih a (hpcont a)
-      exact hbind.mono (by simp only [Sum.elim_inr]; nlinarith)
+    | inl _ => exact Nat.zero_le _
+    | inr req => simpa using hcost req hq
 
 /-- **Query count of the reduction.** If a CPA adversary makes at most `Q` queries and the left
 message of every decodable query has at most `B` blocks of `n` bits, then
