@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
+import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 
 set_option linter.privateModule false
 
@@ -18,6 +18,8 @@ Check the empty message and a full two-block message modulo five. A partial bloc
 an out-of-range block and a message exceeding the cap are rejected. For two blocks,
 the digest XORs distinct replies from the two positions. A batch with the empty message
 and a full message has collision probability at most one quarter for two-bit table replies.
+The inner-table reduction charges at most two calls per message and sends a one-bit reply
+exactly on the accepted domain of the fixture.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -61,5 +63,22 @@ example :
       subst words
       decide) using 1
   norm_num
+
+private def digestProbe (word : List Bool) : OracleDistinguisher := fun _ _ =>
+  (fun reply => reply.length == 1) <$> ProbOracleComp.query ((), word)
+
+example (word : List Bool) :
+    (pmac0DigestReduction (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1)
+      (fun _ => 1) (fun _ x => x) (digestProbe word) 0 []).IsQueryBounded 2 := by
+  exact isQueryBounded_pmac0DigestReduction _ _ _ _ _ _ (Q := 1)
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+
+example (word : List Bool) (table : BitString 5 → BitString 1) :
+    ProbComp.eval ((pmac0DigestReduction (fun _ => 5) (fun _ => 2) (fun _ => 3) (fun _ => 1)
+      (fun _ => 1) (fun _ x => x) (digestProbe word) 0 []).run
+        (fun q => pure (randomFunctionOracle 5 table q.2))) =
+      PMF.pure (pmac0MessageWordValid 5 2 3 word) := by
+  rw [run_pmac0DigestReduction_randomFunctionOracle]
+  cases h : pmac0MessageWordValid 5 2 3 word <;> simp [digestProbe, h]
 
 end Cslib.Crypto.PRF.Tests

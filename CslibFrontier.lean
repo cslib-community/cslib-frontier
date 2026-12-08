@@ -475,6 +475,7 @@ public import CslibFrontier.Probability.PMF.UniformPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathSpace
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import CslibFrontier.Computability.PCP.ConstraintGraph
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.DigestReduction
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Design
 public import CslibFrontier.Foundations.Combinatorics.Expander.RegularQuotient
 public import CslibFrontier.Foundations.Analysis.Berge
