@@ -15,9 +15,9 @@ public import Mathlib.LinearAlgebra.BilinearMap
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Div
 import Mathlib.Data.Fin.Tuple.Basic
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # R1CS-to-QAP Compilation and Groth16 Pairing Verification
@@ -279,11 +279,10 @@ theorem R1CS.toQAP_quotient_coeff_eq_zero [Fact q.Prime] (inst : R1CS q m ℓ n)
         natDegree_evalLin_interpolate_lt hinj _ _
       have hw : (QAP.evalLin (inst.toQAP roots).w (Fin.append pub priv)).natDegree < m' + 1 :=
         natDegree_evalLin_interpolate_lt hinj _ _
-      have hmul : (QAP.evalLin (inst.toQAP roots).u (Fin.append pub priv) *
-          QAP.evalLin (inst.toQAP roots).v (Fin.append pub priv)).natDegree < 2 * (m' + 1) :=
-        (natDegree_mul_le).trans_lt (by omega)
-      have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) :=
-        (natDegree_sub_le _ _).trans_lt (max_lt hmul (by omega))
+      have hresDeg : ((inst.toQAP roots).residual pub priv).natDegree < 2 * (m' + 1) := by
+        unfold QAP.residual
+        compute_degree
+        omega
       have hprodDeg :
           (Lagrange.nodal Finset.univ roots * h).natDegree = m' + 1 + h.natDegree := by
         rw [Lagrange.nodal_monic.natDegree_mul' hh, Lagrange.natDegree_nodal,

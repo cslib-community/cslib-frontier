@@ -315,8 +315,7 @@ private theorem realizesBounded_findPromoteHdr :
     have h4 := hmem.mem_fits (d.hdrBase + 4)
     have h5 := hmem.mem_fits (d.hdrBase + 5)
     have h6 := hmem.mem_fits (d.hdrBase + 6)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private theorem realizesBounded_findPromoteCand :
     RealizesBounded .exact findPromoteCandProg
@@ -335,8 +334,7 @@ private theorem realizesBounded_findPromoteCand :
     first
     | exact hval
     | exact hi
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_findPromoteTail23 :
     RealizesBounded .exact findPromoteTail23Prog
@@ -352,8 +350,7 @@ private theorem realizesBounded_findPromoteTail23 :
     have h11 := lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w
     have : 4 < 2 ^ w := lt_of_lt_of_le (by decide : 4 < 2048) (Nat.pow_le_pow_right
       (by decide : 1 ≤ 2) hval.eleven_le_w)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private theorem realizesBounded_findPromoteBody :
     RealizesBounded .exact findPromoteBodyProg
@@ -369,8 +366,7 @@ private theorem realizesBounded_findPromoteBody :
     obtain ⟨hval, h4, hbf_fit⟩ := h
     have h11 := lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w
     have : 1 < 2 ^ w := Nat.one_lt_two_pow (Nat.ne_of_gt h11)
-    unfold Fits at *
-    omega
+    first | omega | fits
 
 private def FindPromoteIdxMetaPre (w : ℕ) : BlockPoolLayout → Memory.State → Prop
   | L, s => ∃ bp, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
@@ -882,8 +878,7 @@ private theorem realizesBounded_startJobWrBkt2 :
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 4) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_maybeStartPromoteWrites :
     RealizesBounded .exact maybeStartPromoteWritesProg
@@ -904,8 +899,7 @@ private theorem realizesBounded_maybeStartPromoteWrites :
     | exact hb
     | exact hP
     | exact (by decide : (1 : ℕ) < 3).trans_le (ptr_bounds hval).1
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem realizesBounded_maybeStartPromote :
     RealizesBounded .exact maybeStartPromoteProg
@@ -950,8 +944,7 @@ private theorem realizesBounded_maybeStartPromote :
        | (change L.rdUnresStack s.mem bp.findPromoteIdx < L.maxBlks
           rw [hrep.unresStack _ hidx.2.1]
           exact hp_lt)
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private def maybeStartDemoteReadProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × (ℕ × ℕ)))
   | (L, b) => do
@@ -1779,10 +1772,9 @@ private theorem realizesBounded_maybeStartDemoteRead :
          | rw [hq0]
        first
        | exact BlockPoolLayout.slabOf_idx_lt hb (hvp_lt.trans_le hq_le)
-       | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs :=
-            (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
-          unfold Fits at *
-          omega))
+        | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs :=
+             (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
+           first | omega | fits))
 
 private theorem realizesBounded_maybeStartDemoteWrBkt5 :
     RealizesBounded .exact maybeStartDemoteWrBkt5Prog
@@ -1817,8 +1809,7 @@ private theorem realizesBounded_maybeStartDemoteWrBkt5 :
        have : 11 * L.K ≤ 16 * L.M * L.K :=
          Nat.mul_le_mul_right L.K (Nat.le_trans (by decide) (Nat.le_mul_of_pos_right 16 hval.hM))
        have := Nat.mod_lt (hd_b + 5 * L.K) (by omega : 0 < 6 * L.K)
-       unfold Fits at *
-       omega)
+       first | omega | fits)
 
 private theorem realizesBounded_maybeStartDemoteWrites :
     RealizesBounded .exact maybeStartDemoteWritesProg
@@ -1846,8 +1837,7 @@ private theorem realizesBounded_maybeStartDemoteWrites :
     | exact hr_f
     | exact hhd_lt
     | exact h6K_f
-    | (unfold Fits at *
-       omega)
+    | omega | fits
 
 private theorem maybeStartDemoteRead_res {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s : Memory.State} (hrep : BlockPoolRep L bp s.mem) (hb : b < L.M) (hq_pos : 0 < bp.q b) :
@@ -1911,8 +1901,7 @@ private theorem realizesBounded_maybeStartDemote :
        | exact hq_fit
        | exact hr_fit
        | exact hhd_lt
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private def maybeStartBktJobProg : BlockPoolLayout × ℕ → Memory.Prog Unit
   | (L, b) => do
@@ -2016,8 +2005,7 @@ private theorem realizesBounded_maybeStartBktJob :
        first
        | exact ⟨by omega, by omega⟩
        | exact ⟨bp, hval, hfr, hrep, hcv, hb, by omega, by omega⟩
-       | (unfold Fits at *
-          omega))
+       | omega | fits)
 
 private theorem bktTickOne_prom_q_lt {w b t : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     (hval : L.Valid w) (hM : bp.M = L.M) (hK : bp.K = L.K) (hms : bp.maxSlabs = L.maxSlabs)

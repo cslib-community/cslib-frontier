@@ -698,10 +698,7 @@ theorem BlockCipher.advantage_cbcEncrypt_le (E : BlockCipher) (adversary : Oracl
     (isCostBounded_blockModeWordAdversary (adversary := A') (n := E.blockLen n) hQ L)
   rw [← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary false hL,
     ← E.eval_prpIdealGame_cbcToPrpDistinguisher adversary true hL] at hperm
-  game_trans
-    [ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary false) n),
-     ProbComp.eval (prpIdealGame E.blockLen (E.cbcToPrpDistinguisher adversary true) n)]
-    using [le_rfl, hperm, le_rfl]
+  game_trans using [le_rfl, hperm, le_rfl]
 
 /-! ### Asymptotic CPA security (Theorem 5.4) -/
 

@@ -17,7 +17,6 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
@@ -25,6 +24,7 @@ import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Choose.Bounds
 
@@ -593,8 +593,7 @@ theorem succProbability_xorHashWordFamily_le {ℓ blockWidth width : ℕ → ℕ
     simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       eval_prfIdealGame_xorHashWordCollisionReduction_le ℓ blockWidth width A n
   rw [← eval_prfRealGame_xorHashWordCollisionReduction family hlength A n]
-  simpa only [add_comm ((2 : ℝ≥0) ^ width n)⁻¹] using
-    (Game.succProbability_le_add_of_advantage_le le_rfl).trans (add_le_add hideal le_rfl)
+  game_trans using [le_rfl, hideal]
 
 /-- Boneh–Shoup v0.6, Exercise 7.28, printed p. 285. A `Q`-message adversary's collision success
 is at most the advantage of the direct word PRF wrapper plus `Q² / (2 |Y|)`. The wrapper
@@ -627,9 +626,7 @@ theorem succProbability_multiQueryGame_xorHashWordFamily_le
   have hchoose : ((Q n).choose 2 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2 / 2 := by
     simpa using Nat.choose_le_pow_div (α := ℝ≥0) 2 (Q n)
   rw [← eval_prfRealGame_xorHashWordMultiQueryReduction family hlength A n hQ]
-  simpa only [add_comm (((Q n : ℝ≥0) ^ 2 / 2) * ((2 : ℝ≥0) ^ width n)⁻¹)] using
-    (Game.succProbability_le_add_of_advantage_le (g₁ := I) le_rfl).trans
-      (add_le_add (hideal.trans (mul_le_mul_of_nonneg_right hchoose zero_le)) le_rfl)
+  game_trans using [le_rfl, hideal.trans (mul_le_mul_of_nonneg_right hchoose zero_le)]
 
 /-- Boneh–Shoup v0.6, Theorem 7.6, §7.2.3, printed pp. 261–262, for word PRFs with
 `n`-bit keys, fixed-width bit blocks, and a fixed-width unary position prefix. If

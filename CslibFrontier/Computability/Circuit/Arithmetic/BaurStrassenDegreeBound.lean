@@ -32,6 +32,7 @@ import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import Mathlib.RingTheory.MvPolynomial.Symmetric.FundamentalTheorem
 import Mathlib.RingTheory.Polynomial.Vieta
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -2719,9 +2720,11 @@ private theorem coeff_prod_X_add_C {R ι : Type*} [CommRing R]
   · intro hmem
     exact absurd (Finset.mem_range.mpr (Nat.lt_succ_of_le hk)) hmem
 
-private theorem natDegree_X_add_C_le {R : Type*} [CommRing R] (a : R) :
-    (Polynomial.X + Polynomial.C a).natDegree ≤ 1 :=
-  (Polynomial.natDegree_add_le _ _).trans (max_le Polynomial.natDegree_X_le (by simp))
+private theorem natDegree_prod_X_add_C_le {L : Type*} [CommRing L] {ι : Type*}
+    (s : Finset ι) (f : ι → L) :
+    (∏ u ∈ s, (Polynomial.X + Polynomial.C (f u))).natDegree ≤ s.card :=
+  (Polynomial.natDegree_prod_le _ _).trans
+    ((Finset.sum_le_sum fun _ _ => (by compute_degree! : _ ≤ 1)).trans (by simp))
 
 private theorem pderiv_esymm_eq {R : Type*} [CommRing R] {n k : ℕ} (hk : 1 ≤ k) (i : Fin n) :
     pderiv i (esymm (Fin n) R k) =
@@ -3524,14 +3527,8 @@ private theorem esymm_jacobian_det_ne_zero {L : Type*} [Field L] {m : ℕ}
       exact haev
     simp_rw [hterm]
     let Q := ∏ s ∈ Finset.univ.erase i, (Polynomial.X + Polynomial.C (w s))
-    have hQ_deg : Q.natDegree ≤ m - 1 := by
-      dsimp only [Q]
-      refine (Polynomial.natDegree_prod_le _ _).trans ?_
-      have hle : ∀ s ∈ Finset.univ.erase i, (Polynomial.X + Polynomial.C (w s)).natDegree ≤ 1 :=
-        fun s _ => natDegree_X_add_C_le _
-      refine (Finset.sum_le_sum hle).trans ?_
-      rw [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_erase_of_mem (Finset.mem_univ i),
-        Finset.card_fin]
+    have hQ_deg : Q.natDegree ≤ m - 1 :=
+      (natDegree_prod_X_add_C_le _ _).trans (by simp)
     have hsum_Q : ∑ r : Fin m,
         Q.coeff (m - 1 - r.val) * (-w j) ^ (m - 1 - r.val) = Q.eval (-w j) := by
       let rev : Fin m ≃ Fin m := Fin.revPerm
@@ -3642,12 +3639,6 @@ private theorem prod_fin_shift_eq {R : Type*} [CommMonoid R] {n m0 d : ℕ}
     refine ⟨⟨m0 + u.val, by omega⟩, hsurj u hu, ?_⟩
     ext
     simp
-
-private theorem natDegree_prod_X_add_C_le {L : Type*} [CommRing L] {ι : Type*}
-    (s : Finset ι) (f : ι → L) :
-    (∏ u ∈ s, (Polynomial.X + Polynomial.C (f u))).natDegree ≤ s.card :=
-  (Polynomial.natDegree_prod_le _ _).trans <|
-    (Finset.sum_le_sum fun u _ => natDegree_X_add_C_le (f u)).trans (by simp)
 
 private theorem esymmSpec_prod_head {L : Type*} [Field L] {n k : ℕ} (hk2 : k < n)
     (a : Fin (min k (n - k)) → L) (s : Finset (Fin n))

@@ -853,9 +853,9 @@ theorem existsUnique_isStable_of_isEmpty_disputeWheel (S : SPP V)
 /-- The best-response path choice of node `u` given current assignment `π`. For `u = dest` this is
 always `some [dest]`; for `u ≠ dest` it is a rank-maximizing available choice (unique whenever
 neighbors hold routes starting at themselves). -/
-noncomputable def bestResponse (S : SPP V) (π : V → Option (List V)) (u : V) : Option (List V) := by
-  classical
-  exact if u = S.dest then some [S.dest]
+noncomputable def bestResponse (S : SPP V) (π : V → Option (List V)) (u : V) : Option (List V) :=
+  open scoped Classical in
+  if u = S.dest then some [S.dest]
   else
     let W : Finset V := Finset.univ.filter fun w =>
       S.graph.Adj u w ∧ ∃ q, π w = some q ∧ S.permitted u (u :: q)

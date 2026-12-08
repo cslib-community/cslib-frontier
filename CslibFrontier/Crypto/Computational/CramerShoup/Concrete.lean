@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.CramerShoup
 public import CslibFrontier.Crypto.Computational.DiffieHellman.WithKey.ControlConcrete
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Game.FourHop
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Conditional intermediate reduction steps for Multiplicative Cramer–Shoup
@@ -191,12 +191,11 @@ theorem indcca2ControlWithin_cramerShoup_of_reduction_le
       simpa only [PrimeOrderGroupFamily.withKey, (PMF.mem_support_pure_iff _ _).mp hd']
         using hm k)
     n r adversary.toADUnit hA
-  have h4 := Game.advantage_four_hop_le
-    (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false n)
-    (F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true n)
-  refine (h4.trans (add_le_add (add_le_add le_rfl hideal) le_rfl)).trans_eq ?_
-  dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound]
-  ring
+  dsimp only [cramerShoupMsgConcreteBound, cramerShoupConcreteBound] at hideal ⊢
+  game_trans using
+    [F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary false n,
+      hideal,
+      F.advantage_cca2GameOn_cramerShoupGroupCCA2Game_le H isElem hmem d keyLen adversary true n]
 
 /-- Conditional intermediate reduction step for native Cramer–Shoup from base-group `DDH`:
 composes `indcca2ControlWithin_cramerShoup_of_reduction_le` with `ddhWithKey_controlWithin` when

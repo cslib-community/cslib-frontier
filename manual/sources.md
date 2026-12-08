@@ -9577,6 +9577,14 @@ María Luisa Bonet and Nicola Galesi.
 *Computational Complexity* 10(4):261–276, 2001 (bibliography key `BonetGalesi2001`). https://doi.org/10.1007/s000370100000 ; UPC author copy https://www.cs.upc.edu/~bonet/revistas/computational_complexity.pdf (SHA-256 `95513169`, inspected 2026-12-07 UTC: §3 Theorem 3.1 pp. 6–8, Theorem 3.2 p. 9).
 Cited in [OrderingPrinciple.lean](../CslibFrontier/Logics/Propositional/Resolution/OrderingPrinciple.lean) and [ExactWidth.lean](../CslibFrontier/Logics/Propositional/Resolution/ExactWidth.lean) for polynomial-size Resolution refutations of `GT_n` (§3 Theorem 3.1; their width lower bound concerns `MGT_n`).
 
+<a id="cayley1849"></a>
+## cayley1849
+
+Arthur Cayley.
+"Sur les déterminants gauches."
+*Journal für die reine und angewandte Mathematik* 38:93–96, 1849 (bibliography key `Cayley1849`). https://doi.org/10.1515/crll.1849.38.93 . Bibliographic metadata checked via catalogue/DOI records on 2026-12-07 UTC; the full journal scan was not inspected locally, so citations remain paper-level.
+Cited in [Pfaffian.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Pfaffian.lean) for the Pfaffian of an alternating matrix and Cayley's identity `Pf(A)² = det(A)`.
+
 <a id="diekertgastin2008"></a>
 ## diekertgastin2008
 

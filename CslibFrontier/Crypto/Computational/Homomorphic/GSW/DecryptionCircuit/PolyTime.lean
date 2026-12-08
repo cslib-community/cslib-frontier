@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit
-import all CslibFrontier.Crypto.Computational.Homomorphic.GSW.DecryptionCircuit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
-public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Layered.Compile.PolyTime
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
+import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Tactic.PolyTime
 
@@ -25,9 +24,8 @@ Unary dimension and word width generate the full code of the actual raw-input de
 an assumed generator or runtime certificate. All matrix selectors and arithmetic circuits are
 charged, even on inputs outside key-generation or encryption support.
 
-The code equation is proved stage by stage against the private row selectors and decoder
-(`selectedRow`, `rowInputs`, `productInputs`, `decodeWord`) of `GSW.DecryptionCircuit`, which this
-module reads through `import all`.
+The code equation is proved from the boundary composition equations `circuit_zero` and
+`exists_circuit_of_pos` of `GSW.DecryptionCircuit`, keeping the internal circuit stages private.
 
 ## Main results
 
@@ -42,56 +40,43 @@ namespace Cslib.Crypto.Homomorphic.GSW.DecryptionCircuit
 open Circuits Circuits.Boolean
 open Turing.MultiTapeTM ComputableInPolyTime
 
-local notation "Code" => List (Op × List ℕ) × List ℕ
-
-private def rowCode (n w : ℕ) : Code :=
+private def rowCode (n w : ℕ) : List (Op × List ℕ) × List ℕ :=
   ([], (List.range w).map fun i => n * w + (w - 1) * ((n + 1) * w) + i)
 
-private theorem rowCode_eq (n w : ℕ) (hw : 0 < w) :
-    rowCode n w = (Circuit.wiring signature (rowInputs n w hw 0)).code := by
-  symm
-  exact Circuit.code_wiring_eq_map fun i => by
-    simp [rowInputs, selectedRow, finProdFinEquiv, Nat.mul_comm, Nat.add_comm,
-      Nat.add_left_comm]
-
-private def productInputsCode (n w : ℕ) : Code :=
+private def productInputsCode (n w : ℕ) : List (Op × List ℕ) × List ℕ :=
   ([], List.range (n * w) ++ (List.range (n * w)).map
     (fun i => n * w + (w - 1) * ((n + 1) * w) + (w + i)))
 
-private theorem tail_val (n w : ℕ) (hw : 0 < w) (i : Fin (n * w)) :
-    (rowInputs n w hw (finProdFinEquiv.symm i).1.succ
-      (finProdFinEquiv.symm i).2).val =
-      n * w + (w - 1) * ((n + 1) * w) + (w + i.val) := by
-  have he := congrArg Fin.val (finProdFinEquiv.apply_symm_apply i)
-  simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_mk] at he
-  simp only [rowInputs, selectedRow, Fin.val_natAdd, finProdFinEquiv, Equiv.coe_fn_mk,
-    Fin.val_zero, Fin.val_succ]
-  nlinarith [he]
-
-private theorem productInputsCode_eq (n w : ℕ) (hw : 0 < w) :
-    productInputsCode n w = (Circuit.wiring signature (productInputs n w hw)).code := by
+private theorem productInputsCode_eq (n w : ℕ)
+    (prodWires : Fin (n * w + n * w) → Fin (inputWidth n w))
+    (hL : ∀ i : Fin (n * w), (prodWires (Fin.castAdd (n * w) i)).val = i.val)
+    (hR : ∀ i : Fin (n * w),
+      (prodWires (Fin.natAdd (n * w) i)).val = n * w + (w - 1) * ((n + 1) * w) + (w + i.val)) :
+    productInputsCode n w = (Circuit.wiring signature prodWires).code := by
   refine Prod.ext rfl ?_
-  change List.range (n * w) ++ _ = List.ofFn (fun i => (productInputs n w hw i).val)
+  change List.range (n * w) ++ _ = List.ofFn (fun i => (prodWires i).val)
   rw [List.ofFn_add]
   change _ ++ _ = List.ofFn (fun i : Fin (n * w) =>
-      (productInputs n w hw (Fin.castAdd (n * w) i)).val) ++ _
+      (prodWires (Fin.castAdd (n * w) i)).val) ++ _
   congr 1
-  · refine List.ext_getElem (by simp) fun i _ _ => ?_
-    simp [productInputs]
   · refine List.ext_getElem (by simp) fun i _ hi' => ?_
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, productInputs,
-      Fin.append_right]
-    exact (tail_val n w hw ⟨i, by simpa using hi'⟩).symm
+    simpa only [List.getElem_range, List.getElem_ofFn] using (hL ⟨i, by simpa using hi'⟩).symm
+  · refine List.ext_getElem (by simp) fun i _ hi' => ?_
+    simpa only [List.getElem_map, List.getElem_range, List.getElem_ofFn] using
+      (hR ⟨i, by simpa using hi'⟩).symm
 
-private def decoderCode (w : ℕ) : Code :=
+private def decoderCode (w : ℕ) : List (Op × List ℕ) × List ℕ :=
   if w = 0 then ([(.const false, [])], [w])
   else if w = 1 then ([], [0])
   else formulaCode w ((Formula.input (n := 2) 0).xor (.input 1)) ![w - 1, w - 2]
 
-private theorem decoderCode_eq : ∀ w, decoderCode w = (decodeWord w).code
-  | 0 => rfl
-  | 1 => rfl
-  | w + 2 => by
+private theorem decoderCode_eq_of_pos : ∀ (w : ℕ) (hw : 0 < w),
+    decoderCode w =
+      (if _ : w = 1 then Circuit.wiring signature (fun _ : Fin 1 => ⟨0, hw⟩)
+       else ((Formula.input ⟨w - 1, by omega⟩).xor (.input ⟨w - 2, by omega⟩)).toCircuit).code
+  | 0, hw => (Nat.lt_irrefl 0 hw).elim
+  | 1, _ => rfl
+  | w + 2, _ => by
     let wires : Fin 2 → Fin (w + 2) := ![⟨w + 1, by omega⟩, ⟨w, by omega⟩]
     have he : (fun i => (wires i).val) = ![w + 1, w] := funext fun i => by fin_cases i <;> rfl
     have ht := formulaCode_eq_code ((Formula.input (n := 2) 0).xor (.input 1)) wires
@@ -107,10 +92,10 @@ private theorem decoderCode_eq : ∀ w, decoderCode w = (decodeWord w).code
       · exact congrArg (Formula.gate _) (funext (Fin.cases rfl fun k => k.elim0))
       · rfl
     rw [hf] at ht
-    simpa [decoderCode, decodeWord] using ht
+    simpa [decoderCode] using ht
 
 /-- Generate the full selected-row GSW decryptor, including width-zero fallback behavior. -/
-def code (n w : ℕ) : Code :=
+def code (n w : ℕ) : List (Op × List ℕ) × List ℕ :=
   private_decl% (if w = 0 then ([(.const false, [])], [inputWidth n w])
   else compCode (inputWidth n w) (decoderCode w)
     (compCode (inputWidth n w) (Modular.subtract w).code
@@ -121,12 +106,17 @@ def code (n w : ℕ) : Code :=
 /-- The native constructor returns every gate and designated output of the actual circuit. -/
 theorem code_eq_code (n w : ℕ) : code n w = (circuit n w).code := by
   rcases eq_or_ne w 0 with rfl | hw
-  · rfl
-  · have hw' : 0 < w := Nat.pos_of_ne_zero hw
-    change (if w = 0 then _ else _) = _
-    rw [ite_eq_right hw, decoderCode_eq, rowCode_eq n w hw', productInputsCode_eq n w hw',
-      compCode_code, appendCode_code, compCode_code, compCode_code, circuit, dite_eq_left hw']
+  · rw [circuit_zero]
     rfl
+  · have hw' : 0 < w := Nat.pos_of_ne_zero hw
+    obtain ⟨rowWires, prodWires, hrow, hL, hR, hcirc⟩ := exists_circuit_of_pos n w hw'
+    have hrowCode : rowCode n w = (Circuit.wiring signature rowWires).code := by
+      symm
+      exact Circuit.code_wiring_eq_map hrow
+    change (if w = 0 then _ else _) = _
+    rw [ite_eq_right hw, hcirc, decoderCode_eq_of_pos w hw', hrowCode,
+      productInputsCode_eq n w prodWires hL hR,
+      compCode_code, appendCode_code, compCode_code, compCode_code]
 
 /-- One native polynomial-time algorithm generates the full decryptor from unary parameters. -/
 theorem computableInPolyTime_code :

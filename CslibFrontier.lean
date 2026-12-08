@@ -3445,6 +3445,7 @@ public import CslibFrontier.Crypto.Computational.CircularCorrelationRobust.Concr
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
 public import CslibFrontier.GameTheory.Reputation.RankingSystems
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
+public import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
 public import CslibFrontier.Algorithms.WordRAM.LinearSieve
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Bounds
@@ -3796,6 +3797,7 @@ public import CslibFrontier.Computability.Languages.ChomskyNormalForm
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.MembershipTally.Runtime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Size
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Pfaffian
 public import CslibFrontier.Computability.Complexity.Classes.LogCFL
 public import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Size

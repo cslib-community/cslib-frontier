@@ -10,12 +10,12 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplay
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # Binary storage for the local replay query machine
@@ -138,11 +138,11 @@ theorem length_encConfig_le (s : Config k Q)
   simp only [length_encProd, Config.equivProd, Equiv.coe_fn_mk]
   nlinarith
 
-private theorem piApplyLinear {Index Value : Type} [Fintype Index]
-    (enc : Value ↪ List Bool) (i : Index) :
-    ComputableInSpace (fun q : Index → Value => q i) (encPi enc) enc
-      (fun q => (encPi enc q).length) :=
-  of_inO (ComputableInO.pi_apply enc i)
+private theorem piApply_budget {α ι β : Type} [Fintype ι] {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool} {S : α → ℕ} {f : α → ι → β} (i : ι)
+    (hf : ComputableInSpace f encA (encPi encB) S) :
+    ComputableInSpace (fun a => f a i) encA encB S :=
+  budget_comp_linear (of_inO (ComputableInO.pi_apply encB i)) hf
 
 private theorem control_inSpace : ComputableInSpace (Config.control (k := k) (Q := Q))
     encConfig (encFinite (Option Q)) (fun s => (encConfig s).length) :=
@@ -162,25 +162,20 @@ private theorem track_inSpace : ComputableInSpace (Config.track (k := k) (Q := Q
 
 private theorem cellOfCode_inSpace : ComputableInSpace cellOfCode encNat
     (encFinite (Option Bool)) (fun n => (encNat n).length) := by
-  have hid : ComputableInSpace (fun n : ℕ => n) encNat encNat
-      (fun n => (encNat n).length) := of_inO ComputableInDegree.id'.inO_one
-  refine (budget_ite (budget_natEq hid (budget_const 1))
-    (budget_const (encB := encFinite (Option Bool)) (some false))
-    (budget_ite (budget_natEq hid (budget_const 2))
-      (budget_const (encB := encFinite (Option Bool)) (some true))
-      (budget_const (encB := encFinite (Option Bool)) none))).of_enc_eq ?_
-  intro n
-  simp only [cellOfCode, Bool.decide_iff]
+  space [cellOfCode]
+
+attribute [local fun_prop] inputLength_inSpace width_inSpace remaining_inSpace inputPos_inSpace
+  control_inSpace heads_inSpace cells_inSpace track_inSpace cellOfCode_inSpace
 
 /-- Reading the symbols uses finite tuples only for the fixed number of tapes. -/
 theorem symbols_inSpace : ComputableInSpace (symbols (k := k) (Q := Q)) encConfig
-    (encPi (encFinite (Option Bool))) (fun s => (encConfig s).length) := by
-  refine pi_linear fun h => ?_
-  have hh := budget_comp_linear (piApplyLinear encNat h) (heads_inSpace (k := k) (Q := Q))
-  have hc := budget_comp_linear (piApplyLinear (encList encNat) h) (cells_inSpace (k := k) (Q := Q))
-  have hread := budget_getD hc hh
-  exact budget_comp_linear cellOfCode_inSpace hread
+    (encPi (encFinite (Option Bool))) (fun s => (encConfig s).length) :=
+  pi_linear fun h => by
+    have := piApply_budget h (heads_inSpace (k := k) (Q := Q))
+    have := piApply_budget h (cells_inSpace (k := k) (Q := Q))
+    space [symbols]
 
+@[local fun_prop]
 private theorem configMk {α : Type} {input : α ↪ List Bool} {S : α → ℕ}
     {N b r p : α → ℕ} {q : α → Option Q} {heads : α → Fin k → ℕ}
     {cells : α → Fin k → List ℕ} {track : α → OutputSummary}
@@ -203,47 +198,31 @@ private theorem fixedActionTick_inSpace (a : Option (Action k Bool Q)) :
       encConfig encConfig (fun s => (encConfig s).length) := by
   cases a with
   | none =>
-    exact configMk inputLength_inSpace width_inSpace (budget_natPred remaining_inSpace)
-      inputPos_inSpace control_inSpace heads_inSpace cells_inSpace track_inSpace
+    dsimp only [Option.elim]
+    space
   | some a =>
-    have hp : ComputableInSpace (fun s : Config k Q =>
+    have : ComputableInSpace (fun s : Config k Q =>
         MultiTapeNTM.ConfigurationGraph.inputMove s.inputLength s.inputPos a.inputTape)
         encConfig encNat (fun s => (encConfig s).length) := by
-      cases hd : a.inputTape with
-      | neg => exact budget_natPred inputPos_inSpace
-      | zero => exact inputPos_inSpace
-      | pos =>
-        simpa only [MultiTapeNTM.ConfigurationGraph.inputMove, hd] using budget_natMin
-          (budget_natSucc (inputPos_inSpace (k := k) (Q := Q)))
-          (budget_natSucc (inputLength_inSpace (k := k) (Q := Q)))
-    have hh : ComputableInSpace (fun s : Config k Q =>
+      cases a.inputTape <;> (dsimp only [MultiTapeNTM.ConfigurationGraph.inputMove]; space)
+    have : ComputableInSpace (fun s : Config k Q =>
         fun h => move (s.heads h) (a.workTapes h).2) encConfig (encPi encNat)
-        (fun s => (encConfig s).length) := by
-      refine pi_linear fun h => ?_
-      have hhead := budget_comp_linear (piApplyLinear encNat h)
-        (heads_inSpace (k := k) (Q := Q))
-      cases (a.workTapes h).2 with
-      | neg => exact budget_natPred hhead
-      | zero => exact hhead
-      | pos => exact budget_natSucc hhead
-    have hc : ComputableInSpace (fun s : Config k Q => fun h =>
-        match (a.workTapes h).1 with
-        | none => s.cells h
-        | some b => (s.cells h).set (s.heads h) (symbolCode b))
-        encConfig (encPi (encList encNat)) (fun s => (encConfig s).length) := by
-      refine pi_linear fun h => ?_
-      have hcell := budget_comp_linear (piApplyLinear (encList encNat) h)
-        (cells_inSpace (k := k) (Q := Q))
-      have hhead := budget_comp_linear (piApplyLinear encNat h)
-        (heads_inSpace (k := k) (Q := Q))
-      cases hw : (a.workTapes h).1 with
-      | none => exact hcell
-      | some b =>
-        exact budget_set hcell hhead (budget_const (symbolCode b))
-    have ht := budget_finite (encC := encFinite OutputSummary) (fun t : OutputSummary =>
+        (fun s => (encConfig s).length) :=
+      pi_linear fun h => by
+        have := piApply_budget h (heads_inSpace (k := k) (Q := Q))
+        cases (a.workTapes h).2 <;> (dsimp only [move]; space)
+    have : ComputableInSpace (fun s : Config k Q => (applyAction s a).cells)
+        encConfig (encPi (encList encNat)) (fun s => (encConfig s).length) :=
+      pi_linear fun h => by
+        have := piApply_budget h (heads_inSpace (k := k) (Q := Q))
+        have := piApply_budget h (cells_inSpace (k := k) (Q := Q))
+        dsimp only [applyAction]
+        cases (a.workTapes h).1 <;> (dsimp only; space)
+    have := budget_finite (encC := encFinite OutputSummary) (fun t : OutputSummary =>
       t.append a.output) (track_inSpace (k := k) (Q := Q))
-    exact configMk inputLength_inSpace width_inSpace (budget_natPred remaining_inSpace)
-      hp (budget_const a.state) hh hc ht
+    dsimp only [Option.elim]
+    exact configMk inputLength_inSpace width_inSpace (by space) (by assumption)
+      (budget_const a.state) (by assumption) (by assumption) (by assumption)
 
 /-- Native step component. Transition lookup ranges only over fixed finite control, input
 symbols and the fixed tuple of work symbols; the windows themselves remain explicit lists. -/

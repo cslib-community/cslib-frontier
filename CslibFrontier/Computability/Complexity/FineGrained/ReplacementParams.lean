@@ -16,12 +16,12 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Algebra.Order.Floor.Semiring
 import Mathlib.Analysis.Asymptotics.Lemmas
 import Mathlib.Data.Nat.Sqrt
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -287,12 +287,10 @@ private theorem intervalStart_bounds {β n : ℕ} (hr : 2 ≤ numGroups n) (hR :
         Nat.cast_sub hR, Nat.cast_one]
     rw [hnum_cast]
     field_simp
-  have hlt_r : (num : ℝ) < 2 * (r : ℝ) * ((q : ℝ) + 1) := by
-    exact_mod_cast Nat.lt_mul_div_succ num (by omega : 0 < 2 * r)
-  have hle_r : 2 * (r : ℝ) * (q : ℝ) ≤ num := by exact_mod_cast Nat.mul_div_le num (2 * r)
   rw [hmean_eq]
-  exact ⟨by rw [sub_lt_iff_lt_add, div_lt_iff₀ h2r_rpos]; linarith,
-    by rw [le_div_iff₀ h2r_rpos]; linarith⟩
+  exact ⟨sub_lt_iff_lt_add.mpr ((div_lt_iff₀ h2r_rpos).mpr
+      (by cast_linarith [Nat.lt_mul_div_succ num (by omega : 0 < 2 * r)])),
+    (le_div_iff₀ h2r_rpos).mpr (by cast_linarith [Nat.mul_div_le num (2 * r)])⟩
 
 /-- `intervalStart β n` equals the `ℕ`-floor `⌊μ - (R - 1) / 2⌋₊` once `2 ≤ r`, `1 ≤ R`, and
 `2 R ≤ Q`. -/
@@ -310,7 +308,7 @@ theorem intervalStart_eq_intFloor {β n : ℕ} (hr : 2 ≤ numGroups n) (hR : 1 
     (hRQ : 2 * rowBound β n ≤ numNodes n) :
     (intervalStart β n : ℤ) = ⌊mean n - ((rowBound β n : ℝ) - 1) / 2⌋ := by
   obtain ⟨hlt, hle⟩ := intervalStart_bounds hr hR hRQ
-  exact (Int.floor_eq_iff.2 ⟨by exact_mod_cast hle, by push_cast; linarith⟩).symm
+  exact (Int.floor_eq_iff.2 ⟨by exact_mod_cast hle, by cast_linarith⟩).symm
 
 /-- The interval `I = {A₀, …, A₀ + R - 1}` has exact cardinality `R` whenever `1 ≤ R`. -/
 theorem card_interval {β n : ℕ} (hR : 1 ≤ rowBound β n) :
@@ -349,12 +347,10 @@ theorem mem_interval_of_abs_sub_le {β n k : ℕ} (hr : 2 ≤ numGroups n) (hR :
   have hR1 : 1 ≤ rowBound β n := by omega
   obtain ⟨hlt, hle⟩ := intervalStart_bounds hr hR1 hRQ
   obtain ⟨hkl, hku⟩ := abs_sub_le_iff.mp hk
-  have hR_real : (32 : ℝ) ≤ rowBound β n := by exact_mod_cast hR
-  have hk_low : (intervalStart β n : ℝ) ≤ k := by linarith
+  have hk_low : (intervalStart β n : ℝ) ≤ k := by cast_linarith
   have hk_high : (k : ℝ) ≤ ((intervalStart β n + rowBound β n - 1 : ℕ) : ℝ) := by
-    rw [show intervalStart β n + rowBound β n - 1 = intervalStart β n + (rowBound β n - 1) by omega,
-      Nat.cast_add, Nat.cast_sub hR1, Nat.cast_one]
-    linarith
+    rw [Nat.cast_sub (by omega)]
+    cast_linarith
   simp only [interval, mem_Icc]
   exact ⟨Nat.cast_le.mp hk_low, Nat.cast_le.mp hk_high⟩
 
@@ -381,11 +377,11 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
   have hlam_pos : 1 < lam := (Nat.lt_clog_iff_pow_lt one_lt_two).mp hnu_pos
   have hp₀ : 0 ≤ binomProb n := by
     unfold binomProb
-    exact div_nonneg (by linarith [show (2 : ℝ) ≤ r from by exact_mod_cast hr]) (by positivity)
+    exact div_nonneg (by cast_linarith) (by positivity)
   have hp₁ : binomProb n ≤ 1 := by
     unfold binomProb
     rw [div_le_one (by positivity)]
-    linarith [show (2 : ℝ) ≤ r from by exact_mod_cast hr]
+    cast_linarith
   have hhoeff : binomTail β n ≤ 2 * Real.exp (-2 * ((R : ℝ) / 4) ^ 2 / Q) :=
     sum_filter_notMem_choose_mul_pow_le Q (interval β n) hp₀ hp₁ (by positivity)
       fun k _ hk => mem_interval_of_abs_sub_le hr hR (by omega) hk
@@ -409,7 +405,6 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
     exact neg_le_neg hexp_arg
   set m := (β + 2) * nu
   have hpow_lt : 2 * (2 : ℝ) ^ m < Real.exp (16 * ((β : ℝ) + 3) ^ 2 * nu) := by
-    have hnu_r : (1 : ℝ) ≤ nu := by exact_mod_cast hnu_pos
     have hsq : (β : ℝ) + 3 ≤ ((β : ℝ) + 3) ^ 2 :=
       le_self_pow₀ (by linarith [Nat.cast_nonneg (α := ℝ) β]) two_ne_zero
     have hmul : 16 * ((β : ℝ) + 3) * (nu : ℝ) ≤ 16 * ((β : ℝ) + 3) ^ 2 * nu := by gcongr
@@ -418,7 +413,7 @@ theorem binomTail_lt_tailBudget {β n b : ℕ} (hβ : 1 ≤ β) (hr : 2 ≤ numG
         simp only [m, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
         ring
       have hpos : (0 : ℝ) < ((β : ℝ) + 3) * nu := by positivity
-      linarith
+      cast_linarith
     calc 2 * (2 : ℝ) ^ m = (2 : ℝ) ^ (m + 1) := by rw [pow_succ']
       _ ≤ Real.exp 1 ^ (m + 1) :=
           pow_le_pow_left₀ zero_le_two (by linarith [Real.add_one_le_exp (1 : ℝ)]) (m + 1)
@@ -621,7 +616,7 @@ private theorem eventually_thresholds {β : ℕ} :
     have h4nu : 4 * (nu : ℝ) ^ 2 < Real.sqrt lam := by rw [div_lt_iff₀ hsqrt_pos] at h2; linarith
     have h3sq : ((3 * nu ^ 2 : ℕ) : ℝ) ^ 2 ≤ lam := by
       calc ((3 * nu ^ 2 : ℕ) : ℝ) ^ 2 ≤ Real.sqrt lam ^ 2 :=
-            pow_le_pow_left₀ (by positivity) (by push_cast; linarith [sq_nonneg (nu : ℝ)]) 2
+            pow_le_pow_left₀ (by positivity) (by cast_linarith [sq_nonneg (nu : ℝ)]) 2
         _ = lam := Real.sq_sqrt (Nat.cast_nonneg lam)
     have hle3 : 3 * nu ^ 2 ≤ lam.sqrt := Nat.le_sqrt'.mpr (by exact_mod_cast h3sq)
     exact (by omega : 2 ≤ 3).trans ((Nat.le_div_iff_mul_le (by positivity : 0 < nu ^ 2)).mpr hle3)

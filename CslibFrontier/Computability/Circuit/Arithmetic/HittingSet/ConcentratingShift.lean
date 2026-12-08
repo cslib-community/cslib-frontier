@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Foundations.Data.MvPolynomial.SplitRank
+import CslibFrontier.Foundations.Data.MvPolynomial.TranslatedMonomial
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.RingTheory.MvPolynomial.Basic
 
@@ -74,27 +75,6 @@ private noncomputable def ind (T : Finset σ) : σ →₀ ℕ := ∑ j ∈ T, Fi
 private theorem ind_apply [DecidableEq σ] (T : Finset σ) (j : σ) :
     ind T j = if j ∈ T then 1 else 0 := by
   simp [ind, Finsupp.single_apply]
-
-private theorem ind_injective : Function.Injective (ind : Finset σ → σ →₀ ℕ) := by
-  classical
-  intro S T h
-  ext j
-  have := DFunLike.congr_fun h j
-  rw [ind_apply, ind_apply] at this
-  by_cases hS : j ∈ S <;> by_cases hT : j ∈ T <;> simp_all
-
-omit [IsDomain R] in
-private theorem coeff_ind_prod_X_add_C [DecidableEq σ] {Y T : Finset σ} (hT : T ⊆ Y)
-    (b : σ → R) : (∏ j ∈ Y, (X j + C (b j))).coeff (ind T) = ∏ j ∈ Y \ T, b j := by
-  rw [Finset.prod_add, coeff_sum, Finset.sum_eq_single T]
-  · rw [← map_prod, show ∏ j ∈ T, (X j : MvPolynomial σ R) = monomial (ind T) 1 from
-      (monomial_sum_one T _).symm, mul_comm, C_mul_monomial, mul_one, coeff_monomial,
-      ite_eq_left rfl]
-  · intro S _ hS
-    rw [← map_prod, show ∏ j ∈ S, (X j : MvPolynomial σ R) = monomial (ind S) 1 from
-      (monomial_sum_one S _).symm, mul_comm, C_mul_monomial, mul_one, coeff_monomial,
-      ite_eq_right fun h => hS (ind_injective h)]
-  · exact fun h => absurd (mem_powerset.2 hT) h
 
 /-- **Small-support concentration under a generic shift.** Let `w < 2 ^ k` and let `γ` be a point
 such that, for every set `Y` of `k` variables, the products of the coordinates of `γ` over the
@@ -180,8 +160,17 @@ theorem exists_mem_support_shift_card_lt {γ : σ → R} {k w : ℕ} (hw : w < 2
   have hcoef : ∀ T ⊆ Y, ∑ i, aeval b (q i) * algebraMap F R ((p i).coeff (ind (Y \ T))) =
       G.coeff m₀ * ∏ j ∈ T, (-γ j) := fun T hT => by
     have h := congrArg (fun P => P.coeff (ind (Y \ T))) hkey
-    simp only [coeff_sum, coeff_C_mul, coeff_map] at h
-    rwa [coeff_ind_prod_X_add_C sdiff_subset, Finset.sdiff_sdiff_eq_self hT] at h
+    have hsupp : (ind (Y \ T)).support ⊆ Y := fun j hj => by
+      by_contra hjY
+      simp [ind_apply, hjY] at hj
+    have hY := coeff_prod_X_add_C_pow Y (fun j => -γ j) (fun _ => 1) (ind (Y \ T))
+    simp only [pow_one, ite_eq_left hsupp] at hY
+    simp only [coeff_sum, coeff_C_mul, coeff_map, hY] at h
+    rw [h]
+    congr 1
+    refine (prod_subset hT fun j hjY hjT => ?_).symm.trans (prod_congr rfl fun j hj => ?_)
+    · simp [ind_apply, hjY, hjT]
+    · simp [ind_apply, hj]
   -- a nonzero functional on the multilinear monomials in `Y` that kills every `p i`
   let Λ : (Y.powerset → F) →ₗ[F] (Fin w → F) := LinearMap.pi fun i =>
     ∑ T : Y.powerset, (p i).coeff (ind (Y \ (T : Finset σ))) • LinearMap.proj T

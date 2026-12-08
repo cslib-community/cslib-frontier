@@ -234,8 +234,7 @@ theorem cpaAdvantage_le [NeZero P.q] (A : CpaAdversary P σ) :
         ModuleLWE.advantage (ProbComp.eval (sampleVecCBD P.k P.n P.q P.η₁))
           (ProbComp.eval (sampleVecCBD (P.k + 1) P.n P.q P.η₂)) (mlweReduction P A true)) := by
   unfold ExplicitCoinPKE.cpaAdvantage
-  game_trans [ProbComp.eval (uniformCiphertextGame P A)] using
-    [advantage_cpaExperiment_uniformCiphertextGame_le P A false,
-      advantage_cpaExperiment_uniformCiphertextGame_le P A true]
+  game_trans using [advantage_cpaExperiment_uniformCiphertextGame_le P A false,
+    advantage_cpaExperiment_uniformCiphertextGame_le P A true]
 
 end Cslib.Crypto.MLKEM

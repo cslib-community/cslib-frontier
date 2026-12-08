@@ -28,23 +28,23 @@ open Turing.MultiTapeTM.Internal
 
 /-- Retained conversion from a raw word to its framed Boolean-list representation. -/
 private noncomputable def frameBits :
-    NativeCompiler (id : List Bool → List Bool) encBits (encList encBool) := by
+    NativeCompiler (id : List Bool → List Bool) encBits (encList encBool) :=
   let convert : NativeCompiler (fun word : List Bool =>
       bitsToBoolListT.run bitsToBoolListT.q₀ word)
       encBits encBits :=
     ofTransducer bitsToBoolListT Universal.eBit fun _ => rfl
-  exact ((convert.comp (encodeFrame encBits)).ofOutputEq fun word => by
-      simpa only [id_eq, encBits_apply] using (bitsToBoolListT_run word).symm)
+  (convert.comp (encodeFrame encBits)).ofOutputEq fun word => by
+    simpa only [id_eq, encBits_apply] using (bitsToBoolListT_run word).symm
 
 /-- Binary-indexed access to a raw bit word, with an explicit out-of-range fallback. The compiler
 retains the framing conversion and the complete framed-list scan. -/
 noncomputable def bitsGetDNatCompiler (fallback : Bool) :
     NativeCompiler (fun p : List Bool × ℕ => p.1.getD p.2 fallback)
-      (encProd encBits encNat) encBool := by
+      (encProd encBits encNat) encBool :=
   let bits := first encBits encNat
   let index := second encBits encNat
   let listedInput := frameBits.comp bits
-  exact (listGetDNatCompiler fallback encBool).comp (listedInput.pair index)
+  (listGetDNatCompiler fallback encBool).comp (listedInput.pair index)
 
 private noncomputable def unframeBits :
     NativeCompiler (id : List Bool → List Bool) (encList encBool) encBits :=
@@ -52,10 +52,10 @@ private noncomputable def unframeBits :
 
 private noncomputable def takeBitsInput :
     NativeCompiler (fun input : List Bool × ℕ => (input.1, input.2))
-      (encProd encBits encUnary) (encProd (encList encBool) encUnary) := by
+      (encProd encBits encUnary) (encProd (encList encBool) encUnary) :=
   let word := frameBits.comp (NativeCompiler.first encBits encUnary)
   let count := NativeCompiler.second encBits encUnary
-  exact word.pair count
+  word.pair count
 
 private noncomputable def takeBitsFramed :
     NativeCompiler (fun input : List Bool × ℕ => input.1.take input.2)

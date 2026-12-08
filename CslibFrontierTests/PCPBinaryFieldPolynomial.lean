@@ -32,6 +32,11 @@ example :
       [⟨[true], [0, 0]⟩, ⟨[true], [1]⟩, ⟨[true], []⟩, ⟨[true], [300]⟩]
       [[false, true], [true]] = [true, true] := rfl
 
+-- The constant word represents one modulo X² and modulo 1.
+example : fieldOfBits (modulusBasis [false, false]) [true] = 1 ∧
+    fieldOfBits (modulusBasis []) [true] = 1 :=
+  ⟨fieldOfBits_modulusBasis_one _, fieldOfBits_modulusBasis_one _⟩
+
 local instance : Fact (Irreducible (polyOfBits ([true, true] ++ [true]))) := ⟨by
   change Irreducible (polyOfBits (7 : ℕ).bits)
   rw [polyOfBits_bits]
@@ -69,14 +74,9 @@ example :
     rw [fieldOfBits_nil] at hmissing
     rw [fieldOfBits_evalCoefficientWords]
     exact hmissing
-  · have hone : fieldOfBits (modulusBasis [true, true]) [true] = 1 := by
-      rw [fieldOfBits_modulusBasis]
-      change AdjoinRoot.mk _ (polyOfBits [true]) = 1
-      rw [show polyOfBits [true] = 1 by
-        simp [polyOfBits_cons, polyOfBits_nil, BitString.bitEquiv_symm_true], map_one]
-    have hsupplied := heval 0
+  · have hsupplied := heval 0
     change _ = fieldOfBits (modulusBasis [true, true]) [true] at hsupplied
-    rw [hone] at hsupplied
+    rw [fieldOfBits_modulusBasis_one] at hsupplied
     rw [fieldOfBits_evalCoefficientWords, decode_overWidth_zero]
     exact hsupplied
 

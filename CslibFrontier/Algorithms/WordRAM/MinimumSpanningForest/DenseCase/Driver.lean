@@ -1050,8 +1050,7 @@ private theorem denseLoop_whileWork_le {w n₁ mRef selBase selEnd : ℕ}
           rw [Nat.add_mul, Nat.one_mul] at hmul
           omega
       simp only [whileWork, hg, ↓reduceIte]
-      dsimp only [env, st', t'] at hih hstep_work ⊢
-      omega
+      wram_omega
     · simp only [whileWork, hg, ↓reduceIte, Nat.zero_le]
 
 private theorem denseLoopInv_init {w n₁ edge₁ mRef : ℕ}
@@ -1198,13 +1197,11 @@ private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
     rw [hr0, Nat.zero_mul, Nat.add_zero] at ht_fr₂
     by_cases h0 : n₁ = 0
     · simp only [ftPhaseRank, h0, ↓reduceIte, Nat.zero_mul, Nat.add_zero] at ht_fr₂
-      dsimp only [s₁, selEnd, selBase] at ht_fr₂
-      omega
+      wram_omega
     · simp only [ftPhaseRank, h0, ↓reduceIte] at ht_fr₂
       have hcomm : Nat.iterClogBeta ((2 * mRef) / n₁) n₁ * (76 * mRef) =
           76 * mRef * Nat.iterClogBeta ((2 * mRef) / n₁) n₁ := by ring
-      dsimp only [s₁, selEnd, selBase] at ht_fr₂
-      omega
+      wram_omega
   have hbw_ft : Memory.FramedTriple w s₁ (boundedWhile guard densePhaseStepProg env n₁ st₀)
       (889 * mRef * Nat.iterClogBeta ((2 * mRef) / n₁) n₁) (Set.Ici selBase)
       fun res s' =>
@@ -1218,11 +1215,7 @@ private theorem densePhaseLoopProg_spec {w n₁ edge₁ mRef : ℕ}
           (∀ j (_hj : j < res.selLen) (hj' : j < msf₁.length), s'.mem (selBase + j) = msf₁[j].id) ∧
           IsMinSpanningForest (es₁.map IndexedEdge.toWeighted) (msf₁.map IndexedEdge.toWeighted) :=
     framedTriple_iff_realization.mpr ⟨hv_bw, hcost_bw_bound, hmod_bw,
-      by dsimp only [resBW] at hsel_le₂; omega, hfr_final,
-      by
-        have := hmod_bw.1
-        dsimp only [resBW, s₂, s₁, selEnd, selBase] at this hsel_le₂ ⊢
-        omega,
+      by wram_omega, hfr_final, by wram_omega [hmod_bw.1],
       hwf₂, msf₁, hmsf1_sub, hmsf1_len, fun j hj hj' => (hmsf1_ids j hj hj').symm, hmsf1_msf⟩
   have hprog : densePhaseLoopProg ⟨n₁, es₁.length, edge₁, mRef⟩ =
       (Memory.allocBlockDirty n₁ >>= fun sel =>

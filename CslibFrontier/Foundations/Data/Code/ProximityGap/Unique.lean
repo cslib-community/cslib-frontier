@@ -20,6 +20,7 @@ import Mathlib.LinearAlgebra.Matrix.Adjugate
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import Mathlib.RingTheory.Localization.FractionRing
 import Mathlib.RingTheory.Polynomial.Content
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Proximity gaps for Reed–Solomon codes in the unique-decoding regime
@@ -344,9 +345,8 @@ private lemma berlekampWelch_cols_not_linearIndependent [Fintype ι] [DecidableE
       | inl t => exact (natDegree_C _).le
       | inr t =>
         change (-(curveCoordPoly u (ρ a) * C (α (ρ a) ^ (t : ℕ)))).natDegree ≤ d
-        rw [natDegree_neg]
-        exact natDegree_mul_le.trans (by
-          rw [natDegree_C, add_zero]; exact natDegree_curveCoordPoly_le u (ρ a))
+        have := natDegree_curveCoordPoly_le u (ρ a)
+        compute_degree!
     · rw [Fintype.sum_sum_type]
       simp [colDeg, mul_comm]
   have hN_eval_zero : ∀ z ∈ S, N.det.eval z = 0 := fun z hz => by
@@ -403,16 +403,14 @@ private lemma exists_div_C_of_dvd_eval {α : ι → F} (hα : Function.Injective
     refine (degree_sum_le _ _).trans_lt ?_
     rw [Finset.sup_lt_iff (WithBot.bot_lt_coe _)]
     intro j hj
-    refine (degree_mul_le _ _).trans_lt ?_
-    refine (add_le_add degree_C_le degree_map_le).trans_lt ?_
-    rw [zero_add, Lagrange.degree_basis hα.injOn hj]
+    compute_degree
+    rw [Lagrange.degree_basis hα.injOn hj]
     exact Nat.cast_lt.2 (by omega)
   refine ⟨A, hA_deg, sub_eq_zero.1 (eq_zero_of_degree_lt_of_eval_finset_eq_zero
     (J.image fun i => C (α i)) ?_ ?_)⟩
   · have hinjC : Function.Injective (fun i : ι => (C (α i) : F[X])) := C_injective.comp hα
     rw [card_image_of_injective _ hinjC]
-    exact (degree_sub_le _ _).trans_lt (max_lt hdeg ((degree_mul_le _ _).trans_lt
-      ((add_le_add degree_C_le le_rfl).trans_lt (by rwa [zero_add]))))
+    compute_degree!
   · intro y hy
     obtain ⟨i, hi, rfl⟩ := mem_image.1 hy
     have hAeval : A.eval (C (α i)) = qJ i := by
@@ -444,9 +442,9 @@ private lemma exists_primitive_bivariate_solution [Fintype ι] [DecidableEq F]
     cases j with
     | inl t => exact (natDegree_C _).le
     | inr t =>
-      simp only [M, Sum.elim_inr, natDegree_neg, colDeg]
-      exact natDegree_mul_le.trans
-        (by rw [natDegree_C, add_zero]; exact natDegree_curveCoordPoly_le u i)
+      simp only [M, Sum.elim_inr, colDeg]
+      have := natDegree_curveCoordPoly_le u i
+      compute_degree!
   have hdep := berlekampWelch_cols_not_linearIndependent (α := α) (e := e) (k := k) (d := d)
     u S hde_lt_S hclose hk1
   obtain ⟨x, hx_ne, hMx, hx_deg⟩ := exists_cramer_kernel_vec M colDeg hM_deg hdep

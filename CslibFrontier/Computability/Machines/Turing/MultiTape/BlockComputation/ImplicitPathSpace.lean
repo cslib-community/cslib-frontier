@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 import Mathlib.Data.List.FinRange
 
 /-!
@@ -50,13 +51,13 @@ theorem provider_inSpace (k : ℕ) (p : Fin (k * 3)) :
     ComputableInSpace (fun a => provider k a p) encProviderArgs encNat
       (fun a => (encProviderArgs a).length) := by
   let hd := finProdFinEquiv.symm p
-  have hs := fst encNat encNat
-  have hn := snd encNat encNat
-  have hsearch := budget_comp_linear (ScheduleRead.search_inSpace k (hd.1.val + 1))
-    (ScheduleRead.encSearchArgs_mk_budget hs hn (budget_const (encB := encNat) hd.2.val))
-  have hindex := budget_natSucc (budget_optionGetD 0 hsearch)
-  refine (budget_ite (budget_optionIsSome hsearch) hindex
-    (budget_const (encB := encNat) 0)).of_enc_eq ?_
+  have := ScheduleRead.search_inSpace k (hd.1.val + 1)
+  have := ScheduleRead.encSearchArgs_mk_budget
+    (fst encNat encNat) (snd encNat encNat) (budget_const (encB := encNat) hd.2.val)
+  refine (by space : ComputableInSpace (fun a : ℕ × ℕ =>
+      if (ScheduleRead.search k (hd.1.val + 1) ⟨a.1, a.2, hd.2.val⟩).isSome then
+        (ScheduleRead.search k (hd.1.val + 1) ⟨a.1, a.2, hd.2.val⟩).getD 0 + 1
+      else 0) encProviderArgs encNat (fun a => (encProviderArgs a).length)).of_enc_eq ?_
   rintro ⟨σ, n⟩
   change encNat (((ScheduleRead.search k (hd.1.val + 1) ⟨σ, n, hd.2.val⟩).map
     fun j => j + 1).getD 0) = encNat (if
@@ -75,22 +76,13 @@ theorem providers_inSpace (k : ℕ) :
 /-- Child navigation uses only binary comparisons and the fixed provider family. -/
 theorem child_inSpace (k : ℕ) :
     ComputableInSpace (child k) encChildArgs encNat (fun a => (encChildArgs a).length) := by
-  have hid := budget_id (enc := encChildArgs) (.refl _)
-  have hs := encChildArgs_schedule_budget hid
-  have hq := encChildArgs_horizon_budget hid
-  have hn := encChildArgs_index_budget hid
-  have hj := encChildArgs_child_budget hid
-  have hzero :=
-    budget_const (Bs := fun a => (encChildArgs a).length) (encIn := encChildArgs) (encB := encNat) 0
-  have hpred := budget_natSub hn (budget_const (encB := encNat) 1)
-  have hbelow := budget_natLt hpred hq
-  have hchild := budget_natLt hj (budget_const (encB := encNat) (k * 3 + 1))
-  have hguard := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && p.2)
-    (budget_prod hbelow hchild)
-  have hproviders := budget_comp_linear (providers_inSpace k) (budget_prod hs hpred)
-  have hlookup := budget_getD hproviders (budget_natSub hj (budget_const (encB := encNat) 1))
-  refine (budget_ite (budget_natIsZero hn) hzero (budget_ite hguard
-    (budget_ite (budget_natIsZero hj) hpred hlookup) hzero)).of_enc_eq ?_
+  have := providers_inSpace k
+  refine (by space : ComputableInSpace (fun a : Args =>
+      if a.index = 0 then 0
+      else if decide (a.index - 1 < a.horizon) && decide (a.child < k * 3 + 1) then
+        if a.child = 0 then a.index - 1
+        else (providers k (a.schedule, a.index - 1)).getD (a.child - 1) 0
+      else 0) encChildArgs encNat (fun a => (encChildArgs a).length)).of_enc_eq ?_
   rintro ⟨σ, q, n, j⟩
   cases n with
   | zero => simp [child]
@@ -107,19 +99,12 @@ private theorem pathStep_inSpace (k : ℕ) :
       child k ⟨p.1.1.1, p.1.1.2, p.1.2, p.2⟩)
       (encProd (encProd encProviderArgs encNat) encNat) encNat
       (fun p => (encProd (encProd encProviderArgs encNat) encNat p).length) := by
-  have hp := fst (encProd encProviderArgs encNat) encNat
-  have hj := snd (encProd encProviderArgs encNat) encNat
-  exact budget_comp_linear (child_inSpace k)
-    (encChildArgs_mk_budget hp.fst'.fst' hp.fst'.snd' hp.snd' hj)
+  have := child_inSpace k
+  space
 
 /-- Walking a stored path keeps only its decreasing binary interval cursor and fixed metadata. -/
 theorem walk_inSpace (k : ℕ) :
     ComputableInSpace (walk k) encWalkArgs encNat (fun a => (encWalkArgs a).length) := by
-  have hs := fst encNat (encProd encNat (encList encNat))
-  have hr := snd encNat (encProd encNat (encList encNat))
-  have hq := hr.fst'
-  have hpath := hr.snd'
-  have hpar := budget_prod hs hq
   have hstates (a : WalkArgs) (i : ℕ) (_hi : i ≤ a.2.2.length) :
       (encNat ((a.2.2.take i).foldl (fun n j => child k ⟨a.1, a.2.1, n, j⟩)
         a.2.1)).length ≤ (encNat a.2.1).length :=
@@ -142,7 +127,7 @@ theorem walk_inSpace (k : ℕ) :
     (Q := fun a => 16 * ((encWalkArgs a).length + 1))
     (B := fun a => (encNat a.2.1).length)
     (step := fun par n j => child k ⟨par.1, par.2, n, j⟩)
-    hpar hpath hq (pathStep_inSpace k)
+    (by space) (by space) (by space) (pathStep_inSpace k)
     hspace hstates
   exact hfold.weaken (.of_le_linear 100 100 fun a => by enc_len [encWalkArgs, encProviderArgs])
 

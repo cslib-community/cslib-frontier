@@ -29,6 +29,7 @@ import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Affine representation of wrapped de Bruijn neighbors
@@ -390,11 +391,9 @@ private theorem layerPolynomial_step {p : (ZMod 2)[X]} [Fact (Irreducible p)]
     simp only [layerToggle]
     split <;> simp
   have had : a.natDegree ≤ p.natDegree := by
-    refine (natDegree_add_le _ _).trans (max_le ?_ ?_)
-    · have h := natDegree_mul_le (p := X) (q := r)
-      rw [natDegree_X] at h
-      exact h.trans (by omega)
-    · simp
+    rw [show a = X * r + C (layerToggle (orderOf g) i.val) from rfl]
+    compute_degree
+    omega
   have hq : (a /ₘ p).natDegree ≤ 0 := by
     rw [natDegree_divByMonic a hp]
     omega

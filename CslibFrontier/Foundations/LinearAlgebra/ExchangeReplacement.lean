@@ -283,14 +283,12 @@ theorem natDegree_fallingTermPoly_le (A₀ j : ℕ) :
   exact (sum_le_sum fun a _ => (by compute_degree : _ ≤ 1)).trans (by simp)
 
 /-- The parity interpolation polynomial `fI A₀ R` has degree at most `R - 1` (eq. 4.7, p. 28). -/
-theorem natDegree_fI_le (A₀ R : ℕ) : (fI A₀ R).natDegree ≤ R - 1 := by
-  unfold fI
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun j hj => ?_⟩
-  refine Polynomial.natDegree_mul_le.trans ?_
-  simp only [natDegree_C, zero_add]
-  exact (natDegree_fallingTermPoly_le A₀ j).trans (Nat.le_sub_one_of_lt (mem_range.1 hj))
+theorem natDegree_fI_le (A₀ R : ℕ) : (fI A₀ R).natDegree ≤ R - 1 :=
+  Polynomial.natDegree_sum_le_of_forall_le _ _ fun j hj => by
+    have := natDegree_fallingTermPoly_le A₀ j
+    have := mem_range.1 hj
+    compute_degree
+    omega
 
 /-- Product of the `j` integer matrix factors `∏_{a < j} (2 W_0 - 2 (A₀ + a) I)`. -/
 def fallingProdMatrixInt (Q r A₀ j : ℕ) : Matrix (AuxLabel Q r) (AuxLabel Q r) ℤ :=
@@ -1016,12 +1014,11 @@ at most `R - 1`. -/
 theorem natDegree_auxReplacementRow_le (Q r A₀ R : ℕ) (u y : AuxLabel Q r) :
     (auxReplacementRow Q r A₀ R u y).natDegree ≤ R - 1 := by
   unfold auxReplacementRow
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
   by_cases hne : M0 Q r A₀ R u y = 0
-  · simp [hne]
-  · refine Polynomial.natDegree_mul_le.trans ?_
-    simp only [natDegree_C, zero_add]
-    exact (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+  · simp only [hne, map_zero, zero_mul, add_zero]
+    compute_degree!
+  · have := (natDegree_mismatchAnnihilator_le u y).trans (card_mismatchSet_le_of_M0_ne_zero hne)
+    compute_degree!
 
 /-- **Lemma 4.3 (Value at zero, p. 29)**: `P⃗_u(0) = δ_u`. -/
 @[simp]

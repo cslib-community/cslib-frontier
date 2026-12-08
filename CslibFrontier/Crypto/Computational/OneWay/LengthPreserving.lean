@@ -9,11 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.Normalize
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Length-preserving one-way functions
@@ -181,21 +178,14 @@ theorem OneWayLengthPreserving.oneWay {g : List Bool → List Bool} {L : ℕ →
     fun_prop
   have hreindex : OneWay (OneWayReindex.reindex (schedule L) (core g)) :=
     OneWayReindex.oneWay hm (fun n => by unfold schedule; omega) hcore fun adversary hPPT => by
-      have htrunc : IsPPT encBits (fun n image => List.take n <$> adversary n image) :=
-        IsPPTOn.map_with (f := fun (p : ℕ × List Bool) (c : List Bool) => c.take p.1) hPPT.on
-          (by fun_prop)
+      have htrunc : IsPPT encBits (fun n image => List.take n <$> adversary n image) := by
+        realize_ppt
       simpa only [eval_familyInversionGame_core] using hg.inversion_negligible _ htrunc
   refine OneWay.of_inversion_negligible ?_ fun adversary hPPT => ?_
   · have := OneWayReindex.computableInPolyTime_reindex hm hcore
-    unfold lengthPreserving fit
-    fun_prop
-  · have hfit_pt : ComputableInPolyTime (fun p : ℕ × List Bool => fit p.1 p.2)
-        (encProd encUnary encBits) encBits := by
-      unfold fit
-      fun_prop
-    have hfit : IsPPT encBits (fun n image => adversary n (fit n image)) :=
-      IsPPTOn.isPPT (hPPT.preprocess (parameter := Prod.fst)
-        (auxiliary := fun p : ℕ × List Bool => fit p.1 p.2) (by fun_prop) hfit_pt)
+    realize_ppt [lengthPreserving, fit]
+  · have hfit : IsPPT encBits (fun n image => adversary n (fit n image)) := by
+      realize_ppt [fit]
     exact negligible_of_eventually_le (hreindex.inversion_negligible _ hfit)
       ((eventually_ge_atTop (schedule L 0)).mono fun M hM => inversion_le hlen adversary hM)
 

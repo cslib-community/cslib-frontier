@@ -71,9 +71,7 @@ private theorem card_filter_dotProduct_eq_zero_mul_two {x : ι → ZMod 2} (hx :
   have hsplit := card_filter_add_card_filter_not (s := (univ : Finset (ι → ZMod 2)))
     fun r => r ⬝ᵥ x = 0
   rw [card_univ, Fintype.card_fun, ZMod.card] at hsplit
-  have hR : (#{r : ι → ZMod 2 | r ⬝ᵥ x = 0} : ℝ) * 2 = 2 ^ Fintype.card ι := by
-    have := congrArg (Nat.cast (R := ℝ)) hsplit
-    cast_linarith
+  have hR : (#{r : ι → ZMod 2 | r ⬝ᵥ x = 0} : ℝ) * 2 = 2 ^ Fintype.card ι := by cast_linarith
   exact_mod_cast hR
 
 omit [DecidableEq ι] in
@@ -181,8 +179,7 @@ theorem exists_linearMap_two_mul {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1 / 
   rw [div_lt_iff₀ ha] at hfl
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp only [Nat.cast_zero]; positivity
-  · have : (1 : ℝ) ≤ n := by exact_mod_cast hn
-    nlinarith
+  · cast_nlinarith
 
 /-- **The Gilbert–Varshamov bound** [Arora and Barak, Exercise 17.6][AroraBarak09]. For
 `0 ≤ δ < 1 / 2` and every `n`, there is an injective map `E : {0,1}ⁿ → {0,1}ᵐ`, here linear, with
@@ -208,7 +205,6 @@ theorem exists_linearMap_ceil_mul_div {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ <
   have ha := sub_binEntropy_div_log_two_pos hδ
   refine exists_linearMap_injective_and_le_hammingDist hδ₀ hδ.le ?_
   have := (div_le_iff₀ ha).1 (Nat.le_ceil (1.1 * n / (1 - binEntropy δ / log 2)))
-  have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
-  linarith
+  cast_linarith
 
 end Cslib.Code

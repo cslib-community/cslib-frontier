@@ -70,7 +70,7 @@ clock and workspace expose the kernel bound and every cleanup term. -/
     (stateEncoding : State ↪ ℕ)
     (run_eq : ∀ input, transducer.run transducer.q₀ (encFirst input.1) (encSecond input.2) =
       encOut (f input)) :
-    NativeCompiler f (encProd encFirst encSecond) encOut := by
+    NativeCompiler f (encProd encFirst encSecond) encOut :=
   let clearCount := (List.finRange 1).length
   let RawState := ZipTransducer.State State
   let CompilerState := ((Option RawState ⊕ ClearListState clearCount) ⊕ RewindState)
@@ -78,7 +78,7 @@ clock and workspace expose the kernel bound and every cleanup term. -/
   letI : Fintype RawState := inferInstance
   letI : Fintype (ClearListState clearCount) := inferInstance
   letI : Fintype CompilerState := inferInstance
-  exact {
+  {
     tapeCount := 1 + 1
     State := CompilerState
     table := transducer.toMachine.tidy false true

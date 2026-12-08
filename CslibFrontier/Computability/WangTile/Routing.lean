@@ -389,108 +389,118 @@ private theorem addressedPayload_mem {τ : List WangTile} (P : Plane τ) (r : Ro
   have hz : 0 ∈ palette τ := List.mem_cons_self
   cases r <;> simp [addressedPayload, mem_completePayloads, e p, e h, e v, hz]
 
-private def addressedRectangle {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
-    {I : SeededInstance} (P : Plane I.tiles) (seed : P.tile 0 0 = I.seed) :
-    Rectangle (combine S I) (n + 1) (n + 1) := by
-  let role i j := S.role (A.base.tile i j)
-  let core i j := addressedPayload P (role i j)
+private def addressedCore {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (i j : Fin (n + 1)) : WangTile :=
+  addressedPayload P (S.role (A.base.tile i j))
     (A.point i j) (A.horizontalSource i j) (A.verticalSource i j)
-  have core_mem i j := addressedPayload_mem P (role i j)
-    (A.point i j) (A.horizontalSource i j) (A.verticalSource i j)
-  have hmatch i j hi (hl : (role i j).horizontalCarrier = true)
-      (hr : (role ⟨i.val + 1, hi⟩ j).horizontalCarrier = true) :
-      (core i j).right = (core ⟨i.val + 1, hi⟩ j).left := by
-    have step := A.hstep i j hi hl hr
-    change (match role ⟨i.val + 1, hi⟩ j with
-      | .active | .corner => A.point ⟨i.val + 1, hi⟩ j =
-        (((role i j).horizontalOutgoing (A.point i j) (A.horizontalSource i j)).1 + 1,
-          ((role i j).horizontalOutgoing (A.point i j) (A.horizontalSource i j)).2)
-      | .horizontal => A.horizontalSource ⟨i.val + 1, hi⟩ j =
-        (role i j).horizontalOutgoing (A.point i j) (A.horizontalSource i j)
-      | _ => False) at step
-    cases hleft : role i j <;> cases hright : role ⟨i.val + 1, hi⟩ j <;>
-      simp_all only [Bool.false_eq_true, RouteRole.horizontalCarrier,
-        RouteRole.horizontalOutgoing, core, addressedPayload]
-    all_goals exact P.horizontal _ _
-  have vmatch i j hj (hl : (role i j).verticalCarrier = true)
-      (hr : (role i ⟨j.val + 1, hj⟩).verticalCarrier = true) :
-      (core i j).top = (core i ⟨j.val + 1, hj⟩).bottom := by
-    have step := A.vstep i j hj hl hr
-    change (match role i ⟨j.val + 1, hj⟩ with
-      | .active | .corner => A.point i ⟨j.val + 1, hj⟩ =
-        (((role i j).verticalOutgoing (A.point i j) (A.verticalSource i j)).1,
-          ((role i j).verticalOutgoing (A.point i j) (A.verticalSource i j)).2 + 1)
-      | .vertical => A.verticalSource i ⟨j.val + 1, hj⟩ =
-        (role i j).verticalOutgoing (A.point i j) (A.verticalSource i j)
-      | _ => False) at step
-    cases hlower : role i j <;> cases hupper : role i ⟨j.val + 1, hj⟩ <;>
-      simp_all only [Bool.false_eq_true, RouteRole.verticalCarrier,
-        RouteRole.verticalOutgoing, core, addressedPayload]
-    all_goals exact P.vertical _ _
-  let payload i j : WangTile :=
-    ⟨fillOutgoing (fun k => (role i k).verticalCarrier)
-        (fun k => (core i k).bottom) (fun k => (core i k).top) j,
-      fillIncoming (fun k => (role i k).verticalCarrier)
-        (fun k => (core i k).bottom) (fun k => (core i k).top) j,
-      fillIncoming (fun k => (role k j).horizontalCarrier)
-        (fun k => (core k j).left) (fun k => (core k j).right) i,
-      fillOutgoing (fun k => (role k j).horizontalCarrier)
-        (fun k => (core k j).left) (fun k => (core k j).right) i⟩
-  have colors i j : payload i j ∈ completePayloads I.tiles := by
-    have hc i j := mem_completePayloads.mp (core_mem i j)
-    have hh := fill_mem (fun k => (role k j).horizontalCarrier)
-      (fun k => (core k j).left) (fun k => (core k j).right)
+
+private def addressedTile {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (i j : Fin (n + 1)) : WangTile :=
+  let role u v := S.role (A.base.tile u v)
+  let core := addressedCore A P
+  ⟨fillOutgoing (fun k => (role i k).verticalCarrier)
+      (fun k => (core i k).bottom) (fun k => (core i k).top) j,
+    fillIncoming (fun k => (role i k).verticalCarrier)
+      (fun k => (core i k).bottom) (fun k => (core i k).top) j,
+    fillIncoming (fun k => (role k j).horizontalCarrier)
+      (fun k => (core k j).left) (fun k => (core k j).right) i,
+    fillOutgoing (fun k => (role k j).horizontalCarrier)
+      (fun k => (core k j).left) (fun k => (core k j).right) i⟩
+
+private theorem addressedCore_hmatch {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (i j : Fin (n + 1)) (hi : i.val + 1 < n + 1)
+    (hl : (S.role (A.base.tile i j)).horizontalCarrier = true)
+    (hr : (S.role (A.base.tile ⟨i.val + 1, hi⟩ j)).horizontalCarrier = true) :
+    (addressedCore A P i j).right = (addressedCore A P ⟨i.val + 1, hi⟩ j).left := by
+  have step := A.hstep i j hi hl hr
+  change (match S.role (A.base.tile ⟨i.val + 1, hi⟩ j) with
+    | .active | .corner => A.point ⟨i.val + 1, hi⟩ j =
+      (((S.role (A.base.tile i j)).horizontalOutgoing (A.point i j)
+          (A.horizontalSource i j)).1 + 1,
+        ((S.role (A.base.tile i j)).horizontalOutgoing (A.point i j)
+          (A.horizontalSource i j)).2)
+    | .horizontal => A.horizontalSource ⟨i.val + 1, hi⟩ j =
+      (S.role (A.base.tile i j)).horizontalOutgoing (A.point i j) (A.horizontalSource i j)
+    | _ => False) at step
+  cases hleft : S.role (A.base.tile i j) <;>
+    cases hright : S.role (A.base.tile ⟨i.val + 1, hi⟩ j) <;>
+    simp_all only [Bool.false_eq_true, RouteRole.horizontalCarrier,
+      RouteRole.horizontalOutgoing, addressedCore, addressedPayload]
+  all_goals exact P.horizontal _ _
+
+private theorem addressedCore_vmatch {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (i j : Fin (n + 1)) (hj : j.val + 1 < n + 1)
+    (hl : (S.role (A.base.tile i j)).verticalCarrier = true)
+    (hr : (S.role (A.base.tile i ⟨j.val + 1, hj⟩)).verticalCarrier = true) :
+    (addressedCore A P i j).top = (addressedCore A P i ⟨j.val + 1, hj⟩).bottom := by
+  have step := A.vstep i j hj hl hr
+  change (match S.role (A.base.tile i ⟨j.val + 1, hj⟩) with
+    | .active | .corner => A.point i ⟨j.val + 1, hj⟩ =
+      (((S.role (A.base.tile i j)).verticalOutgoing (A.point i j) (A.verticalSource i j)).1,
+        ((S.role (A.base.tile i j)).verticalOutgoing (A.point i j) (A.verticalSource i j)).2 + 1)
+    | .vertical => A.verticalSource i ⟨j.val + 1, hj⟩ =
+      (S.role (A.base.tile i j)).verticalOutgoing (A.point i j) (A.verticalSource i j)
+    | _ => False) at step
+  cases hlower : S.role (A.base.tile i j) <;>
+    cases hupper : S.role (A.base.tile i ⟨j.val + 1, hj⟩) <;>
+    simp_all only [Bool.false_eq_true, RouteRole.verticalCarrier,
+      RouteRole.verticalOutgoing, addressedCore, addressedPayload]
+  all_goals exact P.vertical _ _
+
+private theorem addressedTile_mem_routed {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (seed : P.tile 0 0 = I.seed) (i j : Fin (n + 1)) :
+    addressedTile A P i j ∈ routedPayloads S I (A.base.tile i j) := by
+  have colors : addressedTile A P i j ∈ completePayloads I.tiles := by
+    have hc u v := mem_completePayloads.mp (addressedPayload_mem P (S.role (A.base.tile u v))
+      (A.point u v) (A.horizontalSource u v) (A.verticalSource u v))
+    have hh := fill_mem (fun k => (S.role (A.base.tile k j)).horizontalCarrier)
+      (fun k => (addressedCore A P k j).left) (fun k => (addressedCore A P k j).right)
       (palette I.tiles) List.mem_cons_self (fun k => (hc k j).2.2.1)
-        (fun k => (hc k j).2.2.2) i
-    have hv := fill_mem (fun k => (role i k).verticalCarrier)
-      (fun k => (core i k).bottom) (fun k => (core i k).top)
+      (fun k => (hc k j).2.2.2) i
+    have hv := fill_mem (fun k => (S.role (A.base.tile i k)).verticalCarrier)
+      (fun k => (addressedCore A P i k).bottom) (fun k => (addressedCore A P i k).top)
       (palette I.tiles) List.mem_cons_self (fun k => (hc i k).2.1) (fun k => (hc i k).1) j
     exact mem_completePayloads.mpr ⟨hv.2, hv.1, hh.1, hh.2⟩
-  have allowed i j : payload i j ∈ routedPayloads S I (A.base.tile i j) := by
-    rw [mem_routedPayloads]
-    change match role i j with
-      | .inactive => payload i j ∈ completePayloads I.tiles
-      | .horizontal => payload i j ∈ completePayloads I.tiles ∧
-        (payload i j).left = (payload i j).right
-      | .vertical => payload i j ∈ completePayloads I.tiles ∧
-        (payload i j).bottom = (payload i j).top
-      | .active => payload i j ∈ I.tiles
-      | .corner => payload i j ∈ I.tiles ∧ payload i j = I.seed
-    have crossing (hr : role i j = .active ∨ role i j = .corner) :
-        payload i j = P.tile (A.point i j).1 (A.point i j).2 := by
-      rcases hr with hr | hr <;>
-        simp [payload, core, addressedPayload, hr, fillIncoming, fillOutgoing,
-          RouteRole.horizontalCarrier, RouteRole.verticalCarrier]
-    cases hr : role i j with
-    | inactive => exact colors i j
-    | horizontal =>
-      exact ⟨colors i j, by simp [payload, core, addressedPayload, hr, fillIncoming,
-        fillOutgoing, RouteRole.horizontalCarrier]⟩
-    | vertical =>
-      exact ⟨colors i j, by simp [payload, core, addressedPayload, hr, fillIncoming,
-        fillOutgoing, RouteRole.verticalCarrier]⟩
-    | active =>
-      rw [crossing (Or.inl hr)]
-      exact P.mem _ _
-    | corner =>
-      rw [crossing (Or.inr hr), A.corner_zero i j hr]
-      exact ⟨P.mem 0 0, seed⟩
-  refine {
-    tile := fun i j => layer (A.base.tile i j) (payload i j)
-    mem := fun i j => mem_combine.mpr
-      ⟨A.base.tile i j, A.base.mem i j, payload i j, allowed i j, rfl⟩
-    horizontal := ?_
-    vertical := ?_ }
-  · intro i j hi
+  rw [mem_routedPayloads]
+  have crossing (hr : S.role (A.base.tile i j) = .active ∨ S.role (A.base.tile i j) = .corner) :
+      addressedTile A P i j = P.tile (A.point i j).1 (A.point i j).2 := by
+    rcases hr with hr | hr <;>
+      simp [addressedTile, addressedCore, addressedPayload, hr, fillIncoming, fillOutgoing,
+        RouteRole.horizontalCarrier, RouteRole.verticalCarrier]
+  cases hr : S.role (A.base.tile i j) with
+  | inactive => exact colors
+  | horizontal =>
+    exact ⟨colors, by simp [addressedTile, addressedCore, addressedPayload, hr, fillIncoming,
+      fillOutgoing, RouteRole.horizontalCarrier]⟩
+  | vertical =>
+    exact ⟨colors, by simp [addressedTile, addressedCore, addressedPayload, hr, fillIncoming,
+      fillOutgoing, RouteRole.verticalCarrier]⟩
+  | active =>
+    rw [crossing (Or.inl hr)]
+    exact P.mem _ _
+  | corner =>
+    rw [crossing (Or.inr hr), A.corner_zero i j hr]
+    exact ⟨P.mem 0 0, seed⟩
+
+private def addressedRectangle {S : RoutedScaffold} {n : ℕ} (A : AddressedSquare S n)
+    {I : SeededInstance} (P : Plane I.tiles) (seed : P.tile 0 0 = I.seed) :
+    Rectangle (combine S I) (n + 1) (n + 1) where
+  tile i j := layer (A.base.tile i j) (addressedTile A P i j)
+  mem i j := mem_combine.mpr
+    ⟨A.base.tile i j, A.base.mem i j, addressedTile A P i j,
+      addressedTile_mem_routed A P seed i j, rfl⟩
+  horizontal i j hi := by
     change Nat.pair _ _ = Nat.pair _ _
     rw [A.base.horizontal i j hi]
-    exact congrArg (Nat.pair _) (fill_match (fun k => (role k j).horizontalCarrier)
-      (fun k => (core k j).left) (fun k => (core k j).right) (fun k hk => hmatch k j hk) i hi)
-  · intro i j hj
+    exact congrArg (Nat.pair _) (fill_match (fun k => (S.role (A.base.tile k j)).horizontalCarrier)
+      (fun k => (addressedCore A P k j).left) (fun k => (addressedCore A P k j).right)
+      (fun k hk => addressedCore_hmatch A P k j hk) i hi)
+  vertical i j hj := by
     change Nat.pair _ _ = Nat.pair _ _
     rw [A.base.vertical i j hj]
-    exact congrArg (Nat.pair _) (fill_match (fun k => (role i k).verticalCarrier)
-      (fun k => (core i k).bottom) (fun k => (core i k).top) (fun k hk => vmatch i k hk) j hj)
+    exact congrArg (Nat.pair _) (fill_match (fun k => (S.role (A.base.tile i k)).verticalCarrier)
+      (fun k => (addressedCore A P i k).bottom) (fun k => (addressedCore A P i k).top)
+      (fun k hk => addressedCore_vmatch A P i k hk) j hj)
 
 /-- Restrict a matching patch to a smaller rectangle at the same southwest corner. -/
 def Rectangle.crop {τ : List WangTile} {w h w' h' : ℕ} (R : Rectangle τ w h)

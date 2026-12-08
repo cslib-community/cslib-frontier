@@ -8,14 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Parallel-Repetition Lift for UC Sigma Zero-Knowledge
@@ -85,22 +81,17 @@ private theorem listRepetition_efficientVerifier {W X T E Z : Type} (P : SigmaPr
     let zs := frames p.2.2.2.2
     decide (ts.length = p.1 + 1 ∧ es.length = p.1 + 1 ∧ zs.length = p.1 + 1) &&
       ((ts.zip (es.zip zs)).all fun (t, e, z) => f (p.1, p.2.1, t, e, z))
-  have hlens : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
-        decide ((frames p.2.2.1).length = p.1 + 1 ∧
-          (frames p.2.2.2.1).length = p.1 + 1 ∧ (frames p.2.2.2.2).length = p.1 + 1))
-      eV encBool := by unfold eV; fun_prop
-  have hzip : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
-        (frames p.2.2.1).zip ((frames p.2.2.2.1).zip (frames p.2.2.2.2)))
-      eV (encList (encProd encBits (encProd encBits encBits))) := by unfold eV; fun_prop
-  have hprep : ComputableInPolyTime
+  have hall := ComputableInPolyTime.allWith
+    (hf.comp (by realize_ppt : ComputableInPolyTime
       (fun q : (ℕ × List Bool × List Bool × List Bool × List Bool) ×
           (List Bool × List Bool × List Bool) =>
         (q.1.1, q.1.2.1, q.2.1, q.2.2.1, q.2.2.2))
-      (encProd eV (encProd encBits (encProd encBits encBits))) eV := by unfold eV; fun_prop
-  have hall := ComputableInPolyTime.allWith (hf.comp hprep) .id' hzip
-  refine ⟨fList, ComputableInPolyTime.bool_and.comp (hlens.prod hall), fun κ x ts es zs => ?_⟩
+      (encProd eV (encProd encBits (encProd encBits encBits))) eV))
+    .id' (by realize_ppt : ComputableInPolyTime
+      (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
+        (frames p.2.2.1).zip ((frames p.2.2.2.1).zip (frames p.2.2.2.2)))
+      eV (encList (encProd encBits (encProd encBits encBits))))
+  refine ⟨fList, by realize_ppt [fList], fun κ x ts es zs => ?_⟩
   simp only [fList, listRepetition, frames_encList, List.length_map, List.zip_map, List.all_map,
     Function.comp_def, Prod.map_fst, Prod.map_snd, hreal]
 
@@ -119,27 +110,16 @@ private theorem listRepetition_simulator_isPPT {X T E Z : Type} (e₀ : E)
     hprog
   refine SigmaProtocol.Simulator.IsPPT.of_word
     (program := listRepSimWord (encE e₀) prog) ?_ fun κ x es => ?_
-  · unfold listRepSimWord
-    let eS := SigmaProtocol.encSimulatorWordInput encUnary
-    have hpad : ComputableInPolyTime
-        (fun p : ℕ × List Bool × List Bool =>
-          (frames p.2.2 ++ List.replicate (p.1 + 1 - (frames p.2.2).length) (encE e₀)).take
-            (p.1 + 1))
-        eS (encList encBits) := by
-      unfold eS SigmaProtocol.encSimulatorWordInput; fun_prop
-    have hprep : ComputableInPolyTime
-        (fun q : (ℕ × List Bool × List Bool) × List Bool => (q.1.1, q.1.2.1, q.2))
-        (encProd eS encBits) eS := by
-      unfold eS SigmaProtocol.encSimulatorWordInput; fun_prop
-    have hm := IsPPTOn.mapMWith (program := fun p eWord => prog (p.1, p.2.1, eWord))
-      (hprog'.preprocess hprep) hpad
-    have hpost : ComputableInPolyTime
-        (fun r : (ℕ × List Bool × List Bool) × List (List Bool × List Bool) =>
-          (encList encBits (r.2.map Prod.fst),
-            encList encBits ((r.2.take (frames r.1.2.2).length).map Prod.snd)))
-        (encProd eS (encList (encProd encBits encBits))) (encProd encBits encBits) := by
-      unfold eS SigmaProtocol.encSimulatorWordInput; fun_prop
-    exact hm.map_with hpost
+  · have _ := IsPPTOn.mapMWith
+      (input := SigmaProtocol.encSimulatorWordInput encUnary)
+      (element := encBits) (output := encProd encBits encBits)
+      (program := fun p eWord => prog (p.1, p.2.1, eWord))
+      (by realize_ppt)
+      (list := fun p : ℕ × List Bool × List Bool =>
+        (frames p.2.2 ++ List.replicate (p.1 + 1 - (frames p.2.2).length) (encE e₀)).take
+          (p.1 + 1))
+      (by realize_ppt)
+    realize_ppt [listRepSimWord]
   · unfold listRepetitionSim listRepSimWord
     simp only [frames_encList, List.length_map, ProbComp.eval_bind, ProbComp.eval_pure,
       ProbComp.eval_map, PMF.map_bind, PMF.pure_map]
@@ -174,7 +154,7 @@ theorem listRepetitionParams_isPPT {W X T E Z : Type} [Fintype E] [Nonempty E]
     (listRepetitionParams R P sampleCommit).IsPPT (listRepetitionSim e₀ simComp)
       encX (encList encT) (encList encE) (encList encZ) where
   verify := listRepetition_efficientVerifier P hver
-  sampleChallenge := hch.replicate (by fun_prop : ComputableInPolyTime (· + 1) encUnary encUnary)
+  sampleChallenge := by realize_ppt
   sim := listRepetition_simulator_isPPT e₀ simComp hsim
 
 /-- Uniform strict-PPT `Computational.EmulatesOn` of `(fzkMembership R).toProtocol` by
