@@ -64,7 +64,7 @@ theorem mem_support_run_liftRight_bind {p : Memory.Prog γ}
   rw [RandomizedSpec.run_bind, run_liftRight_eq, PMF.pure_bind]
 
 /-- After a read, the continuation runs at the cell's value. -/
-@[simp] theorem mem_support_run_read_bind {a : ℕ} {k : ℕ → ProbOracleComp Memory.Op.Result α}
+theorem mem_support_run_read_bind {a : ℕ} {k : ℕ → ProbOracleComp Memory.Op.Result α}
     {s s' : Memory.State} {b : α} :
     (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
         (OracleComp.liftRight (Memory.read a) >>= k) s).support ↔
@@ -72,7 +72,7 @@ theorem mem_support_run_liftRight_bind {p : Memory.Prog γ}
   mem_support_run_liftRight_bind
 
 /-- After a write, the continuation runs at the updated memory. -/
-@[simp] theorem mem_support_run_write_bind {a v : ℕ}
+theorem mem_support_run_write_bind {a v : ℕ}
     {k : Unit → ProbOracleComp Memory.Op.Result α} {s s' : Memory.State} {b : α} :
     (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
         (OracleComp.liftRight (Memory.write a v) >>= k) s).support ↔

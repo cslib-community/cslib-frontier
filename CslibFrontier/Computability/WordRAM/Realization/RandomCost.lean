@@ -120,7 +120,7 @@ variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
       c + Finset.univ.sup fun i : Fin (n + 1) => g i s := rfl
 
 /-- A uniform word from `[0, n]` costs `c`, followed by the worst value of `g`. -/
-@[simp, client_simps] theorem pathCost_coinWord (n : ℕ) (g : ℕ → Memory.State → ℕ)
+@[client_simps] theorem pathCost_coinWord (n : ℕ) (g : ℕ → Memory.State → ℕ)
     (s : Memory.State) :
     pathCost c charge (coinWord n) g s = c + (Finset.range (n + 1)).sup fun i => g i s := by
   rw [coinWord, pathCost_map, pathCost_sample_unifFin]
@@ -132,15 +132,15 @@ variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
 
 /-! The same equations for the three canonical instances, which `rw` does not unfold. -/
 
-@[simp, client_simps] theorem pathMax_bind (p : ProbOracleComp Memory.Op.Result α)
+@[client_simps] theorem pathMax_bind (p : ProbOracleComp Memory.Op.Result α)
     (q : α → ProbOracleComp Memory.Op.Result β) (g : β → Memory.State → ℕ) (s : Memory.State) :
     pathMax (p >>= q) g s = pathMax p (fun a => pathMax (q a) g) s := pathCost_bind p q g s
 
-@[simp, client_simps] theorem pathMax_map (f : α → β) (p : ProbOracleComp Memory.Op.Result α)
+@[client_simps] theorem pathMax_map (f : α → β) (p : ProbOracleComp Memory.Op.Result α)
     (g : β → Memory.State → ℕ) (s : Memory.State) :
     pathMax (f <$> p) g s = pathMax p (fun a => g (f a)) s := pathCost_map f p g s
 
-@[simp, client_simps] theorem pathMax_coinWord (n : ℕ) (g : ℕ → Memory.State → ℕ)
+@[client_simps] theorem pathMax_coinWord (n : ℕ) (g : ℕ → Memory.State → ℕ)
     (s : Memory.State) : pathMax (coinWord n) g s = (Finset.range (n + 1)).sup fun i => g i s :=
   (pathCost_coinWord n g s).trans (Nat.zero_add _)
 
@@ -150,12 +150,12 @@ variable {c : ℕ} {charge : Memory.State → Memory.Op → ℕ}
 @[simp, client_simps] theorem randCalls_pure (a : α) (s : Memory.State) :
     randCalls (pure a : ProbOracleComp Memory.Op.Result α) s = 0 := rfl
 
-@[simp, client_simps] theorem randCost_coinWord (n : ℕ) (s : Memory.State) :
+@[client_simps] theorem randCost_coinWord (n : ℕ) (s : Memory.State) :
     randCost (coinWord n) s = 1 := by
   rw [randCost, pathCost_coinWord]
   simp
 
-@[simp, client_simps] theorem randCalls_coinWord (n : ℕ) (s : Memory.State) :
+@[client_simps] theorem randCalls_coinWord (n : ℕ) (s : Memory.State) :
     randCalls (coinWord n) s = 1 := by
   rw [randCalls, pathCost_coinWord]
   simp

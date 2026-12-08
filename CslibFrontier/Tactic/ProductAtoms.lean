@@ -96,10 +96,10 @@ open Lean Elab Tactic Cslib.Tactic.ProductAtoms in
 /-- Replace every maximal product of two non-numeral `ℕ` or `ℤ` factors, in the goal and in the
 hypotheses, by a fresh variable, so that `omega` treats it as the atom it is without walking into
 it. -/
-elab "generalize_products" : tactic => liftMetaTactic fun g => do
+elab (name := evalGeneralizeProducts) "generalize_products" : tactic => liftMetaTactic fun g => do
   return [← generalizeProducts g]
 
 /-- `generalize_products`, then `omega`: linear arithmetic over wide nonlinear products. -/
-macro "omega_products" : tactic => `(tactic| (generalize_products; omega))
+macro (name := omegaProducts) "omega_products" : tactic => `(tactic| (generalize_products; omega))
 
 end

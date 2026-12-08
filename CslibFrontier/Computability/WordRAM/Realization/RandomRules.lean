@@ -98,7 +98,7 @@ theorem mem_support_run_coinWord_bind {w n : ℕ} {k : ℕ → ProbOracleComp Me
     exact ⟨(i, s), mem_support_run_coinWord.mpr ⟨hi, rfl⟩, hm⟩
 
 /-- The outcome of a returned value. -/
-@[simp] theorem mem_support_run_pure {w : ℕ} {a b : α} {s s' : Memory.State} :
+theorem mem_support_run_pure {w : ℕ} {a b : α} {s s' : Memory.State} :
     (b, s') ∈ ((Memory.spec w).toRandomized.withCoins.run
       (pure a : ProbOracleComp Memory.Op.Result α) s).support ↔ b = a ∧ s' = s := by
   rw [run_pure_eq, PMF.mem_support_pure_iff, Prod.mk.injEq]
