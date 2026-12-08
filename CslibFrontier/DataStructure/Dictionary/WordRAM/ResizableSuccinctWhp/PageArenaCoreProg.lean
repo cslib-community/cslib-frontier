@@ -378,7 +378,7 @@ private theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.
       rw [readPacked_writePacked_at hw hidx henc (by omega)]
       by_cases heq : r' = res
       · subst heq
-        simp [Function.update_self, Nat.add_mod]
+        simp only [Function.update_self]
         cases side <;> simp
       · rw [ite_eq_right (by omega), Function.update_of_ne heq, ite_eq_left hr']
     · by_cases heq : r' = res
@@ -395,8 +395,9 @@ private theorem extractPageUnperm_writeTailOwner {L : PageArenaLayout} (hvL : L.
       · subst heq
         rw [ite_eq_left (by omega), Function.update_self]
         cases side
-        · simp
-        · simp
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          omega
+        · simp only [↓reduceIte]
           omega
       · rw [ite_eq_right (by omega), Function.update_of_ne heq, ite_eq_left hr']
     · by_cases heq : r' = res
@@ -537,6 +538,7 @@ theorem realizesBounded_pageSwapPhysPagesDir :
   realize
   all_goals (
     rcases d with ⟨L, p₁, p₂⟩
+    dsimp only at *
     obtain ⟨hv, hfr⟩ := h
     have hw := hv.hw_pos
     have hcs_ro : ∀ P s', (Memory.spec 0).clientState s' (pageReadOwnerProg (L, P)) = s' :=
@@ -925,6 +927,7 @@ private theorem realizesBounded_pageInitTailResSub :
   realize
   all_goals (
     rcases d with ⟨⟨L, qbm⟩, cur⟩
+    dsimp only at *
     obtain ⟨hv, hfr, hqb⟩ := h
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
@@ -1028,6 +1031,7 @@ private theorem realizesBounded_pageInitTailQbMod :
   realize rewriting [pageInitTailQbModProg, pageInitTailQbMod]
   all_goals (
     rcases d with ⟨L, n₀⟩
+    dsimp only at *
     obtain ⟨hv, hn₀⟩ := h
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
@@ -1092,6 +1096,7 @@ private theorem realizesBounded_pageInitTailStep :
   realize
   all_goals (
     rcases d with ⟨⟨L, n₀⟩, cur⟩
+    dsimp only at *
     obtain ⟨hv, hfr⟩ := h
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
@@ -1380,6 +1385,7 @@ theorem realizesBounded_pageSwapTailSlots :
   realize
   all_goals (
     rcases d with ⟨L, p₁, p₂⟩
+    dsimp only at *
     obtain ⟨hv, hfr⟩ := h
     have hw := hv.hw_pos
     have hpow := hv.pow_ptrB_le
