@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedSearchSetup
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
@@ -703,8 +703,7 @@ theorem configurationSeedScheduler_clock_polyBounded {k : ℕ} {State : Type} [F
       let size := (configurationSeedSearchSetup ntm c input).parameters.search
       size.seedLimit * ((1 + size.subdivision.originalCount) * cost input)) := by
   obtain ⟨hseed, hsource, _⟩ := configurationSeedSearchParameters_polyBounded ntm c
-  refine (hseed.mul (((PolyBounded.const 1).add hsource).mul hcost)).mono fun input => ?_
-  dsimp only
-  rw [(configurationSeedSearchSetup_endpoints ntm c input).1]
+  simp_rw [fun input => (configurationSeedSearchSetup_endpoints ntm c input).1]
+  growth_poly
 
 end Cslib.Complexity.STCON

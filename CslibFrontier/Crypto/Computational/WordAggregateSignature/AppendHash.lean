@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.WordAggregateSignature
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Appending a hash of the keys and messages to an aggregate signature
@@ -99,11 +100,8 @@ theorem appendHash_correctOn (S : WordAggregateSignatureScheme) {Param : Type}
     {bound : ℕ → ℕ → Prop} (hS : S.CorrectOn bound) :
     (S.appendHash encParam decParam encDigest setupH hsetupH H hH).CorrectOn bound := by
   intro n param' hparam' pks ms sigs h₁ h₂ hb hv sigAg' hmem
-  simp only [appendHash, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at hparam' hmem
-  rcases hparam' with ⟨param, hparam, d, _, rfl⟩
-  simp only [Decoder.decode_enc] at hmem
-  rcases hmem with ⟨sigAg, hsigAg, rfl⟩
+  supp_cases hparam' [appendHash] with ⟨param, hparam, d, _, rfl⟩
+  supp_cases hmem [appendHash, Decoder.decode_enc] with ⟨sigAg, hsigAg, rfl⟩
   dsimp only [appendHash]
   simp only [Decoder.decode_enc, beq_self_eq_true, Bool.true_and]
   exact hS n param hparam pks ms sigs h₁ h₂ hb hv sigAg hsigAg

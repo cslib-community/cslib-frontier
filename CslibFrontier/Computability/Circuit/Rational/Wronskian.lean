@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Algebra.Polynomial.Taylor
 public import Mathlib.LinearAlgebra.Matrix.Basis
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.Polynomial.Pochhammer
 
@@ -334,15 +335,10 @@ lemma wronskian_taylor {K : Type*} [CommRing K] {h : ℕ}
 lemma natDegree_wronskian_le {K : Type*} [CommRing K] {h : ℕ}
     (f : Fin h → K[X]) (D : ℕ) (hd : ∀ j, (f j).natDegree ≤ D) :
     (wronskianFamily f).natDegree ≤ h * D := by
-  unfold wronskianFamily
-  rw [Matrix.det_apply]
-  refine natDegree_sum_le_of_forall_le _ _ fun g _ =>
-    (natDegree_smul_le _ _).trans ((natDegree_prod_le _ _).trans ?_)
-  calc
-    ∑ j : Fin h, (derivative^[(g j).val] (f j)).natDegree
-        ≤ ∑ _j : Fin h, D := Finset.sum_le_sum fun j _ =>
-          (natDegree_iterate_derivative _ _).trans ((Nat.sub_le _ _).trans (hd j))
-    _ = h * D := by simp
+  simp only [wronskianFamily, Matrix.det_apply, Matrix.of_apply]
+  have _ (j : Fin h) (k : ℕ) :=
+    (natDegree_iterate_derivative (f j) k).trans ((Nat.sub_le _ _).trans (hd j))
+  nat_degree
 
 lemma sum_rootMultiplicity_le_natDegree {K : Type*} [Field K]
     (f : K[X]) (s : Finset K) :

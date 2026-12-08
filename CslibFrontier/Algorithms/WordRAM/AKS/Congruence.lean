@@ -135,35 +135,31 @@ theorem exec {w : ℕ} (x : Data 25) {a b t r n A : ℕ} (ha : x.regs R = a) (hb
       (y.regs flag = 1 ↔ Congruence n r A) ∧
       ∀ j, Keep j → y.regs j = x.regs j := by
   unfold program fill pow cmp
-  wram_exec [hr, hA, hb]
+  wram_exec * [hr, hA, hb]
   wram_call (Fill.exec (w := w) (b := b) (r := r) (n := n) (e := 1) (a := A)) renamed
     [hn, hr0, hn0, hfb, hfA] with y₁ ⟨⟨hB₁, -, -, hy₁r, hy₁n⟩, hout₁⟩
   wram_simp at hy₁r hy₁n
-  have hy₁R : y₁.regs R = a := by regs_frame
-  wram_exec [hy₁R]
+  wram_exec * [show y₁.regs R = a by regs_frame]
   wram_call (Fill.exec (w := w) (b := a) (r := r) (n := n) (e := 0) (a := 0)) renamed
-    [hy₁r, hy₁n, Nat.zero_mod, hr0, hn0, hfa, fits_zero w]
+    [hy₁r, hy₁n, Nat.zero_mod, hr0, hn0, hfa]
     with y₂ ⟨⟨hR₂, hfr₂, -, hy₂r, hy₂n⟩, hout₂⟩
   wram_simp at hy₂r hy₂n hfr₂
   have hB₂ (k : ℕ) (hk : k < r) : y₂.mem (b + k) = powAddCoeff n r 1 A k := by
     have : ¬(a ≤ b + k ∧ b + k < a + r) := by rcases hab with h | h <;> omega
     mem_frame
-  wram_exec [hy₂n]
+  wram_exec * [hy₂n]
   wram_call (PolyPow.exec (w := w) (a := a) (b := b) (t := t) (r := r) (n := n)) renamed
     powMap_injective [ha, hb, ht, hy₂r, hy₂n, hn0, hab, hta, htb, hfa, hfb, hft, hf2, hfn]
     with y₃ ⟨⟨hq₃, hred₃, hy₃R, hy₃B, hy₃T, hy₃r, hy₃n⟩, hout₃⟩
   · wram_simp at hy₃R hy₃B hy₃T hy₃r hy₃n hq₃
-    have hy₃A : y₃.regs av = A := by regs_frame
-    wram_exec [hy₃n, hy₃r, hy₃A, hy₃T]
+    wram_exec * [hy₃n, hy₃r, show y₃.regs av = A by regs_frame, hy₃T]
     wram_call (Fill.exec (w := w) (b := t) (r := r) (n := n) (e := n) (a := A)) renamed
       [hy₃r, hy₃n, hr0, hn0, hft, hfA] with y₄ ⟨⟨hT₄, hfr₄, -, hy₄r, hy₄n⟩, hout₄⟩
     wram_simp at hy₄r hy₄n hfr₄
     have hR₄ (k : ℕ) (hk : k < r) : y₄.mem (a + k) = y₃.mem (a + k) := by
       have : ¬(t ≤ a + k ∧ a + k < t + r) := by rcases hta with h | h <;> omega
       mem_frame
-    have hy₄R : y₄.regs R = a := by regs_frame
-    have hy₄T : y₄.regs T = t := by regs_frame
-    wram_exec [hy₄R, hy₄T]
+    wram_exec * [show y₄.regs R = a by regs_frame, show y₄.regs T = t by regs_frame]
     wram_call (Compare.exec (w := w) (a := a) (b := t) (r := r)) renamed
       [hy₄r, hfa, hft] with y₅ ⟨⟨hle, hiff, -⟩, hout₅⟩
     wram_simp at hle hiff ⊢

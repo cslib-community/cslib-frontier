@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.CriticalValuePolynomial
 import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.PolynomialEvaluation
 import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalCoordinateCoefficients
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
-import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Relative critical-value evaluation from a controlled source
@@ -44,6 +43,7 @@ open Turing.MultiTapeTM ComputableInPolyTime MvPolynomial MvPolynomial.CriticalS
 private def fiberPoint (n : ℕ) (witness params : List ℕ) : List ℕ :=
   (List.range n).map (fun i => witness[i]?.getD 0) ++ params
 
+@[local fun_prop]
 private theorem fiberPoint_polyTime {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {witness params : α → List ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
@@ -51,12 +51,8 @@ private theorem fiberPoint_polyTime {α : Type} {enc : α ↪ List Bool}
     (hz : ComputableInPolyTime params enc (encList encNat)) :
     ComputableInPolyTime (fun q => fiberPoint (n q) (witness q) (params q))
       enc (encList encNat) := by
-  have hi := unary_to_binary.comp (snd enc encUnary)
-  have hread : ComputableInPolyTime (fun q : α × ℕ => (witness q.1)[q.2]?.getD 0)
-      (encProd enc encUnary) encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      listGetD_binary 0 (hw.comp (fst enc encUnary)) hi
-  exact (listAppend _).comp ((mapWithInput (range.comp hn) hread).prod hz)
+  unfold fiberPoint
+  polytime
 
 private theorem eval_fiberPoint {n m : ℕ} {S : Type*} [CommRing S]
     (P : MvPolynomial (Fin (n + m)) ℤ) (φ : ℤ →+* S) (witness params : List ℕ) :
@@ -79,11 +75,8 @@ private theorem fiberEvaluate_mem (C : Controlled P enc a)
     (hp : ComputableInPolyTime p enc encNat)
     (hparams : ComputableInPolyTime params enc (encList encNat)) :
     (fun (w, y) => C.evaluate (w, p w, fiberPoint (n w) y (params w))) ∈
-      CountingFunction a (encProd enc (encList encNat)) encNat := by
-  have hw := fst enc (encList encNat)
-  have hy := snd enc (encList encNat)
-  have hpoint := fiberPoint_polyTime (hn.comp hw) hy (hparams.comp hw)
-  exact CountingFunction.preprocess C.evaluate_mem (hw.prod ((hp.comp hw).prod hpoint))
+      CountingFunction a (encProd enc (encList encNat)) encNat :=
+  CountingFunction.preprocess C.evaluate_mem (by polytime)
 
 /-- Query one relative critical-value coefficient with both the penalty and the parameter
 coordinates supplied. Short point lists are read with zero padding. -/
@@ -153,24 +146,17 @@ theorem relativeValue_mem (C : Controlled P enc a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) {d : α → ℕ}
     (hd : ComputableInPolyTime d enc encNat) :
     C.relativeValue d ∈ CountingFunction (a + 10) (encEvaluation enc) encNat := by
-  let fields := encProd encNat (encList encNat)
-  let whole := encEvaluation enc
-  have hw := fst enc fields
-  have hp := (fst encNat (encList encNat)).comp (snd enc fields)
-  have hz := (snd encNat (encList encNat)).comp (snd enc fields)
-  have hcoord (i : ℕ) : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.2[i]?.getD 0)
-      whole encNat := by
-    simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
-      listGetD_binary 0 hz (ComputableInPolyTime.const i)
-  have hparams := listDropWithInput hz (ComputableInPolyTime.const 2)
-  have hdim := binary_pow' (binary_add' (hd.comp hw) (.const 1)) (hn.comp hw)
-  have hquery := fst whole encNat
-  let CK := C.preprocess (fun q : (α × (ℕ × List ℕ)) × ℕ => q.1.1) (hw.comp hquery)
+  let CK := C.preprocess (enc' := encProd (encEvaluation enc) encNat)
+    (fun q : (α × (ℕ × List ℕ)) × ℕ => q.1.1) (by polytime)
   let EQ := Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat))
   have hc := CK.relativeCoefficientValue_mem (Decoder.pair EQ Decoder.nat)
-    (hn.comp (hw.comp hquery)) (hp.comp hquery) (hd.comp (hw.comp hquery))
-    ((hcoord 1).comp hquery) (snd whole encNat) (hparams.comp hquery)
-  have hval := polynomialResidue_mem EQ hp hdim (hcoord 0) hc
+    (p := fun q => q.1.2.1) (d := fun q => d q.1.1) (u := fun q => q.1.2.2[1]?.getD 0)
+    (k := fun q => q.2) (params := fun q => q.1.2.2.drop 2)
+    (by polytime) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+  have hval := polynomialResidue_mem EQ (p := fun q => q.2.1)
+    (D := fun q => (d q.1 + 1) ^ n q.1) (by polytime) (by polytime)
+    (by polytime : ComputableInPolyTime (fun q : α × (ℕ × List ℕ) => q.2.2[0]?.getD 0)
+      (encEvaluation enc) encNat) hc
   change (fun q => C.relativeValue d q) ∈ _
   simpa only [relativeValue, relativeCoefficientValue, CK, preprocess,
     Function.comp_apply, Nat.add_assoc] using hval

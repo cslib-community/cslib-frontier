@@ -400,20 +400,19 @@ theorem IBundleInvariant.update {N M : Type*} [Fintype N] [Fintype M] [Decidable
     have hrest := sum_le_sum fun i (_ : i ∈ univ.erase i₀) => houter i
     linarith
 
+open Classical in
 /-- Zeroing out bundles with nonpositive price in an allocation yields a feasible allocation with
 the same revenue when prices are nonnegative and vanish on `∅`. -/
 private noncomputable def stripZeroPrice {N M : Type*} (p : N → Finset M → ℝ) (a : Allocation N M) :
-    Allocation N M := by
-  classical
-  exact
-    { bundle := fun i => if 0 < p i (a.bundle i) then a.bundle i else ∅
-      disjoint := fun i₁ i₂ hne => by
-        dsimp only [Function.onFun]
-        split_ifs
-        · exact a.disjoint hne
-        · exact disjoint_empty_right _
-        · exact disjoint_empty_left _
-        · exact disjoint_empty_left _ }
+    Allocation N M where
+  bundle i := if 0 < p i (a.bundle i) then a.bundle i else ∅
+  disjoint i₁ i₂ hne := by
+    dsimp only [Function.onFun]
+    split_ifs
+    · exact a.disjoint hne
+    · exact disjoint_empty_right _
+    · exact disjoint_empty_left _
+    · exact disjoint_empty_left _
 
 /-- Existence of a revenue-maximizing allocation that leaves zero-price bundles unallocated
 ([BlumrosenNisan2007], Figure 11.4, p. 293). -/

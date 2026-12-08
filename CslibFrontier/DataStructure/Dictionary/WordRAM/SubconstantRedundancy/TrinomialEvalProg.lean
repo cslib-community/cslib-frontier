@@ -18,9 +18,11 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise.Horner
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -70,7 +72,8 @@ public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.TrinomialEvalProg
 
-open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.DataStructure Cslib.DataStructure.Memory
+open Cslib.WordRAM Cslib.WordRAM.Realization Cslib.WordRAM.FourRussians
+open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
@@ -311,8 +314,7 @@ private theorem realizes_clearScratchLimbStep :
       by simpa only [Nat.add_zero] using hfit_sc)
   all_goals first
     | exact ⟨6 * tp.halfLimbs, rfl, hw_pos, hc_le, hlt, hfit_sc0⟩
-    | exact hfit6.of_le (by omega)
-    | exact hfit6.of_le hlt.le
+    | (dsimp only; fits)
 
 private def clearScratchLoopProg : ((TrinomialEvalParams × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
   fun ((env, st₀), fuel) => iterate clearScratchLimbStepProg env fuel st₀
@@ -326,13 +328,9 @@ private theorem realizes_clearScratchLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := TrinomialEvalParams × ℕ))
     (WordEncoding.encode (α := ℕ)) realizes_clearScratchLimbStep fun ⟨⟨_, _⟩, _⟩ _ => by
-      dsimp only [clearScratchLimbStepProg]; rw [memoryCost_bind']
-      unfold writePackedGenProg; rw [memoryCost_writePackedProg]; omega
-
-private theorem triScratchPackedPre_simp {w sc c L idx : ℕ} (hw : 0 < w) (hc : c ≤ w)
-    (hidx : idx < 6 * L) (hfit : Fits w (sc + packedWords (6 * L) c w)) :
-    ∃ N, w = w ∧ 0 < w ∧ c ≤ w ∧ idx < N ∧ Fits w (sc + packedWords N c w) :=
-  ⟨6 * L, rfl, hw, hc, hidx, hfit⟩
+      dsimp only [clearScratchLimbStepProg]
+      rw [memoryCost_bind', memoryCost_writePackedGen]
+      omega
 
 private theorem clearScratchRange_core {w off cnt : ℕ} {tp : TrinomialEvalParams}
     {s₀ : Memory.State} (safe : ℕ → (TrinomialEvalParams × ℕ) × ℕ → Memory.State → Prop)
@@ -395,7 +393,7 @@ private def triWriteProd (x : (HornerEnv × ℕ) × ℕ) : Memory.Prog Unit :=
   writePackedGenProg ((((x.1.1.aux4, 0), (x.1.1.c, x.1.1.aux0)), 2 * x.1.1.L0 + x.1.2), x.2)
 
 private def triReadClmul (x : HornerEnv × ℕ) : Memory.Prog ℕ :=
-  readPackedGenProg (((x.1.aux3, 0), (2 * x.1.bShift, x.1.aux0)), x.2)
+  StorageBackend.bitPacked.lookupProg (clmulLayout x.1.aux3 x.1.bShift x.1.aux0, x.2)
 
 private def triReadSeedLimb (x : (HornerEnv × ℕ) × ℕ) : Memory.Prog ℕ :=
   readBitsAtGenProg
@@ -415,14 +413,21 @@ private def triHornerOps : HornerOps where
   readSeedLimb := triReadSeedLimb
   zeroProd := triZeroProd
   readAcc_cost := fun _ _ => by
-    unfold triReadAcc readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+    unfold triReadAcc
+    rw [memoryCost_readPackedGen]
+    omega
   readClmul_cost := fun _ _ => by
-    unfold triReadClmul readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+    unfold triReadClmul
+    rw [StorageBackend.bitPacked_lookupProg, memoryCost_readPackedGen]
+    omega
   readSeedLimb_cost := fun _ _ => by
-    unfold triReadSeedLimb; rw [memoryCost_readBitsAtGenProg]; omega
+    unfold triReadSeedLimb
+    rw [memoryCost_readBitsAtGenProg]
+    omega
   zeroProd_cost := fun _ _ => by
-    unfold triZeroProd; rw [memoryCost_bind']; unfold readPackedGenProg
-    rw [memoryCost_readPackedProg]; omega
+    unfold triZeroProd
+    rw [memoryCost_bind', memoryCost_readPackedGen]
+    omega
 
 private def triSra (w : ℕ) : HornerEnv × ℕ → Memory.State → Prop
   | (env, m), s =>
@@ -508,12 +513,28 @@ private theorem realizes_triWriteProd :
 private theorem realizes_triReadClmul :
     Realizes .exact triReadClmul (WordEncoding.encode (α := HornerEnv × ℕ))
       (WordEncoding.encode (α := ℕ)) triSrc (fun _ _ => 0) := by
-  realize [realizes_readPackedGen]
-  all_goals (rcases d with ⟨env, idx⟩
-             obtain ⟨hw, hw_pos, h2b, hidx, hfit2b, _, _, hfit⟩ := h; subst hw)
+  refine RealizesBounded.toRealizes ?_
+  have hsh : ∀ x : HornerEnv × ℕ, triReadClmul x =
+      (do
+        let twoB ← pure (2 * x.1.bShift)
+        let numEntries ← pure (1 <<< twoB)
+        StorageBackend.bitPacked.lookupProg
+          (⟨x.1.aux3, numEntries, twoB, x.1.aux0⟩, x.2)) := by
+    intro x
+    simp only [triReadClmul, clmulLayout, pure_bind, Nat.shiftLeft_eq, one_mul]
+  rw [funext hsh]
+  realize [StorageBackend.bitPacked.realizes_lookup]
+  all_goals (
+    rcases d with ⟨env, idx⟩
+    obtain ⟨hw, hw_pos, h2b, hidx, hfit2b, hfit_num, hfr, _⟩ := h
+    subst hw
+    dsimp only [Fits] at hfit2b hfit_num ⊢
+    try simp only [Nat.shiftLeft_eq, one_mul, StorageBackend.bitPacked_ok])
   all_goals first
-    | exact ⟨2 ^ (2 * env.bShift), rfl, hw_pos, h2b, hidx, by simpa only [Nat.add_zero] using hfit⟩
     | exact hfit2b
+    | exact hfit_num
+    | exact hidx
+    | exact ⟨hw_pos, h2b, hfr⟩
 
 private theorem realizes_triReadSeedLimb :
     Realizes .exact triReadSeedLimb (WordEncoding.encode (α := (HornerEnv × ℕ) × ℕ))
@@ -679,10 +700,12 @@ private theorem triReadClmul_ft {w totalBits t_step zVal u v : ℕ} {tp : Trinom
   obtain ⟨hvp, _, _, htab, _⟩ := ht
   obtain ⟨htab_lt, _⟩ := clmul_limb_bounds hvp.cEff_le_bTri hu hv
   unfold triHornerOps triReadClmul; dsimp only [triHornerEnv]; rw [hvp.w_eq]
-  have hR := framedTriple_readPackedGen (N := 2 ^ (2 * tp.bTri)) (base := tp.clmulBase)
-    (offset := 0) (k := 2 * tp.bTri) (idx := (u <<< tp.bTri) + v) hvp.w_pos htab_lt
-    (by simpa only [Nat.add_zero] using hvp.clmul_le_frontier)
-  refine hR.mono le_rfl fun r t' ⟨hr, ht'⟩ => ⟨?_, ht'⟩
+  have hok : (clmulLayout tp.clmulBase tp.bTri w).Ok StorageBackend.bitPacked.toStorageOps
+      t.frontier := by
+    simp only [StorageBackend.bitPacked_ok, clmulLayout]
+    exact ⟨hvp.w_pos, hvp.two_bTri_lt_w.le, hvp.clmul_le_frontier⟩
+  have hR := StorageBackend.bitPacked.triple_lookup hok htab_lt
+  refine hR.mono StorageBackend.bitPacked_lookupCost.le fun r t' ⟨hr, ht'⟩ => ⟨?_, ht'⟩
   have hu_b := hu.trans_le (Nat.pow_le_pow_right two_pos hvp.cEff_le_bTri)
   have hv_b := hv.trans_le (Nat.pow_le_pow_right two_pos hvp.cEff_le_bTri)
   have hhi : ((u <<< tp.bTri) + v) >>> tp.bTri = u := by
@@ -691,7 +714,9 @@ private theorem triReadClmul_ft {w totalBits t_step zVal u v : ℕ} {tp : Trinom
   have hlo : ((u <<< tp.bTri) + v) &&& (2 ^ tp.bTri - 1) = v := by
     rw [Nat.and_two_pow_sub_one_eq_mod, Nat.shiftLeft_eq, Nat.add_comm,
       Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hv_b]
-  rw [hr, Nat.add_zero, htab _ htab_lt, hhi, hlo]
+  rw [hr, htab _ htab_lt]
+  dsimp only [clmulSpec]
+  rw [hhi, hlo]
 
 private theorem triReadSeed_ft {w totalBits t_step zVal m : ℕ} {tp : TrinomialEvalParams}
     {s₀ t : Memory.State} (hvp₀ : TrinomialParamsValid w totalBits t_step tp s₀)
@@ -887,26 +912,10 @@ private theorem realizes_triPackOutStep :
   all_goals (
     rcases d with ⟨tp, ⟨m, accOut⟩⟩
     obtain ⟨hw_eq, hw_pos, hc_lt, hs_lt, hm_lt, hfit6, hfit_deg, hacc_lt, hfr_sc, hfit_sc⟩ := h
-    subst hw_eq; dsimp only at *
-    have hpows : 2 ^ tp.sOut < 2 ^ tp.w := Nat.pow_lt_pow_right Nat.one_lt_two hs_lt
-    have hmc_le : m * tp.cEff ≤ 2 * tp.halfLimbs * tp.cEff := Nat.mul_le_mul_right _ hm_lt.le
-    have hsh_lt : ∀ {x k : ℕ}, k + m * tp.cEff ≤ tp.sOut →
-        (x &&& (2 ^ k - 1)) * 2 ^ (m * tp.cEff) < 2 ^ tp.sOut := by
-      intro x k hk
-      refine (Nat.mul_lt_mul_of_pos_right
-        (Nat.and_lt_two_pow x (Nat.sub_lt (Nat.two_pow_pos k) Nat.one_pos))
-        (Nat.two_pow_pos _)).trans_le ?_
-      rw [← pow_add]; exact Nat.pow_le_pow_right two_pos hk)
+    subst hw_eq; dsimp only at *)
   all_goals first
-    | exact hfit6.of_le (by omega) | exact hfit_deg.of_le hmc_le
-    | (rw [Nat.shiftLeft_eq, one_mul]
-       exact (Nat.pow_le_pow_right two_pos (by omega)).trans_lt hpows)
+    | fits [Nat.mul_le_mul_right tp.cEff hm_lt.le]
     | (rw [Nat.shiftLeft_eq, one_mul]; exact Nat.one_le_two_pow)
-    | (dsimp only [Fits]; simp only [Nat.shiftLeft_eq, one_mul]
-       first
-         | exact (hsh_lt (by omega)).trans hpows
-         | exact (Nat.xor_lt_two_pow hacc_lt (hsh_lt (by omega))).trans hpows)
-    | (refine triScratchPackedPre_simp hw_pos hc_lt.le ?_ hfit_sc; omega)
     | omega
 
 private def triPackOutLoopProg : (TrinomialEvalParams × (ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ) :=
@@ -921,8 +930,9 @@ private theorem realizes_triPackOutLoop :
       (fun _ _ => 0) :=
   Realizes.iterate₀ (WordEncoding.encode (α := TrinomialEvalParams))
     (WordEncoding.encode (α := ℕ × ℕ)) realizes_triPackOutStep fun ⟨_, _⟩ _ => by
-      dsimp only [triPackOutStepProg]; rw [memoryCost_bind']
-      unfold readPackedGenProg; rw [memoryCost_readPackedProg]; omega
+      dsimp only [triPackOutStepProg]
+      rw [memoryCost_bind', memoryCost_readPackedGen]
+      omega
 
 private theorem triPackOutStep_next_eq (c sOut m : ℕ) (f : ℕ → ℕ) :
     packLimbs c (m + 1) f &&& (2 ^ sOut - 1) =
@@ -1066,12 +1076,11 @@ theorem realizes_evalTrinomialGen :
       hvp.fits_scratch_end fun _ _ _ hpre => hpre
     obtain ⟨_, _, hmod₁, ⟨_, hfr₁, hwf₁, hz₁, _⟩⟩ := framedTriple_iff_realization.mp hclr.2
     have hvp₁ := hvp.with_frontier hfr₁.symm.le
-    have htab₁ := hvp.clmulTabRep_of_modifies htab hmod₁ (triScratch_disjoint_clmul hvp)
-    have hpowc : Fits w (2 ^ tp.cEff) := Nat.pow_lt_pow_right Nat.one_lt_two hc_lt)
+    have htab₁ := hvp.clmulTabRep_of_modifies htab hmod₁ (triScratch_disjoint_clmul hvp))
   all_goals try rw [Nat.shiftLeft_eq, one_mul]
   all_goals first
-    | exact hpowc | exact Nat.one_le_two_pow
-    | exact hvp.fits_six_halfLimbs.of_le (Nat.mul_le_mul_right tp.halfLimbs (show 2 ≤ 6 by decide))
+    | (dsimp only; fits [hvp.fits_six_halfLimbs])
+    | exact Nat.one_le_two_pow
     | exact hclr.1
     | exact (triHornerLoop_core (z := (⟨zVal, Nat.lt_succ_self zVal⟩ : Fin (zVal + 1)))
         hvp₁ hwf₁ htab₁ hz_fit hz_deg

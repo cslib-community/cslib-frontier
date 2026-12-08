@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import Mathlib.Algebra.Order.Floor.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.OuterSearchParameters
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native dyadic parameters for block simulation
@@ -148,29 +149,19 @@ theorem storage_le (T : ℕ) :
 
 /-- The dyadic exponent and its output bits fit the actual binary time storage. -/
 theorem blockWidth_inSpace : ComputableInSpace blockWidth encNat encNat
-    (fun T => (encNat T).length) := by
-  have hid : ComputableInSpace (fun T : ℕ => T) encNat encNat
-      (fun T => (encNat T).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  have hsize := budget_comp_linear natSize hid
-  have hsizeSize := budget_comp_linear natSize hsize
-  have hexp := budget_natDiv (budget_natAdd hsize hsizeSize)
-    (budget_const (encB := encNat) 2)
-  refine (budget_natPow_variable (budget_const (encB := encNat) 2) hexp
-    (.of_le_linear 4 4 fun T => ?_)).of_enc_eq fun _ => rfl
-  have hsize_le := length_encNat_le_self T.size
-  have hexp_le : (T.size + T.size.size) / 2 ≤ T.size := by grind [length_encNat_eq_size]
-  have hbits := (length_encNat_le_self ((T.size + T.size.size) / 2)).trans hexp_le
-  have htwo : (encNat 2).length = 2 := rfl
-  simp only [htwo, length_encNat_eq_size] at hbits ⊢
-  omega
+    (fun T => (encNat T).length) :=
+  budget_natPow_constBase 2 (by space) (.of_le fun T => by
+    have h := length_encNat_le_self T.size
+    simp only [length_encNat_eq_size] at h ⊢
+    omega)
 
 /-- Ceiling division computes the horizon in actual binary-input-linear space. -/
 theorem horizon_inSpace : ComputableInSpace horizon encNat encNat
     (fun T => (encNat T).length) := by
-  have hid : ComputableInSpace (fun T : ℕ => T) encNat encNat
-      (fun T => (encNat T).length) := of_inO (ComputableInO.of_eq (f := id) fun _ => rfl)
-  exact (budget_natDiv (budget_natPred (budget_natAdd hid blockWidth_inSpace))
-    blockWidth_inSpace).of_enc_eq fun T => by rw [horizon, Nat.ceilDiv_eq_add_pred_div]
+  have := blockWidth_inSpace
+  change ComputableInSpace (fun T => T ⌈/⌉ blockWidth T) encNat encNat (fun T => (encNat T).length)
+  simp only [Nat.ceilDiv_eq_add_pred_div]
+  space
 
 /-- Williams's balanced block width and horizon as increasing-guess parameters. -/
 @[expose] def parameters : OuterSearch.Parameters where

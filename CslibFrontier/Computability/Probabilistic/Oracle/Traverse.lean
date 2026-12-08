@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.Flatten
 
 /-!
@@ -83,9 +84,7 @@ theorem IsOraclePPTOn.mapM_with_of_bounded_output {item : Item ↪ List Bool}
     have htailLen : (encList item state.1.tail).length ≤ (encList item state.1).length :=
       ((List.tail_sublist state.1).flatMap (delimit ∘ item)).length_le
     have hlen := houtput a (state.1.headD fallback) result hresult
-    simp only [stateEncoding, length_encProd, encList_append, encList_cons, encList_nil,
-      List.append_nil, List.length_append, length_delimit]
-    omega
+    enc_len [stateEncoding, encList_append, List.append_nil]
   simpa only [iterate_mapMStep, List.nil_append, id_map'] using
     hloop.map (f := Prod.snd) (by polytime)
 

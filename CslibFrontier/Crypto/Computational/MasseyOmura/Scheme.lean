@@ -11,10 +11,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Crypto.Protocols.MasseyOmura
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level Massey–Omura three-pass protocol over prime-order groups
@@ -255,9 +254,7 @@ private lemma zmod_mul_eq_one_of_modEq (d : F.Desc) {e k : ℕ} (h : e * k ≡ 1
 theorem masseyOmuraKeyGen_modEq_one (n : ℕ) (d : F.Desc) {key : MasseyOmuraKeyPair}
     (h : key ∈ (ProbComp.eval (F.masseyOmuraKeyGen n d)).support) :
     key.encExp * key.decExp ≡ 1 [MOD F.order d] := by
-  simp only [masseyOmuraKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff] at h
-  rcases h with ⟨r, _, rfl⟩
+  supp_cases h [masseyOmuraKeyGen] with ⟨r, _, rfl⟩
   exact F.masseyOmuraKeyPair_modEq_one d r
 
 /-- Every key pair in the support of `masseyOmuraKeyGen` has nonzero encryption exponent modulo
@@ -440,9 +437,7 @@ theorem masseyOmuraExec_complete (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     {out : MasseyOmuraExecOutput}
     (hout : out ∈ (ProbComp.eval (F.masseyOmuraExec n d (F.encode d m))).support) :
     out.plaintext = F.encode d m := by
-  simp only [masseyOmuraExec, masseyOmuraSampleKeys, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-  rcases hout with ⟨_, ⟨keyA, hA, keyB, hB, rfl⟩, rfl⟩
+  supp_cases hout [masseyOmuraExec, masseyOmuraSampleKeys] with ⟨_, ⟨keyA, hA, keyB, hB, rfl⟩, rfl⟩
   exact F.masseyOmuraDecrypt_run d
     (F.masseyOmuraKeyGen_modEq_one n d hA) (F.masseyOmuraKeyGen_modEq_one n d hB) m
 
@@ -462,9 +457,7 @@ theorem masseyOmuraTranscript_pass1_ne_zero (n : ℕ) (d : F.Desc) {m : F.Carrie
     {t : Transcript (List Bool)}
     (ht : t ∈ (ProbComp.eval (F.masseyOmuraTranscript n d (F.encode d m))).support) :
     t.pass1 ≠ F.encode d 0 := by
-  simp only [masseyOmuraTranscript, masseyOmuraSampleKeys, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
-  rcases ht with ⟨_, ⟨keyA, hA, _, _, rfl⟩, rfl⟩
+  supp_cases ht [masseyOmuraTranscript, masseyOmuraSampleKeys] with ⟨_, ⟨keyA, hA, _, _, rfl⟩, rfl⟩
   intro heq
   simp only [masseyOmuraRun, masseyOmuraPass1, F.smul_encode] at heq
   exact (smul_eq_zero.mp (F.encode_injective d heq)).elim

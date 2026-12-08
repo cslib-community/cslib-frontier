@@ -161,8 +161,7 @@ theorem length_prefix_result_le (test : C × List Bool → Bool) (p : C × ℕ) 
   | none => simp
   | some word =>
     have hw := (prefix_some test p j h).1
-    simp only [encSilentOption_some, List.length_cons, length_encList_encBool, hw]
-    omega
+    enc_len [length_encList_encBool, hw]
 
 /-- The complete captured accumulator has polynomial size at every prefix, independently of
 the number of visited assignments. -/

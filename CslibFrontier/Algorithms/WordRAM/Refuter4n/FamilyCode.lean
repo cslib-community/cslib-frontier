@@ -93,6 +93,8 @@ namespace Cslib.Algorithms.WordRAM.Refuter4n
 open Cslib.WordRAM Cslib.Circuits Cslib.Circuits.Boolean.AffineDisperser4n
 open Cslib.Circuits.Boolean.SemiCircuit Cslib.Circuits.Boolean.AffineDisperserCore
 
+attribute [local wram_arith] Layout.top Layout.pairAddr Layout.phiAddr Layout.eqnAddr Layout.rowAddr
+
 /-! ### Registers -/
 
 /-- The bank of the step programs in the register file of the search: the first `32`
@@ -196,7 +198,7 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       y.regs SReg.fixed = (pFstMasks P).2 ∧ y.regs fPaired = (pPairMasks N E P).1 ∧
       (pFstMasks P).1 < 2 ^ N ∧ (pFstMasks P).2 < 2 ^ N ∧ (pPairMasks N E P).1 < 2 ^ N := by
     refine WP.exists_execWithin ?_
-    wram_exec [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
+    wram_exec * [pairMaskCode, maskInit, hb, hN, hE, hn, hkm]
     refine WP.loop_count (N := k) (T := 15)
       (fun j z => z.mem = x.mem ∧ z.regs SReg.free = (fold j).1 ∧
         z.regs SReg.fixed = (fold j).2.1 ∧ z.regs fPaired = (fold j).2.2 ∧ z.regs q2 = R + 2 * j ∧
@@ -234,16 +236,13 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       have n₁ := Nat.or_lt_two_pow l₁ p₁
       have n₂ := Nat.or_lt_two_pow l₂ p₃
       have n₃ := Nat.or_lt_two_pow n₀ p₂
-      have hc₁ : c.1 < 2 ^ w := Nat.lt_of_lt_of_le hcl.1 (haddr.of_le (by omega)).le
-      have hc₂ : c.2 < 2 ^ w := Nat.lt_of_lt_of_le hcl.2 (haddr.of_le (by omega)).le
       have u₁ : Fits w (1 <<< (c.1 >>> 1)) := p₁.trans_le hNw
       have u₂ : Fits w (1 <<< (c.2 >>> 1)) := p₂.trans_le hNw
       have u₃ : Fits w ((1 <<< (c.1 >>> 1)) * (c.1 &&& 1)) := p₃.trans_le hNw
-      have u₄ : Fits w (D ||| 1 <<< (c.1 >>> 1)) := n₀.trans_le hNw
-      have u₅ : Fits w (A ||| 1 <<< (c.1 >>> 1)) := n₁.trans_le hNw
-      have u₆ : Fits w (B ||| (1 <<< (c.1 >>> 1)) * (c.1 &&& 1)) := n₂.trans_le hNw
-      have u₇ : Fits w (D ||| 1 <<< (c.1 >>> 1) ||| 1 <<< (c.2 >>> 1)) := n₃.trans_le hNw
-      wram_exec [maskBody, haz, t₁, t₂, hfz, hxz, hpz, hidx, u₁, u₂, u₃, u₄, u₅, u₆, u₇]
+      have hl₁ : Fits w A := l₁.trans_le hNw
+      have hl₂ : Fits w B := l₂.trans_le hNw
+      have hl₃ : Fits w D := l₃.trans_le hNw
+      wram_exec * [maskBody, haz, t₁, t₂, hfz, hxz, hpz, hidx]
       exact ⟨by wram_simp, by wram_simp, by wram_simp; rw [hstep], by wram_simp; rw [hstep],
         by wram_simp; rw [hstep], by wram_simp; omega, by rw [hstep]; exact n₁,
         by rw [hstep]; exact n₂, by rw [hstep]; exact n₃⟩
@@ -252,11 +251,8 @@ private theorem exec_pairMaskCode {w b N E n : ℕ} {P : PackedState} (x : Data 
       subst hmz
       rw [hfin] at hfz hxz hpz l₁ l₂ l₃
       have hpm : x.mem b = P.params := hI.params
-      have g₁ : Fits w (P.params &&& (pFstMasks P).1) :=
-        (Nat.lt_of_le_of_lt Nat.and_le_left hP.params_lt).trans_le hNw
-      have g₂ : Fits w (P.params ^^^ (P.params &&& (pFstMasks P).1)) :=
-        (andNot_lt _ hP.params_lt).trans_le hNw
-      wram_exec [maskFin, hb, hpm, hfz, g₁, g₂]
+      have hpw : Fits w P.params := hP.params_lt.trans_le hNw
+      wram_exec * [maskFin, hb, hpm, hfz]
       exact ⟨by wram_simp, by wram_simp; rfl, by wram_simp; exact hxz, by wram_simp; exact hpz,
         l₁, l₂, l₃⟩
   exact ⟨y, hy, hmy, hfy, hxy, hpy, l₁, l₂, l₃,
@@ -366,7 +362,7 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
   obtain ⟨y₁, e₁, m₁, a₁, d₁, l₁⟩ : ∃ y, ExecWithin w pivotHead x y 3 ∧ y.mem = x.mem ∧
       y.regs sArgA = F ∧ y.regs sArgD = M ∧ y.regs sPassLen = N := by
     refine WP.exists_execWithin ?_
-    wram_exec [pivotHead, hF, hM, hN]
+    wram_exec * [pivotHead, hF, hM, hN]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp⟩
   -- the search
   obtain ⟨y₂, e₂, ⟨(m₂ : y₂.mem = y₁.mem), k₂, s₂⟩, o₂⟩ := ExecWithin.rename_post
@@ -394,11 +390,9 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
   have hbit : c.toNat ^^^ (P.out &&& 1) = (c ^^ decide (P.out % 2 = 1)).toNat := by
     rw [Nat.and_one_is_mod]
     rcases Nat.mod_two_eq_zero_or_one P.out with h | h <;> cases c <;> simp [h]
-  have hFw : F < 2 ^ w := hFN.trans_le hNw
-  have hMw : M < 2 ^ w := hMN.trans_le hNw
-  have g₅ : Fits w (c.toNat ^^^ (P.out &&& 1)) := by
-    rw [hbit]
-    exact hf1.of_le (Bool.toNat_le _)
+  have hFw : Fits w F := hFN.trans_le hNw
+  have hMw : Fits w M := hMN.trans_le hNw
+  have hcw : Fits w c.toNat := by have := Bool.toNat_le c; fits
   have g₆ : Fits w ((c.toNat ^^^ (P.out &&& 1)) <<< N) := by
     rw [hbit]
     exact (toNat_shiftLeft_lt N _).trans_le hNw1
@@ -408,20 +402,14 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
       y.regs SReg.row₁ =
         affRow N (andNot M (pivotMask N (F &&& M))) (c ^^ decide (P.out % 2 = 1)) ∧
       y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 := by
-    have hrowfit : ∀ m : ℕ, m < 2 ^ N → Fits w (M ^^^ (M &&& m) |||
-        (c.toNat ^^^ (P.out &&& 1)) <<< N) := fun m _ =>
-      Nat.or_lt_two_pow ((andNot_lt m hMN).trans_le hNw) g₆
     cases hp : lowBit? N (F &&& M) with
     | none =>
       have hpm0 : pivotMask N (F &&& M) = 0 := by simp only [pivotMask, hp]
       rw [hp] at hS
       have hS' : y₂.regs sScanFirst = N := hS
-      have g₈ : Fits w (F ^^^ (F &&& 0)) := (andNot_lt 0 hFN).trans_le hNw
-      have g₁₀ : Fits w (M ^^^ (M &&& 0)) := (andNot_lt 0 hMN).trans_le hNw
-      have g₁₁ := hrowfit 0 (Nat.two_pow_pos N)
       rw [hpm0]
       refine WP.exists_execWithin ?_
-      wram_exec [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hf1, g₅, g₆, g₈, g₁₀, g₁₁]
+      wram_exec * [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout]
       exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
         by wram_simp, by wram_simp⟩
     | some v =>
@@ -433,14 +421,9 @@ private theorem exec_pivotCode {w b N E n F M : ℕ} {c : Bool} {P : PackedState
       have g₁ : Fits w (1 <<< v) := by
         rw [Nat.one_shiftLeft]
         exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-      have g₈ : Fits w (F ^^^ (F &&& 1 <<< v)) := (andNot_lt _ hFN).trans_le hNw
-      have g₁₀ : Fits w (M ^^^ (M &&& 1 <<< v)) := (andNot_lt _ hMN).trans_le hNw
-      have g₁₁ := hrowfit (1 <<< v) (by
-        rw [Nat.one_shiftLeft]
-        exact Nat.pow_lt_pow_right (by decide) hv)
       rw [hpmv, ← Nat.one_shiftLeft]
       refine WP.exists_execWithin ?_
-      wram_exec [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hne, hf1, g₁, g₅, g₆, g₈, g₁₀, g₁₁]
+      wram_exec * [pivotTail, hS', hL, kF, kM, kC, kb, kN, hout, hne]
       exact ⟨rfl, by wram_simp; rfl, by wram_simp, by wram_simp; rw [hbit, or_toNat_shiftLeft]; rfl,
         by wram_simp, by wram_simp⟩
   -- among the registers of `Kept`, the tail writes only the five words of the family
@@ -522,9 +505,7 @@ private theorem exec_rowHead {w b N E n u paired : ℕ} {P : PackedState} (x : D
       ∀ j : Fin 48, SReg.Kept j → j ≠ fTT → j ≠ fL → j ≠ fR → y.regs j = x.regs j := by
   obtain ⟨hNw, -, h16⟩ := widths hw h4
   have hNw2 : (2 : ℕ) ^ (N + 2) ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hw
-  have h8 : (8 : ℕ) ≤ 2 ^ w := le_trans (by decide) h16
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h8
-  have hbit : ∀ a : ℕ, Fits w (a &&& 1) := fun a => hf1.of_le Nat.and_le_right
+  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
   obtain ⟨t₁, t₂, t₃⟩ := hI.gateRow (by rw [hP.gateRows_length]; exact huN)
   obtain ⟨r₁, r₂, r₃⟩ := hP.gateRow_lt (P.gateRows.getD u ⟨0, 0, 0⟩) (by
     rw [List.getD_eq_getElem _ _ (by rw [hP.gateRows_length]; exact huN)]
@@ -538,42 +519,14 @@ private theorem exec_rowHead {w b N E n u paired : ℕ} {P : PackedState} (x : D
     rw [← t₃]; congr 1; simp only [Layout.rowAddr]; omega
   have hg : x.mem (b + 2) = P.gates := hI.gates
   have hpar : x.mem b = P.params := hI.params
-  have htt : r.tt < 2 ^ w := Nat.lt_of_lt_of_le r₁ h16
-  have hsr : ∀ a c : ℕ, a < 2 ^ w → Fits w (a >>> c) := fun a c ha =>
-    (Nat.shiftRight_le _ _).trans_lt ha
-  have hxor : ∀ a c : ℕ, a < 2 ^ w → c < 2 ^ w → Fits w (a ^^^ c) := fun a c ha hc =>
-    Nat.xor_lt_two_pow ha hc
-  have hgl : P.gates < 2 ^ w := hP.gates_lt.trans_le hNw
+  have hgl : Fits w P.gates := hP.gates_lt.trans_le hNw
   have hsl : ∀ m : ℕ, m < 2 ^ N → m <<< 2 < 2 ^ w := fun m hm => by
     rw [Nat.shiftLeft_eq]
     calc m * 2 ^ 2 < 2 ^ N * 2 ^ 2 := Nat.mul_lt_mul_of_pos_right hm (by decide)
       _ = 2 ^ (N + 2) := (pow_add 2 N 2).symm
       _ ≤ 2 ^ w := hNw2
-  have a₃ : Fits w 5 := Nat.lt_of_lt_of_le (by decide) h8
-  have a₉ : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h8
-  have a₀ : Fits w 3 := Nat.lt_of_lt_of_le (by decide) h8
-  have z₀ : Fits w 0 := Nat.two_pow_pos w
-  have f₁ : Fits w (P.gates >>> u) := hsr _ _ hgl
-  have f₂ : Fits w (r.tt >>> 1) := hsr _ _ htt
-  have f₃ : Fits w (r.tt ^^^ r.tt >>> 1) := hxor _ _ htt f₂
-  have f₄ : Fits w (r.tt >>> 2) := hsr _ _ htt
-  have f₅ : Fits w (r.tt ^^^ r.tt >>> 1 ^^^ r.tt >>> 2) := hxor _ _ f₃ f₄
-  have f₆ : Fits w (r.tt >>> 3) := hsr _ _ htt
-  have f₇ : Fits w (r.tt ^^^ r.tt >>> 1 ^^^ r.tt >>> 2 ^^^ r.tt >>> 3) := hxor _ _ f₅ f₆
   have f₈ : Fits w (P.params <<< 2) := hsl _ hP.params_lt
-  have f₉ : Fits w ((P.params <<< 2) >>> r.left) := hsr _ _ f₈
-  have f₁₀ : Fits w ((P.params <<< 2) >>> r.right) := hsr _ _ f₈
   have f₁₁ : Fits w (paired <<< 2) := hsl _ hpN
-  have f₁₂ : Fits w ((paired <<< 2) >>> r.left) := hsr _ _ f₁₁
-  have f₁₃ : Fits w ((paired <<< 2) >>> r.right) := hsr _ _ f₁₁
-  have hand : ∀ a c : ℕ, Fits w ((a &&& 1) &&& c) := fun a c =>
-    hf1.of_le (Nat.and_le_left.trans Nat.and_le_right)
-  have hand' : ∀ a c : ℕ, Fits w (a &&& (c &&& 1)) := fun a c =>
-    hf1.of_le (Nat.and_le_right.trans Nat.and_le_right)
-  have hor : ∀ a c : ℕ, Fits w ((a &&& 1) ||| (c &&& 1)) := fun a c =>
-    Nat.or_lt_two_pow (hbit a) (hbit c)
-  have hand'' : ∀ a c e : ℕ, Fits w (a &&& ((c &&& 1) ||| (e &&& 1))) := fun a c e =>
-    Nat.lt_of_le_of_lt Nat.and_le_right (hor c e)
   have hq8 : ((paired <<< 2) >>> r.left) &&& 1 = (codeIn paired r.left).toNat := by
     rw [Nat.shiftRight_and_one, codeIn]
   have hpres : ∀ j : Fin 48, SReg.Kept j → j ≠ fTT → j ≠ fL → j ≠ fR → rowHead.Preserves j := by
@@ -590,14 +543,10 @@ private theorem exec_rowHead {w b N E n u paired : ℕ} {P : PackedState} (x : D
       rcases r with ⟨tt, l, rr⟩
       dsimp only at *
       subst hlr
-      wram_exec [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar, hf1, hbit, hand, hand', hor,
-        hand'', haddr, a₃, a₉, a₀, z₀, f₁, f₂, f₃, f₄, f₅, f₆, f₇, f₈, f₉, f₁₀,
-        f₁₁, f₁₂, f₁₃]
+      wram_exec * [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar]
       exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp; rw [hfalse]; rfl,
         by wram_simp; exact hq8, by wram_simp⟩
-    · wram_exec [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar, hlr, hf1, hbit, hand, hand', hor,
-        hand'', haddr, a₃, a₉, a₀, z₀, f₁, f₂, f₃, f₄, f₅, f₆, f₇, f₈, f₉, f₁₀,
-        f₁₁, f₁₂, f₁₃]
+    · wram_exec * [rowHead, hb, hu, hp, ht₁, ht₂, ht₃, hg, hpar, hlr]
       exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp,
         by wram_simp; exact rowCond_words P paired P.gates u r hlr, by wram_simp; exact hq8,
         by wram_simp⟩
@@ -659,24 +608,19 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
       y.regs SReg.row₁ = affRow N 0 (rowFixArg r p).1 ∧ y.regs SReg.pin₂ = 2 ^ pr.partner p ∧
       y.regs SReg.row₂ = affRow N 0 (pr.partnerBias p) := by
   obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
+  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
+  have := fits_self w
+  have hFw : Fits w F := hFN.trans_le hNw
   have hshr (v : ℕ) (b : Bool) : (2 * v + b.toNat) >>> 1 = v := by
     have := Bool.toNat_le b; rw [Nat.shiftRight_eq_div_pow]; omega
   have hand (v : ℕ) (b : Bool) : (2 * v + b.toNat) &&& 1 = b.toNat := by
     have := Bool.toNat_le b; rw [Nat.and_one_is_mod]; omega
-  have hbfit (b : Bool) : Fits w b.toNat := hf1.of_le (Bool.toNat_le b)
+  have hbfit (b : Bool) : Fits w b.toNat := by have := Bool.toNat_le b; fits
   have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
     rw [Nat.one_shiftLeft]
     exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-  have httw : r.tt < 2 ^ w := Nat.lt_of_lt_of_le hrt h16
   have hbitN : ∀ c : Bool, Fits w (c.toNat <<< N) := fun c =>
     (toNat_shiftLeft_lt N c).trans_le hNw1
-  have g₁ : Fits w pr.fst := Nat.lt_of_lt_of_le hfs.1 (Nat.lt_two_pow_self.le.trans hNw)
-  have g₂ : Fits w pr.snd := Nat.lt_of_lt_of_le hfs.2 (Nat.lt_two_pow_self.le.trans hNw)
-  have g₅ : Fits w (F ^^^ (F &&& 1 <<< pr.snd)) := (andNot_lt _ hFN).trans_le hNw
-  have g₇ : Fits w (p + 2) := Nat.lt_of_lt_of_le (by omega : p + 2 < N + 2)
-    (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) hw))
   have g₁₁ : ∀ k : ℕ, Fits w (((r.tt ^^^ r.tt >>> k) &&& 1) <<< N) := fun k => by
     rw [xor_shift_and_one]
     exact hbitN _
@@ -688,8 +632,8 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
       y.regs q5 = 1 ∧ y.regs q0 = pr.fst ∧ y.regs q1 = pr.snd) ?_ ?_)
   · refine WP.exists_execWithin ?_
     by_cases hrp : r.right = p + 2 <;>
-    · wram_exec [andMid, kfst, ksnd, hshr, kF, ktt, kr, kN, ku, hrp,
-        hf1, hf2, g₁, g₂, hshl pr.snd hfs.2, hshl p hpN, g₅, g₇, g₁₁, hbitN]
+    · wram_exec * [andMid, kfst, ksnd, hshr, kF, ktt, kr, kN, ku, hrp,
+        hshl pr.snd hfs.2, hshl p hpN, g₁₁, hbitN]
       exact ⟨rfl, by wram_simp; rw [Nat.one_shiftLeft]; rfl,
         by wram_simp; exact Nat.one_shiftLeft p,
         by wram_simp; rw [xor_shift_and_one, toNat_shiftLeft_eq_affRow]; congr 1
@@ -700,7 +644,7 @@ private theorem exec_andPins {w N F p : ℕ} {r : GateRow} {pr : ZeroPair} (z : 
     subst hm
     by_cases hfp : pr.fst = p <;>
     · simp only [ZeroPair.partner, ZeroPair.partnerBias, hfp, ↓reduceIte]
-      wram_exec [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp, hf1, hbfit,
+      wram_exec * [andFin, hq5, hq0, hq1, kfst, ksnd, hand, ku, kN, hfp, hbfit,
         hshl pr.snd hfs.2, hshl pr.fst hfs.1, hbitN]
       exact ⟨by wram_simp, by wram_simp [hF'], by wram_simp [hp₁], by wram_simp [hr₁],
         by wram_simp; exact Nat.one_shiftLeft _, by wram_simp; exact toNat_shiftLeft_eq_affRow N _⟩
@@ -763,16 +707,11 @@ private theorem exec_andTail {w b N E n F paired : ℕ} {P : PackedState} {r : G
   -- the argument
   obtain ⟨y₁, e₁, m₁, u₁, a₁⟩ : ∃ y, ExecWithin w andHead x y 5 ∧ y.mem = x.mem ∧
       y.regs fU = p ∧ y.regs sArgB = p := by
-    have g₁ : Fits w (r.left - 2) := Nat.lt_of_le_of_lt (Nat.sub_le _ _)
-      (Nat.lt_of_lt_of_le r₂ (Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-        (Nat.pow_le_pow_right (by decide) hw)).le)
-    have g₂ : Fits w (r.right - 2) := Nat.lt_of_le_of_lt (Nat.sub_le _ _)
-      (Nat.lt_of_lt_of_le r₃ (Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-        (Nat.pow_le_pow_right (by decide) hw)).le)
+    have := fits_self w
     refine WP.exists_execWithin ?_
     cases hq : paired.testBit (r.left - 2) <;> rw [hq] at h8 hp <;> simp only [↓reduceIte,
       Bool.false_eq_true, Bool.toNat_false, Bool.toNat_true] at h8 hp <;>
-      wram_exec [andHead, h8, h1, hl, hr, hf2, g₁, g₂] <;>
+      wram_exec * [andHead, h8, h1, hl, hr] <;>
       exact ⟨rfl, by wram_simp; exact hp, by wram_simp; exact hp⟩
   -- the pair
   obtain ⟨y₂, e₂, ⟨(m₂ : y₂.mem = y₁.mem), s₂, c₂, k₂⟩, o₂⟩ := ExecWithin.rename_post
@@ -849,12 +788,10 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
       ∀ j : Fin 48, SReg.Kept j → j ≠ SReg.free → j ≠ SReg.pin₁ → j ≠ SReg.row₁ → j ≠ SReg.pin₂ →
         j ≠ SReg.row₂ → y.regs j = x.regs j := by
   obtain ⟨hNw, hNw1, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf2 : Fits w 2 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf3 : Fits w 3 := Nat.lt_of_lt_of_le (by decide) h16
-  have hf0 : Fits w 0 := Nat.two_pow_pos w
+  have hf15 : Fits w 15 := Nat.lt_of_lt_of_le (by decide) h16
+  have := fits_self w
+  have hFw : Fits w F := hFN.trans_le hNw
   obtain ⟨r₁, r₂, -⟩ := hrl
-  have httw : r.tt < 2 ^ w := Nat.lt_of_lt_of_le r₁ h16
   have hbit : (((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1 =
       (r.tt.testBit (idx true false) == r.tt.testBit (idx true true)).toNat := by
     rw [← (Nat.shiftRight_zero : ((r.tt >>> 2) ^^^ (r.tt >>> 3) ^^^ 1) >>> 0 = _),
@@ -862,20 +799,12 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
       Nat.testBit_shiftRight]
     change _ = (r.tt.testBit 2 == r.tt.testBit 3).toNat
     cases r.tt.testBit 2 <;> cases r.tt.testBit 3 <;> rfl
-  have g₁ : Fits w (r.tt >>> 2) := (Nat.shiftRight_le _ _).trans_lt httw
-  have g₂ : Fits w (r.tt >>> 3) := (Nat.shiftRight_le _ _).trans_lt httw
-  have g₃ : Fits w ((r.tt >>> 2) ^^^ (r.tt >>> 3)) := Nat.xor_lt_two_pow g₁ g₂
-  have g₄ : Fits w (((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) := Nat.xor_lt_two_pow g₃ hf1
-  have g₅ : Fits w ((((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1) := hf1.of_le Nat.and_le_right
   have g₆ : Fits w (((((r.tt >>> 2) ^^^ (r.tt >>> 3)) ^^^ 1) &&& 1) <<< N) := by
     rw [hbit]
     exact (toNat_shiftLeft_lt N _).trans_le hNw1
   have hshl : ∀ v : ℕ, v < N → Fits w (1 <<< v) := fun v hv => by
     rw [Nat.one_shiftLeft]
     exact (Nat.pow_lt_pow_right (by decide) hv).trans_le hNw
-  have hand : ∀ v : ℕ, Fits w (F &&& 1 <<< v) := fun v =>
-    Nat.lt_of_le_of_lt Nat.and_le_left (hFN.trans_le hNw)
-  have hxor : ∀ v : ℕ, Fits w (F ^^^ (F &&& 1 <<< v)) := fun v => (andNot_lt _ hFN).trans_le hNw
   have hfree : ∀ v : ℕ, F ^^^ (F &&& 1 <<< v) = andNot F (2 ^ v) := fun v => by
     rw [Nat.one_shiftLeft]
     rfl
@@ -889,13 +818,10 @@ private theorem exec_minTail {w N F : ℕ} {r : GateRow} (x : Data 48)
       y.regs SReg.pin₂ = 0 ∧ y.regs SReg.row₂ = 0 := by
     refine WP.exists_execWithin ?_
     have hv : (if 2 ≤ r.left then r.left - 2 else 0) < N := by split_ifs <;> omega
-    have g₇ : Fits w (r.left - 2) :=
-      Nat.lt_of_lt_of_le (by omega : r.left - 2 < N) (Nat.lt_two_pow_self.le.trans hNw)
     by_cases h2 : 2 ≤ r.left <;>
     · have g₈ := hshl _ hv
       simp only [h2, ↓reduceIte] at g₈ ⊢
-      wram_exec [minTail, hN, hF, htt, hl, h1, h2, hf0, hf2, hf3, g₁, g₂, g₃, g₄, g₅, g₆, g₇, g₈,
-        hand, hxor]
+      wram_exec * [minTail, hN, hF, htt, hl, h1, h2]
       exact ⟨rfl, by wram_simp; exact hfree _, by wram_simp; exact Nat.one_shiftLeft _,
         by wram_simp; rw [hbit, toNat_shiftLeft_eq_affRow], by wram_simp, by wram_simp⟩
   exact ⟨y, hy, hm, v₁, v₂, v₃, v₄, v₅, by split_ifs <;> omega,
@@ -956,7 +882,7 @@ private theorem exec_repAux {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
   obtain ⟨y₁, e₁, m₁, q₁⟩ : ∃ y, ExecWithin w (ram[ sArgQ ← fU ] : Code .standard 48) x y 1 ∧
       y.mem = x.mem ∧ y.regs sArgQ = u := by
     refine WP.exists_execWithin ?_
-    wram_exec [hu]
+    wram_exec * [hu]
     exact ⟨rfl, by wram_simp⟩
   obtain ⟨y₂, e₂, ⟨c₂, M₂, -, k₂, I₂, f₂⟩, o₂⟩ := ExecWithin.rename_post stepBank_injective
     (x := y₁)
@@ -980,7 +906,7 @@ private theorem exec_repAux {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
     have c₂' : y₂.regs sTmp₁ = (pFindAffineRep N E u P).1.toNat := c₂
     have M₂' : y₂.regs sTmp₂ = (pFindAffineRep N E u P).2 := M₂
     refine WP.exists_execWithin ?_
-    wram_exec [c₂', M₂']
+    wram_exec * [c₂', M₂']
     exact ⟨rfl, by wram_simp, by wram_simp⟩
   have p₁ : ∀ j : Fin 48, SReg.Kept j → (ram[ sArgQ ← fU ] : Code .standard 48).Preserves j := by
     decide
@@ -1052,7 +978,7 @@ private theorem exec_gateCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48
     omega
   have lF : andNot P.params (pFstMasks P).1 < 2 ^ N := andNot_lt _ hP.params_lt
   obtain ⟨y₁, e₁, m₁, tt₁, l₁, r₁, c₁, a₁, o₁, k₁⟩ := exec_rowHead (w := w) (P := P) x hb hu hD hw
-    h4 huN hDN (haddr.of_le (by omega)) hI hP
+    h4 huN hDN (by fits) hI hP
   have hrl : RowLt N (P.gateRows.getD u ⟨0, 0, 0⟩) := hP.gateRow_lt _ (by
     rw [List.getD_eq_getElem _ _ (by rw [hP.gateRows_length]; exact huN)]
     exact List.getElem_mem _)
@@ -1127,21 +1053,19 @@ private theorem exec_auxCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
   obtain ⟨y₁, e₁, m₁, g₁, z₁⟩ : ∃ y, ExecWithin w gatesHead x y 3 ∧ y.mem = x.mem ∧
       y.regs q3 = P.gates ∧ y.regs q7 = 0 := by
     have hg : x.mem (b + 2) = P.gates := hI.gates
-    have hf0 : Fits w 0 := Nat.two_pow_pos w
-    have a₁ : Fits w (b + 2) := haddr.of_le (by omega)
     refine WP.exists_execWithin ?_
-    wram_exec [gatesHead, hb, h2, hg, hf0, a₁]
+    wram_exec * [gatesHead, hb, h2, hg]
     exact ⟨rfl, by wram_simp, by wram_simp⟩
   have hI₁ : Stored ⟨b, N, E, n⟩ P y₁.mem := m₁ ▸ hI
   by_cases hg : P.gates = 0
   · -- an auxiliary output over no gates: the pivot of its representation
     obtain ⟨y₂, e₂, I₂, f₂, C₂, M₂, k₂⟩ := exec_repAux (w := w) (P := P) y₁ (by regs_frame)
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) huN hw
-      (haddr.of_le (by dsimp only [Layout.top]; omega)) hI₁ hP hk
+      (by wram_omega) hI₁ hP hk
     obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃, k₃⟩ := exec_pivotCode (w := w) (P := P)
       (c := (pFindAffineRep N E u P).1) y₂ (by regs_frame) (by regs_frame) (by regs_frame) M₂ C₂
       hw (by omega) (andNot_lt (pFstMasks P).1 hP.params_lt) (pFindAffineRep_snd_lt N E u P)
-      (haddr.of_le (by omega)) I₂
+      (by fits) I₂
     refine ⟨y₃, (e₁.seq (ExecWithin.branch_pos (by rw [Cond.holds_eq, g₁, z₁, hg])
       (e₂.seq e₃))).mono (by omega), by rw [m₃]; exact I₂, fun c hc' => by
         rw [m₃, f₂ c (by dsimp only [Layout.top]; omega), m₁], ?_,
@@ -1155,7 +1079,7 @@ private theorem exec_auxCase {w b N E n u : ℕ} {P : PackedState} (x : Data 48)
   · -- the output gate
     obtain ⟨y₂, e₂, m₂, W₂, l₁, l₂, kb, kN, kE, kn⟩ := exec_gateCase (w := w) (P := P) y₁
       (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-      (by regs_frame) (by regs_frame) (by regs_frame) hw h4 hf8 (haddr.of_le (by omega)) hI₁ hP
+      (by regs_frame) (by regs_frame) (by regs_frame) hw h4 hf8 (by fits) hI₁ hP
       hDN hR hS hterm hc hu' (by rw [hpb]; simpa using hg)
     exact ⟨y₂, (e₁.seq (ExecWithin.branch_neg (by rw [Cond.holds_eq, g₁, z₁]; exact hg)
       e₂)).mono (by omega), by rw [m₂]; exact hI₁, fun c _ => by rw [m₂, m₁], W₂, l₁, l₂, kb, kN,
@@ -1192,14 +1116,13 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
       y.regs SReg.argN = N ∧ y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
   have hP := hR.codeOK hS
   have hk := hR.length_pairs_le hS
-  have hf0 : Fits w 0 := Nat.two_pow_pos w
   by_cases hc : P.out / 2 < 2
   · -- a constant output
     obtain ⟨y₁, e₁, m₁, p₁, w₁, P₁, W₁⟩ : ∃ y, ExecWithin w constTail x y 4 ∧ y.mem = x.mem ∧
         y.regs SReg.pin₁ = 0 ∧ y.regs SReg.row₁ = 0 ∧ y.regs SReg.pin₂ = 0 ∧
         y.regs SReg.row₂ = 0 := by
       refine WP.exists_execWithin ?_
-      wram_exec [constTail, hf0]
+      wram_exec * [constTail]
       exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp⟩
     refine ⟨y₁, (ExecWithin.branch_pos (by rw [Cond.holds_lt, ho, h2]; exact hc) e₁).mono
       (by omega), m₁ ▸ hI, fun c _ => by rw [m₁], ?_, by rw [p₁]; exact Nat.two_pow_pos N,
@@ -1219,26 +1142,21 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
   -- a name exists, so the scratch window ends at `12` or later: `4 ≤ w`, and `8 N + 1` fits
   have h4 : 4 ≤ w := haddr.lt_of_pow_le (k := 3) (by omega)
   have hf8 : Fits w (8 * N + 1) :=
-    if hN3 : N < 3 then haddr.of_le (by omega)
+    if hN3 : N < 3 then by fits
     else Fits.mono (by
       unfold Fits
       have := Nat.lt_two_pow_self (n := N - 3)
       rw [show N + 2 = (N - 3) + 5 by omega, Nat.pow_add, show (2 : ℕ) ^ 5 = 32 by decide]
       omega) hw
   obtain ⟨hNw, -, h16⟩ := widths hw h4
-  have hf1 : Fits w 1 := Nat.lt_of_lt_of_le (by decide) h16
   -- the name of the output
   obtain ⟨y₁, e₁, m₁, u₁, b₁⟩ : ∃ y, ExecWithin w paramHead x y 4 ∧ y.mem = x.mem ∧
       y.regs fU = u ∧ y.regs q3 = (P.params.testBit u).toNat := by
     have hpar : x.mem b = P.params := hI.params
-    have g₁ : Fits w (P.out / 2 - 2) := Nat.lt_of_lt_of_le (hu ▸ huN)
-      (Nat.lt_two_pow_self.le.trans hNw)
-    have g₂ : Fits w (P.params >>> (P.out / 2 - 2)) := (Nat.shiftRight_le _ _).trans_lt
-      (hP.params_lt.trans_le hNw)
-    have g₃ : Fits w (P.params >>> (P.out / 2 - 2) &&& 1) := hf1.of_le Nat.and_le_right
+    have hpw : Fits w P.params := hP.params_lt.trans_le hNw
     have hle : 2 ≤ P.out / 2 := not_lt.1 hc
     refine WP.exists_execWithin ?_
-    wram_exec [paramHead, ho, h2, h1, hb, hpar, g₁, g₂, g₃]
+    wram_exec * [paramHead, ho, h2, h1, hb, hpar]
     exact ⟨rfl, by wram_simp; exact hu.symm, by wram_simp; rw [hu, Nat.shiftRight_and_one]⟩
   have o₁ : y₁.regs q5 = 1 := by regs_frame
   by_cases hpb : P.params.testBit u = true
@@ -1249,12 +1167,12 @@ private theorem exec_familyRest {w b N E n : ℕ} {P : PackedState} (x : Data 48
         rw [Nat.one_shiftLeft]
         exact (Nat.pow_lt_pow_right (by decide) huN).trans_le hNw
       refine WP.exists_execWithin ?_
-      wram_exec [repParam, o₁, u₁, hf0, g₁]
+      wram_exec * [repParam, o₁, u₁]
       exact ⟨rfl, by wram_simp; rfl, by wram_simp; exact Nat.one_shiftLeft u⟩
     obtain ⟨y₃, e₃, m₃, F₃, p₃, w₃, P₃, W₃, k₃⟩ := exec_pivotCode (w := w) (P := P) (c := false)
       y₂ (by regs_frame) (by regs_frame) (by regs_frame) M₂ C₂ hw (by omega)
       (andNot_lt (pFstMasks P).1 hP.params_lt) (Nat.pow_lt_pow_right (by decide) huN)
-      (haddr.of_le (by omega))
+      (by fits)
       (by rw [m₂, m₁]; exact hI)
     refine ⟨y₃, (ExecWithin.branch_neg hcond₁ (e₁.seq (ExecWithin.branch_pos
       (by rw [Cond.holds_eq, b₁, o₁, hpb]; rfl) (e₂.seq e₃)))).mono (by omega),
@@ -1333,24 +1251,19 @@ theorem exec_familyCode {w b N E n : ℕ} {P : PackedState} (x : Data 48)
       y.regs SReg.numE = E ∧ y.regs SReg.numIn = n := by
   have hP := hR.codeOK hS
   have hk := hR.length_pairs_le hS
-  have hf1 : Fits w 1 := haddr.of_le (by omega)
-  have hf2 : Fits w 2 := haddr.of_le (by omega)
-  have hf3 : Fits w 3 := haddr.of_le (by omega)
   have hkk : 8 * N * (12 * P.pairs.length + 32) ≤ 8 * N * (12 * N + 32) :=
     Nat.mul_le_mul_left _ (by omega)
   -- the masks
   obtain ⟨y₁, e₁, m₁, F₁, X₁, D₁, -, lX, lD, k₁⟩ := exec_pairMaskCode (w := w) x hb hN hE hn hw
-    (haddr.lt_of_pow_le (k := 2) (by omega)) (haddr.of_le (by omega)) hI hP
+    (haddr.lt_of_pow_le (k := 2) (by omega)) (by fits) hI hP
   -- the code of the output
   obtain ⟨y₂, e₂, m₂, o₂, t₂, a₂⟩ : ∃ y, ExecWithin w famHead y₁ y 6 ∧ y.mem = y₁.mem ∧
       y.regs q5 = 1 ∧ y.regs q6 = 2 ∧ y.regs q4 = P.out / 2 := by
     have kb₁ : y₁.regs SReg.base = b := by regs_frame
     have hout : y₁.mem (b + 3) = P.out := by rw [m₁]; exact hI.out
-    have g₁ : Fits w (b + 3) := haddr.of_le (by omega)
-    have g₂ : Fits w (P.out >>> 1) := (Nat.shiftRight_le _ _).trans_lt
-      (Nat.lt_of_lt_of_le hP.out_lt (haddr.of_le (by omega)).le)
+    have := hP.out_lt
     refine WP.exists_execWithin ?_
-    wram_exec [famHead, kb₁, hout, hf1, hf2, hf3, g₁, g₂]
+    wram_exec * [famHead, kb₁, hout]
     exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp; exact Nat.shiftRight_eq_div_pow _ 1⟩
   -- the rest
   obtain ⟨y, e, I, fy, W, l₁, l₂, kb, kN, kE, kn⟩ := exec_familyRest (w := w) (P := P) y₂

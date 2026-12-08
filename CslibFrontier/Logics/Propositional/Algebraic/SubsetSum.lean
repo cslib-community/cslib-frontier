@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Algebra.Polynomial.FieldDivision
@@ -360,13 +361,7 @@ private theorem aeval_sub_mem_derivable {L : List (MvPolynomial ι F)} {d : ℕ}
   · rw [← geom_sum₂_mul]
     refine PC.mul_mem_derivable hYZ ?_
     have hYZd : (Y - Z).totalDegree ≤ 1 := by total_degree
-    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k := by
-      total_degree
-      rename_i j hj
-      have hjlt : j < k + 1 := Finset.mem_range.1 hj
-      have := Nat.mul_le_mul_left j hY
-      have := Nat.mul_le_mul_left (k - j) hZ
-      omega
+    have hgs : (∑ j ∈ Finset.range (k + 1), Y ^ j * Z ^ (k - j)).totalDegree ≤ k := by total_degree
     simpa only [Nat.add_sub_cancel] using (Nat.add_le_add hYZd hgs).trans (by omega)
 
 omit [Fintype ι] in
@@ -508,12 +503,9 @@ public theorem PC.refutableInDegree_subsetSumPoly_one {m : F}
           algebraMap_eq]; ring
       exact hdiff ▸ Submodule.sub_mem _ hderB hsub
     have hgd : g.natDegree ≤ d := by
-      have h1 : (Polynomial.C m - Polynomial.X : Polynomial F).natDegree ≤ 1 :=
-        (Polynomial.natDegree_sub_le _ _).trans (max_le (by simp) Polynomial.natDegree_X_le)
-      have h2 := (Polynomial.natDegree_comp_le (p := descPochhammer F (B.card + 1))
-        (q := Polynomial.C m - Polynomial.X)).trans
-        ((Nat.mul_le_mul (descPochhammer_natDegree F _).le h1).trans_eq (Nat.mul_one _))
-      dsimp only [g, d, k]; omega
+      have _ := descPochhammer_natDegree F (B.card + 1)
+      dsimp only [d, k]
+      nat_degree
     exact PC.exists_isProof_of_mem_derivable hax_mem
       ((totalDegree_subsetSumPoly_le _ _).trans (by dsimp only [d, k]; omega))
       (one_mem_derivable_of_isCoprime hSA

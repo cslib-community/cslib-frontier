@@ -13,7 +13,8 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Verifying Additive-Share Product Relations (Protocol 23.5 and Lemma 23.1)
@@ -226,8 +227,7 @@ theorem discrepancyPoly_natDegree_le (d₁ d₂ : PartyDeal q m) (hm : 2 * m < q
   have := interpPoly_natDegree_le d₁.c (by omega)
   have := interpPoly_natDegree_le d₂.c (by omega)
   dsimp only [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
-  compute_degree
-  omega
+  nat_degree
 
 theorem discrepancyPoly_ne_zero_of_not_productRelations {d₁ d₂ : PartyDeal q m} (hm : 2 * m < q)
     (hnot : ¬ ProductRelations d₁.triples d₂.triples) :
@@ -444,9 +444,7 @@ theorem eval_honestProtocol_eq_pure {q m : ℕ} [Fact (Nat.Prime q)] (hm : 2 * m
       (ProbComp.eval (deal t₁ t₂)).bind fun _ => PMF.pure (true, true) := by
     rw [ProbComp.eval_bind]
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun dd hdd => ?_
-    simp only [deal, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hdd
-    obtain ⟨e₁, -, a02, -, b02, -, rfl⟩ := hdd
+    supp_cases hdd [deal] with ⟨e₁, a02, b02, rfl⟩
     ext y
     rw [honestPartiesRun, ProbComp.eval_bind]
     exact Cslib.Probability.PMF.bind_apply_of_forall _ fun r => by

@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -445,9 +446,17 @@ private theorem passStep_tabulateLSB_rotate {n i : ℕ} (hn : 0 < n) (hi : i < n
 
 /-! ### Streaming list-pass combinator and DP correctness -/
 
-private abbrev OddParams := List ℕ × ℕ
+/-- Parameters for one odd-entry relaxation pass: the active distance row and vertex index. -/
+private structure OddParams where
+  /-- Distance matrix row for `vertex + 1`. -/
+  row : List ℕ
+  /-- Active city index (zero-based among non-start cities). -/
+  vertex : ℕ
 
-private abbrev encOddParams : OddParams ↪ List Bool := encProd (encList encNat) encUnary
+/-- Frame the binary distance row before the unary vertex index. -/
+private enc_structure encOddParams : OddParams where
+  row : (encList encNat),
+  vertex : encUnary
 
 private theorem computableInPolyTime_optMin :
     ComputableInPolyTime (fun p : Option ℕ × Option ℕ => optMin p.1 p.2)
@@ -496,7 +505,7 @@ private theorem computableInPolyTime_relaxRow :
 private theorem computableInO_passOdds :
     ∃ d, ComputableInO
       (fun p : OddParams × List Row =>
-        passOddsList (fun r₀ r₁ => relaxRow p.1.1 (r₀.getD (p.1.2 + 1) none) r₁) p.2)
+        passOddsList (fun r₀ r₁ => relaxRow p.1.row (r₀.getD (p.1.vertex + 1) none) r₁) p.2)
       (encProd encOddParams (encList encRow)) (encList encRow)
       (fun p => (encProd encOddParams (encList encRow) p).length +
         (p.2.length + 1) *
@@ -505,11 +514,12 @@ private theorem computableInO_passOdds :
         (p.2.length + 1) *
           ((encOddParams p.1).length + listMax (fun r => (encRow r).length) p.2 + 1) ^ d) := by
   have hstep : ComputableInPolyTime
-      (fun q : (OddParams × Row) × Row => relaxRow q.1.1.1 (q.1.2.getD (q.1.1.2 + 1) none) q.2)
+      (fun q : (OddParams × Row) × Row =>
+        relaxRow q.1.1.row (q.1.2.getD (q.1.1.vertex + 1) none) q.2)
       (encProd (encProd encOddParams encRow) encRow) encRow := by
-    have hd : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.1)
+    have hd : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.row)
         (encProd (encProd encOddParams encRow) encRow) (encList encNat) := by fun_prop
-    have hi : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.2 + 1)
+    have hi : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.1.vertex + 1)
         (encProd (encProd encOddParams encRow) encRow) encUnary := by fun_prop
     have hr0 : ComputableInPolyTime (fun q : (OddParams × Row) × Row => q.1.2)
         (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
@@ -518,7 +528,7 @@ private theorem computableInO_passOdds :
         (encProd (encProd encOddParams encRow) encRow) encRow := by fun_prop
     exact computableInPolyTime_relaxRow.comp ((hd.prod hu).prod hr1)
   exact ComputableInO.streamPairAdjacentWith
-    (f := fun (p : OddParams) r₀ r₁ => relaxRow p.1 (r₀.getD (p.2 + 1) none) r₁) hstep
+    (f := fun (p : OddParams) r₀ r₁ => relaxRow p.row (r₀.getD (p.vertex + 1) none) r₁) hstep
 
 private theorem length_encRow_foldl_last_le (L : List Row) (acc : Row) :
     (encRow (L.foldl (fun _ r => r) acc)).length ≤
@@ -625,27 +635,48 @@ private theorem tabulateLSB_eq_single_false (a b : Row) (n : ℕ) :
       Nat.add_sub_cancel, List.replicate_succ]
     rfl
 
-private abbrev HKState := (List (List ℕ) × ℕ) × List Row
+/-- Distance matrix and active pass-vertex counter retained across Held–Karp passes. -/
+private structure HKParam where
+  /-- Distance matrix of the TSP instance. -/
+  dist : List (List ℕ)
+  /-- Current pass vertex index modulo `n`. -/
+  vertex : ℕ
 
-private abbrev encHKState : HKState ↪ List Bool :=
-  encProd (encProd (encList (encList encNat)) encUnary) (encList encRow)
+/-- Frame the binary distance matrix before the unary vertex counter. -/
+private enc_structure encHKParam : HKParam where
+  dist : (encList (encList encNat)),
+  vertex : encUnary
+
+/-- Full Held–Karp streaming-loop state pairing fixed/counter parameters with the DP table. -/
+private structure HKState where
+  /-- Distance matrix and active vertex counter. -/
+  param : HKParam
+  /-- Current DP table of `2 ^ n` subset rows. -/
+  table : List Row
+
+private instance : Inhabited HKState := ⟨⟨[], 0⟩, []⟩
+
+/-- Frame the loop parameter header before the encoded DP table. -/
+private enc_structure encHKState : HKState where
+  param : encHKParam,
+  table : (encList encRow)
 
 private def hkInit (x : TSPInstance) : HKState :=
-  ((x.dist, 0), initTable x.dist)
+  ⟨⟨x.dist, 0⟩, initTable x.dist⟩
 
 private def hkStep (st : HKState) : HKState :=
-  let D := st.1.1
-  let i := st.1.2
-  let L := st.2
+  let D := st.param.dist
+  let i := st.param.vertex
+  let L := st.table
   let n := D.length - 1
   let iNext := if i + 1 = n then 0 else i + 1
   let row := D.getD (i + 1) []
   let LNext := evens L ++ passOddsList (fun r₀ r₁ => relaxRow row (r₀.getD (i + 1) none) r₁) L
-  ((D, iNext), LNext)
+  ⟨⟨D, iNext⟩, LNext⟩
 
 private def tmOptCost (x : TSPInstance) : ℕ :=
   let n := x.dist.length - 1
-  let fin := (hkStep^[n * n] (hkInit x)).2
+  let fin := (hkStep^[n * n] (hkInit x)).table
   let last := fin.foldl (fun _ r => r) []
   (last.headD none).getD 0
 
@@ -882,11 +913,11 @@ private theorem stage_complete_succ {D : List (List ℕ)} {n r : ℕ} (_hn : 0 <
 
 private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.length = n + 1) :
     (∃ G_end : Finset (Fin n) → Row,
-      (hkStep^[n * n] (hkInit x)).2 = tabulateLSB n (fun bs => G_end (setOfBits n bs)) ∧
+      (hkStep^[n * n] (hkInit x)).table = tabulateLSB n (fun bs => G_end (setOfBits n bs)) ∧
       StageComplete x.dist n n G_end) ∧
     (∀ k ≤ n * n, ∃ G : Finset (Fin n) → Row,
-      (hkStep^[k] (hkInit x)).1 = (x.dist, k % n) ∧
-      (hkStep^[k] (hkInit x)).2 =
+      (hkStep^[k] (hkInit x)).param = ⟨x.dist, k % n⟩ ∧
+      (hkStep^[k] (hkInit x)).table =
         tabulateLSB n (fun bs => G (setOfBits n (bs.rotate (n - k % n)))) ∧
       ValidFun x.dist n G) := by
   let G₀ : Finset (Fin n) → Row := fun S => if S = ∅ then row0 x.dist else noneRow (n + 1)
@@ -910,10 +941,10 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
       subst hS'
       exact ⟨dist x.dist 0 t.val, by simp only [G₀, ↓reduceIte, hrow0],
         isLeast_walkCosts_empty _ t⟩
-  have hinit : hkInit x = ((x.dist, 0), tabulateLSB n fun bs => G₀ (setOfBits n bs)) := by
+  have hinit : hkInit x = ⟨⟨x.dist, 0⟩, tabulateLSB n fun bs => G₀ (setOfBits n bs)⟩ := by
     rw [hkInit, initTable, hn_eq, Nat.succ_sub_one, (iterate_doubleStep _ _ n).1,
       ← tabulateLSB_eq_single_false]
-    refine congrArg (Prod.mk _) (tabulateLSB_congr fun bs hbs => ?_)
+    refine congrArg (HKState.mk _) (tabulateLSB_congr fun bs hbs => ?_)
     have hiff : setOfBits n bs = ∅ ↔ bs = List.replicate n false := by
       refine ⟨fun h => List.ext_getElem (by simp [hbs]) fun j hj₁ _ => ?_,
         fun h => h ▸ setOfBits_replicate_false n⟩
@@ -924,9 +955,9 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
       exact Bool.eq_false_iff.2 hnot
     simp [G₀, hiff]
   rcases Nat.eq_zero_or_pos n with rfl | hn_pos
-  · refine ⟨⟨G₀, congrArg Prod.snd hinit, hStage0⟩, fun k hk => ?_⟩
+  · refine ⟨⟨G₀, congrArg HKState.table hinit, hStage0⟩, fun k hk => ?_⟩
     obtain rfl : k = 0 := by omega
-    exact ⟨G₀, congrArg Prod.fst hinit, congrArg Prod.snd hinit, hStage0.1⟩
+    exact ⟨G₀, congrArg HKState.param hinit, congrArg HKState.table hinit, hStage0.1⟩
   · let step1 : ℕ × List Row → ℕ × List Row := fun q =>
       (q.1 + 1, passStep (fun r₀ r₁ =>
         relaxRow (x.dist.getD (q.1 + 1) []) (r₀.getD (q.1 + 1) none) r₁) q.2)
@@ -935,11 +966,11 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
       | zero => rfl
       | succ i ih => rw [Function.iterate_succ_apply']; simpa [step1] using ih
     have hsync : ∀ (r : ℕ) (L : List Row),
-        (hkStep^[r * n] (hkInit x)).1 = (x.dist, 0) →
-        (hkStep^[r * n] (hkInit x)).2 = L →
+        (hkStep^[r * n] (hkInit x)).param = ⟨x.dist, 0⟩ →
+        (hkStep^[r * n] (hkInit x)).table = L →
         ∀ i ≤ n,
-          (hkStep^[r * n + i] (hkInit x)).1 = (x.dist, if i = n then 0 else i) ∧
-          (hkStep^[r * n + i] (hkInit x)).2 = (step1^[i] (0, L)).2 := by
+          (hkStep^[r * n + i] (hkInit x)).param = ⟨x.dist, if i = n then 0 else i⟩ ∧
+          (hkStep^[r * n + i] (hkInit x)).table = (step1^[i] (0, L)).2 := by
       intro r L h1 h2 i hi
       induction i with
       | zero => simp [h1, h2]
@@ -953,14 +984,14 @@ private theorem hkStep_invariant (x : TSPInstance) {n : ℕ} (hn_eq : x.dist.len
         dsimp only [step1]
         rw [hstep1_fst L i, passStep]
     have hstage : ∀ r ≤ n, ∃ G_r : Finset (Fin n) → Row,
-        (hkStep^[r * n] (hkInit x)).1 = (x.dist, 0) ∧
-        (hkStep^[r * n] (hkInit x)).2 = tabulateLSB n (fun bs => G_r (setOfBits n bs)) ∧
+        (hkStep^[r * n] (hkInit x)).param = ⟨x.dist, 0⟩ ∧
+        (hkStep^[r * n] (hkInit x)).table = tabulateLSB n (fun bs => G_r (setOfBits n bs)) ∧
         StageComplete x.dist n r G_r := by
       intro r hr
       induction r with
       | zero =>
-        exact ⟨G₀, by rw [Nat.zero_mul]; exact congrArg Prod.fst hinit,
-          by rw [Nat.zero_mul]; exact congrArg Prod.snd hinit, hStage0⟩
+        exact ⟨G₀, by rw [Nat.zero_mul]; exact congrArg HKState.param hinit,
+          by rw [Nat.zero_mul]; exact congrArg HKState.table hinit, hStage0⟩
       | succ r ih =>
         obtain ⟨G_r, h1, h2, hSr⟩ := ih (by omega)
         obtain ⟨G_end, _, hsnd, hVG, hmono, hdone⟩ := stage_correct hn_pos r G_r hSr n le_rfl
@@ -1079,10 +1110,10 @@ private theorem mod_le_encTSP_length {x : TSPInstance} {n k : ℕ} (hx : x.dist.
 
 /-- Uniform size bounds on an intermediate state of the Held–Karp Turing-machine loop. -/
 private structure HKIterBound (x : TSPInstance) (st : HKState) : Prop where
-  tableLen : st.2.length ≤ 2 ^ (x.dist.length - 1)
-  rowLen : ∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2
-  distLen : (encList (encList encNat) st.1.1).length ≤ (encTSP x).length
-  idxLen : (encUnary st.1.2).length ≤ (encTSP x).length
+  tableLen : st.table.length ≤ 2 ^ (x.dist.length - 1)
+  rowLen : ∀ r ∈ st.table, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2
+  distLen : (encList (encList encNat) st.param.dist).length ≤ (encTSP x).length
+  idxLen : (encUnary st.param.vertex).length ≤ (encTSP x).length
   stateLen : (encHKState st).length ≤ 16 * expPoly 2 x
 
 private theorem hkIterBound (x : TSPInstance) {k : ℕ}
@@ -1093,13 +1124,13 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
     rw [hx] at hk
     obtain rfl : k = 0 := by omega
     have hxnil : x.dist = [] := List.length_eq_zero_iff.1 hx
-    have hst0 : hkInit x = (([], 0), [[]]) := by simp [hkInit, initTable, hxnil, row0]
+    have hst0 : hkInit x = ⟨⟨[], 0⟩, [[]]⟩ := by simp [hkInit, initTable, hxnil, row0]
     rw [Function.iterate_zero_apply, hst0]
     refine ⟨by simp [hx], fun r hr => by simp [List.mem_singleton.1 hr, encRow], by simp,
       by simp [encUnary_apply], ?_⟩
-    have hlen_st : (encHKState (([], 0), ([[]] : List Row))).length ≤ 12 := by
-      simp [encHKState, encProd_apply, encList_cons, encList_nil, encUnary_apply,
-        Cslib.Encoding.delimit, encRow]
+    have hlen_st : (encHKState ⟨⟨[], 0⟩, ([[]] : List Row)⟩).length ≤ 12 := by
+      simp [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields, encProd_apply,
+        encList_cons, encList_nil, encUnary_apply, Cslib.Encoding.delimit, encRow]
     have := expPoly_pos 2 x
     omega
   | succ n =>
@@ -1107,8 +1138,8 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
     set st := hkStep^[k] (hkInit x)
     obtain ⟨-, hstep_inv⟩ := hkStep_invariant x hx
     obtain ⟨G, h1, h2, hVG⟩ := hstep_inv k hk
-    have hlen_st2 : st.2.length = 2 ^ n := by rw [h2, length_tabulateLSB]
-    have hmem_row : ∀ r ∈ st.2, ∃ S : Finset (Fin n), r = G S := by
+    have hlen_st2 : st.table.length = 2 ^ n := by rw [h2, length_tabulateLSB]
+    have hmem_row : ∀ r ∈ st.table, ∃ S : Finset (Fin n), r = G S := by
       have htab : ∀ (m : ℕ) (f : List Bool → Row) (a : Row),
           a ∈ tabulateLSB m f → ∃ bs, a = f bs := fun m => by
         induction m with
@@ -1120,7 +1151,7 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
       intro r hr
       obtain ⟨bs, rfl⟩ := htab n _ r (h2 ▸ hr)
       exact ⟨_, rfl⟩
-    have hrow_len : ∀ r ∈ st.2, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2 := by
+    have hrow_len : ∀ r ∈ st.table, (encRow r).length ≤ 4 * ((encTSP x).length + 1) ^ 2 := by
       intro r hr
       obtain ⟨S, rfl⟩ := hmem_row r hr
       obtain ⟨hGS_len, hGS_val⟩ := hVG S
@@ -1156,9 +1187,9 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
         _ = (n + 1) * (4 * (encTSP x).length + 3) := by rw [hGS_len]; ring
         _ ≤ (encTSP x).length * (4 * (encTSP x).length + 3) := Nat.mul_le_mul_right _ hn_le_L
         _ ≤ 4 * ((encTSP x).length + 1) ^ 2 := by nlinarith only
-    have htab_len : (encList encRow st.2).length ≤
+    have htab_len : (encList encRow st.table).length ≤
         2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 1 := by
-      have hsum := hlen_st2 ▸ length_encList_le encRow st.2 hrow_len
+      have hsum := hlen_st2 ▸ length_encList_le encRow st.table hrow_len
       exact hsum.trans (by nlinarith only [Nat.one_le_two_pow (n := n)])
     have hdist_le := encTSP_dist_length_le x
     have hmod_le := mod_le_encTSP_length hx hk
@@ -1167,7 +1198,8 @@ private theorem hkIterBound (x : TSPInstance) {k : ℕ}
       by enc_len [st, h1], ?_⟩
     have hst_len : (encHKState st).length ≤
         2 ^ n * (8 * ((encTSP x).length + 1) ^ 2 + 2) + 6 * ((encTSP x).length + 1) := by
-      enc_len [encHKState, st, h1] at htab_len ⊢
+      enc_len [encHKState_apply, encHKStateFields, encHKParam_apply, encHKParamFields, st, h1]
+        at htab_len ⊢
     simp only [expPoly, hx, Nat.add_sub_cancel]
     have hL := Nat.le_self_pow two_ne_zero ((encTSP x).length + 1)
     nlinarith only [hst_len, hL, Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _),
@@ -1241,7 +1273,8 @@ private theorem computableInO_hkInit :
       Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)]
   have hit := ComputableInO.iterate hn hi hstep (R := B) (Q := B) (B := B) hB hB hB
   have hinit_all : ComputableInO hkInit encTSP encHKState _ _ :=
-    (hd_inO.prod (ComputableInO.const 0)).prod ((ComputableInO.fst _ _).comp_linear hit)
+    encHKState_mk_inO (encHKParam_mk_inO hd_inO (ComputableInO.const 0))
+      ((ComputableInO.fst _ _).comp_linear hit)
   let e := max (max dd di) (max dn 2)
   have hdd := bigO_pow_expPoly (a := dd) (b := e + 1) (by omega)
   have hdi := bigO_pow_expPoly (a := di) (b := e + 1) (by omega)
@@ -1270,43 +1303,43 @@ private theorem computableInO_hkInit :
 private theorem computableInO_hkStep :
     ∃ d, ComputableInO hkStep encHKState encHKState
       (fun st => (encHKState st).length +
-        (st.2.length + 1) * ((encList (encList encNat) st.1.1).length +
-          (encUnary st.1.2).length + listMax (fun r => (encRow r).length) st.2 + 1) ^ d)
+        (st.table.length + 1) * ((encList (encList encNat) st.param.dist).length +
+          (encUnary st.param.vertex).length +
+          listMax (fun r => (encRow r).length) st.table + 1) ^ d)
       (fun st => (encHKState st).length +
-        (st.2.length + 1) * ((encList (encList encNat) st.1.1).length +
-          (encUnary st.1.2).length + listMax (fun r => (encRow r).length) st.2 + 1) ^ d) := by
+        (st.table.length + 1) * ((encList (encList encNat) st.param.dist).length +
+          (encUnary st.param.vertex).length +
+          listMax (fun r => (encRow r).length) st.table + 1) ^ d) := by
   obtain ⟨de, hev₀⟩ := ComputableInO.streamEvens encRow
   have hev := hev₀.mono_le (fun _ => le_rfl)
     (fun L => Nat.add_le_add_left (Nat.le_mul_of_pos_left _ (Nat.succ_pos L.length)) _)
   obtain ⟨do_, hodds⟩ := computableInO_passOdds
-  let encHKParam : (List (List ℕ) × ℕ) ↪ List Bool :=
-    encProd (encList (encList encNat)) encUnary
   have hnextParam : ComputableInPolyTime
-      (fun p : List (List ℕ) × ℕ => (p.1, if p.2 + 1 = p.1.length - 1 then 0 else p.2 + 1))
+      (fun p : HKParam => ⟨p.dist, if p.vertex + 1 = p.dist.length - 1 then 0 else p.vertex + 1⟩)
       encHKParam encHKParam :=
-    (fst _ _).prod (((ComputableInDegree.eq encUnary).computableInPolyTime.comp
-      (by fun_prop : ComputableInPolyTime (fun p : List (List ℕ) × ℕ => (p.2 + 1, p.1.length - 1))
-        encHKParam (encProd encUnary encUnary))).ite_decide (const 0) (by fun_prop))
+    encHKParam_mk_polyTime (by fun_prop)
+      (((ComputableInDegree.eq encUnary).computableInPolyTime.comp
+        (by fun_prop : ComputableInPolyTime (fun p : HKParam => (p.vertex + 1, p.dist.length - 1))
+          encHKParam (encProd encUnary encUnary))).ite_decide (const 0) (by fun_prop))
   have hrowParam : ComputableInPolyTime
-      (fun p : List (List ℕ) × ℕ => (p.1.getD (p.2 + 1) [], p.2))
+      (fun p : HKParam => (⟨p.dist.getD (p.vertex + 1) [], p.vertex⟩ : OddParams))
       encHKParam encOddParams :=
-    (listGetDWithInput (by fun_prop) (by fun_prop) []).prod (by fun_prop)
+    encOddParams_mk_polyTime (listGetDWithInput (by fun_prop) (by fun_prop) []) (by fun_prop)
   obtain ⟨d₁, hP₁⟩ := hnextParam.exists_computableInO_pow
   obtain ⟨d₂, hP₂⟩ := hrowParam.exists_computableInO_pow
-  have hfull := (hP₁.comp (ComputableInO.fst encHKParam (encList encRow))).prod
-    (ComputableInO.listAppend' (hev.comp (ComputableInO.snd encHKParam (encList encRow)))
-      (hodds.comp ((hP₂.comp (ComputableInO.fst encHKParam (encList encRow))).prod
-        (ComputableInO.snd encHKParam (encList encRow)))))
+  have hfull := encHKState_mk_inO (hP₁.comp encHKState_param_inO)
+    (ComputableInO.listAppend' (hev.comp encHKState_table_inO)
+      (hodds.comp ((hP₂.comp encHKState_param_inO).prod encHKState_table_inO)))
   let d := max (max d₁ d₂) (max de do_) + 1
   let M : HKState → ℕ := fun st =>
-    (encList (encList encNat) st.1.1).length + (encUnary st.1.2).length +
-      listMax (fun r => (encRow r).length) st.2 + 1
-  let Q : HKState → ℕ := fun st => (encHKState st).length + (st.2.length + 1) * M st ^ d
+    (encList (encList encNat) st.param.dist).length + (encUnary st.param.vertex).length +
+      listMax (fun r => (encRow r).length) st.table + 1
+  let Q : HKState → ℕ := fun st => (encHKState st).length + (st.table.length + 1) * M st ^ d
   have hE : (fun st : HKState => (encHKState st).length) ≼ Q := .of_le fun _ => Nat.le_add_right _ _
-  have hL : (fun st : HKState => (encList encRow st.2).length) ≼ Q :=
-    (BigOLe.of_le fun st => length_le_encProd_right encHKParam (encList encRow) st).trans hE
+  have hL : (fun st : HKState => (encList encRow st.table).length) ≼ Q :=
+    (BigOLe.of_le fun st => encHKState_table_length_le st).trans hE
   have hpow {a : HKState → ℕ} {e : ℕ} (he : e ≤ d) (ha : ∀ st, a st ≤ 4 * M st) :
-      (fun st => (st.2.length + 1) * (a st) ^ e) ≼ Q :=
+      (fun st => (st.table.length + 1) * (a st) ^ e) ≼ Q :=
     ⟨4 ^ d, fun st => by
       have h1 : (a st) ^ e ≤ 4 ^ d * M st ^ d :=
         (Nat.pow_le_pow_left (ha st) e).trans
@@ -1316,36 +1349,41 @@ private theorem computableInO_hkStep :
         exact Nat.mul_le_mul_left _ (Nat.le_succ_of_le (Nat.le_add_left _ _)))⟩
   have hpow' {a : HKState → ℕ} {e : ℕ} (he : e ≤ d) (ha : ∀ st, a st ≤ 4 * M st) :
       (fun st => (a st) ^ e) ≼ Q :=
-    (BigOLe.of_le fun st => Nat.le_mul_of_pos_left _ (Nat.succ_pos st.2.length)).trans (hpow he ha)
+    (BigOLe.of_le fun st => Nat.le_mul_of_pos_left _ (Nat.succ_pos st.table.length)).trans
+      (hpow he ha)
   have hodd_le (st : HKState) :
-      (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length ≤ 3 * M st := by
-    have hg : (encList encNat (st.1.1.getD (st.1.2 + 1) [])).length ≤
-        (encList (encList encNat) st.1.1).length + 1 := by
+      (encOddParams ⟨st.param.dist.getD (st.param.vertex + 1) [], st.param.vertex⟩).length ≤
+        3 * M st := by
+    have hg : (encList encNat (st.param.dist.getD (st.param.vertex + 1) [])).length ≤
+        (encList (encList encNat) st.param.dist).length + 1 := by
       rw [List.getD_eq_getElem?_getD]
-      cases hget : st.1.1[st.1.2 + 1]? with
+      cases hget : st.param.dist[st.param.vertex + 1]? with
       | none => simp
       | some row =>
         exact (length_le_encList_of_mem (encList encNat) (List.mem_of_getElem? hget)).trans
           (Nat.le_succ _)
-    enc_len [encOddParams, M]
-  have hpar (e : ℕ) (he : e ≤ d) : (fun st : HKState => ((encHKParam st.1).length + 1) ^ e) ≼ Q :=
-    hpow' he fun st => by enc_len [encHKParam, M]
+    enc_len [encOddParams_apply, encOddParamsFields, M]
+  have hpar (e : ℕ) (he : e ≤ d) :
+      (fun st : HKState => ((encHKParam st.param).length + 1) ^ e) ≼ Q :=
+    hpow' he fun st => by enc_len [encHKParam_apply, encHKParamFields, M]
   have h1 := hpar d₁ (by omega)
   have h2 := hpar d₂ (by omega)
   have hev' : (fun st : HKState =>
-      (st.2.length + 1) * (listMax (fun r => (encRow r).length) st.2 + 1) ^ de) ≼ Q :=
+      (st.table.length + 1) * (listMax (fun r => (encRow r).length) st.table + 1) ^ de) ≼ Q :=
     hpow (by omega) fun st => by simp only [M]; omega
   have hodd_pair : (fun st : HKState =>
       (encProd encOddParams (encList encRow)
-        ((st.1.1.getD (st.1.2 + 1) [], st.1.2), st.2)).length) ≼ Q := by
+        (⟨st.param.dist.getD (st.param.vertex + 1) [], st.param.vertex⟩, st.table)).length) ≼
+      Q := by
     have hodd : (fun st : HKState =>
-        (encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length) ≼ Q :=
+        (encOddParams ⟨st.param.dist.getD (st.param.vertex + 1) [], st.param.vertex⟩).length) ≼
+          Q :=
       (BigOLe.of_le fun st => (pow_one (3 * M st)).symm ▸ hodd_le st).trans
         (hpow' (a := fun st => 3 * M st) (e := 1) (by omega) fun _ => by omega)
     exact (BigOLe.of_le fun st => by rw [length_encProd]).trans (by bigO)
-  have hodds' : (fun st : HKState => (st.2.length + 1) *
-      ((encOddParams (st.1.1.getD (st.1.2 + 1) [], st.1.2)).length +
-        listMax (fun r => (encRow r).length) st.2 + 1) ^ do_) ≼ Q :=
+  have hodds' : (fun st : HKState => (st.table.length + 1) *
+      ((encOddParams ⟨st.param.dist.getD (st.param.vertex + 1) [], st.param.vertex⟩).length +
+        listMax (fun r => (encRow r).length) st.table + 1) ^ do_) ≼ Q :=
     hpow (by omega) fun st => by have := hodd_le st; simp only [M] at this ⊢; omega
   exact ⟨d, computableInO_weaken_symm hfull (by dsimp only [Function.comp_def]; bigO)⟩
 
@@ -1361,9 +1399,9 @@ private theorem computableInO_tmOptCost :
   let R : TSPInstance → ℕ := fun x => B x + 2 * 8 ^ ds * expPoly (2 * ds) x
   have hstep_cost (x : TSPInstance) (k : ℕ) (hk : k ≤ (x.dist.length - 1) * (x.dist.length - 1)) :
       let st := hkStep^[k] (hkInit x)
-      (encHKState st).length + (st.2.length + 1) *
-        ((encList (encList encNat) st.1.1).length + (encUnary st.1.2).length +
-          listMax (fun r => (encRow r).length) st.2 + 1) ^ ds ≤ R x := by
+      (encHKState st).length + (st.table.length + 1) *
+        ((encList (encList encNat) st.param.dist).length + (encUnary st.param.vertex).length +
+          listMax (fun r => (encRow r).length) st.table + 1) ^ ds ≤ R x := by
     have hb := hkIterBound x hk
     have hlen := hb.tableLen
     have hdist := hb.distLen
@@ -1378,7 +1416,7 @@ private theorem computableInO_tmOptCost :
     ring
   have hit := ComputableInO.iterate hcnt hinit hstep (R := R) (Q := R) (B := B)
     hstep_cost hstep_cost fun x k hk => (hkIterBound x hk).stateLen
-  have hval := hlastHead.comp ((ComputableInO.snd _ _).comp hit)
+  have hval := hlastHead.comp (encHKState_table_inO.comp hit)
   let e := max (max dc d₀) (max (2 * ds) (max (2 * dl) 4))
   have hcnt_le (x : TSPInstance) :
       (x.dist.length - 1) * (x.dist.length - 1) + 1 ≤ ((encTSP x).length + 1) ^ 2 := by
@@ -1406,10 +1444,10 @@ private theorem computableInO_tmOptCost :
     hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)
   have hst : (fun x => (encHKState (fin x)).length) ≼ expPoly e :=
     (BigOLe.of_le fun x => (hkIterBound x le_rfl).stateLen).trans (by bigO)
-  have htab : (fun x => (encList encRow (fin x).2).length) ≼ expPoly e :=
-    (BigOLe.of_le fun x => length_le_encProd_right _ (encList encRow) (fin x)).trans hst
-  have hrows : (fun x => ((fin x).2.length + 1) *
-      (listMax (fun r => (encRow r).length) (fin x).2 + 1) ^ dl) ≼ expPoly e :=
+  have htab : (fun x => (encList encRow (fin x).table).length) ≼ expPoly e :=
+    (BigOLe.of_le fun x => encHKState_table_length_le (fin x)).trans hst
+  have hrows : (fun x => ((fin x).table.length + 1) *
+      (listMax (fun r => (encRow r).length) (fin x).table + 1) ^ dl) ≼ expPoly e :=
     bigO_mul_pow_expPoly_of_le (kp := 2) (kf := 5) (a := 2)
       (fun x => by
         have := (hkIterBound x le_rfl).tableLen
@@ -1421,7 +1459,7 @@ private theorem computableInO_tmOptCost :
         have := Nat.one_le_pow 2 ((encTSP x).length + 1) (Nat.succ_pos _)
         dsimp only [fin]
         omega) (by omega)
-  have hmaxPow : (fun x => (listMax (fun r => (encRow r).length) (fin x).2 + 1) ^ dl) ≼
+  have hmaxPow : (fun x => (listMax (fun r => (encRow r).length) (fin x).table + 1) ^ dl) ≼
       expPoly e := (BigOLe.of_le fun x => Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hrows
   have hprod : (fun x => ((x.dist.length - 1) * (x.dist.length - 1) + 1) *
       (R x + B x + ((encNat ((x.dist.length - 1) * (x.dist.length - 1))).length + 1) ^ 2)) ≼
@@ -1436,7 +1474,7 @@ private theorem computableInO_tmOptCost :
 private theorem length_encNat_tmOptCost_le (x : TSPInstance) :
     (encNat (tmOptCost x)).length ≤ 4 * ((encTSP x).length + 1) ^ 2 + 2 := by
   dsimp only [tmOptCost]
-  set fin := (hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)).2
+  set fin := (hkStep^[(x.dist.length - 1) * (x.dist.length - 1)] (hkInit x)).table
   have hlast_max : (encRow (fin.foldl (fun _ r => r) [])).length ≤
       4 * ((encTSP x).length + 1) ^ 2 := by
     have h1 := length_encRow_foldl_last_le fin []

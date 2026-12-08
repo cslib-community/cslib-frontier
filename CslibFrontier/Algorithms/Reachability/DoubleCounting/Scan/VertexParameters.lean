@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.Space
 
 /-!
 # Uniform native parameter processing for the vertex-ID reader
@@ -76,20 +77,13 @@ theorem prepare_eq_some_iff (p : Parameters) (s : State) :
     prepare p = some s ↔ p.width = p.dimension.size ∧ s = (machine p.dimension).init := by
   by_cases h : p.width = p.dimension.size <;> simp [prepare, machine, h, eq_comm]
 
+open scoped VertexReader in
 /-- Width measurement, comparison and initialized-state construction all have actual native
 linear-space certificates on the runtime binary parameter encoding. -/
 theorem prepare_inSpace :
     ComputableInSpace prepare encParameters (encSilentOption encState)
       (fun p => (encParameters p).length) := by
-  have hid := of_inO
-    (ComputableInO.of_eq (encIn := encParameters) (encMid := encParameters) fun _ => rfl)
-  have hn := encParameters_dimension_budget hid
-  have hw := budget_comp_linear natSize hn
-  have hz := budget_const (Bs := fun a => (encParameters a).length)
-    (encIn := encParameters) (encB := encNat) 0
-  exact (budget_ite (budget_natEq (encParameters_width_budget hid) hw)
-    (budget_optionSome (encState_mk_budget hn hw hz hz (budget_const false)))
-    (budget_const none)).of_enc_eq fun p => by simp [prepare, machine]
+  space [prepare, machine]
 
 /-- A valid preparation loads the existing reader; the machine's transition code is independent
 of the dimension, so no new scan or alternative ID implementation is introduced. -/

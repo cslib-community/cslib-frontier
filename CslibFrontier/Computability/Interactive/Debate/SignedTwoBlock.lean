@@ -20,7 +20,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Figure 1 is not sound for a machine whose queries do not recur
+# The grid implementation of Figure 1 is not sound for a machine whose queries do not recur
 
 This module gives a counterexample to the soundness step of `Debate.lean` in the grid implementation
 of Figure 1 (`Debate.run` at `Params.figure1`), when step-indexed queries replace the
@@ -94,7 +94,7 @@ probability `1 / 4 + (2 X - 1) (U - V) / 4`. Every query carries its step index.
   bound, non-strictly.
 * `Cslib.Interactive.Debate.not_sound_figure1_two_of_lipschitzAt_run_signedMachine`: with the
   constants of Figure 1 for `K = 2` and `m ≥ 1201`, the grid implementation of the protocol is not
-  sound for this machine.
+  sound for this machine under Definition 6.1 read non-strictly.
 
 ## References
 
@@ -791,16 +791,16 @@ private theorem exists_proposer_two_fifths_lt_signed (K : ℝ≥0) (d : ℕ)
   exact lt_of_lt_of_le hlie (le_evalWith_run_signedProposer P m hrounds _ _ _ _ hk0 hk hsamples
     rfl (ENNReal.ofReal (1 / 200)) hver0 hverF B)
 
-/-- **The grid implementation of Figure 1 is not sound under Definition 6.1 for a machine whose
-queries do not recur.** With the constants of [BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2`
-(`Params.figure1 2`) and `m ≥ 1201`, every query of the signed two-block machine of `2 m + 4` steps
-carries the index of its step, so no query recurs in a run. The machine is `2`-Lipschitz at its
-oracle in the non-strict sense and outputs `true` with probability exactly `1 / 4`
-(`evalWith_run_signedMachine`), so the source's strict bound `< 1 / 3` holds. Yet some proposer
-makes the verifier accept with probability above `2 / 5` against every challenger, where the
-protocol the source gives for [BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`.
-The existence claim of [BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol
-may meet it.
+/-- **The grid implementation of Figure 1 is not sound under Definition 6.1, read non-strictly, for
+a machine whose queries do not recur.** With the constants of
+[BrownCohenIrvingPiliouras2024, Figure 1] for `K = 2` (`Params.figure1 2`) and `m ≥ 1201`, every
+query of the signed two-block machine of `2 m + 4` steps carries the index of its step, so no query
+recurs in a run. The machine is `2`-Lipschitz at its oracle in the non-strict sense and outputs
+`true` with probability exactly `1 / 4` (`evalWith_run_signedMachine`), so the source's strict bound
+`< 1 / 3` holds. Yet some proposer makes the verifier accept with probability above `2 / 5` against
+every challenger, where the protocol the source gives for
+[BrownCohenIrvingPiliouras2024, Theorem 6.2] claims soundness `2 / 5`. The existence claim of
+[BrownCohenIrvingPiliouras2024, Theorem 6.2] is not refuted: another protocol may meet it.
 
 Lean states Definition 6.1 with a non-strict bound (`ProbOracleComp.LipschitzAt`), and that is
 what this theorem checks. The printed definition has a strict inequality, over any other oracle.

@@ -85,6 +85,18 @@ theorem eval_prfRealGameOn_length_eq (inLen : ℕ → ℕ)
       ProbComp.eval (prfRealGame inLen family adversary n) := by
   simp only [prfRealGameOn, prfRealGame, prfOracleOn, prfOracle, beq_iff_eq]
 
+/-- Ideal PRF games with the same reply schedule agree when their domain tests give the same
+answer on every reachable request. -/
+theorem eval_prfIdealGameOn_congr {valid valid' : ℕ → List Bool → Bool}
+    {outLen : ℕ → ℕ} {A : OracleDistinguisher} {n : ℕ}
+    (h : (A n []).QueriesSatisfy (fun q => valid n q.2 = valid' n q.2)) :
+    ProbComp.eval (prfIdealGameOn valid outLen A n) =
+      ProbComp.eval (prfIdealGameOn valid' outLen A n) := by
+  simp only [prfIdealGameOn, ProbComp.eval_map]
+  exact congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool =>
+    (ProbComp.eval (run.run [])).map Prod.fst)
+    (runState_cachedSamplerOracle_congr (BitString.sampleList (outLen n)) h)
+
 /-- For a finite query codec with raw fixed-width replies, the lazy domain-restricted
 ideal oracle has the same output law as an eagerly sampled uniform table. -/
 theorem eval_prfIdealGameOn_eq_eager_of_codec {Q : Type} [Fintype Q] [DecidableEq Q]

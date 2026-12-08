@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -242,12 +243,9 @@ theorem bagMemProg_realizes :
     (fun j st m ⟨hcur, hfd⟩ => ?_)
     ⟨rfl, Nat.zero_le _⟩
   dsimp only [bagMemStep]
-  have hcur_fit : Fits w (st.cur + 1) := hfit.of_le (by omega)
   have hfd' : (if m.mem st.cur = d.target then 1 else st.found) ≤ 1 := by
     split_ifs <;> omega
   refine ⟨?_, by change (st.cur + 1) + j = d.base + d.len; omega, hfd'⟩
-  split
-  · exact ⟨hcur_fit, h1⟩
-  · exact hcur_fit
+  split <;> first | exact ⟨by fits, h1⟩ | fits
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

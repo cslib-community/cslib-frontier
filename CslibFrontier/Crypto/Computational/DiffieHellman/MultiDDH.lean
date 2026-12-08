@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Repeat
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -641,15 +640,6 @@ theorem advantage_multiDDHRerandomizeLaw_singleSecretMultiDDHToDDHDistinguisher_
     F.advantage_replicate_ddhFixedURerandomizeComp_le (count n) n d u v w
       (fun pairs => ProbComp.eval (distinguisher n d u pairs))
 
-private theorem advantage_four_hop {gReal exactReal ddhReal ddhRandom exactRandom gRandom : Game}
-    {s ord : ℝ≥0}
-    (hreal : gReal = exactReal)
-    (hsamp_real : Game.advantage exactReal ddhReal ≤ s)
-    (hsamp_random : Game.advantage ddhRandom exactRandom ≤ s)
-    (hideal : Game.advantage exactRandom gRandom ≤ ord) :
-    Game.advantage gReal gRandom ≤ Game.advantage ddhReal ddhRandom + ord + 2 * s := by
-  game_trans using [hreal, hsamp_real, le_rfl, hsamp_random, hideal]
-
 private theorem ddhRealGame_eq_bind_ddhRealTupleLaw (setup : ℕ → PMF F.Desc)
     (distinguisher : F.DDHDistinguisher) (n : ℕ) :
     F.ddhRealGame setup distinguisher n =
@@ -705,8 +695,8 @@ theorem advantage_singleSecretMultiDDHGame_le (setup : ℕ → PMF F.Desc) (coun
         (F.ddhRealGame setup (F.singleSecretMultiDDHToDDHDistinguisher count distinguisher) n) ≤
       (2 * count n : ℝ≥0) / 2 ^ n := by
     rw [F.ddhRealGame_eq_bind_ddhRealTupleLaw]
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (F.ddhRealTupleLaw d) _ _ fun ⟨u, v, w⟩ => ?_
+    peel_binds d t
+    rcases t with ⟨u, v, w⟩
     exact F.advantage_multiDDHRerandomizeLaw_singleSecretMultiDDHToDDHDistinguisher_le count
       distinguisher n d u v w
   have hsamp_random :
@@ -715,8 +705,8 @@ theorem advantage_singleSecretMultiDDHGame_le (setup : ℕ → PMF F.Desc) (coun
         exactRandom ≤
       (2 * count n : ℝ≥0) / 2 ^ n := by
     rw [F.ddhRandomGame_eq_bind_ddhRandomTupleLaw, Game.advantage_comm]
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (F.ddhRandomTupleLaw d) _ _ fun ⟨u, v, w⟩ => ?_
+    peel_binds d t
+    rcases t with ⟨u, v, w⟩
     exact F.advantage_multiDDHRerandomizeLaw_singleSecretMultiDDHToDDHDistinguisher_le count
       distinguisher n d u v w
   have hideal :
@@ -726,8 +716,7 @@ theorem advantage_singleSecretMultiDDHGame_le (setup : ℕ → PMF F.Desc) (coun
     simp only [PMF.monad_bind_eq_bind]
     refine F.advantage_bind_le_expected_inv_order (setup n) _ _ fun d => ?_
     exact F.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d (Fin (count n)) (test d)
-  refine (advantage_four_hop hreal_eq hsamp_real hsamp_random hideal).trans_eq ?_
-  ring
+  game_trans using [hreal_eq, hsamp_real, le_rfl, hsamp_random, hideal]
 
 /-- **Single-secret ($n = 1$) Multi-DDH (I) from DDH** ([BonehShoup2023], Section 10.11,
 Exercise 10.11, p. 426): if `F.DDH setup` holds and `count : ℕ → ℕ` is computable in polynomial
@@ -1218,8 +1207,8 @@ theorem advantage_multiDDHGame_le (setup : ℕ → PMF F.Desc) (secretCount pair
           (F.multiDDHToDDHDistinguisher secretCount pairCount distinguisher) n) ≤
       (secretCount n * (1 + 2 * pairCount n) : ℝ≥0) / 2 ^ n := by
     rw [F.ddhRealGame_eq_bind_ddhRealTupleLaw]
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (F.ddhRealTupleLaw d) _ _ fun ⟨u, v, w⟩ => ?_
+    peel_binds d t
+    rcases t with ⟨u, v, w⟩
     exact F.advantage_ddhShiftAndRerandomizeLaw_multiDDHToDDHDistinguisher_le secretCount
       pairCount distinguisher n d u v w
   have hsamp_random :
@@ -1229,8 +1218,8 @@ theorem advantage_multiDDHGame_le (setup : ℕ → PMF F.Desc) (secretCount pair
         exactRandom ≤
       (secretCount n * (1 + 2 * pairCount n) : ℝ≥0) / 2 ^ n := by
     rw [F.ddhRandomGame_eq_bind_ddhRandomTupleLaw, Game.advantage_comm]
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    refine Game.advantage_bind_le_nnreal (F.ddhRandomTupleLaw d) _ _ fun ⟨u, v, w⟩ => ?_
+    peel_binds d t
+    rcases t with ⟨u, v, w⟩
     exact F.advantage_ddhShiftAndRerandomizeLaw_multiDDHToDDHDistinguisher_le secretCount
       pairCount distinguisher n d u v w
   have hideal :
@@ -1242,8 +1231,7 @@ theorem advantage_multiDDHGame_le (setup : ℕ → PMF F.Desc) (secretCount pair
     refine F.advantage_bind_le_expected_inv_order (setup n) _ _ fun d => ?_
     exact F.advantage_ddhRandomTupleLaw_iid_ddhShiftAndRerandomizeLaw_le d
       (secretCount n) (pairCount n) (test d)
-  refine (advantage_four_hop hreal_eq hsamp_real hsamp_random hideal).trans_eq ?_
-  ring
+  game_trans using [hreal_eq, hsamp_real, le_rfl, hsamp_random, hideal]
 
 /-- **Multi-DDH (I) from DDH** ([BonehShoup2023], Section 10.11, Exercise 10.11, p. 426):
 if `F.DDH setup` holds and both `secretCount : ℕ → ℕ` and `pairCount : ℕ → ℕ` are computable in

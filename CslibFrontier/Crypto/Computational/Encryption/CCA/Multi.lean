@@ -33,6 +33,8 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
@@ -198,16 +200,7 @@ theorem isOraclePPTOn_run_multiPhase2FilterHandler {Caller β : Type}
     (stateEncoding := encFinEnum Unit)
     (prepare := id) (initial := fun _ => ()) (resources := cap)
     ComputableInPolyTime.id'
-    (by
-      have hlim : ComputableInPolyTime
-          (fun ⟨caller, (_, req), _⟩ => cap caller req)
-          (encHandlerCall ECaller (encFinEnum Unit) (encFinEnum Unit)) encUnary :=
-        hcap.comp (show ComputableInPolyTime (fun ⟨caller, (_, req), _⟩ => (caller, req))
-          (encHandlerCall ECaller (encFinEnum Unit) (encFinEnum Unit)) _ by fun_prop)
-      dsimp only [multiPhase2FilterHandler]
-      exact IsOraclePPTOn.cond (by fun_prop) (by fun_prop)
-        ((IsOraclePPTOn.query_take (Operation := Unit) () (by fun_prop) hlim).map_with
-          (by fun_prop)))
+    (by realize_ppt [multiPhase2FilterHandler, encHandlerCall])
     (by fun_prop) (fun _ _ => True) (fun _ => trivial) hcap
     fun _ _ _ _ _ hresult => ?_
   dsimp only [multiPhase2FilterHandler] at hresult
@@ -451,13 +444,12 @@ private theorem isOraclePPTOn_cca2MultiToSingleAt_choose {Msg : Type} [Inhabited
       (encChoiceOut encMsg)
       (fun ⟨(n, pk), split⟩ =>
         (cca2MultiToSingleAt valid encrypt decBound adversary split).choose n pk) := by
-  dsimp only [cca2MultiToSingleAt]
-  refine (hA.choose.on.preprocess (by fun_prop)).bind_with
-    (IsOraclePPTOn.cond (by fun_prop) ?_ (by fun_prop))
-  exact (IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
-    (by fun_prop)).isOraclePPTOn.bind_with
-    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
-      (by fun_prop)).isOraclePPTOn.bind_with (by fun_prop))
+  let EM := encProd (encProd encUnary encBits) (encList (encProd encMsg encMsg))
+  have h1 : IsPPTOn EM (encList encBits) (fun q => q.2.mapM fun p => encrypt q.1.1 q.1.2 p.2) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop) (by fun_prop)
+  have h2 : IsPPTOn EM (encList encBits) (fun q => q.2.mapM fun p => encrypt q.1.1 q.1.2 p.1) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop) (by fun_prop)
+  realize_ppt [cca2MultiToSingleAt]
 
 /-- Phase 2 (`guess`) of `cca2MultiToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/
@@ -599,7 +591,7 @@ theorem eval_cca2GameOn_cca2MultiToSingle {Msg Out : Type} [Inhabited Msg]
               (cca2MultiToSingleAt valid encrypt decBound adversary i.val) bit n)) := by
   simp only [cca2GameOn, cca2MultiToSingle, ProbComp.eval_sampleDyadicIndex,
     runWith_norm, pmf_norm]
-  exact PMF.bind_comm _ _ _
+  pmf_swap
 
 private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited Msg]
     (valid : ℕ → List Bool → Msg → Msg → Bool)
@@ -625,8 +617,7 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
               (challenges, stateA) (if bit then split + 1 else split))
           else
             PMF.pure false := by
-  simp only [cca2GameOn, cca2MultiToSingleAt, OracleComp.interpret_bind, StateT.run_bind,
-    ProbComp.eval_bind, PMF.bind_bind]
+  simp only [cca2GameOn, cca2MultiToSingleAt, OracleComp.interpret_bind, StateT.run_bind, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun keys hkeys =>
     PMF.bind_congr_on_support _ _ _ fun ⟨⟨challenges, stateA⟩, ⟨⟩⟩ _ => ?_
   by_cases hcond :
@@ -647,21 +638,18 @@ private theorem eval_cca2GameOn_cca2MultiToSingleAt {Msg Out : Type} [Inhabited 
           (hdecBound keys hkeys) (adversary.guess n stateA (ctsFront ++ ct :: ctsBack)))
     simp only [hguess]
     cases bit
-    · simp only [Bool.false_eq_true, ↓reduceIte, cca2MultiHybridCont, ProbComp.eval_bind,
-        List.drop_eq_getElem_cons hlt, List.mapM_cons, ProbComp.eval_pure, PMF.bind_bind,
-        PMF.pure_bind]
-      exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
-    · simp only [↓reduceIte, cca2MultiHybridCont, ProbComp.eval_bind, List.take_add_one,
+    · simp only [Bool.false_eq_true, ↓reduceIte, cca2MultiHybridCont,
+        List.drop_eq_getElem_cons hlt, List.mapM_cons, pmf_norm]
+      pmf_swap
+    · simp only [↓reduceIte, cca2MultiHybridCont, List.take_add_one,
         List.getElem?_eq_getElem hlt, Option.toList_some, List.mapM_append, List.mapM_cons,
-        List.mapM_nil, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, List.append_assoc,
-        List.singleton_append]
-      exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
+        List.mapM_nil, List.append_assoc, List.singleton_append, pmf_norm]
+      pmf_swap
   · simp only [hcond, Bool.false_eq_true, ↓reduceIte, ChoiceOut.msg₀, ChoiceOut.msg₁,
       ChoiceOut.state, ChoiceOut.msgs, OracleComp.interpret_pure, StateT.run_pure,
-      ProbComp.eval_pure, PMF.pure_bind, decode_rejectMultiCCA2State]
+      decode_rejectMultiCCA2State, pmf_norm]
     by_cases hv : valid n keys.1 default default = true <;>
-      simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.pure_bind, PMF.bind_const]
+      simp only [hv, Bool.false_eq_true, ↓reduceIte, pmf_norm, PMF.bind_const]
 
 /-- **Single-step hybrid identity for multi-challenge CCA** ([BonehShoup2023], Theorem 12.1,
 printed p. 468): at any hybrid index `split : ℕ`, the signed success-probability gap between

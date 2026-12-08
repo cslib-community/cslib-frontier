@@ -37,7 +37,8 @@ def buildImplCSRCode : Code .standard 28 :=
           ((ram[ iReg ← cZero; pReg ← cThree ]).seq
             (Code.loop (.lt iReg mClauses) implFillBody)))))
 
-attribute [local wram_arith] Instance.workBase kOffAddr kEdgeAddr kCurAddr
+attribute [local wram_arith] Instance.workBase Instance.outAddrBase Instance.wordBound
+  kOffAddr kEdgeAddr kCurAddr
 
 theorem buildImplCSRCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBound)
     (hcs : ∀ c ∈ G.φ, 1 ≤ c.length ∧ c.length ≤ 2) {x : Data 28}
@@ -53,39 +54,36 @@ theorem buildImplCSRCode_spec (G : Instance) {w : ℕ} (hfit : Fits w G.wordBoun
       (∀ r : Fin 28, r.val < 18 → y.regs r = x.regs r) := by
   have hfit_ps : Fits w (kCurAddr G.workBase (2 * G.n) (2 * G.φ.length) + 2 * G.n +
       2 * G.φ.length + 2) :=
-    G.fits_of_le hfit (by
-      simp only [kCurAddr, Instance.workBase, Instance.outAddrBase, G.encode_length,
-        Instance.wordBound]; omega)
+    G.fits_of_le hfit (by wram_omega [G.encode_length])
   have hlen_enc : 3 + (G.φ.flatMap (encodeClauseBy Fin.val)).length = G.encode.length + 1 := by
     simp only [Instance.encode, List.length_cons]; omega
   -- The encoded clauses lie below `G.workBase`, which no stage writes.
   have hcm_of {m : ℕ → ℕ} (hm : ∀ a < G.workBase, m a = x.mem a) : ClauseMemAt m 3 G.φ :=
-    fun k hk => (hm _ (by simp only [Instance.workBase, Instance.outAddrBase]; omega)).trans
-      (hcm k hk)
+    fun k hk => (hm _ (by wram_omega)).trans (hcm k hk)
   refine WP.exists_execWithin ?_
-  wram_exec [buildImplCSRCode]
+  wram_exec * [buildImplCSRCode]
   have himpl : G.φ = [] ∨ G.φ.foldl addClauseEdges (fun _ => []) = implicationAdj G.φ := .inr rfl
   wram_call (zeroBlockCode_spec curB) with x₁ ⟨hx₁_zero, hx₁_out, hx₁_fr⟩
   have hcm₁ : ClauseMemAt x₁.mem 3 G.φ := hcm_of fun a ha => hx₁_out a (by wram_omega)
-  wram_exec [hx₁_fr, hc0, hc3]
-  wram_call (implDegLoop_spec G hfit G.φ (fun _ => []) 0 3) [hx₁_fr, hc1, hm, hcurB, hcs,
-    hlen_enc, himpl, hcm₁] with x₃ ⟨hx₃_deg, hx₃_out, hx₃_fr⟩
+  wram_exec *
+  wram_call (implDegLoop_spec G hfit G.φ (fun _ => []) 0 3) [hcs, hlen_enc, himpl, hcm₁]
+    with x₃ ⟨hx₃_deg, hx₃_out, hx₃_fr⟩
+  have hdisj_ps : kOffAddr G.workBase + 2 * G.n + 1 ≤
+      kCurAddr G.workBase (2 * G.n) (2 * G.φ.length) := by wram_omega
   wram_call (prefixSumCode_spec G.adjFin (kCurAddr G.workBase (2 * G.n) (2 * G.φ.length))
-    (kOffAddr G.workBase) (2 * G.φ.length) (by wram_omega) (csrOffset_adjFin_le G) hfit_ps
-    (hdeg := hx₃_deg)) [hx₃_fr, hx₁_fr, hc0, hc1, hcurB, hoffB, hNv]
-    with x₄ ⟨hx₄_off, hx₄_cur, hx₄_out, hx₄_fr⟩
+    (kOffAddr G.workBase) (2 * G.φ.length) hdisj_ps (csrOffset_adjFin_le G) hfit_ps
+    (hdeg := hx₃_deg)) with x₄ ⟨hx₄_off, hx₄_cur, hx₄_out, hx₄_fr⟩
   have hlow₄ (a : ℕ) (ha : a < G.workBase) : x₄.mem a = x.mem a := by
     wram_simp [hx₄_out a (by wram_omega), hx₃_out a (by wram_omega), hx₁_out a (by wram_omega)]
   have hcm₄ : ClauseMemAt x₄.mem 3 G.φ := hcm_of hlow₄
   have hpcsr := partialCSRAt_init G.adjFin _ (kEdgeAddr G.workBase (2 * G.n)) x₄.mem hx₄_cur
-  wram_exec [hx₄_fr, hx₃_fr, hx₁_fr, hc0, hc3]
-  wram_call (implFillLoop_spec G hfit G.φ (fun _ => []) 0 3) [hx₄_fr, hx₃_fr, hx₁_fr, hc1, hm,
-    hcurB, hedgeB, hcs, hlen_enc, himpl, hcm₄, hpcsr] with y ⟨hy_pcsr, hy_out, hy_fr⟩
+  wram_exec *
+  wram_call (implFillLoop_spec G hfit G.φ (fun _ => []) 0 3) [hcs, hlen_enc, himpl, hcm₄, hpcsr]
+    with y ⟨hy_pcsr, hy_out, hy_fr⟩
   refine ⟨by omega, csrAt_of_partialCSRAt G.adjFin _ _ _ y.mem (fun u hu => ?_) hy_pcsr,
-    fun a ha => ?_, fun r hr => ?_⟩
+    fun a ha => ?_, fun r hr => by wram_simp [hy_fr, hx₄_fr, hx₃_fr, hx₁_fr]⟩
   · wram_simp [hy_out (kOffAddr G.workBase + u) (by wram_omega), hx₄_off u hu]
   · wram_simp [hy_out a (by wram_omega), hlow₄ a ha]
-  · wram_simp [hy_fr, hx₄_fr, hx₃_fr, hx₁_fr]
 
 theorem not_readsWidth_buildImplCSRCode : ¬ buildImplCSRCode.ReadsWidth := by
   simp [buildImplCSRCode, Code.ReadsWidth, Op.ReadsWidth,

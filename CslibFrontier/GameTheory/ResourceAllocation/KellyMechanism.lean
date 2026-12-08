@@ -1259,10 +1259,9 @@ theorem kellyTightGame_spec {n : ℕ} (hn : 2 ≤ n) :
     (kellyTightGame n).welfare (Pi.single (M := fun _ => ℝ) (0 : Fin (n + 1)) 1) = 1 ∧
     (kellyTightGame n).welfare ((kellyTightGame n).allocation (kellyTightBid n)) =
       3 / 4 + 1 / (4 * (2 * (n : ℝ) - 1)) := by
-  have hn_real : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have h2n1_pos : (0 : ℝ) < 2 * (n : ℝ) - 1 := by linarith
-  have hslope_pos : 0 < (n : ℝ) / (2 * (n : ℝ) - 1) := div_pos (by linarith) h2n1_pos
-  have hslope_le : (n : ℝ) / (2 * (n : ℝ) - 1) ≤ 1 := (div_le_one h2n1_pos).mpr (by linarith)
+  have h2n1_pos : (0 : ℝ) < 2 * (n : ℝ) - 1 := by cast_linarith
+  have hslope_pos : 0 < (n : ℝ) / (2 * (n : ℝ) - 1) := div_pos (by cast_linarith) h2n1_pos
+  have hslope_le : (n : ℝ) / (2 * (n : ℝ) - 1) ≤ 1 := (div_le_one h2n1_pos).mpr (by cast_linarith)
   have hu_eq : ∀ i, (kellyTightGame n).utility i =
       fun t => (if i = 0 then 1 else (n : ℝ) / (2 * (n : ℝ) - 1)) * t := fun i =>
     funext fun _ => by
@@ -1402,9 +1401,8 @@ theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
         ((twoToOneLinearGame n).allocation (twoToOneLinearBid n)) =
       (3 * (n : ℝ) - 1) / (2 * (n : ℝ) - 1) := by
   intro i₀
-  have hnr : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
-  have hden : (0 : ℝ) < 2 * (n : ℝ) - 1 := by linarith
-  have hnm1 : (0 : ℝ) < (n : ℝ) - 1 := by linarith
+  have hden : (0 : ℝ) < 2 * (n : ℝ) - 1 := by cast_linarith
+  have hnm1 : (0 : ℝ) < (n : ℝ) - 1 := by cast_linarith
   have hi0_iff (i : Fin n) : i.val = 0 ↔ i = i₀ := by
     simp [i₀, Fin.ext_iff]
   have hU : ∀ i : Fin n, IsAdmissibleUtility ((twoToOneLinearGame n).utility i) := fun i => by
@@ -1447,8 +1445,8 @@ theorem twoToOneLinearGame_spec {n : ℕ} (hn : 2 ≤ n) :
     have her : ∀ i, 0 < ∑ j ∈ Finset.univ.erase i, twoToOneLinearBid n j := fun i => by
       have hlt : twoToOneLinearBid n i < ∑ j : Fin n, twoToOneLinearBid n j := by
         rw [hB]; dsimp only [twoToOneLinearBid]; split_ifs
-        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
-        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; nlinarith
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; cast_nlinarith
+        · rw [div_lt_div_iff₀ (pow_pos hden 2) hden]; cast_nlinarith
       linarith [Finset.add_sum_erase Finset.univ (twoToOneLinearBid n) (Finset.mem_univ i)]
     have hfoc : ∀ i,
         derivWithin ((twoToOneLinearGame n).utility i) (Ici 0)

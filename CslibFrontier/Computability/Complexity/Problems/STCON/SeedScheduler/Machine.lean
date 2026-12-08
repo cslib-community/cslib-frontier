@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.STCON.SeedScheduler
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.CallReplay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Subdivision.HozaSize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -307,35 +306,32 @@ theorem next_withContext_inSpace {κ σ : Type} (encContext : κ ↪ List Bool)
   let L := encSum F A
   let T := encSilentOption (encSilentOption encAnswer)
   let E := encState encScan
-  let V := encSilentOption _root_.Turing.DoubleCounting.SourceRoundLoop.encVerdict
   let C := encProd encContext encReadChoice
   have hresume := resume_withContext_inSpace encContext encScan start hstart
-  have hskipFrame := fst F C
-  have hskipContext := fst' (snd F C)
-  have hskipChoice := snd' (snd' (snd F C))
-  have hskipReject :=
-    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := E)
-      (.inr none)
-  have hnoVerdict :=
-    budget_const (Bs := fun a => (encProd F C a).length) (encIn := encProd F C) (encB := V) none
-  have hskip := budget_ite hskipChoice hskipReject
-    (budget_comp_linear hresume (budget_prod hskipContext (budget_prod hskipFrame hnoVerdict)))
-  have hactive := fst A C
-  have hcontext := fst' (snd A C)
-  have hread := snd' (snd A C)
-  have hsuspended := fst' hactive
-  have hscan := snd' hactive
-  have hreturned := budget_prod hsuspended (budget_comp_linear hverdict hscan)
-  have hreturn := budget_comp_linear hresume (budget_prod hcontext hreturned)
-  have hscanReject :=
-    budget_const (Bs := fun a => (encProd A C a).length) (encIn := encProd A C) (encB := E)
-      (.inr none)
-  have hliveState := budget_prod hsuspended (budget_comp_linear hnext (budget_prod hscan hread))
-  have hlive := budget_comp_linear (of_inO (ComputableInO.inl L T))
-    (budget_comp_linear (of_inO (ComputableInO.inr F A)) hliveState)
-  have hrun := budget_ite (budget_comp_linear hhalt hscan)
-    (budget_ite (snd' hread) hscanReject hreturn) hlive
-  have hfinished := budget_comp_linear (of_inO (ComputableInO.inr L T)) (fst T C)
+  have hskip : ComputableInSpace
+      (fun p : SeedSchedulerFrame × κ × Option Bool × Bool =>
+        if p.2.2.2 then (Sum.inr none : State σ) else resume (fun r => start (r, p.2.1)) p.1 none)
+      (encProd F C) E (fun p => (encProd F C p).length) := by
+    have := budget_comp_linear (encIn := encProd F C) hresume
+      (f := fun p : SeedSchedulerFrame × κ × Option Bool × Bool => (p.2.1, p.1, none)) (by space)
+    space
+  have hrun : ComputableInSpace
+      (fun p : (SeedSchedulerFrame × σ) × κ × Option Bool × Bool =>
+        if scan.halted p.1.2 then
+          if p.2.2.2 then (Sum.inr none : State σ)
+          else resume (fun r => start (r, p.2.1)) p.1.1 (verdict p.1.2)
+        else Sum.inl (Sum.inr (p.1.1, scan.next (p.1.2, p.2.2))))
+      (encProd A C) E (fun p => (encProd A C p).length) := by
+    have hret := budget_comp_linear (encIn := encProd A C) hresume
+      (f := fun p : (SeedSchedulerFrame × σ) × κ × Option Bool × Bool =>
+        (p.2.1, p.1.1, verdict p.1.2)) (by space)
+    unfold E encState at hret ⊢
+    space
+  have hfinished : ComputableInSpace
+      (fun p : Option (Option Answer) × κ × Option Bool × Bool => (Sum.inr p.1 : State σ))
+      (encProd T C) E (fun p => (encProd T C p).length) := by
+    unfold E encState
+    space
   refine (sumElimFst (sumElimFst hskip hrun) hfinished).of_enc_eq ?_
   rintro ⟨(f | ⟨f, s⟩) | result, context, read, bit⟩
   · cases bit <;> rfl

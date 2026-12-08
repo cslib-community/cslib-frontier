@@ -12,13 +12,11 @@ public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.Data.BitString.List
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # PMAC0 messages and the XOR digest on words
@@ -134,13 +132,12 @@ theorem computableInPolyTime_pmac0MessageWordValid {p ℓ width : ℕ → ℕ}
     (hwidth : ComputableInPolyTime width encUnary encUnary) :
     ComputableInPolyTime (fun x => pmac0MessageWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
       (encProd encUnary encBits) encBool := by
-  unfold pmac0MessageWordValid
-  have hvalid := computableInPolyTime_boundedBlockWordValid hwidth hℓ
-  have hrows := ComputableInPolyTime.bitsCompleteRowsWithInput
-    (hwidth.comp (ComputableInPolyTime.fst encUnary encBits)) (ComputableInPolyTime.snd _ _)
-  exact ComputableInPolyTime.bool_and.comp (hvalid.prod (hrows.allWithInput
-    (.binary_lt' (ComputableInPolyTime.bitsBinaryValue.comp (.snd _ _))
-      (hp.comp ((ComputableInPolyTime.fst encUnary encBits).comp (.fst _ _))))))
+  have _ : ComputableInPolyTime
+      (fun x : ℕ × List Bool => boundedBlockWordValid (fun _ => width x.1) (fun _ => ℓ x.1) 0 x.2)
+      (encProd encUnary encBits) encBool :=
+    computableInPolyTime_boundedBlockWordValid hwidth hℓ
+  have _ := ComputableInPolyTime.bitsBinaryValue
+  realize_ppt [pmac0MessageWordValid]
 
 /-- Split a flat message and evaluate the XOR digest through position-tagged calls.
 The caller checks the message domain; this program takes only complete blocks up to the cap. -/
@@ -173,10 +170,8 @@ theorem isOraclePPTOn_pmac0DigestQueries {ℓ width digestWidth : ℕ → ℕ}
     (hdigest : ComputableInPolyTime digestWidth encUnary encUnary) :
     IsOraclePPTOn (encProd encUnary encBits) encBits
       (fun x => pmac0DigestQueries (ℓ x.1) (width x.1) (digestWidth x.1) x.2) := by
-  let first := ComputableInPolyTime.fst encUnary encBits
-  exact UHF.isOraclePPTOn_xorHashWordQueries.preprocess
-    (((hℓ.comp first).prod (hdigest.comp first)).prod
-      (.bitsCompleteRowsWithInput (hwidth.comp first) (.snd _ _)))
+  have _ := UHF.isOraclePPTOn_xorHashWordQueries
+  realize_ppt [pmac0DigestQueries]
 
 /-- A fixed inner oracle on the encoded residues and tags gives exactly the typed XOR digest. -/
 theorem run_pmac0DigestQueries {p ℓ width digestWidth : ℕ} [NeZero p]

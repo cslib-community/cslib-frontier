@@ -800,13 +800,8 @@ theorem eval_trial_none_le (R : SelfReducible enc W) {A : α → ℕ → ℕ →
   have htot : (ProbComp.eval (R.trial A x q e) none).toReal +
       ∑ w ∈ W x, (ProbComp.eval (R.trial A x q e) (some w)).toReal = 1 := by
     ennreal_to_real using eval_trial_none_add_sum R A x q e
-  calc ProbComp.eval (R.trial A x q e) none
-      ≤ ENNReal.ofReal (7 / 8) :=
-        (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by norm_num)).2
-          (by linarith only [hsl, h8, htot])
-    _ = 7 / 8 := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num)]
-        norm_num
+  ennreal_to_real
+  linarith only [hsl, h8, htot]
 
 end Trial
 
@@ -872,7 +867,6 @@ theorem le_eval_retry (R : SelfReducible enc W) {A : α → ℕ → ℕ → Prob
   rw [ProbComp.eval_eq_evalWith, OracleComp.evalWith_retry_some, ← ProbComp.eval_eq_evalWith,
     hnone, PMF.toOuterMeasure_apply_singleton]
   simp only [Option.isSome_some, ↓reduceIte]
-  rw [ENNReal.ofReal_le_iff_le_toReal (by finiteness)]
   ennreal_to_real
   exact retry_bound hN rfl hκ' (le_eval_trial_toReal R hA he hv) ENNReal.toReal_nonneg
     (by linarith only [htotr, hsl]) (by linarith only [htotr, hsu]) h8 rfl

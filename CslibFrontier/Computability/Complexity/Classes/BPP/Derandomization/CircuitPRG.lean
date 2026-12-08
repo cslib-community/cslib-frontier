@@ -21,6 +21,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -429,10 +430,8 @@ theorem _root_.Cslib.Crypto.NonuniformPRG.circuitSecurePRG {G : List Bool → Li
   obtain ⟨m, hm⟩ := (Crypto.negligible_iff _).1 hneg c' 1 one_pos
   obtain ⟨k, hk, hkm⟩ := (hbad.and_eventually (eventually_ge_atTop (m + 1))).exists
   have hlt := (hadv k).symm ▸ hbreak k hk
-  have hmk := NNReal.coe_lt_coe.2 (hm k (by omega))
   have hpos : (0 : ℝ) < (k : ℝ) ^ c' := pow_pos (mod_cast (by omega : 0 < k)) _
-  push_cast at hmk hlt
-  linarith [(inv_lt_iff_one_lt_mul₀ hpos).1 hlt]
+  cast_nlinarith [hm k (by omega), hlt, mul_inv_cancel₀ hpos.ne']
 
 /-- **Goldreich, Theorem 8.13** [Goldreich, Theorem 8.13][Goldreich2007DraftR4] (draft r4, printed
 page 334, PDF page 70): *if there exist non-uniformly strong pseudorandom generators, then

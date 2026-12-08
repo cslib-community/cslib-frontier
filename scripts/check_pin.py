@@ -22,15 +22,17 @@ Without `--bump-next-pr` the script checks the checked-out pins:
 - `lean-toolchain` equals cslib's at that commit.
 
 `scripts/check_docs.py --config-only` checks that the documentation projects' lockfiles follow
-these. With `--if-changed BASE` the script does nothing unless a pin file (`PIN_FILES`) differs
-(or the Lake configuration `lakefile.lean`) differs between the commit BASE and `HEAD`, so that
-ordinary pull requests make no network request.
+these. With `--if-changed BASE` the script does nothing unless a pin file (`PIN_FILES`) or the
+Lake configuration `lakefile.lean` differs between the merge base of BASE and `HEAD` (or BASE
+itself when there is no merge base, as in a shallow clone) and `HEAD`, so that ordinary pull
+requests make no network request.
 
 With `--bump-next-pr BASE` it checks a pull request into `bump/next`
-(policy/build-and-files.md, "The bump/next branch") instead, without the network: between BASE
-and `HEAD` no pin file differs and every changed path is a `.lean` file under one of
-`REPAIR_ROOTS` or one of `REPAIR_FILES`. Only the scheduled job (`scripts/bump_next.py`) moves the
-pin or merges `main` there; anything else is a maintainer's push.
+(policy/build-and-files.md, "The bump/next branch") instead, without the network: between the
+merge base of BASE and `HEAD` (or BASE itself when there is no merge base) and `HEAD` no pin
+file differs and every changed path is a `.lean` file under one of `REPAIR_ROOTS` or one of
+`REPAIR_FILES`. Only the scheduled job (`scripts/bump_next.py`) moves the pin or merges `main`
+there; anything else is a maintainer's push.
 
 Needs `gh` for the upstream lookups (a token in `GH_TOKEN` in CI). Exit status: 0 when the check
 passes or is skipped, 1 when it fails, 2 when upstream could not be read.
@@ -166,9 +168,41 @@ def check_pins(lakefile: str, manifest: dict, toolchain: str, *,
 
 
 def changed_paths(base: str, root: Path | None = None) -> list[str]:
-    """The paths that differ between the commit `base` and `HEAD`."""
-    result = subprocess.run(["git", "diff", "--no-renames", "--name-only", "-z", base, "HEAD",
-                             "--"], cwd=root or ROOT, capture_output=True, text=True)
+    """The paths that differ between the merge base of `base` and `HEAD` (or `base` itself when
+    they have no merge base, as in a shallow clone) and `HEAD`."""
+    cwd = root or ROOT
+    resolved_base = subprocess.run(
+        ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
+        cwd=cwd, capture_output=True, text=True,
+    )
+    if resolved_base.returncode != 0:
+        raise ValueError(f"cannot compare {base} with HEAD: {resolved_base.stderr.strip()}")
+    resolved_head = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+        cwd=cwd, capture_output=True, text=True,
+    )
+    if resolved_head.returncode != 0:
+        raise ValueError(f"cannot compare {base} with HEAD: {resolved_head.stderr.strip()}")
+    base_commit = resolved_base.stdout.strip()
+    head_commit = resolved_head.stdout.strip()
+    merge_base = subprocess.run(
+        ["git", "merge-base", base_commit, head_commit],
+        cwd=cwd, capture_output=True, text=True,
+    )
+    if merge_base.returncode == 0 and merge_base.stdout.strip():
+        compare_from = merge_base.stdout.strip()
+    elif merge_base.returncode == 1 and not merge_base.stderr.strip():
+        # Shallow clones or unrelated histories have no merge base; fall back to two-dot diff.
+        compare_from = base_commit
+    else:
+        raise ValueError(
+            f"cannot compare {base} with HEAD: {merge_base.stderr.strip() or 'merge-base failed'}"
+        )
+    result = subprocess.run(
+        ["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z",
+         compare_from, head_commit, "--"],
+        cwd=cwd, capture_output=True, text=True,
+    )
     if result.returncode != 0:
         raise ValueError(f"cannot compare {base} with HEAD: {result.stderr.strip()}")
     return [path for path in result.stdout.split("\0") if path]
@@ -201,9 +235,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--if-changed", metavar="BASE",
-                      help="check only when a pin file differs between BASE and HEAD")
+                      help="check only when a pin file differs since the merge base with BASE")
     mode.add_argument("--bump-next-pr", metavar="BASE",
-                      help="check the changes from BASE to HEAD as a pull request into bump/next")
+                      help="check the changes since the merge base with BASE as a pull request "
+                           "into bump/next")
     args = parser.parse_args(argv)
     try:
         if args.bump_next_pr:

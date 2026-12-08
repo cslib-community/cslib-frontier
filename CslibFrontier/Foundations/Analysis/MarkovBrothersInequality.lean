@@ -22,6 +22,7 @@ import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.LinearAlgebra.Lagrange
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Topology.Algebra.Polynomial
 import Mathlib.Topology.Order.Compact
 
@@ -84,7 +85,7 @@ lemma behind the degree bounds of Nisan and Szegedy [NisanSzegedy1994]
 * [N. Nisan, M. Szegedy, *On the degree of Boolean functions as real polynomials*][NisanSzegedy1994]
 -/
 
-@[expose] public section
+public section
 
 open Finset Real
 open Set (Icc)
@@ -248,14 +249,11 @@ private theorem natDegree_oddPart_lt {p : ℝ[X]} {n : ℕ} (hn : 0 < n) (hp : p
   refine (natDegree_sum_le_of_forall_le _ _ fun m _ => ?_).trans_lt (Nat.sub_lt hn one_pos)
   by_cases hm : p.natDegree < 2 * m + 1
   · simp [hasseDeriv_eq_zero_of_lt_natDegree p _ hm]
-  refine (natDegree_mul_le.trans (add_le_add (natDegree_mul_le.trans (add_le_add
-    natDegree_comp_le (natDegree_C _).le)) natDegree_pow_le)).trans ?_
-  have hX : (C a * X).natDegree ≤ 1 := (natDegree_C_mul_le a X).trans natDegree_X_le
-  have h2 : (1 - X ^ 2 : ℝ[X]).natDegree ≤ 2 :=
-    natDegree_sub_le_of_le (natDegree_one.le.trans (Nat.zero_le 2)) (natDegree_X_pow_le 2)
-  rw [natDegree_hasseDeriv]
-  have := Nat.mul_le_mul_left (p.natDegree - (2 * m + 1)) hX
-  have := Nat.mul_le_mul_left m h2
+  have hX : (C a * X).natDegree ≤ 1 := by compute_degree!
+  have hcomp := (natDegree_comp_le (p := hasseDeriv (2 * m + 1) p) (q := C a * X)).trans
+    (Nat.mul_le_mul_left _ hX)
+  rw [natDegree_hasseDeriv, mul_one] at hcomp
+  compute_degree!
   omega
 
 private theorem eval_oddPart_one {p : ℝ[X]} {n : ℕ} (hn : 0 < n) (a b : ℝ) :

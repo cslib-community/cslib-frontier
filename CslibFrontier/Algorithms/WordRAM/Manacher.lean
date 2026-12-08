@@ -350,17 +350,17 @@ private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs
       (hzR : z.regs regR = (z.regs regC + 1) / 2 + radius xs (z.regs regC))
       (hzmem : z.mem = Function.update x.mem (xs.length + 2 + x.regs regc)
         (radius xs (x.regs regc))) : RadiiInv xs z := by
-    refine ⟨by omega, by omega, hzR, ?_, ?_, ?_⟩
+    refine ⟨by omega, by omega, hzR, ?_, ?_, fun j hj => ?_⟩
     · rw [hzmem]
       ram_keep hx.input_holds
-    · rw [hzmem, Function.update_of_ne (by omega)]
+    · rw [hzmem]
+      update_simp
       exact hx.hdr_eq
-    · intro j hj
-      rw [hzmem]
+    · rw [hzmem]
       by_cases hjc : j = x.regs regc
       · subst hjc
         simp
-      · rw [Function.update_of_ne (by omega)]
+      · update_simp
         exact hx.rad_holds j (by omega)
   wram_exec * [manacherBody, readAt, writeAt, hmirror_idx, hrad_m]
   · have hrad_c : radius xs (x.regs regc) = radius xs (2 * x.regs regC - x.regs regc) := by omega
@@ -376,7 +376,7 @@ private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs
         radius xs (x.regs regc) := by
       simpa only [List.toList_toArray] using
         add_extend (w := xs.toArray) (c := x.regs regc) (by omega : b ≤ radius xs (x.regs regc))
-    wram_call (extLoop_spec xs (hw.of_le (by omega)) ..) framed
+    wram_call (extLoop_spec xs (by fits) ..) framed
       [hr.zero_eq, hr.one_eq, hr.len_eq, hx.input_holds] with v m ⟨hv_r, hm_eq⟩
     have hv_r' : v regr = (x.regs regc + 1) / 2 + radius xs (x.regs regc) := by
       dsimp only [b] at hbe
@@ -447,14 +447,12 @@ theorem radiiCode_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2
   · rw [hy_out, outputList_eq_iff]
     refine ⟨by rw [hy_hdr, hlen_rad], fun i => ?_⟩
     have hi : i.val < 2 * xs.length + 1 := by simpa only [hlen_rad] using i.isLt
-    have hi' : i.val < (manacher xs.toArray).size := by
-      rw [size_manacher, List.size_toArray]
-      exact hi
     change y.mem (xs.length + 1 + 1 + i.val) = (manacher xs.toArray).toList[i.val]
     rw [show xs.length + 1 + 1 + i.val = xs.length + 2 + i.val by omega,
-      hy_rad i.val hi, Array.getElem_toList, getElem_manacher xs.toArray hi']
+      hy_rad i.val hi, Array.getElem_toList,
+      getElem_manacher xs.toArray (by simpa [size_manacher] using hi)]
   · rw [hy_out, hlen_rad]
-    exact hw.of_le (by omega)
+    fits
 
 /-- `radiiProgram` computes `(manacher xs.toArray).toList` in `87 * |xs| + 16` instructions on
 every fitting word array at every word width fitting `3 * |xs| + 2`. -/
@@ -501,9 +499,7 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
       simp [List.range_succ, List.argmax_concat, harg, hc, hext_eq, f]
   · intro v m _ ⟨hy₃_mem, hy₃_arg, _⟩
     wram_simp at hy₃_mem hy₃_arg
-    have hbest_eq : v go = bestCenter xs := by
-      rw [bestCenter, show (List.range (2 * xs.length + 1)).argmax _ = some (v go) from hy₃_arg,
-        Option.getD_some]
+    have hbest_eq : v go = bestCenter xs := by rw [bestCenter, hy₃_arg, Option.getD_some]
     let bc := bestCenter xs
     let bk := radius xs bc
     have hbc_le : bc ≤ 2 * xs.length := bestCenter_le xs
@@ -511,13 +507,13 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
     have hbk_len : (bc + 1) / 2 + bk ≤ xs.length := add_radius_le_length xs hbc_le
     let st := bc / 2 - bk
     let sp := (bc + 1) / 2 + bk
-    have hst_eq : st = (longestPalindromeSpan xs.toArray).start := by
-      rw [start_longestPalindromeSpan, List.toList_toArray]
-    have hsp_eq : sp = (longestPalindromeSpan xs.toArray).stop := by
-      rw [stop_longestPalindromeSpan, List.toList_toArray]
+    have hst_eq : st = (longestPalindromeSpan xs.toArray).start :=
+      by rw [start_longestPalindromeSpan, List.toList_toArray]
+    have hsp_eq : sp = (longestPalindromeSpan xs.toArray).stop :=
+      by rw [stop_longestPalindromeSpan, List.toList_toArray]
     have hrad_bc : m (xs.length + 2 + bestCenter xs) = bk := hy₃_mem ▸ hrad bc (by omega)
-    have hout_addr : xs.length + 2 + (2 * xs.length + 1) = 3 * xs.length + 3 := by omega
-    wram_exec * [readAt, hbest_eq, hrad_bc, hout_addr]
+    wram_exec * [readAt, hbest_eq, hrad_bc, show xs.length + 2 + (2 * xs.length + 1) =
+      3 * xs.length + 3 by omega]
     wram_call (ArrayCopy.exec (w := w)) renamed with y ⟨⟨hy_mem, _⟩, _⟩
     wram_simp [copyBank, Data.set_mem, Data.write_mem, Data.havoc_mem, hy₃_mem] at hy_mem
     have ⟨hy_regl, hy_regr, hy_out⟩ :
@@ -529,7 +525,8 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
       rw [List.extract_eq_take_drop, List.length_take, List.length_drop]
       omega
     have hframe : ∀ a, a < 3 * xs.length + 3 → y.mem a = y₁.mem a := fun a ha => by
-      rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), Function.update_of_ne (by omega)]
+      rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega)]
+      update_simp
     refine ⟨?_, hy_regl.trans hst_eq, hy_regr.trans hsp_eq, ?_, hy_out, ?_,
       by ram_keep hxs using hframe⟩
     · wram_simp [copyBank]
@@ -539,11 +536,12 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
       · rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), hlen_ext, Function.update_self]
       · have hi : i.val < sp - st := by simpa only [hlen_ext] using i.isLt
         change y.mem (3 * xs.length + 3 + 1 + i.val) = (xs.extract st sp)[i.val]
-        rw [hy_mem, ArrayCopy.copyPrefix_read hi, Function.update_of_ne (by omega),
-          show 1 + st + i.val = 1 + (st + i.val) by omega, hxs.get (st + i.val) (by omega)]
+        rw [hy_mem, ArrayCopy.copyPrefix_read hi]
+        update_simp
+        rw [show 1 + st + i.val = 1 + (st + i.val) by omega, hxs.get (st + i.val) (by omega)]
         simp only [List.extract_eq_take_drop, List.getElem_take, List.getElem_drop]
     · rw [hy_out, ← hextract_eq, hlen_ext]
-      exact hw.of_le (by omega)
+      fits
 
 /-- **Longest palindromic span and factor on the word RAM.** Starting from `Data.init xs` at any
 word width `w` with `Fits w (4 * xs.length + 4)`, `longestCode` executes within
@@ -558,7 +556,7 @@ theorem longestCode_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (4 * xs.length +
       y.regs out = 3 * xs.length + 3 ∧
       Fits w (y.regs out + (longestPalindrome xs).length) ∧
       Block.HoldsList 1 xs y.mem := by
-  obtain ⟨y₁, hradii, hy₁_r, _, hy₁_in, _, hy₁_rad⟩ := radiiCode_inv_exec xs (hw.of_le (by omega))
+  obtain ⟨y₁, hradii, hy₁_r, _, hy₁_in, _, hy₁_rad⟩ := radiiCode_inv_exec (w := w) xs (by fits)
   obtain ⟨y, hext, hst, hsp, hout, hout_eq, hfit, hhold⟩ :=
     extractLongestCode_spec xs hw y₁ hy₁_r.zero_eq hy₁_r.one_eq hy₁_r.two_eq hy₁_r.limit_eq
       hy₁_r.radBase_eq hy₁_in hy₁_rad

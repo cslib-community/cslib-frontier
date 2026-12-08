@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Seed-independent size of Hoza's subdivision
@@ -79,14 +80,10 @@ theorem subdivisionSize_inSpace :
       (.of_le_linear (4 * (268435456 + 1)) (4 * (268435456 + 1) + 4) fun p => ?_)
     let e := codeLength p.1 p.2 + p.2.size
     have hc := codeLength_le_encodedDimensions p
-    have hs : p.2.size ≤ (encProd encNat encNat p).length := by
-      simp only [length_encProd, length_encNat_eq_size]; omega
     have he : (encNat e).length ≤ e := by
       simpa only [length_encNat_eq_size, Nat.size_le] using Nat.lt_two_pow_self
     change (e + 1) * (encNat 6).length + (encNat e).length + 1 ≤ _
-    rw [show (encNat 6).length = 3 from rfl]
-    dsimp only [e] at *
-    omega
+    enc_len [e, length_encNat_eq_size, show (encNat 6).length = 3 from rfl] at hc he ⊢
   exact encSubdivisionSize_mk_budget hcount hbound
     (budget_natMul hcount (budget_natSucc hbound))
 

@@ -476,6 +476,163 @@ private structure ReducedProgram (p : Program σ n s) (I : Interpretation σ U) 
   wires_injective : ∀ k : Fin size, Function.Injective (program.lines k).wires
   arityExcess_le : program.arityExcess ≤ p.arityExcess
 
+private noncomputable abbrev elimUnaryTargets {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
+    Finset (Wire n ih.size) :=
+  Finset.univ.biUnion fun a : Fin (σ.Arity line.op) =>
+    match ih.rep (line.wires a) with
+    | .inl _ => ∅
+    | .inr (w', _) => {w'}
+
+private theorem elimUnaryTargets_card_le {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
+    (elimUnaryTargets ih line).card ≤ σ.Arity line.op := by
+  calc (elimUnaryTargets ih line).card
+      ≤ ∑ a : Fin (σ.Arity line.op),
+          (match ih.rep (line.wires a) with
+            | .inl _ => (∅ : Finset (Wire n ih.size))
+            | .inr (w', _) => {w'}).card := Finset.card_biUnion_le
+    _ ≤ ∑ _a : Fin (σ.Arity line.op), 1 := by
+        refine Finset.sum_le_sum fun a _ => ?_
+        cases ih.rep (line.wires a) <;> simp
+    _ = σ.Arity line.op := by simp
+
+private theorem elimUnaryAux_not_inr_of_card_zero {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hd0 : (elimUnaryTargets ih line).card = 0) (a : Fin (σ.Arity line.op)) :
+    ∀ w' f, ih.rep (line.wires a) ≠ .inr (w', f) := by
+  intro w' f hrep
+  have hw' : w' ∈ elimUnaryTargets ih line :=
+    Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [hrep]⟩
+  exact absurd hw' (Finset.card_eq_zero.mp hd0 ▸ Finset.notMem_empty w')
+
+private theorem elimUnaryAux_eval_rep_zero {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hconst : ∀ a w' f, ih.rep (line.wires a) ≠ .inr (w', f)) (x : Fin n → U)
+    (w : Wire n (s₀ + 1)) :
+    let u_new : U := I line.op fun a => WireRep.getConst (ih.rep (line.wires a)) (hconst a)
+    WireRep.eval ih.program x (Wire.lastCases (.inl u_new) (fun v => ih.rep v) w) =
+      (p₀.gate line).trace I x w := by
+  intro u_new
+  refine Wire.lastCases ?_ (fun v => ?_) w
+  · rw [wire_lastCases_last, Program.trace_gate_last]
+    refine congrArg (I line.op) (funext fun a => ?_)
+    rw [← ih.eval_rep x (line.wires a)]
+    exact WireRep.getConst_eq_eval ih.program x (ih.rep (line.wires a)) (hconst a)
+  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
+    exact ih.eval_rep x v
+
+private theorem elimUnaryAux_eval_rep_one {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hd1 : (elimUnaryTargets ih line).card = 1) (x : Fin n → U) (w : Wire n (s₀ + 1)) :
+    let emb : Fin (elimUnaryTargets ih line).card ≃ elimUnaryTargets ih line :=
+      (elimUnaryTargets ih line).equivFin.symm
+    let w'₀ : Wire n ih.size := (emb ⟨0, by omega⟩).val
+    let F : U → U := fun val => I line.op fun a =>
+      match ih.rep (line.wires a) with
+      | .inl u => u
+      | .inr (_, f) => f val
+    WireRep.eval ih.program x (Wire.lastCases (.inr (w'₀, F)) (fun v => ih.rep v) w) =
+      (p₀.gate line).trace I x w := by
+  intro emb w'₀ F
+  refine Wire.lastCases ?_ (fun v => ?_) w
+  · rw [wire_lastCases_last, Program.trace_gate_last]
+    change F (ih.program.trace (allOpsInterpretation U) x w'₀) = _
+    refine congrArg (I line.op) (funext fun a => ?_)
+    rw [← ih.eval_rep x (line.wires a)]
+    cases h : ih.rep (line.wires a) with
+    | inl u => rfl
+    | inr wf =>
+      obtain ⟨w', f⟩ := wf
+      have hw' : w' ∈ elimUnaryTargets ih line :=
+        Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [h]⟩
+      have : Subsingleton (Fin (elimUnaryTargets ih line).card) :=
+        Fintype.card_le_one_iff_subsingleton.mp (by simp [hd1])
+      have : Subsingleton (elimUnaryTargets ih line) := emb.symm.injective.subsingleton
+      have heq : (⟨w', hw'⟩ : elimUnaryTargets ih line) = emb ⟨0, by omega⟩ := Subsingleton.elim _ _
+      exact congrArg (fun z => f (ih.program.trace (allOpsInterpretation U) x z))
+        (congrArg Subtype.val heq).symm
+  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
+    exact ih.eval_rep x v
+
+private theorem elimUnaryAux_arity_le_same {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) (k : Fin ih.size) :
+    ∃ k₀ : Fin (s₀ + 1),
+      (allOpsSignature U).Arity (ih.program.lines k).op ≤ σ.Arity ((p₀.gate line).lines k₀).op := by
+  obtain ⟨k₀, hk₀⟩ := ih.arity_le k
+  exact ⟨k₀.castSucc, by simpa using hk₀⟩
+
+private theorem elimUnaryAux_arityExcess_le_same {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀) :
+    ih.program.arityExcess ≤ (p₀.gate line).arityExcess := by
+  rw [Program.arityExcess_gate]
+  exact ih.arityExcess_le.trans (Nat.le_add_right _ _)
+
+private noncomputable abbrev elimUnaryLine {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hmem_t : ∀ a w' f, ih.rep (line.wires a) = .inr (w', f) → w' ∈ elimUnaryTargets ih line) :
+    Line (allOpsSignature U) n ih.size :=
+  let emb : Fin (elimUnaryTargets ih line).card ≃ elimUnaryTargets ih line :=
+    (elimUnaryTargets ih line).equivFin.symm
+  { op := ⟨(elimUnaryTargets ih line).card, fun v => I line.op fun a =>
+      WireRep.evalAtTargets emb v (ih.rep (line.wires a)) (hmem_t a)⟩
+    wires := fun i => (emb i).val }
+
+private theorem elimUnaryAux_eval_rep_ge_two {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hmem_t : ∀ a w' f, ih.rep (line.wires a) = .inr (w', f) → w' ∈ elimUnaryTargets ih line)
+    (x : Fin n → U) (w : Wire n (s₀ + 1)) :
+    WireRep.eval (ih.program.gate (elimUnaryLine ih line hmem_t)) x
+        (Wire.lastCases (.inr (.gate (Fin.last ih.size), id)) (fun v => (ih.rep v).castSucc) w) =
+      (p₀.gate line).trace I x w := by
+  let emb : Fin (elimUnaryTargets ih line).card ≃ elimUnaryTargets ih line :=
+    (elimUnaryTargets ih line).equivFin.symm
+  refine Wire.lastCases ?_ (fun v => ?_) w
+  · rw [wire_lastCases_last, Program.trace_gate_last]
+    change (ih.program.gate (elimUnaryLine ih line hmem_t)).trace
+      (allOpsInterpretation U) x (.gate (Fin.last ih.size)) = _
+    rw [Program.trace_gate_last]
+    refine congrArg (I line.op) (funext fun a => ?_)
+    rw [← ih.eval_rep x (line.wires a)]
+    exact WireRep.evalAtTargets_eq_eval ih.program emb x (ih.rep (line.wires a)) (hmem_t a)
+  · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
+    exact (WireRep.eval_castSucc ih.program (elimUnaryLine ih line hmem_t) x (ih.rep v)).trans
+      (ih.eval_rep x v)
+
+private theorem elimUnaryAux_ge_two_fields {I : Interpretation σ U} {s₀ : ℕ}
+    {p₀ : Program σ n s₀} (ih : ReducedProgram p₀ I) (line : Line σ n s₀)
+    (hd2 : 2 ≤ (elimUnaryTargets ih line).card)
+    (hmem_t : ∀ a w' f, ih.rep (line.wires a) = .inr (w', f) → w' ∈ elimUnaryTargets ih line) :
+    let l' := elimUnaryLine ih line hmem_t
+    (∀ k : Fin (ih.size + 1), 2 ≤ (allOpsSignature U).Arity ((ih.program.gate l').lines k).op) ∧
+    (∀ k : Fin (ih.size + 1), ∃ k₀ : Fin (s₀ + 1),
+      (allOpsSignature U).Arity ((ih.program.gate l').lines k).op ≤
+        σ.Arity ((p₀.gate line).lines k₀).op) ∧
+    (∀ k : Fin (ih.size + 1), Function.Injective ((ih.program.gate l').lines k).wires) ∧
+    (ih.program.gate l').arityExcess ≤ (p₀.gate line).arityExcess := by
+  intro l'
+  have hcard_le := elimUnaryTargets_card_le ih line
+  refine ⟨fun k => ?_, fun k => ?_, fun k => ?_, ?_⟩
+  · refine Fin.lastCases ?_ (fun k => ?_) k
+    · simpa [l', elimUnaryLine] using hd2
+    · simpa using ih.two_le_arity k
+  · refine Fin.lastCases ?_ (fun k => ?_) k
+    · exact ⟨Fin.last s₀, by simpa [l', elimUnaryLine] using hcard_le⟩
+    · obtain ⟨k₀, hk₀⟩ := ih.arity_le k
+      exact ⟨k₀.castSucc, by simpa using hk₀⟩
+  · refine Fin.lastCases ?_ (fun k => ?_) k
+    · rw [Program.lines_gate_last]
+      intro i j hij
+      exact (elimUnaryTargets ih line).equivFin.symm.injective
+        (Subtype.ext (Wire.castSucc_injective hij))
+    · rw [Program.lines_gate_castSucc]
+      exact Wire.castSucc_injective.comp (ih.wires_injective k)
+  · rw [Program.arityExcess_gate, Program.arityExcess_gate]
+    have h1 : (allOpsSignature U).Arity l'.op - 1 ≤ σ.Arity line.op - 1 := by
+      change (elimUnaryTargets ih line).card - 1 ≤ σ.Arity line.op - 1
+      omega
+    exact Nat.add_le_add ih.arityExcess_le h1
+
 private noncomputable def elimUnaryAux (I : Interpretation σ U) :
     ∀ {s : ℕ} (p : Program σ n s), ReducedProgram p I
   | _, .empty =>
@@ -484,55 +641,27 @@ private noncomputable def elimUnaryAux (I : Interpretation σ U) :
       rep := fun w => match w with
         | .input i => .inr (.input i, id)
         | .gate k => k.elim0
-      eval_rep := fun _ w => by cases w with | input => rfl | gate k => exact k.elim0
+      eval_rep := fun _ w => match w with
+        | .input _ => rfl
+        | .gate k => k.elim0
       two_le_arity := fun k => k.elim0
       arity_le := fun k => k.elim0
       wires_injective := fun k => k.elim0
       arityExcess_le := le_rfl }
   | _, @Program.gate _ _ s₀ p₀ line =>
     let ih := elimUnaryAux I p₀
-    let targets : Finset (Wire n ih.size) :=
-      Finset.univ.biUnion fun a : Fin (σ.Arity line.op) =>
-        match ih.rep (line.wires a) with
-        | .inl _ => ∅
-        | .inr (w', _) => {w'}
-    have hcard_le : targets.card ≤ σ.Arity line.op := by
-      calc targets.card
-          ≤ ∑ a : Fin (σ.Arity line.op),
-              (match ih.rep (line.wires a) with
-                | .inl _ => (∅ : Finset (Wire n ih.size))
-                | .inr (w', _) => {w'}).card := Finset.card_biUnion_le
-        _ ≤ ∑ _a : Fin (σ.Arity line.op), 1 := by
-            refine Finset.sum_le_sum fun a _ => ?_
-            cases ih.rep (line.wires a) <;> simp
-        _ = σ.Arity line.op := by simp
+    let targets := elimUnaryTargets ih line
     if hd0 : targets.card = 0 then
-      have hconst (a : Fin (σ.Arity line.op)) : ∀ w' f, ih.rep (line.wires a) ≠ .inr (w', f) := by
-        intro w' f hrep
-        have hw' : w' ∈ targets :=
-          Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [hrep]⟩
-        exact absurd hw' (Finset.card_eq_zero.mp hd0 ▸ Finset.notMem_empty w')
+      let hconst := elimUnaryAux_not_inr_of_card_zero ih line hd0
       let u_new : U := I line.op fun a => WireRep.getConst (ih.rep (line.wires a)) (hconst a)
       { size := ih.size
         program := ih.program
         rep := fun w => Wire.lastCases (.inl u_new) (fun v => ih.rep v) w
-        eval_rep := fun x w => by
-          refine Wire.lastCases ?_ (fun v => ?_) w
-          · rw [wire_lastCases_last, Program.trace_gate_last]
-            change u_new = _
-            refine congrArg (I line.op) (funext fun a => ?_)
-            rw [← ih.eval_rep x (line.wires a)]
-            exact WireRep.getConst_eq_eval ih.program x (ih.rep (line.wires a)) (hconst a)
-          · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-            exact ih.eval_rep x v
+        eval_rep := elimUnaryAux_eval_rep_zero ih line hconst
         two_le_arity := ih.two_le_arity
-        arity_le := fun k => by
-          obtain ⟨k₀, hk₀⟩ := ih.arity_le k
-          exact ⟨k₀.castSucc, by simpa using hk₀⟩
+        arity_le := elimUnaryAux_arity_le_same ih line
         wires_injective := ih.wires_injective
-        arityExcess_le := by
-          rw [Program.arityExcess_gate]
-          exact ih.arityExcess_le.trans (Nat.le_add_right _ _) }
+        arityExcess_le := elimUnaryAux_arityExcess_le_same ih line }
     else if hd1 : targets.card = 1 then
       let emb : Fin targets.card ≃ targets := targets.equivFin.symm
       let w'₀ : Wire n ih.size := (emb ⟨0, by omega⟩).val
@@ -543,82 +672,27 @@ private noncomputable def elimUnaryAux (I : Interpretation σ U) :
       { size := ih.size
         program := ih.program
         rep := fun w => Wire.lastCases (.inr (w'₀, F)) (fun v => ih.rep v) w
-        eval_rep := fun x w => by
-          refine Wire.lastCases ?_ (fun v => ?_) w
-          · rw [wire_lastCases_last, Program.trace_gate_last]
-            change F (ih.program.trace (allOpsInterpretation U) x w'₀) = _
-            refine congrArg (I line.op) (funext fun a => ?_)
-            rw [← ih.eval_rep x (line.wires a)]
-            cases h : ih.rep (line.wires a) with
-            | inl u => rfl
-            | inr wf =>
-              obtain ⟨w', f⟩ := wf
-              have hw' : w' ∈ targets :=
-                Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [h]⟩
-              have : Subsingleton (Fin targets.card) :=
-                Fintype.card_le_one_iff_subsingleton.mp (by simp [hd1])
-              have : Subsingleton targets := emb.symm.injective.subsingleton
-              have heq : (⟨w', hw'⟩ : targets) = emb ⟨0, by omega⟩ := Subsingleton.elim _ _
-              exact congrArg (fun z => f (ih.program.trace (allOpsInterpretation U) x z))
-                (congrArg Subtype.val heq).symm
-          · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-            exact ih.eval_rep x v
+        eval_rep := elimUnaryAux_eval_rep_one ih line hd1
         two_le_arity := ih.two_le_arity
-        arity_le := fun k => by
-          obtain ⟨k₀, hk₀⟩ := ih.arity_le k
-          exact ⟨k₀.castSucc, by simpa using hk₀⟩
+        arity_le := elimUnaryAux_arity_le_same ih line
         wires_injective := ih.wires_injective
-        arityExcess_le := by
-          rw [Program.arityExcess_gate]
-          exact ih.arityExcess_le.trans (Nat.le_add_right _ _) }
+        arityExcess_le := elimUnaryAux_arityExcess_le_same ih line }
     else
-      have hd2 : 2 ≤ targets.card := by omega
-      let emb : Fin targets.card ≃ targets := targets.equivFin.symm
-      have hmem_t (a : Fin (σ.Arity line.op)) :
+      let hd2 : 2 ≤ targets.card := by omega
+      let hmem_t (a : Fin (σ.Arity line.op)) :
           ∀ w' f, ih.rep (line.wires a) = .inr (w', f) → w' ∈ targets :=
         fun w' _ h => Finset.mem_biUnion.mpr ⟨a, Finset.mem_univ a, by simp [h]⟩
-      let l' : Line (allOpsSignature U) n ih.size :=
-        { op := ⟨targets.card, fun v => I line.op fun a =>
-            WireRep.evalAtTargets emb v (ih.rep (line.wires a)) (hmem_t a)⟩
-          wires := fun i => (emb i).val }
+      let l' := elimUnaryLine ih line hmem_t
+      let hfields := elimUnaryAux_ge_two_fields ih line hd2 hmem_t
       { size := ih.size + 1
         program := ih.program.gate l'
         rep := fun w => Wire.lastCases (.inr (.gate (Fin.last ih.size), id))
           (fun v => (ih.rep v).castSucc) w
-        eval_rep := fun x w => by
-          refine Wire.lastCases ?_ (fun v => ?_) w
-          · rw [wire_lastCases_last, Program.trace_gate_last]
-            change (ih.program.gate l').trace (allOpsInterpretation U) x
-              (.gate (Fin.last ih.size)) = _
-            rw [Program.trace_gate_last]
-            refine congrArg (I line.op) (funext fun a => ?_)
-            rw [← ih.eval_rep x (line.wires a)]
-            exact WireRep.evalAtTargets_eq_eval ih.program emb x (ih.rep (line.wires a)) (hmem_t a)
-          · rw [wire_lastCases_castSucc, Program.trace_gate_castSucc]
-            exact (WireRep.eval_castSucc ih.program l' x (ih.rep v)).trans (ih.eval_rep x v)
-        two_le_arity := fun k => by
-          refine Fin.lastCases ?_ (fun k => ?_) k
-          · simpa [l'] using hd2
-          · simpa using ih.two_le_arity k
-        arity_le := fun k => by
-          refine Fin.lastCases ?_ (fun k => ?_) k
-          · exact ⟨Fin.last s₀, by simpa [l'] using hcard_le⟩
-          · obtain ⟨k₀, hk₀⟩ := ih.arity_le k
-            exact ⟨k₀.castSucc, by simpa using hk₀⟩
-        wires_injective := fun k => by
-          refine Fin.lastCases ?_ (fun k => ?_) k
-          · rw [Program.lines_gate_last]
-            intro i j hij
-            have h1 := Wire.castSucc_injective hij
-            exact emb.injective (Subtype.ext h1)
-          · rw [Program.lines_gate_castSucc]
-            exact Wire.castSucc_injective.comp (ih.wires_injective k)
-        arityExcess_le := by
-          rw [Program.arityExcess_gate, Program.arityExcess_gate]
-          have h1 : (allOpsSignature U).Arity l'.op - 1 ≤ σ.Arity line.op - 1 := by
-            change targets.card - 1 ≤ σ.Arity line.op - 1
-            omega
-          exact Nat.add_le_add ih.arityExcess_le h1 }
+        eval_rep := elimUnaryAux_eval_rep_ge_two ih line hmem_t
+        two_le_arity := hfields.1
+        arity_le := hfields.2.1
+        wires_injective := hfields.2.2.1
+        arityExcess_le := hfields.2.2.2 }
 
 /-! #### Currying a fixed wire across a program -/
 

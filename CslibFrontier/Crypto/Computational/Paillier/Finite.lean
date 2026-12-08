@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Finite
 public import CslibFrontier.Crypto.Computational.TwoStage
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.FieldTheory.Finite.Basic
 
@@ -227,10 +227,8 @@ theorem eval_dcrRealExperiment_paillierToDCR {σ : Type}
     ProbComp.eval (dcrRealExperiment N (paillierToDCR N A b)) =
       ProbComp.eval (paillierCPAExperiment N A b) := by
   simp only [eval_dcrRealExperiment, paillierToDCR, paillierCPAExperiment,
-    eval_lrExperiment, ite_true, paillierEncrypt, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  simp only [PMF.bind_bind, PMF.pure_bind]
+    eval_lrExperiment, ite_true, paillierEncrypt, ProbComp.eval_uniform, pmf_norm]
+  pmf_swap
 
 /-- Fixed-modulus random-world step (in the proof of [KatzLindell2020], Theorem 15.13): at modulus
 `N`, a uniform DCR challenge hides the message—multiplying the uniform unit by `(1 + N) ^ m` leaves
@@ -244,9 +242,8 @@ theorem eval_dcrRandomExperiment_paillierToDCR {σ : Type}
         (PMF.uniformOfFintype (ZMod (N ^ 2))ˣ).bind fun y => ProbComp.eval (A.guess p.2 y) := by
     intro b
     simp only [dcrRandomExperiment, paillierToDCR, eval_lrExperiment, ite_true,
-      ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.pure_bind]
-    rw [PMF.bind_comm]
-    congr 1 with p : 1
+      ProbComp.eval_uniform, pmf_norm]
+    pmf_swap with p
     relabel_uniform (Equiv.mulLeft (oneAddPowHom N (.ofAdd (p.1.select b))))
   rw [key, key]
 

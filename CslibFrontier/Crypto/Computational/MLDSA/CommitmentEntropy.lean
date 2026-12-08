@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningROM
 public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.GroupTheory.Index
 
@@ -123,9 +124,7 @@ theorem commitmentGuessProbability_le_kernel_div_pow (s : Level) (A : PublicMatr
   have h := commitmentGuessProbability_le_kernel P hγ (by cases s <;> decide)
     (by cases s <;> decide) hdim A
   change _ ≤ (commitmentKernelSize s A : ℝ≥0∞) * _ / _ at h
-  have hf := ENNReal.toReal_mono (by finiteness) h
-  simp only [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_pow,
-    ENNReal.toReal_natCast] at hf
+  ennreal_to_real at h
   have rounded : (2 * P.γ₂ + 1) ^ (P.ℓ * P.n) * 2 ^ s.commitmentBoxBits ≤
       (2 * P.γ₁) ^ (P.ℓ * P.n) := by cases s <;> decide +kernel
   have ratio : ((2 * P.γ₂ + 1 : ℕ) : ℝ) ^ (P.ℓ * P.n) / ((2 * P.γ₁ : ℕ) : ℝ) ^ (P.ℓ * P.n) ≤
@@ -133,8 +132,8 @@ theorem commitmentGuessProbability_le_kernel_div_pow (s : Level) (A : PublicMatr
     apply (div_le_div_iff₀ (by positivity) (by positivity)).2
     rw [one_mul]
     exact_mod_cast rounded
-  rw [mul_div_assoc] at hf
-  exact hf.trans (by simpa only [← mul_div_assoc, mul_one] using
+  rw [mul_div_assoc] at h
+  exact h.trans (by simpa only [← mul_div_assoc, mul_one] using
     mul_le_mul_of_nonneg_left ratio (Nat.cast_nonneg (commitmentKernelSize s A)))
 
 end FIPS204

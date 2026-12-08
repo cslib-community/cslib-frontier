@@ -536,9 +536,7 @@ private theorem lazyH5HandlerWord_growth (ivLen nMult nMask lam : ℕ)
       (canonicalizeWordH5Query ivLen lam q) cache nMask hval res hmem
     have hqLen : (encWordH5Query (canonicalizeWordH5Query ivLen lam q)).length ≤
         2 * ivLen + 2 * nMult + lam + 3 := by
-      simp only [encWordH5Query_apply, canonicalizeWordH5Query, length_encProd, encBits_apply,
-        encUnary_apply, List.length_replicate, BitString.length_listRow]
-      omega
+      enc_len [encWordH5Query_apply, canonicalizeWordH5Query, BitString.length_listRow]
     dsimp only [encWordH5Cache]
     omega
   · simp only [hlt, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hmem

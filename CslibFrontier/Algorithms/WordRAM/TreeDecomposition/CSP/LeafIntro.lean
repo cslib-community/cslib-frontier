@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.ConstraintScan
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.WramOmega
 
@@ -89,11 +90,7 @@ theorem leafNodeProg_spec {w q F_lo : ℕ} (counting : Bool) (hq : 0 < q)
     checkLeafConstraintsProg_spec (w := w) hq (a.consRawPtr, a.numCons) hcs hcs_len
   have hcl := Memory.FramedTriple.of_readOnly hv_cl hst_cl hr_cl hc_cl
   let okVal := if cs.all fun ct => !decide (ct.scope = []) || ct.eval (fun _ => 0) then 1 else 0
-  have hok_fit : Fits w okVal := by
-    dsimp only [okVal]
-    split_ifs
-    · exact hfit_fr1.of_le (by omega)
-    · exact fits_zero w
+  have hok_fit : Fits w okVal := by dsimp only [okVal]; split_ifs <;> fits
   have hft : Memory.FramedTriple w s (leafNodeProg a) (6 + 3 * a.numCons)
       (Set.Ico a.dCur (a.dCur + 4)) fun _ sEnd =>
         sEnd.frontier ≤ s.frontier + 1 ∧ NodeDescAt F_lo counting q cs vars .leaf a.dCur sEnd := by
@@ -104,8 +101,8 @@ theorem leafNodeProg_spec {w q F_lo : ℕ} (counting : Bool) (hq : 0 < q)
     refine Memory.FramedTriple.allocDirty_bind hfit_fr1 ?_
     refine Memory.FramedTriple.write_bind_of_mem (by dsimp only; omega) hok_fit (by region_omega) ?_
     refine (writeDescProg_framed (w := w) ⟨a.dCur, s.frontier, 0, s.frontier, 1⟩
-      (by dsimp only; omega) (hfit_fr1.of_le (Nat.le_succ _)) (fits_zero w)
-      (hfit_fr1.of_le (Nat.le_succ _)) (hfit_fr1.of_le (Nat.le_add_left _ _))).weaken
+      (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
+      (by dsimp only; fits) (by dsimp only; fits)).weaken
       (by region_omega) fun _ sEnd ⟨hfr, hm0, hm1, hm2, hm3⟩ hmod => ?_
     dsimp only at hfr hm0 hm1 hm2 hm3
     have htbl : sEnd.mem s.frontier = okVal :=
@@ -131,11 +128,9 @@ theorem leafNodeProg_realizes :
       (fun _ _ => 0) := by
   unfold leafNodeProg
   realize [checkLeafConstraintsProg_realizes, writeDescProg_realizes]
-  · exact h.1
-  · obtain ⟨_, _, q, cs, hq, hlen, hcs, hend⟩ := h
-    exact ⟨q, cs, hq, hlen, hcs, hend⟩
-  · exact h.1.of_le (by decide)
-  · exact h.2.1
+  all_goals try fits [h.1, h.2.1]
+  obtain ⟨_, _, q, cs, hq, hlen, hcs, hend⟩ := h
+  exact ⟨q, cs, hq, hlen, hcs, hend⟩
 
 /-! #### 2. Introduce node handler (`introFillProg` & `introNodeProg`) -/
 
@@ -250,9 +245,7 @@ private theorem introFillProg_spec {w : ℕ} (counting : Bool) (a : IntroFillArg
         simp only [hcond] <;> rfl
     have hval_fit :
         Fits w (if (if cond then 1 else 0) = 1 then t.mem (a.cTblPtr + m / a.q) else 0) := by
-      split
-      · exact hcval_fit
-      · exact fits_zero w
+      split <;> fits
     obtain ⟨hv, hc, -, hr, hst⟩ := framedTriple_iff_realization.mp (show Memory.FramedTriple w t
         (introFillStep (a, m)) stepCost Set.univ
         fun r t' => r = m + 1 ∧ t' = ⟨Function.update t.mem (a.tblPtr + m) entryVal, t.frontier⟩ by
@@ -504,9 +497,8 @@ theorem introNodeProg_spec {w F_lo : ℕ} (counting : Bool) (a : IntroNodeArgs)
       ⟨by omega,
         hLB_s₃.2.frame fun x _ hhi => hmod_fill.2 x (by dsimp only; omega) (by region_omega)⟩
     refine (writeDescProg_framed (w := w) ⟨a.dCur, s.frontier, bagLen, s₃.frontier, tblLen⟩
-      (by dsimp only; omega)
-      (hfit_fr₁.of_le (Nat.le_add_right _ _)) (hfit_fr₁.of_le (Nat.le_add_left _ _))
-      (hfit_fr₄.of_le (Nat.le_add_right _ _)) (hfit_fr₄.of_le (Nat.le_add_left _ _))).weaken
+      (by dsimp only; omega) (by dsimp only; fits) (by dsimp only; fits)
+      (by dsimp only; fits) (by dsimp only; fits)).weaken
       (by region_omega) fun _ sEnd ⟨hfr_wd, hm0, hm1, hm2, hm3⟩ hmod_wd => ?_
     dsimp only at hfr_wd hm0 hm1 hm2 hm3
     have hframe_wd : FrameOutsideRange a.dCur (a.dCur + 4) s₅ sEnd :=
@@ -542,10 +534,7 @@ theorem introNodeProg_realizes :
     obtain ⟨hq, h3, hfit_q, hfit_v, hdCh, hdCur, hrest⟩ := h
   all_goals try first
     | exact hq
-    | exact hfit_q
-    | exact hdCur
-    | exact h3.of_le (by decide)
-    | exact hdCh.of_le (by omega)
+    | fits
   all_goals
     obtain ⟨F_lo, counting, child, cs, vars, hwf, hcs_len,
       hcs_h, hcs_hi, hch, hFlo, hfit_peak⟩ := hrest
@@ -556,19 +545,17 @@ theorem introNodeProg_realizes :
     let tblLen := d.q * d.q ^ (bagList child).length
     have htblLen_eq : tblLen = d.q ^ ((bagList child).length + 1) := by
       dsimp only [tblLen]; simp [Nat.pow_succ, Nat.mul_comm]
-  all_goals try exact hfit_peak.of_le (by
+  all_goals try (
     have := hch.bag_holds.1
     have := length_dpInstTree counting d.q cs vars child ▸ hch.tbl_holds.1
-    have hpow_ge : d.q ^ (bagList child).length ≤ tblLen :=
-      htblLen_eq ▸ Nat.pow_le_pow_right hq (Nat.le_succ _)
-    dsimp only [bagLen, tblLen] at htblLen_eq hpow_ge ⊢
-    omega)
+    have := htblLen_eq ▸ Nat.pow_le_pow_right hq (Nat.le_succ _)
+    dsimp only [bagLen, tblLen] at *; fits)
   all_goals
     let s₁ := (Memory.spec 0).clientState s (Memory.allocDirty bagLen)
     have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s bagLen
     have hv₁ : (Memory.spec w).ValidHistory s
         ((Memory.spec w).clientHistory s (Memory.allocDirty bagLen)) :=
-      validHistory_allocDirty (hfit_peak.of_le (by dsimp only [bagLen]; omega))
+      validHistory_allocDirty (by dsimp only [bagLen]; fits)
     have hwf₁ : Memory.WellFormed w s₁ := wellFormed_clientState hwf hv₁
     let s₂ : Memory.State := ⟨Function.update s₁.mem s.frontier d.v, s₁.frontier⟩
     have hlt_bp : s.frontier < s₁.frontier := by
@@ -584,10 +571,11 @@ theorem introNodeProg_realizes :
     let s₃ := (Memory.spec 0).clientState s₂
       (copyBagProg ⟨s.mem d.dChild, s.frontier + 1, (bagList child).length⟩)
     have hs₃_fr : s₃.frontier = s.frontier + bagLen := hfr_cp
-    have hf4 : Fits w (s₃.frontier + tblLen) := by
-      rw [hs₃_fr]
-      exact hfit_peak.of_le (by dsimp only [bagLen, tblLen] at htblLen_eq ⊢; omega)
-  all_goals try exact hf4
+  all_goals try (
+    change Fits w (s₃.frontier + tblLen)
+    rw [hs₃_fr]
+    dsimp only [bagLen, tblLen] at htblLen_eq ⊢
+    fits)
   have hp_cp : PreservesBelow s.frontier s₂ s₃ :=
     ⟨Nat.le_add_right _ _, hmod_cp.1,
       fun x hx => hmod_cp.2 x (Nat.lt_of_lt_of_le hx (Nat.le_add_right _ _))
@@ -599,6 +587,6 @@ theorem introNodeProg_realizes :
   exact ⟨cs, hcs_len,
     (by rw [hs₃_fr]; omega :
       d.consRawPtr + (cs.flatMap ConstraintTable.encode).length ≤ s₃.frontier),
-    hcs_h.mono_frontier hp_all, hfit_peak.of_le (by omega)⟩
+    hcs_h.mono_frontier hp_all, by fits⟩
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

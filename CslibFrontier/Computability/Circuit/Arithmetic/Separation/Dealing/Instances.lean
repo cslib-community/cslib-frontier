@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.ScriptSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Time
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Theorem
+import Mathlib.Tactic.ProxyType
 
 /-!
 # One cut by the dealing program, with numbers

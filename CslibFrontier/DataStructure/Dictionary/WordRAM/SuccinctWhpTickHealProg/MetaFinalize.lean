@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHeal
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -578,12 +579,9 @@ theorem realizes_writeHealHdrsAndTrieMeta :
     have hmt_pos : 1 ≤ maxTrieNodesWhp c n_max := by unfold maxTrieNodesWhp; omega
     have h2_lt : 2 < 6 * maxTrieNodesWhp c n_max := by omega
     have hseg := WhpLargeEnv.seg_end_le c U V w n_max
-    have h5_fit : Fits w 5 :=
-      (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
     dsimp only [mkHealRt, hlBase, hlW, hlGBits] at *
     first
-    | exact h5_fit
-    | exact h5_fit.of_le (by decide)
+    | fits
     | exact henv.fits_hdr_addr (off := _) (by decide)
     | exact henv.packed_safe_of_le hgk h2_lt hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
     | exact henv.packed_safe_of_le hgk h2_lt hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -640,10 +638,6 @@ theorem writeHealHdrsAndTrieMetaProg_spec {c U V w n_max base freeTop : ℕ}
       offPermAct offValWhp offQuotWhp offHashFp
     omega
   have h32_sp : 32 ≤ largeSpaceWhp c U V w n_max := by dsimp only [largeSpaceWhp]; omega
-  have h5_fit : Fits w 5 :=
-    (by decide : 5 < 2 ^ 3).trans_le (Nat.pow_le_pow_right two_pos hw3)
-  have h1_fit : Fits w 1 := h5_fit.of_le (by decide)
-  have h0_fit : Fits w 0 := h5_fit.of_le (by decide)
   set m_tm0 := writePacked (base + tm0) gBits w s.mem 2 0
   set m_tm1 := writePacked (base + tm1) gBits w m_tm0 2 0
   let upd : (ℕ → ℕ) → ℕ → ℕ → (ℕ → ℕ) := Function.update
@@ -669,8 +663,7 @@ theorem writeHealHdrsAndTrieMetaProg_spec {c U V w n_max base freeTop : ℕ}
     simp only [pure_bind]
     refine StepSpec.bind htm0_step ?_
     refine StepSpec.bind htm1_step ?_
-    repeat refine StepSpec.bind (StepSpec.write (by omega)
-      (by first | exact hft_fit | exact h5_fit | exact h1_fit | exact h0_fit)) ?_
+    repeat refine StepSpec.bind (StepSpec.write (by omega) (by fits)) ?_
     exact StepSpec.pure _ _
   have hm_ge16 : ∀ a, (a < base ∨ base + 16 ≤ a) → m_fin a = m_tm1 a := fun a ha => by
     dsimp only [m_fin, upd]

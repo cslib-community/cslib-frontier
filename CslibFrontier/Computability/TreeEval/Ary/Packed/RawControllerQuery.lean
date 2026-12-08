@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNativ
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.CallBounds
 import CslibFrontier.Computability.TreeEval.Ary.IterativeCorrect
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -200,12 +201,11 @@ private theorem advance_inSpace (encG : γ ↪ List Bool) :
     ComputableInSpace (fun a : Context γ × Reply => advance a.1 a.2)
       (encProd (encContext encG) encReply) (encContext encG)
       (fun a => (encProd (encContext encG) encReply a).length) := by
-  have hq := fst (encContext encG) encReply
-  have hmeta := fst' hq
-  have hfull := snd' hq
-  have hreply := snd (encContext encG) encReply
-  exact (budget_prod hmeta
-    (budget_comp_linear step_inSpace (budget_prod hfull hreply))).of_enc_eq fun _ => rfl
+  have := budget_comp_linear stepState_inSpace (by space : ComputableInSpace
+    (fun a : Context γ × Reply => (a.1.2, a.2)) (encProd (encContext encG) encReply) encStepArgs
+    fun a => (encProd (encContext encG) encReply a).length)
+  space [advance, Context.reader, Context.params, Context.state,
+    Params.modulus, Params.fanIn, Params.width]
 
 private theorem resume_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (answer : τ → Reply)
@@ -470,7 +470,7 @@ theorem exists_runFrom_typedPrefix_bounded (encG : γ ↪ List Bool) (encT : τ 
   refine QueryMachine.exists_runFrom_chain_encoding_le (encMachineState encG encT)
     (fun n => .inl (ctx, (p, d, r),
       ofCfg (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))) n
-    (by have hq := hcaller 0; simp only [encMachineState, encSum_inl, List.length_cons]; omega)
+    (by have hq := hcaller 0; enc_len [encMachineState] at hq ⊢)
     fun n _ => ?_
   let typed := Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n
   let typedNext :=
@@ -495,11 +495,9 @@ theorem exists_runFrom_typedPrefix_bounded (encG : γ ↪ List Bool) (encT : τ 
     have hnormal := hadvance ▸ runFrom_normal initial N start answer w q hn
     refine ⟨1, hnormal, fun i hi => ?_⟩
     rcases Nat.eq_zero_or_pos i with rfl | _
-    · simp only [QueryMachine.runFrom_zero, encMachineState, encSum_inl, List.length_cons]
-      omega
+    · enc_len [QueryMachine.runFrom_zero, encMachineState] at hq ⊢
     · obtain rfl : i = 1 := by omega
-      simp only [hnormal, encMachineState, encSum_inl, List.length_cons]
-      omega
+      enc_len [hnormal, encMachineState] at hqnext ⊢
   | some req =>
     obtain ⟨U, hpre, hhalt, hreply, hcallee⟩ := hsupplier n req hn
     have hadvance : advance q
@@ -580,9 +578,7 @@ theorem exists_runFrom_root_encoded_bound (encG : γ ↪ List Bool) (encT : τ �
         (Ary.Iter.runFrom hd e E (units p) T.nodeAt (Ary.Iter.initialCfg S c t) n))).length ≤
           2 * (encG ctx).length + 1 + fullSpaceBound p d r H := by
     have hr := length_encFullState_ofCfg_le _ (controlBounds_runFrom_units hd e E T S c t n)
-    rw [length_encProd]
-    dsimp only [Prod.fst, Prod.snd]
-    omega
+    enc_len at hr ⊢
   obtain ⟨clock, hresult, hbound⟩ := exists_runFrom_root_bounded encG encT initial N start
     answer w ctx hd e E T S c t (2 * (encG ctx).length + 1 + fullSpaceBound p d r H)
       B hcaller hsupplier

@@ -13,22 +13,15 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Circuit.InnerSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Unconditional `2n - 2` `B₂`-circuit size lower bound for pseudorandom functions
@@ -200,7 +193,7 @@ theorem isOraclePPT_firstBitDistinguisher {adversary : OracleDistinguisher}
     IsOraclePPT encBool (firstBitDistinguisher adversary) :=
   (hadversary.on.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
     (handler := fun _ => firstBitQuery) (prepare := id) (resources := fun _ _ => 1)
-    ComputableInPolyTime.id' (by ppt [firstBitQuery]) (ComputableInPolyTime.const 1)
+    ComputableInPolyTime.id' (by realize_ppt [firstBitQuery]) (ComputableInPolyTime.const 1)
     fun _ _ _ hreply => by
       obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
       exact List.length_take_le _ _).isOraclePPT
@@ -440,41 +433,7 @@ private theorem ofList_spliceTwo_injective {n : ℕ} (hn : 5 ≤ n) {x y : Fin n
   exact Prod.ext (Fin.ext (BitString.lowBits_injective_of_lt
     (t₁.isLt.trans_le hpow) (t₂.isLt.trans_le hpow) hlow)) rfl
 
-/-! ### Polynomial-time certificates and uniform finite-probability helpers -/
-
-private theorem bitsLowUnary {α : Type} {input : α ↪ List Bool} {width value : α → ℕ}
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hvalue : ComputableInPolyTime value input encUnary) :
-    ComputableInPolyTime (fun a => BitString.lowBits (width a) (value a)) input encBits :=
-  ComputableInPolyTime.bitsLow hwidth (ComputableInPolyTime.unary_to_binary.comp' hvalue)
-
-private theorem insertBitAt_poly {α : Type} {input : α ↪ List Bool}
-    {w : α → List Bool} {i : α → ℕ} {b : α → Bool}
-    (hw : ComputableInPolyTime w input encBits)
-    (hi : ComputableInPolyTime i input encUnary)
-    (hb : ComputableInPolyTime b input encBool) :
-    ComputableInPolyTime (fun a => insertBitAt (w a) (i a) (b a)) input encBits :=
-  ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsTakeWithInput hw hi)
-    (ComputableInPolyTime.bitsCons hb
-      (ComputableInPolyTime.bitsDropWithInput hw hi))
-
-private theorem spliceOne_poly {α : Type} {input : α ↪ List Bool}
-    {n x t : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encUnary)
-    (ht : ComputableInPolyTime t input encUnary) (b : Bool) :
-    ComputableInPolyTime (fun a => spliceOne (n a) (x a) (t a) b) input encBits :=
-  insertBitAt_poly (bitsLowUnary (hn.unary_sub' (.const 1)) ht) hx (.const b)
-
-private theorem spliceTwo_poly {α : Type} {input : α ↪ List Bool}
-    {n x y t : α → ℕ} (hn : ComputableInPolyTime n input encUnary)
-    (hx : ComputableInPolyTime x input encUnary)
-    (hy : ComputableInPolyTime y input encUnary)
-    (ht : ComputableInPolyTime t input encUnary) (bx by_ : Bool) :
-    ComputableInPolyTime (fun a => spliceTwo (n a) (x a) (y a) (t a) bx by_) input encBits :=
-  insertBitAt_poly
-    (insertBitAt_poly (bitsLowUnary (hn.unary_sub' (.const 2)) ht) hx (.const bx))
-    hy (.const by_)
+/-! ### Uniform finite-probability helpers -/
 
 private theorem uniformOfFintype_exists_le {α ι : Type*} [Fintype α] [Nonempty α] [Fintype ι]
     (P : ι → α → Bool) [DecidablePred fun a => ∃ i, P i a = true] :
@@ -539,45 +498,21 @@ def isolatedVarDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_isoQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => isoQueries p.1)
-      (encProd encUnary encBits) (encList encBits) := by
-  let E0 := encProd encUnary encBits
-  let E1 := encProd E0 encUnary
-  let hn0 := ComputableInPolyTime.fst encUnary encBits
-  let hn1 := (ComputableInPolyTime.fst E0 encUnary).fst'
-  let hp2 := ComputableInPolyTime.fst E1 encUnary
-  exact ComputableInPolyTime.flatMapWithInput hn0.unary_range'
-    (ComputableInPolyTime.flatMapWithInput hn1.unary_range'
-      ((spliceOne_poly hp2.fst'.fst' hp2.snd' (ComputableInPolyTime.snd E1 encUnary) false).cons'
-        ((spliceOne_poly hp2.fst'.fst' hp2.snd' (ComputableInPolyTime.snd E1 encUnary) true).cons'
-          (.const []))))
-
-private theorem computableInPolyTime_rowEq2 :
-    ComputableInPolyTime (fun p : List Bool × ℕ => rowEq2 p.1 p.2)
-      (encProd encBits encUnary) encBool :=
-  let hrow := ComputableInPolyTime.bitsRowWithInput (.const 2)
-    (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
-  (ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).beq
-    (ComputableInPolyTime.bitsGetDWithInput hrow (.const 1) false)
+      (encProd encUnary encBits) (encList encBits) :=
+  ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+    (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+      (by realize_ppt [spliceOne, insertBitAt]))
 
 private theorem computableInPolyTime_checkIsoAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkIsoAnswers p.1.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBool := by
-  let E0 := encProd (encProd encUnary encBits) encBits
-  let hp1 := ComputableInPolyTime.fst E0 encUnary
-  let hn1 := hp1.fst'.fst'
-  exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
-    (ComputableInPolyTime.allWithEncoding computableInPolyTime_rowEq2
-      (ComputableInPolyTime.bitsRowWithInput
-        ((ComputableInPolyTime.const 2).unary_mul' hn1)
-        (ComputableInPolyTime.snd E0 encUnary) hp1.snd')
-      hn1.unary_range')
+  realize_ppt [checkIsoAnswers, rowEq2]
 
 /-- `isolatedVarDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_isolatedVarDistinguisher : IsOraclePPT encBool isolatedVarDistinguisher := by
-  have hq := computableInPolyTime_isoQueries
-  have hc := computableInPolyTime_checkIsoAnswers
-  ppt [isolatedVarDistinguisher]
+  have _ := computableInPolyTime_isoQueries
+  have _ := computableInPolyTime_checkIsoAnswers
+  realize_ppt [isolatedVarDistinguisher]
 
 private theorem length_isoQueries (n : ℕ) : (isoQueries n).length = 2 * n ^ 2 := by
   simp only [isoQueries, List.length_flatMap, List.map_const', List.length_range,
@@ -781,72 +716,22 @@ def criticalPathDistinguisher : OracleDistinguisher :=
 
 private theorem computableInPolyTime_critQueries :
     ComputableInPolyTime (fun p : ℕ × List Bool => critQueries p.1)
-      (encProd encUnary encBits) (encList encBits) := by
-  let E0 := encProd encUnary encBits
-  let E1 := encProd E0 encUnary
-  let E2 := encProd E1 encUnary
-  let hp3 := ComputableInPolyTime.fst E2 encUnary
-  have hs (bx by_ : Bool) := spliceTwo_poly hp3.fst'.fst'.fst' hp3.fst'.snd' hp3.snd'
-    (ComputableInPolyTime.snd E2 encUnary) bx by_
-  exact ComputableInPolyTime.flatMapWithInput
-    (ComputableInPolyTime.fst encUnary encBits).unary_range'
-    (ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.fst E0 encUnary).fst'.unary_range'
-      (ComputableInPolyTime.flatMapWithInput
-        (ComputableInPolyTime.fst E1 encUnary).fst'.fst'.unary_range'
-        ((hs false false).cons' ((hs true false).cons'
-          ((hs false true).cons' ((hs true true).cons' (ComputableInPolyTime.const [])))))))
-
-private theorem computableInPolyTime_rowQuadTest (f : QuadBool → Bool) :
-    ComputableInPolyTime
-      (fun p : List Bool × ℕ =>
-        f ((BitString.listRow 4 p.2 p.1).getD 0 false,
-           (BitString.listRow 4 p.2 p.1).getD 1 false,
-           (BitString.listRow 4 p.2 p.1).getD 2 false,
-           (BitString.listRow 4 p.2 p.1).getD 3 false))
-      (encProd encBits encUnary) encBool := by
-  have hrow := ComputableInPolyTime.bitsRowWithInput (.const 4)
-    (ComputableInPolyTime.snd encBits encUnary) (ComputableInPolyTime.fst encBits encUnary)
-  have h := (ComputableInPolyTime.of_finite
-    (encIn := encProd encBool (encProd encBool (encProd encBool encBool)))
-    (encOut := encBool) f).comp'
-    ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 0) false).prod
-      ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 1) false).prod
-        ((ComputableInPolyTime.bitsGetDWithInput hrow (.const 2) false).prod
-          (ComputableInPolyTime.bitsGetDWithInput hrow (.const 3) false))))
-  exact h
+      (encProd encUnary encBits) (encList encBits) :=
+  ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+    (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+      (ComputableInPolyTime.flatMapWithInput (by realize_ppt)
+        (by realize_ppt [spliceTwo, insertBitAt])))
 
 private theorem computableInPolyTime_checkCritAnswers :
     ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => checkCritAnswers p.1.1 p.2)
       (encProd (encProd encUnary encBits) encBits) encBool := by
-  let E0 := encProd (encProd encUnary encBits) encBits
-  let E1 := encProd E0 encUnary
-  let hp2 := ComputableInPolyTime.fst E1 encUnary
-  let hn2 := hp2.fst'.fst'.fst'
-  let hy2 := ComputableInPolyTime.snd E1 encUnary
-  have h4n2 := (ComputableInPolyTime.const 4).unary_mul' hn2
-  have hrxy2 := ComputableInPolyTime.bitsRowWithInput h4n2 hy2
-    (ComputableInPolyTime.bitsRowWithInput (hn2.unary_mul' h4n2) hp2.snd' hp2.fst'.snd')
-  have hbody := (ComputableInPolyTime.of_finite
-    (encIn := encProd encBool (encProd encBool encBool))
-    (encOut := encBool)
-    (fun b : Bool × Bool × Bool => b.1 && (b.2.1 || b.2.2))).comp'
-    ((hp2.snd'.unary_lt' hy2).prod
-      ((ComputableInPolyTime.allWithEncoding
-          (computableInPolyTime_rowQuadTest fun q => !isAnd4 q.1 q.2.1 q.2.2.1 q.2.2.2)
-          hrxy2 hn2.unary_range').prod
-        (ComputableInPolyTime.allWithEncoding
-          (computableInPolyTime_rowQuadTest fun q => !isXor4 q.1 q.2.1 q.2.2.1 q.2.2.2)
-          hrxy2 hn2.unary_range')))
-  exact ComputableInPolyTime.anyWithInput
-    (ComputableInPolyTime.fst (encProd encUnary encBits) encBits).fst'.unary_range'
-    (ComputableInPolyTime.anyWithInput
-      (ComputableInPolyTime.fst E0 encUnary).fst'.fst'.unary_range' hbody)
+  realize_ppt [checkCritAnswers, rowNotAnd4, rowNotXor4, isAnd4, isXor4]
 
 /-- `criticalPathDistinguisher` is a uniform strict oracle-PPT adversary. -/
 theorem isOraclePPT_criticalPathDistinguisher : IsOraclePPT encBool criticalPathDistinguisher := by
-  have hq := computableInPolyTime_critQueries
-  have hc := computableInPolyTime_checkCritAnswers
-  ppt [criticalPathDistinguisher]
+  have _ := computableInPolyTime_critQueries
+  have _ := computableInPolyTime_checkCritAnswers
+  realize_ppt [criticalPathDistinguisher]
 
 private theorem length_critQueries (n : ℕ) : (critQueries n).length = 4 * n ^ 3 := by
   simp only [critQueries, List.length_flatMap, List.map_const', List.length_range,

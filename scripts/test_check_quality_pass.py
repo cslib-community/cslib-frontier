@@ -128,15 +128,65 @@ class RecognizedTemplateTests(unittest.TestCase):
             "## `Quality pass:`",
             "## **Quality pass:**",
             "### **Quality pass**",
+            "## Quality pass (Q1–Q5)",
+            "## Quality pass (Q1-Q5):",
+            "### **Quality pass (Q1–Q5)**",
+            "### Quality pass (`Q1`–`Q5`)",
+            "## Quality pass ##",
+            "Quality pass (Q1–Q5):",
+            "**Quality pass (Q1–Q5):**",
+            "Quality pass (Q1–Q5)",
         )
         items = "- Q1: checked — reused `Foo`.\n" + TAIL_Q2_Q5
         for hdr in headers:
             rep = cqp.check_body(f"Intro.\n\n{hdr}\n\n{items}")
             self.assertFalse(rep.needs_notice, (hdr, rep))
         # Colonless plain headers also work with no blank line before `- Q1`.
-        for hdr in ("Quality pass", "**Quality pass**", "`Quality pass`"):
+        for hdr in ("Quality pass", "**Quality pass**", "`Quality pass`", "Quality pass (Q1–Q5)"):
             rep = cqp.check_body(f"Intro.\n\n{hdr}\n{items}")
             self.assertFalse(rep.needs_notice, (hdr, rep))
+
+    def test_setext_underline_headers_and_boundaries(self):
+        items = "- Q1: checked — reused `Foo`.\n" + TAIL_Q2_Q5
+        for hdr in (
+            "Quality pass\n---",
+            "Quality pass\n===",
+            "Quality pass:\n---",
+            "**Quality pass**\n---",
+            "Quality pass (Q1–Q5)\n--------------------",
+            "Quality pass (Q1-Q5)\n===",
+        ):
+            for sep in ("\n\n", "\n"):
+                rep = cqp.check_body(f"Intro.\n\n{hdr}{sep}{items}")
+                self.assertFalse(rep.needs_notice, (hdr, sep, rep))
+
+        # Missing and placeholder items are enforced under setext headers.
+        missing_q5 = (
+            "Quality pass\n---\n\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q4: checked — 20 lines.\n"
+        )
+        rep_miss = cqp.check_body(missing_q5)
+        self.assertFalse(rep_miss.format_advisory)
+        self.assertEqual(rep_miss.missing_items, ("Q5",))
+
+        # A trailing setext heading (`Validation\n===`) terminates the block before a later item.
+        trailing_setext = (
+            "Quality pass\n---\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q4: checked — 20 lines.\n"
+            "Validation\n===\n- Q5: n/a — outside block.\n"
+        )
+        self.assertEqual(cqp.check_body(trailing_setext).missing_items, ("Q5",))
+
+        # Setext heading followed only by prose emits format_advisory.
+        prose_setext = "Quality pass\n---\n\nChecked reuse and proof lengths.\n"
+        self.assertTrue(cqp.check_body(prose_setext).format_advisory)
+
+        # Negative control: mismatched header wrappers and double colons stay format advisories.
+        for bad_hdr in ("## **Quality pass", "## Quality pass::", "**Quality pass:**:"):
+            rep = cqp.check_body(f"{bad_hdr}\n\n{items}")
+            self.assertTrue(rep.format_advisory, (bad_hdr, rep))
 
     def test_colonless_plain_header_pr12440_and_boundaries(self):
         # Exact PR #12440 description: column-0 `Quality pass` without a colon followed by Q1–Q5.
@@ -320,15 +370,34 @@ class PlaceholderAndStatusTests(unittest.TestCase):
             "- Q1:\n  Reuse: …",
             "- Q1:\n  Reuse: TODO",
             "- Q1\n  Reuse\n  (Mathlib / CSLib): …",
+            "- Q1: <status> — <note>",
+            "- Q1 Reuse: <changed|checked|declined|n/a> — <1-2 sentence note>",
+            "- Q1: **<status>** — (<1-2 sentence note>).",
+            "- Q1: `<status>` / `<note>`",
+            "- Q1:\n  <status>\n  <note>",
+            "- Q1 Reuse: checked — <note1> / <note2>",
         ):
             rep = cqp.check_body(f"Quality pass:\n{bad_q1}\n{TAIL_Q2_Q5}")
             self.assertEqual(rep.placeholder_items, ("Q1",), bad_q1)
+            self.assertEqual(rep.missing_status_items, (), bad_q1)
 
-        # Angle-bracket URL is not a placeholder.
+        # Angle-bracket URLs and real prose mentioning `<...>` or comparisons are NOT placeholders.
         url_body = "Quality pass:\n- Q1 Reuse: <https://example.com>\n" + TAIL_Q2_Q5
         rep_url = cqp.check_body(url_body)
         self.assertEqual(rep_url.placeholder_items, ())
         self.assertEqual(rep_url.missing_status_items, ("Q1",))
+
+        for non_ph_q1 in (
+            "- Q1 Reuse: checked — replaced `<old>` with `new` in `Foo.lean`.",
+            "- Q1 Reuse: checked — verified `a < b` and `b < c`.",
+            "- Q1 Reuse: checked — see <https://example.com> for details.",
+        ):
+            rep = cqp.check_body(f"Quality pass:\n{non_ph_q1}\n{TAIL_Q2_Q5}")
+            self.assertFalse(rep.needs_notice, (non_ph_q1, rep))
+
+        # URL combined with `<note>` is not treated as bare placeholder fill.
+        url_mix = "Quality pass:\n- Q1 Reuse: <https://example.com> — <note>\n" + TAIL_Q2_Q5
+        self.assertEqual(cqp.check_body(url_mix).placeholder_items, ())
 
     def test_tagged_placeholders(self):
         for bad_q1 in (
@@ -518,6 +587,9 @@ class LinearTimeTests(unittest.TestCase):
             "degenerate_comments": "<!-->" * 12_000,
             "colonless_blanks": "Quality pass\n" + "\n" * 30_000 + "prose\n",
             "colonless_repeated": "Quality pass\n" * 5_000,
+            "multi_angle_mismatch": "Quality pass:\n- Q1: " + "<a> " * 15_000 + "x",
+            "unclosed_angles": "Quality pass:\n- Q1: " + "<a" * 30_000,
+            "setext_underlines": "Quality pass\n" + "-" * 60_000 + "\n",
         }
         for name, text in payloads.items():
             t0 = time.perf_counter()
@@ -634,9 +706,48 @@ class CliTests(unittest.TestCase):
         })
         ok = subprocess.CompletedProcess([], 0, stdout=payload, stderr="")
         buf = io.StringIO()
-        with mock.patch.object(cqp.subprocess, "run", return_value=ok), redirect_stdout(buf):
+        with mock.patch.object(cqp.subprocess, "run", return_value=ok) as run_mock, redirect_stdout(buf):
             self.assertEqual(cqp.main(["--pr", "11020", "--strict"]), 1)
         self.assertIn("No `Quality pass:`", buf.getvalue())
+        self.assertEqual(run_mock.call_count, 1)
+
+        # >100-file PR where the first 100 files are non-library falls back to `gh api --paginate`
+        # and finds a library file past index 100.
+        trunc_payload = json.dumps({
+            "createdAt": POST_CUTOFF,
+            "body": "No block.",
+            "changedFiles": 105,
+            "files": [{"path": f"CslibFrontierTests/T{i}.lean"} for i in range(100)],
+        })
+        paged_files = "\n".join(
+            [f"CslibFrontierTests/T{i}.lean" for i in range(100)]
+            + ["CslibFrontier/LateLib.lean"]
+        ) + "\n"
+        side_effects = [
+            subprocess.CompletedProcess([], 0, stdout=trunc_payload, stderr=""),
+            subprocess.CompletedProcess([], 0, stdout=paged_files, stderr=""),
+        ]
+        buf = io.StringIO()
+        with mock.patch.object(cqp.subprocess, "run", side_effect=side_effects) as run_mock, \
+                redirect_stdout(buf):
+            self.assertEqual(cqp.main(["--pr", "12999", "--strict"]), 1)
+        self.assertIn("No `Quality pass:`", buf.getvalue())
+        self.assertEqual(run_mock.call_count, 2)
+        self.assertIn("--paginate", run_mock.call_args_list[1].args[0])
+
+        # Non-library PR with <100 files does NOT trigger a redundant pagination call.
+        small_nonlib = json.dumps({
+            "createdAt": POST_CUTOFF,
+            "body": "No block.",
+            "changedFiles": 2,
+            "files": [{"path": "scripts/a.py"}, {"path": "scripts/b.py"}],
+        })
+        with mock.patch.object(
+            cqp.subprocess, "run",
+            return_value=subprocess.CompletedProcess([], 0, stdout=small_nonlib, stderr=""),
+        ) as run_mock, redirect_stdout(io.StringIO()):
+            self.assertEqual(cqp.main(["--pr", "13000", "--strict"]), 0)
+        self.assertEqual(run_mock.call_count, 1)
 
         err = subprocess.CalledProcessError(1, ["gh"], stderr="boom")
         buf = io.StringIO()

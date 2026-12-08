@@ -356,24 +356,14 @@ theorem fpl_stability_step (v : α → ι → ℝ) {ε R : ℝ} (hε : 0 ≤ ε)
       fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a ≤ (volume ((S \ S') ∩ A a)).toReal := by
     rw [hprob_succ a]
     change (volume (S ∩ A a)).toReal - (volume (S' ∩ A a)).toReal ≤ _
-    have hsplit : S ∩ A a = ((S ∩ S') ∩ A a) ∪ ((S \ S') ∩ A a) := by
-      ext u
-      simp only [Set.mem_inter_iff, Set.mem_union, Set.mem_sdiff]
-      tauto
-    have hvol : volume (S ∩ A a) = volume ((S ∩ S') ∩ A a) + volume ((S \ S') ∩ A a) := by
-      rw [hsplit]
-      exact measure_union (Set.disjoint_left.mpr fun _ h1 h2 => h2.1.2 h1.1.2)
-        ((isClosed_Icc.measurableSet.diff isClosed_Icc.measurableSet).inter (hA_meas a))
-    have htoReal : (volume (S ∩ A a)).toReal =
-        (volume ((S ∩ S') ∩ A a)).toReal + (volume ((S \ S') ∩ A a)).toReal := by
-      rw [hvol, ENNReal.toReal_add
-        (ne_top_of_le_ne_top hS_fin
-          (measure_mono (Set.inter_subset_left.trans Set.inter_subset_left)))
-        (ne_top_of_le_ne_top hS_fin
-          (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset)))]
-    have hmono : (volume ((S ∩ S') ∩ A a)).toReal ≤ (volume (S' ∩ A a)).toReal :=
-      ENNReal.toReal_mono (ne_top_of_le_ne_top hS'_fin (measure_mono Set.inter_subset_left))
-        (measure_mono (Set.inter_subset_inter_left (A a) Set.inter_subset_right))
+    have hsub : S ∩ A a ⊆ (S' ∩ A a) ∪ ((S \ S') ∩ A a) := fun u ⟨huS, huA⟩ =>
+      if huS' : u ∈ S' then Or.inl ⟨huS', huA⟩ else Or.inr ⟨⟨huS, huS'⟩, huA⟩
+    have hvol := (measure_mono (μ := volume) hsub).trans (measure_union_le _ _)
+    have hfin1 : volume (S' ∩ A a) ≠ ⊤ :=
+      ne_top_of_le_ne_top hS'_fin (measure_mono Set.inter_subset_left)
+    have hfin2 : volume ((S \ S') ∩ A a) ≠ ⊤ :=
+      ne_top_of_le_ne_top hS_fin (measure_mono (Set.inter_subset_left.trans Set.sdiff_subset))
+    ennreal_to_real at hvol
     linarith
   calc ∑ a : α, (fplProb v ε ℓ t a - fplProb v ε ℓ (t + 1) a) * h a
       ≤ ∑ a : α, (volume ((S \ S') ∩ A a)).toReal * h a :=

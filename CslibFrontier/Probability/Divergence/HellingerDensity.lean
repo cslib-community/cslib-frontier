@@ -1,0 +1,195 @@
+/-
+Copyright (c) 2026 Matthew Doty. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Matthew Doty
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import Mathlib.Probability.Distributions.Gaussian.Real
+import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
+import Mathlib.MeasureTheory.Integral.Pi
+
+/-!
+# Hellinger affinity of densities and Le Cam's inequality
+
+For two probability densities `f` and `g` with respect to a measure `ρ`, the *Hellinger affinity*
+(Bhattacharyya coefficient) is `B = ∫ √f √g dρ`; the squared Hellinger distance in the convention
+of [Tsybakov2009] (Definition 2.3, Eq. (2.12), p. 83) is `H² = ∫ (√f - √g)² dρ = 2 (1 - B)`
+(property (iii), p. 83).
+
+This file proves the steps that the trace bounds of `Probability/DitherMixture` need, for measures
+given by explicit real densities. It is not a general theory of Hellinger distance for measures,
+and it does not state the cited results in full:
+
+* **An advantage bound from the affinity**
+  (`Cslib.Probability.abs_measureReal_withDensity_sub_le`): every measurable set `A` has
+  `|P A - Q A| ≤ √(1 - B²)`. This is a step after [Tsybakov2009], Lemma 2.3, Eq. (2.17), p. 86,
+  for explicit densities: only the upper bound `V ≤ H √(1 - H² / 4)`, rewritten with
+  `H² = 2 (1 - B)`; the lower bound of that lemma is not proved. The proof writes
+  `P A - Q A = ∫ (1_A - 1/2) (f - g)` and applies the Cauchy–Schwarz inequality to
+  `((1_A - 1/2) (√f - √g)) · (√f + √g)`.
+* **The Gaussian affinity** (`Cslib.Probability.integral_sqrt_gaussianPDFReal_mul_sqrt`): for two
+  Gaussian densities of equal variance `v`, `B = exp (-(m₀ - m₁)² / (8 v))`, by completing the
+  square pointwise; and its product form over independent coordinates
+  (`Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`). These are proved here, not
+  taken from a source.
+* **Affinities of product densities** (`Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`): the
+  affinity of product densities is the product of the affinities, a step after [Tsybakov2009],
+  property (iv), p. 83, for densities with respect to a product measure.
+
+## Main results
+
+* `Cslib.Probability.integrable_sqrt_mul_sqrt`: `√f √g` is integrable.
+* `Cslib.Probability.abs_measureReal_withDensity_sub_le`: the advantage bound (upper bound of
+  Le Cam's inequality, explicit densities).
+* `Cslib.Probability.integral_sqrt_gaussianPDFReal_mul_sqrt`,
+  `Cslib.Probability.integral_sqrt_prod_gaussianPDFReal_mul_sqrt`: Gaussian affinities.
+* `Cslib.Probability.integral_sqrt_prod_mul_sqrt_prod`: affinities of product densities.
+
+## References
+
+* [A. B. Tsybakov, *Introduction to Nonparametric Estimation*][Tsybakov2009], §2.4: Definition
+  2.3 and properties (iii)–(iv), p. 83; Lemma 2.3, Eq. (2.17), p. 86.
+-/
+
+public section
+
+namespace Cslib.Probability
+
+open MeasureTheory ProbabilityTheory
+open scoped ENNReal NNReal
+
+variable {X : Type*} [MeasurableSpace X] {ρ : Measure X} {f g : X → ℝ}
+
+/-- The product `√f √g` of the square roots of two nonnegative integrable functions is
+integrable, being at most `(f + g) / 2`. -/
+theorem integrable_sqrt_mul_sqrt (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrable f ρ)
+    (hg : Integrable g ρ) : Integrable (fun x => √(f x) * √(g x)) ρ := by
+  refine ((hf.add hg).div_const 2).mono'
+    ((Real.continuous_sqrt.comp_aestronglyMeasurable hf.1).mul
+      (Real.continuous_sqrt.comp_aestronglyMeasurable hg.1)) (ae_of_all _ fun x => ?_)
+  rw [Real.norm_of_nonneg (by positivity)]
+  have := two_mul_le_add_sq √(f x) √(g x)
+  rw [Real.sq_sqrt (hf0 x), Real.sq_sqrt (hg0 x)] at this
+  simp only [Pi.add_apply]
+  linarith
+
+/-- **An advantage bound from the Hellinger affinity**, for explicit probability densities. If
+`f, g ≥ 0` are integrable with `∫ f = ∫ g = 1`, every measurable set `A` has
+`|P A - Q A| ≤ √(1 - B²)` for the laws `P`, `Q` with densities `f`, `g` and the affinity
+`B = ∫ √f √g`. A step after [Tsybakov2009], Lemma 2.3, Eq. (2.17), p. 86: only its upper bound,
+rewritten with `H² = 2 (1 - B)`, and only for measures with explicit densities. -/
+theorem abs_measureReal_withDensity_sub_le (hf0 : 0 ≤ f) (hg0 : 0 ≤ g) (hf : Integrable f ρ)
+    (hg : Integrable g ρ) (hf1 : ∫ x, f x ∂ρ = 1) (hg1 : ∫ x, g x ∂ρ = 1) {A : Set X}
+    (hA : MeasurableSet A) :
+    |(ρ.withDensity fun x => ENNReal.ofReal (f x)).real A -
+        (ρ.withDensity fun x => ENNReal.ofReal (g x)).real A| ≤
+      √(1 - (∫ x, √(f x) * √(g x) ∂ρ) ^ 2) := by
+  set s : X → ℝ := fun x => A.indicator (fun _ => (1 : ℝ)) x - 1 / 2
+  have hs2 (x : X) : s x ^ 2 = 1 / 4 := by
+    by_cases hx : x ∈ A <;> simp [s, hx] <;> norm_num
+  have hB := integrable_sqrt_mul_sqrt hf0 hg0 hf hg
+  have hsq (x : X) : √(f x) ^ 2 = f x := Real.sq_sqrt (hf0 x)
+  have hsq' (x : X) : √(g x) ^ 2 = g x := Real.sq_sqrt (hg0 x)
+  -- the three integrands of the Cauchy–Schwarz inequality, written through `f`, `g`, `√f √g`
+  have hu (x : X) : (s x * (√(f x) - √(g x))) ^ 2 =
+      (f x + g x - 2 * (√(f x) * √(g x))) / 4 := by
+    rw [mul_pow, hs2]; nlinarith [hsq x, hsq' x]
+  have hw (x : X) : (√(f x) + √(g x)) ^ 2 = f x + g x + 2 * (√(f x) * √(g x)) := by
+    nlinarith [hsq x, hsq' x]
+  have huw (x : X) : s x * (√(f x) - √(g x)) * (√(f x) + √(g x)) =
+      A.indicator (fun y => f y - g y) x - (f x - g x) / 2 := by
+    have : (√(f x) - √(g x)) * (√(f x) + √(g x)) = f x - g x := by nlinarith [hsq x, hsq' x]
+    by_cases hx : x ∈ A <;> simp only [s, hx, Set.indicator_of_mem, Set.indicator_of_notMem,
+      not_false_eq_true, mul_assoc, this] <;> ring
+  have hI1 : Integrable (fun x => f x + g x - 2 * (√(f x) * √(g x))) ρ :=
+    (hf.add hg).sub (hB.const_mul 2)
+  have hI2 : Integrable (fun x => f x + g x + 2 * (√(f x) * √(g x))) ρ :=
+    (hf.add hg).add (hB.const_mul 2)
+  have hI3 : Integrable (fun x => A.indicator (fun y => f y - g y) x - (f x - g x) / 2) ρ :=
+    ((hf.sub hg).indicator hA).sub ((hf.sub hg).div_const 2)
+  have hcs := sq_integral_mul_le (P := ρ) (f := fun x => s x * (√(f x) - √(g x)))
+    (g := fun x => √(f x) + √(g x)) (by simpa only [hu] using hI1.div_const 4)
+    (by simpa only [hw] using hI2) (by simpa only [huw] using hI3)
+  simp only [hu, hw, huw] at hcs
+  have hfg : Integrable (fun x => f x - g x) ρ := hf.sub hg
+  have hfg' : Integrable (fun x => f x + g x) ρ := hf.add hg
+  have e1 : ∫ x, (A.indicator (fun y => f y - g y) x - (f x - g x) / 2) ∂ρ =
+      (∫ x in A, f x ∂ρ) - ∫ x in A, g x ∂ρ := by
+    rw [integral_sub (hfg.indicator hA) (hfg.div_const 2), integral_indicator hA,
+      integral_sub hf.integrableOn hg.integrableOn, integral_div, integral_sub hf hg, hf1, hg1]
+    ring
+  have e2 : ∫ x, (f x + g x - 2 * (√(f x) * √(g x))) / 4 ∂ρ =
+      (2 - 2 * ∫ x, √(f x) * √(g x) ∂ρ) / 4 := by
+    rw [integral_div, integral_sub hfg' (hB.const_mul 2), integral_add hf hg,
+      integral_const_mul, hf1, hg1]
+    ring
+  have e3 : ∫ x, (f x + g x + 2 * (√(f x) * √(g x))) ∂ρ = 2 + 2 * ∫ x, √(f x) * √(g x) ∂ρ := by
+    rw [integral_add hfg' (hB.const_mul 2), integral_add hf hg, integral_const_mul, hf1,
+      hg1]
+    ring
+  rw [e1, e2, e3] at hcs
+  have hm (u : X → ℝ) (hu0 : 0 ≤ u) (hu : Integrable u ρ) :
+      (ρ.withDensity fun x => ENNReal.ofReal (u x)).real A = ∫ x in A, u x ∂ρ := by
+    rw [withDensity_real_apply_eq_integral (hu.aemeasurable.ennreal_ofReal.restrict)
+      (ae_of_all _ fun _ _ => ENNReal.ofReal_lt_top) hA.nullMeasurableSet]
+    exact setIntegral_congr_fun hA fun x _ => ENNReal.toReal_ofReal (hu0 x)
+  rw [hm f hf0 hf, hm g hg0 hg]
+  refine Real.abs_le_sqrt ?_
+  nlinarith [hcs]
+
+/-- Pointwise, the geometric mean of two Gaussian densities of variance `v` is
+`exp (-(m₀ - m₁)² / (8 v))` times the Gaussian density at the midpoint `(m₀ + m₁) / 2`. -/
+private theorem sqrt_gaussianPDFReal_mul_sqrt (m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) (x : ℝ) :
+    √(gaussianPDFReal m₀ v x) * √(gaussianPDFReal m₁ v x) =
+      Real.exp (-(m₀ - m₁) ^ 2 / (8 * v)) * gaussianPDFReal ((m₀ + m₁) / 2) v x := by
+  have hv' : (0 : ℝ) < v := by positivity
+  simp only [gaussianPDFReal]
+  set c := (√(2 * Real.pi * v))⁻¹
+  have hc : 0 ≤ c := by positivity
+  rw [← Real.sqrt_mul (by positivity), show c * Real.exp (-(x - m₀) ^ 2 / (2 * v)) *
+      (c * Real.exp (-(x - m₁) ^ 2 / (2 * v))) =
+      c ^ 2 * Real.exp (-(x - m₀) ^ 2 / (2 * v) + -(x - m₁) ^ 2 / (2 * v)) by
+    rw [Real.exp_add]; ring, Real.sqrt_mul (sq_nonneg c), Real.sqrt_sq hc, ← Real.exp_half,
+    mul_left_comm, ← Real.exp_add]
+  congr 2
+  field_simp
+  ring
+
+/-- **Hellinger affinity of two Gaussians** of equal variance `v ≠ 0`:
+`∫ √φ_{m₀} √φ_{m₁} = exp (-(m₀ - m₁)² / (8 v))`. -/
+theorem integral_sqrt_gaussianPDFReal_mul_sqrt (m₀ m₁ : ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x, √(gaussianPDFReal m₀ v x) * √(gaussianPDFReal m₁ v x) =
+      Real.exp (-(m₀ - m₁) ^ 2 / (8 * v)) := by
+  simp only [sqrt_gaussianPDFReal_mul_sqrt m₀ m₁ hv, integral_const_mul,
+    integral_gaussianPDFReal_eq_one _ hv, mul_one]
+
+/-- **The affinity of product densities.** For product densities on a finite product, the
+affinity is the product of the affinities of the factors. A step after [Tsybakov2009],
+property (iv), p. 83, for explicit densities with respect to a product measure. -/
+theorem integral_sqrt_prod_mul_sqrt_prod {ι : Type*} [Fintype ι] {E : ι → Type*}
+    [∀ i, MeasurableSpace (E i)] {μ : (i : ι) → Measure (E i)} [∀ i, SigmaFinite (μ i)]
+    {f g : (i : ι) → E i → ℝ} (hf0 : ∀ i x, 0 ≤ f i x) (hg0 : ∀ i x, 0 ≤ g i x) :
+    ∫ x, √(∏ i, f i (x i)) * √(∏ i, g i (x i)) ∂Measure.pi μ =
+      ∏ i, ∫ x, √(f i x) * √(g i x) ∂μ i := by
+  simp only [Real.sqrt_prod _ fun i _ => hf0 i _, Real.sqrt_prod _ fun i _ => hg0 i _,
+    ← Finset.prod_mul_distrib]
+  exact integral_fintype_prod_eq_prod (fun i x => √(f i x) * √(g i x))
+
+/-- **Hellinger affinity of two Gaussian vectors** with independent coordinates of variance
+`v ≠ 0`: `exp (-‖m₀ - m₁‖² / (8 v))`. -/
+theorem integral_sqrt_prod_gaussianPDFReal_mul_sqrt {ι : Type*} [Fintype ι] (m₀ m₁ : ι → ℝ)
+    {v : ℝ≥0} (hv : v ≠ 0) :
+    ∫ x : ι → ℝ, √(∏ k, gaussianPDFReal (m₀ k) v (x k)) *
+        √(∏ k, gaussianPDFReal (m₁ k) v (x k)) =
+      Real.exp (-(∑ k, (m₀ k - m₁ k) ^ 2) / (8 * v)) := by
+  rw [volume_pi, integral_sqrt_prod_mul_sqrt_prod (f := fun k => gaussianPDFReal (m₀ k) v)
+    (g := fun k => gaussianPDFReal (m₁ k) v) (fun _ _ => gaussianPDFReal_nonneg _ _ _)
+    (fun _ _ => gaussianPDFReal_nonneg _ _ _)]
+  simp only [integral_sqrt_gaussianPDFReal_mul_sqrt _ _ hv, ← Real.exp_sum, ← Finset.sum_div,
+    Finset.sum_neg_distrib]
+
+end Cslib.Probability

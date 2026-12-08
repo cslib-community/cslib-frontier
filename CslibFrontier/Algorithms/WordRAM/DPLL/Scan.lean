@@ -271,7 +271,7 @@ theorem litBody_spec (π : List (Literal ℕ)) (l : Literal ℕ) (r : LitRegs) (
   cases hn : π.contains l.negate <;> cases hp : π.contains l <;> cases o <;>
     simp only [hn, hp, Bool.toNat_false, Bool.toNat_true, Option.isSome_none, Option.isSome_some,
       Option.getD_none, Option.getD_some] at hvl hvn hopf hov <;>
-    wram_exec [hlit, hone, hzero, hvl, hvn, hxor, hshr, hcnt, huc, hsat, hopf, hov] <;>
+    wram_exec * [hxor, hshr] <;>
     wram_simp [litStep, hn, hp, hsat, huc, hopf, hov] <;> simp
 
 /-- **The literal loop** folds `litStep` over the literals at `lptr`, and leaves memory
@@ -298,8 +298,7 @@ theorem litLoop_spec (π : List (Literal ℕ)) (ls : Clause ℕ) (r : LitRegs) (
     have := litStep_cnt_le π r' l
     refine ⟨by omega, ?_⟩
     wram_call (litBody_spec π l r' _ N ..) framed with v' m' ⟨rfl, hz, hzp⟩
-    exact ⟨_, rfl, by omega, fun l' h => hN' l' (by simp [h]), hzp ▸ hrest, hz,
-      hfc.of_le (by omega), hsc⟩
+    exact ⟨_, rfl, by omega, fun l' h => hN' l' (by simp [h]), hzp ▸ hrest, hz, by fits, hsc⟩
   case post =>
     rintro v m ⟨r', rfl, he, -, -, hr', -, hsc⟩
     exact ⟨by simp; omega, rfl, hsc ▸ hr', he⟩
@@ -322,16 +321,16 @@ theorem clauseEnd_spec (π : List (Literal ℕ)) (r : LitRegs) (s : ScanRegs) (x
   rcases Nat.lt_trichotomy k 1 with hk | rfl | hk
   · obtain rfl : k = 0 := by omega
     cases b <;>
-      wram_exec [hcnt, hsat, hzero, hone] <;>
+      wram_exec * [] <;>
       wram_simp [endClause, hconf, halls, huf, hunit, hopf, hov] <;> simp
   · have hmem := hu rfl
     cases su <;> cases b <;> cases hco : codeOn π u <;> rw [hco] at hmem <;>
-      wram_exec [hcnt, huc, hsat, huf, hzero, hone, hmem] <;>
+      wram_exec * [] <;>
       wram_simp [endClause, hco, hconf, halls, huf, hunit, hopf, hov] <;> simp
   · have hk0 : k ≠ 0 := by omega
     have hk1 : k ≠ 1 := by omega
     cases b <;>
-      wram_exec [hcnt, hsat, hzero, hone, hk0, hk1] <;>
+      wram_exec * [hk0, hk1] <;>
       wram_simp [endClause, hconf, halls, huf, hunit, hopf, hov,
         beq_false_of_ne hk0, beq_false_of_ne hk1] <;> simp
 
@@ -370,7 +369,7 @@ theorem clauseLoop_spec (π : List (Literal ℕ)) (ψ : CNF ℕ) (s : ScanRegs) 
     simp only [length_encodeClauseBy] at hpψ
     have hNc := hN' c (by simp)
     refine ⟨by omega, ?_⟩
-    wram_exec [clauseBody, hlen, hone, hzero]
+    wram_exec * [clauseBody, hlen]
     wram_call (litLoop_spec (w := w) π c ⟨0, 0, false, s'.opened⟩ _ N ..) framed
       with v₂ m₂ ⟨rfl, hr₂, hp₂⟩
     set r := c.foldl (litStep π) ⟨0, 0, false, s'.opened⟩ with hr
@@ -405,7 +404,7 @@ theorem scan_spec (π : List (Literal ℕ)) (φ : CNF ℕ) (x : Data 32) (N : �
       ScanAt y ⟨φ.any (Falsifies π), φ.all (fun c => c.any (Holds π)),
         (unitLiteral? φ π).map litCode, φ.vars.find? fun x => !Assigned π x⟩ := by
   refine WP.exists_execWithin ?_
-  wram_exec [scan, hzero, hone, htwo]
+  wram_exec * [scan]
   wram_call (clauseLoop_spec (w := w) π φ .init _ N ..) framed [ScanRegs.init]
     with v m ⟨rfl, hs⟩
   rw [show (⟨false, true, none, none⟩ : ScanRegs) = .init from rfl, foldl_clauseStep_init] at hs

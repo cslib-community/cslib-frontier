@@ -17,7 +17,6 @@ public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
 public import CslibFrontier.Foundations.BooleanAnalysis.SparseReplacementDesign
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -530,14 +529,14 @@ theorem computableInPolyTime_checkVarsLt :
       (encProd encUnary encSparseSystem) encBool := by
   realize_ppt [checkVarsLt]
 
+attribute [local fun_prop] binary_max'
+  ParameterCheck.computableInPolyTime_computeScheduleParams_apply
+  ParameterCheck.computableInPolyTime_checkScheduleFeasible_apply
+
 @[local fun_prop]
 private theorem computableInPolyTime_checkCanonicalMonomial :
-    ComputableInPolyTime checkCanonicalMonomial (encList encNat) encBool :=
-  allWithInput (range.comp (length_list encNat))
-    (allWithInput (range.comp (snd _ _))
-      (binary_lt'
-        (listGetDWithInput (fst _ _).fst' (snd _ _) 0)
-        (listGetDWithInput (fst _ _).fst' (fst _ _).snd' 0)))
+    ComputableInPolyTime checkCanonicalMonomial (encList encNat) encBool := by
+  polytime [checkCanonicalMonomial]
 
 @[local fun_prop]
 private theorem computableInPolyTime_checkCanonicalEquation :
@@ -584,34 +583,13 @@ theorem computableInPolyTime_branchAugmentedIncidence :
 theorem computableInPolyTime_prepareBranchEvalInput :
     ComputableInPolyTime prepareBranchEvalInput
       (encProd encUnary encSparseSystem) encBranchEvalInput := by
-  have hn_u := fst encUnary encSparseSystem
-  have hn_b := unary_to_binary.comp' hn_u
-  have heqs := snd encUnary encSparseSystem
-  have hk' := computableInPolyTime_sysMaxDegree.comp' heqs
-  have hβ := ParameterCheck.computableInPolyTime_chooseBeta_apply (binary_clog_two_nat.comp' hn_b)
-    computableInPolyTime_branchMaxFactorIncidence computableInPolyTime_branchMaxFactorWidth
-  have hsched :=
-    (ParameterCheck.computableInPolyTime_computeScheduleParams_apply hβ hn_b).snd'.snd'
-  exact (encBranchEvalInput_mk_polyTime (encBranchEvalDims_mk_polyTime hn_u hk')
-    (encBranchEvalIncidence_mk_polyTime computableInPolyTime_branchMaxFactorIncidence
-      computableInPolyTime_branchMaxFactorWidth computableInPolyTime_branchAugmentedIncidence hβ)
-    (encBranchEvalDesign_mk_polyTime hsched.fst' hsched.snd'.fst' hsched.snd'.snd'.fst'
-      hsched.snd'.snd'.snd') heqs).of_enc_eq fun _ => rfl
+  polytime [prepareBranchEvalInput]
 
 @[fun_prop]
 theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
     ComputableInPolyTime (checkBranchFeasible N₀_branch)
       (encProd encUnary encSparseSystem) encBool := by
-  have hn_b := unary_to_binary.comp' (fst encUnary encSparseSystem)
-  have hcan := computableInPolyTime_checkCanonicalSystem.comp' (snd encUnary encSparseSystem)
-  have hguard := bool_and' (bool_and' (binary_le' (const N₀_branch) hn_b)
-    computableInPolyTime_checkVarsLt) hcan
-  have hβ := ParameterCheck.computableInPolyTime_chooseBeta_apply (binary_clog_two_nat.comp' hn_b)
-    computableInPolyTime_branchMaxFactorIncidence computableInPolyTime_branchMaxFactorWidth
-  have hsched := ParameterCheck.computableInPolyTime_checkScheduleFeasible_apply hn_b
-    computableInPolyTime_branchAugmentedIncidence computableInPolyTime_branchMaxFactorIncidence
-    computableInPolyTime_branchMaxFactorWidth hβ
-  exact (hguard.bool_and' hsched).of_enc_eq fun _ => rfl
+  polytime [checkBranchFeasible]
 
 @[fun_prop]
 theorem computableInPolyTime_checkTopFeasible (N₀_top : ℕ) :
@@ -628,18 +606,7 @@ theorem computableInPolyTime_mkPaperSparseInput :
     ComputableInPolyTime (fun (((n, k_deg), eqs) : (ℕ × ℕ) × List (List (List ℕ))) =>
         mkPaperSparseInput n k_deg eqs)
       (encProd (encProd encUnary encUnary) encSparseSystem) encSparseSystemInput := by
-  have hfst := fst (encProd encUnary encUnary) encSparseSystem
-  have hn_u := (fst encUnary encUnary).comp' hfst
-  have hk_u := (snd encUnary encUnary).comp' hfst
-  have heqs := snd (encProd encUnary encUnary) encSparseSystem
-  have hn_b := unary_to_binary.comp' hn_u
-  have hM := computableInPolyTime_branchAugmentedIncidence.comp' (hn_u.prod heqs)
-  have hs := binary_max' (const 1)
-    (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply (const 1) hn_b)
-  have hb₀ := binary_max' (const 1)
-    (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply hM hn_b)
-  exact (encSparseSystemInput_mk_polyTime hn_u
-    (encSparseBranchParams_mk_polyTime hk_u hs hb₀) heqs).of_enc_eq fun _ => rfl
+  polytime [mkPaperSparseInput]
 
 end PolyTimeHelpers
 

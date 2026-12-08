@@ -14,7 +14,7 @@ import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.Linarith
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.Ring
 
 /-!
@@ -112,6 +112,8 @@ starting at `base + headerWords`. -/
     BitPackedDoubleTabulation.SeedRep (seedBase c w n_max base i.val) w (SuccinctWhp.w0Whp U)
       (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) (θ i) mem
 
+attribute [local wram_arith] seedSpace BitPackedDoubleTabulation.space seedBase
+
 /-- `SeedPrefixRep` depends only on memory addresses in
 `[base + headerWords, base + headerWords + k * seedSpace c w n_max)` when `0 < w`. -/
 theorem SeedPrefixRep.congr_mem {base c U w n_max k : ℕ} {θ : KickSeedPrefix c U n_max k}
@@ -120,16 +122,8 @@ theorem SeedPrefixRep.congr_mem {base c U w n_max k : ℕ} {θ : KickSeedPrefix 
       a < base + headerWords + k * seedSpace c w n_max → mem₂ a = mem₁ a) :
     SeedPrefixRep base c U w n_max k θ mem₂ := by
   intro idx
-  refine (hrep idx).congr_on hw fun a ha1 ha2 => heq a ?_ ?_
-  · unfold seedBase at ha1
-    omega
-  · unfold seedBase at ha2
-    have hsp : BitPackedDoubleTabulation.space w (cTabKick c) (dTabKick c)
-        (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) = seedSpace c w n_max := rfl
-    rw [hsp] at ha2
-    have hle : (idx.val + 1) * seedSpace c w n_max ≤ k * seedSpace c w n_max :=
-      Nat.mul_le_mul_right _ idx.isLt
-    linarith
+  refine (hrep idx).congr_on hw fun a ha1 ha2 =>
+    heq a (by stride_omega) (by stride_omega [idx.isLt])
 
 /-- Extract the first `k` seeds starting at `base + headerWords` from Word-RAM memory `mem`. -/
 @[expose] def extractSeedPrefix (base c U w n_max k : ℕ) (mem : ℕ → ℕ) :
@@ -287,9 +281,7 @@ private theorem singleSeed_execRandLaw {c U w n_max sBase : ℕ}
       x).IsQueryBounded (seedSpace c w n_max) := by
     have h := BitPackedDoubleTabulation.isQueryBounded_resampleComp sBase w (SuccinctWhp.w0Whp U)
       (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max) (SuccinctWhp.bCharWhp n_max) x
-    refine h.mono ?_
-    unfold seedSpace BitPackedDoubleTabulation.space
-    omega
+    refine h.mono (by stride_omega)
   refine ⟨_, BitPackedDoubleTabulation.resampleCode_execRand hw hw₀ h0 hfit, hqb, ?_, ?_⟩
   · intro z hz
     obtain ⟨hr0, hrep, _, hframe, hbdd, hsteps⟩ :=
@@ -442,10 +434,7 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
     simp [PMF.uniformOfFintype_apply]
   | j + 1, hj => by
     have h1 := resampleLoopSegment_law hw hU hfit hx h0 h12 h13 h14 j (Nat.le_of_succ_le hj)
-    have hfit_idx : Fits w (seedBase c w n_max base j + seedSpace c w n_max) := by
-      unfold seedBase
-      fits [Nat.add_mul j 1 (seedSpace c w n_max),
-        Nat.mul_le_mul_right (seedSpace c w n_max) hj]
+    have hfit_idx : Fits w (seedBase c w n_max base j + seedSpace c w n_max) := by stride_omega
     have hsp_pos : 0 < seedSpace c w n_max := BitPackedDoubleTabulation.space_pos _ _ _ _ _
     have hseq := LoopSegmentLaw.trans h1 (Q := LoopInv base c U w n_max k (j + 1) x)
       (T₂ := resampleLoopStepSteps c w n_max) (R₂ := seedSpace c w n_max)
@@ -456,10 +445,7 @@ private theorem resampleLoopSegment_law {c U w n_max base k : ℕ}
         have hcond : Cond.Holds (.lt 0 13) y := by
           change y.regs 0 < y.regs 13
           rw [hy0, hy13]
-          unfold seedBase
-          have hlt : j * seedSpace c w n_max < k * seedSpace c w n_max :=
-            Nat.mul_lt_mul_of_pos_right hj hsp_pos
-          omega
+          stride_omega
         have hstep := (resampleLoopBody_law hU hfit_idx hy_bdd hy0 hy14).map
           (Fin.snoc (α := fun _ => SingleKickSeed c U n_max)
             (extractSeedPrefix base c U w n_max j y.mem))

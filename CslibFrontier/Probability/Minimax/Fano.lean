@@ -210,8 +210,7 @@ theorem fano_minimax_prob_ge_of_klDiv_center [Finite X] [MeasurableSpace X]
   obtain ⟨ψ, hψ⟩ := exists_decoder_err_imp_ge hpack est
   obtain ⟨v, hv⟩ := exists_mem_ge_of_avg_ge
     (fano_avg_testing_error_ge_of_klDiv_center hV P hQ hβ ψ)
-  exact ⟨v, hv.trans (ENNReal.toReal_mono (toOuterMeasure_ne_top _ _)
-    ((P v).toOuterMeasure.mono fun x hx => hψ x v hx))⟩
+  exact ⟨v, hv.trans (toOuterMeasure_toReal_mono (P v) fun x hx => hψ x v hx)⟩
 
 private theorem minimax_risk_ge_of_avg_testing_error [Fintype X] [Nonempty V]
     (P : V → PMF X) {c : ℝ}

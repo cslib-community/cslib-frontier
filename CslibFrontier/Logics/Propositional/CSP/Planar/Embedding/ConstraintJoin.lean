@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexJoinGenus
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VertexFibers
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Actual incidence transport for joining two constraint centers
@@ -31,11 +32,9 @@ variable {Rel Other V W : Type} [DecidableEq V] [DecidableEq W]
 
 private theorem update_add (v a b c : ℕ) :
     Function.update id (v + b) (v + a) (v + c) = v + Function.update id b a c := by
-  by_cases hc : c = b
-  · subst c
-    simp only [Function.update_self]
-  · rw [Function.update_of_ne (by omega : v + c ≠ v + b), Function.update_of_ne hc]
-    rfl
+  rcases eq_or_ne c b with rfl | hc
+  · update_simp
+  · update_simp
 
 /-- Transport retained edge/end positions after the literal constraint-center merge. -/
 @[expose] noncomputable def constraintJoinDartEquiv {F : CSP Rel V} {T : CSP Other W}

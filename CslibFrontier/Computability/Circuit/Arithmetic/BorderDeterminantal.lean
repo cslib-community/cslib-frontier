@@ -14,12 +14,10 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.HessianPermanent
 public import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Defs
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Data.ENat.Lattice
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.Linarith
@@ -351,8 +349,8 @@ private theorem exists_laurentPolynomial_trunc (u : MvPolynomial σ K⸨X⸩) (T
   classical
   let u' : MvPolynomial σ K[T;T⁻¹] := ∑ d ∈ u.support, monomial d (truncate T (u.coeff d))
   refine ⟨u', ?_, ?_⟩
-  · refine totalDegree_finsetSum_le fun d hd => (totalDegree_monomial_le d _).trans ?_
-    exact le_totalDegree hd
+  · total_degree
+    exact le_totalDegree ‹_›
   · intro d i hi
     rw [AddMonoidAlgebra.coeff_sub_apply, coeff_map, HahnSeries.coeff_sub]
     have hcoeff : u'.coeff d = if d ∈ u.support then truncate T (u.coeff d) else 0 := by
@@ -874,15 +872,10 @@ theorem det_lmrBoundaryMatrix :
 private theorem totalDegree_lmrBoundaryMatrix_le (i j : Fin 3) :
     (lmrBoundaryMatrix K i j).totalDegree ≤ 1 := by
   rw [lmrBoundaryMatrix, Matrix.diagonal_mul]
-  have hdiag : ((![C (HahnSeries.single (-1 : ℤ) (1 : K)), 1, 1] :
-      Fin 3 → MvPolynomial (Fin 9) K⸨X⸩) i).totalDegree = 0 := by
-    fin_cases i <;> simp
-  have hskew : (lmrSkewMatrix K i j).totalDegree ≤ 1 := by
-    fin_cases i <;> fin_cases j <;> simp [lmrSkewMatrix, totalDegree_neg, totalDegree_X_le]
-  have hsym : (lmrSymMatrix K i j).totalDegree ≤ 1 := by
-    fin_cases i <;> fin_cases j <;> simp [lmrSymMatrix, totalDegree_X_le]
   simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, smul_eq_mul]
-  total_degree
+  fin_cases i <;> fin_cases j <;> dsimp <;>
+    simp only [lmrSkewMatrix, lmrSymMatrix, Matrix.of_apply, Matrix.cons_val_zero,
+      Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] <;> total_degree
 
 /-- `lmrBoundaryPoly K` has a border determinantal representation of size `3`. -/
 theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :

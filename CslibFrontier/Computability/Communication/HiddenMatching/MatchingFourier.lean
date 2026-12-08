@@ -85,6 +85,62 @@ open scoped BigOperators
 
 section MatchingCount
 
+private theorem embedding_flip_injective {n m : ℕ} (e : Fin m × Bool ↪ Fin (2 * n))
+    (flip : Fin m → Bool) :
+    Function.Injective (fun p : Fin m × Bool => e (p.fst, p.snd ^^ flip p.fst)) := by
+  intro p₁ p₂ h
+  rcases Prod.mk.inj (e.injective h) with ⟨hf, hs⟩
+  rw [hf] at hs
+  have hb : p₁.snd = p₂.snd := by
+    cases hb1 : p₁.snd <;> cases hb2 : p₂.snd <;> cases hfl : flip p₂.fst <;> simp_all
+  exact Prod.ext hf hb
+
+private theorem embeddingEquivPartialMatching_ordered {n m : ℕ}
+    (e : Fin m × Bool ↪ Fin (2 * n)) (r : Fin m) :
+    e (r, false ^^ decide (e (r, true) < e (r, false))) <
+      e (r, true ^^ decide (e (r, true) < e (r, false))) := by
+  by_cases hlt : e (r, true) < e (r, false)
+  · simp only [hlt, decide_true, Bool.false_xor, Bool.true_xor, Bool.not_true]
+  · simp only [hlt, decide_false, Bool.false_xor, Bool.true_xor, Bool.not_false]
+    have hne : e (r, false) ≠ e (r, true) := fun h =>
+      Bool.false_ne_true (congrArg Prod.snd (e.injective h))
+    exact lt_of_le_of_ne (not_lt.mp hlt) hne
+
+private abbrev embeddingFlip {n m : ℕ} (e : Fin m × Bool ↪ Fin (2 * n))
+    (flip : Fin m → Bool) : Fin m × Bool ↪ Fin (2 * n) :=
+  ⟨fun p => e (p.fst, p.snd ^^ flip p.fst), embedding_flip_injective e flip⟩
+
+private theorem embeddingEquivPartialMatching_left_inv {n m : ℕ}
+    (e : Fin m × Bool ↪ Fin (2 * n)) :
+    let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
+    embeddingFlip (embeddingFlip e flip) flip = e := by
+  refine Function.Embedding.ext fun ⟨r, b⟩ => ?_
+  change e (r, (b ^^ decide (e (r, true) < e (r, false))) ^^
+    decide (e (r, true) < e (r, false))) = e (r, b)
+  rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
+private theorem embeddingEquivPartialMatching_right_inv {n m : ℕ}
+    (p : PartialMatching n m × (Fin m → Bool)) :
+    let e := embeddingFlip p.fst.embed p.snd
+    let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
+    (⟨embeddingFlip e flip, embeddingEquivPartialMatching_ordered e⟩, flip) = p := by
+  rcases p with ⟨M, flip⟩
+  have hflip : (fun r : Fin m =>
+      decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) = flip := by
+    funext r
+    have hord := M.ordered r
+    cases hf : flip r
+    · simp only [Bool.true_xor, Bool.false_xor, Bool.not_false, decide_eq_false_iff_not, not_lt]
+      exact hord.le
+    · simp only [Bool.true_xor, Bool.false_xor, Bool.not_true, decide_eq_true_eq]
+      exact hord
+  refine Prod.ext (PartialMatching.ext (Function.Embedding.ext fun ⟨r, b⟩ => ?_)) hflip
+  have hr : decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r)) = flip r :=
+    congrFun hflip r
+  change M.embed (r, (b ^^ decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) ^^
+    flip r) = M.embed (r, b)
+  rw [hr, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+
 /-- Every embedding `Fin m × Bool ↪ Fin (2 * n)` uniquely decomposes into a canonically oriented
 `PartialMatching n m` and a per-edge orientation flip vector `Fin m → Bool`. -/
 private def embeddingEquivPartialMatching (n m : ℕ) :
@@ -92,56 +148,12 @@ private def embeddingEquivPartialMatching (n m : ℕ) :
   toFun e :=
     let flip : Fin m → Bool := fun r => decide (e (r, true) < e (r, false))
     let M : PartialMatching n m :=
-      { embed :=
-          ⟨fun p => e (p.fst, p.snd ^^ flip p.fst), by
-            intro p₁ p₂ h
-            rcases Prod.mk.inj (e.injective h) with ⟨hf, hs⟩
-            rw [hf] at hs
-            have hb : p₁.snd = p₂.snd := by
-              cases hb1 : p₁.snd <;> cases hb2 : p₂.snd <;> cases hfl : flip p₂.fst <;>
-                simp_all
-            exact Prod.ext hf hb⟩
-        ordered := fun r => by
-          change e (r, false ^^ decide (e (r, true) < e (r, false))) <
-            e (r, true ^^ decide (e (r, true) < e (r, false)))
-          by_cases hlt : e (r, true) < e (r, false)
-          · simp only [hlt, decide_true, Bool.false_xor, Bool.true_xor, Bool.not_true]
-          · simp only [hlt, decide_false, Bool.false_xor, Bool.true_xor, Bool.not_false]
-            have hne : e (r, false) ≠ e (r, true) := fun h =>
-              Bool.false_ne_true (congrArg Prod.snd (e.injective h))
-            exact lt_of_le_of_ne (not_lt.mp hlt) hne }
+      { embed := embeddingFlip e flip
+        ordered := embeddingEquivPartialMatching_ordered e }
     (M, flip)
-  invFun p :=
-    ⟨fun q => p.fst.embed (q.fst, q.snd ^^ p.snd q.fst), by
-      intro q₁ q₂ h
-      rcases Prod.mk.inj (p.fst.embed.injective h) with ⟨hf, hs⟩
-      rw [hf] at hs
-      have hb : q₁.snd = q₂.snd := by
-        cases hb1 : q₁.snd <;> cases hb2 : q₂.snd <;> cases hfl : p.snd q₂.fst <;>
-          simp_all
-      exact Prod.ext hf hb⟩
-  left_inv e := by
-    refine Function.Embedding.ext fun ⟨r, b⟩ => ?_
-    change e (r, (b ^^ decide (e (r, true) < e (r, false))) ^^
-      decide (e (r, true) < e (r, false))) = e (r, b)
-    rw [Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
-  right_inv p := by
-    rcases p with ⟨M, flip⟩
-    have hflip : (fun r : Fin m =>
-        decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) = flip := by
-      funext r
-      have hord := M.ordered r
-      cases hf : flip r
-      · simp only [Bool.true_xor, Bool.false_xor, Bool.not_false, decide_eq_false_iff_not, not_lt]
-        exact hord.le
-      · simp only [Bool.true_xor, Bool.false_xor, Bool.not_true, decide_eq_true_eq]
-        exact hord
-    refine Prod.ext (PartialMatching.ext (Function.Embedding.ext fun ⟨r, b⟩ => ?_)) hflip
-    have hr : decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r)) = flip r :=
-      congrFun hflip r
-    change M.embed (r, (b ^^ decide (M.embed (r, true ^^ flip r) < M.embed (r, false ^^ flip r))) ^^
-      flip r) = M.embed (r, b)
-    rw [hr, Bool.xor_assoc, Bool.xor_self, Bool.xor_false]
+  invFun p := embeddingFlip p.fst.embed p.snd
+  left_inv := embeddingEquivPartialMatching_left_inv
+  right_inv := embeddingEquivPartialMatching_right_inv
 
 /-- Exact cardinality of `PartialMatching n m`:
 `Fintype.card (PartialMatching n m) * 2 ^ m = (2 * n).descFactorial (2 * m)`. -/

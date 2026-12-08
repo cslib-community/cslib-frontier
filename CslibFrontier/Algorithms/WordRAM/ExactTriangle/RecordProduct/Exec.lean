@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Program
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Kernel
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Prepare
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Complete native per-record product execution
@@ -28,8 +29,11 @@ open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
 
+attribute [local wram_arith] QueriedProduct.wordBudget QueriedProduct.inputEnd
+  CallableProduct.windowSize
+
 /-- The complete per-record charge includes actual decoding, copying and callee invocation. -/
-@[expose] def timeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
+@[expose, local wram_arith] def timeBound {m n : ℕ} (qs : List (Fin n × Fin n)) : ℕ :=
   CallableProduct.timeBound (m := m) qs + 8 * m + 14 * (n * D m) + 14 * qs.length + 71
 
 /-- All preparation arithmetic and the original input lie below the already computed virtual
@@ -37,10 +41,7 @@ window. This follows from the existing actual product admission, rather than an 
 theorem preparation_margin {m n Q : ℕ} (hN : D m ^ 18 ≤ n) :
     2 * (n * D m) + 2 * Q + 20 * m + D m + n + 256 < CallableProduct.windowSize n Q := by
   have hD : D m ≤ n := (Nat.le_self_pow (by decide : 18 ≠ 0) (D m)).trans hN
-  have hbudget := (CallableProduct.source_admission (Q := Q) hN).2.2
-  change QueriedProduct.wordBudget (19 * m) m n Q < CallableProduct.windowSize n Q at hbudget
-  unfold QueriedProduct.wordBudget QueriedProduct.inputEnd at hbudget
-  omega
+  wram_omega [(CallableProduct.source_admission (Q := Q) hN).2.2]
 
 /-- Postcondition of a 320-register per-record matrix-product backend at tensor level `L`. -/
 abbrev ExecPost (prog : Code .standard 320) (L : ℕ) {m n : ℕ} (W b time : ℕ)
@@ -83,12 +84,10 @@ theorem exec {W b m n i out rho piece s t q : ℕ}
     hsb htb hqb hleft hright hqueries (hfit.of_le (by omega))
   obtain ⟨y, hy, yr, yv, yi, yf, yg⟩ := exec_invoke X Y qs a ab ain hX hY hN
     (hfit.of_le (by omega))
-  refine ⟨y, (ha.seq hy).mono (by unfold timeBound; omega), yr, yv, ?_, ?_⟩
+  refine ⟨y, (ha.seq hy).mono (by wram_omega), yr, yv, ?_, ?_⟩
   · intro j hj
     rw [yf j hj]
-    apply af j
-    unfold QueriedProduct.inputEnd
-    omega
+    exact af j (by wram_omega)
   · intro j hj
     have hne : j ≠ Reg.result := by intro h; subst j; simp [Reg.result] at hj
     exact (yg j (by omega) hne).trans (ar j hj)

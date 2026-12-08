@@ -16,7 +16,6 @@ public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.BitString
@@ -24,6 +23,7 @@ import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Choose.Bounds
@@ -587,10 +587,7 @@ theorem succProbability_xorHashWordFamily_le {ℓ blockWidth width : ℕ → ℕ
   have hideal : Game.succProbability
       (ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
         (xorHashWordCollisionReduction ℓ blockWidth width A) n)) ≤ ((2 : ℝ≥0) ^ width n)⁻¹ := by
-    apply ENNReal.coe_le_coe.mp
-    rw [Game.coe_succProbability_ennreal, ENNReal.coe_inv (pow_ne_zero _ two_ne_zero),
-      ENNReal.coe_pow, ENNReal.coe_ofNat]
-    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+    ennreal_to_nnreal [Game.succProbability, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       eval_prfIdealGame_xorHashWordCollisionReduction_le ℓ blockWidth width A n
   rw [← eval_prfRealGame_xorHashWordCollisionReduction family hlength A n]
   game_trans using [le_rfl, hideal]
@@ -618,10 +615,7 @@ theorem succProbability_multiQueryGame_xorHashWordFamily_le
   let I : Game := ProbComp.eval (prfIdealGame (fun k => ℓ k + blockWidth k) width
     (xorHashWordMultiQueryReduction ℓ blockWidth width Q A) n)
   have hideal : I.succProbability ≤ ((Q n).choose 2 : ℕ) * ((2 : ℝ≥0) ^ width n)⁻¹ := by
-    apply ENNReal.coe_le_coe.mp
-    rw [Game.coe_succProbability_ennreal, ENNReal.coe_mul, ENNReal.coe_natCast,
-      ENNReal.coe_inv (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat]
-    simpa only [I, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+    ennreal_to_nnreal [I, Game.succProbability, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       eval_prfIdealGame_xorHashWordMultiQueryReduction_le ℓ blockWidth width Q A n
   have hchoose : ((Q n).choose 2 : ℝ≥0) ≤ (Q n : ℝ≥0) ^ 2 / 2 := by
     simpa using Nat.choose_le_pow_div (α := ℝ≥0) 2 (Q n)

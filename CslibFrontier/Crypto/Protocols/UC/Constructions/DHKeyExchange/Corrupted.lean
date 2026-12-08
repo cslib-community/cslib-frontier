@@ -475,8 +475,7 @@ theorem dhIdealMachine_keep_of_cases {F : DecodablePrimeOrderGroupFamily}
   · rw [dhIdealMachine_handle_net_params] at hy
     exact hpure hy hinv
   · rw [dhIdealMachine_handle_net_duplex] at hy
-    rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨e, he, hEq⟩
-    cases hEq
+    supp_cases hy with ⟨e, he, -, rfl, rfl⟩
     exact hdup a e he
 
 private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
@@ -908,10 +907,7 @@ private theorem eval_exec_dh_dummy_eq_of_nonempty (F : DecodablePrimeOrderGroupF
   · intro (s : DhSimState × KeGroupState F) hs
     change s ∈ ((fkeGroup F gen).init κ C >>= fun ke =>
       (dhSim F κ C).init >>= fun sim => pure (sim, ke)).eval.support at hs
-    simp only [fkeGroup, dhSim, hne, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind] at hs
-    rcases (PMF.mem_support_bind_iff _ _ _).mp hs with ⟨d, -, hd⟩
-    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hd
+    supp_cases hs [fkeGroup, dhSim, hne]
     exact {
       external := rfl
       emptyOfNone := fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩

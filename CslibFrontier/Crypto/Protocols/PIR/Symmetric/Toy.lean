@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.PIR.Symmetric.Preprocessing
 public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -229,10 +229,8 @@ theorem toyScheme_not_isPerfectlyPrivate {n k : ℕ} (hn : 2 ≤ n) (hk : 2 ≤ 
       (ProbComp.eval ((toyScheme n k).serverView (fun _ => false) Q)).map obs = PMF.pure b := by
     rw [Cslib.Probability.PMF.map_eq_pure_iff]
     intro v hv
-    simp only [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff] at hv
-    rcases hv with ⟨_, _, π, _, rfl⟩
+    supp_cases hv [Scheme.serverView, Scheme.serverViewAt, toyScheme, bind_assoc, pure_bind] with
+      ⟨_, π, rfl⟩
     exact hb π
   have hj : j₁ ≠ j₀ := by fin_index [j₀, j₁]
   have hi : i₀ ≠ i₁ := by omega

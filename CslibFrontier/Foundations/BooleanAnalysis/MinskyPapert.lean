@@ -17,7 +17,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Tribes
 import CslibFrontier.Foundations.Algebra.Polynomial.BinomialBasis
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Algebra.MvPolynomial.CommRing
@@ -262,10 +262,7 @@ private theorem totalDegree_aeval_X_le {s : ℕ} (j : Fin s) (p : ℝ[X]) :
     (Polynomial.aeval (MvPolynomial.X j : MvPolynomial (Fin s) ℝ) p).totalDegree ≤
       p.natDegree := by
   rw [Polynomial.aeval_eq_sum_range]
-  refine MvPolynomial.totalDegree_finsetSum_le fun i hi => ?_
-  rw [Algebra.smul_def, MvPolynomial.algebraMap_eq]
-  exact (MvPolynomial.totalDegree_C_mul_le _ _).trans
-    ((MvPolynomial.totalDegree_X_pow_le j i).trans (Nat.lt_succ_iff.1 (mem_range.1 hi)))
+  total_degree
 
 /-- Evaluating a univariate polynomial lifted to `MvPolynomial.X j` at a point `v`. -/
 private theorem eval_aeval_X {s : ℕ} (j : Fin s) (v : Fin s → ℝ) (p : ℝ[X]) :
@@ -312,11 +309,11 @@ theorem exists_mvPoly_totalDegree_le_eval_eq_multiLayerAverage {w s D : ℕ}
   | add f g _ _ hf hg =>
     obtain ⟨P, hP, hPf⟩ := hf
     obtain ⟨Q, hQ, hQg⟩ := hg
-    exact ⟨P + Q, (MvPolynomial.totalDegree_add P Q).trans (max_le hP hQ), fun k hk => by
+    exact ⟨P + Q, by total_degree, fun k hk => by
       simp [hPf k hk, hQg k hk, multiLayerAverage, expect_add_distrib]⟩
   | smul a f _ hf =>
     obtain ⟨P, hP, hPf⟩ := hf
-    exact ⟨a • P, (MvPolynomial.totalDegree_smul_le a P).trans hP, fun k hk => by
+    exact ⟨a • P, by total_degree, fun k hk => by
       simp [hPf k hk, multiLayerAverage, mul_expect]⟩
 
 /-! ### Exact Minsky–Papert threshold degree bounds for `tribes` -/

@@ -15,6 +15,7 @@ import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.ActStep
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Queries
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Top-Boundary Cleaning Metadata Program for `BlockPoolState`
@@ -131,8 +132,7 @@ private theorem realizesBounded_findTopSwapIdx :
     have h0 : Fits w (readPacked L.blkBase L.ptrBits L.w s.mem 3) := hval.fits_readPacked_ptr
     have h1 : Fits w (readPacked L.blkBase L.ptrBits L.w s.mem 7) := hval.fits_readPacked_ptr
     have hfb := hval.hfitBlk
-    unfold Fits at *
-    first | exact hval | omega
+    first | exact hval | omega | wram_omega
 
 private theorem rep_of_hdr_modifies_tail {w act src dst cur : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ t : Memory.State} (hval : L.Valid w)
@@ -274,8 +274,7 @@ private theorem realizesBounded_startTopSwap :
     have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
     have he := hval.fits_encode
     have h2w : 2 ^ 11 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hval.eleven_le_w
-    unfold Fits at *
-    omega
+    wram_omega
 
 private structure CommitTopSwapArgs where
   src : ℕ
@@ -718,8 +717,7 @@ private theorem realizesBounded_commitTopSwapBranch :
     | exact (BlockPoolLayout.tb_idx_lt htbD).2.trans htc
     | exact (BlockPoolLayout.tb_idx_lt (hm2_of_ne1 (by assumption))).2
     | exact (BlockPoolLayout.tb_idx_lt (hm2_of_ne1 (by assumption))).2.trans htc
-    | (unfold Fits at *
-       omega)
+    | omega | wram_omega
 
 private def commitTopSwapAtProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (S, D)) => do
@@ -1277,8 +1275,7 @@ private theorem realizesBounded_commitTopSwapAt :
     | exact htbD_eq ▸ hval.fits_readPacked_ptr
     | exact hbp.2.2.2.1 | exact hbp.2.2.2.2.1 | exact hbp.2.2.2.2.2.1
     | exact hbp.2.2.2.2.2.2.1 | exact hbp.2.2.2.2.2.2.2
-    | (unfold Fits at *
-       omega)
+    | omega | wram_omega
 
 private def topSwapStepOneAtProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, (src, dst)) => do
@@ -1361,8 +1358,7 @@ private theorem realizesBounded_topSwapStepOneAt :
     first
     | exact hlt htv.2.1 | exact hlt htv.2.2.1
     | exact ⟨bp, hval, hfr, hrep, hcv, ha1, rfl, rfl⟩
-    | (unfold Fits at *
-       omega)
+    | omega | wram_omega
 
 private def topCleanActiveBranchProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog (ℕ × (ℕ × ℕ))
   | (L, (P, tagP)) => do
@@ -1621,8 +1617,7 @@ private theorem realizesBounded_topCleanActiveBranch :
     try simp only [hrep.hdr_topSwapSrc, hrep.hdr_topSwapDst] at *
     first
     | exact ⟨bp, hval, hfr, hrep, hcv, ha1, rfl, rfl⟩
-    | (unfold Fits at *
-       omega)
+    | omega | wram_omega
 
 private theorem realizesBounded_topCleanStartBranch :
     RealizesBounded .exact topCleanStartBranchProg
@@ -1650,8 +1645,7 @@ private theorem realizesBounded_topCleanStartBranch :
     have hBf_lt := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
     try simp only [hrep.hdr_unresLen] at *
     first
-    | exact hval | (unfold Fits at *
-                    omega)
+    | exact hval | omega | wram_omega
     | exact hrep.hdr_unresLen ▸ hmem.mem_fits _
     | (have hob := topClean_start_realize_obligs hval hmem hfr hrep hcv hge2 ha1 ht0 ht2
            (by omega)
@@ -1688,8 +1682,7 @@ private theorem realizesBounded_topCleanBody :
     repeat rw [clientState_rdBlkArrProg] at *
     try simp only [clientResult_rdBlkArrProg, hrep.hdr_topSwapAct] at *
     first
-    | exact hval | (unfold Fits at *
-                    omega)
+    | exact hval | omega | wram_omega
     | (have htg_eq : readPacked L.blkBase L.ptrBits L.w s.mem (4 * (bp.bFull - 2)) =
            bp.blkTag (bp.bFull - 2) := by
          simpa only [BlockPoolLayout.rdBlkTag] using hrep.blkTag (bp.bFull - 2) hP_lt.le
@@ -1733,8 +1726,7 @@ theorem realizesBounded_topCleanOneMeta :
     have h2w : 2 ^ 11 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide) hval.eleven_le_w
     have := hval.bounds_for_omega
     first
-    | (unfold Fits at *
-       omega)
+    | omega | wram_omega
     | exact ⟨bp, hval, hfr, hrep, hcv, hcap, by rw [BlockPoolState.bFull, hK],
         by simpa only [BlockPoolState.bFull, ← hK] using ‹¬bp.nSide / d.K < 2›⟩
 

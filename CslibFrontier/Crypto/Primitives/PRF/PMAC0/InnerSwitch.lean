@@ -73,11 +73,11 @@ theorem eval_pmac0DigestReduction_idealRun
       (fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k)) B (n, []))).map Prod.fst =
       ProbComp.eval (prfIdealGame (fun k => ℓ k + width k) digestWidth B n) := by
   intro B
+  rw [← ProbComp.eval_map]
+  change ProbComp.eval (prfIdealGameOn (fun k => pmac0TaggedWordValid (p k) (ℓ k) (width k))
+    digestWidth B n) = _
   rw [← eval_prfIdealGameOn_length_eq]
-  simp only [hashThenPRFWordIdealRun, prfIdealGameOn, ProbComp.eval_map]
-  apply congrArg (fun run : StateT (List (List Bool × List Bool)) ProbComp Bool =>
-    (ProbComp.eval (run.run [])).map Prod.fst)
-  refine runState_cachedSamplerOracle_congr (BitString.sampleList (digestWidth n)) ?_
+  apply eval_prfIdealGameOn_congr
   refine (queriesSatisfy_pmac0DigestReduction_tagged p ℓ width digestWidth outWidth outer A n
     []).mono fun q ⟨hvalid, hlen⟩ => ?_
   simp [hvalid, hlen]

@@ -21,11 +21,17 @@ def record(directory):
         pending.replace(low)
 
 
-def main():
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else list(argv)
+    if len(args) != 1:
+        raise ValueError("Expected one measurement mode: start, sample, or report")
+    mode = args[0]
+    if mode not in ("start", "sample", "report"):
+        raise ValueError(f"Unknown measurement mode: {mode}")
     directory = Path(os.environ["RUNNER_TEMP"]) / "lean-disk-sample"
-    mode = sys.argv[1]
     if mode == "start":
-        directory.mkdir()
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "stop").unlink(missing_ok=True)
         initial = str(free_bytes())
         for name in ("initial", "minimum"):
             (directory / name).write_text(initial)
@@ -36,7 +42,7 @@ def main():
         while not (directory / "stop").exists():
             record(directory)
             time.sleep(5)
-    elif mode == "report":
+    else:
         (directory / "stop").touch()
         initial = int((directory / "initial").read_text())
         minimum = min(free_bytes(), int((directory / "minimum").read_text()))
@@ -45,8 +51,6 @@ def main():
                   f"Minimum sampled free space: {minimum / 2**30:.1f} GiB. "
                   f"Largest sampled decrease: {(initial - minimum) / 2**30:.1f} GiB "
                   "(five-second samples).", file=summary)
-    else:
-        raise ValueError(f"Unknown measurement mode: {mode}")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.FinIndex
 import Mathlib.Data.List.GetD
 
@@ -191,10 +192,8 @@ any fixed relation and variable encodings, including binary natural variable nam
 theorem polyBounded_rotationCertificateBound (encRel : Rel ↪ List Bool)
     (encV : V ↪ List Bool) :
     PolyBounded (fun F : CSP Rel V => (encCSP encRel encV F).length)
-      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) :=
-  (PolyBounded.const 10).mul
-    (((computableInPolyTime_incidenceGraph encRel encV).polyBounded_length.add
-      (PolyBounded.const 1)).pow 2)
+      (fun F => 10 * ((encGraph (incidenceGraph F)).length + 1) ^ 2) := by
+  growth_poly [computableInPolyTime_incidenceGraph encRel encV]
 
 omit [DecidableEq V] in
 /-- Computing the list of `(constraint, argument)` position pairs of all occurrences is

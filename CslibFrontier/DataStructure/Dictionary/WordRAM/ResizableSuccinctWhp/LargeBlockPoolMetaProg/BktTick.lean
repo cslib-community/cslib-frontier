@@ -19,6 +19,8 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Large
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.ValidProg
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1772,8 +1774,7 @@ private theorem realizesBounded_maybeStartDemoteRead :
          | rw [hq0]
        first
        | exact BlockPoolLayout.slabOf_idx_lt hb (hvp_lt.trans_le hq_le)
-        | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs :=
-             (Nat.succ_mul b L.maxSlabs).symm ▸ Nat.mul_le_mul_right L.maxSlabs hb
+        | (have : b * L.maxSlabs + L.maxSlabs ≤ L.M * L.maxSlabs := by stride_omega
            first | omega | fits))
 
 private theorem realizesBounded_maybeStartDemoteWrBkt5 :
@@ -2038,10 +2039,8 @@ def bktTickOneMetaProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × 
 theorem memoryCost_bktTickOneMetaProg (x : BlockPoolLayout × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (bktTickOneMetaProg x) s := by
   rcases x with ⟨L, b⟩
-  unfold bktTickOneMetaProg maybeStartBktJobProg rdBktMetaProg readPackedGenProg
-  rw [memoryCost_bind', memoryCost_bind', memoryCost_readPackedProg]
-  exact Nat.le_trans (by decide : 1 ≤ 2)
-    (Nat.le_trans (Nat.le_add_right 2 _) (Nat.le_add_right _ _))
+  prog_cost [bktTickOneMetaProg, maybeStartBktJobProg, rdBktMetaProg, readPackedGenProg,
+    memoryCost_readPackedProg]
 
 /-- WordRAM precondition for `realizesBounded_bktTickOneMeta`. -/
 @[expose] def BktTickOneMetaPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop

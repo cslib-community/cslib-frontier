@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -102,14 +102,9 @@ theorem eval_sumCoeffsBelow_prod_parityFactor [CommRing R] (I : Finset κ) (ℓ 
 theorem natDegree_evalInt_le [CommRing R] (y : R[X]) (p : ℤ[X]) :
     (evalInt y p).natDegree ≤ p.natDegree * y.natDegree := by
   rw [evalInt, eval₂_eq_sum_range]
-  refine (natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun i hi => ?_⟩
-  dsimp only [Function.comp_apply]
-  rw [eq_intCast]
-  have hi' := Nat.lt_succ_iff.mp (mem_range.mp hi)
-  compute_degree
-  nlinarith
+  simp_rw [eq_intCast]
+  nat_degree
+  exact Nat.mul_le_mul_right _ (Nat.lt_succ_iff.mp (mem_range.mp ‹_›))
 
 /-- `evalInt y (parityBaseDigit ℓ j)` has `natDegree ≤ y.natDegree`. -/
 theorem natDegree_evalInt_parityBaseDigit_le [CommRing R] (ℓ j : ℕ) (y : R[X]) :
@@ -124,8 +119,7 @@ theorem natDegree_evalInt_parityBaseDigit_le [CommRing R] (ℓ j : ℕ) (y : R[X
 theorem natDegree_evalInt_hPoly_le [CommRing R] (y : R[X]) :
     (evalInt y hPoly).natDegree ≤ 2 * y.natDegree := by
   rw [evalInt_hPoly]
-  compute_degree
-  omega
+  nat_degree
 
 /-- The `j`-th coefficient of `parityFactor ℓ y` has `natDegree ≤ (1 + 2 * j) * y.natDegree`. -/
 theorem natDegree_coeff_parityFactor_le [CommRing R] (ℓ : ℕ) (y : R[X]) (j : ℕ) :
@@ -134,9 +128,8 @@ theorem natDegree_coeff_parityFactor_le [CommRing R] (ℓ : ℕ) (y : R[X]) (j :
   split_ifs with hj
   · have h1 := natDegree_evalInt_parityBaseDigit_le ℓ j y
     have h2 := natDegree_evalInt_hPoly_le y
-    rw [evalInt_hPoly] at h2
-    compute_degree
-    nlinarith [Nat.mul_le_mul_left j h2]
+    nat_degree
+    nlinarith [h1, Nat.mul_le_mul_left j h2]
   · simp only [natDegree_zero, zero_le]
 
 /-- If every `L i` (`i ∈ I`) has `natDegree ≤ d`, then the `V ^ s`-coefficient of
@@ -152,12 +145,11 @@ theorem natDegree_coeff_prod_parityFactor_le [CommRing R] (I : Finset κ) (ℓ :
   | insert a I ha ih =>
     intro s
     rw [prod_insert ha, card_insert_of_notMem ha, coeff_mul]
-    refine natDegree_sum_le_of_forall_le _ _ fun p hp => ?_
-    have h1 := natDegree_coeff_parityFactor_le ℓ (L a) p.1
-    have h2 := ih (fun i hi => hL i (mem_insert_of_mem hi)) p.2
+    have _ := natDegree_coeff_parityFactor_le ℓ (L a)
+    have _ := ih (fun x hx => hL x (mem_insert_of_mem hx))
     have h3 := hL a (mem_insert_self a I)
-    have h4 := mem_antidiagonal.mp hp
-    compute_degree
+    nat_degree
+    have h4 := mem_antidiagonal.mp ‹_›
     nlinarith
 
 /-- For `s < ℓ`, the `V ^ s`-coefficient of `∏ i ∈ I, parityFactor ℓ (L i)` has
@@ -174,9 +166,8 @@ theorem natDegree_sumCoeffsBelow_prod_parityFactor_le [CommRing R] (I : Finset �
     (L : κ → R[X]) {d : ℕ} (hL : ∀ i ∈ I, (L i).natDegree ≤ d) :
     ((∏ i ∈ I, parityFactor ℓ (L i)).sumCoeffsBelow ℓ).natDegree ≤
       d * (#I + 2 * (ℓ - 1)) := by
-  refine (natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  exact ⟨Nat.zero_le _, fun _ hs =>
-    natDegree_coeff_prod_parityFactor_le_of_lt I ℓ L hL (mem_range.mp hs)⟩
+  rw [sumCoeffsBelow]
+  nat_degree
+  exact natDegree_coeff_prod_parityFactor_le_of_lt I ℓ L hL (mem_range.mp ‹_›)
 
 end Polynomial

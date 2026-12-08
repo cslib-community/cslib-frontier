@@ -250,9 +250,8 @@ theorem evalBucketProd_realizes :
       obtain ⟨hd, hsl, hel, hsc, hent⟩ := hf
       have hpow_f : Fits w (d.dom ^ s.mem (st.curDesc + 1)) :=
         hsl ▸ hdomPow.of_le (Nat.pow_le_pow_right hdom (hrem_max f (List.mem_cons_self ..)))
-      refine ⟨⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le (by omega),
-        hmem.frontier_fits.of_le (by omega), ⟨hdom, ha, h1, hmem.frontier_fits.of_le hout,
-          hmem.frontier_fits.of_le (hsl ▸ hsc.1), hpow_f⟩, ?_⟩, ?_⟩
+      refine ⟨⟨by fits, by fits, by fits,
+        ⟨hdom, ha, h1, by fits, by fits [hsc.1], hpow_f⟩, ?_⟩, ?_⟩
       · rw [evalScopeIdx_state]
         generalize (Memory.spec 0).clientResult s (evalScopeIdx _) = fIdx
         have he := hent_le fIdx
@@ -260,9 +259,8 @@ theorem evalBucketProd_realizes :
         · rw [ite_eq_left hlt] at he
           have hent_sz : s.mem (st.curDesc + 2) + s.mem (st.curDesc + 3) ≤ s.frontier :=
             hel ▸ hent.1
-          exact ⟨hmem.frontier_fits.of_le (by omega), hmem.frontier_fits.of_le hd,
-            hB.of_le ((Nat.mul_le_mul_left st.prod he).trans hprod_f)⟩
-        · exact ⟨trivial, hmem.frontier_fits.of_le hd, Nat.mul_zero st.prod ▸ fits_zero w⟩
+          exact ⟨by fits, by fits, hB.of_le ((Nat.mul_le_mul_left st.prod he).trans hprod_f)⟩
+        · exact ⟨trivial, by fits, Nat.mul_zero st.prod ▸ fits_zero w⟩
       · rw [bucketProdStep_state, bucketProdStep_result]
         exact ⟨rfl, rem', hrem_len, hrem'_holds,
           fun g hg => hrem_max g (List.mem_cons_of_mem f hg),

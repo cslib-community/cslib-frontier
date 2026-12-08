@@ -55,7 +55,7 @@ open Finset Polynomial
 
 section CommSemiring
 
-variable {K : Type} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] {κ : Type} [Fintype κ]
+variable {K : Type*} [CommSemiring K] {I : Type} [Fintype I] [DecidableEq I] {κ : Type} [Fintype κ]
 
 /-- `t` is a sum of restrictions of the `b k` up to `ε`, with denominators at most `ε ^ D`: with
 local maps that are polynomials in `ε`, the sum is `ε ^ D • t + ε ^ (D + 1) • (anything)`. The
@@ -86,7 +86,7 @@ theorem borderCoveredBy_zero_iff {t : PartyTensor K I} {b : κ → PartyTensor K
 
 end CommSemiring
 
-variable {K : Type} [Field K] {I : Type} [Fintype I] [DecidableEq I]
+variable {K : Type*} [Field K] {I : Type} [Fintype I] [DecidableEq I]
 
 
 /-- The array over `K[ε]` that local maps with polynomial entries make of a tensor. -/

@@ -687,6 +687,73 @@ private theorem partList_pred_lt {k : ℕ} (μ : Nat.Partition k) (b : Fin (part
   have hle := partList_get_le μ b
   omega
 
+private theorem homogenizeTermAux_weight_deg {K σ : Type*} [Field K] [DecidableEq K]
+    (T : DepthThreeTerm K σ) (d : ℕ) :
+    let Z : Finset (Fin T.fanIn) := Finset.univ.filter fun j => T.term.constants j = 0
+    let NZ : Finset (Fin T.fanIn) := Finset.univ.filter fun j => T.term.constants j ≠ 0
+    let k : ℕ := d - Fintype.card Z
+    ∀ (m : Unit ⊕ Fin k) (l : Unit ⊕ (NZ × Fin k)),
+      (match m, l with
+        | .inl (), .inl () => (1 : K)
+        | .inr q, .inr (j, q') => if q' = q then (T.term.constants j.val)⁻¹ ^ (q.val + 1) else 0
+        | _, _ => 0) ≠ 0 →
+      (match l with | .inl () => Fintype.card Z | .inr (_, q) => q.val + 1) =
+        (match m with | .inl () => Fintype.card Z | .inr q => q.val + 1) := by
+  intro Z NZ k m l hne
+  cases m with
+  | inl u =>
+    cases u
+    cases l with
+    | inl u' =>
+      cases u'
+      rfl
+    | inr _ => exact absurd rfl hne
+  | inr q =>
+    cases l with
+    | inl u' =>
+      cases u'
+      exact absurd rfl hne
+    | inr p =>
+      rcases p with ⟨j, q'⟩
+      dsimp only at hne ⊢
+      split_ifs at hne with hqq
+      · rw [hqq]
+      · exact absurd rfl hne
+
+private theorem homogenizeTermAux_sum_deg {K σ : Type*} [Field K] [DecidableEq K]
+    (T : DepthThreeTerm K σ) (d : ℕ)
+    (hrd : (Finset.univ.filter fun j : Fin T.fanIn => T.term.constants j = 0).card ≤ d) :
+    let Z : Finset (Fin T.fanIn) := Finset.univ.filter fun j => T.term.constants j = 0
+    let k : ℕ := d - Fintype.card Z
+    ∀ (μ : Nat.Partition k),
+      (∏ j : Finset.univ.filter (fun j : Fin T.fanIn => T.term.constants j ≠ 0),
+          T.term.constants j.val) * newtonCoeff K μ ≠ 0 →
+      ∑ a : Fin ((partList μ).length + 1),
+        (match Fin.cases (motive := fun _ => Unit ⊕ Fin k) (.inl ())
+            (fun b => .inr ⟨(partList μ)[b] - 1, partList_pred_lt μ b⟩) a with
+          | .inl () => Fintype.card Z
+          | .inr q => q.val + 1) = d := by
+  intro Z k μ _
+  rw [Fin.sum_univ_succ, Fin.cases_zero]
+  have hrest :
+      ∑ b : Fin (partList μ).length,
+        ((fun | Sum.inl () => Fintype.card Z | Sum.inr (q : Fin k) => q.val + 1)
+          (Fin.cases (motive := fun _ => Unit ⊕ Fin k) (.inl ())
+            (fun b => .inr ⟨(partList μ)[b] - 1, partList_pred_lt μ b⟩) b.succ)) =
+      ∑ b : Fin (partList μ).length, (partList μ)[b] := by
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [Fin.cases_succ]
+    have hpos := partList_get_pos μ b
+    dsimp only
+    omega
+  rw [hrest]
+  simp only [Fin.getElem_fin, Fin.sum_univ_getElem, partList_sum μ]
+  have hcard : Fintype.card Z ≤ d := by
+    rw [Fintype.card_coe]
+    exact hrd
+  dsimp only [k]
+  omega
+
 /-- Build the homogeneous depth-five circuit via `DepthFive.Circuit.ofFintype` for a single
 `DepthThreeTerm` whose zero-constant factor set `Z` has cardinality `≤ d`. -/
 private noncomputable def homogenizeTermAux {K σ : Type*} [Field K] [DecidableEq K]
@@ -709,46 +776,13 @@ private noncomputable def homogenizeTermAux {K σ : Type*} [Field K] [DecidableE
     (fun | .inl (), .inl () => 1
          | .inr q, .inr (j, q') => if q' = q then (T.term.constants j.val)⁻¹ ^ (q.val + 1) else 0
          | _, _ => 0)
-    (fun m l hne => by
-      cases m with
-      | inl u =>
-        cases u; cases l with
-        | inl u' => cases u'; rfl
-        | inr _ => exact absurd rfl hne
-      | inr q =>
-        cases l with
-        | inl u' => cases u'; exact absurd rfl hne
-        | inr p =>
-          rcases p with ⟨j, q'⟩
-          dsimp only at hne ⊢
-          split_ifs at hne with hqq
-          · rw [hqq]
-          · exact absurd rfl hne)
+    (homogenizeTermAux_weight_deg T d)
     (fun μ => (partList μ).length + 1)
     (fun μ =>
       Fin.cases (motive := fun _ => Unit ⊕ Fin k) (.inl ())
         (fun b => .inr ⟨(partList μ)[b] - 1, partList_pred_lt μ b⟩))
     (fun μ => (∏ j : NZ, T.term.constants j.val) * newtonCoeff K μ)
-    (fun μ _ => by
-      rw [Fin.sum_univ_succ, Fin.cases_zero]
-      have hrest :
-          ∑ b : Fin (partList μ).length,
-            ((fun | Sum.inl () => Fintype.card Z | Sum.inr (q : Fin k) => q.val + 1)
-              (Fin.cases (motive := fun _ => Unit ⊕ Fin k) (.inl ())
-                (fun b => .inr ⟨(partList μ)[b] - 1, partList_pred_lt μ b⟩) b.succ)) =
-          ∑ b : Fin (partList μ).length, (partList μ)[b] := by
-        refine Finset.sum_congr rfl fun b _ => ?_
-        rw [Fin.cases_succ]
-        have hpos := partList_get_pos μ b
-        dsimp only
-        omega
-      rw [hrest]
-      simp only [Fin.getElem_fin, Fin.sum_univ_getElem, partList_sum μ]
-      have hcard : Fintype.card Z ≤ d := by
-        rw [Fintype.card_coe]
-        exact hrd
-      dsimp only [k]
-      omega)
+    (homogenizeTermAux_sum_deg T d hrd)
 
 /-- Factor `T.polynomial` into its zero-constant linear factors `Z` and nonzero-constant affine
 factors `NZ`, recording that the zero-constant product is homogeneous of degree `|Z|`. -/
