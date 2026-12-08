@@ -11,10 +11,7 @@ public import CslibFrontier.Crypto.Protocols.BulletproofIPA
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -71,9 +68,8 @@ over arbitrary finite-field / module families `(F : ℕ → Type, G : ℕ → Ty
 
 * `Cslib.Crypto.Protocols.BulletproofIPA.succProbability_ipaChallengeCollisionGame_le`: concrete
   `(m n).choose 2 * 2 / (|F n| - 1)` square-collision bound.
-* `succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation` (in
-  `Cslib.Crypto.Protocols.BulletproofIPA`): information-theoretic `6 * k n / (|F n| - 1)`
-  soundness in relation-free modules.
+* `Cslib.Crypto.Protocols.BulletproofIPA.succProbability_ipaNoWitnessSoundnessGame_le_of_noRelation`
+  : information-theoretic `6 * k n / (|F n| - 1)` soundness in relation-free modules.
 * `Cslib.Crypto.Protocols.BulletproofIPA.succProbability_ipaAcceptGame_le_treeErrorBound`:
   unconditional `4^k`-leaf knowledge-or-relation extraction bound on arbitrary `(F, G)`.
 * `Cslib.Crypto.Protocols.BulletproofIPA.ipaInteractive_indistinguishable_of_noRelation`:

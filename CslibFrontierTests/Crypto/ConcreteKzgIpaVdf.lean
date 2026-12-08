@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontierTests.Crypto.KZG
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Units
