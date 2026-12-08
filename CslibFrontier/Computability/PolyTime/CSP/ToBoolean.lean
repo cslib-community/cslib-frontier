@@ -40,10 +40,7 @@ computable in polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_bitScope (b : ℕ) :
     ComputableInPolyTime (CSP.bitScope b) encNat (encList encNat) := by
-  unfold CSP.bitScope
-  exact ComputableInPolyTime.mapWithInput (.const (List.range b))
-    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * b + p.2)
-      (encProd encNat encNat) encNat)
+  polytime [CSP.bitScope]
 
 /-- Compiling a finite-domain CSP on declared variables `0, …, N - 1` into its equivalent Boolean
 CSP `x.formula.toBoolean q x.numVars` is computable in polynomial time from the native encoding

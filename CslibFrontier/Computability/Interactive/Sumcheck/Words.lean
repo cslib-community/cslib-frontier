@@ -74,9 +74,6 @@ attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
     (hs : ComputableInPolyTime s e encWordState) (hp : ComputableInPolyTime p e encNat)
     (hc : ComputableInPolyTime coeffs e (encList encNat)) (hr : ComputableInPolyTime r e encNat) :
     ComputableInPolyTime (fun x => (s x).advance (p x) (coeffs x) (r x)) e encWordState := by
-  have _ := ComputableInPolyTime.evalCoeffListMod hp hr hc
-  have _ := ComputableInPolyTime.evalCoeffListMod hp (.const 0) hc
-  have _ := ComputableInPolyTime.evalCoeffListMod hp (.const 1) hc
   polytime [WordState.advance]
 
 end Cslib.Interactive.Sumcheck

@@ -67,9 +67,7 @@ theorem computableInPolyTime_orderedConstraints :
       (fun p : (CSP Unit ℕ × RotationCertificate) × (Constraint Unit ℕ × ℕ) => p.2.2)
       (encProd encOrderInput encRow) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by polytime)
-  have _ := forward_polyTime.comp'
-    (g := fun p : (CSP Unit ℕ × RotationCertificate) × (Constraint Unit ℕ × ℕ) => (p.1.2, p.2.2))
-    (by polytime)
+  have _ := forward_polyTime
   have _ := swapTail3_polyTime
   polytime [encOrderInput]
 
@@ -77,10 +75,7 @@ attribute [local fun_prop] ComputableInPolyTime.binary_mod' in
 private theorem dartReindex_polyTime :
     ComputableInPolyTime (fun p : RotationCertificate × ℕ => dartReindex p.1 p.2)
       encTableIndex encNat := by
-  have _ : ComputableInPolyTime (fun p : RotationCertificate × ℕ => forward p.1 (p.2 / 6))
-      encTableIndex encBool :=
-    forward_polyTime.comp' (g := fun p : RotationCertificate × ℕ => (p.1, p.2 / 6))
-      (by polytime [encTableIndex])
+  have _ := forward_polyTime
   polytime [dartReindex, encTableIndex]
 
 /-- Conjugating the supplied binary table executes a polynomial-time program on all raw

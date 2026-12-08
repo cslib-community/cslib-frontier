@@ -50,8 +50,7 @@ theorem computableInPolyTime_wordHash {α : Type} {encode : α ↪ List Bool}
     (hinput : ComputableInPolyTime input encode encBits) :
     ComputableInPolyTime (fun a => wordHash (count a) (seed a) (input a))
       encode encBits := by
-  unfold wordHash
-  fun_prop
+  polytime [wordHash]
 
 /-- The complete extractor is uniformly strict PPT, including the revealed matrix seed. -/
 @[program_certificate]
