@@ -16,6 +16,7 @@ public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.Linear
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
@@ -250,9 +251,7 @@ theorem minDist_reedSolomon (hα : Function.Injective α) (hk : 1 ≤ k)
   have hnorm : hammingNorm (fun i => (Lagrange.nodal S α).eval (α i)) = Fintype.card ι - k + 1 := by
     have hne : ({i | (Lagrange.nodal S α).eval (α i) ≠ 0} : Finset ι) = univ \ S := by
       ext i
-      exact ⟨fun h => mem_sdiff.2 ⟨mem_univ _, fun hi => (mem_filter.1 h).2
-        (Lagrange.eval_nodal_at_node hi)⟩, fun hi => mem_filter.2 ⟨mem_univ _,
-        Lagrange.eval_nodal_not_at_node fun _ hj h => (mem_sdiff.1 hi).2 (hα h ▸ hj)⟩⟩
+      simp [Lagrange.eval_nodal_eq_zero_iff, hα.eq_iff]
     rw [hammingNorm, hne, card_univ_sdiff, hS]
     omega
   calc minDist (reedSolomon α k : Set (ι → F))

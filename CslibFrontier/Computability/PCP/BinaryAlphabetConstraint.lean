@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Computability.PolyTime.BinaryFieldInterpolation
-import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import Mathlib.Data.List.GetD
 
@@ -90,30 +89,14 @@ theorem polynomialOfTerms_alphabetMembershipTerms_of_nodup (tail : List Bool)
       polynomialOfTerms (modulusBasis tail) (alphabetMembershipTerms tail alphabet index) =
         (Lagrange.nodal decoded.toFinset id).toMvPolynomial index := by
   intro decoded hnodup
-  let decode := fieldOfBits (modulusBasis tail)
-  let node := fun j => decoded.getD j (decode [])
   have hlen : decoded.length = alphabet.length := List.length_map _
-  have hnode : (fun j => decode (alphabet.getD j [])) = node := by
-    funext j
-    dsimp only [node, decoded]
-    rw [List.getD_map]
-  have hinj : Set.InjOn node (Finset.range decoded.length) := by
-    intro i hi j hj hij
-    have hi' := Finset.mem_range.mp hi
-    have hj' := Finset.mem_range.mp hj
-    change decoded.getD i (decode []) = decoded.getD j (decode []) at hij
-    rw [List.getD_eq_getElem _ _ hi', List.getD_eq_getElem _ _ hj'] at hij
-    exact congrArg Fin.val (hnodup.injective_get (a₁ := ⟨i, hi'⟩) (a₂ := ⟨j, hj'⟩) hij)
-  have hset : (Finset.range decoded.length).image node = decoded.toFinset := by
-    have h := congrArg List.toFinset (List.map_getD_range decoded (decode []))
-    rw [List.toFinset_map] at h
-    change (Multiset.range decoded.length).toFinset.image node = decoded.toFinset at h
-    simpa only [Multiset.toFinset_range] using h
-  rw [polynomialOfTerms_alphabetMembershipTerms]
-  change (Lagrange.nodal (Finset.range alphabet.length)
-    (fun j => decode (alphabet.getD j []))).toMvPolynomial index = _
-  rw [← hlen, hnode, ← hset, Lagrange.nodal_eq, Lagrange.nodal_eq, Finset.prod_image hinj]
-  simp only [id_eq]
+  rw [polynomialOfTerms_alphabetMembershipTerms, Lagrange.nodal_eq, Lagrange.nodal_eq]
+  apply congrArg (Polynomial.toMvPolynomial index)
+  rw [List.prod_toFinset _ hnodup, ← Fin.prod_univ_fun_getElem, ← hlen, Finset.prod_range]
+  apply Finset.prod_congr rfl
+  intro i _
+  have hi : i.val < alphabet.length := i.isLt.trans_eq hlen
+  simp only [List.getD_eq_getElem _ _ hi, decoded, List.getElem_map, id_eq]
 
 open Classical in
 /-- The number of distinct alphabet symbols bounds the degree when every decoded symbol occurs
