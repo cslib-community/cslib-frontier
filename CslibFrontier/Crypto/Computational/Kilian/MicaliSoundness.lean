@@ -655,7 +655,7 @@ private theorem allOpenings_of_mem_support_mapM_kilianCheckProg
     rcases hd with ⟨ρ, answers⟩
     supp_cases hmem [List.mapM_cons, kilianCheckProg, run_interpret_bind, run_interpret_pure]
       with ⟨_, ⟨⟨subchecks, tr₁⟩, hsub, rfl⟩, ⟨cs, tr₂⟩, hcs, rfl, rfl⟩
-    obtain ⟨hlk₂, hsub₂, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
+    obtain ⟨hlk₂, hsub₂, -, -⟩ := RandomOracle.mem_support_run_memoize_lookup dist _ hcs
     have hhd := pathQueriedInTrace_of_mem_support_mapM_merkleVerifyProg hsub
       (kilianDepth V x) (fun _ => root) (fun (a, _) => kilianPosition V x a)
       (fun (_, opening) => [opening.leaf]) (fun (_, opening) => opening.path)

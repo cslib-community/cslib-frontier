@@ -25,10 +25,11 @@ into facts about the lazy random-oracle run: a program that returns `a` against 
 from the pointwise support of `dist` returns `PMF.pure a` under `RandomOracle.answer dist`
 (`OracleComp.map_fst_runWith_answer_eq_pure`).
 
-For the association-list implementation `memoize dist`, `RandomOracle.mem_support_memoize_lookup`
-and `RandomOracle.mem_support_run_memoize_lookup` provide the analogous first-occurrence
-`List.lookup` monotonicity, entry retention, and pure-evaluation invariant on arbitrary initial
-association lists without requiring `Nodup` keys or support invariants.
+For the association-list implementation `memoize dist`, `RandomOracle.mem_support_memoize_lookup`,
+`RandomOracle.nodup_fst_of_mem_support_memoize`, and `RandomOracle.mem_support_run_memoize_lookup`
+provide the analogous single-step key-distinctness preservation, first-occurrence `List.lookup`
+monotonicity, entry retention, pure-evaluation, and deterministic replay invariants on arbitrary
+initial association lists without requiring `Nodup` keys or support invariants.
 
 ## Main definitions
 
@@ -41,8 +42,10 @@ association lists without requiring `Nodup` keys or support invariants.
 * `Cslib.OracleComp.map_fst_runWith_answer_eq_pure`: oracle programs that are constant on the
   support of `dist` are deterministic under the lazy random oracle.
 * `Cslib.RandomOracle.mem_support_memoize_lookup`,
-  `Cslib.RandomOracle.mem_support_run_memoize_lookup`: single-step and multi-step `List.lookup`
-  monotonicity, entry retention, and pure simulation for `memoize` on arbitrary initial traces.
+  `Cslib.RandomOracle.nodup_fst_of_mem_support_memoize`,
+  `Cslib.RandomOracle.mem_support_run_memoize_lookup`: single-step key-distinctness preservation
+  and single-step / multi-step `List.lookup` monotonicity, entry retention, pure simulation, and
+  deterministic replay for `memoize` on arbitrary initial traces.
 -/
 
 @[expose] public section
@@ -65,18 +68,22 @@ private theorem mem_support_answer_iff [DecidableEq ι] (dist : (q : ι) → PMF
   cases hq : cache q <;>
     simp [RandomOracle.answer, hq, Prod.ext_iff, eq_comm]
 
-/-- Multi-step extension and pure-evaluation invariant of `runWith (RandomOracle.answer dist)` on
-an arbitrary initial cache (without requiring initial entries to lie in the sampling support). -/
+/-- Multi-step extension, pure-evaluation, and stateful-replay invariant of
+`runWith (RandomOracle.answer dist)` on an arbitrary initial cache (without requiring initial
+entries to lie in the sampling support). -/
 private theorem mem_support_runWith_answer_ext [DecidableEq ι] (dist : (q : ι) → PMF (spec q))
     (prog : OracleComp spec α) {cache cache' : RandomOracle.Cache spec} {res : α}
     (hmem : (res, cache') ∈ (runWith (RandomOracle.answer dist) prog cache).support) :
     (∀ q' v', cache q' = some v' → cache' q' = some v') ∧
       (∀ h : (q : ι) → spec q,
-        (∀ q' v', cache' q' = some v' → h q' = v') → res = evalPure h prog) := by
+        (∀ q' v', cache' q' = some v' → h q' = v') → res = evalPure h prog) ∧
+      (∀ {σ : Type u} (handler : (q : ι) → StateT σ PMF (spec q)) (s : σ),
+        (∀ q' v', cache' q' = some v' → handler q' s = PMF.pure (v', s)) →
+        (interpret handler prog).run s = PMF.pure (res, s)) := by
   induction prog using OracleComp.induction generalizing cache with
   | pure a =>
     supp_cases hmem [runWith_pure] with ⟨rfl, rfl⟩
-    exact ⟨fun _ _ h => h, fun _ _ => rfl⟩
+    exact ⟨fun _ _ h => h, fun _ _ => rfl, fun _ _ _ => rfl⟩
   | query_bind q cont ih =>
     rw [runWith_freeMBind, runWith_query] at hmem
     supp_cases hmem with ⟨⟨ans, cache₁⟩, hans, hcont⟩
@@ -86,11 +93,15 @@ private theorem mem_support_runWith_answer_ext [DecidableEq ι] (dist : (q : ι)
       · exact ⟨hq, fun _ _ h => h⟩
       · refine ⟨Function.update_self q (some ans) cache, fun q' v' hq' => ?_⟩
         rw [Function.update_of_ne (by rintro rfl; simp [hq] at hq'), hq']
-    obtain ⟨hsub₂, heval⟩ := ih ans hcont
-    refine ⟨fun q' v' h => hsub₂ q' v' (hsub₁ q' v' h), fun h hh => ?_⟩
-    simp only [PFunctor.FreeM.bind_eq_bind, evalPure_bind, evalPure_query,
-      hh q ans (hsub₂ q ans hq_ans)]
-    exact heval h hh
+    obtain ⟨hsub₂, heval, hreplay⟩ := ih ans hcont
+    refine ⟨fun q' v' h => hsub₂ q' v' (hsub₁ q' v' h), fun h hh => ?_,
+      fun handler s hrep => ?_⟩
+    · simp only [PFunctor.FreeM.bind_eq_bind, evalPure_bind, evalPure_query,
+        hh q ans (hsub₂ q ans hq_ans)]
+      exact heval h hh
+    · rw [← runWith_eq_run_interpret, runWith_freeMBind, runWith_query,
+        hrep q ans (hsub₂ q ans hq_ans), PMF.pure_bind, runWith_eq_run_interpret]
+      exact hreplay handler s hrep
 
 /-- Multi-step invariant of `runWith (RandomOracle.answer dist)`: any outcome `(res, cache')` in
 the support of a run from `cache` produces a final cache `cache'` extending `cache` whose entries
@@ -104,7 +115,7 @@ theorem mem_support_runWith_answer_invariant [DecidableEq ι] (dist : (q : ι) �
       (∀ q' v', cache' q' = some v' → v' ∈ (dist q').support) ∧
       (∀ h : (q : ι) → spec q,
         (∀ q' v', cache' q' = some v' → h q' = v') → res = evalPure h prog) := by
-  obtain ⟨hsub, heval⟩ := mem_support_runWith_answer_ext dist prog hmem
+  obtain ⟨hsub, heval, -⟩ := mem_support_runWith_answer_ext dist prog hmem
   refine ⟨hsub, ?_, heval⟩
   refine run_interpret_invariant (RandomOracle.answer dist)
     (fun c => ∀ q' v', c q' = some v' → v' ∈ (dist q').support)
@@ -175,8 +186,22 @@ theorem mem_support_memoize_lookup {Query Value : Type u} [BEq Query] [LawfulBEq
     have hne : k ≠ q := fun h => by subst h; simp [hlk] at hk
     simpa [List.lookup_cons_of_ne hne] using hk
 
-/-- Multi-step lookup monotonicity, entry retention, and pure simulation for `memoize` on
-arbitrary initial association lists (without requiring `Nodup` keys or support invariants). -/
+/-- A single `memoize` call preserves distinctness of cache keys `(tr.map Prod.fst).Nodup`,
+since hits leave the trace unchanged and misses prepend an uncached key. -/
+theorem nodup_fst_of_mem_support_memoize {Query Value : Type u} [BEq Query] [LawfulBEq Query]
+    (dist : Query → PMF Value) (q : Query) {tr tr₁ : List (Query × Value)} {ans : Value}
+    (hnodup : (tr.map Prod.fst).Nodup)
+    (hmem : (ans, tr₁) ∈ (memoize dist q tr).support) :
+    (tr₁.map Prod.fst).Nodup := by
+  supp_cases hmem [mem_support_memoize_iff] with ⟨-, rfl⟩ | ⟨hlk, -, rfl⟩
+  · exact hnodup
+  · refine List.nodup_cons.mpr ⟨fun hq => ?_, hnodup⟩
+    obtain ⟨e, he, heq⟩ := List.mem_map.mp hq
+    exact absurd (List.lookup_isSome_iff.mpr ⟨e, he, beq_iff_eq.mpr heq.symm⟩) (by simp [hlk])
+
+/-- Multi-step lookup monotonicity, entry retention, pure simulation, and deterministic replay for
+`memoize` on arbitrary initial association lists (without requiring `Nodup` keys or support
+invariants). -/
 theorem mem_support_run_memoize_lookup {Query Value α : Type u} [BEq Query] [LawfulBEq Query]
     (dist : Query → PMF Value) (prog : OracleComp (fun _ : Query => Value) α)
     {tr tr' : List (Query × Value)} {res : α}
@@ -184,18 +209,22 @@ theorem mem_support_run_memoize_lookup {Query Value α : Type u} [BEq Query] [La
     (∀ k v, tr.lookup k = some v → tr'.lookup k = some v) ∧
       (∀ e ∈ tr, e ∈ tr') ∧
       (∀ h : Query → Value, (∀ k v, tr'.lookup k = some v → h k = v) →
-        res = OracleComp.evalPure h prog) := by
+        res = OracleComp.evalPure h prog) ∧
+      (∀ trFinal : List (Query × Value),
+        (∀ k v, tr'.lookup k = some v → trFinal.lookup k = some v) →
+        (OracleComp.interpret (memoize dist) prog).run trFinal = PMF.pure (res, trFinal)) := by
   classical
   have hmap : (res, ofList tr') ∈
       (OracleComp.runWith (answer dist) prog (ofList tr)).support := by
     rw [OracleComp.runWith_eq_run_interpret, ← run_interpret_memoize dist prog tr]
     exact (PMF.mem_support_map_iff _ _ _).mpr ⟨(res, tr'), hmem, rfl⟩
-  obtain ⟨hlk, heval⟩ := OracleComp.mem_support_runWith_answer_ext dist prog hmap
+  obtain ⟨hlk, heval, hreplay⟩ := OracleComp.mem_support_runWith_answer_ext dist prog hmap
   have hsub : ∀ e ∈ tr, e ∈ tr' :=
     OracleComp.run_interpret_invariant (memoize dist) (fun s => ∀ e ∈ tr, e ∈ s)
       (fun q _ hs _ _ hstep e he => (mem_support_memoize_lookup dist q hstep).2.2 e (hs e he))
       prog tr (fun _ h => h) res tr' hmem
-  exact ⟨hlk, hsub, heval⟩
+  exact ⟨hlk, hsub, heval, fun trFinal hfinal =>
+    hreplay (memoize dist) trFinal fun q v hv => memoize_of_some dist q trFinal v (hfinal q v hv)⟩
 
 end RandomOracle
 

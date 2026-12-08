@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Correctness
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
@@ -486,20 +487,11 @@ private theorem genHandler_step (S : Scheme PK SK M R CT K) (d : List (M × R) �
 private def progBad (mStar : M) (cStar : CT) (s : SimState M R CT K) : Prop :=
   (s.gCache.lookup mStar).isSome ∨ (s.hqCache.lookup cStar).isSome
 
-/-- A fresh memoized query for `x` caches `x`. -/
-private theorem lookup_isSome_of_mem_support_memoize {α β : Type} [BEq α] [LawfulBEq α]
-    (d : α → PMF β) (x : α) (L : List (α × β)) (hL : L.lookup x = none)
-    (p : β × List (α × β)) (hp : p ∈ (memoize d x L).support) : (p.2.lookup x).isSome := by
-  rcases (RandomOracle.mem_support_memoize_iff _ _ _ _).mp hp with ⟨h, -⟩ | ⟨-, -, h⟩
-  · rw [hL] at h; cases h
-  · rw [h]; simp
-
 omit [DecidableEq M] [DecidableEq CT] in
 private theorem zoomMemoize_agree {α β σ : Type} [BEq α] [LawfulBEq α]
     (get : σ → List (α × β)) (set : σ → List (α × β) → σ) (hget : ∀ s p, get (set s p) = p)
     {d₁ d₂ : α → ProbComp β} {xStar : α} (hd : ∀ x, x ≠ xStar → d₁ x = d₂ x)
-    (x : α) (s : σ) (hs : (get s).lookup xStar = none) (z : β × σ)
-    (hz : (get z.2).lookup xStar = none) :
+    (x : α) (s : σ) (z : β × σ) (hz : (get z.2).lookup xStar = none) :
     ProbComp.eval (RandomOracle.zoomStateT get set (memoize (fun _ => d₁ x) x) s) z =
       ProbComp.eval (RandomOracle.zoomStateT get set (memoize (fun _ => d₂ x) x) s) z := by
   rw [RandomOracle.eval_zoomStateT_memoize, RandomOracle.eval_zoomStateT_memoize]
@@ -509,9 +501,9 @@ private theorem zoomMemoize_agree {α β σ : Type} [BEq α] [LawfulBEq α]
         ((memoize (fun _ => ProbComp.eval (d x)) x (get s)).map
           fun p => (p.1, set s p.2)) z = 0 := by
       refine (PMF.apply_eq_zero_iff _ _).mpr fun hmem => ?_
-      supp_cases hmem with ⟨p, hp, rfl⟩
-      exact absurd (lookup_isSome_of_mem_support_memoize _ x (get s) hs p hp)
-        (by simpa only [hget, ← Option.not_isSome_iff_eq_none] using hz)
+      supp_cases hmem with ⟨⟨_, _⟩, hp, rfl⟩
+      have hlk := (RandomOracle.mem_support_memoize_lookup _ x hp).1
+      simp [hget, hlk] at hz
     rw [hzero, hzero]
   · cases (get s).lookup x <;> simp [memoize, hd x hx]
 
@@ -533,21 +525,20 @@ private theorem identicalUntilBad_genHandler (S : Scheme PK SK M R CT K)
     OracleComp.IdenticalUntilBad
       (fun q s => ProbComp.eval (S.genHandler d t gs₁ hs₁ cStar q s))
       (fun q s => ProbComp.eval (S.genHandler d t gs₂ hs₂ cStar q s)) (progBad mStar cStar) where
-  agree q s hs a s' hs' := by
-    obtain ⟨hsg, hsq⟩ := not_progBad.mp hs
+  agree q s _ a s' hs' := by
     obtain ⟨hsg', hsq'⟩ := not_progBad.mp hs'
     rcases q with m | ⟨_ | _, m, c⟩ | c
     · exact zoomMemoize_agree (fun s : SimState M R CT K => s.gCache)
-        (fun s c => { s with gCache := c }) (fun _ _ => rfl) hgs m s hsg (a, s') hsg'
+        (fun s c => { s with gCache := c }) (fun _ _ => rfl) hgs m s (a, s') hsg'
     · rw [eval_genHandler_H_false, eval_genHandler_H_false]
       refine bind_apply_eq_of_good (bad := progBad mStar cStar)
         (fun z hz => zoomMemoize_agree (fun s : SimState M R CT K => s.gCache)
-          (fun s c => { s with gCache := c }) (fun _ _ => rfl) hgs m s hsg z
+          (fun s c => { s with gCache := c }) (fun _ _ => rfl) hgs m s z
           (not_progBad.mp hz).1)
-        (fun z hz y hy => by
+        (fun z _ y hy => by
           split_ifs
           · exact zoomMemoize_agree SimState.hqCache (fun s c => { s with hqCache := c })
-              (fun _ _ => rfl) hhs c z.2 (not_progBad.mp hz).2 y (not_progBad.mp hy).2
+              (fun _ _ => rfl) hhs c z.2 y (not_progBad.mp hy).2
           · rfl) ?_ ?_ (a, s') hs'
       all_goals
         intro z hz y hy
@@ -564,7 +555,7 @@ private theorem identicalUntilBad_genHandler (S : Scheme PK SK M R CT K)
         refine tsum_congr fun z => ?_
         split_ifs with hz
         · exact zoomMemoize_agree SimState.hqCache (fun s c => { s with hqCache := c })
-            (fun _ _ => rfl) hhs c s hsq z ((Prod.mk.inj hz).2 ▸ hsq')
+            (fun _ _ => rfl) hhs c s z ((Prod.mk.inj hz).2 ▸ hsq')
         · rfl
   absorb_first _ _ hs _ hx :=
     have h := S.genHandler_mono d t gs₁ hs₁ cStar _ _ _ hx; progBad_of_suffix h.1 h.2 hs
