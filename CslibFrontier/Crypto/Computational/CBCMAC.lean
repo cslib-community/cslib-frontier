@@ -27,6 +27,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -106,7 +107,8 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
 * `cbcInputCodec`, `lengthPrependedCodec`: `OracleCodec` bridges to `CBCOracleSpec` and
   `LengthPrependedSpec`.
 * `cbcMacStep`, `cbcMacQueries`, `cbcMacQuery`, `cbcMacToPrfDistinguisher`, `lengthPrependedQuery`,
-  `lengthPrependedToPrfDistinguisher`: certified word-oracle PRF reductions.
+  `lengthPrependedToPrfDistinguisher`, `restrictLengthDistinguisher`: certified word-oracle PRF
+  reductions.
 * `macSigningPairOracleOn`, `macSufCmaGameOn`, `MACSUFCMAOn`, `MACEUFCMAOn`,
   `lengthPrependedMacToPrfDistinguisher`, `cbcExtensionForger`, `cbcFixedBlockMAC`,
   `cbcFixedBlockMacToPrfDistinguisher`, `lengthPrependedBlockMAC`: domain-restricted and
@@ -120,15 +122,19 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
 * `computableInPolyTime_cbcMacFamily`, `computableInPolyTime_lengthPrependedCbcMacFamily`,
   `ofFn_blockCountBlock`: polynomial-time evaluation and exact bit-level agreement with
   `blockCountBlock`.
-* `isOraclePPT_cbcMacToPrfDistinguisher`, `advantage_cbcMac_le`,
-  `PseudorandomFunction.prefixFreePRF_cbcMac`, `PseudorandomFunction.prfOver_cbcMac`: certified
-  reduction, concrete advantage bound, and asymptotic prefix-free / fixed-block PRF security for
-  basic CBC-MAC ([BonehShoup2023], Theorem 6.3, pp. 226–229).
-* `isOraclePPT_lengthPrependedToPrfDistinguisher`, `advantage_lengthPrependedCbcMac_le`,
+* `isQueryBounded_cbcMacQueries`, `isQueryBounded_cbcMacToPrfDistinguisher`,
+  `isOraclePPT_cbcMacToPrfDistinguisher`, `advantage_cbcMac_le`,
+  `PseudorandomFunction.prefixFreePRF_cbcMac`, `PseudorandomFunction.prfOver_cbcMac`: query-blowup
+  certificates, certified reduction, concrete advantage bound, and asymptotic prefix-free /
+  fixed-block PRF security for basic CBC-MAC ([BonehShoup2023], Theorem 6.3, pp. 226–229).
+* `isQueryBounded_lengthPrependedToPrfDistinguisher`,
+  `isOraclePPT_lengthPrependedToPrfDistinguisher`, `advantage_lengthPrependedCbcMac_le`,
   `PseudorandomFunction.prfOn_lengthPrependedCbcMac`,
-  `PseudorandomFunction.prfOver_lengthPrependedCbcMac`: certified reduction, concrete advantage
-  bound, and variable-length / fixed-block PRF security for length-prepended CBC-MAC
-  ([BonehShoup2023], Theorems 6.3 and 6.8, pp. 226–229 and 235–236).
+  `PseudorandomFunction.prfOver_lengthPrependedCbcMac`: query-blowup and certified reduction,
+  concrete advantage bound, and variable-length / fixed-block PRF security for length-prepended
+  CBC-MAC ([BonehShoup2023], Theorems 6.3 and 6.8, pp. 226–229 and 235–236).
+* `isQueryBounded_restrictLengthDistinguisher`, `isOraclePPT_restrictLengthDistinguisher`:
+  query preservation and oracle-PPT certificates for `restrictLengthDistinguisher`.
 * `eval_macSufCmaGameOn_eq_macEufCmaGameOn`, `macSufCmaOn_iff_macEufCmaOn`,
   `succProbability_macSufCmaGameOn_le`,
   `PseudorandomFunctionOn.macSufCmaOn`, `isOraclePPT_lengthPrependedMacToPrfDistinguisher`,
@@ -140,7 +146,8 @@ length-preserving keyed block-function family (`PseudorandomFunction`), completi
   `not_macSufCmaOn_cbcMacFamily`, `not_prfOn_cbcMacFamily`: CBC-MAC length-extension step toward
   #5801 after [BonehShoup2023], Section 6.4.3 (pp. 230–231; cascade `F*` and Definition 6.4 remain
   open).
-* `isOraclePPT_cbcFixedBlockMacToPrfDistinguisher`,
+* `isQueryBounded_cbcFixedBlockMacToPrfDistinguisher`,
+  `isOraclePPT_cbcFixedBlockMacToPrfDistinguisher`,
   `succProbability_sufCmaGame_cbcFixedBlockMAC_le`,
   `PseudorandomFunction.sufCma_cbcFixedBlockMAC`,
   `PseudorandomFunction.sufCma_lengthPrependedBlockMAC`: `MACScheme` `SUFCMA` corollaries.
@@ -827,22 +834,15 @@ def lengthPrependedToPrfDistinguisher (L : ℕ → ℕ) (adversary : OracleDisti
       (lengthPrependedQuery L n))
     (adversary n aux)
 
-private theorem isQueryBounded_iterate_cbcMacStep (n : ℕ) :
-    ∀ k s, ProbOracleComp.IsQueryBounded (OracleComp.iterate k (cbcMacStep n) s) k
-  | 0, s => OracleComp.IsCostBounded.pure s 0
-  | k + 1, s => by
-    have h1 : ProbOracleComp.IsQueryBounded (cbcMacStep n s) 1 := by
-      simp only [cbcMacStep, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-      exact ProbOracleComp.IsQueryBounded.query _
-    rw [OracleComp.iterate_succ_bind]
-    exact (h1.bind fun s' => isQueryBounded_iterate_cbcMacStep n k s').mono (Nat.add_comm 1 k).le
-
 /-- `cbcMacQueries n msg` issues at most `msg.length / n` external PRF queries. -/
 theorem isQueryBounded_cbcMacQueries (n : ℕ) (msg : List Bool) :
     (cbcMacQueries n msg).IsQueryBounded (msg.length / n) := by
   rw [cbcMacQueries, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  simpa only [BitString.length_listRows] using
-    isQueryBounded_iterate_cbcMacStep n
+  have hstep : ∀ s, (cbcMacStep n s).IsQueryBounded 1 := fun s => by
+    simp only [cbcMacStep, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+    exact ProbOracleComp.IsQueryBounded.query _
+  simpa only [BitString.length_listRows, Nat.mul_one] using
+    OracleComp.IsCostBounded.iterate hstep
       (msg.length / n) (BitString.listRows (msg.length / n) n msg, List.replicate n false)
 
 private theorem div_le_of_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} {msg : List Bool}
@@ -1298,7 +1298,9 @@ def restrictLengthDistinguisher (inLen : ℕ → ℕ) (adversary : OracleDisting
       (restrictLengthQuery inLen n))
     (adversary n aux)
 
-private theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
+/-- Restricting a distinguisher to `inLen`-bit queries preserves strict oracle-PPT whenever
+`inLen` is computable in polynomial time. -/
+theorem isOraclePPT_restrictLengthDistinguisher {inLen : ℕ → ℕ}
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsOraclePPT encBool (restrictLengthDistinguisher inLen adversary) :=

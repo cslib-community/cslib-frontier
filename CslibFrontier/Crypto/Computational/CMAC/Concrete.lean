@@ -20,9 +20,6 @@ independent keys for CBC-MAC and the two masks, and the full CBC output). It reu
 `isRandPrefixFreeEncoding_cmacRpfWord` and
 `CslibFrontier/Crypto/Computational/CBCMAC.lean`'s `cbcMacToPrfDistinguisher`:
 
-* `Cslib.Crypto.exists_prefixFreeReductions_cmacIndependentMasks`: for any `IsOraclePPT`
-  distinguisher `A` on `boundedBitWordValid id ℓ`, extracts two prefix-free CBC-MAC distinguishers
-  `B, C` preserving the query bound `q` with mask-collision error `choose q 2 / 2 ^ n`.
 * `Cslib.Crypto.exists_prfReductions_cmacIndependentMasks`: unified reduction theorem extracting a
   single pair `B, C : OracleDistinguisher` carrying **both** uniform strict `IsOraclePPT encBool`
   witnesses and explicit `q * (ℓ n + 1)` query bounds alongside the finite birthday + mask-collision
@@ -34,9 +31,6 @@ For uniform `IsOraclePPT` asymptotic security of `cmacRpfWord` composed with `cb
 
 ## Main results
 
-* `Cslib.Crypto.exists_prefixFreeReductions_cmacIndependentMasks`: concrete prefix-free CBC-MAC
-  reduction step for independent-mask CMAC (#5801), preserving query budget `q` and bounding CMAC
-  advantage up to `choose q 2 / 2 ^ n`.
 * `Cslib.Crypto.exists_prfReductions_cmacIndependentMasks`: unified concrete PRF reduction step for
   independent-mask CMAC (#5801), giving `IsOraclePPT encBool` witnesses, explicit `q * (ℓ n + 1)`
   query bounds, and finite error `q ^ 2 * (ℓ n + 1) ^ 2 / 2 ^ n + choose q 2 / 2 ^ n`.
@@ -72,7 +66,7 @@ the full CBC output). Every strict oracle-PPT distinguisher `A` on `boundedBitWo
 reduces to two query-preserving prefix-free distinguishers `B, C` on
 `cbcBlockValid (fun i => ℓ i + 1)` with explicit mask-collision error `(q.choose 2 : ℝ≥0) / 2 ^ n`.
 -/
-theorem exists_prefixFreeReductions_cmacIndependentMasks
+private theorem exists_prefixFreeReductions_cmacIndependentMasks
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
@@ -114,11 +108,11 @@ theorem exists_prefixFreeReductions_cmacIndependentMasks
   simpa only [div_eq_mul_inv] using hbound n q hq
 
 /-- Unified concrete PRF reduction pair for independent-mask CMAC, a step toward the analysis of
-CMAC in [BonehShoup2023], Section 6.10, tracked in #5801. Composes
-`exists_prefixFreeReductions_cmacIndependentMasks` with `cbcMacToPrfDistinguisher` so a single
-pair of PRF distinguishers `B, C` carries **both** uniform strict `IsOraclePPT encBool` witnesses
-and explicit `q * (ℓ n + 1)` query bounds, alongside the finite birthday + mask-collision loss
-`q ^ 2 * (ℓ n + 1) ^ 2 / 2 ^ n + choose q 2 / 2 ^ n`. -/
+CMAC in [BonehShoup2023], Section 6.10, tracked in #5801. Composes the prefix-free
+independent-mask reductions from `exists_prefixFreeReductions_randomizedPrecomposition` with
+`cbcMacToPrfDistinguisher` so a single pair of PRF distinguishers `B, C` carries **both** uniform
+strict `IsOraclePPT encBool` witnesses and explicit `q * (ℓ n + 1)` query bounds, alongside the
+finite birthday + mask-collision loss `q ^ 2 * (ℓ n + 1) ^ 2 / 2 ^ n + choose q 2 / 2 ^ n`. -/
 theorem exists_prfReductions_cmacIndependentMasks
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →

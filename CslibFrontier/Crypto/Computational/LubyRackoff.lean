@@ -80,11 +80,7 @@ and the finite-group bound
 
 ## Main results
 
-* `Cslib.Crypto.isQueryBounded_feistelRoundQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelInvRoundQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelNetworkQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelNetworkInvQuery`,
-  `Cslib.Crypto.isQueryBounded_lubyRackoffAdversary`,
+* `Cslib.Crypto.isQueryBounded_lubyRackoffAdversary`,
   `Cslib.Crypto.isOraclePPT_lubyRackoffAdversary`: query-blowup and oracle-PPT reduction
   certificates for the three-round adapter.
 * `Cslib.Crypto.interpret_prfMultiReduction_lubyRackoffAdversary`,
@@ -516,20 +512,21 @@ private theorem length_le_of_mem_support_feistelNetworkInvQuery (rounds : List (
 end Queries
 
 /-- Each Feistel round query issues at most `1` external PRF query. -/
-theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+private theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
     (feistelRoundQuery i n block).IsQueryBounded 1 := by
   simp only [feistelRoundQuery, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
   exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Each inverse Feistel round query issues at most `1` external PRF query. -/
-theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+private theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ)
+    (block : List Bool) :
     (feistelInvRoundQuery i n block).IsQueryBounded 1 := by
   simp only [feistelInvRoundQuery, ProbOracleComp.IsQueryBounded,
     OracleComp.isCostBounded_map_iff]
   exact ProbOracleComp.IsQueryBounded.query _
 
 /-- Evaluating `feistelNetworkQuery rounds n block` issues at most `rounds.length` PRF queries. -/
-theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+private theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
     (block : List Bool) : (feistelNetworkQuery rounds n block).IsQueryBounded rounds.length := by
   induction rounds generalizing block with
   | nil => exact OracleComp.IsCostBounded.pure block 0
@@ -538,7 +535,7 @@ theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n 
     exact (isQueryBounded_feistelRoundQuery i n block).bind fun word => ih word
 
 /-- Evaluating `feistelNetworkInvQuery rounds n block` issues at most `rounds.length` queries. -/
-theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+private theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
     (block : List Bool) : (feistelNetworkInvQuery rounds n block).IsQueryBounded rounds.length := by
   induction rounds generalizing block with
   | nil => exact OracleComp.IsCostBounded.pure block 0

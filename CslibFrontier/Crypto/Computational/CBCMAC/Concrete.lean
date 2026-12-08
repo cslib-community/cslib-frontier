@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.CBCMAC
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Languages.Probabilistic.Sum.Lift
 
 /-!
 # Concrete finite-resource bounds, reduction steps, and non-vacuity for CBC-MAC
@@ -39,7 +41,6 @@ For uniform `IsOraclePPT` PRF and MAC security, see
   `Cslib.Crypto.cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within`: resource-parametric
   conditional reduction steps over `{TargetWithin}` and `{PRFWithin}`.
 * `Cslib.Crypto.isQueryBounded_cbcExtensionForger`,
-  `Cslib.Crypto.succProbability_cbcExtensionForger_eq_one`,
   `Cslib.Crypto.not_succWithin_cbcMacFamily_of_within`,
   `Cslib.Crypto.not_succWithin_cbcMacFamily_queries`: concrete `1`-query length-extension
   non-vacuity separation against unmodified zero-IV CBC-MAC over `lpBlockValid (fun _ => 2)`.
@@ -63,45 +64,6 @@ private theorem fixedBlock_sub_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} (hn :
     (hpos : 0 < ℓ n) (w : List Bool) (hw : w.length = ℓ n * n) :
     cbcBlockValid ℓ n w = true := by
   simp [cbcBlockValid, hw, hn, hpos, Nat.mul_mod_left]
-
-private theorem eval_run_eq_of_isQueryBounded_zero {α : Type} {P : WordOracleComp Unit α}
-    (hQ : P.IsQueryBounded 0) (o : Unit × List Bool → ProbComp (List Bool)) :
-    ProbComp.eval (P.run o) = ProbComp.eval (P.run fun _ => pure []) := by
-  generalize hm : (0 : ℕ) = m at hQ
-  induction hQ with
-  | pure a n => simp
-  | liftBind q cont n hcont ih =>
-    cases q with
-    | inl k =>
-      have hn : n = 0 := by simpa [Sum.elim] using hm.symm
-      simp only [ProbOracleComp.eval_run, OracleComp.interpret_bind, OracleComp.interpret_query,
-        OracleComp.sumHandler]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      simpa only [ProbOracleComp.eval_run] using ih x hn.symm
-    | inr req => simp [Sum.elim] at hm
-
-private theorem eval_stateRun_eq_of_isQueryBounded_zero {σ α : Type}
-    {stateOracle : Unit × List Bool → StateT σ ProbComp (List Bool)}
-    {P : WordOracleComp Unit α} (hQ : P.IsQueryBounded 0) (s : σ) :
-    ProbComp.eval (Prod.fst <$> (OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) stateOracle) P).run s) =
-      ProbComp.eval (P.run fun _ => pure []) := by
-  generalize hm : (0 : ℕ) = m at hQ
-  induction hQ generalizing s with
-  | pure a n => simp
-  | liftBind q cont n hcont ih =>
-    cases q with
-    | inl k =>
-      have hn : n = 0 := by simpa [Sum.elim] using hm.symm
-      rw [OracleComp.interpret_bind, OracleComp.interpret_query]
-      dsimp only [OracleComp.sumHandler, Sum.elim_inl]
-      rw [StateT.run_bind, StateT.run_lift, bind_assoc]
-      simp only [pure_bind, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind,
-        ProbComp.eval_unifFin, ProbOracleComp.eval_run, OracleComp.interpret_bind,
-        OracleComp.interpret_query, OracleComp.sumHandler, Probability.PMF.monad_bind_eq_bind]
-      refine congrArg (PMF.bind _) (funext fun x => ?_)
-      simpa only [ProbComp.eval_map, ProbOracleComp.eval_run] using ih x s hn.symm
-    | inr req => simp [Sum.elim] at hm
 
 /-- **Finite concrete fixed-block basic CBC-MAC PRF bound** (assuming `0 < n → 0 < ℓ n`): the
 advantage of `adversary` on `ℓ n * n`-bit inputs is at most the length-preserving PRF advantage of
@@ -262,20 +224,36 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
       (add_le_add (hprf n (mapRes n r) _ (hwithin n r adversary hw)) le_rfl)
   · by_cases hq0 : q n r = 0
     · have hQ : (adversary n []).IsQueryBounded 0 := hq0 ▸ hq n r adversary hw
+      have hnone : (adversary n []).QueriesSatisfy (fun _ => False) :=
+        hQ.of_le fun q => by rcases q with _ | _ <;> simp
       have hreal0 :
           ProbComp.eval
               (prfRealGameOn (lpBlockValid L) (lengthPrependedCbcMacFamily family) adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
         simp only [prfRealGameOn, ProbComp.eval_bind]
-        refine (congrArg (PMF.bind _) (funext fun key =>
-          eval_run_eq_of_isQueryBounded_zero hQ _)).trans (PMF.bind_const _ _)
+        refine (congrArg (PMF.bind _) (funext fun _ =>
+          hnone.eval_run_congr fun _ h => h.elim)).trans (PMF.bind_const _ _)
       have hideal0 :
           ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n) =
             ProbComp.eval ((adversary n []).run fun _ => pure []) := by
-        simpa only [prfIdealGameOn] using
-          eval_stateRun_eq_of_isQueryBounded_zero
-            (stateOracle := fun req => cachedRandomFunctionOracle (lpBlockValid L n) (id n) req.2)
-            hQ []
+        rw [prfIdealGameOn]
+        have hinterp :
+            OracleComp.interpret
+                (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+                  (fun req => cachedRandomFunctionOracle (lpBlockValid L n) (id n) req.2))
+                (adversary n []) =
+              OracleComp.interpret
+                (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
+                  (fun _ s => (fun a => (a, s)) <$> (pure [] : ProbComp (List Bool))))
+                (adversary n []) := by
+          refine OracleComp.QueriesSatisfy.interpret_congr hnone fun q hq => ?_
+          rcases q with k | req
+          · rfl
+          · exact hq.elim
+        rw [hinterp, OracleComp.run_interpret_sumHandler_readOnly, Functor.map_map]
+        dsimp only [Function.comp_def]
+        rw [id_map']
+        rfl
       dsimp only
       rw [hreal0, hideal0, Game.advantage_self]
       exact zero_le
@@ -342,7 +320,7 @@ theorem isQueryBounded_cbcExtensionForger (n : ℕ) : (cbcExtensionForger n []).
 
 /-- `cbcExtensionForger` achieves success probability `1` against unmodified zero-IV CBC-MAC at
 every positive security parameter `n ≥ 1`. -/
-theorem succProbability_cbcExtensionForger_eq_one
+private theorem succProbability_cbcExtensionForger_eq_one
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
