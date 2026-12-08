@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.FinWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -156,9 +157,7 @@ theorem length_run_le (N : ℕ) (w : List Bool) (t : ℕ) :
   have hcursor := length_encNat_le_log2 (Nat.min_le_right t N.size)
   have hwsize := length_encNat_le_log2 (le_refl N.size)
   have hnsize : (encNat N).length = N.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-  simp only [encState_apply, encStateFields, length_encProd, encBool_apply,
-    List.length_singleton, hnsize] at hvalue ⊢
-  omega
+  enc_len [encState_apply, encStateFields, hnsize] at hvalue ⊢
 
 /-- Exact agreement with the existing codec on the consumed prefix. -/
 theorem result_eq_decodeFinWord (N : ℕ) (w : List Bool) :
@@ -241,12 +240,10 @@ theorem native_decoder (N : ℕ) :
   · intro w
     simp [output_eq, result_eq_decodeFinWord]
   · intro w
-    simp only [encBits_apply]
-    omega
+    enc_len
   · refine ⟨13, fun w t _ => ?_⟩
-    simp only [encBits_apply]
     have h := length_run_le N w t
     have hw := Nat.log2_le_self N.size
-    omega
+    enc_len
 
 end Turing.DoubleCounting.VertexReader

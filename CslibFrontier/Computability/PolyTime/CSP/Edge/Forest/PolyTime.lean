@@ -155,8 +155,7 @@ private theorem scan_size (rs : List ℕ) (es : WorkLog) (a : Record)
   | cons b bs ih =>
     have hi := ih (scanStep rs es a s b)
     have hs := scanStep_size rs es a b s
-    simp only [List.foldl_cons, encList_cons, List.length_append, length_delimit]
-    omega
+    enc_len [List.foldl_cons]
 
 private theorem step_size (input : Input) (s : State) :
     (encState (step input s)).length ≤ (encState s).length +

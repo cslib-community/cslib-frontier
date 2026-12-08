@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Streaming a list of values at successive indices
@@ -265,9 +266,8 @@ private theorem unary_reencoding : Reencoding encUnary encNat where
     exact ⟨_, ComputableInBigO.of_bounds h (.refl _) ⟨c, fun _ => le_rfl⟩⟩
   address := ⟨3, fun n => by
     have := length_encNat_add_le_add n 1
-    simp only [encUnary_apply, List.length_replicate]
     rw [show (encNat 1).length = 1 by decide] at this
-    omega⟩
+    enc_len⟩
 
 private theorem Reencoding.compactAfter {α β : Type} {wide compact : α ↪ List Bool}
     (r : Reencoding wide compact) {e : β ↪ List Bool} {f : β → α}
@@ -301,8 +301,7 @@ private theorem Expansion.pair {α β : Type} {a a' : α ↪ List Bool} {b b' : 
         (encNat (u + u + v)).length := by
       simp only [encNat_apply, Nat.size_eq_bits_len]
       apply Nat.size_le_size
-      simp only [length_encProd, u, v]
-      omega
+      enc_len [u, v]
     have hx := hca x
     have hy := hcb y
     change (encNat u).length ≤ _ at hx

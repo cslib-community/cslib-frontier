@@ -20,6 +20,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Fin.Tuple.Take
 
 /-!
@@ -633,10 +634,7 @@ theorem computableInPolyTime_reedSolomonPathRequest {γ : Type} {input : γ ↪ 
   have hchoice := (ReedSolomonPathFrame.enc_choice_length_le frame).trans
     (length_le_encList_of_mem _ (List.mem_reverse.mp hmem))
   have hstepSize := length_reedSolomonPullbackRequest_le (table a) frame request
-  simp only [encBits_apply] at hchoice
-  simp only [encRequest, length_encProd, encBool_apply, List.length_singleton, encBits_apply,
-    Function.comp_apply]
-  omega
+  enc_len [encRequest, Function.comp_apply] at hchoice ⊢
 
 /-- With no routing frames, a leaf point is requested from the input word. -/
 theorem reedSolomonPathRequest_nil (table : List (List (List Bool))) (point : List Bool) :

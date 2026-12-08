@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignatur
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -325,9 +326,7 @@ private theorem length_encSigSlots (p : SigSlots) :
         2 * (encOption encBits p.sigOut).length +
         2 * (encOption encSigVerifyTriple p.pendingVerify).length +
         (encOption encBool p.verifyOut).length := by
-  have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
-  simp only [encSigSlots_apply, encSigSlotsFields, length_encProd, encSigVerifyTriple, hb]
-  omega
+  enc_len [encSigSlots_apply, encSigSlotsFields, encSigVerifyTriple]
 
 private theorem length_encSigSlots_deliver_le (p : SigSlots) (out : SigOutput) :
     (encSigSlots (p.deliver out)).length ≤
@@ -352,9 +351,7 @@ private theorem length_encJucSide_collect_le {m : ℕ} (d : JucSide m) (r : Opti
       have h1 := length_encFinFn_update_add_le encSigSlots d.slots a ((d.slots a).deliver out)
         (2 * (sigIOPort.reply out).length + 4) (length_encSigSlots_deliver_le (d.slots a) out)
       have hrep : (sigPartyPort.reply (some out)).length = (sigIOPort.reply out).length + 1 := rfl
-      simp only [JucSide.collect, ha, encJucSide_apply, encJucSideFields, length_encProd,
-        encOption_none, List.length_nil]
-      omega
+      enc_len [JucSide.collect, ha, encJucSide_apply, encJucSideFields, encOption_none]
 
 private theorem length_encSigSlots_onInput_le (p : SigSlots) (vk : Option (List Bool))
     (i : Fin 2) (x : SigInput) :
@@ -382,21 +379,13 @@ private theorem length_encJucState_updateSide_le {m : ℕ} (s : JucState m) (i :
     (encJucState m { s with side := Function.update s.side i d }).length ≤
       (encJucState m s).length + 4 * δ := by
   have h := length_encFinFn_update_add_le (encJucSide m) s.side i d δ hd
-  simp only [encJucState_apply, encJucStateFields, length_encProd]; omega
+  enc_len [encJucState_apply, encJucStateFields]
 
 private theorem length_encJucSide_updateSlots_le {m : ℕ} (d : JucSide m)
     (slots' : Fin m → SigSlots) (δ : ℕ)
     (h : (encFinFn m encSigSlots slots').length ≤ (encFinFn m encSigSlots d.slots).length + δ) :
     (encJucSide m { d with slots := slots' }).length ≤ (encJucSide m d).length + 2 * δ := by
-  have ha : (encJucSide m { d with slots := slots' }).length =
-      2 * (encFinFn m encSigSlots slots').length + 1 +
-        (encOption (encFinEnum (Fin m)) d.active).length := by
-    simp only [encJucSide_apply, encJucSideFields, length_encProd]
-  have hb : (encJucSide m d).length =
-      2 * (encFinFn m encSigSlots d.slots).length + 1 +
-        (encOption (encFinEnum (Fin m)) d.active).length := by
-    simp only [encJucSide_apply, encJucSideFields, length_encProd]
-  omega
+  enc_len [encJucSide_apply, encJucSideFields]
 
 private theorem length_encJucState_onParty_le {m : ℕ} [NeZero m] (s : JucState m)
     (r : Option SigOutput) (i : Fin 2) (req : SubSessionInput (Fin m) SigInput) :
@@ -410,9 +399,8 @@ private theorem length_encJucState_onParty_le {m : ℕ} [NeZero m] (s : JucState
     (2 * (sigIOPort.query req.input).length + 4)
     (length_encSigSlots_onInput_le (d.slots req.ssid) (s.keys req.ssid) i req.input)
   have hq : (sigIOPort.query req.input).length ≤ ((jucPartyPort m).query (i, req)).length := by
-    change _ ≤ (encProd (encFinEnum (Fin 2)) (encProd (encFinEnum (Fin m)) sigIOPort.query)
-      (i, req.ssid, req.input)).length
-    simp only [length_encProd]; omega
+    enc_len [jucPartyPort, WordPort.party, jucIOPort, WordPort.ofDecoder, Decoder.mapEquiv,
+      Function.Embedding.trans_apply, Equiv.coe_toEmbedding, Equiv.coe_fn_mk]
   have h1' : (encJucSide m d).length ≤
       (encJucSide m (s.side i)).length + 8 * (sigPartyPort.reply r).length + 16 := h1
   have hd : (encJucSide m { d with slots := Function.update d.slots req.ssid res.2 }).length ≤
@@ -453,17 +441,8 @@ private theorem length_encJucState_fetchKey_le {m : ℕ} (s : JucState m)
     have hside := length_encFinFn_update_add_le (encJucSide m) s.side 0
       { d with slots := Function.update d.slots j slot' } _ hd
     have hkeys := length_encFinFn_update_add_le (encOption encBits) s.keys j (some pk)
-      (pk.length + 1) (by simp only [encOption_some, List.length_cons, encBits_apply]; omega)
-    have hst : (encJucState m (s.fetchKey r j (some pk))).length =
-        2 * (encFinFn 2 (encJucSide m) (Function.update s.side 0
-          { d with slots := Function.update d.slots j slot' })).length + 1 +
-          (encFinFn m (encOption encBits) (Function.update s.keys j (some pk))).length := by
-      simp only [JucState.fetchKey, encJucState_apply, encJucStateFields, length_encProd]; rfl
-    have hst0 : (encJucState m s).length =
-        2 * (encFinFn 2 (encJucSide m) s.side).length + 1 +
-          (encFinFn m (encOption encBits) s.keys).length := by
-      simp only [encJucState_apply, encJucStateFields, length_encProd]
-    omega
+      (pk.length + 1) (by enc_len [encOption_some])
+    enc_len [JucState.fetchKey, encJucState_apply, encJucStateFields, d, slot'] at hside ⊢
 
 private abbrev JucHybI (m : ℕ) [NeZero m] :=
   WordInterface.protocol (jucPartyPort m) (jucTickPort m)
@@ -615,9 +594,8 @@ private theorem jucSigHybrid_preserve_tick (m : ℕ) {sb : PPTParam 2 → ℕ}
         ProbOracleComp.simulate_pure]
       have hact : (encJucSide m { (s.side i).collect r with active := some j }).length ≤
           (encJucSide m (s.side i)).length + (8 * (sigPartyPort.reply r).length + m + 18) := by
-        simp only [encJucSide_apply, encJucSideFields, length_encProd, encOption_some,
-          List.length_cons, encFinEnum_fin_apply, encUnary_apply, List.length_replicate] at hc ⊢
-        have := j.isLt; omega
+        have := j.isLt
+        enc_len [encJucSide_apply, encJucSideFields, encOption_some, encFinEnum_fin_apply] at hc ⊢
       exact (length_encJucState_updateSide_le s i _ _ hact).trans (by omega)
 
 /-- Library infrastructure (no cited result): `jucSigHybrid m` is strict PPT in this library's
