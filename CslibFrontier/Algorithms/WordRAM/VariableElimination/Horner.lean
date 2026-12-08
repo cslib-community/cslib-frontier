@@ -289,7 +289,7 @@ theorem evalScopeIdx_realizes :
   unfold evalScopeIdx
   realize [lookupAssign_realizes]
   · exact h.2.2.1
-  · refine iterationSafe_of_stepInv _ _ w d
+  · refine iterationSafe_of_stepInv _ _ w _
       (fun j st _ => st.cur + j = d.scopePtr + d.scopeLen ∧ st.acc < st.pow ∧
         st.pow * d.dom ^ j = d.dom ^ d.scopeLen)
       (fun j st t ⟨hcur, hacc, hpow⟩ => ?_)

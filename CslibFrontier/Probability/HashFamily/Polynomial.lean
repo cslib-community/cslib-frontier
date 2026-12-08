@@ -146,6 +146,11 @@ field operations and a family-level sampler certificate. -/
 def coeffPolyHash (k : F) {n : ℕ} (x : Fin n → F) : F :=
   Fin.foldl n (fun acc i => acc * k + x i) 0
 
+/-- Horner evaluation of two coefficients gives a linear term and a constant term. -/
+theorem coeffPolyHash_two (k : F) (x : Fin 2 → F) :
+    coeffPolyHash k x = x 0 * k + x 1 := by
+  simp [coeffPolyHash, Fin.foldl_succ]
+
 private theorem foldl_mul_add_add (k : F) {n : ℕ} (x y : Fin n → F) (a b : F) :
     Fin.foldl n (fun acc i => acc * k + (x + y) i) (a + b) =
       Fin.foldl n (fun acc i => acc * k + x i) a +

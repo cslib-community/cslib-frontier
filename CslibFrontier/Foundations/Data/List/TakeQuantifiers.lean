@@ -24,6 +24,8 @@ independent checks on the prefix and the remaining entries (`List.all_eq_true_of
 
 * `List.exists_length_eq_take_iff`, `List.forall_length_eq_take_iff`: quantifying over words of
   length `m` through their length-`n` prefix quantifies over words of length `n`.
+* `List.take_length_succ_beq`: reading a prefix one element longer than `u` decides equality with
+  `u`.
 -/
 
 public section
@@ -55,5 +57,17 @@ theorem forall_length_eq_take_iff (h : n ≤ m) :
   have := hP (w ++ replicate (m - n) (Classical.arbitrary α))
     (by rw [length_append, length_replicate, hw, Nat.add_sub_cancel' h])
   rwa [take_left' hw] at this
+
+/-- Reading a prefix one element longer than `u` decides equality with `u`. -/
+theorem take_length_succ_beq {α : Type*} [BEq α] [LawfulBEq α] [DecidableEq α] (u v : List α) :
+    (v.take (u.length + 1) == u) = decide (v = u) := by
+  by_cases h : v = u
+  · subst h
+    simp [take_of_length_le (Nat.le_succ _)]
+  · simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq]
+    intro htake
+    have hlen := congrArg length htake
+    rw [length_take] at hlen
+    exact h (by rwa [take_of_length_le (by omega)] at htake)
 
 end List

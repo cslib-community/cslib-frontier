@@ -319,6 +319,7 @@ theorem realizes_writeBitsAtGen :
   realize [realizesBounded_writeBitSliceGen.toRealizes]
   all_goals (
     rcases d with ⟨a, val⟩
+    dsimp only at h
     obtain ⟨totalBits, hw_eq, hw, hkw, hpos, hfr⟩ := h
     rw [hw_eq] at *
     have hlt := div_add_one_lt_packedWords_one hw hpos)
