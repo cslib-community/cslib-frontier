@@ -9,13 +9,11 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition
 import CslibFrontier.Computability.PolyTime.CSP.StateSize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.List.Swap
 
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Executing a finite schedule of adjacent CROSS transpositions
@@ -418,14 +416,14 @@ private theorem budget_poly (encRel : Rel ↪ List Bool) :
     PolyBounded (fun p : State Rel × List ℕ =>
       (encProd (encState encRel) (encList encNat) p).length) (scheduleBudget g encRel) := by
   let input := encProd (encState encRel) (encList encNat)
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  have hb := encState_body_polyTime encRel hi
+  have hi : ComputableInPolyTime (Prod.fst : State Rel × List ℕ → State Rel)
+      input (encState encRel) := by polytime
   have hm : ComputableInPolyTime (fun p : State Rel × List ℕ => p.1.body.occurrences.length)
       input encUnary := by
     simpa only [CSP.vars_length_eq_occurrences, Function.comp_def] using
-      (computableInPolyTime_length_vars encRel encNat).comp hb
-  have ht := (ComputableInPolyTime.length_list encNat).comp hj
+      (computableInPolyTime_length_vars encRel encNat).comp (encState_body_polyTime encRel hi)
+  have ht : ComputableInPolyTime (fun p : State Rel × List ℕ => p.2.length) input encUnary := by
+    polytime
   let measure := fun p : State Rel × List ℕ => (input p).length
   have hU : PolyBounded measure (fun p => (encState encRel p.1).length +
       p.1.body.occurrences.length + p.2.length + 1) :=
@@ -442,10 +440,8 @@ prefix storage is bounded internally from actual components and encoded symbol p
 not from a caller growth hypothesis or iterated polynomial output-size bound. -/
 theorem computableInPolyTime_transposeSchedule (encRel : Rel ↪ List Bool) :
     ComputableInPolyTime (fun p : State Rel × List ℕ => transposeSchedule g w p.1 p.2)
-      (encProd (encState encRel) (encList encNat)) (encState encRel) := by
-  have hi := ComputableInPolyTime.fst (encState encRel) (encList encNat)
-  have hj := ComputableInPolyTime.snd (encState encRel) (encList encNat)
-  exact (ComputableInPolyTime.foldl_spec hj hi
+      (encProd (encState encRel) (encList encNat)) (encState encRel) :=
+  (ComputableInPolyTime.foldl_spec (by polytime) (by polytime)
     (computableInPolyTime_transposeAdjacent g w encRel)
     (fun p consumed J => J=transposeSchedule g w p.1 consumed)
     (fun _ => rfl)

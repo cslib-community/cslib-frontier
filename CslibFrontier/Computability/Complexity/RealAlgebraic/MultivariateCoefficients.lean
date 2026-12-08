@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.GridEnumeration
 public import CslibFrontier.Foundations.Data.MvPolynomial.FiniteFieldCoefficients
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Range
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Uniform multivariate coefficient extraction at one counting level
@@ -63,21 +64,21 @@ theorem multivariateCoefficientResidue_mem {α : Type} {enc : α ↪ List Bool} 
     (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => multivariateCoefficientResidue (p w) (n w) (β w)
       (fun z => value (w, z))) ∈ CountingFunction (a + 1) enc encNat := by
-  have hp' := hp.comp (ComputableInPolyTime.fst enc encNat)
-  have hn' := hn.comp (ComputableInPolyTime.fst enc encNat)
-  have hpoint := gridPoint_polyTime hp' hn' (ComputableInPolyTime.snd enc encNat)
+  have hpoint : ComputableInPolyTime (fun q : α × ℕ => gridPoint (p q.1) (n q.1) q.2)
+      (encProd enc encNat) (encList encNat) :=
+    gridPoint_polyTime (by polytime) (by polytime) (by polytime)
   have hsum := CountingFunction.sum_range E
     (CountingFunction.nat_mul
       (CountingFunction.preprocess (input := encProd enc encNat) hv
-        (g := fun (w, address) => (w, gridPoint (p w) (n w) address))
-        ((ComputableInPolyTime.fst enc encNat).prod hpoint))
-      (CountingFunction.of_polyTime (gridWeight_polyTime hp' hn'
-        (hβ.comp (ComputableInPolyTime.fst enc encNat)) hpoint)))
-    (ComputableInPolyTime.binary_pow' hp hn)
+        (g := fun (w, address) => (w, gridPoint (p w) (n w) address)) (by polytime))
+      (CountingFunction.of_polyTime (gridWeight_polyTime
+        (p := fun q : α × ℕ => p q.1) (n := fun q => n q.1) (β := fun q => β q.1)
+        (by polytime) (by polytime) (by polytime) hpoint)))
+    (r := fun w => p w ^ n w) (by polytime)
   exact CountingFunction.nat_mod
     (CountingFunction.nat_mul
       (CountingFunction.powMod (a := a + 1) (CountingFunction.of_polyTime hp)
-        (CountingFunction.of_polyTime (ComputableInPolyTime.binary_sub' hp (.const 1)))
+        (CountingFunction.of_polyTime (f := fun w => p w - 1) (by polytime))
         (CountingFunction.of_polyTime (ComputableInPolyTime.unary_to_binary.comp hn))) hsum)
     (CountingFunction.of_polyTime hp)
 
