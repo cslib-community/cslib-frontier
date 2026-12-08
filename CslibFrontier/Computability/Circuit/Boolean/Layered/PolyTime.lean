@@ -11,8 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Positions
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time operations on layered Boolean circuits
@@ -75,23 +74,17 @@ theorem computableInPolyTime_nodeEval {α : Type} {input : α ↪ List Bool}
     (hnode : ComputableInPolyTime node input encNode)
     (hinputs : ComputableInPolyTime inputs input encBits) :
     ComputableInPolyTime (fun a => (node a).eval (inputs a)) input encBool := by
-  have hcode := computableInPolyTime_nodeCode.comp hnode
-  have hfirst := ComputableInPolyTime.listGetD_binary (encA := encBool) false hinputs
-    (i := fun a => (node a).code.2.1) (by fun_prop)
-  have hsecond := ComputableInPolyTime.listGetD_binary (encA := encBool) false hinputs
-    (i := fun a => (node a).code.2.2) (by fun_prop)
-  convert (show ComputableInPolyTime (fun a =>
+  have heq : (fun a => (node a).eval (inputs a)) = fun a =>
       if (node a).code.1.1 then
         if (node a).code.1.2 then
           !((inputs a).getD (node a).code.2.1 false &&
             (inputs a).getD (node a).code.2.2 false)
         else (inputs a).getD (node a).code.2.1 false
-      else (node a).code.1.2) input encBool from
-    hcode.fst'.fst'.ite (hcode.fst'.snd'.ite
-      (ComputableInPolyTime.bool_not.comp
-        (ComputableInPolyTime.bool_and.comp (hfirst.prod hsecond))) hfirst) hcode.fst'.snd') using 1
-  funext a
-  cases node a <;> rfl
+      else (node a).code.1.2 := funext fun a => by cases node a <;> rfl
+  rw [heq]
+  have _ {l i} := ComputableInPolyTime.listGetD_binary (encIn := input)
+    (encA := encBool) (encL := encBits) (l := l) (i := i) false
+  polytime
 
 /-- Evaluate a computed layer, preserving the raw bit-string output encoding. -/
 @[fun_prop]
