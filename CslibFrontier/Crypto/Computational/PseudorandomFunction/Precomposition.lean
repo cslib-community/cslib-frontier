@@ -7,11 +7,11 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Foundations.Data.BitString.Pad10Star
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
@@ -317,51 +317,6 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
 @[expose] def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
     (word : List Bool) : Bool :=
   decide (0 < blockWidth n ∧ word.length ≤ blockWidth n * maxBlocks n)
-
-/-- Test whether a word consists of at most the prescribed number of complete blocks.
-With `blockWidth := id` this is definitionally `Cslib.Crypto.lpBlockValid maxBlocks` from CBC-MAC.
-The separate width schedule allows blocks to differ in length from keys. -/
-@[expose] def boundedBlockWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
-    (word : List Bool) : Bool :=
-  (word.length % blockWidth n == 0) && decide (word.length ≤ maxBlocks n * blockWidth n)
-
-/-- A valid bounded block word is aligned and respects the bit-length limit. -/
-theorem boundedBlockWordValid_spec {width ℓ : ℕ → ℕ} {n : ℕ} {word : List Bool}
-    (h : boundedBlockWordValid width ℓ n word = true) :
-    width n ∣ word.length ∧ word.length ≤ ℓ n * width n := by
-  simpa only [boundedBlockWordValid, Nat.dvd_iff_mod_eq_zero, Bool.and_eq_true,
-    beq_iff_eq, decide_eq_true_eq] using h
-
-/-- Bounded block validity is decidable in polynomial time from unary width and cap schedules. -/
-theorem computableInPolyTime_boundedBlockWordValid {width ℓ : ℕ → ℕ}
-    (hWidth : ComputableInPolyTime width encUnary encUnary)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary) :
-    ComputableInPolyTime (fun p => boundedBlockWordValid width ℓ p.1 p.2)
-      (encProd encUnary encBits) encBool := by
-  polytime [boundedBlockWordValid]
-
-/-- Appending a whole block preserves alignment and increases the required block cap by one. -/
-theorem boundedBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ} {word block : List Bool}
-    (hAligned : width n ∣ word.length) (hBlocks : word.length ≤ ℓ n * width n)
-    (hBlock : block.length = width n) :
-    boundedBlockWordValid width (fun k => ℓ k + 1) n (word ++ block) = true := by
-  simp only [boundedBlockWordValid, List.length_append, hBlock, Nat.add_mod_right,
-    Nat.mod_eq_zero_of_dvd hAligned, beq_self_eq_true, Bool.true_and, decide_eq_true_eq,
-    Nat.add_mul, Nat.one_mul]
-  exact Nat.add_le_add_right hBlocks _
-
-/-- Appending a block of positive width gives a nonempty word valid at the next block cap. -/
-theorem boundedBlockWordValid_append_nonempty {width ℓ : ℕ → ℕ} {n : ℕ}
-    {word block : List Bool} (hPositive : 0 < width n)
-    (hw : boundedBlockWordValid width ℓ n word = true) (hb : block.length = width n) :
-    (decide (0 < (word ++ block).length) &&
-      boundedBlockWordValid width (fun k => ℓ k + 1) n (word ++ block)) = true := by
-  obtain ⟨halign, hlen⟩ := boundedBlockWordValid_spec hw
-  have hNonempty : 0 < (word ++ block).length := by
-    rw [List.length_append, hb]
-    exact hPositive.trans_le (Nat.le_add_left _ _)
-  exact Bool.and_eq_true_iff.mpr
-    ⟨decide_eq_true hNonempty, boundedBlockWordValid_append halign hlen hb⟩
 
 private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :

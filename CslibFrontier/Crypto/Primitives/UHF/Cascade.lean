@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Negligible.Dyadic

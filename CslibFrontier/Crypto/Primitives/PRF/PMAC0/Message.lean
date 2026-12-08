@@ -7,14 +7,15 @@ Authors: Samuel Schlesinger, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.Word
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
+public import CslibFrontier.Foundations.Data.BitString.List.Rows
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 
@@ -132,9 +133,7 @@ theorem computableInPolyTime_pmac0MessageWordValid {p ℓ width : ℕ → ℕ}
     ComputableInPolyTime (fun x => pmac0MessageWordValid (p x.1) (ℓ x.1) (width x.1) x.2)
       (encProd encUnary encBits) encBool := by
   unfold pmac0MessageWordValid
-  have hvalid : ComputableInPolyTime (fun x => boundedBlockWordValid width ℓ x.1 x.2)
-      (encProd encUnary encBits) encBool := by
-    polytime [boundedBlockWordValid]
+  have hvalid := computableInPolyTime_boundedBlockWordValid hwidth hℓ
   have hrows := ComputableInPolyTime.bitsCompleteRowsWithInput
     (hwidth.comp (ComputableInPolyTime.fst encUnary encBits)) (ComputableInPolyTime.snd _ _)
   exact ComputableInPolyTime.bool_and.comp (hvalid.prod (hrows.allWithInput
