@@ -297,7 +297,8 @@ class CheckPrNamesTests(unittest.TestCase):
                    "0", "c69067ba", "simp", "ε", "trace", "hx", "_leaf_le", "pull_request",
                    "GITHUB_EVENT_PATH",
                    "PRF", "lake build", "mk_all --check", "lint-style", "native_decide", "theorem",
-                   "-1", "@[simp]", "x.1", "Y", ".symm", "maxHeartbeats", "linter.style.longLine"]
+                   "-1", "@[simp]", "x.1", "Y", ".symm", "maxHeartbeats", "linter.style.longLine",
+                   "enc_structure", "enc_inductive", "dec_structure", "dec_inductive", "port_equiv"]
         for token in skipped:
             with self.subTest(token=token):
                 self.assertFalse(cpn.is_candidate(token))

@@ -106,6 +106,7 @@ TACTICS = {
     "lake", "mk_all", "lint_style", "checkInitImports", "runLinter", "pull_request",
     "merge_group", "workflow_dispatch", "to_additive", "to_dual", "simps", "irreducible_def",
     "fun_prop", "reducible_and_instances",
+    "enc_structure", "enc_inductive", "dec_structure", "dec_inductive", "port_equiv",
 }
 
 
