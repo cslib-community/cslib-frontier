@@ -255,8 +255,7 @@ private theorem eigenvalues_sumA_lt {b : Fin m → Bool} (hpot : S.potential le_
       ← CFC.real_exp_eq_normedSpace_exp (S.stateMat_isHermitian le_rfl b).isSelfAdjoint,
       hYm, ← cfc_comp Real.exp (fun x : ℝ => -(S.θ * S.lam) + S.θ * x) _ hM.isSelfAdjoint
         (by fun_prop) (by fun_prop)]
-    simpa only [RCLike.ofReal_real_eq_id, id_eq, Function.comp_apply, neg_add_eq_sub] using
-      hM.trace_cfc _
+    simpa only [RCLike.re_to_real, Function.comp_apply, neg_add_eq_sub] using hM.re_trace_cfc _
   have hterm := (Finset.single_le_sum (fun j _ => (Real.exp_pos (S.θ * hM.eigenvalues j -
     S.θ * S.lam)).le) (Finset.mem_univ i)).trans_eq hexp_ym.symm
   exact (mul_lt_mul_iff_right₀ S.hθ).mp (by linarith [Real.exp_lt_one_iff.mp (hterm.trans_lt hpot)])

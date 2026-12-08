@@ -134,17 +134,6 @@ private theorem quadForm_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f :
   simpa only [RCLike.re_to_complex, Complex.normSq_eq_norm_sq, mul_comm] using
     hA.re_star_dotProduct_cfc_mulVec f v
 
-/-- Trace of `cfc f A` for Hermitian `A` equals `∑ i, f (eigenvalues i)`. -/
-theorem trace_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    (cfc f A).trace.re = ∑ i, f (hA.eigenvalues i) :=
-  hA.re_trace_cfc f
-
-/-- `cfc f A ⪯ cfc g A` whenever `f ≤ g` on all eigenvalues of Hermitian `A`. -/
-theorem posSemidef_cfc_sub {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f g : ℝ → ℝ}
-    (hfg : ∀ i, f (hA.eigenvalues i) ≤ g (hA.eigenvalues i)) :
-    (cfc g A - cfc f A).PosSemidef :=
-  Matrix.le_iff.mp (hA.cfc_le_cfc_of_le hfg)
-
 /-- `matExp A` is positive definite for any Hermitian `A`. -/
 theorem posDef_matExp {A : Matrix ι ι ℂ} (hA : A.IsHermitian) : (matExp A).PosDef :=
   hA.posDef_cfc_iff.mpr fun _ ↦ Real.exp_pos _
@@ -224,10 +213,10 @@ theorem klein_inequality {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.Po
     refine Finset.sum_congr rfl fun i _ ↦ ?_
     rw [Complex.star_def, ← Complex.normSq_eq_conj_mul_self, Complex.ofReal_re]
   have htrA : A.trace.re = ∑ i, hAh.eigenvalues i := by
-    have := trace_cfc_re hAh id
+    have := hAh.re_trace_cfc id
     rwa [cfc_id ℝ A] at this
   have htrB : B.trace.re = ∑ j, hBh.eigenvalues j := by
-    have := trace_cfc_re hBh id
+    have := hBh.re_trace_cfc id
     rwa [cfc_id ℝ B] at this
   have hLHS : A.trace.re - B.trace.re =
       ∑ i, ∑ j, (hAh.eigenvalues i - hBh.eigenvalues j) * w i j := by
@@ -408,15 +397,15 @@ theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
     rw [heq]
     exact hAB.conjTranspose_mul_mul_same Bmh
   have hM_eig_le : ∀ i, hM_pd.isHermitian.eigenvalues i ≤ 1 := fun i ↦
-    hM_pd.isHermitian.eigenvalues_le_of_le_smul_one
+    hM_pd.isHermitian.le_smul_one_iff_eigenvalues_le.mp
       (by simpa only [one_smul, Matrix.le_iff] using hM_le_one) i
   have hMinv : M⁻¹ = cfc (fun x : ℝ ↦ x⁻¹) M := by
     conv_lhs => rw [← cfc_id' ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
     exact hM_pd.isHermitian.inv_cfc fun i ↦ (hM_pd.eigenvalues_pos i).ne'
   have hMinv_ge_one : (M⁻¹ - 1).PosSemidef := by
     rw [hMinv, ← cfc_const_one ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
-    exact posSemidef_cfc_sub hM_pd.isHermitian fun i ↦
-      (one_le_inv₀ (hM_pd.eigenvalues_pos i)).mpr (hM_eig_le i)
+    exact Matrix.le_iff.mp (hM_pd.isHermitian.cfc_le_cfc_iff.mpr fun i ↦
+      (one_le_inv₀ (hM_pd.eigenvalues_pos i)).mpr (hM_eig_le i))
   have hAinv : Bmh * M⁻¹ * Bmh = A⁻¹ := by
     refine (Matrix.inv_eq_right_inv ?_).symm
     have hM_mul : M * M⁻¹ = 1 := Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.mpr (by

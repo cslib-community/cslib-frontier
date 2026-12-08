@@ -22,17 +22,13 @@ and `Mathlib.Analysis.Matrix.Order`.
 
 * **Isometry conjugation:** `Matrix.isometry_mul_conjTranspose_mul`,
   `Matrix.trace_isometry_mul_conjTranspose`, `Matrix.sum_norm_sq_isometry_mulVec`.
-* **Spectral diagonalization and functional calculus:**
-  `Matrix.IsHermitian.eq_mul_diagonal_conjTranspose`,
-  `Matrix.IsHermitian.cfc_affine`, `Matrix.IsHermitian.trace_cfc`,
+* **Spectral functional calculus:** `Matrix.IsHermitian.cfc_affine`,
   `Matrix.IsHermitian.re_trace_cfc`,
   `Matrix.IsHermitian.re_trace_mul_self_eq_sum_eigenvalues_sq`,
-  `Matrix.IsHermitian.cfc_le_cfc_of_le`, `Matrix.IsHermitian.posDef_cfc_iff`,
-  `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.eigenvalues_le_of_le_smul_one`.
-* **Matrix square roots:** `Matrix.PosSemidef.cfc_sqrt_eq_cfc`, `Matrix.PosDef.cfc_sqrt`.
+  `Matrix.IsHermitian.cfc_le_cfc_iff`, `Matrix.IsHermitian.posDef_cfc_iff`,
+  `Matrix.IsHermitian.inv_cfc`, `Matrix.IsHermitian.le_smul_one_iff_eigenvalues_le`.
 * **Hermitian trace and Frobenius bounds:** `Matrix.IsHermitian.ofReal_re_trace`,
   `Matrix.IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero`,
-  `Matrix.re_trace_mul_conjTranspose_eq_sum_norm_sq`,
   `Matrix.sq_re_trace_mul_conjTranspose_le`.
 * **Quadratic forms, coercivity, and Gram vectors:**
   `Matrix.IsHermitian.re_star_dotProduct_cfc_mulVec`,
@@ -52,12 +48,12 @@ namespace Matrix
 
 section Isometry
 
-variable {m n R : Type*} [Fintype m] [Fintype n] [CommRing R] [StarRing R]
+variable {m n R : Type*} [Fintype m] [Fintype n]
 
 /-- Conjugation by a left isometry `Vᴴ * V = 1` is multiplicative:
 `(V A Vᴴ)(V B Vᴴ) = V (A B) Vᴴ`. -/
-theorem isometry_mul_conjTranspose_mul {V : Matrix m n R} [DecidableEq n] (hV : Vᴴ * V = 1)
-    (A B : Matrix n n R) :
+theorem isometry_mul_conjTranspose_mul [Semiring R] [Star R] {V : Matrix m n R} [DecidableEq n]
+    (hV : Vᴴ * V = 1) (A B : Matrix n n R) :
     (V * A * Vᴴ) * (V * B * Vᴴ) = V * (A * B) * Vᴴ := by
   calc
     (V * A * Vᴴ) * (V * B * Vᴴ)
@@ -65,8 +61,8 @@ theorem isometry_mul_conjTranspose_mul {V : Matrix m n R} [DecidableEq n] (hV : 
     _ = V * (A * B) * Vᴴ := by rw [hV, Matrix.mul_one]; simp only [Matrix.mul_assoc]
 
 /-- Trace is invariant under conjugation by a left isometry `Vᴴ * V = 1`. -/
-theorem trace_isometry_mul_conjTranspose {V : Matrix m n R} [DecidableEq n] (hV : Vᴴ * V = 1)
-    (A : Matrix n n R) :
+theorem trace_isometry_mul_conjTranspose [CommSemiring R] [Star R] {V : Matrix m n R}
+    [DecidableEq n] (hV : Vᴴ * V = 1) (A : Matrix n n R) :
     (V * A * Vᴴ).trace = A.trace := by
   rw [Matrix.trace_mul_cycle, hV, Matrix.one_mul]
 
@@ -77,9 +73,6 @@ end Isometry
 section TraceAndFrobenius
 
 variable {m n 𝕜 : Type*} [Fintype m] [Fintype n] [RCLike 𝕜]
-
-private theorem re_star_mul_self (z : 𝕜) : RCLike.re (star z * z) = ‖z‖ ^ 2 := by
-  rw [RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 omit [Fintype n] in
 private theorem star_vecMul_eq_star_conjTranspose_mulVec (V : Matrix m n 𝕜) (v : m → 𝕜) :
@@ -96,7 +89,8 @@ theorem sum_norm_sq_isometry_mulVec [DecidableEq n] {V : Matrix m n 𝕜} (hV : 
   have h1 : star (V *ᵥ v) ⬝ᵥ (V *ᵥ v) = star v ⬝ᵥ v := by
     rw [star_mulVec, dotProduct_mulVec, vecMul_vecMul, hV, vecMul_one]
   rw [← h1, dotProduct, map_sum]
-  exact Finset.sum_congr rfl fun i _ => (re_star_mul_self ((V *ᵥ v) i)).symm
+  exact Finset.sum_congr rfl fun i _ => by
+    rw [Pi.star_apply, RCLike.star_def, RCLike.conj_mul, ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 /-- The trace of a Hermitian matrix is real: `((RCLike.re A.trace : ℝ) : 𝕜) = A.trace`. -/
 theorem IsHermitian.ofReal_re_trace {A : Matrix n n 𝕜} (hA : A.IsHermitian) :
@@ -113,13 +107,12 @@ theorem IsHermitian.eq_zero_of_re_trace_mul_self_eq_zero {A : Matrix n n 𝕜} (
     rw [← hHerm.ofReal_re_trace, hA.eq, htr, RCLike.ofReal_zero]
   exact Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp hAA
 
-/-- Frobenius squared norm identity: `RCLike.re (A * Aᴴ).trace = ∑ i, ∑ j, ‖A i j‖ ^ 2`. -/
-theorem re_trace_mul_conjTranspose_eq_sum_norm_sq (A : Matrix m n 𝕜) :
+private theorem re_trace_mul_conjTranspose_eq_sum_norm_sq (A : Matrix m n 𝕜) :
     RCLike.re (A * Aᴴ).trace = ∑ i : m, ∑ j : n, ‖A i j‖ ^ 2 := by
   simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.conjTranspose_apply,
     map_sum]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
-  rw [mul_comm, re_star_mul_self]
+  rw [RCLike.star_def, RCLike.mul_conj, ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 /-- Frobenius Cauchy–Schwarz inequality for matrices over `𝕜`:
 `(RCLike.re (A * Bᴴ).trace) ^ 2 ≤ RCLike.re (A * Aᴴ).trace * RCLike.re (B * Bᴴ).trace`. -/
@@ -157,14 +150,6 @@ private theorem continuousOn_spectrum_matrix (A : Matrix n n 𝕜) (f : ℝ → 
   rw [continuousOn_iff_continuous_domRestrict]
   fun_prop
 
-/-- Unfolded unitary diagonalization `A = U * diagonal (ofReal ∘ eigenvalues) * Uᴴ`. -/
-theorem IsHermitian.eq_mul_diagonal_conjTranspose (hA : A.IsHermitian) :
-    A = (hA.eigenvectorUnitary : Matrix n n 𝕜) *
-      diagonal (fun i => (hA.eigenvalues i : 𝕜)) *
-      (hA.eigenvectorUnitary : Matrix n n 𝕜)ᴴ := by
-  simpa only [Unitary.conjStarAlgAut_apply, star_eq_conjTranspose, Function.comp_def] using
-    hA.spectral_theorem
-
 private theorem IsHermitian.cfc_eq_mul_diagonal_conjTranspose (hA : A.IsHermitian) (f : ℝ → ℝ) :
     cfc f A = (hA.eigenvectorUnitary : Matrix n n 𝕜) *
       diagonal (fun i => (f (hA.eigenvalues i) : 𝕜)) *
@@ -178,8 +163,7 @@ theorem IsHermitian.cfc_affine (hA : A.IsHermitian) (a b : ℝ) :
   rw [cfc_const_add a (fun x : ℝ => b * x) A (continuousOn_spectrum_matrix A _) hA.isSelfAdjoint,
     Algebra.algebraMap_eq_smul_one, cfc_const_mul_id b A hA.isSelfAdjoint]
 
-/-- Trace of `cfc f A` equals the sum of `f` evaluated on the eigenvalues of `A`. -/
-theorem IsHermitian.trace_cfc (hA : A.IsHermitian) (f : ℝ → ℝ) :
+private theorem IsHermitian.trace_cfc (hA : A.IsHermitian) (f : ℝ → ℝ) :
     (cfc f A).trace = ∑ i : n, (f (hA.eigenvalues i) : 𝕜) := by
   have hU : (hA.eigenvectorUnitary : Matrix n n 𝕜)ᴴ * (hA.eigenvectorUnitary : Matrix n n 𝕜) = 1 :=
     Unitary.coe_star_mul_self hA.eigenvectorUnitary
@@ -198,14 +182,13 @@ theorem IsHermitian.re_trace_mul_self_eq_sum_eigenvalues_sq (hA : A.IsHermitian)
     rw [← sq, cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint]
   rw [hsq, hA.re_trace_cfc]
 
-/-- Pointwise inequality on eigenvalues induces the Loewner inequality on `cfc`. -/
-theorem IsHermitian.cfc_le_cfc_of_le (hA : A.IsHermitian) {f g : ℝ → ℝ}
-    (hfg : ∀ i : n, f (hA.eigenvalues i) ≤ g (hA.eigenvalues i)) :
-    cfc f A ≤ cfc g A :=
-  (cfc_le_iff f g A (ha := hA.isSelfAdjoint) (hf := continuousOn_spectrum_matrix A f)
-    (hg := continuousOn_spectrum_matrix A g)).mpr fun x hx => by
-    obtain ⟨i, rfl⟩ := hA.spectrum_real_eq_range_eigenvalues ▸ hx
-    exact hfg i
+/-- Loewner inequality on `cfc` holds if and only if the scalar inequality holds on every
+eigenvalue. -/
+theorem IsHermitian.cfc_le_cfc_iff (hA : A.IsHermitian) {f g : ℝ → ℝ} :
+    cfc f A ≤ cfc g A ↔ ∀ i : n, f (hA.eigenvalues i) ≤ g (hA.eigenvalues i) := by
+  rw [cfc_le_iff f g A (ha := hA.isSelfAdjoint) (hf := continuousOn_spectrum_matrix A f)
+    (hg := continuousOn_spectrum_matrix A g), hA.spectrum_real_eq_range_eigenvalues,
+    Set.forall_mem_range]
 
 /-- `cfc f A` is positive definite if and only if `f` is positive on every eigenvalue of `A`. -/
 theorem IsHermitian.posDef_cfc_iff (hA : A.IsHermitian) {f : ℝ → ℝ} :
@@ -226,42 +209,11 @@ theorem IsHermitian.inv_cfc (hA : A.IsHermitian) {f : ℝ → ℝ}
   obtain ⟨i, rfl⟩ := hA.spectrum_real_eq_range_eigenvalues ▸ hx
   exact mul_inv_cancel₀ (hf i)
 
-/-- Every eigenvalue of a Hermitian matrix `A ≤ c • 1` is at most `c`. -/
-theorem IsHermitian.eigenvalues_le_of_le_smul_one (hA : A.IsHermitian) {c : ℝ}
-    (hAc : A ≤ c • (1 : Matrix n n 𝕜)) (i : n) :
-    hA.eigenvalues i ≤ c := by
-  have hspec : ∀ x ∈ spectrum ℝ A, x ≤ c :=
-    (le_algebraMap_iff_spectrum_le (a := A) (r := c) (ha := hA.isSelfAdjoint)).mp
-      (by rwa [Algebra.algebraMap_eq_smul_one])
-  exact hspec _ (hA.eigenvalues_mem_spectrum_real i)
-
-/-- For a positive semidefinite matrix `A`, `CFC.sqrt A` coincides with the real functional
-calculus `cfc Real.sqrt A`. -/
-theorem PosSemidef.cfc_sqrt_eq_cfc (hA : A.PosSemidef) :
-    CFC.sqrt A = cfc Real.sqrt A := by
-  rw [CFC.sqrt_eq_cfc, cfc_nnreal_eq_real _ A]
-  refine cfc_congr fun x hx => ?_
-  obtain ⟨i, rfl⟩ := hA.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-  simp only [Real.coe_sqrt, Real.coe_toNNReal', max_eq_left (hA.eigenvalues_nonneg i)]
-
-end SpectralCFC
-
-section PosDefSqrt
-
-variable {n 𝕜 : Type*} [Fintype n] [RCLike 𝕜] {A : Matrix n n 𝕜}
-
-/-- The positive semidefinite square root `CFC.sqrt A` of a positive definite matrix is positive
-definite. -/
-theorem PosDef.cfc_sqrt (hA : A.PosDef) : (open scoped Classical in CFC.sqrt A).PosDef := by
-  classical
-  rw [hA.posSemidef.cfc_sqrt_eq_cfc, hA.isHermitian.posDef_cfc_iff]
-  exact fun i => Real.sqrt_pos.mpr (hA.eigenvalues_pos i)
-
-end PosDefSqrt
-
-section SpectralCFC
-
-variable {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike 𝕜] {A : Matrix n n 𝕜}
+/-- A Hermitian matrix satisfies `A ≤ c • 1` if and only if every eigenvalue is at most `c`. -/
+theorem IsHermitian.le_smul_one_iff_eigenvalues_le (hA : A.IsHermitian) {c : ℝ} :
+    A ≤ c • (1 : Matrix n n 𝕜) ↔ ∀ i : n, hA.eigenvalues i ≤ c := by
+  rw [← Algebra.algebraMap_eq_smul_one, le_algebraMap_iff_spectrum_le (ha := hA.isSelfAdjoint),
+    hA.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
 
 /-! ### Spectral quadratic forms and coercivity -/
 
@@ -279,7 +231,8 @@ theorem IsHermitian.re_star_dotProduct_cfc_mulVec (hA : A.IsHermitian) (f : ℝ 
     star_vecMul_eq_star_conjTranspose_mulVec]
   simp only [dotProduct, mulVec_diagonal, Pi.star_apply, map_sum]
   refine Finset.sum_congr rfl fun i _ => ?_
-  rw [mul_left_comm, RCLike.re_ofReal_mul, re_star_mul_self]
+  rw [mul_left_comm, RCLike.re_ofReal_mul, RCLike.star_def, RCLike.conj_mul,
+    ← RCLike.ofReal_pow, RCLike.ofReal_re]
 
 /-- Coercivity of a positive definite matrix: there exists `m > 0` such that
 `m * RCLike.re (star v ⬝ᵥ v) ≤ RCLike.re (star v ⬝ᵥ (A *ᵥ v))` for all `v`. -/
@@ -292,16 +245,17 @@ theorem PosDef.exists_pos_mul_re_dotProduct_self_le {n 𝕜 : Type*} [Fintype n]
   · let m := Finset.univ.inf' Finset.univ_nonempty hA.isHermitian.eigenvalues
     have hm : 0 < m :=
       (Finset.lt_inf'_iff Finset.univ_nonempty).mpr fun i _ => hA.eigenvalues_pos i
+    have hle : m • (1 : Matrix n n 𝕜) ≤ A := by
+      rw [← Algebra.algebraMap_eq_smul_one,
+        algebraMap_le_iff_le_spectrum (ha := hA.isHermitian.isSelfAdjoint),
+        hA.isHermitian.spectrum_real_eq_range_eigenvalues, Set.forall_mem_range]
+      exact fun i => Finset.inf'_le _ (Finset.mem_univ i)
     refine ⟨m, hm, fun v => ?_⟩
-    have hU : (hA.isHermitian.eigenvectorUnitary : Matrix n n 𝕜)ᴴ *
-        (hA.isHermitian.eigenvectorUnitary : Matrix n n 𝕜) = 1 :=
-      Unitary.coe_star_mul_self hA.isHermitian.eigenvectorUnitary
-    have hq := hA.isHermitian.re_star_dotProduct_cfc_mulVec id v
-    rw [cfc_id ℝ A hA.isHermitian.isSelfAdjoint] at hq
-    rw [hq, ← sum_norm_sq_isometry_mulVec (V := (hA.isHermitian.eigenvectorUnitary : Matrix n n 𝕜)ᴴ)
-      (by rw [conjTranspose_conjTranspose]; exact Unitary.coe_mul_star_self _) v, Finset.mul_sum]
-    exact Finset.sum_le_sum fun i _ =>
-      mul_le_mul_of_nonneg_right (Finset.inf'_le _ (Finset.mem_univ i)) (sq_nonneg _)
+    have hnn : 0 ≤ RCLike.re (star v ⬝ᵥ ((A - m • (1 : Matrix n n 𝕜)) *ᵥ v)) :=
+      (RCLike.nonneg_iff.mp ((Matrix.le_iff.mp hle).dotProduct_mulVec_nonneg v)).1
+    rw [sub_mulVec, smul_mulVec, one_mulVec, dotProduct_sub, dotProduct_smul, map_sub,
+      RCLike.smul_re] at hnn
+    linarith
 
 end SpectralCFC
 

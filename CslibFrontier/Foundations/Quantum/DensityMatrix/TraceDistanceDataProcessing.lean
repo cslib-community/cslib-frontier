@@ -143,14 +143,8 @@ theorem traceNorm_isometry_conj [DecidableEq m] [DecidableEq p] {V : Matrix p m 
 theorem IsHermitian.traceNorm_eq_sum_abs_eigenvalues [DecidableEq n] {H : Matrix n n ℂ}
     (hH : H.IsHermitian) : H.traceNorm = ∑ i : n, |hH.eigenvalues i| := by
   unfold traceNorm
-  have hsq : Hᴴ * H = cfc (fun x : ℝ => x ^ 2) H := by
-    rw [hH.eq, ← sq, cfc_pow_id (R := ℝ) H 2 hH.isSelfAdjoint]
-  have hsqrt : CFC.sqrt (Hᴴ * H) = cfc (fun x : ℝ => |x|) H := by
-    rw [(posSemidef_conjTranspose_mul_self H).cfc_sqrt_eq_cfc, hsq,
-      ← cfc_comp Real.sqrt (fun x : ℝ => x ^ 2) H hH.isSelfAdjoint
-        Real.continuous_sqrt.continuousOn (continuous_pow 2).continuousOn]
-    exact cfc_congr fun x _ => Real.sqrt_sq_eq_abs x
-  rw [hsqrt]
+  change (CFC.abs H).trace.re = _
+  rw [CFC.abs_eq_cfc_norm H hH.isSelfAdjoint]
   exact hH.re_trace_cfc fun x => |x|
 
 end TraceNorm

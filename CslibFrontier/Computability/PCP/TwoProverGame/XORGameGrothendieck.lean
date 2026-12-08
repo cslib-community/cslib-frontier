@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.XORGame
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Grothendieck
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Grothendieck-constant bound on quantum advantage in XOR games
@@ -64,7 +63,6 @@ namespace Cslib.PCP.TwoProverGame
 
 open Matrix Quantum Finset Real
 open Cslib.BitString (signVal)
-open scoped MatrixOrder
 
 section WeightMatrix
 

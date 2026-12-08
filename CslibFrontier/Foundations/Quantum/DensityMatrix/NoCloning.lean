@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 
 /-!
 # Mixed-state no-cloning under Kraus channels
@@ -190,13 +189,11 @@ private theorem traceNorm_kronecker_square {ι₁ ι₂ : Type*} [Fintype ι₁]
     rw [conjTranspose_kronecker, mul_kronecker_mul]
   rw [hAB, sqrt_kronecker (posSemidef_conjTranspose_mul_self A)
     (posSemidef_conjTranspose_mul_self B), trace_kronecker]
-  have h₁ :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).isHermitian.ofReal_re_trace
-  have h₂ :=
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Bᴴ * B))).isHermitian.ofReal_re_trace
-  rw [← h₁, ← h₂]
-  simp only [RCLike.re_to_complex, RCLike.ofReal_eq_complex_ofReal, ← Complex.ofReal_mul,
-    Complex.ofReal_re]
+  have h₁ := (Complex.nonneg_iff.mp
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).trace_nonneg).2
+  have h₂ := (Complex.nonneg_iff.mp
+    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Bᴴ * B))).trace_nonneg).2
+  rw [Complex.mul_re, ← h₁, ← h₂, mul_zero, sub_zero]
 
 /-- **Multiplicativity of root fidelity** under Kronecker products of positive semidefinite
 matrices. -/

@@ -13,7 +13,6 @@ public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.Extr
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -369,8 +368,8 @@ private noncomputable def sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.Pos
 open scoped MatrixOrder in
 private theorem sqrt_symm_mul_det {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef) :
     (CFC.sqrt A)ᵀ = CFC.sqrt A ∧ CFC.sqrt A * CFC.sqrt A = A ∧ (CFC.sqrt A).det ≠ 0 :=
-  ⟨hA.cfc_sqrt.isHermitian.isSymm.eq, CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg,
-    hA.cfc_sqrt.det_pos.ne'⟩
+  ⟨hA.isStrictlyPositive.sqrt.posDef.isHermitian.isSymm.eq,
+    CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg, hA.isStrictlyPositive.sqrt.posDef.det_pos.ne'⟩
 
 open scoped MatrixOrder in
 private theorem inner_sqrtEquiv {A : Matrix (Fin d) (Fin d) ℝ} (hA : A.PosDef)

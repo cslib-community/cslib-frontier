@@ -16,7 +16,6 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDef
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -874,9 +873,8 @@ private theorem shifted_power_rayleigh_gap {n m : ℕ} {A : Matrix (Fin n) (Fin 
   intro P
   set B := A + M • (1 : Matrix (Fin n) (Fin n) ℝ)
   set μ : Fin n → ℝ := fun i => hA.eigenvalues i + M
-  have hB_pow_trace (k : ℕ) : (B ^ k).trace = ∑ i : Fin n, μ i ^ k := by
-    simpa only [RCLike.ofReal_real_eq_id, id_eq] using
-      (congrArg Matrix.trace (shifted_pow_eq_cfc hA M k)).trans (hA.trace_cfc _)
+  have hB_pow_trace (k : ℕ) : (B ^ k).trace = ∑ i : Fin n, μ i ^ k :=
+    (congrArg Matrix.trace (shifted_pow_eq_cfc hA M k)).trans (hA.re_trace_cfc _)
   have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ m := hB_pow_trace m
   have hPtr_pos : 0 < P.trace := (pow_pos hμmax_pos m).trans_le hPtr_ge
   have hBY : matInner B ((1 / P.trace) • P) = (∑ i : Fin n, μ i ^ (m + 1)) / P.trace := by
@@ -969,9 +967,8 @@ theorem lmo_power_spec {n r : ℕ} (hn : 1 ≤ n)
     have hlt : M + 1 ≤ μmax :=
       le_of_mul_le_mul_left (hsum_μ ▸ hle_sum) (Nat.cast_pos.mpr hn)
     linarith
-  have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ (2 ^ r) := by
-    simpa only [P, B, μ, RCLike.ofReal_real_eq_id, id_eq] using
-      (congrArg Matrix.trace (shifted_pow_eq_cfc hA M (2 ^ r))).trans (hA.trace_cfc _)
+  have hPtr_eq : P.trace = ∑ i : Fin n, μ i ^ (2 ^ r) :=
+    (congrArg Matrix.trace (shifted_pow_eq_cfc hA M (2 ^ r))).trans (hA.re_trace_cfc _)
   have hPtr_ge : μmax ^ (2 ^ r) ≤ P.trace := by
     rw [hPtr_eq]
     exact Finset.single_le_sum (fun i _ => pow_nonneg (hμ_nonneg i) _) (Finset.mem_univ iMax)
@@ -979,7 +976,7 @@ theorem lmo_power_spec {n r : ℕ} (hn : 1 ≤ n)
   have hP_psd : P.PosSemidef := by
     rw [show P = cfc (fun x : ℝ => (x + M) ^ (2 ^ r)) A from shifted_pow_eq_cfc hA M (2 ^ r),
       ← Matrix.nonneg_iff_posSemidef, ← cfc_zero (R := ℝ) (A := Matrix (Fin n) (Fin n) ℝ) A]
-    exact hA.cfc_le_cfc_of_le fun i => pow_nonneg (hμ_nonneg i) _
+    exact hA.cfc_le_cfc_iff.mpr fun i => pow_nonneg (hμ_nonneg i) _
   have hY_spec : IsSpectraplex ((1 / P.trace) • P) := by
     refine ⟨hP_psd.smul (by positivity), ?_⟩
     rw [Matrix.trace_smul, smul_eq_mul]

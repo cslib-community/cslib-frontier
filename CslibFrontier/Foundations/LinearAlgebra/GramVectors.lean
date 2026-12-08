@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import Mathlib.Analysis.Matrix.Order
 
 /-!
 # Gram vectors of a positive semidefinite kernel
@@ -36,7 +35,6 @@ This is the step "represent `B` by Gram vectors" in the proof of
 public section
 
 open Finset Matrix
-open scoped MatrixOrder
 
 namespace Cslib
 

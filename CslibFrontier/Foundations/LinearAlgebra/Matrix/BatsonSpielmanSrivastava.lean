@@ -273,11 +273,10 @@ private theorem trace_inv_and_sq_of_cfc {A : Matrix ι ι ℝ} (hA : A.IsHermiti
     (cfc f A)⁻¹.trace = ∑ k : ι, (f (hA.eigenvalues k))⁻¹ ∧
       ((cfc f A)⁻¹ * (cfc f A)⁻¹).trace = ∑ k : ι, (f (hA.eigenvalues k))⁻¹ ^ 2 := by
   have hinv := hA.inv_cfc hf
-  refine ⟨by simpa only [RCLike.ofReal_real_eq_id, id_eq] using
-      (congrArg Matrix.trace hinv).trans (hA.trace_cfc _), ?_⟩
+  refine ⟨(congrArg Matrix.trace hinv).trans (hA.re_trace_cfc _), ?_⟩
   rw [hinv, ← sq, ← cfc_pow (fun x : ℝ => (f x)⁻¹) 2 A
     (by rw [continuousOn_iff_continuous_domRestrict]; fun_prop)]
-  simpa only [RCLike.ofReal_real_eq_id, id_eq] using hA.trace_cfc (fun x : ℝ => (f x)⁻¹ ^ 2)
+  exact hA.re_trace_cfc (fun x : ℝ => (f x)⁻¹ ^ 2)
 
 omit [DecidableEq ι] in
 private theorem sum_inv_sub_pos [Nonempty ι] {a b : ι → ℝ} (ha : ∀ k, 0 < a k)

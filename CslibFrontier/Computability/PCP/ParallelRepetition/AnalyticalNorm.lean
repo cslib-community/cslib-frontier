@@ -620,11 +620,6 @@ private lemma exists_unit_sum_sq_mulVec_eq_sup_eigenvalues {m n : Type*} [Fintyp
   · rw [sum_sq_mulVec_eq_quad, hk, hH.eigenvalues_eq k]
     simp [x]
 
-private lemma eigenvalues_mul_conjTranspose_nonneg {m n : Type*} [Fintype m] [Fintype n]
-    [DecidableEq m] (M : Matrix m n ℝ) (i : m) :
-    0 ≤ (Matrix.isHermitian_mul_conjTranspose_self M).eigenvalues i :=
-  Matrix.eigenvalues_self_mul_conjTranspose_nonneg M i
-
 private lemma sup_eigenvalues_conjTranspose_mul_le {m n : Type*} [Fintype m] [Fintype n]
     [Nonempty m] [Nonempty n] [DecidableEq m] [DecidableEq n] (M : Matrix m n ℝ) :
     univ.sup' univ_nonempty (Matrix.isHermitian_conjTranspose_mul_self M).eigenvalues ≤
@@ -634,7 +629,7 @@ private lemma sup_eigenvalues_conjTranspose_mul_le {m n : Type*} [Fintype m] [Fi
   let y : m → ℝ := M *ᵥ x
   rcases eq_or_lt_of_le (sum_nonneg fun i _ => sq_nonneg (y i)) with hy0 | hypos
   · rw [← hy0]
-    exact (eigenvalues_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
+    exact (Matrix.eigenvalues_self_mul_conjTranspose_nonneg M (Classical.arbitrary m)).trans
       (le_sup' _ (mem_univ _))
   · have hcs : (∑ i : m, y i ^ 2) ^ 2 ≤ (∑ j : n, (Mᵀ *ᵥ y) j ^ 2) * (∑ j : n, x j ^ 2) := by
       have hid : ∑ i : m, y i ^ 2 = ∑ j : n, (Mᵀ *ᵥ y) j * x j := by

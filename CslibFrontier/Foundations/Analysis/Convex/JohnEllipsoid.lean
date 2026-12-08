@@ -19,7 +19,6 @@ import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
-import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Topology.Instances.Matrix
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -467,7 +466,7 @@ theorem exists_johnEllipsoid_symm {K : Set (Fin d → ℝ)}
   refine ⟨A, hA_pd, hA_sub, ?_, ?_⟩
   · intro C hC_pd hC_sub
     set S := CFC.sqrt C
-    have hS_pd : S.PosDef := hC_pd.cfc_sqrt
+    have hS_pd : S.PosDef := IsStrictlyPositive.posDef hC_pd.isStrictlyPositive.sqrt
     have hS_mem : S ∈ admissibleLinearMaps K := fun u hu => by
       have hS_unit : IsUnit S.det := hS_pd.det_pos.ne'.isUnit
       have hSS : S * Sᵀ = C := by
@@ -580,7 +579,7 @@ private lemma eq_of_posDef_det_eq_and_mid_det_le {B₁ B₂ : Matrix (Fin d) (Fi
     (hB₁_pd : B₁.PosDef) (hB₂_pd : B₂.PosDef) (hB_det_eq : B₁.det = B₂.det)
     (hM_det_le : ((1 / 2 : ℝ) • (B₁ + B₂)).det ≤ B₁.det) : B₁ = B₂ := by
   set S := CFC.sqrt B₁
-  have hS_pd : S.PosDef := hB₁_pd.cfc_sqrt
+  have hS_pd : S.PosDef := IsStrictlyPositive.posDef hB₁_pd.isStrictlyPositive.sqrt
   have hS_sq : S * S = B₁ := CFC.sqrt_mul_sqrt_self B₁ hB₁_pd.posSemidef.nonneg
   have hS_unit : IsUnit S.det := hS_pd.det_pos.ne'.isUnit
   have hSinv_symm : (S⁻¹)ᵀ = S⁻¹ := by
@@ -629,8 +628,8 @@ theorem johnEllipsoid_unique {K : Set (Fin d → ℝ)} (hK_conv : Convex ℝ K)
     (heq : A₂.det = A₁.det) : A₁ = A₂ := by
   set B₁ := CFC.sqrt A₁
   set B₂ := CFC.sqrt A₂
-  have hB₁_pd : B₁.PosDef := hA₁.cfc_sqrt
-  have hB₂_pd : B₂.PosDef := hA₂.cfc_sqrt
+  have hB₁_pd : B₁.PosDef := IsStrictlyPositive.posDef hA₁.isStrictlyPositive.sqrt
+  have hB₂_pd : B₂.PosDef := IsStrictlyPositive.posDef hA₂.isStrictlyPositive.sqrt
   have hB₁_sq : B₁ * B₁ = A₁ := CFC.sqrt_mul_sqrt_self A₁ hA₁.posSemidef.nonneg
   have hB₂_sq : B₂ * B₂ = A₂ := CFC.sqrt_mul_sqrt_self A₂ hA₂.posSemidef.nonneg
   have hB₁_det : B₁.det = Real.sqrt A₁.det := by simpa using hA₁.posSemidef.det_sqrt

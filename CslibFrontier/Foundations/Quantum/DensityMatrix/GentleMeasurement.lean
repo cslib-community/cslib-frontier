@@ -112,21 +112,24 @@ private theorem traceNorm_pureState (u : EuclideanSpace ℂ ι) :
 private theorem posSemidef_one_sub_sqrt {Λ : Matrix ι ι ℂ}
     (hΛ : Λ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) :
     (1 - CFC.sqrt Λ).PosSemidef := by
-  rw [← Matrix.le_iff, hΛ.cfc_sqrt_eq_cfc, ← cfc_const_one ℝ Λ (ha := hΛ.isHermitian.isSelfAdjoint)]
-  refine hΛ.isHermitian.cfc_le_cfc_of_le fun i => ?_
+  rw [← Matrix.le_iff, CFC.sqrt_eq_real_sqrt Λ hΛ.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero),
+    ← cfc_const_one ℝ Λ (ha := hΛ.isHermitian.isSelfAdjoint)]
+  refine hΛ.isHermitian.cfc_le_cfc_iff.mpr fun i => ?_
   have hle : hΛ.isHermitian.eigenvalues i ≤ 1 :=
-    hΛ.isHermitian.eigenvalues_le_of_le_smul_one (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
+    hΛ.isHermitian.le_smul_one_iff_eigenvalues_le.mp
+      (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
   exact (Real.sqrt_le_sqrt hle).trans_eq Real.sqrt_one
 
 private theorem posSemidef_sqrt_sub_self {Λ : Matrix ι ι ℂ}
     (hΛ : Λ.PosSemidef) (hΛ1 : (1 - Λ).PosSemidef) :
     (CFC.sqrt Λ - Λ).PosSemidef := by
-  rw [← Matrix.le_iff, hΛ.cfc_sqrt_eq_cfc]
+  rw [← Matrix.le_iff, CFC.sqrt_eq_real_sqrt Λ hΛ.nonneg, cfcₙ_eq_cfc (hf0 := Real.sqrt_zero)]
   conv_lhs => rw [← cfc_id ℝ Λ (ha := hΛ.isHermitian.isSelfAdjoint)]
-  refine hΛ.isHermitian.cfc_le_cfc_of_le fun i => ?_
+  refine hΛ.isHermitian.cfc_le_cfc_iff.mpr fun i => ?_
   have hnn := hΛ.eigenvalues_nonneg i
   have hle : hΛ.isHermitian.eigenvalues i ≤ 1 :=
-    hΛ.isHermitian.eigenvalues_le_of_le_smul_one (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
+    hΛ.isHermitian.le_smul_one_iff_eigenvalues_le.mp
+      (by simpa [one_smul, Matrix.le_iff] using hΛ1) i
   conv_lhs => rw [id, ← Real.sqrt_mul_self hnn]
   exact Real.sqrt_le_sqrt (by nlinarith)
 

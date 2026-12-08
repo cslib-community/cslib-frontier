@@ -78,10 +78,7 @@ variable {U : Matrix ι ι ℂ}
 private theorem conjDiag_mul (hU : Uᴴ * U = 1) (f g : ι → ℝ) :
     conjDiag U f * conjDiag U g = conjDiag U (f * g) := by
   rw [conjDiag, conjDiag, isometry_mul_conjTranspose_mul hU, diagonal_mul_diagonal]
-  congr 2
-  congr 1
-  ext k
-  simp
+  exact congrArg (fun d => U * diagonal d * Uᴴ) (funext fun k => (Complex.ofReal_mul _ _).symm)
 
 private theorem conjDiag_sub (f g : ι → ℝ) : conjDiag U (f - g) = conjDiag U f - conjDiag U g := by
   simp only [conjDiag, ← Matrix.mul_sub, ← Matrix.sub_mul, diagonal_sub]
@@ -109,10 +106,6 @@ private theorem conjDiag_eq_sum (f : ι → ℝ) :
       simp [Matrix.sum_apply, Pi.single_apply, apply_ite]
     · simp [Matrix.sum_apply, hij]
   simp only [conjDiag, this, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul]
-
-private theorem trace_conjDiag (hU : Uᴴ * U = 1) (f : ι → ℝ) :
-    (conjDiag U f).trace = ∑ k, (f k : ℂ) := by
-  rw [conjDiag, trace_isometry_mul_conjTranspose hU, trace_diagonal]
 
 private theorem conjDiag_apply (f : ι → ℝ) (j j' : ι) :
     conjDiag U f j j' = ∑ k, U j k * (f k : ℂ) * star (U j' k) := by
@@ -146,15 +139,15 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
   have hU1 : ∀ a, (U a)ᴴ * U a = 1 := fun a => by
     rw [← star_eq_conjTranspose]; exact Unitary.coe_star_mul_self _
   set lam : α → ι → ℝ := fun a => (hpsd a).1.eigenvalues
-  have hM : ∀ a, M.effect a = conjDiag (U a) (lam a) := fun a =>
-    (hpsd a).1.eq_mul_diagonal_conjTranspose
+  have hM : ∀ a, M.effect a = conjDiag (U a) (lam a) := fun a => (hpsd a).1.spectral_theorem
   have hl0 : ∀ a k, 0 ≤ lam a k := fun a => (hpsd a).eigenvalues_nonneg
   have hl1 : ∀ a k, lam a k ≤ 1 := fun a =>
-    (hpsd a).1.eigenvalues_le_of_le_smul_one (by simpa only [one_smul] using M.effect_le_one a)
+    (hpsd a).1.le_smul_one_iff_eigenvalues_le.mp (by simpa only [one_smul] using M.effect_le_one a)
   -- The eigenvalues of all effects sum to the dimension.
   have hsum : ∑ p : α × ι, lam p.1 p.2 = Fintype.card ι := by
     have h := congrArg (fun A : Matrix ι ι ℂ => A.trace) M.sum_effect
-    simp only [trace_sum, hM, trace_conjDiag (hU1 _), trace_one] at h
+    simp only [trace_sum, hM, conjDiag, trace_isometry_mul_conjTranspose (hU1 _), trace_diagonal,
+      trace_one] at h
     rw [Fintype.sum_prod_type]
     exact_mod_cast h
   -- Select the `|ι|` largest weights.

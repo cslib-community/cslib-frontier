@@ -66,18 +66,8 @@ omit [DecidableEq ι] in
 private theorem re_trace_mul_conjTranspose_le (A B : Matrix ι ι ℂ) :
     (A * Bᴴ).trace.re ≤
       Real.sqrt (A * Aᴴ).trace.re * Real.sqrt (B * Bᴴ).trace.re := by
-  have hsq : (A * Bᴴ).trace.re ^ 2 ≤ (A * Aᴴ).trace.re * (B * Bᴴ).trace.re :=
-    sq_re_trace_mul_conjTranspose_le A B
-  have hA : 0 ≤ (A * Aᴴ).trace.re := by
-    rw [show (A * Aᴴ).trace.re = ∑ i : ι, ∑ j : ι, ‖A i j‖ ^ 2 from
-      re_trace_mul_conjTranspose_eq_sum_norm_sq A]
-    exact Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-  have hB : 0 ≤ (B * Bᴴ).trace.re := by
-    rw [show (B * Bᴴ).trace.re = ∑ i : ι, ∑ j : ι, ‖B i j‖ ^ 2 from
-      re_trace_mul_conjTranspose_eq_sum_norm_sq B]
-    exact Finset.sum_nonneg fun _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-  rw [← Real.sqrt_mul hA]
-  exact Real.le_sqrt_of_sq_le hsq
+  rw [← Real.sqrt_mul (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose A).trace_nonneg).1]
+  exact Real.le_sqrt_of_sq_le (sq_re_trace_mul_conjTranspose_le A B)
 
 private theorem re_trace_unitary_mul_conjTranspose_le (U A B : Matrix ι ι ℂ)
     (hU : U ∈ unitaryGroup ι ℂ) :

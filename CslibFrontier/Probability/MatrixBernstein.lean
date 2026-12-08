@@ -310,7 +310,7 @@ private theorem exp_mul_prob_max_eig_ge_le_trace_matExp {Ω : Type*} [Fintype Ω
   refine Finset.sum_le_sum fun ω _ ↦ ?_
   have hθS := isHermitian_real_smul θ (hS ω)
   have htr_pos : 0 ≤ (matExp (θ • S ω)).trace.re := by
-    rw [matExp_eq_cfc, trace_cfc_re hθS Real.exp]
+    rw [matExp_eq_cfc, ← RCLike.re_to_complex, hθS.re_trace_cfc Real.exp]
     exact Finset.sum_nonneg fun _ _ ↦ (Real.exp_pos _).le
   split_ifs with hev
   · rcases hev with ⟨i₀, hi₀⟩
@@ -320,7 +320,8 @@ private theorem exp_mul_prob_max_eig_ge_le_trace_matExp {Ω : Type*} [Fintype Ω
       have hcfc : matExp (θ • S ω) = cfc (fun x ↦ Real.exp (θ * x)) (S ω) := by
         rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (S ω)
           Real.continuous_exp.continuousOn (hS ω)]
-      rw [hcfc, trace_cfc_re (hS ω)]
+      rw [hcfc]
+      exact (hS ω).re_trace_cfc _
     rw [htr_eq]
     exact (Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left hi₀ hθ.le)).trans
       (Finset.single_le_sum (f := fun i ↦ Real.exp (θ * (hS ω).eigenvalues i))
@@ -384,7 +385,8 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
       rw [matExp_eq_cfc, ← cfc_comp_const_mul (p := IsSelfAdjoint) θ Real.exp (Y a)
         Real.continuous_exp.continuousOn (hY a)]
     rw [hpoly, hexp_eq]
-    exact posSemidef_cfc_sub (hY a) fun i ↦ exp_le_one_add_add_bernstein hL hθ hθL (hbound a i)
+    exact Matrix.le_iff.mp ((hY a).cfc_le_cfc_iff.mpr fun i ↦
+      exp_le_one_add_add_bernstein hL hθ hθL (hbound a i))
   set V := g • ∑ a, (q a).toReal • (Y a * Y a)
   have hVh : V.IsHermitian := (hV_psd.smul hg_nonneg).isHermitian
   have hstepB : (matExp V - ((1 : Matrix ι ι ℂ) + V)).PosSemidef := by
@@ -392,7 +394,8 @@ private theorem matLog_expect_matExp_le_bernstein {β : Type*} [Fintype β] (q :
       simpa only [one_smul, one_mul, zero_smul, add_zero, zero_mul] using
         (cfc_quad_eq hVh 1 1 0).symm
     rw [matExp_eq_cfc, h1V]
-    exact posSemidef_cfc_sub hVh fun i ↦ by linarith [Real.add_one_le_exp (hVh.eigenvalues i)]
+    exact Matrix.le_iff.mp (hVh.cfc_le_cfc_iff.mpr fun i ↦ by
+      linarith [Real.add_one_le_exp (hVh.eigenvalues i)])
   have hle_exp : (matExp V - ∑ a, (q a).toReal • matExp (θ • Y a)).PosSemidef := by
     rw [show matExp V - ∑ a, (q a).toReal • matExp (θ • Y a) =
         (matExp V - ((1 : Matrix ι ι ℂ) + V)) +
