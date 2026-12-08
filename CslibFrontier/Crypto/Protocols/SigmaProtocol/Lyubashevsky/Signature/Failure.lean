@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signature
-import CslibFrontier.Probability.PMF
 
 /-!
 # Signing failure uniformly over deterministic hashes
@@ -21,6 +20,8 @@ on failure. The geometric estimate is an original formalization lemma, not a sec
 ## Main results
 
 * `lyubashevskySignAttempt_none_le`: failure at most `4 m β / (2γ + 1)` for every hash.
+* `lyubashevskySignBounded_apply_none_le`: `K`-attempt failure at most
+  `(4 m β / (2γ + 1)) ^ K` for every hash.
 -/
 
 public section
@@ -66,5 +67,18 @@ theorem lyubashevskySignAttempt_none_le {n m k q γ β η : ℕ} {M : Type}
   simpa only [Fintype.card_fin, Nat.cast_mul, Nat.cast_ofNat, mul_assoc, mul_left_comm,
     mul_comm, show (2 * 2 : ℝ≥0∞) = 4 by norm_num] using
     boxReject_apply_none_le hβ (zero_mem_intBox (ι := Fin m) (2 * β))
+
+/-- Across `K` independent signing attempts under any commitment-dependent deterministic hash
+`h`, `lyubashevskySignBounded` aborts with probability at most `(4 * m * β / (2 * γ + 1)) ^ K`
+whenever `2 * β ≤ γ`, `k * η ≤ β`, and `|S i j| ≤ η`. -/
+theorem lyubashevskySignBounded_apply_none_le {n m k q γ β η : ℕ} {M : Type}
+    (hβ : 2 * β ≤ γ) (hη : k * η ≤ β)
+    {S : Matrix (Fin m) (Fin k) ℤ} (hS : ∀ i j, |S i j| ≤ η)
+    (y : Matrix (Fin n) (Fin m) (ZMod q) × Matrix (Fin n) (Fin k) (ZMod q))
+    (h : M × (Fin n → ZMod q) → BitString k) (K : ℕ) (msg : M) :
+    lyubashevskySignBounded n m k q γ β h K S y msg none ≤
+      (4 * m * β / (2 * γ + 1 : ℝ≥0∞)) ^ K := by
+  rw [lyubashevskySignBounded_apply_none]
+  exact pow_le_pow_left' (lyubashevskySignAttempt_none_le hβ hη hS y h msg) K
 
 end Cslib.Crypto.Protocols.SigmaProtocol

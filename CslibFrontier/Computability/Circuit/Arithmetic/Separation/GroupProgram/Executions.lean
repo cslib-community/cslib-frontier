@@ -133,10 +133,10 @@ noncomputable instance (ub U0 : ℕ) (cb : Option Γ → BitString c) (ρ : Opti
       ∀ j (ν : (M.law r.1).ChannelAt r.2), BitString ((M.law r.1).length (i j) ν)) :
     UnitId (K + K) U0 M.Channel U1 → UnitContent ub
   | .init _ _ _ => none
-  | .new ν k => if h : ∃ ν' : (M.law r.1).ChannelAt r.2, (⟨r.1, ν'.val⟩ : M.Channel) = ν then
-      unitsOf ub (sideString (M.law r.1).label (fun i => (M.law r.1).length i h.choose) ig.1
-        fun j => ig.2 j h.choose) k
-    else none
+  | .new ν k =>
+      Function.extend (fun ν' : (M.law r.1).ChannelAt r.2 => (⟨r.1, ν'.val⟩ : M.Channel))
+        (fun ν' => unitsOf ub (sideString (M.law r.1).label (fun i => (M.law r.1).length i ν') ig.1
+          fun j => ig.2 j ν') k) (fun _ => none) ν
 
 theorem roleContents_new (r : M.Role) {B : ℕ}
     (ig : Σ i : Fin B → (M.law r.1).Index,
@@ -145,9 +145,9 @@ theorem roleContents_new (r : M.Role) {B : ℕ}
     roleContents (ub := ub) (U0 := U0) r ig (.new ⟨r.1, ν.val⟩ k) =
       unitsOf ub (sideString (M.law r.1).label (fun i => (M.law r.1).length i ν) ig.1
         fun j => ig.2 j ν) k := by
-  have h : ∃ ν' : (M.law r.1).ChannelAt r.2, (⟨r.1, ν'.val⟩ : M.Channel) = ⟨r.1, ν.val⟩ := ⟨ν, rfl⟩
-  rw [roleContents, dite_eq_left_of_eq_true (eq_true h),
-    Subtype.ext (eq_of_heq (Sigma.mk.inj h.choose_spec).2)]
+  rw [roleContents]
+  exact Function.Injective.extend_apply
+    (fun _ _ (h : (⟨r.1, _⟩ : M.Channel) = _) => Subtype.ext (eq_of_heq (Sigma.mk.inj h).2)) _ _ ν
 
 section Steps
 

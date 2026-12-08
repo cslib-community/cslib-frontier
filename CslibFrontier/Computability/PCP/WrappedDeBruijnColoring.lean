@@ -8,10 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.AffineConstraintComposition
+public import CslibFrontier.Computability.PCP.AffineLabelReads
 public import CslibFrontier.Computability.PCP.WrappedDeBruijn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
 import CslibFrontier.Computability.PCP.ColoringPolynomial
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Enumeration
@@ -28,7 +31,8 @@ import Mathlib.Tactic.FinCases
 A vertex constraint reads the vertex's own color and the colors of its two successors.
 The translated copy of the vertex set checks membership in the color alphabet. The two
 copies fill the evaluation subspace. Eighteen fixed affine maps suffice for all these
-queries: the identity, translation back to the vertex image, and sixteen successor shifts.
+queries. The encoded list starts with the identity and translation back to the vertex image,
+then gives the sixteen successor shifts in little-endian correction order.
 
 The executable tabulation builds a layer-major table from a callback on raw vertices.
 The constraint lookup reads that table using a packed vertex.
@@ -42,6 +46,10 @@ The constraint lookup reads that table using a packed vertex.
   returns the callback's value on the original vertex.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnConstraintTable`: tabulation takes polynomial
   time with a polynomial-time callback, a unary layer count, and polynomially many payloads.
+* `Cslib.PCP.mk_polyOfBits_wrappedDeBruijnAffineSlot_address`: the decoded query address
+  uses the affine map at the same index as the semantic coloring proof.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnAffineSlots`: encoding the entire ordered
+  list of slots is polynomial-time.
 * `Cslib.PCP.exists_wrappedDeBruijnColoringPolynomial`: vanishing on the evaluation
   subspace characterizes colorings satisfying the given local constraints.
 
@@ -191,6 +199,82 @@ theorem computableInPolyTime_wrappedDeBruijnConstraintTable {I A : Type}
     (mapWithInput ((bitsEnumList_of_polyBounded hwidth hbudget).comp (fst enc encUnary))
       hconstraint)
 
+/-- Number the identity and translation queries first, then the sixteen corrections in
+little-endian bit order. -/
+def wrappedDeBruijnQueryIndex : (Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))) ≃ Fin 18 :=
+  let correction := (Equiv.piCongrRight fun _ : Fin 4 => BitString.bitEquiv.toEquiv).trans
+    (BitString.equivFin 4)
+  (Equiv.sumCongr finOneEquiv.symm
+    ((Equiv.sumCongr finOneEquiv.symm correction).trans finSumFinEquiv)).trans finSumFinEquiv
+
+/-- The correction's little-endian code is its query index after the two fixed queries. -/
+theorem wrappedDeBruijnQueryIndex_correction (c : Fin 4 → ZMod 2) :
+    (wrappedDeBruijnQueryIndex (.inr (.inr c))).val =
+      2 + (BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))).val := by
+  let j := BitString.equivFin 4 (fun j => BitString.bitEquiv (c j))
+  change 1 + (1 + j.val) = 2 + j.val
+  omega
+
+/-- The coefficient words for the eighteen affine coloring queries. The first two give the
+identity and the translation from the second copy of the vertices to the first. The remaining
+queries have scale `X` and use all four-bit correction words in little-endian order. -/
+def wrappedDeBruijnAffineSlot (clockTail : List Bool) (k : ℕ) (i : Fin 18) : AffineLabelSlot :=
+  match wrappedDeBruijnQueryIndex.symm i with
+  | .inl () => ⟨[true], []⟩
+  | .inr (.inl ()) => ⟨[true], List.replicate (clockTail.length + k + 1) false ++ [true]⟩
+  | .inr (.inr c) =>
+    ⟨[false, true],
+      wrappedDeBruijnShiftWord clockTail k (List.ofFn fun j => BitString.bitEquiv (c j))⟩
+
+/-- Decoding an encoded coloring query gives the affine map at that query's index, even
+when the address word exceeds the verifier's modulus width. -/
+theorem mk_polyOfBits_wrappedDeBruijnAffineSlot_address
+    (clockTail modulusTail : List Bool) (k : ℕ) (i : Fin 18) (point : List Bool) :
+    let p := polyOfBits (clockTail ++ [true])
+    let q := polyOfBits (modulusTail ++ [true])
+    let x := AdjoinRoot.mk q (polyOfBits point)
+    AdjoinRoot.mk q
+        (polyOfBits ((wrappedDeBruijnAffineSlot clockTail k i).address modulusTail point)) =
+      match wrappedDeBruijnQueryIndex.symm i with
+      | .inl () => x
+      | .inr (.inl ()) => x + AdjoinRoot.root q ^ (clockTail.length + k + 1)
+      | .inr (.inr c) => AdjoinRoot.root q * x + wrappedDeBruijnShift p q k c := by
+  dsimp only
+  rw [AffineLabelSlot.mk_polyOfBits_address]
+  unfold wrappedDeBruijnAffineSlot
+  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
+  · cases u
+    simp [polyOfBits_cons, BitString.bitEquiv_symm_true]
+  · cases u
+    simp [polyOfBits_cons, BitString.bitEquiv_symm_true, polyOfBits_replicate_append_true,
+      AdjoinRoot.mk_X]
+  · simpa [polyOfBits_cons, BitString.bitEquiv_symm_true, BitString.bitEquiv_symm_false,
+      AdjoinRoot.mk_X] using
+      mk_polyOfBits_wrappedDeBruijnShiftWord clockTail (polyOfBits (modulusTail ++ [true])) k c
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- Construct the ordered list of eighteen encoded queries in polynomial time in the clock
+modulus word and unary payload parameter. -/
+theorem computableInPolyTime_wrappedDeBruijnAffineSlots {I : Type}
+    {enc : I ↪ List Bool} {clockTail : I → List Bool} {k : I → ℕ}
+    (hclock : ComputableInPolyTime clockTail enc encBits)
+    (hk : ComputableInPolyTime k enc encUnary) :
+    ComputableInPolyTime (fun x => List.ofFn (wrappedDeBruijnAffineSlot (clockTail x) (k x)))
+      enc (encList AffineLabelSlot.enc) := by
+  apply ofFn
+  intro i
+  unfold wrappedDeBruijnAffineSlot
+  rcases wrappedDeBruijnQueryIndex.symm i with u | (u | c)
+  · cases u
+    exact const _
+  · cases u
+    have hlen := unary_add' (unary_add' (length_bits_comp hclock) hk) (const 1)
+    exact AffineLabelSlot.enc_mk_polyTime (const [true])
+      (bitsAppend ((bitsReplicate false).comp hlen) (const [true]))
+  · exact AffineLabelSlot.enc_mk_polyTime (const [false, true])
+      (computableInPolyTime_wrappedDeBruijnShiftWord hclock hk
+        (const (List.ofFn fun j => BitString.bitEquiv (c j))))
+
 /-- A semantic arithmetization step in [BenSassonSudan2008], §5.2. The first entry of each
 local predicate is the vertex's color, followed by its zero and one successors. The
 polynomial uses the eighteen queried values and the address. Its last-variable degree
@@ -234,9 +318,7 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     (Equiv.ofInjective (fun v => e v + shift) fun _ _ huv => he (add_right_cancel huv))
   let address : V ⊕ V ↪ AdjoinRoot q :=
     copies.toEmbedding.trans (Function.Embedding.sumSet hdisjoint)
-  let Q := Unit ⊕ (Unit ⊕ (Fin 4 → ZMod 2))
-  let index : Q ≃ Fin 18 := Fintype.equivFinOfCardEq (by
-    norm_num [Q, Fintype.card_sum, Fintype.card_pi_const, ZMod.card])
+  let index := wrappedDeBruijnQueryIndex
   let scale : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 1) (Sum.elim (fun _ => 1) (fun _ => AdjoinRoot.root q)) (index.symm i)
   have hroot : AdjoinRoot.root q ≠ 0 := by

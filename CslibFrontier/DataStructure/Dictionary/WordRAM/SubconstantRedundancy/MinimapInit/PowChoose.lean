@@ -74,18 +74,6 @@ open Cslib.Tactic
 @[expose] def initChooseCost (uLeaf nLeaf : ℕ) : ℕ :=
   8 * ((uLeaf + 1) * (nLeaf + 1))
 
-private theorem writeBitsAt_init_ft {env : MinimapInitEnv} {X : ℕ} {s : Memory.State}
-    (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.ctx.env.w s)
-    {bitPos width val : ℕ} (hkw : width ≤ env.ctx.env.w) (hpos : bitPos < env.writeEndBit) :
-    Memory.FramedTriple env.ctx.env.w s
-      (writeBitsAtGenProg (⟨env.ctx.env.streamBase, bitPos, width, env.ctx.env.w⟩, val))
-      4 env.writeRegion fun r t =>
-      r = () ∧ t =
-        { mem := writeBitsAt env.ctx.env.streamBase bitPos width env.ctx.env.w s.mem val
-          frontier := s.frontier } :=
-  (writeBitsAtGenProg_framedTriple rfl hkw hpos hwf hv.frontier_le).mono le_rfl
-    fun _ _ h => ⟨rfl, h⟩
-
 private def initPowKStepProg : MinimapInitEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (env, (r, curPow)) => do
     writeBitsAtGenProg
@@ -232,7 +220,7 @@ private theorem initPowKLoopProg_framedTriple {X : ℕ} {env : MinimapInitEnv} {
           have := StrideOmega.mul_add_le_of_lt (s := env.ctx.env.hdrBits) hk
           omega
         exact hlt_sub.trans_le (hbd2.trans (le_max_left _ _))
-      have hw := writeBitsAt_init_ft hv_t hwft hv.hdrBits_le_w hpos
+      have hw := writeBitsAtGenProg_framedTriple_unit hv.hdrBits_le_w hpos hwft hv_t.frontier_le
         (bitPos := env.ctx.env.mmTabBitOff + k * env.ctx.env.hdrBits)
         (width := env.ctx.env.hdrBits) (val := env.ctx.env.spillRadix ^ min k env.ctx.env.nLeaf)
       have hmem := initPowK_step_mem hv_t hwft hfrt hk hpowt hdisjt
@@ -612,7 +600,7 @@ private theorem initChooseStepProg_ft {X D : ℕ} {env : MinimapInitEnv} {s₀ t
     have := le_max_right (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
     dsimp only [MinimapInitEnv.writeEndBit] at *
     omega
-  have hw := writeBitsAt_init_ft hv_t hwft hv.subBits_le_w hpos
+  have hw := writeBitsAtGenProg_framedTriple_unit hv.subBits_le_w hpos hwft hv_t.frontier_le
     (width := env.ctx.layout.subBits) (bitPos := env.chooseOff + k * env.ctx.layout.subBits)
     (val := (k / (env.ctx.env.nLeaf + 1)).choose (k % (env.ctx.env.nLeaf + 1)))
   have hval_lt : (k / (env.ctx.env.nLeaf + 1)).choose (k % (env.ctx.env.nLeaf + 1)) <

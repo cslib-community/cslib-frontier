@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString.Cut
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
@@ -136,6 +136,12 @@ theorem leadingTrues_inO :
     ComputableInO leadingTrues encBits encUnary (fun v => (encBits v).length)
       (fun v => (encBits v).length) :=
   (ComputableInDegree.of_transducer leadingTruesT fun v => (leadingTruesT_run v).symm).inO_one
+
+/-- A run of `L` `true`s has `L` leading `true`s. -/
+theorem leadingTrues_replicate_true (L : ℕ) : leadingTrues (List.replicate L true) = L := by
+  induction L with
+  | zero => rfl
+  | succ L ih => simpa [List.replicate_succ, leadingTrues] using ih
 
 /-- A run of `i` `true`s followed by `false` has `i` leading `true`s. -/
 theorem leadingTrues_replicate_append (i : ℕ) (v : List Bool) :
@@ -338,12 +344,12 @@ private theorem add_two_mul_length_le_of_drop_frames {E : List Bool} {i : ℕ} {
     omega
 
 /-- At most as many words are framed in `E` as `E` has bits. -/
-private theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
+theorem length_frames_le (E : List Bool) : (frames E).length ≤ E.length := by
   fun_induction frames E with
   | case1 => simp -- []
   | case2 E hE ih => -- undelimit E :: frames (dropDelimited E)
     have := length_dropDelimited_lt hE
-    rw [frames_of_ne_nil hE, List.length_cons]
+    rw [List.length_cons]
     omega
 
 /-! ### The cost of the verifiers -/

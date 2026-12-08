@@ -47,10 +47,14 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
 * `Cslib.DataStructure.SplayTree.Geometry.colPred_injOn`: `colPred G` is injective on the positive
   rows of `G`.
 * `Cslib.DataStructure.SplayTree.Geometry.accessColAt_reflect`,
-  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`: reflection
-  equivariance and initial-grid recovery for `accessColAt`.
+  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_eq_fst_of_mem_initialGrid`,
+  `Cslib.DataStructure.SplayTree.Geometry.accessColAt_mem_initialGrid`: reflection
+  equivariance and initial-grid correspondence for `accessColAt`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
+* `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_row_pos`,
+  `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_strictRecord`: positive-row and strict
+  previous-record extraction from membership in `strictlyVisible`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`,
   `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_reflectHistory`: weak and strict
   visibility are preserved by simultaneous horizontal reflection of `X` and `G`.
@@ -236,6 +240,14 @@ theorem accessColAt_eq_fst_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : 
   obtain ⟨i, hi, rfl⟩ := mem_initialGrid_iff.mp hp
   exact accessColAt_eq_getElem X hi rfl
 
+/-- On any valid 1-indexed row of `X`, `(accessColAt X p, p.2)` belongs to `initialGrid X`. -/
+theorem accessColAt_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
+    (hlo : 1 ≤ p.2) (hhi : (p.2 - 1).toNat < X.length) :
+    (accessColAt X p, p.2) ∈ initialGrid X := by
+  have hrow : p.2 = (((p.2 - 1).toNat + 1 : ℕ) : ℤ) := by omega
+  rw [accessColAt_eq_getElem X hhi hrow]
+  exact mem_initialGrid_iff.mpr ⟨(p.2 - 1).toNat, hhi, Prod.ext rfl hrow⟩
+
 /-! ### Weak and strict visibility -/
 
 /-- Weak previous-date visibility compares previous dates across `keyBetween a x` without
@@ -290,6 +302,20 @@ theorem mem_strictlyVisible {n : ℕ} {X : List (Fin n)} {G : History n} {p : Po
 theorem strictlyVisible_subset {n : ℕ} (X : List (Fin n)) (G : History n) :
     strictlyVisible X G ⊆ G :=
   fun _ hp => (mem_strictlyVisible.mp hp).1
+
+/-- Every point in `strictlyVisible X G` lies on a positive row. -/
+theorem strictlyVisible_row_pos {n : ℕ} {X : List (Fin n)} {G : History n}
+    {p : Point n} (hp : p ∈ strictlyVisible X G) : 0 < p.2 := by
+  obtain ⟨_, _, _, hrow, _⟩ := mem_strictlyVisible.mp hp
+  omega
+
+/-- Every point in `strictlyVisible X G` is a strict outward previous-date record from its row's
+accessed column `accessColAt X p`. -/
+theorem strictlyVisible_strictRecord {n : ℕ} {X : List (Fin n)} {G : History n}
+    {p : Point n} (hp : p ∈ strictlyVisible X G) :
+    StrictPreviousRecord G (accessColAt X p) p.1 p.2 := by
+  obtain ⟨_, i, hi, hrow, hrec⟩ := mem_strictlyVisible.mp hp
+  rwa [accessColAt_eq_getElem X hi hrow]
 
 /-- Every raw access grid `initialGrid X` is weakly visible. -/
 theorem weaklyVisible_initialGrid {n : ℕ} (X : List (Fin n)) :

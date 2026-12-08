@@ -15,23 +15,19 @@ public import CslibFrontier.Crypto.Computational.MerkleSignature
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Crypto.Computational.OneWay
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.OneWayToSignature
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.UniformNat
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Security of Merkle signatures
@@ -556,67 +552,22 @@ private theorem computableInPolyTime_collisionOf :
       (encProd (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
         (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits))))
       (encProd encBits encBits) := by
-  let E := encProd (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hfst₁ := ComputableInPolyTime.fst
-    (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hsnd₁ := ComputableInPolyTime.snd
-    (encProd (encProd encUnary encBits) (encList (encProd encBits encBits)))
-    (encProd (encProd encUnary (encProd encBits encBits)) (encList (encProd encUnary encBits)))
-  have hk := hfst₁.fst'.snd'
-  have hkeys := hfst₁.snd'
-  have hforgery := hsnd₁.fst'
-  have hlog := hsnd₁.snd'
-  have hu := hforgery.fst'
-  have hm := hforgery.snd'.fst'
-  have hsig := hforgery.snd'.snd'
-  have hvks := (ComputableInPolyTime.map
-    (ComputableInPolyTime.fst encBits encBits)).comp hkeys
-  have hvku := (ComputableInPolyTime.listGetD (encA := encBits) []).comp (hvks.prod hu)
-  have hdec := signatureDecoder.computableInPolyTime.comp hsig
-  have hvk := hdec.fst'
-  have hpath' := hdec.snd'.snd'
-  have hcond := ComputableInPolyTime.beq hvk hvku
-  have htest : ComputableInPolyTime
-      (fun p : (((ℕ × List Bool) × List (List Bool × List Bool)) ×
-          ((ℕ × List Bool × List Bool) × List (ℕ × List Bool))) × (ℕ × List Bool) =>
-        p.2.1 == p.1.2.1.1 && H p.1.1.1.2 p.2.2 == H p.1.1.1.2 p.1.2.1.2.1)
-      (encProd E (encProd encUnary encBits)) encBool := by
-    have hq := ComputableInPolyTime.fst E (encProd encUnary encBits)
-    have he := ComputableInPolyTime.snd E (encProd encUnary encBits)
-    exact ComputableInPolyTime.bool_and'
-      (ComputableInPolyTime.beq he.fst' (hu.comp hq))
-      (ComputableInPolyTime.beq
-        (hH.comp ((hk.comp hq).prod he.snd'))
-        (hH.comp ((hk.comp hq).prod (hm.comp hq))))
-  have hfind := ComputableInPolyTime.findWithInput
-    (test := fun q e => e.1 == q.2.1.1 && H q.1.1.2 e.2 == H q.1.1.2 q.2.1.2.1) hlog htest
-  have hprev := ComputableInPolyTime.optionElimWithInput (body := fun _ e => e.2) hfind
-    (ComputableInPolyTime.const []) (ComputableInPolyTime.snd _ _).snd'
-  have hpath := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hu))
-  have hextract := (computableInPolyTime_extractMerkleCollision hH hlen).comp
-    (hk.prod ((hvk.prod hvku).prod (hu.prod (hpath'.prod hpath))))
-  unfold collisionOf
-  exact ComputableInPolyTime.ite' hcond (hm.prod hprev) hextract
+  have := computableInPolyTime_merklePath hH hlen
+  have := computableInPolyTime_extractMerkleCollision hH hlen
+  realize_ppt [collisionOf]
 
 include hH hlen hcap in
 /-- The collision finder is uniformly strict PPT for every oracle-PPT forger. -/
 theorem isPPT_collisionFinder {adversary : IndexedForger}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H depth hH hlen hcap adversary) := by
-  change IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p => collisionFinder S H depth hH hlen hcap adversary p.1 p.2)
-  have hp1 := ComputableInPolyTime.fst encUnary encBits
-  have hkeys := (S.isPPTOn_keyGen_comp hp1).replicate (hcap.comp hp1)
-  have hfst := ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encList (encProd encBits encBits))
-  have hkk := hfst.snd'.prod (ComputableInPolyTime.snd _ _)
-  have hprep := hfst.fst'.prod
-    (((computableInPolyTime_publicKey hH hlen).comp hkk).prod hkk.encoding_comp)
-  have hrun := ((scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle
-    hadversary).preprocess hprep
-  exact hkeys.bind_with (hrun.bind_with (computableInPolyTime_collisionOf hH hlen).isPPTOn)
+  have hkeys : IsPPTOn encUnary (encList (encProd encBits encBits))
+      (fun n => OracleComp.replicate (2 ^ depth n) (S.keyGen n)) :=
+    S.keyGen_ppt.replicate hcap
+  have := computableInPolyTime_publicKey hH hlen
+  have := (scheme S H depth hH hlen hcap).isPPTOn_run_indexedSigningOracle hadversary
+  have := computableInPolyTime_collisionOf hH hlen
+  realize_ppt [collisionFinder, secretKey]
 
 include hcap in
 /-- Sampling a uniform leaf is uniformly strict PPT. -/
@@ -631,24 +582,10 @@ private theorem isPPTOn_plantKeys :
     IsPPTOn (encProd (encProd encUnary encBits) encUnary)
       (encProd encBits (encList (encProd encBits encBits)))
       (fun c : (ℕ × List Bool) × ℕ => plantKeys S depth c.1.1 c.2 c.1.2) := by
-  let E1 := encProd (encProd encUnary encBits) encUnary
-  let EK := encList (encProd encBits encBits)
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encBits) encUnary).fst'
-  have hk := ComputableInPolyTime.sampleList hn
-  have hn2 := hn.comp (ComputableInPolyTime.fst E1 encBits)
-  have hfront := (S.isPPTOn_keyGen_comp hn2).replicate (ComputableInPolyTime.fst E1 encBits).snd'
-  have hf2 := ComputableInPolyTime.fst (encProd E1 encBits) EK
-  have hn3 := hn2.comp hf2
-  have hcount := ((hcap.comp hn3).unary_sub' hf2.fst'.snd').unary_sub'
-    (ComputableInPolyTime.const 1)
-  have hback := (S.isPPTOn_keyGen_comp hn3).replicate hcount
-  have hfst := ComputableInPolyTime.fst (encProd (encProd E1 encBits) EK) EK
-  have hplanted := hfst.fst'.fst'.fst'.snd'.prod
-    (ComputableInPolyTime.const (encOut := encBits) ([] : List Bool))
-  have hret := hfst.fst'.snd'.prod (ComputableInPolyTime.listAppend' hfst.snd'
-    (ComputableInPolyTime.cons' hplanted (ComputableInPolyTime.snd _ _)))
-  unfold plantKeys
-  exact hk.bind_with (hfront.bind_with (hback.bind_with hret.isPPTOn))
+  have hrep : IsPPTOn (encProd encUnary encUnary) (encList (encProd encBits encBits))
+      (fun p : ℕ × ℕ => OracleComp.replicate p.2 (S.keyGen p.1)) :=
+    (S.isPPTOn_keyGen_comp (.fst encUnary encUnary)).replicate (.snd encUnary encUnary)
+  realize_ppt [plantKeys]
 
 /-- The encoding of the one-time forger's caller: the parameter, the challenge key, the leaf,
 the hash key and the planted key list. -/
@@ -672,70 +609,13 @@ private theorem isOraclePPTOn_plantedHandler {bound : ℕ → ℕ}
           ((Unit × List Bool) × List (ℕ × List Bool)) =>
         plantedHandler S H depth p.1.1.1.1 p.1.2.1 p.1.2.2 p.1.1.2 (bound p.1.1.1.1) p.2.1
           p.2.2) := by
-  have hc := ComputableInPolyTime.fst encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
-  have hrest := ComputableInPolyTime.snd encCaller
-    (encProd (encProd (encFinEnum Unit) encBits) (encList (encProd encUnary encBits)))
-  have hn := hc.fst'.fst'.fst'
-  have hi := hc.fst'.snd'
-  have hk := hc.snd'.fst'
-  have hkeys := hc.snd'.snd'
-  have hw := hrest.fst'.snd'
-  have hsigned := hrest.snd'
-  have hr := IndexedSignatureScheme.requestDecoder.computableInPolyTime.comp hw
-  have hu := hr.fst'
-  have hm := hr.snd'
-  have hcapn := hcap.comp hn
-  have hbn := hboundPoly.comp hn
-  have hlog := ComputableInPolyTime.cons' hr hsigned
-  have hvks := (ComputableInPolyTime.map
-    (ComputableInPolyTime.fst encBits encBits)).comp hkeys
-  have hdigest := hH.comp (hk.prod hm)
-  -- the condition
-  have hcond := ComputableInPolyTime.decide_and
-    (ComputableInPolyTime.unary_lt' hu hcapn)
-    (ComputableInPolyTime.decide_not (ComputableInPolyTime.decide_mem
-      ((ComputableInPolyTime.map (ComputableInPolyTime.fst encUnary encBits)).comp
-        hsigned) hu))
-  have hcondi := ComputableInPolyTime.decide_eq' hu hi
-  have hq := IsOraclePPTOn.query_take (input := encHandlerInput) () hdigest hbn
-  have hvki :=
-    ((ComputableInPolyTime.listGetD (encA := encProd encBits encBits) ([], [])).comp
-      (hkeys.prod hi)).fst'
-  have hpathi := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hi))
-  have hfst := ComputableInPolyTime.fst encHandlerInput encBits
-  have hqpost := (((hvki.comp hfst).prod
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod
-      (hpathi.comp hfst))).encoding_comp).prod (hlog.comp hfst)
-  have hquery := hq.map_with
-    (f := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) ots =>
-      (encodeSignature (p.1.2.2.getD p.1.1.2 ([], [])).1 ots
-        (merklePath H p.1.2.1 (p.1.2.2.map Prod.fst) p.1.1.2),
-        IndexedSignatureScheme.requestDecoder.decode p.2.1.2 :: p.2.2)) hqpost
-  have hkeyu :=
-    (ComputableInPolyTime.listGetD (encA := encProd encBits encBits) ([], [])).comp
-      (hkeys.prod hu)
-  have hots := S.isPPTOn_sign_comp hkeyu.snd' hdigest
-  have hpathu := (computableInPolyTime_merklePath hH hlen).comp (hk.prod (hvks.prod hu))
-  have hsignPost := ((hkeyu.fst'.comp hfst).prod
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod (hpathu.comp hfst))).encoding_comp
-  have hsign := hots.bind_with
-    (second := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) ots =>
-      pure (encodeSignature
-        (p.1.2.2.getD (IndexedSignatureScheme.requestDecoder.decode p.2.1.2).1 ([], [])).1 ots
-        (merklePath H p.1.2.1 (p.1.2.2.map Prod.fst)
-          (IndexedSignatureScheme.requestDecoder.decode p.2.1.2).1))) hsignPost.isPPTOn
-  have hsample := (hsign.isOraclePPTOn (Operation := Unit)).map_with
-    (f := fun (p : (((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool))) ×
-        ((Unit × List Bool) × List (ℕ × List Bool))) sig =>
-      (sig, IndexedSignatureScheme.requestDecoder.decode p.2.1.2 :: p.2.2))
-    ((ComputableInPolyTime.snd encHandlerInput encBits).prod (hlog.comp hfst))
-  have hpure := ((ComputableInPolyTime.const (encOut := encBits) ([] : List Bool)).prod
-    hsigned).isOraclePPTOn (Operation := Unit)
-  unfold plantedHandler signWith
-  exact IsOraclePPTOn.ite hcond (IsOraclePPTOn.ite hcondi hquery hsample) hpure
+  have := S.sign_ppt
+  have := computableInPolyTime_merklePath hH hlen
+  have hsignWith : IsPPTOn
+      (encProd encBits (encProd (encList (encProd encBits encBits)) (encProd encUnary encBits)))
+      encBits (fun q => signWith S H q.1 q.2.1 q.2.2.1 q.2.2.2) := by
+    realize_ppt [signWith, encodeSignature]
+  realize_ppt [plantedHandler, encodeSignature]
 
 /-- A per-request size bound for the planted handler's reply and added log entry. -/
 private def handlerBound (cs ds : ℕ) (bound : ℕ → ℕ)
@@ -871,36 +751,20 @@ theorem isOraclePPT_oneTimeForger {bound : ℕ → ℕ}
     (hadversary : IsOraclePPT (encProd encUnary (encProd encBits encBits)) adversary) :
     IsOraclePPT (encProd encBits encBits) (oneTimeForger S H depth bound adversary) := by
   obtain ⟨cs, ds, hsignLen⟩ := S.sign_ppt.length_le
-  have hleaf := ((isPPTOn_leafIndex hcap).preprocess
-    (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn (Operation := Unit)
-  have hsetup := (isPPTOn_plantKeys (S := S) hcap).isOraclePPTOn (Operation := Unit)
-  have hfst := ComputableInPolyTime.fst
-    (encProd (encProd encUnary encBits) encUnary)
-    (encProd encBits (encList (encProd encBits encBits)))
-  have hprep : ComputableInPolyTime
-      (fun c : ((ℕ × List Bool) × ℕ) × (List Bool × List (List Bool × List Bool)) =>
-        (c.1.1.1, publicKey H c.2.1 c.2.2)) encCaller (encProd encUnary encBits) :=
-    hfst.fst'.fst'.prod ((ComputableInPolyTime.snd _ _).trans
-      (computableInPolyTime_publicKey hH hlen))
-  have hres := computableInPolyTime_handlerBound cs ds (hfst.fst'.fst'.trans hboundPoly)
+  have := computableInPolyTime_publicKey hH hlen
+  have := isPPTOn_leafIndex hcap
+  have := isPPTOn_plantKeys (S := S) hcap
   have hrun :=
     hadversary.run_interpret_preprocess_open
       (prepare := fun c => (c.1.1.1, publicKey H c.2.1 c.2.2))
       (initial := fun _ => ([] : List (ℕ × List Bool)))
       (resources := fun c w => handlerBound cs ds bound c w)
-      hprep (isOraclePPTOn_plantedHandler hH hlen hcap hboundPoly) (.const [])
-      (fun _ _ => True) (fun _ => trivial) hres
+      (by realize_ppt) (isOraclePPTOn_plantedHandler hH hlen hcap hboundPoly) (.const [])
+      (fun _ _ => True) (fun _ => trivial)
+      (computableInPolyTime_handlerBound cs ds (by realize_ppt))
       (fun c request state _ result hresult =>
         ⟨trivial, plantedHandler_bound hlen hsignLen c request state result hresult⟩)
-  let EO := encProd (encProd encUnary (encProd encBits encBits))
-    (encList (encProd encUnary encBits))
-  have hk := (ComputableInPolyTime.fst encCaller EO).snd'.fst'
-  have hms := (ComputableInPolyTime.snd encCaller EO).fst'.snd'
-  have hfinal := ((hk.prod hms.fst').trans hH).prod
-    (hms.snd'.trans signatureDecoder.computableInPolyTime).snd'.fst'
-  unfold oneTimeForger oneTimeForgerAt
-  exact hleaf.bind_with
-    (hsetup.bind_with (hrun.bind_with (hfinal.isOraclePPTOn (Operation := Unit))))
+  realize_ppt [oneTimeForger, oneTimeForgerAt]
 
 end Efficiency
 

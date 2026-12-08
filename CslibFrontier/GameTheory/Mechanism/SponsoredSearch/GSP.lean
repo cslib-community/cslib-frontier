@@ -490,20 +490,17 @@ end Characterization
 * every unassigned bidder `j ∉ Set.range σ` bids its value `v j`. -/
 @[expose] noncomputable def minEnvyFreeBid [Fintype ι] [DecidableEq ι]
     (μ : Fin k → ℝ) (v : ι → ℝ) (σ : Fin k ↪ ι) (j : ι) : ℝ :=
-  if h : ∃ i : Fin k, σ i = j then
-    let i := Classical.choose h
-    if hi : 0 < i.val then
+  Function.extend σ
+    (fun i => if hi : 0 < i.val then
       minEnvyFreePrice μ v σ ⟨i.val - 1, by omega⟩ / μ ⟨i.val - 1, by omega⟩
-    else v j
-  else v j
+    else v (σ i))
+    v j
 
 /-- The top-slot bidder bids its true value `v (σ 0)` under `minEnvyFreeBid`. -/
 theorem minEnvyFreeBid_slot_zero [Fintype ι] [DecidableEq ι] (μ : Fin k → ℝ) (v : ι → ℝ)
     (σ : Fin k ↪ ι) (hk : 0 < k) :
     minEnvyFreeBid μ v σ (σ ⟨0, hk⟩) = v (σ ⟨0, hk⟩) := by
-  have h : ∃ i : Fin k, σ i = σ ⟨0, hk⟩ := ⟨⟨0, hk⟩, rfl⟩
-  have hch : Classical.choose h = ⟨0, hk⟩ := σ.injective (Classical.choose_spec h)
-  simp only [minEnvyFreeBid, h, ↓reduceDIte, hch, lt_self_iff_false]
+  simp only [minEnvyFreeBid, σ.injective.extend_apply, lt_self_iff_false, ↓reduceDIte]
 
 /-- Under `minEnvyFreeBid`, the bidder in slot `i + 1` bids the per-click price
 `minEnvyFreePrice μ v σ i / μ i` of slot `i`. -/
@@ -511,15 +508,14 @@ theorem minEnvyFreeBid_slot_succ [Fintype ι] [DecidableEq ι] (μ : Fin k → �
     (σ : Fin k ↪ ι) (i : ℕ) (hi : i + 1 < k) :
     minEnvyFreeBid μ v σ (σ ⟨i + 1, hi⟩) =
       minEnvyFreePrice μ v σ ⟨i, by omega⟩ / μ ⟨i, by omega⟩ := by
-  have h : ∃ r : Fin k, σ r = σ ⟨i + 1, hi⟩ := ⟨⟨i + 1, hi⟩, rfl⟩
-  have hch : Classical.choose h = ⟨i + 1, hi⟩ := σ.injective (Classical.choose_spec h)
-  simp only [minEnvyFreeBid, h, ↓reduceDIte, hch, Nat.succ_pos', Nat.add_sub_cancel]
+  simp only [minEnvyFreeBid, σ.injective.extend_apply, Nat.succ_pos', ↓reduceDIte,
+    Nat.add_sub_cancel]
 
 /-- Under `minEnvyFreeBid`, every unassigned bidder bids its true value `v j`. -/
 theorem minEnvyFreeBid_of_not_mem_range [Fintype ι] [DecidableEq ι] (μ : Fin k → ℝ) (v : ι → ℝ)
     (σ : Fin k ↪ ι) {j : ι} (hj : j ∉ Set.range σ) :
     minEnvyFreeBid μ v σ j = v j :=
-  dite_eq_right fun ⟨i, hi⟩ => hj ⟨i, hi⟩
+  Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => hj ⟨i, hi⟩
 
 /-- On the bid profile `minEnvyFreeBid μ v σ`, the GSP per-click price at slot `i` is
 `minEnvyFreePrice μ v σ i / μ i`. -/
@@ -594,11 +590,11 @@ theorem isGSPEquilibrium_minEnvyFreeBid [Fintype ι] [DecidableEq ι] {μ : Fin 
     (hv : ∀ j, 0 ≤ v j) :
     IsGSPEquilibrium μ v (minEnvyFreeBid μ v σ) σ := by
   have hb_nonneg (j : ι) : 0 ≤ minEnvyFreeBid μ v σ j := by
-    dsimp only [minEnvyFreeBid]
+    rw [minEnvyFreeBid, Function.extend_def]
     split_ifs <;> first
       | exact div_nonneg (minEnvyFreePrice_nonneg hμ.antitone (fun i => (hμ_pos i).le) hv σ _)
           (hμ_pos _).le
-      | exact hv j
+      | exact hv _
   refine isGSPEquilibrium_of_isLocallyEnvyFree hμ hμ_pos hb_nonneg
     (isAssortative_minEnvyFreeBid hσ hμ hμ_pos hv) ?_
   rw [gspSlotPrice_minEnvyFreeBid hμ_pos]

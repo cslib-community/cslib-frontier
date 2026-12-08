@@ -52,20 +52,20 @@ theorem runFrom_inr (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w : List Bool)
 
 /-- Initialization is reproduced clock for clock through the last allocation. -/
 theorem runFrom_initializer_prefix (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
-    (args : Initializer.Args) (w : List Bool) (j : ℕ)
-    (hj : j ≤ Initializer.bankCells k ((Initializer.prepare k s args).1)) :
+    (args : ScheduleSearch.StartArgs) (w : List Bool) (j : ℕ)
+    (hj : j ≤ Initializer.bankCells k (Initializer.prepare k s args).metadata) :
     (machine M e).runFrom w (start k s args) j =
       .inl ((Initializer.machine k).runFrom w (Initializer.prepare k s args) j) := by
   induction j with
   | zero => rfl
   | succ j ih =>
-    have hjlt : j < Initializer.bankCells k ((Initializer.prepare k s args).1) := by omega
+    have hjlt : j < Initializer.bankCells k (Initializer.prepare k s args).metadata := by omega
     have hhalt : (Initializer.machine k).halted
         ((Initializer.machine k).runFrom w (Initializer.prepare k s args) j) = false := by
       change (Initializer.machine k).halted ((Initializer.machine k).runFrom w
-        ((Initializer.prepare k s args).1, 0, [], 1) j) = false
-      rw [Initializer.runFrom_prefix k ((Initializer.prepare k s args).1) w j hjlt.le]
-      change decide (Initializer.bankCells k ((Initializer.prepare k s args).1) ≤ j) = false
+        ⟨(Initializer.prepare k s args).metadata, 0, [], 1⟩ j) = false
+      rw [Initializer.runFrom_prefix k (Initializer.prepare k s args).metadata w j hjlt.le]
+      change decide (Initializer.bankCells k (Initializer.prepare k s args).metadata ≤ j) = false
       exact decide_eq_false (by omega)
     rw [QueryMachine.runFrom_succ, ih (by omega), QueryMachine.runFrom_succ]
     change (if (Initializer.machine k).halted
@@ -78,11 +78,11 @@ theorem runFrom_initializer_prefix (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
 theorem runFrom_entry (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
     (N b σ q : ℕ) (w : List Bool) :
     let cells := ((k * 3 + 1) + 1) * chunkCount (k * 3 + 1) (Encoding.width k s b)
-    (machine M e).runFrom w (start k s (N, b, σ, q)) (cells + 1) =
+    (machine M e).runFrom w (start k s ⟨N, b, σ, q⟩) (cells + 1) =
       .inr (resume k ((Initializer.machine k).runFrom w
-        (Initializer.prepare k s (N, b, σ, q)) cells)) := by
+        (Initializer.prepare k s ⟨N, b, σ, q⟩) cells)) := by
   dsimp only
-  rw [QueryMachine.runFrom_succ, runFrom_initializer_prefix M e (N, b, σ, q) w
+  rw [QueryMachine.runFrom_succ, runFrom_initializer_prefix M e ⟨N, b, σ, q⟩ w
     (((k * 3 + 1) + 1) * chunkCount (k * 3 + 1) (Encoding.width k s b)) le_rfl]
   simp only [QueryMachine.step, machine, Sum.elim_inl, Initializer.halted_prepare,
     Bool.false_eq_true, ↓reduceIte]
@@ -96,22 +96,22 @@ theorem runFrom_entry (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s)
   let p := fieldModulus d B
   let limit := (2 ^ m) ^ (d * r)
   let ctx : ConcreteSupplier.Context := (N, b, σ, q, m, 2 ^ m, limit)
-  Initializer.space k ((Initializer.prepare k s (N, b, σ, q)).1) +
+  Initializer.space k (Initializer.prepare k s ⟨N, b, σ, q⟩).metadata +
     RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length p d r q
       (ConcreteSupplier.replySpace k s Q N b σ q m (2 ^ m) limit p d r) + 2
 
 /-- A phase handoff combines the actual initializer and evaluator storage bounds. -/
 theorem length_runFrom_entry_le [Finite Q]
-    (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (args : Initializer.Args)
+    (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (args : ScheduleSearch.StartArgs)
     (w : List Bool) (active : ConcreteEvaluator.State k Q) (T C : ℕ)
     (hentry : (machine M e).runFrom w (start k s args)
-      (Initializer.bankCells k ((Initializer.prepare k s args).1) + 1) = .inr active)
+      (Initializer.bankCells k (Initializer.prepare k s args).metadata + 1) = .inr active)
     (hspace : ∀ u ≤ T,
       (ConcreteEvaluator.encState ((ConcreteEvaluator.machine M e).runFrom w active u)).length ≤ C)
-    (t : ℕ) (ht : t ≤ Initializer.bankCells k ((Initializer.prepare k s args).1) + 1 + T) :
+    (t : ℕ) (ht : t ≤ Initializer.bankCells k (Initializer.prepare k s args).metadata + 1 + T) :
     (encState ((machine M e).runFrom w (start k s args) t)).length ≤
-      Initializer.space k ((Initializer.prepare k s args).1) + C + 2 := by
-  let cells := Initializer.bankCells k ((Initializer.prepare k s args).1)
+      Initializer.space k (Initializer.prepare k s args).metadata + C + 2 := by
+  let cells := Initializer.bankCells k (Initializer.prepare k s args).metadata
   by_cases hinit : t ≤ cells
   · have hbound := Initializer.length_runFrom_prepare_le k s args w t
     rw [runFrom_initializer_prefix M e args w t hinit]
@@ -137,15 +137,15 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
     let p := fieldModulus d B
     let ctx : ConcreteSupplier.Context := (w.length, b, σ, q, m, 2 ^ m, (2 ^ m) ^ (d * r))
     ∃ clock bank,
-      (machine M e).runFrom w (start k s (w.length, b, σ, q)) clock =
+      (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) clock =
         .inr (.inl (ctx, (p, d, r), bank, [], none)) ∧
       RawController.Output.decode ⟨⟨B, m, p, r, 0⟩, bank⟩ =
         List.ofFn (encodedTree (MultiTapePTM.ofDeterministic M) w b
           (scheduleOfNat k q σ) e).eval ∧
       (machine M e).halted
-        ((machine M e).runFrom w (start k s (w.length, b, σ, q)) clock) = true ∧
+        ((machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) clock) = true ∧
       ∀ t ≤ clock,
-        (encState ((machine M e).runFrom w (start k s (w.length, b, σ, q)) t)).length ≤
+        (encState ((machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) t)).length ≤
           allowance k s Q w.length b σ q := by
   classical
   let d := k * 3 + 1
@@ -170,19 +170,19 @@ theorem exists_runFrom_decode_root [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q 
   obtain ⟨T, bank, hrun, hdecode, hspace⟩ := ConcreteEvaluator.exists_runFrom_decode_root
     (q := q) M e w b σ hcapacity hb hm hsp (alphabetEmbedding hd hB) (fun _ => rfl)
     (gateDegree_lt d B) (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 0 rfl
-  have hentry : (machine M e).runFrom w (start k s (w.length, b, σ, q)) (cells + 1) =
+  have hentry : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1) =
       .inr (.inl (ctx, (p, d, r), RawController.ofCfg
         (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 (0 : Fin (d + 1))))) := by
     simp only [cells, d, r, B, m, p, limit, ctx, runFrom_entry, resume,
       Initializer.result_runFrom_prepare]
-  have hfin : (machine M e).runFrom w (start k s (w.length, b, σ, q)) (cells + 1 + T) =
+  have hfin : (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) (cells + 1 + T) =
       .inr (.inl (ctx, (p, d, r), bank, [], none)) := by
     rw [QueryMachine.runFrom_add, hentry, runFrom_inr, hrun]
   refine ⟨cells + 1 + T, bank, hfin, hdecode, ?_, ?_⟩
   · rw [hfin]
     change !RawController.validBank p d r bank || (true && true) = true
     simp
-  · exact length_runFrom_entry_le M e (w.length, b, σ, q) w
+  · exact length_runFrom_entry_le M e ⟨w.length, b, σ, q⟩ w
       (.inl (ctx, (p, d, r), RawController.ofCfg
         (Iter.initialCfg (0 : Cslib.TreeEval.Ary.State (ZMod p) d r) 1 0))) T
       (RawController.Query.queryStateBound (ConcreteSupplier.encContext ctx).length
@@ -195,10 +195,11 @@ theorem allowance_schedule_mono (k s : ℕ) (Q : Type) (N b q σ τ : ℕ) (hσ�
     allowance k s Q N b σ q ≤ allowance k s Q N b τ q := by
   have h := length_encNat_mono hστ
   simp only [allowance, Initializer.space, Initializer.prepare,
-    Initializer.bankCells, parameters, Initializer.encMetadata, Initializer.encArgs,
-    encParameters, RawController.Query.queryStateBound, ConcreteSupplier.encContext,
-    ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace, ConcreteSupplier.metadataSpace,
-    QueryGate.encParams_apply, QueryGate.encParamsFields,
+    Initializer.bankCells, parameters, Initializer.encMetadata_apply,
+    Initializer.encMetadataFields, ScheduleSearch.encStartArgs_apply,
+    ScheduleSearch.encStartArgsFields, encParameters, RawController.Query.queryStateBound,
+    ConcreteSupplier.encContext, ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace,
+    ConcreteSupplier.metadataSpace, QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
     Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
   omega
@@ -216,7 +217,7 @@ theorem scheduleEvaluator_correct [Finite Q] (M : MultiTapeTM k Bool Q) (e : Q �
   obtain ⟨U, bank, hrun, hdecode, hhalt, hsize⟩ := exists_runFrom_decode_root M e w b σ q
   refine ⟨U, hhalt, ?_, fun t ht =>
     (hsize t ht).trans (allowance_schedule_mono k s Q w.length b q σ _ hσ.le)⟩
-  change outcome e ((w.length, b, q), (machine M e).runFrom w (start k s (w.length, b, σ, q)) U) = _
+  change outcome e (⟨w.length, b, q⟩, (machine M e).runFrom w (start k s ⟨w.length, b, σ, q⟩) U) = _
   rw [hrun]
   change RootDecision.classify k e (b, _) = _
   rw [hdecode, RootDecision.classify_ofFn_eq_decision_decode]

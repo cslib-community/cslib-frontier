@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Counter
 import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Int.CardIntervalMod
 
 /-!
@@ -259,10 +260,7 @@ theorem mul_card_reject_le {c n : ℕ} [NeZero n] (h1 : 1 < n)
       fun a ha => Finset.mem_filter.2 ⟨Finset.mem_univ _,
         ZMod.isStrongLiar_of_prime (Finset.ne_of_mem_erase ha)⟩
     have hcard_ge : n - 1 ≤ (Finset.univ.filter (ZMod.IsStrongLiar n)).card := by
-      calc n - 1 = Fintype.card (ZMod n) - 1 := by rw [ZMod.card]
-        _ = (Finset.univ.erase (0 : ZMod n)).card :=
-            (Finset.card_erase_of_mem (Finset.mem_univ _)).symm
-        _ ≤ (Finset.univ.filter (ZMod.IsStrongLiar n)).card := Finset.card_le_card hsub_u
+      finset_card [ZMod.card n]
     have hc1 : c ≤ 1 := by
       have htot := Nat.totient_prime hp
       have hpos : 0 < n - 1 := by omega
