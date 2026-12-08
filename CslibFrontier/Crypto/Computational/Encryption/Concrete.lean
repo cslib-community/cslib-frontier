@@ -7,1628 +7,1452 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
 public import CslibFrontier.Crypto.Computational.Encryption.LoRCPA
+public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.Time.Capture
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete adversary resources and LoR distinguisher time bounds
+# Generic concrete single-challenge and adaptive LoR timing reductions
 
-Concrete adversary time predicates (`AdversaryWithinTime`, `LoRAdversaryWithinTime`) and the
-adaptive left-or-right distinguisher runtime bound (`withinTimeUpTo_lorKeyDistinguisherConst`) used
-by concrete `(t, q, ε)` lattice and ML-KEM IND-CPA step-transfer lemmas. Generic explicit-time
-halting combinators live in `CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture`,
-`CslibFrontier.Computability.Probabilistic.Oracle.Time.ExplicitCapture`, and
-`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds`.
+Provides shared concrete halting-time bounds for:
 
-Under `#5285` and `#11120`, `Game.WithinTimeUpTo`, `Game.WithinTimeAndQueries`,
-`AdversaryWithinTime`, and `LoRAdversaryWithinTime` bound per-`κ` step (and query) schedules
-without bounding finite control (`states` / `tapes`), so reductions using them are finite
-conditional step-only transfer helpers and are not concrete computational security theorems.
+* `Encryption.wordDistinguisher`: generic single-challenge distinguishing reduction parameterized by
+  key/ciphertext extractors (`pkOf`, `ctOf`), admissibility guard `valid`, and optional fixed
+  challenge bit `fixedBit`. Covers `Encryption.keyDistinguisherOn` (`fixedBit = none`),
+  Regev / dual-Regev LWE distinguishers, and fixed-bit ML-KEM hybrids (`fixedBit = some b`).
+* `Encryption.exists_computesInTime_wordDistinguisher`: explicit halting-time bound for
+  `Encryption.wordDistinguisher`.
+* `Encryption.exists_computesInTime_lorKeyDistinguisherConst`: explicit halting-time bound for
+  `Encryption.lorKeyDistinguisher` with constant query count `q`.
+
+**Warning (`#5285`, `#11120`)**: `ComputesInTime` bounds execution steps without bounding
+finite-control size (`states` / `tapes`), so per-parameter concrete time reductions do not by
+themselves imply uniform `IsPPT` security unless combined with an explicit description-size bound.
 -/
 
 public section
 
-open Cslib Cslib.Probability
-open Turing Turing.MultiTapeTM
-
 namespace Cslib.Crypto.Encryption
 
-open scoped NNReal
+open Cslib Probability BitString Turing.MultiTapeTM
 
-/-! ### Concrete two-stage PKE adversary resource bounds -/
+/-- Generic single-challenge distinguishing reduction over message type `Msg`: derive `pk` from
+`(security, word)`, run `adversary.choose security pk`, check `valid security pk msg₀ msg₁`,
+and either draw `bit ← ProbComp.uniform Bool` and return `guess ^^ bit` (`fixedBit = none`) or
+fix `bit` (`fixedBit = some bit`) and return `guess`, defaulting to `false ^^ bit` or `false` on
+inadmissible pairs. -/
+@[expose] noncomputable def wordDistinguisher {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (pkOf : ℕ → List Bool → List Bool)
+    (ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool))
+    (fixedBit : Option Bool) (adversary : AdversaryOf Msg) : Distinguisher :=
+  fun security word => do
+    let pk := pkOf security word
+    let choice ← adversary.choose security pk
+    match fixedBit with
+    | none =>
+      let bit ← ProbComp.uniform Bool
+      if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+        let ciphertext ← ctOf security word pk
+          (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
+        let guess ← adversary.guess security (ChoiceOut.state choice) ciphertext
+        return guess ^^ bit
+      else
+        return false ^^ bit
+    | some bit =>
+      if valid security pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
+        let ciphertext ← ctOf security word pk
+          (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
+        adversary.guess security (ChoiceOut.state choice) ciphertext
+      else
+        pure false
 
-section ConcreteAdversary
+/-- `wordDistinguisher` with `pkOf = id`, `ctOf = encrypt`, and `fixedBit = none` is
+definitionally `keyDistinguisherOn`. -/
+theorem wordDistinguisher_keyDistinguisherOn {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) :
+    wordDistinguisher valid (fun _ pk => pk) (fun security _ pk msg => encrypt security pk msg)
+      none adversary = keyDistinguisherOn valid encrypt adversary :=
+  rfl
 
-/-- Explicit halting-time resource predicate for a two-stage `AdversaryOf Msg` at security
-parameter `κ`, bounded by budget `r = (tC, tG)` when given public keys of length at most
-`pkLen κ` and challenge ciphertexts of length at most `ctLen κ`.
+section WordDistinguisher
 
-`tC` bounds the step schedule `T₁` of `adversary.choose` on `(κ, pk)` for `pk.length ≤ pkLen κ`
-(and hence bounds the encoded `ChoiceOut` length `≤ tC`, so saved adversary state and chosen
-messages have length `≤ tC`). `tG` bounds the step schedule `T₂` of `adversary.guess` on
-`(κ, st, ct)` whenever `st.length ≤ tC` and `ct.length ≤ ctLen κ`. -/
-@[expose] def AdversaryWithinTime {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (pkLen ctLen : ℕ → ℕ) (κ : ℕ) (r : ℕ × ℕ) (adversary : AdversaryOf Msg) : Prop :=
-  (∃ T₁ : ℕ → ℕ → ℕ, (∀ m ≤ pkLen κ, T₁ κ m ≤ r.1) ∧
-    ComputesInTime (encChoiceOut encMsg) T₁ adversary.choose) ∧
-  (∃ T₂ : ℕ → ℕ → ℕ → ℕ,
-    (∀ l₁ ≤ r.1, ∀ l₂ ≤ ctLen κ, T₂ κ l₁ l₂ ≤ r.2) ∧
-    ComputesInTimeOn encGuessInput encBool
-      (fun ⟨k, st, ct⟩ => T₂ k st.length ct.length)
-      (fun ⟨k, st, ct⟩ => adversary.guess k st ct))
+private noncomputable def wordThen {Msg : Type} (pkOf : ℕ → List Bool → List Bool)
+    (ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) (q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) :
+    ProbComp Bool := do
+  let ciphertext ← ctOf q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+    (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2)
+  adversary.guess q.1.1.1 (ChoiceOut.state q.1.2) ciphertext
 
-/-- Every uniform strict PPT two-stage adversary satisfies `AdversaryWithinTime` for
-polynomially bounded schedules `(r₁, r₂)` whenever the public-key and ciphertext length bounds
-`pkLen`, `ctLen` are polynomially bounded in `κ`. -/
-theorem AdversaryWithinTime.of_isPPT {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {pkLen ctLen : ℕ → ℕ}
-    (hpk : PolyBounded id pkLen) (hct : PolyBounded id ctLen)
-    {adversary : AdversaryOf Msg} (hadversary : adversary.IsPPT encMsg) :
-    ∃ r₁ r₂ : ℕ → ℕ, PolyBounded id r₁ ∧ PolyBounded id r₂ ∧
-      ∀ κ, AdversaryWithinTime encMsg pkLen ctLen κ (r₁ κ, r₂ κ) adversary := by
-  obtain ⟨T₁, hT₁pb, hT₁⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hadversary.choose
-  obtain ⟨c₁, d₁, hc₁⟩ := hT₁pb.exists_le
-  obtain ⟨t₂, ht₂pb, ht₂⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hadversary.guess
-  obtain ⟨c₂, d₂, hc₂⟩ := ht₂pb.exists_le
-  let r₁ : ℕ → ℕ := fun κ => c₁ * (κ + pkLen κ + 1) ^ d₁
-  let T₂ : ℕ → ℕ → ℕ → ℕ := fun κ l₁ l₂ => c₂ * (4 * κ + 2 * l₁ + l₂ + 9) ^ d₂
-  let r₂ : ℕ → ℕ := fun κ => T₂ κ (r₁ κ) (ctLen κ)
-  have hr₁_pb : PolyBounded id r₁ := by
-    have hsum : PolyBounded id (fun κ => κ + pkLen κ) := PolyBounded.self.add hpk
-    exact (PolyBounded.const c₁).mul ((hsum.add (PolyBounded.const 1)).pow d₁)
-  have hr₂_pb : PolyBounded id r₂ := by
-    have hsum : PolyBounded id (fun κ => 4 * κ + 2 * r₁ κ + ctLen κ) :=
-      ((PolyBounded.const 4).mul PolyBounded.self).add
-        ((PolyBounded.const 2).mul hr₁_pb) |>.add hct
-    exact (PolyBounded.const c₂).mul ((hsum.add (PolyBounded.const 9)).pow d₂)
-  refine ⟨r₁, r₂, hr₁_pb, hr₂_pb, fun κ => ?_⟩
-  refine ⟨⟨T₁, fun m hm => ?_, hT₁⟩, ⟨T₂, fun l₁ hl₁ l₂ hl₂ => ?_, ?_⟩⟩
-  · refine (hc₁ (κ, m)).trans ?_
-    exact Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (by omega) d₁)
-  · refine Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left ?_ d₂)
+private noncomputable def wordGuarded {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (pkOf : ℕ → List Bool → List Bool)
+    (ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool))
+    (adversary : AdversaryOf Msg) (q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) :
+    ProbComp Bool :=
+  if valid q.1.1.1 (pkOf q.1.1.1 q.1.1.2) (ChoiceOut.msg₀ q.1.2) (ChoiceOut.msg₁ q.1.2) then
+    wordThen pkOf ctOf adversary q
+  else
+    pure false
+
+private noncomputable def wordTail {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (pkOf : ℕ → List Bool → List Bool)
+    (ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool))
+    (fixedBit : Option Bool) (adversary : AdversaryOf Msg)
+    (p : (ℕ × List Bool) × ChoiceOut Msg) : ProbComp Bool :=
+  match fixedBit with
+  | none => do
+    let bit ← ProbComp.uniform Bool
+    let guess ← wordGuarded valid pkOf ctOf adversary (p, bit)
+    return guess ^^ bit
+  | some bit => wordGuarded valid pkOf ctOf adversary (p, bit)
+
+private theorem eval_wordDistinguisher {Msg : Type}
+    (valid : ℕ → List Bool → Msg → Msg → Bool)
+    (pkOf : ℕ → List Bool → List Bool)
+    (ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool))
+    (fixedBit : Option Bool) (adversary : AdversaryOf Msg) (security : ℕ) (word : List Bool) :
+    ProbComp.eval (wordDistinguisher valid pkOf ctOf fixedBit adversary security word) =
+      ProbComp.eval (do
+        let choice ← adversary.choose security (pkOf security word)
+        wordTail valid pkOf ctOf fixedBit adversary ((security, word), choice)) := by
+  cases fixedBit with
+  | some b => rfl
+  | none =>
+    simp only [wordDistinguisher, wordTail, wordGuarded, wordThen, ProbComp.eval_bind]
+    congr 1
+    funext choice
+    congr 1
+    funext bit
+    cases valid security (pkOf security word) (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) <;>
+      simp [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.map, Function.comp_def]
+
+private theorem computesInTimeOn_wordCt {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (hpk : ComputableInPolyTime (fun p : ℕ × List Bool => pkOf p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encMsg)) encBits
+      (fun q => ctOf q.1.1 q.1.2 q.2.1 q.2.2)) :
+    ∃ C D cOut dOut : ℕ,
+      (∀ q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool, ∀ ct ∈
+        (ProbComp.eval (ctOf q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+          (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2))).support,
+        ct.length ≤ cOut * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+          encBool q).length + 1) ^ dOut) ∧
+      ComputesInTimeOn (encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool)
+        encBits
+        (fun q => C * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+          encBool q).length + 1) ^ D)
+        (fun q => ctOf q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+          (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2)) := by
+  let encQ := encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+  let encCtIn := encProd (encProd encUnary encBits) (encProd encBits encMsg)
+  let ctIn (q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) :=
+    (q.1.1, (pkOf q.1.1.1 q.1.1.2, if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2))
+  have hctInPoly : ComputableInPolyTime ctIn encQ encCtIn := by
+    dsimp only [ctIn, encQ, encCtIn, encChoiceOut]; fun_prop
+  obtain ⟨cIn, dIn, hInComp⟩ := computableInPolyTime_exists_timeAndSpace hctInPoly
+  obtain ⟨cLen, dLen, hctInLen⟩ := hctInPoly.isPPTOn.length_le
+  obtain ⟨tCt, hCtPB, hCtTime⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hct
+  obtain ⟨cCt, dCt, hCtLe⟩ := hCtPB.exists_le
+  obtain ⟨cOut, dOut, hOutLe⟩ := hct.length_le
+  have hctL : ∀ q, (encCtIn (ctIn q)).length + 1 ≤
+      (cLen + 1) * ((encQ q).length + 1) ^ dLen := fun q => by
+    have h1 := Nat.succ_pos (encQ q).length
+    have hl := hctInLen q (ctIn q) (by simp)
+    have hp := Nat.one_le_pow dLen _ h1
+    nlinarith
+  let D := max dIn (dLen * dCt)
+  refine ⟨2 * cIn + cCt * (cLen + 1) ^ dCt + 4, D, cOut * (cLen + 1) ^ dOut, dLen * dOut,
+    fun q ct hctSup => ?_, ?_⟩
+  · exact (hOutLe (ctIn q) ct hctSup).trans (mul_pow_le_scale (Nat.succ_pos _) le_rfl (hctL q))
+  · refine (hCtTime.preprocess hInComp).mono fun q => ?_
+    have h1 : 1 ≤ (encQ q).length + 1 := Nat.succ_pos _
+    have hIn : cIn * ((encQ q).length + 1) ^ dIn ≤ cIn * ((encQ q).length + 1) ^ D :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right h1 (le_max_left dIn (dLen * dCt)))
+    have hctStep := (hCtLe (ctIn q)).trans (mul_pow_le_scale (c := cCt) (D := D) h1
+      (le_max_right dIn (dLen * dCt)) (hctL q))
+    have h4 : 4 ≤ 4 * ((encQ q).length + 1) ^ D := by
+      simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+    nlinarith
+
+private theorem computesInTimeOn_wordGuess {Msg : Type} {encMsg : Msg ↪ List Bool}
+    (ctLen : ℕ → ℕ → ℕ) (cOut dOut : ℕ)
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    {pkOf : ℕ → List Bool → List Bool}
+    (hOut : ∀ q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool, ∀ ct ∈
+      (ProbComp.eval (ctOf q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+        (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2))).support,
+      ct.length ≤ cOut * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+        encBool q).length + 1) ^ dOut)
+    (hctLen : ∀ κ word pk msg ct, ct ∈ (ProbComp.eval (ctOf κ word pk msg)).support →
+      ct.length ≤ ctLen κ word.length) :
+    ∃ C D : ℕ, ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ∃ t : (((ℕ × List Bool) × ChoiceOut Msg) × Bool) × List Bool → ℕ,
+        ComputesInTimeOn (encProd (encProd (encProd (encProd encUnary encBits)
+            (encChoiceOut encMsg)) encBool) encBits) encBool t
+          (fun z => adversary.guess z.1.1.1.1 (ChoiceOut.state z.1.1.2) z.2) ∧
+        ∀ q ct, ct ∈ (ProbComp.eval (ctOf q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+            (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2))).support →
+          t (q, ct) ≤ C * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+            encBool q).length + 1) ^ D +
+            mono2D (fun _ => TG) 0 (2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length +
+              ctLen q.1.1.1 q.1.1.2.length + 4) := by
+  let encQ := encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+  let guessIn (z : (((ℕ × List Bool) × ChoiceOut Msg) × Bool) × List Bool) :=
+    (z.1.1.1.1, ChoiceOut.state z.1.1.2, z.2)
+  have hguessInPoly : ComputableInPolyTime guessIn (encProd encQ encBits) encGuessInput := by
+    dsimp only [guessIn, encQ, encGuessInput, encChoiceOut]; fun_prop
+  obtain ⟨cGIn, dGIn, hGInComp⟩ := computableInPolyTime_exists_timeAndSpace hguessInPoly
+  let D := max 1 (max 1 dOut * dGIn)
+  refine ⟨(2 * cGIn + 4) * (2 * cOut + 3) ^ dGIn, D,
+    fun adversary TG hTG => ⟨_, (hTG.preprocess hGInComp), fun q ct hctSup => ?_⟩⟩
+  have h1 : 1 ≤ (encQ q).length + 1 := Nat.succ_pos _
+  have hZ : (encProd encQ encBits (q, ct)).length + 1 ≤
+      (2 * cOut + 3) * ((encQ q).length + 1) ^ max 1 dOut := by
+    have hlenZ : (encProd encQ encBits (q, ct)).length ≤ 2 * (encQ q).length + ct.length + 1 := by
+      enc_len
+    have hqPow := Nat.le_self_pow (by omega : max 1 dOut ≠ 0) ((encQ q).length + 1)
+    have hctPow := Nat.pow_le_pow_right h1 (le_max_right 1 dOut)
+    have hp1 := Nat.one_le_pow (max 1 dOut) _ h1
+    have hctB := hOut q ct hctSup
+    nlinarith
+  have hG1 := mul_pow_le_scale (c := 2 * cGIn + 4) (d := dGIn) (D := D) h1 (le_max_right 1 _) hZ
+  have hpowG : 4 ≤ 4 * ((encProd encQ encBits (q, ct)).length + 1) ^ dGIn := by
+    simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow dGIn _ (Nat.succ_pos _))
+  have hGInL : (encGuessInput (guessIn (q, ct))).length ≤
+      2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length + ctLen q.1.1.1 q.1.1.2.length + 4 := by
+    have hctB' := hctLen q.1.1.1 q.1.1.2 (pkOf q.1.1.1 q.1.1.2)
+      (if q.2 then ChoiceOut.msg₁ q.1.2 else ChoiceOut.msg₀ q.1.2) ct hctSup
+    have hlenG : (encGuessInput (guessIn (q, ct))).length ≤
+        2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length + ct.length + 4 := by
+      dsimp only [guessIn]; enc_len [encGuessInput]
     omega
-  · refine ht₂.mono fun p => (hc₂ p).trans ?_
-    have hlen : (encGuessInput p).length + 1 ≤
-        4 * p.1 + 2 * p.2.1.length + p.2.2.length + 9 := by
-      have h1 : (encGuessInput p).length =
-          2 * p.1 + 1 + (2 * p.2.1.length + 1 + p.2.2.length) := by
-        enc_len [encGuessInput]
-      omega
-    exact Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hlen d₂)
+  have hG2 := le_trans (le_mono2D (fun _ => TG) 0 (encGuessInput (guessIn (q, ct))).length)
+    (mono2D_mono (fun _ => TG) le_rfl hGInL)
+  dsimp only [encQ] at hG1 hpowG ⊢
+  nlinarith
 
-end ConcreteAdversary
-
-/-! ### Concrete stateful adaptive left-or-right adversary bounds -/
-
-section ConcreteLoRAdversary
-
-private theorem mono2D_le {f : ℕ → ℕ → ℕ} {M₁ M₂ B : ℕ}
-    (h : ∀ i ≤ M₁, ∀ j ≤ M₂, f i j ≤ B) {l₁ l₂ : ℕ} (hl₁ : l₁ ≤ M₁) (hl₂ : l₂ ≤ M₂) :
-    mono2D f l₁ l₂ ≤ B := by
-  refine Finset.sup_le fun i hi => Finset.sup_le fun j hj => ?_
-  exact h i (Nat.le_trans (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)) hl₁) j
-    (Nat.le_trans (Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)) hl₂)
-
-/-- Concrete per-stage resource budget `(start, query, guess, stateGrowth)` for
-`LoRAdversaryWithinTime`. -/
-structure LoRResource where
-  /-- Time bound for `start`. -/
-  start : ℕ
-  /-- Time bound for each `query` call (and encoded challenge message length). -/
-  query : ℕ
-  /-- Time bound for `guess`. -/
-  guess : ℕ
-  /-- Per-query additive state length growth bound. -/
-  stateGrowth : ℕ
-
-/-- Explicit halting-time and state-growth resource predicate for a stateful adaptive
-`LoRAdversaryOf Msg` at security parameter `κ` and query count `q`, bounded by
-`r : LoRResource` when given public keys of length at most `pkLen κ` and challenge ciphertexts of
-length at most `ctLen κ`. -/
-@[expose] def LoRAdversaryWithinTime {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (pkLen ctLen : ℕ → ℕ) (q κ : ℕ) (r : LoRResource)
-    (adversary : LoRAdversaryOf Msg) : Prop :=
-  (∃ TS : ℕ → ℕ → ℕ, (∀ l ≤ pkLen κ, TS κ l ≤ r.start) ∧
-    ComputesInTime encBits TS adversary.start) ∧
-  (∃ TQ : ℕ → ℕ → ℕ → ℕ,
-    (∀ l₁ ≤ r.start + q * r.stateGrowth, ∀ l₂ ≤ q * (2 * ctLen κ + 1), TQ κ l₁ l₂ ≤ r.query) ∧
-    ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
-      (fun ⟨k, st, transc⟩ => TQ k st.length (encList encBits transc).length)
-      (fun ⟨k, st, transc⟩ => adversary.query k st transc)) ∧
-  (∃ TG : ℕ → ℕ → ℕ → ℕ,
-    (∀ l₁ ≤ r.start + q * r.stateGrowth, ∀ l₂ ≤ q * (2 * ctLen κ + 1), TG κ l₁ l₂ ≤ r.guess) ∧
-    ComputesInTimeOn encLoRStageInput encBool
-      (fun ⟨k, st, transc⟩ => TG k st.length (encList encBits transc).length)
-      (fun ⟨k, st, transc⟩ => adversary.guess k st transc)) ∧
-  (∀ st tr choice, st.length ≤ r.start + q * r.stateGrowth →
-    (encList encBits tr).length ≤ q * (2 * ctLen κ + 1) →
-    choice ∈ (ProbComp.eval (adversary.query κ st tr)).support →
-    (ChoiceOut.state choice).length ≤ st.length + r.stateGrowth)
-
-/-- Every uniform strict PPT adaptive adversary satisfies `LoRAdversaryWithinTime` for
-polynomially bounded schedules `(rS, rQ, rG, stGrow)` whenever `pkLen`, `ctLen`, and `q` are
-polynomially bounded in `κ`. -/
-theorem LoRAdversaryWithinTime.of_isPPT {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {pkLen ctLen q : ℕ → ℕ}
-    (hpk : PolyBounded id pkLen) (hct : PolyBounded id ctLen) (hq : PolyBounded id q)
-    {adversary : LoRAdversaryOf Msg} (hadversary : adversary.IsPPT encMsg) :
-    ∃ rS rQ rG stGrow : ℕ → ℕ,
-      PolyBounded id rS ∧ PolyBounded id rQ ∧ PolyBounded id rG ∧ PolyBounded id stGrow ∧
-      ∀ κ, LoRAdversaryWithinTime encMsg pkLen ctLen (q κ) κ
-        ⟨rS κ, rQ κ, rG κ, stGrow κ⟩ adversary := by
-  obtain ⟨TS, hTSpb, hTS⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp hadversary.start
-  obtain ⟨cS, dS, hcS⟩ := hTSpb.exists_le
-  obtain ⟨tQ, htQpb, htQ⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hadversary.query
-  obtain ⟨cQ, dQ, hcQ⟩ := htQpb.exists_le
-  obtain ⟨tG, htGpb, htG⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hadversary.guess
-  obtain ⟨cG, dG, hcG⟩ := htGpb.exists_le
-  obtain ⟨stGrowRaw, hstPb, hstGrowth⟩ := hadversary.state_growth
-  obtain ⟨cSt, dSt, hcSt⟩ := polynomiallyBounded_iff_le.mp hstPb
-  let stGrow : ℕ → ℕ := fun κ => cSt * (κ + 1) ^ dSt
-  have hstGrow_pb : PolyBounded id stGrow :=
-    (PolyBounded.const cSt).mul ((PolyBounded.self.add (PolyBounded.const 1)).pow dSt)
-  let rS : ℕ → ℕ := fun κ => cS * (κ + pkLen κ + 1) ^ dS
-  let stMax : ℕ → ℕ := fun κ => rS κ + q κ * stGrow κ
-  let trMax : ℕ → ℕ := fun κ => q κ * (2 * ctLen κ + 1)
-  let TQ : ℕ → ℕ → ℕ → ℕ := fun κ l₁ l₂ => cQ * (2 * κ + 2 * l₁ + l₂ + 3) ^ dQ
-  let TG : ℕ → ℕ → ℕ → ℕ := fun κ l₁ l₂ => cG * (2 * κ + 2 * l₁ + l₂ + 3) ^ dG
-  let rQ : ℕ → ℕ := fun κ => TQ κ (stMax κ) (trMax κ)
-  let rG : ℕ → ℕ := fun κ => TG κ (stMax κ) (trMax κ)
-  have hrS_pb : PolyBounded id rS :=
-    (PolyBounded.const cS).mul (((PolyBounded.self.add hpk).add (PolyBounded.const 1)).pow dS)
-  have hstMax_pb : PolyBounded id stMax := hrS_pb.add (hq.mul hstGrow_pb)
-  have htrMax_pb : PolyBounded id trMax :=
-    hq.mul (((PolyBounded.const 2).mul hct).add (PolyBounded.const 1))
-  have hrArg_pb : PolyBounded id (fun κ => 2 * κ + 2 * stMax κ + trMax κ + 3) :=
-    (((PolyBounded.const 2).mul PolyBounded.self).add
-      ((PolyBounded.const 2).mul hstMax_pb)).add htrMax_pb |>.add (PolyBounded.const 3)
-  have hrQ_pb : PolyBounded id rQ := (PolyBounded.const cQ).mul (hrArg_pb.pow dQ)
-  have hrG_pb : PolyBounded id rG := (PolyBounded.const cG).mul (hrArg_pb.pow dG)
-  refine ⟨rS, rQ, rG, stGrow, hrS_pb, hrQ_pb, hrG_pb, hstGrow_pb, fun κ => ?_⟩
-  have hlen : ∀ p : ℕ × List Bool × List (List Bool),
-      (encLoRStageInput p).length + 1 ≤
-        2 * p.1 + 2 * p.2.1.length + (encList encBits p.2.2).length + 3 := by
-    intro p
-    simp only [encLoRStageInput, encProd_apply, List.length_append, length_delimit,
-      encUnary_apply, encBits_apply, List.length_replicate]
-    omega
-  refine ⟨⟨TS, fun l hl => (hcS (κ, l)).trans (Nat.mul_le_mul_left cS
-      (Nat.pow_le_pow_left (by omega) dS)), hTS⟩,
-    ⟨TQ, fun l₁ hl₁ l₂ hl₂ => by
-        dsimp only at hl₁ hl₂
-        dsimp only [TQ, stMax, trMax, rQ]
-        exact Nat.mul_le_mul_left cQ (Nat.pow_le_pow_left (by omega) dQ),
-      htQ.mono fun p => (hcQ p).trans (Nat.mul_le_mul_left cQ (Nat.pow_le_pow_left (hlen p) dQ))⟩,
-    ⟨TG, fun l₁ hl₁ l₂ hl₂ => by
-        dsimp only at hl₁ hl₂
-        dsimp only [TG, stMax, trMax, rG]
-        exact Nat.mul_le_mul_left cG (Nat.pow_le_pow_left (by omega) dG),
-      htG.mono fun p => (hcG p).trans (Nat.mul_le_mul_left cG (Nat.pow_le_pow_left (hlen p) dG))⟩,
-    fun st tr choice _ _ hchoice =>
-      (hstGrowth κ st tr choice hchoice).trans (Nat.add_le_add_left (hcSt κ) _)⟩
-
-/-- Input encoding `(κ, pk, bit, (st, tr))` for adaptive left-or-right steps and loops. -/
-private abbrev encLoRRunInput :
-    ℕ × List Bool × Bool × (List Bool × List (List Bool)) ↪ List Bool :=
-  encProd encUnary (encProd encBits (encProd encBool encLoRLoopState))
-
-/-- Exact bit length of `encLoRRunInput`. -/
-private theorem length_encLoRRunInput (κ : ℕ) (pk : List Bool) (bit : Bool)
-    (loopState : List Bool × List (List Bool)) :
-    (encLoRRunInput (κ, pk, bit, loopState)).length =
-      2 * κ + 2 * pk.length + 2 * loopState.1.length +
-        (encList encBits loopState.2).length + 6 := by
-  simp only [encLoRRunInput, encLoRLoopState, encProd_apply, List.length_append,
-    length_delimit, encUnary_apply, encBits_apply, encBool_apply, List.length_replicate,
-    List.length_cons, List.length_nil]
-  omega
-
-private theorem encChoiceOut_msg_length_le {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (choice : ChoiceOut Msg) (bit : Bool) :
-    (encMsg (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
-      (encChoiceOut encMsg choice).length := by
-  cases bit <;>
-    simp only [encChoiceOut, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs, encProd_apply,
-      List.length_append, length_delimit, ↓reduceIte, Bool.false_eq_true] <;>
-    omega
-
-private theorem lorStep_encPack {Msg : Type} {encMsg : Msg ↪ List Bool} :
-    ∃ cPE dPE cPK dPK : ℕ,
-      ∀ (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) (te : ℕ → ℕ → ℕ → ℕ),
-        ComputesInTimeOn (encKeyedInput encMsg) encBits
-          (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-          (fun p => encrypt p.1 p.2.1 p.2.2) →
-        ComputesInTimeOn (encProd encLoRRunInput (encChoiceOut encMsg)) encLoRLoopState
-          (fun q =>
-            let L := (encProd encLoRRunInput (encChoiceOut encMsg) q).length
-            let teV := mono2D (te q.1.1) q.1.2.1.length (encChoiceOut encMsg q.2).length
-            6 * L + 2 * (2 * (cPE * (L + 1) ^ dPE) + teV + 4) +
-              cPK * (2 * L + teV + 4) ^ dPK + 8)
-          (fun q => (fun c => (ChoiceOut.state q.2, c :: q.1.2.2.2.2)) <$>
-            encrypt q.1.1 q.1.2.1
-              (if q.1.2.2.1 then ChoiceOut.msg₁ q.2 else ChoiceOut.msg₀ q.2)) := by
-  obtain ⟨cPE, dPE, hPE⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun q : (ℕ × List Bool × Bool × (List Bool × List (List Bool))) × ChoiceOut Msg =>
-          (q.1.1, q.1.2.1, if q.1.2.2.1 then ChoiceOut.msg₁ q.2 else ChoiceOut.msg₀ q.2))
-        (encProd encLoRRunInput (encChoiceOut encMsg)) (encKeyedInput encMsg) by
-      dsimp only [encLoRRunInput, encKeyedInput, encChoiceOut]; fun_prop)
-  obtain ⟨cPK, dPK, hPK⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun r : ((ℕ × List Bool × Bool × (List Bool × List (List Bool))) × ChoiceOut Msg) ×
-            List Bool => (ChoiceOut.state r.1.2, r.2 :: r.1.1.2.2.2.2))
-        (encProd (encProd encLoRRunInput (encChoiceOut encMsg)) encBits) encLoRLoopState by
-      dsimp only [encLoRRunInput, encLoRLoopState, encChoiceOut]; fun_prop)
-  refine ⟨cPE, dPE, cPK, dPK, fun encrypt te hencrypt => ?_⟩
-  have hE₀ : ComputesInTimeOn (encProd encLoRRunInput (encChoiceOut encMsg)) encBits
-      (fun q => 2 * (cPE * ((encProd encLoRRunInput (encChoiceOut encMsg) q).length + 1) ^ dPE) +
-        mono2D (te q.1.1) q.1.2.1.length (encChoiceOut encMsg q.2).length + 4)
-      (fun q => encrypt q.1.1 q.1.2.1
-        (if q.1.2.2.1 then ChoiceOut.msg₁ q.2 else ChoiceOut.msg₀ q.2)) :=
-    (hencrypt.preprocess hPE).mono fun q => Nat.add_le_add_right (Nat.add_le_add_left
-      ((le_mono2D (te q.1.1) _ _).trans
-        (mono2D_mono (te q.1.1) le_rfl (encChoiceOut_msg_length_le encMsg q.2 q.1.2.2.1))) _) 4
-  refine ComputesInTimeOn.map_with
-    (f := fun (q : (ℕ × List Bool × Bool × (List Bool × List (List Bool))) × ChoiceOut Msg)
-        (c : List Bool) => (ChoiceOut.state q.2, c :: q.1.2.2.2.2))
-    hE₀ hPK (tf' := fun q =>
-      cPK * (2 * (encProd encLoRRunInput (encChoiceOut encMsg) q).length +
-        mono2D (te q.1.1) q.1.2.1.length (encChoiceOut encMsg q.2).length + 4) ^ dPK)
-    fun q c hc => ?_
-  have hcLen : c.length ≤ mono2D (te q.1.1) q.1.2.1.length (encChoiceOut encMsg q.2).length :=
-    (hencrypt.length_le (q.1.1, q.1.2.1,
-        if q.1.2.2.1 then ChoiceOut.msg₁ q.2 else ChoiceOut.msg₀ q.2) hc).trans
-      ((le_mono2D (te q.1.1) _ _).trans
-        (mono2D_mono (te q.1.1) le_rfl (encChoiceOut_msg_length_le encMsg q.2 q.1.2.2.1)))
-  have hlen : (encProd (encProd encLoRRunInput (encChoiceOut encMsg)) encBits (q, c)).length + 1 ≤
-      2 * (encProd encLoRRunInput (encChoiceOut encMsg) q).length +
-        mono2D (te q.1.1) q.1.2.1.length (encChoiceOut encMsg q.2).length + 4 := by
-    have h1 : (encProd (encProd encLoRRunInput (encChoiceOut encMsg)) encBits (q, c)).length =
-        2 * (encProd encLoRRunInput (encChoiceOut encMsg) q).length + 1 + c.length := by
-      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-    omega
-  exact Nat.mul_le_mul_left cPK (Nat.pow_le_pow_left hlen dPK)
-
-private theorem lorStep_poly_le (cPQ dPQ cPE dPE cPK dPK B L tq teVal : ℕ)
-    (hL : L ≤ B) (htq : tq ≤ B) (hte : teVal ≤ B) (h2 : 2 ≤ B) :
-    6 * L + 2 * (2 * (cPQ * (L + 1) ^ dPQ) + tq + 4) +
-      (6 * (2 * L + 1 + tq) + 2 * (2 * (cPE * (2 * L + 1 + tq + 1) ^ dPE) + teVal + 4) +
-        cPK * (2 * (2 * L + 1 + tq) + teVal + 4) ^ dPK + 8) + 8 ≤
-      (47 + 4 * cPQ * 2 ^ dPQ + 4 * cPE * 17 ^ dPE + cPK * 17 ^ dPK) *
-        B ^ max 1 (max dPQ (max dPE dPK)) := by
-  have h1B : 1 ≤ B := by omega
-  set D := max 1 (max dPQ (max dPE dPK))
-  have hpB : B ≤ B ^ D := by simpa using Nat.pow_le_pow_right h1B (Nat.le_max_left 1 _)
-  have hlin : 6 * L + 2 * (tq + 4) + 6 * (2 * L + 1 + tq) + 2 * (teVal + 4) + 8 + 8 ≤
-      47 * B ^ D :=
-    (show 6 * L + 2 * (tq + 4) + 6 * (2 * L + 1 + tq) + 2 * (teVal + 4) + 8 + 8 ≤ 47 * B by
-      omega).trans (Nat.mul_le_mul_left 47 hpB)
-  have hPQ' : cPQ * (L + 1) ^ dPQ ≤ cPQ * 2 ^ dPQ * B ^ D :=
-    mul_pow_le_lin h1B (le_trans (Nat.le_max_left _ _) (Nat.le_max_right 1 _)) (by omega)
-  have hPE' : cPE * (2 * L + 1 + tq + 1) ^ dPE ≤ cPE * 17 ^ dPE * B ^ D :=
-    mul_pow_le_lin h1B
-      (le_trans (Nat.le_max_left _ _) (le_trans (Nat.le_max_right _ _) (Nat.le_max_right 1 _)))
-      (by omega)
-  have hPK' : cPK * (2 * (2 * L + 1 + tq) + teVal + 4) ^ dPK ≤ cPK * 17 ^ dPK * B ^ D :=
-    mul_pow_le_lin h1B
-      (le_trans (Nat.le_max_right _ _) (le_trans (Nat.le_max_right _ _) (Nat.le_max_right 1 _)))
-      (by omega)
-  calc 6 * L + 2 * (2 * (cPQ * (L + 1) ^ dPQ) + tq + 4) +
-        (6 * (2 * L + 1 + tq) + 2 * (2 * (cPE * (2 * L + 1 + tq + 1) ^ dPE) + teVal + 4) +
-          cPK * (2 * (2 * L + 1 + tq) + teVal + 4) ^ dPK + 8) + 8
-      = (6 * L + 2 * (tq + 4) + 6 * (2 * L + 1 + tq) + 2 * (teVal + 4) + 8 + 8) +
-          4 * (cPQ * (L + 1) ^ dPQ) + 4 * (cPE * (2 * L + 1 + tq + 1) ^ dPE) +
-          cPK * (2 * (2 * L + 1 + tq) + teVal + 4) ^ dPK := by ring
-    _ ≤ 47 * B ^ D + 4 * (cPQ * 2 ^ dPQ * B ^ D) + 4 * (cPE * 17 ^ dPE * B ^ D) +
-          cPK * 17 ^ dPK * B ^ D := by gcongr
-    _ = _ := by ring
-
-/-- Concrete halting realization of one adaptive left-or-right step `lorStep` with explicit
-universal polynomial constants `(cs, ds)` in terms of query and encryption schedules `TQ`, `te`. -/
-private theorem computesInTimeOn_lorStep {Msg : Type} {encMsg : Msg ↪ List Bool} :
-    ∃ cs ds : ℕ,
-      ∀ (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) (adversary : LoRAdversaryOf Msg)
-        (TQ te : ℕ → ℕ → ℕ → ℕ),
-        ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
-          (fun ⟨k, st, transc⟩ => TQ k st.length (encList encBits transc).length)
-          (fun ⟨k, st, transc⟩ => adversary.query k st transc) →
-        ComputesInTimeOn (encKeyedInput encMsg) encBits
-          (fun ⟨k, pk, m⟩ => te k pk.length (encMsg m).length)
-          (fun ⟨k, pk, m⟩ => encrypt k pk m) →
-        ComputesInTimeOn encLoRRunInput encLoRLoopState
-          (fun ⟨k, pk, bit, st, transc⟩ =>
-            let tq := mono2D (TQ k) st.length (encList encBits transc).length
-            let teVal := mono2D (te k) pk.length tq
-            cs * ((encLoRRunInput (k, pk, bit, (st, transc))).length + tq + teVal + 2) ^ ds)
-          (fun ⟨k, pk, bit, st, transc⟩ => lorStep encrypt adversary k pk bit (st, transc)) := by
-  obtain ⟨cPQ, dPQ, hPQ⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun a : ℕ × List Bool × Bool × (List Bool × List (List Bool)) =>
-          (a.1, a.2.2.2.1, a.2.2.2.2))
-        encLoRRunInput encLoRStageInput by
-      dsimp only [encLoRRunInput, encLoRStageInput]; fun_prop)
-  obtain ⟨cPE, dPE, cPK, dPK, hEP_fn⟩ := lorStep_encPack (encMsg := encMsg)
-  refine ⟨47 + 4 * cPQ * 2 ^ dPQ + 4 * cPE * 17 ^ dPE + cPK * 17 ^ dPK,
-    max 1 (max dPQ (max dPE dPK)), fun encrypt adversary TQ te hquery hencrypt => ?_⟩
-  let tq (a : ℕ × List Bool × Bool × (List Bool × List (List Bool))) : ℕ :=
-    mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length
-  let teVal (a : ℕ × List Bool × Bool × (List Bool × List (List Bool))) : ℕ :=
-    mono2D (te a.1) a.2.1.length (tq a)
-  have hcomb := ComputesInTimeOn.bind_with
-    (second := fun (a : ℕ × List Bool × Bool × (List Bool × List (List Bool)))
-        (choice : ChoiceOut Msg) =>
-      (fun c => (ChoiceOut.state choice, c :: a.2.2.2.2)) <$>
-        encrypt a.1 a.2.1 (if a.2.2.1 then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice))
-    (hquery.preprocess hPQ) (hEP_fn encrypt te hencrypt)
-    (t₂' := fun a =>
-      6 * (2 * (encLoRRunInput a).length + 1 + tq a) +
-        2 * (2 * (cPE * ((2 * (encLoRRunInput a).length + 1 + tq a) + 1) ^ dPE) +
-          teVal a + 4) +
-        cPK * (2 * (2 * (encLoRRunInput a).length + 1 + tq a) + teVal a + 4) ^ dPK + 8)
-    fun a choice hchoice => by
-      have hchLen : (encChoiceOut encMsg choice).length ≤ tq a :=
-        (hquery.length_le (a.1, a.2.2.2.1, a.2.2.2.2) hchoice).trans (le_mono2D (TQ a.1) _ _)
-      have hprodLen : (encProd encLoRRunInput (encChoiceOut encMsg) (a, choice)).length ≤
-          2 * (encLoRRunInput a).length + 1 + tq a := by
-        have h1 : (encProd encLoRRunInput (encChoiceOut encMsg) (a, choice)).length =
-            2 * (encLoRRunInput a).length + 1 + (encChoiceOut encMsg choice).length := by
-          simp only [encProd_apply, List.length_append, length_delimit]
-        omega
-      have hte_le : mono2D (te a.1) a.2.1.length (encChoiceOut encMsg choice).length ≤ teVal a :=
-        mono2D_mono (te a.1) le_rfl hchLen
-      dsimp only
-      gcongr
-  refine (hcomb.mono fun a => ?_).congr fun a => ?_
-  · dsimp only [tq, teVal]
-    refine le_trans ?_ (lorStep_poly_le cPQ dPQ cPE dPE cPK dPK
-      ((encLoRRunInput a).length + tq a + teVal a + 2) (encLoRRunInput a).length (tq a) (teVal a)
-      (by omega) (by omega) (by omega) (by omega))
-    have hq_le : TQ a.1 a.2.2.2.1.length (encList encBits a.2.2.2.2).length ≤ tq a :=
-      le_mono2D (TQ a.1) _ _
-    gcongr
-  · rcases a with ⟨k, pk, bit, st, transc⟩
-    simp [lorStep, lorStepOn, ProbComp.eval_bind, ProbComp.eval_map]
-
-/-- Explicit recursive step-budget recurrence for `i` remaining iterations of `lorStep`. -/
-private def lorIterTime (c0 d0 cg dg : ℕ) (stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ) :
-    ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
-  | 0, κ, lpk, lst, ltr => c0 * (2 * κ + 2 * lpk + 2 * lst + ltr + 8) ^ d0
-  | i + 1, κ, lpk, lst, ltr =>
-    let len := 2 * κ + 2 * lpk + 2 * lst + ltr + 7
-    let nextLen := 2 * sg κ lpk lst ltr + tg κ lpk lst ltr + 1
-    6 * len + 2 * stepTime κ lpk lst ltr +
-      2 * (cg * (2 * len + 1 + nextLen + 1) ^ dg) +
-      lorIterTime c0 d0 cg dg stepTime sg tg i κ lpk (sg κ lpk lst ltr) (tg κ lpk lst ltr) + 12
-
-/-- `lorIterTime` is monotone in `(lst, ltr)` whenever `stepTime`, `sg`, and `tg` are monotone in
-`(lst, ltr)`. -/
-private theorem lorIterTime_mono {c0 d0 cg dg : ℕ} {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ}
-    (hstep : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ →
-      stepTime κ lpk a₁ a₂ ≤ stepTime κ lpk b₁ b₂)
-    (hsg : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → sg κ lpk a₁ a₂ ≤ sg κ lpk b₁ b₂)
-    (htg : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → tg κ lpk a₁ a₂ ≤ tg κ lpk b₁ b₂) :
-    ∀ i κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ →
-      lorIterTime c0 d0 cg dg stepTime sg tg i κ lpk a₁ a₂ ≤
-        lorIterTime c0 d0 cg dg stepTime sg tg i κ lpk b₁ b₂
-  | 0, _, _, _, _, _, _, h₁, h₂ => by
-    dsimp only [lorIterTime]
-    exact Nat.mul_le_mul_left c0 (Nat.pow_le_pow_left (by omega) d0)
-  | i + 1, κ, lpk, a₁, b₁, a₂, b₂, h₁, h₂ => by
-    dsimp only [lorIterTime]
-    have hs := hstep κ lpk h₁ h₂
-    have hsg' := hsg κ lpk h₁ h₂
-    have htg' := htg κ lpk h₁ h₂
-    have hcg : cg * (2 * (2 * κ + 2 * lpk + 2 * a₁ + a₂ + 7) + 1 +
-          (2 * sg κ lpk a₁ a₂ + tg κ lpk a₁ a₂ + 1) + 1) ^ dg ≤
-        cg * (2 * (2 * κ + 2 * lpk + 2 * b₁ + b₂ + 7) + 1 +
-          (2 * sg κ lpk b₁ b₂ + tg κ lpk b₁ b₂ + 1) + 1) ^ dg :=
-      Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)
-    have hi := @lorIterTime_mono c0 d0 cg dg stepTime sg tg hstep hsg htg i κ lpk _ _ _ _
-      hsg' htg'
-    omega
-
-/-- Inside an invariant box `(lst ≤ st0 + (q - i) * stGrow, ltr ≤ (q - i) * trStep)`,
-`lorIterTime` grows only linearly in `i`. -/
-private theorem lorIterTime_le_box {c0 d0 cg dg : ℕ} {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ}
-    {κ lpk q st0 stGrow trStep stepMax : ℕ}
-    (hsg : ∀ lst ltr, lst ≤ st0 + q * stGrow → ltr ≤ q * trStep → sg κ lpk lst ltr ≤ lst + stGrow)
-    (htg : ∀ lst ltr, lst ≤ st0 + q * stGrow → ltr ≤ q * trStep → tg κ lpk lst ltr ≤ ltr + trStep)
-    (hstep : ∀ lst ltr, lst ≤ st0 + q * stGrow → ltr ≤ q * trStep →
-      stepTime κ lpk lst ltr ≤ stepMax) :
-    ∀ i, i ≤ q → ∀ lst ltr, lst ≤ st0 + (q - i) * stGrow → ltr ≤ (q - i) * trStep →
-      lorIterTime c0 d0 cg dg stepTime sg tg i κ lpk lst ltr ≤
-        let lenMax := 2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7
-        let nextMax := 2 * (st0 + q * stGrow) + q * trStep + 1
-        c0 * (lenMax + 1) ^ d0 +
-          i * (6 * lenMax + 2 * stepMax + 2 * (cg * (2 * lenMax + 1 + nextMax + 1) ^ dg) + 12)
-  | 0, _, lst, ltr, hst, htr => by
-    dsimp only [lorIterTime]
-    have hm₁ : lst ≤ st0 + q * stGrow := hst.trans (by simp)
-    have hm₂ : ltr ≤ q * trStep := htr.trans (by simp)
-    refine le_trans (Nat.mul_le_mul_left c0 (Nat.pow_le_pow_left (by omega) d0))
-      (Nat.le_add_right _ _)
-  | i + 1, hi, lst, ltr, hst, htr => by
-    dsimp only [lorIterTime]
-    have hmul₁ : (q - i) * stGrow = (q - (i + 1)) * stGrow + stGrow := by
-      rw [show q - i = (q - (i + 1)) + 1 by omega, Nat.succ_mul]
-    have hmul₂ : (q - i) * trStep = (q - (i + 1)) * trStep + trStep := by
-      rw [show q - i = (q - (i + 1)) + 1 by omega, Nat.succ_mul]
-    have hstQ : lst ≤ st0 + q * stGrow :=
-      hst.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
-    have htrQ : ltr ≤ q * trStep := htr.trans (Nat.mul_le_mul_right _ (by omega))
-    have hnextSt : sg κ lpk lst ltr ≤ st0 + (q - i) * stGrow :=
-      (hsg lst ltr hstQ htrQ).trans (by omega)
-    have hnextTr : tg κ lpk lst ltr ≤ (q - i) * trStep :=
-      (htg lst ltr hstQ htrQ).trans (by omega)
-    have hsgQ : sg κ lpk lst ltr ≤ st0 + q * stGrow :=
-      hnextSt.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
-    have htgQ : tg κ lpk lst ltr ≤ q * trStep :=
-      hnextTr.trans (Nat.mul_le_mul_right _ (by omega))
-    have hih := @lorIterTime_le_box c0 d0 cg dg stepTime sg tg κ lpk q st0 stGrow trStep stepMax
-      hsg htg hstep i (by omega) _ _ hnextSt hnextTr
-    have hs := hstep lst ltr hstQ htrQ
-    have hcg : cg * (2 * (2 * κ + 2 * lpk + 2 * lst + ltr + 7) + 1 +
-          (2 * sg κ lpk lst ltr + tg κ lpk lst ltr + 1) + 1) ^ dg ≤
-        cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) + 1 +
-          (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg :=
-      Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)
-    have hlen : 2 * κ + 2 * lpk + 2 * lst + ltr + 7 ≤
-        2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7 := by omega
-    have hsucc : (i + 1) * (6 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-          2 * stepMax + 2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-            1 + (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg) + 12) =
-        i * (6 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-          2 * stepMax + 2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-            1 + (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg) + 12) +
-        (6 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-          2 * stepMax + 2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-            1 + (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg) + 12) := Nat.succ_mul i _
-    calc lorIterTime c0 d0 cg dg stepTime sg tg (i + 1) κ lpk lst ltr
-        = 6 * (2 * κ + 2 * lpk + 2 * lst + ltr + 7) + 2 * stepTime κ lpk lst ltr +
-            2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * lst + ltr + 7) + 1 +
-              (2 * sg κ lpk lst ltr + tg κ lpk lst ltr + 1) + 1) ^ dg) +
-            lorIterTime c0 d0 cg dg stepTime sg tg i κ lpk (sg κ lpk lst ltr) (tg κ lpk lst ltr) +
-            12 := rfl
-      _ ≤ 6 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) + 2 * stepMax +
-            2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) + 1 +
-              (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg) +
-            (c0 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7 + 1) ^ d0 +
-              i * (6 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) + q * trStep + 7) +
-                2 * stepMax + 2 * (cg * (2 * (2 * κ + 2 * lpk + 2 * (st0 + q * stGrow) +
-                  q * trStep + 7) + 1 + (2 * (st0 + q * stGrow) + q * trStep + 1) + 1) ^ dg) +
-                12)) + 12 := by gcongr
-      _ = _ := by rw [hsucc]; ring
-
-/-- Concrete halting realization of a fixed `q`-round adaptive loop `lorRun ... q` over arbitrary
-monotone step and state/transcript growth envelopes, with universal polynomial constants
-`(c0, d0, cg, dg)` independent of the scheme, adversary, and query count. -/
-private theorem computesInTimeOn_lorRunConst_succ {Msg : Type} {c0 d0 cg dg : ℕ}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {adversary : LoRAdversaryOf Msg}
-    {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ} {q : ℕ}
-    (hstep : ComputesInTimeOn encLoRRunInput encLoRLoopState
-      (fun a : ℕ × List Bool × Bool × (List Bool × List (List Bool)) =>
-        stepTime a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-      (fun a => lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2))
-    (hsg_supp : ∀ (a : ℕ × List Bool × Bool × (List Bool × List (List Bool))) next,
-      next ∈ (ProbComp.eval (lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2)).support →
-      next.1.length ≤
-        sg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-    (htg_supp : ∀ (a : ℕ × List Bool × Bool × (List Bool × List (List Bool))) next,
-      next ∈ (ProbComp.eval (lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2)).support →
-      (encList encBits next.2).length ≤
-        tg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-    (hm_step : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ →
-      stepTime κ lpk a₁ a₂ ≤ stepTime κ lpk b₁ b₂)
-    (hm_sg : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → sg κ lpk a₁ a₂ ≤ sg κ lpk b₁ b₂)
-    (hm_tg : ∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → tg κ lpk a₁ a₂ ≤ tg κ lpk b₁ b₂)
-    (hG : ComputableInTimeAndSpace
-      (fun p : (ℕ × List Bool × Bool × (List Bool × List (List Bool))) ×
-          (List Bool × List (List Bool)) => (p.1.1, p.1.2.1, p.1.2.2.1, p.2))
-      (encProd encLoRRunInput encLoRLoopState) encLoRRunInput
-      (fun p => cg * ((encProd encLoRRunInput encLoRLoopState p).length + 1) ^ dg)
-      (fun p => cg * ((encProd encLoRRunInput encLoRLoopState p).length + 1) ^ dg))
-    (ih : ComputesInTimeOn encLoRRunInput encLoRLoopState
-      (fun a => lorIterTime c0 d0 cg dg stepTime sg tg q
-        a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-      (fun a => lorRun encrypt adversary a.1 a.2.1 a.2.2.1 q a.2.2.2)) :
-    ComputesInTimeOn encLoRRunInput encLoRLoopState
-      (fun a => lorIterTime c0 d0 cg dg stepTime sg tg (q + 1)
-        a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-      (fun a => lorRun encrypt adversary a.1 a.2.1 a.2.2.1 (q + 1) a.2.2.2) := by
-  have hpre := ih.preprocess hG
-  have hrec := ComputesInTimeOn.bind_with
-    (second := fun (a : ℕ × List Bool × Bool × (List Bool × List (List Bool)))
-        (next : List Bool × List (List Bool)) =>
-      lorRun encrypt adversary a.1 a.2.1 a.2.2.1 q next)
-    hstep hpre
-    (t₂' := fun a =>
-      let len := (encLoRRunInput a).length
-      let sgV := sg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length
-      let tgV := tg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length
-      2 * (cg * (2 * len + 1 + (2 * sgV + tgV + 1) + 1) ^ dg) +
-        lorIterTime c0 d0 cg dg stepTime sg tg q a.1 a.2.1.length sgV tgV + 4)
-    fun a next hnext => by
-      have hlen : (encProd encLoRRunInput encLoRLoopState (a, next)).length + 1 ≤
-          2 * (encLoRRunInput a).length + 1 +
-            (2 * sg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length +
-              tg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length + 1) +
-            1 := by
-        have hs := hsg_supp a next hnext
-        have ht := htg_supp a next hnext
-        have h1 : (encProd encLoRRunInput encLoRLoopState (a, next)).length =
-            2 * (encLoRRunInput a).length + 1 +
-              (2 * next.1.length + 1 + (encList encBits next.2).length) := by
-          simp only [encLoRLoopState, encProd_apply, List.length_append, length_delimit,
-            encBits_apply]
-        omega
-      have hcg := Nat.mul_le_mul_left cg (Nat.pow_le_pow_left hlen dg)
-      have hit := @lorIterTime_mono c0 d0 cg dg stepTime sg tg hm_step hm_sg hm_tg q
-        a.1 a.2.1.length _ _ _ _ (hsg_supp a next hnext) (htg_supp a next hnext)
-      rcases a with ⟨κ', pk', bit', loop⟩
-      dsimp only at hcg hit ⊢
-      omega
-  refine (hrec.mono fun ⟨κ', pk', bit', loop⟩ => ?_).congr fun a => ?_
-  · have hlen1 : (encLoRRunInput (κ', pk', bit', loop)).length + 1 ≤
-        2 * κ' + 2 * pk'.length + 2 * loop.1.length + (encList encBits loop.2).length + 8 := by
-      rw [length_encLoRRunInput]; omega
-    have hlen' : (encLoRRunInput (κ', pk', bit', loop)).length ≤
-        2 * κ' + 2 * pk'.length + 2 * loop.1.length + (encList encBits loop.2).length + 7 := by
-      omega
-    have hc0 := Nat.mul_le_mul_left c0 (Nat.pow_le_pow_left hlen1 d0)
-    have hcg' := Nat.mul_le_mul_left cg (Nat.pow_le_pow_left
-      (show 2 * (encLoRRunInput (κ', pk', bit', loop)).length + 1 +
-          (2 * sg κ' pk'.length loop.1.length (encList encBits loop.2).length +
-            tg κ' pk'.length loop.1.length (encList encBits loop.2).length + 1) + 1 ≤
-        2 * (2 * κ' + 2 * pk'.length + 2 * loop.1.length +
-          (encList encBits loop.2).length + 7) + 1 +
-          (2 * sg κ' pk'.length loop.1.length (encList encBits loop.2).length +
-            tg κ' pk'.length loop.1.length (encList encBits loop.2).length + 1) + 1 by omega) dg)
-    dsimp only [lorIterTime]
-    omega
-  · simp only [lorRun, lorRunOn, OracleComp.iterate_succ_bind]
-
-/-- Concrete halting realization of the `q`-step adaptive left-or-right loop `lorRun` under
-monotone step and state/transcript growth envelopes, with universal polynomial constants
-`(c0, d0, cg, dg)` independent of the scheme, adversary, and query count. -/
-private theorem computesInTimeOn_lorRunConst {Msg : Type} :
-    ∃ c0 d0 cg dg : ℕ,
-      ∀ {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {adversary : LoRAdversaryOf Msg}
-        {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ},
-        ComputesInTimeOn encLoRRunInput encLoRLoopState
-          (fun ⟨k, pk, _, st, transc⟩ =>
-            stepTime k pk.length st.length (encList encBits transc).length)
-          (fun ⟨k, pk, bit, st, transc⟩ => lorStep encrypt adversary k pk bit (st, transc)) →
-        (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-          (next : List Bool × List (List Bool)),
-          next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-          next.1.length ≤ sg k pk.length st.length (encList encBits transc).length) →
-        (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-          (next : List Bool × List (List Bool)),
-          next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-          (encList encBits next.2).length ≤
-            tg k pk.length st.length (encList encBits transc).length) →
-        (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ →
-          stepTime κ lpk a₁ a₂ ≤ stepTime κ lpk b₁ b₂) →
-        (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → sg κ lpk a₁ a₂ ≤ sg κ lpk b₁ b₂) →
-        (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → tg κ lpk a₁ a₂ ≤ tg κ lpk b₁ b₂) →
-        ∀ q : ℕ,
-          ComputesInTimeOn encLoRRunInput encLoRLoopState
-            (fun ⟨k, pk, _, st, transc⟩ =>
-              lorIterTime c0 d0 cg dg stepTime sg tg q k pk.length st.length
-                (encList encBits transc).length)
-            (fun ⟨k, pk, bit, st, transc⟩ =>
-              lorRun encrypt adversary k pk bit q (st, transc)) := by
-  obtain ⟨c0, d0, hId⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun a : ℕ × List Bool × Bool × (List Bool × List (List Bool)) => a.2.2.2)
-        encLoRRunInput encLoRLoopState by
-      dsimp only [encLoRRunInput, encLoRLoopState]; fun_prop)
-  obtain ⟨cg, dg, hG⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun p : (ℕ × List Bool × Bool × (List Bool × List (List Bool))) ×
-            (List Bool × List (List Bool)) => (p.1.1, p.1.2.1, p.1.2.2.1, p.2))
-        (encProd encLoRRunInput encLoRLoopState) encLoRRunInput by
-      dsimp only [encLoRRunInput, encLoRLoopState]; fun_prop)
-  refine ⟨c0, d0, cg, dg, fun {encrypt adversary stepTime sg tg}
-      hstep hsg_supp htg_supp hm_step hm_sg hm_tg q => ?_⟩
-  induction q with
-  | zero =>
-    refine (hId.computesInTimeOn.mono fun ⟨κ', pk', bit', loop⟩ => ?_).congr
-      fun ⟨κ', pk', bit', st, transc⟩ => ?_
-    · refine Nat.mul_le_mul_left c0 (Nat.pow_le_pow_left ?_ d0)
-      rw [length_encLoRRunInput]
-      omega
-    · simp [lorRun, lorRunOn, OracleComp.iterate_zero]
-  | succ q ih =>
-    exact computesInTimeOn_lorRunConst_succ hstep
-      (fun a next => hsg_supp a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2 next)
-      (fun a next => htg_supp a.1 a.2.1 a.2.2.1 a.2.2.2.1 a.2.2.2.2 next)
-      hm_step hm_sg hm_tg hG ih
-
-private def goodSg (TQ : ℕ → ℕ → ℕ → ℕ) (κ_target pkMax stMax trMax stGrow : ℕ) :
-    ℕ → ℕ → ℕ → ℕ → ℕ :=
-  fun κ lpk lst ltr =>
-    if κ = κ_target ∧ lpk ≤ pkMax ∧ lst ≤ stMax ∧ ltr ≤ trMax then
-      Nat.min (lst + stGrow) (mono2D (TQ κ) lst ltr)
-    else
-      max (lst + stGrow) (mono2D (TQ κ) lst ltr)
-
-private theorem goodSg_mono (TQ : ℕ → ℕ → ℕ → ℕ) (κ₀ pkM stM trM sg₀ κ lpk : ℕ)
-    {a₁ b₁ a₂ b₂ : ℕ} (h₁ : a₁ ≤ b₁) (h₂ : a₂ ≤ b₂) :
-    goodSg TQ κ₀ pkM stM trM sg₀ κ lpk a₁ a₂ ≤ goodSg TQ κ₀ pkM stM trM sg₀ κ lpk b₁ b₂ := by
-  have hmono := mono2D_mono (TQ κ) h₁ h₂
-  unfold goodSg
-  split_ifs with hA hB1 hB2
-  · exact Nat.le_min.mpr ⟨(Nat.min_le_left _ _).trans (by omega),
-      (Nat.min_le_right _ (mono2D (TQ κ) a₁ a₂)).trans hmono⟩
-  · exact (Nat.min_le_left _ _).trans ((by omega : a₁ + sg₀ ≤ b₁ + sg₀).trans (Nat.le_max_left _ _))
-  · exfalso; exact hA ⟨hB2.1, hB2.2.1, h₁.trans hB2.2.2.1, h₂.trans hB2.2.2.2⟩
-  · exact Nat.max_le.mpr ⟨(by omega : a₁ + sg₀ ≤ b₁ + sg₀).trans (Nat.le_max_left _ _),
-      hmono.trans (Nat.le_max_right _ _)⟩
-
-private def goodTg (TQ te : ℕ → ℕ → ℕ → ℕ) (κ_target pkMax stMax trMax ctMax : ℕ) :
-    ℕ → ℕ → ℕ → ℕ → ℕ :=
-  fun κ lpk lst ltr =>
-    ltr + (2 * (if κ = κ_target ∧ lpk ≤ pkMax ∧ lst ≤ stMax ∧ ltr ≤ trMax then ctMax
-      else max ctMax (mono2D (te κ) lpk (mono2D (TQ κ) lst ltr))) + 1)
-
-private theorem goodTg_mono (TQ te : ℕ → ℕ → ℕ → ℕ) (κ₀ pkM stM trM ctM κ lpk : ℕ)
-    {a₁ b₁ a₂ b₂ : ℕ} (h₁ : a₁ ≤ b₁) (h₂ : a₂ ≤ b₂) :
-    goodTg TQ te κ₀ pkM stM trM ctM κ lpk a₁ a₂ ≤
-      goodTg TQ te κ₀ pkM stM trM ctM κ lpk b₁ b₂ := by
-  have hmono := mono2D_mono (te κ) (le_rfl : lpk ≤ lpk) (mono2D_mono (TQ κ) h₁ h₂)
-  unfold goodTg
-  split_ifs with hA hB1 hB2
-  · omega
-  · have : ctM ≤ max ctM (mono2D (te κ) lpk (mono2D (TQ κ) b₁ b₂)) := Nat.le_max_left _ _
-    omega
-  · exfalso; exact hA ⟨hB2.1, hB2.2.1, h₁.trans hB2.2.2.1, h₂.trans hB2.2.2.2⟩
-  · have : max ctM (mono2D (te κ) lpk (mono2D (TQ κ) a₁ a₂)) ≤
-        max ctM (mono2D (te κ) lpk (mono2D (TQ κ) b₁ b₂)) :=
-      Nat.max_le.mpr ⟨Nat.le_max_left _ _, hmono.trans (Nat.le_max_right _ _)⟩
-    omega
-
-/-- Bound `choice.state`'s length by the total length of `encChoiceOut encMsg choice`. -/
-theorem encChoiceOut_state_length_le {Msg : Type} (encMsg : Msg ↪ List Bool)
-    (choice : ChoiceOut Msg) :
-    (ChoiceOut.state choice).length ≤ (encChoiceOut encMsg choice).length := by
-  simp only [encChoiceOut, ChoiceOut.state, encProd_apply, List.length_append, length_delimit,
-    encBits_apply]
-  omega
-
-private theorem lorRun_invariant {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {adversary : LoRAdversaryOf Msg}
-    {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource}
-    (hadv : LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary)
-    (hct : ∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-      c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ)
-    {pk : List Bool} (hpk : pk.length ≤ pkLen κ) (bit : Bool)
-    {st0 : List Bool} (hst0 : st0.length ≤ r.start) :
-    ∀ i ≤ q, ∀ final ∈
-        (ProbComp.eval (lorRun encrypt adversary κ pk bit i (st0, []))).support,
-      final.1.length ≤ r.start + i * r.stateGrowth ∧
-        (encList encBits final.2).length ≤ i * (2 * ctLen κ + 1)
-  | 0, _, final, hfinal => by
-    simp only [lorRun, lorRunOn, OracleComp.iterate_zero, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hfinal
-    subst hfinal; simp [hst0]
-  | i + 1, hi, final, hfinal => by
-    simp only [lorRun, lorRunOn, OracleComp.iterate_succ, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hfinal
-    obtain ⟨mid, hmid, hstep⟩ := hfinal
-    have hinv := lorRun_invariant hadv hct hpk bit hst0 i (by omega) mid hmid
-    simp only [lorStepOn, ↓reduceIte, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hstep
-    obtain ⟨choice, hchoice, c, hc, rfl⟩ := hstep
-    have hstMid : mid.1.length ≤ r.start + q * r.stateGrowth :=
-      hinv.1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
-    have htrMid : (encList encBits mid.2).length ≤ q * (2 * ctLen κ + 1) :=
-      hinv.2.trans (Nat.mul_le_mul_right _ (by omega))
-    have hstNext := hadv.2.2.2 mid.1 mid.2 choice hstMid htrMid hchoice
-    obtain ⟨TQ, hTQ, hTQcomp⟩ := hadv.2.1
-    have hmLen : (encMsg (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)).length ≤
-        r.query :=
-      (encChoiceOut_msg_length_le encMsg choice bit).trans
-        ((hTQcomp.length_le (κ, mid.1, mid.2) hchoice).trans (hTQ _ hstMid _ htrMid))
-    have hcLen := hct pk _ c hpk hmLen hc
-    refine ⟨?_, ?_⟩
-    · dsimp only; rw [Nat.succ_mul]; omega
-    · dsimp only
-      simp only [encList_cons, encBits_apply, List.length_append, length_delimit]
-      have hmul : (i + 1) * (2 * ctLen κ + 1) = i * (2 * ctLen κ + 1) + (2 * ctLen κ + 1) :=
-        Nat.succ_mul i (2 * ctLen κ + 1)
-      omega
-
-private theorem lorStep_sg_tg_supp {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {adversary : LoRAdversaryOf Msg}
-    {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource}
-    {TQ te : ℕ → ℕ → ℕ → ℕ}
-    (hTQ : ∀ l₁ ≤ r.start + q * r.stateGrowth, ∀ l₂ ≤ q * (2 * ctLen κ + 1), TQ κ l₁ l₂ ≤ r.query)
-    (hTQcomp : ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
-      (fun p => TQ p.1 p.2.1.length (encList encBits p.2.2).length)
-      (fun p => adversary.query p.1 p.2.1 p.2.2))
-    (hsg : ∀ st tr choice, st.length ≤ r.start + q * r.stateGrowth →
-      (encList encBits tr).length ≤ q * (2 * ctLen κ + 1) →
-      choice ∈ (ProbComp.eval (adversary.query κ st tr)).support →
-      (ChoiceOut.state choice).length ≤ st.length + r.stateGrowth)
-    (hencrypt : ComputesInTimeOn (encKeyedInput encMsg) encBits
-      (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    (hct : ∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-      c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ) :
-    let stMax := r.start + q * r.stateGrowth
-    let trMax := q * (2 * ctLen κ + 1)
-    let sg := goodSg TQ κ (pkLen κ) stMax trMax r.stateGrowth
-    let tg := goodTg TQ te κ (pkLen κ) stMax trMax (ctLen κ)
-    (∀ (a : ℕ × List Bool × Bool × (List Bool × List (List Bool)))
-        (next : List Bool × List (List Bool)),
-      next ∈ (ProbComp.eval (lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2)).support →
-      next.1.length ≤
-        sg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length) ∧
-    (∀ (a : ℕ × List Bool × Bool × (List Bool × List (List Bool)))
-        (next : List Bool × List (List Bool)),
-      next ∈ (ProbComp.eval (lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2)).support →
-      (encList encBits next.2).length ≤
-        tg a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length) := by
-  intro stMax trMax sg tg
-  refine ⟨fun a next hnext => ?_, fun a next hnext => ?_⟩ <;>
-    (simp only [lorStep, lorStepOn, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hnext;
-      obtain ⟨choice, hchoice, c, hc, rfl⟩ := hnext)
-  · have hchLen : (ChoiceOut.state choice).length ≤
-        mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length :=
-      ((encChoiceOut_state_length_le encMsg choice).trans
-        (hTQcomp.length_le (a.1, a.2.2.2.1, a.2.2.2.2) hchoice)).trans
-        (le_mono2D (TQ a.1) _ _)
-    dsimp only [sg]; unfold goodSg
-    split_ifs with hgood
-    · rcases hgood with ⟨rfl, _, hst, htr⟩
-      exact Nat.le_min.mpr ⟨hsg _ _ _ hst htr hchoice, hchLen⟩
-    · exact Nat.le_trans hchLen (Nat.le_max_right _ _)
-  · have hcLen : c.length ≤ mono2D (te a.1) a.2.1.length
-        (mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length) :=
-      (hencrypt.length_le (a.1, a.2.1,
-          if a.2.2.1 then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice) hc).trans
-        ((le_mono2D (te a.1) _ _).trans
-          (mono2D_mono (te a.1) le_rfl ((encChoiceOut_msg_length_le encMsg choice a.2.2.1).trans
-            ((hTQcomp.length_le (a.1, a.2.2.2.1, a.2.2.2.2) hchoice).trans
-              (le_mono2D (TQ a.1) _ _)))))
-    have hcBound : c.length ≤ if a.1 = κ ∧ a.2.1.length ≤ pkLen κ ∧
-        a.2.2.2.1.length ≤ stMax ∧ (encList encBits a.2.2.2.2).length ≤ trMax then ctLen κ
-        else max (ctLen κ) (mono2D (te a.1) a.2.1.length
-          (mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length)) := by
-      split_ifs with hgood
-      · rcases hgood with ⟨rfl, hpk, hst, htr⟩
-        have hm := (encChoiceOut_msg_length_le encMsg choice a.2.2.1).trans
-          ((hTQcomp.length_le (a.1, a.2.2.2.1, a.2.2.2.2) hchoice).trans (hTQ _ hst _ htr))
-        exact hct a.2.1 _ c hpk hm hc
-      · exact Nat.le_trans hcLen (Nat.le_max_right _ _)
-    dsimp only [tg, goodTg]
-    simp only [encList_cons, encBits_apply, List.length_append, length_delimit]
-    omega
-
-private theorem goodSg_le_box_of_le (TQ : ℕ → ℕ → ℕ → ℕ) {κ pkM lpk stM trM sg₀ lst ltr : ℕ}
-    (hlpk : lpk ≤ pkM) (hlst : lst ≤ stM) (hltr : ltr ≤ trM) :
-    goodSg TQ κ pkM stM trM sg₀ κ lpk lst ltr ≤ lst + sg₀ := by
-  unfold goodSg
-  split_ifs with hgood
-  · exact Nat.min_le_left _ _
-  · exfalso; exact hgood ⟨rfl, hlpk, hlst, hltr⟩
-
-private theorem goodTg_le_box_of_le (TQ te : ℕ → ℕ → ℕ → ℕ)
-    {κ pkM lpk stM trM ctM lst ltr : ℕ}
-    (hlpk : lpk ≤ pkM) (hlst : lst ≤ stM) (hltr : ltr ≤ trM) :
-    goodTg TQ te κ pkM stM trM ctM κ lpk lst ltr ≤ ltr + (2 * ctM + 1) := by
-  unfold goodTg
-  split_ifs with hgood
-  · exact le_rfl
-  · exfalso; exact hgood ⟨rfl, hlpk, hlst, hltr⟩
-
-private theorem length_encKeyed (κ : ℕ) (pk : List Bool) :
-    (encProd encUnary encBits (κ, pk)).length = 2 * κ + 1 + pk.length := by
-  simp only [encProd_apply, List.length_append, length_delimit, encUnary_apply, encBits_apply,
-    List.length_replicate]
-
-private theorem length_encKeyBit (κ : ℕ) (pk : List Bool) (bit : Bool) :
-    (encProd (encProd encUnary encBits) encBool ((κ, pk), bit)).length =
-      4 * κ + 2 * pk.length + 4 := by
-  simp only [encProd_apply, List.length_append, length_delimit, encUnary_apply, encBits_apply,
-    encBool_apply, List.length_replicate, List.length_singleton]
-  omega
-
-private theorem lorKey_q_terms (κ pkM tS tQ tG q stG ctM teM : ℕ) :
-    let B := κ + pkM + tS + tQ + tG + q * (stG + ctM + 1) + teM + 1
-    let nextM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    q ≤ B ∧ q * stG ≤ B ∧ q * ctM ≤ B ∧ nextM ≤ 7 * B := by
-  intro B nextM
-  have hq : q ≤ B :=
-    (Nat.le_mul_of_pos_right q (by omega : 0 < stG + ctM + 1)).trans (by dsimp only [B]; omega)
-  have hqsg : q * stG ≤ B :=
-    (Nat.mul_le_mul_left q (by omega : stG ≤ stG + ctM + 1)).trans (by dsimp only [B]; omega)
-  have hqct : q * ctM ≤ B :=
-    (Nat.mul_le_mul_left q (by omega : ctM ≤ stG + ctM + 1)).trans (by dsimp only [B]; omega)
-  have hnextM : nextM ≤ 7 * B := by
-    rw [show nextM = 2 * tS + 2 * (q * stG) + 2 * (q * ctM) + q + 1 by
-      dsimp only [nextM]; ring]
-    dsimp only [B]; omega
-  exact ⟨hq, hqsg, hqct, hnextM⟩
-
-private theorem lorKey_box_iter (cs ds c0 d0 cg dg D κ pkM tS tQ tG q stG ctM teM : ℕ)
-    (hD : 2 ≤ D) (hds : ds + 1 ≤ D) (hd0 : d0 ≤ D) (hdg : dg + 1 ≤ D) :
-    let B := κ + pkM + tS + tQ + tG + q * (stG + ctM + 1) + teM + 1
-    let lenM := 2 * κ + 2 * pkM + 2 * (tS + q * stG) + q * (2 * ctM + 1) + 7
-    let nextM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    let stepM := cs * (lenM + tQ + teM + 2) ^ ds
-    c0 * (lenM + 1) ^ d0 +
-        q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12) ≤
-      (c0 * 21 ^ d0 + 132 + 2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg) * B ^ D := by
-  intro B lenM nextM stepM
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  obtain ⟨hq, hqsg, hqct, hnextM⟩ := lorKey_q_terms κ pkM tS tQ tG q stG ctM teM
-  have hlenM : lenM ≤ 20 * B := by
-    rw [show lenM = 2 * κ + 2 * pkM + 2 * tS + 2 * (q * stG) + 2 * (q * ctM) + q + 7 by
-      dsimp only [lenM]; ring]
-    dsimp only [B] at hB ⊢; omega
-  have hBM : B * B ^ (D - 1) = B ^ D := by rw [← pow_succ', show D - 1 + 1 = D by omega]
-  have hBM1 : B * B ≤ B ^ D :=
-    calc B * B = B * B ^ 1 := by rw [pow_one]
-      _ ≤ B * B ^ (D - 1) := Nat.mul_le_mul_left B (Nat.pow_le_pow_right hB (by omega))
-      _ = B ^ D := hBM
-  have hstepM : stepM ≤ cs * 24 ^ ds * B ^ (D - 1) := by
-    dsimp only [stepM]
-    exact mul_pow_le_lin hB (by omega) (by dsimp only [B]; omega)
-  have hcgM : cg * (2 * lenM + 1 + nextM + 1) ^ dg ≤ cg * 49 ^ dg * B ^ (D - 1) :=
-    mul_pow_le_lin hB (by omega) (by omega)
-  have h0 : c0 * (lenM + 1) ^ d0 ≤ c0 * 21 ^ d0 * B ^ D :=
-    mul_pow_le_lin hB hd0 (by omega)
-  have hqB : q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12) ≤
-      (132 + 2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg) * B ^ D :=
-    calc q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-        ≤ B * (132 * B + 2 * (cs * 24 ^ ds * B ^ (D - 1)) +
-            2 * (cg * 49 ^ dg * B ^ (D - 1))) := by
-          refine Nat.mul_le_mul hq ?_
-          have h6l : 6 * lenM + 12 ≤ 132 * B := by omega
-          have h2s : 2 * stepM ≤ 2 * (cs * 24 ^ ds * B ^ (D - 1)) := Nat.mul_le_mul_left 2 hstepM
-          have h2c : 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) ≤
-              2 * (cg * 49 ^ dg * B ^ (D - 1)) := Nat.mul_le_mul_left 2 hcgM
-          omega
-      _ = 132 * (B * B) + 2 * cs * 24 ^ ds * (B * B ^ (D - 1)) +
-            2 * cg * 49 ^ dg * (B * B ^ (D - 1)) := by ring
-      _ ≤ 132 * B ^ D + 2 * cs * 24 ^ ds * B ^ D + 2 * cg * 49 ^ dg * B ^ D := by rw [hBM]; gcongr
-      _ = _ := by ring
-  calc c0 * (lenM + 1) ^ d0 +
-        q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-      ≤ c0 * 21 ^ d0 * B ^ D + (132 + 2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg) * B ^ D := by gcongr
-    _ = _ := by ring
-
-private theorem lorKey_box_guessM (cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG : ℕ)
-    (κ pkM tS tQ tG q stG ctM teM D : ℕ)
-    (hds : ds + 1 ≤ D) (hd0 : d0 ≤ D) (hdg : dg + 1 ≤ D)
-    (hPS : dPS ≤ D) (hPR : dPR ≤ D) (hPG : dPG ≤ D) (hD2 : 2 ≤ D) :
-    let B := κ + pkM + tS + tQ + tG + q * (stG + ctM + 1) + teM + 1
-    let lenM := 2 * κ + 2 * pkM + 2 * (tS + q * stG) + q * (2 * ctM + 1) + 7
-    let nextM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    let stepM := cs * (lenM + tQ + teM + 2) ^ ds
-    let iterM := c0 * (lenM + 1) ^ d0 +
-      q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-    let inM := 4 * κ + 2 * pkM + 4
-    let psM := 2 * (cPS * (inM + 1) ^ dPS) + tS + 4
-    let midM := 2 * inM + 1 + tS
-    let runM := 6 * inM + 2 * psM + (2 * (cPR * (midM + 1) ^ dPR) + iterM + 4) + 8
-    let endM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    let guessM := 6 * inM + 2 * runM +
-      (2 * (cPG * (2 * inM + 1 + endM + 1) ^ dPG) + tG + 4) + 8
-    guessM ≤ (2 * cPG * 31 ^ dPG + 4 * cPR * 23 ^ dPR + 8 * cPS * 11 ^ dPS +
-      2 * c0 * 21 ^ d0 + 4 * cs * 24 ^ ds + 4 * cg * 49 ^ dg + 530) * B ^ D := by
-  intro B lenM nextM stepM iterM inM psM midM runM endM guessM
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  have hpB : B ≤ B ^ D := Nat.le_self_pow (by omega : D ≠ 0) B
-  obtain ⟨hq, hqsg, hqct, hendM⟩ := lorKey_q_terms κ pkM tS tQ tG q stG ctM teM
-  have hiterM := lorKey_box_iter cs ds c0 d0 cg dg D κ pkM tS tQ tG q stG ctM teM hD2 hds hd0 hdg
-  have hps0 := mul_pow_le_lin hB hPS (by dsimp only [inM, B]; omega : inM + 1 ≤ 11 * B)
-    (c := cPS)
-  have hpsM : psM ≤ (2 * cPS * 11 ^ dPS + 5) * B ^ D :=
-    calc psM = 2 * (cPS * (inM + 1) ^ dPS) + (tS + 4) := by dsimp only [psM]; ring
-      _ ≤ 2 * (cPS * 11 ^ dPS * B ^ D) + 5 * B :=
-        Nat.add_le_add (Nat.mul_le_mul_left 2 hps0) (by dsimp only [B]; omega)
-      _ ≤ 2 * (cPS * 11 ^ dPS * B ^ D) + 5 * B ^ D := by gcongr
-      _ = _ := by ring
-  have hpr0 := mul_pow_le_lin hB hPR (by dsimp only [midM, inM, B]; omega : midM + 1 ≤ 23 * B)
-    (c := cPR)
-  have hrunM : runM ≤ (2 * cPR * 23 ^ dPR + 4 * cPS * 11 ^ dPS + c0 * 21 ^ d0 +
-      2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg + 214) * B ^ D :=
-    calc runM = (6 * inM + 4 + 8) + 2 * psM + 2 * (cPR * (midM + 1) ^ dPR) + iterM := by
-          dsimp only [runM]; ring
-      _ ≤ 72 * B + 2 * psM + 2 * (cPR * 23 ^ dPR * B ^ D) + iterM := by
-          gcongr; dsimp only [inM, B]; omega
-      _ ≤ 72 * B ^ D + 2 * ((2 * cPS * 11 ^ dPS + 5) * B ^ D) + 2 * (cPR * 23 ^ dPR * B ^ D) +
-            (c0 * 21 ^ d0 + 132 + 2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg) * B ^ D := by gcongr
-      _ = _ := by ring
-  have hpg0 := mul_pow_le_lin hB hPG
-    (by dsimp only [inM, B]; omega : 2 * inM + 1 + endM + 1 ≤ 31 * B) (c := cPG)
-  calc guessM = (6 * inM + tG + 4 + 8) + 2 * runM + 2 * (cPG * (2 * inM + 1 + endM + 1) ^ dPG) :=
-        by dsimp only [guessM]; ring
-    _ ≤ 102 * B + 2 * runM + 2 * (cPG * 31 ^ dPG * B ^ D) := by
-        gcongr; dsimp only [inM, B]; omega
-    _ ≤ 102 * B ^ D + 2 * ((2 * cPR * 23 ^ dPR + 4 * cPS * 11 ^ dPS + c0 * 21 ^ d0 +
-          2 * cs * 24 ^ ds + 2 * cg * 49 ^ dg + 214) * B ^ D) +
-          2 * (cPG * 31 ^ dPG * B ^ D) := by gcongr
-    _ = _ := by ring
-
-private theorem lorKey_box_arith (cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG cPX dPX : ℕ)
-    (κ pkM tS tQ tG q stG ctM teM : ℕ) :
-    let B := κ + pkM + tS + tQ + tG + q * (stG + ctM + 1) + teM + 1
-    let lenM := 2 * κ + 2 * pkM + 2 * (tS + q * stG) + q * (2 * ctM + 1) + 7
-    let nextM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    let stepM := cs * (lenM + tQ + teM + 2) ^ ds
-    let iterM := c0 * (lenM + 1) ^ d0 +
-      q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-    let inM := 4 * κ + 2 * pkM + 4
-    let psM := 2 * (cPS * (inM + 1) ^ dPS) + tS + 4
-    let midM := 2 * inM + 1 + tS
-    let runM := 6 * inM + 2 * psM + (2 * (cPR * (midM + 1) ^ dPR) + iterM + 4) + 8
-    let endM := 2 * (tS + q * stG) + q * (2 * ctM + 1) + 1
-    let guessM := 6 * inM + 2 * runM +
-      (2 * (cPG * (2 * inM + 1 + endM + 1) ^ dPG) + tG + 4) + 8
-    let keyIn := 2 * κ + 1 + pkM
-    let total := 6 * keyIn + 2 + (6 * (2 * keyIn + 2) + 2 * guessM +
-      cPX * (2 * (2 * keyIn + 2) + 4) ^ dPX + 8) + 8
-    total ≤
-      (1130 + 16 * cPS * 11 ^ dPS + 8 * cPR * 23 ^ dPR + 4 * c0 * 21 ^ d0 +
-        8 * cs * 24 ^ ds + 8 * cg * 49 ^ dg + 4 * cPG * 31 ^ dPG + cPX * 24 ^ dPX) *
-        B ^ (2 + max ds (max d0 (max dg (max dPS (max dPR (max dPG dPX)))))) := by
-  intro B lenM nextM stepM iterM inM psM midM runM endM guessM keyIn total
-  have hB : 1 ≤ B := by dsimp only [B]; omega
-  set D := 2 + max ds (max d0 (max dg (max dPS (max dPR (max dPG dPX)))))
-  have hpB : B ≤ B ^ D := Nat.le_self_pow (by omega : D ≠ 0) B
-  have hguessM := lorKey_box_guessM cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG κ pkM tS tQ tG q
-    stG ctM teM D (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
-  have hx_base : 2 * (2 * keyIn + 2) + 4 ≤ 24 * B := by dsimp only [keyIn, B]; omega
-  have hx0 : cPX * (2 * (2 * keyIn + 2) + 4) ^ dPX ≤ cPX * 24 ^ dPX * B ^ D :=
-    (Nat.mul_le_mul_left cPX (Nat.pow_le_pow_left hx_base dPX)).trans
-      (by
-        rw [Nat.mul_pow, ← mul_assoc]
-        exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB (by omega)))
-  have hlin (a b c d e f g h : ℕ) :
-      70 * h + 2 * ((2 * a + 4 * b + 8 * c + 2 * d + 4 * e + 4 * f + 530) * h) + g * h =
-        (1130 + 16 * c + 8 * b + 4 * d + 8 * e + 8 * f + 4 * a + g) * h := by ring
-  calc total = (6 * keyIn + 2 + 6 * (2 * keyIn + 2) + 8 + 8) + 2 * guessM +
-          cPX * (2 * (2 * keyIn + 2) + 4) ^ dPX := by dsimp only [total]; ring
-    _ ≤ 70 * B + 2 * guessM + cPX * 24 ^ dPX * B ^ D := by
-        gcongr; dsimp only [keyIn, B]; omega
-    _ ≤ 70 * B ^ D + 2 * ((2 * cPG * 31 ^ dPG + 4 * cPR * 23 ^ dPR + 8 * cPS * 11 ^ dPS +
-          2 * c0 * 21 ^ d0 + 4 * cs * 24 ^ ds + 4 * cg * 49 ^ dg + 530) * B ^ D) +
-          cPX * 24 ^ dPX * B ^ D := by gcongr
-    _ = (1130 + 16 * cPS * 11 ^ dPS + 8 * cPR * 23 ^ dPR + 4 * c0 * 21 ^ d0 +
-          8 * cs * 24 ^ ds + 8 * cg * 49 ^ dg + 4 * cPG * 31 ^ dPG + cPX * 24 ^ dPX) *
-            B ^ D := by
-        simpa only [mul_assoc] using
-          hlin (cPG * 31 ^ dPG) (cPR * 23 ^ dPR) (cPS * 11 ^ dPS) (c0 * 21 ^ d0)
-            (cs * 24 ^ ds) (cg * 49 ^ dg) (cPX * 24 ^ dPX) (B ^ D)
-
-private theorem lorDistPlumbing {Msg : Type} {_encMsg : Msg ↪ List Bool} :
-    ∃ cPS dPS cPR dPR cPG dPG : ℕ,
-      (∀ (TS : ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-        ComputesInTime encBits TS adversary.start →
-        ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBits
-          (fun p => 2 * (cPS * ((encProd (encProd encUnary encBits) encBool p).length + 1) ^ dPS) +
-            TS p.1.1 p.1.2.length + 4)
-          (fun p => adversary.start p.1.1 p.1.2)) ∧
-      ComputableInTimeAndSpace
-        (fun q : ((ℕ × List Bool) × Bool) × List Bool => (q.1.1.1, q.1.1.2, q.1.2, (q.2, [])))
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encLoRRunInput
-        (fun q =>
-          cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^
-            dPR)
-        (fun q =>
-          cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^
-            dPR) ∧
-      (∀ (TG : ℕ → ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-        ComputesInTimeOn encLoRStageInput encBool
-          (fun p => TG p.1 p.2.1.length (encList encBits p.2.2).length)
-          (fun p => adversary.guess p.1 p.2.1 p.2.2) →
-        ComputesInTimeOn
-          (encProd (encProd (encProd encUnary encBits) encBool) encLoRLoopState)
-          encBool
-          (fun r =>
-            2 * (cPG * ((encProd (encProd (encProd encUnary encBits) encBool)
-              encLoRLoopState r).length + 1) ^ dPG) +
-            TG r.1.1.1 r.2.1.length (encList encBits r.2.2).length + 4)
-          (fun r => adversary.guess r.1.1.1 r.2.1 r.2.2)) := by
-  obtain ⟨cPS, dPS, hPS⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime (fun p : (ℕ × List Bool) × Bool => p.1)
-        (encProd (encProd encUnary encBits) encBool) (encProd encUnary encBits) by fun_prop)
-  obtain ⟨cPR, dPR, hPR⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun q : ((ℕ × List Bool) × Bool) × List Bool => (q.1.1.1, q.1.1.2, q.1.2, (q.2, [])))
-        (encProd (encProd (encProd encUnary encBits) encBool) encBits) encLoRRunInput by
-      dsimp only [encLoRRunInput, encLoRLoopState]; fun_prop)
-  obtain ⟨cPG, dPG, hPG⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun r : ((ℕ × List Bool) × Bool) × (List Bool × List (List Bool)) =>
-          (r.1.1.1, r.2.1, r.2.2))
-        (encProd (encProd (encProd encUnary encBits) encBool) encLoRLoopState)
-        encLoRStageInput by
-      dsimp only [encLoRStageInput, encLoRLoopState]; fun_prop)
-  refine ⟨cPS, dPS, cPR, dPR, cPG, dPG,
-    fun TS adversary hTS => hTS.preprocess hPS,
-    hPR,
-    fun TG adversary hTG => hTG.preprocess hPG⟩
-
-private theorem lorDist_runStage {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {cs ds c0 d0 cg dg cPS dPS cPR dPR : ℕ}
-    (hStepFn : ∀ (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-      (adversary : LoRAdversaryOf Msg) (TQ te : ℕ → ℕ → ℕ → ℕ),
-      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
-        (fun p => TQ p.1 p.2.1.length (encList encBits p.2.2).length)
-        (fun p => adversary.query p.1 p.2.1 p.2.2) →
-      ComputesInTimeOn (encKeyedInput encMsg) encBits
-        (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-        (fun p => encrypt p.1 p.2.1 p.2.2) →
-      ComputesInTimeOn encLoRRunInput encLoRLoopState
-        (fun a =>
-          let tq := mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length
-          let teVal := mono2D (te a.1) a.2.1.length tq
-          cs * ((encLoRRunInput a).length + tq + teVal + 2) ^ ds)
-        (fun a => lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2))
-    (hRunFn : ∀ {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-      {adversary : LoRAdversaryOf Msg} {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ},
-      ComputesInTimeOn encLoRRunInput encLoRLoopState
-        (fun ⟨k, pk, _, st, transc⟩ =>
-          stepTime k pk.length st.length (encList encBits transc).length)
-        (fun ⟨k, pk, bit, st, transc⟩ => lorStep encrypt adversary k pk bit (st, transc)) →
-      (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-        (next : List Bool × List (List Bool)),
-        next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-        next.1.length ≤ sg k pk.length st.length (encList encBits transc).length) →
-      (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-        (next : List Bool × List (List Bool)),
-        next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-        (encList encBits next.2).length ≤
-          tg k pk.length st.length (encList encBits transc).length) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → stepTime κ lpk a₁ a₂ ≤ stepTime κ lpk b₁ b₂) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → sg κ lpk a₁ a₂ ≤ sg κ lpk b₁ b₂) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → tg κ lpk a₁ a₂ ≤ tg κ lpk b₁ b₂) →
-      ∀ q : ℕ,
-        ComputesInTimeOn encLoRRunInput encLoRLoopState
-          (fun ⟨k, pk, _, st, transc⟩ =>
-            lorIterTime c0 d0 cg dg stepTime sg tg q k pk.length st.length
-              (encList encBits transc).length)
-          (fun ⟨k, pk, bit, st, transc⟩ =>
-            lorRun encrypt adversary k pk bit q (st, transc)))
-    (hStartFn : ∀ (TS : ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-      ComputesInTime encBits TS adversary.start →
-      ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBits
-        (fun p => 2 * (cPS * ((encProd (encProd encUnary encBits) encBool p).length + 1) ^ dPS) +
-          TS p.1.1 p.1.2.length + 4)
-        (fun p => adversary.start p.1.1 p.1.2))
-    (hPR : ComputableInTimeAndSpace
-      (fun q : ((ℕ × List Bool) × Bool) × List Bool => (q.1.1.1, q.1.1.2, q.1.2, (q.2, [])))
-      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encLoRRunInput
-      (fun q =>
-        cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^ dPR)
-      (fun q =>
-        cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^
-          dPR))
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {te : ℕ → ℕ → ℕ → ℕ}
-    (hencrypt : ComputesInTimeOn (encKeyedInput encMsg) encBits
-      (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource} {adversary : LoRAdversaryOf Msg}
-    (hadv : LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary)
-    (hct : ∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-      c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ) :
-    let stMax := r.start + q * r.stateGrowth
-    let trMax := q * (2 * ctLen κ + 1)
-    let TQ := hadv.2.1.choose
-    let TS := hadv.1.choose
-    let sg := goodSg TQ κ (pkLen κ) stMax trMax r.stateGrowth
-    let tg := goodTg TQ te κ (pkLen κ) stMax trMax (ctLen κ)
-    let stepTime : ℕ → ℕ → ℕ → ℕ → ℕ := fun κ' lpk lst ltr =>
-      let tq := mono2D (TQ κ') lst ltr
-      cs * ((2 * κ' + 2 * lpk + 2 * lst + ltr + 7) + tq + mono2D (te κ') lpk tq + 2) ^ ds
-    let tRun (κ' lpk stL : ℕ) : ℕ := lorIterTime c0 d0 cg dg stepTime sg tg q κ' lpk stL 0
-    let inLen (κ' lpk : ℕ) : ℕ := 4 * κ' + 2 * lpk + 4
-    let psLen (κ' lpk : ℕ) : ℕ := 2 * (cPS * (inLen κ' lpk + 1) ^ dPS) + TS κ' lpk + 4
-    let runLen (κ' lpk : ℕ) : ℕ :=
-      6 * inLen κ' lpk + 2 * psLen κ' lpk +
-        (2 * (cPR * (2 * inLen κ' lpk + 1 + TS κ' lpk + 1) ^ dPR) + tRun κ' lpk (TS κ' lpk) + 4) + 8
-    ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encLoRLoopState
-      (fun p => runLen p.1.1 p.1.2.length)
-      (fun p => do
-        let st₀ ← adversary.start p.1.1 p.1.2
-        lorRun encrypt adversary p.1.1 p.1.2 p.2 q (st₀, [])) ∧
-    (∀ κ' pk' bit st₀ final,
-      final ∈ (ProbComp.eval (lorRun encrypt adversary κ' pk' bit q (st₀, []))).support →
-      st₀.length ≤ TS κ' pk'.length →
-      (encLoRLoopState final).length ≤ tRun κ' pk'.length (TS κ' pk'.length)) := by
-  intro stMax trMax TQ TS sg tg stepTime tRun inLen psLen runLen
-  obtain ⟨hTS, hTScomp⟩ := hadv.1.choose_spec
-  obtain ⟨hTQ, hTQcomp⟩ := hadv.2.1.choose_spec
-  have hm_step : ∀ κ' lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ →
-      stepTime κ' lpk a₁ a₂ ≤ stepTime κ' lpk b₁ b₂ := fun κ' lpk {a₁ b₁ a₂ b₂} h₁ h₂ => by
-    have hq := mono2D_mono (TQ κ') h₁ h₂
-    have he := mono2D_mono (te κ') (le_rfl : lpk ≤ lpk) hq
-    exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
-  have hstep₀ : ComputesInTimeOn encLoRRunInput encLoRLoopState
-      (fun a => stepTime a.1 a.2.1.length a.2.2.2.1.length (encList encBits a.2.2.2.2).length)
-      (fun a => lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2) :=
-    (hStepFn encrypt adversary TQ te hTQcomp hencrypt).mono fun a => by
-      rcases a with ⟨κ', pk', bit', loop⟩
-      dsimp only [stepTime]; rw [length_encLoRRunInput]
-      exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds)
-  have hSupp := lorStep_sg_tg_supp hTQ hTQcomp hadv.2.2.2 hencrypt hct
-  have hrunBase := hRunFn hstep₀
-    (fun k pk bit st transc next => hSupp.1 (k, pk, bit, (st, transc)) next)
-    (fun k pk bit st transc next => hSupp.2 (k, pk, bit, (st, transc)) next)
-    hm_step
-    (goodSg_mono TQ κ (pkLen κ) stMax trMax r.stateGrowth)
-    (goodTg_mono TQ te κ (pkLen κ) stMax trMax (ctLen κ)) q
-  have hrun₀ := hrunBase.preprocess hPR
-  refine ⟨?_, fun κ' pk' bit st₀ final hfin hstL => ?_⟩
-  · refine (ComputesInTimeOn.bind_with
-      (second := fun (p : (ℕ × List Bool) × Bool) (st₀ : List Bool) =>
-        lorRun encrypt adversary p.1.1 p.1.2 p.2 q (st₀, []))
-      (hStartFn TS adversary hTScomp) hrun₀
-      (t₂' := fun p => 2 * (cPR * (2 * inLen p.1.1 p.1.2.length + 1 +
-          TS p.1.1 p.1.2.length + 1) ^ dPR) + tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length) + 4)
-      fun p st₀ hst₀ => ?_).mono fun p => ?_
-    · have hstL : st₀.length ≤ TS p.1.1 p.1.2.length := hTScomp.on.length_le p.1 hst₀
-      have hlen : (encProd (encProd (encProd encUnary encBits) encBool) encBits (p, st₀)).length +
-          1 ≤ 2 * inLen p.1.1 p.1.2.length + 1 + TS p.1.1 p.1.2.length + 1 := by
-        have h1 : (encProd (encProd (encProd encUnary encBits) encBool) encBits (p, st₀)).length =
-            2 * (encProd (encProd encUnary encBits) encBool p).length + 1 + st₀.length := by
-          simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
-        rw [length_encKeyBit p.1.1 p.1.2 p.2] at h1
-        dsimp only [inLen]; omega
-      have hit := @lorIterTime_mono c0 d0 cg dg stepTime sg tg hm_step
-        (goodSg_mono TQ κ (pkLen κ) stMax trMax r.stateGrowth)
-        (goodTg_mono TQ te κ (pkLen κ) stMax trMax (ctLen κ))
-        q p.1.1 p.1.2.length _ _ _ _ hstL (le_rfl : 0 ≤ 0)
-      have hpow := Nat.mul_le_mul_left cPR (Nat.pow_le_pow_left hlen dPR)
-      dsimp only [tRun, sg, tg, TS, TQ, stMax, trMax] at hstL hit hpow ⊢
-      simp only [encList_nil, List.length_nil]
-      omega
-    · rw [length_encKeyBit p.1.1 p.1.2 p.2]
-  · refine (hrunBase.length_le (κ', pk', bit, (st₀, [])) hfin).trans ?_
-    dsimp only [tRun]; simp only [encList_nil, List.length_nil]
-    exact @lorIterTime_mono c0 d0 cg dg stepTime sg tg hm_step
-      (goodSg_mono TQ κ (pkLen κ) stMax trMax r.stateGrowth)
-      (goodTg_mono TQ te κ (pkLen κ) stMax trMax (ctLen κ)) q κ' pk'.length _ _ _ _ hstL
-      (le_rfl : 0 ≤ 0)
-
-private theorem lorDist_iterBound {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {te : ℕ → ℕ → ℕ → ℕ} {cs ds c0 d0 cg dg : ℕ}
-    {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource} {adversary : LoRAdversaryOf Msg}
-    (hadv : LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary)
-    {lpk : ℕ} (hlpk : lpk ≤ pkLen κ) :
-    let stMax := r.start + q * r.stateGrowth
-    let trMax := q * (2 * ctLen κ + 1)
-    let TS := hadv.1.choose; let TQ := hadv.2.1.choose
-    let sg := goodSg TQ κ (pkLen κ) stMax trMax r.stateGrowth
-    let tg := goodTg TQ te κ (pkLen κ) stMax trMax (ctLen κ)
-    let stepTime : ℕ → ℕ → ℕ → ℕ → ℕ := fun κ' lpk lst ltr =>
-      let tq := mono2D (TQ κ') lst ltr
-      cs * ((2 * κ' + 2 * lpk + 2 * lst + ltr + 7) + tq + mono2D (te κ') lpk tq + 2) ^ ds
-    let lenM := 2 * κ + 2 * pkLen κ + 2 * stMax + trMax + 7
-    let nextM := 2 * stMax + trMax + 1
-    let stepM := cs * (lenM + r.query + mono2D (te κ) (pkLen κ) r.query + 2) ^ ds
-    lorIterTime c0 d0 cg dg stepTime sg tg q κ lpk (TS κ lpk) 0 ≤
-      c0 * (lenM + 1) ^ d0 +
-        q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12) := by
-  intro stMax trMax TS TQ sg tg stepTime lenM nextM stepM
-  obtain ⟨hTS, _⟩ := hadv.1.choose_spec
-  obtain ⟨hTQ, _⟩ := hadv.2.1.choose_spec
-  refine le_trans (lorIterTime_mono (fun κ' lpk {a₁ b₁ a₂ b₂} h₁ h₂ => by
-        have hq := mono2D_mono (TQ κ') h₁ h₂
-        have he := mono2D_mono (te κ') (le_rfl : lpk ≤ lpk) hq
-        exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
-      (goodSg_mono TQ κ (pkLen κ) stMax trMax r.stateGrowth)
-      (goodTg_mono TQ te κ (pkLen κ) stMax trMax (ctLen κ))
-      q κ lpk (hTS lpk hlpk) (le_rfl : 0 ≤ 0)) ?_
-  refine le_trans (lorIterTime_le_box (c0 := c0) (d0 := d0) (cg := cg) (dg := dg)
-      (stepTime := stepTime) (sg := sg) (tg := tg) (stepMax := stepM)
-      (fun _ _ => goodSg_le_box_of_le TQ hlpk)
-      (fun _ _ => goodTg_le_box_of_le TQ te hlpk)
-      (fun lst ltr hst htr => by
-        have hqM : mono2D (TQ κ) lst ltr ≤ r.query := mono2D_le hTQ hst htr
-        have heM := mono2D_mono (te κ) hlpk hqM
-        dsimp only [stepTime, stepM]
-        exact Nat.mul_le_mul_left cs (Nat.pow_le_pow_left (by omega) ds))
-      q le_rfl r.start 0 (by simp) (by simp)) ?_
-  dsimp only [lenM, nextM, stepM, stMax, trMax]; gcongr
-
-private theorem lorDist_guessStage_bind {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {cPG dPG : ℕ} {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource}
-    {adversary : LoRAdversaryOf Msg}
-    (hadv : LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary)
-    (hct : ∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-      c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ)
-    {tRun : ℕ → ℕ → ℕ → ℕ} {runLen endBound : ℕ → ℕ → ℕ}
-    (hRunStage : ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encLoRLoopState
-      (fun p => runLen p.1.1 p.1.2.length)
-      (fun p => do
-        let st₀ ← adversary.start p.1.1 p.1.2
-        lorRun encrypt adversary p.1.1 p.1.2 p.2 q (st₀, [])))
-    (hFinLen : ∀ κ' pk' bit st₀ final,
-      final ∈ (ProbComp.eval (lorRun encrypt adversary κ' pk' bit q (st₀, []))).support →
-      st₀.length ≤ hadv.1.choose κ' pk'.length →
-      (encLoRLoopState final).length ≤ tRun κ' pk'.length (hadv.1.choose κ' pk'.length))
-    (hGuessFn : ∀ (TG : ℕ → ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-      ComputesInTimeOn encLoRStageInput encBool
-        (fun p => TG p.1 p.2.1.length (encList encBits p.2.2).length)
-        (fun p => adversary.guess p.1 p.2.1 p.2.2) →
-      ComputesInTimeOn
-        (encProd (encProd (encProd encUnary encBits) encBool) encLoRLoopState) encBool
-        (fun r =>
-          2 * (cPG * ((encProd (encProd (encProd encUnary encBits) encBool)
-            encLoRLoopState r).length + 1) ^ dPG) +
-          TG r.1.1.1 r.2.1.length (encList encBits r.2.2).length + 4)
-        (fun r => adversary.guess r.1.1.1 r.2.1 r.2.2))
-    (hend : ∀ (κ' : ℕ) (pk : List Bool) (final : List Bool × List (List Bool)),
-      (κ' = κ ∧ pk.length ≤ pkLen κ → final.1.length ≤ r.start + q * r.stateGrowth ∧
-        (encList encBits final.2).length ≤ q * (2 * ctLen κ + 1)) →
-      (encLoRLoopState final).length ≤ tRun κ' pk.length (hadv.1.choose κ' pk.length) →
-      2 * (4 * κ' + 2 * pk.length + 4) + 1 + (encLoRLoopState final).length ≤
-        2 * (4 * κ' + 2 * pk.length + 4) + 1 + endBound κ' pk.length) :
-    let TS := hadv.1.choose
-    let TG := hadv.2.2.1.choose
-    let inLen (κ' lpk : ℕ) : ℕ := 4 * κ' + 2 * lpk + 4
-    ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBool
-      (fun p => 6 * inLen p.1.1 p.1.2.length + 2 * runLen p.1.1 p.1.2.length +
-        (2 * (cPG * ((2 * inLen p.1.1 p.1.2.length + 1 + endBound p.1.1 p.1.2.length) + 1) ^
-          dPG) +
-          (if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ then r.guess
-            else mono2D (TG p.1.1) (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length))
-              (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length))) + 4) + 8)
-      (fun p => lorDistinguisher encrypt (fun _ => q) adversary p.2 p.1.1 p.1.2) := by
-  intro TS TG inLen
-  obtain ⟨hTS, hTScomp⟩ := hadv.1.choose_spec
-  obtain ⟨hTG, hTGcomp⟩ := hadv.2.2.1.choose_spec
-  refine (ComputesInTimeOn.bind_with
-    (second := fun (p : (ℕ × List Bool) × Bool) (final : List Bool × List (List Bool)) =>
-      adversary.guess p.1.1 final.1 final.2)
-    hRunStage (hGuessFn TG adversary hTGcomp)
-    (t₂' := fun p => 2 * (cPG * ((2 * inLen p.1.1 p.1.2.length + 1 +
-        endBound p.1.1 p.1.2.length) + 1) ^ dPG) +
-      (if p.1.1 = κ ∧ p.1.2.length ≤ pkLen κ then r.guess
-        else mono2D (TG p.1.1) (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length))
-          (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length))) + 4)
-    fun p final hfinal => by
-      simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hfinal
-      obtain ⟨st₀, hst₀, hrunS⟩ := hfinal
-      have hstL := hTScomp.on.length_le p.1 hst₀
-      have hfinLen' : (encLoRLoopState final).length ≤
-          tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length) :=
-        hFinLen p.1.1 p.1.2 p.2 st₀ final hrunS hstL
-      have h1 : (encLoRLoopState final).length =
-          2 * final.1.length + 1 + (encList encBits final.2).length := by
-        simp only [encLoRLoopState, encProd_apply, List.length_append, length_delimit,
-          encBits_apply]
-      have h2 : (encProd (encProd (encProd encUnary encBits) encBool)
-            encLoRLoopState (p, final)).length =
-          2 * inLen p.1.1 p.1.2.length + 1 + (encLoRLoopState final).length := by
-        simp only [encProd_apply, List.length_append, length_delimit, inLen,
-          encUnary_apply, encBits_apply, encBool_apply, List.length_replicate,
-          List.length_singleton]
-        omega
-      have hprod := hend p.1.1 p.1.2 final
-        (fun ⟨hk, hpk⟩ => by
-          subst hk
-          exact lorRun_invariant hadv hct hpk p.2 (hstL.trans (hTS _ hpk)) q le_rfl final hrunS)
-        hfinLen'
-      have hpg : cPG * ((encProd (encProd (encProd encUnary encBits) encBool)
-            encLoRLoopState (p, final)).length + 1) ^ dPG ≤
-          cPG * ((2 * inLen p.1.1 p.1.2.length + 1 + endBound p.1.1 p.1.2.length) + 1) ^ dPG := by
-        rw [h2]
-        exact Nat.mul_le_mul_left cPG
-          (Nat.pow_le_pow_left (Nat.succ_le_succ hprod) dPG)
-      split_ifs with hgood
-      · rcases hgood with ⟨rfl, hpk⟩
-        have hinv :=
-          lorRun_invariant hadv hct hpk p.2 (hstL.trans (hTS _ hpk)) q le_rfl final hrunS
-        have htg : TG p.1.1 final.1.length (encList encBits final.2).length ≤ r.guess :=
-          hTG _ hinv.1 _ hinv.2
-        dsimp only at htg hpg ⊢; omega
-      · have htg : TG p.1.1 final.1.length (encList encBits final.2).length ≤
-            mono2D (TG p.1.1) (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length))
-              (tRun p.1.1 p.1.2.length (TS p.1.1 p.1.2.length)) :=
-          (le_mono2D (TG p.1.1) _ _).trans (mono2D_mono (TG p.1.1) (by omega) (by omega))
-        dsimp only at htg hpg ⊢; omega).mono (fun p => by
-      rw [length_encKeyBit p.1.1 p.1.2 p.2]) |>.congr fun p => by
-    simp only [lorDistinguisher, lorDistinguisherOn, ProbComp.eval_bind, bind_assoc]
-
-private theorem lorDist_guessStage {Msg : Type} {encMsg : Msg ↪ List Bool}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} {te : ℕ → ℕ → ℕ → ℕ}
-    {cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG : ℕ}
-    (hStepFn : ∀ (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-      (adversary : LoRAdversaryOf Msg) (TQ te : ℕ → ℕ → ℕ → ℕ),
-      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
-        (fun p => TQ p.1 p.2.1.length (encList encBits p.2.2).length)
-        (fun p => adversary.query p.1 p.2.1 p.2.2) →
-      ComputesInTimeOn (encKeyedInput encMsg) encBits
-        (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-        (fun p => encrypt p.1 p.2.1 p.2.2) →
-      ComputesInTimeOn encLoRRunInput encLoRLoopState
-        (fun a =>
-          let tq := mono2D (TQ a.1) a.2.2.2.1.length (encList encBits a.2.2.2.2).length
-          let teVal := mono2D (te a.1) a.2.1.length tq
-          cs * ((encLoRRunInput a).length + tq + teVal + 2) ^ ds)
-        (fun a => lorStep encrypt adversary a.1 a.2.1 a.2.2.1 a.2.2.2))
-    (hRunFn : ∀ {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-      {adversary : LoRAdversaryOf Msg} {stepTime sg tg : ℕ → ℕ → ℕ → ℕ → ℕ},
-      ComputesInTimeOn encLoRRunInput encLoRLoopState
-        (fun ⟨k, pk, _, st, transc⟩ =>
-          stepTime k pk.length st.length (encList encBits transc).length)
-        (fun ⟨k, pk, bit, st, transc⟩ => lorStep encrypt adversary k pk bit (st, transc)) →
-      (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-        (next : List Bool × List (List Bool)),
-        next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-        next.1.length ≤ sg k pk.length st.length (encList encBits transc).length) →
-      (∀ (k : ℕ) (pk : List Bool) (bit : Bool) (st : List Bool) (transc : List (List Bool))
-        (next : List Bool × List (List Bool)),
-        next ∈ (ProbComp.eval (lorStep encrypt adversary k pk bit (st, transc))).support →
-        (encList encBits next.2).length ≤
-          tg k pk.length st.length (encList encBits transc).length) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → stepTime κ lpk a₁ a₂ ≤ stepTime κ lpk b₁ b₂) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → sg κ lpk a₁ a₂ ≤ sg κ lpk b₁ b₂) →
-      (∀ κ lpk {a₁ b₁ a₂ b₂}, a₁ ≤ b₁ → a₂ ≤ b₂ → tg κ lpk a₁ a₂ ≤ tg κ lpk b₁ b₂) →
-      ∀ q : ℕ,
-        ComputesInTimeOn encLoRRunInput encLoRLoopState
-          (fun ⟨k, pk, _, st, transc⟩ =>
-            lorIterTime c0 d0 cg dg stepTime sg tg q k pk.length st.length
-              (encList encBits transc).length)
-          (fun ⟨k, pk, bit, st, transc⟩ =>
-            lorRun encrypt adversary k pk bit q (st, transc)))
-    (hStartFn : ∀ (TS : ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-      ComputesInTime encBits TS adversary.start →
-      ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBits
-        (fun p => 2 * (cPS * ((encProd (encProd encUnary encBits) encBool p).length + 1) ^ dPS) +
-          TS p.1.1 p.1.2.length + 4)
-        (fun p => adversary.start p.1.1 p.1.2))
-    (hPR : ComputableInTimeAndSpace
-      (fun q : ((ℕ × List Bool) × Bool) × List Bool => (q.1.1.1, q.1.1.2, q.1.2, (q.2, [])))
-      (encProd (encProd (encProd encUnary encBits) encBool) encBits) encLoRRunInput
-      (fun q =>
-        cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^ dPR)
-      (fun q =>
-        cPR * ((encProd (encProd (encProd encUnary encBits) encBool) encBits q).length + 1) ^
-          dPR))
-    (hGuessFn : ∀ (TG : ℕ → ℕ → ℕ → ℕ) (adversary : LoRAdversaryOf Msg),
-      ComputesInTimeOn encLoRStageInput encBool
-        (fun r => TG r.1 r.2.1.length (encList encBits r.2.2).length)
-        (fun r => adversary.guess r.1 r.2.1 r.2.2) →
-      ComputesInTimeOn
-        (encProd (encProd (encProd encUnary encBits) encBool) encLoRLoopState)
+private theorem computesInTimeOn_wordThen {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (ctLen : ℕ → ℕ → ℕ)
+    (hpk : ComputableInPolyTime (fun p : ℕ × List Bool => pkOf p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encMsg)) encBits
+      (fun q => ctOf q.1.1 q.1.2 q.2.1 q.2.2))
+    (hctLen : ∀ κ word pk msg ct, ct ∈ (ProbComp.eval (ctOf κ word pk msg)).support →
+      ct.length ≤ ctLen κ word.length) :
+    ∃ C D : ℕ, ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool)
         encBool
-        (fun r =>
-          2 * (cPG * ((encProd (encProd (encProd encUnary encBits) encBool)
-            encLoRLoopState r).length + 1) ^ dPG) +
-          TG r.1.1.1 r.2.1.length (encList encBits r.2.2).length + 4)
-        (fun r => adversary.guess r.1.1.1 r.2.1 r.2.2))
-    (hencrypt : ComputesInTimeOn (encKeyedInput encMsg) encBits
-      (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-      (fun p => encrypt p.1 p.2.1 p.2.2))
-    {pkLen ctLen : ℕ → ℕ} {q κ : ℕ} {r : LoRResource} {adversary : LoRAdversaryOf Msg}
-    (hadv : LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary)
-    (hct : ∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-      c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ) :
-    let lenM := 2 * κ + 2 * pkLen κ + 2 * (r.start + q * r.stateGrowth) + q * (2 * ctLen κ + 1) + 7
-    let nextM := 2 * (r.start + q * r.stateGrowth) + q * (2 * ctLen κ + 1) + 1
-    let stepM := cs * (lenM + r.query + mono2D (te κ) (pkLen κ) r.query + 2) ^ ds
-    let iterM := c0 * (lenM + 1) ^ d0 +
-      q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-    let inM := 4 * κ + 2 * pkLen κ + 4
-    let psM := 2 * (cPS * (inM + 1) ^ dPS) + r.start + 4
-    let midM := 2 * inM + 1 + r.start
-    let runM := 6 * inM + 2 * psM + (2 * (cPR * (midM + 1) ^ dPR) + iterM + 4) + 8
-    let endM := 2 * (r.start + q * r.stateGrowth) + q * (2 * ctLen κ + 1) + 1
-    ∃ tAll : ℕ → ℕ → ℕ,
-      (∀ lpk ≤ pkLen κ, tAll κ lpk ≤
-        6 * inM + 2 * runM +
-          (2 * (cPG * ((2 * inM + 1 + endM) + 1) ^ dPG) + r.guess + 4) + 8) ∧
-      ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBool
-        (fun p => tAll p.1.1 p.1.2.length)
-        (fun p => lorDistinguisher encrypt (fun _ => q) adversary p.2 p.1.1 p.1.2) := by
-  obtain ⟨hRunStage, hFinLen⟩ := lorDist_runStage hStepFn hRunFn hStartFn hPR hencrypt hadv hct
-  obtain ⟨hTS, _⟩ := hadv.1.choose_spec
-  let stMax := r.start + q * r.stateGrowth; let trMax := q * (2 * ctLen κ + 1)
-  let TS := hadv.1.choose; let TQ := hadv.2.1.choose; let TG := hadv.2.2.1.choose
-  let stepTime : ℕ → ℕ → ℕ → ℕ → ℕ := fun κ' lpk lst ltr =>
-    let tq := mono2D (TQ κ') lst ltr
-    cs * ((2 * κ' + 2 * lpk + 2 * lst + ltr + 7) + tq + mono2D (te κ') lpk tq + 2) ^ ds
-  let tRun (κ' lpk stL : ℕ) : ℕ := lorIterTime c0 d0 cg dg stepTime
-    (goodSg TQ κ (pkLen κ) stMax trMax r.stateGrowth)
-    (goodTg TQ te κ (pkLen κ) stMax trMax (ctLen κ)) q κ' lpk stL 0
-  let inLen (κ' lpk : ℕ) : ℕ := 4 * κ' + 2 * lpk + 4
-  let runLen (κ' lpk : ℕ) : ℕ := 6 * inLen κ' lpk +
-    2 * (2 * (cPS * (inLen κ' lpk + 1) ^ dPS) + TS κ' lpk + 4) +
-    (2 * (cPR * (2 * inLen κ' lpk + 1 + TS κ' lpk + 1) ^ dPR) + tRun κ' lpk (TS κ' lpk) + 4) + 8
-  let endBound (κ' lpk : ℕ) : ℕ := if κ' = κ ∧ lpk ≤ pkLen κ then 2 * stMax + trMax + 1
-    else 2 * tRun κ' lpk (TS κ' lpk) + tRun κ' lpk (TS κ' lpk) + 1
-  let tAll (κ' lpk : ℕ) : ℕ := 6 * inLen κ' lpk + 2 * runLen κ' lpk +
-    (2 * (cPG * ((2 * inLen κ' lpk + 1 + endBound κ' lpk) + 1) ^ dPG) +
-      (if κ' = κ ∧ lpk ≤ pkLen κ then r.guess
-        else mono2D (TG κ') (tRun κ' lpk (TS κ' lpk)) (tRun κ' lpk (TS κ' lpk))) + 4) + 8
-  refine ⟨tAll, fun lpk hlpk => ?_, ?_⟩
-  · have hTS' := hTS lpk hlpk
-    have hiter := lorDist_iterBound (te := te) (cs := cs) (ds := ds) (c0 := c0) (d0 := d0)
-      (cg := cg) (dg := dg) hadv hlpk
-    simp only [tAll, endBound, runLen, inLen, hlpk, and_self, ↓reduceIte]; gcongr
-  · refine lorDist_guessStage_bind hadv hct hRunStage hFinLen hGuessFn
-      fun κ' pk final hinv hfin => ?_
-    have h1 : (encLoRLoopState final).length =
-        2 * final.1.length + 1 + (encList encBits final.2).length := by
-      simp only [encLoRLoopState, encProd_apply, List.length_append, length_delimit, encBits_apply]
-    dsimp only [endBound, TS] at hfin ⊢
-    split_ifs with hgood
-    · have := hinv hgood; omega
-    · omega
+        (fun q => C * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+          encBool q).length + 1) ^ D +
+          mono2D (fun _ => TG) 0
+            (2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length +
+              ctLen q.1.1.1 q.1.1.2.length + 4))
+        (wordThen pkOf ctOf adversary) := by
+  let encQ := encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+  obtain ⟨cCt, dCt, cOut, dOut, hOut, hCt⟩ := computesInTimeOn_wordCt hpk hct
+  obtain ⟨cG, dG, hG⟩ := computesInTimeOn_wordGuess ctLen cOut dOut hOut hctLen
+  obtain ⟨c₀, hbind⟩ := ComputesInTimeOn.bind_with (input := encQ)
+  let D := max 1 (max dCt dG)
+  refine ⟨c₀ + 2 * cCt + cG + 4, D, fun adversary TG hTG => ?_⟩
+  obtain ⟨tG, htG, hGb⟩ := hG adversary TG hTG
+  let t2p (q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) :=
+    cG * ((encQ q).length + 1) ^ D + mono2D (fun _ => TG) 0 (2 * q.1.1.1 +
+      2 * (ChoiceOut.state q.1.2).length + ctLen q.1.1.1 q.1.1.2.length + 4)
+  refine (hbind hCt htG (t₂' := t2p) fun q ct hctSup => ?_).mono fun q => ?_
+  · have h1 := Nat.succ_pos (encQ q).length
+    have hpowG := Nat.pow_le_pow_right h1 (show dG ≤ D by omega)
+    exact (hGb q ct hctSup).trans (by dsimp only [t2p]; nlinarith)
+  · have h1 : 1 ≤ (encQ q).length + 1 := Nat.succ_pos _
+    have hc0 := Nat.mul_le_mul_left c₀ (Nat.le_self_pow (by omega : D ≠ 0) ((encQ q).length + 1))
+    have hcCt := Nat.mul_le_mul_left cCt (Nat.pow_le_pow_right h1 (show dCt ≤ D by omega))
+    have hpow := Nat.one_le_pow D _ h1
+    dsimp only [t2p, encQ] at hc0 hcCt hpow ⊢
+    nlinarith
 
-private theorem computesInTime_lorDistinguisherConst {Msg : Type} {encMsg : Msg ↪ List Bool} :
-    ∃ cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG : ℕ,
-      ∀ (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) (te : ℕ → ℕ → ℕ → ℕ),
-        ComputesInTimeOn (encKeyedInput encMsg) encBits
-          (fun p => te p.1 p.2.1.length (encMsg p.2.2).length)
-          (fun p => encrypt p.1 p.2.1 p.2.2) →
-        ∀ (pkLen ctLen : ℕ → ℕ) (q κ : ℕ) (r : LoRResource)
-          (adversary : LoRAdversaryOf Msg),
-          LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary →
-          (∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-            c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ) →
-          ∃ tAll : ℕ → ℕ → ℕ,
-            (∀ lpk ≤ pkLen κ, tAll κ lpk ≤
-              let lenM := 2 * κ + 2 * pkLen κ + 2 * (r.start + q * r.stateGrowth) +
-                q * (2 * ctLen κ + 1) + 7
-              let nextM := 2 * (r.start + q * r.stateGrowth) + q * (2 * ctLen κ + 1) + 1
-              let stepM := cs * (lenM + r.query + mono2D (te κ) (pkLen κ) r.query + 2) ^ ds
-              let iterM := c0 * (lenM + 1) ^ d0 +
-                q * (6 * lenM + 2 * stepM + 2 * (cg * (2 * lenM + 1 + nextM + 1) ^ dg) + 12)
-              let inM := 4 * κ + 2 * pkLen κ + 4
-              let psM := 2 * (cPS * (inM + 1) ^ dPS) + r.start + 4
-              let midM := 2 * inM + 1 + r.start
-              let runM := 6 * inM + 2 * psM + (2 * (cPR * (midM + 1) ^ dPR) + iterM + 4) + 8
-              let endM := 2 * (r.start + q * r.stateGrowth) + q * (2 * ctLen κ + 1) + 1
-              6 * inM + 2 * runM +
-                (2 * (cPG * ((2 * inM + 1 + endM) + 1) ^ dPG) + r.guess + 4) + 8) ∧
-            ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBool
-              (fun p => tAll p.1.1 p.1.2.length)
-              (fun p => lorDistinguisher encrypt (fun _ => q) adversary p.2 p.1.1 p.1.2) := by
-  obtain ⟨cs, ds, hStepFn⟩ := computesInTimeOn_lorStep (encMsg := encMsg)
-  obtain ⟨c0, d0, cg, dg, hRunFn⟩ := computesInTimeOn_lorRunConst (Msg := Msg)
-  obtain ⟨cPS, dPS, cPR, dPR, cPG, dPG, hStartFn, hPR, hGuessFn⟩ :=
-    lorDistPlumbing (_encMsg := encMsg)
-  exact ⟨cs, ds, c0, d0, cg, dg, cPS, dPS, cPR, dPR, cPG, dPG,
-    fun encrypt te hencrypt pkLen ctLen q κ r adversary hadv hct =>
-      lorDist_guessStage hStepFn hRunFn hStartFn hPR hGuessFn hencrypt hadv hct⟩
+private theorem computesInTimeOn_wordGuarded {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool}
+    {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (ctLen : ℕ → ℕ → ℕ)
+    (hvalid : ComputableInPolyTime
+      (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encChallengePairInput encMsg) encBool)
+    (hpk : ComputableInPolyTime (fun p : ℕ × List Bool => pkOf p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encMsg)) encBits
+      (fun q => ctOf q.1.1 q.1.2 q.2.1 q.2.2))
+    (hctLen : ∀ κ word pk msg ct, ct ∈ (ProbComp.eval (ctOf κ word pk msg)).support →
+      ct.length ≤ ctLen κ word.length) :
+    ∃ C D : ℕ, ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool)
+        encBool
+        (fun q => C * ((encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg))
+          encBool q).length + 1) ^ D +
+          4 * mono2D (fun _ => TG) 0
+            (2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length +
+              ctLen q.1.1.1 q.1.1.2.length + 4))
+        (wordGuarded valid pkOf ctOf adversary) := by
+  let encQ := encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+  let validIn (q : ((ℕ × List Bool) × ChoiceOut Msg) × Bool) :=
+    (q.1.1.1, pkOf q.1.1.1 q.1.1.2, ChoiceOut.msg₀ q.1.2, ChoiceOut.msg₁ q.1.2)
+  have hvalidQ : ComputableInPolyTime (fun q => valid (validIn q).1 (validIn q).2.1
+      (validIn q).2.2.1 (validIn q).2.2.2) encQ encBool := by
+    refine hvalid.comp ?_
+    dsimp only [validIn, encQ, encChallengePairInput, encChoiceOut]; fun_prop
+  obtain ⟨cv, dv, hvComp⟩ := computableInPolyTime_exists_timeAndSpace hvalidQ
+  obtain ⟨cT, dT, hthen⟩ := computesInTimeOn_wordThen ctLen hpk hct hctLen
+  let D := max 1 (max dv dT)
+  refine ⟨4 * cv + 2 + 4 * cT + 29, D, fun adversary TG hTG => ?_⟩
+  refine ((hthen adversary TG hTG).condFalse hvComp).mono fun q => ?_
+  have h1 : 1 ≤ (encQ q).length + 1 := Nat.succ_pos _
+  have htv : cv * ((encQ q).length + 1) ^ dv ≤ cv * ((encQ q).length + 1) ^ D :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right h1 (by omega))
+  have hlen : (encQ q).length ≤ ((encQ q).length + 1) ^ D :=
+    Nat.le_trans (Nat.le_succ _) (Nat.le_self_pow (by omega) _)
+  have hcT : cT * ((encQ q).length + 1) ^ dT ≤ cT * ((encQ q).length + 1) ^ D :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right h1 (by omega))
+  have hpow : 1 ≤ ((encQ q).length + 1) ^ D := Nat.one_le_pow _ _ h1
+  dsimp only [encQ] at htv hlen hcT ⊢
+  nlinarith
 
-private theorem lorKeyDistinguisher_xor_tail {Msg : Type}
-    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} :
-    ∃ cPX dPX : ℕ,
-      ∀ (q : ℕ) (adversary : LoRAdversaryOf Msg) (tAll : ℕ → ℕ → ℕ),
-        ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBool
-          (fun p => tAll p.1.1 p.1.2.length)
-          (fun p => lorDistinguisher encrypt (fun _ => q) adversary p.2 p.1.1 p.1.2) →
-        ComputesInTimeOn (encProd (encProd encUnary encBits) encBool) encBool
-          (fun p =>
-            6 * (encProd (encProd encUnary encBits) encBool p).length +
-              2 * tAll p.1.1 p.1.2.length +
-              cPX * (2 * (encProd (encProd encUnary encBits) encBool p).length + 4) ^ dPX + 8)
-          (fun p => (fun g => g ^^ p.2) <$>
-            lorDistinguisher encrypt (fun _ => q) adversary p.2 p.1.1 p.1.2) := by
-  obtain ⟨cPX, dPX, hPX⟩ := computableInPolyTime_exists_timeAndSpace
-    (show ComputableInPolyTime
-        (fun qb : ((ℕ × List Bool) × Bool) × Bool => qb.2 ^^ qb.1.2)
-        (encProd (encProd (encProd encUnary encBits) encBool) encBool) encBool by
-      let hx : ComputableInPolyTime (fun p : Bool × Bool => p.1 ^^ p.2)
-          (encProd encBool encBool) encBool :=
-        ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 ^^ p.2)
-      exact hx.comp
-        ((ComputableInPolyTime.snd (encProd (encProd encUnary encBits) encBool) encBool).prod
-          ((ComputableInPolyTime.snd (encProd encUnary encBits) encBool).comp
-            (ComputableInPolyTime.fst (encProd (encProd encUnary encBits) encBool) encBool))))
-  refine ⟨cPX, dPX, fun q adversary tAll hDist => ?_⟩
-  refine ComputesInTimeOn.map_with
-      (f := fun (p : (ℕ × List Bool) × Bool) (g : Bool) => g ^^ p.2)
-      hDist hPX (tf' := fun p =>
-      cPX * (2 * (encProd (encProd encUnary encBits) encBool p).length + 4) ^ dPX)
-    fun p g _ => ?_
-  have h1 : (encProd (encProd (encProd encUnary encBits) encBool) encBool (p, g)).length =
-      2 * (encProd (encProd encUnary encBits) encBool p).length + 1 + (encBool g).length := by
-    simp only [encProd_apply, List.length_append, length_delimit]
-  have h2 : (encBool g).length = 1 := encBool_apply g ▸ rfl
-  exact Nat.mul_le_mul_left cPX (Nat.pow_le_pow_left (by omega) dPX)
+private theorem computesInTimeOn_wordTailNone {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (ctLen : ℕ → ℕ → ℕ) (cG dG : ℕ)
+    (hguard : ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool)
+        encBool (fun q => cG * ((encProd (encProd (encProd encUnary encBits)
+          (encChoiceOut encMsg)) encBool q).length + 1) ^ dG +
+          4 * mono2D (fun _ => TG) 0 (2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length +
+            ctLen q.1.1.1 q.1.1.2.length + 4))
+        (wordGuarded valid pkOf ctOf adversary)) :
+    ∃ C D : ℕ, ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+        (fun p => C * ((encProd (encProd encUnary encBits)
+            (encChoiceOut encMsg) p).length + 1) ^ D +
+          8 * mono2D (fun _ => TG) 0 (2 * p.1.1 + 2 * (ChoiceOut.state p.2).length +
+            ctLen p.1.1 p.1.2.length + 4))
+        (wordTail valid pkOf ctOf none adversary) := by
+  let encMid := encProd (encProd encUnary encBits) (encChoiceOut encMsg)
+  let encQ := encProd encMid encBool
+  have hxorPoly : ComputableInPolyTime
+      (fun z : (((ℕ × List Bool) × ChoiceOut Msg) × Bool) × Bool => z.2 ^^ z.1.2)
+      (encProd encQ encBool) encBool := by
+    refine (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
+      fun p : Bool × Bool => p.1 ^^ p.2).comp
+      (g := fun z : (((ℕ × List Bool) × ChoiceOut Msg) × Bool) × Bool => (z.2, z.1.2)) ?_
+    dsimp only [encQ, encMid]; fun_prop
+  obtain ⟨cx, dx, hxComp⟩ := computableInPolyTime_exists_timeAndSpace hxorPoly
+  obtain ⟨c₀, hmap⟩ := ComputesInTimeOn.map_with (input := encQ)
+  obtain ⟨c₁, hbind⟩ := ComputesInTimeOn.bind_with (input := encMid)
+  let D := max 1 (max dG dx)
+  refine ⟨c₁ + c₀ * 3 + 2 * cG * 3 ^ dG + cx * 7 ^ dx + 10, D, fun adversary TG hTG => ?_⟩
+  have hqLen : ∀ (p : (ℕ × List Bool) × ChoiceOut Msg) (b : Bool),
+      (encQ (p, b)).length + 1 ≤ 3 * ((encMid p).length + 1) := fun p b => by
+    have h1 : (encQ (p, b)).length ≤ 2 * (encMid p).length + (encBool b).length + 1 := by
+      dsimp only [encQ]; enc_len
+    have h2 : (encBool b).length = 1 := by cases b <;> rfl
+    omega
+  have hstep := hmap (hguard adversary TG hTG) (f := fun q g => g ^^ q.2) hxComp
+    (tf' := fun q => cx * 7 ^ dx * ((encMid q.1).length + 1) ^ D) fun q g _ => by
+    have hz : (encProd encQ encBool (q, g)).length + 1 ≤ 7 * ((encMid q.1).length + 1) := by
+      have h1q : (encProd encQ encBool (q, g)).length ≤
+          2 * (encQ q).length + (encBool g).length + 1 := by enc_len
+      have h2q : (encBool g).length = 1 := by cases g <;> rfl
+      have h2 := hqLen q.1 q.2
+      change (encQ q).length + 1 ≤ 3 * ((encMid q.1).length + 1) at h2
+      omega
+    exact (mul_pow_le_lin (c := cx) (d := dx) (D := D)
+      (Nat.succ_pos (encMid q.1).length) (by omega) hz).trans_eq (by simp)
+  have htot := hbind (ComputesInTimeOn.uniform_bool encMid)
+    (second := fun p b => (fun g => g ^^ b) <$> wordGuarded valid pkOf ctOf adversary (p, b))
+    hstep (t₂' := fun p => (c₀ * 3 + 2 * cG * 3 ^ dG + cx * 7 ^ dx + 4) *
+        ((encMid p).length + 1) ^ D + 8 * mono2D (fun _ => TG) 0
+          (2 * p.1.1 + 2 * (ChoiceOut.state p.2).length + ctLen p.1.1 p.1.2.length + 4))
+    fun p b _ => by
+      have h1 : 1 ≤ (encMid p).length + 1 := Nat.succ_pos _
+      have hc0 : c₀ * ((encQ (p, b)).length + 1) ≤ c₀ * 3 * ((encMid p).length + 1) ^ D := by
+        simpa using mul_pow_le_lin (c := c₀) (d := 1) (D := D) h1 (by omega) (hqLen p b)
+      have hG := mul_pow_le_lin (c := cG) (d := dG) (D := D) h1 (by omega) (hqLen p b)
+      have hpow := Nat.one_le_pow D _ h1
+      dsimp only [encMid, encQ] at *
+      nlinarith
+  refine (htot.mono fun p => ?_).congr fun p => by
+    simp [wordTail, ProbComp.eval_bind, PMF.map, Function.comp_def]
+  have hc1 := Nat.mul_le_mul_left c₁
+    (Nat.le_self_pow (by omega : D ≠ 0) ((encMid p).length + 1))
+  have hpow := Nat.one_le_pow D _ (Nat.succ_pos (encMid p).length)
+  dsimp only [encMid] at *
+  nlinarith
 
-/-- **Control-unbounded step-only transfer helper**: concrete halting time bound for
-`lorKeyDistinguisher` with fixed query count `q`, producing a `Game.WithinTimeUpTo encBool pkLen κ`
-step-schedule certificate polynomial in `(κ, pkLen κ, ctLen κ, q, r, teMax)`. Because
-`LoRAdversaryWithinTime` and `Game.WithinTimeUpTo` do not bound finite control (`#5285`, `#11120`),
-this is a step-schedule transfer lemma and not a concrete computational security theorem. -/
-theorem withinTimeUpTo_lorKeyDistinguisherConst {Msg : Type} {encMsg : Msg ↪ List Bool}
+private theorem wordTailSome_step {b : Bool} {cP dP Csum D cG dG L Q G : ℕ}
+    (hcb : cP ≤ Csum) (hdP : dP ≤ D) (hdG : dG ≤ D)
+    (h0 : Q ≤ 2 * L + (encBool b).length + 1) :
+    2 * (cP * (L + 1) ^ dP) + (cG * (Q + 1) ^ dG + 4 * G) + 4 ≤
+      (2 * Csum + cG * 3 ^ dG + 4) * (L + 1) ^ D + 8 * G := by
+  have h1 : 1 ≤ L + 1 := Nat.succ_pos _
+  have hb : (encBool b).length = 1 := by cases b <;> rfl
+  have hq : Q + 1 ≤ 3 * (L + 1) := by omega
+  have hG := mul_pow_le_lin (c := cG) (d := dG) (D := D) h1 hdG hq
+  have hpow := Nat.one_le_pow D _ h1
+  have hle : cP * (L + 1) ^ dP ≤ Csum * (L + 1) ^ D :=
+    Nat.mul_le_mul hcb (Nat.pow_le_pow_right h1 hdP)
+  nlinarith
+
+private theorem computesInTimeOn_wordTailSome {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (ctLen : ℕ → ℕ → ℕ) (cG dG : ℕ)
+    (hguard : ∀ (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool)
+        encBool (fun q => cG * ((encProd (encProd (encProd encUnary encBits)
+          (encChoiceOut encMsg)) encBool q).length + 1) ^ dG +
+          4 * mono2D (fun _ => TG) 0 (2 * q.1.1.1 + 2 * (ChoiceOut.state q.1.2).length +
+            ctLen q.1.1.1 q.1.1.2.length + 4))
+        (wordGuarded valid pkOf ctOf adversary)) :
+    ∃ C D : ℕ, ∀ (b : Bool) (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+        (fun p => C * ((encProd (encProd encUnary encBits)
+            (encChoiceOut encMsg) p).length + 1) ^ D +
+          8 * mono2D (fun _ => TG) 0 (2 * p.1.1 + 2 * (ChoiceOut.state p.2).length +
+            ctLen p.1.1 p.1.2.length + 4))
+        (wordTail valid pkOf ctOf (some b) adversary) := by
+  let encMid := encProd (encProd encUnary encBits) (encChoiceOut encMsg)
+  let encQ := encProd encMid encBool
+  have hpairPoly : ∀ b : Bool, ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × ChoiceOut Msg => (p, b)) encMid encQ := fun b => by
+    dsimp only [encQ, encMid]; exact .prod .id' (.const b)
+  obtain ⟨cP0, dP0, hP0⟩ := computableInPolyTime_exists_timeAndSpace (hpairPoly false)
+  obtain ⟨cP1, dP1, hP1⟩ := computableInPolyTime_exists_timeAndSpace (hpairPoly true)
+  let D := max 1 (max dG (max dP0 dP1))
+  refine ⟨2 * (cP0 + cP1) + cG * 3 ^ dG + 4, D, fun b adversary TG hTG => ?_⟩
+  cases b
+  · exact ((hguard adversary TG hTG).preprocess hP0).mono fun p =>
+      wordTailSome_step (b := false) (Nat.le_add_right _ _) (by omega) (by omega)
+        (by dsimp only [encQ, encMid]; enc_len)
+  · exact ((hguard adversary TG hTG).preprocess hP1).mono fun p =>
+      wordTailSome_step (b := true) (Nat.le_add_left _ _) (by omega) (by omega)
+        (by dsimp only [encQ, encMid]; enc_len)
+
+private theorem computesInTimeOn_wordTail {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (ctLen : ℕ → ℕ → ℕ)
+    (hvalid : ComputableInPolyTime
+      (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encChallengePairInput encMsg) encBool)
+    (hpk : ComputableInPolyTime (fun p : ℕ × List Bool => pkOf p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encMsg)) encBits
+      (fun q => ctOf q.1.1 q.1.2 q.2.1 q.2.2))
+    (hctLen : ∀ κ word pk msg ct, ct ∈ (ProbComp.eval (ctOf κ word pk msg)).support →
+      ct.length ≤ ctLen κ word.length) :
+    ∃ C D : ℕ, ∀ (fixedBit : Option Bool) (adversary : AdversaryOf Msg) (TG : ℕ → ℕ),
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTimeOn (encProd (encProd encUnary encBits) (encChoiceOut encMsg)) encBool
+        (fun p => C * ((encProd (encProd encUnary encBits)
+            (encChoiceOut encMsg) p).length + 1) ^ D +
+          8 * mono2D (fun _ => TG) 0 (2 * p.1.1 + 2 * (ChoiceOut.state p.2).length +
+            ctLen p.1.1 p.1.2.length + 4))
+        (wordTail valid pkOf ctOf fixedBit adversary) := by
+  let encMid := encProd (encProd encUnary encBits) (encChoiceOut encMsg)
+  obtain ⟨cG, dG, hguard⟩ := computesInTimeOn_wordGuarded ctLen hvalid hpk hct hctLen
+  obtain ⟨cN, dN, hnone⟩ := computesInTimeOn_wordTailNone ctLen cG dG hguard
+  obtain ⟨cS, dS, hsome⟩ := computesInTimeOn_wordTailSome ctLen cG dG hguard
+  refine ⟨max cN cS, max dN dS, fun fixedBit adversary TG hTG => ?_⟩
+  cases fixedBit
+  · exact (hnone adversary TG hTG).mono fun p => Nat.add_le_add_right (Nat.mul_le_mul
+      (le_max_left cN cS) (Nat.pow_le_pow_right (Nat.succ_pos (encMid p).length)
+        (le_max_left dN dS))) _
+  · exact (hsome _ adversary TG hTG).mono fun p => Nat.add_le_add_right (Nat.mul_le_mul
+      (le_max_right cN cS) (Nat.pow_le_pow_right (Nat.succ_pos (encMid p).length)
+        (le_max_right dN dS))) _
+
+private theorem wordDist_step_le {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {pkOf : ℕ → List Bool → List Bool} (pkLen ctLen : ℕ → ℕ → ℕ)
+    (hpkLen : ∀ κ word, (pkOf κ word).length ≤ pkLen κ word.length)
+    {adversary : AdversaryOf Msg} {TC : ℕ → ℕ → ℕ} (TG : ℕ → ℕ)
+    (hTC : ComputesInTime (encChoiceOut encMsg) TC adversary.choose)
+    {cT dT D : ℕ} (hdT : dT ≤ D) {p : ℕ × List Bool} {choice : ChoiceOut Msg}
+    (hchSup : choice ∈ (ProbComp.eval (adversary.choose p.1 (pkOf p.1 p.2))).support) :
+    let M := mono2D TC p.1 (pkLen p.1 p.2.length)
+    let encW := encProd encUnary encBits
+    let encMid := encProd encW (encChoiceOut encMsg)
+    cT * ((encMid (p, choice)).length + 1) ^ dT + 8 * mono2D (fun _ => TG) 0 (2 * p.1 +
+        2 * (ChoiceOut.state choice).length + ctLen p.1 p.2.length + 4) ≤
+      cT * 7 ^ dT * (p.1 + p.2.length + M + 1) ^ D +
+        8 * mono2D (fun _ => TG) 0 (2 * p.1 + 2 * M + ctLen p.1 p.2.length + 4) := by
+  intro M encW encMid
+  have hW : (encW p).length + 1 ≤ 3 * (p.1 + p.2.length + M + 1) := by
+    have : (encW p).length ≤ 2 * p.1 + p.2.length + 1 := by dsimp only [encW]; enc_len
+    omega
+  have hchL : (encChoiceOut encMsg choice).length ≤ M :=
+    (hTC.on.length_le (p.1, pkOf p.1 p.2) hchSup).trans
+      (le_trans (le_mono2D TC p.1 _) (mono2D_mono TC le_rfl (hpkLen p.1 p.2)))
+  have hmid : (encMid (p, choice)).length + 1 ≤ 7 * (p.1 + p.2.length + M + 1) := by
+    have h1 : (encMid (p, choice)).length ≤
+        2 * (encW p).length + (encChoiceOut encMsg choice).length + 1 := by
+      dsimp only [encMid]; enc_len
+    omega
+  have hG1 := mul_pow_le_lin (c := cT) (d := dT) (D := D) (Nat.succ_pos _) hdT hmid
+  have hst : (ChoiceOut.state choice).length ≤ M := by
+    have hlenS : (ChoiceOut.state choice).length ≤ (encChoiceOut encMsg choice).length := by
+      simp only [encChoiceOut, length_encProd, ChoiceOut.state, encBits_apply]; omega
+    omega
+  exact Nat.add_le_add hG1 (Nat.mul_le_mul_left 8
+    (mono2D_mono (fun _ => TG) (le_rfl : 0 ≤ 0) (by omega)))
+
+/-- Explicit halting-time reduction bound for `Encryption.wordDistinguisher` with message encoding
+`encMsg`, admissibility `valid`, key extractor `pkOf`, ciphertext builder `ctOf`, and optional fixed
+bit `fixedBit`. The outer constants `C, D` depend only on `(valid, pkOf, ctOf)`—never on
+`fixedBit`, `adversary`, `TC`, or `TG`. -/
+theorem exists_computesInTime_wordDistinguisher {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {valid : ℕ → List Bool → Msg → Msg → Bool} {pkOf : ℕ → List Bool → List Bool}
+    {ctOf : ℕ → List Bool → List Bool → Msg → ProbComp (List Bool)}
+    (pkLen ctLen : ℕ → ℕ → ℕ)
+    (hvalid : ComputableInPolyTime
+      (fun p : ℕ × List Bool × Msg × Msg => valid p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encChallengePairInput encMsg) encBool)
+    (hpk : ComputableInPolyTime (fun p : ℕ × List Bool => pkOf p.1 p.2)
+      (encProd encUnary encBits) encBits)
+    (hct : IsPPTOn (encProd (encProd encUnary encBits) (encProd encBits encMsg)) encBits
+      (fun q => ctOf q.1.1 q.1.2 q.2.1 q.2.2))
+    (hpkLen : ∀ κ word, (pkOf κ word).length ≤ pkLen κ word.length)
+    (hctLen : ∀ κ word pk msg ct, ct ∈ (ProbComp.eval (ctOf κ word pk msg)).support →
+      ct.length ≤ ctLen κ word.length) :
+    ∃ C D : ℕ, ∀ (fixedBit : Option Bool) (adversary : AdversaryOf Msg)
+      (TC : ℕ → ℕ → ℕ) (TG : ℕ → ℕ),
+      ComputesInTime (encChoiceOut encMsg) TC adversary.choose →
+      ComputesInTimeOn encGuessInput encBool (fun p => TG (encGuessInput p).length)
+        (fun ⟨κ, st, ct⟩ => adversary.guess κ st ct) →
+      ComputesInTime encBool
+        (fun κ wordLen =>
+          let M := mono2D TC κ (pkLen κ wordLen)
+          C * (κ + wordLen + M + 1) ^ D +
+            8 * mono2D (fun _ => TG) 0 (2 * κ + 2 * M + ctLen κ wordLen + 4))
+        (wordDistinguisher valid pkOf ctOf fixedBit adversary) := by
+  let encW := encProd encUnary encBits
+  have hpkInPoly : ComputableInPolyTime (fun p : ℕ × List Bool => (p.1, pkOf p.1 p.2)) encW encW :=
+    .prod (ComputableInPolyTime.fst encUnary encBits) hpk
+  obtain ⟨cpk, dpk, hpkComp⟩ := computableInPolyTime_exists_timeAndSpace hpkInPoly
+  obtain ⟨cT, dT, htail⟩ := computesInTimeOn_wordTail ctLen hvalid hpk hct hctLen
+  obtain ⟨c₀, hbind⟩ := ComputesInTimeOn.bind_with (input := encW)
+  let D := max 1 (max dpk dT)
+  refine ⟨c₀ * 3 + 4 * cpk * 3 ^ dpk + cT * 7 ^ dT + 14, D,
+    fun fixedBit adversary TC TG hTC hTG => ?_⟩
+  let M : ℕ × List Bool → ℕ := fun p => mono2D TC p.1 (pkLen p.1 p.2.length)
+  have hW : ∀ p : ℕ × List Bool, (encW p).length + 1 ≤ 3 * (p.1 + p.2.length + M p + 1) :=
+    fun p => by have : (encW p).length ≤ 2 * p.1 + p.2.length + 1 := by dsimp only [encW]; enc_len
+                omega
+  have hchoose : ComputesInTimeOn encW (encChoiceOut encMsg)
+      (fun p => 2 * cpk * 3 ^ dpk * (p.1 + p.2.length + M p + 1) ^ D + M p + 4)
+      (fun p => adversary.choose p.1 (pkOf p.1 p.2)) := by
+    refine (hTC.on.preprocess hpkComp).mono fun p => ?_
+    have htpk := mul_pow_le_lin (c := 2 * cpk) (d := dpk) (D := D) (Nat.succ_pos _)
+      (by omega) (hW p)
+    have hTCp := le_trans (le_mono2D TC p.1 _) (mono2D_mono TC le_rfl (hpkLen p.1 p.2))
+    dsimp only [M] at *; nlinarith
+  have hcomp := hbind hchoose
+    (second := fun p ch => wordTail valid pkOf ctOf fixedBit adversary (p, ch))
+    (htail fixedBit adversary TG hTG)
+    (t₂' := fun p => cT * 7 ^ dT * (p.1 + p.2.length + M p + 1) ^ D +
+      8 * mono2D (fun _ => TG) 0 (2 * p.1 + 2 * M p + ctLen p.1 p.2.length + 4))
+    fun p choice hchSup => wordDist_step_le pkLen ctLen hpkLen TG hTC (by omega : dT ≤ D) hchSup
+  refine (hcomp.mono fun p => ?_).congr fun p => (eval_wordDistinguisher _ _ _ _ _ _ _).symm
+  have h1 : 1 ≤ p.1 + p.2.length + M p + 1 := Nat.succ_pos _
+  have hpow := Nat.one_le_pow D _ h1
+  have hc0 : c₀ * ((encW p).length + 1) ≤ c₀ * 3 * (p.1 + p.2.length + M p + 1) ^ D := by
+    have := Nat.le_self_pow (by omega : D ≠ 0) (p.1 + p.2.length + M p + 1)
+    nlinarith [hW p]
+  have hM : M p ≤ (p.1 + p.2.length + M p + 1) ^ D :=
+    Nat.le_trans (by omega) (Nat.le_self_pow (by omega : D ≠ 0) _)
+  dsimp only [M] at *; nlinarith
+
+end WordDistinguisher
+
+section LoRDistinguisher
+
+private theorem inv_lorRunConst {Msg : Type}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length)
+    {stGrow : ℕ → ℕ} {adversary : LoRAdversaryOf Msg}
+    (hstGrow : ∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+      (ChoiceOut.state ch).length ≤ st.length + stGrow κ)
+    {κ : ℕ} {pk : List Bool} {bit : Bool} {init : List Bool × List (List Bool)} :
+    ∀ i ls, ls ∈ (ProbComp.eval (lorRun encrypt adversary κ pk bit i init)).support →
+      ls.1.length ≤ init.1.length + i * stGrow κ ∧
+        (encList encBits ls.2).length ≤
+          (encList encBits init.2).length + i * (2 * ctLen κ pk.length + 1) := by
+  intro i ls hls
+  refine ProbComp.iterate_invariant i _ init
+    (fun k s => s.1.length ≤ init.1.length + k * stGrow κ ∧
+      (encList encBits s.2).length ≤
+        (encList encBits init.2).length + k * (2 * ctLen κ pk.length + 1))
+    (by simp) (fun k hk s hs next hnext => ?_) ls hls
+  simp only [lorStepOn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hnext
+  obtain ⟨ch, hch, ct, hct, rfl⟩ := hnext
+  have h1 := hstGrow κ s.1 s.2 ch hch
+  have h2 := hctLen κ pk (if bit then ChoiceOut.msg₁ ch else ChoiceOut.msg₀ ch) ct hct
+  have henc : (encList encBits (ct :: s.2)).length =
+      2 * ct.length + 1 + (encList encBits s.2).length := by
+    simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
+  refine ⟨by nlinarith [hs.1], by nlinarith [hs.2]⟩
+
+private theorem computesInTimeOn_lorStepEnc {Msg : Type} {encMsg : Msg ↪ List Bool}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
-    {te : ℕ → ℕ → ℕ → ℕ}
-    (hencrypt : ComputesInTimeOn (encKeyedInput encMsg) encBits
-      (fun ⟨k, pk, m⟩ => te k pk.length (encMsg m).length)
-      (fun ⟨k, pk, m⟩ => encrypt k pk m)) :
-    ∃ C D : ℕ, ∀ (pkLen ctLen : ℕ → ℕ) (q κ : ℕ) (r : LoRResource)
-      (adversary : LoRAdversaryOf Msg),
-      LoRAdversaryWithinTime encMsg pkLen ctLen q κ r adversary →
-      (∀ pk m c, pk.length ≤ pkLen κ → (encMsg m).length ≤ r.query →
-        c ∈ (ProbComp.eval (encrypt κ pk m)).support → c.length ≤ ctLen κ) →
-      Game.WithinTimeUpTo encBool pkLen κ
-        (C * (κ + pkLen κ + r.start + r.query + r.guess + q * (r.stateGrowth + ctLen κ + 1) +
-          mono2D (te κ) (pkLen κ) r.query + 1) ^ D)
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg)) :
+    ∃ C D cOut dOut : ℕ,
+      (∀ u : ((ℕ × List Bool × Bool) × (List Bool × List (List Bool))) × ChoiceOut Msg,
+        ∀ ct ∈ (ProbComp.eval (encrypt u.1.1.1 u.1.1.2.1
+          (if u.1.1.2.2 then ChoiceOut.msg₁ u.2 else ChoiceOut.msg₀ u.2))).support,
+          ct.length ≤ cOut * ((encProd (encProd (encProd encUnary (encProd encBits encBool))
+            encLoRLoopState) (encChoiceOut encMsg) u).length + 1) ^ dOut) ∧
+      ComputesInTimeOn (encProd (encProd (encProd encUnary (encProd encBits encBool))
+          encLoRLoopState) (encChoiceOut encMsg)) encBits
+        (fun u => C * ((encProd (encProd (encProd encUnary (encProd encBits encBool))
+          encLoRLoopState) (encChoiceOut encMsg) u).length + 1) ^ D)
+        (fun u => encrypt u.1.1.1 u.1.1.2.1
+          (if u.1.1.2.2 then ChoiceOut.msg₁ u.2 else ChoiceOut.msg₀ u.2)) := by
+  let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+  let encZC := encProd encZ (encChoiceOut encMsg)
+  let eIn (u : ((ℕ × List Bool × Bool) × (List Bool × List (List Bool))) × ChoiceOut Msg) :=
+    (u.1.1.1, u.1.1.2.1, if u.1.1.2.2 then ChoiceOut.msg₁ u.2 else ChoiceOut.msg₀ u.2)
+  have heInPoly : ComputableInPolyTime eIn encZC (encKeyedInput encMsg) := by
+    dsimp only [eIn, encZC, encZ, encKeyedInput, encChoiceOut, encLoRLoopState]; fun_prop
+  obtain ⟨ce, de, heComp⟩ := computableInPolyTime_exists_timeAndSpace heInPoly
+  obtain ⟨cELen, dELen, heLen⟩ := heInPoly.isPPTOn.length_le
+  obtain ⟨tEnc, hEncPB, hEncTime⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hencrypt
+  obtain ⟨cEnc, dEnc, hEncLe⟩ := hEncPB.exists_le
+  obtain ⟨cOut, dOut, hOutLe⟩ := hencrypt.length_le
+  have hEL : ∀ u, (encKeyedInput encMsg (eIn u)).length + 1 ≤
+      (cELen + 1) * ((encZC u).length + 1) ^ dELen := fun u => by
+    have hl := heLen u (eIn u) (by simp)
+    have hp := Nat.one_le_pow dELen _ (Nat.succ_pos (encZC u).length)
+    nlinarith
+  let D := max de (dELen * dEnc)
+  refine ⟨2 * ce + cEnc * (cELen + 1) ^ dEnc + 4, D, cOut * (cELen + 1) ^ dOut, dELen * dOut,
+    fun u ct hctSup => ?_, ?_⟩
+  · exact (hOutLe (eIn u) ct hctSup).trans (mul_pow_le_scale (Nat.succ_pos _) le_rfl (hEL u))
+  · refine (hEncTime.preprocess heComp).mono fun u => ?_
+    have h1 : 1 ≤ (encZC u).length + 1 := Nat.succ_pos _
+    have hstep := (hEncLe _).trans (mul_pow_le_scale (c := cEnc) (D := D) h1
+      (le_max_right de (dELen * dEnc)) (hEL u))
+    have hte1 := Nat.mul_le_mul_left ce (Nat.pow_le_pow_right h1 (le_max_left de (dELen * dEnc)))
+    have h4 := Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+    nlinarith
+
+private theorem computesInTimeOn_lorStepTail {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg)) :
+    ∃ C D : ℕ, ComputesInTimeOn
+        (encProd (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState)
+          (encChoiceOut encMsg)) encLoRLoopState
+        (fun u => C * ((encProd (encProd (encProd encUnary (encProd encBits encBool))
+          encLoRLoopState) (encChoiceOut encMsg) u).length + 1) ^ D)
+        (fun u => do
+          let ct ← encrypt u.1.1.1 u.1.1.2.1
+            (if u.1.1.2.2 then ChoiceOut.msg₁ u.2 else ChoiceOut.msg₀ u.2)
+          pure (ChoiceOut.state u.2, ct :: u.1.2.2)) := by
+  let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+  let encZC := encProd encZ (encChoiceOut encMsg)
+  obtain ⟨cE, dE, cOut, dOut, hOut, hEnc⟩ := computesInTimeOn_lorStepEnc hencrypt
+  let pack (v : (((ℕ × List Bool × Bool) × (List Bool × List (List Bool))) × ChoiceOut Msg) ×
+      List Bool) := (ChoiceOut.state v.1.2, v.2 :: v.1.1.2.2)
+  have hpackPoly : ComputableInPolyTime pack (encProd encZC encBits) encLoRLoopState := by
+    dsimp only [pack, encZC, encZ, encChoiceOut, encLoRLoopState]; fun_prop
+  obtain ⟨cp, dp, hpComp⟩ := computableInPolyTime_exists_timeAndSpace hpackPoly
+  obtain ⟨c₁, hbind2⟩ := ComputesInTimeOn.bind_with (input := encZC)
+  let D := max 1 (max dE (max 1 dOut * dp))
+  refine ⟨c₁ + 2 * cE + cp * (2 * cOut + 3) ^ dp + 4, D, ?_⟩
+  refine (hbind2 hEnc hpComp.computesInTimeOn
+    (t₂' := fun u => cp * (2 * cOut + 3) ^ dp * ((encZC u).length + 1) ^ (max 1 dOut * dp))
+    fun u ct hctSup => ?_).mono fun u => ?_
+  · have h1 : 1 ≤ (encZC u).length + 1 := Nat.succ_pos _
+    have hV : (encProd encZC encBits (u, ct)).length + 1 ≤
+        (2 * cOut + 3) * ((encZC u).length + 1) ^ max 1 dOut := by
+      have hv : (encProd encZC encBits (u, ct)).length ≤ 2 * (encZC u).length + ct.length + 1 := by
+        enc_len
+      have hp1 := Nat.le_self_pow (by omega : max 1 dOut ≠ 0) ((encZC u).length + 1)
+      have hp2 := Nat.pow_le_pow_right h1 (le_max_right 1 dOut)
+      have hp0 := Nat.one_le_pow (max 1 dOut) _ h1
+      have hctB := hOut u ct hctSup
+      nlinarith
+    exact mul_pow_le_scale (c := cp) (d := dp) (D := max 1 dOut * dp) h1 le_rfl hV
+  · set L := (encZC u).length + 1
+    have h1 : 1 ≤ L := Nat.succ_pos _
+    have hc1 := Nat.mul_le_mul_left c₁ (Nat.le_self_pow (by omega : D ≠ 0) L)
+    have hcE : 2 * (cE * L ^ dE) ≤ 2 * cE * L ^ D :=
+      (Nat.mul_assoc 2 cE (L ^ dE)).symm ▸
+        Nat.mul_le_mul_left (2 * cE) (Nat.pow_le_pow_right h1 (by omega))
+    have hcp := Nat.mul_le_mul_left (cp * (2 * cOut + 3) ^ dp)
+      (Nat.pow_le_pow_right h1 (show max 1 dOut * dp ≤ D by omega))
+    have h4 : 4 ≤ 4 * L ^ D := by simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+    calc c₁ * L + 2 * (cE * L ^ dE) +
+          cp * (2 * cOut + 3) ^ dp * L ^ (max 1 dOut * dp) + 4
+        ≤ c₁ * L ^ D + 2 * cE * L ^ D + cp * (2 * cOut + 3) ^ dp * L ^ D + 4 * L ^ D :=
+          Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hc1 hcE) hcp) h4
+      _ = (c₁ + 2 * cE + cp * (2 * cOut + 3) ^ dp + 4) * L ^ D := by ring
+
+private theorem lorStep_finish_le {c₀ cq dq cT dT D wl B Q : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hwl : wl ≤ 10 * B) :
+    c₀ * wl + 2 * (2 * cq * 10 ^ dq * B ^ D + Q + 4) + cT * 22 ^ dT * B ^ D + 4 ≤
+      (c₀ * 10 + 4 * cq * 10 ^ dq + cT * 22 ^ dT + 14) * B ^ D + 2 * Q := by
+  have hc0 : c₀ * wl ≤ c₀ * 10 * B ^ D := by
+    simpa using mul_pow_le_lin (c := c₀) (d := 1) (D := D) h1 hD hwl
+  have h12 : 12 ≤ 14 * B ^ D := by
+    simpa using Nat.le_trans (by decide : 12 ≤ 14) (Nat.mul_le_mul_left 14 (Nat.one_le_pow D _ h1))
+  calc c₀ * wl + 2 * (2 * cq * 10 ^ dq * B ^ D + Q + 4) + cT * 22 ^ dT * B ^ D + 4
+      ≤ c₀ * 10 * B ^ D + 2 * (2 * cq * 10 ^ dq * B ^ D + Q + 4) +
+          cT * 22 ^ dT * B ^ D + 4 := by omega
+    _ = (c₀ * 10 + 4 * cq * 10 ^ dq + cT * 22 ^ dT) * B ^ D + 2 * Q + 12 := by ring
+    _ ≤ (c₀ * 10 + 4 * cq * 10 ^ dq + cT * 22 ^ dT) * B ^ D + 2 * Q + 14 * B ^ D := by omega
+    _ = (c₀ * 10 + 4 * cq * 10 ^ dq + cT * 22 ^ dT + 14) * B ^ D + 2 * Q := by ring
+
+private theorem encLoRZ_len_le
+    (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :
+    (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState z).length ≤
+      4 * z.1.1 + 4 * z.1.2.1.length + 2 * z.2.1.length +
+        (encList encBits z.2.2).length + 9 := by
+  have h0 : (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState z).length ≤
+      4 * z.1.1 + 4 * z.1.2.1.length + 2 * z.2.1.length +
+        (encList encBits z.2.2).length + (encBool z.1.2.2).length + 8 := by
+    enc_len [encLoRLoopState]
+  have hb : (encBool z.1.2.2).length = 1 := by cases z.1.2.2 <;> rfl
+  omega
+
+private theorem encLoRZPair_len_le {q ctB stGrowB : ℕ} (Q : ℕ)
+    (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool)))
+    (ls : List Bool × List (List Bool))
+    (hs1 : ls.1.length ≤ z.2.1.length + q * stGrowB)
+    (hs2 : (encList encBits ls.2).length ≤ (encList encBits z.2.2).length + q * ctB) :
+    (encProd (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState)
+        encLoRLoopState (z, ls)).length + 1 ≤
+      25 * (z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+        q * stGrowB + q * ctB + Q + 1) := by
+  have hZ := encLoRZ_len_le z
+  have hL : (encLoRLoopState ls).length ≤ 2 * ls.1.length + (encList encBits ls.2).length + 1 := by
+    enc_len [encLoRLoopState]
+  have hP0 : (encProd (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState)
+      encLoRLoopState (z, ls)).length ≤
+      2 * (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState z).length +
+        (encLoRLoopState ls).length + 1 := by enc_len
+  omega
+
+private theorem encLoRStage_len_le {q ctB stGrowB : ℕ}
+    (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool)))
+    (ls : List Bool × List (List Bool))
+    (hs1 : ls.1.length ≤ z.2.1.length + q * stGrowB)
+    (hs2 : (encList encBits ls.2).length ≤ (encList encBits z.2.2).length + q * ctB) :
+    (encLoRStageInput (z.1.1, ls.1, ls.2)).length ≤
+      2 * z.1.1 + 2 * (z.2.1.length + q * stGrowB) +
+        (encList encBits z.2.2).length + q * ctB + 4 := by
+  have h0 : (encLoRStageInput (z.1.1, ls.1, ls.2)).length ≤
+      2 * z.1.1 + 2 * ls.1.length + (encList encBits ls.2).length + 4 := by
+    enc_len [encLoRStageInput]
+  omega
+
+private theorem computesInTimeOn_lorStep {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg)) :
+    ∃ C D : ℕ, ∀ (adversary : LoRAdversaryOf Msg) (TQ : ℕ → ℕ),
+      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
+        (fun p => TQ (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.query κ st tr) →
+      ComputesInTimeOn (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState)
+        encLoRLoopState
+        (fun z =>
+          let Q := mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, z.2.1, z.2.2)).length
+          C * (z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length + Q + 1) ^ D +
+            2 * Q)
+        (fun z => lorStepOn (fun _ _ _ _ => true) encrypt adversary z.1.1 z.1.2.1 z.1.2.2 z.2) := by
+  let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+  let encZC := encProd encZ (encChoiceOut encMsg)
+  let qIn (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) := (z.1.1, z.2.1, z.2.2)
+  have hqInPoly : ComputableInPolyTime qIn encZ encLoRStageInput := by
+    dsimp only [qIn, encZ, encLoRStageInput, encLoRLoopState]; fun_prop
+  obtain ⟨cq, dq, hqComp⟩ := computableInPolyTime_exists_timeAndSpace hqInPoly
+  obtain ⟨cT, dT, htail⟩ := computesInTimeOn_lorStepTail hencrypt
+  obtain ⟨c₀, hbind1⟩ := ComputesInTimeOn.bind_with (input := encZ)
+  let D := max 1 (max dq dT)
+  refine ⟨c₀ * 10 + 4 * cq * 10 ^ dq + cT * 22 ^ dT + 14, D, fun adversary TQ hTQ => ?_⟩
+  let Q (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    mono2D (fun _ => TQ) 0 (encLoRStageInput (qIn z)).length
+  let B (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length + Q z + 1
+  have hB : ∀ z, (encZ z).length + 1 ≤ 10 * B z := fun z => by
+    have h0 := encLoRZ_len_le z
+    dsimp only [encZ, B]; omega
+  have hq : ComputesInTimeOn encZ (encChoiceOut encMsg)
+      (fun z => 2 * cq * 10 ^ dq * B z ^ D + Q z + 4)
+      (fun z => adversary.query z.1.1 z.2.1 z.2.2) := by
+    refine (hTQ.preprocess hqComp).mono fun z => ?_
+    have hq1 := mul_pow_le_lin (c := 2 * cq) (d := dq) (D := D)
+      (show 1 ≤ B z by dsimp only [B]; omega) (by omega) (hB z)
+    have hq2 := le_mono2D (fun _ => TQ) 0 (encLoRStageInput (qIn z)).length
+    rw [show 2 * (cq * ((encZ z).length + 1) ^ dq) =
+        2 * cq * ((encZ z).length + 1) ^ dq by ring]
+    exact Nat.add_le_add (Nat.add_le_add hq1 hq2) le_rfl
+  have hcomp := hbind1 hq (second := fun z ch => do
+      let ct ← encrypt z.1.1 z.1.2.1
+        (if z.1.2.2 then ChoiceOut.msg₁ ch else ChoiceOut.msg₀ ch)
+      pure (ChoiceOut.state ch, ct :: z.2.2))
+    htail (t₂' := fun z => cT * 22 ^ dT * B z ^ D) fun z ch hchSup => by
+      have hchL : (encChoiceOut encMsg ch).length ≤ Q z :=
+        (hTQ.length_le (qIn z) hchSup).trans (le_mono2D (fun _ => TQ) 0 _)
+      have hzc : (encZC (z, ch)).length + 1 ≤ 22 * B z := by
+        have h0 : (encZC (z, ch)).length ≤
+            2 * (encZ z).length + (encChoiceOut encMsg ch).length + 1 := by
+          dsimp only [encZC]; enc_len
+        have := hB z; dsimp only [B] at *; omega
+      exact mul_pow_le_lin (c := cT) (d := dT) (D := D) (Nat.succ_pos _) (by omega) hzc
+  exact (hcomp.mono fun z => lorStep_finish_le (by dsimp only [B]; omega) (by omega)
+    (hB z)).congr fun z => rfl
+
+private theorem lorRunConst_step_le {Msg : Type}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length)
+    {q i : ℕ} (hiq : i < q) {adversary : LoRAdversaryOf Msg} {TQ stGrow : ℕ → ℕ}
+    (hstGrow : ∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+      (ChoiceOut.state ch).length ≤ st.length + stGrow κ)
+    {z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))}
+    {ls : List Bool × List (List Bool)}
+    (hls : ls ∈ (ProbComp.eval (lorRun encrypt adversary z.1.1 z.1.2.1 z.1.2.2 i z.2)).support)
+    {cd dd cS dS D : ℕ} (hdD : dd ≤ D) (hsD : dS ≤ D) :
+    let stage := 2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+      (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+    let Q := mono2D (fun _ => TQ) 0 stage
+    let B := z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+      q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q + 1
+    let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+    2 * (cd * ((encProd encZ encLoRLoopState (z, ls)).length + 1) ^ dd) +
+      (cS * (z.1.1 + z.1.2.1.length + ls.1.length + (encList encBits ls.2).length +
+        mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 1) ^ dS +
+        2 * mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length) + 4 ≤
+      (2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q := by
+  intro stage Q B encZ
+  obtain ⟨hs1, hs2⟩ := inv_lorRunConst ctLen hctLen hstGrow i ls hls
+  have h1 : 1 ≤ B := by dsimp only [B]; omega
+  have hst1 : ls.1.length ≤ z.2.1.length + q * stGrow z.1.1 :=
+    hs1.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
+  have hst2 : (encList encBits ls.2).length ≤
+      (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) :=
+    hs2.trans (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) _)
+  have hsl : (encLoRStageInput (z.1.1, ls.1, ls.2)).length ≤ stage :=
+    encLoRStage_len_le z ls hst1 hst2
+  have hQl : mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length ≤ Q :=
+    mono2D_mono (fun _ => TQ) (le_rfl : 0 ≤ 0) hsl
+  have hBz : z.1.1 + z.1.2.1.length + ls.1.length + (encList encBits ls.2).length +
+      mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 1 ≤ B := by
+    dsimp only [B]; omega
+  have hP : (encProd encZ encLoRLoopState (z, ls)).length + 1 ≤ 25 * B :=
+    encLoRZPair_len_le Q z ls hst1 hst2
+  have htd := mul_pow_le_lin (c := cd) (d := dd) (D := D) h1 hdD hP
+  have hstB : cS * (z.1.1 + z.1.2.1.length + ls.1.length + (encList encBits ls.2).length +
+      mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 1) ^ dS ≤
+      cS * B ^ D := by
+    simpa using mul_pow_le_lin (c := cS) (d := dS) (D := D) h1 hsD (hBz.trans_eq (one_mul B).symm)
+  have h4 : 4 ≤ 4 * B ^ D := by simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+  calc 2 * (cd * ((encProd encZ encLoRLoopState (z, ls)).length + 1) ^ dd) +
+        (cS * (z.1.1 + z.1.2.1.length + ls.1.length + (encList encBits ls.2).length +
+          mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 1) ^ dS +
+          2 * mono2D (fun _ => TQ) 0 (encLoRStageInput (z.1.1, ls.1, ls.2)).length) + 4
+      ≤ 2 * (cd * 25 ^ dd * B ^ D) + (cS * B ^ D + 2 * Q) + 4 * B ^ D := by omega
+    _ = (2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q := by ring
+
+private theorem lorRunConst_succ_le {c₀ cd dd cS D i wl A B Q : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hw : wl ≤ 10 * B) :
+    let K := (c₀ * 10 + 2 * cd * 25 ^ dd + cS + 8) * B ^ D + 2 * Q
+    c₀ * wl + 2 * (2 ^ i * A + (2 ^ i - 1) * K) +
+      ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4 ≤
+      2 ^ (i + 1) * A + (2 ^ (i + 1) - 1) * K := by
+  intro K
+  have hc0 : c₀ * wl ≤ c₀ * 10 * B ^ D := by
+    simpa using mul_pow_le_lin (c := c₀) (d := 1) (D := D) h1 hD hw
+  have h4 : 4 ≤ 4 * B ^ D := by simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+  have hp2 : 1 ≤ 2 ^ i := Nat.one_le_pow i 2 (by omega)
+  have hpowS : 2 ^ (i + 1) = 2 * 2 ^ i := Nat.pow_succ'
+  have hsub : 2 * (2 ^ i - 1) + 1 = 2 ^ (i + 1) - 1 := by omega
+  have hK' : c₀ * wl + ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4 ≤ K := by
+    calc c₀ * wl + ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4
+        ≤ c₀ * 10 * B ^ D + ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4 * B ^ D := by
+          omega
+      _ = K := by dsimp only [K]; ring
+  calc c₀ * wl + 2 * (2 ^ i * A + (2 ^ i - 1) * K) +
+        ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4
+      = 2 * 2 ^ i * A + 2 * (2 ^ i - 1) * K +
+          (c₀ * wl + ((2 * cd * 25 ^ dd + cS + 4) * B ^ D + 2 * Q) + 4) := by ring
+    _ ≤ 2 ^ (i + 1) * A + 2 * (2 ^ i - 1) * K + K := by
+        rw [← hpowS]; exact Nat.add_le_add_left hK' _
+    _ = 2 ^ (i + 1) * A + (2 * (2 ^ i - 1) + 1) * K := by ring
+    _ = 2 ^ (i + 1) * A + (2 ^ (i + 1) - 1) * K := by rw [hsub]
+
+private theorem lorRunConst_finish {i A K C B D Q : ℕ} (hle : A + K ≤ C * B ^ D + 2 * Q) :
+    2 ^ i * A + (2 ^ i - 1) * K ≤ 2 ^ i * (C * B ^ D + 2 * Q) := by
+  have hsub := Nat.sub_le (2 ^ i) 1
+  calc 2 ^ i * A + (2 ^ i - 1) * K ≤ 2 ^ i * A + 2 ^ i * K :=
+        Nat.add_le_add_left (Nat.mul_le_mul_right K hsub) _
+    _ = 2 ^ i * (A + K) := by ring
+    _ ≤ 2 ^ i * (C * B ^ D + 2 * Q) := Nat.mul_le_mul_left _ hle
+
+private theorem computesInTimeOn_lorRunConst {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg))
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length) :
+    ∃ C D : ℕ, ∀ (q : ℕ) (adversary : LoRAdversaryOf Msg) (TQ stGrow : ℕ → ℕ),
+      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
+        (fun p => TQ (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.query κ st tr) →
+      (∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+        (ChoiceOut.state ch).length ≤ st.length + stGrow κ) →
+      ∀ i ≤ q, ComputesInTimeOn
+        (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState) encLoRLoopState
+        (fun z =>
+          let stage := 2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+            (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+          let Q := mono2D (fun _ => TQ) 0 stage
+          let B := z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+            q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q + 1
+          2 ^ i * (C * B ^ D + 2 * Q))
+        (fun z => lorRun encrypt adversary z.1.1 z.1.2.1 z.1.2.2 i z.2) := by
+  let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+  have hsndPoly : ComputableInPolyTime
+      (fun z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool)) => z.2)
+      encZ encLoRLoopState := by dsimp only [encZ, encLoRLoopState]; fun_prop
+  obtain ⟨cid, did, hidComp⟩ := computableInPolyTime_exists_timeAndSpace hsndPoly
+  have hdropPoly : ComputableInPolyTime
+      (fun p : ((ℕ × List Bool × Bool) × (List Bool × List (List Bool))) ×
+        (List Bool × List (List Bool)) => (p.1.1, p.2))
+      (encProd encZ encLoRLoopState) encZ := by dsimp only [encZ, encLoRLoopState]; fun_prop
+  obtain ⟨cd, dd, hdComp⟩ := computableInPolyTime_exists_timeAndSpace hdropPoly
+  obtain ⟨cS, dS, hstep⟩ := computesInTimeOn_lorStep hencrypt
+  obtain ⟨c₀, hbind⟩ := ComputesInTimeOn.bind_with (input := encZ)
+  let D := max 1 (max did (max dd dS))
+  refine ⟨cid * 10 ^ did + c₀ * 10 + 2 * cd * 25 ^ dd + cS + 8, D,
+    fun q adversary TQ stGrow hTQ hstGrow i hi => ?_⟩
+  let stage (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+      (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+  let Q (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    mono2D (fun _ => TQ) 0 (stage z)
+  let B (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+      q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q z + 1
+  have hBlen : ∀ z, (encZ z).length + 1 ≤ 10 * B z := fun z => by
+    have h0 := encLoRZ_len_le z
+    dsimp only [encZ, B]; omega
+  let A (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) := cid * 10 ^ did * B z ^ D
+  let K (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    (c₀ * 10 + 2 * cd * 25 ^ dd + cS + 8) * B z ^ D + 2 * Q z
+  have hrun : ComputesInTimeOn encZ encLoRLoopState (fun z => 2 ^ i * A z + (2 ^ i - 1) * K z)
+      (fun z => lorRun encrypt adversary z.1.1 z.1.2.1 z.1.2.2 i z.2) := by
+    induction i with
+    | zero =>
+      refine hidComp.computesInTimeOn.mono fun z => ?_
+      have h1 : 1 ≤ B z := by dsimp only [B]; omega
+      simpa [A] using mul_pow_le_lin (c := cid) (d := did) (D := D) h1 (by omega) (hBlen z)
+    | succ i ih =>
+      have hcomb := hbind (ih (Nat.le_of_succ_le hi))
+        (second := fun z ls => lorStepOn (fun _ _ _ _ => true) encrypt adversary
+          z.1.1 z.1.2.1 z.1.2.2 ls)
+        ((hstep adversary TQ hTQ).preprocess hdComp)
+        (t₂' := fun z => (2 * cd * 25 ^ dd + cS + 4) * B z ^ D + 2 * Q z) fun z ls hls =>
+        lorRunConst_step_le ctLen hctLen (by omega : i < q) hstGrow hls
+          (by omega) (by omega)
+      refine (hcomb.mono fun z => ?_).congr fun z => rfl
+      exact lorRunConst_succ_le (by dsimp only [B]; omega) (by omega) (hBlen z)
+  exact hrun.mono fun z => lorRunConst_finish
+    (Nat.le_of_eq (by dsimp only [A, K, Q, B, stage]; ring))
+
+private theorem lorRunAndGuess_step_le {Msg : Type}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length)
+    {q : ℕ} {adversary : LoRAdversaryOf Msg} {TQ TG stGrow : ℕ → ℕ}
+    (hstGrow : ∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+      (ChoiceOut.state ch).length ≤ st.length + stGrow κ)
+    {z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))}
+    {ls : List Bool × List (List Bool)}
+    (hls : ls ∈ (ProbComp.eval (lorRun encrypt adversary z.1.1 z.1.2.1 z.1.2.2 q z.2)).support)
+    {cg dg D : ℕ} (hgD : dg ≤ D) :
+    let stage := 2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+      (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+    let Q := mono2D (fun _ => TQ) 0 stage
+    let B := z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+      q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q + 1
+    let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+    2 * (cg * ((encProd encZ encLoRLoopState (z, ls)).length + 1) ^ dg) +
+      TG (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 4 ≤
+      (2 * cg * 25 ^ dg + 4) * B ^ D + mono2D (fun _ => TG) 0 stage := by
+  intro stage Q B encZ
+  obtain ⟨hs1, hs2⟩ := inv_lorRunConst ctLen hctLen hstGrow q ls hls
+  have h1 : 1 ≤ B := by dsimp only [B]; omega
+  have hsl : (encLoRStageInput (z.1.1, ls.1, ls.2)).length ≤ stage :=
+    encLoRStage_len_le z ls hs1 hs2
+  have hP : (encProd encZ encLoRLoopState (z, ls)).length + 1 ≤ 25 * B :=
+    encLoRZPair_len_le Q z ls hs1 hs2
+  have htg := mul_pow_le_lin (c := cg) (d := dg) (D := D) h1 hgD hP
+  have hG := le_trans (le_mono2D (fun _ => TG) 0 _)
+    (mono2D_mono (fun _ => TG) (le_rfl : 0 ≤ 0) hsl)
+  have h4 : 4 ≤ 4 * B ^ D := by simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+  calc 2 * (cg * ((encProd encZ encLoRLoopState (z, ls)).length + 1) ^ dg) +
+        TG (encLoRStageInput (z.1.1, ls.1, ls.2)).length + 4
+      ≤ 2 * (cg * 25 ^ dg * B ^ D) + mono2D (fun _ => TG) 0 stage + 4 * B ^ D := by omega
+    _ = (2 * cg * 25 ^ dg + 4) * B ^ D + mono2D (fun _ => TG) 0 stage := by ring
+
+private theorem lorRunAndGuess_finish_le {c₀ cg dg cR dR D q zl B Q G : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hrD : dR ≤ D) (hzl : zl ≤ 10 * B) :
+    c₀ * zl + 2 * (2 ^ q * (cR * B ^ dR + 2 * Q)) + ((2 * cg * 25 ^ dg + 4) * B ^ D + G) + 4 ≤
+      2 ^ (q + 1) * ((c₀ * 10 + 2 * cg * 25 ^ dg + cR + 8) * B ^ D + 2 * Q) + G := by
+  have hp2 := Nat.one_le_pow (q + 1) 2 (by omega)
+  have hc0 : c₀ * zl ≤ c₀ * 10 * B ^ D * 2 ^ (q + 1) := by
+    have hm : c₀ * zl ≤ c₀ * 10 * B ^ D := by
+      simpa using mul_pow_le_lin (c := c₀) (d := 1) (D := D) h1 hD hzl
+    exact hm.trans (Nat.le_mul_of_pos_right _ hp2)
+  have h2R : 2 * (2 ^ q * (cR * B ^ dR + 2 * Q)) ≤ 2 ^ (q + 1) * (cR * B ^ D + 2 * Q) := by
+    have hcR : cR * B ^ dR ≤ cR * B ^ D := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right h1 hrD)
+    rw [show 2 * (2 ^ q * (cR * B ^ dR + 2 * Q)) =
+        2 ^ (q + 1) * (cR * B ^ dR + 2 * Q) by rw [Nat.pow_succ']; ring]
+    exact Nat.mul_le_mul_left _ (Nat.add_le_add_right hcR _)
+  have hcg := Nat.le_mul_of_pos_right ((2 * cg * 25 ^ dg + 4) * B ^ D) hp2
+  have h4 : 4 ≤ 4 * B ^ D * 2 ^ (q + 1) := by
+    have h4B : 4 ≤ 4 * B ^ D := by simpa using Nat.mul_le_mul_left 4 (Nat.one_le_pow D _ h1)
+    exact h4B.trans (Nat.le_mul_of_pos_right _ hp2)
+  calc c₀ * zl + 2 * (2 ^ q * (cR * B ^ dR + 2 * Q)) +
+        ((2 * cg * 25 ^ dg + 4) * B ^ D + G) + 4
+      ≤ c₀ * 10 * B ^ D * 2 ^ (q + 1) + 2 ^ (q + 1) * (cR * B ^ D + 2 * Q) +
+          ((2 * cg * 25 ^ dg + 4) * B ^ D * 2 ^ (q + 1) + G) + 4 * B ^ D * 2 ^ (q + 1) :=
+        Nat.add_le_add (Nat.add_le_add (Nat.add_le_add hc0 h2R) (Nat.add_le_add hcg le_rfl)) h4
+    _ = 2 ^ (q + 1) * ((c₀ * 10 + 2 * cg * 25 ^ dg + cR + 8) * B ^ D + 2 * Q) + G := by ring
+
+private theorem computesInTimeOn_lorRunAndGuess {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg))
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length) :
+    ∃ C D : ℕ, ∀ (q : ℕ) (adversary : LoRAdversaryOf Msg) (TQ TG stGrow : ℕ → ℕ),
+      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
+        (fun p => TQ (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.query κ st tr) →
+      ComputesInTimeOn encLoRStageInput encBool
+        (fun p => TG (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.guess κ st tr) →
+      (∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+        (ChoiceOut.state ch).length ≤ st.length + stGrow κ) →
+      ComputesInTimeOn
+        (encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState) encBool
+        (fun z =>
+          let stage := 2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+            (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+          let Q := mono2D (fun _ => TQ) 0 stage
+          let G := mono2D (fun _ => TG) 0 stage
+          let B := z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+            q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q + 1
+          2 ^ (q + 1) * (C * B ^ D + 2 * Q) + G)
+        (fun z => do
+          let final ← lorRun encrypt adversary z.1.1 z.1.2.1 z.1.2.2 q z.2
+          adversary.guess z.1.1 final.1 final.2) := by
+  let encZ := encProd (encProd encUnary (encProd encBits encBool)) encLoRLoopState
+  have hguessInPoly : ComputableInPolyTime
+      (fun w : ((ℕ × List Bool × Bool) × (List Bool × List (List Bool))) ×
+        (List Bool × List (List Bool)) => (w.1.1.1, w.2.1, w.2.2))
+      (encProd encZ encLoRLoopState) encLoRStageInput := by
+    dsimp only [encZ, encLoRStageInput, encLoRLoopState]; fun_prop
+  obtain ⟨cg, dg, hgComp⟩ := computableInPolyTime_exists_timeAndSpace hguessInPoly
+  obtain ⟨cR, dR, hrun⟩ := computesInTimeOn_lorRunConst ctLen hencrypt hctLen
+  obtain ⟨c₀, hbind⟩ := ComputesInTimeOn.bind_with (input := encZ)
+  let D := max 1 (max dg dR)
+  refine ⟨c₀ * 10 + 2 * cg * 25 ^ dg + cR + 8, D,
+    fun q adversary TQ TG stGrow hTQ hTG hstGrow => ?_⟩
+  let stage (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    2 * z.1.1 + 2 * (z.2.1.length + q * stGrow z.1.1) +
+      (encList encBits z.2.2).length + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + 4
+  let Q (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    mono2D (fun _ => TQ) 0 (stage z)
+  let B (z : (ℕ × List Bool × Bool) × (List Bool × List (List Bool))) :=
+    z.1.1 + z.1.2.1.length + z.2.1.length + (encList encBits z.2.2).length +
+      q * stGrow z.1.1 + q * (2 * ctLen z.1.1 z.1.2.1.length + 1) + Q z + 1
+  have hBlen : ∀ z, (encZ z).length + 1 ≤ 10 * B z := fun z => by
+    have h0 := encLoRZ_len_le z
+    dsimp only [encZ, B]; omega
+  have hcomb := hbind (hrun q adversary TQ stGrow hTQ hstGrow q le_rfl)
+    (second := fun z ls => adversary.guess z.1.1 ls.1 ls.2) (hTG.preprocess hgComp)
+    (t₂' := fun z => (2 * cg * 25 ^ dg + 4) * B z ^ D + mono2D (fun _ => TG) 0 (stage z))
+    fun z ls hls => lorRunAndGuess_step_le ctLen hctLen hstGrow hls (by omega)
+  refine hcomb.mono fun z => ?_
+  exact lorRunAndGuess_finish_le (show 1 ≤ B z by dsimp only [B]; omega) (by omega) (by omega)
+    (hBlen z)
+
+private theorem lorFixed_step_le {Msg : Type}
+    (ctLen : ℕ → ℕ → ℕ) {q : ℕ} {adversary : LoRAdversaryOf Msg}
+    {TS : ℕ → ℕ → ℕ} {TQ TG stGrow : ℕ → ℕ}
+    (hTS : ComputesInTime encBits TS adversary.start)
+    {cw dw cRG dRG D : ℕ} (hwD : dw ≤ D) (hrgD : dRG ≤ D)
+    {x : ℕ × List Bool × Bool} {st₀ : List Bool}
+    (hst₀ : st₀ ∈ (ProbComp.eval (adversary.start x.1 x.2.1)).support) :
+    let encX := encProd encUnary (encProd encBits encBool)
+    let S := mono2D TS x.1 x.2.1.length
+    let stage := 2 * x.1 + 2 * (S + q * stGrow x.1) + q * (2 * ctLen x.1 x.2.1.length + 1) + 4
+    let Q := mono2D (fun _ => TQ) 0 stage
+    let G := mono2D (fun _ => TG) 0 stage
+    let B := x.1 + x.2.1.length + S + q * stGrow x.1 + q * (2 * ctLen x.1 x.2.1.length + 1) + Q + 1
+    let stage' := 2 * x.1 + 2 * (st₀.length + q * stGrow x.1) +
+      (encList encBits ([] : List (List Bool))).length + q * (2 * ctLen x.1 x.2.1.length + 1) + 4
+    let Q' := mono2D (fun _ => TQ) 0 stage'
+    let B' := x.1 + x.2.1.length + st₀.length +
+      (encList encBits ([] : List (List Bool))).length +
+      q * stGrow x.1 + q * (2 * ctLen x.1 x.2.1.length + 1) + Q' + 1
+    2 * (cw * ((encProd encX encBits (x, st₀)).length + 1) ^ dw) +
+        (2 ^ (q + 1) * (cRG * B' ^ dRG + 2 * Q') + mono2D (fun _ => TG) 0 stage') + 4 ≤
+      (2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G := by
+  intro encX S stage Q G B stage' Q' B'
+  have hst0 : st₀.length ≤ S :=
+    (hTS.on.length_le (x.1, x.2.1) hst₀).trans (le_mono2D TS x.1 x.2.1.length)
+  have h1 : 1 ≤ B := by dsimp only [B]; omega
+  have hXlen : (encX x).length + 1 ≤ 8 * B := by
+    have h0 : (encX x).length ≤ 4 * x.1 + 4 * x.2.1.length + (encBool x.2.2).length + 4 := by
+      dsimp only [encX]; enc_len
+    have hb : (encBool x.2.2).length = 1 := by cases x.2.2 <;> rfl
+    dsimp only [B]; omega
+  have hP : (encProd encX encBits (x, st₀)).length + 1 ≤ 17 * B := by
+    have : (encProd encX encBits (x, st₀)).length ≤ 2 * (encX x).length + st₀.length + 1 := by
+      enc_len
+    dsimp only [B] at *; omega
+  have htw : 2 * (cw * ((encProd encX encBits (x, st₀)).length + 1) ^ dw) ≤
+      2 * cw * 17 ^ dw * 2 ^ (q + 1) * B ^ D := by
+    have htw0 := Nat.mul_le_mul_left 2 (mul_pow_le_lin (c := cw) (d := dw) (D := D) h1 hwD hP)
+    have htw1 : 2 * (cw * ((encProd encX encBits (x, st₀)).length + 1) ^ dw) ≤
+        2 * cw * 17 ^ dw * B ^ D := by simpa only [Nat.mul_assoc] using htw0
+    exact (htw1.trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow (q + 1) 2 (by omega)))).trans_eq
+      (by ring)
+  have hstL : stage' ≤ stage := by
+    dsimp only [stage', stage]; simp only [encList_nil, List.length_nil]; omega
+  have hQQ : Q' ≤ Q := mono2D_mono (fun _ => TQ) (le_rfl : 0 ≤ 0) hstL
+  have hQ : 2 ^ (q + 1) * (2 * Q') ≤ 2 ^ (q + 1) * (2 * Q) :=
+    Nat.mul_le_mul_left _ (Nat.mul_le_mul_left 2 hQQ)
+  have hG : mono2D (fun _ => TG) 0 stage' ≤ G :=
+    mono2D_mono (fun _ => TG) (le_rfl : 0 ≤ 0) hstL
+  have hBc : 2 ^ (q + 1) * (cRG * B' ^ dRG) ≤ cRG * 2 ^ (q + 1) * B ^ D := by
+    have hB' : B' ≤ 1 * B := by
+      dsimp only [B', B]; simp only [encList_nil, List.length_nil]; omega
+    have h0 : cRG * B' ^ dRG ≤ cRG * B ^ D := by
+      simpa using mul_pow_le_lin (c := cRG) (d := dRG) (D := D) h1 hrgD hB'
+    calc 2 ^ (q + 1) * (cRG * B' ^ dRG) ≤ 2 ^ (q + 1) * (cRG * B ^ D) :=
+          Nat.mul_le_mul_left _ h0
+      _ = cRG * 2 ^ (q + 1) * B ^ D := by ring
+  have h4 : 4 ≤ 4 * 2 ^ (q + 1) * B ^ D := by
+    have h4p : 4 ≤ 4 * 2 ^ (q + 1) :=
+      Nat.le_mul_of_pos_right 4 (Nat.one_le_pow (q + 1) 2 (by omega))
+    have h4B := h4p.trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow D _ h1))
+    simpa only [Nat.mul_assoc] using h4B
+  calc 2 * (cw * ((encProd encX encBits (x, st₀)).length + 1) ^ dw) +
+        (2 ^ (q + 1) * (cRG * B' ^ dRG + 2 * Q') + mono2D (fun _ => TG) 0 stage') + 4
+      = 2 * (cw * ((encProd encX encBits (x, st₀)).length + 1) ^ dw) +
+          2 ^ (q + 1) * (cRG * B' ^ dRG) + 2 ^ (q + 1) * (2 * Q') +
+          mono2D (fun _ => TG) 0 stage' + 4 := by ring
+    _ ≤ 2 * cw * 17 ^ dw * 2 ^ (q + 1) * B ^ D + cRG * 2 ^ (q + 1) * B ^ D +
+          2 ^ (q + 1) * (2 * Q) + G + 4 * 2 ^ (q + 1) * B ^ D := by omega
+    _ = (2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G := by ring
+
+private theorem lorFixed_finish_le {c₁ cs ds cw dw cRG D q xl S B Q G : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hxl : xl ≤ 8 * B) (hS : S ≤ B) :
+    c₁ * xl + 2 * (2 * cs * 8 ^ ds * B ^ D + S + 4) +
+        ((2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G) + 4 ≤
+      2 ^ (q + 1) * ((c₁ * 8 + 4 * cs * 8 ^ ds + 2 * cw * 17 ^ dw + cRG + 18) * B ^ D +
+        2 * Q) + G := by
+  have hp2 := Nat.one_le_pow (q + 1) 2 (by omega)
+  have hc1 : c₁ * xl ≤ c₁ * 8 * 2 ^ (q + 1) * B ^ D := by
+    have hm : c₁ * xl ≤ c₁ * 8 * B ^ D := by
+      simpa using mul_pow_le_lin (c := c₁) (d := 1) (D := D) h1 hD hxl
+    exact (hm.trans (Nat.le_mul_of_pos_right _ hp2)).trans_eq (by ring)
+  have hS' : 2 * S ≤ 2 * 2 ^ (q + 1) * B ^ D := by
+    have hSB : S ≤ B ^ D := hS.trans (Nat.le_self_pow (Nat.ne_of_gt hD) B)
+    exact ((Nat.mul_le_mul_left 2 hSB).trans (Nat.le_mul_of_pos_right _ hp2)).trans_eq (by ring)
+  have h12 : 12 ≤ 12 * 2 ^ (q + 1) * B ^ D := by
+    have h12p : 12 ≤ 12 * 2 ^ (q + 1) := Nat.le_mul_of_pos_right 12 hp2
+    have h12B := h12p.trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow D _ h1))
+    simpa only [Nat.mul_assoc] using h12B
+  have hst := Nat.le_mul_of_pos_right (4 * cs * 8 ^ ds * B ^ D) hp2
+  calc c₁ * xl + 2 * (2 * cs * 8 ^ ds * B ^ D + S + 4) +
+        ((2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G) + 4
+      = c₁ * xl + (4 * cs * 8 ^ ds * B ^ D + 2 * S) +
+          ((2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G) +
+          12 := by ring
+    _ ≤ c₁ * 8 * 2 ^ (q + 1) * B ^ D +
+          (4 * cs * 8 ^ ds * B ^ D * 2 ^ (q + 1) + 2 * 2 ^ (q + 1) * B ^ D) +
+          ((2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B ^ D + 2 ^ (q + 1) * (2 * Q) + G) +
+          12 * 2 ^ (q + 1) * B ^ D := by omega
+    _ = 2 ^ (q + 1) * ((c₁ * 8 + 4 * cs * 8 ^ ds + 2 * cw * 17 ^ dw + cRG + 18) * B ^ D +
+          2 * Q) + G := by ring
+
+private theorem computesInTimeOn_lorFixed {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg))
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length) :
+    ∃ C D : ℕ, ∀ (q : ℕ) (adversary : LoRAdversaryOf Msg) (TS : ℕ → ℕ → ℕ)
+      (TQ TG stGrow : ℕ → ℕ),
+      ComputesInTime encBits TS adversary.start →
+      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
+        (fun p => TQ (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.query κ st tr) →
+      ComputesInTimeOn encLoRStageInput encBool
+        (fun p => TG (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.guess κ st tr) →
+      (∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+        (ChoiceOut.state ch).length ≤ st.length + stGrow κ) →
+      ComputesInTimeOn (encProd encUnary (encProd encBits encBool)) encBool
+        (fun x =>
+          let S := mono2D TS x.1 x.2.1.length
+          let stage := 2 * x.1 + 2 * (S + q * stGrow x.1) +
+            q * (2 * ctLen x.1 x.2.1.length + 1) + 4
+          let Q := mono2D (fun _ => TQ) 0 stage
+          let G := mono2D (fun _ => TG) 0 stage
+          let B := x.1 + x.2.1.length + S + q * stGrow x.1 +
+            q * (2 * ctLen x.1 x.2.1.length + 1) + Q + 1
+          2 ^ (q + 1) * (C * B ^ D + 2 * Q) + G)
+        (fun x => lorDistinguisher encrypt (fun _ => q) adversary x.2.2 x.1 x.2.1) := by
+  let encX := encProd encUnary (encProd encBits encBool)
+  let encZ := encProd encX encLoRLoopState
+  have hstInPoly : ComputableInPolyTime (fun x : ℕ × List Bool × Bool => (x.1, x.2.1))
+      encX (encProd encUnary encBits) := by dsimp only [encX]; fun_prop
+  obtain ⟨cs, ds, hsComp⟩ := computableInPolyTime_exists_timeAndSpace hstInPoly
+  have hwrapPoly : ComputableInPolyTime (fun p : (ℕ × List Bool × Bool) × List Bool =>
+      (p.1, (p.2, ([] : List (List Bool))))) (encProd encX encBits) encZ := by
+    dsimp only [encZ, encX, encLoRLoopState]; fun_prop
+  obtain ⟨cw, dw, hwComp⟩ := computableInPolyTime_exists_timeAndSpace hwrapPoly
+  obtain ⟨cRG, dRG, hRG⟩ := computesInTimeOn_lorRunAndGuess ctLen hencrypt hctLen
+  obtain ⟨c₁, hbind⟩ := ComputesInTimeOn.bind_with (input := encX)
+  let D := max 1 (max ds (max dw dRG))
+  refine ⟨c₁ * 8 + 4 * cs * 8 ^ ds + 2 * cw * 17 ^ dw + cRG + 18, D,
+    fun q adversary TS TQ TG stGrow hTS hTQ hTG hstGrow => ?_⟩
+  let S (x : ℕ × List Bool × Bool) := mono2D TS x.1 x.2.1.length
+  let stage (x : ℕ × List Bool × Bool) :=
+    2 * x.1 + 2 * (S x + q * stGrow x.1) + q * (2 * ctLen x.1 x.2.1.length + 1) + 4
+  let Q (x : ℕ × List Bool × Bool) := mono2D (fun _ => TQ) 0 (stage x)
+  let B (x : ℕ × List Bool × Bool) :=
+    x.1 + x.2.1.length + S x + q * stGrow x.1 + q * (2 * ctLen x.1 x.2.1.length + 1) + Q x + 1
+  have hXlen : ∀ x, (encX x).length + 1 ≤ 8 * B x := fun x => by
+    have h0 : (encX x).length ≤ 4 * x.1 + 4 * x.2.1.length + (encBool x.2.2).length + 4 := by
+      dsimp only [encX]; enc_len
+    have hb : (encBool x.2.2).length = 1 := by cases x.2.2 <;> rfl
+    dsimp only [B]; omega
+  have hstart : ComputesInTimeOn encX encBits
+      (fun x => 2 * cs * 8 ^ ds * B x ^ D + S x + 4) (fun x => adversary.start x.1 x.2.1) := by
+    refine (hTS.on.preprocess hsComp).mono fun x => ?_
+    have hts := mul_pow_le_lin (c := 2 * cs) (d := ds) (D := D)
+      (show 1 ≤ B x by dsimp only [B]; omega) (by omega) (hXlen x)
+    have hS := le_mono2D TS x.1 x.2.1.length
+    rw [show 2 * (cs * ((encX x).length + 1) ^ ds) =
+        2 * cs * ((encX x).length + 1) ^ ds by ring]
+    exact Nat.add_le_add (Nat.add_le_add hts hS) le_rfl
+  have hcomb := hbind hstart
+    (second := fun x st₀ => do
+      let final ← lorRun encrypt adversary x.1 x.2.1 x.2.2 q (st₀, [])
+      adversary.guess x.1 final.1 final.2)
+    ((hRG q adversary TQ TG stGrow hTQ hTG hstGrow).preprocess hwComp)
+    (t₂' := fun x => (2 * cw * 17 ^ dw + cRG + 4) * 2 ^ (q + 1) * B x ^ D +
+      2 ^ (q + 1) * (2 * Q x) + mono2D (fun _ => TG) 0 (stage x))
+    fun x st₀ hst₀ => lorFixed_step_le ctLen hTS (by omega : dw ≤ D) (by omega : dRG ≤ D) hst₀
+  refine (hcomb.mono fun x =>
+    lorFixed_finish_le (by dsimp only [B]; omega) (by omega) (hXlen x)
+      (by dsimp only [B]; omega)).congr fun x => by
+    simp [lorDistinguisher, lorDistinguisherOn, lorRunOn]
+
+private theorem lorKey_fixed_le {cm dm cF dF D q xl B Q G : ℕ}
+    (h1 : 1 ≤ B) (hmD : dm ≤ D) (hfD : dF ≤ D) (hxl : xl ≤ 8 * B) :
+    2 * (cm * xl ^ dm) + (2 ^ (q + 1) * (cF * B ^ dF + 2 * Q) + G) + 4 ≤
+      2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B ^ D + 2 * Q) + G := by
+  have hp2 := Nat.one_le_pow (q + 1) 2 (by omega)
+  have hpow1 := Nat.one_le_pow D _ h1
+  have hcm : 2 * (cm * xl ^ dm) ≤ 2 * cm * 8 ^ dm * B ^ D * 2 ^ (q + 1) := by
+    have h0 := Nat.mul_le_mul_left 2 (mul_pow_le_lin (c := cm) (d := dm) (D := D) h1 hmD hxl)
+    have h0' : 2 * (cm * xl ^ dm) ≤ 2 * cm * 8 ^ dm * B ^ D := by
+      simpa only [Nat.mul_assoc] using h0
+    exact h0'.trans (Nat.le_mul_of_pos_right _ hp2)
+  have hcF : cF * B ^ dF ≤ cF * B ^ D := Nat.mul_le_mul_left cF (Nat.pow_le_pow_right h1 hfD)
+  have h4 : 4 ≤ 4 * B ^ D * 2 ^ (q + 1) := by
+    have h4B : 4 ≤ 4 * B ^ D := by simpa using Nat.mul_le_mul_left 4 hpow1
+    exact h4B.trans (Nat.le_mul_of_pos_right _ hp2)
+  have hcFq : 2 ^ (q + 1) * (cF * B ^ dF + 2 * Q) ≤ 2 ^ (q + 1) * (cF * B ^ D + 2 * Q) :=
+    Nat.mul_le_mul_left _ (Nat.add_le_add_right hcF _)
+  calc 2 * (cm * xl ^ dm) + (2 ^ (q + 1) * (cF * B ^ dF + 2 * Q) + G) + 4
+      ≤ 2 * cm * 8 ^ dm * B ^ D * 2 ^ (q + 1) +
+          2 ^ (q + 1) * (cF * B ^ D + 2 * Q) + G + 4 * B ^ D * 2 ^ (q + 1) := by omega
+    _ = 2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B ^ D + 2 * Q) + G := by ring
+
+private theorem lorKey_step_le {c₀ cm dm cF cx dx D q xl B Q G : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hxl : xl ≤ 8 * B) :
+    c₀ * xl + 2 * (2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B ^ D + 2 * Q) + G) +
+        cx * 17 ^ dx * B ^ D + 4 ≤
+      (c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) * 2 ^ (q + 1) * B ^ D +
+        2 ^ (q + 1) * (4 * Q) + 2 * G := by
+  have hp2 := Nat.one_le_pow (q + 1) 2 (by omega)
+  have hc0 : c₀ * xl ≤ c₀ * 8 * 2 ^ (q + 1) * B ^ D := by
+    have hm : c₀ * xl ≤ c₀ * 8 * B ^ D := by
+      simpa using mul_pow_le_lin (c := c₀) (d := 1) (D := D) h1 hD hxl
+    exact (hm.trans (Nat.le_mul_of_pos_right _ hp2)).trans_eq (by ring)
+  have hcx := Nat.le_mul_of_pos_right (cx * 17 ^ dx * B ^ D) hp2
+  have h4 : 4 ≤ 4 * 2 ^ (q + 1) * B ^ D := by
+    have h4p : 4 ≤ 4 * 2 ^ (q + 1) := Nat.le_mul_of_pos_right 4 hp2
+    have h4B := h4p.trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow D _ h1))
+    simpa only [Nat.mul_assoc] using h4B
+  calc c₀ * xl + 2 * (2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B ^ D + 2 * Q) + G) +
+        cx * 17 ^ dx * B ^ D + 4
+      ≤ c₀ * 8 * 2 ^ (q + 1) * B ^ D +
+          2 * (2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B ^ D + 2 * Q) + G) +
+          cx * 17 ^ dx * B ^ D * 2 ^ (q + 1) + 4 * 2 ^ (q + 1) * B ^ D := by omega
+    _ = (c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) * 2 ^ (q + 1) * B ^ D +
+          2 ^ (q + 1) * (4 * Q) + 2 * G := by ring
+
+private theorem lorKey_finish_le {c₁ c₀ cm dm cF cx dx D q wl B Q G : ℕ}
+    (h1 : 1 ≤ B) (hD : 1 ≤ D) (hwl : wl ≤ 3 * B) :
+    c₁ * wl + 2 * 1 +
+        ((c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) * 2 ^ (q + 1) * B ^ D +
+          2 ^ (q + 1) * (4 * Q) + 2 * G) + 4 ≤
+      2 ^ (q + 1) *
+          ((c₁ * 3 + c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 18) * B ^ D + 4 * Q) +
+        2 * G := by
+  have hp2 := Nat.one_le_pow (q + 1) 2 (by omega)
+  have hc1 : c₁ * wl ≤ c₁ * 3 * 2 ^ (q + 1) * B ^ D := by
+    have hm : c₁ * wl ≤ c₁ * 3 * B ^ D := by
+      simpa using mul_pow_le_lin (c := c₁) (d := 1) (D := D) h1 hD hwl
+    exact (hm.trans (Nat.le_mul_of_pos_right _ hp2)).trans_eq (by ring)
+  have h6 : 6 ≤ 6 * 2 ^ (q + 1) * B ^ D := by
+    have h6p : 6 ≤ 6 * 2 ^ (q + 1) := Nat.le_mul_of_pos_right 6 hp2
+    have h6B := h6p.trans (Nat.le_mul_of_pos_right _ (Nat.one_le_pow D _ h1))
+    simpa only [Nat.mul_assoc] using h6B
+  calc c₁ * wl + 2 * 1 +
+        ((c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) * 2 ^ (q + 1) * B ^ D +
+          2 ^ (q + 1) * (4 * Q) + 2 * G) + 4
+      ≤ c₁ * 3 * 2 ^ (q + 1) * B ^ D +
+          ((c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) * 2 ^ (q + 1) * B ^ D +
+            2 ^ (q + 1) * (4 * Q) + 2 * G) + 6 * 2 ^ (q + 1) * B ^ D := by omega
+    _ = 2 ^ (q + 1) * ((c₁ * 3 + c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 18) *
+            B ^ D + 4 * Q) + 2 * G := by ring
+
+private theorem lorKey_encX_len_le {B : ℕ} {p : ℕ × List Bool} {b : Bool}
+    (hW : (encProd encUnary encBits p).length + 1 ≤ 3 * B) :
+    (encProd (encProd encUnary encBits) encBool (p, b)).length + 1 ≤ 8 * B := by
+  have h0 : (encProd (encProd encUnary encBits) encBool (p, b)).length ≤
+      2 * (encProd encUnary encBits p).length + (encBool b).length + 1 := by enc_len
+  have hb : (encBool b).length = 1 := by cases b <;> rfl
+  omega
+
+private theorem lorKey_xor_le {cx dx D B : ℕ} {x : (ℕ × List Bool) × Bool} {g : Bool}
+    (h1 : 1 ≤ B) (hxD : dx ≤ D)
+    (hX : (encProd (encProd encUnary encBits) encBool x).length + 1 ≤ 8 * B) :
+    cx * ((encProd (encProd (encProd encUnary encBits) encBool) encBool (x, g)).length + 1) ^ dx ≤
+      cx * 17 ^ dx * B ^ D := by
+  have h0 : (encProd (encProd (encProd encUnary encBits) encBool) encBool (x, g)).length ≤
+      2 * (encProd (encProd encUnary encBits) encBool x).length + (encBool g).length + 1 := by
+    enc_len
+  have hg : (encBool g).length = 1 := by cases g <;> rfl
+  have hz : (encProd (encProd (encProd encUnary encBits) encBool) encBool (x, g)).length + 1 ≤
+      17 * B := by omega
+  exact (mul_pow_le_lin (c := cx) (d := dx) (D := D) h1 hxD hz).trans_eq (by simp)
+
+/-- Explicit halting-time bound for `Encryption.lorKeyDistinguisher` with constant query count `q`.
+The outer constants `C, D` depend only on `encrypt`—never on `q`, `adversary`, `TS`, `TQ`, `TG`,
+or `stGrow`. -/
+theorem exists_computesInTime_lorKeyDistinguisherConst {Msg : Type} {encMsg : Msg ↪ List Bool}
+    {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)} (ctLen : ℕ → ℕ → ℕ)
+    (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits (fun ⟨κ, pk, msg⟩ => encrypt κ pk msg))
+    (hctLen : ∀ κ pk msg ct, ct ∈ (ProbComp.eval (encrypt κ pk msg)).support →
+      ct.length ≤ ctLen κ pk.length) :
+    ∃ C D : ℕ, ∀ (q : ℕ) (adversary : LoRAdversaryOf Msg) (TS : ℕ → ℕ → ℕ)
+      (TQ TG stGrow : ℕ → ℕ),
+      ComputesInTime encBits TS adversary.start →
+      ComputesInTimeOn encLoRStageInput (encChoiceOut encMsg)
+        (fun p => TQ (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.query κ st tr) →
+      ComputesInTimeOn encLoRStageInput encBool
+        (fun p => TG (encLoRStageInput p).length) (fun ⟨κ, st, tr⟩ => adversary.guess κ st tr) →
+      (∀ κ st tr ch, ch ∈ (ProbComp.eval (adversary.query κ st tr)).support →
+        (ChoiceOut.state ch).length ≤ st.length + stGrow κ) →
+      ComputesInTime encBool
+        (fun κ pkLen =>
+          let S := mono2D TS κ pkLen
+          let stage := 2 * κ + 2 * (S + q * stGrow κ) + q * (2 * ctLen κ pkLen + 1) + 4
+          let Q := mono2D (fun _ => TQ) 0 stage
+          let G := mono2D (fun _ => TG) 0 stage
+          let B := κ + pkLen + S + q * stGrow κ + q * (2 * ctLen κ pkLen + 1) + Q + 1
+          2 ^ (q + 1) * (C * B ^ D + 4 * Q) + 2 * G)
         (lorKeyDistinguisher encrypt (fun _ => q) adversary) := by
-  obtain ⟨cs, ds, c0, d0, cg, dg, cPS, dPS, cPR, dPR, cPG, dPG, hDistFn⟩ :=
-    computesInTime_lorDistinguisherConst (encMsg := encMsg)
-  obtain ⟨cPX, dPX, hXorFn⟩ := lorKeyDistinguisher_xor_tail (encrypt := encrypt)
-  refine ⟨1130 + 16 * cPS * 11 ^ dPS + 8 * cPR * 23 ^ dPR + 4 * c0 * 21 ^ d0 +
-      8 * cs * 24 ^ ds + 8 * cg * 49 ^ dg + 4 * cPG * 31 ^ dPG + cPX * 24 ^ dPX,
-    2 + max ds (max d0 (max dg (max dPS (max dPR (max dPG dPX))))),
-    fun pkLen ctLen q κ r adversary hadv hct => ?_⟩
-  obtain ⟨tAll, htAll, hDist⟩ := hDistFn encrypt te hencrypt pkLen ctLen q κ r adversary hadv hct
-  have hUnif : ComputesInTimeOn (encProd encUnary encBits) encBool (fun _ => 1)
-      (fun _ => ProbComp.uniform Bool) :=
-    ComputesInTimeOn.uniform_bool (encProd encUnary encBits)
-  have hMap := hXorFn q adversary tAll hDist
-  have hBind := ComputesInTimeOn.bind_with
-    (second := fun (x : ℕ × List Bool) (bit : Bool) =>
-      (fun g => g ^^ bit) <$> lorDistinguisher encrypt (fun _ => q) adversary bit x.1 x.2)
-    hUnif hMap
-    (t₂' := fun x =>
-      6 * (2 * (encProd encUnary encBits x).length + 2) + 2 * tAll x.1 x.2.length +
-        cPX * (2 * (2 * (encProd encUnary encBits x).length + 2) + 4) ^ dPX + 8)
-    fun x bit _ => by
-      have hlen : (encProd (encProd encUnary encBits) encBool (x, bit)).length ≤
-          2 * (encProd encUnary encBits x).length + 2 := by
-        have h1 : (encProd (encProd encUnary encBits) encBool (x, bit)).length =
-            2 * (encProd encUnary encBits x).length + 1 + (encBool bit).length := by
-          simp only [encProd_apply, List.length_append, length_delimit]
-        have h2 : (encBool bit).length = 1 := encBool_apply bit ▸ rfl
-        omega
-      dsimp only
-      gcongr
-  refine ⟨fun κ' lpk =>
-    6 * (2 * κ' + 1 + lpk) + 2 +
-      (6 * (2 * (2 * κ' + 1 + lpk) + 2) + 2 * tAll κ' lpk +
-        cPX * (2 * (2 * (2 * κ' + 1 + lpk) + 2) + 4) ^ dPX + 8) + 8,
-    fun lpk hlpk => ?_, ?_⟩
-  · have htl := htAll lpk hlpk
-    exact le_trans (by dsimp only; gcongr)
-      (lorKey_box_arith cs ds c0 d0 cg dg cPS dPS cPR dPR cPG dPG cPX dPX
-        κ (pkLen κ) r.start r.query r.guess q r.stateGrowth (ctLen κ)
-        (mono2D (te κ) (pkLen κ) r.query))
-  · refine (hBind.mono fun x => ?_).congr fun x => ?_
-    · rw [length_encKeyed]
-    · simp only [lorKeyDistinguisher, lorKeyDistinguisherOn, ProbComp.eval_bind, bind_pure_comp]
+  let encW := encProd encUnary encBits
+  let encX := encProd encW encBool
+  have hmapInPoly : ComputableInPolyTime (fun x : (ℕ × List Bool) × Bool => (x.1.1, x.1.2, x.2))
+      encX (encProd encUnary (encProd encBits encBool)) := by
+    dsimp only [encX, encW]; fun_prop
+  obtain ⟨cm, dm, hmComp⟩ := computableInPolyTime_exists_timeAndSpace hmapInPoly
+  have hxorPoly : ComputableInPolyTime (fun z : ((ℕ × List Bool) × Bool) × Bool => z.2 ^^ z.1.2)
+      (encProd encX encBool) encBool := by
+    refine (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool) (encOut := encBool)
+      fun p : Bool × Bool => p.1 ^^ p.2).comp (g := fun z : ((ℕ × List Bool) × Bool) × Bool =>
+        (z.2, z.1.2)) ?_
+    dsimp only [encX, encW]; fun_prop
+  obtain ⟨cx, dx, hxComp⟩ := computableInPolyTime_exists_timeAndSpace hxorPoly
+  obtain ⟨cF, dF, hfixed⟩ := computesInTimeOn_lorFixed ctLen hencrypt hctLen
+  obtain ⟨c₀, hmap⟩ := ComputesInTimeOn.map_with (input := encX)
+  obtain ⟨c₁, hbind⟩ := ComputesInTimeOn.bind_with (input := encW)
+  let D := max 1 (max dm (max dF dx))
+  refine ⟨c₁ * 3 + c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 18, D,
+    fun q adversary TS TQ TG stGrow hTS hTQ hTG hstGrow => ?_⟩
+  let S (p : ℕ × List Bool) := mono2D TS p.1 p.2.length
+  let stage (p : ℕ × List Bool) :=
+    2 * p.1 + 2 * (S p + q * stGrow p.1) + q * (2 * ctLen p.1 p.2.length + 1) + 4
+  let Q (p : ℕ × List Bool) := mono2D (fun _ => TQ) 0 (stage p)
+  let G (p : ℕ × List Bool) := mono2D (fun _ => TG) 0 (stage p)
+  let B (p : ℕ × List Bool) :=
+    p.1 + p.2.length + S p + q * stGrow p.1 + q * (2 * ctLen p.1 p.2.length + 1) + Q p + 1
+  have hW : ∀ p : ℕ × List Bool, (encW p).length + 1 ≤ 3 * B p := fun p => by
+    have : (encW p).length ≤ 2 * p.1 + p.2.length + 1 := by dsimp only [encW]; enc_len
+    dsimp only [B]; omega
+  have hX : ∀ p b, (encX (p, b)).length + 1 ≤ 8 * B p := fun p b => lorKey_encX_len_le (hW p)
+  have hfixed' : ComputesInTimeOn encX encBool
+      (fun x => 2 ^ (q + 1) * ((2 * cm * 8 ^ dm + cF + 4) * B x.1 ^ D + 2 * Q x.1) + G x.1)
+      (fun x => lorDistinguisher encrypt (fun _ => q) adversary x.2 x.1.1 x.1.2) :=
+    ((hfixed q adversary TS TQ TG stGrow hTS hTQ hTG hstGrow).preprocess hmComp).mono fun x =>
+      lorKey_fixed_le (by dsimp only [B]; omega) (by omega) (by omega) (hX x.1 x.2)
+  have hstep := hmap hfixed' (f := fun x g => g ^^ x.2) hxComp
+    (tf' := fun x => cx * 17 ^ dx * B x.1 ^ D) fun x g _ =>
+      lorKey_xor_le (by dsimp only [B]; omega) (by omega) (hX x.1 x.2)
+  have htot := hbind (ComputesInTimeOn.uniform_bool encW)
+    (second := fun p bit => (fun g => g ^^ bit) <$>
+      lorDistinguisher encrypt (fun _ => q) adversary bit p.1 p.2)
+    hstep (t₂' := fun p => (c₀ * 8 + 4 * cm * 8 ^ dm + 2 * cF + cx * 17 ^ dx + 12) *
+      2 ^ (q + 1) * B p ^ D + 2 ^ (q + 1) * (4 * Q p) + 2 * G p)
+    fun p b _ => lorKey_step_le (by dsimp only [B]; omega) (by omega) (hX p b)
+  refine (htot.mono fun p => lorKey_finish_le (by dsimp only [B]; omega) (by omega) (hW p)).congr
+    fun p => by
+      simp [lorKeyDistinguisher, lorKeyDistinguisherOn, ProbComp.eval_bind, ProbComp.eval_map,
+        PMF.map, Function.comp_def]
 
-end ConcreteLoRAdversary
-
-/-- Shared arithmetic envelope combining linear-in-length preparation overhead with a scaled
-polynomial tail step bound. -/
-theorem lwePrepStep_arith {κ lpk t1 arg kP kT cP dP cT dT e D S : ℕ}
-    (hS : 1 ≤ S) (hdP : dP ≤ D) (hedT : e * dT ≤ D) (hD : 1 ≤ D)
-    (h26 : 6 * (2 * κ + 1 + lpk) + 2 * (t1 + 4) + 8 ≤ 26 * S)
-    (hP : 2 * κ + 1 + lpk + 1 ≤ kP * S) (hT : arg ≤ kT * S ^ e) :
-    6 * (2 * κ + 1 + lpk) + 2 * (2 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) + t1 + 4) +
-      cT * arg ^ dT + 8 ≤
-      (26 + 4 * cP * kP ^ dP + cT * kT ^ dT) * S ^ D := by
-  have hP' : cP * (2 * κ + 1 + lpk + 1) ^ dP ≤ cP * kP ^ dP * S ^ D :=
-    mul_pow_le_lin hS hdP hP
-  have hT' : cT * arg ^ dT ≤ cT * kT ^ dT * S ^ D := mul_pow_le_scale hS hedT hT
-  have hSD : S ≤ S ^ D := Nat.le_self_pow (by omega) S
-  have h26D := h26.trans (Nat.mul_le_mul_left 26 hSD)
-  calc _ = (6 * (2 * κ + 1 + lpk) + 2 * (t1 + 4) + 8) +
-          4 * (cP * (2 * κ + 1 + lpk + 1) ^ dP) + cT * arg ^ dT := by ring
-    _ ≤ 26 * S ^ D + 4 * (cP * kP ^ dP * S ^ D) + cT * kT ^ dT * S ^ D := by
-        exact add_le_add (add_le_add h26D (Nat.mul_le_mul_left 4 hP')) hT'
-    _ = _ := by ring
+end LoRDistinguisher
 
 end Cslib.Crypto.Encryption

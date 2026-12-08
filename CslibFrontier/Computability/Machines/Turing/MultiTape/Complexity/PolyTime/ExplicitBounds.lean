@@ -66,4 +66,25 @@ theorem mul_pow_le_lin {B D d x K c : ℕ} (hB : 1 ≤ B) (hd : d ≤ D)
     (hx : x ≤ K * B) : c * x ^ d ≤ c * K ^ d * B ^ D :=
   mul_pow_le_scale (e := 1) hB (by simpa using hd) (by simpa using hx)
 
+/-- Two-dimensional monotone envelope of `f` in `(l₁, l₂)` via prefix supremum, keeping explicit
+bounding schedules monotone. -/
+@[expose] def mono2D (f : ℕ → ℕ → ℕ) (l₁ l₂ : ℕ) : ℕ :=
+  (Finset.range (l₁ + 1)).sup fun i => (Finset.range (l₂ + 1)).sup fun j => f i j
+
+/-- `f l₁ l₂` is bounded by `mono2D f l₁ l₂`. -/
+theorem le_mono2D (f : ℕ → ℕ → ℕ) (l₁ l₂ : ℕ) : f l₁ l₂ ≤ mono2D f l₁ l₂ := by
+  refine le_trans ?_ (Finset.le_sup (f := fun i => (Finset.range (l₂ + 1)).sup fun j => f i j)
+    (Finset.mem_range.mpr (Nat.lt_succ_self l₁)))
+  exact Finset.le_sup (f := fun j => f l₁ j) (Finset.mem_range.mpr (Nat.lt_succ_self l₂))
+
+/-- `mono2D f` is monotone in both arguments. -/
+theorem mono2D_mono (f : ℕ → ℕ → ℕ) {a₁ b₁ a₂ b₂ : ℕ} (h₁ : a₁ ≤ b₁) (h₂ : a₂ ≤ b₂) :
+    mono2D f a₁ a₂ ≤ mono2D f b₁ b₂ := by
+  refine Finset.sup_le fun i hi => ?_
+  have hi' : i ∈ Finset.range (b₁ + 1) :=
+    Finset.mem_range.mpr (Nat.lt_of_lt_of_le (Finset.mem_range.mp hi) (Nat.succ_le_succ h₁))
+  refine le_trans (Finset.sup_le fun j hj => Finset.le_sup (f := fun k => f i k)
+    (Finset.mem_range.mpr (Nat.lt_of_lt_of_le (Finset.mem_range.mp hj) (Nat.succ_le_succ h₂)))) ?_
+  exact Finset.le_sup (f := fun i => (Finset.range (b₂ + 1)).sup fun j => f i j) hi'
+
 end Cslib

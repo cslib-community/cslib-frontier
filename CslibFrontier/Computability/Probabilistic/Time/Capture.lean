@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Probabilistic.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExtendTapes
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 
 /-!
@@ -23,6 +25,10 @@ phase's own halting bound `ta a`.
 
 * `Cslib.Probability.ComputesInTimeOn.keep_input`: retain the input argument alongside the sampled
   result in explicit halting time.
+* `Cslib.Probability.ComputesInTimeOn.bind_with`, `Cslib.Probability.ComputesInTimeOn.map_with`:
+  dependent sequential composition and postprocessing retaining `a` across `first`.
+* `Cslib.Probability.ComputesInTimeOn.condFalse`: run a halting Boolean branch under a
+  deterministic guard via `MultiTapePTM.orElse`.
 -/
 
 public section
@@ -88,5 +94,100 @@ theorem ComputesInTimeOn.keep_input {α : Type} {input : α ↪ List Bool} :
     congrArg ProbComp.eval (mA.runClosed_extendTapes (Fin.natAddEmb k₀) (ta a) inp),
     ← (hmA a).1, ProbComp.eval_map, PMF.map_comp, PMF.map_comp]
   rfl
+
+/-- Dependent sequential composition of explicit-time halting closed programs, retaining `a`
+across `first` and passing `(a, b)` to `second` with linear framing constant `c₀` depending only
+on `input`. -/
+theorem ComputesInTimeOn.bind_with {α : Type} {input : α ↪ List Bool} :
+    ∃ c₀ : ℕ, ∀ {β γ : Type} {left : β ↪ List Bool} {right : γ ↪ List Bool}
+      {t₁ t₂' : α → ℕ} {t₂ : α × β → ℕ}
+      {first : α → ProbComp β} {second : α → β → ProbComp γ},
+      ComputesInTimeOn input left t₁ first →
+      ComputesInTimeOn (encProd input left) right t₂ (fun p => second p.1 p.2) →
+      (∀ a b, b ∈ (ProbComp.eval (first a)).support → t₂ (a, b) ≤ t₂' a) →
+      ComputesInTimeOn input right
+        (fun a => c₀ * ((input a).length + 1) + 2 * t₁ a + t₂' a + 4)
+        (fun a => do
+          let b ← first a
+          second a b) := by
+  obtain ⟨ck, hk⟩ := ComputesInTimeOn.keep_input (input := input)
+  refine ⟨2 * ck, fun hfirst hsecond ht₂ => ?_⟩
+  have hbind := (hk hfirst).bind hsecond fun a p hp => by
+    obtain ⟨b, hb, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp
+      (by simpa [ProbComp.eval_map] using hp)
+    exact ht₂ a b hb
+  refine (hbind.mono fun a => by ring_nf; omega).congr fun a => ?_
+  simp [ProbComp.eval_bind]
+
+/-- Dependent deterministic postprocessing of an explicit-time halting closed program with linear
+framing constant `c₀` depending only on `input`. -/
+theorem ComputesInTimeOn.map_with {α : Type} {input : α ↪ List Bool} :
+    ∃ c₀ : ℕ, ∀ {β γ : Type} {left : β ↪ List Bool} {right : γ ↪ List Bool}
+      {tp tf' : α → ℕ} {tf sf : α × β → ℕ}
+      {program : α → ProbComp β} {f : α → β → γ},
+      ComputesInTimeOn input left tp program →
+      ComputableInTimeAndSpace (fun p : α × β => f p.1 p.2) (encProd input left) right tf sf →
+      (∀ a b, b ∈ (ProbComp.eval (program a)).support → tf (a, b) ≤ tf' a) →
+      ComputesInTimeOn input right
+        (fun a => c₀ * ((input a).length + 1) + 2 * tp a + tf' a + 4)
+        (fun a => f a <$> program a) := by
+  obtain ⟨c₀, hb⟩ := ComputesInTimeOn.bind_with (input := input)
+  exact ⟨c₀, fun {β γ left right tp tf' tf sf program f} hprogram hf htf => by
+    simpa only [bind_pure_comp] using
+      hb hprogram (right := right) (second := fun a b => pure (f a b)) hf.computesInTimeOn htf⟩
+
+private def boolNotTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ sym _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+
+/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
+theorem computableInTimeAndSpace_boolNot :
+    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
+  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
+  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
+    rw [Turing.Cfg.inputSymbol_eq_inputAt]
+    cases b <;> rfl
+  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
+      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
+    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
+    rw [MultiTapeTM.step_of_state
+      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
+    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
+    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
+      (by simp [Turing.Action.apply, encBool_apply])
+  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
+  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
+
+/-- Run `yes a` when a deterministic Boolean guard `cond a` holds, and return `false` otherwise,
+via `MultiTapePTM.orElse` and `Bool.not` with explicit halting overhead. -/
+theorem ComputesInTimeOn.condFalse {α : Type} {input : α ↪ List Bool}
+    {cond : α → Bool} {tc sc ty : α → ℕ} {yes : α → ProbComp Bool}
+    (hcond : ComputableInTimeAndSpace cond input encBool tc sc)
+    (hyes : ComputesInTimeOn input encBool ty yes) :
+    ComputesInTimeOn input encBool
+      (fun a => 4 * tc a + 2 * (input a).length + 4 * ty a + 29)
+      (fun a => if cond a then yes a else pure false) := by
+  let notCond : α → ProbComp Bool := fun a => pure (!cond a)
+  let notYes : α → ProbComp Bool := fun a => Bool.not <$> yes a
+  have hnc : ComputesInTimeOn input encBool (fun a => 2 * tc a + 5) notCond := by
+    simpa [notCond] using (hcond.computesInTimeOn.map computableInTimeAndSpace_boolNot
+      (tf' := fun _ => 1) fun _ _ _ => le_rfl)
+  have hny : ComputesInTimeOn input encBool (fun a => 2 * ty a + 5) notYes :=
+    hyes.map computableInTimeAndSpace_boolNot fun _ _ _ => le_rfl
+  obtain ⟨k₁, S₁, _, m₁, hm₁⟩ := hnc
+  obtain ⟨k₂, S₂, _, m₂, hm₂⟩ := hny
+  let M := m₁.orElse m₂
+  let tOr : α → ℕ := fun a => (2 * tc a + 5) + ((input a).length + 2 + (2 * ty a + 5))
+  have hor : ComputesInTimeOn input encBool tOr
+      (fun a => if !cond a then pure true else notYes a) := by
+    refine ⟨k₁ + k₂ + 1, _, inferInstance, M, fun a => ?_⟩
+    refine ⟨?_, MultiTapePTM.orElse_halted m₁ m₂ (input a) _ _ (hm₁ a).2 (hm₂ a).2⟩
+    rw [MultiTapePTM.eval_runClosed_orElse m₁ m₂ (input a) _ _ (hm₁ a).2 (hm₂ a).2,
+      ← (hm₁ a).1, ← (hm₂ a).1]
+    simp only [notCond, ProbComp.eval_pure, PMF.pure_map]
+    cases cond a <;> simp [encBool_apply, PMF.pure_map]
+  have hfin := hor.map computableInTimeAndSpace_boolNot (tf' := fun _ => 1) fun _ _ _ => le_rfl
+  refine (hfin.mono fun a => by dsimp only [tOr]; omega).congr fun a => ?_
+  cases cond a <;> simp [notYes, Functor.map_map]
 
 end Cslib.Probability

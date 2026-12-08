@@ -178,7 +178,7 @@ theorem run_queryNoise_prfOracle (P : Params) (F : List Bool → List Bool → L
 /-- A uniform random function on the counter words gives fair coins: reading the first
 `width N ≤ w` bits of a uniform function from `nonceLen P`-bit to `w`-bit strings at the words of
 the counters `N < count ≤ 2k + 1` gives a uniform word of `∑ width N` bits. -/
-theorem uniformOfFintype_map_counterWords (P : Params) {w count : ℕ}
+private theorem uniformOfFintype_map_counterWords (P : Params) {w count : ℕ}
     (hcount : count ≤ 2 * P.k + 1) (width : ℕ → ℕ) (hwidth : ∀ N < count, width N ≤ w) :
     (PMF.uniformOfFintype (BitString (nonceLen P) → BitString w)).map (fun table =>
         (List.range count).flatMap fun N =>

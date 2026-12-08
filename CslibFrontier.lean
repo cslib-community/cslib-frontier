@@ -1448,7 +1448,6 @@ public import CslibFrontier.Computability.Complexity.Problems.STCON.Search
 public import CslibFrontier.Computability.MCSP.FormulaLowerBound.Hastad
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.CertifiedRotation
 public import CslibFrontier.Foundations.Data.Finset.Density
-public import CslibFrontier.Computability.Probabilistic.Oracle.Time.ExplicitCapture
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Fragments
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Synthesis
@@ -10505,7 +10504,6 @@ public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybr
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Separation
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Identity
-public import CslibFrontier.Computability.Probabilistic.Time.ExplicitCapture
 public import CslibFrontier.Computability.DecisionTree.Certificate
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingCompleteness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
