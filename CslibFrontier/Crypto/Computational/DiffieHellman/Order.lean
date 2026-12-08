@@ -14,22 +14,27 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
 
 /-!
-# The expected inverse group order is negligible under CDH and DDH
+# The expected inverse group order is negligible under DiscreteLog, CDH, and DDH
 
-If a prime-order group family satisfies `CDH` or `DDH` for a setup distribution, then the expected
-inverse group order `n ↦ ∑' d, setup n d * (F.order d)⁻¹` is negligible, with no separate
-lower-bound hypothesis on the group orders. Under `CDH`, the adversary always outputs the identity
-element `0` and succeeds whenever `a = 0` or `b = 0` (so at least when `a = 0`, which occurs with
-probability `1 / q`). Under `DDH`, the distinguisher tests whether the candidate shared element is
-the identity: it succeeds with probability `1 / q + (q - 1) / q²` on real triples and `1 / q` on
-random ones, so the expected inverse order is at most twice its advantage. The DDH bound is not
-derived from the CDH bound, because `DDH.cdh`, which turns DDH into CDH, itself needs a negligible
-inverse-order bound as a hypothesis.
+If a prime-order group family satisfies `DiscreteLog`, `CDH`, or `DDH` for a setup distribution,
+then the expected inverse group order `n ↦ ∑' d, setup n d * (F.order d)⁻¹` is negligible, with no
+separate lower-bound hypothesis on the group orders. Under `DiscreteLog`, the adversary always
+outputs `[]` (`0`) and succeeds whenever `α = 0` (probability `1 / q`). Under `CDH`, the adversary
+always outputs the identity element `0` and succeeds whenever `a = 0` or `b = 0` (so at least when
+`a = 0`, which occurs with probability `1 / q`). Under `DDH`, the distinguisher tests whether the
+candidate shared element is the identity: it succeeds with probability `1 / q + (q - 1) / q²` on
+real triples and `1 / q` on random ones, so the expected inverse order is at most twice its
+advantage. The DDH bound is not derived from the CDH bound, because `DDH.cdh`, which turns DDH into
+CDH, itself needs a negligible inverse-order bound as a hypothesis.
 
 Clients can use these bounds without importing Naor–Reingold or ElGamal.
 
 ## Main results
 
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.negligible_expected_inv_order`: `F.DiscreteLog
+  setup` implies that the expected inverse group order is negligible.
+* `Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.negligible_inv_order`: deterministic-schedule
+  corollary in the `(F.order (d n) : ℝ≥0)⁻¹` form.
 * `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`: `F.DDH setup` implies
   that the expected inverse group order is negligible.
 * `Cslib.Crypto.PrimeOrderGroupFamily.CDH.negligible_expected_inv_order`: `F.CDH setup` implies
@@ -226,6 +231,40 @@ theorem CDH.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc
     (hCDH : F.CDH (fun n => PMF.pure (d n))) :
     Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ := by
   refine hCDH.negligible_expected_inv_order.congr fun n => ?_
+  simp [PMF.pure_apply]
+
+/-- Constant-zero discrete-logarithm adversary outputting `[]` (`ofBits [] = 0`). -/
+private def dlZeroAdversary (F : PrimeOrderGroupFamily) :
+    ℕ → F.Desc × List Bool → ProbComp (List Bool) :=
+  fun _ _ => pure []
+
+private theorem isPPTOn_dlZeroAdversary (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
+      (fun input => dlZeroAdversary F input.1 input.2) :=
+  (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+
+/-- **Expected inverse group order is negligible under `DiscreteLog`** (original): if
+`F.DiscreteLog setup` holds, then `n ↦ (∑' d, setup n d * (F.order d)⁻¹).toNNReal` is negligible. -/
+theorem DiscreteLog.negligible_expected_inv_order {F : PrimeOrderGroupFamily}
+    {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup) :
+    Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+  refine (hDL (dlZeroAdversary F) (isPPTOn_dlZeroAdversary F)).congr fun n => ?_
+  have heq : (F.discreteLogGame setup (dlZeroAdversary F) n) true =
+      ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ := by
+    simp only [discreteLogGame, dlZeroAdversary, ProbComp.eval_pure, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.pure_bind]
+    rw [PMF.bind_apply]
+    refine tsum_congr fun d => congrArg (setup n d * ·) ?_
+    simpa only [ZMod.card, ofBits, List.foldr_nil, Nat.cast_zero] using
+      uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (F.order d))
+  simp [Game.succProbability, heq]
+
+/-- Along a deterministic group-parameter schedule `d : ℕ → F.Desc`, `F.DiscreteLog` at
+`fun n => PMF.pure (d n)` implies that `(F.order (d n) : ℝ≥0)⁻¹` is negligible. -/
+theorem DiscreteLog.negligible_inv_order {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
+    (hDL : F.DiscreteLog (fun n => PMF.pure (d n))) :
+    Negligible fun n => (F.order (d n) : ℝ≥0)⁻¹ := by
+  refine hDL.negligible_expected_inv_order.congr fun n => ?_
   simp [PMF.pure_apply]
 
 /-- If `Game.advantage (f d) (g d) ≤ (F.order d)⁻¹` for every group description `d`, then

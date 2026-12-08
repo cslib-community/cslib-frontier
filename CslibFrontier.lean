@@ -5185,6 +5185,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Decod
 public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Defill
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigdersonLeafSize
+public import CslibFrontier.Crypto.Computational.FROST.Equivocation
 public import CslibFrontier.GameTheory.Cooperative.MulticastLowerBounds
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PrimeSelection
 public import CslibFrontier.Foundations.Relation.Acyclic
@@ -9201,6 +9202,7 @@ public import CslibFrontier.DataStructure.SplayTree.BSTModel
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Encoding
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 public import CslibFrontier.Probability.Guessing.UniformList
+public import CslibFrontier.Crypto.Computational.FROST.ForkPass
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedSchedulingApprox
 public import CslibFrontier.Computability.QueryComplexity.Degree
 public import CslibFrontier.Computability.Complexity.Classes.Ladner
