@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
+import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.MaskConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Separation
 
@@ -20,7 +21,7 @@ with zero computational assumptions:
 1. Prime-order Schnorr group `d23` (`p = 23, q = 11, g = 2`) in `schnorrDecodableGroups`:
    `10 / 11` adaptive advantage (strictly tightening `1 / 2`), `¬ AdaptiveEmulatesWithin` against
    `9 / 10`, direct `Game.IndistinguishableWithin.not_of_lt` refutation at the sharp `10`-query
-   external budget (`Game.WithinQueries`), and the `M = 1` boundary.
+   external budget (`Game.WithinQueries`).
 2. `ReceiverAnd.inOTNoRecvMask` (`C = {0}`): direct `Game.IndistinguishableWithin.not_of_lt`
    refutation at `4` external queries (`Game.WithinQueries`, threshold `1 / 2 < 1`).
 -/
@@ -53,7 +54,8 @@ example (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
       (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) S
       (bhWriteOnceSepEnvGen schnorrDecodableGroups constD23 11) κ [] := by
   have h := advantage_bhOTP_withWriteOnce_ge_one_sub_inv schnorrDecodableGroups constD23 S
-    (M := 11) κ (by decide) (by simp [constD23, order_d23]) []
+    (M := 11) κ (by simp [constD23, order_d23]) []
+  simp only [PNat.val_ofNat, Nat.cast_ofNat] at h
   have heq : (1 : ℝ≥0) - (11 : ℝ≥0)⁻¹ = 10 / 11 :=
     (tsub_eq_iff_eq_add_of_le (by
       rw [← NNReal.coe_le_coe]
@@ -72,7 +74,7 @@ example (g : Polynomial ℕ) :
   not_adaptiveEmulatesWithin_bhOTP_withWriteOnce_of_bound schnorrDecodableGroups constD23 g
     (fun _ _ _ => 9 / 10) (M := 11) 0 (by decide) (by simp [constD23, order_d23])
     (lt_tsub_iff_right.mpr (by
-      rw [← NNReal.coe_lt_coe]
+      rw [PNat.val_ofNat, Nat.cast_ofNat, ← NNReal.coe_lt_coe]
       push_cast
       norm_num))
 
@@ -92,26 +94,13 @@ example (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
     (bhWriteOnceSepEnvGen schnorrDecodableGroups constD23 11)
     (bhWriteOnceSepEnvGen_isQueryBounded schnorrDecodableGroups constD23 11 0 []) ?_
   have h := advantage_bhOTP_withWriteOnce_ge_one_sub_inv schnorrDecodableGroups constD23 S
-    (M := 11) 0 (by decide) (by simp [constD23, order_d23]) []
+    (M := 11) 0 (by simp [constD23, order_d23]) []
+  simp only [PNat.val_ofNat, Nat.cast_ofNat] at h
   refine lt_of_lt_of_le ?_ h
   exact lt_tsub_iff_right.mpr (by
     rw [← NNReal.coe_lt_coe]
     push_cast
     norm_num)
-
--- Degenerate `M = 1` boundary (`1 ≤ M ≤ 11`, advantage lower bound `1 - 1⁻¹ = 0`).
-example (S : AdaptiveAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
-    (WriteOnceView SmtInput (List Bool) (Option (List Bool)))
-    (AdaptiveNetQ 2 SmtInput BHNetQ)
-    (AdaptiveNetR (List Bool) BHNetR (WriteOnceView SmtInput (List Bool) BHView)))
-    (κ : ℕ) :
-    (1 : ℝ≥0) - ((1 : ℕ) : ℝ≥0)⁻¹ ≤ adaptiveAdvantage .adaptive
-      ((bhOTPChannel schnorrDecodableGroups constD23).withWriteOnce .nonErasing)
-      ((fsmtGroupAdaptive schnorrDecodableGroups constD23).withWriteOnce .nonErasing)
-      (adaptiveDummyAdversary (fun _ => ∅) BHNetQ BHNetR) S
-      (bhWriteOnceSepEnvGen schnorrDecodableGroups constD23 1) κ [] :=
-  advantage_bhOTP_withWriteOnce_ge_one_sub_inv schnorrDecodableGroups constD23 S
-    (M := 1) κ le_rfl (by simp [constD23, order_d23]) []
 
 /-! ### Direct `4`-query `Game.IndistinguishableWithin` refutation for `inOTNoRecvMask` -/
 

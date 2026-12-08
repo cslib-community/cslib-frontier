@@ -7,39 +7,32 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.UC.Computational
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Certificates
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Concrete quantitative UC bounds and boundary counterexample for receiver-output AND
+# Concrete UC bounds and a boundary counterexample for receiver-output AND
 
-Quantitative call-bounded and `Game.IndistinguishableWithin` counterparts to
-`Cslib.Crypto.Protocols.UC.ReceiverAnd.realizes_receiverAnd`, `realizes_of_realizes_fot`, and
-`strictSimulation`:
+Original results in this library's statistical, call-bounded, static-corruption UC model (not cited
+theorems): concrete counterparts of `Cslib.Crypto.Protocols.UC.ReceiverAnd.realizes_receiverAnd`
+and `realizes_of_realizes_fot`, and a counterexample showing that the receiver's local mask is
+needed.
 
 1. **Exact concrete UC realizations (`0` error, `1`-call simulator):**
-   Establishes `emulatesDummyWithin_receiverAnd` (`EmulatesDummyWithin` at budget `1`, error `0`),
-   public `realizesWithin_receiverAnd` (`RealizesWithin` with call overhead `compSimPoly 1`), and
-   concrete OT composition `realizesWithin_of_realizesWithin_fot` via
-   `RealizesWithin.compose_trans`.
-2. **Arbitrary-resource `Game.IndistinguishableWithin` security:**
-   Lifts `exec_inOT_eq` to `receiverAnd_indistinguishableWithin` (`0` error against any
-   `{Resource}`, `Within`, adversary `A`, corruption set `C`, and sampler `draw`).
-3. **Necessity of receiver choice masking (`inOTNoRecvMask`):**
+   `emulatesDummyWithin_receiverAnd` (`EmulatesDummyWithin` at budget `1`, error `0`),
+   `realizesWithin_receiverAnd` (`RealizesWithin` with call overhead `compSimPoly 1`), and the OT
+   composition `realizesWithin_of_realizesWithin_fot` via `RealizesWithin.compose_trans`.
+2. **Necessity of receiver choice masking (`inOTNoRecvMask`):**
    If receiver `1` omits the local `first.getD false && bit` mask (`inOTNoRecvMask`), a `4`-query
    deterministic environment `noRecvMaskSepEnv` at `C = {0}` (corrupted sender submitting
-   `⟨true, false⟩` to `fot Bool`, honest receiver inputting `false`) achieves real acceptance `1`
-   and ideal acceptance `0` against every simulator, separating `compose inOTNoRecvMask (fot Bool)`
-   from `ReceiverAnd.functionality` with exact concrete advantage `1` in `4` external queries.
+   `⟨true, false⟩` to `fot Bool`, honest receiver inputting `false`) has real acceptance `1` and
+   ideal acceptance `0` against every simulator, so the advantage is exactly `1` in `4` external
+   queries.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.ReceiverAnd.receiverAndRealGame`,
-  `Cslib.Crypto.Protocols.UC.ReceiverAnd.receiverAndIdealGame`: execution games for
-  `Game.IndistinguishableWithin`.
 * `Cslib.Crypto.Protocols.UC.ReceiverAnd.inOTNoRecvMask`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.noRecvMaskSepEnv`: unmasked-receiver boundary protocol
   and deterministic `4`-query distinguishing environment.
@@ -50,21 +43,18 @@ Quantitative call-bounded and `Game.IndistinguishableWithin` counterparts to
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.realizesWithin_receiverAnd`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.realizesWithin_of_realizesWithin_fot`: exact `0`-error
   concrete call-bounded UC realizations and OT composition.
-* `Cslib.Crypto.Protocols.UC.ReceiverAnd.receiverAnd_indistinguishableWithin`: `0`-error
-  `Game.IndistinguishableWithin` security bound.
 * `Cslib.Crypto.Protocols.UC.ReceiverAnd.noRecvMaskSepEnv_isQueryBounded`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.noRecvMaskSepEnv_polyBounded`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.eval_exec_noRecvMaskSepEnv_real`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.eval_exec_noRecvMaskSepEnv_ideal`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.advantage_noRecvMask_eq_one`,
   `Cslib.Crypto.Protocols.UC.ReceiverAnd.not_realizesWithin_inOTNoRecvMask`: concrete necessity of
-  the receiver mask (`4`-query advantage `1`, composable directly with
-  `Game.IndistinguishableWithin.not_of_lt`).
+  the receiver mask (`4`-query advantage `1`).
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6,
-  Sections 23.5.3 (p. 1043–1044) and 23.5.7 (p. 1056).
+  Sections 23.5.3 (p. 1043–1044) and 23.5.7 (p. 1056), for the receiver-output AND protocol.
 -/
 
 public section
@@ -103,39 +93,6 @@ theorem realizesWithin_of_realizesWithin_fot {NQ NR : Type}
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 1) κ) :=
   (RealizesWithin.compose_trans inOT_polyBounded hπ realizesWithin_receiverAnd).mono
     fun _ _ _ => by simp only [add_zero, le_rfl]
-
-/-! ### Arbitrary-resource `Game.IndistinguishableWithin` bound -/
-
-/-- Real `ReceiverAnd` execution game indexed by distinguishing environments, under adversary `A`,
-corruption set `C`, and auxiliary sampler `draw`. -/
-@[expose] noncomputable def receiverAndRealGame {Q R : Type}
-    (A : Adversary 2 Q R NetQ NetR) (C : Finset (Fin 2)) (draw : Computational.Sampler)
-    (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R) (κ : ℕ) : Game :=
-  Computational.sampled (exec (compose inOT (fot Bool).toProtocol) A C Z) draw κ
-
-/-- Ideal `ReceiverAnd` execution game indexed by distinguishing environments, under simulator `S`,
-corruption set `C`, and auxiliary sampler `draw`. -/
-@[expose] noncomputable def receiverAndIdealGame {Q R : Type}
-    (S : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply Q R)
-    (C : Finset (Fin 2)) (draw : Computational.Sampler)
-    (Z : Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R) (κ : ℕ) : Game :=
-  Computational.sampled (exec functionality.toProtocol S C Z) draw κ
-
-/-- Exact `0`-error `Game.IndistinguishableWithin` bound for `ReceiverAnd` against arbitrary
-`{Resource}`, `Within`, adversary `A`, corruption set `C`, and sampler `draw`. -/
-theorem receiverAnd_indistinguishableWithin {Resource : Type*} {Q R : Type}
-    (Within : ℕ → Resource → Environment 2 (SFEInput Bool) (SFEOutput Bool) Q R → Prop)
-    (A : Adversary 2 Q R NetQ NetR) (C : Finset (Fin 2)) (draw : Computational.Sampler) :
-    Game.IndistinguishableWithin (receiverAndRealGame A C draw)
-      (receiverAndIdealGame (compSim simulator A) C draw) Within (fun _ _ => 0) := by
-  intro κ _ Z _
-  have heq :
-      receiverAndRealGame A C draw Z κ = receiverAndIdealGame (compSim simulator A) C draw Z κ := by
-    simp only [receiverAndRealGame, receiverAndIdealGame, Computational.sampled]
-    congr 1
-    funext z
-    rw [exec_eq_exec_dummy (compose inOT (fot Bool).toProtocol) A, exec_compSim, exec_inOT_eq]
-  rw [heq, Game.advantage_self]
 
 /-! ### Unmasked-receiver concrete counterexample (`4`-query advantage `1` at `C = {0}`) -/
 
@@ -230,7 +187,6 @@ private theorem noRecvMask_party1_step (κ : ℕ) (x : SFEInput Bool) (s : OTSta
       (compose inOTNoRecvMask (fot Bool).toProtocol κ {0})).handle (.inl (1, x))).run ((), s) =
       pure (f r', ((), s')) := by
   have h1n : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have h10 : (1 : Fin 2) ≠ 0 := by decide
   rw [corruptRouter_handle_inl_of_notMem _ _ h1n]
   dsimp only [compose, hybridWrap, Machine.comp, StateT.run]
   rw [hlocal]
@@ -287,31 +243,31 @@ private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
       (((corruptRouter ({0} : Finset (Fin 2)) (functionality.toProtocol κ {0})).handle
         (.inr q)).run s)).support) :
     receiverFalseInv y.2 := by
+  have hpure {β : Type} {a b : β} {t t' : SFEState 2 Bool}
+      (hy' : (b, t') ∈ (ProbComp.eval (pure (a, t))).support) (h : receiverFalseInv t) :
+      receiverFalseInv t' := by
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
+    exact hy'.2 ▸ h
   rcases q with ⟨i, x⟩ | bq
   · by_cases hi : i ∈ ({0} : Finset (Fin 2))
     · erw [closeEval_corruptRouter_inr_inl_mem ({0} : Finset (Fin 2)) _ hi] at hy
       obtain ⟨⟨r, s'⟩, hy', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-      have hi0 : i = 0 := Finset.mem_singleton.mp hi
-      subst hi0
+      obtain rfl : i = 0 := Finset.mem_singleton.mp hi
       dsimp only [IdealFunctionality.toProtocol, StateT.run] at hy'
       rw [Machine.closeEval_sample] at hy'
       cases x with
       | input a =>
         dsimp only [functionality, fsfe, SFEState.input, StateT.run] at hy'
-        split_ifs at hy' <;> erw [ProbComp.eval_pure, PMF.mem_support_pure_iff,
-          Prod.mk.injEq] at hy' <;> rcases hy' with ⟨_, rfl⟩
-        · simp only [receiverFalseInv, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
-          exact hinv
+        split_ifs at hy' <;> refine hpure hy' ?_
+        · simpa only [receiverFalseInv, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
         · exact hinv
       | query =>
         dsimp only [functionality, StateT.run] at hy'
         simp only [↓reduceIte] at hy'
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
-        rcases hy' with ⟨_, rfl⟩
-        exact hinv
+        exact hpure hy' hinv
     · erw [closeEval_corruptRouter_inr_inl_notMem ({0} : Finset (Fin 2)) _ hi,
         PMF.mem_support_pure_iff] at hy
-      rcases hy with ⟨_, rfl⟩
+      subst hy
       exact hinv
   · erw [closeEval_corruptRouter_inr_inr] at hy
     obtain ⟨⟨r, s'⟩, hy', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
@@ -320,48 +276,29 @@ private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
     cases bq with
     | query =>
       dsimp only [functionality, StateT.run] at hy'
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
-      rcases hy' with ⟨_, rfl⟩
-      exact hinv
+      exact hpure hy' hinv
     | deliver =>
       dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
       simp only [bind_pure_comp, map_pure] at hy'
-      split_ifs at hy' with hdel <;>
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy' <;>
-        rcases hy' with ⟨_, rfl⟩
-      · rcases hinv with h1 | ⟨h1, _⟩
-        · exact Or.inl h1
-        · have hall : (s.allSubmitted : Bool) = false := by
-            simp only [SFEState.allSubmitted, decide_eq_false_iff_not, not_forall]
-            exact ⟨1, by simp [h1]⟩
-          simp [hall] at hdel
+      split_ifs at hy' with hdel <;> refine hpure hy' ?_
+      · refine hinv.elim Or.inl fun ⟨h1, _⟩ => absurd hdel ?_
+        simp [SFEState.allSubmitted, h1]
       · exact hinv
     | abort =>
       dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
-      split_ifs at hy'
-      · erw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
-        rcases hy' with ⟨_, rfl⟩
-        exact hinv
-      · simp only [bind_pure_comp, map_pure] at hy'
-        erw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
-        rcases hy' with ⟨_, rfl⟩
-        exact hinv
+      split_ifs at hy' <;> (try simp only [bind_pure_comp, map_pure] at hy') <;>
+        exact hpure hy' hinv
 
 private theorem receiverFalseInv_party1_false (s : SFEState 2 Bool) (hinv : receiverFalseInv s) :
     (∃ s', (functionality.onInput 1 (.input false)).run s = pure (none, s') ∧
       s'.inputs 1 = some false) ∧
     (∃ r, (functionality.onInput 1 .query).run s = pure (r, s) ∧ r ≠ some (.output true)) := by
-  constructor
+  refine ⟨?_, _, rfl, ?_⟩
   · dsimp only [functionality, fsfe, SFEState.input, StateT.run]
-    split_ifs
-    · refine ⟨_, rfl, ?_⟩
-      simp
-    · refine ⟨_, rfl, ?_⟩
-      rcases hinv with h1 | ⟨h1, _⟩
-      · exact h1
-      · simp_all
-  · refine ⟨_, rfl, ?_⟩
-    rcases hinv with h1 | ⟨_, h2⟩
+    split_ifs <;> refine ⟨_, rfl, ?_⟩
+    · simp
+    · rcases hinv with h1 | ⟨h1, _⟩ <;> simp_all
+  · rcases hinv with h1 | ⟨_, h2⟩
     · simp only [SFEState.partyOutput, SFEState.eval?]
       split_ifs <;> simp [h1]
     · simp [SFEState.partyOutput, h2]
