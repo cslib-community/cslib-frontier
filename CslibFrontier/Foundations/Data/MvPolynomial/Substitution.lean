@@ -13,6 +13,7 @@ public import Mathlib.Algebra.MvPolynomial.Equiv
 public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Polynomial.BigOperators
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.TotalDegree
 
 /-!
@@ -132,14 +133,9 @@ theorem natDegree_aeval_le_of_support {A : Type*} [CommSemiring A] [Algebra R A]
     (hP : ∀ s ∈ P.support, s.sum (fun i e => e * w i) ≤ d) :
     (aeval g P).natDegree ≤ d := by
   conv_lhs => rw [P.as_sum]
-  rw [map_sum]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun s hs => ?_
-  rw [aeval_monomial, Finsupp.prod]
-  refine Polynomial.natDegree_mul_le.trans ?_
-  rw [Polynomial.algebraMap_apply, Polynomial.natDegree_C, zero_add]
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  exact (Finset.sum_le_sum fun i _ =>
-    Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left _ (hg i))).trans (hP s hs)
+  simp_rw [map_sum, aeval_monomial, Polynomial.algebraMap_apply, Finsupp.prod]
+  nat_degree
+  exact hP _ ‹_›
 
 /-- Bound a univariate substitution by the sum of the individual degrees times the
 corresponding substitution weights. -/
