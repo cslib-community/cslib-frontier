@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
 import CslibFrontier.Tactic.PolyTime
@@ -88,12 +89,8 @@ private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
     have hk : (List.ofFn key).length ≤ width n := List.length_ofFn.trans_le hFits
     constructor
     · intro h
-      have hwords : PRF.nmacDigest width F n (List.ofFn key) left =
-          PRF.nmacDigest width F n (List.ofFn key) right := by
-        simpa only [PRF.hashThenPRFWordHash,
-          BitString.ofFn_ofList (PRF.length_nmacDigest hlen hk left),
-          BitString.ofFn_ofList (PRF.length_nmacDigest hlen hk right)] using congrArg List.ofFn h
-      exact List.append_cancel_right hwords
+      exact List.append_cancel_right (BitString.ofList_injOn _
+        (PRF.length_nmacDigest hlen hk left) (PRF.length_nmacDigest hlen hk right) h)
     · intro h
       simp only [PRF.hashThenPRFWordHash, PRF.nmacDigest, h]
 
