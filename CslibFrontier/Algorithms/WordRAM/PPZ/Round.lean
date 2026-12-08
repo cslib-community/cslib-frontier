@@ -17,6 +17,7 @@ public import CslibFrontier.Algorithms.WordRAM.Schoening.Trial
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ.LazyOrder
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # One round of PPZ on the randomized word RAM
@@ -295,15 +296,13 @@ private theorem swap_order {m : ℕ} (g : Fin (m + 1) → Fin n) (k : Fin (m + 1
     (base : ℕ) (hg : ∀ t : Fin (m + 1), mem (base + t) = g t) (t : Fin (m + 1)) :
     Function.update (Function.update mem base (g k)) (base + k) (g 0) (base + t) =
       g (Equiv.swap 0 k t) := by
-  by_cases htk : t = k
-  · subst htk
-    simp
-  · rw [Function.update_of_ne (fun h => htk (Fin.ext (by omega)))]
-    by_cases ht0 : t = 0
-    · subst ht0
+  rcases eq_or_ne t k with rfl | htk
+  · simp
+  · rcases eq_or_ne t 0 with rfl | ht0
+    · update_simp [Fin.val_ne_of_ne htk]
       simp [Equiv.swap_apply_left]
-    · rw [Function.update_of_ne (fun h => ht0 (Fin.ext (by simp at h ⊢; omega))), hg t,
-        Equiv.swap_apply_of_ne_of_ne ht0 htk]
+    · update_simp [Fin.val_ne_of_ne htk, Fin.pos_iff_ne_zero.mpr ht0]
+      rw [hg t, Equiv.swap_apply_of_ne_of_ne ht0 htk]
 
 /-- After processing `g p`, every variable left unset is among the remaining ones. -/
 private theorem cover_succ {m : ℕ} {τ : Fin n → Option Bool} {g : Fin (m + 1) → Fin n}
@@ -413,10 +412,6 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       (g k : ℕ)).write (Tb + n + (k'.val + i)) (g 0 : ℕ))
     have hswap : ExecWithin w swapCode (x₂.set jReg k'.val) y₁ 7 :=
       WP.execWithin (by unfold swapCode y₁ x₂; wram_exec * [hx.i_eq, hf.pBase_eq, hmk]; rfl)
-    have hy₁m : y₁.mem = Function.update (Function.update x.mem (Tb + n + i) (g k : ℕ))
-        (Tb + n + i + (k : ℕ)) (g 0 : ℕ) := by
-      simp only [y₁, Data.write_mem, Data.set_mem, x₂]
-      rw [show Tb + n + (k'.val + i) = Tb + n + i + (k : ℕ) by omega]
     have hy₁far : ∀ a, a < Tb + n → y₁.mem a = x.mem a := by dsimp only [y₁, x₂]; mem_frame
     have hfy₁ : RoundFrame φ C Tb M y₁ := by dsimp only [y₁, x₂]; struct_frame hf
     have hst₁ : PartialAt y₁.mem Tb τ := fun v => by rw [hy₁far _ (by omega)]; exact hx.stored v
@@ -435,15 +430,13 @@ theorem roundBodyWith_law {φ : CNF (Fin n)} {C Tb w T : ℕ} {M : ℕ → ℕ}
       refine ⟨⟨k, b, by wram_simp [hjz]; omega, by wram_simp, ?_⟩, by wram_simp [F]⟩
       refine ⟨by struct_frame hfz, by wram_simp, ?_, ?_, cover_succ hx.cover k b⟩
       · intro v
-        simp only [Data.set_mem, Data.write_mem, hzm]
         rcases eq_or_ne v (g k) with rfl | hv
-        · simp [optCode]
-        · rw [Function.update_of_ne (by intro h; exact hv (Fin.ext (by omega))),
-            Function.update_of_ne hv, hy₁far _ (by omega)]
+        · update_simp [hzm]
+        · update_simp [hzm, Fin.val_ne_of_ne hv]
           exact hx.stored v
       · intro t
-        simp only [Data.set_mem, Data.write_mem, hzm]
-        rw [Function.update_of_ne (by omega), hy₁m,
+        update_simp [hzm]
+        rw [show Tb + n + (k'.val + i) = Tb + n + i + (k : ℕ) by omega,
           show Tb + n + (i + 1) + (t : ℕ) = Tb + n + i + (t.succ : ℕ) by simp; omega]
         exact swap_order g k x.mem (Tb + n + i) (fun t => by simpa using hx.order t) t.succ
     -- the law of the value set

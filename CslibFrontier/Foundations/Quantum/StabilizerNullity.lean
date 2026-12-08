@@ -556,59 +556,50 @@ private lemma isPauliStabilizer_symp_zero {N : ℕ} {ψ : Qubits N} (hψ : ψ �
   have hψ0 : ψ.ofLp = 0 := (smul_eq_zero.mp hzero).resolve_left hcoeff
   exact hψ (by ext z; exact congrFun hψ0 z)
 
+private theorem isPauliStabilizer_zero {N : ℕ} (ψ : Qubits N) : IsPauliStabilizer ψ 0 :=
+  ⟨false, by
+    rw [hermPauliOp_zero, Matrix.one_mulVec]
+    simp only [Bool.false_eq_true, ↓reduceIte, one_smul]⟩
+
+private theorem isPauliStabilizer_add {N : ℕ} {ψ : Qubits N} (hψ : ψ ≠ 0) {p q : PauliVec N}
+    (hp : IsPauliStabilizer ψ p) (hq : IsPauliStabilizer ψ q) : IsPauliStabilizer ψ (p + q) := by
+  have hcomm := isPauliStabilizer_symp_zero hψ hp hq
+  rcases hp with ⟨sp, hsp⟩
+  rcases hq with ⟨sq, hsq⟩
+  obtain ⟨c, _, hc, hmul⟩ := hermPauliOp_mul_exists_phase p q
+  have hc2 := hc hcomm
+  have hact : c • (hermPauliOp (p + q) *ᵥ ψ.ofLp) =
+      ((if sp then (-1 : ℂ) else 1) * (if sq then (-1 : ℂ) else 1)) • ψ.ofLp := by
+    rw [← Matrix.smul_mulVec, ← hmul, ← Matrix.mulVec_mulVec, hsq, Matrix.mulVec_smul,
+      hsp, smul_smul, mul_comm]
+  have hcsq : c * c = 1 := by rcases hc2 with rfl | rfl <;> norm_num
+  have hact' : hermPauliOp (p + q) *ᵥ ψ.ofLp =
+      (c * (if sp then (-1 : ℂ) else 1) * (if sq then (-1 : ℂ) else 1)) • ψ.ofLp := by
+    have := congrArg (fun v => c • v) hact
+    simp only [smul_smul, hcsq, one_smul] at this
+    simpa only [mul_assoc] using this
+  rcases hc2 with rfl | rfl
+  · exact ⟨sp ^^ sq, by cases sp <;> cases sq <;> simpa using hact'⟩
+  · exact ⟨!(sp ^^ sq), by cases sp <;> cases sq <;> simpa using hact'⟩
+
+private theorem isPauliStabilizer_smul {N : ℕ} {ψ : Qubits N} (r : ZMod 2) {p : PauliVec N}
+    (hp : IsPauliStabilizer ψ p) : IsPauliStabilizer ψ (r • p) := by
+  fin_cases r
+  · change IsPauliStabilizer ψ ((0 : ZMod 2) • p)
+    rw [zero_smul]
+    exact isPauliStabilizer_zero ψ
+  · change IsPauliStabilizer ψ ((1 : ZMod 2) • p)
+    rwa [one_smul]
+
 /-- The unsigned stabilizer subspace `Stab(|ψ⟩) ≤ PauliVec N` (equal to `⊥` if `ψ = 0`). -/
 noncomputable def stabilizerSubspace {N : ℕ} (ψ : Qubits N) :
     Submodule (ZMod 2) (PauliVec N) :=
   if hψ : ψ = 0 then ⊥
   else
     { carrier := {p | IsPauliStabilizer ψ p}
-      zero_mem' := ⟨false, by
-        rw [hermPauliOp_zero, Matrix.one_mulVec]
-        simp only [Bool.false_eq_true, ↓reduceIte, one_smul]⟩
-      add_mem' := fun {p q} hp hq => by
-        have hcomm := isPauliStabilizer_symp_zero hψ hp hq
-        rcases hp with ⟨sp, hsp⟩; rcases hq with ⟨sq, hsq⟩
-        obtain ⟨c, _, hc, hmul⟩ := hermPauliOp_mul_exists_phase p q
-        have hc2 := hc hcomm
-        have hact : c • (hermPauliOp (p + q) *ᵥ ψ.ofLp) =
-            ((if sp then (-1 : ℂ) else 1) * (if sq then (-1 : ℂ) else 1)) • ψ.ofLp := by
-          rw [← Matrix.smul_mulVec, ← hmul, ← Matrix.mulVec_mulVec, hsq, Matrix.mulVec_smul,
-            hsp, smul_smul, mul_comm]
-        have hcsq : c * c = 1 := by rcases hc2 with rfl | rfl <;> norm_num
-        have hact' : hermPauliOp (p + q) *ᵥ ψ.ofLp =
-            (c * (if sp then (-1 : ℂ) else 1) * (if sq then (-1 : ℂ) else 1)) • ψ.ofLp := by
-          have := congrArg (fun v => c • v) hact
-          simp only [smul_smul, hcsq, one_smul] at this
-          simpa only [mul_assoc] using this
-        rcases hc2 with rfl | rfl <;> cases sp <;> cases sq
-        · exact ⟨false, by simpa only [one_mul, ↓reduceIte, Bool.false_eq_true] using hact'⟩
-        · exact ⟨true, by
-            simpa only [one_mul, mul_neg, mul_one, ↓reduceIte, Bool.false_eq_true] using hact'⟩
-        · exact ⟨true, by
-            simpa only [one_mul, neg_mul, mul_one, ↓reduceIte, Bool.false_eq_true] using hact'⟩
-        · exact ⟨false, by
-            simpa only [one_mul, neg_mul, mul_neg, neg_neg, mul_one, ↓reduceIte,
-              Bool.false_eq_true] using hact'⟩
-        · exact ⟨true, by
-            simpa only [neg_mul, one_mul, mul_one, ↓reduceIte, Bool.false_eq_true] using hact'⟩
-        · exact ⟨false, by
-            simpa only [neg_mul, mul_neg, neg_neg, one_mul, mul_one, ↓reduceIte,
-              Bool.false_eq_true] using hact'⟩
-        · exact ⟨false, by
-            simpa only [neg_mul, one_mul, mul_one, neg_neg, ↓reduceIte,
-              Bool.false_eq_true] using hact'⟩
-        · exact ⟨true, by
-            simpa only [neg_mul, mul_neg, neg_neg, one_mul, mul_one, ↓reduceIte,
-              Bool.false_eq_true] using hact'⟩
-      smul_mem' := fun r {p} hp => by
-        fin_cases r
-        · change (0 : ZMod 2) • p ∈ {p | IsPauliStabilizer ψ p}
-          rw [zero_smul]
-          exact ⟨false, by
-            rw [hermPauliOp_zero, Matrix.one_mulVec]
-            simp only [Bool.false_eq_true, ↓reduceIte, one_smul]⟩
-        · change (1 : ZMod 2) • p ∈ {p | IsPauliStabilizer ψ p}
-          rwa [one_smul] }
+      zero_mem' := isPauliStabilizer_zero ψ
+      add_mem' := fun hp hq => isPauliStabilizer_add hψ hp hq
+      smul_mem' := fun r _ hp => isPauliStabilizer_smul r hp }
 
 /-- For a nonzero state `ψ`, membership in `stabilizerSubspace ψ` is `IsPauliStabilizer ψ p`. -/
 theorem mem_stabilizerSubspace_iff {N : ℕ} {ψ : Qubits N} (hψ : ψ ≠ 0) (p : PauliVec N) :

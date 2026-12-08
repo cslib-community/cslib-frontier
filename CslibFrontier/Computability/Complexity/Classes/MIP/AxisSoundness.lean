@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.MIP.AxisTest
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -51,10 +52,6 @@ open scoped ENNReal
 private theorem denominator_lower (n : ℕ) : 10 ^ 6 ≤ axisGapDenominator n := by
   exact Nat.le_mul_of_pos_right _ (by positivity)
 
-private theorem precision_lower (n : ℕ) :
-    (4 : ℝ) * axisGapDenominator n < 2 ^ (4 * axisGapDenominator n).size := by
-  exact_mod_cast Nat.lt_size_self (4 * axisGapDenominator n)
-
 /-- In a prime field above the stated size, the arithmetic error, three corrected evaluation
 errors and dyadic sampling errors sum to at most one half. The normalized Hamming bound comes
 from the axis test. -/
@@ -67,18 +64,15 @@ theorem arithmeticError_le_half {n p R d : ℕ} {H : ℝ}
       (1 / 2 ^ precision + 1 / 2 ^ precision) ≤ 1 / 2 := by
   dsimp only
   have hpos : 0 < p := by omega
-  have hp' : 1000 * ((n : ℝ) + 1) ^ 3 + 100 * (R + 1 : ℝ) * (d + 1 : ℝ) < p := by
-    exact_mod_cast hp
   have ha : (R : ℝ) * (d + 1) / p ≤ 1 / 100 := by
     apply (div_le_iff₀ (by positivity)).2
-    nlinarith [show 0 ≤ ((n : ℝ) + 1) ^ 3 by positivity]
+    cast_nlinarith [show 0 ≤ ((n : ℝ) + 1) ^ 3 by positivity]
   have hh : (n + 1 : ℝ) * H / (p : ℝ) ^ n ≤ 1 / 100 := by
     apply (div_le_iff₀ (by positivity)).2
     have := (lt_div_iff₀ (by positivity)).1 hH
     linarith
   have hprec : 100 ≤ (2 : ℝ) ^ (4 * axisGapDenominator n).size := by
-    have hd : (1000000 : ℝ) ≤ axisGapDenominator n := by exact_mod_cast denominator_lower n
-    linarith [precision_lower n]
+    cast_linarith [denominator_lower n, Nat.lt_size_self (4 * axisGapDenominator n)]
   have he : 1 / (2 : ℝ) ^ (4 * axisGapDenominator n).size ≤ 1 / 100 := by
     apply (div_le_iff₀ (by positivity)).2
     linarith
@@ -115,10 +109,7 @@ theorem axisAnd_accept_le (π : List Bool → Bool) {n p : ℕ} [NeZero n] [Fact
   let alg := ((Prover.ofProof π).run arithmetic ()).map Prod.fst
   rw [run_and_true]
   change axis true * alg true ≤ 1 - (2 * (D : ENNReal))⁻¹
-  have hD : (1 : ℝ) ≤ D := by
-    have h := denominator_lower n
-    exact_mod_cast (show 1 ≤ D by omega)
-  have hD0 : 0 < (D : ℝ) := by linarith
+  have hD0 : 0 < (D : ℝ) := by cast_linarith [denominator_lower n]
   have hgap : (2 * (D : ENNReal))⁻¹ ≤ 1 := by
     apply ENNReal.inv_le_one.mpr
     exact_mod_cast (show 1 ≤ 2 * D by have := denominator_lower n; omega)
@@ -129,11 +120,9 @@ theorem axisAnd_accept_le (π : List Bool → Bool) {n p : ℕ} [NeZero n] [Fact
     ENNReal.toReal_inv, ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_natCast]
   have hmass := PMF.toReal_true_add_toReal_false axis
   by_cases hlow : (axis false).toReal < 1 / (2 * D)
-  · have hprec := precision_lower n
-    change 4 * (D : ℝ) < 2 ^ precision at hprec
-    have hsmall : (2 : ℝ) / 2 ^ precision < 1 / (2 * D) := by
+  · have hsmall : (2 : ℝ) / 2 ^ precision < 1 / (2 * D) := by
       rw [div_lt_div_iff₀ (by positivity) (by positivity)]
-      linarith
+      cast_linarith [Nat.lt_size_self (4 * D)]
     have hrej : (axis false).toReal + 2 / 2 ^ precision < 1 / D := by
       calc _ < 1 / (2 * (D : ℝ)) + 1 / (2 * (D : ℝ)) := add_lt_add hlow hsmall
            _ = 1 / (D : ℝ) := by field_simp; norm_num
@@ -143,7 +132,7 @@ theorem axisAnd_accept_le (π : List Bool → Bool) {n p : ℕ} [NeZero n] [Fact
     have hprob : (alg true).toReal ≤ 1 / 2 := hnear A hA hdist
     have half : (2 * (D : ℝ))⁻¹ ≤ 1 / 2 := by
       rw [← one_div, div_le_div_iff₀ (by positivity) (by positivity)]
-      linarith
+      cast_linarith [denominator_lower n]
     calc (axis true).toReal * (alg true).toReal ≤ 1 * (alg true).toReal :=
             mul_le_mul_of_nonneg_right (PMF.toReal_apply_le_one axis true) ENNReal.toReal_nonneg
          _ ≤ 1 - (2 * (D : ℝ))⁻¹ := by linarith

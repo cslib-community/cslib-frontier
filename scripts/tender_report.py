@@ -171,15 +171,31 @@ class Analysis:
 
 
 def other_approval(items: list[gr.Post], head: str) -> gr.Post | None:
-    """A later post approving `head` in words other than a verdict line."""
+    """A later post approving `head` in words other than a verdict line (outside fenced blocks)."""
+    if not head:
+        return None
     last_verdict = max((v.post.seq for v in gr.verdicts(items)), default=-1)
     for post in reversed(items):
         if post.seq <= last_verdict or post.kind == "body":
             break
-        if (post.writer and APPROVED_WORD.search(post.body)
-                and (head in post.body or head[:12] in post.body)):
+        if not post.writer:
+            continue
+        unfenced = "\n".join(line for _, line in post.unfenced_lines())
+        if APPROVED_WORD.search(unfenced) and (head in unfenced or head[:12] in unfenced):
             return post
     return None
+
+
+def _request_cleared(pr: dict, request: gr.Verdict, later_verdicts: Iterable[gr.Verdict]) -> bool:
+    """Whether a later non-author approval clears `request` (same reviewer or `Supersedes:`)."""
+    return any(
+        later.decision == "APPROVE"
+        and later.post.when > request.post.when
+        and not author_approval_reason(pr, later)
+        and ((bool(request.reviewer) and later.reviewer == request.reviewer)
+             or supersedes(later.post.body, request.reviewer or None))
+        for later in later_verdicts
+    )
 
 
 def author_approval_reason(pr: dict, approval: gr.Verdict) -> str:
@@ -228,12 +244,17 @@ def analyze(pr: dict, events: list[dict], can_write, maintainer: str = gr.MAINTA
         elif reason := author_approval_reason(pr, approval):
             analysis.notes.append(f"{link(approval.post, 'approval')} {reason}")
         for index, verdict in enumerate(current_verdicts):
-            if verdict.decision == "REQUEST_CHANGES" and verdict.reviewer:
-                if not any(later.decision == "APPROVE" and later.reviewer == verdict.reviewer
-                           for later in current_verdicts[index + 1:]):
-                    analysis.notes.append(
-                        f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
-                        f"this head has no later approval from `{verdict.reviewer}`")
+            if verdict.decision == "REQUEST_CHANGES":
+                if not _request_cleared(pr, verdict, current_verdicts[index + 1:]):
+                    if verdict.reviewer:
+                        analysis.notes.append(
+                            f"{link(verdict.post, 'REQUEST_CHANGES')} by `{verdict.reviewer}` at "
+                            f"this head has no later approval from `{verdict.reviewer}` or "
+                            "`Supersedes:`")
+                    else:
+                        analysis.notes.append(
+                            f"{link(verdict.post, 'REQUEST_CHANGES')} at this head has no later "
+                            "approval with `Supersedes:`")
     return analysis
 
 
@@ -340,12 +361,8 @@ def has_stalled_change_request(a: Analysis, events: list[dict], now: datetime) -
     for i, request in enumerate(verdicts):
         if request.decision != "REQUEST_CHANGES" or now - request.post.when < timedelta(hours=48):
             continue
-        cleared = any(v.decision == "APPROVE" and v.post.when > request.post.when
-                      and not author_approval_reason(a.pr, v)
-                      and ((request.reviewer and v.reviewer == request.reviewer)
-                           or supersedes(v.post.body, request.reviewer or None))
-                      for v in verdicts[i + 1:])
-        if not cleared and request_unanswered(a.pr, events, a.posts, request):
+        if (not _request_cleared(a.pr, request, verdicts[i + 1:])
+                and request_unanswered(a.pr, events, a.posts, request)):
             return True
     return False
 
@@ -721,6 +738,12 @@ def render(report: dict) -> str:
     return "\n".join(out)
 
 
+def _validate_git_ref(ref: str) -> str:
+    if not ref or ref.startswith("-") or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in ref):
+        raise ValueError(f"invalid git ref `{ref}`")
+    return ref
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--pr", type=int, action="append", help="only these PRs (repeatable)")
@@ -739,12 +762,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.share:
         try:
+            _validate_git_ref(args.ref)
             log = subprocess.run(
-                ["git", "log", args.ref, "--first-parent", f"--since={args.days} days ago",
-                 "--format=%an%x09%s"],
+                ["git", "log", "--first-parent", f"--since={args.days} days ago",
+                 "--format=%an%x09%s", "--end-of-options", args.ref, "--"],
                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
                 check=True).stdout
-        except (OSError, subprocess.CalledProcessError) as error:
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
             print(f"tender_report: cannot read `{args.ref}`: {error}", file=sys.stderr)
             return 2
         rows = improvement_share(log)

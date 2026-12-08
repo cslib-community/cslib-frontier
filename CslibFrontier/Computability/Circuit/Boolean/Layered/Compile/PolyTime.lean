@@ -12,9 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Layered.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.DepthTime.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time compilation into consecutive layers
@@ -54,43 +52,30 @@ theorem computableInPolyTime_carry {depths : α → List ℕ} {level wire : α �
     (hdepths : ComputableInPolyTime depths input (encList encUnary))
     (hlevel : ComputableInPolyTime level input encUnary)
     (hwire : ComputableInPolyTime wire input encUnary) :
-    ComputableInPolyTime (fun a => carry (depths a) (level a) (wire a)) input encNode :=
-  (unary_lt' ((listGetD 0).comp (hdepths.prod hwire)) hlevel).ite_decide
-    (computableInPolyTime_nodeCopy.comp (unary_to_binary.comp hwire))
-    (const (Node.const false))
+    ComputableInPolyTime (fun a => carry (depths a) (level a) (wire a)) input encNode := by
+  have hcopy : ComputableInPolyTime (fun a => Node.copy (wire a)) input encNode :=
+    computableInPolyTime_nodeCopy.comp (unary_to_binary.comp hwire)
+  polytime [carry]
 
 /-- Prepare the first intermediate, retaining binary source references. -/
 @[fun_prop]
 theorem computableInPolyTime_prepareFirst {gate : α → Op × List ℕ}
     (hgate : ComputableInPolyTime gate input encGate) :
     ComputableInPolyTime (fun a => prepareFirst (gate a)) input encNode := by
-  have harg (i : ℕ) : ComputableInPolyTime (fun a => (gate a).2.getD i 0)
-      input encNat := (listGetD 0).comp (hgate.snd'.prod (const i))
+  have := computableInPolyTime_nodeNand
   apply finite_cases (branch := fun op a => prepareFirst (op, (gate a).2)) hgate.fst'
   intro op
-  cases op with
-  | const b => exact const (Node.const b)
-  | not | or =>
-    simpa only [prepareFirst, Function.comp_def] using
-      computableInPolyTime_nodeNand.comp ((harg 0).prod (harg 0))
-  | and =>
-    simpa only [prepareFirst, Function.comp_def] using
-      computableInPolyTime_nodeNand.comp ((harg 0).prod (harg 1))
+  cases op <;> polytime [prepareFirst]
 
 /-- Prepare the second intermediate, retaining the binary source reference. -/
 @[fun_prop]
 theorem computableInPolyTime_prepareSecond {gate : α → Op × List ℕ}
     (hgate : ComputableInPolyTime gate input encGate) :
     ComputableInPolyTime (fun a => prepareSecond (gate a)) input encNode := by
-  have harg : ComputableInPolyTime (fun a => (gate a).2.getD 1 0) input encNat :=
-    (listGetD 0).comp (hgate.snd'.prod (const 1))
+  have := computableInPolyTime_nodeNand
   apply finite_cases (branch := fun op a => prepareSecond (op, (gate a).2)) hgate.fst'
   intro op
-  cases op with
-  | const _ | not | and => exact const (Node.const false)
-  | or =>
-    simpa only [prepareSecond, Function.comp_def] using
-      computableInPolyTime_nodeNand.comp (harg.prod harg)
+  cases op <;> polytime [prepareSecond]
 
 /-- Finish a gate, computing scratch positions in unary before emitting binary indices. -/
 @[fun_prop]
@@ -103,40 +88,16 @@ theorem computableInPolyTime_finish {inputCount gateCount gateIndex : α → ℕ
       (fun a => finish (inputCount a) (gateCount a) (gateIndex a) (op a)) input encNode := by
   have hfirst : ComputableInPolyTime
       (fun a => inputCount a + gateCount a + gateIndex a) input encNat :=
-    unary_to_binary.comp (by fun_prop)
+    unary_to_binary.comp (by polytime)
   have hsecond : ComputableInPolyTime
       (fun a => inputCount a + 2 * gateCount a + gateIndex a) input encNat :=
-    unary_to_binary.comp (by fun_prop)
+    unary_to_binary.comp (by polytime)
+  have := computableInPolyTime_nodeCopy
+  have := computableInPolyTime_nodeNand
   apply finite_cases
     (branch := fun op a => finish (inputCount a) (gateCount a) (gateIndex a) op) hop
   intro op
-  cases op with
-  | const _ | not =>
-    simpa only [finish, Function.comp_def] using computableInPolyTime_nodeCopy.comp hfirst
-  | and =>
-    simpa only [finish, Function.comp_def] using
-      computableInPolyTime_nodeNand.comp (hfirst.prod hfirst)
-  | or =>
-    simpa only [finish, Function.comp_def] using
-      computableInPolyTime_nodeNand.comp (hfirst.prod hsecond)
-
-/-- Map over gate indices `0, …, gates.length - 1`, choosing between an active-layer node and a
-fallback node according to whether the gate's wire depth equals `level`. -/
-private theorem computableInPolyTime_mapActiveGate {inputCount level : α → ℕ}
-    {gates : α → List (Op × List ℕ)} {depths : α → List ℕ} {onActive onIdle : α → ℕ → Node}
-    (hn : ComputableInPolyTime inputCount input encUnary)
-    (hgates : ComputableInPolyTime gates input (encList encGate))
-    (hdepths : ComputableInPolyTime depths input (encList encUnary))
-    (hlevel : ComputableInPolyTime level input encUnary)
-    (hon : ComputableInPolyTime (fun p : α × ℕ => onActive p.1 p.2) (encProd input encUnary)
-      encNode)
-    (hoff : ComputableInPolyTime (fun p : α × ℕ => onIdle p.1 p.2) (encProd input encUnary)
-      encNode) :
-    ComputableInPolyTime (fun a => (List.range (gates a).length).map fun j =>
-        if (depths a).getD (inputCount a + j) 0 = level a then onActive a j else onIdle a j)
-      input (encList encNode) := by
-  apply mapWithInput (range.comp ((length_list encGate).comp hgates))
-  exact (decide_eq' (encB := encUnary) (by fun_prop) (by fun_prop)).ite_decide hon hoff
+  cases op <;> polytime [finish]
 
 /-- Generate a preparation layer, charging the complete framed node list. -/
 @[fun_prop]
@@ -149,14 +110,7 @@ theorem computableInPolyTime_prepareLayer {inputCount level : α → ℕ}
     ComputableInPolyTime
       (fun a => prepareLayer (inputCount a) (gates a) (depths a) (level a))
       input (encList encNode) := by
-  have hmain : ComputableInPolyTime (fun a =>
-      (List.range (inputCount a + (gates a).length)).map (carry (depths a) (level a)))
-      input (encList encNode) := by
-    apply mapWithInput (range.comp (by fun_prop))
-    apply computableInPolyTime_carry <;> fun_prop
-  refine listAppend' (listAppend' hmain ?_) ?_
-  · exact computableInPolyTime_mapActiveGate hn hgates hdepths hlevel (by fun_prop) (by fun_prop)
-  · exact computableInPolyTime_mapActiveGate hn hgates hdepths hlevel (by fun_prop) (by fun_prop)
+  polytime [prepareLayer]
 
 /-- Generate a finishing layer, including copies and all cleared scratch slots. -/
 @[fun_prop]
@@ -169,15 +123,8 @@ theorem computableInPolyTime_finishLayer {inputCount level : α → ℕ}
     ComputableInPolyTime
       (fun a => finishLayer (inputCount a) (gates a) (depths a) (level a))
       input (encList encNode) := by
-  have hinputs : ComputableInPolyTime
-      (fun a => (List.range (inputCount a)).map Node.copy) input (encList encNode) := by
-    apply mapWithInput (range.comp hn)
-    exact computableInPolyTime_nodeCopy.comp (unary_to_binary.comp (snd input encUnary))
-  have hscratch : ComputableInPolyTime
-      (fun a => List.replicate (2 * (gates a).length) (Node.const false))
-      input (encList encNode) := by fun_prop
-  refine listAppend' (listAppend' hinputs ?_) hscratch
-  exact computableInPolyTime_mapActiveGate hn hgates hdepths hlevel (by fun_prop) (by fun_prop)
+  have := computableInPolyTime_nodeCopy
+  polytime [finishLayer]
 
 /-- Generate both microlevels at every computed unary depth, charging their full encoding. -/
 @[fun_prop]
@@ -200,9 +147,7 @@ theorem computableInPolyTime_compile {inputCount : α → ℕ}
     {code : α → List (Op × List ℕ) × List ℕ}
     (hn : ComputableInPolyTime inputCount input encUnary)
     (hcode : ComputableInPolyTime code input encCode) :
-    ComputableInPolyTime (fun a => compile (inputCount a) (code a)) input encCompiled :=
-  (computableInPolyTime_schedule hn hcode.fst'
-    (computableInPolyTime_wireDepthsCode hn hcode.fst')
-    (computableInPolyTime_depthCode hn hcode)).prod hcode.snd'
+    ComputableInPolyTime (fun a => compile (inputCount a) (code a)) input encCompiled := by
+  polytime [compile]
 
 end Cslib.Circuits.Boolean.Layered

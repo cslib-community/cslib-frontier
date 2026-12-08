@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Breadth-first search through the views of a nondeterministic machine
@@ -162,9 +163,7 @@ theorem expand {succ : α → List α} (hsucc : ComputableInPolyTime succ enc (e
   split_ifs
   · omega
   · have := SizedListEncoding.length_elem_le (encA := enc) (encL := encList enc) _ a ha
-    simp only [encList_append, encList_cons, encList_nil, List.append_nil, List.length_append,
-      length_delimit]
-    omega
+    enc_len [encList_append, List.append_nil]
 
 end Turing.MultiTapeTM.ComputableInPolyTime
 

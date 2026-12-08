@@ -338,8 +338,7 @@ theorem advantage_hardCore_generatorImageDist_eq {f : List Bool → List Bool}
     change ((hardCoreIdeal f n).toOuterMeasure
       (generatorImage (fun seed => f seed ++ [predicate seed]) n : Set (List Bool))).toNNReal =
       1 / 2
-    rw [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_ofNat, one_div]
+    ennreal_to_nnreal [toOuterMeasure_hardCoreIdeal_generatorImage predicate hf, one_div]
   rw [eval_prgRealGame_generatorImageDist, Game.advantage_pure_true_left, Game.failProbability_eq,
     hideal]
   exact (eq_tsub_of_add_eq (add_halves (1 : ℝ≥0))).symm

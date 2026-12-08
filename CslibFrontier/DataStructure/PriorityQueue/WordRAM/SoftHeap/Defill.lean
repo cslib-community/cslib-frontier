@@ -19,6 +19,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.Ring
@@ -303,8 +304,8 @@ private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.
           (by have := hn_lt cr.rootId (by simp [SHTree.rootId_mem_nodeIds]); omega)
         simp only [Option.elim_none, Option.elim_some, ↓reduceIte]
         framed_triple
-        refine ⟨rfl, cr, none, .inr ⟨rfl, rfl⟩, rfl, ?_, by simp, fun _ h => by cases h⟩
-        dsimp only; rw [Function.update_of_ne (by omega), Function.update_self]; rfl
+        refine ⟨rfl, cr, none, .inr ⟨rfl, rfl⟩, rfl, by update_simp, by simp,
+          fun _ h => by cases h⟩
     | some cl =>
       have hcl_mem := hl cl rfl
       have hcl_ne := hcl_mem.rootId_ne
@@ -326,9 +327,8 @@ private theorem defillPickChild_spec {rt w itemBase nodeBase : ℕ} {s : Memory.
         have hcr_fit : Fits w cr.rootId := hmem.fits_of_lt_frontier (by omega)
         simp only [Option.elim_some, hcl_ne, hcr_ne, ↓reduceIte]
         framed_triple [hcl_ck, hcr_ck]
-        · refine ⟨rfl, cr, some cl, .inr ⟨rfl, rfl⟩, rfl, ?_, by simp,
+        · refine ⟨rfl, cr, some cl, .inr ⟨rfl, rfl⟩, rfl, by update_simp, by simp,
             fun sc hsc => by cases hsc; omega⟩
-          dsimp only; rw [Function.update_of_ne (by omega), Function.update_self]; rfl
         · exact ⟨rfl, cl, some cr, .inl ⟨rfl, rfl⟩, rfl, h6, h7,
             fun sc hsc => by cases hsc; omega⟩
 
@@ -392,24 +392,15 @@ private theorem defillSplice_spec {w itemBase nodeBase id₁ id₂ ck₂ : ℕ} 
         tailMem mem₁ (nodeBase + 12 * id₂ + 3) = 0 ∧
         tailMem mem₁ (nodeBase + 12 * id₂ + 4) = 0 ∧
         tailMem mem₁ (nodeBase + 12 * id₂ + 5) = 0 := by
-    have h4 : tailMem mem₁ (nodeBase + 12 * id₁ + 4) = mem₁ (nodeBase + 12 * id₁ + 4) := by
-      simp (disch := omega) [tailMem, Function.update_of_ne]
-    have h5 : tailMem mem₁ (nodeBase + 12 * id₁ + 5) = s.mem (nodeBase + 12 * id₂ + 5) := by
-      simp (disch := omega) [tailMem, Function.update_of_ne]
-    refine ⟨rfl, by simp (disch := omega) [tailMem, Function.update_of_ne],
-      by simp (disch := omega) [tailMem, Function.update_of_ne], ?_,
-      by simp [tailMem], by simp (disch := omega) [tailMem, Function.update_of_ne],
-      by simp (disch := omega) [tailMem, Function.update_of_ne]⟩
-    rw [h4, h5]
+    refine ⟨rfl, by update_simp [tailMem], by update_simp [tailMem]; simp, ?_,
+      by update_simp [tailMem], by update_simp [tailMem], by update_simp [tailMem]⟩
+    update_simp [tailMem]
     refine ItemListRep.congr (fun it hit k hk => ?_) h_il
     have hd1 := hdisj id₁ (.inl rfl) it hit
     have hd2 := hdisj id₂ (.inr rfl) it hit
-    simp only [tailMem, Function.update_of_ne (hd2 3 (by decide) k hk).symm,
-      Function.update_of_ne (hd2 5 (by decide) k hk).symm,
-      Function.update_of_ne (hd2 4 (by decide) k hk).symm,
-      Function.update_of_ne (by simpa using (hd1 0 (by decide) k hk).symm),
-      Function.update_of_ne (hd1 3 (by decide) k hk).symm,
-      Function.update_of_ne (hd1 5 (by decide) k hk).symm]
+    update_simp [tailMem, hd2 3 (by decide) k hk, hd2 5 (by decide) k hk,
+      hd2 4 (by decide) k hk, hd1 0 (by decide) k hk, hd1 3 (by decide) k hk,
+      hd1 5 (by decide) k hk]
   unfold defillSplice
   simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
   by_cases h1 : items₁ = []

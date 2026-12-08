@@ -27,9 +27,11 @@ nonlinear inequalities from the linear facts already in context:
   `0 < 2 ^ e` and `e < 2 ^ e`; for pairs `(2 ^ e₁, 2 ^ e₂)`, compare `e₁` vs `e₂` linearly
   (including product facts just derived) and add `2 * 2 ^ e₁ ≤ 2 ^ e₂`, `2 ^ e₁ ≤ 2 ^ e₂`, or
   `2 ^ e₁ = 2 ^ e₂`.
-* **Variable-divisor `div`/`mod` bounds**: `s * (a / s) + a % s = a`, `a / s ≤ a`, `a % s ≤ a`,
-  `0 < s → a % s < s`, `(a * s + r) / s = a` and `(a * s + r) % s = r` when `r < s`,
-  and monotonicity / comparison bridges `a / s < m ↔ a < m * s` and `m ≤ a / s ↔ m * s ≤ a`.
+* **Variable-divisor `div`/`mod` bounds**: `s * (a / s) + a % s = a`, `(a / s) * s + a % s = a`
+  (with `(a / s) * s` joined into the strided-product graph for quotient equality, monotonicity,
+  and trichotomy), `a / s ≤ a`, `a % s ≤ a`, `0 < s → a % s < s`, `(a * s + r) / s = a` and
+  `(a * s + r) % s = r` when `r < s`, and comparison bridges `a / s < m ↔ a < m * s` and
+  `m ≤ a / s ↔ m * s ≤ a`.
 
 All candidate pairs are drawn strictly from the syntactic atoms present in the goal and arithmetic
 hypotheses, with hard caps on atom/probe count and tight per-probe heartbeat budgets to avoid
@@ -557,7 +559,6 @@ private def buildNonlinearFacts (atoms goalAtoms : Atoms) (seedHyps : Array Expr
   let mut powBranch : Array Expr := #[]
   let pushFact (fs : Array Expr) (p? : Option Expr) : Array Expr :=
     match p? with | some p => fs.push p | none => fs
-  let inGoalMul (e : Expr) : Bool := goalAtoms.muls.any (fun p => p.1 == e)
   let inGoalPow2 (e : Expr) : Bool := goalAtoms.pow2s.contains e
   -- 0. `Fin.isLt` for every `x : Fin n` inside `Fin.val x`
   for x in atoms.fins do
@@ -582,13 +583,22 @@ private def buildNonlinearFacts (atoms goalAtoms : Atoms) (seedHyps : Array Expr
             (← tryMkProof (mkAppOptM ``Nat.pos_of_mul_pos_right #[some l, some r, some hmulPos]))
   let baseForProbes := seedHyps ++ facts
   let baseTypes ← annotateTypes baseForProbes
-  -- 2. Div/Mod basic bounds (`s * (a / s) + a % s = a`, `a / s ≤ a`, `a % s ≤ a`, `a % s < s`,
-  --    `(q * s + r) / s = q`, `(q * s + r) % s = r`)
+  -- 2. Div/Mod basic bounds (`s * (a / s) + a % s = a`, `(a / s) * s + a % s = a`, `a / s ≤ a`,
+  --    `a % s ≤ a`, `a % s < s`, `(q * s + r) / s = q`, `(q * s + r) % s = r`)
   let mut seenDivMod : Array (Expr × Expr) := #[]
+  let mut divMuls : Array (Expr × Expr × Expr) := #[]
+  let mut goalDivMuls : Array Expr := #[]
   for (a, s) in atoms.divs ++ atoms.mods do
     if seenDivMod.any (fun p => p.1 == a && p.2 == s) then continue
     seenDivMod := seenDivMod.push (a, s)
     facts := pushFact facts (← tryMkProof (mkAppM ``Nat.div_add_mod #[a, s]))
+    facts := pushFact facts (← tryMkProof (mkAppM ``Nat.div_add_mod' #[a, s]))
+    if let some divExpr ← tryMkProof (mkAppM ``HDiv.hDiv #[a, s]) then
+      if let some divMul ← tryMkProof (mkAppM ``HMul.hMul #[divExpr, s]) then
+        divMuls := pushUniq3 divMuls (divMul, divExpr, s)
+        if goalAtoms.divs.any (fun p => p.1 == a && p.2 == s) ||
+            goalAtoms.mods.any (fun p => p.1 == a && p.2 == s) then
+          goalDivMuls := pushUniq goalDivMuls divMul
     facts := pushFact facts (← tryMkProof (mkAppM ``Nat.div_le_self #[a, s]))
     facts := pushFact facts (← tryMkProof (mkAppM ``Nat.mod_le #[a, s]))
     if let some hpos ← probeLt? baseForProbes baseTypes (mkNatLit 0) s divProbes then
@@ -633,6 +643,8 @@ private def buildNonlinearFacts (atoms goalAtoms : Atoms) (seedHyps : Array Expr
         (← tryMkProof (mkAppOptM ``Nat.le_div_iff_mul_le #[some s, some mSucc, some a, some hpos]))
       facts := pushFact facts (← tryMkProof (mkAppM ``Nat.add_one_mul #[m, s]))
       facts := pushFact facts (← tryMkProof (mkAppM ``Nat.mul_comm #[m, s]))
+  let inGoalMul (e : Expr) : Bool :=
+    goalAtoms.muls.any (fun p => p.1 == e) || goalDivMuls.contains e
   -- 3. Single-product simplifications: `(a + b) * s`, and for goal products `≤ 1`/`> 0`
   let singleProbes ← IO.mkRef 0
   for (orig, l, r) in atoms.muls do
@@ -654,7 +666,7 @@ private def buildNonlinearFacts (atoms goalAtoms : Atoms) (seedHyps : Array Expr
       if let some hpos ← probeLt? baseForProbes baseTypes (mkNatLit 0) r singleProbes then
         facts := pushFact facts (← tryMkProof (mkAppM ``Nat.le_mul_of_pos_right #[l, hpos]))
   -- 4. Pairwise strided bounds for products sharing a non-literal factor `s`
-  let groups := groupByFactor atoms.muls
+  let groups := groupByFactor (atoms.muls ++ divMuls)
   for (s, occs) in groups do
     for i in [:occs.size] do
       let o₁ := occs[i]!

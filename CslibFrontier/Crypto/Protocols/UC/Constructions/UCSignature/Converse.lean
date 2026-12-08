@@ -312,7 +312,7 @@ private theorem idealEnvStep_inr_preserves (inv : SigState → Prop)
     {x : SigRealR × (execMachine fsig.toProtocol sim κ ∅).State}
     (hx : x ∈ (idealEnvStep sim κ (.inr q) st).support) : inv x.2.2 := by
   rw [idealEnvStep, execMachine_handle_inr, Machine.closeEval_map] at hx
-  obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+  supp_cases hx with ⟨y, hy, rfl⟩
   exact runFrom_liftNet_fsig_preserves inv hback κ (((sim κ ∅).handle q).run st.1) st.2 hfs y hy
 
 private theorem idealEnvStep_inl
@@ -411,15 +411,8 @@ theorem eval_exec_fsig_sigForgerEnv
   rw [exec, SSP.eval_run_eq_runWith]
   intro htrue
   supp_cases htrue with ⟨⟨sA0, fs0⟩, hinit, ⟨b, stEnd⟩, hsupp, hb⟩
-  have hfs0 : fs0 = { signerCorrupt := false } := by
-    have heq : (execMachine fsig.toProtocol sim κ ∅).init.eval =
-        (sim κ ∅).init.eval.bind fun a => PMF.pure (a, { signerCorrupt := false }) := by
-      simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-        IdealFunctionality.toProtocol, fsig, Finset.notMem_empty, decide_false,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    obtain ⟨_, _, he⟩ := (PMF.mem_support_bind_iff _ _ _).mp (heq ▸ hinit)
-    exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp he)).2
-  subst hfs0
+  supp_cases hinit [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
+    IdealFunctionality.toProtocol, fsig, Finset.notMem_empty, decide_false]
   subst hb
   let s0 : (execMachine fsig.toProtocol sim κ ∅).State := (sA0, { signerCorrupt := false })
   have hstep1 : ProbOracleComp.runWith (idealEnvStep sim κ) (sigForgerEnv forger κ z) s0 =
@@ -651,9 +644,7 @@ private theorem sigReplyFit_sigForgerEnv (S : WordSignatureScheme) {forger : For
   refine ⟨cap, by dsimp only [cap, L, M, K]; fun_prop, fun e State oracle sO s0 hs0 => ?_⟩
   change s0 ∈ ((corruptRouter ∅ (sigProtocol S e.secParam ∅)).init.eval : PMF SigRealState).support
     at hs0
-  rw [realInit_eval] at hs0
-  obtain ⟨⟨pk, sk⟩, hkeys, hpure⟩ := (PMF.mem_support_bind_iff _ _ _).mp hs0
-  obtain rfl := (PMF.mem_support_pure_iff _ _).mp hpure
+  supp_cases hs0 [realInit_eval] with ⟨⟨pk, sk⟩, hkeys, rfl⟩
   have hpksk := hkeyLen e.secParam (pk, sk) hkeys
   simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply] at hpksk
   have hsat : (forger e.secParam pk).QueriesSatisfy fun req => req.2.length ≤ M e.secParam :=

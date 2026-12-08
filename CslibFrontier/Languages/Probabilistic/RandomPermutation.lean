@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Nat.Choose.Basic
@@ -1546,11 +1547,8 @@ theorem abs_sub_uniformPerm_forgetful_le {β γ : Type}
   refine hdiff.trans ?_
   have hbad := toOuterMeasure_bad_forgetfulWithBad_le hQ []
   simp only [List.length_nil, mul_zero, zero_add] at hbad
-  have htop : ((Q.choose 2 : ℕ) : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-  simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv] using
-    ENNReal.toReal_mono htop hbad
+  have hne : (Fintype.card α : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  ennreal_to_real using hbad
 
 /-- **The ideal-experiment PRP/PRF switching lemma (`ℝ`, two-sided, [BonehShoup2023], Section 4.4.3,
 Attack Game 4.3 and Theorem 4.6)**: for any `Q`-query forward-only adaptive program

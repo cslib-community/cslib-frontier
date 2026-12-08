@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleReadWindow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native space for streamed predecessor search
@@ -39,29 +40,16 @@ enc_structure encSearchState : SearchState where
 theorem searchStep_inSpace (k c : ℕ) :
     ComputableInSpace (searchStep k c) encSearchState encSearchState
       (fun a => (encSearchState a).length) := by
-  have hid := budget_id (enc := encSearchState) (.refl _)
-  have ha := encSearchState_args_budget hid
-  have hj := encSearchState_cursor_budget hid
-  have hlast := encSearchState_latest_budget hid
-  have hwargs := encWindowArgs_mk_budget
-    (encSearchArgs_schedule_budget ha) (encSearchArgs_target_budget ha)
-    (encSearchArgs_port_budget ha) hj
-  have htest := budget_comp_linear (inWindow_inSpace k c) hwargs
-  have hfound := budget_ite htest (budget_optionSome hj) hlast
-  exact (encSearchState_mk_budget ha (budget_natSucc hj) hfound).of_enc_eq
-    fun ⟨⟨σ, i, δ⟩, j, latest⟩ => by
-      simp only [searchStep]
+  have := inWindow_inSpace k c
+  space [searchStep]
 
 /-- A predecessor search stores only binary counters and the latest witness, with native
 space linear in the actual schedule/target/port encoding. -/
 theorem search_inSpace (k c : ℕ) :
     ComputableInSpace (search k c) encSearchArgs (encSilentOption encNat)
       (fun a => (encSearchArgs a).length) := by
-  have ha := budget_id (enc := encSearchArgs) (.refl _)
-  have hn := encSearchArgs_target_budget ha
-  have hinit := encSearchState_mk_budget ha
-    (budget_const (encB := encNat) 0)
-    (budget_const (encB := encSilentOption encNat) none)
+  have hinit : ComputableInSpace (fun a : SearchArgs => SearchState.mk a 0 none) encSearchArgs
+      encSearchState (fun a => (encSearchArgs a).length) := by space
   have hstates (a : SearchArgs) (j : ℕ) (hj : j ≤ a.target) :
       (encSearchState ((searchStep k c)^[j] ⟨a, 0, none⟩)).length ≤
         8 * (encSearchArgs a).length + 8 := by
@@ -81,8 +69,8 @@ theorem search_inSpace (k c : ℕ) :
         simpa only [encSilentOption_some, List.length_cons] using Nat.add_le_add_right hb 1
     enc_len [encSearchState_apply, encSearchStateFields, encSearchArgs_apply,
       encSearchArgsFields, hcontext, hcursor]
-  have hrun := budget_iterate hn hinit (searchStep_inSpace k c) hstates
-    (.of_le_linear 8 8 fun _ => le_rfl)
+  have hrun := budget_iterate (n := SearchArgs.target) (by space) hinit (searchStep_inSpace k c)
+    hstates (.of_le_linear 8 8 fun _ => le_rfl)
   exact (encSearchState_latest_budget hrun).of_enc_eq fun _ => rfl
 
 end Turing.MultiTapePTM.BlockComputation.ScheduleRead

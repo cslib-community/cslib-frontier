@@ -17,6 +17,7 @@ import CslibFrontier.MachineLearning.PACLearning.Compression.VCDimension
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.MeasureTheory.Measure.Real
 import Mathlib.Tactic.TFAE
 
 /-!
@@ -348,12 +349,10 @@ theorem exists_majority_subsamples_of_dualVCDim {C : ConceptClass α Bool} {d dS
     have hcompl : {b : Fin s → Fin m | g b = true} =
         ({b | A (S ∘ b) (S i).1 ≠ (S i).2})ᶜ := by
       ext b; simp [g, φ, hy]
-    have hmeas_err : μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2} ≠ ⊤ :=
-      measure_ne_top _ _
     have hcompl_eq : (μ.toMeasure {b | g b = true}).toReal =
         1 - (μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2}).toReal := by
-      rw [hcompl, measure_compl (Set.toFinite _).measurableSet hmeas_err, measure_univ,
-        ENNReal.toReal_sub_of_le (prob_le_one) ENNReal.one_ne_top, ENNReal.toReal_one]
+      rw [hcompl, ← measureReal_def, measureReal_compl (Set.toFinite _).measurableSet,
+        probReal_univ, measureReal_def]
     have hgt := (lt_div_iff₀ htpos).1 (by linarith [happrox.1] : 1 / 2 < (c : ℝ) / t)
     have hlt_nat : t < 2 * c := by exact_mod_cast (by linarith : (t : ℝ) < 2 * c)
     simpa only [hc, g, φ, Function.comp_apply] using hlt_nat

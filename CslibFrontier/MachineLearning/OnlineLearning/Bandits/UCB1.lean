@@ -513,17 +513,16 @@ private theorem sum_Ico_two_div_cube_le_one {K T : ℕ} (hK : 2 ≤ K) :
         ∑ t ∈ Ico 2 T, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) := by
       refine (sum_le_sum_of_subset_of_nonneg (Ico_subset_Ico_left hK)
         fun _ _ _ => by positivity).trans (sum_le_sum fun t ht => ?_)
-      have htR : (2 : ℝ) ≤ t := by exact_mod_cast (mem_Ico.mp ht).1
-      rw [div_sub_div 1 1 (by linarith) (by linarith),
-        div_le_div_iff₀ (by positivity) (mul_pos (by linarith) (by linarith))]
-      nlinarith [sq_nonneg ((t : ℝ) - 1)]
+      have ht2 := (mem_Ico.mp ht).1
+      rw [div_sub_div 1 1 (by cast_linarith) (by cast_linarith),
+        div_le_div_iff₀ (pow_pos (by cast_linarith) 3) (by cast_nlinarith)]
+      cast_nlinarith [sq_nonneg ((t : ℝ) - 1)]
     have htel : ∑ t ∈ Ico 2 T, (1 / ((t : ℝ) - 1) - 1 / (t : ℝ)) = 1 - 1 / ((T : ℝ) - 1) := by
       have hsum := Finset.sum_Ico_sub (fun t : ℕ => -(1 / ((t : ℝ) - 1))) (hK.trans hKT.le)
       have htwo : (2 : ℝ) - 1 = 1 := by norm_num
       simpa only [neg_sub_neg, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, add_sub_cancel_right,
         htwo, div_one] using hsum
-    have : 0 ≤ 1 / ((T : ℝ) - 1) := one_div_nonneg.mpr (by cast_linarith)
-    linarith
+    linarith [one_div_nonneg.mpr (show (0 : ℝ) ≤ T - 1 by cast_linarith)]
   · rw [Ico_eq_empty hKT, sum_empty]; norm_num
 
 /-- **Expected pulls of a suboptimal arm under `UCB1`** (sharpened step of
@@ -606,9 +605,8 @@ theorem ucb1_expectedPulls_le_add_two [Nonempty ι] (B : StochasticBandit ι) {T
       have hbonus_le : 2 * √(2 * log t / s_i) ≤ B.gap i := by
         have hlog_le : log t ≤ log T := log_le_log (by positivity) (by exact_mod_cast htT.le)
         have hsi_ge : 8 * log T / B.gap i ^ 2 ≤ s_i := hx_le_ℓ.trans (by exact_mod_cast hℓ_le_ni)
-        have hsi_pos : (0 : ℝ) < s_i := by exact_mod_cast (hℓ1.trans hℓ_le_ni)
         have hfrac : 2 * log t / s_i ≤ (B.gap i / 2) ^ 2 := by
-          rw [div_le_iff₀ hsi_pos]
+          rw [div_le_iff₀ (by cast_linarith [hℓ1, hℓ_le_ni])]
           have hmul : (B.gap i / 2) ^ 2 * (8 * log T / B.gap i ^ 2) = 2 * log T := by
             have := hgap.ne'
             field_simp

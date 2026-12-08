@@ -175,6 +175,62 @@ namespace LampConfig
 
 variable {M : ProductClass} {n : ℕ} {ι : Type*} {D : ℝ}
 
+private theorem mix_centered {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
+    (w : κ → ℝ) (y : PiLp 2 fun k => (c k).Y) :
+    ∑ i, pairing (EuclideanCone.piFamily fun k => (c k).K).tip y
+      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).x i)) ≤ 0 := by
+  simp only [EuclideanCone.pairing_piFamily_tip]
+  rw [Finset.sum_comm]
+  refine Finset.sum_nonpos fun k _ => ?_
+  change ∑ i, pairing (c k).K.tip (y k) ((c k).K.dilate (√(w k)) ((c k).x i)) ≤ 0
+  simp only [(c k).K.pairing_dilate_right (sqrt_nonneg _), ← Finset.mul_sum]
+  exact mul_nonpos_of_nonneg_of_nonpos (sqrt_nonneg _) ((c k).centered (y k))
+
+private theorem mix_norm_sq {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
+    (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) :
+    ∑ i, dist (EuclideanCone.piFamily fun k => (c k).K).tip
+      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 = n := by
+  simp only [EuclideanCone.dist_piFamily_tip_sq]
+  change ∑ i, ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 = n
+  have hk (i : Fin n) (k : κ) : dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 =
+      w k * dist (c k).K.tip ((c k).x i) ^ 2 := by
+    rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
+  simp only [hk]
+  rw [Finset.sum_comm]
+  simp only [← Finset.mul_sum, (c _).norm_sq, ← Finset.sum_mul, hw1, one_mul]
+
+private theorem mix_close {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
+    (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) (ℓ : ι) :
+    dist (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ false))
+      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ≤ 1 := by
+  refine (pow_le_pow_iff_left₀ dist_nonneg zero_le_one two_ne_zero).1 ?_
+  rw [PiLp.dist_sq_eq_sum, one_pow]
+  change ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
+    ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2 ≤ 1
+  calc ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
+        ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2
+      = ∑ k, w k * dist ((c k).Z ℓ false) ((c k).Z ℓ true) ^ 2 := by
+        refine Finset.sum_congr rfl fun k _ => ?_
+        rw [(c k).K.dist_dilate_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
+    _ ≤ ∑ k, w k * 1 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
+        (pow_le_one₀ dist_nonneg ((c k).close ℓ)) (hw k)
+    _ = 1 := by simp [hw1]
+
+private theorem mix_radius {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
+    (w : κ → ℝ) (hw : ∀ k, 0 ≤ w k) (hw1 : ∑ k, w k = 1) (hD : 0 ≤ D) (ℓ : ι) (v : Bool) :
+    dist (EuclideanCone.piFamily fun k => (c k).K).tip
+      (WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ≤ D := by
+  refine (pow_le_pow_iff_left₀ dist_nonneg hD two_ne_zero).1 ?_
+  rw [EuclideanCone.dist_piFamily_tip_sq]
+  change ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2 ≤ D ^ 2
+  calc ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2
+      = ∑ k, w k * dist (c k).K.tip ((c k).Z ℓ v) ^ 2 := by
+        refine Finset.sum_congr rfl fun k _ => ?_
+        rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
+    _ ≤ ∑ k, w k * D ^ 2 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
+        (pow_le_pow_left₀ dist_nonneg ((c k).radius ℓ v) 2) (hw k)
+    _ = D ^ 2 := by rw [← Finset.sum_mul, hw1, one_mul]
+
 /-- **The weighted product** of finitely many configurations: the `ℓ²` product of their cones,
 with the points of the factor `k` dilated by `√w_k`. -/
 private noncomputable def mix {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)
@@ -185,46 +241,10 @@ private noncomputable def mix {κ : Type} [Fintype κ] (c : κ → LampConfig M.
   x i := WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).x i)
   Z ℓ v := WithLp.toLp 2 fun k => (c k).K.dilate (√(w k)) ((c k).Z ℓ v)
   mem := M.pi κ _ fun k => (c k).mem
-  centered y := by
-    simp only [EuclideanCone.pairing_piFamily_tip]
-    rw [Finset.sum_comm]
-    refine Finset.sum_nonpos fun k _ => ?_
-    change ∑ i, pairing (c k).K.tip (y k) ((c k).K.dilate (√(w k)) ((c k).x i)) ≤ 0
-    simp only [(c k).K.pairing_dilate_right (sqrt_nonneg _), ← Finset.mul_sum]
-    exact mul_nonpos_of_nonneg_of_nonpos (sqrt_nonneg _) ((c k).centered (y k))
-  norm_sq := by
-    simp only [EuclideanCone.dist_piFamily_tip_sq]
-    change ∑ i, ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 = n
-    have hk (i : Fin n) (k : κ) : dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).x i)) ^ 2 =
-        w k * dist (c k).K.tip ((c k).x i) ^ 2 := by
-      rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-    simp only [hk]
-    rw [Finset.sum_comm]
-    simp only [← Finset.mul_sum, (c _).norm_sq, ← Finset.sum_mul, hw1, one_mul]
-  close ℓ := by
-    refine (pow_le_pow_iff_left₀ dist_nonneg zero_le_one two_ne_zero).1 ?_
-    rw [PiLp.dist_sq_eq_sum, one_pow]
-    change ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
-      ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2 ≤ 1
-    calc ∑ k, dist ((c k).K.dilate (√(w k)) ((c k).Z ℓ false))
-          ((c k).K.dilate (√(w k)) ((c k).Z ℓ true)) ^ 2
-        = ∑ k, w k * dist ((c k).Z ℓ false) ((c k).Z ℓ true) ^ 2 := by
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [(c k).K.dist_dilate_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-      _ ≤ ∑ k, w k * 1 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
-          (pow_le_one₀ dist_nonneg ((c k).close ℓ)) (hw k)
-      _ = 1 := by simp [hw1]
-  radius ℓ v := by
-    refine (pow_le_pow_iff_left₀ dist_nonneg hD two_ne_zero).1 ?_
-    rw [EuclideanCone.dist_piFamily_tip_sq]
-    change ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2 ≤ D ^ 2
-    calc ∑ k, dist (c k).K.tip ((c k).K.dilate (√(w k)) ((c k).Z ℓ v)) ^ 2
-        = ∑ k, w k * dist (c k).K.tip ((c k).Z ℓ v) ^ 2 := by
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [(c k).K.dist_tip_dilate (sqrt_nonneg _), mul_pow, sq_sqrt (hw k)]
-      _ ≤ ∑ k, w k * D ^ 2 := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left
-          (pow_le_pow_left₀ dist_nonneg ((c k).radius ℓ v) 2) (hw k)
-      _ = D ^ 2 := by rw [← Finset.sum_mul, hw1, one_mul]
+  centered := mix_centered c w
+  norm_sq := mix_norm_sq c w hw hw1
+  close := mix_close c w hw hw1
+  radius := mix_radius c w hw hw1 hD
 
 /-- The scores of the weighted product are the weighted means of the scores. -/
 private theorem score_mix {κ : Type} [Fintype κ] (c : κ → LampConfig M.toHadamardClass n ι D)

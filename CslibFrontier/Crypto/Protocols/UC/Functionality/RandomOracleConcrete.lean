@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.Order
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Security for the UC Local Random Oracle (`fro` / `froDyadic`)
@@ -122,11 +123,10 @@ private theorem fro_protocol_step_secParam {n : ℕ} {Query Value : Type} [BEq Q
     s.secParam = κ → r.2.secParam = κ := by
   rcases q₀ with ⟨_, inp₀⟩ | q₀
   · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
-    rw [Machine.closeEval_sample] at hr
-    erw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-    rcases hr with ⟨⟨_, _⟩, hv, heq⟩
-    erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-    cases heq
+    erw [Machine.closeEval_sample, ProbComp.eval_bind] at hr
+    supp_cases hr with ⟨⟨_, _⟩, hv, heq⟩
+    erw [ProbComp.eval_pure] at heq
+    supp_cases heq
     exact fun h => (evalRandomOracle_secParam_eq sample inp₀ s hv).trans h
   · dsimp only [IdealFunctionality.toProtocol, fro, StateT.run] at hr
     erw [Machine.closeEval_sample] at hr
@@ -166,8 +166,7 @@ private theorem froDyadic_init_secParam {n : ℕ} {Query AdvQ AdvR : Type} [BEq 
     (hst₀ : st₀ ∈ (execMachine (froDyadic n Query bits).toProtocol A κ C).init.eval.support) :
     st₀.2.secParam = κ := by
   have hP := (mem_support_execMachine_init hst₀).2
-  dsimp only [IdealFunctionality.toProtocol, froDyadic, fro] at hP
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP
+  supp_cases hP [IdealFunctionality.toProtocol, froDyadic, fro]
   rw [hP]
 
 private theorem closeProgram_corruptRouter_fro_queryParty_of_notMem
@@ -313,9 +312,8 @@ theorem froDyadic_freshList_succWithin {n : ℕ} (Query : Type) [BEq Query] [Law
   refine Game.succProbability_bind_le_of_support stage1.eval stage2 fun x hx => ?_
   rcases x with ⟨⟨q, keys⟩, st₁⟩
   have hsec : st₁.2.secParam = κ := by
-    simp only [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample,
-      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hx
-    rcases hx with ⟨st₀, hs₀, hx'⟩
+    supp_cases hx [stage1, Machine.closeProgram_bind, Machine.closeProgram_sample] with
+      ⟨st₀, hs₀, hx'⟩
     exact mem_support_execMachine_fro_secParam _ A κ C (adv κ z)
       (froDyadic_init_secParam bits A C κ hs₀) hx'
   dsimp only [stage2]
@@ -344,20 +342,13 @@ private theorem evalRandomOracle_lookup_none_of_ne {Query Value : Type} [BEq Que
     {v : Value} {s₁ : RandomOracleState Query Value}
     (hr : (v, s₁) ∈ ((evalRandomOracle sample q').run s₀).eval.support) :
     s₁.cache.lookup qStar = none := by
-  rw [eval_evalRandomOracle, PMF.mem_support_map_iff] at hr
-  rcases hr with ⟨⟨v', c'⟩, hc', heq⟩
-  cases heq
+  supp_cases hr [eval_evalRandomOracle] with ⟨⟨v', c'⟩, hc', -, rfl⟩
   cases hc : s₀.cache.lookup q' with
   | some _ =>
-    rw [memoize_of_some _ _ _ _ hc] at hc'
-    erw [PMF.mem_support_pure_iff] at hc'
-    cases hc'; exact hm₀
+    supp_cases hc' [memoize_of_some _ _ _ _ hc]
+    exact hm₀
   | none =>
-    rw [memoize_of_none _ _ _ hc] at hc'
-    erw [PMF.mem_support_bind_iff] at hc'
-    rcases hc' with ⟨_, _, hc''⟩
-    erw [PMF.mem_support_pure_iff] at hc''
-    cases hc''
+    supp_cases hc' [memoize_of_none _ _ _ hc]
     dsimp only [List.lookup]
     by_cases hqq : qStar == q'
     · exact absurd (beq_iff_eq.mp hqq).symm hne
@@ -391,20 +382,20 @@ private theorem fro_cache_lookup_none_of_queriesAvoid {n : ℕ} {Query Value α 
       subst hy; exact hm
     · erw [corruptRouter_handle_inl_of_notMem C P hi] at hy
       dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hy
-      erw [Machine.closeEval_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hy
-      rcases hy with ⟨⟨v, s₁⟩, hr, heq⟩
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-      cases heq
+      erw [Machine.closeEval_sample, ProbComp.eval_bind] at hy
+      supp_cases hy with ⟨⟨v, s₁⟩, hr, heq⟩
+      erw [ProbComp.eval_pure] at heq
+      supp_cases heq
       exact evalRandomOracle_lookup_none_of_ne sample hq hm hr
   · by_cases hi : i ∈ C
     · erw [corruptRouter_handle_inr_inl_of_mem C P hi, StateT.run_map,
         Machine.mem_support_closeEval_map] at hy
       rcases hy with ⟨r, hr, rfl⟩
       dsimp only [P, IdealFunctionality.toProtocol, fro, StateT.run] at hr
-      erw [Machine.closeEval_sample, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hr
-      rcases hr with ⟨⟨v, s₁⟩, hr', heq⟩
-      erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at heq
-      cases heq
+      erw [Machine.closeEval_sample, ProbComp.eval_bind] at hr
+      supp_cases hr with ⟨⟨v, s₁⟩, hr', heq⟩
+      erw [ProbComp.eval_pure] at heq
+      supp_cases heq
       exact evalRandomOracle_lookup_none_of_ne sample hq hm hr'
     · erw [corruptRouter_handle_inr_inl_of_notMem C P hi, StateT.run_pure,
         Machine.mem_support_closeEval_pure] at hy

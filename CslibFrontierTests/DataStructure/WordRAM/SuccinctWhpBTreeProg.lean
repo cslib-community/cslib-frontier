@@ -21,6 +21,10 @@ Exercises Layer (a) layout primitives and slice framing:
    (`two_slice_node_header_rw_framedTriple`) preserving a sibling slice via `other_slice_memRep`.
 2. Two-slice `resetBTreeSliceLayoutProg` (`Memory.RWConfined` + `Memory.FramedTriple`) resetting
    slice `0` to `zeroBTreeSlice` while preserving sibling slice `1` via `other_slice_memRep`.
+3. Two-slice `btreeUpdateLayoutProg`, `btreeDeleteLayoutProg`, and `btreeInsertLayoutProg`
+   (`two_slice_update_framedTriple`, `two_slice_delete_framedTriple`,
+   `two_slice_insert_framedTriple`, plus concrete witness `two_slice_insert_concrete`)
+   preserving a sibling slice via `other_slice_memRep`.
 -/
 
 public section
@@ -253,7 +257,7 @@ theorem two_slice_reset_then_lookup_framedTriple
   exact Triple.mono (ft2.frame_mono (Set.empty_subset _)) le_rfl
     fun res t ⟨hmod2, hres, ht_eq⟩ => ⟨hmod2, hres, ht_eq ▸ hrep0_1, ht_eq ▸ hrep1_1⟩
 
-/-! ## 3. Two-slice `FramedTriple` mutating clients (`Update`, `Delete`) -/
+/-! ## 3. Two-slice `FramedTriple` mutating clients (`Update`, `Delete`, `Insert`) -/
 
 private theorem two_slice_preserve {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds}
     {N1 bd : ℕ} {sl1 : BTreeSlice} {s t : Memory.State}
@@ -313,5 +317,150 @@ theorem two_slice_delete_framedTriple
   rintro _ t ⟨hmod, hrep0', hnef, hwf'⟩
   exact ⟨hmod, hrep0', two_slice_preserve hoff hwid hhdr0 hhdr1 hnb0 hnb1 hcap htot hN1 hrep0.1
     (hdrFrame_of_nodeMod hv0 hfr hmod) hnef hrep1, hwf'⟩
+
+theorem two_slice_insert_framedTriple
+    {r0 r1 : BTreeSliceRef} {B : BTreePoolBounds} {w N1 q val : ℕ}
+    {sl0 sl1 : BTreeSlice} {mf0 : ℕ → Option ℕ} {s : Memory.State}
+    (hoff : r1.toBTreeArrayOffsets = r0.toBTreeArrayOffsets)
+    (hwid : r1.toBTreeWordWidths = r0.toBTreeWordWidths)
+    (hhdr0 : r0.hdrIdx = 2 * 0) (hhdr1 : r1.hdrIdx = 2 * 1)
+    (hnb0 : r0.nodeBase = 0 * B.nSlice) (hnb1 : r1.nodeBase = 1 * B.nSlice)
+    (hcap : B.hdrCap = 2 * N1) (htot : B.totalNodes = N1 * B.nSlice) (hN1 : 2 ≤ N1)
+    (hv0 : r0.Valid B w) (hwf : Memory.WellFormed w s) (hfr : r0.inFrontier B s.frontier)
+    (hrep0 : r0.MemRep B.nSlice sl0 s.mem) (hrep1 : r1.MemRep B.nSlice sl1 s.mem)
+    (hval0 : BTreeSliceValid r0.fpBits r0.wValLane r0.tMin sl0 mf0)
+    (halloc : sl0.alloc + hMaxBTree + 2 ≤ B.nSlice)
+    (hq : q < 2 ^ r0.fpBits) (hval : val < 2 ^ r0.wValLane) :
+    Memory.FramedTriple w s (btreeInsertLayoutProg ((r0, q), val)) 2426 (r0.ownedSet B)
+      fun _ t =>
+        r0.MemRep B.nSlice (btreeInsert r0.fpBits r0.wValLane r0.tMin sl0 q val) t.mem ∧
+        r1.MemRep B.nSlice sl1 t.mem ∧
+        Memory.WellFormed w t := by
+  refine Triple.mono (framedTriple_btreeInsertLayout hv0 hwf hfr hrep0 hval0 halloc hq hval)
+    le_rfl ?_
+  rintro _ t ⟨hmod, hrep0', hnef, hhef, hwf'⟩
+  exact ⟨hmod, hrep0', two_slice_preserve hoff hwid hhdr0 hhdr1 hnb0 hnb1 hcap htot hN1 hrep0'.1
+    hhef hnef hrep1, hwf'⟩
+
+section ConcreteTwoSliceInsert
+
+@[expose] def insertBounds : BTreePoolBounds :=
+  { hdrCap := 4, totalNodes := 88, nSlice := 44 }
+
+@[expose] def insertRef0 : BTreeSliceRef :=
+  { base := 0, offHdr := 0, offMeta := 3, offKeys := 13, offVals := 48,
+    hdrBits := 6, w := 48, wMeta := 4, wKeys := 18, wVals := 36,
+    fpBits := 1, wValLane := 6, tMin := 3, hdrIdx := 0, nodeBase := 0 }
+
+@[expose] def insertRef1 : BTreeSliceRef :=
+  { insertRef0 with hdrIdx := 2, nodeBase := 44 }
+
+@[expose] def sibNode : BTreeNode := ⟨3, 0, 7⟩
+
+@[expose] def sibSlice : BTreeSlice :=
+  { alloc := 1, root := 0, nodes := fun _ => sibNode }
+
+@[expose] def insertZeroState : Memory.State :=
+  { mem := fun _ => 0, frontier := 116 }
+
+@[expose] def initSibProg : Memory.Prog Unit := do
+  writeBTreeNodeLayoutProg ((insertRef1, 0), sibNode)
+  writeSliceHeaderLayoutProg (insertRef1, (1, 0))
+
+@[expose] def concreteTwoSliceInsertProg : Memory.Prog Unit := do
+  initSibProg
+  btreeInsertLayoutProg ((insertRef0, 0), 5)
+
+private theorem insertRef0_valid : insertRef0.Valid insertBounds 48 := by
+  have hpacked :
+      packedWords 4 6 48 = 3 ∧ packedWords 88 4 48 = 10 ∧
+      packedWords 88 18 48 = 35 ∧ packedWords 88 36 48 = 68 := by
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
+  refine ⟨rfl, by decide, by decide, by decide, rfl, rfl, by decide, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_⟩
+  · change 0 + packedWords 4 6 48 ≤ 3
+    rw [hpacked.1]
+  · change 3 + packedWords 88 4 48 ≤ 13
+    rw [hpacked.2.1]
+  · change 13 + packedWords 88 18 48 ≤ 48
+    rw [hpacked.2.2.1]
+  · change insertRef0.endAddr insertBounds < 2 ^ 48
+    dsimp only [BTreeSliceRef.endAddr, insertRef0, insertBounds]
+    rw [hpacked.2.2.2]
+    decide
+
+private theorem init_sib_framedTriple :
+    Memory.FramedTriple 48 insertZeroState initSibProg 20 (insertRef0.ownedSet insertBounds)
+      fun _ t =>
+        insertRef0.MemRep 44 emptyBTreeSlice t.mem ∧
+        insertRef1.MemRep 44 sibSlice t.mem ∧
+        Memory.WellFormed 48 t := by
+  have hv1 : insertRef1.Valid insertBounds 48 :=
+    { insertRef0_valid with hhdrIdx := by decide, hnodeRange := by decide }
+  have hwf0 : Memory.WellFormed 48 insertZeroState :=
+    ⟨by
+      dsimp only [insertZeroState]
+      decide,
+     fun _ => by
+      dsimp only [insertZeroState]
+      decide⟩
+  have hfr1 : insertRef1.inFrontier insertBounds insertZeroState.frontier := by
+    dsimp only [BTreeSliceRef.inFrontier, BTreeSliceRef.endAddr, insertRef1, insertRef0,
+      insertBounds, insertZeroState]
+    decide
+  have hrep0_0 : insertRef0.MemRep 44 emptyBTreeSlice insertZeroState.mem :=
+    ⟨by decide, readPacked_zero rfl rfl, readPacked_zero rfl rfl,
+      fun _ hu => absurd hu (Nat.not_lt_zero _)⟩
+  have ft1 := framedTriple_writeBTreeNodeLayout (u := 0) hv1 hwf0 hfr1 (by decide : 0 < 44)
+    (by decide) (by decide) (by decide) (nd := sibNode)
+  unfold initSibProg
+  rw [show (20 : ℕ) = 12 + 8 from rfl]
+  refine Memory.FramedTriple.call ft1 Set.subset_union_right ?_
+  rintro _ t1 ⟨hself1, _, hwf1⟩ hmod1
+  have hhef1 := hdrFrame_of_nodeMod hv1 hfr1 hmod1
+  have hrep0_1 : insertRef0.MemRep 44 emptyBTreeSlice t1.mem :=
+    ⟨by decide,
+     (hhef1 0 (by decide) (by decide) (by decide)).trans hrep0_0.2.1,
+     (hhef1 1 (by decide) (by decide) (by decide)).trans hrep0_0.2.2.1,
+     fun _ hu => absurd hu (Nat.not_lt_zero _)⟩
+  have ft2 := framedTriple_writeSliceHeaderLayout (newA := 1) (newR := 0) hv1 hwf1
+    (hfr1.trans hmod1.1) (by decide) (Nat.zero_le _) (nodes := fun _ => sibNode)
+    fun u hu => by
+      have hu0 : u = 0 := by omega
+      subst hu0
+      exact hself1
+  exact Triple.mono (ft2.frame_mono (S' := insertRef0.ownedSet insertBounds)
+    Set.subset_union_left) le_rfl
+    fun _ t2 ⟨hmod2, hrep1_2, hhef2, hwf2⟩ =>
+      ⟨hmod2,
+        ⟨by decide,
+          (hhef2 0 (by decide) (by decide) (by decide)).trans hrep0_1.2.1,
+          (hhef2 1 (by decide) (by decide) (by decide)).trans hrep0_1.2.2.1,
+          fun _ hu => absurd hu (Nat.not_lt_zero _)⟩,
+        hrep1_2, hwf2⟩
+
+theorem two_slice_insert_concrete :
+    Memory.FramedTriple 48 insertZeroState concreteTwoSliceInsertProg 2446
+      (insertRef0.ownedSet insertBounds)
+      fun _ t =>
+        insertRef0.MemRep 44 (btreeInsert 1 6 3 emptyBTreeSlice 0 5) t.mem ∧
+        insertRef1.MemRep 44 sibSlice t.mem ∧
+        Memory.WellFormed 48 t := by
+  have hfr0 : insertRef0.inFrontier insertBounds insertZeroState.frontier := by
+    dsimp only [BTreeSliceRef.inFrontier, BTreeSliceRef.endAddr, insertRef0, insertBounds,
+      insertZeroState]
+    decide
+  unfold concreteTwoSliceInsertProg
+  rw [show (2446 : ℕ) = 20 + 2426 from rfl]
+  refine Memory.FramedTriple.call init_sib_framedTriple le_rfl ?_
+  rintro _ t ⟨hrep0, hrep1, hwf⟩ hmod
+  have hmax : emptyBTreeSlice.alloc + hMaxBTree + 2 ≤ insertBounds.nSlice := by
+    rw [hMaxBTree_eq]
+    decide
+  exact two_slice_insert_framedTriple (N1 := 2) (q := 0) (val := 5)
+    rfl rfl rfl rfl rfl rfl rfl rfl (by decide) insertRef0_valid hwf (hfr0.trans hmod.1) hrep0
+    hrep1 (Or.inl ⟨rfl, rfl⟩) hmax (by decide) (by decide)
+
+end ConcreteTwoSliceInsert
 
 end CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBTreeProg

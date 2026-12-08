@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NativeCompiler.Codec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Reverse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+-- Needed to unfold the unexposed body of `Turing.MultiTapeTM.reverseInput` in `toTM_reverseInput`.
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelReverse
 
 /-!

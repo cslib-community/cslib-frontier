@@ -23,6 +23,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.SmallBias.AlmostIndependent
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.Order.Ring.Pow
@@ -1744,7 +1745,7 @@ private theorem kl_chain_rule_dist_sq_le {X : Type*} [Fintype X] {k a : ℕ}
       dsimp only [condCoord]
       split_ifs with h
       · intro u hu
-        rcases (PMF.mem_support_map_iff _ _ _).mp hu with ⟨x, hx, rfl⟩
+        supp_cases hu with ⟨x, hx, rfl⟩
         exact (PMF.mem_support_pi_iff (fun _ : Fin k => μ) x).mp
           ((PMF.mem_support_filter_iff h).mp hx).2 i
       · exact Set.Subset.rfl
@@ -2412,10 +2413,10 @@ private theorem predHardDist_hasZero (kA kB : ℕ) (hkA : 0 < kA) (hkB : 0 < kB)
       (Fin (predHardN kB r) → Fin (2 ^ predHardM kA (Nat.clog 2 kB) r) × Bool)),
       xy ∈ (predHardDist kA kB hkA hkB r).support → HasZeroSentinel xy.2
   | 0, xy, hxy => by
-      rcases (PMF.mem_support_map_iff _ _ _).mp hxy with ⟨b, _, rfl⟩
+      supp_cases hxy [predHardDist]
       exact ⟨⟨0, by simp [predHardN]⟩, rfl⟩
   | r + 1, xy, hxy => by
-      rcases (PMF.mem_support_map_iff _ _ _).mp hxy with ⟨q, _, rfl⟩
+      supp_cases hxy [predHardDist] with ⟨q, _, rfl⟩
       exact predAliceEmbedY_hasZero q.2
 
 /-- Pulling back `distError` along an input embedding `(φ, ψ)` when `f ∘ (φ × ψ)` agrees with
@@ -2436,11 +2437,7 @@ private theorem mem_support_aliceElimDist {X Y : Type*} [Fintype X] {k : ℕ} (h
     (ν : PMF (X × Y)) {x : Fin k → X} {i : Fin k} {prev : (j : Fin k) → j < i → X} {y : Y}
     (hq : (x, ⟨i, prev, y⟩) ∈ (aliceElimDist k hk ν).support) :
     prev = prefOf i x ∧ y ∈ (ν.map Prod.snd).support := by
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨x', _, hq1⟩
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq1 with ⟨i', _, hq2⟩
-  rcases (PMF.mem_support_map_iff _ _ _).mp hq2 with ⟨y', hy', heq⟩
-  rcases Prod.mk.inj heq with ⟨hx, hbob⟩
-  subst hx
+  supp_cases hq [aliceElimDist] with ⟨x', _, i', y', hy', rfl, hbob⟩
   have hi : i' = i := congrArg Sigma.fst hbob
   subst hi
   rcases Prod.mk.inj (eq_of_heq (Sigma.mk.inj hbob).2) with ⟨rfl, rfl⟩
@@ -2456,10 +2453,7 @@ private theorem mem_support_bobElimDist {X Y : Type*} [Fintype Y] {k : ℕ} (hk 
     (ν : PMF (X × Y)) {j : Fin k} {x : X} {yvec : Fin k → Y}
     (hq : ((j, x), yvec) ∈ (bobElimDist k hk ν).support) :
     ∀ j' : Fin k, yvec j' ∈ (ν.map Prod.snd).support := by
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq with ⟨yvec', hyvec', hq1⟩
-  rcases (PMF.mem_support_bind_iff _ _ _).mp hq1 with ⟨j', _, hq2⟩
-  rcases (PMF.mem_support_map_iff _ _ _).mp hq2 with ⟨x', _, heq⟩
-  rcases Prod.mk.inj heq with ⟨_, rfl⟩
+  supp_cases hq [bobElimDist] with ⟨yvec', hyvec', j', x', _, _, rfl⟩
   exact (PMF.mem_support_pi_iff (fun _ : Fin k => ν.map Prod.snd) yvec').mp hyvec'
 
 /-- Core inductive distributional lower bound for `colorPred` via alternating Alice-first and
@@ -2503,8 +2497,7 @@ private theorem colorPred_hardDist_error_ge {a b kA kB : ℕ} (hkA : 0 < kA) (hk
         refine distError_comap_of_support encodeBlocks predAliceEmbedY P _ _ _ ?_
         rintro ⟨x, ⟨i, prev, S⟩⟩ hq
         obtain ⟨rfl, hS_bob⟩ := mem_support_aliceElimDist hkA νBob hq
-        rcases (PMF.mem_support_map_iff _ _ _).mp hS_bob with ⟨xy, hxy_bob, rfl⟩
-        rcases (PMF.mem_support_map_iff _ _ _).mp hxy_bob with ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩
+        supp_cases hS_bob [νBob] with ⟨_, ⟨⟨⟨j, x'⟩, Svec⟩, hqb, rfl⟩, rfl⟩
         have hsent_all : ∀ j' : Fin kB, HasZeroSentinel (Svec j') := fun j' => by
           rcases (PMF.mem_support_map_iff _ _ _).mp (mem_support_bobElimDist hkB νr hqb j') with
             ⟨xyr, hxyr, hxyr_eq⟩

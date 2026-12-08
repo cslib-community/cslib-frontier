@@ -10,18 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.ForkPass
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.StatisticalROM
 public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
@@ -141,15 +135,6 @@ noncomputable def schnorrForkingAdversary {k : ℕ} {Control : Type}
 
 /-! ### Efficiency of the forking adversary -/
 
-/-- `schnorrForkOutput` in projection form. -/
-private def forkOutputProj (x : F.Desc × List (List Bool) × List (List Bool) ×
-    (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool)) : List Bool :=
-  if x.2.2.2.1.1 ≠ 0 ∧ x.2.2.2.2.1 = x.2.2.2.1.1 ∧
-      x.2.1.getD (x.2.2.2.1.1 - 1) [] ≠ x.2.2.1.getD (x.2.2.2.1.1 - 1) [] then
-    (extractNat (F.order x.1) (ofBits x.2.2.2.1.2.1) (ofBits x.2.2.2.1.2.2)
-      (ofBits x.2.2.2.2.2.1) (ofBits x.2.2.2.2.2.2)).bits
-  else []
-
 /-- The output step of the forking adversary is computable in polynomial time. -/
 theorem computableInPolyTime_schnorrForkOutput :
     ComputableInPolyTime
@@ -159,46 +144,9 @@ theorem computableInPolyTime_schnorrForkOutput :
         (encProd (encProd encUnary (encProd encBits encBits))
           (encProd encUnary (encProd encBits encBits))))))
       encBits := by
-  let E := encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
-    (encProd (encProd encUnary (encProd encBits encBits))
-      (encProd encUnary (encProd encBits encBits)))))
-  have h : (fun x : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) =>
-      match x with
-      | (d, answers, answers', first, second) =>
-        F.schnorrForkOutput d answers answers' first second) = forkOutputProj F := by
-    funext ⟨d, answers, answers', ⟨i, ch, z⟩, ⟨i', ch', z'⟩⟩
-    rfl
-  change ComputableInPolyTime _ E encBits
-  rw [h]
-  unfold forkOutputProj
-  have hd : ComputableInPolyTime (fun x : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) => x.1) E F.encDesc := by
-    fun_prop
-  have hnat {f : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) → List Bool}
-      (hf : ComputableInPolyTime f E encBits) :
-      ComputableInPolyTime (fun x => ofBits (f x)) E encNat :=
-    (ComputableInPolyTime.bitsToNat.comp hf)
-  have hextract := computableInPolyTime_extractNat hd
-    (hnat (f := fun x => x.2.2.2.1.2.1) (by fun_prop))
-    (hnat (f := fun x => x.2.2.2.1.2.2) (by fun_prop))
-    (hnat (f := fun x => x.2.2.2.2.2.1) (by fun_prop))
-    (hnat (f := fun x => x.2.2.2.2.2.2) (by fun_prop))
-  have hbits := (ComputableInPolyTime.natBits.comp hextract)
-  have hi : ComputableInPolyTime (fun x : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) => x.2.2.2.1.1 - 1)
-      E encUnary := by
-    fun_prop
-  have hget : ComputableInPolyTime (fun x : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) =>
-        x.2.1.getD (x.2.2.2.1.1 - 1) []) E encBits :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) hi []
-  have hget' : ComputableInPolyTime (fun x : F.Desc × List (List Bool) × List (List Bool) ×
-      (ℕ × List Bool × List Bool) × (ℕ × List Bool × List Bool) =>
-        x.2.2.1.getD (x.2.2.2.1.1 - 1) []) E encBits :=
-    ComputableInPolyTime.listGetDWithInput (by fun_prop) hi []
-  fun_prop
+  have hofBits : ComputableInPolyTime ofBits encBits encNat := ComputableInPolyTime.bitsToNat
+  unfold schnorrForkOutput
+  realize_ppt
 
 /-- **The forking adversary is uniform strict PPT** whenever the challenge width is computable in
 polynomial time. The forger enters only through its replay machine, whose full-input certificate
@@ -208,105 +156,15 @@ theorem isPPTOn_schnorrForkingAdversary {k : ℕ} {Control : Type} [Finite Contr
     {width : ℕ → ℕ} (hwidth : ComputableInPolyTime width encUnary encUnary) :
     IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => F.schnorrForkingAdversary machine c e keyC keyD width input.1 input.2) := by
-  let E := encProd encUnary (encProd F.encDesc encBits)
-  have hn : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => a.1) E encUnary := by fun_prop
-  have hd : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => a.2.1) E F.encDesc := by
-    fun_prop
-  have hpk : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => a.2.2) E encBits := by
-    fun_prop
-  have hB : ComputableInPolyTime (fun n => savedCoinBudget c e keyC keyD n) encUnary encUnary :=
-    computableInPolyTime_savedCoinBudget c e keyC keyD
-  have hbudget : ComputableInPolyTime
-      (fun a : ℕ × F.Desc × List Bool => savedCoinBudget c e keyC keyD a.1) E encUnary :=
-    hB.comp hn
-  have hm : ComputableInPolyTime (fun a : ℕ × F.Desc × List Bool => width a.1) E encUnary :=
-    hwidth.comp hn
-  have hfun : (fun input : ℕ × F.Desc × List Bool =>
-      F.schnorrForkingAdversary machine c e keyC keyD width input.1 input.2) = fun a =>
-    BitString.sampleList (savedCoinBudget c e keyC keyD a.1) >>= fun tape =>
-    OracleComp.replicate (savedCoinBudget c e keyC keyD a.1 + savedCoinBudget c e keyC keyD a.1)
-      (F.schnorrSimulatedTranscript a.1 a.2.1 a.2.2 (width a.1)) >>= fun transcripts =>
-    OracleComp.replicate (savedCoinBudget c e keyC keyD a.1 + 1)
-      (BitString.sampleList (width a.1)) >>= fun answers =>
-    OracleComp.replicate (savedCoinBudget c e keyC keyD a.1 + 1)
-      (BitString.sampleList (width a.1)) >>= fun answers' =>
-    F.schnorrForkPass machine c e keyC keyD a.2.1 ⟨a.1, a.2.2, tape, ⟨transcripts, answers⟩⟩ >>=
-      fun first =>
-    F.schnorrForkPass machine c e keyC keyD a.2.1 ⟨a.1, a.2.2, tape, ⟨transcripts,
-      answers.take (first.1 - 1) ++ answers'.drop (first.1 - 1)⟩⟩ >>= fun second =>
-    pure (F.schnorrForkOutput a.2.1 answers answers' first second) := by
-    funext ⟨n, d, pk⟩
-    rfl
-  rw [hfun]
-  refine hbudget.sampleList.bind_with ?_
-  have htr := (F.isPPTOn_schnorrSimulatedTranscript (hn.comp (.fst E encBits))
-    (hd.comp (.fst E encBits)) (hpk.comp (.fst E encBits)) (hm.comp (.fst E encBits))).replicate
-    (count := fun p : (ℕ × F.Desc × List Bool) × List Bool =>
-      savedCoinBudget c e keyC keyD p.1.1 + savedCoinBudget c e keyC keyD p.1.1)
-    (by have := hbudget.comp (.fst E encBits); fun_prop)
-  refine htr.bind_with ?_
-  let E₂ := encProd (encProd E encBits) (encList encTranscript)
-  have hfst₂ : ComputableInPolyTime
-      (fun p : ((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool) => p.1.1) E₂ E := by fun_prop
-  have hans := (ComputableInPolyTime.sampleList (hm.comp hfst₂)).replicate
-    (count := fun p => savedCoinBudget c e keyC keyD p.1.1.1 + 1)
-    (by have := hbudget.comp hfst₂; fun_prop)
-  refine hans.bind_with ?_
-  let E₃ := encProd E₂ (encList encBits)
-  have hfst₃ : ComputableInPolyTime
-      (fun p : (((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool) => p.1.1.1) E₃ E := by
-    fun_prop
-  have hans' := (ComputableInPolyTime.sampleList (hm.comp hfst₃)).replicate
-    (count := fun p => savedCoinBudget c e keyC keyD p.1.1.1.1 + 1)
-    (by have := hbudget.comp hfst₃; fun_prop)
-  refine hans'.bind_with ?_
-  have hpass : IsPPTOn (encProd F.encDesc encSchnorrForkPassInput)
-      (encProd encUnary (encProd encBits encBits))
-      (fun x : F.Desc × SchnorrForkPassInput => F.schnorrForkPass machine c e keyC keyD x.1 x.2) :=
-    (F.isPPTOn_schnorrForkPass machine c e keyC keyD).congr fun _ => rfl
-  let E₄ := encProd E₃ (encList encBits)
-  have hprep₁ : ComputableInPolyTime
-      (fun p : ((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool) =>
-        (p.1.1.1.1.2.1, (⟨p.1.1.1.1.1, p.1.1.1.1.2.2, p.1.1.1.2, ⟨p.1.1.2, p.1.2⟩⟩ :
-          SchnorrForkPassInput)))
-      E₄ (encProd F.encDesc encSchnorrForkPassInput) := by fun_prop
-  refine (hpass.preprocess hprep₁).bind_with ?_
-  let E₅ := encProd E₄ (encProd encUnary (encProd encBits encBits))
-  have hindex : ComputableInPolyTime
-      (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
-          (ℕ × List Bool × List Bool) => p.2.1 - 1) E₅ encUnary := by fun_prop
-  have htake : ComputableInPolyTime
-      (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
-          (ℕ × List Bool × List Bool) => p.1.1.2.take (p.2.1 - 1)) E₅ (encList encBits) :=
-    ComputableInPolyTime.listTakeWithInput (by fun_prop) hindex
-  have hdrop : ComputableInPolyTime
-      (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
-          (ℕ × List Bool × List Bool) => p.1.2.drop (p.2.1 - 1)) E₅ (encList encBits) :=
-    ComputableInPolyTime.listDropWithInput (by fun_prop) hindex
-  have hprep₂ : ComputableInPolyTime
-      (fun p : (((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
-          (ℕ × List Bool × List Bool) =>
-        (p.1.1.1.1.1.2.1, (⟨p.1.1.1.1.1.1, p.1.1.1.1.1.2.2, p.1.1.1.1.2, ⟨p.1.1.1.2,
-          p.1.1.2.take (p.2.1 - 1) ++ p.1.2.drop (p.2.1 - 1)⟩⟩ : SchnorrForkPassInput)))
-      E₅ (encProd F.encDesc encSchnorrForkPassInput) := by fun_prop
-  refine (hpass.preprocess hprep₂).bind_with ?_
-  have hprep₃ : ComputableInPolyTime
-      (fun p : ((((((ℕ × F.Desc × List Bool) × List Bool) ×
-        List (List Bool × List Bool × List Bool)) × List (List Bool)) × List (List Bool)) ×
-          (ℕ × List Bool × List Bool)) × (ℕ × List Bool × List Bool) =>
-        (p.1.1.1.1.1.1.2.1, p.1.1.1.2, p.1.1.2, p.1.2, p.2))
-      (encProd E₅ (encProd encUnary (encProd encBits encBits)))
-      (encProd F.encDesc (encProd (encList encBits) (encProd (encList encBits)
-        (encProd (encProd encUnary (encProd encBits encBits))
-          (encProd encUnary (encProd encBits encBits)))))) := by fun_prop
-  exact (F.computableInPolyTime_schnorrForkOutput.comp hprep₃).isPPTOn
+  have hsim : IsPPTOn (encProd encUnary (encProd F.encDesc (encProd encBits encUnary)))
+      encTranscript
+      (fun x : ℕ × F.Desc × List Bool × ℕ =>
+        F.schnorrSimulatedTranscript x.1 x.2.1 x.2.2.1 x.2.2.2) :=
+    F.isPPTOn_schnorrSimulatedTranscript (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+  have hpass := F.isPPTOn_schnorrForkPass machine c e keyC keyD
+  have hout := F.computableInPolyTime_schnorrForkOutput
+  unfold schnorrForkingAdversary
+  realize_ppt
 
 /-! ### The adversary's law -/
 

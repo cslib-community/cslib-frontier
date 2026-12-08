@@ -13,14 +13,8 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Memoize
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Languages.Probabilistic.Memoize
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -144,26 +138,19 @@ private theorem isPPTOn_pmac0SampledDigest {ℓ width digestWidth : ℕ → ℕ}
         (pmac0SampledDigest (ℓ x.1.1) (width x.1.1) (digestWidth x.1.1) x.1.2).run x.2) := by
   let messageEncoding := encProd encUnary encBits
   let input := encProd messageEncoding pmac0TagCacheEncoding
-  let callEncoding := encHandlerCall input (encFinEnum Unit) pmac0TagCacheEncoding
-  let requestState := encProd (encProd (encFinEnum Unit) encBits) pmac0TagCacheEncoding
-  have hcaller := ComputableInPolyTime.fst input requestState
-  have hstate := ComputableInPolyTime.snd input requestState
-  have hstep : IsPPTOn callEncoding (encProd encBits pmac0TagCacheEncoding)
-      (fun x => (pmac0TagStep (digestWidth x.1.1.1) x.2.1).run x.2.2) :=
-    IsPPTOn.memoize (input := callEncoding) (keyEncoding := encBits) (valueEncoding := encBits)
-      (compute := fun x _ => BitString.sampleList (digestWidth x.1.1.1))
-      (query := fun x => x.2.1.2) (hdigest.comp hcaller.fst'.fst').sampleList
-      hstate.fst'.snd' hstate.snd'
+  have hstep : IsPPTOn (encHandlerCall input (encFinEnum Unit) pmac0TagCacheEncoding)
+      (encProd encBits pmac0TagCacheEncoding)
+      (fun x => (pmac0TagStep (digestWidth x.1.1.1) x.2.1).run x.2.2) := by
+    realize_ppt [pmac0TagStep, StateT.run, encHandlerCall, pmac0TagCacheEncoding]
   unfold pmac0SampledDigest ProbOracleComp.runState
   refine (isOraclePPTOn_pmac0DigestQueries hℓ hwidth hdigest)
     |>.run_interpret_preprocess_of_bounded_growth (operationEncoding := encFinEnum Unit)
       (prepare := Prod.fst) (growth := fun x word => 4 * word.length + 2 * digestWidth x.1.1 + 3)
-      (ComputableInPolyTime.fst messageEncoding pmac0TagCacheEncoding) hstep
-      (ComputableInPolyTime.snd messageEncoding pmac0TagCacheEncoding)
-      (fun _ _ => True) (fun _ => trivial) ?_ ?_
+      (by realize_ppt) hstep (by realize_ppt) (fun _ _ => True) (fun _ => trivial) ?_ ?_
   · have hwidthBound : PolyBounded
         (fun x => (encProd input encBits x).length) (fun x => digestWidth x.1.1.1) :=
-      (hdigest.comp (ComputableInPolyTime.fst input encBits).fst'.fst').polyBounded
+      (by realize_ppt : ComputableInPolyTime (fun x : ((ℕ × List Bool) × _) × List Bool =>
+        digestWidth x.1.1.1) (encProd input encBits) encUnary).polyBounded
     growth_poly
   · intro x req cache _ result hresult
     exact ⟨trivial, pmac0TagStep_growth hresult⟩

@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Phase
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.RegisterCopy
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Native matroid intersection from two independence routines
@@ -90,76 +93,70 @@ theorem exists_solver_code :
     b.Realizes x.mem (membership (represented b x.mem)) ∧
     ((x.regs flag = 1 ∧ IsCommonIndep M₁ M₂ (represented b x.mem)) ∨
       (x.regs flag = 0 ∧ CertifiedOutput M₁ M₂ (represented b x.mem) mb sb x.mem))
-  have step (x : Data (4 + (k + k))) (inv : Inv x) (active : cond.Holds x) :
-      ∃ y, ExecWithin w body x y budget ∧ Inv y ∧ μ y < μ x := by
-    obtain ⟨bx, px, mx, state⟩ := inv
-    have xone : x.regs one = 1 := px.finish 3
-    have xf : x.regs flag = 1 := active.trans xone
-    have common : IsCommonIndep M₁ M₂ (represented b x.mem) := state.resolve_right (by
-      rintro ⟨zero, _⟩; omega) |>.2
-    obtain ⟨a, init, am, copied, kept⟩ := copyBank_exec (B := .standard) L R flag hi hd w x
-    have pa := px.of_regs (z := a.comap R) (funext copied)
+  have fill := zeroFill_exec (w := w) (cur := Z 0) (stop := Z 1) (zero := Z 2) (one := Z 3)
+    (by fin_index [Z]) (by fin_index [Z]) (by fin_index [Z]) (setup 2) (setup 3)
+    ((setup 0).symm ▸ (setup 1).symm ▸ Nat.le_add_right _ _) (hb.1 (Z 1))
+  refine Exists.imp (fun z hz => ⟨represented b z.mem, hz⟩) (WP.exists_execWithin ?_)
+  wram_call fill.within
+  wram_exec * []
+  refine WP.name fun x hx => ?_
+  have start : d.regs (Z 0) = b.base := setup 0
+  have stop : d.regs (Z 1) = b.base + n := setup 1
+  have keep (i : Fin k) : x.regs (L i) = d.regs (L i) := by
+    have h1 : L i ≠ flag := hd i (finishReg 4)
+    have h2 : L i ≠ Z 0 := by fin_index [L, Z, savedReg]
+    update_simp [hx]
+  have px := p.of_regs (z := x.comap L) (funext keep)
+  have active : x.regs flag = 1 := by
+    have : one ≠ Z 0 := by fin_index [one, L, Z, savedReg]
+    update_simp [hx]
+    exact p.finish 3
+  have empty : b.Realizes x.mem (membership (∅ : Finset (Fin n))) := fun i => by
+    simp only [Block.read, hx, Data.set_mem, start, stop, Nat.add_sub_cancel_left, membership,
+      Finset.notMem_empty, ↓reduceIte]
+    exact clear_of_owns ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.isLt _⟩
+  have hxInv : Inv x :=
+    ⟨hx ▸ (fill.bounded hb).set ((fill.bounded hb).1 one), px, represented_eq empty ▸ empty,
+      .inl ⟨active, represented_eq empty ▸ isCommonIndep_empty M₁ M₂⟩⟩
+  refine WP.loop_invariant (T := budget) Inv μ hxInv (fun v m inv active' => ?_)
+    fun _ _ ⟨_, pz, bits, result⟩ exit => ?_
+  · set x' := x.havoc body v m
+    obtain ⟨bx, px', mx, state⟩ := inv
+    have xf : x'.regs flag = 1 := active'.trans (px'.finish 3)
+    have common : IsCommonIndep M₁ M₂ (represented b x'.mem) :=
+      (state.resolve_right fun ⟨z, _⟩ => by omega).2
+    obtain ⟨a, init, am, copied, kept⟩ := copyBank_exec (B := .standard) L R flag hi hd w x'
     obtain ⟨y, run, result, frame⟩ := ExecWithin.rename_post (f := R) (x := a) hi
-      (hr b indep₁ indep₂ (represented b x.mem) mb sb (a.comap R) h₁ h₂ common
-        ((init.bounded bx).comap R) (am ▸ mx) pa hr₁ hr₂ hw hc hlo hlim)
-    have card : (represented b x.mem).card ≤ n := by
-      simpa using (represented b x.mem).card_le_univ
+      (hr b indep₁ indep₂ (represented b x'.mem) mb sb (a.comap R) h₁ h₂ common
+        ((init.bounded bx).comap R) (am ▸ mx) (px'.of_regs (funext copied)) hr₁ hr₂ hw hc hlo hlim)
+    have card : (represented b x'.mem).card ≤ n :=
+      (represented b x'.mem).card_le_univ.trans_eq (Fintype.card_fin n)
     have bounded := Nat.mul_le_mul
-      (Nat.mul_le_mul_left (Q₁ + Q₂) (Nat.sub_le n (represented b x.mem).card))
+      (Nat.mul_le_mul_left (Q₁ + Q₂) (Nat.sub_le n (represented b x'.mem).card))
       (Nat.add_le_add_left card 1)
-    have eb : ExecWithin w body x y budget :=
+    have eb : ExecWithin w body x' y budget :=
       (init.seq run).mono (by dsimp only [budget, n] at bounded ⊢; omega)
-    have py := px.of_regs (z := y.comap L) (funext fun i =>
+    have py := px'.of_regs (z := y.comap L) (funext fun i =>
       (frame (L i) (fun j => (hd i j).symm)).trans (kept (L i) (fun j => (hd i j).symm)))
+    refine WP.of_execWithin eb ⟨le_rfl, ?_⟩
     unfold PhaseResult at result
     rcases result with ⟨flag₁, J, bits, ind, grow⟩ | ⟨flag₀, bits, cert⟩
     · change y.regs flag = 1 at flag₁
-      change b.Realizes y.mem (membership J) at bits
-      have jy := represented_eq bits
-      have small : J.card ≤ n := by simpa using J.card_le_univ
-      refine ⟨y, eb, ⟨eb.bounded bx, py, jy ▸ bits, .inl ⟨flag₁, jy ▸ ind⟩⟩, ?_⟩
+      have jy : represented b y.mem = J := represented_eq bits
+      have small : J.card ≤ n := J.card_le_univ.trans_eq (Fintype.card_fin n)
+      refine ⟨⟨eb.bounded bx, py, jy ▸ bits, .inl ⟨flag₁, jy ▸ ind⟩⟩, ?_⟩
       simp only [μ, xf, flag₁, ↓reduceIte, jy]
       omega
     · change y.regs flag = 0 at flag₀
-      change b.Realizes y.mem (membership (represented b x.mem)) at bits
-      have same := represented_eq bits
-      refine ⟨y, eb, ⟨eb.bounded bx, py, same ▸ bits, .inr ⟨flag₀, same ▸ cert⟩⟩, ?_⟩
+      have same : represented b y.mem = represented b x'.mem := represented_eq bits
+      refine ⟨⟨eb.bounded bx, py, same ▸ bits, .inr ⟨flag₀, same ▸ cert⟩⟩, ?_⟩
       simp only [μ, xf, flag₀, Nat.zero_ne_one, ↓reduceIte]
       omega
-  have start := setup 0
-  have stop := setup 1
-  change d.regs (Z 0) = b.base at start
-  change d.regs (Z 1) = b.base + n at stop
-  have fill := zeroFill_exec (w := w) (cur := Z 0) (stop := Z 1) (zero := Z 2) (one := Z 3)
-    (by fin_index [Z]) (by fin_index [Z]) (by fin_index [Z]) (setup 2) (setup 3)
-    (by omega) (hb.1 (Z 1))
-  let a : Data (4 + (k + k)) := ⟨Function.update d.regs (Z 0) (d.regs (Z 1)),
-    clear d.mem (d.regs (Z 0)) (d.regs (Z 1) - d.regs (Z 0))⟩
-  let x := a.set flag (a.regs one)
-  have setFlag : ExecWithin w (Code.op (B := .standard) (.copy flag one)) a x 1 := ExecWithin.copy
-  have keep (i : Fin k) : x.regs (L i) = d.regs (L i) := by
-    simp [x, a, Function.update_of_ne (hd i (finishReg 4)),
-      Function.update_of_ne (show L i ≠ Z 0 by fin_index [L, Z, savedReg]), flag]
-  have px := p.of_regs (z := x.comap L) (funext keep)
-  have oneVal : x.regs one = 1 := px.finish 3
-  have active : x.regs flag = 1 := by
-    simpa [x, one, flag, Function.update_of_ne (hd (finishReg 3) (finishReg 4))] using oneVal
-  have empty : b.Realizes x.mem (membership (∅ : Finset (Fin n))) := by
-    intro i
-    change clear d.mem (d.regs (Z 0)) (d.regs (Z 1) - d.regs (Z 0)) (b.base + i.val) = _
-    rw [start, stop, Nat.add_sub_cancel_left]
-    have owned : (Block.mk b.base n).Owns (b.base + i.val) := by
-      exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left i.isLt _⟩
-    simp [clear_of_owns owned, membership]
-  have hx : Inv x := ⟨setFlag.bounded (fill.bounded hb), px, represented_eq empty ▸ empty,
-    .inl ⟨active, represented_eq empty ▸ isCommonIndep_empty M₁ M₂⟩⟩
-  obtain ⟨z, loop, ⟨_, pz, bits, result⟩, exit⟩ := ExecWithin.loop_invariant Inv μ step hx
-  have zOne : z.regs one = 1 := pz.finish 3
-  have cert := result.resolve_left (fun h => exit (h.1.trans zOne.symm))
-  refine ⟨z, represented b z.mem, (fill.within.seq (setFlag.seq loop)).mono ?_, bits, cert.2⟩
-  simp only [μ, active, ↓reduceIte, represented_eq empty, Finset.card_empty, Nat.sub_zero,
-    start, stop, Nat.add_sub_cancel_left, budget]
-  ring_nf
-  omega
+  · have cert := result.resolve_left (fun h => exit (h.1.trans (pz.finish 3).symm))
+    refine ⟨?_, bits, cert.2⟩
+    simp only [μ, active, ↓reduceIte, represented_eq empty, Finset.card_empty, Nat.sub_zero,
+      start, stop, Nat.add_sub_cancel_left, budget]
+    ring_nf
+    omega
 
 end Cslib.Algorithms.WordRAM.MatroidIntersection

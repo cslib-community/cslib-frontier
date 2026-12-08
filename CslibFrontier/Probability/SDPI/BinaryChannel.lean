@@ -16,6 +16,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import Mathlib.Tactic.Linarith
@@ -359,11 +360,9 @@ theorem mutualInfo_erasureBit_eq [Finite υ] (ν : PMF (υ × Bool))
     ν.map fun p => (p.1, if keep then some p.2 else none)
   have hpair : (jointZ.map fun ω => (ω.2.isSome, ω)) =
       (coin ⟨η, hη⟩).bind fun keep => (K keep).map (keep, ·) := by
-    dsimp [jointZ, erasureBitChannel, K]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp only [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    congr 1 with keep : 1; congr 1 with p : 1; cases keep <;> rfl
+    dsimp only [jointZ, erasureBitChannel, K]
+    pmf_swap with keep p
+    cases keep <;> rfl
   have hB : (jointZ.map fun ω => ω.2.isSome) = coin ⟨η, hη⟩ := by
     simpa only [PMF.map_comp, Function.comp_def, map_fst_bind_pair] using
       congrArg (PMF.map Prod.fst) hpair

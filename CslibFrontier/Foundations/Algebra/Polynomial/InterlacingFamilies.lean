@@ -17,6 +17,7 @@ public import Mathlib.Data.Multiset.Sort
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRootSign
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Tactic.FinIndex
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Derivative
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Analysis.Polynomial.CauchyBound
@@ -563,10 +564,7 @@ private theorem convex_monic_and_natDegree {ι : Type*} [Fintype ι] {n : ℕ}
     {α : ι → ℝ} (hsum : ∑ i, α i = 1) :
     (∑ i, Polynomial.C (α i) * ps i).Monic ∧
     (∑ i, Polynomial.C (α i) * ps i).natDegree = n := by
-  have hdeg_le : (∑ i, Polynomial.C (α i) * ps i).natDegree ≤ n := by
-    refine (Polynomial.natDegree_sum_le _ _).trans ?_
-    refine Finset.sup_le fun i _ => ?_
-    exact (Polynomial.natDegree_C_mul_le _ _).trans (hd i).le
+  have hdeg_le : (∑ i, Polynomial.C (α i) * ps i).natDegree ≤ n := by nat_degree
   have hcoeff : (∑ i, Polynomial.C (α i) * ps i).coeff n = 1 := by
     change (Polynomial.lcoeff ℝ n) (∑ i, Polynomial.C (α i) * ps i) = 1
     rw [map_sum]

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # QUADEQ is NP-complete
@@ -123,9 +124,7 @@ theorem length_vars_le (F : QuadSystem ℕ) : F.vars.length ≤ (encoding F).len
     simp [List.length_flatMap, Nat.mul_comm]
   have he (e : QuadEquation ℕ) : e.vars.length ≤ (encQuadEquation encNat e).length := by
     have := length_le_length_encList (encProd encNat encNat) e.terms
-    simp only [QuadEquation.vars, hterms, encQuadEquation_apply, encQuadEquationFields,
-      length_encProd]
-    omega
+    enc_len [QuadEquation.vars, hterms, encQuadEquation_apply, encQuadEquationFields]
   calc F.vars.length = (F.map fun e => e.vars.length).sum := by
         simp only [QuadSystem.vars, List.length_flatMap]
     _ ≤ (F.map fun e => (encQuadEquation encNat e).length).sum := List.sum_le_sum fun e _ => he e

@@ -104,15 +104,13 @@ private theorem realizesBounded_packOutStepGen :
     obtain ⟨w₀, b, b', k, hb'_le, hc_lt, rfl, hfr_s, hm_lt, hout_lt, hrem_le, hsum⟩ := h
     dsimp only [hpC_mk, hpMaskC_mk, accWords, prodWords, scratchWords] at *
     have hL_le : rLimbs w₀ b b' ≤ 54 := reducedLimbCount_le _
-    have hw_lt : Fits w w := Nat.lt_two_pow_self
     first
     | exact ⟨rfl, by
         dsimp only
         omega, fun hpos => by
         dsimp only at hpos ⊢
         omega⟩
-    | exact hmem.frontier_fits.of_le (by omega)
-    | exact hw_lt.of_le (by omega)
+    | fits [hmem.frontier_fits]
     | omega
 
 private theorem packOutLoop_spec {w w₀ b b' k scratchBase evalVal : ℕ} {s₀ : Memory.State}
@@ -517,10 +515,6 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
   obtain ⟨⟨_, _, _, hbp, _, _, hbo, _⟩, ⟨_, _, hmp, hme, _, hmo, _⟩,
     ⟨_, hwp, hwe, hwm, hwo, hwv⟩, ⟨hcp, hce, hcm, hco, hcv⟩,
     ⟨hpe, hpm, hpo, _⟩, ⟨hem, heo, hev⟩, ⟨hko, _⟩, hov, _⟩ := hd
-  have hfit_mM : Fits w (2 ^ (w₀ - 1) - 1) :=
-    (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans_le (Nat.pow_le_pow_right two_pos (by omega))
-  have hfit_mC : Fits w (2 ^ rChunk w₀ b b' - 1) :=
-    (Nat.sub_lt (Nat.two_pow_pos _) one_pos).trans_le (Nat.pow_le_pow_right two_pos (by omega))
   let x1 := (((x.set rPtr hashBase).set rOne 1).set rEnd (hashBase + 1)).set rMask
     (2 ^ (w₀ - 1) - 1)
   let μ1 := randFillRPMF rPtr rVal (w₀ - 1) hashBase 1 x1
@@ -535,11 +529,11 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
           ((1 : ℕ) + ((1 : ℕ) + ((1 : ℕ) + (5 * (k * rLimbs w₀ b b') + 2 : ℕ)))))))))
         L_peak).mono (by norm_cast; omega)
     refine .seq_pure (.of_demonicExec (.copy hL)) ?_
-    refine .seq_pure (.of_demonicExec (.const (x := _) hL (hfit.of_le (by omega)))) ?_
+    refine .seq_pure (.of_demonicExec (.const (x := _) hL (by fits))) ?_
     refine .seq_pure (y := ((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1))
       (.of_demonicExec ?_) ?_
     · exact .exactBin (x := (x.set rPtr (x.regs rBase)).set rOne 1) (v := hashBase + 1) hL
-        (by simp [BinOp.evalExact, hbo, hbp, hbase]) (hfit.of_le (by omega))
+        (by simp [BinOp.evalExact, hbo, hbp, hbase]) (by fits)
     refine .seq_pure (.of_demonicExec (.copy (x := _) hL)) ?_
     have hx1 :
         (((x.set rPtr (x.regs rBase)).set rOne 1).set rEnd (hashBase + 1)).set rMask
@@ -548,7 +542,7 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
       simp [x1, hbase, hme, hmo, hmp, hmaskM]
     rw [hx1]
     refine (randFillRLoop_execRCodeDist 1 (x := x1) hd5 hL (by dsimp only [x1]; simp; omega)
-        (hfit.of_le (by omega)) hfit_mM (by simp [x1, hpm, hpe, hpo]) (by simp [x1, hem])
+        (by fits) (by clear * - hw₀; fits) (by simp [x1, hpm, hpe, hpo]) (by simp [x1, hem])
         (by simp [x1]) (by simp [x1, hko.symm, heo.symm])).seq_const
       (fun y1 hy1 => ?_) (fun _ _ => le_rfl)
     obtain ⟨hfr1, _, _, hreg1⟩ := mem_support_randFillRPMF hy1
@@ -561,7 +555,7 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
       (hashBase + 1 + k * rLimbs w₀ b b')) (.of_demonicExec ?_) ?_
     · exact .exactBin (x := y1.set rPtr (y1.regs rEnd)) (v := hashBase + 1 + k * rLimbs w₀ b b')
         hL1 (by simp [BinOp.evalExact, hpe.symm, hwp, hy1_end, hreg1 rBotWords hwp hwv, x1, hwm,
-          hwe, hwo, hbot]) (hfit.of_le (by omega))
+          hwe, hwo, hbot]) (by fits)
     refine .seq_pure (.of_demonicExec (.copy (x := _) hL1)) ?_
     have hx2 :
         ((y1.set rPtr (y1.regs rEnd)).set rEnd (hashBase + 1 + k * rLimbs w₀ b b')).set rMask
@@ -571,7 +565,8 @@ theorem resampleHashCode_execRCodeDist {r w L_peak w₀ b b' k hashBase : ℕ}
     rw [hx2]
     exact randFillRLoop_execRCodeDist (k * rLimbs w₀ b b') (x := x2 y1) hd5 hL1
       (by rw [show (x2 y1).frontier = x.frontier from hfr1]; omega)
-      (hfit.of_le (by omega)) hfit_mC (by simp [x2, hpm, hpe]) (by simp [x2, hem]) (by simp [x2])
+      (by fits) (by clear * - hc_lt; fits) (by simp [x2, hpm, hpe]) (by simp [x2, hem])
+      (by simp [x2])
       (by simp [x2, hko.symm, heo.symm, hpo.symm, hreg1 rOne hpo.symm hov, x1])
   · exact ReducedKWise.map_extractSeed_bind hashBase w₀ b b' k μ1 μ2 RData.mem RData.mem
       (map_extractSlice_randFillRPMF rPtr rVal (w₀ - 1) hashBase 1 x1)

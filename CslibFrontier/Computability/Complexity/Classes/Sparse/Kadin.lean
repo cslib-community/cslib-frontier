@@ -31,6 +31,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import Cslib.Foundations.Data.Polynomial.Monotone
 
@@ -229,19 +230,7 @@ theorem computableInPolyTime_check {VS : List Bool × List Bool → Bool} {pS : 
     ComputableInPolyTime (check enc m p G VS pS)
       (encProd (encProd enc (encProd encUnary encBool))
         (encProd (encList (encProd encBits encBits)) encBits)) encBool := by
-  -- the same function, with its components read by projections
-  change ComputableInPolyTime
-      (fun z : (α × ℕ × Bool) × (List (List Bool × List Bool) × List Bool) =>
-        !((z.2.1.map Prod.fst).any fun s =>
-            decide (1 < (z.2.1.map Prod.fst).countP fun t => decide (t = s))) &&
-          decide ((z.2.1.map Prod.fst).length = z.1.2.1) &&
-          !(z.2.1.any fun sc => !(decide (sc.1.length ≤ m.eval (enc z.1.1).length) &&
-            decide (sc.2.length = pS.eval sc.1.length) && VS sc)) &&
-          (!z.1.2.2 || (decide (z.2.2.length = p.eval (enc z.1.1).length) &&
-            !G ((z.1.1, z.2.2), z.2.1.map Prod.fst))))
-      (encProd (encProd enc (encProd encUnary encBool))
-        (encProd (encList (encProd encBits encBits)) encBits)) encBool
-  fun_prop
+  realize_ppt [check]
 
 /-- **The requests form a problem in `NP`** when `S` is a sparse problem in `NP` and `G` is
 polynomial-time: a witness lists the guessed members with their certificates, and the word `w`.
@@ -393,19 +382,15 @@ theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → 
     (hN : ComputableInPolyTime N enc encUnary) (hcount : ComputableInPolyTime count enc encUnary) :
     IsOraclePPTOn enc encBool
       (fun a => OracleComp.interpret ProbOracleComp.query (program req fin N count a)) := by
-  have hyes := (isOraclePPTOn_queryBit (input := encProd enc (encProd encUnary encUnary))
-    (req := fun pair : α × ℕ × ℕ => req (pair.1, (pair.2.1 + pair.2.2 + 1) / 2))
-    (by fun_prop)).map_with
-      (f := fun pair b => if b then ((pair.2.1 + pair.2.2 + 1) / 2, pair.2.2)
-        else (pair.2.1, (pair.2.1 + pair.2.2 + 1) / 2 - 1)) (by fun_prop)
+  have hqb : IsOraclePPTOn encBits encBool
+      (fun w => OracleComp.interpret ProbOracleComp.query (queryBit w)) :=
+    isOraclePPTOn_queryBit .id'
   have hstep : IsOraclePPTOn (encProd enc (encProd encUnary encUnary)) (encProd encUnary encUnary)
       (fun pair : α × ℕ × ℕ => OracleComp.interpret ProbOracleComp.query
         (searchStepProgram req pair.1 pair.2)) := by
-    refine (IsOraclePPTOn.ite (condition := fun pair : α × ℕ × ℕ => pair.2.1 < pair.2.2)
-      (by fun_prop) hyes (ComputableInPolyTime.snd _ _).isOraclePPTOn).congr
-      fun pair State oracle s => ?_
-    unfold searchStepProgram
-    split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
+    simp only [searchStepProgram, apply_ite (OracleComp.interpret ProbOracleComp.query),
+      OracleComp.interpret_map, OracleComp.interpret_pure]
+    realize_ppt
   have hit := IsOraclePPTOn.iterateWith_spec (input := enc)
     (stateEncoding := encProd encUnary encUnary) (count := count)
     (initial := fun a => ((0 : ℕ), N a))
@@ -420,11 +405,8 @@ theorem isOraclePPTOn_program {enc : α ↪ List Bool} {req fin : α × ℕ → 
       · simp only [h, ↓reduceIte, OracleComp.interpret_pure] at hnext
         exact OracleComp.eq_of_mem_supportWith_pure hnext ▸ hinv)
     (size := fun a => 3 * N a + 1) (by growth_poly) (fun a i st _ hinv => by enc_len)
-  simpa only [program, OracleComp.interpret_bind, OracleComp.interpret_iterate] using
-    hit.1.bind_with (second := fun a st => OracleComp.interpret ProbOracleComp.query
-      (queryBit (fin (a, st.1))))
-      (isOraclePPTOn_queryBit (input := encProd enc (encProd encUnary encUnary))
-        (req := fun pair : α × ℕ × ℕ => fin (pair.1, pair.2.1)) (by fun_prop))
+  simp only [program, OracleComp.interpret_bind, OracleComp.interpret_iterate]
+  realize_ppt
 
 end KadinCensus
 
@@ -450,9 +432,8 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
   have hD := KadinCensus.language_mem_NP (m := m) (p := p) hS hsparse hG
   obtain ⟨red, hred, hDred⟩ := CookLevin.SAT_npHard _ _ hD
   have hreqb (b : Bool) : ComputableInPolyTime (fun x : α × ℕ => encCNF (red (x.1, x.2, b)))
-      (encProd enc encUnary) encBits :=
-    (hred.comp ((ComputableInPolyTime.fst enc encUnary).prod
-      ((ComputableInPolyTime.snd enc encUnary).prod (ComputableInPolyTime.const b)))).encoding_comp
+      (encProd enc encUnary) encBits := by
+    realize_ppt
   have hmemA (x : α × ℕ × Bool) :
       encCNF (red x) ∈ encCNF '' SAT ↔ x ∈ KadinCensus.language S enc m p G := by
     rw [hDred x]

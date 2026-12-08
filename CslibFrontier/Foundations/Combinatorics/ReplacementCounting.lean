@@ -19,6 +19,7 @@ public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Powerset
@@ -569,14 +570,9 @@ theorem natDegree_eval₂_polynomial_le {σ A : Type*} [CommSemiring A] (p : MvP
     (MvPolynomial.eval₂ Polynomial.C q p).natDegree ≤ p.totalDegree * d₀ := by
   classical
   rw [MvPolynomial.eval₂_eq]
-  refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun m hm => ?_
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_prod_le _ _).trans ?_)
-  calc
-    (∑ v ∈ m.support, (q v ^ m v).natDegree) ≤ ∑ v ∈ m.support, m v * d₀ :=
-      sum_le_sum fun v _ => Polynomial.natDegree_pow_le.trans (Nat.mul_le_mul_left (m v) (hq v))
-    _ = (∑ v ∈ m.support, m v) * d₀ := (sum_mul _ _ d₀).symm
-    _ ≤ p.totalDegree * d₀ :=
-      Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree hm)
+  nat_degree
+  rw [← sum_mul]
+  exact Nat.mul_le_mul_right d₀ (by simpa only [Finsupp.sum] using MvPolynomial.le_totalDegree ‹_›)
 
 /-- **Degree bound for `H(T)` from the lifted product degree** ([OpenAI2026ETH], equations
 (3.2)–(3.3), p. 21): if `liftedFactorProduct s Φ` has total degree at most `d` and active
@@ -604,8 +600,8 @@ theorem natDegree_targetPolynomial_le_of_liftedTotalDegree_le {ι F A : Type*} [
   refine (natDegree_eval₂_polynomial_le _ q fun fv => ?_).trans (Nat.mul_le_mul_right d₀ hd)
   dsimp only [q]
   split_ifs with hfs
-  · exact Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ =>
-      (Polynomial.natDegree_mul_C_le _ _).trans (hP fv.1 hfs fv.2 i)
+  · unfold replacementEval
+    nat_degree
   · simp
 
 /-- **Sum-of-degrees bound for `H(T)`**: if active replacement rows have `natDegree` at most `d₀`,

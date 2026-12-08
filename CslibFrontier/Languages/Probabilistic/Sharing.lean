@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Languages.Probabilistic.Semantics
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import CslibFrontier.Probability.Uniform
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Additive Secret Sharing over Finite Commutative Groups
@@ -259,12 +259,11 @@ theorem eval_sampleAdditiveShares_two {G : Type} [AddCommGroup G] [Fintype G]
     eval (sampleAdditiveShares 2 target) =
       (PMF.uniformOfFintype G).map fun u₀ => Fin.cases u₀ (fun _ => target - u₀) := by
   simp only [sampleAdditiveShares, eval_map, eval_uniform]
-  rw [← PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) G).symm, PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype G)) (funext fun u₀ => ?_)
+  relabel_uniform (Equiv.funUnique (Fin 1) G).symm with u₀
   ext i
   fin_cases i
-  · exact completeShares_castLE 2 target (fun _ => u₀) 0
-  · change completeShares 2 target (fun _ => u₀) (⊤ : Fin 2) = target - u₀
+  · exact (completeShares_castLE 2 target (fun _ => u₀) 0).symm
+  · change target - u₀ = completeShares 2 target (fun _ => u₀) (⊤ : Fin 2)
     simp
 
 /-- For `[NeZero k]` and a finite commutative group `G`, sampling a uniform `k`-tuple
@@ -281,11 +280,9 @@ theorem eval_uniform_pi_sum_eq_bind_sampleAdditiveShares (k : ℕ) [NeZero k]
       left_inv := fun ⟨u, init⟩ =>
         Prod.ext (sum_completeShares k u init) (initOfShares_completeShares k u init)
       right_inv := fun r => completeShares_initOfShares k rfl }
-  simp only [sampleAdditiveShares, eval_map, eval_uniform, PMF.map_comp, Function.comp_def]
-  rw [PMF.uniformOfFintype_bind_map, ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp]
-  refine congrArg (PMF.map · (PMF.uniformOfFintype (G × (Fin (k - 1) → G))))
-    (funext fun ⟨u, init⟩ => ?_)
-  exact Prod.ext rfl (sum_completeShares k u init)
+  simp only [sampleAdditiveShares, eval_map, eval_uniform]
+  relabel_uniform e with p
+  exact Prod.ext rfl (sum_completeShares k p.1 p.2).symm
 
 /-- Deterministically complete shares on `Finset.univ.erase j₀` to `Fin m → G` summing to `target`,
 setting coordinate `j₀` to `target - ∑ k : Finset.univ.erase j₀, sub k`. -/

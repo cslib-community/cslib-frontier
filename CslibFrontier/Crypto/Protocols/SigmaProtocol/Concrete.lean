@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Computational
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security and composition for interactive Sigma protocols
@@ -243,10 +244,7 @@ private theorem succProbability_acceptanceGame_le
     rw [add_zero] at hinner
     exact hinner.trans (by
       simpa using mul_le_mul_left (Nat.cast_le (α := ℝ≥0∞).mpr hcard) (Fintype.card (C i) : ℝ≥0∞)⁻¹)
-  have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  rw [Game.succProbability, ← ENNReal.coe_le_coe, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_div hne, ENNReal.coe_one, ENNReal.coe_natCast, one_div]
-  exact hle
+  ennreal_to_nnreal [Game.succProbability, one_div] using hle
 
 /-- Concrete soundness in `Game.SuccWithin` for `acceptanceGame` against `MaliciousProver I`
 over arbitrary `(Resource, Within)` on false statements `∀ n, ¬ ∃ w, R (idx n) w (y n)`, proved

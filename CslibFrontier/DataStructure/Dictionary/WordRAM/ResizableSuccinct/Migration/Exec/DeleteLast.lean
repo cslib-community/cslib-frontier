@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Registers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.Witness
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -125,17 +126,15 @@ private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
     simp [hfr, compactedEpochWords, off, iw, Nat.add_assoc]
   have h225 : 225 ≤ off := le_offCompItems_225 U w N
   have hfit_fr : Fits w x.frontier := hx.frontier_fits
-  have hfit_off : Fits w (base + off) := hfit_fr.of_le (by rw [hfr_eq]; omega)
-  have hfit1 : Fits w 1 := hfit_off.of_le (by omega)
   obtain ⟨x₂, hcont_op, hx₂b, hx₂m, hx₂f, hx₂_hp, hx₂_cp, hf₂⟩ :=
     loadOldParams_exec hx le_rfl hbase hsplit.params_stored (by rw [hfr_eq]; omega)
-  obtain ⟨hex_c1, hx₂ab⟩ := RDemonicExec.const_bdd mCnt 1 hx₂b hx₂f.le hfit1
+  obtain ⟨hex_c1, hx₂ab⟩ := RDemonicExec.const_bdd mCnt 1 hx₂b hx₂f.le (by fits)
   obtain ⟨hex_zfr, hx₃b⟩ := RDemonicExec.const_bdd mFr 0 hx₂ab hx₂f.le (fits_zero w)
   set x₃ := (x₂.set mCnt 1).set mFr 0
   have hf_2_3 : MigFrame _ x₂ x₃ := MigFrame.of_set.set_right
   obtain ⟨x₄, hex_iw, hx₄b, hx₄m, hx₄f, -, hx₄_iw, hf₄⟩ :=
     exec_wOldItemWords hx₃b hx₂f.le (by simp [x₃, RData.set]) hw hNU hU hV
-      (hfit_fr.of_le (by rw [hfr_eq]; change 4 + iw ≤ base + off + iw; omega))
+      (show Fits w (4 + iw) by fits)
       (fun i => (hf_2_3.oldCp rfl i).trans (hx₂_cp i)) (by simp [x₃, RData.set])
   have hf_2_4 := hf_2_3.trans hf₄
   have hx₄_base : x₄.regs mBase = base := ((hf₂.trans hf_2_4) _ rfl).trans hbase
@@ -144,7 +143,7 @@ private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
     (hx₄f.trans hx₂f).le
     (by
       rw [hx₄_base, (hf_2_4.oldCp rfl idx34).trans (hx₂_cp idx34)]
-      exact congrArg (base + ·) (cpOffItems_mk U V w N)) hfit_off
+      exact congrArg (base + ·) (cpOffItems_mk U V w N)) (by fits)
   set x₅ := x₄.set mItemBase (base + off)
   obtain ⟨hex_fr, hx₆b⟩ := RDemonicExec.add_bdd mFr mItemBase mIwOld x.frontier hx₅b
     (hx₄f.trans hx₂f).le (by simp [x₅, RData.set, hx₄_iw, hfr_eq, iw]) hfit_fr
@@ -170,7 +169,7 @@ private theorem deleteLastReadCode_exec {U V w N n_init base : ℕ}
   obtain ⟨hu₀_lt, _, _⟩ := hrec_val 0 zero_lt_one
   obtain ⟨hpre_ro, hvp_ro, hc_ro, hres_ro, hfr_ro, hout_ro⟩ :=
     readOldItemKeyValGenProg_spec (s₀ := ⟨x.mem, x.frontier⟩) hw h1N hNU hsplit.root_hdr.fits_U hV
-      le_rfl (by change base + off + iw ≤ x.frontier; rw [hfr_eq]) hfit_off hsplit.hash_rep
+      le_rfl (by change base + off + iw ≤ x.frontier; rw [hfr_eq]) (by fits) hsplit.hash_rep
       hslot hcpl.tailDenseInv htot zero_lt_one hu₀_lt
   obtain ⟨y, hex_ro, hyb, hyf_eq, hy_fr_reg, hym_ro, -, hout_reg_ro, hf_ro⟩ :=
     execWitness_mig wReadOldKV factor_wReadOldKV_le srcReadOldKV ![158, 159]
@@ -219,36 +218,33 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     simp [hfr, compactedEpochWords, off, iw, Nat.add_assoc]
   have h225 : 225 ≤ off := le_offCompItems_225 U w N
   have hfit_fr : Fits w x.frontier := hyf ▸ hyb.frontier_fits
-  have hfit8 : Fits w 8 := hfit_fr.of_le (by rw [hfr_eq]; omega)
-  have hfit1 : Fits w 1 := hfit8.of_le (by decide)
   obtain ⟨hex_z0, hy₁b⟩ := RDemonicExec.const_bdd mZero 0 hyb hyf.le (fits_zero w)
   set y₁ := y.set mZero 0
   obtain ⟨hex_st5, hy₂b⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mZero) (rTmp := mCur)
     (base := base) (off := 5) (val := 0) hy₁b hyf.le (mReg_ne (by decide)) (mReg_ne (by decide))
-    (by simp [y₁, RData.set, hy_base]) (by simp [y₁, RData.set]) (hfit8.of_le (by decide))
+    (by simp [y₁, RData.set, hy_base]) (by simp [y₁, RData.set]) (by fits)
     (by change base + 5 < y.frontier; rw [hyf, hfr_eq]; omega)
   set y₂ := (y₁.set mCur (base + 5)).write (base + 5) 0
   obtain ⟨hex_st6, hy₃b⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mZero) (rTmp := mCur)
     (base := base) (off := 6) (val := 0) hy₂b hyf.le (mReg_ne (by decide)) (mReg_ne (by decide))
     (by simp [y₂, y₁, RData.set, RData.write, hy_base])
     (by simp [y₂, y₁, RData.set, RData.write])
-    (hfit8.of_le (by decide)) (by change base + 6 < y.frontier; rw [hyf, hfr_eq]; omega)
+    (by fits) (by change base + 6 < y.frontier; rw [hyf, hfr_eq]; omega)
   set y₃ := (y₂.set mCur (base + 6)).write (base + 6) 0
   obtain ⟨hex_st7, hy₄b⟩ := storeAtOffCode_exec (rAddr := mBase) (rSrc := mZero) (rTmp := mCur)
     (base := base) (off := 7) (val := 0) hy₃b hyf.le (mReg_ne (by decide)) (mReg_ne (by decide))
     (by simp [y₃, y₂, y₁, RData.set, RData.write, hy_base])
     (by simp [y₃, y₂, y₁, RData.set, RData.write])
-    (hfit8.of_le (by decide)) (by change base + 7 < y.frontier; rw [hyf, hfr_eq]; omega)
+    (by fits) (by change base + 7 < y.frontier; rw [hyf, hfr_eq]; omega)
   set y₄ := (y₃.set mCur (base + 7)).write (base + 7) 0
   have hy₄_base : y₄.regs mBase = base := by
     simp [y₄, y₃, y₂, y₁, RData.set, RData.write, hy_base]
   have hy₄_fr : y₄.regs mFr = x.frontier := by
     simp [y₄, y₃, y₂, y₁, RData.set, RData.write, hy_fr_reg]
-  obtain ⟨hex_c8, hy₅b⟩ := RDemonicExec.const_bdd mCur 8 hy₄b hyf.le hfit8
+  obtain ⟨hex_c8, hy₅b⟩ := RDemonicExec.const_bdd mCur 8 hy₄b hyf.le (by fits)
   set y₅ := y₄.set mCur 8
-  have hfit_b8 : Fits w (base + 8) := hfit_fr.of_le (by rw [hfr_eq]; omega)
   obtain ⟨hex_add, hy₆b⟩ := RDemonicExec.add_bdd mCur mBase mCur (base + 8) hy₅b hyf.le
-    (by simp [y₅, RData.set, hy₄_base]) hfit_b8
+    (by simp [y₅, RData.set, hy₄_base]) (by fits)
   set y₆ := y₅.set mCur (base + 8)
   have hb8_le : base + 8 ≤ x.frontier := by rw [hfr_eq]; omega
   obtain ⟨hex_sub, hy₇b⟩ := RDemonicExec.sub_bdd mK mFr mCur (x.frontier - (base + 8)) hy₆b hyf.le
@@ -256,7 +252,7 @@ private theorem deleteLastHitTailCode_exec {U V w N n_init base : ℕ} {x y : RD
     (by simp [y₆, y₅, RData.set, hy₄_fr])
   set y₇ := y₆.set mK (x.frontier - (base + 8))
   obtain ⟨hex_sh, hzb, hfr_sub, hz_lt8, hf_sh⟩ :=
-    exec_shrink hy₇b hfit1 hyf le_rfl hb8_le (by simp [y₇, RData.set])
+    exec_shrink hy₇b (by fits) hyf le_rfl hb8_le (by simp [y₇, RData.set])
   set z := shrinkPost mK mIdx mZero mOne y₇
   have hy₄_lt5 : ∀ a < base + 5, y₄.mem a = x.mem a := fun a ha => by
     update_simp [y₄, y₃, y₂, y₁, RData.write, RData.set]

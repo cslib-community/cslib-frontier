@@ -21,7 +21,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Probability.PMF.Bind
@@ -474,20 +473,19 @@ private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c
     (hc : 4 * c ≤ 2 ^ N) (f : ℕ → ℝ≥0)
     (hf : ∀ n, f n ≤ ((F.order (d n) : ℝ≥0)⁻¹ + (c : ℝ≥0) / 2 ^ n) ^ n) :
     Negligible f := by
-  refine negligible_of_eventually_le
-    (negligible_geometric (by norm_num : (3 / 4 : ℝ≥0) < 1)) ?_
-  filter_upwards [Filter.eventually_ge_atTop N] with n hn
-  refine (hf n).trans (pow_le_pow_left' ?_ n)
-  have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
-  have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
-    rw [one_div]
-    exact inv_anti₀ (by positivity) hq
-  have hcn : (c : ℝ≥0) / 2 ^ n ≤ 1 / 4 := by
-    have hpow : (4 * c : ℝ≥0) ≤ 2 ^ n := by
-      exact_mod_cast hc.trans (Nat.pow_le_pow_right (by norm_num) hn)
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    simpa [mul_comm] using hpow
-  exact (add_le_add hinv hcn).trans_eq (by ext; norm_num)
+  negligible eventually (show ∀ᶠ n in Filter.atTop, f n ≤ (3 / 4 : ℝ≥0) ^ n by
+    filter_upwards [Filter.eventually_ge_atTop N] with n hn
+    refine (hf n).trans (pow_le_pow_left' ?_ n)
+    have hq : (2 : ℝ≥0) ≤ F.order (d n) := by exact_mod_cast (F.prime_order (d n)).two_le
+    have hinv : (F.order (d n) : ℝ≥0)⁻¹ ≤ 1 / 2 := by
+      rw [one_div]
+      exact inv_anti₀ (by positivity) hq
+    have hcn : (c : ℝ≥0) / 2 ^ n ≤ 1 / 4 := by
+      have hpow : (4 * c : ℝ≥0) ≤ 2 ^ n := by
+        exact_mod_cast hc.trans (Nat.pow_le_pow_right (by norm_num) hn)
+      rw [div_le_div_iff₀ (by positivity) (by positivity)]
+      simpa [mul_comm] using hpow
+    exact (add_le_add hinv hcn).trans_eq (by ext; norm_num))
 
 /-- Against any stateful cheating signer `D` (even computationally unbounded), passing `k`
 sequential confirmation exchanges on a forged `zW ≠ encode d (sign x m)` occurs with probability at

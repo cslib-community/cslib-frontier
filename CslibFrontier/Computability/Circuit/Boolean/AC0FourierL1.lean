@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
-import CslibFrontier.Computability.Circuit.Depth
 import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
@@ -768,12 +767,12 @@ theorem fourierLevelL1_two_restrict_le {M d S s : ℕ} {f : BooleanFunction M}
     (hℓ2 : 2 ≤ M / (16 * s + 1) ^ (d + 1)) (ρ : PartialAssignment (Fin M)) :
     fourierLevelL1 (fun x => signVal (f (ρ.fill x))) 2 ≤ ac0L1TwoBound M (d + 1) (S + 2) s := by
   let C' : Circuit signature M 1 := C.comp (restrictCircuit ρ)
+  have hρd := depth_restrictCircuit_le ρ
   refine fourierLevelL1_two_le_of_computes (C := C') (fun x => funext fun j => by
       simp only [C', Circuit.eval_comp, eval_restrictCircuit, single]
       exact congrFun (hC (ρ.fill x)) j)
-    ((Circuit.depth_comp_le C _).trans (Nat.add_le_add hd (depth_restrictCircuit_le ρ)))
-    (by have h : C'.size = (restrictCircuit ρ).size + C.size := by simp only [C', circuit_simps]
-        rw [h, size_restrictCircuit]; omega)
+    (by circuit_bound [C'])
+    (by circuit_bound [C', size_restrictCircuit])
     hs hℓ2
 
 /-- **Shifted Hessian `ℓ₁` bound on `[-1/2, 1/2]^M` for `AC⁰` circuits**:

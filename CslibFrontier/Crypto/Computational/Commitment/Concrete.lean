@@ -13,6 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.Product.Event
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security bounds for Naor bit commitments
@@ -166,10 +167,8 @@ theorem succProbability_naorBindingExperiment_le
     (A : List Bool → ProbComp (List Bool × List Bool)) :
     Experiment.succProbability (naorBindingExperiment generator (length n) n A) ≤
       naorBindingError generator length n := by
-  rw [← ENNReal.coe_le_coe]
-  simpa only [Experiment.succProbability, Game.succProbability, naorBindingError,
-    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_toNNReal (naorBindingProb_ne_top generator length n)] using
+  have := naorBindingProb_ne_top generator length n
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, naorBindingError] using
     naorBindingExperiment_true_le generator length n A
 
 /-- Joint parallel `rep`-fold Naor binding failure probability is bounded by
@@ -181,21 +180,15 @@ theorem succProbability_naorBindingParallelExperiment_le
     Experiment.succProbability
         (naorBindingParallelExperiment generator (length n) n rep A) ≤
       (naorBindingError generator length n) ^ rep := by
-  rw [← ENNReal.coe_le_coe]
-  simpa only [Experiment.succProbability, Game.succProbability, naorBindingError,
-    ENNReal.coe_pow, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    ENNReal.coe_toNNReal (naorBindingProb_ne_top generator length n)] using
+  have := naorBindingProb_ne_top generator length n
+  ennreal_to_nnreal [Experiment.succProbability, Game.succProbability, naorBindingError] using
     naorBindingParallelExperiment_true_le generator length n rep A
 
 private lemma naorBindingError_le_div {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hlen : ∀ s, (generator s).length = length s.length) (n : ℕ) :
     naorBindingError generator length n ≤ (2 ^ (2 * n) : ℝ≥0) / 2 ^ length n := by
-  rw [← ENNReal.coe_le_coe, naorBindingError,
-    ENNReal.coe_toNNReal (naorBindingProb_ne_top generator length n)]
-  have hdiv : (((2 ^ (2 * n) : ℝ≥0) / 2 ^ length n : ℝ≥0) : ℝ≥0∞) =
-      (2 ^ (2 * n) : ℝ≥0∞) / 2 ^ length n := by
-    simp [ENNReal.coe_div]
-  exact (naorBindingProb_le hlen n).trans_eq hdiv.symm
+  have := naorBindingProb_ne_top generator length n
+  ennreal_to_nnreal [naorBindingError] using naorBindingProb_le hlen n
 
 /-- Concrete single-instance `SuccWithin` binding bound `(2 ^ (2 * n) : ℝ≥0) / 2 ^ length n` for
 `naorCommit generator`. -/

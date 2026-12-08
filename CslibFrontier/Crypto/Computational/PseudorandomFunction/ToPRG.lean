@@ -345,17 +345,13 @@ private theorem computableInPolyTime_outLen_of_pos
       (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)) encUnary (encList encBits))
     (hpos : ∀ n, 0 < ℓ n) :
     ComputableInPolyTime outLen encUnary encUnary := by
-  have heq (n : ℕ) :
-      outLen n = (family (List.replicate n false)
-        ((List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)).headD [])).length := by
-    simp only [List.headD_eq_head?_getD, List.head?_eq_getElem?, List.getElem?_ofFn, hpos n,
-      ↓reduceDIte, Option.getD_some]
-    simpa only [List.length_replicate] using
-      (hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
-        (by simp only [List.length_ofFn, List.length_replicate])).symm
-  simpa only [← heq, Function.comp_def] using ComputableInPolyTime.length_bits_comp
-    (hfamily.polyTime.comp ((ComputableInPolyTime.bitsReplicate false).prod
-      ((ComputableInPolyTime.headD []).comp hx)))
+  refine prfOutLen_polyTime_of_query hfamily.polyTime
+    ((ComputableInPolyTime.headD []).comp hx) fun n => ?_
+  simp only [Function.comp_apply, List.headD_eq_head?_getD, List.head?_eq_getElem?,
+    List.getElem?_ofFn, hpos n, ↓reduceDIte, Option.getD_some]
+  simpa only [List.length_replicate] using
+    hfamily.length_eq (List.replicate n false) (List.ofFn (x n ⟨0, hpos n⟩))
+      (by simp only [List.length_ofFn, List.length_replicate])
 
 /-- **Pseudorandom generator from a pseudorandom function** ([BonehShoup2023], §4.4.4,
 Theorem 4.8, p. 138): evaluating a `PseudorandomFunctionOver inLen outLen` at `ℓ n` efficiently

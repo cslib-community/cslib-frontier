@@ -16,7 +16,6 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRank
 public import CslibFrontier.Logics.Propositional.LineProof
 public import CslibFrontier.Logics.Propositional.Pigeonhole
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Logics.Propositional.Algebraic.Boolean
@@ -500,9 +499,7 @@ private noncomputable def litPoly {V R : Type*} [CommRing R] (l : Literal V) :
 omit [DecidableEq V] [LinearOrder R] in
 private theorem litPoly_totalDegree_le (l : Literal V) :
     (litPoly (R := R) l).totalDegree ≤ 1 := by
-  rcases l with ⟨v, _ | _⟩
-  · exact totalDegree_one_sub_X_le v
-  · exact totalDegree_X_le v
+  rcases l with ⟨v, _ | _⟩ <;> simp only [litPoly, Bool.cond_false, Bool.cond_true] <;> total_degree
 
 omit [DecidableEq V] in
 private theorem litPoly_grows {k : Variant} {Γ : Set (MvPolynomial V R)}
@@ -1057,7 +1054,7 @@ theorem IsProof.totalDegree_le {I E : Set (MvPolynomial σ R)} {d : ℕ}
   refine LineProof.holds h (fun _ hf => hf.2) fun r hr hp => ?_
   cases hr with
   | eqMul _ _ hd => exact hd
-  | const _ => rw [totalDegree_C]; omega
+  | const _ => simp
   | sq s hd => exact (totalDegree_pow _ _).trans (by omega)
   | add a b => exact totalDegree_add_le (hp a (by simp)) (hp b (by simp))
   | smul _ a => exact (totalDegree_C_mul_le _ _).trans (hp a (by simp))
@@ -1533,13 +1530,11 @@ private noncomputable abbrev sepM1 : Fin 2 →₀ ℕ := Finsupp.single 1 1
 
 private theorem sepI_dynamicPsatz_two :
     RefutableInDegree (sepI R) ∅ 2 := by
-  have hdeg1 : (sepF₁ R).totalDegree ≤ 2 :=
-    totalDegree_add_le (totalDegree_X_pow_le 0 2) ((totalDegree_X_le 0).trans (by omega))
-  have hdeg2 : (sepF₂ R).totalDegree ≤ 2 := by
-    rw [sepF₂, totalDegree_neg]; exact totalDegree_X_pow_le 0 2
-  have hdeg3 : (sepF₃ R).totalDegree ≤ 1 := totalDegree_sub_le (totalDegree_X_le 1) (by simp)
-  have hdeg4 : (sepF₄ R).totalDegree ≤ 2 :=
-    totalDegree_sub_le ((totalDegree_neg _).trans_le (totalDegree_X_mul_X_le 0 1)) (by simp)
+  have ⟨hdeg1, hdeg2, hdeg3, hdeg4⟩ :
+      (sepF₁ R).totalDegree ≤ 2 ∧ (sepF₂ R).totalDegree ≤ 2 ∧
+      (sepF₃ R).totalDegree ≤ 1 ∧ (sepF₄ R).totalDegree ≤ 2 := by
+    dsimp only [sepF₁, sepF₂, sepF₃, sepF₄]
+    refine ⟨?_, ?_, ?_, ?_⟩ <;> total_degree
   have h1 : IsProof (sepI R) ∅ 2 [X 0, sepF₂ R, sepF₁ R] := by
     have := (((IsProof.nil (I := sepI R) (E := ∅) (d := 2)).hyp (Or.inl rfl) hdeg1).hyp
       (Or.inr (Or.inl rfl)) hdeg2).add (List.mem_cons_of_mem _ List.mem_cons_self)

@@ -33,9 +33,11 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -309,11 +311,9 @@ theorem isOraclePPT_rangeBoundedAdversaryWord
         pure (encSilentOption encBits none))
     (prepare := id) (resources := fun p w => replyBound p.1 (p.2.length + w.length) + 1)
     ComputableInPolyTime.id' (by realize_ppt) (by realize_ppt) fun p req reply hreply => by
-      split_ifs at hreply
-      · obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
-        exact List.length_take_le _ _
-      · obtain rfl := OracleComp.eq_of_mem_supportWith_pure hreply
-        have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
+      supp_cases hreply
+      · exact List.length_take_le _ _
+      · have hlen0 : (encSilentOption encBits none).length ≤ 1 := by simp [encSilentOption]
         exact hlen0.trans (Nat.le_add_left _ _)).congr
     fun _ _ _ _ => by
       simp only [rangeBoundedAdversaryWord, ProbOracleComp.simulate,
@@ -445,11 +445,7 @@ private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ L
     (fun _ _ => True) (fun _ => trivial)
     (by simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length) ?_
   intro caller req acc _ res hres
-  dsimp only [clawReductionHandlerWord] at hres
-  simp only [OracleComp.supportWith_bind, Set.mem_iUnion, exists_prop,
-    OracleComp.supportWith_pure, Set.mem_singleton_iff] at hres
-  obtain ⟨sig, hsig, rfl⟩ := hres
-  obtain ⟨raw, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hsig
+  supp_cases hres [clawReductionHandlerWord] with ⟨sig, ⟨raw, -, rfl⟩, rfl⟩
   refine ⟨trivial, ?_⟩
   dsimp only [growth]
   set p := wordPairDecoder.decode caller.2
@@ -463,8 +459,7 @@ private theorem isOraclePPTOn_clawReductionRunWord {M' : Type} {encM' : M' ↪ L
     have hlen : (encWordClawClaim ⟨mWord, payload.opening,
           List.take (sigBound caller.1 y.length) raw⟩).length ≤
         2 * mWord.length + 2 * payload.opening.length + sigBound caller.1 y.length + 2 := by
-      simp only [encWordClawClaim_apply, length_encProd, encBits_apply]
-      omega
+      enc_len [encWordClawClaim_apply]
     omega
   · exact Nat.le_add_right _ _
 
@@ -1336,8 +1331,7 @@ private theorem mem_support_targetSignLogOracle_length_le (S : WordSignatureSche
       (F := F) (G := G) (encodeState := encodeState) (refundEmbed := refundEmbed)
       S d sk p log).support) :
     r.1.length ≤ boundVal := by
-  simp only [targetSignLogOracle, PMF.mem_support_map_iff] at hr
-  obtain ⟨sig, hsig, rfl⟩ := hr
+  supp_cases hr [targetSignLogOracle] with ⟨sig, hsig, rfl⟩
   have hmsg : encProd (encMsg d) (encTail d)
       (Credit.target (actCom (F d) (G d) (encodeState d)) (actTag (refundEmbed d))
         p.message p.opening) =
@@ -1490,11 +1484,9 @@ private theorem mem_support_clawLogOracle_length_le
         (UOV.structuredTarget (F d) (G d)) (actEmbed (encodeState d) (refundEmbed d))
         pk p st.1) st.2).map fun x => (x.1.1, x.1.2, x.2)).support) :
     r.1.length ≤ boundVal := by
-  dsimp only [clawReductionHandler] at hr
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind,
-    PMF.pure_map, Function.comp_def, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hr
-  obtain ⟨sig, hsig, rfl⟩ := hr
+  supp_cases hr [clawReductionHandler, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    ProbOracleComp.runWith_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map, Function.comp_def] with
+    ⟨sig, hsig, rfl⟩
   have hmsg : encProd (encMsg d) (encTail d)
       (UOV.structuredTarget (F d) (G d) (actEmbed (encodeState d) (refundEmbed d) p.message)
         p.opening) =
@@ -1860,11 +1852,10 @@ theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
   have hsigBound_le : ∀ n (msg : List Bool), sigBound n msg.length ≤
       sc * (2 * n + msg.length + 3) ^ sd := by
     intro n msg
-    have h := hsc (n, msg.length)
-    dsimp only [encNatPair] at h
-    rw [length_encProd] at h
-    simp only [encUnary_apply, List.length_replicate] at h
-    exact h.trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left (by omega) sd))
+    have h : (encNatPair (n, msg.length)).length + 1 ≤ 2 * n + msg.length + 3 := by
+      enc_len [encNatPair]
+    simpa only [encUnary_apply, List.length_replicate] using
+      (hsc (n, msg.length)).trans (Nat.mul_le_mul_left sc (Nat.pow_le_pow_left h sd))
   have hreplyOut : ∀ n pk sk, (pk, sk) ∈ (ProbComp.eval (S.keyGen n)).support →
       ∀ (d : Param) (req : Unit × List Bool) sig,
         let p := (Conservation.wordRequestDecoder.decode req.2).outputPayload
@@ -1880,13 +1871,8 @@ theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
           c₂ * (3 * ((encWordPair (pk, encParam d)).length + req.2.length) + 3) ^ d₂ := by
       change (ops.reqOutTargetWord (encParam d)
         (Conservation.wordRequestDecoder.decode req.2)).length ≤ _
-      have hm := hc₂ (encParam d, req.2)
-      have hpair : ((encProd encBits encBits) (encParam d, req.2)).length + 1 ≤
-          3 * ((encWordPair (pk, encParam d)).length + req.2.length) + 3 := by
-        simp only [encWordPair, encBits_apply, length_encProd]
-        omega
-      simpa only [encBits_apply] using
-        hm.trans (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left hpair d₂))
+      simpa only [encBits_apply] using (hc₂ (encParam d, req.2)).trans
+        (Nat.mul_le_mul_left c₂ (Nat.pow_le_pow_left (by enc_len [encWordPair]) d₂))
     exact h1.trans (h2.trans (Nat.mul_le_mul_left sc
       (Nat.pow_le_pow_left (by omega) sd)))
   have htargetPoly : ComputableInPolyTime

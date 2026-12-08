@@ -11,12 +11,12 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Concrete Semi-Honest Correlated-Source OT Bounds and Sharpness
@@ -1240,10 +1240,7 @@ private theorem eval_corrSemiHonestIdealGame_deal211LeakTwoROT
     obtain rfl := Finset.mem_singleton.mp hi
     rfl
   simp only [hres]
-  rw [PMF.bind_comm]
-  congr 1 with v₁ : 1
-  rw [← PMF.bind_pure_comp]
-  congr 1 with ub : 1
+  pmf_swap with v₁ ub
   dsimp only [leakTwoROTDistinguisher, ProbComp.eval_pure, Function.comp_def]
   change PMF.pure (decide (otSelect ((v₁ ⟨1, Finset.mem_singleton_self 1⟩).received.2.1 rfl)
       (!(rb 1).1) =

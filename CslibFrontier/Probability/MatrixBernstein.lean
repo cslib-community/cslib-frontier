@@ -102,11 +102,8 @@ private theorem tropp_master_mgf_shift.{u, v} {ι : Type u} [Fintype ι] [Decida
     have hHtail :
         (H + ∑ k : Fin m, matLog (∑ b, (p k.succ b).toReal • matExp (X k.succ b))).IsHermitian := by
       refine hH.add (isHermitian_finset_sum Finset.univ _ fun k _ ↦ ?_)
-      have hsum_h : (∑ b, (p k.succ b).toReal • matExp (X k.succ b)).IsHermitian :=
-        (posSemidef_sum _ fun b _ ↦
-          (posDef_matExp (hX k.succ b)).posSemidef.smul ENNReal.toReal_nonneg).isHermitian
       rw [matLog_eq_cfc]
-      exact isHermitian_cfc hsum_h Real.log
+      exact cfc_predicate Real.log _
     have hlieb := lieb_concavity hHtail (fun a ↦ (p 0 a).toReal) (fun _ ↦ ENNReal.toReal_nonneg)
       (sum_toReal (p 0)) (fun a ↦ matExp (X 0 a)) (fun a ↦ posDef_matExp (hX 0 a))
     have hrew : (H + ∑ k : Fin m, matLog (∑ b, (p k.succ b).toReal • matExp (X k.succ b))) +
@@ -218,40 +215,14 @@ private theorem exp_le_one_add_add_bernstein {x L θ : ℝ} (hL : 0 < L) (hθ : 
 `cfc (fun x ↦ a + b * x + c * x ^ 2) A = a • 1 + b • A + c • (A * A)`. -/
 private theorem cfc_quad_eq {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (a b c : ℝ) :
     cfc (fun x : ℝ ↦ a + b * x + c * x ^ 2) A = a • (1 : Matrix ι ι ℂ) + b • A + c • (A * A) := by
-  rw [cfc_eq_conj_diagonal hA _]
-  set U : Matrix ι ι ℂ := (hA.eigenvectorUnitary : Matrix ι ι ℂ)
-  have hU : Uᴴ * U = 1 := by
-    simpa [U, Matrix.star_eq_conjTranspose] using Unitary.coe_star_mul_self hA.eigenvectorUnitary
-  have hU' : U * Uᴴ = 1 := by
-    simpa [U, Matrix.star_eq_conjTranspose] using Unitary.coe_mul_star_self hA.eigenvectorUnitary
-  have hAeq : A = U * Matrix.diagonal (fun i ↦ ((hA.eigenvalues i : ℝ) : ℂ)) * Uᴴ := by
-    simpa [U, Unitary.conjStarAlgAut_apply, Function.comp_def, Matrix.star_eq_conjTranspose] using
-      hA.spectral_theorem
-  have hAsq : A * A = U * Matrix.diagonal (fun i ↦ ((hA.eigenvalues i ^ 2 : ℝ) : ℂ)) * Uᴴ := by
-    let D : Matrix ι ι ℂ := Matrix.diagonal (fun i ↦ ((hA.eigenvalues i : ℝ) : ℂ))
-    calc A * A = (U * D * Uᴴ) * (U * D * Uᴴ) := by rw [← hAeq]
-      _ = U * (D * (Uᴴ * U) * D) * Uᴴ := by simp [Matrix.mul_assoc]
-      _ = _ := by
-        rw [hU, Matrix.mul_one, Matrix.diagonal_mul_diagonal]
-        congr 2
-        ext i j
-        simp only [Matrix.diagonal_apply]
-        split_ifs <;> simp [sq]
-  have h1 : (1 : Matrix ι ι ℂ) = U * Matrix.diagonal (fun _ : ι ↦ (1 : ℂ)) * Uᴴ := by
-    rw [Matrix.diagonal_one, Matrix.mul_one, hU']
-  have hdiag : Matrix.diagonal
-        (fun i ↦ ((a + b * hA.eigenvalues i + c * hA.eigenvalues i ^ 2 : ℝ) : ℂ)) =
-      a • Matrix.diagonal (fun _ : ι ↦ (1 : ℂ)) +
-      b • Matrix.diagonal (fun i ↦ ((hA.eigenvalues i : ℝ) : ℂ)) +
-      c • Matrix.diagonal (fun i ↦ ((hA.eigenvalues i ^ 2 : ℝ) : ℂ)) := by
-    ext i j
-    simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.diagonal_apply]
-    split_ifs
-    · simp only [Complex.real_smul, Complex.ofReal_add, Complex.ofReal_mul, Complex.ofReal_pow,
-        mul_one]
-    · simp
-  rw [hdiag]
-  simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul, ← h1, ← hAeq, ← hAsq]
+  have hcont (f : ℝ → ℝ) : ContinuousOn f (spectrum ℝ A) := by
+    rw [continuousOn_iff_continuous_domRestrict]
+    fun_prop
+  rw [cfc_add A (fun x : ℝ ↦ a + b * x) (fun x : ℝ ↦ c * x ^ 2) (hcont _) (hcont _),
+    cfc_const_add a (fun x : ℝ ↦ b * x) A (hcont _) hA.isSelfAdjoint,
+    Algebra.algebraMap_eq_smul_one, cfc_const_mul_id b A hA.isSelfAdjoint,
+    cfc_const_mul c (fun x : ℝ ↦ x ^ 2) A (hcont _),
+    cfc_pow_id (R := ℝ) A 2 hA.isSelfAdjoint, sq]
 
 omit [DecidableEq ι] in
 /-- A Hermitian complex matrix with `Tr(A ^ 2).re = 0` is zero (Frobenius norm identity). -/
@@ -501,9 +472,7 @@ theorem matrix_bernstein_tail {m : ℕ} {α : Fin m → Type*} [∀ k, Fintype (
   have hL_herm : (∑ k, matLog (∑ a, (p k a).toReal • matExp (θ • X k a))).IsHermitian :=
     isHermitian_finset_sum Finset.univ _ fun k _ ↦ by
       rw [matLog_eq_cfc]
-      exact isHermitian_cfc (posSemidef_sum _ fun a _ ↦
-        (posDef_matExp (isHermitian_real_smul θ (hX k a))).posSemidef.smul
-          ENNReal.toReal_nonneg).isHermitian Real.log
+      exact cfc_predicate Real.log _
   have htr_mono := trace_matExp_mono hL_herm (isHermitian_real_smul (g * v) Matrix.isHermitian_one)
     hsum_psd
   have htr_const : (matExp ((g * v) • (1 : Matrix ι ι ℂ))).trace.re =

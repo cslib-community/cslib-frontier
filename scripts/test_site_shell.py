@@ -945,5 +945,107 @@ class SiteShellTests(unittest.TestCase):
         self.assertFalse((self.docs / "site-search-textbooks.json").exists())
 
 
+class InlineMarkdownScannerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="site-shell-inline-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.docs = self.root / "docs"
+        self.docs.mkdir()
+        self.source_md = self.root / "manual/page.md"
+        self.source_md.parent.mkdir(parents=True, exist_ok=True)
+        self.source_md.write_text("", encoding="utf-8")
+        self.rewriter = site_shell.WorkflowLinkRewriter(
+            repo=self.root,
+            docs=self.docs,
+            sha="0" * 40,
+            repo_url="https://github.com/cslib-community/cslib-frontier",
+            workflow_map={},
+        )
+
+    def render(self, raw: str, *, ref_defs: dict[str, str] | None = None) -> str:
+        return site_shell.render_inline(
+            raw,
+            source_md=self.source_md,
+            ref_defs=ref_defs or {},
+            rewriter=self.rewriter,
+        )
+
+    def test_render_inline_placeholder_collision_never_crashes_or_duplicates_html(self):
+        # Literal sentinel-like text used to raise IndexError or substitute stashed HTML.
+        self.assertEqual(self.render("\x00T99\x00"), "\x00T99\x00")
+        self.assertEqual(self.render("`hi` \x00T0\x00 \x00T99\x00"), "<code>hi</code> \x00T0\x00 \x00T99\x00")
+        self.assertEqual(
+            self.render("`hi` \x00T0:0\x00 \x00T0:99\x00"),
+            "<code>hi</code> \x00T0:0\x00 \x00T0:99\x00",
+        )
+        self.assertEqual(
+            self.render('<a id="sec"></a> [lbl \x00T0\x00](https://example.com) \x00T1\x00'),
+            '<a id="sec"></a> <a href="https://example.com">lbl \x00T0\x00</a> \x00T1\x00',
+        )
+        self.assertEqual(
+            self.render("`hi` [ref \x00T0\x00][r]", ref_defs={"r": "https://example.com"}),
+            '<code>hi</code> <a href="https://example.com">ref \x00T0\x00</a>',
+        )
+        self.assertEqual(
+            self.render("[`code`][`code`]", ref_defs={"`code`": "https://example.com/c"}),
+            '<a href="https://example.com/c"><code>code</code></a>',
+        )
+        # >4300-digit sentinel-like nonce must not trip Python's int_max_str_digits ValueError.
+        huge_nonce = "\x00T" + "9" * 5000 + ":"
+        self.assertEqual(self.render(f"`hi` {huge_nonce}"), f"<code>hi</code> {huge_nonce}")
+        self.assertEqual(site_shell._pick_placeholder_prefix(huge_nonce), "\x00T0:")
+        # Embedded NUL in relative link target (literal or stashed code token) must not crash Path.resolve().
+        self.assertEqual(self.render("[lbl](\x00T0\x00)"), "lbl")
+        self.assertEqual(self.render("[lbl](`code`)"), "lbl")
+
+    def test_inline_scanners_handle_markdown_edge_cases_and_adversarial_inputs(self):
+        self.assertEqual(
+            self.render('[wiki](https://en.wikipedia.org/wiki/Foo_(bar) "title")'),
+            '<a href="https://en.wikipedia.org/wiki/Foo_(bar)">wiki</a>',
+        )
+        self.assertEqual(
+            self.render("[angle](<https://example.com/a>) and `` foo `bar` ``"),
+            '<a href="https://example.com/a">angle</a> and <code>foo `bar`</code>',
+        )
+        self.assertEqual(
+            self.render("*`code`* and `code`*em* and *x* and a*b*c and **bold**"),
+            "<em><code>code</code></em> and <code>code</code><em>em</em> and <em>x</em> and a*b*c and <strong>bold</strong>",
+        )
+
+        # Former O(n^2)/O(n^3) adversarial inputs complete linearly without mangling literals.
+        self.assertEqual(site_shell.scan_inline_links("[" * 8000, lambda l, u: u), "[" * 8000)
+        self.assertEqual(
+            site_shell.scan_inline_links("[" * 4000 + "](", lambda l, u: u),
+            "[" * 4000 + "](",
+        )
+        self.assertEqual(
+            site_shell.scan_inline_links("[a](<x" * 1000 + ")>", lambda l, u: u),
+            "[a](<x" * 1000 + ")>",
+        )
+        self.assertEqual(
+            site_shell.scan_inline_links("[a]((" * 1000 + ")", lambda l, u: u),
+            "[a]((" * 1000 + ")",
+        )
+        nested_open = "[" * 4000 + "](" * 4000
+        self.assertEqual(site_shell.scan_inline_links(nested_open, lambda l, u: u), nested_open)
+        nested_angle = "[" * 4000 + "a" + "](<" * 4000 + ")>"
+        self.assertEqual(site_shell.scan_inline_links(nested_angle, lambda l, u: u), nested_angle)
+        self.assertEqual(self.render("`" * 4000 + "x"), "`" * 4000 + "x")
+        self.assertEqual(self.render("*a " * 4000), "*a " * 4000)
+        self.assertEqual(
+            self.render("[" + "*a " * 4000 + "](https://example.com)"),
+            '<a href="https://example.com">' + "*a " * 4000 + "</a>",
+        )
+
+    def test_hr_regex_is_commonmark_compliant_and_linear(self):
+        for valid in ("---", "***", "___", "   - - -", "  *  *  *  ", "___\t_"):
+            with self.subTest(valid=valid):
+                self.assertIsNotNone(site_shell.HR_RE.match(valid))
+        for invalid in ("- * _", "    ---", "--", "-   " * 2000 + "!"):
+            with self.subTest(invalid=invalid[:24]):
+                self.assertIsNone(site_shell.HR_RE.match(invalid))
+
+
 if __name__ == "__main__":
     unittest.main()

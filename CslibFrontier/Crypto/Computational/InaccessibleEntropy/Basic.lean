@@ -13,12 +13,11 @@ public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.Entropy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Real sample entropy and accessible average max-entropy
@@ -177,7 +176,7 @@ $F^{-1}(F(x))$ (`[HHRVW2020]`, Section 3.2, Definition 3.3, p. 12). -/
 theorem isCollisionFinder_sanitizeCollisionFinder {α β : Type*} [DecidableEq β]
     (F : α → β) (A : α → PMF α) : IsCollisionFinder F (sanitizeCollisionFinder F A) := by
   intro x _ hy
-  obtain ⟨x', _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  supp_cases hy [sanitizeCollisionFinder]
   split_ifs with h
   · exact h
   · rfl
@@ -264,7 +263,7 @@ theorem IsWordCollisionFinder.isCollisionFinder {inLen outLen : ℕ → ℕ}
     IsCollisionFinder (wordToFinMap (inLen n) (outLen n) (evalWord n))
       (fun z => (ProbComp.eval (A n (List.ofFn z))).map (BitString.ofList (inLen n))) := by
   intro z z' hz'
-  obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hz'
+  supp_cases hz' with ⟨raw, hraw, rfl⟩
   obtain ⟨hlen, heval⟩ := hA n (List.ofFn z) List.length_ofFn raw hraw
   simp only [wordToFinMap, BitString.ofFn_ofList hlen, heval]
 
@@ -281,9 +280,7 @@ theorem isWordCollisionFinder_sanitizeWordCollisionFinder (inLen : ℕ → ℕ)
     (evalWord : ℕ → List Bool → List Bool) (A : ℕ → List Bool → ProbComp (List Bool)) :
     IsWordCollisionFinder inLen evalWord (sanitizeWordCollisionFinder inLen evalWord A) := by
   intro n zWord hz raw hraw
-  simp only [sanitizeWordCollisionFinder, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hraw
-  obtain ⟨u, _, rfl⟩ := hraw
+  supp_cases hraw [sanitizeWordCollisionFinder]
   split_ifs with h
   · simpa only [Bool.and_eq_true, beq_iff_eq] using h
   · exact ⟨hz, rfl⟩
@@ -299,15 +296,7 @@ theorem isPPT_sanitizeWordCollisionFinder {inLen : ℕ → ℕ}
     (hA : Probability.IsPPT Turing.MultiTapeTM.encBits A) :
     Probability.IsPPT Turing.MultiTapeTM.encBits
       (sanitizeWordCollisionFinder inLen evalWord A) := by
-  let Q := (ℕ × List Bool) × List Bool
-  let encL := Cslib.Encoding.encProd Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encBits
-  let encQ : Q ↪ List Bool := Cslib.Encoding.encProd encL Turing.MultiTapeTM.encBits
-  have hfst := Turing.MultiTapeTM.ComputableInPolyTime.fst encL Turing.MultiTapeTM.encBits
-  have hraw := Turing.MultiTapeTM.ComputableInPolyTime.snd encL Turing.MultiTapeTM.encBits
-  have hpost := (((hraw.trans .length_bits).beq (hinLen.comp hfst.fst')).bool_and'
-    ((heval.comp (hfst.fst'.prod hraw)).beq (heval.comp hfst))).ite hraw hfst.snd'
-  exact IsPPTOn.isPPT (hA.on.bind_with
-    (hpost.of_enc_eq (α := Q) (encIn := encQ) fun _ => rfl).isPPTOn)
+  realize_ppt [sanitizeWordCollisionFinder]
 
 /-- Because `z ∈ accSet n z`, falling back to `zWord` on non-colliding outputs leaves
 `accessibleEscapeGame` identical as a `ProbComp Bool` program. -/

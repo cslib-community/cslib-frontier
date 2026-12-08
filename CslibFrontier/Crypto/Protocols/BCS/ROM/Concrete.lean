@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.BCS.ROM.Soundness
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.KnowledgeSoundness
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -204,10 +205,9 @@ theorem bcsROMSoundness_within {r d : ℕ → ℕ} {Stmt Wit Sym Chal : ℕ → 
           (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n b P hP
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMSoundness_bound_of_prover_verifier (hrbr n) (hescape n) (hdec n) (defaultSym n)
-    (σ n) hP.2.1 hP.1 hP.2.2
+  ennreal_to_nnreal [Game.succProbability, ← coe_bcsROMError_ennreal Fintype.card_pos] using
+    bcsROMSoundness_bound_of_prover_verifier (hrbr n) (hescape n) (hdec n) (defaultSym n)
+      (σ n) hP.2.1 hP.1 hP.2.2
 
 /-- Universal asymptotic `Game.Indistinguishable` BCS ROM soundness recovery over all polynomially
 query-bounded `(t_FS, t_MT, q_V)` provers along any polynomially bounded round schedule `r`. -/
@@ -282,10 +282,9 @@ theorem bcsROMKnowledgeSoundness_within {r d : ℕ → ℕ} {Stmt Wit Sym Chal :
           (ε_rbr n)) := by
   rw [Game.indistinguishableWithin_pure_false_iff]
   intro n b P hP
-  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
-    coe_bcsROMError_ennreal Fintype.card_pos (ε_rbr n)]
-  exact bcsROMKnowledgeSoundness_bound_of_prover_verifier (hks n) (hescape n) (hdec n)
-    (defaultSym n) (σ n) hP.2.1 hP.1 hP.2.2
+  ennreal_to_nnreal [Game.succProbability, ← coe_bcsROMError_ennreal Fintype.card_pos] using
+    bcsROMKnowledgeSoundness_bound_of_prover_verifier (hks n) (hescape n) (hdec n)
+      (defaultSym n) (σ n) hP.2.1 hP.1 hP.2.2
 
 /-- Universal asymptotic `Game.Indistinguishable` BCS straight-line ROM knowledge-soundness
 recovery over all polynomially query-bounded `(t_FS, t_MT, q_V)` provers along any polynomially

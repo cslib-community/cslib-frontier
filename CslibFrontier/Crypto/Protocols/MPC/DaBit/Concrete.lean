@@ -15,6 +15,7 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete security and small-slack attacks for `daBit` and `edaBit`
@@ -354,11 +355,8 @@ private theorem succProbability_edaBitMaskReal_floodRange {q len x : ℕ}
     simp only [Finset.mem_filter, Finset.mem_univ, Set.mem_ofPred_eq, true_and, Finset.mem_map,
       Function.Embedding.coeFn_mk]
     exact ⟨fun hi => ⟨⟨i, hi⟩, Fin.ext rfl⟩, by rintro ⟨j, rfl⟩; exact j.isLt⟩
-  rw [hfilt, Finset.card_map, Finset.card_univ, Fintype.card_fin, div_eq_mul_inv,
-    ENNReal.toNNReal_mul, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, ENNReal.toNNReal_natCast,
-    ← div_eq_mul_inv]
-  push_cast
-  rfl
+  rw [hfilt, Finset.card_map, Finset.card_univ, Fintype.card_fin, ← div_eq_mul_inv]
+  ennreal_to_nnreal [Nat.cast_sub (by omega : x ≤ 2 ^ len), Nat.cast_pow, Nat.cast_ofNat]
 
 /-- When `x ≤ 2 ^ len` and `x + 2 ^ len ≤ q`, `floodRangeDistinguisher q len` achieves advantage
 exactly `(x : ℝ≥0) / (2 : ℝ≥0) ^ len`, matching `indistinguishableWithin_edaBitMask_div` tightly. -/

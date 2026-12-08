@@ -21,11 +21,8 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -276,12 +273,10 @@ theorem advantage_kemGame_hashedElGamalEncapsProb_le (keyLen : ℕ → ℕ)
         (F.kdfIdealGame (fun m => PMF.pure (d m)) keyLen
           (F.kemToKDFDistinguisher distinguisher) n) +
       4 / 2 ^ n := by
-  rw [← F.ddhRandomGame_kdfToDDHDistinguisher]
-  exact (Game.advantage_four_hop_le
-    (F.advantage_eval_kemRealGame_ddhRealGame_le H d distinguisher n)
-    ((Game.advantage_comm _ _).trans_le
-      (F.advantage_kdfIdealGame_eval_kemIdealGame_le keyLen H d distinguisher n))).trans
-    ((add_le_add (add_le_add le_rfl (Game.advantage_triangle _ _ _)) le_rfl).trans_eq (by ring))
+  game_trans using [F.advantage_eval_kemRealGame_ddhRealGame_le H d distinguisher n, le_rfl,
+    F.ddhRandomGame_kdfToDDHDistinguisher (fun m => PMF.pure (d m)) H
+      (F.kemToKDFDistinguisher distinguisher) n, le_rfl,
+    F.advantage_kdfIdealGame_eval_kemIdealGame_le keyLen H d distinguisher n]
 
 /-- **Key-encapsulation step of Theorem 11.5 for the $\mathcal{E}'_{\mathrm{EG}}$ variant of
 Remark 11.1** ([BonehShoup2023], Remark 11.1, p. 446, and Section 11.5.2, Theorem 11.5,

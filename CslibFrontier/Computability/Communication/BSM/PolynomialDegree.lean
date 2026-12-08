@@ -174,7 +174,6 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       else
         MvPolynomial.C coeffS
   have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := fun side a r => by
-    dsimp only [blockPoly]
     total_degree
     split_ifs <;> total_degree
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
@@ -198,10 +197,7 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
   let sidePoly (side : Fin m → Fin m ⊕ Fin m) (a : Fin n → Bool) :
       MvPolynomial (Fin m ⊕ Fin m) R :=
     ∏ r : Fin q, blockPoly side a r
-  have hside_deg : ∀ side a, (sidePoly side a).totalDegree ≤ q := fun side a => by
-    dsimp only [sidePoly]
-    total_degree
-    exact (Finset.sum_le_card_nsmul _ _ 1 fun r _ => hblock_deg side a r).trans_eq (by simp)
+  have hside_deg : ∀ side a, (sidePoly side a).totalDegree ≤ q := fun side a => by total_degree
   have hside_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)
       (a x : Fin n → Bool),
       (∀ idx, env (side idx) = bitVal R (encode x idx)) →
@@ -225,12 +221,7 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
     ∑ a : Fin n → Bool, ∑ b : Fin n → Bool,
       MvPolynomial.C (bitVal R (f a b)) * (sidePoly Sum.inl a * sidePoly Sum.inr b)
   refine ⟨⟨encode, encode, carol, ?_, ?_⟩⟩
-  · dsimp only [carol]
-    total_degree
-    rename_i a _ b _
-    have := hside_deg Sum.inl a
-    have := hside_deg Sum.inr b
-    omega
+  · total_degree
   · intro x y
     let env : Fin m ⊕ Fin m → R :=
       Sum.elim (fun i => bitVal R (encode x i)) (fun j => bitVal R (encode y j))

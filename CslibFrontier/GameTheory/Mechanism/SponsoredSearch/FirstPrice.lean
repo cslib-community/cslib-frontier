@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
 import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
 import Mathlib.Analysis.Calculus.Deriv.Mul
@@ -27,7 +28,6 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Order.IntermediateValue
@@ -872,12 +872,10 @@ private theorem br0_unique (b₁ : ℕ) (hb₁ : b₁ ≤ 5) (m : ℕ) (hm : m �
       gfpUtility sawtoothCtr sawtoothVal ![(b₁ : ℝ), (b₁ : ℝ)]
         (gfpAssign (by decide) ![(b₁ : ℝ), (b₁ : ℝ)]) 0 := by
   rw [(gfpUtil_fin2 _ _).1, (gfpUtil_fin2 _ _).1, ite_eq_left (c := (b₁ : ℝ) ≤ (b₁ : ℝ)) le_rfl]
-  have hb₁' : (b₁ : ℝ) ≤ 5 := by exact_mod_cast hb₁
   split_ifs with hle
   · have hlt : (b₁ : ℝ) < (m : ℝ) := lt_of_le_of_ne hle (Nat.cast_injective.ne hm.symm)
-    linarith
-  · have hm0 : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
-    linarith
+    cast_linarith
+  · cast_linarith
 
 private theorem br1_unique_climb (b₀ : ℕ) (hb₀ : b₀ ≤ 3) (m : ℕ) (hm : m ≠ b₀ + 1) :
     gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), (m : ℝ)]
@@ -886,13 +884,9 @@ private theorem br1_unique_climb (b₀ : ℕ) (hb₀ : b₀ ≤ 3) (m : ℕ) (hm
         (gfpAssign (by decide) ![(b₀ : ℝ), ((b₀ + 1 : ℕ) : ℝ)]) 1 := by
   rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2,
     ite_eq_left (c := (b₀ : ℝ) < ((b₀ + 1 : ℕ) : ℝ)) (by exact_mod_cast Nat.lt_succ_self b₀)]
-  have hb₀' : (b₀ : ℝ) ≤ 3 := by exact_mod_cast hb₀
   split_ifs with hlt
-  · have hnat : b₀ + 1 < m := lt_of_le_of_ne (Nat.cast_lt.mp hlt) hm.symm
-    have hcast : ((b₀ + 1 : ℕ) : ℝ) < (m : ℝ) := by exact_mod_cast hnat
-    linarith
-  · have hm0 : (0 : ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
-    push_cast; linarith
+  · cast_linarith [lt_of_le_of_ne (Nat.cast_lt.mp hlt) hm.symm]
+  · cast_linarith
 
 private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm : m ≠ 0) :
     gfpUtility sawtoothCtr sawtoothVal ![(b₀ : ℝ), (m : ℝ)]
@@ -901,13 +895,9 @@ private theorem br1_unique_drop (b₀ : ℕ) (hb₀ : 4 ≤ b₀) (m : ℕ) (hm 
         (gfpAssign (by decide) ![(b₀ : ℝ), (0 : ℝ)]) 1 := by
   have hnot0 : ¬ ((b₀ : ℝ) < (0 : ℝ)) := not_lt.2 (Nat.cast_nonneg b₀)
   rw [(gfpUtil_fin2 _ _).2, (gfpUtil_fin2 _ _).2, ite_eq_right hnot0]
-  have hb₀' : (4 : ℝ) ≤ (b₀ : ℝ) := by exact_mod_cast hb₀
-  have hm1 : (1 : ℝ) ≤ (m : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hm
   split_ifs with hlt
-  · have hnat : 5 ≤ m := by have := Nat.cast_lt.mp hlt; omega
-    have hcast : (5 : ℝ) ≤ (m : ℝ) := by exact_mod_cast hnat
-    linarith
-  · linarith
+  · cast_linarith [Nat.cast_lt.mp hlt]
+  · cast_linarith [Nat.pos_of_ne_zero hm]
 
 private theorem sawtoothBid_step (r : Fin 10) :
     if r.val % 2 = 0 then

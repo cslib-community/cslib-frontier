@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedStepCost
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.List.GetD
 
 /-!
@@ -40,10 +41,7 @@ private lemma length_tape_le_eCfg {c : SCfg} {t : Tape} (ht : t ∈ c.workTapes)
   have h₁ := length_encList_sublist eTape (List.singleton_sublist.mpr ht)
   have h₂ := length_le_length_encList eSym t.left
   have h₃ := length_le_length_encList eSym t.right
-  simp only [encList_cons, encList_nil, List.append_nil, length_delimit] at h₁
-  simp only [eTape_apply, length_encProd] at h₁
-  simp only [eCfg_apply, length_encProd]
-  omega
+  enc_len [List.append_nil, eTape_apply, eCfg_apply] at h₁ ⊢
 
 /-- **Windows that represent a configuration are blank beyond a radius** that covers the input
 and the work tapes. -/

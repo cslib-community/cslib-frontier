@@ -359,6 +359,71 @@ theorem card_flowToMatching_coe (f : (bipartiteNetwork G).Flow) :
       (Finset.sum_congr rfl fun v _ => h01 u v).trans (bipartiteFlow_left_conserve f u)
   rw [hcard, bipartiteFlow_value_eq_sum_left, Nat.cast_sum]
 
+private abbrev matchingToFlowFn [DecidableEq L] [DecidableEq R] (M : Finset (L × R))
+    (x y : BipartiteVertex L R) : ℕ :=
+  match x, y with
+  | .source, .left u => if ∃ v : R, (u, v) ∈ M then 1 else 0
+  | .left u, .right v => if (u, v) ∈ M then 1 else 0
+  | .right v, .sink => if ∃ u : L, (u, v) ∈ M then 1 else 0
+  | _, _ => 0
+
+private theorem matchingToFlow_le_cap [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
+    (hM : IsMatching G M) (x y : BipartiteVertex L R) :
+    matchingToFlowFn M x y ≤ (bipartiteNetwork G).cap x y := by
+  obtain ⟨hM_edge, _, _⟩ := hM
+  cases x <;> cases y <;> simp only [matchingToFlowFn, bipartiteNetwork]
+  all_goals try exact Nat.zero_le _
+  · split_ifs <;> omega
+  · rename_i u v
+    by_cases hmem : (u, v) ∈ M
+    · simp [hmem, hM_edge (u, v) hmem]
+    · simp [hmem]
+  · split_ifs <;> omega
+
+private theorem matchingToFlow_conserve [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
+    (hM : IsMatching G M) (x : BipartiteVertex L R)
+    (hxs : x ≠ (bipartiteNetwork G).s) (hxt : x ≠ (bipartiteNetwork G).t) :
+    (∑ y : BipartiteVertex L R, matchingToFlowFn M y x) =
+      ∑ y : BipartiteVertex L R, matchingToFlowFn M x y := by
+  obtain ⟨_, hM_left, hM_right⟩ := hM
+  cases x with
+  | source => exact absurd rfl hxs
+  | sink => exact absurd rfl hxt
+  | left u =>
+    rw [sum_bipartiteVertex, sum_bipartiteVertex]
+    simp only [matchingToFlowFn, Nat.zero_add, Finset.sum_const_zero, Nat.add_zero]
+    by_cases hex : ∃ v : R, (u, v) ∈ M
+    · simp only [hex, ↓reduceIte]
+      obtain ⟨v₀, hv₀⟩ := hex
+      symm
+      rw [Finset.sum_eq_single v₀
+        (fun v _ hne => by
+          have hnot : (u, v) ∉ M := fun hv => hne (hM_left u v v₀ hv hv₀)
+          simp only [hnot, ↓reduceIte])
+        (fun h => absurd (Finset.mem_univ v₀) h)]
+      simp only [hv₀, ↓reduceIte]
+    · simp only [hex, ↓reduceIte]
+      symm
+      exact Finset.sum_eq_zero fun v _ => by
+        have hnot : (u, v) ∉ M := fun hv => hex ⟨v, hv⟩
+        simp only [hnot, ↓reduceIte]
+  | right v =>
+    rw [sum_bipartiteVertex, sum_bipartiteVertex]
+    simp only [matchingToFlowFn, Nat.zero_add, Finset.sum_const_zero, Nat.add_zero]
+    by_cases hex : ∃ u : L, (u, v) ∈ M
+    · simp only [hex, ↓reduceIte]
+      obtain ⟨u₀, hu₀⟩ := hex
+      rw [Finset.sum_eq_single u₀
+        (fun u _ hne => by
+          have hnot : (u, v) ∉ M := fun hu => hne (hM_right u u₀ v hu hu₀)
+          simp only [hnot, ↓reduceIte])
+        (fun h => absurd (Finset.mem_univ u₀) h)]
+      simp only [hu₀, ↓reduceIte]
+    · simp only [hex, ↓reduceIte]
+      exact Finset.sum_eq_zero fun u _ => by
+        have hnot : (u, v) ∉ M := fun hu => hex ⟨u, hu⟩
+        simp only [hnot, ↓reduceIte]
+
 /-- Construct a feasible unit integral flow on `bipartiteNetwork G` of value `M.card` from any
 bipartite matching `M` ([CLRS2009], Lemma 26.9, p. 733). -/
 @[expose] def matchingToFlow [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}
@@ -369,55 +434,8 @@ bipartite matching `M` ([CLRS2009], Lemma 26.9, p. 733). -/
     | .left u, .right v => if (u, v) ∈ M then 1 else 0
     | .right v, .sink => if ∃ u : L, (u, v) ∈ M then 1 else 0
     | _, _ => 0
-  le_cap x y := by
-    obtain ⟨hM_edge, _, _⟩ := hM
-    cases x <;> cases y <;> simp only [bipartiteNetwork]
-    all_goals try exact Nat.zero_le _
-    · split_ifs <;> omega
-    · rename_i u v
-      by_cases hmem : (u, v) ∈ M
-      · simp [hmem, hM_edge (u, v) hmem]
-      · simp [hmem]
-    · split_ifs <;> omega
-  conserve x hxs hxt := by
-    obtain ⟨_, hM_left, hM_right⟩ := hM
-    cases x with
-    | source => exact absurd rfl hxs
-    | sink => exact absurd rfl hxt
-    | left u =>
-      rw [sum_bipartiteVertex, sum_bipartiteVertex]
-      simp only [Nat.zero_add, Finset.sum_const_zero, Nat.add_zero]
-      by_cases hex : ∃ v : R, (u, v) ∈ M
-      · simp only [hex, ↓reduceIte]
-        obtain ⟨v₀, hv₀⟩ := hex
-        symm
-        rw [Finset.sum_eq_single v₀
-          (fun v _ hne => by
-            have hnot : (u, v) ∉ M := fun hv => hne (hM_left u v v₀ hv hv₀)
-            simp only [hnot, ↓reduceIte])
-          (fun h => absurd (Finset.mem_univ v₀) h)]
-        simp only [hv₀, ↓reduceIte]
-      · simp only [hex, ↓reduceIte]
-        symm
-        exact Finset.sum_eq_zero fun v _ => by
-          have hnot : (u, v) ∉ M := fun hv => hex ⟨v, hv⟩
-          simp only [hnot, ↓reduceIte]
-    | right v =>
-      rw [sum_bipartiteVertex, sum_bipartiteVertex]
-      simp only [Nat.zero_add, Finset.sum_const_zero, Nat.add_zero]
-      by_cases hex : ∃ u : L, (u, v) ∈ M
-      · simp only [hex, ↓reduceIte]
-        obtain ⟨u₀, hu₀⟩ := hex
-        rw [Finset.sum_eq_single u₀
-          (fun u _ hne => by
-            have hnot : (u, v) ∉ M := fun hu => hne (hM_right u u₀ v hu hu₀)
-            simp only [hnot, ↓reduceIte])
-          (fun h => absurd (Finset.mem_univ u₀) h)]
-        simp only [hu₀, ↓reduceIte]
-      · simp only [hex, ↓reduceIte]
-        exact Finset.sum_eq_zero fun u _ => by
-          have hnot : (u, v) ∉ M := fun hu => hex ⟨u, hu⟩
-          simp only [hnot, ↓reduceIte]
+  le_cap x y := by exact matchingToFlow_le_cap hM x y
+  conserve x hxs hxt := by exact matchingToFlow_conserve hM x hxs hxt
 
 @[simp]
 theorem value_matchingToFlow [DecidableEq L] [DecidableEq R] {M : Finset (L × R)}

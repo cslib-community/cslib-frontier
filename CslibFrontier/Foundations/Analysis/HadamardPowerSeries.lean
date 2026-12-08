@@ -26,6 +26,7 @@ import Mathlib.Analysis.SpecialFunctions.Complex.Log
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.Basic
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Chebyshev.RootsExtrema
 import Mathlib.RingTheory.Polynomial.Chebyshev
+import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -513,14 +514,11 @@ private noncomputable def chebyshevBump (j : ℕ) : Polynomial ℝ :=
 
 private lemma chebyshevBump_natDegree_le (j : ℕ) : (chebyshevBump j).natDegree ≤ 2 ^ j := by
   dsimp [chebyshevBump]
-  refine (natDegree_C_mul_le _ _).trans (natDegree_comp_le.trans ?_)
-  have h1 : (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree ≤ 1 :=
-    (natDegree_C_mul_le _ _).trans natDegree_X_le
-  calc
-    (Chebyshev.T ℝ ((2 ^ j : ℕ) : ℤ)).natDegree *
-        (C (1 + 3 / ((4 ^ j : ℕ) : ℝ)) * X).natDegree
-      ≤ 2 ^ j * 1 := by gcongr; simp [Chebyshev.natDegree_T]
-    _ = 2 ^ j := mul_one _
+  compute_degree
+  have h1 : ((1 + C (3 / (4 : ℝ) ^ j)) * X).natDegree ≤ 1 := by compute_degree!
+  refine natDegree_comp_le.trans ?_
+  norm_num [Chebyshev.natDegree_T]
+  nlinarith
 
 private lemma chebyshevBump_eval_one (j : ℕ) : (chebyshevBump j).eval 1 = 1 := by
   dsimp [chebyshevBump]

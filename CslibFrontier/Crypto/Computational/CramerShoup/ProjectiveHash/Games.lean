@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform.Translate
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Standalone security games for universal and $\text{universal}_2$ projective hash functions
@@ -342,10 +343,8 @@ theorem succProbability_universal2GuessGame_le {State₀ State₁ : Type} (d : F
     refine PMF.bind_apply_le_on_support _ fun guesses hguesses => ?_
     simpa only [PMF.map, Function.comp_def, PMF.monad_pure_eq_pure] using
       uniform_universal2Wins_le F d α δ₁ δ₂ ξ ρ Q guesses ((hpost_z z).2 δ₁ 0 δ₂ 0 guesses hguesses)
-  have hne : ((Q : ℝ≥0∞) / (F.order d : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.div_ne_top (ENNReal.natCast_ne_top Q) (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)
-  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_natCast] using
-    ENNReal.toNNReal_mono hne hbound
+  have := (F.prime_order d).ne_zero
+  ennreal_to_nnreal [Game.succProbability] using hbound
 
 end Games
 

@@ -14,8 +14,8 @@ public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Hastad.Sharp
-import CslibFrontier.Computability.Circuit.CompositionDepth
 import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 import CslibFrontier.Probability.PMF.Bool
 import Mathlib.Tactic.Linarith
@@ -460,11 +460,7 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
     rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
     exact Equiv.forall_congr eS fun _ => Iff.rfl
   have hterm_dw (v : {i : Fin q // i ∈ S} → Bool) : (term v).depthWith andOrCost ≤ 1 := by
-    refine (Circuit.depthWith_comp_le (σ := Unbounded.signature) andOrCost _ _).trans ?_
-    have hpi := Circuit.depthWith_pi_le (σ := Unbounded.signature) andOrCost
-      (fun idx : Fin #S => lit (eS idx).val (v (eS idx))) (fun idx => (hlit_dw _ _).le)
-    simp only [Circuit.depthWith_oneGate, andOrCost_and]
-    omega
+    circuit_bound [term, andOrCost_and, hlit_dw]
   have hterm_sz (v : {i : Fin q // i ∈ S} → Bool) : (term v).size ≤ #S + 1 := by
     simp only [term, Circuit.size_comp, Circuit.size_pi, Circuit.size_oneGate]
     calc (∑ idx : Fin #S, (lit (eS idx).val (v (eS idx))).size) + 1
@@ -496,11 +492,7 @@ private theorem exists_unbounded_circuit_of_dependsOn {q : ℕ} (g : BitString q
         rw [heq, hgx]
       refine ⟨eT.symm ⟨v, hv_mem⟩, fun i => ?_⟩
       simp [v]
-  · refine (Circuit.depthWith_comp_le (σ := Unbounded.signature) andOrCost _ _).trans ?_
-    have hpi := Circuit.depthWith_pi_le (σ := Unbounded.signature) andOrCost
-      (fun idx : Fin #T => term (eT idx).val) (fun idx => hterm_dw _)
-    simp only [Circuit.depthWith_oneGate, andOrCost_or]
-    omega
+  · circuit_bound [C, andOrCost_or]
   · simp only [C, Circuit.size_comp, Circuit.size_pi, Circuit.size_oneGate]
     have hT_le : #T ≤ 2 ^ #S := by
       calc #T ≤ Fintype.card ({i : Fin q // i ∈ S} → Bool) := Finset.card_le_univ T
@@ -565,17 +557,7 @@ private theorem nw_unbounded_one_sided_le {L q a M s d : ℕ} (D : Design L q a 
     · simp only [H, ↓reduceIte, hbase, nextBitGuess]
       cases test _ <;> rfl
   have hH_dw : H.depthWith Unbounded.andOrCost ≤ d + 2 := by
-    have hbase_dw : base.depthWith Unbounded.andOrCost ≤ d + 2 := by
-      refine (Circuit.depthWith_comp_le (σ := Unbounded.signature) andOrCost G (Circuit.pi Q)).trans
-        ?_
-      have hpi := Circuit.depthWith_pi_le (σ := Unbounded.signature) andOrCost Q hQ_dw
-      omega
-    cases r
-    · simp only [H, Bool.false_eq_true, ↓reduceIte, notCircuit]
-      refine (Circuit.depthWith_comp_le (σ := Unbounded.signature) andOrCost _ _).trans ?_
-      simp only [Fin.isValue, Circuit.mapOp_id, Circuit.depthWith_oneGate, andOrCost_not, zero_add]
-      exact hbase_dw
-    · exact hbase_dw
+    cases r <;> circuit_bound [H, base, notCircuit, Circuit.mapOp_id, andOrCost_not]
   have hH_sz : H.size ≤ G.size + M * (2 ^ a * (a + 1) + 1) + 1 := by
     have hbase_sz : base.size ≤ G.size + M * (2 ^ a * (a + 1) + 1) := by
       simp only [base, Circuit.size_comp, Circuit.size_pi]
@@ -629,10 +611,7 @@ theorem nw_unbounded_advantage_le {L q a M s d : ℕ} (D : Design L q a M) (hM :
   · -- Apply one-sided bound to `notCircuit (.id _) G`.
     let G' : Circuit Unbounded.signature M 1 := notCircuit (.id _) G
     have hG'_dw : G'.depthWith Unbounded.andOrCost ≤ d := by
-      dsimp [G', notCircuit]
-      refine (Circuit.depthWith_comp_le (σ := Unbounded.signature) andOrCost _ _).trans ?_
-      simp only [Fin.isValue, Circuit.mapOp_id, Circuit.depthWith_oneGate, andOrCost_not, zero_add]
-      exact hd
+      circuit_bound [G', notCircuit, Circuit.mapOp_id, andOrCost_not]
     have h1 := nw_unbounded_one_sided_le D hM G' hs hG'_dw hq
     have hneg (μ : _root_.PMF (BitString M)) :
         (μ.bind (fun y => _root_.PMF.pure (G'.eval Unbounded.interpretation y 0)) true).toReal =

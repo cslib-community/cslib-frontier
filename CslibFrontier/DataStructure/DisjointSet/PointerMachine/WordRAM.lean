@@ -816,8 +816,7 @@ theorem disjointSet_wordRAM_correct {w n : ℕ}
   have hov := disjointSet_overhead_le (extra := extra) (regs := regs)
   obtain ⟨_, hr, _, _⟩ := exec
   refine ⟨t, z, k, hres, ?_, ?_, ?_, hzr, hr.valid valid, htfit⟩
-  · have : S.overhead disjointSetCode.program * time ≤ 7 * time := Nat.mul_le_mul_right time hov
-    omega
+  · stride_omega [show 7 * time ≤ 63 * (UnionFind.step ufs op.toOp).trace + 7 by omega]
   · simpa only [disjointSetProgram, S, hpc, Nat.mul_zero] using hrun
   · simpa only [disjointSetProgram, S] using hhalt
 

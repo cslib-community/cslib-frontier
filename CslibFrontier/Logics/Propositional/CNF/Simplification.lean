@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Logics.Propositional.CNF.Eval
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingList
 import CslibFrontier.Foundations.Data.List.EraseDups
 
@@ -69,14 +70,6 @@ theorem CNF.modelCount_eq_two_pow_mul_of_eval_eq [DecidableEq V] {φ ψ : CNF V}
   rw [← CNF.modelCountOn_vars φ, ← CNF.modelCountOn_eq_of_eval_eq h φ.vars.toFinset,
     CNF.modelCountOn_eq_mul_modelCount ψ φ.vars.toFinset hvars]
   rfl
-
-/-- If every literal of `c` belongs to `d`, any assignment satisfying `c` satisfies `d`. -/
-theorem Clause.eval_eq_true_of_subset [DecidableEq V] {c d : Clause V}
-    (hsub : c.toFinset ⊆ d.toFinset) {σ : V → Bool} (hc : c.eval σ = true) :
-    d.eval σ = true := by
-  obtain ⟨l, hl, hσ⟩ := (Clause.eval_eq_true_iff σ c).mp hc
-  exact (Clause.eval_eq_true_iff σ d).mpr
-    ⟨l, List.mem_toFinset.mp (hsub (List.mem_toFinset.mpr hl)), hσ⟩
 
 /-- Subclause subsumption preserves clause truth. -/
 theorem Clause.eval_eq_true_of_subclause [DecidableEq V] {c d : Clause V}

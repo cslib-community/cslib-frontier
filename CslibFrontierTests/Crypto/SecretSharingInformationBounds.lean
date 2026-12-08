@@ -1,0 +1,123 @@
+/-
+Copyright (c) 2026 Josh Liebow-Feeser. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Josh Liebow-Feeser
+-/
+
+module
+-- upstream: local-only (tests)
+
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
+import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds
+import CslibFrontier.Probability.Entropy
+
+/-!
+# Secret-Sharing Information-Theoretic Bounds: Client Tests
+
+Exercises the public surface of
+`CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.InformationBounds` on concrete
+instances:
+
+1. Concrete `AccessScheme → EntropicRegion` bridge and polymatroidally ideal (`κ`-ideal) unit-share
+   bounds on `additiveUniformAccessScheme 1 (ZMod 2)` (2-out-of-2 additive sharing over `ZMod 2`
+   with uniform 1-bit secret).
+2. Csirmaz's `Ω(n / log n)` lower bound at `d = 2` (`n = 6` participants, `shareRatio ≥ 3/2`)
+   both for abstract polymatroids (`csirmaz_shareRatio_lower_bound`) and concrete finite-alphabet
+   `AccessScheme`s (`AccessScheme.csirmaz_exists_large_share`).
+3. Csirmaz's universal Shannon ceiling (`csirmaz_shannon_upper_bound`) instantiated on the
+   nontrivial 3-party additive access structure `additiveAccessStructure 2`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Crypto.SecretSharingInformationBounds
+
+open Cslib.Crypto.Protocols.SecretSharing Cslib.Probability.PMF
+
+/-- The 2-out-of-2 uniform additive scheme over `ZMod 2` with a uniform 1-bit secret induces an
+ideal secret-sharing polymatroid in `EntropicRegion 3` with unit share entropy and unit rate. -/
+example :
+    let scheme := additiveUniformAccessScheme 1 (ZMod 2)
+    let P : PMF (Fin 1 → ZMod 2) := uniformOfFintype (Fin 1 → ZMod 2)
+    let S : PMF (ZMod 2) := uniformOfFintype (ZMod 2)
+    let h := scheme.entVec P S
+    h ∈ EntropicRegion 3 ∧
+      IsIdealSecretSharing (by decide : 0 < 2) scheme.access h ∧
+      (∀ i : Fin 2, h {i.castSucc} = 1) ∧
+      infoRate (by decide : 0 < 2) h = 1 ∧
+      (∀ X : Finset (Fin 2), h (liftPart X) ≤ (X.card : ℝ)) := by
+  intro scheme P S h
+  have hP : P ∈ scheme.sources := rfl
+  have hS : entropy S = 1 := by
+    change entropy (uniformOfFintype (ZMod 2)) = 1
+    rw [entropy_uniform]
+    norm_num [ZMod.card]
+  have hsec : h {secretIdx 2} = 1 := by simpa [h] using (scheme.entVec_secret P S).trans hS
+  have hpos : 0 < entropy S := by linarith
+  have hmem : h ∈ EntropicRegion 3 := scheme.entVec_mem_entropicRegion P S
+  have hss : IsSecretSharingPolymatroid scheme.access h :=
+    scheme.entVec_isSecretSharingPolymatroid hP hpos
+  have hrel : ∀ i : Fin 2, scheme.access.IsRelevant i := fun i => by
+    refine ⟨Finset.univ.erase i, ?_, ?_⟩
+    · rw [show scheme.access = additiveAccessStructure 1 from rfl,
+        additiveAccessStructure_authorized_iff]
+      intro heq
+      exact Finset.notMem_erase i Finset.univ (heq.symm ▸ Finset.mem_univ i)
+    · rw [show scheme.access = additiveAccessStructure 1 from rfl,
+        additiveAccessStructure_authorized_iff]
+      exact Finset.insert_erase (Finset.mem_univ i)
+  have hle1 : maxShare (by decide : 0 < 2) h ≤ 1 := by
+    rw [maxShare_le_iff]
+    intro i
+    have hcard := scheme.entVec_share_le_log_card P S i
+    simpa [ZMod.card] using hcard
+  have hge1 : 1 ≤ maxShare (by decide : 0 < 2) h := by
+    have := secret_le_share_of_relevant hss (hrel 0)
+    exact le_trans (by linarith) (single_le_maxShare (by decide : 0 < 2) h 0)
+  have hmax : maxShare (by decide : 0 < 2) h = 1 := le_antisymm hle1 hge1
+  have hideal : IsIdealSecretSharing (by decide : 0 < 2) scheme.access h := by
+    refine ⟨hss, ?_⟩
+    unfold shareRatio
+    rw [hmax, hsec, div_one]
+  exact ⟨hmem, hideal, fun i => (hideal.share_eq_secret_of_relevant (hrel i)).trans hsec,
+    hideal.infoRate_eq_one, fun X => by simpa [hsec] using hideal.liftPart_le_card_mul_secret X⟩
+
+/-- Concrete instantiation of Csirmaz's polymatroid lower bound at `d = 2` (`n = 6` participants):
+`shareRatio ≥ 3/2` and `infoRate ≤ 2/3`. -/
+example {h : Finset (Fin (2 + 2 ^ 2 + 1)) → ℝ}
+    (hss : IsSecretSharingPolymatroid (csirmazAccess 2) h) :
+    (3 : ℝ) / 2 ≤ shareRatio (by decide : 0 < 2 + 2 ^ 2) h ∧
+      infoRate (by decide : 0 < 2 + 2 ^ 2) h ≤ 2 / 3 := by
+  simpa using csirmaz_shareRatio_lower_bound (d := 2) (by decide) hss
+
+/-- Concrete `AccessScheme` alphabet corollary of Csirmaz's lower bound at `d = 2`: any scheme
+realizing `csirmazAccess 2` with a uniform 1-bit secret (`ZMod 2`) must give some participant a
+share alphabet of size at least `2 ^ (3 / 2)` (i.e., `Real.logb 2 card ≥ 3 / 2`). -/
+example {Key : Type} {Share : Fin (2 + 2 ^ 2) → Type} [∀ i, Fintype (Share i)]
+    (scheme : AccessScheme (ZMod 2) Key (Fin (2 + 2 ^ 2)) Share)
+    (hacc : scheme.access = csirmazAccess 2)
+    {P : PMF Key} (hP : P ∈ scheme.sources) :
+    ∃ i : Fin (2 + 2 ^ 2), (3 : ℝ) / 2 ≤ Real.logb 2 (Fintype.card (Share i)) := by
+  have hS : entropy (uniformOfFintype (ZMod 2)) = 1 := by
+    rw [entropy_uniform]
+    norm_num [ZMod.card]
+  obtain ⟨i, hi⟩ :=
+    scheme.csirmaz_exists_large_share (by decide : 1 ≤ 2) hacc hP (by linarith : 0 < entropy _)
+  refine ⟨i, ?_⟩
+  rw [hS, mul_one] at hi
+  simpa using hi
+
+/-- Concrete instantiation of Csirmaz's universal Shannon ceiling on the nontrivial 3-party
+additive access structure `additiveAccessStructure 2`. -/
+example :
+    ∃ h : Finset (Fin 4) → ℝ,
+      IsSecretSharingPolymatroid (additiveAccessStructure 2) h ∧
+      shareRatio (by decide : 0 < 3) h ≤ 3 ∧
+      (1 : ℝ) / 3 ≤ infoRate (by decide : 0 < 3) h := by
+  have hnt : (additiveAccessStructure 2).IsNontrivial := by
+    refine ⟨?_, (additiveAccessStructure_authorized_iff 2 Finset.univ).mpr rfl⟩
+    rw [additiveAccessStructure_authorized_iff]
+    decide
+  simpa using csirmaz_shannon_upper_bound (by decide : 0 < 3) hnt
+
+end CslibFrontierTests.Crypto.SecretSharingInformationBounds

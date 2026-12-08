@@ -163,17 +163,13 @@ private theorem one_le_word_prod (n : ℕ) : 1 ≤ 2 ^ n * (n + 1) ^ n :=
 
 theorem inputFits (I : Instance) {w : ℕ} (hfit : I.FitsWidth w) : InputFits w I.encode := by
   have h1 := one_le_word_prod I.n
+  unfold FitsWidth wordBound at hfit
   rw [Instance.encode, ← List.singleton_append]
   simp only [List.ofFn_eq_map]
   exact InputFits.flatMap_finRange [I.n] (fun u v => if I.adj u v then 1 else 0)
-    (hfit.of_le (by simp only [List.length_singleton]; unfold wordBound; nlinarith))
-    (fun x hx => by
-      simp only [List.mem_singleton] at hx; subst hx
-      exact hfit.of_le (by unfold wordBound; nlinarith))
-    (fun _ _ => by
-      split_ifs
-      · exact hfit.of_le (by unfold wordBound; nlinarith)
-      · exact fits_zero w)
+    (by simp only [List.length_singleton]; fits)
+    (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; fits)
+    (fun _ _ => by split_ifs <;> fits)
 
 private theorem init_mem_adj (I : Instance) (u v : Fin I.n) :
     (Memory.State.init I.encode).mem (2 + u.val * I.n + v.val) = if I.adj u v then 1 else 0 := by
@@ -1113,17 +1109,14 @@ private theorem pow2Prog_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w)
     (s₀ : Memory.State) (hs₀_fr : 0 < s₀.frontier) :
     iterationSafe pow2Step Pow2StepSafe w I.n I.n 1 s₀ ∧
       Memory.FramedTriple w s₀ (pow2Prog I.n) I.n ∅ fun r t => r = 2 ^ I.n ∧ t = s₀ := by
-  have h2n_fit : Fits w (2 ^ I.n) := hfit.of_le (by
-    have := Nat.le_mul_of_pos_right (2 ^ I.n) (Nat.one_le_pow I.n (I.n + 1) (by omega))
-    unfold Instance.wordBound
-    omega)
+  have h2n_fit : Fits w (2 ^ I.n) := by
+    unfold Instance.FitsWidth Instance.wordBound at hfit
+    fits [Nat.one_le_pow I.n (I.n + 1) (by omega)]
   refine (Memory.FramedTriple.iterate (body := pow2Step) (c := 1)
     (fun k p t => p = 2 ^ k ∧ t = s₀) ⟨rfl, rfl⟩ (fun k hk p t ⟨hp, ht⟩ _ => ?_)
     fun _ _ h _ => h).imp_right fun h => h.mono (by omega) fun _ _ => id
   subst hp ht
-  refine ⟨h2n_fit.of_le ?_, ?_⟩
-  · rw [← two_mul, ← pow_succ']
-    exact Nat.pow_le_pow_right (by norm_num) hk
+  refine ⟨by dsimp only [Pow2StepSafe]; fits, ?_⟩
   unfold pow2Step
   framed_triple
 
@@ -1212,8 +1205,7 @@ private theorem maskStep_realizes :
     obtain ⟨h2, hwalks, hodo, hsum⟩ := h
     first
     | decide
-    | exact h2
-    | exact h2.of_le (by omega)
+    | fits
     | exact hwalks
     | exact hodo
     | (simp only [hc, ↓reduceIte] at hsum; exact hsum)
@@ -1259,8 +1251,7 @@ private theorem countHamProg_realizes :
   all_goals
     obtain ⟨hfr, h3, h3n, hzero, hpow, hmask, hsub⟩ := h
     first
-    | exact h3.of_le (by decide)
-    | exact h3n
+    | fits
     | exact hzero
     | exact hpow
     | exact hmask
@@ -1390,11 +1381,10 @@ private theorem countHamProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
   intro s₀
   let ws := s₀.frontier
   have hfr0 : ws = I.n * I.n + 2 := I.init_frontier
-  have hlay := fits_layout hfit
+  have hws_fit : Fits w (ws + 3 * I.n) := hfr0 ▸ fits_layout hfit
   let s1 : Memory.State := ⟨s₀.mem, ws + 3 * I.n⟩
-  have hws_fit : Fits w (ws + 3 * I.n) := hlay.of_le (by omega)
   obtain ⟨hzs, hzero⟩ := zeroWordsProg_spec (w := w) ⟨ws, I.n⟩ s1
-    (show ws + I.n ≤ ws + 3 * I.n by omega) (hws_fit.of_le (show ws + I.n ≤ ws + 3 * I.n by omega))
+    (show ws + I.n ≤ ws + 3 * I.n by omega) (by fits)
   obtain ⟨-, -, hm2, hfr2, hz2⟩ := framedTriple_iff_realization.mp hzero
   let s2 := (Memory.spec 0).clientState s1 (zeroWordsProg ⟨ws, I.n⟩)
   obtain ⟨hps, hpow⟩ := pow2Prog_spec I hfit s2 (by rw [hfr2]; change 0 < ws + 3 * I.n; omega)
@@ -1437,8 +1427,8 @@ private theorem countHamProg_spec {w : ℕ} (I : Instance) (hfit : I.FitsWidth w
     rw [hres]
     exact evenPart_sub_oddPart_nat I
   obtain ⟨hv, hc, -, hr⟩ := framedTriple_iff_realization.mp hcount
-  refine ⟨⟨hws_fit, hfit.of_le (by unfold Instance.wordBound; omega),
-    hws_fit.of_le (by omega), hzs, hps, ?_, ?_⟩, hv, hc, hr⟩
+  refine ⟨⟨hws_fit, by unfold Instance.FitsWidth Instance.wordBound at hfit; fits, by fits,
+    hzs, hps, ?_, ?_⟩, hv, hc, hr⟩
   · rw [hlim, hs3]
     exact hms
   · rw [hlim, hs3, hres]
@@ -1528,12 +1518,11 @@ theorem computesInTime_program :
   obtain ⟨frontier, out, he⟩ :=
     countProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.2
   have hspec := countHamProg_spec I hfit
-  have hfit_len : Fits w (I.encode.length + 1) := by
-    rw [I.length_encode]
-    exact hfit.of_le (by have := sq_add_three_n_add_two_le_wordBound I; omega)
   obtain ⟨y, steps, hruns, hhalt, _, _, hbound⟩ :=
     he w I.n I.encode (fun j => Fin.cases rfl (fun k => Fin.elim0 k) j)
-      (by simp) hfit_len (I.inputFits hfit) hspec.1 hspec.2.1
+      (by simp) (by rw [I.length_encode]; unfold Instance.FitsWidth at hfit
+                    fits [sq_add_three_n_add_two_le_wordBound I])
+      (I.inputFits hfit) hspec.1 hspec.2.1
   refine ⟨steps + 1, ⟨⟨_, y⟩, steps, hruns, ?_, rfl⟩, ?_⟩
   · rw [clientResult_width, hspec.2.2.2] at hhalt
     exact hhalt
@@ -1555,16 +1544,15 @@ theorem computesInTime_decideProgram :
   obtain ⟨frontier, out, he⟩ :=
     decideProgWitness.choose_spec.choose_spec.choose_spec.choose_spec.2
   have hspec := countHamProg_spec I hfit
-  have h1_fit : Fits w 1 := hfit.of_le (by unfold Instance.wordBound; omega)
-  have hfit_len : Fits w (I.encode.length + 1) := by
-    rw [I.length_encode]
-    exact hfit.of_le (by have := sq_add_three_n_add_two_le_wordBound I; omega)
   have hvalid_dec : (Memory.spec w).ValidHistory (Memory.State.init I.encode)
       ((Memory.spec w).clientHistory (Memory.State.init I.encode) (decideHamProg I.n)) :=
     validHistory_bind_step hspec.2.1 (validHistory_pure w _ _)
   obtain ⟨y, steps, hruns, hhalt, _, _, hbound⟩ :=
     he w I.n I.encode (fun j => Fin.cases rfl (fun k => Fin.elim0 k) j)
-      (by simp) hfit_len (I.inputFits hfit) ⟨hspec.1, h1_fit⟩ hvalid_dec
+      (by simp) (by rw [I.length_encode]; unfold Instance.FitsWidth at hfit
+                    fits [sq_add_three_n_add_two_le_wordBound I])
+      (I.inputFits hfit) ⟨hspec.1, by unfold Instance.FitsWidth Instance.wordBound at hfit; fits⟩
+      hvalid_dec
   have hres_dec : (Memory.spec w).clientResult (Memory.State.init I.encode) (decideHamProg I.n) =
       if (hamPaths I.adj).Nonempty then 1 else 0 := by
     rw [clientResult_width]

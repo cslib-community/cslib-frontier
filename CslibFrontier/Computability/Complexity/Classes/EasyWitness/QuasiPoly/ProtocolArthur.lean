@@ -12,13 +12,9 @@ public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPo
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Arthur in the protocol of Murray and Williams, Theorem 3.1
@@ -125,129 +121,29 @@ section polytime
 
 open ComputableInPolyTime
 
-private theorem poly_n : ComputableInPolyTime (fun a : Inp => a.word.length) encInp encUnary :=
-  length_bits.comp (encInp_word_polyTime id')
-
-private theorem poly_T :
-    ComputableInPolyTime (fun a : Inp => a.proof.length) encInp encUnary :=
-  length_bits.comp (encInp_proof_polyTime id')
-
-private theorem poly_R :
-    ComputableInPolyTime (fun a : Inp => a.coins.length) encInp encUnary :=
-  length_bits.comp (encInp_coins_polyTime id')
-
-/-- `⌊log₂ n⌋ + 1`, in unary, from `n` in unary. -/
-private theorem poly_lg {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary) :
-    ComputableInPolyTime (fun a => Nat.log 2 (n a) + 1) input encUnary :=
-  unary_add' (unary_log_two.comp hn) (const 1)
-
-private theorem poly_padLen {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary) :
-    ComputableInPolyTime (fun a => padLen (n a)) input encNat :=
-  binary_two_pow.comp ((unary_pow 2).comp (poly_lg hn))
-
-private theorem poly_instBound (c : ℕ) {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary) :
-    ComputableInPolyTime (fun a => instBound c (n a)) input encNat :=
-  binary_two_pow.comp (unary_mul' (const (c + 1)) ((unary_pow 2).comp (poly_lg hn)))
-
-private theorem poly_proofLen (c : ℕ) {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary) :
-    ComputableInPolyTime (fun a => proofLen c (n a)) input encNat := by
-  have hexp : ComputableInPolyTime (fun a => proofExp c (n a)) input encUnary :=
-    unary_add' (unary_mul' (const 2) (unary_mul' (const ((c + 2) ^ 2))
-      ((unary_pow 4).comp (poly_lg hn)))) (const 12)
-  have h := ite' (unary_lt' hn (const 2)) (const 0) (binary_two_pow.comp hexp)
-  convert h using 2 with a
-  simp only [proofLen, decide_eq_true_eq]
-  rfl
-
-private theorem poly_coinLen (c d : ℕ) {α : Type} {input : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n input encUnary) :
-    ComputableInPolyTime (fun a => coinLen c d (n a)) input encNat := by
-  have hexp : ComputableInPolyTime (fun a => coinExp c d (n a)) input encUnary :=
-    unary_mul' (const d) (unary_add' (unary_mul' (const (c + 1))
-      ((unary_pow 2).comp (poly_lg hn))) (const 2))
-  have h := ite' (unary_lt' hn (const 2)) (const 0) (binary_two_pow.comp hexp)
-  convert h using 2 with a
-  simp only [coinLen, decide_eq_true_eq]
-  rfl
-
 /-- The length of the proofs is polynomial-time in `n`, in unary. -/
-theorem proofLen_polyTime (c : ℕ) : ComputableInPolyTime (proofLen c) encUnary encNat :=
-  poly_proofLen c id'
+@[local fun_prop]
+theorem proofLen_polyTime (c : ℕ) : ComputableInPolyTime (proofLen c) encUnary encNat := by
+  have hexp : ComputableInPolyTime (proofExp c) encUnary encUnary := by
+    have := unary_log_two
+    polytime [proofExp]
+  unfold proofLen
+  exact ite_decide (unary_lt' id' (const 2)) (const 0) (binary_two_pow.comp hexp)
 
 /-- The number of coins is polynomial-time in `n`, in unary. -/
-theorem coinLen_polyTime (c d : ℕ) : ComputableInPolyTime (coinLen c d) encUnary encNat :=
-  poly_coinLen c d id'
+@[local fun_prop]
+theorem coinLen_polyTime (c d : ℕ) : ComputableInPolyTime (coinLen c d) encUnary encNat := by
+  have hexp : ComputableInPolyTime (coinExp c d) encUnary encUnary := by
+    have := unary_log_two
+    polytime [coinExp]
+  have := binary_two_pow
+  polytime [coinLen]
 
-private theorem poly_adviceVal : ComputableInPolyTime adviceVal encInp encNat :=
-  bitsToNat.comp (encInp_advice_polyTime id')
-
-private theorem poly_padCount : ComputableInPolyTime padCount encInp encUnary :=
-  binary_min_unary' poly_T (poly_padLen poly_n)
-
-private theorem poly_topCount (c : ℕ) : ComputableInPolyTime (topCount c) encInp encUnary :=
-  binary_min_unary' poly_T (poly_instBound c poly_n)
-
-private theorem poly_lowCount : ComputableInPolyTime lowCount encInp encUnary :=
-  binary_min_unary' poly_T poly_adviceVal
-
-private theorem poly_reduced {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) :
-    ComputableInPolyTime (reduced f) encInp encBits :=
-  hf.comp (bitsAppend (encInp_word_polyTime id') ((bitsReplicate true).comp poly_padCount))
-
-private theorem poly_stripped : ComputableInPolyTime stripped encInp encBits := by
-  have hp : ComputableInPolyTime (fun p : Inp × Bool => decide (p.2 = true))
-      (encProd encInp encBool) encBool := by
-    simpa using snd encInp encBool
-  have h := dropWhileWithInput (xs := fun a : Inp => a.word) (pred := fun _ b => decide (b = true))
-    (bitsToList.comp (encInp_word_polyTime id')) hp
-  exact listToBits.comp h
-
-private theorem poly_isTop (c : ℕ) : ComputableInPolyTime (isTop c) encInp encBool :=
-  unary_beq poly_lowCount (poly_topCount c)
-
-private theorem poly_instWord {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) (c : ℕ) :
-    ComputableInPolyTime (instWord f c) encInp encBits := by
-  have htop : ComputableInPolyTime (fun a => List.replicate (topCount c a - (reduced f a).length)
-      true ++ reduced f a) encInp encBits :=
-    bitsAppend ((bitsReplicate true).comp (unary_sub' (poly_topCount c)
-      (length_bits.comp (poly_reduced hf)))) (poly_reduced hf)
-  have hlow : ComputableInPolyTime (fun a => List.replicate (lowCount a - (stripped a).length)
-      true ++ stripped a) encInp encBits :=
-    bitsAppend ((bitsReplicate true).comp (unary_sub' poly_lowCount
-      (length_bits.comp poly_stripped))) poly_stripped
-  exact ite' (poly_isTop c) htop hlow
-
-private theorem poly_wellFormed (c : ℕ) : ComputableInPolyTime (wellFormed c) encInp encBool :=
-  bool_or' (poly_isTop c) (unary_le' (length_bits.comp poly_stripped) poly_lowCount)
-
-private theorem poly_passes (c d : ℕ) : ComputableInPolyTime (passes c d) encInp encBool := by
-  have h2 : ComputableInPolyTime (fun a : Inp => decide (2 ≤ a.word.length)) encInp encBool :=
-    unary_le' (const 2) poly_n
-  have h3 : ComputableInPolyTime
-      (fun a : Inp => a.proof.length == proofLen c a.word.length) encInp encBool :=
-    (unary_to_binary.comp poly_T).beq (poly_proofLen c poly_n)
-  have h4 : ComputableInPolyTime
-      (fun a : Inp => a.coins.length == coinLen c d a.word.length) encInp encBool :=
-    (unary_to_binary.comp poly_R).beq (poly_coinLen c d poly_n)
-  have h5 : ComputableInPolyTime
-      (fun a : Inp => decide (adviceVal a ≤ instBound c a.word.length)) encInp encBool :=
-    binary_le' poly_adviceVal (poly_instBound c poly_n)
-  exact bool_and' (bool_and' (bool_and' h2 h3) h4) h5
-
-private theorem poly_checkWord : ComputableInPolyTime checkWord encInp encBits :=
-  delimit.comp (undelimit.comp (encInp_proof_polyTime id'))
-
-private theorem poly_coins {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits) (c : ℕ) (q : Polynomial ℕ) :
-    ComputableInPolyTime (coins f c q) encInp encBits :=
-  bitsTakeWithInput (encInp_coins_polyTime id')
-    ((unary_eval q).comp (length_bits.comp (poly_instWord hf c)))
+@[local fun_prop]
+private theorem poly_stripped : ComputableInPolyTime stripped encInp encBits :=
+  listToBits.comp (dropWhileWithInput (xs := fun a : Inp => a.word)
+    (pred := fun _ b => decide (b = true))
+    (bitsToList.comp (encInp_word_polyTime id')) (by polytime))
 
 /-- **Arthur is polynomial-time** in the instance, the advice, the proof and the coins together,
 when the reduction `f` and the checker `chk` are. -/
@@ -255,9 +151,18 @@ theorem arthur_polyTime {f : List Bool → List Bool}
     (hf : ComputableInPolyTime f encBits encBits) (c d : ℕ) (q : Polynomial ℕ)
     {chk : List Bool × List Bool × List Bool → Bool}
     (hchk : ComputableInPolyTime chk (encProd encBits (encProd encBits encBits)) encBool) :
-    ComputableInPolyTime (arthur f c d q chk) encInp encBool :=
-  bool_and' (bool_and' (poly_passes c d) (poly_wellFormed c))
-    (hchk.comp ((poly_instWord hf c).prod (poly_checkWord.prod (poly_coins hf c q))))
+    ComputableInPolyTime (arthur f c d q chk) encInp encBool := by
+  have := unary_log_two
+  have := binary_two_pow
+  have := bitsToNat
+  have := ComputableInPolyTime.delimit
+  have := ComputableInPolyTime.undelimit
+  have := unary_eval q
+  have hinst : ComputableInPolyTime (instWord f c) encInp encBits := by
+    polytime [instWord, isTop, reduced, padCount, topCount, lowCount, adviceVal, padLen, instBound]
+  have hcoins : ComputableInPolyTime (coins f c q) encInp encBits := by
+    polytime [coins]
+  polytime [arthur, passes, wellFormed, isTop, checkWord, lowCount, topCount, adviceVal, instBound]
 
 end polytime
 

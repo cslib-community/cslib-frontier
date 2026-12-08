@@ -463,6 +463,20 @@ theorem routeIdToPrimEquiv_fst (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ 
     Equiv.prodAssoc_symm_apply]
   rfl
 
+/-- Right-coordinate value formula for `routeIdToPrimEquiv`. -/
+theorem routeIdToPrimEquiv_snd (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ m)
+    (hm : m < P.depth) (p : Fin (P.numNodes m) × Fin (2 ^ P.idBits m)) :
+    let (_, primL, primR) := seeds.routeIdToPrimEquiv h1 hm p
+    primL.val = (p.2.val >>> P.branchBits m) &&& (2 ^ P.idBits (m + 1) - 1) ∧
+    primR.val = (p.2.val >>> P.branchBits m) >>> P.idBits (m + 1) := by
+  unfold routeIdToPrimEquiv
+  constructor <;> simp only [Equiv.toFun_as_coe, Equiv.trans_apply, Equiv.prodCongr_apply,
+    Prod.map_fst, Prod.map_snd, Equiv.refl_apply, Equiv.prodAssoc_symm_apply, fiberPermEquiv_apply,
+    routerPerm_apply, FeistelPerm.feistelPair, finCongr_apply, Fin.val_cast,
+    FeistelPerm.bitDomainEquiv, FeistelPerm.val_mixedDomainEquiv_fst,
+    FeistelPerm.val_mixedDomainEquiv_snd, FeistelQuotient.keyLow, FeistelQuotient.keyQuotient,
+    Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow, Nat.div_div_eq_div_mul]
+
 /-- Level-`(m + 1)` ID compression bijection
 `PrimCoord (m + 1) ≃ Fin (numNodes (m + 1)) × Fin (2 ^ idBits (m + 1)) × Fin (2 ^ remBits m)`. -/
 noncomputable def primSuccToIdRemEquiv (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ m)
@@ -476,11 +490,34 @@ noncomputable def primSuccToIdRemEquiv (seeds : P.SeedAssignment) {m : ℕ} (h1 
     (P.idSeedOfNodeSeed (seeds.seed (m + 1) hm u_next)))).trans
     (Equiv.prodCongr (Equiv.refl _) (Equiv.prodCongr (Equiv.refl _) (finCongr hComp)))
 
+/-- Component characterization of `primSuccToIdRemEquiv`. -/
+theorem primSuccToIdRemEquiv_apply (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ m)
+    (hm : m < P.depth) (p : P.PrimCoord (m + 1)) :
+    let (u_next, id_next, rem_m) := seeds.primSuccToIdRemEquiv h1 hm p
+    let (_, _, r_in) := p
+    u_next = p.1 ∧
+    id_next = (FeistelPerm.idCompressorPerm (P.idBits (m + 1)) (P.idCompRightUniv (m + 1))
+      (P.idSeedOfNodeSeed (seeds.seed (m + 1) hm p.1)) p.2).1 ∧
+    rem_m.val = r_in.val := by
+  unfold primSuccToIdRemEquiv
+  simp only [Equiv.trans_apply, Equiv.prodCongr_apply, Prod.map_fst, Prod.map_snd,
+    Equiv.refl_apply, finCongr_apply, Fin.val_cast, fiberPermEquiv_apply,
+    FeistelPerm.idCompressorPerm_apply, FeistelPerm.feistelPair, and_self]
+
 /-- Quotient-remainder merge equivalence
 `Fin (quotUniv m) × Fin (2 ^ remBits m) ≃ Fin (quotUniv (m + 1))` for `1 ≤ m`. -/
 def quotMergeEquiv {m : ℕ} (h1 : 1 ≤ m) :
     Fin (P.quotUniv m) × Fin (2 ^ P.remBits m) ≃ Fin (P.quotUniv (m + 1)) :=
   finProdFinEquiv.trans (finCongr (P.quotUniv_succ_of_pos h1).symm)
+
+/-- Value formula for `quotMergeEquiv`. -/
+theorem val_quotMergeEquiv {m : ℕ} (h1 : 1 ≤ m) (q : Fin (P.quotUniv m))
+    (r : Fin (2 ^ P.remBits m)) :
+    (quotMergeEquiv (P := P) h1 (q, r)).val = (q.val <<< P.remBits m) + r.val := by
+  have h : (quotMergeEquiv (P := P) h1 (q, r)).val = (finProdFinEquiv (q, r)).val := rfl
+  rw [h, finProdFinEquiv_apply_val, Nat.shiftLeft_eq]
+  dsimp only
+  ring
 
 /-- Single-edge coordinate bijection `LevelCoord m ≃ LevelCoord (m + 1)` (`1 ≤ m < depth`,
 `Section 5.1` & `Algorithm 3` Line 14). -/

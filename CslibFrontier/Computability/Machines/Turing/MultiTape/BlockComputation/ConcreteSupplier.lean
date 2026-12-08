@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReplyBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.NodeReply
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerQuery
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -27,6 +26,7 @@ public section
 namespace Turing.MultiTapePTM.BlockComputation.ConcreteSupplier
 
 open MultiTapeTM MultiTapeTM.ComputableInSpace Cslib.TreeEval.Ary.Packed
+open scoped QueryGate QueryReplay.Interpolation
 
 variable {k s : ℕ} {Q : Type}
 
@@ -74,19 +74,6 @@ theorem nodeArgs_inSpace : ComputableInSpace nodeArgs encArgs NodeReply.encArgs
 theorem gateArgs_inSpace : ComputableInSpace gateArgs encArgs QueryReplay.GateReply.encArgs
     (fun a => (encArgs a).length) := by
   unfold encArgs encContext QueryReplay.GateReply.encArgs QueryReplay.GateVector.encParams
-  have : ComputableInSpace (fun a : Args =>
-      QueryGate.Params.mk
-        ⟨a.1.1, a.1.2.1, a.1.2.2.1, 0, a.1.2.2.2.2.1, a.2.2.2.2.2, a.2.1.2.2 * a.1.2.2.2.2.1⟩
-        ⟨a.2.1.1, a.1.2.2.2.2.2.1, a.2.1.2.1 * a.2.1.2.2⟩ a.2.2.2.2.1 a.1.2.2.2.2.2.2)
-      (RawController.Query.encRequestArgs (encProd encNat (encProd encNat (encProd encNat
-        (encProd encNat (encProd encNat (encProd encNat encNat)))))))
-      (QueryGate.encParams QueryReplay.Interpolation.encContext)
-      (fun a => (RawController.Query.encRequestArgs (encProd encNat (encProd encNat (encProd encNat
-        (encProd encNat (encProd encNat (encProd encNat encNat)))))) a).length) :=
-    QueryGate.encParams_mk_budget QueryReplay.Interpolation.encContext
-      (QueryReplay.Interpolation.encContext_mk_budget (by space) (by space) (by space) (by space)
-        (by space) (by space) (by space))
-      (QueryGate.encGridParams_mk_budget (by space) (by space) (by space)) (by space) (by space)
   space [gateArgs]
 
 variable [Finite Q]

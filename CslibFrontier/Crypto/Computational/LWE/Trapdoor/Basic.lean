@@ -14,6 +14,7 @@ public import Mathlib.Data.Matrix.ColumnRowPartitioned
 public import Mathlib.Data.ZMod.ValMinAbs
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Micciancio–Peikert gadget-based lattice trapdoors (`GenTrap`, syndrome lifting, LWE inversion)
@@ -634,10 +635,8 @@ theorem mem_support_genTrap (n mbar w η : ℕ)
       ∃ Abar : _root_.Matrix (Fin n) (Fin mbar) (ZMod (2 ^ w)),
         out.1 = taggedMatrix w Abar out.2 H := by
   rcases out with ⟨A, R⟩
-  simp only [genTrap, ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleMatrix,
-    PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, true_and,
-    mem_support_sampleTrapdoorMatrix_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hout
-  rcases hout with ⟨Abar, R, hR, rfl, rfl⟩
+  supp_cases hout [genTrap, eval_sampleMatrix, mem_support_sampleTrapdoorMatrix_iff] with
+    ⟨Abar, R, hR, rfl, rfl⟩
   exact ⟨isHTagTrapdoor_taggedMatrix w Abar R hH, hR, Abar, rfl⟩
 
 /-- Sample a uniform gadget-sized row `Fin n × Fin w → ZMod (2 ^ w)`. -/

@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Concrete Security and Attacks for Interactive Sigma Protocols
@@ -366,17 +367,14 @@ theorem succProbability_soundGame_simGuessProver
   have hfixed : ∀ tz ∈ (ProbComp.eval (simComp y c₀)).support,
       P.soundGame y (P.interactiveFixedProver tz.1 tz.2) n true = (Fintype.card C : ℝ≥0∞)⁻¹ := by
     intro tz htz
-    have hsucc := P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
-    rw [← Game.coe_succProbability_ennreal, hsucc,
-      ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-  have htrue :
-      P.soundGame y (P.interactiveSimGuessProver simComp y c₀) n true =
-        (Fintype.card C : ℝ≥0∞)⁻¹ := by
-    rw [P.soundGame_interactiveSimGuessProver]
-    exact le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun tz htz => (hfixed tz htz).le)
-      (Probability.PMF.le_bind_apply_on_support _ fun tz htz => (hfixed tz htz).ge)
-  rw [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
+    ennreal_to_nnreal [Game.succProbability]
+    exact P.succProbability_soundGame_fixedProver_of_specialSoundness h hy (hacc tz htz) n
+  ennreal_to_nnreal [Game.succProbability, P.soundGame_interactiveSimGuessProver] using
+    le_antisymm
+      (Probability.PMF.bind_apply_le_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).le)
+      (Probability.PMF.le_bind_apply_on_support (ProbComp.eval (simComp y c₀)) fun tz htz =>
+        (hfixed tz htz).ge)
 
 /-- **Exact `= 1` honest witness-knowing prover**: on a complete protocol with realized
 commitment sampler `sampleCommit` and valid witness-statement pair `R x y`,

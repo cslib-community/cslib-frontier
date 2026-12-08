@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.RSALeastSignificantBit
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The half predicate of RSA
@@ -205,32 +203,26 @@ theorem succProbability_rsaInversionGame_halfToLSBPredictor {gen : RSAGen} {H : 
 `y ↦ y * ((N + 1) / 2) ^ e % N` is computable in polynomial time. -/
 theorem isPPT_halfToLSBPredictor {H : RSAPredictor} (hH : H.IsPPT) :
     (halfToLSBPredictor H).IsPPT := by
-  have hN : ComputableInPolyTime (fun x : RSAInput => x.publicKey.N) encRSAInput encNat := by
-    fun_prop
-  have hhalf : ComputableInPolyTime (fun x : RSAInput => (x.publicKey.N + 1) / 2)
-      encRSAInput encNat :=
-    ComputableInPolyTime.binary_div'
-      (ComputableInPolyTime.binary_add' hN (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.const 2)
-  have hpow : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : RSAInput => ((x.publicKey.N + 1) / 2) ^ x.publicKey.e % x.publicKey.N)
       encRSAInput encNat :=
-    ComputableInPolyTime.binary_powMod hhalf (by fun_prop) hN fun x => x.challenge.pos
+    ComputableInPolyTime.binary_powMod (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      fun x => x.challenge.pos
   have hval : ComputableInPolyTime
       (fun x : RSAInput => (x.challenge : ℕ) * ((x.publicKey.N + 1) / 2) ^ x.publicKey.e %
         x.publicKey.N) encRSAInput encNat := by
-    have h := ComputableInPolyTime.binary_mod'
-      (ComputableInPolyTime.binary_mul'
-        (RSAInput.computableInPolyTime_challenge_val (g := fun x : RSAInput => x)
-          (by fun_prop)) hpow) hN
-    simpa only [Nat.mul_mod_mod] using h
+    simpa only [Nat.mul_mod_mod] using
+      (by realize_ppt : ComputableInPolyTime
+        (fun x : RSAInput => (x.challenge : ℕ) *
+          (((x.publicKey.N + 1) / 2) ^ x.publicKey.e % x.publicKey.N) % x.publicKey.N)
+        encRSAInput encNat)
   have hprepare : ComputableInPolyTime
       (fun x : RSAInput =>
         ({ secParam := x.secParam, publicKey := x.publicKey,
            challenge := ⟨(x.challenge : ℕ) * ((x.publicKey.N + 1) / 2) ^ x.publicKey.e %
              x.publicKey.N, Nat.mod_lt _ x.challenge.pos⟩ } : RSAInput))
       encRSAInput encRSAInput :=
-    encRSAInput_mk_polyTime (by fun_prop) (by fun_prop) hval.encoding_comp
+    encRSAInput_mk_polyTime (by realize_ppt) (by realize_ppt) hval.encoding_comp
   exact hH.preprocess hprepare
 
 /-- Under `RSAOneWay gen` and eventually odd moduli, no uniform strict-PPT predictor says with

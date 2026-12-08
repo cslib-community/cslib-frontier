@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -223,9 +224,7 @@ private def encPadded : ℕ ↪ List Bool :=
     fun _ _ h => congrArg Prod.fst ((encProd encUnary encUnary).injective h)⟩
 
 private theorem two_pow_le_length_encPadded (n : ℕ) : 2 ^ n ≤ (encPadded n).length := by
-  change 2 ^ n ≤ (encProd encUnary encUnary (n, 2 ^ n)).length
-  simp only [length_encProd, encUnary_apply, List.length_replicate]
-  omega
+  enc_len [show encPadded n = encProd encUnary encUnary (n, 2 ^ n) from rfl]
 
 private theorem computableInPolyTime_points :
     ComputableInPolyTime (fun q : ℕ × ℕ => points q.1 q.2) (encProd encUnary encUnary)

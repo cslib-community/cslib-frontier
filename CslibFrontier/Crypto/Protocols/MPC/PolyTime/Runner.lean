@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Computability.Probabilistic.Finite
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level GMW Runners and Their Efficiency Certificates
@@ -591,17 +592,16 @@ private theorem realGateStep_growth (m : ℕ) [NeZero m]
     (hnext : next ∈ OracleComp.support (realGateStep m gate acc)) :
     (encStep2Acc m next).length ≤
       (encStep2Acc m acc).length + m * (4 + 6 * (orderedPairs m).length) := by
-  obtain ⟨delta, hdelta, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
+  supp_cases hnext [realGateStep] with ⟨delta, hdelta, rfl⟩
   rcases hg : extractGateCoreInput m (gate, acc) with ⟨op, x⟩
   rw [hg] at hdelta
   cases op with
   | const b | not =>
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hdelta
+    supp_cases hdelta [realGateCore]
     exact length_encStep2Acc_appendStep2Acc_le m acc _
       (fun _ => by simp) (fun _ => by simp) (fun _ => by simp)
   | and | or =>
-    simp only [realGateCore] at hdelta
-    obtain ⟨tr, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hdelta
+    supp_cases hdelta [realGateCore]
     exact length_encStep2Acc_appendStep2Acc_le m acc _
       (fun _ => by simp [finishMulGate])
       (fun _ => length_flatten_ite_singleton_le _ _ _)
@@ -624,20 +624,16 @@ private theorem simGateStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (hnext : next ∈ (ProbComp.eval (simGateStep m I gate acc)).support) :
     (encStep2Acc m next).length ≤
       (encStep2Acc m acc).length + m * (4 + 6 * (orderedPairs m).length) := by
-  simp only [simGateStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
-  obtain ⟨delta, hdelta, rfl⟩ := hnext
+  supp_cases hnext [simGateStep] with ⟨delta, hdelta, rfl⟩
   rcases hg : extractGateCoreInput m (gate, acc) with ⟨op, x⟩
   rw [hg] at hdelta
   cases op with
   | const b | not =>
-    simp only [simGateCore, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hdelta
-    subst hdelta
+    supp_cases hdelta [simGateCore]
     exact length_encStep2Acc_appendStep2Acc_le m acc _
       (fun _ => by simp) (fun _ => by simp) (fun _ => by simp)
   | and | or =>
-    simp only [simGateCore, simMulCore, ProbComp.eval_bind, ProbComp.eval_map,
-      bind_pure_comp, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hdelta
-    obtain ⟨ans, _, r, _, rfl⟩ := hdelta
+    supp_cases hdelta [simGateCore, simMulCore]
     exact length_encStep2Acc_appendStep2Acc_le m acc _
       (fun _ => by simp [finishMulGate])
       (fun _ => length_flatten_ite_singleton_le _ _ _)
@@ -779,9 +775,7 @@ private theorem realOutStep_growth (m : ℕ) [NeZero m]
     (hnext : next ∈ OracleComp.support (realOutStep m item acc)) :
     (encStep3Acc m next).length ≤
       (encStep3Acc m acc).length + m * (2 + 4 * m + 8 * (orderedPairs m).length) := by
-  obtain ⟨delta, hdelta, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-  simp only [realOutCore] at hdelta
-  obtain ⟨tr, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hdelta
+  supp_cases hnext [realOutStep, realOutCore]
   exact length_encStep3Acc_appendStep3Acc_le m acc _
     (fun _ => length_flatten_ite_singleton_le _ _ _)
     (fun _ => length_flatten_ite_singleton_le _ _ _)
@@ -805,11 +799,7 @@ private theorem simOutStep_growth (m : ℕ) [NeZero m] (I : Finset (Fin m))
     (hnext : next ∈ (ProbComp.eval (simOutStep m I item acc)).support) :
     (encStep3Acc m next).length ≤
       (encStep3Acc m acc).length + m * (2 + 4 * m + 8 * (orderedPairs m).length) := by
-  simp only [simOutStep, ProbComp.eval_map, PMF.mem_support_map_iff] at hnext
-  obtain ⟨delta, hdelta, rfl⟩ := hnext
-  simp only [simOutCore, simMulCore, ProbComp.eval_bind, ProbComp.eval_map,
-    bind_pure_comp, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hdelta
-  obtain ⟨ans, _, r, _, rfl⟩ := hdelta
+  supp_cases hnext [simOutStep, simOutCore, simMulCore]
   exact length_encStep3Acc_appendStep3Acc_le m acc _
     (fun _ => length_flatten_ite_singleton_le _ _ _)
     (fun _ => length_flatten_ite_singleton_le _ _ _)

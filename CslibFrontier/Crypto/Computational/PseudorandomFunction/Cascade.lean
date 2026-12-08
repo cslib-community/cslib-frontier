@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.CompleteRows
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # The Boneh–Shoup cascade on words
@@ -112,9 +113,7 @@ theorem computableInPolyTime_cascadeFamily {inLen : ℕ → ℕ}
   refine ComputableInPolyTime.foldl' hBlocks hKey hEval
     (B := fun p : List Bool × List Bool => (encProd encBits encBits p).length)
     PolyBounded.self fun p i _ => ?_
-  rw [encBits_apply, length_cascadeFold hLen p.1
+  enc_len [length_cascadeFold hLen p.1
     (fun _ hb => BitString.length_of_mem_listRows (List.mem_of_mem_take hb))]
-  simp only [length_encProd, encBits_apply]
-  omega
 
 end Cslib.Crypto

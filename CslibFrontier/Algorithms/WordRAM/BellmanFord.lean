@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
@@ -446,8 +447,7 @@ private theorem signed_fits_of_wordBound {G : Instance} {w : ℕ} (hfit : Fits w
     nlinarith
   have hlt8 : 8 * (B + 1) < 2 ^ w := hfit.of_le (by
     unfold Instance.wordBound
-    have := Nat.mul_le_mul_left 8 hB1
-    linarith)
+    nlinarith)
   have hpow : 2 ^ w = 8 * 2 ^ (w - 2 - 1) := by
     have hw_eq : w = (w - 2 - 1) + 3 := by omega
     conv_lhs => rw [hw_eq, pow_add]
@@ -903,9 +903,7 @@ private theorem roundCode_spec (G : Instance) {w B : ℕ} (hfit : Fits w G.wordB
         (fun i mem _ =>
           DistRep G (((G.adj u₀).take i).foldl (fun d e => relax d u₀ e.1 e.2) d₀) mem)
         (fun i hi z hz_ctx hz_u hz_j hdz => by
-          have hBi : B₀ + i * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight := by
-            have := Nat.mul_le_mul_right G.maxAbsWeight (le_of_lt hi)
-            omega
+          have hBi : B₀ + i * G.maxAbsWeight ≤ G.n * G.m * G.maxAbsWeight := by stride_omega
           have hmag : MagBounded (B₀ + i * G.maxAbsWeight)
               (((G.adj u₀).take i).foldl (fun d e => relax d u₀ e.1 e.2) d₀) := by
             simpa only [List.length_take, Nat.min_eq_left (le_of_lt hi)] using

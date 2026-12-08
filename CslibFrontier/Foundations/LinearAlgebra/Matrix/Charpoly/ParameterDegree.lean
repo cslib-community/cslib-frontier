@@ -10,7 +10,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Parameter degrees of characteristic coefficients from trace degrees
@@ -43,10 +43,9 @@ private theorem natDegree_charpolyRev_coeff_le (M : Matrix ι ι (Polynomial R))
     apply natDegree_sum_le_of_forall_le
     intro j hj
     have hjk := Finset.mem_range.mp hj
-    exact natDegree_mul_le.trans
-      ((Nat.add_le_add (natDegree_charpolyRev_coeff_le M H ht (k - j) (by omega))
-        (ht (j + 1) (by omega) (by omega))).trans_eq
-          (by rw [← Nat.add_mul]; congr 1; omega))
+    compute_degree!
+    nlinarith [natDegree_charpolyRev_coeff_le M H ht (k - j) (by omega),
+      ht (j + 1) (by omega) (by omega), Nat.sub_add_cancel (show j ≤ k by omega)]
 termination_by k
 
 /-- The degree in the parameter of characteristic coefficient `k` is at most

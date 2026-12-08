@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, bilinear complexity: 0-1 indicator tensors and rank counting)
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Basic
 import Mathlib.LinearAlgebra.Basis.Basic
 import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
@@ -119,10 +119,7 @@ theorem card_rank_indicatorThreeTensor_le (K : Type*) [Field K]
     ∑ k : Fin r, MvPolynomial.X (Sum.inl (k, p.1)) *
       MvPolynomial.X (Sum.inr (Sum.inl (k, p.2.1))) *
       MvPolynomial.X (Sum.inr (Sum.inr (k, p.2.2)))
-  have hdeg_entry (p : P3) : (entryPoly p).totalDegree ≤ 3 :=
-    MvPolynomial.totalDegree_finsetSum_le fun _ _ =>
-      MvPolynomial.totalDegree_mul_le (MvPolynomial.totalDegree_X_mul_X_le _ _)
-        (MvPolynomial.totalDegree_X_le _)
+  have hdeg_entry (p : P3) : (entryPoly p).totalDegree ≤ 3 := by total_degree
   have hex_z (S : Good) : ∃ z : Idx → K, ∀ p : P3,
       MvPolynomial.eval z (entryPoly p) = if p ∈ S.val then 1 else 0 := by
     obtain ⟨α, β, γ, hres⟩ := (Finset.mem_filter.mp S.property).2
@@ -147,12 +144,11 @@ theorem card_rank_indicatorThreeTensor_le (K : Type*) [Field K]
         exact heq (Subtype.ext (Finset.ext h))
       refine Finset.prod_eq_zero (Finset.mem_univ p₀) ?_
       by_cases hpS : p₀ ∈ S.val <;> simp_all [hz S' p₀]
-  have hQ_deg (S : Good) : (Q S).totalDegree ≤ 3 * N :=
-    (MvPolynomial.totalDegree_finsetProd_le_card_mul fun p _ => by
-      split_ifs
-      · exact hdeg_entry p
-      · exact MvPolynomial.totalDegree_sub_le (by simp) (hdeg_entry p)).trans_eq <| by
-        simp only [Finset.card_univ, Fintype.card_prod, P3, N]; ring
+  have hQ_deg (S : Good) : (Q S).totalDegree ≤ 3 * N := by
+    have hfac (p : P3) : (if p ∈ S.val then entryPoly p else 1 - entryPoly p).totalDegree ≤ 3 := by
+      split_ifs <;> total_degree
+    total_degree
+    simp only [Finset.card_univ, Fintype.card_prod, P3, N, ← Nat.mul_assoc, Nat.mul_comm 3, le_rfl]
   -- the coefficients in the box `Idx → Fin (3 * N + 1)` determine a polynomial of degree `≤ 3 * N`
   let Box := Idx → Fin (3 * N + 1)
   let toFinsupp (g : Box) : Idx →₀ ℕ := Finsupp.equivFunOnFinite.symm fun j => (g j : ℕ)

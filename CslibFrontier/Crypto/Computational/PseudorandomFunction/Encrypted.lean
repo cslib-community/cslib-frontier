@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 
 /-!
 # The encrypted PRF construction
@@ -118,12 +117,9 @@ theorem PrefixFreePseudorandomFunctionOn.encrypted_indistinguishable
   have hRaw : UHF.IsComputationalUHF encUnary encBits pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => PF (List.ofFn key)) := by
     simpa only [UHF.IsComputationalUHF, funext₂ hPair] using hGuardUHF
-  have hEval := hPF.polyTime.comp
-    ((ComputableInPolyTime.bitsReplicate false).prod (ComputableInPolyTime.const []))
   have hIn : ComputableInPolyTime inLen encUnary encUnary := by
-    refine hEval.length_bits_comp.of_enc_eq fun n => ?_
-    simpa only [List.length_replicate, Function.comp_def] using
-      congrArg encUnary (hEmpty (List.replicate n false)).symm
+    refine prfOutLen_polyTime_of_query hPF.polyTime (.const []) fun n => ?_
+    simpa only [List.length_replicate] using hEmpty (List.replicate n false)
   have hDigest n key msg (hk : key.length = id n) (hv : valid n msg = true) :
       (PF key msg).length = inLen n := by
     rcases msg with _ | ⟨bit, tail⟩

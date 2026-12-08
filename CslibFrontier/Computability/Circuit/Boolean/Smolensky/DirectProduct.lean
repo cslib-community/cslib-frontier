@@ -12,8 +12,9 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
 import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -190,13 +191,11 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
     cast_linarith [hnat]
   have hmean_ge : ∀ i : Fin t, (4 / 10 : ℝ) ≤ ∑ A : Finset (Fin n), (U_n A).toReal * score i A := by
     intro i
-    have hsum : ∑ A : Finset (Fin n), (U_n A).toReal * score i A =
-        (#(Finset.univ.filter fun A : Finset (Fin n) => n / 2 + s ≤ A.card) : ℝ) / (2 : ℝ) ^ n := by
-      simp only [U_n, PMF.uniformOfFintype_apply, ENNReal.toReal_inv, Fintype.card_finset,
-        Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat, ENNReal.toReal_pow, ENNReal.toReal_ofNat,
-        score, mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const,
-        nsmul_eq_mul, div_eq_mul_inv]
-    rw [hsum, le_div_iff₀ (by positivity)]
+    simp only [U_n, score, mul_ite, mul_one, mul_zero, sum_ite, sum_const_zero, add_zero, sum_const,
+      nsmul_eq_mul, PMF.uniformOfFintype_apply, Fintype.card_finset, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
+    ennreal_to_real
+    rw [← div_eq_mul_inv, le_div_iff₀ (by positivity)]
     exact hlarge_ge
   have hsub : {f : Fin t → Finset (Fin n) | blockExcess (eBlock f) ≤ t * D} ⊆
       {f : Fin t → Finset (Fin n) |
@@ -229,8 +228,7 @@ theorem card_blockExcess_le_exp {t n D : ℕ} (hn : 100 * (10 * D + 1) ^ 2 ≤ n
       card_equiv (t := univ.filter fun U => blockExcess U ≤ t * D) eBlock (by simp)]
     simp [Fintype.card_finset, pow_mul']
   rw [← hprob_eq]
-  refine (ENNReal.toReal_mono (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono hsub)).trans ?_
+  refine (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ hsub).trans ?_
   convert hhoeff using 2
   simp only [Fintype.card_fin]
   ring

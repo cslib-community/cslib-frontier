@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Word-RAM polynomial time gives Turing-machine polynomial time
@@ -445,9 +446,7 @@ theorem length_resultEncoding_run_initState_le {B : Basis} {r w : ℕ} {input : 
   rw [length_entries_initState] at hrun
   refine hrun.trans ?_
   simp only [stateBound]
-  have := Nat.mul_le_mul_right (6 * w + 3)
-    (show input.length + 1 + j ≤ input.length + 1 + T by omega)
-  omega
+  stride_omega
 
 /-- Building the initial memory is polynomial-time on framed lists of binary words. -/
 theorem initMemory_polyTime :

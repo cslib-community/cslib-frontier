@@ -9,13 +9,9 @@ module
 
 public import CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGeneratorList
-import CslibFrontier.Computability.PolyTime.BinaryField
-import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # The generator of a truth table is computable in polynomial time
@@ -68,14 +64,12 @@ theorem computableInPolyTime_fieldTable_bounded {α : Type} {input : α ↪ List
     ComputableInPolyTime (fun x => fieldTable (w x)) input encTable := by
   have hpow : ComputableInPolyTime (fun x => 2 ^ (w x + 1)) input encUnary :=
     ComputableInPolyTime.binary_to_unary_bounded
-      (ComputableInPolyTime.binary_two_pow.comp (by polytime)) hB hle
-  simpa only [fieldTable, modulusBits, Function.comp_def] using
-    computableInPolyTime_powerMulTable.comp
-      (computableInPolyTime_bits_unary.comp
-        (computableInPolyTime_leastIrreducibleCode.comp (hpow.prod hw)))
+      (ComputableInPolyTime.binary_two_pow.comp (by realize_ppt)) hB hle
+  realize_ppt [fieldTable, modulusBits]
 
 /-- **Horner's rule on coordinate words is polynomial-time**: a fold over the coefficients whose
 states are field elements. -/
+@[local fun_prop]
 theorem computableInPolyTime_hornerWord {α : Type} {input : α ↪ List Bool}
     {tab : α → List (List (List Bool))} {e : α → ℕ} {xp c : α → List Bool}
     (htab : ComputableInPolyTime tab input encTable)
@@ -84,7 +78,7 @@ theorem computableInPolyTime_hornerWord {α : Type} {input : α ↪ List Bool}
     (hc : ComputableInPolyTime c input encBits) :
     ComputableInPolyTime (fun x => hornerWord (tab x) (e x) (xp x) (c x)) input encBits := by
   have hlist : ComputableInPolyTime (fun x => (c x).reverse) input (encList encBool) :=
-    ComputableInPolyTime.bitsToList.comp (by polytime)
+    ComputableInPolyTime.bitsToList.comp (g := fun x => (c x).reverse) (by realize_ppt)
   let encQ := encProd (encProd input encBits) encBool
   have hstep : ComputableInPolyTime
       (fun q : (α × List Bool) × Bool => Cslib.BitString.listXor (e q.1.1)
@@ -92,8 +86,8 @@ theorem computableInPolyTime_hornerWord {α : Type} {input : α ↪ List Bool}
       encQ encBits := by
     have _ : ComputableInPolyTime
         (fun q : (α × List Bool) × Bool => fieldMul (tab q.1.1) q.1.2 (xp q.1.1)) encQ encBits :=
-      computableInPolyTime_fieldMul' (by polytime) (by polytime) (by polytime)
-    exact ComputableInPolyTime.bitsXorWithInput (by polytime) (by polytime)
+      computableInPolyTime_fieldMul' (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    exact ComputableInPolyTime.bitsXorWithInput (by realize_ppt) (by realize_ppt)
   have h := ComputableInPolyTime.foldlWithInput_of_bounded_growth (encIn := input) (encA := encBool)
     (encL := encList encBool) (encB := encBits)
     (list := fun x => (c x).reverse) (init := fun _ => [])
@@ -119,13 +113,7 @@ theorem computableInPolyTime_tableCell {α : Type} {input : α ↪ List Bool}
     (hj : ComputableInPolyTime j input encUnary) (hB : ComputableInPolyTime B input encUnary)
     (hle : ∀ x, 2 ^ (e x + 1) ≤ B x) :
     ComputableInPolyTime (fun x => tableCell (e x) (ℓ x) (i x) (j x)) input encUnary := by
-  have htab := computableInPolyTime_fieldTable_bounded he hB hle
-  have hxp : ComputableInPolyTime (fun x => lowBits (e x) (j x)) input encBits :=
-    ComputableInPolyTime.bitsLow he (ComputableInPolyTime.unary_to_binary.comp hj)
-  have hcc : ComputableInPolyTime (fun x => lowBits (ℓ x) (i x)) input encBits :=
-    ComputableInPolyTime.bitsLow hℓ (ComputableInPolyTime.unary_to_binary.comp hi)
-  have hH := computableInPolyTime_hornerWord htab he hxp hcc
-  have _ := ComputableInPolyTime.bitsBoundedBinaryValueWithInput hB (by polytime)
+  have _ := computableInPolyTime_fieldTable_bounded he hB hle
   have _ : ComputableInPolyTime (fun x => 2 ^ e x) input encUnary :=
     ComputableInPolyTime.binary_to_unary_bounded (ComputableInPolyTime.binary_two_pow.comp he) hB
       fun x => (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (hle x)
@@ -144,7 +132,7 @@ theorem computableInPolyTime_tableCell {α : Type} {input : α ↪ List Bool}
         ((Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (hle x))
     rw [tableCell, boundedBinaryValue_eq, Nat.min_eq_right hlt]
   rw [hfun]
-  polytime
+  realize_ppt
 
 /-- **The seed bits read for an output bit are polynomial-time.** -/
 theorem computableInPolyTime_tablePoint {α : Type} {input : α ↪ List Bool}
@@ -156,9 +144,9 @@ theorem computableInPolyTime_tablePoint {α : Type} {input : α ↪ List Bool}
     ComputableInPolyTime (fun x => tablePoint (N x) (e x) (ℓ x) (z x) (i x)) input encBits := by
   have _ : ComputableInPolyTime (fun p : α × ℕ => tableCell (e p.1) (ℓ p.1) (i p.1) p.2)
       (encProd input encUnary) encUnary :=
-    computableInPolyTime_tableCell (by polytime) (by polytime) (by polytime) (by polytime)
-      (by polytime) fun p => hle p.1
-  polytime [tablePoint]
+    computableInPolyTime_tableCell (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) fun p => hle p.1
+  realize_ppt [tablePoint]
 
 /-! ### The encoding program -/
 
@@ -173,34 +161,15 @@ theorem computableInPolyTime_encodedProgramAt_table {α : Type} {input : α ↪ 
     (hle : ∀ x, 2 ^ (4 * b x + 1) ≤ B x) :
     ComputableInPolyTime (fun x => encodedProgramAt (M x)
       (fun u => MCSP.tableValue (T x) (u.take (n x))) (y x) (b x)) input encBool := by
-  have h4b : ComputableInPolyTime (fun x => 4 * b x) input encUnary := by polytime
-  have hpow2b : ∀ x, 2 ^ b x ≤ B x := fun x =>
-    (Nat.pow_le_pow_right (by norm_num) (by omega)).trans (hle x)
-  have hE : ComputableInPolyTime (fun x => BitString.enumList (b x)) input (encList encBits) :=
-    ComputableInPolyTime.bitsEnumList_of_polyBounded hb (hB.polyBounded.mono hpow2b)
-  have hMb : ComputableInPolyTime (fun x => M x * b x) input encUnary := by polytime
-  have hEn : ComputableInPolyTime (fun x => BitString.enumList (M x * b x)) input
-      (encList encBits) := ComputableInPolyTime.bitsEnumList_of_polyBounded hMb hbud
-  have htest : ComputableInPolyTime (fun p : α × List Bool =>
-      MCSP.tableValue (T p.1) ((p.2.take (M p.1 * b p.1)).take (n p.1)))
-      (encProd input encBits) encBool := by
-    have _ := MCSP.computableInPolyTime_tableValue
-    polytime
-  have hpts := ComputableInPolyTime.filterWithInput
-    (test := fun x z => MCSP.tableValue (T x) ((z.take (M x * b x)).take (n x))) hEn htest
-  have htab := computableInPolyTime_fieldTable_bounded h4b hB hle
-  have hxs : ComputableInPolyTime (fun x => (List.range (M x)).map fun i =>
-      ((y x).drop (i * (4 * b x))).take (4 * b x)) input (encList encBits) := by polytime
-  have helse : ComputableInPolyTime (fun x =>
-      BitString.listDot (((y x).drop (M x * (4 * b x))).take (4 * b x))
-        (ldeVal (fieldTable (4 * b x)) (4 * b x) (b x) (M x) (BitString.enumList (b x))
-          ((BitString.enumList (M x * b x)).filter fun z =>
-            MCSP.tableValue (T x) ((z.take (M x * b x)).take (n x)))
-          ((List.range (M x)).map fun i => ((y x).drop (i * (4 * b x))).take (4 * b x))))
-      input encBool :=
-    ComputableInPolyTime.bitsListDot (by polytime)
-      (computableInPolyTime_ldeVal' htab h4b hb hM hE hpts hxs)
-  exact ComputableInPolyTime.ite_decide (by polytime) (by polytime) helse
+  have h4b : ComputableInPolyTime (fun x => 4 * b x) input encUnary := by realize_ppt
+  have _ := computableInPolyTime_fieldTable_bounded h4b hB hle
+  have _ : ComputableInPolyTime (fun x => BitString.enumList (b x)) input (encList encBits) :=
+    ComputableInPolyTime.bitsEnumList_of_polyBounded hb (hB.polyBounded.mono fun x =>
+      (Nat.pow_le_pow_right (by norm_num) (by omega)).trans (hle x))
+  have _ : ComputableInPolyTime (fun x => BitString.enumList (M x * b x)) input
+      (encList encBits) :=
+    ComputableInPolyTime.bitsEnumList_of_polyBounded (by realize_ppt) hbud
+  realize_ppt [encodedProgramAt, encodedProgramFromPts]
 
 /-! ### The parameters -/
 
@@ -208,9 +177,8 @@ theorem computableInPolyTime_encodedProgramAt_table {α : Type} {input : α ↪ 
 theorem computableInPolyTime_binaryFieldDegree {α : Type} {input : α ↪ List Bool}
     {N : α → ℕ} (hN : ComputableInPolyTime N input encUnary) :
     ComputableInPolyTime (fun x => binaryFieldDegree (N x)) input encUnary := by
-  have _ := (ComputableInPolyTime.unary_clog_const 2).comp hN
-  simp only [binaryFieldDegree_eq]
-  polytime
+  simp_rw [binaryFieldDegree_eq]
+  realize_ppt
 
 /-- `2 ^ (4 b + 1) ≤ 2 ^ 8449 (n + s + 1) ^ 256`: the moduli are polynomially large. -/
 theorem two_pow_polyBlock_le (n s : ℕ) :
@@ -260,34 +228,37 @@ section params
 variable {α : Type} {input : α ↪ List Bool}
 
 /-- The hardness `tableHardness S m` of the encoding is computable from `S` and `m`. -/
+@[local fun_prop]
 theorem computableInPolyTime_tableHardness {S m : α → ℕ}
     (hS : ComputableInPolyTime S input encUnary) (hm : ComputableInPolyTime m input encUnary) :
     ComputableInPolyTime (fun x => tableHardness (S x) (m x)) input encUnary := by
-  polytime [tableHardness]
+  realize_ppt [tableHardness]
 
 /-- The block length `polyBlock n s` is computable from `n` and `s`. -/
+@[local fun_prop]
 theorem computableInPolyTime_polyBlock {n s : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hs : ComputableInPolyTime s input encUnary) :
     ComputableInPolyTime (fun x => polyBlock (n x) (s x)) input encUnary := by
-  polytime [polyBlock]
+  realize_ppt [polyBlock]
 
 /-- The number of blocks `polyBlocks n s` is computable from `n` and `s`. -/
+@[local fun_prop]
 theorem computableInPolyTime_polyBlocks {n s : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hs : ComputableInPolyTime s input encUnary) :
     ComputableInPolyTime (fun x => polyBlocks (n x) (s x)) input encUnary := by
-  polytime [polyBlocks, polyBlock]
+  realize_ppt [polyBlocks]
 
 /-- The block size `tableBlock n S m` of the design is computable from `n`, `S` and `m`. -/
 theorem computableInPolyTime_tableBlock {n S m : α → ℕ}
     (hn : ComputableInPolyTime n input encUnary) (hS : ComputableInPolyTime S input encUnary)
     (hm : ComputableInPolyTime m input encUnary) :
     ComputableInPolyTime (fun x => tableBlock (n x) (S x) (m x)) input encUnary := by
-  polytime [tableBlock, polyArity, polyBlocks, polyBlock, tableHardness]
+  realize_ppt [tableBlock, polyArity]
 
 /-- The design parameter `tableLog m` is computable from `m`. -/
 theorem computableInPolyTime_tableLog {m : α → ℕ} (hm : ComputableInPolyTime m input encUnary) :
     ComputableInPolyTime (fun x => tableLog (m x)) input encUnary := by
-  polytime [tableLog]
+  realize_ppt [tableLog]
 
 /-- **The seed length is computable**, in unary, from `n`, `S` and `m`: the field has at most
 `2 N` elements for the block size `N`. -/
@@ -296,13 +267,13 @@ theorem computableInPolyTime_tableSeedLength {n S m : α → ℕ}
     (hm : ComputableInPolyTime m input encUnary) :
     ComputableInPolyTime (fun x => tableSeedLength (n x) (S x) (m x)) input encUnary := by
   have hN := computableInPolyTime_tableBlock hn hS hm
-  have hpow : ComputableInPolyTime (fun x => 2 ^ binaryFieldDegree (tableBlock (n x) (S x) (m x)))
+  have _ : ComputableInPolyTime (fun x => 2 ^ binaryFieldDegree (tableBlock (n x) (S x) (m x)))
       input encUnary :=
     ComputableInPolyTime.binary_to_unary_bounded
       (ComputableInPolyTime.binary_two_pow.comp (computableInPolyTime_binaryFieldDegree hN))
       (ComputableInPolyTime.unary_mul' (.const 4) hN) fun x =>
         (Nat.pow_le_pow_right (by norm_num) (Nat.le_succ _)).trans (two_pow_degree_le _ _)
-  exact hN.unary_mul' hpow
+  realize_ppt [tableSeedLength]
 
 end params
 
@@ -315,22 +286,22 @@ theorem computableInPolyTime_tableGeneratorList {α : Type} {input : α ↪ List
     (hz : ComputableInPolyTime z input encBits) :
     ComputableInPolyTime (fun x => tableGeneratorList (S x) (m x) (T x) (z x)) input
       encBits := by
-  refine ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_
+  refine ComputableInPolyTime.mapToBitsWithInput (by realize_ppt) ?_
   have hfst := ComputableInPolyTime.fst input encUnary
   have hn : ComputableInPolyTime (fun p : α × ℕ => Nat.log 2 (T p.1).length)
-      (encProd input encUnary) encUnary := by polytime
+      (encProd input encUnary) encUnary := by realize_ppt
   have hs := computableInPolyTime_tableHardness (hS.comp hfst) (hm.comp hfst)
-  have hb := computableInPolyTime_polyBlock hn hs
   have hN := computableInPolyTime_tableBlock hn (hS.comp hfst) (hm.comp hfst)
   have hBc : ComputableInPolyTime (fun p : α × ℕ => 2 ^ 8449 * (Nat.log 2 (T p.1).length +
-      tableHardness (S p.1) (m p.1) + 1) ^ 256) (encProd input encUnary) encUnary := by polytime
+      tableHardness (S p.1) (m p.1) + 1) ^ 256) (encProd input encUnary) encUnary := by fun_prop
   have hpoint := computableInPolyTime_tablePoint hN (computableInPolyTime_binaryFieldDegree hN)
-    (computableInPolyTime_tableLog (hm.comp hfst)) (ComputableInPolyTime.snd input encUnary)
+    (computableInPolyTime_tableLog (hm.comp hfst)) (.snd input encUnary)
     (ComputableInPolyTime.unary_mul' (.const 4) hN) (hz.comp hfst) fun p => two_pow_degree_le _ _
-  have hlenT := (by polytime : ComputableInPolyTime (fun p : α × ℕ => (T p.1).length)
+  have hlenT := (by realize_ppt : ComputableInPolyTime (fun p : α × ℕ => (T p.1).length)
     (encProd input encUnary) encUnary).polyBounded
-  refine computableInPolyTime_encodedProgramAt_table (computableInPolyTime_polyBlocks hn hs) hb
-    hn hBc (hT.comp hfst) hpoint ?_ fun p => two_pow_polyBlock_le _ _
+  refine computableInPolyTime_encodedProgramAt_table (computableInPolyTime_polyBlocks hn hs)
+    (computableInPolyTime_polyBlock hn hs) hn hBc (hT.comp hfst) hpoint ?_
+    fun p => two_pow_polyBlock_le _ _
   refine ((hlenT.add (.const 1)).mul hBc.polyBounded).mono fun p => ?_
   exact (two_pow_polyBlocks_mul_le _ _).trans (Nat.mul_le_mul_right _ (two_pow_log_le _))
 
