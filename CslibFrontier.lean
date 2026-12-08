@@ -11850,6 +11850,7 @@ public import CslibFrontier.Computability.Complexity.Classes.PH.Kannan
 public import CslibFrontier.Computability.Probabilistic.Memoize
 public import CslibFrontier.Computability.Circuit.Arithmetic.GeneralLowerBound
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.BoxRecordWitness.Exec
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Encrypted
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Guard
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Resume
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Decomp

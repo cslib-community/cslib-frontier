@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
-import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
 import CslibFrontier.Tactic.PolyTime
@@ -78,21 +77,13 @@ private theorem multiQueryGame_nmacDigest {width : ℕ → ℕ}
       (PRF.hashThenPRFWordHash id width (PRF.nmacDigest width F)) guess n =
     UHF.multiQueryGame pure (fun _ d => PRF.boundedBlockWordValid width ℓ d)
       (fun _ d (key : BitString d) => cascadeFamily width F (List.ofFn key)) guess n := by
-  refine UHF.multiQueryGame_congr ?_ ?_
-  · intro d hd
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-    subst d
-    rfl
-  · intro d hd key left right _ _
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hd
-    subst d
-    have hk : (List.ofFn key).length ≤ width n := List.length_ofFn.trans_le hFits
-    constructor
-    · intro h
-      exact List.append_cancel_right (BitString.ofList_injOn _
-        (PRF.length_nmacDigest hlen hk left) (PRF.length_nmacDigest hlen hk right) h)
-    · intro h
-      simp only [PRF.hashThenPRFWordHash, PRF.nmacDigest, h]
+  rw [PRF.multiQueryGame_hashThenPRFWordHash_eq guess n
+    (fun key msg hk _ => PRF.length_nmacDigest hlen (hk.trans_le hFits) msg)]
+  refine UHF.multiQueryGame_congr (fun _ _ => rfl) fun _ _ key left right _ _ => ?_
+  constructor
+  · exact List.append_cancel_right
+  · intro h
+    simp only [PRF.nmacDigest, h]
 
 /-- Theorem 6.7 of [BonehShoup2023], v0.6, §6.5.1.2, printed p. 234, for word NMAC with the
 zero-padding embedding. A PRF from `width n` bits to `n` bits with `n`-bit keys yields a PRF on
