@@ -13,7 +13,6 @@ public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step

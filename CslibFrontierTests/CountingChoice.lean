@@ -5,6 +5,7 @@ Authors: Christian Reitwiessner
 -/
 
 import CslibFrontier.Computability.Complexity.Classes.ModP.Time
+import CslibFrontier.Computability.Complexity.Classes.SharpP.PaddedCount
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.ChoiceTable
 import Mathlib.Tactic.FinCases
 
@@ -72,5 +73,9 @@ example : (Set.univ : Set (List Bool)) ∈ ParityTIME encBits (fun _ => 0) := by
   have empty : (∅ : Set (List Bool)) ∈ ParityTIME encBits (fun _ => 0) :=
     ⟨fun _ => 2, two_mem, fun _ => by simp⟩
   simpa only [Set.compl_empty] using compl_mem_ParityTIME empty
+
+/-- Two identical accepting occurrences still give nondeterministic acceptance at the same clock. -/
+example : (Set.univ : Set (List Bool)) ∈ NTIME encBits (fun _ => 0) :=
+  mem_NTIME_of_mem_SharpTIME two_mem (fun _ => by simp)
 
 end CslibFrontierTests.CountingChoice

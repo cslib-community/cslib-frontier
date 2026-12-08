@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
-public import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
+import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Word
+import CslibFrontier.Crypto.Computational.PointchevalSandersSig.Security
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
@@ -23,7 +23,6 @@ and constant-group nonvacuity of `PSAssumptionHard` (`not_psAssumptionHard_const
 
 set_option linter.privateModule false
 
-public section
 
 namespace CslibFrontierTests.Crypto.PointchevalSandersSigSecurity
 
@@ -41,6 +40,14 @@ example : (unitOrOne 7 0 : ZMod 7) = 1 ∧ (unitOrOne 7 4 : ZMod 7) = 4 := by
 /-- Word-level exponent accumulation matches the scalar key-exponent `2 + 5 * 3 + 4 * 6 ≡ 6 (mod 7)`
 from `PointchevalSandersSig`. -/
 example : addScaledNat 7 2 2 [3, 6] [5, 4] = 6 := by decide
+
+/-- `scalarModDecoder 7` accepts canonical residues in `0..6` and rejects out-of-range (`7`) and
+non-canonical (`[false]`, whose `ofBits [false] = 0` differs from `encNat 0 = []`) words. -/
+example :
+    scalarModDecoder 7 (encNat 3) = some (3 : ZMod 7) ∧
+    scalarModDecoder 7 (encNat 7) = none ∧
+    scalarModDecoder 7 [false] = none := by
+  decide
 
 /-- Canonical message-vector codec accepts valid `2`-element vectors modulo `7` and rejects
 out-of-range and wrong-length encodings. -/
@@ -95,7 +102,7 @@ private theorem isPPT_breakZeroPSAdversary (P : PairingGroupFamily) :
 /-- `PSAssumptionHard` fails for every fixed pairing group description `d`: outputting `s* = 0`
 and `(g₀, 0)` with zero queries succeeds whenever `x = 0`, which happens with probability
 `1 / q`. -/
-theorem not_psAssumptionHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
+private theorem not_psAssumptionHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
     ¬ PSAssumptionHard P fun _ => PMF.pure d := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro hPS

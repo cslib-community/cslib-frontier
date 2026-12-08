@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Conditioning
 public import CslibFrontier.Probability.MinEntropy
-public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.StatisticalDistance
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

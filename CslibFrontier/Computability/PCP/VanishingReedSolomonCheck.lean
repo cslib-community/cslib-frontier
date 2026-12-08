@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
@@ -87,16 +86,17 @@ theorem vanishingReedSolomonCheck_complete
 
 /-- If the input is at relative distance at least `δ` from the vanishing code, the combined
 check rejects with probability at least `min s (δ / 2)`, where `s` is the quotient check's
-rejection bound at relative distance `δ / 2`. The product-check coordinate is uniform,
-with no independence requirement between the two checks. -/
+rejection bound for the supplied quotient and proof at relative distance `δ / 2`.
+Only the product-check coordinate needs to have a uniform marginal. -/
 theorem vanishingReedSolomonCheck_rejection_ge [Fintype ι] [Nonempty ι]
     (coins : PMF Seed) (coordinate : Seed → ι)
     (huniform : coins.map coordinate = Cslib.Probability.PMF.uniformOfFintype ι)
     (checkQuotient : (ι → F) → Proof → Seed → Bool) {δ s : ℝ}
-    (hsound : ∀ v p,
-      (∀ q ∈ reedSolomon α (k - H.card), δ / 2 ≤ (hammingDist v q : ℝ) / Fintype.card ι) →
-      s ≤ (coins.toOuterMeasure {seed | checkQuotient v p seed = false}).toReal)
     (word quotient : ι → F) (proof : Proof)
+    (hsound :
+      (∀ q ∈ reedSolomon α (k - H.card),
+        δ / 2 ≤ (hammingDist quotient q : ℝ) / Fintype.card ι) →
+      s ≤ (coins.toOuterMeasure {seed | checkQuotient quotient proof seed = false}).toReal)
     (hfar : ∀ w ∈ vanishingReedSolomon α H k, δ ≤ (hammingDist word w : ℝ) / Fintype.card ι) :
     min s (δ / 2) ≤
       (coins.toOuterMeasure
@@ -110,7 +110,7 @@ theorem vanishingReedSolomonCheck_rejection_ge [Fintype ι] [Nonempty ι]
     Cslib.Probability.PMF.toOuterMeasure_toReal_mono coins h
   by_cases hquotient :
       ∀ q ∈ reedSolomon α (k - H.card), δ / 2 ≤ (hammingDist quotient q : ℝ) / Fintype.card ι
-  · refine (min_le_left _ _).trans ((hsound quotient proof hquotient).trans (hmono ?_))
+  · refine (min_le_left _ _).trans ((hsound hquotient).trans (hmono ?_))
     intro seed hseed
     change checkQuotient quotient proof seed = false at hseed
     simp [rejected, vanishingReedSolomonCheck, hseed]
@@ -214,13 +214,10 @@ theorem isCostBounded_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finse
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (vanishingReedSolomonRandomCheck α H r l coordinate checkQuotient)
       (max r l * coinPrice 1 + (q + 2) * queryPrice) := by
-  rw [vanishingReedSolomonRandomCheck, ProbOracleComp.sample_eq_liftLeft]
-  refine ((BitString.isCostBounded_sampleList coinPrice (max r l)).liftLeft
-    fun _ => le_rfl).bind fun tape => ?_
-  have h := isQueryBounded_vanishingReedSolomonOracleCheck α H (fun t => coordinate (t.take l))
-    (fun t => checkQuotient (t.take r)) tape (hq (tape.take r))
-  exact (h.isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
-    fun _ => le_rfl).liftRight fun _ => le_rfl
+  exact ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max r l)
+    (fun tape => isQueryBounded_vanishingReedSolomonOracleCheck α H
+      (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape (hq (tape.take r)))
+    coinPrice queryPrice
 
 /-- For fixed word, quotient, and proof replies, the sampled program has the law of applying the
 Boolean check to the two prefixes of one uniform tape. -/
@@ -241,20 +238,21 @@ theorem evalWith_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finset F) 
     evalPure_vanishingReedSolomonOracleCheck]
   rfl
 
-/-- The shared tape preserves the quotient verifier's rejection bound at distance `δ / 2` and
-the coordinate's uniform law. This is the soundness step of [BenSassonSudan2008], §4.1, with the
-coordinate law supplied by a decoder on `l` bits. -/
+/-- The shared tape preserves the rejection bound for the supplied quotient and proof
+at distance `δ / 2` and the coordinate's uniform law. This is the soundness step of
+[BenSassonSudan2008], §4.1, with the coordinate law supplied by a decoder on `l` bits. -/
 theorem vanishingReedSolomonRandomCheck_rejection_ge [Fintype ι] [Nonempty ι]
     {α : ι → F} {H : Finset F} {k r l : ℕ} {δ s : ℝ}
     (coordinate : List Bool → ι)
     (huniform : (BitString.uniformList l).map coordinate =
       Cslib.Probability.PMF.uniformOfFintype ι)
     (checkQuotient : List Bool → OracleComp ((fun _ : ι => F) ⊕ₒ proofSpec) Bool)
-    (hsound : ∀ v p,
-      (∀ q ∈ reedSolomon α (k - H.card), δ / 2 ≤ (hammingDist v q : ℝ) / Fintype.card ι) →
-      s ≤ ((BitString.uniformList r).toOuterMeasure
-        {seed | evalPure (sumPure v p) (checkQuotient seed) = false}).toReal)
     (word quotient : ι → F) (proof : (p : κ) → proofSpec p)
+    (hsound :
+      (∀ q ∈ reedSolomon α (k - H.card),
+        δ / 2 ≤ (hammingDist quotient q : ℝ) / Fintype.card ι) →
+      s ≤ ((BitString.uniformList r).toOuterMeasure
+        {seed | evalPure (sumPure quotient proof) (checkQuotient seed) = false}).toReal)
     (hfar : ∀ w ∈ vanishingReedSolomon α H k, δ ≤ (hammingDist word w : ℝ) / Fintype.card ι) :
     min s (δ / 2) ≤ ((evalWith (sumHandler ProbComp.unifOracle
       (fun i => PMF.pure (sumPure word (sumPure quotient proof) i)))
@@ -263,14 +261,15 @@ theorem vanishingReedSolomonRandomCheck_rejection_ge [Fintype ι] [Nonempty ι]
   rw [evalWith_vanishingReedSolomonRandomCheck, PMF.toOuterMeasure_map_apply]
   refine vanishingReedSolomonCheck_rejection_ge (BitString.uniformList (max r l))
     (coordinate ∘ List.take l) ?_ (fun v p t => evalPure (sumPure v p) (checkQuotient (t.take r)))
-    ?_ word quotient proof hfar
+    word quotient proof ?_ hfar
   · rw [← PMF.map_comp, BitString.uniformList_take (le_max_right r l), huniform]
-  · intro v p h
-    let rejected : Set (List Bool) := {seed | evalPure (sumPure v p) (checkQuotient seed) = false}
+  · intro h
+    let rejected : Set (List Bool) :=
+      {seed | evalPure (sumPure quotient proof) (checkQuotient seed) = false}
     change s ≤ ((BitString.uniformList (max r l)).toOuterMeasure (List.take r ⁻¹' rejected)).toReal
     rw [← PMF.toOuterMeasure_map_apply (List.take r),
       BitString.uniformList_take (le_max_left r l)]
-    exact hsound v p h
+    exact hsound h
 
 end OracleQueries
 

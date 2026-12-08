@@ -332,14 +332,6 @@ private theorem mem_take_iff_idxOf_lt_of_mem {l : List α} {r : α} (hr : r ∈ 
           ← ih hrt k']
         simp [Ne.symm har]
 
-private theorem count_take_idxOf_self (l : List α) (r : α) :
-    (l.take (l.idxOf r)).count r = 0 := by
-  rw [List.count_eq_zero]
-  intro h
-  have hr : r ∈ l := List.mem_of_mem_take h
-  have := (mem_take_iff_idxOf_lt_of_mem hr _).1 h
-  omega
-
 /-- Under `TimestampInv`, moving `r` on a repeat access leaves `x ≠ r` ahead of `r` iff `x` was
 ahead of `r` and appeared at least twice since `r`'s last access. -/
 theorem idxOf_timestampStep_lt_self_iff {m : TimestampMem α} (hm : IsArrangement m.list)
@@ -481,44 +473,33 @@ theorem sum_orderedPairs_idxOf [Fintype α] {m₀ l : List α} (hm₀ : IsArrang
       ((if r = p.1 ∧ l.idxOf p.2 < l.idxOf p.1 then 1 else 0) +
         (if r = p.2 ∧ l.idxOf p.1 < l.idxOf p.2 then 1 else 0)) =
       l.idxOf r := by
-  rw [Finset.sum_add_distrib]
-  have h1 :
-      ∑ p ∈ orderedPairs m₀, (if r = p.1 ∧ l.idxOf p.2 < l.idxOf p.1 then 1 else 0) =
-        (Finset.univ.filter fun x => m₀.idxOf r < m₀.idxOf x ∧ l.idxOf x < l.idxOf r).card := by
-    rw [Finset.sum_boole, Nat.cast_id, ← Finset.card_map (Function.Embedding.sectR r α)]
+  have hslice (e : α ↪ α × α) (P : α × α → Prop) [DecidablePred P]
+      (Q : α → Prop) [DecidablePred Q]
+      (hiff : ∀ a b, (m₀.idxOf a < m₀.idxOf b ∧ P (a, b)) ↔ ∃ x, Q x ∧ e x = (a, b)) :
+      ∑ p ∈ orderedPairs m₀, (if P p then 1 else 0) = (Finset.univ.filter Q).card := by
+    rw [Finset.sum_boole, Nat.cast_id, ← Finset.card_map e]
     congr 1
     ext ⟨a, b⟩
-    simp only [Finset.mem_filter, orderedPairs, Finset.mem_univ, true_and, Finset.mem_map,
-      Function.Embedding.sectR_apply, Prod.mk.injEq]
-    constructor
-    · rintro ⟨hord, rfl, hlt⟩
-      exact ⟨b, ⟨hord, hlt⟩, rfl, rfl⟩
-    · rintro ⟨x, ⟨hord, hlt⟩, rfl, rfl⟩
-      exact ⟨hord, rfl, hlt⟩
-  have h2 :
-      ∑ p ∈ orderedPairs m₀, (if r = p.2 ∧ l.idxOf p.1 < l.idxOf p.2 then 1 else 0) =
-        (Finset.univ.filter fun x => m₀.idxOf x < m₀.idxOf r ∧ l.idxOf x < l.idxOf r).card := by
-    rw [Finset.sum_boole, Nat.cast_id, ← Finset.card_map (Function.Embedding.sectL α r)]
-    congr 1
-    ext ⟨a, b⟩
-    simp only [Finset.mem_filter, orderedPairs, Finset.mem_univ, true_and, Finset.mem_map,
-      Function.Embedding.sectL_apply, Prod.mk.injEq]
-    constructor
-    · rintro ⟨hord, rfl, hlt⟩
-      exact ⟨a, ⟨hord, hlt⟩, rfl, rfl⟩
-    · rintro ⟨x, ⟨hord, hlt⟩, rfl, rfl⟩
-      exact ⟨hord, rfl, hlt⟩
-  rw [h1, h2, ← Finset.card_union_of_disjoint]
+    simpa only [Finset.mem_filter, orderedPairs, Finset.mem_univ, true_and, Finset.mem_map] using
+      hiff a b
+  rw [Finset.sum_add_distrib,
+    hslice (Function.Embedding.sectR r α) _
+      (fun x => m₀.idxOf r < m₀.idxOf x ∧ l.idxOf x < l.idxOf r) (fun a b => by
+        simp only [Function.Embedding.sectR_apply, Prod.mk.injEq]
+        grind),
+    hslice (Function.Embedding.sectL α r) _
+      (fun x => m₀.idxOf x < m₀.idxOf r ∧ l.idxOf x < l.idxOf r) (fun a b => by
+        simp only [Function.Embedding.sectL_apply, Prod.mk.injEq]
+        grind),
+    ← Finset.card_union_of_disjoint]
   · conv_rhs => rw [← card_filter_idxOf_lt hl r]
     congr 1
     ext x
     simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro (⟨_, h⟩ | ⟨_, h⟩) <;> exact h
-    · intro h
-      have hxr : x ≠ r := fun he => by rw [he] at h; omega
-      have hne : m₀.idxOf x ≠ m₀.idxOf r := fun he => hxr (hm₀.idxOf_inj.1 he)
-      omega
+    refine ⟨fun h => h.elim And.right And.right, fun h => ?_⟩
+    have hne : m₀.idxOf x ≠ m₀.idxOf r :=
+      fun he => (by omega : l.idxOf x ≠ l.idxOf r) (congrArg l.idxOf (hm₀.idxOf_inj.1 he))
+    omega
   · exact Finset.disjoint_left.2 fun x hx1 hx2 => by
       simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx1 hx2
       omega
@@ -965,13 +946,8 @@ theorem sum_orderedPairs_tsCost [Fintype α] {m₀ : List α} (hm₀ : IsArrange
   have hord := (hrel p hp).order_iff
   have hrev : m.list.idxOf p.1 < m.list.idxOf p.2 ↔ (ph p).tsOrder = false := by
     have hneq : m.list.idxOf p.1 ≠ m.list.idxOf p.2 := fun h => hne (hm.idxOf_inj.1 h)
-    cases hts : (ph p).tsOrder
-    · simp only [hts, Bool.false_eq_true, iff_false] at hord
-      simp only [iff_true]
-      omega
-    · simp only [hts, iff_true] at hord
-      simp only [Bool.true_eq_false, iff_false]
-      omega
+    rw [Bool.eq_false_iff, Ne, ← hord]
+    exact ⟨by omega, by omega⟩
   simp only [PairPhase.tsCost, hord, hrev]
 
 /-- Sum a pairwise step potential inequality over `orderedPairs m₀` and substitute the pairwise

@@ -39,7 +39,7 @@ analysis of [Hertli][Hertli2011] uses.
   `sum_guessProb_sub`). Hertli conditions on the first variable of a random order of the
   unassigned variables. Here the order is on all `n` variables; the event only depends on the
   unassigned variables placed before `x`, so it is the event of independent inclusion of the
-  unassigned variables (`guessProb_eq_integral`, by `bernoulliProb_union_of_forall_insert`), and
+  unassigned variables (`guessProb_eq_integral`, by `bernProb_union_of_forall_insert`), and
   the identity is `card_add_one_mul_integral_bernoulliProb` (original).
 * **The guess bound for frozen variables**: if the clauses of `φ` have at most `k` literals,
   `w ≥ ∑ i < h, (k - 1) ^ i` and `x` is frozen, then `guessProb φ w T σ x ≤ 1 - qbar k h`
@@ -230,8 +230,9 @@ only on the unassigned variables placed before `x`, so the guess probability is 
 independently with probability `r`. -/
 theorem guessProb_eq_integral (φ : CNF (Fin n)) (w : ℕ) (T : Finset (Fin n)) (σ : Fin n → Bool)
     (x : Fin n) :
-    guessProb φ w T σ x = ∫ r in (0 : ℝ)..1, bernoulliProb (Tᶜ.erase x) r fun S =>
-      ¬ WImplied φ w (restrict σ (T ∪ S)) x (σ x) := by
+    guessProb φ w T σ x = ∫ r in (0 : ℝ)..1,
+      Cslib.Combinatorics.BernoulliSubset.bernProb (Tᶜ.erase x) r fun S =>
+        ¬ WImplied φ w (restrict σ (T ∪ S)) x (σ x) := by
   unfold guessProb
   rw [card_filter_placedBefore_div_factorial_eq_integral x
     fun S => ¬ WImplied φ w (restrict σ (T ∪ S)) x (σ x)]
@@ -239,7 +240,7 @@ theorem guessProb_eq_integral (φ : CNF (Fin n)) (w : ℕ) (T : Finset (Fin n)) 
   have hU : univ.erase x = Tᶜ.erase x ∪ T.erase x :=
     ext fun y => by by_cases hy : y ∈ T <;> simp [hy]
   rw [hU]
-  exact bernoulliProb_union_of_forall_insert
+  exact Cslib.Combinatorics.BernoulliSubset.bernProb_union_of_forall_insert
     (disjoint_left.2 fun y hy hy' => (mem_compl.1 (mem_erase.1 hy).2) (mem_erase.1 hy').2)
     fun v hv S => by rw [union_insert, insert_eq_of_mem (mem_union_left S (mem_erase.1 hv).2)]
 

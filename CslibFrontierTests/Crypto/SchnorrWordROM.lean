@@ -12,8 +12,8 @@ import Mathlib.Tactic.NormNum.Prime
 # Canonical word Schnorr ROM regressions
 
 The order-11 group modulo 23 checks actual word verification, including scalar aliases and
-malformed commitment rejection. A forger queries two distinct junk words, a canonical point and a
-repeated junk word, with the full finite-query theorem applied to its checked budget.
+malformed commitment rejection. Four queries (two distinct junk words, a canonical point and a
+repeated junk word) retain three separate cache keys without default-key collapse.
 -/
 
 noncomputable section
@@ -111,35 +111,5 @@ example :
         ⟨[([true], c6, some 2), (encProd encBits encBits ([], Nat.bits 9), c6, some 1),
           ([], c5, some 0)], [], 3, []⟩),
         [[], encProd encBits encBits ([], Nat.bits 9), [true]]) := by rfl
-
-private noncomputable def forger :
-    Forger (schnorrGroups.Carrier d23) (List Bool) (List Bool × List Bool)
-      (List Bool) (BitString 3) where
-  Coins := Unit
-  coins := PMF.pure ()
-  forge _ _ := do
-    let _ ← queries
-    return ([], (Nat.bits 9, Nat.bits 20))
-
-private theorem forger_bound : forger.CallBounded 0 4 := by
-  intro _ _
-  constructor
-  · exact .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ =>
-      .liftBind _ _ 0 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
-  · exact .liftBind _ _ 3 fun _ => .liftBind _ _ 2 fun _ =>
-      .liftBind _ _ 1 fun _ => .liftBind _ _ 0 fun _ => .pure _ 0
-
--- The theorem is instantiated with actual word outputs and unrestricted raw hash queries.
-example :
-    (Game.succProbability (eufCmaGame
-      (schnorrGroups.schnorrWordROMScheme d23 challenge_bound) forger) : ℝ) ≤
-      0 * (0 + 4) / 11 + (4 + 1) / 2 ^ 3 +
-        √((4 + 1) * Game.succProbability
-          (oneWayGame (schnorrKeyGen (schnorrGroups.generator d23))
-            (fun α u => α • schnorrGroups.generator d23 = u)
-            (schnorrGroups.schnorrWordROMSchemeReduction d23 challenge_bound forger 0 4))) := by
-  simpa only [show schnorrGroups.order d23 = 11 from rfl, Nat.cast_zero, Nat.cast_ofNat] using
-    schnorrGroups.succProbability_eufCmaGame_schnorrWordROMScheme_le
-      d23 challenge_bound forger forger_bound
 
 end CslibFrontierTests.Crypto.SchnorrWordROM

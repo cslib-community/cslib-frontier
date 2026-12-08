@@ -9,9 +9,9 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.LTF
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Foundations.Data.BitString.Threshold
-import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fin.Tuple.Sort
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -62,189 +62,120 @@ namespace Cslib.Communication
 open Finset Cslib Cslib.BitString Cslib.Communication Cslib.Circuits.Boolean.WeightedThreshold
 open scoped BigOperators
 
+/-- Splitting a weighted sum against a masked character `1_{p z} * χ_S(w z)` into the difference
+of the sums over its even-parity (`+1`) and odd-parity (`-1`) fibers. -/
+private theorem sum_mul_ite_chi_eq_sub {Z ι : Type*} [Fintype Z]
+    (f : Z → ℝ) (S : Finset ι) (w : Z → ι → Bool) (p : Z → Prop) [DecidablePred p] :
+    ∑ z : Z, f z * (if p z then chi ℝ S (w z) else 0) =
+      (∑ z ∈ univ.filter fun z => p z ∧ parityOn S (w z) = false, f z) -
+      (∑ z ∈ univ.filter fun z => p z ∧ parityOn S (w z) = true, f z) := by
+  have hterm (z : Z) : (if p z then chi ℝ S (w z) else 0) =
+      (if p z ∧ parityOn S (w z) = false then (1 : ℝ) else 0) -
+      (if p z ∧ parityOn S (w z) = true then 1 else 0) := by
+    rw [chi_eq_neg_one_pow_parityOn]
+    by_cases hp : p z <;> cases parityOn S (w z) <;> simp [hp]
+  simp only [hterm, mul_sub, mul_ite, mul_one, mul_zero, sum_sub_distrib, ← sum_filter]
+
 /-- Fourier-rectangle bound for an equality predicate restricted to local subsets `p` and `q`:
 `|𝔼_ν[g(x, y) * 1_{p x ∧ q y ∧ u x = v y}]| ≤ 4 * discrepancy ν g`. -/
-private theorem abs_sum_mul_indicator_eq_le {X Y : Type*} [Fintype X] [Fintype Y]
-    (ν : PMF (X × Y)) (g : X → Y → Bool) (m : ℕ)
-    (u : X → BitString m) (v : Y → BitString m)
-    (p : X → Prop) (q : Y → Prop) [DecidablePred p] [DecidablePred q] :
+private theorem abs_sum_mul_indicator_eq_le {X Y α : Type*} [Fintype X] [Fintype Y]
+    (ν : PMF (X × Y)) (g : X → Y → Bool) (u : X → α) (v : Y → α)
+    (p : X → Prop) (q : Y → Prop) [DecidablePred p] [DecidablePred q] [DecidableEq α] :
     |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
       (if p x ∧ q y ∧ u x = v y then (1 : ℝ) else 0)| ≤ 4 * discrepancy ν g := by
-  classical
-  have hind : ∀ (x : X) (y : Y),
+  let e (a : α) : X → Bool := fun x' => decide (a = u x')
+  have he (x : X) (y : Y) : e (u x) = e (v y) ↔ u x = v y :=
+    ⟨fun h => Eq.symm (by simpa [e] using (congrFun h x).symm), fun h => h ▸ rfl⟩
+  have hind (x : X) (y : Y) :
       (if p x ∧ q y ∧ u x = v y then (1 : ℝ) else 0) =
-        ((2 : ℝ) ^ m)⁻¹ * ∑ S : Finset (Fin m),
-          (if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0) := by
-    intro x y
-    by_cases hpx : p x <;> by_cases hqy : q y
-    · simp only [hpx, hqy, true_and, ↓reduceIte]
-      rw [sum_chi_mul_chi, Fintype.card_fin]
-      by_cases huv : u x = v y
-      · simp only [huv, ↓reduceIte]
-        exact (inv_mul_cancel₀ (by positivity : (2 : ℝ) ^ m ≠ 0)).symm
-      · simp [huv]
-    · simp [hpx, hqy]
-    · simp [hpx, hqy]
-    · simp [hpx, hqy]
+        ((2 : ℝ) ^ Fintype.card X)⁻¹ * ∑ S : Finset X,
+          (if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0) := by
+    by_cases hpx : p x <;> by_cases hqy : q y <;> simp only [hpx, hqy, true_and, false_and,
+      ↓reduceIte, zero_mul, mul_zero, sum_const_zero]
+    rw [sum_chi_mul_chi]
+    simp only [he]
+    split_ifs <;> simp
   have hswap :
       ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
         (if p x ∧ q y ∧ u x = v y then (1 : ℝ) else 0) =
-      ((2 : ℝ) ^ m)⁻¹ * ∑ S : Finset (Fin m),
+      ((2 : ℝ) ^ Fintype.card X)⁻¹ * ∑ S : Finset X,
         ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0)) := by
-    simp_rw [hind]
-    rw [Finset.mul_sum]
-    trans (∑ x : X, ∑ S : Finset (Fin m), ∑ y : Y,
-      ((2 : ℝ) ^ m)⁻¹ * ((ν (x, y)).toReal * signVal (g x y) *
-        ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0))))
-    · refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun y _ => ?_
-      rw [Finset.mul_sum, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun S _ => by ring
-    · rw [Finset.sum_comm]
-      refine Finset.sum_congr rfl fun S _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun x _ => ?_
-      rw [Finset.mul_sum]
-  have hS_le : ∀ S : Finset (Fin m),
+          ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0)) := by
+    simp_rw [hind, mul_left_comm _ (((2 : ℝ) ^ Fintype.card X)⁻¹), ← mul_sum]
+    congr 1
+    simp_rw [mul_sum]
+    exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+  have hS_le (S : Finset X) :
       |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-        ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0))| ≤
-      4 * discrepancy ν g := fun S => by
-    let A₁ : Finset X := Finset.univ.filter fun x => p x ∧ chi ℝ S (u x) = 1
-    let A₂ : Finset X := Finset.univ.filter fun x => p x ∧ chi ℝ S (u x) = -1
-    let B₁ : Finset Y := Finset.univ.filter fun y => q y ∧ chi ℝ S (v y) = 1
-    let B₂ : Finset Y := Finset.univ.filter fun y => q y ∧ chi ℝ S (v y) = -1
-    have hchi_pm : ∀ w : BitString m, chi ℝ S w = 1 ∨ chi ℝ S w = -1 := fun w => by
-      have hsq : chi ℝ S w ^ 2 = 1 := by
-        rw [sq, chi_mul_chi, symmDiff_self, Finset.bot_eq_empty, chi_empty]
-      exact sq_eq_one_iff.1 hsq
-    have hA_eq : ∀ x : X, (if p x then chi ℝ S (u x) else 0) =
-        (if x ∈ A₁ then (1 : ℝ) else 0) - (if x ∈ A₂ then 1 else 0) := fun x => by
-      by_cases hpx : p x
-      · rcases hchi_pm (u x) with h1 | h1 <;> simp [A₁, A₂, hpx, h1] <;> norm_num
-      · simp [A₁, A₂, hpx]
-    have hB_eq : ∀ y : Y, (if q y then chi ℝ S (v y) else 0) =
-        (if y ∈ B₁ then (1 : ℝ) else 0) - (if y ∈ B₂ then 1 else 0) := fun y => by
-      by_cases hqy : q y
-      · rcases hchi_pm (v y) with h1 | h1 <;> simp [B₁, B₂, hqy, h1] <;> norm_num
-      · simp [B₁, B₂, hqy]
-    let R (A : Finset X) (B : Finset Y) : ℝ :=
-      ∑ x ∈ A, ∑ y ∈ B, (ν (x, y)).toReal * signVal (g x y)
-    have hR_ind : ∀ (A : Finset X) (B : Finset Y),
-        R A B = ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          ((if x ∈ A then (1 : ℝ) else 0) * (if y ∈ B then 1 else 0)) := fun A B => by
-      dsimp only [R]
-      trans (∑ x : X, if x ∈ A then ∑ y ∈ B, (ν (x, y)).toReal * signVal (g x y) else 0)
-      · rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-      · refine Finset.sum_congr rfl fun x _ => ?_
-        by_cases hx : x ∈ A
-        · simp only [hx, ↓reduceIte, one_mul]
-          trans (∑ y : Y, if y ∈ B then (ν (x, y)).toReal * signVal (g x y) else 0)
-          · rw [← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
-          · refine Finset.sum_congr rfl fun y _ => by by_cases hy : y ∈ B <;> simp [hy]
-        · simp [hx]
-    have h4 : ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0)) =
-        (R A₁ B₁ - R A₁ B₂) - (R A₂ B₁ - R A₂ B₂) := by
-      rw [hR_ind A₁ B₁, hR_ind A₁ B₂, hR_ind A₂ B₁, hR_ind A₂ B₂]
-      simp_rw [← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-      rw [hA_eq x, hB_eq y]; ring
-    rw [h4]
-    have h11 : |R A₁ B₁| ≤ discrepancy ν g := abs_sum_le_discrepancy ν g A₁ B₁
-    have h12 : |R A₁ B₂| ≤ discrepancy ν g := abs_sum_le_discrepancy ν g A₁ B₂
-    have h21 : |R A₂ B₁| ≤ discrepancy ν g := abs_sum_le_discrepancy ν g A₂ B₁
-    have h22 : |R A₂ B₂| ≤ discrepancy ν g := abs_sum_le_discrepancy ν g A₂ B₂
-    calc |(R A₁ B₁ - R A₁ B₂) - (R A₂ B₁ - R A₂ B₂)|
-        ≤ |R A₁ B₁ - R A₁ B₂| + |R A₂ B₁ - R A₂ B₂| := abs_sub _ _
-      _ ≤ (|R A₁ B₁| + |R A₁ B₂|) + (|R A₂ B₁| + |R A₂ B₂|) :=
+        ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0))| ≤
+      4 * discrepancy ν g := by
+    have hrew :
+        (∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
+          ((if p x then chi ℝ S (e (u x)) else 0) * (if q y then chi ℝ S (e (v y)) else 0))) =
+        ∑ x : X, (∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
+          (if q y then chi ℝ S (e (v y)) else 0)) * (if p x then chi ℝ S (e (u x)) else 0) :=
+      sum_congr rfl fun x _ => by
+        rw [sum_mul]
+        exact sum_congr rfl fun y _ => by
+          rw [mul_comm (if p x then chi ℝ S (e (u x)) else 0), ← mul_assoc]
+    rw [hrew, sum_mul_ite_chi_eq_sub]
+    simp_rw [sum_mul_ite_chi_eq_sub, sum_sub_distrib]
+    let A (b : Bool) := univ.filter fun x => p x ∧ parityOn S (e (u x)) = b
+    let B (b : Bool) := univ.filter fun y => q y ∧ parityOn S (e (v y)) = b
+    let R (b₁ b₂ : Bool) := ∑ x ∈ A b₁, ∑ y ∈ B b₂, (ν (x, y)).toReal * signVal (g x y)
+    change |(R false false - R false true) - (R true false - R true true)| ≤ 4 * discrepancy ν g
+    calc |(R false false - R false true) - (R true false - R true true)|
+        ≤ |R false false - R false true| + |R true false - R true true| := abs_sub _ _
+      _ ≤ (|R false false| + |R false true|) + (|R true false| + |R true true|) :=
           add_le_add (abs_sub _ _) (abs_sub _ _)
-      _ ≤ 4 * discrepancy ν g := by linarith
-  rw [hswap, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < ((2 : ℝ) ^ m)⁻¹)]
-  calc ((2 : ℝ) ^ m)⁻¹ * |∑ S : Finset (Fin m),
-          ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-            ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0))|
-      ≤ ((2 : ℝ) ^ m)⁻¹ * ∑ S : Finset (Fin m),
-          |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-            ((if p x then chi ℝ S (u x) else 0) * (if q y then chi ℝ S (v y) else 0))| :=
-        mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)
-    _ ≤ ((2 : ℝ) ^ m)⁻¹ * ∑ _S : Finset (Fin m), (4 * discrepancy ν g) :=
-        mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun S _ => hS_le S) (by positivity)
+      _ ≤ 4 * discrepancy ν g := by
+          linarith [abs_sum_le_discrepancy ν g (A false) (B false),
+            abs_sum_le_discrepancy ν g (A false) (B true),
+            abs_sum_le_discrepancy ν g (A true) (B false),
+            abs_sum_le_discrepancy ν g (A true) (B true)]
+  rw [hswap, abs_mul, abs_of_pos (by positivity)]
+  calc _ ≤ ((2 : ℝ) ^ Fintype.card X)⁻¹ * ∑ _S : Finset X, (4 * discrepancy ν g) := by
+        gcongr
+        exact (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun S _ => hS_le S)
     _ = 4 * discrepancy ν g := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_finset, Fintype.card_fin,
-          nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat, ← mul_assoc,
-          inv_mul_cancel₀ (by positivity : (2 : ℝ) ^ m ≠ 0), one_mul]
+        rw [sum_const, card_univ, Fintype.card_finset, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
+          ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
 
-/-- Binary-prefix disjoint decomposition of `1_{b ≤ a}` on `{0, ..., 2 ^ K - 1}`. -/
+/-- Binary-prefix disjoint decomposition of `1_{b ≤ a}` for `a < 2 ^ K` and arbitrary `b : ℕ`. -/
 private theorem indicator_le_decomp :
-    ∀ (K a b : ℕ), a < 2 ^ K → b < 2 ^ K →
+    ∀ (K a b : ℕ), a < 2 ^ K →
       (if b ≤ a then (1 : ℝ) else 0) =
         (if a = b then (1 : ℝ) else 0) +
           ∑ l : Fin K,
-            if a / 2 ^ (l.val + 1) = b / 2 ^ (l.val + 1) ∧
-                (a / 2 ^ l.val) % 2 = 1 ∧ (b / 2 ^ l.val) % 2 = 0 then (1 : ℝ) else 0
-  | 0, a, b, ha, hb => by
-    have ha0 : a = 0 := by omega
-    have hb0 : b = 0 := by omega
-    subst ha0; subst hb0; simp
-  | K + 1, a, b, ha, hb => by
-    have ha' : a / 2 < 2 ^ K := by
-      rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 2)]
-      simpa [pow_succ] using ha
-    have hb' : b / 2 < 2 ^ K := by
-      rw [Nat.div_lt_iff_lt_mul (by decide : 0 < 2)]
-      simpa [pow_succ] using hb
-    have ih := indicator_le_decomp K (a / 2) (b / 2) ha' hb'
+            if (a / 2 ^ l.val) % 2 = 1 ∧ (b / 2 ^ l.val) % 2 = 0 ∧
+                a / 2 ^ (l.val + 1) = b / 2 ^ (l.val + 1) then (1 : ℝ) else 0
+  | 0, a, b, ha => by
+    have : a = 0 := by omega
+    subst this
+    by_cases hb : b = 0 <;> simp [hb, eq_comm]
+  | K + 1, a, b, ha => by
+    have ha' : a / 2 < 2 ^ K := Nat.div_lt_of_lt_mul (by rwa [← pow_succ'])
+    have ih := indicator_le_decomp K (a / 2) (b / 2) ha'
     rw [Fin.sum_univ_succ]
-    have hshift : ∀ j : Fin K,
-        (a / 2 ^ (j.succ.val + 1) = b / 2 ^ (j.succ.val + 1) ∧
-          (a / 2 ^ j.succ.val) % 2 = 1 ∧ (b / 2 ^ j.succ.val) % 2 = 0) ↔
-        ((a / 2) / 2 ^ (j.val + 1) = (b / 2) / 2 ^ (j.val + 1) ∧
-          ((a / 2) / 2 ^ j.val) % 2 = 1 ∧ ((b / 2) / 2 ^ j.val) % 2 = 0) := fun j => by
-      have h1 : ∀ n m : ℕ, n / 2 ^ (m + 1) = (n / 2) / 2 ^ m := fun n m => by
-        rw [Nat.div_div_eq_div_mul, ← pow_succ']
-      simp only [Fin.val_succ, h1]
+    have hdiv (n m : ℕ) : n / 2 ^ (m + 1) = (n / 2) / 2 ^ m := by
+      rw [Nat.div_div_eq_div_mul, ← pow_succ']
     have htail :
         (∑ j : Fin K,
-          if a / 2 ^ (j.succ.val + 1) = b / 2 ^ (j.succ.val + 1) ∧
-              (a / 2 ^ j.succ.val) % 2 = 1 ∧ (b / 2 ^ j.succ.val) % 2 = 0 then (1 : ℝ) else 0) =
+          if (a / 2 ^ j.succ.val) % 2 = 1 ∧ (b / 2 ^ j.succ.val) % 2 = 0 ∧
+              a / 2 ^ (j.succ.val + 1) = b / 2 ^ (j.succ.val + 1) then (1 : ℝ) else 0) =
         (if b / 2 ≤ a / 2 then (1 : ℝ) else 0) - (if a / 2 = b / 2 then 1 else 0) := by
-      have hrew : (∑ j : Fin K,
-            if a / 2 ^ (j.succ.val + 1) = b / 2 ^ (j.succ.val + 1) ∧
-                (a / 2 ^ j.succ.val) % 2 = 1 ∧ (b / 2 ^ j.succ.val) % 2 = 0 then (1 : ℝ) else 0) =
-          ∑ j : Fin K,
-            if (a / 2) / 2 ^ (j.val + 1) = (b / 2) / 2 ^ (j.val + 1) ∧
-                ((a / 2) / 2 ^ j.val) % 2 = 1 ∧ ((b / 2) / 2 ^ j.val) % 2 = 0 then (1 : ℝ) else 0 :=
-        Finset.sum_congr rfl fun j _ => by simp only [hshift j]
+      conv_lhs =>
+        arg 2; ext j
+        rw [Fin.val_succ, hdiv a (j.val + 1), hdiv b (j.val + 1), hdiv a j.val, hdiv b j.val]
       linarith
     rw [htail]
     simp only [Fin.val_zero, zero_add, pow_one, pow_zero, Nat.div_one]
-    rcases lt_trichotomy (a / 2) (b / 2) with hlt | heq | hgt
-    · have h1 : ¬ b ≤ a := by omega
-      have h2 : a ≠ b := by omega
-      have h3 : ¬ b / 2 ≤ a / 2 := by omega
-      have h4 : a / 2 ≠ b / 2 := by omega
-      simp [h1, h2, h3, h4]
-    · have hle_div : b / 2 ≤ a / 2 := by omega
-      have ha_mod : a % 2 = 0 ∨ a % 2 = 1 := Nat.mod_two_eq_zero_or_one a
-      have hb_mod : b % 2 = 0 ∨ b % 2 = 1 := Nat.mod_two_eq_zero_or_one b
-      rcases ha_mod with ha0 | ha1 <;> rcases hb_mod with hb0 | hb1
-      · have hab : a = b := by omega
-        simp [hab, hb0]
-      · have hnot : ¬ b ≤ a := by omega
-        have hne : a ≠ b := by omega
-        simp [heq, hnot, hne, ha0, hb1]
-      · have hle : b ≤ a := by omega
-        have hne : a ≠ b := by omega
-        simp [heq, hle, hne, ha1, hb0]
-      · have hab : a = b := by omega
-        simp [hab, hb1]
-    · have h1 : b ≤ a := by omega
-      have h2 : a ≠ b := by omega
-      have h3 : b / 2 ≤ a / 2 := by omega
-      have h4 : a / 2 ≠ b / 2 := by omega
-      simp [h1, h2, h3, h4]
+    by_cases hq : a / 2 = b / 2
+    · simp only [hq, le_refl, ↓reduceIte, sub_self, add_zero, and_true]
+      by_cases hlt : b < a
+      · simp [hlt.le, hlt.ne', show a % 2 = 1 ∧ b % 2 = 0 by omega]
+      · simp [show ¬ (a % 2 = 1 ∧ b % 2 = 0) by omega, show (b ≤ a ↔ a = b) by omega]
+    · simp [hq, show a ≠ b by omega, show (b ≤ a ↔ b / 2 ≤ a / 2) by omega]
 
 /-- **Linear-threshold correlation bound via discrepancy**: for finite `X, Y` with `|X| = 2 ^ K`,
 any distribution `ν` on `X × Y`, any `g : X → Y → Bool`, and any separable real linear threshold
@@ -257,163 +188,62 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
       signVal (decide (θ ≤ A x + B y))| ≤ (8 * (K : ℝ) + 9) * discrepancy ν g := by
   classical
   let e0 : X ≃ Fin (2 ^ K) := Fintype.equivOfCardEq (by rw [hcard, Fintype.card_fin])
-  let σ : Equiv.Perm (Fin (2 ^ K)) := Tuple.sort (A ∘ e0.symm)
-  let rank : X ≃ Fin (2 ^ K) := e0.trans σ.symm
-  have hmono : Monotone (A ∘ rank.symm) := by
-    have h := Tuple.monotone_sort (A ∘ e0.symm)
-    intro i j hij
-    exact h hij
-  let cut (y : Y) : ℕ :=
-    if h : (Finset.univ.filter fun i : Fin (2 ^ K) => θ ≤ A (rank.symm i) + B y).Nonempty then
-      ((Finset.univ.filter fun i : Fin (2 ^ K) => θ ≤ A (rank.symm i) + B y).min' h).val
-    else 2 ^ K
-  have hcut_iff : ∀ (x : X) (y : Y),
-      (θ ≤ A x + B y) ↔ (cut y < 2 ^ K ∧ cut y ≤ (rank x).val) := fun x y => by
-    let S := Finset.univ.filter fun i : Fin (2 ^ K) => θ ≤ A (rank.symm i) + B y
-    by_cases hne : S.Nonempty
-    · have hcut_eq : cut y = (S.min' hne).val := by simp [cut, S, hne]
-      rw [hcut_eq]
-      constructor
-      · intro hθ
-        refine ⟨(S.min' hne).isLt, ?_⟩
-        have hmem : rank x ∈ S := Finset.mem_filter.2 ⟨Finset.mem_univ _, by simpa using hθ⟩
-        exact Fin.le_def.1 (Finset.min'_le S (rank x) hmem)
-      · rintro ⟨-, hle⟩
-        have hmin_mem : S.min' hne ∈ S := Finset.min'_mem S hne
-        have hmin_θ : θ ≤ A (rank.symm (S.min' hne)) + B y := (Finset.mem_filter.1 hmin_mem).2
-        have hA_le : A (rank.symm (S.min' hne)) ≤ A x := by
-          have := hmono (Fin.le_def.2 hle)
-          simpa using this
-        linarith
-    · have hcut_eq : cut y = 2 ^ K := by simp [cut, S, hne]
-      rw [hcut_eq]
-      constructor
-      · intro hθ
-        exfalso
-        exact hne ⟨rank x, Finset.mem_filter.2 ⟨Finset.mem_univ _, by simpa using hθ⟩⟩
-      · rintro ⟨hlt, -⟩; exact (lt_irrefl _ hlt).elim
-  let bVal (y : Y) : ℕ := if cut y < 2 ^ K then cut y else 0
-  have hbVal_lt : ∀ y : Y, bVal y < 2 ^ K := fun y => by
-    dsimp only [bVal]
-    split_ifs with h
-    · exact h
-    · exact Nat.pow_pos (by decide)
-  have hind_eq : ∀ (x : X) (y : Y),
-      (if θ ≤ A x + B y then (1 : ℝ) else 0) =
-        (if cut y < 2 ^ K ∧ (rank x).val = bVal y then (1 : ℝ) else 0) +
-          ∑ l : Fin K,
-            if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
-                (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-                (rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1) then (1 : ℝ) else 0 := by
-    intro x y
-    by_cases hcy : cut y < 2 ^ K
-    · have hbv : bVal y = cut y := by simp [bVal, hcy]
-      have h1 : (if θ ≤ A x + B y then (1 : ℝ) else 0) =
-          if bVal y ≤ (rank x).val then (1 : ℝ) else 0 := by
-        have hiff : (θ ≤ A x + B y) ↔ (bVal y ≤ (rank x).val) := by
-          rw [hcut_iff, hbv]; simp [hcy]
-        simp only [hiff]
-      rw [h1, indicator_le_decomp K (rank x).val (bVal y) (rank x).isLt (hbVal_lt y)]
-      congr 1
-      · simp [hcy]
-      · refine Finset.sum_congr rfl fun l _ => ?_
-        have hiff : ((rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1) ∧
-            ((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (bVal y / 2 ^ l.val) % 2 = 0) ↔
-            (((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-              (rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1)) := by
-          tauto
-        simp only [hiff]
-    · have hnot : ¬ (θ ≤ A x + B y) := by rw [hcut_iff]; tauto
-      simp [hnot, hcy]
-  let emb (m : ℕ) : Fin (2 ^ m) ≃ BitString m :=
-    Fintype.equivOfCardEq (by simp [Fintype.card_fin, Fintype.card_bool])
-  have hdiv_lt (l : Fin K) {a : ℕ} (ha : a < 2 ^ K) :
-      a / 2 ^ (l.val + 1) < 2 ^ (K - (l.val + 1)) := by
-    rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide)), ← pow_add,
-      Nat.sub_add_cancel (by omega)]
-    exact ha
-  let prefX (l : Fin K) (x : X) : BitString (K - (l.val + 1)) :=
-    emb (K - (l.val + 1)) ⟨(rank x).val / 2 ^ (l.val + 1), hdiv_lt l (rank x).isLt⟩
-  let prefY (l : Fin K) (y : Y) : BitString (K - (l.val + 1)) :=
-    emb (K - (l.val + 1)) ⟨bVal y / 2 ^ (l.val + 1), hdiv_lt l (hbVal_lt y)⟩
-  have hind_bound :
-      |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-        (if θ ≤ A x + B y then (1 : ℝ) else 0)| ≤ ((K : ℝ) + 1) * (4 * discrepancy ν g) := by
+  let rank : X ≃ Fin (2 ^ K) := e0.trans (Tuple.sort (A ∘ e0.symm)).symm
+  have hmono : Monotone (A ∘ rank.symm) := Tuple.monotone_sort (A ∘ e0.symm)
+  let S (y : Y) : Finset (Fin (2 ^ K)) := univ.filter fun i => θ ≤ A (rank.symm i) + B y
+  let cut (y : Y) : ℕ := if h : (S y).Nonempty then ((S y).min' h).val else 2 ^ K
+  have hcut_iff (x : X) (y : Y) : (θ ≤ A x + B y) ↔ cut y ≤ (rank x).val := by
+    by_cases hne : (S y).Nonempty
+    · simp only [cut, hne, ↓reduceDIte]
+      refine ⟨fun hθ =>
+          Fin.le_def.1 (min'_le _ (rank x) (mem_filter.2 ⟨mem_univ _, by simpa using hθ⟩)),
+        fun hle => ?_⟩
+      have hmin : θ ≤ A (rank.symm ((S y).min' hne)) + B y := (mem_filter.1 (min'_mem _ hne)).2
+      have hA : A (rank.symm ((S y).min' hne)) ≤ A x := by simpa using hmono (Fin.le_def.2 hle)
+      linarith
+    · simp only [cut, hne, ↓reduceDIte]
+      exact ⟨fun hθ => (hne ⟨rank x, mem_filter.2 ⟨mem_univ _, by simpa using hθ⟩⟩).elim,
+        fun hle => absurd hle (not_le_of_gt (rank x).isLt)⟩
+  let S_ind : ℝ := ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
+    (if θ ≤ A x + B y then (1 : ℝ) else 0)
+  let S_full : ℝ := ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y)
+  have hind_bound : |S_ind| ≤ ((K : ℝ) + 1) * (4 * discrepancy ν g) := by
     have hsplit :
-        ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          (if θ ≤ A x + B y then (1 : ℝ) else 0) =
+        S_ind =
         (∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          (if True ∧ cut y < 2 ^ K ∧
-              emb K (rank x) = emb K ⟨bVal y, hbVal_lt y⟩ then (1 : ℝ) else 0)) +
-        ∑ l : Fin K,
-          ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-            (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
-                (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-                prefX l x = prefY l y then (1 : ℝ) else 0) := by
-      have hterm0 : ∀ x y,
-          (True ∧ cut y < 2 ^ K ∧ emb K (rank x) = emb K ⟨bVal y, hbVal_lt y⟩) ↔
-          (cut y < 2 ^ K ∧ (rank x).val = bVal y) := fun x y => by
-        simp only [true_and, (emb K).injective.eq_iff, Fin.ext_iff]
-      have hterml : ∀ (l : Fin K) x y,
-          (((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-            prefX l x = prefY l y) ↔
-          (((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-            (rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1)) := fun l x y => by
-        simp only [prefX, prefY, (emb (K - (l.val + 1))).injective.eq_iff, Fin.ext_iff]
-      simp_rw [hterm0, hterml]
-      simp_rw [hind_eq, mul_add, Finset.sum_add_distrib, Finset.mul_sum]
+          (if True ∧ True ∧ (rank x).val = cut y then (1 : ℝ) else 0)) +
+        ∑ l : Fin K, ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
+          (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y / 2 ^ l.val) % 2 = 0 ∧
+              (rank x).val / 2 ^ (l.val + 1) = cut y / 2 ^ (l.val + 1) then (1 : ℝ) else 0) := by
+      simp_rw [S_ind, hcut_iff, fun x y => indicator_le_decomp K (rank x).val (cut y) (rank x).isLt,
+        mul_add, sum_add_distrib, mul_sum, true_and]
       congr 1
-      trans (∑ x : X, ∑ l : Fin K, ∑ y : Y,
-        (ν (x, y)).toReal * signVal (g x y) *
-          (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧ (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-              (rank x).val / 2 ^ (l.val + 1) = bVal y / 2 ^ (l.val + 1) then (1 : ℝ) else 0))
-      · refine Finset.sum_congr rfl fun x _ => Finset.sum_comm
-      · exact Finset.sum_comm
+      exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
     rw [hsplit]
-    have h0 := abs_sum_mul_indicator_eq_le ν g K
-      (fun x => emb K (rank x)) (fun y => emb K ⟨bVal y, hbVal_lt y⟩)
-      (fun _ => True) (fun y => cut y < 2 ^ K)
-    have hl : ∀ l : Fin K,
-        |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
-              (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-              prefX l x = prefY l y then (1 : ℝ) else 0)| ≤ 4 * discrepancy ν g := fun l =>
-      abs_sum_mul_indicator_eq_le ν g (K - (l.val + 1)) (prefX l) (prefY l)
-        (fun x => ((rank x).val / 2 ^ l.val) % 2 = 1)
-        (fun y => cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0)
-    calc _ ≤ |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-                (if True ∧ cut y < 2 ^ K ∧
-                    emb K (rank x) = emb K ⟨bVal y, hbVal_lt y⟩ then (1 : ℝ) else 0)| +
-              ∑ l : Fin K, |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-                (if ((rank x).val / 2 ^ l.val) % 2 = 1 ∧
-                    (cut y < 2 ^ K ∧ (bVal y / 2 ^ l.val) % 2 = 0) ∧
-                    prefX l x = prefY l y then (1 : ℝ) else 0)| :=
-          (abs_add_le _ _).trans (add_le_add le_rfl (Finset.abs_sum_le_sum_abs _ _))
+    have h0 := abs_sum_mul_indicator_eq_le ν g (fun x => (rank x).val) cut
+      (fun _ => True) (fun _ => True)
+    have hl (l : Fin K) := abs_sum_mul_indicator_eq_le ν g
+      (fun x => (rank x).val / 2 ^ (l.val + 1)) (fun y => cut y / 2 ^ (l.val + 1))
+      (fun x => ((rank x).val / 2 ^ l.val) % 2 = 1) (fun y => (cut y / 2 ^ l.val) % 2 = 0)
+    calc _ ≤ |_| + ∑ l : Fin K, |_| :=
+          (abs_add_le _ _).trans (add_le_add le_rfl (abs_sum_le_sum_abs _ _))
       _ ≤ 4 * discrepancy ν g + ∑ _l : Fin K, (4 * discrepancy ν g) :=
-          add_le_add h0 (Finset.sum_le_sum fun l _ => hl l)
+          add_le_add h0 (sum_le_sum fun l _ => hl l)
       _ = ((K : ℝ) + 1) * (4 * discrepancy ν g) := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
   have hsign_rew :
       ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) * signVal (decide (θ ≤ A x + B y)) =
-      (∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y)) -
-        2 * ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-          (if θ ≤ A x + B y then (1 : ℝ) else 0) := by
-    rw [Finset.mul_sum]
-    simp_rw [Finset.mul_sum, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun x _ => Finset.sum_congr rfl fun y _ => ?_
-    by_cases h : θ ≤ A x + B y
-    · simp only [h, decide_true, signVal_true, ↓reduceIte]; ring
-    · simp only [h, decide_false, signVal_false, ↓reduceIte]; ring
+      S_full - 2 * S_ind := by
+    dsimp only [S_full, S_ind]
+    simp_rw [mul_sum, ← sum_sub_distrib]
+    refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
+    by_cases h : θ ≤ A x + B y <;>
+      simp only [h, decide_true, decide_false, signVal_true, signVal_false, ↓reduceIte] <;> ring
   rw [hsign_rew]
-  have hfull : |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y)| ≤ discrepancy ν g :=
-    abs_sum_le_discrepancy ν g Finset.univ Finset.univ
-  calc _ ≤ |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y)| +
-            |2 * ∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-              (if θ ≤ A x + B y then (1 : ℝ) else 0)| := abs_sub _ _
-    _ = |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y)| +
-          2 * |∑ x : X, ∑ y : Y, (ν (x, y)).toReal * signVal (g x y) *
-            (if θ ≤ A x + B y then (1 : ℝ) else 0)| := by
-        rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hfull : |S_full| ≤ discrepancy ν g := abs_sum_le_discrepancy ν g univ univ
+  calc |S_full - 2 * S_ind|
+      ≤ |S_full| + |2 * S_ind| := abs_sub _ _
+    _ = |S_full| + 2 * |S_ind| := by rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
     _ ≤ discrepancy ν g + 2 * (((K : ℝ) + 1) * (4 * discrepancy ν g)) := by linarith
     _ = (8 * (K : ℝ) + 9) * discrepancy ν g := by ring
 
@@ -422,18 +252,13 @@ theorem abs_sum_mul_signVal_ltf_le {X Y : Type*} [Fintype X] [Fintype Y]
 theorem half_le_signVal_majority_mul_sum_sub_half {S : ℕ} (v : BitString S) :
     (1 / 2 : ℝ) ≤ signVal (Cslib.majority S v) * ((∑ k : Fin S, signVal (v k)) - 1 / 2) := by
   rw [BitString.sum_signVal_eq_sub_two_mul_weight]
-  cases hm : Cslib.majority S v
-  · have hlt : BitString.weight v < (S + 1) / 2 := by
-      by_contra hge
-      have ht : Cslib.majority S v = true := Cslib.majority_eq_true_iff.2 (not_lt.1 hge)
-      rw [ht] at hm; exact Bool.noConfusion hm
-    have hnat : 2 * BitString.weight v + 1 ≤ S := by omega
-    have hR : 2 * (BitString.weight v : ℝ) + 1 ≤ (S : ℝ) := by exact_mod_cast hnat
-    rw [signVal_false, one_mul]; linarith
-  · have hge : (S + 1) / 2 ≤ BitString.weight v := Cslib.majority_eq_true_iff.1 hm
-    have hnat : S ≤ 2 * BitString.weight v := by omega
-    have hR : (S : ℝ) ≤ 2 * (BitString.weight v : ℝ) := by exact_mod_cast hnat
-    rw [signVal_true, neg_one_mul]; linarith
+  by_cases hge : (S + 1) / 2 ≤ BitString.weight v
+  · rw [Cslib.majority_eq_true_iff.2 hge, signVal_true, neg_one_mul]
+    cast_linarith only [(by omega : S ≤ 2 * BitString.weight v)]
+  · have hm : Cslib.majority S v = false :=
+      Bool.eq_false_iff.2 (mt Cslib.majority_eq_true_iff.1 hge)
+    rw [hm, signVal_false, one_mul]
+    cast_linarith only [(by omega : 2 * BitString.weight v + 1 ≤ S)]
 
 /-- **Discriminator-lemma lower bound for majority-of-threshold circuits**: if a majority of `S`
 real-weight linear threshold gates on `mA + mB` bits computes `g` on `BitString mA × BitString mB`,
@@ -446,110 +271,67 @@ theorem one_le_majOfLtf_size_mul_discrepancy {mA mB S : ℕ}
         g (fun i => u (Fin.castAdd mB i)) (fun j => u (Fin.natAdd mA j)))
     (ν : PMF (BitString mA × BitString mB)) :
     1 ≤ (1 + 2 * (S : ℝ) * (8 * (mA : ℝ) + 9)) * discrepancy ν g := by
+  let f (k : Fin S) (x : BitString mA) (y : BitString mB) : Bool :=
+    ltfEval (weights k) (thresholds k) (Fin.append x y)
   have hC_xy (x : BitString mA) (y : BitString mB) :
-      Cslib.majority S (fun k => ltfEval (weights k) (thresholds k) (Fin.append x y)) = g x y := by
-    simpa only [Fin.append_left, Fin.append_right] using hC (Fin.append x y)
+      Cslib.majority S (fun k => f k x y) = g x y := by
+    simpa only [f, Fin.append_left, Fin.append_right] using hC (Fin.append x y)
   have hltf_split (k : Fin S) (x : BitString mA) (y : BitString mB) :
-      ltfEval (weights k) (thresholds k) (Fin.append x y) =
-        decide (thresholds k ≤
-          (∑ i : Fin mA, weights k (Fin.castAdd mB i) * (x i).toNat) +
-          (∑ j : Fin mB, weights k (Fin.natAdd mA j) * (y j).toNat)) := by
-    unfold ltfEval
-    rw [Fin.sum_univ_add]
-    simp only [Fin.append_left, Fin.append_right]
-  have hpt : ∀ x y,
-      (1 / 2 : ℝ) ≤ signVal (g x y) *
-        ((∑ k : Fin S, signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2) :=
-    fun x y => by
-      rw [← hC_xy x y]
-      exact half_le_signVal_majority_mul_sum_sub_half _
+      f k x y = decide (thresholds k ≤
+        (∑ i : Fin mA, weights k (Fin.castAdd mB i) * (x i).toNat) +
+        (∑ j : Fin mB, weights k (Fin.natAdd mA j) * (y j).toNat)) := by
+    simp only [f, ltfEval, Fin.sum_univ_add, Fin.append_left, Fin.append_right]
   have havg : (1 / 2 : ℝ) ≤
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
-        (signVal (g x y) *
-          ((∑ k : Fin S,
-            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) := by
-    calc (1 / 2 : ℝ) = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
-          simp_rw [← Finset.sum_mul]
-          rw [← Fintype.sum_prod_type',
-            show (∑ p : BitString mA × BitString mB, (ν p).toReal) = 1 from
-              Cslib.Probability.PMF.sum_toReal ν, one_mul]
-      _ ≤ _ := Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ =>
-          mul_le_mul_of_nonneg_left (hpt x y) ENNReal.toReal_nonneg
+        (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) := by
+    calc (1 / 2 : ℝ) = (∑ p : BitString mA × BitString mB, (ν p).toReal) * (1 / 2) := by
+          rw [Cslib.Probability.PMF.sum_toReal ν, one_mul]
+      _ = ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * (1 / 2) := by
+          rw [Fintype.sum_prod_type]; simp_rw [sum_mul]
+      _ ≤ _ := sum_le_sum fun x _ => sum_le_sum fun y _ =>
+          mul_le_mul_of_nonneg_left
+            (hC_xy x y ▸ half_le_signVal_majority_mul_sum_sub_half (fun k => f k x y))
+            ENNReal.toReal_nonneg
+  let T : ℝ := ∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
+    (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)
+  let U : ℝ := ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal * signVal (g x y)
   have hexp :
       ∑ x : BitString mA, ∑ y : BitString mB, (ν (x, y)).toReal *
-        (signVal (g x y) *
-          ((∑ k : Fin S,
-            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) =
-      (∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
-        (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
-      (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
-        (ν (x, y)).toReal * signVal (g x y) := by
-    have hsplit : ∀ x y,
-        (ν (x, y)).toReal * (signVal (g x y) *
-          ((∑ k : Fin S,
-            signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) - 1 / 2)) =
-        (∑ k : Fin S, (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
-        (1 / 2 : ℝ) * ((ν (x, y)).toReal * signVal (g x y)) := fun x y => by
-      rw [mul_sub, mul_sub, Finset.mul_sum, Finset.mul_sum]
-      congr 1
-      · refine Finset.sum_congr rfl fun k _ => by ring
-      · ring
-    simp_rw [hsplit, Finset.sum_sub_distrib]
+        (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) =
+      T - (1 / 2 : ℝ) * U := by
+    have hsplit (x : BitString mA) (y : BitString mB) :
+        (ν (x, y)).toReal * (signVal (g x y) * ((∑ k : Fin S, signVal (f k x y)) - 1 / 2)) =
+        (∑ k : Fin S, (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)) -
+        (1 / 2 : ℝ) * ((ν (x, y)).toReal * signVal (g x y)) := by
+      rw [← mul_assoc, mul_sub, mul_sum, mul_comm ((ν (x, y)).toReal * signVal (g x y)) (1 / 2)]
+    simp_rw [hsplit, sum_sub_distrib]
     congr 1
-    · trans (∑ x : BitString mA, ∑ k : Fin S, ∑ y : BitString mB,
-        (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y)))
-      · refine Finset.sum_congr rfl fun x _ => Finset.sum_comm
-      · exact Finset.sum_comm
-    · simp_rw [← Finset.mul_sum]
+    · exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    · simp_rw [← mul_sum]
+      rfl
   have hcardA : Fintype.card (BitString mA) = 2 ^ mA := by
     simp [Fintype.card_fin, Fintype.card_bool]
-  have hk_bound : ∀ k : Fin S,
+  have hk_bound (k : Fin S) :
       |∑ x : BitString mA, ∑ y : BitString mB,
-        (ν (x, y)).toReal * signVal (g x y) *
-          signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))| ≤
-      (8 * (mA : ℝ) + 9) * discrepancy ν g := fun k => by
+        (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)| ≤
+      (8 * (mA : ℝ) + 9) * discrepancy ν g := by
     simp_rw [hltf_split k]
-    exact abs_sum_mul_signVal_ltf_le hcardA ν g
-      (fun x => ∑ i : Fin mA, weights k (Fin.castAdd mB i) * (x i).toNat)
-      (fun y => ∑ j : Fin mB, weights k (Fin.natAdd mA j) * (y j).toNat)
-      (thresholds k)
-  have hfull : |∑ x : BitString mA, ∑ y : BitString mB,
-      (ν (x, y)).toReal * signVal (g x y)| ≤ discrepancy ν g :=
-    abs_sum_le_discrepancy ν g Finset.univ Finset.univ
-  have hhalf_le : (1 / 2 : ℝ) ≤
-      ((S : ℝ) * (8 * (mA : ℝ) + 9) + 1 / 2) * discrepancy ν g := by
+    exact abs_sum_mul_signVal_ltf_le hcardA ν g _ _ (thresholds k)
+  have hhalf_le : (1 / 2 : ℝ) ≤ ((S : ℝ) * (8 * (mA : ℝ) + 9) + 1 / 2) * discrepancy ν g := by
     calc (1 / 2 : ℝ)
-        ≤ (∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
-            (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y) := by rwa [← hexp]
-      _ ≤ |(∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))) -
-            (1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y)| := le_abs_self _
-      _ ≤ |∑ k : Fin S, ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))| +
-            |(1 / 2 : ℝ) * ∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y)| := abs_sub _ _
+        ≤ T - (1 / 2 : ℝ) * U := hexp ▸ havg
+      _ ≤ |T - (1 / 2 : ℝ) * U| := le_abs_self _
+      _ ≤ |T| + |(1 / 2 : ℝ) * U| := abs_sub _ _
       _ ≤ (∑ k : Fin S, |∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y) *
-                signVal (ltfEval (weights k) (thresholds k) (Fin.append x y))|) +
-            (1 / 2 : ℝ) * |∑ x : BitString mA, ∑ y : BitString mB,
-              (ν (x, y)).toReal * signVal (g x y)| := by
+            (ν (x, y)).toReal * signVal (g x y) * signVal (f k x y)|) + (1 / 2 : ℝ) * |U| := by
           rw [abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 1 / 2)]
-          exact add_le_add (Finset.abs_sum_le_sum_abs _ _) le_rfl
+          exact add_le_add (abs_sum_le_sum_abs _ _) le_rfl
       _ ≤ (∑ _k : Fin S, ((8 * (mA : ℝ) + 9) * discrepancy ν g)) +
             (1 / 2 : ℝ) * discrepancy ν g :=
-          add_le_add (Finset.sum_le_sum fun k _ => hk_bound k)
-            (mul_le_mul_of_nonneg_left hfull (by norm_num))
+          add_le_add (sum_le_sum fun k _ => hk_bound k)
+            (mul_le_mul_of_nonneg_left (abs_sum_le_discrepancy ν g univ univ) (by norm_num))
       _ = ((S : ℝ) * (8 * (mA : ℝ) + 9) + 1 / 2) * discrepancy ν g := by
-          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
+          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; ring
   linarith
 
 end Cslib.Communication

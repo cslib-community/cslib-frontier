@@ -8,13 +8,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Foundations.Combinatorics.Expander.QuotientPoincare
 
 /-!
 # Bounded-fiber graph contraction
 
-A five-vertex complete graph contracts to three vertices, with one unoccupied slot. The
-rotation examples exercise both branches, including return labels. Generic certificates retain
-arbitrary encodings, and option elimination also handles unbounded words and empty value types.
+A five-vertex complete graph contracts to three vertices, with one unoccupied slot. The examples
+exercise both rotation branches, crossing-dart multiplicities and the metric bound. Generic
+certificates retain arbitrary encodings, and option elimination also handles unbounded words and
+empty value types.
 -/
 
 namespace CslibFrontierTests.ExpanderContraction
@@ -36,13 +38,32 @@ example : threeVertices.rot (1, (0, 3)) = (0, (1, 1)) := by decide
 example : threeVertices.rot (2, (1, 4)) = (2, (1, 4)) := by decide
 example : RotationMap.finSlotDecode (m := 5) ((2, 1) : Fin 3 × Fin 2) = none := by decide
 
+-- Two original vertices over each of 0 and 1 give four directed darts from 0 to 1.
+example : (threeVertices.interedges {0} {1}).card = 4 := by decide
+
+-- In the complete graph the dart average is the independent-pair average. Two slots give 2².
+example : threeVertices.HasPoincareBound ℝ 4 := by
+  have hcap : 5 ≤ 2 * 3 := by decide
+  have hcover : Function.Surjective fun v => (RotationMap.finSlotEncode hcap v).1 := by
+    decide +revert
+  have hG : completeFive.HasPoincareBound ℝ 1 := by
+    intro f
+    rw [← Fintype.expect_prod_type (fun p : Fin 5 × Fin 5 => dist (f p.1) (f p.2) ^ 2)]
+    simp [completeFive]
+  have h := RotationMap.hasPoincareBound_contract (RotationMap.finSlotEncode hcap)
+    RotationMap.finSlotDecode (RotationMap.isPartialInv_finSlots hcap) completeFive hcover
+    (by norm_num) hG
+  change threeVertices.HasPoincareBound ℝ (1 * (Fintype.card (Fin 2) : ℝ) ^ 2) at h
+  norm_num [Fintype.card_fin] at h
+  exact h
+
 private theorem spectralExpansion_completeFive : completeFive.spectralExpansion = 0 := by
   apply le_antisymm ?_ completeFive.spectralExpansion_nonneg
   apply RotationMap.spectralExpansion_le le_rfl
   intro f hf
   simp [RotationMap.walk_apply, RotationMap.neighbor, completeFive, hf]
 
-example : threeVertices.lazy.spectralExpansion ≤ 63 / 64 := by
+example : threeVertices.lazy.spectralExpansion ≤ 3 / 4 := by
   have h := completeFive.spectralExpansion_contractFin_lazy_le (by decide : 5 ≤ 2 * 3)
     (by decide) (by decide)
   norm_num [spectralExpansion_completeFive] at h
@@ -64,7 +85,7 @@ example : ComputableInPolyTime threeVertices.rot
       (encFinEnum (Fin 5)) (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 2))) := .of_finite _
   have hd : ComputableInPolyTime (RotationMap.finSlotDecode (m := 5))
       (encProd (encFinEnum (Fin 3)) (encFinEnum (Fin 2)))
-      (encOption (encFinEnum (Fin 5))) := .of_finite _
+      (encSilentOption (encFinEnum (Fin 5))) := .of_finite _
   have hg : ComputableInPolyTime completeFive.rot
       (encProd (encFinEnum (Fin 5)) (encFinEnum (Fin 5)))
       (encProd (encFinEnum (Fin 5)) (encFinEnum (Fin 5))) := .of_finite _
@@ -74,7 +95,7 @@ example {V W I D : Type} (G : RotationMap V D) (encode : V → W × I)
     (decode : W × I → Option V) (hinv : Function.IsPartialInv encode decode)
     (ev : V ↪ List Bool) (ew : W ↪ List Bool) (ei : I ↪ List Bool) (ed : D ↪ List Bool)
     (he : ComputableInPolyTime encode ev (encProd ew ei))
-    (hd : ComputableInPolyTime decode (encProd ew ei) (encOption ev))
+    (hd : ComputableInPolyTime decode (encProd ew ei) (encSilentOption ev))
     (hg : ComputableInPolyTime G.rot (encProd ev ed) (encProd ev ed)) :
     ComputableInPolyTime
       (fun p : (W × (I × D)) × Bool => ((RotationMap.contract encode decode hinv G).rot p.1, !p.2))
@@ -88,34 +109,34 @@ example {V W I D : Type} (G : RotationMap V D) (encode : V → W × I)
 -- Captured optional values may contain unbounded words, with raw or framed word encodings.
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-    (encProd (encOption encBits) encBits) encBits := by fun_prop
+    (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool =>
       let fallback := p.2
       p.1.elim fallback (fun word => word ++ fallback))
-    (encProd (encOption encBits) encBits) encBits := by fun_prop
+    (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool =>
       match p.1 with
       | none => p.2
       | some word => word ++ p.2)
-    (encProd (encOption encBits) encBits) encBits := by
+    (encProd (encSilentOption encBits) encBits) encBits := by
   have h : ComputableInPolyTime
       (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-      (encProd (encOption encBits) encBits) encBits := by fun_prop
+      (encProd (encSilentOption encBits) encBits) encBits := by fun_prop
   convert h using 1
   funext p
   cases p.1 <;> rfl
 
 example : ComputableInPolyTime
     (fun p : Option (List Bool) × List Bool => p.1.elim p.2 (fun word => word ++ p.2))
-    (encProd (encOption (encList encBool)) (encList encBool)) (encList encBool) := by fun_prop
+    (encProd (encSilentOption (encList encBool)) (encList encBool)) (encList encBool) := by fun_prop
 
 example : ComputableInPolyTime
     (fun p : Option (Fin 0) × List Bool => p.1.elim p.2 (fun v => Fin.elim0 v))
-    (encProd (encOption (encFinEnum (Fin 0))) encBits) encBits := by
+    (encProd (encSilentOption (encFinEnum (Fin 0))) encBits) encBits := by
   apply ComputableInPolyTime.optionElimWithInput
   · fun_prop
   · fun_prop

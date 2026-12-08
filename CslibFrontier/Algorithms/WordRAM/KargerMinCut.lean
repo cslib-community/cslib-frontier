@@ -7,13 +7,13 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Algorithms.WordRAM.NatLog
 import CslibFrontier.Tactic.WramOmega
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Karger.Graph
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
-public import CslibFrontier.Algorithms.WordRAM.Karger.OutputLaw
 public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.Time
 

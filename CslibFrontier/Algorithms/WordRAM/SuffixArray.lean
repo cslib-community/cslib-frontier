@@ -905,49 +905,45 @@ private theorem twoBisections_spec (I : SearchInput) {w : ℕ}
       x₂.regs savedLo = (search I.text I.sa I.pat).1 ∧
       x₂.regs loReg = (search I.text I.sa I.pat).2 := by
   obtain ⟨hm1, hm2, hm3, htxt, hsa, hpat⟩ := init_searchEncode I
-  have hprobe_below : ∀ s, SearchRegs I s → s.regs midReg < I.sa.length →
-      ∃ s', ExecWithin w probeBelowCode s s' (16 * I.pat.length + 24) ∧
+  have hprobe (strict : Bool) : ∀ s, SearchRegs I s → s.regs midReg < I.sa.length →
+      ∃ s', ExecWithin w (cond strict probeBelowCode probeAtMostCode) s s'
+          (16 * I.pat.length + cond strict 24 23) ∧
         SearchRegs I s' ∧ s'.regs loReg = s.regs loReg ∧ s'.regs hiReg = s.regs hiReg ∧
         s'.regs midReg = s.regs midReg ∧ s'.regs savedLo = s.regs savedLo ∧
         (0 < s'.regs resReg ↔
-          probeBelow I.text.toArray I.sa.toArray I.pat (s.regs midReg) = true) := by
+          cond strict probeBelow probeAtMost
+            I.text.toArray I.sa.toArray I.pat (s.regs midReg) = true) := by
     intro s hs hm
+    have hget : I.sa.toArray[s.regs midReg]! = I.sa[s.regs midReg] := by
+      rw [getElem!_pos I.sa.toArray (s.regs midReg) (by simpa using hm), List.getElem_toArray]
     refine WP.exists_execWithin ?_
-    unfold probeBelowCode
-    refine WP.seq ?_
-    wram_call (cmpSuffixCode_spec I hw s hs hm) framed with v m ⟨hres, hmem⟩
-    have hfit_sub : Fits w (v resReg - 1) := by
-      rw [hres]; cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;>
-        exact hw.of_le (by simp [encodeOrd])
-    wram_exec * [hfit_sub]
-    refine ⟨by struct_frame hs, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
-    wram_simp [hres, probeBelow, getElem!_pos I.sa.toArray (s.regs midReg) (by simpa using hm),
-      List.getElem_toArray]
-    cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
-  have hprobe_atmost : ∀ s, SearchRegs I s → s.regs midReg < I.sa.length →
-      ∃ s', ExecWithin w probeAtMostCode s s' (16 * I.pat.length + 23) ∧
-        SearchRegs I s' ∧ s'.regs loReg = s.regs loReg ∧ s'.regs hiReg = s.regs hiReg ∧
-        s'.regs midReg = s.regs midReg ∧ s'.regs savedLo = s.regs savedLo ∧
-        (0 < s'.regs resReg ↔
-          probeAtMost I.text.toArray I.sa.toArray I.pat (s.regs midReg) = true) := by
-    intro s hs hm
-    refine WP.exists_execWithin ?_
-    unfold probeAtMostCode
-    wram_call (cmpSuffixCode_spec I hw s hs hm) framed with v m ⟨hres, hmem⟩
-    refine ⟨le_rfl, by struct_frame hs, ?_⟩
-    simp only [hres, probeAtMost, getElem!_pos I.sa.toArray (s.regs midReg) (by simpa using hm),
-      List.getElem_toArray]
-    cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
+    cases strict <;> simp only [Bool.cond_false, Bool.cond_true]
+    · unfold probeAtMostCode
+      wram_call (cmpSuffixCode_spec I hw s hs hm) framed with v m ⟨hres, hmem⟩
+      refine ⟨le_rfl, by struct_frame hs, ?_⟩
+      simp only [hres, probeAtMost, hget]
+      cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
+    · unfold probeBelowCode
+      refine WP.seq ?_
+      wram_call (cmpSuffixCode_spec I hw s hs hm) framed with v m ⟨hres, hmem⟩
+      have hfit_sub : Fits w (v resReg - 1) := by
+        rw [hres]; cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;>
+          exact hw.of_le (by simp [encodeOrd])
+      wram_exec * [hfit_sub]
+      refine ⟨by struct_frame hs, by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_⟩
+      wram_simp [hres, probeBelow, hget]
+      cases cmpSuffix I.text.toArray I.pat I.sa[s.regs midReg] <;> decide
   refine WP.exists_execWithin ?_
   wram_exec * [searchSetup, twoBisectionsCode, Data.init_regs, hm1, hm2, hm3]
-  wram_call (searchBisect_exec I hw _ hprobe_below
+  wram_call (searchBisect_exec I hw _ (hprobe true)
     (by constructor <;> first | assumption | wram_simp)
     (by wram_simp) (by wram_simp)) with u₁ ⟨hru₁, _, hu₁_lo⟩
   wram_exec * [hu₁_lo]
-  wram_call (searchBisect_exec I hw _ hprobe_atmost (by struct_frame hru₁) (by wram_simp)
+  wram_call (searchBisect_exec I hw _ (hprobe false) (by struct_frame hru₁) (by wram_simp)
     (by wram_simp)) with x₂ ⟨hrx₂, hx₂_sv, hx₂_lo⟩
   wram_simp at hx₂_sv
-  refine ⟨by linarith, hrx₂, hx₂_sv, by simpa [search, searchArray] using hx₂_lo⟩
+  refine ⟨by simp only [Bool.cond_true, Bool.cond_false]; linarith, hrx₂, hx₂_sv,
+    by simpa [search, searchArray] using hx₂_lo⟩
 
 /-- `rangeSearchCode` executes within `(32 * |I.pat| + 63) * (Nat.log 2 |I.sa| + 1) + 25`
 instructions from `Data.init I.encode` whenever

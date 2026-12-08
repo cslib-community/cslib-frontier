@@ -727,11 +727,9 @@ private theorem steps_exec_aux {U base w w₀ n k : ℕ}
   initInv ν₀ :=
     ν₀.map LatentState.latent = filterSeedLaw w₀ n ∧
     ∀ t ∈ ν₀.support, Rep U w base w₀ n k t.latent ∅ t.data
-  validOp _ _ := True
   encode := encode
   decode := decode
   bounded hinv t ht := (hinv.2 t ht).1
-  arguments_fit o _ i _ := by exact encode_fits hw₀_pos hw hU o i
   clear_nodup := by simp +decide [subroutineCode]
   params_not_clear j := Fin.elim0 j
   incCur_eval {x} h1 hfit := by

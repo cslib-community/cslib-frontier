@@ -159,15 +159,15 @@ example (n : ℕ) :
         [((0, 0), (0, 0))] ∧
       BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0) ∉
         BipartitePermutationIndependentSet := by
-  refine ⟨⟨1, 1, fun _ h => by simp at h⟩, ?_, by decide, by decide, ?_⟩
+  refine ⟨⟨1, 1, fun _ _ _ _ h => by simp at h⟩, ?_, by decide, by decide, ?_⟩
   · rintro ⟨π₁, π₂, h⟩
-    exact h ((0, 0), (0, 0)) (by simp) (by decide) (by decide) (by decide) (by decide)
+    exact h 0 0 0 0 (by simp) (by decide) (by decide) (by decide) (by decide)
       (Subsingleton.elim (π₁ 0) 0) (Subsingleton.elim (π₂ 0) 0)
   · have hG : BipartitePermutationIndependentSet.bpisOfColoring (⟨[], []⟩, 0) =
         (1, [((0, 0), (0, 0))]) := by decide
     rw [hG]
     rintro ⟨π₁, π₂, h⟩
-    exact h ((0, 0), (0, 0)) (by simp) (by decide) (by decide) (by decide) (by decide)
+    exact h 0 0 0 0 (by simp) (by decide) (by decide) (by decide) (by decide)
       (Subsingleton.elim (π₁ 0) 0) (Subsingleton.elim (π₂ 0) 0)
 
 /-! ### Ilango's $n = 2$ reduction: Clauses (1)–(7) of `ilangoGamma` and `ilangoPosFormula` -/
@@ -231,9 +231,9 @@ example :
 /-- `bpisG2Perm` is block-preserving and avoids the conflict edge $((0, 0), (1, 1))$ of `bpisG2`. -/
 theorem bpisG2_satisfiesUndirected : bpisG2.SatisfiesUndirected bpisG2Perm := by
   refine ⟨fun i => by fin_cases i <;> decide, ?_⟩
-  intro e he
-  simp only [List.mem_singleton] at he
-  subst he
+  intro u₁ u₂ v₁ v₂ he
+  simp only [List.mem_singleton, Prod.mk.injEq] at he
+  rcases he with ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
   decide +revert
 
 /-- By `agreesWith_ilangoPosFormula_of_satisfiesUndirected`, the read-once positive formula

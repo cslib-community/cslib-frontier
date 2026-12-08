@@ -10,13 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
+public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import Cslib.Foundations.Data.BitString
+public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.FieldTheory.Minpoly.Field
-import Mathlib.FieldTheory.PrimitiveElement
+import Mathlib.FieldTheory.Minpoly.Finite
 
 /-!
 # Explicit binary fields of every degree
@@ -57,6 +59,8 @@ need `w ≠ 0`.
 ## Main results
 
 * `Cslib.monic_of_ne_zero`: every nonzero binary polynomial is monic.
+* `Cslib.exists_primitive_binary_modulus`: every positive degree has a monic irreducible
+  binary polynomial whose root generates the units of its quotient field.
 * `Cslib.irreducible_leastIrreducible`, `Cslib.monic_leastIrreducible`,
   `Cslib.natDegree_leastIrreducible`: `leastIrreducible w` is monic and irreducible, of degree `w`
   when `w ≠ 0`.
@@ -194,15 +198,48 @@ theorem polyOfCode_surjective : Function.Surjective polyOfCode := by
     exact ⟨2 * m + (g.coeff 0).val,
       by rw [polyOfCode_two_mul_add, hm, add_comm, X_mul_divX_add]⟩
 
-/-- There is an irreducible binary polynomial of every positive degree `p`: the minimal polynomial
-of a primitive element of `𝔽_{2 ^ p}`. -/
+/-- Every positive degree `s` has a monic irreducible binary modulus whose root generates
+the `2 ^ s - 1` nonzero elements of its quotient field. -/
+theorem exists_primitive_binary_modulus {s : ℕ} (hs : s ≠ 0) :
+    ∃ p : (ZMod 2)[X], p.Monic ∧ Irreducible p ∧ p.natDegree = s ∧
+      ∃ g : (AdjoinRoot p)ˣ, (g : AdjoinRoot p) = AdjoinRoot.root p ∧ orderOf g + 1 = 2 ^ s := by
+  obtain ⟨u, hu⟩ := IsCyclic.exists_ofOrder_eq_natCard (α := (GaloisField 2 s)ˣ)
+  let x : GaloisField 2 s := u
+  let p := minpoly (ZMod 2) x
+  have hx : IsIntegral (ZMod 2) x := .of_finite _ x
+  have hm : p.Monic := minpoly.monic hx
+  have hi : Irreducible p := minpoly.irreducible hx
+  let : Fact (Irreducible p) := ⟨hi⟩
+  have hz : p.eval₂ (algebraMap (ZMod 2) (GaloisField 2 s)) x = 0 :=
+    (aeval_def x p).symm.trans (minpoly.aeval _ _)
+  let f : AdjoinRoot p →+* GaloisField 2 s := AdjoinRoot.lift _ x hz
+  have hroot : f (AdjoinRoot.root p) = x := AdjoinRoot.lift_root hz
+  have hne : AdjoinRoot.root p ≠ 0 := by
+    intro h
+    exact u.ne_zero (hroot.symm.trans (by rw [h, map_zero]))
+  let g := Units.mk0 (AdjoinRoot.root p) hne
+  have hclock : orderOf g + 1 = 2 ^ s := by
+    rw [← orderOf_units, Units.val_mk0,
+      ← orderOf_injective f.toMonoidHom f.injective (AdjoinRoot.root p)]
+    change orderOf (f (AdjoinRoot.root p)) + 1 = _
+    rw [hroot, show x = ↑u from rfl, orderOf_units, hu,
+      ← Nat.card_eq_card_units_add_one, GaloisField.card 2 s hs]
+  have : Finite (AdjoinRoot p) := Finite.of_injective f f.injective
+  have hcard : Nat.card (AdjoinRoot p) = 2 ^ p.natDegree := by
+    rw [Nat.card_congr (AdjoinRoot.powerBasisAux' hm).equivFun.toEquiv, Nat.card_fun]
+    simp
+  have hpower : 2 ^ s ≤ 2 ^ p.natDegree := by
+    rw [← hclock, ← hcard, Nat.card_eq_card_units_add_one]
+    exact Nat.add_le_add_right (Nat.le_of_dvd Nat.card_pos (orderOf_dvd_natCard g)) 1
+  have hdegree : p.natDegree ≤ s := (minpoly.natDegree_le x).trans_eq (GaloisField.finrank 2 hs)
+  exact ⟨p, hm, hi, hdegree.antisymm ((Nat.pow_le_pow_iff_right (by decide)).mp hpower),
+    g, rfl, hclock⟩
+
+/-- There is an irreducible binary polynomial of every positive degree. -/
 theorem exists_irreducible_natDegree_eq {p : ℕ} (hp : p ≠ 0) :
     ∃ g : (ZMod 2)[X], Irreducible g ∧ g.natDegree = p := by
-  obtain ⟨α, hα⟩ := Field.exists_primitive_element_of_finite_top (ZMod 2) (GaloisField 2 p)
-  have hint : IsIntegral (ZMod 2) α := .of_finite _ α
-  refine ⟨minpoly (ZMod 2) α, minpoly.irreducible hint, ?_⟩
-  rw [← IntermediateField.adjoin.finrank hint, hα, IntermediateField.finrank_top',
-    GaloisField.finrank 2 hp]
+  obtain ⟨g, _, hg, hd, _⟩ := exists_primitive_binary_modulus hp
+  exact ⟨g, hg, hd⟩
 
 open Classical in
 /-- The irreducible binary polynomial of degree `p` with the least code (`X` when `p = 0`, where no
@@ -310,7 +347,7 @@ theorem basis_apply {w : ℕ} (hw : w ≠ 0) (i : Fin w) :
 /-- **The encoding by bits**: the `w` coordinates in the power basis, for `w ≠ 0`, as an additive
 equivalence `BinaryField w ≃+ BitString w`. -/
 noncomputable def equivBits {w : ℕ} (hw : w ≠ 0) : BinaryField w ≃+ BitString w :=
-  (basis hw).equivFun.toAddEquiv.trans (AddEquiv.piCongrRight fun _ => bitEquiv.toAddEquiv)
+  basisEquivBits (basis hw)
 
 /-- Bit `j` of an element is its coordinate `j` in the power basis. -/
 theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w) :
@@ -319,8 +356,8 @@ theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w)
 
 /-- The element with given bits is the combination of the basis vectors selected by the bits. -/
 theorem equivBits_symm_apply {w : ℕ} (hw : w ≠ 0) (v : BitString w) :
-    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j := by
-  simp [equivBits, Module.Basis.equivFun_symm_apply]
+    (equivBits hw).symm v = ∑ j, bitEquiv.symm (v j) • basis hw j :=
+  basisEquivBits_symm_apply (basis hw) v
 
 /-- **The explicit binary field of degree `w ≠ 0` has `2 ^ w` elements.** -/
 theorem card {w : ℕ} (hw : w ≠ 0) : Fintype.card (BinaryField w) = 2 ^ w := by

@@ -39,9 +39,10 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.Uniform.Translate
-import CslibFrontier.Probability.Uniform.ZModSMul
+import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -219,6 +220,7 @@ private theorem map_uniform_exists_dotProd_eq_le {q r : ℕ} [hq : Fact q.Prime]
     have hm_ne : m - mStar ≠ 0 := by
       intro h0
       exact hnot (List.mem_cons.mpr (Or.inl (sub_eq_zero.mp h0).symm))
+    obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp hm_ne
     have hms_not : mStar ∉ ms := fun h => hnot (List.mem_cons_of_mem _ h)
     have hsingle : ((PMF.uniformOfFintype (Fin r → ZMod q)).map fun α =>
         decide (∑ i : Fin r, α i * m i = ∑ i : Fin r, α i * mStar i)) true = (q : ℝ≥0∞)⁻¹ := by
@@ -234,11 +236,8 @@ private theorem map_uniform_exists_dotProd_eq_le {q r : ℕ} [hq : Fact q.Prime]
         rw [PMF.map_comp]
         congr 1 with α
         simp [hdot]
-      rw [hmap, Probability.PMF.map_uniform_dotProd_of_ne_zero (m - mStar) hm_ne,
-        PMF.map_apply, tsum_eq_single (0 : ZMod q)]
-      · simp [PMF.uniformOfFintype_apply, ZMod.card]
-      · intro z hz
-        simp [hz]
+      rw [hmap, Probability.uniformOfFintype_map_linearComb hi₀,
+        Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
     have hsplit : ((PMF.uniformOfFintype (Fin r → ZMod q)).map fun α =>
         decide (∃ x ∈ m :: ms, ∑ i : Fin r, α i * x i = ∑ i : Fin r, α i * mStar i)) true ≤
         ((PMF.uniformOfFintype (Fin r → ZMod q)).map fun α =>
@@ -641,8 +640,7 @@ private theorem psReductionHandler_preserve (P : PairingGroupFamily) (c₀ d₀ 
           (psReductionHandler P c₀ d₀ env.d r (List.ofFn env.αs) (List.ofFn env.βs) req s) →
           res.1.length ≤ resources env req.2 ∧
             (encUnit res.2).length ≤ (encUnit s).length + resources env req.2 := by
-  obtain ⟨t, s, ht, -, hreal⟩ := computableInPolyTime_psHandlerPost P r
-  obtain ⟨ct, dt, htd⟩ := polynomiallyBounded_iff_le.mp ht
+  obtain ⟨ct, dt, htd⟩ := (computableInPolyTime_psHandlerPost P r).polyBounded_length.exists_le
   refine ⟨psHandlerBound P c₀ d₀ r ct dt, computableInPolyTime_psHandlerBound P c₀ d₀ r ct dt,
     fun env req s res hres => ?_⟩
   dsimp only [psReductionHandler] at hres
@@ -680,8 +678,7 @@ private theorem psReductionHandler_preserve (P : PairingGroupFamily) (c₀ d₀ 
           simp only [hraw] at hpost
           obtain rfl := OracleComp.eq_of_mem_supportWith_pure hpost
           simp
-      have hlen1 := hreal.length_le ⟨env, req.2, raw⟩
-      have hlen2 := htd (encPSHandlerPostIn P r ⟨env, req.2, raw⟩).length
+      have hlen12 := htd ⟨env, req.2, raw⟩
       have hlen3 : (encPSHandlerPostIn P r ⟨env, req.2, raw⟩).length + 1 ≤
           2 * (encPSRedEnv P r env).length + 2 * req.2.length +
             psReplyLimit P c₀ d₀ env.d + 10 := by
@@ -1722,41 +1719,10 @@ private theorem psAssumptionIdealFixed_reparam (P : DecodablePairingGroupFamily)
   unfold psAssumptionIdealFixed
   refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun x => ?_)
   simp_rw [psAssumptionIdealFixed_reparam_inner P hbound n d r adversary x]
-  have hcomm1 : ∀ y : ZMod (P.G₀.order d),
-      ((PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind
-          fun (α : Fin r → ZMod (P.G₀.order d)) =>
-        (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind
-          fun (y' : Fin r → ZMod (P.G₀.order d)) =>
-          (ProbOracleComp.runWith (psIdealVecOracle P.toPairingGroupFamily d r x y')
-            (adversary n (psForgerInput P.toPairingGroupFamily d r x y')) []).map
-            fun ((mStarWord, sigStarWord), queried) =>
-              let post := psAdversaryPost P.toPairingGroupFamily r
-                ⟨⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
-                  P.G₁.encode d (y • P.G₁.generator d),
-                  fun i => (α i).val, fun i => (y' i - α i * y).val⟩, mStarWord, sigStarWord⟩
-              psAssumptionWin P d x y post.1 post.2
-                (queried.map fun (m : Fin r → ZMod (P.G₀.order d)) => ∑ i : Fin r, α i * m i)) =
-      (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind
-          fun (y' : Fin r → ZMod (P.G₀.order d)) =>
-        (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d))).bind
-          fun (α : Fin r → ZMod (P.G₀.order d)) =>
-          (ProbOracleComp.runWith (psIdealVecOracle P.toPairingGroupFamily d r x y')
-            (adversary n (psForgerInput P.toPairingGroupFamily d r x y')) []).map
-            fun ((mStarWord, sigStarWord), queried) =>
-              let post := psAdversaryPost P.toPairingGroupFamily r
-                ⟨⟨n, d, P.G₁.encode d (x • P.G₁.generator d),
-                  P.G₁.encode d (y • P.G₁.generator d),
-                  fun i => (α i).val, fun i => (y' i - α i * y).val⟩, mStarWord, sigStarWord⟩
-              psAssumptionWin P d x y post.1 post.2
-                (queried.map fun (m : Fin r → ZMod (P.G₀.order d)) => ∑ i : Fin r, α i * m i) :=
-    fun y => PMF.bind_comm _ _ _
-  simp_rw [hcomm1]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))) (funext fun y' =>
-    congrArg (PMF.bind (PMF.uniformOfFintype (ZMod (P.G₀.order d)))) (funext fun y => ?_))
+  pmf_hoist (occ := 2) (PMF.uniformOfFintype (Fin r → ZMod (P.G₀.order d)))
+  pmf_swap with y' y
   simp_rw [← PMF.bind_pure_comp]
   rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun ((mStarWord, sigStarWord), queried) => ?_)
   dsimp only [Function.comp_def]
 
 private theorem idealVec_point_le_assumption_point (P : DecodablePairingGroupFamily)
@@ -2069,8 +2035,9 @@ private theorem psVectorEufCmaFixed_succ_le_assumptionFixed (P : DecodablePairin
       gcongr
     exact (hqb n (psForgerInput P.toPairingGroupFamily d r x y')).mono
       (Nat.mul_le_mul_left cq (Nat.pow_le_pow_left (by omega) dq))
-  have hop1 := Game.succProbability_le_of_closeTo
-    (psVectorEufCmaFixed_closeTo_idealVec P n d r Qn adversary hQ)
+  have hop1 := Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp
+      (psVectorEufCmaFixed_closeTo_idealVec P n d r Qn adversary hQ).symm)
   have hop2 : Game.succProbability (psIdealVecGameFixed P d r adversary n) ≤
       Game.succProbability (psAssumptionIdealFixed P c₀ d₀ d r adversary n) +
         (Qn : ℝ≥0) * ((1 : ℝ≥0) / P.G₀.order d) := by
@@ -2083,8 +2050,9 @@ private theorem psVectorEufCmaFixed_succ_le_assumptionFixed (P : DecodablePairin
         ENNReal.coe_toNNReal ((psAssumptionIdealFixed P c₀ d₀ d r adversary n).apply_ne_top true),
         ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)] using hideal
     exact ENNReal.coe_le_coe.mp hideal'
-  have hop3 := Game.succProbability_le_of_closeTo
-    (psAssumptionGameFixed_closeTo_ideal P c₀ d₀ d r adversary n).symm
+  have hop3 := Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp
+      (psAssumptionGameFixed_closeTo_ideal P c₀ d₀ d r adversary n))
   have hinv : (1 : ℝ≥0) / P.G₀.order d ≤ (1 : ℝ≥0) / lower n := by
     gcongr
     exact Nat.cast_pos.mpr (hlowerPos n)
@@ -2156,7 +2124,7 @@ theorem psVectorEufCma_of_psAssumptionHard (P : DecodablePairingGroupFamily)
   refine negligible_of_le (hredNeg.add herrNeg) fun n => ?_
   change Game.succProbability (psVectorEufCmaGame P setup r adversary n) ≤
     Game.succProbability ((setup n).bind fun d => psAssumptionFixed P c₀ d₀ d r adversary n) + err n
-  exact Game.succProbability_bind_le_of_support (setup n) _ _ (err n) fun d hd =>
+  exact Game.succProbability_bind_le_add_of_support (setup n) _ _ (err n) fun d hd =>
     psVectorEufCmaFixed_succ_le_assumptionFixed P hbound₀ hbound₁ r cq dq upper lower hlowerPos
       adversary (fun n inp => (hqb n inp).1) n d (hupper n d hd) (hlower n d hd)
 

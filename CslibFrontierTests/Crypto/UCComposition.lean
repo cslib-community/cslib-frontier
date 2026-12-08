@@ -44,8 +44,8 @@ theorem relay_polyBounded : relay.PolyBounded 1 := fun κ C => by
   rw [Polynomial.eval_one]
   refine ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩
   rcases q with p | q
-  · change ((fun a => (a, s)) <$> ProbOracleComp.query (spec := partySpec 1 Unit Bool) p
-      ).IsQueryBounded 1
+  · change OracleComp.IsQueryBounded
+      ((fun a => (a, s)) <$> ProbOracleComp.query (spec := partySpec 1 Unit Bool) p) 1
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   · exact OracleComp.IsCostBounded.pure _ _
 
@@ -137,8 +137,7 @@ hypothetical outer realization `hρG` (not a security claim; non-vacuity of comp
 `not_emulatesDummyWithin_compose_relay`). -/
 example {GQ GR : Type} (b : Bool) (G : IdealFunctionality 1 Unit Bool GQ GR)
     (g' : Polynomial ℕ) (ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0)
-    (hρG : RealizesWithin (compose relay (bitFunc b).toProtocol) G g' ε')
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
+    (hρG : RealizesWithin (compose relay (bitFunc b).toProtocol) G g' ε') :
     RealizesWithin (compose relay (bitFunc b).toProtocol) G
       (g'.comp (Polynomial.X + compSimPoly ((compSimPoly 1).comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => 0 +
@@ -146,7 +145,7 @@ example {GQ GR : Type} (b : Bool) (G : IdealFunctionality 1 Unit Bool GQ GR)
           (Polynomial.X + pA)) pZ κ) :=
   RealizesWithin.compose_trans relay_polyBounded
     (show RealizesWithin (bitFunc b).toProtocol (bitFunc b) (compSimPoly 1) (fun _ _ _ => 0) from
-      (emulatesDummyWithin_refl b).emulatesWithin) hρG hmono
+      (emulatesDummyWithin_refl b).emulatesWithin) hρG
 
 /-- The asymptotic composition theorem on `relay`. -/
 example (b : Bool) :

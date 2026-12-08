@@ -20,6 +20,7 @@ Concrete runs of `CslibFrontier.Algorithms.Lean.LempelZiv.LZ77`:
   its (distance, length, symbol) triples, and decoding;
 * an overlapping copy (`a ^ 8` is `a` followed by a copy of length `6` from distance `1`, plus
   `a`), where LZ78 needs four phrases;
+* a codeword whose offset exceeds the decoded history;
 * the window: with `W = 0` every phrase is one symbol, and the period-`3` input `abcabcabc` needs
   `W ≥ 3` to copy;
 * a history that is not exhaustive, and a factorization that is not a history;
@@ -81,6 +82,10 @@ example : parse 8 (List.replicate 8 'a') = [['a'], List.replicate 7 'a'] ∧
 
 /-- The decoder copies symbol by symbol, so the overlapping copy decodes correctly. -/
 example : decode [⟨0, 0, 'a'⟩, ⟨1, 6, 'a'⟩] = List.replicate 8 'a' := by
+  decide +kernel
+
+/-- An offset beyond the decoded history contributes only the trailing symbol. -/
+example : decode [⟨0, 0, 'a'⟩, ⟨2, 2, 'b'⟩] = ['a', 'b'] := by
   decide +kernel
 
 /-- LZ78 parses `a ^ 8` as `a, aa, aaa, aa`: four phrases against two. -/

@@ -58,15 +58,16 @@ variable {ι : Type} {encI : ι ↪ List Bool} {w p : ι → ℕ}
 
 private theorem computableInPolyTime_lighter (hw : ComputableInPolyTime w encI encNat) :
     ComputableInPolyTime (fun x : Option (List ι) × Option (List ι) => lighter w x.1 x.2)
-      (encProd (encOption (encList encI)) (encOption (encList encI)))
-      (encOption (encList encI)) := by
+      (encProd (encSilentOption (encList encI)) (encSilentOption (encList encI)))
+      (encSilentOption (encList encI)) := by
   unfold lighter
   fun_prop
 
 private theorem computableInPolyTime_profitStep (hw : ComputableInPolyTime w encI encNat)
     (hp : ComputableInPolyTime p encI encUnary) :
     ComputableInPolyTime (fun x : List (Option (List ι)) × ι => profitStep w p x.1 x.2)
-      (encProd (encList (encOption (encList encI))) encI) (encList (encOption (encList encI))) := by
+      (encProd (encList (encSilentOption (encList encI))) encI)
+        (encList (encSilentOption (encList encI))) := by
   have := computableInPolyTime_lighter hw
   have hz (l₁ l₂ : List (Option (List ι))) :
       List.zipWith (lighter w) l₁ l₂ = (l₁.zip l₂).map fun q => lighter w q.1 q.2 := by
@@ -88,9 +89,9 @@ private theorem sum_map_le_length_encList (hpl : ∀ a, p a ≤ (encI a).length)
 
 private theorem length_encList_table_le (hpl : ∀ a, p a ≤ (encI a).length) {l : List ι}
     {T : List (Option (List ι))} (hT : TableSpec w p l T) :
-    (encList (encOption (encList encI)) T).length ≤
+    (encList (encSilentOption (encList encI)) T).length ≤
       ((encList encI l).length + 1) * (2 * ((encList encI l).length + 1) + 1) := by
-  have h := length_encList_le (encOption (encList encI)) T (b := (encList encI l).length + 1)
+  have h := length_encList_le (encSilentOption (encList encI)) T (b := (encList encI l).length + 1)
     fun | none, _ => by simp
         | some s, ho => by
             obtain ⟨q, hq⟩ := List.mem_iff_getElem?.mp ho
@@ -104,8 +105,9 @@ private theorem length_encList_table_le (hpl : ∀ a, p a ≤ (encI a).length) {
 the length of its item's encoding, it is computable in polynomial time. -/
 theorem computableInPolyTime_profitTable (hw : ComputableInPolyTime w encI encNat)
     (hp : ComputableInPolyTime p encI encUnary) (hpl : ∀ a, p a ≤ (encI a).length) :
-    ComputableInPolyTime (profitTable w p) (encList encI) (encList (encOption (encList encI))) :=
-  foldl' (encA := encI) (encL := encList encI) (encB := encList (encOption (encList encI)))
+    ComputableInPolyTime (profitTable w p) (encList encI)
+      (encList (encSilentOption (encList encI))) :=
+  foldl' (encA := encI) (encL := encList encI) (encB := encList (encSilentOption (encList encI)))
     (list := id) (init := fun _ => [some []]) (step := profitStep w p) id' (const _)
     (computableInPolyTime_profitStep hw hp)
     (B := fun l => ((encList encI l).length + 1) * (2 * ((encList encI l).length + 1) + 1))
@@ -126,11 +128,13 @@ theorem computableInPolyTime_profitDP (hw : ComputableInPolyTime w encI encNat)
   have hp' : ComputableInPolyTime p encI encNat := ComputableInPolyTime.unary_to_binary.comp hp
   have hstep : ComputableInPolyTime
       (fun q : (ℕ × List ι) × Option (List ι) => selectStep w p q.1.1 q.1.2 q.2)
-      (encProd (encProd encNat (encList encI)) (encOption (encList encI))) (encList encI) := by
+      (encProd (encProd encNat (encList encI)) (encSilentOption (encList encI)))
+        (encList encI) := by
     unfold selectStep
     refine optionElimWithInput (snd _ _) ((fst _ _).snd') ?_
     fun_prop
-  refine foldlWith (encA := encOption (encList encI)) (encL := encList (encOption (encList encI)))
+  refine foldlWith (encA := encSilentOption (encList encI))
+    (encL := encList (encSilentOption (encList encI)))
     (encB := encList encI) (encP := encNat)
     (par := fun x : ℕ × List ι => x.1) (list := fun x => profitTable w p x.2)
     (init := fun _ => []) (step := selectStep w p) (fst _ _)
