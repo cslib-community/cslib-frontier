@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.MachineLearning.PACLearning.FiniteClass
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Learning by inverting the labelling map
@@ -98,7 +97,7 @@ theorem labelInversion_lt_uniformError_le [Fintype κ] (F : κ → (ι → Bool)
     refine Or.inr ⟨F p.2, Finset.mem_image_of_mem F (Finset.mem_univ _), ?_,
       fun i => not_not.1 fun h => hfail ⟨i, h⟩⟩
     rw [error_map_eq_ofReal_uniformError]
-    ennreal_to_real using hp
+    exact (ENNReal.ofReal_lt_ofReal_iff (hε.trans_lt hp)).2 hp
   have hG : (labelInversion F I K).toOuterMeasure (Prod.fst ⁻¹' G) ≤
       Fintype.card κ * (1 - ENNReal.ofReal ε) ^ m := by
     rw [← PMF.toOuterMeasure_map_apply, map_fst_labelInversion,

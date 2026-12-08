@@ -14,7 +14,6 @@ public import Mathlib.Probability.Moments.SubGaussian
 import CslibFrontier.Foundations.Probability.Gaussian.DiscreteTail
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
@@ -311,7 +310,7 @@ theorem discreteGaussian_norm_sub_gt_lt_of_dual_mass_le
   have h1p : 0 < 1 + ε := by linarith
   have hm := gaussianMass_pos L s hs v
   rw [discreteGaussian_toOuterMeasure_eq]
-  ennreal_to_real
+  apply (ENNReal.ofReal_lt_ofReal_iff (by positivity)).mpr
   have htail := tsum_gaussianWeight_norm_sub_gt_lt L s hs v c hc
   have hratio := gaussianMass_div_le_of_dual_mass_le L s hs ε hεlt hdual 0 v
   calc
@@ -340,16 +339,18 @@ theorem discreteGaussian_norm_sub_gt_sqrt_lt_of_dual_mass_le
       ENNReal.ofReal ((1 + ε) / (1 - ε) * (1 / 4 : ℝ) ^ finrank ℝ E) := by
   have h := discreteGaussian_norm_sub_gt_lt_of_dual_mass_le L s hs v 1 one_div_sqrt_two_pi_lt_one
     ε hεlt hdual
-  rw [one_mul] at h
+  have hset : {z : L | 1 * s * Real.sqrt (finrank ℝ E) < ‖(z : E) - v‖} =
+      {z : L | s * Real.sqrt (finrank ℝ E) < ‖(z : E) - v‖} := by
+    ext z
+    simp only [Set.mem_ofPred_eq, one_mul]
+  rw [hset] at h
   have _ : DiscreteTopology (LinearMap.BilinForm.dualSubmodule (innerₗ E) L) :=
     discreteTopology_dualSubmodule L
   have hε0 : 0 ≤ ε :=
     (gaussianMass_zero_sub_one_nonneg _ (1 / s) (one_div_pos.mpr hs)).trans hdual
   have hratio_nn : 0 ≤ (1 + ε) / (1 - ε) := div_nonneg (by linarith) (sub_pos.mpr hεlt).le
-  refine h.trans_le ?_
-  ennreal_to_real
-  exact mul_le_mul_of_nonneg_left
-    (pow_le_pow_left₀ (by positivity) banaszczykConstant_one_lt_quarter.le _) hratio_nn
+  exact h.trans_le (ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (by positivity) banaszczykConstant_one_lt_quarter.le _) hratio_nn))
 
 /-- Above the smoothing parameter `η_ε(L) ≤ s` with `0 < ε < 1`, the ratio of Gaussian masses at
 any two centers is at most `(1 + ε) / (1 - ε)`. -/
@@ -466,10 +467,11 @@ theorem hasSubgaussianMGF_inner_discreteGaussian_zero
             Real.exp (t * ⟪(z : E), u⟫)) := by
       rw [ENNReal.ofReal_tsum_of_nonneg
         (fun z ↦ mul_nonneg ENNReal.toReal_nonneg (Real.exp_pos _).le) hsum]
-      refine tsum_congr fun z ↦ ?_
-      rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
-      ennreal_to_real
-      ring
+      apply tsum_congr
+      intro z
+      rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _),
+        ENNReal.ofReal_mul ENNReal.toReal_nonneg,
+        ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), mul_comm]
     rw [heq]
     exact ENNReal.ofReal_lt_top
   refine ⟨hint, fun t ↦ ?_⟩

@@ -161,17 +161,15 @@ served. -/
 theorem served_of_ecriticalVal_lt {served : Q → ℝ → Prop} (hmono : IsMonotone served) {q : Q}
     {v : ℝ} (hlt : ecriticalVal served q < ENNReal.ofReal v) : served q v := by
   obtain ⟨_, ⟨z, hz, rfl, hwin⟩, hw⟩ := sInf_lt_iff.mp hlt
-  ennreal_to_real at hw
-  exact hmono hz le_rfl hw hwin
+  exact hmono hz le_rfl ((ENNReal.ofReal_lt_ofReal_iff_of_nonneg hz).mp hw) hwin
 
 /-- For a monotone allocation curve under which `q` wins at some nonnegative value `w`, every value
 strictly above `criticalVal served q` is served. -/
 theorem served_of_criticalVal_lt {served : Q → ℝ → Prop} (hmono : IsMonotone served) {q : Q}
     {w v : ℝ} (hw : 0 ≤ w) (hwin : served q w) (hlt : criticalVal served q < v) : served q v :=
   served_of_ecriticalVal_lt hmono <| by
-    have := criticalVal_nonneg served q
     rw [ecriticalVal_eq_ofReal ⟨w, hw, hwin⟩]
-    ennreal_to_real using hlt
+    exact (ENNReal.ofReal_lt_ofReal_iff_of_nonneg (criticalVal_nonneg served q)).mpr hlt
 
 /-- For a monotone allocation curve, the extended critical value is antitone in the qualifying
 parameter `q`. -/

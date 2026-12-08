@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Convex.Ellipsoid
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # The central-cut ellipsoid method with a strong separation oracle
@@ -272,12 +271,12 @@ theorem center_mem_or_volume_lt (hsep : IsStrongSeparationOracle P sep) {A₀ : 
     (run sep A₀ c₀ N).center ∈ P ∨ volume P < ENNReal.ofReal v := by
   refine (center_mem_or_volume_le hsep hA₀ hP N).imp_right fun h => h.trans_lt ?_
   set V := (volume (ellipsoid A₀ c₀)).toReal with hV
-  have hVfin := (volume_ellipsoid_lt_top hA₀ c₀).ne
-  have hV0 : 0 < V := ENNReal.toReal_pos (volume_ellipsoid_pos hA₀ c₀).ne' hVfin
-  ennreal_to_real
-  rw [← hV, ← lt_div_iff₀ hV0, ← Real.lt_log_iff_exp_lt (div_pos hv hV0),
-    Real.log_div hv.ne' hV0.ne', neg_div, neg_lt, neg_sub, lt_div_iff₀ (by positivity),
-    ← Real.log_div hV0.ne' hv.ne']
+  have hV0 : 0 < V := ENNReal.toReal_pos (volume_ellipsoid_pos hA₀ c₀).ne'
+    (volume_ellipsoid_lt_top hA₀ c₀).ne
+  rw [← ENNReal.ofReal_toReal (volume_ellipsoid_lt_top hA₀ c₀).ne, ← hV,
+    ← ENNReal.ofReal_mul (Real.exp_pos _).le, ENNReal.ofReal_lt_ofReal_iff hv,
+    ← lt_div_iff₀ hV0, ← Real.lt_log_iff_exp_lt (div_pos hv hV0), Real.log_div hv.ne' hV0.ne',
+    neg_div, neg_lt, neg_sub, lt_div_iff₀ (by positivity), ← Real.log_div hV0.ne' hv.ne']
   linarith
 
 /-- **Ball sandwich for asymmetric target/inner-set separation oracles**: if `sep z = none`
@@ -299,11 +298,11 @@ theorem exists_center_mem_of_inner_ball_subset
   refine (exists_center_mem_or_volume_le hnone hsep
     (PosDef.sq_smul_one hR.ne') hIc N).resolve_right fun h => ?_
   have h1 := (measure_mono hz).trans h
-  rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc] at h1
-  replace h1 := (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
-    volume_ellipsoid_one_zero_lt_top.ne).mp h1
-  ennreal_to_real at h1
-  have h2 := Real.log_le_log (by positivity) h1
+  rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
+    ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
+  have h2 := Real.log_le_log (by positivity) <| (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
+    (ENNReal.mul_le_mul_iff_left volume_ellipsoid_one_zero_pos.ne'
+      volume_ellipsoid_one_zero_lt_top.ne).mp h1
   rw [Real.log_mul (Real.exp_pos _).ne' (by positivity), Real.log_exp, Real.log_pow, Real.log_pow,
     neg_div, ← sub_eq_neg_add, le_sub_iff_add_le, ← le_sub_iff_add_le',
     div_le_iff₀ (by positivity)] at h2

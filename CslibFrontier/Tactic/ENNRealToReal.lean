@@ -21,18 +21,17 @@ public meta import Lean.Elab.Tactic.SolveByElim
 Probabilities take values in `ℝ≥0∞`, while error bounds are stated and combined in `ℝ`, where
 `linarith`, `nlinarith`, `field_simp` and `norm_num` work. Crossing over by hand takes three
 steps: choose the bridge lemma (`ENNReal.toReal_mono`, `ENNReal.toReal_le_toReal`,
-`ENNReal.toReal_eq_toReal_iff'`, `ENNReal.ofReal_le_iff_le_toReal`, and the symmetric/strict
-`ENNReal.ofReal` variants), prove each side finite with a
+`ENNReal.toReal_eq_toReal_iff'`, `ENNReal.ofReal_le_iff_le_toReal`,
+`ENNReal.lt_ofReal_iff_toReal_lt`), prove each side finite with a
 term that mirrors its shape, and push `ENNReal.toReal` through the arithmetic with
 `ENNReal.toReal_add`, `ENNReal.toReal_ofReal` and their relatives, which ask for the same finiteness
 facts again.
 
 `ennreal_to_real` does the three steps. For a goal or hypothesis `a R b` in `ℝ≥0∞`, with `R` one
 of `≤`, `<`, `=`, `≠`, it proves the needed sides finite with `finiteness`, replaces the statement
-by `a.toReal R b.toReal` (dropping `ENNReal.ofReal` directly on either or both sides of `≤` and
-`<` whenever its side condition discharges — unconditionally for `ENNReal.ofReal r ≤ b`,
-`a < ENNReal.ofReal r`, and a hypothesis `ENNReal.ofReal x < ENNReal.ofReal y`), and pushes
-`toReal` to the leaves with the simp set `ennreal_toReal`. On a statement that
+by `a.toReal R b.toReal` (`ENNReal.ofReal r ≤ b`, `a < ENNReal.ofReal r`, and a hypothesis
+`ENNReal.ofReal x < ENNReal.ofReal y` drop `ofReal` directly without requiring sign conditions),
+and pushes `toReal` to the leaves with the simp set `ennreal_toReal`. On a statement that
 is already real it only pushes `toReal`.
 
 ## Main definitions
@@ -127,30 +126,8 @@ private def matchRel? (e : Expr) : MetaM (Option (Rel × Expr × Expr)) := do
 private def ofRealArg? (e : Expr) : Option Expr :=
   if e.isAppOfArity ``ENNReal.ofReal 1 then some e.appArg! else none
 
-/-- Tries to prove `0 ≤ r` (`rel = ``LE.le`) or `0 < r` (`rel = ``LT.lt`) with
-`ennreal_to_real_side`, restoring state on failure. -/
-private def tryProveZeroRel? (rel : Name) (r : Expr) : TacticM (Option Expr) := do
-  let type ← mkAppM rel #[← mkNumeral (mkConst ``Real) 0, r]
-  let saved ← saveState
-  let goal ← mkFreshExprSyntheticOpaqueMVar type
-  try
-    let rest ← Tactic.run goal.mvarId! (evalTactic (← `(tactic| ennreal_to_real_side)))
-    unless rest.isEmpty do
-      saved.restore
-      return none
-    return some (← instantiateMVars goal)
-  catch _ =>
-    saved.restore
-    return none
-
-/-- Extracts `(y, hy)` when `b = ENNReal.ofReal y` and `0 ≤ y` discharges. -/
-private def tryOfRealNonneg? (b : Expr) : TacticM (Option (Expr × Expr)) := do
-  match ofRealArg? b with
-  | some y => return (← tryProveZeroRel? ``LE.le y).map (y, ·)
-  | none => return none
-
-/-- Proves `e ≠ ∞` with `finiteness`. On failure, the error names what `finiteness` could not
-show finite. -/
+/-- Proves `e ≠ ∞` with `finiteness` (short-circuiting `ENNReal.ofReal r` directly). On failure,
+the error names what `finiteness` could not show finite. -/
 private def proveNeTop (e : Expr) : TacticM Expr := do
   if let some r := ofRealArg? e.cleanupAnnotations then
     return mkApp (mkConst ``ENNReal.ofReal_ne_top) r
@@ -176,39 +153,25 @@ private def proveNeTop (e : Expr) : TacticM Expr := do
       Add the missing fact as a hypothesis, or register it as a `finiteness` rule."
 
 /-- The equivalence between the real statement and `a R b` for finite `a` and `b`, together with
-the syntactic target type in `ℝ`. Drops `ENNReal.ofReal` directly on either or both sides of `≤`
-and `<` when the required sign condition discharges (`ENNReal.ofReal r ≤ b` and
-`a < ENNReal.ofReal r` need no sign condition). -/
+the syntactic target type in `ℝ`. On `ENNReal.ofReal r ≤ b` and `a < ENNReal.ofReal r`, drops
+`ENNReal.ofReal` directly without requiring `0 ≤ r`. -/
 private def bridge (rel : Rel) (a b : Expr) : TacticM (Expr × Expr) := do
   let a := a.cleanupAnnotations
   let b := b.cleanupAnnotations
   let symm (fwd : Expr) := mkAppM ``Iff.symm #[fwd]
   let iff ← match rel with
     | .le =>
-      match ofRealArg? a, ← tryOfRealNonneg? b with
-      | some x, some (y, hy) =>
-        symm (← mkAppOptM ``ENNReal.ofReal_le_ofReal_iff #[some x, some y, some hy])
-      | some x, none =>
+      match ofRealArg? a with
+      | some x =>
         symm (← mkAppOptM ``ENNReal.ofReal_le_iff_le_toReal
           #[some x, some b, some (← proveNeTop b)])
-      | none, some (y, hy) =>
-        symm (← mkAppOptM ``ENNReal.le_ofReal_iff_toReal_le
-          #[some a, some y, some (← proveNeTop a), some hy])
-      | none, none =>
-        mkAppM ``ENNReal.toReal_le_toReal #[← proveNeTop a, ← proveNeTop b]
+      | none => mkAppM ``ENNReal.toReal_le_toReal #[← proveNeTop a, ← proveNeTop b]
     | .lt =>
-      let ltOfReal (y : Expr) : TacticM Expr := do
+      match ofRealArg? b with
+      | some y =>
         symm (← mkAppOptM ``ENNReal.lt_ofReal_iff_toReal_lt
           #[some a, some y, some (← proveNeTop a)])
-      match ofRealArg? a, ofRealArg? b with
-      | some x, some y =>
-        if let some hy ← tryProveZeroRel? ``LT.lt y then
-          symm (← mkAppOptM ``ENNReal.ofReal_lt_ofReal_iff #[some x, some y, some hy])
-        else if let some hx ← tryProveZeroRel? ``LE.le x then
-          symm (← mkAppOptM ``ENNReal.ofReal_lt_ofReal_iff_of_nonneg #[some x, some y, some hx])
-        else ltOfReal y
-      | none, some y => ltOfReal y
-      | _, none => mkAppM ``ENNReal.toReal_lt_toReal #[← proveNeTop a, ← proveNeTop b]
+      | none => mkAppM ``ENNReal.toReal_lt_toReal #[← proveNeTop a, ← proveNeTop b]
     | .eq => mkAppM ``ENNReal.toReal_eq_toReal_iff' #[← proveNeTop a, ← proveNeTop b]
     | .ne =>
       let eqIff ← mkAppM ``ENNReal.toReal_eq_toReal_iff' #[← proveNeTop a, ← proveNeTop b]
@@ -237,18 +200,12 @@ private def transferHyp (fvarId : FVarId) : TacticM Bool := withMainContext do
   let b := b.cleanupAnnotations
   let (proof, type?) ← match rel with
     | .le =>
-      match ofRealArg? a, ← tryOfRealNonneg? b with
-      | some x, some (y, hy) =>
-        let iff ← mkAppOptM ``ENNReal.ofReal_le_ofReal_iff #[some x, some y, some hy]
-        pure (← mkAppM ``Iff.mp #[iff, h], none)
-      | some x, none =>
+      match ofRealArg? a with
+      | some x =>
         let iff ← mkAppOptM ``ENNReal.ofReal_le_iff_le_toReal
           #[some x, some b, some (← proveNeTop b)]
         pure (← mkAppM ``Iff.mp #[iff, h], none)
-      | none, some (y, hy) =>
-        pure (← mkAppOptM ``ENNReal.toReal_le_of_le_ofReal #[some a, some y, some hy, some h],
-          none)
-      | none, none =>
+      | none =>
         pure (← mkAppM ``ENNReal.toReal_mono #[← proveNeTop b, h], none)
     | .lt =>
       match ofRealArg? a, ofRealArg? b with
@@ -304,17 +261,14 @@ private def run (loc : Option (TSyntax ``Parser.Tactic.location)) (failIfUnchang
 /-- `ennreal_to_real` reads a statement about finite elements of `ℝ≥0∞` in `ℝ`.
 
 For a goal `a R b` with `a b : ℝ≥0∞` and `R` one of `≤`, `<`, `=`, `≠`, it proves the sides finite
-with `finiteness`, replaces the goal by `a.toReal R b.toReal` (dropping `ENNReal.ofReal` directly
-on either or both sides of `≤` and `<`: unconditionally for `ENNReal.ofReal r ≤ b` and
-`a < ENNReal.ofReal r`, when `0 ≤ y` for `a ≤ ENNReal.ofReal y` and
-`ENNReal.ofReal x ≤ ENNReal.ofReal y`, and when `0 < y` or `0 ≤ x` for
-`ENNReal.ofReal x < ENNReal.ofReal y`), and pushes `toReal` to the leaves with the simp set
-`ennreal_toReal`: through `+`, `*`, `∑`, `∏`, `∑'`, natural and real `^`, `⁻¹`, `/`,
-`if … then … else …`, numerals, casts and `ENNReal.ofReal`. A goal that is already real only has
-its `toReal`s pushed.
+with `finiteness`, replaces the goal by `a.toReal R b.toReal` (`ENNReal.ofReal r ≤ b` and
+`a < ENNReal.ofReal r` drop `ENNReal.ofReal` directly without requiring `0 ≤ r`), and pushes
+`toReal` to the leaves with the simp set `ennreal_toReal`: through `+`, `*`, `∑`, `∏`, `∑'`,
+natural and real `^`, `⁻¹`, `/`, `if … then … else …`, numerals, casts and `ENNReal.ofReal`. A goal
+that is already real only has its `toReal`s pushed.
 
 * `ennreal_to_real at h₁ h₂ ⊢` does the same at hypotheses. A hypothesis `a ≤ b` or `a < b` needs
-  only `b` finite (and nothing at all for `a ≤ ENNReal.ofReal y`, `a < ENNReal.ofReal y`, or
+  only `b` finite (and nothing at all for `a < ENNReal.ofReal y` or
   `ENNReal.ofReal x < ENNReal.ofReal y`), `a = b` needs nothing, and `a ≠ b` needs both `a` and
   `b` finite.
 * `ennreal_to_real using e` transfers the goal and the fact `e`, then closes the goal with `e`.
