@@ -98,18 +98,6 @@ omit [DecidableEq L] in
 
 variable {G : L × R → Bool} {M : Finset (L × R)}
 
-omit [DecidableEq L] [DecidableEq R] in
-private theorem IsMatching.injOn_fst (hM : IsMatching G M) :
-    Set.InjOn Prod.fst (M : Set (L × R)) := by
-  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : u₁ = u₂)
-  rw [hM.2.1 u₁ v₁ v₂ h₁ h₂]
-
-omit [DecidableEq L] [DecidableEq R] in
-private theorem IsMatching.injOn_snd (hM : IsMatching G M) :
-    Set.InjOn Prod.snd (M : Set (L × R)) := by
-  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : v₁ = v₂)
-  rw [hM.2.2 u₁ u₂ v₁ h₁ h₂]
-
 omit [DecidableEq R] in
 theorem card_matchedLeft (hM : IsMatching G M) : (matchedLeft M).card = M.card :=
   Finset.card_image_of_injOn hM.injOn_fst

@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.Distributed.SetAgreement.ImmediateSnapshot
 public import Mathlib.Algebra.Ring.Parity
 import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Nat
 import Mathlib.Data.Finset.Prod
 import Mathlib.Data.Fintype.Card
-import Mathlib.Data.ZMod.Basic
 
 /-!
 # Combinatorial Sperner Parity and Wait-Free `k`-Set Agreement Impossibility in `IIS`
@@ -699,7 +699,7 @@ private theorem odd_card_panchromatic_iis_of_on (U : Finset V) (inp : V → Inpu
         intro E k hk
         dsimp only [g]
         simp only [hk, ↓reduceDIte]
-      refine Cslib.Sperner.even_card_of_involution g ?_ ?_ ?_
+      refine Finset.even_card_of_involution g ?_ ?_ ?_
       · rintro ⟨E, k⟩ hp
         simp only [D, mem_filter, mem_product, S, mem_univ, true_and] at hp ⊢
         obtain ⟨⟨hkU, hdoor⟩, hint⟩ := hp

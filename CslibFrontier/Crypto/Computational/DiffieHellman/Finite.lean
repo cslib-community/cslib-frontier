@@ -33,8 +33,8 @@ groups are in `CslibFrontier/Crypto/Computational/DiscreteLog.lean` and
 
 ## Main definitions
 
-* `Cslib.Crypto.dlExperiment`, `Cslib.Crypto.dlAdvantage`: Attack Game 10.4 and its success
-  probability.
+* `Cslib.Crypto.dlChallenge`, `Cslib.Crypto.dlExperiment`, `Cslib.Crypto.dlAdvantage`: Attack
+  Game 10.4, its fixed-exponent challenge step, and its success probability.
 * `Cslib.Crypto.cdhExperiment`, `Cslib.Crypto.cdhAdvantage`: Attack Game 10.5 and its success
   probability.
 * `Cslib.Crypto.ddhRealExperiment`, `Cslib.Crypto.ddhRandomExperiment`, `Cslib.Crypto.ddhAdvantage`:
@@ -74,13 +74,18 @@ variable {G : Type} [AddCommGroup G] (q : ℕ) [NeZero q] [Module (ZMod q) G] (g
 
 /-! ### Discrete logarithm -/
 
-/-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4) in the group generated
-by `g`: the challenger draws a uniform exponent `a` and gives the adversary `a • g` (the textbook
-`g^a`); the adversary wins when it outputs `a`. -/
-@[expose] noncomputable def dlExperiment (A : G → ProbComp (ZMod q)) : Experiment := do
-  let a ← $ᵗ ZMod q
+/-- One fixed-exponent discrete-logarithm challenge round for base element `g : G` and scalar
+`a : ZMod q`: give `A` the challenge `a • g` and check whether its output equals `a`. -/
+noncomputable abbrev dlChallenge (A : G → ProbComp (ZMod q)) (a : ZMod q) :
+    Experiment := do
   let guess ← A (a • g)
   return guess = a
+
+/-- The discrete-logarithm experiment ([BonehShoup2023], Attack Game 10.4) for base element `g`:
+the challenger draws a uniform exponent `a` and runs `dlChallenge q g A a`. -/
+@[expose] noncomputable def dlExperiment (A : G → ProbComp (ZMod q)) : Experiment := do
+  let a ← $ᵗ ZMod q
+  dlChallenge q g A a
 
 /-- The discrete-logarithm advantage of `A`: its success probability in `dlExperiment`. -/
 @[expose] noncomputable def dlAdvantage (A : G → ProbComp (ZMod q)) : ℝ≥0 :=

@@ -35,8 +35,9 @@ basic binary codes (`finIdxBits`, `eliasGamma`) live in
   codeword length under `p` ([CoverThomas2006], Theorem 5.3.1).
 * `Cslib.Probability.Coding.conditionalEntropy_le_expected_length_of_isPrefixFree`: fiberwise
   Kraft–Gibbs lower bound for `conditionalEntropy joint`.
-* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`: transcript
-  compression form bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
+* `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_isPrefixFree`,
+  `Cslib.Probability.Coding.conditionalEntropy_map_le_expected_length_of_prefix_imp`: transcript
+  compression forms bounding `H(target(ω) | obs(ω))` by expected message length `E[|msg(ω)|]`.
 * `Cslib.Probability.Coding.logb_prob_add_logb_card_le_conditionalEntropy`,
   `Cslib.Probability.Coding.logb_prob_add_logb_le_conditionalEntropy_of_fiber_le`,
   `Cslib.Probability.Coding.logb_le_conditionalEntropy_of_fiber_le`: lower bounds on conditional
@@ -126,6 +127,59 @@ theorem conditionalEntropy_le_expected_length_of_isPrefixFree {Obs α : Type*}
   · have hm0 : (joint.map Prod.fst) obs = 0 := (PMF.apply_eq_zero_iff _ _).mpr hobs
     simp [hm0, fun a => le_antisymm (hm0 ▸ apply_le_map_fst joint obs a) bot_le]
 
+/-- **Transcript compression from fiberwise prefix-implication**: if on `p.support`, equal
+observations and `msg ω₁ <+: msg ω₂` force `target ω₁ = target ω₂`, then
+`H(target(ω) | obs(ω)) ≤ E[|msg(ω)|]`. -/
+theorem conditionalEntropy_map_le_expected_length_of_prefix_imp {Ω Obs α : Type*}
+    [Fintype Ω] [Finite Obs] [Finite α]
+    (p : PMF Ω) (obs : Ω → Obs) (target : Ω → α) (msg : Ω → List Bool)
+    (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
+      obs ω₁ = obs ω₂ → msg ω₁ <+: msg ω₂ → target ω₁ = target ω₂) :
+    conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
+      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) := by
+  classical
+  let := Fintype.ofFinite Obs
+  let := Fintype.ofFinite α
+  let joint : PMF (Obs × α) := p.map fun ω => (obs ω, target ω)
+  let fiber (o : Obs) (a : α) : Finset Ω :=
+    Finset.univ.filter fun ω => ω ∈ p.support ∧ obs ω = o ∧ target ω = a
+  let pick (o : Obs) (a : α) (h : (fiber o a).Nonempty) : Ω :=
+    Classical.choose (Finset.exists_min_image (fiber o a) (fun ω => (msg ω).length) h)
+  let enc (o : Obs) (a : α) : List Bool :=
+    if h : (fiber o a).Nonempty then msg (pick o a h) else []
+  have hfib_ne (o : Obs) (ho : o ∈ (joint.map Prod.fst).support) (a : α)
+      (ha : a ∈ (conditionalSnd joint o).support) : (fiber o a).Nonempty := by
+    obtain ⟨ω, hω, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp
+      ((mem_support_conditionalSnd_iff joint o ho a).mp ha)
+    rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
+    exact ⟨ω, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hω, rfl, rfl⟩⟩
+  have hpref_eq (o : Obs) (ho : o ∈ (joint.map Prod.fst).support)
+      {a₁ a₂ : α} (ha₁ : a₁ ∈ (conditionalSnd joint o).support)
+      (ha₂ : a₂ ∈ (conditionalSnd joint o).support) (hp : enc o a₁ <+: enc o a₂) : a₁ = a₂ := by
+    have h₁ := hfib_ne o ho a₁ ha₁
+    have h₂ := hfib_ne o ho a₂ ha₂
+    have hm₁ := (Finset.mem_filter.mp (Classical.choose_spec
+      (Finset.exists_min_image (fiber o a₁) (fun ω => (msg ω).length) h₁)).1).2
+    have hm₂ := (Finset.mem_filter.mp (Classical.choose_spec
+      (Finset.exists_min_image (fiber o a₂) (fun ω => (msg ω).length) h₂)).1).2
+    dsimp only [enc] at hp
+    rw [dite_eq_left h₁, dite_eq_left h₂] at hp
+    exact hm₁.2.2.symm.trans ((hdec _ hm₁.1 _ hm₂.1 (hm₁.2.1.trans hm₂.2.1.symm) hp).trans hm₂.2.2)
+  refine ((conditionalEntropy_le_expected_length_of_isPrefixFree joint enc
+    (fun o ho a₁ ha₁ a₂ ha₂ heq => hpref_eq o ho ha₁ ha₂ (heq ▸ List.prefix_rfl))
+    (fun o ho => by
+      rintro _ ⟨a₁, ha₁, rfl⟩ _ ⟨a₂, ha₂, rfl⟩ hp
+      exact congrArg (enc o) (hpref_eq o ho ha₁ ha₂ hp))).trans_eq
+    (sum_map_mul p (fun ω => (obs ω, target ω)) fun oa => ((enc oa.1 oa.2).length : ℝ))).trans
+    (sum_toReal_mul_mono_support p fun ω hω => ?_)
+  have hmem : ω ∈ fiber (obs ω) (target ω) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hω, rfl, rfl⟩
+  have hne : (fiber (obs ω) (target ω)).Nonempty := ⟨ω, hmem⟩
+  dsimp only [enc]
+  rw [dite_eq_left hne]
+  exact Nat.cast_le.mpr ((Classical.choose_spec
+    (Finset.exists_min_image (fiber (obs ω) (target ω)) (fun ω => (msg ω).length) hne)).2 ω hmem)
+
 /-- **Communication transcript compression bound**: if a message `msg ω` sent over an outcome space
 `p : PMF Ω` is prefix-free on each observation fiber `{ω ∈ p.support | obs ω = o}` and uniquely
 determines `target ω` given `obs ω` on `p.support`, then `H(target(ω) | obs(ω)) ≤ E[|msg(ω)|]`. -/
@@ -136,44 +190,10 @@ theorem conditionalEntropy_map_le_expected_length_of_isPrefixFree {Ω Obs α : T
     (hdec : ∀ ω₁ ∈ p.support, ∀ ω₂ ∈ p.support,
       obs ω₁ = obs ω₂ → msg ω₁ = msg ω₂ → target ω₁ = target ω₂) :
     conditionalEntropy (p.map fun ω => (obs ω, target ω)) ≤
-      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) := by
-  classical
-  let := Fintype.ofFinite Obs
-  let := Fintype.ofFinite α
-  let W : Finset (List Bool) := Finset.univ.image msg
-  let cw : Ω → {w // w ∈ W} := fun ω => ⟨msg ω, Finset.mem_image_of_mem msg (Finset.mem_univ ω)⟩
-  let joint_cw : PMF (Obs × {w // w ∈ W}) := p.map fun ω => (obs ω, cw ω)
-  let joint_tgt : PMF (Obs × α) := p.map fun ω => (obs ω, target ω)
-  obtain ⟨ω_def, _⟩ := p.support_nonempty
-  let dec : Obs × {w // w ∈ W} → Obs × α := fun oc =>
-    if h : ∃ ω ∈ p.support, obs ω = oc.1 ∧ cw ω = oc.2 then
-      (oc.1, target (Classical.choose h))
-    else
-      (oc.1, target ω_def)
-  have hmap_dec : joint_cw.map dec = joint_tgt := by
-    rw [PMF.map_comp]
-    refine Cslib.Probability.PMF.map_congr_on_support p _ _ fun ω hω => ?_
-    have hex : ∃ ω' ∈ p.support, obs ω' = obs ω ∧ cw ω' = cw ω := ⟨ω, hω, rfl, rfl⟩
-    obtain ⟨hω', hobs', hcw'⟩ := Classical.choose_spec hex
-    simp only [Function.comp_apply, dec, dite_eq_left hex]
-    exact Prod.ext rfl (hdec (Classical.choose hex) hω' ω hω hobs' (congrArg Subtype.val hcw'))
-  have hent_le : conditionalEntropy joint_tgt ≤ conditionalEntropy joint_cw := by
-    have hm_fst : joint_tgt.map Prod.fst = joint_cw.map Prod.fst := by
-      simp only [joint_tgt, joint_cw, PMF.map_comp, Function.comp_def]
-    rw [conditionalEntropy, conditionalEntropy, hm_fst, ← hmap_dec]
-    exact sub_le_sub_right (entropy_map_le joint_cw dec) _
-  have hcw_pf : ∀ o ∈ (joint_cw.map Prod.fst).support,
-      IsPrefixFree (Subtype.val '' (conditionalSnd joint_cw o).support) := by
-    intro o ho
-    refine (hpf o).anti ?_
-    rintro _ ⟨c, hc, rfl⟩
-    obtain ⟨ω, hω, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp
-      ((mem_support_conditionalSnd_iff joint_cw o ho c).mp hc)
-    rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
-    exact ⟨ω, ⟨hω, rfl⟩, rfl⟩
-  exact hent_le.trans ((conditionalEntropy_le_expected_length_of_isPrefixFree joint_cw
-    (fun _ c => c.val) (fun _ _ => Subtype.val_injective.injOn) hcw_pf).trans_eq
-    (sum_map_mul p (fun ω => (obs ω, cw ω)) fun oc => ((oc.2.val).length : ℝ)))
+      ∑ ω, (p ω).toReal * ((msg ω).length : ℝ) :=
+  conditionalEntropy_map_le_expected_length_of_prefix_imp p obs target msg
+    fun ω₁ h₁ ω₂ h₂ hobs hp =>
+      hdec ω₁ h₁ ω₂ h₂ hobs (hpf (obs ω₁) _ ⟨ω₁, ⟨h₁, rfl⟩, rfl⟩ _ ⟨ω₂, ⟨h₂, hobs.symm⟩, rfl⟩ hp)
 
 /-- Conditioning `μ` on `{W = true}` scales any pushforward point mass by at most `Pr[W]⁻¹`. -/
 private theorem toReal_map_conditionalSnd_event_le {Ω α : Type*}

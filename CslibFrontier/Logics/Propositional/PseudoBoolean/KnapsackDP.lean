@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
--- `import all`: the acceptance proofs unfold `stepTop`, `runTop` and the reification steps.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -69,7 +67,7 @@ the reification halves (`Cslib.Logic.PL.VeriPB.Knapsack.Inst.trans_dim`,
   Algorithms*][DemirovicMcCreeshMcIlreeNordstromOertelSidorov2024]
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.Logic.PL.VeriPB.Knapsack
 
@@ -165,7 +163,7 @@ def dominates (t s : St) : Bool := decide (t.1 ≤ s.1) && decide (t.2 ≤ s.2)
 
 /-- Add the state `s` to a list of states none of which dominates another: drop `s` if a state
 dominates it, and otherwise drop the states that `s` dominates. -/
-private def insertSt (K : List St) (s : St) : List St :=
+def insertSt (K : List St) (s : St) : List St :=
   if K.any (dominates · s) then K else s :: K.filter fun t => !dominates s t
 
 /-- The transition by the value `b` out of the state `st` of layer `i` is kept: always without
@@ -197,7 +195,7 @@ def negD : List (Literal ℕ) := I.fixedLits.map Std.Sat.Literal.negate
 end Inst
 
 /-- The clause of a list of literals. -/
-private def clause (ls : List (Literal ℕ)) : PBConstr := ⟨ls.map ((1, ·)), 1⟩
+def clause (ls : List (Literal ℕ)) : PBConstr := ⟨ls.map ((1, ·)), 1⟩
 
 /-! ### The proof being written -/
 
@@ -226,7 +224,7 @@ structure Node where
   sb : ℕ
 
 /-- A placeholder node, never reached on the layers of the dynamic program. -/
-private def noNode : Node := ⟨(0, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
+def noNode : Node := ⟨(0, 0), 0, 0, 0, 0, 0, 0, 0, 0, 0⟩
 
 /-- A kept transition out of a node: the value of its item, the target node and the number of the
 implication `S ∧ (x = b) ⇒ S'`. -/
@@ -265,7 +263,7 @@ structure LayerRec where
 
 /-- What the transitions out of a node leave: the proof, the kept transitions, and the numbers of
 the implications for all values. -/
-private structure T1 where
+structure T1 where
   /-- The proof. -/
   acc : ProofLog
   /-- The kept transitions. -/
@@ -302,16 +300,16 @@ def cS (W P : ℕ) : PBConstr := ⟨[(1, (W, true)), (1, (P, true))], 2⟩
 
 /-- The node of the state `st` created at `e`: variables from `e.var`, constraints from
 `e.next`. -/
-private def mkNode (e : ProofLog) (st : St) : Node :=
+def mkNode (e : ProofLog) (st : St) : Node :=
   ⟨st, e.var, e.var + 1, e.var + 2, e.next + 1, e.next + 3, e.next + 5, e.next + 7, e.next + 9,
     e.next + 11⟩
 
 /-- The reifications of a node. -/
-private def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
+def nodeSteps (i : ℕ) (u : Node) : List TopStep :=
   reify u.W (I.cW i u.st) ++ reify u.P (I.cP i u.st) ++ reify u.S (cS u.W u.P)
 
 /-- Create the nodes of a layer. -/
-private def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
+def mkLayer (i : ℕ) : ProofLog → List St → ProofLog × List Node
   | e, [] => (e, [])
   | e, st :: sts =>
     let u := mkNode e st
@@ -324,19 +322,19 @@ def trClause (i : ℕ) (u : Node) (b : Bool) (t : Node) : PBConstr :=
 
 /-- The transition steps (equations (11)–(13) and (17)–(19) of the paper): add the forward
 halves of `W_u` and `P_u` to the backward halves of `W_t` and `P_t`, then RUP. -/
-private def trSteps (i : ℕ) (u : Node) (b : Bool) (t : Node) (e : ProofLog) : List TopStep :=
+def trSteps (i : ℕ) (u : Node) (b : Bool) (t : Node) (e : ProofLog) : List TopStep :=
   [.step (.pol [.id u.wf, .id t.wb, .add]), .step (.pol [.id u.pf, .id t.pb, .add]),
     .step (.rup (trClause i u b t) [.neg, .id u.sf, .id e.next, .id (e.next + 1), .id t.sb])]
 
 /-- The pruning steps (equations (14)–(15) of the paper): add the forward half of `W_u` to the
 capacity constraint, then derive `S_u ⇒ xᵢ ≠ b` by RUP. -/
-private def prSteps (i : ℕ) (u : Node) (b : Bool) (e : ProofLog) : List TopStep :=
+def prSteps (i : ℕ) (u : Node) (b : Bool) (e : ProofLog) : List TopStep :=
   [.step (.pol [.id u.wf, .id 1, .add]),
     .step (.rup (clause [(u.S, false), (i, !b)]) [.neg, .id u.sf, .id e.next])]
 
 /-- The transitions out of `u` into the layer `L'`, for the values `bs`: the kept transitions
 with their targets, and the numbers of the implications for all values. -/
-private def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List Bool → T1
+def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog → List Bool → T1
   | e, [] => ⟨e, [], []⟩
   | e, b :: bs =>
     if I.keep m i u.st b then
@@ -348,14 +346,14 @@ private def trans1 (m : Mode) (i : ℕ) (L' : List Node) (u : Node) : ProofLog �
       ⟨r.acc, r.tr, (e.next + 1) :: r.cls⟩
 
 /-- The negation of the domain literal of item `i`, if it is fixed. -/
-private def fixNeg (i : ℕ) : List (Literal ℕ) := ((I.dom i).map fun b => (i, !b)).toList
+def fixNeg (i : ℕ) : List (Literal ℕ) := ((I.dom i).map fun b => (i, !b)).toList
 
 /-- `S_u ∧ D ⇒ ⋁ S_t` over the targets of the transitions `tr`. -/
 def succClause (i : ℕ) (u : Node) (tr : List Tr) : PBConstr :=
   clause ((u.S, false) :: I.fixNeg i ++ tr.map fun x => (x.tgt.S, true))
 
 /-- The transitions out of `u`, then `S_u ⇒ ⋁ S_t` by RUP (equations (16) and (20)). -/
-private def transOut (m : Mode) (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) :
+def transOut (m : Mode) (i : ℕ) (L' : List Node) (e : ProofLog) (u : Node) :
     ProofLog × Out :=
   let r := I.trans1 m i L' u e (vals (I.dom i))
   (r.acc.push [.step (.rup (I.succClause i u r.tr) (.neg :: r.cls.map .id))] 1 0,
@@ -568,6 +566,27 @@ private theorem slack_bwd {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
   simp only [negate] at hneg ⊢
   cases σ z <;> simp <;> omega
 
+/-- **The transition by addition** over a block of variables: the forward half of
+`Z ⇔ ∑_{x<m} A x ℓₓ ≥ d` plus the backward half of `Z' ⇔ ∑_{x<m'} A x ℓₓ ≥ d'` gives `Z ⇒ Z'` at
+every assignment adding at least `d' - d` on `[m, m')`. -/
+theorem trans_gen {A : ℕ → ℕ} {pol : Bool} {m m' d dt zu zt δ : ℕ} (hzu : m ≤ zu)
+    (hzt : m' ≤ zt) {σ : ℕ → Bool} (hδ : part σ A pol m' = part σ A pol m + δ)
+    (hdt : dt ≤ d + δ) (hd' : dt ≤ tot A m')
+    (hA : ((impl [(zu, true)] (dimC A pol m d)).normalize.add
+      (impl [(zt, false)] (dimC A pol m' dt).negate).normalize).Holds σ)
+    (hu : σ zu = true) : σ zt = true := by
+  have h1 := slack_fwd (c := dimC A pol m d) (z := zu)
+    (fun h => by have := vars_sumTerms h; omega) (nodup_sumTerms A pol m) σ
+  have h2 := slack_bwd (c := dimC A pol m' dt) (z := zt)
+    (fun h => by have := vars_sumTerms h; omega) (nodup_sumTerms A pol m')
+    ⟨fun _ => pol, by rw [holds_dimC, part_const]; exact hd'⟩ σ
+  rw [holds_add_iff] at hA
+  simp only [dimC, lhs_sumTerms, hδ, hu, ite_true] at h1 h2 hA
+  cases hz : σ zt
+  · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h2
+    omega
+  · rfl
+
 /-- **The transition by addition** (equations (11)–(12) of the paper): the forward half of
 `Z ⇔ ∑_{j<i} aⱼ ℓⱼ ≥ d` plus the backward half of `Z' ⇔ ∑_{j≤i} aⱼ ℓⱼ ≥ d'`, for the successor
 `d'` of `d` by the value `b` of item `i`, gives `Z ∧ (xᵢ = b) ⇒ Z'`. -/
@@ -576,18 +595,8 @@ private theorem trans_dim {a : ℕ → ℕ} {pol b : Bool} {i d dt zu zt : ℕ} 
     {σ : ℕ → Bool}
     (hA : ((impl [(zu, true)] (dimC a pol i d)).normalize.add
       (impl [(zt, false)] (dimC a pol (i + 1) dt).negate).normalize).Holds σ)
-    (hu : σ zu = true) (hx : σ i = b) : σ zt = true := by
-  have h1 := slack_fwd (c := dimC a pol i d) (z := zu)
-    (fun h => by have := vars_sumTerms h; omega) (nodup_sumTerms a pol i) σ
-  have h2 := slack_bwd (c := dimC a pol (i + 1) dt) (z := zt)
-    (fun h => by have := vars_sumTerms h; omega) (nodup_sumTerms a pol (i + 1))
-    ⟨fun _ => pol, by rw [holds_dimC, part_const]; exact hd'⟩ σ
-  rw [holds_add_iff] at hA
-  simp only [dimC, lhs_sumTerms, part_succ, hx, hu, ite_true] at h1 h2 hA
-  cases hz : σ zt
-  · simp only [hz, Bool.false_eq_true, ↓reduceIte] at h2
-    omega
-  · rfl
+    (hu : σ zu = true) (hx : σ i = b) : σ zt = true :=
+  trans_gen hzu hzt (by rw [part_succ, hx]) hdt hd' hA hu
 
 /-- **The refutation of a last-layer state by addition**, as in equations (14)–(15) of the
 paper: the forward half of `Z ⇔ ∑_{j<n} aⱼ ℓⱼ ≥ d` plus a constraint `∑ aⱼ ¬ℓⱼ ≥ B` of the
@@ -1163,31 +1172,455 @@ private theorem rup_dead_clause {α : Type*} {db : List (ℕ × PBConstr)}
   obtain ⟨c, hc, hcon⟩ := hlast
   exact RupOk.id_conflict hc (nodup_termVar_normalize _) hcon
 
-/-- Derive a removal clause `D ⇒ lit` by RUP from target refutations, transitions and the
-at-least-one clause. -/
+/-- Derive `D ⇒ ¬uS` by RUP from target refutations looked up in `dl` and a successor clause
+implying `σ uS = false` whenever `D` holds and every `tgtS x` is false. -/
+private theorem rup_dead_succ_clause {α : Type*} {db : List (ℕ × PBConstr)}
+    {D : List (Literal ℕ)} {uS : ℕ} {xs : List α} {dl : List (ℕ × ℕ)} (tgtS : α → ℕ) {succ : ℕ}
+    (hdl : ∀ x ∈ dl, lookup db x.2 =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(x.1, false)])).normalize)
+    (hdead : ∀ x ∈ xs, ∃ k, (tgtS x, k) ∈ dl)
+    (hsucc : ∃ c : PBConstr, lookup db succ = some c.normalize ∧
+      ∀ σ K, (∀ l ∈ D, l ∈ K) → (∀ x ∈ xs, (tgtS x, false) ∈ K) →
+        Consistent σ K → c.normalize.Holds σ → σ uS = false) :
+    rup db (clause (D.map Std.Sat.Literal.negate ++ [(uS, false)]))
+      (.neg :: xs.map (fun x => .id (dlook dl (tgtS x))) ++ [.id succ]) = true := by
+  obtain ⟨c, hcl, hsf⟩ := hsucc
+  refine rup_dead_clause (fun x => dlook dl (tgtS x)) tgtS
+    (fun x hx => ⟨_, hdl _ (List.pairLookup_mem 0 (hdead x hx)), fun _ hσ hc =>
+      holds_clause_negD_false (consistent_append.1 hσ).1 hc⟩)
+    ⟨c, hcl, fun σ hσ hc => by
+      have h1 := hsf σ _ (fun _ hl => by simp [hl])
+        (fun x hx => List.mem_append_left _ (List.mem_map.2 ⟨x, hx, rfl⟩)) hσ hc
+      have h2 := lit_of hσ (v := uS) (b := true) (by simp [Std.Sat.Literal.negate])
+      simp [h1] at h2⟩
+
+/-- Derive a removal clause `D ⇒ lit` by RUP from target refutations looked up in `dl`,
+transitions and the at-least-one clause. -/
 private theorem rup_rem_clause {α β : Type*} {db : List (ℕ × PBConstr)}
-    {D : List (Literal ℕ)} {lit : Literal ℕ} {L : List β} {outs : List α}
-    (nodeS : β → ℕ) (uVar : α → β) (deadId tauId tgtS : α → ℕ) {alo : ℕ}
+    {D : List (Literal ℕ)} {lit : Literal ℕ} {L : List β} {outs : List α} {dl : List (ℕ × ℕ)}
+    (nodeS : β → ℕ) (uVar : α → β) (tauId tgtS : α → ℕ) {alo : ℕ}
     (hmap : outs.map uVar = L)
-    (hdead : ∀ o ∈ outs, lookup db (deadId o) =
-      some (clause (D.map Std.Sat.Literal.negate ++ [(tgtS o, false)])).normalize)
+    (hdl : ∀ x ∈ dl, lookup db x.2 =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(x.1, false)])).normalize)
+    (hdead : ∀ o ∈ outs, ∃ k, (tgtS o, k) ∈ dl)
     (htau : ∀ o ∈ outs, ∃ c : PBConstr, lookup db (tauId o) = some c.normalize ∧
-      ∀ σ, Consistent σ (outs.map (fun o => (tgtS o, false)) ++ (D ++ [lit.negate])) →
-        c.normalize.Holds σ → σ (nodeS (uVar o)) = false)
+      ∀ σ, c.normalize.Holds σ → σ (nodeS (uVar o)) = true →
+        Literal.eval σ lit.negate = true → σ (tgtS o) = true)
     (halo : lookup db alo =
       some (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize) :
     rup db (clause (D.map Std.Sat.Literal.negate ++ [lit]))
-      (.neg :: outs.map (fun o => .id (deadId o)) ++
+      (.neg :: outs.map (fun o => .id (dlook dl (tgtS o))) ++
         outs.map (fun o => .id (tauId o)) ++ [.id alo]) = true := by
   rw [show ∀ a b c : List Hint, (Hint.neg :: a) ++ b ++ c = .neg :: (a ++ (b ++ c)) from
     fun _ _ _ => by simp]
   refine rup_clause_append ?_
   simp only [List.map_cons, List.map_nil]
-  refine RupOk.id_imps outs deadId (fun o => (tgtS o, false)) (fun l hl => hl)
-    (fun o ho => ⟨_, hdead o ho, fun σ hσ hc => by
+  refine RupOk.id_imps outs (fun o => dlook dl (tgtS o)) (fun o => (tgtS o, false))
+    (fun l hl => hl)
+    (fun o ho => ⟨_, hdl _ (List.pairLookup_mem 0 (hdead o ho)), fun σ hσ hc => by
       simpa using holds_clause_negD_false (fun m hm => hσ m (by simp [hm])) hc⟩) ?_
-  exact rupOk_outs_alo nodeS uVar tauId hmap
-    (fun _ hl => List.mem_append_right _ (List.mem_append_left _ hl)) htau halo
+  refine rupOk_outs_alo nodeS uVar tauId hmap
+    (fun _ hl => List.mem_append_right _ (List.mem_append_left _ hl))
+    (fun o ho => by
+      obtain ⟨c, hc, himp⟩ := htau o ho
+      refine ⟨c, hc, fun σ hσ hcσ => ?_⟩
+      have htgt := lit_of hσ (v := tgtS o) (b := false)
+        (List.mem_append_left _ (List.mem_map.2 ⟨o, ho, rfl⟩))
+      have hlit : Literal.eval σ lit.negate = true := hσ _ (by simp)
+      cases hu : σ (nodeS (uVar o))
+      · rfl
+      · simp [himp σ hcσ hu hlit] at htgt)
+    halo
+
+/-- One RUP step unfolding `S ⇒ W ∧ P` from `lookup db sf`. -/
+theorem rupOk_cS_fwd {db : List (ℕ × PBConstr)} {neg : PBConstr} {sf S W P : ℕ}
+    {hs : List Hint} {K : List (Literal ℕ)}
+    (hsf : lookup db sf = some (impl [(S, true)] (cS W P)).normalize)
+    (hS : (S, true) ∈ K) (hrest : RupOk db neg hs ([(W, true), (P, true)] ++ K)) :
+    RupOk db neg (.id sf :: hs) K :=
+  RupOk.id_imp hsf (nodup_termVar_normalize _) (fun σ hσ hc => by
+    rw [holds_normalize, holds_impl] at hc
+    have := (holds_cS σ W P).1 (hc (by simp [lit_of hσ hS]))
+    simp [Consistent, this]) hrest
+
+/-- Close a RUP derivation by conflict against `W ∧ P ⇒ S` when `W, P` are true and `S` is
+false. -/
+private theorem rupOk_cS_bwd_conflict {db : List (ℕ × PBConstr)} {neg : PBConstr}
+    {sb S W P : ℕ} {hs : List Hint} {K : List (Literal ℕ)}
+    (hsb : lookup db sb = some (impl [(S, false)] (cS W P).negate).normalize)
+    (hW : (W, true) ∈ K) (hP : (P, true) ∈ K) (hS : (S, false) ∈ K) :
+    RupOk db neg (.id sb :: hs) K :=
+  RupOk.id_conflict hsb (nodup_termVar_normalize _) fun σ hσ hc => by
+    rw [holds_normalize, holds_impl_neg_negate] at hc
+    have h1 := hc ((holds_cS σ W P).2 ⟨lit_of hσ hW, lit_of hσ hP⟩)
+    have h2 := lit_of hσ hS
+    simp [h1] at h2
+
+/-! ### Generic list-emitter specifications -/
+
+/-- Generic specification for a conditional list-emitting pass that preserves `ProofLog.var`. -/
+theorem emitFilter_spec {α γ : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {f : ProofLog → List α → ProofLog × List γ}
+    {cond : α → Bool} {nextLog : ProofLog → α → ProofLog} {mkOut : α → ProofLog → γ}
+    {ElemOk : List (ℕ × PBConstr) → ℕ → α → Prop}
+    {OutOk : List (ℕ × PBConstr) → α → γ → Prop}
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e a as, f e (a :: as) =
+      if cond a then let r := f (nextLog e a) as; (r.1, mkOut a e :: r.2) else f e as)
+    (hElem : ∀ {db db' V a}, Sub db db' → ElemOk db V a → ElemOk db' V a)
+    (hOut : ∀ {db db' a y}, Sub db db' → OutOk db a y → OutOk db' a y)
+    (hstep : ∀ {e db a}, Run e db → ElemOk db e.var a → cond a = true →
+      ∃ db₁, Run (nextLog e a) db₁ ∧ Sub db db₁ ∧ OutOk db₁ a (mkOut a e) ∧
+        (nextLog e a).var = e.var)
+    (xs : List α) (e : ProofLog) (db : List (ℕ × PBConstr))
+    (h : Run e db) (hxs : ∀ a ∈ xs, ElemOk db e.var a) :
+    ∃ db', Run (f e xs).1 db' ∧ Sub db db' ∧
+      (∀ y ∈ (f e xs).2, ∃ a ∈ xs, cond a = true ∧ OutOk db' a y) ∧
+      (∀ a ∈ xs, cond a = true → ∃ e', mkOut a e' ∈ (f e xs).2) ∧
+      (f e xs).1.var = e.var := by
+  induction xs generalizing e db with
+  | nil =>
+    exact ⟨db, by rw [hnil]; exact h, Sub.refl _, by rw [hnil]; simp, by simp, by rw [hnil]⟩
+  | cons a xs ih =>
+    rw [hcons]
+    cases hc : cond a with
+    | true =>
+      simp only [↓reduceIte]
+      obtain ⟨db₁, h₁, s₁, hout₁, hv₁⟩ := hstep h (hxs a List.mem_cons_self) hc
+      obtain ⟨db', h', s', hys, hcov, hv'⟩ := ih (nextLog e a) db₁ h₁
+        (fun x hx => hv₁ ▸ hElem s₁ (hxs x (List.mem_cons_of_mem _ hx)))
+      refine ⟨db', h', s₁.trans s', ?_, ?_, hv'.trans hv₁⟩
+      · simp only [List.mem_cons]
+        rintro y (rfl | hy)
+        · exact ⟨a, .inl rfl, hc, hOut s' hout₁⟩
+        · obtain ⟨b, hb, hcb, hob⟩ := hys y hy
+          exact ⟨b, .inr hb, hcb, hob⟩
+      · simp only [List.mem_cons]
+        rintro b (rfl | hb) hcb
+        · exact ⟨e, .inl rfl⟩
+        · exact (hcov b hb hcb).imp fun _ => .inr
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨db', h', s', hys, hcov, hv'⟩ :=
+        ih e db h (fun x hx => hxs x (List.mem_cons_of_mem _ hx))
+      refine ⟨db', h', s', fun y hy => ?_, ?_, hv'⟩
+      · obtain ⟨b, hb, hcb, hob⟩ := hys y hy
+        exact ⟨b, List.mem_cons_of_mem _ hb, hcb, hob⟩
+      · simp only [List.mem_cons]
+        rintro b (rfl | hb) hcb
+        · simp [hc] at hcb
+        · exact hcov b hb hcb
+
+/-- Generic specification for a sequential list-mapping pass that preserves `ProofLog.var`. -/
+theorem emitMap_spec {α β κ : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {f : ProofLog → List α → ProofLog × List β}
+    {step : ProofLog → α → ProofLog × β}
+    {key : β → κ} {keyIn : α → κ}
+    {ElemOk : List (ℕ × PBConstr) → ℕ → α → Prop}
+    {OutOk : List (ℕ × PBConstr) → ℕ → β → Prop}
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e a as, f e (a :: as) =
+      let r := step e a; let q := f r.1 as; (q.1, r.2 :: q.2))
+    (hElem : ∀ {db db' V a}, Sub db db' → ElemOk db V a → ElemOk db' V a)
+    (hOut : ∀ {db db' V y}, Sub db db' → OutOk db V y → OutOk db' V y)
+    (hstep : ∀ {e db a}, Run e db → ElemOk db e.var a →
+      ∃ db₁, Run (step e a).1 db₁ ∧ Sub db db₁ ∧ key (step e a).2 = keyIn a ∧
+        OutOk db₁ (step e a).1.var (step e a).2 ∧ (step e a).1.var = e.var)
+    (xs : List α) (e : ProofLog) (db : List (ℕ × PBConstr))
+    (h : Run e db) (hxs : ∀ a ∈ xs, ElemOk db e.var a) :
+    ∃ db', Run (f e xs).1 db' ∧ Sub db db' ∧
+      (f e xs).2.map key = xs.map keyIn ∧ (∀ y ∈ (f e xs).2, OutOk db' (f e xs).1.var y) ∧
+      (f e xs).1.var = e.var := by
+  induction xs generalizing e db with
+  | nil =>
+    exact ⟨db, by rw [hnil]; exact h, Sub.refl _, by rw [hnil]; rfl, by rw [hnil]; simp,
+      by rw [hnil]⟩
+  | cons a xs ih =>
+    rw [hcons]
+    obtain ⟨db₁, h₁, s₁, hk₁, ho₁, hv₁⟩ := hstep h (hxs a List.mem_cons_self)
+    obtain ⟨db', h', s', hmap, hall, hv'⟩ := ih (step e a).1 db₁ h₁
+      (fun x hx => hv₁ ▸ hElem s₁ (hxs x (List.mem_cons_of_mem _ hx)))
+    refine ⟨db', h', s₁.trans s', by simp [hmap, hk₁], ?_, hv'.trans hv₁⟩
+    simp only [List.mem_cons]
+    rintro y (rfl | hy)
+    · exact hv' ▸ hOut s' ho₁
+    · exact hall y hy
+
+/-- Generic specification for a sequential list-appending pass that preserves `ProofLog.var`. -/
+theorem emitFlatMap_spec {α β : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {f : ProofLog → List α → ProofLog × List β}
+    {step : ProofLog → α → ProofLog × List β}
+    {ElemOk : List (ℕ × PBConstr) → ℕ → α → Prop}
+    {OutOk : List (ℕ × PBConstr) → β → Prop} {Cov : α → List β → Prop}
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e a as, f e (a :: as) =
+      let r := step e a; let q := f r.1 as; (q.1, r.2 ++ q.2))
+    (hElem : ∀ {db db' V a}, Sub db db' → ElemOk db V a → ElemOk db' V a)
+    (hOut : ∀ {db db' y}, Sub db db' → OutOk db y → OutOk db' y)
+    (hstep : ∀ {e db a}, Run e db → ElemOk db e.var a →
+      ∃ db₁, Run (step e a).1 db₁ ∧ Sub db db₁ ∧ (∀ y ∈ (step e a).2, OutOk db₁ y) ∧
+        Cov a (step e a).2 ∧ (step e a).1.var = e.var)
+    (xs : List α) (e : ProofLog) (db : List (ℕ × PBConstr))
+    (h : Run e db) (hxs : ∀ a ∈ xs, ElemOk db e.var a) :
+    ∃ db', Run (f e xs).1 db' ∧ Sub db db' ∧
+      (∀ y ∈ (f e xs).2, OutOk db' y) ∧
+      (∀ a ∈ xs, ∃ ys, (∀ y ∈ ys, y ∈ (f e xs).2) ∧ Cov a ys) ∧
+      (f e xs).1.var = e.var := by
+  induction xs generalizing e db with
+  | nil =>
+    exact ⟨db, by rw [hnil]; exact h, Sub.refl _, by rw [hnil]; simp, by simp, by rw [hnil]⟩
+  | cons a xs ih =>
+    rw [hcons]
+    obtain ⟨db₁, h₁, s₁, ho₁, hcov₁, hv₁⟩ := hstep h (hxs a List.mem_cons_self)
+    obtain ⟨db', h', s', hall, hcov, hv'⟩ :=
+      ih (step e a).1 db₁ h₁ (fun x hx => hv₁ ▸ hElem s₁ (hxs x (List.mem_cons_of_mem _ hx)))
+    refine ⟨db', h', s₁.trans s', fun y hy => ?_, ?_, hv'.trans hv₁⟩
+    · rcases List.mem_append.1 hy with hy | hy
+      · exact hOut s' (ho₁ y hy)
+      · exact hall y hy
+    · simp only [List.mem_cons]
+      rintro x (rfl | hx)
+      · exact ⟨(step e x).2, fun y hy => List.mem_append_left _ hy, hcov₁⟩
+      · obtain ⟨ys, hys, hc⟩ := hcov x hx
+        exact ⟨ys, fun y hy => List.mem_append_right _ (hys y hy), hc⟩
+
+/-- Generic specification for the backward pass over a chain of layers: propagates live states
+and dead-state refutations backwards while preserving `ProofLog.var`. -/
+theorem emitBack_spec {Choice Layer Node Out Back : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {DeadOk : List (ℕ × PBConstr) → List (ℕ × ℕ) → Prop}
+    {LayOk : ℕ → List (ℕ × PBConstr) → ℕ → Layer → Prop}
+    {OutOk : ℕ → List (ℕ × PBConstr) → ℕ → List Node → Out → Prop}
+    {Chain : List (ℕ × PBConstr) → ℕ → ℕ → List Node → List Layer → Prop}
+    {BackAt : List (ℕ × PBConstr) → ℕ → List Node → Back → Prop}
+    {layerIdx : Layer → ℕ} {layerNodes : Layer → List Node} {layerOuts : Layer → List Out}
+    {nodeSt : Node → St} {nodeS : Node → ℕ} {outU : Out → Node}
+    {mkBack : Layer → List St → List (ℕ × ℕ) → Back} {backLayer : Back → Layer}
+    {n : ℕ} {layFn : ℕ → List St} {choices : ℕ → List Choice}
+    {step : ℕ → St → Choice → St} {accept : St → Bool}
+    {deadLayer : ℕ → List St → List (ℕ × ℕ) → ProofLog → List Out → ProofLog × List (ℕ × ℕ)}
+    {backAll : ProofLog → List St → List (ℕ × ℕ) → List Layer → ProofLog × List Back}
+    (hbackNil : ∀ e A dl, backAll e A dl [] = (e, []))
+    (hbackCons : ∀ e A dl r rs, backAll e A dl (r :: rs) =
+      let d := deadLayer (layerIdx r) A dl e (layerOuts r)
+      let A' := ((layerNodes r).map nodeSt).filter fun st =>
+        (choices (layerIdx r)).any fun b => step (layerIdx r) st b ∈ A
+      let q := backAll d.1 A' d.2 rs
+      (q.1, mkBack r A dl :: q.2))
+    (hbackLayer : ∀ r A dl, backLayer (mkBack r A dl) = r)
+    (hChain : ∀ {db V j L' r rs}, Chain db V j L' (r :: rs) →
+      layerIdx r + 1 = j ∧ LayOk (layerIdx r) db V r ∧
+        (layerOuts r).map outU = layerNodes r ∧
+        (∀ o ∈ layerOuts r, OutOk (layerIdx r) db V L' o) ∧
+        Chain db V (layerIdx r) (layerNodes r) rs)
+    (hChainMono : ∀ {db db' V j L' rs}, Sub db db' → Chain db V j L' rs → Chain db' V j L' rs)
+    (hLayMap : ∀ {i db V r}, LayOk i db V r → (layerNodes r).map nodeSt = layFn i)
+    (hDead : ∀ {i A dl L' os e db}, i < n → Run e db →
+      (∀ o ∈ os, OutOk i db e.var L' o) → DeadOk db dl →
+      (∀ t ∈ L', nodeSt t ∉ A → ∃ k, (nodeS t, k) ∈ dl) →
+      ∃ db', Run (deadLayer i A dl e os).1 db' ∧ Sub db db' ∧
+        DeadOk db' (deadLayer i A dl e os).2 ∧
+        (∀ o ∈ os, ((choices i).any fun b => step i (nodeSt (outU o)) b ∈ A) = false →
+          ∃ k, (nodeS (outU o), k) ∈ (deadLayer i A dl e os).2) ∧
+        (deadLayer i A dl e os).1.var = e.var)
+    (hMkBackAt : ∀ {db db' V L' r A dl}, Sub db db' → layerIdx r < n →
+      LayOk (layerIdx r) db V r → (layerOuts r).map outU = layerNodes r →
+      (∀ o ∈ layerOuts r, OutOk (layerIdx r) db V L' o) →
+      A = DynamicProgramming.liveStates layFn choices step accept
+        (n - (layerIdx r + 1)) (layerIdx r + 1) →
+      DeadOk db dl → (∀ t ∈ L', nodeSt t ∉ A → ∃ k, (nodeS t, k) ∈ dl) →
+      BackAt db' V L' (mkBack r A dl))
+    (rs : List Layer) (e : ProofLog) (A : List St) (dl : List (ℕ × ℕ)) (j : ℕ)
+    (L' : List Node) (db : List (ℕ × PBConstr))
+    (h : Run e db) (hch : Chain db e.var j L' rs) (hj : j ≤ n)
+    (hA : A = DynamicProgramming.liveStates layFn choices step accept (n - j) j)
+    (hdl : DeadOk db dl) (hcov : ∀ t ∈ L', nodeSt t ∉ A → ∃ k, (nodeS t, k) ∈ dl) :
+    ∃ db', Run (backAll e A dl rs).1 db' ∧ Sub db db' ∧
+      (∀ x ∈ (backAll e A dl rs).2, ∃ next, BackAt db' e.var next x) ∧
+      (backAll e A dl rs).2.map backLayer = rs ∧ (backAll e A dl rs).1.var = e.var := by
+  induction rs generalizing e A dl j L' db with
+  | nil =>
+    exact ⟨db, by rw [hbackNil]; exact h, Sub.refl _, by rw [hbackNil]; simp,
+      by rw [hbackNil]; rfl, by rw [hbackNil]⟩
+  | cons r rs ih =>
+    obtain ⟨hij, hlay, houts, hout, hc⟩ := hChain hch
+    have hi : layerIdx r < n := by omega
+    obtain ⟨db₁, h₁, s₁, hd₁, hall₁, hv₁⟩ := hDead hi h hout hdl hcov
+    have hA' : ((layerNodes r).map nodeSt).filter (fun st =>
+        (choices (layerIdx r)).any fun b => step (layerIdx r) st b ∈ A) =
+        DynamicProgramming.liveStates layFn choices step accept (n - layerIdx r) (layerIdx r) := by
+      rw [DynamicProgramming.liveStates_sub_of_lt layFn choices step accept hi, hLayMap hlay,
+        hA, hij]
+    obtain ⟨db', h', s', hall, hmap, hv⟩ := ih (deadLayer (layerIdx r) A dl e (layerOuts r)).1 _
+      (deadLayer (layerIdx r) A dl e (layerOuts r)).2
+      (layerIdx r) (layerNodes r) db₁ h₁ (hv₁ ▸ hChainMono s₁ hc) (by omega) hA' hd₁
+      (fun t ht hn => by
+        rw [← houts] at ht
+        obtain ⟨o, ho, rfl⟩ := List.mem_map.1 ht
+        have hst : nodeSt (outU o) ∈ (layerNodes r).map nodeSt := by
+          rw [← houts]; exact List.mem_map_of_mem (List.mem_map_of_mem ho)
+        exact hall₁ o ho (by simpa [List.mem_filter, hst] using hn))
+    rw [hbackCons]
+    refine ⟨db', h', s₁.trans s', ?_, by simp [hmap, hbackLayer], hv.trans hv₁⟩
+    simp only [List.mem_cons]
+    rintro x (rfl | hx)
+    · exact ⟨L', hMkBackAt (s₁.trans s') hi hlay houts hout (by rw [hA, hij]) hdl hcov⟩
+    · exact (hall x hx).imp fun _ hnx => hv₁ ▸ hnx
+
+/-- Filter-emitting a list of single-step RUP clauses `D ⇒ lit a` with hints `hs a` and outputs
+`mkOut a e.next`, preserving `ProofLog.var`. -/
+private theorem emitRupFilter_spec {α γ : Type*} {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {ElemOk : List (ℕ × PBConstr) → ℕ → α → Prop} {D : List (Literal ℕ)}
+    {f : ProofLog → List α → ProofLog × List γ} (cond : α → Bool)
+    (lit : α → Literal ℕ) (hs : α → List Hint) (mkOut : α → ℕ → γ)
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e a as, f e (a :: as) =
+      if cond a then
+        let r := f (e.push [.step (.rup (clause (D.map Std.Sat.Literal.negate ++ [lit a]))
+          (hs a))] 1 0) as
+        (r.1, mkOut a e.next :: r.2)
+      else f e as)
+    (hElemMono : ∀ {db db' V a}, Sub db db' → ElemOk db V a → ElemOk db' V a)
+    (hRup : ∀ {e db c h}, Run e db → rup db c h = true → (∀ v ∈ c.vars, v < e.var) →
+      Run (e.push [.step (.rup c h)] 1 0) ((e.next, c.normalize) :: db) ∧
+        Sub db ((e.next, c.normalize) :: db))
+    (hDvar : ∀ {e db}, Run e db → ∀ l ∈ D, l.1 < e.var)
+    (hStep : ∀ {e db a}, Run e db → ElemOk db e.var a → cond a = true →
+      rup db (clause (D.map Std.Sat.Literal.negate ++ [lit a])) (hs a) = true ∧
+        (lit a).1 < e.var)
+    (xs : List α) (e : ProofLog) (db : List (ℕ × PBConstr))
+    (h : Run e db) (hxs : ∀ a ∈ xs, ElemOk db e.var a) :
+    ∃ db', Run (f e xs).1 db' ∧ Sub db db' ∧
+      (∀ y ∈ (f e xs).2, ∃ a ∈ xs, ∃ k, y = mkOut a k ∧
+        lookup db' k = some (clause (D.map Std.Sat.Literal.negate ++ [lit a])).normalize) ∧
+      (∀ a ∈ xs, cond a = true → ∃ k, mkOut a k ∈ (f e xs).2) ∧ (f e xs).1.var = e.var := by
+  obtain ⟨db', h', s', hys, hcov, hv⟩ := emitFilter_spec (f := f) (cond := cond)
+    (nextLog := fun e a => e.push [.step (.rup (clause (D.map Std.Sat.Literal.negate ++ [lit a]))
+      (hs a))] 1 0)
+    (mkOut := fun a e => mkOut a e.next) (ElemOk := ElemOk)
+    (OutOk := fun db a y => ∃ k, y = mkOut a k ∧
+      lookup db k = some (clause (D.map Std.Sat.Literal.negate ++ [lit a])).normalize)
+    hnil hcons hElemMono (fun s ⟨k, hy, hl⟩ => ⟨k, hy, s _ _ hl⟩)
+    (fun hr he hc => by
+      obtain ⟨hrup, hlv⟩ := hStep hr he hc
+      obtain ⟨h₁, s₁⟩ := hRup hr hrup fun _ hv => vars_clause_append (hDvar hr) (by simp [hlv]) hv
+      exact ⟨_, h₁, s₁, ⟨_, rfl, (lookup_cons _ _ _ _).trans (ite_eq_left rfl)⟩, rfl⟩)
+    xs e db h hxs
+  exact ⟨db', h', s', fun y hy => by obtain ⟨a, ha, -, h1⟩ := hys y hy; exact ⟨a, ha, h1⟩,
+    fun a ha hc => by obtain ⟨e', he'⟩ := hcov a ha hc; exact ⟨_, he'⟩, hv⟩
+
+/-- Generic specification of a backward dead-layer pass: refutes every node whose outgoing choices
+all leave `A`, using `rup_dead_succ_clause` and `emitRupFilter_spec`. -/
+private theorem emitDeadLayer_spec {Out Tr Choice : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {OutOk : List (ℕ × PBConstr) → ℕ → Out → Prop}
+    {D : List (Literal ℕ)} {A : List St} {dl : List (ℕ × ℕ)}
+    {f : ProofLog → List Out → ProofLog × List (ℕ × ℕ)}
+    (choices : List Choice) (outU : Out → ℕ) (outSt : Out → St) (outTr : Out → List Tr)
+    (trTgtS : Tr → ℕ) (outSucc : Out → ℕ) (step : St → Choice → St)
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e o os, f e (o :: os) =
+      if choices.any (fun b => step (outSt o) b ∈ A) then f e os
+      else
+        let r := f (e.push [.step (.rup (clause (D.map Std.Sat.Literal.negate ++
+          [(outU o, false)])) (.neg :: (outTr o).map (fun x => .id (dlook dl (trTgtS x))) ++
+          [.id (outSucc o)]))] 1 0) os
+        (r.1, (outU o, e.next) :: r.2))
+    (hOutMono : ∀ {db db' V o}, Sub db db' → OutOk db V o → OutOk db' V o)
+    (hRup : ∀ {e db c h}, Run e db → rup db c h = true → (∀ v ∈ c.vars, v < e.var) →
+      Run (e.push [.step (.rup c h)] 1 0) ((e.next, c.normalize) :: db) ∧
+        Sub db ((e.next, c.normalize) :: db))
+    (hDvar : ∀ {e db}, Run e db → ∀ l ∈ D, l.1 < e.var)
+    (hDead : ∀ {db V o}, OutOk db V o → (∀ b ∈ choices, step (outSt o) b ∉ A) →
+      ∀ x ∈ outTr o, ∃ k, (trTgtS x, k) ∈ dl)
+    (hSucc : ∀ {db V o}, OutOk db V o →
+      ∃ c : PBConstr, lookup db (outSucc o) = some c.normalize ∧
+        ∀ σ K, (∀ l ∈ D, l ∈ K) → (∀ x ∈ outTr o, (trTgtS x, false) ∈ K) →
+          Consistent σ K → c.normalize.Holds σ → σ (outU o) = false)
+    (hVar : ∀ {db V o}, OutOk db V o → outU o < V)
+    (os : List Out) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : Run e db)
+    (hos : ∀ o ∈ os, OutOk db e.var o)
+    (hdl : ∀ x ∈ dl, lookup db x.2 =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(x.1, false)])).normalize) :
+    ∃ db', Run (f e os).1 db' ∧ Sub db db' ∧
+      (∀ y ∈ (f e os).2, lookup db' y.2 =
+        some (clause (D.map Std.Sat.Literal.negate ++ [(y.1, false)])).normalize) ∧
+      (∀ o ∈ os, (choices.any fun b => step (outSt o) b ∈ A) = false →
+        ∃ k, (outU o, k) ∈ (f e os).2) ∧ (f e os).1.var = e.var := by
+  obtain ⟨db', h', s', hys, hcov, hv⟩ := emitRupFilter_spec (Run := Run) (D := D) (f := f)
+    (cond := fun o => !(choices.any fun b => step (outSt o) b ∈ A))
+    (lit := fun o => (outU o, false))
+    (hs := fun o => .neg :: (outTr o).map (fun x => .id (dlook dl (trTgtS x))) ++ [.id (outSucc o)])
+    (mkOut := fun o k => (outU o, k))
+    (ElemOk := fun db V o => (∀ x ∈ dl, lookup db x.2 =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(x.1, false)])).normalize) ∧ OutOk db V o)
+    hnil (fun e o os => by rw [hcons]; cases choices.any (fun b => step (outSt o) b ∈ A) <;> rfl)
+    (fun s ⟨hd, ho⟩ => ⟨fun x hx => s _ _ (hd x hx), hOutMono s ho⟩) hRup hDvar
+    (fun _ ⟨hdl', ho⟩ hany => by
+      simp only [Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq] at hany
+      exact ⟨rup_dead_succ_clause trTgtS hdl' (hDead ho hany) (hSucc ho), hVar ho⟩)
+    os e db h fun o ho => ⟨hdl, hos o ho⟩
+  exact ⟨db', h', s', fun y hy => by obtain ⟨_, _, _, rfl, hl⟩ := hys y hy; exact hl,
+    fun o ho hf => hcov o ho (by simp [hf]), hv⟩
+
+/-- Generic specification of a per-layer value-removal pass: emits `D ⇒ lit b` for every value `b`
+whose successors from every node of the layer leave `A`, using `rup_rem_clause` and
+`emitRupFilter_spec`. -/
+private theorem emitRemLayer_spec {Node Out Val OutRec : Type*}
+    {Run : ProofLog → List (ℕ × PBConstr) → Prop}
+    {StateOk : List (ℕ × PBConstr) → ℕ → Prop} {ValOk : Val → Prop}
+    {D : List (Literal ℕ)} {L : List Node} {outs : List Out} {A : List St}
+    {dl : List (ℕ × ℕ)} {alo : ℕ}
+    {f : ProofLog → List Val → ProofLog × List OutRec}
+    (nodeS : Node → ℕ) (outU : Out → Node) (outSt : Out → St)
+    (tauOf : Out → Val → ℕ) (tgtS : Out → Val → ℕ) (step : St → Val → St)
+    (lit : Val → Literal ℕ) (mkOut : Val → ℕ → OutRec) (hmap : outs.map outU = L)
+    (hnil : ∀ e, f e [] = (e, []))
+    (hcons : ∀ e b bs, f e (b :: bs) =
+      if outs.all (fun o => step (outSt o) b ∉ A) then
+        let r := f (e.push [.step (.rup (clause (D.map Std.Sat.Literal.negate ++ [lit b]))
+          (.neg :: outs.map (fun o => .id (dlook dl (tgtS o b))) ++
+            outs.map (fun o => .id (tauOf o b)) ++ [.id alo]))] 1 0) bs
+        (r.1, mkOut b e.next :: r.2)
+      else f e bs)
+    (hStMono : ∀ {db db' V}, Sub db db' → StateOk db V → StateOk db' V)
+    (hRup : ∀ {e db c h}, Run e db → rup db c h = true → (∀ v ∈ c.vars, v < e.var) →
+      Run (e.push [.step (.rup c h)] 1 0) ((e.next, c.normalize) :: db) ∧
+        Sub db ((e.next, c.normalize) :: db))
+    (hDvar : ∀ {e db}, Run e db → ∀ l ∈ D, l.1 < e.var)
+    (hDead : ∀ {db V}, StateOk db V → ∀ x ∈ dl, lookup db x.2 =
+      some (clause (D.map Std.Sat.Literal.negate ++ [(x.1, false)])).normalize)
+    (hAlo : ∀ {db V}, StateOk db V → lookup db alo =
+      some (clause (D.map Std.Sat.Literal.negate ++ L.map fun u => (nodeS u, true))).normalize)
+    (hOut : ∀ {db V b}, StateOk db V → ValOk b →
+      (∀ o ∈ outs, step (outSt o) b ∉ A) → ∀ o ∈ outs,
+        (∃ k, (tgtS o b, k) ∈ dl) ∧
+        ∃ c : PBConstr, lookup db (tauOf o b) = some c.normalize ∧
+          ∀ σ, c.normalize.Holds σ → σ (nodeS (outU o)) = true →
+            Literal.eval σ (lit b).negate = true → σ (tgtS o b) = true)
+    (hLitVar : ∀ {e db b}, Run e db → StateOk db e.var → ValOk b → (lit b).1 < e.var)
+    (bs : List Val) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : Run e db)
+    (hst : StateOk db e.var) (hbs : ∀ b ∈ bs, ValOk b) :
+    ∃ db', Run (f e bs).1 db' ∧ Sub db db' ∧
+      (∀ y ∈ (f e bs).2, ∃ b ∈ bs, ∃ k, y = mkOut b k ∧
+        lookup db' k = some (clause (D.map Std.Sat.Literal.negate ++ [lit b])).normalize) ∧
+      (∀ b ∈ bs, (outs.all fun o => step (outSt o) b ∉ A) = true →
+        ∃ k, mkOut b k ∈ (f e bs).2) ∧ (f e bs).1.var = e.var :=
+  emitRupFilter_spec (Run := Run) (D := D) (f := f)
+    (cond := fun b => outs.all fun o => step (outSt o) b ∉ A) (lit := lit)
+    (hs := fun b => .neg :: outs.map (fun o => .id (dlook dl (tgtS o b))) ++
+      outs.map (fun o => .id (tauOf o b)) ++ [.id alo])
+    (mkOut := mkOut) (ElemOk := fun db V b => StateOk db V ∧ ValOk b)
+    hnil hcons (fun s ⟨hx, hb⟩ => ⟨hStMono s hx, hb⟩) hRup hDvar
+    (fun {_ _ b} hr ⟨hx, hb⟩ hall =>
+      let ho := hOut hx hb (by simpa using hall)
+      ⟨rup_rem_clause nodeS outU (fun o => tauOf o b) (fun o => tgtS o b) hmap
+        (hDead hx) (fun o h => (ho o h).1) (fun o h => (ho o h).2) (hAlo hx),
+        hLitVar hr hx hb⟩)
+    bs e db h fun b hb => ⟨hst, hbs b hb⟩
 
 theorem vars_of_lookup {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run X e db) {k : ℕ}
     {c : PBConstr} (hk : lookup db k = some c) : ∀ v ∈ c.vars, v < e.var :=
@@ -1243,32 +1676,25 @@ private theorem trSteps_spec {i : ℕ} (hi : i < I.n) {e : ProofLog} {db : List 
     refine rup_clause ?_
     simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_not,
       Bool.not_false, Bool.not_true, List.append_nil]
-    refine RupOk.id_imp (L := [(u.W, true), (u.P, true)]) (s₂ _ _ (s₁ _ _ hu.sf))
-      (nodup_termVar_normalize _) ?_ ?_
-    · intro σ hσ hc
-      rw [holds_normalize, holds_impl] at hc
-      have := (holds_cS σ _ _).1 (hc (by simp [lit_of hσ (v := u.S) (b := true) (by simp)]))
-      simp [Consistent, this]
-    refine RupOk.id_imp (L := [(t.W, true)]) hlookA (nodup_termVar_normalize _) ?_ ?_
-    · intro σ hσ hc
-      have := trans_dim (a := I.w) (pol := true) (b := b) (i := i) (d := u.st.1) (zu := u.W)
-        (zt := t.W) (by have := hu.nW; omega) (by have := ht.nW; omega) hst₁ hb.1
-        (by rw [hcA] at hc; simp only [cW] at hc; exact hc)
-        (lit_of hσ (by simp)) (lit_of hσ (by simp))
-      simp [Consistent, this]
-    refine RupOk.id_imp (L := [(t.P, true)]) hlookP (nodup_termVar_normalize _) ?_ ?_
-    · intro σ hσ hc
-      have := trans_dim (a := I.p) (pol := false) (b := b) (i := i) (d := u.st.2) (zu := u.P)
-        (zt := t.P) (by have := hu.nP; omega) (by have := ht.nP; omega) hst₂ hb.2
-        (by rw [hcP] at hc; simp only [cP] at hc; exact hc)
-        (lit_of hσ (by simp)) (lit_of hσ (by simp))
-      simp [Consistent, this]
-    refine RupOk.id_conflict (s₂ _ _ (s₁ _ _ ht.sb)) (nodup_termVar_normalize _) ?_
-    intro σ hσ hc
-    rw [holds_normalize, holds_impl_neg_negate] at hc
-    have h1 := hc ((holds_cS σ _ _).2 ⟨lit_of hσ (by simp), lit_of hσ (by simp)⟩)
-    have h2 := lit_of hσ (v := t.S) (b := false) (by simp)
-    simp [h1] at h2
+    have hdim : ∀ {a : ℕ → ℕ} {pol : Bool} {d dt zu zt k : ℕ} {hs : List Hint}
+        {K : List (Literal ℕ)}, i ≤ zu → i + 1 ≤ zt → dt ≤ d + bit b pol (a i) →
+        dt ≤ tot a (i + 1) →
+        lookup ((e.next + 1, cP') :: (e.next, cA) :: db) k =
+          some ((impl [(zu, true)] (dimC a pol i d)).normalize.add
+            (impl [(zt, false)] (dimC a pol (i + 1) dt).negate).normalize) →
+        (zu, true) ∈ K → (i, b) ∈ K →
+        RupOk ((e.next + 1, cP') :: (e.next, cA) :: db) (trClause i u b t).negate hs
+          ([(zt, true)] ++ K) →
+        RupOk ((e.next + 1, cP') :: (e.next, cA) :: db) (trClause i u b t).negate (.id k :: hs)
+          K := fun hzu hzt hdt htot hlk hzuK hiK hrest =>
+      RupOk.id_imp hlk (nodup_termVar_normalize _) (fun σ hσ hc => by
+        simp [Consistent, trans_dim hzu hzt hdt htot hc (lit_of hσ hzuK) (lit_of hσ hiK)]) hrest
+    refine rupOk_cS_fwd (s₂ _ _ (s₁ _ _ hu.sf)) (by simp) ?_
+    refine hdim (by have := hu.nW; omega) (by have := ht.nW; omega) hst₁ hb.1 hlookA
+      (by simp) (by simp) ?_
+    refine hdim (by have := hu.nP; omega) (by have := ht.nP; omega) hst₂ hb.2 hlookP
+      (by simp) (by simp) ?_
+    exact rupOk_cS_bwd_conflict (s₂ _ _ (s₁ _ _ ht.sb)) (by simp) (by simp) (by simp)
   obtain ⟨h₃, s₃⟩ := Run.rup I h₂ hr (fun v hv => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
@@ -1364,12 +1790,7 @@ private theorem prSteps_spec {m : Mode} {i : ℕ} (hi : i < I.n) {e : ProofLog}
     refine rup_clause ?_
     simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_not,
       Bool.not_false, List.append_nil]
-    refine RupOk.id_imp (L := [(u.W, true), (u.P, true)]) (s₁ _ _ hu.sf)
-      (nodup_termVar_normalize _) ?_ ?_
-    · intro σ hσ hc
-      rw [holds_normalize, holds_impl] at hc
-      have := (holds_cS σ _ _).1 (hc (by simp [lit_of hσ (v := u.S) (b := true) (by simp)]))
-      simp [Consistent, this]
+    refine rupOk_cS_fwd (s₁ _ _ hu.sf) (by simp) ?_
     refine RupOk.id_conflict ((lookup_cons _ _ _ _).trans (ite_eq_left rfl))
       (nodup_termVar_normalize _) fun σ hσ hc => ?_
     have := I.prune_dim (b := b) hi hu.nW hu.bnd.1 hc (lit_of hσ (by simp)) (lit_of hσ (by simp))
@@ -1388,8 +1809,9 @@ private theorem prSteps_spec {m : Mode} {i : ℕ} (hi : i < I.n) {e : ProofLog}
 theorem holds_trClause {σ : ℕ → Bool} {i : ℕ} {u t : Node} {b : Bool} :
     (trClause i u b t).normalize.Holds σ ↔
       (σ u.S = true → σ i = b → σ t.S = true) := by
-  rw [holds_normalize, trClause, holds_clause]
-  cases hu : σ u.S <;> cases hi : σ i <;> cases ht : σ t.S <;> cases b <;> simp [hu, hi, ht]
+  simp only [holds_normalize, trClause, holds_clause, List.mem_cons, List.not_mem_nil, or_false,
+    or_and_right, exists_or, exists_eq_left, Literal.eval_mk, beq_iff_eq]
+  cases σ u.S <;> cases σ i <;> cases σ t.S <;> cases b <;> decide
 
 /-- The facts about the implication number `k` for the value `b` out of `u`: it makes some
 target of the kept transitions `tr` true when `S_u` and `xᵢ = b` are. -/
@@ -1506,17 +1928,14 @@ private theorem transOut_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Nod
     simp [hxS] at this
   have hrup : rup db₁ (I.succClause i u r.tr) (.neg :: r.cls.map .id) = true := by
     refine rup_clause ?_
-    have hK : ∀ x ∈ r.tr, (x.tgt.S, false) ∈ ((u.S, false) :: I.fixNeg i ++
-        r.tr.map fun x => (x.tgt.S, true)).map Std.Sat.Literal.negate ++ [] := fun x hx => by
-      have h1 : (x.tgt.S, true) ∈ (u.S, false) :: I.fixNeg i ++
-          r.tr.map fun x => (x.tgt.S, true) :=
-        List.mem_append_right _ (List.mem_map_of_mem (f := fun x => (x.tgt.S, true)) hx)
-      simpa [Std.Sat.Literal.negate] using
-        List.mem_append_left [] (List.mem_map_of_mem (f := Std.Sat.Literal.negate) h1)
-    have hSK : (u.S, true) ∈ ((u.S, false) :: I.fixNeg i ++
-        r.tr.map fun x => (x.tgt.S, true)).map Std.Sat.Literal.negate ++ [] := by
-      simp [Std.Sat.Literal.negate]
-    have hkey := key _ hSK hK
+    set K := ((u.S, false) :: I.fixNeg i ++ r.tr.map fun x => (x.tgt.S, true)).map
+      Std.Sat.Literal.negate ++ []
+    have hK : ∀ x ∈ r.tr, (x.tgt.S, false) ∈ K := fun x hx =>
+      List.mem_append_left _ (List.mem_map.2 ⟨(x.tgt.S, true),
+        List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_map.2 ⟨x, hx, rfl⟩)), rfl⟩)
+    have hSK : (u.S, true) ∈ K := by simp [K, Std.Sat.Literal.negate]
+    have hkey := key K hSK hK
+    clear h₁ s₁ hmap hall hv hvo hr hbs hL' hu h hcls
     cases hd : I.dom i with
     | none =>
       rw [hd] at hlen hkey
@@ -1526,12 +1945,12 @@ private theorem transOut_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Nod
       obtain ⟨c₀, hc₀, hn₀, hs₀⟩ := hkey (false, k₀) (by simp [vals])
       obtain ⟨c₁, hc₁, hn₁, hs₁⟩ := hkey (true, k₁) (by simp [vals])
       simp only [List.map_cons, List.map_nil]
-      refine RupOk.id_imp (L := [(i, true)]) hc₀ hn₀ (fun σ hσ hc => ?_) ?_
-      · simp [Consistent, hs₀ σ hσ hc]
-      refine RupOk.id_conflict hc₁ hn₁ fun σ hσ hc => ?_
-      have h1 := hs₁ σ (fun l hl => hσ l (List.mem_append_right _ hl)) hc
-      have h2 := lit_of hσ (v := i) (b := true) (by simp)
-      simp [h1] at h2
+      refine RupOk.id_imp (L := [(i, true)]) hc₀ hn₀ (fun σ hσ hc => by
+        simp [Consistent, hs₀ σ hσ hc]) ?_
+      refine RupOk.id_conflict hc₁ hn₁ fun σ hσ hc => by
+        have h1 := hs₁ σ (fun l hl => hσ l (List.mem_append_right _ hl)) hc
+        have h2 := lit_of hσ (v := i) (b := true) (by simp)
+        simp [h1] at h2
     | some b =>
       rw [hd] at hlen hkey
       obtain ⟨k, hr2⟩ : ∃ k, r.cls = [k] :=
@@ -1539,10 +1958,11 @@ private theorem transOut_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Nod
       rw [hr2] at hkey ⊢
       obtain ⟨c, hc, hn, hs⟩ := hkey (b, k) (by simp [vals])
       simp only [List.map_cons, List.map_nil]
-      refine RupOk.id_conflict hc hn fun σ hσ hcσ => ?_
-      have h1 := hs σ hσ hcσ
-      have h2 := lit_of hσ (v := i) (b := b) (by simp [fixNeg, hd, Std.Sat.Literal.negate])
-      cases b <;> simp_all
+      refine RupOk.id_conflict hc hn fun σ hσ hcσ => by
+        have h1 := hs σ hσ hcσ
+        have h2 := lit_of hσ (v := i) (b := b) (by simp [K, fixNeg, hd, Std.Sat.Literal.negate])
+        rw [h2] at h1
+        cases b <;> cases h1
   obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hrup (fun v hv' => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv'
     simp only [fixNeg, List.mem_cons, List.mem_append, List.mem_map] at hl
@@ -1561,28 +1981,26 @@ private theorem transOut_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Nod
     exact ⟨h1, h2, h3, h4, s₂ _ _ h5⟩
   · exact (lookup_cons _ _ _ _).trans (ite_eq_left rfl)
 
-private theorem trans_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node} :
-    ∀ (L : List Node) (e : ProofLog) (db : List (ℕ × PBConstr)), I.Run X e db →
-      (∀ u ∈ L, I.NodeOk i db e.var u) → (∀ t ∈ L', I.NodeOk (i + 1) db e.var t) →
-      (∀ u ∈ L, ∀ b ∈ vals (I.dom i), I.keep m i u.st b = true →
-        Cover m L' (I.succSt i u.st b)) →
-      ∃ db', I.Run X (I.trans m i L' e L).1 db' ∧ Sub db db' ∧
-        (I.trans m i L' e L).2.map (·.u) = L ∧
-        (∀ o ∈ (I.trans m i L' e L).2, I.OutOk m i db' (I.trans m i L' e L).1.var L' o) ∧
-        (I.trans m i L' e L).1.var = e.var
-  | [], e, db, h, _, _, _ => ⟨db, h, Sub.refl _, rfl, by simp [trans], rfl⟩
-  | u :: L, e, db, h, hL, hL', hs => by
-    obtain ⟨db₁, h₁, s₁, hu₁, hok₁, hv₁⟩ := I.transOut_spec hi h (hL u List.mem_cons_self) hL'
-      (hs u List.mem_cons_self)
-    obtain ⟨db', h', s', hmap, hall, hv⟩ := trans_spec hi L _ db₁ h₁
-      (fun v hv => by rw [hv₁]; exact (hL v (List.mem_cons_of_mem _ hv)).mono I s₁ le_rfl)
-      (fun t ht => by rw [hv₁]; exact (hL' t ht).mono I s₁ le_rfl)
-      (fun v hv => hs v (List.mem_cons_of_mem _ hv))
-    refine ⟨db', h', s₁.trans s', by simp [trans, hmap, hu₁], ?_, by simp [trans, hv, hv₁]⟩
-    simp only [trans, List.mem_cons]
-    rintro o (rfl | ho)
-    · exact hok₁.mono I s' (by rw [hv, hv₁])
-    · exact hall o ho
+private theorem trans_spec {m : Mode} {i : ℕ} (hi : i < I.n) {L' : List Node}
+    (L : List Node) (e : ProofLog) (db : List (ℕ × PBConstr)) (h : I.Run X e db)
+    (hL : ∀ u ∈ L, I.NodeOk i db e.var u) (hL' : ∀ t ∈ L', I.NodeOk (i + 1) db e.var t)
+    (hs : ∀ u ∈ L, ∀ b ∈ vals (I.dom i), I.keep m i u.st b = true →
+      Cover m L' (I.succSt i u.st b)) :
+    ∃ db', I.Run X (I.trans m i L' e L).1 db' ∧ Sub db db' ∧
+      (I.trans m i L' e L).2.map (·.u) = L ∧
+      (∀ o ∈ (I.trans m i L' e L).2, I.OutOk m i db' (I.trans m i L' e L).1.var L' o) ∧
+      (I.trans m i L' e L).1.var = e.var := by
+  have hres := emitMap_spec (f := I.trans m i L') (step := I.transOut m i L')
+    (key := Out.u) (keyIn := id)
+    (ElemOk := fun db V u => I.NodeOk i db V u ∧ (∀ t ∈ L', I.NodeOk (i + 1) db V t) ∧
+      ∀ b ∈ vals (I.dom i), I.keep m i u.st b = true → Cover m L' (I.succSt i u.st b))
+    (OutOk := fun db V o => I.OutOk m i db V L' o)
+    (fun _ => rfl) (fun _ _ _ => rfl)
+    (fun s he => ⟨he.1.mono I s le_rfl, fun t ht => (he.2.1 t ht).mono I s le_rfl, he.2.2⟩)
+    (fun s ho => ho.mono I s le_rfl)
+    (fun hr he => I.transOut_spec hi hr he.1 he.2.1 he.2.2)
+    L e db h (fun u hu => ⟨hL u hu, hL', hs u hu⟩)
+  simpa only [List.map_id] using hres
 
 /-! ### At-least-one constraints and the forward pass -/
 
@@ -1781,9 +2199,7 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
   obtain ⟨db₁, h₀, s₀, hmap₀, hok₀, hv₀⟩ := I.mkLayer_spec (i := 0) (Nat.zero_le _)
     (I.layM m 0) ⟨[], 3, I.n⟩ _ hX h₀' (fun st hst => I.le_tot_of_mem_layM hst)
   set r₀ := I.mkLayer 0 ⟨[], 3, I.n⟩ (I.layM m 0) with hr₀
-  obtain ⟨u₀, hu₀⟩ : ∃ u₀, r₀.2 = [u₀] := by
-    rcases h : r₀.2 with _ | ⟨u, _ | _⟩ <;> rw [h] at hmap₀ <;> simp [layM] at hmap₀ ⊢
-  have hst₀ : u₀.st = (0, 0) := by rw [hu₀] at hmap₀; simpa [layM] using hmap₀
+  obtain ⟨u₀, hu₀, hst₀⟩ := List.map_eq_singleton_iff.1 hmap₀
   have hn₀ := hok₀ u₀ (by rw [hu₀]; simp)
   have hrup : rup db₁ (I.aloClause r₀.2) [.neg, .id (r₀.2.headD noNode).wb,
       .id (r₀.2.headD noNode).pb, .id (r₀.2.headD noNode).sb] = true := by
@@ -1791,21 +2207,16 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
     refine rup_clause_append ?_
     simp only [List.headD_cons, List.map_cons, List.map_nil, Std.Sat.Literal.negate,
       Bool.not_true]
-    refine RupOk.id_imp (L := [(u₀.W, true)]) hn₀.wb (nodup_termVar_normalize _) ?_ ?_
-    · intro σ _ hc
-      rw [holds_normalize, holds_impl_neg_negate] at hc
-      simp [Consistent, hc (by rw [cW, holds_dimC, hst₀]; exact Nat.zero_le _)]
-    refine RupOk.id_imp (L := [(u₀.P, true)]) hn₀.pb (nodup_termVar_normalize _) ?_ ?_
-    · intro σ _ hc
-      rw [holds_normalize, holds_impl_neg_negate] at hc
-      have : (I.cP 0 u₀.st).Holds σ := by
-        rw [cP, holds_dimC, hst₀]; exact Nat.zero_le _
-      simp [Consistent, hc this]
-    refine RupOk.id_conflict hn₀.sb (nodup_termVar_normalize _) fun σ hσ hc => ?_
-    rw [holds_normalize, holds_impl_neg_negate] at hc
-    have h1 := hc ((holds_cS σ _ _).2 ⟨lit_of hσ (by simp), lit_of hσ (by simp)⟩)
-    have h2 := lit_of hσ (v := u₀.S) (b := false) (by simp)
-    simp [h1] at h2
+    have hbw : ∀ {z k : ℕ} {c : PBConstr} {hs : List Hint} {K : List (Literal ℕ)},
+        lookup db₁ k = some (impl [(z, false)] c.negate).normalize → (∀ σ, c.Holds σ) →
+        RupOk db₁ (I.aloClause [u₀]).negate hs ([(z, true)] ++ K) →
+        RupOk db₁ (I.aloClause [u₀]).negate (.id k :: hs) K := fun hlk hc =>
+      RupOk.id_imp hlk (nodup_termVar_normalize _) fun σ _ h' => by
+        rw [holds_normalize, holds_impl_neg_negate] at h'
+        simp [Consistent, h' (hc σ)]
+    refine hbw hn₀.wb (fun σ => by rw [cW, holds_dimC, hst₀]; exact Nat.zero_le _) ?_
+    refine hbw hn₀.pb (fun σ => by rw [cP, holds_dimC, hst₀]; exact Nat.zero_le _) ?_
+    exact rupOk_cS_bwd_conflict hn₀.sb (by simp) (by simp) (by simp)
   obtain ⟨h₁, s₁⟩ := Run.rup I h₀ hrup (fun v hv => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv
     rcases List.mem_append.1 hl with hl | hl
@@ -1822,11 +2233,8 @@ theorem forward_spec (m : Mode) (hX : I.CtxOk X) {db₀ : List (ℕ × PBConstr)
 def stOf (σ : ℕ → Bool) (i : ℕ) : St := (part σ I.w true i, part σ I.p false i)
 
 theorem part_congr {σ τ : ℕ → Bool} {i : ℕ} (h : ∀ j < i, σ j = τ j) (a : ℕ → ℕ)
-    (pol : Bool) : part σ a pol i = part τ a pol i := by
-  simp only [part]
-  congr 1
-  refine List.map_congr_left fun j hj => ?_
-  rw [h j (List.mem_range.1 hj)]
+    (pol : Bool) : part σ a pol i = part τ a pol i :=
+  congrArg List.sum (List.map_congr_left fun j hj => by rw [h j (List.mem_range.1 hj)])
 
 theorem stOf_succ (σ : ℕ → Bool) (i : ℕ) :
     I.stOf σ (i + 1) = I.succSt i (I.stOf σ i) (σ i) := by

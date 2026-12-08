@@ -227,9 +227,8 @@ theorem eval_pushRun (S : PushSystem m Msg) (κ : ℕ) (z : List Bool) (fuel : �
           Machine.closeProgram
             ((SSP.parFin (S.node κ)).runFrom
               (OracleComp.iterate fuel (step S) (TokenState.initialFor S.initial z)) s₀)).eval := by
-  simp only [pushRun, Machine.run, Machine.link, map_bind, Functor.map_map,
-    Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_map,
-    ProbComp.eval_bind, Function.comp_def]
+  rw [pushRun, ProbComp.eval_map, Machine.eval_run_eq_bind_closeEval, PMF.map_bind]
+  simp only [Machine.closeEval, ← ProbComp.eval_map, Functor.map_map, Function.comp_def]
 
 /-- Library infrastructure (no cited result): when every node of `S` at security parameter `κ`
 initializes deterministically to `s₀ j`, `pushRun` runs directly from the joint state `s₀`. -/

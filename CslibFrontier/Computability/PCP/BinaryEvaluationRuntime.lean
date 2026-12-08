@@ -84,11 +84,24 @@ private def residue (p : BinaryEvaluationInput) (bits : List Bool) : List Bool :
   unfold residue
   fun_prop
 
-private def address (p : BinaryEvaluationInput) : List Bool := p.residue (p.tape.take p.width)
+/-- The degree-width address of the point selected by the tape prefix. -/
+def address (p : BinaryEvaluationInput) : List Bool := p.residue (p.tape.take p.width)
 
-@[local fun_prop] private theorem polyTime_address : ComputableInPolyTime address enc encBits :=
+/-- The point address has one bit per coefficient below the leading term of the modulus. -/
+theorem length_address (p : BinaryEvaluationInput) : p.address.length = p.modulusTail.length :=
+  length_modBits _ _
+
+/-- Reducing the tape prefix to its address takes polynomial time. -/
+@[fun_prop] theorem computableInPolyTime_address : ComputableInPolyTime address enc encBits :=
   polyTime_residue.comp (show ComputableInPolyTime (fun p => (p, p.tape.take p.width))
     enc (encProd enc encBits) from by fun_prop)
+
+/-- The word address has the same residue as the point selected by the tape. -/
+theorem mk_polyOfBits_address (p : BinaryEvaluationInput) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    AdjoinRoot.mk g (polyOfBits p.address) =
+      (decodeBinaryEvaluationPoint g p.width p.tape : AdjoinRoot g) :=
+  mk_polyOfBits_modBits _ _
 
 /-- Read the input and quotient symbols at the field address selected by the tape prefix.
 The first call uses `wordChannel` and the second uses `quotientChannel`. Each reply is
@@ -106,7 +119,7 @@ of each reply is read, even when the oracle returns a longer word. -/
 private theorem isOraclePPTOn_readSymbols {Op : Type} [DecidableEq Op] [Finite Op]
     (wordChannel quotientChannel : Op) :
     IsOraclePPTOn enc (encProd encBits encBits) (readSymbols wordChannel quotientChannel) := by
-  have haddress := polyTime_address
+  have haddress := computableInPolyTime_address
   have hlimit : ComputableInPolyTime
       (fun p : BinaryEvaluationInput => p.modulusTail.length) enc encUnary := by fun_prop
   unfold readSymbols
@@ -209,11 +222,11 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.width p.tape
   have hresidue (bits : List Bool) : value (p.residue bits) = value bits :=
     mk_polyOfBits_modBits _ _
-  have hpoint : value p.address = point := hresidue _
+  have hpoint : value p.address = point := p.mk_polyOfBits_address
   have hfactor (root : List Bool) :
       value (p.address.zipWith xor (p.residue root)) = point - value root := by
     have hlen : p.address.length = (p.residue root).length :=
-      (length_modBits _ _).trans (length_modBits _ _).symm
+      p.length_address.trans (length_modBits _ _).symm
     change AdjoinRoot.mk g (polyOfBits _) = _
     rw [polyOfBits_zipWith_xor hlen, ← CharTwo.sub_eq_add, map_sub]
     exact congrArg₂ (· - ·) hpoint (hresidue root)
@@ -254,6 +267,55 @@ theorem run_productCheck {Op : Type} (wordChannel quotientChannel : Op)
   exact ⟨congrArg value, bits_eq_of_residue_eq (length_modBits _ _) hlen⟩
 
 end BinaryEvaluationInput
+
+/-- Gate the fixed-tape product test on the outcome of the quotient verifier. -/
+def BinaryEvaluationInput.checkVanishing {Op : Type} (p : BinaryEvaluationInput)
+    (wordChannel quotientChannel : Op) (quotient : WordOracleComp Op Bool) :
+    WordOracleComp Op Bool := do
+  if ← quotient then
+    p.productCheck wordChannel quotientChannel
+  else
+    return false
+
+/-- Strict oracle time composes the quotient verifier with the product test on acceptance. -/
+theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
+    [DecidableEq Op] [Finite Op] (wordChannel quotientChannel : Op) {encIn : α ↪ List Bool}
+    {input : α → BinaryEvaluationInput} {quotient : α → WordOracleComp Op Bool}
+    (hinput : ComputableInPolyTime input encIn BinaryEvaluationInput.enc)
+    (hquotient : IsOraclePPTOn encIn encBool quotient) :
+    IsOraclePPTOn encIn encBool
+      (fun a => (input a).checkVanishing wordChannel quotientChannel (quotient a)) := by
+  have hproduct := (BinaryEvaluationInput.isOraclePPTOn_productCheck
+    wordChannel quotientChannel).preprocess hinput
+  unfold BinaryEvaluationInput.checkVanishing
+  exact IsOraclePPTOn.bind_with hquotient
+    (IsOraclePPTOn.cond (snd _ _) (hproduct.preprocess (fst _ _)) (by fun_prop))
+
+/-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
+theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : WordOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (hroots : (p.roots.map
+      (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    let roots := (p.roots.map (AdjoinRoot.mk g ∘ polyOfBits)).toFinset
+    let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.width p.tape
+    let value (op : Op) := AdjoinRoot.mk g
+      (polyOfBits ((reply (op, p.address)).take p.modulusTail.length))
+    let oracle := fun q => pure (reply q)
+    (p.checkVanishing wordChannel quotientChannel quotient).run oracle = do
+      let accepted ← quotient.run oracle
+      return accepted && decide (value wordChannel =
+        (Lagrange.nodal roots id).eval point * value quotientChannel) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind]
+  congr 1
+  funext accepted
+  cases accepted
+  · simp
+  · simp only [Bool.true_and, ↓reduceIte,
+      p.run_productCheck wordChannel quotientChannel reply hroots]
+    exact congrArg pure (decide_eq_decide.mpr Iff.rfl)
+
 section RandomCheck
 
 open scoped BinaryEvaluationInput
@@ -268,11 +330,8 @@ The two checks use their respective prefixes. On quotient rejection the program 
 immediately, before any product queries. -/
 noncomputable def binaryVanishingRandomCheck (a : α) : WordOracleComp Op Bool := do
   let tape ← ProbOracleComp.sample (BitString.sampleList (max (quotientWidth a) (pointWidth a)))
-  if ← checkQuotient (a, tape.take (quotientWidth a)) then
-    BinaryEvaluationInput.productCheck wordChannel quotientChannel
-      ⟨modulusTail a, pointWidth a, roots a, tape⟩
-  else
-    return false
+  let p : BinaryEvaluationInput := ⟨modulusTail a, pointWidth a, roots a, tape⟩
+  p.checkVanishing wordChannel quotientChannel (checkQuotient (a, tape.take (quotientWidth a)))
 
 /-- Strict multitape oracle polynomial time composes the supplied quotient verifier with
 the sampled tape and the encoded product check. The two widths are computed in unary. -/
@@ -295,15 +354,10 @@ theorem isOraclePPTOn_binaryVanishingRandomCheck [DecidableEq Op] [Finite Op]
   have hprepare : ComputableInPolyTime
       (fun p : α × List Bool => (p.1, p.2.take (quotientWidth p.1)))
       (encProd enc encBits) (encProd enc encBits) := by fun_prop
-  have hproduct : IsOraclePPTOn (encProd enc encBits) encBool
-      (fun p : α × List Bool => BinaryEvaluationInput.productCheck wordChannel quotientChannel
-        ⟨modulusTail p.1, pointWidth p.1, roots p.1, p.2⟩) :=
-    (BinaryEvaluationInput.isOraclePPTOn_productCheck wordChannel quotientChannel).preprocess
-      (by fun_prop)
   unfold binaryVanishingRandomCheck
-  refine IsOraclePPTOn.bind_with hsample ?_
-  exact IsOraclePPTOn.bind_with (hquotient.preprocess hprepare)
-    (IsOraclePPTOn.cond (snd _ _) (hproduct.preprocess (fst _ _)) (by fun_prop))
+  exact IsOraclePPTOn.bind_with hsample
+    (BinaryEvaluationInput.isOraclePPTOn_checkVanishing wordChannel quotientChannel
+      (by fun_prop) (hquotient.preprocess hprepare))
 
 /-- For fixed oracle replies, the run samples the shared tape, then uses the quotient
 verifier's result to gate the quotient-ring equation at the decoded point. -/
@@ -326,12 +380,8 @@ theorem run_binaryVanishingRandomCheck (a : α) (reply : Op × List Bool → Lis
   simp only [binaryVanishingRandomCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
   congr 1
   funext tape
-  congr 1
-  funext accepted
-  cases accepted
-  · simp
-  · simpa using BinaryEvaluationInput.run_productCheck wordChannel quotientChannel
-      ⟨modulusTail a, pointWidth a, roots a, tape⟩ reply hroots
+  exact BinaryEvaluationInput.run_checkVanishing ⟨modulusTail a, pointWidth a, roots a, tape⟩
+    wordChannel quotientChannel (checkQuotient (a, tape.take (quotientWidth a))) reply hroots
 
 end RandomCheck
 

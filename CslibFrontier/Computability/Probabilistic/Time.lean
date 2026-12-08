@@ -9,12 +9,16 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
-import CslibFrontier.Computability.Probabilistic.PPT.Clock
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputPrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryTake
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.PPT.Clock
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -48,8 +52,8 @@ schedule (`isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
 * `Cslib.Probability.ComputesInTimeOn.uniform_bool`: drawing a fair bit in `1` step.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.computesInTimeOn`: plain deterministic computations
   lift with exact step bound `t`.
-* `Cslib.Probability.ComputesInTimeOn.bind`, `.preprocess`, `.map`: quantitative composition with
-  explicit step bounds.
+* `Cslib.Probability.ComputesInTimeOn.bind`, `.preprocess`, `.map`, `.exists_polyOverhead_map_with`,
+  `.prependConst`: quantitative composition and prefixing with explicit step bounds.
 * `Cslib.Probability.isPPTOn_iff_exists_polyBounded_computesInTimeOn`,
   `Cslib.Probability.isPPT_iff_exists_polyBounded_computesInTime`: equivalence with `IsPPTOn` and
   `IsPPT`.
@@ -270,6 +274,168 @@ theorem ComputesInTimeOn.map_ofLength {α β γ : Type} {input : α ↪ List Boo
     ComputesInTimeOn input output (fun a => 2 * tp a + tf (tp a) + 4)
       (fun a => f <$> program a) :=
   hprogram.map hf fun a _ hb => hmono (hprogram.length_le a hb)
+
+private theorem eval_seq_prependOutput_pair {α β σ : Type}
+    {input : α ↪ List Bool} {frame : σ ↪ List Bool} {middle : β ↪ List Bool}
+    {k₀ k₁ : ℕ} {State₀ State₁ : Type} [Finite State₀] [Finite State₁]
+    (prepare : Turing.MultiTapeTM k₀ Bool State₀) (machine : Turing.MultiTapePTM k₁ Bool State₁)
+    (keep : α → σ) (prog : α → ProbComp β) {tp tm_p s_p : α → ℕ}
+    (hprepare : ∀ a, prepare.ComputesTidilyInTimeAndSpace (input a)
+      (delimit (frame (keep a))) (tp a) (s_p a))
+    (hmachine : ∀ a, PMF.map middle (prog a).eval = (machine.runClosed (tm_p a) (input a)).eval ∧
+      ∀ final ∈ (machine.runClosedConfigFrom (tm_p a)
+          (machine.initialConfig (input a))).eval.support,
+        final.tapes.state = none) :
+    ComputesInTimeOn input (encProd frame middle) (fun a => tp a + tm_p a)
+      (fun a => (fun b => (keep a, b)) <$> prog a) := by
+  let k := max k₀ k₁
+  let e₀ : Fin k₀ ↪ Fin k := Fin.castLEEmb (le_max_left k₀ k₁)
+  let e₁ : Fin k₁ ↪ Fin k := Fin.castLEEmb (le_max_right k₀ k₁)
+  let machine' : Turing.MultiTapePTM k Bool State₁ := machine.extendTapes e₁
+  refine ⟨k, _, inferInstance,
+    (Turing.MultiTapePTM.ofDeterministic (prepare.extendTapes e₀)).seq machine', fun a => ?_⟩
+  have hprepRun : (prepare.extendTapes e₀).runFrom
+      ((prepare.extendTapes e₀).initCfg (input a)) (tp a) =
+      Turing.wordsCfg (input a) none (fun _ => []) (delimit (frame (keep a))) :=
+    ((hprepare a).extendTapes e₀).runFrom_initCfg_eq
+  have hhalt : ∀ final ∈ (machine'.runClosedConfigFrom (tm_p a)
+      (machine'.initialConfig (input a))).eval.support,
+      final.tapes.state = none := by
+    intro final hfinal
+    let coinChoose : {α : Type} → ReaderT Bool Id α → ProbComp α :=
+      fun ch => ch <$> ProbComp.uniform Bool
+    have hch : ∀ {α β : Type} (f : α → β) (ch : ReaderT Bool Id α),
+        coinChoose (f <$> ch) = f <$> coinChoose ch := fun f ch => by
+      simp [coinChoose, Functor.map_map]; rfl
+    change final ∈ (ProbComp.eval (Turing.MultiTapeMachine.runConfigFrom machine' coinChoose
+      Empty.elim (tm_p a) (machine'.initialConfig (input a)))).support at hfinal
+    rw [Turing.MultiTapeMachine.initialConfig_extendTapes,
+      Turing.MultiTapeMachine.runConfigFrom_embed machine e₁ coinChoose hch Empty.elim,
+      ProbComp.eval_map, PMF.mem_support_map_iff] at hfinal
+    obtain ⟨orig, horig, rfl⟩ := hfinal
+    exact (hmachine a).2 orig horig
+  refine ⟨?_, Turing.MultiTapePTM.seq_prependOutput_halted (prepare.extendTapes e₀) machine'
+    (input a) (delimit (frame (keep a))) (tp a) (tm_p a) hprepRun hhalt⟩
+  have hext : (machine'.runClosed (tm_p a) (input a)).eval =
+      (machine.runClosed (tm_p a) (input a)).eval := by
+    let coinChoose : {α : Type} → ReaderT Bool Id α → ProbComp α :=
+      fun ch => ch <$> ProbComp.uniform Bool
+    change ProbComp.eval (Turing.MultiTapeMachine.run machine' coinChoose Empty.elim
+      (tm_p a) (input a)) = _
+    rw [Turing.MultiTapeMachine.run_extendTapes machine e₁ coinChoose (fun f ch => by
+      simp [coinChoose, Functor.map_map]; rfl)]
+    rfl
+  rw [Turing.MultiTapePTM.eval_seq_prependOutput (prepare.extendTapes e₀) machine' (input a)
+    (delimit (frame (keep a))) (tp a) (tm_p a) hprepRun hhalt, hext, ← (hmachine a).1]
+  simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, encProd_apply]
+
+/-- Postprocess `prog` with a deterministic poly-time function `post` that also receives a framed
+input projection `keep a`, exposing an explicit polynomial step-bound transformation depending only
+on `keep` and `post`. -/
+theorem ComputesInTimeOn.exists_polyOverhead_map_with {α β γ σ : Type}
+    {input : α ↪ List Bool} {frame : σ ↪ List Bool}
+    {middle : β ↪ List Bool} {output : γ ↪ List Bool}
+    {keep : α → σ} {post : σ × β → γ}
+    (hkeep : ComputableInPolyTime (fun a => delimit (frame (keep a))) input encBits)
+    (hpost : ComputableInPolyTime post (encProd frame middle) output) :
+    ∃ c₀ d₀ c₁ d₁ : ℕ, ∀ (tp : α → ℕ) (prog : α → ProbComp β),
+      ComputesInTimeOn input middle tp prog →
+      ComputesInTimeOn input output
+        (fun a => 2 * (c₀ * ((input a).length + 1) ^ d₀ + tp a) +
+          c₁ * (c₀ * ((input a).length + 1) ^ d₀ + tp a + 1) ^ d₁ + 4)
+        (fun a => (fun b => post (keep a, b)) <$> prog a) := by
+  obtain ⟨tk, sk, htk, hsk, hkC⟩ := hkeep.exists_bounds
+  obtain ⟨ck, dk, htk_le⟩ := polynomiallyBounded_iff_le.mp htk
+  obtain ⟨ck_s, dk_s, hsk_le⟩ := polynomiallyBounded_iff_le.mp hsk
+  obtain ⟨c_tidy, k₀, State₀, _, prepare, hprepare⟩ :=
+    hkC.exists_computableTidilyInTimeAndSpace
+  obtain ⟨tp_f, sp_f, htp_f, _, hf_C⟩ := hpost.exists_bounds
+  obtain ⟨c_f, d_f, htp_le⟩ := polynomiallyBounded_iff_le.mp htp_f
+  let c₀ := 2 * ck + 3 * ck_s + c_tidy
+  let d₀ := max dk dk_s
+  refine ⟨c₀, d₀, c_f, d_f, fun tp prog hprog => ?_⟩
+  obtain ⟨k₁, State₁, _, machine, hmachine⟩ := hprog
+  have hpair := eval_seq_prependOutput_pair prepare machine keep prog
+    (fun a => by simpa [encBits_apply] using hprepare a) hmachine
+  have hpair_mono : ComputesInTimeOn input (encProd frame middle)
+      (fun a => c₀ * ((input a).length + 1) ^ d₀ + tp a)
+      (fun a => (fun b => (keep a, b)) <$> prog a) := by
+    refine hpair.mono fun a => ?_
+    have h1 := htk_le (input a).length
+    have h2 := hsk_le (input a).length
+    have hp1 : ((input a).length + 1) ^ dk ≤ ((input a).length + 1) ^ d₀ :=
+      Nat.pow_le_pow_right (by omega) (le_max_left _ _)
+    have hp2 : ((input a).length + 1) ^ dk_s ≤ ((input a).length + 1) ^ d₀ :=
+      Nat.pow_le_pow_right (by omega) (le_max_right _ _)
+    calc 2 * tk (input a).length + 3 * sk (input a).length + c_tidy + tp a
+        ≤ 2 * (ck * ((input a).length + 1) ^ d₀) + 3 * (ck_s * ((input a).length + 1) ^ d₀) +
+          c_tidy * ((input a).length + 1) ^ d₀ + tp a := by
+            have hpow : 1 ≤ ((input a).length + 1) ^ d₀ := Nat.one_le_pow _ _ (by omega)
+            nlinarith
+      _ = c₀ * ((input a).length + 1) ^ d₀ + tp a := by simp only [c₀]; ring
+  obtain ⟨kp, Statep, hfp, tmp, htmp⟩ := hf_C
+  have hpost_mono : ComputableInTimeAndSpaceOfLength post (encProd frame middle) output
+      (fun L => c_f * (L + 1) ^ d_f) sp_f :=
+    ⟨kp, Statep, hfp, tmp, fun b => ⟨(htmp b).1, (htmp b).2.1.mono (htp_le _), (htmp b).2.2⟩⟩
+  refine (hpair_mono.map_ofLength hpost_mono fun a b hab =>
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)).congr fun a => ?_
+  simp only [Functor.map_map]
+
+/-- Prepend a constant encoded prefix `v : α` before the input `b : β` in linear time in
+`(encA v).length + (encB b).length`. -/
+theorem ComputesInTimeOn.prependConst {α β : Type} (encA : α ↪ List Bool)
+    (encB : β ↪ List Bool) (v : α) :
+    ComputesInTimeOn encB (encProd encA encB)
+      (fun b => 2 * (2 * (encA v).length + 3) + 2 + (2 * (encB b).length + 4))
+      (fun b => pure (v, b)) := by
+  let pre := delimit (encA v)
+  let idBits := Function.Embedding.refl (List Bool)
+  have hconst := computableInTimeAndSpace_almostConstTime (encIn := idBits) (encOut := idBits)
+    (fun _ : List Bool => pre) ∅ pre (fun _ _ => rfl)
+  obtain ⟨State₀, hfin₀, tm₀, htm₀⟩ := hconst.exists_no_work_tapes
+  have hconst_len : ∀ e₁ e₂ : List Bool ↪ List Bool,
+      almostConstTime e₁ e₂ (fun _ : List Bool => pre) ∅ pre = pre.length + 2 := by
+    intro _ _; simp [almostConstTime]; omega
+  let prepare := tm₀.seq (rewindInput Bool)
+  let pTime := 2 * (pre.length + 2) + 2
+  have hprep_run (inp : List Bool) :
+      prepare.runFrom (prepare.initCfg inp) pTime =
+        Turing.wordsCfg inp none (fun _ => []) pre := by
+    have htidy := (htm₀ inp).computesTidily_seq_rewindInput
+    simpa only [prepare, pTime, hconst_len, idBits, Function.Embedding.coe_refl, id_eq] using
+      htidy.runFrom_initCfg_eq
+  refine ⟨0, _, inferInstance,
+    (Turing.MultiTapePTM.ofDeterministic prepare).seq
+      (Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool)), fun b => ?_⟩
+  have hcopy : ∀ final ∈ (ProbComp.eval
+      ((Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool)).runClosedConfigFrom
+        (2 * (encB b).length + 4)
+        ((Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool)).initialConfig (encB b)))).support,
+      final.tapes.state = none := by
+    intro final hfinal
+    rw [Turing.MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic,
+      PMF.mem_support_pure_iff] at hfinal
+    rw [hfinal]
+    exact (computesTidily_tidyCopy (encB b)).runFrom_initCfg.1
+  have heval := Turing.MultiTapePTM.eval_seq_prependOutput prepare
+    (Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool))
+    (encB b) pre pTime (2 * (encB b).length + 4) (hprep_run (encB b)) hcopy
+  have hhalt := Turing.MultiTapePTM.seq_prependOutput_halted prepare
+    (Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool))
+    (encB b) pre pTime (2 * (encB b).length + 4) (hprep_run (encB b)) hcopy
+  have hcopy_out : ProbComp.eval ((Turing.MultiTapePTM.ofDeterministic (tidyCopy Bool)).runClosed
+      (2 * (encB b).length + 4) (encB b)) = PMF.pure (encB b) := by
+    rw [Turing.MultiTapePTM.eval_runClosed_ofDeterministic]
+    exact congrArg PMF.pure (computesTidily_tidyCopy (encB b)).runFrom_initCfg.2
+  have hpre_len : pre.length = 2 * (encA v).length + 1 := by simp [pre, length_delimit]
+  have hstep_eq : 2 * (2 * (encA v).length + 3) + 2 + (2 * (encB b).length + 4) =
+      pTime + (2 * (encB b).length + 4) := by
+    simp only [pTime, hpre_len]
+  dsimp only
+  rw [hstep_eq]
+  refine ⟨?_, hhalt⟩
+  rw [heval, hcopy_out, PMF.pure_map, ProbComp.eval_pure, PMF.pure_map]
+  rfl
 
 /-- **Uniform strict PPT is equivalent to halting realization under a polynomially bounded step
 schedule.** The forward direction compiles the clocked witness via `IsPPTOn.exists_halting_machine`;

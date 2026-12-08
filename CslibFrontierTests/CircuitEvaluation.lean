@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 import CslibFrontier.Computability.Circuit.Support
 import CslibFrontier.Computability.Circuit.Wiring
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Stored circuit evaluation regression clients
 
-Compiled evaluations exercise the compiler replacements; kernel proofs separately check that
-the mathematical API is unchanged. Synthesis imports the evaluator through its minterm client.
+Compiled evaluations exercise cslib's table-backed evaluator and `Circuit.evalVector`; kernel
+proofs separately check that the mathematical API is unchanged.
 -/
 
 namespace CslibFrontierTests.CircuitEvaluation
@@ -119,11 +120,10 @@ example (cost : constantSignature.Op → ℕ) :
   simp only [Circuit.cost_program_comp, Circuit.cost_program_wiringOn, Nat.add_zero,
     naturalConstant, Program.cost_gate, Program.cost_empty, Nat.zero_add]
 
--- Distinct signature and carrier universes remain polymorphic, including compiler adapters.
+-- Distinct signature and carrier universes remain polymorphic.
 example {σ : Signature.{v}} {U : Type u} {n m : Nat} (c : Circuit σ n m)
     (i : Interpretation σ U) (x : Fin n → U) (j : Fin m) :
-    (c.evalVector i x).get j = c.evalImpl i x j := by
-  rw [← Circuit.eval_eq_evalImpl]
+    (c.evalVector i x).get j = c.eval i x j := by
   simp
 
 end CslibFrontierTests.CircuitEvaluation

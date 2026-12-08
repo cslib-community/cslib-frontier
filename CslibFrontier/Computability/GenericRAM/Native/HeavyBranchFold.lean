@@ -958,8 +958,8 @@ theorem runPrefix_branchBody_accumulator (solver : ℕ → List (List (List ℕ)
       (inp, ((List.range j).map fun idx =>
         branchCountOracle solver
           (prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system)).sum) := by
-  dsimp only [BranchStreamState.finalAcc, BranchStreamState.stepState,
-    BranchInput.numVars, BranchInput.vars, BranchInput.system, BranchInput.varSystem]
+  dsimp only [BranchInput.numVars, BranchInput.vars, BranchInput.system, BranchInput.varSystem]
+  change BooleanFold.accumulator _ = _
   rw [BooleanFold.prefix_accumulator,
     ← List.foldl_map (f := lowBits inp.2.1.length)
       (g := fun acc vals => branchBody solver ((inp.2.1.length, vals), acc)),
@@ -974,7 +974,7 @@ theorem streamBranches_correct {n : ℕ} {S : List ℕ} {sys : List (List (List 
     (hsolver : ∀ vals, vals.length = S.length → ∀ n' sys',
       prepareBranch n S vals sys = .reduced n' sys' → solver n' sys' = rootCount n' sys') :
     (streamBranches solver (n, S, sys)).finalAcc = ((n, S, sys), rootCount n sys) := by
-  dsimp only [BranchStreamState.finalAcc, BranchStreamState.stepState]
+  change BooleanFold.accumulator (streamBranches solver (n, S, sys)) = _
   rw [streamBranches, BooleanFold.run_accumulator, foldl_branchBody_eq, Nat.zero_add,
     ← BooleanFold.decoded_range_eq_enumList, List.map_map]
   exact congrArg (Prod.mk (n, S, sys)) (sum_branch_count_eq_rootCount hS hSn hvars hsolver)

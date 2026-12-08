@@ -253,7 +253,7 @@ theorem not_decisionLWE_zeroNoise :
       Game.succProbability, distinguishingGame_uniformEnsemble_apply]
     rw [PMF.pure_apply_self, ENNReal.toNNReal_one, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
     apply NNReal.eq
-    rw [coe_nndist, NNReal.dist_eq]
+    rw [coe_nnDist, NNReal.dist_eq]
     norm_num
   have hc : Negligible (fun _ : ℕ => (2⁻¹ : ℝ≥0)) := hneg.congr hadv
   exact not_negligible_const (by norm_num) hc
