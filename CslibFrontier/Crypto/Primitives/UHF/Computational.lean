@@ -131,6 +131,39 @@ Repeated messages and invalid entries do not contribute a collision. -/
     return decide (∃ m ∈ ms, ∃ m' ∈ ms,
       m ≠ m' ∧ valid n d m = true ∧ valid n d m' = true ∧ H n d k m = H n d k m')
 
+/-- If the valid domain contains at most one message on every supported setup value, the batch
+collision game always loses. -/
+theorem multiQueryGame_eq_pure_false_of_subsingleton_valid
+    (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
+    (H : ℕ → (d : D) → K d → M → Y d) (A : ℕ × D → ProbComp (List M)) (n : ℕ)
+    (hEq : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ u v,
+      valid n d u = true → valid n d v = true → u = v) :
+    multiQueryGame setup valid H A n = PMF.pure false := by
+  simp only [multiQueryGame, Game.withSetup, ProbComp.eval_bind, ProbComp.eval_pure]
+  rw [← PMF.bind_const (ProbComp.eval (setup n)) (PMF.pure false)]
+  refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
+  have hNoCollision (guesses : List M) (key : K d) :
+      ¬ ∃ u ∈ guesses, ∃ v ∈ guesses, u ≠ v ∧ valid n d u = true ∧ valid n d v = true ∧
+        H n d key u = H n d key v :=
+    fun ⟨u, _, v, _, hne, hu, hv, _⟩ => hne (hEq d hd u v hu hv)
+  simp only [hNoCollision, decide_false, PMF.bind_const]
+
+/-- When public setup is the security parameter and valid words align at width zero,
+a batch cannot contain two distinct valid words. -/
+theorem multiQueryGame_eq_pure_false_of_zero_width {Symbol : Type} [DecidableEq Symbol]
+    {K Y : ℕ → Type} [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)] [∀ d, DecidableEq (Y d)]
+    {valid : ℕ → ℕ → List Symbol → Bool} {H : ℕ → (d : ℕ) → K d → List Symbol → Y d}
+    {A : ℕ × ℕ → ProbComp (List (List Symbol))} {n : ℕ}
+    (hAligned : ∀ word, valid n n word = true → 0 ∣ word.length) :
+    multiQueryGame pure valid H A n = PMF.pure false := by
+  apply multiQueryGame_eq_pure_false_of_subsingleton_valid
+  intro d hd u v hu hv
+  have hd' : d = n := by simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using hd
+  subst d
+  have empty (word : List Symbol) (h : valid n n word = true) : word = [] :=
+    List.length_eq_zero_iff.mp (Nat.zero_dvd.mp (hAligned word h))
+  exact (empty u hu).trans (empty v hv).symm
+
 /-- The batch collision game depends on the validity test and equality of hash outputs
 for valid messages at the supported setups. The hash outputs may have different types. -/
 theorem multiQueryGame_congr {Y' : D → Type} [∀ d, DecidableEq (Y' d)]
