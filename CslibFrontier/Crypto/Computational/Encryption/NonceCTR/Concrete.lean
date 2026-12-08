@@ -13,8 +13,10 @@ public import CslibFrontier.Crypto.Game.Concrete
 /-!
 # Query-bounded concrete security of nonce-based counter mode
 
-Concrete counterparts of Theorem 5.6 and the counter-overlap attack of
-`CslibFrontier.Crypto.Computational.Encryption.NonceCTR`:
+A query-only counterpart of Theorem 5.6 in `CslibFrontier.Crypto.Computational.Encryption.NonceCTR`.
+`NonceCTRWithinQueries` bounds queries and blocks but not running time, so these are
+information-theoretic transfers, unlike the computational Theorem 5.6 (running time is tracked in
+#5285). They are meaningful whenever the source PRF bound is, for example for a one-time pad.
 
 * `nonceCTR_indistinguishableWithin_queries`: if the function family is
   `Game.IndistinguishableWithin`-secure against `q`-query distinguishers with error `εPRF n q`,
@@ -22,8 +24,10 @@ Concrete counterparts of Theorem 5.6 and the counter-overlap attack of
   blocks, has advantage at most `2 * εPRF n (r.1 * r.2)` against `nonceCTRCipher`. The query count
   of the reduction is proved (`isQueryBounded_nonceCTRToPRF`), so the statement takes no hypothesis
   about the reduction.
-* `not_indistinguishableWithin_unscaledNonceCTRCipher`: no bound below `1` holds for the unscaled
-  variant in any resource class admitting `unscaledNonceCTRAdversary` at some `n ≥ 1`.
+
+The counter-overlap attack on the unscaled variant refutes every query-bounded bound below `1`:
+compose `Game.IndistinguishableWithin.not_of_lt` with
+`advantage_cpaExperiment_unscaledNonceCTRAdversary`.
 
 ## Main definitions
 
@@ -33,7 +37,6 @@ Concrete counterparts of Theorem 5.6 and the counter-overlap attack of
 ## Main results
 
 * `Cslib.Crypto.nonceCTR_indistinguishableWithin_queries`
-* `Cslib.Crypto.not_indistinguishableWithin_unscaledNonceCTRCipher`
 
 ## References
 
@@ -58,9 +61,10 @@ the left message of every decodable query has at most `r.2` blocks of `n` bits. 
       NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
         pair.msg₀.length / n ≤ r.2
 
-/-- **Query-bounded concrete Theorem 5.6**: against a function family whose `q`-query PRF
-advantage is at most `εPRF n q`, every CPA adversary making at most `r.1` queries of at most `r.2`
-blocks each has advantage at most `2 * εPRF n (r.1 * r.2)` against `nonceCTRCipher`. -/
+/-- Query-only counterpart of Theorem 5.6 (no running-time bound): against a function family whose
+`q`-query PRF advantage is at most `εPRF n q`, every CPA adversary making at most `r.1` queries of
+at most `r.2` blocks each has advantage at most `2 * εPRF n (r.1 * r.2)` against
+`nonceCTRCipher`. -/
 theorem nonceCTR_indistinguishableWithin_queries
     (family : List Bool → List Bool → List Bool)
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -81,27 +85,6 @@ theorem nonceCTR_indistinguishableWithin_queries
   intro n r adversary hadv
   rw [advantage_cpaExperiment_nonceCTRCipher_eq_two_mul hlen (hs n) adversary]
   exact mul_le_mul_of_nonneg_left (hPRF n _ (nonceCTRToPRF nonceLen adversary)
-    (isQueryBounded_nonceCTRToPRF nonceLen hadv.1 hadv.2)) zero_le
-
-/-- **Concrete counter-overlap attack on unscaled nonce-CTR**: any resource class `Within`
-admitting `unscaledNonceCTRAdversary` at some `n ≥ 1` refutes every
-`Game.IndistinguishableWithin` bound `ε n r < 1` for `unscaledNonceCTRCipher`. -/
-theorem not_indistinguishableWithin_unscaledNonceCTRCipher
-    {Resource : Type*} {Within : ℕ → Resource → OracleDistinguisher → Prop}
-    (family : List Bool → List Bool → List Bool)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (r : Resource) (n : ℕ) (hn : 1 ≤ n)
-    (hAdmit : Within n r unscaledNonceCTRAdversary)
-    {ε : ℕ → Resource → ℝ≥0} (hEps : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun adversary m => ProbComp.eval ((unscaledNonceCTRCipher family m).cpaExperiment
-        (BitString.sampleList m) (blockPairValid m) (nonceCTRValidNonce id m)
-        (NonceCipher.unitCPACodec.adapt (adversary m [])) false))
-      (fun adversary m => ProbComp.eval ((unscaledNonceCTRCipher family m).cpaExperiment
-        (BitString.sampleList m) (blockPairValid m) (nonceCTRValidNonce id m)
-        (NonceCipher.unitCPACodec.adapt (adversary m [])) true))
-      Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r _ hAdmit
-    (hEps.trans_eq (advantage_cpaExperiment_unscaledNonceCTRAdversary hlen hn).symm)
+    (isQueryBounded_nonceCTRToPRF nonceLen [] hadv.1 hadv.2)) zero_le
 
 end Cslib.Crypto

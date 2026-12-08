@@ -31,6 +31,7 @@ import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
@@ -463,36 +464,16 @@ private def nonceCTRBlockCost (n : ℕ) (request : Unit × List Bool) : ℕ :=
   | none => 0
   | some (pair, _, _) => pair.msg₀.length / n
 
-/-- External-query version of `OracleComp.IsQueryBounded.isCostBounded_mul`: at most `Q` external
-queries, each satisfying `p`, cost at most `Q * M` when the queries satisfying `p` cost at most
-`M`, with private coins free. -/
-private theorem isCostBounded_of_isQueryBounded_queriesSatisfy
-    {Query α : Type} {spec : OracleSpec Query} {p : Query → Prop} {cost : Query → ℕ}
-    {program : ProbOracleComp spec α} {Q M : ℕ}
-    (hq : program.IsQueryBounded Q) (hp : program.QueriesSatisfy p)
-    (hcost : ∀ q, p q → cost q ≤ M) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) program (Q * M) := by
-  induction hq with
-  | pure a n => exact .pure a (n * M)
-  | liftBind q cont n _ ih =>
-    obtain ⟨hq, hcont⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hp
-    rw [Nat.add_mul]
-    refine (OracleComp.IsCostBounded.liftBind q cont (n * M) fun a => ih a (hcont a)).mono
-      (Nat.add_le_add_left ?_ _)
-    cases q with
-    | inl _ => exact Nat.zero_le _
-    | inr req => simpa using hcost req hq
-
 /-- **Query count of the reduction.** If a CPA adversary makes at most `Q` queries and the left
 message of every decodable query has at most `B` blocks of `n` bits, then
 `nonceCTRToPRF nonceLen adversary` makes at most `Q * B` PRF queries. -/
-theorem isQueryBounded_nonceCTRToPRF (nonceLen : ℕ → ℕ)
+theorem isQueryBounded_nonceCTRToPRF (nonceLen : ℕ → ℕ) (aux : List Bool)
     {adversary : OracleDistinguisher} {n Q B : ℕ}
     (hq : (adversary n []).IsQueryBounded Q)
     (hblocks : (adversary n []).QueriesSatisfy fun request => ∀ pair d nonce,
       NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
         pair.msg₀.length / n ≤ B) :
-    (nonceCTRToPRF nonceLen adversary n []).IsQueryBounded (Q * B) := by
+    (nonceCTRToPRF nonceLen adversary n aux).IsQueryBounded (Q * B) := by
   have hhandler : ∀ (b : Bool) (request : Unit × List Bool) (s : Bool × List (List Bool)),
       ((nonceCTRHandler nonceLen n b request).run s).IsQueryBounded
         (nonceCTRBlockCost n request) := by
@@ -518,12 +499,15 @@ theorem isQueryBounded_nonceCTRToPRF (nonceLen : ℕ → ℕ)
       rcases dec with ⟨pair, d, nonce⟩
       exact h pair d nonce hdec
   have hview : ∀ b : Bool,
-      (nonceCTRSimView nonceLen adversary b n []).IsQueryBounded (Q * B) := by
+      (nonceCTRSimView nonceLen adversary b n aux).IsQueryBounded (Q * B) := by
     intro b
     dsimp only [nonceCTRSimView]
     refine (OracleComp.IsCostBounded.bind (n := Q * B) (m := 0) ?_ ?_).mono (by omega)
     · exact ProbOracleComp.IsCostBounded.run_interpret (cost := nonceCTRBlockCost n) (hhandler b)
-        (isCostBounded_of_isQueryBounded_queriesSatisfy hq hblocks hcost) (true, [])
+        (hq.mul_of_le_of_queriesSatisfy hblocks fun q hq' => by
+          cases q with
+          | inl _ => exact Nat.zero_le _
+          | inr req => simpa using hcost req hq') (true, [])
     · rintro ⟨guess, ok, _⟩
       exact .pure _ 0
   dsimp only [nonceCTRToPRF]

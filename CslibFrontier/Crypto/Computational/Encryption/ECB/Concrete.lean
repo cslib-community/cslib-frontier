@@ -11,10 +11,12 @@ public import CslibFrontier.Crypto.Computational.Encryption.ECB
 public import CslibFrontier.Crypto.Game.Concrete
 
 /-!
-# Query-bounded concrete security and the two-block attack for ECB
+# Query-bounded concrete security for ECB
 
-Concrete counterparts of Theorem 4.1 and the two-block attack of
-`CslibFrontier.Crypto.Computational.Encryption.ECB`:
+A query-only counterpart of Theorem 4.1 in `CslibFrontier.Crypto.Computational.Encryption.ECB`.
+The resource class bounds only the block-cipher queries of the reduction, not running time, so this
+is an information-theoretic transfer, unlike the computational Theorem 4.1 (running time is tracked
+in #5285).
 
 * `ecb_indistinguishableWithin_queries`: if the block cipher `E` is
   `Game.IndistinguishableWithin`-secure against `q`-query distinguishers with error `εPRP n q`,
@@ -22,14 +24,13 @@ Concrete counterparts of Theorem 4.1 and the two-block attack of
   advantage at most `2 * εPRP n (ℓ n)`. The query count of the reduction is proved
   (`isQueryBounded_ecbToPrpDistinguisher`), so the statement takes no hypothesis about the
   reduction.
-* `not_ecb_indistinguishableWithin_of_twoBlock`: on `ecbAdmissible E ℓ` (repeated blocks allowed),
-  no bound below `1` holds for any resource class admitting `ecbTwoBlockAdversary` at a parameter
-  with `2 ≤ ℓ n` and `1 ≤ E.blockLen n`.
+
+When repeated blocks are allowed, the two-block attack refutes every bound below `1`: compose
+`Game.IndistinguishableWithin.not_of_lt` with `advantage_demKeyGameOn_ecbTwoBlockAdversary`.
 
 ## Main results
 
 * `Cslib.Crypto.BlockCipher.ecb_indistinguishableWithin_queries`
-* `Cslib.Crypto.BlockCipher.not_ecb_indistinguishableWithin_of_twoBlock`
 
 ## References
 
@@ -46,9 +47,9 @@ open scoped NNReal
 
 namespace BlockCipher
 
-/-- **Query-bounded concrete Theorem 4.1**: against a block cipher whose `q`-query distinguishing
-advantage is at most `εPRP n q`, every one-time adversary against ECB on messages of at most `ℓ n`
-distinct blocks has advantage at most `2 * εPRP n (ℓ n)`. -/
+/-- Query-only counterpart of Theorem 4.1 (no running-time bound): against a block cipher whose
+`q`-query distinguishing advantage is at most `εPRP n q`, every one-time adversary against ECB on
+messages of at most `ℓ n` distinct blocks has advantage at most `2 * εPRP n (ℓ n)`. -/
 theorem ecb_indistinguishableWithin_queries
     (E : BlockCipher) (ℓ : ℕ → ℕ) {εPRP : ℕ → ℕ → ℝ≥0}
     (hPRP : Game.IndistinguishableWithin
@@ -66,24 +67,6 @@ theorem ecb_indistinguishableWithin_queries
   exact mul_le_mul_of_nonneg_left
     (hPRP n (ℓ n) (E.ecbToPrpDistinguisher ℓ A) (E.isQueryBounded_ecbToPrpDistinguisher ℓ A n []))
     zero_le
-
-/-- **Concrete two-block attack**: any resource class `Within` admitting
-`E.ecbTwoBlockAdversary` at a parameter `n` with `2 ≤ ℓ n` and `1 ≤ E.blockLen n` refutes every
-`Game.IndistinguishableWithin` bound `ε n r < 1` for ECB on `ecbAdmissible E ℓ`. -/
-theorem not_ecb_indistinguishableWithin_of_twoBlock
-    {Resource : Type*} {Within : ℕ → Resource → Encryption.AdversaryOf (List Bool) → Prop}
-    (E : BlockCipher) (ℓ : ℕ → ℕ) (r : Resource) (n : ℕ)
-    (hℓ : 2 ≤ ℓ n) (hw : 1 ≤ E.blockLen n)
-    (hAdmit : Within n r E.ecbTwoBlockAdversary)
-    {ε : ℕ → Resource → ℝ≥0} (hEps : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (Encryption.demKeyGameOn (E.ecbAdmissible ℓ) E.keyLen
-        E.ecbEncrypt A false m))
-      (fun A m => ProbComp.eval (Encryption.demKeyGameOn (E.ecbAdmissible ℓ) E.keyLen
-        E.ecbEncrypt A true m))
-      Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r _ hAdmit
-    (hEps.trans_eq (E.advantage_demKeyGameOn_ecbTwoBlockAdversary hℓ hw).symm)
 
 end BlockCipher
 

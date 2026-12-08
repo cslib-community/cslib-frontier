@@ -32,16 +32,14 @@ are, e.g. for one-time or query-bounded constructions.
 
 ## Main results
 
-* `Cslib.Crypto.aeWithinQueries_aeToCCAAdversary`,
-  `Cslib.Crypto.aeWithinQueries_cpaToAEAdversary`,
-  `Cslib.Crypto.aeWithinQueries_ciToAEAdversary`: query budgets of the three reductions.
-* `Cslib.Crypto.realIdealAE_indistinguishableWithin_queries`,
-  `Cslib.Crypto.realIdealAE_indistinguishableWithin_queries_le_one`: `INDCCA` and
-  `CiphertextIntegrity` bounds give real/ideal bounds.
+* `Cslib.Crypto.realIdealAE_indistinguishableWithin_queries`: `INDCCA` and `CiphertextIntegrity`
+  bounds give a real/ideal bound with loss `r.2` on the CI error.
 * `Cslib.Crypto.cpa_indistinguishableWithin_queries`, `Cslib.Crypto.ci_succWithin_queries`,
-  `Cslib.Crypto.cca_indistinguishableWithin_queries`,
-  `Cslib.Crypto.cca_indistinguishableWithin_queries_le_one`: real/ideal bounds give `INDCPA`,
+  `Cslib.Crypto.cca_indistinguishableWithin_queries`: real/ideal bounds give `INDCPA`,
   `CiphertextIntegrity`, and `INDCCA` bounds.
+
+The bundles `aeWithinQueries_aeToCCAAdversary`, `aeWithinQueries_cpaToAEAdversary`, and
+`aeWithinQueries_ciToAEAdversary` state the `AEWithinQueries` budgets of the three reductions.
 
 ## References
 
@@ -55,7 +53,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
+open Probability
 open scoped NNReal
 
 /-- Separate encryption-query (`r.1`) and decryption-query (`r.2`) budgets for a `CCAAdversary` on
@@ -93,8 +91,8 @@ theorem aeWithinQueries_ciToAEAdversary (ctBound : ℕ → ℕ)
 /-! ### Transfers -/
 
 /-- Concrete `(Qe, Qd)` forward transfer from `INDCCA` and `CiphertextIntegrity` to `RealIdealAE`.
-A `(Qe, Qd)` real/ideal adversary reduces to a `(Qe, Qd)` CCA adversary and a `Qe`-query CI
-adversary with factor `dyadicSize (Qd - 1)` on the CI error. -/
+A `(Qe, Qd)` real/ideal adversary reduces to a `(Qe, Qd)` CCA adversary and `Qd` CI adversaries
+making `Qe` queries each, one per decryption index. -/
 theorem realIdealAE_indistinguishableWithin_queries
     (E : SymmetricCipher) {εCCA : ℕ → ℕ × ℕ → ℝ≥0} {εCI : ℕ → ℕ → ℝ≥0}
     (hCCA : Game.IndistinguishableWithin
@@ -106,49 +104,36 @@ theorem realIdealAE_indistinguishableWithin_queries
     Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (E.aeRealGame adversary n))
       (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
-      AEWithinQueries (fun n r => εCCA n r + dyadicSize (r.2 - 1) * εCI n r.1) := by
+      AEWithinQueries (fun n r => εCCA n r + (r.2 : ℝ≥0) * εCI n r.1) := by
   obtain ⟨ctBound, _, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   obtain ⟨decBound, _, hdecBound⟩ := E.exists_decryption_length_bound
   intro n r adversary hadv
-  have hle := E.advantage_aeRealGame_aeIdealGame_le ctBound (fun _ => r.2) decBound adversary n
+  let B := SymmetricCipher.aeToCCAAdversary ctBound decBound adversary
+  have hsum := E.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => r.2) B true n
     (SymmetricCipher.isDecryptionQueryBounded_aeToCCAAdversary ctBound decBound [] hadv.2)
-    (hctBound n) (hdecBound n)
-  have hcca := hCCA n r _ (aeWithinQueries_aeToCCAAdversary ctBound decBound hadv)
-  have hci := hCI n r.1 _
-    (SymmetricCipher.isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded ctBound
-      (fun _ => r.2) true (SymmetricCipher.aeToCCAAdversary ctBound decBound adversary) n []
-      (SymmetricCipher.isEncryptionQueryBounded_aeToCCAAdversary ctBound decBound [] hadv.1))
-  have hmul := mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr hci)
-    (Nat.cast_nonneg (α := ℝ) (dyadicSize (r.2 - 1)))
-  exact_mod_cast hle.trans (add_le_add (NNReal.coe_le_coe.mpr hcca) hmul)
-
-/-- Lossless `Qd ≤ 1` specialization of `realIdealAE_indistinguishableWithin_queries` without the
-`dyadicSize 0 = 2` overhead. -/
-theorem realIdealAE_indistinguishableWithin_queries_le_one
-    (E : SymmetricCipher) {εCCA : ℕ → ℕ × ℕ → ℝ≥0} {εCI : ℕ → ℕ → ℝ≥0}
-    (hCCA : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (E.ccaGame adversary false n))
-      (fun adversary n => ProbComp.eval (E.ccaGame adversary true n))
-      AEWithinQueries εCCA)
-    (hCI : Game.SuccWithin (fun adversary n => ProbComp.eval (E.ciGame adversary n))
-      Game.WithinQueries εCI) :
-    Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (E.aeRealGame adversary n))
-      (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
-      (fun n q adversary => AEWithinQueries n (q, 1) adversary)
-      (fun n q => εCCA n (q, 1) + εCI n q) := by
-  obtain ⟨ctBound, _, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨decBound, _, hdecBound⟩ := E.exists_decryption_length_bound
-  intro n q adversary hadv
-  have hle := E.advantage_aeRealGame_aeIdealGame_le_of_le_one ctBound decBound adversary n
-    (SymmetricCipher.isDecryptionQueryBounded_aeToCCAAdversary ctBound decBound [] hadv.2)
-    (hctBound n) (hdecBound n)
-  have hcca := hCCA n (q, 1) _ (aeWithinQueries_aeToCCAAdversary ctBound decBound hadv)
-  have hci := hCI n q _
-    (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded ctBound
-      0 true (SymmetricCipher.aeToCCAAdversary ctBound decBound adversary) n []
-      (SymmetricCipher.isEncryptionQueryBounded_aeToCCAAdversary ctBound decBound [] hadv.1))
-  exact_mod_cast hle.trans (add_le_add (NNReal.coe_le_coe.mpr hcca) (NNReal.coe_le_coe.mpr hci))
+    (hctBound n)
+  have hterm : ∀ j ∈ Finset.range r.2, (Game.succProbability (ProbComp.eval
+      (E.ciGame (SymmetricCipher.ccaToCIAtIndexAdversary ctBound j true B) n)) : ℝ) ≤
+      εCI n r.1 := fun j _ => NNReal.coe_le_coe.mpr (hCI n r.1 _
+    (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded ctBound j
+      true B n [] (SymmetricCipher.isEncryptionQueryBounded_aeToCCAAdversary ctBound decBound []
+        hadv.1)))
+  have hci : ∑ j ∈ Finset.range r.2, (Game.succProbability (ProbComp.eval
+      (E.ciGame (SymmetricCipher.ccaToCIAtIndexAdversary ctBound j true B) n)) : ℝ) ≤
+      (r.2 : ℝ) * εCI n r.1 := by
+    simpa only [Finset.sum_const, Finset.card_range, nsmul_eq_mul] using Finset.sum_le_sum hterm
+  have htri : (Game.advantage (ProbComp.eval (E.aeRealGame adversary n))
+      (ProbComp.eval (E.aeIdealGame adversary n)) : ℝ) ≤
+      (Game.advantage (ProbComp.eval (E.ccaGame B false n))
+        (ProbComp.eval (E.ccaGame B true n)) : ℝ) +
+      ∑ j ∈ Finset.range r.2, (Game.succProbability (ProbComp.eval
+        (E.ciGame (SymmetricCipher.ccaToCIAtIndexAdversary ctBound j true B) n)) : ℝ) := by
+    rw [← E.eval_ccaGame_aeToCCAAdversary ctBound decBound adversary n (hctBound n) (hdecBound n),
+      ← E.eval_ccaRejectGame_aeToCCAAdversary ctBound decBound adversary n (hctBound n)]
+    game_trans [ProbComp.eval (E.ccaGame B true n)] using [le_rfl, hsum]
+  exact_mod_cast htri.trans
+    (add_le_add (NNReal.coe_le_coe.mpr (hCCA n r B (aeWithinQueries_aeToCCAAdversary ctBound
+      decBound hadv))) hci)
 
 /-- Concrete query-bounded `RealIdealAE → INDCPA` transfer (`(q, 0)` AE queries, `2 * εAE` loss). -/
 theorem cpa_indistinguishableWithin_queries
@@ -181,7 +166,8 @@ theorem ci_succWithin_queries
   rw [E.succProbability_ciGame_eq_advantage_aeRealGame_aeIdealGame ctBound adversary n (hctBound n)]
   exact hAE n (q, 1) _ (aeWithinQueries_ciToAEAdversary ctBound hq)
 
-/-- Concrete query-bounded `RealIdealAE → INDCCA` transfer. -/
+/-- Concrete query-bounded `RealIdealAE → INDCCA` transfer: a `(Qe, Qd)` CCA adversary loses
+`2 * εAE n (Qe, 0)` for the CPA hop and `εAE n (Qe, 1)` per decryption index in each world. -/
 theorem cca_indistinguishableWithin_queries
     (E : SymmetricCipher) {εAE : ℕ → ℕ × ℕ → ℝ≥0}
     (hAE : Game.IndistinguishableWithin
@@ -192,78 +178,35 @@ theorem cca_indistinguishableWithin_queries
       (fun adversary n => ProbComp.eval (E.ccaGame adversary false n))
       (fun adversary n => ProbComp.eval (E.ccaGame adversary true n))
       AEWithinQueries
-      (fun n r => 2 * εAE n (r.1, 0) + 2 * dyadicSize (r.2 - 1) * εAE n (r.1, 1)) := by
+      (fun n r => 2 * εAE n (r.1, 0) + 2 * (r.2 : ℝ≥0) * εAE n (r.1, 1)) := by
   obtain ⟨ctBound, _, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
   intro n r adversary hadv
-  have hle := E.advantage_ccaGame_le ctBound (fun _ => r.2) adversary n hadv.2 (hctBound n)
-  have hcpa := cpa_indistinguishableWithin_queries E hAE n r.1
-    (SymmetricCipher.ccaToCPAAdversary ctBound adversary)
-    (SymmetricCipher.isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded ctBound
-      adversary n [] hadv.1)
-  have hmul := fun bit => mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr
-    (ci_succWithin_queries E hAE n r.1
-      (SymmetricCipher.ccaToCIAdversary ctBound (fun _ => r.2) bit adversary)
-      (SymmetricCipher.isQueryBounded_ccaToCIAdversary_of_isEncryptionQueryBounded ctBound
-        (fun _ => r.2) bit adversary n [] hadv.1)))
-    (Nat.cast_nonneg (α := ℝ) (dyadicSize (r.2 - 1)))
-  have htotal := hle.trans
-    (add_le_add (add_le_add (hmul false) (NNReal.coe_le_coe.mpr hcpa)) (hmul true))
-  have hfin : (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
-      (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      ((2 * εAE n (r.1, 0) + 2 * dyadicSize (r.2 - 1) * εAE n (r.1, 1) : ℝ≥0) : ℝ) := by
-    refine htotal.trans_eq ?_
-    push_cast
-    ring
-  exact_mod_cast hfin
-
-/-- Lossless `Qd ≤ 1` specialization of `cca_indistinguishableWithin_queries` without the
-`dyadicSize 0 = 2` factor on the CI advantage. -/
-theorem cca_indistinguishableWithin_queries_le_one
-    (E : SymmetricCipher) {εAE : ℕ → ℕ × ℕ → ℝ≥0}
-    (hAE : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (E.aeRealGame adversary n))
-      (fun adversary n => ProbComp.eval (E.aeIdealGame adversary n))
-      AEWithinQueries εAE) :
-    Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (E.ccaGame adversary false n))
-      (fun adversary n => ProbComp.eval (E.ccaGame adversary true n))
-      (fun n q adversary => AEWithinQueries n (q, 1) adversary)
-      (fun n q => 2 * εAE n (q, 0) + 2 * εAE n (q, 1)) := by
-  obtain ⟨ctBound, _, hctBound⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  intro n q adversary hadv
-  have hfalse := E.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => 1)
-    adversary false n hadv.2 (hctBound n)
-  have htrue := E.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => 1)
-    adversary true n hadv.2 (hctBound n)
-  simp only [Finset.range_one, Finset.sum_singleton] at hfalse htrue
-  have hcpaEq := fun bit => E.eval_cpaGame_ccaToCPAAdversary ctBound adversary bit n (hctBound n)
-  have hcpa := cpa_indistinguishableWithin_queries E hAE n q
-    (SymmetricCipher.ccaToCPAAdversary ctBound adversary)
-    (SymmetricCipher.isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded ctBound
-      adversary n [] hadv.1)
-  have hci := fun bit => ci_succWithin_queries E hAE n q
-    (SymmetricCipher.ccaToCIAtIndexAdversary ctBound 0 bit adversary)
-    (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded ctBound
-      0 bit adversary n [] hadv.1)
+  have hbit (bit : Bool) : (Game.advantage (ProbComp.eval (E.ccaGame adversary bit n))
+      (ProbComp.eval (E.ccaRejectGame adversary bit n)) : ℝ) ≤ (r.2 : ℝ) * εAE n (r.1, 1) := by
+    refine (E.advantage_ccaGame_ccaRejectGame_le_sum ctBound (fun _ => r.2) adversary bit n
+      hadv.2 (hctBound n)).trans ((Finset.sum_le_sum fun j _ => NNReal.coe_le_coe.mpr
+        (ci_succWithin_queries E hAE n r.1 _
+          (SymmetricCipher.isQueryBounded_ccaToCIAtIndexAdversary_of_isEncryptionQueryBounded
+            ctBound j bit adversary n [] hadv.1))).trans_eq ?_)
+    simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  have hcpa : (Game.advantage (ProbComp.eval (E.ccaRejectGame adversary false n))
+      (ProbComp.eval (E.ccaRejectGame adversary true n)) : ℝ) ≤ 2 * (εAE n (r.1, 0) : ℝ) := by
+    rw [← E.eval_cpaGame_ccaToCPAAdversary ctBound adversary false n (hctBound n),
+      ← E.eval_cpaGame_ccaToCPAAdversary ctBound adversary true n (hctBound n)]
+    exact_mod_cast cpa_indistinguishableWithin_queries E hAE n r.1 _
+      (SymmetricCipher.isQueryBounded_ccaToCPAAdversary_of_isEncryptionQueryBounded ctBound
+        adversary n [] hadv.1)
   have htri : (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
       (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      (Game.succProbability (ProbComp.eval (E.ciGame
-        (SymmetricCipher.ccaToCIAtIndexAdversary ctBound 0 false adversary) n)) : ℝ) +
-      (Game.advantage
-        (ProbComp.eval (E.cpaGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) false n))
-        (ProbComp.eval (E.cpaGame (SymmetricCipher.ccaToCPAAdversary ctBound adversary) true n)) :
-        ℝ) +
-      (Game.succProbability (ProbComp.eval (E.ciGame
-        (SymmetricCipher.ccaToCIAtIndexAdversary ctBound 0 true adversary) n)) : ℝ) := by
+      (r.2 : ℝ) * εAE n (r.1, 1) + 2 * (εAE n (r.1, 0) : ℝ) + (r.2 : ℝ) * εAE n (r.1, 1) := by
     game_trans
       [ProbComp.eval (E.ccaRejectGame adversary false n),
        ProbComp.eval (E.ccaRejectGame adversary true n)]
-      using [hfalse, by rw [← hcpaEq false, ← hcpaEq true], htrue]
+      using [hbit false, hcpa, hbit true]
   have hfin : (Game.advantage (ProbComp.eval (E.ccaGame adversary false n))
       (ProbComp.eval (E.ccaGame adversary true n)) : ℝ) ≤
-      ((2 * εAE n (q, 0) + 2 * εAE n (q, 1) : ℝ≥0) : ℝ) := by
-    refine htri.trans ((add_le_add (add_le_add (NNReal.coe_le_coe.mpr (hci false))
-      (NNReal.coe_le_coe.mpr hcpa)) (NNReal.coe_le_coe.mpr (hci true))).trans_eq ?_)
+      ((2 * εAE n (r.1, 0) + 2 * (r.2 : ℝ≥0) * εAE n (r.1, 1) : ℝ≥0) : ℝ) := by
+    refine htri.trans_eq ?_
     push_cast
     ring
   exact_mod_cast hfin

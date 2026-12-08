@@ -23,7 +23,6 @@ import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -426,27 +425,9 @@ theorem isQueryBounded_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
     (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) (aux : List Bool) :
     (E.ecbToPrpDistinguisher ℓ A n aux).IsQueryBounded (ℓ n) := by
   dsimp only [ecbToPrpDistinguisher]
-  refine ProbOracleComp.IsQueryBounded.simulate (fun x =>
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)) ?_
-  dsimp only [ECB.reduction]
-  refine (OracleComp.IsCostBounded.bind (n := 0) (m := ℓ n)
-    (ProbOracleComp.IsQueryBounded.sample _) fun b => ?_).mono (by omega)
-  refine (OracleComp.IsCostBounded.bind (n := 0) (m := ℓ n)
-    (ProbOracleComp.IsQueryBounded.sample _) fun p => ?_).mono (by omega)
-  by_cases hadm : ECB.distinctAdmissible (ℓ n) p.1.msg₀ p.1.msg₁ = true
-  · simp only [hadm, ↓reduceIte]
-    have hadm' := hadm
-    simp only [ECB.distinctAdmissible, decide_eq_true_eq] at hadm'
-    have hselLen : (p.1.select b).length ≤ ℓ n := by
-      rcases p with ⟨⟨m₀, m₁⟩, _⟩
-      simp only [MessagePair.select]
-      cases b <;> [exact hadm'.2.1; exact hadm'.1 ▸ hadm'.2.1]
-    refine (OracleComp.IsCostBounded.bind (n := (p.1.select b).length * 1) (m := 0)
-      (OracleComp.IsCostBounded.mapM fun x _ => ProbOracleComp.IsQueryBounded.query x)
-      fun _ => ?_).mono (by omega)
-    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
-  · simp only [hadm, Bool.false_eq_true, ↓reduceIte]
-    exact .pure _ (ℓ n)
+  exact ProbOracleComp.IsQueryBounded.simulate (fun x =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+    (ECB.isQueryBounded_reduction (ℓ n) (E.ecbTypedAdversary ℓ A n))
 
 /-! ### Theorem 4.1 on words -/
 

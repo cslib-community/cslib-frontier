@@ -14,11 +14,10 @@ import CslibFrontier.Crypto.Computational.Encryption.RealIdealAE.Concrete
 /-!
 # Checked instances for concrete NonceCTR, RealIdealAE, and ECB security
 
-* NonceCTR: the reduction's query count on a one-block, one-query CPA adversary, and the
-  counter-overlap refutation of unscaled counter mode below error `1 / 2`.
+* NonceCTR: a one-query, one-block CPA adversary lies in `NonceCTRWithinQueries n (1, 1)` at
+  every `n`, and the counter-overlap attack refutes error `1 / 2` for unscaled counter mode.
 * RealIdealAE: the query budget of `cpaToAEAdversary` on the same CPA adversary.
-* ECB: the reduction's query count at one block, and the two-block refutation below error `1 / 2`
-  for the identity block cipher.
+* ECB: the two-block attack refutes error `1 / 2` for the identity block cipher.
 -/
 
 set_option linter.privateModule false
@@ -38,35 +37,28 @@ private theorem xorFamily_length_eq (key query : List Bool) (h : query.length = 
     (xorFamily key query).length = key.length := by
   simp [xorFamily, h]
 
-/-- One CPA query on the one-bit message pair `([false], [true])` with nonce `[false]`. -/
-private def oneQueryCPAAdv : OracleDistinguisher :=
-  fun _ _ => do
-    let _ ← List.take 1 <$> ProbOracleComp.query
-      ((), delimit [false] ++ delimit [true] ++ [false])
+/-- One CPA query on the one-block message pair `(0ⁿ, 1ⁿ)` with empty nonce. -/
+private def oneBlockCPAAdv : OracleDistinguisher :=
+  fun n _ => do
+    let _ ← ProbOracleComp.query (NonceCipher.unitCPACodec.encodeQuery
+      (⟨List.replicate n false, List.replicate n true⟩, (), []))
     pure false
 
-private theorem isQueryBounded_oneQueryCPAAdv (n : ℕ) : (oneQueryCPAAdv n []).IsQueryBounded 1 :=
-  OracleComp.IsCostBounded.bind (n := 1) (m := 0)
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
+private theorem isQueryBounded_oneBlockCPAAdv (n : ℕ) : (oneBlockCPAAdv n []).IsQueryBounded 1 :=
+  OracleComp.IsCostBounded.bind (n := 1) (m := 0) (ProbOracleComp.IsQueryBounded.query _)
     fun _ => .pure _ 0
 
-private theorem decodeQuery_oneQueryCPAAdv :
-    NonceCipher.unitCPACodec.decodeQuery ((), delimit [false] ++ delimit [true] ++ [false]) =
-      some (⟨[false], [true]⟩, (), [false]) := by
-  rfl
-
-/-- At `n = 1`, the one-block CPA adversary yields a one-query PRF distinguisher. -/
-example : (nonceCTRToPRF (fun _ => 1) oneQueryCPAAdv 1 []).IsQueryBounded 1 := by
-  have hblocks : (oneQueryCPAAdv 1 []).QueriesSatisfy fun request => ∀ pair d nonce,
-      NonceCipher.unitCPACodec.decodeQuery request = some (pair, d, nonce) →
-        pair.msg₀.length / 1 ≤ 1 := by
-    refine OracleComp.QueriesSatisfy.bind ?_ fun _ => .pure _
-    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.QueriesSatisfy.query ?_)
-    intro pair d nonce h
-    rw [decodeQuery_oneQueryCPAAdv] at h
-    cases h
-    decide
-  simpa using isQueryBounded_nonceCTRToPRF (fun _ => 1) (isQueryBounded_oneQueryCPAAdv 1) hblocks
+/-- At every parameter `n`, the adversary is in the budget of one query of one `n`-bit block. -/
+example (n : ℕ) : NonceCTRWithinQueries n (1, 1) oneBlockCPAAdv := by
+  refine ⟨isQueryBounded_oneBlockCPAAdv n, OracleComp.QueriesSatisfy.bind
+    (ProbOracleComp.QueriesSatisfy.query ?_) fun _ => .pure _⟩
+  intro pair d nonce h
+  rw [OracleCodec.decodeQuery_encodeQuery] at h
+  cases h
+  simp only [List.length_replicate]
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
+  · rw [Nat.div_self hn]
 
 example :
     ¬ Game.IndistinguishableWithin
@@ -78,13 +70,13 @@ example :
         (NonceCipher.unitCPACodec.adapt (adversary m [])) true))
       (fun _ (_ : Unit) adversary => adversary = unscaledNonceCTRAdversary)
       (fun _ _ => 1 / 2) :=
-  not_indistinguishableWithin_unscaledNonceCTRCipher xorFamily xorFamily_length_eq () 2
-    (by omega) rfl (by norm_num)
+  Game.IndistinguishableWithin.not_of_lt 2 () _ rfl ((by norm_num : (1 / 2 : ℝ≥0) < 1).trans_eq
+    (advantage_cpaExperiment_unscaledNonceCTRAdversary xorFamily_length_eq (by omega)).symm)
 
 /-! ### 2. RealIdealAE -/
 
-example : AEWithinQueries 2 (1, 0) (SymmetricCipher.cpaToAEAdversary id false oneQueryCPAAdv) :=
-  aeWithinQueries_cpaToAEAdversary id false (isQueryBounded_oneQueryCPAAdv 2)
+example : AEWithinQueries 2 (1, 0) (SymmetricCipher.cpaToAEAdversary id false oneBlockCPAAdv) :=
+  aeWithinQueries_cpaToAEAdversary id false (isQueryBounded_oneBlockCPAAdv 2)
 
 /-! ### 3. ECB -/
 
@@ -103,10 +95,6 @@ private def idBlockCipher : BlockCipher where
   decrypt_encrypt := fun _ _ _ _ _ => rfl
   encrypt_decrypt := fun _ _ _ _ _ => rfl
 
-example (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) :
-    (idBlockCipher.ecbToPrpDistinguisher (fun _ => 1) A n []).IsQueryBounded 1 :=
-  idBlockCipher.isQueryBounded_ecbToPrpDistinguisher (fun _ => 1) A n []
-
 example :
     ¬ Game.IndistinguishableWithin
       (fun A m => ProbComp.eval (Encryption.demKeyGameOn (idBlockCipher.ecbAdmissible (fun _ => 2))
@@ -114,7 +102,8 @@ example :
       (fun A m => ProbComp.eval (Encryption.demKeyGameOn (idBlockCipher.ecbAdmissible (fun _ => 2))
         idBlockCipher.keyLen idBlockCipher.ecbEncrypt A true m))
       (fun _ (_ : Unit) A => A = idBlockCipher.ecbTwoBlockAdversary) (fun _ _ => 1 / 2) :=
-  idBlockCipher.not_ecb_indistinguishableWithin_of_twoBlock (fun _ => 2) () 1 (by omega)
-    (by simp [idBlockCipher]) rfl (by norm_num)
+  Game.IndistinguishableWithin.not_of_lt 1 () _ rfl ((by norm_num : (1 / 2 : ℝ≥0) < 1).trans_eq
+    (idBlockCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary (ℓ := fun _ => 2) (by omega)
+      (by simp [idBlockCipher])).symm)
 
 end Cslib.Tests.ConcreteNonceCtrRealIdealEcb
