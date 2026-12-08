@@ -1178,10 +1178,7 @@ private theorem wronskian_eval_eq_zero_of_double_root_convex {p₀ p₁ : Polyno
   set P := Polynomial.C (1 - t) * p₀ + Polynomial.C t * p₁
   let i₁ : Fin P.natDegree := ⟨k, by rw [hdt]; omega⟩
   let i₂ : Fin P.natDegree := ⟨k + 1, by rw [hdt]; exact hk⟩
-  have hi_ne : i₁ ≠ i₂ := fun h => by
-    have := congrArg Fin.val h
-    dsimp only [i₁, i₂] at this
-    omega
+  have hi_ne : i₁ ≠ i₂ := by fin_index [i₁, i₂]
   have hsq_dvd : (Polynomial.X - Polynomial.C c) ^ 2 ∣ P := by
     refine ⟨∏ j ∈ (Finset.univ : Finset (Fin P.natDegree)) \ {i₁, i₂},
       (Polynomial.X - Polynomial.C (orderedRoot P j.val)), ?_⟩

@@ -649,10 +649,7 @@ private theorem vcSlice_cost (m k : ℕ) (π : Equiv.Perm (Fin (k + m))) :
       · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
         exact ⟨i, Sym2.mem_mk_left _ _⟩)
     (fun i => π (Fin.natAdd k i))
-    (fun i₁ i₂ h => Fin.ext (by
-      have hval := congrArg Fin.val (π.injective h)
-      simp only [Fin.val_natAdd] at hval
-      omega))
+    (π.injective.comp (Fin.natAdd_injective _ _))
     (fun i => ⟨Or.inl ⟨rfl, rfl⟩,
       Finset.mem_union_right _ (Finset.mem_image_of_mem _ (Finset.mem_univ i))⟩)
 
@@ -773,10 +770,7 @@ theorem vcTightGraph_cost_univ (m k : ℕ) :
       · obtain ⟨i, _, rfl⟩ := Finset.mem_image.1 hmat
         exact ⟨i, Sym2.mem_mk_left _ _⟩)
     (Fin.natAdd k)
-    (fun i₁ i₂ h => Fin.ext (by
-      have hval := congrArg Fin.val h
-      simp only [Fin.val_natAdd] at hval
-      omega))
+    (Fin.natAdd_injective _ _)
     (fun i => ⟨Or.inr rfl, Finset.mem_univ _⟩)
 
 private theorem vcTightGraph_deg_inl (m k : ℕ) (i : Fin m) :

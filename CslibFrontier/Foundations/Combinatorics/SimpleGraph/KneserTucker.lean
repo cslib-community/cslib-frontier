@@ -420,8 +420,7 @@ private theorem kyFan_odd_alternating_flags_aux :
       · have hval := congrFun (congrArg DFunLike.coe (Prod.mk.inj (Prod.mk.inj heq).1).1) r
         simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left] at hval
         have hfin : (⟨r.val + 1, by omega⟩ : Fin n) = r := π.injective hval
-        have : r.val + 1 = r.val := congrArg Fin.val hfin
-        omega
+        fin_index
       · have hval := congrFun (Prod.mk.inj (Prod.mk.inj heq).1).2 (π (Fin.last m))
         simp only [Function.update_self] at hval
         cases h : s (π (Fin.last m)) <;> simp [h] at hval
@@ -449,8 +448,7 @@ private theorem kyFan_odd_alternating_flags_aux :
           simp only [flagVec, Equiv.Perm.mul_def, Equiv.symm_trans_apply, Equiv.symm_swap]
           exact ite_congr (propext hiff) (fun _ => rfl) (fun _ => rfl)
         simp only [w, hfv]
-      · have hr_last : r = Fin.last m :=
-          Fin.ext (Nat.le_antisymm (Nat.le_of_lt_succ r.isLt) (Nat.not_lt.mp hlt))
+      · have hr_last : r = Fin.last m := by fin_index [n]
         have hπ_ne : π (Fin.last m) ≠ Fin.last m := fun h => hp ⟨hr_last, h⟩
         refine ⟨hp, ?_⟩
         have hfv : ∀ j : Fin m,

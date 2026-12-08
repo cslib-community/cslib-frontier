@@ -613,11 +613,7 @@ theorem two_mul_optDepthMN_le (m n : ℕ) : 2 * optDepthMN m n ≤ optDepthMN (2
   let G := endsOfMask n mask
   let castN : Fin n ↪ Fin (2 * n) :=
     ⟨fun x => ⟨x.val, by omega⟩, fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (2 * n) → ℕ) h)⟩
-  let shiftN : Fin n ↪ Fin (2 * n) :=
-    ⟨fun x => ⟨n + x.val, by omega⟩, fun _ _ h => Fin.ext (by
-      have hv := congrArg (Fin.val : Fin (2 * n) → ℕ) h
-      dsimp only at hv
-      omega)⟩
+  let shiftN : Fin n ↪ Fin (2 * n) := ⟨fun x => ⟨n + x.val, by omega⟩, by fin_index⟩
   let C₁ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map castN (G i)
   let C₂ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map shiftN (G i)
   have hmem : ∀ (φ : Fin n ↪ Fin (2 * n)) (i : Fin _) (v : Fin (2 * n)),
@@ -629,9 +625,8 @@ theorem two_mul_optDepthMN_le (m n : ℕ) : 2 * optDepthMN m n ≤ optDepthMN (2
     simp only [Finset.mem_inter, Finset.mem_map, Finset.mem_univ, true_and,
       Finset.notMem_empty, iff_false, not_and]
     rintro ⟨a, ha⟩ ⟨b, hb⟩
-    have ha' : a.val = v.val := congrArg Fin.val ha
-    have hb' : n + b.val = v.val := congrArg Fin.val hb
-    omega
+    have : (⟨a.val, by omega⟩ : Fin (2 * n)) = ⟨n + b.val, by omega⟩ := ha.trans hb.symm
+    fin_index
   have h53 : MSFDecomposes C₁ C₂ :=
     msfDecomposes_of_card_inter_le_one C₁ C₂ _ _ (hmem castN) (hmem shiftN) (by simp [hemp])
   have hdisj : ∀ i j, C₁ i ≠ C₂ j := fun i j hij => by

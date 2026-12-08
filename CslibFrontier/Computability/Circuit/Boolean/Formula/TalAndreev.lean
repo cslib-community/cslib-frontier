@@ -1472,17 +1472,13 @@ private theorem isReadOnce_mux_step {R : ℕ} {Tsub : PosFormula (2 + R)} (hro :
   · rw [PosFormula.leafSupport_var, disjoint_singleton_right]
     intro h1
     have := hge2 idx1 h1
-    simp only [idx1, Fin.val_castAdd] at this
-    omega
+    fin_index [idx1]
   · rw [PosFormula.leafSupport_and, PosFormula.leafSupport_var, PosFormula.leafSupport_var,
       disjoint_singleton_right, mem_union, mem_singleton]
     rintro (h0 | h01)
     · have := hge2 idx0 h0
-      simp only [idx0, Fin.val_castAdd] at this
-      omega
-    · have := congrArg Fin.val h01
-      simp only [Fin.val_castAdd] at this
-      omega
+      fin_index [idx0]
+    · fin_index
 
 private theorem macroTree_branch_isReadOnce {K₁ K₂ : ℕ} (isOr : Bool)
     {T₁ : PosFormula K₁} {T₂ : PosFormula K₂} (hro₁ : T₁.IsReadOnce) (hro₂ : T₂.IsReadOnce) :
@@ -1604,18 +1600,13 @@ private theorem macroTree_context_step {n s Kv : ℕ} {F v : DMFormula n} {C' : 
   let Tv' : PosFormula K := posFormulaMap (Fin.natAdd 2) Tv
   let T : PosFormula K :=
     .or (.and Tv' (.var (Fin.castAdd Kv ⟨1, by omega⟩))) (.var (Fin.castAdd Kv ⟨0, by omega⟩))
-  have hfv : Injective (Fin.natAdd 2 : Fin Kv → Fin K) := fun i j h => by
-    apply Fin.ext
-    have hv := congrArg Fin.val h
-    simp only [Fin.val_natAdd] at hv
-    omega
   have hsuppv (x : Fin K) (hx : x ∈ Tv'.leafSupport) : 2 ≤ x.val := by
     rw [leafSupport_posFormulaMap, mem_image] at hx
     obtain ⟨i, -, rfl⟩ := hx
-    simp only [Fin.val_natAdd]
-    omega
-  refine ⟨K, T, comp, isReadOnce_mux_step (isReadOnce_posFormulaMap hfv hrov) hsuppv, ?_, ?_,
-    fun hle => by omega, fun _ => ?_⟩
+    fin_index
+  refine ⟨K, T, comp,
+    isReadOnce_mux_step (isReadOnce_posFormulaMap (Fin.natAdd_injective _ _) hrov) hsuppv,
+    ?_, ?_, fun hle => by omega, fun _ => ?_⟩
   · intro i
     refine Fin.addCases (fun j => ?_) (fun j => ?_) i
     · simp only [comp, Fin.addCases_left]

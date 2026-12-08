@@ -191,11 +191,8 @@ private theorem update_optionElim_eq {α : Type w'} {M : Type z} {k base : ℕ} 
   cases y with
   | none => simp only [Option.elim_none, Function.update_self]
   | some x =>
-    have hne : fv x ≠ ⟨base, hb⟩ := fun h => by
-      have hv : (fv x).val = base := congrArg Fin.val h
-      have := hfv x
-      omega
-    simp only [Option.elim_some, Function.update_of_ne hne]
+    have := hfv x
+    simp only [Option.elim_some, Function.update_of_ne (by fin_index : fv x ≠ ⟨base, hb⟩)]
 
 private theorem mem_sdiff_block_succ {k dst m : ℕ} {S : Set (Fin k)} {i : Fin k}
     (hle : dst + (m + 1) ≤ k)
@@ -528,11 +525,9 @@ private theorem realize_compileFO {L : Language.{u, v}} [L.IsRelational] {α : T
     refine forall_congr' fun c => ?_
     rw [realize_compileFO base fv hfv φ]
     have hfv_eq : (fun x => Function.update a ⟨base + n, hbn⟩ c (fv x)) =
-        fun x => a (fv x) := funext fun x =>
-      Function.update_of_ne (fun h => by
-        have hv : (fv x).val = base + n := congrArg Fin.val h
-        have := hfv x
-        omega) c a
+        fun x => a (fv x) := funext fun x => by
+      have := hfv x
+      exact Function.update_of_ne (by fin_index : fv x ≠ ⟨base + n, hbn⟩) c a
     have hxs_eq : (fun j : Fin (n + 1) =>
         Function.update a ⟨base + n, hbn⟩ c ⟨base + j.val, by omega⟩) =
         Fin.snoc (fun j : Fin n => a ⟨base + j.val, by omega⟩) c := by
@@ -793,9 +788,7 @@ private theorem realize_compile_ex [L.IsRelational] {M : Type z} [L.Structure M]
       ∀ b : Fin k → M, (∀ i : Fin k, i.val < base + 1 → b i = a₀' i) →
         ((mρ r args).Realize b ↔ (fun j => b (args j)) ∈ ρ r) := fun r args hargs b hb' =>
     hmρ r args hargs b fun i hi => by
-      have hip : i ≠ p := fun h => by
-        have hv : i.val = base := congrArg Fin.val h
-        omega
+      have hip : i ≠ p := by fin_index [p]
       simpa only [a₀', Function.update_of_ne hip] using hb' i (Nat.lt_succ_of_lt hi)
   rw [ih (base + 1) hle (Option.elim · p fv) (optionElim_slot_lt hb fv hfv) mρ ρ a₀' hmρ' a' ha',
     update_optionElim_eq hb fv hfv a₀ c]

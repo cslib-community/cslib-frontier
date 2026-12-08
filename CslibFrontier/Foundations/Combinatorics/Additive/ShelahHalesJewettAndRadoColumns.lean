@@ -267,19 +267,13 @@ private theorem shelah_cube_step_disjoint {m p n p1 : ℕ} (hpref : p1 = p + n)
     intro x hx1 hx2
     rcases Finset.mem_map.mp hx1 with ⟨i₁, _, rfl⟩
     rcases Finset.mem_map.mp hx2 with ⟨j₂, _, heq⟩
-    have hv : p + j₂.val = i₁.val := by
-      simpa only [shelahStepEmbL_val, shelahStepEmbR_val] using congrArg Fin.val heq
-    have hi₁lt := i₁.isLt
-    omega
+    fin_index [shelahStepEmbL_val, shelahStepEmbR_val]
   · simp only [h1, h2, ↓reduceDIte]
     rw [Finset.disjoint_left]
     intro x hx1 hx2
     rcases Finset.mem_map.mp hx1 with ⟨j₁, _, rfl⟩
     rcases Finset.mem_map.mp hx2 with ⟨i₂, _, heq⟩
-    have hv : i₂.val = p + j₁.val := by
-      simpa only [shelahStepEmbL_val, shelahStepEmbR_val] using congrArg Fin.val heq
-    have hi₂lt := i₂.isLt
-    omega
+    fin_index [shelahStepEmbL_val, shelahStepEmbR_val]
   · exact absurd (Fin.ext (by omega)) hne
 
 private theorem shelah_cube_step_line_left {k' m p n p1 : ℕ} (hpref : p1 = p + n)
@@ -315,9 +309,7 @@ private theorem shelah_cube_step_line_left {k' m p n p1 : ℕ} (hpref : p1 = p +
       congr 1
     · simp only [htm, ↓reduceDIte] at ht
       rcases Finset.mem_map.mp ht with ⟨j, _, heq⟩
-      have hv : p + j.val = i.val := by
-        simpa only [shelahStepEmbR_val] using congrArg Fin.val heq
-      omega
+      fin_index [shelahStepEmbR_val]
   · have hnot0 : ∀ t : Fin m, i₀ ∉ W t := fun t ht => by
       have hmem : i ∈ W' t.castSucc := by
         dsimp only [W']
@@ -438,8 +430,7 @@ private theorem shelah_cube_step_ins {k' r m p n p1 s s0 N : ℕ} (hk' : 1 ≤ k
       · subst hv
         have : t₀.castSucc = t := Fin.ext rfl
         simp [this]
-      · have hne' : v.castSucc ≠ t :=
-          fun h => hv (Fin.ext (congrArg (fun x : Fin (m + 1) => x.val) h))
+      · have hne' : v.castSucc ≠ t := by fin_index [t₀]
         simp [Function.update_of_ne hne', Function.update_of_ne hv]
     rw [Function.update_of_ne hlast_ne, Function.update_of_ne hlast_ne,
       hpref_upd lastSym, hpref_upd prevSym]

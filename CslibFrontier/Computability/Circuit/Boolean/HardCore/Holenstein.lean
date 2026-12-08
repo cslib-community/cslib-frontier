@@ -1486,9 +1486,7 @@ theorem card_eq_subcubeParityWitness_le (m S r : ℕ) (hr : r ≤ 2 ^ m)
   let suff : Finset (Fin (m + (2 * S + 2))) :=
     univ.image (Fin.natAdd m : Fin (2 * S + 2) → Fin (m + (2 * S + 2)))
   have hsuff_card : suff.card = 2 * S + 2 := by
-    have hinj : Function.Injective (Fin.natAdd m : Fin (2 * S + 2) → Fin (m + (2 * S + 2))) := by
-      fin_index
-    rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
+    rw [card_image_of_injective _ (Fin.natAdd_injective _ _), card_univ, Fintype.card_fin]
   have hmiss : (suff \ c.inputSupport).Nonempty := by
     rw [← card_pos]
     have hs := card_sdiff_add_card_inter suff c.inputSupport

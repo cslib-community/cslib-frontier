@@ -276,8 +276,7 @@ public theorem ComputableInO.exists_loadWorkWords {α : Type} {tapes : ℕ}
           by_cases h : j = i
           · subst j
             simp [words]
-          · have he : j.castAdd scratch ≠ i.castAdd scratch := fun e =>
-              h (Fin.ext (congrArg (fun z : Fin K => z.val) e))
+          · have he : j.castAdd scratch ≠ i.castAdd scratch := (Fin.castAdd_injective _ _).ne h
             simp [words, Function.update_of_ne he, Finset.mem_insert, h]
         | right j =>
           have h : Fin.natAdd tapes j ≠ i.castAdd scratch := by fin_index

@@ -461,16 +461,12 @@ private lemma soundnessSeparationCSSCode_hz_swapBlocks {k : ℕ} (i : Fin k) (q 
     (soundnessSeparationCSSCode k).hz i (swapBlocks q) = (soundnessSeparationCSSCode k).hx i q := by
   by_cases hq : q.val < k
   · have hnot : ¬ (k ≤ q.val) := by omega
-    have hnot' : ¬ ((swapBlocks q).val < k) := by
-      simp only [swapBlocks, Equiv.coe_fn_mk, hq, ↓reduceDIte]
-      omega
+    have hnot' : ¬ ((swapBlocks q).val < k) := by fin_index [swapBlocks, Equiv.coe_fn_mk]
     change (if h : (swapBlocks q).val < k then _ else false) =
       if h : k ≤ q.val then _ else false
     simp only [hnot', hnot, ↓reduceDIte]
   · have hge : k ≤ q.val := by omega
-    have hlt' : (swapBlocks q).val < k := by
-      simp only [swapBlocks, Equiv.coe_fn_mk, hq, ↓reduceDIte]
-      omega
+    have hlt' : (swapBlocks q).val < k := by fin_index [swapBlocks, Equiv.coe_fn_mk]
     change (if h : (swapBlocks q).val < k then
         soundnessSeparationMatrix k i ⟨(swapBlocks q).val, h⟩ else false) =
       if h : k ≤ q.val then soundnessSeparationMatrix k i ⟨q.val - k, by omega⟩ else false
@@ -550,10 +546,7 @@ private lemma soundnessSeparationCSSCode_mem_stabX {k : ℕ} (hk : 1 ≤ k) (z :
       rw [soundnessSeparationCSSCode_mem_codeX_iff_swap, soundnessSeparationCSSCode_mem_codeZ hk]
       ext j
       have hne : swapBlocks (⟨j.val, by omega⟩ : Fin (2 * k)) ≠ ⟨i.val, by omega⟩ := by
-        intro heq
-        have := congrArg Fin.val heq
-        simp only [swapBlocks, Equiv.coe_fn_mk, j.isLt, ↓reduceDIte] at this
-        omega
+        fin_index [swapBlocks, Equiv.coe_fn_mk]
       change Pi.single (M := fun _ => Bool) (⟨i.val, by omega⟩ : Fin (2 * k)) true
           (swapBlocks ⟨j.val, by omega⟩) = false
       rw [Pi.single_eq_of_ne hne]
