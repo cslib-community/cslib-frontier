@@ -27,8 +27,8 @@ Exercises `Cslib.Crypto.AnonymousToken.IssuerBridge` word-level definitions, PPT
 * `rfl` word-layout checks for `encDraftIssueRequest`, `encDraftSpendRequest`, `encIssueAgreement`,
   `encSpendReply`, `encAgreedTicket`, and `encIssuerState`;
 * total-decoder round-trips (`draftIssueRequestDecoder`, `draftSpendRequestDecoder`,
-  `draftQueryDecoder`, `issueAgreementDecoder`, `spendReplyDecoder`), explicit non-codeword
-  behavior for `draftQueryDecoder`, and `list_take_succ_encSilentOption`;
+  `draftQueryDecoder`), explicit non-codeword behavior for `draftQueryDecoder`, and
+  `list_take_succ_encSilentOption`;
 * both a stateless (`constPolicy`) and a genuinely stateful (`histPolicy`, tracking cumulative
   context length in `ℕ` under `encUnary` and sampling its initial state via `ProbComp.uniform Bool`)
   `WordIssuerPolicy` certified via `WordIssuerPolicy.IsPPT`;
@@ -129,14 +129,6 @@ example :
     draftQueryDecoder.decode (encDraftQuery (.spend sampleSpendDraftReq)) =
       .spend sampleSpendDraftReq :=
   draftQueryDecoder.decode_enc _
-
-example :
-    issueAgreementDecoder.decode (encIssueAgreement ⟨7, 42⟩) = ⟨7, 42⟩ :=
-  issueAgreementDecoder.decode_enc _
-
-example :
-    spendReplyDecoder.decode (encSpendReply ⟨3, [true, false]⟩) = ⟨3, [true, false]⟩ :=
-  spendReplyDecoder.decode_enc _
 
 example :
     List.take (2 + 1) (encSilentOption encBits (none : Option (List Bool))) =

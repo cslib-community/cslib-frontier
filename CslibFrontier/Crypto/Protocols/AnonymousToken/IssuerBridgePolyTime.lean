@@ -41,9 +41,6 @@ This module certifies the stateful draft-issuer simulation reduction
 oracle-PPT word calculus, closing the reduction-witness gap of `bridgeAdversary` (part of #7068)
 without introducing any new hardness assumptions:
 
-* `Cslib.Crypto.AnonymousToken.IssuerBridge.issueAgreementDecoder` and
-  `Cslib.Crypto.AnonymousToken.IssuerBridge.spendReplyDecoder`: total decoders for
-  `IssueAgreement` and `SpendReply`.
 * `Cslib.Crypto.AnonymousToken.IssuerBridge.certifyWordQuery`, `.agreeIssueBranchHandler`,
   `.issueBranchHandler`, and `.spendRefundTailHandler`: channel-parameterized branch handlers shared
   across word-level draft-issuer bridges.
@@ -188,22 +185,6 @@ abbrev encDraftQuery :
       (Decoder.sum draftIssueRequestDecoder draftSpendRequestDecoder)).map
     draftQueryEquiv.symm draftQueryEquiv draftQueryEquiv.left_inv
     (fun s => by rcases s with p | req | req <;> rfl)
-
-/-- Total decoder for `encIssueAgreement`. -/
-@[expose] def issueAgreementDecoder : Decoder encIssueAgreement :=
-  (Decoder.pair Decoder.nat Decoder.nat).map
-    (fun (t, a) => ⟨t, a⟩)
-    (fun r => (r.ticket, r.amount))
-    (fun _ => rfl)
-    (fun (t, a) => (encIssueAgreement_apply ⟨t, a⟩).symm)
-
-/-- Total decoder for `encSpendReply`. -/
-@[expose] def spendReplyDecoder : Decoder encSpendReply :=
-  (Decoder.pair Decoder.nat Decoder.bits).map
-    (fun (r, sig) => ⟨r, sig⟩)
-    (fun s => (s.refund, s.signature))
-    (fun _ => rfl)
-    (fun (r, sig) => (encSpendReply_apply ⟨r, sig⟩).symm)
 
 /-- Encode each dependent `draftReply` variant as an encoded option word. -/
 @[expose] def encDraftReplyFor :
@@ -645,21 +626,6 @@ private theorem isOraclePPTOn_bridgeHandlerWord {PolicyState : Type}
 
 end HandlerPPT
 
-/-- An accepted draft issue request forwards an agreed pending ticket together with the request's
-commitment, nullifier and opening. -/
-theorem exists_of_acceptDraftIssue_eq_some {PolicyState : Type}
-    {com : List Bool → List Bool → ℕ → List Bool → List Bool} {bound : ℕ}
-    {ireq : DraftIssueRequest (List Bool) (List Bool) (List Bool)} {st : BridgeState PolicyState}
-    {creq : WordReq}
-    (hacc : acceptDraftIssue com bound ireq st = some creq) :
-    ∃ agreed ∈ st.pending, creq =
-      .issue ⟨agreed.ctx, agreed.amount, ireq.commitment, ireq.nullifier, ireq.opening⟩ := by
-  simp only [acceptDraftIssue] at hacc
-  rcases hlkp : st.pending[ireq.ticket]? with _ | agreed <;> simp only [hlkp] at hacc
-  · nomatch hacc
-  · split_ifs at hacc
-    exact ⟨agreed, List.mem_of_getElem? hlkp, (Option.some.inj hacc).symm⟩
-
 /-- Every outcome of `certifyWordQuery` is either `(noneReply, rejSt)` or `commit sig` for some word
 `sig`. -/
 theorem mem_support_certifyWordQuery {Operation PolicyState : Type} {op : Operation}
@@ -693,6 +659,18 @@ theorem DraftBridgeInv.keep {PolicyState : Type} {encP : PolicyState ↪ List Bo
       (encIssuerState encP st).length ≤ (encIssuerState encP st).length + maxOut :=
   ⟨⟨hinv.1.trans (by rw [Nat.succ_mul]; omega), hinv.2⟩, Nat.le_add_right _ _⟩
 
+private theorem DraftBridgeInv.withPolicyState {PolicyState : Type}
+    {encP : PolicyState ↪ List Bool} {pStep ticketMax maxOut : ℕ}
+    {pst₀ pst' : PolicyState} {k : ℕ} {st : BridgeState PolicyState}
+    (hgrow : (encP pst').length ≤ (encP st.policyState).length + pStep)
+    (hmax : 2 * pStep ≤ maxOut)
+    (hinv : DraftBridgeInv encP pStep ticketMax pst₀ k st) :
+    DraftBridgeInv encP pStep ticketMax pst₀ (k + 1) { st with policyState := pst' } ∧
+      (encIssuerState encP { st with policyState := pst' }).length ≤
+        (encIssuerState encP st).length + maxOut :=
+  ⟨⟨by dsimp only; rw [Nat.succ_mul]; have := hinv.1; omega, hinv.2⟩, by
+    enc_len [encIssuerState_apply]⟩
+
 /-- `agreeIssueBranchHandler` preserves `DraftBridgeInv` and adds at most `maxOut` encoded bits
 when query inputs, policy outcomes, and `ticketMax` fit within the step bounds. -/
 theorem agreeIssueBranchHandler_step_inv {Operation PolicyState : Type}
@@ -714,17 +692,16 @@ theorem agreeIssueBranchHandler_step_inv {Operation PolicyState : Type}
       (encIssuerState encP res.2).length ≤ (encIssuerState encP st).length + maxOut := by
   supp_cases hres [agreeIssueBranchHandler, OracleComp.support] with ⟨polRes, hpolS, rfl⟩
   obtain ⟨hgrow, hout⟩ := hpol polRes ((ProbOracleComp.support_sample _).subset hpolS)
+  have hkeep := hinv.withPolicyState (pst' := polRes.2) (maxOut := maxOut) hgrow (by omega)
   rcases polRes with ⟨_ | amt, pst'⟩
-  · refine ⟨⟨by dsimp only at hgrow ⊢; rw [Nat.succ_mul]; have := hinv.1; omega, hinv.2⟩, by
-      dsimp only at hgrow ⊢; enc_len [encIssuerState_apply]⟩
+  · exact hkeep
   · dsimp only at hgrow hout
     have htick' : (encAgreedTicket ⟨ctx, amt⟩).length ≤ ticketMax := by
       enc_len [encAgreedTicket_apply, encPolicyReply] at hx hout htick ⊢
     have := length_encList_append_singleton encAgreedTicket st.pending ⟨ctx, amt⟩
-    exact ⟨⟨by dsimp only; rw [Nat.succ_mul]; have := hinv.1; omega,
-      fun t ht => (List.mem_append.1 ht).elim (hinv.2 t)
+    exact ⟨⟨hkeep.1.1, fun t ht => (List.mem_append.1 ht).elim (hinv.2 t)
         fun h => List.mem_singleton.1 h ▸ htick'⟩,
-      by dsimp only; enc_len [encIssuerState_apply]⟩
+      by enc_len [encIssuerState_apply]⟩
 
 /-- `issueBranchHandler` preserves `DraftBridgeInv` and adds at most `maxOut` encoded bits when
 the issue request and pending tickets satisfy the step bounds. -/
@@ -750,11 +727,11 @@ theorem issueBranchHandler_step_inv {Operation PolicyState : Type}
     simp only [issueBranchHandler, hacc] at hres
     rcases mem_support_certifyWordQuery hres with rfl | ⟨sig, rfl⟩
     · exact hinv.keep
-    · obtain ⟨agreed, hagMem, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
-      have htickA := hinv.2 agreed hagMem
+    · obtain ⟨agreed, hlkp, -, -, -, -, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
+      have htickA := hinv.2 agreed (List.mem_of_getElem? hlkp)
       have := length_encList_append_singleton Conservation.encWordRequest st.accepted
         (.issue ⟨agreed.ctx, agreed.amount, ireq.commitment, ireq.nullifier, ireq.opening⟩)
-      exact ⟨⟨hinv.1.trans (by rw [Nat.succ_mul]; omega), hinv.2⟩, by
+      exact ⟨(hinv.keep (maxOut := 0)).1, by
         dsimp only
         enc_len [encIssuerState_apply, Conservation.encRequestLog, Conservation.encWordRequest,
           Conservation.encRequestSum, Conservation.requestEquiv, Function.Embedding.trans_apply,
@@ -783,23 +760,17 @@ theorem spendRefundTailHandler_step_inv {Operation PolicyState : Type}
       (encIssuerState encP res.2).length ≤ (encIssuerState encP st).length + maxOut := by
   supp_cases hres [spendRefundTailHandler, OracleComp.support] with ⟨polRes, hpolS, hres⟩
   obtain ⟨hgrow, hout⟩ := hpol polRes ((ProbOracleComp.support_sample _).subset hpolS)
+  have hkeep := hinv.withPolicyState (pst' := polRes.2) (maxOut := maxOut) hgrow (by omega)
   rcases polRes with ⟨_ | refund, pst'⟩
   · supp_cases hres [OracleComp.support]
-    exact ⟨⟨by dsimp only at hgrow ⊢; rw [Nat.succ_mul]; have := hinv.1; omega, hinv.2⟩, by
-      dsimp only at hgrow ⊢; enc_len [encIssuerState_apply]⟩
-  · dsimp only at hgrow hout hres
-    have hkeep' : DraftBridgeInv encP pStep ticketMax pst₀ (k + 1)
-          { st with policyState := pst' } ∧
-        (encIssuerState encP { st with policyState := pst' }).length ≤
-          (encIssuerState encP st).length + maxOut :=
-      ⟨⟨by dsimp only; rw [Nat.succ_mul]; have := hinv.1; omega, hinv.2⟩, by
-        enc_len [encIssuerState_apply]⟩
+    exact hkeep
+  · dsimp only at hout hres hkeep
     split_ifs at hres with hlt
     · rcases mem_support_certifyWordQuery hres with rfl | ⟨sig, rfl⟩
-      · exact hkeep'
+      · exact hkeep
       · have := length_encList_append_singleton Conservation.encWordRequest st.accepted
           (.spend (sreq.toSpendRequest refund))
-        exact ⟨hkeep'.1, by
+        exact ⟨hkeep.1, by
           dsimp only
           enc_len [encIssuerState_apply, encPolicyReply, Conservation.encRequestLog,
             Conservation.encWordRequest, Conservation.encRequestSum, Conservation.requestEquiv,
@@ -807,7 +778,7 @@ theorem spendRefundTailHandler_step_inv {Operation PolicyState : Type}
             Conservation.encSpendRequest_apply, DraftSpendRequest.toSpendRequest,
             encDraftSpendRequest_apply] at hx hout this ⊢⟩
     · supp_cases hres [OracleComp.support]
-      exact hkeep'
+      exact hkeep
 
 private theorem policyCall_step_bounds {PolicyState X : Type}
     {encP : PolicyState ↪ List Bool} {policyGrowth : ℕ → List Bool → ℕ}
@@ -1079,7 +1050,7 @@ theorem eval_bridgeAdversaryWord_eq
       cases hacc : acceptDraftIssue (com n ck) (bound n) ireq st with
       | none => simp only [encDraftReplyFor, runWith_norm, pmf_norm, hstate]
       | some creq =>
-        obtain ⟨agreed, -, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
+        obtain ⟨agreed, -, -, -, -, -, rfl⟩ := exists_of_acceptDraftIssue_eq_some hacc
         simpa only [encDraftReplyFor, Conservation.pairScheme, Conservation.Request.signedMessage,
           runWith_norm, pmf_norm, PMF.map] using hcertify _ st _ log
             (hstate.symm ▸ acceptRequest_of_acceptDraftIssue hacc) hstate fun _ => rfl
