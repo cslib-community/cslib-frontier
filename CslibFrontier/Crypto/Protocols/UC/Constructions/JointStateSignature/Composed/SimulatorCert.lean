@@ -670,7 +670,7 @@ private theorem length_plainFwdR_le (m : ℕ) [NeZero m] (r : JucRoutedR) :
       (true :: true :: false :: sigPartyPort.reply o).length + 3; omega
   · change (true :: true :: false :: encOption sigIOPort.reply none).length ≤
       (true :: true :: true :: sigBackPort.reply b).length + 3
-    enc_len [encOption_none]
+    enc_len
 
 private theorem plainDummySim_zeroNet_step_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (p : PPTParam 2) (ql : ℕ) (sq : RoutedNetQ 2 SigInput SigBackQ)
