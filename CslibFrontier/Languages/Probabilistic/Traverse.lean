@@ -78,9 +78,8 @@ theorem eval_foldlM {α β : Type} (xs : List α) (step : β → α → ProbComp
 theorem eval_mapM_range {β : Type} (k : ℕ) (f : ℕ → ProbComp β) :
     eval ((List.range k).mapM f) =
       (Cslib.Probability.PMF.piFin fun i : Fin k => eval (f i.val)).map List.ofFn := by
-  have h : List.ofFn (Fin.val : Fin k → ℕ) = List.range k := by
-    apply List.ext_getElem <;> simp
-  rw [← h, List.ofFn_eq_map, List.mapM_map, ← eval_pi_eq_piFin, eval_pi_map_ofFn]
+  rw [← List.map_coe_finRange_eq_range, List.mapM_map, ← eval_pi_eq_piFin,
+    eval_pi_map_ofFn]
   rfl
 
 /-- Traversing `List.range k` where each step `h i` has law `(μ i).map (mapf i)` equals drawing
