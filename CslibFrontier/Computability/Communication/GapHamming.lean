@@ -2368,8 +2368,7 @@ private theorem gapHamming_blockRepeat_solves {N m k : ℕ} {g : ℝ}
       have h2 : (signInner x' y' : ℝ) ≤ -(2 * (k : ℝ) * Real.sqrt m) + 1 := by
         cast_nlinarith [h1, hrep.2]
       cast_linarith [hid_N, h2, h2km]
-  exact (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (OuterMeasure.mono _ hsub)).trans (hsol x' trivial y' trivial)
+  exact (PMF.toOuterMeasure_toReal_mono _ hsub).trans (hsol x' trivial y' trivial)
 
 /-- Block-repetition parameter bounds for `4 ≤ N` and `√N ≤ g` with `k = ⌈4 g² / N⌉₊`. -/
 private theorem blockRepeat_params {N : ℕ} {g : ℝ} (hN4 : 4 ≤ N) (hg_sq : Real.sqrt N ≤ g) :

@@ -1266,7 +1266,9 @@ private lemma blockProb_and_of_disjoint {V : Type*} [Fintype V] [DecidableEq V] 
 private lemma blockProb_exists_le {V ι : Type*} [Fintype V] [DecidableEq V] [Fintype ι] {k : ℕ}
     (P : ι → (V → BlockSample k) → Prop) :
     blockProb (fun ω => ∃ a, P a ω) ≤ ∑ a : ι, blockProb (P a) := by
-  simpa only [blockProb, Finset.mem_univ, Set.iUnion_true, ← Set.ofPred_exists] using
+  unfold blockProb
+  rw [Set.ofPred_exists]
+  simpa only [Finset.mem_univ, Set.iUnion_true] using
     Probability.PMF.toOuterMeasure_toReal_biUnion_finset_le
       (Probability.PMF.uniformOfFintype _) Finset.univ fun a => {ω | P a ω}
 
