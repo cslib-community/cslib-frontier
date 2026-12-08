@@ -82,11 +82,8 @@ theorem computableInPolyTime_pmac0TaggedWordValid {p ℓ width : ℕ → ℕ}
     ((ComputableInPolyTime.bool_and.comp
       ((ComputableInPolyTime.unary_lt' hidx hcap).prod
         (ComputableInPolyTime.binary_lt' hres (hp.comp (.fst _ _))))).prod ?_)
-  refine ComputableInPolyTime.decide_eq' (.snd _ _) ?_
-  unfold UHF.xorHashTaggedWord
-  exact ComputableInPolyTime.bitsAppend (ComputableInPolyTime.bitsAppend
-    ((ComputableInPolyTime.bitsReplicate true).comp hidx)
-    ((ComputableInPolyTime.bitsReplicate false).comp (.unary_sub' hcap hidx))) hblock
+  exact ComputableInPolyTime.decide_eq' (.snd _ _)
+    (UHF.computableInPolyTime_xorHashTaggedWord hcap hblock hidx)
 
 /-- With the textbook's prime modulus and position cap, the affine mask on valid words is
 almost universal under the actual fair-bit draw. The `2⁻ⁿ` term is the sampling error. -/
