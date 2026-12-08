@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.CommitmentContinuation
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -232,9 +233,8 @@ private theorem detached_eq {C : QuantumSigningForger} {α : Type} (s : Level) (
     (m := StateT ((C.Device × List Forgery) × List (ExpansionRow (maskPolyBytes s))) PMF)
       _ prog).run _ = execution
   pmf_hoist execution
-  apply congrArg (PMF.bind execution ·)
-  funext ⟨x, ⟨d, l⟩, t⟩
-  dsimp only
+  peel_binds p
+  rcases p with ⟨x, ⟨d, l⟩, t⟩
   set prep := OracleComp.evalPure D (probe x t)
   cases enabled : prep.isReady with
   | false => simp
@@ -274,15 +274,14 @@ theorem refresh_after_prefix {C : QuantumSigningForger} {α : Type}
   have off : expanded true true = expanded true false := by
     dsimp only [expanded, ↓reduceIte]
     pmf_hoist μ
-    refine congrArg (PMF.bind μ ·) (funext fun y => congrArg (PMF.bind U ·) (funext fun B => ?_))
+    peel_binds y B
     refine (detached_eq s H B A keys prog probe score dev log rows y).trans ?_
-    exact congrArg (PMF.bind U ·) (funext fun E => by simp [go, stage, PMF.bind_const])
+    peel_binds E; simp [go, stage, PMF.bind_const]
   have bound (write) :
       |prob (expanded false write) - prob (expanded true write)| ≤
         4 * qH * √δ + (815 * qS + K) * δ := by
     rw [prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage]
-    refine Game.advantage_bind_le U _ _ fun B => Game.advantage_bind_le U _ _ fun E =>
-      Game.advantage_bind_le V _ _ fun v => ?_
+    dsimp only [expanded]; peel_binds B E v
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     refine (PMF.abs_bind_sub_le_meanAbsDiffAt μ true _ _).trans ?_
     exact before_gap s H B E A keys prog probe (fun y x l t m =>

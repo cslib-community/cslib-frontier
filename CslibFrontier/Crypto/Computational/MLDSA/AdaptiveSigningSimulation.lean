@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.ProgrammedContinuation
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -224,20 +225,19 @@ private theorem hybrid_adjacent (C : QuantumSigningForger) (s : Level) (H : Xofs
   let start (rs : Fin n → Row s) := (maskList s 814).bind fun ys => U.bind (trial rs ys 0)
   have read : S.bind start = law (i.val + 1) := by
     dsimp only [start, law, fixedHybrid]
-    pmf_hoist U
-    pmf_swap with D
+    pmf_hoist U; peel_binds D
     exact C.mixed_read_window s H keys sk A key mat i D
   have erase : |prob (law i) - prob middle| ≤ 814 * (4 * qH * √δ + (n + 2) * δ) := by
     rw [abs_sub_comm, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
       ← Game.coe_advantage]
-    refine Game.advantage_bind_le S _ _ fun rs => Game.advantage_bind_le U _ _ fun D => ?_
+    dsimp only [middle, law, fixedHybrid]; peel_binds rs D
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     exact C.mixed_write_window s H A keys sk hash calls i D _
   have retry : |prob middle - prob (law (i.val + 1))| ≤
       814 * (2 * (4 * qH * √δ + (815 * i.val + 814) * δ)) := by
     rw [← read, prob, prob, ← Game.coe_succProbability, ← Game.coe_succProbability,
       ← Game.coe_advantage]
-    refine Game.advantage_bind_le S _ _ fun rs => ?_
+    peel_binds rs
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
     simpa only [List.nil_append, Nat.cast_ofNat, trial, start, δ] using
       C.all_windows s H A keys sk next i (List.ofFn rs) [] 814 (by simp) hash
@@ -303,7 +303,7 @@ private theorem seeded_all_simulated (C : QuantumSigningForger) (s : Level) (bas
     have pub : H.expandA s (keys.publicKey.take 32) = some pair.A := by
       rw [pk, take_encodePublic, mat]
     simp only [key, pub, fixedHybrid, mixed_all_simulated, PMF.bind_const]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (DigestMap s)) ·) (funext fun D => ?_)
+    peel_binds D
     have expand : (H.withDigestRegister s D).expandA s rho.toList = some pair.A :=
       (Xofs.expandA_congr (H := H) rfl s _).trans mat
     simp only [freshMaskSigning, key, expand, runProgrammed, runSigningProgram, pmf_norm]
