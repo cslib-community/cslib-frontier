@@ -444,10 +444,14 @@ _MONO_TYPE_PINNED_PARTY_RE = re.compile(
     r"PricedSpace|SpectralSpace|IsPrice|prices|priceCone|twoSite)\b"
 )
 _MONO_TYPE_PARTY_OPS_RE = re.compile(r"\b(?:push|unit|prod|wire|toPricedSpace|CoveredBy)\b")
-_MONO_TYPE_SCALAR_TC_RE = re.compile(
-    r"^\[\s*(?:CommSemiring|Field|Semiring|Ring|CommRing|AddCommGroup|Module\b[^\]]*)"
-    r"\s+([A-Za-z_α-ωΑ-Ω][\w'α-ωΑ-Ω]*)\s*\]$"
-)
+_MONO_TYPE_UNARY_SCALAR_TCS = frozenset({
+    "CommSemiring",
+    "Field",
+    "Semiring",
+    "Ring",
+    "CommRing",
+    "AddCommGroup",
+})
 _MONO_TYPE_DEP_ARROW_RE = re.compile(r"(?:→|->)\s*Type(?![A-Za-z0-9_'.*])")
 _MONO_TYPE_FILE_CTOR_RE = re.compile(r":\s*Type(?![A-Za-z0-9_'.*])\s*(?:→|->)\s*Type")
 _MONO_TYPE_VAR_SEC_PIN_RE = re.compile(r"\b(?:ClockedComp|OracleComp\.interpret)\b")
@@ -1543,7 +1547,7 @@ def _poly_deg_excl_context(
     sig_excl = bool(_POLY_DEG_SUM_PROD_RE.search(sig_syn) or _POLY_DEG_LT_TARGET_RE.search(sig_syn))
     excl_lines: set[int] = set()
     target_excl: dict[int, bool] = {}
-    # Stack of `[have_indent, header_has_excl, saw_assign]` for enclosing `have`/`suffices` blocks.
+    # Stack of `[have_indent, header_has_excl, saw_assign]` for enclosing `have` blocks.
     have_stack: list[list[int | bool]] = []
     for b_idx, txt in enumerate(body_lines):
         ln = body_first_line + b_idx
@@ -3614,9 +3618,16 @@ def _mono_type_scalar_vars(binders: list[tuple[int, str]]) -> set[str]:
     """Return type variables carrying algebraic scalar/module typeclasses in `binders`."""
     out: set[str] = set()
     for _, bt in binders:
-        sm = _MONO_TYPE_SCALAR_TC_RE.match(bt.strip())
-        if sm is not None:
-            out.add(sm.group(1))
+        s = bt.strip()
+        if not (len(s) >= 2 and s[0] == "[" and s[-1] == "]"):
+            continue
+        parts = s[1:-1].split()
+        if len(parts) == 2 and parts[0] in _MONO_TYPE_UNARY_SCALAR_TCS:
+            if _IDENT_RE.fullmatch(parts[1]):
+                out.add(parts[1])
+        elif len(parts) >= 3 and parts[0] == "Module":
+            if _IDENT_RE.fullmatch(parts[-1]):
+                out.add(parts[-1])
     return out
 
 

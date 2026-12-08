@@ -1662,6 +1662,30 @@ class RuleTests(unittest.TestCase):
         )
         self.assertEqual(rules("CslibFrontier/Foundations/Data/A.lean", var_monad_file), [])
 
+        # `[Module K E]` marks `E` as an unpinned scalar/module binder in `PartyTensor` decls,
+        # whereas dotted heads like `[Module.Finite K E]` must NOT match `Module`, and long
+        # malformed `[Module ... 0]` binders must run in linear time without backtracking.
+        mod_decls = (
+            "theorem mod_scalar {K : Type*} [Field K] {E : Type} [Module K E] (x : PartyTensor I) : True := trivial\n"
+            "theorem mod_dotted {K : Type*} [Field K] {E : Type} [Module.Finite K E] (x : PartyTensor I) : True := trivial\n"
+        )
+        hits_mod = cta.scan_file(
+            "CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/A.lean", HEADER + mod_decls
+        )
+        self.assertEqual(
+            [h.message.split("`")[1] for h in hits_mod],
+            ["theorem mod_scalar"],
+        )
+        self.assertEqual(
+            cta._mono_type_scalar_vars([
+                (0, "[Module K E]"),
+                (1, "[Module (R × S) M]"),
+                (2, "[Module.Finite K F]"),
+                (3, "[Module" + " " * 2000 + "a" * 2000 + " 0]"),
+            ]),
+            {"E", "M"},
+        )
+
     def test_long_inline_def_by(self) -> None:
         tactics_15 = "".join(f"    have h{i} : True := trivial\n" for i in range(14)) + "    trivial\n"
         tactics_30 = "".join(f"    have h{i} : True := trivial\n" for i in range(29)) + "    trivial\n"
@@ -2323,6 +2347,9 @@ class RuleTests(unittest.TestCase):
                 self.assertFalse(tac.endswith(".Init"), tac)
                 mod_file = repo_tactic_dir / (tac.replace(".", "/") + ".lean")
                 self.assertTrue(mod_file.is_file(), f"Missing tactic module for allowlist entry: {tac}")
+            for tac in non_pure:
+                mod_file = repo_tactic_dir / (tac.replace(".", "/") + ".lean")
+                self.assertTrue(mod_file.is_file(), f"Missing tactic module for non_pure entry: {tac}")
             for init_mod in cta._CSLIB_TACTIC_INIT_COMPANION.values():
                 init_file = cta.ROOT / (init_mod.replace(".", "/") + ".lean")
                 self.assertTrue(init_file.is_file(), f"Missing .Init companion: {init_mod}")
