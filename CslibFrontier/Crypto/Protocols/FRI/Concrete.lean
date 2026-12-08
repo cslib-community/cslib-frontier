@@ -18,8 +18,8 @@ public import Mathlib.Algebra.Field.ZMod
 This module packages the `ℝ≥0∞` soundness bounds of `FRI.JohnsonSoundness` and
 `FRI.BatchSoundness` into `Cslib.Crypto.Game.SuccWithin` and
 `Cslib.Crypto.Game.Indistinguishable` statements over `ℝ≥0` using the query-bounded BCS ROM
-concrete interface (`BCSProverBudget`, `WithinBCSProverQueries`, `bcsROMError`,
-`bcsROMSoundness_within`, and `bcsROMSoundness_indistinguishable` from
+concrete interface (`BCSProverBudget`, `WithinBCSProverQueries`, `bcsROMError`, `bcsROMError_mono`,
+`bcsROMSoundness_within`, and `negligible_bcsROMError` from
 `CslibFrontier.Crypto.Protocols.BCS.ROM.Concrete`), together with `n`-indexed family soundness and a
 non-vacuity query-round lower-bound separation (`not_friIOP_interactiveGame_succWithin_lt_half`).
 
@@ -351,6 +351,127 @@ private theorem inv_card_friChal_le_friRBRError_toNNReal {F : Type} [Field F] [F
     exact le_max_left _ _
   simpa only [ENNReal.toNNReal_coe] using ENNReal.toNNReal_mono (friRBRError_ne_top params e _) h1
 
+private theorem exists_isCostBounded_of_bind {ι : Type} {spec : OracleSpec ι}
+    (hne : ∀ q, Nonempty (spec q)) {α β : Type} {cost : ι → ℕ}
+    {p : OracleComp spec α} {next : α → OracleComp spec β} {B : ℕ}
+    (h : IsCostBounded cost (p >>= next) B) :
+    ∃ a : α, IsCostBounded cost (next a) B := by
+  induction p generalizing B with
+  | pure a => exact ⟨a, h⟩
+  | liftBind q cont ih =>
+    obtain ⟨_, hcont⟩ := IsCostBounded.liftBind_iff.mp h
+    obtain ⟨d⟩ := hne q
+    obtain ⟨a, ha⟩ := ih d (hcont d)
+    exact ⟨a, ha.mono (Nat.sub_le _ _)⟩
+
+private theorem isCostBounded_of_liftLeft {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁}
+    {spec₂ : OracleSpec ι₂} {α : Type} {cost : ι₁ ⊕ ι₂ → ℕ}
+    {program : OracleComp spec₁ α} {B : ℕ}
+    (h : IsCostBounded cost (OracleComp.liftLeft (spec₂ := spec₂) program) B) :
+    IsCostBounded (fun q => cost (.inl q)) program B := by
+  induction program generalizing B with
+  | pure a => exact .pure a B
+  | liftBind q cont ih =>
+    have hq : PFunctor.FreeM.liftBind q cont = OracleComp.query q >>= cont := rfl
+    rw [hq, OracleComp.liftLeft_bind, OracleComp.liftLeft_query] at h
+    have hq' : OracleComp.query (spec := spec₁ ⊕ₒ spec₂) (Sum.inl q) >>=
+        (fun x => OracleComp.liftLeft (spec₂ := spec₂) (cont x)) =
+        PFunctor.FreeM.liftBind (Sum.inl q : ι₁ ⊕ ι₂) fun x =>
+          OracleComp.liftLeft (spec₂ := spec₂) (cont x) := rfl
+    rw [hq'] at h
+    obtain ⟨hle, hcont⟩ := IsCostBounded.liftBind_iff.mp h
+    exact IsCostBounded.liftBind_iff.mpr ⟨hle, fun a => ih a (hcont a)⟩
+
+private theorem isCostBounded_merkleVerifyProg_bind
+    {d : ℕ} {root : List Bool} {i : ℕ} {leaf : List Bool} {path : List (List Bool)}
+    {next : Bool → OracleComp MerkleHashSpec Bool} {B : ℕ}
+    (h : IsCostBounded (fun _ => 1) (merkleVerifyProg d root i leaf path >>= next) B) :
+    1 ≤ B ∧ ∃ b : Bool, IsCostBounded (fun _ => 1) (next b) (B - 1) := by
+  unfold merkleVerifyProg merkleRootOfPathProg at h
+  simp only [bind_assoc, pure_bind] at h
+  obtain ⟨inputs, hq⟩ := exists_isCostBounded_of_bind (fun _ => ⟨[]⟩) h
+  change IsCostBounded (fun _ => 1) (PFunctor.FreeM.liftBind (inputs.headD []) fun x => _) B at hq
+  obtain ⟨h1, hcont⟩ := IsCostBounded.liftBind_iff.mp hq
+  exact ⟨h1, _, hcont []⟩
+
+private theorem length_zip_le_of_isCostBounded_merkleVerify {r d : ℕ} {Sym : Type}
+    (encSym : Sym → List Bool) (roots : Fin r → List Bool) :
+    ∀ (qs : List (Fin r × Fin (2 ^ d))) (ops : List (MerkleOpening Sym))
+      {next : List Bool → OracleComp MerkleHashSpec Bool} {B : ℕ},
+      IsCostBounded (fun _ => 1)
+        (((qs.zip ops).mapM fun ((j, idx), ⟨val, path⟩) =>
+          merkleVerifyProg d (roots j) idx.val (encSym val) path) >>= next) B →
+      (qs.zip ops).length ≤ B
+  | [], _, _, _, _ => Nat.zero_le _
+  | _ :: _, [], _, _, _ => Nat.zero_le _
+  | q :: qs', op :: ops', next, B, h => by
+    simp only [List.zip_cons_cons, List.mapM_cons, bind_assoc] at h
+    obtain ⟨h1, b, hb⟩ := isCostBounded_merkleVerifyProg_bind h
+    have hrest := length_zip_le_of_isCostBounded_merkleVerify encSym roots qs' ops' hb
+    simp only [List.zip_cons_cons, List.length_cons]
+    omega
+
+private theorem length_openings_lt_of_isCostBounded_bcsVerifyROM {F : Type} [Field F]
+    [DecidableEq F] (params : FRIParams F) (encSym : F → List Bool)
+    (x : OracleTable params.d F) (prf : BCSProof (params.m + 1) F) {q_V : ℕ}
+    (hV : IsCostBounded bcsMTCost (bcsVerifyROM (friIOP params) encSym x prf) q_V)
+    (hq : q_V < params.proofOracleQueries) :
+    prf.openings.length < params.proofOracleQueries := by
+  have hne : ∀ q : List Bool ⊕ BCSFSQuery (OracleTable params.d F) (FRIChal F params.d params.q),
+      Nonempty ((BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q)) q) :=
+    fun | .inl _ => ⟨[]⟩ | .inr _ => ⟨Classical.arbitrary _⟩
+  unfold bcsVerifyROM at hV
+  obtain ⟨chals, hchals⟩ := exists_isCostBounded_of_bind hne hV
+  have hopen := isCostBounded_of_liftLeft hchals
+  have hunit : IsCostBounded (fun _ => 1)
+      (bcsVerifyOpeningsProg (friIOP params) encSym x prf chals) q_V := by
+    simpa [bcsMTCost] using hopen
+  unfold bcsVerifyOpeningsProg at hunit
+  have hzip := length_zip_le_of_isCostBounded_merkleVerify encSym prf.roots
+    ((friIOP params).queries x chals) prf.openings hunit
+  rw [List.length_zip, length_friIOP_queries] at hzip
+  omega
+
+private theorem bcsSoundnessGame_friIOP_eq_zero_of_lt {F : Type} [Field F] [Fintype F]
+    [DecidableEq F] (params : FRIParams F) (encSym : F → List Bool)
+    (lang : Set (OracleTable params.d F))
+    (P : OracleComp (BCSROMSpec (OracleTable params.d F) (FRIChal F params.d params.q))
+      (OracleTable params.d F × BCSProof (params.m + 1) F))
+    (σ q_V : ℕ)
+    (hP_V : ∀ x prf, (x, prf) ∈ P.support →
+      IsCostBounded bcsMTCost (bcsVerifyROM (friIOP params) encSym x prf) q_V)
+    (hq : q_V < params.proofOracleQueries) :
+    bcsSoundnessGame (friIOP params) encSym lang P σ true = 0 := by
+  by_contra hne
+  have hsupp : true ∈ (bcsSoundnessGame (friIOP params) encSym lang P σ).support :=
+    (PMF.mem_support_iff _ _).mpr hne
+  rw [bcsSoundnessGame, PMF.mem_support_map_iff] at hsupp
+  obtain ⟨⟨b, st'⟩, hrun, hb⟩ := hsupp
+  dsimp only at hb
+  subst hb
+  have hprog := OracleComp.mem_supportWith_of_mem_support_runWith _
+    (fun _ _ _ _ _ => Set.mem_univ _) hrun
+  rw [bcsSoundnessProg, OracleComp.mem_supportWith_bind_iff] at hprog
+  obtain ⟨⟨x, prf⟩, hP_mem, hbind⟩ := hprog
+  rw [OracleComp.mem_supportWith_bind_iff] at hbind
+  obtain ⟨ok, hV_supp, hret⟩ := hbind
+  simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff] at hret
+  cases ok
+  · simp only [Bool.and_false] at hret
+    cases hret
+  rw [bcsVerifyROM, OracleComp.mem_supportWith_bind_iff] at hV_supp
+  obtain ⟨chals, _, hopen_supp⟩ := hV_supp
+  change true ∈ OracleComp.support (OracleComp.liftLeft _) at hopen_supp
+  rw [OracleComp.support_liftLeft] at hopen_supp
+  rw [bcsVerifyOpeningsProg, OracleComp.mem_supportWith_bind_iff] at hopen_supp
+  obtain ⟨checks, _, hdec⟩ := hopen_supp
+  simp only [OracleComp.supportWith_pure, Set.mem_singleton_iff, length_friIOP_queries] at hdec
+  have hlen : prf.openings.length = params.proofOracleQueries :=
+    beq_iff_eq.mp (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hdec.symm).1).1
+  have hlt := length_openings_lt_of_isCostBounded_bcsVerifyROM params encSym x prf
+    (hP_V x prf hP_mem) hq
+  omega
+
 /-- Universal asymptotic `Game.Indistinguishable` recovery against `PMF.pure false` for compiled
 `n`-indexed BCS-FRI ROM provers with polynomially bounded Fiat–Shamir and Merkle query budgets. -/
 theorem friBCS_family_indistinguishable_of_johnson {F : ℕ → Type}
@@ -361,7 +482,6 @@ theorem friBCS_family_indistinguishable_of_johnson {F : ℕ → Type}
         Real.sqrt (((params n).dim 0 : ℝ) / (2 ^ (params n).d : ℝ)) / (2 * (mJ n : ℝ)))
     (encSym : ∀ n, F n → List Bool) (decSym : ∀ n, List Bool → F n)
     (hdec : ∀ n, Function.LeftInverse (decSym n) (encSym n))
-    (hr : PolynomiallyBounded fun n => (params n).m + 1)
     (hε : Negligible fun n =>
       (friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n))).toNNReal)
     (hσ : Negligible fun n => (((2 ^ σ n : ℕ) : ℝ≥0)⁻¹)) :
@@ -373,20 +493,56 @@ theorem friBCS_family_indistinguishable_of_johnson {F : ℕ → Type}
       (fun P => ∃ t_FS t_MT q_V : ℕ → ℕ,
         PolynomiallyBounded t_FS ∧ PolynomiallyBounded t_MT ∧ PolynomiallyBounded q_V ∧
         ∀ n, WithinBCSProverQueries (fun k => friIOP (params k)) encSym n
-          ⟨t_FS n, t_MT n, q_V n⟩ P) :=
-  bcsROMSoundness_indistinguishable (fun n => friIOP (params n))
-    (fun n => (params n).proximityLang (e n))
-    (fun n => friDoomed (params n) (2 ^ (params n).d - e n - 1))
-    (fun n => friGoodStep (params n) (2 ^ (params n).d - e n - 1))
-    (fun n => (friIOP_rbrSound_of_johnson (params n) (hmJ n) (he n)).1)
-    (fun n => (friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n))).toNNReal)
-    (fun n x hx pref π hd => by
-      simpa only [ENNReal.coe_toNNReal (friRBRError_ne_top (params n) (e n) _)] using
-        (friIOP_rbrSound_of_johnson (params n) (hmJ n) (he n)).2 x hx pref π hd)
-    encSym decSym hdec (fun _ => 0) σ hr hε
-    (negligible_of_le hε fun n =>
-      inv_card_friChal_le_friRBRError_toNNReal (params n) (e n) (mJ n))
-    hσ
+          ⟨t_FS n, t_MT n, q_V n⟩ P) := by
+  rw [Game.indistinguishable_pure_false_iff]
+  rintro P ⟨t_FS, t_MT, q_V, hFS, hMT, hqV, hP⟩
+  let ε_rbr : ℕ → ℝ≥0 := fun n =>
+    (friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n))).toNNReal
+  have hlt1 : ∀ᶠ n in Filter.atTop, ε_rbr n < 1 := by
+    have ht0 : Filter.Tendsto ε_rbr Filter.atTop (nhds 0) := by
+      simpa [ε_rbr] using hε 0
+    exact ht0.eventually (Iio_mem_nhds one_pos)
+  have hq_pos : ∀ᶠ n in Filter.atTop, 1 ≤ (params n).q := by
+    filter_upwards [hlt1] with n hn
+    by_contra hq0
+    have hqeq : (params n).q = 0 := by omega
+    have h1 : (1 : ℝ≥0) ≤ ε_rbr n := by
+      have hle : (1 : ℝ≥0∞) ≤
+          friRBRError (params n) (e n) (friJohnsonCommitBound (params n) (mJ n)) := by
+        dsimp only [friRBRError, friSmoothRBRError, FRIParams.toSmooth]
+        rw [hqeq, pow_zero]
+        exact le_max_right _ _
+      simpa only [ε_rbr, ENNReal.toNNReal_one] using
+        ENNReal.toNNReal_mono (friRBRError_ne_top (params n) (e n) _) hle
+    exact not_le_of_gt hn h1
+  have hbound : ∀ᶠ n in Filter.atTop,
+      Game.succProbability
+        (bcsSoundnessGame (friIOP (params n)) (encSym n) ((params n).proximityLang (e n))
+          (P n) (σ n)) ≤
+      bcsROMError (q_V n) (σ n) (Fintype.card (FRIChal (F n) (params n).d (params n).q))
+        (t_FS n) (t_MT n + q_V n) (ε_rbr n) := by
+    filter_upwards [hq_pos] with n hqn
+    by_cases hm_le : (params n).m + 1 ≤ q_V n
+    · have hsucc := friBCS_family_romSoundness_succWithin_of_johnson params e mJ σ hmJ he encSym
+        decSym hdec n ⟨t_FS n, t_MT n, q_V n⟩ P (hP n)
+      exact hsucc.trans (bcsROMError_mono hm_le le_rfl Fintype.card_pos le_rfl le_rfl le_rfl le_rfl)
+    · have hlt_q : q_V n < (params n).proofOracleQueries := by
+        have hk := (params n).hkPos
+        rw [FRIParams.proofOracleQueries]
+        nlinarith
+      have hzero : bcsSoundnessGame (friIOP (params n)) (encSym n)
+          ((params n).proximityLang (e n)) (P n) (σ n) true = 0 :=
+        bcsSoundnessGame_friIOP_eq_zero_of_lt (params n) (encSym n)
+          ((params n).proximityLang (e n)) (P n) (σ n) (q_V n) (hP n).2.2 hlt_q
+      simp only [Game.succProbability, hzero, ENNReal.toNNReal_zero, zero_le]
+  exact negligible_of_eventually_le
+    (negligible_bcsROMError (cardC := fun n =>
+        ⟨Fintype.card (FRIChal (F n) (params n).d (params n).q), Fintype.card_pos⟩)
+      hqV hFS (hMT.add hqV) hε
+      (negligible_of_le hε fun n =>
+        inv_card_friChal_le_friRBRError_toNNReal (params n) (e n) (mJ n))
+      hσ)
+    hbound
 
 end AsymptoticFamily
 

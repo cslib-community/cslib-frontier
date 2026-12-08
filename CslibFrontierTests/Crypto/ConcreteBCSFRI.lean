@@ -554,7 +554,7 @@ private theorem fri17_bcs_indistinguishable :
           ⟨t_FS n, t_MT n, q_V n⟩ P) :=
   friBCS_family_indistinguishable_of_johnson params17 (fun _ => 7) (fun _ => 10)
     (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17
-    (PolynomiallyBounded.const 3) fri17_rbrError_negligible
+    fri17_rbrError_negligible
     (by simpa only [one_div, Nat.cast_pow, Nat.cast_ofNat] using
       negligible_inv_two_pow_of_le fun _ => Nat.le_succ _)
 
