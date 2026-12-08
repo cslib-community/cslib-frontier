@@ -456,18 +456,63 @@ private theorem volume_quadrantRectSet_le_out {m00 m00p : ℝ} (m01 m10 : ℝ) {
 @[expose] noncomputable def pairCxMax (u2 vy x1 x2 detM : ℝ) : ℝ :=
   max (pairCxp u2 vy x1 x2 detM) (pairCxm u2 vy x1 x2 detM)
 
-/-- Nonnegativity of `pairCxMax` for nonnegative `u, v` and `|x|, |y| < 1`. -/
-theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hx : |x| < 1) (hy : |y| < 1) :
+/-- Nonnegativity of `pairCxMax` for nonnegative `u, v` and `|y| < 1`. -/
+theorem pairCxMax_nonneg {u v x y d : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (hy : |y| < 1) :
     0 ≤ pairCxMax u v x y d := by
-  unfold pairCxMax pairCxp
-  rcases abs_lt.mp hx with ⟨hx0, hx1⟩
   rcases abs_lt.mp hy with ⟨hy0, hy1⟩
-  have : 0 < 1 - x := by linarith
-  have : 0 < 1 - y := by linarith
-  have : 0 < 1 + x := by linarith
-  have : 0 < 1 + y := by linarith
-  exact le_trans (by positivity) (le_max_left _ _)
+  have h1my : 0 < 1 - y := by linarith only [hy1]
+  have h1py : 0 < 1 + y := by linarith only [hy0]
+  have huv : 0 ≤ u * v / 2 := div_nonneg (mul_nonneg hu hv) zero_le_two
+  unfold pairCxMax
+  by_cases hx : -1 ≤ x
+  · refine le_trans ?_ (le_max_left _ _)
+    exact mul_nonneg huv (add_nonneg (add_nonneg (add_nonneg
+      (div_nonneg zero_le_one (mul_nonneg h1py.le (sq_nonneg _)))
+      (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1my.le)))
+      (div_nonneg h1my.le (sq_nonneg _)))
+      (div_nonneg zero_le_one (by linarith only [hx])))
+  · by_cases hd0 : 0 ≤ d
+    · refine le_trans ?_ (le_max_right _ _)
+      exact mul_nonneg huv (add_nonneg (add_nonneg (add_nonneg
+        (div_nonneg zero_le_one (mul_nonneg h1my.le (sq_nonneg _)))
+        (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1py.le)))
+        (div_nonneg zero_le_one h1py.le))
+        (div_nonneg zero_le_one (mul_nonneg (by linarith only [hx]) hd0)))
+    · by_cases hd2 : d ≤ -2
+      · refine le_trans ?_ (le_max_right _ _)
+        have hpair : 0 ≤ 1 / (1 + y) + 1 / ((1 - x) * d) := by
+          have hle := one_div_le_one_div_of_le h1py
+            ((show 1 + y ≤ 1 - x by linarith only [hy1, hx]).trans
+              (le_mul_of_one_le_right (by linarith only [hx]) (show 1 ≤ -d by linarith only [hd2])))
+          rw [mul_neg, div_neg, neg_le_iff_add_nonneg] at hle
+          exact hle
+        unfold pairCxm
+        rw [add_assoc]
+        exact mul_nonneg huv (add_nonneg (add_nonneg
+          (div_nonneg zero_le_one (mul_nonneg h1my.le (sq_nonneg _)))
+          (div_nonneg zero_le_one (mul_nonneg (sq_nonneg _) h1py.le))) hpair)
+      · refine le_trans ?_ (le_max_left _ _)
+        have hnd : 0 < -d := by linarith only [hd0]
+        have hsq : 0 ≤ (1 / (1 + x) + (1 - y) / (-d)) ^ 2 / (1 - y) :=
+          div_nonneg (sq_nonneg _) h1my.le
+        have hexp : (1 / (1 + x) + (1 - y) / (-d)) ^ 2 / (1 - y) =
+            1 / ((1 + x) ^ 2 * (1 - y)) + (1 - y) / d ^ 2 + 2 / (-d) * (1 / (1 + x)) := by
+          rw [add_sq, add_div, add_div, div_pow, one_pow, div_div,
+            div_pow, neg_sq, sq (1 - y), div_right_comm, mul_div_cancel_right₀ _ h1my.ne',
+            mul_div_assoc, mul_assoc, div_right_comm (1 - y) (-d) (1 - y), div_self h1my.ne']
+          ring
+        have hle_c : 2 / (-d) * (1 / (1 + x)) ≤ 1 / (1 + x) := by
+          have h1le : 1 ≤ 2 / (-d) := (one_le_div hnd).mpr (by linarith only [hd2])
+          have hnp : 1 / (1 + x) ≤ 0 :=
+            div_nonpos_of_nonneg_of_nonpos zero_le_one (by linarith only [hx])
+          simpa only [one_mul] using mul_le_mul_of_nonpos_right h1le hnp
+        have h3 : 0 ≤ 1 / ((1 + x) ^ 2 * (1 - y)) + (1 - y) / d ^ 2 + 1 / (1 + x) :=
+          (hsq.trans_eq hexp).trans (add_le_add le_rfl hle_c)
+        have ht1 : 0 ≤ 1 / ((1 + y) * (1 - x) ^ 2) :=
+          div_nonneg zero_le_one (mul_nonneg h1py.le (sq_nonneg _))
+        unfold pairCxp
+        rw [add_assoc (1 / ((1 + y) * (1 - x) ^ 2)), add_assoc (1 / ((1 + y) * (1 - x) ^ 2))]
+        exact mul_nonneg huv (add_nonneg ht1 h3)
 
 /-- Positive quadratic denominator `(1 + b1 * rb)^2 - b2^2 * (rb - b1 * D)^2`. -/
 @[expose] noncomputable def pairQp (b1 b2 rb D : ℝ) : ℝ :=
@@ -1235,11 +1280,13 @@ private theorem one_add_sq_mul_D_nonneg {b rb vx vy : ℝ}
 /-- Positivity of `pairQp` and `pairQm` under the determinant condition. -/
 theorem pairQp_pairQm_pos {b1 b2 rb vx vy : ℝ}
     (hrb : 0 ≤ rb) (hvx : 0 ≤ vx) (hvy : 0 ≤ vy)
-    (hx1 : |b1| * rb < 1) (hx2 : |b2| * rb < 1)
+    (hx1 : |b1| * rb < 1)
     (hdetM : 0 < (1 - |b1| * rb) * (1 - |b2| * rb) - |b1| * |b2| * vx * vy) :
     0 < pairQp b1 b2 rb (vx * vy - rb ^ 2) ∧ 0 < pairQm b1 b2 rb (vx * vy - rb ^ 2) := by
   have h1mx1 : 0 < 1 - |b1| * rb := by linarith only [hx1]
-  have h1mx2 : 0 < 1 - |b2| * rb := by linarith only [hx2]
+  have hP : 0 ≤ |b1| * |b2| * vx * vy := by positivity
+  have h1mx2 : 0 < 1 - |b2| * rb :=
+    pos_of_mul_pos_right (by linarith only [hdetM, hP]) h1mx1.le
   have hd (e1 e2 : ℝ) (he1 : e1 = 1 ∨ e1 = -1) (he2 : e2 = 1 ∨ e2 = -1) :=
     hd_quad_pos hrb hvx hvy h1mx1 h1mx2 hdetM he1 he2 rfl
   have hQp_eq : pairQp b1 b2 rb (vx * vy - rb ^ 2) =
@@ -1406,9 +1453,9 @@ theorem volume_planarRectSet_le_in {b1 b2 rb vx vy : ℝ}
   have hk1_nn : 0 ≤ k1 := div_nonneg (by positivity) hdetM2'.le
   have hx1_abs : |x1| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b1) hrb.le) ▸ hx1
   have hx2_abs : |x2| < 1 := abs_of_nonneg (mul_nonneg (abs_nonneg b2) hrb.le) ▸ hx2
-  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg (abs_nonneg b2) hvy hx1_abs hx2_abs
-  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg (abs_nonneg b1) hvx hx2_abs hx1_abs
-  obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos hrb.le hvx hvy hx1 hx2 hdetM
+  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg (abs_nonneg b2) hvy hx2_abs
+  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg (abs_nonneg b1) hvx hx1_abs
+  obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos hrb.le hvx hvy hx1 hdetM
   have hD_ge : 0 ≤ 1 + b2 ^ 2 * D := one_add_sq_mul_D_nonneg hrb.le hvx hvy hx2
   have hD_ge1 : 0 ≤ 1 + b1 ^ 2 * D := one_add_sq_mul_D_nonneg hrb.le hvx hvy hx1
   have hcx2_nn : 0 ≤ pairAbsCx2 b1 b2 rb vy D := by unfold pairAbsCx2; positivity

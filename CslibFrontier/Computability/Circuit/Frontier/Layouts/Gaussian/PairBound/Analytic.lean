@@ -2371,8 +2371,8 @@ theorem pairCost_zero_le_planar_out {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1
   obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
     h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
     PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
-  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := pairCxMax_nonneg hu2_nn hvy_nn hx1_abs hx2_abs
-  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := pairCxMax_nonneg hu1_nn hvx_nn hx2_abs hx1_abs
+  have hcx_nn : 0 ≤ pairCxMax u2 vy x1 x2 detM := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
+  have hce_nn : 0 ≤ pairCxMax u1 vx x2 x1 detM := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
   have hcAB_nn : 0 ≤ pairCAB x1 x2 P detM := by
     unfold pairCAB
     have : 0 < 1 - x1 ^ 2 := by nlinarith
@@ -2453,7 +2453,7 @@ theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
         (pairAbsCe2 u1 u2 rb vx D + tail_ce * (4 * k1 * K11 / (π * √detK))) * K11 +
         cxe * (C_ex * √(K00 * K11))) / (4 * π * √D) := by
   intro vx vy rb D u1 u2 x1 x2 P detM detM2 k2 k1 cxe cxm cem cAB tail_cx tail_ce K00 K11 K01 detK
-  obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, hx2_nn,
+  obtain ⟨hvx_nn, hvy_nn, hu1_nn, hu2_nn, habs_u1, habs_u2, hx1_nn, _,
     h1mx1, h1mx2, hx1_abs, hx2_abs, hP_nn⟩ :=
     PlanarPairParams.derived ⟨hu, ho1, ho2, hrb, hD, hx1, hx2⟩
   have hdetM2' : 0 < detM2 := hdetM2
@@ -2465,15 +2465,15 @@ theorem pairCost_zero_le_planar_in {u : Fin 4 → E} (hu : ∀ i, ‖u i‖ = 1)
     div_nonneg (mul_nonneg (mul_nonneg hu2_nn hvy_nn) h1mx2.le) hdetM2'.le
   have hk1_nn : 0 ≤ k1 :=
     div_nonneg (mul_nonneg (mul_nonneg hu1_nn hvx_nn) h1mx1.le) hdetM2'.le
-  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg hu2_nn hvy_nn hx1_abs hx2_abs
-  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg hu1_nn hvx_nn hx2_abs hx1_abs
+  have hcxm_nn : 0 ≤ cxm := pairCxMax_nonneg hu2_nn hvy_nn hx2_abs
+  have hcem_nn : 0 ≤ cem := pairCxMax_nonneg hu1_nn hvx_nn hx1_abs
   have htail_nn {a b c k : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (hk : 0 ≤ k) :
       0 ≤ a + max 0 b * k + c * k ^ 2 :=
     add_nonneg (add_nonneg ha (mul_nonneg (le_max_left _ _) hk)) (mul_nonneg hc (sq_nonneg _))
   have htcx_nn : 0 ≤ tail_cx := htail_nn hcxm_nn hcem_nn hk2_nn
   have htce_nn : 0 ≤ tail_ce := htail_nn hcem_nn hcxm_nn hk1_nn
-  obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos hrb.le hvx_nn hvy_nn
-    (by rwa [habs_u1]) (by rwa [habs_u2]) (by rwa [habs_u1, habs_u2])
+  obtain ⟨hQp_pos, hQm_pos⟩ := pairQp_pairQm_pos (b2 := u2) hrb.le hvx_nn hvy_nn
+    (by rwa [habs_u1]) (by rwa [habs_u1, habs_u2])
   have hcxe_nn : 0 ≤ cxe :=
     add_nonneg (div_nonneg (by linarith only [hx1_nn]) hQp_pos.le)
       (div_nonneg (by linarith only [h1mx1]) hQm_pos.le)

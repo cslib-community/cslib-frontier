@@ -502,7 +502,6 @@ local macro "memI_pos" : tactic =>
     | exact four_pi_lo_pos
     | exact two_pi_lo_pos
     | exact pi_lo_pos
-    | exact three_pi_lo_pos
     | (apply ivConst_lo_pos; assumption)
     | assumption)
 
@@ -1479,7 +1478,7 @@ private theorem checkCexOk_sound {bound : Cert.ExpectationBound} {absK01 kk : Ce
         hCub (valI ri) ≤ valI hi := by
       have hm : MemI (valI ri + 8 / (3 * π) * ((1 - valI ri) *
           (1 - valI ri + (valI ri) ^ 2 / 2))) (Cert.cubicCorrelation ri) := by
-        unfold Cert.cubicCorrelation; simp only [bindIval_eq]; memI_auto
+        unfold Cert.cubicCorrelation; simp only [bindIval_eq]; memI_auto [three_pi_lo_pos]
       exact (show hCub (valI ri) = valI ri + 8 / (3 * π) * ((1 - valI ri) *
           (1 - valI ri + (valI ri) ^ 2 / 2)) by unfold hCub; ring).trans_le
         (hm.2.trans (valI_mono hri))
@@ -2249,8 +2248,8 @@ private theorem planarModelIn_sound {b : Cert.BoxI} {st : Cert.PlanarStep} {invS
   have h1mx1 : 0 < 1 - pairX1 u := by linarith only [hv2.hx1_lt]
   have h1mx2 : 0 < 1 - pairX2 u := by linarith only [hv2.hx2_lt]
   have hqpQm_prod_pos := hqpQm_lb_pos.trans_le hqpQm_le
-  have hcxm_nn := pairCxMax_nonneg hu2_nn hvy_nn hx1_abs hx2_abs (d := pairDetM u)
-  have hcem_nn := pairCxMax_nonneg hu1_nn hvx_nn hx2_abs hx1_abs (d := pairDetM u)
+  have hcxm_nn := pairCxMax_nonneg (x := pairX1 u) (d := pairDetM u) hu2_nn hvy_nn hx2_abs
+  have hcem_nn := pairCxMax_nonneg (x := pairX2 u) (d := pairDetM u) hu1_nn hvx_nn hx1_abs
   have hcxm_m : MemI (pairCxMax (pairU2 u) (pairVy u) (pairX1 u) (pairX2 u) (pairDetM u)) cxmB :=
     hcxmB ▸ (cuReal_mul_eq_pairCxMax ho2_nn hvy_nn hv1.hD_pos).symm ▸ memI_mul hv2.hcxU_m h_o2
   have hcem_m : MemI (pairCxMax (pairU1 u) (pairVx u) (pairX2 u) (pairX1 u) (pairDetM u)) cemB :=
