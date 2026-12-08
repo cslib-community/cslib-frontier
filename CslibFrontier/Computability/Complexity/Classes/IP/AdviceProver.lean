@@ -10,15 +10,10 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 public import CslibFrontier.Computability.Complexity.Classes.IP.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Interactive proofs with a prover computable from short advice
@@ -175,8 +170,6 @@ theorem acceptProb_ofHistoryFun {V : WordOracleComp Unit Bool} {t : ℕ} {x : Li
 
 section PolyTime
 
-open ComputableInPolyTime
-
 /-- The invariant of the replay after `i` instructions: bounded storage, and a history of at most
 `i` entries whose messages are at most `i` bits long and whose replies are at most `R` bits
 long. -/
@@ -228,21 +221,15 @@ private theorem computableInPolyTime_directStep :
       (encProd (encProd (encProd encUnary (encProd encBits encUnary))
         (encProd encFiniteConfig encHistory)) encBool) (encProd encFiniteConfig encHistory) := by
   unfold directStep
-  refine finite_cases
+  refine ComputableInPolyTime.finite_cases
     (tag := fun p : ((ℕ × List Bool × ℕ) × AdviceState k Control) × Bool =>
       instruction M p.1.2.1 p.2)
     (branch := fun tag p => directBranch (fun h q => (G (p.1.1.2.1, (h, q))).take p.1.1.2.2)
       p.1.1.1 tag p.1.2)
     (tagEncoding := encFinite (Option (MultiTapeMachine.Action k Bool Control Unit))) ?_ ?_
-  · have h := computableInPolyTime_instruction M
-    fun_prop
-  · rintro (_ | ⟨action, symbol, move⟩ | ⟨op, next⟩)
-    · simp only [directBranch]
-      fun_prop
-    · simp only [directBranch]
-      fun_prop
-    · simp only [directBranch]
-      fun_prop
+  · have _ := computableInPolyTime_instruction M
+    polytime
+  · rintro (_ | ⟨action, symbol, move⟩ | ⟨op, next⟩) <;> polytime [directBranch]
 
 /-- **The replay is polynomial-time** in the input, the coins and the advice, when the replies are
 truncated to `ρ (|x|)` bits for a polynomial `ρ`. -/
@@ -251,12 +238,11 @@ theorem computableInPolyTime_directRunState (ρ : Polynomial ℕ) :
       directRunState M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1 p.2.1)
       (encProd encBits (encProd encBits encBits)) (encProd encFiniteConfig encHistory) := by
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := Control) (Oracle := Unit)
-  have hρ : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun p : List Bool × List Bool × List Bool => ρ.eval p.1.length)
-      (encProd encBits (encProd encBits encBits)) encUnary :=
-    (unary_eval ρ).comp (length_bits.comp (fst _ _))
+      (encProd encBits (encProd encBits encBits)) encUnary := by polytime
   unfold directRunState
-  refine (foldlWith_spec
+  refine (ComputableInPolyTime.foldlWith_spec
     (par := fun p : List Bool × List Bool × List Bool =>
       (p.2.1.length, p.2.2, ρ.eval p.1.length))
     (list := fun p => p.2.1)
@@ -362,35 +348,17 @@ theorem mem_MA_of_adviceProver {verifier : α → WordOracleComp Unit Bool}
     simpa only [hVeval, decide_eq_true_eq] using h
   have hpos (a : α) : (2 ^ T.eval (enc a).length : ℕ) ≠ 0 := by positivity
   refine ⟨N, T, V, ?_, fun a => ⟨fun ha => ?_, fun ha y => ?_⟩⟩
-  · have hrun := Interaction.computableInPolyTime_directRunState M hG ρ
+  · have _ := Interaction.computableInPolyTime_directRunState M hG ρ
     have hAcc : ComputableInPolyTime (fun p : List Bool × List Bool × List Bool =>
         decide ((directRun M (fun h q => (G (p.2.2, (h, q))).take (ρ.eval p.1.length)) p.1
           p.2.1).tapes.output = [true]))
-        (encProd encBits (encProd encBits encBits)) encBool :=
-      ComputableInPolyTime.decide_eq' (ComputableInPolyTime.finiteCfg_output.comp
-        (ComputableInPolyTime.finiteConfig_tapes.comp
-          ((ComputableInPolyTime.fst encFiniteConfig encHistory).comp hrun)))
-        (ComputableInPolyTime.const [true])
-    have hx : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encProd enc encBits)
-        encBits :=
-      (ComputableInPolyTime.of_eq (f := enc) (encOut := encBits) fun _ => rfl).comp
-        (ComputableInPolyTime.fst enc encBits)
-    have hlen : ComputableInPolyTime (fun z : α × List Bool => N.eval (enc z.1).length)
-        (encProd enc encBits) encUnary :=
-      ((ComputableInPolyTime.unary_eval N).comp
-        (ComputableInPolyTime.encoding_length enc)).comp (ComputableInPolyTime.fst enc encBits)
-    have hdrop := ComputableInPolyTime.bitsDropWithInput
-      (ComputableInPolyTime.snd enc encBits) hlen
-    have htake := ComputableInPolyTime.bitsTakeWithInput
-      (ComputableInPolyTime.snd enc encBits) hlen
-    have hall : ComputableInPolyTime (fun z : α × List Bool =>
-        (enc z.1, z.2.drop (N.eval (enc z.1).length),
-          undelimit (z.2.take (N.eval (enc z.1).length))))
-        (encProd enc encBits) (encProd encBits (encProd encBits encBits)) :=
-      hx.prod (hdrop.prod (ComputableInPolyTime.undelimit.comp htake))
+        (encProd encBits (encProd encBits encBits)) encBool := by polytime [directRun]
+    have _ : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encProd enc encBits)
+        encBits := (ComputableInPolyTime.fst enc encBits).encoding_comp
     rw [hVdef]
-    have hcomp := hAcc.comp hall
-    exact hcomp
+    exact hAcc.comp (g := fun z : α × List Bool =>
+      (enc z.1, z.2.drop (N.eval (enc z.1).length),
+        undelimit (z.2.take (N.eval (enc z.1).length)))) (by polytime)
   · obtain ⟨w, hw, hρw, hacc⟩ := hcomplete a ha
     have hlen : (BitString.padWord (ℓ.eval (enc a).length) w).length = N.eval (enc a).length := by
       rw [BitString.length_padWord hw, hN]

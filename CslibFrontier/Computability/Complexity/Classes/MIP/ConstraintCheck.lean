@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Arithmetization
 public import CslibFrontier.Computability.Complexity.Classes.PCP.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Probability.PMF.BindFailure
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Checking the final arithmetized constraint with three local corrections
@@ -70,21 +69,18 @@ private theorem computableInPolyTime_checkConstraintClaim {α : Type} {enc : α 
     ComputableInPolyTime
       (fun a => checkConstraintClaim (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (v a))
       enc encBool := by
-  have val (j : Fin 3) := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.optionGetDWithInput (hv j) (.const 0))
+  have _ (j : Fin 3) : ComputableInPolyTime (fun a => (v a j).getD 0) enc encNat :=
+    ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.optionGetDWithInput (hv j) (.const 0))
   have hvals : ComputableInPolyTime
-      (fun a => [(v a 0).getD 0, (v a 1).getD 0, (v a 2).getD 0]) enc (encList encNat) :=
-    (ComputableInPolyTime.cons encNat).comp ((val 0).prod ((ComputableInPolyTime.cons encNat).comp
-      ((val 1).prod ((ComputableInPolyTime.cons encNat).comp ((val 2).prod (.const []))))))
-  have t := ComputableInPolyTime.decide_eq'
+      (fun a => [(v a 0).getD 0, (v a 1).getD 0, (v a 2).getD 0]) enc (encList encNat) := by
+    polytime
+  have _ := ComputableInPolyTime.decide_eq'
     (ComputableInPolyTime.binary_mod'
       (computableInPolyTime_evalConstraintMod hp hQ hgates hr hz hsigns hvals) hp)
     (ComputableInPolyTime.binary_mod' hclaim hp)
-  have state (j : Fin 3) := ComputableInPolyTime.optionIsSome (hv j)
-  unfold checkConstraintClaim
-  exact ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.bool_and.comp
-      ((ComputableInPolyTime.bool_and.comp ((state 0).prod (state 1))).prod (state 2))).prod t)
+  have _ (j : Fin 3) := ComputableInPolyTime.optionIsSome (hv j)
+  polytime [checkConstraintClaim]
 
 /-- When the three successfully corrected field values are right, this check compares the
 claimed residue to the arithmetized constraint at the verifier's sumcheck point. -/
@@ -142,27 +138,14 @@ theorem isOraclePPTOn_verifyConstraint {α : Type} {enc : α ↪ List Bool}
     (hread : ∀ j, IsOraclePPTOn enc (encSilentOption encUnary) (fun a => read a j)) :
     IsOraclePPTOn enc encBool (fun a =>
       verifyConstraint (p a) (Q a) (gates a) (r a) (z a) (signs a) (claim a) (read a)) := by
-  let encO := encSilentOption encUnary
-  let encX := encProd enc encO
-  let encY := encProd encX encO
-  have hx := ComputableInPolyTime.fst enc encO
-  have hy := ComputableInPolyTime.fst encX encO
-  have hf := ComputableInPolyTime.fst encY encO
-  have base := (hx.comp hy).comp hf
-  have h0 := ((ComputableInPolyTime.snd enc encO).comp hy).comp hf
-  have h1 := (ComputableInPolyTime.snd encX encO).comp hf
-  have h2 := ComputableInPolyTime.snd encY encO
   unfold verifyConstraint
   apply (hread 0).bind_with
-  apply ((hread 1).preprocess hx).bind_with
-  apply ((hread 2).preprocess (hx.comp hy)).map_with
-  apply computableInPolyTime_checkConstraintClaim (hp.comp base) (hQ.comp base)
-    (hgates.comp base) (hr.comp base) (hz.comp base) (hsigns.comp base) (hclaim.comp base)
+  apply ((hread 1).preprocess (by polytime)).bind_with
+  apply ((hread 2).preprocess (by polytime)).map_with
+  apply computableInPolyTime_checkConstraintClaim (by polytime) (by polytime) (by polytime)
+    (by polytime) (by polytime) (by polytime) (by polytime)
   intro j
-  fin_cases j
-  · exact h0
-  · exact h1
-  · exact h2
+  fin_cases j <;> polytime
 
 private theorem run_verifyConstraint (π : List Bool → Bool)
     (p Q : ℕ) (gates : List (Op × List ℕ)) (r z signs : List ℕ) (claim : ℕ)
