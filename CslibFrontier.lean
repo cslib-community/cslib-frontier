@@ -9581,6 +9581,7 @@ public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 public import CslibFrontier.Computability.Complexity.Problems.Copositivity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.OuterGames
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.Parameters
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Compiler

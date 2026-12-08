@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.IdealDigest
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
@@ -32,6 +33,7 @@ forwarding position-tagged blocks to its challenge oracle.
 * `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReduction`: at most `Q * ℓ` tagged calls.
 * `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction`: preserve tagged request invariants.
 * `Cslib.Crypto.PRF.run_pmac0DigestReduction_randomFunctionOracle`: exact fixed-table simulation.
+* `Cslib.Crypto.PRF.runState_pmac0DigestReduction`: simulation with shared inner oracle state.
 -/
 
 public section
@@ -176,5 +178,37 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
   split_ifs
   · simp [run_pmac0DigestQueries_randomFunctionOracle table, prfOracle]
   · exact ProbOracleComp.run_pure _ _
+
+/-- A stateful inner oracle shares its state across the message queries of the reduction.
+The sampled outer key supplies the same guarded evaluator for each query. -/
+theorem runState_pmac0DigestReduction {σ : Type} (p ℓ width digestWidth outWidth : ℕ → ℕ)
+    (outer : List Bool → List Bool → List Bool) (A : OracleDistinguisher) (n : ℕ) (aux : List Bool)
+    (oracle : Unit × List Bool → StateT σ ProbComp (List Bool)) :
+    (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).runState oracle = (do
+      let key ← StateT.lift (BitString.sampleList n)
+      (A n aux).runState fun request => if pmac0MessageWordValid (p n) (ℓ n) (width n) request.2
+        then (fun digest => (prfOracle outer (digestWidth n) key digest).take (outWidth n)) <$>
+          (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState oracle
+        else pure []) := by
+  have hstep (key : List Bool) (request : Unit × List Bool) :
+      (pmac0DigestHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n)
+        outer key request).runState oracle =
+      if pmac0MessageWordValid (p n) (ℓ n) (width n) request.2 then
+        (fun digest => (prfOracle outer (digestWidth n) key digest).take (outWidth n)) <$>
+          (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) request.2).runState oracle
+      else pure [] := by
+    unfold pmac0DigestHandler
+    split_ifs
+    · exact ProbOracleComp.runState_map _ _ _
+    · rfl
+  simp only [pmac0DigestReduction, ProbOracleComp.runState_bind, ProbOracleComp.runState_sample]
+  congr 1 with key
+  rw [show (ProbOracleComp.simulate
+      (pmac0DigestHandler (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) outer key)
+      (A n aux)).runState oracle =
+      (A n aux).runState (fun q => (pmac0DigestHandler
+        (p n) (ℓ n) (width n) (digestWidth n) (outWidth n) outer key q).runState oracle)
+    from ProbOracleComp.interpret_simulate ..]
+  simp only [hstep]
 
 end Cslib.Crypto.PRF
