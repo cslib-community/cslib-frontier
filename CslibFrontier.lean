@@ -3191,6 +3191,7 @@ public import CslibFrontier.Algorithms.WordRAM.CSP.WilliamsTwoCSP
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.LinearMatchingWidth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines
+public import CslibFrontier.Foundations.Algebra.BigOperators.OneSubProd
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepSize
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
 public import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
@@ -8312,6 +8313,7 @@ public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Generation
 public import CslibFrontier.GameTheory.Mechanism.MultiUnit
 public import CslibFrontier.GameTheory.ResourceAllocation.SSVCG
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationReduction
+public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Realization.BouquetOrder
 public import CslibFrontier.Computability.Complexity.CookLevin.Parsimonious
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledPowerSection
