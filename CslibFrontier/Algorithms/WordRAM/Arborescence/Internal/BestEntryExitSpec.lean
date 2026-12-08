@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ReducedCost
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BasicSpec
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.ValidProg
 
 /-!
@@ -230,8 +231,8 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun _ => ?_⟩
     all_goals try (apply hws.of_le; wram_omega)
     rw [hp, hc, hcp, Signed.encode_div_two, Signed.encode_div_two]
-    have := Signed.encode_le_two_mul_add_one hb'
-    exact ⟨hws.of_le (by region_omega), hfit_diff.of_le (by omega), hfit_diff.of_le (by omega)⟩
+    exact ⟨hws.of_le (by region_omega), by fits [Signed.encode_le_two_mul_add_one hb'],
+      by fits [Signed.encode_le_two_mul_add_one hb']⟩
   · unfold bestExitRowStep
     dsimp only [rowArgs]
     repeat' refine Memory.FramedTriple.read_bind (by region_omega) ?_
@@ -248,13 +249,11 @@ private theorem fillBestExitRowProg_spec {w n ws k B_k : ℕ} (colFin : Fin n)
         (memoryCost_signedSubProg _ t).le
       have habs := (Int.natAbs_sub_le c[x.val][colFin.val] c[x.val][f[x.val].val]).trans
         (Nat.add_le_add hb hb')
-      have hfit : Fits w (Signed.encode (c[x.val][colFin.val] - c[x.val][f[x.val].val])) :=
-        hfit_diff.of_le (by have := Signed.encode_le_two_mul_add_one habs; omega)
       apply Memory.FramedTriple.read_bind (by region_omega)
       rw [hcp]
       apply hsub.call_eq (c₂ := 2) (Set.empty_subset _)
-      simpa only [exitVal, ite_eq_left h] using
-        writeCandidate_spec x (hfr ▸ hf) (hws.of_le (by region_omega)) hfit
+      simpa only [exitVal, ite_eq_left h] using writeCandidate_spec x (hfr ▸ hf)
+        (hws.of_le (by region_omega)) (by fits [Signed.encode_le_two_mul_add_one habs])
     · simpa only [exitVal, ite_eq_right h, show Signed.encode 0 = 0 from rfl] using
         (writeCandidate_spec x (hfr ▸ hf) (fits_zero w) (fits_zero w)).mono
           (by decide : 2 ≤ 3) fun _ _ => id

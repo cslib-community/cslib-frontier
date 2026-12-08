@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
+public import CslibFrontier.Computability.Complexity.Classes.TFNP.Oracle
+import CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-! Concrete clients for the search classes relative to an oracle. -/

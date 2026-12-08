@@ -143,99 +143,72 @@ private theorem mem_openSegment_or_of_collinear_inter {a b c d : ℝ × ℝ}
     (hq : (openSegment ℝ a b ∩ openSegment ℝ c d).Nonempty) :
     a ∈ openSegment ℝ c d ∨ b ∈ openSegment ℝ c d ∨
       c ∈ openSegment ℝ a b ∨ d ∈ openSegment ℝ a b := by
-  rcases hq with ⟨q, hq1, hq2⟩
-  rcases mem_openSegment_prod_iff.mp hq1 with ⟨s, hs0, hs1, hqs⟩
-  rcases mem_openSegment_prod_iff.mp hq2 with ⟨t, ht0, ht1, hqt⟩
-  let u := sub2 b a
   let coord : ℝ × ℝ → ℝ := lineCoord a b
-  have hdpos : 0 < distSq2 b a := distSq2_pos hab
-  have hca : coord a = 0 := by simp only [coord, lineCoord, sub_self, zero_mul, add_zero, zero_div]
-  have hcb : coord b = 1 := by
-    simp only [coord, lineCoord]
-    rw [show (b.1 - a.1) * (b.1 - a.1) + (b.2 - a.2) * (b.2 - a.2) =
-      distSq2 b a by simp only [distSq2]; ring, div_self hdpos.ne']
-  have hmem_of_Ioo {x y z : ℝ × ℝ} (hx : cross2 u (sub2 x a) = 0)
-      (hy : cross2 u (sub2 y a) = 0) (hz : cross2 u (sub2 z a) = 0)
-      (hxy : coord x ≠ coord y)
-      (hbt : (coord x < coord z ∧ coord z < coord y) ∨
-        (coord y < coord z ∧ coord z < coord x)) : z ∈ openSegment ℝ x y := by
-    have hden : coord y - coord x ≠ 0 := sub_ne_zero.mpr hxy.symm
-    let r := (coord z - coord x) / (coord y - coord x)
-    have hr01 : 0 < r ∧ r < 1 := by
-      rcases hbt with ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · exact ⟨div_pos (sub_pos.mpr h1) (sub_pos.mpr (h1.trans h2)),
-          (div_lt_one (sub_pos.mpr (h1.trans h2))).mpr (by linarith only [h2])⟩
-      · exact ⟨div_pos_of_neg_of_neg (sub_neg.mpr h2) (sub_neg.mpr (h1.trans h2)),
-          (div_lt_one_of_neg (sub_neg.mpr (h1.trans h2))).mpr (by linarith only [h1])⟩
-    have hr_lin : coord z = (1 - r) * coord x + r * coord y := by
-      dsimp only [r]; field_simp [hden]; ring
-    refine mem_openSegment_prod_iff.mpr ⟨r, hr01.1, hr01.2, ?_⟩
-    conv_lhs => rw [line_coord_repr hab hz]
-    rw [line_coord_repr hab hx, line_coord_repr hab hy]
-    ext <;> dsimp only <;> simp only [coord] at hr_lin <;> rw [hr_lin] <;> ring
   have hcoord_cd : coord c ≠ coord d := fun heq => hcd <| by
     rw [line_coord_repr hab hc, line_coord_repr hab hd]
     change (a.1 + coord c * (b.1 - a.1), a.2 + coord c * (b.2 - a.2)) = _
     rw [heq]
-  have hqs_c : coord q = s := by
-    have h1 := congrArg Prod.fst hqs
-    have h2 := congrArg Prod.snd hqs
-    simp only [coord, lineCoord, distSq2] at h1 h2 ⊢
-    rw [h1, h2, show (((1 - s) * a.1 + s * b.1 - a.1) * (b.1 - a.1) +
-        ((1 - s) * a.2 + s * b.2 - a.2) * (b.2 - a.2)) =
-      s * ((b.1 - a.1) ^ 2 + (b.2 - a.2) ^ 2) by ring]
-    exact mul_div_cancel_right₀ s hdpos.ne'
-  have hqt_c : coord q = (1 - t) * coord c + t * coord d := by
-    have h1 := congrArg Prod.fst hqt
-    have h2 := congrArg Prod.snd hqt
-    simp only [coord, lineCoord, h1, h2]
+  wlog hcd_lt : coord c < coord d generalizing c d with H
+  · rcases H hcd.symm (fun h => hne h.symm) hd hc (by rwa [openSegment_symm ℝ d c])
+      hcoord_cd.symm (lt_of_le_of_ne (not_lt.mp hcd_lt) hcoord_cd.symm) with h | h | h | h
+    · exact Or.inl (openSegment_symm ℝ d c ▸ h)
+    · exact Or.inr (Or.inl (openSegment_symm ℝ d c ▸ h))
+    · exact Or.inr (Or.inr (Or.inr h))
+    · exact Or.inr (Or.inr (Or.inl h))
+  rcases hq with ⟨q, hq1, hq2⟩
+  rcases mem_openSegment_prod_iff.mp hq1 with ⟨s, hs0, hs1, hqs⟩
+  rcases mem_openSegment_prod_iff.mp hq2 with ⟨t, ht0, ht1, hqt⟩
+  have hca : coord a = 0 := by simp only [coord, lineCoord, sub_self, zero_mul, add_zero, zero_div]
+  have hcb : coord b = 1 := by
+    simp only [coord, lineCoord, distSq2]
+    have hdpos : (b.1 - a.1) ^ 2 + (b.2 - a.2) ^ 2 ≠ 0 := (distSq2_pos hab).ne'
+    field_simp [hdpos]
+  have hcoord_seg {x y z : ℝ × ℝ} {r : ℝ}
+      (hz : z = ((1 - r) * x.1 + r * y.1, (1 - r) * x.2 + r * y.2)) :
+      coord z = (1 - r) * coord x + r * coord y := by
+    rw [hz]
+    simp only [coord, lineCoord]
     ring
-  have hq_01 : 0 < coord q ∧ coord q < 1 := hqs_c ▸ ⟨hs0, hs1⟩
-  have hq_cd : (coord c < coord q ∧ coord q < coord d) ∨
-      (coord d < coord q ∧ coord q < coord c) := by
-    rcases lt_trichotomy (coord c) (coord d) with hlt | heq | hgt
-    · exact Or.inl ⟨by nlinarith only [ht0, hlt, hqt_c], by nlinarith only [ht1, hlt, hqt_c]⟩
-    · exact (hcoord_cd heq).elim
-    · exact Or.inr ⟨by nlinarith only [ht1, hgt, hqt_c], by nlinarith only [ht0, hgt, hqt_c]⟩
-  have ha0 : cross2 u (sub2 a a) = 0 := by simp only [cross2, sub2, sub_self, mul_zero]
-  have hb0 : cross2 u (sub2 b a) = 0 := by
-    simp only [u, cross2, sub2]
+  have hq_ab : coord q = s := by
+    rw [hcoord_seg hqs, hca, hcb]
     ring
-  by_cases hc01 : 0 < coord c ∧ coord c < 1
-  · exact Or.inr (Or.inr (Or.inl (hmem_of_Ioo ha0 hb0 hc (by linarith only [hca, hcb])
-      (Or.inl ⟨hca ▸ hc01.1, hcb ▸ hc01.2⟩))))
-  by_cases hd01 : 0 < coord d ∧ coord d < 1
-  · exact Or.inr (Or.inr (Or.inr (hmem_of_Ioo ha0 hb0 hd (by linarith only [hca, hcb])
-      (Or.inl ⟨hca ▸ hd01.1, hcb ▸ hd01.2⟩))))
-  by_cases ha_cd : (coord c < 0 ∧ 0 < coord d) ∨ (coord d < 0 ∧ 0 < coord c)
-  · exact Or.inl (hmem_of_Ioo hc hd ha0 hcoord_cd (hca.symm ▸ ha_cd))
-  by_cases hb_cd : (coord c < 1 ∧ 1 < coord d) ∨ (coord d < 1 ∧ 1 < coord c)
-  · exact Or.inr (Or.inl (hmem_of_Ioo hc hd hb0 hcoord_cd (hcb.symm ▸ hb_cd)))
-  have hcontra {x y : ℝ × ℝ} (hx : cross2 u (sub2 x a) = 0) (hy : cross2 u (sub2 y a) = 0)
-      (hxy_lt : coord x < coord q ∧ coord q < coord y)
-      (hx01 : ¬ (0 < coord x ∧ coord x < 1)) (hy01 : ¬ (0 < coord y ∧ coord y < 1))
-      (hx0 : ¬ (coord x < 0 ∧ 0 < coord y)) (hy1 : ¬ (coord x < 1 ∧ 1 < coord y)) :
-      a = x ∧ b = y := by
-    have hxle : coord x ≤ 0 := not_lt.mp fun h => hx01 ⟨h, hxy_lt.1.trans hq_01.2⟩
-    have hyle : 1 ≤ coord y := not_lt.mp fun h => hy01 ⟨hq_01.1.trans hxy_lt.2, h⟩
-    have hxe : coord x = 0 :=
-      by_contra fun hne0 => hx0 ⟨lt_of_le_of_ne hxle hne0, hq_01.1.trans hxy_lt.2⟩
-    have hye : coord y = 1 :=
-      by_contra fun hne1 => hy1 ⟨hxy_lt.1.trans hq_01.2, lt_of_le_of_ne hyle (Ne.symm hne1)⟩
-    have hrx : x = (a.1 + coord x * (b.1 - a.1), a.2 + coord x * (b.2 - a.2)) :=
-      line_coord_repr hab hx
-    have hry : y = (a.1 + coord y * (b.1 - a.1), a.2 + coord y * (b.2 - a.2)) :=
-      line_coord_repr hab hy
-    refine ⟨?_, ?_⟩
-    · rw [hrx, hxe]
-      ext <;> dsimp only <;> ring
-    · rw [hry, hye]
-      ext <;> dsimp only <;> ring
-  exact False.elim (hne (hq_cd.elim
-    (fun h => Or.inl (hcontra hc hd h hc01 hd01 (fun h => ha_cd (Or.inl h))
-      (fun h => hb_cd (Or.inl h))))
-    (fun h => Or.inr (hcontra hd hc h hd01 hc01 (fun h => ha_cd (Or.inr h))
-      (fun h => hb_cd (Or.inr h))))))
+  have hq_cd : coord q = (1 - t) * coord c + t * coord d := hcoord_seg hqt
+  have hcq : coord c < coord q := by nlinarith only [ht0, hcd_lt, hq_cd]
+  have hqd : coord q < coord d := by nlinarith only [ht1, hcd_lt, hq_cd]
+  have ha0 : cross2 (sub2 b a) (sub2 a a) = 0 := by simp only [cross2, sub2, sub_self, mul_zero]
+  have hb0 : cross2 (sub2 b a) (sub2 b a) = 0 := by
+    simp only [cross2, sub2]
+    ring
+  have hmem {x y z : ℝ × ℝ} (hx : cross2 (sub2 b a) (sub2 x a) = 0)
+      (hy : cross2 (sub2 b a) (sub2 y a) = 0) (hz : cross2 (sub2 b a) (sub2 z a) = 0)
+      (h1 : coord x < coord z) (h2 : coord z < coord y) : z ∈ openSegment ℝ x y := by
+    have hden : 0 < coord y - coord x := by linarith only [h1, h2]
+    let r := (coord z - coord x) / (coord y - coord x)
+    have hr_lin : coord z = (1 - r) * coord x + r * coord y := by
+      dsimp only [r]
+      field_simp [hden.ne']
+      ring
+    refine mem_openSegment_prod_iff.mpr ⟨r, div_pos (by linarith only [h1]) hden,
+      (div_lt_one hden).mpr (by linarith only [h2]), ?_⟩
+    conv_lhs => rw [line_coord_repr hab hz]
+    rw [line_coord_repr hab hx, line_coord_repr hab hy]
+    dsimp only [coord] at hr_lin
+    ext <;> dsimp only <;> rw [hr_lin] <;> ring
+  rcases lt_trichotomy (coord c) 0 with hc_neg | hc_zero | hc_pos
+  · exact Or.inl (hmem hc hd ha0 (by linarith only [hc_neg, hca])
+      (by linarith only [hca, hq_ab, hs0, hqd]))
+  · rcases lt_trichotomy (coord d) 1 with hd_lt | hd_one | hd_gt
+    · exact Or.inr (Or.inr (Or.inr (hmem ha0 hb0 hd (by linarith only [hca, hc_zero, hcd_lt])
+        (by linarith only [hcb, hd_lt]))))
+    · refine False.elim (hne (Or.inl ⟨?_, ?_⟩))
+      · rw [line_coord_repr hab hc, show lineCoord a b c = 0 from hc_zero]
+        ext <;> dsimp only <;> ring
+      · rw [line_coord_repr hab hd, show lineCoord a b d = 1 from hd_one]
+        ext <;> dsimp only <;> ring
+    · exact Or.inr (Or.inl (hmem hc hd hb0 (by linarith only [hcb, hc_zero])
+        (by linarith only [hcb, hd_gt])))
+  · exact Or.inr (Or.inr (Or.inl (hmem ha0 hb0 hc (by linarith only [hca, hc_pos])
+      (by linarith only [hcb, hcq, hq_ab, hs1]))))
 
 /-- A straight-line drawing of `G : SimpleGraph V` in `ℝ²`: an injective vertex placement such
 that no vertex lies inside the open segment of any edge of `G`. -/
@@ -444,6 +417,16 @@ private theorem zcross_real_mul_right (r : ℝ) (a b : ℂ) :
     zcross a ((r : ℂ) * b) = r * zcross a b := by
   simp only [zcross, Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
     zero_mul, sub_zero, add_zero]
+  ring
+
+private theorem zcross_sub_left (a b c : ℂ) :
+    zcross (a - b) c = zcross a c - zcross b c := by
+  simp only [zcross, Complex.sub_re, Complex.sub_im]
+  ring
+
+private theorem zcross_sub_right (a b c : ℂ) :
+    zcross a (b - c) = zcross a b - zcross a c := by
+  simp only [zcross, Complex.sub_re, Complex.sub_im]
   ring
 
 private theorem zcross_sub_swap (a b c : ℂ) :
@@ -1404,30 +1387,17 @@ private theorem tri_cross_endpoints {a b c x y q : ℂ} (hΔ : 0 < zcross (b - a
     (hqxy : q ∈ openSegC x y) :
     x = a ∨ y = a ∨ x = c ∨ y = c := by
   by_contra ha
-  have openSegC_left_endpoint_sub {u v p : ℂ} (hp : p ∈ openSegC u v) :
-      openSegC p u ⊆ openSegC u v := by
-    rintro w ⟨r, hr0, hr1, rfl⟩
-    rcases hp with ⟨s, hs0, hs1, rfl⟩
-    refine ⟨(1 - r) * s, mul_pos (sub_pos.mpr hr1) hs0,
-      by nlinarith only [hs0, hs1, hr0, hr1], ?_⟩
-    push_cast
-    ring
-  have hx0 : x ∉ closedTri a b c := fun hx => hx_not ⟨hx, by
-    rintro (rfl | rfl | rfl)
-    · exact ha (Or.inl rfl)
-    · exact hxb rfl
-    · exact ha (Or.inr (Or.inr (Or.inl rfl)))⟩
-  have hy0 : y ∉ closedTri a b c := fun hy => hy_not ⟨hy, by
-    rintro (rfl | rfl | rfl)
-    · exact ha (Or.inr (Or.inl rfl))
-    · exact hyb rfl
-    · exact ha (Or.inr (Or.inr (Or.inr rfl)))⟩
+  have ⟨hxa, hya, hxc, hyc⟩ : x ≠ a ∧ y ≠ a ∧ x ≠ c ∧ y ≠ c := by simpa only [not_or] using ha
+  have hx0 : x ∉ closedTri a b c := fun hx =>
+    hx_not ⟨hx, by rintro (rfl | rfl | rfl) <;> contradiction⟩
+  have hy0 : y ∉ closedTri a b c := fun hy =>
+    hy_not ⟨hy, by rintro (rfl | rfl | rfl) <;> contradiction⟩
   have exit_on_seg {u v : ℂ} (hquv : q ∈ openSegC u v) (hsub : openSegC u v ⊆ openSegC x y)
       (hu0 : u ∉ closedTri a b c) (hBu : baryB a b c q = 0 → 0 ≤ baryB a b c u) :
       ∃ p ∈ openSegC q u, p ∈ openSegC a c := by
     rcases triExitRay hΔ hq_tri hu0 (fun hA0 => by linarith only [hA0, hqA]) hBu
         (fun hC0 => by linarith only [hC0, hqC]) with ⟨p, hpseg, hpcases⟩
-    have hpxy : p ∈ openSegC x y := hsub (openSegC_left_endpoint_sub hquv hpseg)
+    have hpxy : p ∈ openSegC x y := hsub (openSegC_left_sub hquv (openSegC_symm q u ▸ hpseg))
     rcases hpcases with hp | hp | hp | rfl | rfl | rfl
     · exact (Set.disjoint_left.mp hdisjAB hpxy hp).elim
     · exact (Set.disjoint_left.mp hdisjBC hpxy hp).elim
@@ -1442,10 +1412,9 @@ private theorem tri_cross_endpoints {a b c x y q : ℂ} (hΔ : 0 < zcross (b - a
     hqs_eq ▸ (bary_combo (a := a) (b := b) (c := c) (x := x) (y := y) s0).2.1
   have baryB_ac_zero {p : ℂ} (hp : p ∈ openSegC a c) : baryB a b c p = 0 := by
     rcases hp with ⟨t, _, _, rfl⟩
-    have hcom := bary_combo (a := a) (b := b) (c := c) (x := a) (y := c) t
+    have hcom := (bary_combo (a := a) (b := b) (c := c) (x := a) (y := c) t).2.1
     have hs := bary_self hΔ.ne'
-    rw [hcom.2.1, hs.1.2.1, hs.2.2.2.1]
-    ring
+    simp only [hcom, hs.1.2.1, hs.2.2.2.1, mul_zero, add_zero]
   rcases eq_or_lt_of_le ((mem_closedTri_iff_bary hΔ).mp hq_tri).2.1 with hB0 | hBpos
   · have hqac : q ∈ openSegC a c := mem_openSegC_ac_of_bary_pos hΔ hB0.symm hqA hqC
     have hpos_contra {u v : ℂ} (hquv : q ∈ openSegC u v) (hsub : openSegC u v ⊆ openSegC x y)
@@ -1467,35 +1436,18 @@ private theorem tri_cross_endpoints {a b c x y q : ℂ} (hΔ : 0 < zcross (b - a
         ha_not hc_not hx_not hy_not hBx_zero hBy_zero hqac hqxy'
     · exact hpos_contra hqxy' le_rfl hx0 hBx_pos
   · rcases exit_on_seg hqxy' le_rfl hx0 (fun h => (hBpos.ne' h).elim) with
-      ⟨p₁, ⟨r1, hr10, _, hpe1⟩, hp1ac⟩
+      ⟨p₁, ⟨r1, hr10, hr11, hpe1⟩, hp1ac⟩
     rcases exit_on_seg hqy (by rw [openSegC_symm]) hy0 (fun h => (hBpos.ne' h).elim) with
-      ⟨p₂, ⟨r2, hr20, _, hpe2⟩, hp2ac⟩
-    have hB1 : (1 - (1 - r1) * s0) * baryB a b c x + ((1 - r1) * s0) * baryB a b c y = 0 := by
-      have hp1_s : p₁ = ((1 - (1 - r1) * s0 : ℝ) : ℂ) * x + (((1 - r1) * s0 : ℝ) : ℂ) * y := by
-        rw [hpe1, hqs_eq]
-        push_cast
-        ring
-      rw [← (bary_combo _).2.1, ← hp1_s]
-      exact baryB_ac_zero hp1ac
-    have hB2 : (1 - ((1 - r2) * s0 + r2)) * baryB a b c x +
-        ((1 - r2) * s0 + r2) * baryB a b c y = 0 := by
-      have hp2_s : p₂ = ((1 - ((1 - r2) * s0 + r2) : ℝ) : ℂ) * x +
-          (((1 - r2) * s0 + r2 : ℝ) : ℂ) * y := by
-        rw [hpe2, hqs_eq]
-        push_cast
-        ring
-      rw [← (bary_combo _).2.1, ← hp2_s]
-      exact baryB_ac_zero hp2ac
-    have hs12 : (1 - r1) * s0 < (1 - r2) * s0 + r2 := by nlinarith only [hs00, hs01, hr10, hr20]
-    have hdiff : (((1 - r2) * s0 + r2) - (1 - r1) * s0) * (baryB a b c y - baryB a b c x) = 0 := by
-      linarith only [hB1, hB2]
-    have heq_xy : baryB a b c y = baryB a b c x := by
-      rcases mul_eq_zero.mp hdiff with h | h <;> linarith only [h, hs12]
-    have hBx0 : baryB a b c x = 0 := by
-      rw [heq_xy] at hB1
-      linarith only [hB1]
-    rw [hBx0, heq_xy.trans hBx0] at hBc
-    linarith only [hBc, hBpos]
+      ⟨p₂, ⟨r2, hr20, hr21, hpe2⟩, hp2ac⟩
+    have h1 : (1 - r1) * baryB a b c q + r1 * baryB a b c x = 0 :=
+      (bary_combo (a := a) (b := b) (c := c) (x := q) (y := x) r1).2.1.symm.trans
+        (hpe1 ▸ baryB_ac_zero hp1ac)
+    have h2 : (1 - r2) * baryB a b c q + r2 * baryB a b c y = 0 :=
+      (bary_combo (a := a) (b := b) (c := c) (x := q) (y := y) r2).2.1.symm.trans
+        (hpe2 ▸ baryB_ac_zero hp2ac)
+    have hx_neg : baryB a b c x < 0 := by nlinarith only [hr10, hr11, hBpos, h1]
+    have hy_neg : baryB a b c y < 0 := by nlinarith only [hr20, hr21, hBpos, h2]
+    nlinarith only [hs00, hs01, hBpos, hBc, hx_neg, hy_neg]
 
 private theorem ray_closest_vertex {V : Type*} (p : V → ℂ)
     (m : ℂ) (S : Finset V) (hm : ∀ v ∈ S, p v ≠ m) {w₀ : V} (hw₀ : w₀ ∈ S) :
@@ -3832,6 +3784,21 @@ private theorem zcross_eq_zero_of_dirAngle_eq {d₀ u w : ℂ} (hd0 : d₀ ≠ 0
   rw [zcross_antisymm] at h2
   linarith only [h1, h2]
 
+private theorem exists_pos_scale_of_dirAngle_eq {d₀ d u : ℂ} (hd₀ : d₀ ≠ 0) (hd : d ≠ 0)
+    (hu : u ≠ 0) (heq : dirAngle d₀ u = dirAngle d₀ d) :
+    ∃ r : ℝ, 0 < r ∧ u = (r : ℂ) * d := by
+  have hcoe : (Complex.arg (u / d) : Real.Angle) = 0 := by
+    rw [← div_div_div_cancel_right₀ hd₀ u d,
+      Complex.arg_div_coe_angle (div_ne_zero hu hd₀) (div_ne_zero hd hd₀),
+      ← dirAngle_coe_angle, ← dirAngle_coe_angle, heq, sub_self]
+  have harg : Complex.arg (u / d) = 0 := real_eq_zero_of_coe_angle_eq_zero hcoe
+    (by linarith [Complex.neg_pi_lt_arg (u / d), Real.pi_pos])
+    (by linarith [Complex.arg_le_pi (u / d), Real.pi_pos])
+  refine ⟨‖u / d‖, norm_pos_iff.mpr (div_ne_zero hu hd), ?_⟩
+  have h := Complex.norm_mul_exp_arg_mul_I (u / d)
+  rw [harg, Complex.ofReal_zero, zero_mul, Complex.exp_zero, mul_one] at h
+  rw [h, div_mul_cancel₀ _ hd]
+
 private theorem hullCycle_mono {V : Type*} {H : SimpleGraph V} (D : StraightLineDrawing V H)
     {r : ℕ} {v : Fin (r + 3) → V}
     (hv_inj : Function.Injective v)
@@ -4323,20 +4290,13 @@ private theorem hull_line0_notMem {V : Type*} {H : SimpleGraph V}
     rcases eq_or_lt_of_le hm₀_le with hm₀_eq | hm₀_lt
     · exact (show (⟨m₀ + 2, by omega⟩ : Fin (r + 3)) = lastIdx from
         Fin.ext (by dsimp [lastIdx]; omega)) ▸ hlast_pos
-    · have hnot : (⟨m₀ + 1, by omega⟩ : Fin (r + 1)) ∉ S := fun h =>
-        (by omega : ¬ m₀ + 1 ≤ m₀) (S.le_max' ⟨m₀ + 1, by omega⟩ h)
-      have hda_ne : dirAngle d₀ (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) ≠ 0 := fun heq => hnot <|
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq⟩
-      have hle : 0 ≤ zcross d₀ (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) := by
-        have hz := (hv_hull 0).2 (v ⟨m₀ + 2, by omega⟩)
-        rwa [zero_add] at hz
-      rcases lt_or_eq_of_le hle with hpos | h0
-      · exact hpos
-      · exfalso
-        have ⟨hne0, hne⟩ := hull_v_sub_v0_ne_zero D hv_inj ⟨m₀ + 2, by omega⟩ (by dsimp; omega)
-        rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd0 hne h0.symm
-            (hv0_lt (v ⟨m₀ + 2, by omega⟩) hne0) with ⟨t, ht_pos, ht_eq⟩
-        exact hda_ne (by rw [ht_eq, dirAngle_real_mul ht_pos, dirAngle_self hd0])
+    · have hda_ne : dirAngle d₀ (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) ≠ 0 := fun heq =>
+        (by omega : ¬ m₀ + 1 ≤ m₀) (S.le_max' ⟨m₀ + 1, by omega⟩
+          (Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq⟩))
+      have ⟨hne0, hne⟩ := hull_v_sub_v0_ne_zero D hv_inj ⟨m₀ + 2, by omega⟩ (by dsimp; omega)
+      exact zcross_pos_of_dirAngle_lt hd0 hd0 hne
+        (by rw [dirAngle_self hd0]; exact lt_of_le_of_ne (dirAngle_mem_Ico _ _).1 hda_ne.symm)
+        (by rw [dirAngle_self hd0, sub_zero]; exact hv0_lt _ hne0)
   have hm₀_zc : zcross d₀ (p (v ⟨m₀ + 1, by omega⟩) - p (v 0)) = 0 :=
     zcross_eq_zero_of_dirAngle_eq hd0 hd0
       (hull_v_sub_v0_ne_zero D hv_inj ⟨m₀ + 1, by omega⟩ (by dsimp; omega)).2
@@ -4347,25 +4307,17 @@ private theorem hull_line0_notMem {V : Type*} {H : SimpleGraph V}
   have htb_le : tb ≤ tEnd := by
     have hz := (hv_hull ⟨m₀ + 1, by omega⟩).2 b
     rw [fin_mk_add_one (by omega)] at hz
-    have hid : zcross (p (v ⟨m₀ + 2, by omega⟩) - p (v ⟨m₀ + 1, by omega⟩))
-        (p b - p (v ⟨m₀ + 1, by omega⟩)) =
-        (tEnd - tb) * zcross d₀ (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) := by
-      have hs1 : p (v ⟨m₀ + 2, by omega⟩) - p (v ⟨m₀ + 1, by omega⟩) =
-          (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) - (tEnd : ℂ) * d₀ := by
-        rw [← hpEnd]
-        ring
-      have hs2 : p b - p (v ⟨m₀ + 1, by omega⟩) = ((tb - tEnd : ℝ) : ℂ) * d₀ := by
-        rw [show p b - p (v ⟨m₀ + 1, by omega⟩) = (p b - p (v 0)) -
-          (p (v ⟨m₀ + 1, by omega⟩) - p (v 0)) by ring, hpb, hpEnd]
-        dsimp only [tb]
-        push_cast
-        ring
-      rw [hs1, hs2]
-      simp only [zcross, Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-        Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero]
+    have hs1 : p (v ⟨m₀ + 2, by omega⟩) - p (v ⟨m₀ + 1, by omega⟩) =
+        (p (v ⟨m₀ + 2, by omega⟩) - p (v 0)) - (tEnd : ℂ) * d₀ := by
+      rw [← hpEnd]
       ring
-    rw [hid] at hz
-    linarith only [nonneg_of_mul_nonneg_left hz hnext_pos]
+    have hs2 : p b - p (v ⟨m₀ + 1, by omega⟩) = ((tb - tEnd : ℝ) : ℂ) * d₀ := by
+      have hsub := congrArg₂ (· - ·) hpb hpEnd
+      push_cast
+      linear_combination hsub
+    rw [hs1, hs2, zcross_real_mul_right, zcross_sub_left, zcross_real_mul_left,
+      zcross_self, mul_zero, sub_zero, zcross_antisymm d₀] at hz
+    nlinarith only [hz, hnext_pos]
   have hcol_arc : ∀ i : Fin ((m₀ + 1) + 1),
       zcross d₀ (p (v (0 + ⟨i.val, by omega⟩)) - p (v 0)) = 0 := by
     intro i
@@ -4436,20 +4388,16 @@ private theorem hull_lineLast_notMem {V : Type*} {H : SimpleGraph V}
       ((show (⟨m₁ + 1, by omega⟩ : Fin (r + 3)) = 1 from
         (Fin.ext (by dsimp only; omega)).trans h1_fin) ▸ hm₁_da) hpi_last)
   have hprev_pos : 0 < zcross (p (v ⟨m₁, by omega⟩) - p (v 0)) dLast := by
-    rcases Nat.eq_or_lt_of_le (Nat.succ_le_of_lt hm₁_pos) with h1 | h2
-    · exact ((Fin.ext h1.symm : (⟨m₁, by omega⟩ : Fin (r + 3)) = ⟨1, by omega⟩).trans h1_fin) ▸
-        hlast_pos
-    · have hnot : (⟨m₁ - 1, by omega⟩ : Fin (r + 2)) ∉ S := fun h =>
-        (by omega : ¬ m₁ ≤ m₁ - 1) (S.min'_le ⟨m₁ - 1, by omega⟩ h)
-      have hf : (⟨(m₁ - 1) + 1, by omega⟩ : Fin (r + 3)) = ⟨m₁, by omega⟩ :=
-        Fin.ext (Nat.sub_add_cancel hm₁_pos)
-      have hda_ne : dirAngle d₀ (p (v ⟨m₁, by omega⟩) - p (v 0)) ≠ θ_last := fun heq => hnot <|
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf.symm ▸ heq⟩
-      have hle := hf ▸ hullCycle_mono D hv_inj hv_hull hv0_lt (m₁ - 1) (r + 1) (by omega) (by omega)
-      exact zcross_pos_of_dirAngle_lt hd0
-        (hull_v_sub_v0_ne_zero D hv_inj ⟨m₁, by omega⟩ (by dsimp; omega)).2 hdLast
-        (lt_of_le_of_ne hle hda_ne) (by linarith only [hv0_lt (v lastIdx) hlast_ne,
-          (dirAngle_mem_Ico d₀ (p (v ⟨m₁, by omega⟩) - p (v 0))).1])
+    have hf : (⟨(m₁ - 1) + 1, by omega⟩ : Fin (r + 3)) = ⟨m₁, by omega⟩ :=
+      Fin.ext (Nat.sub_add_cancel hm₁_pos)
+    have hda_ne : dirAngle d₀ (p (v ⟨m₁, by omega⟩) - p (v 0)) ≠ θ_last := fun heq =>
+      (by omega : ¬ m₁ ≤ m₁ - 1) (S.min'_le ⟨m₁ - 1, by omega⟩
+        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf.symm ▸ heq⟩))
+    have hle := hf ▸ hullCycle_mono D hv_inj hv_hull hv0_lt (m₁ - 1) (r + 1) (by omega) (by omega)
+    exact zcross_pos_of_dirAngle_lt hd0
+      (hull_v_sub_v0_ne_zero D hv_inj ⟨m₁, by omega⟩ (by dsimp; omega)).2 hdLast
+      (lt_of_le_of_ne hle hda_ne) (by linarith only [hv0_lt (v lastIdx) hlast_ne,
+        (dirAngle_mem_Ico d₀ (p (v ⟨m₁, by omega⟩) - p (v 0))).1])
   have hm₁_zc := zcross_eq_zero_of_dirAngle_eq hd0 hdLast
     (hull_v_sub_v0_ne_zero D hv_inj ⟨m₁ + 1, by omega⟩ (by dsimp; omega)).2
     hm₁_da.symm (hm₁_da.symm ▸ hpi_last)
@@ -4458,19 +4406,15 @@ private theorem hull_lineLast_notMem {V : Type*} {H : SimpleGraph V}
     complex_eq_proj_of_zcross_zero hdLast hm₁_zc
   have htb_le : tb ≤ tStart := by
     have hz := (hv_hull ⟨m₁, by omega⟩).2 b
-    rw [fin_mk_add_one (by omega)] at hz
-    have hid : zcross (p (v ⟨m₁ + 1, by omega⟩) - p (v ⟨m₁, by omega⟩))
-        (p b - p (v ⟨m₁, by omega⟩)) =
-        (tStart - tb) * zcross (p (v ⟨m₁, by omega⟩) - p (v 0)) dLast := by
-      rw [show p (v ⟨m₁ + 1, by omega⟩) - p (v ⟨m₁, by omega⟩) =
-            (tStart : ℂ) * dLast - (p (v ⟨m₁, by omega⟩) - p (v 0)) by rw [← hpStart]; ring,
-        show p b - p (v ⟨m₁, by omega⟩) =
-            (tb : ℂ) * dLast - (p (v ⟨m₁, by omega⟩) - p (v 0)) by rw [← hpb]; ring]
-      simp only [zcross, Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-        Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero]
-      ring
-    rw [hid] at hz
-    linarith only [nonneg_of_mul_nonneg_left hz hprev_pos]
+    have hdiff {z : ℂ} {t : ℝ} (h : z - p (v 0) = (t : ℂ) * dLast) :
+        z - p (v ⟨m₁, by omega⟩) = (t : ℂ) * dLast - (p (v ⟨m₁, by omega⟩) - p (v 0)) := by
+      linear_combination h
+    rw [fin_mk_add_one (by omega), hdiff hpStart, hdiff hpb] at hz
+    generalize p (v ⟨m₁, by omega⟩) - p (v 0) = u at hz hprev_pos
+    rw [zcross_sub_right, zcross_sub_left, zcross_sub_left,
+      zcross_real_mul_left, zcross_real_mul_right, zcross_self,
+      zcross_real_mul_right, zcross_real_mul_left, zcross_self, zcross_antisymm u dLast] at hz
+    nlinarith only [hz, hprev_pos]
   let s0 : Fin (r + 3) := ⟨m₁ + 1, by omega⟩
   let m : ℕ := r + 2 - m₁
   have hm_eq : s0 + ⟨m, by omega⟩ = 0 := Fin.ext (by
@@ -4543,12 +4487,10 @@ private theorem hullSeg_from_v0_notMem {V : Type*} {H : SimpleGraph V}
   have _ := hL0
   have hba_zcross : ∀ z : V, 0 ≤ s * zcross dw (p z - p (v 0)) := fun z => by
     have hz := hba_hull.2 z
-    have hid : zcross (p a - p b) (p z - p b) = s * zcross dw (p z - p (v 0)) := by
-      rw [show p z - p b = (p z - p (v 0)) - (t : ℂ) * dw by rw [← hpb_sub]; ring, hpa_sub]
-      simp only [zcross, Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-        Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero]
-      ring
-    rwa [hid] at hz
+    rw [show p z - p b = (p z - p (v 0)) - (t : ℂ) * dw by rw [← hpb_sub]; ring, hpa_sub,
+      zcross_real_mul_left, zcross_sub_right, zcross_real_mul_right, zcross_self, mul_zero,
+      sub_zero] at hz
+    exact hz
   rcases lt_or_gt_of_ne hs_ne with hs_neg | hs_pos
   · have hright : ∀ z : V, zcross dw (p z - p (v 0)) ≤ 0 := fun z =>
       nonpos_of_mul_nonneg_right (hba_zcross z) hs_neg
@@ -4699,59 +4641,38 @@ private theorem hullEdge_notMem_deg_fanTri {V : Type*} {H : SimpleGraph V}
       have hdiff : dirAngle d₀ (p x₂ - p (v 0)) - dirAngle d₀ (p x₁ - p (v 0)) < Real.pi := by
         linarith only [hx1_nonneg, hv0_lt x₂ hx2_ne]
       linarith only [hΔ_zero, zcross_pos_of_dirAngle_lt hd0 hu1 hu2 hlt hdiff]
-  have hb_zc_of_pos_scales {d : ℂ} {r1 r2 : ℝ} (hr1 : 0 < r1) (hr2 : 0 < r2)
-      (hr1_eq : p x₁ - p (v 0) = (r1 : ℂ) * d) (hr2_eq : p x₂ - p (v 0) = (r2 : ℂ) * d) :
+  have hb_zc_of_dirAngle_eq {d : ℂ} (hd : d ≠ 0)
+      (h1 : dirAngle d₀ (p x₁ - p (v 0)) = dirAngle d₀ d) :
       zcross d (p b - p (v 0)) = 0 := by
-    have h1 : 0 ≤ r1 * zcross d (p b - p (v 0)) := by
+    rcases exists_pos_scale_of_dirAngle_eq hd0 hd hu1 h1 with ⟨r1, hr1, hr1_eq⟩
+    rcases exists_pos_scale_of_dirAngle_eq hd0 hd hu2 (hda_eq.symm.trans h1) with ⟨r2, hr2, hr2_eq⟩
+    have h1' : 0 ≤ r1 * zcross d (p b - p (v 0)) := by
       have h := hb_tri.1
+      change 0 ≤ zcross (p x₁ - p (v 0)) (p b - p (v 0)) at h
       rwa [hr1_eq, zcross_real_mul_left] at h
-    have h2 : 0 ≤ -r2 * zcross d (p b - p (v 0)) := by
+    have h2' : 0 ≤ -(r2 * zcross d (p b - p (v 0))) := by
       have h := hb_tri.2.2
-      rw [zcross_sub_swap (p (v 0)) (p x₂) (p b), hr2_eq, zcross_real_mul_left] at h
-      linarith only [h]
-    exact le_antisymm (nonpos_of_mul_nonneg_right (by linarith only [h2]) (neg_lt_zero.mpr hr2))
-      (nonneg_of_mul_nonneg_right h1 hr1)
+      change 0 ≤ zcross (p (v 0) - p x₂) (p b - p x₂) at h
+      rwa [zcross_sub_swap (p (v 0)) (p x₂) (p b), hr2_eq, zcross_real_mul_left] at h
+    nlinarith only [hr1, hr2, h1', h2']
   rcases eq_or_lt_of_le hx1_nonneg with hx1_0 | hx1_pos
-  · have hx1_zc := zcross_eq_zero_of_dirAngle_eq hd0 hd0 hu1 (by rw [dirAngle_self hd0, hx1_0])
-      (hx1_0 ▸ Real.pi_pos.le)
-    have hx2_zc := zcross_eq_zero_of_dirAngle_eq hd0 hd0 hu2
-      (by rw [dirAngle_self hd0, ← hda_eq, hx1_0]) (hda_eq ▸ hx1_0 ▸ Real.pi_pos.le)
-    rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd0 hu1 hx1_zc (hv0_lt x₁ hx1_ne) with
-      ⟨r1, hr1, h1⟩
-    rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd0 hu2 hx2_zc (hv0_lt x₂ hx2_ne) with
-      ⟨r2, hr2, h2⟩
-    exact hull_line0_notMem D hv_inj hv_hull hv_adj hv0_lt hv_turn hlast_pos hb_not
-      (hb_zc_of_pos_scales hr1 hr2 h1 h2)
-  · have h1_pos : 0 < zcross d₀ (p x₁ - p (v 0)) :=
-      zcross_pos_of_dirAngle_lt hd0 hd0 hu1 (dirAngle_self hd0 ▸ hx1_pos)
-        (by rw [dirAngle_self hd0, sub_zero]; exact hv0_lt x₁ hx1_ne)
-    have h2_pos : 0 < zcross d₀ (p x₂ - p (v 0)) :=
-      zcross_pos_of_dirAngle_lt hd0 hd0 hu2 (dirAngle_self hd0 ▸ (hda_eq ▸ hx1_pos))
-        (by rw [dirAngle_self hd0, sub_zero]; exact hv0_lt x₂ hx2_ne)
-    have ⟨hlast_ne, hdLast⟩ := hull_v_sub_v0_ne_zero D hv_inj lastIdx (by dsimp [lastIdx]; omega)
+  · exact hull_line0_notMem D hv_inj hv_hull hv_adj hv0_lt hv_turn hlast_pos hb_not
+      (hb_zc_of_dirAngle_eq hd0 (by rw [dirAngle_self hd0, ← hx1_0]))
+  · have ⟨hlast_ne, hdLast⟩ := hull_v_sub_v0_ne_zero D hv_inj lastIdx (by dsimp [lastIdx]; omega)
     have hx2_le_last :=
       hullCycle_mono D hv_inj hv_hull hv0_lt (j.val + 1) (r + 1) (by omega) (by omega)
     rcases eq_or_lt_of_le hx2_le_last with hx2_last | hx2_lt_last
-    · have hpi : dirAngle d₀ dLast ≤ Real.pi := (hv0_lt (v lastIdx) hlast_ne).le
-      have hr1_eq := complex_eq_proj_of_zcross_zero hdLast
-        (zcross_eq_zero_of_dirAngle_eq hd0 hdLast hu1 (hda_eq.trans hx2_last).symm
-          ((hda_eq.trans hx2_last).symm ▸ hpi))
-      have hr2_eq := complex_eq_proj_of_zcross_zero hdLast
-        (zcross_eq_zero_of_dirAngle_eq hd0 hdLast hu2 hx2_last.symm (hx2_last.symm ▸ hpi))
-      have hpos_of_eq {x : V} {r_x : ℝ} (hpos : 0 < zcross d₀ (p x - p (v 0)))
-          (heq : p x - p (v 0) = (r_x : ℂ) * dLast) : 0 < r_x :=
-        pos_of_mul_pos_left ((by rw [heq, zcross_real_mul_right] : zcross d₀ (p x - p (v 0)) = _) ▸
-          hpos) hlast_pos.le
-      exact hull_lineLast_notMem D hv_inj hv_hull hv_adj hv0_lt hv_turn hlast_pos hb_not
-        (hb_zc_of_pos_scales (hpos_of_eq h1_pos hr1_eq) (hpos_of_eq h2_pos hr2_eq) hr1_eq hr2_eq)
-    · let t := zdot (p x₁ - p (v 0)) (p x₂ - p (v 0)) / ‖p x₁ - p (v 0)‖ ^ 2
-      have ht_eq : p x₂ - p (v 0) = (t : ℂ) * (p x₁ - p (v 0)) :=
-        complex_eq_proj_of_zcross_zero hu1 hΔ_zero.symm
+    · exact hull_lineLast_notMem D hv_inj hv_hull hv_adj hv0_lt hv_turn hlast_pos hb_not
+        (hb_zc_of_dirAngle_eq hdLast (hda_eq.trans hx2_last))
+    · rcases exists_pos_scale_of_dirAngle_eq hd0 hu1 hu2 hda_eq.symm with ⟨t, _, ht_eq⟩
       have ht_ne1 : t ≠ 1 := fun h1 => by
         rw [h1, Complex.ofReal_one, one_mul] at ht_eq
         have := congrArg Fin.val (hv_inj (zpos_inj D.inj (sub_left_injective ht_eq.symm)))
         dsimp only [k₁, k₂] at this
         omega
+      have h1_pos : 0 < zcross d₀ (p x₁ - p (v 0)) :=
+        zcross_pos_of_dirAngle_lt hd0 hd0 hu1 (dirAngle_self hd0 ▸ hx1_pos)
+          (by rw [dirAngle_self hd0, sub_zero]; exact hv0_lt x₁ hx1_ne)
       have h1_last : 0 < zcross (p x₁ - p (v 0)) dLast :=
         zcross_pos_of_dirAngle_lt hd0 hu1 hdLast (hda_eq ▸ hx2_lt_last)
           (by linarith only [hx1_pos, hv0_lt (v lastIdx) hlast_ne])
@@ -4759,16 +4680,14 @@ private theorem hullEdge_notMem_deg_fanTri {V : Type*} {H : SimpleGraph V}
       have hz1 : 0 ≤ zcross (p x₂ - p x₁) (p (v 1) - p x₁) := hx2_eq ▸ (hv_hull k₁).2 (v 1)
       have hzL : 0 ≤ zcross (p x₂ - p x₁) (p (v lastIdx) - p x₁) :=
         hx2_eq ▸ (hv_hull k₁).2 (v lastIdx)
-      have ht_sub_eq : p x₂ - p x₁ = ((t - 1 : ℝ) : ℂ) * (p x₁ - p (v 0)) := by
-        rw [show p x₂ - p x₁ = (p x₂ - p (v 0)) - (p x₁ - p (v 0)) by ring, ht_eq]
-        push_cast
-        ring
       have hzc_id (q : ℂ) : zcross (p x₂ - p x₁) (q - p x₁) =
           (t - 1) * zcross (p x₁ - p (v 0)) (q - p (v 0)) := by
-        rw [ht_sub_eq, show q - p x₁ = (q - p (v 0)) - (p x₁ - p (v 0)) by ring]
-        simp only [zcross, Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_im,
-          Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero, add_zero]
-        ring
+        have hsub : p x₂ - p x₁ = ((t - 1 : ℝ) : ℂ) * (p x₁ - p (v 0)) := by
+          rw [show p x₂ - p x₁ = (p x₂ - p (v 0)) - (p x₁ - p (v 0)) by ring, ht_eq]
+          push_cast
+          ring
+        rw [hsub, show q - p x₁ = (q - p (v 0)) - (p x₁ - p (v 0)) by ring,
+          zcross_real_mul_left, zcross_sub_right, zcross_self, sub_zero]
       rw [hzc_id, zcross_antisymm (p (v 1) - p (v 0)) (p x₁ - p (v 0))] at hz1
       rw [hzc_id] at hzL
       rcases lt_or_gt_of_ne (sub_ne_zero.mpr ht_ne1) with hlt1 | hgt1
@@ -5120,21 +5039,9 @@ private theorem zcross_pos_of_dirAngle_wrap {d₀ a b : ℂ} (hd₀ : d₀ ≠ 0
     have hid : zcross a d₀ = -zcross d₀ a := by simp [zcross]; ring
     linarith
   rcases eq_or_lt_of_le hb_ico.1 with hb0 | hb_pos
-  · have hda_eq0 : dirAngle d₀ b = 0 := hb0.symm
-    have hb_zc : zcross d₀ b = 0 := by
-      have h1 := zcross_nonneg_of_dirAngle_le hd₀ hd₀ hb
-        (by rw [dirAngle_self hd₀, hda_eq0]) (by rw [hda_eq0]; exact Real.pi_pos.le)
-      have h2 := zcross_nonneg_of_dirAngle_le hd₀ hb hd₀
-        (by rw [dirAngle_self hd₀, hda_eq0]) (by rw [dirAngle_self hd₀]; exact Real.pi_pos.le)
-      have hid : zcross b d₀ = -zcross d₀ b := by simp [zcross]; ring
-      linarith
-    rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd₀ hb hb_zc (by linarith [Real.pi_pos]) with
+  · rcases exists_pos_scale_of_dirAngle_eq hd₀ hd₀ hb (by rw [dirAngle_self hd₀, ← hb0]) with
       ⟨r, hr, hbr⟩
-    have hmul : zcross a b = r * zcross a d₀ := by
-      rw [hbr]
-      simp only [zcross, Complex.mul_re, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
-        zero_mul, sub_zero, add_zero]; ring
-    rw [hmul]
+    rw [hbr, zcross_real_mul_right]
     exact mul_pos hr hzc_ad
   · have hang_ad : InnerProductGeometry.angle a d₀ = 2 * Real.pi - dirAngle d₀ a := by
       rw [angle_eq_dirAngle_sub hd₀ ha hd₀ hzc_ad]
@@ -5241,7 +5148,6 @@ private theorem leftTriVertex_eq_sorted_next_inner {V : Type*} [Fintype V]
     0 < zcross (zpos D.pos (g i) - zpos D.pos u)
       (zpos D.pos (g ⟨(i.val + 1) % k, Nat.mod_lt _ (by omega)⟩) - zpos D.pos u) := by
   let p := zpos D.pos
-  have hp_inj := zpos_inj D.inj
   let α : V → ℝ := fun x => dirAngle d₀ (p x - p u)
   let nextIdx : Fin k := ⟨(i.val + 1) % k, Nat.mod_lt _ (by omega)⟩
   let x := g i
@@ -5249,85 +5155,73 @@ private theorem leftTriVertex_eq_sorted_next_inner {V : Type*} [Fintype V]
   let w := leftTriVertex D hdisj hmax u x
   have hne_sub (t : Fin k) : p (g t) - p u ≠ 0 :=
     sub_ne_zero.mpr fun h =>
-      (H.ne_of_adj ((SimpleGraph.mem_neighborFinset H u (g t)).mp (hg_mem t))).symm (hp_inj h)
+      (H.ne_of_adj ((SimpleGraph.mem_neighborFinset H u (g t)).mp (hg_mem t))).symm
+        (zpos_inj D.inj h)
   have hx_adj : H.Adj u x := (SimpleGraph.mem_neighborFinset H u x).mp (hg_mem i)
   have hy_adj : H.Adj u y := (SimpleGraph.mem_neighborFinset H u y).mp (hg_mem nextIdx)
   have hw_spec := leftTriVertex_spec D hdisj hmax hx_adj (hall x hx_adj)
   rcases hg_surj w ((SimpleGraph.mem_neighborFinset H u w).mpr hw_spec.2.1) with ⟨j, hjw⟩
   have hji : j ≠ i := fun hEq => by
-    have hwx : w = x := hjw.symm.trans (congrArg g hEq)
-    have h0 := hw_spec.1
-    change 0 < zcross (p x - p u) (p w - p u) at h0
-    rw [hwx, zcross_self] at h0
+    have h0 : 0 < zcross (p x - p u) (p w - p u) := hw_spec.1
+    rw [hjw.symm.trans (congrArg g hEq), zcross_self] at h0
     exact lt_irrefl (0 : ℝ) h0
   have hj_eq : j = nextIdx := by
     by_contra hj_ne
-    have hxw_zc : 0 < zcross (p x - p u) (p w - p u) := hw_spec.1
-    have hxw_ne : p x - p u ≠ 0 := hne_sub i
-    have hww_ne : p w - p u ≠ 0 := hjw ▸ hne_sub j
-    have hyy_ne : p y - p u ≠ 0 := hne_sub nextIdx
+    let cdist (a b : ℝ) : ℝ := if a < b then b - a else b + 2 * Real.pi - a
     have hxw_ang_lt : InnerProductGeometry.angle (p x - p u) (p w - p u) < Real.pi := by
       refine lt_of_le_of_ne (InnerProductGeometry.angle_le_pi _ _) fun hpi => ?_
       rcases InnerProductGeometry.angle_eq_pi_iff.mp hpi with ⟨_, s, _, hs⟩
       have h0 : zcross (p x - p u) (p w - p u) = 0 := by
         rw [hs, Complex.real_smul, zcross_real_mul_right, zcross_self, mul_zero]
-      linarith only [hxw_zc, h0]
-    rcases lt_or_gt_of_ne hji with hji_lt | hij_lt
-    · have hα_wx : α w < α x := hjw ▸ hg_mono j i hji_lt
-      have hwrap_xw : α w + 2 * Real.pi - α x < Real.pi := by
-        have heq := angle_eq_dirAngle_sub hd0 hxw_ne hww_ne hxw_zc
-        dsimp only [α] at hα_wx ⊢
-        split_ifs at heq with hlt <;> linarith only [heq, hxw_ang_lt, hα_wx, hlt]
+      linarith only [hw_spec.1, h0]
+    have hww_ne : p w - p u ≠ 0 := hjw ▸ hne_sub j
+    have hcd_xw : cdist (α x) (α w) < Real.pi := by
+      dsimp only [cdist, α]
+      rw [← angle_eq_dirAngle_sub hd0 (hne_sub i) hww_ne hw_spec.1]
+      exact hxw_ang_lt
+    have hcd_pos (a b : V) : 0 < cdist (α a) (α b) := by
+      dsimp only [cdist]
+      split_ifs with h
+      · linarith only [h]
+      · linarith only [(dirAngle_mem_Ico d₀ (p a - p u)).2, (dirAngle_mem_Ico d₀ (p b - p u)).1]
+    have hzcross_of_cdist {a b : V} (ha : p a - p u ≠ 0) (hb : p b - p u ≠ 0)
+        (hab : α a ≠ α b) (hpi : cdist (α a) (α b) < Real.pi) :
+        0 < zcross (p a - p u) (p b - p u) := by
+      dsimp only [cdist] at hpi
+      split_ifs at hpi with hlt
+      · exact zcross_pos_of_dirAngle_lt hd0 ha hb hlt hpi
+      · exact zcross_pos_of_dirAngle_wrap hd0 ha hb (lt_of_le_of_ne (not_lt.mp hlt) hab.symm) hpi
+    have hord : (α x < α y ∧ α y < α w) ∨ (α w < α x ∧ α x < α y) ∨
+        (α y < α w ∧ α w < α x) := by
+      have hne_val : j.val ≠ nextIdx.val := fun h => hj_ne (Fin.ext h)
+      have hji_val : j.val ≠ i.val := fun h => hji (Fin.ext h)
       rcases Nat.lt_or_ge (i.val + 1) k with hilt | hige
-      · have hnext_eq : nextIdx = ⟨i.val + 1, hilt⟩ := Fin.ext (Nat.mod_eq_of_lt hilt)
-        have hα_xy : α x < α y := hg_mono i nextIdx (hnext_eq.symm ▸ Fin.mk_lt_mk.mpr (by omega))
-        have h1 := zcross_pos_of_dirAngle_lt hd0 hxw_ne hyy_ne hα_xy (by
-          have hy_ico := dirAngle_mem_Ico d₀ (p y - p u)
-          have hw_ico := dirAngle_mem_Ico d₀ (p w - p u)
-          dsimp only [α] at hy_ico hwrap_xw ⊢
-          linarith only [hy_ico.2, hw_ico.1, hwrap_xw])
-        have h2 := zcross_pos_of_dirAngle_wrap hd0 hyy_ne hww_ne
-          (by linarith only [hα_wx, hα_xy]) (by linarith only [hwrap_xw, hα_xy])
-        exact no_neighbor_between_of_leftTri D hdisj hw_spec hy_adj h1 h2
-      · have hk_pos : 0 < k := by omega
-        have hnext_eq : nextIdx = ⟨0, hk_pos⟩ := Fin.ext (by
+      · have hn_val : nextIdx.val = i.val + 1 := Nat.mod_eq_of_lt hilt
+        have hxy : α x < α y := hg_mono i nextIdx (Fin.lt_def.mpr (by omega))
+        rcases lt_or_gt_of_ne hji_val with hlt | hgt
+        · exact Or.inr (Or.inl ⟨hjw ▸ hg_mono j i (Fin.lt_def.mpr hlt), hxy⟩)
+        · exact Or.inl ⟨hxy, hjw ▸ hg_mono nextIdx j (Fin.lt_def.mpr (by omega))⟩
+      · have hn_val : nextIdx.val = 0 := by
           change (i.val + 1) % k = 0
-          rw [show i.val + 1 = k by omega, Nat.mod_self])
-        have hj_pos : ⟨0, hk_pos⟩ < j :=
-          lt_of_le_of_ne (Fin.mk_le_mk.mpr (Nat.zero_le j.val)) fun h0 =>
-            hj_ne (h0.symm.trans hnext_eq.symm)
-        have hα_yw : α y < α w := by
-          dsimp only [y]
-          rw [hnext_eq, ← hjw]
-          exact hg_mono ⟨0, hk_pos⟩ j hj_pos
-        have h1 := zcross_pos_of_dirAngle_wrap hd0 hxw_ne hyy_ne
-          (by linarith only [hα_wx, hα_yw]) (by linarith only [hwrap_xw, hα_yw])
-        have h2 := zcross_pos_of_dirAngle_lt hd0 hyy_ne hww_ne hα_yw (by
-          have hy_ico := dirAngle_mem_Ico d₀ (p y - p u)
-          have hx_ico := dirAngle_mem_Ico d₀ (p x - p u)
-          dsimp only [α] at hwrap_xw ⊢
-          linarith only [hx_ico.2, hy_ico.1, hwrap_xw])
-        exact no_neighbor_between_of_leftTri D hdisj hw_spec hy_adj h1 h2
-    · have hilt : i.val + 1 < k := by omega
-      have hnext_eq : nextIdx = ⟨i.val + 1, hilt⟩ := Fin.ext (Nat.mod_eq_of_lt hilt)
-      have hα_xy : α x < α y := hg_mono i nextIdx (hnext_eq.symm ▸ Fin.mk_lt_mk.mpr (by omega))
-      have hnj_lt : nextIdx < j := Fin.mk_lt_mk.mpr (by
-        have hne_val : j.val ≠ i.val + 1 := fun h => hj_ne (Fin.ext (by
-          dsimp only [nextIdx]
-          rw [Nat.mod_eq_of_lt hilt, h]))
-        have : i.val < j.val := hij_lt
-        rw [Nat.mod_eq_of_lt hilt]
-        omega)
-      have hα_yw : α y < α w := hjw ▸ hg_mono nextIdx j hnj_lt
-      have hxw_diff : α w - α x < Real.pi := by
-        have heq := angle_eq_dirAngle_sub hd0 hxw_ne hww_ne hxw_zc
-        dsimp only [α] at hα_xy hα_yw ⊢
-        split_ifs at heq with hlt
-        · linarith only [heq, hxw_ang_lt]
-        · exact absurd (lt_trans hα_xy hα_yw) hlt
-      exact no_neighbor_between_of_leftTri D hdisj hw_spec hy_adj
-        (zcross_pos_of_dirAngle_lt hd0 hxw_ne hyy_ne hα_xy (by linarith only [hxw_diff, hα_yw]))
-        (zcross_pos_of_dirAngle_lt hd0 hyy_ne hww_ne hα_yw (by linarith only [hxw_diff, hα_xy]))
+          rw [show i.val + 1 = k by omega, Nat.mod_self]
+        exact Or.inr (Or.inr ⟨hjw ▸ hg_mono nextIdx j (Fin.lt_def.mpr (by omega)),
+          hjw ▸ hg_mono j i (Fin.lt_def.mpr (by omega))⟩)
+    have hadd : cdist (α x) (α y) + cdist (α y) (α w) = cdist (α x) (α w) := by
+      dsimp only [cdist]
+      rcases hord with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
+      · rw [ite_eq_left h1, ite_eq_left h2, ite_eq_left (h1.trans h2)]
+        ring
+      · rw [ite_eq_left h2, ite_eq_right (h1.trans h2).not_gt, ite_eq_right h1.not_gt]
+        ring
+      · rw [ite_eq_right (h1.trans h2).not_gt, ite_eq_left h1, ite_eq_right h2.not_gt]
+        ring
+    exact no_neighbor_between_of_leftTri D hdisj hw_spec hy_adj
+      (hzcross_of_cdist (hne_sub i) (hne_sub nextIdx)
+        (by rcases hord with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> linarith only [h1, h2])
+        (by linarith only [hadd, hcd_xw, hcd_pos y w]))
+      (hzcross_of_cdist (hne_sub nextIdx) hww_ne
+        (by rcases hord with ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> linarith only [h1, h2])
+        (by linarith only [hadd, hcd_xw, hcd_pos x y]))
   have hwy : w = y := hjw.symm.trans (congrArg g hj_eq)
   refine ⟨hwy, ?_⟩
   have h0 := hw_spec.1
@@ -5489,9 +5383,7 @@ private theorem hull_vertex_exists_left_of_neighbor {V : Type*} [Fintype V] [Dec
   · exact ⟨prv, zcross_pos_of_dirAngle_lt hd0 hx_ne hprv_ne hx_lt hdiff⟩
   · have hx0 : dirAngle d₀ (p x - p u) = 0 := by
       linarith only [(dirAngle_mem_Ico d₀ (p x - p u)).1, hbd.2.2.2, hdiff]
-    have hx_zc := zcross_eq_zero_of_dirAngle_eq hd0 hd0 hx_ne
-      (by rw [dirAngle_self hd0, hx0]) (hx0.symm ▸ Real.pi_pos.le)
-    rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd0 hx_ne hx_zc (hx0.symm ▸ Real.pi_pos) with
+    rcases exists_pos_scale_of_dirAngle_eq hd0 hd0 hx_ne (by rw [dirAngle_self hd0, hx0]) with
       ⟨rx, hrx, hpx⟩
     rcases zcross_noncollinear_left D hnoncol (hv_hull k).1 (hv_hull k).2 with ⟨w₀, hw₀⟩
     exact ⟨w₀, by rw [hpx, zcross_real_mul_left]; exact mul_pos hrx hw₀⟩
@@ -5543,9 +5435,7 @@ private theorem hull_vertex_leftTri_eq_next {V : Type*} [Fintype V] [DecidableEq
     rcases eq_or_lt_of_le hw_pi with hw_eq | hw_lt
     · rcases eq_or_lt_of_le (dirAngle_mem_Ico d₀ (p x - p u)).1 with hx0 | hx_pos
       · exfalso
-        have hx_zc0 := zcross_eq_zero_of_dirAngle_eq hd0 hd0 hx_ne
-          (by rw [dirAngle_self hd0, hx0]) (hx0 ▸ Real.pi_pos.le)
-        rcases pos_scale_of_zcross_zero_of_dirAngle_lt hd0 hx_ne hx_zc0 (hx0 ▸ Real.pi_pos) with
+        rcases exists_pos_scale_of_dirAngle_eq hd0 hd0 hx_ne (by rw [dirAngle_self hd0, ← hx0]) with
           ⟨sx, _, hsx⟩
         have hw_ang : InnerProductGeometry.angle d₀ (p w - p u) = Real.pi :=
           (dirAngle_eq_angle_of_nonneg hd0 hw_ne hbd_w.1).symm.trans hw_eq

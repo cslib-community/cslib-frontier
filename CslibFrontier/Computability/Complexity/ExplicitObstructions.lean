@@ -49,6 +49,7 @@ import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -425,21 +426,17 @@ theorem exists_injective_polyHashMod {n w : ℕ} (hw : w ≠ 0) (S : Finset (Bit
         simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha
         rw [Multiset.mem_toFinset, Polynomial.mem_roots hQne, Polynomial.IsRoot.def,
           Polynomial.eval_map, ← Polynomial.aeval_def, map_sub, ha, sub_self]
-      have hdegP : P.degree < n := by
-        refine (degree_sub_le _ _).trans_lt (max_lt ?_ ?_)
-        · simpa using degree_polyOfBits_lt (List.ofFn p.1)
-        · simpa using degree_polyOfBits_lt (List.ofFn p.2)
-      have hnatP : P.natDegree < n := by
-        rw [degree_eq_natDegree hPne] at hdegP
-        exact_mod_cast hdegP
-      have hnatQ : Q.natDegree ≤ P.natDegree := Polynomial.natDegree_map_le
+      have _ : (polyOfBits (List.ofFn p.1)).degree < n := by
+        simpa using degree_polyOfBits_lt (List.ofFn p.1)
+      have _ : (polyOfBits (List.ofFn p.2)).degree < n := by
+        simpa using degree_polyOfBits_lt (List.ofFn p.2)
       calc
         (Finset.univ.filter fun a : BinaryField w =>
             aeval a (polyOfBits (List.ofFn p.1)) = aeval a (polyOfBits (List.ofFn p.2))).card
             ≤ Q.roots.toFinset.card := Finset.card_le_card hsub
         _ ≤ Q.roots.card := Multiset.toFinset_card_le _
         _ ≤ Q.natDegree := Polynomial.card_roots' Q
-        _ ≤ n := (hnatQ.trans hnatP.le)
+        _ ≤ n := by nat_degree
   have hbad_lt : bad.card < Fintype.card (BinaryField w) := by
     rw [BinaryField.card hw]
     calc

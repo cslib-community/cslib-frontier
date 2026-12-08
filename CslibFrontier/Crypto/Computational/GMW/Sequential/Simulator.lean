@@ -28,6 +28,7 @@ import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Multi-session zero-knowledge simulator and PRG reduction for sequentially amplified GMW
@@ -1035,42 +1036,32 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
   let d := hV.2.choose_spec.choose_spec.choose_spec.choose_spec.choose_spec.choose
   have htotal := computableInPolyTime_totalLen hf
   have hlength := PRG.polyTime_length hg hlen
-  have hn_in := ComputableInPolyTime.fst encUnary (encProd enc (encProd encBits encAux))
-  have hrest_in := ComputableInPolyTime.snd encUnary (encProd enc (encProd encBits encAux))
-  have ha_in := hrest_in.fst'
-  have hw_in := hrest_in.snd'.fst'
-  have haux_in := hrest_in.snd'.snd'
   let wordFn (p : ℕ × (α × (List Bool × Aux))) : List Bool :=
     encIn (p.1, p.2.1, zV p.2.2.2)
-  have hwordFn : ComputableInPolyTime wordFn input encBits :=
-    (ComputableInPolyTime.of_eq (encIn := encIn) (encOut := encBits) fun _ => rfl).comp'
-      (hn_in.prod (ha_in.prod (hzV.comp' haux_in)))
-  have hclockBits := (ComputableInPolyTime.const c).unary_mul'
-    ((ComputableInPolyTime.unary_pow d).comp'
-      (ComputableInPolyTime.length_bits.unary_add' (.const 1)))
-  have hTFn := hclockBits.comp' hwordFn
+  have hwordFn : ComputableInPolyTime wordFn input encBits := by
+    have hpack : ComputableInPolyTime
+        (fun p : ℕ × (α × (List Bool × Aux)) => (p.1, p.2.1, zV p.2.2.2)) input encIn := by
+      realize_ppt [input, encIn]
+    exact hpack.encoding_comp
   let encTestIn := encProd (encProd input encBits) (encList encBits)
-  have hqp := (ComputableInPolyTime.fst (encProd input encBits) (encList encBits)).fst'
-  have hqn := hn_in.comp' hqp
-  have hqs := hqn.unary_add' (.const 7)
-  have hrun := isPPTOn_runAllSessionsWithPads machine hg hf
-    hqn hqs (hlength.comp' hqs) (hTFn.comp' hqp) (hqn.unary_add' (.const 1)) (hk.comp' hqn)
-    (ha_in.comp' hqp) (hw_in.comp' hqp) (hwordFn.comp' hqp)
-    (.snd (encProd input encBits) (encList encBits))
-  have hrp := (ComputableInPolyTime.fst encTestIn encBits).fst'.fst'
-  have hadvPrep := hadv.preprocess
-    (((hn_in.comp' hrp).prod ((ha_in.comp' hrp).prod (hzA.comp' (haux_in.comp' hrp)))).prod
-      (.snd encTestIn encBits))
-  have htest := hrun.bind_with
-    (second := fun (q : ((ℕ × (α × (List Bool × Aux))) × List Bool) × List (List Bool))
-      (view : List Bool) => adversary q.1.1.1 q.1.1.2.1 (zA q.1.1.2.2.2) view) hadvPrep
-  have hp1 := ComputableInPolyTime.fst input encBits
-  have hn1 := hn_in.comp' hp1
-  have hs1 := hn1.unary_add' (.const 7)
-  have hm1 := hlength.comp' hs1
-  have ha1 := ha_in.comp' hp1
-  have hcount1 := (hk.comp' hn1).unary_mul'
-    ((hn1.unary_add' (.const 1)).unary_mul' (htotal.comp' ha1))
+  have hrun : IsPPTOn encTestIn encBits (fun q =>
+      runAllSessionsWithPads machine generator
+        (q.1.1.1 + 7) (length (q.1.1.1 + 7))
+        (c * ((wordFn q.1.1).length + 1) ^ d)
+        (q.1.1.1 + 1) (k q.1.1.1)
+        (f q.1.1.2.1) q.1.1.2.2.1 (wordFn q.1.1) q.2) :=
+    isPPTOn_runAllSessionsWithPads machine hg hf
+      (n := fun q => q.1.1.1)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have htest : IsPPTOn encTestIn encBool (fun q => do
+      let view ← runAllSessionsWithPads machine generator
+        (q.1.1.1 + 7) (length (q.1.1.1 + 7))
+        (c * ((wordFn q.1.1).length + 1) ^ d)
+        (q.1.1.1 + 1) (k q.1.1.1)
+        (f q.1.1.2.1) q.1.1.2.2.1 (wordFn q.1.1) q.2
+      adversary q.1.1.1 q.1.1.2.1 (zA q.1.1.2.2.2) view) := by
+    realize_ppt [encTestIn]
   have hseq := isPPTOn_sequenceTest (input := encProd input encBits) (sample := encBits)
     (replacement := fun p => BitString.sampleList (length (p.1.1 + 7)))
     (original := fun p => generator <$> BitString.sampleList (p.1.1 + 7))
@@ -1083,9 +1074,7 @@ private theorem isPPTOn_gmwSeqViewReduction_aux {α Aux : Type}
         (f p.1.2.1) p.1.2.2.1 (wordFn p.1) xs
       adversary p.1.1 p.1.2.1 (zA p.1.2.2.2) view)
     (challenge := fun p => p.2)
-    (isPPTOn_sampleList.preprocess hm1)
-    ((isPPTOn_sampleList.preprocess hs1).map hg)
-    hcount1 htest (ComputableInPolyTime.snd input encBits)
+    (by realize_ppt) (by realize_ppt) (by realize_ppt) htest (by realize_ppt)
   exact (congrArg (IsPPTOn _ _) (by
     funext ⟨⟨n, a, w, aux⟩, challenge⟩
     simp only [gmwSeqViewReduction, encIn, hV, ↓reduceDIte, machine, c, d, wordFn])).mp hseq

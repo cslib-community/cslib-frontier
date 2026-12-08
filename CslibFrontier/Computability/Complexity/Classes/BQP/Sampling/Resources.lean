@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling
 public import CslibFrontier.Probability.RankDecoder.Native
 public import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Native resources for exact quantum output sampling
@@ -50,13 +47,7 @@ private theorem poly_restorePositions {S : α → List ℕ} {X bits : α → Lis
     (hX : ComputableInPolyTime X enc encBits)
     (hbits : ComputableInPolyTime bits enc encBits) :
     ComputableInPolyTime (fun a => restorePositions (S a) (X a) (bits a)) enc encBits := by
-  unfold restorePositions
-  refine mapToBitsWithInput (range.comp (length_bits.comp hX)) ?_
-  have hpos := hS.comp (fst enc encUnary)
-  have hi := snd enc encUnary
-  refine ite_decide (decide_mem hpos hi) ?_ ?_
-  · exact bitsGetDWithInput (hbits.comp (fst enc encUnary)) (idxOfWithInput hpos hi) false
-  · exact bitsGetDWithInput (hX.comp (fst enc encUnary)) hi false
+  polytime [restorePositions]
 
 /-- The native generator samples exactly the number of bits used by the circuit's Hadamards.
 The polynomial-time guarantee is only for this seed generator. -/
@@ -83,14 +74,13 @@ theorem exists_expTimePolySpace_decodeOutput {gs : α → List GateCode} {X seed
   have hS := poly_targets hgs
   have hd := (length_list encUnary).comp hS
   have hr := bitsBinaryValue.comp hseed
-  have ha : ComputableInPolyTime (fun s : RankDecoder.State α => s.input)
-      (RankDecoder.stateEncoding enc) enc :=
-    RankDecoder.stateEncoding_input_polyTime enc .id'
+  have ha := RankDecoder.stateEncoding_input_polyTime enc .id'
   have hpre : ComputableInPolyTime (fun s : RankDecoder.State α => s.prefix ++ [false])
-      (RankDecoder.stateEncoding enc) encBits :=
-    bitsAppend (RankDecoder.stateEncoding_prefix_polyTime enc .id') (const [false])
-  obtain ⟨A, cm, hm⟩ := exists_expTimePolySpace_prefixGap (hgs.comp ha) (hX.comp ha)
-    (hS.comp ha) hpre (fun s => hwf s.input)
+      (RankDecoder.stateEncoding enc) encBits := by
+    have := RankDecoder.stateEncoding_prefix_polyTime enc .id'
+    polytime
+  obtain ⟨A, cm, hm⟩ := exists_expTimePolySpace_prefixGap (by polytime) (by polytime)
+    (by polytime) hpre (fun s => hwf s.input)
     (fun s _ hj => GateCode.lt_of_mem_targets (hwf s.input) hj)
     (fun s => GateCode.targets_length_le (gs s.input))
   let c := RankDecoder.nativeCertificate
@@ -103,12 +93,12 @@ theorem exists_expTimePolySpace_decodeOutput {gs : α → List GateCode} {X seed
   have hpost : ComputableInPolyTime (fun p : α × List Bool =>
       restorePositions (GateCode.targets (gs p.1)) (X p.1) p.2)
       (encProd enc encBits) encBits :=
-    poly_restorePositions (hS.comp (fst _ _)) (hX.comp (fst _ _)) (snd _ _)
-  have hid : ComputableInPolyTime (fun a : α => a) enc enc := of_eq fun _ => rfl
-  let ci := NativeCertificate.ofPolyTime hid
+    poly_restorePositions (by polytime) (by polytime) (by polytime)
+  let ci := NativeCertificate.ofPolyTime (id' (encIn := enc))
   let result := ((NativeCertificate.ofPolyTime hpost).comp (ci.prod c)).congr (fun _ => rfl)
   refine ⟨A, result, ?_⟩
-  have hpaired := (NativeCertificate.expTimePolySpace_ofPolyTime hid (fun _ => 0)).prod hc
+  have hpaired := (NativeCertificate.expTimePolySpace_ofPolyTime
+    (id' (encIn := enc)) (fun _ => 0)).prod hc
   exact (hpaired.comp_ofPolyTime hpost).mono (fun _ => by simp)
 
 /-- **Worst-case native time and simultaneous polynomial workspace for the complete decoder.**

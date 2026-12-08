@@ -262,7 +262,7 @@ private def layoutInitBaseMem (a : ℕ) : ℕ :=
 /-- Memory state on `[0, 40)` with `ClmulTabRep 20 2 16` covering `144`-bit seed streams. -/
 private noncomputable def layoutInitState : Memory.State :=
   (Memory.spec 0).clientState ⟨layoutInitBaseMem, 40⟩
-    (initClmulTabGenProg ((⟨20, 2, 16⟩, 0), 2 ^ 4))
+    (initClmulTabGenProg (2, clmulLayout 20 2 16))
 
 private theorem layoutInitState_spec :
     ClmulTabRep 20 2 16 layoutInitState.mem ∧ layoutInitState.frontier = 40 ∧
@@ -274,12 +274,12 @@ private theorem layoutInitState_spec :
       dsimp only [Fits, layoutInitBaseMem]
       split_ifs
       all_goals decide⟩
-  obtain ⟨_, h⟩ := initClmulTabGenProg_framedTriple (w := 16) (clmulBase := 20) (b_tri := 2)
+  have h := initClmulTabGenProg_framedTriple (w := 16) (clmulBase := 20) (b_tri := 2)
     (s₀ := ⟨layoutInitBaseMem, 40⟩) hwf₀
     (by
       change 20 + packedWords 16 4 16 ≤ 40
       decide)
-  obtain ⟨_, _, hmod, _, hfr, hwf, hrep⟩ := framedTriple_iff.mp h
+  obtain ⟨_, _, hmod, hfr, hwf, hrep⟩ := framedTriple_iff.mp h
   rw [clientState_width] at hmod hfr hwf hrep
   refine ⟨hrep, hfr, hwf, fun a ha hnot => hmod.2 a ha ?_⟩
   simp only [Set.mem_Ico, hpk]

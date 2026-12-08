@@ -306,8 +306,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
           ⟨r, -, ct, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, by lia, ?_⟩
-        simp only [encList_cons, List.length_append, length_delimit, encBits_apply]
-        lia
+        enc_len
       · supp_cases hresult [hreq, Bool.false_eq_true, hlenEq]
         exact ⟨trivial, by simp, by lia⟩
     · simp only [hreq, ↓reduceIte] at hresult
@@ -317,8 +316,7 @@ theorem isOraclePPT_ccaToStrongPRPAdversary {adversary : CCAAdversary}
       · supp_cases hresult with ⟨block, ⟨raw, -, rfl⟩, rfl⟩
         have := List.length_take_le (2 * caller.1) raw
         refine ⟨trivial, ?_, by lia⟩
-        simp only [encSilentOption_some, encBits_apply, List.length_cons, List.length_drop]
-        lia
+        enc_len [List.length_drop]
       · supp_cases hresult
         exact ⟨trivial, by simp, by lia⟩
   unfold ccaToStrongPRPAdversary

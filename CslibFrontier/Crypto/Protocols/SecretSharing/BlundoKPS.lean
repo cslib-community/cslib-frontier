@@ -12,6 +12,7 @@ public import CslibFrontier.Probability.PMF.Independence
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Data.Fintype.Pi
@@ -310,10 +311,7 @@ theorem coeff_keyPoly (A : SymBivar F t) (x : F) (k : ℕ) :
 theorem keyPoly_degree_lt (A : SymBivar F t) (x : F) :
     (keyPoly A x).degree < ((t + 1 : ℕ) : WithBot ℕ) := by
   rw [keyPoly]
-  refine lt_of_le_of_lt (Polynomial.degree_sum_le Finset.univ _)
-    ((Finset.sup_lt_iff (WithBot.bot_lt_coe (t + 1))).mpr fun j _ => ?_)
-  refine lt_of_le_of_lt (Polynomial.degree_C_mul_X_pow_le _ _) ?_
-  exact WithBot.coe_lt_coe.mpr j.isLt
+  nat_degree
 
 /-- **Exact non-interactive key agreement**: `pairKey A x y = pairKey A y x` for all `x, y : F`. -/
 theorem pairKey_symm (A : SymBivar F t) (x y : F) :

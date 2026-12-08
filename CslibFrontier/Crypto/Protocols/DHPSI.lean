@@ -12,9 +12,9 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.Finset.Powerset
 import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UniformRelabel
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.Powerset
 
@@ -429,11 +429,9 @@ theorem map_clientRound1_uniform (α : (ZMod q)ˣ) (A : Finset X) :
   have hdrop :
       ((PMF.uniformOfFintype (X → G)).map fun H => clientRound1 H α A) =
         (PMF.uniformOfFintype (X → G)).map fun H => A.image H := by
-    rw [show (fun H : X → G => clientRound1 H α A) = (fun H => A.image H) ∘ eScale from by
-        funext H
-        ext g
-        simp [clientRound1, blindSet, eScale],
-      ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform eScale with H
+    ext g
+    simp [clientRound1, blindSet, eScale]
   let eCard : A ≃ Fin A.card := Fintype.equivFinOfCardEq (Fintype.card_coe A)
   let e : Fin A.card ↪ X :=
     ⟨fun i => (eCard.symm i).val, fun _ _ h => eCard.symm.injective (Subtype.ext h)⟩
@@ -461,12 +459,9 @@ theorem map_clientRound1_embedding [Nonempty (X ↪ G)] (α : (ZMod q)ˣ) (A : F
   have hdrop :
       ((PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => clientRound1 H α A) =
         (PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => A.image H := by
-    rw [show (fun H : X ↪ G => clientRound1 H α A) =
-        (fun H : X ↪ G => A.image H) ∘ (Equiv.refl X).embeddingCongr (MulAction.toPerm α) from by
-        funext H
-        ext g
-        simp [clientRound1, blindSet],
-      ← PMF.map_comp, PMF.uniformOfFintype_map_equiv]
+    relabel_uniform ((Equiv.refl X).embeddingCongr (MulAction.toPerm (β := G) α)) with H
+    ext g
+    simp [clientRound1, blindSet]
   rw [hdrop]
   set ν : PMF (Finset G) := (PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => A.image H
   let H₀ : X ↪ G := Classical.arbitrary (X ↪ G)
@@ -522,9 +517,7 @@ theorem map_clientView_uniform (α β : (ZMod q)ˣ) (A B : Finset X) :
       (PMF.uniformOfFintype (A → G)).bind fun hA =>
         (PMF.uniformOfFintype ({x : X // x ∉ A} → G)).map fun hC =>
           clientView (eSplit.symm (hA, hC)) α β A B := by
-    rw [← PMF.uniformOfFintype_map_equiv eSplit.symm, PMF.map_comp,
-      ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def]
+    relabel_uniform eSplit.symm
   rw [hsplit]
   refine congrArg _ (funext fun hA => ?_)
   let eB : Fin (B \ A).card ≃ {x : X // x ∈ B \ A} :=
@@ -569,11 +562,9 @@ theorem map_clientView_uniform (α β : (ZMod q)ˣ) (A B : Finset X) :
       rw [Finset.filter_true_of_mem fun x _ => x.property, Finset.attach_eq_univ]
     · simp only [clientView, simClientView, serverRound2, clientRound1, hsplitB,
         himgSub Finset.inter_subset_left, himgDiff]
-  rw [show (fun hC => clientView (eSplit.symm (hA, hC)) α β A B) =
-      (simClientView A (A ∩ B) (B \ A).card α β hA) ∘
-        (fun f : {x : X // x ∉ A} → G => fun i => f (emb i)) ∘ eScale from funext hinner,
-    ← PMF.map_comp, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv eScale,
-    PMF.uniformOfFintype_pi_map_comp_embedding emb]
+  rw [← PMF.uniformOfFintype_pi_map_comp_embedding emb]
+  relabel_uniform eScale with hC
+  exact hinner hC
 
 /-- Under a uniform injective random oracle `H : X ↪ G` with fixed keys `α, β`, replacing `B₁`
 with any `B₂` sharing `A ∩ B₁ = A ∩ B₂` and `B₁.card = B₂.card` leaves the semi-honest client
@@ -583,10 +574,8 @@ theorem map_clientView_embedding_eq_of_inter_eq_card_eq [Nonempty (X ↪ G)] (α
     ((PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => clientView H α β A B₁) =
       (PMF.uniformOfFintype (X ↪ G)).map fun H : X ↪ G => clientView H α β A B₂ := by
   obtain ⟨π, hfix, himg⟩ := exists_perm_fixing_image_eq hinter hcard
-  conv_lhs =>
-    rw [← PMF.uniformOfFintype_map_equiv (π.symm.embeddingCongr (Equiv.refl G)), PMF.map_comp]
-  congr 1
-  funext H
+  symm
+  relabel_uniform (π.symm.embeddingCongr (Equiv.refl G)) with H
   have hcoe : (⇑((π.symm.embeddingCongr (Equiv.refl G)) H) : X → G) = H ∘ π := by
     funext x
     simp
@@ -601,7 +590,6 @@ theorem map_clientView_embedding_eq_of_inter_eq_card_eq [Nonempty (X ↪ G)] (α
     simp only [clientRound1]
     congr 1
     rw [← Finset.image_image, himg]
-  dsimp only [Function.comp_apply]
   rw [hcoe]
   simp only [clientView, serverRound2, hrest, himgA, himgB]
 

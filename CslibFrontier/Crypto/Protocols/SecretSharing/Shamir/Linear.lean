@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.Uniform
 public import Cslib.Crypto.Protocols.SecretSharing.Shamir
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Shamir Secret-Sharing Algebraic Homomorphisms, Multiplicative Property, and Marginal Uniformity
@@ -383,18 +383,10 @@ theorem degree_mulTailPolynomial_lt {t : ℕ} (a : F) {t₁ : _root_.Polynomial 
   · have h0 {p : _root_.Polynomial F} (hp : p.degree < (0 : ℕ)) : p = 0 :=
       _root_.Polynomial.degree_eq_bot.mp (WithBot.lt_coe_bot.mp (by simpa using hp))
     simp [mulTailPolynomial, h0 ht₁, h0 ht₂]
-  · have hle {p : _root_.Polynomial F} (hp : p.degree < ((k + 1 : ℕ) : WithBot ℕ)) :
-        p.natDegree ≤ k := by
-      rcases eq_or_ne p 0 with rfl | hp0
-      · simp
-      · exact Nat.lt_succ_iff.mp ((_root_.Polynomial.natDegree_lt_iff_degree_lt hp0).mpr hp)
-    have h₁ := hle ht₁
-    have h₂ := hle ht₂
-    refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
+  · refine _root_.Polynomial.degree_le_natDegree.trans_lt ?_
     norm_cast
-    dsimp only [mulTailPolynomial]
-    compute_degree
-    omega
+    unfold mulTailPolynomial
+    nat_degree
 
 /-- Coefficient vector in `Fin (2 * t) → F` of the degree-`< 2 * t` tail polynomial of the product
 of two degree-$\le t$ Shamir sharing polynomials. -/

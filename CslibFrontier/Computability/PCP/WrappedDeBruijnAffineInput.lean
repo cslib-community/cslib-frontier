@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.BinaryAffineVerifier
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnColoring
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Affine verifier inputs for wrapped coloring
@@ -135,12 +134,11 @@ theorem computableInPolyTime_wrappedDeBruijnAffineInput {I : Type} {enc : I ↪ 
       fun x => 2 ^ ((clockTail x).length + k x + 2)) :
     ComputableInPolyTime (fun x => wrappedDeBruijnAffineInput (clockTail x) (k x) (answerDegree x)
       (terms x) (labelingWidth x) (quotientWidth x)) enc BinaryAffineVerifierInput.enc := by
-  have hrank := unary_add' (unary_add' (length_bits.comp hclock) hk) (const 2)
-  have hroots := bitsEnumList_of_polyBounded hrank hbudget
+  have hroots := bitsEnumList_of_polyBounded (by polytime) hbudget
   have hslots := computableInPolyTime_wrappedDeBruijnAffineSlots hclock hk
   have htail := computableInPolyTime_wrappedDeBruijnVerifierModulusTail
     hslots.length_list' hdegree hroots.length_list'
   exact BinaryAffineVerifierInput.enc_mk_polyTime htail hroots hslots hterms hlabeling hquotient
-    (length_bits.comp htail)
+    (by polytime)
 
 end Cslib.PCP

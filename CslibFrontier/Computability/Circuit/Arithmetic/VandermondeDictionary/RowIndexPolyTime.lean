@@ -11,12 +11,12 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictiona
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
 /-!
@@ -50,18 +50,7 @@ private theorem update_polyTime :
     ComputableInPolyTime (fun p : (ℕ × List ℕ) × ℕ => update p.1.1 p.2 p.1.2)
       (encProd (encProd encUnary (encList encNat)) encUnary) (encList encNat) := by
   unfold update
-  apply mapWithInput (encA := encUnary)
-  · fun_prop
-  · apply binary_add'
-    · apply listGetDWithInput <;> fun_prop
-    · let encIn := encProd (encProd (encProd encUnary (encList encNat)) encUnary) encUnary
-      have hc : ComputableInPolyTime (fun p : ((ℕ × List ℕ) × ℕ) × ℕ =>
-          decide (p.1.2 ≤ p.2)) encIn encBool := unary_le' (by fun_prop) (by fun_prop)
-      simpa only [decide_eq_true_eq] using hc.ite
-        (listGetDWithInput (by fun_prop : ComputableInPolyTime
-          (fun p : ((ℕ × List ℕ) × ℕ) × ℕ => p.1.1.2) encIn (encList encNat))
-          (unary_sub' (by fun_prop : ComputableInPolyTime Prod.snd encIn encUnary)
-            (by fun_prop : ComputableInPolyTime (fun p => p.1.2) encIn encUnary)) 0) (const 0)
+  polytime
 
 private theorem length_enc_table (A : ℕ) (cs : List ℕ) :
     (encList encNat (table A cs)).length ≤ (A + 1) * (2 * (cs.length + 1) + 1) := by
@@ -81,8 +70,7 @@ private theorem table_polyTime :
   have h := foldlWith (encA := encUnary) (encL := encList encUnary) (encB := encList encNat)
     (encP := encUnary) (encIn := encIn) (par := Prod.fst) (list := fun p => p.2.reverse)
     (init := fun p => List.replicate (p.1 + 1) 1) (step := fun a t c => update a c t)
-    (fst _ _) ((listReverse encUnary).comp (snd _ _))
-    (replicate (unary_succ.comp (fst _ _)) (const _)) update_polyTime (B := B) (by growth_poly)
+    (by polytime) (by polytime) (by polytime) update_polyTime (B := B) (by growth_poly)
     (fun p i _ => ?_)
   · convert h using 1
     funext p
@@ -133,17 +121,14 @@ private abbrev encStep := encProd encState (encList encUnary)
 
 private theorem decodeStep_polyTime :
     ComputableInPolyTime (fun p : DecodeState × List ℕ => decodeStep p.1 p.2) encStep encState := by
-  let st := fst encState (encList encUnary)
-  let costs := snd encState (encList encUnary)
-  let a := st.fst'.fst'
-  let k := st.fst'.snd'
-  let out := st.snd'
-  have z := count_polyTime.comp (a.prod ((tail (encA := encUnary)).comp costs))
-  have test := binary_lt' k z
-  have hfalse := (a.prod k).prod (bitsAppend out (const [false]))
-  have htrue := ((unary_sub' a ((headD (encA := encUnary) 0).comp costs)).prod
-    (binary_sub' k z)).prod (bitsAppend out (const [true]))
-  simpa only [decodeStep, Function.comp_apply, decide_eq_true_eq] using test.ite hfalse htrue
+  have hcount : ComputableInPolyTime (fun p : DecodeState × List ℕ => count p.2.tail p.1.1.1)
+      encStep encNat :=
+    count_polyTime.comp (g := fun p : DecodeState × List ℕ => (p.1.1.1, p.2.tail)) (by polytime)
+  change ComputableInPolyTime (fun p : DecodeState × List ℕ =>
+    if p.1.1.2 < count p.2.tail p.1.1.1 then ((p.1.1.1, p.1.1.2), p.1.2 ++ [false])
+    else ((p.1.1.1 - p.2.headD 0, p.1.1.2 - count p.2.tail p.1.1.1), p.1.2 ++ [true]))
+    encStep encState
+  polytime
 
 /-- With costs and capacity in unary and rank in binary, the row-mask decoder `unrank` runs
 in polynomial time on a multitape Turing machine. Its output is the raw bit string. -/
@@ -152,15 +137,9 @@ theorem unrank_polyTime :
       (encProd (encProd encUnary encNat) (encList encUnary)) encBits := by
   let encIn := encProd (encProd encUnary encNat) (encList encUnary)
   let step := decodeStep
-  have hsuffix : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => suffixes p.2)
-      encIn (encList (encList encUnary)) := by
-    unfold suffixes
-    apply mapWithInput (encA := encUnary)
-    · fun_prop
-    · apply listDropWithInput <;> fun_prop
   have h := foldl_of_bounded_growth (encA := encList encUnary) (encL := encList (encList encUnary))
-    (encB := encState) (encIn := encIn) (init := fun p => (p.1, [])) (step := step) hsuffix
-    ((fst (encProd encUnary encNat) (encList encUnary)).prod (const [])) decodeStep_polyTime
+    (encB := encState) (encIn := encIn) (list := fun p => suffixes p.2) (init := fun p => (p.1, []))
+    (step := step) (by polytime [suffixes]) (by polytime) decodeStep_polyTime
     (growth := 1) (fun state costs => ?_)
   · have ho := (snd (encProd encUnary encNat) encBits).comp h
     refine ho.of_enc_eq fun p => ?_

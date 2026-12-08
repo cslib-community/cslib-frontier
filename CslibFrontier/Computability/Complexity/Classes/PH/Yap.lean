@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Yap's theorem (`coNP ⊆ NP/poly ⇒ PH = Σ₃`)
@@ -213,15 +214,12 @@ theorem PiP_three_subset_SigmaP_three_of_coNP_subset_NPPoly
   simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
   constructor
   · intro ha
-    have hframe_le : (delimit (adv (M.eval (enc a).length))).length ≤ W.eval (enc a).length := by
-      have := hK (enc a).length
-      simp only [id_eq, length_delimit, W, Polynomial.eval_add,
-        Polynomial.eval_mul, Polynomial.eval_ofNat, Polynomial.eval_one] at this ⊢
-      omega
     let w := delimit (adv (M.eval (enc a).length)) ++
       List.replicate (W.eval (enc a).length - (delimit (adv (M.eval (enc a).length))).length) false
     have hw : w.length = W.eval (enc a).length := by
-      simp only [w, List.length_append, List.length_replicate]; omega
+      have := hK (enc a).length
+      enc_len [w, id_eq, W, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+        Polynomial.eval_one] at this ⊢
     have hunf : undelimit w = adv (M.eval (enc a).length) := undelimit_delimit_append _ _
     refine ⟨w, hw, fun s hs ⟨hBs, hEs⟩ => ?_, fun u₁ hu₁ => ?_⟩
     · exact (hEB (a, s)).2 (by rwa [hlen a s hs, ← hunf]) hEs

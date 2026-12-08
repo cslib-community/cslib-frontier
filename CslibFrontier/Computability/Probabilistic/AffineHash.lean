@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Computability.Probabilistic.LinearHash
 public import CslibFrontier.Probability.BitString.AffineHash.ThreeWise
 public import CslibFrontier.Probability.BitString.AffineHash.Word
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Plain polynomial-time Boolean affine hashing and prefix-collision conditioning
@@ -87,14 +85,12 @@ theorem isPPTOn_sampleAdjustedAffineSeed {α : Type} {encode : α ↪ List Bool}
     IsPPTOn encode encBits (fun a => do
       let rawSeed ← sampleList (k a * n a + k a)
       return wordAdjustAffineSeed (k a) (n a) (r a) (y a) (y₀ a) rawSeed) := by
-  have hseedLen : ComputableInPolyTime (fun a => k a * n a + k a) encode encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      ((ComputableInPolyTime.unary_mul.comp (hk.prod hn)).prod hk)
-  have hfst := ComputableInPolyTime.fst encode encBits
-  have hsnd := ComputableInPolyTime.snd encode encBits
-  have hcallback := computableInPolyTime_wordAdjustAffineSeed
-    (hk.comp hfst) (hn.comp hfst) (hr.comp hfst) (hy.comp hfst) (hy₀.comp hfst) hsnd
-  simpa only [bind_pure_comp, Function.comp_def] using IsPPTOn.of_seeded hseedLen hcallback
+  simpa only [bind_pure_comp, Function.comp_def] using
+    IsPPTOn.of_seeded
+      (by polytime : ComputableInPolyTime (fun a => k a * n a + k a) encode encUnary)
+      (by polytime : ComputableInPolyTime (fun p : α × List Bool =>
+        wordAdjustAffineSeed (k p.1) (n p.1) (r p.1) (y p.1) (y₀ p.1) p.2)
+        (encProd encode encBits) encBits)
 
 /-- Decide `hashZero` in plain polynomial time, with dimensions `k` and `n` supplied in unary. -/
 @[fun_prop]
@@ -105,7 +101,6 @@ theorem computableInPolyTime_hashZero {α : Type} {encode : α ↪ List Bool}
     (hseed : ComputableInPolyTime seed encode encBits)
     (hx : ComputableInPolyTime x encode encBits) :
     ComputableInPolyTime (fun a => hashZero (k a) (n a) (seed a) (x a)) encode encBool := by
-  unfold hashZero
-  fun_prop
+  polytime [hashZero]
 
 end Cslib.BitString.LinearHash

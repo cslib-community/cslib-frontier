@@ -629,6 +629,94 @@ theorem standardLayout_unpack {r : ℕ} (input : Fin r → Bool) (base S w : ℕ
       fun argRegs m => unpackData input argRegs base S w m := by
   simp [standardLayout]
 
+private abbrev wideReload {r : ℕ} (input : Fin r → Bool) (S w : ℕ) (argRegs : Fin r → ℕ) :
+    ProbeTree (S + 1) (wideWidth input w) (Fin r → ℕ) :=
+  if h0 : persCount input = 0 then
+    pure fun i =>
+      if hi : input i = true then argRegs i
+      else False.elim (by
+        have hmem : i ∈ persRegs input := mem_persRegs.mpr (Bool.eq_false_iff.mpr hi)
+        have hpos : 0 < persCount input := Finset.card_pos.mpr ⟨i, hmem⟩
+        omega)
+  else do
+    let cellVal ← ProbeTree.read (Fin.last S)
+    pure fun i =>
+      if hi : input i = true then argRegs i
+      else
+        (unpackDigits (persCount input) w cellVal.val
+          (persIdx input i (Bool.eq_false_iff.mpr hi))).val
+
+private abbrev wideSpill {r : ℕ} (input : Fin r → Bool) (S w : ℕ) (regs : Fin r → ℕ) :
+    ProbeTree (S + 1) (wideWidth input w) PUnit :=
+  if h0 : persCount input = 0 then
+    pure PUnit.unit
+  else
+    have hlt_pers :
+        packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))) <
+          2 ^ wideWidth input w :=
+      lt_of_lt_of_le (packDigits_lt _ _ _)
+        (Nat.pow_le_pow_right (by omega) (persCount_mul_le_wideWidth input w))
+    ProbeTree.write (Fin.last S)
+      ⟨packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))), hlt_pers⟩
+
+private theorem wideLayout_unpack_pers_fits {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
+    (argRegs : Fin r → ℕ) (m : Mem (S + 1) (wideWidth input w)) (i : Fin r) (hi : input i = false) :
+    Fits w ((unpackDataWide input argRegs base S w m).regs i) := by
+  dsimp only [unpackDataWide]
+  split_ifs with h
+  · exact absurd (hi.symm.trans h) Bool.false_ne_true
+  · exact (unpackDigits _ _ _ _).isLt
+
+private theorem wideLayout_run_reload {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
+    (argRegs : Fin r → ℕ) (m : Mem (S + 1) (wideWidth input w)) :
+    (wideReload input S w argRegs).run m = ((unpackDataWide input argRegs base S w m).regs, m) := by
+  by_cases h0 : persCount input = 0
+  · simp only [wideReload, h0, ↓reduceDIte, ProbeTree.run_pure]
+    refine Prod.ext (funext fun i => ?_) rfl
+    dsimp only [unpackDataWide]
+    split_ifs with hi
+    · rfl
+    · exfalso
+      have hmem : i ∈ persRegs input := mem_persRegs.mpr (Bool.eq_false_iff.mpr hi)
+      have hpos : 0 < persCount input := Finset.card_pos.mpr ⟨i, hmem⟩
+      omega
+  · simp only [wideReload, h0, ↓reduceDIte, ProbeTree.run_bind, ProbeTree.run_read,
+      ProbeTree.run_pure]
+    rfl
+
+private theorem wideLayout_nextMem_spill_data {r : ℕ} (input : Fin r → Bool) (S w : ℕ)
+    (regs : Fin r → ℕ) (m : Mem (S + 1) (wideWidth input w)) (idx : Fin S) :
+    ((wideSpill input S w regs).run m).2 (Fin.castAdd 1 idx) = m (Fin.castAdd 1 idx) := by
+  by_cases h0 : persCount input = 0
+  · simp [wideSpill, h0]
+  · simp only [wideSpill, h0, ↓reduceDIte, ProbeTree.run_write]
+    have hne : Fin.castAdd 1 idx ≠ Fin.last S := by fin_index
+    exact Function.update_of_ne hne _ m
+
+private theorem wideLayout_nextMem_spill_reg {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
+    (y : Data r) (m : Mem (S + 1) (wideWidth input w)) (c : Fin (S + 1))
+    (hzero : persCount input = 0 → ∀ d : Fin (S + 1), S ≤ d.val →
+      m d = packMemWide input base S w y d)
+    (hc : S ≤ c.val) :
+    ((wideSpill input S w y.regs).run m).2 c = packMemWide input base S w y c := by
+  have hc_eq : c = Fin.last S := by fin_index
+  subst hc_eq
+  by_cases h0 : persCount input = 0
+  · simp only [wideSpill, h0, ↓reduceDIte, ProbeTree.run_pure]
+    exact hzero h0 (Fin.last S) hc
+  · simp [wideSpill, h0, packMemWide]
+
+private theorem wideLayout_validMem_reg_zero {r : ℕ} (input : Fin r → Bool) (base S w : ℕ)
+    {m : Mem (S + 1) (wideWidth input w)}
+    (hm : DataCellsBounded S w (wideWidth input w) m ∧
+      (persCount input = 0 → (m (Fin.last S)).val = 0))
+    (h0 : persCount input = 0) (y : Data r) (d : Fin (S + 1)) (hd : S ≤ d.val) :
+    m d = packMemWide input base S w y d := by
+  have hd_eq : d = Fin.last S := by fin_index
+  subst hd_eq
+  refine Fin.ext ?_
+  simp [hm.2 h0, packMemWide, packDigits_eq_zero_of_zero h0]
+
 /-- Wide-cell single-spill layout over `S + 1` cells of width `wideWidth input w` (`0` probes for
 reload + spill when `persCount input = 0`, `2` probes when `persCount input > 0`). -/
 def wideLayout {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) :
@@ -636,32 +724,8 @@ def wideLayout {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) :
   hw := le_wideWidth input w
   reloadProbes := if persCount input = 0 then 0 else 1
   spillProbes := if persCount input = 0 then 0 else 1
-  reload argRegs :=
-    if h0 : persCount input = 0 then
-      pure fun i =>
-        if hi : input i = true then argRegs i
-        else False.elim (by
-          have hmem : i ∈ persRegs input := mem_persRegs.mpr (Bool.eq_false_iff.mpr hi)
-          have hpos : 0 < persCount input := Finset.card_pos.mpr ⟨i, hmem⟩
-          omega)
-    else do
-      let cellVal ← ProbeTree.read (Fin.last S)
-      pure fun i =>
-        if hi : input i = true then argRegs i
-        else
-          (unpackDigits (persCount input) w cellVal.val
-            (persIdx input i (Bool.eq_false_iff.mpr hi))).val
-  spill regs :=
-    if h0 : persCount input = 0 then
-      pure PUnit.unit
-    else
-      have hlt_pers :
-          packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))) <
-            2 ^ wideWidth input w :=
-        lt_of_lt_of_le (packDigits_lt _ _ _)
-          (Nat.pow_le_pow_right (by omega) (persCount_mul_le_wideWidth input w))
-      ProbeTree.write (Fin.last S)
-        ⟨packDigits (persCount input) w (fun k => wordOfNat w (regs (persReg input k))), hlt_pers⟩
+  reload := wideReload input S w
+  spill := wideSpill input S w
   pack := packMemWide input base S w
   unpack argRegs m := unpackDataWide input argRegs base S w m
   ValidMem m := DataCellsBounded S w (wideWidth input w) m ∧
@@ -669,46 +733,15 @@ def wideLayout {r : ℕ} (input : Fin r → Bool) (base S w : ℕ) :
   validMem_pack y := ⟨dataCellsBounded_packMemWide input base S w y, fun h0 => by
     simp [packMemWide, packDigits_eq_zero_of_zero h0]⟩
   validMem_data hm := hm.1
-  unpack_pers_fits argRegs m i hi := by
-    dsimp only [unpackDataWide]
-    split_ifs with h
-    · exact absurd (hi.symm.trans h) Bool.false_ne_true
-    · exact (unpackDigits _ _ _ _).isLt
-  run_reload argRegs m := by
-    by_cases h0 : persCount input = 0
-    · simp only [h0, ↓reduceDIte, ProbeTree.run_pure]
-      refine Prod.ext (funext fun i => ?_) rfl
-      dsimp only [unpackDataWide]
-      split_ifs with hi
-      · rfl
-      · exfalso
-        have hmem : i ∈ persRegs input := mem_persRegs.mpr (Bool.eq_false_iff.mpr hi)
-        have hpos : 0 < persCount input := Finset.card_pos.mpr ⟨i, hmem⟩
-        omega
-    · simp only [h0, ↓reduceDIte, ProbeTree.run_bind, ProbeTree.run_read, ProbeTree.run_pure]
-      rfl
+  unpack_pers_fits := wideLayout_unpack_pers_fits input base S w
+  run_reload := wideLayout_run_reload input base S w
   probes_reload argRegs m := by
-    by_cases h0 : persCount input = 0 <;> simp [h0]
+    by_cases h0 : persCount input = 0 <;> simp [wideReload, h0]
   probes_spill regs m := by
-    by_cases h0 : persCount input = 0 <;> simp [h0]
-  nextMem_spill_data regs m idx := by
-    by_cases h0 : persCount input = 0
-    · simp [h0]
-    · simp only [h0, ↓reduceDIte, ProbeTree.run_write]
-      have hne : Fin.castAdd 1 idx ≠ Fin.last S := by fin_index
-      exact Function.update_of_ne hne _ m
-  nextMem_spill_reg y m c hzero hc := by
-    have hc_eq : c = Fin.last S := by fin_index
-    subst hc_eq
-    by_cases h0 : persCount input = 0
-    · simp only [h0, ↓reduceDIte, ProbeTree.run_pure]
-      exact hzero h0 (Fin.last S) hc
-    · simp [h0, packMemWide]
-  validMem_reg_zero hm h0 y d hd := by
-    have hd_eq : d = Fin.last S := by fin_index
-    subst hd_eq
-    refine Fin.ext ?_
-    simp [hm.2 h0, packMemWide, packDigits_eq_zero_of_zero h0]
+    by_cases h0 : persCount input = 0 <;> simp [wideSpill, h0]
+  nextMem_spill_data := wideLayout_nextMem_spill_data input S w
+  nextMem_spill_reg := wideLayout_nextMem_spill_reg input base S w
+  validMem_reg_zero hm := wideLayout_validMem_reg_zero input base S w hm
   pack_data y idx := by simp [packMemWide]
   unpack_mem _ _ _ := rfl
   unpack_regs_input argRegs m i hi := by simp [unpackDataWide, hi]
