@@ -20,7 +20,7 @@ building on `CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks.lean`,
 `CslibFrontier/Crypto/Protocols/Cipher/LubyRackoff.lean`, and
 `CslibFrontier/Crypto/Computational/LubyRackoff.lean`.
 
-The four keyed reductions below (`…_of_reduction_within`) are conditional algebraic reduction
+The two keyed reductions below (`…_of_reduction_within`) are conditional algebraic reduction
 steps taking an explicit reduction-admissibility hypothesis `hwithin`, with no encoded TM/Word-RAM
 running-time or `#5285` description-size certificate (`#4088`, `#5285`, `#5293`). In particular,
 under `#5285`, instantiating `Within` predicates with unbounded-description computational classes
@@ -39,10 +39,6 @@ itself yield an asymptotic adversary schedule.
   conditional algebraic reduction steps from `feistel3Cipher` (PRP) and `feistel4Cipher` (strong
   PRP) over finite groups given `hwithin` (no runtime/description-size certificate; `#4088`,
   `#5285`, `#5293`).
-* `Cslib.Crypto.lubyRackoffMultiKey_prpIdeal_indistinguishableWithin_of_reduction_within` and
-  `Cslib.Crypto.lubyRackoff4MultiKey_strongPRPIdeal_indistinguishableWithin_of_reduction_within`:
-  conditional word-model multi-key `prfMultiRealGame` reduction steps given `hwithin` with explicit
-  birthday terms (no runtime/description-size certificate; `#4088`, `#5285`, `#5293`).
 * Exact distinguishing sharpness attacks over arbitrary `{Within}`: `1`-round CPA, `2`-round CPA,
   `3`-round repeated-key CPA, `3`-round CCA, and exact `= 1` even-vs-odd zero-round-function CPA
   separation (`advantage_feistel1CPAAttack_zeroPeriod_eq_one`,
@@ -238,32 +234,6 @@ end LubyRackoff
 
 section WordConcrete
 
-private theorem wordMultiReal_ideal_indistinguishableWithin
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {TargetAdv TargetResource PRFResource : Type*} {k : ℕ}
-    {TargetWithin : ℕ → TargetResource → TargetAdv → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → Fin k → PRFResource)
-    (wrap : TargetAdv → MultiKeyDistinguisher k)
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ j : Fin k,
-      PRFWithin n (mapRes n r j) (prfMultiReduction family k j.val (wrap A))) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (prfMultiRealGame family k (wrap A) n))
-      (fun A n => ProbComp.eval (prfMultiIdealGame k (wrap A) n))
-      TargetWithin (fun n r => ∑ j : Fin k, ε_prf n (mapRes n r j)) := by
-  intro n r A hw
-  refine (advantage_prfMultiRealGame_prfMultiIdealGame_le hlength (wrap A) n).trans ?_
-  rw [← Fin.sum_univ_eq_sum_range (fun j : ℕ => Game.advantage
-    (ProbComp.eval (prfRealGame id family (prfMultiReduction family k j (wrap A)) n))
-    (ProbComp.eval (prfIdealGame id id (prfMultiReduction family k j (wrap A)) n))) k]
-  exact Finset.sum_le_sum fun j _ => hPRF n (mapRes n r j) _ (hwithin n r A hw j)
-
 /-- **Concrete 3-round random-round Luby–Rackoff bound** in the word model over arbitrary
 `{Within}`: explicit `2 * q.choose 2 / 2 ^ n + q.choose 2 / (2 ^ n) ^ 2` birthday bound. -/
 theorem lubyRackoffRandomRounds_prpIdeal_indistinguishableWithin {Resource : Type*}
@@ -297,75 +267,6 @@ theorem lubyRackoff4RandomRounds_strongPRPIdeal_indistinguishableWithin {Resourc
   have h := advantage_lubyRackoff4RandomRounds_strongPRPIdealGame_le A n (q n r) (hq n r A hw)
   simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast,
     NNReal.coe_inv, NNReal.coe_pow] using h
-
-/-- Conditional algebraic word-model 3-round Luby–Rackoff reduction step between the adapter's
-multi-key game `prfMultiRealGame family 3 (lubyRackoffAdversary A)` (rather than
-`lubyRackoffCipher.prpRealGame`) and `prpIdealGame (fun n => 2 * n)`, parameterized by `hwithin`
-over `{TargetWithin}` and `{PRFWithin}`. This helper is not the cited [BonehShoup2023]
-Theorem 4.9 / [LubyRackoff1988] endpoint and carries no encoded TM/Word-RAM running-time or `#5285`
-description-size certificate (`#4088`, `#5285`, `#5293`); instantiating
-`{TargetWithin}`/`{PRFWithin}` with unbounded-description computational classes does not resolve
-asymptotic satisfiability. -/
-theorem lubyRackoffMultiKey_prpIdeal_indistinguishableWithin_of_reduction_within
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → OracleDistinguisher → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → Fin 3 → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → (A n []).IsQueryBounded (q n r))
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ j : Fin 3,
-      PRFWithin n (mapRes n r j) (prfMultiReduction family 3 j.val (lubyRackoffAdversary A))) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (prfMultiRealGame family 3 (lubyRackoffAdversary A) n))
-      (fun A n => ProbComp.eval (prpIdealGame (fun n => 2 * n) A n))
-      TargetWithin
-      (fun n r => ∑ j : Fin 3, ε_prf n (mapRes n r j) +
-        (2 * ((q n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
-          ((q n r).choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2)) :=
-  (wordMultiReal_ideal_indistinguishableWithin hlength hPRF mapRes lubyRackoffAdversary
-    hwithin).trans (lubyRackoffRandomRounds_prpIdeal_indistinguishableWithin q hq)
-
-/-- Conditional algebraic word-model 4-round strong Luby–Rackoff reduction step between the
-adapter's multi-key game `prfMultiRealGame family 4 (strongLubyRackoffAdversary A)` (rather than
-`lubyRackoff4Cipher.strongPRPRealGame`) and `strongPRPIdealGame (fun n => 2 * n)`, parameterized by
-`hwithin` over `{TargetWithin}` and `{PRFWithin}`. This helper is not the cited [BonehShoup2023]
-Theorem 4.9 / [LubyRackoff1988] endpoint and carries no encoded TM/Word-RAM running-time or `#5285`
-description-size certificate (`#4088`, `#5285`, `#5293`); instantiating
-`{TargetWithin}`/`{PRFWithin}` with unbounded-description computational classes does not resolve
-asymptotic satisfiability. -/
-theorem lubyRackoff4MultiKey_strongPRPIdeal_indistinguishableWithin_of_reduction_within
-    {family : List Bool → List Bool → List Bool}
-    (hlength : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → StrongPRPDistinguisher → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → Fin 4 → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r A, TargetWithin n r A → (A n []).IsQueryBounded (q n r))
-    (hwithin : ∀ n r A, TargetWithin n r A → ∀ j : Fin 4,
-      PRFWithin n (mapRes n r j)
-        (prfMultiReduction family 4 j.val (strongLubyRackoffAdversary A))) :
-    Game.IndistinguishableWithin
-      (fun A n => ProbComp.eval (prfMultiRealGame family 4 (strongLubyRackoffAdversary A) n))
-      (fun A n => ProbComp.eval (strongPRPIdealGame (fun n => 2 * n) A n))
-      TargetWithin
-      (fun n r => ∑ j : Fin 4, ε_prf n (mapRes n r j) +
-        (2 * ((q n r).choose 2 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ +
-          2 * ((q n r).choose 2 : ℝ≥0) * (((2 : ℝ≥0) ^ n)⁻¹) ^ 2)) :=
-  (wordMultiReal_ideal_indistinguishableWithin hlength hPRF mapRes strongLubyRackoffAdversary
-    hwithin).trans (lubyRackoff4RandomRounds_strongPRPIdeal_indistinguishableWithin q hq)
 
 end WordConcrete
 

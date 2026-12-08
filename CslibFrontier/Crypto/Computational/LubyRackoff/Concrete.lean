@@ -9,27 +9,19 @@ module
 
 public import CslibFrontier.Crypto.Computational.LubyRackoff
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
-# Concrete query-blowup certificates and finite reduction steps for Luby–Rackoff
+# Concrete finite reduction steps for three- and four-round Luby–Rackoff ciphers
 
-This module supplies concrete finite-resource building blocks for three- and four-round
-Luby–Rackoff ciphers (`CslibFrontier/Crypto/Computational/LubyRackoff.lean`), complementing the
-generic multi-key concrete helpers in
-`CslibFrontier/Crypto/Computational/PseudorandomFunction/MultiKeyConcrete.lean` and the
-random-round / multi-key adapters in
-`CslibFrontier/Crypto/Protocols/Cipher/FeistelNetworks/Concrete.lean`:
+This module supplies finite-level keyed advantage bounds and resource-parametric conditional
+reduction steps for three- and four-round Luby–Rackoff ciphers, building directly on
+`CslibFrontier/Crypto/Computational/LubyRackoff.lean`:
 
-* Exact external-query blowup certificates (`isQueryBounded_feistelRoundQuery`,
-  `isQueryBounded_feistelInvRoundQuery`, `isQueryBounded_feistelNetworkQuery`,
-  `isQueryBounded_feistelNetworkInvQuery`, `isQueryBounded_lubyRackoffAdversary` (`3 * q`),
-  `isQueryBounded_strongLubyRackoffAdversary` (`4 * q`), and
-  `isQueryBounded_liftForwardDistinguisher` (`q`)).
 * Finite-level keyed advantage inequalities (`advantage_lubyRackoffCipher_le`,
   `advantage_lubyRackoff4Cipher_strongPRP_le`) relating `lubyRackoffCipher.prpRealGame` /
   `lubyRackoff4Cipher.strongPRPRealGame` directly to the multi-key PRF reductions and explicit
-  birthday error terms.
+  birthday error terms (paired with `LubyRackoff.lean`'s `isQueryBounded_lubyRackoffAdversary`
+  (`3 * q`) and `isQueryBounded_strongLubyRackoffAdversary` (`4 * q`)).
 * Resource-parametric conditional reduction steps
   (`lubyRackoffCipher_prp_indistinguishableWithin_of_reduction_within`,
   `lubyRackoff4Cipher_strongPRP_indistinguishableWithin_of_reduction_within`) over arbitrary
@@ -41,19 +33,11 @@ endpoints—and carry no encoded TM/Word-RAM running-time or `#5285` description
 Instantiating `{TargetWithin}`/`{PRFWithin}` with unbounded-description computational classes
 (`IsOraclePPT`, `Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational
 security under pointwise `Game.IndistinguishableWithin`. For asymptotic `PRP` and `StrongPRP`
-against uniform `IsOraclePPT` distinguishers, see
+against uniform `IsOraclePPT` distinguishers and external-query blowup certificates, see
 `CslibFrontier/Crypto/Computational/LubyRackoff.lean`.
 
 ## Main results
 
-* `Cslib.Crypto.isQueryBounded_feistelRoundQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelInvRoundQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelNetworkQuery`,
-  `Cslib.Crypto.isQueryBounded_feistelNetworkInvQuery`,
-  `Cslib.Crypto.isQueryBounded_lubyRackoffAdversary`,
-  `Cslib.Crypto.isQueryBounded_strongLubyRackoffAdversary`,
-  `Cslib.Crypto.isQueryBounded_liftForwardDistinguisher`: exact structural query-preservation
-  and blowup bounds for Feistel/Luby–Rackoff reductions.
 * `Cslib.Crypto.advantage_lubyRackoffCipher_le`,
   `Cslib.Crypto.advantage_lubyRackoff4Cipher_strongPRP_le`: finite-level keyed concrete hybrid
   bounds for `lubyRackoffCipher` and `lubyRackoff4Cipher`.
@@ -75,79 +59,6 @@ namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
 open scoped NNReal
-
-/-! ### Exact query-blowup certificates for Feistel and Luby–Rackoff reductions -/
-
-/-- Each Feistel round query issues at most `1` external PRF query. -/
-theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
-    (feistelRoundQuery i n block).IsQueryBounded 1 := by
-  simp only [feistelRoundQuery, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
-/-- Each inverse Feistel round query issues at most `1` external PRF query. -/
-theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
-    (feistelInvRoundQuery i n block).IsQueryBounded 1 := by
-  simp only [feistelInvRoundQuery, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
-
-/-- Evaluating `feistelNetworkQuery rounds n block` issues at most `rounds.length` PRF queries. -/
-theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
-    (block : List Bool) : (feistelNetworkQuery rounds n block).IsQueryBounded rounds.length := by
-  induction rounds generalizing block with
-  | nil => exact OracleComp.IsCostBounded.pure block 0
-  | cons i rounds ih =>
-    rw [feistelNetworkQuery, List.foldlM_cons, List.length_cons, Nat.add_comm]
-    exact (isQueryBounded_feistelRoundQuery i n block).bind fun word => ih word
-
-/-- Evaluating `feistelNetworkInvQuery rounds n block` issues at most `rounds.length` queries. -/
-theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
-    (block : List Bool) : (feistelNetworkInvQuery rounds n block).IsQueryBounded rounds.length := by
-  induction rounds generalizing block with
-  | nil => exact OracleComp.IsCostBounded.pure block 0
-  | cons i rounds ih =>
-    rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
-    exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
-
-/-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
-most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
-theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
-    (hq : (adversary n []).IsQueryBounded q) :
-    (lubyRackoffAdversary adversary n []).IsQueryBounded (3 * q) := by
-  rw [lubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
-    ← ProbOracleComp.simulate]
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 3)
-    (fun req => ?_) (hq.mul_of_le (c := 3) fun req => by cases req <;> simp)
-  dsimp only [lubyRackoffQuery]
-  split_ifs
-  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2] n req.2
-  · exact OracleComp.IsCostBounded.pure [] 3
-
-/-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
-query count by at most `4`. -/
-theorem isQueryBounded_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher} {n q : ℕ}
-    (hq : (adversary n []).IsQueryBounded q) :
-    (strongLubyRackoffAdversary adversary n []).IsQueryBounded (4 * q) := by
-  rw [strongLubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
-    ← ProbOracleComp.simulate]
-  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 4)
-    (fun ⟨inv, block⟩ => ?_) (hq.mul_of_le (c := 4) fun req => by cases req <;> simp)
-  dsimp only [strongLubyRackoffQuery]
-  split_ifs
-  · exact isQueryBounded_feistelNetworkInvQuery [0, 1, 2, 3] n block
-  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2, 3] n block
-  · exact OracleComp.IsCostBounded.pure [] 4
-
-/-- `liftForwardDistinguisher blockLen adversary` preserves query count `q`. -/
-theorem isQueryBounded_liftForwardDistinguisher (blockLen : ℕ → ℕ)
-    {adversary : OracleDistinguisher} {n q : ℕ} (hq : (adversary n []).IsQueryBounded q) :
-    (liftForwardDistinguisher blockLen adversary n []).IsQueryBounded q := by
-  simp only [liftForwardDistinguisher, ProbOracleComp.IsQueryBounded,
-    OracleComp.isCostBounded_map_iff]
-  refine ProbOracleComp.IsCostBounded.run_interpret (fun req () => ?_) hq ()
-  dsimp only [StateT.run]
-  simp only [OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
 
 /-! ### Finite hybrid inequalities and conditional reduction steps -/
 

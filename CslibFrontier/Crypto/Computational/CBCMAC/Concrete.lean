@@ -31,17 +31,12 @@ For uniform `IsOraclePPT` PRF and MAC security, see
 
 ## Main results
 
-* `Cslib.Crypto.advantage_cbcMac_fixedBlock_le`,
-  `Cslib.Crypto.succProbability_macSufCmaGameOn_fixedBlock_le`,
-  `Cslib.Crypto.succProbability_eufCmaGame_cbcFixedBlockMAC_le`: finite concrete hybrid/forgery
-  inequalities matching `CBCMAC.lean`'s certified reductions (`cbcMacToPrfDistinguisher`,
-  `lengthPrependedToPrfDistinguisher`, `cbcFixedBlockMacToPrfDistinguisher`,
-  `restrictLengthDistinguisher`).
+* `Cslib.Crypto.advantage_cbcMac_fixedBlock_le`: finite concrete hybrid bound matching
+  `CBCMAC.lean`'s certified reductions (`cbcMacToPrfDistinguisher`, `restrictLengthDistinguisher`).
 * `Cslib.Crypto.cbcMac_prefixFree_indistinguishableWithin_of_reduction_within`,
   `Cslib.Crypto.cbcMac_fixedBlock_indistinguishableWithin_of_reduction_within`,
   `Cslib.Crypto.lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within`,
-  `Cslib.Crypto.cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within`,
-  `Cslib.Crypto.cbcFixedBlockMAC_eufCma_succWithin_of_reduction_within`: resource-parametric
+  `Cslib.Crypto.cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within`: resource-parametric
   conditional reduction steps over `{TargetWithin}` and `{PRFWithin}`.
 * `Cslib.Crypto.isQueryBounded_cbcExtensionForger`,
   `Cslib.Crypto.succProbability_cbcExtensionForger_eq_one`,
@@ -62,22 +57,62 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### Finite concrete fixed-block and length-prepended CBC-MAC inequalities -/
+/-! ### Finite concrete fixed-block CBC-MAC inequality -/
 
 private theorem fixedBlock_sub_cbcBlockValid {ℓ : ℕ → ℕ} {n : ℕ} (hn : 0 < n)
     (hpos : 0 < ℓ n) (w : List Bool) (hw : w.length = ℓ n * n) :
     cbcBlockValid ℓ n w = true := by
   simp [cbcBlockValid, hw, hn, hpos, Nat.mul_mod_left]
 
-/-- **Finite concrete fixed-block basic CBC-MAC PRF bound** at `n ≥ 1` with `0 < ℓ n`: the
+private theorem eval_run_eq_of_isQueryBounded_zero {α : Type} {P : WordOracleComp Unit α}
+    (hQ : P.IsQueryBounded 0) (o : Unit × List Bool → ProbComp (List Bool)) :
+    ProbComp.eval (P.run o) = ProbComp.eval (P.run fun _ => pure []) := by
+  generalize hm : (0 : ℕ) = m at hQ
+  induction hQ with
+  | pure a n => simp
+  | liftBind q cont n hcont ih =>
+    cases q with
+    | inl k =>
+      have hn : n = 0 := by simpa [Sum.elim] using hm.symm
+      simp only [ProbOracleComp.eval_run, OracleComp.interpret_bind, OracleComp.interpret_query,
+        OracleComp.sumHandler]
+      refine congrArg (PMF.bind _) (funext fun x => ?_)
+      simpa only [ProbOracleComp.eval_run] using ih x hn.symm
+    | inr req => simp [Sum.elim] at hm
+
+private theorem eval_stateRun_eq_of_isQueryBounded_zero {σ α : Type}
+    {stateOracle : Unit × List Bool → StateT σ ProbComp (List Bool)}
+    {P : WordOracleComp Unit α} (hQ : P.IsQueryBounded 0) (s : σ) :
+    ProbComp.eval (Prod.fst <$> (OracleComp.interpret
+      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k)) stateOracle) P).run s) =
+      ProbComp.eval (P.run fun _ => pure []) := by
+  generalize hm : (0 : ℕ) = m at hQ
+  induction hQ generalizing s with
+  | pure a n => simp
+  | liftBind q cont n hcont ih =>
+    cases q with
+    | inl k =>
+      have hn : n = 0 := by simpa [Sum.elim] using hm.symm
+      rw [OracleComp.interpret_bind, OracleComp.interpret_query]
+      dsimp only [OracleComp.sumHandler, Sum.elim_inl]
+      rw [StateT.run_bind, StateT.run_lift, bind_assoc]
+      simp only [pure_bind, ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind,
+        ProbComp.eval_unifFin, ProbOracleComp.eval_run, OracleComp.interpret_bind,
+        OracleComp.interpret_query, OracleComp.sumHandler, Probability.PMF.monad_bind_eq_bind]
+      refine congrArg (PMF.bind _) (funext fun x => ?_)
+      simpa only [ProbComp.eval_map, ProbOracleComp.eval_run] using ih x s hn.symm
+    | inr req => simp [Sum.elim] at hm
+
+/-- **Finite concrete fixed-block basic CBC-MAC PRF bound** (assuming `0 < n → 0 < ℓ n`): the
 advantage of `adversary` on `ℓ n * n`-bit inputs is at most the length-preserving PRF advantage of
 `cbcMacToPrfDistinguisher ℓ (restrictLengthDistinguisher (fun m => ℓ m * m) adversary)` (making
-at most `q * ℓ n` queries) plus `q ^ 2 * (ℓ n) ^ 2 / (2 * 2 ^ n)`. -/
+at most `q * ℓ n` queries) plus `q ^ 2 * (ℓ n) ^ 2 / (2 * 2 ^ n)`. At `n = 0`, both the real and
+ideal games answer every query with `[]`, giving advantage `0` unconditionally. -/
 theorem advantage_cbcMac_fixedBlock_le {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
     (ℓ : ℕ → ℕ) (adversary : OracleDistinguisher) {n q : ℕ}
-    (hn : 0 < n) (hpos : 0 < ℓ n) (hq : (adversary n []).IsQueryBounded q) :
+    (hpos : 0 < n → 0 < ℓ n) (hq : (adversary n []).IsQueryBounded q) :
     Game.advantage
         (ProbComp.eval (prfRealGame (fun m => ℓ m * m) (cbcMacFamily family) adversary n))
         (ProbComp.eval (prfIdealGame (fun m => ℓ m * m) id adversary n)) ≤
@@ -89,60 +124,36 @@ theorem advantage_cbcMac_fixedBlock_le {family : List Bool → List Bool → Lis
           (cbcMacToPrfDistinguisher ℓ (restrictLengthDistinguisher (fun m => ℓ m * m) adversary))
           n)) +
       (q : ℝ≥0) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n) := by
-  have hsub := fixedBlock_sub_cbcBlockValid hn hpos
-  rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
-      (fun key _ _ => length_cbcMacFamily hlen key _) hsub adversary,
-    ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
-  exact advantage_cbcMac_le hlen ℓ _
-    (isQueryBounded_restrictLengthDistinguisher _ adversary hq)
-    (isPrefixFreeOn_restrictLengthDistinguisher _ adversary n)
-
-/-- **Finite concrete `macSufCmaGameOn` forgery bound for fixed-block basic CBC-MAC** at `n ≥ 1`
-with `0 < ℓ n`, using `cbcFixedBlockMacToPrfDistinguisher ℓ adversary` (`≤ (q + 1) * ℓ n`
-queries). -/
-theorem succProbability_macSufCmaGameOn_fixedBlock_le
-    {family : List Bool → List Bool → List Bool}
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    (ℓ : ℕ → ℕ) (adversary : Forger) {n q : ℕ}
-    (hn : 0 < n) (hpos : 0 < ℓ n) (hq : (adversary n []).IsQueryBounded q) :
-    Game.succProbability
-        (ProbComp.eval
-          (macSufCmaGameOn (fun m msg => msg.length == ℓ m * m) (cbcMacFamily family)
-            adversary n)) ≤
-      Game.advantage
-        (ProbComp.eval (prfRealGame id family (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) n))
-        (ProbComp.eval (prfIdealGame id id (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) n)) +
-      ((q : ℝ≥0) + 1) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n := by
-  have hmac := succProbability_macSufCmaGameOn_le
-    (valid := fun m q => q.length == ℓ m * m)
-    (fun key query _ => length_cbcMacFamily hlen key query) adversary n
-  rw [eval_prfRealGameOn_length_eq, eval_prfIdealGameOn_length_eq] at hmac
-  have hprf := advantage_cbcMac_fixedBlock_le hlen ℓ
-    (macToPrfOnDistinguisher (fun m q => q.length == ℓ m * m) id adversary)
-    hn hpos (isQueryBounded_macToPrfOnDistinguisher _ id adversary hq)
-  rw [Nat.cast_add, Nat.cast_one] at hprf
-  exact hmac.trans (add_le_add hprf le_rfl)
-
-/-- **Finite concrete `EUFCMA` forgery bound for `cbcFixedBlockMAC`**, following from
-`succProbability_sufCmaGame_cbcFixedBlockMAC_le` and `succProbability_eufCmaGame_le_sufCmaGame`. -/
-theorem succProbability_eufCmaGame_cbcFixedBlockMAC_le (ℓ : ℕ → ℕ)
-    (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    (adversary : Forger) {n q : ℕ} (hn : 0 < n) (hpos : 0 < ℓ n)
-    (hq : (adversary n []).IsQueryBounded q) :
-    Game.succProbability
-        (ProbComp.eval ((cbcFixedBlockMAC ℓ hℓ family hpoly).eufCmaGame adversary n)) ≤
-      Game.advantage
-        (ProbComp.eval (prfRealGame id family (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) n))
-        (ProbComp.eval (prfIdealGame id id (cbcFixedBlockMacToPrfDistinguisher ℓ adversary) n)) +
-      ((q : ℝ≥0) + 1) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n :=
-  ((cbcFixedBlockMAC ℓ hℓ family hpoly).succProbability_eufCmaGame_le_sufCmaGame adversary n).trans
-    (succProbability_sufCmaGame_cbcFixedBlockMAC_le ℓ hℓ hpoly hlen adversary hn hpos hq)
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · have hreal0 :
+        ProbComp.eval (prfRealGame (fun m => ℓ m * m) (cbcMacFamily family) adversary 0) =
+          ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
+      have horacle :
+          (fun req : Unit × List Bool =>
+            (pure (prfOracle (cbcMacFamily family) 0 [] req.2) : ProbComp (List Bool))) =
+            fun _ => pure [] := by
+        funext req
+        simp [prfOracle, cbcMacFamily, cbcMacWord, BitString.listRows]
+      simp [prfRealGame, ProbComp.eval_bind, BitString.eval_sampleList, horacle]
+    have hideal0 :
+        ProbComp.eval (prfIdealGame (fun m => ℓ m * m) id adversary 0) =
+          ProbComp.eval ((adversary 0 []).run fun _ => pure []) := by
+      have horacle (table : BitString 0 → BitString 0) :
+          (fun req : Unit × List Bool =>
+            (pure (randomFunctionOracle 0 table req.2) : ProbComp (List Bool))) =
+            fun _ => pure [] := by
+        funext req
+        simp [randomFunctionOracle]
+      simp [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, horacle]
+    rw [hreal0, hideal0, Game.advantage_self]
+    exact zero_le
+  · have hsub := fixedBlock_sub_cbcBlockValid hn (hpos hn)
+    rw [← eval_prfRealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m)
+        (fun key _ _ => length_cbcMacFamily hlen key _) hsub adversary,
+      ← eval_prfIdealGameOn_restrictLengthDistinguisher (fun m => ℓ m * m) hsub adversary]
+    exact advantage_cbcMac_le hlen ℓ _
+      (isQueryBounded_restrictLengthDistinguisher _ adversary hq)
+      (isPrefixFreeOn_restrictLengthDistinguisher _ adversary n)
 
 /-! ### Conditional algebraic reduction steps over `{TargetWithin}` and `{PRFWithin}` -/
 
@@ -184,13 +195,13 @@ theorem cbcMac_prefixFree_indistinguishableWithin_of_reduction_within
 
 /-- Conditional algebraic reduction step—not the cited [BonehShoup2023] Theorem 6.3
 endpoint—parameterized by `hwithin` over `{TargetWithin}` and `{PRFWithin}` for fixed-block
-basic CBC-MAC at `n ≥ 1` with `0 < ℓ n`, with no encoded TM/Word-RAM running-time or `#5285`
+basic CBC-MAC (with `0 < n → 0 < ℓ n`), with no encoded TM/Word-RAM running-time or `#5285`
 description-size certificate (`#4088`, `#5285`, `#5293`). -/
 theorem cbcMac_fixedBlock_indistinguishableWithin_of_reduction_within
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
-    (ℓ : ℕ → ℕ) (hpos : ∀ n, 1 ≤ n → 0 < ℓ n)
+    (ℓ : ℕ → ℕ) (hpos : ∀ n, 0 < n → 0 < ℓ n)
     {TargetResource PRFResource : Type*}
     {TargetWithin : ℕ → TargetResource → OracleDistinguisher → Prop}
     {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
@@ -210,16 +221,9 @@ theorem cbcMac_fixedBlock_indistinguishableWithin_of_reduction_within
         ProbComp.eval (prfRealGame (fun m => ℓ m * m) (cbcMacFamily family) adversary n))
       (fun adversary n => ProbComp.eval (prfIdealGame (fun m => ℓ m * m) id adversary n))
       TargetWithin
-      (fun n r =>
-        if n = 0 then 1
-        else ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n)) := by
-  intro n r adversary hw
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [↓reduceIte]
-    exact Game.advantage_le_one _ _
-  · simp only [hn.ne', ↓reduceIte]
-    exact (advantage_cbcMac_fixedBlock_le hlen ℓ adversary hn (hpos n hn)
-      (hq n r adversary hw)).trans
+      (fun n r => ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n)) :=
+  fun n r adversary hw =>
+    (advantage_cbcMac_fixedBlock_le hlen ℓ adversary (hpos n) (hq n r adversary hw)).trans
       (add_le_add (hprf n (mapRes n r) _ (hwithin n r adversary hw)) le_rfl)
 
 /-- Conditional algebraic reduction step—not the cited [BonehShoup2023] Theorem 6.3 / 6.8
@@ -251,24 +255,51 @@ theorem lengthPrependedCbcMac_indistinguishableWithin_of_reduction_within
       (fun adversary n => ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n))
       TargetWithin
       (fun n r =>
-        if L n < 2 ^ n then
-          ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n)
-        else 1) := by
+        ε_prf n (mapRes n r) + (q n r : ℝ≥0) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n)) := by
   intro n r adversary hw
   by_cases hL : L n < 2 ^ n
-  · simp only [hL, ↓reduceIte]
-    exact (advantage_lengthPrependedCbcMac_le hlen L adversary hL (hq n r adversary hw)).trans
+  · exact (advantage_lengthPrependedCbcMac_le hlen L adversary hL (hq n r adversary hw)).trans
       (add_le_add (hprf n (mapRes n r) _ (hwithin n r adversary hw)) le_rfl)
-  · simp only [hL, ↓reduceIte]
-    exact Game.advantage_le_one _ _
+  · by_cases hq0 : q n r = 0
+    · have hQ : (adversary n []).IsQueryBounded 0 := hq0 ▸ hq n r adversary hw
+      have hreal0 :
+          ProbComp.eval
+              (prfRealGameOn (lpBlockValid L) (lengthPrependedCbcMacFamily family) adversary n) =
+            ProbComp.eval ((adversary n []).run fun _ => pure []) := by
+        simp only [prfRealGameOn, ProbComp.eval_bind]
+        refine (congrArg (PMF.bind _) (funext fun key =>
+          eval_run_eq_of_isQueryBounded_zero hQ _)).trans (PMF.bind_const _ _)
+      have hideal0 :
+          ProbComp.eval (prfIdealGameOn (lpBlockValid L) id adversary n) =
+            ProbComp.eval ((adversary n []).run fun _ => pure []) := by
+        simpa only [prfIdealGameOn] using
+          eval_stateRun_eq_of_isQueryBounded_zero
+            (stateOracle := fun req => cachedRandomFunctionOracle (lpBlockValid L n) (id n) req.2)
+            hQ []
+      dsimp only
+      rw [hreal0, hideal0, Game.advantage_self]
+      exact zero_le
+    · have hge : 2 ^ n ≤ L n := not_lt.mp hL
+      have hqsq : 1 ≤ (q n r) ^ 2 := Nat.one_le_pow 2 _ (Nat.pos_of_ne_zero hq0)
+      have hLsq : 2 * 2 ^ n ≤ (L n + 1) ^ 2 := by
+        have hstep : 2 * 2 ^ n ≤ (2 ^ n + 1) ^ 2 := by nlinarith
+        exact hstep.trans (Nat.pow_le_pow_left (Nat.add_le_add_right hge 1) 2)
+      have hnat : 2 * 2 ^ n ≤ (q n r) ^ 2 * (L n + 1) ^ 2 := by
+        calc 2 * 2 ^ n = 1 * (2 * 2 ^ n) := (Nat.one_mul _).symm
+          _ ≤ (q n r) ^ 2 * (L n + 1) ^ 2 := Nat.mul_le_mul hqsq hLsq
+      have hden : (0 : ℝ≥0) < 2 * 2 ^ n := by positivity
+      have hcoll : (1 : ℝ≥0) ≤
+          (q n r : ℝ≥0) ^ 2 * ((L n : ℝ≥0) + 1) ^ 2 / (2 * 2 ^ n) :=
+        (one_le_div hden).mpr (by exact_mod_cast hnat)
+      exact (Game.advantage_le_one _ _).trans (hcoll.trans le_add_self)
 
 /-- Conditional algebraic reduction step—not the cited [BonehShoup2023] Theorem 6.2 / 6.3
 endpoint—parameterized by `hwithin` over `{TargetWithin}` and `{PRFWithin}` for
-`cbcFixedBlockMAC.SUFCMA` at `n ≥ 1` with `0 < ℓ n`, with no encoded TM/Word-RAM running-time or
+`cbcFixedBlockMAC.SUFCMA` (with `0 < n → 0 < ℓ n`), with no encoded TM/Word-RAM running-time or
 `#5285` description-size certificate (`#4088`, `#5285`, `#5293`). -/
 theorem cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within
     (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hpos : ∀ n, 1 ≤ n → 0 < ℓ n)
+    (hpos : ∀ n, 0 < n → 0 < ℓ n)
     {family : List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -292,55 +323,14 @@ theorem cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within
         ProbComp.eval ((cbcFixedBlockMAC ℓ hℓ family hpoly).sufCmaGame adversary n))
       TargetWithin
       (fun n r =>
-        if n = 0 then 1
-        else ε_prf n (mapRes n r) +
+        ε_prf n (mapRes n r) +
           ((q n r : ℝ≥0) + 1) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n) := by
   intro n r adversary hw
   rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp only [↓reduceIte]
-    exact Game.succProbability_le_one _
-  · simp only [hn.ne', ↓reduceIte]
-    exact (succProbability_sufCmaGame_cbcFixedBlockMAC_le ℓ hℓ hpoly hlen adversary hn
+  · exact (Game.succProbability_le_one _).trans (by simp)
+  · exact (succProbability_sufCmaGame_cbcFixedBlockMAC_le ℓ hℓ hpoly hlen adversary hn
       (hpos n hn) (hq n r adversary hw)).trans
       (add_le_add (add_le_add (hprf n (mapRes n r) _ (hwithin n r adversary hw)) le_rfl) le_rfl)
-
-/-- Conditional algebraic reduction step—not the cited [BonehShoup2023] Theorem 6.2 / 6.3
-endpoint—for `cbcFixedBlockMAC.EUFCMA`, derived directly from
-`cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within`. -/
-theorem cbcFixedBlockMAC_eufCma_succWithin_of_reduction_within
-    (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime ℓ encUnary encUnary)
-    (hpos : ∀ n, 1 ≤ n → 0 < ℓ n)
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query : List Bool, query.length = key.length →
-      (family key query).length = key.length)
-    {TargetResource PRFResource : Type*}
-    {TargetWithin : ℕ → TargetResource → Forger → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n))
-      PRFWithin ε_prf)
-    (mapRes : ℕ → TargetResource → PRFResource)
-    (q : ℕ → TargetResource → ℕ)
-    (hq : ∀ n r adversary, TargetWithin n r adversary → (adversary n []).IsQueryBounded (q n r))
-    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
-      PRFWithin n (mapRes n r) (cbcFixedBlockMacToPrfDistinguisher ℓ adversary)) :
-    Game.SuccWithin
-      (fun adversary n =>
-        ProbComp.eval ((cbcFixedBlockMAC ℓ hℓ family hpoly).eufCmaGame adversary n))
-      TargetWithin
-      (fun n r =>
-        if n = 0 then 1
-        else ε_prf n (mapRes n r) +
-          ((q n r : ℝ≥0) + 1) ^ 2 * (ℓ n : ℝ≥0) ^ 2 / (2 * 2 ^ n) + (1 : ℝ≥0) / 2 ^ n) :=
-  fun n r adversary hw =>
-    ((cbcFixedBlockMAC ℓ hℓ family hpoly).succProbability_eufCmaGame_le_sufCmaGame adversary
-      n).trans
-      (cbcFixedBlockMAC_sufCma_succWithin_of_reduction_within ℓ hℓ hpos hpoly hlen hprf mapRes q hq
-        hwithin n r adversary hw)
 
 /-! ### Concrete `1`-query non-vacuity via the length-extension forger -/
 
@@ -385,18 +375,19 @@ theorem not_succWithin_cbcMacFamily_of_within
   exact not_lt_of_ge hle1 hlt
 
 /-- Query-bounded non-vacuity: unmodified zero-IV CBC-MAC fails `Game.SuccWithin Game.WithinQueries`
-for every concrete bound `ε` strictly below `1` at `q = 1`. -/
+for every concrete bound `ε` strictly below `1` at some `n ≥ 1` and `q ≥ 1`. -/
 theorem not_succWithin_cbcMacFamily_queries
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query : List Bool, query.length = key.length →
       (family key query).length = key.length)
-    {ε : ℕ → ℕ → ℝ≥0} (hn : ∃ n ≥ 1, ε n 1 < 1) :
+    {ε : ℕ → ℕ → ℝ≥0} (hq : ∃ n ≥ 1, ∃ q ≥ 1, ε n q < 1) :
     ¬ Game.SuccWithin
       (fun adversary n =>
         ProbComp.eval
           (macSufCmaGameOn (lpBlockValid (fun _ => 2)) (cbcMacFamily family) adversary n))
       Game.WithinQueries ε :=
-  let ⟨n, hn1, hlt⟩ := hn
-  not_succWithin_cbcMacFamily_of_within hlen ⟨n, hn1, 1, isQueryBounded_cbcExtensionForger n, hlt⟩
+  let ⟨n, hn1, q, hq1, hlt⟩ := hq
+  not_succWithin_cbcMacFamily_of_within hlen
+    ⟨n, hn1, q, (isQueryBounded_cbcExtensionForger n).mono hq1, hlt⟩
 
 end Cslib.Crypto

@@ -1832,7 +1832,6 @@ theorem cbcFixedBlockMAC_verify (ℓ : ℕ → ℕ) (hℓ : ComputableInPolyTime
 
 /-- Certified reduction from an adaptive forger against `cbcFixedBlockMAC ℓ` to a length-preserving
 PRF distinguisher ([BonehShoup2023], Section 6.3 Theorem 6.2 and Section 6.4.1 Theorem 6.3). -/
-@[expose]
 def cbcFixedBlockMacToPrfDistinguisher (ℓ : ℕ → ℕ) (adversary : Forger) : OracleDistinguisher :=
   cbcMacToPrfDistinguisher ℓ
     (restrictLengthDistinguisher (fun n => ℓ n * n)
@@ -1850,8 +1849,9 @@ theorem isOraclePPT_cbcFixedBlockMacToPrfDistinguisher {ℓ : ℕ → ℕ}
 
 /-- `restrictLengthDistinguisher inLen adversary` preserves the query budget `Q`. -/
 theorem isQueryBounded_restrictLengthDistinguisher (inLen : ℕ → ℕ)
-    (adversary : OracleDistinguisher) {n Q : ℕ} (hQ : (adversary n []).IsQueryBounded Q) :
-    (restrictLengthDistinguisher inLen adversary n []).IsQueryBounded Q := by
+    (adversary : OracleDistinguisher) {n Q : ℕ} {aux : List Bool}
+    (hQ : (adversary n aux).IsQueryBounded Q) :
+    (restrictLengthDistinguisher inLen adversary n aux).IsQueryBounded Q := by
   rw [restrictLengthDistinguisher_eq_simulate]
   refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hQ
   unfold restrictLengthQuery ProbOracleComp.IsQueryBounded

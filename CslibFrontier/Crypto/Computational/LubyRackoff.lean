@@ -23,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Codec
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Product
@@ -79,7 +80,13 @@ and the finite-group bound
 
 ## Main results
 
-* `Cslib.Crypto.isOraclePPT_lubyRackoffAdversary`: the reduction is oracle PPT.
+* `Cslib.Crypto.isQueryBounded_feistelRoundQuery`,
+  `Cslib.Crypto.isQueryBounded_feistelInvRoundQuery`,
+  `Cslib.Crypto.isQueryBounded_feistelNetworkQuery`,
+  `Cslib.Crypto.isQueryBounded_feistelNetworkInvQuery`,
+  `Cslib.Crypto.isQueryBounded_lubyRackoffAdversary`,
+  `Cslib.Crypto.isOraclePPT_lubyRackoffAdversary`: query-blowup and oracle-PPT reduction
+  certificates for the three-round adapter.
 * `Cslib.Crypto.interpret_prfMultiReduction_lubyRackoffAdversary`,
   `Cslib.Crypto.interpret_prfMultiReduction_strongLubyRackoffAdversary`: against every table, the
   word hybrid reductions of the two adapters are the finite reductions
@@ -91,7 +98,8 @@ and the finite-group bound
   `Q`-query adversary has advantage at most `2 * Q.choose 2 / 2 ^ n + Q.choose 2 / 4 ^ n` against a
   uniform permutation.
 * `Cslib.Crypto.PseudorandomFunction.prp_lubyRackoffCipher`: the Luby–Rackoff theorem.
-* `Cslib.Crypto.isOraclePPT_strongLubyRackoffAdversary`,
+* `Cslib.Crypto.isQueryBounded_strongLubyRackoffAdversary`,
+  `Cslib.Crypto.isOraclePPT_strongLubyRackoffAdversary`,
   `Cslib.Crypto.eval_strongPRPRealGame_lubyRackoff4Cipher`,
   `Cslib.Crypto.advantage_lubyRackoff4RandomRounds_strongPRPIdealGame_le`: the four-round
   reduction and the random-round bound `2 * Q.choose 2 / 2 ^ n + 2 * Q.choose 2 / 4 ^ n`.
@@ -507,6 +515,37 @@ private theorem length_le_of_mem_support_feistelNetworkInvQuery (rounds : List (
 
 end Queries
 
+/-- Each Feistel round query issues at most `1` external PRF query. -/
+theorem isQueryBounded_feistelRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+    (feistelRoundQuery i n block).IsQueryBounded 1 := by
+  simp only [feistelRoundQuery, ProbOracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
+/-- Each inverse Feistel round query issues at most `1` external PRF query. -/
+theorem isQueryBounded_feistelInvRoundQuery {t : ℕ} (i : Fin t) (n : ℕ) (block : List Bool) :
+    (feistelInvRoundQuery i n block).IsQueryBounded 1 := by
+  simp only [feistelInvRoundQuery, ProbOracleComp.IsQueryBounded,
+    OracleComp.isCostBounded_map_iff]
+  exact ProbOracleComp.IsQueryBounded.query _
+
+/-- Evaluating `feistelNetworkQuery rounds n block` issues at most `rounds.length` PRF queries. -/
+theorem isQueryBounded_feistelNetworkQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+    (block : List Bool) : (feistelNetworkQuery rounds n block).IsQueryBounded rounds.length := by
+  induction rounds generalizing block with
+  | nil => exact OracleComp.IsCostBounded.pure block 0
+  | cons i rounds ih =>
+    rw [feistelNetworkQuery, List.foldlM_cons, List.length_cons, Nat.add_comm]
+    exact (isQueryBounded_feistelRoundQuery i n block).bind fun word => ih word
+
+/-- Evaluating `feistelNetworkInvQuery rounds n block` issues at most `rounds.length` queries. -/
+theorem isQueryBounded_feistelNetworkInvQuery {t : ℕ} (rounds : List (Fin t)) (n : ℕ)
+    (block : List Bool) : (feistelNetworkInvQuery rounds n block).IsQueryBounded rounds.length := by
+  induction rounds generalizing block with
+  | nil => exact OracleComp.IsCostBounded.pure block 0
+  | cons i rounds ih =>
+    rw [feistelNetworkInvQuery, List.foldrM_cons, List.length_cons]
+    exact (ih block).bind fun word => isQueryBounded_feistelInvRoundQuery i n word
+
 /-- Substituting a stateless handler with its own oracle calls into an oracle-PPT adversary is
 oracle PPT, when the handler is oracle PPT and its replies are bounded by an efficient allowance.
 -/
@@ -568,6 +607,20 @@ theorem isOraclePPT_lubyRackoffAdversary {adversary : OracleDistinguisher}
   · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
     subst hreply; simp
+
+/-- The three-round Luby–Rackoff adapter `lubyRackoffAdversary` multiplies the query count by at
+most `3` (`3 * q` PRF queries for a `q`-query PRP adversary). -/
+theorem isQueryBounded_lubyRackoffAdversary {adversary : OracleDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (lubyRackoffAdversary adversary n aux).IsQueryBounded (3 * q) := by
+  rw [lubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 3)
+    (fun req => ?_) (hq.mul_of_le (c := 3) fun req => by cases req <;> simp)
+  dsimp only [lubyRackoffQuery]
+  split_ifs
+  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2] n req.2
+  · exact OracleComp.IsCostBounded.pure [] 3
 
 /-- Interpreting the adapter against deterministic channels runs the block-cipher adversary
 against the word-level Feistel rounds that read the channels. -/
@@ -953,6 +1006,21 @@ theorem isOraclePPT_strongLubyRackoffAdversary {adversary : StrongPRPDistinguish
   · exact (length_le_of_mem_support_feistelNetworkQuery _ _ _ _ hreply).trans hblock.le
   · simp only [OracleComp.support, OracleComp.supportWith_pure, Set.mem_singleton_iff] at hreply
     subst hreply; simp
+
+/-- The four-round bidirectional Luby–Rackoff adapter `strongLubyRackoffAdversary` multiplies the
+query count by at most `4`. -/
+theorem isQueryBounded_strongLubyRackoffAdversary {adversary : StrongPRPDistinguisher} {n q : ℕ}
+    {aux : List Bool} (hq : (adversary n aux).IsQueryBounded q) :
+    (strongLubyRackoffAdversary adversary n aux).IsQueryBounded (4 * q) := by
+  rw [strongLubyRackoffAdversary, Nat.mul_comm, ← OracleComp.substitute_eq_interpret,
+    ← ProbOracleComp.simulate]
+  refine ProbOracleComp.isCostBounded_simulate (coinCost := fun _ => 0) (cost := fun _ => 4)
+    (fun ⟨inv, block⟩ => ?_) (hq.mul_of_le (c := 4) fun req => by cases req <;> simp)
+  dsimp only [strongLubyRackoffQuery]
+  split_ifs
+  · exact isQueryBounded_feistelNetworkInvQuery [0, 1, 2, 3] n block
+  · exact isQueryBounded_feistelNetworkQuery [0, 1, 2, 3] n block
+  · exact OracleComp.IsCostBounded.pure [] 4
 
 /-- Interpreting the bidirectional adapter against deterministic channels runs the adversary
 against the word-level Feistel rounds that read the channels. -/
