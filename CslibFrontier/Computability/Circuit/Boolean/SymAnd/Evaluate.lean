@@ -1117,20 +1117,37 @@ private theorem computableInO_yatesZeta :
 
 /-! ### Stage 4 & 5: Tabulating `out`, radix join, and restoring mask order -/
 
-private abbrev JoinItem := List Bool × (Bool × (ℕ × Bool))
+/-- Payload attached to each radix-join entry: whether the entry is a query (`isQuery = true`)
+or a tabulated `out` value (`isQuery = false`), its mask `index`, and its tabulated `bit`. -/
+private structure JoinPayload where
+  /-- `true` for a query entry, `false` for a tabulated `out` entry. -/
+  isQuery : Bool
+  /-- Mask index for query entries (`0` for table entries). -/
+  index : ℕ
+  /-- Tabulated output bit for table entries (`false` for query entries). -/
+  bit : Bool
+
+/-- Binary encoding of `JoinPayload`, encoding `(isQuery, index, bit)` in field order as
+`encProd encBool (encProd encNat encBool)`. -/
+private enc_structure encJoinPayload : JoinPayload where
+  isQuery : encBool,
+  index : encNat,
+  bit : encBool
+
+private abbrev JoinItem := List Bool × JoinPayload
 
 private abbrev encJoinItem : JoinItem ↪ List Bool :=
-  encProd encBits (encProd encBool (encProd encNat encBool))
+  encProd encBits encJoinPayload
 
 private def tabulateStep (out : ℕ → Bool) (p : ℕ × List JoinItem) : ℕ × List JoinItem :=
-  (p.1 + 1, (Nat.bits p.1, (false, (0, out p.1))) :: p.2)
+  (p.1 + 1, (Nat.bits p.1, ⟨false, 0, out p.1⟩) :: p.2)
 
 private def tabulateOut (out : ℕ → Bool) (s : ℕ) : List JoinItem :=
-  (Nat.bits s, (false, (0, out s))) :: ((tabulateStep out)^[s] (0, [])).2
+  (Nat.bits s, ⟨false, 0, out s⟩) :: ((tabulateStep out)^[s] (0, [])).2
 
 private def queryEntriesFrom : ℕ → List ℕ → List JoinItem
   | _, [] => []
-  | k, v :: rest => (Nat.bits v, (true, (k, false))) :: queryEntriesFrom (k + 1) rest
+  | k, v :: rest => (Nat.bits v, ⟨true, k, false⟩) :: queryEntriesFrom (k + 1) rest
 
 private def queryEntries (g : List ℕ) : List JoinItem :=
   queryEntriesFrom 0 g
@@ -1138,13 +1155,13 @@ private def queryEntries (g : List ℕ) : List JoinItem :=
 private def extractMatched : Bool → List JoinItem → List (List Bool × Bool)
   | _, [] => []
   | cur, p :: rest =>
-    if p.2.1 then (Nat.bits p.2.2.1, cur) :: extractMatched cur rest
-    else extractMatched p.2.2.2 rest
+    if p.2.isQuery then (Nat.bits p.2.index, cur) :: extractMatched cur rest
+    else extractMatched p.2.bit rest
 
 private theorem tabulateStep_iter (out : ℕ → Bool) (k : ℕ) :
     ((tabulateStep out)^[k] (0, [])).1 = k ∧
       ((tabulateStep out)^[k] (0, [])).2 =
-        (List.range k).reverse.map fun j => (Nat.bits j, (false, (0, out j))) := by
+        (List.range k).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩) := by
   induction k with
   | zero => simp
   | succ k ih =>
@@ -1154,7 +1171,7 @@ private theorem tabulateStep_iter (out : ℕ → Bool) (k : ℕ) :
 
 private theorem tabulateOut_eq (out : ℕ → Bool) (s : ℕ) :
     tabulateOut out s =
-      (List.range (s + 1)).reverse.map fun j => (Nat.bits j, (false, (0, out j))) := by
+      (List.range (s + 1)).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩) := by
   rw [tabulateOut, (tabulateStep_iter out s).2, List.range_succ, List.reverse_append,
     List.reverse_singleton, List.singleton_append, List.map_cons]
 
@@ -1164,14 +1181,14 @@ private theorem evalBits_bits_of_le {v s : ℕ} (hv : v ≤ s) :
   exact evalBits_bits (Nat.size s) v (Nat.size_le.1 hsz)
 
 private theorem length_encJoinItem_le (key : List Bool) (isQ : Bool) (k : ℕ) (bit : Bool) :
-    (encJoinItem (key, (isQ, (k, bit)))).length ≤
+    (encJoinItem (key, ⟨isQ, k, bit⟩)).length ≤
       2 * key.length + 4 * (encNat k).length + 24 := by
-  enc_len [encJoinItem]
+  enc_len [encJoinItem, encJoinPayload_apply]
 
 private theorem queryEntriesFrom_streamEmit (k : ℕ) (g : List ℕ) :
     encList encJoinItem (queryEntriesFrom k g) =
       streamEmit (fun q : ℕ × ℕ => q.1 + 1)
-        (fun q => encList encJoinItem [(Nat.bits q.2, (true, (q.1, false)))]) k g := by
+        (fun q => encList encJoinItem [(Nat.bits q.2, ⟨true, q.1, false⟩)]) k g := by
   induction g generalizing k with
   | nil => rfl
   | cons v rest ih =>
@@ -1179,26 +1196,26 @@ private theorem queryEntriesFrom_streamEmit (k : ℕ) (g : List ℕ) :
 
 private theorem extractMatched_streamEmit (c : Bool) (L : List JoinItem) :
     encList (encProd encBits encBool) (extractMatched c L) =
-      streamEmit (fun q : Bool × JoinItem => if q.2.2.1 then q.1 else q.2.2.2.2)
+      streamEmit (fun q : Bool × JoinItem => if q.2.2.isQuery then q.1 else q.2.2.bit)
         (fun q => encList (encProd encBits encBool)
-          (if q.2.2.1 then [(Nat.bits q.2.2.2.1, q.1)] else [])) c L := by
+          (if q.2.2.isQuery then [(Nat.bits q.2.2.index, q.1)] else [])) c L := by
   induction L generalizing c with
   | nil => rfl
   | cons a rest ih =>
     rw [extractMatched, streamEmit]
-    cases h : a.2.1 <;> simp only [Bool.false_eq_true, ↓reduceIte, encList_cons, encList_nil,
+    cases h : a.2.isQuery <;> simp only [Bool.false_eq_true, ↓reduceIte, encList_cons, encList_nil,
       List.nil_append, List.append_nil, ih]
 
 private theorem extractMatched_length_and_key (b : Bool) (l : List JoinItem) :
     (extractMatched b l).length ≤ l.length ∧
-      ∀ r ∈ extractMatched b l, ∃ p ∈ l, r.1 = Nat.bits p.2.2.1 := by
+      ∀ r ∈ extractMatched b l, ∃ p ∈ l, r.1 = Nat.bits p.2.index := by
   induction l generalizing b with
   | nil => simp [extractMatched]
   | cons a t ih =>
     rw [extractMatched]
-    cases ha : a.2.1
+    cases ha : a.2.isQuery
     · simp only [Bool.false_eq_true, ↓reduceIte, List.length_cons]
-      obtain ⟨hl, hm⟩ := ih a.2.2.2
+      obtain ⟨hl, hm⟩ := ih a.2.bit
       refine ⟨hl.trans (Nat.le_succ _), fun r hr => ?_⟩
       obtain ⟨p, hp, hpe⟩ := hm r hr
       exact ⟨p, List.mem_cons_of_mem _ hp, hpe⟩
@@ -1218,8 +1235,8 @@ private theorem length_queryEntriesFrom (k : ℕ) (l : List ℕ) :
 
 private theorem queryEntriesFrom_mem {k : ℕ} {g : List ℕ} {p : JoinItem}
     (hp : p ∈ queryEntriesFrom k g) :
-    p.2.1 = true ∧ p.2.2.1 < k + g.length ∧ p.2.2.1 ≥ k ∧
-      ∃ j : ℕ, ∃ hj : j < g.length, p = (Nat.bits g[j], (true, (k + j, false))) := by
+    p.2.isQuery = true ∧ p.2.index < k + g.length ∧ p.2.index ≥ k ∧
+      ∃ j : ℕ, ∃ hj : j < g.length, p = (Nat.bits g[j], ⟨true, k + j, false⟩) := by
   induction g generalizing k with
   | nil => simp [queryEntriesFrom] at hp
   | cons v rest ih =>
@@ -1234,7 +1251,7 @@ private theorem queryEntriesFrom_filter_eq (k s : ℕ) (g : List ℕ) (hg : ∀ 
     (v : ℕ) :
     (queryEntriesFrom k g).filter (fun p => evalBits (Nat.size s) p.1 == v) =
       ((List.range g.length).filter (fun j => g[j]?.getD 0 == v)).map
-        fun j => (Nat.bits v, (true, (k + j, false))) := by
+        fun j => (Nat.bits v, ⟨true, k + j, false⟩) := by
   induction g generalizing k with
   | nil => simp [queryEntriesFrom]
   | cons w rest ih =>
@@ -1247,9 +1264,9 @@ private theorem queryEntriesFrom_filter_eq (k s : ℕ) (g : List ℕ) (hg : ∀ 
     have hshift :
         ((List.map Nat.succ (List.range rest.length)).filter
             (fun j => ((w :: rest)[j]?.getD 0 == v))).map
-          (fun j => (Nat.bits v, (true, (k + j, false)))) =
+          (fun j => (Nat.bits v, JoinPayload.mk true (k + j) false)) =
         ((List.range rest.length).filter (fun j => rest[j]?.getD 0 == v)).map
-          (fun j => (Nat.bits v, (true, (k + 1 + j, false)))) := by
+          (fun j => (Nat.bits v, JoinPayload.mk true (k + 1 + j) false)) := by
       rw [List.filter_map, List.map_map]
       congr 1
       funext j
@@ -1267,12 +1284,12 @@ private theorem queryEntriesFrom_filter_eq (k s : ℕ) (g : List ℕ) (hg : ∀ 
       rw [ihr, hshift]
 
 private theorem extractMatched_bucket_append (c : Bool) (key : List Bool) (out_v : Bool)
-    (Q : List JoinItem) (hQ : ∀ q ∈ Q, q.2.1 = true) (rest : List JoinItem) :
-    extractMatched c ((key, (false, (0, out_v))) :: (Q ++ rest)) =
-      (Q.map fun q => (Nat.bits q.2.2.1, out_v)) ++ extractMatched out_v rest := by
-  have hQ_emit : ∀ l : List JoinItem, (∀ q ∈ l, q.2.1 = true) →
+    (Q : List JoinItem) (hQ : ∀ q ∈ Q, q.2.isQuery = true) (rest : List JoinItem) :
+    extractMatched c ((key, ⟨false, 0, out_v⟩) :: (Q ++ rest)) =
+      (Q.map fun q => (Nat.bits q.2.index, out_v)) ++ extractMatched out_v rest := by
+  have hQ_emit : ∀ l : List JoinItem, (∀ q ∈ l, q.2.isQuery = true) →
       extractMatched out_v (l ++ rest) =
-        (l.map fun q => (Nat.bits q.2.2.1, out_v)) ++ extractMatched out_v rest := by
+        (l.map fun q => (Nat.bits q.2.index, out_v)) ++ extractMatched out_v rest := by
     intro l hl
     induction l with
     | nil => simp
@@ -1300,9 +1317,9 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
   have hg_len : g.length = 2 ^ x.n := by simp [g, yatesZeta_eq_countList]
   have hg_le : ∀ v ∈ g, v ≤ s := fun v hv => yatesZeta_mem_le x hv
   let positions (v : ℕ) := (List.range g.length).filter fun j => g[j]?.getD 0 == v
-  let queries (v : ℕ) := (positions v).map fun j => (Nat.bits v, (true, (j, false)))
+  let queries (v : ℕ) := (positions v).map fun j => (Nat.bits v, JoinPayload.mk true j false)
   let bucket (v : ℕ) : List JoinItem :=
-    if v ≤ s then (Nat.bits v, (false, (0, out v))) :: queries v else []
+    if v ≤ s then (Nat.bits v, ⟨false, 0, out v⟩) :: queries v else []
   let answers (v : ℕ) : List (List Bool × Bool) :=
     if v ≤ s then (positions v).map fun j => (Nat.bits j, out v) else []
   -- Stable radix sorting puts the table entry first, followed by all queries for its count.
@@ -1312,7 +1329,7 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
     refine List.flatMap_congr fun v _ => ?_
     rw [List.filter_append]
     have htab_filter : (tabulateOut out s).filter (fun p => evalBits (Nat.size s) p.1 == v) =
-        if v ≤ s then [(Nat.bits v, (false, (0, out v)))] else [] := by
+        if v ≤ s then [(Nat.bits v, ⟨false, 0, out v⟩)] else [] := by
       rw [tabulateOut_eq, List.filter_map, List.filter_reverse, List.map_reverse]
       simp only [Function.comp_def]
       rw [filter_range_evalBits _ _ _ (fun _ hj => evalBits_bits_of_le (Nat.lt_succ_iff.mp hj))]
@@ -1386,14 +1403,14 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
   let encTab := encProd encNat (encList encJoinItem)
   have hfst := ComputableInO.fst encNat (encList encJoinItem)
   have hcons : ComputableInO
-      (fun p : ℕ × List JoinItem => (Nat.bits p.1, (false, (0, out p.1))) :: p.2)
+      (fun p : ℕ × List JoinItem => (Nat.bits p.1, ⟨false, 0, out p.1⟩) :: p.2)
       encTab (encList encJoinItem)
       (fun p => (encTab p).length + T p.1) (fun p => (encTab p).length + S p.1) := by
     have hbits : ComputableInO (fun p : ℕ × List JoinItem => Nat.bits p.1) encTab encBits
         (fun p => (encTab p).length) (fun p => (encTab p).length) := hfst.of_enc_eq fun _ => rfl
-    have hpair := (hbits.prod ((ComputableInO.constZero (encMid := encBool) false).prod
-      ((ComputableInO.constZero (encMid := encNat) (0 : ℕ)).prod (hout.comp hfst)))).prod
-      (ComputableInO.snd encNat (encList encJoinItem))
+    have hpayload := encJoinPayload_mk_inO (ComputableInO.constZero (encMid := encBool) false)
+      (ComputableInO.constZero (encMid := encNat) (0 : ℕ)) (hout.comp hfst)
+    have hpair := (hbits.prod hpayload).prod (ComputableInO.snd encNat (encList encJoinItem))
     exact ((ComputableInO.of_linear (ComputableInDegree.cons encJoinItem)).comp_linear hpair).mono
       6 (fun _ => by dsimp only [encTab]; omega) (fun _ => by dsimp only [encTab]; omega)
   have hstep : ComputableInO (tabulateStep out) encTab encTab
@@ -1415,10 +1432,10 @@ private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → �
     have hkA : k ≤ A := (hk.trans (gates_length_le_encSymAndInstance x)).trans (Nat.le_succ _)
     have hkn : (encNat k).length ≤ A := (length_encNat_le_self k).trans hkA
     have hlist : (encList encJoinItem ((List.range k).reverse.map fun j =>
-        (Nat.bits j, (false, (0, out j))))).length ≤ k * (2 * (2 * A + 24) + 1) := by
+        (Nat.bits j, ⟨false, 0, out j⟩))).length ≤ k * (2 * (2 * A + 24) + 1) := by
       simpa only [List.length_map, List.length_reverse, List.length_range] using
         length_encList_le encJoinItem
-          ((List.range k).reverse.map fun j => (Nat.bits j, (false, (0, out j))))
+          ((List.range k).reverse.map fun j => (Nat.bits j, ⟨false, 0, out j⟩))
           (b := 2 * A + 24) fun p hp => by
             obtain ⟨m, hm, rfl⟩ := List.mem_map.1 hp
             have hmk : m ≤ k := by rw [List.mem_reverse, List.mem_range] at hm; omega
@@ -1505,7 +1522,7 @@ private theorem computableInO_queryEntries :
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
   have hnext : ComputableInPolyTime (fun q : ℕ × ℕ => q.1 + 1) (encProd encNat encNat) encNat := by
     fun_prop
-  have hemit : ComputableInPolyTime (fun q : ℕ × ℕ => [(Nat.bits q.2, (true, (q.1, false)))])
+  have hemit : ComputableInPolyTime (fun q : ℕ × ℕ => [(Nat.bits q.2, ⟨true, q.1, false⟩)])
       (encProd encNat encNat) (encList encJoinItem) := by fun_prop
   let width (l : List ℕ) :=
     Nat.log2 (l.length + 1) + listMax (fun v => (encNat v).length) l + 8
@@ -1586,10 +1603,10 @@ private theorem computableInO_extractMatched :
         (listMax (fun p => (encJoinItem p).length) L + 1) ^ d +
         (L.length + 1) * (listMax (fun p => (encJoinItem p).length) L + 1)) := by
   have hnext : ComputableInPolyTime
-      (fun q : Bool × JoinItem => if q.2.2.1 then q.1 else q.2.2.2.2)
+      (fun q : Bool × JoinItem => if q.2.2.isQuery then q.1 else q.2.2.bit)
       (encProd encBool encJoinItem) encBool := by fun_prop
   have hemit : ComputableInPolyTime
-      (fun q : Bool × JoinItem => if q.2.2.1 then [(Nat.bits q.2.2.2.1, q.1)] else [])
+      (fun q : Bool × JoinItem => if q.2.2.isQuery then [(Nat.bits q.2.2.index, q.1)] else [])
       (encProd encBool encJoinItem) (encList (encProd encBits encBool)) := by fun_prop
   obtain ⟨d_f, hsf⟩ := ComputableInO.streamFold_const (encA := encJoinItem) (encS := encBool)
     (encB := encProd encBits encBool) false hnext hemit (g := extractMatched false)
@@ -1609,8 +1626,8 @@ private theorem computableInO_extractMatched :
         obtain ⟨p, hp, he⟩ := hkey r hr
         have hmem : (encJoinItem p).length ≤ width :=
           le_listMax (f := fun p => (encJoinItem p).length) hp
-        have hba : (Nat.bits p.2.2.1).length = (encNat p.2.2.1).length := rfl
-        enc_len [encJoinItem, he] at hmem ⊢
+        have hba : (Nat.bits p.2.index).length = (encNat p.2.index).length := rfl
+        enc_len [encJoinItem, encJoinPayload_apply, he] at hmem ⊢
       have henc := length_encList_le (encProd encBits encBool) (extractMatched false L)
         (b := width + 2) hm
       calc _ ≤ L.length * (2 * (width + 2) + 1) := henc.trans (Nat.mul_le_mul_right _ hl)
@@ -1758,7 +1775,7 @@ theorem computableInO_truthTableList_of_computableInO {out : ℕ → Bool} {T S 
     refine ⟨hl, fun r hr => ?_⟩
     obtain ⟨p, hp, hr1⟩ := hm r hr
     have hp_in : p ∈ joinInput out x := (perm_radixStep _ _ _).subset hp
-    have hk_lt : p.2.2.1 < 2 ^ x.n := by
+    have hk_lt : p.2.index < 2 ^ x.n := by
       rw [joinInput, List.mem_append] at hp_in
       rcases hp_in with hp_in | hp_in
       · rw [tabulateOut_eq, List.mem_map] at hp_in
