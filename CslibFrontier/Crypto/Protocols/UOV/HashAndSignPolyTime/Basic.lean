@@ -1228,10 +1228,6 @@ private theorem oracleRunWith_invariant_of_costBounded
     obtain ⟨⟨a, s₁⟩, ha, hsup'⟩ := hsup
     exact ih a (rem - cost q) s₁ (hcost.2 a) (hpreserve rem q s hinv hcost.1 a s₁ ha) res s' hsup'
 
-private theorem encBitString_ofList_eq {tLen : ℕ} {w : List Bool} (hw : w.length = tLen) :
-    encBitString tLen (BitString.ofList tLen w) = w := by
-  simp [encBitString_apply, BitString.ofFn_ofList hw]
-
 private theorem eval_bind_take_decodeWordPSReplyList
     {tLen bound psB : ℕ} {α : Type}
     {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option (BoundedWord bound))}

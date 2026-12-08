@@ -268,12 +268,11 @@ private theorem eval_detPSDistinguisher_of_oracle
   let repPS :
       List (List Bool × (BitString (sys.targetLen n) × Option (BoundedWord bound))) ×
         List (List Bool) → List (List Bool × DetPSCacheEntry) × List (List Bool) :=
-    fun (cacheT, signed) => (cacheT.map fun (m, v) => (m, repEntry v), signed)
+    fun (cacheT, signed) => (cacheT.map fun e => (e.1, repEntry e.2), signed)
   have hstep : ∀ q st, (detAdaptStep sys n bound midR q st).map
       (fun (a, st') => (a, repPS st')) = stepL q (repPS st) := by
     intro ⟨b, w⟩ ⟨cacheT, signed⟩
-    have hluW : (repPS (cacheT, signed)).1.lookup w = (cacheT.lookup w).map repEntry := by
-      rw [list_lookup_instBEq_eq_dec, List.lookup_map_snd]
+    have hluW := List.lookup_map_snd cacheT repEntry w
     cases hlook : cacheT.lookup w with
     | some entry =>
       cases b <;>
@@ -317,8 +316,7 @@ private theorem eval_detPSDistinguisher_of_oracle
   have hclip := clipPreimageWord_map_val_eq bound
     (hforgeBound pk coins _ _ ([], []) (cacheT, signed) res hpk
       (support_sampleList_length hcoinsSup) hsup)
-  have hluW : (repPS (cacheT, signed)).1.lookup res.1 = (cacheT.lookup res.1).map repEntry := by
-    rw [list_lookup_instBEq_eq_dec, List.lookup_map_snd]
+  have hluW := List.lookup_map_snd cacheT repEntry res.1
   dsimp only [Function.comp_apply, repPS, wordDetDecodeSig, DetPSReplayOut.msg,
     DetPSReplayOut.sig, DetPSReplayOut.cache, DetPSReplayOut.signed] at hluW ⊢
   cases hlook : cacheT.lookup res.1 with
@@ -444,7 +442,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
     intro rem ⟨b, w⟩ ⟨cacheT, signedT, hCount⟩ hinv hle
     have hluW :
         (repR (cacheT, signedT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry :=
-      by rw [list_lookup_instBEq_eq_dec]; exact List.lookup_map_snd cacheT repEntry w
+      by simpa [repR, DetPSOneState.cache] using List.lookup_map_snd cacheT repEntry w
     have hsmp := wordSampleSimPair_eq_map sys n bound
       (fun s hs => hboundSample (pk, sk) hkeys s hs)
     cases hlook : cacheT.lookup w with
@@ -508,7 +506,7 @@ private theorem eval_detPSOneDistinguisher_of_oracle
   have hlu :
       (repR (cacheT, signedT, hCount)).cache.lookup res.1 =
         (cacheT.lookup res.1).map repEntry :=
-    by rw [list_lookup_instBEq_eq_dec]; exact List.lookup_map_snd cacheT repEntry res.1
+    by simpa [repR, DetPSOneState.cache] using List.lookup_map_snd cacheT repEntry res.1
   dsimp only [Function.comp_apply, repR, wordDetDecodeSig, DetPSOneReplayOut.msg,
     DetPSOneReplayOut.sig, DetPSOneReplayOut.state, DetPSOneState.cache, DetPSOneState.signed,
     DetPSOneState.hCount] at hlu ⊢
@@ -578,8 +576,8 @@ private theorem eval_wordTargetGame_detInverterWord_eq
   have hstep : ∀ q st, (detAdaptStep sys n bound midR q st).map
       (fun (a, st') => (a, repInv st')) = stepL q (repInv st) := by
     intro ⟨b, w⟩ ⟨cacheT, hCount⟩
-    have hluW : (repInv (cacheT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry :=
-      by rw [list_lookup_instBEq_eq_dec]; exact List.lookup_map_snd cacheT repEntry w
+    have hluW : (repInv (cacheT, hCount)).cache.lookup w = (cacheT.lookup w).map repEntry := by
+      simpa [repInv, DetInvState.cache] using List.lookup_map_snd cacheT repEntry w
     have hsmp := wordSampleSimPair_eq_map sys n bound
       (fun s hs => hboundSample (pk, sk) hkeys s hs)
     cases hlook : cacheT.lookup w with
