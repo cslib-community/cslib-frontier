@@ -279,18 +279,19 @@ theorem not_succWithin_merkleBindingGame_of_birthday {Resource : Type*}
 
 /-! ### Conditional Theorem 8.8 reduction step in `Game.SuccWithin` -/
 
-/-- **Conditional algebraic step, not the cited theorem** ([BonehShoup2023], Section 8.9.1,
-Attack Game 8.2 and Theorem 8.8, p. 324, is its target). Over arbitrary resource predicates
-`{BindingWithin}` and `{CRWithin}`: if `H` satisfies concrete collision resistance `ε_cr` on
-`merkleHashDomain leafSpace` under `CRWithin`, outputs `k.length`-bit digests, and
-`merkleCollisionFinder H` maps `BindingWithin n r` into `CRWithin n (mapRes n r)`, then
-`merkleBindingGame H leafSpace` satisfies `Game.SuccWithin` with bound `ε_cr n (mapRes n r)`.
-The loss is `1` by the proved inequality `succProbability_merkleBindingGame_le`; the only
-hypothesis about the reduction is the class map `hwithin`.
+/-- **Conditional algebraic step, not the cited theorem** (a step of [BonehShoup2023], Section
+8.9.1, Attack Game 8.2 and Theorem 8.8, p. 324; open `#5285`). It lifts
+`succProbability_merkleBindingGame_le` to `Game.SuccWithin`, assumes the class map `hwithin` from
+`BindingWithin` into `CRWithin`, and carries no machine halting-time or finite-control
+description-size certificate for `merkleCollisionFinder`.
 
-Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
-certificate for `merkleCollisionFinder`, and does not yield an asymptotic reduction if instantiated
-with size-unbounded computational predicates. -/
+Over arbitrary resource predicates `{BindingWithin}` and `{CRWithin}`: if `H` satisfies concrete
+collision resistance `ε_cr` on `merkleHashDomain leafSpace` under `CRWithin`, outputs
+`k.length`-bit digests, and `merkleCollisionFinder H` maps `BindingWithin n r` into
+`CRWithin n (mapRes n r)`, then `merkleBindingGame H leafSpace` satisfies `Game.SuccWithin` with
+bound `ε_cr n (mapRes n r)`. The loss is `1` by `succProbability_merkleBindingGame_le`;
+instantiating with size-unbounded computational predicates does not yield an asymptotic reduction
+(`#5285`). -/
 theorem succWithin_merkleBindingGame_of_reduction_within
     {BindingResource CRResource : Type*}
     {H : List Bool → List Bool → List Bool} {leafSpace : ℕ → List Bool → Bool}

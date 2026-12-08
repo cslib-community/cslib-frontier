@@ -17,9 +17,10 @@ public import CslibFrontier.Crypto.Game.Concrete
 Concrete finite-resource properties for polynomial PRG stretch `Cslib.Crypto.PRGStretch.stretch`
 ([Barak2016PRG], Chapter 3):
 
-* **Zero-expansion boundary (`PRGStretch.indistinguishableWithin_stretch_zero`)**: at any parameter
-  `n` with `count n = 0`, `stretch generator count` has distinguishing advantage `0` against
-  `uniformList n` over arbitrary resource predicates `{Within}`.
+* **Zero-expansion boundary (`PRGStretch.indistinguishableWithin_stretch_zero`)**: whenever
+  `count n = 0` for all `n` (`hzero : ∀ n, count n = 0`), `stretch generator count` has
+  distinguishing advantage `0` against `uniformList n` over arbitrary resource predicates
+  `{Within}`.
 * **Image-membership lower bound (`PRGStretch.advantage_stretch_generatorImageDist_ge`)**: for
   every deterministic `generator` and `count`, the distinguisher
   `generatorImageDist (stretch generator count)`, which tests membership in the image of the
@@ -60,7 +61,7 @@ public section
 namespace Cslib.Crypto
 
 open Probability BitString Turing.MultiTapeTM
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### Concrete-to-asymptotic recovery for `PseudorandomGenerator` -/
 
@@ -102,8 +103,9 @@ private theorem advantage_stretch_eq_zero_of_count_eq_zero (generator : List Boo
   rw [← hybrid_zero generator count n, h, hybrid_last]
   exact Game.advantage_self _
 
-/-- At any security parameter `n` where `count n = 0`, `stretch generator count` equals the identity
-on `n`-bit seeds, so every distinguisher has exact `0` advantage against `uniformList n`. -/
+/-- Whenever `count n = 0` for every security parameter `n` (`hzero : ∀ n, count n = 0`),
+`stretch generator count` equals the identity on `n`-bit seeds, so every distinguisher has exact
+`0` advantage against `uniformList n`. -/
 theorem indistinguishableWithin_stretch_zero {Resource : Type*}
     (generator : List Bool → List Bool) {count : ℕ → ℕ} (hzero : ∀ n, count n = 0)
     (Within : ℕ → Resource → Distinguisher → Prop) :
@@ -147,17 +149,19 @@ theorem not_indistinguishableWithin_stretch_of_generatorImageDist {Resource : Ty
 
 /-! ### Conditional polynomial-stretch hybrid step in `Game.IndistinguishableWithin` -/
 
-/-- **Conditional concrete PRG polynomial-stretch hybrid step** ([Barak2016PRG], Chapter 3) over
-arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: for every `count : ℕ → ℕ`,
+/-- **Conditional algebraic hybrid step, not the cited theorem** (a step of [Barak2016PRG],
+Chapter 3; open `#5285`). It lifts `PRGStretch.advantage_le` to `Game.IndistinguishableWithin`,
+assumes the class map `hwithin` from `TargetWithin` into `SourceWithin`, and carries no machine
+halting-time or finite-control description-size certificate for `reduction generator count`.
+
+Over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: for every `count : ℕ → ℕ`,
 if one-bit expansion `generator` satisfies `Game.IndistinguishableWithin` under `SourceWithin` with
 error `ε` and `reduction generator count` maps `TargetWithin n r` into
-`SourceWithin n (mapRes n r)`,
-then `stretch generator count` satisfies `Game.IndistinguishableWithin` under `TargetWithin` with
-bound `(2 * count n : ℕ) * ε n (mapRes n r)` (which vanishes identically when `count n = 0`).
-
-Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
-certificate for `reduction generator count`, and does not yield an asymptotic reduction if
-instantiated with size-unbounded computational predicates. -/
+`SourceWithin n (mapRes n r)`, then `stretch generator count` satisfies
+`Game.IndistinguishableWithin` under `TargetWithin` with bound
+`(2 * count n : ℕ) * ε n (mapRes n r)` (which vanishes identically when `count n = 0`).
+Instantiating with size-unbounded computational predicates does not yield an asymptotic reduction
+(`#5285`). -/
 theorem indistinguishableWithin_stretch_of_reduction_within
     {TargetResource SourceResource : Type*}
     {generator : List Bool → List Bool} (count : ℕ → ℕ)

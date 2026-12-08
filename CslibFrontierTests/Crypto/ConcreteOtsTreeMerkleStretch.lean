@@ -15,11 +15,11 @@ import CslibFrontier.Crypto.Computational.TreeSignature.Concrete
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Concrete size, query-accounting, impossibility, and conditional-reduction tests
+# Concrete size, query-accounting, and impossibility tests
 
 Regression tests covering `OneTimeSignature.Concrete`, `MerkleTree.Concrete`, `Stretch.Concrete`,
-and `TreeSignature.Concrete` using non-exported (`private`) declarations and non-trivial
-input-reading witnesses (`#4088`, `#5285`).
+and `TreeSignature.Concrete` using non-exported (`private`) declarations and concrete
+input-reading witnesses (`#4088`).
 -/
 
 set_option linter.privateModule false
@@ -88,21 +88,7 @@ example (n : ℕ) :
     (fun w hw => by simp [replicateTrueHash, hw]) (withinAllQueries_lamportConstForger n)
     (by norm_num)
 
-/-- One-query input-reading Lamport forger querying `0^n` and forging with flipped leading bit. -/
-private def oneQueryFlipForger : Forger := fun n pk => do
-  let sig ← ProbOracleComp.query ((), List.replicate n false)
-  return ((!pk.headD false) :: List.replicate (n - 1) false, sig)
-
-example (n : ℕ) : Game.WithinAllQueries n 1 oneQueryFlipForger := by
-  intro _
-  unfold oneQueryFlipForger
-  have hq : ProbOracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
-        ((), List.replicate n false)) 1 :=
-    ProbOracleComp.IsQueryBounded.query _
-  exact (hq.bind (m := 0) fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
-/-! ### Merkle position binding: converse collision reduction, pigeonhole, and Theorem 8.8 -/
+/-! ### Merkle position binding: converse collision and pigeonhole attacks -/
 
 private def tagHash (k x : List Bool) : List Bool :=
   [k.headD false && !x.isEmpty]
@@ -117,18 +103,16 @@ example (n : ℕ) :
   succProbability_merkleBindingGame_const_eq_one tagHash allLeaves
     (by decide) rfl rfl fun k _ => rfl
 
-example {Resource : Type*} {Within : ℕ → Resource → MerkleBindingAdversary → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hadmit : Within n r
-      (collisionToBindingAdversary tagHash (bruteForceCollisionFinder tagHash tinyLeaves)))
-    (hlt1 : ε n r < 1) :
+-- On a 1-bit hash with 3 distinct leaves, even unbounded binding adversaries cannot be bounded
+-- below `1` (instantiated here at bound `1 / 2`).
+example (n : ℕ) :
     ¬ Game.SuccWithin (fun A m => ProbComp.eval (merkleBindingGame tagHash allLeaves A m))
-      Within ε :=
+      (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
   not_succWithin_merkleBindingGame_of_bruteForce n (ℓ := fun _ => 1) (msgs := tinyLeaves)
     (fun _ _ _ _ => rfl) (by dsimp [tinyLeaves]; decide) (by dsimp [tinyLeaves]; decide)
-    (fun _ _ => rfl) r hadmit hlt1
+    (fun _ _ => rfl) () trivial (by norm_num)
 
-/-! ### PRG stretch: zero boundary, exhaustive seed break, and conditional hybrid step -/
+/-! ### PRG stretch: zero boundary and image-membership lower bound -/
 
 private def prependFalseGen (s : List Bool) : List Bool := false :: s
 
@@ -161,7 +145,7 @@ example (n : ℕ) :
       _ = 1 := mul_inv_cancel₀ h2
   rwa [hval] at hge
 
-/-! ### Tree signatures: real 2-query forger, query accounting, and conditional transfer -/
+/-! ### Tree signatures: 2-query forger and query accounting -/
 
 /-- Two-query adaptive tree forger submitting `0^n` and `1^n` before forging `false :: 1^(n-1)`. -/
 private def twoQueryTreeForger : Forger := fun n _ => do

@@ -195,16 +195,18 @@ theorem not_succWithin_eufOneTimeGame_lamport_zero {Resource : Type*}
 
 /-! ### Conditional reduction step in `Game.SuccWithin` -/
 
-/-- **Conditional concrete Lamport one-time EUF-CMA reduction step** ([BonehShoup2023], Section
-14.1, pp. 584–585) over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: if
-`f` satisfies `Game.SuccWithin` inversion bound `ε_ow` on `valid` (containing all `n`-bit words)
-under `SourceWithin`, and `lamportInverter f hf` maps every `TargetWithin n r` forger into
-`SourceWithin n (mapRes n r)`, then `lamportScheme f hf` satisfies `Game.SuccWithin` under
-`TargetWithin` with bound `dyadicSize (2 * n) * ε_ow n (mapRes n r)`.
+/-- **Conditional algebraic step, not the cited theorem** (a step of [BonehShoup2023], Section
+14.1, pp. 584–585; open `#5285`, `#5293`). It lifts `succProbability_eufOneTimeGame_lamport_le`
+to `Game.SuccWithin`, assumes the class map `hwithin` from `TargetWithin` into `SourceWithin`,
+and carries no machine halting-time or finite-control description-size certificate for
+`lamportInverter`.
 
-Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
-certificate for `lamportInverter`, and does not yield an asymptotic reduction if instantiated with
-size-unbounded computational predicates. -/
+Over arbitrary resource predicates `{TargetWithin}` and `{SourceWithin}`: if `f` satisfies
+`Game.SuccWithin` inversion bound `ε_ow` on `valid` (containing all `n`-bit words) under
+`SourceWithin`, and `lamportInverter f hf` maps every `TargetWithin n r` forger into
+`SourceWithin n (mapRes n r)`, then `lamportScheme f hf` satisfies `Game.SuccWithin` under
+`TargetWithin` with bound `dyadicSize (2 * n) * ε_ow n (mapRes n r)`. Instantiating with
+size-unbounded computational predicates does not yield an asymptotic reduction (`#5285`). -/
 theorem succWithin_eufOneTimeGame_lamport_of_reduction_within
     {TargetResource SourceResource : Type*}
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)

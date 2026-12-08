@@ -7,49 +7,39 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.TreeSignature.Security
+public import CslibFrontier.Crypto.Computational.TreeSignature.CoinHybrid
+public import CslibFrontier.Crypto.Computational.TreeSignature.Reduction
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 
 /-!
-# Concrete query accounting and conditional reduction steps for stateless tree signatures
+# Concrete query accounting for stateless tree signatures
 
-Concrete finite-resource query accounting and conditional `Game.SuccWithin` reduction steps for
+Concrete finite-resource query upper bounds for the planted-node and coin-hybrid reductions of
 binary stateless tree signatures `Cslib.Crypto.TreeSignature.scheme` ([BonehShoup2023], Section
 14.6.3, Theorem 14.6, binary case `q = 2`, open `#5293`):
 
-* **Planted-node reduction query accounting (`isQueryBounded_indexedForger`,
+* **Planted-node reduction query upper bound (`isQueryBounded_indexedForger`,
   `withinAllQueries_indexedForger`)**: every `Q`-query forger maps under `indexedForger` to a
-  `(Q * ((depth n - 1) + 1))`-query indexed forger (`Q * depth n` whenever `1 ≤ depth n`),
-  prescribing exact `Game.WithinAllQueries` overhead.
-* **Coin-hybrid simulator query accounting (`isQueryBounded_simulateTreeGame`)**: every `Q`-query
+  forger with `IsQueryBounded` upper bound `Q * ((depth n - 1) + 1)` (`Q * depth n` whenever
+  `1 ≤ depth n`), giving the corresponding `Game.WithinAllQueries` upper bound. Note that
+  `IsQueryBounded` is an upper bound (`≤`), not exact overhead: `indexedForger` only queries its
+  external oracle at the single planted slot `target`, so counting up to `1` query per edge
+  signing along each queried path over-approximates its actual external query count.
+* **Coin-hybrid simulator query upper bound (`isQueryBounded_simulateTreeGame`)**: every `Q`-query
   forger simulates inside `simulateTreeGame` with at most `1 + Q * (2 * (depth n - 1) + 2)` coin
   requests (`1 + Q * (2 * depth n)` whenever `1 ≤ depth n`). By `treeCoinAdversary_apply`,
   `treeCoinAdversary` at `N n` is `simulateTreeGame`, so this is also its coin-query budget.
-* **Conditional reduction steps (`succWithin_treeIdealGame_of_reduction_within`,
-  `succWithin_eufCmaGame_scheme_of_reduction_within`)**: polymorphic over arbitrary resource
-  predicates `{TargetWithin}`, `{PRFWithin}`, `{SigWithin}` with explicit `hwithin` hypotheses.
-
-Note on `#5285`: `succWithin_treeIdealGame_of_reduction_within` and
-`succWithin_eufCmaGame_scheme_of_reduction_within` are conditional algebraic reduction steps
-lifting `succProbability_treeIdealGame_le` and `succProbability_eufCmaGame_scheme_le` into
-`Game.SuccWithin`, with no machine halting-time or finite-control description-size certificate
-(`#4088`, `#5285`, `#5293`). They are steps toward Theorem 14.6 in the binary `q = 2` setting
-(`prfCoins` over a length-preserving PRF), not the full cited theorem.
 
 ## Main results
 
 * `Cslib.Crypto.TreeSignature.isQueryBounded_indexedForger`,
-  `Cslib.Crypto.TreeSignature.withinAllQueries_indexedForger`: concrete query preservation for
+  `Cslib.Crypto.TreeSignature.withinAllQueries_indexedForger`: concrete query upper bounds for
   `indexedForger`.
 * `Cslib.Crypto.TreeSignature.isQueryBounded_simulateTreeGame`: concrete coin-oracle query budget
   for `simulateTreeGame`.
-* `Cslib.Crypto.TreeSignature.succWithin_treeIdealGame_of_reduction_within`,
-  `Cslib.Crypto.TreeSignature.succWithin_eufCmaGame_scheme_of_reduction_within`: polymorphic
-  conditional `Game.SuccWithin` steps for `treeIdealGame` and `TreeSignature.scheme`
-  (`#4088`, `#5285`).
 
 ## References
 
@@ -62,7 +52,6 @@ public section
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
 
 namespace TreeSignature
 
@@ -131,9 +120,8 @@ private theorem isQueryBounded_plantedTreeHandler (S : IndexedSignatureScheme)
           (leaf.getLastD false).toNat req.2 c.caches.edges).bind (m := 0) fun _ => .pure _ 0
   · exact OracleComp.IsCostBounded.pure _ _
 
-/-- Every `Q`-query tree forger compiles under `indexedForger` to a
-`(Q * ((depth n - 1) + 1))`-query
-indexed forger (i.e., `Q * depth n` whenever `1 ≤ depth n`). -/
+/-- Every `Q`-query tree forger satisfies the `IsQueryBounded` upper bound
+`Q * ((depth n - 1) + 1)` under `indexedForger` (`Q * depth n` whenever `1 ≤ depth n`). -/
 theorem isQueryBounded_indexedForger (S : IndexedSignatureScheme)
     (depth slotBound sigCap : ℕ → ℕ) (adversary : Forger) {n Q : ℕ}
     (hQ : ∀ pk, (adversary n pk).IsQueryBounded Q) (vk : List Bool) :
@@ -221,117 +209,6 @@ theorem isQueryBounded_simulateTreeGame (S : IndexedSignatureScheme) (T : S.Seed
       (by rintro (_ | _) <;> simp))
     ([] : List (List Bool))
   exact hrun.bind (m := 0) fun _ => .pure _ 0
-
-/-! ### Conditional reduction steps in `Game.SuccWithin` -/
-
-/-- **Conditional algebraic step, not the cited theorem.** It lifts
-`succProbability_treeIdealGame_le` to `Game.SuccWithin` and assumes the map `hwithin` between
-adversary classes.
-
-Reduction step for `treeIdealGame` ([BonehShoup2023], Section 14.6.3,
-Theorem 14.6, binary case `q = 2`) over arbitrary resource predicates `{TargetWithin}` and
-`{SigWithin}`: given a target query budget `Q` and `hwithin` lifting target forgers to
-`indexedForger` inside `SigWithin`, `treeIdealGame` inherits bound
-`dyadicSize (slotBound n) * ε_sig n (mapRes n r) + (Q n r ^ 2 : ℝ≥0) / 2 ^ (depth n + 1)`.
-
-Note on `#5285`: conditional algebraic reduction step with no machine runtime or description-size
-certificate. -/
-theorem succWithin_treeIdealGame_of_reduction_within
-    {TargetResource SigResource : Type*}
-    (S : IndexedSignatureScheme) (T : S.Seeded) (depth N slotBound sigCap : ℕ → ℕ)
-    (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ depth n)
-    (hwidth : ∀ n, 2 * depth n + 4 ≤ N n) (hkgBudget : ∀ n, T.keyGenBudget n ≤ N n)
-    (hsgBudget : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeMsg S n msg → T.signBudget keys.2 u msg ≤ N n)
-    (hsigCap : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeMsg S n msg → ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
-    {TargetWithin : ℕ → TargetResource → Forger → Prop}
-    {SigWithin : ℕ → SigResource → IndexedForger → Prop}
-    {ε_sig : ℕ → SigResource → ℝ≥0}
-    (hSig : Game.SuccWithin (fun B n => ProbComp.eval (S.indexedEufCmaGame B n)) SigWithin ε_sig)
-    (mapRes : ℕ → TargetResource → SigResource)
-    (Q : ℕ → TargetResource → ℕ)
-    (hslot : ∀ n r, Q n r * depth n ≤ slotBound n)
-    (hq : ∀ n r adversary, TargetWithin n r adversary →
-      ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-        (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded (Q n r))
-    (hwithin : ∀ n r adversary, TargetWithin n r adversary →
-      SigWithin n (mapRes n r) (indexedForger S depth slotBound sigCap adversary)) :
-    Game.SuccWithin (fun A n => ProbComp.eval (treeIdealGame S T depth N A n)) TargetWithin
-      (fun n r => (dyadicSize (slotBound n) : ℝ≥0) * ε_sig n (mapRes n r) +
-        (Q n r ^ 2 : ℝ≥0) / 2 ^ (depth n + 1)) :=
-  Game.SuccWithin.of_reduction hSig (indexedForger S depth slotBound sigCap) mapRes
-    (fun n _ => (dyadicSize (slotBound n) : ℝ≥0))
-    (fun n r => (Q n r ^ 2 : ℝ≥0) / 2 ^ (depth n + 1)) hwithin fun n r adversary hw =>
-      succProbability_treeIdealGame_le S T depth N slotBound sigCap (hcap n) (hdepth_pos n)
-        (hwidth n) (hkgBudget n) (hsgBudget n) (hslot n r) (hsigCap n) adversary
-        (hq n r adversary hw)
-
-/-- **Conditional algebraic step, not the cited theorem.** It lifts
-`succProbability_eufCmaGame_scheme_le` to `Game.SuccWithin` and assumes the maps between adversary
-classes.
-
-Reduction step for `TreeSignature.scheme` ([BonehShoup2023], Section
-14.6.3, Theorem 14.6, binary case `q = 2`, open `#5293`) over arbitrary resource predicates
-`{TargetWithin}`, `{PRFWithin}`, and `{SigWithin}`: combines a concrete PRF indistinguishability
-bound `ε_prf` at `N n` (via `coinDistinguisher (treeCoinAdversary …)`) and a concrete indexed
-EUF-CMA bound `ε_sig` at `n` (via `indexedForger`).
-
-Note on `#5285`: this helper adds no machine halting-time or finite-control description-size
-certificate, assumes length-preserving `prfCoins` (`#5293`), and does not resolve asymptotic
-security when instantiated with size-unbounded computational predicates. -/
-theorem succWithin_eufCmaGame_scheme_of_reduction_within
-    {TargetResource PRFResource SigResource : Type*}
-    (S : IndexedSignatureScheme) (T : S.Seeded)
-    (family : List Bool → List Bool → List Bool)
-    (depth N inv slotBound sigCap : ℕ → ℕ)
-    (hcoins : ComputableInPolyTime
-      (fun ((k, input, length) : List Bool × List Bool × ℕ) => prfCoins family k input length)
-      (encProd encBits (encProd encBits encUnary)) encBits)
-    (hN : ComputableInPolyTime N encUnary encUnary)
-    (hdepth : ComputableInPolyTime depth encUnary encUnary)
-    (hcap : ∀ n, 2 ≤ S.capacity n) (hdepth_pos : ∀ n, 1 ≤ depth n) (hinv : ∀ n, inv (N n) = n)
-    (hwidth : ∀ n, 2 * depth n + 4 ≤ N n) (hkgBudget : ∀ n, T.keyGenBudget n ≤ N n)
-    (hsgBudget : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeMsg S n msg → T.signBudget keys.2 u msg ≤ N n)
-    (hsigCap : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support, ∀ u ≤ 1, ∀ msg,
-      TreeMsg S n msg → ∀ σ ∈ (ProbComp.eval (S.sign keys.2 u msg)).support, σ.length ≤ sigCap n)
-    {TargetWithin : ℕ → TargetResource → Forger → Prop}
-    {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
-    {SigWithin : ℕ → SigResource → IndexedForger → Prop}
-    {ε_prf : ℕ → PRFResource → ℝ≥0} {ε_sig : ℕ → SigResource → ℝ≥0}
-    (hPRF : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGame id family B n))
-      (fun B n => ProbComp.eval (prfIdealGame id id B n)) PRFWithin ε_prf)
-    (hSig : Game.SuccWithin (fun B n => ProbComp.eval (S.indexedEufCmaGame B n)) SigWithin ε_sig)
-    (mapPrfRes : ℕ → TargetResource → PRFResource)
-    (mapSigRes : ℕ → TargetResource → SigResource)
-    (Q : ℕ → TargetResource → ℕ)
-    (hslot : ∀ n r, Q n r * depth n ≤ slotBound n)
-    (hq : ∀ n r adversary, TargetWithin n r adversary →
-      ∀ root ∈ (ProbComp.eval (S.keyGen n)).support,
-        (adversary n (encProd encUnary encBits (n, root.1))).IsQueryBounded (Q n r))
-    (hprfWithin : ∀ n r adversary, TargetWithin n r adversary →
-      PRFWithin (N n) (mapPrfRes n r)
-        (coinDistinguisher (treeCoinAdversary S T depth N inv adversary)))
-    (hsigWithin : ∀ n r adversary, TargetWithin n r adversary →
-      SigWithin n (mapSigRes n r) (indexedForger S depth slotBound sigCap adversary)) :
-    Game.SuccWithin
-      (fun A n => ProbComp.eval
-        ((scheme S T (prfCoins family) N depth hcoins hN hdepth hcap hdepth_pos).eufCmaGame A n))
-      TargetWithin
-      (fun n r => ε_prf (N n) (mapPrfRes n r) +
-        (dyadicSize (slotBound n) : ℝ≥0) * ε_sig n (mapSigRes n r) +
-        (Q n r ^ 2 : ℝ≥0) / 2 ^ (depth n + 1)) := by
-  intro n r adversary hw
-  have hle := succProbability_eufCmaGame_scheme_le S T family depth N inv slotBound sigCap
-    hcoins hN hdepth hcap hdepth_pos hinv (hwidth n) (hkgBudget n) (hsgBudget n) (hslot n r)
-    (hsigCap n) adversary (hq n r adversary hw)
-  have hp := hPRF (N n) (mapPrfRes n r)
-    (coinDistinguisher (treeCoinAdversary S T depth N inv adversary)) (hprfWithin n r adversary hw)
-  have hs := hSig n (mapSigRes n r)
-    (indexedForger S depth slotBound sigCap adversary) (hsigWithin n r adversary hw)
-  exact hle.trans (add_le_add (add_le_add hp (mul_le_mul_of_nonneg_left hs zero_le)) le_rfl)
 
 end TreeSignature
 
