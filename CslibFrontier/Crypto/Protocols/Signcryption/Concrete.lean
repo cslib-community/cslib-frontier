@@ -7,57 +7,62 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
+public import CslibFrontier.Crypto.Game.Experiment
 public import CslibFrontier.Crypto.Protocols.Signcryption
-public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Fintype.Card
-import Mathlib.Tactic.Ring
+import CslibFrontier.Crypto.Game.Order
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
-# Concrete forgery, completeness-failure, and two-fork DL bounds for Zheng signcryption
+# Concrete completeness-failure and two-fork discrete-log bounds for Zheng signcryption
 
-Builds resource-indexed `Game.SuccWithin` security and completeness bounds over
-`Cslib.Crypto.Protocols.Signcryption` (`SDSS1` and `SDSS2`):
+Builds pointwise concrete completeness-failure bounds and two-fork discrete-log extraction bounds
+over `Cslib.Crypto.Protocols.Signcryption` (`SDSS1` and `SDSS2`):
 
-1. **Unconditional zero-scalar forgery rejection (`sdss1ZeroS_succWithin`,
-   `sdss2ZeroSR_succWithin`):**
-   Every randomized adversary restricted to `c.s = 0` (`SDSS1`) or `c.s = 0 ∨ c.r = 0` (`SDSS2`)
-   succeeds against `unsigncrypt1` / `unsigncrypt2` with exact probability `0`.
-2. **Concrete randomized completeness-failure bounds (`≤ 2 * (q n)⁻¹`):**
-   Over independent uniform sender secret key `xA` and ephemeral `k` in `ZMod (q n)` (`[Fact
-   (q n).Prime]`), `SDSS1` unsigncryption fails with probability at most `2 * (q n)⁻¹`
-   (`succWithin_sdss1CompleteFailGame`), and `SDSS2` unsigncryption fails with probability at most
-   `2 * (q n)⁻¹` whenever `H (k • (xB • g)) m ≠ 0` (`succWithin_sdss2CompleteFailGame`).
-3. **Conditional Discrete-Log -> two-fork extraction reduction step helpers (`#5285`, `#11120`):**
-   Using `extractSK1` / `extractSK2` (`sdss1ExtractDLAdversary`, `sdss2ExtractDLAdversary`),
-   `(SourceWithin, ε)` discrete-log hardness against the extracted adversary bounds two-fork
-   same-key recovery in `sdss1ForkGame` and `sdss2ForkGame` by `ε` when `xB n ≠ 0`
-   (`sdss1Fork_succWithin_of_reduction_le`, `sdss2Fork_succWithin_of_reduction_le`).
+1. **Concrete randomized completeness-failure bounds (`≤ 2 * q⁻¹`):**
+   Over independent uniform sender secret key `xA` and ephemeral `k` in `ZMod q` (`[Fact q.Prime]`),
+   `SDSS1` unsigncryption fails with probability at most `2 * q⁻¹`
+   (`succProbability_sdss1CompleteFailExperiment_le`), and `SDSS2` unsigncryption fails with
+   probability at most `2 * q⁻¹` whenever `H (k • (xB • g)) m ≠ 0`
+   (`succProbability_sdss2CompleteFailExperiment_le`).
+2. **Pointwise Discrete-Log -> two-fork extraction inequalities:**
+   Using `ForkTranscript` and `extractSK1` / `extractSK2` (`sdss1ExtractDLAdversary`,
+   `sdss2ExtractDLAdversary`), whenever `xB ≠ 0`, `Fact q.Prime`, and the winning event explicitly
+   requires `g ≠ 0` (preventing degeneracy at `g = 0`), the two-fork success probability in
+   `sdss1ForkExperiment` / `sdss2ForkExperiment` is bounded pointwise by `Cslib.Crypto.dlAdvantage`
+   (`succProbability_sdss1ForkExperiment_le`, `succProbability_sdss2ForkExperiment_le`).
 
 ## Scope
 
-Fixed-group-family concrete games; polynomial-time Turing encodings (`IsPPT`) and full random-oracle
-programmability are out of scope (`#5285`, `#11120`).
+Fixed-group concrete experiments (`ProbComp`); polynomial-time Turing encodings (`IsPPT`),
+random-oracle rewinding, and full adaptive EUF-CMA / IND-CCA2 games are out of scope (`#5285`,
+`#11120`). Note `sdss1ForkExperiment` and `sdss2ForkExperiment` check `g ≠ 0` in the winning
+condition (matching `ProxySignature.dlogRecoveryGame`) so `g = 0` cannot vacuously match DL
+challenges.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.Signcryption.sdss1ForgeGame`, `sdss2ForgeGame`: keyless forgery games
-  against `unsigncrypt1` and `unsigncrypt2`.
-* `Cslib.Crypto.Protocols.Signcryption.sdss1CompleteFailGame`, `sdss2CompleteFailGame`: randomized
-  completeness-failure experiments over uniform `(xA, k)`.
-* `Cslib.Crypto.Protocols.Signcryption.sdssDlGame`, `sdss1ForkGame`, `sdss2ForkGame`,
-  `sdss1ExtractDLAdversary`, `sdss2ExtractDLAdversary`: two-fork DL games and extractors.
+* `Cslib.Crypto.Protocols.Signcryption.ForkTranscript`: named `(r₁, s₁, r₂, s₂)` transcript
+  structure for two-fork signcryption adversaries.
+* `Cslib.Crypto.Protocols.Signcryption.sdss1CompleteFailExperiment`,
+  `Cslib.Crypto.Protocols.Signcryption.sdss2CompleteFailExperiment`: randomized completeness-failure
+  experiments over uniform `(k, xA)`.
+* `Cslib.Crypto.Protocols.Signcryption.sdss1ForkExperiment`,
+  `Cslib.Crypto.Protocols.Signcryption.sdss2ForkExperiment`,
+  `Cslib.Crypto.Protocols.Signcryption.sdss1ExtractDLAdversary`,
+  `Cslib.Crypto.Protocols.Signcryption.sdss2ExtractDLAdversary`: two-fork experiments and
+  discrete-log extractors.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.Signcryption.sdss1ZeroS_succWithin`, `sdss2ZeroSR_succWithin`:
-  unconditional `0`-probability rejection of `c.s = 0` (`SDSS1`/`SDSS2`) and `c.r = 0` (`SDSS2`).
-* `Cslib.Crypto.Protocols.Signcryption.succWithin_sdss1CompleteFailGame`,
-  `Cslib.Crypto.Protocols.Signcryption.succWithin_sdss2CompleteFailGame`: unconditional `2 * q⁻¹`
-  completeness-failure bounds over uniform `(xA, k)`.
-* `Cslib.Crypto.Protocols.Signcryption.sdss1Fork_succWithin_of_reduction_le`,
-  `Cslib.Crypto.Protocols.Signcryption.sdss2Fork_succWithin_of_reduction_le`: conditional `DL ->`
-  two-fork concrete reduction step helpers.
+* `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss1CompleteFailExperiment_le`,
+  `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss2CompleteFailExperiment_le`: exact
+  `2 * q⁻¹` completeness-failure bounds over uniform `(k, xA)`.
+* `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss1ForkExperiment_le`,
+  `Cslib.Crypto.Protocols.Signcryption.succProbability_sdss2ForkExperiment_le`: pointwise
+  `dlAdvantage` upper bounds on two-fork key recovery when `xB ≠ 0`.
 -/
 
 public section
@@ -67,287 +72,254 @@ namespace Cslib.Crypto.Protocols.Signcryption
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
-section SigncryptionConcrete
+/-- Adversarial transcript pair `(r₁, s₁, r₂, s₂)` for two-fork signcryption extraction. -/
+@[ext] structure ForkTranscript (q : ℕ) where
+  /-- First commitment hash scalar `r₁`. -/
+  r₁ : ZMod q
+  /-- First signature scalar `s₁`. -/
+  s₁ : ZMod q
+  /-- Second commitment hash scalar `r₂`. -/
+  r₂ : ZMod q
+  /-- Second signature scalar `s₂`. -/
+  s₂ : ZMod q
 
-variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
-variable {G M : ℕ → Type*} [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
-  [∀ n, AddCommGroup (M n)]
+section CompletenessFailure
 
-/-- Forgery experiment testing whether adversary `A` produces a ciphertext accepted by
-`unsigncrypt1`. -/
-@[expose] noncomputable def sdss1ForgeGame (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n)
-    (g yA : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (A : ∀ n, PMF (Ciphertext (M n) (q n))) (n : ℕ) : Game :=
-  (A n).map fun c => (unsigncrypt1 (H n) (kdf n) (g n) (yA n) (xB n) c).isSome
+/-- Randomized `SDSS1` completeness-failure experiment over independent uniform `(k, xA)`. -/
+noncomputable def sdss1CompleteFailExperiment {q : ℕ} [NeZero q] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M) : Experiment := do
+  let k ← $ᵗ ZMod q
+  let xA ← $ᵗ ZMod q
+  return decide (unsigncrypt1 H kdf g (xA • g) xB (signcrypt1 H kdf (xB • g) xA k m) ≠ some m)
 
-/-- Forgery experiment testing whether adversary `A` produces a ciphertext accepted by
-`unsigncrypt2`. -/
-@[expose] noncomputable def sdss2ForgeGame (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n)
-    (g yA : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (A : ∀ n, PMF (Ciphertext (M n) (q n))) (n : ℕ) : Game :=
-  (A n).map fun c => (unsigncrypt2 (H n) (kdf n) (g n) (yA n) (xB n) c).isSome
+/-- Unfolding equation for `sdss1CompleteFailExperiment`. -/
+theorem sdss1CompleteFailExperiment_eq {q : ℕ} [NeZero q] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M) :
+    sdss1CompleteFailExperiment H kdf g xB m = (do
+      let k ← $ᵗ ZMod q
+      let xA ← $ᵗ ZMod q
+      return decide
+        (unsigncrypt1 H kdf g (xA • g) xB (signcrypt1 H kdf (xB • g) xA k m) ≠ some m)) := by
+  simp only [sdss1CompleteFailExperiment]
 
-/-- Any randomized adversary outputting only `c.s = 0` ciphertexts succeeds against
-`unsigncrypt1` with probability `0`. -/
-theorem sdss1ZeroS_succWithin {Resource : Type*} (H : ∀ n, G n → M n → ZMod (q n))
-    (kdf : ∀ n, G n → M n) (g yA : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (Within : ℕ → Resource → (∀ n, PMF (Ciphertext (M n) (q n))) → Prop)
-    (hz : ∀ n r A, Within n r A → ∀ c ∈ (A n).support, c.s = 0) :
-    Game.SuccWithin (sdss1ForgeGame H kdf g yA xB) Within (fun _ _ => 0) := by
-  intro n r A hw
-  classical
-  have hzero : (sdss1ForgeGame H kdf g yA xB A n) true = 0 := by
-    simp only [sdss1ForgeGame, PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun c => ?_
-    by_cases hc : c ∈ (A n).support
-    · rw [unsigncrypt1_of_s_eq_zero _ _ _ _ _ (hz n r A hw c hc), Option.isSome_none]
-      simp
-    · have hcz : (A n) c = 0 := not_not.mp ((PMF.mem_support_iff (A n) c).not.mp hc)
-      simp [hcz]
-  simp [Game.succProbability, hzero]
+/-- Randomized `SDSS2` completeness-failure experiment over independent uniform `(k, xA)`. -/
+noncomputable def sdss2CompleteFailExperiment {q : ℕ} [NeZero q] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M) : Experiment := do
+  let k ← $ᵗ ZMod q
+  let xA ← $ᵗ ZMod q
+  return decide (unsigncrypt2 H kdf g (xA • g) xB (signcrypt2 H kdf (xB • g) xA k m) ≠ some m)
 
-/-- Any randomized adversary outputting only `c.s = 0 ∨ c.r = 0` ciphertexts succeeds against
-`unsigncrypt2` with probability `0`. -/
-theorem sdss2ZeroSR_succWithin {Resource : Type*} (H : ∀ n, G n → M n → ZMod (q n))
-    (kdf : ∀ n, G n → M n) (g yA : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (Within : ℕ → Resource → (∀ n, PMF (Ciphertext (M n) (q n))) → Prop)
-    (hz : ∀ n r A, Within n r A → ∀ c ∈ (A n).support, c.s = 0 ∨ c.r = 0) :
-    Game.SuccWithin (sdss2ForgeGame H kdf g yA xB) Within (fun _ _ => 0) := by
-  intro n r A hw
-  classical
-  have hzero : (sdss2ForgeGame H kdf g yA xB A n) true = 0 := by
-    simp only [sdss2ForgeGame, PMF.map_apply]
-    refine tsum_eq_zero_iff.mpr fun c => ?_
-    by_cases hc : c ∈ (A n).support
-    · rcases hz n r A hw c hc with hs | hr
-      · rw [unsigncrypt2_of_s_eq_zero _ _ _ _ _ hs, Option.isSome_none]; simp
-      · rw [unsigncrypt2_of_r_eq_zero _ _ _ _ _ hr, Option.isSome_none]; simp
-    · have hcz : (A n) c = 0 := not_not.mp ((PMF.mem_support_iff (A n) c).not.mp hc)
-      simp [hcz]
-  simp [Game.succProbability, hzero]
+/-- Unfolding equation for `sdss2CompleteFailExperiment`. -/
+theorem sdss2CompleteFailExperiment_eq {q : ℕ} [NeZero q] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M) :
+    sdss2CompleteFailExperiment H kdf g xB m = (do
+      let k ← $ᵗ ZMod q
+      let xA ← $ᵗ ZMod q
+      return decide
+        (unsigncrypt2 H kdf g (xA • g) xB (signcrypt2 H kdf (xB • g) xA k m) ≠ some m)) := by
+  simp only [sdss2CompleteFailExperiment]
 
-/-- Randomized `SDSS1` completeness-failure experiment over independent uniform `(xA, k)`. -/
-@[expose] noncomputable def sdss1CompleteFailGame [∀ n, DecidableEq (M n)]
-    (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n) (g : ∀ n, G n)
-    (xB : ∀ n, ZMod (q n)) (m : ∀ n, M n) (_A : Unit) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun k =>
-    (PMF.uniformOfFintype (ZMod (q n))).map fun xA =>
-      decide (unsigncrypt1 (H n) (kdf n) (g n) (xA • g n) (xB n)
-        (signcrypt1 (H n) (kdf n) (xB n • g n) xA k (m n)) ≠ some (m n))
-
-/-- Randomized `SDSS2` completeness-failure experiment over independent uniform `(xA, k)`. -/
-@[expose] noncomputable def sdss2CompleteFailGame [∀ n, DecidableEq (M n)]
-    (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n) (g : ∀ n, G n)
-    (xB : ∀ n, ZMod (q n)) (m : ∀ n, M n) (_A : Unit) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun k =>
-    (PMF.uniformOfFintype (ZMod (q n))).map fun xA =>
-      decide (unsigncrypt2 (H n) (kdf n) (g n) (xA • g n) (xB n)
-        (signcrypt2 (H n) (kdf n) (xB n • g n) xA k (m n)) ≠ some (m n))
-
-private theorem uniform_pred_le_two_inv (q : ℕ) [Fact q.Prime] (bad : ZMod q → ZMod q) :
+private theorem uniform_pred_le_two_inv (q : ℕ) [NeZero q] (bad : ZMod q → ZMod q) :
     ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
       (PMF.uniformOfFintype (ZMod q)).map fun xA =>
         decide (k = 0 ∨ xA = bad k)) true ≤ (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ := by
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, ZMod.card]
-  have hq : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
-  have hrow (k : ZMod q) :
-      (∑' xA : ZMod q, if true = decide (k = 0 ∨ xA = bad k) then (q : ℝ≥0∞)⁻¹ else 0) ≤
-        (if k = 0 then 1 else (q : ℝ≥0∞)⁻¹) := by
+  have hsplit :
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
+          (PMF.uniformOfFintype (ZMod q)).map fun xA => decide (k = 0 ∨ xA = bad k)) true ≤
+        ((PMF.uniformOfFintype (ZMod q)).bind fun k => PMF.pure (decide (k = 0))) true +
+          ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
+            (PMF.uniformOfFintype (ZMod q)).map fun xA => decide (xA = bad k)) true := by
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun k _ => ?_
     by_cases hk : k = 0
-    · simp only [hk, ↓reduceIte, true_or, decide_true]
-      rw [tsum_fintype, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
-        ENNReal.mul_inv_cancel hq (ENNReal.natCast_ne_top q)]
-    · rw [tsum_eq_single (bad k)]
-      · simp [hk]
-      · intro xA hx
-        simp [hk, hx]
-  calc (∑' k : ZMod q, (q : ℝ≥0∞)⁻¹ *
-          ∑' xA : ZMod q, if true = decide (k = 0 ∨ xA = bad k) then (q : ℝ≥0∞)⁻¹ else 0)
-      ≤ ∑' k : ZMod q, (q : ℝ≥0∞)⁻¹ * (if k = 0 then 1 else (q : ℝ≥0∞)⁻¹) :=
-        tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (hrow k) zero_le
-    _ ≤ ∑' k : ZMod q, ((if k = 0 then (q : ℝ≥0∞)⁻¹ else 0) + (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹) :=
-        tsum_le_tsum fun k => by
-          by_cases hk : k = 0 <;> simp [hk, mul_one]
-    _ = (q : ℝ≥0∞)⁻¹ + ∑' _ : ZMod q, (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)⁻¹ := by
-        rw [CompleteLattice.summable.tsum_add CompleteLattice.summable,
-          tsum_eq_single (0 : ZMod q) (fun _ h => by simp [h])]
-        simp
-    _ = (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ := by
-        rw [tsum_fintype, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
-          ← mul_assoc, ENNReal.mul_inv_cancel hq (ENNReal.natCast_ne_top q), one_mul]
+    · simp only [hk, decide_true, PMF.pure_apply, ↓reduceIte]
+      exact (PMF.coe_le_one _ true).trans le_self_add
+    · simp only [hk, false_or]
+      exact le_add_of_nonneg_left bot_le
+  have h1 :
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k => PMF.pure (decide (k = 0))) true =
+        (q : ℝ≥0∞)⁻¹ := by
+    rw [Probability.PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype (ZMod q)) 0,
+      PMF.uniformOfFintype_apply, ZMod.card]
+  have h2 :
+      ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
+          (PMF.uniformOfFintype (ZMod q)).map fun xA => decide (xA = bad k)) true ≤
+        (q : ℝ≥0∞)⁻¹ := by
+    refine Probability.PMF.bind_apply_le_on_support _ fun k _ => ?_
+    rw [Probability.PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
+  exact hsplit.trans (add_le_add h1.le h2)
 
-/-- Unconditional `2 * (q n)⁻¹` completeness-failure bound for `SDSS1` over uniform `(xA, k)`. -/
-theorem succWithin_sdss1CompleteFailGame {Resource : Type*} [∀ n, DecidableEq (M n)]
-    (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n) (g : ∀ n, G n)
-    (xB : ∀ n, ZMod (q n)) (m : ∀ n, M n)
-    (Within : ℕ → Resource → Unit → Prop) :
-    Game.SuccWithin (sdss1CompleteFailGame H kdf g xB m) Within
-      (fun n _ => (2 : ℝ≥0) * (q n : ℝ≥0)⁻¹) := by
-  intro n r _ _
-  have hle : (sdss1CompleteFailGame H kdf g xB m () n) true ≤
-      ((PMF.uniformOfFintype (ZMod (q n))).bind fun k =>
-        (PMF.uniformOfFintype (ZMod (q n))).map fun xA =>
-          decide (k = 0 ∨ xA = -(H n (k • (xB n • g n)) (m n)))) true := by
-    simp only [sdss1CompleteFailGame, PMF.bind_apply, PMF.map_apply]
-    refine tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (tsum_le_tsum fun xA => ?_) zero_le
-    by_cases hc : k = 0 ∨ xA = -(H n (k • (xB n • g n)) (m n))
-    · simp [hc]; split_ifs <;> simp
-    · push Not at hc
-      have hden : H n (k • (xB n • g n)) (m n) + xA ≠ 0 := fun h =>
-        hc.2 (eq_neg_of_add_eq_zero_right h)
-      have hok := unsigncrypt1_signcrypt1 (H n) (kdf n) (g n) xA (xB n) k (m n) hc.1 hden
-      simp [hok]
-  have hcast : ((2 * (q n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = (q n : ℝ≥0∞)⁻¹ + (q n : ℝ≥0∞)⁻¹ := by
-    push_cast; ring
-  have h2 := (hle.trans (uniform_pred_le_two_inv (q n)
-    fun k => -(H n (k • (xB n • g n)) (m n)))).trans_eq hcast.symm
-  rw [Game.succProbability]
+private theorem succProbability_completeFail_le (q : ℕ) [NeZero q]
+    (fail : ZMod q → ZMod q → Bool) (bad : ZMod q → ZMod q)
+    (hok : ∀ k xA, k ≠ 0 → xA ≠ bad k → fail k xA = false) :
+    Experiment.succProbability (do
+        let k ← $ᵗ ZMod q
+        let xA ← $ᵗ ZMod q
+        return fail k xA) ≤
+      (2 : ℝ≥0) * (q : ℝ≥0)⁻¹ := by
+  have hle :
+      (ProbComp.eval (do
+          let k ← $ᵗ ZMod q
+          let xA ← $ᵗ ZMod q
+          return fail k xA)) true ≤
+        ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
+          (PMF.uniformOfFintype (ZMod q)).map fun xA => decide (k = 0 ∨ xA = bad k)) true := by
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun k _ => ?_
+    change ((PMF.uniformOfFintype (ZMod q)).map (fail k)) true ≤
+      ((PMF.uniformOfFintype (ZMod q)).map fun xA => decide (k = 0 ∨ xA = bad k)) true
+    refine Probability.PMF.map_true_mono _ fun xA _ hxA => ?_
+    rw [decide_eq_true_eq]
+    by_contra hnot
+    rw [not_or] at hnot
+    exact Bool.false_ne_true ((hok k xA hnot.1 hnot.2).symm.trans hxA)
+  have hcast : ((2 * (q : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = (q : ℝ≥0∞)⁻¹ + (q : ℝ≥0∞)⁻¹ := by
+    rw [ENNReal.coe_mul, ENNReal.coe_ofNat, two_mul,
+      ENNReal.coe_inv (Nat.cast_ne_zero.mpr (NeZero.ne q)), ENNReal.coe_natCast]
+  have h2 := (hle.trans (uniform_pred_le_two_inv q bad)).trans_eq hcast.symm
+  unfold Experiment.succProbability Game.succProbability
   exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top h2).trans_eq (ENNReal.toNNReal_coe _)
 
-/-- Concrete `2 * (q n)⁻¹` completeness-failure bound for `SDSS2` over uniform `(xA, k)` whenever
+/-- Unconditional `2 * q⁻¹` completeness-failure bound for `SDSS1` over uniform `(k, xA)`. -/
+theorem succProbability_sdss1CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M) :
+    Experiment.succProbability (sdss1CompleteFailExperiment H kdf g xB m) ≤
+      (2 : ℝ≥0) * (q : ℝ≥0)⁻¹ := by
+  refine succProbability_completeFail_le q _ (fun k => -(H (k • (xB • g)) m)) fun k xA hk hx => ?_
+  have hden : H (k • (xB • g)) m + xA ≠ 0 := fun h => hx (eq_neg_of_add_eq_zero_right h)
+  simp [unsigncrypt1_signcrypt1 H kdf g xA xB k m hk hden]
+
+/-- Concrete `2 * q⁻¹` completeness-failure bound for `SDSS2` over uniform `(k, xA)` whenever
 `H (k • (xB • g)) m ≠ 0`. -/
-theorem succWithin_sdss2CompleteFailGame {Resource : Type*} [∀ n, DecidableEq (M n)]
-    (H : ∀ n, G n → M n → ZMod (q n)) (kdf : ∀ n, G n → M n) (g : ∀ n, G n)
-    (xB : ∀ n, ZMod (q n)) (m : ∀ n, M n)
-    (hH : ∀ n (k : ZMod (q n)), H n (k • (xB n • g n)) (m n) ≠ 0)
-    (Within : ℕ → Resource → Unit → Prop) :
-    Game.SuccWithin (sdss2CompleteFailGame H kdf g xB m) Within
-      (fun n _ => (2 : ℝ≥0) * (q n : ℝ≥0)⁻¹) := by
-  intro n r _ _
-  have hle : (sdss2CompleteFailGame H kdf g xB m () n) true ≤
-      ((PMF.uniformOfFintype (ZMod (q n))).bind fun k =>
-        (PMF.uniformOfFintype (ZMod (q n))).map fun xA =>
-          decide (k = 0 ∨ xA = -((H n (k • (xB n • g n)) (m n))⁻¹))) true := by
-    simp only [sdss2CompleteFailGame, PMF.bind_apply, PMF.map_apply]
-    refine tsum_le_tsum fun k => mul_le_mul_of_nonneg_left (tsum_le_tsum fun xA => ?_) zero_le
-    by_cases hc : k = 0 ∨ xA = -((H n (k • (xB n • g n)) (m n))⁻¹)
-    · simp [hc]; split_ifs <;> simp
-    · push Not at hc
-      have hden : 1 + xA * H n (k • (xB n • g n)) (m n) ≠ 0 := by
-        intro h
-        apply hc.2
-        have h1 : xA * H n (k • (xB n • g n)) (m n) = -1 := eq_neg_of_add_eq_zero_right h
-        have hh := congrArg (· * (H n (k • (xB n • g n)) (m n))⁻¹) h1
-        rw [mul_assoc, mul_inv_cancel₀ (hH n k), mul_one, neg_mul, one_mul] at hh
-        exact hh
-      have hok :=
-        unsigncrypt2_signcrypt2 (H n) (kdf n) (g n) xA (xB n) k (m n) hc.1 (hH n k) hden
-      simp [hok]
-  have hcast : ((2 * (q n : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) = (q n : ℝ≥0∞)⁻¹ + (q n : ℝ≥0∞)⁻¹ := by
-    push_cast; ring
-  have h2 := (hle.trans (uniform_pred_le_two_inv (q n)
-    fun k => -((H n (k • (xB n • g n)) (m n))⁻¹))).trans_eq hcast.symm
-  rw [Game.succProbability]
-  exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top h2).trans_eq (ENNReal.toNNReal_coe _)
+theorem succProbability_sdss2CompleteFailExperiment_le {q : ℕ} [Fact q.Prime] {G M : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [AddCommGroup M] [DecidableEq M]
+    (H : G → M → ZMod q) (kdf : G → M) (g : G) (xB : ZMod q) (m : M)
+    (hH : ∀ k : ZMod q, H (k • (xB • g)) m ≠ 0) :
+    Experiment.succProbability (sdss2CompleteFailExperiment H kdf g xB m) ≤
+      (2 : ℝ≥0) * (q : ℝ≥0)⁻¹ := by
+  refine succProbability_completeFail_le q _ (fun k => -((H (k • (xB • g)) m)⁻¹))
+    fun k xA hk hx => ?_
+  have hden : 1 + xA * H (k • (xB • g)) m ≠ 0 := by
+    intro h
+    apply hx
+    have h1 := congrArg (· * (H (k • (xB • g)) m)⁻¹) (eq_neg_of_add_eq_zero_right h)
+    rwa [mul_assoc, mul_inv_cancel₀ (hH k), mul_one, neg_mul, one_mul] at h1
+  simp [unsigncrypt2_signcrypt2 H kdf g xA xB k m hk (hH k) hden]
 
-variable [∀ n, DecidableEq (G n)]
+end CompletenessFailure
 
-/-- Discrete-log experiment: recover `x'` with `x' • g = x • g` for uniform `x : ZMod (q n)`. -/
-@[expose] noncomputable def sdssDlGame (g : ∀ n, G n)
-    (A : ∀ n, G n → PMF (ZMod (q n))) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun x =>
-    (A n (x • g n)).map fun x' => decide (x' • g n = x • g n)
+section TwoForkDL
 
-/-- `SDSS1` two-fork experiment: produce `(r₁, s₁, r₂, s₂)` with `s₁ ≠ s₂` and equal
-`recoverKey1` values. -/
-@[expose] noncomputable def sdss1ForkGame (g : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (A : ∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n))) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun x =>
-    (A n (x • g n)).map fun ⟨r₁, s₁, r₂, s₂⟩ =>
-      decide (recoverKey1 (g n) (x • g n) (xB n) r₁ s₁ =
-        recoverKey1 (g n) (x • g n) (xB n) r₂ s₂ ∧ s₁ ≠ s₂)
+/-- `SDSS1` two-fork experiment: draw `x ← ZMod q` and check `(g ≠ 0)`, distinct `s₁ ≠ s₂`, and
+equal `recoverKey1` values. -/
+noncomputable def sdss1ForkExperiment {q : ℕ} [NeZero q] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (A : G → ProbComp (ForkTranscript q)) : Experiment := do
+  let x ← $ᵗ ZMod q
+  let tr ← A (x • g)
+  return decide
+    (g ≠ 0 ∧ recoverKey1 g (x • g) xB tr.r₁ tr.s₁ = recoverKey1 g (x • g) xB tr.r₂ tr.s₂ ∧
+      tr.s₁ ≠ tr.s₂)
 
-/-- `SDSS2` two-fork experiment: produce `(r₁, s₁, r₂, s₂)` with `s₁ * r₁ ≠ s₂ * r₂` and equal
-`recoverKey2` values. -/
-@[expose] noncomputable def sdss2ForkGame (g : ∀ n, G n) (xB : ∀ n, ZMod (q n))
-    (A : ∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n))) (n : ℕ) : Game :=
-  (PMF.uniformOfFintype (ZMod (q n))).bind fun x =>
-    (A n (x • g n)).map fun ⟨r₁, s₁, r₂, s₂⟩ =>
-      decide (recoverKey2 (g n) (x • g n) (xB n) r₁ s₁ =
-        recoverKey2 (g n) (x • g n) (xB n) r₂ s₂ ∧ s₁ * r₁ ≠ s₂ * r₂)
+/-- Unfolding equation for `sdss1ForkExperiment`. -/
+theorem sdss1ForkExperiment_eq {q : ℕ} [NeZero q] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (A : G → ProbComp (ForkTranscript q)) :
+    sdss1ForkExperiment g xB A = (do
+      let x ← $ᵗ ZMod q
+      let tr ← A (x • g)
+      return decide
+        (g ≠ 0 ∧ recoverKey1 g (x • g) xB tr.r₁ tr.s₁ = recoverKey1 g (x • g) xB tr.r₂ tr.s₂ ∧
+          tr.s₁ ≠ tr.s₂)) := by
+  simp only [sdss1ForkExperiment]
+
+/-- `SDSS2` two-fork experiment: draw `x ← ZMod q` and check `(g ≠ 0)`, `s₁ * r₁ ≠ s₂ * r₂`, and
+equal `recoverKey2` values. -/
+noncomputable def sdss2ForkExperiment {q : ℕ} [NeZero q] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (A : G → ProbComp (ForkTranscript q)) : Experiment := do
+  let x ← $ᵗ ZMod q
+  let tr ← A (x • g)
+  return decide
+    (g ≠ 0 ∧ recoverKey2 g (x • g) xB tr.r₁ tr.s₁ = recoverKey2 g (x • g) xB tr.r₂ tr.s₂ ∧
+      tr.s₁ * tr.r₁ ≠ tr.s₂ * tr.r₂)
+
+/-- Unfolding equation for `sdss2ForkExperiment`. -/
+theorem sdss2ForkExperiment_eq {q : ℕ} [NeZero q] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (A : G → ProbComp (ForkTranscript q)) :
+    sdss2ForkExperiment g xB A = (do
+      let x ← $ᵗ ZMod q
+      let tr ← A (x • g)
+      return decide
+        (g ≠ 0 ∧ recoverKey2 g (x • g) xB tr.r₁ tr.s₁ = recoverKey2 g (x • g) xB tr.r₂ tr.s₂ ∧
+          tr.s₁ * tr.r₁ ≠ tr.s₂ * tr.r₂)) := by
+  simp only [sdss2ForkExperiment]
 
 /-- Discrete-log extractor induced by an `SDSS1` two-fork adversary via `extractSK1`. -/
-@[expose] noncomputable def sdss1ExtractDLAdversary
-    (A : ∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n)))
-    (n : ℕ) (yA : G n) : PMF (ZMod (q n)) :=
-  (A n yA).map fun ⟨r₁, s₁, r₂, s₂⟩ => extractSK1 r₁ s₁ r₂ s₂
+@[expose] def sdss1ExtractDLAdversary {q : ℕ} {G : Type}
+    (A : G → ProbComp (ForkTranscript q)) (yA : G) : ProbComp (ZMod q) := do
+  let tr ← A yA
+  return extractSK1 tr.r₁ tr.s₁ tr.r₂ tr.s₂
 
 /-- Discrete-log extractor induced by an `SDSS2` two-fork adversary via `extractSK2`. -/
-@[expose] noncomputable def sdss2ExtractDLAdversary
-    (A : ∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n)))
-    (n : ℕ) (yA : G n) : PMF (ZMod (q n)) :=
-  (A n yA).map fun ⟨r₁, s₁, r₂, s₂⟩ => extractSK2 r₁ s₁ r₂ s₂
+@[expose] def sdss2ExtractDLAdversary {q : ℕ} {G : Type}
+    (A : G → ProbComp (ForkTranscript q)) (yA : G) : ProbComp (ZMod q) := do
+  let tr ← A yA
+  return extractSK2 tr.r₁ tr.s₁ tr.r₂ tr.s₂
 
-private theorem fork_succWithin_of_extract_eq {Resource : Type*}
-    (g : ∀ n, G n)
-    (cond : ∀ n, G n → ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n) → Bool)
-    (extract : ∀ n, ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n) → ZMod (q n))
-    (hextract : ∀ n yA t, cond n yA t = true → extract n t • g n = yA)
-    (Within : ℕ → Resource →
-      (∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n))) → Prop)
-    (DLWithin : ℕ → Resource → (∀ n, G n → PMF (ZMod (q n))) → Prop)
-    (ε : ℕ → Resource → ℝ≥0)
-    (hstep : ∀ n r A, Within n r A → DLWithin n r (fun k yA => (A k yA).map (extract k)))
-    (hdl : Game.SuccWithin (sdssDlGame g) DLWithin ε) :
-    Game.SuccWithin
-      (fun A n => (PMF.uniformOfFintype (ZMod (q n))).bind fun x =>
-        (A n (x • g n)).map (cond n (x • g n))) Within ε := by
-  intro n r A hw
-  have hle : ((PMF.uniformOfFintype (ZMod (q n))).bind fun x =>
-        (A n (x • g n)).map (cond n (x • g n))) true ≤
-      (sdssDlGame g (fun k yA => (A k yA).map (extract k)) n) true := by
-    simp only [sdssDlGame, PMF.bind_apply, PMF.map_apply, PMF.map_comp]
-    refine tsum_le_tsum fun x => mul_le_mul_of_nonneg_left (tsum_le_tsum fun t => ?_) zero_le
-    by_cases ht : cond n (x • g n) t = true
-    · simp [ht, hextract n (x • g n) t ht]
-    · simp [ht]
-  exact (ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) hle).trans
-    (hdl n r (fun k yA => (A k yA).map (extract k)) (hstep n r A hw))
+private theorem succProbability_forkExperiment_le_dl {q : ℕ} [Fact q.Prime] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (cond : G → ForkTranscript q → Prop) [∀ y tr, Decidable (cond y tr)]
+    (extract : ForkTranscript q → ZMod q)
+    (hextract : ∀ y tr, cond y tr → extract tr • g = y)
+    (A : G → ProbComp (ForkTranscript q)) :
+    Experiment.succProbability (do
+        let x ← $ᵗ ZMod q
+        let tr ← A (x • g)
+        return decide (g ≠ 0 ∧ cond (x • g) tr)) ≤
+      dlAdvantage q g (fun y => do let tr ← A y; return extract tr) := by
+  unfold dlAdvantage Experiment.succProbability
+  refine Game.succProbability_mono ?_
+  simp only [dlExperiment, dlChallenge, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun x _ => ?_
+  change ((ProbComp.eval (A (x • g))).map fun tr => decide (g ≠ 0 ∧ cond (x • g) tr)) true ≤
+    ((ProbComp.eval (A (x • g))).map fun tr => decide (extract tr = x)) true
+  refine Probability.PMF.map_true_mono _ fun tr _ hwin => ?_
+  rw [decide_eq_true_eq] at hwin ⊢
+  exact smul_left_injective (ZMod q) hwin.1 (hextract (x • g) tr hwin.2)
 
-/-- Conditional concrete reduction step helper (`#5285`, `#11120`): if the induced discrete-log
-extractor `sdss1ExtractDLAdversary A` succeeds in `sdssDlGame g` within `ε`, then `A` succeeds in
-the `SDSS1` two-fork experiment `sdss1ForkGame g xB` within `ε` whenever `xB n ≠ 0`. -/
-theorem sdss1Fork_succWithin_of_reduction_le {Resource : Type*}
-    (g : ∀ n, G n) (xB : ∀ n, ZMod (q n)) (hxB : ∀ n, xB n ≠ 0)
-    (Within : ℕ → Resource →
-      (∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n))) → Prop)
-    (DLWithin : ℕ → Resource → (∀ n, G n → PMF (ZMod (q n))) → Prop)
-    (ε : ℕ → Resource → ℝ≥0)
-    (hstep : ∀ n r A, Within n r A → DLWithin n r (sdss1ExtractDLAdversary A))
-    (hdl : Game.SuccWithin (sdssDlGame g) DLWithin ε) :
-    Game.SuccWithin (sdss1ForkGame g xB) Within ε :=
-  fork_succWithin_of_extract_eq g
-    (fun n yA ⟨r₁, s₁, r₂, s₂⟩ =>
-      decide (recoverKey1 (g n) yA (xB n) r₁ s₁ =
-        recoverKey1 (g n) yA (xB n) r₂ s₂ ∧ s₁ ≠ s₂))
-    (fun _ ⟨r₁, s₁, r₂, s₂⟩ => extractSK1 r₁ s₁ r₂ s₂)
-    (fun n _ ⟨r₁, s₁, r₂, s₂⟩ h => by
-      simp only [decide_eq_true_eq] at h
-      exact extractSK1_smul_eq (hxB n) h.2 h.1)
-    Within DLWithin ε hstep hdl
+/-- Pointwise `SDSS1` two-fork discrete-log bound: when `xB ≠ 0`, `sdss1ForkExperiment` succeeds
+with probability at most `dlAdvantage q g (sdss1ExtractDLAdversary A)`. -/
+theorem succProbability_sdss1ForkExperiment_le {q : ℕ} [Fact q.Prime] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (hxB : xB ≠ 0) (A : G → ProbComp (ForkTranscript q)) :
+    Experiment.succProbability (sdss1ForkExperiment g xB A) ≤
+      dlAdvantage q g (sdss1ExtractDLAdversary A) :=
+  succProbability_forkExperiment_le_dl g
+    (fun yA tr => recoverKey1 g yA xB tr.r₁ tr.s₁ = recoverKey1 g yA xB tr.r₂ tr.s₂ ∧
+      tr.s₁ ≠ tr.s₂)
+    (fun tr => extractSK1 tr.r₁ tr.s₁ tr.r₂ tr.s₂)
+    (fun _ _ ⟨heq, hs⟩ => extractSK1_smul_eq hxB hs heq) A
 
-/-- Conditional concrete reduction step helper (`#5285`, `#11120`): if the induced discrete-log
-extractor `sdss2ExtractDLAdversary A` succeeds in `sdssDlGame g` within `ε`, then `A` succeeds in
-the `SDSS2` two-fork experiment `sdss2ForkGame g xB` within `ε` whenever `xB n ≠ 0`. -/
-theorem sdss2Fork_succWithin_of_reduction_le {Resource : Type*}
-    (g : ∀ n, G n) (xB : ∀ n, ZMod (q n)) (hxB : ∀ n, xB n ≠ 0)
-    (Within : ℕ → Resource →
-      (∀ n, G n → PMF (ZMod (q n) × ZMod (q n) × ZMod (q n) × ZMod (q n))) → Prop)
-    (DLWithin : ℕ → Resource → (∀ n, G n → PMF (ZMod (q n))) → Prop)
-    (ε : ℕ → Resource → ℝ≥0)
-    (hstep : ∀ n r A, Within n r A → DLWithin n r (sdss2ExtractDLAdversary A))
-    (hdl : Game.SuccWithin (sdssDlGame g) DLWithin ε) :
-    Game.SuccWithin (sdss2ForkGame g xB) Within ε :=
-  fork_succWithin_of_extract_eq g
-    (fun n yA ⟨r₁, s₁, r₂, s₂⟩ =>
-      decide (recoverKey2 (g n) yA (xB n) r₁ s₁ =
-        recoverKey2 (g n) yA (xB n) r₂ s₂ ∧ s₁ * r₁ ≠ s₂ * r₂))
-    (fun _ ⟨r₁, s₁, r₂, s₂⟩ => extractSK2 r₁ s₁ r₂ s₂)
-    (fun n _ ⟨r₁, s₁, r₂, s₂⟩ h => by
-      simp only [decide_eq_true_eq] at h
-      exact extractSK2_smul_eq (hxB n) h.2 h.1)
-    Within DLWithin ε hstep hdl
+/-- Pointwise `SDSS2` two-fork discrete-log bound: when `xB ≠ 0`, `sdss2ForkExperiment` succeeds
+with probability at most `dlAdvantage q g (sdss2ExtractDLAdversary A)`. -/
+theorem succProbability_sdss2ForkExperiment_le {q : ℕ} [Fact q.Prime] {G : Type}
+    [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
+    (g : G) (xB : ZMod q) (hxB : xB ≠ 0) (A : G → ProbComp (ForkTranscript q)) :
+    Experiment.succProbability (sdss2ForkExperiment g xB A) ≤
+      dlAdvantage q g (sdss2ExtractDLAdversary A) :=
+  succProbability_forkExperiment_le_dl g
+    (fun yA tr => recoverKey2 g yA xB tr.r₁ tr.s₁ = recoverKey2 g yA xB tr.r₂ tr.s₂ ∧
+      tr.s₁ * tr.r₁ ≠ tr.s₂ * tr.r₂)
+    (fun tr => extractSK2 tr.r₁ tr.s₁ tr.r₂ tr.s₂)
+    (fun _ _ ⟨heq, hsr⟩ => extractSK2_smul_eq hxB hsr heq) A
 
-end SigncryptionConcrete
+end TwoForkDL
 
 end Cslib.Crypto.Protocols.Signcryption
