@@ -733,7 +733,7 @@ theorem realizesBounded_wordDeleteAtGen :
     obtain ⟨m, hW, hj, hmW, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ (Nat.succ_le_succ hj)).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    dsimp only
+    dsimp only at *
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
@@ -794,7 +794,7 @@ theorem realizesBounded_wordUpdateAtGen :
     obtain ⟨m, hW, hj, hmW, hv, hword⟩ := h
     have hsh1 : (j + 1) * W < w := (Nat.mul_le_mul_right _ hj).trans_lt hmW
     have hsh : j * W < w := (Nat.mul_le_mul_right _ (Nat.le_succ j)).trans_lt hsh1
-    dsimp only
+    dsimp only at *
     first
     | exact Nat.one_shiftLeft _ ▸ Nat.two_pow_pos _
     | fits [Nat.le_mul_of_pos_right (j + 1) hW]
