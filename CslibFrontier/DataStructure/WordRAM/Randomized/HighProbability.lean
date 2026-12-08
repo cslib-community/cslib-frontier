@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -117,18 +118,6 @@ open scoped ENNReal
 section PartialHorizon
 
 variable {B : Basis} {r : ℕ}
-
-/-- Complementary lower bound for discrete `PMF` outer measure: if `p.toOuterMeasure s ≤ δ`, then
-`1 - δ ≤ p.toOuterMeasure sᶜ`. -/
-theorem _root_.Cslib.Probability.PMF.one_sub_le_toOuterMeasure_compl {α : Type*}
-    (p : PMF α) (s : Set α) {δ : ℝ≥0∞} (hδ : p.toOuterMeasure s ≤ δ) :
-    1 - δ ≤ p.toOuterMeasure sᶜ := by
-  have hsum := Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal p s
-  refine tsub_le_iff_right.mpr ?_
-  calc
-    1 = p.toOuterMeasure s + p.toOuterMeasure sᶜ := hsum.symm
-    _ ≤ δ + p.toOuterMeasure sᶜ := by gcongr
-    _ = p.toOuterMeasure sᶜ + δ := add_comm _ _
 
 private theorem one_sub_le_toOuterMeasure_le {α : Type*} (p : PMF α) (f : α → ℕ) (n : ℕ)
     {δ : ℝ≥0∞} (hδ : p.toOuterMeasure {a | n < f a} ≤ δ) :
@@ -614,9 +603,8 @@ private theorem toHighProb_step_exec (C : StateTransitionImpl P D w base params 
   · intro θ'
     cases θ'
     simp [PMF.map_bind]
-  · refine le_of_eq ?_
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro p hp hlt
+  · refine le_of_eq (Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+      fun p hp hlt => ?_)
     supp_cases hp with ⟨t, ht_mem, rfl⟩
     obtain ⟨a, _, _, _, _, hpot_ineq⟩ := hq t (hsupp t ht_mem)
     have hpot1 := hpot (q t).1
@@ -1546,11 +1534,10 @@ theorem seq_whp (C : HighProbStateTransitionImpl P D w base params s₀)
     ν₀.map fun p => WhpSeqOutcome.ofCoupled ⟨p.1, s₀, p.2⟩
   have hcur₀ : τ₀.map WhpSeqOutcome.current = ν₀.map (fun p => ⟨p.1, s₀, p.2⟩) := by
     dsimp only [τ₀]; rw [PMF.map_comp]; rfl
-  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 := by
-    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
-    rintro tr htr hlt
-    supp_cases htr [τ₀] with ⟨_, _, rfl⟩
-    exact Nat.not_lt_zero _ hlt
+  have hzero_max : τ₀.toOuterMeasure {tr | C.worstCaseTime < tr.maxSteps} = 0 :=
+    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun tr htr hlt => by
+      supp_cases htr [τ₀] with ⟨_, _, rfl⟩
+      exact Nat.not_lt_zero _ hlt
   obtain ⟨τ_final, hex, hseed_final, hrep_final, hfail⟩ := C.steps_whp out ops τ₀
     (fun t ht => by rw [hcur₀] at ht; supp_cases ht with ⟨_, _, rfl⟩; exact hv)
     (fun θ => by rw [hcur₀, PMF.map_comp]; exact hseed₀ θ)

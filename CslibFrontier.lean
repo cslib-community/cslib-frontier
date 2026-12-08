@@ -12095,6 +12095,7 @@ public import CslibFrontier.Computability.Interactive.RbrKnowledge
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingTreeBounds
+public import CslibFrontier.Probability.PMF.EventCalculus
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected.Completeness
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Relations
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Normalization

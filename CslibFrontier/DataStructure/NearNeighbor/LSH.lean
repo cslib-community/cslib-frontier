@@ -12,6 +12,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Probability.EventCount
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Tactic.ENNRealToReal
 
@@ -244,10 +245,8 @@ theorem toOuterMeasure_query_eq_none_le [DecidableEq Y] {far : X → X → Prop}
       (Or.inl (ENNReal.natCast_ne_top T)), mul_comm]
     exact (Cslib.Probability.PMF.mul_toOuterMeasure_le_tsum μ _ _).trans
       (tsum_iid_mul_countP_candidates_le ν g L P q hfar)
-  have hcompl : (ν.toOuterMeasure {i | g i x₀ = g i q}ᶜ).toReal = 1 - collisionProb ν g x₀ q := by
-    have h := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl ν {i | g i x₀ = g i q}
-    rw [collisionProb]
-    linarith
+  have hcompl : (ν.toOuterMeasure {i | g i x₀ = g i q}ᶜ).toReal = 1 - collisionProb ν g x₀ q :=
+    Cslib.Probability.PMF.toOuterMeasure_toReal_compl ν {i | g i x₀ = g i q}
   have hBfin : L * (P.length * ENNReal.ofReal P₂) / (T : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.div_ne_top (ENNReal.mul_ne_top (ENNReal.natCast_ne_top L)
       (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) ENNReal.ofReal_ne_top))
