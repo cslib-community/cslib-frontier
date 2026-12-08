@@ -15,12 +15,12 @@ import CslibFrontier.Computability.Circuit.Frontier.Witness
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
 import CslibFrontier.Foundations.Combinatorics.SetFamily.ShadowDegeneracy
-import CslibFrontier.Foundations.Data.Set.Card
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Tactic.FinCases
 import CslibFrontier.Tactic.LRATTauto
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Low-degree polynomial witnesses for worst-case and average-case frontier bounds
@@ -974,10 +974,10 @@ theorem exists_quartic_rectangleFree (n : ℕ) :
 
 private theorem abs_inter_sub_half_le {α : Type*} [Finite α] (R S : Set α) :
     |((R ∩ S).ncard : ℝ) - R.ncard / 2| ≤ R.ncard / 2 := by
-  have h1 : ((R ∩ S).ncard : ℝ) ≤ R.ncard := by
-    exact_mod_cast Set.ncard_le_ncard Set.inter_subset_left (Set.toFinite R)
   rw [abs_le]
-  constructor <;> linarith [Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard]
+  constructor <;>
+    cast_linarith [Set.ncard_le_ncard (Set.inter_subset_left (t := S)) (Set.toFinite R),
+      Nat.cast_nonneg (α := ℝ) (R ∩ S).ncard]
 
 /-- The bias of `S` on a disjoint union is at most the sum of the biases on the two parts. -/
 private theorem abs_inter_union_sub_half_le {α : Type*} [Finite α] {R₁ R₂ : Set α}
@@ -1214,13 +1214,10 @@ theorem exists_lowDegree_rectangleBias {p : ℕ} (hp : 1 ≤ p) (n : ℕ) {b : �
           refine mul_lt_of_lt_one_left (by positivity) ?_
           refine (mul_le_mul_of_nonneg_right (Real.two_pow_le_exp _) (exp_pos _).le).trans_lt ?_
           rw [← exp_add, exp_lt_one_iff]
-          have hns : (n : ℝ) + 2 ≤ s := by exact_mod_cast hs_gt_n
           have hmul_s : ((n : ℝ) + 2) * s ≤ 2 * b₀ ^ 2 * (s * s : ℕ) := by
-            push_cast
             have := mul_le_mul_of_nonneg_right hsb₀ (Nat.cast_nonneg (α := ℝ) s)
-            nlinarith
-          push_cast
-          nlinarith
+            cast_nlinarith
+          cast_nlinarith
   have hbad_nat : #bad < #(Finset.univ : Finset (PolyIdx n (2 * p) → ZMod 2)) := by
     rw [card_univ, Fintype.card_fun, ZMod.card]
     exact_mod_cast hbad_lt
@@ -1379,9 +1376,7 @@ theorem exists_lowDegree_denseRectangleFree_family {p : ℕ} (hp : 2 ≤ p) :
   filter_upwards [eventually_ge_atTop 1] with n hn
   rw [Real.rpow_one, Real.norm_of_nonneg (Nat.cast_nonneg _),
     Real.norm_of_nonneg (Nat.cast_nonneg _)]
-  have hn' : (1 : ℝ) ≤ n := by exact_mod_cast hn
-  push_cast
-  linarith
+  cast_linarith
 
 /-- **Quartic polynomial families (`deg ≤ 4`) satisfy `DenseRectangleFree`.** -/
 theorem exists_quartic_denseRectangleFree_family :

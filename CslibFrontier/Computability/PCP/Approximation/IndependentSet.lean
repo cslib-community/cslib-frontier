@@ -339,8 +339,7 @@ theorem polyTimeReducible_GapExactThreeSAT_GapVertexCover (hs : s < 1) :
     have hα := SAT.indepNum_toIndependentSet_le φ
     simp only [GapVertexCover, PromiseProblem.mem_no_gapMin, hred φ h3,
       SAT.vertexCoverNum_toIndependentSet h3]
-    push_cast
-    constructor <;> nlinarith
+    constructor <;> cast_nlinarith
 
 /-- **MAX-E3SAT reduces to vertex cover with thresholds proportional to the number of vertices**:
 Karp's graph of a formula with `m` clauses of three, not necessarily distinct, literals has

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Limit
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Continuity
 import Mathlib.Analysis.SpecificLimits.Basic
@@ -286,13 +287,11 @@ theorem S_mem_Ico (hk : 3 ≤ k) (ht : t ∈ Ico (0 : ℝ) 1) :
   ⟨S_nonneg (by omega) ht, S_lt hk ht⟩
 
 private theorem div_lt_one_of_three_le (hk : 3 ≤ k) : ((k : ℝ) - 2) / ((k : ℝ) - 1) < 1 := by
-  have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  rw [div_lt_one (by linarith)]
+  rw [div_lt_one (by cast_linarith)]
   linarith
 
-private theorem div_nonneg_of_three_le (hk : 3 ≤ k) : 0 ≤ ((k : ℝ) - 2) / ((k : ℝ) - 1) := by
-  have : (3 : ℝ) ≤ k := by exact_mod_cast hk
-  exact div_nonneg (by linarith) (by linarith)
+private theorem div_nonneg_of_three_le (hk : 3 ≤ k) : 0 ≤ ((k : ℝ) - 2) / ((k : ℝ) - 1) :=
+  div_nonneg (by cast_linarith) (by cast_linarith)
 
 /-- **`R k r ≤ t` if and only if `r ≤ S k t`** (original), for `r ∈ [0, 1]` and `t ∈ [0, 1)`. -/
 theorem R_le_iff_le_S (hk : 2 ≤ k) (hr : r ∈ Icc (0 : ℝ) 1) (ht : t ∈ Ico (0 : ℝ) 1) :

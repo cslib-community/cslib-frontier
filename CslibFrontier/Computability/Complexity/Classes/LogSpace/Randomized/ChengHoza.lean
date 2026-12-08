@@ -35,7 +35,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Dist
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -1672,9 +1671,7 @@ theorem BPL_eq_L_of_hsg (G : HittingSetGenerator) (hlog : G.HasLogSeedLength)
       exact_mod_cast
         (by linarith only [h] : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a))
     · intro h
-      have hR : (chM k d D K len : ℝ) < 2 * chAcceptCountEst M G d D K enc (z, a) := by
-        exact_mod_cast h
-      linarith only [hR]
+      cast_linarith
   obtain ⟨hmem_acc, hnot_acc⟩ := hacc a
   have h2T_pos : (0 : ℝ) < 2 ^ (chT d len) := by positivity
   constructor
