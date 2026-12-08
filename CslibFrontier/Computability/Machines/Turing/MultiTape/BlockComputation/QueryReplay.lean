@@ -296,17 +296,18 @@ argument, and every work cell is stored using the existing ternary symbol code. 
 and its semantic correspondence are provided by `QueryReplayLoad` and `QueryReplayLoadCorrect`. -/
 @[expose] def loadView (inputLength width : ℕ)
     (J : Option (Fin k) → ℤ) (v : View k Q width) : Config k Q :=
+  let ((control, heads, track), windows) := v
   { inputLength := inputLength
     width := width
     remaining := width
     inputPos :=
-      let p : ℤ := width * J none + (v.1.2.1 none).val + 1
+      let p : ℤ := width * J none + (heads none).val + 1
       if 0 ≤ p ∧ p < inputLength + 2 then p.toNat else 0
-    control := v.1.1
-    heads := fun h => width + (v.1.2.1 (some h)).val
+    control := control
+    heads := fun h => width + (heads (some h)).val
     cells := fun h => List.ofFn fun r : Fin (3 * width) =>
-      symbolCode (windowCell width J v.2 h (width * (J (some h) - 1) + r))
-    track := v.1.2.2 }
+      symbolCode (windowCell width J windows h (width * (J (some h) - 1) + r))
+    track := track }
 
 /-- Decoded local data represents precisely the existing embedded native configuration. -/
 theorem loadView_represents (width : ℕ) (J : Option (Fin k) → ℤ)
@@ -331,8 +332,10 @@ theorem runFrom_loadView_represents (M : MultiTapeTM k Bool Q) (width : ℕ) [Ne
       (fun h => width * (J (some h) - 1)) := by
   refine runFrom_represents M (loadView_represents width J v) rfl
     (fun _ => by simp only [loadView, List.length_ofFn]) (fun h => ?_) ht
-  have := ZMod.val_lt (v.1.2.1 (some h))
-  simp only [loadView]; omega
+  rcases v with ⟨⟨_, heads, _⟩, _⟩
+  have := ZMod.val_lt (heads (some h))
+  simp only [loadView]
+  omega
 
 /-- A requested replay is halted at exactly its width, even if the native machine halts sooner. -/
 theorem halted_runFrom_loadView (M : MultiTapeTM k Bool Q) (width : ℕ)

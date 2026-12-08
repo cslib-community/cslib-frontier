@@ -67,11 +67,6 @@ theorem reedSolomonLeafCheck_eq_true {ι : Type*} {w : ℕ} (hw : 2 ≤ w)
   have hdecode (x : BinaryField w) : decode (encode x) = x := by
     change fieldOfBits (basis hw0) (List.ofFn (bits x)) = x
     rw [fieldOfBits_ofFn, AddEquiv.symm_apply_apply]
-  have hencode (b : List Bool) (hlen : b.length = w) : encode (decode b) = b := by
-    change List.ofFn (bits (decode b)) = b
-    rw [show bits (decode b) = BitString.ofList w b from
-      funext fun i => equivBits_fieldOfBits hw0 b i]
-    exact BitString.ofFn_ofList hlen
   let interpolant := Lagrange.interpolate nodes.toFinset α v
   have hpoint (i : ι) :
       interpolateVal tab w (nodes.map row) (row i).1 = (row i).2 ↔
@@ -90,10 +85,9 @@ theorem reedSolomonLeafCheck_eq_true {ι : Type*} {w : ℕ} (hw : 2 ≤ w)
       rw [← heval, h]
       exact hdecode _
     · intro h
-      have hinv := hencode (interpolateVal tab w (nodes.map row) (row i).1)
-        (by simp [interpolateVal])
-      rw [heval, h] at hinv
-      exact hinv.symm
+      apply (fieldOfBits_eq_iff_of_length (basis hw0)
+        (by simp [interpolateVal]) List.length_ofFn).mp
+      exact heval.trans (h.trans (hdecode (v i)).symm)
   have hcheck : reedSolomonLeafCheck tab w (points.map row) = true ↔
       ∀ i, interpolant.eval (α i) = v i := by
     simp only [reedSolomonLeafCheck, List.length_map, ← List.map_take, List.all_map,

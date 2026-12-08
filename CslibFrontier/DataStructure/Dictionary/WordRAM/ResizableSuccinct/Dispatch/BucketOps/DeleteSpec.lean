@@ -128,11 +128,12 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   have hfit_hq_last : Fits w h_q_last :=
     (fits_compFeistelCoords (s := s_mid) henv.pos_w henv.le_U henv.lt_pow_U henv.le_pow_V hfit_off
       (u.isLt.trans henv.lt_pow_U) (hValOfSeed_lt U N θ q_last)).2.1
-  have hprep_spec_fix := deletePrepProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m)
-    rfl hm_lt
-  dsimp only at hprep_spec_fix
-  rw [← hfix_prep_eq, hres_fix_prep] at hprep_spec_fix
-  dsimp only [deletePrepFound, deletePrepIdx, deletePrepPhys] at hprep_spec_fix
+  obtain ⟨found', j_del', phys_del', q_last', hprep_eq_fix, _, _, _, hbr⟩ :=
+    deletePrepProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt
+  have heq_prep : (((found', j_del'), phys_del'), q_last') =
+      (((found, j_del), phys_del), q_last) :=
+    hprep_eq_fix.symm.trans (hfix_prep_eq.symm.trans hres_fix_prep)
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := heq_prep
   have hbm_eq := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
   let gm_mid := compGmAt metaBase U w N s_mid.mem
   obtain ⟨hfound_iff, hfound_slot⟩ : (found = 1 ↔ (s_abs u).isSome) ∧
@@ -140,7 +141,6 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
         j_del < bCount N gm_mid b ∧ phys_del = slotOf N gm_mid b j_del ∧
         (j_del < effBucketCap N → j_del ∈ L b m) ∧
         (bCount N gm_mid b - 1 < effBucketCap N → bCount N gm_mid b - 1 ∈ L b m_last)) := by
-    have hbr := hprep_spec_fix.2.2.2
     by_cases hex : ∃ j < bCount N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b,
         quotAt 0 U (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem
           (slotOf N (gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem) b j) = q
