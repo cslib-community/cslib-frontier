@@ -14,6 +14,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM Register Layout and Lowered Cluster Code for the Quotient Filter
@@ -61,9 +62,9 @@ registers. -/
 @[expose] noncomputable def rQF : ℕ :=
   248 + (realizes_clusterOp.scratchSize + 1)
 
-theorem le_rQF : 248 ≤ rQF := by
-  dsimp only [rQF]
-  omega
+attribute [local wram_arith] rQF remBits
+
+theorem le_rQF : 248 ≤ rQF := by wram_omega
 
 /-- Canonical embedding `Fin 248 → Fin rQF` for fixed control and hash registers. -/
 @[expose] noncomputable def qfReg : Fin 248 → Fin rQF :=
@@ -81,7 +82,7 @@ theorem val_qfReg (i : Fin 248) : (qfReg i).val = i.val := rfl
 
 /-- Embedding `Fin 240 → Fin rQF` for `ReducedKWise` subroutines. -/
 @[expose] noncomputable def kwiseMap : Fin 240 → Fin rQF :=
-  Fin.castLE (by dsimp only [rQF]; omega)
+  Fin.castLE (by wram_omega)
 
 theorem injective_kwiseMap : Function.Injective kwiseMap :=
   Fin.castLE_injective _
@@ -123,9 +124,7 @@ theorem remInitCode_execRand {base w w₀ n k : ℕ} (hw₀ : w₀ ≤ w)
     (hfit_space : Fits w (base + space w w₀ n k))
     {x : Data rQF} (h0 : x.regs (qfReg 0) = base) :
     ExecRand w (remInitCode w w₀ n) x (remInitComp base w w₀ n x) := by
-  have hfit_addr : Fits w (base + remSeedOff w w₀ n) := by
-    have : remSeedOff w w₀ n ≤ space w w₀ n k := by dsimp only [remSeedOff, space]; omega
-    fits [this]
+  have hfit_addr : Fits w (base + remSeedOff w w₀ n) := by wram_omega
   have hfit_addr' : Fits w (remSeedAddr base w w₀ n) := hfit_addr
   have hfit_bound : Fits w (2 ^ (w₀ - 1) - 1) := by
     fits [Nat.pow_le_pow_right two_pos (by omega : w₀ - 1 ≤ w)]
@@ -198,15 +197,13 @@ theorem remEvalCode_exec {base w U w₀ n k : ℕ}
       y.regs (qfReg 0) = base ∧
       y.regs (qfReg 3) = (remHash U w₀ k γ u).val ∧
       ∀ j : Fin rQF, 240 ≤ j.val → y.regs j = x.regs j := by
-  have hfit_addr : Fits w (base + remSeedOff w w₀ n) := by
-    have : remSeedOff w w₀ n ≤ space w w₀ n k := by dsimp only [remSeedOff, space]; omega
-    fits [this]
+  have hfit_addr : Fits w (base + remSeedOff w w₀ n) := by wram_omega
   have hfit_addr' : Fits w (remSeedAddr base w w₀ n) := hfit_addr
   have hfit_sh : Fits w (w₀ - remBits w₀ k) := by
     fits [hw₀, @Nat.lt_two_pow_self w]
   have hrem_eq : oddMulModWord w₀ γ.val u.val >>> (w₀ - remBits w₀ k) =
       (remHash U w₀ k γ u).val := by
-    have hsh : w₀ - remBits w₀ k = w₀ - (k + 1) := by dsimp only [remBits]; omega
+    have hsh : w₀ - remBits w₀ k = w₀ - (k + 1) := by wram_omega
     rw [hsh]
     exact oddMulModWord_shiftRight_eq_multiplyShiftReduced (R := k + 1) hw₀_pos γ u
   have hfit_rem : Fits w (remHash U w₀ k γ u).val := by
@@ -349,8 +346,7 @@ private noncomputable def clusterTmpRegs
   if j.val = 0 then qfReg 1
   else ⟨248 + (j.val - 1), by
     have hj : j.val < 1 + realizes_clusterOp.scratchSize + 1 := j.isLt
-    dsimp only [rQF]
-    omega⟩
+    wram_omega⟩
 
 @[simp]
 private theorem val_clusterTmpRegs

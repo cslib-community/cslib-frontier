@@ -16,6 +16,7 @@ import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.NNRat.BigOperators
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -81,6 +82,8 @@ index. -/
 /-- Intra-facility Zone-2 sub-bucket bit-width `10 * Dynamic.logLogFactor n_max + 2`. -/
 @[expose] def z2SubBits (n_max : ℕ) : ℕ :=
   10 * Dynamic.logLogFactor n_max + 2
+
+attribute [local wram_arith] z2BucketBits z2SubBits bktCapKick
 
 /-- Static cell count `bktTableCells (bktCapKick n_max + 1)` per Zone-2 bucket table. -/
 @[expose] def z2TableCells (n_max : ℕ) : ℕ :=
@@ -148,10 +151,7 @@ theorem numZ2Buckets_le_two_mul {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
   have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have h640 := bCharWhp_ge_mul_ell hth
   have hell := sixtyFive_le_logLogFactor hth
-  have hbits : z2BucketBits n_max ≤ Nat.log 2 n_max := by
-    unfold SuccinctWhp.bCharWhp at h640
-    unfold z2BucketBits
-    omega
+  have hbits : z2BucketBits n_max ≤ Nat.log 2 n_max := by wram_omega
   calc numZ2Buckets n_max ≤ 2 ^ Nat.log 2 n_max := Nat.pow_le_pow_right two_pos hbits
     _ ≤ n_max := Nat.pow_log_le_self 2 hn0
     _ ≤ 2 * n_max := by omega
@@ -159,9 +159,7 @@ theorem numZ2Buckets_le_two_mul {c n_max : ℕ} (hth : kickThreshold c ≤ n_max
 /-- Above `kickThreshold c`, `SuccinctWhp.bWhp n_max + z2SubBits n_max = z2BucketBits n_max`. -/
 theorem facBits_add_z2SubBits_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     SuccinctWhp.bWhp n_max + z2SubBits n_max = z2BucketBits n_max := by
-  have h640 := bCharWhp_ge_mul_ell hth
-  unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp z2SubBits z2BucketBits at *
-  omega
+  wram_omega [bCharWhp_ge_mul_ell hth]
 
 private theorem pow_six_le_two_pow : ∀ n : ℕ, 30 ≤ n → n ^ 6 ≤ 2 ^ n := by
   intro n hn
@@ -202,13 +200,9 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     exact Nat.mul_le_mul_left 4 (Nat.pow_log_le_self 2 hn0)
   have hcells_le : z2TableCells n_max ≤ 4000 * ell ^ 3 :=
     calc z2TableCells n_max ≤ 32 * (bktCapKick n_max + 1) ^ 3 :=
-          (bktTableCells_bounds (by
-            unfold bktCapKick
-            omega)).2
+          (bktTableCells_bounds (by wram_omega)).2
       _ ≤ 32 * (5 * ell) ^ 3 :=
-          Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left (by
-            unfold bktCapKick
-            omega) 3)
+          Nat.mul_le_mul_left 32 (Nat.pow_le_pow_left (by wram_omega) 3)
       _ = 4000 * ell ^ 3 := by ring
   have htail : 4 * (z2TableCells n_max * (Nat.log 2 n_max + 2)) ≤ L ^ 2 := by
     have hell65 : 65 ≤ ell := hell
@@ -664,9 +658,7 @@ theorem z2_seed_bits_cond {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
   have h640 := bCharWhp_ge_mul_ell hth
   have hs3 : 3 < 2 ^ SuccinctWhp.bCharWhp n_max :=
     lt_of_lt_of_le (by decide : 3 < 2 ^ 4) (Nat.pow_le_pow_right two_pos (by omega))
-  have hsub_le_b : z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by
-    unfold z2SubBits
-    omega
+  have hsub_le_b : z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by wram_omega
   exact ⟨hs3, hsub_le_b⟩
 
 private def maskSaltedSeed24 {c U n_max : ℕ} (s24 : SingleKickSeed c U n_max)
@@ -851,9 +843,7 @@ private theorem z2CubeSumTrunc_budget_nat {c n_max : ℕ} (hth : kickThreshold c
     have hr_sq := z2CapKick_le_slabScale_sq hth
     have h640 := bCharWhp_ge_mul_ell hth
     have hL6_F : (slabScale n_max) ^ 6 ≤ F := by
-      have hbw : 6 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bWhp n_max := by
-        unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp at *
-        omega
+      have hbw : 6 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bWhp n_max := by wram_omega
       exact (Nat.pow_le_pow_right two_pos hbw).trans_eq' (by
         simp [slabScale, ← Nat.pow_mul, Nat.mul_comm _ 6])
     calc 320 * mConc c n_max * rCap ^ 2

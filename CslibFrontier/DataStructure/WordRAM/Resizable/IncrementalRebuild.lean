@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CircularWindow
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Order.SuccPred.Nat
 
 /-!
@@ -450,6 +451,8 @@ Acts as an involution on `[0, totalPages)` for each fixed intra-page offset `u`.
   denseOfCirc (8 * st.pageSize) (st.totalPages * st.pageSize)
     (st.tailRes side (st.ringSlot side t))
 
+attribute [local wram_arith] virtLen totalPages tailPhys
+
 /-- Virtual-to-physical slot translation parameterized by an active per-offset physical page map
 `eff`. -/
 @[expose] def toPhysWith (st : PagePairState) (eff : ℕ → ℕ → ℕ) (side : Bool) (idx : ℕ) : ℕ :=
@@ -782,8 +785,7 @@ theorem Valid.toPhysWith_lt {st : PagePairState} (hv : st.Valid) (eff : ℕ → 
   · have hslot := hv.toPhysWith_fullSlot_lt eff heff_lt hlt
     rw [st.totalItems_eq]
     omega
-  · unfold virtLen at hidx
-    exact hv.tail_lt side _ (by omega)
+  · exact hv.tail_lt side _ (by wram_omega)
 
 /-- Every valid virtual coordinate `(side, idx)` (`idx < st.virtLen side`) maps to a physical slot
 strictly below `st.totalItems`. -/
@@ -821,15 +823,12 @@ theorem Valid.toPhysWith_inj {st : PagePairState} (hv : st.Valid) (eff : ℕ →
   · have := hv.toPhysWith_fullSlot_lt eff heff_lt hf₁
     have := denseOfCirc_ge (8 * st.pageSize) (st.totalPages * st.pageSize)
       (st.tailRes side₂ (st.ringSlot side₂ (idx₂ - st.fullPages side₂ * st.pageSize)))
-    unfold tailPhys at heq
-    omega
+    wram_omega
   · have := hv.toPhysWith_fullSlot_lt eff heff_lt hf₂
     have := denseOfCirc_ge (8 * st.pageSize) (st.totalPages * st.pageSize)
       (st.tailRes side₁ (st.ringSlot side₁ (idx₁ - st.fullPages side₁ * st.pageSize)))
-    unfold tailPhys at heq
-    omega
-  · unfold virtLen at h₁ h₂
-    obtain ⟨rfl, ht_eq⟩ := hv.tailPhys_inj (by omega) (by omega) heq
+    wram_omega
+  · obtain ⟨rfl, ht_eq⟩ := hv.tailPhys_inj (by wram_omega) (by wram_omega) heq
     exact ⟨rfl, by omega⟩
 
 /-- **Injectivity of `toPhys` across both virtual arrays (`Valid.toPhys_inj`).**
@@ -925,6 +924,8 @@ theorem pageSwapSlot_virtAt (st : PagePairState)
   | .demoteSwap s _ | .demoteBuild s _ =>
     16 * (st.tailCount s - st.pageSize) + st.remTicks ≤ K_side
 
+attribute [local wram_arith] dev phi
+
 /-- Parametrized rebalance and hysteresis invariant with at most `slack ≤ 16` pending background
 ticks remaining before restoring the resting potential and side-drift bounds (`WellBalanced`). -/
 structure DriftInv (st : PagePairState) (slack : ℕ) : Prop where
@@ -966,14 +967,11 @@ private theorem DriftInv.phi_le {st : PagePairState} {slack : ℕ} (hd : DriftIn
 theorem WellBalanced.tailCount_le {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
     4 * st.tailCount side ≤ 15 * st.pageSize := by
   have hp := hw.phi_le
-  unfold phi dev at hp
-  cases side <;> omega
+  cases side <;> wram_omega
 
 private theorem WellBalanced.tailSum_le {st : PagePairState} (hw : st.WellBalanced) :
     4 * (st.tailCount false + st.tailCount true) ≤ 23 * st.pageSize := by
-  have hp := hw.phi_le
-  unfold phi dev at hp
-  omega
+  wram_omega [hw.phi_le]
 
 /-- Any side with positive virtual length (`0 < st.virtLen side`) has a nonempty tail under
 `WellBalanced`. -/
@@ -1232,10 +1230,9 @@ private theorem toPhys_eq_of_page_transfer {st₀ st₁ : PagePairState} {s : Bo
         rw [hvp, hpo_new, ← hu, hbridge _ (Nat.mod_lt idx hB)]
       · rw [ite_eq_right hlt1, ite_eq_right hlt0]
         have ht'_lt : idx - (st₀.fullPages side + 1) * st₀.pageSize < st₁.tailCount side := by
-          unfold virtLen at hidx
           rw [htc_s]
           rw [Nat.add_mul, Nat.one_mul] at hlt1 ⊢
-          omega
+          wram_omega
         rw [htp side _ ht'_lt, ite_eq_left rfl]
         congr 1
         rw [Nat.add_mul, Nat.one_mul] at *
@@ -1245,8 +1242,7 @@ private theorem toPhys_eq_of_page_transfer {st₀ st₁ : PagePairState} {s : Bo
     · rw [heff₁, heff₀, hpo_old side _ ((Nat.div_lt_iff_lt_mul hB).mpr hlt)]
     · have ht_lt : idx - st₀.fullPages side * st₀.pageSize < st₁.tailCount side := by
         rw [htc_o side hs]
-        unfold virtLen at hidx
-        omega
+        wram_omega
       simpa only [hs, ↓reduceIte] using htp side _ ht_lt
 
 /-- Specification of `swapTailSlots`: preserves `Valid` and all non-tail metadata, emits at most
@@ -1513,8 +1509,7 @@ theorem maybeStartJob_wellBalanced {st : PagePairState}
       have hdev_t := hside_none true h1
       refine ⟨hv, hB, by simp [JobValid, hj], Nat.zero_le 16, ?_, by simp [ActiveSideBound, hj]⟩
       simp only [hj, ↓reduceIte]
-      unfold phi
-      omega
+      wram_omega
 
 /-- `maybeStartJob` preserves `pageSize`, `fullPages`, `tailCount`, `pageOf`, `virtLen`, and
 `totalItems`. -/
@@ -1745,9 +1740,7 @@ private theorem tickOne_demoteSwap_commit {st : PagePairState} {slack : ℕ} {s 
   have hB32 := hd.pageSize_ge
   obtain ⟨hcur_le, hq_pos, hP_lt⟩ := by simpa only [JobValid, hj] using hd.jobValid
   obtain rfl : cur = st.pageSize := by omega
-  have hQ_pos : 0 < st.totalPages := by
-    unfold totalPages
-    cases s <;> omega
+  have hQ_pos : 0 < st.totalPages := by cases s <;> wram_omega
   obtain ⟨hv_sw, hpo_sw, _, _, _, _, _, _, htp_sw⟩ :=
     hv.swapPhysPages_spec (p₂ := st.totalPages - 1)
       (hv.page_lt s (st.fullPages s - 1) (by omega)) (by omega)
@@ -2004,9 +1997,7 @@ private theorem tickOne_demoteSwap_step {st : PagePairState} {slack : ℕ} {s : 
   have hs_b := hd.side_bound
   have hsl := hd.slack_le
   simp only [hj, reduceCtorEq, ↓reduceIte, remTicks, ActiveSideBound] at hp_b hs_b
-  have hQ_pos : 0 < st.totalPages := by
-    unfold totalPages
-    cases s <;> omega
+  have hQ_pos : 0 < st.totalPages := by cases s <;> wram_omega
   obtain ⟨hsw_lt, hvirt⟩ := st.pageSwapSlot_virtAt st.effPage st₂.effPage
     (by omega : P_dem < st.totalPages) (by omega : P_last < st.totalPages) hcur
     (fun P => by simp only [effPage, hj, Nat.lt_irrefl, false_and, ↓reduceIte])
@@ -2125,8 +2116,7 @@ private theorem tickOne_demoteBuild_step {st : PagePairState} {slack : ℕ} {s :
           st.pageOf side (idx / st.pageSize) := by simp [effPage, hj]
       change st.pageOf side (idx / st.pageSize) * st.pageSize + idx % st.pageSize = _
       rw [heff0]
-    · unfold virtLen at hidx
-      exact htp₁_eq side _ (by omega)
+    · exact htp₁_eq side _ (by wram_omega)
 
 /-- Single background `tick` decreases `DriftInv` slack by `1` (preserving `WellBalanced` at
 `slack = 0`), emits at most `1` physical swap in `[0, st.totalItems)`, and preserves `pageSize`,
@@ -2418,12 +2408,8 @@ theorem Valid.rawAppend_toPhysWith {st : PagePairState} (hv : st.Valid) {side : 
     rw [ite_eq_left ⟨rfl, rfl⟩]
     unfold toPhysWith
     dsimp only
-    have hlt_f : ¬(st.virtLen s < st.fullPages s * st.pageSize) := by
-      unfold virtLen
-      omega
-    have hsub : st.virtLen s - st.fullPages s * st.pageSize = st.tailCount s := by
-      unfold virtLen
-      omega
+    have hlt_f : ¬(st.virtLen s < st.fullPages s * st.pageSize) := by wram_omega
+    have hsub : st.virtLen s - st.fullPages s * st.pageSize = st.tailCount s := by wram_omega
     rw [hfp_r, hps_r, ite_eq_right hlt_f, hsub, htp_new]
   · rw [ite_eq_right hc]
     have hidx_old : idx < st.virtLen s := by
@@ -2440,10 +2426,7 @@ theorem Valid.rawAppend_toPhysWith {st : PagePairState} (hv : st.Valid) {side : 
     · have hB := hv.pageSize_pos
       have hP := hv.page_lt s (idx / st.pageSize) ((Nat.div_lt_iff_lt_mul hB).mpr hlt)
       rw [hpo_r, heff _ hP _ (Nat.mod_lt idx hB)]
-    · have ht_lt : idx - st.fullPages s * st.pageSize < st.tailCount s := by
-        unfold virtLen at hidx_old
-        omega
-      exact htp_old s _ ht_lt
+    · exact htp_old s _ (by wram_omega)
 
 private theorem rawAppend_driftInv {st : PagePairState} (hw : st.WellBalanced) (side : Bool) :
     let st_r := st.rawAppend side
@@ -2606,9 +2589,7 @@ theorem rawPopBack_valid_spec {st : PagePairState} (hv : st.Valid) {side : Bool}
       st_r.virtAt (applySwaps sws₀ arr) s idx = st.virtAt arr s idx) := by
   dsimp only [rawPopBack]
   have hti_eq := st.totalItems_eq
-  have hvl_pos : 0 < st.virtLen side := by
-    unfold virtLen
-    omega
+  have hvl_pos : 0 < st.virtLen side := by wram_omega
   have hp2_lo : st.totalPages * st.pageSize ≤ st.totalItems - 1 := by
     cases side <;> omega
   set p₁ := st.tailPhys side (st.tailCount side - 1)

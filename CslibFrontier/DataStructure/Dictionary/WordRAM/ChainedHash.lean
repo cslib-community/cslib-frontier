@@ -171,8 +171,7 @@ theorem numBuckets_le (n_max : ℕ) : numBuckets n_max ≤ 2 * n_max + 4 := by
   rw [numBuckets, hm, pow_succ']; omega
 
 /-- Linear `O(n_max)` space bound: `space n_max ≤ 5 * n_max + 8`. -/
-theorem space_le (n_max : ℕ) : space n_max ≤ 5 * n_max + 8 := by
-  have := numBuckets_le n_max; unfold space; omega
+theorem space_le (n_max : ℕ) : space n_max ≤ 5 * n_max + 8 := by wram_omega [numBuckets_le n_max]
 
 theorem le_two_pow_hashBits (U n_max : ℕ) : U ≤ 2 ^ hashBits U n_max := by
   calc
@@ -802,7 +801,7 @@ private theorem evalBucket_spec {U V n_max w base : ℕ}
   intro hy_bdd
   exact ⟨le_rfl, hy_bdd, by mem_frame, by regs_frame, by regs_frame, by regs_frame, by regs_frame,
     by regs_frame, by wram_simp, by wram_simp, by wram_simp; rfl, by wram_simp; rfl,
-    by wram_simp; rfl, by wram_simp; dsimp only [nextBase]; omega,
+    by wram_simp; rfl, by wram_simp; wram_omega,
     by wram_simp; rfl, by wram_simp⟩
 
 /-- One `findInChainBody` iteration at chain index `idx₀` (`cur = idx₀ + 1`) with successor
@@ -1075,8 +1074,7 @@ theorem opCode_spec {U V n_max w base : ℕ}
   obtain ⟨L, hbL⟩ := hr.buckets _ (multiplyShift_lt_numBuckets b u)
   have hL_le : L.length ≤ 1 + collCount n_max s u b := hbL.length_le u
   have hbound : 20 + (9 * L.length + 2) + 24 ≤ 55 + 9 * collCount n_max s (opKey o) b := by
-    dsimp only [u] at hL_le
-    omega
+    wram_omega
   refine WP.exists_execWithin ?_
   unfold opCode
   wram_call (evalBucket_spec hw hS hr hu_reg)

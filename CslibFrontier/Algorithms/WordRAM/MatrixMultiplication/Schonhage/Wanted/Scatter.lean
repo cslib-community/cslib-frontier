@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wa
 import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted.ScatterStep
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Tactic.WramOmega
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -32,6 +33,8 @@ namespace Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Wanted
 
 open Cslib.WordRAM
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+
+attribute [local wram_arith] cursorAddressBase offsetAddress countAddress tableAddress inputLimit
 
 /-- The actual original-order scan fills all grouped codes and the original-position
 permutation. Its only writes are scatter cursors and the two grouped output arrays. -/
@@ -89,18 +92,14 @@ theorem exec_scatter {w L m N Q : ℕ} (hm : m ≤ L) (pairs : ℕ → ℕ × �
       hf a (by omega) (by omega) (by omega)
     refine ⟨u, he, ⟨hu, ?_, ?_, hcur, ?_, ?_⟩, hidx⟩
     · intro i hi
-      have h2 := Nat.zero_le (2 ^ L)
-      have ha : 5 + 2 * i + 1 < cursorAddressBase L m N Q := by
-        unfold cursorAddressBase offsetAddress countAddress tableAddress inputLimit
-        omega
+      have ha : 5 + 2 * i + 1 < cursorAddressBase L m N Q := by wram_omega
       rw [hlow _ (by omega), hlow _ ha]
       exact hz.2.1 i hi
     · intro gh
       have hr : (MaskTable.pairRank gh).val < 2 ^ L :=
         (MaskTable.pairRank gh).isLt.trans_le (Nat.choose_le_two_pow L m)
       have ha : tableAddress L Q + (MaskTable.pairRank gh).val < cursorAddressBase L m N Q := by
-        unfold cursorAddressBase offsetAddress countAddress
-        omega
+        wram_omega
       rw [hlow _ ha]
       exact hz.2.2.1 gh
     · intro i hi

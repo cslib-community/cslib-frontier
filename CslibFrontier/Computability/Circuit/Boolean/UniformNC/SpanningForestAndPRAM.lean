@@ -38,6 +38,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Tabulation
+import CslibFrontier.Tactic.WramOmega
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
@@ -3168,8 +3169,8 @@ private theorem execWithin_compilePass1 {P M w : ℕ} (stage : CREWStage P M)
   | cons pk rest ih =>
     rcases pk with ⟨p, k⟩
     have hpk := hact (p, k) List.mem_cons_self
-    have hM_fit : Fits w M := by unfold Fits; omega
-    have hMk_fit : Fits w (M + k) := by unfold Fits; omega
+    have hM_fit : Fits w M := by wram_omega
+    have hMk_fit : Fits w (M + k) := by wram_omega
     have hop_d : (stage.op p).FitsOn w d.mem := (CREWOp.fitsOn_congr hd).mpr (hfits p hpk.1)
     obtain ⟨d_op, hex_op, hmem_op, hval_op⟩ := execWithin_compileCREWOp hM_fit (stage.op p) d hop_d
     have hval_mem0 : d_op.regs rVal = (stage.op p).eval mem₀ :=
@@ -3244,12 +3245,8 @@ private theorem execWithin_compilePass2 {P M w : ℕ} (stage : CREWStage P M)
     refine ⟨d.set 0 (d.regs 0), ExecWithin.copy, (fun _ h => by cases h), fun _ _ => rfl⟩
   | cons pk rest ih =>
     rcases pk with ⟨p, k⟩
-    have hMk_fit : Fits w (M + k) := by
-      have := hk_lt (p, k) List.mem_cons_self
-      unfold Fits; omega
-    have hw_fit : Fits w (stage.writeAddr p).val := by
-      have := (stage.writeAddr p).isLt
-      unfold Fits; omega
+    have hMk_fit : Fits w (M + k) := by wram_omega [hk_lt (p, k) List.mem_cons_self]
+    have hw_fit : Fits w (stage.writeAddr p).val := by wram_omega [(stage.writeAddr p).isLt]
     let d₁ := d.set rAddr (M + k)
     let d₂ := d₁.set rVal (d₁.mem (d₁.regs rAddr))
     let d₃ := d₂.set rAddr (stage.writeAddr p).val
