@@ -33,10 +33,13 @@ wrapper, validity bundle, and realizations here are original formalization infra
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv.writeRegion`: word
-  footprint modified during `elemTab` initialization.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv.writeRegion`:
+  conservative word range covering the allocated shared-table, `chooseTab`, and `elemTab`
+  bitstream up to `writeEndBit`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapElemEnv.Valid`: bit-width
-  and slice-disjointness validity predicate extending `MinimapInitEnv.Valid`.
+  and slice-disjointness validity predicate extending `MinimapInitEnv.Valid`, preserving both
+  `chooseTab` and `powK` (`[mmTabBitOff, mmSubTabOff)`) for sequential composition after
+  `initPowKProg` and `initChooseProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ElemTabRep`: invariant for the
   scratch unranked element table `elemTab`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.initElemCost`: worst-case memory
@@ -67,33 +70,45 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp (mul_add_lt_mul_bound)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.Tactic
 
 /-- End bit offset of the `elemTab` table (`chooseUn * nLeaf` entries of `idBits` bits). -/
 @[expose] def MinimapElemEnv.elemEndBit (env : MinimapElemEnv) : ℕ :=
   env.elemOff + env.base.chooseUn * env.base.ctx.env.nLeaf * env.idBits
 
-/-- Highest bit offset touched during `elemTab` initialization. -/
+/-- Conservative upper bit bound in the allocated bitstream covering `env.base.writeEndBit` and
+`elemEndBit` (actual writes of `initElemProg` lie within `[elemOff, elemEndBit)`). -/
 @[expose] def MinimapElemEnv.writeEndBit (env : MinimapElemEnv) : ℕ :=
   max env.base.writeEndBit env.elemEndBit
 
-/-- Word footprint modified during `elemTab` initialization. -/
+/-- Conservative word range `[streamBase, streamBase + packedWords env.writeEndBit 1 w)` covering
+the allocated bitstream up to `writeEndBit` (a superset of the words actually modified inside
+`[elemOff, elemEndBit)`). -/
 @[expose] def MinimapElemEnv.writeRegion (env : MinimapElemEnv) : Set ℕ :=
   Set.Ico env.base.ctx.env.streamBase
     (env.base.ctx.env.streamBase + packedWords env.writeEndBit 1 env.base.ctx.env.w)
 
 /-- Layout, bit-width, and slice-disjointness validity predicate extending
-`MinimapInitEnv.Valid` for `initElemProg`. -/
+`MinimapInitEnv.Valid` for `initElemProg`. Both persistent `chooseTab` (`choose_elem_disjoint`)
+and the `powK` power slice `[mmTabBitOff, mmSubTabOff)` (`pow_elem_disjoint`) are kept disjoint
+from `[elemOff, elemEndBit)` so callers may compose `initPowKProg`, `initChooseProg`, and
+`initElemProg` in sequence without overwriting `powK`. -/
 structure MinimapElemEnv.Valid (env : MinimapElemEnv) (X : ℕ) (frontier : ℕ) : Prop extends
     toInitValid : env.base.Valid X frontier where
   /-- Element identifiers `< uLeaf` fit in `idBits` bits. -/
   uLeaf_le_pow_idBits : env.base.ctx.env.uLeaf ≤ 2 ^ env.idBits
   /-- Element bit width fits in a machine word. -/
   idBits_le_w : env.idBits ≤ env.base.ctx.env.w
+  /-- Power table `[mmTabBitOff, mmSubTabOff)` and `elemTab` occupy disjoint bit intervals so
+  composing `initElemProg` after `initPowKProg` preserves `powK`. -/
+  pow_elem_disjoint :
+    DisjointIntervals env.base.ctx.env.mmTabBitOff (mmSubTabOff env.base.ctx.env)
+      env.elemOff env.elemEndBit
   /-- Persistent `chooseTab` and `elemTab` occupy disjoint bit intervals. -/
   choose_elem_disjoint :
     DisjointIntervals env.base.chooseOff env.base.chooseEndBit env.elemOff env.elemEndBit
-  /-- Total bit length fits in a machine word. -/
+  /-- Conservative bit-length upper bound fits in a machine word. -/
   elemWriteEndBit_fits : Fits env.base.ctx.env.w env.writeEndBit
   /-- Allocated bitstream words lie strictly below `frontier`. -/
   elemFrontier_le :
@@ -122,30 +137,15 @@ private theorem MinimapElemEnv.Valid.idBits_pos {env : MinimapElemEnv} {X fr : �
 private theorem card_filter_lt_orderEmbOfFin {m k : ℕ} (S : Finset (Fin m)) (hS : S.card = k)
     (r : Fin k) :
     (S.filter fun x => x < S.orderEmbOfFin hS r).card = r.val := by
-  have hbij : (S.filter fun x => x < S.orderEmbOfFin hS r) =
-      (Finset.univ.filter fun j : Fin k => j < r).map
-        ⟨S.orderEmbOfFin hS, (S.orderEmbOfFin hS).injective⟩ := by
+  have h : (S.filter fun x => x < S.orderEmbOfFin hS r) =
+      (Finset.Iio r).map (S.orderEmbOfFin hS).toEmbedding := by
     ext x
-    simp only [Finset.mem_filter, Finset.mem_map, Finset.mem_univ, true_and,
-      Function.Embedding.coeFn_mk]
-    constructor
-    · rintro ⟨hxS, hxlt⟩
-      let j := (S.orderIsoOfFin hS).symm ⟨x, hxS⟩
-      refine ⟨j, ?_, ?_⟩
-      · rw [← (S.orderIsoOfFin hS).strictMono.lt_iff_lt]
-        simp only [j, OrderIso.apply_symm_apply]
-        exact Subtype.mk_lt_mk.mpr hxlt
-      · change ((S.orderIsoOfFin hS) j).val = x
-        simp [j]
-    · rintro ⟨j, hj, rfl⟩
-      exact ⟨S.orderEmbOfFin_mem hS j, (S.orderEmbOfFin hS).strictMono hj⟩
-  rw [hbij, Finset.card_map]
-  refine (Finset.card_bij (fun j _ => j.val)
-    (fun j hj => Finset.mem_range.mpr (Finset.mem_filter.mp hj).2)
-    (fun _ _ _ _ h => Fin.ext h)
-    (fun m hm => ⟨⟨m, (Finset.mem_range.mp hm).trans r.isLt⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_univ _, Finset.mem_range.mp hm⟩, rfl⟩)).trans
-    (Finset.card_range r.val)
+    simp only [Finset.mem_filter, Finset.mem_map, Finset.mem_Iio, RelEmbedding.coe_toEmbedding]
+    refine ⟨fun ⟨hx, hlt⟩ => ?_, fun ⟨j, hj, hjx⟩ =>
+      hjx ▸ ⟨S.orderEmbOfFin_mem hS j, (S.orderEmbOfFin hS).lt_iff_lt.2 hj⟩⟩
+    obtain ⟨j, rfl⟩ : x ∈ Set.range (S.orderEmbOfFin hS) := by rwa [S.range_orderEmbOfFin hS]
+    exact ⟨j, (S.orderEmbOfFin hS).lt_iff_lt.1 hlt, rfl⟩
+  rw [h, Finset.card_map, Fin.card_Iio]
 
 private theorem orderEmbOfFin_eq_of_card_filter_lt {m k : ℕ} (S : Finset (Fin m)) (hS : S.card = k)
     {x : Fin m} (hx : x ∈ S) {r : Fin k} (hcnt : (S.filter fun y => y < x).card = r.val) :
@@ -158,80 +158,76 @@ private theorem orderEmbOfFin_eq_of_card_filter_lt {m k : ℕ} (S : Finset (Fin 
   rw [hj_val, hcnt] at h1
   exact (Fin.ext h1.symm) ▸ hj_val
 
-private theorem count_true_take_unrank_eq_filter {U' n' subIdx u : ℕ} (hu : u ≤ U') :
-    let bs := Cslib.BitString.unrankCombination U' n' subIdx
-    (bs.take u).count true = ((Finset.range u).filter fun j => bs.getD j false = true).card := by
-  intro bs
-  have hlen : bs.length = U' := Cslib.BitString.length_unrankCombination U' n' subIdx
-  induction u with
-  | zero => simp
-  | succ u ih =>
-    have h1 : bs.take (u + 1) = bs.take u ++ [bs[u]'(by omega)] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem (by omega)]
-      rfl
-    rw [h1, List.count_append, ih (by omega), Finset.range_add_one, Finset.filter_insert]
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : u < bs.length),
-      Option.getD_some]
-    cases hbu : bs[u]'(by omega)
-    · simp
-    · simp [Finset.card_insert_of_notMem]
-
 private theorem count_true_take_unrank {U' n' subIdx u : ℕ} (hsub : subIdx < U'.choose n')
     (hu : u ≤ U') :
     let bs := Cslib.BitString.unrankCombination U' n' subIdx
     let S := (Cslib.BitString.subsetEquiv U' n').symm ⟨subIdx, hsub⟩
     (bs.take u).count true = (S.val.filter fun x : Fin U' => x.val < u).card := by
   intro bs S
-  have hbs_i : ∀ i : Fin U', bs.getD i.val false = decide (i ∈ S.val) := fun i => by
-    have := Cslib.BitString.mem_supportOfList (n := U') (word := bs) (i := i)
-    have hS : S.val = Cslib.BitString.supportOfList U' bs :=
-      Cslib.BitString.coe_subsetEquiv_symm ⟨subIdx, hsub⟩
-    rw [← hS] at this
-    simp [this]
-  rw [count_true_take_unrank_eq_filter hu]
-  refine Finset.card_bij (fun j hj => ⟨j, by
-    have := Finset.mem_range.mp (Finset.mem_filter.mp hj).1
-    omega⟩)
-    (fun j hj => by
-      have hjr := Finset.mem_range.mp (Finset.mem_filter.mp hj).1
-      have hjT : bs.getD j false = true := (Finset.mem_filter.mp hj).2
-      have hmem := hbs_i ⟨j, by omega⟩
-      rw [hjT] at hmem
-      exact Finset.mem_filter.mpr ⟨of_decide_eq_true hmem.symm, hjr⟩)
-    (fun _ _ _ _ h => congrArg Fin.val h)
-    (fun x hx => by
-      obtain ⟨hxS, hxu⟩ := Finset.mem_filter.mp hx
-      refine ⟨x.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hxu, ?_⟩, rfl⟩
-      have hmem := hbs_i x
-      rw [decide_eq_true hxS] at hmem
-      exact hmem)
+  have hlen : bs.length = U' := Cslib.BitString.length_unrankCombination U' n' subIdx
+  have htake_len : (bs.take u).length = u := List.length_take_of_le (hlen ▸ hu)
+  have hS : S.val = Cslib.BitString.supportOfList U' bs :=
+    Cslib.BitString.coe_subsetEquiv_symm ⟨subIdx, hsub⟩
+  rw [← Cslib.BitString.card_supportOfList_of_length htake_len,
+    ← Finset.card_map ⟨Fin.castLE hu, Fin.castLE_injective hu⟩]
+  congr 1
+  ext x
+  simp only [Finset.mem_map, Finset.mem_filter, Function.Embedding.coeFn_mk, hS,
+    Cslib.BitString.mem_supportOfList]
+  constructor
+  · rintro ⟨i, hi, rfl⟩
+    refine ⟨?_, i.isLt⟩
+    dsimp only [Fin.castLE]
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left i.isLt] using hi
+  · rintro ⟨hxS, hxu⟩
+    refine ⟨⟨x.val, hxu⟩, ?_, Fin.ext rfl⟩
+    simpa only [List.getD_eq_getElem?_getD, List.getElem?_take, ite_eq_left hxu] using hxS
+
+/-- Loop state for bit-by-bit combination unranking in `unrankElemStepProg`. -/
+private structure UnrankElemState where
+  /-- Current candidate element index `0 ≤ u ≤ uLeaf`. -/
+  u : ℕ
+  /-- Remaining `true` bits (elements) to emit. -/
+  remK : ℕ
+  /-- Remaining lexicographic combination rank within the suffix `drop u`. -/
+  remRank : ℕ
+  /-- Number of elements written so far (`0 ≤ outPos ≤ nLeaf`). -/
+  outPos : ℕ
+  deriving DecidableEq
+
+/-- Faithful 4-word register encoding of `UnrankElemState`. -/
+private word_enc_structure encUnrankElemState : UnrankElemState where
+  u : wordWords, remK : wordWords, remRank : wordWords, outPos : wordWords
+
+private instance : WordEncoding UnrankElemState := ⟨4, encUnrankElemState⟩
 
 private def unrankElemStepProg :
-    (MinimapElemEnv × ℕ) × (ℕ × ℕ × ℕ × ℕ) → Memory.Prog (ℕ × ℕ × ℕ × ℕ)
-  | ((env, subIdx), (u, remK, remRank, outPos)) => do
-    let cIdx := (env.base.ctx.env.uLeaf - 1 - u) * (env.base.ctx.env.nLeaf + 1) + remK
+    (MinimapElemEnv × ℕ) × UnrankElemState → Memory.Prog UnrankElemState
+  | ((env, subIdx), st) => do
+    let cIdx := (env.base.ctx.env.uLeaf - 1 - st.u) * (env.base.ctx.env.nLeaf + 1) + st.remK
     let c ← readBitsAtGenProg
       ⟨env.base.ctx.env.streamBase, env.base.chooseOff + cIdx * env.base.ctx.layout.subBits,
         env.base.ctx.layout.subBits, env.base.ctx.env.w⟩
-    if remRank < c then pure (u + 1, remK, remRank, outPos)
+    if st.remRank < c then pure ⟨st.u + 1, st.remK, st.remRank, st.outPos⟩
     else do
       writeBitsAtGenProg
         (⟨env.base.ctx.env.streamBase,
-          env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits,
-          env.idBits, env.base.ctx.env.w⟩, u)
-      pure (u + 1, remK - 1, remRank - c, outPos + 1)
+          env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits,
+          env.idBits, env.base.ctx.env.w⟩, st.u)
+      pure ⟨st.u + 1, st.remK - 1, st.remRank - c, st.outPos + 1⟩
 
 private def UnrankElemStepPre (w : ℕ) :
-    (MinimapElemEnv × ℕ) × (ℕ × ℕ × ℕ × ℕ) → Memory.State → Prop
-  | ((env, subIdx), (u, remK, remRank, outPos)), s =>
+    (MinimapElemEnv × ℕ) × UnrankElemState → Memory.State → Prop
+  | ((env, subIdx), st), s =>
     ∃ X, env.base.ctx.env.w = w ∧ env.Valid X s.frontier ∧ Memory.WellFormed w s ∧
-      subIdx < env.base.chooseUn ∧ u < env.base.ctx.env.uLeaf ∧ remK ≤ env.base.ctx.env.nLeaf ∧
-      remRank < env.base.chooseUn ∧ outPos ≤ env.base.ctx.env.nLeaf ∧
-      (¬(remRank < readBitsAt env.base.ctx.env.streamBase
+      subIdx < env.base.chooseUn ∧ st.u < env.base.ctx.env.uLeaf ∧
+      st.remK ≤ env.base.ctx.env.nLeaf ∧ st.remRank < env.base.chooseUn ∧
+      st.outPos ≤ env.base.ctx.env.nLeaf ∧
+      (¬(st.remRank < readBitsAt env.base.ctx.env.streamBase
         (env.base.chooseOff +
-          ((env.base.ctx.env.uLeaf - 1 - u) * (env.base.ctx.env.nLeaf + 1) + remK) *
+          ((env.base.ctx.env.uLeaf - 1 - st.u) * (env.base.ctx.env.nLeaf + 1) + st.remK) *
             env.base.ctx.layout.subBits)
-        env.base.ctx.layout.subBits w s.mem) → 1 ≤ remK ∧ outPos < env.base.ctx.env.nLeaf)
+        env.base.ctx.layout.subBits w s.mem) → 1 ≤ st.remK ∧ st.outPos < env.base.ctx.env.nLeaf)
 
 private theorem unrankElemStep_choose_lt {X u remK : ℕ} {env : MinimapElemEnv}
     {fr : ℕ} (hv : env.Valid X fr) (hu : u < env.base.ctx.env.uLeaf)
@@ -304,7 +300,7 @@ private theorem realizes_unrankElemStep :
       | omega
 
 private def unrankElemLoopProg :
-    ((MinimapElemEnv × ℕ) × (ℕ × ℕ × ℕ × ℕ)) × ℕ → Memory.Prog (ℕ × ℕ × ℕ × ℕ)
+    ((MinimapElemEnv × ℕ) × UnrankElemState) × ℕ → Memory.Prog UnrankElemState
   | ((es, st₀), fuel) => iterate unrankElemStepProg es fuel st₀
 
 private theorem realizes_unrankElemLoop :
@@ -406,12 +402,12 @@ private theorem unrankElemStep_elemVal {X subIdx u outPos fr : ℕ} {env : Minim
 
 private def UnrankElemStepInv {X : ℕ} (env : MinimapElemEnv) (subIdx : ℕ) (s₀ : Memory.State)
     (hsub : subIdx < env.base.chooseUn) (hv : env.Valid X s₀.frontier)
-    (k : ℕ) (st : ℕ × ℕ × ℕ × ℕ) (t : Memory.State) : Prop :=
+    (k : ℕ) (st : UnrankElemState) (t : Memory.State) : Prop :=
   let bs := unrankBs env subIdx
   let hsub' : subIdx < env.base.ctx.env.uLeaf.choose env.base.ctx.env.nLeaf :=
     hv.chooseUn_eq ▸ hsub
-  st = (k, (bs.drop k).count true, Cslib.BitString.rankCombination (bs.drop k),
-    (bs.take k).count true) ∧
+  st = ⟨k, (bs.drop k).count true, Cslib.BitString.rankCombination (bs.drop k),
+    (bs.take k).count true⟩ ∧
   Memory.WellFormed env.base.ctx.env.w t ∧ t.frontier = s₀.frontier ∧
   ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff t.mem ∧
   (∀ (r : ℕ) (hr : r < (bs.take k).count true),
@@ -448,45 +444,47 @@ private theorem unrankElemStep_write_bounds {subIdx outPos : ℕ} {env : Minimap
   dsimp only [MinimapElemEnv.elemEndBit]
   exact ⟨by omega, by omega, by omega⟩
 
-private theorem unrankElemStepProg_ft_write {X subIdx u remK remRank outPos : ℕ}
+private theorem unrankElemStepProg_ft_write {X subIdx u : ℕ} {st : UnrankElemState}
     {env : MinimapElemEnv} {s₀ t : Memory.State} (hv : env.Valid X s₀.frontier)
     (hsub : subIdx < env.base.chooseUn) (hu : u < env.base.ctx.env.uLeaf)
     (hfrt : t.frontier = s₀.frontier)
-    (hinv : UnrankElemStepInv env subIdx s₀ hsub hv u (u, remK, remRank, outPos) t)
-    (hsum : outPos + remK = env.base.ctx.env.nLeaf)
+    (hinv : UnrankElemStepInv env subIdx s₀ hsub hv u st t)
+    (hsum : st.outPos + st.remK = env.base.ctx.env.nLeaf)
     (hbu : (unrankBs env subIdx)[u]'(Cslib.BitString.length_unrankCombination _ _ _ ▸ hu) = true)
     (htake : (unrankBs env subIdx).take (u + 1) = (unrankBs env subIdx).take u ++ [true]) :
     let m' := writeBitsAt env.base.ctx.env.streamBase
-      (env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits)
+      (env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits)
       env.idBits env.base.ctx.env.w t.mem u
     let t' := { mem := m', frontier := t.frontier }
     Memory.FramedTriple env.base.ctx.env.w t (writeBitsAtGenProg
       (⟨env.base.ctx.env.streamBase,
-        env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits,
+        env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits,
         env.idBits, env.base.ctx.env.w⟩, u)) 4 env.writeRegion (fun r u' => r = () ∧ u' = t') ∧
     UnrankElemStepInv env subIdx s₀ hsub hv (u + 1)
-      (u + 1, ((unrankBs env subIdx).drop (u + 1)).count true,
+      ⟨u + 1, ((unrankBs env subIdx).drop (u + 1)).count true,
         Cslib.BitString.rankCombination ((unrankBs env subIdx).drop (u + 1)),
-        ((unrankBs env subIdx).take (u + 1)).count true) t' := by
+        ((unrankBs env subIdx).take (u + 1)).count true⟩ t' := by
   have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
   obtain ⟨hst, hwft, _, hch, het, hdisj⟩ := hinv
-  have hop : outPos = ((unrankBs env subIdx).take u).count true := congrArg (fun x => x.2.2.2) hst
-  have hop_lt : outPos < env.base.ctx.env.nLeaf := by
-    have hrk : remK = ((unrankBs env subIdx).drop u).count true := congrArg (fun x => x.2.1) hst
+  have hop : st.outPos = ((unrankBs env subIdx).take u).count true :=
+    congrArg UnrankElemState.outPos hst
+  have hop_lt : st.outPos < env.base.ctx.env.nLeaf := by
+    have hrk : st.remK = ((unrankBs env subIdx).drop u).count true :=
+      congrArg UnrankElemState.remK hst
     have hdrop := List.drop_eq_getElem_cons (i := u) (l := unrankBs env subIdx) (by
       rw [Cslib.BitString.length_unrankCombination]
       exact hu)
-    have h1 : 1 ≤ remK := by simp [hrk, hdrop, hbu]
+    have h1 : 1 ≤ st.remK := by simp [hrk, hdrop, hbu]
     omega
   obtain ⟨hlo_e, hhi_e, hend_e⟩ := unrankElemStep_write_bounds hsub hop_lt
   have hw := writeBitsAtGenProg_framedTriple_unit hv_t.idBits_le_w
     ((unrankElemStep_elem_lt hv_t hsub hop_lt).trans_le (le_max_right _ _))
     hwft hv_t.elemFrontier_le
-    (bitPos := env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits)
+    (bitPos := env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits)
     (width := env.idBits) (val := u)
   have hch' : ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff
       (writeBitsAt env.base.ctx.env.streamBase
-        (env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits)
+        (env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits)
         env.idBits env.base.ctx.env.w t.mem u) := by
     refine ⟨fun m hm j hj => ?_⟩
     rw [readBitsAt_writeBitsAt_of_disjoint hv_t.w_pos]
@@ -505,85 +503,91 @@ private theorem unrankElemStepProg_ft_write {X subIdx u remK remRank outPos : �
   rw [htake, List.count_append, hcf1, ← hop] at hr
   rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hr) with heq | hrlt
   · have hbp_eq : env.elemOff + (subIdx * env.base.ctx.env.nLeaf + r) * env.idBits =
-        env.elemOff + (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits := by rw [heq]
+        env.elemOff + (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits := by rw [heq]
     rw [hbp_eq, readBitsAt_writeBitsAt_self _ _ _ _ _ (hu.trans_le hv_t.uLeaf_le_pow_idBits)]
-    have hidx : (⟨r, by omega⟩ : Fin env.base.ctx.env.nLeaf) = ⟨outPos, hop_lt⟩ := Fin.ext heq
+    have hidx : (⟨r, by omega⟩ : Fin env.base.ctx.env.nLeaf) = ⟨st.outPos, hop_lt⟩ := Fin.ext heq
     rw [hidx]
     exact (unrankElemStep_elemVal hv_t hsub hu hop hop_lt hbu).symm
   · have h_mul := StrideOmega.mul_add_le_of_lt (s := env.idBits) hrlt
     have h_eq1 : (subIdx * env.base.ctx.env.nLeaf + r) * env.idBits =
         subIdx * env.base.ctx.env.nLeaf * env.idBits + r * env.idBits := Nat.add_mul _ _ _
-    have h_eq2 : (subIdx * env.base.ctx.env.nLeaf + outPos) * env.idBits =
-        subIdx * env.base.ctx.env.nLeaf * env.idBits + outPos * env.idBits := Nat.add_mul _ _ _
+    have h_eq2 : (subIdx * env.base.ctx.env.nLeaf + st.outPos) * env.idBits =
+        subIdx * env.base.ctx.env.nLeaf * env.idBits + st.outPos * env.idBits := Nat.add_mul _ _ _
     exact (readBitsAt_writeBitsAt_of_disjoint hv_t.w_pos
       (by omega) _ _).trans (het r (hop ▸ hrlt))
 
-private theorem unrankElemStep_pre {X subIdx u remK remRank outPos : ℕ}
+private theorem unrankElemStep_pre {X subIdx : ℕ} {st : UnrankElemState}
     {env : MinimapElemEnv} {s₀ t : Memory.State} (hv : env.Valid X s₀.frontier)
-    (hsub : subIdx < env.base.chooseUn) (hu : u < env.base.ctx.env.uLeaf)
+    (hsub : subIdx < env.base.chooseUn) (hu : st.u < env.base.ctx.env.uLeaf)
     (hch : ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff t.mem)
     (hwft : Memory.WellFormed env.base.ctx.env.w t) (hfrt : t.frontier = s₀.frontier)
-    (hrk : remK = ((unrankBs env subIdx).drop u).count true)
-    (hrr : remRank = Cslib.BitString.rankCombination ((unrankBs env subIdx).drop u))
-    (hop : outPos = ((unrankBs env subIdx).take u).count true) :
-    outPos + remK = env.base.ctx.env.nLeaf ∧
+    (hrk : st.remK = ((unrankBs env subIdx).drop st.u).count true)
+    (hrr : st.remRank = Cslib.BitString.rankCombination ((unrankBs env subIdx).drop st.u))
+    (hop : st.outPos = ((unrankBs env subIdx).take st.u).count true) :
+    st.outPos + st.remK = env.base.ctx.env.nLeaf ∧
     readBitsAt env.base.ctx.env.streamBase
       (env.base.chooseOff +
-        ((env.base.ctx.env.uLeaf - 1 - u) * (env.base.ctx.env.nLeaf + 1) + remK) *
+        ((env.base.ctx.env.uLeaf - 1 - st.u) * (env.base.ctx.env.nLeaf + 1) + st.remK) *
           env.base.ctx.layout.subBits)
       env.base.ctx.layout.subBits env.base.ctx.env.w t.mem =
-        (env.base.ctx.env.uLeaf - 1 - u).choose remK ∧
-    UnrankElemStepPre env.base.ctx.env.w ((env, subIdx), (u, remK, remRank, outPos)) t := by
+        (env.base.ctx.env.uLeaf - 1 - st.u).choose st.remK ∧
+    UnrankElemStepPre env.base.ctx.env.w ((env, subIdx), st) t := by
   have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
   have hsub' : subIdx < env.base.ctx.env.uLeaf.choose env.base.ctx.env.nLeaf :=
     hv.chooseUn_eq ▸ hsub
-  have hsum : outPos + remK = env.base.ctx.env.nLeaf := by
-    have htd := congrArg (List.count true) (List.take_append_drop u (unrankBs env subIdx))
+  have hsum : st.outPos + st.remK = env.base.ctx.env.nLeaf := by
+    have htd := congrArg (List.count true) (List.take_append_drop st.u (unrankBs env subIdx))
     dsimp only [unrankBs] at htd
     rw [List.count_append, Cslib.BitString.count_true_unrankCombination hsub',
       ← hop, ← hrk] at htd
     exact htd
-  have hrk_le : remK ≤ env.base.ctx.env.nLeaf := by omega
-  have hc_read := hch.choose_eq (env.base.ctx.env.uLeaf - 1 - u) (by omega) remK hrk_le
+  have hrk_le : st.remK ≤ env.base.ctx.env.nLeaf := by omega
+  have hc_read := hch.choose_eq (env.base.ctx.env.uLeaf - 1 - st.u) (by omega) st.remK hrk_le
   obtain ⟨hrr_bd, _, hbr1⟩ :=
     unrankCombination_drop_step (n' := env.base.ctx.env.nLeaf) (subIdx := subIdx) hu
-  have hrk_drop : ((unrankBs env subIdx).drop u).count true ≤ env.base.ctx.env.nLeaf := by
+  have hrk_drop : ((unrankBs env subIdx).drop st.u).count true ≤ env.base.ctx.env.nLeaf := by
     rw [← hrk]
     exact hrk_le
-  have hle_c := (Nat.choose_le_choose _ (Nat.sub_le env.base.ctx.env.uLeaf u)).trans
+  have hle_c := (Nat.choose_le_choose _ (Nat.sub_le env.base.ctx.env.uLeaf st.u)).trans
     (Cslib.choose_le_choose_of_le_of_le_half (n := env.base.ctx.env.uLeaf) hrk_drop (by
       have := hv.two_mul_nLeaf_le_uLeaf
       omega))
-  have hc_lt : remRank < env.base.chooseUn :=
+  have hc_lt : st.remRank < env.base.chooseUn :=
     hrr ▸ hrr_bd.trans_le (hle_c.trans_eq hv.chooseUn_eq.symm)
   refine ⟨hsum, hc_read, ⟨X, rfl, hv_t, hwft, hsub, hu, hrk_le, hc_lt, by omega, fun hge => ?_⟩⟩
   rw [hc_read] at hge
-  have hge' : ¬Cslib.BitString.rankCombination ((unrankBs env subIdx).drop u) <
-      (env.base.ctx.env.uLeaf - 1 - u).choose (((unrankBs env subIdx).drop u).count true) := by
+  have hge' : ¬Cslib.BitString.rankCombination ((unrankBs env subIdx).drop st.u) <
+      (env.base.ctx.env.uLeaf - 1 - st.u).choose
+        (((unrankBs env subIdx).drop st.u).count true) := by
     rwa [← hrr, ← hrk]
-  have hk1 : 1 ≤ remK := by
+  have hk1 : 1 ≤ st.remK := by
     rw [hrk]
     exact (hbr1 hge').2.1
   exact ⟨hk1, by omega⟩
 
-private theorem unrankElemStepProg_ft {X subIdx u remK remRank outPos : ℕ}
+private theorem unrankElemStepProg_ft {X subIdx u : ℕ} {st : UnrankElemState}
     {env : MinimapElemEnv} {s₀ t : Memory.State} (hv : env.Valid X s₀.frontier)
     (hsub : subIdx < env.base.chooseUn) (hu : u < env.base.ctx.env.uLeaf)
-    (hinv : UnrankElemStepInv env subIdx s₀ hsub hv u (u, remK, remRank, outPos) t) :
-    UnrankElemStepPre env.base.ctx.env.w ((env, subIdx), (u, remK, remRank, outPos)) t ∧
-    Memory.FramedTriple env.base.ctx.env.w t
-      (unrankElemStepProg ((env, subIdx), (u, remK, remRank, outPos))) 6 env.writeRegion
-      (UnrankElemStepInv env subIdx s₀ hsub hv (u + 1)) := by
+    (hinv : UnrankElemStepInv env subIdx s₀ hsub hv u st t) :
+    UnrankElemStepPre env.base.ctx.env.w ((env, subIdx), st) t ∧
+    Memory.FramedTriple env.base.ctx.env.w t (unrankElemStepProg ((env, subIdx), st))
+      6 env.writeRegion (UnrankElemStepInv env subIdx s₀ hsub hv (u + 1)) := by
+  rcases st with ⟨u', remK, remRank, outPos⟩
   obtain ⟨hst, hwft, hfrt, hch, het, hdisj⟩ := hinv
-  have hrk : remK = ((unrankBs env subIdx).drop u).count true := congrArg (fun x => x.2.1) hst
+  have hu_eq : u' = u := congrArg UnrankElemState.u hst
+  subst u'
+  have hrk : remK = ((unrankBs env subIdx).drop u).count true :=
+    congrArg UnrankElemState.remK hst
   have hrr : remRank = Cslib.BitString.rankCombination ((unrankBs env subIdx).drop u) :=
-    congrArg (fun x => x.2.2.1) hst
+    congrArg UnrankElemState.remRank hst
   have hop : outPos = ((unrankBs env subIdx).take u).count true :=
-    congrArg (fun x => x.2.2.2) hst
+    congrArg UnrankElemState.outPos hst
   have hv_t : env.Valid X t.frontier := hfrt.symm ▸ hv
   have hlen : (unrankBs env subIdx).length = env.base.ctx.env.uLeaf :=
     Cslib.BitString.length_unrankCombination _ _ _
-  obtain ⟨hsum, hc_read, hpre⟩ := unrankElemStep_pre hv hsub hu hch hwft hfrt hrk hrr hop
+  obtain ⟨hsum, hc_read, hpre⟩ :=
+    unrankElemStep_pre (st := ⟨u, remK, remRank, outPos⟩) hv hsub hu hch hwft hfrt hrk hrr hop
+  dsimp only at hsum hc_read
   obtain ⟨_, hbr0, hbr1⟩ :=
     unrankCombination_drop_step (n' := env.base.ctx.env.nLeaf) (subIdx := subIdx) hu
   have hcpos := unrankElemStep_choose_lt hv hu (by omega : remK ≤ env.base.ctx.env.nLeaf)
@@ -598,6 +602,7 @@ private theorem unrankElemStepProg_ft {X subIdx u remK remRank outPos : ℕ}
     fun _ _ h => And.intro (h.1.trans hc_read) h.2
   refine ⟨hpre, ?_⟩
   unfold unrankElemStepProg
+  dsimp only
   let mkTake (b : Bool) (hb : (unrankBs env subIdx)[u]'(by omega) = b) :
       (unrankBs env subIdx).take (u + 1) = (unrankBs env subIdx).take u ++ [b] := by
     rw [List.take_add_one, List.getElem?_eq_getElem (by omega), hb]
@@ -625,10 +630,10 @@ private theorem unrankElemLoopProg_framedTriple {X subIdx : ℕ} {env : MinimapE
     (hch : ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s.mem)
     (hsub : subIdx < env.base.chooseUn) :
     iterationSafe unrankElemStepProg UnrankElemStepPre env.base.ctx.env.w (env, subIdx)
-      env.base.ctx.env.uLeaf (0, env.base.ctx.env.nLeaf, subIdx, 0) s ∧
+      env.base.ctx.env.uLeaf ⟨0, env.base.ctx.env.nLeaf, subIdx, 0⟩ s ∧
     Memory.FramedTriple env.base.ctx.env.w s
       (unrankElemLoopProg
-        (((env, subIdx), (0, env.base.ctx.env.nLeaf, subIdx, 0)), env.base.ctx.env.uLeaf))
+        (((env, subIdx), ⟨0, env.base.ctx.env.nLeaf, subIdx, 0⟩), env.base.ctx.env.uLeaf))
       (6 * env.base.ctx.env.uLeaf) env.writeRegion fun _ s' =>
       Memory.WellFormed env.base.ctx.env.w s' ∧ s'.frontier = s.frontier ∧
       ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s'.mem ∧
@@ -653,13 +658,11 @@ private theorem unrankElemLoopProg_framedTriple {X subIdx : ℕ} {env : MinimapE
   dsimp only [unrankElemLoopProg]
   exact Memory.FramedTriple.iterate (w := env.base.ctx.env.w) (s := s) (body := unrankElemStepProg)
     (safe := UnrankElemStepPre) (d := (env, subIdx)) (n := env.base.ctx.env.uLeaf)
-    (a₀ := (0, env.base.ctx.env.nLeaf, subIdx, 0)) (c := 6) (S := env.writeRegion)
+    (a₀ := ⟨0, env.base.ctx.env.nLeaf, subIdx, 0⟩) (c := 6) (S := env.writeRegion)
     (UnrankElemStepInv env subIdx s hsub hv)
     ⟨by simp [unrankBs, hcnt, hrc0], hwf, rfl, hch, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ _ _ => rfl⟩
-    (fun k hk st t hinv _ => by
-      obtain rfl : st.1 = k := congrArg Prod.fst hinv.1
-      exact unrankElemStepProg_ft hv hsub hk hinv)
+    (fun k hk st t hinv _ => unrankElemStepProg_ft hv hsub hk hinv)
     (fun _ t ⟨_, hwft, hfrt, hcht, het, hdisjt⟩ _ =>
       ⟨hwft, hfrt, hcht, fun r => het r.val (by
         rw [List.take_of_length_le hlen.le, hcnt]
@@ -682,7 +685,7 @@ private def initElemStepProg : MinimapElemEnv × ℕ → Memory.Prog ℕ
   | (env, subIdx) => do
     let fuel ← nonZeroULeafProg env
     let _ ← unrankElemLoopProg
-      (((env, subIdx), (0, env.base.ctx.env.nLeaf, subIdx, 0)), fuel)
+      (((env, subIdx), ⟨0, env.base.ctx.env.nLeaf, subIdx, 0⟩), fuel)
     pure (subIdx + 1)
 
 private def InitElemStepPre (w : ℕ) : MinimapElemEnv × ℕ → Memory.State → Prop
@@ -855,8 +858,9 @@ theorem realizes_initElem :
   exact (initElemLoopProg_framedTriple hv hwf hch).1
 
 /-- `Memory.FramedTriple` specification of `initElemProg`, establishing `ElemTabRep` within
-`env.writeRegion` while preserving `ChooseTabRep` and disjoint bit intervals outside
-`[elemOff, elemEndBit)`. -/
+`env.writeRegion` while preserving `ChooseTabRep` and all disjoint bit intervals outside
+`[elemOff, elemEndBit)` (including `powK` at `[mmTabBitOff, mmSubTabOff)` by
+`hv.pow_elem_disjoint`). -/
 theorem initElemProg_framedTriple {X : ℕ} {env : MinimapElemEnv} {s : Memory.State}
     (hv : env.Valid X s.frontier) (hwf : Memory.WellFormed env.base.ctx.env.w s)
     (hch : ChooseTabRep env.base.ctx.env env.base.ctx.layout env.base.chooseOff s.mem) :

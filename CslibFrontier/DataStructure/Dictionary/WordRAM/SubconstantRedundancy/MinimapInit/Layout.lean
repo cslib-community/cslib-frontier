@@ -32,8 +32,8 @@ initialization stages.
   descriptor extending `MinimapInitEnv` with `idBits` and `elemOff`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.encMinimapElemEnv`: faithful
   18-word embedding for `WordEncoding MinimapElemEnv`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.writeRegion`: word
-  footprint modified during `powK` and `chooseTab` initialization.
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.writeRegion`:
+  conservative word range covering the allocated shared-table and `chooseTab` bitstream.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInitEnv.Valid`: parameter,
   bit-width, and slice-disjointness validity predicate extending `MinimapTablesCtx.Valid`, with
   `MinimapInitEnv.Valid.chooseUn_lt_pow_w`.
@@ -104,11 +104,14 @@ instance : WordEncoding MinimapElemEnv := ⟨18, encMinimapElemEnv⟩
 @[expose] def MinimapInitEnv.chooseEndBit (env : MinimapInitEnv) : ℕ :=
   env.chooseOff + (env.ctx.env.uLeaf + 1) * (env.ctx.env.nLeaf + 1) * env.ctx.layout.subBits
 
-/-- Highest bit offset touched by shared `powK` and `chooseTab` initialization. -/
+/-- Conservative upper bit bound in the allocated bitstream covering both `[mmTabBitOff,
+mmTablesEndOff)` and `[chooseOff, chooseEndBit)`. -/
 @[expose] def MinimapInitEnv.writeEndBit (env : MinimapInitEnv) : ℕ :=
   max (mmTablesEndOff env.ctx.env env.ctx.layout) env.chooseEndBit
 
-/-- Word footprint modified during shared `powK` and `chooseTab` initialization. -/
+/-- Conservative word range `[streamBase, streamBase + packedWords env.writeEndBit 1 w)` covering
+the allocated shared-table and `chooseTab` bitstream (a superset of the words actually written by
+`initPowKProg` and `initChooseProg`). -/
 @[expose] def MinimapInitEnv.writeRegion (env : MinimapInitEnv) : Set ℕ :=
   Set.Ico env.ctx.env.streamBase
     (env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w)
@@ -130,7 +133,7 @@ structure MinimapInitEnv.Valid (env : MinimapInitEnv) (X : ℕ) (frontier : ℕ)
   tables_choose_disjoint :
     DisjointIntervals env.ctx.env.mmTabBitOff (mmTablesEndOff env.ctx.env env.ctx.layout)
       env.chooseOff env.chooseEndBit
-  /-- Total bit length fits in a machine word. -/
+  /-- Conservative bit-length upper bound fits in a machine word. -/
   writeEndBit_fits : Fits env.ctx.env.w env.writeEndBit
   /-- Allocated bitstream words lie strictly below `frontier`. -/
   frontier_le : env.ctx.env.streamBase + packedWords env.writeEndBit 1 env.ctx.env.w ≤ frontier
