@@ -18,9 +18,8 @@ client `p : δ → ProbOracleComp Memory.Op.Result α`. It walks the client synt
 environment, word-encoding and live-word conventions as the deterministic engine
 (`Cslib.Tactic.Realize`), and delegates every deterministic part to that engine:
 
-* `OracleComp.liftRight m`: the deterministic engine certifies `m` (all its rules apply,
-  including local `Realizes` certificates), and the certificate enters by `Realizes.toRand`.
-  Its time is `memoryCost m s` plus its local work, and it makes no `rand` call.
+* `OracleComp.liftRight m`: the deterministic engine certifies `m` with zero local work.
+  Its time is `memoryCost m s`, and it makes no `rand` call (`Realizes.toRand₀`).
 * `pure a`: certified glue (`Realizes.toRandPure`), with time and calls zero.
 * `coinWord n`: one `rand` instruction over a live word (`RealizesRand.coinWord₀`).
 * `bind m f`: the continuation runs over the extended environment. Returned values and coins
@@ -36,9 +35,9 @@ paths, and its sequencing rule quantifies over the support of the first client's
 certificates therefore do not fit the `Combinators` record, whose rules are stated for one
 work grade and a sequencing at the interpreter's single run. Instead of a second copy of the
 deterministic walk, this engine handles only the forms that involve coins or randomized
-sequencing and hands every maximal deterministic sub-client to `Cslib.Tactic.Realize`, with the
-same environment. The time grades are therefore deterministic `memoryCost` and work at the
-leaves, combined by sums, `pathMax`, and `Finset.sup` over coin ranges. The coin
+sequencing and delegates pure computations and lifted zero-work clients to
+`Cslib.Tactic.Realize` in the same environment. Time grades combine the memory charges by
+sums, `pathMax`, and `Finset.sup` over coin ranges. The coin
 and constant cases simplify with `client_simps`
 (`CslibFrontier.Computability.WordRAM.Realization.RandomCost`).
 
@@ -53,6 +52,7 @@ than `e.2`), with the same `realize.*` options as the deterministic entry. Unlik
 closers are on by default (`randOption`): conditions about numerals only, conjuncts of the
 requested domain `h` and support conditions `∀ a s', … → True` are closed; set
 `realize.closeNumerals` or `realize.closeFromDomain` to `false` to keep them.
+`realize.tidy` enables both closers even when either is explicitly disabled.
 
 ## Main definitions
 
@@ -142,6 +142,18 @@ private def randResultType (body : Expr) : MetaM Expr := do
 private def detPure (a : Expr) : MetaM Expr := do
   mkAppOptM ``Pure.pure #[mkConst ``Memory.Prog, none, ← inferType a, a]
 
+/-- Sequence a pure stage with a continuation at its value and unchanged memory. -/
+private def bindPureR (d a hP hQ : Expr) : MetaM Expr := do
+  let state := mkConst ``Memory.State
+  let (reply, next) ← withLocalDeclD `s state fun s => do
+    return (← mkLambdaFVars #[d, s] a, ← mkLambdaFVars #[d, s] s)
+  let hrun ← withLocalDeclD `w (mkConst ``Nat) fun w => withLocalDeclD `s state fun s => do
+    let spec ← mkAppM ``Memory.spec #[w]
+    let rand ← mkAppOptM ``StateTransitionSpec.toRandomized #[spec, none, none]
+    let coins ← mkAppM ``RandomizedSpec.withCoins #[rand]
+    mkLambdaFVars #[w, d, s] (← mkAppM ``RandomizedSpec.run_pure #[coins, a, s])
+  mkAppM ``RealizesRand.bind_of_run #[hP, hQ, reply, next, hrun]
+
 mutual
 
 /-- Certify a client `prog : δ → ProbOracleComp _ α` in the environment `env`. -/
@@ -200,14 +212,6 @@ private partial def realizeBodyR (ctx : Ctx) (env : Env) (d : Expr) (atoms : Arr
   throwError "realize: unsupported randomized client form{indentExpr body}\n\
     Expected a certified call, `bind`, `pure`, `OracleComp.liftRight`, or `coinWord`."
 
-/-- Certify the staged client `rhs = pure a >>= f` and transport to `body = f a` by `pure_bind`
-(`pureBindEq`), not by `rfl`: the kernel would compare them by unfolding the callee (R15). -/
-private partial def realizeStagedR (ctx : Ctx) (env : Env) (d rhs body : Expr)
-    (output? : Option Expr) : TermElabM ROut := do
-  let out ← realizeR ctx env (← mkLambdaFVars #[d] rhs) output?
-  let eq ← mkLambdaFVars #[d] (← pureBindEq rhs body)
-  return { out with proof := ← mkAppM ``RealizesRand.congr #[out.proof, eq] }
-
 /-- Certify `bind m f`: the first client, then the continuation over the extended
 environment, by the rule matching the first client's form. -/
 private partial def realizeBindR (ctx : Ctx) (env : Env) (d m f : Expr) (output? : Option Expr) :
@@ -223,16 +227,8 @@ private partial def realizeBindR (ctx : Ctx) (env : Env) (d m f : Expr) (output?
     mkLambdaFVars #[x] (fd.beta #[x1, x2]).headBeta
   let hQ ← realizeR ctx env' q output?
   let mR ← whnfR m
-  let state := mkConst ``Memory.State
   let proof ← if let some a := pureArg? mR then do
-      let (reply, next) ← withLocalDeclD `s state fun s => do
-        return (← mkLambdaFVars #[d, s] a, ← mkLambdaFVars #[d, s] s)
-      let hrun ← withLocalDeclD `w (mkConst ``Nat) fun w => withLocalDeclD `s state fun s => do
-        let spec ← mkAppM ``Memory.spec #[w]
-        let rand ← mkAppOptM ``StateTransitionSpec.toRandomized #[spec, none, none]
-        let coins ← mkAppM ``RandomizedSpec.withCoins #[rand]
-        mkLambdaFVars #[w, d, s] (← mkAppM ``RandomizedSpec.run_pure #[coins, a, s])
-      mkAppM ``RealizesRand.bind_of_run #[hP.proof, hQ.proof, reply, next, hrun]
+      bindPureR d a hP.proof hQ.proof
     else if (← coinBound? m).isSome || (← coinBound? mR).isSome then
       mkAppM ``RealizesRand.bind_coinWord #[hP.proof, hQ.proof]
     else
@@ -244,41 +240,34 @@ live words are computed first, in the method's input encoding. -/
 private partial def tryRandCall (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr)
     (body : Expr) (output? : Option Expr) : TermElabM (Option ROut) := do
   for (cert, args) in ← localCerts ``RealizesRand 11 ctx.basis do
-    -- `matchMethodCall` reads the environment type at index 2 and the client at index 5
-    let certArgs := #[args[2]!, args[3]!, args[0]!, args[1]!, args[4]!, args[5]!]
-    let some arg ← tryBacktrack? (matchMethodCall certArgs body) | continue
-    if let some o := output? then
-      let some () ← tryBacktrack? (do
-        return if ← isDefEq o args[7]! then some () else none) | continue
-    let enc := args[6]!
-    let kc ← encodingWidth enc
-    let coords ← encodingAtoms enc arg kc
-    let positions ← coords.mapM fun c => (findAtom atoms c : MetaM _)
-    if positions.all Option.isSome then
-      let positions := positions.map Option.get!
-      let finEnv := mkApp (mkConst ``Fin) (mkNatLit env.k)
-      let ix ← vecOf (← positions.toList.mapM fun i => (finLit env.k i : MetaM Expr)) finEnv
-      let argClean ← etaContractStructures arg
-      let f ← mkLambdaFVars #[d] argClean
-      let finK := mkApp (mkConst ``Fin) (mkNatLit kc)
-      let hwTy ← withLocalDeclD `e env.ty fun e => withLocalDeclD `i finK fun i => do
-        let lhs := mkApp (← mkAppM ``DFunLike.coe #[enc, f.beta #[e]]) i
-        let rhs := mkApp (← mkAppM ``DFunLike.coe #[env.input, e]) (mkApp ix i)
-        mkForallFVars #[e, i] (← mkEq lhs rhs)
-      let hw ← proveResult hwTy kc
-      let proof ← mkAppM ``RealizesRand.reindex #[cert, f, env.input, ix, hw]
-      return some (← readOut proof)
-    -- compute the whole argument first, then call on the new live words
-    let some out ← tryBacktrack? (do
-      let argTy ← inferType arg
-      let M := (← whnfR (← inferType body)).appFn!
-      let staged ← withLocalDeclD `v argTy fun v => do
-        let call := (mkApp args[5]! v).headBeta
-        mkLambdaFVars #[v] call
-      let pv ← mkAppOptM ``Pure.pure #[M, none, none, arg]
-      let rhs ← mkAppM ``Bind.bind #[pv, staged]
-      return some (← realizeStagedR ctx env d rhs body output?)) | continue
-    return some out
+    if let some out ← tryBacktrack? (do
+      -- `matchMethodCall` reads the environment type at index 2 and the client at index 5.
+      let certArgs := #[args[2]!, args[3]!, args[0]!, args[1]!, args[4]!, args[5]!]
+      let some arg ← matchMethodCall certArgs body | return none
+      if let some o := output? then
+        unless ← isDefEq o args[7]! do return none
+      let enc := args[6]!
+      let k ← encodingWidth enc
+      let coords ← encodingAtoms enc arg k
+      let positions ← coords.mapM fun c => (findAtom atoms c : MetaM _)
+      let arg ← etaContractStructures arg
+      if positions.all Option.isSome then
+        let proof ← wireCall ``RealizesRand.reindex env d arg cert enc (positions.map Option.get!)
+        return some (← readOut proof)
+      let pureArg ← mkLambdaFVars #[d] (← detPure arg)
+      let hP ← realizeProg (detCtx ctx) env pureArg (some enc)
+      unless ← isZeroWork env.ty hP.work do return none
+      let hP ← mkAppM ``Realizes.toRandPure #[hP.proof]
+      let env' ← extend env args[0]! enc k
+      let hQ ← withLocalDeclD `x env'.ty fun x => do
+        wireCall ``RealizesRand.reindex env' x (← mkAppM ``Prod.snd #[x]) cert enc
+          ((Array.range k).map (env.k + ·))
+      let proof ← bindPureR d arg hP hQ
+      let proof ← mkAppM ``RealizesRand.drop_one #[(← readOut proof).proof]
+      let prog := (← whnfR (← inferType proof)).getArg! 5
+      let eq ← mkLambdaFVars #[d] (← pureBindEq (prog.beta #[d]) body)
+      return some (← readOut (← mkAppM ``RealizesRand.congr #[proof, eq]))) then
+      return some out
   return none
 
 end

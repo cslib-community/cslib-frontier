@@ -79,6 +79,26 @@ example (other : ℕ ↪ (Fin 2 → ℕ))
       (fun _ _ => 0) := by
   realize [hOther, h]
 
+/-- A method argument with an explicit one-word encoding. -/
+structure Address where
+  /-- The address to pass to the method. -/
+  value : ℕ
+
+/-- Store the address in the sole input word. -/
+def addressEncoding : Address ↪ (Fin 1 → ℕ) :=
+  ⟨fun a _ => a.value, fun {a b} h => by
+    cases a
+    cases b
+    exact congrArg Address.mk (congrFun h 0)⟩
+
+/-- A staged call uses the method's embedding even without a `WordEncoding` instance. -/
+example (method : Address → ProbOracleComp Memory.Op.Result ℕ)
+    (hm : RealizesRand .exact method addressEncoding WordEncoding.encode
+      (fun _ _ _ => True) (fun _ _ => 0) (fun _ _ => 1)) :
+    RealizesRand .exact (fun n : ℕ => method ⟨n + 1⟩) WordEncoding.encode WordEncoding.encode
+      (fun w n _ => Fits w (n + 1)) (fun _ _ => 0) (fun _ _ => 1) := by
+  realize [hm]
+
 /-! ## Equal-printing atoms in time goals (R13) -/
 
 /-- A client by pattern matching: unfolding its `match` yields raw projections `d.2.1`. -/
