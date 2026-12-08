@@ -167,29 +167,6 @@ namespace Cslib.Complexity
 
 open Quantum Turing.MultiTapeTM
 
-/-- Instance paired with the first Hadamard path bitstring. -/
-private structure PathPairPrefix (α : Type) where
-  /-- Input instance. -/
-  inst : α
-  /-- First Hadamard path bitstring. -/
-  path₁ : List Bool
-
-/-- Encoding of `PathPairPrefix α` matching `encProd enc encBits`. -/
-private enc_structure encPathPairPrefix (α : Type) (enc : α ↪ List Bool) :
-    PathPairPrefix α where
-  inst : enc, path₁ : encBits
-
-/-- Input `(left, path₂)` for evaluating an acceptance-overlap summand over path pairs. -/
-private structure PathPairIn (α : Type) where
-  /-- Instance and first Hadamard path. -/
-  left : PathPairPrefix α
-  /-- Second Hadamard path bitstring. -/
-  path₂ : List Bool
-
-/-- Encoding of `PathPairIn α` matching `encProd (encProd enc encBits) encBits`. -/
-private enc_structure encPathPairIn (α : Type) (enc : α ↪ List Bool) : PathPairIn α where
-  left : (encPathPairPrefix α enc), path₂ : encBits
-
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Acceptance overlaps are `GapP` functions**: for gate codes and two registers computed in
@@ -203,38 +180,25 @@ theorem onesPairGap_mem_GapP (S : List ℕ) {gs : α → List GateCode} {X X' : 
   have hh : ComputableInPolyTime h enc encUnary := by
     simp only [h, hadamardCount_eq_countP]; fun_prop
   -- the simulations along the two paths of a pair
-  let toState (s : List Bool × List Bool × Bool) : PathState := ⟨s.1, s.2.1, s.2.2⟩
-  let run₁ : PathPairIn α → PathState := fun p =>
-    toState ((gs p.left.inst).foldl pathStep (X p.left.inst, p.left.path₁, false))
-  let run₂ : PathPairIn α → PathState := fun p =>
-    toState ((gs p.left.inst).foldl pathStep (X' p.left.inst, p.path₂, false))
-  have hrun₁ : ComputableInPolyTime run₁ (encPathPairIn α enc) encPathState :=
-    (computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)).of_enc_eq fun _ => rfl
-  have hrun₂ : ComputableInPolyTime run₂ (encPathPairIn α enc) encPathState :=
-    (computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)).of_enc_eq fun _ => rfl
-  have hreg₁ := encPathState_reg_polyTime hrun₁
-  have _ := encPathState_reg_polyTime hrun₂
-  have _ := encPathState_phase_polyTime hrun₁
-  have _ := encPathState_phase_polyTime hrun₂
-  let Tstruct : PathPairIn α → ℤ := fun p =>
-    if (run₁ p).reg = (run₂ p).reg ∧ (S.all fun i => (run₁ p).reg.getD i false) = true then
-      (if (run₁ p).phase ^^ (run₂ p).phase then -1 else 1) else 0
+  let run₁ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
+    (gs p.1.1).foldl pathStep (X p.1.1, p.1.2, false)
+  let run₂ : (α × List Bool) × List Bool → List Bool × List Bool × Bool := fun p =>
+    (gs p.1.1).foldl pathStep (X' p.1.1, p.2, false)
+  have hrun₁ : ComputableInPolyTime run₁ (encProd (encProd enc encBits) encBits)
+      (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
+  have hrun₂ : ComputableInPolyTime run₂ (encProd (encProd enc encBits) encBits)
+      (encProd encBits (encProd encBits encBool)) :=
+    computableInPolyTime_foldl_pathStep (by fun_prop) (by fun_prop)
+  let T : (α × List Bool) × List Bool → ℤ := fun p =>
+    if (run₁ p).1 = (run₂ p).1 ∧ (S.all fun i => (run₁ p).1.getD i false) = true then
+      (if (run₁ p).2.2 ^^ (run₂ p).2.2 then -1 else 1) else 0
   have hall : ComputableInPolyTime
-      (fun p : PathPairIn α => S.all fun i => (run₁ p).reg.getD i false)
-      (encPathPairIn α enc) encBool := by
-    have _ : ComputableInPolyTime (fun p : PathPairIn α × ℕ => (run₁ p.1).reg)
-        (encProd (encPathPairIn α enc) encUnary) encBits :=
-      hreg₁.comp (ComputableInPolyTime.fst _ _)
-    exact ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
-  have hTstruct : ComputableInPolyTime Tstruct (encPathPairIn α enc) encIntBin := by
-    dsimp only [Tstruct]
-    fun_prop
-  let T : (α × List Bool) × List Bool → ℤ := fun p => Tstruct ⟨⟨p.1.1, p.1.2⟩, p.2⟩
+      (fun p : (α × List Bool) × List Bool => S.all fun i => (run₁ p).1.getD i false)
+      (encProd (encProd enc encBits) encBits) encBool :=
+    ComputableInPolyTime.allWithInput (encA := encUnary) (.const S) (by polytime)
   have hT : T ∈ GapP (encProd (encProd enc encBits) encBits) :=
-    mem_GapP_of_polyTime (hTstruct.comp
-      (by fun_prop : ComputableInPolyTime
-        (fun p : (α × List Bool) × List Bool => (⟨⟨p.1.1, p.1.2⟩, p.2⟩ : PathPairIn α))
-        (encProd (encProd enc encBits) encBits) (encPathPairIn α enc)))
+    mem_GapP_of_polyTime (by dsimp only [T]; fun_prop)
   convert GapP.sum_bits_mem (GapP.sum_bits_mem hT (r := fun p : α × List Bool => h p.1)
     (by fun_prop)) hh using 2 with a
   rw [onesPairGap]

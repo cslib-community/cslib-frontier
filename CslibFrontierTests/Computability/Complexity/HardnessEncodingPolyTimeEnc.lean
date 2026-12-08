@@ -7,16 +7,19 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
--- Narrow `import all` solely to verify that the private `enc_structure` encodings in
+-- Narrow `import all` solely to verify that the private `enc_structure` encodings `encFieldCtx`,
+-- `encNodePt`, `encLagrangePar`, `encLagrangeDom`, `encLagrangeIn`, `encTermBlockCtx`,
+-- `encTermHeader`, `encTermEvalData`, `encTermPoints`, and `encTermIn` in
 -- `HardnessEncoding.PolyTime` produce the exact same words as the former nested `encProd` layouts.
 import all CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime
 
 /-!
 # Encodings of `HardnessEncoding.PolyTime` internal records
 
-Checked equalities confirming that all 10 `enc_structure` encodings in
-`CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime` produce the exact same encoded
-words as the former tuple encodings.
+Checked equalities confirming that `encFieldCtx`, `encNodePt`, `encLagrangePar`, `encLagrangeDom`,
+`encLagrangeIn`, `encTermBlockCtx`, `encTermHeader`, `encTermEvalData`, `encTermPoints`, and
+`encTermIn` in `CslibFrontier.Computability.Complexity.HardnessEncoding.PolyTime` produce the exact
+same encoded words as the former tuple encodings.
 -/
 
 open Cslib.BinaryField Cslib.HardnessEncoding Turing.MultiTapeTM
