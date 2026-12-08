@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -95,30 +96,86 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(c.cited_keys(fenced_backtick, KEYS), ["Gentry2009"])
         fenced_tilde = "~~~\n[BonehShoup2023]\n~~~\n"
         self.assertEqual(c.cited_keys(fenced_tilde, KEYS), [])
+        # Empty fenced code blocks, closing fences longer than the opening fence, and line-initial
+        # inline triple-backtick spans (CommonMark §4.5 forbids `` ` `` in backtick info strings)
+        # must NOT swallow subsequent citations.
+        self.assertEqual(c.cited_keys("```\n```\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
+        self.assertEqual(c.cited_keys("~~~\n~~~\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
+        self.assertEqual(
+            c.cited_keys("```\n[Gentry2009]\n````\nReal [BonehShoup2023].", KEYS),
+            ["BonehShoup2023"],
+        )
+        self.assertEqual(
+            c.cited_keys("````\n[Gentry2009]\n```\n[BonehShoup2023]\n````\nReal [Gentry2009].", KEYS),
+            ["Gentry2009"],
+        )
+        self.assertEqual(c.cited_keys("```foo```\nReal [BonehShoup2023].", KEYS), ["BonehShoup2023"])
         self.assertEqual(c.cited_keys(r"escaped \[BonehShoup2023\]", KEYS), [])
-        # Non-sources.md Markdown links and targets with brackets are not citations.
+        # Non-sources.md Markdown links, nested balanced brackets, angle-bracket destinations with
+        # spaces, protocol-relative/root-absolute `sources.md` paths, and titles are not citations.
         self.assertEqual(c.cited_keys("[BonehShoup2023](https://example.com/book)", KEYS), [])
         self.assertEqual(c.cited_keys("[BonehShoup2023](CslibFrontier/Foo.lean)", KEYS), [])
         self.assertEqual(
             c.cited_keys("[notes](https://example.com/[BonehShoup2023])", KEYS), [],
         )
         self.assertEqual(
+            c.cited_keys("[notes](<https://example.com/a [BonehShoup2023]>)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[see [BonehShoup2023]](https://example.com)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[see `]` [BonehShoup2023]](https://example.com)", KEYS), [],
+        )
+        self.assertEqual(
             c.cited_keys("[BonehShoup2023](https://en.wikipedia.org/wiki/Foo_(bar))", KEYS), [],
         )
         self.assertEqual(c.cited_keys("![BonehShoup2023](diagram.png)", KEYS), [])
         self.assertEqual(c.cited_keys("![BonehShoup2023](../sources.md#bs23)", KEYS), [])
-        # Linked `sources.md` citations in `assumptions.md` keep their `[Key]` label, while
-        # brackets inside the `sources.md` target itself remain masked.
         self.assertEqual(
-            c.cited_keys("[BonehShoup2023](../sources.md#bs23) Definition 10.8", KEYS),
-            ["BonehShoup2023"],
+            c.cited_keys("[BonehShoup2023](https://example.com/sources.md#bs23)", KEYS), [],
         )
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](//evil.com/sources.md#bs23)", KEYS), [],
+        )
+        self.assertEqual(
+            c.cited_keys("[BonehShoup2023](/sources.md#bs23)", KEYS), [],
+        )
+        # Linked relative `sources.md` citations in `assumptions.md` keep their `[Key]` label,
+        # while brackets inside targets or titles remain masked.
+        for target in ("../sources.md#bs23", "./sources.md#bs23", "sources.md#bs23",
+                       "manual/sources.md#bs23"):
+            with self.subTest(target=target):
+                self.assertEqual(
+                    c.cited_keys(f"[BonehShoup2023]({target}) Definition 10.8", KEYS),
+                    ["BonehShoup2023"],
+                )
         self.assertEqual(
             c.cited_keys("[notes](../sources.md#[BonehShoup2023])", KEYS), [],
         )
         self.assertEqual(
-            c.cited_keys("[BonehShoup2023](https://example.com/sources.md#bs23)", KEYS), [],
+            c.cited_keys('[notes](../sources.md#bs23 "[BonehShoup2023]")', KEYS), [],
         )
+        # Unclosed `[` in an earlier paragraph must not swallow citations in later paragraphs.
+        self.assertEqual(
+            c.cited_keys("Unclosed [ in p1.\n\nReal [BonehShoup2023] and x](https://a.com)", KEYS),
+            ["BonehShoup2023"],
+        )
+
+    def test_cited_keys_linear_time_on_backtick_and_bracket_stress(self) -> None:
+        # Guard against exponential/quadratic backtracking on pathological backtick or link runs.
+        for payload in (
+            "[" + "`" * 250 + "]",
+            "[" + "`a`" * 500 + "]",
+            "[" * 1000,
+            "[a](" * 500,
+            "[a](<" * 500,
+        ):
+            with self.subTest(prefix=payload[:12], length=len(payload)):
+                start = time.perf_counter()
+                self.assertEqual(c.cited_keys(payload, KEYS), [])
+                elapsed = time.perf_counter() - start
+                self.assertLess(elapsed, 0.1)
 
     def test_first_sentence(self) -> None:
         self.assertEqual(c.first_sentence("**The GMW theorem.** A step."), "**The GMW theorem.**")
@@ -172,11 +229,19 @@ class CheckTests(unittest.TestCase):
     def test_unverified_locator_variants_detected_without_false_hits(self) -> None:
         for marker in (
             "(locators not verified)",
+            "(locator not yet verified)",
+            "(locator unverified)",
+            "(locators unverified)",
+            "(unverified locator)",
+            "(unverified locators)",
             "(unverified)",
             "(Unverified)",
             "(not verified)",
             "(not yet verified)",
             "(Locator   Not Verified)",
+            "; unverified",
+            ", not yet verified",
+            "(previously unverified; locator not verified)",
         ):
             with self.subTest(marker=marker):
                 text = INVENTORY.replace("Definition 10.8 |", f"Definition 10.8 {marker} |")
@@ -192,10 +257,24 @@ class CheckTests(unittest.TestCase):
         for verified in (
             "Definition 10.8 (verified at primary source)",
             "Definition 10.8 (reverified in v0.6)",
+            "Definition 10.8 (previously unverified; verified in #123)",
+            "Definition 10.8 (verified; not verified by automation)",
+            "Definition 10.8 (verified, not unverified)",
+            'Definition 10.8 ("Unverified key registration")',
+            "Definition 10.8 (previously unverified locator; verified in #123)",
+            "Definition 10.8 (verified; not an unverified locator)",
+            "Definition 10.8 (semi-unverified)",
         ):
             with self.subTest(verified=verified):
                 text = INVENTORY.replace("Definition 10.8 |", f"{verified} |")
-                self.assertEqual(run(text, reading({})).gaps["locators"], {})
+                rows, errs = c.parse_inventory(text)
+                self.assertEqual(errs, [])
+                probs = c.check(rows, errs, reading({}), KEYS, (), pathlib.Path("."))
+                self.assertEqual(probs.gaps["locators"], {})
+                exported = c.json_report("report", rows, reading({}), KEYS, probs,
+                                         {s: {} for s in c.SECTIONS})
+                by_name = {a["name"]: a for a in exported["assumptions"]}
+                self.assertTrue(by_name[DDH]["locator_verified"])
 
     def test_multiple_novel_assumptions_on_one_theorem_are_aggregated(self) -> None:
         extra = "Cslib.Crypto.ExtraNovel"
@@ -676,6 +755,8 @@ class LocatorRatchetTests(unittest.TestCase):
         for variant in (
             "(locator not verified)",
             "(locators not verified)",
+            "(locator unverified)",
+            "(unverified locator)",
             "(unverified)",
             "(not yet verified)",
         ):
@@ -687,6 +768,21 @@ class LocatorRatchetTests(unittest.TestCase):
                 code2, _, err2 = self.run_ratchet()
                 self.assertEqual(code2, 1)
                 self.assertIn("DDH", err2)
+
+        # Verified-row provenance notes and quoted titles must NOT falsely trigger the ratchet.
+        for verified_note in (
+            "Definition 10.8 (previously unverified; verified in #123)",
+            "Definition 10.8 (verified; not verified by automation)",
+            "Definition 10.8 (verified, not unverified)",
+            'Definition 10.8 ("Unverified key registration")',
+        ):
+            with self.subTest(verified_note=verified_note):
+                self.write(
+                    self.INVENTORY_REL,
+                    self.base_inventory.replace("Definition 10.8", verified_note),
+                )
+                code3, _, err3 = self.run_ratchet()
+                self.assertEqual((code3, err3), (0, ""))
 
     def test_non_locator_docstrings_entry_passes_ratchet(self) -> None:
         updated = {
