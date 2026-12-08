@@ -44,6 +44,21 @@ theorem not_avoids231_example :
   h ⟨Fin.val, id, Fin.val_strictMono, strictMono_id, fun i => by
     match i with | 0 => rfl | 1 => rfl | 2 => rfl⟩
 
+/-- Repeated-key boundary witness: `[1, 1, 0]` avoids `pattern231` because distinct positions with
+tied values cannot realize `StrictMono key`. -/
+example : AvoidsListPattern pattern231 ([1, 1, 0] : List (Fin 3)) := by
+  rintro ⟨t, key, htime, hkey, hmem⟩
+  obtain ⟨h0, hk0⟩ := List.getElem?_eq_some_iff.mp (hmem 0)
+  obtain ⟨h1, hk1⟩ := List.getElem?_eq_some_iff.mp (hmem 1)
+  obtain ⟨h2, _⟩ := List.getElem?_eq_some_iff.mp (hmem 2)
+  have ht01 : t 0 < t 1 := htime (by decide)
+  have ht12 : t 1 < t 2 := htime (by decide)
+  have ht0 : t 0 = 0 := by simp at h2; omega
+  have ht1 : t 1 = 1 := by simp at h2; omega
+  have hlt : key (pattern231 0) < key (pattern231 1) := hkey (by decide)
+  rw [← hk0, ← hk1] at hlt
+  simp [ht0, ht1] at hlt
+
 /-- Depth checks on `sampleTree`: root `1` has depth `0`, leaves `0` and `2` have depth `1`. -/
 example : depth sampleTree 1 = 0 := rfl
 example : depth sampleTree 0 = 1 := rfl
