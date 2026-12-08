@@ -136,21 +136,6 @@ theorem equivBits_fieldOfBits (hw : w ≠ 0) (a : List Bool) (j : Fin w) :
     BinaryField.equivBits hw (fieldOfBits (BinaryField.basis hw) a) j = a.getD j false := by
   rw [BinaryField.equivBits_apply, repr_fieldOfBits, RingEquiv.apply_symm_apply]
 
-/-- In a basis of powers of `α`, the coordinate word `[true]` represents one. -/
-private theorem fieldOfBits_one_of_powers {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
-    (hn : 0 < n) (α : F) (b : Module.Basis (Fin n) (ZMod 2) F)
-    (hb : ∀ i, b i = α ^ i.val) : fieldOfBits b [true] = 1 := by
-  rw [fieldOfBits, ofBits, Fintype.sum_eq_single ⟨0, hn⟩]
-  · simp [hb, bitEquiv_symm_true]
-  · intro u hu
-    have : (u : ℕ) ≠ 0 := fun h => hu (Fin.ext h)
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero this
-    simp [hk, bitEquiv_symm_false]
-
-/-- The coordinates `[true]` are those of `1`. -/
-theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 :=
-  fieldOfBits_one_of_powers (Nat.pos_of_ne_zero hw) _ _ (BinaryField.basis_apply hw)
-
 /-- Evaluating a degree-width coefficient word in the generator gives its power-basis decoding. -/
 theorem fieldOfBits_eq_aeval_of_powers {A : Type*} [CommSemiring A] [Algebra (ZMod 2) A]
     {n : ℕ} (α : A) (b : Module.Basis (Fin n) (ZMod 2) A)
@@ -217,6 +202,14 @@ theorem map_fieldOfBits_of_canonical_modulus {l : List Bool} (hl : l.length ≠ 
     (polyOfBits (listRow l.length 0 word))
   simpa only [e, AdjoinRoot.algEquivOfEq_root, AlgHom.comp_apply, AlgEquiv.coe_toAlgHom]
     using he.symm
+
+/-- The coordinates `[true]` are those of `1`. -/
+theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [true] = 1 := by
+  obtain ⟨tail, hbits, rfl⟩ := exists_modulusBits_eq hw
+  have hmod : polyOfBits (tail ++ [true]) = leastIrreducible tail.length :=
+    hbits ▸ polyOfBits_modulusBits hw
+  simpa only [fieldOfBits_modulusBasis_one, map_one] using
+    (map_fieldOfBits_of_canonical_modulus hw hmod [true]).symm
 
 /-- The executable table multiplies in the supplied modulus's basis when the modulus is
 irreducible. -/
