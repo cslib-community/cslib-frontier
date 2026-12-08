@@ -138,7 +138,7 @@ open scoped NNReal
 
 /-- One step of `queryNoise`: ask the oracle for the word of counter `N`, keep the first `width N`
 bits of the reply and append them to the bits read so far. -/
-@[expose] def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
+private def queryNoiseStep (P : Params) (width : ℕ → ℕ) (state : ℕ × List Bool) :
     WordOracleComp Unit (ℕ × List Bool) :=
   (fun reply => (state.1 + 1, state.2 ++ reply)) <$>
     (List.take (width state.1) <$> ProbOracleComp.query ((), nonceWord P state.1))
@@ -146,8 +146,7 @@ bits of the reply and append them to the bits read so far. -/
 /-- Read the noise of the counters `0, …, count − 1` from the oracle: the first `width N` bits of
 the reply to the word of each counter `N`, concatenated. Against `F` under a key this is
 `expandNoise` (`run_queryNoise_prfOracle`). -/
-@[expose] def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) :
-    WordOracleComp Unit (List Bool) :=
+def queryNoise (P : Params) (count : ℕ) (width : ℕ → ℕ) : WordOracleComp Unit (List Bool) :=
   Prod.snd <$> OracleComp.iterate count (queryNoiseStep P width) (0, [])
 
 /-- Against a word oracle answering each request word `x` by `oracle x`, `queryNoise` reads the
@@ -251,7 +250,7 @@ variable (P : ℕ → Params) (F : List Bool → List Bool → List Bool)
 /-- The IND-CPA game of `kpkePRF P F` against `A` with challenge bit `b`, from the public key `pk`
 on: run `A.choose` on `pk`; if the pair is admissible, encrypt the selected message with a uniform
 `κ`-bit seed expanded by `encNoise` and return `A.guess`, and otherwise return `false`. -/
-@[expose] noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
+private noncomputable def afterKeyPRF (A : Encryption.WordAdversary) (b : Bool) (κ : ℕ)
     (pk : List Bool) : ProbComp Bool := do
   let choice ← A.choose κ pk
   if (kpke P).IsMessagePair κ pk (ChoiceOut.msg₀ choice) (ChoiceOut.msg₁ choice) then
@@ -265,7 +264,7 @@ on: run `A.choose` on `pk`; if the pair is admissible, encrypt the selected mess
 against `A` with challenge bit `b`, reading the noise of key generation from its oracle: it draws
 the matrix as `keyGenWord` does, reads `n · 2η₁` bits at each counter `0, …, 2k − 1`
 (`queryNoise`), decodes `s` and `e` from them, and runs `afterKeyPRF` on the public key. -/
-@[expose] noncomputable def keyPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
+noncomputable def keyPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let matrix ← ProbOracleComp.sample (sampleMatrixResidues (P κ) κ)
   let bits ← queryNoise (P κ) (2 * (P κ).k) fun _ => (P κ).n * (2 * (P κ).η₁)
@@ -277,7 +276,7 @@ the matrix as `keyGenWord` does, reads `n · 2η₁` bits at each counter `0, �
 with challenge bit `b`, reading the encryption coins from its oracle: it generates keys with
 `keyGenWord`, runs `A.choose`, and if the pair is admissible reads the coins of the counters
 `0, …, 2k` (`queryNoise` with `encWidth`), encrypts with `encDetWord` and returns `A.guess`. -/
-@[expose] noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
+noncomputable def encPRFReduction (A : Encryption.WordAdversary) (b : Bool) :
     OracleDistinguisher := fun κ _ => do
   let keys ← ProbOracleComp.sample (keyGenWord (P κ) κ)
   let choice ← ProbOracleComp.sample (A.choose κ keys.1)

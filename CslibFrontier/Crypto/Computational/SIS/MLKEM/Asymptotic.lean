@@ -142,7 +142,7 @@ variable (P : Params)
 
 /-- The public-key word read from the word of a `k × k` Module-LWE sample `(A, t)`: the public key
 `(A, t)`. -/
-def keySamplePublicKey (sample : List Bool) : List Bool :=
+private def keySamplePublicKey (sample : List Bool) : List Bool :=
   let s := ModuleLWE.sampleDecoder.decode sample
   encPublicKeyResidues
     (ModuleLWE.entryResidues P.k P.k P.n ((Decoder.list (Decoder.list Decoder.nat)).decode s.1),
@@ -151,7 +151,7 @@ def keySamplePublicKey (sample : List Bool) : List Bool :=
 /-- The public-key word read from the word of a `(k + 1) × k` Module-LWE sample `(M, w)`: the
 public key `unextendPublicKeyMatrix M`, whose matrix is the transpose of rows `1, …, k` of `M` and
 whose vector is row `0`. -/
-def extendedSamplePublicKey (sample : List Bool) : List Bool :=
+private def extendedSamplePublicKey (sample : List Bool) : List Bool :=
   let s := ModuleLWE.sampleDecoder.decode sample
   let M := ModuleLWE.entryResidues (P.k + 1) P.k P.n
     ((Decoder.list (Decoder.list Decoder.nat)).decode s.1)
@@ -161,7 +161,7 @@ def extendedSamplePublicKey (sample : List Bool) : List Bool :=
 /-- The ciphertext word that the ciphertext hop builds from the word of a `(k + 1) × k`
 Module-LWE sample `(M, w)` and a message word `m`: the compression of
 `unextendCiphertext w + (0, Decompress_1(m))`. -/
-def extendedSampleCiphertext (sample m : List Bool) : List Bool :=
+private def extendedSampleCiphertext (sample m : List Bool) : List Bool :=
   let w := ModuleLWE.chunkResidues (P.k + 1) P.n (ModuleLWE.sampleDecoder.decode sample).2
   encCiphertextResidues
     (((List.range P.k).map fun i => w.getD (i + 1) []).map (compressResidues P.q P.du),
@@ -170,14 +170,14 @@ def extendedSampleCiphertext (sample m : List Bool) : List Bool :=
 variable [NeZero P.q]
 
 omit [NeZero P.q] in
-theorem keySamplePublicKey_encodeSample (pk : PublicKey P) :
+private theorem keySamplePublicKey_encodeSample (pk : PublicKey P) :
     keySamplePublicKey P (ModuleLWE.encodeSample pk) = encodePublicKey pk := by
   simp only [keySamplePublicKey, ModuleLWE.encodeSample, ModuleLWE.sampleDecoder.decode_enc,
     ModuleLWE.entryResidues_encodeMatrix, ModuleLWE.chunkResidues_flattenPolyVec, encodePublicKey,
     matrixResidues]
 
 omit [NeZero P.q] in
-theorem extendedSamplePublicKey_encodeSample
+private theorem extendedSamplePublicKey_encodeSample
     (M : Matrix (Fin (P.k + 1)) (Fin P.k) (Fin P.n → ZMod P.q))
     (w : Fin (P.k + 1) → Fin P.n → ZMod P.q) :
     extendedSamplePublicKey P (ModuleLWE.encodeSample (M, w)) =
@@ -190,7 +190,7 @@ theorem extendedSamplePublicKey_encodeSample
     simp [polyVecResidues, show i < P.k by simpa using h₁, show j < P.k by simpa using h₃]
   · simp [polyVecResidues]
 
-theorem extendedSampleCiphertext_encodeSample
+private theorem extendedSampleCiphertext_encodeSample
     (M : Matrix (Fin (P.k + 1)) (Fin P.k) (Fin P.n → ZMod P.q))
     (w : Fin (P.k + 1) → Fin P.n → ZMod P.q) (m : List Bool) :
     extendedSampleCiphertext P (ModuleLWE.encodeSample (M, w)) m =
@@ -212,7 +212,7 @@ section PolyTime
 
 variable {α : Type} {input : α ↪ List Bool}
 
-theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : α → Params}
+private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : α → Params}
     {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsample : ComputableInPolyTime sample input encBits) :
     ComputableInPolyTime (fun x => keySamplePublicKey (P x) (sample x)) input encBits := by
@@ -225,7 +225,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.keySamplePublicKey {P : �
     (ComputableInPolyTime.chunkResidues hk hn hs.snd')).encoding_comp
       (output := encPublicKeyResidues)
 
-theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
+private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
     {P : α → Params} {sample : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsample : ComputableInPolyTime sample input encBits) :
     ComputableInPolyTime (fun x => extendedSamplePublicKey (P x) (sample x)) input encBits := by
@@ -254,7 +254,7 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSamplePublicKey
   exact (hA.prod (ComputableInPolyTime.listGetDWithInput hM
     (ComputableInPolyTime.const 0) [])).encoding_comp (output := encPublicKeyResidues)
 
-theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCiphertext
+private theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.extendedSampleCiphertext
     {P : α → Params} {sample m : α → List Bool} (hP : ComputableInPolyTime P input encParams)
     (hsample : ComputableInPolyTime sample input encBits)
     (hm : ComputableInPolyTime m input encBits) :
@@ -304,7 +304,7 @@ parameter `κ`. Its first stage runs `A.choose` on the word of the public key, r
 bits of each chosen message (`false` beyond the end), and saves whether the pair is admissible for
 `kpke P` beside `A`'s state. Its second stage runs `A.guess` on the word of the ciphertext if the
 pair was admissible, and returns `false` otherwise, as `Encryption.gameOn` does. -/
-@[expose] noncomputable def wordAdversary (A : Encryption.WordAdversary) (κ : ℕ) :
+noncomputable def wordAdversary (A : Encryption.WordAdversary) (κ : ℕ) :
     CpaAdversary (P κ) (Bool × List Bool) where
   choose pk := (fun choice : Encryption.ChoiceOut (List Bool) =>
       (⟨fun i => (Encryption.ChoiceOut.msg₀ choice).getD i false,
@@ -317,7 +317,7 @@ pair was admissible, and returns `false` otherwise, as `Encryption.gameOn` does.
 /-- **The public-key hop for the family**: at each `κ`, `mlweKeyReduction` at `P κ` for the
 adversary `wordAdversary P A κ` and the challenge bit `b`. It is a `k × k` decision Module-LWE
 distinguisher, uniform in `κ`. -/
-@[expose] noncomputable def keyReduction (A : Encryption.WordAdversary) (b : Bool) :
+noncomputable def keyReduction (A : Encryption.WordAdversary) (b : Bool) :
     ModuleLWE.Distinguisher (fun κ => (P κ).k) (fun κ => (P κ).k) (fun κ => (P κ).n)
       (fun κ => (P κ).q) :=
   fun κ => mlweKeyReduction (P κ) (wordAdversary P A κ) b
@@ -325,7 +325,7 @@ distinguisher, uniform in `κ`. -/
 /-- **The ciphertext hop for the family**: at each `κ`, `mlweReduction` at `P κ` for the adversary
 `wordAdversary P A κ` and the challenge bit `b`. It is a `(k + 1) × k` decision Module-LWE
 distinguisher, uniform in `κ`. -/
-@[expose] noncomputable def ciphertextReduction (A : Encryption.WordAdversary) (b : Bool) :
+noncomputable def ciphertextReduction (A : Encryption.WordAdversary) (b : Bool) :
     ModuleLWE.Distinguisher (fun κ => (P κ).k + 1) (fun κ => (P κ).k) (fun κ => (P κ).n)
       (fun κ => (P κ).q) :=
   fun κ => mlweReduction (P κ) (wordAdversary P A κ) b

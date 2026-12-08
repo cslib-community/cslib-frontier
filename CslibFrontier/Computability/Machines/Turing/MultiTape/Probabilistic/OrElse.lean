@@ -16,6 +16,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Running a second fair-coin machine when the first does not accept
@@ -1018,8 +1019,7 @@ theorem orElse_runOracle_halted :
   intro final hfinal
   rw [OrElse.eval_runOracleConfigFrom_orElse first second oracle input t₁ t₂ s h₁ hch h₂]
     at hfinal
-  obtain ⟨r, hr, hc⟩ := (PMF.mem_support_bind_iff _ _ _).mp hfinal
-  obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hc
+  supp_cases hfinal with ⟨r, hr, d, hd, rfl⟩
   have ht₂ : ∀ fin ∈ (ProbOracleComp.runWith oracle (second.runOracleConfigFrom t₂
       { tapes := (second.initialConfig input).tapes, channels := r.1.channels }) r.2).support,
       fin.1.tapes.state = none := by

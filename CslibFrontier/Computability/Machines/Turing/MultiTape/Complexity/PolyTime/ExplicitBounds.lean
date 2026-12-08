@@ -7,15 +7,34 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bool
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.InputAt
 
 /-!
 # Explicit polynomial time and space bounds
 
 This module extracts uniform `ComputableInTimeAndSpace` bounds of the form
-`c * ((encIn a).length + 1) ^ d` from `ComputableInPolyTime` witnesses, together with small
-natural-number envelope inequalities for combining polynomial step schedules.
+`c * ((encIn a).length + 1) ^ d` from `ComputableInPolyTime` witnesses, provides an explicit
+`1`-step `0`-space realization of `Bool.not` (`computableInTimeAndSpace_boolNot`), and packages
+small natural-number envelope inequalities and 2D prefix suprema (`mono2D`) for combining
+polynomial step schedules.
+
+## Main definitions
+
+* `Cslib.mono2D`: two-dimensional monotone prefix-supremum envelope.
+
+## Main results
+
+* `Turing.MultiTapeTM.computableInPolyTime_exists_timeAndSpace`: extract uniform
+  `ComputableInTimeAndSpace` bounds from `ComputableInPolyTime`.
+* `Turing.MultiTapeTM.computableInTimeAndSpace_boolNot`: `1`-step, `0`-space realization of
+  `Bool.not`.
+* `Cslib.mul_pow_le_scale`, `Cslib.mul_pow_le_lin`: lift scaled/linear bounds into homogeneous
+  degree-`D` polynomial envelopes.
+* `Cslib.le_mono2D`, `Cslib.mono2D_mono`: pointwise bound and monotonicity for `mono2D`.
 -/
 
 public section
@@ -47,6 +66,28 @@ theorem computableInPolyTime_exists_timeAndSpace {α β : Type} {encIn : α ↪ 
       _ ≤ max ct cs * ((encIn a).length + 1) ^ max dt ds :=
         Nat.mul_le_mul (le_max_right _ _)
           (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _))
+
+private def boolNotTM : MultiTapeTM 0 Bool Unit :=
+  MultiTapeTM.ofTr () fun _ sym _ =>
+    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
+
+/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
+theorem computableInTimeAndSpace_boolNot :
+    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
+  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
+  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
+    rw [Turing.Cfg.inputSymbol_eq_inputAt]
+    cases b <;> rfl
+  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
+      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
+    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
+    rw [MultiTapeTM.step_of_state
+      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
+    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
+    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
+      (by simp [Turing.Action.apply, encBool_apply])
+  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
+  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
 
 end Turing.MultiTapeTM
 

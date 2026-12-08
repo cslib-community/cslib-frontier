@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Probabilistic.Oracle.Time
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ExplicitBounds
-import CslibFrontier.Computability.Probabilistic.Time.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization

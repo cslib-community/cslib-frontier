@@ -136,28 +136,6 @@ theorem ComputesInTimeOn.map_with {α : Type} {input : α ↪ List Bool} :
     simpa only [bind_pure_comp] using
       hb hprogram (right := right) (second := fun a b => pure (f a b)) hf.computesInTimeOn htf⟩
 
-private def boolNotTM : MultiTapeTM 0 Bool Unit :=
-  MultiTapeTM.ofTr () fun _ sym _ =>
-    { inputTape := 0, workTapes := Fin.elim0, output := some (!(sym.getD false)), state := none }
-
-/-- Deterministic `1`-step, `0`-space realization of `Bool.not`. -/
-theorem computableInTimeAndSpace_boolNot :
-    ComputableInTimeAndSpace Bool.not encBool encBool (fun _ => 1) (fun _ => 0) := by
-  refine ⟨0, Unit, inferInstance, boolNotTM, fun b => ?_⟩
-  have hsym : (boolNotTM.initCfg (encBool b)).inputSymbol = some b := by
-    rw [Turing.Cfg.inputSymbol_eq_inputAt]
-    cases b <;> rfl
-  have h1 : boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1 =
-      { boolNotTM.initCfg (encBool b) with state := none, output := encBool (!b) } := by
-    change boolNotTM.step (boolNotTM.initCfg (encBool b)) = _
-    rw [MultiTapeTM.step_of_state
-      (show (boolNotTM.initCfg (encBool b)).state = some () from rfl), hsym]
-    simp only [boolNotTM, MultiTapeTM.tr_ofTr]
-    cases b <;> refine Turing.Cfg.ext rfl rfl (funext fun i => i.elim0) (funext fun i => i.elim0)
-      (by simp [Turing.Action.apply, encBool_apply])
-  have hhalt : (boolNotTM.runFrom (boolNotTM.initCfg (encBool b)) 1).Halted := by rw [h1]
-  exact ⟨⟨1, hhalt, by rw [h1]⟩, MultiTapeTM.runsInTime_iff_halted.mpr hhalt, by simp⟩
-
 /-- Run `yes a` when a deterministic Boolean guard `cond a` holds, and return `false` otherwise,
 via `MultiTapePTM.orElse` and `Bool.not` with explicit halting overhead. -/
 theorem ComputesInTimeOn.condFalse {α : Type} {input : α ↪ List Bool}

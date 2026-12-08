@@ -436,7 +436,7 @@ theorem kpke_isEfficient {P : ℕ → Params} (hP : ComputableInPolyTime P encUn
       (encKeyedInput encBits) (encSilentOption encBits)
     exact ComputableInPolyTime.decWord (by fun_prop) (by fun_prop) (by fun_prop)
 
-theorem length_encList_encNat_le {n d : ℕ} {xs : List ℕ} (hlen : xs.length ≤ n)
+private theorem length_encList_encNat_le {n d : ℕ} {xs : List ℕ} (hlen : xs.length ≤ n)
     (hx : ∀ x ∈ xs, x < 2 ^ d) : (encList encNat xs).length ≤ n * (2 * d + 1) := by
   rw [length_encList]
   calc (xs.map fun x => 2 * (encNat x).length + 1).sum ≤ xs.length • (2 * d + 1) := by
