@@ -9160,6 +9160,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.SparseIntege
 public import CslibFrontier.Computability.Circuit.Boolean.ModGates
 public import CslibFrontier.Probability.MutualInformation.KLBridge
 public import CslibFrontier.Logics.Propositional.CNF.Simplification
+public import CslibFrontier.Foundations.Data.MvPolynomial.ShiftJacobian
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Basic
 public import CslibFrontier.MachineLearning.InductiveInference.Patterns
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.Syzygy
