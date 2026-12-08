@@ -51,7 +51,8 @@ leaves the zero-error randomized complexity is at most `3 ^ k = n ^ (log₄ 3) �
 
 Saks and Wigderson [Saks and Wigderson][SaksWigderson1986] proved the matching lower bound
 `R₀ = Ω(n ^ (log₂ α))` for the NAND tree, so the directional algorithm is optimal up to a
-constant factor. That lower bound is not formalized here.
+constant factor; that lower bound is formalized in
+`CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson`.
 
 ## Main definitions
 
@@ -132,9 +133,10 @@ otherwise. -/
 @[expose] def directionalTree : (d : ℕ) → DirectionalCoins d → DecisionTree (Fin d → Bool) Bool
   | 0, _ => .node Fin.elim0 (.leaf false) (.leaf true)
   | d + 1, ω =>
-    let t₀ := (directionalTree d (coinsEquiv d ω).2.1).mapQueries (Fin.cons false)
-    let t₁ := (directionalTree d (coinsEquiv d ω).2.2).mapQueries (Fin.cons true)
-    cond (coinsEquiv d ω).1 (nandThen t₁ t₀) (nandThen t₀ t₁)
+    let (b, ω₀, ω₁) := coinsEquiv d ω
+    let t₀ := (directionalTree d ω₀).mapQueries (Fin.cons false)
+    let t₁ := (directionalTree d ω₁).mapQueries (Fin.cons true)
+    cond b (nandThen t₁ t₀) (nandThen t₀ t₁)
 
 theorem directionalTree_succ (d : ℕ) (b : Bool) (ω₀ ω₁ : DirectionalCoins d) :
     directionalTree (d + 1) ((coinsEquiv d).symm (b, ω₀, ω₁)) =

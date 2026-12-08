@@ -99,7 +99,9 @@ def updateRoot (root : LibraryRoot) (git check moduleFlag : Bool) : IO Bool := d
             Fix or delete the file, then re-run `mk_all` (with `--module` if you want a \
             module-style aggregator)."
       else pure false
-    let mut allFiles := (← getAllModulesSorted git d).qsort importLt
+    -- The working directory is the library's source directory, so module names are relative to it.
+    let modules ← getAllModulesSorted git d (srcDir := ".")
+    let mut allFiles := (modules.map (·.toString (escape := false))).qsort importLt
     if d == "Mathlib" then
       allFiles := #["Std", "Batteries"] ++ allFiles
     let fileContent :=

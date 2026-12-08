@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk
-public import CslibFrontier.Foundations.Relation.Acyclic
+public import Cslib.Foundations.Relation.Defs
+import CslibFrontier.Foundations.Relation.Acyclic
 
 /-!
 # Timestamped incidence DAGs for edge CSPs

@@ -7,17 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
--- `import all`: reads private `capAt` helpers from `Coefficient`, `BlockSample` / `blockMeasure`
--- from `SampleSpace`, quotient coloring / cut marginals from `QuotientColoring`, `badCount` /
--- `sum_cutAny_le_sum_badCount` from `BadCountPointwise`, and `integral_badCount_le_capAt` from
--- `DegreeThreeCap`.
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.Coefficient
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
-import all CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.SampleSpace
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.QuotientColoring
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
+import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.CappedCompression
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Straddle
 import CslibFrontier.Foundations.Probability.SecondMoment
@@ -45,11 +39,6 @@ open MeasureTheory ProbabilityTheory Real Set
 namespace Cslib.Circuits.Frontier.TensorRank
 
 open Cslib.Circuits.Frontier.Gaussian Cslib.Circuits.Frontier.Multigraph
-
-attribute [local instance]
-  instIsProbabilityMeasure_gauss2
-  instIsProbabilityMeasure_gaussTie
-  instIsProbabilityMeasure_blockMeasure
 
 /-! ### Parameter selection and the global balanced `3`-way cut theorem -/
 
@@ -104,16 +93,12 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
       ∑ B : W, ∫ ω, (badCount Q q R ω B : ℝ) ∂P := by
     rw [← integral_sum_indicator_one Finset.univ fun e _ => measurableSet_cutAnyEvent Q q R e,
       ← integral_finsetSum _ fun B _ => hbad_int B]
-    refine integral_mono_ae
+    refine integral_mono
       (integrable_finsetSum _ fun e _ => (integrable_const 1).indicator
         (measurableSet_cutAnyEvent Q q R e))
-      (integrable_finsetSum _ fun B _ => hbad_int B) ?_
-    filter_upwards [compl_mem_ae_iff.mpr (measure_iUnion_null fun e =>
-      measure_iUnion_null fun c => measure_dot2_edgeVec2_eq_zero
-        (norm_edgeVector hloop hdeg hq (by linarith) hρ e) c)] with ω hω
-    simp only [mem_compl_iff, mem_iUnion, mem_ofPred_eq, not_exists] at hω
+      (integrable_finsetSum _ fun B _ => hbad_int B) fun ω => ?_
     simp only [indicator_apply, Pi.one_apply, Finset.sum_boole]
-    exact_mod_cast sum_cutAny_le_sum_badCount hloop q R hω
+    exact_mod_cast sum_cutAny_le_sum_badCount hloop q R ω
   have hB_bound (B : W) : ∫ ω, (badCount Q q R ω B : ℝ) ∂P ≤
       (if (Q.incidenceSet B).ncard = 3 then capAt ρ₀ else 0) +
         (if 1 ≤ (Q.incidenceSet B).ncard ∧ (Q.incidenceSet B).ncard ≤ 2 then 2 else 0) := by
@@ -124,7 +109,7 @@ private theorem sum_measureReal_cutAnyEvent_le {W F : Type*} [Fintype W] [Fintyp
       have hdeg_le : ∫ ω, (badCount Q q R ω B : ℝ) ∂P ≤ ((Q.incidenceSet B).ncard : ℝ) :=
         (integral_mono (hbad_int B) (integrable_const ((Q.incidenceSet B).ncard : ℝ)) fun ω => by
           unfold badCount
-          rw [toFinset_eq_of_fintype (Q.incidenceSet B) _]
+          rw [Set.toFinite_toFinset]
           exact_mod_cast (Finset.card_filter_le _ _).trans_eq
             (Set.ncard_eq_toFinset_card' _).symm).trans_eq (by simp)
       have := hdeg B

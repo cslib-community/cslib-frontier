@@ -23,6 +23,7 @@ block diagonalization commutes with polynomial evaluation.
 
 ## Main results
 
+* `Matrix.reindex_blockDiagonal`: relabel the blocks by an equivalence.
 * `Matrix.blockDiagonal_mulVec_apply`: blockwise action on vectors.
 * `Matrix.cfc_blockDiagonal`: blockwise evaluation in the functional calculus.
 -/
@@ -32,6 +33,17 @@ public section
 namespace Matrix
 
 open Finset
+
+/-- Reindexing the block labels independently of the matrix indices reindexes the family of
+blocks. -/
+theorem reindex_blockDiagonal {ι X Y α : Type*} [DecidableEq X] [DecidableEq Y] [Zero α]
+    (e : X ≃ Y) (A : X → Matrix ι ι α) :
+    reindex (Equiv.prodCongr (Equiv.refl ι) e) (Equiv.prodCongr (Equiv.refl ι) e)
+      (blockDiagonal A) = blockDiagonal (A ∘ e.symm) := by
+  ext ⟨i, y⟩ ⟨j, y'⟩
+  simp only [reindex_apply, submatrix_apply, Equiv.prodCongr_symm, Equiv.prodCongr_apply,
+    Prod.map_fst, Prod.map_snd, Equiv.refl_symm, Equiv.refl_apply, blockDiagonal_apply,
+    Function.comp_apply, e.symm.injective.eq_iff]
 
 variable {ι X : Type*} [Fintype ι] [Fintype X] [DecidableEq X]
 

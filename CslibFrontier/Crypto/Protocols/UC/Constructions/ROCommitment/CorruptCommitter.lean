@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Basic
 import CslibFrontier.Crypto.Protocols.SSP.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.Union
 
@@ -372,7 +373,7 @@ private theorem c0_ideal_proj (saltBits outBits : ℕ → ℕ) (κ : ℕ)
       · erw [execMachine_handle_inl_of_mem _ _ _ _ h0]
         erw [StateT.run_pure, Machine.closeEval_pure]
         simp only [c0Step, ↓reduceIte, PMF.pure_map]; rfl
-      · erw [closeEval_ideal_inl saltBits outBits κ {0} h1 x]
+      · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h1 x]
         obtain ⟨cache, rec, ext⟩ := s
         cases rec
         case' opened b => obtain rfl := hs b rfl

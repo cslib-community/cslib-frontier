@@ -225,6 +225,49 @@ _AGENT_NOTE_RE = re.compile(
 )
 _UNVERIFIED_LOCATOR_RE = re.compile(r"\b(?:unverified|not\s+verified)\b", re.I)
 
+# Pre-existing reviewed `register_result` entries (explicit `review` != `.recorded` or legacy
+# `Source check:` prose in `scope`) whose `sources` still carry `unverified` theorem/locator
+# markers or `(pagination unverified)` caveats (#12173). New reviewed entries must verify every
+# entry in `sources` (keep paywalled/unverified historical credit in `scope` or `reviewNote`);
+# fixing a legacy entry needs no edit here to pass validation (this allowlist may only shrink).
+LEGACY_UNVERIFIED_REVIEWED_IDS = frozenset({
+    "allender-koucky-word-problem-amplification",
+    "almost-entropic-cone-convex",
+    "almost-entropic-cone-non-polyhedral",
+    "alternation-atime-dspace",
+    "babai-szemeredi-reachability",
+    "black-white-pebbling-pyramid-klawe",
+    "bonet-galesi-ordering-principle-resolution-separation",
+    "const-depth-local-goldreich-levin-and-nw-reconstructor",
+    "depth-three-symmetric-separation",
+    "gold-informant-identifiable",
+    "gold-superfinite-not-identifiable",
+    "greedy-covering-code-ksat-leaf-bound",
+    "hadamard-list-decoding-tight-bounds",
+    "his-sparse-np-e-ne",
+    "jockusch-soare-low-basis",
+    "lokam-matrix-rigidity-upper-bound",
+    "lokam-random-matrix-rigidity-finite-field",
+    "markov-brothers-higher-derivative",
+    "markov-duffin-schaeffer-higher-derivative",
+    "markov-inversion-complexity",
+    "mcsp-ac0-lower-bound",
+    "monotone-nc-hierarchy",
+    "monotone-nc-hierarchy-in-p",
+    "naor-shamir-k-of-k-visual-crypto",
+    "naor-shamir-two-of-n-visual-crypto",
+    "nash-williams-spanning-tree-packing",
+    "non-shannon-infinite-families",
+    "paterson-zwick-weighted-twig-shrinkage",
+    "patrascu-demaine-partial-sums-lower-bound",
+    "ppz-prefix-free-coding-and-det-seed-round",
+    "reed-muller-agreement-boosting-lipton",
+    "smolensky-all-prime-majority-correlation",
+    "smolensky-all-prime-rank-natural-property",
+    "stalmarck-ordering-principle-resolution-upper-bound",
+    "subspace-rank-group-entropy",
+})
+
 
 def resolve_topic(topic: str) -> tuple[str, str, bool]:
     """Return `(canonical_topic, area, is_mapped)` for a freeform topic string."""
@@ -282,16 +325,18 @@ def infer_review(entry: dict) -> tuple[str, str]:
     return "recorded", explicit_note
 
 
+def _source_locator_verified(ref: dict) -> bool:
+    """Whether one cited source records a non-`unverified` theorem identifier and locator."""
+    thm = ref.get("source_theorem")
+    loc = ref.get("locator")
+    if not thm or not loc:
+        return False
+    return not (_UNVERIFIED_LOCATOR_RE.search(thm) or _UNVERIFIED_LOCATOR_RE.search(loc))
+
+
 def locators_verified(entry: dict) -> bool:
     """Whether every cited source records a non-`unverified` theorem identifier and locator."""
-    for ref in entry.get("sources", []):
-        thm = ref.get("source_theorem")
-        loc = ref.get("locator")
-        if not thm or not loc:
-            return False
-        if _UNVERIFIED_LOCATOR_RE.search(thm) or _UNVERIFIED_LOCATOR_RE.search(loc):
-            return False
-    return True
+    return all(_source_locator_verified(ref) for ref in entry.get("sources", []))
 
 
 def registry_source_files(root: Path = ROOT) -> list[Path]:
@@ -410,22 +455,40 @@ def _is_strict_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def validate(entries: list[dict], root: Path) -> None:
+def validate(
+    entries: list[dict],
+    root: Path,
+    *,
+    from_source: bool = False,
+    legacy_unverified_reviewed: frozenset[str] = LEGACY_UNVERIFIED_REVIEWED_IDS,
+) -> None:
     bib_text = (root / "references.bib").read_text(encoding="utf-8")
     bib_keys = set(check_hygiene.BIB_KEY_RE.findall(bib_text))
     ids: set[str] = set()
     declarations: set[str] = set()
     reg_line_counts: dict[str, int] = {}
+    required_keys = (
+        ("id", "title", "topic", "scope")
+        if from_source
+        else ("id", "title", "topic", "module", "scope")
+    )
     for entry in entries:
-        for key in ("id", "title", "topic", "module", "scope"):
+        for key in required_keys:
             if not isinstance(entry.get(key), str) or not entry[key].strip():
                 raise ValueError(f"Result needs a nonempty {key}")
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", entry["id"]) or entry["id"] in ids:
             raise ValueError(f"Invalid or duplicate result id: {entry['id']}")
         ids.add(entry["id"])
-        source = module_path(entry["module"], root)
-        if not source.is_file():
-            raise ValueError(f"Missing result module: {entry['module']}")
+        if not from_source:
+            source = module_path(entry["module"], root)
+            if not source.is_file():
+                raise ValueError(f"Missing result module: {entry['module']}")
+        else:
+            if entry.get("module") and not module_path(entry["module"], root).is_file():
+                raise ValueError(f"Missing result module: {entry['module']}")
+            for cand in entry.get("candidate_modules") or ():
+                if not isinstance(cand, str) or not module_path(cand, root).is_file():
+                    raise ValueError(f"Missing result module: {cand!r}")
         original = entry.get("original", False)
         if not isinstance(original, bool):
             raise ValueError(f"Result original flag must be a bool: {entry['id']}")
@@ -457,7 +520,7 @@ def validate(entries: list[dict], root: Path) -> None:
         for name in entry["theorems"]:
             if not isinstance(name, str) or not name or any(c.isspace() for c in name):
                 raise ValueError(f"Invalid theorem name: {name!r}")
-            if name in declarations:
+            if (not from_source and name in declarations) or name in primary_names:
                 raise ValueError(f"Duplicate theorem: {name}")
             declarations.add(name)
             primary_names.add(name)
@@ -522,6 +585,26 @@ def validate(entries: list[dict], root: Path) -> None:
             locator = reference.get("locator")
             if locator is not None and (not isinstance(locator, str) or not locator.strip()):
                 raise ValueError(f"Invalid source locator: {key}")
+        effective_review = (
+            review_status if review_status != "recorded" else infer_review(entry)[0]
+        )
+        if (
+            effective_review != "recorded"
+            and not locators_verified(entry)
+            and entry["id"] not in legacy_unverified_reviewed
+        ):
+            unverified_keys = ", ".join(
+                ref["bib_key"]
+                for ref in entry["sources"]
+                if not _source_locator_verified(ref)
+            )
+            raise ValueError(
+                f"Reviewed result {entry['id']!r} ({effective_review}) has unverified source "
+                f"theorem/locator for {unverified_keys}: keep paywalled or unverified historical "
+                "credit in `scope` or `reviewNote` (not `sources`), move `pagination unverified` "
+                "caveats out of `locator` into `reviewNote`/`scope`, or keep "
+                "`review := .recorded` until every cited entry in `sources` is verified."
+            )
 
 
 def validate_constants(entries: list[dict], constants: dict[str, dict]) -> None:
@@ -582,13 +665,16 @@ def _unescape_lean_str(token: str) -> str:
 _LEAN_STR_TOKEN_RE = re.compile(r'"(?:[^"\\]|\\.)*"', re.S)
 
 
-def mask_comments_and_strings(text: str) -> str:
-    """Blank Lean comments and string interiors (keeping quote delimiters and exact offsets)."""
-    comment_masked = check_hygiene.masks(text)[0]
+def _mask_strings(text: str) -> str:
     return _LEAN_STR_TOKEN_RE.sub(
         lambda m: '"' + "".join("\n" if ch == "\n" else " " for ch in m.group(0)[1:-1]) + '"',
-        comment_masked,
+        text,
     )
+
+
+def mask_comments_and_strings(text: str) -> str:
+    """Blank Lean comments and string interiors (keeping quote delimiters and exact offsets)."""
+    return _mask_strings(check_hygiene.masks(text)[0])
 
 
 def _extract_str_field(field: str, block: str, masked: str) -> str | None:
@@ -600,18 +686,21 @@ def _extract_str_field(field: str, block: str, masked: str) -> str | None:
     return _unescape_lean_str(sm.group(0)) if sm else None
 
 
-def parse_source_registry(root: Path = ROOT) -> list[dict]:
+def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[dict]:
     """Parse `register_result` entries directly from `CslibFrontierResults/` source text.
 
     Comments and string literals are masked via `mask_comments_and_strings` before matching field
-    keywords so prose inside `scope` cannot spoof optional clauses. Used by offline tools when a
-    built `CslibFrontierResults` library is unavailable; CI validation always uses `collect()`.
+    keywords so prose inside `scope` cannot spoof optional clauses. Used by `--from-source`
+    (exercised against the live tree in `test_results_registry.py` during `source-checks`) and
+    offline tools when a built `CslibFrontierResults` library is unavailable; `lean-checks`
+    additionally runs compiled validation via `collect()`.
     """
     entries: list[dict] = []
     for path in registry_source_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        masked_file = mask_comments_and_strings(text)
+        comment_masked = check_hygiene.masks(text)[0]
+        masked_file = _mask_strings(comment_masked)
         imports = [
             m.group(1)
             for m in re.finditer(
@@ -624,6 +713,9 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
             id_m = REGISTER_CMD_RE.match(text, start)
             if not id_m:
+                if strict:
+                    line = text.count("\n", 0, start) + 1
+                    raise ValueError(f"Could not parse register_result header in {rel}:{line}")
                 continue
             slug = id_m.group(1)
             block = text[start:end]
@@ -634,6 +726,10 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
             scope = _extract_str_field("scope", block, masked)
             thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", masked, re.S)
             if title is None or topic is None or scope is None or not thms_m:
+                if strict:
+                    raise ValueError(
+                        f"Could not parse register_result {slug!r} in {rel}:{line}"
+                    )
                 continue
             cors_m = re.search(r"\bcorollaries\s*:=\s*\[([^\]]*)\]", masked, re.S)
             srcs_m = re.search(r"\bsources\s*:=\s*\[(.*?)\]\s*theorems\b", masked, re.S)
@@ -651,7 +747,7 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
             corollaries = parse_idents(cors_m.group(1)) if cors_m else []
             sources = []
             if srcs_m:
-                raw_srcs = block[srcs_m.start(1) : srcs_m.end(1)]
+                raw_srcs = comment_masked[start + srcs_m.start(1) : start + srcs_m.end(1)]
                 for sm in _SOURCE_ITEM_RE.finditer(raw_srcs):
                     key, raw_thm, raw_loc = sm.groups()
                     sources.append(
@@ -665,6 +761,15 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
                             ),
                         }
                     )
+                if strict:
+                    expected_srcs = len(
+                        re.findall(r"\bpaper\s*:=", masked[srcs_m.start(1) : srcs_m.end(1)])
+                    )
+                    if len(sources) != expected_srcs:
+                        raise ValueError(
+                            f"Could not parse all source items for {slug!r} in {rel}:{line} "
+                            f"(parsed {len(sources)} of {expected_srcs})"
+                        )
             source_review = LEAN_REVIEW_MAP.get(rev_m.group(1), "recorded") if rev_m else "recorded"
             owner = imports[0] if len(imports) == 1 else ""
             raw_entry = {
@@ -684,6 +789,14 @@ def parse_source_registry(root: Path = ROOT) -> list[dict]:
                 "scope": scope,
             }
             entries.append(enrich_entry(raw_entry))
+    return entries
+
+
+def collect_from_source(root: Path | None = None) -> list[dict]:
+    """Parse and validate `CslibFrontierResults/` directly from Lean sources (no build needed)."""
+    target = ROOT if root is None else root
+    entries = parse_source_registry(target, strict=True)
+    validate(entries, target, from_source=True)
     return entries
 
 
@@ -846,6 +959,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--compiled", action="store_true", help="require built public theorem metadata"
     )
+    parser.add_argument(
+        "--from-source",
+        action="store_true",
+        help="parse and validate CslibFrontierResults/ directly from Lean sources (no build needed)",
+    )
     parser.add_argument("--markdown", action="store_true", help="print the result/topic index")
     parser.add_argument(
         "--json", action="store_true", help="print the combined inventory as JSON"
@@ -869,8 +987,10 @@ def main(argv: list[str] | None = None) -> int:
         help="fail if any entry uses a freeform topic absent from CANONICAL_TOPICS",
     )
     args = parser.parse_args(argv)
+    if args.from_source and (args.compiled or args.markdown or args.papers):
+        parser.error("--from-source cannot be combined with --compiled, --markdown, or --papers")
     try:
-        entries = collect()
+        entries = collect_from_source() if args.from_source else collect()
         if args.compiled:
             validate_constants(entries, compiled_constants(entries))
         missing = unmapped_topics(entries)

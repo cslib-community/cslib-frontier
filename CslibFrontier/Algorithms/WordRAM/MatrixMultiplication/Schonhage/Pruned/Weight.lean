@@ -7,8 +7,8 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.PrunedCounts
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
+import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.PrunedCounts
 
 /-!
 # A finite trace weight for the native controller's potential
