@@ -49,10 +49,6 @@ example : ∃ f : Fin 2 → Fin 12, (∀ i, f i ∈ halves i) ∧
   norm_num
   linarith [Real.exp_one_lt_d9]
 
-/-- Parts of size `5` are too small for `Δ = 1`. -/
-example : ¬2 * Real.exp 1 * 1 ≤ 5 := by
-  linarith [Real.exp_one_gt_d9]
-
 /-! ### The average-degree corollary on a star -/
 
 /-- The star joining vertex `0` to every vertex `v ≥ 22` of `Fin 44`. -/

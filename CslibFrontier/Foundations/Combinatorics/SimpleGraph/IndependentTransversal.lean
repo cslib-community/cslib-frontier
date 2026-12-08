@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Combinatorics.SimpleGraph.Basic
 import CslibFrontier.Probability.LocalLemma
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.SimpleGraph.Finite
 import Mathlib.Analysis.Complex.ExponentialBounds
 
@@ -66,13 +67,21 @@ private def crossGraph : _root_.SimpleGraph (ι × κ) where
   symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.symm⟩⟩
   loopless := ⟨fun _ h => h.1 rfl⟩
 
+omit [Fintype ι] in
 /-- The parts touched by an edge of `crossGraph`. -/
-private noncomputable def parts (e : Sym2 (ι × κ)) : Finset ι := by
-  classical exact {i | ∃ a ∈ e, a.1 = i}
+private def parts [DecidableEq ι] (e : Sym2 (ι × κ)) : Finset ι :=
+  e.lift ⟨fun a b => {a.1, b.1}, fun _ _ => pair_comm _ _⟩
 
-private theorem mem_parts {e : Sym2 (ι × κ)} {i : ι} : i ∈ parts e ↔ ∃ a ∈ e, a.1 = i := by
-  classical
-  simp only [parts, mem_filter, mem_univ, true_and]
+omit [Fintype ι] in
+private theorem parts_mk [DecidableEq ι] (a b : ι × κ) : parts s(a, b) = {a.1, b.1} := rfl
+
+omit [Fintype ι] in
+private theorem mem_parts [DecidableEq ι] {e : Sym2 (ι × κ)} {i : ι} :
+    i ∈ parts e ↔ ∃ a ∈ e, a.1 = i := by
+  induction e using Sym2.ind with
+  | mk a b =>
+  simp only [parts_mk, Sym2.mem_iff, mem_insert, mem_singleton]
+  grind
 
 /-- The event that both ends of `e` are picked by `ω`. -/
 private def picked (e : Sym2 (ι × κ)) : Set (ι → κ) := {ω | ∀ a ∈ e, ω a.1 = a.2}
@@ -89,12 +98,8 @@ private theorem degree_crossGraph_le [DecidableEq α] [DecidableRel G.Adj] [Fint
   simp only [coe_filter, mem_biUnion, mem_univ, true_and, Set.mem_ofPred_eq]
   exact ⟨⟨b.1, hgV b⟩, hb.2⟩
 
-private theorem parts_mk [DecidableEq ι] (a b : ι × κ) : parts s(a, b) = {a.1, b.1} := by
-  ext i
-  simp only [mem_parts, Sym2.mem_iff, mem_insert, mem_singleton]
-  grind
-
-private theorem dependsOn_picked (e : Sym2 (ι × κ)) :
+omit [Fintype ι] in
+private theorem dependsOn_picked [DecidableEq ι] (e : Sym2 (ι × κ)) :
     DependsOn (· ∈ picked e) (parts e : Set ι) := fun ω ω' h =>
   propext <| forall₂_congr fun a ha => by rw [h a.1 (mem_coe.2 (mem_parts.2 ⟨a, ha, rfl⟩))]
 
@@ -198,8 +203,7 @@ theorem exists_independent_transversal [DecidableEq α] [DecidableRel G.Adj] {Δ
     have h1 : 1 ≤ 2 * s * Δ := Nat.one_le_iff_ne_zero.2 (by positivity)
     rw [← Nat.cast_add_one, Nat.sub_add_cancel h1, ← div_eq_mul_inv, div_mul_eq_mul_div,
       div_le_one (by positivity)]
-    push_cast
-    nlinarith
+    cast_nlinarith
   have hpos := Probability.PMF.pi_iInter_compl_pos
     (fun _ : ι => Probability.PMF.uniformOfFintype (Fin s))
     (fun e : (crossGraph G g).edgeSet => picked e.val) (fun e => parts e.val)
@@ -250,13 +254,7 @@ theorem exists_independent_transversal_of_sum_degree_le [DecidableEq α] [Decida
     (fun i => card_pos.1 (by have := hW i; omega))
     (fun i v hv => (card_le_card (filter_subset_filter _
       (biUnion_mono fun j _ => hWV j))).trans (mem_filter.1 hv).2)
-    (fun i => by
-      have h : ((11 * M : ℕ) : ℝ) ≤ #(W i) := by
-        have := hW i
-        have := hcard i
-        exact_mod_cast (by omega : 11 * M ≤ #(W i))
-      push_cast at h ⊢
-      nlinarith [Real.exp_one_lt_d9, (Nat.cast_nonneg M : (0 : ℝ) ≤ M)])
+    (fun i => by cast_nlinarith [hW i, hcard i, Real.exp_one_lt_d9])
   exact ⟨f, fun i => hWV i (hf i), hadj⟩
 
 end Cslib.Combinatorics.SimpleGraph
