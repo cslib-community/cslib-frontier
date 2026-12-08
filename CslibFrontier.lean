@@ -8579,6 +8579,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CollisionTest
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Time
 public import CslibFrontier.Foundations.Probability.Gaussian.Stein
+public import CslibFrontier.Computability.WordRAM.FourRussians.Table
 public import CslibFrontier.GameTheory.LoadBalancing.MixedNash
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepEffect
 public import CslibFrontier.Foundations.Data.Polynomial.FiniteExponential
@@ -13389,6 +13390,7 @@ public import CslibFrontier.Foundations.GroupTheory.Calibration.Affine
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.RecordData
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Parameters
 public import CslibFrontier.Foundations.Combinatorics.Multidigraph.BEST
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.PackedTable
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.BestEntryExitSpec
 public import CslibFrontier.Foundations.Data.Code.HammingCode
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
