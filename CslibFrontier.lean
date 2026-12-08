@@ -4078,6 +4078,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotM
 public import CslibFrontier.Crypto.Computational.KeyDerivation.RandomOracle.Computational
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Select
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandMeaning
+public import CslibFrontier.Foundations.Analysis.ODE.CommonDrive
 public import CslibFrontier.Crypto.Computational.OneWay.Repeated
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Random
 public import CslibFrontier.Foundations.Data.MvPolynomial.AffineTaylor
