@@ -230,7 +230,7 @@ world `detZeroSharedMulWorld`. -/
 
 /-- Extract party `i`'s received oracle share for ordered pair `p` from a `pairsSchedule L`
 transcript. -/
-private def extractPairReceivedAt {m : ℕ} :
+@[expose] def extractPairReceivedAt {m : ℕ} :
     (L : List (OrderedPair m)) → OrderedPair m → (i : Fin m) → (pairsSchedule L).Received i → Bool
   | [], _, _, _ => false
   | q :: L, p, i, r =>
@@ -256,7 +256,7 @@ private theorem mem_orderedPairs {m : ℕ} (p : OrderedPair m) : p ∈ orderedPa
 
 /-- Distinguisher reading corrupted party `i₀`'s share from pair `⟨(j₀, i₀), hj⟩` in
 `orderedPairs m` and testing equality with `target`. -/
-def pairTargetDistinguisher {m : ℕ} (I : Finset (Fin m)) {j₀ i₀ : Fin m}
+@[expose] def pairTargetDistinguisher {m : ℕ} (I : Finset (Fin m)) {j₀ i₀ : Fin m}
     (hj : j₀ < i₀) (hi₀ : i₀ ∈ I) (target : Bool)
     (res : ((i : I) → PartyView (fun _ => Bool × Bool) (fun _ => Unit)
       (multiPartyMulSchedule m) i.val) × (Fin m → Bool)) : ProbComp Bool :=

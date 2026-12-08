@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.SPDZ.Concrete
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete Security and Attacks for Multi-Gate SPDZ Online Evaluation
@@ -40,7 +39,8 @@ Resource-indexed concrete privacy (`Game.IndistinguishableWithin`), `MACCheck` s
    coin-flipping, commitments, or adaptive online tampering.
 3. **Concrete sharpness breaks (zero-shift `MACCheck` tightness, full coalition, zero triples):**
    - `zeroShiftMacAdversary` wins `spdzMacCheckSoundGame` with exact probability
-     `1 - (1 - (q : ℝ≥0)⁻¹) ^ 2` (`≥ (q : ℝ≥0)⁻¹`), refuting every bound below it;
+     `((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)` (strictly above `(q : ℝ≥0)⁻¹` for prime `q`), refuting
+     every bound below it;
    - `fullCoalitionMaskDistinguisher` recovers secret multiplication inputs directly from
      `spdzOnlineRealGame C Finset.univ` with exact advantage `1` when `I = Finset.univ`, and
      `detZeroTripleOnlineGame` leaks left inputs with advantage `1` even for `I = ∅`.
@@ -81,15 +81,6 @@ namespace Cslib.Crypto.Protocols.MPC.SPDZ
 
 open Cslib.Circuits Cslib.Probability Cslib.ProbComp Cslib.Crypto
 open scoped ENNReal NNReal
-
-section Helpers
-
-private theorem succProbability_le_of_ennreal {g : Game} {ε : ℝ≥0}
-    (h : g true ≤ (ε : ℝ≥0∞)) :
-    Game.succProbability g ≤ ε :=
-  (ENNReal.toNNReal_mono ENNReal.coe_ne_top h).trans_eq (ENNReal.toNNReal_coe _)
-
-end Helpers
 
 section OnlinePrivacy
 
@@ -230,10 +221,10 @@ theorem succWithin_spdzMacCheckSoundGame {q m inCount outCount : ℕ}
     Game.SuccWithin (spdzMacCheckSoundGame C inputs triples mulShifts outShifts) Within
       (fun _ _ => (2 : ℝ≥0) / q) := by
   intro _ _ deltaShift _
-  refine succProbability_le_of_ennreal ?_
   have h := eval_macCheckSoundness_circuit_le C inputs triples mulShifts outShifts htriples hne
     deltaShift
-  refine h.trans_eq ?_
+  refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top (h.trans_eq ?_)).trans_eq
+    (ENNReal.toNNReal_coe _)
   rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero)]
   simp
 
@@ -245,67 +236,9 @@ section Attacks
 @[expose] def zeroShiftMacAdversary (T q : ℕ) : (Fin T → ZMod q) → ZMod q :=
   fun _ => 0
 
-private theorem eval_linearComb_eq_zero_false {q T : ℕ} [Fact (Nat.Prime q)]
-    {err : Fin T → ZMod q} (herr : err ≠ 0) :
-    ((PMF.uniformOfFintype (Fin T → ZMod q)).bind fun e =>
-        PMF.pure (decide (linearCombAddHom err e = 0))) false = 1 - (q : ℝ≥0∞)⁻¹ := by
-  obtain ⟨l₀, hl₀⟩ := Function.ne_iff.mp herr
-  let p := (PMF.uniformOfFintype (Fin T → ZMod q)).bind fun e =>
-    PMF.pure (decide (linearCombAddHom err e = 0))
-  have hlcz_true : p true = (q : ℝ≥0∞)⁻¹ := by
-    change ((PMF.uniformOfFintype (Fin T → ZMod q)).map
-        fun e => decide (linearCombAddHom err e = 0)) true = (q : ℝ≥0∞)⁻¹
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    have hpre : (fun e : Fin T → ZMod q => decide (linearCombAddHom err e = 0)) ⁻¹' {true} =
-        {e : Fin T → ZMod q | ∑ l, e l * err l = 0} :=
-      Set.ext fun e => by simp [linearCombAddHom_apply]
-    rw [hpre, toOuterMeasure_uniform_linearComb_eq_zero hl₀, ZMod.card, one_div]
-  have hsum := Cslib.Probability.PMF.apply_true_add_apply_false p
-  rw [add_comm, hlcz_true] at hsum
-  exact ENNReal.eq_sub_of_add_eq (by simp [(Fact.out : Nat.Prime q).ne_zero]) hsum
-
-private theorem macCheckSoundnessGame_zeroShift_false {q T : ℕ} [Fact (Nat.Prime q)]
-    {err : Fin T → ZMod q} (herr : err ≠ 0) :
-    (ProbComp.eval (macCheckSoundnessGame q T err (zeroShiftMacAdversary T q))) false =
-      (1 - (q : ℝ≥0∞)⁻¹) * (1 - (q : ℝ≥0∞)⁻¹) := by
-  have hlcz_false := eval_linearComb_eq_zero_false herr
-  unfold macCheckSoundnessGame zeroShiftMacAdversary
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_apply]
-  have hrow : ∀ alpha : ZMod q,
-      (∑' e : Fin T → ZMod q, (PMF.uniformOfFintype (Fin T → ZMod q)) e *
-          (PMF.pure (decide (alpha * linearCombAddHom err e = 0))) false) =
-        if alpha = 0 then 0 else 1 - (q : ℝ≥0∞)⁻¹ := by
-    intro alpha
-    by_cases ha : alpha = 0
-    · simp [ha]
-    · simp only [ha, ↓reduceIte, ← hlcz_false]
-      have hbind :
-          (PMF.uniformOfFintype (Fin T → ZMod q)).bind
-              (fun e => PMF.pure (decide (alpha * linearCombAddHom err e = 0))) =
-            (PMF.uniformOfFintype (Fin T → ZMod q)).bind
-              (fun e => PMF.pure (decide (linearCombAddHom err e = 0))) := by
-        congr 1
-        funext e
-        rw [decide_eq_decide.mpr (mul_eq_zero.trans (or_iff_right ha))]
-      simpa [PMF.bind_apply] using congrFun (congrArg DFunLike.coe hbind) false
-  have halpha0 :
-      (∑' alpha : ZMod q, (PMF.uniformOfFintype (ZMod q)) alpha *
-          (PMF.pure (decide (alpha = 0))) false) = 1 - (q : ℝ≥0∞)⁻¹ := by
-    let p := (PMF.uniformOfFintype (ZMod q)).bind fun alpha => PMF.pure (decide (alpha = 0))
-    have hsum := Cslib.Probability.PMF.apply_true_add_apply_false p
-    have htrue : p true = (q : ℝ≥0∞)⁻¹ := by
-      simp [p, PMF.uniformOfFintype_apply, ZMod.card]
-    rw [add_comm, htrue] at hsum
-    simpa [p, PMF.bind_apply] using
-      ENNReal.eq_sub_of_add_eq (by simp [(Fact.out : Nat.Prime q).ne_zero]) hsum
-  simp_rw [hrow]
-  rw [← halpha0, ← ENNReal.tsum_mul_right]
-  refine tsum_congr fun alpha => ?_
-  by_cases ha : alpha = 0 <;> simp [ha]
-
-/-- **Sharp `1 - (1 - 1/q)²` MAC-forgery probability (`zeroShiftMacAdversary`)**: even against
-nonzero circuit cheating errors, choosing zero shift wins `spdzMacCheckSoundGame` with exact
-probability `1 - (1 - (q : ℝ≥0)⁻¹) ^ 2` (strictly above `1 / q` for prime `q`). -/
+/-- **Sharp `(2 * q - 1) / (q * q)` MAC-forgery probability (`zeroShiftMacAdversary`)**: even
+against nonzero circuit cheating errors, choosing zero shift wins `spdzMacCheckSoundGame` with exact
+probability `((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)` (strictly above `1 / q` for prime `q`). -/
 theorem succProbability_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : ℕ}
     [Fact (Nat.Prime q)] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
@@ -319,26 +252,21 @@ theorem succProbability_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : 
     (n : ℕ) :
     Game.succProbability (spdzMacCheckSoundGame C inputs triples mulShifts outShifts
         (zeroShiftMacAdversary (circuitBatchLen C) q) n) =
-      1 - (1 - (q : ℝ≥0)⁻¹) ^ 2 := by
+      ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q) := by
   have herr := circuitBatchError_ne_zero_of_output_ne C inputs triples mulShifts outShifts
     htriples hne
-  have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : Nat.Prime q).ne_zero
-  let g := spdzMacCheckSoundGame C inputs triples mulShifts outShifts
-    (zeroShiftMacAdversary (circuitBatchLen C) q) n
-  have hfalse : g false = (((1 - (q : ℝ≥0)⁻¹) ^ 2 : ℝ≥0) : ℝ≥0∞) := by
-    rw [show g = spdzMacCheckSoundGame C inputs triples mulShifts outShifts
-        (zeroShiftMacAdversary (circuitBatchLen C) q) n from rfl,
-      spdzMacCheckSoundGame, macCheckSoundnessGame_zeroShift_false herr, ← sq, ENNReal.coe_pow,
-      ENNReal.coe_sub, ENNReal.coe_one, ENNReal.coe_inv hq0, ENNReal.coe_natCast]
-  have hsum : g true + (((1 - (q : ℝ≥0)⁻¹) ^ 2 : ℝ≥0) : ℝ≥0∞) = 1 := by
-    simpa [hfalse] using Cslib.Probability.PMF.apply_true_add_apply_false g
-  have htrue : g true = ((1 - (1 - (q : ℝ≥0)⁻¹) ^ 2 : ℝ≥0) : ℝ≥0∞) := by
-    rw [ENNReal.eq_sub_of_add_eq ENNReal.coe_ne_top hsum, ENNReal.coe_sub, ENNReal.coe_one]
-  exact congrArg ENNReal.toNNReal htrue |>.trans (ENNReal.toNNReal_coe _)
+  have hnn := congrArg ENNReal.toNNReal
+    (eval_macCheckSoundnessGame_zeroShift_eq (T := circuitBatchLen C) herr)
+  change Game.succProbability (ProbComp.eval (macCheckSoundnessGame q (circuitBatchLen C)
+      (circuitBatchError (evalAuthCircuitWith C inputs triples mulShifts outShifts))
+      (fun _ => 0))) = ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)
+  simpa only [Game.succProbability, ENNReal.toNNReal_div, ENNReal.toNNReal_mul,
+    ENNReal.toNNReal_natCast, Nat.cast_mul] using hnn
 
 /-- **Concrete `zeroShiftMacAdversary` refutation**: over any `Within` admitting
 `zeroShiftMacAdversary`, `spdzMacCheckSoundGame` fails every concrete bound strictly below
-`1 - (1 - (q : ℝ≥0)⁻¹) ^ 2` (note `(q : ℝ≥0)⁻¹ < 1 - (1 - (q : ℝ≥0)⁻¹) ^ 2` for prime `q`). -/
+`((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)` (note `(q : ℝ≥0)⁻¹ < ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)`
+for prime `q`). -/
 theorem not_succWithin_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : ℕ}
     [Fact (Nat.Prime q)] [NeZero m]
     (C : Circuit (arithSignature (ZMod q)) inCount outCount)
@@ -353,7 +281,7 @@ theorem not_succWithin_spdzMacCheckSoundGame_zeroShift {q m inCount outCount : �
     {Within : ℕ → Resource → ((Fin (circuitBatchLen C) → ZMod q) → ZMod q) → Prop}
     {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {res : Resource}
     (hA : Within n res (zeroShiftMacAdversary (circuitBatchLen C) q))
-    (hε : ε n res < 1 - (1 - (q : ℝ≥0)⁻¹) ^ 2) :
+    (hε : ε n res < ((2 * q - 1 : ℕ) : ℝ≥0) / (q * q)) :
     ¬ Game.SuccWithin (spdzMacCheckSoundGame C inputs triples mulShifts outShifts) Within ε :=
   Game.SuccWithin.not_of_lt n res _ hA (by
     rw [succProbability_spdzMacCheckSoundGame_zeroShift C inputs triples mulShifts outShifts

@@ -129,13 +129,15 @@ private theorem spdz7_online_privacy_and_masks :
         (fun _ (S : Set ((ProgramMulGate C7.program → ZMod 7 × ZMod 7) → ProbComp Bool)) D =>
           D ∈ S) (fun _ _ => 0) ∧
       Game.IndistinguishableWithin (openedMasksRealGame (q := 7) (m := 0) C7 alpha7 default)
-        (openedMasksRealGame (q := 7) (m := 0) C7 alpha7 default)
+        (openedMasksRealGame (q := 7) (m := 0) C7 0
+          (fun _ => ⟨1, Fin.elim0, Fin.elim0⟩))
         (fun _ (S : Set ((ProgramMulGate C7.program → ZMod 7 × ZMod 7) → ProbComp Bool)) D =>
           D ∈ S) (fun _ _ => 0) :=
   ⟨indistinguishableWithin_spdzOnlineGame C7 (by decide) alpha7 inputs7 _,
    indistinguishableWithin_openedMasks C7 alpha7 inputs7 _,
    indistinguishableWithin_openedMasks_inputs C7 alpha7 alpha7 inputs7 inputs7Alt _,
-   indistinguishableWithin_openedMasks_inputs C7 alpha7 alpha7 default default _⟩
+   indistinguishableWithin_openedMasks_inputs C7 alpha7 0 default
+    (fun _ => ⟨1, Fin.elim0, Fin.elim0⟩) _⟩
 
 private theorem spdz7_macCheck_bound :
     Game.SuccWithin (spdzMacCheckSoundGame C7 inputs7 triples7 tamperMulShifts7 (fun _ => 0))
@@ -159,14 +161,8 @@ private theorem spdz7_concrete_attacks :
         (fun _ (_ : Unit) D => D = detZeroTripleDistinguisher C7 ∅ g0
           ((evalAuthCircuit C7 inputs7 (fun _ => default)).wireShares (mulLeftWire g0)).secret)
         (fun _ _ => (2 : ℝ≥0)⁻¹)) := by
-  have h17le : (7 : ℝ≥0)⁻¹ ≤ 1 := by exact_mod_cast (by norm_num : (7 : ℝ)⁻¹ ≤ 1)
-  have h67 : (1 - (7 : ℝ≥0)⁻¹ : ℝ≥0) = 6 / 7 := by
-    rw [tsub_eq_iff_eq_add_of_le h17le]
-    apply NNReal.eq
+  have hlt7 : (7 : ℝ≥0)⁻¹ < ((2 * 7 - 1 : ℕ) : ℝ≥0) / (7 * 7) := by
     norm_num
-  have hlt7 : (7 : ℝ≥0)⁻¹ < 1 - (1 - (7 : ℝ≥0)⁻¹) ^ 2 := by
-    rw [h67, lt_tsub_iff_right]
-    exact_mod_cast (by norm_num : (7 : ℝ)⁻¹ + (6 / 7 : ℝ) ^ 2 < 1)
   have hlt2 : (2 : ℝ≥0)⁻¹ < 1 := by norm_num
   have hs : (fun i => (inputs7 i).secret) = ![2, 4, 1] := by
     ext i
@@ -228,9 +224,6 @@ private theorem sharedMul3_privacy_and_correctness :
       Game.IndistinguishableWithin (multiPartyMulRealGame 3 ({1} : Finset (Fin 3)) mulInputs3)
         (multiPartyMulRealGame 3 ({1} : Finset (Fin 3)) mulInputs3Alt)
         (fun _ (S : Set _) D => D ∈ S) (fun _ _ => 0) ∧
-      Game.IndistinguishableWithin (multiPartyMulRealGame 0 ∅ Fin.elim0)
-        (multiPartyMulRealGame 0 ∅ Fin.elim0)
-        (fun _ (S : Set _) D => D ∈ S) (fun _ _ => 0) ∧
       Game.SuccWithin (multiPartyMulIncorrectGame 3 mulInputs3)
         (fun _ (S : Set _) A => A ∈ S) (fun _ _ => 0) :=
   ⟨indistinguishableWithin_multiPartyMul 3 ({1} : Finset (Fin 3)) mulInputs3 _,
@@ -240,7 +233,6 @@ private theorem sharedMul3_privacy_and_correctness :
       subst hi1
       rfl)
     (by decide) _,
-   indistinguishableWithin_multiPartyMul_same_product 0 (fun ⟨i, _⟩ => i.elim0) rfl _,
    succWithin_multiPartyMulIncorrectGame_zero 3 mulInputs3 _⟩
 
 private theorem sharedMul3_detZero_attack :
