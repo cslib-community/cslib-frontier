@@ -31,14 +31,12 @@ Concrete `Game.SuccWithin` transfers and certified `0`-query vs. `1`-query forge
   `(Within, ε)` ciphertext-integrity bounds to `encForgeGame` with zero overhead and zero loss.
 * **Concrete Encrypt-then-MAC `EUFCMA ⇒ EncForge` transfer:**
   `encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma` preserves exact query counts `q`
-  under `Game.WithinQueries` via `isQueryBounded_etmToMACForger`.
+  under time-unbounded `Game.WithinQueries` via `isQueryBounded_etmToMACForger`.
 * **Certified `0`-query-`2⁻ⁿ` vs. `1`-query-`1` separation (`keyTagXorCipher`):** a keyed-tag
   one-time XOR scheme without ciphertext freshness protection achieves concrete `0`-query security
-  `≤ (2 ^ n)⁻¹` (`succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`,
-  `keyTagXorCipher_zeroQuery_succWithin`), yet is broken with probability `1` in `1` query for
-  every `n ≥ 1` by mauling the payload with `flipHeadBit`
-  (`succProbability_encForgeGame_keyTagXorCipher_oneQuery`, `isOraclePPT_flipHeadMaul`,
-  `not_keyTagXorCipher_encForge`).
+  `≤ (2 ^ n)⁻¹` (`succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`), yet is broken with
+  probability `1` in `1` query for every `n ≥ 1` by mauling the payload with `flipHeadBit`
+  (`succProbability_encForgeGame_keyTagXorCipher_oneQuery`, `not_keyTagXorCipher_encForge`).
 
 ## Main definitions
 
@@ -51,12 +49,11 @@ Concrete `Game.SuccWithin` transfers and certified `0`-query vs. `1`-query forge
   to `encForgeGame` transfer.
 * `Cslib.Crypto.encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma`: concrete query-bounded
   Encrypt-then-MAC transfer from `EUFCMA`.
-* `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`,
-  `Cslib.Crypto.keyTagXorCipher_zeroQuery_succWithin`: `2⁻ⁿ` concrete `0`-query bound for
-  `keyTagXorCipher`.
+* `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le`: `2⁻ⁿ` concrete
+  `0`-query bound for `keyTagXorCipher`.
 * `Cslib.Crypto.succProbability_encForgeGame_keyTagXorCipher_oneQuery`,
-  `Cslib.Crypto.isOraclePPT_flipHeadMaul`, `Cslib.Crypto.not_keyTagXorCipher_encForge`: exact `1`
-  forgery probability in `1` query for `n ≥ 1` and asymptotic `EncForge` refutation.
+  `Cslib.Crypto.not_keyTagXorCipher_encForge`: exact `1` forgery probability in `1` query for
+  `n ≥ 1` and asymptotic `EncForge` refutation.
 
 ## References
 
@@ -91,13 +88,10 @@ end SymmetricCipher
 
 /-- Query-preserving concrete `Game.WithinQueries` transfer for
 `(encryptThenMAC E M hctLen).encForgeGame` from `M.eufCmaGame`, using
-`isQueryBounded_etmToMACForger`. -/
+`isQueryBounded_etmToMACForger`. Because `Game.WithinQueries` imposes no runtime bound, small-error
+premises apply to information-theoretic or zero-query instantiations. -/
 theorem encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma
     (E : SymmetricCipher) (M : MACScheme) (hctLen : ∀ n, E.CiphertextLength n (M.msgLen n))
-    (tagBound : ℕ → ℕ)
-    (htagBound : ∀ n, ∀ km ∈ (ProbComp.eval (M.keyGen n)).support,
-      ∀ c, c.length = M.msgLen n →
-      ∀ tag ∈ (ProbComp.eval (M.sign km c)).support, tag.length ≤ tagBound n)
     {ε : ℕ → ℕ → ℝ≥0}
     (hmac : Game.SuccWithin (fun A n => ProbComp.eval (M.eufCmaGame A n))
       Game.WithinQueries ε) :
@@ -105,6 +99,7 @@ theorem encryptThenMAC_encForge_succWithin_withinQueries_of_eufCma
       (fun A n => ProbComp.eval ((encryptThenMAC E M hctLen).encForgeGame A n))
       Game.WithinQueries ε := by
   intro n q A hq
+  obtain ⟨tagBound, _, htagBound⟩ := M.exists_tag_length_bound_of_length_eq
   refine (succProbability_encForgeGame_encryptThenMAC_le E M hctLen tagBound A n
     (htagBound n)).trans ?_
   exact hmac n q (etmToMACForger E M tagBound A)
@@ -129,43 +124,14 @@ private def keyTagXorDecrypt (n : ℕ) (k ct : List Bool) : Option (List Bool) :
 private theorem isPPTOn_keyTagXorEncrypt :
     IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun p => keyTagXorEncrypt p.2.1 p.2.2) := by
-  have htake : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => p.2.1.take p.2.2.length)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)
-  have hdrop : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => p.2.1.drop p.2.2.length)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    ComputableInPolyTime.bitsDropWithInput (by fun_prop) (by fun_prop)
-  have hxor : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool =>
-        List.zipWith xor (p.2.1.drop p.2.2.length) p.2.2)
-      (encProd encUnary (encProd encBits encBits)) encBits :=
-    ComputableInPolyTime.bitsZipWithInput xor hdrop (by fun_prop)
-  exact (ComputableInPolyTime.bitsAppend htake hxor).isPPTOn.congr fun ⟨_, _, _⟩ => rfl
+  unfold keyTagXorEncrypt
+  ppt
 
 private theorem computableInPolyTime_keyTagXorDecrypt :
     ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => keyTagXorDecrypt p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encBits encBits)) (encSilentOption encBits) := by
-  let EIn := encProd encUnary (encProd encBits encBits)
-  have htakeCt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.take p.1)
-      EIn encBits := ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)
-  have htakeK : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.1.take p.1)
-      EIn encBits := ComputableInPolyTime.bitsTakeWithInput (by fun_prop) (by fun_prop)
-  have hlen : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.length == 2 * p.1)
-      EIn encBool := ComputableInPolyTime.beq (encB := encUnary) (by fun_prop) (by fun_prop)
-  have heq : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => p.2.2.take p.1 == p.2.1.take p.1)
-      EIn encBool := ComputableInPolyTime.beq (encB := encBits) htakeCt htakeK
-  have hdropK : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.1.drop p.1)
-      EIn encBits := ComputableInPolyTime.bitsDropWithInput (by fun_prop) (by fun_prop)
-  have hdropCt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => p.2.2.drop p.1)
-      EIn encBits := ComputableInPolyTime.bitsDropWithInput (by fun_prop) (by fun_prop)
-  have hzip : ComputableInPolyTime
-      (fun p : ℕ × List Bool × List Bool => List.zipWith xor (p.2.1.drop p.1) (p.2.2.drop p.1))
-      EIn encBits := ComputableInPolyTime.bitsZipWithInput xor hdropK hdropCt
-  exact ComputableInPolyTime.ite (ComputableInPolyTime.bool_and.comp (hlen.prod heq))
-    ((ComputableInPolyTime.optionSome encBits).comp hzip) (ComputableInPolyTime.const none)
+  unfold keyTagXorDecrypt
+  fun_prop
 
 private theorem decrypt_encrypt_keyTagXor :
     ∀ n k, k ∈ (ProbComp.eval (keyTagXorKeyGen n)).support →
@@ -264,19 +230,6 @@ theorem succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le
       rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
         ENNReal.coe_inv (pow_ne_zero n two_ne_zero), ENNReal.coe_pow, ENNReal.coe_ofNat])
 
-/-- Concrete `0`-query bound `(WithinQueries _ 0, (2 ^ n)⁻¹)` for `keyTagXorCipher.encForgeGame`. -/
-theorem keyTagXorCipher_zeroQuery_succWithin :
-    Game.SuccWithin (fun A n => ProbComp.eval (keyTagXorCipher.encForgeGame A n))
-      (fun n (_ : Unit) A => Game.WithinQueries n 0 A)
-      (fun n _ => ((2 : ℝ≥0) ^ n)⁻¹) :=
-  fun n _ A hw => succProbability_encForgeGame_keyTagXorCipher_zeroQueries_le A n hw
-
-private theorem length_flipHeadBit_of_pos {xs : List Bool} (h : 0 < xs.length) :
-    (flipHeadBit xs).length = xs.length := by
-  cases xs with
-  | nil => simp at h
-  | cons _ _ => rfl
-
 /-- `maulCIAdversary` flipping the first payload bit after the `n`-bit authentication prefix
 breaks `keyTagXorCipher.encForgeGame` with exact probability `1` for every `n ≥ 1`. -/
 theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery (n : ℕ) (hn : 1 ≤ n) :
@@ -302,7 +255,11 @@ theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery (n : ℕ) (hn : 1 
     let pay := List.zipWith xor k₂ (List.replicate n false)
     have hpayLen : pay.length = n := by simp [pay, hk₂Len]
     have hflipLen : (flipHeadBit pay).length = n := by
-      rw [length_flipHeadBit_of_pos (hpayLen.symm ▸ hn), hpayLen]
+      cases hp : pay with
+      | nil =>
+        simp [hp] at hpayLen
+        omega
+      | cons _ _ => simp [flipHeadBit, ← hpayLen, hp]
     have htakeK : (k₁ ++ k₂).take n = k₁ := hk₁Len ▸ List.take_left
     have hdropK : (k₁ ++ k₂).drop n = k₂ := hk₁Len ▸ List.drop_left
     have htakeP : (k₁ ++ pay).take n = k₁ := hk₁Len ▸ List.take_left
@@ -322,8 +279,7 @@ theorem succProbability_encForgeGame_keyTagXorCipher_oneQuery (n : ℕ) (hn : 1 
   rw [hgame]
   simp [Game.succProbability]
 
-/-- The `flipHeadBit` payload-mauling adversary is uniformly strict oracle PPT. -/
-theorem isOraclePPT_flipHeadMaul :
+private theorem isOraclePPT_flipHeadMaul :
     IsOraclePPT encBits
       (SymmetricCipher.maulCIAdversary (fun n ct => ct.take n ++ flipHeadBit (ct.drop n))
         false (fun n => 2 * n)) := by

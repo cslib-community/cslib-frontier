@@ -13,21 +13,18 @@ import CslibFrontier.Probability.PMF.Bind
 /-!
 # Concrete `2`-query separation for the lazy-vs-fresh random function hybrid
 
-Concrete query-count resource predicate `WithinRFQueries` and a certified `2`-query repeated-input
-distinguisher `twoQueryRepeatDistinguisher` separating `PRF.idealExperiment` from `freshStep` with
-exact advantage `1 - ((2 : ℝ≥0) ^ n)⁻¹`.
+A certified `2`-query repeated-input distinguisher `twoQueryRepeatDistinguisher` separating
+`PRF.idealExperiment` from `freshStep` with exact advantage `1 - ((2 : ℝ≥0) ^ n)⁻¹`.
 
 ## Main definitions
 
-* `Cslib.Crypto.WithinRFQueries`: query-count budget for `n`-indexed random-function
-  distinguishers.
 * `Cslib.Crypto.twoQueryRepeatDistinguisher`: `2`-query distinguisher querying `(0 : BitString n)`
   twice and checking reply equality.
 
 ## Main results
 
-* `Cslib.Crypto.withinRFQueries_twoQueryRepeatDistinguisher`: query budget certificate
-  `WithinRFQueries n 2`.
+* `Cslib.Crypto.isQueryBounded_twoQueryRepeatDistinguisher`: `2`-query budget certificate
+  `IsQueryBounded 2`.
 * `Cslib.Crypto.eval_idealExperiment_twoQueryRepeatDistinguisher`,
   `Cslib.Crypto.toOuterMeasure_repeated_freshStep_twoQueryRepeat`,
   `Cslib.Crypto.eval_freshStep_twoQueryRepeatDistinguisher_true`: exact output distributions and
@@ -49,14 +46,7 @@ namespace Cslib.Crypto
 open Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### Query-count resource predicate and certified `2`-query distinguisher -/
-
-/-- Query-count predicate at parameter `n` for indexed random-function distinguishers on
-`BitString n`. -/
-@[expose]
-def WithinRFQueries (n q : ℕ)
-    (A : ∀ k, PRF.Adversary (BitString k) (BitString k)) : Prop :=
-  (A n).IsQueryBounded q
+/-! ### Certified `2`-query distinguisher -/
 
 /-- Explicit `2`-query random-function distinguisher querying `(0 : BitString n)` twice and
 checking whether the two replies coincide. -/
@@ -67,9 +57,9 @@ def twoQueryRepeatDistinguisher (n : ℕ) : PRF.Adversary (BitString n) (BitStri
     let y₂ ← ProbOracleComp.query (0 : BitString n)
     return decide (y₁ = y₂)
 
-/-- `twoQueryRepeatDistinguisher n` makes at most `2` oracle queries (`WithinRFQueries n 2`). -/
-theorem withinRFQueries_twoQueryRepeatDistinguisher (n : ℕ) :
-    WithinRFQueries n 2 twoQueryRepeatDistinguisher :=
+/-- `twoQueryRepeatDistinguisher n` makes at most `2` oracle queries. -/
+theorem isQueryBounded_twoQueryRepeatDistinguisher (n : ℕ) :
+    (twoQueryRepeatDistinguisher n).IsQueryBounded 2 :=
   OracleComp.IsCostBounded.bind
     (ProbOracleComp.IsQueryBounded.query (spec := fun _ : BitString n => BitString n)
       (0 : BitString n))

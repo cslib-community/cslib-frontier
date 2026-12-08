@@ -31,8 +31,8 @@ bounded cache for every query still to come. Private samples use none.
   external query on the remaining budget is kept by a query-bounded program.
 * `Cslib.ProbOracleComp.IsQueryBounded.run_interpret_invariant`: a budget-indexed invariant kept by
   every external query holds after a query-bounded program.
-* `Cslib.ProbOracleComp.runWith_of_isQueryBounded_zero`: a `0`-query program ignores the
-  external oracle and preserves state.
+* `Cslib.ProbOracleComp.runWith_of_isQueryBounded_zero`: evaluating a `0`-query program against any
+  two stateful oracles on the same initial state yields the same output and state distribution.
 -/
 
 public section

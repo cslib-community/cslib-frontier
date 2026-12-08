@@ -8,24 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Converse reduction and bit-leak separation for bitwise public-key encryption
+# Converse reduction for bitwise public-key encryption
 
-Zero-loss single-bit converse reduction and certified advantage-`1` bit-leak distinguisher for
-`Cslib.Crypto.Encryption.bitwiseEncrypt` from
+Zero-loss single-bit converse reduction for `Cslib.Crypto.Encryption.bitwiseEncrypt` from
 `CslibFrontier/Crypto/Computational/Encryption/Bitwise.lean`.
 
 ## Main definitions
 
 * `Cslib.Crypto.Encryption.singleToWordAdversary`: lifts any single-bit `Adversary` to a `1`-bit
   `WordAdversary`.
-* `Cslib.Crypto.Encryption.wordBitProbeAdversary`: deterministic polynomial-time word adversary
-  applying a bit-recovery `probe` to the first ciphertext coordinate.
 
 ## Main results
 
@@ -36,10 +32,6 @@ Zero-loss single-bit converse reduction and certified advantage-`1` bit-leak dis
 * `Cslib.Crypto.Encryption.indcpa_of_indcpaOn_bitwiseEncrypt`: asymptotic converse showing that
   `INDCPAOn valid encBits keyGen (bitwiseEncrypt encrypt)` (in particular `WordINDCPA`) implies
   single-bit `INDCPA keyGen encrypt` whenever `valid` admits all `1`-bit pairs.
-* `Cslib.Crypto.Encryption.isPPT_wordBitProbeAdversary`,
-  `Cslib.Crypto.Encryption.advantage_bitwiseEncrypt_wordBitProbeAdversary_eq_one`: PPT certificate
-  and exact advantage `1` against `bitwiseEncrypt` whenever a polynomial-time `probe` recovers
-  single-bit encryptions.
 
 ## References
 
@@ -139,71 +131,5 @@ theorem indcpa_of_indcpaOn_bitwiseEncrypt
   simpa only [eval_gameOn_singleToWordAdversary valid keyGen encrypt D false _ (h1 _),
     eval_gameOn_singleToWordAdversary valid keyGen encrypt D true _ (h1 _)] using
     h (singleToWordAdversary D) (isPPT_singleToWordAdversary hD)
-
-/-! ### Certified bit-leak attack and exact advantage-1 separation -/
-
-/-- Deterministic polynomial-time probe adversary against `bitwiseEncrypt`: selects the `1`-bit
-challenge pair `([false], [true])` and applies `probe` to the first ciphertext coordinate via
-`bitwiseDecrypt`. -/
-@[expose]
-def wordBitProbeAdversary (probe : List Bool → Bool) : WordAdversary where
-  choose _ _ := pure (([false], [true]), [])
-  guess _ _ ct := pure ((bitwiseDecrypt (fun _ c => probe c) [] ct).headD false)
-
-/-- `wordBitProbeAdversary probe` is uniform strict PPT whenever `probe` is computable in
-polynomial time. -/
-theorem isPPT_wordBitProbeAdversary {probe : List Bool → Bool}
-    (hprobe : ComputableInPolyTime probe encBits encBool) :
-    (wordBitProbeAdversary probe).IsPPT where
-  choose :=
-    (ComputableInPolyTime.const (([false], [true]), ([] : List Bool))).isPPTOn.congr fun _ => rfl
-  guess := by
-    have hdec := computableInPolyTime_bitwiseDecrypt (decrypt := fun _ c => probe c)
-      (hprobe.comp (ComputableInPolyTime.snd encBits encBits))
-    have hpair : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool => (([] : List Bool), x.2.2))
-        encGuessInput (encProd encBits encBits) := by
-      dsimp only [encGuessInput]; fun_prop
-    have hdecIn := hdec.comp hpair
-    have hhead : ComputableInPolyTime
-        (fun x : ℕ × List Bool × List Bool =>
-          (bitwiseDecrypt (fun _ c => probe c) [] x.2.2).headD false)
-        encGuessInput encBool :=
-      ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
-        hdecIn).of_enc_eq fun _ => rfl
-    exact hhead.isPPTOn.congr fun ⟨_, _, _⟩ => rfl
-
-/-- If `probe` recovers `false`/`true` bit encryptions on `(keyGen n).support` and `valid` accepts
-`([false], [true])`, then `wordBitProbeAdversary probe` achieves exact advantage `1` against
-`bitwiseEncrypt encrypt`. -/
-theorem advantage_bitwiseEncrypt_wordBitProbeAdversary_eq_one
-    (valid : ℕ → List Bool → List Bool → List Bool → Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encrypt : ℕ → List Bool → Bool → ProbComp (List Bool))
-    (probe : List Bool → Bool) (n : ℕ)
-    (h1 : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, valid n keys.1 [false] [true] = true)
-    (hprobe : ∀ keys ∈ (ProbComp.eval (keyGen n)).support, ∀ b : Bool,
-      ∀ ct ∈ (ProbComp.eval (encrypt n keys.1 b)).support, probe ct = b) :
-    advantage (gameOn valid keyGen (bitwiseEncrypt encrypt) (wordBitProbeAdversary probe)) n =
-      1 := by
-  have hside (b : Bool) :
-      ProbComp.eval
-          (gameOn valid keyGen (bitwiseEncrypt encrypt) (wordBitProbeAdversary probe) b n) =
-        PMF.pure b := by
-    rw [← PMF.bind_const (ProbComp.eval (keyGen n)) (PMF.pure b)]
-    simp only [gameOn, wordBitProbeAdversary, ChoiceOut.msg₀_mk, ChoiceOut.msg₁_mk,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-    refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-    simp only [h1 keys hkeys, ↓reduceIte]
-    have hbit : (if b then ([true] : List Bool) else [false]) = [b] := by cases b <;> rfl
-    rw [hbit]
-    simp only [bitwiseEncrypt, List.mapM_cons, List.mapM_nil, ProbComp.eval_map,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-      PMF.pure_map, bitwiseDecrypt_encList, List.map_cons, List.map_nil]
-    rw [← PMF.bind_const (ProbComp.eval (encrypt n keys.1 b)) (PMF.pure b)]
-    refine PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
-    simp only [hprobe keys hkeys b ct hct, List.headD_cons]
-  rw [advantage, hside false, hside true]
-  simp [Game.succProbability]
 
 end Cslib.Crypto.Encryption
