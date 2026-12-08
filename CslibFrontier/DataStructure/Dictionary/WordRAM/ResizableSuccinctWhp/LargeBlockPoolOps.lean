@@ -10,9 +10,9 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Logic.Function.UpdateKernel
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Order.SuccPred.Nat
-import Mathlib.Tactic.Linarith
 
 /-!
 # Deamortized Hysteresis, Top-Boundary Debt, and Bounded-Swap `BlockPoolState` Operations
@@ -174,10 +174,8 @@ private theorem CoreValid.unresLen_ge_of_idle_bucket {bp : BlockPoolState} (hv :
     (Nat.add_le_add hr (sum_r_act_ge hact_ge)).trans
       ((Finset.sum_insert hb_not).symm.le.trans (Finset.sum_le_sum_of_subset hsub))
   rw [hv.sum_r_eq_tail_supply] at hsum_ge
-  by_contra hlt
-  have hmul : (bp.unresLen + 1) * bp.K ≤ m * bp.K := Nat.mul_le_mul_right bp.K (by omega)
-  rw [Nat.add_one_mul] at hmul
-  nlinarith
+  stride_omega [Nat.add_mul bp.unresLen bp.actBucketCount bp.K,
+    Nat.mul_left_comm bp.actBucketCount 4 bp.K]
 
 private theorem CoreValid.unresLen_ge_five_of_promote {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hc0 : bp.actCode b = 0) (hr5 : 5 * bp.K ≤ bp.r b)
@@ -207,11 +205,9 @@ private theorem CoreValid.unresLen_ge_three_of_slab {bp : BlockPoolState} (hv : 
       Finset.card_pos.mpr ⟨b₀, mem_filter.mpr ⟨mem_range.mpr hb₀, hc₀⟩⟩
     have hsum_ge : bp.actBucketCount * (4 * bp.K) ≤ ∑ x ∈ Finset.range bp.M, bp.r x :=
       (sum_r_act_ge hact_ge).trans (Finset.sum_le_sum_of_subset (filter_subset _ _))
-    rw [hv.sum_r_eq_tail_supply] at hsum_ge
-    by_contra hlt3
-    have hmul : (bp.unresLen + 1) * bp.K ≤ 3 * bp.K := Nat.mul_le_mul_right bp.K (by omega)
-    rw [Nat.add_one_mul] at hmul
-    nlinarith
+    rw [hv.sum_r_eq_tail_supply, Nat.add_mul, Nat.mul_left_comm] at hsum_ge
+    have h1 := Nat.le_mul_of_pos_left bp.K hpos_act
+    exact Nat.lt_of_mul_lt_mul_right (show 2 * bp.K < bp.unresLen * bp.K by omega)
 
 /-- Per-block evacuation work measure for an arbitrary physical block `P` (bounded by `2 * K`
 under `CoreValid` when `P < bFull`, vanishing iff `blkTag P = 0`). -/
@@ -417,10 +413,8 @@ theorem CoreValid.prom_q_lt_of_bktCount_le {bp : BlockPoolState} (hv : bp.CoreVa
       have := hv.K_ge
       omega
   unfold bktCount at hle
-  by_contra hge
-  have hmul : bp.maxSlabs * bp.K ≤ bp.q b * bp.K :=
-    Nat.mul_le_mul_right _ (Nat.le_of_not_lt hge)
-  linarith
+  clear * - hle hr1
+  stride_omega
 
 /-- Mid-operation step invariant allowing bucket `bTick` up to `t ≤ 16` remaining rebalance ticks
 while every other bucket satisfies resting hysteresis (`t = 0`). -/
@@ -2245,9 +2239,7 @@ private theorem commitPopBktBack_fields {bp₁ : BlockPoolState} (hbal₁ : bp�
       exact Or.inl (by omega)
   · rw [← hns_sub]
     by_cases hPl : P < bp'.bFull
-    · have h1 := Nat.mul_le_mul_right bp₁.K (heff_lt P hPl off)
-      rw [Nat.add_one_mul] at h1
-      omega
+    · stride_omega [heff_lt P hPl off]
     · rw [show P = bp'.bFull by omega, heff_top]
       have := hdom.resolve_left hPl
       omega
