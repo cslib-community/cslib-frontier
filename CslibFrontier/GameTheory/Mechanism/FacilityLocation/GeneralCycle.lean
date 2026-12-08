@@ -10,6 +10,7 @@ module
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Cycle
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.NearVertex
 import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Interval
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -639,14 +640,13 @@ private lemma dartProp0_of_fst_fixed {d : W.graph.Dart} (hcore : InCycleCore W d
     rw [hpt_val (by positivity), hpt_val (by positivity)]
     have hdiff : min 1 (((k + 2 : ℕ) : ℝ) * s) - min 1 ((k : ℝ) * s) ≤ 2 * s := by
       rcases le_total 1 ((k : ℝ) * s) with h1 | h1
-      · rw [min_eq_left h1, min_eq_left (by push_cast; linarith)]; linarith
-      · rw [min_eq_right h1]; linarith [min_le_right 1 (((k + 2 : ℕ) : ℝ) * s),
-          show (((k + 2 : ℕ) : ℝ) * s) = (k : ℝ) * s + 2 * s by push_cast; ring]
+      · rw [min_eq_left h1, min_eq_left (by cast_linarith only [h1, hs_pos])]; linarith
+      · rw [min_eq_right h1]; cast_linarith only [min_le_right 1 (((k + 2 : ℕ) : ℝ) * s)]
     calc _ ≤ 2 * s * W.weight d.edge := mul_le_mul_of_nonneg_right hdiff hw.le
       _ = δ := by dsimp only [s]; field_simp
   have hstep_le (k : ℕ) : (pt (k * s) : ℝ) ≤ pt ((k + 2 : ℕ) * s) := by
     rw [hpt_val (by positivity), hpt_val (by positivity)]
-    exact min_le_min le_rfl (by push_cast; linarith)
+    exact min_le_min le_rfl (by cast_linarith only [hs_pos])
   have hblocks : ∀ k : ℕ, ∀ u v : unitInterval,
       u ∈ Set.Icc (pt (k * s)) (pt ((k + 2 : ℕ) * s)) →
       v ∈ Set.Icc (pt (k * s)) (pt ((k + 2 : ℕ) * s)) → (u : ℝ) ≤ v →
@@ -683,13 +683,13 @@ private lemma dartProp0_of_fst_fixed {d : W.graph.Dart} (hcore : InCycleCore W d
         have ha_eq : (a : ℝ) = ((k + 1 : ℕ) : ℝ) * s := by
           rw [hpt_val (by positivity)]; exact min_eq_right h1.le
         have hac : (a : ℝ) < c := by
-          rw [ha_eq, hpt_val (by positivity)]; exact lt_min h1 (by push_cast; linarith)
+          rw [ha_eq, hpt_val (by positivity)]; exact lt_min h1 (by cast_linarith only [hs_pos])
         have hka : (pt (k * s) : ℝ) ≤ a := by
           rw [hpt_val (by positivity), ha_eq]
-          exact (min_le_right _ _).trans (by push_cast; linarith)
+          exact (min_le_right _ _).trans (by cast_linarith only [hs_pos])
         have hcb : (c : ℝ) ≤ pt ((k + 1 + 2 : ℕ) * s) := by
           rw [hpt_val (by positivity), hpt_val (by positivity)]
-          exact min_le_min le_rfl (by push_cast; linarith)
+          exact min_le_min le_rfl (by cast_linarith only [hs_pos])
         exact single_dart_left_of_fixed W hf_sp hf_unam hδ_pos hδ_w hδ_v hcore (hstep_le (k + 1))
           (hlen (k + 1)) hac hcb (ih a c ⟨hka, hac.le⟩ ⟨hka.trans hac.le, le_rfl⟩ hac.le)
   intro t₁ t₂ ht12 hgap
@@ -705,7 +705,8 @@ private lemma dartProp0_of_fst_fixed {d : W.graph.Dart} (hcore : InCycleCore W d
   have hlo : (pt (k * s) : ℝ) ≤ t₁ :=
     (hpt_val (by positivity)).trans_le ((min_le_right _ _).trans hk_le)
   have hhi : (t₂ : ℝ) ≤ pt ((k + 2 : ℕ) * s) := by
-    rw [hpt_val (by positivity)]; exact le_min t₂.property.2 (by push_cast at ht1_lt ⊢; linarith)
+    rw [hpt_val (by positivity)]
+    exact le_min t₂.property.2 (by cast_linarith only [ht1_lt, hgap_s])
   exact hblocks k t₁ t₂ ⟨hlo, ht12.trans hhi⟩ ⟨hlo.trans ht12, hhi⟩ ht12
 
 omit hf_unam hδ_pos in
@@ -1255,7 +1256,7 @@ private lemma finTwo_cycleCoreDictator_of_agent0
     | succ k ih =>
       exact fun a ha b hb hd => hstep (δ₀ + (k : ℝ) * (η / 2))
         (by linarith [mul_nonneg (Nat.cast_nonneg k) (show 0 ≤ η / 2 by positivity)]) ih a ha b hb
-        (by push_cast at hd; linarith)
+        (by cast_linarith only [hd])
   intro a ha b hb
   obtain ⟨k, hk⟩ := exists_nat_gt ((dist a b - δ₀) / (η / 2))
   exact hind k a ha b hb (by have := (div_lt_iff₀ (by positivity : 0 < η / 2)).mp hk; linarith)

@@ -51,6 +51,8 @@ the Kővári–Sós–Turán bound.
   `2 * d + k ≤ U + 1`) or `2 ^ d * (U - d).choose k` (when `2 * k ≤ U - d + 1`).
 * `Nat.prod_choose_partition_mul_pow_factorial`: ordered equal-block partition identity
   `(∏ i : Fin F, ((F - i.val) * m).choose m) * m.factorial ^ F = (F * m).factorial`.
+* `Nat.pow_four_add_one_eq_choose`: binomial expansion
+  `(m + 1) ^ 4 = 1 + 15 * m + 50 * C(m, 2) + 60 * C(m, 3) + 24 * C(m, 4)`.
 -/
 
 public section
@@ -287,5 +289,23 @@ theorem choose_div_choose_le_pow {M q : ℕ} (hMq : M ≤ q) (hq : 0 < q) (j : �
   have hqp : (0 : ℝ) < (q : ℝ) ^ j := pow_pos (Nat.cast_pos.mpr hq) j
   rw [div_pow, div_le_div_iff₀ hqj hqp]
   linarith
+
+/-- Binomial expansion `(m + 1) ^ 4 = 1 + 15 * m + 50 * C(m, 2) + 60 * C(m, 3) + 24 * C(m, 4)`. -/
+theorem pow_four_add_one_eq_choose (m : ℕ) :
+    (m + 1) ^ 4 = 1 + 15 * m + 50 * m.choose 2 + 60 * m.choose 3 + 24 * m.choose 4 := by
+  rcases m with _ | _ | _ | n
+  · decide
+  · decide
+  · decide
+  · have h2 : 2 * (n + 3).choose 2 = (n + 2) * (n + 3) := by
+      simpa [Nat.descFactorial_succ, Nat.factorial] using
+        ((n + 3).descFactorial_eq_factorial_mul_choose 2).symm
+    have h3 : 6 * (n + 3).choose 3 = (n + 1) * (n + 2) * (n + 3) := by
+      simpa [Nat.descFactorial_succ, Nat.factorial, mul_assoc] using
+        ((n + 3).descFactorial_eq_factorial_mul_choose 3).symm
+    have h4 : 24 * (n + 3).choose 4 = n * ((n + 1) * (n + 2) * (n + 3)) := by
+      simpa [Nat.descFactorial_succ, Nat.factorial, mul_assoc] using
+        ((n + 3).descFactorial_eq_factorial_mul_choose 4).symm
+    nlinarith
 
 end Nat

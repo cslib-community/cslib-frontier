@@ -75,8 +75,8 @@ private theorem poly_root : ComputableInPolyTime (fun p : WorkLog × ℕ => root
   rintro p v ⟨⟨constraint, port, parentVariable⟩, outputs⟩ he
   have hb := length_le_encList_of_mem encWorkExpansion he
   have hr : (encNat parentVariable).length ≤
-      (encWorkExpansion ((constraint, port, parentVariable), outputs)).length := by
-    enc_len [encWorkExpansion, encRecord, encOccurrenceRecord]
+      (encWorkExpansion ⟨(constraint, port, parentVariable), outputs⟩).length := by
+    enc_len [encWorkExpansion_apply, encWorkExpansionFields, encRecord, encOccurrenceRecord]
   dsimp only [encWorkLog]
   split <;> omega
 
@@ -86,13 +86,22 @@ private theorem poly_partners : ComputableInPolyTime
     (encProd encInput encRecord) (encList encRecord) := by
   fun_prop [partners]
 
-/-- Scan parameters: roots, older log and input port, each preceding field framed. -/
-private abbrev ScanArgs := List ℕ × WorkLog × Record
-private abbrev encScanArgs := encProd (encList encNat) (encProd encWorkLog encRecord)
+/-- Scan parameters: roots, older log and input port. -/
+private structure ScanArgs where
+  /-- Original root variable names. -/
+  roots : List ℕ
+  /-- Completed older work log. -/
+  log : WorkLog
+  /-- Input positional record being expanded. -/
+  input : Record
+
+/-- Roots and older log are framed in order, followed by the input record. -/
+private enc_structure encScanArgs : ScanArgs where
+  roots : (encList encNat), log : encWorkLog, input : encRecord
 
 private theorem poly_scanStep : ComputableInPolyTime
     (fun p : (ScanArgs × ScanState) × Record =>
-      scanStep p.1.1.1 p.1.1.2.1 p.1.1.2.2 p.1.2 p.2)
+      scanStep p.1.1.roots p.1.1.log p.1.1.input p.1.2 p.2)
     (encProd (encProd encScanArgs encScanState) encRecord) encScanState := by
   fun_prop [scanStep]
 
@@ -104,10 +113,10 @@ private theorem scanStep_size (rs : List ℕ) (es : WorkLog) (a b : Record) (s :
   split
   · omega
   · split
-    · enc_len [encScanState, encList_append]
+    · enc_len [encScanState_apply, encScanStateFields, encList_append]
     · split
       · omega
-      · simp [encScanState]; omega
+      · simp [encScanState_apply, encScanStateFields]; omega
 
 @[local fun_prop]
 private theorem poly_scan : ComputableInPolyTime
@@ -122,8 +131,9 @@ private theorem poly_scan : ComputableInPolyTime
         (encProd encRecord (encProd (encList encRecord) (encList encRecord)))))
       (encList encRecord) := by fun_prop
   refine ComputableInPolyTime.foldlWith_of_bounded_growth
-    (par := fun p : List ℕ × WorkLog × Record × List Record × List Record => (p.1, p.2.1, p.2.2.1))
-    (step := fun p s b => scanStep p.1 p.2.1 p.2.2 s b)
+    (par := fun p : List ℕ × WorkLog × Record × List Record × List Record =>
+      ⟨p.1, p.2.1, p.2.2.1⟩)
+    (step := fun p s b => scanStep p.roots p.log p.input s b)
     (encP := encScanArgs) (encA := encRecord) (encL := encList encRecord)
     (by fun_prop) hlist (by fun_prop) poly_scanStep
     (growth := fun p => 4 * (encList encRecord p.2.2.2.2).length + 4)
@@ -156,7 +166,7 @@ private theorem step_size (input : Input) (s : State) :
   split
   · omega
   · cases hn : remaining.find? (fun (_, _, vertex) => visited (roots input) log vertex) with
-    | none => simp [encState]; omega
+    | none => simp [encState_apply, encStateFields]; omega
     | some a =>
       simp only [Option.elim_some]
       split
@@ -164,35 +174,38 @@ private theorem step_size (input : Input) (s : State) :
         have ha' := length_le_encList_of_mem encRecord ha
         have hp : (encList encRecord (partners input a)).length ≤ B :=
           ComputableInDegree.length_encList_filter_le _ _ _
-        have hs := scan_size (roots input) log a (partners input a) ([], none)
+        have hs := scan_size (roots input) log a (partners input a) ⟨[], none⟩
         change (encScanState (scan (roots input) log a [] (partners input a))).length ≤
-          (encScanState ([], none)).length + 2 * _ at hs
+          (encScanState ⟨[], none⟩).length + 2 * _ at hs
         generalize ho : scan (roots input) log a [] (partners input a) = out at *
         rcases out with ⟨os, event⟩
         have hos : (encList encRecord os).length ≤ B + 1 := by
-          enc_len [encScanState] at hs
+          enc_len [encScanState_apply, encScanStateFields] at hs
         cases event with
         | none =>
           have hf := ComputableInDegree.length_encList_filter_le encRecord
-            (fun b => decide (b ∉ used ((a, os) :: log))) remaining
+            (fun b => decide (b ∉ used (⟨a, os⟩ :: log))) remaining
           simp only [Option.elim_none]
-          have h1 : (encState ((a, os) :: log,
-              remaining.filter (fun b => decide (b ∉ used ((a, os) :: log))), none)).length ≤
-              (encState ((a, os) :: log, remaining, none)).length := by
-            simp only [encState, length_encProd]
+          have h1 : (encState ⟨⟨a, os⟩ :: log,
+              remaining.filter (fun b => decide (b ∉ used (⟨a, os⟩ :: log))), none⟩).length ≤
+              (encState ⟨⟨a, os⟩ :: log, remaining, none⟩).length := by
+            simp only [encState_apply, encStateFields, length_encProd]
             gcongr
-          exact h1.trans (by enc_len [encState, encWorkLog, encWorkExpansion])
+          exact h1.trans (by
+            enc_len [encState_apply, encStateFields, encWorkLog,
+              encWorkExpansion_apply, encWorkExpansionFields])
         | some b =>
           have hb : (encRecord b).length ≤ 2 * B + 2 := by
-            enc_len [encScanState] at hs
-          simp [encState, encEvent, -Cslib.Encoding.length_encList]
+            enc_len [encScanState_apply, encScanStateFields] at hs
+          simp [encState_apply, encStateFields, encEvent_apply, encEventFields,
+            -Cslib.Encoding.length_encList]
           omega
-      next => simp [encState]; omega
+      next => simp [encState_apply, encStateFields]; omega
 
 @[local fun_prop]
 private theorem poly_loop : ComputableInPolyTime
     (fun input => (step input)^[(CSP.occurrences input.body).length + 1]
-      ([], CSP.occurrences input.body, none)) encInput encState := by
+      ⟨[], CSP.occurrences input.body, none⟩) encInput encState := by
   refine ComputableInPolyTime.iterateWithInput_of_bounded_growth
     (by fun_prop) (by fun_prop) poly_step
     (growth := fun input => 32 * (encList encRecord (CSP.occurrences input.body)).length + 32)

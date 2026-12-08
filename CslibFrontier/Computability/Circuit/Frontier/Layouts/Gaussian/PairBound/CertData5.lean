@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Pair
 /-!
 # Exact interval certificate shard 5 for matched-pair Gaussian majorant
 
-Shard 5 of 8 discharging 59 leaf subtrees (`4`
-intermediate sub-boxes) of the `6`-dimensional matched-pair certificate.
+Shard 5 of 8: subdivision proofs for 4 intermediate sub-boxes of the `6`-dimensional
+matched-pair certificate, which refer to 59 separately certified leaf boxes.
 
 ## Main definitions
 
@@ -23,7 +23,7 @@ intermediate sub-boxes) of the `6`-dimensional matched-pair certificate.
 ## Main results
 
 * `Cslib.Circuits.Frontier.Gaussian.PairBound.Cert.midCert_5_0` ..
-  `midCert_5_3`: `Certified2` witnesses for shard 5.
+  `midCert_5_3`: the intermediate sub-boxes of shard 5 are `Certified`.
 -/
 
 public section
@@ -34,8288 +34,1748 @@ private def leafBox_0 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-1439010), 1358403⟩
 
-private def leafTree_0 : Certificate :=
-  .clamp .empty
-
-private theorem leafCert_0 : Certified1 leafBox_0 :=
-  ⟨leafTree_0, by decide⟩
+private theorem leafCert_0 : Certified leafBox_0 :=
+  .of_steps []
+    [.clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_1 : BoxI :=
   ⟨95710000, 97140000, 94280000, 95710000, 82498250, 83748374,
    0, 2500250, 2500250, 5000500, (-1432935), 1355511⟩
 
-private def leafTree_1 : Certificate :=
-  .clamp
-    (.split 1 94995000
-      (.schur false)
-      (.clamp
-        (.split 0 96425000
-          (.schur false)
-          (.split 0 96782500
-            (.schur false)
-            (.split 2 83123312
-              (.schur false)
-              (.split 1 95352500
-                (.schur false)
-                (.split 4 3750374
-                  (.clamp
-                    (.split 3 1250124
-                      (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-                        64102308, 64102308, 111656755, 50957807, 52307576, 51637970,
-                        .determinant 64706795⟩)
-                      (.clamp
-                        (.planar ⟨.exterior, 3, 2, 10, 1, 2, 3,
-                          0, 138749181, 116202363, 50957807, 52307576, 51637970,
-                          .determinant 66481004⟩))))
-                  (.clamp
-                    (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-                      0, 137409589, 102393073, 50957807, 52307576, 51637970,
-                      .determinant 71436221⟩)))))))))
-
-private theorem leafCert_1 : Certified1 leafBox_1 :=
-  ⟨leafTree_1, by decide⟩
+private theorem leafCert_1 : Certified leafBox_1 :=
+  .of_steps []
+    [.clamp, .split 1, .schur false, .clamp, .split 0, .schur false, .split 0, .schur false,
+     .split 2, .schur false, .split 1, .schur false, .split 4, .clamp, .split 3,
+     .ext .det 3 2 10 1 1 3 6410 6410 11166, .clamp, .ext .det 3 2 10 1 2 3 0 13875 11620, .clamp,
+     .ext .det 3 2 10 1 1 3 0 13741 10239]
+    (by decide +kernel)
 
 private def leafBox_2 : BoxI :=
   ⟨95710000, 96425000, 94280000, 95710000, 83748374, 84998500,
    0, 2500250, 2500250, 5000500, (-1431395), 1354562⟩
 
-private def leafTree_2 : Certificate :=
-  .clamp
-    (.split 1 94995000
-      (.clamp .empty)
-      (.split 2 84373436
-        (.clamp .empty)
-        (.split 4 3750374
-          (.split 3 1250124
-            (.clamp
-              (.split 4 3125312
-                (.split 1 95352500
-                  (.clamp
-                    (.planar ⟨.interior 5561308650, 2, 2, 10, 1, 2, 10,
-                      70797642, 70797642, 103539628, 48123515, 49740850, 48939699,
-                      .determinant 64222883⟩))
-                  (.clamp
-                    (.split 3 625062
-                      (.planar ⟨.interior 6008743074, 2, 2, 10, 2, 2, 10,
-                        71467438, 71467438, 98756190, 48304909, 49917007, 49118405,
-                        .determinant 67064142⟩)
-                      (.clamp
-                        (.split 3 937592
-                          (.planar ⟨.interior 6082315497, 2, 2, 10, 1, 2, 10,
-                            70797642, 70797642, 99284734, 48304909, 49917007, 49118405,
-                            .determinant 67489040⟩)
-                          (.clamp
-                            (.planar ⟨.interior 6183924142, 2, 2, 10, 1, 2, 3,
-                              69374590, 69374590, 99899302, 48304909, 49917007, 49118405,
-                              .determinant 68051269⟩)))))))
-                (.split 4 3437842
-                  (.clamp
-                    (.planar ⟨.interior 6440497391, 2, 2, 10, 1, 2, 10,
-                      70797642, 70797642, 98342045, 48123515, 49917007, 49029133,
-                      .determinant 69006557⟩))
-                  (.planar ⟨.interior 6709294282, 2, 2, 10, 1, 2, 10,
-                    70797642, 70797642, 96038849, 48123515, 49917007, 49029133,
-                    .determinant 69783112⟩))))
-            (.split 1 95352500
-              (.clamp
-                (.split 4 3125312
-                  (.split 0 96067500
-                    (.schur false)
-                    (.clamp
-                      (.planar ⟨.interior 5991892463, 2, 2, 5, 1, 2, 3,
-                        71719882, 71719882, 109858148, 48304248, 49740850, 49028726,
-                        .determinant 65171301⟩)))
-                  (.clamp
-                    (.planar ⟨.interior 6390983315, 2, 2, 5, 1, 2, 3,
-                      71719882, 71719882, 102953986, 48123515, 49740850, 48939699,
-                      .determinant 66040849⟩))))
-              (.split 4 3125312
-                (.clamp
-                  (.split 3 1875186
-                    (.split 4 2812780
-                      (.split 0 96067500
-                        (.clamp
-                          (.planar ⟨.exterior, 0, 2, 10, 1, 2, 3,
-                            69374590, 69374590, 99775645, 48304909, 49741492, 49029378,
-                            .determinant 64321111⟩))
-                        (.clamp
-                          (.planar ⟨.interior 6260156540, 2, 2, 10, 1, 2, 3,
-                            69374590, 69374590, 104712469, 48485295, 49917007, 49207270,
-                            .determinant 68784851⟩)))
-                      (.planar ⟨.interior 6476189537, 2, 2, 10, 1, 2, 3,
-                        69374590, 69374590, 100270966, 48304909, 49917007, 49118405,
-                        .determinant 69542939⟩))
-                    (.clamp
-                      (.split 0 96067500
-                        (.clamp
-                          (.planar ⟨.interior 5940081655, 0, 2, 5, 1, 3, 3,
-                            63928532, 63928532, 101387407, 48304909, 49741492, 49029378,
-                            .determinant 65021514⟩))
-                        (.split 5 (-34960)
-                          (.clamp
-                            (.planar ⟨.interior 6305165227, 2, 2, 5, 1, 3, 3,
-                              63739171, 63739171, 106670448, 48485295, 49917007, 49207270,
-                              .determinant 65385507⟩))
-                          (.split 5 212842
-                            (.planar ⟨.interior 6444374591, 2, 2, 5, 1, 2, 3,
-                              71719882, 71719882, 106670448, 48485295, 49917007, 49207270,
-                              .determinant 66829129⟩)
-                            (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                              0, 125912282, 106670448, 48485295, 49917007, 49207270,
-                              .determinant 71545501⟩)))))))
-                (.split 0 96067500
-                  (.clamp
-                    (.planar ⟨.interior 6356288854, 0, 2, 5, 1, 2, 3,
-                      71719882, 71719882, 95762229, 48304909, 49741492, 49029378,
-                      .determinant 65866613⟩))
-                  (.split 5 (-38158)
-                    (.clamp
-                      (.planar ⟨.interior 6729621386, 2, 2, 5, 1, 2, 3,
-                        71719882, 71719882, 100655051, 48485295, 49917007, 49207270,
-                        .determinant 66097765⟩))
-                    (.split 5 216648
-                      (.split 3 1875186
-                        (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                          71719882, 71719882, 99414913, 48485295, 49917007, 49207270,
-                          .determinant 66617434⟩)
-                        (.clamp
-                          (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                            0, 143439763, 102182272, 48485295, 49917007, 49207270,
-                            .determinant 68242303⟩)))
-                      (.clamp
-                        (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                          0, 143439763, 100655051, 48485295, 49917007, 49207270,
-                          .determinant 74817484⟩))))))))
-          (.split 3 1250124
-            (.clamp
-              (.split 1 95352500
-                (.clamp
-                  (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                    72473137, 72473137, 91508110, 48123515, 49740850, 48939699,
-                    .determinant 65652067⟩))
-                (.clamp
-                  (.split 4 4375436
-                    (.split 0 96067500
-                      (.clamp
-                        (.planar ⟨.exterior, 0, 2, 5, 1, 1, 10,
-                          63522131, 63522131, 87538610, 48304909, 49741492, 49029378,
-                          .determinant 64858366⟩))
-                      (.clamp
-                        (.planar ⟨.interior 7387168552, 2, 2, 5, 1, 1, 10,
-                          72473137, 72473137, 91786211, 48485295, 49917007, 49207270,
-                          .determinant 71659343⟩)))
-                    (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                      72473137, 72473137, 83006005, 48304909, 49917007, 49118405,
-                      .determinant 75706774⟩)))))
-            (.clamp
-              (.split 4 4375436
-                (.split 3 1875186
-                  (.split 1 95352500
-                    (.clamp
-                      (.planar ⟨.exterior, 2, 2, 5, 1, 2, 10,
-                        73142933, 73142933, 96572206, 48123515, 49740850, 48939699,
-                        .determinant 65781582⟩))
-                    (.clamp
-                      (.planar ⟨.interior 7920559148, 2, 2, 5, 1, 2, 10,
-                        0, 146285867, 91568415, 48304909, 49917007, 49118405,
-                        .determinant 74797930⟩)))
-                  (.clamp .empty))
-                (.clamp .empty)))))))
-
-private theorem leafCert_2 : Certified1 leafBox_2 :=
-  ⟨leafTree_2, by decide⟩
+private theorem leafCert_2 : Certified leafBox_2 :=
+  .of_steps []
+    [.clamp, .split 1, .clamp, .empty, .split 2, .clamp, .empty, .split 4, .split 3, .clamp,
+     .split 4, .split 1, .clamp, .int .det 2 2 10 1 2 10 7080 7080 10354, .clamp, .split 3,
+     .int .det 2 2 10 2 2 10 7147 7147 9876, .clamp, .split 3,
+     .int .det 2 2 10 1 2 10 7080 7080 9928, .clamp, .int .det 2 2 10 1 2 3 6937 6937 9990,
+     .split 4, .clamp, .int .det 2 2 10 1 2 10 7080 7080 9834,
+     .int .det 2 2 10 1 2 10 7080 7080 9604, .split 1, .clamp, .split 4, .split 0, .schur false,
+     .clamp, .int .det 2 2 5 1 2 3 7172 7172 10986, .clamp, .int .det 2 2 5 1 2 3 7172 7172 10295,
+     .split 4, .clamp, .split 3, .split 4, .split 0, .clamp, .ext .det 0 2 10 1 2 3 6937 6937 9978,
+     .clamp, .int .det 2 2 10 1 2 3 6937 6937 10471, .int .det 2 2 10 1 2 3 6937 6937 10027, .clamp,
+     .split 0, .clamp, .int .det 0 2 5 1 3 3 6393 6393 10139, .split 5, .clamp,
+     .int .det 2 2 5 1 3 3 6374 6374 10667, .split 5, .int .det 2 2 5 1 2 3 7172 7172 10667,
+     .ext .det 2 2 5 1 2 3 0 12591 10667, .split 0, .clamp, .int .det 0 2 5 1 2 3 7172 7172 9576,
+     .split 5, .clamp, .int .det 2 2 5 1 2 3 7172 7172 10066, .splitAt 5 216648, .split 3,
+     .ext .det 2 2 5 1 2 3 7172 7172 9941, .clamp, .ext .det 2 2 5 1 2 3 0 14344 10218, .clamp,
+     .ext .det 2 2 5 1 2 3 0 14344 10066, .split 3, .clamp, .split 1, .clamp,
+     .ext .det 2 2 5 1 1 10 7247 7247 9151, .clamp, .split 4, .split 0, .clamp,
+     .ext .det 0 2 5 1 1 10 6352 6352 8754, .clamp, .int .det 2 2 5 1 1 10 7247 7247 9179,
+     .ext .det 2 2 5 1 1 10 7247 7247 8301, .clamp, .split 4, .split 3, .split 1, .clamp,
+     .ext .det 2 2 5 1 2 10 7314 7314 9657, .clamp, .int .det 2 2 5 1 2 10 0 14629 9157, .clamp,
+     .empty, .clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_3 : BoxI :=
   ⟨96425000, 97140000, 94280000, 94995000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1387575), 1327117⟩
 
-private def leafTree_3 : Certificate :=
-  .clamp
-    (.split 2 84373436
-      (.clamp .empty)
-      (.split 3 1250124
-        (.clamp
-          (.split 1 94637500
-            (.clamp
-              (.planar ⟨.exterior, 3, 1, 10, 1, 2, 10,
-                70797642, 70797642, 122089746, 48120859, 49737637, 48936761,
-                .determinant 64869949⟩))
-            (.split 0 96782500
-              (.clamp
-                (.planar ⟨.interior 5906209894, 3, 1, 10, 1, 2, 10,
-                  70797642, 70797642, 114258658, 48302925, 49739564, 49027422,
-                  .determinant 64626461⟩))
-              (.clamp
-                (.split 4 3125312
-                  (.clamp
-                    (.planar ⟨.interior 6419760132, 3, 1, 10, 1, 2, 10,
-                      70797642, 70797642, 122971416, 48482659, 49914446, 49204673,
-                      .determinant 69139953⟩))
-                  (.planar ⟨.interior 6849957805, 3, 1, 10, 1, 2, 10,
-                    63742172, 63742172, 118644231, 48482659, 49914446, 49204673,
-                    .determinant 70567866⟩))))))
-        (.split 1 94637500
-          (.clamp
-            (.split 3 1875186
-              (.clamp
-                (.planar ⟨.interior 6296160702, 3, 1, 5, 1, 2, 3,
-                  71719882, 71719882, 125453891, 48120859, 49737637, 48936761,
-                  .determinant 65570819⟩))
-              (.clamp
-                (.planar ⟨.interior 6726119269, 3, 1, 5, 1, 2, 3,
-                  71719882, 71719882, 129661610, 48120859, 49737637, 48936761,
-                  .determinant 66785318⟩))))
-          (.split 0 96782500
-            (.clamp
-              (.split 3 1875186
-                (.clamp
-                  (.planar ⟨.interior 6125868787, 3, 1, 5, 1, 2, 3,
-                    71719882, 71719882, 117218791, 48302925, 49739564, 49027422,
-                    .determinant 65213895⟩))
-                (.clamp
-                  (.planar ⟨.interior 6481628743, 3, 1, 5, 1, 2, 3,
-                    71719882, 71719882, 120900912, 48302925, 49739564, 49027422,
-                    .determinant 66223725⟩))))
-            (.clamp
-              (.split 4 3125312
-                (.clamp
-                  (.split 3 1875186
-                    (.planar ⟨.interior 6776897090, 3, 1, 10, 1, 2, 3,
-                      69374590, 69374590, 126532412, 48482659, 49914446, 49204673,
-                      .determinant 70759374⟩)
-                    (.clamp
-                      (.split 3 2187718
-                        (.planar ⟨.interior 7034756660, 3, 1, 5, 1, 2, 3,
-                          71719882, 71719882, 129700968, 48482659, 49914446, 49204673,
-                          .determinant 71912971⟩)
-                        (.clamp
-                          (.planar ⟨.interior 7371697183, 3, 1, 5, 1, 3, 3,
-                            73285941, 73285941, 132455272, 48482659, 49914446, 49204673,
-                            .determinant 73447413⟩))))))
-                (.split 3 1875186
-                  (.planar ⟨.interior 7299853494, 3, 1, 5, 1, 2, 10,
-                    73142933, 73142933, 122079921, 48482659, 49914446, 49204673,
-                    .determinant 72910885⟩)
-                  (.split 2 84685968
-                    (.clamp .empty)
-                    (.clamp
-                      (.planar ⟨.interior 8082672069, 3, 1, 5, 1, 2, 3,
-                        0, 143439763, 126342883, 48482659, 49382340, 48934736,
-                        .determinant 77035965⟩))))))))))
-
-private theorem leafCert_3 : Certified1 leafBox_3 :=
-  ⟨leafTree_3, by decide⟩
+private theorem leafCert_3 : Certified leafBox_3 :=
+  .of_steps []
+    [.clamp, .split 2, .clamp, .empty, .split 3, .clamp, .split 1, .clamp,
+     .ext .det 3 1 10 1 2 10 7080 7080 12209, .split 0, .clamp,
+     .int .det 3 1 10 1 2 10 7080 7080 11426, .clamp, .split 4, .clamp,
+     .int .det 3 1 10 1 2 10 7080 7080 12297, .int .det 3 1 10 1 2 10 6374 6374 11864, .split 1,
+     .clamp, .split 3, .clamp, .int .det 3 1 5 1 2 3 7172 7172 12545, .clamp,
+     .int .det 3 1 5 1 2 3 7172 7172 12966, .split 0, .clamp, .split 3, .clamp,
+     .int .det 3 1 5 1 2 3 7172 7172 11722, .clamp, .int .det 3 1 5 1 2 3 7172 7172 12090, .clamp,
+     .split 4, .clamp, .split 3, .int .det 3 1 10 1 2 3 6937 6937 12653, .clamp, .split 3,
+     .int .det 3 1 5 1 2 3 7172 7172 12970, .clamp, .int .det 3 1 5 1 3 3 7329 7329 13246, .split 3,
+     .int .det 3 1 5 1 2 10 7314 7314 12208, .split 2, .clamp, .empty, .clamp,
+     .int .det 3 1 5 1 2 3 0 14344 12634]
+    (by decide +kernel)
 
 private def leafBox_4 : BoxI :=
   ⟨96425000, 97140000, 94995000, 95710000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1387575), 1327117⟩
 
-private def leafTree_4 : Certificate :=
-  .clamp
-    (.split 3 1250124
-      (.split 2 84373436
-        (.clamp
-          (.split 0 96782500
-            (.clamp
-              (.split 4 3125312
-                (.clamp
-                  (.planar ⟨.interior 6291797414, 3, 2, 10, 1, 2, 3,
-                    69374590, 69374590, 109528026, 49564063, 51130087, 50353975,
-                    .determinant 66000925⟩))
-                (.clamp
-                  (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                    70127846, 70127846, 105366386, 49564063, 51130087, 50353975,
-                    .determinant 66760474⟩))))
-            (.split 1 95352500
-              (.clamp
-                (.planar ⟨.interior 6761697714, 3, 2, 10, 1, 2, 3,
-                  69374590, 69374590, 116410469, 49739561, 51128837, 50439872,
-                  .determinant 66947638⟩))
-              (.clamp
-                (.split 4 3125312
-                  (.split 0 96961250
-                    (.clamp
-                      (.planar ⟨.interior 6775341435, 3, 2, 10, 1, 2, 3,
-                        64437206, 64437206, 111677525, 49916044, 51215540, 50570893,
-                        .determinant 69111805⟩))
-                    (.clamp
-                      (.split 3 625062
-                        (.planar ⟨.interior 7217066312, 3, 2, 10, 1, 2, 3,
-                          64437206, 64437206, 114634020, 50003412, 51300851, 50657211,
-                          .determinant 72552160⟩)
-                        (.clamp
-                          (.split 4 2812780
-                            (.clamp
-                              (.planar ⟨.interior 7305500447, 3, 2, 10, 1, 2, 3,
-                                64437206, 64437206, 116792703, 50003412, 51300851, 50657211,
-                                .determinant 73705947⟩))
-                            (.planar ⟨.interior 7564694745, 3, 2, 10, 1, 2, 3,
-                              64437206, 64437206, 114785365, 50003412, 51300851, 50657211,
-                              .determinant 74794904⟩))))))
-                  (.split 0 96961250
-                    (.clamp
-                      (.planar ⟨.interior 7282218397, 3, 2, 10, 1, 1, 10,
-                        64813834, 64813834, 107273744, 49916044, 51215540, 50570893,
-                        .determinant 70633766⟩))
-                    (.clamp
-                      (.split 3 625062
-                        (.planar ⟨.interior 7793732774, 3, 2, 10, 1, 1, 10,
-                          64813834, 64813834, 110131811, 50003412, 51300851, 50657211,
-                          .determinant 74518846⟩)
-                        (.clamp
-                          (.split 5 33168
-                            (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                              65148732, 65148732, 111272419, 50003412, 51300851, 50657211,
-                              .determinant 68858951⟩)
-                            (.clamp
-                              (.planar ⟨.interior 8274925413, 3, 2, 10, 1, 1, 3,
-                                0, 128204616, 111272419, 50003412, 51300851, 50657211,
-                                .determinant 77815104⟩))))))))))))
-        (.split 5 (-13118)
-          (.split 5 (-668704)
-            (.clamp
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                141595284, 0, 110143455, 48484307, 50266199, 49383956,
-                .correlation 94708493 24824661 90748370⟩))
-            (.split 5 (-340910)
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                130297464, 0, 110143455, 48484307, 50266199, 49383956, .determinant 71634494⟩)
-              (.split 4 3125312
-                (.split 0 96782500
-                  (.planar ⟨.interior 6241958905, 3, 2, 10, 1, 2, 10,
-                    65148732, 65148732, 109189923, 48484307, 50091907, 49295490,
-                    .determinant 65090196⟩)
-                  (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                    65148732, 65148732, 115560216, 48663700, 50266199, 49472265,
-                    .determinant 65281702⟩))
-                (.planar ⟨.interior 7050825745, 3, 2, 10, 1, 2, 10,
-                  65148732, 65148732, 107776921, 48484307, 50266199, 49383956,
-                  .determinant 65477843⟩))))
-          (.split 5 642730
-            (.split 5 314806
-              (.split 4 3125312
-                (.split 5 150844
-                  (.planar ⟨.interior 6613241725, 3, 2, 10, 1, 2, 10,
-                    65148732, 65148732, 112241619, 48484307, 50266199, 49383956,
-                    .determinant 64840129⟩)
-                  (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                    0, 130297464, 112241619, 48484307, 50266199, 49383956, .determinant 66653186⟩))
-                (.planar ⟨.interior 7267779659, 3, 2, 10, 1, 2, 10,
-                  65148732, 65148732, 107776921, 48484307, 50266199, 49383956,
-                  .determinant 67492596⟩))
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                0, 130297464, 110143455, 48484307, 50266199, 49383956, .determinant 76646328⟩))
-            (.split 4 3125312
-              (.clamp
-                (.planar ⟨.exterior, 3, 2, 10, 2, 1, 3,
-                  0, 138749181, 112241619, 48484307, 50266199, 49383956,
-                  .correlation 95883994 31968633 92821752⟩))
-              (.planar ⟨.exterior, 3, 2, 5, 2, 1, 3,
-                0, 143439763, 107776921, 48484307, 50266199, 49383956, .unit⟩)))))
-      (.clamp
-        (.split 5 15274
-          (.split 5 (-617426)
-            (.split 0 96782500
-              (.clamp
-                (.planar ⟨.exterior, 3, 2, 10, 1, 2, 3,
-                  128874412, 0, 111540912, 48484307, 51130087, 49828522, .determinant 78795350⟩))
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 3,
-                138749181, 0, 118595137, 48663700, 51300851, 50003413,
-                .correlation 91552183 14960584 85078129⟩))
-            (.split 5 (-301076)
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 3,
-                128874412, 0, 114908464, 48484307, 51300851, 49916044, .determinant 68946985⟩)
-              (.split 4 3125312
-                (.split 3 1875186
-                  (.planar ⟨.interior 6776274700, 3, 2, 10, 1, 2, 3,
-                    64437206, 64437206, 115388830, 48484307, 51300851, 49916044,
-                    .determinant 64413830⟩)
-                  (.planar ⟨.interior 7176807584, 3, 2, 10, 1, 2, 3,
-                    64437206, 64437206, 119091234, 48484307, 51300851, 49916044,
-                    .determinant 65103576⟩))
-                (.split 3 1875186
-                  (.planar ⟨.exterior, 3, 2, 10, 1, 2, 3,
-                    69374590, 69374590, 110913535, 48484307, 51300851, 49916044,
-                    .determinant 64855104⟩)
-                  (.clamp
-                    (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                      0, 131219703, 114472342, 48484307, 51300851, 49916044,
-                      .determinant 65981977⟩))))))
-          (.split 5 647842
-            (.split 5 331558
-              (.split 4 3125312
-                (.split 5 173416
-                  (.split 3 1875186
-                    (.planar ⟨.interior 6932086287, 3, 2, 10, 1, 2, 3,
-                      0, 128874412, 115388830, 48484307, 51300851, 49916044, .determinant 65894942⟩)
-                    (.planar ⟨.interior 7408017146, 3, 2, 5, 1, 2, 3,
-                      0, 131219703, 119091234, 48484307, 51300851, 49916044,
-                      .determinant 67200966⟩))
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                    0, 143439763, 117042329, 48484307, 51300851, 49916044, .determinant 70556513⟩))
-                (.split 5 173416
-                  (.split 0 96782500
-                    (.planar ⟨.interior 7376107652, 3, 2, 5, 1, 2, 3,
-                      0, 143439763, 109195907, 48484307, 51130087, 49828522, .determinant 68060334⟩)
-                    (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                      0, 131219703, 116122879, 48663700, 51300851, 50003413,
-                      .determinant 68736457⟩))
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                    0, 143439763, 112502903, 48484307, 51300851, 49916044, .determinant 73367708⟩)))
-              (.split 5 489700
-                (.split 0 96782500
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                    0, 143439763, 111540912, 48484307, 51130087, 49828522, .determinant 77601986⟩)
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                    0, 131219703, 118595137, 48663700, 51300851, 50003413,
-                    .correlation 80105950 22966320 61094807⟩))
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 143439763, 114908464, 48484307, 51300851, 49916044,
-                  .correlation 85357764 29730511 73130857⟩)))
-            (.split 0 96782500
-              (.clamp
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 131219703, 111540912, 48484307, 51130087, 49828522,
-                  .correlation 90959008 37760301 83989972⟩))
-              (.split 1 95352500
-                (.clamp
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                    0, 131219703, 121284902, 48663700, 51128837, 49915324,
-                    .correlation 91957931 39879558 85817711⟩))
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 143439763, 115844833, 48844070, 51300851, 50091346, .unit⟩)))))))
-
-private theorem leafCert_4 : Certified1 leafBox_4 :=
-  ⟨leafTree_4, by decide⟩
+private theorem leafCert_4 : Certified leafBox_4 :=
+  .of_steps []
+    [.clamp, .split 3, .split 2, .clamp, .split 0, .clamp, .split 4, .clamp,
+     .int .det 3 2 10 1 2 3 6937 6937 10953, .clamp, .ext .det 3 2 10 1 1 10 7013 7013 10537,
+     .split 1, .clamp, .int .det 3 2 10 1 2 3 6937 6937 11641, .clamp, .split 4, .split 0, .clamp,
+     .int .det 3 2 10 1 2 3 6444 6444 11168, .clamp, .split 3,
+     .int .det 3 2 10 1 2 3 6444 6444 11463, .clamp, .split 4, .clamp,
+     .int .det 3 2 10 1 2 3 6444 6444 11679, .int .det 3 2 10 1 2 3 6444 6444 11479, .split 0,
+     .clamp, .int .det 3 2 10 1 1 10 6481 6481 10727, .clamp, .split 3,
+     .int .det 3 2 10 1 1 10 6481 6481 11013, .clamp, .split 5,
+     .ext .det 3 2 10 1 2 10 6515 6515 11127, .clamp, .int .det 3 2 10 1 1 3 0 12820 11127,
+     .split 5, .split 5, .clamp, .ext .corr 3 2 10 1 2 10 14160 0 11014, .split 5,
+     .ext .det 3 2 10 1 2 10 13030 0 11014, .split 4, .split 0,
+     .int .det 3 2 10 1 2 10 6515 6515 10919, .ext .det 3 2 10 1 2 10 6515 6515 11556,
+     .int .det 3 2 10 1 2 10 6515 6515 10778, .split 5, .split 5, .split 4, .split 5,
+     .int .det 3 2 10 1 2 10 6515 6515 11224, .ext .det 3 2 10 1 2 10 0 13030 11224,
+     .int .det 3 2 10 1 2 10 6515 6515 10778, .ext .det 3 2 10 1 2 10 0 13030 11014, .split 4,
+     .clamp, .ext .corr 3 2 10 2 1 3 0 13875 11224, .ext .unit 3 2 5 2 1 3 0 14344 10778, .clamp,
+     .split 5, .split 5, .split 0, .clamp, .ext .det 3 2 10 1 2 3 12887 0 11154,
+     .ext .corr 3 2 10 1 2 3 13875 0 11860, .split 5, .ext .det 3 2 10 1 2 3 12887 0 11491,
+     .split 4, .split 3, .int .det 3 2 10 1 2 3 6444 6444 11539,
+     .int .det 3 2 10 1 2 3 6444 6444 11909, .split 3, .ext .det 3 2 10 1 2 3 6937 6937 11091,
+     .clamp, .ext .det 3 2 5 1 2 3 0 13122 11447, .split 5, .split 5, .split 4, .split 5, .split 3,
+     .int .det 3 2 10 1 2 3 0 12887 11539, .int .det 3 2 5 1 2 3 0 13122 11909,
+     .ext .det 3 2 5 1 2 3 0 14344 11704, .split 5, .split 0, .int .det 3 2 5 1 2 3 0 14344 10920,
+     .ext .det 3 2 5 1 2 3 0 13122 11612, .ext .det 3 2 5 1 2 3 0 14344 11250, .split 5, .split 0,
+     .ext .det 3 2 5 1 2 3 0 14344 11154, .ext .corr 3 2 5 1 2 3 0 13122 11860,
+     .ext .corr 3 2 5 1 2 3 0 14344 11491, .split 0, .clamp, .ext .corr 3 2 5 1 2 3 0 13122 11154,
+     .split 1, .clamp, .ext .corr 3 2 5 1 2 3 0 13122 12128, .ext .unit 3 2 5 1 2 3 0 14344 11584]
+    (by decide +kernel)
 
 private def leafBox_5 : BoxI :=
   ⟨96425000, 97140000, 94280000, 95710000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1429085), 1353514⟩
 
-private def leafTree_5 : Certificate :=
-  .clamp
-    (.split 1 94995000
-      (.split 3 1250124
-        (.clamp
-          (.split 0 96782500
-            (.clamp
-              (.planar ⟨.exterior, 3, 1, 5, 1, 1, 10,
-                72473137, 72473137, 106829713, 48120859, 50784947, 49474627,
-                .determinant 65981749⟩))
-            (.clamp
-              (.split 4 4375436
-                (.clamp
-                  (.planar ⟨.interior 7553895747, 3, 1, 10, 1, 1, 10,
-                    70127846, 70127846, 116174983, 48300940, 50956242, 49650120,
-                    .determinant 73280576⟩))
-                (.planar ⟨.exterior, 3, 1, 5, 1, 1, 10,
-                  72473137, 72473137, 109820941, 48300940, 50956242, 49650120,
-                  .determinant 77168097⟩)))))
-        (.split 3 1875186
-          (.split 4 4375436
-            (.clamp
-              (.split 0 96782500
-                (.clamp
-                  (.planar ⟨.exterior, 3, 1, 5, 1, 2, 10,
-                    64914817, 64914817, 112496472, 48120859, 50784947, 49474627,
-                    .determinant 66166661⟩))
-                (.clamp
-                  (.planar ⟨.interior 8194794517, 3, 1, 5, 1, 2, 10,
-                    0, 146285867, 119475838, 48300940, 50956242, 49650120,
-                    .determinant 77057218⟩))))
-            (.clamp .empty))
-          (.clamp .empty)))
-      (.split 3 1250124
-        (.split 5 37794
-          (.split 4 4375436
-            (.split 5 (-606166)
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                130297464, 0, 102581123, 48484307, 51300851, 49916044,
-                .correlation 95519523 21694499 92180554⟩)
-              (.split 0 96782500
-                (.planar ⟨.interior 7640491881, 3, 2, 10, 1, 1, 10,
-                  64813834, 64813834, 99753138, 48484307, 51130087, 49828522,
-                  .determinant 70159522⟩)
-                (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                  64813834, 64813834, 105654895, 48663700, 51300851, 50003413,
-                  .determinant 71127363⟩)))
-            (.clamp
-              (.planar ⟨.interior 9467727449, 3, 2, 5, 1, 1, 10,
-                72473137, 72473137, 95797114, 48484307, 51300851, 49916044,
-                .determinant 73981674⟩)))
-          (.split 5 681200
-            (.split 5 359496
-              (.split 4 4375436
-                (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                  0, 129627668, 102581123, 48484307, 51300851, 49916044, .determinant 69833321⟩)
-                (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                  65986480, 65986480, 95797114, 48484307, 51300851, 49916044,
-                  .determinant 72442797⟩))
-              (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                0, 144946275, 99368093, 48484307, 51300851, 49916044,
-                .correlation 85741071 19099107 73919012⟩))
-            (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-              0, 144946275, 99368093, 48484307, 51300851, 49916044, .unit⟩)))
-        (.clamp
-          (.split 2 84373436
-            (.clamp
-              (.planar ⟨.exterior, 3, 2, 5, 1, 1, 3,
-                0, 142100172, 103863854, 49564063, 51300851, 50440585,
-                .correlation 98900042 41825935 98088463⟩))
-            (.split 5 649286
-              (.split 4 4375436
-                (.split 3 1875186
-                  (.split 5 324642
-                    (.planar ⟨.interior 8629672885, 3, 2, 5, 1, 2, 10,
-                      66321378, 66321378, 104923745, 48484307, 50266199, 49383956,
-                      .determinant 72237116⟩)
-                    (.planar ⟨.exterior, 3, 2, 5, 1, 2, 10,
-                      0, 132642755, 104923745, 48484307, 50266199, 49383956,
-                      .correlation 84789222 26154949 71945282⟩))
-                  (.clamp
-                    (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                      0, 131219703, 108371930, 48484307, 50266199, 49383956,
-                      .correlation 90573233 47806003 83277523⟩)))
-                (.clamp
-                  (.planar ⟨.exterior, 3, 2, 13, 1, 1, 10,
-                    0, 135954709, 99201046, 48484307, 50266199, 49383956,
-                    .correlation 98272172 46278590 96996145⟩)))
-              (.planar ⟨.exterior, 3, 2, 13, 1, 1, 3,
-                0, 150063670, 103025482, 48484307, 50266199, 49383956, .unit⟩))))))
-
-private theorem leafCert_5 : Certified1 leafBox_5 :=
-  ⟨leafTree_5, by decide⟩
+private theorem leafCert_5 : Certified leafBox_5 :=
+  .of_steps []
+    [.clamp, .split 1, .split 3, .clamp, .split 0, .clamp, .ext .det 3 1 5 1 1 10 7247 7247 10683,
+     .clamp, .split 4, .clamp, .int .det 3 1 10 1 1 10 7013 7013 11617,
+     .ext .det 3 1 5 1 1 10 7247 7247 10982, .split 3, .split 4, .clamp, .split 0, .clamp,
+     .ext .det 3 1 5 1 2 10 6491 6491 11250, .clamp, .int .det 3 1 5 1 2 10 0 14629 11948, .clamp,
+     .empty, .clamp, .empty, .split 3, .split 5, .split 4, .split 5,
+     .ext .corr 3 2 10 1 2 10 13030 0 10258, .split 0, .int .det 3 2 10 1 1 10 6481 6481 9975,
+     .ext .det 3 2 10 1 1 10 6481 6481 10565, .clamp, .int .det 3 2 5 1 1 10 7247 7247 9580,
+     .split 5, .splitAt 5 359496, .split 4, .ext .det 3 2 10 1 1 10 0 12963 10258,
+     .ext .det 3 2 5 1 1 10 6599 6599 9580, .ext .corr 3 2 5 1 1 10 0 14495 9937,
+     .ext .unit 3 2 5 1 1 10 0 14495 9937, .clamp, .split 2, .clamp,
+     .ext .corr 3 2 5 1 1 3 0 14210 10386, .split 5, .split 4, .split 3, .split 5,
+     .int .det 3 2 5 1 2 10 6632 6632 10492, .ext .corr 3 2 5 1 2 10 0 13264 10492, .clamp,
+     .ext .corr 3 2 5 1 2 3 0 13122 10837, .clamp, .ext .corr 3 2 13 1 1 10 0 13595 9920,
+     .ext .unit 3 2 13 1 1 3 0 15006 10303]
+    (by decide +kernel)
 
 private def leafBox_6 : BoxI :=
   ⟨94280000, 95710000, 95710000, 97140000, 82498250, 83748374,
    0, 2500250, 2500250, 5000500, (-1434104), 1356272⟩
 
-private def leafTree_6 : Certificate :=
-  .clamp
-    (.split 0 94995000
-      (.schur false)
-      (.clamp
-        (.split 1 96425000
-          (.schur false)
-          (.split 1 96782500
-            (.schur false)
-            (.split 2 83123312
-              (.schur false)
-              (.split 0 95352500
-                (.schur false)
-                (.split 1 96961250
-                  (.clamp .empty)
-                  (.split 2 83435842
-                    (.clamp .empty)
-                    (.split 0 95531250
-                      (.clamp .empty)
-                      (.split 4 3750374
-                        (.clamp
-                          (.split 3 1250124
-                            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-                              64102308, 64102308, 71479759, 51129537, 51807603, 51469905,
-                              .determinant 64847310⟩)
-                            (.clamp
-                              (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-                                64437206, 64437206, 73454778, 51129537, 51807603, 51469905,
-                                .determinant 66728410⟩))))
-                        (.clamp
-                          (.split 3 1250124
-                            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                              64813834, 64813834, 59212807, 51129537, 51807603, 51469905,
-                              .determinant 67513158⟩)
-                            (.clamp .empty)))))))))))))
-
-private theorem leafCert_6 : Certified1 leafBox_6 :=
-  ⟨leafTree_6, by decide⟩
+private theorem leafCert_6 : Certified leafBox_6 :=
+  .of_steps []
+    [.clamp, .split 0, .schur false, .clamp, .split 1, .schur false, .split 1, .schur false,
+     .split 2, .schur false, .split 0, .schur false, .split 1, .clamp, .empty, .split 2, .clamp,
+     .empty, .split 0, .clamp, .empty, .split 4, .clamp, .split 3,
+     .ext .det 2 3 10 1 1 3 6410 6410 7148, .clamp, .ext .det 2 3 10 1 2 3 6444 6444 7345, .clamp,
+     .split 3, .ext .det 2 3 10 1 1 10 6481 6481 5921, .clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_7 : BoxI :=
   ⟨94280000, 95710000, 95710000, 96425000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1389063), 1327736⟩
 
-private def leafTree_7 : Certificate :=
-  .clamp
-    (.split 0 94995000
-      (.clamp .empty)
-      (.split 2 84373436
-        (.clamp .empty)
-        (.split 3 1250124
-          (.clamp
-            (.split 4 3125312
-              (.split 0 95352500
-                (.clamp
-                  (.planar ⟨.exterior, 2, 2, 10, 1, 2, 10,
-                    70797642, 70797642, 82772994, 48123515, 49740850, 48939699,
-                    .determinant 64258289⟩))
-                (.clamp
-                  (.split 4 2812780
-                    (.clamp
-                      (.split 3 625062
-                        (.planar ⟨.interior 5970920775, 2, 2, 10, 2, 2, 10,
-                          71467438, 71467438, 86775330, 48304909, 49917007, 49118405,
-                          .determinant 66884975⟩)
-                        (.clamp
-                          (.planar ⟨.interior 6121161657, 2, 2, 10, 1, 2, 3,
-                            69374590, 69374590, 87397930, 48304909, 49917007, 49118405,
-                            .determinant 67770964⟩))))
-                    (.planar ⟨.interior 6356288854, 2, 2, 10, 1, 2, 10,
-                      70797642, 70797642, 85136618, 48304909, 49917007, 49118405,
-                      .determinant 68459327⟩))))
-              (.split 4 3437842
-                (.clamp
-                  (.planar ⟨.interior 6662966047, 2, 2, 10, 1, 2, 10,
-                    70797642, 70797642, 81343872, 48123515, 49917007, 49029133,
-                    .determinant 69365286⟩))
-                (.planar ⟨.interior 7021218590, 2, 2, 10, 1, 2, 10,
-                  70797642, 70797642, 78975344, 48123515, 49917007, 49029133,
-                  .determinant 70334951⟩))))
-          (.split 0 95352500
-            (.clamp
-              (.split 4 3125312
-                (.clamp
-                  (.planar ⟨.interior 6092805659, 2, 2, 5, 1, 2, 3,
-                    71719882, 71719882, 85063329, 48123515, 49740850, 48939699,
-                    .determinant 65241405⟩))
-                (.clamp
-                  (.planar ⟨.interior 6641037443, 2, 2, 5, 1, 2, 3,
-                    71719882, 71719882, 80816066, 48123515, 49740850, 48939699,
-                    .determinant 66224165⟩))))
-            (.split 4 3125312
-              (.clamp
-                (.split 3 1875186
-                  (.split 4 2812780
-                    (.clamp
-                      (.split 1 96067500
-                        (.clamp
-                          (.planar ⟨.exterior, 2, 0, 10, 1, 2, 3,
-                            69374590, 69374590, 91001121, 48304909, 49741492, 49029378,
-                            .determinant 64327004⟩))
-                        (.planar ⟨.interior 6343742439, 2, 2, 10, 1, 2, 3,
-                          69374590, 69374590, 86306265, 48485295, 49917007, 49207270,
-                          .determinant 68916522⟩)))
-                    (.planar ⟨.interior 6610206901, 2, 2, 10, 1, 2, 3,
-                      69374590, 69374590, 86777736, 48304909, 49917007, 49118405,
-                      .determinant 69777615⟩))
-                  (.clamp
-                    (.split 1 96067500
-                      (.clamp
-                        (.planar ⟨.interior 5968474221, 2, 0, 5, 1, 3, 3,
-                          63928532, 63928532, 92182184, 48304909, 49741492, 49029378,
-                          .determinant 65034464⟩))
-                      (.split 5 (-34946)
-                        (.clamp
-                          (.planar ⟨.interior 6373176935, 2, 2, 5, 1, 3, 3,
-                            63739171, 63739171, 87318397, 48485295, 49917007, 49207270,
-                            .determinant 65423697⟩))
-                        (.split 5 212858
-                          (.planar ⟨.interior 6517182392, 2, 2, 5, 1, 2, 3,
-                            71719882, 71719882, 87318397, 48485295, 49917007, 49207270,
-                            .determinant 66901981⟩)
-                          (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                            0, 125912282, 87318397, 48485295, 49917007, 49207270,
-                            .determinant 71740954⟩)))))))
-              (.split 1 96067500
-                (.clamp
-                  (.planar ⟨.interior 6434628083, 2, 0, 5, 1, 2, 3,
-                    71719882, 71719882, 86755707, 48304909, 49741492, 49029378,
-                    .determinant 65919617⟩))
-                (.split 5 (-38140)
-                  (.clamp
-                    (.planar ⟨.interior 6918303304, 2, 2, 5, 1, 2, 3,
-                      71719882, 71719882, 81737368, 48485295, 49917007, 49207270,
-                      .determinant 66235304⟩))
-                  (.split 5 216676
-                    (.split 3 1875186
-                      (.planar ⟨.interior 6778765290, 2, 2, 5, 1, 2, 3,
-                        62956141, 62956141, 80902987, 48485295, 49917007, 49207270,
-                        .determinant 66831889⟩)
-                      (.clamp
-                        (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                          0, 143439763, 82757546, 48485295, 49917007, 49207270,
-                          .determinant 68514626⟩)))
-                    (.clamp
-                      (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                        0, 143439763, 81737368, 48485295, 49917007, 49207270,
-                        .determinant 75579939⟩))))))))))
-
-private theorem leafCert_7 : Certified1 leafBox_7 :=
-  ⟨leafTree_7, by decide⟩
+private theorem leafCert_7 : Certified leafBox_7 :=
+  .of_steps []
+    [.clamp, .split 0, .clamp, .empty, .split 2, .clamp, .empty, .split 3, .clamp, .split 4,
+     .split 0, .clamp, .ext .det 2 2 10 1 2 10 7080 7080 8277, .clamp, .split 4, .clamp, .split 3,
+     .int .det 2 2 10 2 2 10 7147 7147 8678, .clamp, .int .det 2 2 10 1 2 3 6937 6937 8740,
+     .int .det 2 2 10 1 2 10 7080 7080 8514, .split 4, .clamp,
+     .int .det 2 2 10 1 2 10 7080 7080 8134, .int .det 2 2 10 1 2 10 7080 7080 7898, .split 0,
+     .clamp, .split 4, .clamp, .int .det 2 2 5 1 2 3 7172 7172 8506, .clamp,
+     .int .det 2 2 5 1 2 3 7172 7172 8082, .split 4, .clamp, .split 3, .split 4, .clamp, .split 1,
+     .clamp, .ext .det 2 0 10 1 2 3 6937 6937 9100, .int .det 2 2 10 1 2 3 6937 6937 8631,
+     .int .det 2 2 10 1 2 3 6937 6937 8678, .clamp, .split 1, .clamp,
+     .int .det 2 0 5 1 3 3 6393 6393 9218, .split 5, .clamp, .int .det 2 2 5 1 3 3 6374 6374 8732,
+     .split 5, .int .det 2 2 5 1 2 3 7172 7172 8732, .ext .det 2 2 5 1 2 3 0 12591 8732, .split 1,
+     .clamp, .int .det 2 0 5 1 2 3 7172 7172 8676, .split 5, .clamp,
+     .int .det 2 2 5 1 2 3 7172 7172 8174, .split 5, .split 3, .int .det 2 2 5 1 2 3 6296 6296 8090,
+     .clamp, .ext .det 2 2 5 1 2 3 0 14344 8276, .clamp, .ext .det 2 2 5 1 2 3 0 14344 8174]
+    (by decide +kernel)
 
 private def leafBox_8 : BoxI :=
   ⟨94280000, 94995000, 96425000, 97140000, 83748374, 84998500,
    0, 2500250, 2500250, 3750374, (-1388800), 1327638⟩
 
-private def leafTree_8 : Certificate :=
-  .clamp
-    (.split 2 84373436
-      (.clamp .empty)
-      (.split 3 1250124
-        (.split 1 96782500
-          (.clamp
-            (.split 4 3125312
-              (.clamp
-                (.planar ⟨.exterior, 1, 3, 10, 1, 2, 10,
-                  70797642, 70797642, 71782061, 48120859, 49739564, 48937740,
-                  .determinant 64480934⟩))
-              (.clamp
-                (.planar ⟨.exterior, 1, 3, 10, 1, 2, 10,
-                  70797642, 70797642, 67461017, 48120859, 49739564, 48937740,
-                  .determinant 64940273⟩))))
-          (.split 0 94637500
-            (.clamp
-              (.planar ⟨.exterior, 1, 3, 10, 1, 2, 10,
-                70797642, 70797642, 63738137, 48300940, 49737637, 49025467, .determinant 65236490⟩))
-            (.split 2 84685968
-              (.clamp
-                (.planar ⟨.exterior, 1, 3, 10, 1, 2, 10,
-                  70797642, 70797642, 66120868, 49026525, 49914446, 49472644,
-                  .determinant 66270608⟩))
-              (.clamp
-                (.split 4 3125312
-                  (.clamp
-                    (.split 3 625062
-                      (.planar ⟨.interior 6757528068, 1, 3, 10, 2, 2, 10,
-                        64077070, 64077070, 67924701, 48482659, 49382340, 48934736,
-                        .determinant 68521469⟩)
-                      (.clamp
-                        (.planar ⟨.interior 6962599886, 1, 3, 10, 1, 2, 10,
-                          63742172, 63742172, 68345728, 48482659, 49382340, 48934736,
-                          .determinant 69907416⟩))))
-                  (.split 3 625062
-                    (.planar ⟨.exterior, 1, 3, 10, 1, 2, 10,
-                      63742172, 63742172, 63189196, 48482659, 49382340, 48934736,
-                      .determinant 70304935⟩)
-                    (.clamp
-                      (.planar ⟨.interior 7969202756, 1, 3, 10, 1, 2, 10,
-                        63742172, 63742172, 63580870, 48482659, 49382340, 48934736,
-                        .determinant 72607267⟩))))))))
-        (.split 1 96782500
-          (.clamp
-            (.split 4 3125312
-              (.clamp
-                (.planar ⟨.interior 6307798833, 1, 3, 5, 1, 2, 3,
-                  71719882, 71719882, 73556024, 48120859, 49739564, 48937740,
-                  .determinant 65655673⟩))
-              (.clamp
-                (.planar ⟨.interior 6985325276, 1, 3, 5, 1, 2, 3,
-                  71719882, 71719882, 69128192, 48120859, 49739564, 48937740,
-                  .determinant 66917084⟩))))
-          (.split 0 94637500
-            (.clamp
-              (.split 3 1875186
-                (.clamp
-                  (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                    71719882, 71719882, 64720303, 48300940, 49737637, 49025467,
-                    .determinant 66077912⟩))
-                (.clamp
-                  (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                    71719882, 71719882, 65900366, 48300940, 49737637, 49025467,
-                    .determinant 67436439⟩))))
-            (.split 4 3125312
-              (.clamp
-                (.split 1 96961250
-                  (.clamp
-                    (.planar ⟨.interior 6822164927, 1, 3, 5, 1, 2, 3,
-                      71719882, 71719882, 71192081, 48482659, 49827082, 49160420,
-                      .determinant 68538147⟩))
-                  (.split 3 1875186
-                    (.planar ⟨.interior 7259922702, 1, 3, 10, 1, 2, 3,
-                      63030646, 63030646, 68004875, 48572278, 49914446, 49248886,
-                      .determinant 71733769⟩)
-                    (.clamp
-                      (.split 3 2187718
-                        (.planar ⟨.interior 7456045688, 1, 3, 5, 1, 2, 3,
-                          64203292, 64203292, 68946712, 48572278, 49914446, 49248886,
-                          .determinant 72844461⟩)
-                        (.clamp
-                          (.planar ⟨.interior 7701884035, 1, 3, 5, 1, 3, 3,
-                            64986321, 64986321, 69740559, 48572278, 49914446, 49248886,
-                            .determinant 74254311⟩)))))))
-              (.split 5 (-38180)
-                (.clamp
-                  (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                    64203292, 64203292, 65104764, 48482659, 49914446, 49204673,
-                    .determinant 67453313⟩))
-                (.split 5 236054
-                  (.planar ⟨.interior 8022365442, 1, 3, 5, 1, 2, 3,
-                    71719882, 71719882, 65104764, 48482659, 49914446, 49204673,
-                    .determinant 70111987⟩)
-                  (.clamp
-                    (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                      0, 128406583, 65104764, 48482659, 49914446, 49204673,
-                      .correlation 80405612 20570408 61869767⟩)))))))))
-
-private theorem leafCert_8 : Certified1 leafBox_8 :=
-  ⟨leafTree_8, by decide⟩
+private theorem leafCert_8 : Certified leafBox_8 :=
+  .of_steps []
+    [.clamp, .split 2, .clamp, .empty, .split 3, .split 1, .clamp, .split 4, .clamp,
+     .ext .det 1 3 10 1 2 10 7080 7080 7178, .clamp, .ext .det 1 3 10 1 2 10 7080 7080 6746,
+     .split 0, .clamp, .ext .det 1 3 10 1 2 10 7080 7080 6374, .split 2, .clamp,
+     .ext .det 1 3 10 1 2 10 7080 7080 6612, .clamp, .split 4, .clamp, .split 3,
+     .int .det 1 3 10 2 2 10 6408 6408 6792, .clamp, .int .det 1 3 10 1 2 10 6374 6374 6835,
+     .split 3, .ext .det 1 3 10 1 2 10 6374 6374 6319, .clamp,
+     .int .det 1 3 10 1 2 10 6374 6374 6358, .split 1, .clamp, .split 4, .clamp,
+     .int .det 1 3 5 1 2 3 7172 7172 7356, .clamp, .int .det 1 3 5 1 2 3 7172 7172 6913, .split 0,
+     .clamp, .split 3, .clamp, .ext .det 1 3 5 1 2 3 7172 7172 6472, .clamp,
+     .ext .det 1 3 5 1 2 3 7172 7172 6590, .split 4, .clamp, .split 1, .clamp,
+     .int .det 1 3 5 1 2 3 7172 7172 7119, .split 3, .int .det 1 3 10 1 2 3 6303 6303 6800, .clamp,
+     .split 3, .int .det 1 3 5 1 2 3 6420 6420 6895, .clamp, .int .det 1 3 5 1 3 3 6499 6499 6974,
+     .split 5, .clamp, .ext .det 1 3 5 1 2 3 6420 6420 6510, .split 5,
+     .int .det 1 3 5 1 2 3 7172 7172 6510, .clamp, .ext .corr 1 3 5 1 2 3 0 12841 6510]
+    (by decide +kernel)
 
 private def leafBox_9 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84373436,
    0, 1250124, 2500250, 3750374, (-1325816), 1299524⟩
 
-private def leafTree_9 : Certificate :=
-  .clamp
-    (.split 1 96782500
-      (.clamp
-        (.split 4 3125312
-          (.clamp
-            (.planar ⟨.interior 6527587582, 2, 3, 10, 1, 2, 3,
-              69374590, 69374590, 77631948, 49564063, 51130087, 50353975, .determinant 66176991⟩))
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-              70127846, 70127846, 73284474, 49564063, 51130087, 50353975, .determinant 67186804⟩))))
-      (.split 0 95352500
-        (.clamp
-          (.split 3 625062
-            (.clamp
-              (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                70127846, 70127846, 68824881, 49739561, 51128837, 50439872, .determinant 66377220⟩))
-            (.clamp
-              (.planar ⟨.interior 7569677862, 2, 3, 10, 1, 2, 3,
-                69374590, 69374590, 69257002, 49739561, 51128837, 50439872,
-                .determinant 67586670⟩))))
-        (.clamp
-          (.split 4 3125312
-            (.split 1 96961250
-              (.clamp
-                (.planar ⟨.interior 7120549546, 2, 3, 10, 1, 2, 3,
-                  64437206, 64437206, 75332742, 49916044, 51215540, 50570893,
-                  .determinant 69657757⟩))
-              (.clamp
-                (.split 3 625062
-                  (.planar ⟨.interior 7781453221, 2, 3, 10, 1, 2, 3,
-                    64437206, 64437206, 72451616, 50003412, 51300851, 50657211,
-                    .determinant 73899229⟩)
-                  (.clamp
-                    (.split 4 2812780
-                      (.clamp
-                        (.planar ⟨.interior 7687532898, 2, 3, 10, 1, 2, 3,
-                          64437206, 64437206, 73954955, 50003412, 51300851, 50657211,
-                          .determinant 74703678⟩))
-                      (.planar ⟨.interior 8130350007, 2, 3, 10, 1, 2, 3,
-                        64437206, 64437206, 71851416, 50003412, 51300851, 50657211,
-                        .determinant 76377705⟩))))))
-            (.split 1 96961250
-              (.clamp
-                (.planar ⟨.interior 7977059058, 2, 3, 10, 1, 1, 10,
-                  64813834, 64813834, 70692642, 49916044, 51215540, 50570893,
-                  .determinant 71952897⟩))
-              (.clamp
-                (.split 3 625062
-                  (.planar ⟨.interior 8926436854, 2, 3, 10, 1, 1, 10,
-                    64813834, 64813834, 67651728, 50003412, 51300851, 50657211,
-                    .determinant 77598415⟩)
-                  (.clamp
-                    (.split 5 33244
-                      (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                        65148732, 65148732, 68107734, 50003412, 51300851, 50657211,
-                        .determinant 70039080⟩)
-                      (.split 5 362294
-                        (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-                          64102308, 64102308, 68107734, 50003412, 51300851, 50657211,
-                          .determinant 68996561⟩)
-                        (.clamp
-                          (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-                            0, 128204616, 68107734, 50003412, 51300851, 50657211,
-                            .correlation 80809374 25997565 62890962⟩))))))))))))
-
-private theorem leafCert_9 : Certified1 leafBox_9 :=
-  ⟨leafTree_9, by decide⟩
+private theorem leafCert_9 : Certified leafBox_9 :=
+  .of_steps []
+    [.clamp, .split 1, .clamp, .split 4, .clamp, .int .det 2 3 10 1 2 3 6937 6937 7763, .clamp,
+     .ext .det 2 3 10 1 1 10 7013 7013 7328, .split 0, .clamp, .split 3, .clamp,
+     .ext .det 2 3 10 1 1 10 7013 7013 6882, .clamp, .int .det 2 3 10 1 2 3 6937 6937 6926, .clamp,
+     .split 4, .split 1, .clamp, .int .det 2 3 10 1 2 3 6444 6444 7533, .clamp, .split 3,
+     .int .det 2 3 10 1 2 3 6444 6444 7245, .clamp, .split 4, .clamp,
+     .int .det 2 3 10 1 2 3 6444 6444 7395, .int .det 2 3 10 1 2 3 6444 6444 7185, .split 1, .clamp,
+     .int .det 2 3 10 1 1 10 6481 6481 7069, .clamp, .split 3,
+     .int .det 2 3 10 1 1 10 6481 6481 6765, .clamp, .split 5,
+     .ext .det 2 3 10 1 2 10 6515 6515 6811, .split 5, .ext .det 2 3 10 1 1 3 6410 6410 6811,
+     .clamp, .ext .corr 2 3 10 1 1 3 0 12820 6811]
+    (by decide +kernel)
 
 private def leafBox_10 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 84373436, 84998500,
    0, 1250124, 2500250, 3750374, (-1325816), 1299524⟩
 
-private def leafTree_10 : Certificate :=
-  .split 1 96782500
-    (.clamp
-      (.split 0 95352500
-        (.clamp
-          (.split 4 3125312
-            (.clamp
-              (.split 4 2812780
-                (.clamp
-                  (.planar ⟨.interior 6319880338, 2, 3, 10, 1, 2, 10,
-                    70797642, 70797642, 76734266, 48484307, 49916047, 49206296,
-                    .determinant 68348273⟩))
-                (.planar ⟨.interior 6586506347, 2, 3, 10, 1, 2, 10,
-                  65148732, 65148732, 74769002, 48484307, 49916047, 49206296,
-                  .determinant 69032746⟩)))
-            (.clamp
-              (.split 3 625062
-                (.planar ⟨.interior 7061365101, 2, 3, 10, 1, 2, 10,
-                  65148732, 65148732, 71111502, 48484307, 49916047, 49206296,
-                  .determinant 68970418⟩)
-                (.clamp
-                  (.planar ⟨.interior 7328416801, 2, 3, 10, 1, 2, 10,
-                    70797642, 70797642, 71580908, 48484307, 49916047, 49206296,
-                    .determinant 70816931⟩))))))
-        (.split 4 3125312
-          (.split 2 84685968
-            (.clamp
-              (.split 1 96603750
-                (.clamp
-                  (.planar ⟨.interior 6405783190, 2, 3, 10, 1, 2, 10,
-                    65148732, 65148732, 80192783, 49206864, 50004533, 49607508,
-                    .determinant 67129430⟩))
-                (.clamp
-                  (.split 4 2812780
-                    (.clamp
-                      (.planar ⟨.interior 6759689143, 2, 3, 10, 1, 2, 3,
-                        64437206, 64437206, 78645193, 49295489, 50091907, 49695499,
-                        .determinant 70482525⟩))
-                    (.planar ⟨.interior 7059605260, 2, 3, 10, 1, 2, 10,
-                      65148732, 65148732, 76612880, 49295489, 50091907, 49695499,
-                      .determinant 71431207⟩)))))
-            (.split 5 (-10982)
-              (.split 5 (-455064)
-                (.clamp
-                  (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                    130297464, 0, 78746648, 48665014, 49561706, 49115574, .determinant 77365906⟩))
-                (.planar ⟨.interior 6600264676, 2, 3, 10, 1, 2, 10,
-                  65148732, 65148732, 78746648, 48665014, 49561706, 49115574,
-                  .determinant 66472891⟩))
-              (.split 5 433244
-                (.split 3 625062
-                  (.planar ⟨.interior 6583222837, 2, 3, 10, 2, 2, 10,
-                    65483630, 65483630, 78536730, 48665014, 49561706, 49115574,
-                    .determinant 67068149⟩)
-                  (.planar ⟨.interior 6782662342, 2, 3, 10, 1, 2, 3,
-                    64437206, 64437206, 79100284, 48665014, 49561706, 49115574,
-                    .determinant 68309863⟩))
-                (.clamp
-                  (.planar ⟨.exterior, 2, 3, 10, 2, 2, 3,
-                    0, 129544208, 78746648, 48665014, 49561706, 49115574,
-                    .correlation 81392912 22920052 64324932⟩)))))
-          (.split 2 84685968
-            (.clamp
-              (.split 4 3437842
-                (.clamp
-                  (.split 3 625062
-                    (.planar ⟨.interior 7140853613, 2, 3, 10, 1, 2, 10,
-                      65148732, 65148732, 75419305, 49206864, 50091907, 49651523,
-                      .determinant 70466876⟩)
-                    (.clamp
-                      (.planar ⟨.interior 7421673992, 2, 3, 10, 1, 2, 10,
-                        65148732, 65148732, 75948726, 49206864, 50091907, 49651523,
-                        .determinant 72421242⟩))))
-                (.clamp
-                  (.planar ⟨.interior 7946274101, 2, 3, 10, 1, 2, 10,
-                    65148732, 65148732, 73018469, 49206864, 50091907, 49651523,
-                    .determinant 74334836⟩))))
-            (.split 1 96603750
-              (.clamp
-                (.split 0 95531250
-                  (.clamp
-                    (.planar ⟨.interior 7105434646, 2, 3, 10, 1, 2, 10,
-                      65148732, 65148732, 74605104, 48665014, 49384524, 49026318,
-                      .determinant 70336626⟩))
-                  (.split 2 84842234
-                    (.clamp
-                      (.planar ⟨.interior 7369494914, 2, 3, 10, 1, 2, 10,
-                        0, 0, 76253550, 49026540, 49473396, 49250517, .determinant 71723021⟩))
-                    (.clamp
-                      (.planar ⟨.exterior, 2, 3, 10, 1, 2, 4,
-                        0, 0, 76096829, 48755115, 49204933, 48980583, .determinant 76815375⟩)))))
-              (.split 0 95531250
-                (.clamp
-                  (.split 4 3437842
-                    (.clamp
-                      (.planar ⟨.interior 7618287556, 2, 3, 10, 1, 2, 10,
-                        0, 0, 73251749, 48754624, 49472912, 49115309, .determinant 75593992⟩))
-                    (.clamp
-                      (.planar ⟨.interior 8196170661, 2, 3, 10, 1, 2, 10,
-                        0, 0, 70560153, 48754624, 49472912, 49115309, .determinant 77880876⟩))))
-                (.clamp
-                  (.split 4 3437842
-                    (.clamp
-                      (.planar ⟨.interior 8879160029, 2, 3, 10, 1, 2, 10,
-                        0, 0, 74790692, 48844642, 49561706, 49204709,
-                        .correlation 84882654 0 67556809⟩))
-                    (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                      0, 0, 72056371, 48844642, 49561706, 49204709,
-                      .correlation 84882654 0 71842960⟩)))))))))
-    (.split 5 (-13080)
-      (.split 5 (-668670)
-        (.split 0 95352500
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-              130297464, 0, 68499226, 48663700, 50090631, 49383229,
-              .correlation 82741245 27082832 67479325⟩))
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-              130297464, 0, 71293123, 48844070, 50266199, 49561141,
-              .correlation 99281986 28160529 98752409⟩)))
-        (.split 5 (-340874)
-          (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-            130297464, 0, 69856212, 48663700, 50266199, 49472265, .determinant 73734035⟩)
-          (.split 3 625062
-            (.planar ⟨.interior 7711266951, 2, 3, 10, 1, 2, 10,
-              65148732, 65148732, 69679918, 48663700, 50266199, 49472265, .determinant 65826403⟩)
-            (.planar ⟨.interior 7729905177, 2, 3, 10, 1, 2, 10,
-              65148732, 65148732, 70153031, 48663700, 50266199, 49472265, .determinant 65229593⟩))))
-      (.split 5 642762
-        (.split 5 314840
-          (.split 4 3125312
-            (.planar ⟨.interior 7213122509, 2, 3, 10, 1, 2, 10,
-              65148732, 65148732, 72134672, 48663700, 50266199, 49472265, .determinant 67004435⟩)
-            (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-              65148732, 65148732, 67248160, 48663700, 50266199, 49472265, .determinant 68367432⟩))
-          (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-            0, 130297464, 69856212, 48663700, 50266199, 49472265,
-            .correlation 80141392 17030484 61187268⟩))
-        (.split 4 3125312
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 10, 2, 1, 3,
-              0, 128874412, 72134672, 48663700, 50266199, 49472265,
-              .correlation 98792811 34771049 97901998⟩))
-          (.planar ⟨.exterior, 2, 3, 5, 2, 1, 3,
-            0, 131219703, 67248160, 48663700, 50266199, 49472265, .unit⟩))))
-
-private theorem leafCert_10 : Certified1 leafBox_10 :=
-  ⟨leafTree_10, by decide⟩
+private theorem leafCert_10 : Certified leafBox_10 :=
+  .of_steps []
+    [.split 1, .clamp, .split 0, .clamp, .split 4, .clamp, .split 4, .clamp,
+     .int .det 2 3 10 1 2 10 7080 7080 7673, .int .det 2 3 10 1 2 10 6515 6515 7477, .clamp,
+     .split 3, .int .det 2 3 10 1 2 10 6515 6515 7111, .clamp,
+     .int .det 2 3 10 1 2 10 7080 7080 7158, .split 4, .split 2, .clamp, .split 1, .clamp,
+     .int .det 2 3 10 1 2 10 6515 6515 8019, .clamp, .split 4, .clamp,
+     .int .det 2 3 10 1 2 3 6444 6444 7865, .int .det 2 3 10 1 2 10 6515 6515 7661, .split 5,
+     .split 5, .clamp, .ext .det 2 3 10 1 2 10 13030 0 7875, .int .det 2 3 10 1 2 10 6515 6515 7875,
+     .split 5, .split 3, .int .det 2 3 10 2 2 10 6548 6548 7854,
+     .int .det 2 3 10 1 2 3 6444 6444 7910, .clamp, .ext .corr 2 3 10 2 2 3 0 12954 7875, .split 2,
+     .clamp, .split 4, .clamp, .split 3, .int .det 2 3 10 1 2 10 6515 6515 7542, .clamp,
+     .int .det 2 3 10 1 2 10 6515 6515 7595, .clamp, .int .det 2 3 10 1 2 10 6515 6515 7302,
+     .split 1, .clamp, .split 0, .clamp, .int .det 2 3 10 1 2 10 6515 6515 7461, .split 2, .clamp,
+     .int .det 2 3 10 1 2 10 0 0 7625, .clamp, .ext .det 2 3 10 1 2 4 0 0 7610, .split 0, .clamp,
+     .split 4, .clamp, .int .det 2 3 10 1 2 10 0 0 7325, .clamp, .int .det 2 3 10 1 2 10 0 0 7056,
+     .clamp, .split 4, .clamp, .int .corr 2 3 10 1 2 10 0 0 7479, .ext .corr 2 3 10 1 2 10 0 0 7206,
+     .split 5, .split 5, .split 0, .clamp, .ext .corr 2 3 10 1 2 10 13030 0 6850, .clamp,
+     .ext .corr 2 3 10 1 2 10 13030 0 7129, .split 5, .ext .det 2 3 10 1 2 10 13030 0 6986,
+     .split 3, .int .det 2 3 10 1 2 10 6515 6515 6968, .int .det 2 3 10 1 2 10 6515 6515 7015,
+     .split 5, .split 5, .split 4, .int .det 2 3 10 1 2 10 6515 6515 7213,
+     .ext .det 2 3 10 1 2 10 6515 6515 6725, .ext .corr 2 3 10 1 2 10 0 13030 6986, .split 4,
+     .clamp, .ext .corr 2 3 10 2 1 3 0 12887 7213, .ext .unit 2 3 5 2 1 3 0 13122 6725]
+    (by decide +kernel)
 
 private def leafBox_11 : BoxI :=
   ⟨94995000, 95710000, 96425000, 97140000, 83748374, 84998500,
    1250124, 2500250, 2500250, 3750374, (-1359705), 1299553⟩
 
-private def leafTree_11 : Certificate :=
-  .clamp
-    (.split 5 15300
-      (.split 5 (-617412)
-        (.split 4 3125312
-          (.planar ⟨.exterior, 2, 3, 10, 1, 3, 3,
-            141881300, 0, 77008959, 48484307, 51300851, 49916044,
-            .correlation 90410166 17176693 82975174⟩)
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-              128874412, 0, 72281141, 48484307, 51300851, 49916044, .determinant 69398678⟩)))
-        (.split 5 (-301056)
-          (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-            128874412, 0, 74800515, 48484307, 51300851, 49916044, .determinant 69858826⟩)
-          (.split 4 3125312
-            (.split 3 1875186
-              (.planar ⟨.interior 7092912155, 2, 3, 10, 1, 2, 3,
-                69374590, 69374590, 76277571, 48484307, 51300851, 49916044, .determinant 64487017⟩)
-              (.planar ⟨.interior 7383341890, 2, 3, 10, 1, 2, 3,
-                69374590, 69374590, 77901062, 48484307, 51300851, 49916044, .determinant 65187008⟩))
-            (.split 3 1875186
-              (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-                69374590, 69374590, 71594655, 48484307, 51300851, 49916044, .determinant 65088702⟩)
-              (.clamp
-                (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 73118475, 48484307, 51300851, 49916044, .determinant 66352140⟩))))))
-      (.split 5 647884
-        (.split 5 331592
-          (.split 4 3125312
-            (.split 5 173446
-              (.split 3 1875186
-                (.planar ⟨.interior 7272390708, 2, 3, 10, 1, 2, 3,
-                  0, 128874412, 76277571, 48484307, 51300851, 49916044, .determinant 66118792⟩)
-                (.planar ⟨.interior 7635590273, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 77901062, 48484307, 51300851, 49916044, .determinant 67414091⟩))
-              (.planar ⟨.interior 8042577513, 2, 3, 5, 1, 2, 3,
-                0, 131219703, 77008959, 48484307, 51300851, 49916044, .determinant 71007352⟩))
-            (.split 3 1875186
-              (.split 1 96782500
-                (.planar ⟨.interior 7680274087, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 74312271, 48484307, 51130087, 49828522, .determinant 69814495⟩)
-                (.planar ⟨.interior 8613970614, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 68770359, 48663700, 51300851, 50003413, .determinant 71267269⟩))
-              (.split 4 3437842
-                (.planar ⟨.interior 8611734422, 2, 3, 5, 1, 2, 3,
-                  0, 143439763, 74434000, 48484307, 51300851, 49916044, .determinant 72757691⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                    0, 131219703, 71715934, 48484307, 51300851, 49916044,
-                    .determinant 75242890⟩)))))
-          (.split 4 3125312
-            (.split 1 96782500
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 143439763, 79604851, 48484307, 51130087, 49828522,
-                .correlation 80407393 22156175 61874329⟩)
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 131219703, 74323550, 48663700, 51300851, 50003413,
-                .correlation 82448462 23510197 66811089⟩))
-            (.split 1 96782500
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 143439763, 75027466, 48484307, 51130087, 49828522,
-                .correlation 84428356 24510646 71181740⟩)
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 143439763, 69427329, 48663700, 51300851, 50003413,
-                .correlation 87784366 26144408 77990966⟩))))
-        (.split 1 96782500
-          (.clamp
-            (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-              0, 143439763, 77464326, 48484307, 51130087, 49828522,
-              .correlation 93059452 38396215 87808161⟩))
-          (.split 0 95352500
-            (.clamp
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 131219703, 70573864, 48663700, 51128837, 49915324,
-                .correlation 95867967 40824220 92793585⟩))
-            (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-              0, 143439763, 73595972, 48844070, 51300851, 50091346, .unit⟩)))))
-
-private theorem leafCert_11 : Certified1 leafBox_11 :=
-  ⟨leafTree_11, by decide⟩
+private theorem leafCert_11 : Certified leafBox_11 :=
+  .of_steps []
+    [.clamp, .split 5, .split 5, .split 4, .ext .corr 2 3 10 1 3 3 14188 0 7701, .clamp,
+     .ext .det 2 3 10 1 2 3 12887 0 7228, .split 5, .ext .det 2 3 10 1 2 3 12887 0 7480, .split 4,
+     .split 3, .int .det 2 3 10 1 2 3 6937 6937 7628, .int .det 2 3 10 1 2 3 6937 6937 7790,
+     .split 3, .ext .det 2 3 10 1 2 3 6937 6937 7159, .clamp, .ext .det 2 3 5 1 2 3 0 13122 7312,
+     .split 5, .split 5, .split 4, .split 5, .split 3, .int .det 2 3 10 1 2 3 0 12887 7628,
+     .int .det 2 3 5 1 2 3 0 13122 7790, .int .det 2 3 5 1 2 3 0 13122 7701, .split 3, .split 1,
+     .int .det 2 3 5 1 2 3 0 13122 7431, .int .det 2 3 5 1 2 3 0 13122 6877, .split 4,
+     .int .det 2 3 5 1 2 3 0 14344 7443, .clamp, .ext .det 2 3 5 1 2 3 0 13122 7172, .split 4,
+     .split 1, .ext .corr 2 3 5 1 2 3 0 14344 7960, .ext .corr 2 3 5 1 2 3 0 13122 7432, .split 1,
+     .ext .corr 2 3 5 1 2 3 0 14344 7503, .ext .corr 2 3 5 1 2 3 0 14344 6943, .split 1, .clamp,
+     .ext .corr 2 3 5 1 2 3 0 14344 7746, .split 0, .clamp, .ext .corr 2 3 5 1 2 3 0 13122 7057,
+     .ext .unit 2 3 5 1 2 3 0 14344 7360]
+    (by decide +kernel)
 
 private def leafBox_12 : BoxI :=
   ⟨94280000, 95710000, 95710000, 96425000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1250126), 1354450⟩
 
-private def leafTree_12 : Certificate :=
-  .clamp
-    (.split 0 94995000
-      (.clamp .empty)
-      (.split 2 84373436
-        (.clamp .empty)
-        (.split 3 1250124
-          (.clamp
-            (.split 0 95352500
-              (.clamp
-                (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                  72473137, 72473137, 70238455, 48123515, 49740850, 48939699,
-                  .determinant 66347255⟩))
-              (.split 1 96067500
-                (.clamp
-                  (.planar ⟨.exterior, 2, 0, 5, 1, 1, 10,
-                    72473137, 72473137, 75827835, 48304909, 49741492, 49029378,
-                    .determinant 65781483⟩))
-                (.split 2 84685968
-                  (.clamp
-                    (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                      72473137, 72473137, 70712593, 49029132, 49917007, 49475227,
-                      .determinant 67972645⟩))
-                  (.clamp
-                    (.split 4 4375436
-                      (.clamp
-                        (.split 3 625062
-                          (.planar ⟨.exterior, 2, 2, 10, 1, 1, 10,
-                            70127846, 70127846, 73366464, 48485295, 49384928, 48937347,
-                            .determinant 69943393⟩)
-                          (.clamp
-                            (.planar ⟨.interior 7951547761, 2, 2, 5, 1, 2, 10,
-                              73142933, 73142933, 73896808, 48485295, 49384928, 48937347,
-                              .determinant 72555423⟩))))
-                      (.split 3 625062
-                        (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                          63332769, 63332769, 66165132, 48485295, 49384928, 48937347,
-                          .determinant 73492491⟩)
-                        (.clamp
-                          (.planar ⟨.exterior, 2, 2, 5, 1, 1, 10,
-                            72473137, 72473137, 66643421, 48485295, 49384928, 48937347,
-                            .determinant 78503372⟩)))))))))
-          (.split 4 4375436
-            (.clamp
-              (.split 3 1875186
-                (.split 3 1562654
-                  (.planar ⟨.interior 8310568164, 2, 2, 5, 1, 2, 10,
-                    0, 146285867, 75920162, 48123515, 49917007, 49029133, .determinant 74674976⟩)
-                  (.clamp
-                    (.planar ⟨.exterior, 2, 2, 5, 1, 2, 10,
-                      0, 127335334, 76600775, 48123515, 49917007, 49029133,
-                      .determinant 76925557⟩)))
-                (.clamp .empty)))
-            (.clamp .empty)))))
-
-private theorem leafCert_12 : Certified1 leafBox_12 :=
-  ⟨leafTree_12, by decide⟩
+private theorem leafCert_12 : Certified leafBox_12 :=
+  .of_steps []
+    [.clamp, .split 0, .clamp, .empty, .split 2, .clamp, .empty, .split 3, .clamp, .split 0, .clamp,
+     .ext .det 2 2 5 1 1 10 7247 7247 7024, .split 1, .clamp, .ext .det 2 0 5 1 1 10 7247 7247 7583,
+     .split 2, .clamp, .ext .det 2 2 5 1 1 10 7247 7247 7071, .clamp, .split 4, .clamp, .split 3,
+     .ext .det 2 2 10 1 1 10 7013 7013 7337, .clamp, .int .det 2 2 5 1 2 10 7314 7314 7390,
+     .split 3, .ext .det 2 2 5 1 1 10 6333 6333 6617, .clamp, .ext .det 2 2 5 1 1 10 7247 7247 6664,
+     .split 4, .clamp, .split 3, .split 3, .int .det 2 2 5 1 2 10 0 14629 7592, .clamp,
+     .ext .det 2 2 5 1 2 10 0 12734 7660, .clamp, .empty, .clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_13 : BoxI :=
   ⟨94280000, 95710000, 96425000, 97140000, 83748374, 84998500,
    0, 2500250, 3750374, 5000500, (-1250126), 1354450⟩
 
-private def leafTree_13 : Certificate :=
-  .split 3 1250124
-    (.split 0 94995000
-      (.clamp
-        (.split 1 96782500
-          (.clamp
-            (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-              72473137, 72473137, 59042672, 48120859, 50784947, 49474627, .determinant 67723077⟩))
-          (.split 0 94637500
-            (.clamp
-              (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                72473137, 72473137, 52237826, 48300940, 50783060, 49561404, .determinant 69821752⟩))
-            (.clamp
-              (.split 2 84373436
-                (.clamp .empty)
-                (.split 2 84685968
-                  (.clamp
-                    (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                      72473137, 72473137, 53921313, 49026525, 49914446, 49472644,
-                      .determinant 72773535⟩))
-                  (.clamp
-                    (.split 4 4375436
-                      (.clamp
-                        (.split 1 96961250
-                          (.clamp
-                            (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                              64579919, 64579919, 58589669, 48482659, 49294034, 48890239,
-                              .determinant 69642826⟩))
-                          (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                            64579919, 64579919, 55613942, 48572278, 49382340, 48979192,
-                            .determinant 79202576⟩)))
-                      (.split 1 96961250
-                        (.clamp
-                          (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                            64579919, 64579919, 50579402, 48482659, 49294034, 48890239,
-                            .determinant 75577841⟩))
-                        (.planar ⟨.exterior, 1, 3, 5, 1, 1, 10,
-                          64579919, 64579919, 47125780, 48572278, 49382340, 48979192,
-                          .correlation 89037580 0 80399080⟩))))))))))
-      (.split 5 37836
-        (.split 5 (-606144)
-          (.split 0 95352500
-            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-              140255692, 0, 59542294, 48484307, 51128837, 49827881, .unit⟩)
-            (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-              141595284, 0, 62086871, 48665014, 51300851, 50004052, .unit⟩))
-          (.split 5 (-284154)
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                140255692, 0, 59542294, 48484307, 51128837, 49827881,
-                .correlation 82756809 3236216 65305631⟩)
-              (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                140255692, 0, 62086871, 48665014, 51300851, 50004052,
-                .correlation 82691264 3453795 67365849⟩))
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                70127846, 70127846, 59542294, 48484307, 51128837, 49827881, .determinant 66880820⟩)
-              (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                70127846, 70127846, 62086871, 48665014, 51300851, 50004052,
-                .determinant 67097375⟩))))
-        (.split 5 681272
-          (.split 4 4375436
-            (.split 5 359554
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                  0, 140255692, 63096385, 48484307, 51128837, 49827881, .determinant 72056343⟩)
-                (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                  0, 140255692, 65745188, 48665014, 51300851, 50004052, .determinant 72770711⟩))
-              (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                0, 131972959, 64383407, 48484307, 51300851, 49916044,
-                .correlation 87260249 20221263 76965284⟩))
-            (.split 5 359554
-              (.split 1 96782500
-                (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                  72473137, 72473137, 59891473, 48484307, 51130087, 49828522,
-                  .determinant 75735721⟩)
-                (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                  0, 144946275, 53216718, 48663700, 51300851, 50003413,
-                  .correlation 83215598 2502898 64895581⟩))
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                  0, 144946275, 55471890, 48484307, 51128837, 49827881,
-                  .correlation 98703376 21983623 97746455⟩)
-                (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                  0, 144946275, 57900693, 48665014, 51300851, 50004052, .unit⟩))))
-          (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-            0, 131972959, 60778978, 48484307, 51300851, 49916044, .unit⟩))))
-    (.clamp
-      (.split 2 84373436
-        (.clamp
-          (.planar ⟨.exterior, 1, 3, 5, 1, 1, 3,
-            0, 142100172, 60392707, 49208590, 51300851, 50265944, .unit⟩))
-        (.split 4 4375436
-          (.split 5 658190
-            (.split 3 1875186
-              (.split 4 4062904
-                (.split 5 329094
-                  (.split 0 94995000
-                    (.planar ⟨.exterior, 1, 3, 5, 1, 2, 10,
-                      73142933, 73142933, 61728985, 48120859, 49914446, 49026526,
-                      .determinant 71922890⟩)
-                    (.planar ⟨.exterior, 2, 3, 5, 1, 2, 10,
-                      0, 132642755, 66791485, 48484307, 50266199, 49383956, .determinant 73413488⟩))
-                  (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                    0, 128406583, 64123314, 48120859, 50266199, 49205566,
-                    .correlation 87702844 26052579 77832200⟩))
-                (.clamp
-                  (.planar ⟨.exterior, 1, 3, 5, 1, 2, 10,
-                    0, 146285867, 60683911, 48120859, 50266199, 49205566,
-                    .correlation 92377017 26913723 86577853⟩)))
-              (.clamp
-                (.planar ⟨.exterior, 1, 3, 5, 1, 2, 3,
-                  0, 128406583, 63723914, 48120859, 50266199, 49205566,
-                  .correlation 99155537 46764590 98532631⟩)))
-            (.planar ⟨.exterior, 1, 3, 5, 1, 1, 3,
-              0, 127736787, 63030073, 48120859, 50266199, 49205566, .unit⟩))
-          (.clamp
-            (.planar ⟨.exterior, 1, 3, 13, 1, 1, 3,
-              0, 131718536, 55057060, 48120859, 50266199, 49205566, .unit⟩)))))
-
-private theorem leafCert_13 : Certified1 leafBox_13 :=
-  ⟨leafTree_13, by decide⟩
+private theorem leafCert_13 : Certified leafBox_13 :=
+  .of_steps []
+    [.split 3, .split 0, .clamp, .split 1, .clamp, .ext .det 1 3 5 1 1 10 7247 7247 5904, .split 0,
+     .clamp, .ext .det 1 3 5 1 1 10 7247 7247 5224, .clamp, .split 2, .clamp, .empty, .split 2,
+     .clamp, .ext .det 1 3 5 1 1 10 7247 7247 5392, .clamp, .split 4, .clamp, .split 1, .clamp,
+     .ext .det 1 3 5 1 1 10 6458 6458 5859, .ext .det 1 3 5 1 1 10 6458 6458 5561, .split 1, .clamp,
+     .ext .det 1 3 5 1 1 10 6458 6458 5058, .ext .corr 1 3 5 1 1 10 6458 6458 4713, .split 5,
+     .split 5, .split 0, .ext .unit 2 3 10 1 1 10 14026 0 5954,
+     .ext .unit 2 3 10 1 2 10 14160 0 6209, .splitAt 5 (-284154), .split 0,
+     .ext .corr 2 3 10 1 1 10 14026 0 5954, .ext .corr 2 3 10 1 1 10 14026 0 6209, .split 0,
+     .ext .det 2 3 10 1 1 10 7013 7013 5954, .ext .det 2 3 10 1 1 10 7013 7013 6209,
+     .splitAt 5 681272, .split 4, .split 5, .split 0, .ext .det 2 3 10 1 1 10 0 14026 6310,
+     .ext .det 2 3 10 1 1 10 0 14026 6575, .ext .corr 2 3 5 1 1 10 0 13197 6438, .split 5, .split 1,
+     .ext .det 2 3 5 1 1 10 7247 7247 5989, .ext .corr 2 3 5 1 1 10 0 14495 5322, .split 0,
+     .ext .corr 2 3 5 1 1 10 0 14495 5547, .ext .unit 2 3 5 1 1 10 0 14495 5790,
+     .ext .unit 2 3 5 1 1 10 0 13197 6078, .clamp, .split 2, .clamp,
+     .ext .unit 1 3 5 1 1 3 0 14210 6039, .split 4, .splitAt 5 658190, .split 3, .split 4, .split 5,
+     .split 0, .ext .det 1 3 5 1 2 10 7314 7314 6173, .ext .det 2 3 5 1 2 10 0 13264 6679,
+     .ext .corr 1 3 5 1 2 3 0 12841 6412, .clamp, .ext .corr 1 3 5 1 2 10 0 14629 6068, .clamp,
+     .ext .corr 1 3 5 1 2 3 0 12841 6372, .ext .unit 1 3 5 1 1 3 0 12774 6303, .clamp,
+     .ext .unit 1 3 13 1 1 3 0 13172 5506]
+    (by decide +kernel)
 
 private def leafBox_14 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-1995501), (-191264)⟩
 
-private def leafTree_14 : Certificate :=
-  .split 5 (-1093030)
-    (.split 4 3750374
-      (.planar ⟨.exterior, 3, 3, 3, 1, 2, 10,
-        134181834, 0, 90716008, 48485625, 53945192, 51302094, .unit⟩)
-      (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-        135604885, 0, 78777178, 48485625, 53945192, 51302094, .unit⟩))
-    (.split 4 3750374
-      (.split 2 83748374
-        (.split 3 1250124
-          (.split 1 96425000
-            (.clamp
-              (.split 5 (-553414)
-                (.clamp
-                  (.planar ⟨.exterior, 3, 2, 3, 1, 1, 3,
-                    134563486, 0, 95401416, 50614333, 53617582, 52140720,
-                    .correlation 83873482 19653915 69989515⟩))
-                (.planar ⟨.interior 8440697190, 3, 2, 3, 1, 1, 3,
-                  134563486, 0, 95401416, 50614333, 53617582, 52140720, .determinant 70265953⟩)))
-            (.split 4 3125312
-              (.split 5 (-642146)
-                (.planar ⟨.exterior, 3, 3, 3, 1, 2, 3,
-                  132758782, 0, 86468698, 50958747, 53945192, 52476334,
-                  .correlation 94691433 28061961 90718156⟩)
-                (.planar ⟨.interior 9808636580, 3, 3, 3, 1, 1, 3,
-                  134563486, 0, 86468698, 50958747, 53945192, 52476334, .determinant 75239341⟩))
-              (.clamp
-                (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-                  137409589, 0, 81790818, 50958747, 53945192, 52476334, .determinant 77101170⟩))))
-          (.clamp .empty))
-        (.split 5 (-642146)
-          (.split 1 96425000
-            (.split 5 (-867588)
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                141595284, 0, 95808409, 48485625, 51643162, 50092542,
-                .correlation 95609137 26071263 92338337⟩)
-              (.planar ⟨.exterior, 3, 2, 10, 1, 2, 10,
-                141595284, 0, 95808409, 48485625, 51643162, 50092542,
-                .correlation 85437238 14946788 73294983⟩))
-            (.split 5 (-867588)
-              (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-                141595284, 0, 84424256, 48845050, 51983217, 50441786, .unit⟩)
-              (.split 0 96425000
-                (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                  130297464, 0, 80288533, 48845050, 51643162, 50267150,
-                  .correlation 86837630 16854945 76129320⟩)
-                (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-                  135604885, 0, 89249221, 49203150, 51983217, 50615820,
-                  .correlation 92296406 18735239 86431924⟩))))
-          (.split 3 1250124
-            (.split 5 (-416704)
-              (.split 0 96425000
-                (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                  141595284, 0, 84867538, 48485625, 51643162, 50092542, .determinant 75291817⟩)
-                (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-                  135604885, 0, 94077778, 48845050, 51983217, 50441786, .determinant 79320134⟩))
-              (.split 0 96425000
-                (.planar ⟨.exterior, 2, 3, 10, 1, 2, 10,
-                  141595284, 0, 84867538, 48485625, 51643162, 50092542, .determinant 67868562⟩)
-                (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-                  135604885, 0, 94077778, 48845050, 51983217, 50441786, .determinant 69047861⟩)))
-            (.split 5 (-416704)
-              (.split 0 96425000
-                (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-                  138749181, 0, 87655072, 48485625, 51643162, 50092542, .determinant 72592476⟩)
-                (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-                  134181834, 0, 97862076, 48845050, 51983217, 50441786, .determinant 76037480⟩))
-              (.split 3 1875186
-                (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-                  138749181, 0, 91201720, 48485625, 51983217, 50267467, .determinant 66922508⟩)
-                (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                  143439763, 0, 93760275, 48485625, 51983217, 50267467, .determinant 66204141⟩))))))
-      (.split 2 83748374
-        (.clamp .empty)
-        (.split 3 1250124
-          (.split 5 (-642146)
-            (.split 1 96425000
-              (.split 0 96425000
-                (.planar ⟨.exterior, 2, 2, 10, 1, 1, 10,
-                  140255692, 0, 78853781, 48485625, 51302097, 49917324,
-                  .correlation 98068213 22304696 96640999⟩)
-                (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                  140255692, 0, 87623135, 48845050, 51643162, 50267150, .unit⟩))
-              (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                134935089, 0, 69997844, 48845050, 51983217, 50441786, .unit⟩))
-            (.split 1 96425000
-              (.split 4 4375436
-                (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                  140255692, 0, 86347358, 48485625, 51643162, 50092542, .determinant 76422916⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                    144946275, 0, 79057103, 48485625, 51643162, 50092542, .determinant 81222395⟩)))
-              (.split 5 (-416704)
-                (.split 0 96425000
-                  (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                    140255692, 0, 66517624, 48845050, 51643162, 50267150,
-                    .correlation 87611442 11750438 77653857⟩)
-                  (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                    134935089, 0, 74033022, 49203150, 51983217, 50615820,
-                    .correlation 91839204 13041127 85601680⟩))
-                (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                  140255692, 0, 69997844, 48845050, 51983217, 50441786, .determinant 77245492⟩))))
-          (.clamp .empty))))
-
-private theorem leafCert_14 : Certified1 leafBox_14 :=
-  ⟨leafTree_14, by decide⟩
+private theorem leafCert_14 : Certified leafBox_14 :=
+  .of_steps []
+    [.split 5, .split 4, .ext .unit 3 3 3 1 2 10 13418 0 9072,
+     .ext .unit 3 3 10 1 2 10 13560 0 7878, .split 4, .split 2, .split 3, .split 1, .clamp,
+     .split 5, .clamp, .ext .corr 3 2 3 1 1 3 13456 0 9540, .int .det 3 2 3 1 1 3 13456 0 9540,
+     .split 4, .split 5, .ext .corr 3 3 3 1 2 3 13276 0 8647, .int .det 3 3 3 1 1 3 13456 0 8647,
+     .clamp, .ext .det 3 3 10 1 1 3 13741 0 8179, .clamp, .empty, .split 5, .split 1, .split 5,
+     .ext .corr 3 2 10 1 2 10 14160 0 9581, .ext .corr 3 2 10 1 2 10 14160 0 9581, .split 5,
+     .ext .unit 3 3 10 1 2 10 14160 0 8442, .split 0, .ext .corr 2 3 10 1 2 10 13030 0 8029,
+     .ext .corr 3 3 10 1 2 10 13560 0 8925, .split 3, .split 5, .split 0,
+     .ext .det 2 3 10 1 2 10 14160 0 8487, .ext .det 3 3 10 1 2 10 13560 0 9408, .split 0,
+     .ext .det 2 3 10 1 2 10 14160 0 8487, .ext .det 3 3 10 1 2 10 13560 0 9408, .split 5, .split 0,
+     .ext .det 2 3 10 1 2 3 13875 0 8766, .ext .det 3 3 10 1 2 3 13418 0 9786, .split 3,
+     .ext .det 3 3 10 1 2 3 13875 0 9120, .ext .det 3 3 5 1 2 3 14344 0 9376, .split 2, .clamp,
+     .empty, .split 3, .split 5, .split 1, .split 0, .ext .corr 2 2 10 1 1 10 14026 0 7885,
+     .ext .unit 3 2 10 1 1 10 14026 0 8762, .ext .unit 3 3 10 1 1 10 13494 0 7000, .split 1,
+     .split 4, .ext .det 3 2 10 1 1 10 14026 0 8635, .clamp, .ext .det 3 2 5 1 1 10 14495 0 7906,
+     .split 5, .split 0, .ext .corr 2 3 10 1 1 10 14026 0 6652,
+     .ext .corr 3 3 10 1 1 10 13494 0 7403, .ext .det 3 3 10 1 1 10 14026 0 7000, .clamp, .empty]
+    (by decide +kernel)
 
 private def leafBox_15 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 1250124, 2500250, 3750374, (-191264), 708208⟩
 
-private def leafTree_15 : Certificate :=
-  .split 2 83748374
-    (.split 5 258472
-      (.split 4 3125312
-        (.split 5 33604
-          (.planar ⟨.interior 8429294487, 3, 3, 3, 1, 1, 3,
-            67281743, 67281743, 92075011, 50614333, 53945192, 52308796, .determinant 64488236⟩)
-          (.planar ⟨.interior 8788174153, 3, 3, 10, 1, 1, 3,
-            0, 137409589, 92075011, 50614333, 53945192, 52308796, .determinant 67233841⟩))
-        (.split 0 96425000
-          (.planar ⟨.interior 8556702759, 2, 3, 10, 1, 1, 3,
-            68704795, 68704795, 83483024, 50614333, 53617582, 52140720, .determinant 67500400⟩)
-          (.planar ⟨.interior 9711484455, 3, 3, 10, 1, 1, 3,
-            68704795, 68704795, 92548919, 50958747, 53945192, 52476334, .determinant 68519324⟩)))
-      (.split 1 96425000
-        (.split 4 3125312
-          (.planar ⟨.interior 8991875016, 3, 2, 10, 1, 1, 3,
-            0, 137409589, 97359090, 50614333, 53617582, 52140720, .determinant 79642840⟩)
-          (.planar ⟨.interior 10165520710, 3, 2, 10, 1, 1, 3,
-            0, 137409589, 93189836, 50614333, 53617582, 52140720,
-            .correlation 82048217 13107825 65883267⟩))
-        (.split 5 483340
-          (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-            0, 137409589, 84279086, 50958747, 53945192, 52476334, .determinant 77654908⟩)
-          (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-            0, 133512038, 84279086, 50958747, 53945192, 52476334,
-            .correlation 87557228 26282633 77547912⟩))))
-    (.split 5 258472
-      (.split 4 3125312
-        (.split 1 96425000
-          (.split 0 96425000
-            (.split 3 625062
-              (.planar ⟨.interior 6544480194, 2, 2, 10, 1, 2, 10,
-                70797642, 70797642, 91833494, 48485625, 51302097, 49917324, .determinant 65123333⟩)
-              (.planar ⟨.interior 6717918349, 2, 2, 10, 1, 2, 3,
-                69374590, 69374590, 92561393, 48485625, 51302097, 49917324, .determinant 65917810⟩))
-            (.split 5 33604
-              (.planar ⟨.interior 7342230983, 3, 2, 10, 1, 2, 10,
-                65148732, 65148732, 102042344, 48845050, 51643162, 50267150, .determinant 64289609⟩)
-              (.planar ⟨.interior 7595399190, 3, 2, 10, 1, 2, 3,
-                0, 128874412, 102042344, 48845050, 51643162, 50267150, .determinant 66506385⟩)))
-          (.split 0 96425000
-            (.split 4 2812780
-              (.planar ⟨.interior 7551741491, 2, 3, 10, 1, 2, 3,
-                64437206, 64437206, 82685885, 48845050, 51643162, 50267150, .determinant 66283474⟩)
-              (.planar ⟨.interior 7879880574, 2, 3, 10, 1, 2, 10,
-                65148732, 65148732, 80536123, 48845050, 51643162, 50267150, .determinant 66718909⟩))
-            (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-              0, 0, 90485622, 49203150, 51983217, 50615820, .determinant 67523143⟩)))
-        (.split 3 625062
-          (.planar ⟨.interior 9668268510, 3, 3, 10, 1, 1, 10,
-            70127846, 70127846, 86289624, 48485625, 51983217, 50267467, .determinant 67081344⟩)
-          (.split 4 3437842
-            (.split 0 96425000
-              (.planar ⟨.interior 8339126406, 2, 3, 10, 1, 2, 10,
-                70797642, 70797642, 84088041, 48485625, 51643162, 50092542, .determinant 67351032⟩)
-              (.planar ⟨.interior 9464758512, 3, 3, 10, 1, 2, 10,
-                67802443, 67802443, 93334708, 48845050, 51983217, 50441786, .determinant 68330051⟩))
-            (.planar ⟨.interior 10189239325, 3, 3, 10, 1, 2, 10,
-              70797642, 70797642, 85622925, 48485625, 51983217, 50267467, .determinant 69458932⟩))))
-      (.split 1 96425000
-        (.split 5 483340
-          (.split 0 96425000
-            (.planar ⟨.exterior, 2, 2, 10, 1, 1, 3,
-              0, 137409589, 90049761, 48485625, 51302097, 49917324, .determinant 71459052⟩)
-            (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-              0, 128204616, 99803805, 48845050, 51643162, 50267150, .determinant 73825800⟩))
-          (.split 0 96425000
-            (.planar ⟨.exterior, 2, 2, 10, 1, 1, 3,
-              0, 137409589, 90049761, 48485625, 51302097, 49917324,
-              .correlation 80093831 23862288 61063140⟩)
-            (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-              0, 128204616, 99803805, 48845050, 51643162, 50267150,
-              .correlation 83033335 26118637 68137721⟩)))
-        (.split 0 96425000
-          (.split 5 483340
-            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-              0, 137409589, 79347349, 48845050, 51643162, 50267150, .determinant 75515606⟩)
-            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-              0, 137409589, 79347349, 48845050, 51643162, 50267150,
-              .correlation 84992285 26444214 72371089⟩))
-          (.split 5 483340
-            (.split 2 84373436
-              (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-                0, 133512038, 88240335, 50267467, 51983217, 51133182, .determinant 78329485⟩)
-              (.planar ⟨.exterior, 3, 3, 10, 1, 2, 10,
-                0, 0, 87706361, 49203150, 50962420, 50091166, .determinant 79486041⟩))
-            (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-              0, 133512038, 87979795, 49203150, 51983217, 50615820,
-              .correlation 89169105 28940388 80648516⟩)))))
-
-private theorem leafCert_15 : Certified1 leafBox_15 :=
-  ⟨leafTree_15, by decide⟩
+private theorem leafCert_15 : Certified leafBox_15 :=
+  .of_steps []
+    [.split 2, .split 5, .split 4, .split 5, .int .det 3 3 3 1 1 3 6728 6728 9208,
+     .int .det 3 3 10 1 1 3 0 13741 9208, .split 0, .int .det 2 3 10 1 1 3 6870 6870 8348,
+     .int .det 3 3 10 1 1 3 6870 6870 9255, .split 1, .split 4, .int .det 3 2 10 1 1 3 0 13741 9736,
+     .int .corr 3 2 10 1 1 3 0 13741 9319, .split 5, .ext .det 3 3 10 1 1 3 0 13741 8428,
+     .ext .corr 3 3 10 1 1 3 0 13351 8428, .split 5, .split 4, .split 1, .split 0, .split 3,
+     .int .det 2 2 10 1 2 10 7080 7080 9183, .int .det 2 2 10 1 2 3 6937 6937 9256, .split 5,
+     .int .det 3 2 10 1 2 10 6515 6515 10204, .int .det 3 2 10 1 2 3 0 12887 10204, .split 0,
+     .split 4, .int .det 2 3 10 1 2 3 6444 6444 8269, .int .det 2 3 10 1 2 10 6515 6515 8054,
+     .ext .det 3 3 10 1 2 3 0 0 9049, .split 3, .int .det 3 3 10 1 1 10 7013 7013 8629, .split 4,
+     .split 0, .int .det 2 3 10 1 2 10 7080 7080 8409, .int .det 3 3 10 1 2 10 6780 6780 9333,
+     .int .det 3 3 10 1 2 10 7080 7080 8562, .split 1, .split 5, .split 0,
+     .ext .det 2 2 10 1 1 3 0 13741 9005, .ext .det 3 2 10 1 1 3 0 12820 9980, .split 0,
+     .ext .corr 2 2 10 1 1 3 0 13741 9005, .ext .corr 3 2 10 1 1 3 0 12820 9980, .split 0, .split 5,
+     .ext .det 2 3 10 1 1 3 0 13741 7935, .ext .corr 2 3 10 1 1 3 0 13741 7935, .split 5, .split 2,
+     .ext .det 3 3 10 1 1 3 0 13351 8824, .ext .det 3 3 10 1 2 10 0 0 8771,
+     .ext .corr 3 3 10 1 1 3 0 13351 8798]
+    (by decide +kernel)
 
 private def leafBox_16 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    1250124, 2500250, 2500250, 3750374, (-191264), 708208⟩
 
-private def leafTree_16 : Certificate :=
-  .split 2 83748374
-    (.split 4 3125312
-      (.split 3 1875186
-        (.split 2 83123312
-          (.clamp
-            (.planar ⟨.exterior, 3, 3, 10, 1, 1, 2,
-              0, 131945978, 94167782, 51634445, 53945192, 52802175,
-              .correlation 86563913 35468249 75583374⟩))
-          (.split 5 354104
-            (.split 5 177052
-              (.planar ⟨.interior 9020730910, 3, 3, 10, 1, 2, 3,
-                69374590, 69374590, 93922434, 50614333, 52976977, 51808834, .determinant 67093866⟩)
-              (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-                0, 138749181, 93922434, 50614333, 52976977, 51808834, .determinant 72004375⟩))
-            (.split 0 96425000
-              (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-                0, 138749181, 89291373, 50614333, 52643341, 51639130,
-                .correlation 83049132 22328961 68173104⟩)
-              (.planar ⟨.interior 13266286903, 3, 3, 10, 1, 2, 3,
-                0, 138749181, 99342229, 50958747, 52976977, 51977983,
-                .correlation 87058430 24442391 76567102⟩))))
-        (.clamp
-          (.planar ⟨.exterior, 3, 3, 10, 1, 2, 2,
-            0, 135617062, 96465691, 50614333, 53945192, 52308796,
-            .correlation 92091829 38275813 86060978⟩)))
-      (.clamp
-        (.split 0 96425000
-          (.planar ⟨.exterior, 2, 3, 10, 1, 1, 2,
-            0, 134277470, 86002633, 50614333, 53617582, 52140720,
-            .correlation 92344837 37857704 86519615⟩)
-          (.planar ⟨.exterior, 3, 3, 10, 1, 1, 2,
-            0, 131945978, 95970127, 50958747, 53945192, 52476334,
-            .correlation 98712307 41449018 97761988⟩))))
-    (.split 1 96425000
-      (.split 0 96425000
-        (.split 5 258472
-          (.split 4 3125312
-            (.split 3 1875186
-              (.split 2 84373436
-                (.planar ⟨.interior 6918303304, 2, 2, 10, 1, 2, 3,
-                  69374590, 69374590, 94203477, 49565352, 51302097, 50441852,
-                  .determinant 66807316⟩)
-                (.planar ⟨.interior 6998484992, 2, 2, 10, 1, 2, 3,
-                  69374590, 69374590, 93931107, 48485625, 50267470, 49385250,
-                  .determinant 67024883⟩))
-              (.split 4 2812780
-                (.planar ⟨.interior 7141399864, 2, 2, 10, 1, 2, 3,
-                  69374590, 69374590, 97454953, 48485625, 51302097, 49917324,
-                  .determinant 67798181⟩)
-                (.planar ⟨.interior 7427403751, 2, 2, 5, 1, 2, 3,
-                  71719882, 71719882, 95437996, 48485625, 51302097, 49917324,
-                  .determinant 68610078⟩)))
-            (.split 3 1875186
-              (.split 0 96067500
-                (.planar ⟨.interior 7216314613, 0, 2, 5, 1, 2, 3,
-                  71719882, 71719882, 87486218, 48485625, 51130711, 49829484,
-                  .determinant 67883240⟩)
-                (.planar ⟨.interior 7634032647, 2, 2, 5, 1, 2, 3,
-                  71719882, 71719882, 91859694, 48665670, 51302097, 50005010,
-                  .determinant 68336320⟩))
-              (.clamp
-                (.planar ⟨.interior 8235824192, 2, 2, 5, 1, 2, 3,
-                  0, 143439763, 91889998, 48485625, 51302097, 49917324, .determinant 70957255⟩))))
-          (.split 5 483340
-            (.split 4 3125312
-              (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                0, 143439763, 95152193, 48485625, 51302097, 49917324, .determinant 74954996⟩)
-              (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                0, 143439763, 90625594, 48485625, 51302097, 49917324,
-                .correlation 79983230 19848561 60772934⟩))
-            (.split 0 96067500
-              (.planar ⟨.exterior, 0, 2, 5, 1, 2, 3,
-                0, 143439763, 90804963, 48485625, 51130711, 49829484,
-                .correlation 85395906 29217958 73209672⟩)
-              (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                0, 143439763, 95421542, 48665670, 51302097, 50005010,
-                .correlation 87284814 30505563 77013624⟩))))
-        (.split 5 258472
-          (.split 4 3125312
-            (.split 3 1875186
-              (.split 0 96782500
-                (.planar ⟨.interior 7434173749, 3, 2, 10, 1, 2, 3,
-                  69374590, 69374590, 101714426, 48845050, 51472912, 50179922,
-                  .determinant 67397254⟩)
-                (.planar ⟨.interior 7985957063, 3, 2, 10, 1, 2, 3,
-                  64437206, 64437206, 107960297, 49023775, 51643162, 50354226,
-                  .determinant 67927596⟩))
-              (.split 5 33604
-                (.planar ⟨.interior 8095374855, 3, 2, 5, 1, 2, 3,
-                  65609852, 65609852, 108007333, 48845050, 51643162, 50267150,
-                  .determinant 65662424⟩)
-                (.planar ⟨.interior 8654846449, 3, 2, 5, 1, 2, 3,
-                  0, 131219703, 108007333, 48845050, 51643162, 50267150, .determinant 70200356⟩)))
-            (.split 3 1875186
-              (.split 0 96782500
-                (.planar ⟨.interior 8138693108, 3, 2, 5, 1, 2, 3,
-                  65609852, 65609852, 96937018, 48845050, 51472912, 50179922,
-                  .determinant 68915079⟩)
-                (.planar ⟨.interior 8764177940, 3, 2, 5, 1, 2, 3,
-                  65609852, 65609852, 102932043, 49023775, 51643162, 50354226,
-                  .determinant 69673838⟩))
-              (.clamp
-                (.split 0 96782500
-                  (.planar ⟨.interior 8834004989, 3, 2, 5, 1, 2, 3,
-                    0, 131219703, 99828929, 48845050, 51472912, 50179922, .determinant 71860165⟩)
-                  (.planar ⟨.interior 9645305073, 3, 2, 5, 1, 2, 3,
-                    65609852, 65609852, 106388093, 49023775, 51643162, 50354226,
-                    .determinant 73259887⟩)))))
-          (.split 5 483340
-            (.split 4 3125312
-              (.split 0 96782500
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 143439763, 103072067, 48845050, 51472912, 50179922, .determinant 76646592⟩)
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 131219703, 109577236, 49023775, 51643162, 50354226, .determinant 79227331⟩))
-              (.split 0 96782500
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 143439763, 98230892, 48845050, 51472912, 50179922,
-                  .correlation 81248945 21736057 63975450⟩)
-                (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                  0, 131219703, 104473673, 49023775, 51643162, 50354226,
-                  .correlation 83112614 22889775 68315063⟩)))
-            (.split 4 3125312
-              (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                0, 143439763, 106177639, 48845050, 51643162, 50267150,
-                .correlation 87500339 31940839 77436601⟩)
-              (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                0, 143439763, 101211593, 48845050, 51643162, 50267150,
-                .correlation 92939064 34467983 87591760⟩)))))
-      (.split 0 96425000
-        (.split 5 258472
-          (.split 4 3125312
-            (.split 3 1875186
-              (.split 4 2812780
-                (.planar ⟨.interior 7874259855, 2, 3, 10, 1, 2, 3,
-                  64437206, 64437206, 84425596, 48845050, 51643162, 50267150,
-                  .determinant 67484751⟩)
-                (.planar ⟨.interior 8254320979, 2, 3, 10, 1, 2, 3,
-                  64437206, 64437206, 82230602, 48845050, 51643162, 50267150,
-                  .determinant 68236831⟩))
-              (.split 5 33604
-                (.planar ⟨.interior 8238898355, 2, 3, 5, 1, 2, 3,
-                  65609852, 65609852, 85468437, 48845050, 51643162, 50267150,
-                  .determinant 65735878⟩)
-                (.split 2 84373436
-                  (.planar ⟨.exterior, 2, 3, 10, 1, 2, 3,
-                    0, 138749181, 85583733, 49917004, 51643162, 50788064, .determinant 69887241⟩)
-                  (.planar ⟨.interior 8830904311, 2, 3, 5, 1, 2, 3,
-                    0, 131219703, 85347085, 48845050, 50615507, 49738818, .determinant 70459328⟩))))
-            (.split 3 1875186
-              (.split 1 96782500
-                (.planar ⟨.interior 8360666299, 2, 3, 5, 1, 2, 3,
-                  65609852, 65609852, 81297919, 48845050, 51472912, 50179922,
-                  .determinant 69191776⟩)
-                (.planar ⟨.interior 9345386271, 2, 3, 5, 1, 2, 3,
-                  65609852, 65609852, 75264015, 49023775, 51643162, 50354226,
-                  .determinant 70457024⟩))
-              (.clamp
-                (.split 1 96782500
-                  (.planar ⟨.interior 9043203106, 2, 3, 5, 1, 2, 3,
-                    0, 131219703, 83356185, 48845050, 51472912, 50179922, .determinant 72232497⟩)
-                  (.planar ⟨.interior 10213124741, 2, 3, 5, 1, 2, 3,
-                    0, 131219703, 77155157, 49023775, 51643162, 50354226,
-                    .determinant 74338641⟩)))))
-          (.split 5 483340
-            (.split 4 3125312
-              (.split 1 96782500
-                (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                  0, 143439763, 87145078, 48845050, 51472912, 50179922, .determinant 76894216⟩)
-                (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 81377737, 49023775, 51643162, 50354226,
-                  .correlation 79879556 21018187 60498878⟩))
-              (.split 1 96782500
-                (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                  0, 143439763, 82222164, 48845050, 51472912, 50179922,
-                  .correlation 81739482 22136725 65155469⟩)
-                (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                  0, 131219703, 76113346, 49023775, 51643162, 50354226,
-                  .correlation 84477954 23603211 71287215⟩)))
-            (.split 4 3125312
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 143439763, 84310042, 48845050, 51643162, 50267150,
-                .correlation 88163107 32247847 78725038⟩)
-              (.planar ⟨.exterior, 2, 3, 5, 1, 2, 3,
-                0, 143439763, 79225971, 48845050, 51643162, 50267150,
-                .correlation 95108042 35098205 91454910⟩))))
-        (.split 2 84373436
-          (.split 1 96782500
-            (.split 0 96782500
-              (.split 5 258472
-                (.split 3 1875186
-                  (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-                    0, 0, 90956497, 50267467, 51643471, 50960994, .determinant 69291011⟩)
-                  (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                    0, 0, 93578887, 50267467, 51643471, 50960994, .determinant 72343302⟩))
-                (.split 5 483340
-                  (.split 3 1875186
-                    (.planar ⟨.exterior, 3, 3, 10, 1, 2, 3,
-                      0, 134181834, 90956497, 50267467, 51643471, 50960994, .determinant 77793486⟩)
-                    (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                      0, 136527125, 93578887, 50267467, 51643471, 50960994,
-                      .correlation 82174147 25240410 66177043⟩))
-                  (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                    0, 136527125, 92130730, 50267467, 51643471, 50960994,
-                    .correlation 91431380 35425478 84857208⟩)))
-              (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                0, 0, 97958875, 50441786, 51813469, 51133104,
-                .correlation 94637211 0 90622104⟩))
-            (.split 0 96782500
-              (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                0, 0, 85751528, 50441786, 51813469, 51133104,
-                .correlation 95789313 0 92655314⟩)
-              (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                0, 0, 91185189, 50615819, 51983217, 51304949,
-                .correlation 99376006 0 98915803⟩)))
-          (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-            0, 0, 91287513, 49203150, 50962420, 50091166, .unit⟩))))
-
-private theorem leafCert_16 : Certified1 leafBox_16 :=
-  ⟨leafTree_16, by decide⟩
+private theorem leafCert_16 : Certified leafBox_16 :=
+  .of_steps []
+    [.split 2, .split 4, .split 3, .split 2, .clamp, .ext .corr 3 3 10 1 1 2 0 13195 9417,
+     .splitAt 5 354104, .splitAt 5 177052, .int .det 3 3 10 1 2 3 6937 6937 9392,
+     .ext .det 3 3 10 1 2 3 0 13875 9392, .split 0, .ext .corr 2 3 10 1 2 3 0 13875 8929,
+     .int .corr 3 3 10 1 2 3 0 13875 9934, .clamp, .ext .corr 3 3 10 1 2 2 0 13562 9647, .clamp,
+     .split 0, .ext .corr 2 3 10 1 1 2 0 13428 8600, .ext .corr 3 3 10 1 1 2 0 13195 9597, .split 1,
+     .split 0, .split 5, .split 4, .split 3, .split 2, .int .det 2 2 10 1 2 3 6937 6937 9420,
+     .int .det 2 2 10 1 2 3 6937 6937 9393, .split 4, .int .det 2 2 10 1 2 3 6937 6937 9745,
+     .int .det 2 2 5 1 2 3 7172 7172 9544, .split 3, .split 0, .int .det 0 2 5 1 2 3 7172 7172 8749,
+     .int .det 2 2 5 1 2 3 7172 7172 9186, .clamp, .int .det 2 2 5 1 2 3 0 14344 9189, .split 5,
+     .split 4, .ext .det 2 2 5 1 2 3 0 14344 9515, .ext .corr 2 2 5 1 2 3 0 14344 9063, .split 0,
+     .ext .corr 0 2 5 1 2 3 0 14344 9080, .ext .corr 2 2 5 1 2 3 0 14344 9542, .split 5, .split 4,
+     .split 3, .split 0, .int .det 3 2 10 1 2 3 6937 6937 10171,
+     .int .det 3 2 10 1 2 3 6444 6444 10796, .split 5, .int .det 3 2 5 1 2 3 6561 6561 10801,
+     .int .det 3 2 5 1 2 3 0 13122 10801, .split 3, .split 0, .int .det 3 2 5 1 2 3 6561 6561 9694,
+     .int .det 3 2 5 1 2 3 6561 6561 10293, .clamp, .split 0, .int .det 3 2 5 1 2 3 0 13122 9983,
+     .int .det 3 2 5 1 2 3 6561 6561 10639, .split 5, .split 4, .split 0,
+     .ext .det 3 2 5 1 2 3 0 14344 10307, .ext .det 3 2 5 1 2 3 0 13122 10958, .split 0,
+     .ext .corr 3 2 5 1 2 3 0 14344 9823, .ext .corr 3 2 5 1 2 3 0 13122 10447, .split 4,
+     .ext .corr 3 2 5 1 2 3 0 14344 10618, .ext .corr 3 2 5 1 2 3 0 14344 10121, .split 0, .split 5,
+     .split 4, .split 3, .split 4, .int .det 2 3 10 1 2 3 6444 6444 8443,
+     .int .det 2 3 10 1 2 3 6444 6444 8223, .split 5, .int .det 2 3 5 1 2 3 6561 6561 8547,
+     .split 2, .ext .det 2 3 10 1 2 3 0 13875 8558, .int .det 2 3 5 1 2 3 0 13122 8535, .split 3,
+     .split 1, .int .det 2 3 5 1 2 3 6561 6561 8130, .int .det 2 3 5 1 2 3 6561 6561 7526, .clamp,
+     .split 1, .int .det 2 3 5 1 2 3 0 13122 8336, .int .det 2 3 5 1 2 3 0 13122 7716, .split 5,
+     .split 4, .split 1, .ext .det 2 3 5 1 2 3 0 14344 8715, .ext .corr 2 3 5 1 2 3 0 13122 8138,
+     .split 1, .ext .corr 2 3 5 1 2 3 0 14344 8222, .ext .corr 2 3 5 1 2 3 0 13122 7611, .split 4,
+     .ext .corr 2 3 5 1 2 3 0 14344 8431, .ext .corr 2 3 5 1 2 3 0 14344 7923, .split 2, .split 1,
+     .split 0, .split 5, .split 3, .ext .det 3 3 10 1 2 3 0 0 9096, .ext .det 3 3 5 1 2 3 0 0 9358,
+     .split 5, .split 3, .ext .det 3 3 10 1 2 3 0 13418 9096, .ext .corr 3 3 5 1 2 3 0 13653 9358,
+     .ext .corr 3 3 5 1 2 3 0 13653 9213, .ext .corr 3 3 5 1 2 3 0 0 9796, .split 0,
+     .ext .corr 3 3 5 1 2 3 0 0 8575, .ext .corr 3 3 5 1 2 3 0 0 9119,
+     .ext .unit 3 3 5 1 2 3 0 0 9129]
+    (by decide +kernel)
 
 private def leafBox_17 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 3750374, 708208, 1607681⟩
 
-private def leafTree_17 : Certificate :=
-  .split 5 1157902
-    (.split 1 96425000
-      (.split 2 83748374
-        (.clamp
-          (.split 0 96425000
-            (.schur false)
-            (.clamp
-              (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-                0, 137409589, 102032041, 50958747, 53617582, 52308491,
-                .correlation 98471754 38104878 97343506⟩))))
-        (.split 5 933054
-          (.split 3 1250124
-            (.planar ⟨.exterior, 3, 2, 10, 1, 1, 3,
-              0, 137409589, 94560203, 48485625, 51643162, 50092542,
-              .correlation 92152588 34935109 86171240⟩)
-            (.split 0 96425000
-              (.planar ⟨.exterior, 2, 2, 5, 1, 2, 3,
-                0, 143439763, 93029525, 48485625, 51302097, 49917324,
-                .correlation 96556892 40426026 94002178⟩)
-              (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                0, 143439763, 103848382, 48845050, 51643162, 50267150, .unit⟩)))
-          (.planar ⟨.exterior, 3, 2, 5, 1, 1, 3,
-            0, 142100172, 95808409, 48485625, 51643162, 50092542, .unit⟩)))
-      (.split 4 3125312
-        (.split 0 96425000
-          (.split 3 1250124
-            (.planar ⟨.exterior, 2, 3, 10, 1, 1, 3,
-              0, 137409589, 82020390, 48845050, 53617582, 51301783,
-              .correlation 98580519 38540857 97532746⟩)
-            (.planar ⟨.exterior, 2, 3, 5, 1, 2, 2,
-              0, 140307644, 84581979, 48845050, 53617582, 51301783, .unit⟩))
-          (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-            0, 133512038, 92141001, 49203150, 53945192, 51643468, .unit⟩))
-        (.planar ⟨.exterior, 3, 3, 5, 1, 1, 3,
-          0, 142100172, 82242289, 48845050, 53945192, 51472909, .unit⟩)))
-    (.planar ⟨.exterior, 3, 3, 5, 1, 1, 3,
-      0, 135857329, 90716008, 48485625, 53945192, 51302094, .unit⟩)
-
-private theorem leafCert_17 : Certified1 leafBox_17 :=
-  ⟨leafTree_17, by decide⟩
+private theorem leafCert_17 : Certified leafBox_17 :=
+  .of_steps []
+    [.split 5, .split 1, .split 2, .clamp, .split 0, .schur false, .clamp,
+     .ext .corr 3 2 10 1 1 3 0 13741 10203, .split 5, .split 3,
+     .ext .corr 3 2 10 1 1 3 0 13741 9456, .split 0, .ext .corr 2 2 5 1 2 3 0 14344 9303,
+     .ext .unit 3 2 5 1 2 3 0 14344 10385, .ext .unit 3 2 5 1 1 3 0 14210 9581, .split 4, .split 0,
+     .split 3, .ext .corr 2 3 10 1 1 3 0 13741 8202, .ext .unit 2 3 5 1 2 2 0 14031 8458,
+     .ext .unit 3 3 10 1 1 3 0 13351 9214, .ext .unit 3 3 5 1 1 3 0 14210 8224,
+     .ext .unit 3 3 5 1 1 3 0 13586 9072]
+    (by decide +kernel)
 
 private def leafBox_18 : BoxI :=
   ⟨95710000, 97140000, 95710000, 97140000, 82498250, 84998500,
    0, 2500250, 3750374, 5000500, (-191264), 1612665⟩
 
-private def leafTree_18 : Certificate :=
-  .split 5 657232
-    (.split 2 83748374
-      (.split 3 1250124
-        (.split 4 4375436
-          (.split 3 625062
-            (.split 3 312530
-              (.clamp
-                (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                  67467545, 67467545, 81783720, 50614333, 53945192, 52308796,
-                  .determinant 68220022⟩))
-              (.clamp
-                (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-                  0, 137409589, 81944680, 50614333, 53945192, 52308796,
-                  .correlation 84879157 18267356 72134203⟩)))
-            (.clamp
-              (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-                0, 133512038, 82495020, 50614333, 53945192, 52308796,
-                .correlation 91941154 36623003 85787203⟩)))
-          (.clamp
-            (.planar ⟨.exterior, 3, 3, 10, 1, 1, 3,
-              0, 133512038, 75040731, 50614333, 53945192, 52308796, .unit⟩)))
-        (.clamp .empty))
-      (.split 3 1250124
-        (.split 1 96425000
-          (.split 5 232984
-            (.split 4 4375436
-              (.planar ⟨.exterior, 3, 2, 10, 1, 1, 10,
-                70127846, 70127846, 86347358, 48485625, 51643162, 50092542, .determinant 68560313⟩)
-              (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                72473137, 72473137, 79057103, 48485625, 51643162, 50092542, .determinant 71533840⟩))
-            (.split 4 4375436
-              (.split 4 4062904
-                (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                  0, 144946275, 87922755, 48485625, 51643162, 50092542,
-                  .correlation 83287551 12454661 68704395⟩)
-                (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                  0, 144946275, 84679142, 48485625, 51643162, 50092542,
-                  .correlation 85612675 12812021 73655960⟩))
-              (.split 4 4687968
-                (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                  0, 144946275, 81040952, 48485625, 51643162, 50092542,
-                  .correlation 88723606 13234617 79801220⟩)
-                (.planar ⟨.exterior, 3, 2, 5, 1, 1, 10,
-                  0, 144946275, 76952249, 48485625, 51643162, 50092542,
-                  .correlation 93020783 13738686 87738681⟩))))
-          (.split 0 96425000
-            (.split 5 232984
-              (.split 4 4375436
-                (.planar ⟨.exterior, 2, 3, 10, 1, 1, 10,
-                  70127846, 70127846, 70362837, 48845050, 51643162, 50267150,
-                  .determinant 69725575⟩)
-                (.split 2 84373436
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    65986480, 65986480, 62834383, 49917004, 51643162, 50788064,
-                    .determinant 74018719⟩)
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    65986480, 65986480, 61369570, 48845050, 50615507, 49738818,
-                    .determinant 76296027⟩)))
-              (.split 4 4375436
-                (.split 5 445108
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    0, 131972959, 70362837, 48845050, 51643162, 50267150,
-                    .correlation 80066304 14107816 60991119⟩)
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    0, 131972959, 70362837, 48845050, 51643162, 50267150,
-                    .correlation 89463837 26971334 81205387⟩))
-                (.split 5 445108
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    0, 131972959, 62123053, 48845050, 51643162, 50267150,
-                    .correlation 89225514 15278069 80755318⟩)
-                  (.planar ⟨.exterior, 2, 3, 5, 1, 1, 10,
-                    0, 131972959, 62123053, 48845050, 51643162, 50267150, .unit⟩))))
-            (.split 2 84373436
-              (.split 1 96782500
-                (.split 5 232984
-                  (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                    0, 0, 78246091, 50267467, 51813469, 51047121, .determinant 72297550⟩)
-                  (.split 4 4375436
-                    (.planar ⟨.exterior, 3, 3, 10, 1, 1, 10,
-                      0, 134935089, 82137643, 50267467, 51813469, 51047121,
-                      .correlation 87412205 15433722 77263881⟩)
-                    (.planar ⟨.exterior, 3, 3, 5, 1, 1, 10,
-                      0, 137280381, 73838191, 50267467, 51813469, 51047121,
-                      .correlation 95916974 16700508 92879703⟩)))
-                (.planar ⟨.exterior, 3, 3, 5, 1, 1, 10,
-                  0, 0, 70872675, 50441786, 51983217, 51219098, .unit⟩))
-              (.planar ⟨.exterior, 3, 3, 5, 1, 1, 10,
-                0, 0, 73381274, 49203150, 50962420, 50091166, .unit⟩))))
-        (.clamp
-          (.split 2 84373436
-            (.clamp
-              (.planar ⟨.exterior, 3, 3, 5, 1, 1, 3,
-                0, 142100172, 80009965, 49565352, 51983217, 50788379, .unit⟩))
-            (.split 4 4375436
-              (.split 3 1875186
-                (.split 1 96425000
-                  (.split 4 4062904
-                    (.split 5 328614
-                      (.planar ⟨.interior 9791694291, 3, 2, 5, 1, 2, 10,
-                        0, 146285867, 89616863, 48485625, 50615507, 49562350,
-                        .determinant 73971051⟩)
-                      (.planar ⟨.exterior, 3, 2, 5, 1, 2, 3,
-                        0, 143439763, 89616863, 48485625, 50615507, 49562350,
-                        .correlation 88101732 26379101 78606472⟩))
-                    (.clamp
-                      (.planar ⟨.exterior, 3, 2, 5, 1, 2, 10,
-                        0, 146285867, 86205687, 48485625, 50615507, 49562350,
-                        .correlation 91377524 26997649 84758608⟩)))
-                  (.split 0 96425000
-                    (.split 1 96782500
-                      (.split 5 328614
-                        (.planar ⟨.interior 10205675730, 2, 3, 5, 1, 2, 10,
-                          0, 132642755, 74588381, 48845050, 50441789, 49650662,
-                          .determinant 75370142⟩)
-                        (.planar ⟨.exterior, 2, 3, 5, 1, 2, 10,
-                          0, 132642755, 74588381, 48845050, 50441789, 49650662,
-                          .correlation 89810704 30048708 81857205⟩))
-                      (.planar ⟨.exterior, 2, 3, 5, 1, 2, 10,
-                        0, 0, 67999325, 49023775, 50615507, 49826818,
-                        .correlation 95431603 10334553 92025668⟩))
-                    (.planar ⟨.exterior, 3, 3, 5, 1, 2, 10,
-                      0, 0, 79715711, 49203150, 50962420, 50091166, .unit⟩)))
-                (.clamp
-                  (.planar ⟨.exterior, 3, 3, 5, 1, 2, 3,
-                    0, 136527125, 84186047, 48485625, 50962420, 49739139, .unit⟩)))
-              (.clamp
-                (.planar ⟨.exterior, 3, 3, 13, 1, 1, 10,
-                  0, 141262130, 74517174, 48485625, 50962420, 49739139, .unit⟩)))))))
-    (.split 1 96425000
-      (.split 3 1250124
-        (.planar ⟨.exterior, 3, 2, 5, 1, 1, 3,
-          0, 142100172, 83914721, 48485625, 53617582, 51130709, .unit⟩)
-        (.planar ⟨.exterior, 3, 2, 5, 1, 1, 3,
-          0, 142100172, 86839817, 48485625, 53617582, 51130709, .unit⟩))
-      (.planar ⟨.exterior, 3, 3, 5, 1, 1, 3,
-        0, 142100172, 72047648, 48845050, 53945192, 51472909, .unit⟩))
-
-private theorem leafCert_18 : Certified1 leafBox_18 :=
-  ⟨leafTree_18, by decide⟩
+private theorem leafCert_18 : Certified leafBox_18 :=
+  .of_steps []
+    [.splitAt 5 657232, .split 2, .split 3, .split 4, .split 3, .split 3, .clamp,
+     .ext .det 3 3 10 1 1 10 6747 6747 8178, .clamp, .ext .corr 3 3 10 1 1 3 0 13741 8194, .clamp,
+     .ext .corr 3 3 10 1 1 3 0 13351 8250, .clamp, .ext .unit 3 3 10 1 1 3 0 13351 7504, .clamp,
+     .empty, .split 3, .split 1, .split 5, .split 4, .ext .det 3 2 10 1 1 10 7013 7013 8635,
+     .ext .det 3 2 5 1 1 10 7247 7247 7906, .split 4, .split 4,
+     .ext .corr 3 2 5 1 1 10 0 14495 8792, .ext .corr 3 2 5 1 1 10 0 14495 8468, .split 4,
+     .ext .corr 3 2 5 1 1 10 0 14495 8104, .ext .corr 3 2 5 1 1 10 0 14495 7695, .split 0, .split 5,
+     .split 4, .ext .det 2 3 10 1 1 10 7013 7013 7036, .split 2,
+     .ext .det 2 3 5 1 1 10 6599 6599 6283, .ext .det 2 3 5 1 1 10 6599 6599 6137, .split 4,
+     .split 5, .ext .corr 2 3 5 1 1 10 0 13197 7036, .ext .corr 2 3 5 1 1 10 0 13197 7036, .split 5,
+     .ext .corr 2 3 5 1 1 10 0 13197 6212, .ext .unit 2 3 5 1 1 10 0 13197 6212, .split 2, .split 1,
+     .split 5, .ext .det 3 3 10 1 1 10 0 0 7825, .split 4, .ext .corr 3 3 10 1 1 10 0 13494 8214,
+     .ext .corr 3 3 5 1 1 10 0 13728 7384, .ext .unit 3 3 5 1 1 10 0 0 7087,
+     .ext .unit 3 3 5 1 1 10 0 0 7338, .clamp, .split 2, .clamp,
+     .ext .unit 3 3 5 1 1 3 0 14210 8001, .split 4, .split 3, .split 1, .split 4, .split 5,
+     .int .det 3 2 5 1 2 10 0 14629 8962, .ext .corr 3 2 5 1 2 3 0 14344 8962, .clamp,
+     .ext .corr 3 2 5 1 2 10 0 14629 8621, .split 0, .split 1, .split 5,
+     .int .det 2 3 5 1 2 10 0 13264 7459, .ext .corr 2 3 5 1 2 10 0 13264 7459,
+     .ext .corr 2 3 5 1 2 10 0 0 6800, .ext .unit 3 3 5 1 2 10 0 0 7972, .clamp,
+     .ext .unit 3 3 5 1 2 3 0 13653 8419, .clamp, .ext .unit 3 3 13 1 1 10 0 14126 7452, .split 1,
+     .split 3, .ext .unit 3 2 5 1 1 3 0 14210 8391, .ext .unit 3 2 5 1 1 3 0 14210 8684,
+     .ext .unit 3 3 5 1 1 3 0 14210 7205]
+    (by decide +kernel)
 
 private def leafBox_19 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 1250124, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafTree_19 : Certificate :=
-  .split 5 459262
-    (.split 2 89373936
-      (.split 1 94637500
-        (.split 2 89061404
-          (.split 0 94637500
-            (.split 2 88905138
-              (.split 4 3125312
-                (.planar ⟨.interior 4540672471, 1, 1, 13, 3, 3, 5,
-                  0, 0, 91086533, 39141486, 39932150, 39538770, .determinant 66679896⟩)
-                (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                  0, 0, 86092714, 39141486, 39932150, 39538770, .determinant 67705675⟩))
-              (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                0, 0, 88530811, 38784609, 39583023, 39185825, .determinant 67818431⟩))
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-              0, 0, 91815387, 39007814, 40149375, 39582918, .determinant 68088209⟩))
-          (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-            0, 0, 89732129, 38058889, 39451253, 38761432, .determinant 68436041⟩))
-        (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-          0, 0, 86267631, 38286326, 40365828, 39340858, .determinant 68961624⟩))
-      (.planar ⟨.exterior, 1, 1, 13, 3, 10, 13,
-        0, 0, 87129245, 36556251, 38962318, 37779314, .determinant 69893806⟩))
-    (.split 2 89373936
-      (.split 5 786046
-        (.split 4 3125312
-          (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-            0, 131838048, 90607596, 38058889, 40365828, 39230157, .determinant 72956052⟩)
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-              0, 131838048, 83830894, 38058889, 40149375, 39119143, .determinant 75476162⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-              0, 0, 86886073, 38286326, 40365828, 39340858, .determinant 76405108⟩)))
-        (.split 4 3125312
-          (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-            0, 131838048, 90607596, 38058889, 40365828, 39230157,
-            .correlation 81414394 29469523 64376847⟩)
-          (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-            0, 131838048, 85321334, 38058889, 40365828, 39230157,
-            .correlation 85104372 30795699 72604988⟩)))
-      (.split 1 94637500
-        (.split 0 94637500
-          (.split 2 89686468
-            (.split 4 3125312
-              (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-                0, 0, 90259410, 37316444, 38512840, 37919577, .determinant 79716595⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                0, 0, 84758719, 37316444, 38512840, 37919577,
-                .correlation 82836988 18224178 67696023⟩))
-            (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-              0, 0, 87148111, 36556251, 37779316, 37173035,
-              .correlation 83541069 17403763 69263912⟩))
-          (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-            0, 0, 90591706, 36792977, 38738024, 37779208,
-            .correlation 84486419 17898354 71305201⟩))
-        (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-          0, 0, 85248410, 36792977, 38962318, 37894253,
-          .correlation 86524893 17981993 75505247⟩)))
-
-private theorem leafCert_19 : Certified1 leafBox_19 :=
-  ⟨leafTree_19, by decide⟩
+private theorem leafCert_19 : Certified leafBox_19 :=
+  .of_steps []
+    [.split 5, .split 2, .split 1, .split 2, .split 0, .split 2, .split 4,
+     .int .det 1 1 13 3 3 5 0 0 9109, .ext .det 1 1 13 3 3 5 0 0 8609,
+     .ext .det 1 1 13 3 3 5 0 0 8853, .ext .det 1 1 13 3 3 5 0 0 9182,
+     .ext .det 1 1 13 3 3 5 0 0 8973, .ext .det 1 1 13 3 3 5 0 0 8627,
+     .ext .det 1 1 13 3 10 13 0 0 8713, .split 2, .split 5, .split 4,
+     .ext .det 1 1 13 3 3 5 0 13184 9061, .split 0, .ext .det 1 1 13 3 3 5 0 13184 8383,
+     .ext .det 1 1 13 3 3 5 0 0 8689, .split 4, .ext .corr 1 1 13 3 3 5 0 13184 9061,
+     .ext .corr 1 1 13 3 3 5 0 13184 8532, .split 1, .split 0, .split 2, .split 4,
+     .ext .det 1 1 13 10 3 5 0 0 9026, .ext .corr 1 1 13 3 3 5 0 0 8476,
+     .ext .corr 1 1 13 10 3 5 0 0 8715, .ext .corr 1 1 13 10 3 5 0 0 9059,
+     .ext .corr 1 1 13 10 3 5 0 0 8525]
+    (by decide +kernel)
 
 private def leafBox_20 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafTree_20 : Certificate :=
-  .split 5 459262
-    (.split 1 94637500
-      (.split 0 94637500
-        (.split 4 3125312
-          (.split 2 89061404
-            (.split 3 1875186
-              (.split 4 2812780
-                (.planar ⟨.interior 4599074576, 1, 1, 13, 3, 10, 5,
-                  0, 0, 94305426, 38784609, 39932150, 39362769, .determinant 67551624⟩)
-                (.planar ⟨.interior 4779057793, 1, 1, 13, 3, 10, 5,
-                  0, 0, 92043441, 38784609, 39932150, 39362769, .determinant 68225131⟩))
-              (.split 1 94458750
-                (.split 0 94458750
-                  (.split 5 132476
-                    (.split 3 2187718
-                      (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                        0, 0, 95213417, 38784609, 39713837, 39252258, .determinant 65483343⟩)
-                      (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                        0, 0, 96862453, 38784609, 39713837, 39252258, .determinant 66014116⟩))
-                    (.split 4 2812780
-                      (.planar ⟨.interior 4672795163, 1, 1, 13, 3, 10, 10,
-                        0, 130915809, 97108604, 38784609, 39713837, 39252258,
-                        .determinant 68785387⟩)
-                      (.split 3 2187718
-                        (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                          0, 133261100, 94034804, 38784609, 39713837, 39252258,
-                          .determinant 68721917⟩)
-                        (.planar ⟨.exterior, 1, 1, 13, 2, 10, 10,
-                          0, 129349749, 95663427, 38784609, 39713837, 39252258,
-                          .determinant 69790745⟩))))
-                  (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                    0, 0, 97782053, 38896371, 39823093, 39362744, .determinant 70006862⟩))
-                (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                  0, 0, 95009151, 38896371, 39932150, 39417922, .determinant 70329706⟩)))
-            (.split 3 1875186
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 0, 92934176, 38058889, 39230162, 38649175, .determinant 68494501⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 0, 95774056, 38058889, 39230162, 38649175, .determinant 70892364⟩)))
-          (.split 2 89061404
-            (.split 3 1875186
-              (.split 5 132476
-                (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                  0, 0, 88044878, 38784609, 39932150, 39362769, .determinant 65991414⟩)
-                (.split 4 3437842
-                  (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                    0, 133261100, 89463073, 38784609, 39932150, 39362769, .determinant 69066977⟩)
-                  (.planar ⟨.exterior, 1, 1, 13, 2, 3, 5,
-                    0, 130271989, 86535845, 38784609, 39932150, 39362769, .determinant 70151379⟩)))
-              (.split 5 132476
-                (.split 4 3437842
-                  (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                    0, 0, 92088289, 38784609, 39932150, 39362769, .determinant 66894416⟩)
-                  (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                    0, 0, 89075164, 38784609, 39932150, 39362769, .determinant 67760027⟩))
-                (.split 5 295868
-                  (.split 4 3437842
-                    (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                      0, 131695040, 92088289, 38784609, 39932150, 39362769, .determinant 68988542⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                      0, 139164563, 89075164, 38784609, 39932150, 39362769, .determinant 70287306⟩))
-                  (.split 3 2187718
-                    (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-                      0, 131695040, 89878945, 38784609, 39932150, 39362769, .determinant 71745330⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                      0, 139164563, 91454797, 38784609, 39932150, 39362769,
-                      .determinant 73767351⟩)))))
-            (.split 4 3437842
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 0, 90237245, 38058889, 39230162, 38649175, .determinant 72527213⟩)
-              (.split 3 1875186
-                (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                  0, 0, 85960204, 38058889, 39230162, 38649175, .determinant 70648086⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 88586974, 38058889, 39230162, 38649175, .determinant 74736268⟩)))))
-        (.split 4 3125312
-          (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-            0, 0, 97898610, 38286326, 40149375, 39230055, .determinant 71463959⟩)
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-              0, 0, 91126273, 38286326, 40149375, 39230055, .determinant 71131398⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-              0, 0, 94033378, 38286326, 40149375, 39230055, .determinant 75634583⟩))))
-      (.split 2 89061404
-        (.split 4 3125312
-          (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-            0, 0, 92377522, 39007814, 40365828, 39692735, .determinant 71764331⟩)
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-              0, 0, 85298695, 39007814, 40149375, 39582918, .determinant 74934236⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 2, 10, 5,
-              0, 0, 88606891, 39230159, 40365828, 39802250, .determinant 75860814⟩)))
-        (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-          0, 0, 89465222, 38286326, 39671514, 38985181, .determinant 77494177⟩)))
-    (.split 4 3125312
-      (.split 5 786046
-        (.split 3 1875186
-          (.split 5 622654
-            (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-              0, 133261100, 92904010, 38058889, 40365828, 39230157, .determinant 72633076⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-              0, 133261100, 92904010, 38058889, 40365828, 39230157, .determinant 76925321⟩))
-          (.split 5 622654
-            (.split 4 2812780
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 10,
-                0, 130915809, 96934346, 38058889, 40365828, 39230157, .determinant 74625456⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                  0, 133261100, 92723753, 38058889, 40149375, 39119143, .determinant 75691120⟩)
-                (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                  0, 0, 96360601, 38286326, 40365828, 39340858, .determinant 76778686⟩)))
-            (.split 4 2812780
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 10,
-                0, 130915809, 96934346, 38058889, 40365828, 39230157, .determinant 79761934⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                  0, 138385331, 92723753, 38058889, 40149375, 39119143,
-                  .correlation 80492022 36343462 62090462⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                  0, 138385331, 96360601, 38286326, 40365828, 39340858,
-                  .correlation 81344572 37452599 64207888⟩)))))
-        (.split 3 1875186
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-              0, 133261100, 91256608, 38058889, 40149375, 39119143,
-              .correlation 83612870 36558935 69421399⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-              0, 133261100, 94638787, 38286326, 40365828, 39340858,
-              .correlation 84677000 37690018 71708789⟩))
-          (.split 5 949438
-            (.split 4 2812780
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 10,
-                0, 130915809, 96934346, 38058889, 40365828, 39230157,
-                .correlation 83112440 40559537 68314672⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                0, 138385331, 94492655, 38058889, 40365828, 39230157,
-                .correlation 85318102 42660346 73048805⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                0, 138385331, 93971493, 38058889, 40149375, 39119143,
-                .correlation 87834453 47089528 78088379⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                0, 138385331, 97639028, 38286326, 40365828, 39340858,
-                .correlation 89263491 48594147 80827161⟩)))))
-      (.split 5 786046
-        (.split 3 1875186
-          (.split 5 622654
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 133261100, 85894068, 38058889, 40149375, 39119143, .determinant 75740432⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 0, 89156607, 38286326, 40365828, 39340858, .determinant 76699005⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                0, 131838048, 89419301, 38058889, 40149375, 39119143,
-                .correlation 80265899 33423146 61510348⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                0, 131838048, 85505070, 38286326, 40365828, 39340858,
-                .correlation 81438427 34674817 64434860⟩)))
-          (.split 4 3437842
-            (.split 5 622654
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 90910184, 38058889, 40365828, 39230157, .determinant 77051585⟩)
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 90798749, 38058889, 40149375, 39119143, .determinant 78629932⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 94460179, 38286326, 40365828, 39340858,
-                    .correlation 79916047 35603304 60595567⟩)))
-              (.split 1 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 93690924, 38058889, 40149375, 39119143,
-                  .correlation 82277999 38543731 66418018⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 89674416, 38286326, 40365828, 39340858,
-                  .correlation 83524838 39940784 69228253⟩)))
-            (.split 5 622654
-              (.split 3 2187718
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 86104993, 38058889, 40149375, 39119143, .determinant 78794909⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 89521323, 38286326, 40365828, 39340858,
-                    .correlation 79955750 35112232 60700486⟩))
-                (.split 1 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 91444053, 38058889, 40149375, 39119143,
-                    .correlation 80927886 37160157 63186031⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 87268498, 38286326, 40365828, 39340858,
-                    .correlation 82121184 38529161 66053702⟩)))
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 87768041, 38058889, 40365828, 39230157,
-                  .correlation 83956185 40740771 70168682⟩)
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 87636069, 38058889, 40149375, 39119143,
-                    .correlation 85178092 44112788 72758390⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 91220320, 38286326, 40365828, 39340858,
-                    .correlation 86317913 45429905 75089532⟩))))))
-        (.split 3 1875186
-          (.split 5 949438
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                0, 139307570, 85894068, 38058889, 40149375, 39119143,
-                .correlation 84311472 39940901 70932481⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                0, 139307570, 89156607, 38286326, 40365828, 39340858,
-                .correlation 85343342 41139094 73101031⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 87483771, 38058889, 40365828, 39230157,
-              .correlation 90092837 46297370 82384672⟩))
-          (.split 4 3437842
-            (.split 5 949438
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 89966791, 38058889, 40149375, 39119143,
-                  .correlation 86434205 45205726 75323371⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 93536712, 38286326, 40365828, 39340858,
-                  .correlation 87717751 46584219 77861251⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                  0, 138385331, 89966791, 38058889, 40149375, 39119143,
-                  .correlation 90768565 51867854 83638749⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                  0, 138385331, 93536712, 38286326, 40365828, 39340858,
-                  .correlation 92330947 53471711 86494470⟩)))
-            (.split 5 949438
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 86833089, 38058889, 40149375, 39119143,
-                  .correlation 89603880 47839972 81469003⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 90328527, 38286326, 40365828, 39340858,
-                  .correlation 91032637 49270957 84125513⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 86833089, 38058889, 40149375, 39119143,
-                  .correlation 94387856 54692267 90179869⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 90328527, 38286326, 40365828, 39340858,
-                  .correlation 96077481 56350544 93161601⟩)))))))
-
-private theorem leafCert_20 : Certified1 leafBox_20 :=
-  ⟨leafTree_20, by decide⟩
+private theorem leafCert_20 : Certified leafBox_20 :=
+  .of_steps []
+    [.split 5, .split 1, .split 0, .split 4, .split 2, .split 3, .split 4,
+     .int .det 1 1 13 3 10 5 0 0 9431, .int .det 1 1 13 3 10 5 0 0 9204, .split 1, .split 0,
+     .split 5, .split 3, .ext .det 1 1 13 2 10 5 0 0 9521, .ext .det 1 1 13 2 10 5 0 0 9686,
+     .split 4, .int .det 1 1 13 3 10 10 0 13092 9711, .split 3,
+     .ext .det 1 1 13 3 10 5 0 13326 9403, .ext .det 1 1 13 2 10 10 0 12935 9566,
+     .ext .det 1 1 13 2 10 5 0 0 9778, .ext .det 1 1 13 2 10 5 0 0 9501, .split 3,
+     .ext .det 1 1 13 3 10 5 0 0 9293, .ext .det 1 1 13 3 10 5 0 0 9577, .split 2, .split 3,
+     .split 5, .ext .det 1 1 13 2 10 5 0 0 8804, .split 4, .ext .det 1 1 13 3 10 5 0 13326 8946,
+     .ext .det 1 1 13 2 3 5 0 13027 8654, .split 5, .split 4, .ext .det 1 1 13 2 10 5 0 0 9209,
+     .ext .det 1 1 13 2 10 5 0 0 8908, .split 5, .split 4, .ext .det 1 1 13 2 10 5 0 13170 9209,
+     .ext .det 1 1 14 2 10 5 0 13916 8908, .split 3, .ext .det 1 1 13 2 10 5 0 13170 8988,
+     .ext .det 1 1 14 2 10 5 0 13916 9145, .split 4, .ext .det 1 1 13 3 10 5 0 0 9024, .split 3,
+     .ext .det 1 1 13 3 10 5 0 0 8596, .ext .det 1 1 14 2 10 5 0 0 8859, .split 4,
+     .ext .det 1 1 13 3 10 5 0 0 9790, .split 3, .ext .det 1 1 13 3 10 5 0 0 9113,
+     .ext .det 1 1 13 2 10 5 0 0 9403, .split 2, .split 4, .ext .det 1 1 13 3 10 5 0 0 9238,
+     .split 0, .ext .det 1 1 13 2 10 5 0 0 8530, .ext .det 1 1 13 2 10 5 0 0 8861,
+     .ext .det 1 1 13 3 10 5 0 0 8947, .split 4, .split 5, .split 3, .split 5,
+     .ext .det 1 1 13 3 10 5 0 13326 9290, .ext .det 1 1 13 3 10 5 0 13326 9290, .split 5, .split 4,
+     .ext .det 1 1 13 3 10 10 0 13092 9693, .split 0, .ext .det 1 1 13 3 10 5 0 13326 9272,
+     .ext .det 1 1 13 3 10 5 0 0 9636, .split 4, .ext .det 1 1 13 3 10 10 0 13092 9693, .split 0,
+     .ext .corr 1 1 14 3 10 10 0 13839 9272, .ext .corr 1 1 14 3 10 10 0 13839 9636, .split 3,
+     .split 0, .ext .corr 1 1 13 3 10 5 0 13326 9126, .ext .corr 1 1 13 3 10 5 0 13326 9464,
+     .split 5, .split 4, .ext .corr 1 1 13 3 10 10 0 13092 9693,
+     .ext .corr 1 1 14 3 10 10 0 13839 9449, .split 0, .ext .corr 1 1 14 3 10 10 0 13839 9397,
+     .ext .corr 1 1 14 3 10 10 0 13839 9764, .split 5, .split 3, .split 5, .split 0,
+     .ext .det 1 1 13 3 10 5 0 13326 8589, .ext .det 1 1 13 3 10 5 0 0 8916, .split 1,
+     .ext .corr 1 1 13 3 3 5 0 13184 8942, .ext .corr 1 1 13 3 3 5 0 13184 8551, .split 4, .split 5,
+     .split 3, .ext .det 1 1 14 3 10 5 0 14073 9091, .split 0, .ext .det 1 1 14 2 10 5 0 13916 9080,
+     .ext .corr 1 1 14 2 10 5 0 13916 9446, .split 1, .ext .corr 1 1 14 3 10 5 0 14073 9369,
+     .ext .corr 1 1 14 3 10 5 0 14073 8967, .split 5, .split 3, .split 0,
+     .ext .det 1 1 14 2 10 5 0 13916 8610, .ext .corr 1 1 14 2 10 5 0 0 8952, .split 1,
+     .ext .corr 1 1 14 2 10 5 0 13916 9144, .ext .corr 1 1 14 2 10 5 0 0 8727, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 14073 8777, .split 0, .ext .corr 1 1 14 2 10 5 0 13916 8764,
+     .ext .corr 1 1 14 2 10 5 0 13916 9122, .split 3, .split 5, .split 0,
+     .ext .corr 1 1 14 3 3 5 0 13931 8589, .ext .corr 1 1 14 3 3 5 0 13931 8916,
+     .ext .corr 1 1 14 3 3 5 0 13931 8748, .split 4, .split 5, .split 0,
+     .ext .corr 1 1 14 3 10 5 0 14073 8997, .ext .corr 1 1 14 3 10 5 0 14073 9354, .split 0,
+     .ext .corr 1 1 14 3 10 10 0 13839 8997, .ext .corr 1 1 14 3 10 10 0 13839 9354, .split 5,
+     .split 0, .ext .corr 1 1 14 3 10 5 0 14073 8683, .ext .corr 1 1 14 3 10 5 0 14073 9033,
+     .split 0, .ext .corr 1 1 14 3 10 5 0 14073 8683, .ext .corr 1 1 14 3 10 5 0 14073 9033]
+    (by decide +kernel)
 
 private def leafBox_21 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 89373936, 89999000,
    1250124, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafTree_21 : Certificate :=
-  .split 5 459262
-    (.split 1 94637500
-      (.split 4 3125312
-        (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-          0, 0, 95564261, 36556251, 38738024, 37664024, .determinant 73071132⟩)
-        (.split 2 89686468
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 88224193, 37316444, 38512840, 37919577, .determinant 75906615⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 91686776, 37548378, 38738024, 38148054, .determinant 76910695⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-            0, 0, 89353184, 36556251, 38008847, 37289736, .determinant 79018860⟩)))
-      (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-        0, 0, 88867567, 36792977, 38962318, 37894253, .determinant 81079029⟩))
-    (.split 4 3125312
-      (.split 1 94637500
-        (.split 0 94637500
-          (.split 3 1875186
-            (.split 5 786046
-              (.planar ⟨.exterior, 1, 1, 13, 3, 10, 5,
-                0, 0, 92468472, 36556251, 38512840, 37548486, .determinant 75652362⟩)
-              (.split 2 89686468
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 92630668, 37316444, 38512840, 37919577,
-                  .correlation 82771844 37481651 67548676⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 92298661, 36556251, 37779316, 37173035,
-                  .correlation 83408670 37944155 68972388⟩)))
-            (.split 2 89686468
-              (.split 5 786046
-                (.split 1 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 96524681, 37316444, 38399752, 37862242, .determinant 79248004⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 94634401, 37432590, 38512840, 37976825,
-                    .correlation 79929187 29769423 60630323⟩))
-                (.split 5 949438
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 140730622, 95583867, 37316444, 38512840, 37919577,
-                    .correlation 83236830 42090564 68591788⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                    0, 138385331, 95583867, 37316444, 38512840, 37919577,
-                    .correlation 86927427 48527442 76307637⟩)))
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 94478817, 36556251, 37779316, 37173035,
-                  .correlation 85485369 29845006 73394196⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 96366513, 36556251, 37779316, 37173035,
-                  .correlation 87930718 32325353 78275310⟩))))
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 95926364, 36792977, 38738024, 37779208,
-              .correlation 84443166 25641762 71213254⟩)
-            (.split 2 89686468
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 99348740, 37548378, 38738024, 38148054,
-                .correlation 88296447 30087997 78982129⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 99158943, 36792977, 38008847, 37406073,
-                .correlation 89353750 30723097 80997719⟩))))
-        (.split 3 1875186
-          (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-            0, 0, 90383970, 36792977, 38962318, 37894253,
-            .correlation 86120651 25637107 74691272⟩)
-          (.split 2 89686468
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 93490546, 37548378, 38962318, 38261990,
-              .correlation 90305698 29993674 82781090⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 93265284, 36792977, 38237418, 37522262,
-              .correlation 91484428 30617334 84954262⟩))))
-      (.split 1 94637500
-        (.split 0 94637500
-          (.split 3 1875186
-            (.split 2 89686468
-              (.split 5 786046
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 86985465, 37316444, 38512840, 37919577,
-                  .correlation 80040621 28071786 60923798⟩)
-                (.split 1 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 140730622, 87929434, 37316444, 38399752, 37862242,
-                    .correlation 86284913 41375919 75023050⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 86031281, 37432590, 38512840, 37976825,
-                    .correlation 87121247 42141312 76691237⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 86378341, 36556251, 37779316, 37173035,
-                .correlation 88379996 28662151 79142872⟩))
-            (.split 2 89686468
-              (.split 5 786046
-                (.split 4 3437842
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 91360712, 37316444, 38512840, 37919577,
-                    .correlation 81949804 33618416 65652460⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 88050952, 37316444, 38512840, 37919577,
-                    .correlation 84435923 36191061 71197844⟩))
-                (.split 4 3437842
-                  (.split 3 2187718
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 90539654, 37316444, 38512840, 37919577,
-                      .correlation 87049143 47143882 76548735⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 92267958, 37316444, 38512840, 37919577,
-                      .correlation 89709705 50381445 81667796⟩))
-                  (.split 3 2187718
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 87259640, 37316444, 38512840, 37919577,
-                      .correlation 90002057 50145623 82215210⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 88925332, 37316444, 38512840, 37919577,
-                      .correlation 93130360 53765777 87935495⟩))))
-              (.split 1 94458750
-                (.split 4 3437842
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 91920294, 36556251, 37664026, 37114547,
-                    .correlation 89902649 34635884 82029361⟩)
-                  (.split 5 786046
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 0, 88465599, 36556251, 37664026, 37114547,
-                      .correlation 84757782 37399601 71879112⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 0, 88465599, 36556251, 37664026, 37114547,
-                      .correlation 93417090 51501752 88449504⟩)))
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 88255485, 36674804, 37779316, 37231431,
-                  .correlation 94498836 35228227 90376799⟩))))
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 90024506, 36792977, 38738024, 37779208,
-              .correlation 89643004 28859977 81542538⟩)
-            (.split 2 89686468
-              (.split 5 786046
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 93386326, 37548378, 38738024, 38148054,
-                  .correlation 85524360 34574607 73474470⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 93386326, 37548378, 38738024, 38148054,
-                  .correlation 94760819 48554142 90841015⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 92900465, 36792977, 38008847, 37406073,
-                .correlation 96432803 35465455 93784799⟩))))
-        (.split 0 94637500
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-              0, 0, 82795786, 36792977, 38738024, 37779208,
-              .correlation 90476292 29108703 83097868⟩)
-            (.split 2 89686468
-              (.split 5 786046
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 85718137, 37548378, 38738024, 38148054,
-                  .correlation 86038484 34812381 74524771⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 85718137, 37548378, 38738024, 38148054,
-                  .correlation 95496253 48888056 92139568⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 85183380, 36792977, 38008847, 37406073,
-                .correlation 97258744 35723084 95229450⟩)))
-          (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-            0, 0, 87308270, 37028624, 38962318, 38008950,
-            .correlation 99019104 29927771 98295465⟩))))
-
-private theorem leafCert_21 : Certified1 leafBox_21 :=
-  ⟨leafTree_21, by decide⟩
+private theorem leafCert_21 : Certified leafBox_21 :=
+  .of_steps []
+    [.split 5, .split 1, .split 4, .ext .det 1 1 13 3 10 5 0 0 9556, .split 2, .split 0,
+     .ext .det 1 1 14 3 10 5 0 0 8822, .ext .det 1 1 14 3 10 5 0 0 9169,
+     .ext .det 1 1 14 3 10 5 0 0 8935, .ext .det 1 1 13 3 10 5 0 0 8887, .split 4, .split 1,
+     .split 0, .split 3, .split 5, .ext .det 1 1 13 3 10 5 0 0 9247, .split 2,
+     .ext .corr 1 1 14 3 10 5 0 14073 9263, .ext .corr 1 1 14 3 10 5 0 0 9230, .split 2, .split 5,
+     .split 1, .ext .det 1 1 14 3 10 5 0 0 9652, .ext .corr 1 1 14 3 10 5 0 0 9463, .split 5,
+     .ext .corr 1 1 14 3 10 5 0 14073 9558, .ext .corr 1 1 14 3 10 10 0 13839 9558, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 0 9448, .ext .corr 1 1 14 3 10 5 0 0 9637, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 0 9593, .split 2, .ext .corr 1 1 14 3 10 5 0 0 9935,
+     .ext .corr 1 1 14 3 10 5 0 0 9916, .split 3, .ext .corr 1 1 14 3 10 5 0 0 9038, .split 2,
+     .ext .corr 1 1 14 3 10 5 0 0 9349, .ext .corr 1 1 14 3 10 5 0 0 9327, .split 1, .split 0,
+     .split 3, .split 2, .split 5, .ext .corr 1 1 14 3 10 5 0 0 8699, .split 1,
+     .ext .corr 1 1 14 3 10 5 0 14073 8793, .ext .corr 1 1 14 3 10 5 0 0 8603,
+     .ext .corr 1 1 14 3 10 5 0 0 8638, .split 2, .split 5, .split 4,
+     .ext .corr 1 1 14 3 10 5 0 0 9136, .ext .corr 1 1 14 3 10 5 0 0 8805, .split 4, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 14073 9054, .ext .corr 1 1 14 3 10 5 0 14073 9227, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 14073 8726, .ext .corr 1 1 14 3 10 5 0 14073 8893, .split 1,
+     .split 4, .ext .corr 1 1 14 3 10 5 0 0 9192, .split 5, .ext .corr 1 1 14 3 10 5 0 0 8847,
+     .ext .corr 1 1 14 3 10 5 0 0 8847, .ext .corr 1 1 14 3 10 5 0 0 8826, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 0 9002, .split 2, .split 5, .ext .corr 1 1 14 3 10 5 0 0 9339,
+     .ext .corr 1 1 14 3 10 5 0 0 9339, .ext .corr 1 1 14 3 10 5 0 0 9290, .split 0, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 0 8280, .split 2, .split 5, .ext .corr 1 1 14 3 10 5 0 0 8572,
+     .ext .corr 1 1 14 3 10 5 0 0 8572, .ext .corr 1 1 14 3 10 5 0 0 8518,
+     .ext .corr 1 1 14 3 10 5 0 0 8731]
+    (by decide +kernel)
 
 private def leafBox_22 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafTree_22 : Certificate :=
-  .split 3 1250124
-    (.split 2 89373936
-      (.split 4 3125312
-        (.planar ⟨.exterior, 2, 1, 13, 3, 3, 5,
-          0, 0, 97634807, 38512421, 40795286, 39671107,
-          .correlation 84882654 0 69177920⟩)
-        (.planar ⟨.exterior, 2, 1, 13, 3, 3, 5,
-          0, 0, 92097227, 38512421, 40795286, 39671107,
-          .correlation 87653955 0 77736852⟩))
-      (.planar ⟨.exterior, 2, 1, 13, 3, 10, 5,
-        0, 0, 94020710, 37028191, 39407075, 38236998,
-        .correlation 89503070 0 81279300⟩))
-    (.split 2 89373936
-      (.split 5 459262
-        (.split 0 95352500
-          (.planar ⟨.exterior, 2, 1, 13, 3, 10, 5,
-            0, 0, 97227152, 38512421, 40581124, 39561330, .determinant 78829222⟩)
-          (.planar ⟨.exterior, 2, 1, 13, 3, 10, 5,
-            0, 0, 101560219, 38737196, 40795286, 39780580, .determinant 80550600⟩))
-        (.split 4 3125312
-          (.split 0 95352500
-            (.split 1 94637500
-              (.split 2 89061404
-                (.split 3 1875186
-                  (.planar ⟨.exterior, 2, 1, 13, 3, 10, 5,
-                    0, 0, 100492436, 39229751, 40365431, 39801848,
-                    .correlation 83759434 25714099 69741566⟩)
-                  (.planar ⟨.exterior, 2, 1, 13, 3, 10, 10,
-                    0, 0, 103861277, 39229751, 40365431, 39801848,
-                    .correlation 88038762 29926591 78484668⟩))
-                (.planar ⟨.exterior, 2, 1, 13, 3, 10, 5,
-                  0, 0, 101782711, 38512421, 39671111, 39096269,
-                  .correlation 88923023 26072207 80181342⟩))
-              (.planar ⟨.exterior, 2, 1, 13, 3, 10, 10,
-                0, 0, 97861160, 38738021, 40581124, 39671409,
-                .correlation 90643305 26592436 83407223⟩))
-            (.planar ⟨.exterior, 2, 1, 13, 3, 10, 10,
-              0, 0, 104308545, 38737196, 40795286, 39780580,
-              .correlation 92950375 26520179 87612104⟩))
-          (.split 0 95352500
-            (.split 1 94637500
-              (.split 3 1875186
-                (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                  0, 0, 94828071, 38512421, 40365431, 39450944,
-                  .correlation 88888115 28688607 80114902⟩)
-                (.split 2 89061404
-                  (.split 3 2187718
-                    (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-                      0, 0, 97332002, 39229751, 40365431, 39801848,
-                      .correlation 90668089 34069983 83453065⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                      0, 0, 99288294, 39229751, 40365431, 39801848,
-                      .correlation 93778036 37015252 89094590⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-                    0, 0, 97872342, 38512421, 39671111, 39096269,
-                    .correlation 95137867 34827596 91507572⟩)))
-              (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-                0, 0, 92060747, 38738021, 40581124, 39671409,
-                .correlation 97571186 29743453 95774718⟩))
-            (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-              0, 0, 98433360, 38737196, 40795286, 39780580, .unit⟩))))
-      (.split 4 3125312
-        (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-          0, 0, 101562610, 37028191, 39407075, 38236998,
-          .correlation 95853106 0 92767464⟩)
-        (.split 3 1875186
-          (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-            0, 0, 93641001, 37028191, 39407075, 38236998,
-            .correlation 96178984 1290077 93339743⟩)
-          (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-            0, 0, 97231133, 37028191, 39407075, 38236998, .unit⟩))))
-
-private theorem leafCert_22 : Certified1 leafBox_22 :=
-  ⟨leafTree_22, by decide⟩
+private theorem leafCert_22 : Certified leafBox_22 :=
+  .of_steps []
+    [.split 3, .split 2, .split 4, .ext .corr 2 1 13 3 3 5 0 0 9763,
+     .ext .corr 2 1 13 3 3 5 0 0 9210, .ext .corr 2 1 13 3 10 5 0 0 9402, .split 2, .split 5,
+     .split 0, .ext .det 2 1 13 3 10 5 0 0 9723, .ext .det 2 1 13 3 10 5 0 0 10156, .split 4,
+     .split 0, .split 1, .split 2, .split 3, .ext .corr 2 1 13 3 10 5 0 0 10049,
+     .ext .corr 2 1 13 3 10 10 0 0 10386, .ext .corr 2 1 13 3 10 5 0 0 10178,
+     .ext .corr 2 1 13 3 10 10 0 0 9786, .ext .corr 2 1 13 3 10 10 0 0 10431, .split 0, .split 1,
+     .split 3, .ext .corr 2 1 14 3 3 5 0 0 9483, .split 2, .split 3,
+     .ext .corr 2 1 14 3 10 5 0 0 9733, .ext .corr 2 1 14 2 10 10 0 0 9929,
+     .ext .corr 2 1 14 3 10 5 0 0 9787, .ext .corr 2 1 14 3 10 5 0 0 9206,
+     .ext .unit 2 1 14 3 10 5 0 0 9843, .split 4, .ext .corr 2 1 14 3 10 5 0 0 10156, .split 3,
+     .ext .corr 2 1 14 3 10 5 0 0 9364, .ext .unit 2 1 14 3 10 5 0 0 9723]
+    (by decide +kernel)
 
 private def leafBox_23 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 88748874, 89999000,
    0, 2500250, 2500250, 3750374, (-194308), 1112832⟩
 
-private def leafTree_23 : Certificate :=
-  .split 0 94995000
-    (.split 2 89373936
-      (.split 3 1250124
-        (.split 4 3125312
-          (.planar ⟨.exterior, 1, 2, 13, 3, 3, 5,
-            0, 0, 83050903, 38512421, 40795286, 39671107,
-            .correlation 84882654 0 71051531⟩)
-          (.planar ⟨.exterior, 1, 2, 13, 3, 3, 5,
-            0, 0, 77361827, 38512421, 40795286, 39671107,
-            .correlation 89700042 0 81649659⟩))
-        (.split 1 95352500
-          (.split 5 459262
-            (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-              0, 0, 85591946, 38512421, 40581124, 39561330, .determinant 79515935⟩)
-            (.split 4 3125312
-              (.split 0 94637500
-                (.split 2 89061404
-                  (.split 3 1875186
-                    (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-                      0, 0, 85721080, 39229751, 40365431, 39801848,
-                      .correlation 84314922 25937777 70939855⟩)
-                    (.planar ⟨.exterior, 1, 2, 13, 3, 10, 10,
-                      0, 0, 88175611, 39229751, 40365431, 39801848,
-                      .correlation 88463140 30085320 79302574⟩))
-                  (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-                    0, 0, 86552524, 38512421, 39671111, 39096269,
-                    .correlation 89390028 26308639 81066196⟩))
-                (.planar ⟨.exterior, 1, 2, 13, 3, 10, 10,
-                  0, 0, 89986259, 38738021, 40581124, 39671409,
-                  .correlation 90909951 26714744 83899589⟩))
-              (.split 0 94637500
-                (.split 2 89061404
-                  (.split 3 1875186
-                    (.planar ⟨.exterior, 1, 2, 13, 3, 3, 5,
-                      0, 0, 80185785, 39229751, 40365431, 39801848,
-                      .correlation 89366860 29171348 81022469⟩)
-                    (.split 3 2187718
-                      (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-                        0, 0, 81816202, 39229751, 40365431, 39801848,
-                        .correlation 92088804 34526346 86055487⟩)
-                      (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                        0, 0, 83215154, 39229751, 40365431, 39801848,
-                        .correlation 95152211 37422633 91532896⟩)))
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-                    0, 0, 80696776, 38512421, 39671111, 39096269,
-                    .correlation 96661021 29708579 94184494⟩))
-                (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-                  0, 0, 84125834, 38738021, 40581124, 39671409,
-                  .correlation 98431359 30008262 97273213⟩))))
-          (.split 4 3125312
-            (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-              0, 0, 84151604, 38737196, 40795286, 39780580,
-              .correlation 93593876 0 88765723⟩)
-            (.split 5 459262
-              (.planar ⟨.exterior, 1, 2, 13, 2, 10, 5,
-                0, 0, 78117157, 38737196, 40795286, 39780580, .determinant 82360646⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-                0, 0, 78117157, 38737196, 40795286, 39780580, .unit⟩)))))
-      (.split 3 1250124
-        (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-          0, 0, 79334685, 37028191, 39407075, 38236998,
-          .correlation 92056833 0 85997434⟩)
-        (.split 2 89686468
-          (.split 4 3125312
-            (.planar ⟨.exterior, 1, 2, 13, 3, 10, 5,
-              0, 0, 85808324, 37778889, 39407075, 38601470,
-              .correlation 95223498 0 91658713⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-              0, 0, 79488353, 37778889, 39407075, 38601470, .unit⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-            0, 0, 82399127, 37028191, 38690508, 37868373, .unit⟩))))
-    (.split 2 89373936
-      (.planar ⟨.exterior, 2, 2, 13, 3, 10, 5,
-        0, 0, 88118795, 38962315, 41221821, 40108801, .unit⟩)
-      (.planar ⟨.exterior, 2, 2, 13, 3, 10, 5,
-        0, 0, 87123184, 37495898, 39848472, 38690920, .unit⟩))
-
-private theorem leafCert_23 : Certified1 leafBox_23 :=
-  ⟨leafTree_23, by decide⟩
+private theorem leafCert_23 : Certified leafBox_23 :=
+  .of_steps []
+    [.split 0, .split 2, .split 3, .split 4, .ext .corr 1 2 13 3 3 5 0 0 8305,
+     .ext .corr 1 2 13 3 3 5 0 0 7736, .split 1, .split 5, .ext .det 1 2 13 3 10 5 0 0 8559,
+     .split 4, .split 0, .split 2, .split 3, .ext .corr 1 2 13 3 10 5 0 0 8572,
+     .ext .corr 1 2 13 3 10 10 0 0 8818, .ext .corr 1 2 13 3 10 5 0 0 8655,
+     .ext .corr 1 2 13 3 10 10 0 0 8999, .split 0, .split 2, .split 3,
+     .ext .corr 1 2 13 3 3 5 0 0 8019, .split 3, .ext .corr 1 2 14 3 10 5 0 0 8182,
+     .ext .corr 1 2 14 2 10 10 0 0 8322, .ext .corr 1 2 14 3 10 5 0 0 8070,
+     .ext .corr 1 2 14 3 10 5 0 0 8413, .split 4, .ext .corr 1 2 13 3 10 5 0 0 8415, .split 5,
+     .ext .det 1 2 13 2 10 5 0 0 7812, .ext .unit 1 2 14 3 10 5 0 0 7812, .split 3,
+     .ext .corr 1 2 13 3 10 5 0 0 7933, .split 2, .split 4, .ext .corr 1 2 13 3 10 5 0 0 8581,
+     .ext .unit 1 2 14 3 10 5 0 0 7949, .ext .unit 1 2 14 3 10 5 0 0 8240, .split 2,
+     .ext .unit 2 2 13 3 10 5 0 0 8812, .ext .unit 2 2 13 3 10 5 0 0 8712]
+    (by decide +kernel)
 
 private def leafBox_24 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    0, 1250124, 2500250, 3750374, 1112832, 2419854⟩
 
-private def leafTree_24 : Certificate :=
-  .split 5 1766342
-    (.split 1 94995000
-      (.split 0 94995000
-        (.split 4 3125312
-          (.split 5 1439586
-            (.split 2 89373936
-              (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-                0, 133261100, 90607596, 38058889, 40365828, 39230157,
-                .correlation 88782688 41721710 79913986⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-                0, 133261100, 89823083, 36556251, 38962318, 37779314,
-                .correlation 90075770 41952935 82352829⟩))
-            (.planar ⟨.exterior, 1, 1, 13, 10, 3, 5,
-              0, 133261100, 90231792, 36556251, 40365828, 38512835,
-              .correlation 98938943 53974168 98156100⟩))
-          (.split 5 1439586
-            (.split 2 89373936
-              (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-                0, 131838048, 85321334, 38058889, 40365828, 39230157,
-                .correlation 94019579 43599253 89525122⟩)
-              (.split 4 3437842
-                (.planar ⟨.exterior, 1, 1, 14, 10, 3, 5,
-                  0, 140730622, 85640816, 36556251, 38962318, 37779314,
-                  .correlation 92808493 44014031 87356756⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 10, 3, 5,
-                  0, 140730622, 82355347, 36556251, 38962318, 37779314,
-                  .correlation 96259059 45366341 93480211⟩)))
-            (.planar ⟨.exterior, 1, 1, 14, 10, 3, 5,
-              0, 140730622, 84714026, 36556251, 40365828, 38512835, .unit⟩)))
-        (.split 2 89373936
-          (.split 5 1439586
-            (.split 4 3125312
-              (.planar ⟨.exterior, 2, 1, 13, 10, 3, 5,
-                0, 136074220, 97634807, 38512421, 40795286, 39671107,
-                .correlation 92026061 44532594 85941538⟩)
-              (.planar ⟨.exterior, 2, 1, 13, 3, 3, 5,
-                0, 134651169, 92097227, 38512421, 40795286, 39671107,
-                .correlation 97666957 46485410 95941739⟩))
-            (.planar ⟨.exterior, 2, 1, 13, 10, 3, 5,
-              0, 136074220, 95044694, 38512421, 40795286, 39671107, .unit⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 10, 3, 5,
-            0, 0, 94020710, 37028191, 39407075, 38236998, .unit⟩)))
-      (.split 0 94995000
-        (.split 2 89373936
-          (.split 1 95352500
-            (.split 4 3125312
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 13, 10, 3, 5,
-                  0, 136074220, 83550516, 38512421, 40365431, 39450944,
-                  .correlation 97792996 45102125 96161474⟩)
-                (.planar ⟨.exterior, 1, 2, 13, 10, 3, 5,
-                  0, 0, 86530042, 38738021, 40581124, 39671409,
-                  .correlation 99597386 46537821 99300488⟩))
-              (.planar ⟨.exterior, 1, 2, 13, 3, 3, 5,
-                0, 134651169, 79427536, 38512421, 40581124, 39561330, .unit⟩))
-            (.planar ⟨.exterior, 1, 2, 13, 10, 3, 5,
-              0, 0, 78343858, 38737196, 40795286, 39780580, .unit⟩))
-          (.split 1 95352500
-            (.planar ⟨.exterior, 1, 2, 14, 10, 3, 5,
-              0, 0, 81354366, 37028191, 39185327, 38123092, .unit⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 10, 3, 5,
-              0, 0, 77261547, 37261921, 39407075, 38350566, .unit⟩)))
-        (.planar ⟨.exterior, 2, 2, 13, 10, 3, 5,
-          0, 0, 86225412, 37495898, 41221821, 39407476, .unit⟩)))
-    (.planar ⟨.exterior, 1, 1, 14, 10, 3, 5,
-      0, 140730622, 87000654, 36556251, 41221821, 38962314, .unit⟩)
-
-private theorem leafCert_24 : Certified1 leafBox_24 :=
-  ⟨leafTree_24, by decide⟩
+private theorem leafCert_24 : Certified leafBox_24 :=
+  .of_steps []
+    [.split 5, .split 1, .split 0, .split 4, .split 5, .split 2,
+     .ext .corr 1 1 13 10 3 5 0 13326 9061, .ext .corr 1 1 13 10 3 5 0 13326 8982,
+     .ext .corr 1 1 13 10 3 5 0 13326 9023, .split 5, .split 2,
+     .ext .corr 1 1 13 3 3 5 0 13184 8532, .split 4, .ext .corr 1 1 14 10 3 5 0 14073 8564,
+     .ext .corr 1 1 14 10 3 5 0 14073 8236, .ext .unit 1 1 14 10 3 5 0 14073 8471, .split 2,
+     .split 5, .split 4, .ext .corr 2 1 13 10 3 5 0 13607 9763,
+     .ext .corr 2 1 13 3 3 5 0 13465 9210, .ext .unit 2 1 13 10 3 5 0 13607 9504,
+     .ext .unit 2 1 14 10 3 5 0 0 9402, .split 0, .split 2, .split 1, .split 4, .split 0,
+     .ext .corr 1 2 13 10 3 5 0 13607 8355, .ext .corr 1 2 13 10 3 5 0 0 8653,
+     .ext .unit 1 2 13 3 3 5 0 13465 7943, .ext .unit 1 2 13 10 3 5 0 0 7834, .split 1,
+     .ext .unit 1 2 14 10 3 5 0 0 8135, .ext .unit 1 2 14 10 3 5 0 0 7726,
+     .ext .unit 2 2 13 10 3 5 0 0 8623, .ext .unit 1 1 14 10 3 5 0 14073 8700]
+    (by decide +kernel)
 
 private def leafBox_25 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    1250124, 2500250, 2500250, 3750374, 1112832, 2419854⟩
 
-private def leafTree_25 : Certificate :=
-  .split 1 94995000
-    (.split 0 94995000
-      (.split 5 1672094
-        (.split 4 3125312
-          (.split 2 89373936
-            (.split 3 1875186
-              (.split 5 1392462
-                (.planar ⟨.exterior, 1, 1, 13, 3, 3, 10,
-                  0, 129492757, 92904010, 38058889, 40365828, 39230157,
-                  .correlation 91943132 48908101 85790800⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 10,
-                  0, 136962279, 92904010, 38058889, 40365828, 39230157,
-                  .correlation 99693527 59567906 99467533⟩))
-              (.split 5 1392462
-                (.split 5 1252646
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 138385331, 93971493, 38058889, 40149375, 39119143,
-                      .correlation 91473421 53460984 84934130⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 138385331, 97639028, 38286326, 40365828, 39340858,
-                      .correlation 93132018 55184457 87938472⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                    0, 138385331, 95755186, 38058889, 40365828, 39230157,
-                    .correlation 97501892 58731819 95653837⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                  0, 138385331, 95755186, 38058889, 40365828, 39230157, .unit⟩)))
-            (.split 3 1875186
-              (.split 5 1392462
-                (.split 4 2812780
-                  (.planar ⟨.exterior, 1, 1, 14, 10, 10, 5,
-                    0, 142153674, 93534163, 36556251, 38962318, 37779314,
-                    .correlation 90989758 49768225 84046594⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 140730622, 90950160, 36556251, 38962318, 37779314,
-                    .correlation 93802017 51781571 89137374⟩))
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 10, 10, 5,
-                    0, 142153674, 90634620, 36556251, 38738024, 37664024,
-                    .correlation 99540712 60653326 99202014⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 10, 10, 5,
-                    0, 142153674, 94027144, 36792977, 38962318, 37894253, .unit⟩)))
-              (.split 5 1392462
-                (.split 4 2812780
-                  (.split 5 1252646
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 138385331, 96656387, 36556251, 38962318, 37779314,
-                      .correlation 92594980 54550280 86971775⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 138385331, 96656387, 36556251, 38962318, 37779314,
-                      .correlation 96564843 60041689 94016102⟩))
-                  (.split 3 2187718
-                    (.split 0 94637500
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 140730622, 91360890, 36556251, 38738024, 37664024,
-                        .correlation 94671312 57398217 90682516⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 140730622, 94938545, 36792977, 38962318, 37894253,
-                        .correlation 96411862 59201137 93748101⟩))
-                    (.split 5 1252646
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                        0, 138385331, 94964753, 36556251, 38962318, 37779314,
-                        .correlation 95957403 60165802 92950732⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                        0, 138385331, 94964753, 36556251, 38962318, 37779314, .unit⟩))))
-                (.split 2 89686468
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                    0, 138385331, 95471310, 37316444, 38962318, 38148159, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                    0, 138385331, 95258999, 36556251, 38237418, 37406179, .unit⟩)))))
-          (.split 2 89373936
-            (.split 5 1392462
-              (.split 3 1875186
-                (.split 4 3437842
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 139307570, 88972917, 38058889, 40365828, 39230157,
-                    .correlation 94868650 52806058 91031824⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 139307570, 85897731, 38058889, 40365828, 39230157,
-                    .correlation 98434858 55153454 97279302⟩))
-                (.split 4 3437842
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 179638343, 89966791, 38058889, 40149375, 39119143,
-                      .correlation 98775754 58530068 97872335⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                      0, 138385331, 93536712, 38286326, 40365828, 39340858, .unit⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 10,
-                    0, 176792239, 88533888, 38058889, 40365828, 39230157, .unit⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 10,
-                0, 136962279, 88684167, 38058889, 40365828, 39230157, .unit⟩))
-            (.split 3 1875186
-              (.split 5 1392462
-                (.split 4 3437842
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 86381327, 36556251, 38738024, 37664024,
-                      .correlation 95182476 54273895 91586319⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 89683081, 36792977, 38962318, 37894253,
-                      .correlation 96837392 55909160 94493103⟩))
-                  (.split 5 1252646
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                      0, 139307570, 84614495, 36556251, 38962318, 37779314,
-                      .correlation 97015349 56681867 94804250⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                      0, 139307570, 84614495, 36556251, 38962318, 37779314, .unit⟩)))
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 86357133, 36556251, 38962318, 37779314, .unit⟩))
-              (.split 5 1392462
-                (.split 4 3437842
-                  (.split 2 89686468
-                    (.split 3 2187718
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 140730622, 90296024, 37316444, 38962318, 38148159,
-                        .correlation 99140723 60073365 98506882⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 10,
-                        0, 138385331, 92063050, 37316444, 38962318, 38148159, .unit⟩))
-                    (.split 1 94637500
-                      (.split 3 2187718
-                        (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                          0, 140730622, 91833866, 36556251, 38008847, 37289736,
-                          .correlation 97649629 61417075 95911525⟩)
-                        (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                          0, 140730622, 93727704, 36556251, 38008847, 37289736, .unit⟩))
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 0, 88642193, 36792977, 38237418, 37522262, .unit⟩)))
-                  (.split 2 89686468
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 87732688, 37316444, 38962318, 38148159, .unit⟩)
-                    (.split 3 2187718
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 140730622, 86291793, 36556251, 38237418, 37406179, .unit⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                        0, 140730622, 88058568, 36556251, 38237418, 37406179, .unit⟩))))
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 140730622, 89239783, 36556251, 38962318, 37779314, .unit⟩)))))
-        (.split 3 1875186
-          (.planar ⟨.exterior, 1, 1, 14, 10, 3, 10,
-            0, 138385331, 89963428, 36556251, 40365828, 38512835, .unit⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 3, 3, 10,
-            0, 176792239, 92840112, 36556251, 40365828, 38512835, .unit⟩)))
-      (.split 5 1676522
-        (.split 2 89373936
-          (.split 4 3125312
-            (.split 5 1394676
-              (.split 3 1875186
-                (.planar ⟨.exterior, 2, 1, 13, 3, 3, 10,
-                  0, 132305878, 100455098, 38512421, 40795286, 39671107,
-                  .correlation 95784966 52166838 92647671⟩)
-                (.split 0 95352500
-                  (.split 1 94637500
-                    (.planar ⟨.exterior, 2, 1, 14, 3, 10, 10,
-                      0, 141198451, 103793046, 38512421, 40365431, 39450944,
-                      .correlation 96813655 57300469 94451582⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 3, 10, 10,
-                      0, 0, 99664898, 38738021, 40581124, 39671409,
-                      .correlation 99023338 59288606 98302826⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 10, 10,
-                    0, 0, 106397970, 38737196, 40795286, 39780580, .unit⟩)))
-              (.planar ⟨.exterior, 2, 1, 14, 3, 10, 10,
-                0, 141198451, 102033459, 38512421, 40795286, 39671107, .unit⟩))
-            (.split 0 95352500
-              (.split 3 1875186
-                (.split 2 89061404
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                    0, 142120691, 93034636, 39229751, 40581124, 39911263, .unit⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                    0, 0, 92522485, 38512421, 39890558, 39207653, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 3, 3, 10,
-                  0, 139775400, 95937004, 38512421, 40581124, 39561330, .unit⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 3, 3, 10,
-                0, 0, 98433360, 38737196, 40795286, 39780580, .unit⟩)))
-          (.split 4 3125312
-            (.split 3 1875186
-              (.planar ⟨.exterior, 2, 1, 14, 10, 10, 5,
-                0, 0, 99861309, 37028191, 39407075, 38236998, .unit⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 3, 10, 10,
-                0, 0, 103689924, 37028191, 39407075, 38236998, .unit⟩))
-            (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-              0, 0, 95236329, 37028191, 39407075, 38236998, .unit⟩)))
-        (.planar ⟨.exterior, 2, 1, 14, 3, 3, 10,
-          0, 139775400, 98983373, 37028191, 40795286, 38961904, .unit⟩)))
-    (.split 0 94995000
-      (.split 2 89373936
-        (.split 5 1621798
-          (.split 4 3125312
-            (.split 5 1367314
-              (.split 3 1875186
-                (.planar ⟨.exterior, 1, 2, 13, 3, 3, 10,
-                  0, 132305878, 85107082, 38512421, 40795286, 39671107,
-                  .correlation 96094593 52609022 93191640⟩)
-                (.split 4 2812780
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 10, 10,
-                    0, 141198451, 88914458, 38512421, 40795286, 39671107,
-                    .correlation 98397442 57226328 97214187⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 10, 10,
-                    0, 141198451, 86303626, 38512421, 40795286, 39671107, .unit⟩)))
-              (.planar ⟨.exterior, 1, 2, 14, 3, 10, 10,
-                0, 141198451, 86246959, 38512421, 40795286, 39671107, .unit⟩))
-            (.split 3 1875186
-              (.split 2 89061404
-                (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                  0, 142120691, 79552797, 39229751, 40795286, 40020080, .unit⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                  0, 0, 78989465, 38512421, 40108407, 39318417, .unit⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 3, 3, 10,
-                0, 139775400, 81650551, 38512421, 40795286, 39671107, .unit⟩)))
-          (.planar ⟨.exterior, 1, 2, 14, 3, 3, 10,
-            0, 139775400, 83492797, 38512421, 40795286, 39671107, .unit⟩))
-        (.split 4 3125312
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 2, 14, 10, 10, 5,
-              0, 0, 84424037, 37028191, 39407075, 38236998, .unit⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 3, 10, 10,
-              0, 0, 87167255, 37028191, 39407075, 38236998, .unit⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-            0, 0, 79177748, 37028191, 39407075, 38236998, .unit⟩)))
-      (.planar ⟨.exterior, 2, 2, 14, 3, 3, 10,
-        0, 0, 90166421, 37495898, 41221821, 39407476, .unit⟩))
-
-private theorem leafCert_25 : Certified1 leafBox_25 :=
-  ⟨leafTree_25, by decide⟩
+private theorem leafCert_25 : Certified leafBox_25 :=
+  .of_steps []
+    [.split 1, .split 0, .splitAt 5 1672094, .split 4, .split 2, .split 3, .split 5,
+     .ext .corr 1 1 13 3 3 10 0 12949 9290, .ext .corr 1 1 14 3 3 10 0 13696 9290, .split 5,
+     .split 5, .split 0, .ext .corr 1 1 14 3 10 10 0 13839 9397,
+     .ext .corr 1 1 14 3 10 10 0 13839 9764, .ext .corr 1 1 14 3 10 10 0 13839 9576,
+     .ext .unit 1 1 14 3 10 10 0 13839 9576, .split 3, .split 5, .split 4,
+     .ext .corr 1 1 14 10 10 5 0 14215 9353, .ext .corr 1 1 14 3 10 5 0 14073 9095, .split 0,
+     .ext .corr 1 1 14 10 10 5 0 14215 9063, .ext .unit 1 1 14 10 10 5 0 14215 9403, .split 5,
+     .split 4, .split 5, .ext .corr 1 1 14 3 10 10 0 13839 9666,
+     .ext .corr 1 1 14 3 10 10 0 13839 9666, .split 3, .split 0,
+     .ext .corr 1 1 14 3 10 5 0 14073 9136, .ext .corr 1 1 14 3 10 5 0 14073 9494, .split 5,
+     .ext .corr 1 1 14 3 10 10 0 13839 9496, .ext .unit 1 1 14 3 10 10 0 13839 9496, .split 2,
+     .ext .unit 1 1 14 3 10 10 0 13839 9547, .ext .unit 1 1 14 3 10 10 0 13839 9526, .split 2,
+     .split 5, .split 3, .split 4, .ext .corr 1 1 14 3 3 5 0 13931 8897,
+     .ext .corr 1 1 14 3 3 5 0 13931 8590, .split 4, .split 0,
+     .ext .corr 1 1 14 3 10 10 0 17964 8997, .ext .unit 1 1 14 3 10 10 0 13839 9354,
+     .ext .unit 1 1 14 3 3 10 0 17679 8853, .ext .unit 1 1 14 3 3 10 0 13696 8868, .split 3,
+     .split 5, .split 4, .split 0, .ext .corr 1 1 14 3 10 5 0 14073 8638,
+     .ext .corr 1 1 14 3 10 5 0 14073 8968, .split 5, .ext .corr 1 1 14 3 3 5 0 13931 8461,
+     .ext .unit 1 1 14 3 3 5 0 13931 8461, .ext .unit 1 1 14 3 3 5 0 13931 8636, .split 5, .split 4,
+     .split 2, .split 3, .ext .corr 1 1 14 3 10 5 0 14073 9030,
+     .ext .unit 1 1 14 3 10 10 0 13839 9206, .split 1, .split 3,
+     .ext .corr 1 1 14 3 10 5 0 14073 9183, .ext .unit 1 1 14 3 10 5 0 14073 9373,
+     .ext .unit 1 1 14 3 10 5 0 0 8864, .split 2, .ext .unit 1 1 14 3 10 5 0 14073 8773, .split 3,
+     .ext .unit 1 1 14 3 10 5 0 14073 8629, .ext .unit 1 1 14 3 10 5 0 14073 8806,
+     .ext .unit 1 1 14 3 10 5 0 14073 8924, .split 3, .ext .unit 1 1 14 10 3 10 0 13839 8996,
+     .ext .unit 1 1 14 3 3 10 0 17679 9284, .split 5, .split 2, .split 4, .splitAt 5 1394676,
+     .split 3, .ext .corr 2 1 13 3 3 10 0 13231 10046, .split 0, .split 1,
+     .ext .corr 2 1 14 3 10 10 0 14120 10379, .ext .corr 2 1 14 3 10 10 0 0 9966,
+     .ext .unit 2 1 14 3 10 10 0 0 10640, .ext .unit 2 1 14 3 10 10 0 14120 10203, .split 0,
+     .split 3, .split 2, .ext .unit 2 1 14 3 3 5 0 14212 9303, .ext .unit 2 1 14 3 3 5 0 0 9252,
+     .ext .unit 2 1 14 3 3 10 0 13978 9594, .ext .unit 2 1 14 3 3 10 0 0 9843, .split 4, .split 3,
+     .ext .unit 2 1 14 10 10 5 0 0 9986, .ext .unit 2 1 14 3 10 10 0 0 10369,
+     .ext .unit 2 1 14 3 10 5 0 0 9524, .ext .unit 2 1 14 3 3 10 0 13978 9898, .split 0, .split 2,
+     .split 5, .split 4, .splitAt 5 1367314, .split 3, .ext .corr 1 2 13 3 3 10 0 13231 8511,
+     .split 4, .ext .corr 1 2 14 3 10 10 0 14120 8891, .ext .unit 1 2 14 3 10 10 0 14120 8630,
+     .ext .unit 1 2 14 3 10 10 0 14120 8625, .split 3, .split 2,
+     .ext .unit 1 2 14 3 3 5 0 14212 7955, .ext .unit 1 2 14 3 3 5 0 0 7899,
+     .ext .unit 1 2 14 3 3 10 0 13978 8165, .ext .unit 1 2 14 3 3 10 0 13978 8349, .split 4,
+     .split 3, .ext .unit 1 2 14 10 10 5 0 0 8442, .ext .unit 1 2 14 3 10 10 0 0 8717,
+     .ext .unit 1 2 14 3 3 5 0 0 7918, .ext .unit 2 2 14 3 3 10 0 0 9017]
+    (by decide +kernel)
 
 private def leafBox_26 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 1250124, 3750374, 5000500, (-194308), 1016260⟩
 
-private def leafTree_26 : Certificate :=
-  .split 2 89373936
-    (.split 5 410976
-      (.split 4 4375436
-        (.split 2 89061404
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 0, 77517872, 38784609, 40149375, 39472997, .determinant 69706114⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 0, 80443413, 39007814, 40365828, 39692735, .determinant 70066393⟩))
-          (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-            0, 0, 78053372, 38058889, 39671514, 38873467, .determinant 70847472⟩))
-        (.split 4 4687968
-          (.planar ⟨.exterior, 1, 1, 13, 2, 3, 13,
-            0, 0, 72143279, 38058889, 40365828, 39230157, .determinant 73189352⟩)
-          (.planar ⟨.exterior, 1, 1, 13, 2, 3, 13,
-            0, 0, 67135280, 38058889, 40365828, 39230157, .determinant 77386806⟩)))
-      (.split 4 4375436
-        (.split 5 713618
-          (.split 4 4062904
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 135819798, 80375140, 38058889, 40365828, 39230157, .determinant 76990689⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 135819798, 76522279, 38058889, 40365828, 39230157,
-              .correlation 80308020 17742950 61619050⟩))
-          (.split 1 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-              0, 131838048, 80509594, 38058889, 40149375, 39119143,
-              .correlation 85794700 29744224 74028606⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 5,
-              0, 131838048, 76455722, 38286326, 40365828, 39340858,
-              .correlation 88104809 31096535 78612420⟩)))
-        (.split 5 713618
-          (.split 4 4687968
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 135819798, 72143279, 38058889, 40365828, 39230157,
-              .correlation 83265603 18536636 68655695⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 143289320, 65802098, 38058889, 40149375, 39119143,
-                .correlation 86605803 19610272 75667166⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 0, 68529791, 38286326, 40365828, 39340858,
-                .correlation 87360390 20160585 77162176⟩)))
-          (.split 4 4687968
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-              0, 143289320, 72143279, 38058889, 40365828, 39230157,
-              .correlation 93154349 32185506 87978554⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 3, 2, 13,
-                0, 141723260, 65802098, 38058889, 40149375, 39119143,
-                .correlation 97985536 34049678 96496985⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 2, 13,
-                0, 141723260, 68529791, 38286326, 40365828, 39340858,
-                .correlation 99131542 35005198 98490924⟩))))))
-    (.split 4 4375436
-      (.split 1 94637500
-        (.split 2 89686468
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 0, 77645191, 37316444, 38512840, 37919577,
-              .correlation 85599729 0 73629382⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-              0, 0, 80623311, 37548378, 38738024, 38148054,
-              .correlation 86575197 0 75605955⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-            0, 0, 78042476, 36556251, 38008847, 37289736,
-            .correlation 88292405 0 78974347⟩))
-        (.planar ⟨.exterior, 1, 1, 13, 3, 3, 13,
-          0, 0, 74466081, 36792977, 38962318, 37894253,
-          .correlation 91076466 0 84206130⟩))
-      (.split 1 94637500
-        (.split 0 94637500
-          (.split 2 89686468
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 0, 70964562, 37316444, 38512840, 37919577,
-                .correlation 89463247 0 81204274⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 0, 65680486, 37316444, 38512840, 37919577,
-                .correlation 95168422 0 91561512⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-              0, 0, 66805791, 36556251, 37779316, 37173035,
-              .correlation 98108393 0 96710978⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-            0, 0, 70458958, 36792977, 38738024, 37779208,
-            .correlation 99155829 0 98533139⟩))
-        (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-          0, 0, 64401501, 36792977, 38962318, 37894253, .unit⟩)))
-
-private theorem leafCert_26 : Certified1 leafBox_26 :=
-  ⟨leafTree_26, by decide⟩
+private theorem leafCert_26 : Certified leafBox_26 :=
+  .of_steps []
+    [.split 2, .split 5, .split 4, .split 2, .split 0, .ext .det 1 1 13 3 3 13 0 0 7752,
+     .ext .det 1 1 13 3 3 13 0 0 8044, .ext .det 1 1 13 3 3 13 0 0 7805, .split 4,
+     .ext .det 1 1 13 2 3 13 0 0 7214, .ext .det 1 1 13 2 3 13 0 0 6714, .split 4, .split 5,
+     .split 4, .ext .det 1 1 13 3 3 13 0 13582 8038, .ext .corr 1 1 13 3 3 13 0 13582 7652,
+     .split 1, .ext .corr 1 1 13 3 3 5 0 13184 8051, .ext .corr 1 1 13 3 3 5 0 13184 7646, .split 5,
+     .split 4, .ext .corr 1 1 13 3 3 13 0 13582 7214, .split 0,
+     .ext .corr 1 1 14 3 3 13 0 14329 6580, .ext .corr 1 1 14 3 3 13 0 0 6853, .split 4,
+     .ext .corr 1 1 14 3 3 13 0 14329 7214, .split 0, .ext .corr 1 1 14 3 2 13 0 14172 6580,
+     .ext .corr 1 1 14 3 2 13 0 14172 6853, .split 4, .split 1, .split 2, .split 0,
+     .ext .corr 1 1 13 3 3 13 0 0 7765, .ext .corr 1 1 13 3 3 13 0 0 8062,
+     .ext .corr 1 1 14 3 3 13 0 0 7804, .ext .corr 1 1 13 3 3 13 0 0 7447, .split 1, .split 0,
+     .split 2, .split 4, .ext .corr 1 1 14 3 3 13 0 0 7096, .ext .corr 1 1 14 3 3 13 0 0 6568,
+     .ext .corr 1 1 14 3 3 13 0 0 6681, .ext .corr 1 1 14 3 3 13 0 0 7046,
+     .ext .unit 1 1 14 3 3 13 0 0 6440]
+    (by decide +kernel)
 
 private def leafBox_27 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 3750374, 4375436, (-194308), 1016260⟩
 
-private def leafTree_27 : Certificate :=
-  .split 5 410976
-    (.split 3 1875186
-      (.split 1 94637500
-        (.split 2 89061404
-          (.split 4 4062904
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 2, 3, 5,
-                0, 0, 83225166, 38784609, 39932150, 39362769, .determinant 70638070⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 2, 3, 5,
-                0, 0, 86448458, 39007814, 40149375, 39582918, .determinant 71106367⟩))
-            (.planar ⟨.exterior, 1, 1, 13, 2, 3, 5,
-              0, 0, 81016712, 38784609, 40149375, 39472997, .determinant 73273222⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-            0, 0, 82141496, 38058889, 39451253, 38761432, .determinant 74318358⟩))
-        (.planar ⟨.exterior, 1, 1, 13, 2, 3, 5,
-          0, 0, 78382054, 38286326, 40365828, 39340858, .determinant 75971745⟩))
-      (.split 1 94637500
-        (.split 0 94637500
-          (.split 2 89061404
-            (.split 5 108334
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 83107509, 38784609, 39932150, 39362769, .determinant 68380926⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 84564637, 38784609, 39932150, 39362769, .determinant 70049505⟩))
-              (.split 4 4062904
-                (.split 5 259654
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 85667336, 38784609, 39932150, 39362769, .determinant 71260890⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 85667336, 38784609, 39932150, 39362769, .determinant 74978441⟩))
-                (.split 5 259654
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 81815498, 38784609, 39932150, 39362769, .determinant 73545431⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 81815498, 38784609, 39932150, 39362769, .determinant 78438524⟩))))
-            (.split 4 4062904
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 85012678, 38058889, 39230162, 38649175, .determinant 76251994⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 80962652, 38058889, 39230162, 38649175,
-                .correlation 80125786 11258965 61146582⟩)))
-          (.split 2 89061404
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 87242276, 39007814, 40149375, 39582918, .determinant 79639802⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 86501360, 38286326, 39451253, 38873365,
-              .correlation 80789716 9420695 62841821⟩)))
-        (.split 2 89061404
-          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-            0, 0, 81157555, 39007814, 40365828, 39692735,
-            .correlation 81341811 8541211 64201192⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-            0, 0, 80368968, 38286326, 39671514, 38985181,
-            .correlation 82667754 9298908 67312389⟩))))
-    (.split 3 1875186
-      (.split 5 713618
-        (.split 4 4062904
-          (.split 5 562296
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 137741511, 82412216, 38058889, 40365828, 39230157, .determinant 78253080⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 82412216, 38058889, 40365828, 39230157,
-              .correlation 82386137 34571991 66667725⟩))
-          (.split 5 562296
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 76961932, 38058889, 40149375, 39119143,
-                .correlation 80467610 30404011 62028234⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 80037586, 38286326, 40365828, 39340858,
-                .correlation 81109335 31207394 63633919⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 137741511, 78461706, 38058889, 40365828, 39230157,
-              .correlation 85564659 36823427 73557342⟩)))
-        (.split 4 4062904
-          (.split 1 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 84437979, 38058889, 40149375, 39119143,
-              .correlation 88177695 41187022 78753199⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 80335734, 38286326, 40365828, 39340858,
-              .correlation 90400701 42930644 82957601⟩))
-          (.split 5 864938
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 137741511, 78461706, 38058889, 40365828, 39230157,
-              .correlation 90252530 43465584 82682194⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 78461706, 38058889, 40365828, 39230157,
-              .correlation 95307591 50107774 91807054⟩))))
-      (.split 5 713618
-        (.split 1 94637500
-          (.split 4 4062904
-            (.split 5 562296
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 86287964, 38058889, 40149375, 39119143, .determinant 79575561⟩)
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 86142032, 38058889, 39932150, 39007916,
-                    .correlation 80880139 38248839 63067397⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 89719460, 38286326, 40149375, 39230055,
-                    .correlation 81662137 39316808 64971393⟩)))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 85347651, 38058889, 39932150, 39007916,
-                  .correlation 84386011 41425085 71091551⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 88836693, 38286326, 40149375, 39230055,
-                  .correlation 85435151 42595707 73290679⟩)))
-            (.split 5 562296
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 82331855, 38058889, 40149375, 39119143,
-                  .correlation 82145371 37364323 66110067⟩)
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 139164563, 82156963, 38058889, 39932150, 39007916,
-                    .correlation 83725384 41497275 69667339⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 85642496, 38286326, 40149375, 39230055,
-                    .correlation 84654771 42618398 71661845⟩)))
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 82331855, 38058889, 40149375, 39119143,
-                  .correlation 86167539 44172498 74786122⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 83853026, 38058889, 40149375, 39119143,
-                  .correlation 89614267 48016073 81488529⟩))))
-          (.split 0 94637500
-            (.split 2 89061404
-              (.split 4 4062904
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 81500250, 39007814, 40149375, 39582918,
-                  .correlation 84842327 36234912 72056901⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 77485598, 39007814, 40149375, 39582918,
-                  .correlation 88494214 39316312 79362194⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 78764807, 38286326, 39451253, 38873365,
-                .correlation 90275914 37290585 82725700⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 82461612, 38512836, 40365828, 39451349,
-              .correlation 91566982 37222231 85105171⟩)))
-        (.split 4 4062904
-          (.split 1 94637500
-            (.split 5 864938
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 85347651, 38058889, 39932150, 39007916,
-                  .correlation 88366982 47997640 79117852⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 88836693, 38286326, 40149375, 39230055,
-                  .correlation 89679002 49383348 81610157⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 85347651, 38058889, 39932150, 39007916,
-                  .correlation 92690489 54572091 87144093⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 88836693, 38286326, 40149375, 39230055,
-                  .correlation 94247054 56173089 89929773⟩)))
-            (.split 0 94637500
-              (.split 2 89061404
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 81500250, 39007814, 40149375, 39582918,
-                  .correlation 93572707 49975258 88727885⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 80807596, 38286326, 39451253, 38873365,
-                  .correlation 95234764 51165041 91678591⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 84498090, 38512836, 40365828, 39451349,
-                .correlation 96883548 51410863 94573826⟩)))
-          (.split 2 89061404
-            (.split 5 864938
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 79679090, 38784609, 40149375, 39472997,
-                  .correlation 93865083 50980863 89249848⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 82999308, 39007814, 40365828, 39692735,
-                  .correlation 95372102 52416886 91920799⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 81295599, 38784609, 40365828, 39583019, .unit⟩))
-            (.split 1 94637500
-              (.split 5 864938
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 82620119, 38058889, 39451253, 38761432,
-                  .correlation 94494588 52298363 90369263⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 82620119, 38058889, 39451253, 38761432,
-                  .correlation 99567283 59182483 99248182⟩))
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 77480140, 38286326, 39671514, 38985181,
-                  .correlation 98645660 54642308 97646064⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 78922910, 38286326, 39671514, 38985181, .unit⟩)))))))
-
-private theorem leafCert_27 : Certified1 leafBox_27 :=
-  ⟨leafTree_27, by decide⟩
+private theorem leafCert_27 : Certified leafBox_27 :=
+  .of_steps []
+    [.split 5, .split 3, .split 1, .split 2, .split 4, .split 0, .ext .det 1 1 13 2 3 5 0 0 8323,
+     .ext .det 1 1 13 2 3 5 0 0 8645, .ext .det 1 1 13 2 3 5 0 0 8102,
+     .ext .det 1 1 14 2 10 5 0 0 8214, .ext .det 1 1 13 2 3 5 0 0 7838, .split 1, .split 0,
+     .split 2, .split 5, .split 3, .ext .det 1 1 14 2 10 5 0 0 8311,
+     .ext .det 1 1 14 2 10 5 0 0 8456, .split 4, .split 5, .ext .det 1 1 14 2 10 5 0 13916 8567,
+     .ext .det 1 1 14 2 10 5 0 13916 8567, .split 5, .ext .det 1 1 14 2 10 5 0 13916 8182,
+     .ext .det 1 1 14 2 3 5 0 13774 8182, .split 4, .ext .det 1 1 14 2 10 5 0 0 8501,
+     .ext .corr 1 1 14 2 10 5 0 0 8096, .split 2, .ext .det 1 1 14 2 10 5 0 0 8724,
+     .ext .corr 1 1 14 2 10 5 0 0 8650, .split 2, .ext .corr 1 1 14 2 10 5 0 0 8116,
+     .ext .corr 1 1 14 2 10 5 0 0 8037, .split 3, .split 5, .split 4, .split 5,
+     .ext .det 1 1 14 2 3 5 0 13774 8241, .ext .corr 1 1 14 3 3 5 0 13931 8241, .split 5, .split 0,
+     .ext .corr 1 1 14 2 3 5 0 13774 7696, .ext .corr 1 1 14 2 3 5 0 0 8004,
+     .ext .corr 1 1 14 2 3 5 0 13774 7846, .split 4, .split 1, .ext .corr 1 1 14 3 3 5 0 13931 8444,
+     .ext .corr 1 1 14 3 3 5 0 13931 8034, .split 5, .ext .corr 1 1 14 2 3 5 0 13774 7846,
+     .ext .corr 1 1 14 3 3 5 0 13931 7846, .split 5, .split 1, .split 4, .split 5, .split 3,
+     .ext .det 1 1 14 2 10 5 0 13916 8629, .split 0, .ext .corr 1 1 14 2 10 5 0 13916 8614,
+     .ext .corr 1 1 14 2 10 5 0 0 8972, .split 0, .ext .corr 1 1 14 2 10 5 0 13916 8535,
+     .ext .corr 1 1 14 2 10 5 0 13916 8884, .split 5, .split 3,
+     .ext .corr 1 1 14 2 3 5 0 13774 8233, .split 0, .ext .corr 1 1 14 2 10 5 0 13916 8216,
+     .ext .corr 1 1 14 2 10 5 0 0 8564, .split 3, .ext .corr 1 1 14 2 3 5 0 13774 8233,
+     .ext .corr 1 1 14 2 3 5 0 13774 8385, .split 0, .split 2, .split 4,
+     .ext .corr 1 1 14 2 10 5 0 0 8150, .ext .corr 1 1 14 2 3 5 0 0 7749,
+     .ext .corr 1 1 14 2 10 5 0 0 7876, .ext .corr 1 1 14 2 10 5 0 0 8246, .split 4, .split 1,
+     .split 5, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 8535, .ext .corr 1 1 14 2 3 5 0 13774 8884,
+     .split 0, .ext .corr 1 1 14 2 3 5 0 13774 8535, .ext .corr 1 1 14 2 3 5 0 13774 8884, .split 0,
+     .split 2, .ext .corr 1 1 14 2 3 5 0 13774 8150, .ext .corr 1 1 14 2 10 5 0 0 8081,
+     .ext .corr 1 1 14 2 3 5 0 0 8450, .split 2, .split 5, .split 0,
+     .ext .corr 1 1 14 2 3 5 0 13774 7968, .ext .corr 1 1 14 2 3 5 0 13774 8300,
+     .ext .unit 1 1 14 2 3 5 0 13774 8130, .split 1, .split 5, .ext .corr 1 1 14 2 3 5 0 13774 8262,
+     .ext .corr 1 1 14 2 3 5 0 13774 8262, .split 3, .ext .corr 1 1 14 2 3 5 0 0 7748,
+     .ext .unit 1 1 14 2 3 5 0 0 7892]
+    (by decide +kernel)
 
 private def leafBox_28 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89373936,
    1250124, 2500250, 4375436, 5000500, (-194308), 1016260⟩
 
-private def leafTree_28 : Certificate :=
-  .split 1 94637500
-    (.split 5 410976
-      (.split 3 1875186
-        (.split 0 94637500
-          (.split 2 89061404
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 75245409, 38784609, 39932150, 39362769, .determinant 75070272⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-                0, 0, 70422574, 38784609, 39932150, 39362769, .determinant 79437162⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-              0, 0, 71633041, 38058889, 39230162, 38649175,
-              .correlation 81303090 5715741 63248783⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-            0, 0, 75305365, 38286326, 40149375, 39230055,
-            .correlation 81660506 5081899 64569505⟩))
-        (.split 0 94637500
-          (.split 2 89061404
-            (.split 4 4687968
-              (.split 5 108334
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 77453420, 38784609, 39932150, 39362769, .determinant 72294015⟩)
-                (.split 5 259654
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 77453420, 38784609, 39932150, 39362769, .determinant 77043162⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 77453420, 38784609, 39932150, 39362769,
-                    .correlation 81781422 33833880 65254986⟩)))
-              (.split 2 88905138
-                (.split 3 2187718
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 72217799, 39141486, 39932150, 39538770,
-                    .correlation 81626259 14693920 64885759⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 73471277, 39141486, 39932150, 39538770,
-                    .correlation 84783721 19043975 71933707⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 72155643, 38784609, 39583023, 39185825,
-                  .correlation 85771699 15306988 73981620⟩)))
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 76361221, 38058889, 39230162, 38649175,
-                .correlation 83295888 13430971 68722880⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 71101426, 38058889, 39230162, 38649175,
-                .correlation 88091262 15946118 78586228⟩)))
-          (.split 2 89061404
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 0, 78305540, 39007814, 40149375, 39582918,
-              .correlation 86662515 12535405 75780465⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 77078935, 38286326, 39451253, 38873365,
-              .correlation 89026026 13590334 80377139⟩))))
-      (.split 3 1875186
-        (.split 5 713618
-          (.split 4 4687968
-            (.split 2 89061404
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 76738557, 38784609, 40149375, 39472997,
-                .correlation 85254764 32779234 72917576⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 75589705, 38058889, 39451253, 38761432,
-                .correlation 86786439 33754592 76027493⟩))
-            (.split 2 89061404
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 71872786, 38784609, 40149375, 39472997,
-                .correlation 89662726 35597161 81579590⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-                0, 141723260, 70443043, 38058889, 39451253, 38761432,
-                .correlation 91945536 36806299 85795171⟩)))
-          (.split 4 4687968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 74685028, 38058889, 39932150, 39007916,
-                .correlation 94749517 47044218 90821007⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 77745375, 38286326, 40149375, 39230055,
-                .correlation 96112067 48298022 93222310⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 178350703, 69725995, 38058889, 39932150, 39007916, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 72696585, 38286326, 40149375, 39230055, .unit⟩))))
-        (.split 5 713618
-          (.split 4 4687968
-            (.split 2 89061404
-              (.split 5 562296
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 79061589, 38784609, 40149375, 39472997,
-                  .correlation 87431205 40582881 77301143⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 79061589, 38784609, 40149375, 39472997,
-                  .correlation 92395797 47702028 86611831⟩))
-              (.split 0 94637500
-                (.split 5 562296
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 76361221, 38058889, 39230162, 38649175,
-                    .correlation 87732379 42431923 77889753⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 76361221, 38058889, 39230162, 38649175,
-                    .correlation 92643395 49682272 87059148⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 79668917, 38286326, 39451253, 38873365,
-                  .correlation 93971341 43489970 89439212⟩)))
-            (.split 2 89061404
-              (.split 5 562296
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 74048520, 38784609, 40149375, 39472997,
-                  .correlation 92729532 44378581 87214485⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 74048520, 38784609, 40149375, 39472997,
-                  .correlation 98474827 51883805 97348853⟩))
-              (.split 0 94637500
-                (.split 3 2187718
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 70489016, 38058889, 39230162, 38649175,
-                    .correlation 94480590 46656309 90344433⟩)
-                  (.split 2 89217670
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                      0, 137741511, 72134344, 38423780, 39230162, 38829039,
-                      .correlation 97678315 51748459 95961544⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                      0, 0, 71410381, 38058889, 38873470, 38468311,
-                      .correlation 99250304 52886368 98697346⟩)))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 74306300, 38286326, 39451253, 38873365, .unit⟩))))
-          (.split 4 4687968
-            (.split 5 864938
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 178350703, 76920964, 38058889, 39932150, 39007916,
-                  .correlation 97830322 55280779 96226529⟩)
-                (.split 2 89061404
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 137741511, 80755413, 39007814, 40149375, 39582918,
-                    .correlation 96966815 56773192 94719415⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 79668917, 38286326, 39451253, 38873365,
-                    .correlation 99375990 58438587 98915776⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 78530513, 38058889, 40149375, 39119143, .unit⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 137741511, 73374077, 38058889, 40149375, 39119143, .unit⟩)))))
-    (.split 0 94637500
-      (.split 2 89061404
-        (.split 5 410976
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-              0, 0, 68405818, 39007814, 40149375, 39582918,
-              .correlation 81594308 5198009 64545636⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 0, 70388539, 39007814, 40149375, 39582918,
-              .correlation 88692108 12801468 79741049⟩))
-          (.split 3 1875186
-            (.split 5 713618
-              (.split 1 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 69560403, 39007814, 40040910, 39527996,
-                  .correlation 89309624 34821537 80914369⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 67231321, 39118940, 40149375, 39637764,
-                  .correlation 91095330 35743805 84240812⟩))
-              (.split 4 4687968
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 70861430, 39007814, 40149375, 39582918,
-                  .correlation 96197370 49401518 93372000⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 65770638, 39007814, 40149375, 39582918, .unit⟩)))
-            (.split 5 713618
-              (.split 4 4687968
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 72915326, 39007814, 40149375, 39582918,
-                  .correlation 93493072 42921574 88585476⟩)
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 66962586, 39007814, 40040710, 39527895,
-                    .correlation 99384696 47529469 98930905⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 68408751, 39119144, 40149375, 39637864, .unit⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 70388539, 39007814, 40149375, 39582918, .unit⟩))))
-        (.split 5 410976
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-            0, 0, 67962775, 38286326, 39451253, 38873365,
-            .correlation 91548891 5843415 85072112⟩)
-          (.split 4 4687968
-            (.split 3 1875186
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 69657040, 38286326, 39451253, 38873365,
-                .correlation 98421274 35752783 97255663⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 0, 71758480, 38286326, 39451253, 38873365, .unit⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 0, 65127330, 38286326, 39451253, 38873365, .unit⟩))))
-      (.split 2 89061404
-        (.split 3 1875186
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-            0, 0, 71279384, 39230159, 40365828, 39802250, .unit⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-            0, 0, 73481208, 39230159, 40365828, 39802250, .unit⟩))
-        (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-          0, 0, 70933485, 38512836, 39671514, 39096677, .unit⟩)))
-
-private theorem leafCert_28 : Certified1 leafBox_28 :=
-  ⟨leafTree_28, by decide⟩
+private theorem leafCert_28 : Certified leafBox_28 :=
+  .of_steps []
+    [.split 1, .split 5, .split 3, .split 0, .split 2, .split 4, .ext .det 1 1 14 2 3 5 0 0 7525,
+     .ext .det 1 1 14 2 3 13 0 0 7042, .ext .corr 1 1 14 2 3 13 0 0 7163,
+     .ext .corr 1 1 14 2 3 13 0 0 7531, .split 0, .split 2, .split 4, .split 5,
+     .ext .det 1 1 14 2 10 5 0 0 7745, .split 5, .ext .det 1 1 14 2 3 5 0 13774 7745,
+     .ext .corr 1 1 14 2 3 5 0 13774 7745, .split 2, .split 3, .ext .corr 1 1 14 2 3 5 0 0 7222,
+     .ext .corr 1 1 14 2 3 5 0 0 7347, .ext .corr 1 1 14 2 3 5 0 0 7216, .split 4,
+     .ext .corr 1 1 14 2 10 5 0 0 7636, .ext .corr 1 1 14 2 3 5 0 0 7110, .split 2,
+     .ext .corr 1 1 14 2 3 5 0 0 7831, .ext .corr 1 1 14 2 10 5 0 0 7708, .split 3, .split 5,
+     .split 4, .split 2, .ext .corr 1 1 14 2 3 5 0 13774 7674, .ext .corr 1 1 14 2 3 5 0 13774 7559,
+     .split 2, .ext .corr 1 1 14 2 3 5 0 13774 7187, .ext .corr 1 1 14 2 3 13 0 14172 7044,
+     .split 4, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 7469, .ext .corr 1 1 14 2 3 5 0 13774 7775,
+     .split 0, .ext .unit 1 1 14 2 3 5 0 17835 6973, .ext .unit 1 1 14 2 3 5 0 13774 7270, .split 5,
+     .split 4, .split 2, .split 5, .ext .corr 1 1 14 2 3 5 0 13774 7906,
+     .ext .corr 1 1 14 2 3 5 0 13774 7906, .split 0, .split 5, .ext .corr 1 1 14 2 3 5 0 13774 7636,
+     .ext .corr 1 1 14 2 3 5 0 13774 7636, .ext .corr 1 1 14 2 3 5 0 0 7967, .split 2, .split 5,
+     .ext .corr 1 1 14 2 3 5 0 13774 7405, .ext .corr 1 1 14 2 3 5 0 13774 7405, .split 0, .split 3,
+     .ext .corr 1 1 14 2 3 5 0 13774 7049, .split 2, .ext .corr 1 1 14 2 3 5 0 13774 7213,
+     .ext .corr 1 1 14 2 3 5 0 0 7141, .ext .unit 1 1 14 2 3 5 0 0 7431, .split 4, .split 5,
+     .split 0, .ext .corr 1 1 14 2 3 5 0 17835 7692, .split 2, .ext .corr 1 1 14 2 3 5 0 13774 8076,
+     .ext .corr 1 1 14 2 3 5 0 0 7967, .ext .unit 1 1 14 2 3 5 0 13774 7853,
+     .ext .unit 1 1 14 2 3 5 0 13774 7337, .split 0, .split 2, .split 5, .split 3,
+     .ext .corr 1 1 14 2 3 13 0 0 6841, .ext .corr 1 1 14 2 3 5 0 0 7039, .split 3, .split 5,
+     .split 1, .ext .corr 1 1 14 2 3 5 0 0 6956, .ext .corr 1 1 14 2 3 5 0 0 6723, .split 4,
+     .ext .corr 1 1 14 2 3 5 0 13774 7086, .ext .unit 1 1 14 2 3 5 0 13774 6577, .split 5, .split 4,
+     .ext .corr 1 1 14 2 3 5 0 0 7292, .split 0, .ext .corr 1 1 14 2 3 5 0 0 6696,
+     .ext .unit 1 1 14 2 3 5 0 0 6841, .ext .unit 1 1 14 2 3 5 0 13774 7039, .split 5,
+     .ext .corr 1 1 14 2 3 13 0 0 6796, .split 4, .split 3, .ext .corr 1 1 14 2 3 5 0 0 6966,
+     .ext .unit 1 1 14 2 3 5 0 0 7176, .ext .unit 1 1 14 2 3 5 0 0 6513, .split 2, .split 3,
+     .ext .unit 1 1 14 2 3 5 0 0 7128, .ext .unit 1 1 14 2 3 5 0 0 7348,
+     .ext .unit 1 1 14 2 3 5 0 0 7093]
+    (by decide +kernel)
 
 private def leafBox_29 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 89373936, 89999000,
    1250124, 2500250, 3750374, 5000500, (-194308), 1016260⟩
 
-private def leafTree_29 : Certificate :=
-  .split 4 4375436
-    (.split 1 94637500
-      (.split 5 410976
-        (.split 2 89686468
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-              0, 0, 81238522, 37316444, 38738024, 38033987, .determinant 75619282⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 83909831, 37316444, 38738024, 38033987,
-              .correlation 82524164 9910055 66984688⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-            0, 0, 81472438, 36556251, 38008847, 37289736,
-            .correlation 84212857 4199357 70721417⟩))
-        (.split 0 94637500
-          (.split 3 1875186
-            (.split 2 89686468
-              (.split 5 713618
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 0, 79685054, 37316444, 38512840, 37919577,
-                  .correlation 83273068 29990551 68672263⟩)
-                (.split 4 4062904
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 0, 81687891, 37316444, 38512840, 37919577,
-                    .correlation 87855494 43078115 78129268⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 0, 77548898, 37316444, 38512840, 37919577,
-                    .correlation 91729919 46036629 85402555⟩)))
-              (.split 1 94458750
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 79706148, 36556251, 37664026, 37114547,
-                  .correlation 91963813 30952279 85828405⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 77656845, 36674804, 37779316, 37231431,
-                  .correlation 93310941 31581880 88259380⟩)))
-            (.split 2 89686468
-              (.split 4 4062904
-                (.split 5 713618
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 84292219, 37316444, 38512840, 37919577,
-                    .correlation 85719468 36965571 73874818⟩)
-                  (.split 5 864938
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 84292219, 37316444, 38512840, 37919577,
-                      .correlation 89912392 50370298 82047590⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                      0, 140730622, 84292219, 37316444, 38512840, 37919577,
-                      .correlation 94410661 57071609 90220349⟩)))
-                (.split 5 713618
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 80021268, 37316444, 38512840, 37919577,
-                    .correlation 89716632 40223929 81680798⟩)
-                  (.split 3 2187718
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                      0, 139307570, 79302118, 37316444, 38512840, 37919577,
-                      .correlation 95396425 54216613 91963672⟩)
-                    (.split 2 89530202
-                      (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                        0, 139164563, 81053926, 37689819, 38512840, 38103526,
-                        .correlation 98333573 58689347 97103025⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                        0, 0, 80571542, 37316444, 38148162, 37734569,
-                        .correlation 99487996 59638615 99110413⟩)))))
-              (.split 4 4062904
-                (.split 1 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 84535978, 36556251, 37664026, 37114547,
-                    .correlation 94833781 38384123 90970138⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 82442351, 36674804, 37779316, 37231431,
-                    .correlation 96078080 39133113 93162651⟩))
-                (.split 3 2187718
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 78234522, 36556251, 37779316, 37173035,
-                    .correlation 97618536 41703455 95857301⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                    0, 0, 79797655, 36556251, 37779316, 37173035, .unit⟩)))))
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 0, 82386074, 36792977, 38738024, 37779208,
-              .correlation 94941019 30773262 91159798⟩)
-            (.split 4 4062904
-              (.split 2 89686468
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 87796950, 37548378, 38738024, 38148054,
-                  .correlation 96016251 37941975 93054092⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                  0, 0, 87012847, 36792977, 38008847, 37406073,
-                  .correlation 98039093 39180242 96590278⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 82931549, 36792977, 38738024, 37779208, .unit⟩)))))
-      (.split 5 410976
-        (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-          0, 0, 77627482, 36792977, 38962318, 37894253,
-          .correlation 86253045 3665692 74958793⟩)
-        (.split 2 89686468
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 0, 77001893, 37548378, 38962318, 38261990,
-              .correlation 96706621 30996243 94264307⟩)
-            (.split 3 2187718
-              (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                0, 0, 78773146, 37548378, 38962318, 38261990, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 80304176, 37548378, 38962318, 38261990, .unit⟩)))
-          (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-            0, 0, 77111936, 36792977, 38237418, 37522262, .unit⟩))))
-    (.split 1 94637500
-      (.split 0 94637500
-        (.split 2 89686468
-          (.split 5 410976
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-                0, 0, 73866044, 37316444, 38512840, 37919577,
-                .correlation 85159224 6410070 72719161⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-                0, 0, 68365922, 37316444, 38512840, 37919577,
-                .correlation 90973942 8020087 84017474⟩))
-            (.split 3 1875186
-              (.split 4 4687968
-                (.split 1 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                    0, 0, 73911535, 37316444, 38399752, 37862242,
-                    .correlation 94966179 35364961 91204275⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                    0, 0, 71729846, 37432590, 38512840, 37976825,
-                    .correlation 96624518 36221877 94120593⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-                  0, 0, 67406017, 37316444, 38512840, 37919577, .unit⟩))
-              (.split 4 4687968
-                (.split 2 89530202
-                  (.split 5 713618
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                      0, 0, 75465549, 37689819, 38512840, 38103526,
-                      .correlation 93860911 44049821 89242410⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                      0, 137741511, 75465549, 37689819, 38512840, 38103526, .unit⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                    0, 0, 74827396, 37316444, 38148162, 37734569, .unit⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 69555018, 37316444, 38512840, 37919577, .unit⟩))))
-          (.split 3 1875186
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 0, 71420899, 36556251, 37779316, 37173035,
-                .correlation 99622150 7211823 99343516⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-                0, 0, 65632107, 36556251, 37779316, 37173035, .unit⟩))
-            (.split 4 4687968
-              (.split 5 410976
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-                  0, 0, 73801361, 36556251, 37779316, 37173035,
-                  .correlation 87476754 15902952 77390413⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 73801361, 36556251, 37779316, 37173035, .unit⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-                0, 0, 67819628, 36556251, 37779316, 37173035, .unit⟩))))
-        (.split 2 89686468
-          (.split 3 1875186
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-              0, 0, 73230670, 37548378, 38738024, 38148054, .unit⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 0, 75717709, 37548378, 38738024, 38148054, .unit⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-            0, 0, 72787019, 36792977, 38008847, 37406073, .unit⟩)))
-      (.split 2 89686468
-        (.planar ⟨.exterior, 1, 1, 14, 2, 3, 13,
-          0, 0, 67936122, 37548378, 38962318, 38261990, .unit⟩)
-        (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-          0, 0, 66288268, 36792977, 38237418, 37522262, .unit⟩)))
-
-private theorem leafCert_29 : Certified1 leafBox_29 :=
-  ⟨leafTree_29, by decide⟩
+private theorem leafCert_29 : Certified leafBox_29 :=
+  .of_steps []
+    [.split 4, .split 1, .split 5, .split 2, .split 3, .ext .det 1 1 14 2 10 13 0 0 8124,
+     .ext .corr 1 1 14 2 10 5 0 0 8391, .ext .corr 1 1 14 2 10 13 0 0 8147, .split 0, .split 3,
+     .split 2, .split 5, .ext .corr 1 1 14 3 3 5 0 0 7969, .split 4,
+     .ext .corr 1 1 14 3 3 5 0 0 8169, .ext .corr 1 1 14 3 3 5 0 0 7755, .split 1,
+     .ext .corr 1 1 14 3 10 5 0 0 7971, .ext .corr 1 1 14 3 10 5 0 0 7766, .split 2, .split 4,
+     .split 5, .ext .corr 1 1 14 2 10 5 0 0 8429, .split 5, .ext .corr 1 1 14 3 10 5 0 14073 8429,
+     .ext .corr 1 1 14 3 10 5 0 14073 8429, .split 5, .ext .corr 1 1 14 2 10 5 0 0 8002, .split 3,
+     .ext .corr 1 1 14 3 3 5 0 13931 7930, .split 2, .ext .corr 1 1 14 2 10 5 0 13916 8105,
+     .ext .corr 1 1 14 2 10 5 0 0 8057, .split 4, .split 1, .ext .corr 1 1 14 3 10 5 0 0 8454,
+     .ext .corr 1 1 14 3 10 5 0 0 8244, .split 3, .ext .corr 1 1 14 3 10 5 0 0 7823,
+     .ext .unit 1 1 14 2 10 5 0 0 7980, .split 3, .ext .corr 1 1 14 3 3 5 0 0 8239, .split 4,
+     .split 2, .ext .corr 1 1 14 3 10 5 0 0 8780, .ext .corr 1 1 14 3 10 5 0 0 8701,
+     .ext .unit 1 1 14 2 10 5 0 0 8293, .split 5, .ext .corr 1 1 14 2 10 5 0 0 7763, .split 2,
+     .split 3, .ext .corr 1 1 14 3 3 5 0 0 7700, .split 3, .ext .unit 1 1 14 3 10 5 0 0 7877,
+     .ext .unit 1 1 14 2 10 5 0 0 8030, .ext .unit 1 1 14 3 10 5 0 0 7711, .split 1, .split 0,
+     .split 2, .split 5, .split 4, .ext .corr 1 1 14 2 10 13 0 0 7387,
+     .ext .corr 1 1 14 2 3 13 0 0 6837, .split 3, .split 4, .split 1,
+     .ext .corr 1 1 14 3 3 13 0 0 7391, .ext .corr 1 1 14 3 3 13 0 0 7173,
+     .ext .unit 1 1 14 2 3 13 0 0 6741, .split 4, .split 2, .split 5,
+     .ext .corr 1 1 14 2 3 5 0 0 7547, .ext .unit 1 1 14 2 3 5 0 13774 7547,
+     .ext .unit 1 1 14 2 3 5 0 0 7483, .ext .unit 1 1 14 2 3 5 0 0 6956, .split 3, .split 4,
+     .ext .corr 1 1 14 3 3 13 0 0 7142, .ext .unit 1 1 14 2 3 13 0 0 6563, .split 4, .split 5,
+     .ext .corr 1 1 14 2 10 13 0 0 7380, .ext .unit 1 1 14 2 10 5 0 0 7380,
+     .ext .unit 1 1 14 2 10 13 0 0 6782, .split 2, .split 3, .ext .unit 1 1 14 2 3 13 0 0 7323,
+     .ext .unit 1 1 14 2 10 5 0 0 7572, .ext .unit 1 1 14 2 10 13 0 0 7279, .split 2,
+     .ext .unit 1 1 14 2 3 13 0 0 6794, .ext .unit 1 1 14 2 10 13 0 0 6629]
+    (by decide +kernel)
 
 private def leafBox_30 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, 1016260, 2226828⟩
 
-private def leafTree_30 : Certificate :=
-  .split 3 1250124
-    (.split 5 1621448
-      (.split 4 4375436
-        (.split 2 89373936
-          (.split 3 625062
-            (.planar ⟨.exterior, 1, 1, 13, 3, 2, 5,
-              0, 163411658, 78237000, 38058889, 40365828, 39230157, .unit⟩)
-            (.split 4 4062904
-              (.split 2 89061404
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 81233649, 38784609, 40365828, 39583019, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 80441972, 38058889, 39671514, 38873467, .unit⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                0, 139307570, 76970983, 38058889, 40365828, 39230157, .unit⟩)))
-          (.split 5 1318854
-            (.split 3 625062
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                0, 143289320, 76266783, 36556251, 38962318, 37779314,
-                .correlation 94780802 42921612 90876386⟩)
-              (.split 4 4062904
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 79112526, 36556251, 38962318, 37779314,
-                  .correlation 96741621 48966204 94325555⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                  0, 143289320, 74821155, 36556251, 38962318, 37779314, .unit⟩)))
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 76553257, 36556251, 38962318, 37779314, .unit⟩)))
-        (.split 2 89373936
-          (.planar ⟨.exterior, 1, 1, 14, 3, 2, 13,
-            0, 141723260, 69725977, 38058889, 40365828, 39230157, .unit⟩)
-          (.split 3 625062
-            (.planar ⟨.exterior, 1, 1, 7, 3, 2, 13,
-              0, 141723260, 66499333, 36556251, 38962318, 37779314, .unit⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-              0, 143289320, 67171757, 36556251, 38962318, 37779314, .unit⟩))))
-      (.planar ⟨.exterior, 1, 1, 14, 3, 2, 5,
-        0, 137741511, 73256451, 36556251, 40365828, 38512835, .unit⟩))
-    (.split 4 4375436
-      (.split 5 1495154
-        (.split 2 89373936
-          (.split 5 1255706
-            (.split 3 1875186
-              (.split 4 4062904
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 82412216, 38058889, 40365828, 39230157,
-                  .correlation 98389046 53768598 97199576⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 78461706, 38058889, 40365828, 39230157, .unit⟩))
-              (.split 4 4062904
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 181482822, 83280132, 38058889, 40149375, 39119143, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 139307570, 86693391, 38286326, 40365828, 39340858, .unit⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 80869655, 38058889, 40365828, 39230157, .unit⟩)))
-            (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-              0, 139307570, 81603728, 38058889, 40365828, 39230157, .unit⟩))
-          (.split 3 1875186
-            (.split 5 1255706
-              (.split 4 4062904
-                (.split 1 94637500
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                      0, 139307570, 81256057, 36556251, 38512840, 37548486,
-                      .correlation 96208836 56166325 93392117⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                      0, 0, 84482425, 36792977, 38738024, 37779208,
-                      .correlation 97767356 57763716 96116780⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 0, 78660061, 36792977, 38962318, 37894253, .unit⟩))
-                (.split 2 89686468
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 139307570, 76946504, 37316444, 38962318, 38148159, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                    0, 0, 75804205, 36556251, 38237418, 37406179, .unit⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                0, 139307570, 78653244, 36556251, 38962318, 37779314, .unit⟩))
-            (.split 4 4062904
-              (.split 2 89686468
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 83863604, 37316444, 38962318, 38148159, .unit⟩)
-                (.split 2 89842734
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 140730622, 83261705, 36938634, 38237418, 37593291, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 10, 5,
-                    0, 0, 82833656, 36556251, 37868798, 37217963, .unit⟩)))
-              (.split 3 2187718
-                (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                  0, 139307570, 78197024, 36556251, 38962318, 37779314, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 16, 3, 3, 5,
-                  0, 156863058, 79761842, 36556251, 38962318, 37779314, .unit⟩)))))
-        (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-          0, 181482822, 80757254, 36556251, 40365828, 38512835, .unit⟩))
-      (.split 2 89373936
-        (.split 0 94637500
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-            0, 178350703, 70988572, 38058889, 40149375, 39119143, .unit⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-            0, 178350703, 74034837, 38286326, 40365828, 39340858, .unit⟩))
-        (.split 5 1388930
-          (.split 3 1875186
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 14, 3, 3, 5,
-                0, 139307570, 71371392, 36556251, 38962318, 37779314, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 16, 3, 3, 5,
-                0, 156863058, 65569501, 36556251, 38962318, 37779314, .unit⟩))
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 1, 16, 3, 3, 5,
-                0, 156863058, 73753810, 36556251, 38962318, 37779314, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 16, 2, 3, 5,
-                0, 155296998, 67758248, 36556251, 38962318, 37779314, .unit⟩)))
-          (.planar ⟨.exterior, 1, 1, 16, 3, 3, 5,
-            0, 156863058, 69601478, 36556251, 38962318, 37779314, .unit⟩))))
-
-private theorem leafCert_30 : Certified1 leafBox_30 :=
-  ⟨leafTree_30, by decide⟩
+private theorem leafCert_30 : Certified leafBox_30 :=
+  .of_steps []
+    [.split 3, .split 5, .split 4, .split 2, .split 3, .ext .unit 1 1 13 3 2 5 0 16341 7824,
+     .split 4, .split 2, .ext .unit 1 1 14 3 3 5 0 13931 8123, .ext .unit 1 1 14 3 3 5 0 13931 8044,
+     .ext .unit 1 1 14 3 3 5 0 13931 7697, .split 5, .split 3,
+     .ext .corr 1 1 14 3 3 13 0 14329 7627, .split 4, .ext .corr 1 1 14 3 3 5 0 13931 7911,
+     .ext .unit 1 1 14 3 3 13 0 14329 7482, .ext .unit 1 1 14 3 3 5 0 13931 7655, .split 2,
+     .ext .unit 1 1 14 3 2 13 0 14172 6973, .split 3, .ext .unit 1 1 7 3 2 13 0 14172 6650,
+     .ext .unit 1 1 14 3 3 13 0 14329 6717, .ext .unit 1 1 14 3 2 5 0 13774 7326, .split 4,
+     .splitAt 5 1495154, .split 2, .split 5, .split 3, .split 4,
+     .ext .corr 1 1 14 3 3 5 0 13931 8241, .ext .unit 1 1 14 3 3 5 0 13931 7846, .split 4, .split 0,
+     .ext .unit 1 1 14 3 3 5 0 18148 8328, .ext .unit 1 1 14 3 3 5 0 13931 8669,
+     .ext .unit 1 1 14 2 3 5 0 13774 8087, .ext .unit 1 1 14 3 3 5 0 13931 8160, .split 3, .split 5,
+     .split 4, .split 1, .split 0, .ext .corr 1 1 14 3 3 5 0 13931 8126,
+     .ext .corr 1 1 14 3 3 5 0 0 8448, .ext .unit 1 1 14 3 3 5 0 0 7866, .split 2,
+     .ext .unit 1 1 14 3 3 5 0 13931 7695, .ext .unit 1 1 14 3 3 5 0 0 7580,
+     .ext .unit 1 1 14 3 3 5 0 13931 7865, .split 4, .split 2, .ext .unit 1 1 14 3 3 5 0 13931 8386,
+     .split 2, .ext .unit 1 1 14 3 10 5 0 14073 8326, .ext .unit 1 1 14 3 10 5 0 0 8283, .split 3,
+     .ext .unit 1 1 14 3 3 5 0 13931 7820, .ext .unit 1 1 16 3 3 5 0 15686 7976,
+     .ext .unit 1 1 14 3 3 5 0 18148 8076, .split 2, .split 0, .ext .unit 1 1 14 2 3 5 0 17835 7099,
+     .ext .unit 1 1 14 2 3 5 0 17835 7403, .split 5, .split 3, .split 4,
+     .ext .unit 1 1 14 3 3 5 0 13931 7137, .ext .unit 1 1 16 3 3 5 0 15686 6557, .split 4,
+     .ext .unit 1 1 16 3 3 5 0 15686 7375, .ext .unit 1 1 16 2 3 5 0 15530 6776,
+     .ext .unit 1 1 16 3 3 5 0 15686 6960]
+    (by decide +kernel)
 
 private def leafBox_31 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, (-194308), 2236313⟩
 
-private def leafTree_31 : Certificate :=
-  .split 2 89373936
-    (.split 3 1250124
-      (.split 1 94637500
-        (.split 0 95352500
-          (.split 5 962076
-            (.split 4 4375436
-              (.planar ⟨.exterior, 2, 1, 13, 3, 3, 13,
-                0, 0, 85334521, 38512421, 40365431, 39450944,
-                .correlation 85105709 0 72607773⟩)
-              (.planar ⟨.exterior, 2, 1, 13, 3, 3, 13,
-                0, 0, 76494506, 38512421, 40365431, 39450944,
-                .correlation 93203820 0 88067320⟩))
-            (.split 4 4375436
-              (.split 2 89061404
-                (.split 3 625062
-                  (.planar ⟨.exterior, 2, 1, 13, 3, 2, 5,
-                    0, 0, 85447525, 39229751, 40365431, 39801848, .unit⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                    0, 142120691, 86314904, 39229751, 40365431, 39801848, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                  0, 0, 84880156, 38512421, 39671111, 39096269, .unit⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 3, 2, 5,
-                0, 0, 76494506, 38512421, 40365431, 39450944, .unit⟩)))
-          (.planar ⟨.exterior, 2, 1, 14, 3, 3, 13,
-            0, 0, 84761413, 38737196, 40580337, 39670603, .unit⟩))
-        (.planar ⟨.exterior, 2, 1, 14, 3, 3, 13,
-          0, 0, 78400162, 38738021, 40795286, 39780982, .unit⟩))
-      (.split 4 4375436
-        (.split 1 94637500
-          (.split 0 95352500
-            (.split 5 835714
-              (.split 3 1875186
-                (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                  0, 0, 87729020, 38512421, 40365431, 39450944,
-                  .correlation 87295253 2756446 77034157⟩)
-                (.split 2 89061404
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-                    0, 0, 91086452, 39229751, 40365431, 39801848,
-                    .correlation 92750944 8765466 87253076⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-                    0, 0, 90354503, 38512421, 39671111, 39096269,
-                    .correlation 94604002 9538081 90563254⟩)))
-              (.split 2 89061404
-                (.split 5 1323432
-                  (.split 4 4062904
-                    (.split 3 1875186
-                      (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                        0, 0, 90028031, 39229751, 40365431, 39801848,
-                        .correlation 97205649 49441922 95136730⟩)
-                      (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                        0, 0, 93046070, 39229751, 40365431, 39801848, .unit⟩))
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                      0, 0, 87405178, 39229751, 40365431, 39801848, .unit⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                    0, 142120691, 89449925, 39229751, 40365431, 39801848, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 3, 3, 5,
-                  0, 0, 88665319, 38512421, 39671111, 39096269, .unit⟩)))
-            (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-              0, 0, 93191887, 38737196, 40580337, 39670603, .unit⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-            0, 0, 86486869, 38738021, 40795286, 39780982, .unit⟩))
-        (.split 2 89061404
-          (.split 3 1875186
-            (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-              0, 0, 78665919, 39229751, 40795286, 40020080, .unit⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-              0, 0, 81386416, 39229751, 40795286, 40020080, .unit⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-            0, 0, 78582434, 38512421, 40108407, 39318417, .unit⟩))))
-    (.split 3 1250124
-      (.planar ⟨.exterior, 2, 1, 14, 3, 3, 13,
-        0, 0, 78252368, 37028191, 39407075, 38236998, .unit⟩)
-      (.split 4 4375436
-        (.planar ⟨.exterior, 2, 1, 14, 3, 10, 5,
-          0, 0, 87039944, 37028191, 39407075, 38236998, .unit⟩)
-        (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-          0, 0, 76373697, 37028191, 39407075, 38236998, .unit⟩)))
-
-private theorem leafCert_31 : Certified1 leafBox_31 :=
-  ⟨leafTree_31, by decide⟩
+private theorem leafCert_31 : Certified leafBox_31 :=
+  .of_steps []
+    [.split 2, .split 3, .split 1, .split 0, .split 5, .split 4, .ext .corr 2 1 13 3 3 13 0 0 8533,
+     .ext .corr 2 1 13 3 3 13 0 0 7649, .split 4, .split 2, .split 3,
+     .ext .unit 2 1 13 3 2 5 0 0 8545, .ext .unit 2 1 14 3 3 5 0 14212 8631,
+     .ext .unit 2 1 14 3 3 5 0 0 8488, .ext .unit 2 1 14 3 2 5 0 0 7649,
+     .ext .unit 2 1 14 3 3 13 0 0 8476, .ext .unit 2 1 14 3 3 13 0 0 7840, .split 4, .split 1,
+     .split 0, .splitAt 5 835714, .split 3, .ext .corr 2 1 14 2 3 5 0 0 8773, .split 2,
+     .ext .corr 2 1 14 2 10 5 0 0 9109, .ext .corr 2 1 14 2 10 5 0 0 9035, .split 2,
+     .splitAt 5 1323432, .split 4, .split 3, .ext .corr 2 1 14 3 3 5 0 0 9003,
+     .ext .unit 2 1 14 2 3 5 0 0 9305, .ext .unit 2 1 14 2 3 5 0 0 8741,
+     .ext .unit 2 1 14 3 3 5 0 14212 8945, .ext .unit 2 1 14 3 3 5 0 0 8867,
+     .ext .unit 2 1 14 2 3 5 0 0 9319, .ext .unit 2 1 14 2 3 5 0 0 8649, .split 2, .split 3,
+     .ext .unit 2 1 14 2 3 5 0 0 7867, .ext .unit 2 1 14 2 3 5 0 0 8139,
+     .ext .unit 2 1 14 2 3 5 0 0 7858, .split 3, .ext .unit 2 1 14 3 3 13 0 0 7825, .split 4,
+     .ext .unit 2 1 14 3 10 5 0 0 8704, .ext .unit 2 1 14 2 3 5 0 0 7637]
+    (by decide +kernel)
 
 private def leafBox_32 : BoxI :=
   ⟨94280000, 95710000, 94995000, 95710000, 88748874, 89999000,
    0, 2500250, 3750374, 5000500, (-194308), 2243277⟩
 
-private def leafTree_32 : Certificate :=
-  .split 0 94995000
-    (.split 2 89373936
-      (.split 3 1250124
-        (.split 1 95352500
-          (.split 0 94637500
-            (.split 4 4375436
-              (.split 5 960142
-                (.planar ⟨.exterior, 1, 2, 13, 3, 3, 13,
-                  0, 0, 70839137, 38512421, 40365431, 39450944,
-                  .correlation 87738700 0 77902065⟩)
-                (.split 2 89061404
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 2, 5,
-                    0, 140554631, 71299037, 39229751, 40365431, 39801848, .unit⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                    0, 0, 70358320, 38512421, 39671111, 39096269, .unit⟩)))
-              (.split 5 899606
-                (.planar ⟨.exterior, 1, 2, 13, 3, 3, 13,
-                  0, 0, 61394742, 38512421, 40365431, 39450944,
-                  .correlation 98042909 0 96596925⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 3, 2, 5,
-                  0, 0, 61394742, 38512421, 40365431, 39450944, .unit⟩)))
-            (.planar ⟨.exterior, 1, 2, 14, 3, 3, 13,
-              0, 0, 69100643, 38738021, 40581124, 39671409, .unit⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 3, 3, 13,
-            0, 0, 62910031, 38737196, 40795286, 39780580, .unit⟩))
-        (.split 4 4375436
-          (.split 1 95352500
-            (.split 0 94637500
-              (.clamp
-                (.split 2 89061404
-                  (.split 1 95173750
-                    (.split 5 775252
-                      (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                        0, 0, 75049117, 39229751, 40257548, 39747229,
-                        .correlation 91544446 2879774 85063989⟩)
-                      (.split 3 1875186
-                        (.split 3 1562654
-                          (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                            0, 0, 73695685, 39229751, 40257548, 39747229, .unit⟩)
-                          (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                            0, 0, 74546405, 39229751, 40257548, 39747229, .unit⟩))
-                        (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                          0, 0, 76224230, 39229751, 40257548, 39747229, .unit⟩)))
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                      0, 0, 72788699, 39340250, 40365431, 39856393, .unit⟩))
-                  (.planar ⟨.exterior, 1, 2, 14, 3, 3, 5,
-                    0, 0, 73052899, 38512421, 39671111, 39096269, .unit⟩)))
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                0, 0, 76503013, 38738021, 40581124, 39671409, .unit⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-              0, 0, 70194356, 38737196, 40795286, 39780580, .unit⟩))
-          (.split 2 89061404
-            (.split 3 1875186
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                0, 0, 62311645, 39229751, 40795286, 40020080, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                0, 0, 64141313, 39229751, 40795286, 40020080, .unit⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-              0, 0, 61658177, 38512421, 40108407, 39318417, .unit⟩))))
-      (.split 3 1250124
-        (.planar ⟨.exterior, 1, 2, 14, 3, 3, 13,
-          0, 0, 62727477, 37028191, 39407075, 38236998, .unit⟩)
-        (.split 4 4375436
-          (.planar ⟨.exterior, 1, 2, 14, 3, 10, 5,
-            0, 0, 70634288, 37028191, 39407075, 38236998, .unit⟩)
-          (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-            0, 0, 59126713, 37028191, 39407075, 38236998, .unit⟩))))
-    (.split 2 89373936
-      (.planar ⟨.exterior, 2, 2, 14, 3, 3, 5,
-        0, 0, 72184116, 38962315, 41221821, 40108801, .unit⟩)
-      (.planar ⟨.exterior, 2, 2, 14, 3, 3, 13,
-        0, 0, 69546217, 37495898, 39848472, 38690920, .unit⟩))
-
-private theorem leafCert_32 : Certified1 leafBox_32 :=
-  ⟨leafTree_32, by decide⟩
+private theorem leafCert_32 : Certified leafBox_32 :=
+  .of_steps []
+    [.split 0, .split 2, .split 3, .split 1, .split 0, .split 4, .split 5,
+     .ext .corr 1 2 13 3 3 13 0 0 7084, .split 2, .ext .unit 1 2 14 3 2 5 0 14055 7130,
+     .ext .unit 1 2 14 3 3 5 0 0 7036, .splitAt 5 899606, .ext .corr 1 2 13 3 3 13 0 0 6139,
+     .ext .unit 1 2 14 3 2 5 0 0 6139, .ext .unit 1 2 14 3 3 13 0 0 6910,
+     .ext .unit 1 2 14 3 3 13 0 0 6291, .split 4, .split 1, .split 0, .clamp, .split 2, .split 1,
+     .splitAt 5 775252, .ext .corr 1 2 14 2 3 5 0 0 7505, .split 3, .split 3,
+     .ext .unit 1 2 14 3 3 5 0 0 7370, .ext .unit 1 2 14 3 3 5 0 0 7455,
+     .ext .unit 1 2 14 2 3 5 0 0 7622, .ext .unit 1 2 14 2 3 5 0 0 7279,
+     .ext .unit 1 2 14 3 3 5 0 0 7305, .ext .unit 1 2 14 2 3 5 0 0 7650,
+     .ext .unit 1 2 14 2 3 5 0 0 7019, .split 2, .split 3, .ext .unit 1 2 14 2 3 5 0 0 6231,
+     .ext .unit 1 2 14 2 3 5 0 0 6414, .ext .unit 1 2 14 2 3 5 0 0 6166, .split 3,
+     .ext .unit 1 2 14 3 3 13 0 0 6273, .split 4, .ext .unit 1 2 14 3 10 5 0 0 7063,
+     .ext .unit 1 2 14 2 3 5 0 0 5913, .split 2, .ext .unit 2 2 14 3 3 5 0 0 7218,
+     .ext .unit 2 2 14 3 3 13 0 0 6955]
+    (by decide +kernel)
 
 private def leafBox_33 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3125312, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafTree_33 : Certificate :=
-  .split 5 110164
-    (.split 5 (-134372)
-      (.split 1 94637500
-        (.planar ⟨.exterior, 1, 1, 13, 1, 10, 5,
-          164918170, 0, 90949527, 40870200, 42805417, 41849972, .determinant 67633143⟩)
-        (.planar ⟨.exterior, 1, 1, 13, 1, 10, 5,
-          131025245, 0, 86560481, 41082076, 43008504, 42057293, .determinant 68026112⟩))
-      (.split 0 94637500
-        (.split 1 94637500
-          (.split 3 2812780
-            (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-              78690742, 78690742, 88214712, 40870200, 42601738, 41746021, .determinant 69708685⟩)
-            (.split 4 4062904
-              (.planar ⟨.exterior, 1, 1, 13, 1, 10, 10,
-                80113794, 80113794, 91769824, 40870200, 42601738, 41746021, .determinant 69778314⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                86160264, 86160264, 88317305, 40870200, 42601738, 41746021,
-                .determinant 71585201⟩)))
-          (.split 4 4062904
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-                63628451, 63628451, 85667793, 41082076, 42805417, 41953665, .determinant 68850409⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 1, 10, 10,
-                80113794, 80113794, 87470503, 41082076, 42805417, 41953665, .determinant 70400291⟩))
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 5,
-                64801096, 64801096, 82150116, 41082076, 42805417, 41953665, .determinant 70406654⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                67363212, 67363212, 83878804, 41082076, 42805417, 41953665,
-                .determinant 72533615⟩))))
-        (.split 4 4062904
-          (.split 3 2812780
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-                63628451, 63628451, 93575351, 41082076, 42805417, 41953665, .determinant 68701126⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-                63628451, 63628451, 89224672, 41293253, 43008504, 42160666, .determinant 69205448⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 1, 10, 10,
-                80113794, 80113794, 95714591, 41082076, 42805417, 41953665, .determinant 70234073⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 1, 10, 10,
-                64339977, 64339977, 91240164, 41293253, 43008504, 42160666,
-                .determinant 70905823⟩)))
-          (.split 3 2812780
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 5,
-                64801096, 64801096, 90105833, 41082076, 42805417, 41953665, .determinant 70117965⟩)
-              (.planar ⟨.exterior, 1, 1, 13, 1, 3, 5,
-                64801096, 64801096, 85615046, 41293253, 43008504, 42160666, .determinant 70866845⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                67363212, 67363212, 92165756, 41082076, 42805417, 41953665, .determinant 72186567⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                67363212, 67363212, 87549000, 41293253, 43008504, 42160666,
-                .determinant 73212075⟩))))))
-    (.split 5 354700
-      (.split 4 4062904
-        (.split 5 232432
-          (.split 1 94637500
-            (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-              0, 157381484, 92629561, 40870200, 42805417, 41849972, .determinant 73271830⟩)
-            (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-              0, 157381484, 88306711, 41082076, 43008504, 42057293, .determinant 74366703⟩))
-          (.planar ⟨.exterior, 1, 1, 13, 1, 3, 10,
-            0, 157381484, 90492068, 40870200, 43008504, 41953761, .determinant 79148930⟩))
-        (.split 1 94637500
-          (.split 3 2812780
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 88240280, 40870200, 42805417, 41849972, .determinant 76946267⟩)
-            (.split 0 94637500
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 134726424, 88317305, 40870200, 42601738, 41746021, .determinant 75520490⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 172320528, 92165756, 41082076, 42805417, 41953665,
-                .correlation 80116991 30957302 61123633⟩)))
-          (.split 3 2812780
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 82150116, 41082076, 42805417, 41953665, .determinant 77209940⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 85615046, 41293253, 43008504, 42160666, .determinant 78370735⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 85913025, 41745926, 43008504, 42382016,
-                .correlation 80604797 30910422 62376705⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 85397821, 41082076, 42366754, 41729460,
-                .correlation 81657171 32107176 64959549⟩)))))
-      (.split 4 4062904
-        (.split 3 2812780
-          (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-            0, 173660120, 89553961, 40870200, 43008504, 41953761,
-            .correlation 82898862 34444702 67835600⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 91516550, 40870200, 43008504, 41953761,
-            .correlation 85583757 37486136 73596581⟩))
-        (.split 3 2812780
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 86064091, 40870200, 43008504, 41953761,
-            .correlation 85911332 37178698 74266391⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 87950198, 40870200, 43008504, 41953761,
-            .correlation 89210927 40558767 80727710⟩))))
-
-private theorem leafCert_33 : Certified1 leafBox_33 :=
-  ⟨leafTree_33, by decide⟩
+private theorem leafCert_33 : Certified leafBox_33 :=
+  .of_steps []
+    [.split 5, .split 5, .split 1, .ext .det 1 1 13 1 10 5 16492 0 9095,
+     .ext .det 1 1 13 1 10 5 13103 0 8656, .split 0, .split 1, .split 3,
+     .ext .det 1 1 13 1 3 10 7869 7869 8821, .split 4, .ext .det 1 1 13 1 10 10 8011 8011 9177,
+     .ext .det 1 1 14 1 3 10 8616 8616 8832, .split 4, .split 3,
+     .ext .det 1 1 13 1 3 10 6363 6363 8567, .ext .det 1 1 13 1 10 10 8011 8011 8747, .split 3,
+     .ext .det 1 1 13 1 3 5 6480 6480 8215, .ext .det 1 1 14 1 3 10 6736 6736 8388, .split 4,
+     .split 3, .split 1, .ext .det 1 1 13 1 3 10 6363 6363 9358,
+     .ext .det 1 1 13 1 3 10 6363 6363 8922, .split 1, .ext .det 1 1 13 1 10 10 8011 8011 9571,
+     .ext .det 1 1 13 1 10 10 6434 6434 9124, .split 3, .split 1,
+     .ext .det 1 1 13 1 3 5 6480 6480 9011, .ext .det 1 1 13 1 3 5 6480 6480 8562, .split 1,
+     .ext .det 1 1 14 1 3 10 6736 6736 9217, .ext .det 1 1 14 1 3 10 6736 6736 8755, .split 5,
+     .split 4, .split 5, .split 1, .ext .det 1 1 13 1 3 10 0 15738 9263,
+     .ext .det 1 1 13 1 3 10 0 15738 8831, .ext .det 1 1 13 1 3 10 0 15738 9049, .split 1, .split 3,
+     .ext .det 1 1 14 1 3 10 0 17232 8824, .split 0, .clamp, .ext .det 1 1 14 1 3 10 0 13473 8832,
+     .ext .corr 1 1 14 1 3 10 0 17232 9217, .split 3, .split 0,
+     .ext .det 1 1 14 1 3 10 0 13473 8215, .ext .det 1 1 14 1 3 10 0 13473 8562, .split 2,
+     .ext .corr 1 1 14 1 3 10 0 13473 8591, .ext .corr 1 1 14 1 3 10 0 13473 8540, .split 4,
+     .split 3, .ext .corr 1 1 14 2 3 10 0 17366 8955, .ext .corr 1 1 14 1 3 10 0 17232 9152,
+     .split 3, .ext .corr 1 1 14 1 3 10 0 17232 8606, .ext .corr 1 1 14 1 3 10 0 17232 8795]
+    (by decide +kernel)
 
 private def leafBox_34 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    3125312, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafTree_34 : Certificate :=
-  .split 5 110164
-    (.split 5 (-134372)
-      (.split 4 4062904
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-          136149476, 0, 95190265, 40870200, 43008504, 41953761, .determinant 70014856⟩)
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-          136149476, 0, 91480750, 40870200, 43008504, 41953761, .determinant 72535695⟩))
-      (.split 4 4062904
-        (.split 3 3437842
-          (.split 2 87811280
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              68074738, 68074738, 93980647, 41537437, 43008504, 42279279, .determinant 72746025⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 91715857, 40870200, 42160576, 41520502, .determinant 72740552⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 95863738, 41082076, 42366754, 41729460,
-                .determinant 73515202⟩)))
-          (.split 2 87811280
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 94566163, 41537437, 42805417, 42176292, .determinant 74245637⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 99017301, 41745926, 43008504, 42382016, .determinant 75265042⟩))
-            (.split 5 (-12104)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 96575061, 40870200, 42366754, 41625112, .determinant 73135746⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 94398221, 40870200, 42160576, 41520502, .determinant 75640831⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 98897967, 41082076, 42366754, 41729460, .determinant 76835725⟩)))))
-        (.split 3 3437842
-          (.split 2 87811280
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 88457028, 41537437, 42805417, 42176292, .determinant 74409198⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 92467069, 41745926, 43008504, 42382016, .determinant 75339940⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 92307845, 40870200, 42160576, 41520502, .determinant 75437549⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 87610973, 41082076, 42366754, 41729460,
-                .determinant 76956243⟩)))
-          (.split 2 87811280
-            (.split 4 4219170
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 93997627, 41537437, 43008504, 42279279, .determinant 77660866⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 92046772, 41537437, 43008504, 42279279,
-                .correlation 79953543 26572244 60694661⟩))
-            (.split 5 (-12104)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 92722057, 40870200, 42366754, 41625112, .determinant 76802590⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 90603482, 40870200, 42160576, 41520502,
-                  .correlation 79983629 32556910 60773984⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 94981786, 41082076, 42366754, 41729460,
-                  .correlation 80831167 33505663 62945376⟩)))))))
-    (.split 5 354700
-      (.split 4 4062904
-        (.split 1 94637500
-          (.split 0 94637500
-            (.clamp
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 95342222, 40870200, 42601738, 41746021, .determinant 78908842⟩))
-            (.split 3 3437842
-              (.split 2 87811280
-                (.clamp
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 136149476, 98376742, 41745926, 42805417, 42279185, .determinant 78688855⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 98163985, 41082076, 42160576, 41625016,
-                  .correlation 80110516 32525308 61106731⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 101338052, 41082076, 42805417, 41953665,
-                .correlation 82657502 34832365 67289061⟩)))
-          (.split 3 3437842
-            (.split 5 232432
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91569215, 41082076, 43008504, 42057293, .determinant 77672088⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91569215, 41082076, 43008504, 42057293,
-                .correlation 81493906 36861604 64568500⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 92162795, 41082076, 42805417, 41953665,
-                .correlation 82789749 34920544 67589215⟩)
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 96603847, 41953762, 43008504, 42484599,
-                  .correlation 82702619 36009452 67391652⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 96453734, 41293253, 42366754, 41833643,
-                  .correlation 83974364 37443869 70207995⟩)))))
-        (.split 3 3437842
-          (.split 5 232432
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 88247714, 40870200, 42805417, 41849972,
-                .correlation 80362719 33231363 61759767⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 92271799, 41082076, 43008504, 42057293,
-                .correlation 81198258 34197536 63851760⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 90198641, 40870200, 43008504, 41953761,
-              .correlation 85040398 38516748 72471588⟩))
-          (.split 5 232432
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 95277078, 40870200, 42805417, 41849972,
-                .correlation 82829059 36908699 67678111⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 90433844, 41082076, 43008504, 42057293,
-                .correlation 84297988 38258685 70903663⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 92882813, 40870200, 43008504, 41953761,
-              .correlation 88813773 42275792 79973267⟩))))
-      (.split 4 4062904
-        (.split 5 476968
-          (.split 3 3437842
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 136149476, 93856167, 40870200, 43008504, 41953761,
-              .correlation 85139530 40742751 72678191⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 96649181, 40870200, 43008504, 41953761,
-              .correlation 88630123 44255288 79622536⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 4,
-            0, 175166632, 95190265, 40870200, 43008504, 41953761,
-            .correlation 92734750 46223085 87223890⟩))
-        (.split 3 3437842
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 90198641, 40870200, 43008504, 41953761,
-            .correlation 93113207 44168241 87904702⟩)
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 90774793, 40870200, 42805417, 41849972,
-              .correlation 94981380 48523808 91231142⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 95130767, 41082076, 43008504, 42057293,
-              .correlation 97001009 50116799 94779186⟩)))))
-
-private theorem leafCert_34 : Certified1 leafBox_34 :=
-  ⟨leafTree_34, by decide⟩
+private theorem leafCert_34 : Certified leafBox_34 :=
+  .of_steps []
+    [.split 5, .split 5, .split 4, .ext .det 1 1 14 1 10 10 13615 0 9519,
+     .ext .det 1 1 14 1 10 10 13615 0 9148, .split 4, .split 3, .split 2,
+     .ext .det 1 1 14 1 10 10 6807 6807 9398, .split 0, .ext .det 1 1 14 1 10 10 6807 6807 9172,
+     .ext .det 1 1 14 1 10 10 6807 6807 9586, .split 2, .split 0,
+     .ext .det 1 1 14 1 10 10 6807 6807 9457, .ext .det 1 1 14 1 10 10 6807 6807 9902, .split 5,
+     .ext .det 1 1 14 1 10 10 6807 6807 9658, .split 0, .ext .det 1 1 14 1 10 10 0 13615 9440,
+     .ext .det 1 1 14 1 10 10 0 13615 9890, .split 3, .split 2, .split 0,
+     .ext .det 1 1 14 1 10 10 6807 6807 8846, .ext .det 1 1 14 1 10 10 6807 6807 9247, .split 1,
+     .ext .det 1 1 14 1 10 10 6807 6807 9231, .ext .det 1 1 14 1 10 10 6807 6807 8761, .split 2,
+     .split 4, .ext .det 1 1 14 1 10 10 6807 6807 9400, .ext .corr 1 1 14 1 10 10 6807 6807 9205,
+     .split 5, .ext .det 1 1 14 1 10 10 6807 6807 9272, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9060, .ext .corr 1 1 14 1 10 10 0 13615 9498, .split 5,
+     .split 4, .split 1, .split 0, .clamp, .ext .det 1 1 14 1 10 10 0 17517 9534, .split 3,
+     .split 2, .clamp, .ext .det 1 1 14 1 10 10 0 13615 9838,
+     .ext .corr 1 1 14 1 10 10 0 13615 9816, .ext .corr 1 1 14 1 10 10 0 17517 10134, .split 3,
+     .split 5, .ext .det 1 1 14 1 10 10 0 13615 9157, .ext .corr 1 1 14 1 10 10 0 13615 9157,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 17517 9216, .split 2,
+     .ext .corr 1 1 14 1 10 10 0 13615 9660, .ext .corr 1 1 14 1 10 10 0 13615 9645, .split 3,
+     .split 5, .split 0, .ext .corr 1 1 14 1 10 10 0 17517 8825,
+     .ext .corr 1 1 14 1 10 10 0 13615 9227, .ext .corr 1 1 14 1 3 10 0 17232 9020, .split 5,
+     .split 1, .ext .corr 1 1 14 1 10 10 0 17517 9528, .ext .corr 1 1 14 1 10 10 0 13615 9043,
+     .ext .corr 1 1 14 1 10 10 0 17517 9288, .split 4, .split 5, .split 3,
+     .ext .corr 1 1 14 1 10 10 0 13615 9386, .ext .corr 1 1 14 1 10 10 0 17517 9665,
+     .ext .corr 1 1 14 1 10 4 0 17517 9519, .split 3, .ext .corr 1 1 14 1 3 10 0 17232 9020,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 17517 9077, .ext .corr 1 1 14 1 10 10 0 17517 9513]
+    (by decide +kernel)
 
 private def leafBox_35 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafTree_35 : Certificate :=
-  .split 5 110164
-    (.split 3 3125312
-      (.split 4 4687968
-        (.split 5 (-134372)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-            68535858, 68535858, 83000545, 40870200, 43008504, 41953761, .determinant 70010628⟩)
-          (.split 3 2812780
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 80462895, 40870200, 42805417, 41849972, .determinant 73017258⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 83912144, 41082076, 43008504, 42057293, .determinant 73657636⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                67363212, 67363212, 84268328, 41537437, 43008504, 42279279, .determinant 75980529⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 81819692, 40870200, 42160576, 41520502,
-                  .determinant 76241899⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 85480105, 41082076, 42366754, 41729460,
-                  .determinant 77234314⟩)))))
-        (.split 5 (-134372)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-            68535858, 68535858, 78530379, 40870200, 43008504, 41953761, .determinant 72853603⟩)
-          (.split 3 2812780
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 80077768, 40870200, 42805417, 41849972, .determinant 75591296⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 75283744, 41082076, 43008504, 42057293, .determinant 77759010⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 79852596, 41537437, 43008504, 42279279,
-                .correlation 80504313 23960110 62121757⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 77245448, 40870200, 42160576, 41520502,
-                  .correlation 80842506 25762445 62973659⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 80787115, 41082076, 42366754, 41729460,
-                  .correlation 81540806 26326807 64681169⟩))))))
-      (.split 4 4687968
-        (.split 5 (-134372)
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              136149476, 0, 85344318, 40870200, 42805417, 41849972, .determinant 74878069⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              136149476, 0, 89400759, 41082076, 43008504, 42057293, .determinant 75810579⟩))
-          (.split 1 94637500
-            (.split 3 3437842
-              (.split 4 4531702
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  87583316, 87583316, 89529391, 40870200, 42805417, 41849972,
-                  .determinant 77363979⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  86160264, 86160264, 87395809, 40870200, 42805417, 41849972,
-                  .determinant 79786150⟩))
-              (.split 5 (-12104)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  87583316, 87583316, 91128798, 40870200, 42805417, 41849972,
-                  .determinant 79320132⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 175166632, 91128798, 40870200, 42805417, 41849972,
-                  .correlation 82801358 34787533 67615481⟩)))
-            (.split 3 3437842
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  67363212, 67363212, 83943154, 41745926, 43008504, 42382016,
-                  .determinant 79760575⟩)
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    68074738, 68074738, 81454925, 41082076, 42160576, 41625016,
-                    .correlation 79921259 27762008 60609359⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 0, 85272670, 41293253, 42366754, 41833643,
-                    .correlation 80660804 28430680 62518123⟩)))
-              (.split 2 87811280
-                (.clamp
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    68074738, 68074738, 86374159, 41745926, 43008504, 42382016,
-                    .correlation 82707891 36746410 67403624⟩))
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    68074738, 68074738, 83821239, 41082076, 42160576, 41625016,
-                    .correlation 82844209 32010015 67712331⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 0, 87953378, 41293253, 42366754, 41833643,
-                    .correlation 83898659 32848158 70044113⟩))))))
-        (.clamp
-          (.split 3 3437842
-            (.split 2 87811280
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 134726424, 81854436, 41537437, 43008504, 42279279,
-                  .correlation 83731554 34635390 69680796⟩))
-              (.split 4 4844234
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 82269571, 40870200, 42366754, 41625112,
-                  .correlation 83423163 20475727 69004372⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                    68535858, 68535858, 79741729, 40870200, 42366754, 41625112,
-                    .correlation 85769536 30351772 73977202⟩))))
-            (.clamp
-              (.split 3 3594108
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 83226323, 40870200, 43008504, 41953761,
-                  .correlation 87980838 39002106 78372484⟩)
-                (.clamp .empty)))))))
-    (.split 3 3125312
-      (.split 5 354700
-        (.split 4 4687968
-          (.split 3 2812780
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 82493884, 41537437, 43008504, 42279279,
-                .correlation 81148032 28963875 63728850⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 81770895, 40870200, 42366754, 41625112,
-                .correlation 82347460 30088464 66578555⟩))
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 134726424, 82166176, 40870200, 42805417, 41849972,
-                  .correlation 80709945 32886185 62641812⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 134726424, 85818983, 41082076, 43008504, 42057293,
-                  .correlation 81475775 33778293 64524867⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 172320528, 83940214, 40870200, 43008504, 41953761,
-                .correlation 85514932 38255515 73455068⟩)))
-          (.split 1 94637500
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 80077768, 40870200, 42805417, 41849972,
-                .correlation 83596317 32356917 69385129⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 81843232, 40870200, 42805417, 41849972,
-                .correlation 87107659 36374430 76664401⟩))
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 75283744, 41082076, 43008504, 42057293,
-                .correlation 85798939 33823567 74037260⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 75251281, 41082076, 42805417, 41953665,
-                  .correlation 87896278 38486240 78208476⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 78693383, 41293253, 43008504, 42160666,
-                  .correlation 89088770 39487480 80496232⟩)))))
-        (.split 4 4687968
-          (.split 3 2812780
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 82140101, 40870200, 43008504, 41953761,
-              .correlation 89928794 40247772 82078269⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 83940214, 40870200, 43008504, 41953761,
-              .correlation 93939749 43999389 89382930⟩))
-          (.split 3 2812780
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-              0, 177011111, 77716276, 40870200, 43008504, 41953761,
-              .correlation 95382578 43746154 91939266⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 79419440, 40870200, 43008504, 41953761, .unit⟩))))
-      (.split 5 354700
-        (.split 4 4687968
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 84191740, 40870200, 42805417, 41849972,
-                  .correlation 83626534 36710764 69451321⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 88098142, 41082076, 43008504, 42057293,
-                  .correlation 84673447 37755522 71701286⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 172320528, 86086142, 40870200, 43008504, 41953761,
-                .correlation 89376080 42142810 81039875⟩))
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 175166632, 86602672, 40870200, 42805417, 41849972,
-                  .correlation 87266884 40809469 76978342⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 175166632, 90827792, 41082076, 43008504, 42057293,
-                  .correlation 88672869 42041750 79704278⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 172320528, 88647932, 40870200, 43008504, 41953761,
-                .correlation 94026545 46317747 89537524⟩)))
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 79617091, 40870200, 42805417, 41849972,
-                  .correlation 88323650 40641363 79034496⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 83394895, 41082076, 43008504, 42057293,
-                  .correlation 89592123 41770643 81446895⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 172320528, 81449795, 40870200, 43008504, 41953761,
-                .correlation 95281212 46251677 91760530⟩))
-            (.split 4 4844234
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 83128233, 40870200, 42805417, 41849972,
-                  .correlation 94527787 45217739 90428143⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 87247053, 41082076, 43008504, 42057293,
-                  .correlation 96338979 46547670 93620349⟩))
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 82585017, 40870200, 43008504, 41953761, .unit⟩)))))
-        (.split 4 4687968
-          (.split 3 3437842
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 86086142, 40870200, 43008504, 41953761,
-              .correlation 98553207 48004038 97485229⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 88647932, 40870200, 43008504, 41953761, .unit⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 82607545, 40870200, 43008504, 41953761, .unit⟩))))
-
-private theorem leafCert_35 : Certified1 leafBox_35 :=
-  ⟨leafTree_35, by decide⟩
+private theorem leafCert_35 : Certified leafBox_35 :=
+  .of_steps []
+    [.split 5, .split 3, .split 4, .split 5, .ext .det 1 1 14 1 3 5 6854 6854 8300, .split 3,
+     .split 0, .ext .det 1 1 14 1 3 5 6854 6854 8046, .ext .det 1 1 14 1 3 5 6854 6854 8391,
+     .split 2, .ext .det 1 1 14 1 3 10 6736 6736 8427, .split 0,
+     .ext .det 1 1 14 1 3 5 6854 6854 8182, .ext .det 1 1 14 1 3 5 6854 6854 8548, .split 5,
+     .ext .det 1 1 14 1 3 5 6854 6854 7853, .split 3, .split 1,
+     .ext .det 1 1 14 1 3 5 6854 6854 8008, .ext .det 1 1 14 1 3 5 6854 6854 7528, .split 2,
+     .ext .corr 1 1 14 1 3 5 6854 6854 7985, .split 0, .ext .corr 1 1 14 1 3 5 6854 6854 7725,
+     .ext .corr 1 1 14 1 3 5 6854 6854 8079, .split 4, .split 5, .split 0,
+     .ext .det 1 1 14 1 10 10 13615 0 8534, .ext .det 1 1 14 1 10 10 13615 0 8940, .split 1,
+     .split 3, .split 4, .ext .det 1 1 14 1 10 10 8758 8758 8953,
+     .ext .det 1 1 14 1 3 10 8616 8616 8740, .split 5, .ext .det 1 1 14 1 10 10 8758 8758 9113,
+     .ext .corr 1 1 14 1 10 10 0 17517 9113, .split 3, .split 2,
+     .ext .det 1 1 14 1 3 10 6736 6736 8394, .split 0, .ext .corr 1 1 14 1 10 10 6807 6807 8145,
+     .ext .corr 1 1 14 1 10 10 0 0 8527, .split 2, .clamp, .ext .corr 1 1 14 1 10 10 6807 6807 8637,
+     .split 0, .ext .corr 1 1 14 1 10 10 6807 6807 8382, .ext .corr 1 1 14 1 10 10 0 0 8795, .clamp,
+     .split 3, .split 2, .clamp, .ext .corr 1 1 14 1 3 10 0 13473 8185, .split 4,
+     .ext .corr 1 1 14 1 3 5 6854 6854 8227, .clamp, .ext .corr 1 1 14 1 3 5 6854 6854 7974, .clamp,
+     .split 3, .ext .corr 1 1 14 1 3 10 0 17232 8323, .clamp, .empty, .split 3, .split 5, .split 4,
+     .split 3, .split 2, .ext .corr 1 1 14 1 3 5 0 13707 8249, .ext .corr 1 1 14 1 3 5 0 13707 8177,
+     .split 5, .split 0, .ext .corr 1 1 14 1 3 10 0 13473 8217,
+     .ext .corr 1 1 14 1 3 10 0 13473 8582, .ext .corr 1 1 14 1 3 10 0 17232 8394, .split 1,
+     .split 3, .ext .corr 1 1 14 1 3 5 0 13707 8008, .ext .corr 1 1 14 1 3 5 0 17701 8184, .split 3,
+     .ext .corr 1 1 14 1 3 5 0 13707 7528, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 7525,
+     .ext .corr 1 1 14 1 3 5 0 13707 7869, .split 4, .split 3,
+     .ext .corr 1 1 14 1 3 10 0 17232 8214, .ext .corr 1 1 14 1 3 10 0 17232 8394, .split 3,
+     .ext .corr 1 1 14 1 3 5 0 17701 7772, .ext .unit 1 1 14 1 3 10 0 17232 7942, .split 5,
+     .split 4, .split 3, .split 5, .split 0, .ext .corr 1 1 14 1 3 10 0 17232 8419,
+     .ext .corr 1 1 14 1 3 10 0 17232 8810, .ext .corr 1 1 14 1 3 10 0 17232 8609, .split 5,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 17517 8660, .ext .corr 1 1 14 1 10 10 0 17517 9083,
+     .ext .corr 1 1 14 1 3 10 0 17232 8865, .split 3, .split 5, .split 0,
+     .ext .corr 1 1 14 1 3 10 0 17232 7962, .ext .corr 1 1 14 1 3 10 0 17232 8339,
+     .ext .corr 1 1 14 1 3 10 0 17232 8145, .split 4, .split 0,
+     .ext .corr 1 1 14 1 3 10 0 17232 8313, .ext .corr 1 1 14 1 3 10 0 17232 8725, .clamp,
+     .ext .unit 1 1 14 1 3 10 0 17232 8259, .split 4, .split 3,
+     .ext .corr 1 1 14 1 3 10 0 17232 8609, .ext .unit 1 1 14 1 3 10 0 17232 8865,
+     .ext .unit 1 1 14 1 3 10 0 17232 8261]
+    (by decide +kernel)
 
 private def leafBox_36 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3125312, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafTree_36 : Certificate :=
-  .split 5 110164
-    (.split 4 4062904
-      (.split 5 (-134372)
-        (.split 0 94637500
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 87843930, 39494517, 41503358, 40512399, .determinant 67618130⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 91623411, 39713733, 41712785, 40726529, .determinant 67851328⟩))
-        (.split 3 2812780
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                69582281, 69582281, 87130991, 40189463, 41503358, 40851796, .determinant 69592288⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                69582281, 69582281, 90790929, 40404909, 41712785, 41064157, .determinant 69993550⟩))
-            (.split 3 2656514
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                69582281, 69582281, 87954964, 39494517, 41046025, 40277648, .determinant 70007693⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                69582281, 69582281, 88930588, 39494517, 41046025, 40277648,
-                .determinant 70992982⟩)))
-          (.split 2 88436342
-            (.split 3 2969046
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 90423445, 40189463, 41712785, 40958114, .determinant 71182772⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 91552297, 40189463, 41712785, 40958114, .determinant 72323676⟩))
-            (.split 1 94637500
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  69582281, 69582281, 90850375, 39494517, 40619610, 40061218,
-                  .determinant 71295379⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 94858367, 39713733, 40833178, 40277549, .determinant 71875926⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 88298846, 39713733, 41046025, 40385477, .determinant 73110705⟩)))))
-      (.split 5 (-134372)
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-          138494767, 0, 85825526, 39494517, 41712785, 40619605, .determinant 69782968⟩)
-        (.split 3 2812780
-          (.split 2 88436342
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              69247383, 69247383, 85184726, 40189463, 41712785, 40958114, .determinant 72335435⟩)
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                69582281, 69582281, 86762534, 39494517, 40833178, 40169529, .determinant 72085057⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 0, 82241915, 39713733, 41046025, 40385477, .determinant 73155743⟩)))
-          (.split 2 88436342
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 89436194, 40189463, 41503358, 40851796, .determinant 73634539⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 84835633, 40404909, 41712785, 41064157, .determinant 74903749⟩))
-            (.split 1 94637500
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 86982124, 39494517, 40619610, 40061218,
-                  .determinant 73814864⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 90885470, 39713733, 40833178, 40277549, .determinant 74600976⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 84219696, 39713733, 41046025, 40385477, .determinant 76583406⟩))))))
-    (.split 5 354700
-      (.split 4 4062904
-        (.split 3 2812780
-          (.split 5 232432
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 86893512, 39494517, 41503358, 40512399, .determinant 73131442⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 90561244, 39713733, 41712785, 40726529, .determinant 73853785⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 86893512, 39494517, 41503358, 40512399, .determinant 76859628⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 90561244, 39713733, 41712785, 40726529, .determinant 77990918⟩)))
-          (.split 5 232432
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 90975194, 40189463, 41712785, 40958114, .determinant 76021970⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 88671060, 39494517, 40833178, 40169529, .determinant 76054405⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 92588693, 39713733, 41046025, 40385477, .determinant 77130343⟩)))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 90975194, 40189463, 41712785, 40958114,
-                .correlation 80401554 34227518 61859373⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                  0, 136819271, 88671060, 39494517, 40833178, 40169529,
-                  .correlation 80344020 35790673 61711718⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                  0, 136819271, 92588693, 39713733, 41046025, 40385477,
-                  .correlation 81153404 36823590 63742013⟩)))))
-        (.split 3 2812780
-          (.split 5 232432
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 87084848, 39494517, 41503358, 40512399, .determinant 75628620⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 82589290, 39713733, 41712785, 40726529, .determinant 77328312⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 87084848, 39494517, 41503358, 40512399,
-                .correlation 80092065 34194610 61058527⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 82589290, 39713733, 41712785, 40726529,
-                .correlation 81368127 35547440 64264957⟩)))
-          (.split 2 88436342
-            (.split 5 232432
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 87163788, 40189463, 41712785, 40958114,
-                .correlation 80118592 31818472 61127812⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 87163788, 40189463, 41712785, 40958114,
-                .correlation 83306193 37465230 68745723⟩))
-            (.split 1 94637500
-              (.split 4 4219170
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 89900959, 39494517, 40833178, 40169529,
-                  .correlation 81300850 33562370 64101763⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 139164563, 87821122, 39494517, 40833178, 40169529,
-                  .correlation 82768630 35366250 67541396⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 82414740, 39713733, 40833178, 40277549,
-                  .correlation 82925196 35281910 67894897⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                  0, 0, 86132664, 39932147, 41046025, 40493118,
-                  .correlation 83898130 36217890 70042968⟩))))))
-      (.split 4 4062904
-        (.split 3 2812780
-          (.split 5 476968
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-              0, 139164563, 88675855, 39494517, 41712785, 40619605,
-              .correlation 81925031 36345178 65594187⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-              0, 136819271, 88675855, 39494517, 41712785, 40619605,
-              .correlation 85154502 41701681 72709340⟩))
-          (.split 5 476968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 88883358, 39494517, 41503358, 40512399,
-                .correlation 83292144 40039065 68714580⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 92787929, 39713733, 41712785, 40726529,
-                .correlation 84357311 41245855 71030352⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 88883358, 39494517, 41503358, 40512399,
-                .correlation 86632207 45514364 75719934⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 92787929, 39713733, 41712785, 40726529,
-                .correlation 87953147 46918430 78318809⟩))))
-        (.split 3 2812780
-          (.split 5 476968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 83128780, 39494517, 41503358, 40512399,
-                .correlation 83718356 39754995 69652007⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 86700765, 39713733, 41712785, 40726529,
-                .correlation 84704351 40882145 71766505⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-              0, 137741511, 84865075, 39494517, 41712785, 40619605,
-              .correlation 88959760 44936752 80251218⟩))
-          (.split 1 94637500
-            (.split 5 476968
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 89163009, 39494517, 41503358, 40512399,
-                .correlation 86189350 43528496 74830203⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 89163009, 39494517, 41503358, 40512399,
-                .correlation 89951878 49195738 82121434⟩))
-            (.split 5 476968
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 5,
-                0, 139164563, 84534855, 39713733, 41712785, 40726529,
-                .correlation 88183665 45273366 78764721⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 84534855, 39713733, 41712785, 40726529,
-                .correlation 92329480 51202779 86491814⟩))))))
-
-private theorem leafCert_36 : Certified1 leafBox_36 :=
-  ⟨leafTree_36, by decide⟩
+private theorem leafCert_36 : Certified leafBox_36 :=
+  .of_steps []
+    [.split 5, .split 4, .split 5, .split 0, .ext .det 1 1 14 1 10 5 13849 0 8784,
+     .ext .det 1 1 14 1 10 5 13849 0 9162, .split 3, .split 2, .split 0,
+     .ext .det 1 1 14 2 10 5 6958 6958 8713, .ext .det 1 1 14 2 10 5 6958 6958 9079, .split 3,
+     .ext .det 1 1 14 2 10 5 6958 6958 8795, .ext .det 1 1 14 2 10 5 6958 6958 8893, .split 2,
+     .split 3, .ext .det 1 1 14 1 10 5 6925 6925 9042, .ext .det 1 1 14 1 10 10 6807 6807 9155,
+     .split 1, .split 0, .ext .det 1 1 14 2 10 5 6958 6958 9085, .ext .det 1 1 14 2 10 5 0 0 9486,
+     .ext .det 1 1 14 2 10 5 0 0 8830, .split 5, .ext .det 1 1 14 1 10 5 13849 0 8583, .split 3,
+     .split 2, .ext .det 1 1 14 1 10 5 6925 6925 8518, .split 1,
+     .ext .det 1 1 14 2 10 5 6958 6958 8676, .ext .det 1 1 14 2 10 5 0 0 8224, .split 2, .split 1,
+     .ext .det 1 1 14 1 10 5 6925 6925 8944, .ext .det 1 1 14 1 10 5 6925 6925 8484, .split 1,
+     .split 0, .ext .det 1 1 14 1 10 5 6925 6925 8698, .ext .det 1 1 14 1 10 5 0 0 9089,
+     .ext .det 1 1 14 1 10 5 0 0 8422, .split 5, .split 4, .split 3, .split 5, .split 0,
+     .ext .det 1 1 14 2 10 5 0 13916 8689, .ext .det 1 1 14 2 10 5 0 13916 9056, .split 0,
+     .ext .det 1 1 14 2 10 5 0 13916 8689, .ext .det 1 1 14 2 10 5 0 13916 9056, .split 5, .split 2,
+     .ext .det 1 1 14 2 10 10 0 13682 9098, .split 0, .ext .det 1 1 14 2 10 5 0 13916 8867,
+     .ext .det 1 1 14 2 10 5 0 0 9259, .split 2, .ext .corr 1 1 14 2 10 10 0 13682 9098, .split 0,
+     .ext .corr 1 1 14 2 10 10 0 13682 8867, .ext .corr 1 1 14 2 10 10 0 13682 9259, .split 3,
+     .split 5, .split 1, .ext .det 1 1 14 2 10 5 0 13916 8708, .ext .det 1 1 14 2 10 5 0 13916 8259,
+     .split 1, .ext .corr 1 1 14 2 3 5 0 13774 8708, .ext .corr 1 1 14 2 3 5 0 13774 8259, .split 2,
+     .split 5, .ext .corr 1 1 14 1 10 5 0 13849 8716, .ext .corr 1 1 14 1 10 10 0 13615 8716,
+     .split 1, .split 4, .ext .corr 1 1 14 2 10 5 0 13916 8990,
+     .ext .corr 1 1 14 2 10 5 0 13916 8782, .split 0, .ext .corr 1 1 14 2 10 5 0 0 8241,
+     .ext .corr 1 1 14 2 10 5 0 0 8613, .split 4, .split 3, .split 5,
+     .ext .corr 1 1 14 2 10 5 0 13916 8868, .ext .corr 1 1 14 2 10 10 0 13682 8868, .split 5,
+     .split 0, .ext .corr 1 1 14 2 10 10 0 13682 8888, .ext .corr 1 1 14 2 10 10 0 13682 9279,
+     .split 0, .ext .corr 1 1 14 2 10 10 0 13682 8888, .ext .corr 1 1 14 2 10 10 0 13682 9279,
+     .split 3, .split 5, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 8313,
+     .ext .corr 1 1 14 2 3 5 0 13774 8670, .ext .corr 1 1 14 2 3 5 0 13774 8487, .split 1, .split 5,
+     .ext .corr 1 1 14 2 10 5 0 13916 8916, .ext .corr 1 1 14 2 10 10 0 13682 8916, .split 5,
+     .ext .corr 1 1 14 2 10 5 0 13916 8453, .ext .corr 1 1 14 2 10 10 0 13682 8453]
+    (by decide +kernel)
 
 private def leafBox_37 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 3750374, 4375436, (-378908), 110164⟩
 
-private def leafTree_37 : Certificate :=
-  .split 4 4062904
-    (.split 5 (-134372)
-      (.split 3 3437842
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-          138494767, 0, 93299358, 39494517, 41712785, 40619605, .determinant 69800373⟩)
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-          136149476, 0, 96330693, 39494517, 41712785, 40619605, .determinant 72308884⟩))
-      (.split 3 3437842
-        (.split 2 88436342
-          (.split 5 (-12104)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              68074738, 68074738, 93448210, 40189463, 41712785, 40958114, .determinant 71638407⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91420987, 40189463, 41503358, 40851796, .determinant 73916415⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 95604467, 40404909, 41712785, 41064157, .determinant 74807413⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 2 88592608
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  68074738, 68074738, 93430599, 39843812, 40619610, 40233557,
-                  .determinant 73138958⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 93275263, 39494517, 40277651, 39887981,
-                  .determinant 73764748⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 97676401, 39713733, 40833178, 40277549, .determinant 74645085⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 0, 90788029, 39713733, 41046025, 40385477, .determinant 76410072⟩)))
-        (.split 2 88436342
-          (.split 5 (-12104)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 94214090, 40189463, 41503358, 40851796, .determinant 73259970⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 98767075, 40404909, 41712785, 41064157, .determinant 74124096⟩))
-            (.split 1 94637500
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  68074738, 68074738, 96531616, 40189463, 41293257, 40745299,
-                  .determinant 75472582⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  68074738, 68074738, 101194360, 40404909, 41503358, 40958017,
-                  .determinant 76655504⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 93995755, 40404909, 41712785, 41064157, .determinant 78793300⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 3906638
-                (.planar ⟨.exterior, 1, 1, 7, 1, 10, 10,
-                  68074738, 68074738, 97312928, 39494517, 40619610, 40061218,
-                  .determinant 75324358⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  68074738, 68074738, 95382078, 39494517, 40619610, 40061218,
-                  .determinant 77235427⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 101086340, 39713733, 40833178, 40277549, .determinant 78652356⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 0, 93785139, 39713733, 41046025, 40385477,
-              .correlation 80534606 26877008 62198783⟩)))))
-    (.split 5 (-134372)
-      (.split 3 3437842
-        (.planar ⟨.exterior, 1, 1, 14, 1, 4, 5,
-          138494767, 0, 89289886, 39494517, 41712785, 40619605, .determinant 72365275⟩)
-        (.split 0 94637500
-          (.planar ⟨.exterior, 1, 1, 7, 1, 10, 5,
-            138494767, 0, 90037587, 39494517, 41503358, 40512399, .determinant 74576409⟩)
-          (.planar ⟨.exterior, 1, 1, 7, 1, 10, 5,
-            138494767, 0, 94489475, 39713733, 41712785, 40726529, .determinant 75505222⟩)))
-      (.split 3 3437842
-        (.split 2 88436342
-          (.split 5 (-12104)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              69247383, 69247383, 89533197, 40189463, 41712785, 40958114, .determinant 74681889⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 87560366, 40189463, 41503358, 40851796, .determinant 77707303⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91630551, 40404909, 41712785, 41064157, .determinant 78990128⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 4219170
-                (.planar ⟨.exterior, 1, 1, 7, 1, 4, 5,
-                  69247383, 69247383, 90418102, 39494517, 40619610, 40061218,
-                  .determinant 75376522⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 88307964, 39494517, 40619610, 40061218,
-                  .determinant 77369234⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 93585478, 39713733, 40833178, 40277549, .determinant 78622948⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 86593886, 39713733, 41046025, 40385477,
-              .correlation 80683084 26709281 62574248⟩)))
-        (.split 2 88436342
-          (.split 1 94637500
-            (.split 5 (-12104)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 94822707, 40189463, 41503358, 40851796, .determinant 76700025⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 92627759, 40189463, 41293257, 40745299, .determinant 79778153⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 97165511, 40404909, 41503358, 40958017,
-                  .correlation 80630350 35639991 62441287⟩)))
-            (.split 4 4219170
-              (.planar ⟨.exterior, 1, 1, 7, 1, 4, 10,
-                68074738, 68074738, 90952087, 40404909, 41712785, 41064157,
-                .correlation 80667849 29133844 62535878⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 88762510, 40404909, 41712785, 41064157,
-                .correlation 82298305 31164560 66465000⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 5 (-12104)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 92259062, 39494517, 40619610, 40061218,
-                  .determinant 77016656⟩)
-                (.split 2 88592608
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 136149476, 92354782, 39843812, 40619610, 40233557,
-                    .correlation 80437214 36435893 61950620⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 136149476, 92160822, 39494517, 40277651, 39887981,
-                    .correlation 81153565 37397925 63742407⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 96852601, 39713733, 40833178, 40277549,
-                .correlation 82115941 31191551 66041475⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 0, 89452539, 39713733, 41046025, 40385477,
-              .correlation 84075451 30861284 70426134⟩)))))
-
-private theorem leafCert_37 : Certified1 leafBox_37 :=
-  ⟨leafTree_37, by decide⟩
+private theorem leafCert_37 : Certified leafBox_37 :=
+  .of_steps []
+    [.split 4, .split 5, .split 3, .ext .det 1 1 14 1 10 5 13849 0 9330,
+     .ext .det 1 1 14 1 10 10 13615 0 9633, .split 3, .split 2, .split 5,
+     .ext .det 1 1 14 1 10 10 6807 6807 9345, .split 0, .ext .det 1 1 14 1 10 10 0 13615 9142,
+     .ext .det 1 1 14 1 10 10 0 13615 9560, .split 1, .split 0, .split 2,
+     .ext .det 1 1 14 1 10 10 6807 6807 9343, .ext .det 1 1 14 1 10 5 6925 6925 9328,
+     .ext .det 1 1 14 1 10 10 0 0 9768, .ext .det 1 1 14 1 10 10 0 0 9079, .split 2, .split 5,
+     .split 0, .ext .det 1 1 14 1 10 10 6807 6807 9421, .ext .det 1 1 14 1 10 10 6807 6807 9877,
+     .split 1, .split 0, .ext .det 1 1 14 1 10 10 6807 6807 9653,
+     .ext .det 1 1 14 1 10 10 6807 6807 10119, .ext .det 1 1 14 1 10 10 0 13615 9400, .split 1,
+     .split 0, .split 4, .ext .det 1 1 7 1 10 10 6807 6807 9731,
+     .ext .det 1 1 14 1 10 10 6807 6807 9538, .ext .det 1 1 14 1 10 10 0 0 10109,
+     .ext .corr 1 1 14 1 10 10 0 0 9379, .split 5, .split 3, .ext .det 1 1 14 1 4 5 13849 0 8929,
+     .split 0, .ext .det 1 1 7 1 10 5 13849 0 9004, .ext .det 1 1 7 1 10 5 13849 0 9449, .split 3,
+     .split 2, .split 5, .ext .det 1 1 14 1 10 5 6925 6925 8953, .split 0,
+     .ext .det 1 1 14 1 10 10 0 13615 8756, .ext .det 1 1 14 1 10 10 0 13615 9163, .split 1,
+     .split 0, .split 4, .ext .det 1 1 7 1 4 5 6925 6925 9042,
+     .ext .det 1 1 14 1 10 5 6925 6925 8831, .ext .det 1 1 14 1 10 5 0 0 9359,
+     .ext .corr 1 1 14 1 10 5 0 0 8659, .split 2, .split 1, .split 5,
+     .ext .det 1 1 14 1 10 10 6807 6807 9482, .split 0, .ext .det 1 1 14 1 10 10 0 13615 9263,
+     .ext .corr 1 1 14 1 10 10 0 13615 9717, .split 4, .ext .corr 1 1 7 1 4 10 6807 6807 9095,
+     .ext .corr 1 1 14 1 10 10 6807 6807 8876, .split 1, .split 0, .split 5,
+     .ext .det 1 1 14 1 10 5 6925 6925 9226, .split 2, .ext .corr 1 1 14 1 10 10 0 13615 9235,
+     .ext .corr 1 1 14 1 10 10 0 13615 9216, .ext .corr 1 1 14 1 10 10 0 0 9685,
+     .ext .corr 1 1 14 1 10 10 0 0 8945]
+    (by decide +kernel)
 
 private def leafBox_38 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 3750374, 4375436, 110164, 599238⟩
 
-private def leafTree_38 : Certificate :=
-  .split 5 354700
-    (.split 4 4062904
-      (.split 3 3437842
-        (.split 2 88436342
-          (.split 5 232432
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91420987, 40189463, 41503358, 40851796, .determinant 78090447⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 95604467, 40404909, 41712785, 41064157, .determinant 79518188⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 136149476, 93448210, 40189463, 41712785, 40958114,
-              .correlation 83061997 37692417 68201903⟩))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 3 3281576
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                  0, 136819271, 92684704, 39494517, 40619610, 40061218,
-                  .correlation 80115339 34267564 61119323⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                  0, 136819271, 94054406, 39494517, 40619610, 40061218,
-                  .correlation 81323259 36196177 64156186⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 0, 97676401, 39713733, 40833178, 40277549,
-                .correlation 82295833 35256718 66459284⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 0, 88791267, 39713733, 40833178, 40277549,
-                .correlation 82559906 35446887 67066450⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 0, 92912299, 39932147, 41046025, 40493118,
-                .correlation 83624188 36469122 69446185⟩))))
-        (.split 2 88436342
-          (.split 5 232432
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 94214090, 40189463, 41503358, 40851796,
-                .correlation 81337662 36151188 64191131⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 98767075, 40404909, 41712785, 41064157,
-                .correlation 82366024 37275711 66621373⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 94214090, 40189463, 41503358, 40851796,
-                .correlation 84600961 41894120 71548063⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 98767075, 40404909, 41712785, 41064157,
-                .correlation 85937863 43245965 74320379⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 3906638
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 97312928, 39494517, 40619610, 40061218,
-                  .correlation 82659123 38205928 67292749⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 95382078, 39494517, 40619610, 40061218,
-                  .correlation 84243834 40284617 70787793⟩))
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 99845458, 39713733, 40726534, 40223575,
-                  .correlation 84631743 39642271 71613175⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 102371102, 39822889, 40833178, 40331450,
-                  .correlation 85317656 40308090 73047882⟩)))
-            (.split 4 3906638
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 94787049, 39713733, 41046025, 40385477,
-                .correlation 85732174 38998591 73900812⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 92751849, 39713733, 41046025, 40385477,
-                .correlation 87746128 41164937 77916532⟩)))))
-      (.split 3 3437842
-        (.split 2 88436342
-          (.split 5 232432
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 87560366, 40189463, 41503358, 40851796,
-                .correlation 81610729 35995973 64848646⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91630551, 40404909, 41712785, 41064157,
-                .correlation 82539281 37027396 67019285⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 136149476, 89533197, 40189463, 41712785, 40958114,
-              .correlation 86726209 41331663 75907525⟩))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 4219170
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 90418102, 39494517, 40619610, 40061218,
-                  .correlation 82765101 38067053 67533400⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 88307964, 39494517, 40619610, 40061218,
-                  .correlation 84441289 40146219 71209261⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 93585478, 39713733, 40833178, 40277549,
-                .correlation 85624430 39145095 73680081⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 84654485, 39713733, 40833178, 40277549,
-                .correlation 86203240 39502546 74858265⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 88655914, 39932147, 41046025, 40493118,
-                .correlation 87489029 40608848 77414454⟩))))
-        (.split 1 94637500
-          (.split 0 94637500
-            (.split 5 232432
-              (.split 2 88436342
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 92627759, 40189463, 41293257, 40745299,
-                  .correlation 82780302 40607858 67567829⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 92259062, 39494517, 40619610, 40061218,
-                  .correlation 84440977 42482549 71208597⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 92448077, 39494517, 41293257, 40405007,
-                .correlation 88137113 46575563 78674840⟩))
-            (.split 2 88436342
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 95974568, 40404909, 41398440, 40904941,
-                  .correlation 86620803 42114692 75697148⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 98397877, 40512203, 41503358, 41011024,
-                  .correlation 87367998 42810727 77177118⟩))
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 95646534, 39713733, 40726534, 40223575,
-                  .correlation 88565707 44065966 79499227⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 98101001, 39822889, 40833178, 40331450,
-                  .correlation 89380608 44792544 81048419⟩))))
-          (.split 0 94637500
-            (.split 2 88436342
-              (.split 0 94458750
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 86791780, 40404909, 41398247, 40904843,
-                  .correlation 87139585 42383433 76727440⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 88814256, 40512400, 41503358, 41011121,
-                  .correlation 87797329 42999440 78016188⟩))
-              (.split 0 94458750
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 86335858, 39713733, 40726337, 40223476,
-                  .correlation 89175554 44365219 80660733⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 88380644, 39823090, 40833178, 40331549,
-                  .correlation 89889436 45005009 82004637⟩)))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 92100431, 40619607, 41712785, 41170023,
-                .correlation 89636449 43382272 81530221⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 91705030, 39932147, 41046025, 40493118,
-                .correlation 91911088 45383457 85732515⟩))))))
-    (.split 4 4062904
-      (.split 3 3437842
-        (.split 1 94637500
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-              0, 176506224, 93505505, 39494517, 41293257, 40405007,
-              .correlation 87689397 44102230 77805985⟩)
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 97931496, 40404909, 41503358, 40958017,
-                .correlation 87608577 45489069 77648263⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 97676401, 39713733, 40833178, 40277549,
-                .correlation 89199850 47041042 80706740⟩)))
-          (.split 5 476968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 88971222, 39713733, 41503358, 40619507,
-                .correlation 85905866 45721324 74255265⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 93073368, 39932147, 41712785, 40833271,
-                .correlation 87250681 47152395 76946447⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-              0, 136819271, 90959016, 39713733, 41712785, 40726529,
-              .correlation 91773950 51121860 85482815⟩)))
-        (.split 1 94637500
-          (.split 5 476968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 96448901, 39494517, 41293257, 40405007,
-                .correlation 87723524 48122139 77872501⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 101141694, 39713733, 41503358, 40619507,
-                .correlation 89346805 49720479 80984605⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 98717957, 39494517, 41503358, 40512399,
-              .correlation 94035572 53377622 89553596⟩))
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91847335, 40404909, 41503358, 40958017,
-                .correlation 91628919 49860253 85218286⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 96289121, 40619607, 41712785, 41170023,
-                .correlation 93520142 51506373 88633896⟩))
-            (.split 5 476968
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 93785139, 39713733, 41046025, 40385477,
-                .correlation 91935425 51119176 85776783⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 4, 10,
-                0, 136819271, 93785139, 39713733, 41046025, 40385477,
-                .correlation 96347166 57179293 93634702⟩)))))
-      (.split 3 3437842
-        (.split 1 94637500
-          (.split 5 476968
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 89626776, 39494517, 41293257, 40405007,
-                .correlation 87995981 48072291 78401826⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 93814439, 39713733, 41503358, 40619507,
-                .correlation 89449442 49550672 81178253⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 91656194, 39494517, 41503358, 40512399,
-              .correlation 94205892 53375098 89856607⟩))
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 85202486, 40404909, 41503358, 40958017,
-                .correlation 92209361 49977706 86274197⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 89171520, 40619607, 41712785, 41170023,
-                .correlation 93927120 51504074 89360427⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 136819271, 84654485, 39713733, 40833178, 40277549,
-                .correlation 94341125 51827897 90096896⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                0, 0, 88655914, 39932147, 41046025, 40493118,
-                .correlation 96154000 53393762 93295904⟩))))
-        (.split 5 476968
-          (.split 1 94637500
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 92448077, 39494517, 41293257, 40405007,
-                .correlation 92135988 52543291 86141124⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 97013033, 39713733, 41503358, 40619507,
-                .correlation 93992271 54252296 89476491⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 87570490, 39713733, 41503358, 40619507,
-                .correlation 94595101 54595617 90547480⟩)
-              (.split 2 88436342
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 92100431, 40619607, 41712785, 41170023,
-                  .correlation 94065830 56357099 89607458⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 91705030, 39932147, 41046025, 40493118,
-                  .correlation 96554769 58541990 93998460⟩))))
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 175166632, 90037587, 39494517, 41503358, 40512399,
-              .correlation 99932758 57922324 99883175⟩)
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 97013033, 39713733, 41503358, 40619507,
-                .correlation 98440507 60455569 97289132⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 91907740, 39932147, 41712785, 40833271, .unit⟩))))))
-
-private theorem leafCert_38 : Certified1 leafBox_38 :=
-  ⟨leafTree_38, by decide⟩
+private theorem leafCert_38 : Certified leafBox_38 :=
+  .of_steps []
+    [.split 5, .split 4, .split 3, .split 2, .split 5, .split 0,
+     .ext .det 1 1 14 1 10 10 0 13615 9142, .ext .det 1 1 14 1 10 10 0 13615 9560,
+     .ext .corr 1 1 14 1 10 10 0 13615 9345, .split 1, .split 0, .split 3,
+     .ext .corr 1 1 14 2 10 10 0 13682 9268, .ext .corr 1 1 14 2 10 10 0 13682 9405,
+     .ext .corr 1 1 14 2 10 10 0 0 9768, .split 0, .ext .corr 1 1 14 2 10 10 0 0 8879,
+     .ext .corr 1 1 14 2 10 10 0 0 9291, .split 2, .split 5, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9421, .ext .corr 1 1 14 1 10 10 0 13615 9877, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9421, .ext .corr 1 1 14 1 10 10 0 13615 9877, .split 1,
+     .split 0, .split 4, .ext .corr 1 1 14 1 10 10 0 13615 9731,
+     .ext .corr 1 1 14 1 10 10 0 13615 9538, .split 0, .ext .corr 1 1 14 1 10 10 0 0 9985,
+     .ext .corr 1 1 14 1 10 10 0 0 10237, .split 4, .ext .corr 1 1 14 1 10 10 0 0 9479,
+     .ext .corr 1 1 14 1 10 10 0 0 9275, .split 3, .split 2, .split 5, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 8756, .ext .corr 1 1 14 1 10 10 0 13615 9163,
+     .ext .corr 1 1 14 1 10 10 0 13615 8953, .split 1, .split 0, .split 4,
+     .ext .corr 1 1 14 1 10 10 0 13615 9042, .ext .corr 1 1 14 1 10 5 0 13849 8831,
+     .ext .corr 1 1 14 1 10 5 0 0 9359, .split 0, .ext .corr 1 1 14 1 10 5 0 0 8465,
+     .ext .corr 1 1 14 1 10 5 0 0 8866, .split 1, .split 0, .split 5, .split 2,
+     .ext .corr 1 1 14 1 10 10 0 13615 9263, .ext .corr 1 1 14 1 10 10 0 13615 9226,
+     .ext .corr 1 1 14 1 10 10 0 17517 9245, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9597, .ext .corr 1 1 14 1 10 10 0 13615 9840, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 0 9565, .ext .corr 1 1 14 1 10 10 0 0 9810, .split 0, .split 2,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 13615 8679, .ext .corr 1 1 14 1 10 10 0 13615 8881,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 0 8634, .ext .corr 1 1 14 1 10 10 0 0 8838, .split 2,
+     .ext .corr 1 1 14 1 10 10 0 0 9210, .ext .corr 1 1 14 1 10 10 0 0 9171, .split 4, .split 3,
+     .split 1, .split 0, .ext .corr 1 1 14 2 10 10 0 17651 9351, .split 2,
+     .ext .corr 1 1 14 2 10 10 0 13682 9793, .ext .corr 1 1 14 2 10 10 0 13682 9768, .split 5,
+     .split 0, .ext .corr 1 1 14 2 10 10 0 13682 8897, .ext .corr 1 1 14 2 10 10 0 13682 9307,
+     .ext .corr 1 1 14 2 10 10 0 13682 9096, .split 1, .split 5, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9645, .ext .corr 1 1 14 1 10 10 0 13615 10114,
+     .ext .corr 1 1 14 1 10 10 0 17517 9872, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9185, .ext .corr 1 1 14 1 10 10 0 13615 9629, .split 5,
+     .ext .corr 1 1 14 1 10 10 0 13615 9379, .ext .corr 1 1 14 2 4 10 0 13682 9379, .split 3,
+     .split 1, .split 5, .split 0, .ext .corr 1 1 14 1 10 10 0 13615 8963,
+     .ext .corr 1 1 14 1 10 10 0 13615 9381, .ext .corr 1 1 14 1 10 10 0 17517 9166, .split 2,
+     .split 0, .ext .corr 1 1 14 1 10 10 0 13615 8520, .ext .corr 1 1 14 1 10 10 0 13615 8917,
+     .split 0, .ext .corr 1 1 14 2 10 10 0 13682 8465, .ext .corr 1 1 14 2 10 10 0 0 8866, .split 5,
+     .split 1, .split 0, .ext .corr 1 1 14 1 10 10 0 17517 9245,
+     .ext .corr 1 1 14 1 10 10 0 17517 9701, .split 0, .ext .corr 1 1 14 1 10 10 0 17517 8757,
+     .split 2, .ext .corr 1 1 14 1 10 10 0 0 9210, .ext .corr 1 1 14 1 10 10 0 0 9171, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 17517 9004, .split 1, .ext .corr 1 1 14 1 10 10 0 17517 9701,
+     .ext .unit 1 1 14 1 10 10 0 13615 9191]
+    (by decide +kernel)
 
 private def leafBox_39 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3125312, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafTree_39 : Certificate :=
-  .split 5 110164
-    (.split 4 4687968
-      (.split 5 (-134372)
-        (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-          138494767, 0, 81471525, 39494517, 41712785, 40619605, .determinant 72504435⟩)
-        (.split 3 2812780
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 79298322, 40189463, 41503358, 40851796, .determinant 74367885⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 82760723, 40404909, 41712785, 41064157, .determinant 75101944⟩))
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 82444719, 39494517, 40833178, 40169529, .determinant 75106401⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 77724160, 39713733, 41046025, 40385477, .determinant 76940515⟩)))
-          (.split 2 88436342
-            (.split 4 4531702
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 83988271, 40189463, 41712785, 40958114, .determinant 77472329⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 81702985, 40189463, 41712785, 40958114,
-                .correlation 80007608 25111363 60837090⟩))
-            (.split 1 94637500
-              (.split 4 4531702
-                (.planar ⟨.exterior, 1, 1, 7, 1, 10, 5,
-                  69247383, 69247383, 85610901, 39494517, 40833178, 40169529,
-                  .determinant 77023231⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 83259914, 39494517, 40833178, 40169529,
-                  .determinant 79542401⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 79593296, 39713733, 41046025, 40385477,
-                .correlation 81021569 26287449 63417855⟩)))))
-      (.split 5 (-134372)
-        (.split 0 94637500
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 74853775, 39494517, 41503358, 40512399, .determinant 75699207⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 78305880, 39713733, 41712785, 40726529, .determinant 76401343⟩))
-        (.split 1 94637500
-          (.split 2 88436342
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 78634195, 40189463, 41503358, 40851796, .determinant 77536115⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 78700329, 40189463, 41293257, 40745299,
-                  .correlation 80302670 27794720 61605258⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 0, 82348866, 40404909, 41503358, 40958017,
-                  .correlation 80971444 28387580 63293973⟩)))
-            (.split 0 94637500
-              (.split 3 2812780
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  68535858, 68535858, 75875943, 39494517, 40619610, 40061218,
-                  .determinant 78248410⟩)
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    69247383, 69247383, 76807452, 39494517, 40512404, 40006952,
-                    .correlation 81339720 29832120 64196123⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 78539452, 39604276, 40619610, 40115410,
-                    .correlation 81652784 30128567 64949084⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 80277550, 39713733, 40833178, 40277549,
-                .correlation 82668119 25471423 67313218⟩)))
-          (.split 2 88436342
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 73734703, 40404909, 41712785, 41064157,
-                .correlation 80043970 24050492 60932582⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                68535858, 68535858, 75436969, 40404909, 41712785, 41064157,
-                .correlation 83308235 28463924 68750250⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-              0, 0, 73405141, 39713733, 41046025, 40385477,
-              .correlation 85500016 25596124 73424362⟩)))))
-    (.split 5 354700
-      (.split 4 4687968
-        (.split 1 94637500
-          (.split 3 2812780
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 83279643, 40189463, 41503358, 40851796,
-                .correlation 81654316 31699537 64952738⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 80714377, 39494517, 40619610, 40061218,
-                  .correlation 81788627 33516155 65272060⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 84273165, 39713733, 40833178, 40277549,
-                  .correlation 82593627 34341278 67143473⟩)))
-            (.split 2 88436342
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 83396613, 40189463, 41293257, 40745299,
-                  .correlation 83264257 36140738 68652708⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 87165631, 40404909, 41503358, 40958017,
-                  .correlation 84246701 37089083 70793933⟩))
-              (.split 4 4531702
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 85610901, 39494517, 40833178, 40169529,
-                  .correlation 84489378 37289161 71311487⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 83259914, 39494517, 40833178, 40169529,
-                  .correlation 86513419 39353965 75482259⟩))))
-          (.split 0 94637500
-            (.split 2 88436342
-              (.split 3 2812780
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 76978814, 40404909, 41503358, 40958017,
-                  .correlation 82066492 33442434 65926010⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 78695350, 40404909, 41503358, 40958017,
-                  .correlation 85132015 37644910 72662551⟩))
-              (.split 3 2812780
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 76077872, 39713733, 40833178, 40277549,
-                  .correlation 83531921 34943963 69243818⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 77844932, 39713733, 40833178, 40277549,
-                  .correlation 87010192 39385978 76471655⟩)))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 81272788, 40619607, 41712785, 41170023,
-                .correlation 86216319 34273445 74884676⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 80408151, 39932147, 41046025, 40493118,
-                .correlation 88178735 35793201 78755207⟩))))
-        (.split 1 94637500
-          (.split 3 2812780
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 78634195, 40189463, 41503358, 40851796,
-                .correlation 85263911 35209747 72936544⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 75875943, 39494517, 40619610, 40061218,
-                  .correlation 85658733 37375736 73750430⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 0, 79321821, 39713733, 40833178, 40277549,
-                  .correlation 86628417 38255386 75712363⟩)))
-            (.split 2 88436342
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 78700329, 40189463, 41293257, 40745299,
-                  .correlation 87381153 40216490 77202945⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 82348866, 40404909, 41503358, 40958017,
-                  .correlation 88552070 41238757 79473102⟩))
-              (.split 4 4844234
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 80755866, 39494517, 40833178, 40169529,
-                  .correlation 88902857 41583176 80142966⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 78084034, 39494517, 40833178, 40169529,
-                  .correlation 91733784 44007030 85409601⟩))))
-          (.split 0 94637500
-            (.split 2 88436342
-              (.split 1 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 74164024, 40404909, 41398440, 40904941,
-                  .correlation 88339053 37612886 79064133⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 71647765, 40512203, 41503358, 41011024,
-                  .correlation 89808849 38590862 81853729⟩))
-              (.split 3 2812780
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 0, 70981650, 39713733, 40833178, 40277549,
-                  .correlation 88374284 39168406 79131890⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 0, 72630340, 39713733, 40833178, 40277549,
-                  .correlation 92897292 44193751 87516611⟩)))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 76271344, 40619607, 41712785, 41170023,
-                .correlation 91446861 38248104 84885538⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 75133712, 39932147, 41046025, 40493118,
-                .correlation 94236509 40080209 89911033⟩)))))
-      (.split 4 4687968
-        (.split 1 94637500
-          (.split 3 2812780
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 81144482, 39494517, 41293257, 40405007,
-                .correlation 88679271 43711620 79716516⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 84697342, 39713733, 41503358, 40619507,
-                .correlation 89948454 44910315 82115033⟩))
-            (.split 4 4531702
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 85977452, 39494517, 41503358, 40512399,
-                .correlation 92244167 47479273 86337286⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 83686445, 39494517, 41503358, 40512399,
-                .correlation 94857819 49672131 91012665⟩)))
-          (.split 3 2812780
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 76538943, 39713733, 41503358, 40619507,
-                .correlation 91336641 45653216 84683710⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 79919299, 39932147, 41712785, 40833271,
-                .correlation 92702591 46895014 87165916⟩))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 80435577, 40404909, 41712785, 41064157,
-                .correlation 95515437 49557053 92173358⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 137741511, 77844932, 39713733, 40833178, 40277549,
-                  .correlation 95604876 52010590 92330836⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                  0, 0, 81444838, 39932147, 41046025, 40493118,
-                  .correlation 97249408 53458349 95213148⟩)))))
-        (.split 3 2812780
-          (.split 1 94637500
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 76432382, 39494517, 41293257, 40405007,
-                .correlation 93930050 47863733 89365647⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 79873692, 39713733, 41503358, 40619507,
-                .correlation 95339438 49129717 91863213⟩))
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 73734703, 40404909, 41712785, 41064157,
-                .correlation 97185267 49663578 95101133⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                0, 137741511, 72572286, 39713733, 41046025, 40385477, .unit⟩)))
-          (.split 4 4844234
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 81248486, 39494517, 41503358, 40512399,
-                .correlation 97848505 52039193 96258219⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 74540413, 39713733, 41503358, 40619507,
-                  .correlation 98933306 55214427 98146300⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                  0, 137071715, 78037989, 39932147, 41712785, 40833271, .unit⟩)))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-              0, 177011111, 76113967, 39494517, 41712785, 40619605, .unit⟩)))))
-
-private theorem leafCert_39 : Certified1 leafBox_39 :=
-  ⟨leafTree_39, by decide⟩
+private theorem leafCert_39 : Certified leafBox_39 :=
+  .of_steps []
+    [.split 5, .split 4, .split 5, .ext .det 1 1 14 1 10 5 13849 0 8147, .split 3, .split 2,
+     .split 0, .ext .det 1 1 14 1 3 5 6854 6854 7930, .ext .det 1 1 14 1 3 5 6854 6854 8276,
+     .split 1, .ext .det 1 1 14 1 10 5 6925 6925 8244, .ext .det 1 1 14 1 10 5 0 0 7772, .split 2,
+     .split 4, .ext .det 1 1 14 1 10 5 6925 6925 8399, .ext .corr 1 1 14 1 10 5 6925 6925 8170,
+     .split 1, .split 4, .ext .det 1 1 7 1 10 5 6925 6925 8561,
+     .ext .det 1 1 14 1 10 5 6925 6925 8326, .ext .corr 1 1 14 1 10 5 0 0 7959, .split 5, .split 0,
+     .ext .det 1 1 14 1 10 5 13849 0 7485, .ext .det 1 1 14 1 10 5 13849 0 7831, .split 1, .split 2,
+     .split 3, .ext .det 1 1 14 1 3 5 6854 6854 7863, .split 0,
+     .ext .corr 1 1 14 1 3 5 6854 6854 7870, .ext .corr 1 1 14 1 3 5 0 0 8235, .split 0, .split 3,
+     .ext .det 1 1 14 1 3 5 6854 6854 7588, .split 0, .ext .corr 1 1 14 1 10 5 6925 6925 7681,
+     .ext .corr 1 1 14 1 10 5 0 0 7854, .ext .corr 1 1 14 1 3 5 0 0 8028, .split 2, .split 3,
+     .ext .corr 1 1 14 1 3 5 0 0 7373, .ext .corr 1 1 14 1 3 5 6854 6854 7544,
+     .ext .corr 1 1 14 1 3 5 0 0 7341, .split 5, .split 4, .split 1, .split 3, .split 2,
+     .ext .corr 1 1 14 1 3 5 0 13707 8328, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 8071,
+     .ext .corr 1 1 14 2 3 5 0 0 8427, .split 2, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 8340,
+     .ext .corr 1 1 14 1 3 5 0 13707 8717, .split 4, .ext .corr 1 1 14 1 10 5 0 13849 8561,
+     .ext .corr 1 1 14 1 10 5 0 13849 8326, .split 0, .split 2, .split 3,
+     .ext .corr 1 1 14 1 3 5 0 13707 7698, .ext .corr 1 1 14 1 3 5 0 13707 7870, .split 3,
+     .ext .corr 1 1 14 2 3 5 0 0 7608, .ext .corr 1 1 14 1 10 5 0 0 7784, .split 2,
+     .ext .corr 1 1 14 1 3 5 0 0 8127, .ext .corr 1 1 14 1 10 5 0 0 8041, .split 1, .split 3,
+     .split 2, .ext .corr 1 1 14 1 3 5 0 13707 7863, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 7588,
+     .ext .corr 1 1 14 1 3 5 0 0 7932, .split 2, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 7870,
+     .ext .corr 1 1 14 1 3 5 0 13707 8235, .split 4, .ext .corr 1 1 14 1 3 5 0 13707 8076,
+     .ext .corr 1 1 14 1 3 5 0 13707 7808, .split 0, .split 2, .split 1,
+     .ext .corr 1 1 14 1 3 5 0 13707 7416, .ext .corr 1 1 14 1 3 5 0 13707 7165, .split 3,
+     .ext .corr 1 1 14 1 3 5 0 0 7098, .ext .corr 1 1 14 1 3 5 0 0 7263, .split 2,
+     .ext .corr 1 1 14 1 3 5 0 0 7627, .ext .corr 1 1 14 1 3 5 0 0 7513, .split 4, .split 1,
+     .split 3, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 8114, .ext .corr 1 1 14 2 3 5 0 13774 8470,
+     .split 4, .ext .corr 1 1 14 1 3 5 0 17701 8598, .ext .corr 1 1 14 1 3 5 0 17701 8369, .split 3,
+     .split 0, .ext .corr 1 1 14 2 3 5 0 13774 7654, .ext .corr 1 1 14 2 3 5 0 13774 7992, .split 2,
+     .ext .corr 1 1 14 1 3 5 0 13707 8044, .split 0, .ext .corr 1 1 14 2 3 5 0 13774 7784,
+     .ext .corr 1 1 14 2 3 5 0 0 8144, .split 3, .split 1, .split 0,
+     .ext .corr 1 1 14 1 3 5 0 17701 7643, .ext .corr 1 1 14 1 3 5 0 17701 7987, .split 2,
+     .ext .corr 1 1 14 1 3 5 0 13707 7373, .ext .unit 1 1 14 2 3 5 0 13774 7257, .split 4, .split 1,
+     .ext .corr 1 1 14 1 3 5 0 17701 8125, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 7454,
+     .ext .unit 1 1 14 1 3 5 0 13707 7804, .ext .unit 1 1 14 1 3 5 0 17701 7611]
+    (by decide +kernel)
 
 private def leafBox_40 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 4375436, 5000500, (-378908), 110164⟩
 
-private def leafTree_40 : Certificate :=
-  .split 4 4687968
-    (.split 3 3437842
-      (.split 5 (-134372)
-        (.planar ⟨.exterior, 1, 1, 7, 1, 10, 5,
-          138494767, 0, 84760135, 39494517, 41712785, 40619605, .determinant 76510710⟩)
-        (.split 2 88436342
-          (.split 1 94637500
-            (.split 4 4531702
-              (.planar ⟨.exterior, 1, 1, 7, 1, 10, 5,
-                69247383, 69247383, 88689321, 40189463, 41503358, 40851796, .determinant 79528331⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 86394028, 40189463, 41503358, 40851796,
-                .correlation 81138023 29770110 63704315⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 80744204, 40404909, 41503358, 40958017,
-                .correlation 81303205 29405249 64107485⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 84586889, 40619607, 41712785, 41170023,
-                .correlation 82137985 30099350 66092859⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 4531702
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 86065043, 39494517, 40619610, 40061218,
-                  .correlation 79847211 30077180 60412965⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 83678664, 39494517, 40619610, 40061218,
-                  .correlation 81411036 32165506 64368735⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 88969736, 39713733, 40833178, 40277549,
-                .correlation 82260193 30786219 66376784⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 81837066, 39713733, 41046025, 40385477,
-              .correlation 84550535 30666674 71441257⟩))))
-      (.split 5 (-134372)
-        (.split 2 88436342
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            69247383, 69247383, 87819105, 40189463, 41712785, 40958114, .determinant 79138583⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 87192615, 39494517, 41046025, 40277648,
-            .correlation 81249376 20992119 63976502⟩))
-        (.split 2 88436342
-          (.split 1 94637500
-            (.split 4 4531702
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  68074738, 68074738, 89379998, 40189463, 41293257, 40745299,
-                  .correlation 81243300 32687390 63961692⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 93815887, 40404909, 41503358, 40958017,
-                  .correlation 82199331 33545124 66235586⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 89157442, 40189463, 41503358, 40851796,
-                .correlation 84635851 34296270 71621860⟩))
-            (.split 2 88280076
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                68074738, 68074738, 85370655, 40745200, 41712785, 41231712,
-                .correlation 85450148 33332862 73321609⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 85050727, 40404909, 41381044, 40895768,
-                .correlation 86545994 34324288 75547506⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.split 4 4531702
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 4, 5,
-                    69247383, 69247383, 87803081, 39494517, 40512404, 40006952,
-                    .correlation 82164216 35001539 66153940⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 4, 5,
-                    0, 0, 89906187, 39604276, 40619610, 40115410,
-                    .correlation 82613973 35433941 67189889⟩))
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    69247383, 69247383, 85356648, 39494517, 40512404, 40006952,
-                    .correlation 84112167 37404009 70505174⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 87425331, 39604276, 40619610, 40115410,
-                    .correlation 84616377 37862062 71580679⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 92075721, 39713733, 40833178, 40277549,
-                .correlation 86147406 35590637 74745410⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 84538686, 39713733, 41046025, 40385477,
-              .correlation 89064275 35362547 80449754⟩)))))
-    (.split 1 94637500
-      (.split 3 3437842
-        (.split 5 (-134372)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            138494767, 0, 82206366, 39494517, 41503358, 40512399, .determinant 79586215⟩)
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 80776728, 40189463, 41293257, 40745299,
-                .correlation 83481977 32360309 69133981⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 84690493, 40404909, 41503358, 40958017,
-                .correlation 84439180 33112866 71204774⟩))
-            (.split 0 94637500
-              (.split 4 4844234
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 81136170, 39494517, 40619610, 40061218,
-                  .correlation 83315649 34409046 68766678⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 78422376, 39494517, 40619610, 40061218,
-                  .correlation 85644335 36836606 73720911⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 83742452, 39713733, 40833178, 40277549,
-                .correlation 86709363 35195422 75873939⟩))))
-        (.split 2 88436342
-          (.clamp
-            (.split 4 4844234
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 84563132, 40189463, 41293257, 40745299,
-                  .correlation 85044733 27746050 72480635⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 88851989, 40404909, 41503358, 40958017,
-                  .correlation 86248759 28340770 74950146⟩))
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 83957135, 40189463, 41503358, 40851796,
-                  .correlation 89666446 37893317 81586575⟩))))
-          (.split 0 94637500
-            (.split 5 (-134372)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 82373179, 39494517, 40619610, 40061218,
-                .correlation 81922290 26336913 65587733⟩)
-              (.split 4 4844234
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    69247383, 69247383, 82749779, 39494517, 40512404, 40006952,
-                    .correlation 86444717 39992280 75344473⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 84782572, 39604276, 40619610, 40115410,
-                    .correlation 87003645 40472671 76458693⟩))
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    69247383, 69247383, 79966785, 39494517, 40512404, 40006952,
-                    .correlation 89242566 42795146 80787581⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 81962249, 39604276, 40619610, 40115410,
-                    .correlation 89857491 43298681 81944842⟩))))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 86665949, 39713733, 40833178, 40277549,
-              .correlation 91774243 26827459 85483348⟩))))
-      (.split 0 94637500
-        (.split 2 88436342
-          (.split 1 94816250
-            (.split 3 3437842
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                69247383, 69247383, 76980799, 40404909, 41398440, 40904941,
-                .correlation 84169933 20593761 70629326⟩)
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  69247383, 69247383, 79324470, 40404909, 41398440, 40904941,
-                  .correlation 88356195 29131148 79097106⟩)))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 75424471, 40512203, 41503358, 41011024,
-              .correlation 89761382 20993522 81764748⟩))
-          (.split 1 94816250
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 77088206, 39713733, 40726534, 40223575,
-              .correlation 91270564 22541115 84562576⟩)
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 74357163, 39822889, 40833178, 40331450,
-              .correlation 92913052 22998921 87544968⟩)))
-        (.split 2 88436342
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            0, 0, 80623992, 40619607, 41712785, 41170023,
-            .correlation 91630658 20619105 85221460⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-            0, 0, 79614108, 39932147, 41046025, 40493118,
-            .correlation 94993977 22565845 91253406⟩))))
-
-private theorem leafCert_40 : Certified1 leafBox_40 :=
-  ⟨leafTree_40, by decide⟩
+private theorem leafCert_40 : Certified leafBox_40 :=
+  .of_steps []
+    [.split 4, .split 3, .split 5, .ext .det 1 1 7 1 10 5 13849 0 8476, .split 2, .split 1,
+     .split 4, .ext .det 1 1 7 1 10 5 6925 6925 8869, .ext .corr 1 1 14 1 10 5 6925 6925 8639,
+     .split 0, .ext .corr 1 1 14 1 10 5 6925 6925 8074, .ext .corr 1 1 14 1 10 5 0 0 8459, .split 1,
+     .split 0, .split 4, .ext .corr 1 1 14 1 10 5 6925 6925 8607,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8368, .ext .corr 1 1 14 1 10 5 0 0 8897,
+     .ext .corr 1 1 14 1 10 5 0 0 8184, .split 5, .split 2, .ext .det 1 1 14 1 10 5 6925 6925 8782,
+     .ext .corr 1 1 14 1 10 5 13849 0 8719, .split 2, .split 1, .split 4, .split 0,
+     .ext .corr 1 1 14 1 10 10 6807 6807 8938, .ext .corr 1 1 14 1 10 10 0 0 9382,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8916, .split 2, .ext .corr 1 1 14 1 10 10 6807 6807 8537,
+     .ext .corr 1 1 14 1 10 5 0 0 8505, .split 1, .split 0, .split 4, .split 0,
+     .ext .corr 1 1 14 1 4 5 6925 6925 8780, .ext .corr 1 1 14 1 4 5 0 0 8991, .split 0,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8536, .ext .corr 1 1 14 1 10 5 0 0 8743,
+     .ext .corr 1 1 14 1 10 5 0 0 9208, .ext .corr 1 1 14 1 10 5 0 0 8454, .split 1, .split 3,
+     .split 5, .ext .det 1 1 14 1 10 5 13849 0 8221, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8078, .ext .corr 1 1 14 1 10 5 6925 6925 8469, .split 0,
+     .split 4, .ext .corr 1 1 14 1 10 5 6925 6925 8114, .ext .corr 1 1 14 1 10 5 6925 6925 7842,
+     .ext .corr 1 1 14 1 10 5 0 0 8374, .split 2, .clamp, .split 4, .split 0,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8456, .ext .corr 1 1 14 1 10 5 0 0 8885, .clamp,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8396, .split 0, .split 5,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8237, .split 4, .split 0,
+     .ext .corr 1 1 14 1 10 5 6925 6925 8275, .ext .corr 1 1 14 1 10 5 0 0 8478, .split 0,
+     .ext .corr 1 1 14 1 10 5 6925 6925 7997, .ext .corr 1 1 14 1 10 5 0 0 8196,
+     .ext .corr 1 1 14 1 10 5 0 0 8667, .split 0, .split 2, .split 1, .split 3,
+     .ext .corr 1 1 14 1 10 5 6925 6925 7698, .clamp, .ext .corr 1 1 14 1 10 5 6925 6925 7932,
+     .ext .corr 1 1 14 1 10 5 0 0 7542, .split 1, .ext .corr 1 1 14 1 10 5 0 0 7709,
+     .ext .corr 1 1 14 1 10 5 0 0 7436, .split 2, .ext .corr 1 1 14 1 10 5 0 0 8062,
+     .ext .corr 1 1 14 1 10 5 0 0 7961]
+    (by decide +kernel)
 
 private def leafBox_41 : BoxI :=
   ⟨94280000, 94995000, 94280000, 94995000, 88123812, 88748874,
    3125312, 3750374, 4375436, 5000500, 110164, 599238⟩
 
-private def leafTree_41 : Certificate :=
-  .split 4 4687968
-    (.split 5 354700
-      (.split 1 94637500
-        (.split 3 3437842
-          (.split 2 88436342
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 85596916, 40189463, 41293257, 40745299,
-                .correlation 86612316 40459102 75680186⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 89644225, 40404909, 41503358, 40958017,
-                .correlation 87904087 41584464 78223632⟩))
-            (.split 0 94637500
-              (.split 4 4531702
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 86065043, 39494517, 40619610, 40061218,
-                  .correlation 86390959 42368983 75236494⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 83678664, 39494517, 40619610, 40061218,
-                  .correlation 88665995 44754540 79691139⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 88969736, 39713733, 40833178, 40277549,
-                .correlation 90065919 43532053 82334446⟩)))
-          (.split 0 94637500
-            (.split 5 232432
-              (.split 2 88436342
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 88230631, 40189463, 41293257, 40745299,
-                  .correlation 86652347 45120659 75760163⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 87625927, 39494517, 40619610, 40061218,
-                  .correlation 88932459 47318292 80199295⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 87936151, 39494517, 41293257, 40405007,
-                .correlation 93251620 51337087 88153046⟩))
-            (.split 2 88436342
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 91476595, 40404909, 41398440, 40904941,
-                  .correlation 91138807 46778019 84320716⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 93825162, 40512203, 41503358, 41011024,
-                  .correlation 92009332 47533860 85911143⟩))
-              (.split 1 94458750
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 93374992, 39713733, 40726337, 40223476,
-                  .correlation 93387418 49062498 88396377⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 90760732, 39823090, 40833178, 40331549,
-                  .correlation 94630808 50024277 90610758⟩)))))
-        (.split 0 94637500
-          (.split 2 88436342
-            (.split 3 3437842
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 80744204, 40404909, 41503358, 40958017,
-                .correlation 88855565 42128587 80052912⟩)
-              (.split 0 94458750
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 82230105, 40404909, 41398247, 40904843,
-                  .correlation 92160799 47287056 86186135⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 84187506, 40512400, 41503358, 41011121,
-                  .correlation 92925439 47954379 87567252⟩)))
-            (.split 1 94816250
-              (.split 3 3437842
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 81218344, 39713733, 40726534, 40223575,
-                  .correlation 89499111 44449547 81271844⟩)
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 82819742, 39713733, 40619512, 40169454,
-                    .correlation 92987435 49998510 87678739⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 0, 84824272, 39823090, 40726534, 40277623,
-                    .correlation 93771551 50695590 89083017⟩)))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 79871636, 39822889, 40833178, 40331450,
-                .correlation 95715767 45472854 92525969⟩)))
-          (.split 2 88436342
-            (.split 0 94816250
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 84864191, 40619607, 41608203, 41117124,
-                .correlation 93765869 43577054 89072880⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 0, 86992172, 40726530, 41712785, 41222855,
-                .correlation 94693332 44229154 90721519⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 85203074, 39932147, 41046025, 40493118,
-              .correlation 98069925 45335276 96643981⟩))))
-      (.split 3 3437842
-        (.split 2 88436342
-          (.split 1 94637500
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 87559089, 40189463, 41503358, 40851796,
-              .correlation 97179720 51995426 95091443⟩)
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 80744204, 40404909, 41503358, 40958017,
-                .correlation 97699260 54854487 95998063⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                0, 134726424, 84586889, 40619607, 41712785, 41170023,
-                .correlation 99585078 56477053 99279104⟩)))
-          (.split 5 476968
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 86867910, 39494517, 40833178, 40169529,
-                .correlation 95250134 54020936 91705709⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 81837066, 39713733, 41046025, 40385477,
-                .correlation 98391001 56379651 97202978⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 138494767, 84386175, 39494517, 41046025, 40277648, .unit⟩)))
-        (.split 2 88436342
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-            0, 175166632, 87819105, 40189463, 41712785, 40958114, .unit⟩)
-          (.split 0 94637500
-            (.split 1 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 175166632, 87625927, 39494517, 40619610, 40061218, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                0, 136149476, 82499310, 39713733, 40833178, 40277549, .unit⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-              0, 136149476, 89429298, 39713733, 41046025, 40385477, .unit⟩)))))
-    (.split 5 354700
-      (.split 2 88436342
-        (.split 3 3437842
-          (.split 1 94637500
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 177011111, 80776728, 40189463, 41293257, 40745299,
-                .correlation 91627020 45065927 85214818⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 84690493, 40404909, 41503358, 40958017,
-                .correlation 93123419 46277813 87923035⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 137071715, 75676573, 40404909, 41503358, 40958017,
-                .correlation 94878777 47151440 91049735⟩)
-              (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-                0, 0, 79381498, 40619607, 41712785, 41170023,
-                .correlation 96470568 48399431 93850970⟩)))
-          (.split 1 94637500
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 179857214, 83262131, 40189463, 41293257, 40745299,
-                .correlation 96632111 50289947 94133887⟩)
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 86397870, 40404909, 41398440, 40904941,
-                  .correlation 97058952 52116168 94880453⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 88664510, 40512203, 41503358, 41011024,
-                  .correlation 98037946 52937087 96588280⟩)))
-            (.split 2 88280076
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 136149476, 78206048, 40745200, 41503358, 41126004,
-                  .correlation 98604522 52597365 97574503⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 0, 82213863, 40958115, 41712785, 41337149, .unit⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 138494767, 79681596, 40404909, 41381044, 40895768, .unit⟩))))
-        (.split 1 94637500
-          (.split 3 3437842
-            (.split 0 94637500
-              (.split 4 4844234
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 81136170, 39494517, 40619610, 40061218,
-                  .correlation 91326220 47334352 84664614⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 138494767, 78422376, 39494517, 40619610, 40061218,
-                  .correlation 94448086 50143361 90286766⟩))
-              (.split 0 94816250
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 82712047, 39713733, 40726534, 40223575,
-                  .correlation 94745444 48945453 90813796⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 84805875, 39822889, 40833178, 40331450,
-                  .correlation 95571441 49653501 92271976⟩)))
-            (.split 0 94637500
-              (.split 5 232432
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 138494767, 81381400, 39494517, 40512404, 40006952,
-                    .correlation 93826271 53312834 89180638⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                    0, 138494767, 83395705, 39604276, 40619610, 40115410,
-                    .correlation 94567829 54038937 90499139⟩))
-                (.split 0 94458750
-                  (.planar ⟨.exterior, 1, 1, 16, 1, 10, 5,
-                    0, 156050254, 81381400, 39494517, 40512404, 40006952,
-                    .correlation 98602470 59976049 97570932⟩)
-                  (.planar ⟨.exterior, 1, 1, 16, 1, 10, 5,
-                    0, 156050254, 83395705, 39604276, 40619610, 40115410,
-                    .correlation 99453748 60822361 99050900⟩)))
-              (.split 2 88592608
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 86886213, 40061117, 40833178, 40448966, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 16, 1, 10, 5,
-                  0, 0, 86439472, 39713733, 40493022, 40105247, .unit⟩))))
-          (.split 2 88592608
-            (.split 3 3437842
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 74882948, 40061117, 40833178, 40448966,
-                  .correlation 96437407 49567416 93792865⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                  0, 0, 78604645, 40277647, 41046025, 40663627,
-                  .correlation 98065642 50855045 96636521⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-                0, 0, 79190808, 40061117, 41046025, 40556438, .unit⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 10, 5,
-              0, 0, 77340478, 39713733, 40707647, 40213638, .unit⟩))))
-      (.split 2 88436342
-        (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-          0, 172320528, 81326657, 40189463, 41712785, 40958114, .unit⟩)
-        (.split 3 3437842
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-            0, 137071715, 79103302, 39494517, 41046025, 40277648, .unit⟩)
-          (.planar ⟨.exterior, 1, 1, 16, 1, 10, 5,
-            0, 156050254, 81734049, 39494517, 41046025, 40277648, .unit⟩))))
-
-private theorem leafCert_41 : Certified1 leafBox_41 :=
-  ⟨leafTree_41, by decide⟩
+private theorem leafCert_41 : Certified leafBox_41 :=
+  .of_steps []
+    [.split 4, .split 5, .split 1, .split 3, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 5 0 13849 8560, .ext .corr 1 1 14 1 10 5 0 13849 8964, .split 0,
+     .split 4, .ext .corr 1 1 14 1 10 5 0 13849 8607, .ext .corr 1 1 14 1 10 5 0 13849 8368,
+     .ext .corr 1 1 14 1 10 5 0 0 8897, .split 0, .split 5, .split 2,
+     .ext .corr 1 1 14 1 10 10 0 13615 8823, .ext .corr 1 1 14 1 10 5 0 13849 8763,
+     .ext .corr 1 1 14 1 10 10 0 17517 8794, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 9148, .ext .corr 1 1 14 1 10 10 0 13615 9383, .split 1,
+     .ext .corr 1 1 14 1 10 5 0 0 9337, .ext .corr 1 1 14 1 10 5 0 0 9076, .split 0, .split 2,
+     .split 3, .ext .corr 1 1 14 1 10 5 0 13849 8074, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 13615 8223, .ext .corr 1 1 14 1 10 10 0 13615 8419, .split 1,
+     .split 3, .ext .corr 1 1 14 1 10 5 0 0 8122, .split 0, .ext .corr 1 1 14 1 10 5 0 0 8282,
+     .ext .corr 1 1 14 1 10 5 0 0 8482, .ext .corr 1 1 14 1 10 5 0 0 7987, .split 2, .split 0,
+     .ext .corr 1 1 14 1 10 10 0 0 8486, .ext .corr 1 1 14 1 10 10 0 0 8699,
+     .ext .corr 1 1 14 1 10 5 0 0 8520, .split 3, .split 2, .split 1,
+     .ext .corr 1 1 14 1 3 10 0 17232 8756, .split 0, .ext .corr 1 1 14 1 3 10 0 13473 8074,
+     .ext .corr 1 1 14 1 3 10 0 13473 8459, .split 5, .split 1,
+     .ext .corr 1 1 14 1 10 5 0 13849 8687, .ext .corr 1 1 14 1 10 5 0 13849 8184,
+     .ext .unit 1 1 14 1 10 5 0 13849 8439, .split 2, .ext .unit 1 1 14 1 10 10 0 17517 8782,
+     .split 0, .split 1, .ext .unit 1 1 14 1 10 10 0 17517 8763,
+     .ext .unit 1 1 14 1 10 10 0 13615 8250, .ext .unit 1 1 14 1 10 10 0 13615 8943, .split 5,
+     .split 2, .split 3, .split 1, .split 0, .ext .corr 1 1 14 1 3 5 0 17701 8078,
+     .ext .corr 1 1 14 1 3 5 0 13707 8469, .split 0, .ext .corr 1 1 14 1 3 5 0 13707 7568,
+     .ext .corr 1 1 14 1 3 5 0 0 7938, .split 1, .split 0, .ext .corr 1 1 14 1 10 5 0 17986 8326,
+     .split 0, .ext .corr 1 1 14 1 10 5 0 13849 8640, .ext .corr 1 1 14 1 10 5 0 13849 8866,
+     .split 2, .split 0, .ext .corr 1 1 14 1 10 10 0 13615 7821, .ext .unit 1 1 14 1 10 10 0 0 8221,
+     .ext .unit 1 1 14 1 10 5 0 13849 7968, .split 1, .split 3, .split 0, .split 4,
+     .ext .corr 1 1 14 1 10 5 0 13849 8114, .ext .corr 1 1 14 1 10 5 0 13849 7842, .split 0,
+     .ext .corr 1 1 14 1 10 5 0 0 8271, .ext .corr 1 1 14 1 10 5 0 0 8481, .split 0, .split 5,
+     .split 0, .ext .corr 1 1 14 1 10 5 0 13849 8138, .ext .corr 1 1 14 1 10 5 0 13849 8340,
+     .split 0, .ext .corr 1 1 16 1 10 5 0 15605 8138, .ext .corr 1 1 16 1 10 5 0 15605 8340,
+     .split 2, .ext .unit 1 1 14 1 10 5 0 0 8689, .ext .unit 1 1 16 1 10 5 0 0 8644, .split 2,
+     .split 3, .split 0, .ext .corr 1 1 14 1 10 5 0 0 7488, .ext .corr 1 1 14 1 10 5 0 0 7860,
+     .ext .unit 1 1 14 1 10 5 0 0 7919, .ext .unit 1 1 14 1 10 5 0 0 7734, .split 2,
+     .ext .unit 1 1 14 1 3 10 0 17232 8133, .split 3, .ext .unit 1 1 14 1 3 5 0 13707 7910,
+     .ext .unit 1 1 16 1 10 5 0 15605 8173]
+    (by decide +kernel)
 
 private def leafBox_42 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafTree_42 : Certificate :=
-  .split 3 3125312
-    (.split 5 110164
-      (.split 5 (-134372)
-        (.planar ⟨.exterior, 2, 1, 13, 1, 10, 5,
-          133838365, 0, 97133983, 41292866, 43411827, 42366372, .determinant 68926726⟩)
-        (.split 0 95352500
-          (.split 1 94637500
-            (.split 4 4062904
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-                  65035011, 65035011, 99066899, 41953381, 43008132, 42484223,
-                  .determinant 70114784⟩)
-                (.planar ⟨.exterior, 2, 1, 13, 1, 10, 10,
-                  0, 0, 98743408, 41292866, 42366376, 41833261, .determinant 70801838⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-                  65035011, 65035011, 95525812, 41953381, 43008132, 42484223,
-                  .determinant 71957303⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 95051269, 41292866, 42366376, 41833261, .determinant 72939192⟩)))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-                0, 0, 92698401, 42160572, 43210636, 42689025, .determinant 72924605⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 92258086, 41503355, 42571933, 42041234, .determinant 74064902⟩)))
-          (.split 1 94637500
-            (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-              0, 0, 102003617, 41502585, 43209896, 42365901, .determinant 73901507⟩)
-            (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-              0, 0, 97111394, 41712398, 43411827, 42571647, .determinant 75158679⟩))))
-      (.split 5 354700
-        (.split 4 4062904
-          (.split 5 232432
-            (.split 3 2812780
-              (.planar ⟨.exterior, 2, 1, 13, 1, 3, 10,
-                0, 130070022, 97759350, 41292866, 43411827, 42366372, .determinant 73861811⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 100263365, 41292866, 43411827, 42366372, .determinant 77193279⟩))
-            (.split 3 2812780
-              (.planar ⟨.exterior, 2, 1, 13, 2, 3, 10,
-                0, 130739818, 97759350, 41292866, 43411827, 42366372, .determinant 78311790⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 100263365, 41292866, 43411827, 42366372,
-                .correlation 81396763 34159941 64334242⟩)))
-          (.split 3 2812780
-            (.split 5 232432
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 94058627, 41292866, 43411827, 42366372, .determinant 77024994⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 94058627, 41292866, 43411827, 42366372,
-                .correlation 81348655 33644791 64217783⟩))
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 94128821, 41292866, 43210636, 42263597, .determinant 79280247⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 0, 98975283, 41502585, 43411827, 42468899,
-                  .correlation 80478867 32674457 62056941⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 96467852, 41292866, 43411827, 42366372,
-                .correlation 84377184 37203587 71072736⟩))))
-        (.split 4 4062904
-          (.split 3 2812780
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                0, 138209340, 95513882, 41292866, 43210636, 42263597,
-                .correlation 83734408 36899928 69687019⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                0, 138209340, 100159514, 41502585, 43411827, 42468899,
-                .correlation 85106492 38232569 72609404⟩))
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 97860021, 41292866, 43210636, 42263597,
-                .correlation 86629288 40260910 75714104⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 102840737, 41502585, 43411827, 42468899,
-                .correlation 88354100 41776943 79093079⟩)))
-          (.split 3 2812780
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 91872136, 41292866, 43210636, 42263597,
-                .correlation 86835439 39807683 76124964⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 96394838, 41502585, 43411827, 42468899,
-                .correlation 88426848 41223721 79232896⟩))
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 94128821, 41292866, 43210636, 42263597,
-                .correlation 90353579 43535542 82870083⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 98975283, 41502585, 43411827, 42468899,
-                .correlation 92321326 45146776 86477051⟩))))))
-    (.split 5 110164
-      (.split 0 95352500
-        (.split 1 94637500
-          (.split 5 (-134372)
-            (.split 2 87811280
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                138962596, 0, 102979048, 41953381, 43008132, 42484223, .determinant 70606401⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 102795195, 41292866, 42366376, 41833261, .determinant 71685433⟩))
-            (.split 4 4062904
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    69481298, 69481298, 103161408, 41953381, 43008132, 42484223,
-                    .determinant 72122611⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 102991434, 41292866, 42366376, 41833261, .determinant 73113922⟩))
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    69481298, 69481298, 106599101, 41953381, 43008132, 42484223,
-                    .determinant 74902930⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 106574329, 41292866, 42366376, 41833261, .determinant 76382211⟩)))
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    69481298, 69481298, 99473965, 41953381, 43008132, 42484223,
-                    .determinant 74700740⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 99140456, 41292866, 42366376, 41833261, .determinant 76154212⟩))
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    69481298, 69481298, 102788780, 41953381, 43008132, 42484223,
-                    .determinant 78635318⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 102589382, 41292866, 42366376, 41833261,
-                    .correlation 80343469 28695801 61710302⟩)))))
-          (.split 2 87811280
-            (.split 3 3437842
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 96482451, 42160572, 43210636, 42689025, .determinant 76061789⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 99655123, 42160572, 43210636, 42689025,
-                .correlation 80207277 11748799 61358562⟩))
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-              0, 0, 97746867, 41503355, 42571933, 42041234,
-              .correlation 81480899 9682711 64537202⟩)))
-        (.split 2 87811280
-          (.split 3 3437842
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-              0, 0, 104263301, 42159814, 43411827, 42790499, .determinant 78098902⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-              0, 0, 108066262, 42159814, 43411827, 42790499,
-              .correlation 81787271 11486000 65268846⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-            0, 0, 105916515, 41502585, 42776128, 42144267,
-            .correlation 83298080 9392129 68727742⟩)))
-      (.split 5 354700
-        (.split 4 4062904
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 100681142, 41292866, 43210636, 42263597, .determinant 79262471⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 106088153, 41502585, 43411827, 42468899,
-                  .correlation 80575189 33214579 62301748⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 103284693, 41292866, 43411827, 42366372,
-                .correlation 84440199 37608062 71206943⟩))
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 104085009, 41292866, 43210636, 42263597,
-                  .correlation 82231523 35661519 66310319⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 110041811, 41502585, 43411827, 42468899,
-                  .correlation 83723214 37078915 69662605⟩))
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 104085009, 41292866, 43210636, 42263597,
-                  .correlation 85908377 41764284 74260376⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 110041811, 41502585, 43411827, 42468899,
-                  .correlation 87829153 43476915 78078076⟩))))
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 96842379, 41292866, 43210636, 42263597,
-                  .correlation 82238169 35315415 66325733⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 102100638, 41502585, 43411827, 42468899,
-                  .correlation 83558187 36612450 69301499⟩))
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 96842379, 41292866, 43210636, 42263597,
-                  .correlation 85955525 41438617 74356295⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 102100638, 41502585, 43411827, 42468899,
-                  .correlation 87664774 43012756 77757960⟩)))
-            (.split 0 95352500
-              (.split 5 232432
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 100116463, 41292866, 43210636, 42263597,
-                  .correlation 85740126 39365646 73917078⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 100116463, 41292866, 43210636, 42263597,
-                  .correlation 90037533 45662050 82281461⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 105985837, 42159814, 43411827, 42790499,
-                  .correlation 90209377 40913195 82601868⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 105821698, 41502585, 42776128, 42144267,
-                  .correlation 92292017 42589003 86423976⟩)))))
-        (.split 4 4062904
-          (.split 3 3437842
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 100681142, 41292866, 43210636, 42263597,
-                .correlation 90136647 43896416 82466366⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 106088153, 41502585, 43411827, 42468899,
-                .correlation 92296362 45628370 86431844⟩))
-            (.split 5 476968
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 104085009, 41292866, 43210636, 42263597,
-                  .correlation 89999410 47867341 82210264⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 110041811, 41502585, 43411827, 42468899,
-                  .correlation 92332053 49871875 86496472⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 106945731, 41292866, 43411827, 42366372,
-                .correlation 97721454 53526995 96036759⟩)))
-          (.split 3 3437842
-            (.split 5 476968
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 99374806, 41292866, 43411827, 42366372,
-                .correlation 92774769 47134871 87296007⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 99374806, 41292866, 43411827, 42366372,
-                .correlation 97588593 53240026 95805079⟩))
-            (.split 5 476968
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 100116463, 41292866, 43210636, 42263597,
-                  .correlation 94649123 51955479 90643208⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 105905691, 41502585, 43411827, 42468899,
-                  .correlation 97281587 54100899 95269337⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 138962596, 102897255, 41292866, 43411827, 42366372, .unit⟩))))))
-
-private theorem leafCert_42 : Certified1 leafBox_42 :=
-  ⟨leafTree_42, by decide⟩
+private theorem leafCert_42 : Certified leafBox_42 :=
+  .of_steps []
+    [.split 3, .split 5, .split 5, .ext .det 2 1 13 1 10 5 13384 0 9713, .split 0, .split 1,
+     .split 4, .split 2, .ext .det 2 1 13 1 3 10 6504 6504 9907, .ext .det 2 1 13 1 10 10 0 0 9874,
+     .split 2, .ext .det 2 1 13 1 3 10 6504 6504 9553, .ext .det 2 1 14 1 3 5 0 0 9505, .split 2,
+     .ext .det 2 1 13 1 3 10 0 0 9270, .ext .det 2 1 14 1 10 10 0 0 9226, .split 1,
+     .ext .det 2 1 13 1 3 10 0 0 10200, .ext .det 2 1 13 1 3 10 0 0 9711, .split 5, .split 4,
+     .split 5, .split 3, .ext .det 2 1 13 1 3 10 0 13007 9776,
+     .ext .det 2 1 14 1 10 10 0 13896 10026, .split 3, .ext .det 2 1 13 2 3 10 0 13074 9776,
+     .ext .corr 2 1 14 1 3 10 0 13754 10026, .split 3, .split 5,
+     .ext .det 2 1 14 1 3 10 0 13754 9406, .ext .corr 2 1 14 1 3 10 0 13754 9406, .split 5,
+     .split 0, .ext .det 2 1 14 1 3 10 0 13754 9413, .ext .corr 2 1 14 1 3 10 0 0 9898,
+     .ext .corr 2 1 14 1 3 10 0 13754 9647, .split 4, .split 3, .split 0,
+     .ext .corr 2 1 14 2 3 10 0 13821 9551, .ext .corr 2 1 14 2 3 10 0 13821 10016, .split 0,
+     .ext .corr 2 1 14 1 3 10 0 13754 9786, .ext .corr 2 1 14 1 3 10 0 13754 10284, .split 3,
+     .split 0, .ext .corr 2 1 14 1 3 10 0 13754 9187, .ext .corr 2 1 14 1 3 10 0 13754 9639,
+     .split 0, .ext .corr 2 1 14 1 3 10 0 13754 9413, .ext .corr 2 1 14 1 3 10 0 13754 9898,
+     .split 5, .split 0, .split 1, .split 5, .split 2, .ext .det 2 1 14 1 10 10 13896 0 10298,
+     .ext .det 2 1 14 1 10 10 0 0 10280, .split 4, .split 3, .split 2,
+     .ext .det 2 1 14 1 10 10 6948 6948 10316, .ext .det 2 1 14 1 10 10 0 0 10299, .split 2,
+     .ext .det 2 1 14 1 10 10 6948 6948 10660, .ext .det 2 1 14 1 10 10 0 0 10657, .split 3,
+     .split 2, .ext .det 2 1 14 1 10 10 6948 6948 9947, .ext .det 2 1 14 1 10 10 0 0 9914, .split 2,
+     .ext .det 2 1 14 1 10 10 6948 6948 10279, .ext .corr 2 1 14 1 10 10 0 0 10259, .split 2,
+     .split 3, .ext .det 2 1 14 1 10 10 0 0 9648, .ext .corr 2 1 14 1 10 10 0 0 9966,
+     .ext .corr 2 1 14 1 10 10 0 0 9775, .split 2, .split 3, .ext .det 2 1 14 1 10 10 0 0 10426,
+     .ext .corr 2 1 14 1 10 10 0 0 10807, .ext .corr 2 1 14 1 10 10 0 0 10592, .split 5, .split 4,
+     .split 3, .split 5, .split 0, .ext .det 2 1 14 1 10 10 0 13896 10068,
+     .ext .corr 2 1 14 1 10 10 0 13896 10609, .ext .corr 2 1 14 1 10 10 0 13896 10328, .split 5,
+     .split 0, .ext .corr 2 1 14 1 10 10 0 13896 10409, .ext .corr 2 1 14 1 10 10 0 13896 11004,
+     .split 0, .ext .corr 2 1 14 1 10 10 0 13896 10409, .ext .corr 2 1 14 1 10 10 0 13896 11004,
+     .split 3, .split 5, .split 0, .ext .corr 2 1 14 1 10 10 0 13896 9684,
+     .ext .corr 2 1 14 1 10 10 0 0 10210, .split 0, .ext .corr 2 1 14 1 3 10 0 13754 9684,
+     .ext .corr 2 1 14 1 3 10 0 13754 10210, .split 0, .split 5,
+     .ext .corr 2 1 14 1 10 10 0 13896 10012, .ext .corr 2 1 14 1 10 10 0 13896 10012, .split 2,
+     .ext .corr 2 1 14 1 10 10 0 13896 10599, .ext .corr 2 1 14 1 10 10 0 0 10582, .split 4,
+     .split 3, .split 0, .ext .corr 2 1 14 1 10 10 0 13896 10068,
+     .ext .corr 2 1 14 1 10 10 0 13896 10609, .split 5, .split 0,
+     .ext .corr 2 1 14 1 10 10 0 13896 10409, .ext .corr 2 1 14 1 10 10 0 13896 11004,
+     .ext .corr 2 1 14 1 10 10 0 13896 10695, .split 3, .split 5,
+     .ext .corr 2 1 14 1 3 10 0 13754 9937, .ext .corr 2 1 14 1 3 10 0 13754 9937, .split 5,
+     .split 0, .ext .corr 2 1 14 1 10 10 0 13896 10012, .ext .corr 2 1 14 1 10 10 0 13896 10591,
+     .ext .unit 2 1 14 1 10 10 0 13896 10290]
+    (by decide +kernel)
 
 private def leafBox_43 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafTree_43 : Certificate :=
-  .split 3 3125312
-    (.split 5 110164
-      (.split 1 94637500
-        (.split 5 (-134372)
-          (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-            139884835, 0, 91240835, 41292866, 43209896, 42263219, .determinant 72468583⟩)
-          (.split 0 95352500
-            (.split 4 4687968
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  69942418, 69942418, 91559288, 41953381, 43008132, 42484223,
-                  .determinant 74556338⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 90907560, 41292866, 42366376, 41833261, .determinant 76033310⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  69942418, 69942418, 87109242, 41953381, 43008132, 42484223,
-                  .determinant 78498627⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 86247234, 41292866, 42366376, 41833261,
-                  .correlation 80343219 23092810 61709658⟩)))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 0, 93964390, 42159814, 43209896, 42688277,
-                .correlation 79975966 19608187 60753797⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 0, 93227714, 41502585, 42571182, 42040474,
-                .correlation 81284119 20724869 64061086⟩))))
-        (.split 2 87811280
-          (.split 4 4687968
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-              0, 0, 88794418, 42160572, 43411827, 42790872, .determinant 77986651⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-              0, 0, 84052015, 42160572, 43411827, 42790872,
-              .correlation 81859437 9000761 65439552⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-            0, 0, 85684286, 41503355, 42776128, 42144646,
-            .correlation 83507952 7683560 69191131⟩)))
-      (.split 5 354700
-        (.split 4 4687968
-          (.split 3 2812780
-            (.split 4 4531702
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 90987858, 41292866, 43411827, 42366372,
-                .correlation 82807289 30591104 67628897⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 88785712, 41292866, 43411827, 42366372,
-                .correlation 84528944 32108023 71395472⟩))
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 89937645, 41292866, 43210636, 42263597,
-                  .correlation 82425024 34805025 66757223⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 0, 94636064, 41502585, 43411827, 42468899,
-                  .correlation 83612931 35996509 69421535⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 92205802, 41292866, 43411827, 42366372,
-                .correlation 88380482 40592510 79143806⟩)))
-          (.split 3 2812780
-            (.split 1 94637500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 87782057, 41292866, 43209896, 42263219,
-                .correlation 85918178 34116964 74280326⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 82594961, 41503355, 43411827, 42469275,
-                .correlation 88371647 35642696 79126820⟩))
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 139884835, 85218666, 41292866, 43210636, 42263597,
-                  .correlation 86577903 38443712 75611368⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 89754408, 41502585, 43411827, 42468899,
-                  .correlation 88044656 39731963 78496075⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 87409009, 41292866, 43411827, 42366372,
-                .correlation 93816589 44421004 89163367⟩))))
-        (.split 4 4687968
-          (.split 3 2812780
-            (.split 0 95352500
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 87781441, 41292866, 43210636, 42263597,
-                .correlation 90909521 43062736 83898796⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 92168750, 41502585, 43411827, 42468899,
-                .correlation 92725859 44565889 87207864⟩))
-            (.split 5 476968
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 92205802, 41292866, 43411827, 42366372,
-                .correlation 93081437 46766882 87847650⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 92205802, 41292866, 43411827, 42366372,
-                .correlation 98015212 52941334 96548680⟩)))
-          (.split 5 476968
-            (.split 3 2812780
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 85226023, 41292866, 43411827, 42366372,
-                .correlation 93944930 46330344 89392161⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 139884835, 87409009, 41292866, 43411827, 42366372,
-                .correlation 99160910 50851574 98541972⟩))
-            (.planar ⟨.exterior, 2, 1, 7, 1, 3, 5,
-              0, 139884835, 86266527, 41292866, 43411827, 42366372, .unit⟩)))))
-    (.split 5 110164
-      (.split 0 95352500
-        (.split 1 94637500
-          (.split 4 4687968
-            (.split 5 (-134372)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                69481298, 69481298, 96627963, 41292866, 43008132, 42160287, .determinant 74863683⟩)
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                    68769772, 68769772, 95343502, 41953381, 43008132, 42484223,
-                    .determinant 78476610⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 94818482, 41292866, 42366376, 41833261,
-                    .correlation 80272908 28188955 61528456⟩))
-                (.split 2 87811280
-                  (.clamp
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                      69481298, 69481298, 98520676, 41953381, 43008132, 42484223,
-                      .correlation 81946226 38106898 65644047⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 98117054, 41292866, 42366376, 41833261,
-                    .correlation 83525346 32652041 69229369⟩))))
-            (.clamp
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.clamp
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                      68769772, 68769772, 90709532, 41953381, 43008132, 42484223,
-                      .correlation 81998340 37636705 65766427⟩))
-                  (.planar ⟨.exterior, 2, 1, 7, 1, 3, 5,
-                    0, 0, 89957664, 41292866, 42366376, 41833261,
-                    .correlation 83645674 22270904 69493210⟩))
-                (.clamp
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                    0, 137539544, 93417607, 41292866, 43008132, 42160287,
-                    .correlation 87909935 42575593 78234982⟩)))))
-          (.split 2 87811280
-            (.clamp
-              (.split 4 4687968
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 91614016, 42160572, 43210636, 42689025,
-                  .correlation 83426487 17918981 69011702⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 2, 1, 7, 1, 3, 10,
-                    0, 0, 86679321, 42160572, 43210636, 42689025,
-                    .correlation 87930366 39248853 78274627⟩))))
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-              0, 0, 88556258, 41503355, 42571933, 42041234,
-              .correlation 90444610 15683647 83039099⟩)))
-        (.split 2 87811280
-          (.clamp
-            (.split 4 4687968
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 99575691, 42159814, 43411827, 42790499,
-                .correlation 85492902 17469267 73409712⟩)
-              (.clamp
-                (.planar ⟨.exterior, 2, 1, 7, 1, 3, 10,
-                  0, 0, 94572395, 42159814, 43411827, 42790499,
-                  .correlation 90568055 38391345 83267932⟩))))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-            0, 0, 96571311, 41502585, 42776128, 42144267,
-            .correlation 93407828 15212406 88432921⟩)))
-      (.split 4 4687968
-        (.split 5 354700
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 92530379, 41292866, 43210636, 42263597,
-                  .correlation 85969305 38965486 74384305⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 0, 97624399, 41502585, 43411827, 42468899,
-                  .correlation 87594984 40378720 77621708⟩))
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 92530379, 41292866, 43210636, 42263597,
-                  .correlation 90379577 45310512 82918376⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 97624399, 41502585, 43411827, 42468899,
-                  .correlation 92388941 47003870 86599428⟩)))
-            (.split 0 95352500
-              (.split 5 232432
-                (.split 1 94637500
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 138962596, 98323663, 41292866, 43008132, 42160287,
-                    .correlation 87551706 44010747 77537112⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 92928109, 41503355, 43210636, 42366655,
-                    .correlation 89714194 45749410 81676223⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 95658682, 41292866, 43210636, 42263597,
-                  .correlation 95341800 49997153 91867378⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 101449195, 42159814, 43411827, 42790499,
-                  .correlation 95275607 45158691 91750645⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 101066900, 41502585, 42776128, 42144267,
-                  .correlation 97913319 47093606 96371164⟩))))
-          (.split 3 3437842
-            (.split 2 87811280
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 95249137, 41953381, 43411827, 42688744, .unit⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                0, 137539544, 94707176, 41292866, 42776128, 42040949, .unit⟩))
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-              0, 137539544, 98351146, 41292866, 43411827, 42366372, .unit⟩)))
-        (.split 5 354700
-          (.split 3 3437842
-            (.split 1 94637500
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 93134436, 41953381, 43209896, 42586372,
-                  .correlation 92732790 43081057 87220357⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 139884835, 92398489, 41292866, 42571182, 41936995,
-                  .correlation 95227621 44966115 91665988⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 0, 87637005, 42160572, 43411827, 42790872,
-                  .correlation 95766315 44974044 92614874⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 86811240, 41503355, 42776128, 42144646,
-                  .correlation 98569034 46971887 97512764⟩)))
-            (.split 2 87811280
-              (.clamp
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 93561168, 41953381, 43411827, 42688744, .unit⟩))
-              (.split 2 87967546
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 93065302, 41624727, 42776128, 42204048, .unit⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 0, 92713606, 41292866, 42453844, 41877070, .unit⟩))))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-            0, 172320528, 91560927, 41292866, 43411827, 42366372, .unit⟩))))
-
-private theorem leafCert_43 : Certified1 leafBox_43 :=
-  ⟨leafTree_43, by decide⟩
+private theorem leafCert_43 : Certified leafBox_43 :=
+  .of_steps []
+    [.split 3, .split 5, .split 1, .split 5, .ext .det 2 1 14 1 3 5 13988 0 9124, .split 0,
+     .split 4, .split 2, .ext .det 2 1 14 1 3 5 6994 6994 9156, .ext .det 2 1 14 1 3 5 0 0 9091,
+     .split 2, .ext .det 2 1 14 1 3 5 6994 6994 8711, .ext .corr 2 1 14 1 3 5 0 0 8625, .split 2,
+     .ext .corr 2 1 14 1 3 5 0 0 9396, .ext .corr 2 1 14 1 3 5 0 0 9323, .split 2, .split 4,
+     .ext .det 2 1 14 1 3 5 0 0 8879, .ext .corr 2 1 14 1 3 5 0 0 8405,
+     .ext .corr 2 1 14 1 3 5 0 0 8568, .split 5, .split 4, .split 3, .split 4,
+     .ext .corr 2 1 14 1 3 5 0 13988 9099, .ext .corr 2 1 14 1 3 5 0 13988 8879, .split 5, .split 0,
+     .ext .corr 2 1 14 1 3 10 0 13754 8994, .ext .corr 2 1 14 1 3 10 0 0 9464,
+     .ext .corr 2 1 14 1 3 10 0 13754 9221, .split 3, .split 1,
+     .ext .corr 2 1 14 1 3 5 0 13988 8778, .ext .corr 2 1 14 1 3 5 0 13988 8259, .split 5, .split 0,
+     .ext .corr 2 1 14 1 3 5 0 13988 8522, .ext .corr 2 1 14 1 3 5 0 0 8975,
+     .ext .corr 2 1 14 1 3 5 0 13988 8741, .split 4, .split 3, .split 0,
+     .ext .corr 2 1 14 1 3 10 0 13754 8778, .ext .corr 2 1 14 1 3 10 0 13754 9217, .split 5,
+     .ext .corr 2 1 14 1 3 10 0 13754 9221, .ext .corr 2 1 14 1 3 10 0 13754 9221, .split 5,
+     .split 3, .ext .corr 2 1 14 1 3 5 0 13988 8523, .ext .corr 2 1 14 1 3 5 0 13988 8741,
+     .ext .unit 2 1 7 1 3 5 0 13988 8627, .split 5, .split 0, .split 1, .split 4, .split 5,
+     .ext .det 2 1 14 1 10 10 6948 6948 9663, .split 3, .split 2,
+     .ext .det 2 1 14 1 3 10 6877 6877 9534, .ext .corr 2 1 14 1 10 10 0 0 9482, .split 2, .clamp,
+     .ext .corr 2 1 14 1 10 10 6948 6948 9852, .ext .corr 2 1 14 1 10 10 0 0 9812, .clamp, .split 3,
+     .split 2, .clamp, .ext .corr 2 1 14 1 3 10 6877 6877 9071, .ext .corr 2 1 7 1 3 5 0 0 8996,
+     .clamp, .ext .corr 2 1 14 1 3 10 0 13754 9342, .split 2, .clamp, .split 4,
+     .ext .corr 2 1 14 1 10 10 0 0 9161, .clamp, .ext .corr 2 1 7 1 3 10 0 0 8668,
+     .ext .corr 2 1 14 1 10 5 0 0 8856, .split 2, .clamp, .split 4,
+     .ext .corr 2 1 14 1 10 10 0 0 9958, .clamp, .ext .corr 2 1 7 1 3 10 0 0 9457,
+     .ext .corr 2 1 14 1 10 5 0 0 9657, .split 4, .split 5, .split 3, .split 5, .split 0,
+     .ext .corr 2 1 14 1 3 10 0 13754 9253, .ext .corr 2 1 14 1 3 10 0 0 9762, .split 0,
+     .ext .corr 2 1 14 1 3 10 0 13754 9253, .ext .corr 2 1 14 1 3 10 0 13754 9762, .split 0,
+     .split 5, .split 1, .ext .corr 2 1 14 1 10 10 0 13896 9832, .ext .corr 2 1 14 1 10 10 0 0 9293,
+     .ext .corr 2 1 14 1 3 10 0 13754 9566, .split 2, .ext .corr 2 1 14 1 3 10 0 13754 10145,
+     .ext .corr 2 1 14 1 10 10 0 0 10107, .split 3, .split 2, .ext .unit 2 1 14 1 3 10 0 13754 9525,
+     .ext .unit 2 1 14 1 3 10 0 13754 9471, .ext .unit 2 1 14 1 3 10 0 13754 9835, .split 5,
+     .split 3, .split 1, .split 2, .ext .corr 2 1 14 1 3 10 0 13754 9313,
+     .ext .corr 2 1 14 1 3 5 0 13988 9240, .split 2, .ext .corr 2 1 14 1 3 10 0 0 8764,
+     .ext .corr 2 1 14 1 3 5 0 0 8681, .split 2, .clamp, .ext .unit 2 1 14 1 3 10 0 13754 9356,
+     .split 2, .ext .unit 2 1 14 1 3 10 0 13754 9307, .ext .unit 2 1 14 1 3 10 0 0 9271,
+     .ext .unit 2 1 14 1 3 10 0 17232 9156]
+    (by decide +kernel)
 
 private def leafBox_44 : BoxI :=
   ⟨94995000, 95710000, 94280000, 94995000, 88123812, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafTree_44 : Certificate :=
-  .split 4 4375436
-    (.split 0 95352500
-      (.split 3 3125312
-        (.split 1 94637500
-          (.split 5 110164
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-              0, 0, 96289086, 39931746, 41712402, 40832880, .determinant 75599532⟩)
-            (.split 2 88436342
-              (.split 5 354700
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-                    0, 0, 95328588, 40619213, 41712402, 41169635, .determinant 79416272⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 97827814, 40619213, 41712402, 41169635,
-                    .correlation 82134830 31178131 66085508⟩))
-                (.split 4 4062904
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                    0, 139632392, 98391599, 40619213, 41712402, 41169635,
-                    .correlation 85847037 39258346 74135402⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                    0, 138209340, 94534258, 40619213, 41712402, 41169635,
-                    .correlation 89323881 42552152 80941307⟩)))
-              (.split 0 95173750
-                (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-                  0, 0, 94917783, 39931746, 40939544, 40439037,
-                  .correlation 89935061 28924219 82089990⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-                  0, 0, 97216387, 40040308, 41045635, 40546339,
-                  .correlation 90798115 29381192 83693308⟩))))
-          (.split 2 88436342
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-              0, 0, 91778922, 40833175, 41921165, 41380944,
-              .correlation 91566748 4498766 85104742⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 2, 10, 5,
-              0, 0, 91255520, 40149372, 41257772, 40707546,
-              .correlation 93506046 5391233 88608684⟩)))
-        (.split 1 94637500
-          (.split 5 110164
-            (.split 2 88436342
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 102593638, 40619213, 41712402, 41169635,
-                .correlation 81700544 10660426 65062888⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                0, 0, 102371692, 39931746, 41045635, 40492724,
-                .correlation 83339754 11856297 68820054⟩))
-            (.split 2 88436342
-              (.split 4 4062904
-                (.split 5 354700
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 104583794, 40619213, 41712402, 41169635,
-                    .correlation 85495634 34942857 73415339⟩)
-                  (.split 3 3437842
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                      0, 139632392, 102805641, 40619213, 41712402, 41169635,
-                      .correlation 89324346 47084346 80942184⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                      0, 138962596, 106547130, 40619213, 41712402, 41169635,
-                      .correlation 93579489 51569738 88740008⟩)))
-                (.split 5 354700
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 100483694, 40619213, 41712402, 41169635,
-                    .correlation 89428675 38692345 81139098⟩)
-                  (.split 3 3437842
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                      0, 138962596, 98775252, 40619213, 41712402, 41169635,
-                      .correlation 93461620 51253418 88529203⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                      0, 138962596, 102370059, 40619213, 41712402, 41169635,
-                      .correlation 98396639 56235436 97212789⟩))))
-              (.split 4 4062904
-                (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                  0, 0, 104460031, 39931746, 41045635, 40492724,
-                  .correlation 95711412 36408895 92518308⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 100155344, 39931746, 41045635, 40492724, .unit⟩))))
-          (.split 4 4062904
-            (.split 5 110164
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 99447040, 40149372, 41921165, 41045923,
-                .correlation 81176081 10811859 63797530⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 99447040, 40149372, 41921165, 41045923,
-                .correlation 98086809 36134471 96673388⟩))
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-              0, 0, 95080342, 40149372, 41921165, 41045923, .unit⟩))))
-      (.split 1 94637500
-        (.split 2 88436342
-          (.split 3 3125312
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-              0, 0, 101410903, 40832392, 41920402, 41380172,
-              .correlation 91232115 4490723 84492040⟩)
-            (.split 5 110164
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 108421234, 40832392, 41920402, 41380172,
-                .correlation 83091471 10842573 68267822⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                0, 0, 108421234, 40832392, 41920402, 41380172, .unit⟩)))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-            0, 0, 104250610, 40148576, 41256997, 40706761, .unit⟩))
-        (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-          0, 0, 99216258, 40365428, 42128515, 41257478, .unit⟩)))
-    (.split 0 95352500
-      (.split 1 94637500
-        (.split 3 3125312
-          (.split 5 110164
-            (.split 2 88436342
-              (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                0, 0, 87824351, 40619213, 41712402, 41169635,
-                .correlation 81810453 8909399 65323750⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                0, 0, 86921071, 39931746, 41045635, 40492724,
-                .correlation 83611342 10066935 69418054⟩))
-            (.split 2 88436342
-              (.split 4 4687968
-                (.split 5 354700
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                    0, 0, 90195885, 40619213, 41712402, 41169635,
-                    .correlation 85451402 33826442 73324195⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                    0, 139884835, 90195885, 40619213, 41712402, 41169635,
-                    .correlation 93754681 46283398 89052913⟩))
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                    0, 0, 84250810, 40619213, 41712402, 41169635,
-                    .correlation 94539881 37539633 90449587⟩)
-                  (.split 0 95173750
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                      0, 0, 85382933, 40619213, 41608011, 41116833,
-                      .correlation 98027215 42712392 96569589⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                      0, 0, 87572134, 40725942, 41712402, 41222370,
-                      .correlation 99034966 43383098 98323042⟩))))
-              (.split 4 4687968
-                (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                  0, 0, 89415532, 39931746, 41045635, 40492724,
-                  .correlation 96009779 35297454 93042727⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 0, 84264448, 39931746, 41045635, 40492724, .unit⟩))))
-          (.split 2 88436342
-            (.split 5 110164
-              (.split 0 95173750
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                  0, 0, 92108754, 40619213, 41608011, 41116833,
-                  .correlation 89229015 16977576 80761943⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                  0, 0, 94639984, 40725942, 41712402, 41222370,
-                  .correlation 90096021 17152679 82390611⟩))
-              (.split 1 94458750
-                (.split 0 95173750
-                  (.split 4 4687968
-                    (.split 3 3437842
-                      (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                        0, 0, 94301514, 40619213, 41503069, 41063792,
-                        .correlation 95417888 43462932 92001500⟩)
-                      (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                        0, 0, 97667762, 40619213, 41503069, 41063792, .unit⟩))
-                    (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                      0, 0, 90803680, 40619213, 41503069, 41063792, .unit⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 95995043, 40725942, 41607627, 41169417, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 0, 91996723, 40726334, 41712402, 41222564, .unit⟩)))
-            (.split 5 110164
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                0, 0, 92643623, 39931746, 41045635, 40492724,
-                .correlation 93611715 18369232 88797602⟩)
-              (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-                0, 0, 92643623, 39931746, 41045635, 40492724, .unit⟩))))
-        (.split 3 3125312
-          (.split 5 110164
-            (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-              0, 0, 82211403, 40149372, 41921165, 41045923,
-              .correlation 85841076 9062378 74123247⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-              0, 0, 82211403, 40149372, 41921165, 41045923, .unit⟩))
-          (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-            0, 0, 87427614, 40149372, 41921165, 41045923, .unit⟩)))
-      (.split 3 3125312
-        (.split 5 110164
-          (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-            0, 0, 89322522, 40148576, 42128515, 41151448,
-            .correlation 87947493 8659001 78307845⟩)
-          (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-            0, 0, 89322522, 40148576, 42128515, 41151448, .unit⟩))
-        (.planar ⟨.exterior, 2, 1, 14, 1, 10, 5,
-          0, 0, 95593044, 40148576, 42128515, 41151448, .unit⟩)))
-
-private theorem leafCert_44 : Certified1 leafBox_44 :=
-  ⟨leafTree_44, by decide⟩
+private theorem leafCert_44 : Certified leafBox_44 :=
+  .of_steps []
+    [.split 4, .split 0, .split 3, .split 1, .split 5, .ext .det 2 1 14 1 10 5 0 0 9629, .split 2,
+     .split 5, .split 3, .ext .det 2 1 14 2 10 5 0 0 9533, .ext .corr 2 1 14 1 10 10 0 0 9783,
+     .split 4, .ext .corr 2 1 14 2 10 10 0 13963 9839, .ext .corr 2 1 14 2 3 10 0 13821 9453,
+     .split 0, .ext .corr 2 1 14 2 10 5 0 0 9492, .ext .corr 2 1 14 2 10 5 0 0 9722, .split 2,
+     .ext .corr 2 1 14 1 10 5 0 0 9178, .ext .corr 2 1 14 2 10 5 0 0 9126, .split 1, .split 5,
+     .split 2, .ext .corr 2 1 14 1 10 10 0 0 10259, .ext .corr 2 1 14 1 10 5 0 0 10237, .split 2,
+     .split 4, .split 5, .ext .corr 2 1 14 1 10 10 0 0 10458, .split 3,
+     .ext .corr 2 1 14 2 10 10 0 13963 10281, .ext .corr 2 1 14 1 10 10 0 13896 10655, .split 5,
+     .ext .corr 2 1 14 1 10 10 0 0 10048, .split 3, .ext .corr 2 1 14 1 10 10 0 13896 9878,
+     .ext .corr 2 1 14 1 10 10 0 13896 10237, .split 4, .ext .corr 2 1 14 2 10 10 0 0 10446,
+     .ext .unit 2 1 14 1 10 10 0 0 10016, .split 4, .split 5, .ext .corr 2 1 14 1 10 10 0 0 9945,
+     .ext .corr 2 1 14 1 10 10 0 0 9945, .ext .unit 2 1 14 1 10 10 0 0 9508, .split 1, .split 2,
+     .split 3, .ext .corr 2 1 14 1 10 5 0 0 10141, .split 5, .ext .corr 2 1 14 1 10 10 0 0 10842,
+     .ext .unit 2 1 14 1 10 10 0 0 10842, .ext .unit 2 1 14 1 10 5 0 0 10425,
+     .ext .unit 2 1 14 1 10 5 0 0 9922, .split 0, .split 1, .split 3, .split 5, .split 2,
+     .ext .corr 2 1 14 1 3 5 0 0 8782, .ext .corr 2 1 14 1 10 5 0 0 8692, .split 2, .split 4,
+     .split 5, .ext .corr 2 1 14 1 3 5 0 0 9020, .ext .corr 2 1 14 1 3 5 0 13988 9020, .split 3,
+     .ext .corr 2 1 14 1 3 5 0 0 8425, .split 0, .ext .corr 2 1 14 1 3 5 0 0 8538,
+     .ext .corr 2 1 14 1 3 5 0 0 8757, .split 4, .ext .corr 2 1 14 2 3 5 0 0 8942,
+     .ext .unit 2 1 14 1 3 5 0 0 8426, .split 2, .split 5, .split 0,
+     .ext .corr 2 1 14 1 10 5 0 0 9211, .ext .corr 2 1 14 1 10 5 0 0 9464, .split 1, .split 0,
+     .split 4, .split 3, .ext .corr 2 1 14 1 10 10 0 0 9430, .ext .unit 2 1 14 1 10 10 0 0 9767,
+     .ext .unit 2 1 14 1 3 5 0 0 9080, .ext .unit 2 1 14 1 10 10 0 0 9600,
+     .ext .unit 2 1 14 1 10 10 0 0 9200, .split 5, .ext .corr 2 1 14 1 10 5 0 0 9264,
+     .ext .unit 2 1 14 1 10 5 0 0 9264, .split 3, .split 5, .ext .corr 2 1 14 1 10 5 0 0 8221,
+     .ext .unit 2 1 14 1 3 5 0 0 8221, .ext .unit 2 1 14 1 10 5 0 0 8743, .split 3, .split 5,
+     .ext .corr 2 1 14 1 10 5 0 0 8932, .ext .unit 2 1 14 1 3 5 0 0 8932,
+     .ext .unit 2 1 14 1 10 5 0 0 9559]
+    (by decide +kernel)
 
 private def leafBox_45 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 87498750, 88123812,
    2500250, 3750374, 3750374, 4375436, (-378908), 599238⟩
 
-private def leafTree_45 : Certificate :=
-  .split 5 110164
-    (.split 3 3125312
-      (.split 1 95352500
-        (.split 5 (-134372)
-          (.planar ⟨.exterior, 1, 2, 13, 1, 10, 5,
-            133838365, 0, 81952588, 41292866, 43210636, 42263597, .determinant 68546905⟩)
-          (.split 0 94637500
-            (.split 4 4062904
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  65035011, 65035011, 82300256, 41953381, 43008132, 42484223,
-                  .determinant 70455927⟩)
-                (.planar ⟨.exterior, 1, 2, 13, 1, 10, 10,
-                  0, 0, 81860544, 41292866, 42366376, 41833261, .determinant 71209183⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  65035011, 65035011, 78661638, 41953381, 43008132, 42484223,
-                  .determinant 72670726⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 0, 78061750, 41292866, 42366376, 41833261, .determinant 73814245⟩)))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                0, 0, 83965271, 42160572, 43210636, 42689025, .determinant 73358232⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 83461263, 41503355, 42571933, 42041234, .determinant 74599590⟩))))
-        (.split 2 87811280
-          (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-            0, 0, 77360988, 42159814, 43411827, 42790499, .determinant 75436309⟩)
-          (.planar ⟨.exterior, 1, 2, 13, 1, 10, 5,
-            0, 0, 76799391, 41502585, 42776128, 42144267, .determinant 77097866⟩)))
-      (.split 1 95352500
-        (.split 5 (-134372)
-          (.split 2 87811280
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              138962596, 0, 86309287, 41953381, 43210636, 42586747, .determinant 71874499⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              138962596, 0, 85937688, 41292866, 42571933, 41937376, .determinant 73243317⟩))
-          (.split 0 94637500
-            (.split 4 4062904
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    69481298, 69481298, 85142381, 41953381, 43008132, 42484223,
-                    .determinant 72465419⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 84798608, 41292866, 42366376, 41833261, .determinant 73529975⟩))
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    69481298, 69481298, 87485338, 41953381, 43008132, 42484223,
-                    .determinant 75170861⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 87229500, 41292866, 42366376, 41833261, .determinant 76714566⟩)))
-              (.split 3 3437842
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    69481298, 69481298, 81378109, 41953381, 43008132, 42484223,
-                    .determinant 75533584⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 80863471, 41292866, 42366376, 41833261, .determinant 77200960⟩))
-                (.split 2 87811280
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    69481298, 69481298, 83617479, 41953381, 43008132, 42484223,
-                    .determinant 79540159⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 83181556, 41292866, 42366376, 41833261,
-                    .correlation 80901251 29068802 63119893⟩))))
-            (.split 2 87811280
-              (.split 3 3437842
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 87087015, 42160572, 43210636, 42689025, .determinant 76573821⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 89678840, 42160572, 43210636, 42689025,
-                  .correlation 80482677 24584733 62066652⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 87969971, 41503355, 42571933, 42041234,
-                .correlation 81816122 22338695 65337165⟩))))
-        (.split 2 87811280
-          (.split 3 3437842
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              0, 0, 80097746, 42159814, 43411827, 42790499, .determinant 79578523⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              0, 0, 82358953, 42159814, 43411827, 42790499,
-              .correlation 82535210 11587782 67009972⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-            0, 0, 80740425, 41502585, 42776128, 42144267,
-            .correlation 84206021 9551434 70706760⟩))))
-    (.split 3 3125312
-      (.split 5 354700
-        (.split 4 4062904
-          (.split 1 95352500
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  0, 130070022, 82084912, 41292866, 43008132, 42160287, .determinant 74503505⟩)
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  0, 0, 85568008, 41503355, 43210636, 42366655, .determinant 75425535⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  0, 130070022, 82084912, 41292866, 43008132, 42160287, .determinant 78916111⟩)
-                (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                  0, 130070022, 85568008, 41503355, 43210636, 42366655,
-                  .correlation 80092653 32918951 61060063⟩)))
-            (.split 5 232432
-              (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                0, 130070022, 79004455, 41502585, 43411827, 42468899, .determinant 77813690⟩)
-              (.planar ⟨.exterior, 1, 2, 13, 1, 3, 10,
-                0, 130070022, 79004455, 41502585, 43411827, 42468899,
-                .correlation 81872535 33192609 65470467⟩)))
-          (.split 1 95352500
-            (.split 3 2812780
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 77596010, 41292866, 43008132, 42160287, .determinant 79507234⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 80889279, 41503355, 43210636, 42366655,
-                  .correlation 80345994 29818868 61716792⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 81180349, 41953381, 43210636, 42586747,
-                  .correlation 82067594 32216312 65928585⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 80612162, 41292866, 42571933, 41937376,
-                  .correlation 83298122 33474573 68727833⟩)))
-            (.split 2 87811280
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 102758560, 73806960, 42159814, 43209896, 42688277,
-                  .correlation 82673894 30468383 67326355⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 0, 77001302, 42366373, 43411827, 42892477,
-                  .correlation 83634587 31261349 69468949⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 0, 74707544, 41502585, 42776128, 42144267,
-                .correlation 85504365 31291118 73433316⟩))))
-        (.split 4 4062904
-          (.split 1 95352500
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                0, 138209340, 82923451, 41292866, 43210636, 42263597,
-                .correlation 84244618 37510735 70789472⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 84708732, 41292866, 43210636, 42263597,
-                .correlation 87129059 40805491 76706663⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 79239206, 42159814, 43411827, 42790499,
-                .correlation 88132413 39268991 78665762⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                0, 0, 78759877, 41502585, 42776128, 42144267,
-                .correlation 89572468 40351894 81409926⟩)))
-          (.split 1 95352500
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 79197265, 41292866, 43210636, 42263597,
-                .correlation 87730979 40736870 77887024⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 80902323, 41292866, 43210636, 42263597,
-                .correlation 91269385 44418053 84560413⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 75359542, 42159814, 43411827, 42790499,
-                .correlation 92627233 42808037 87029986⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 0, 74707544, 41502585, 42776128, 42144267,
-                .correlation 94549595 44097149 90466811⟩)))))
-      (.split 5 354700
-        (.split 4 4062904
-          (.split 3 3437842
-            (.split 5 232432
-              (.split 1 95352500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 86834305, 41292866, 43210636, 42263597, .determinant 79691145⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 81852654, 41502585, 43411827, 42468899,
-                  .correlation 81118490 33750690 63656398⟩))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 82566102, 41292866, 43209896, 42263219,
-                  .correlation 83624778 38333028 69447476⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 86301157, 41503355, 43411827, 42469275,
-                  .correlation 84754375 39509230 71871935⟩)))
-            (.split 1 95352500
-              (.split 5 232432
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 89367901, 41292866, 43210636, 42263597,
-                  .correlation 82387997 35854147 66672009⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 89367901, 41292866, 43210636, 42263597,
-                  .correlation 86107886 41989878 74665430⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 84358515, 42159814, 43411827, 42790499,
-                  .correlation 86628251 37407488 75712031⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 84055120, 41502585, 42776128, 42144267,
-                  .correlation 88321950 38892899 79031224⟩))))
-          (.split 1 95352500
-            (.split 3 3437842
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 83178599, 41953381, 43210636, 42586747,
-                  .correlation 85002650 35900921 72392753⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 82675053, 41292866, 42571933, 41937376,
-                  .correlation 86581943 37344876 75619450⟩))
-              (.split 5 232432
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 85352131, 41292866, 43210636, 42263597,
-                  .correlation 86201472 39842629 74854692⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 85352131, 41292866, 43210636, 42263597,
-                  .correlation 90598970 46215326 83325176⟩)))
-            (.split 2 87811280
-              (.split 3 3437842
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 0, 78025496, 42159814, 43411827, 42790499,
-                  .correlation 87374500 37613570 77189882⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 80228203, 42159814, 43411827, 42790499,
-                  .correlation 91403064 41730793 84805374⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 78541233, 41502585, 42776128, 42144267,
-                .correlation 93676064 39149128 88912558⟩))))
-        (.split 4 4062904
-          (.split 1 95352500
-            (.split 3 3437842
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 138962596, 86834305, 41292866, 43210636, 42263597,
-                .correlation 90567392 44328691 83266705⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 87360277, 41292866, 43008132, 42160287,
-                  .correlation 92163279 48571040 86190634⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 91508600, 41503355, 43210636, 42366655,
-                  .correlation 94063123 50178374 89602640⟩)))
-            (.split 3 3437842
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 138962596, 81852654, 41502585, 43411827, 42468899,
-                .correlation 93339842 46364849 88311163⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 82312075, 41502585, 43209896, 42365901,
-                  .correlation 95058849 50785531 91368027⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 86233390, 41712398, 43411827, 42571647,
-                  .correlation 97090471 52453648 94935527⟩))))
-          (.split 3 3437842
-            (.split 5 476968
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 78621971, 41292866, 43209896, 42263219,
-                  .correlation 92373561 48350978 86571599⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 82242071, 41503355, 43411827, 42469275,
-                  .correlation 94019592 49841613 89525144⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 172320528, 80377690, 41292866, 43411827, 42366372,
-                .correlation 99758566 54108648 99580536⟩))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 82931075, 41953381, 43411827, 42688744, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 138962596, 82473892, 41292866, 42776128, 42040949, .unit⟩))))))
-
-private theorem leafCert_45 : Certified1 leafBox_45 :=
-  ⟨leafTree_45, by decide⟩
+private theorem leafCert_45 : Certified leafBox_45 :=
+  .of_steps []
+    [.split 5, .split 3, .split 1, .split 5, .ext .det 1 2 13 1 10 5 13384 0 8195, .split 0,
+     .split 4, .split 2, .ext .det 1 2 13 1 3 10 6504 6504 8230, .ext .det 1 2 13 1 10 10 0 0 8186,
+     .split 2, .ext .det 1 2 13 1 3 10 6504 6504 7866, .ext .det 1 2 14 1 3 5 0 0 7806, .split 2,
+     .ext .det 1 2 13 1 3 10 0 0 8397, .ext .det 1 2 14 1 10 10 0 0 8346, .split 2,
+     .ext .det 1 2 13 1 3 10 0 0 7736, .ext .det 1 2 13 1 10 5 0 0 7680, .split 1, .split 5,
+     .split 2, .ext .det 1 2 14 1 10 10 13896 0 8631, .ext .det 1 2 14 1 10 10 13896 0 8594,
+     .split 0, .split 4, .split 3, .split 2, .ext .det 1 2 14 1 10 10 6948 6948 8514,
+     .ext .det 1 2 14 1 10 10 0 0 8480, .split 2, .ext .det 1 2 14 1 10 10 6948 6948 8749,
+     .ext .det 1 2 14 1 10 10 0 0 8723, .split 3, .split 2, .ext .det 1 2 14 1 10 10 6948 6948 8138,
+     .ext .det 1 2 14 1 10 10 0 0 8086, .split 2, .ext .det 1 2 14 1 10 10 6948 6948 8362,
+     .ext .corr 1 2 14 1 10 10 0 0 8318, .split 2, .split 3, .ext .det 1 2 14 1 10 10 0 0 8709,
+     .ext .corr 1 2 14 1 10 10 0 0 8968, .ext .corr 1 2 14 1 10 10 0 0 8797, .split 2, .split 3,
+     .ext .det 1 2 14 1 10 10 0 0 8010, .ext .corr 1 2 14 1 10 10 0 0 8236,
+     .ext .corr 1 2 14 1 10 10 0 0 8074, .split 3, .split 5, .split 4, .split 1, .split 5, .split 0,
+     .ext .det 1 2 13 1 3 10 0 13007 8208, .ext .det 1 2 13 1 3 10 0 0 8557, .split 0,
+     .ext .det 1 2 13 1 3 10 0 13007 8208, .ext .corr 1 2 13 1 3 10 0 13007 8557, .split 5,
+     .ext .det 1 2 13 1 3 10 0 13007 7900, .ext .corr 1 2 13 1 3 10 0 13007 7900, .split 1,
+     .split 3, .split 0, .ext .det 1 2 14 1 3 10 0 13754 7760,
+     .ext .corr 1 2 14 1 3 10 0 13754 8089, .split 2, .ext .corr 1 2 14 1 3 10 0 13754 8118,
+     .ext .corr 1 2 14 1 3 10 0 13754 8061, .split 2, .split 0,
+     .ext .corr 1 2 14 1 3 10 0 10276 7381, .ext .corr 1 2 14 1 3 10 0 0 7700,
+     .ext .corr 1 2 14 1 3 10 0 0 7471, .split 4, .split 1, .split 3,
+     .ext .corr 1 2 14 2 3 10 0 13821 8292, .ext .corr 1 2 14 1 3 10 0 13754 8471, .split 2,
+     .ext .corr 1 2 14 1 3 10 0 13754 7924, .ext .corr 1 2 14 2 3 10 0 0 7876, .split 1, .split 3,
+     .ext .corr 1 2 14 1 3 10 0 13754 7920, .ext .corr 1 2 14 1 3 10 0 13754 8090, .split 2,
+     .ext .corr 1 2 14 1 3 10 0 13754 7536, .ext .corr 1 2 14 1 3 10 0 0 7471, .split 5, .split 4,
+     .split 3, .split 5, .split 1, .ext .det 1 2 14 1 10 10 0 13896 8683,
+     .ext .corr 1 2 14 1 10 10 0 13896 8185, .split 0, .ext .corr 1 2 14 1 10 10 0 13896 8257,
+     .ext .corr 1 2 14 1 10 10 0 13896 8630, .split 1, .split 5,
+     .ext .corr 1 2 14 1 10 10 0 13896 8937, .ext .corr 1 2 14 1 10 10 0 13896 8937, .split 2,
+     .ext .corr 1 2 14 1 10 10 0 13896 8436, .ext .corr 1 2 14 1 10 10 0 0 8406, .split 1, .split 3,
+     .split 2, .ext .corr 1 2 14 1 3 10 0 13754 8318, .ext .corr 1 2 14 1 10 10 0 13896 8268,
+     .split 5, .ext .corr 1 2 14 1 10 10 0 13896 8535, .ext .corr 1 2 14 1 10 10 0 13896 8535,
+     .split 2, .split 3, .ext .corr 1 2 14 1 3 10 0 0 7803, .ext .corr 1 2 14 1 10 10 0 13896 8023,
+     .ext .corr 1 2 14 1 10 10 0 0 7854, .split 4, .split 1, .split 3,
+     .ext .corr 1 2 14 1 10 10 0 13896 8683, .split 0, .ext .corr 1 2 14 1 10 10 0 13896 8736,
+     .ext .corr 1 2 14 1 10 10 0 13896 9151, .split 3, .ext .corr 1 2 14 1 10 10 0 13896 8185,
+     .split 0, .ext .corr 1 2 14 1 10 10 0 13896 8231, .ext .corr 1 2 14 1 10 10 0 0 8623, .split 3,
+     .split 5, .split 0, .ext .corr 1 2 14 1 3 10 0 13754 7862,
+     .ext .corr 1 2 14 1 3 10 0 13754 8224, .ext .corr 1 2 14 1 3 10 0 17232 8038, .split 2,
+     .ext .unit 1 2 14 1 3 10 0 13754 8293, .ext .unit 1 2 14 1 10 10 0 13896 8247]
+    (by decide +kernel)
 
 private def leafBox_46 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 87498750, 88123812,
    2500250, 3750374, 4375436, 5000500, (-378908), 599238⟩
 
-private def leafTree_46 : Certificate :=
-  .split 3 3125312
-    (.split 5 110164
-      (.split 1 95352500
-        (.split 4 4687968
-          (.split 0 94637500
-            (.split 2 87811280
-              (.split 0 94458750
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  69942418, 69942418, 73780948, 41953381, 42906522, 42432868,
-                  .determinant 75407539⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  69942418, 69942418, 75329175, 42057104, 43008132, 42535516,
-                  .determinant 75809896⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 73752228, 41292866, 42366376, 41833261, .determinant 77935623⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-              0, 0, 77432685, 41503355, 43210636, 42366655, .determinant 79078424⟩))
-          (.split 0 94637500
-            (.split 2 87811280
-              (.split 0 94458750
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  69942418, 69942418, 69127738, 41953381, 42906522, 42432868,
-                  .correlation 80292252 9674497 61578391⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  69942418, 69942418, 70622068, 42057104, 43008132, 42535516,
-                  .correlation 80582899 9686779 62321280⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 68836135, 41292866, 42366376, 41833261,
-                .correlation 82406512 10702102 66714637⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-              0, 0, 72519774, 41503355, 43210636, 42366655,
-              .correlation 83176040 9532381 68456533⟩)))
-        (.split 4 4687968
-          (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-            0, 0, 70522742, 41502585, 43411827, 42468899,
-            .correlation 81688855 7008851 65035060⟩)
-          (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-            0, 0, 65336624, 41502585, 43411827, 42468899,
-            .correlation 87052261 9528913 76554902⟩)))
-      (.split 1 95352500
-        (.split 5 354700
-          (.split 4 4687968
-            (.split 5 232432
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 139884835, 74157151, 41292866, 43008132, 42160287,
-                  .correlation 82018947 32277165 65814734⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 139884835, 77432685, 41503355, 43210636, 42366655,
-                  .correlation 82863475 33098506 67755817⟩))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 75749436, 41292866, 43210636, 42263597,
-                .correlation 87423845 38173089 77286710⟩))
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 139884835, 70175582, 41292866, 43210636, 42263597,
-                .correlation 88837272 35580577 80018058⟩)
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 139884835, 70107389, 41292866, 43008132, 42160287,
-                  .correlation 91230014 40487337 84488186⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 139884835, 73356154, 41503355, 43210636, 42366655,
-                  .correlation 92531513 41525305 86857169⟩))))
-          (.split 4 4687968
-            (.split 3 2812780
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 74977623, 41292866, 43210636, 42263597,
-                .correlation 92436336 44436348 86685154⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 76591835, 41292866, 43210636, 42263597,
-                .correlation 96717406 48555053 94283182⟩))
-            (.split 0 94637500
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 177011111, 69362403, 41292866, 43008132, 42160287, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 139884835, 72519774, 41503355, 43210636, 42366655, .unit⟩))))
-        (.split 0 94637500
-          (.split 2 87811280
-            (.split 5 354700
-              (.split 4 4687968
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 0, 69445581, 42159814, 43209896, 42688277,
-                  .correlation 86838460 34019958 76130970⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 0, 64445969, 42159814, 43209896, 42688277,
-                  .correlation 93023347 38223310 87743287⟩))
-              (.split 4 4687968
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 69445581, 42159814, 43209896, 42688277,
-                  .correlation 96207162 47377204 93389179⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 64445969, 42159814, 43209896, 42688277, .unit⟩)))
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 68580238, 41502585, 42571182, 42040474,
-                .correlation 98636502 35443559 97630134⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 63318087, 41502585, 42571182, 42040474, .unit⟩)))
-          (.split 2 87811280
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-              0, 0, 70057438, 42366373, 43411827, 42892477, .unit⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-              0, 0, 69072821, 41712398, 42776128, 42247806, .unit⟩)))))
-    (.split 1 95352500
-      (.split 5 110164
-        (.split 4 4687968
-          (.split 5 (-134372)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              138962596, 0, 79608442, 41292866, 43210636, 42263597, .determinant 77871954⟩)
-            (.split 0 94637500
-              (.split 2 87811280
-                (.split 3 3437842
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    68769772, 68769772, 77119053, 41953381, 43008132, 42484223,
-                    .correlation 80109464 27371408 61103983⟩)
-                  (.clamp
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      69481298, 69481298, 79241222, 41953381, 43008132, 42484223,
-                      .correlation 83019832 38905270 68107459⟩)))
-                (.split 1 95173750
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 78759843, 41292866, 42263601, 41781297,
-                    .correlation 83494866 29193939 69162346⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 76111887, 41397858, 42366376, 41885160,
-                    .correlation 84542480 29888466 71424180⟩)))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 0, 81857028, 42160572, 43210636, 42689025,
-                  .correlation 84072183 28025754 70419095⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 81193133, 41503355, 42571933, 42041234,
-                  .correlation 86007046 29633104 74460970⟩))))
-          (.clamp
-            (.split 2 87811280
-              (.clamp
-                (.planar ⟨.exterior, 1, 2, 7, 1, 3, 10,
-                  0, 137539544, 74966635, 41953381, 43210636, 42586747,
-                  .correlation 90068299 38461924 82338889⟩))
-              (.split 3 3437842
-                (.planar ⟨.exterior, 1, 2, 7, 1, 3, 5,
-                  0, 0, 72991698, 41292866, 42571933, 41937376,
-                  .correlation 87924610 22617258 78263459⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 75166099, 41292866, 42571933, 41937376,
-                    .correlation 93021186 45542196 87739404⟩))))))
-        (.split 4 4687968
-          (.split 5 354700
-            (.split 3 3437842
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 78860977, 41953381, 43210636, 42586747,
-                  .correlation 89422643 39942666 81127725⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 78150275, 41292866, 42571933, 41937376,
-                  .correlation 91596043 41654070 85158254⟩))
-              (.split 5 232432
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 80804557, 41292866, 43210636, 42263597,
-                  .correlation 91434250 44371401 84862460⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 80804557, 41292866, 43210636, 42263597,
-                  .correlation 96528339 51026044 93952171⟩)))
-            (.split 2 87811280
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 79938899, 41953381, 43210636, 42586747, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                0, 137539544, 79262265, 41292866, 42571933, 41937376, .unit⟩)))
-          (.split 5 354700
-            (.split 3 3437842
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 73955760, 41953381, 43210636, 42586747,
-                  .correlation 95521837 44632855 92184628⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                  0, 139884835, 72991698, 41292866, 42571933, 41937376,
-                  .correlation 98519907 46687470 97427292⟩))
-              (.split 2 87811280
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 76070208, 41953381, 43210636, 42586747, .unit⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 75166099, 41292866, 42571933, 41937376, .unit⟩)))
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-              0, 137539544, 74509813, 41292866, 43210636, 42263597, .unit⟩))))
-      (.split 0 94637500
-        (.split 2 87811280
-          (.clamp
-            (.split 5 143352
-              (.split 4 4687968
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 72749371, 42159814, 43209896, 42688277,
-                  .correlation 86623366 18610094 75702271⟩)
-                (.clamp
-                  (.planar ⟨.exterior, 1, 2, 7, 1, 3, 10,
-                    0, 0, 67511908, 42159814, 43209896, 42688277,
-                    .correlation 93327254 41318624 88288611⟩)))
-              (.split 4 4687968
-                (.split 5 371294
-                  (.split 0 94458750
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                      0, 137539544, 71937454, 42159814, 43108576, 42637074,
-                      .correlation 94647528 44740137 90640383⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                      0, 0, 73585120, 42263220, 43209896, 42739418,
-                      .correlation 95447356 45342065 92053426⟩))
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    0, 137539544, 72749371, 42159814, 43209896, 42688277, .unit⟩))
-                (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                  0, 137539544, 67511908, 42159814, 43209896, 42688277, .unit⟩))))
-          (.split 5 110164
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 69311950, 41502585, 42571182, 42040474,
-              .correlation 95134673 16320189 91501933⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-              0, 0, 69311950, 41502585, 42571182, 42040474, .unit⟩)))
-        (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-          0, 0, 73214610, 41712398, 43411827, 42571647, .unit⟩)))
-
-private theorem leafCert_46 : Certified1 leafBox_46 :=
-  ⟨leafTree_46, by decide⟩
+private theorem leafCert_46 : Certified leafBox_46 :=
+  .of_steps []
+    [.split 3, .split 5, .split 1, .split 4, .split 0, .split 2, .split 0,
+     .ext .det 1 2 14 1 3 5 6994 6994 7378, .ext .det 1 2 14 1 3 5 6994 6994 7533,
+     .ext .det 1 2 14 1 3 5 0 0 7375, .ext .det 1 2 14 1 3 5 0 0 7743, .split 0, .split 2, .split 0,
+     .ext .corr 1 2 14 1 3 5 6994 6994 6913, .ext .corr 1 2 14 1 3 5 6994 6994 7062,
+     .ext .corr 1 2 14 1 3 5 0 0 6884, .ext .corr 1 2 14 1 3 5 0 0 7252, .split 4,
+     .ext .corr 1 2 14 1 3 5 0 0 7052, .ext .corr 1 2 14 1 3 5 0 0 6534, .split 1, .split 5,
+     .split 4, .split 5, .split 0, .ext .corr 1 2 14 1 3 5 0 13988 7416,
+     .ext .corr 1 2 14 1 3 5 0 13988 7743, .ext .corr 1 2 14 1 3 10 0 13754 7575, .split 3,
+     .ext .corr 1 2 14 1 3 5 0 13988 7018, .split 0, .ext .corr 1 2 14 1 3 5 0 13988 7011,
+     .ext .corr 1 2 14 1 3 5 0 13988 7336, .split 4, .split 3,
+     .ext .corr 1 2 14 1 3 10 0 13754 7498, .ext .corr 1 2 14 1 3 10 0 13754 7659, .split 0,
+     .ext .unit 1 2 14 1 3 5 0 17701 6936, .ext .unit 1 2 14 1 3 5 0 13988 7252, .split 0, .split 2,
+     .split 5, .split 4, .ext .corr 1 2 14 1 3 10 0 0 6945, .ext .corr 1 2 14 1 3 5 0 0 6445,
+     .split 4, .ext .corr 1 2 14 1 3 10 0 13754 6945, .ext .unit 1 2 14 1 3 10 0 13754 6445,
+     .split 4, .ext .corr 1 2 14 1 3 5 0 0 6858, .ext .unit 1 2 14 1 3 5 0 0 6332, .split 2,
+     .ext .unit 1 2 14 1 3 10 0 0 7006, .ext .unit 1 2 14 1 3 5 0 0 6907, .split 1, .split 5,
+     .split 4, .split 5, .ext .det 1 2 14 1 10 10 13896 0 7961, .split 0, .split 2, .split 3,
+     .ext .corr 1 2 14 1 3 10 6877 6877 7712, .clamp, .ext .corr 1 2 14 1 10 10 6948 6948 7924,
+     .split 1, .ext .corr 1 2 14 1 10 10 0 0 7876, .ext .corr 1 2 14 1 10 10 0 0 7611, .split 2,
+     .ext .corr 1 2 14 1 3 10 0 0 8186, .ext .corr 1 2 14 1 10 10 0 0 8119, .clamp, .split 2,
+     .clamp, .ext .corr 1 2 7 1 3 10 0 13754 7497, .split 3, .ext .corr 1 2 7 1 3 5 0 0 7299,
+     .clamp, .ext .corr 1 2 14 1 10 10 0 0 7517, .split 4, .split 5, .split 3, .split 2,
+     .ext .corr 1 2 14 1 3 10 0 13754 7886, .ext .corr 1 2 14 1 3 10 0 13754 7815, .split 5,
+     .ext .corr 1 2 14 1 10 10 0 13896 8080, .ext .corr 1 2 14 1 3 10 0 13754 8080, .split 2,
+     .ext .unit 1 2 14 1 3 10 0 13754 7994, .ext .unit 1 2 14 1 3 10 0 13754 7926, .split 5,
+     .split 3, .split 2, .ext .corr 1 2 14 1 3 10 0 13754 7396,
+     .ext .corr 1 2 14 1 3 5 0 13988 7299, .split 2, .ext .unit 1 2 14 1 3 10 0 13754 7607,
+     .ext .unit 1 2 14 1 3 10 0 13754 7517, .ext .unit 1 2 14 1 3 10 0 13754 7451, .split 0,
+     .split 2, .clamp, .split 5, .split 4, .ext .corr 1 2 14 1 10 10 0 0 7275, .clamp,
+     .ext .corr 1 2 7 1 3 10 0 0 6751, .split 4, .split 5, .split 0,
+     .ext .corr 1 2 14 1 3 10 0 13754 7194, .ext .corr 1 2 14 1 3 10 0 0 7359,
+     .ext .unit 1 2 14 1 3 10 0 13754 7275, .ext .unit 1 2 14 1 3 10 0 13754 6751, .split 5,
+     .ext .corr 1 2 14 1 10 5 0 0 6931, .ext .unit 1 2 14 1 3 10 0 0 6931,
+     .ext .unit 1 2 14 1 3 10 0 0 7321]
+    (by decide +kernel)
 
 private def leafBox_47 : BoxI :=
   ⟨94280000, 94995000, 94995000, 95710000, 88123812, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafTree_47 : Certificate :=
-  .split 4 4375436
-    (.split 1 95352500
-      (.split 3 3125312
-        (.split 0 94637500
-          (.split 5 110164
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                0, 0, 79458125, 40619213, 41712402, 41169635, .determinant 75221367⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 2, 10, 5,
-                0, 0, 78843814, 39931746, 41045635, 40492724, .determinant 76997189⟩))
-            (.split 2 88436342
-              (.split 4 4062904
-                (.split 5 354700
-                  (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                    0, 0, 81382354, 40619213, 41712402, 41169635,
-                    .correlation 80259912 28198560 61494873⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                    0, 139632392, 81382354, 40619213, 41712402, 41169635,
-                    .correlation 86783036 39983502 76020720⟩))
-                (.split 5 354700
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                    0, 0, 77407782, 40619213, 41712402, 41169635,
-                    .correlation 83291333 31381563 68712782⟩)
-                  (.split 0 94458750
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 138209340, 76614419, 40619213, 41607627, 41116638,
-                      .correlation 90109816 43882335 82416339⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 0, 78222856, 40726334, 41712402, 41222564,
-                      .correlation 90773057 44470689 83647045⟩))))
-              (.split 3 2812780
-                (.planar ⟨.exterior, 1, 2, 14, 2, 10, 5,
-                  0, 0, 77989790, 39931746, 41045635, 40492724,
-                  .correlation 89214973 29318823 80735368⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 2, 10, 5,
-                  0, 0, 79777858, 39931746, 41045635, 40492724,
-                  .correlation 93062247 32950499 87813181⟩))))
-          (.split 2 88436342
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 82912704, 40833175, 41921165, 41380944,
-              .correlation 92570206 4543016 86927049⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 2, 10, 5,
-              0, 0, 82313385, 40149372, 41257772, 40707546,
-              .correlation 94656486 5446999 90656253⟩)))
-        (.split 0 94637500
-          (.split 5 110164
-            (.split 2 88436342
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 83604943, 40619213, 41712402, 41169635,
-                .correlation 82385678 10778381 66666668⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                0, 0, 83139463, 39931746, 41045635, 40492724,
-                .correlation 84185844 11994890 70663478⟩))
-            (.split 2 88436342
-              (.split 4 4062904
-                (.split 5 354700
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 85629594, 40619213, 41712402, 41169635,
-                    .correlation 85873873 35329490 74190104⟩)
-                  (.split 3 3437842
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                      0, 139632392, 84423216, 40619213, 41712402, 41169635,
-                      .correlation 90136947 47605323 82466925⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      0, 138962596, 86949152, 40619213, 41712402, 41169635,
-                      .correlation 94104624 51884601 89676496⟩)))
-                (.split 5 354700
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 0, 81447595, 40619213, 41712402, 41169635,
-                    .correlation 90498556 39419308 83139151⟩)
-                  (.split 3 3437842
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      0, 138962596, 80300134, 40619213, 41712402, 41169635,
-                      .correlation 95109226 52216383 91457002⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      0, 138962596, 82702708, 40619213, 41712402, 41169635,
-                      .correlation 99774981 57010223 99609055⟩))))
-              (.split 4 4062904
-                (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                  0, 0, 85265903, 39931746, 41045635, 40492724,
-                  .correlation 96311328 36834494 93571871⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 0, 80870424, 39931746, 41045635, 40492724, .unit⟩))))
-          (.split 4 4062904
-            (.split 5 110164
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 89509281, 40149372, 41921165, 41045923,
-                .correlation 81337915 10875757 64191745⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                0, 0, 89509281, 40149372, 41921165, 41045923,
-                .correlation 98429943 36348032 97270748⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-              0, 0, 85095077, 40149372, 41921165, 41045923, .unit⟩))))
-      (.split 2 88436342
-        (.split 3 3125312
-          (.split 0 94637500
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 74600135, 40832392, 41920402, 41380172,
-              .correlation 94403644 4626726 90207894⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 77867629, 41045631, 42128515, 41590795,
-              .correlation 96044503 4549274 93103701⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-            0, 0, 80260015, 40832392, 42128515, 41485617, .unit⟩))
-        (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-          0, 0, 77435005, 40148576, 41468439, 40813946, .unit⟩)))
-    (.split 1 95352500
-      (.split 0 94637500
-        (.split 2 88436342
-          (.split 3 3125312
-            (.split 5 110164
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 70386433, 40619213, 41712402, 41169635,
-                .correlation 84407585 9232242 71137518⟩)
-              (.split 4 4687968
-                (.split 5 354700
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                    0, 0, 72885471, 40619213, 41712402, 41169635,
-                    .correlation 87634954 35052196 77699768⟩)
-                  (.split 0 94458750
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                      0, 139884835, 72117722, 40619213, 41607627, 41116638,
-                      .correlation 95651619 48216657 92413105⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                      0, 0, 73673903, 40726334, 41712402, 41222564,
-                      .correlation 96387839 48840508 93705997⟩)))
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                    0, 0, 67000547, 40619213, 41712402, 41169635,
-                    .correlation 99431758 39393986 99012688⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                    0, 0, 68476041, 40619213, 41712402, 41169635, .unit⟩))))
-            (.split 4 4687968
-              (.split 5 110164
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                  0, 0, 76689271, 40619213, 41712402, 41169635,
-                  .correlation 87019593 17234633 76490265⟩)
-                (.split 5 354700
-                  (.split 0 94458750
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      0, 0, 75814720, 40619213, 41607627, 41116638,
-                      .correlation 95443726 44428413 92047031⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                      0, 0, 77589893, 40726334, 41712402, 41222564,
-                      .correlation 96259463 45009351 93480919⟩))
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                    0, 138962596, 76689271, 40619213, 41712402, 41169635, .unit⟩)))
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                0, 0, 71239244, 40619213, 41712402, 41169635, .unit⟩)))
-          (.split 3 3125312
-            (.split 4 4687968
-              (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-                0, 0, 71933351, 39931746, 41045635, 40492724,
-                .correlation 99479450 10454539 99095562⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-                0, 0, 66457736, 39931746, 41045635, 40492724, .unit⟩))
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 73070679, 39931746, 41045635, 40492724, .unit⟩)))
-        (.split 3 3125312
-          (.split 5 110164
-            (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-              0, 0, 73086696, 40149372, 41921165, 41045923,
-              .correlation 87825158 9237299 78070310⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-              0, 0, 73086696, 40149372, 41921165, 41045923, .unit⟩))
-          (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-            0, 0, 77290974, 40149372, 41921165, 41045923, .unit⟩)))
-      (.split 3 3125312
-        (.planar ⟨.exterior, 1, 2, 14, 1, 3, 5,
-          0, 0, 65853561, 40148576, 42128515, 41151448, .unit⟩)
-        (.planar ⟨.exterior, 1, 2, 14, 1, 10, 5,
-          0, 0, 69448183, 40148576, 42128515, 41151448, .unit⟩)))
-
-private theorem leafCert_47 : Certified1 leafBox_47 :=
-  ⟨leafTree_47, by decide⟩
+private theorem leafCert_47 : Certified leafBox_47 :=
+  .of_steps []
+    [.split 4, .split 1, .split 3, .split 0, .split 5, .split 2, .ext .det 1 2 14 1 10 5 0 0 7946,
+     .ext .det 1 2 14 2 10 5 0 0 7884, .split 2, .split 4, .split 5,
+     .ext .corr 1 2 14 2 10 10 0 0 8138, .ext .corr 1 2 14 2 10 10 0 13963 8138, .split 5,
+     .ext .corr 1 2 14 1 10 5 0 0 7741, .split 0, .ext .corr 1 2 14 2 3 10 0 13821 7661,
+     .ext .corr 1 2 14 2 3 10 0 0 7822, .split 3, .ext .corr 1 2 14 2 10 5 0 0 7799,
+     .ext .corr 1 2 14 2 10 5 0 0 7978, .split 2, .ext .corr 1 2 14 1 10 5 0 0 8291,
+     .ext .corr 1 2 14 2 10 5 0 0 8231, .split 0, .split 5, .split 2,
+     .ext .corr 1 2 14 1 10 10 0 0 8360, .ext .corr 1 2 14 1 10 5 0 0 8314, .split 2, .split 4,
+     .split 5, .ext .corr 1 2 14 1 10 10 0 0 8563, .split 3, .ext .corr 1 2 14 2 10 10 0 13963 8442,
+     .ext .corr 1 2 14 1 10 10 0 13896 8695, .split 5, .ext .corr 1 2 14 1 10 10 0 0 8145, .split 3,
+     .ext .corr 1 2 14 1 10 10 0 13896 8030, .ext .corr 1 2 14 1 10 10 0 13896 8270, .split 4,
+     .ext .corr 1 2 14 2 10 10 0 0 8527, .ext .unit 1 2 14 1 10 10 0 0 8087, .split 4, .split 5,
+     .ext .corr 1 2 14 1 10 10 0 0 8951, .ext .corr 1 2 14 1 10 10 0 0 8951,
+     .ext .unit 1 2 14 1 10 10 0 0 8510, .split 2, .split 3, .split 0,
+     .ext .corr 1 2 14 1 10 5 0 0 7460, .ext .corr 1 2 14 1 10 5 0 0 7787,
+     .ext .unit 1 2 14 1 10 10 0 0 8026, .ext .unit 1 2 14 1 10 5 0 0 7744, .split 1, .split 0,
+     .split 2, .split 3, .split 5, .ext .corr 1 2 14 1 3 5 0 0 7039, .split 4, .split 5,
+     .ext .corr 1 2 14 1 3 5 0 0 7289, .split 0, .ext .corr 1 2 14 1 3 5 0 13988 7212,
+     .ext .corr 1 2 14 1 3 5 0 0 7367, .split 3, .ext .corr 1 2 14 1 3 5 0 0 6700,
+     .ext .unit 1 2 14 1 3 5 0 0 6848, .split 4, .split 5, .ext .corr 1 2 14 1 10 5 0 0 7669,
+     .split 5, .split 0, .ext .corr 1 2 14 1 10 10 0 0 7581, .ext .corr 1 2 14 1 10 10 0 0 7759,
+     .ext .unit 1 2 14 1 10 10 0 13896 7669, .ext .unit 1 2 14 1 10 5 0 0 7124, .split 3, .split 4,
+     .ext .corr 1 2 14 1 10 5 0 0 7193, .ext .unit 1 2 14 1 3 5 0 0 6646,
+     .ext .unit 1 2 14 1 10 5 0 0 7307, .split 3, .split 5, .ext .corr 1 2 14 1 10 5 0 0 7309,
+     .ext .unit 1 2 14 1 3 5 0 0 7309, .ext .unit 1 2 14 1 10 5 0 0 7729, .split 3,
+     .ext .unit 1 2 14 1 3 5 0 0 6585, .ext .unit 1 2 14 1 10 5 0 0 6945]
+    (by decide +kernel)
 
 private def leafBox_48 : BoxI :=
   ⟨94995000, 95710000, 94995000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 599238⟩
 
-private def leafTree_48 : Certificate :=
-  .split 2 88123812
-    (.split 1 95352500
-      (.split 4 4375436
-        (.split 3 3125312
-          (.split 0 95352500
-            (.split 2 87811280
-              (.planar ⟨.exterior, 2, 2, 13, 1, 3, 10,
-                0, 0, 87823234, 42366751, 43412196, 42892849,
-                .correlation 90786847 2831077 83672506⟩)
-              (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-                0, 0, 87334018, 41712782, 42776502, 42248184,
-                .correlation 92473736 3625851 86752769⟩))
-            (.planar ⟨.exterior, 2, 2, 13, 1, 3, 10,
-              0, 0, 91981573, 41921161, 43612823, 42776404,
-              .correlation 94557629 2750854 90481056⟩))
-          (.split 2 87811280
-            (.split 5 110164
-              (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-                0, 0, 95250900, 42366751, 43612823, 42994399,
-                .correlation 83279485 8472366 68686503⟩)
-              (.split 4 4062904
-                (.split 0 95352500
-                  (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-                    0, 0, 94750098, 42366751, 43412196, 42892849,
-                    .correlation 94412431 34751753 90223491⟩)
-                  (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-                    0, 0, 99968209, 42571929, 43612823, 43095709,
-                    .correlation 97062639 36037608 94886896⟩))
-                (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-                  0, 0, 93116344, 42366751, 43612823, 42994399, .unit⟩)))
-            (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-              0, 0, 94958991, 41712782, 42980097, 42351279, .unit⟩)))
-        (.split 2 87811280
-          (.split 3 3125312
-            (.split 4 4687968
-              (.planar ⟨.exterior, 2, 2, 14, 1, 3, 5,
-                0, 0, 83508699, 42366751, 43612823, 42994399,
-                .correlation 98613358 6811306 97589874⟩)
-              (.planar ⟨.exterior, 2, 2, 14, 1, 3, 5,
-                0, 0, 78498084, 42366751, 43612823, 42994399, .unit⟩))
-            (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-              0, 0, 85868309, 42366751, 43612823, 42994399, .unit⟩))
-          (.planar ⟨.exterior, 2, 2, 14, 1, 3, 5,
-            0, 0, 82427004, 41712782, 42980097, 42351279, .unit⟩)))
-      (.split 4 4375436
-        (.split 0 95352500
-          (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-            0, 0, 84541515, 41921161, 43612823, 42776404, .unit⟩)
-          (.planar ⟨.exterior, 2, 2, 14, 1, 10, 10,
-            0, 0, 89012116, 42128891, 43812897, 42980186, .unit⟩))
-        (.planar ⟨.exterior, 2, 2, 14, 1, 3, 5,
-          0, 0, 76843594, 41921161, 43812897, 42878416, .unit⟩)))
-    (.split 4 4375436
-      (.planar ⟨.exterior, 2, 2, 14, 1, 10, 5,
-        0, 0, 88520985, 40365824, 42541685, 41468820, .unit⟩)
-      (.planar ⟨.exterior, 2, 2, 14, 1, 10, 5,
-        0, 0, 77972069, 40365824, 42541685, 41468820, .unit⟩))
-
-private theorem leafCert_48 : Certified1 leafBox_48 :=
-  ⟨leafTree_48, by decide⟩
+private theorem leafCert_48 : Certified leafBox_48 :=
+  .of_steps []
+    [.split 2, .split 1, .split 4, .split 3, .split 0, .split 2, .ext .corr 2 2 13 1 3 10 0 0 8782,
+     .ext .corr 2 2 14 1 10 10 0 0 8733, .ext .corr 2 2 13 1 3 10 0 0 9198, .split 2, .split 5,
+     .ext .corr 2 2 14 1 10 10 0 0 9525, .split 4, .split 0, .ext .corr 2 2 14 1 10 10 0 0 9475,
+     .ext .corr 2 2 14 1 10 10 0 0 9997, .ext .unit 2 2 14 1 3 10 0 0 9312,
+     .ext .unit 2 2 14 1 10 10 0 0 9496, .split 2, .split 3, .split 4,
+     .ext .corr 2 2 14 1 3 5 0 0 8351, .ext .unit 2 2 14 1 3 5 0 0 7850,
+     .ext .unit 2 2 14 1 3 10 0 0 8587, .ext .unit 2 2 14 1 3 5 0 0 8243, .split 4, .split 0,
+     .ext .unit 2 2 14 1 10 10 0 0 8454, .ext .unit 2 2 14 1 10 10 0 0 8901,
+     .ext .unit 2 2 14 1 3 5 0 0 7684, .split 4, .ext .unit 2 2 14 1 10 5 0 0 8852,
+     .ext .unit 2 2 14 1 10 5 0 0 7797]
+    (by decide +kernel)
 
 private def leafBox_49 : BoxI :=
   ⟨94280000, 94995000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, 599238, 1577349⟩
 
-private def leafTree_49 : Certificate :=
-  .split 4 4375436
-    (.split 5 1080538
-      (.split 1 94995000
-        (.split 3 3125312
-          (.split 2 88123812
-            (.split 0 94637500
-              (.clamp
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                  0, 173660120, 86984580, 40870200, 42805417, 41849972,
-                  .correlation 89023225 45281231 80371821⟩))
-              (.split 5 821732
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                    0, 173660120, 89707282, 41082076, 43008504, 42057293,
-                    .correlation 92413282 46680519 86643460⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                    0, 172320528, 91745811, 41082076, 43008504, 42057293,
-                    .correlation 96182962 50101355 93346721⟩))
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                  0, 173660120, 90681084, 41082076, 43008504, 42057293, .unit⟩)))
-            (.split 5 839888
-              (.split 4 4062904
-                (.split 3 2812780
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                      0, 173660120, 86893512, 39494517, 41503358, 40512399,
-                      .correlation 90464918 47394231 83076772⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                      0, 135396220, 90561244, 39713733, 41712785, 40726529,
-                      .correlation 91975684 48835030 85849987⟩))
-                  (.split 5 719562
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                      0, 176506224, 90778304, 39494517, 41712785, 40619605,
-                      .correlation 92306044 50603248 86449379⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                      0, 176506224, 90778304, 39494517, 41712785, 40619605,
-                      .correlation 96363092 55974072 93662621⟩)))
-                (.split 5 719562
-                  (.split 3 2812780
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 5,
-                      0, 137741511, 84865075, 39494517, 41712785, 40619605,
-                      .correlation 92989183 50478958 87681883⟩)
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                      0, 173660120, 86877173, 39494517, 41712785, 40619605,
-                      .correlation 97287945 54408061 95280437⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                    0, 173660120, 85825526, 39494517, 41712785, 40619605, .unit⟩)))
-              (.split 0 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                  0, 173660120, 85998613, 39494517, 41503358, 40512399, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                  0, 173660120, 89729328, 39713733, 41712785, 40726529, .unit⟩))))
-          (.split 5 839888
-            (.split 2 88123812
-              (.split 3 3437842
-                (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-                  0, 172320528, 92080722, 40870200, 43008504, 41953761, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                  0, 175166632, 94820901, 40870200, 43008504, 41953761, .unit⟩))
-              (.split 4 4062904
-                (.split 3 3437842
-                  (.split 5 719562
-                    (.split 0 94637500
-                      (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                        0, 136819271, 91263093, 39494517, 41503358, 40512399,
-                        .correlation 94039810 54875252 89561141⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                        0, 136819271, 95465625, 39713733, 41712785, 40726529,
-                        .correlation 95932660 56677388 92907263⟩))
-                    (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                      0, 176506224, 93299358, 39494517, 41712785, 40619605, .unit⟩))
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                    0, 176506224, 96330693, 39494517, 41712785, 40619605, .unit⟩))
-                (.split 3 3437842
-                  (.planar ⟨.exterior, 1, 1, 14, 2, 10, 10,
-                    0, 176506224, 89289886, 39494517, 41712785, 40619605, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 14, 1, 10, 10,
-                    0, 175166632, 92190952, 39494517, 41712785, 40619605, .unit⟩))))
-            (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-              0, 173660120, 93094216, 39494517, 43008504, 41293254, .unit⟩)))
-        (.split 3 3125312
-          (.split 2 88123812
-            (.split 5 839888
-              (.split 4 4062904
-                (.split 5 719562
-                  (.split 0 94637500
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 138209340, 79775157, 41292866, 43209896, 42263219,
-                      .correlation 92205749 49062979 86267650⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 138209340, 83168426, 41503355, 43411827, 42469275,
-                      .correlation 93864171 50565968 89248221⟩))
-                  (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                    0, 138209340, 81423779, 41292866, 43411827, 42366372,
-                    .correlation 98880624 54417240 98054699⟩))
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    0, 172320528, 75964348, 41292866, 43209896, 42263219, .unit⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    0, 172320528, 79256684, 41503355, 43411827, 42469275, .unit⟩)))
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                0, 138209340, 79554585, 41292866, 43411827, 42366372, .unit⟩))
-            (.split 1 95352500
-              (.split 5 839888
-                (.split 4 4062904
-                  (.split 3 2812780
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 138209340, 81923913, 39931746, 41921165, 40939540,
-                      .correlation 94666228 51389342 90673511⟩)
-                    (.split 0 94637500
-                      (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                        0, 139632392, 82068838, 39931746, 41712402, 40832880,
-                        .correlation 96265006 55669021 93490641⟩)
-                      (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                        0, 0, 85695517, 40149372, 41921165, 41045923,
-                        .correlation 98132960 57400027 96753761⟩)))
-                  (.split 2 88436342
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                      0, 138209340, 79060709, 40619213, 41921165, 41275425, .unit⟩)
-                    (.planar ⟨.exterior, 1, 2, 14, 2, 3, 5,
-                      0, 140554631, 78351414, 39931746, 41257772, 40600277, .unit⟩)))
-                (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                  0, 138209340, 80839832, 39931746, 41921165, 40939540, .unit⟩))
-              (.split 2 88436342
-                (.planar ⟨.exterior, 1, 2, 7, 2, 3, 10,
-                  0, 0, 76187919, 40832392, 42128515, 41485617, .unit⟩)
-                (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                  0, 0, 75519563, 40148576, 41468439, 40813946, .unit⟩))))
-          (.split 5 839888
-            (.split 2 88123812
-              (.split 3 3437842
-                (.split 0 94637500
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    0, 172320528, 80656058, 41292866, 43209896, 42263219, .unit⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-                    0, 137539544, 84335052, 41503355, 43411827, 42469275, .unit⟩))
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 84829901, 41292866, 43411827, 42366372, .unit⟩))
-              (.split 4 4062904
-                (.split 2 88436342
-                  (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                    0, 139632392, 85037584, 40619213, 42128515, 41380654, .unit⟩)
-                  (.planar ⟨.exterior, 1, 2, 14, 2, 10, 10,
-                    0, 139632392, 84656881, 39931746, 41468439, 40707252, .unit⟩))
-                (.planar ⟨.exterior, 1, 2, 14, 1, 10, 10,
-                  0, 138962596, 80393471, 39931746, 42128515, 41045631, .unit⟩)))
-            (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-              0, 173660120, 83159492, 39931746, 43411827, 41712400, .unit⟩))))
-      (.planar ⟨.exterior, 1, 1, 14, 2, 3, 4,
-        0, 173660120, 85815824, 39494517, 43411827, 41503356, .unit⟩))
-    (.split 5 998344
-      (.split 3 3125312
-        (.split 4 4687968
-          (.split 3 2812780
-            (.split 1 94995000
-              (.planar ⟨.exterior, 1, 1, 14, 2, 3, 10,
-                0, 173660120, 81385218, 39494517, 43008504, 41293254, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 2, 3, 10,
-                0, 173660120, 71559517, 39931746, 43411827, 41712400, .unit⟩))
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 78347179, 39494517, 43411827, 41503356, .unit⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 5,
-            0, 177011111, 72496207, 39494517, 43411827, 41503356, .unit⟩))
-        (.split 4 4687968
-          (.split 1 94995000
-            (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-              0, 172320528, 86721299, 39494517, 43008504, 41293254, .unit⟩)
-            (.planar ⟨.exterior, 1, 2, 14, 1, 3, 10,
-              0, 172320528, 76130587, 39931746, 43411827, 41712400, .unit⟩))
-          (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-            0, 172320528, 76366690, 39494517, 43411827, 41503356, .unit⟩)))
-      (.planar ⟨.exterior, 1, 1, 14, 1, 3, 10,
-        0, 172320528, 76879284, 39494517, 43411827, 41503356, .unit⟩))
-
-private theorem leafCert_49 : Certified1 leafBox_49 :=
-  ⟨leafTree_49, by decide⟩
+private theorem leafCert_49 : Certified leafBox_49 :=
+  .of_steps []
+    [.split 4, .split 5, .split 1, .split 3, .split 2, .split 0, .clamp,
+     .ext .corr 1 1 14 2 3 10 0 17366 8698, .split 5, .split 3,
+     .ext .corr 1 1 14 2 3 10 0 17366 8971, .ext .corr 1 1 14 1 3 10 0 17232 9175,
+     .ext .unit 1 1 14 2 3 10 0 17366 9068, .splitAt 5 839888, .split 4, .split 3, .split 0,
+     .ext .corr 1 1 14 2 3 10 0 17366 8689, .ext .corr 1 1 14 2 3 10 0 13540 9056, .split 5,
+     .ext .corr 1 1 14 2 10 10 0 17651 9078, .ext .corr 1 1 14 2 10 10 0 17651 9078, .split 5,
+     .split 3, .ext .corr 1 1 14 2 3 5 0 13774 8487, .ext .corr 1 1 14 2 3 10 0 17366 8688,
+     .ext .unit 1 1 14 2 3 10 0 17366 8583, .split 0, .ext .unit 1 1 14 2 3 10 0 17366 8600,
+     .ext .unit 1 1 14 2 3 10 0 17366 8973, .split 5, .split 2, .split 3,
+     .ext .unit 1 1 14 1 3 10 0 17232 9208, .ext .unit 1 1 14 1 10 10 0 17517 9482, .split 4,
+     .split 3, .split 5, .split 0, .ext .corr 1 1 14 2 10 10 0 13682 9126,
+     .ext .corr 1 1 14 2 10 10 0 13682 9547, .ext .unit 1 1 14 2 10 10 0 17651 9330,
+     .ext .unit 1 1 14 2 10 10 0 17651 9633, .split 3, .ext .unit 1 1 14 2 10 10 0 17651 8929,
+     .ext .unit 1 1 14 1 10 10 0 17517 9219, .ext .unit 1 1 14 2 3 10 0 17366 9309, .split 3,
+     .split 2, .split 5, .split 4, .split 5, .split 0, .ext .corr 1 2 14 2 3 10 0 13821 7978,
+     .ext .corr 1 2 14 2 3 10 0 13821 8317, .ext .corr 1 2 14 2 3 10 0 13821 8142, .split 0,
+     .ext .unit 1 2 14 1 3 10 0 17232 7596, .ext .unit 1 2 14 1 3 10 0 17232 7926,
+     .ext .unit 1 2 14 2 3 10 0 13821 7955, .split 1, .split 5, .split 4, .split 3,
+     .ext .corr 1 2 14 2 3 10 0 13821 8192, .split 0, .ext .corr 1 2 14 2 10 10 0 13963 8207,
+     .ext .corr 1 2 14 2 10 10 0 0 8570, .split 2, .ext .unit 1 2 14 2 3 10 0 13821 7906,
+     .ext .unit 1 2 14 2 3 5 0 14055 7835, .ext .unit 1 2 14 2 3 10 0 13821 8084, .split 2,
+     .ext .unit 1 2 7 2 3 10 0 0 7619, .ext .unit 1 2 14 2 3 10 0 0 7552, .split 5, .split 2,
+     .split 3, .split 0, .ext .unit 1 2 14 1 3 10 0 17232 8066,
+     .ext .unit 1 2 14 1 3 10 0 13754 8434, .ext .unit 1 2 14 1 10 10 0 13896 8483, .split 4,
+     .split 2, .ext .unit 1 2 14 2 10 10 0 13963 8504, .ext .unit 1 2 14 2 10 10 0 13963 8466,
+     .ext .unit 1 2 14 1 10 10 0 13896 8039, .ext .unit 1 2 14 2 3 10 0 17366 8316,
+     .ext .unit 1 1 14 2 3 4 0 17366 8582, .split 5, .split 3, .split 4, .split 3, .split 1,
+     .ext .unit 1 1 14 2 3 10 0 17366 8139, .ext .unit 1 2 14 2 3 10 0 17366 7156,
+     .ext .unit 1 1 14 1 3 10 0 17232 7835, .ext .unit 1 1 14 1 3 5 0 17701 7250, .split 4,
+     .split 1, .ext .unit 1 1 14 1 3 10 0 17232 8672, .ext .unit 1 2 14 1 3 10 0 17232 7613,
+     .ext .unit 1 1 14 1 3 10 0 17232 7637, .ext .unit 1 1 14 1 3 10 0 17232 7688]
+    (by decide +kernel)
 
 private def leafBox_50 : BoxI :=
   ⟨94995000, 95710000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, 599238, 1577349⟩
 
-private def leafTree_50 : Certificate :=
-  .split 1 94995000
-    (.split 5 1080900
-      (.split 4 4375436
-        (.split 3 3125312
-          (.split 2 88123812
-            (.split 5 840068
-              (.split 4 4062904
-                (.split 5 719652
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                    0, 138209340, 98952870, 41292866, 43411827, 42366372,
-                    .correlation 92920061 47963356 87557578⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                    0, 138209340, 98952870, 41292866, 43411827, 42366372,
-                    .correlation 97253841 53546947 95220889⟩))
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                    0, 138209340, 94058627, 41292866, 43411827, 42366372,
-                    .correlation 97513524 51177268 95674131⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                    0, 137539544, 96467852, 41292866, 43411827, 42366372, .unit⟩)))
-              (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                0, 138209340, 97133983, 41292866, 43411827, 42366372, .unit⟩))
-            (.split 5 840068
-              (.split 0 95352500
-                (.split 4 4062904
-                  (.split 3 2812780
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                      0, 138209340, 94685790, 39931746, 41921165, 40939540,
-                      .correlation 93769646 50471117 89079619⟩)
-                    (.split 1 94637500
-                      (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                        0, 139632392, 99563120, 39931746, 41712402, 40832880,
-                        .correlation 94863888 54838667 91023400⟩)
-                      (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                        0, 0, 94791143, 40149372, 41921165, 41045923,
-                        .correlation 97338331 56940533 95368402⟩)))
-                  (.split 3 2812780
-                    (.split 1 94637500
-                      (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                        0, 140554631, 93071823, 39931746, 41712402, 40832880,
-                        .correlation 95095442 54525094 91432659⟩)
-                      (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                        0, 0, 88296521, 40149372, 41921165, 41045923,
-                        .correlation 97915844 56799164 96375563⟩))
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                      0, 138209340, 93125273, 39931746, 41921165, 40939540, .unit⟩)))
-                (.split 2 88436342
-                  (.split 3 2812780
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                      0, 0, 97636115, 40832392, 42128515, 41485617,
-                      .correlation 98804240 52344732 97921874⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                      0, 0, 100409133, 40832392, 42128515, 41485617, .unit⟩))
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                    0, 0, 98486599, 40148576, 41468439, 40813946, .unit⟩)))
-              (.split 1 94637500
-                (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                  0, 173660120, 98658021, 39931746, 41920402, 40939150, .unit⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-                  0, 138209340, 93781458, 40149372, 42128515, 41151836, .unit⟩))))
-          (.split 5 840068
-            (.split 2 88123812
-              (.split 3 3437842
-                (.split 0 95352500
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                    0, 172320528, 98817301, 41292866, 43210636, 42263597, .unit⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                    0, 137539544, 104151808, 41502585, 43411827, 42468899, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                  0, 138962596, 104979924, 41292866, 43411827, 42366372, .unit⟩))
-              (.split 4 4062904
-                (.split 2 88436342
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                    0, 139632392, 104861485, 40619213, 42128515, 41380654, .unit⟩)
-                  (.split 0 95352500
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                      0, 139632392, 101929879, 39931746, 41257772, 40600277, .unit⟩)
-                    (.planar ⟨.exterior, 2, 1, 14, 2, 10, 10,
-                      0, 0, 107774917, 40148576, 41468439, 40813946, .unit⟩)))
-                (.split 0 95352500
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 138962596, 97731859, 39931746, 41921165, 40939540, .unit⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 1, 10, 10,
-                    0, 0, 103364161, 40148576, 42128515, 41151448, .unit⟩))))
-            (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-              0, 173660120, 102899993, 39931746, 43411827, 41712400, .unit⟩)))
-        (.split 3 3125312
-          (.split 5 840068
-            (.split 2 88123812
-              (.split 0 95352500
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 172320528, 86550289, 41292866, 43210636, 42263597, .unit⟩)
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-                  0, 137539544, 91008207, 41502585, 43411827, 42468899, .unit⟩))
-              (.split 2 88436342
-                (.planar ⟨.exterior, 2, 1, 14, 1, 3, 5,
-                  0, 139884835, 87458217, 40619213, 42128515, 41380654, .unit⟩)
-                (.split 0 95352500
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                    0, 140554631, 84352530, 39931746, 41257772, 40600277, .unit⟩)
-                  (.planar ⟨.exterior, 2, 1, 14, 2, 3, 5,
-                    0, 0, 88849358, 40148576, 41468439, 40813946, .unit⟩))))
-            (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-              0, 173660120, 87892680, 39931746, 43411827, 41712400, .unit⟩))
-          (.split 4 4687968
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-              0, 172320528, 96078275, 39931746, 43411827, 41712400, .unit⟩)
-            (.planar ⟨.exterior, 2, 1, 14, 1, 3, 10,
-              0, 137539544, 90795660, 39931746, 43411827, 41712400, .unit⟩))))
-      (.split 4 4375436
-        (.planar ⟨.exterior, 2, 1, 14, 2, 3, 4,
-          0, 173660120, 99507107, 39931746, 43411827, 41712400, .unit⟩)
-        (.planar ⟨.exterior, 2, 1, 14, 2, 3, 10,
-          0, 138209340, 90434740, 39931746, 43411827, 41712400, .unit⟩)))
-    (.split 2 88123812
-      (.split 5 1031910
-        (.split 4 4375436
-          (.split 3 3125312
-            (.split 2 87811280
-              (.split 4 4062904
-                (.split 3 2812780
-                  (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-                    0, 141022461, 88261609, 42366751, 43812897, 43095802, .unit⟩)
-                  (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-                    0, 141022461, 90428690, 42366751, 43812897, 43095802, .unit⟩))
-                (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-                  0, 140352665, 85285014, 42366751, 43812897, 43095802, .unit⟩))
-              (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-                0, 0, 86843754, 41712782, 43183103, 42454218, .unit⟩))
-            (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-              0, 140352665, 92312659, 41712782, 43812897, 42776498, .unit⟩))
-          (.split 3 3125312
-            (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-              0, 140352665, 77790382, 41712782, 43812897, 42776498, .unit⟩)
-            (.planar ⟨.exterior, 2, 2, 14, 1, 3, 10,
-              0, 0, 82443045, 41712782, 43812897, 42776498, .unit⟩)))
-        (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-          0, 141022461, 84987485, 41712782, 43812897, 42776498, .unit⟩))
-      (.split 4 4375436
-        (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-          0, 0, 88520985, 40365824, 42541685, 41468820, .unit⟩)
-        (.planar ⟨.exterior, 2, 2, 14, 2, 3, 10,
-          0, 0, 77972069, 40365824, 42541685, 41468820, .unit⟩)))
-
-private theorem leafCert_50 : Certified1 leafBox_50 :=
-  ⟨leafTree_50, by decide⟩
+private theorem leafCert_50 : Certified leafBox_50 :=
+  .of_steps []
+    [.split 1, .split 5, .split 4, .split 3, .split 2, .split 5, .split 4, .split 5,
+     .ext .corr 2 1 14 2 3 10 0 13821 9895, .ext .corr 2 1 14 2 3 10 0 13821 9895, .split 3,
+     .ext .corr 2 1 14 2 3 10 0 13821 9406, .ext .unit 2 1 14 1 3 10 0 13754 9647,
+     .ext .unit 2 1 14 2 3 10 0 13821 9713, .split 5, .split 0, .split 4, .split 3,
+     .ext .corr 2 1 14 2 3 10 0 13821 9469, .split 1, .ext .corr 2 1 14 2 10 10 0 13963 9956,
+     .ext .corr 2 1 14 2 10 10 0 0 9479, .split 3, .split 1, .ext .corr 2 1 14 2 3 5 0 14055 9307,
+     .ext .corr 2 1 14 2 3 5 0 0 8830, .ext .unit 2 1 14 2 3 10 0 13821 9313, .split 2, .split 3,
+     .ext .corr 2 1 14 2 3 10 0 0 9764, .ext .unit 2 1 14 2 3 10 0 0 10041,
+     .ext .unit 2 1 14 2 10 10 0 0 9849, .split 1, .ext .unit 2 1 14 2 3 10 0 17366 9866,
+     .ext .unit 2 1 14 2 3 10 0 13821 9378, .split 5, .split 2, .split 3, .split 0,
+     .ext .unit 2 1 14 1 3 10 0 17232 9882, .ext .unit 2 1 14 1 3 10 0 13754 10415,
+     .ext .unit 2 1 14 1 10 10 0 13896 10498, .split 4, .split 2,
+     .ext .unit 2 1 14 2 10 10 0 13963 10486, .split 0, .ext .unit 2 1 14 2 10 10 0 13963 10193,
+     .ext .unit 2 1 14 2 10 10 0 0 10777, .split 0, .ext .unit 2 1 14 1 10 10 0 13896 9773,
+     .ext .unit 2 1 14 1 10 10 0 0 10336, .ext .unit 2 1 14 2 3 10 0 17366 10290, .split 3,
+     .split 5, .split 2, .split 0, .ext .unit 2 1 14 1 3 10 0 17232 8655,
+     .ext .unit 2 1 14 1 3 10 0 13754 9101, .split 2, .ext .unit 2 1 14 1 3 5 0 13988 8746,
+     .split 0, .ext .unit 2 1 14 2 3 5 0 14055 8435, .ext .unit 2 1 14 2 3 5 0 0 8885,
+     .ext .unit 2 1 14 2 3 10 0 17366 8789, .split 4, .ext .unit 2 1 14 1 3 10 0 17232 9608,
+     .ext .unit 2 1 14 1 3 10 0 13754 9080, .split 4, .ext .unit 2 1 14 2 3 4 0 17366 9951,
+     .ext .unit 2 1 14 2 3 10 0 13821 9043, .split 2, .splitAt 5 1031910, .split 4, .split 3,
+     .split 2, .split 4, .split 3, .ext .unit 2 2 14 2 3 10 0 14102 8826,
+     .ext .unit 2 2 14 2 3 10 0 14102 9043, .ext .unit 2 2 14 1 3 10 0 14035 8529,
+     .ext .unit 2 2 14 2 3 10 0 0 8684, .ext .unit 2 2 14 1 3 10 0 14035 9231, .split 3,
+     .ext .unit 2 2 14 1 3 10 0 14035 7779, .ext .unit 2 2 14 1 3 10 0 0 8244,
+     .ext .unit 2 2 14 2 3 10 0 14102 8499, .split 4, .ext .unit 2 2 14 2 3 10 0 0 8852,
+     .ext .unit 2 2 14 2 3 10 0 0 7797]
+    (by decide +kernel)
 
 private def leafBox_51 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 89999000, 92499250,
    0, 2500250, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafTree_51 : Certificate :=
-  .split 2 91249124
-    (.split 4 6250624
-      (.split 1 94995000
-        (.split 4 5625562
-          (.split 2 90624062
-            (.split 3 1250124
-              (.planar ⟨.exterior, 1, 1, 13, 2, 10, 14,
-                0, 0, 50024461, 34977977, 37957844, 36498797, .unit⟩)
-              (.split 2 90311530
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 14,
-                  0, 0, 54229503, 35777186, 37957844, 36883099, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 14,
-                  0, 0, 50643792, 34977977, 37208138, 36109732, .unit⟩)))
-            (.split 3 1250124
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 14,
-                0, 0, 41587522, 33313314, 36440326, 34912331, .unit⟩)
-              (.split 2 90936592
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 14,
-                  0, 0, 46357408, 34157221, 36440326, 35316668, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 5, 14,
-                  0, 0, 41071204, 33313314, 35653250, 34502551, .unit⟩))))
-          (.split 3 1250124
-            (.split 2 90624062
-              (.split 1 94637500
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 14,
-                  0, 0, 26983954, 34977977, 37726732, 36379230, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 3, 14,
-                  0, 0, 43599577, 35225311, 37957844, 36617974, .unit⟩))
-              (.planar ⟨.exterior, 1, 1, 14, 2, 10, 16,
-                0, 0, 43650471, 33313314, 36440326, 34912331, .unit⟩))
-            (.split 2 90624062
-              (.split 2 90311530
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 14,
-                  0, 0, 26557242, 35777186, 37957844, 36883099, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 1, 10, 14,
-                  0, 0, 48219707, 34977977, 37208138, 36109732, .unit⟩))
-              (.split 3 1875186
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 14,
-                  0, 0, 44549951, 33313314, 36440326, 34912331, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 16, 1, 10, 14,
-                  0, 0, 45756598, 33313314, 36440326, 34912331, .unit⟩)))))
-        (.split 3 1250124
-          (.planar ⟨.exterior, 1, 2, 14, 2, 10, 14,
-            0, 0, 54533880, 33830524, 38415897, 36200408, .unit⟩)
-          (.split 0 94995000
-            (.split 2 90624062
-              (.planar ⟨.exterior, 1, 2, 7, 1, 10, 14,
-                0, 0, 54241022, 35470923, 37957844, 36736330, .unit⟩)
-              (.planar ⟨.exterior, 1, 2, 14, 2, 10, 14,
-                0, 0, 49271954, 33830524, 36440326, 35160583, .unit⟩))
-            (.planar ⟨.exterior, 2, 2, 14, 1, 10, 14,
-              0, 0, 59540264, 34341808, 38415897, 36440763, .unit⟩))))
-      (.split 4 6875686
-        (.split 2 90624062
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 16,
-            0, 0, 31749181, 34977977, 38415897, 36736765, .unit⟩)
-          (.planar ⟨.exterior, 1, 1, 14, 1, 10, 16,
-            0, 0, 16220940, 33313314, 36917212, 35161038, .unit⟩))
-        .gram))
-    (.split 4 6250624
-      (.split 3 1250124
-        (.clamp
-          (.split 2 91874186
-            (.split 0 94995000
-              (.split 4 5625562
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 16,
-                  0, 0, 54821643, 31548589, 34845593, 33238504, .unit⟩)
-                (.planar ⟨.exterior, 1, 1, 14, 2, 10, 16,
-                  0, 0, 33874718, 31548589, 34845593, 33238504, .unit⟩))
-              (.planar ⟨.exterior, 2, 1, 14, 2, 10, 16,
-                0, 0, 60486539, 32094251, 35344003, 33758755, .unit⟩))
-            (.split 5 (-1670990)
-              (.shep 5 1 1 13 2 10 16)
-              (.shep 5 1 1 14 2 3 14))))
-        (.split 0 94995000
-          (.split 1 94995000
-            (.split 2 91874186
-              (.split 4 5625562
-                (.split 5 (-1897576)
-                  (.split 0 94637500
-                    (.clamp (.shep 5 1 1 13 1 10 14))
-                    (.shep 5 1 1 13 1 10 14))
-                  (.shep 5 1 1 14 1 10 13))
-                (.split 5 (-1832938)
-                  (.shep 5 1 1 14 1 10 14)
-                  (.shep 5 1 1 14 1 10 14)))
-              (.split 5 (-2010906)
-                (.shep 5 1 1 14 1 10 14)
-                (.shep 5 1 1 14 1 10 14)))
-            (.split 5 (-1963020)
-              (.shep 5 1 1 13 1 10 14)
-              (.shep 5 1 1 14 1 10 13)))
-          (.split 5 (-1979632)
-            (.shep 5 1 1 13 1 10 14)
-            (.shep 5 1 1 14 1 10 13))))
-      .gram)
-
-private theorem leafCert_51 : Certified1 leafBox_51 :=
-  ⟨leafTree_51, by decide⟩
+private theorem leafCert_51 : Certified leafBox_51 :=
+  .of_steps []
+    [.split 2, .split 4, .split 1, .split 4, .split 2, .split 3, .ext .unit 1 1 13 2 10 14 0 0 5002,
+     .split 2, .ext .unit 1 1 14 1 10 14 0 0 5423, .ext .unit 1 1 14 1 10 14 0 0 5064, .split 3,
+     .ext .unit 1 1 14 2 10 14 0 0 4159, .split 2, .ext .unit 1 1 14 2 10 14 0 0 4636,
+     .ext .unit 1 1 14 2 5 14 0 0 4107, .split 3, .split 2, .split 1,
+     .ext .unit 1 1 14 2 3 14 0 0 2698, .ext .unit 1 1 14 2 3 14 0 0 4360,
+     .ext .unit 1 1 14 2 10 16 0 0 4365, .split 2, .split 2, .ext .unit 1 1 14 1 10 14 0 0 2656,
+     .ext .unit 1 1 14 1 10 14 0 0 4822, .split 3, .ext .unit 1 1 14 2 10 14 0 0 4455,
+     .ext .unit 1 1 16 1 10 14 0 0 4576, .split 3, .ext .unit 1 2 14 2 10 14 0 0 5453, .split 0,
+     .split 2, .ext .unit 1 2 7 1 10 14 0 0 5424, .ext .unit 1 2 14 2 10 14 0 0 4927,
+     .ext .unit 2 2 14 1 10 14 0 0 5954, .split 4, .split 2, .ext .unit 1 1 14 1 10 16 0 0 3175,
+     .ext .unit 1 1 14 1 10 16 0 0 1622, .gram, .split 4, .split 3, .clamp, .split 2, .split 0,
+     .split 4, .ext .unit 1 1 14 2 10 16 0 0 5482, .ext .unit 1 1 14 2 10 16 0 0 3387,
+     .ext .unit 2 1 14 2 10 16 0 0 6049, .split 5, .shep 5 1 1 13 2 10 16, .shep 5 1 1 14 2 3 14,
+     .split 0, .split 1, .split 2, .split 4, .splitAt 5 (-1897576), .split 0, .clamp,
+     .shep 5 1 1 13 1 10 14, .shep 5 1 1 13 1 10 14, .shep 5 1 1 14 1 10 13, .split 5,
+     .shep 5 1 1 14 1 10 14, .shep 5 1 1 14 1 10 14, .split 5, .shep 5 1 1 14 1 10 14,
+     .shep 5 1 1 14 1 10 14, .split 5, .shep 5 1 1 13 1 10 14, .shep 5 1 1 14 1 10 13, .split 5,
+     .shep 5 1 1 13 1 10 14, .shep 5 1 1 14 1 10 13, .gram]
+    (by decide +kernel)
 
 private def leafBox_52 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 89999000, 92499250,
    2500250, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafTree_52 : Certificate :=
-  .split 2 91249124
-    (.split 5 (-2150734)
-      (.split 3 3750374
-        (.split 4 6250624
-          (.split 1 94995000
-            (.split 4 5625562
-              (.clamp
-                (.split 2 90624062
-                  (.split 3 3125312
-                    (.planar ⟨.exterior, 1, 1, 14, 1, 5, 14,
-                      152291329, 0, 56732554, 34977977, 37957844, 36498797, .unit⟩)
-                    (.clamp (.shep 5 1 1 14 1 5 13)))
-                  (.split 3 3125312
-                    (.shep 5 1 1 14 1 5 13)
-                    (.shep 5 1 1 14 1 5 13))))
-              (.split 2 90624062
-                (.clamp (.shep 5 1 1 14 1 10 13))
-                (.shep 5 1 1 14 1 10 13)))
-            (.split 3 3125312
-              (.split 2 90624062
-                (.clamp (.shep 5 1 1 13 1 10 13))
-                (.shep 5 1 1 14 1 10 13))
-              (.shep 5 1 1 14 1 10 13)))
-          (.clamp (.shep 5 1 1 14 1 10 13)))
-        (.clamp (.shep 5 1 1 14 1 10 13)))
-      (.split 0 94995000
-        (.split 1 94995000
-          (.split 3 3750374
-            (.split 4 6250624
-              (.split 2 90624062
-                (.split 4 5625562
-                  (.split 3 3125312
-                    (.split 2 90311530
-                      (.planar ⟨.exterior, 1, 1, 14, 1, 10, 13,
-                        0, 0, 54914832, 35777186, 37495902, 36646518, .unit⟩)
-                      (.planar ⟨.exterior, 1, 1, 14, 1, 5, 13,
-                        0, 0, 51196815, 34977977, 36736770, 35868050, .unit⟩))
-                    (.split 5 (-1440850)
-                      (.shep 5 1 1 14 1 10 13)
-                      (.shep 5 1 1 14 1 10 13)))
-                  (.split 5 (-1440850)
-                    (.shep 5 1 1 14 1 10 13)
-                    (.shep 5 1 1 14 1 10 13)))
-                (.split 5 (-1440850)
-                  (.shep 5 1 1 14 1 10 13)
-                  (.shep 5 1 1 14 1 10 13)))
-              (.shep 5 1 1 14 1 3 6))
-            (.split 5 (-1440850)
-              (.shep 5 1 1 14 1 10 5)
-              (.shep 5 1 1 16 1 10 5)))
-          (.split 3 3750374
-            (.split 4 6250624
-              (.split 5 (-1440850)
-                (.shep 5 1 1 14 1 10 13)
-                (.shep 5 1 1 14 1 10 13))
-              .gram)
-            (.shep 5 1 1 14 1 10 5)))
-        (.split 3 3750374
-          (.split 4 6250624
-            (.split 5 (-1440850)
-              (.shep 5 1 1 14 1 10 13)
-              (.shep 5 1 1 14 1 10 13))
-            (.shep 5 1 1 14 1 3 6))
-          (.shep 5 1 1 14 1 10 5))))
-    (.split 5 (-2150734)
-      (.split 3 3750374
-        (.shep 5 1 1 14 1 10 13)
-        (.shep 5 1 1 14 1 5 13))
-      (.shep 5 1 1 14 1 10 13))
-
-private theorem leafCert_52 : Certified1 leafBox_52 :=
-  ⟨leafTree_52, by decide⟩
+private theorem leafCert_52 : Certified leafBox_52 :=
+  .of_steps []
+    [.split 2, .split 5, .split 3, .split 4, .split 1, .split 4, .clamp, .split 2, .split 3,
+     .ext .unit 1 1 14 1 5 14 15229 0 5673, .clamp, .shep 5 1 1 14 1 5 13, .split 3,
+     .shep 5 1 1 14 1 5 13, .shep 5 1 1 14 1 5 13, .split 2, .clamp, .shep 5 1 1 14 1 10 13,
+     .shep 5 1 1 14 1 10 13, .split 3, .split 2, .clamp, .shep 5 1 1 13 1 10 13,
+     .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 10 13, .clamp, .shep 5 1 1 14 1 10 13, .clamp,
+     .shep 5 1 1 14 1 10 13, .split 0, .split 1, .split 3, .split 4, .split 2, .split 4, .split 3,
+     .split 2, .ext .unit 1 1 14 1 10 13 0 0 5491, .ext .unit 1 1 14 1 5 13 0 0 5120, .split 5,
+     .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 10 13, .split 5, .shep 5 1 1 14 1 10 13,
+     .shep 5 1 1 14 1 10 13, .split 5, .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 10 13,
+     .shep 5 1 1 14 1 3 6, .split 5, .shep 5 1 1 14 1 10 5, .shep 5 1 1 16 1 10 5, .split 3,
+     .split 4, .split 5, .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 10 13, .gram,
+     .shep 5 1 1 14 1 10 5, .split 3, .split 4, .split 5, .shep 5 1 1 14 1 10 13,
+     .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 3 6, .shep 5 1 1 14 1 10 5, .split 5, .split 3,
+     .shep 5 1 1 14 1 10 13, .shep 5 1 1 14 1 5 13, .shep 5 1 1 14 1 10 13]
+    (by decide +kernel)
 
 private def leafBox_53 : BoxI :=
   ⟨94280000, 95710000, 95710000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafTree_53 : Certificate :=
-  .split 4 6250624
-    (.split 3 2500250
-      (.split 2 91249124
-        (.planar ⟨.exterior, 1, 3, 14, 2, 10, 14,
-          0, 0, 44330214, 34339947, 39315995, 36915479, .unit⟩)
-        (.clamp
-          (.split 3 1250124
-            (.shep 5 1 2 13 1 3 14)
-            (.shep 5 1 2 13 1 10 13))))
-      (.split 5 (-2150734)
-        (.split 3 3750374
-          (.shep 5 1 2 13 1 10 13)
-          (.shep 5 1 2 14 1 5 13))
-        (.shep 5 1 2 14 1 10 5)))
-    .gram
-
-private theorem leafCert_53 : Certified1 leafBox_53 :=
-  ⟨leafTree_53, by decide⟩
+private theorem leafCert_53 : Certified leafBox_53 :=
+  .of_steps []
+    [.split 4, .split 3, .split 2, .ext .unit 1 3 14 2 10 14 0 0 4433, .clamp, .split 3,
+     .shep 5 1 2 13 1 3 14, .shep 5 1 2 13 1 10 13, .split 5, .split 3, .shep 5 1 2 13 1 10 13,
+     .shep 5 1 2 14 1 5 13, .shep 5 1 2 14 1 10 5, .gram]
+    (by decide +kernel)
 
 private def leafBox_54 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-3570500), (-730968)⟩
 
-private def leafTree_54 : Certificate :=
-  .split 1 95710000
-    (.split 3 2500250
-      (.split 0 96425000
-        (.split 2 91249124
-          (.clamp
-            (.split 4 6250624
-              (.planar ⟨.exterior, 2, 1, 14, 2, 10, 14,
-                0, 0, 62023230, 34339947, 38868551, 36678671, .unit⟩)
-              (.split 3 1250124
-                (.clamp (.shep 5 2 1 13 1 2 14))
-                (.shep 5 2 1 14 1 3 13))))
-          (.split 3 1250124
-            (.clamp (.shep 5 2 1 13 1 3 14))
-            (.shep 5 2 1 13 1 3 13)))
-        (.split 2 91249124
-          (.clamp
-            (.split 4 6250624
-              (.planar ⟨.exterior, 3, 1, 14, 2, 10, 14,
-                0, 0, 42221485, 34841921, 39315995, 37150778, .unit⟩)
-              (.shep 5 3 1 13 1 2 13)))
-          (.shep 0 3 1 6 1 3 13)))
-      (.split 2 91249124
-        (.split 3 3750374
-          (.split 5 (-2150734)
-            (.shep 5 2 1 13 1 10 13)
-            (.shep 5 2 1 14 1 3 13))
-          (.shep 5 2 1 14 1 10 5))
-        (.shep 5 2 1 14 1 10 13)))
-    (.split 0 96425000
-      (.split 1 96425000
-        (.split 3 2500250
-          (.split 2 91249124
-            (.planar ⟨.exterior, 2, 2, 14, 1, 10, 14,
-              0, 0, 51194087, 35343999, 39317620, 37388441, .unit⟩)
-            (.shep 0 2 2 6 1 3 13))
-          (.shep 5 2 2 13 1 3 5))
-        (.shep 0 2 3 6 1 2 5))
-      (.shep 0 3 2 6 1 2 5))
-
-private theorem leafCert_54 : Certified1 leafBox_54 :=
-  ⟨leafTree_54, by decide⟩
+private theorem leafCert_54 : Certified leafBox_54 :=
+  .of_steps []
+    [.split 1, .split 3, .split 0, .split 2, .clamp, .split 4, .ext .unit 2 1 14 2 10 14 0 0 6202,
+     .split 3, .clamp, .shep 5 2 1 13 1 2 14, .shep 5 2 1 14 1 3 13, .split 3, .clamp,
+     .shep 5 2 1 13 1 3 14, .shep 5 2 1 13 1 3 13, .split 2, .clamp, .split 4,
+     .ext .unit 3 1 14 2 10 14 0 0 4222, .shep 5 3 1 13 1 2 13, .shep 0 3 1 6 1 3 13, .split 2,
+     .split 3, .split 5, .shep 5 2 1 13 1 10 13, .shep 5 2 1 14 1 3 13, .shep 5 2 1 14 1 10 5,
+     .shep 5 2 1 14 1 10 13, .split 0, .split 1, .split 3, .split 2,
+     .ext .unit 2 2 14 1 10 14 0 0 5119, .shep 0 2 2 6 1 3 13, .shep 5 2 2 13 1 3 5,
+     .shep 0 2 3 6 1 2 5, .shep 0 3 2 6 1 2 5]
+    (by decide +kernel)
 
 private def leafBox_55 : BoxI :=
   ⟨94280000, 95710000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-730968), 2108564⟩
 
-private def leafTree_55 : Certificate :=
-  .split 1 95710000
-    (.split 3 2500250
-      (.split 2 91249124
-        (.split 4 6250624
-          (.split 1 94995000
-            (.split 3 1250124
-              (.split 4 5625562
-                (.split 2 90624062
-                  (.planar ⟨.exterior, 1, 1, 14, 3, 3, 13,
-                    0, 0, 50024461, 34977977, 37957844, 36498797, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                    0, 0, 41587522, 33313314, 36440326, 34912331, .unit⟩))
-                (.split 0 94995000
-                  (.split 3 625062
-                    (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                      0, 0, 48525316, 33313314, 37495902, 35471376, .unit⟩)
-                    (.split 1 94637500
-                      (.split 2 90624062
-                        (.planar ⟨.exterior, 1, 1, 16, 2, 3, 14,
-                          0, 0, 23596873, 34977977, 37262782, 36139571, .unit⟩)
-                        (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                          0, 0, 39876499, 33313314, 35715744, 34536608, .unit⟩))
-                      (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                        0, 0, 41617008, 33572914, 37495902, 35593768, .unit⟩)))
-                  (.planar ⟨.exterior, 2, 1, 16, 3, 3, 14,
-                    0, 0, 53874535, 33830524, 37957844, 35958447, .unit⟩)))
-              (.clamp
-                (.split 4 5625562
-                  (.split 2 90624062
-                    (.split 0 94995000
-                      (.split 1 94637500
-                        (.split 2 90311530
-                          (.planar ⟨.exterior, 1, 1, 14, 2, 10, 13,
-                            0, 0, 54249140, 35777186, 37262782, 36527653, .unit⟩)
-                          (.split 5 368300
-                            (.planar ⟨.exterior, 1, 1, 16, 2, 10, 13,
-                              0, 0, 50796229, 34977977, 36498802, 35746596, .unit⟩)
-                            (.planar ⟨.exterior, 1, 1, 16, 3, 3, 13,
-                              0, 0, 50796229, 34977977, 36498802, 35746596, .unit⟩)))
-                        (.planar ⟨.exterior, 1, 1, 16, 2, 3, 13,
-                          0, 0, 46072089, 35225311, 37495902, 36379449, .unit⟩))
-                      (.planar ⟨.exterior, 2, 1, 16, 2, 3, 13,
-                        0, 0, 55859412, 35470923, 37957844, 36736330, .unit⟩))
-                    (.split 0 94995000
-                      (.split 2 90936592
-                        (.split 5 346482
-                          (.planar ⟨.exterior, 1, 1, 16, 2, 10, 13,
-                            0, 0, 43157035, 34157221, 35958894, 35069521, .unit⟩)
-                          (.planar ⟨.exterior, 1, 1, 16, 3, 3, 13,
-                            0, 0, 43157035, 34157221, 35958894, 35069521, .unit⟩))
-                        (.split 5 312734
-                          (.shep 5 1 1 14 2 3 13)
-                          (.shep 5 1 1 16 2 3 13)))
-                      (.planar ⟨.exterior, 2, 1, 16, 2, 10, 13,
-                        0, 0, 47371682, 33830524, 36440326, 35160583, .unit⟩)))
-                  (.clamp
-                    (.split 2 90624062
-                      (.split 2 90311530
-                        (.planar ⟨.exterior, 1, 1, 16, 2, 3, 13,
-                          0, 0, 26557242, 35777186, 37957844, 36883099, .unit⟩)
-                        (.planar ⟨.exterior, 1, 1, 16, 2, 3, 13,
-                          0, 0, 48219707, 34977977, 37208138, 36109732, .unit⟩))
-                      (.split 5 217196
-                        (.shep 5 1 1 14 1 3 13)
-                        (.shep 5 1 1 16 2 3 13)))))))
-            (.split 3 1250124
-              (.split 4 5625562
-                (.planar ⟨.exterior, 1, 2, 14, 3, 3, 13,
-                  0, 0, 29806408, 33830524, 38415897, 36200408, .unit⟩)
-                (.planar ⟨.exterior, 1, 2, 16, 3, 3, 14,
-                  0, 0, 37943185, 33830524, 38415897, 36200408, .unit⟩))
-              (.split 0 94995000
-                (.split 2 90624062
-                  (.planar ⟨.exterior, 1, 2, 16, 2, 3, 13,
-                    0, 0, 54241022, 35470923, 37957844, 36736330, .unit⟩)
-                  (.split 5 274272
-                    (.shep 5 1 1 14 1 3 13)
-                    (.shep 5 1 1 14 2 3 13)))
-                (.clamp
-                  (.planar ⟨.exterior, 2, 2, 16, 2, 10, 13,
-                    0, 0, 59540264, 34341808, 38415897, 36440763, .unit⟩)))))
-          (.split 4 6875686
-            (.split 2 90624062
-              (.planar ⟨.exterior, 1, 1, 16, 2, 3, 14,
-                0, 0, 31749181, 34977977, 38415897, 36736765, .unit⟩)
-              (.planar ⟨.exterior, 1, 1, 16, 2, 3, 14,
-                0, 0, 16220940, 33313314, 36917212, 35161038, .unit⟩))
-            .gram))
-        (.split 4 6250624
-          (.split 3 1250124
-            (.split 2 91874186
-              (.split 0 94995000
-                (.split 4 5625562
-                  (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                    0, 0, 54821643, 31548589, 34845593, 33238504, .unit⟩)
-                  (.planar ⟨.exterior, 1, 1, 16, 3, 3, 14,
-                    0, 0, 33874718, 31548589, 34845593, 33238504, .unit⟩))
-                (.planar ⟨.exterior, 2, 1, 8, 3, 3, 14,
-                  0, 0, 60486539, 32094251, 35344003, 33758755, .unit⟩))
-              (.split 5 529372
-                (.shep 5 1 1 14 2 3 14)
-                (.shep 5 1 1 16 3 2 13)))
-            (.split 5 319716
-              (.shep 5 1 1 14 2 3 13)
-              (.shep 5 1 1 16 2 3 13)))
-          .gram))
-      (.clamp
-        (.split 2 91249124
-          (.split 3 3750374
-            (.split 4 6250624
-              (.split 2 90624062
-                (.split 1 94995000
-                  (.split 4 5625562
-                    (.split 3 3125312
-                      (.split 5 147204
-                        (.shep 5 1 1 14 1 10 5)
-                        (.shep 5 1 1 16 1 3 5))
-                      (.shep 5 1 1 16 1 10 5))
-                    (.shep 5 1 1 16 1 3 5))
-                  (.shep 5 1 1 14 1 3 5))
-                (.shep 5 1 1 16 1 3 5))
-              (.shep 5 1 1 16 1 3 13))
-            (.shep 5 1 1 16 1 3 5))
-          (.shep 5 1 1 16 1 3 5))))
-    (.clamp
-      (.split 3 2500250
-        (.split 4 6250624
-          (.split 2 91249124
-            (.split 3 1250124
-              (.planar ⟨.exterior, 1, 3, 16, 3, 3, 14,
-                0, 0, 44330214, 34339947, 39315995, 36915479, .unit⟩)
-              (.planar ⟨.exterior, 1, 3, 16, 2, 10, 13,
-                0, 0, 45111534, 34339947, 39315995, 36915479, .unit⟩))
-            (.split 0 94995000
-              (.clamp (.shep 5 1 2 14 2 2 13))
-              (.shep 0 1 2 6 2 2 13)))
-          .gram)
-        (.clamp (.shep 5 1 2 14 1 3 10))))
-
-private theorem leafCert_55 : Certified1 leafBox_55 :=
-  ⟨leafTree_55, by decide⟩
+private theorem leafCert_55 : Certified leafBox_55 :=
+  .of_steps []
+    [.split 1, .split 3, .split 2, .split 4, .split 1, .split 3, .split 4, .split 2,
+     .ext .unit 1 1 14 3 3 13 0 0 5002, .ext .unit 1 1 16 3 3 14 0 0 4159, .split 0, .split 3,
+     .ext .unit 1 1 16 3 3 14 0 0 4853, .split 1, .split 2, .ext .unit 1 1 16 2 3 14 0 0 2360,
+     .ext .unit 1 1 16 3 3 14 0 0 3988, .ext .unit 1 1 16 3 3 14 0 0 4162,
+     .ext .unit 2 1 16 3 3 14 0 0 5387, .clamp, .split 4, .split 2, .split 0, .split 1, .split 2,
+     .ext .unit 1 1 14 2 10 13 0 0 5425, .split 5, .ext .unit 1 1 16 2 10 13 0 0 5080,
+     .ext .unit 1 1 16 3 3 13 0 0 5080, .ext .unit 1 1 16 2 3 13 0 0 4607,
+     .ext .unit 2 1 16 2 3 13 0 0 5586, .split 0, .split 2, .splitAt 5 346482,
+     .ext .unit 1 1 16 2 10 13 0 0 4316, .ext .unit 1 1 16 3 3 13 0 0 4316, .split 5,
+     .shep 5 1 1 14 2 3 13, .shep 5 1 1 16 2 3 13, .ext .unit 2 1 16 2 10 13 0 0 4737, .clamp,
+     .split 2, .split 2, .ext .unit 1 1 16 2 3 13 0 0 2656, .ext .unit 1 1 16 2 3 13 0 0 4822,
+     .split 5, .shep 5 1 1 14 1 3 13, .shep 5 1 1 16 2 3 13, .split 3, .split 4,
+     .ext .unit 1 2 14 3 3 13 0 0 2981, .ext .unit 1 2 16 3 3 14 0 0 3794, .split 0, .split 2,
+     .ext .unit 1 2 16 2 3 13 0 0 5424, .split 5, .shep 5 1 1 14 1 3 13, .shep 5 1 1 14 2 3 13,
+     .clamp, .ext .unit 2 2 16 2 10 13 0 0 5954, .split 4, .split 2,
+     .ext .unit 1 1 16 2 3 14 0 0 3175, .ext .unit 1 1 16 2 3 14 0 0 1622, .gram, .split 4,
+     .split 3, .split 2, .split 0, .split 4, .ext .unit 1 1 16 3 3 14 0 0 5482,
+     .ext .unit 1 1 16 3 3 14 0 0 3387, .ext .unit 2 1 8 3 3 14 0 0 6049, .split 5,
+     .shep 5 1 1 14 2 3 14, .shep 5 1 1 16 3 2 13, .split 5, .shep 5 1 1 14 2 3 13,
+     .shep 5 1 1 16 2 3 13, .gram, .clamp, .split 2, .split 3, .split 4, .split 2, .split 1,
+     .split 4, .split 3, .split 5, .shep 5 1 1 14 1 10 5, .shep 5 1 1 16 1 3 5,
+     .shep 5 1 1 16 1 10 5, .shep 5 1 1 16 1 3 5, .shep 5 1 1 14 1 3 5, .shep 5 1 1 16 1 3 5,
+     .shep 5 1 1 16 1 3 13, .shep 5 1 1 16 1 3 5, .shep 5 1 1 16 1 3 5, .clamp, .split 3, .split 4,
+     .split 2, .split 3, .ext .unit 1 3 16 3 3 14 0 0 4433, .ext .unit 1 3 16 2 10 13 0 0 4511,
+     .split 0, .clamp, .shep 5 1 2 14 2 2 13, .shep 0 1 2 6 2 2 13, .gram, .clamp,
+     .shep 5 1 2 14 1 3 10]
+    (by decide +kernel)
 
 private def leafBox_56 : BoxI :=
   ⟨95710000, 97140000, 94280000, 97140000, 89999000, 92499250,
    0, 5000500, 5000500, 7500750, (-730968), 2108564⟩
 
-private def leafTree_56 : Certificate :=
-  .clamp
-    (.split 3 2500250
-      (.split 1 95710000
-        (.split 0 96425000
-          (.split 2 91249124
-            (.split 4 6250624
-              (.split 4 5625562
-                (.planar ⟨.exterior, 2, 1, 16, 3, 3, 13,
-                  0, 0, 49656850, 34339947, 38868551, 36678671, .unit⟩)
-                (.planar ⟨.exterior, 2, 1, 16, 2, 3, 14,
-                  0, 0, 62023230, 34339947, 38868551, 36678671, .unit⟩))
-              (.clamp
-                (.split 3 1250124
-                  (.shep 5 2 1 14 1 1 13)
-                  (.shep 5 2 1 14 1 2 13))))
-            (.split 3 1250124
-              (.shep 5 2 1 14 2 2 13)
-              (.shep 5 2 1 14 1 2 13)))
-          (.split 2 91249124
-            (.split 3 1250124
-              (.planar ⟨.exterior, 3, 1, 16, 3, 3, 14,
-                0, 0, 84905707, 34841921, 39315995, 37150778, .unit⟩)
-              (.shep 5 3 1 14 1 2 5))
-            (.shep 0 3 1 6 1 2 13)))
-        (.clamp
-          (.split 2 91249124
-            (.planar ⟨.exterior, 3, 3, 16, 2, 3, 14,
-              0, 0, 54240464, 35343999, 40202300, 37854650, .unit⟩)
-            (.shep 0 2 2 6 1 2 13))))
-      (.clamp (.shep 5 2 1 14 1 3 10)))
-
-private theorem leafCert_56 : Certified1 leafBox_56 :=
-  ⟨leafTree_56, by decide⟩
+private theorem leafCert_56 : Certified leafBox_56 :=
+  .of_steps []
+    [.clamp, .split 3, .split 1, .split 0, .split 2, .split 4, .split 4,
+     .ext .unit 2 1 16 3 3 13 0 0 4966, .ext .unit 2 1 16 2 3 14 0 0 6202, .clamp, .split 3,
+     .shep 5 2 1 14 1 1 13, .shep 5 2 1 14 1 2 13, .split 3, .shep 5 2 1 14 2 2 13,
+     .shep 5 2 1 14 1 2 13, .split 2, .split 3, .ext .unit 3 1 16 3 3 14 0 0 8491,
+     .shep 5 3 1 14 1 2 5, .shep 0 3 1 6 1 2 13, .clamp, .split 2,
+     .ext .unit 3 3 16 2 3 14 0 0 5424, .shep 0 2 2 6 1 2 13, .clamp, .shep 5 2 1 14 1 3 10]
+    (by decide +kernel)
 
 private def leafBox_57 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 92499250, 94999500,
    0, 5000500, 5000500, 7500750, (-3570500), 2108564⟩
 
-private def leafTree_57 : Certificate :=
-  .split 0 95710000
-    (.split 1 95710000
-      (.split 3 2500250
-        (.split 2 93749374
-          (.split 0 94995000
-            (.split 1 94995000
-              (.split 4 6250624
-                (.split 2 93124312
-                  (.clamp
-                    (.split 4 5625562
-                      (.split 5 (-857178)
-                        (.split 3 1250124
-                          (.shep 5 1 1 14 2 10 14)
-                          (.shep 5 1 1 14 1 10 14))
-                        (.shep 5 1 1 14 2 3 13))
-                      .gram))
-                  .gram)
-                .gram)
-              (.shep 0 1 1 6 1 2 13))
-            (.shep 0 1 1 6 1 2 13))
-          .gram)
-        (.clamp (.shep 5 1 1 14 1 10 13)))
-      .gram)
-    (.shep 0 2 1 6 1 2 5)
-
-private theorem leafCert_57 : Certified1 leafBox_57 :=
-  ⟨leafTree_57, by decide⟩
+private theorem leafCert_57 : Certified leafBox_57 :=
+  .of_steps []
+    [.split 0, .split 1, .split 3, .split 2, .split 0, .split 1, .split 4, .split 2, .clamp,
+     .split 4, .split 5, .split 3, .shep 5 1 1 14 2 10 14, .shep 5 1 1 14 1 10 14,
+     .shep 5 1 1 14 2 3 13, .gram, .gram, .gram, .shep 0 1 1 6 1 2 13, .shep 0 1 1 6 1 2 13, .gram,
+     .clamp, .shep 5 1 1 14 1 10 13, .gram, .shep 0 2 1 6 1 2 5]
+    (by decide +kernel)
 
 private def leafBox_58 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 89999000, 94999500,
    0, 5000500, 7500750, 10001000, (-3570500), 2108564⟩
 
-private def leafTree_58 : Certificate :=
-  .gram
+private theorem leafCert_58 : Certified leafBox_58 :=
+  .of_steps []
+    [.gram]
+    (by decide +kernel)
 
-private theorem leafCert_58 : Certified1 leafBox_58 :=
-  ⟨leafTree_58, by decide⟩
-
-private def localSubs : SubTree :=
-  .node 29
-  (.node 14
-  (.node 7
-  (.node 3
-  (.node 1
-  (.leaf 0 leafBox_0)
-  (.node 2
-  (.leaf 1 leafBox_1)
-  (.leaf 2 leafBox_2)))
-  (.node 5
-  (.node 4
-  (.leaf 3 leafBox_3)
-  (.leaf 4 leafBox_4))
-  (.node 6
-  (.leaf 5 leafBox_5)
-  (.leaf 6 leafBox_6))))
-  (.node 10
-  (.node 8
-  (.leaf 7 leafBox_7)
-  (.node 9
-  (.leaf 8 leafBox_8)
-  (.leaf 9 leafBox_9)))
-  (.node 12
-  (.node 11
-  (.leaf 10 leafBox_10)
-  (.leaf 11 leafBox_11))
-  (.node 13
-  (.leaf 12 leafBox_12)
-  (.leaf 13 leafBox_13)))))
-  (.node 21
-  (.node 17
-  (.node 15
-  (.leaf 14 leafBox_14)
-  (.node 16
-  (.leaf 15 leafBox_15)
-  (.leaf 16 leafBox_16)))
-  (.node 19
-  (.node 18
-  (.leaf 17 leafBox_17)
-  (.leaf 18 leafBox_18))
-  (.node 20
-  (.leaf 19 leafBox_19)
-  (.leaf 20 leafBox_20))))
-  (.node 25
-  (.node 23
-  (.node 22
-  (.leaf 21 leafBox_21)
-  (.leaf 22 leafBox_22))
-  (.node 24
-  (.leaf 23 leafBox_23)
-  (.leaf 24 leafBox_24)))
-  (.node 27
-  (.node 26
-  (.leaf 25 leafBox_25)
-  (.leaf 26 leafBox_26))
-  (.node 28
-  (.leaf 27 leafBox_27)
-  (.leaf 28 leafBox_28))))))
-  (.node 44
-  (.node 36
-  (.node 32
-  (.node 30
-  (.leaf 29 leafBox_29)
-  (.node 31
-  (.leaf 30 leafBox_30)
-  (.leaf 31 leafBox_31)))
-  (.node 34
-  (.node 33
-  (.leaf 32 leafBox_32)
-  (.leaf 33 leafBox_33))
-  (.node 35
-  (.leaf 34 leafBox_34)
-  (.leaf 35 leafBox_35))))
-  (.node 40
-  (.node 38
-  (.node 37
-  (.leaf 36 leafBox_36)
-  (.leaf 37 leafBox_37))
-  (.node 39
-  (.leaf 38 leafBox_38)
-  (.leaf 39 leafBox_39)))
-  (.node 42
-  (.node 41
-  (.leaf 40 leafBox_40)
-  (.leaf 41 leafBox_41))
-  (.node 43
-  (.leaf 42 leafBox_42)
-  (.leaf 43 leafBox_43)))))
-  (.node 51
-  (.node 47
-  (.node 45
-  (.leaf 44 leafBox_44)
-  (.node 46
-  (.leaf 45 leafBox_45)
-  (.leaf 46 leafBox_46)))
-  (.node 49
-  (.node 48
-  (.leaf 47 leafBox_47)
-  (.leaf 48 leafBox_48))
-  (.node 50
-  (.leaf 49 leafBox_49)
-  (.leaf 50 leafBox_50))))
-  (.node 55
-  (.node 53
-  (.node 52
-  (.leaf 51 leafBox_51)
-  (.leaf 52 leafBox_52))
-  (.node 54
-  (.leaf 53 leafBox_53)
-  (.leaf 54 leafBox_54)))
-  (.node 57
-  (.node 56
-  (.leaf 55 leafBox_55)
-  (.leaf 56 leafBox_56))
-  (.node 58
-  (.leaf 57 leafBox_57)
-  (.leaf 58 leafBox_58))))))
-
-private theorem localSubs_ok : SubTreeAll Certified1 localSubs :=
-  ⟨⟨⟨⟨⟨leafCert_0,
-  ⟨leafCert_1,
-  leafCert_2⟩⟩,
-  ⟨⟨leafCert_3,
-  leafCert_4⟩,
-  ⟨leafCert_5,
-  leafCert_6⟩⟩⟩,
-  ⟨⟨leafCert_7,
-  ⟨leafCert_8,
-  leafCert_9⟩⟩,
-  ⟨⟨leafCert_10,
-  leafCert_11⟩,
-  ⟨leafCert_12,
-  leafCert_13⟩⟩⟩⟩,
-  ⟨⟨⟨leafCert_14,
-  ⟨leafCert_15,
-  leafCert_16⟩⟩,
-  ⟨⟨leafCert_17,
-  leafCert_18⟩,
-  ⟨leafCert_19,
-  leafCert_20⟩⟩⟩,
-  ⟨⟨⟨leafCert_21,
-  leafCert_22⟩,
-  ⟨leafCert_23,
-  leafCert_24⟩⟩,
-  ⟨⟨leafCert_25,
-  leafCert_26⟩,
-  ⟨leafCert_27,
-  leafCert_28⟩⟩⟩⟩⟩,
-  ⟨⟨⟨⟨leafCert_29,
-  ⟨leafCert_30,
-  leafCert_31⟩⟩,
-  ⟨⟨leafCert_32,
-  leafCert_33⟩,
-  ⟨leafCert_34,
-  leafCert_35⟩⟩⟩,
-  ⟨⟨⟨leafCert_36,
-  leafCert_37⟩,
-  ⟨leafCert_38,
-  leafCert_39⟩⟩,
-  ⟨⟨leafCert_40,
-  leafCert_41⟩,
-  ⟨leafCert_42,
-  leafCert_43⟩⟩⟩⟩,
-  ⟨⟨⟨leafCert_44,
-  ⟨leafCert_45,
-  leafCert_46⟩⟩,
-  ⟨⟨leafCert_47,
-  leafCert_48⟩,
-  ⟨leafCert_49,
-  leafCert_50⟩⟩⟩,
-  ⟨⟨⟨leafCert_51,
-  leafCert_52⟩,
-  ⟨leafCert_53,
-  leafCert_54⟩⟩,
-  ⟨⟨leafCert_55,
-  leafCert_56⟩,
-  ⟨leafCert_57,
-  leafCert_58⟩⟩⟩⟩⟩⟩
+private def localSubs : List { c : BoxI // Certified c } :=
+  [⟨leafBox_0, leafCert_0⟩, ⟨leafBox_1, leafCert_1⟩, ⟨leafBox_2, leafCert_2⟩,
+   ⟨leafBox_3, leafCert_3⟩, ⟨leafBox_4, leafCert_4⟩, ⟨leafBox_5, leafCert_5⟩,
+   ⟨leafBox_6, leafCert_6⟩, ⟨leafBox_7, leafCert_7⟩, ⟨leafBox_8, leafCert_8⟩,
+   ⟨leafBox_9, leafCert_9⟩, ⟨leafBox_10, leafCert_10⟩, ⟨leafBox_11, leafCert_11⟩,
+   ⟨leafBox_12, leafCert_12⟩, ⟨leafBox_13, leafCert_13⟩, ⟨leafBox_14, leafCert_14⟩,
+   ⟨leafBox_15, leafCert_15⟩, ⟨leafBox_16, leafCert_16⟩, ⟨leafBox_17, leafCert_17⟩,
+   ⟨leafBox_18, leafCert_18⟩, ⟨leafBox_19, leafCert_19⟩, ⟨leafBox_20, leafCert_20⟩,
+   ⟨leafBox_21, leafCert_21⟩, ⟨leafBox_22, leafCert_22⟩, ⟨leafBox_23, leafCert_23⟩,
+   ⟨leafBox_24, leafCert_24⟩, ⟨leafBox_25, leafCert_25⟩, ⟨leafBox_26, leafCert_26⟩,
+   ⟨leafBox_27, leafCert_27⟩, ⟨leafBox_28, leafCert_28⟩, ⟨leafBox_29, leafCert_29⟩,
+   ⟨leafBox_30, leafCert_30⟩, ⟨leafBox_31, leafCert_31⟩, ⟨leafBox_32, leafCert_32⟩,
+   ⟨leafBox_33, leafCert_33⟩, ⟨leafBox_34, leafCert_34⟩, ⟨leafBox_35, leafCert_35⟩,
+   ⟨leafBox_36, leafCert_36⟩, ⟨leafBox_37, leafCert_37⟩, ⟨leafBox_38, leafCert_38⟩,
+   ⟨leafBox_39, leafCert_39⟩, ⟨leafBox_40, leafCert_40⟩, ⟨leafBox_41, leafCert_41⟩,
+   ⟨leafBox_42, leafCert_42⟩, ⟨leafBox_43, leafCert_43⟩, ⟨leafBox_44, leafCert_44⟩,
+   ⟨leafBox_45, leafCert_45⟩, ⟨leafBox_46, leafCert_46⟩, ⟨leafBox_47, leafCert_47⟩,
+   ⟨leafBox_48, leafCert_48⟩, ⟨leafBox_49, leafCert_49⟩, ⟨leafBox_50, leafCert_50⟩,
+   ⟨leafBox_51, leafCert_51⟩, ⟨leafBox_52, leafCert_52⟩, ⟨leafBox_53, leafCert_53⟩,
+   ⟨leafBox_54, leafCert_54⟩, ⟨leafBox_55, leafCert_55⟩, ⟨leafBox_56, leafCert_56⟩,
+   ⟨leafBox_57, leafCert_57⟩, ⟨leafBox_58, leafCert_58⟩]
 
 /-- Certified intermediate sub-box 5.0 of the 6D Gram domain. -/
 @[expose] def midBox5b0 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 82498250, 84998500,
    0, 2500250, 2500250, 5000500, (-2114376), 1708014⟩
 
-private def midTree_0 : Certificate :=
-  .clamp
-    (.split 1 95710000
-      (.clamp
-        (.split 0 95710000
-          (.subbox 0)
-          (.clamp
-            (.split 2 83748374
-              (.subbox 1)
-              (.clamp
-                (.split 0 96425000
-                  (.subbox 2)
-                  (.clamp
-                    (.split 4 3750374
-                      (.clamp
-                        (.split 1 94995000
-                          (.subbox 3)
-                          (.subbox 4)))
-                      (.subbox 5)))))))))
-      (.clamp
-        (.split 0 95710000
-          (.clamp
-            (.split 2 83748374
-              (.subbox 6)
-              (.clamp
-                (.split 4 3750374
-                  (.clamp
-                    (.split 1 96425000
-                      (.subbox 7)
-                      (.clamp
-                        (.split 0 94995000
-                          (.subbox 8)
-                          (.clamp
-                            (.split 3 1250124
-                              (.clamp
-                                (.split 2 84373436
-                                  (.subbox 9)
-                                  (.subbox 10)))
-                              (.subbox 11)))))))
-                  (.clamp
-                    (.split 1 96425000
-                      (.subbox 12)
-                      (.subbox 13)))))))
-          (.clamp
-            (.split 5 (-191264)
-              (.subbox 14)
-              (.clamp
-                (.split 4 3750374
-                  (.clamp
-                    (.split 5 708208
-                      (.split 3 1250124
-                        (.subbox 15)
-                        (.subbox 16))
-                      (.subbox 17)))
-                  (.subbox 18))))))))
-
-theorem midCert_5_0 : Certified2 midBox5b0 :=
-  ⟨localSubs, midTree_0, localSubs_ok, by decide⟩
+theorem midCert_5_0 : Certified midBox5b0 :=
+  .of_steps localSubs
+    [.clamp, .split 1, .clamp, .split 0, .sub 0, .clamp, .splitAt 2 83748374, .sub 1, .clamp,
+     .split 0, .sub 2, .clamp, .splitAt 4 3750374, .clamp, .split 1, .sub 3, .sub 4, .sub 5, .clamp,
+     .split 0, .clamp, .splitAt 2 83748374, .sub 6, .clamp, .splitAt 4 3750374, .clamp, .split 1,
+     .sub 7, .clamp, .split 0, .sub 8, .clamp, .splitAt 3 1250124, .clamp, .splitAt 2 84373436,
+     .sub 9, .sub 10, .sub 11, .clamp, .split 1, .sub 12, .sub 13, .clamp, .splitAt 5 (-191264),
+     .sub 14, .clamp, .splitAt 4 3750374, .clamp, .split 5, .splitAt 3 1250124, .sub 15, .sub 16,
+     .sub 17, .sub 18]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 5.1 of the 6D Gram domain. -/
 @[expose] def midBox5b1 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 88748874, 89999000,
    0, 2500250, 2500250, 5000500, (-194308), 2441878⟩
 
-private def midTree_1 : Certificate :=
-  .clamp
-    (.split 4 3750374
-      (.clamp
-        (.split 5 1112832
-          (.split 1 94995000
-            (.split 0 94995000
-              (.split 3 1250124
-                (.subbox 19)
-                (.split 2 89373936
-                  (.subbox 20)
-                  (.subbox 21)))
-              (.subbox 22))
-            (.subbox 23))
-          (.clamp
-            (.split 3 1250124
-              (.subbox 24)
-              (.subbox 25)))))
-      (.clamp
-        (.split 1 94995000
-          (.clamp
-            (.split 0 94995000
-              (.clamp
-                (.split 5 1016260
-                  (.split 3 1250124
-                    (.subbox 26)
-                    (.split 2 89373936
-                      (.split 4 4375436
-                        (.subbox 27)
-                        (.subbox 28))
-                      (.subbox 29)))
-                  (.subbox 30)))
-              (.subbox 31)))
-          (.subbox 32))))
-
-theorem midCert_5_1 : Certified2 midBox5b1 :=
-  ⟨localSubs, midTree_1, localSubs_ok, by decide⟩
+theorem midCert_5_1 : Certified midBox5b1 :=
+  .of_steps localSubs
+    [.clamp, .splitAt 4 3750374, .clamp, .split 5, .split 1, .split 0, .splitAt 3 1250124, .sub 19,
+     .splitAt 2 89373936, .sub 20, .sub 21, .sub 22, .sub 23, .clamp, .splitAt 3 1250124, .sub 24,
+     .sub 25, .clamp, .split 1, .clamp, .split 0, .clamp, .split 5, .splitAt 3 1250124, .sub 26,
+     .splitAt 2 89373936, .splitAt 4 4375436, .sub 27, .sub 28, .sub 29, .sub 30, .sub 31, .sub 32]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 5.2 of the 6D Gram domain. -/
 @[expose] def midBox5b2 : BoxI :=
   ⟨94280000, 95710000, 94280000, 95710000, 87498750, 88748874,
    2500250, 3750374, 3750374, 5000500, (-378908), 1577395⟩
 
-private def midTree_2 : Certificate :=
-  .clamp
-    (.split 5 599238
-      (.split 1 94995000
-        (.split 0 94995000
-          (.split 2 88123812
-            (.split 4 4375436
-              (.split 3 3125312
-                (.subbox 33)
-                (.subbox 34))
-              (.subbox 35))
-            (.split 4 4375436
-              (.split 3 3125312
-                (.subbox 36)
-                (.split 5 110164
-                  (.subbox 37)
-                  (.subbox 38)))
-              (.split 3 3125312
-                (.subbox 39)
-                (.split 5 110164
-                  (.subbox 40)
-                  (.subbox 41)))))
-          (.split 2 88123812
-            (.split 4 4375436
-              (.subbox 42)
-              (.subbox 43))
-            (.subbox 44)))
-        (.split 0 94995000
-          (.split 2 88123812
-            (.split 4 4375436
-              (.subbox 45)
-              (.subbox 46))
-            (.subbox 47))
-          (.subbox 48)))
-      (.clamp
-        (.split 0 94995000
-          (.subbox 49)
-          (.subbox 50))))
-
-theorem midCert_5_2 : Certified2 midBox5b2 :=
-  ⟨localSubs, midTree_2, localSubs_ok, by decide⟩
+theorem midCert_5_2 : Certified midBox5b2 :=
+  .of_steps localSubs
+    [.clamp, .split 5, .split 1, .split 0, .split 2, .splitAt 4 4375436, .split 3, .sub 33, .sub 34,
+     .sub 35, .splitAt 4 4375436, .split 3, .sub 36, .splitAt 5 110164, .sub 37, .sub 38, .split 3,
+     .sub 39, .splitAt 5 110164, .sub 40, .sub 41, .split 2, .splitAt 4 4375436, .sub 42, .sub 43,
+     .sub 44, .split 0, .split 2, .splitAt 4 4375436, .sub 45, .sub 46, .sub 47, .sub 48, .clamp,
+     .split 0, .sub 49, .sub 50]
+    (by decide +kernel)
 
 /-- Certified intermediate sub-box 5.3 of the 6D Gram domain. -/
 @[expose] def midBox5b3 : BoxI :=
   ⟨94280000, 97140000, 94280000, 97140000, 89999000, 94999500,
    0, 5000500, 5000500, 10001000, (-3570500), 2860000⟩
 
-private def midTree_3 : Certificate :=
-  .clamp
-    (.split 4 7500750
-      (.split 2 92499250
-        (.split 5 (-730968)
-          (.split 0 95710000
-            (.split 1 95710000
-              (.split 3 2500250
-                (.subbox 51)
-                (.subbox 52))
-              (.subbox 53))
-            (.subbox 54))
-          (.split 0 95710000
-            (.subbox 55)
-            (.subbox 56)))
-        (.subbox 57))
-      (.subbox 58))
-
-theorem midCert_5_3 : Certified2 midBox5b3 :=
-  ⟨localSubs, midTree_3, localSubs_ok, by decide⟩
+theorem midCert_5_3 : Certified midBox5b3 :=
+  .of_steps localSubs
+    [.clamp, .split 4, .split 2, .split 5, .split 0, .split 1, .split 3, .sub 51, .sub 52, .sub 53,
+     .sub 54, .split 0, .sub 55, .sub 56, .sub 57, .sub 58]
+    (by decide +kernel)
 
 end Cslib.Circuits.Frontier.Gaussian.PairBound.Cert

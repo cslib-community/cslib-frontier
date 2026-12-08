@@ -237,7 +237,7 @@ private theorem prop_random_limit {P Q : Type} [Finite P] [Finite Q] {w : P → 
 /-- Proof of Proposition A.8, the values of `σ`: on a finite set `T` of new points, a random map
 with finitely many values at each `o` takes finitely many values `π_l`. With their probabilities
 `θ_l`, the expectation of any function of the map is a finite mean. -/
-private theorem prop_random_values {Y Q Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω)
+private theorem prop_random_values {Y Q Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
     [IsProbabilityMeasure μ] (σ : Q → Ω → Y)
     (hfin : ∀ κ, (Set.range (σ κ)).Finite) (hmeas : ∀ κ y, MeasurableSet (σ κ ⁻¹' {y}))
         (T : Finset Q) :
@@ -280,8 +280,8 @@ end Random
 from `Y`, and let `σ` be a random map `Y ∪ Q → Y` that is the identity on `Y`, with finitely many
 values at each `o`. Then some price on `Y ∪ Q` extends `w` and satisfies `|oo'| ≤ E |σ(o)σ(o')|` for
 all `o, o'`. -/
-theorem IsPrice.exists_extend_random {Y Q : Type} {w : Y → Y → ℝ} (hw : IsPrice K w)
-    {Ω : Type} [MeasurableSpace Ω] (μ : Measure Ω)
+theorem IsPrice.exists_extend_random {Y Q : Type*} {w : Y → Y → ℝ} (hw : IsPrice K w)
+    {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
     [IsProbabilityMeasure μ] (σ : Q → Ω → Y) (hfin : ∀ κ, (Set.range (σ κ)).Finite)
     (hmeas : ∀ κ y, MeasurableSet (σ κ ⁻¹' {y})) :
     ∃ w' : Y ⊕ Q → Y ⊕ Q → ℝ, IsPrice K w' ∧ (∀ y y', w' (Sum.inl y) (Sum.inl y') = w y y') ∧
@@ -308,23 +308,27 @@ theorem IsPrice.exists_extend_random {Y Q : Type} {w : Y → Y → ℝ} (hw : Is
     Finset.univ.biUnion fun κ : T => Finset.univ.image fun l => π l κ
   have hR : ∀ l κ, π l κ ∈ R := fun l κ => Finset.mem_union_right _
     (Finset.mem_biUnion.2 ⟨κ, Finset.mem_univ κ, Finset.mem_image_of_mem _ (Finset.mem_univ l)⟩)
-  obtain ⟨v, hv, hv1, hv2⟩ := prop_random_limit (IsPrice.comp hw (Subtype.val : R → Y)) θ hθ hθ1
-    fun l κ => (⟨π l κ, hR l κ⟩ : R)
+  let eR : R ≃ Fin R.card := R.equivFin
+  let eT : T ≃ Fin T.card := T.equivFin
+  obtain ⟨v, hv, hv1, hv2⟩ := prop_random_limit
+    (IsPrice.comp hw (fun i : Fin R.card => (eR.symm i : Y))) θ hθ hθ1
+    fun l j => eR ⟨π l (eT.symm j), hR l (eT.symm j)⟩
   -- the points of S among those of Y₀ ∪ Q₀, and their places under a map Q₀ → Y
-  let g : S → R ⊕ T := fun a => match a with
-    | ⟨Sum.inl y, hy⟩ => Sum.inl ⟨y, Finset.mem_union_left _ (Finset.mem_preimage.2 hy)⟩
-    | ⟨Sum.inr κ, hκ⟩ => Sum.inr ⟨κ, Finset.mem_preimage.2 hκ⟩
+  let g : S → Fin R.card ⊕ Fin T.card := fun a => match a with
+    | ⟨Sum.inl y, hy⟩ => Sum.inl (eR ⟨y, Finset.mem_union_left _ (Finset.mem_preimage.2 hy)⟩)
+    | ⟨Sum.inr κ, hκ⟩ => Sum.inr (eT ⟨κ, Finset.mem_preimage.2 hκ⟩)
   let place : (T → Y) → S → Y := fun f a => match a with
     | ⟨Sum.inl y, _⟩ => y
     | ⟨Sum.inr κ, hκ⟩ => f ⟨κ, Finset.mem_preimage.2 hκ⟩
   have hg : ∀ l (a : S),
-      ((Sum.elim id (fun κ => (⟨π l κ, hR l κ⟩ : R)) (g a) : R) : Y) = place (π l) a := by
-    rintro l ⟨y | κ, ha⟩ <;> rfl
+      ((eR.symm (Sum.elim id (fun j => eR ⟨π l (eT.symm j), hR l (eT.symm j)⟩) (g a)) : R) : Y) =
+        place (π l) a := by
+    rintro l ⟨y | κ, ha⟩ <;> simp [g, place]
   have hσ : ∀ ω (a : S), Sum.elim id (fun κ => σ κ ω) a.val = place (fun κ : T => σ κ ω) a := by
     rintro ω ⟨y | κ, ha⟩ <;> rfl
   refine ⟨fun a b => v (g a) (g b), IsPrice.comp hv g, fun a b => ⟨?_, ?_⟩⟩
   · obtain ⟨y | κ, ha⟩ := a <;> obtain ⟨y' | κ', hb⟩ := b
-    · exact (hv1 ⟨y, _⟩ ⟨y', _⟩).ge
+    · simpa [A, g] using (hv1 (eR ⟨y, _⟩) (eR ⟨y', _⟩)).ge
     all_goals exact hv.nonneg _ _
   · refine (hv2 (g a) (g b)).trans (le_of_eq ?_)
     change _ = ∫ ω, w (Sum.elim id (fun κ => σ κ ω) a.val) (Sum.elim id (fun κ => σ κ ω) b.val) ∂μ
@@ -333,8 +337,8 @@ theorem IsPrice.exists_extend_random {Y Q : Type} {w : Y → Y → ℝ} (hw : Is
 
 /-- Proposition A.8 for a random map with finitely many values `σ_l`, taken with probabilities
 `θ_l`. -/
-theorem IsPrice.exists_extend_of_weights {Y Q : Type} {w : Y → Y → ℝ} (hw : IsPrice K w)
-    {Λ : Type} [Fintype Λ] (θ : Λ → ℝ)
+theorem IsPrice.exists_extend_of_weights {Y Q : Type*} {w : Y → Y → ℝ} (hw : IsPrice K w)
+    {Λ : Type*} [Fintype Λ] (θ : Λ → ℝ)
     (hθ : ∀ l, 0 ≤ θ l) (hθ1 : ∑ l, θ l = 1) (σ : Λ → Q → Y) :
     ∃ w' : Y ⊕ Q → Y ⊕ Q → ℝ, IsPrice K w' ∧ (∀ y y', w' (Sum.inl y) (Sum.inl y') = w y y') ∧
       ∀ o o', w' o o' ≤ ∑ l, θ l * w (Sum.elim id (σ l) o) (Sum.elim id (σ l) o') := by

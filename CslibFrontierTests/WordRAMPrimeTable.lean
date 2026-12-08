@@ -42,10 +42,9 @@ private def observe (n : ℕ) : Option (List ℕ × ℕ) :=
 example : observe 0 = some ([0], 0) ∧ observe 1 = some ([0, 0], 0) ∧
     observe 2 = some ([0, 0, 1], 1) := by decide
 
--- This concrete interpreter traverses all trial divisions up to ten and their register maps.
-set_option maxRecDepth 4096 in
+attribute [local irreducible] observe in
 /-- The complete bitmap overwrites nonzero memory and counts all four primes up to ten. -/
-example : observe 10 = some ([0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0], 4) := by decide
+example : observe 10 = some ([0, 0, 1, 1, 0, 1, 0, 1, 0, 0, 0], 4) := by decide +kernel
 
 /-- The quantitative complete-table contract has a satisfiable frame and fit instance. -/
 example : ∃ y, ExecWithin 8 PrimeTable.program (tableInput 10) y 943 ∧

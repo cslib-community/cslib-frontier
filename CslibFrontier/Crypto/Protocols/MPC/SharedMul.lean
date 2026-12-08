@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
-public import CslibFrontier.Probability.PMF.Bind
 public import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Ideal $\text{OT}_1^4$, 2-Party Shared Multiplication, and Pairwise $m$-Party Reduction
