@@ -458,6 +458,12 @@ theorem packLimbs_congr {c n : ℕ} {f g : ℕ → ℕ} (h : ∀ i < n, f i = g 
   | succ n ih =>
     rw [packLimbs, packLimbs, ih (fun i hi => h i (Nat.lt_succ_of_lt hi)), h n (Nat.lt_succ_self n)]
 
+/-- Packing the all-zero limb sequence yields `0`. -/
+theorem packLimbs_zero_fn (c n : ℕ) : packLimbs c n (fun _ => 0) = 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [packLimbs, ih, Nat.zero_and, Nat.zero_shiftLeft, Nat.xor_zero]
+
 theorem packLimbs_lt (c n : ℕ) (f : ℕ → ℕ) :
     packLimbs c n f < 2 ^ (n * c) := by
   induction n with

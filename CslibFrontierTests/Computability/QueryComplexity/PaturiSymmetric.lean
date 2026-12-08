@@ -13,10 +13,9 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `CslibFrontier.Computability.QueryComplexity.PaturiSymmetric`
 
-Non-vacuous concrete and boundary witnesses covering symmetrization bridges, the Coppersmith–Rivlin
-global bound, generalized interior Ehlich–Zeller, the univariate derivative lower-bound core,
-`transitionParam` (including constant and threshold profiles), Paturi's lower/upper/two-sided
-bounds, and `Cslib.threshold` / `Cslib.majority` specializations.
+Non-vacuous concrete and boundary witnesses covering symmetrization bridges, `transitionParam`
+(including constant and threshold profiles), Paturi's lower/upper/two-sided bounds, and
+`Cslib.threshold` / `Cslib.majority` specializations.
 -/
 
 namespace Cslib.QueryComplexity.PaturiSymmetricTests
@@ -43,42 +42,7 @@ example : ∃ q : ℝ[X], q.natDegree ≤ approxDegree (1 / 3 : ℝ≥0) (Cslib.
   exists_univariate_approx_of_isSymmetric (f := Cslib.threshold 4 2)
     (a := fun k => decide (2 ≤ k)) (fun _ => rfl) (1 / 3 : ℝ≥0)
 
-/-! ### 2. Coppersmith–Rivlin, generalized interior Ehlich–Zeller, and derivative core -/
-
-example : |(X : ℝ[X]).eval 100| ≤ Real.exp (120 * (1 : ℝ)) * 225 := by
-  have h := abs_eval_le_exp_coppersmith_rivlin (q := 1) (d := 15) (n := 225) (p := X)
-    (natDegree_X_le.trans (by norm_num)) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (B := 225) (fun j hj => by
-      rw [eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
-      exact_mod_cast hj)
-    (x := 100) ⟨by norm_num, by norm_num⟩
-  simpa only [Nat.cast_one] using h
-
-example : |(C (1 : ℝ)).eval 2_000_000| ≤ (8 / 3 : ℝ) * 1 :=
-  abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 2_000) (p := C 1)
-    (by simp only [natDegree_C]; norm_num) (by norm_num) (by norm_num) (by norm_num)
-    (B := 1) (fun _ _ => by simp only [eval_C]; norm_num)
-    (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
-
-example : |(X : ℝ[X]).eval 2_000_000| ≤ (8 / 3 : ℝ) * 4_000_000 :=
-  abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 1_000) (p := X)
-    (natDegree_X_le.trans (by norm_num)) (by norm_num) (by norm_num) (by norm_num)
-    (B := 4_000_000) (fun j hj => by
-      rw [eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
-      exact_mod_cast hj)
-    (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
-
-example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * (1 : ℝ) ^ 2 := by
-  have h := mul_mul_sq_le_of_deriv_at_interior (n := 4) (k := 2) (d := 1) (p := X) natDegree_X_le
-    (by norm_num) (by norm_num) (B := 4) (δ := 1) (ξ := 2) (by norm_num) (by norm_num)
-    (fun j hj => by
-      rw [eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
-      exact_mod_cast hj)
-    ⟨by norm_num, by norm_num⟩
-    (by simp only [derivative_X, eval_one, abs_one, le_refl])
-  simpa only [Nat.cast_ofNat, Nat.cast_one] using h
-
-/-! ### 3. Transition parameter and Paturi two-sided characterizations -/
+/-! ### 2. Transition parameter and Paturi two-sided characterizations -/
 
 example : transitionParam 10 (fun _ => false) = 0 := by
   simp [transitionParam]

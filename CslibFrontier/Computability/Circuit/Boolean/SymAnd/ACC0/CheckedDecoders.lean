@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.CompressionPolyTime
 import CslibFrontier.Computability.Circuit.Boolean.ACC0.CodeLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
 /-!
 # Checked `ACC⁰` decoders for polynomial-time functions under `P ⊆ ACC⁰`

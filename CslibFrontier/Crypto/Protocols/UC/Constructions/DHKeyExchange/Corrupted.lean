@@ -511,10 +511,12 @@ private theorem foldl_backdoor_preserves {F : DecodablePrimeOrderGroupFamily}
 
 /-! ### Exact simulation for nonempty corruption sets -/
 
-private theorem fin2_peer_ne (i : Fin 2) : 1 - i ≠ i := by
+/-- Peer index `1 - i` differs from `i` in `Fin 2`. -/
+theorem fin2_peer_ne (i : Fin 2) : 1 - i ≠ i := by
   fin_cases i <;> decide
 
-private theorem fin2_peer_mem {C : Finset (Fin 2)} (hC : C.Nonempty) {j : Fin 2} (hj : j ∉ C) :
+/-- Complement `1 - j` belongs to any nonempty subset `C : Finset (Fin 2)` missing `j`. -/
+theorem fin2_peer_mem {C : Finset (Fin 2)} (hC : C.Nonempty) {j : Fin 2} (hj : j ∉ C) :
     1 - j ∈ C := by
   rcases hC with ⟨k, hk⟩
   fin_cases k <;> fin_cases j <;> simp_all

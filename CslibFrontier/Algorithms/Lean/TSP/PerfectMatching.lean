@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TSP.Shortcut
 public import CslibFrontier.Algorithms.Lean.VertexCover.Matching
+public import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.ArgMin
 
 /-!

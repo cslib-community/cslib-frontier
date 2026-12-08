@@ -56,8 +56,10 @@ The proof refines the one of `Unbounded.two_pow_le_size_of_computes_parity` in t
 ## Main results
 
 * `Cslib.Circuits.Boolean.Unbounded.shallow_trace_of_forall_ne_not`: negations keep wires shallow.
-* `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith`:
-  random restrictions make the gates of small AND/OR depth shallow, stage by stage.
+* `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map`,
+  `Cslib.Circuits.Boolean.Unbounded.two_pow_mul_card_filter_exists_not_shallow_le_depthWith`:
+  random restrictions (optionally lifted through an extension- and free-count-preserving map) make
+  the gates of small AND/OR depth shallow, stage by stage.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_card_andOr_of_computes_parity`: Håstad's theorem
   with the sharp exponent, counting conjunctions and disjunctions.
 * `Cslib.Circuits.Boolean.Unbounded.two_pow_le_size_of_computes_parity_of_depthWith_le`,
@@ -122,29 +124,31 @@ theorem shallow_two_trace_of_wireDepthsWith_eq_zero {p : Program signature n g}
     rw [andOrCost_eq_one_of_ne_not hop] at this
     omega)) w hw.le
 
-/-- **One stage, counted, with free negations.** Let `1 ≤ k < s`. If every gate of AND/OR depth at
-most `j` has decision tree depth at most `k` under `ρ`, at most an `H / 2 ^ s` fraction of the
-extensions of `ρ` with `ℓ'` free bits make some gate of AND/OR depth at most `j + 1` `s`-deep,
-where `H` is the number of conjunctions and disjunctions of AND/OR depth `j + 1`, when `s ≤ ℓ'`
-and `(16 k + 1) ℓ'` is at most the number of free bits of `ρ`. -/
-private theorem two_pow_mul_card_filter_extensions_le_depthWith {p : Program signature n g}
-    {k j ℓ' : ℕ} (hk : 1 ≤ k) (hks : k + 1 ≤ s) (hsℓ' : s ≤ ℓ')
+/-- **One stage, counted, with free negations, through a lifting map.** Parameterizes the
+one-stage switching bound over any map `f : PartialAssignment (Fin m) → PartialAssignment (Fin n)`
+preserving extension order, free-bit count, and filtered extension counts. -/
+private theorem two_pow_mul_card_filter_extensions_le_depthWith_map {m : ℕ}
+    {p : Program signature n g} (f : PartialAssignment (Fin m) → PartialAssignment (Fin n))
+    (hf_ext : ∀ {ρ₁ ρ₂ : PartialAssignment (Fin m)}, ρ₂.Extends ρ₁ → (f ρ₂).Extends (f ρ₁))
+    (hf_free : ∀ ρ : PartialAssignment (Fin m), #(f ρ).free = #ρ.free)
+    (hf_filt : ∀ (ρ : PartialAssignment (Fin m)) (ℓ' : ℕ) (P : PartialAssignment (Fin n) → Prop)
+      [DecidablePred P], #{ρ' ∈ ρ.extensions ℓ' | P (f ρ')} = #{θ ∈ (f ρ).extensions ℓ' | P θ})
+    {ρ : PartialAssignment (Fin m)} {k j ℓ' : ℕ} (hk : 1 ≤ k) (hks : k + 1 ≤ s) (hsℓ' : s ≤ ℓ')
     (hℓ : (16 * k + 1) * ℓ' ≤ #ρ.free)
     (hgood : ∀ k', p.depthsWith andOrCost k' ≤ j →
-      Shallow (k + 1) ρ fun x => p.eval interpretation x k') :
+      Shallow (k + 1) (f ρ) fun x => p.eval interpretation x k') :
     2 ^ s * #{ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith andOrCost k' ≤ j + 1 ∧
-        ¬ Shallow s ρ' fun x => p.eval interpretation x k'} ≤
+        ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'} ≤
       #{k' | (p.lines k').op ≠ .not ∧ p.depthsWith andOrCost k' = j + 1} *
         #(ρ.extensions ℓ') := by
   set T : Finset (Fin g) := {k' | (p.lines k').op ≠ .not ∧ p.depthsWith andOrCost k' = j + 1}
-  -- a bad extension makes a conjunction or disjunction of AND/OR depth exactly `j + 1` deep
   have hsub : {ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith andOrCost k' ≤ j + 1 ∧
-      ¬ Shallow s ρ' fun x => p.eval interpretation x k'} ⊆
+      ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'} ⊆
       T.biUnion fun k' => {ρ' ∈ ρ.extensions ℓ' |
-        ¬ Shallow s ρ' fun x => p.eval interpretation x k'} := by
+        ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'} := by
     intro ρ' hρ'
     obtain ⟨hext, k₀, hk₀, hdeep⟩ := mem_filter.1 hρ'
-    have hext' := (PartialAssignment.mem_extensions.1 hext).1
+    have hext' : (f ρ').Extends (f ρ) := hf_ext (PartialAssignment.mem_extensions.1 hext).1
     by_contra hnot
     refine hdeep (shallow_trace_of_forall_ne_not (by omega) (j := j + 1) (fun k' hop hk' => ?_)
       (.gate k₀) hk₀)
@@ -154,29 +158,101 @@ private theorem two_pow_mul_card_filter_extensions_le_depthWith {p : Program sig
       exact hnot (mem_biUnion.2 ⟨k', mem_filter.2 ⟨mem_univ _, hop, by omega⟩,
         mem_filter.2 ⟨hext, hdeep'⟩⟩)
   calc 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' | ∃ k', p.depthsWith andOrCost k' ≤ j + 1 ∧
-        ¬ Shallow s ρ' fun x => p.eval interpretation x k'}
+        ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'}
       ≤ 2 ^ s * ∑ k' ∈ T, #{ρ' ∈ ρ.extensions ℓ' |
-          ¬ Shallow s ρ' fun x => p.eval interpretation x k'} :=
+          ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'} :=
         Nat.mul_le_mul_left _ ((card_le_card hsub).trans card_biUnion_le)
     _ = ∑ k' ∈ T, 2 ^ s * #{ρ' ∈ ρ.extensions ℓ' |
-          ¬ Shallow s ρ' fun x => p.eval interpretation x k'} := mul_sum _ _ _
+          ¬ Shallow s (f ρ') fun x => p.eval interpretation x k'} := mul_sum _ _ _
     _ ≤ ∑ _k' ∈ T, #(ρ.extensions ℓ') := sum_le_sum fun k' hk' => by
         obtain ⟨hop, hdk⟩ := (mem_filter.1 hk').2
-        -- gate `k'` is its operation on wires of AND/OR depth at most `j`
+        have hcf := hf_filt ρ ℓ' (fun θ => ¬ Shallow s θ fun x => p.eval interpretation x k')
+        have hce : #(ρ.extensions ℓ') = #((f ρ).extensions ℓ') := by
+          simpa using hf_filt ρ ℓ' (fun _ => True)
+        rw [hcf, hce]
         have hgate : (fun x => p.eval interpretation x k') = fun x =>
             interpretation (p.lines k').op fun a =>
               p.trace interpretation x ((p.lines k').wires a) :=
           funext fun x => (p.lines_eval interpretation x k').symm
         rw [hgate]
-        refine two_pow_mul_card_filter_not_shallow_le_of_ne_not hop (fun a => ?_) hsℓ' hℓ
+        refine two_pow_mul_card_filter_not_shallow_le_of_ne_not hop (fun a => ?_) hsℓ'
+          (by rw [hf_free]; exact hℓ)
         have hlt := p.wireDepthsWith_lines_lt andOrCost k'
           (Nat.one_pos.trans_eq (andOrCost_eq_one_of_ne_not hop).symm) a
         cases hw : (p.lines k').wires a with
-        | input i => exact shallow_proj (by omega) ρ i
+        | input i => exact shallow_proj (by omega) (f ρ) i
         | gate k'' =>
           rw [hw, Program.wireDepthsWith_gateWire] at hlt
           exact hgood k'' (by omega)
     _ = #T * #(ρ.extensions ℓ') := by rw [sum_const, smul_eq_mul]
+
+/-- **Multi-stage switching through a lifting map.** Generalizes
+`two_pow_mul_card_filter_exists_not_shallow_le_depthWith` to restrictions on `Fin m` lifted to
+`Fin n` via any map `f` preserving filtered extension counts (from which preservation of free-bit
+counts and extension order follow). -/
+theorem two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map {m : ℕ}
+    {p : Program signature n g} (f : PartialAssignment (Fin m) → PartialAssignment (Fin n))
+    (hf_filt : ∀ (ρ : PartialAssignment (Fin m)) (ℓ' : ℕ) (P : PartialAssignment (Fin n) → Prop)
+      [DecidablePred P], #{ρ' ∈ ρ.extensions ℓ' | P (f ρ')} = #{θ ∈ (f ρ).extensions ℓ' | P θ})
+    (hs : 2 ≤ s) {e : ℕ} (hm : s * (16 * s + 1) ^ e ≤ m / 17) (i : ℕ) (hi : i ≤ e) :
+    2 ^ s * #{ρ ∈ PartialAssignment.withFree (Fin m) (m / 17 / (16 * s + 1) ^ i) |
+        ∃ k, p.depthsWith andOrCost k ≤ i + 1 ∧
+          ¬ Shallow s (f ρ) fun x => p.eval interpretation x k} ≤
+      #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} *
+        #(PartialAssignment.withFree (Fin m) (m / 17 / (16 * s + 1) ^ i)) := by
+  have hf_free (ρ : PartialAssignment (Fin m)) : #(f ρ).free = #ρ.free := by
+    have h1 := hf_filt ρ (#ρ.free) (fun _ => True)
+    simp only [filter_true, PartialAssignment.card_extensions, Nat.choose_self, Nat.sub_self,
+      pow_zero, mul_one] at h1
+    have hle : #ρ.free ≤ #(f ρ).free := by
+      by_contra! hlt
+      simp [Nat.choose_eq_zero_of_lt hlt] at h1
+    have hsub : #(f ρ).free - #ρ.free = 0 := by
+      by_contra hne
+      have := Nat.mul_le_mul (Nat.choose_pos hle) (Nat.le_self_pow hne 2)
+      omega
+    omega
+  have hf_ext {ρ₁ ρ₂ : PartialAssignment (Fin m)} (h₁₂ : ρ₂.Extends ρ₁) :
+      (f ρ₂).Extends (f ρ₁) := by
+    classical
+    have h0 := hf_filt ρ₁ (#ρ₂.free) (fun θ => ¬ θ.Extends (f ρ₁))
+    have hrhs : #{θ ∈ (f ρ₁).extensions (#ρ₂.free) | ¬ θ.Extends (f ρ₁)} = 0 :=
+      card_eq_zero.2 (filter_eq_empty_iff.2 fun θ hθ =>
+        not_not.2 (PartialAssignment.mem_extensions.1 hθ).1)
+    rw [hrhs, card_eq_zero, filter_eq_empty_iff] at h0
+    exact not_not.1 (h0 (PartialAssignment.mem_extensions.2 ⟨h₁₂, rfl⟩))
+  have hsm : s ≤ m / 17 / (16 * s + 1) ^ i := Nat.le_div_pow_of_mul_pow_le (by omega) hi hm
+  induction i with
+  | zero =>
+    rw [pow_zero, Nat.div_one] at hsm ⊢
+    refine PartialAssignment.mul_card_filter_withFree_le (B := fun _ => False) (G := 0)
+      (H := #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k = 0 + 1})
+      (Nat.div_le_self m 17) le_rfl (by simp) (fun ρ hρ _ => ?_) ?_
+    · refine two_pow_mul_card_filter_extensions_le_depthWith_map f hf_ext hf_free hf_filt
+        (k := 1) (j := 0) le_rfl hs hsm (by rw [PartialAssignment.mem_withFree.1 hρ]; omega)
+        fun k' hk' =>
+          shallow_two_trace_of_wireDepthsWith_eq_zero (f ρ) (.gate k') (Nat.le_zero.1 hk')
+    · rw [zero_add]
+      exact card_le_card fun k hk => by simp only [mem_filter, mem_univ, true_and] at hk ⊢; grind
+  | succ i ih =>
+    have ih := ih (by omega) (Nat.le_div_pow_of_mul_pow_le (by omega) (by omega) hm)
+    set ℓ := m / 17 / (16 * s + 1) ^ i
+    set ℓ' := m / 17 / (16 * s + 1) ^ (i + 1)
+    have hℓ : (16 * s + 1) * ℓ' ≤ ℓ := Nat.mul_div_pow_succ_le (m / 17) _ i
+    have hℓm : ℓ ≤ m := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
+    have hℓ'ℓ : ℓ' ≤ ℓ := le_trans (Nat.le_mul_of_pos_left _ (by omega)) hℓ
+    have hG : #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} +
+        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k = i + 1 + 1} ≤
+        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1 + 1} := by
+      rw [← card_union_of_disjoint (disjoint_filter.2 fun k _ h₁ h₂ => by omega)]
+      refine card_le_card fun k hk => ?_
+      simp only [mem_union, mem_filter, mem_univ, true_and] at hk ⊢; grind
+    refine PartialAssignment.mul_card_filter_withFree_le hℓ'ℓ hℓm ih (fun ρ hρ hb => ?_) hG
+    refine two_pow_mul_card_filter_extensions_le_depthWith_map f hf_ext hf_free hf_filt
+      (k := s - 1) (j := i + 1) (by omega) (by omega) hsm ?_ fun k' hk' => ?_
+    · exact PartialAssignment.mem_withFree.1 hρ ▸ (Nat.mul_le_mul_right _ (by omega)).trans hℓ
+    · rw [Nat.sub_add_cancel (by omega)]
+      exact not_not.1 fun hdeep => hb ⟨k', hk', hdeep⟩
 
 /-- **Random restrictions make the gates of small AND/OR depth shallow.** For `s ≥ 2` and
 `s (16 s + 1) ^ e ≤ ⌊n / 17⌋`, after a first stage leaving `⌊n / 17⌋` bits free and `i ≤ e` more
@@ -189,41 +265,8 @@ theorem two_pow_mul_card_filter_exists_not_shallow_le_depthWith {p : Program sig
         ∃ k, p.depthsWith andOrCost k ≤ i + 1 ∧
           ¬ Shallow s ρ fun x => p.eval interpretation x k} ≤
       #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} *
-        #(PartialAssignment.withFree (Fin n) (n / 17 / (16 * s + 1) ^ i)) := by
-  have hsm : s ≤ n / 17 / (16 * s + 1) ^ i := Nat.le_div_pow_of_mul_pow_le (by omega) hi hn
-  induction i with
-  | zero =>
-    -- the first stage switches conjunctions and disjunctions of literals
-    rw [pow_zero, Nat.div_one] at hsm ⊢
-    refine PartialAssignment.mul_card_filter_withFree_le (B := fun _ => False) (G := 0)
-      (H := #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k = 0 + 1})
-      (Nat.div_le_self n 17) le_rfl (by simp) (fun ρ hρ _ => ?_) ?_
-    · refine two_pow_mul_card_filter_extensions_le_depthWith (k := 1) (j := 0) le_rfl hs hsm
-        (by rw [PartialAssignment.mem_withFree.1 hρ]; omega) fun k' hk' =>
-          shallow_two_trace_of_wireDepthsWith_eq_zero ρ (.gate k') (Nat.le_zero.1 hk')
-    · rw [zero_add]
-      exact card_le_card fun k hk => by simp only [mem_filter, mem_univ, true_and] at hk ⊢; grind
-  | succ i ih =>
-    have ih := ih (by omega) (Nat.le_div_pow_of_mul_pow_le (by omega) (by omega) hn)
-    set ℓ := n / 17 / (16 * s + 1) ^ i
-    set ℓ' := n / 17 / (16 * s + 1) ^ (i + 1)
-    have hℓ : (16 * s + 1) * ℓ' ≤ ℓ := Nat.mul_div_pow_succ_le (n / 17) _ i
-    have hℓn : ℓ ≤ n := (Nat.div_le_self _ _).trans (Nat.div_le_self _ _)
-    have hℓ'ℓ : ℓ' ≤ ℓ := le_trans (Nat.le_mul_of_pos_left _ (by omega)) hℓ
-    -- the conjunctions and disjunctions of AND/OR depth at most `i + 2`
-    have hG : #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1} +
-        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k = i + 1 + 1} ≤
-        #{k | (p.lines k).op ≠ .not ∧ p.depthsWith andOrCost k ≤ i + 1 + 1} := by
-      rw [← card_union_of_disjoint (disjoint_filter.2 fun k _ h₁ h₂ => by omega)]
-      refine card_le_card fun k hk => ?_
-      simp only [mem_union, mem_filter, mem_univ, true_and] at hk ⊢; grind
-    refine PartialAssignment.mul_card_filter_withFree_le hℓ'ℓ hℓn ih (fun ρ hρ hb => ?_) hG
-    -- a later stage switches conjunctions and disjunctions of shallow functions
-    refine two_pow_mul_card_filter_extensions_le_depthWith (k := s - 1) (j := i + 1) (by omega)
-      (by omega) hsm ?_ fun k' hk' => ?_
-    · exact PartialAssignment.mem_withFree.1 hρ ▸ (Nat.mul_le_mul_right _ (by omega)).trans hℓ
-    · rw [Nat.sub_add_cancel (by omega)]
-      exact not_not.1 fun hdeep => hb ⟨k', hk', hdeep⟩
+        #(PartialAssignment.withFree (Fin n) (n / 17 / (16 * s + 1) ^ i)) :=
+  two_pow_mul_card_filter_exists_not_shallow_le_depthWith_map id (fun _ _ _ => rfl) hs hn i hi
 
 /-- Under a restriction leaving at least `s ≥ 2` bits free and making every gate of AND/OR depth at
 most `j` `s`-shallow, no wire of AND/OR depth at most `j + 1` computes restricted parity, up to

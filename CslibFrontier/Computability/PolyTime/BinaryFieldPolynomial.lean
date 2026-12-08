@@ -1,0 +1,156 @@
+/-
+Copyright (c) 2026 Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.Computability.PolyTime.BinaryField
+public import Mathlib.Algebra.MvPolynomial.Eval
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import Mathlib.Data.List.GetD
+
+/-!
+# Evaluation of multivariate polynomials in binary field coordinates
+
+A term carries a coefficient word and the list of its factor indices. Repeated indices
+give powers, so the encoded size charges for each factor. The evaluator takes an explicit
+multiplication table and variable words. Missing variables have value zero.
+The intended client is the constraint comparison in `Cslib.PCP.affineProximityOracleCheck`,
+which evaluates the constraint on the ordered labeling replies followed by the sampled point.
+See #12028 for the underlying affine verifier.
+
+## Main results
+
+* `Cslib.BinaryField.fieldOfBits_evalPolynomialWords`: evaluation agrees with the represented
+  multivariate polynomial.
+* `Cslib.BinaryField.computableInPolyTime_evalPolynomialWords`: evaluation takes polynomial
+  time in the explicit table, term list and variable words.
+-/
+
+public section
+
+namespace Cslib.BinaryField
+
+open BitString Module Turing.MultiTapeTM ComputableInPolyTime
+
+/-- One coefficient and the variable indices of its factors, with multiplicity. -/
+structure PolynomialTerm where
+  /-- The coefficient in binary basis order. -/
+  coefficient : List Bool
+  /-- One binary-encoded variable index per factor occurrence. -/
+  factors : List ℕ
+
+namespace PolynomialTerm
+
+/-- A delimited coefficient word followed by the concatenation of individually delimited
+variable index words, each in least-significant-bit-first binary. The index words occupy
+the rest of the encoding. -/
+enc_structure enc : PolynomialTerm where
+  coefficient : encBits, factors : (encList encNat)
+
+private def evalWord (table : List (List (List Bool))) (values : List (List Bool))
+    (term : PolynomialTerm) : List Bool :=
+  term.factors.foldl (fun acc i => fieldMul table acc (values.getD i []))
+    (listXor table.length [term.coefficient])
+
+private theorem polyTime_evalWord {α : Type} {input : α ↪ List Bool}
+    {table : α → List (List (List Bool))} {values : α → List (List Bool)}
+    {term : α → PolynomialTerm}
+    (htable : ComputableInPolyTime table input encTable)
+    (hvalues : ComputableInPolyTime values input (encList encBits))
+    (hterm : ComputableInPolyTime term input enc) :
+    ComputableInPolyTime (fun a => evalWord (table a) (values a) (term a)) input encBits := by
+  unfold evalWord
+  let context := encProd encTable (encList encBits)
+  let stepInput := encProd (encProd context encBits) encNat
+  have hcontext := (fst (encProd context encBits) encNat).fst'
+  have htable' := (fst encTable (encList encBits)).comp hcontext
+  have hvalues' := (snd encTable (encList encBits)).comp hcontext
+  have hacc := (fst (encProd context encBits) encNat).snd'
+  have hindex := snd (encProd context encBits) encNat
+  have hstep : ComputableInPolyTime
+      (fun p : ((List (List (List Bool)) × List (List Bool)) × List Bool) × ℕ =>
+        fieldMul p.1.1.1 p.1.2 (p.1.1.2.getD p.2 [])) stepInput encBits :=
+    computableInPolyTime_fieldMul' htable' hacc (listGetD_binary [] hvalues' hindex)
+  have hwidth := (length_list (encList encBits)).comp htable
+  have hinit : ComputableInPolyTime (fun a => listXor (table a).length [(term a).coefficient])
+      input encBits := by fun_prop
+  refine foldlWith_inv (step := fun p acc i => fieldMul p.1 acc (p.2.getD i []))
+    (htable.prod hvalues) (enc_factors_polyTime hterm)
+    hinit hstep (fun a word => word.length = (table a).length)
+    (fun a => length_listXor _ _) (fun a _ i _ _ => length_fieldMul _ _ _)
+    hwidth.polyBounded_length ?_
+  intro a word hword
+  simp only [encBits_apply, hword, Function.comp_apply, encUnary_apply, List.length_replicate,
+    le_refl]
+
+end PolynomialTerm
+
+/-- Evaluate the list of terms using the supplied multiplication table. Replies and coefficients
+are interpreted as basis coordinates, with missing bits treated as zero. -/
+def evalPolynomialWords (table : List (List (List Bool))) (terms : List PolynomialTerm)
+    (values : List (List Bool)) : List Bool :=
+  listXor table.length (terms.map (PolynomialTerm.evalWord table values))
+
+/-- The evaluator returns one bit per row of the multiplication table. -/
+theorem length_evalPolynomialWords (table : List (List (List Bool))) (terms : List PolynomialTerm)
+    (values : List (List Bool)) : (evalPolynomialWords table terms values).length = table.length :=
+  length_listXor _ _
+
+/-- The polynomial represented by the term list in the supplied ordered basis. -/
+noncomputable def polynomialOfTerms {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (terms : List PolynomialTerm) : MvPolynomial ℕ F :=
+  (terms.map fun term =>
+    MvPolynomial.C (fieldOfBits B term.coefficient) * (term.factors.map MvPolynomial.X).prod).sum
+
+/-- Identify the polynomial of a term list by its decoded coefficients and factor indices. -/
+theorem polynomialOfTerms_eq_sum {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (terms : List PolynomialTerm) :
+    polynomialOfTerms B terms =
+      (terms.map fun term =>
+        MvPolynomial.C (fieldOfBits B term.coefficient) *
+          (term.factors.map MvPolynomial.X).prod).sum := by
+  simp only [polynomialOfTerms]
+
+/-- Under the multiplication-table specification, the evaluator computes the represented
+multivariate polynomial on the decoded inputs. An out-of-range variable has value zero. -/
+theorem fieldOfBits_evalPolynomialWords {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Basis (Fin n) (ZMod 2) F} {table : List (List (List Bool))}
+    (htable : IsMulTable B table) (terms : List PolynomialTerm) (values : List (List Bool)) :
+    fieldOfBits B (evalPolynomialWords table terms values) =
+      MvPolynomial.eval (fun i => fieldOfBits B (values.getD i []))
+        (polynomialOfTerms B terms) := by
+  rw [evalPolynomialWords, htable.1, fieldOfBits_listXor, polynomialOfTerms_eq_sum, map_list_sum]
+  simp only [List.map_map, Function.comp_def]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro term _
+  rw [PolynomialTerm.evalWord, fieldOfBits_foldl_fieldMul htable, htable.1, fieldOfBits_listXor,
+    map_mul, MvPolynomial.eval_C, map_list_prod, List.map_map]
+  simp only [List.map_singleton, List.sum_singleton, Function.comp_def, MvPolynomial.eval_X]
+
+/-- The evaluator's word computation takes polynomial time in the explicit inputs. The clock
+charges for each factor occurrence and for reading each binary index. -/
+theorem computableInPolyTime_evalPolynomialWords {α : Type} {input : α ↪ List Bool}
+    {table : α → List (List (List Bool))} {terms : α → List PolynomialTerm}
+    {values : α → List (List Bool)}
+    (htable : ComputableInPolyTime table input encTable)
+    (hterms : ComputableInPolyTime terms input (encList PolynomialTerm.enc))
+    (hvalues : ComputableInPolyTime values input (encList encBits)) :
+    ComputableInPolyTime (fun a => evalPolynomialWords (table a) (terms a) (values a))
+      input encBits := by
+  unfold evalPolynomialWords
+  have hin := fst input PolynomialTerm.enc
+  have hterm := PolynomialTerm.polyTime_evalWord (htable.comp hin) (hvalues.comp hin)
+    (snd input PolynomialTerm.enc)
+  have hwords := mapWith hterm id' hterms
+  have hwidth := (length_list (encList encBits)).comp htable
+  fun_prop
+
+end Cslib.BinaryField

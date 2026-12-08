@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Link
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Source
-public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Domain
-import CslibFrontier.DataStructure.Memory.RecordLink
 
 /-!
 # Native consolidation-table steps

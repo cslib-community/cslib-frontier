@@ -73,7 +73,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Probability Turing.MultiTapeTM
 
 private abbrev IdealNetQ := RoutedNetQ 2 CoinTossInput CoinTossBackdoor
-private abbrev IdealNetR := RoutedNetR CoinTossOutput (Option CoinTossStatus)
 private abbrev RealNetQ := RoutedNetQ 2 CoinTossInput CoinTossFullNetQ
 private abbrev RealNetR := RoutedNetR CoinTossOutput CoinTossFullNetR
 
