@@ -25,11 +25,11 @@ down in time polynomial in the length of `y`.
 
 * Q holds exactly when every honest onto function computable in polynomial time has an inverse
   computable in polynomial time: a function `g` with `f (g y) = y` for all `y`
-  (`Cslib.Complexity.propositionQ_iff_onto`, [FennerFortnowNaikRogers2003], Theorem 1,
+  (`Cslib.Complexity.propositionQ_iff_onto`, [FennerFortnowNaikRogers2003], 1995 version, Theorem 1,
   (1) ⇔ (2)).
 * Q′ holds exactly when for every such function the first bit of some preimage is computable in
-  polynomial time (`Cslib.Complexity.propositionQ'_iff_onto`, [FennerFortnowNaikRogers2003],
-  Theorem 3, (1) ⇔ (2)).
+  polynomial time (`Cslib.Complexity.propositionQ'_iff_onto`, [FennerFortnowNaikRogers2003], 1995
+  version, Theorem 3, (1) ⇔ (2)).
 
 All statements are relative to every oracle language `A`: the functions are computed in
 polynomial time relative to `A`. The source states them without an oracle, and its statements of
@@ -42,6 +42,10 @@ maps `c :: delimit x ++ w` to `true :: x` when `w` is a solution of `x` (and, fo
 first bit of `w`), and every other nonempty word `c :: z` to `false :: z`. Of the two words `c :: z`
 with the same `z`, at most one has the first form, so every word `false :: z` has a preimage, and
 the preimages of `true :: x` carry solutions of `x`.
+
+Theorem, lemma and proposition numbers cited here are those of the 6 Nov 1995 preliminary version of
+[FennerFortnowNaikRogers2003], *On Inverting Onto Functions*; in the 2003 journal version, Theorems
+1 and 3 are Theorems 2 and 4.
 
 ## Main results
 
@@ -169,7 +173,7 @@ private theorem surjective_ontoOf {R : List Bool → List Bool → Prop}
       (hRV u w).1 hw, hp u w hw]
 
 /-- **Q holds exactly when honest onto functions have inverses computable in polynomial time**,
-relative to every oracle ([FennerFortnowNaikRogers2003], Theorem 1, (1) ⇔ (2)). -/
+relative to every oracle ([FennerFortnowNaikRogers2003], 1995 version, Theorem 1, (1) ⇔ (2)). -/
 theorem propositionQ_iff_onto :
     PropositionQ A ↔ ∀ f : List Bool → List Bool,
       ComputableInPolyTimeWithOracle A f encBits encBits →
@@ -197,8 +201,8 @@ theorem propositionQ_iff_onto :
     exact (hRV _ _).2 hVz
 
 /-- **Q′ holds exactly when the first bit of a preimage under an honest onto function is
-computable in polynomial time**, relative to every oracle ([FennerFortnowNaikRogers2003],
-Theorem 3, (1) ⇔ (2)). -/
+computable in polynomial time**, relative to every oracle ([FennerFortnowNaikRogers2003], 1995
+version, Theorem 3, (1) ⇔ (2)). -/
 theorem propositionQ'_iff_onto :
     PropositionQ' A ↔ ∀ f : List Bool → List Bool,
       ComputableInPolyTimeWithOracle A f encBits encBits →
