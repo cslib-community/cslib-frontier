@@ -18,8 +18,8 @@ import CslibFrontier.Probability.Uniform.Translate
 # Distributional AND Marginal Secrecy and Constructive Formula Recombination
 
 This module complements `CslibFrontier/Crypto/Protocols/SecretSharing/Massey.lean` and
-`CslibFrontier/Computability/Circuit/SpanProgram/Composition.lean` with two remaining components
-for #5684:
+`CslibFrontier/Computability/Circuit/SpanProgram/Composition.lean` with two intermediate
+constructions for #5684:
 
 1. **Per-block marginal secrecy of AND-composition:** For uniform keys over any finite field `F`,
    the `P₁`-block marginal (`viewDist_linearUniform_and_fst`) and `P₂`-block marginal
@@ -241,7 +241,11 @@ theorem sum_vecMul_recombWeights (F : Type*) [Field F] :
         exact MonotoneSpanProgram.sum_vecMul_recombWeightsOrRight (posFormulaMSP F L)
           (posFormulaMSP F R) (R.recombWeights F S) (sum_vecMul_recombWeights F R hR)
 
-/-- Constructive (computable, zero-`Classical.choose`) linear combiner for `posFormulaMSP F φ`. -/
+/-- Constructive (computable, zero-`Classical.choose`) linear combiner for `posFormulaMSP F φ`:
+computes `∑ i : S, dotProduct (φ.recombWeights F S i) (v i)` without checking whether `S` is
+authorized. Unlike `BenalohLeichter.reconstruct` (which defaults unauthorized inputs from `none`
+to `0`), `φ.reconstruct` can return nonzero values on unauthorized coalitions (for instance, `1`
+on `{0}` for `.and (.var 0) (.var 1)` with left share `1` over `ZMod 2`). -/
 @[expose] def reconstruct (F : Type*) [Field F] (φ : PosFormula n) (S : Finset (Fin n))
     (v : (i : S) → LinearShare (posFormulaMSP F φ) i.val) : F :=
   ∑ i : S, dotProduct (φ.recombWeights F S i) (v i)

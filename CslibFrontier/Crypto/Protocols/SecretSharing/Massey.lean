@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Linea
 public import CslibFrontier.Crypto.Protocols.SecretSharing.BenalohLeichter
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Symmetry
 public import Mathlib.LinearAlgebra.Matrix.DotProduct
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Field
@@ -804,44 +805,39 @@ theorem masseyCodewordDist_eq_uniform (G : Matrix (Fin k) (Fin (n + 1)) F)
       (Fin.cons_self_tail (u.val ᵥ* G))
   rw [hfactor]
   congr 1
+  have hsym : ∀ c₁ ∈ (Finset.univ : Finset (MasseyCodewordFiber G secret)),
+      ∀ c₂ ∈ (Finset.univ : Finset (MasseyCodewordFiber G secret)),
+        ∃ e : masseySecretVectorFinset G secret ≃ masseySecretVectorFinset G secret,
+          ∀ u, toCW (e u) = c₂ ↔ toCW u = c₁ := by
+    intro c₁ _ c₂ _
+    obtain ⟨u₁, hu₁⟩ := c₁.property.1
+    obtain ⟨u₂, hu₂⟩ := c₂.property.1
+    have h01 : (u₁ ᵥ* G) 0 = secret := hu₁.symm ▸ c₁.property.2
+    have h02 : (u₂ ᵥ* G) 0 = secret := hu₂.symm ▸ c₂.property.2
+    let e : masseySecretVectorFinset G secret ≃ masseySecretVectorFinset G secret := {
+      toFun := fun u => ⟨u.val + (u₂ - u₁), by
+        rw [mem_masseySecretVectorFinset, Matrix.add_vecMul, Matrix.sub_vecMul, Pi.add_apply,
+          Pi.sub_apply, (mem_masseySecretVectorFinset G u.val secret).mp u.property, h02, h01,
+          sub_self, add_zero]⟩
+      invFun := fun u => ⟨u.val - (u₂ - u₁), by
+        rw [mem_masseySecretVectorFinset, Matrix.sub_vecMul, Matrix.sub_vecMul, Pi.sub_apply,
+          Pi.sub_apply, (mem_masseySecretVectorFinset G u.val secret).mp u.property, h02, h01,
+          sub_self, sub_zero]⟩
+      left_inv := fun u => Subtype.ext (add_sub_cancel_right u.val (u₂ - u₁))
+      right_inv := fun u => Subtype.ext (sub_add_cancel u.val (u₂ - u₁))
+    }
+    refine ⟨e, fun u => ?_⟩
+    rw [Subtype.ext_iff, Subtype.ext_iff]
+    change (u.val + (u₂ - u₁)) ᵥ* G = c₂.val ↔ u.val ᵥ* G = c₁.val
+    rw [Matrix.add_vecMul, Matrix.sub_vecMul, hu₁, hu₂]
+    exact ⟨fun h => (add_sub_cancel_right _ _).symm.trans
+      ((congrArg (· - (c₂.val - c₁.val)) h).trans (sub_sub_cancel _ _)),
+      fun h => by rw [h, add_sub_cancel]⟩
+  have huni := Cslib.Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
+    toCW Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) hsym
+  refine huni.trans ?_
   ext c
-  let Ker := {w : Fin k → F // w ᵥ* G = 0}
-  have hker_pos : 0 < Fintype.card Ker :=
-    @Fintype.card_pos Ker _ ⟨⟨0, Matrix.zero_vecMul G⟩⟩
-  have hfib_card : ∀ c' : MasseyCodewordFiber G secret,
-      Fintype.card {u : masseySecretVectorFinset G secret // toCW u = c'} = Fintype.card Ker := by
-    intro c'
-    obtain ⟨u₀, hu₀⟩ := c'.property.1
-    have e : {u : masseySecretVectorFinset G secret // toCW u = c'} ≃ Ker :=
-      { toFun := fun u => ⟨u.val.val - u₀, by
-          have hc : u.val.val ᵥ* G = c'.val := congrArg Subtype.val u.property
-          rw [Matrix.sub_vecMul, hc, hu₀, sub_self]⟩
-        invFun := fun w => ⟨⟨w.val + u₀, by
-          rw [mem_masseySecretVectorFinset, Matrix.add_vecMul, w.property, zero_add, hu₀]
-          exact c'.property.2⟩, Subtype.ext (by
-          change (w.val + u₀) ᵥ* G = c'.val
-          rw [Matrix.add_vecMul, w.property, zero_add, hu₀])⟩
-        left_inv := fun u => Subtype.ext (Subtype.ext (sub_add_cancel u.val.val u₀))
-        right_inv := fun w => Subtype.ext (add_sub_cancel_right w.val u₀) }
-    exact Fintype.card_congr e
-  have hcardU : Fintype.card (masseySecretVectorFinset G secret) =
-      Fintype.card (MasseyCodewordFiber G secret) * Fintype.card Ker := by
-    rw [Fintype.card_congr (Equiv.sigmaFiberEquiv toCW).symm, Fintype.card_sigma]
-    simp [hfib_card]
-  calc
-    ((uniformOfFintype (masseySecretVectorFinset G secret)).map toCW) c
-      = (Fintype.card Ker : ℝ≥0∞) /
-          ((Fintype.card (MasseyCodewordFiber G secret) : ℝ≥0∞) * Fintype.card Ker) := by
-          rw [Cslib.Probability.PMF.uniformOfFintype_map_apply, Nat.card_eq_fintype_card,
-            hfib_card c, hcardU, Nat.cast_mul]
-    _ = (1 * (Fintype.card Ker : ℝ≥0∞)) /
-          ((Fintype.card (MasseyCodewordFiber G secret) : ℝ≥0∞) * Fintype.card Ker) := by
-          rw [one_mul]
-    _ = 1 / (Fintype.card (MasseyCodewordFiber G secret) : ℝ≥0∞) :=
-          ENNReal.mul_div_mul_right _ _ (Nat.cast_ne_zero.mpr hker_pos.ne')
-            (ENNReal.natCast_ne_top _)
-    _ = (uniformOfFintype (MasseyCodewordFiber G secret)) c := by
-          simp [one_div]
+  simp [Cslib.Probability.PMF.uniformOfFinset_apply, Cslib.Probability.PMF.uniformOfFintype_apply]
 
 end MasseyDistributional
 

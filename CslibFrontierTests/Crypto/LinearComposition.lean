@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition
-import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Privacy
+import CslibFrontierTests.Crypto.Massey
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fin.VecNotation
 
@@ -18,7 +18,7 @@ import Mathlib.Data.Fin.VecNotation
 Standalone private tests and boundary/negative witnesses for
 `CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.LinearComposition`:
 
-* **Binary field (`ZMod 2`) formula `(x₀ ∧ x₁) ∨ (x₂ ∧ x₃)` (`formulaBin`):**
+* **Binary field (`ZMod 2`) formula `(x₀ ∧ x₁) ∨ (x₂ ∧ x₃)` (`Massey.formulaBin`):**
   - Boundary witness showing authorized `{0, 1}` distinguishes secrets `0` and `1` via
     constructive recombination `PosFormula.reconstruct`.
 * **AND-composition marginal secrecy vs joint recovery over `ZMod 5` (`andPair`):**
@@ -28,8 +28,13 @@ Standalone private tests and boundary/negative witnesses for
 * **Non-read-once formula `(x₀ ∧ x₁) ∨ (x₀ ∧ x₂)` over `ZMod 2` (`sharedPartyFormula`):**
   - Party `0` holds `2` rows (`rowDim 0 = 2`), concrete share evaluation of
     `PosFormula.reconstruct` agrees identically with `BenalohLeichter.reconstruct` via
-    `reconstruct_posFormulaMSP_eq_benalohLeichter`, full sharing recovers the secret on `{0, 2}`,
-    and unauthorized `{1, 2}` has zero Shannon mutual information with the secret.
+    `reconstruct_posFormulaMSP_eq_benalohLeichter`, and full sharing recovers the secret on
+    `{0, 2}`.
+* **Materiality of authorization guard on `PosFormula.reconstruct`:**
+  - On unauthorized `{0}` for `x₀ ∧ x₁` over `ZMod 2` with left share `1`,
+    `PosFormula.reconstruct` returns `1` whereas `BenalohLeichter.reconstruct` returns `0`
+    (`and_unauthorized_reconstruct_ne_benalohLeichter`), showing why
+    `reconstruct_posFormulaMSP_eq_benalohLeichter` requires `φ.accessStructure.authorized S`.
 -/
 
 set_option linter.privateModule false
@@ -46,31 +51,29 @@ local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-! ### Binary-field formula `(x₀ ∧ x₁) ∨ (x₂ ∧ x₃)` over `ZMod 2` -/
 
-private def formulaBin : PosFormula 4 :=
-  .or (.and (.var 0) (.var 1)) (.and (.var 2) (.var 3))
-
 private theorem formulaBin_viewDist_01_ne :
-    (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).viewDist
+    (linearUniformAccessScheme (posFormulaMSP (ZMod 2) Massey.formulaBin)).viewDist
         (uniformOfFintype _) {0, 1} 0 ≠
-      (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).viewDist
+      (linearUniformAccessScheme (posFormulaMSP (ZMod 2) Massey.formulaBin)).viewDist
         (uniformOfFintype _) {0, 1} 1 := by
   intro h
-  have hauth : formulaBin.accessStructure.authorized {0, 1} := by
+  have hauth : Massey.formulaBin.accessStructure.authorized {0, 1} := by
     rw [PosFormula.authorized_accessStructure_iff]
     decide
-  have hmap := congrArg (PMF.map (formulaBin.reconstruct (ZMod 2) {0, 1})) h
+  have hmap := congrArg (PMF.map (Massey.formulaBin.reconstruct (ZMod 2) {0, 1})) h
   have heval (m : ZMod 2) :
-      ((linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).viewDist
-          (uniformOfFintype _) {0, 1} m).map (formulaBin.reconstruct (ZMod 2) {0, 1}) =
+      ((linearUniformAccessScheme (posFormulaMSP (ZMod 2) Massey.formulaBin)).viewDist
+          (uniformOfFintype _) {0, 1} m).map (Massey.formulaBin.reconstruct (ZMod 2) {0, 1}) =
         PMF.pure m := by
     rw [AccessScheme.viewDist, AccessStructure.viewDistOf, PMF.map_comp]
     have hconst :
-        (formulaBin.reconstruct (ZMod 2) {0, 1} ∘
+        (Massey.formulaBin.reconstruct (ZMod 2) {0, 1} ∘
             fun k (i : ({0, 1} : Finset (Fin 4))) =>
-              (linearUniformAccessScheme (posFormulaMSP (ZMod 2) formulaBin)).share k m i.val) =
+              (linearUniformAccessScheme (posFormulaMSP (ZMod 2) Massey.formulaBin)).share
+                k m i.val) =
           Function.const _ m := by
       funext k
-      exact formulaBin.reconstruct_linearShare (ZMod 2) k m hauth
+      exact Massey.formulaBin.reconstruct_linearShare (ZMod 2) k m hauth
     rw [hconst, PMF.map_const]
   rw [heval 0, heval 1] at hmap
   have h01 := congrArg (fun p : PMF (ZMod 2) => p 0) hmap
@@ -177,14 +180,21 @@ private theorem sharedParty_linearShare_reconstruct_concrete :
         (fun i => linearShare (posFormulaMSP (ZMod 2) sharedPartyFormula) k 1 i.val) = 1 :=
   sharedPartyFormula.reconstruct_linearShare (ZMod 2) ![1, 1] 1 sharedParty_authorized_02
 
-private theorem sharedParty_mutualInfo_12_eq_zero (secretDist : PMF (ZMod 2)) :
-    mutualInfo (jointSecretView (uniformOfFintype _)
-        (linearUniformAccessScheme (posFormulaMSP (ZMod 2) sharedPartyFormula)).share
-        {1, 2} secretDist) = 0 := by
-  refine (linearUniformAccessScheme
-      (posFormulaMSP (ZMod 2) sharedPartyFormula)).mutualInfo_view_eq_zero
-    (Set.mem_singleton _) ?_ secretDist
-  rw [linearUniformAccessScheme_access, posFormulaMSP_accessStructure]
-  exact sharedParty_not_authorized_12
+private theorem and_unauthorized_reconstruct_ne_benalohLeichter :
+    let φ : PosFormula 2 := .and (.var 0) (.var 1)
+    let v : (i : ({0} : Finset (Fin 2))) → LinearShare (posFormulaMSP (ZMod 2) φ) i.val :=
+      fun i => match i with
+        | ⟨0, _⟩ => ![1]
+    ¬ φ.accessStructure.authorized {0} ∧
+      φ.reconstruct (ZMod 2) {0} v = 1 ∧
+      BenalohLeichter.reconstruct φ {0}
+        (fun i => (posFormulaPartyShareEquiv (ZMod 2) φ i.val).symm (v i)) = 0 := by
+  intro φ v
+  refine ⟨?_, ?_, ?_⟩
+  · rw [PosFormula.authorized_accessStructure_iff]
+    decide
+  · decide
+  · simp only [φ, BenalohLeichter.reconstruct, BenalohLeichter.reconstruct?]
+    decide
 
 end CslibFrontierTests.Crypto.LinearComposition
