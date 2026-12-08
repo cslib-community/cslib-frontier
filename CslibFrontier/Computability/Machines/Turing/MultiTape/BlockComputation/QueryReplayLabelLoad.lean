@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeChecked
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeOptionPrimitives
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native loading from a checked block label
@@ -63,23 +63,14 @@ theorem load_inSpace (e : Q ≃ Fin s) :
       (fun a => (encArgs a).length) := by
   classical
   let empty : RawResult k Q := (none, fun _ => 0, .empty, fun _ => [])
-  have hid := of_inO (ComputableInO.id' (encMid := encArgs))
-  have hN := encArgs_inputLength_budget hid
-  have hb := encArgs_blockWidth_budget hid
-  have horigins := encArgs_origins_budget hid
-  have hword := encArgs_word_budget hid
-  have hp := budget_comp_linear (Encoding.NativeChecked.parse_inSpace (k := k) e)
-    (budget_prod hb hword)
-  have hraw := budget_optionGetD empty hp
-  have hargs := budget_prod hN (budget_prod hb (budget_prod horigins hraw))
-  have hload := budget_comp_linear (QueryReplay.Load.load_inSpace (k := k) (Q := Q)) hargs
-  have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := (encConfig (k := k) (Q := Q)))
-      (enc := encSilentOption (encConfig (k := k) (Q := Q)))).inO_one) hload
-  refine (budget_ite (budget_optionIsSome hp) hsome
-    (budget_const (encB := encSilentOption (encConfig (k := k) (Q := Q))) none)).of_enc_eq ?_
-  intro a
-  rcases a with ⟨N, b, origins, word⟩
+  have := Encoding.NativeChecked.parse_inSpace (k := k) e
+  have := QueryReplay.Load.load_inSpace (k := k) (Q := Q)
+  refine (by space : ComputableInSpace (fun a : Args =>
+      let p := Encoding.NativeChecked.parse e (a.blockWidth, a.word)
+      if p.isSome then some (QueryReplay.Load.load (a.inputLength, a.blockWidth, a.origins,
+        p.getD empty)) else none) encArgs (encSilentOption (encConfig (k := k) (Q := Q)))
+      fun a => (encArgs a).length).of_enc_eq ?_
+  rintro ⟨N, b, origins, word⟩
   cases h : Encoding.NativeChecked.parse (k := k) e (b, word) <;>
     simp [load, h, empty]
 

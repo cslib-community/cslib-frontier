@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import
   CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.Encoding.NativeEncode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native local replay gate with serialized output
@@ -80,20 +81,15 @@ variable [Finite Q]
 /-- The original-input query is delegated to the active replay configuration. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).query encState encNat (fun a => (encState a).length) := by
-  have hq := snd (encContext (k := k)) (encConfig (k := k) (Q := Q))
-  exact (budget_comp_linear (QueryReplay.machine_query_inSpace M) hq).of_enc_eq fun _ => rfl
+  have := QueryReplay.machine_query_inSpace M
+  space [machine]
 
 /-- One replay step retains its context and charges the full current runtime storage. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
       (fun a => (encProd encState (encSilentOption encBool) a).length) := by
-  have hs := fst (encState (k := k) (Q := Q)) (encSilentOption encBool)
-  have hcontext := hs.fst'
-  have hq := hs.snd'
-  have hsymbol := snd (encState (k := k) (Q := Q)) (encSilentOption encBool)
-  have hstep := budget_comp_linear (QueryReplay.machine_next_inSpace M)
-    (budget_prod hq hsymbol)
-  exact (budget_prod hcontext hstep).of_enc_eq fun _ => rfl
+  have := QueryReplay.machine_next_inSpace M
+  space [machine]
 
 /-- The gate remains silent until its final serialized result. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -104,21 +100,18 @@ theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 /-- Stopping depends on the actual replay duration counter. -/
 theorem machine_halted_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).halted encState encBool (fun a => (encState a).length) := by
-  have hq := snd (encContext (k := k)) (encConfig (k := k) (Q := Q))
-  exact (budget_comp_linear (QueryReplay.machine_halted_inSpace M) hq).of_enc_eq fun _ => rfl
+  have := QueryReplay.machine_halted_inSpace M
+  space [machine]
 
+open scoped Motion in
 /-- Final output charges motion verification, result extraction and both serialization tags.
 The retained windows pay for FAIL as well as success; no callee output stream is stored. -/
 theorem machine_finish_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (machine M e).finish encState encBits (fun a => (encState a).length) := by
-  have hcontext := fst (encContext (k := k)) (encConfig (k := k) (Q := Q))
-  have hq := snd (encContext (k := k)) (encConfig (k := k) (Q := Q))
-  have hmotion := budget_comp_linear (Motion.valid_inSpace (k := k) (Q := Q))
-    (Motion.encArgs_mk_budget (encContext_positive_budget hcontext)
-      (encContext_negative_budget hcontext) (encContext_expected_budget hcontext) hq)
-  have hraw := budget_comp_linear (rawResult_inSpace (k := k) (Q := Q)) hq
-  have hwidth := budget_comp_linear (width_inSpace (k := k) (Q := Q)) hq
-  exact (budget_comp_linear (Encoding.NativeEncode.serialize_bits_inSpace (k := k) e)
-    (budget_prod hwidth (budget_prod hmotion hraw))).of_enc_eq fun _ => rfl
+  have := Motion.valid_inSpace (k := k) (Q := Q)
+  have := rawResult_inSpace (k := k) (Q := Q)
+  have := width_inSpace (k := k) (Q := Q)
+  have := Encoding.NativeEncode.serialize_bits_inSpace (k := k) e
+  space [machine]
 
 end Turing.MultiTapePTM.BlockComputation.QueryReplay.Gate

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitNode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.InitialVector
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerNative
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native node replies for the implicit block evaluator
@@ -47,22 +48,8 @@ abbrev Args := ImplicitPath.WalkArgs × InitialVector.Args
 theorem reply_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
     ComputableInSpace (reply M e) encArgs RawController.encReply
       (fun a => (encArgs a).length) := by
-  have ha := fst ImplicitPath.encWalkArgs InitialVector.encArgs
-  have hv := snd ImplicitPath.encWalkArgs InitialVector.encArgs
-  have htag := budget_comp_linear (ImplicitNode.classify_inSpace k) ha
-  have hleaf := budget_natEq htag (budget_const (encB := encNat) 1)
-  have hlimit := hv.fst'
-  have hr := hv.snd'.snd'
-  have hsize := budget_comp_linear natSize hlimit
-  have hcapacity := budget_finite (encC := encBool) Bool.not (budget_natLt hsize hr)
-  have hvalues := budget_comp_linear (InitialVector.values_inSpace M e) hv
-  have hempty :=
-    budget_const (Bs := fun a => (encArgs a).length) (encIn := encArgs) (encB := encList encNat) []
-  have hsuccess := budget_prod (budget_const (encB := encNat) 1) hvalues
-  have hfailure := budget_prod (budget_const (encB := encNat) 0) hempty
-  have hother := budget_prod htag hempty
-  refine (budget_ite hleaf (budget_ite hcapacity hsuccess hfailure) hother).of_enc_eq ?_
-  rintro ⟨address, limit, m, r⟩
-  simp [reply]
+  have := ImplicitNode.classify_inSpace k
+  have := InitialVector.values_inSpace M e
+  space [reply]
 
 end Turing.MultiTapePTM.BlockComputation.NodeReply
