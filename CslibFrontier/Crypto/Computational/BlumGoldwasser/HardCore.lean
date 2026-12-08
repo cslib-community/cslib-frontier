@@ -16,10 +16,10 @@ import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Goldreich–Levin hard-core bit for Rabin squaring on Blum moduli
@@ -118,11 +118,11 @@ theorem uniform_units_map_sq (d : BlumDesc) [NeZero (d.p * d.q)] :
     exact ⟨u, by ext; simp [sqHom, sq]⟩
   let e : Subgroup.square (ZMod (d.p * d.q))ˣ ≃ quadResidueSet d.p d.q :=
     Equiv.subtypeEquivRight fun x => (mem_quadResidueSet_iff d.p d.q x).symm
-  have hcomp : (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ e ∘ sqHom := rfl
-  rw [hcomp, ← PMF.map_comp, ← PMF.map_comp,
-    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj,
-    Probability.PMF.uniformOfFintype_map_equiv e]
-  convert Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)
+  rw [show (fun u : (ZMod (d.p * d.q))ˣ => u ^ 2) = Subtype.val ∘ sqHom from rfl, ← PMF.map_comp,
+    Probability.PMF.uniformOfFintype_map_monoidHom sqHom hsurj]
+  have : Nonempty (quadResidueSet d.p d.q) := ⟨e 1⟩
+  rw [← Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)]
+  relabel_uniform e
 
 /-- Squaring preserves the uniform distribution on quadratic residues modulo a Blum integer. -/
 theorem uniformQR_map_sq (d : BlumDesc) :
@@ -130,21 +130,16 @@ theorem uniformQR_map_sq (d : BlumDesc) :
   have : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
   have hblum : IsBlumModulus d.p d.q := ⟨⟨d.hp, d.hp3⟩, ⟨d.hq, d.hq3⟩, d.hpq⟩
   have hbij := sq_bijOn_quadResidueSet d.p d.q hblum
-  let sqEquiv : quadResidueSet d.p d.q ≃ quadResidueSet d.p d.q :=
-    Equiv.ofBijective (fun s => ⟨s.val ^ 2, hbij.mapsTo s.property⟩)
-      ⟨fun a b hab => Subtype.ext (hbij.injOn a.property b.property (congrArg Subtype.val hab)),
-       fun ⟨y, hy⟩ => by
-         obtain ⟨x, hx, hxy⟩ := hbij.surjOn hy
-         exact ⟨⟨x, hx⟩, Subtype.ext hxy⟩⟩
   have : Nonempty ↥(quadResidueSet d.p d.q) := ⟨⟨1, by
     rw [mem_quadResidueSet_iff, Subgroup.mem_square]
     exact ⟨1, (mul_one 1).symm⟩⟩⟩
   have hval : (PMF.uniformOfFintype (quadResidueSet d.p d.q)).map Subtype.val = uniformQR d := by
     unfold uniformQR
     exact Probability.PMF.uniformOfFintype_finset_map_val (quadResidueSet d.p d.q)
-  rw [← hval, PMF.map_comp]
-  have hcomp : (fun s : (ZMod (d.p * d.q))ˣ => s ^ 2) ∘ Subtype.val = Subtype.val ∘ sqEquiv := rfl
-  rw [hcomp, ← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv sqEquiv]
+  rw [← hval]
+  relabel_uniform (fun s : quadResidueSet d.p d.q =>
+    (⟨s.val ^ 2, hbij.mapsTo s.property⟩ : quadResidueSet d.p d.q))
+  exact fun a b hab => Subtype.ext (hbij.injOn a.property b.property (congrArg Subtype.val hab))
 
 /-- For a Blum modulus with `n`-bit primes, `N / 2 ^ (2 * N.bits.length) ≤ 1 / 2 ^ n`. -/
 private theorem modulus_div_two_pow_two_mul_bits_le (d : BlumDesc) {n : ℕ}
@@ -181,12 +176,10 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
         K (rabinEval d.modulus (ofBits r))) =
       (ProbComp.eval (ProbComp.sampleModNat (2 * d.modulus.bits.length) d.modulus)).bind fun x =>
         K (rabinEval d.modulus x) := by
-    rw [BitString.eval_sampleList, ProbComp.eval_sampleModNat, PMF.bind_map,
-      BitString.uniformList, PMF.bind_map,
-      ← Probability.PMF.uniformOfFintype_map_equiv (BitString.equivFin _).symm, PMF.bind_map]
-    congr 1 with x : 1
-    simp only [Function.comp_def, ofBits_ofFn, Equiv.apply_symm_apply, rabinEval]
-    exact congrArg K (Nat.pow_mod x.val 2 d.modulus)
+    rw [BitString.eval_sampleList, ProbComp.eval_sampleModNat, BitString.uniformList]
+    relabel_uniform (BitString.equivFin _).symm with x
+    simp only [ofBits_ofFn, Equiv.apply_symm_apply, rabinEval]
+    exact congrArg K (Nat.pow_mod x.val 2 d.modulus).symm
   have hqr :
       (PMF.uniformOfFintype (ZMod d.modulus)ˣ).bind (fun u =>
         K (rabinEval d.modulus (u : ZMod d.modulus).val)) =

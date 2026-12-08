@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoSupersingular
-import Mathlib.Tactic.ComputeDegree
+import CslibFrontier.Tactic.NatDegree
 
 /-!
 # Manin's proof of Hasse's bound in characteristic two: ordinary curves
@@ -256,8 +256,7 @@ private lemma natDegree_hSeq_le (a e : F) (m : ℕ) : 2 * (hSeq e a m).natDegree
     have h3 := Nat.one_le_two_pow (n := m)
     have hdeg : (hSeq e a (m + 1)).natDegree ≤ 3 * 2 ^ m := by
       dsimp only [hSeq]
-      compute_degree
-      omega
+      nat_degree
     omega
 
 omit [Fintype F] in
@@ -306,9 +305,7 @@ private lemma natDegree_numer (a e : F) (hq : Fintype.card F = 2 ^ n) :
   have hh := natDegree_hSeq_le a e n
   rw [← hq] at hh
   have hR : (X ^ Fintype.card F * X + (X ^ Fintype.card F + hSeq e a n)).natDegree ≤
-      2 * Fintype.card F - 1 := by
-    compute_degree
-    omega
+      2 * Fintype.card F - 1 := by nat_degree
   have hM : ((X ^ Fintype.card F) ^ 2 + X ^ Fintype.card F * X + X ^ Fintype.card F +
       hSeq e a n).natDegree = 2 * Fintype.card F := by
     have hsq : ((X : F[X]) ^ Fintype.card F) ^ 2 = X ^ (2 * Fintype.card F) := by

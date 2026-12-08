@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Notation
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Hard-core predicates and one-bit expansion
@@ -135,12 +135,7 @@ theorem isPPT_hardCorePredictor {adversary : Distinguisher}
     (ha : IsPPT encBool adversary) (trial : Bool) :
     IsPPT encBool (hardCorePredictor adversary trial) := by
   apply IsPPTOn.isPPT
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd (encProd encUnary encBits) encBool)
-  have hbit := ComputableInPolyTime.bitsCons hp.snd' (ComputableInPolyTime.const [])
-  have hword := ComputableInPolyTime.bitsAppend hp.fst'.snd' hbit
-  exact isPPTOn_trialPredictor
-    (ha.preprocess hp.fst'.fst' hword) (ComputableInPolyTime.const trial)
+  exact isPPTOn_trialPredictor (by realize_ppt) (by realize_ppt)
 
 /-- The ideal hybrid replaces the hidden predicate by an independent fair bit. -/
 noncomputable def hardCoreIdeal (f : List Bool → List Bool) (n : ℕ) : PMF (List Bool) := do

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -90,19 +91,118 @@ open Cslib.Complexity BigOLe
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
+/-- Active frame of the bit-game recursion: current move bit and optional returned child value. -/
+private structure GameFrame where
+  /-- Move bit currently being tried. -/
+  move : Bool
+  /-- Value returned by the last child call, if any. -/
+  ret : Option Bool
+
+private enc_structure encGameFrame : GameFrame logspace where
+  move : encBool,
+  ret : (encSilentOption encBool)
+
+/-- Active frame paired with the reversed list of waiting moves played so far. -/
+private structure GameStack where
+  /-- Current frame in control. -/
+  frame : GameFrame
+  /-- Waiting moves (reversed play history). -/
+  moves : List Bool
+
+private enc_structure encGameStack : GameStack logspace where
+  frame : encGameFrame,
+  moves : (encList encBool)
+
+/-- Stored registers of the bit-game recursion: call stack paired with the trivial unit state. -/
+private structure GameReg where
+  /-- Current frame and waiting move history. -/
+  stack : GameStack
+  /-- Trivial recursion state. -/
+  unit : Unit
+
+private enc_structure encGameReg : GameReg logspace where
+  stack : encGameStack,
+  unit : encUnit
+
+private def gameRegOfTuple : (((Bool × Option Bool) × List Bool) × Unit) → GameReg
+  | (((m, r), u), v) => ⟨⟨⟨m, r⟩, u⟩, v⟩
+
+/-- Structured body of the bit-game recursion operating on `GameReg × α`. -/
+private def gameBodyStruct (L V P : α × List Bool → Bool) (p : GameReg × α) :
+    ((Bool × Bool) ⊕ Bool) × Unit :=
+  if p.1.stack.frame.ret.isSome then
+    if p.1.stack.frame.move == false && p.1.stack.frame.ret.getD false != P (p.2, p.1.stack.moves)
+    then
+      (.inl (true, false), ())
+    else (.inr (p.1.stack.frame.ret.getD false), ())
+  else if L (p.2, p.1.stack.moves) then (.inr (V (p.2, p.1.stack.moves)), ())
+  else (.inl (false, false), ())
+
 /-- The evaluation of a game as a recursion. A waiting frame is the move whose value it waits for,
 so the waiting frames are the position. A value that decides the position is returned, and
 otherwise the second move is tried. -/
 private def gameBody (L V P : α × List Bool → Bool)
     (p : (((Bool × Option Bool) × List Bool) × Unit) × α) : ((Bool × Bool) ⊕ Bool) × Unit :=
-  if p.1.1.1.2.isSome then
-    if p.1.1.1.1 == false && p.1.1.1.2.getD false != P (p.2, p.1.1.2) then
-      (.inl (true, false), ())
-    else (.inr (p.1.1.1.2.getD false), ())
-  else if L (p.2, p.1.1.2) then (.inr (V (p.2, p.1.1.2)), ()) else (.inl (false, false), ())
+  gameBodyStruct L V P (gameRegOfTuple p.1, p.2)
 
 private abbrev encGame : ((Bool × Option Bool) × List Bool) × Unit ↪ List Bool :=
   encProd (encProd (encProd encBool (encSilentOption encBool)) (encList encBool)) encUnit
+
+private theorem encGame_eq_encGameReg (r : ((Bool × Option Bool) × List Bool) × Unit) :
+    encGame r = encGameReg (gameRegOfTuple r) := by
+  obtain ⟨⟨⟨m, ret⟩, u⟩, v⟩ := r
+  simp only [encGame, gameRegOfTuple, encGameReg_apply, encGameRegFields, encGameStack_apply,
+    encGameStackFields, encGameFrame_apply, encGameFrameFields, encProd_apply]
+
+private theorem gameBodyStruct_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
+    (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
+    (hV : ComputableInSpace V (encProd encIn encBits) encBool SV)
+    (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) :
+    ComputableInSpace (gameBodyStruct L V P) (encProd encGameReg encIn)
+      (encProd (encSum (encProd encBool encBool) encBool) encUnit) fun p =>
+        (encGameReg p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.stack.moves) +
+          SV (p.2, p.1.stack.moves) + SP (p.2, p.1.stack.moves)) := by
+  set Bs : GameReg × α → ℕ := fun p =>
+    (encGameReg p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.stack.moves) +
+      SV (p.2, p.1.stack.moves) + SP (p.2, p.1.stack.moves)) with hBs
+  have hctx : CoversContext encGameReg encIn Bs := .of_le fun p => by dsimp only [Bs]; omega
+  have hr := budget_registers hctx
+  have hpos : ComputableInLogSpace
+      (fun p : GameReg × α => (p.2, p.1.stack.moves))
+      (encProd encGameReg encIn) (encProd encIn encBits) :=
+    .pair (.snd encGameReg encIn) (ComputableInLogSpace.listToBits.comp'
+      (encGameStack_moves_logSpace.comp'
+        (encGameReg_stack_logSpace.comp' (.fst encGameReg encIn))))
+  have htest {Q : α × List Bool → Bool} {SQ : α × List Bool → ℕ}
+      (hQ : ComputableInSpace Q (encProd encIn encBits) encBool SQ)
+      (hle : ∀ q, SQ q ≤ SL q + SV q + SP q) :
+      ComputableInSpace (fun p : GameReg × α => Q (p.2, p.1.stack.moves))
+        (encProd encGameReg encIn) encBool Bs :=
+    (hQ.comp_logSpace hpos).weaken (.add (.of_le fun p => by
+      have := hle (p.2, p.1.stack.moves)
+      dsimp only [Bs]
+      omega) (BigOLe.trans ⟨3, fun p => by
+        have := log2_length_encProd_le encGameReg encIn p
+        dsimp only
+        omega⟩ hctx))
+  have hLx := htest hL fun q => by omega
+  have hVx := htest hV fun q => by omega
+  have hPx := htest hP fun q => by omega
+  have hframe := encGameStack_frame_budget (encGameReg_stack_budget hr)
+  have hmove := encGameFrame_move_budget hframe
+  have hret := encGameFrame_ret_budget hframe
+  have hget := budget_optionGetD false hret
+  have hc := budget_finite (encC := encBool)
+    (fun (move, ret, player) => (move == false) && (ret != player))
+    (budget_prod hmove (budget_prod hget hPx))
+  have hunit : ComputableInSpace (fun _ => ()) (encProd encGameReg encIn) encUnit Bs :=
+    budget_const ()
+  have hcall (b : Bool) : ComputableInSpace (fun _ => (.inl (b, false) : (Bool × Bool) ⊕ Bool))
+      (encProd encGameReg encIn) (encSum (encProd encBool encBool) encBool) Bs := budget_const _
+  exact (budget_ite (budget_optionIsSome hret)
+    (budget_ite hc (budget_prod (hcall true) hunit) (budget_prod (budget_sumInr hget) hunit))
+    (budget_ite hLx (budget_prod (budget_sumInr hVx) hunit)
+      (budget_prod (hcall false) hunit))).of_enc_eq fun p => rfl
 
 private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : α × List Bool → ℕ}
     (hL : ComputableInSpace L (encProd encIn encBits) encBool SL)
@@ -110,46 +210,18 @@ private theorem gameBody_inSpace {L V P : α × List Bool → Bool} {SL SV SP : 
     (hP : ComputableInSpace P (encProd encIn encBits) encBool SP) :
     ComputableInSpace (gameBody L V P) (encProd encGame encIn)
       (encProd (encSum (encProd encBool encBool) encBool) encUnit) fun p =>
-        (encGame p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.1.2) +
-          SV (p.2, p.1.1.2) + SP (p.2, p.1.1.2)) := by
-  set Bs : (((Bool × Option Bool) × List Bool) × Unit) × α → ℕ := fun p =>
-    (encGame p.1).length + Nat.log2 (encIn p.2).length + (SL (p.2, p.1.1.2) +
-      SV (p.2, p.1.1.2) + SP (p.2, p.1.1.2)) with hBs
-  have hctx : CoversContext encGame encIn Bs := .of_le fun p => by dsimp only [Bs]; omega
-  have hr := budget_registers hctx
-  have hpos : ComputableInLogSpace
-      (fun p : (((Bool × Option Bool) × List Bool) × Unit) × α => (p.2, p.1.1.2))
-      (encProd encGame encIn) (encProd encIn encBits) :=
-    .pair (.snd encGame encIn) (ComputableInLogSpace.listToBits.comp'
-      (ComputableInLogSpace.fst encGame encIn).fst'.snd')
-  have htest {Q : α × List Bool → Bool} {SQ : α × List Bool → ℕ}
-      (hQ : ComputableInSpace Q (encProd encIn encBits) encBool SQ)
-      (hle : ∀ q, SQ q ≤ SL q + SV q + SP q) :
-      ComputableInSpace (fun p : (((Bool × Option Bool) × List Bool) × Unit) × α =>
-        Q (p.2, p.1.1.2)) (encProd encGame encIn) encBool Bs :=
-    (hQ.comp_logSpace hpos).weaken (.add (.of_le fun p => by
-      have := hle (p.2, p.1.1.2)
-      dsimp only [Bs]
-      omega) (BigOLe.trans ⟨3, fun p => by
-        have := log2_length_encProd_le encGame encIn p
-        dsimp only
-        omega⟩ hctx))
-  have hLx := htest hL fun q => by omega
-  have hVx := htest hV fun q => by omega
-  have hPx := htest hP fun q => by omega
-  have hmove := hr.fst'.fst'.fst'
-  have hret := hr.fst'.fst'.snd'
-  have hget := budget_optionGetD false hret
-  have hc := budget_finite (encC := encBool)
-    (fun q : Bool × Bool × Bool => (q.1 == false) && (q.2.1 != q.2.2))
-    (budget_prod hmove (budget_prod hget hPx))
-  have hunit : ComputableInSpace (fun _ => ()) (encProd encGame encIn) encUnit Bs := budget_const ()
-  have hcall (b : Bool) : ComputableInSpace (fun _ => (.inl (b, false) : (Bool × Bool) ⊕ Bool))
-      (encProd encGame encIn) (encSum (encProd encBool encBool) encBool) Bs := budget_const _
-  exact (budget_ite (budget_optionIsSome hret)
-    (budget_ite hc (budget_prod (hcall true) hunit) (budget_prod (budget_sumInr hget) hunit))
-    (budget_ite hLx (budget_prod (budget_sumInr hVx) hunit)
-      (budget_prod (hcall false) hunit))).of_enc_eq fun p => rfl
+        (encGame p.1).length + Nat.log2 (encIn p.2).length +
+          (SL (p.2, (gameRegOfTuple p.1).stack.moves) +
+            SV (p.2, (gameRegOfTuple p.1).stack.moves) +
+            SP (p.2, (gameRegOfTuple p.1).stack.moves)) := by
+  have henc (p : (((Bool × Option Bool) × List Bool) × Unit) × α) :
+      encProd encGame encIn p = encProd encGameReg encIn (gameRegOfTuple p.1, p.2) := by
+    rw [encProd_apply, encGame_eq_encGameReg]
+    rfl
+  have h := ComputableInSpace.of_encIn_eq (encIn' := encProd encGame encIn)
+    (fun p => (gameRegOfTuple p.1, p.2)) (gameBodyStruct_inSpace hL hV hP) henc
+  exact h.mono_le fun p => by
+    rw [encGame_eq_encGameReg]
 
 /-- **A game of single-bit moves is evaluated within space linear in its depth.** If every play of
 an instance `x` ends, by the leaf test `L`, within `m x` moves, and the leaf test, the value `V` of
@@ -166,13 +238,17 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
       (fun x => BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u))
         (m x) [])
       encIn encBool fun x => Nat.log2 (encIn x).length + m x + Q x := by
-  let T (p : (((Bool × Option Bool) × List Bool) × Unit) × α) : ℕ := (encGame p.1).length +
-    Nat.log2 (encIn p.2).length + (SL (p.2, p.1.1.2) + SV (p.2, p.1.1.2) + SP (p.2, p.1.1.2))
+  let T (p : (((Bool × Option Bool) × List Bool) × Unit) × α) : ℕ :=
+    (encGame p.1).length + Nat.log2 (encIn p.2).length +
+      (SL (p.2, (gameRegOfTuple p.1).stack.moves) +
+        SV (p.2, (gameRegOfTuple p.1).stack.moves) +
+        SP (p.2, (gameRegOfTuple p.1).stack.moves))
   have hfit (x : α) (u : List Bool) (hu : u.length ≤ m x) (c : Bool × Option Bool) (r : ℕ) :
       T (((c, u), ()), x) ≤ 8 * m x + 40 + Nat.log2 (encIn x).length + Q x + 2 * r +
         CallStack.cost encBool u := by
     have h := hspace x u hu
-    obtain ⟨b, _ | v⟩ := c <;> enc_len [T, length_encList_encBool, encUnit_apply]
+    obtain ⟨b, _ | v⟩ := c <;>
+      enc_len [T, gameRegOfTuple, length_encList_encBool, encUnit_apply]
   -- a position with `r` moves left
   have hruns (x : α) (r : ℕ) : ∀ u : List Bool, u.length + r = m x →
       Runs (gameBody L V P) T encBool x u ((false, none), ())
@@ -182,19 +258,20 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
     | zero =>
       intro u hu
       have hf := hfit x u (by omega) (false, none) 0
-      exact .ret (by simp [gameBody, hleaf x u (by omega), BitGame.value]) hf
+      exact .ret (by simp [gameBody, gameBodyStruct, gameRegOfTuple, hleaf x u (by omega),
+        BitGame.value]) hf
     | succ r ih =>
       intro u hu
       have hf (c : Bool × Option Bool) := hfit x u (by omega) c (r + 1)
       rw [BitGame.value]
       by_cases hL' : L (x, u) = true
       · rw [ite_eq_left hL']
-        exact .ret (by simp [gameBody, hL']) (hf _)
+        exact .ret (by simp [gameBody, gameBodyStruct, gameRegOfTuple, hL']) (hf _)
       · rw [ite_eq_right hL']
         have h₀ := ih (false :: u) (by rw [List.length_cons]; omega)
         have h₁ := ih (true :: u) (by rw [List.length_cons]; omega)
-        refine .call (saved := false) (child := false) (s' := ()) (by simp [gameBody, hL'])
-          (hf _) h₀ ?_ (by enc_len) le_rfl
+        refine .call (saved := false) (child := false) (s' := ())
+          (by simp [gameBody, gameBodyStruct, gameRegOfTuple, hL']) (hf _) h₀ ?_ (by enc_len) le_rfl
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
           (false :: u) = v₀ at *
         generalize BitGame.value (fun u => L (x, u)) (fun u => V (x, u)) (fun u => P (x, u)) r
@@ -202,10 +279,12 @@ theorem bitGame_value {L V P : α × List Bool → Bool} {SL SV SP : α × List 
         by_cases hv : v₀ = P (x, u)
         · refine .ret ?_ (hf _)
           subst hv
-          cases hP' : P (x, u) <;> simp [gameBody, hP']
-        · refine .call (saved := true) (child := false) (s' := ()) (by simp [gameBody, hv])
+          cases hP' : P (x, u) <;> simp [gameBody, gameBodyStruct, gameRegOfTuple, hP']
+        · refine .call (saved := true) (child := false) (s' := ())
+            (by simp [gameBody, gameBodyStruct, gameRegOfTuple, hv])
             (hf _) h₁ (.ret ?_ (hf _)) (by enc_len) le_rfl
-          cases hP' : P (x, u) <;> cases v₀ <;> simp_all [gameBody]
+          cases hP' : P (x, u) <;> cases v₀ <;>
+            simp_all [gameBody, gameBodyStruct, gameRegOfTuple]
   refine ((recWithRuns (S := fun _ => 0) (budget_const (false, ())) (gameBody_inSpace hL hV hP)
     (fun x => hruns x (m x) [] (by simp))).fst').weaken ⟨50, fun x => ?_⟩
   dsimp only

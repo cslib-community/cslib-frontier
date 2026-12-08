@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.JointState
 import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -947,8 +948,7 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
       (1 / 2 : ℝ≥0) := by
   have hstep (matchFn : Bool → Bool → Option (Bool × Bool) → Bool)
       (hbound : ∀ s res,
-        (∑' u : Bool, coinBoolPMF u * if true = matchFn s u res then 1 else 0) ≤
-          (1 / 2 : ℝ≥0∞)) :
+        (coinBoolPMF.bind fun u => PMF.pure (matchFn s u res)) true ≤ (1 / 2 : ℝ≥0∞)) :
       Game.succProbability (coinBoolPMF.bind fun s =>
         coinBoolPMF.bind fun u =>
         (view s).bind fun a =>
@@ -959,22 +959,21 @@ private theorem succProb_otGuessGame_of_select {α : Type} (b : Bool) (view : Bo
     refine Game.succProbability_bind_le_of_support _ _ fun a _ => ?_
     rw [PMF.bind_comm coinBoolPMF (evalRes a).eval]
     refine Game.succProbability_bind_le_of_support _ _ fun res _ => ?_
-    simp only [Game.succProbability, PMF.bind_apply, PMF.pure_apply]
-    convert ENNReal.toNNReal_mono (b := (1 / 2 : ℝ≥0∞)) (by norm_num) (hbound s res)
-    rw [← ENNReal.coe_inj, ENNReal.coe_toNNReal (by norm_num)]
-    norm_num
+    ennreal_to_nnreal [Game.succProbability] using hbound s res
   cases b
   · refine hstep otGuessMatch fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases h1 : decide (g₀ = s) <;> cases g₁ <;> simp [otGuessMatch, coinBoolPMF_apply, h1]
+    · cases h1 : decide (g₀ = s) <;> cases g₁ <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h1]
   · rw [otGuessGame, PMF.bind_comm coinBoolPMF coinBoolPMF]
     refine hstep (fun s u => otGuessMatch u s) fun s res => ?_
-    rw [tsum_bool]
+    rw [PMF.bind_apply, tsum_bool]
     rcases res with _ | ⟨g₀, g₁⟩
     · simp [otGuessMatch]
-    · cases g₀ <;> cases h2 : decide (g₁ = s) <;> simp [otGuessMatch, coinBoolPMF_apply, h2]
+    · cases g₀ <;> cases h2 : decide (g₁ = s) <;>
+        simp [otGuessMatch, coinBoolPMF_apply, PMF.pure_apply, h2]
 
 private theorem succProb_preChoice {α : Type} (κ : ℕ) (ab : Bool)
     (prog : ProbOracleComp

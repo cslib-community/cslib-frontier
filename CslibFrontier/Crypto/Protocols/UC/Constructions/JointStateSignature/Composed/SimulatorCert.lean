@@ -42,8 +42,7 @@ private theorem exists_sign_bound (S : WordSignatureScheme) :
   obtain ⟨cs, ds, hcs⟩ := S.sign_ppt.length_le
   refine ⟨cs, ds, fun sk msg sig hsig => ?_⟩
   have h := hcs (sk, msg) sig hsig
-  simp only [length_encProd, encBits_apply] at h
-  exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+  exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by enc_len) _))
 
 private noncomputable def signBound (S : WordSignatureScheme) (κ l : ℕ) : ℕ :=
   let b := exists_sign_bound S
@@ -671,7 +670,7 @@ private theorem length_plainFwdR_le (m : ℕ) [NeZero m] (r : JucRoutedR) :
       (true :: true :: false :: sigPartyPort.reply o).length + 3; omega
   · change (true :: true :: false :: encOption sigIOPort.reply none).length ≤
       (true :: true :: true :: sigBackPort.reply b).length + 3
-    simp only [encOption_none, List.length_cons, List.length_nil]; omega
+    enc_len
 
 private theorem plainDummySim_zeroNet_step_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (p : PPTParam 2) (ql : ℕ) (sq : RoutedNetQ 2 SigInput SigBackQ)

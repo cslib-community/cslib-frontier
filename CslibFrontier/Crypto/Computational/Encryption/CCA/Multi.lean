@@ -34,6 +34,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindCompare
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.Negligible
 
@@ -199,16 +200,7 @@ theorem isOraclePPTOn_run_multiPhase2FilterHandler {Caller β : Type}
     (stateEncoding := encFinEnum Unit)
     (prepare := id) (initial := fun _ => ()) (resources := cap)
     ComputableInPolyTime.id'
-    (by
-      have hlim : ComputableInPolyTime
-          (fun ⟨caller, (_, req), _⟩ => cap caller req)
-          (encHandlerCall ECaller (encFinEnum Unit) (encFinEnum Unit)) encUnary :=
-        hcap.comp (show ComputableInPolyTime (fun ⟨caller, (_, req), _⟩ => (caller, req))
-          (encHandlerCall ECaller (encFinEnum Unit) (encFinEnum Unit)) _ by fun_prop)
-      dsimp only [multiPhase2FilterHandler]
-      exact IsOraclePPTOn.cond (by fun_prop) (by fun_prop)
-        ((IsOraclePPTOn.query_take (Operation := Unit) () (by fun_prop) hlim).map_with
-          (by fun_prop)))
+    (by realize_ppt [multiPhase2FilterHandler, encHandlerCall])
     (by fun_prop) (fun _ _ => True) (fun _ => trivial) hcap
     fun _ _ _ _ _ hresult => ?_
   dsimp only [multiPhase2FilterHandler] at hresult
@@ -452,13 +444,12 @@ private theorem isOraclePPTOn_cca2MultiToSingleAt_choose {Msg : Type} [Inhabited
       (encChoiceOut encMsg)
       (fun ⟨(n, pk), split⟩ =>
         (cca2MultiToSingleAt valid encrypt decBound adversary split).choose n pk) := by
-  dsimp only [cca2MultiToSingleAt]
-  refine (hA.choose.on.preprocess (by fun_prop)).bind_with
-    (IsOraclePPTOn.cond (by fun_prop) ?_ (by fun_prop))
-  exact (IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
-    (by fun_prop)).isOraclePPTOn.bind_with
-    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop)
-      (by fun_prop)).isOraclePPTOn.bind_with (by fun_prop))
+  let EM := encProd (encProd encUnary encBits) (encList (encProd encMsg encMsg))
+  have h1 : IsPPTOn EM (encList encBits) (fun q => q.2.mapM fun p => encrypt q.1.1 q.1.2 p.2) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop) (by fun_prop)
+  have h2 : IsPPTOn EM (encList encBits) (fun q => q.2.mapM fun p => encrypt q.1.1 q.1.2 p.1) :=
+    IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by fun_prop) (by fun_prop)
+  realize_ppt [cca2MultiToSingleAt]
 
 /-- Phase 2 (`guess`) of `cca2MultiToSingleAt` is uniformly strict oracle PPT in
 `(n, state, ct)`. -/

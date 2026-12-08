@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceL
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.Relation.RelatesWithinSteps
 import Mathlib.Data.Nat.Size
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
 
 /-!
@@ -1031,10 +1032,7 @@ theorem encStepIn_pair_inSpace :
     ComputableInSpace (fun p : (ℕ × ℕ × ℕ) × Bool => p.1.2)
       WriterSpec.encStepIn (encProd encNat encNat) (fun p => wBudget p.1) := by
   have hin : (fun p : (ℕ × ℕ × ℕ) × Bool => (encProd encNat3 encBool p).length) ≼
-      fun p => wBudget p.1 :=
-    .of_le_linear 2 0 fun p => by
-      simp only [length_encProd, encBool_apply, List.length_singleton, wBudget]
-      omega
+      fun p => wBudget p.1 := .of_le_linear 2 0 fun p => by enc_len [wBudget]
   exact snd' ((ComputableInSpace.fst encNat3 encBool).weaken hin)
 
 /-- **Signature-polymorphic logspace uniformity from chunk emitters**: if a family of single-output

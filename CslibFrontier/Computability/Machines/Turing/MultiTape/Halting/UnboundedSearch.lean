@@ -12,10 +12,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Unbounded search
@@ -69,20 +67,14 @@ theorem exists_unboundedSearch {f : α → ℕ → Option β}
           (C * (t + (encIn a).length + 1) ^ D) (C * (t + (encIn a).length + 1) ^ D)) ∧
       (∀ a, tm.Halts (encIn a) ↔ ∃ t, (f a t).isSome) := by
   let encS : Option (α × ℕ) ↪ List Bool := encSilentOption (encProd encIn encUnary)
-  have hinit : ComputableInPolyTime (fun a => some (a, 0)) encIn encS :=
-    (optionSome _).comp (id'.prod (const 0))
-  have hnext : ComputableInPolyTime
-      (fun p : α × ℕ => if (f p.1 p.2).isSome then none else some (p.1, p.2 + 1))
-      (encProd encIn encUnary) encS :=
-    ite' (optionIsSome hf) (const none) (by fun_prop)
-  have hstep : ComputableInPolyTime (searchStep f) encS encS :=
-    id'.optionElimWithInput (const none) (hnext.comp (snd encS _))
+  have hinit : ComputableInPolyTime (fun a => some (a, 0)) encIn encS := by polytime
+  have hstep : ComputableInPolyTime (searchStep f) encS encS := by polytime [searchStep]
   have hout : ComputableInPolyTime (fun p : α × ℕ => (f p.1 p.2).elim [] encOut)
       (encProd encIn encUnary) encBits :=
     hf.optionElimWithInput (body := fun _ => encOut) (const []) (encoding_comp (snd _ encOut))
   have hfin : ComputableInPolyTime
-      (fun s : Option (α × ℕ) => s.elim [] fun p => (f p.1 p.2).elim [] encOut) encS encBits :=
-    id'.optionElimWithInput (const []) (hout.comp (snd encS _))
+      (fun s : Option (α × ℕ) => s.elim [] fun p => (f p.1 p.2).elim [] encOut) encS encBits := by
+    polytime
   obtain ⟨k, State, hfinite, tm, c, d, hterm, hdiv⟩ := exists_partial_iterateWhile hinit hstep hfin
   have hrun (a t b) (hnone : ∀ s < t, f a s = none) (hb : f a t = some b) :
       tm.ComputesInTimeAndSpace (encIn a) (encOut b)

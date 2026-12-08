@@ -117,17 +117,17 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
       TableStateAt g (settle (List.finRange L) S) y ∧
       y.regs rOuterIdx = x.regs rOuterIdx := by
   have hC := hS.consts
-  have hf (t : ℕ) (ht : t ≤ outBaseAddr g + slots g + 2) : Fits w t := fits_top hw ht
+  have htop := fits_top hw le_rfl
   set chosen : Fin L := ((List.finRange L).find? S.cand).getD default
   apply WP.exists_execWithin
-  wram_exec [settleCode, settlePickInit, hC.zero]
+  wram_exec * [settleCode, settlePickInit]
   -- `rTmp3` flags whether a candidate was met among the guesses scanned, and `rChosen` holds it.
   wram_fold (fun rest z => (List.finRange L).drop (z.regs rLabIdx) = rest ∧ z.mem = x.mem ∧
       (z.regs rTmp3 = 0 ∧ z.regs rChosen = 0 ∧ (rest.find? S.cand).getD default = chosen ∨
        z.regs rTmp3 = 1 ∧ z.regs rChosen = chosen.val))
     over (List.finRange L) cost (fun _ => 9)
-  case init => exact ⟨by wram_simp [List.drop_zero], by wram_simp,
-    Or.inl ⟨by wram_simp, by wram_simp, rfl⟩⟩
+  case init =>
+    exact ⟨by wram_simp [List.drop_zero], by wram_simp, Or.inl ⟨by wram_simp, by wram_simp, rfl⟩⟩
   case exit => exact fun _ _ ⟨hd, _⟩ =>
     Nat.not_lt_of_ge (by simpa [hC.regL] using List.drop_eq_nil_iff.mp hd)
   case step =>
@@ -140,17 +140,17 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
       cases hck : S.cand ⟨v rLabIdx, hk'⟩ <;>
         simp only [List.getElem_finRange, Fin.cast_mk, hck, List.find?_cons,
           Option.getD_some] at hcell hfind <;>
-        wram_exec [pickChosenBody, hC.zero, hC.one, hC.candB, hf0, hcell, hf] <;>
+        wram_exec * [pickChosenBody, hf0, hcell] <;>
         wram_simp [hd', hf0, hc0]
       · exact Or.inl hfind
       · exact Or.inr (congrArg Fin.val hfind)
-    · wram_exec [pickChosenBody, hC.zero, hC.one, hf1, hf]
+    · wram_exec * [pickChosenBody, hf1]
       wram_simp [hd', hf1, hc1, or_true]
   case post =>
     rintro v m ⟨-, rfl, hpick⟩
     have hch : v rChosen = chosen.val :=
       hpick.elim (fun ⟨_, hc0, hf⟩ => by simp [← hf, hc0]) fun ⟨_, hc1⟩ => hc1
-    wram_exec [hC.zero]
+    wram_exec * []
     -- Freeze the slots of the component in order, from the table left by the earlier ones.
     wram_fold (fun rest z => ∃ t, S.comp.drop (z.regs rRem) = rest ∧
         TableStateAt g { S with table := t } z ∧
@@ -177,8 +177,7 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
       | none =>
         have hvis : m (visBase g + a) = 0 := by
           simpa only [Data.havoc_mem] using hT.vis_none _ hv hgv
-        wram_exec [freezeCompBody, freezeLoadV, hC.one, hC.compB, hC.visB, hS.comp_len, hrd,
-          hvis, hf]
+        wram_exec * [freezeCompBody, freezeLoadV, hrd, hvis]
         exact ⟨_, by wram_simp [hdrop'], hT.freeze_slot chosen hv (by regs_frame)
           (fun f hf => by cases hgv.symm.trans hf) (fun _ _ _ => by wram_simp), hfold,
           by wram_simp [hcm]⟩
@@ -187,14 +186,13 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
         have hrc := hrow chosen chosen.isLt
         simp only [Data.havoc_mem, Fin.eta] at hvis hrc
         have hcb := tabRow_hi_le_candBase (g := g) hv
-        wram_exec [freezeCompBody, freezeLoadV, freezePrep, hC.one, hC.zero, hC.regL, hC.tabB,
-          hC.compB, hC.visB, hS.comp_len, hrd, hvis, hch, hrc, hf]
+        wram_exec * [freezeCompBody, freezeLoadV, freezePrep, hrd, hvis, hch, hrc]
         wram_call (guessLoop_fill (w := w) (T := 3) (body := freezeSlotBody)
           (d := tabBase g + a * L) (fun (_ : Fin L) => (fn chosen).val)
           (hL := by wram_simp [hC.regL]) (step := fun _ _ hk _ => by
-            wram_exec [freezeSlotBody, hC.one, hf]
+            wram_exec * [freezeSlotBody]
             wram_simp) ..) framed with v'' m' ⟨hrow, hfr⟩
-        wram_exec [hC.one, hf]
+        wram_exec * []
         exact ⟨_, by wram_simp [hdrop'],
           hT.freeze_slot chosen hv (by wram_simp [hC])
             (fun f hf' i hi => Option.some_inj.mp (hgv.symm.trans hf') ▸ by wram_simp [hrow i hi])
@@ -202,7 +200,7 @@ theorem settleCode_spec {L w : ℕ} [NeZero L] (g : Graph (Fin L → Fin L))
           hfold, by wram_simp [hcm.frame fun i _ _ => hfr i (by wram_omega)]⟩
     case post =>
       rintro v' m ⟨t, -, hT, rfl, -⟩
-      wram_exec [hC.zero]
+      wram_exec * []
       exact ⟨by simp [freezePass]; linarith,
         hT.frame (by regs_frame) rfl _ le_rfl fun _ _ => by wram_simp, by wram_simp⟩
 

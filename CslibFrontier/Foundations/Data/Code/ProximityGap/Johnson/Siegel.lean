@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Bounds
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
+import CslibFrontier.Tactic.NatDegree
 import Mathlib.LinearAlgebra.Dimension.Finrank
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Step 1: Zero-Denominator Siegel Interpolation Along Parameterized Curves
@@ -116,15 +116,13 @@ private theorem natDegree_coeff_shift_polyOfTable_le {d D B r : ℕ}
   rw [polyOfTable, map_sum, finsetSum_coeff, finsetSum_coeff]
   refine (natDegree_sum_le _ _).trans (Finset.sup_le fun p _ => ?_)
   set cz : F[X] := ∑ t : Fin (B + 1), C (c (p, t)) * X ^ (t : ℕ)
-  have hcz_deg : cz.natDegree ≤ B := (natDegree_sum_le _ _).trans (Finset.sup_le fun t _ =>
-    (natDegree_C_mul_X_pow_le _ _).trans (by omega))
+  have hcz_deg : cz.natDegree ≤ B := by nat_degree
   change ((((shift (C x) w (C (C cz * X ^ p.val.1) * X ^ p.val.2)).coeff v).coeff u).natDegree) ≤ _
   rw [C_mul_X_pow_eq_monomial, C_mul_X_pow_eq_monomial, coeff_coeff_shift_monomial]
-  have hp2 : p.val.2 ≤ maxYDeg d D := Finset.le_sup (f := Prod.snd) p.property
-  have hmul : (p.val.2 - v) * w.natDegree ≤ r * maxYDeg d D :=
-    (Nat.mul_le_mul (Nat.sub_le _ _) hw).trans (mul_comm _ r ▸ Nat.mul_le_mul_right r hp2)
-  compute_degree
-  omega
+  have hp2 : p.val.2 - v ≤ maxYDeg d D :=
+    (Nat.sub_le _ _).trans (Finset.le_sup (f := Prod.snd) p.property)
+  nat_degree
+  nlinarith
 
 /-- Step 1 (Siegel interpolation in `F[Z][X][Y]`): zero-denominator multiplicity-`m` interpolant
 with explicit `Z`-degree bound `siegelZDeg n m d D r`. -/

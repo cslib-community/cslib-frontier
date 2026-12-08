@@ -133,7 +133,7 @@ local instance (b : Bool) : DecideEq b b := ⟨trivial⟩
 -- subsequent tactics or commands (on normal or exceptional exit) nor serves stale pre-guard hits
 -- under `debug.synthInstance.checkCacheHits`.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheGuardOnly : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
@@ -143,10 +143,10 @@ private def synthCacheGuardOnly : Unit := by
         throwError "expected guarded synthesis to fail (2)"
     Lean.Elab.Tactic.evalTactic (← `(tactic| exact ()))
 
--- Command boundary right after synchronous `synthCacheGuardOnly`: the guarded failure must not
+-- Command boundary right after the synchronous guard check above: the guarded failure must not
 -- persist in `Environment.synthCache`, and `space` itself stays clean under cache-hit checking.
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheAfterCommand : Unit :=
+example : Unit :=
   let _ : DecideEq (decide True) true := inferInstance
   let _ : ComputableInSpace (fun n : ℕ => n + 1) encNat encNat
       (fun n => (encNat n).length) := by space
@@ -154,10 +154,10 @@ private def synthCacheAfterCommand : Unit :=
   ()
 
 set_option debug.synthInstance.checkCacheHits true in
-private def synthCacheBoundaryCheck : Unit := by
+example : Unit := by
   run_tac do
     let ty ← Lean.Elab.Term.elabTerm (← `(DecideEq (decide True) true)) none
-    -- 1. Entry stale-hit (`Environment.synthCache` is warm from `synthCacheAfterCommand`) and
+    -- 1. Entry stale-hit (`Environment.synthCache` is warm from the preceding command) and
     -- normal exit across a tactic boundary.
     Cslib.Tactic.withEncodingGuard (extraBlocked := #[``Decidable.decide]) do
       if (← Lean.Meta.synthInstance? ty).isSome then

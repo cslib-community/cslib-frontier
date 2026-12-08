@@ -7,11 +7,13 @@ import gzip
 import html
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import posixpath
 import re
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import tomllib
 from urllib.parse import quote, unquote, urlsplit
@@ -192,6 +194,44 @@ NAV_LINK_RE = re.compile(
 EMPTY_NAV_SECT_RE = re.compile(
     r'<details class="nav_sect"[^>]*><summary>[^<]*</summary></details>'
 )
+# Advisory PR-review-status chatter check for `-- upstream: candidate` module docstrings.
+GIT_TIMEOUT_SECONDS = 60.0
+UPSTREAM_MARKER_LINE_RE = re.compile(r"--[ \t]+upstream:[ \t]*(\S+)")
+PR_CHATTER_RE = re.compile(
+    r"\b(?:"
+    r"(?P<local>"
+    r"this\s+(?-i:PR)"
+    r"|opened\s+in\s+(?-i:PR)"
+    r"|merge\s+queue"
+    r"|passed\s+(?-i:CI)"
+    r"|agent\s+review"
+    r"|review\s+note"
+    r"|when\s+this\s+was\s+written"
+    r")"
+    r"|(?P<ctx>"
+    r"follow-?up\s+(?-i:PR)"
+    r"|separate\s+(?-i:PR)"
+    r"|pending\s+(?-i:PR)"
+    r"|(?:in|under|pending)\s+review"
+    r"|(?:after|once|when)\s+#\d+\s+(?:lands?|merges?|has\s+merged|is\s+merged)"
+    r")"
+    r")\b",
+    re.IGNORECASE,
+)
+_UPSTREAM_PR_QUALIFIER_RE = re.compile(
+    r"(?:"
+    r"\b(?:cslib(?:'s)?|mathlib4?|lean4?|epsiloneridani|complexitylib|"
+    r"leanprover/cslib|leanprover-community/mathlib4|cslib-community/epsiloneridani)"
+    r"(?:\s+(?:upstream|open|merged))?"
+    r"(?:\s+PR|\s+pull\s+request)?"
+    r"(?:\s*#\d+)?"
+    r"[\s,(:]*(?:is\s+|was\s+|currently\s+)?"
+    r")\Z",
+    re.IGNORECASE,
+)
+_DOC_SPECIAL_RE = re.compile(r'--|/-|"')
+_BLOCK_COMMENT_TOKEN_RE = re.compile(r"/-|-/")
+_STRING_END_RE = re.compile(r'[\\"]')
 
 
 def require(condition, message):
@@ -1400,6 +1440,276 @@ def check_guide_links():
     print(f"The guide's {total_links} links into the documentation resolve.")
 
 
+def _escape_github(text, prop=False):
+    text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return text.replace(":", "%3A").replace(",", "%2C") if prop else text
+
+
+def _scan_candidate_header(text):
+    """Single-pass O(n) header scan returning `(upstream_status, (doc, start) | None, closed)`."""
+    n = len(text)
+    i = 0
+    upstream_status = None
+    while i < n:
+        match = _DOC_SPECIAL_RE.search(text, i)
+        if not match:
+            return (upstream_status, None, False)
+        j = match.start()
+        tok = match.group(0)
+        if tok == "--":
+            nl = text.find("\n", j)
+            end = n if nl < 0 else nl
+            if upstream_status is None and (j == 0 or text[j - 1] == "\n"):
+                m_up = UPSTREAM_MARKER_LINE_RE.match(text, j, end)
+                if m_up:
+                    upstream_status = m_up.group(1)
+                    if upstream_status != "candidate":
+                        return (upstream_status, None, nl >= 0)
+            i = end + 1 if nl >= 0 else n
+        elif tok == '"':
+            k = j + 1
+            while k < n:
+                sm = _STRING_END_RE.search(text, k)
+                if not sm:
+                    return (upstream_status, None, False)
+                if sm.group(0) == "\\":
+                    k = sm.end() + 1
+                else:
+                    k = sm.end()
+                    break
+            i = k
+        else:
+            # Block comment (`/- ... -/` or `/-! ... -/`).
+            is_mod_doc = j + 2 < n and text[j + 2] == "!"
+            depth = 1
+            k = j + (3 if is_mod_doc else 2)
+            while k < n and depth > 0:
+                bm = _BLOCK_COMMENT_TOKEN_RE.search(text, k)
+                if not bm:
+                    k = n
+                    break
+                depth += 1 if bm.group(0) == "/-" else -1
+                k = bm.end()
+            if is_mod_doc:
+                if upstream_status != "candidate":
+                    return (upstream_status, None, depth == 0)
+                return (upstream_status, (text[j:k], j), depth == 0)
+            i = k
+    return (upstream_status, None, False)
+
+
+def extract_candidate_module_docstring(text):
+    """Return `(docstring, start_offset)` for the first `/-! ... -/` of a `-- upstream: candidate`
+    module, or `None` if the module is not marked `-- upstream: candidate` or lacks one.
+
+    Single-pass O(n) scanner over comments/strings so unclosed or repeated `/-!` stays linear.
+    """
+    _, doc_info, _ = _scan_candidate_header(text)
+    return doc_info
+
+
+def _read_candidate_header_prefix(path):
+    """Read just enough of `path` to cover `-- upstream:` and the first closed `/-! ... -/`."""
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        head = fh.read(4096)
+        if not head:
+            return ""
+        status, doc_info, closed = _scan_candidate_header(head)
+        if closed and ((status is not None and status != "candidate") or doc_info is not None):
+            return head
+        return head + fh.read()
+
+
+def find_pr_chatter_in_text(text, path):
+    """Return advisory PR-review-status chatter hits in a `-- upstream: candidate` module docstring."""
+    extracted = extract_candidate_module_docstring(text)
+    if extracted is None:
+        return []
+    doc, doc_start = extracted
+    lines = None
+    hits = []
+    seen_lines = set()
+    line_no = text.count("\n", 0, doc_start) + 1
+    line_pos = 0
+    for match in PR_CHATTER_RE.finditer(doc):
+        if match.group("local") is None:
+            prefix = doc[max(0, match.start() - 80):match.start()]
+            if _UPSTREAM_PR_QUALIFIER_RE.search(prefix):
+                continue
+        line_no += doc.count("\n", line_pos, match.start())
+        line_pos = match.start()
+        if line_no in seen_lines:
+            continue
+        seen_lines.add(line_no)
+        if lines is None:
+            lines = text.splitlines()
+        snippet = lines[line_no - 1].strip() if 1 <= line_no <= len(lines) else ""
+        hits.append({
+            "file": str(path),
+            "line": line_no,
+            "match": " ".join(match.group(0).split()),
+            "snippet": snippet,
+        })
+    return hits
+
+
+def pr_chatter_changes(old, new):
+    """PR-status chatter hits newly introduced in `new` relative to `old` (by `(match, snippet)`)."""
+    hits = []
+    for path in sorted(new):
+        new_hits = find_pr_chatter_in_text(new[path], path)
+        if not new_hits:
+            continue
+        old_counts = {}
+        if path in old:
+            for item in find_pr_chatter_in_text(old[path], path):
+                key = (item["match"].lower(), item["snippet"])
+                old_counts[key] = old_counts.get(key, 0) + 1
+        for item in new_hits:
+            key = (item["match"].lower(), item["snippet"])
+            if old_counts.get(key, 0) > 0:
+                old_counts[key] -= 1
+                continue
+            hits.append(item)
+    hits.sort(key=lambda item: (item["file"], item["line"]))
+    return hits
+
+
+def _normalize_pr_chatter_paths(raw_paths, root=None):
+    base_root = (ROOT if root is None else root).resolve()
+    filters = []
+    for raw in raw_paths:
+        candidate = Path(raw)
+        if candidate.is_absolute():
+            rel = candidate.resolve().relative_to(base_root)
+        else:
+            rel = Path(os.path.normpath(raw))
+        posix = rel.as_posix().rstrip("/")
+        if posix == "." or posix.startswith("..") or not (
+            posix == "CslibFrontier" or posix.startswith("CslibFrontier/")
+        ):
+            raise ValueError(f"path must lie under CslibFrontier/: {raw}")
+        if posix not in filters:
+            filters.append(posix)
+    return filters
+
+
+def scan_pr_chatter(root=None, paths=()):
+    """Scan `-- upstream: candidate` module docstrings under `CslibFrontier/` for PR chatter."""
+    base_root = ROOT if root is None else root
+    filters = _normalize_pr_chatter_paths(paths, root=base_root)
+    selected = set()
+    if filters:
+        for rel in filters:
+            target = base_root / rel
+            if target.is_file():
+                if target.suffix == ".lean":
+                    selected.add(target)
+            elif target.is_dir():
+                selected.update(target.rglob("*.lean"))
+            else:
+                raise ValueError(f"path not found: {rel}")
+    else:
+        lib_dir = base_root / "CslibFrontier"
+        if lib_dir.is_dir():
+            selected.update(lib_dir.rglob("*.lean"))
+    hits = []
+    for file_path in sorted(selected):
+        rel = file_path.relative_to(base_root).as_posix()
+        text = _read_candidate_header_prefix(file_path)
+        hits.extend(find_pr_chatter_in_text(text, rel))
+    hits.sort(key=lambda item: (item["file"], item["line"]))
+    return hits
+
+
+def _pr_chatter_git_sources(base_ref, head_ref, filters, root=None):
+    base_root = ROOT if root is None else root
+
+    def git(*args):
+        return subprocess.run(
+            ["git", *args],
+            cwd=base_root,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=GIT_TIMEOUT_SECONDS,
+        ).stdout
+
+    def resolve_commit(ref):
+        return git("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}").strip()
+
+    resolved_base = resolve_commit(base_ref)
+    resolved_target = resolve_commit(head_ref or "HEAD")
+    mb = subprocess.run(
+        ["git", "merge-base", resolved_base, resolved_target],
+        cwd=base_root, capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS,
+    )
+    base = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else resolved_base
+    diff_args = ["diff", "--no-ext-diff", "--no-renames", "--name-status", "-z", base]
+    if head_ref:
+        head_commit = resolved_target
+        diff_args.append(head_commit)
+    else:
+        head_commit = None
+    diff_args += ["--", "CslibFrontier/"]
+    changed = git(*diff_args).split("\0")
+    files = [
+        (status, path)
+        for status, path in zip(changed[0::2], changed[1::2])
+        if path.endswith(".lean") and (
+            not filters or any(path == f or path.startswith(f + "/") for f in filters)
+        )
+    ]
+    old = {path: git("show", f"{base}:{path}") for status, path in files if status != "A"}
+    if head_commit:
+        new = {path: git("show", f"{head_commit}:{path}") for status, path in files if status != "D"}
+    else:
+        new = {
+            path: (base_root / path).read_text(encoding="utf-8", errors="replace")
+            for status, path in files if status != "D"
+        }
+    return old, new
+
+
+def report_pr_chatter(*, base=None, ref=None, paths=(), github=False, root=None):
+    """Print an advisory report of PR-status chatter in `-- upstream: candidate` module docstrings."""
+    base_root = ROOT if root is None else root
+    filters = _normalize_pr_chatter_paths(paths, root=base_root)
+    if base:
+        old, new = _pr_chatter_git_sources(base, ref, filters, root=base_root)
+        hits = pr_chatter_changes(old, new)
+    else:
+        hits = scan_pr_chatter(root=base_root, paths=filters)
+
+    lines = [
+        "### Module docstring PR-chatter notice (advisory)\n\n"
+        f"{len(hits)} `-- upstream: candidate` module docstring hit(s) referencing PR review/merge "
+        "status; keep upstream-candidate docstrings timeless (policy/taste.md).\n"
+    ]
+    for item in hits:
+        lines.append(
+            f'- `{item["file"]}:{item["line"]}` (`{item["match"]}`): {item["snippet"]}'
+        )
+    report = "\n".join(lines) + "\n"
+    print(report, end="")
+    if github and hits and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(report)
+    if github:
+        for item in hits:
+            msg = (
+                f"`{item['file']}:{item['line']}` module docstring mentions PR/review status "
+                f"(`{item['match']}`). Keep `-- upstream: candidate` docstrings free of transient "
+                "PR-review chatter (policy/taste.md)."
+            )
+            print(
+                f"::notice file={_escape_github(item['file'], prop=True)},line={item['line']},"
+                f"title={_escape_github('Module docstring PR-status chatter', prop=True)}::"
+                f"{_escape_github(msg)}"
+            )
+    return hits
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config-only", action="store_true",
@@ -1416,8 +1726,27 @@ def main():
                         help="externalize dependency pages, compact HTML and trim declaration data without checking")
     parser.add_argument("--guide", action="store_true",
                         help="also check the built guide's links into the built documentation")
+    parser.add_argument("--pr-chatter", action="store_true",
+                        help="advisory check for PR-review-status chatter in `-- upstream: candidate` module docstrings (always exits 0)")
+    parser.add_argument("--base",
+                        help="with --pr-chatter, report only newly introduced chatter since this Git revision")
+    parser.add_argument("--ref",
+                        help="with --pr-chatter --base, inspect this committed revision instead of the working tree")
+    parser.add_argument("--path", action="append", default=[],
+                        help="with --pr-chatter, restrict scan to a file or directory under CslibFrontier/ (repeatable)")
+    parser.add_argument("--github", action="store_true",
+                        help="with --pr-chatter, write the job summary and ::notice annotations")
     args = parser.parse_args()
+    if not args.pr_chatter and (args.base or args.ref or args.path or args.github):
+        parser.error("--base, --ref, --path, and --github require --pr-chatter")
+    if args.ref and not args.base:
+        parser.error("--ref requires --base")
     try:
+        if args.pr_chatter:
+            report_pr_chatter(
+                base=args.base, ref=args.ref, paths=args.path, github=args.github,
+            )
+            return
         check_config()
         if args.config_only:
             print("Documentation configuration is consistent.")
@@ -1433,7 +1762,15 @@ def main():
             check_output()
             if args.guide:
                 check_guide_links()
-    except (OSError, ValueError, KeyError, StopIteration, sqlite3.Error) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        StopIteration,
+        sqlite3.Error,
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+    ) as error:
         parser.exit(1, f"Documentation check failed: {error}\n")
 
 

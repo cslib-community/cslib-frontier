@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Structured
-import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -132,19 +132,15 @@ private def stepData (x : Data 12) : Data 12 :=
 
 private theorem readBits_exec (w : ℕ) (x : Data 12) (ho : x.regs one = 1)
     (hf : Fits w (x.regs source + 2)) : Exec w readBits x (readData x) 5 := by
-  have h₁ := hf.of_le (show x.regs source + 1 ≤ x.regs source + 2 by omega)
   have ha : x.regs source + 1 + 1 = x.regs source + 2 := by omega
   refine WP.Exact.exec ?_
-  wram_exec [readBits, ho, hf, h₁, ha]
+  wram_exec * [readBits, ha]
   rfl
 
 private theorem decodeBits_exec (w : ℕ) (x : Data 12) (hz : x.regs zero = 0)
     (hf : Fits w 3) : ExecWithin w decodeBits x (decodeData x) 8 := by
-  have h₀ := hf.of_le (show 0 ≤ 3 by decide)
-  have h₁ := hf.of_le (show 1 ≤ 3 by decide)
-  have h₂ := hf.of_le (show 2 ≤ 3 by decide)
   refine WP.execWithin ?_
-  wram_exec [decodeBits, setPair, hz, h₀, h₁, h₂, hf]
+  wram_exec * [decodeBits, setPair]
   all_goals
     simp only [decodeData, pair]
     repeat' first
@@ -158,16 +154,15 @@ private theorem decodeBits_exec (w : ℕ) (x : Data 12) (hz : x.regs zero = 0)
 private theorem storePair_exec (w : ℕ) (x : Data 12) (ho : x.regs one = 1)
     (hf : Fits w (x.regs target + 1)) : Exec w storePair x (storeData x) 3 := by
   refine WP.Exact.exec ?_
-  wram_exec [storePair, ho, hf]
+  wram_exec * [storePair]
   rfl
 
 private theorem advance_exec (w : ℕ) (x : Data 12) (ho : x.regs one = 1)
     (hs : Fits w (x.regs source + x.regs stride)) (hd : Fits w (x.regs ptr + 1))
     (hn : 1 ≤ x.regs remaining) (hf : Fits w (x.regs remaining)) :
     Exec w advance x (advanceData x) 3 := by
-  have hsub := hf.of_le (Nat.sub_le (x.regs remaining) 1)
   refine WP.Exact.exec ?_
-  wram_exec [advance, ho, hs, hd, hn, hsub]
+  wram_exec * [advance]
   rfl
 
 private theorem step_fields (x : Data 12) :
@@ -205,9 +200,9 @@ private theorem body_exec (w : ℕ) (x : Data 12) (ho : x.regs one = 1)
     wram_simp [u, z, y, storeData, decodeData, readData]
   have hun : u.regs remaining = x.regs remaining := by
     wram_simp [u, z, y, storeData, decodeData, readData]
-  exact (readBits_exec w x ho (hs.of_le (by omega))).within.seq <|
+  exact (readBits_exec w x ho (by fits)).within.seq <|
     (decodeBits_exec w y hy₀ hthree).seq <|
-      (storePair_exec w z hz₁ (hzs ▸ hd.of_le (by omega))).within.seq <|
+      (storePair_exec w z hz₁ (by fits)).within.seq <|
         (advance_exec w u hu₁ (hus ▸ hs) (hud ▸ hd) (hun ▸ hn) (hun ▸ hf)).within
 
 /-- State after the specified number of installed event rows. -/
@@ -228,12 +223,9 @@ private theorem loop_exec (w n : ℕ) (x : Data 12) (ho : x.regs one = 1)
     obtain ⟨ha, hb, hc, hs', hz', ho'⟩ := step_fields x
     have hcond : (Cond.lt zero remaining).Holds x := by simp [Cond.Holds, hz, hr]
     rw [Nat.succ_mul] at hs
-    have hn := hd.of_le (show x.regs remaining ≤ x.regs target + 2 * (n + 1) by omega)
-    have hbody := body_exec w x ho hz hthree hstride (hs.of_le (by omega))
-      (hd.of_le (by omega)) (by omega) hn
+    have hbody := body_exec w x ho hz hthree hstride (by fits) (by fits) (by omega) (by fits)
     have hnext := ih (stepData x) (ho'.trans ho) (hz'.trans hz)
-      (by rw [hc, hr, Nat.add_sub_cancel]) (hs' ▸ hstride)
-      (by rw [ha, hs']; exact hs.of_le (by omega)) (by rw [hb]; exact hd.of_le (by omega))
+      (by rw [hc, hr, Nat.add_sub_cancel]) (hs' ▸ hstride) (by fits) (by fits)
     exact (hbody.loop_iter hcond hnext).mono (by omega)
 
 /-- The installer takes at most 21 instructions per event row and two instructions to stop. -/

@@ -399,14 +399,6 @@ theorem realizesBounded_wordInsertOp :
   unfold wordInsertOpProg
   exact realizesBounded_wordInsertAtGen
 
-theorem realizes_wordInsertOp :
-    Realizes .exact wordInsertOpProg
-      (encode (α := ((ℕ × ℕ) × ℕ) × ℕ)) (encode (α := ℕ))
-      (fun w (((wL, r), v), wW) _ =>
-        ∃ m, r ≤ m ∧ (m + 1) * wL < w ∧ v < 2 ^ wL ∧ wW < 2 ^ (m * wL))
-      (fun _ _ => 0) :=
-  realizesBounded_wordInsertOp.toRealizes
-
 theorem clientState_wordInsertOpProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (wordInsertOpProg d) = s := by
   unfold wordInsertOpProg
@@ -496,21 +488,6 @@ theorem rwConfined_writeSplitFourLayoutProg {r : BTreeSliceRef} {B : BTreePoolBo
       (writeSplitFourLayoutProg (r, (((idx1, nd1), (idx2, nd2)), ((idx3, nd3), newA)))) := by
   rw [writeSplitFourLayoutProg_eq]
   exact threeNodeWrites_rwConfined hv hu1 hu2 hu3
-
-/-- Opaque call wrapper for `writeBTreeNodeGenProg` so multi-write subroutines do not cause
-exponential state unfolding inside `realize`. -/
-@[expose, irreducible] def writeNodeOpProg
-    (d : (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))) : Memory.Prog Unit :=
-  writeBTreeNodeGenProg d
-
-theorem realizes_writeNodeOp :
-    Realizes .exact writeNodeOpProg
-      (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × (ℕ × ℕ))))
-      (WordEncoding.encode (α := Unit))
-      (fun w ((((cp, base), sIdx), u), _) _ =>
-        WhpLargeEnvGen w cp base ∧ sIdx < 3 * wpM cp ∧ u < wpNSlice cp)
-      (fun _ _ => 0) := by
-  unfold writeNodeOpProg; exact realizes_writeBTreeNodeGen
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
