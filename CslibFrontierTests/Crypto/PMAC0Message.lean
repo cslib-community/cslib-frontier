@@ -14,7 +14,7 @@ set_option linter.privateModule false
 /-!
 # Tests for the PMAC0 message domain and digest
 
-Check the empty message and a full two-block message modulo five. A partial block,
+Check the width-zero encoding and the empty and full messages modulo five. A partial block,
 an out-of-range block and a message exceeding the cap are rejected. For two blocks,
 the digest XORs distinct replies from the two positions.
 -/
@@ -24,6 +24,13 @@ namespace Cslib.Crypto.PRF.Tests
 open Cslib.Probability
 
 example : pmac0MessageWordValid 5 2 3 [] = true := by decide
+
+example : pmac0MessageWordValid 1 2 0 [] = true :=
+  (pmac0MessageWordValid_iff (p := 1) (ℓ := 2) (width := 0) (by decide)).2
+    ⟨[0], by decide, rfl⟩
+
+example : pmac0MessageWord 3 ([4, 1] : List (ZMod 5)) =
+    [true, false, false, false, false, true] := by decide
 
 example : pmac0MessageWordValid 5 2 3 [true, false, false, false, false, true] = true := by decide
 

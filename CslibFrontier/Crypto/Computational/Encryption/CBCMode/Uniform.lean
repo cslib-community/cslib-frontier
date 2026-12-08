@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.Operations
@@ -286,17 +285,6 @@ theorem BlockCipher.cbcDecrypt_cbcEncrypt (E : BlockCipher) {n : ℕ} {k : List 
 
 /-! ### Efficiency of the honest algorithms -/
 
-private theorem computableInPolyTime_listRows_width
-    {α : Type} {input : α ↪ List Bool} {width : α → ℕ} {msg : α → List Bool}
-    (hwidth : ComputableInPolyTime width input encUnary)
-    (hmsg : ComputableInPolyTime msg input encBits) :
-    ComputableInPolyTime
-      (fun a => BitString.listRows ((msg a).length / width a) (width a) (msg a))
-      input (encList encBits) :=
-  ComputableInPolyTime.bitsRowsWithInput
-    (ComputableInPolyTime.unary_div' (ComputableInPolyTime.length_bits.comp hmsg) hwidth)
-    hwidth hmsg
-
 private theorem computableInPolyTime_cbcWordBody_param
     {encFamily : ℕ → List Bool → List Bool → List Bool}
     (hpoly : ComputableInPolyTime (fun ((n, k, x) : ℕ × List Bool × List Bool) => encFamily n k x)
@@ -313,7 +301,7 @@ private theorem computableInPolyTime_cbcWordBody_param
   let EPar := encProd encUnary (encProd encUnary encBits)
   let EState := encProd encBits encBits
   let EFold := encProd (encProd EPar EState) encBits
-  have hblocks := computableInPolyTime_listRows_width hwidth hmsg
+  have hblocks := ComputableInPolyTime.bitsCompleteRowsWithInput hwidth hmsg
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ × List Bool) × (List Bool × List Bool)) × List Bool =>
         let c := (encFamily p.1.1.1 p.1.1.2.2 (List.zipWith xor p.1.2.1 p.2)).take p.1.1.2.1
@@ -353,7 +341,7 @@ private theorem computableInPolyTime_cbcWordDecBody_param
   let EPar := encProd encUnary (encProd encUnary encBits)
   let EState := encProd encBits encBits
   let EFold := encProd (encProd EPar EState) encBits
-  have hblocks := computableInPolyTime_listRows_width hwidth hbody
+  have hblocks := ComputableInPolyTime.bitsCompleteRowsWithInput hwidth hbody
   have hstep : ComputableInPolyTime
       (fun p : ((ℕ × ℕ × List Bool) × (List Bool × List Bool)) × List Bool =>
         (p.2, p.1.2.2 ++
