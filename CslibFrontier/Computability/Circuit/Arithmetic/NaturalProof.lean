@@ -15,7 +15,6 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure

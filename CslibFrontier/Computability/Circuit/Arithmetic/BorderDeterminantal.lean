@@ -903,22 +903,9 @@ theorem hasBorderDeterminantalRepresentation_lmrBoundaryPoly :
   rw [h2, add_zero]
 
 private theorem totalDegree_lmrBoundaryPoly_le : (lmrBoundaryPoly K).totalDegree ≤ 3 := by
-  have hX3 (a b c : Fin 9) :
-      (X a * X b * X c : MvPolynomial (Fin 9) K).totalDegree ≤ 3 :=
-    totalDegree_mul_le (totalDegree_mul_le (totalDegree_X_le a) (totalDegree_X_le b))
-      (totalDegree_X_le c)
-  have h2X3 (a b c : Fin 9) :
-      (2 * X a * X b * X c : MvPolynomial (Fin 9) K).totalDegree ≤ 3 := by
-    have h2 : (2 * X a : MvPolynomial (Fin 9) K).totalDegree ≤ 1 := by
-      rw [← map_ofNat (C : K →+* MvPolynomial (Fin 9) K)]
-      exact (totalDegree_C_mul_le _ _).trans (totalDegree_X_le a)
-    exact totalDegree_mul_le (totalDegree_mul_le h2 (totalDegree_X_le b)) (totalDegree_X_le c)
   unfold lmrBoundaryPoly
-  refine totalDegree_sub_le ?_ (h2X3 0 1 7)
-  refine totalDegree_add_le ?_ (h2X3 0 2 5)
-  refine totalDegree_sub_le ?_ (h2X3 1 2 4)
-  refine totalDegree_add_le ?_ (hX3 0 0 8)
-  exact totalDegree_add_le (hX3 2 2 3) (hX3 1 1 6)
+  simp only [← map_ofNat (C : K →+* MvPolynomial (Fin 9) K)]
+  total_degree
 
 private theorem coeff_lmrBoundaryPoly_witness :
     (lmrBoundaryPoly K).coeff (Finsupp.single 2 2 + Finsupp.single 3 1) = 1 := by

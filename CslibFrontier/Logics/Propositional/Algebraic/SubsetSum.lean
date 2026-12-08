@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
-import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction

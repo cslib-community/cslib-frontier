@@ -46,11 +46,34 @@ example [CommSemiring R] (p q : MvPolynomial σ R) (k d : ℕ) (hp : p.totalDegr
   total_degree
   exact Nat.mul_le_mul_left k hp
 
-example [CommSemiring R] (p : MvPolynomial σ R) (n : ℕ) : n ≤ n ∧ (p.totalDegree ≤ 0 → True) := by
-  refine ⟨?_, fun _ => ?_⟩
+example [CommSemiring R] (p q : MvPolynomial σ R) (s : Finset σ) (c : σ → R) (e : σ → ℕ)
+    (n : ℕ) :
+    ((p • q) + 0).totalDegree ≤ (p • q).totalDegree ∧
+      (∏ j ∈ s, (C (c j) : MvPolynomial σ R) ^ e j).totalDegree ≤ 0 ∧
+      n ≤ n ∧ (p.totalDegree ≤ 0 → True) := by
+  refine ⟨by total_degree, by total_degree, ?_, fun _ => ?_⟩
   · fail_if_success total_degree
     exact le_rfl
   · fail_if_success total_degree
     trivial
+
+example [CommSemiring R] (i j : σ) :
+    ∃ (p : MvPolynomial σ R),
+      (p.totalDegree ≤ 5 → (X i * X j : MvPolynomial σ R).totalDegree ≤ 2) ∧ p = X j := by
+  apply Exists.intro
+  · constructor
+    · intro _
+      total_degree
+    · rfl
+
+example (n : ℕ) (p : MvPolynomial (Fin 2) ℕ) :
+    letI : HSMul ℕ (MvPolynomial (Fin 2) ℕ) (MvPolynomial (Fin 2) ℕ) := ⟨fun k q => q ^ k⟩
+    ((n • p) + 0).totalDegree ≤ (n • p).totalDegree := by
+  total_degree
+
+example [CommSemiring R] (p : MvPolynomial σ R) (h : ∀ q : MvPolynomial σ R, q.totalDegree ≤ 0) :
+    p.totalDegree ≤ 0 := by
+  fail_if_success total_degree
+  exact h p
 
 end CslibFrontierTests.TotalDegree

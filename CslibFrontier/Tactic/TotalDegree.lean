@@ -55,7 +55,7 @@ private meta def collectHypAtoms : MetaM (Array Expr) := do
   ref.get
 
 private meta def inAtoms (atoms : Array Expr) (p : Expr) : MetaM Bool :=
-  atoms.anyM fun a => withTransparency .reducible (isDefEq a p)
+  atoms.anyM fun a => withNewMCtxDepth <| withTransparency .reducible (isDefEq a p)
 
 /-- Peel a degree-preserving unary wrapper (`-a`, `c • a`, `rename f a`, `map φ a`), returning
 `(inner, combinerName, stepProof)`. -/
@@ -64,9 +64,14 @@ private meta def peelUnary? (p : Expr) : MetaM (Option (Expr × Name × Expr)) :
   | Neg.neg _ _ a =>
     return some (a, ``le_of_eq_of_le, ← mkAppM ``MvPolynomial.totalDegree_neg #[a])
   | HSMul.hSMul _ _ _ _ c a =>
-    let sup ← mkAppOptM ``MvPolynomial.support_smul
-      #[none, none, none, none, none, some c, some a]
-    return some (a, ``le_trans, ← mkAppM ``MvPolynomial.totalDegree_le_of_support_subset #[sup])
+    observing? do
+      let sup ← mkAppOptM ``MvPolynomial.support_smul
+        #[none, none, none, none, none, some c, some a]
+      let pf ← mkAppM ``MvPolynomial.totalDegree_le_of_support_subset #[sup]
+      let some (_, lhs, _) := (← inferType pf).le? | failure
+      let some (_, _, _, p') := totalDegreeInfo? lhs | failure
+      guard (← withNewMCtxDepth (isDefEq p' p))
+      return (a, ``le_trans, pf)
   | DFunLike.coe _ _ _ _ fn arg =>
     match_expr fn.consumeMData with
     | MvPolynomial.rename _ _ _ _ f =>
@@ -137,7 +142,9 @@ private meta partial def boundOf (atoms : Array Expr) (R σ inst : Expr) (allowA
     let (da, pa, _) ← boundOf atoms R σ inst true a
     let pf ← mkAppM ``le_trans
       #[← mkAppM ``MvPolynomial.totalDegree_pow #[a, n], ← mkAppM ``Nat.mul_le_mul_left #[n, pa]]
-    if natVal? da == some 1 then
+    if natVal? da == some 0 then
+      return (mkNatLit 0, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.mul_zero #[n]], true)
+    else if natVal? da == some 1 then
       return (n, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.mul_one #[n]], true)
     else return (← mkAppM ``HMul.hMul #[n, da], pf, true)
   | Finset.prod _ _ _ s f =>
@@ -149,7 +156,10 @@ private meta partial def boundOf (atoms : Array Expr) (R σ inst : Expr) (allowA
         if !di.containsFVar i.fvarId! then
           let pf ← mkAppM ``MvPolynomial.totalDegree_finsetProd_le_card_mul #[hfun]
           let card ← mkAppM ``Finset.card #[s]
-          if natVal? di == some 1 then
+          if natVal? di == some 0 then
+            return (mkNatLit 0,
+              ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.mul_zero #[card]], true)
+          else if natVal? di == some 1 then
             return (card, ← mkAppM ``le_of_le_of_eq #[pf, ← mkAppM ``Nat.mul_one #[card]], true)
           else return (← mkAppM ``HMul.hMul #[card, di], pf, true)
         else
