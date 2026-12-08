@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
@@ -392,10 +393,9 @@ private theorem eval_indexedEufCmaGame_counterForger (bound : ℕ → ℕ → �
           (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
             (jointOracle S n keys.2 bound)) (adversary n keys.1)).run (0, [])).map
               (indexedWin S n keys.1) := by
-  simp only [indexedEufCmaGame, counterForger, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbOracleComp.eval_run_interpret, OracleComp.interpret_bind, OracleComp.interpret_pure,
-    StateT.run_bind, StateT.run_pure, ProbOracleComp.run_interpret_run_interpret, PMF.bind_map,
-    PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  simp only [indexedEufCmaGame, counterForger, ProbOracleComp.eval_run_interpret,
+    OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
+    ProbOracleComp.run_interpret_run_interpret, pmf_norm]
   rfl
 
 /-- The counter game is the joint run, judged by the counter forger's win on the projected

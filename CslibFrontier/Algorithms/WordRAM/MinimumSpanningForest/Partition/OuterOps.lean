@@ -614,9 +614,7 @@ private theorem realizes_partEmitVertStep_history : Realizes .exact
     simp_all only [StateTransitionSpec.runClient_lift_bind',
       StateTransitionSpec.validHistory_cons, StateTransitionSpec.stepFn,
       Memory.read, Memory.step_read, Memory.valid]
-  all_goals first
-    | exact iterationSafe_imp hiter (fun _ => rfl) (fun _ _ hs => hs)
-    | fits
+  all_goals fits
 
 /-- `partEmitVertStep` is uniformly realized with `work = 0`. -/
 private theorem realizes_partEmitVertStep : Realizes .exact

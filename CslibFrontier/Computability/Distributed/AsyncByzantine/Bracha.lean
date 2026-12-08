@@ -1115,10 +1115,9 @@ theorem brachaSentInTrace_le {P V : Type*} [Fintype P] [DecidableEq P] [Decidabl
     simp [sentFieldCount, Protocol.start, Protocol.initState, brachaProtocol, hf]
   have hsum := brachaTraceSent_eq hmtr
   rw [h0 _ rfl, h0 _ rfl, add_zero, mul_zero, add_zero] at hsum
-  have hbound : ∀ field, sentFieldCount F field s ≤ Fintype.card P - F.card := fun field =>
-    (Finset.card_le_card (t := Finset.univ \ F) fun p hp => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hp; simp [hp.1]).trans
-      (by simp [Finset.card_sdiff])
+  have hbound (field) : sentFieldCount F field s ≤ Fintype.card P - F.card :=
+    (Finset.card_le_card (t := Fᶜ) fun _ hp =>
+      Finset.mem_compl.mpr (Finset.mem_filter.mp hp).2.1).trans (by finset_card)
   have hmul : Fintype.card P * (sentFieldCount F BrachaState.sentEcho s +
       sentFieldCount F BrachaState.sentReady s) ≤ 2 * (Fintype.card P - F.card) * Fintype.card P :=
     Nat.mul_comm (2 * (Fintype.card P - F.card)) _ ▸ Nat.mul_le_mul_left _

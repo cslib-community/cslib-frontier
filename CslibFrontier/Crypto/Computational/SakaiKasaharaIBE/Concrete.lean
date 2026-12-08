@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.SakaiKasaharaIBE
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import Mathlib.Algebra.Field.ZMod
 
@@ -174,10 +175,8 @@ theorem skWrongIdDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT : Typ
     Game.SuccWithin
       (skWrongIdDecryptGame P s id m) Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  rw [← Game.advantage_pure_false, skWrongIdDecryptGame,
-    ← PMF.bind_const (ProbComp.eval (adv (P.mpk s, id))) (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun id' => ?_
-  rw [← PMF.bind_pure_comp]
+  refine Game.succProbability_bind_le_of_support _ _ fun id' _ => ?_
+  rw [← Game.advantage_pure_false, ← PMF.bind_pure_comp]
   refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
     (by simp [ZMod.card])
   by_cases hne : id' ≠ id
@@ -202,10 +201,8 @@ theorem skForbiddenIdDecrypt_succWithin {q : ℕ} [Fact q.Prime] {G₁ G₂ GT :
           decide (P.decrypt sk (P.encrypt (P.mpk s) id r m) = m))
       Within (fun _ _ => (q : ℝ≥0)⁻¹) := by
   intro _ _ adv _
-  rw [← Game.advantage_pure_false,
-    ← PMF.bind_const (ProbComp.eval (adv (P.mpk s, id))) (PMF.pure false)]
-  refine Game.advantage_bind_le_nnreal _ _ _ fun sk => ?_
-  rw [← PMF.bind_pure_comp]
+  refine Game.succProbability_bind_le_of_support _ _ fun sk _ => ?_
+  rw [← Game.advantage_pure_false, ← PMF.bind_pure_comp]
   refine (Game.advantage_bind_uniformOfFintype_of_ne_le 0 _ (PMF.pure false) fun r hr => ?_).trans
     (by simp [ZMod.card])
   have hdec := (P.decrypt_encrypt_of_add_eq_zero hzero sk r m).2

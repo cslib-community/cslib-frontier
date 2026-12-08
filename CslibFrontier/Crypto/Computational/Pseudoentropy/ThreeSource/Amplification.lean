@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Padding
 public import CslibFrontier.Crypto.Computational.Stretch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Amplifying the entropy-grid candidates
@@ -59,9 +59,9 @@ private theorem isPolyTime_count {pair : SamplablePair} (saved : pair.SeedRealiz
     (hcommon : ComputableInPolyTime common encUnary encUnary) :
     ComputableInPolyTime
       (fun n => size (saved.length n) (densityBound n) * common n + 1 - common n)
-      encUnary encUnary :=
-  (((isPolyTime_size saved.length_isPolyTime hdensity).unary_mul' hcommon).unary_add'
-    (.const 1)).unary_sub' hcommon
+      encUnary encUnary := by
+  have := isPolyTime_size saved.length_isPolyTime hdensity
+  polytime
 
 /-- The entire amplified family is uniformly efficient, including on malformed seed inputs. -/
 theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealization)
@@ -74,15 +74,9 @@ theorem isPolyTime_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRe
         (observationBound input.1.1) (densityBound input.1.1) (common input.1.1) input.1.2
           (saved.evaluate input.1.1) input.2)
       (encProd (encProd encUnary encUnary) encBits) encBits := by
-  have hn := (ComputableInPolyTime.fst (encProd encUnary encUnary) encBits).trans
-    (.fst encUnary encUnary)
-  have hgen := (isPolyTime_paddedGenerate saved hobservation hdensity hcommon).comp'
-    (((ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encBits) encBits).trans
-      (.fst (encProd encUnary encUnary) encBits)).prod
-      (ComputableInPolyTime.snd (encProd (encProd encUnary encUnary) encBits) encBits))
-  exact PRGStretch.polyTime_iterate hgen (hcommon.comp' hn)
-    ((isPolyTime_count saved hdensity hcommon).comp' hn)
-    (ComputableInPolyTime.snd (encProd encUnary encUnary) encBits)
+  have := isPolyTime_paddedGenerate saved hobservation hdensity hcommon
+  have := isPolyTime_count saved hdensity hcommon
+  exact PRGStretch.polyTime_iterate (by polytime) (by polytime) (by polytime) (by polytime)
 
 private theorem length_add_count (sourceBits densityBound commonBits : ℕ) :
     commonBits + (size sourceBits densityBound * commonBits + 1 - commonBits) =
@@ -103,14 +97,6 @@ theorem length_amplifiedGenerate {pair : SamplablePair} (saved : pair.SeedRealiz
   rw [PRGStretch.length_iterate_of_le
     (fun _ hs => length_paddedGenerate saved n _ _ _ _ hfits hcommon hs) _ _ hseed.ge, hseed]
   exact length_add_count ..
-
-private theorem isPolyTime_prepareGen :
-    ComputableInPolyTime
-      (fun p : (ℕ × (List Bool × ℕ)) × List Bool => ((p.1.1, p.1.2.2), p.2))
-      (encProd (encProd encUnary (encProd encBits encUnary)) encBits)
-      (encProd (encProd encUnary encUnary) encBits) :=
-  let h1 := ComputableInPolyTime.fst (encProd encUnary (encProd encBits encUnary)) encBits
-  (h1.fst'.prod h1.snd'.snd').prod (ComputableInPolyTime.snd _ encBits)
 
 /-- Amplification preserves one secure choice relative to fixed advice: the amplified candidate
 is indistinguishable from uniform for tests that read both the advice and the candidate index. -/
@@ -135,9 +121,7 @@ theorem exists_secure_amplified_choice_withAdvice {pair : SamplablePair} {gap : 
         paddedGenerate n (saved.length n) (observationBound n)
           (densityBound n) (common n) context.2 (saved.evaluate n) seed)
       (encProd (encProd encUnary (encProd encBits encUnary)) encBits) encBits := by
-    refine Eq.mp (congrArg (fun f => ComputableInPolyTime f _ _) (funext fun ⟨⟨_, _⟩, _⟩ => ?_))
-      (hgenPlain.comp' isPolyTime_prepareGen)
-    rfl
+    polytime
   have h := PRGStretch.indexed_indistinguishable (κ := List Bool × ℕ)
     (encContext := encProd encBits encUnary) (seedBits := common)
     (generator := fun n context => paddedGenerate n (saved.length n) (observationBound n)

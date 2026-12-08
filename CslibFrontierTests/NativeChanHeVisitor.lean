@@ -184,7 +184,7 @@ private def reuseTailWord : Code .standard (Decision.registerCount 17) :=
   let t := p temporary
   ram[ t ← #17; *h ← t ]
 
--- Execute the production release, the unchanged actual three-child push and a real overwrite
+-- Execute the production release, the bulk three-child push and a real overwrite
 -- of the first released packed cell. An empty heavy column starts exactly at the released
 -- frontier108; its zero length permits reuse. Nonempty heavy arrays, Boolean answer and all
 -- pending/child descriptor words survive, including pointers aliased into ancestor columns.
@@ -196,7 +196,7 @@ private def reuseTailWord : Code .standard (Decision.registerCount 17) :=
   let words := childWords x 0 ++ childWords x 1 ++ childWords x 2 ++ tailPending
   match Code.eval 8 128 (.seq Decision.Visitor.releasePacked
       (.seq (pushChildren.rename p) reuseTailWord)) tailPrepared with
-  | some (z, t) => decide (t = 210 ∧ z.regs (p heap) = 108 ∧ z.mem 108 = 17 ∧
+  | some (z, t) => decide (t = 69 ∧ z.regs (p heap) = 108 ∧ z.mem 108 = 17 ∧
       x.regs (heavyBase 2) = 108 ∧ x.regs (heavyLength 2) = 0 ∧
       z.mem 101 = Signed.encode (-2) ∧ z.mem 104 = Signed.encode 3 ∧
       z.mem 105 = Signed.encode 4 ∧ z.regs (Decision.controllerRegisters 17 Decision.answer) = 1 ∧

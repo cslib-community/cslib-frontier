@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Primitives.Garbling.Efficient
 public import CslibFrontier.Crypto.Primitives.Garbling.Rerandomizable
 public import CslibFrontier.Foundations.Data.BitString.List
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Tactic.PPT
 
@@ -489,9 +490,8 @@ private theorem bitString_bijective_of_inj {n : ℕ} (g : List Bool → List Boo
     (hinj : ∀ w₁ w₂, w₁.length = n → w₂.length = n → g w₁ = g w₂ → w₁ = w₂) :
     Function.Bijective (fun r : BitString n => BitString.ofList n (g (List.ofFn r))) := by
   refine (Fintype.bijective_iff_injective_and_card _).mpr ⟨fun r₁ r₂ h => ?_, rfl⟩
-  have hof := congrArg List.ofFn h
-  rw [BitString.ofFn_ofList (hlen _ List.length_ofFn),
-    BitString.ofFn_ofList (hlen _ List.length_ofFn)] at hof
+  have hof := BitString.ofList_injOn n (hlen (List.ofFn r₁) List.length_ofFn)
+    (hlen (List.ofFn r₂) List.length_ofFn) h
   exact List.ofFn_injective (hinj _ _ List.length_ofFn List.length_ofFn hof)
 
 /-- Project word-level inverse data `hinv` onto the finite slice `W.toFinite k f`. -/

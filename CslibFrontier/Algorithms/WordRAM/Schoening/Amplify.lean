@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.WramOmega
 
 public import CslibFrontier.Init
@@ -316,17 +317,7 @@ private theorem SetupState.set {φ : CNF (Fin n)} {k c A : ℕ} {ds : List ℕ} 
     (v : ℕ) : SetupState φ k c A ds (x.set i v) := by
   simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
   obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ := hi
-  exact
-    { frame := h.frame.of_mem_lt (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-        (by wram_simp) fun _ _ => rfl
-      kReg_eq := by wram_simp [h.kReg_eq]
-      cReg_eq := by wram_simp [h.cReg_eq]
-      kSub_eq := by wram_simp [h.kSub_eq]
-      bBase_eq := by wram_simp [h.bBase_eq]
-      bLen_eq := by wram_simp [h.bLen_eq]
-      digits := h.digits
-      binary := h.binary
-      out_eq := by wram_simp [h.out_eq] }
+  struct_frame h
 
 /-- A multiply-add during the setup. -/
 private theorem SetupState.mulAdd {φ : CNF (Fin n)} {k c A w a cy Bd : ℕ} {ds : List ℕ}
@@ -363,7 +354,7 @@ private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {l
     ∃ y, ExecWithin w (repeatCode lim body) x y (j * (Tb + 3) + 3) ∧
       SetupState φ k c A (F^[j] ds) y := by
   have h₀ : ExecWithin w (ram[ outer ← zero ] : Code .standard 24) x (x.set outer 0) 1 :=
-    WP.execWithin (by wram_exec [hx.frame.zero_eq]; rfl)
+    WP.execWithin (by wram_exec * [hx.frame.zero_eq]; rfl)
   let P (i : ℕ) (x : Data 24) := x.regs lim = j ∧ SetupState φ k c A (F^[i] ds) x
   obtain ⟨y, hy, ⟨_, hyI⟩, _⟩ := ExecWithin.loop_count (w := w)
     (x := x.set outer 0) (index := outer) (limit := lim)
@@ -376,7 +367,7 @@ private theorem SetupState.repeatCode {φ : CNF (Fin n)} {k c A w Tb j : ℕ} {l
       have hyl : y.regs lim = j := (hy.regs_eq hbl).trans hxl
       have hinc : ExecWithin w (ram[ outer ← outer + one ] : Code .standard 24) y
           (y.set outer (i + 1)) 1 :=
-        WP.execWithin (by wram_exec [hyo, hyI.frame.one_eq]; rfl)
+        WP.execWithin (by wram_exec * [hyI.frame.one_eq]; rfl)
       refine ⟨_, hy.seq hinc, ⟨by wram_simp [hyl], hyI.set (by decide) _⟩, by wram_simp; rfl⟩)
     (by wram_simp; exact Nat.zero_le j)
     ⟨by wram_simp [hl], by simpa using hx.set (by decide) 0⟩
@@ -394,7 +385,7 @@ private theorem SetupState.numStep₁ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
   unfold mulStep at hfit ⊢
   unfold Schoening.numStep₁
   refine WP.exists_execWithin ?_
-  wram_exec [h.kReg_eq, h.frame.one_eq, h.frame.zero_eq]
+  wram_exec * [h.kReg_eq, h.frame.one_eq, h.frame.zero_eq]
   wram_call ((((h.set (by decide) _).set (by decide) _).set (by decide) _).mulAdd
     (a := 2 * (k - 1)) (cy := 0) (Bd := 2 * (k - 1)) ..) framed with v m hyS
   exact ⟨by omega, hyS⟩
@@ -408,7 +399,7 @@ private theorem SetupState.numStep₂ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
   unfold mulStep at hfit ⊢
   unfold Schoening.numStep₂
   refine WP.exists_execWithin ?_
-  wram_exec [h.kReg_eq, h.frame.zero_eq]
+  wram_exec * [h.kReg_eq, h.frame.zero_eq]
   wram_call (((h.set (by decide) _).set (by decide) _).mulAdd (a := k) (cy := 0) (Bd := k) ..)
     framed with v m hyS
   exact ⟨by omega, hyS⟩
@@ -423,10 +414,10 @@ private theorem SetupState.denStep₁ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
     rw [ceilStep, length_divDigits]
   rw [hlen] at hfit ⊢
   refine WP.exists_execWithin ?_
-  wram_exec [Schoening.denStep₁, h.frame.one_eq, h.kReg_eq]
+  wram_exec * [Schoening.denStep₁, h.frame.one_eq, h.kReg_eq]
   wram_call (((h.set (by decide) _).set (by decide) _).mulAdd (a := 1) (cy := k - 1) (Bd := k)
     ..) framed with v m hyS
-  wram_exec [hyS.kReg_eq]
+  wram_exec * [hyS.kReg_eq]
   wram_call ((hyS.set (by decide) _).divFloor (d := k) ..) framed with v' m' hzS
   exact ⟨by omega, hzS⟩
 
@@ -440,10 +431,10 @@ private theorem SetupState.denStep₂ {φ : CNF (Fin n)} {k c A w : ℕ} {ds : L
     rw [ceilStep, length_divDigits]
   rw [hlen] at hfit ⊢
   refine WP.exists_execWithin ?_
-  wram_exec [Schoening.denStep₂, h.frame.one_eq, h.kReg_eq]
+  wram_exec * [Schoening.denStep₂, h.frame.one_eq, h.kReg_eq]
   wram_call ((((h.set (by decide) _).set (by decide) _).set (by decide) _).mulAdd
     (a := 1) (cy := k - 1 - 1) (Bd := k) ..) framed with v m hyS
-  wram_exec [hyS.kReg_eq, hyS.frame.one_eq]
+  wram_exec * [hyS.kReg_eq, hyS.frame.one_eq]
   wram_call ((hyS.set (by decide) _).divFloor (d := k - 1) ..) framed with v' m' hzS
   exact ⟨by omega, hzS⟩
 
@@ -461,7 +452,7 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
   refine WP.exists_execWithin ?_
   unfold countSetup countInit confStep
   -- the counter starts at `3 n + 1`
-  wram_exec [h.frame.zero_eq, h.frame.one_eq, h.frame.nReg_eq]
+  wram_exec * [h.frame.zero_eq, h.frame.one_eq, h.frame.nReg_eq]
   wram_call (((((h.set (by decide) _).set (by decide) _).set (by decide) _).set
     (by decide) _).mulAdd (a := 0) (cy := 3 * n + 1) (Bd := 3 * n + 1) ..) framed with v₀ m₀ hS₀
   -- multiply by `2 (k - 1)`, `n` times
@@ -506,7 +497,7 @@ theorem countSetup_exec {φ : CNF (Fin n)} {k c A w : ℕ} {x : Data 24} (hk : 3
     (by fits) hS₃.kSub_eq)
     with y₄ hS₄
   -- multiply by `c`
-  wram_exec [hS₄.cReg_eq, hS₄.frame.zero_eq]
+  wram_exec * [hS₄.cReg_eq, hS₄.frame.zero_eq]
   have hlast' : (mulAddDigits c 0 ((ceilStep (k - 1))^[k - 3]
       ((ceilStep k)^[n] (numeratorDigits k n)))).length ≤ ℓ := hlast
   wram_call (((hS₄.set (by decide) _).set (by decide) _).mulAdd (a := c) (cy := 0) (Bd := c) ..)
@@ -536,7 +527,7 @@ theorem ampSetup_exec (k c : ℕ) (φ : CNF (Fin n)) {w : ℕ}
   have hm3 : (Data.init (k :: c :: encode φ) : Data 24).mem 3 = n := rfl
   refine ⟨WP.execWithin (by
       unfold ampSetup ampSetupData
-      wram_exec [Data.init_regs, hm0, hm1, hm2, hm3]
+      wram_exec * [Data.init_regs, hm0, hm1, hm2, hm3]
       rfl), ?_⟩
   refine ⟨⟨by wram_simp [ampSetupData, Data.init_regs], by wram_simp [ampSetupData],
     by wram_simp [ampSetupData], by wram_simp [ampSetupData], by wram_simp [ampSetupData],
@@ -590,14 +581,10 @@ private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3
       simp +decide [Cond.holds_lt, hz₁]
     have hout : (y₁.set flag (y₁.regs zero)).regs out = 0 := by
       simp +decide [(hy₁.regs_eq (by decide)).trans hx.out_eq]
-    have hpost : LoopPost φ C A (y₁.set flag (y₁.regs zero)) := by
-      refine ⟨hx.frame.of_mem_lt ?_ ?_ ?_ ?_ ?_ ?_, Or.inl hout⟩
-      · simp +decide [hy₁.regs_eq (i := zero) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := one) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := cBeg) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := aBase) (by decide)]
-      · simp +decide [hy₁.regs_eq (i := nReg) (by decide)]
-      · intro a ha; rw [Data.set_mem, hm₁ a (by rw [hx.bBase_eq]; omega)]
+    have hpost : LoopPost φ C A (y₁.set flag (y₁.regs zero)) :=
+      ⟨hx.frame.of_mem_lt (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
+        (by regs_frame) fun a ha => by rw [Data.set_mem, hm₁ a (by rw [hx.bBase_eq]; omega)],
+       Or.inl hout⟩
     have h := ExecRandLaw.of_execWithin (f := fun y => decide (y.regs out = 1))
       (ExecWithin.loop_iter hc hbody (ExecWithin.loop_exit hcy)) hpost
     have hsteps := decSteps_add_count_le ds
@@ -635,9 +622,8 @@ private theorem ampLoop_law {φ : CNF (Fin n)} {C A w : ℕ} (hw : Fits w (A + 3
         refine WP.exists_execWithin ?_
         by_cases he : φ.eval (assignmentAt y.mem A n) = true <;>
           simp only [he, Bool.false_eq_true, ↓reduceIte] at hyo <;>
-          wram_exec [hyo, hy.one_eq, hy.zero_eq] <;>
-          exact ⟨⟨hy.congr (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-            (by wram_simp) fun _ _ => rfl, by wram_simp [hyb, hb₁],
+          wram_exec * [hy.one_eq, hy.zero_eq] <;>
+          exact ⟨⟨by struct_frame hy, by wram_simp [hyb, hb₁],
             by wram_simp [hyl, hl₁], by wram_simp [hyo, he, Bool.false_eq_true, ↓reduceIte],
             by wram_simp [hy.zero_eq, hy.one_eq, he, Bool.false_eq_true, ↓reduceIte]⟩, rfl⟩
     have hbody : ExecRandLaw w ampBody x Q
@@ -701,11 +687,10 @@ theorem ampProgram_spec (k c : ℕ) (hk : 3 ≤ k) (φ : CNF (Fin n)) {w : ℕ}
   rw [← hL] at hS₀
   obtain ⟨y₁, hy₁, hS₁⟩ := countSetup_exec (w := w) hk hS₀ (by fits) (by fits)
   have hfl : ExecWithin w (ram[ flag ← one ] : Code .standard 24) y₁ (y₁.set flag 1) 1 :=
-    WP.execWithin (by wram_exec [hS₁.frame.one_eq]; rfl)
+    WP.execWithin (by wram_exec * [hS₁.frame.one_eq]; rfl)
   have hlen := length_counterDigits_le hk n c
   have hstate : LoopState φ 4 (L + 1) (counterDigits k n c) (y₁.set flag 1) :=
-    { frame := hS₁.frame.of_mem_lt (by wram_simp) (by wram_simp) (by wram_simp)
-        (by wram_simp) (by wram_simp) fun _ _ => rfl
+    { frame := by struct_frame hS₁.frame
       bBase_eq := by wram_simp [hS₁.bBase_eq]
       bLen_eq := by wram_simp [hS₁.bLen_eq]
       digits := hS₁.digits

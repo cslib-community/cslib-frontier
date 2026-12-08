@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomPermutation
 public import CslibFrontier.Crypto.Primitives.PRP.BirthdayAttack
 public import CslibFrontier.Foundations.Data.BitString.List.LowBits
 
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -99,8 +100,8 @@ theorem injective_birthdayQueries {m q : ℕ} (hq : q ≤ 2 ^ m) :
     Function.Injective (birthdayQueries m q) := by
   intro i j hij
   refine Fin.ext (BitString.lowBits_injective_of_lt (i.isLt.trans_le hq) (j.isLt.trans_le hq) ?_)
-  simpa only [birthdayQueries, BitString.ofFn_ofList (BitString.length_lowBits m _)] using
-    congrArg List.ofFn hij
+  exact BitString.ofList_injOn m (BitString.length_lowBits m i.val)
+    (BitString.length_lowBits m j.val) hij
 
 /-- `birthdayQueries m (2 ^ m)` enumerates every `m`-bit string bijectively. -/
 theorem bijective_birthdayQueries {m : ℕ} :

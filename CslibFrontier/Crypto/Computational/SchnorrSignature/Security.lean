@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Crypto.Game.Order
@@ -446,12 +447,9 @@ theorem map_eval_schnorrForkingAdversary {k : ℕ} {Control : Type}
         (F.schnorrDecodedForger d (savedCoinForger machine (encBitString (width n))
           c e keyC keyD n))
         (savedCoinBudget c e keyC keyD n) (savedCoinBudget c e keyC keyD n) u := by
-  simp only [schnorrForkingAdversary, ProbComp.eval_bind, ProbComp.eval_pure,
-    BitString.eval_sampleList, eval_replicate_schnorrSimulatedTranscript,
-    ProbComp.eval_replicate_sampleList, PMF.bind_map]
-  simp only [FiatShamir.reduction, Probability.Forking.fork, FiatShamir.coins,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.map_bind,
-    PMF.bind_map, PMF.pure_map, Function.comp_def]
+  simp only [schnorrForkingAdversary, BitString.eval_sampleList,
+    eval_replicate_schnorrSimulatedTranscript, ProbComp.eval_replicate_sampleList,
+    FiatShamir.reduction, Probability.Forking.fork, FiatShamir.coins, pmf_norm]
   refine congrArg _ (funext fun tape => congrArg _ (funext fun transcripts =>
     congrArg _ (funext fun answers => congrArg _ (funext fun answers' => ?_))))
   rw [eval_schnorrTwoPassFork_of_pass d hm

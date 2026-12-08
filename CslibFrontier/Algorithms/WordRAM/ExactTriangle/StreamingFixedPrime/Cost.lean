@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime.TimeBound
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationSpec
 
 /-!
 # Streaming charges fit `FixedPrime.timeBound`

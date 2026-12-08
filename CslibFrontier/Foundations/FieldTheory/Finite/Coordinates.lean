@@ -109,6 +109,12 @@ theorem fieldOfBits_eq_iff_of_length (B : Basis (Fin n) (ZMod 2) M)
     fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits_ofFn_eq_basisEquivBits_symm,
     (basisEquivBits B).symm.injective.eq_iff, List.ofFn_injective.eq_iff]
 
+/-- Re-encoding a decoded word of the basis width recovers the original word. -/
+theorem fieldBits_fieldOfBits_of_length (B : Basis (Fin n) (ZMod 2) M)
+    {word : List Bool} (h : word.length = n) :
+    fieldBits B (fieldOfBits B word) = word :=
+  (fieldOfBits_eq_iff_of_length B (length_fieldBits B _) h).mp (fieldOfBits_fieldBits B _)
+
 /-- The coordinates of a sum: `listXor` adds coordinate words. -/
 theorem fieldOfBits_listXor (B : Basis (Fin n) (ZMod 2) M) (words : List (List Bool)) :
     fieldOfBits B (listXor n words) = (words.map (fieldOfBits B)).sum := by

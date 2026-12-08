@@ -26,8 +26,8 @@ import CslibFrontier.Computability.Probabilistic.Adaptive
 import CslibFrontier.Computability.Probabilistic.PPT.Cases
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.OptionMatch
 
 
@@ -643,15 +643,15 @@ private theorem run_simChalLoopIterate_eq {preRounds challengeSpends : ℕ → �
     simp only [bind_assoc, challengeLoopSim, simChalLoopStepWord, simChalLoopStepBody,
       WordUnlinkAdversary.toTyped, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawChoice _ => ?_
+    peel_binds rawChoice
     let choice := challengeChoiceDecoder.decode rawChoice
     by_cases hadm : spendAdmissible (bound n) noteAct.bal noteAct.ref choice.debit &&
         spendAdmissible (bound n) balOther refOther choice.debit
     · dsimp only [choice] at hadm ⊢
       simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
+      rw [show (Com.openingCommitment n).openSample = Com.openSample n from rfl]
+      peel_binds nfPrime rPrime
       dsimp only [simChalStepAfterOpen]
       simp only [ProbComp.eval_bind, PMF.bind_bind, WordProverSystem.prover, ProbComp.eval_map]
       simp_rw [eval_ite_pure_option_bind, apply_ite ProbComp.eval]
@@ -1157,15 +1157,15 @@ private theorem run_simPreLoopIterate_eq {preRounds challengeSpends : ℕ → �
     simp only [bind_assoc, preLoopSim, simPreLoopStepWord, simPreLoopStepBody,
       WordUnlinkAdversary.toTyped, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawChoice _ => ?_
+    peel_binds rawChoice
     let choice := preSpendChoiceDecoder.decode rawChoice
     let noteSel := if choice.client then note1 else note0
     by_cases hadm : spendAdmissible (bound n) noteSel.bal noteSel.ref choice.debit
     · dsimp only [choice, noteSel] at hadm ⊢
       simp only [hadm, Bool.not_true, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_bind,
         PMF.bind_bind]
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nfPrime _ => ?_
-      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rPrime _ => ?_
+      rw [show (Com.openingCommitment n).openSample = Com.openSample n from rfl]
+      peel_binds nfPrime rPrime
       dsimp only [simPreStepAfterOpen]
       simp only [ProbComp.eval_bind, PMF.bind_bind, WordProverSystem.prover, ProbComp.eval_map]
       simp_rw [eval_ite_pure_option_bind, apply_ite ProbComp.eval]
@@ -1498,11 +1498,7 @@ private theorem eval_resumeAfterComWord_eq
       resumeAfterCom, ProbComp.eval_bind, WordOpeningCommitment.openingCommitment,
       WordProverSystem.prover, WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map,
       Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi0 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun nf1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun r1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawIss _ => ?_
+    peel_binds pi0 nf1 r1 pi1 rawIss
     let issResp := issueRespDecoder.decode rawIss
     let c1 := Com.eval n st.ck (encCommitMsg ⟨nf1, ctx, t1⟩) r1
     by_cases hiss : S.verify pk (tag n cStar 0) issResp.s0 && S.verify pk (tag n c1 0) issResp.s1
@@ -1524,8 +1520,7 @@ private theorem eval_resumeAfterComWord_eq
     simp only [resumeAfterComWord, hcont, resumeIssue1Word, WordSimContinuation.toTyped,
       resumeAfterCom, ProbComp.eval_bind, WordProverSystem.prover,
       WordUnlinkAdversary.toTyped, ProbComp.eval_map, PMF.bind_map, Function.comp_def]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun pi1 _ => ?_
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun rawIss _ => ?_
+    peel_binds pi1 rawIss
     let issResp := issueRespDecoder.decode rawIss
     by_cases hiss : S.verify pk (tag n c0 0) issResp.s0 &&
         S.verify pk (tag n cStar 0) issResp.s1

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Probability.HashFamily
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -947,7 +948,7 @@ private theorem padDistinguisher_word_eq_bitString {msgLen : ℕ → ℕ}
   have hpl : p.1.length = msgLen n := hf m hml _ p hp
   have hpof : List.ofFn (BitString.ofList (msgLen n) p.1) = p.1 := BitString.ofFn_ofList hpl
   have hne : (BitString.ofList (msgLen n) p.1 = BitString.ofList (msgLen n) m) ↔ p.1 = m :=
-    ⟨fun h => by simpa [hpof, hof] using congrArg List.ofFn h, fun h => by rw [h]⟩
+    ⟨BitString.ofList_injOn (msgLen n) hpl hml, congrArg (BitString.ofList (msgLen n))⟩
   simp [verify, hpof, hne]
 
 /-- **Quantitative fixed-width PRF-pad one-time EUF-CMA bound via `wordProbPadTest`** for the

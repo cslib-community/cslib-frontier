@@ -11,12 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.ValueQuery
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.Walrasian
 public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -216,8 +216,7 @@ private theorem marginalPrice_nonneg {t : ℕ} {S : Finset M} {j : M} {thresh : 
   unfold marginalPrice
   split_ifs
   · exact le_rfl
-  · have h1 : (1 : ℝ) ≤ (thresh : ℝ) := by exact_mod_cast hthresh
-    linarith
+  · cast_linarith only [hthresh]
   · positivity
 
 private theorem sum_marginalPrice_of_subset {t : ℕ} {S T : Finset M} {j : M} {thresh : ℕ}
@@ -253,12 +252,10 @@ private theorem mem_demand_marginalPrice_iff {v : Finset M → ℝ} {f : Finset 
     have hsum : (2 : ℝ) ^ t ≤ ∑ i ∈ D, marginalPrice t S j thresh i := by
       rw [← hpx]
       exact Finset.single_le_sum (fun i _ => marginalPrice_nonneg hthresh i) hxD
-    have hfD : (f D : ℝ) < (2 : ℝ) ^ t := by exact_mod_cast hbound D
     have hD_lt : v D - ∑ i ∈ D, marginalPrice t S j thresh i < 0 := by
-      rw [hval D]; linarith
+      rw [hval D]; cast_linarith only [hbound D, hsum]
     have hge := hD S
-    have hfS : (0 : ℝ) ≤ (f S : ℝ) := Nat.cast_nonneg _
-    linarith
+    cast_linarith
   have hf_le : f S ≤ f (insert j S) := by
     have h := hmono (Finset.subset_insert j S)
     rw [hval S, hval (insert j S)] at h
@@ -273,14 +270,12 @@ private theorem mem_demand_marginalPrice_iff {v : Finset M → ℝ} {f : Finset 
   · intro hjD
     by_contra hlt
     push Not at hlt
-    have hle : (f (insert j S) - f S : ℕ) + 1 ≤ thresh := hlt
-    have hle_r : ((f (insert j S) - f S : ℕ) : ℝ) + 1 ≤ (thresh : ℝ) := by exact_mod_cast hle
     have hD_le : v D ≤ v (insert j S) := hmono hD_sub
     have hD_price := sum_marginalPrice_of_mem_insert (t := t) (thresh := thresh) hjS hD_sub hjD
     have hge := hD S
     rw [hD_price, hS_util] at hge
     rw [hval (insert j S)] at hD_le
-    linarith
+    cast_linarith [hlt]
   · intro hge_thresh
     by_contra hjD
     have hDS : D ⊆ S := by
@@ -291,10 +286,9 @@ private theorem mem_demand_marginalPrice_iff {v : Finset M → ℝ} {f : Finset 
     have hD_le : v D ≤ v S := hmono hDS
     have hD_price := sum_marginalPrice_of_subset (t := t) (j := j) (thresh := thresh) hDS
     have hge := hD (insert j S)
-    have hge_r : (thresh : ℝ) ≤ ((f (insert j S) - f S : ℕ) : ℝ) := by exact_mod_cast hge_thresh
     rw [hD_price, sub_zero, hjS_util] at hge
     rw [hval S] at hD_le
-    linarith
+    cast_linarith [hge_thresh]
 
 private theorem eval_marginalSearchAux {v : Finset M → ℝ} {f : Finset M → ℕ} {t : ℕ}
     (hmono : Monotone v) (hval : ∀ R, v R = (f R : ℝ)) (hbound : ∀ R, f R < 2 ^ t)
@@ -550,16 +544,12 @@ private theorem thresholdBaseVal_util_lt_zero {S : Finset M} (hS : S ≠ ∅) :
   unfold thresholdBaseVal separatorPrice
   rw [Finset.sum_const, nsmul_eq_mul]
   split_ifs with hgt
-  · have hk1 : ((k + 1 : ℕ) : ℝ) ≤ (S.card : ℝ) := by exact_mod_cast hgt
-    have hdiv : 2 < (S.card : ℝ) * (4 / (2 * (k : ℝ) + 1)) := by
+  · have hdiv : 2 < (S.card : ℝ) * (4 / (2 * (k : ℝ) + 1)) := by
       rw [mul_div_assoc', lt_div_iff₀ hden]
-      push_cast at hk1
-      linarith
+      cast_linarith only [hgt]
     linarith
-  · have hpos : (0 : ℝ) < (S.card : ℝ) := by
-      exact_mod_cast Finset.card_pos.mpr (ne_empty_iff_nonempty.mp hS)
-    have hp : (0 : ℝ) < 4 / (2 * (k : ℝ) + 1) := by positivity
-    nlinarith
+  · have hp : (0 : ℝ) < 4 / (2 * (k : ℝ) + 1) := by positivity
+    cast_nlinarith only [Finset.card_pos.mpr (ne_empty_iff_nonempty.mp hS), hp]
 
 private theorem isDemand_thresholdBaseVal_iff (D : Finset M) :
     IsDemand (thresholdBaseVal M) (separatorPrice M) D ↔ D = ∅ := by

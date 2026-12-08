@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Numerical cost bounds for shared band preparation
@@ -41,15 +42,11 @@ theorem thin_timeBound (m N : ℕ) (hN : D m ^ 18 ≤ N) :
       40960 * ((19 * m + 1 : ℕ) : ℝ) * (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by
   have hNpos : 0 < N := (Nat.pow_pos (show 0 < D m from Nat.pow_pos (by decide))).trans_le hN
   have hs := preparation_shape_le (show m ≤ 19 * m by omega) hNpos
-  have hsR : ((1 + N * D m + 2 ^ (19 * m) +
-      2 * numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) ≤
-      5 * ((numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) := by exact_mod_cast hs
   have he := encodings_total_le m N hN
   have hshape : ((1 + N * D m + 2 ^ (19 * m) +
       2 * numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) ≤
       10 * (D m : ℝ) ^ (-(1 / 18 : ℝ)) * (N : ℝ) ^ 2 := by
-    push_cast at hsR he ⊢
-    nlinarith only [hsR, he]
+    cast_linarith only [hs, he]
   calc (timeBound (19 * m) m N : ℝ)
       = 4096 * ((19 * m + 1 : ℕ) : ℝ) * ((1 + N * D m + 2 ^ (19 * m) +
           2 * numBands (19 * m) m N * 10 ^ (19 * m) : ℕ) : ℝ) := by

@@ -15,6 +15,7 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -856,15 +857,8 @@ theorem quad_factorRank_le_ambient_deg2 {K : Type*} [Field K] {n k : Nat}
         rw [hmon]
         exact Submodule.smul_mem _ _ (Submodule.subset_span (Finset.mem_insert_of_mem
           (Finset.mem_union_right deg1 (Finset.mem_image.mpr ⟨(a, b), Finset.mem_univ _, rfl⟩))))
-  · have h1 : deg1.card ≤ n := by
-      calc deg1.card ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_image_le
-        _ = n := by simp
-    have h2 : deg2.card ≤ n * n := by
-      calc deg2.card ≤ (Finset.univ : Finset (Fin n × Fin n)).card := Finset.card_image_le
-        _ = n * n := by simp
-    have h3 : basisSet.card ≤ deg1.card + deg2.card + 1 :=
-      (Finset.card_insert_le _ _).trans (Nat.add_le_add_right (Finset.card_union_le deg1 deg2) 1)
-    omega
+  · have h2 : deg2.card ≤ n * n := Finset.card_image_le.trans_eq (by simp)
+    finset_card
 
 /-! ## §3. Small Fan-In Classification (`k = 1, 2, 3`), Single-Factor Bound, & `k`-Cycle Family -/
 

@@ -10,10 +10,10 @@ module
 public import CslibFrontier.GameTheory.Mechanism.DigitalGoods.ProfitExtraction
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Basic
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -200,8 +200,7 @@ theorem roundDown_mono {α : ℝ} (hα : 1 < α) (u : ℝ) : Monotone (roundDown
     have hlog : Real.logb α V₁ ≤ Real.logb α V₂ := Real.logb_le_logb_of_le hα h1 hV
     have hfl : ⌊Real.logb α V₁ - u⌋ ≤ ⌊Real.logb α V₂ - u⌋ :=
       Int.floor_mono (sub_le_sub_right hlog u)
-    have hflR : (⌊Real.logb α V₁ - u⌋ : ℝ) ≤ (⌊Real.logb α V₂ - u⌋ : ℝ) := by exact_mod_cast hfl
-    linarith
+    cast_linarith only [hfl]
   · rw [roundDown_of_nonpos α u (not_lt.1 h1)]
     exact roundDown_nonneg hα u V₂
 
@@ -217,8 +216,7 @@ private theorem floor_sub_eq_of_fract_lt (x u : ℝ) (hfu : Int.fract x < u) (hu
   rw [Int.floor_eq_iff]
   have hfract0 : 0 ≤ Int.fract x := Int.fract_nonneg x
   have hdef : Int.fract x = x - (⌊x⌋ : ℝ) := rfl
-  push_cast
-  constructor <;> linarith
+  constructor <;> cast_linarith
 
 /-- Explicit interval description of the `ρ`-consensus event for `roundDown α` on `[0, 1]`. -/
 private theorem roundDown_consensus_set_eq {α ρ V : ℝ} (hα : 1 < α) (hρ1 : 1 ≤ ρ)
@@ -272,8 +270,7 @@ private theorem roundDown_consensus_set_eq {α ρ V : ℝ} (hα : 1 < α) (hρ1 
         constructor <;> linarith
       · refine ⟨⟨by linarith, hu1⟩, ?_⟩
         rw [floor_sub_eq_of_fract_lt x u hfu hu1, Int.floor_eq_iff]
-        push_cast
-        constructor <;> linarith
+        constructor <;> cast_linarith
   · push Not at hdf
     simp only [Set.mem_Ioc]
     constructor
@@ -283,15 +280,13 @@ private theorem roundDown_consensus_set_eq {α ρ V : ℝ} (hα : 1 < α) (hρ1 
         linarith
       · push Not at huf
         rw [floor_sub_eq_of_fract_lt x u huf hu1, Int.floor_eq_iff] at hfl
-        push_cast at hfl
-        exact ⟨huf, by linarith⟩
+        exact ⟨huf, by cast_linarith⟩
     · rintro ⟨hfu, hu_le⟩
       have hu0 : 0 ≤ u := by linarith
       have hu1 : u ≤ 1 := by linarith
       refine ⟨⟨hu0, hu1⟩, ?_⟩
       rw [floor_sub_eq_of_fract_lt x u hfu hu1, Int.floor_eq_iff]
-      push_cast
-      constructor <;> linarith
+      constructor <;> cast_linarith
 
 /-- **Lemma 13.47 (measurability)** ([HartlineKarlin2007], §13.4.6, p. 350): for `1 < α`,
 `1 ≤ ρ ≤ α`, and `V > 0`, the `ρ`-consensus event of `roundDown α` on `[0, 1]` is measurable. -/
@@ -790,8 +785,7 @@ theorem cepeDigitalGoods_truthful_of_winners [Fintype ι] [DecidableEq ι]
         (Real.logb α ((W.card : ℝ) / ((W.card : ℝ) - 1))) ∧
       Real.logb α ((W.card : ℝ) / ((W.card : ℝ) - 1)) ≤
         1 / (((W.card : ℝ) - 1) * Real.log α) := by
-  have hm3 : (3 : ℝ) ≤ (W.card : ℝ) := by exact_mod_cast hW3
-  have hm1_pos : (0 : ℝ) < (W.card : ℝ) - 1 := by linarith
+  have hm1_pos : (0 : ℝ) < (W.card : ℝ) - 1 := by cast_linarith only [hW3]
   set ρ : ℝ := (W.card : ℝ) / ((W.card : ℝ) - 1)
   have hρ1 : 1 ≤ ρ := (one_le_div hm1_pos).2 (by linarith)
   have hρv : optimalProfitTwo v / ρ ≤ optimalProfitTwo (Function.update v i 0) := by

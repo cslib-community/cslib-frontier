@@ -12,9 +12,9 @@ public import CslibFrontier.DataStructure.Dictionary.Spec
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
+import CslibFrontier.Computability.WordRAM.GhostLoop
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 import CslibFrontier.Probability.PMF.SupportTsum
 public import CslibFrontier.Tactic.WramOmega.Init
@@ -1037,23 +1037,18 @@ private theorem fits_max_U_add_one_of_hw {w U n_max : ℕ}
 
 private theorem fits_U_of_hw {w U n_max : ℕ}
     (hw : 2 * trinomialDeg U (tableLog n_max) ≤ w) :
-    Fits w U :=
-  (fits_max_U_add_one_of_hw hw).of_le (by omega)
+    Fits w U := by
+  fits [fits_max_U_add_one_of_hw hw]
 
 private theorem fits_tableLog_of_hw {w U n_max : ℕ}
     (hw : 2 * trinomialDeg U (tableLog n_max) ≤ w) :
     Fits w (tableLog n_max) := by
-  have := le_trinomialDeg U (tableLog n_max)
-  have := Nat.lt_two_pow_self (n := trinomialDeg U (tableLog n_max))
-  exact (KWise.fits_two_pow_trinomialDeg hw).of_le (by omega)
+  fits [le_trinomialDeg U (tableLog n_max), KWise.fits_two_pow_trinomialDeg hw]
 
 private theorem fits_max_n_max_of_space {w base n_max : ℕ}
     (hfit : Fits w (base + space n_max)) :
     Fits w (max n_max 2) := by
-  have := eight_mul_le_tableSize n_max
-  have := eight_le_tableSize n_max
-  have : tableSize n_max ≤ base + space n_max := by wram_omega
-  exact hfit.of_le (by omega)
+  wram_omega [eight_mul_le_tableSize n_max, eight_le_tableSize n_max]
 
 /-- `allocSpan n_max` executes in `3` steps, copying `frontierReg` (`18`) to `baseReg` (`0`) and
 advancing `frontierReg` to `base + space n_max`. -/
@@ -1065,7 +1060,7 @@ theorem allocSpan_execWithin {w base n_max : ℕ} {x : Data rLP}
       x₁.regs 0 = base ∧
       x₁.regs 18 = base + space n_max := by
   refine WP.exists_execWithin ?_
-  wram_exec [allocSpan, hfr, hfit]
+  wram_exec * [allocSpan]
   wram_simp
 
 /-- `initSetup U n_max` initializes the `5`-wise independent hash table and leaves the zeroed
@@ -1086,15 +1081,14 @@ theorem initSetup_exec {U V n_max w base : ℕ} {x₁ : Data rLP}
         Rep U V n_max w base p.1 (Dictionary.empty U) p.2 ∧
         0 ≤ 0 ∧
         Modifies (Block.mk base (space n_max)).footprint x₁.mem p.2.mem := by
-  have hfit_kwise : Fits w (base + KWise.space n_max 5) := hfit_space.of_le (by wram_omega)
+  have hfit_kwise : Fits w (base + KWise.space n_max 5) := by wram_omega
   have hfit_n : Fits w (max n_max 2) := fits_max_n_max_of_space hfit_space
   have hfit_U1 : Fits w (max U 2 + 1) := fits_max_U_add_one_of_hw hw
   have hfit_M : Fits w (tableLog n_max) := fits_tableLog_of_hw hw
   have hfit_q := KWise.fits_two_pow_trinomialDeg hw
   have hfit_end : Fits w (base + 8 + 5) := by
     have : KWise.space n_max 5 = 8 + 5 + 2 ^ (2 * KWise.chunkBits n_max) := rfl
-    have : 0 < 2 ^ (2 * KWise.chunkBits n_max) := Nat.two_pow_pos _
-    exact hfit_kwise.of_le (by omega)
+    fits
   set x₀ : Data 18 := x₁.comap kwiseMap
   set s3 : Data 18 := ((x₀.set 1 n_max).set 2 U).set 3 (tableLog n_max)
   obtain ⟨dTab, hdTab_exec, htab, hdTab_0, hdTab_out⟩ :=
@@ -1181,7 +1175,7 @@ theorem probeCheckCode_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hts_pos : 0 < tableSize n_max := tableSize_pos n_max
   have hused : x.mem (usedBase base n_max + pos.val) = usedAt base n_max x.mem pos := rfl
   have hkey : x.mem (keyBase base n_max + pos.val) = keyAt base n_max x.mem pos := rfl
-  wram_exec [probeCheckCode, h1, h2, h4, h5, h10, hused, hkey]
+  wram_exec * [probeCheckCode, hused, hkey]
   all_goals wram_simp [h0, h1, h2, h3, h4, h5, h6, h10]
   all_goals split_ifs <;> omega
 /-- `probeSetupCode n_max` executes in at most `16` deterministic steps, initializing registers
@@ -1212,10 +1206,8 @@ theorem probeSetupCode_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hub : base + KWise.space n_max 5 = usedBase base n_max := rfl
   have hkb : usedBase base n_max + tableSize n_max = keyBase base n_max := rfl
   have hvb : keyBase base n_max + tableSize n_max = valBase base n_max := rfl
-  wram_exec [probeSetupCode, h0, hub, hkb, hvb]
-  wram_call (probeCheckCode_execWithin u pos (by regs_frame) (by regs_frame)
-    (by regs_frame) (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp)
-    (by wram_simp) hfit_space) with y hy
+  wram_exec * [probeSetupCode, hub, hkb, hvb]
+  wram_call (probeCheckCode_execWithin u pos ..) with y hy
   exact ⟨by omega, by wram_simp at hy; exact hy⟩
 
 /-- One iteration of `probeBody` advances `pos` to `probeSlot (tableLog n_max) pos 1` and inspects
@@ -1253,60 +1245,9 @@ theorem probeBody_execWithin {U w base n_max : ℕ} (u : Fin U)
   have hpos'_lt : pos'.val < tableSize n_max := pos'.isLt
   have hand_eq : (pos.val + 1) &&& (tableSize n_max - 1) = pos'.val :=
     Nat.and_two_pow_sub_one_eq_mod (pos.val + 1) (tableLog n_max)
-  wram_exec [probeBody, h2, h3, h10, hand_eq]
-  wram_call (probeCheckCode_execWithin u pos' (by regs_frame) (by regs_frame)
-    (by wram_simp) (by regs_frame) (by regs_frame) (by regs_frame) (by regs_frame)
-    (by regs_frame) hfit_space) with y hy
+  wram_exec * [probeBody, hand_eq]
+  wram_call (probeCheckCode_execWithin u pos' ..) with y hy
   exact ⟨by omega, by wram_simp at hy; exact hy⟩
-
-private theorem probeLoop_execWithin_aux {U V w base n_max : ℕ} {θ : Seed U n_max}
-    {s : Dictionary.State U} {mem : ℕ → ℕ}
-    (hinv : TableInv U V n_max base θ s mem) (u : Fin U)
-    (hfit_space : Fits w (base + space n_max)) :
-    let b := hashFn U n_max θ u
-    let t := hinv.probeLen u b
-    let p := probeSlot (tableLog n_max) b t
-    ∀ rem k (d : Data rLP),
-      k + rem = t → d.mem = mem →
-      d.regs 0 = base → d.regs 1 = u.val →
-      d.regs 2 = (probeSlot (tableLog n_max) b k).val →
-      d.regs 3 = tableSize n_max - 1 →
-      d.regs 4 = usedBase base n_max →
-      d.regs 5 = keyBase base n_max →
-      d.regs 6 = valBase base n_max →
-      d.regs 7 = (if usedAt base n_max mem (probeSlot (tableLog n_max) b k) = 1 ∧
-        keyAt base n_max mem (probeSlot (tableLog n_max) b k) ≠ u.val then 1 else 0) →
-      d.regs 9 = usedAt base n_max mem (probeSlot (tableLog n_max) b k) →
-      d.regs 10 = 1 →
-      ∃ y : Data rLP,
-        ExecWithin w probeLoop d y (12 * rem + 2) ∧
-        y.mem = mem ∧ y.regs 0 = base ∧ y.regs 1 = u.val ∧ y.regs 2 = p.val ∧
-        y.regs 4 = usedBase base n_max ∧ y.regs 5 = keyBase base n_max ∧
-        y.regs 6 = valBase base n_max ∧ y.regs 9 = usedAt base n_max mem p ∧
-        y.regs 10 = 1 ∧ y.regs 22 = d.regs 22 ∧ y.regs 23 = d.regs 23 := by
-  intro b t p rem
-  induction rem with
-  | zero =>
-    intro k d hkr hdmem hd0 hd1 hd2 _ hd4 hd5 hd6 hd7 hd9 hd10
-    obtain rfl : k = t := by omega
-    have hd7_0 : d.regs 7 = 0 :=
-      hd7 ▸ ite_eq_right_iff.mpr fun h => absurd h (hinv.not_probeContinue_probeLen u b)
-    have hc : ¬(Cond.eq (7 : Fin 24) 10).Holds d := by simp [Cond.Holds, hd7_0, hd10]
-    exact ⟨d, (Exec.loop_exit hc).within, hdmem, hd0, hd1, hd2, hd4, hd5, hd6, hd9, hd10, rfl, rfl⟩
-  | succ rem ih =>
-    intro k d hkr hdmem hd0 hd1 hd2 hd3 hd4 hd5 hd6 hd7 hd9 hd10
-    have hcont := hinv.probeContinue_of_lt_probeLen u b (show k < t by omega)
-    have hc : (Cond.eq (7 : Fin 24) 10).Holds d := by
-      simp [Cond.Holds, hd7, hd10, hcont.1, hcont.2]
-    refine WP.exists_execWithin (WP.loop_iter hc ?_)
-    wram_call (probeBody_execWithin u (probeSlot (tableLog n_max) b k) (x := d)
-      hd0 hd1 hd2 hd3 hd4 hd5 hd6 hd10 hfit_space) with d'
-      ⟨hd'mem, hd'0, hd'1, hd'2, hd'3, hd'4, hd'5, hd'6, hd'7, hd'9, hd'10, hd'22, hd'23⟩
-    rw [probeSlot_add] at hd'2 hd'7 hd'9; rw [hdmem] at hd'7 hd'9
-    wram_call (ih (k + 1) d' (by omega) (hd'mem.trans hdmem) hd'0 hd'1 hd'2 hd'3 hd'4 hd'5 hd'6
-      hd'7 hd'9 hd'10) with y ⟨hm, h0, h1, h2, h4, h5, h6, h9, h10, h22, h23⟩
-    exact ⟨by simp only [Nat.mul_add]; omega, hm, h0, h1, h2, h4, h5, h6, h9, h10,
-      h22.trans hd'22, h23.trans hd'23⟩
 
 /-- `probeLoop` halts deterministically at the stopping slot
 `p = probeSlot (tableLog n_max) b (hinv.probeLen u b)` in at most
@@ -1342,10 +1283,42 @@ theorem probeLoop_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
       y.regs 9 = usedAt base n_max x.mem p ∧
       y.regs 10 = 1 ∧
       y.regs 22 = x.regs 22 ∧
-      y.regs 23 = x.regs 23 :=
-  probeLoop_execWithin_aux hinv u hfit_space _ 0 x (Nat.zero_add _) rfl h0 h1
-    (by rw [probeSlot_zero, h2]) h3 h4 h5 h6
-    (by rw [probeSlot_zero, h7]) (by rw [probeSlot_zero, h9]) h10
+      y.regs 23 = x.regs 23 := by
+  intro b t p
+  let I (k : ℕ) (d : Data rLP) : Prop :=
+    k ≤ t ∧ d.mem = x.mem ∧ (∀ r, probeBody.Preserves r → d.regs r = x.regs r) ∧
+    d.regs 2 = (probeSlot (tableLog n_max) b k).val ∧
+    d.regs 7 = (if usedAt base n_max x.mem (probeSlot (tableLog n_max) b k) = 1 ∧
+      keyAt base n_max x.mem (probeSlot (tableLog n_max) b k) ≠ u.val then 1 else 0) ∧
+    d.regs 9 = usedAt base n_max x.mem (probeSlot (tableLog n_max) b k)
+  obtain ⟨k, y, hy, ⟨hkt, hm, _, hy2, hy7, hy9⟩, hstop⟩ :=
+    ExecWithin.loop_invariant_state (T := 10) (cond := .eq 7 10) I (fun k => t - k)
+      (fun k d ⟨hkt, hdm, hdfr, hd2, hd7, _⟩ hc => by
+        have hreg {r v} (hv : x.regs r = v) (hr : probeBody.Preserves r := by decide) :
+            d.regs r = v := (hdfr r hr).trans hv
+        have hk_lt : k < t := by
+          rcases hkt.lt_or_eq with h | rfl
+          · exact h
+          · simp only [Cond.Holds, hd7, hreg h10] at hc
+            split_ifs at hc with h
+            exact absurd h (hinv.not_probeContinue_probeLen u b)
+        obtain ⟨d', hd', hd'm, _, _, hd'2, _, _, _, _, hd'7, hd'9, _, _, _⟩ :=
+          probeBody_execWithin u (probeSlot (tableLog n_max) b k) (hreg h0) (hreg h1) hd2
+            (hreg h3) (hreg h4) (hreg h5) (hreg h6) (hreg h10) hfit_space
+        rw [probeSlot_add] at hd'2 hd'7 hd'9
+        rw [hdm] at hd'7 hd'9
+        exact ⟨k + 1, d', hd', ⟨by omega, hd'm.trans hdm,
+          fun r hr => (ExecWithin.regs_eq hd' hr).trans (hdfr r hr), hd'2, hd'7, hd'9⟩, by omega⟩)
+      ⟨Nat.zero_le _, rfl, fun _ _ => rfl, by rw [probeSlot_zero, h2],
+        by rw [probeSlot_zero, h7], by rw [probeSlot_zero, h9]⟩
+  obtain rfl : k = t := by
+    rcases hkt.lt_or_eq with hlt | rfl
+    · have hcont := hinv.probeContinue_of_lt_probeLen u b hlt
+      exact absurd (by simp [Cond.Holds, hy7, show y.regs 10 = 1 by regs_frame, hcont.1, hcont.2])
+        hstop
+    · rfl
+  exact ⟨y, hy.mono (by omega), hm, by regs_frame, by regs_frame, hy2, by regs_frame,
+    by regs_frame, by regs_frame, hy9, by regs_frame, by regs_frame, by regs_frame⟩
 
 /-- `insertFinishCode` executes in `7` deterministic steps, writing `(1, u.val, v)` at slot `p`
 (`insertMem base n_max x.mem p u.val v`) and setting `reg 2` (`outReg`) to `0`. -/
@@ -1366,7 +1339,7 @@ theorem insertFinishCode_execWithin {U w base n_max : ℕ} (u : Fin U) (v : ℕ)
       y.regs 0 = base ∧
       y.regs 2 = 0 := by
   have hp_lt : p.val < tableSize n_max := p.isLt
-  wram_exec [insertFinishCode, h1, h2, h4, h5, h6, h10, h23]
+  wram_exec * [insertFinishCode]
   exact ⟨rfl, by wram_simp [h0], by wram_simp⟩
 
 /-- `queryFinishCode` executes in at most `4` deterministic steps, writing `val[p] + 1` into `reg 2`
@@ -1398,10 +1371,10 @@ theorem queryFinishCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
   have hval : x.mem (valBase base n_max + p.val) = valAt base n_max x.mem p := rfl
   unfold queryFinishCode
   rcases hstop with ⟨hp0, hnone⟩ | ⟨hp1, -, hsome⟩
-  · wram_exec [h9, h10, hp0]
+  · wram_exec * [hp0]
     exact ⟨rfl, by wram_simp [h0], by wram_simp [decodeOp, hnone]⟩
   · have hv_lt : valAt base n_max x.mem p < V := hinv.values_bounded u _ hsome
-    wram_exec [h2, h6, h9, h10, hp1, hval]
+    wram_exec * [hp1, hval]
     exact ⟨rfl, by wram_simp [h0], by wram_simp [decodeOp, hsome]⟩
 
 /-- The key queried or updated by dictionary operation `o`. -/
@@ -1441,19 +1414,18 @@ theorem opCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
   refine WP.exists_execWithin (WP.bounded hrep.bounded ?_)
   unfold opCode
   wram_call (KWise.evalCode_execWithin u (x := x.comap kwiseMap) hrep.kwise_rep
-    hrep.reg_base hx1_key hw (hfit_space.of_le (by wram_omega))) renamed injective_kwiseMap with
+    hrep.reg_base hx1_key hw (by wram_omega)) renamed injective_kwiseMap with
     x₁ ⟨⟨hx₁_0, hx₁_1, hx₁_2, hx₁_mem⟩, hx₁_frame⟩
-  wram_call (probeSetupCode_execWithin u b (x := x₁) hx₁_0 hx₁_1 hx₁_2 hfit_space) with x₂
+  wram_call (probeSetupCode_execWithin u b ..) with x₂
     ⟨hx₂_mem, hx₂_0, hx₂_1, hx₂_2, hx₂_3, hx₂_4, hx₂_5, hx₂_6, hx₂_7, hx₂_9, hx₂_10,
       hx₂_22, hx₂_23⟩
   have hmem₂ : x₂.mem = x.mem := by mem_frame
   have ht₂ : (hmem₂.symm ▸ hrep.table_inv).probeLen u (hashFn U n_max θ u) = t :=
     TableInv.probeLen_congr (hmem₂.symm ▸ hrep.table_inv) hrep.table_inv hmem₂ u b
-  wram_call (probeLoop_execWithin (hinv := hmem₂.symm ▸ hrep.table_inv) u
-    hx₂_0 hx₂_1 hx₂_2 hx₂_3 hx₂_4 hx₂_5 hx₂_6
-    (by simpa only [hx₁_mem, hmem₂] using hx₂_7)
-    (by simpa only [hx₁_mem, hmem₂] using hx₂_9) hx₂_10 hfit_space) with x₃
-    ⟨hx₃_mem, hx₃_0, hx₃_1, hx₃_2, hx₃_4, hx₃_5, hx₃_6, hx₃_9, hx₃_10, hx₃_22, hx₃_23⟩
+  have ht₂' : (hmem₂.symm ▸ hrep.table_inv).probeLen u (hashFn U n_max θ u) =
+      hrep.table_inv.probeLen u (hashFn U n_max θ u) := ht₂
+  wram_call (probeLoop_execWithin (hinv := hmem₂.symm ▸ hrep.table_inv) u ..) [hx₁_mem, hmem₂]
+    with x₃ ⟨hx₃_mem, hx₃_0, hx₃_1, hx₃_2, hx₃_4, hx₃_5, hx₃_6, hx₃_9, hx₃_10, hx₃_22, hx₃_23⟩
   have hmem₃ : x₃.mem = x.mem := by mem_frame
   have hx₃_22_eq : x₃.regs 22 = x.regs 22 := by regs_frame
   have hx₃_23_eq : x₃.regs 23 = x.regs 23 := by regs_frame
@@ -1463,21 +1435,17 @@ theorem opCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
   | query u₀ =>
     have ht₃ : (hmem₃.symm ▸ hrep.table_inv).probeLen u (hashFn U n_max θ u) = t :=
       TableInv.probeLen_congr (hmem₃.symm ▸ hrep.table_inv) hrep.table_inv hmem₃ u b
-    wram_exec [hx₃_22_eq, harg.2, hx₃_10]
-    wram_call (queryFinishCode_execWithin (hinv := hmem₃.symm ▸ hrep.table_inv) u hx₃_0
-      (by rw [ht₃]; exact hx₃_2') hx₃_6
-      (by rw [ht₃, hmem₃]; exact hx₃_9')
-      hx₃_10 hfit_space hfit_V) with y ⟨hymem, hy0, hdec⟩
+    wram_exec * [harg.2]
+    wram_call (queryFinishCode_execWithin (hinv := hmem₃.symm ▸ hrep.table_inv) u ..) [ht₃, hmem₃]
+      with y ⟨hymem, hy0, hdec⟩
     intro hbdd
     have hmx : y.mem = x.mem := by mem_frame
     refine ⟨?_, hdec, ⟨hbdd, hy0, hmx ▸ hrep.kwise_rep, hmx ▸ hrep.table_inv⟩,
       fun _ _ => hmx ▸ rfl⟩
-    rw [TableInv.probeLen_congr (hmem₂.symm ▸ hrep.table_inv) hrep.table_inv hmem₂ u _]; omega
+    rw [ht₂']; omega
   | insert u₀ v =>
-    wram_exec [hx₃_22_eq, harg.2.1, hx₃_10]
-    wram_call (insertFinishCode_execWithin u v p hx₃_0 hx₃_1 hx₃_2'
-      hx₃_4 hx₃_5 hx₃_6 hx₃_10 (hx₃_23_eq.trans harg.2.2) hfit_space) with
-      y ⟨hymem, hy0, _⟩
+    wram_exec * [harg.2.1]
+    wram_call (insertFinishCode_execWithin u v p ..) [harg.2.2] with y ⟨hymem, hy0, _⟩
     intro hbdd
     have hmx : y.mem = insertMem base n_max x.mem p u.val v := hymem.trans (by rw [hmem₃])
     refine ⟨?_, rfl,
@@ -1487,7 +1455,7 @@ theorem opCode_execWithin {U V w base n_max : ℕ} {θ : Seed U n_max}
       Modifies.block_iff.mpr fun a ha =>
         hmx ▸ insertMem_of_outside (ha.imp (fun h => Nat.lt_of_lt_of_le h (Nat.le_add_right _ _))
           id)⟩
-    rw [TableInv.probeLen_congr (hmem₂.symm ▸ hrep.table_inv) hrep.table_inv hmem₂ u _]; omega
+    rw [ht₂']; omega
 
 /-! ## Section 4: `Randomized.StateTransitionImpl` certificate and expected-time sequence theorem -/
 
@@ -1523,17 +1491,15 @@ over `Cslib.WordRAM.Basis.exact`:
     (decode := decodeOp)
     (bounded := fun h => h.bounded)
     (arguments_fit := fun {s} o hvalid i hi => by
+      have := fits_U_of_hw hw
       cases o with
       | query u =>
-        dsimp only [encodeOp]; split_ifs
-        · exact (fits_U_of_hw hw).of_le u.isLt.le
-        · exact fits_zero w
+        dsimp only [encodeOp]
+        split_ifs <;> fits
       | insert u v =>
-        dsimp only [encodeOp]; split_ifs
-        · exact (fits_U_of_hw hw).of_le u.isLt.le
-        · exact hfit_space.of_le (by have := tableSize_pos n_max; wram_omega)
-        · exact hfit_V.of_le hvalid.2.le
-        · exact fits_zero w)
+        have := hvalid.2
+        dsimp only [encodeOp]
+        split_ifs <;> fits)
     (encode_matches := fun o _ => by
       cases o with
       | query _ => exact ⟨rfl, rfl⟩

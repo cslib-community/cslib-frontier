@@ -35,8 +35,9 @@ token bundles (`r j` as witness prefix in `r`-first layout, raw-`H5` output `cmu
 is coupled to `g85Game` via `OracleComp.IdenticalUntilBad` (`crtDecouple_identicalUntilBad`), and
 `crtDecouple_advantage_le` bounds their distinguishing advantage by
 `qTok * (Adv^hide + Pr[binding]) + g85IvCollisionProb` through `badH5HidingReduction` and
-`badH5BindingReduction`. Asymptotic PPT certificates, lazy `H5` simulation, and end-to-end
-composition from `G1–G8` remain open under `#7068`.
+`badH5BindingReduction`. The certified word-level lazy-`H5` PPT reductions
+(`badH5HidingReductionWord`, `badH5BindingReductionWord`) and asymptotic batch decoupling theorem
+live in `CRTDecouplingPolyTime`; end-to-end composition from `G1–G8` remains open under `#7068`.
 The `correctionOnlyBatchGame` test in `AnonymousTokenCRTDecoupling.lean` shows that the
 `G9` correction-only replacement can change advantage when the commitment opening is known.
 
@@ -622,8 +623,9 @@ any `H5`-adaptive distinguisher over the `qTok` non-adaptive `ck`-fixed token bu
 witness prefix in `r`-first layout, raw-`H5` `cmult`) has advantage between coupled `g8Game` and
 decoupled `g85Game` at most `qTok * (Adv^hide + Pr[binding]) + g85IvCollisionProb` via
 `badH5HidingReduction` and `badH5BindingReduction` (`g85IvCollisionProb` tracks IV injectivity
-instead of a fixed `2 ^ (-λ)` term; asymptotic certificates and composition with `G1–G8` remain
-open under `#7068`). -/
+instead of a fixed `2 ^ (-λ)` term; the certified word-level lazy-`H5` PPT reductions and
+asymptotic batch decoupling theorem live in `CRTDecouplingPolyTime`, while end-to-end composition
+from `G1–G8` remains open under `#7068`). -/
 theorem crtDecouple_advantage_le [DecidableEq C] [Fintype IV]
     [DecidableEq Nullifier] [DecidableEq Context]
     (setup : G85Setup CommitKey C Nullifier Context IV nMult lam nMask qTok)

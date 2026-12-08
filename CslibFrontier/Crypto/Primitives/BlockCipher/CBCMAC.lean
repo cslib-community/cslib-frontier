@@ -425,14 +425,10 @@ private theorem cbcRevBlocks_inj {q ℓ : ℕ} {inputs : Fin q → CBCInput n �
     simpa [cbcRevBlocks] using h
   exact hpf (inputs i) (List.mem_ofFn.2 ⟨i, rfl⟩) (inputs j) (List.mem_ofFn.2 ⟨j, rfl⟩) hij'
     (this ▸ List.prefix_refl _)
-open Classical in private noncomputable def cbcRetag {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
+private noncomputable def cbcRetag {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
     (tags : Fin q → BitString n) (g : BitString n → BitString n) : BitString n → BitString n :=
-  fun z =>
-    if h : ∃ i, cbcRevLastInput g (cbcRevBlocks (inputs i)) = z then
-      tags (Classical.choose h)
-    else
-      g z
-open Classical in private theorem cbcRetag_lastInput {q ℓ : ℕ} {inputs : Fin q → CBCInput n ℓ}
+  Function.extend (fun i => cbcRevLastInput g (cbcRevBlocks (inputs i))) tags g
+private theorem cbcRetag_lastInput {q ℓ : ℕ} {inputs : Fin q → CBCInput n ℓ}
     (hpf : CBCPrefixFree (List.ofFn inputs))
     (tags : Fin q → BitString n) {g : BitString n → BitString n}
     (hg : cbcGoodFunction inputs g) {a : List (BitString n)} (ha : a ∈ cbcNodeSet inputs) :
@@ -441,10 +437,10 @@ open Classical in private theorem cbcRetag_lastInput {q ℓ : ℕ} {inputs : Fin
   intro a' ha' hne
   have ha'N : a' ∈ cbcNodeSet inputs :=
     cbcNodeSet_suffix ha (ha'.trans (List.tail_suffix a)) hne
-  unfold cbcRetag; simp only [dite_eq_right_iff]; rintro ⟨i, hi⟩
+  refine Function.extend_apply' tags g _ fun ⟨i, hi⟩ => ?_
   have hne' : a' ≠ cbcRevBlocks (inputs i) := by
     rintro rfl; exact cbcLeaf_not_ancestor hpf i ha ha'
-  exact False.elim (hg _ ha'N _ (cbcRevBlocks_mem_cbcNodeSet inputs i) hne' hi.symm)
+  exact hg _ ha'N _ (cbcRevBlocks_mem_cbcNodeSet inputs i) hne' hi.symm
 open Classical in private theorem card_cbcGoodFunction_le {q ℓ : ℕ} (inputs : Fin q → CBCInput n ℓ)
     (hinj : Function.Injective inputs) (hpf : CBCPrefixFree (List.ofFn inputs))
     (tags : Fin q → BitString n) :
@@ -470,17 +466,13 @@ open Classical in private theorem card_cbcGoodFunction_le {q ℓ : ℕ} (inputs 
     rw [cbcMacFinite_eq_cbcRevChain, ← cbcRevBlocks,
       cbcRevChain_ne_nil _ (cbcRevBlocks_ne_nil _),
       cbcRetag_lastInput hpf tags hg (cbcRevBlocks_mem_cbcNodeSet inputs i)]
-    unfold cbcRetag
-    have h : ∃ j, cbcRevLastInput g (cbcRevBlocks (inputs j)) =
-        cbcRevLastInput g (cbcRevBlocks (inputs i)) := ⟨i, rfl⟩
-    simp only [h, ↓reduceDIte]
-    have hc := Classical.choose_spec h
-    have hci : Classical.choose h = i := by
-      by_contra hne
-      exact hg _ (cbcRevBlocks_mem_cbcNodeSet inputs _) _
-        (cbcRevBlocks_mem_cbcNodeSet inputs i)
-        (fun e => hne (cbcRevBlocks_inj hinj hpf e)) hc
-    rw [hci]
+    have hinj_last : Function.Injective (fun j => cbcRevLastInput g (cbcRevBlocks (inputs j))) :=
+      fun j₁ j₂ he => by
+        by_contra hne
+        exact hg _ (cbcRevBlocks_mem_cbcNodeSet inputs j₁) _
+          (cbcRevBlocks_mem_cbcNodeSet inputs j₂)
+          (fun e => hne (cbcRevBlocks_inj hinj hpf e)) he
+    exact hinj_last.extend_apply tags g i
   · intro g1 hg1 g2 hg2 heq
     simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and] at hg1 hg2
     simp only [Prod.mk.injEq] at heq
@@ -498,9 +490,8 @@ open Classical in private theorem card_cbcGoodFunction_le {q ℓ : ℕ} (inputs 
     · have hz2 : ¬ ∃ i, cbcRevLastInput g2 (cbcRevBlocks (inputs i)) = z := by
         rintro ⟨i, hi⟩; exact hz ⟨i, (hpts i).trans hi⟩
       have := congrFun h1 z
-      unfold cbcRetag at this
-      simp only [hz, hz2, ↓reduceDIte] at this
-      exact this
+      rwa [cbcRetag, Function.extend_apply' _ _ _ hz, cbcRetag, Function.extend_apply' _ _ _ hz2]
+        at this
 /-- Counting characterization of `CBCSmooth`. -/
 theorem cbcSmooth_iff (n q ℓ : ℕ) (δ : ℝ) : CBCSmooth n q ℓ δ ↔
       ∀ inputs : Fin q → CBCInput n ℓ, Function.Injective inputs →
@@ -641,20 +632,16 @@ private theorem cbcQueryRun_fst_eq_of_trace {ℓ : ℕ} (o o' : CBCInput n ℓ �
 private def reachableTraces {ℓ : ℕ} (T : OracleComp (CBCOracleSpec n ℓ) Bool) :
     Finset (List (CBCInput n ℓ × BitString n)) :=
   Finset.univ.image (fun o : CBCInput n ℓ → BitString n => cbcDecisionTrace o T)
-open Classical in private noncomputable def traceOutput {ℓ : ℕ}
-    (T : OracleComp (CBCOracleSpec n ℓ) Bool)
-    (p : List (CBCInput n ℓ × BitString n)) : Bool :=
-  if h : ∃ o, cbcDecisionTrace o T = p then
-    (cbcQueryRun (Classical.choose h) T).1
-  else
-    false
-open Classical in private theorem traceOutput_cbcDecisionTrace {ℓ : ℕ}
+private noncomputable def traceOutput {ℓ : ℕ}
+    (T : OracleComp (CBCOracleSpec n ℓ) Bool) :
+    List (CBCInput n ℓ × BitString n) → Bool :=
+  Function.extend (fun o => cbcDecisionTrace o T) (fun o => (cbcQueryRun o T).1) (fun _ => false)
+private theorem traceOutput_cbcDecisionTrace {ℓ : ℕ}
     (T : OracleComp (CBCOracleSpec n ℓ) Bool)
     (o : CBCInput n ℓ → BitString n) :
-    traceOutput T (cbcDecisionTrace o T) = (cbcQueryRun o T).1 := by
-  have h : ∃ o', cbcDecisionTrace o' T = cbcDecisionTrace o T := ⟨o, rfl⟩
-  unfold traceOutput; simp only [h, ↓reduceDIte]
-  exact cbcQueryRun_fst_eq_of_trace _ _ T (Classical.choose_spec h)
+    traceOutput T (cbcDecisionTrace o T) = (cbcQueryRun o T).1 :=
+  Function.FactorsThrough.extend_apply
+    (fun _ _ h => cbcQueryRun_fst_eq_of_trace _ _ T h) _ o
 private theorem card_reachableTraces_sum {ℓ : ℕ} {X : Type*} [Fintype X]
     (O : X → CBCInput n ℓ → BitString n) (T : OracleComp (CBCOracleSpec n ℓ) Bool) :
     ∑ p ∈ reachableTraces T,

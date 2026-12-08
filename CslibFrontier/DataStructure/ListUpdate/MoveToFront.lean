@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.ListUpdate.Basic
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Move-to-front is 2-competitive for list update
@@ -163,12 +164,8 @@ theorem inversions_moveToFront_le {m L : List α} (hm : IsArrangement m) (hL : I
         rw [idxOf_moveToFront_self] at h
         omega
       · exact Or.inr ⟨⟨(idxOf_moveToFront_lt_iff hxr hyr m).1 h.1, h.2⟩, hxr, hyr⟩
-  have h₁ := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-  rw [Finset.card_map, card_filter_idxOf_lt hL r] at h₁
-  have h₂ := card_filter_ne_add_card_crossBefore_le m L r
-  have h₃ := idxOf_le_card_crossBefore_add hm hL r
-  unfold inversions at h₂ ⊢
-  omega
+  finset_card [inversions, card_filter_idxOf_lt hL r,
+    card_filter_ne_add_card_crossBefore_le m L r, idxOf_le_card_crossBefore_add hm hL r]
 
 /-- **Move-to-front bound** ([SleatorTarjan1985], Theorem 1 and the remark after its proof): for
 every valid offline schedule `states` serving `reqs` from `s₀`, move-to-front started from `m₀`

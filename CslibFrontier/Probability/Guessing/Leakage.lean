@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Guessing after finite leakage
@@ -108,14 +109,13 @@ theorem uniform_bind_le_div_of_coordinate_subsingleton
         Fintype.card Y / Fintype.card X := by
   classical
   rw [← uniformOfFintype_update (γ := X) j]
-  simp only [PMF.bind_bind, PMF.bind_map]
-  rw [PMF.bind_comm]
+  pmf_hoist (uniformOfFintype (ι → X))
   apply bind_apply_le_on_support
   intro values _
   have hobs (x : X) : observe ∘ Function.update values j x =
       Function.update (observe ∘ values) j (observe x) :=
     funext (Function.apply_update (fun _ => observe) values j x)
-  simp only [Function.comp_apply, hobs]
+  simp only [hobs]
   exact (bind_le_card_mul_of_fiber_subsingleton (uniformOfFintype X) observe
     (fun y => kernel (Function.update (observe ∘ values) j y))
     (fun x z => event (Function.update values j x) z)

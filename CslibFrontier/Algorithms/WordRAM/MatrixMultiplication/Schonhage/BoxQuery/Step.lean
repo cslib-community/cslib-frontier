@@ -16,7 +16,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 # Complete charged native frontier step
 
 The real pop, branch, child stores and signed leaf consumption preserve the finite
-frontier invariant and decrease a measure recovered from actual memory. Original
+frontier invariant and decrease the work of its pending prefixes. Original
 array magnitudes and original address arguments derive every intermediate fit.
 -/
 
@@ -39,7 +39,7 @@ theorem exec_step {w L m t AA BB D V K F A B : ℕ} (x : Data registers)
     (hmag : GenericRAM.Signed.Fits w (magnitudeBound L A B : ℕ)) :
     ∃ y finished' tasks', ExecWithin (w + 2) body x y 256 ∧
       Ready η m t AA BB D V K F a b finished' tasks' y ∧
-      workMeasure η t F y < workMeasure η t F x ∧
+      frontierWork η t tasks' < frontierWork η t (xs :: rest) ∧
       (∀ q, ¬(F ≤ q ∧ q < F + 5 * stackCapacity L) → y.mem q = x.mem q) := by
   have hp := hx.parameters
   have hxs : Good η t xs := hx.frontier.good xs (by simp)
@@ -75,7 +75,6 @@ theorem exec_step {w L m t AA BB D V K F A B : ℕ} (x : Data registers)
       · regs_frame
       · exact hx.table.transport hAA hBB hD hVK (fun q hq => hframe q (by omega))
     refine ⟨y, finished, children η t xs ++ rest, he, hready, ?_, hframe⟩
-    rw [hready.work_eq, hx.work_eq]
     exact frontierWork_expand_lt hxs hk rest
   · have hlen : xs.length = L := by have := hxs.1; omega
     let τ := completeLeaf xs hlen
@@ -98,7 +97,6 @@ theorem exec_step {w L m t AA BB D V K F A B : ℕ} (x : Data registers)
           List.sum_singleton, τ, z] using yanswer
       · simpa only [hyμ] using hx.table
     refine ⟨y, finished ++ [τ], rest, he, hready, ?_, fun q _ => congrFun hyμ q⟩
-    rw [hready.work_eq, hx.work_eq]
     have hwork := frontierWork_finish τ hτ rest
     rw [ofFn_completeLeaf] at hwork
     omega

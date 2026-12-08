@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.GameTheory.UtilityGame.Basic
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -300,13 +299,10 @@ private theorem mul_delay_second_diff_nonneg {ℓ : ℕ → ℝ}
     hmono (by simp : (1 : ℕ) ≤ k + 1) (by simp : (1 : ℕ) ≤ k + 2) (by omega)
   cases k with
   | zero =>
-    push_cast
-    linarith
+    cast_linarith
   | succ k' =>
     have hc := hconv (k' + 1) (by omega)
-    have hnn : (0 : ℝ) ≤ ((k' + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-    push_cast at hc ⊢
-    nlinarith
+    cast_nlinarith
 
 /-- Monotonicity of first differences `g(a + 1) - g(a) ≤ g(b + 1) - g(b)` for `a ≤ b`. -/
 private theorem first_diff_mono {g : ℕ → ℝ}
@@ -415,9 +411,7 @@ theorem isValid_toUtilityGame
         | succ m' =>
           have hle := hmono e (by simp : (1 : ℕ) ≤ m' + 1) (by simp : (1 : ℕ) ≤ m' + 1 + 1)
             (by omega)
-          have hnn : (0 : ℝ) ≤ ((m' + 1 : ℕ) : ℝ) := Nat.cast_nonneg _
-          push_cast
-          nlinarith
+          cast_nlinarith
       · simp only [hu, ↓reduceIte, add_zero] at hr ⊢
         rw [hr, sub_self]
     have hsum_ge : (∑ e : E, if G.usesEdge e ⟨i, s i⟩ then G.delay e (G.profileLoad s e) else 0) ≤

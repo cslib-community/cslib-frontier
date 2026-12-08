@@ -15,6 +15,7 @@ public import Mathlib.Order.Filter.AtTopBot.Defs
 public import Mathlib.Topology.Defs.Filter
 import CslibFrontier.Foundations.Analysis.Convex.FirstOrder
 import CslibFrontier.Foundations.Analysis.Convex.PolyhedralKKT
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Calculus.Deriv.Add
@@ -30,7 +31,6 @@ import Mathlib.MeasureTheory.Integral.DominatedConvergence
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.AbsolutelyContinuousFun
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.LebesgueDifferentiationThm
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 import Mathlib.Topology.Algebra.Module.FiniteDimension
@@ -187,8 +187,7 @@ theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (
       dsimp only [grid]
       have hNr : (0 : ℝ) < (N : ℝ) := Nat.cast_pos.mpr hN_pos
       rw [div_lt_div_iff_of_pos_right hNr]
-      push_cast
-      nlinarith
+      cast_nlinarith
     have huniv : (Finset.univ : Finset (Fin N)).Nonempty := ⟨⟨0, hN_pos⟩, Finset.mem_univ _⟩
     let η : ℝ := Finset.univ.inf' huniv fun k : Fin N => f (grid k.val) - f (grid (k.val + 1))
     have hη_pos : 0 < η := by
@@ -211,14 +210,13 @@ theorem uniform_modulus_of_strictAntiOn {f : ℝ → ℝ} (hf : StrictAntiOn f (
           Nat.floor_le (div_nonneg (mul_nonneg ha.1 hNr.le) hX_pos.le)
         have hcalc : grid (k + 1) ≤ a + 2 * X / (N : ℝ) := by
           dsimp only [grid, k]
-          push_cast
           have h1 : ((Nat.floor (a * (N : ℝ) / X) : ℝ) + 1 + 1) * X / (N : ℝ) ≤
               (a * (N : ℝ) / X + 2) * X / (N : ℝ) := by
             apply div_le_div_of_nonneg_right _ hNr.le
             nlinarith
           have h2 : (a * (N : ℝ) / X + 2) * X / (N : ℝ) = a + 2 * X / (N : ℝ) := by
             field_simp [hX_pos.ne', hNr.ne']
-          linarith
+          cast_linarith
         linarith
       have hk_lt_N : k < N := by
         have hlt : grid (k + 1) < grid N := by

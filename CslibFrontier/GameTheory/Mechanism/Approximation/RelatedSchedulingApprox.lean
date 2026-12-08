@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.GameTheory.Mechanism.Approximation.RelatedScheduling
 public import Mathlib.Data.Finset.Sort
+import CslibFrontier.Foundations.Data.Finset.OrderedFilter
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.BigOperators
@@ -2181,17 +2182,10 @@ private theorem prefixSumNat_mono {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) {e
       ⟨Finset.mem_univ j, lt_of_lt_of_le (Finset.mem_filter.mp hj).2 h⟩)
     (fun j _ _ => hp j)
 
-private theorem filter_fin_lt_succ_eq_insert {k e : ℕ} (he : e < k) :
-    (Finset.univ.filter fun j : Fin k => j.val < e + 1) =
-      insert ⟨e, he⟩ (Finset.univ.filter fun j : Fin k => j.val < e) := by
-  ext j
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
-  omega
-
 private theorem prefixSumNat_succ (p : Fin n → ℝ) {e : ℕ} (he : e < n) :
     prefixSumNat p (e + 1) = prefixSumNat p e + p ⟨e, he⟩ := by
   have hnot : (⟨e, he⟩ : Fin n) ∉ Finset.univ.filter fun j : Fin n => j.val < e := by simp
-  rw [prefixSumNat, prefixSumNat, filter_fin_lt_succ_eq_insert he, Finset.sum_insert hnot, add_comm]
+  rw [prefixSumNat, prefixSumNat, Finset.filter_fin_lt_succ he, Finset.sum_insert hnot, add_comm]
 
 private theorem prefixSumNat_eq_jobPrefix (p : Fin n → ℝ) (j : Fin n) :
     prefixSumNat p (j.val + 1) = jobPrefix p j := by
@@ -2334,7 +2328,7 @@ private theorem sum_cap_le_prefixSumNat_aasEndIdx {p : Fin n → ℝ} (cap : Fin
         simpa only [aasEndIdx, hrm, ↓reduceDIte] using hlt
       simpa only [aasEndIdx, hrm, ↓reduceDIte] using target_le_of_aasNextEnd_lt p hlt'
     have hnot : (⟨r, hrm⟩ : Fin m) ∉ Finset.univ.filter fun l : Fin m => l.val < r := by simp
-    rw [filter_fin_lt_succ_eq_insert hrm, Finset.sum_insert hnot]
+    rw [Finset.filter_fin_lt_succ hrm, Finset.sum_insert hnot]
     linarith
 
 /-- Sorted greedy assignment of Definition 12.9 step (iii) (p. 308): assigns job `j` to the first

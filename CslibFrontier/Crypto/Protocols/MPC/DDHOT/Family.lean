@@ -538,10 +538,7 @@ theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
     simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment]
     peel_binds d a b c
     exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
-  game_trans [F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n,
-    F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n,
-    F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n]
-    using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]
+  game_trans using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]
 
 /-! ### Corrupted receiver: efficiency of the reduction -/
 

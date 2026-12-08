@@ -14,13 +14,13 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Probability.ProbabilityMassFunction.Basic
 
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -354,8 +354,7 @@ private theorem HasScoreSDA.mono {ι : Type*} [Fintype ι] {score : Finset ι �
     {d d' : ℕ} (hd : HasScoreSDA score γ d) (hdd' : d' ≤ d) : HasScoreSDA score γ d' := by
   intro A hA hAne
   apply hd A _ hAne
-  have : (d' : ℝ) ≤ d := Nat.cast_le.mpr hdd'
-  nlinarith [Nat.cast_nonneg (α := ℝ) A.card]
+  cast_nlinarith
 
 private theorem hasScoreSDA_scoreSda {ι : Type*} [Fintype ι] (score : Finset ι → ℝ≥0∞) (γ : ℝ) :
     HasScoreSDA score γ (scoreSda score γ) :=
@@ -685,12 +684,8 @@ private theorem card_vstat_bad_pos_le {ι : Type*} [Fintype ι] [Nonempty ι]
     linarith
   obtain ⟨M, B, T, hBS, hTS, hBne, hTne, hBcard, hTcard, hBmax, hTmin⟩ :=
     exists_median_split S (Finset.card_pos.mp hSpos) (fun i => pmfExpect (F i) f - pmfExpect D₀ f)
-  have hBsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (B.card : ℝ) := by
-    have h1 : (S.card : ℝ) ≤ 2 * (B.card : ℝ) := by exact_mod_cast hBcard
-    nlinarith
-  have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by
-    have h1 : (S.card : ℝ) ≤ 2 * (T.card : ℝ) := by exact_mod_cast hTcard
-    nlinarith
+  have hBsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (B.card : ℝ) := by cast_nlinarith
+  have hTsize : (Fintype.card ι : ℝ) ≤ (d : ℝ) * (T.card : ℝ) := by cast_nlinarith
   have ⟨hγ, hBenn⟩ := hsda B hBsize hBne
   have ⟨hBsupp, hcorrB⟩ := signedAvgCorr_le_ofReal_elim hγ hBenn
   have ⟨hTsupp, hcorrT⟩ := signedAvgCorr_le_ofReal_elim hγ (hsda T hTsize hTne).2

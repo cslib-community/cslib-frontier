@@ -27,7 +27,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 * `PrunedQuery.KernelRegs.exec_loadFrame`: the frame load at depth `d` in the fixed workspace
   layout.
 * `PrunedQuery.exec_node_zero`: the terminal node case, with the existing mathematical result,
-  concrete frame and timestamp preservation, and charged native continuation.
+  concrete frame and timestamp preservation, and charged native execution prefix.
 
 The invariants describe ordinary register and memory values. They contain no execution,
 solver, time-bound or all-state-fit field. Execution is proved separately in native semantics.
@@ -115,7 +115,7 @@ theorem KernelRegs.exec_loadFrame {w L f a b d : ℕ} {x : Data registers}
   exact ⟨u, hu, humem, huf, huc, hup, hus, hut, hul, huv, hun, huch, hucv, hureg⟩
 /-- The terminal induction case is a proved actual controller iteration. The requested values
 are the existing `Pruned.result`; an empty set leaves the value row untouched. The memory
-frame and timestamp bound hold at the same final state as the charged continuation. -/
+frame and timestamp bound hold at the same final state as the charged execution prefix. -/
 theorem exec_node_zero {w L f a0 b0 p E : ℕ} {a b : ℤ}
     (ha : GenericRAM.Signed.Fits w a) (hb : GenericRAM.Signed.Fits w b)
     (hab : GenericRAM.Signed.Fits w (a * b))
@@ -139,8 +139,7 @@ theorem exec_node_zero {w L f a0 b0 p E : ℕ} {a b : ℤ}
         (queryIndex q).val) = encode (Pruned.result 0 (fun _ => a) (fun _ => b) S q)) ∧
       Modifies (nodeWrites L f L) x.mem y.mem ∧
       (∀ i, ¬LeafStepLocal i → y.regs i = x.regs i) ∧
-      ∀ z U, ExecWithin (w + 2) controller y z U →
-        ExecWithin (w + 2) controller x z (traceWeight S + U) := by
+      LoopPrefix (w + 2) (.lt nil active) step x y (traceWeight S) := by
   obtain ⟨y, hmem, hyl, hym, hya, hreg, hrun⟩ := exec_controller_leaf ha hb hab x
     hregs.nil_eq hregs.one_eq hregs.frameWidth_eq hm (hd.trans hregs.depth_eq.symm)
     hactive
@@ -156,7 +155,7 @@ theorem exec_node_zero {w L f a0 b0 p E : ℕ} {a b : ℤ}
   have hpow : 0 < (10 : ℕ) ^ L := by positivity
   refine ⟨y, by regs_frame, hd ▸ hyl, hd ▸ hym, hd ▸ hya, by regs_frame,
     fun q hq => ?_, fun q hq => ?_, fun c hc => ?_, hreg,
-    fun z U hz => (hrun z U hz).mono (by rw [traceWeight_zero]; omega)⟩
+    hrun.mono (by rw [traceWeight_zero]; lia)⟩
   · rw [hm']; split_ifs
     · exact hmarks q hq
     · rw [Function.update_of_ne (by nlinarith)]; exact hmarks q hq

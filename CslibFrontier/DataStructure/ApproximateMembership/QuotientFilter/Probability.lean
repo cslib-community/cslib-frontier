@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.B
 public import CslibFrontier.Probability.KWiseIndependent.Reduced
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.KWise
 public import Mathlib.Algebra.Order.Floor.Defs
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.Field.GeomSum
 import Mathlib.Algebra.Order.Floor.Semiring
 
@@ -416,12 +417,9 @@ theorem sum_seedClusterBound_le {U w₀ n : ℕ} (hw₀ : 0 < w₀) (hU : U ≤ 
       exact (Nat.mul_le_mul_left 289 (Nat.mul_le_mul_right _ (Finset.card_le_univ Good))).trans_eq'
         (by ring)
   have hT_le : #T ≤ 2 ^ b := by
-    have := (Finset.card_insert_le u (S.erase u)).trans
-      (Nat.add_le_add_right (Finset.card_erase_le.trans (card_le_effCap hU hS)) 1)
-    have := eight_mul_effCap_le_two_pow_quotBits w₀ n
-    have := eight_le_two_pow_quotBits w₀ n
     dsimp only [T, b]
-    omega
+    finset_card [card_le_effCap hU hS, eight_mul_effCap_le_two_pow_quotBits w₀ n,
+      eight_le_two_pow_quotBits w₀ n]
   have hbad_card : #Bad * 2 ^ b ≤ Fintype.card Top := by
     refine Nat.le_of_mul_le_mul_right (c := 2 ^ (2 * b)) ?_ (Nat.two_pow_pos _)
     calc (#Bad * 2 ^ b) * 2 ^ (2 * b)

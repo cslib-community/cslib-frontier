@@ -27,7 +27,6 @@ import CslibFrontier.Computability.Probabilistic.UniformNat
 -- `multiKeyVqToSingleDyadicForger`.
 import all CslibFrontier.Crypto.Game.Forgery.MultiKey
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Handler
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
@@ -36,6 +35,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -579,11 +579,9 @@ theorem MACScheme.eval_multiKeyVqWordReduction (M : MACScheme) (tagLimit : ℕ �
     vqForgeExperimentWithFreshness,
     multiKeyVqToSingleDyadicForger, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
-  -- Keep the challenger key draw inside each guessed-slot comparison so the two
-  -- fixed-slot game laws apply. `pmf_swap` strips the key draw before the dependent guess.
-  simp only [PMF.bind_comm (M.keyGen n).eval]
-  refine congrArg (PMF.bind _) (funext fun choice => ?_)
-  refine congrArg (PMF.bind _) (funext fun guess => ?_)
+  pmf_swap with choice
+  pmf_hoist (ProbComp.sampleDyadicIndex choice.additionalKeys).eval
+  congr 1 with guess : 1
   by_cases valid : guess ≤ choice.additionalKeys
   · let slot : Fin (choice.additionalKeys + 1) := ⟨guess, Nat.lt_succ_of_le valid⟩
     have hword := M.eval_sufCmaVqGame_runMultiKeyVqWordForger slot n (tagLimit n) choice.aux A hcap

@@ -13,7 +13,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -312,11 +312,9 @@ theorem idealGame_jouxKeyExchange (setup : ℕ → PMF P.G₀.Desc)
 /-- `jouxEavToDBDH` preserves uniform strict polynomial time. -/
 theorem isPPT_jouxEavToDBDH {adversary : Eavesdropper (JouxTranscript P) (JouxKey P)}
     (hA : adversary.IsPPT (encJouxTranscript P) (encJouxKey P)) :
-    (jouxEavToDBDH P adversary).IsPPT :=
-  IsPPTOn.preprocess hA (prepare := fun x : P.DBDHInput =>
-    (x.secParam, (⟨⟨x.groupParameters, x.leftZero, x.leftOne, x.rightZero, x.thirdOne⟩,
-      x.candidateTarget⟩ : View (JouxTranscript P) (JouxKey P))))
-    (by fun_prop)
+    (jouxEavToDBDH P adversary).IsPPT := by
+  unfold Eavesdropper.IsPPT at hA
+  realize_ppt [PairingGroupFamily.DBDHDistinguisher.IsPPT, jouxEavToDBDH]
 
 /-- Ideal-sampling step toward `jouxKeyExchangeProb_eavSecure`: under `DecisionBDH`, no PPT
 eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` from a uniform
@@ -361,13 +359,8 @@ theorem isPPTOn_jouxExecutionProb {ξ : Type} {encIn : ξ ↪ List Bool}
     {n : ξ → ℕ} {d : ξ → P.G₀.Desc}
     (hn : ComputableInPolyTime n encIn encUnary)
     (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
-    IsPPTOn encIn (encJouxOutcome P) (fun a => jouxExecutionProb P (n a) (d a)) :=
-  let hn1 := hn.comp (.fst encIn encNat)
-  let hd1 := hd.comp (.fst encIn encNat)
-  (P.G₀.isPPTOn_sampleExp hn hd).bind_with <|
-    (P.G₀.isPPTOn_sampleExp hn1 hd1).bind_with <|
-      (P.G₀.isPPTOn_sampleExp (hn1.comp (.fst _ encNat)) (hd1.comp (.fst _ encNat))).bind_with <|
-        ComputableInPolyTime.isPPTOn (by fun_prop)
+    IsPPTOn encIn (encJouxOutcome P) (fun a => jouxExecutionProb P (n a) (d a)) := by
+  realize_ppt [jouxExecutionProb]
 
 /-- All three parties derive the same key in every supported fair-coin execution. -/
 theorem jouxExecutionProb_three_way_correct {n : ℕ} {d : P.G₀.Desc} {outcome : JouxOutcome P}

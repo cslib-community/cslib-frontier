@@ -347,13 +347,12 @@ theorem eval_kemCCARealGame_hybridToKEMCCA (E : SymmetricCipher)
     simp only [hphase1, hphase2]
     rfl
   rw [PMF.bind_congr_on_support _ _ _ hfixed]
-  simp only [cca2GameOn, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+  simp only [cca2GameOn, pmf_norm]
   rw [PMF.bind_comm]
   congr 1 with choice : 1
   by_cases hv : ((ChoiceOut.msg₀ choice.1).length == n &&
       (ChoiceOut.msg₁ choice.1).length == n) = true
-  · simp only [hv, ↓reduceIte, hybridEncrypt, ProbComp.eval_bind, ProbComp.eval_map,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def, ProbComp.eval_pure, PMF.pure_bind]
+  · simp only [hv, ↓reduceIte, hybridEncrypt, pmf_norm]
   · simp [hv]
 
 private theorem computableInPolyTime_hybridKEMReply (E : SymmetricCipher)

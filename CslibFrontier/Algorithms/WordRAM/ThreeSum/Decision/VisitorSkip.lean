@@ -13,7 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStackFra
 /-!
 # Actual skipped transitions in the fused Chan–He visitor
 
-Zero-fuel and empty-column entries execute the original seven pops and actual branch paths.
+Zero-fuel and empty-column entries execute the seven-word pop and actual branch paths.
 They perform no solver call, leave the consumed prefix unchanged and preserve every live
 pending source, the bitmap and the original frontend prefix.
 
@@ -33,7 +33,7 @@ open ChanHe.Traversal
 /-- A skipped native descriptor leaves the Boolean fold unchanged and reduces traversal credit. -/
 theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
     (solver : Code .standard (r + 7)) (e : Entry) (es : List Entry) (ns : List Node)
-    (x : Data (registerCount r)) (ha : a.Separated) (h2 : Fits (w + 2) 2)
+    (x : Data (registerCount r)) (ha : a.Separated)
     (hcap : Fits (w + 2) (a.stack + a.capacity))
     (h : (Cursor.mk (e :: es) ns).Invariant a w κ n target x)
     (hskip : e.fuel = 0 ∨ (e.data 0).length = 0 ∨
@@ -44,7 +44,7 @@ theorem skip_transition {r w κ n : ℕ} {a : Arena} {target : List Node}
       (Cursor.mk es ns).work + 1 ≤ (Cursor.mk (e :: es) ns).work ∧
       (∀ T, 109 + (Cursor.mk es ns).credit a T ≤ (Cursor.mk (e :: es) ns).credit a T) ∧
       y.regs (preprocessingRegisters r heap) = x.regs (preprocessingRegisters r heap) := by
-  obtain ⟨y, hy, hstack, hloaded, hframe, hp, hm⟩ := pop_entry x e es h2 hcap h.stack
+  obtain ⟨y, hy, hstack, hloaded, hframe, hp, hm⟩ := pop_entry x e es hcap h.stack
   obtain ⟨(hheap : y.regs (preprocessingRegisters r ChanHe.Traversal.heap) =
       x.regs (preprocessingRegisters r ChanHe.Traversal.heap)), -, hcontrols, hmem, -, hstored,
       hends, hbitmap, hfloor⟩ :=

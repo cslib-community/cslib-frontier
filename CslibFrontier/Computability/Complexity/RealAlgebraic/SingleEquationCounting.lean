@@ -67,22 +67,22 @@ theorem encTerm_mem_RealSingleEquation {n : ℕ} (t : Term n) :
   refine ⟨fun ⟨v, hv, h⟩ => hzero.mpr ?_, fun h => ⟨u, hu, hzero.mp h⟩⟩
   rwa [← (encTerm word.length).injective (hv.trans hu.symm)]
 
-open scoped Classical in
 private noncomputable def equationPolynomial (word : List Bool) :
     MvPolynomial (Fin word.length) ℤ :=
-  if h : ∃ t : Term word.length, encTerm word.length t = word then
-    h.choose.toPolynomial
-  else
-    1
+  Function.extend (encTerm word.length) Term.toPolynomial (fun _ => 1) word
+
+private theorem equationPolynomial_encTerm {word : List Bool} {t : Term word.length}
+    (ht : encTerm word.length t = word) : equationPolynomial word = t.toPolynomial := by
+  simpa only [equationPolynomial, ht] using
+    (encTerm word.length).injective.extend_apply Term.toPolynomial (fun _ => 1) t
 
 private theorem equationPolynomial_bounds (word : List Bool) :
     (equationPolynomial word).totalDegree ≤ word.length ∧
       (equationPolynomial word).coeffNorm1 ≤ 2 ^ word.length := by
-  unfold equationPolynomial
-  split
-  · rename_i h
-    simpa only [h.choose_spec] using h.choose.toPolynomial_bounds
-  · simp [Nat.one_le_two_pow]
+  by_cases h : ∃ t : Term word.length, encTerm word.length t = word
+  · obtain ⟨t, ht⟩ := h
+    simpa only [equationPolynomial_encTerm ht, ht] using t.toPolynomial_bounds
+  · simp [equationPolynomial, Function.extend_apply' _ _ _ h, Nat.one_le_two_pow]
 
 private noncomputable def equationControlled : Controlled equationPolynomial encBits 0 where
   arity_computable := length_bits
@@ -105,20 +105,20 @@ private noncomputable def equationControlled : Controlled equationPolynomial enc
       (binary_mod' (.const 1) hmod))
   evaluate_eq word p point hp _ := by
     rw [max_eq_left hp.one_lt.le]
-    unfold equationPolynomial
-    split
-    · rename_i h
-      have hvalue := Term.evalTermWord_encTerm p point h.choose
-      rw [h.choose_spec] at hvalue
-      rw [hvalue, Option.getD_some, Term.evalResidue_eq hp.pos, evaluation]
-    · rename_i h
-      have hnone : Term.evalTermWord p point word = none := by
+    by_cases h : ∃ t : Term word.length, encTerm word.length t = word
+    · obtain ⟨t, ht⟩ := h
+      have hval : Term.evalTermWord p point word = some (t.evalResidue p point) := by
+        simpa only [ht] using Term.evalTermWord_encTerm p point t
+      rw [equationPolynomial_encTerm ht, hval, Option.getD_some, Term.evalResidue_eq hp.pos,
+        evaluation]
+    · have hnone : Term.evalTermWord p point word = none := by
         cases hresult : Term.evalTermWord p point word with
         | none => rfl
         | some r =>
           obtain ⟨t, ht, _⟩ := Term.evalTermWord_eq_some_iff.mp hresult
           exact (h ⟨t, ht⟩).elim
-      rw [hnone, Option.getD_none, evaluation, MvPolynomial.eval₂_one]
+      rw [equationPolynomial, Function.extend_apply' _ _ _ h, hnone, Option.getD_none, evaluation,
+        MvPolynomial.eval₂_one]
       simpa only [Nat.cast_one] using (ZMod.val_natCast p 1).symm
 
 /-- The encoded single-equation problem is in the twenty-sixth counting level. -/
@@ -129,13 +129,12 @@ theorem realSingleEquation_mem_countingLevel :
         MvPolynomial.eval x (equationPolynomial word |>.map (Int.castRingHom ℝ)) = 0} := by
     ext word
     simp only [RealSingleEquation, Set.mem_ofPred_eq, MvPolynomial.eval_map]
-    unfold equationPolynomial
-    split
-    · rename_i h
-      simp only [Term.eval_toPolynomial]
-      refine ⟨fun ⟨t, ht, x, hx⟩ => ⟨x, ?_⟩, fun ⟨x, hx⟩ => ⟨h.choose, h.choose_spec, x, hx⟩⟩
-      rwa [(encTerm word.length).injective (ht.trans h.choose_spec.symm)] at hx
-    · rename_i h
+    by_cases h : ∃ t : Term word.length, encTerm word.length t = word
+    · obtain ⟨t, ht⟩ := h
+      simp only [equationPolynomial_encTerm ht, Term.eval_toPolynomial]
+      refine ⟨fun ⟨t', ht', x, hx⟩ => ⟨x, ?_⟩, fun ⟨x, hx⟩ => ⟨t, ht, x, hx⟩⟩
+      rwa [(encTerm word.length).injective (ht'.trans ht.symm)] at hx
+    · rw [equationPolynomial, Function.extend_apply' _ _ _ h]
       simp only [MvPolynomial.eval₂_one, one_ne_zero, exists_const, iff_false]
       exact fun ⟨t, ht, _⟩ => h ⟨t, ht⟩
   rw [heq]

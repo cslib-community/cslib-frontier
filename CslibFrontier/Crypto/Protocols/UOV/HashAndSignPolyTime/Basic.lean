@@ -1168,22 +1168,6 @@ private theorem length_encOption_decodePreimageWord_le (w : List Bool) :
   | cons b tl =>
     cases b <;> simp [decodePreimageWord, encSilentOption_none, encSilentOption_some, encBits_apply]
 
-private theorem list_lookup_map_snd_inst {K V₁ V₂ : Type} (inst : BEq K) (f : V₁ → V₂)
-    (l : List (K × V₁)) (k : K) :
-    @List.lookup K V₂ inst k (l.map fun (a, v) => (a, f v)) =
-      (@List.lookup K V₁ inst k l).map f := by
-  induction l with
-  | nil => rfl
-  | cons hd tl ih =>
-    cases h : (@BEq.beq K inst k hd.1) <;> simp [List.lookup, h, ih]
-
-private theorem list_mem_of_lookup_eq_some {K V : Type} [BEq K] [LawfulBEq K]
-    {k : K} {v : V} {l : List (K × V)} (h : l.lookup k = some v) :
-    (k, v) ∈ l := by
-  obtain ⟨before, after, hlist, -⟩ := List.lookup_eq_some_iff.mp h
-  rw [hlist]
-  simp
-
 private theorem oracleRunWith_liftBind {Query : Type} {spec : OracleSpec Query} {S α : Type}
     (step : (q : Query) → StateT S PMF (spec q)) (q : Query)
     (k : spec q → OracleComp spec α) (s : S) :

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.GMW.PolyTime
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge.View
+import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
@@ -282,8 +283,7 @@ private theorem uniformList_map_beq_eq_guessCoin {ch₀ : List Bool} (hch₀ : c
     fin_cases i <;> rfl
   have hofList_inj {l₁ l₂ : List Bool} (h₁ : l₁.length = 3) (h₂ : l₂.length = 3) :
       l₁ = l₂ ↔ BitString.ofList 3 l₁ = BitString.ofList 3 l₂ :=
-    ⟨congrArg _, fun h => by
-      simpa only [BitString.ofFn_ofList h₁, BitString.ofFn_ofList h₂] using congrArg List.ofFn h⟩
+    ⟨congrArg _, BitString.ofList_injOn _ h₁ h₂⟩
   have hbeq : (ch₀ == BitString.listXor 3 [u, ch₀]) = ([false, false, false] == u) := by
     have hxor : BitString.ofList 3 ch₀ = BitString.ofList 3 u + BitString.ofList 3 ch₀ ↔
         BitString.ofList 3 [false, false, false] = BitString.ofList 3 u :=

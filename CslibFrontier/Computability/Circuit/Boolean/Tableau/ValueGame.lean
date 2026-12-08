@@ -153,12 +153,11 @@ noncomputable def position (c : Claim) : List Bool :=
   | some r => if r then [true] else []
   | none => Claim.player tm c :: false :: encC c
 
-open scoped Classical in
 /-- The update of the circuit-value game. -/
 noncomputable def update (w : List Bool) : List Bool :=
   match w with
   | _ :: b :: r =>
-    if h : ∃ c, encC c = r then position tm encC (Claim.next tm h.choose b) else []
+    Function.extend encC (fun c => position tm encC (Claim.next tm c b)) (fun _ => []) r
   | _ => []
 
 variable {tm encC}
@@ -167,9 +166,7 @@ variable {tm encC}
 move. -/
 theorem update_position_cons (c : Claim) (u b : Bool) :
     update tm encC (u :: b :: encC c) = position tm encC (Claim.next tm c b) := by
-  have h : ∃ c', encC c' = encC c := ⟨c, rfl⟩
-  simp only [update, h, ↓reduceDIte]
-  rw [encC.injective h.choose_spec]
+  simp only [update, encC.injective.extend_apply]
 
 /-- A position of at least two cells comes from a non-terminal claim, whose encoding follows the
 player and the move cell. -/

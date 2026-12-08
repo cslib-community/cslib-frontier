@@ -78,7 +78,7 @@ open Finset
 
 /-- A tensor over the parties `I` with entries in `K`: for each party `p` a finite index set
 `Index p`, and an entry for each choice of one index per party. The zero array is allowed. -/
-structure PartyTensor (K : Type) (I : Type) where
+structure PartyTensor (K : Type*) (I : Type) where
   /-- The index set of the leg of a party. -/
   Index : I → Type
   [fintype : ∀ p, Fintype (Index p)]
@@ -90,7 +90,7 @@ attribute [instance] PartyTensor.fintype PartyTensor.decEq
 
 namespace PartyTensor
 
-variable {K : Type} {I J : Type}
+variable {K : Type*} {I J : Type}
 
 /-! ### Constructions -/
 
@@ -148,12 +148,12 @@ def prod {κ : Type} [Fintype κ] [DecidableEq κ] (b : κ → PartyTensor K I) 
 instance : Pow (PartyTensor K I) ℕ := ⟨fun t k => prod fun _ : Fin k => t⟩
 
 /-- The unit tensor `⟨r⟩_J` of size `r`: the entry is `1` where all indices agree. -/
-def unit (K : Type) [CommSemiring K] (J : Type) [Fintype J] (r : ℕ) : PartyTensor K J where
+def unit (K : Type*) [CommSemiring K] (J : Type) [Fintype J] (r : ℕ) : PartyTensor K J where
   Index _ := Fin r
   entry x := if ∀ i j, x i = x j then 1 else 0
 
 /-- The wire `⟨n⟩_pq` of dimension `n` between the parties `p` and `q`. -/
-def wire (K : Type) [CommSemiring K] {I : Type} [DecidableEq I] (n : ℕ) (p q : I) :
+def wire (K : Type*) [CommSemiring K] {I : Type} [DecidableEq I] (n : ℕ) (p q : I) :
     PartyTensor K I :=
   push ![p, q] (unit K (Fin 2) n)
 
@@ -321,7 +321,7 @@ theorem monotone_push (π : J → I) : Monotone (push π : PartyTensor K J → P
   fun _ _ => push_le_push π
 
 /-- `1` is a restriction of every tensor with a nonzero entry, if there is a party. -/
-theorem one_le_of_entry_ne_zero {K : Type} [Field K] [Nonempty I] {t : PartyTensor K I}
+theorem one_le_of_entry_ne_zero {K : Type*} [Field K] [Nonempty I] {t : PartyTensor K I}
     {y : ∀ p, t.Index p} (h : t.entry y ≠ 0) : 1 ≤ t := by
   classical
   let p₀ : I := Classical.arbitrary I

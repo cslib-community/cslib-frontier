@@ -14,6 +14,7 @@ public import Mathlib.Data.Fintype.Card
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.IntervalCases
@@ -91,15 +92,9 @@ theorem IsRCoverFree.not_subset_biUnion_of_card_le {S : Type*} [DecidableEq S]
     (hG₀_sub : G₀ ⊆ F.erase A) (hG₀_card : G₀.card ≤ r) :
     ¬ (A ⊆ G₀.biUnion id) := by
   intro hA_cov
-  have hrem : r - G₀.card ≤ ((F.erase A) \ G₀).card := by
-    rw [Finset.card_sdiff_of_subset hG₀_sub, Finset.card_erase_of_mem hA]
-    have := hcf.1
-    omega
+  have hrem : r - G₀.card ≤ ((F.erase A) \ G₀).card := by finset_card [hcf.1]
   obtain ⟨E, hEsub, hEcard⟩ := Finset.exists_subset_card_eq hrem
-  have hdisj : Disjoint G₀ E := Finset.disjoint_left.mpr fun z hz hE ↦
-    (Finset.mem_sdiff.mp (hEsub hE)).2 hz
-  exact hcf.2 A hA (G₀ ∪ E) (Finset.union_subset hG₀_sub (hEsub.trans Finset.sdiff_subset))
-    (by rw [Finset.card_union_of_disjoint hdisj, hEcard]; omega)
+  exact hcf.2 A hA (G₀ ∪ E) (by finset_card) (by finset_card)
     (hA_cov.trans (Finset.biUnion_subset_biUnion_of_subset_left id Finset.subset_union_left))
 
 /-- Boundary counterexample showing that the hypothesis `r ^ 2 ≤ |F|` in

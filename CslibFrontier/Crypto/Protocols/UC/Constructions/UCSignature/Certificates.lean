@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Polynomial-time certificate of the signature simulator
@@ -152,13 +149,10 @@ private theorem lowerWith_sigSim_handle (S : WordSignatureScheme) (κ : ℕ) (C 
 
 @[local fun_prop]
 private theorem computable_simPartyReply :
-    ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply :=
-  (ComputableInPolyTime.sumElim
-    (ComputableInPolyTime.sumInl sigPartyPort.reply sigTickPort.reply)
-    (ComputableInPolyTime.const (encIn := sigBackPort.reply) (Sum.inl none))).of_enc_eq
-      fun r => by rcases r with _ | _ <;> rfl
+    ComputableInPolyTime simPartyReply sigIdealNetPort.reply sigRealNetPort.reply := by
+  unfold sigIdealNetPort sigRealNetPort WordPort.sum
+  realize_ppt [simPartyReply]
 
-open ComputableInPolyTime (fst snd const sumInl sumInr) in
 /-- The word-level activation of `sigSim S`, with the reply and the key pair re-encoded, is strict
 oracle polynomial time in the parameter, the request word and the state word. -/
 private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
@@ -168,100 +162,25 @@ private theorem isOraclePPTOn_simWord (S : WordSignatureScheme) :
         (fun r => (sigRealNetPort.reply r, sigKeyCodec.enc (sigKeyCodec.decode x.2.2))) <$>
           simWord S x.1.replyBound (sigKeyCodec.decode x.2.2)
             (sigRealNetPort.queryDecoder.decode x.2.1.2)) := by
-  let T := PPTParam 2 × (Unit × List Bool) × List Bool
-  let E := encHandlerCall (encPPTParam 2) (encFinite Unit) encBits
-  let rE := sigIdealNetPort.reply
-  let req := fun x : T => sigRealNetPort.queryDecoder.decode x.2.1.2
-  let keys := fun x : T => sigKeyCodec.decode x.2.2
-  let lim := fun x : T => x.1.replyBound
-  let out := fun (x : T) (r : SigRealR) => (sigRealNetPort.reply r, sigKeyCodec.enc (keys x))
-  have hreq : ComputableInPolyTime req E (encSum sigPartyPort.query sigTickPort.query) := by
-    change ComputableInPolyTime req E sigRealNetPort.query
-    unfold req E T encHandlerCall; fun_prop
-  have hkeys : ComputableInPolyTime keys E (encProd encBits encBits) := by
-    unfold keys E T encHandlerCall sigKeyCodec; fun_prop
-  have hlim : ComputableInPolyTime lim E encUnary := by unfold lim E T encHandlerCall; fun_prop
-  have hout : ComputableInPolyTime (fun x : T => out x (Sum.inr ())) E (encProd encBits encBits) :=
-    (const (sigRealNetPort.reply (Sum.inr ()))).prod hkeys.encoding_comp
-  have hparty : IsOraclePPTOn (encProd E sigPartyPort.query) (encProd encBits encBits)
-      (fun z : T × (Fin 2 × SigInput) =>
-        (fun r => out z.1 (simPartyReply r)) <$> simCall (lim z.1) (Sum.inl z.2)) :=
-    let E' := encProd E sigPartyPort.query
-    (sigIdealNetPort.isOraclePPTOn_netCall
-      ((sumInl sigPartyPort.query sigBackPort.query).comp (snd E sigPartyPort.query))
-      (hlim.comp (fst E sigPartyPort.query))).map_with
-      (f := fun (z : T × (Fin 2 × SigInput)) (r : SigIdealR) => out z.1 (simPartyReply r))
-      ((computable_simPartyReply.comp (snd E' rE)).encoding_comp.prod
-        (hkeys.encoding_comp.comp ((fst E sigPartyPort.query).comp (fst E' rE))))
-  have hkeyGen : IsOraclePPTOn E (encProd encBits encBits)
-      (fun x : T => (fun _ => out x (Sum.inr ())) <$>
-        simTick S (lim x) (keys x) SigNetQ.tickKeyGen) :=
-    ((sigIdealNetPort.isOraclePPTOn_netCall
-      (q := fun x : T => (Sum.inr (SigBackQ.deliverKeyGen (keys x).1) : SigIdealQ))
-      ((sumInr sigPartyPort.query sigBackPort.query).comp
-        (encSigBackQ_deliverKeyGen_polyTime hkeys.fst')) hlim).map_discard
-      (const (encOut := encUnit) ())).map_discard hout
-  have hpoll (poll : SigIdealQ) {β : Type} {eb : β ↪ List Bool}
-      {ext : SigIdealR → Option β} (hext : ComputableInPolyTime ext rE (encSilentOption eb))
-      {yes : T → β → WordOracleComp Unit Unit}
-      (hyes : IsOraclePPTOn (encProd E eb) encUnit (fun p => yes p.1 p.2)) :
-      IsOraclePPTOn E (encProd encBits encBits)
-        (fun x : T => (fun _ => out x (Sum.inr ())) <$> (simCall (lim x) poll >>= fun r =>
-          (ext r).elim (pure ()) (yes x))) :=
-    ((sigIdealNetPort.isOraclePPTOn_netCall (const poll) hlim).bind_with
-      (second := fun x r => (ext r).elim (pure ()) (yes x))
-      (IsOraclePPTOn.optionElim (hext.comp (snd E rE))
-        (const (encOut := encUnit) ()).isOraclePPTOn
-        (hyes.preprocess (((fst E rE).comp (fst (encProd E rE) eb)).prod
-          (snd (encProd E rE) eb))))).map_discard hout
-  have hsign : IsOraclePPTOn E (encProd encBits encBits)
-      (fun x : T => (fun _ => out x (Sum.inr ())) <$>
-        simTick S (lim x) (keys x) SigNetQ.tickSign) :=
-    hpoll (Sum.inr SigBackQ.pollSign) computable_signRequest
-      (yes := fun x msg => ProbOracleComp.sample (S.sign (keys x).2 msg) >>= fun sig =>
-        (fun _ => ()) <$> simCall (lim x) (Sum.inr (SigBackQ.deliverSign sig)))
-      ((S.isPPTOn_sign_comp (hkeys.comp (fst E encBits)).snd'
-        (snd E encBits)).isOraclePPTOn.bind_with
-        (second := fun p sig =>
-          (fun _ => ()) <$> simCall (lim p.1) (Sum.inr (SigBackQ.deliverSign sig)))
-        ((sigIdealNetPort.isOraclePPTOn_netCall
-          (q := fun p : (T × List Bool) × List Bool =>
-            (Sum.inr (SigBackQ.deliverSign p.2) : SigIdealQ))
-          ((sumInr sigPartyPort.query sigBackPort.query).comp
-            (encSigBackQ_deliverSign_polyTime (snd (encProd E encBits) encBits)))
-          (hlim.comp ((fst E encBits).comp (fst (encProd E encBits) encBits)))).map_discard
-          (const ())))
-  have hverify : IsOraclePPTOn E (encProd encBits encBits)
-      (fun x : T => (fun _ => out x (Sum.inr ())) <$>
-        simTick S (lim x) (keys x) SigNetQ.tickVerify) := by
-    have ht := snd E encSigVerifyTriple
-    exact hpoll (Sum.inr SigBackQ.pollVerify) computable_verifyRequest
-      (yes := fun x req => (fun _ => ()) <$> simCall (lim x)
-        (Sum.inr (SigBackQ.deliverVerify (S.verify req.1 req.2.1 req.2.2))))
-      ((sigIdealNetPort.isOraclePPTOn_netCall
-        (q := fun p : T × (List Bool × List Bool × List Bool) =>
-          (Sum.inr (SigBackQ.deliverVerify (S.verify p.2.1 p.2.2.1 p.2.2.2)) : SigIdealQ))
-        ((sumInr sigPartyPort.query sigBackPort.query).comp
-          (encSigBackQ_deliverVerify_polyTime
-            (S.computableInPolyTime_verify_comp ht.fst' ht.snd'.fst' ht.snd'.snd')))
-        (hlim.comp (fst E encSigVerifyTriple))).map_discard (const ()))
+  have := S.sign_ppt
+  have := S.verify_polyTime
+  have := computable_signRequest
+  have := computable_verifyRequest
   have : Finite SigNetQ := Finite.of_equiv _ sigNetQEquiv.symm
-  have htick : IsOraclePPTOn (encProd E sigTickPort.query) (encProd encBits encBits)
-      (fun z : T × SigNetQ =>
-        (fun _ => out z.1 (Sum.inr ())) <$> simTick S (lim z.1) (keys z.1) z.2) :=
-    IsOraclePPTOn.finite_cases (tagEncoding := sigTickPort.query)
-      (branch := fun t (z : T × SigNetQ) =>
-        (fun _ => out z.1 (Sum.inr ())) <$> simTick S (lim z.1) (keys z.1) t)
-      (snd E sigTickPort.query) fun t => by
-        cases t
-        · exact hkeyGen.preprocess (fst E sigTickPort.query)
-        · exact hsign.preprocess (fst E sigTickPort.query)
-        · exact hverify.preprocess (fst E sigTickPort.query)
-  refine (IsOraclePPTOn.sumElim hreq hparty htick).of_eq fun x => ?_
-  change (req x).elim _ _ = (fun r => out x r) <$> simWord S (lim x) (keys x) (req x)
-  rcases req x with p | t
-  · exact (Functor.map_map simPartyReply (fun r => out x r) _).symm
-  · exact (Functor.map_map (fun _ : Unit => (Sum.inr () : SigRealR)) (fun r => out x r) _).symm
+  have htick : IsOraclePPTOn
+      (encProd (encHandlerCall (encPPTParam 2) (encFinite Unit) encBits) sigTickPort.query)
+      encUnit
+      (fun z : (PPTParam 2 × (Unit × List Bool) × List Bool) × SigNetQ =>
+        simTick S z.1.1.replyBound (sigKeyCodec.decode z.1.2.2) z.2) := by
+    refine IsOraclePPTOn.finite_cases (tagEncoding := sigTickPort.query)
+      (branch := fun t (z : (PPTParam 2 × (Unit × List Bool) × List Bool) × SigNetQ) =>
+        simTick S z.1.1.replyBound (sigKeyCodec.decode z.1.2.2) t)
+      (ComputableInPolyTime.snd _ sigTickPort.query) fun t => ?_
+    cases t <;>
+      realize_ppt [simTick, simCall, encHandlerCall, sigKeyCodec, sigIdealNetPort, sigBackPort,
+        WordPort.sum, WordPort.ofDecoder]
+  realize_ppt [simWord, simCall, encHandlerCall, sigKeyCodec, sigIdealNetPort, sigRealNetPort,
+    WordPort.sum]
 
 /-- A word activation of `sigSim S` under `sigKeyCodec` is its word-level reply, with the reply
 and the unchanged key pair re-encoded. -/

@@ -70,8 +70,9 @@ This module formalizes Exercise 5.12 of
 
 ## Main results
 
-* `Cslib.Crypto.SymmetricCipher.isOraclePPT_repeatToCPAAdversary`: strict uniform oracle-PPT
-  certificate for `repeatToCPAAdversary`.
+* `Cslib.Crypto.SymmetricCipher.isOraclePPT_repeatToCPAAdversary`,
+  `Cslib.Crypto.SymmetricCipher.isQueryBounded_repeatToCPAAdversary`: strict uniform oracle-PPT
+  and query-count preservation certificates for `repeatToCPAAdversary`.
 * `Cslib.Crypto.SymmetricCipher.succProbability_repeatCiphertextGame_le_two_mul_advantage`,
   `Cslib.Crypto.SymmetricCipher.INDCPA.negligible_repeatCiphertextGame`: quantitative reduction
   `RepeatAdv[A, E] ≤ 2 · CPAadv[B, E]` and asymptotic repeated-ciphertext security from `INDCPA`
@@ -179,6 +180,30 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
   simpa only [bind_pure_comp] using (IsOraclePPTOn.map hrun
     ((polyTime_hasDistinctCollision encBits encBits).comp
       (ComputableInPolyTime.snd _ _))).isOraclePPT
+
+/-- `repeatToCPAAdversary ctBound A` makes at most `q` CPA oracle queries on every auxiliary
+input `aux` whenever `A n []` makes at most `q` encryption oracle queries. -/
+theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
+    {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
+    (hq : (A n []).IsQueryBounded q) :
+    (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
+  have hstep : ∀ req (seen : List (List Bool × List Bool)),
+      ((repeatWrapperStep n (ctBound n) req).run seen).IsQueryBounded 1 := by
+    intro req seen
+    dsimp only [StateT.run]
+    unfold repeatWrapperStep
+    by_cases hlen : (req.2.length == n) = true
+    · simp only [hlen, ↓reduceIte]
+      refine ((ProbOracleComp.IsQueryBounded.sample (BitString.sampleList n)).bind fun r =>
+        ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
+            ((), encProd encBits encBits (req.2, r)))).bind fun _ =>
+          OracleComp.IsCostBounded.pure _ 0).mono ?_
+      simp
+    · simp only [hlen, Bool.false_eq_true, ↓reduceIte]
+      exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+  simpa only [repeatToCPAAdversary, bind_pure_comp, OracleComp.isCostBounded_map_iff] using
+    ProbOracleComp.IsCostBounded.run_interpret hstep hq []
 
 /-- In Experiment `true` (`b = 1`), every recorded entry `(c, r)` in `repeatToCPAAdversary`
 satisfies `c ∈ support(E.encrypt n k r)` when `ctBound n` bounds ciphertext lengths on `n`-bit

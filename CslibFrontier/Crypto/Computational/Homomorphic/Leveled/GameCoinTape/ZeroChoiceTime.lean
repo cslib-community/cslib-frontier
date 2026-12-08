@@ -92,16 +92,17 @@ theorem ModLeveledGameParameters.exists_zeroChoice_comp :
         (encProd encUnary encPublicKey) TA SA →
       ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
-      let cost := fun x : ModLeveledGameParameters × List Bool × List Bool =>
+      let cost := fun x : ModLeveledGameParameters.ChoiceInput =>
         (encModLeveledChoiceReplay x).length +
-          ((encModLeveledPrimitiveParameters x.1.primitive).length + 1) ^ d
-      let job := fun x : ModLeveledGameParameters × List Bool × List Bool =>
-        x.1.zeroChoiceJob x.2.1 x.2.2
-      let arg := fun x : ModLeveledGameParameters × List Bool × List Bool =>
-        x.1.zeroChoiceArg evalK evalE x.2.1 x.2.2
-      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.1.primitive.n
-        x.1.primitive.depth x.1.primitive.capacity x.1.primitive.keyCoins x.1.primitive.encCoins
-        x.2.1 x.2.2) encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
+          ((encModLeveledPrimitiveParameters x.parameters.primitive).length + 1) ^ d
+      let job := fun x : ModLeveledGameParameters.ChoiceInput =>
+        x.parameters.zeroChoiceJob x.targetKey x.tape
+      let arg := fun x : ModLeveledGameParameters.ChoiceInput =>
+        x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape
+      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
+        x.parameters.primitive.depth x.parameters.primitive.capacity
+        x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
+        encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
         (fun x => cost x + TA (job x) + TC (arg x))
         (fun x => cost x + SA (job x) + SC (arg x)) := by
   have hcut : ComputableInPolyTime ModLeveledPrimitiveParameters.zeroLinkPrefix
@@ -110,21 +111,19 @@ theorem ModLeveledGameParameters.exists_zeroChoice_comp :
     fun_prop
   obtain ⟨d, e, hcut⟩ := hcut.exists_degree
   refine ⟨d, fun evalK evalE evalCh TA SA TC SC ha hc => ?_⟩
-  have hm := ComputableInO.fst encModLeveledGameParameters (encProd encBits encBits)
-  have hp := encModLeveledGameParameters_primitive_inO.comp_linear hm
-  have hs := ComputableInO.snd encModLeveledGameParameters (encProd encBits encBits)
-  have ht := hs.snd'
-  have harg := ht.prod (hcut.inO.comp hp)
+  have hp := encModLeveledGameParameters_primitive_inO.comp_linear
+    encModLeveledChoiceReplay_parameters_inO
+  have harg := encModLeveledChoiceReplay_tape_inO.prod (hcut.inO.comp hp)
   have htake := (ComputableInO.of_linear ComputableInDegree.bitsTake).comp_linear harg
   have hdrop := (ComputableInO.of_linear ComputableInDegree.bitsDrop).comp_linear harg
-  have hj := encModLeveledChoiceJob_mk_inO hp hs.fst' htake
+  have hj := encModLeveledChoiceJob_mk_inO hp encModLeveledChoiceReplay_targetKey_inO htake
   have hencoded := ha.of_enc_eq (encC := encProd encUnary encBits)
     (g := fun j => ((j.zeroArtifact evalK evalE).1, encPublicKey (j.zeroArtifact evalK evalE).2))
     (fun _ => rfl)
   have h := hc.comp ((hencoded.comp hj).prod hdrop)
   simp_rw [ModLeveledGameParameters.zeroLinkChooseCoins_eq]
   apply h.mono 16 <;> intro x <;>
-    dsimp only [Function.comp_apply, zeroChoiceJob, zeroChoiceArg, encModLeveledChoiceReplay] <;>
+    dsimp only [Function.comp_apply, zeroChoiceJob, zeroChoiceArg] <;>
     omega
 
 /-- The largest key cost on the rows that this job traverses. -/
@@ -183,14 +182,15 @@ theorem exists_zeroLinkChoose_time_bound :
         encBits TE SE →
       ComputableInO (fun x => evalCh x.1 x.2) encChooseCoinsInput
         (Encryption.encChoiceOut encBool) TC SC →
-      let job := fun x : ModLeveledGameParameters × List Bool × List Bool =>
-        x.1.zeroChoiceJob x.2.1 x.2.2
-      let arg := fun x : ModLeveledGameParameters × List Bool × List Bool =>
-        x.1.zeroChoiceArg evalK evalE x.2.1 x.2.2
+      let job := fun x : ModLeveledGameParameters.ChoiceInput =>
+        x.parameters.zeroChoiceJob x.targetKey x.tape
+      let arg := fun x : ModLeveledGameParameters.ChoiceInput =>
+        x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape
       let prep := fun x => (encModLeveledChoiceReplay x).length + P ((job x).zeroSize evalK evalE)
-      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.1.primitive.n
-        x.1.primitive.depth x.1.primitive.capacity x.1.primitive.keyCoins x.1.primitive.encCoins
-        x.2.1 x.2.2) encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
+      ComputableInO (fun x => zeroLinkChooseCoins evalK evalE evalCh x.parameters.primitive.n
+        x.parameters.primitive.depth x.parameters.primitive.capacity
+        x.parameters.primitive.keyCoins x.parameters.primitive.encCoins x.targetKey x.tape)
+        encModLeveledChoiceReplay (Encryption.encChoiceOut encBool)
         (fun x => let j := job x
                   let keys := j.zeroKeys evalK
                   prep x + (j.primitive.depth + 1) * j.zeroKeyMax TK +
@@ -269,10 +269,10 @@ theorem exists_zeroLinkChoose_time_bound :
     omega
   apply h.mono 3
   · intro x
-    let j := x.1.zeroChoiceJob x.2.1 x.2.2
+    let j := x.parameters.zeroChoiceJob x.targetKey x.tape
     have hp := hprep j
     let keys := j.zeroKeys evalK
-    let t := TC (x.1.zeroChoiceArg evalK evalE x.2.1 x.2.2)
+    let t := TC (x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape)
     let input := (encModLeveledChoiceReplay x).length
     let pow := ((encModLeveledPrimitiveParameters j.primitive).length + 1)^d
     let D := j.primitive.depth
@@ -285,9 +285,9 @@ theorem exists_zeroLinkChoose_time_bound :
     dsimp only [D, pow]
     omega
   · intro x
-    let j := x.1.zeroChoiceJob x.2.1 x.2.2
+    let j := x.parameters.zeroChoiceJob x.targetKey x.tape
     let keys := j.zeroKeys evalK
-    let sc := SC (x.1.zeroChoiceArg evalK evalE x.2.1 x.2.2)
+    let sc := SC (x.parameters.zeroChoiceArg evalK evalE x.targetKey x.tape)
     let input := (encModLeveledChoiceReplay x).length
     let pow := ((encModLeveledPrimitiveParameters j.primitive).length + 1)^d
     have hp := hprep j
