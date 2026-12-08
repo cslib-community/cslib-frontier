@@ -44,8 +44,7 @@ public section
 
 namespace Cslib.DataStructure.SplayTree.Deque
 
-open Cslib.DataStructure.SearchTree (inorder inorder_nil inorder_node inorder_map mem_inorder_node
-  minimumVisits)
+open Cslib.DataStructure.SearchTree (inorder inorder_node mem_inorder_node)
 
 variable {α β : Type*}
 
@@ -80,20 +79,25 @@ variable {α β : Type*}
   | node a l r hl hr => simp [mirror, hl, hr]
 
 /-- An ancestor frame along the left spine, storing its entry and off-path right subtree. -/
-abbrev Frame (α : Type*) := α × BinaryTree α
+structure Frame (α : Type*) where
+  /-- Ancestor entry on the left spine. -/
+  entry : α
+  /-- Off-path right subtree attached at this ancestor. -/
+  right : BinaryTree α
+  deriving Repr, DecidableEq
 
 /-- Re-attach ancestor frames around `t` without rotating. -/
 @[expose] def plug (t : BinaryTree α) : List (Frame α) → BinaryTree α
   | [] => t
-  | (a, r) :: fs => plug (.node a t r) fs
+  | ⟨a, r⟩ :: fs => plug (.node a t r) fs
 
 /-- Rebuild the tree after removing the splayed minimum, splaying its right child `t` up through
 zig-zig pairs (and at most one terminal zig) while stamping parents and grandparents. -/
 @[expose] def rebuild (parent grandparent : α → α) (t : BinaryTree α) : List (Frame α) →
     BinaryTree α
   | [] => t
-  | [(a, r)] => .node (parent a) t r
-  | (a, r) :: (b, s) :: fs =>
+  | [⟨a, r⟩] => .node (parent a) t r
+  | ⟨a, r⟩ :: ⟨b, s⟩ :: fs =>
       rebuild parent grandparent (.node (parent a) t (.node (grandparent b) r s)) fs
 
 /-- Focused minimum entry, its right subtree, and its bottom-up left-spine ancestor frames. -/
@@ -114,7 +118,7 @@ namespace MinSpine
 
 /-- Left-path entries ordered bottom-up from `s.endpoint` to the root. -/
 @[expose] def path (s : MinSpine α) : List α :=
-  s.endpoint :: s.frames.map Prod.fst
+  s.endpoint :: s.frames.map Frame.entry
 
 /-- Tree obtained after splaying and removing `s.endpoint`. -/
 @[expose] def after (s : MinSpine α) : BinaryTree α :=
@@ -126,7 +130,7 @@ end MinSpine
 @[expose] def locateMin (frames : List (Frame α)) : BinaryTree α → Option (MinSpine α)
   | .nil => none
   | .node a .nil r => some ⟨a, r, frames⟩
-  | .node a (.node b l m) r => locateMin ((a, r) :: frames) (.node b l m)
+  | .node a (.node b l m) r => locateMin (⟨a, r⟩ :: frames) (.node b l m)
 
 /-- Reconstructing `locateMin fs t = some s` recovers `plug t fs`. -/
 theorem locateMin_before (t : BinaryTree α) (fs : List (Frame α)) {s : MinSpine α}
@@ -139,19 +143,19 @@ theorem locateMin_before (t : BinaryTree α) (fs : List (Frame α)) {s : MinSpin
       simp only [locateMin, Option.some.injEq] at h
       subst s
       rfl
-    | node b u v => exact ih ((a, r) :: fs) h
+    | node b u v => exact ih (⟨a, r⟩ :: fs) h
 
 /-- `locateMin` always succeeds on a non-empty binary tree. -/
 theorem locateMin_node_isSome (a : α) (l r : BinaryTree α) (fs : List (Frame α)) :
     (locateMin fs (.node a l r)).isSome := by
   induction l generalizing a r fs with
   | nil => rfl
-  | node b u v ih _ => exact ih b v ((a, r) :: fs)
+  | node b u v ih _ => exact ih b v (⟨a, r⟩ :: fs)
 
 /-- Inorder contents contributed by a bottom-up list of left-spine frames. -/
 private def frameKeys : List (Frame α) → List α
   | [] => []
-  | (a, r) :: fs => a :: (inorder r ++ frameKeys fs)
+  | ⟨a, r⟩ :: fs => a :: (inorder r ++ frameKeys fs)
 
 private theorem inorder_plug (t : BinaryTree α) (fs : List (Frame α)) :
     inorder (plug t fs) = inorder t ++ frameKeys fs := by
@@ -179,7 +183,7 @@ theorem MinSpine.inorder_before (s : MinSpine α) :
 
 /-- Convert a left-path `Deque.Frame α` into a left-child `SplayTree.Frame α`. -/
 private def Frame.toSplayFrame (fr : Frame α) : SplayTree.Frame α :=
-  .left fr.1 fr.2
+  .left fr.entry fr.right
 
 /-- Mirror a `SplayTree.Frame α` by exchanging left and right sides. -/
 private def splayFrameMirror : SplayTree.Frame α → SplayTree.Frame α
@@ -209,7 +213,7 @@ private theorem focusMin_of_locateMin (t : BinaryTree α) (fs : List (Frame α))
       subst s
       simp [SplayTree.focusMin]
     | node b u v =>
-      have ih := ihl ((a, r) :: fs) h
+      have ih := ihl (⟨a, r⟩ :: fs) h
       simp only [List.map_cons, Frame.toSplayFrame] at ih
       change (SplayTree.focusMin (.node b u v) (.left a r :: fs.map Frame.toSplayFrame)).or _ = _
       rw [ih]
@@ -302,9 +306,16 @@ structure Entry (α : Type*) where
 @[expose] def pathFlags (p : List (Entry α)) : ℕ :=
   (p.map fun e => e.eligible.toNat).sum
 
+/-- Number of eligible entries on `p` equals `pathFlags p`. -/
+theorem length_filter_eligible (p : List (Entry α)) :
+    (p.filter Entry.eligible).length = pathFlags p := by
+  induction p with
+  | nil => rfl
+  | cons v vs ih => cases h : v.eligible <;> simp_all [pathFlags, Nat.add_comm]
+
 private def hanging : List (Frame (Entry α)) → ℕ
   | [] => 0
-  | (_, r) :: fs => potential r + hanging fs
+  | ⟨_, r⟩ :: fs => potential r + hanging fs
 
 /-- Mirroring preserves potential. -/
 @[simp] theorem potential_mirror (t : BinaryTree (Entry α)) :
@@ -316,7 +327,7 @@ private def hanging : List (Frame (Entry α)) → ℕ
     omega
 
 private theorem potential_plug (t : BinaryTree (Entry α)) (fs : List (Frame (Entry α))) :
-    potential (plug t fs) = potential t + pathFlags (fs.map Prod.fst) + hanging fs := by
+    potential (plug t fs) = potential t + pathFlags (fs.map Frame.entry) + hanging fs := by
   induction fs generalizing t with
   | nil => simp [plug, pathFlags, hanging]
   | cons f fs ih =>
@@ -392,7 +403,7 @@ private theorem descendants_plug (P : BinaryTree α → Prop)
     (hl : ∀ {a : α} {l r : BinaryTree α}, P (.node a l r) → P l)
     (hr : ∀ {a : α} {l r : BinaryTree α}, P (.node a l r) → P r)
     (t : BinaryTree α) (fs : List (Frame α)) (h : P (plug t fs)) :
-    P t ∧ ∀ f ∈ fs, P f.2 := by
+    P t ∧ ∀ f ∈ fs, P f.right := by
   induction fs generalizing t with
   | nil => exact ⟨h, by simp⟩
   | cons f fs ih =>
@@ -423,17 +434,17 @@ private theorem grandparent_ready {now : ℕ} (a : Entry α) {l r : BinaryTree (
 
 private theorem valid_rebuild (now : ℕ) (t : BinaryTree (Entry α))
     (fs : List (Frame (Entry α))) (ht : Valid t ∧ Older (now + 1) t)
-    (hfs : ∀ f ∈ fs, Valid f.2 ∧ Older now f.2) :
+    (hfs : ∀ f ∈ fs, Valid f.right ∧ Older now f.right) :
     let u := rebuild (Entry.stamp now true) (Entry.stamp now false) t fs
     Valid u ∧ Older (now + 1) u := by
   induction t, fs using rebuild.induct (Entry.stamp now true) (Entry.stamp now false) with
   | case1 t => exact ht
   | case2 t a r =>
-    have hr := hfs (a, r) (by simp)
+    have hr := hfs ⟨a, r⟩ (by simp)
     exact parent_ready a ht ⟨hr.1, older_mono hr.2 (Nat.le_succ _)⟩
   | case3 t a r b s fs ih =>
-    have hr := hfs (a, r) (by simp)
-    have hs := hfs (b, s) (by simp)
+    have hr := hfs ⟨a, r⟩ (by simp)
+    have hs := hfs ⟨b, s⟩ (by simp)
     apply ih (parent_ready a ht (grandparent_ready b hr hs))
     exact fun f hf => hfs f (by simp [hf])
 
@@ -458,7 +469,7 @@ theorem MinSpine.valid_stampedAfter (s : MinSpine (Entry α)) (now : ℕ)
   | .node a l _ => leftPath l ++ [a]
 
 private theorem leftPath_plug (t : BinaryTree α) (fs : List (Frame α)) :
-    leftPath (plug t fs) = leftPath t ++ fs.map Prod.fst := by
+    leftPath (plug t fs) = leftPath t ++ fs.map Frame.entry := by
   induction fs generalizing t with
   | nil => simp [plug]
   | cons f fs ih =>
@@ -515,7 +526,7 @@ theorem dominates_of_mem_leftPath [Preorder β] (key : α → β) {t : BinaryTre
 
 /-- Map a function across a `Deque.Frame`. -/
 @[expose] def mapFrame (f : α → β) (fr : Frame α) : Frame β :=
-  (f fr.1, fr.2.map f)
+  ⟨f fr.entry, fr.right.map f⟩
 
 /-- Map a function across a `MinSpine`. -/
 @[expose] def MinSpine.map (f : α → β) (s : MinSpine α) : MinSpine β :=
@@ -558,18 +569,18 @@ theorem locateMin_map (f : α → β) (t : BinaryTree α) (fs : List (Frame α))
   | node a l r ih _ =>
     cases l with
     | nil => rfl
-    | node b u v => exact ih ((a, r) :: fs)
+    | node b u v => exact ih (⟨a, r⟩ :: fs)
 
 private def frameOff : List (Frame α) → List α
   | [] => []
-  | (_, r) :: fs => inorder r ++ frameOff fs
+  | ⟨_, r⟩ :: fs => inorder r ++ frameOff fs
 
 private theorem swap_blocks (u v w : List α) :
     (u ++ v ++ w).Perm (v ++ u ++ w) :=
   List.perm_append_comm.append_right w
 
 private theorem frameKeys_perm (fs : List (Frame α)) :
-    (frameKeys fs).Perm (fs.map Prod.fst ++ frameOff fs) := by
+    (frameKeys fs).Perm (fs.map Frame.entry ++ frameOff fs) := by
   induction fs with
   | nil => exact .nil
   | cons fr fs ih =>
@@ -577,7 +588,7 @@ private theorem frameKeys_perm (fs : List (Frame α)) :
     apply List.Perm.cons a
     apply (ih.append_left (inorder r)).trans
     simpa [List.append_assoc, frameOff] using
-      swap_blocks (inorder r) (fs.map Prod.fst) (frameOff fs)
+      swap_blocks (inorder r) (fs.map Frame.entry) (frameOff fs)
 
 /-- Vertices omitted by the left endpoint access, collected from hanging right subtrees. -/
 private def MinSpine.offPath (s : MinSpine α) : List α :=
@@ -590,7 +601,7 @@ private theorem MinSpine.inorder_perm_path_offPath (s : MinSpine α) :
   apply List.Perm.cons s.endpoint
   apply ((frameKeys_perm s.frames).append_left (inorder s.right)).trans
   simpa [List.append_assoc] using
-    swap_blocks (inorder s.right) (s.frames.map Prod.fst) (frameOff s.frames)
+    swap_blocks (inorder s.right) (s.frames.map Frame.entry) (frameOff s.frames)
 
 /-- When the projected inorder traversal has no duplicate keys, the visited path projection has
 no duplicate keys. -/
@@ -602,7 +613,7 @@ theorem MinSpine.nodup_path (s : MinSpine α) (f : α → β)
 
 private theorem mem_rebuild_source (p g : α → α) (t : BinaryTree α) (fs : List (Frame α))
     {v : α} (hv : v ∈ inorder (rebuild p g t fs)) :
-    v ∈ inorder t ∨ v ∈ frameOff fs ∨ ∃ a ∈ fs.map Prod.fst, v = p a ∨ v = g a := by
+    v ∈ inorder t ∨ v ∈ frameOff fs ∨ ∃ a ∈ fs.map Frame.entry, v = p a ∨ v = g a := by
   induction t, fs using rebuild.induct p g with
   | case1 t => exact .inl hv
   | case2 t a r =>

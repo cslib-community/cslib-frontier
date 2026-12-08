@@ -88,23 +88,13 @@ private instance instDecidableLegalFin {n : ℕ} (s : Finset (Fin n))
 example : [0, 1, 2, 3, 4].map pattern24315 = [1, 3, 2, 0, 4] := by
   decide
 
-/-! ### `dequeStep` vs `SplayTree.splayMin` and `SplayTree.splayMax` -/
+/-! ### `dequeStep` rotation counts and resulting tree shapes -/
 
 example :
-    let resMin := SplayTree.splayMin sampleLeftTree
     dequeStep .popMin 0 sampleLeftTree =
-      (resMin.rotations, match resMin.tree with | .nil => .nil | .node _ _ r => r) :=
-  rfl
-
-example :
-    let resMax := SplayTree.splayMax sampleRightTree
+      (4, .node 3 (.node 1 .nil (.node 2 .nil .nil)) (.node 4 .nil .nil)) ∧
     dequeStep .popMax 0 sampleRightTree =
-      (resMax.rotations, match resMax.tree with | .nil => .nil | .node _ l _ => l) :=
-  rfl
-
-example :
-    (dequeStep .popMin 0 sampleLeftTree).1 = 4 ∧
-    (dequeStep .popMax 0 sampleRightTree).1 = 4 :=
+      (4, .node 1 (.node 0 .nil .nil) (.node 3 (.node 2 .nil .nil) .nil)) :=
   ⟨rfl, rfl⟩
 
 /-! ### Concrete `Legal`, `dequeCost`, and `dequeRotations` -/

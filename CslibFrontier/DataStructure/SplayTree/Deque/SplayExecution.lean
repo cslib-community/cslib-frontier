@@ -29,8 +29,8 @@ the path-based execution directly to `SplayTree.splayMin`/`SplayTree.splayMax` v
 * `Cslib.DataStructure.SplayTree.Deque.dequeStep`, `dequeRotations`, `dequeCost`,
   `keyedDequeRotations`, `keyedDequeCost`: deque execution defined directly via
   `Cslib.DataStructure.SplayTree.splayMin` and `Cslib.DataStructure.SplayTree.splayMax`.
-* `Cslib.DataStructure.SplayTree.Deque.keyList`, `OnKeys`, `LocalStep`: key-set invariants and
-  certified local step contract.
+* `Cslib.DataStructure.SplayTree.Deque.OnKeys`, `LocalStep`: key-set invariants and certified local
+  step contract.
 
 ## Main results
 
@@ -90,7 +90,7 @@ structure Visit (α : Type*) where
   deriving Repr
 
 /-- Apply `f` to every entry in a `Visit`. -/
-@[expose] def Visit.map (f : α → β) (v : Visit α) : Visit β :=
+private def Visit.map (f : α → β) (v : Visit α) : Visit β :=
   ⟨v.path.map f, v.tree.map f⟩
 
 /-- Interpret one `DequeOp` using custom parent/grandparent stamping functions for zig-zig
@@ -210,13 +210,6 @@ private theorem MinSpine.key_inorder_stamped (s : MinSpine (Entry α)) (now : �
   rw [MinSpine.map_before, ← he, inorder_map, inorder_map] at hp
   exact hp
 
-/-- Number of eligible entries on `p` equals `pathFlags p`. -/
-theorem length_filter_eligible (p : List (Entry α)) :
-    (p.filter Entry.eligible).length = pathFlags p := by
-  induction p with
-  | nil => rfl
-  | cons v vs ih => cases h : v.eligible <;> simp_all [pathFlags, Nat.add_comm]
-
 /-! ### Initial labeling, validity, and potential balance -/
 
 /-- Realize any list `xs` of length `t.numNodes` as the inorder traversal of a tree of shape `t`. -/
@@ -322,7 +315,7 @@ private theorem stampedStep_balance (op : DequeOp) (key : α) (now : ℕ) (t : B
 /-! ### Local step certificate -/
 
 /-- Inorder list of keys stored in a stamped tree `t`. -/
-@[expose] def keyList (t : BinaryTree (Entry ℤ)) : List ℤ :=
+private def keyList (t : BinaryTree (Entry ℤ)) : List ℤ :=
   (inorder t).map Entry.key
 
 /-- `t` is strictly sorted in key order and represents the finite key set `q`. -/
@@ -447,139 +440,71 @@ private theorem exists_spine_of_member {t : BinaryTree α} {v : α} (h : v ∈ i
   | nil => simp at h
   | node a l r => exact Option.isSome_iff_exists.mp (locateMin_node_isSome ..)
 
-private theorem stampedStep_local_push (r : LifetimeRow) {m : ℕ} (now : ℕ)
-    (t : BinaryTree (Entry ℤ)) (hd : EndpointData r m) (hkeys : OnKeys t r.before)
-    (hv : Valid t) (ho : Older now t) (hp : r.op.isPush = true) : LocalStep r now t := by
-  have ⟨hv', ho'⟩ := stampedStep_valid r.op r.key now t hv ho
-  have hbal := stampedStep_balance r.op r.key now t
-  have hf : r.key ∉ r.before := fun hk => by simpa [hp] using hd.membership.mp hk
-  have hstep := stampedStep_push r.op r.key now t hp
-  refine ⟨?_, hv', ho', ?_, ?_, ?_, ?_, ?_, hbal⟩
-  · simp only [LifetimeRow.after, hp, ↓reduceIte]
-    apply push_keys r.op.isMin _ _ _ _ hkeys hf
-      (fun z hz => endpoint_side hd (Finset.mem_insert_of_mem hz))
-    rw [hstep]
-    simp [keyList]
-  · simp [hstep]
-  · intro e he
-    simp only [hstep, List.mem_singleton] at he
-    simp [he, LifetimeRow.live]
-  · simp [hstep]
-  · intro e he
-    rw [hstep] at he ⊢
-    rw [mem_orient, mem_inorder_node] at he
-    rcases he with hn | rfl | h
-    · simp at hn
-    · exact .inl ⟨hp, rfl, rfl⟩
-    · have hm := (mem_orient ..).mp h
-      have hne : e.key ≠ r.key := fun h' => hf (hkeys.mem_iff.mpr ⟨e, hm, h'⟩)
-      exact .inr ⟨e, hm, rfl, by simp [hne]⟩
-  · intro v hvp hn
-    simp only [hstep, List.mem_singleton] at hvp
-    exact (hn (hvp ▸ rfl)).elim
-
-private theorem stampedStep_local_pop (r : LifetimeRow) {m : ℕ} (now : ℕ)
-    (t : BinaryTree (Entry ℤ)) (hd : EndpointData r m) (hkeys : OnKeys t r.before)
-    (hv : Valid t) (ho : Older now t) (hp : r.op.isPush = false) : LocalStep r now t := by
-  have ⟨hv', ho'⟩ := stampedStep_valid r.op r.key now t hv ho
-  have hbal := stampedStep_balance r.op r.key now t
-  let d := r.op.isMin
-  obtain ⟨e, he, _⟩ := hkeys.mem_iff.mp (hd.membership.mpr hp)
-  obtain ⟨s, hs⟩ := exists_spine_of_member ((mem_orient d t e).2 he)
-  have hb : s.before = orient d t := MinSpine.before_eq_orient (op := r.op) hs
-  have hend := left_endpoint_is_request r hd t hkeys hp s hb
-  have hstep := stampedStep_pop r.op r.key now t hp hs
-  have hnodup : (keyList s.before).Nodup := hb ▸ nodup_orient d t hkeys
-  have hmem (v : Entry ℤ) (hv : v ∈ s.path) : v ∈ inorder t := by
-    apply (mem_orient d t v).1
-    rw [← hb]
-    exact mem_of_mem_leftPath (s.leftPath_before.symm ▸ hv)
-  refine ⟨?_, hv', ho', ?_, ?_, ?_, ?_, ?_, hbal⟩
-  · simp only [LifetimeRow.after, hp, Bool.false_eq_true, ↓reduceIte]
-    apply pop_keys d _ _ _ _ hkeys
-    rw [hstep]
-    change keyList (orient d t) = _ :: keyList (orient d (orient d _))
-    rw [orient_orient, ← hb, ← hend]
-    exact s.key_inorder_stamped now
-  · rw [hstep]
-    exact s.nodup_path _ hnodup
-  · intro v hpath
-    rw [hstep] at hpath
-    exact Finset.mem_insert_of_mem (hkeys.mem_iff.mpr ⟨v, hmem v hpath, rfl⟩)
-  · simp [hstep, MinSpine.path, hend]
-  · intro v hvNew
-    rw [hstep] at hvNew ⊢
-    obtain ⟨z, hz, heq, hdate⟩ := s.survivor_date now hnodup ((mem_orient ..).1 hvNew)
-    exact .inr ⟨z, (mem_orient d t z).1 (hb ▸ hz), heq, hdate⟩
-  · intro v hpath hne
-    rw [hstep] at hpath
-    have hm := hmem v hpath
-    refine ⟨hm, ?_⟩
-    intro z hz _ hlo hhi
-    have hside : side d z.key < side d v.key := by
-      have hh := endpoint_side hd (Finset.mem_insert_of_mem (hkeys.mem_iff.mpr ⟨v, hm, rfl⟩))
-      change side d r.key ≤ side d v.key at hh
-      cases hdir : d <;> simp [hdir, side] at hh ⊢ <;> omega
-    apply dominates_of_mem_leftPath (side d) (t := orient d t) _ ((valid_orient ..).2 hv) _
-      ((mem_orient d t z).2 hz) hside
-    · exact (List.pairwise_map (f := Entry.key) (R := fun x y => side d x < side d y)).mp
-        ((sorted_orient d t).2 hkeys.sorted)
-    · rw [← hb, s.leftPath_before]
-      exact hpath
-
 /-- Every valid labeled lifetime step satisfies `LocalStep`. -/
 theorem stampedStep_local (r : LifetimeRow) (m now : ℕ) (t : BinaryTree (Entry ℤ))
     (hd : EndpointData r m) (hkeys : OnKeys t r.before) (hv : Valid t) (ho : Older now t) :
     LocalStep r now t := by
+  obtain ⟨hv', ho'⟩ := stampedStep_valid r.op r.key now t hv ho
+  have hbal := stampedStep_balance r.op r.key now t
   cases hp : r.op.isPush with
-  | true => exact stampedStep_local_push r now t hd hkeys hv ho hp
-  | false => exact stampedStep_local_pop r now t hd hkeys hv ho hp
+  | true =>
+    have hf : r.key ∉ r.before := fun hk => by simpa [hp] using hd.membership.mp hk
+    have hstep := stampedStep_push r.op r.key now t hp
+    refine ⟨?_, hv', ho', by simp [hstep], ?_, by simp [hstep], ?_, ?_, hbal⟩
+    · simp only [LifetimeRow.after, hp, ↓reduceIte]
+      exact push_keys r.op.isMin _ _ _ _ hkeys hf
+        (fun _ hz => endpoint_side hd (Finset.mem_insert_of_mem hz)) (by simp [hstep, keyList])
+    · intro e he
+      simp only [hstep, List.mem_singleton] at he
+      simp [he, LifetimeRow.live]
+    · intro e he
+      rw [hstep] at he ⊢
+      rw [mem_orient, mem_inorder_node] at he
+      rcases he with hn | rfl | h
+      · simp at hn
+      · exact .inl ⟨hp, rfl, rfl⟩
+      · have hm := (mem_orient ..).mp h
+        exact .inr ⟨e, hm, rfl,
+          by simp [show e.key ≠ r.key from fun h' => hf (hkeys.mem_iff.mpr ⟨e, hm, h'⟩)]⟩
+    · intro v hvp hn
+      simp only [hstep, List.mem_singleton] at hvp
+      exact (hn (hvp ▸ rfl)).elim
+  | false =>
+    let d := r.op.isMin
+    obtain ⟨e, he, _⟩ := hkeys.mem_iff.mp (hd.membership.mpr hp)
+    obtain ⟨s, hs⟩ := exists_spine_of_member ((mem_orient d t e).2 he)
+    have hb : s.before = orient d t := MinSpine.before_eq_orient hs
+    have hend := left_endpoint_is_request r hd t hkeys hp s hb
+    have hstep := stampedStep_pop r.op r.key now t hp hs
+    have hpath : (stampedStep r.op r.key now t).path = s.path := congrArg Visit.path hstep
+    have htree : (stampedStep r.op r.key now t).tree = orient d (s.stampedAfter now) :=
+      congrArg Visit.tree hstep
+    have hnodup : (keyList s.before).Nodup := hb ▸ nodup_orient d t hkeys
+    have hmem (v : Entry ℤ) (hv : v ∈ s.path) : v ∈ inorder t :=
+      (mem_orient d t v).1 (hb ▸ mem_of_mem_leftPath (s.leftPath_before.symm ▸ hv))
+    refine ⟨?_, hv', ho', hpath ▸ s.nodup_path _ hnodup,
+      fun v hv => Finset.mem_insert_of_mem (hkeys.mem_iff.mpr ⟨v, hmem v (hpath ▸ hv), rfl⟩),
+      by simp [hpath, MinSpine.path, hend], ?_, ?_, hbal⟩
+    · simp only [LifetimeRow.after, hp, Bool.false_eq_true, ↓reduceIte]
+      apply pop_keys d _ _ _ _ hkeys
+      rw [htree, orient_orient, ← hb, ← hend]
+      exact s.key_inorder_stamped now
+    · intro v hvNew
+      obtain ⟨z, hz, heq, hdate⟩ := s.survivor_date now hnodup ((mem_orient ..).1 (htree ▸ hvNew))
+      exact .inr ⟨z, (mem_orient d t z).1 (hb ▸ hz), heq, hpath ▸ hdate⟩
+    · intro v hpv hne
+      have hm := hmem v (hpath ▸ hpv)
+      refine ⟨hm, fun z hz _ hlo hhi => ?_⟩
+      have hh := endpoint_side hd (Finset.mem_insert_of_mem (hkeys.mem_iff.mpr ⟨v, hm, rfl⟩))
+      have hside : side d z.key < side d v.key := by
+        cases hdir : d <;> simp [d, hdir, side] at hh ⊢ <;> omega
+      exact dominates_of_mem_leftPath (side d) (t := orient d t)
+        ((List.pairwise_map (f := Entry.key) (R := fun x y => side d x < side d y)).mp
+          ((sorted_orient d t).2 hkeys.sorted))
+        ((valid_orient ..).2 hv) (hb ▸ s.leftPath_before.symm ▸ hpath ▸ hpv)
+        ((mem_orient d t z).2 hz) hside
 
-/-! ### Elementary rotations and `SplayTree.splayMin`/`splayMax` execution -/
-
-/-- Right rotation `g(p(a, b), c) ↦ p(a, g(b, c))`. -/
-private def rotateRight : BinaryTree α → BinaryTree α
-  | .node g (.node p a b) c => .node p a (.node g b c)
-  | t => t
-
-/-- Execute elementary bottom-up right zig-zig rotations (and optional final zig) to bring the
-minimum to the root, returning `(rotations, tree)`. -/
-private def rotateMinUp (t : BinaryTree α) : List (Frame α) → ℕ × BinaryTree α
-  | [] => (0, t)
-  | [(p, b)] => (1, rotateRight (.node p t b))
-  | (p, b) :: (g, c) :: fs =>
-    let v := rotateMinUp (rotateRight (rotateRight (.node g (.node p t b) c))) fs
-    (2 + v.1, v.2)
-
-private theorem rotateMinUp_eq_rebuild (a : α) (t : BinaryTree α) (fs : List (Frame α)) :
-    rotateMinUp (.node a .nil t) fs = (fs.length, .node a .nil (rebuild id id t fs)) := by
-  induction t, fs using rebuild.induct (α := α) id id with
-  | case1 t => rfl
-  | case2 t p b => rfl
-  | case3 t p b g c fs ih =>
-    simp only [id_eq] at ih
-    simp only [rotateMinUp, rotateRight, ih, rebuild, List.length_cons, id_eq]
-    congr 1
-    omega
-
-/-- Physical deque step executed via elementary rotations, returning `(rotations, nextTree)`. -/
-private def rotationStep (op : DequeOp) (key : α) (t : BinaryTree α) : ℕ × BinaryTree α :=
-  if op.isPush then (0, orient op.isMin (.node key .nil (orient op.isMin t)))
-  else
-    match locateMin [] (orient op.isMin t) with
-    | none => (0, t)
-    | some s =>
-      let v := rotateMinUp (.node s.endpoint .nil s.right) s.frames
-      (v.1, orient op.isMin (match v.2 with
-        | .nil => .nil
-        | .node _ _ r => r))
-
-private theorem rotationStep_eq (op : DequeOp) (key : α) (t : BinaryTree α) :
-    rotationStep op key t = ((step op key t).path.length - 1, (step op key t).tree) := by
-  cases hp : op.isPush
-  · cases hs : locateMin [] (orient op.isMin t) <;>
-      simp [rotationStep, step, stepWith, hp, hs, rotateMinUp_eq_rebuild, MinSpine.path]
-  · simp [rotationStep, step, stepWith, hp]
+/-! ### Direct execution via `SplayTree.splayMin`/`splayMax` -/
 
 /-- Execute a single physical deque step directly using `SplayTree.splayMin` and
 `SplayTree.splayMax`, returning `(rotations, nextTree)`. -/
@@ -594,47 +519,28 @@ private theorem rotationStep_eq (op : DequeOp) (key : α) (t : BinaryTree α) :
     let res := SplayTree.splayMax t
     (res.rotations, match res.tree with | .nil => .nil | .node _ l _ => l)
 
-/-- `dequeStep` agrees identically with `rotationStep`. -/
-private theorem dequeStep_eq_rotationStep (op : DequeOp) (key : α) (t : BinaryTree α) :
-    dequeStep op key t = rotationStep op key t := by
-  cases op with
-  | pushMin => rfl
-  | pushMax => simp [dequeStep, rotationStep, DequeOp.isPush, DequeOp.isMin, orient, mirror]
-  | popMin =>
-    simp only [dequeStep, rotationStep, DequeOp.isPush, DequeOp.isMin, Bool.false_eq_true,
-      ↓reduceIte, orient]
-    cases hs : locateMin [] t with
-    | none =>
-      have ht : t = .nil := by
-        cases t with
-        | nil => rfl
-        | node a l r =>
-          have := locateMin_node_isSome a l r []
-          simp [hs] at this
-      simp [ht]
-    | some s =>
-      simp [splayMin_of_locateMin hs, rotateMinUp_eq_rebuild, MinSpine.after]
-  | popMax =>
-    simp only [dequeStep, rotationStep, DequeOp.isPush, DequeOp.isMin, Bool.false_eq_true,
-      ↓reduceIte, orient]
-    cases hs : locateMin [] (mirror t) with
-    | none =>
-      have ht : t = .nil := by
-        rw [← mirror_eq_nil_iff]
-        cases hm : mirror t with
-        | nil => rfl
-        | node a l r =>
-          have hsome := locateMin_node_isSome a l r []
-          rw [← hm] at hsome
-          simp [hs] at hsome
-      simp [ht]
-    | some s =>
-      simp [splayMax_of_locateMin_mirror hs, rotateMinUp_eq_rebuild, MinSpine.after]
-
 /-- `dequeStep` agrees with `(step op key t).path.length - 1` and `(step op key t).tree`. -/
 private theorem dequeStep_eq_step (op : DequeOp) (key : α) (t : BinaryTree α) :
-    dequeStep op key t = ((step op key t).path.length - 1, (step op key t).tree) :=
-  (dequeStep_eq_rotationStep op key t).trans (rotationStep_eq op key t)
+    dequeStep op key t = ((step op key t).path.length - 1, (step op key t).tree) := by
+  cases op with
+  | pushMin => rfl
+  | pushMax => simp [dequeStep, step, stepWith, DequeOp.isPush, DequeOp.isMin, orient, mirror]
+  | popMin =>
+    cases t with
+    | nil => rfl
+    | node a l r =>
+      obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp (locateMin_node_isSome a l r [])
+      simp [dequeStep, step, stepWith, DequeOp.isPush, DequeOp.isMin, orient, hs,
+        splayMin_of_locateMin hs, MinSpine.path, MinSpine.after]
+  | popMax =>
+    cases t with
+    | nil => rfl
+    | node a l r =>
+      obtain ⟨s, hs⟩ :=
+        Option.isSome_iff_exists.mp (locateMin_node_isSome a (mirror r) (mirror l) [])
+      have hmax := splayMax_of_locateMin_mirror (t := .node a l r) hs
+      simp [dequeStep, step, stepWith, DequeOp.isPush, DequeOp.isMin, orient, hs, hmax,
+        MinSpine.path, MinSpine.after]
 
 /-- Total edge rotations executed by `dequeStep` (`SplayTree.splayMin`/`splayMax`) on a
 shape-only tree. -/

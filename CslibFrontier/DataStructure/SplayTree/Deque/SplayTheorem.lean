@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
-public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalLift
 public import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 import CslibFrontier.DataStructure.SplayTree.Deque.DateColumns
+import Mathlib.Data.Finset.Sort
 
 /-!
 # Linear full-deque bounds for bottom-up splay trees
@@ -25,8 +25,7 @@ Adapted from [Zhou2026DynamicallySuboptimal]:
 https://github.com/orbitingflea/dynamically-suboptimal/blob/cec89367d5137bf8334b522171bdb377db2ac8cf/DynamicallySuboptimal/Abstract.lean
 (definitions at lines 24–66 and 232–305, theorems `Abstract.splay_deque_linear` at lines 444–447
 and `Abstract.splay_deque_rotations_linear` at lines 449–452; bridged directly to
-`SplayTree.splayMin`/`SplayTree.splayMax` and extended with keyed variants on any
-`[LE α] [DecidableEq α]`).
+`SplayTree.splayMin`/`SplayTree.splayMax` and extended with keyed variants on any `BinaryTree α`).
 
 ## Main results
 
@@ -37,14 +36,13 @@ and `Abstract.splay_deque_rotations_linear` at lines 449–452; bridged directly
   for `dequeRotations t ops` (defined via `SplayTree.splayMin` and `SplayTree.splayMax`).
 * `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeCost_linear`,
   `Cslib.DataStructure.SplayTree.Deque.exists_keyed_splay_dequeRotations_linear`: keyed versions
-  on any `t : BinaryTree α` under `Physical.Legal s ops` with `s.card = t.numNodes`.
+  on any `t : BinaryTree α` under `Legal t.numNodes (ops.map Prod.fst)`.
 -/
 
 public section
 
 namespace Cslib.DataStructure.SplayTree.Deque
 
-open Cslib.DataStructure.SearchTree (inorder)
 open Cslib.DataStructure.SplayTree.Geometry
 
 private theorem records_for_labels {n : ℕ} (c : DateColumns n)
@@ -164,29 +162,29 @@ private theorem numNodes_shape {α : Type*} (t : BinaryTree α) :
   | node _ l r ihl ihr => exact congrArg (· + 1) (congrArg₂ (· + ·) ihl ihr)
 
 /-- Keyed linear search-path cost bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque
-execution on any physical key universe `[LE α] [DecidableEq α]`. -/
+execution on any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
 theorem exists_keyed_splay_dequeCost_linear :
-    ∃ C : ℕ, ∀ {α : Type*} [LE α] [DecidableEq α] (s : Finset α) (t : BinaryTree α)
-      (ops : List (DequeOp × α)), s.card = t.numNodes → Physical.Legal s ops →
+    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (DequeOp × α)),
+      Legal t.numNodes (ops.map Prod.fst) →
       keyedDequeCost t ops ≤ C * (t.numNodes + ops.length) := by
   obtain ⟨C, hC⟩ := exists_splay_dequeCost_linear
-  refine ⟨C, fun s t ops hcard hl => ?_⟩
+  refine ⟨C, fun t ops hl => ?_⟩
   rw [keyedDequeCost_eq]
   have hshape := numNodes_shape t
-  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hcard ▸ hl.shape
+  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hl
   simpa only [hshape, List.length_map] using hC (shape t) (ops.map Prod.fst) hlegal
 
 /-- Keyed linear rotation bound for `SplayTree.splayMin`/`SplayTree.splayMax` deque execution on
-any physical key universe `[LE α] [DecidableEq α]`. -/
+any `t : BinaryTree α` whose operation sequence satisfies `Legal`. -/
 theorem exists_keyed_splay_dequeRotations_linear :
-    ∃ C : ℕ, ∀ {α : Type*} [LE α] [DecidableEq α] (s : Finset α) (t : BinaryTree α)
-      (ops : List (DequeOp × α)), s.card = t.numNodes → Physical.Legal s ops →
+    ∃ C : ℕ, ∀ {α : Type*} (t : BinaryTree α) (ops : List (DequeOp × α)),
+      Legal t.numNodes (ops.map Prod.fst) →
       keyedDequeRotations t ops ≤ C * (t.numNodes + ops.length) := by
   obtain ⟨C, hC⟩ := exists_splay_dequeRotations_linear
-  refine ⟨C, fun s t ops hcard hl => ?_⟩
+  refine ⟨C, fun t ops hl => ?_⟩
   rw [keyedDequeRotations_eq]
   have hshape := numNodes_shape t
-  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hcard ▸ hl.shape
+  have hlegal : Legal (shape t).numNodes (ops.map Prod.fst) := hshape ▸ hl
   simpa only [hshape, List.length_map] using hC (shape t) (ops.map Prod.fst) hlegal
 
 end Cslib.DataStructure.SplayTree.Deque

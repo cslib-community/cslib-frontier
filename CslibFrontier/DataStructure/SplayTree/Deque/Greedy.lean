@@ -78,23 +78,6 @@ section Execution
 
 variable {n : ℕ}
 
-/-- Decidability of `Physical.Survives` on decidable live sets. -/
-instance instDecidableSurvives (s : Finset (Fin n)) (ops : List (KeyedOp n))
-    (x : Fin n) (d : ℤ) (i : ℕ) : Decidable (Survives s ops x d i) :=
-  inferInstanceAs
-    (Decidable (d < (i : ℤ) + 1 ∧ ∀ k ≤ i, d < (k : ℤ) + 1 → x ∈ before s ops k))
-
-/-- Decidability of `Geometry.inSweepRectangle`. -/
-instance instDecidableInSweepRectangle (t : ℕ) (a x : Fin n) (bottom : ℤ)
-    (p : Point n) : Decidable (inSweepRectangle t a x bottom p) :=
-  inferInstanceAs (Decidable (keyBetween a x p.1 ∧ bottom ≤ p.2 ∧ p.2 ≤ (t : ℤ)))
-
-/-- Decidability of `Geometry.historyRectangleEmpty`. -/
-instance instDecidableHistoryRectangleEmpty (G : History n) (t : ℕ)
-    (a x : Fin n) (bottom : ℤ) : Decidable (historyRectangleEmpty G t a x bottom) :=
-  inferInstanceAs (Decidable ((x, bottom) ∈ G ∧ bottom < (t : ℤ) ∧
-    ∀ p ∈ G, inSweepRectangle t a x bottom p → p = (x, bottom)))
-
 /-- Touch set added by ordinary geometric Greedy on row `i` from history `G` and request `a`. -/
 @[expose] def row (s : Finset (Fin n)) (ops : List (KeyedOp n))
     (i : ℕ) (G : History n) (a : Fin n) : Finset (Fin n) :=

@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.SplayTree.Deque.Lifetime
 public import CslibFrontier.DataStructure.SplayTree.Deque.StampedSplay
 public import CslibFrontier.DataStructure.SplayTree.Geometry.MarkedTrace
-import CslibFrontier.DataStructure.SplayTree.Deque.SplayExecution
 
 /-!
 # Date-column mapping, row encoding, and date-agreement updates

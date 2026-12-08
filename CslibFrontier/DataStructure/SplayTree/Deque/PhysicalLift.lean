@@ -178,6 +178,12 @@ private theorem next_mem {s : Finset α} {o : DequeOp × α} (x : live s o) :
     Prop :=
   lo < (j : ℤ) + 1 ∧ ∀ k ≤ j, lo < (k : ℤ) + 1 → x ∈ before s ops k
 
+/-- Decidability of `Physical.Survives` on decidable live sets. -/
+instance instDecidableSurvives (s : Finset α) (ops : List (DequeOp × α))
+    (x : α) (lo : ℤ) (j : ℕ) : Decidable (Survives s ops x lo j) :=
+  inferInstanceAs
+    (Decidable (lo < (j : ℤ) + 1 ∧ ∀ k ≤ j, lo < (k : ℤ) + 1 → x ∈ before s ops k))
+
 /-- Uninterrupted absence of updates to `x` preserves membership backwards across `(lo, j + 1]`. -/
 theorem survives_of_no_update {s : Finset α} {ops : List (DequeOp × α)} {x : α}
     (j : Fin ops.length) (lo : ℤ) (hlt : lo < (j.val : ℤ) + 1) (hx : x ∈ before s ops j)
@@ -248,8 +254,8 @@ theorem before_of_labeled {s : Finset ℤ} {rs : List LifetimeRow} (h : Labeled 
     | zero => rfl
     | succ i => exact ih _ (by simpa using hi)
 
-/-- A legal physical trace yields a signed `Labeled` trace on the drained `DequeOp` word. -/
-theorem Legal.exists_labeled_drain {s : Finset α} {ops : List (DequeOp × α)} (h : Legal s ops) :
+private theorem Legal.exists_labeled_drain {s : Finset α} {ops : List (DequeOp × α)}
+    (h : Legal s ops) :
     ∃ u rs, Labeled u rs ∧ u.card = s.card ∧
       rs.map LifetimeRow.op = (Physical.drain s ops).map Prod.fst := by
   rw [shape_drain h]
