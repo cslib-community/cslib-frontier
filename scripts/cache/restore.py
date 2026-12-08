@@ -34,10 +34,6 @@ SCOPE = "cslib-community/complexitylib"
 ROOT = Path(__file__).resolve().parents[2]
 MAX_REVISIONS = 100
 STALLED_FALLBACK_REVISIONS = 20
-# Headroom factor for `git rev-list -n`: `rev-list` walks in committer-date order, so a long side
-# branch of newer commits merging an older `main` parent needs scan headroom beyond `limit` +
-# `stalled_limit` while staying O(limit) instead of walking the full repository history.
-REV_LIST_SCAN_MULTIPLIER = 4
 # The module-output format emitted by the pinned Lake and accepted by cache-origin.
 MAPPING_VERSION = b'"2026-03-17"'
 INPUT_HASH = re.compile(r"[0-9a-f]{16}")
@@ -95,9 +91,8 @@ def candidate_revisions(root, limit=MAX_REVISIONS, stalled_limit=STALLED_FALLBAC
     """
     if limit <= 0:
         return []
-    scan_limit = max(1, (limit + max(0, stalled_limit)) * REV_LIST_SCAN_MULTIPLIER)
     raw = subprocess.check_output(
-        ["git", "rev-list", "-n", str(scan_limit), "--parents", "--timestamp", "HEAD"],
+        ["git", "rev-list", "--parents", "--timestamp", "HEAD"],
         cwd=root, text=True,
     ).splitlines()
     if not raw:

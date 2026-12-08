@@ -164,7 +164,15 @@ class SatlibBenchTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for bad_cnf in ("p cnf\n1 0\n", "p cnf -1 1\n1 0\n", "pfoo 1 1\n1 0\n", "p cnf 1 1\n1\n"):
+            for bad_cnf in (
+                "p cnf\n1 0\n",
+                "p cnf -1 1\n1 0\n",
+                "p cnf 1 abc\n1 0\n",
+                "p cnf 1 -1\n1 0\n",
+                "p cnf 1 1 extra\n1 0\n",
+                "pfoo 1 1\n1 0\n",
+                "p cnf 1 1\n1\n",
+            ):
                 src = root / "bad.cnf"
                 src.write_text(bad_cnf, encoding="utf-8")
                 with self.subTest(bad_cnf=bad_cnf), self.assertRaises(ValueError):

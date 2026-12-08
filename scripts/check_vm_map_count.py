@@ -43,7 +43,7 @@ DEFAULT_MIN_MAP_COUNT = 131_072
 RECOMMENDED_SYSCTL = 262_144
 DEFAULT_MEASURE_TIMEOUT = 120.0
 
-IMPORT_LINE = re.compile(r"\A\s*(?:public\s+)?import\s+[A-Za-z_][A-Za-z_0-9.]*\s*\Z")
+IMPORT_LINE = re.compile(r"\A[ \t]*(?:public[ \t]+)?import[ \t]+[A-Za-z_][A-Za-z_0-9.]*[ \t]*\Z")
 MODULE_NAME = re.compile(r"\A[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*\Z")
 ARTIFACT_SUFFIXES = (".olean.server", ".olean.private", ".olean", ".ir.sig", ".ir")
 

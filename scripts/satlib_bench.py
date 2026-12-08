@@ -106,11 +106,12 @@ def clean(src: Path, dst: Path) -> tuple[int, list[list[int]]]:
         lines.append(line)
         if stripped.startswith("p"):
             parts = stripped.split()
-            if len(parts) < 4 or parts[0] != "p" or parts[1] != "cnf":
+            if len(parts) != 4 or parts[0] != "p" or parts[1] != "cnf":
                 raise ValueError(f"{src}: malformed DIMACS header: {line!r}")
             nvars = int(parts[2])
-            if nvars < 0:
-                raise ValueError(f"{src}: negative variable count: {nvars}")
+            nclauses = int(parts[3])
+            if nvars < 0 or nclauses < 0:
+                raise ValueError(f"{src}: negative DIMACS header count: {line!r}")
             continue
         if stripped.startswith("c") or not stripped:
             continue

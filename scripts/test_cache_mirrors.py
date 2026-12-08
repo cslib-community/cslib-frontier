@@ -907,27 +907,43 @@ class CandidateRevisionsTests(unittest.TestCase):
         self.assertLess(revs.index(mid2), revs.index(extra1))
         self.assertLess(revs.index(extra1), revs.index(base))
 
-    def test_candidate_revisions_bounds_git_rev_list_and_handles_zero_limit(self):
-        for i in range(25):
-            self.commit("f", str(i), f"c{i}", timestamp=1_700_000_000 + i)
-        self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
-        captured = []
-        real_check_output = restore.subprocess.check_output
+    def test_candidate_revisions_zero_limit_and_deep_branch_clock_skew_invariants(self):
+        # Zero limit returns empty immediately without spawning git.
+        with patch.object(restore.subprocess, "check_output",
+                          side_effect=AssertionError("must not invoke git")):
+            self.assertEqual(restore.candidate_revisions(self.root, limit=0), [])
 
-        def spy(cmd, *args, **kwargs):
-            captured.append(cmd)
-            return real_check_output(cmd, *args, **kwargs)
+        # Merge-parent non-starvation at small limit on a 110-commit side branch.
+        old_base = self.commit("base", "0", "B", timestamp=1_700_009_000)
+        self.git("checkout", "-qb", "feature")
+        for i in range(110):
+            self.commit("feat", str(i), f"F{i}", timestamp=1_700_005_000 + i)
+        self.git("checkout", "-q", "main")
+        new_main = self.commit("main", "1", "M", timestamp=1_700_001_000)
+        self.git("checkout", "-q", "feature")
+        self.git("merge", "-q", "--no-ff", "-m", "merge main", "main", timestamp=1_700_010_000)
 
-        with patch.object(restore.subprocess, "check_output", side_effect=spy):
-            revs = restore.candidate_revisions(self.root, limit=3, stalled_limit=1)
-        self.assertEqual(len(revs), 3)
-        self.assertEqual(len(captured), 1)
-        self.assertIn("-n", captured[0])
-        n_idx = captured[0].index("-n")
-        self.assertEqual(
-            int(captured[0][n_idx + 1]),
-            (3 + 1) * restore.REV_LIST_SCAN_MULTIPLIER,
-        )
+        revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(new_main, revs)
+        self.assertLessEqual(revs.index(new_main), 2)
+
+        # Clock-skew topological invariant at small limit: ancestor `old_base` (with a newer
+        # timestamp than `main`) must never precede its own descendants on `main`.
+        self.git("checkout", "-qb", "skew-short", old_base)
+        self.commit("short", "1", "S1", timestamp=1_700_005_000)
+        self.git("checkout", "-qb", "skew-long", old_base)
+        descendants = []
+        for i in range(70):
+            descendants.append(self.commit("long", str(i), f"L{i}", timestamp=1_700_001_000 + i))
+        self.git("checkout", "-q", "skew-short")
+        self.git("merge", "-q", "--no-ff", "-m", "merge skew", "skew-long", timestamp=1_700_010_000)
+
+        skew_revs = restore.candidate_revisions(self.root, limit=10, stalled_limit=5)
+        self.assertIn(descendants[-2], skew_revs)
+        if old_base in skew_revs:
+            for desc in descendants:
+                if desc in skew_revs:
+                    self.assertLess(skew_revs.index(desc), skew_revs.index(old_base))
 
 
 @unittest.skipUnless(os.name == "posix", "owned process-group shutdown requires POSIX")

@@ -38,6 +38,11 @@ class CheckVmMapCountTests(unittest.TestCase):
             self.assertEqual(count, 2)
             self.assertGreaterEqual(needed, vma.DEFAULT_MIN_MAP_COUNT)
 
+        self.assertIsNotNone(vma.IMPORT_LINE.match("  public import CslibFrontier.Init  "))
+        for bad_line in ("import Init\n", "import\nInit", "public\nimport Init", "import Init\r"):
+            with self.subTest(bad_line=bad_line):
+                self.assertIsNone(vma.IMPORT_LINE.match(bad_line))
+
     def test_preflight_rejects_default_65530_limit_with_actionable_guidance(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
