@@ -141,7 +141,7 @@ theorem HasGapWithAdvice.indexed_extracted_advantage_negligible_of_isPPTOn {pair
     (hmass mask (fun value _ => hpositive value)) (seed n (choose n)) (hash n (choose n))
     (hhash n (choose n)) hdense (hslack n)
     (fun output => ProbComp.eval (test (n, advice n) (choose n) output))
-  rw [← coe_nndist, ← Game.advantage_eq_nndist] at hclose
+  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at hclose
   have hcompare := extractLabels_sequence_gap_of_extraction_le (pair.sample n)
     (maskedSample (pair.latentSample n)
       (fun value => pair.encode n value.1) Prod.snd mask)

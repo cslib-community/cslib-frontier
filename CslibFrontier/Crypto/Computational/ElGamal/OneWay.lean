@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Multiplicative ElGamal is one-way under CDH
@@ -133,15 +134,15 @@ theorem eval_owExperiment_elGamalExplicitCoinPKE (A : G → G × G → ProbComp 
         (elGamalOWToCDH ((fun γ : ZMod q => γ • g) <$> ($ᵗ ZMod q)) A)) := by
   simp only [PKE.owExperiment, ExplicitCoinPKE.toPKE, ExplicitCoinPKE.encrypt,
     elGamalExplicitCoinPKEWith, cdhExperiment, elGamalOWToCDH, ProbComp.eval_uniform, pmf_norm]
-  refine congrArg (PMF.bind _) (funext fun α => ?_)
+  pmf_swap with α
   rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun β => ?_)
+  pmf_swap with β
   rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (α * β))
     (fun δ => (ProbComp.eval (A (α • g) (β • g, δ • g))).bind fun x' =>
       PMF.pure (decide (δ • g - x' = (α * β) • g)))]
-  refine congrArg (PMF.bind _) (funext fun γ => ?_)
+  congr 1 with γ : 1
   simp only [Equiv.coe_addLeft, smul_smul, mul_comm β α, add_smul]
-  refine congrArg (PMF.bind _) (funext fun x' => ?_)
+  congr 1 with x' : 1
   have hsub : ((α * β) • g + γ • g - x' = (α * β) • g) ↔ x' = γ • g := by
     rw [sub_eq_iff_eq_add, eq_comm, add_left_cancel_iff, eq_comm]
   simp [hsub]

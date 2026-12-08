@@ -675,23 +675,13 @@ private noncomputable def bernAndOrEnt (p : ℝ) (S : Finset (Fin 4)) : ℝ :=
 private theorem entVec_bernAndOr_singletons (p : I)
     {S : Finset (Fin 4)} (hS : S = {0} ∨ S = {1} ∨ S = {2} ∨ S = {3}) :
     entVec (bernAndOrPMF p) S = bernAndOrEnt p S := by
-  have hcomp : entVec (bernAndOrPMF p) S =
-      entropy ((bernPairPMF p).map (S.restrict ∘ andOrTuple)) := by
-    unfold entVec bernAndOrPMF
-    rw [PMF.map_comp]
-  rw [hcomp]
   have hsingle : ∀ (k : Fin 4) (b : Bool × Bool → Bool) (q : ℝ),
       (∀ xy, andOrTuple xy k = b xy) →
       (∑ xy : Bool × Bool, if b xy = true then pairWeight p xy else 0) = q →
-      entropy ((bernPairPMF p).map (({k} : Finset (Fin 4)).restrict ∘ andOrTuple)) =
-        Real.binEntropy q / Real.log 2 := by
+      entVec (bernAndOrPMF p) {k} = Real.binEntropy q / Real.log 2 := by
     intro k b q hbk hq
-    exact entropy_bernPair_map_bool p
-      (g := fun t _ => t) (fun _ _ h => congrFun h ⟨k, Finset.mem_singleton_self k⟩)
-      (b := b) (fun xy => funext fun ⟨i, hi⟩ => by
-        have hik : i = k := Finset.mem_singleton.mp hi
-        subst hik
-        exact hbk xy) hq
+    rw [entVec_singleton, bernAndOrPMF, PMF.map_comp]
+    exact entropy_bernPair_map_bool p (g := id) Function.injective_id (b := b) hbk hq
   rcases hS with rfl | rfl | rfl | rfl
   · rw [show bernAndOrEnt p {0} = Real.binEntropy p / Real.log 2 by
       unfold bernAndOrEnt
@@ -723,7 +713,7 @@ private theorem entVec_bernAndOr_singletons (p : I)
       ring)
 
 private theorem entropy_bernPair_pair_fin3 (p : I)
-    (a b : Fin 4) (hab : a ≠ b) (c : Bool × Bool → Fin 3) (g0 g1 : Fin 3 → Bool)
+    (a b : Fin 4) (c : Bool × Bool → Fin 3) (g0 g1 : Fin 3 → Bool)
     (hfg : ∀ xy, andOrTuple xy a = g0 (c xy) ∧ andOrTuple xy b = g1 (c xy))
     (hg : Function.Injective fun k => (g0 k, g1 k)) (w0 w1 w2 : ℝ)
     (h0 : (∑ xy : Bool × Bool, if c xy = 0 then pairWeight p xy else 0) = w0)
@@ -731,21 +721,9 @@ private theorem entropy_bernPair_pair_fin3 (p : I)
     (h2 : (∑ xy : Bool × Bool, if c xy = 2 then pairWeight p xy else 0) = w2) :
     entVec (bernAndOrPMF p) {a, b} =
       (Real.negMulLog w0 + Real.negMulLog w1 + Real.negMulLog w2) / Real.log 2 := by
-  unfold entVec bernAndOrPMF
-  rw [PMF.map_comp]
-  exact entropy_bernPair_map_fin3 p
-    (f := ({a, b} : Finset (Fin 4)).restrict ∘ andOrTuple)
-    (g := fun k ⟨i, _⟩ => if i = a then g0 k else g1 k)
-    (fun k₁ k₂ heq => hg (Prod.ext
-      (by simpa using congrFun heq ⟨a, by simp⟩)
-      (by simpa [hab.symm] using congrFun heq ⟨b, by simp⟩)))
-    (c := c)
-    (fun xy => funext fun ⟨i, hi⟩ => by
-      rcases Finset.mem_insert.mp hi with rfl | hi'
-      · simp [(hfg xy).1]
-      · have hib : i = b := Finset.mem_singleton.mp hi'
-        subst hib
-        simp [hab.symm, (hfg xy).2]) w0 w1 w2 h0 h1 h2
+  rw [entVec_pair, bernAndOrPMF, PMF.map_comp]
+  exact entropy_bernPair_map_fin3 p (g := fun k => (g0 k, g1 k)) hg (c := c)
+    (fun xy => Prod.ext (hfg xy).1 (hfg xy).2) w0 w1 w2 h0 h1 h2
 
 private theorem entVec_bernAndOr_pair_and (p : I) {k : Fin 4} (hk : k = 0 ∨ k = 1) :
     entVec (bernAndOrPMF p) {k, 2} = (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
@@ -755,14 +733,14 @@ private theorem entVec_bernAndOr_pair_and (p : I) {k : Fin 4} (hk : k = 0 ∨ k 
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
     ring
   rcases hk with rfl | rfl
-  · rw [entropy_bernPair_pair_fin3 p 0 2 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 0 2
       (fun xy => if !xy.1 then 0 else if !xy.2 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
       (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
       (by simp [pairWeight, Fintype.sum_prod_type]), hid]
-  · rw [entropy_bernPair_pair_fin3 p 1 2 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 1 2
       (fun xy => if !xy.2 then 0 else if !xy.1 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
       (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
@@ -778,14 +756,14 @@ private theorem entVec_bernAndOr_pair_or (p : I) {k : Fin 4} (hk : k = 0 ∨ k =
     rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
     ring
   rcases hk with rfl | rfl
-  · rw [entropy_bernPair_pair_fin3 p 0 3 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 0 3
       (fun xy => if xy.1 then 0 else if xy.2 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
       (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
       (by simp [pairWeight, Fintype.sum_prod_type]), hid]
-  · rw [entropy_bernPair_pair_fin3 p 1 3 (by decide)
+  · rw [entropy_bernPair_pair_fin3 p 1 3
       (fun xy => if xy.2 then 0 else if xy.1 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
       (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
@@ -826,7 +804,7 @@ private theorem entVec_bernAndOr_pairs (p : I)
         2 * (Real.binEntropy p / Real.log 2) - 2 * (p : ℝ) * (1 - p) by
       unfold bernAndOrEnt
       rw [show bernAndOrTag {2, 3} = 6 by decide]]
-    rw [entropy_bernPair_pair_fin3 p 2 3 (by decide)
+    rw [entropy_bernPair_pair_fin3 p 2 3
       (fun xy => if !(xy.1 || xy.2) then 0 else if !(xy.1 && xy.2) then 1 else 2)
       ![false, false, true] ![false, true, true] (by decide) (by decide)
       ((1 - (p : ℝ)) * (1 - p)) (2 * ((p : ℝ) * (1 - p))) ((p : ℝ) * p)

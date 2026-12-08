@@ -132,7 +132,7 @@ theorem cex_parity_len_zero :
   · intro σ B
     have heq : ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => true) B false) =
         ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => true) B true) := rfl
-    rw [Experiment.advantage, Game.advantage, heq, nndist_self]
+    rw [Experiment.advantage, Game.advantage, heq, nnDist_self]
 
 /-- Shows `hvalid` is needed in `parityAdvantage_eq_half_mul_advantage_parityReduction`:
 even at `L = 1`, when `valid` rejects all pairs, the identity cipher gives `Parityadv = 1/2` while
@@ -152,7 +152,7 @@ theorem cex_parity_invalid :
   have heq : ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => false) B false) =
       ProbComp.eval (Cipher.oneTimeExperiment E (pure ()) (fun _ _ => false) B true) := by
     simp only [Cipher.oneTimeExperiment, lrExperiment, Bool.false_eq_true, ↓reduceIte]
-  rw [Experiment.advantage, Game.advantage, heq, nndist_self]
+  rw [Experiment.advantage, Game.advantage, heq, nnDist_self]
 
 private theorem parityWordAdvantage_msgLen_zero (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool)) (n : ℕ) :

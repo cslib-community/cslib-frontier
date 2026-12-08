@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Probability.Independence.Basic
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Uniform
@@ -31,6 +32,8 @@ use it for a value that is uniform and independent of an adversary's view.
 
 * `Cslib.Probability.PMF.indepFun_iff_map_pair_eq_bind`: factorization of the joint PMF is
   Mathlib's measure-theoretic independence.
+* `Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second`: a second-stage law that retains the
+  first observation and samples from a fixed distribution gives independent observations.
 * `Cslib.Probability.PMF.IndepUniform.map_snd`: the second observable is uniform.
 * `Cslib.Probability.PMF.IndepUniform.of_shift`: under the uniform law on a finite additive group,
   an observable that a family of translations shifts by `c` is uniform and independent of every
@@ -46,6 +49,15 @@ namespace Cslib.Probability.PMF
 open MeasureTheory ProbabilityTheory
 
 variable {Ω α β : Type*}
+
+/-- If each second-stage law reports the first-stage observation and an independent draw from
+`q`, the joint observations have the product law of `p.map first` and `q`. -/
+theorem map_bind_pair_eq_of_fixed_second {Ω' : Type*} (p : PMF Ω) (k : Ω → PMF Ω')
+    (observe : Ω' → α × β) (first : Ω → α) (q : PMF β)
+    (h : ∀ z ∈ p.support, (k z).map observe = q.map (first z, ·)) :
+    (p.bind k).map observe = (p.map first).bind fun a => q.map (a, ·) := by
+  rw [PMF.map_bind, PMF.bind_map]
+  exact PMF.bind_congr_on_support _ _ _ h
 
 /-- A factorization of the joint PMF is Mathlib's measure-theoretic independence. -/
 theorem indepFun_iff_map_pair_eq_bind

@@ -11,10 +11,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Truncat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListPrimitives
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Resources of the truncation-order reduction
@@ -179,22 +177,16 @@ theorem engineCertificate_le (cc : NativeCertificate core (encCore encT) (encLis
         (engineCertificate core cc).space (fl, P, ℓ, r, G) ≤
           K * ((encEngine encT (fl, P, ℓ, r, G)).length + Yb + 1) ^ K + Q := by
   -- The polynomial-time pieces.
-  have hcN : ComputableInPolyTime
-      (fun ((_, _, ℓ, _, G) : List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) =>
-        DescribedNetwork.pointCount ℓ G) (encEngine encT) encNat :=
-    ComputableInPolyTime.unary_to_binary.comp pointCount_polyTime
+  have hcN := ComputableInPolyTime.unary_to_binary.comp (pointCount_polyTime (encT := encT))
   have hcI : ComputableInPolyTime
       (fun y : List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T => (y, ([] : List (List ℕ))))
-      (encEngine encT) (encProd (encEngine encT) (encList (encList encNat))) :=
-    ComputableInPolyTime.id'.prod (ComputableInPolyTime.const [])
+      (encEngine encT) (encProd (encEngine encT) (encList (encList encNat))) := by polytime
   have hcA : ComputableInPolyTime
       (fun p : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) => p.2.1)
-      (encEngineState encT) (encEngine encT) :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
+      (encEngineState encT) (encEngine encT) := by polytime
   have hcC : ComputableInPolyTime
       (fun p : ℕ × ((List ℕ × ℕ × ℕ × ℕ × DescribedNetwork T) × List (List ℕ)) => p.2.2)
-      (encEngineState encT) (encList (encList encNat)) :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)
+      (encEngineState encT) (encList (encList encNat)) := by polytime
   have hcB := ComputableInPolyTime.snoc (encList encNat)
   obtain ⟨pN, hpN, mN, bN⟩ := exists_mono_poly_cert hcN
   obtain ⟨pI, hpI, mI, bI⟩ := exists_mono_poly_cert hcI
@@ -325,12 +317,9 @@ theorem specEntryCertificate_le :
           K * ((encProd (encSpecDesc encT) encBits ((t, P, ℓ, fl, ζ), bs)).length +
             (encList encNat (entry t bs)).length + 1) ^ K := by
   have hcD : ComputableInPolyTime (fun q : SpecDesc T × List Bool => q.1.2)
-      (encProd (encSpecDesc encT) encBits) encSpecData :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)
+      (encProd (encSpecDesc encT) encBits) encSpecData := by polytime
   have hcE : ComputableInPolyTime (fun q : SpecDesc T × List Bool => (q.1.1, q.2))
-      (encProd (encSpecDesc encT) encBits) (encProd encT encBits) :=
-    ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _)
+      (encProd (encSpecDesc encT) encBits) (encProd encT encBits) := by polytime
   obtain ⟨pD, hpD, mD, bD⟩ := exists_mono_poly_cert hcD
   obtain ⟨pE, hpE, mE, bE⟩ := exists_mono_poly_cert hcE
   obtain ⟨pH, hpH, mH, bH⟩ := exists_mono_poly_cert horner_polyTime
