@@ -17,7 +17,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Crypto.Game.FourHop
-import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Uniform
@@ -32,8 +31,11 @@ Original Lean formalization of batch multi-user, multi-challenge IND-CPA securit
 multiplicative group-element ElGamal over any `DecodablePrimeOrderGroupFamily`, building on the
 Multi-DDH (I) random self-reduction of [BonehShoup2023] (Section 10.11, Exercises 10.8, 10.9, and
 10.11, pp. 425–426) and the single-user group-element ElGamal formulation of `ElGamal.Decodable`
-([BonehShoup2023], Section 11.5, Exercise 11.5(a), p. 459), motivated by the tight multi-user
-DDH paradigm of [BellareBoldyrevaMicali2000] (no numbered theorem locator is claimed from
+([BonehShoup2023], Section 11.5, Exercise 11.5(a), p. 459), alongside the closest textbook
+formulation in [BonehShoup2023] (Exercise 11.11, pp. 461–462, using Exercise 10.11; unlike
+Exercise 11.11's adaptive multi-key oracle, this module formalizes the explicit batch-only
+restriction with a total `challenges n` cap and explicit `ProbComp` sampling error), and motivated
+by [BellareBoldyrevaMicali2000] (no numbered theorem locator is claimed from
 [BellareBoldyrevaMicali2000], whose proceedings PDF was not inspected locally).
 
 This module provides:
@@ -95,7 +97,8 @@ steps toward `DDH.multiUserBatchProb_indcpa`, not executable-scheme endpoints):
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 10.11, Exercises 10.8, 10.9, and 10.11 (pp. 425–426);
-  Section 11.5, Exercise 11.5(a) (p. 459).
+  Section 11.5, Exercise 11.5(a) (p. 459); Exercise 11.11 (pp. 461–462, adaptive multi-key
+  counterpart using Exercise 10.11).
 * [M. Bellare, A. Boldyreva, S. Micali, *Public-Key Encryption in a Multi-User Setting: Security
   Proofs and Improvements*, EUROCRYPT 2000][BellareBoldyrevaMicali2000], background motivation for
   tight multi-user ElGamal IND-CPA security under DDH.
@@ -183,11 +186,6 @@ end Encodings
 
 section SharedHelpers
 
-private theorem encCarrierList_eq_map (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (l : List (F.Carrier d)) :
-    encList ⟨F.encode d, F.encode_injective d⟩ l = encList encBits (l.map (F.encode d)) := by
-  simp [encList, List.flatMap_map, Function.comp_def]
-
 private theorem elemGuard_eq_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
     (m : List Bool) (hm : F.isElem (d, m) = true) :
     ∃ x : ZMod (F.order d), m = F.encode d (x • F.generator d) := by
@@ -230,8 +228,9 @@ private theorem computableInPolyTime_multiDDHPKInput (F : DecodablePrimeOrderGro
     ComputableInPolyTime.of_eq fun x => by
       simp [toRaw, encRaw, F.encMultiDDHInput_apply, encProd_apply, F.encList_encMultiDDHBlock]
   exact (hproj.comp hraw).of_enc_eq fun x => by
-    simp [multiDDHPKInput, encMultiUserPKInput_apply, encProd_apply,
-      encCarrierList_eq_map, proj, toRaw]
+    simp only [multiDDHPKInput, encMultiUserPKInput_apply, encProd_apply, proj, toRaw]
+    rw [encList_eq_encList_bits_map]
+    simp [List.map_map, Function.comp_def]
 
 end SharedHelpers
 
@@ -264,6 +263,7 @@ targeting user `i < u` with valid group-element messages checked by `F.isElem`. 
     queries.all fun qry =>
       decide (qry.userIdx < u) && F.isElem (d, qry.leftMsg) && F.isElem (d, qry.rightMsg)
 
+/-- Checking batch challenge-query admissibility runs in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_batchQueriesValid {α : Type} {enc : α ↪ List Bool}
     {u q : α → ℕ} {d : α → F.Desc} {queries : α → List MultiUserChallengeQuery}
     (hu : ComputableInPolyTime u enc encUnary)
@@ -289,8 +289,8 @@ targeting user `i < u` with valid group-element messages checked by `F.isElem`. 
   exact ComputableInPolyTime.bool_and.comp
     (hlen.prod (ComputableInPolyTime.allWith htest (hu.prod hd) hqueries))
 
-/-- Compute challenge ciphertexts for a batch query list given public keys `pks` and challenge
-exponents `β`. -/
+/-- Compute left (`bit = false`) or right (`bit = true`) challenge ciphertexts for `queries`
+given public keys `pks` and challenge exponents `β` (returning `[]` when `queries = []`). -/
 @[expose] def batchChallengeCts (bit : Bool) (d : F.Desc) (pks : List (F.Carrier d))
     (queries : List MultiUserChallengeQuery) (β : List (ZMod (F.order d))) : List (List Bool) :=
   queries.zipIdx.map fun (qry, k) =>
@@ -331,35 +331,7 @@ keys and `F.elGamalEncryptProb` for every challenge query. -/
   else
     return false
 
-/-- Multi-DDH distinguisher realizing the tight factor-`1` batch multi-user reduction
-(after [BonehShoup2023], Exercise 10.11, and [BellareBoldyrevaMicali2000]). -/
-@[expose] noncomputable def batchToMultiDDH (users challenges : ℕ → ℕ)
-    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) :
-    F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
-  fun n d blocks => do
-    let pks := blocks.map Prod.fst
-    let out ← A.choose n d pks
-    let ok := blocks.length == users n &&
-      blocks.all (fun b => b.2.length == challenges n) &&
-      F.batchQueriesValid (users n) (challenges n) d out.queries
-    let cts := if ok then
-      out.queries.zipIdx.map fun (qry, k) =>
-        let pair := (blocks.getD qry.userIdx (0, [])).2.getD k (0, 0)
-        let msg := if bit then qry.rightMsg else qry.leftMsg
-        encProd encBits encBits (F.encode d pair.1, F.add (d, F.encode d pair.2, msg))
-    else []
-    let ans ← A.guess n (if ok then out.advState else []) cts
-    return ok && ans
-
-end BatchDefinitions
-
-section BatchReductions
-
-variable {F : DecodablePrimeOrderGroupFamily}
-
-
-private def batchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
-    (users challenges : ℕ → ℕ) (bit : Bool)
+private def batchPostChooseDet (users challenges : ℕ → ℕ) (bit : Bool)
     (p : F.MultiDDHInput × MultiUserChoiceOut) : Bool × MultiUserGuessInput :=
   let x := p.1
   let out := p.2
@@ -375,6 +347,24 @@ private def batchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
           F.add (x.groupParameters, F.encode x.groupParameters pair.2, msg))
   else []
   (ok, ⟨x.secParam, if ok then out.advState else [], cts⟩)
+
+/-- Multi-DDH distinguisher realizing the tight factor-`1` batch multi-user reduction (after
+[BonehShoup2023], Exercises 10.11 and 11.11, and [BellareBoldyrevaMicali2000]). -/
+noncomputable def batchToMultiDDH (users challenges : ℕ → ℕ)
+    (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) :
+    F.toPrimeOrderGroupFamily.MultiDDHDistinguisher :=
+  fun n d blocks => do
+    let pks := blocks.map Prod.fst
+    let out ← A.choose n d pks
+    let q := F.batchPostChooseDet users challenges bit (⟨n, d, blocks⟩, out)
+    let ans ← A.guess q.2.secParam q.2.advState q.2.ciphertexts
+    return q.1 && ans
+
+end BatchDefinitions
+
+section BatchReductions
+
+variable {F : DecodablePrimeOrderGroupFamily}
 
 private def rawBatchPostChooseDet (F : DecodablePrimeOrderGroupFamily)
     (users challenges : ℕ → ℕ) (bit : Bool)
@@ -548,6 +538,7 @@ private theorem computableInPolyTime_batchPostChooseDet (F : DecodablePrimeOrder
     fun p => congrArg (encProd encBool encMultiUserGuessInput)
       (batchPostChooseDet_eq_raw F users challenges bit p)
 
+/-- `F.batchToMultiDDH` preserves strict uniform polynomial time (`IsPPT`). -/
 theorem MultiUserBatchAdversary.isPPT_batchToMultiDDH
     {users challenges : ℕ → ℕ}
     (husers : ComputableInPolyTime users encUnary encUnary)
@@ -569,7 +560,7 @@ theorem MultiUserBatchAdversary.isPPT_batchToMultiDDH
   exact (hchoose.bind_with (second := fun x out =>
     let q := batchPostChooseDet F users challenges bit (x, out)
     (fun ans => q.1 && ans) <$> A.guess q.2.secParam q.2.advState q.2.ciphertexts) hpost).congr
-    fun x => by simp [batchToMultiDDH, batchPostChooseDet, bind_pure_comp]
+    fun x => by simp [batchToMultiDDH, bind_pure_comp]
 
 private theorem iid_multiDDHRealBlockLaw_eq (d : F.Desc) (u q : ℕ) :
     PMF.iid (F.multiDDHRealBlockLaw d q) u =
@@ -707,11 +698,10 @@ private theorem multiDDHRealGame_batchToMultiDDH (setup : ℕ → PMF F.Desc)
   rw [iid_multiDDHRealBlockLaw_eq]
   simp only [pmf_norm]
   congr 1; funext α
-  simp only [batchToMultiDDH, ProbComp.eval_bind, ProbComp.eval_pure, List.map_ofFn,
-    Function.comp_def]
+  simp only [batchToMultiDDH, batchPostChooseDet, ProbComp.eval_bind, ProbComp.eval_pure,
+    List.map_ofFn, Function.comp_def]
   rw [PMF.bind_comm]
   congr 1; funext out
-  have hlen_u : ((List.ofFn (α · • F.generator d)).length == users n) = true := by simp
   have hall_q : ∀ β : Fin (users n) × Fin (challenges n) → ZMod (F.order d),
       (List.ofFn fun i : Fin (users n) => (α i • F.generator d,
         List.ofFn fun j : Fin (challenges n) =>
@@ -827,8 +817,8 @@ private theorem multiDDHRandomGame_batchToMultiDDH_false_eq_true (setup : ℕ �
   simp only [pmf_norm]
   congr 1; funext α
   congr 1; funext β
-  simp only [batchToMultiDDH, ProbComp.eval_bind, ProbComp.eval_pure, List.map_ofFn,
-    Function.comp_def]
+  simp only [batchToMultiDDH, batchPostChooseDet, ProbComp.eval_bind, ProbComp.eval_pure,
+    List.map_ofFn, Function.comp_def]
   rw [PMF.bind_comm, PMF.bind_comm (PMF.uniformOfFintype _)]
   congr 1; funext out
   by_cases hvalid : F.batchQueriesValid (users n) (challenges n) d out.queries = true
@@ -883,6 +873,8 @@ private theorem advantage_multiUserBatchGame_le_multiDDH (setup : ℕ → PMF F.
       [F.multiDDHRandomGame setup users challenges (F.batchToMultiDDH users challenges A false) n]
     using [h0, h1]
 
+/-- Unconditional tight concrete reduction from ideal-sampling `multiUserBatchGame` to
+single-instance `DDH`, with zero `users n * challenges n` hybrid loss. -/
 theorem advantage_multiUserBatchGame_le_ddh (setup : ℕ → PMF F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (n : ℕ) :
@@ -991,28 +983,6 @@ private theorem advantage_mapM_elGamalEncryptProb_le (d : ℕ → F.Desc) (n : �
             List.map_map, Function.comp_def, List.getD_cons_zero, List.getD_cons_succ] using htail
       _ = ((rest.length + 1 : ℕ) : ℝ≥0) / 2 ^ n := by push_cast; ring
 
-/-- Sampling `u` public-key exponents with `F.sampleExp` instead of exactly uniformly costs at
-most `u / 2 ^ n` in advantage, for any continuation `k` on the exponent list. -/
-private theorem advantage_replicate_sampleExp_iid_le (d : ℕ → F.Desc) (u n : ℕ)
-    (k : List (ZMod (F.order (d n))) → Game) :
-    Game.advantage
-      ((ProbComp.eval (OracleComp.replicate u (F.sampleExp n (d n)))).bind
-        (k ∘ List.map Nat.cast))
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order (d n)))) u).bind fun α =>
-        k (List.ofFn α)) ≤ (u : ℝ≥0) * (1 / 2 ^ n) := by
-  have hmap := Game.advantage_replicate_iid_le u
-    ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))
-    (PMF.uniformOfFintype (ZMod (F.order (d n))))
-    (fun k => by
-      rw [ProbComp.eval_map, PMF.bind_map]
-      exact F.advantage_bind_sampleExp_le n (d n) k) k
-  have hrep_map :
-      ProbComp.eval (OracleComp.replicate u
-        ((Nat.cast : ℕ → ZMod (F.order (d n))) <$> F.sampleExp n (d n))) =
-      (ProbComp.eval (OracleComp.replicate u (F.sampleExp n (d n)))).map (List.map Nat.cast) := by
-    simp [OracleComp.replicate_map, ProbComp.eval_map]
-  rwa [hrep_map, PMF.bind_map] at hmap
-
 private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
     (A : MultiUserBatchAdversary F.toPrimeOrderGroupFamily) (bit : Bool) (n : ℕ) :
@@ -1041,8 +1011,10 @@ private theorem advantage_multiUserBatchProbGame_rep_le (d : ℕ → F.Desc)
     rw [hdo]
     simp [List.map_map, Function.comp_def, apply_ite ProbComp.eval, ProbComp.eval_bind,
       ProbComp.eval_pure]
-  rw [hlhs]
-  exact F.advantage_replicate_sampleExp_iid_le d (users n) n k_α
+  rw [hlhs, ProbComp.eval_replicate_iid, PMF.bind_map]
+  simp only [Function.comp_def, List.map_ofFn]
+  exact (F.advantage_bind_iid_sampleExp_le n (d n) (users n)
+    (fun α => k_α (List.ofFn α))).trans_eq (div_eq_mul_one_div _ _)
 
 private theorem advantage_multiUserBatchProbGame_multiUserBatchGame_le (d : ℕ → F.Desc)
     (users challenges : ℕ → ℕ)
