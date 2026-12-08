@@ -12,6 +12,7 @@ Agent source checks are never classified as `human_reviewed` (`AGENTS.md`, Revie
 from __future__ import annotations
 
 import argparse
+import bisect
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -196,6 +197,11 @@ TOPIC_MAP = _build_topic_map()
 MODULE_RE = re.compile(r"CslibFrontier(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 REGISTRY_FILE_RE = re.compile(r"CslibFrontierResults(?:/[A-Za-z0-9_]+)+\.lean")
 REGISTER_CMD_RE = re.compile(r'^register_result\s+"([^"]+)"\s+where\b', re.M)
+_MASKED_REGISTER_CMD_RE = re.compile(r'^register_result\s+"[^"]*"\s+where\b', re.M)
+_IMPORT_RE = re.compile(
+    r"^[ \t]*(?:(?:public|private|meta)\s+)*import\s+(?:all\s+)?(CslibFrontier\.[A-Za-z0-9_.]+)",
+    re.M,
+)
 
 _LEGACY_CHECK_CLAUSE_RE = re.compile(
     r"(?:^|[.;]\s*)("
@@ -354,15 +360,35 @@ def registry_source_files(root: Path = ROOT) -> list[Path]:
     return files
 
 
+def _newline_offsets(text: str) -> list[int]:
+    """Sorted 0-based offsets of every `\\n` in `text`, for `O(log n)` line-number lookups."""
+    offsets: list[int] = []
+    pos = text.find("\n")
+    while pos != -1:
+        offsets.append(pos)
+        pos = text.find("\n", pos + 1)
+    return offsets
+
+
+def _line_number(newline_offsets: list[int], pos: int) -> int:
+    """1-based line number of 0-based character offset `pos` given `_newline_offsets(text)`."""
+    return bisect.bisect_left(newline_offsets, pos) + 1
+
+
 def resolve_registry_locations(root: Path = ROOT) -> dict[str, tuple[str, int]]:
     """Map each result slug declared under `CslibFrontierResults/` to `(rel_path, line)`."""
     locations: dict[str, tuple[str, int]] = {}
     for path in registry_source_files(root):
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8")
-        for match in REGISTER_CMD_RE.finditer(text):
-            line = text.count("\n", 0, match.start()) + 1
-            locations.setdefault(match.group(1), (rel, line))
+        masked = mask_comments_and_strings(text)
+        newlines = _newline_offsets(text)
+        for match in _MASKED_REGISTER_CMD_RE.finditer(masked):
+            id_m = REGISTER_CMD_RE.match(text, match.start())
+            if not id_m:
+                continue
+            line = _line_number(newlines, match.start())
+            locations.setdefault(id_m.group(1), (rel, line))
     return locations
 
 
@@ -677,6 +703,41 @@ def mask_comments_and_strings(text: str) -> str:
     return _mask_strings(check_hygiene.masks(text)[0])
 
 
+class _MalformedFieldError(ValueError):
+    """Raised when a bracketed `register_result` field is present but syntactically malformed."""
+
+
+def _extract_bracket_field(field: str, masked: str) -> tuple[int, int] | None:
+    """Return `(inner_start, inner_end)` for a balanced `field := [...]` clause in `masked`.
+
+    `masked` must already have comments and string interiors blanked so brackets inside prose or
+    comments cannot skew nesting. Returns `None` if `field :=` is absent; raises
+    `_MalformedFieldError` if `field :=` is present without a balanced `[...]` list or repeats.
+    """
+    pattern = re.compile(rf"(?<![.\w]){field}\s*:=\s*")
+    m = pattern.search(masked)
+    if not m:
+        return None
+    pos = m.end()
+    if pos >= len(masked) or masked[pos] != "[":
+        raise _MalformedFieldError(f"Expected '[' after `{field} :=`")
+    depth = 1
+    i = pos + 1
+    n = len(masked)
+    while i < n and depth > 0:
+        ch = masked[i]
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                if pattern.search(masked, i + 1):
+                    raise _MalformedFieldError(f"Duplicate `{field} :=` field")
+                return pos + 1, i
+        i += 1
+    raise _MalformedFieldError(f"Unclosed '[' in `{field} :=`")
+
+
 def _extract_str_field(field: str, block: str, masked: str) -> str | None:
     """Read `field := "..."` at syntax level (ignoring matches inside comments or strings)."""
     m = re.search(rf"\b{field}\s*:=\s*", masked)
@@ -701,38 +762,40 @@ def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[di
         text = path.read_text(encoding="utf-8")
         comment_masked = check_hygiene.masks(text)[0]
         masked_file = _mask_strings(comment_masked)
-        imports = [
-            m.group(1)
-            for m in re.finditer(
-                r"^(?:public\s+)?import\s+(CslibFrontier\.[A-Za-z0-9_.]+)", masked_file, re.M
-            )
-        ]
-        matches = list(re.finditer(r'^register_result\s+"[^"]*"\s+where\b', masked_file, re.M))
+        newlines = _newline_offsets(text)
+        imports = list(dict.fromkeys(m.group(1) for m in _IMPORT_RE.finditer(masked_file)))
+        matches = list(_MASKED_REGISTER_CMD_RE.finditer(masked_file))
         for idx, match in enumerate(matches):
             start = match.start()
             end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+            line = _line_number(newlines, start)
             id_m = REGISTER_CMD_RE.match(text, start)
             if not id_m:
                 if strict:
-                    line = text.count("\n", 0, start) + 1
                     raise ValueError(f"Could not parse register_result header in {rel}:{line}")
                 continue
             slug = id_m.group(1)
             block = text[start:end]
             masked = masked_file[start:end]
-            line = text.count("\n", 0, start) + 1
             title = _extract_str_field("title", block, masked)
             topic = _extract_str_field("topic", block, masked)
             scope = _extract_str_field("scope", block, masked)
-            thms_m = re.search(r"\btheorems\s*:=\s*\[([^\]]*)\]", masked, re.S)
-            if title is None or topic is None or scope is None or not thms_m:
+            try:
+                thms_span = _extract_bracket_field("theorems", masked)
+                cors_span = _extract_bracket_field("corollaries", masked)
+                srcs_span = _extract_bracket_field("sources", masked)
+            except _MalformedFieldError as err:
+                if strict:
+                    raise ValueError(
+                        f"Could not parse register_result {slug!r} in {rel}:{line}: {err}"
+                    ) from err
+                continue
+            if title is None or topic is None or scope is None or thms_span is None:
                 if strict:
                     raise ValueError(
                         f"Could not parse register_result {slug!r} in {rel}:{line}"
                     )
                 continue
-            cors_m = re.search(r"\bcorollaries\s*:=\s*\[([^\]]*)\]", masked, re.S)
-            srcs_m = re.search(r"\bsources\s*:=\s*\[(.*?)\]\s*theorems\b", masked, re.S)
             orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", masked)
             rev_m = re.search(
                 r"\breview\s*:=\s*(\.?(?:recorded|agentReviewed|externalAgentReviewed|humanReviewed))\b",
@@ -743,11 +806,14 @@ def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[di
             def parse_idents(raw: str) -> list[str]:
                 return [tok.strip() for tok in raw.split(",") if tok.strip()]
 
-            theorems = parse_idents(thms_m.group(1))
-            corollaries = parse_idents(cors_m.group(1)) if cors_m else []
+            theorems = parse_idents(masked[thms_span[0] : thms_span[1]])
+            corollaries = (
+                parse_idents(masked[cors_span[0] : cors_span[1]]) if cors_span is not None else []
+            )
             sources = []
-            if srcs_m:
-                raw_srcs = comment_masked[start + srcs_m.start(1) : start + srcs_m.end(1)]
+            if srcs_span is not None:
+                src_start, src_end = srcs_span
+                raw_srcs = comment_masked[start + src_start : start + src_end]
                 for sm in _SOURCE_ITEM_RE.finditer(raw_srcs):
                     key, raw_thm, raw_loc = sm.groups()
                     sources.append(
@@ -763,9 +829,9 @@ def parse_source_registry(root: Path = ROOT, *, strict: bool = False) -> list[di
                     )
                 if strict:
                     expected_srcs = len(
-                        re.findall(r"\bpaper\s*:=", masked[srcs_m.start(1) : srcs_m.end(1)])
+                        re.findall(r"\bpaper\s*:=", masked[src_start:src_end])
                     )
-                    if len(sources) != expected_srcs:
+                    if len(sources) != expected_srcs or (raw_srcs.strip() and not sources):
                         raise ValueError(
                             f"Could not parse all source items for {slug!r} in {rel}:{line} "
                             f"(parsed {len(sources)} of {expected_srcs})"
@@ -805,8 +871,9 @@ def collect_from_source(root: Path | None = None) -> list[dict]:
 
 def bibliography_links(root: Path) -> dict[str, str]:
     text = (root / "references.bib").read_text(encoding="utf-8")
+    newlines = _newline_offsets(text)
     return {
-        m.group(1): REPOSITORY + "references.bib#L" + str(text.count("\n", 0, m.start()) + 1)
+        m.group(1): REPOSITORY + "references.bib#L" + str(_line_number(newlines, m.start()))
         for m in check_hygiene.BIB_KEY_RE.finditer(text)
     }
 

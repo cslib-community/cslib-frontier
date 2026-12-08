@@ -21,11 +21,15 @@ def record(directory):
         pending.replace(low)
 
 
-def main():
+def main(argv=None):
     directory = Path(os.environ["RUNNER_TEMP"]) / "lean-disk-sample"
-    mode = sys.argv[1]
+    args = sys.argv[1:] if argv is None else list(argv)
+    if len(args) != 1:
+        raise ValueError("Expected one measurement mode: start, sample, or report")
+    mode = args[0]
     if mode == "start":
-        directory.mkdir()
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "stop").unlink(missing_ok=True)
         initial = str(free_bytes())
         for name in ("initial", "minimum"):
             (directory / name).write_text(initial)
