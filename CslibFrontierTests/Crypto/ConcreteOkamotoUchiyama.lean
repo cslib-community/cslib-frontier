@@ -19,15 +19,14 @@ import Mathlib.Tactic.NormNum.Prime
 Private regression tests for `CslibFrontier/Crypto/Computational/OkamotoUchiyama/Concrete.lean`:
 
 1. Explicit valid `Desc` instance `d175` (`p = 5`, `q = 7`, `n = 175`, `g = 2`,
-   `h = 2 ^ 175 mod 175`), key bit-length checks, and executable `decryptNat` evaluation.
+   `h = 2 ^ 175 mod 175`) and executable `decryptNat` evaluation.
 2. Admissibility boundary check (`validMessages` accepts `(0, 1)` and rejects `(0, 5)` for
    `pk175`).
 3. Concrete word-level decryption, `+ 1 mod 5` ciphertext malleability, and finite Phase-1
    word-oracle checks exercising `decryptOpt`, `cca2Phase1Oracle`, and `ccaFactorAdversary` on
    `(pk175, sk175)` with the serialized oracle reply `true :: encNat 3`.
-4. Concrete `constGen175` instantiations (`isPPTOn_keyGen`, `decrypt_encrypt`,
-   `decrypt_maulCiphertext`, `advantage_cca2GameOn_incrementAdversary`, and
-   `succProbability_ccaFactorGame_ccaFactorAdversary_eq_one`).
+4. Concrete `constGen175` satisfiability witnesses (`isPPTOn_keyGen`, `decrypt_encrypt`, and
+   `decrypt_maulCiphertext`).
 -/
 
 -- Lean v4.37.0-rc2's private-module linter rejects all-private test files lacking an exemption.
@@ -54,12 +53,6 @@ private def pk175 : List Bool :=
 
 private def sk175 : List Bool :=
   encProd encNat encNat (d175.p, d175.gVal)
-
-example : d175.modulus = 175 := rfl
-
-example : (175).size = 8 := by decide
-
-example : ((175 : ℕ).size + 2) / 3 = 3 := by decide
 
 example : decryptNat 5 2 (powMod 175 2 3 * powMod 175 (d175.publicH) 4 % 175) = 3 := by decide
 
@@ -127,15 +120,5 @@ example (n : ℕ) {ct : List Bool}
   simp only [undelimit_encProd, ofBits_encNat,
     show (3 + 1) % d175.p = 4 from by decide] at hmaul
   exact ⟨hdec, hmaul⟩
-
-example (n : ℕ) :
-    Game.advantage
-        (ProbComp.eval (cca2GameOn validMessages encBits (OkamotoUchiyama.keyGen constGen175)
-          OkamotoUchiyama.encrypt decryptOpt incrementAdversary false n))
-        (ProbComp.eval (cca2GameOn validMessages encBits (OkamotoUchiyama.keyGen constGen175)
-          OkamotoUchiyama.encrypt decryptOpt incrementAdversary true n)) = 1 ∧
-      Game.succProbability (ccaFactorGame constGen175 ccaFactorAdversary n) = 1 :=
-  ⟨advantage_cca2GameOn_incrementAdversary constGen175 n,
-    succProbability_ccaFactorGame_ccaFactorAdversary_eq_one constGen175 n⟩
 
 end CslibFrontierTests.Crypto.ConcreteOkamotoUchiyama

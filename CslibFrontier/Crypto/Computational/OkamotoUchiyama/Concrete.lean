@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 public import CslibFrontier.Crypto.Computational.OkamotoUchiyama
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -24,15 +23,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import CslibFrontier.Tactic.SuppCases
-import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Word-level Okamoto–Uchiyama Encryption and 1-Query CCA Malleability and Factoring Attacks
@@ -213,27 +209,6 @@ private theorem Desc.modulus_pos (d : Desc) : 0 < d.modulus := by
 
 private theorem Desc.modulus_ne_zero (d : Desc) : d.modulus ≠ 0 := d.modulus_pos.ne'
 
-private theorem Desc.q_lt_two_mul_p (d : Desc) : d.q < 2 * d.p := by
-  have hp : 0 < d.p.size := Nat.size_pos.mpr d.p_prime.pos
-  have hlow : 2 ^ (d.p.size - 1) ≤ d.p := Nat.lt_size.mp (by omega)
-  have hhigh : d.q < 2 ^ d.p.size := d.size_eq ▸ Nat.lt_size_self d.q
-  have hpow : 2 ^ d.p.size = 2 * 2 ^ (d.p.size - 1) := by
-    rw [← pow_succ']
-    exact congrArg (2 ^ ·) (by omega)
-  omega
-
-private theorem Desc.lt_p_of_two_mul_cube_lt (d : Desc) {m : ℕ} (hm : 2 * m ^ 3 < d.modulus) :
-    m < d.p := by
-  have hlt : d.modulus < 2 * d.p ^ 3 := by
-    calc d.modulus = d.p ^ 2 * d.q := rfl
-      _ < d.p ^ 2 * (2 * d.p) :=
-          Nat.mul_lt_mul_of_pos_left d.q_lt_two_mul_p (pow_pos d.p_prime.pos 2)
-      _ = 2 * d.p ^ 3 := by ring
-  have hcube : m ^ 3 < d.p ^ 3 := by omega
-  by_contra hnot
-  have hle : d.p ≤ m := Nat.le_of_not_lt hnot
-  exact absurd (Nat.pow_le_pow_left hle 3) (Nat.not_le_of_lt hcube)
-
 private theorem two_pow_size_sub_one_lt {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) :
     2 ^ (r.size - 1) < r := by
   have hr0 : 0 < r.size := Nat.size_pos.mpr hr.pos
@@ -246,6 +221,27 @@ private theorem two_pow_size_sub_one_lt {r : ℕ} (hr : r.Prime) (hr2 : 2 < r) :
   · exfalso
     have heven : 2 ∣ 2 ^ (r.size - 1) := dvd_pow_self 2 (by omega)
     exact absurd ((hr.dvd_iff_eq (by omega)).mp (heq ▸ heven)) (by omega)
+
+private theorem Desc.two_pow_size_bounds (d : Desc) :
+    d.p < 2 ^ d.p.size ∧ 2 ^ d.p.size < 2 * d.p := by
+  have hkpos : 0 < d.p.size := Nat.size_pos.mpr d.p_prime.pos
+  have hlow := two_pow_size_sub_one_lt d.p_prime d.two_lt_p
+  have h2pow : 2 ^ d.p.size = 2 * 2 ^ (d.p.size - 1) := by
+    rw [← pow_succ']
+    exact congrArg (2 ^ ·) (by omega)
+  exact ⟨Nat.lt_size_self d.p, by omega⟩
+
+private theorem Desc.lt_p_of_two_mul_cube_lt (d : Desc) {m : ℕ} (hm : 2 * m ^ 3 < d.modulus) :
+    m < d.p := by
+  have hq : d.q < 2 * d.p := (d.size_eq ▸ Nat.lt_size_self d.q).trans d.two_pow_size_bounds.2
+  have hlt : d.modulus < 2 * d.p ^ 3 := by
+    calc d.modulus = d.p ^ 2 * d.q := rfl
+      _ < d.p ^ 2 * (2 * d.p) := Nat.mul_lt_mul_of_pos_left hq (pow_pos d.p_prime.pos 2)
+      _ = 2 * d.p ^ 3 := by ring
+  have hcube : m ^ 3 < d.p ^ 3 := by omega
+  by_contra hnot
+  have hle : d.p ≤ m := Nat.le_of_not_lt hnot
+  exact absurd (Nat.pow_le_pow_left hle 3) (Nat.not_le_of_lt hcube)
 
 private theorem Desc.size_div_three (d : Desc) : (d.modulus.size + 2) / 3 = d.p.size := by
   set k := d.p.size
@@ -279,15 +275,6 @@ private theorem Desc.size_div_three (d : Desc) : (d.modulus.size + 2) / 3 = d.p.
     omega
   have hs2 : d.modulus.size ≤ 3 * k := Nat.size_le.mpr hhighN
   omega
-
-private theorem Desc.two_pow_size_bounds (d : Desc) :
-    d.p < 2 ^ d.p.size ∧ 2 ^ d.p.size < 2 * d.p := by
-  have hkpos : 0 < d.p.size := Nat.size_pos.mpr d.p_prime.pos
-  have hlow := two_pow_size_sub_one_lt d.p_prime d.two_lt_p
-  have h2pow : 2 ^ d.p.size = 2 * 2 ^ (d.p.size - 1) := by
-    rw [← pow_succ']
-    exact congrArg (2 ^ ·) (by omega)
-  exact ⟨Nat.lt_size_self d.p, by omega⟩
 
 /-! ### The scheme on binary words -/
 
