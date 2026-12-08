@@ -200,7 +200,7 @@ private noncomputable def Channel.answerPosCompiler :
 /-- Retained answer-head read. Negative and out-of-range positions emit blank; nonnegative
 positions execute the charged unary-indexed suffix and head scans. -/
 private noncomputable def Channel.readCompiler :
-    NativeCompiler Channel.read eChannel Turing.MultiTapeTM.Universal.eSym := by
+    NativeCompiler Channel.read eChannel Turing.MultiTapeTM.Universal.eSym :=
   let nonnegative := NativeCompiler.intUnaryNonnegativeTest.comp Channel.answerPosCompiler
   let index := NativeCompiler.intUnaryPayloadCompiler.comp Channel.answerPosCompiler
   let suffix := (NativeCompiler.dropUnary encUnary).comp
@@ -210,37 +210,37 @@ private noncomputable def Channel.readCompiler :
   let present := (NativeCompiler.optionSome encUnary).comp value
   let blank := NativeCompiler.const eChannel Turing.MultiTapeTM.Universal.eSym none
   let lookup := NativeCompiler.ite empty blank present
-  refine (NativeCompiler.ite nonnegative lookup blank).ofOutputEq ?_
-  rintro ⟨query, answer, answerPos⟩
-  cases answerPos with
-  | ofNat position =>
-      by_cases h : position < answer.length
-      · have hnot : ¬ answer.length ≤ position := Nat.not_le.mpr h
-        simp [Channel.read, NativeCompiler.intUnaryPayload, h, hnot,
-          List.headD_eq_head?_getD, List.head?_drop,
-          Turing.MultiTapeTM.Universal.eSym, encSilentOption_some, encUnary_apply]
-      · have hle : answer.length ≤ position := Nat.le_of_not_gt h
-        simp [Channel.read, NativeCompiler.intUnaryPayload, h, hle,
-          Turing.MultiTapeTM.Universal.eSym]
-  | negSucc position =>
-      simp [Channel.read]
+  (NativeCompiler.ite nonnegative lookup blank).ofOutputEq fun input => by
+    rcases input with ⟨_, answer, answerPos⟩
+    cases answerPos with
+    | ofNat position =>
+        by_cases h : position < answer.length
+        · have hnot : ¬ answer.length ≤ position := Nat.not_le.mpr h
+          simp [Channel.read, NativeCompiler.intUnaryPayload, h, hnot,
+            List.headD_eq_head?_getD, List.head?_drop,
+            Turing.MultiTapeTM.Universal.eSym, encSilentOption_some, encUnary_apply]
+        · have hle : answer.length ≤ position := Nat.le_of_not_gt h
+          simp [Channel.read, NativeCompiler.intUnaryPayload, h, hle,
+            Turing.MultiTapeTM.Universal.eSym]
+    | negSucc position =>
+        simp [Channel.read]
 
 /-- Retained reply installation for one channel: clear the query, install the reply and reset the
 signed answer position to zero. -/
 private noncomputable def Channel.receiveCompiler :
-    NativeCompiler Channel.receive (encList encUnary) eChannel := by
+    NativeCompiler Channel.receive (encList encUnary) eChannel :=
   let query := NativeCompiler.const (encList encUnary) (encList encUnary) []
   let answer := NativeCompiler.identity (encList encUnary)
   let position := NativeCompiler.const (encList encUnary)
     Turing.MultiTapeTM.encIntUnary 0
-  exact query.pair (answer.pair position) |>.ofOutputEq fun _ => rfl
+  (query.pair (answer.pair position)).ofOutputEq fun _ => rfl
 
 /-- Retained one-channel local step, including query append and signed answer-head movement. -/
 private noncomputable def Channel.stepCompiler :
     NativeCompiler (fun input : ChannelStepInput =>
       let (channel, symbol, movement) := input
       channel.step symbol movement)
-      eChannelStepInput eChannel := by
+      eChannelStepInput eChannel :=
   let channel := NativeCompiler.first eChannel
     (encProd Turing.MultiTapeTM.Universal.eSym encSign)
   let action := NativeCompiler.second eChannel
@@ -250,7 +250,7 @@ private noncomputable def Channel.stepCompiler :
       ((NativeCompiler.optionToListCompiler encUnary).comp (pairFst action)))
   let moved := NativeCompiler.intMove.comp
     ((Channel.answerPosCompiler.comp channel).pair (pairSnd action))
-  exact (appended.pair ((Channel.answerCompiler.comp channel).pair moved)).ofOutputEq fun _ => rfl
+  (appended.pair ((Channel.answerCompiler.comp channel).pair moved)).ofOutputEq fun _ => rfl
 
 private theorem channelsZip_eq_mapIdx (channels : List Channel)
     (querySymbols : List (Option ℕ)) (answerMoves : List SignType) :
@@ -276,7 +276,7 @@ private noncomputable def ICfg.channelsStepCompiler :
         let (channels, querySymbols, answerMoves) := input
         channels.mapIdx fun operation channel =>
           channel.step (querySymbols.getD operation none) (answerMoves.getD operation 0))
-      eChannelsStepInput (encList eChannel) := by
+      eChannelsStepInput (encList eChannel) :=
   let channels := NativeCompiler.first (encList eChannel)
     (encProd (encList Turing.MultiTapeTM.Universal.eSym) (encList encSign))
   let actions := NativeCompiler.second (encList eChannel)
@@ -287,15 +287,15 @@ private noncomputable def ICfg.channelsStepCompiler :
     (NativeCompiler.identity encChannelSymbol)).comp (channels.pair (pairFst actions))
   let channelSymbol := NativeCompiler.first encChannelSymbol encSign
   let channelSymbolStep : NativeCompiler
-      (fun input : (Channel × Option ℕ) × SignType => input.1.1.step input.1.2 input.2)
+      (fun ((channel, symbol), move) => channel.step symbol move)
       (encProd encChannelSymbol encSign) eChannel :=
     Channel.stepCompiler.comp
       ((pairFst channelSymbol).pair ((pairSnd channelSymbol).pair
         (NativeCompiler.second encChannelSymbol encSign)))
   let stepped := (NativeCompiler.listZipWithLeftCompiler .zero encChannelSymbol encSign
     eChannel channelSymbolStep).comp (withQueries.pair (pairSnd actions))
-  exact stepped.ofOutputEq fun input =>
-    congrArg (encList eChannel) (channelsZip_eq_mapIdx input.1 input.2.1 input.2.2).symm
+  stepped.ofOutputEq fun (channels, querySymbols, answerMoves) =>
+    congrArg (encList eChannel) (channelsZip_eq_mapIdx channels querySymbols answerMoves).symm
 
 /-- Retained answer-head reads, executing the named channel-read callback once per channel. -/
 private noncomputable def ICfg.answerSymbolsCompiler :
@@ -317,12 +317,12 @@ private noncomputable def ICfg.keyCompiler :
     NativeCompiler (fun input : KeyInput =>
       let (word, cfg, state) := input
       cfg.key word state)
-      eKeyInput eKey := by
+      eKeyInput eKey :=
   let word := NativeCompiler.first (encList encUnary) (encProd eICfg encUnary)
   let tail := NativeCompiler.second (encList encUnary) (encProd eICfg encUnary)
   let cfg := pairFst tail
   let inputHead := NativeCompiler.inputSymbol.comp (word.pair (ICfg.inputPosCompiler.comp cfg))
-  exact ((pairSnd tail).pair (inputHead.pair
+  ((pairSnd tail).pair (inputHead.pair
     ((ICfg.workSymbolsCompiler.comp cfg).pair (ICfg.answerSymbolsCompiler.comp cfg)))).ofOutputEq
       fun _ => rfl
 
@@ -335,28 +335,32 @@ noncomputable def ICfg.receiveCompiler (r : ℕ) :
         let (cfg, operation, next, reply) := input
         cfg.receive operation next reply)
       (encProd eICfg (encProd (eOperation r)
-        (encProd encUnary (encList encUnary)))) eICfg := by
+        (encProd encUnary (encList encUnary)))) eICfg :=
   let encTail := encProd (eOperation r) (encProd encUnary (encList encUnary))
   let cfg := NativeCompiler.first eICfg encTail
   let tail := NativeCompiler.second eICfg encTail
   let operationNat := (pairFst tail).ofOutputEq (encOut := encUnary)
-    (g := fun input : ICfg × (Fin r × (ℕ × List ℕ)) => input.2.1.val) fun _ => rfl
+    (g := fun input : ICfg × (Fin r × (ℕ × List ℕ)) =>
+      let (_, operation, _, _) := input
+      operation.val)
+    fun (_, _, _, _) => rfl
   let nextReply := pairSnd tail
   let updatedChannels := (NativeCompiler.listReplaceUnaryCompiler eChannel).comp
     ((ICfg.channelsCompiler.comp cfg).pair
       (operationNat.pair (Channel.receiveCompiler.comp (pairSnd nextReply))))
   let control := (NativeCompiler.optionSome (encSilentOption encUnary)).comp
     ((NativeCompiler.optionSome encUnary).comp (pairFst nextReply))
-  exact (control.pair ((ICfg.inputPosCompiler.comp cfg).pair
+  (control.pair ((ICfg.inputPosCompiler.comp cfg).pair
     ((ICfg.workTapesCompiler.comp cfg).pair
-      ((ICfg.outputCompiler.comp cfg).pair updatedChannels)))).ofOutputEq fun _ => rfl
+      ((ICfg.outputCompiler.comp cfg).pair updatedChannels)))).ofOutputEq
+    fun (_, _, _, _) => rfl
 
 /-- Retained first-order local halt, preserving every field except control. -/
-private noncomputable def ICfg.haltCompiler : NativeCompiler ICfg.halt eICfg eICfg := by
+private noncomputable def ICfg.haltCompiler : NativeCompiler ICfg.halt eICfg eICfg :=
   let halted := NativeCompiler.const eICfg (encSilentOption (encSilentOption encUnary)) none
   let fields := halted.pair (ICfg.inputPosCompiler.pair
     (ICfg.workTapesCompiler.pair (ICfg.outputCompiler.pair ICfg.channelsCompiler)))
-  exact fields.ofOutputEq fun _ => rfl
+  fields.ofOutputEq fun _ => rfl
 
 /-- Total ordinary-step payload with the explicit inhabited default on query actions. -/
 private def Act.stepPayload (action : Act) : StepPayload :=
@@ -393,7 +397,7 @@ private noncomputable def commandQueryPayloadCompiler :=
 private noncomputable def ICfg.nextIControlCompiler :
     NativeCompiler (fun input : ℕ × Option ℕ => nextIControl input.1 input.2)
       (encProd encUnary Turing.MultiTapeTM.Universal.eSym)
-      (encSilentOption Turing.MultiTapeTM.Universal.eSym) := by
+      (encSilentOption Turing.MultiTapeTM.Universal.eSym) :=
   let states := NativeCompiler.first encUnary Turing.MultiTapeTM.Universal.eSym
   let next := NativeCompiler.second encUnary Turing.MultiTapeTM.Universal.eSym
   let hasNext := (NativeCompiler.optionIsSomeTest encUnary).comp next
@@ -404,11 +408,12 @@ private noncomputable def ICfg.nextIControlCompiler :
   let halt := NativeCompiler.const
     (encProd encUnary Turing.MultiTapeTM.Universal.eSym)
     (encSilentOption Turing.MultiTapeTM.Universal.eSym) none
-  refine (NativeCompiler.ite hasNext (NativeCompiler.ite inRange valid halt) halt).ofOutputEq ?_
-  rintro ⟨states, next⟩
-  cases next with
-  | none => rfl
-  | some next => by_cases h : next < states <;> simp [nextIControl, h]
+  (NativeCompiler.ite hasNext (NativeCompiler.ite inRange valid halt) halt).ofOutputEq
+    fun input => by
+      rcases input with ⟨states, next⟩
+      cases next with
+      | none => rfl
+      | some next => by_cases h : next < states <;> simp [nextIControl, h]
 
 /-- Retained ordinary local step on the command input layout. Every field update remains a named
 constituent compiler so phase-aware consumers can charge local execution separately. -/
@@ -419,7 +424,7 @@ noncomputable def ICfg.localStepCompiler :
         let (ordinary, querySymbols, answerMoves) :=
           Sum.elim id (Function.const (ℕ × ℕ) default) (eAct_toSum action)
         cfg.step word description.states ordinary querySymbols answerMoves)
-      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) eICfg := by
+      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) eICfg :=
   let stepPayload := Act.stepPayloadCompiler.comp commandActCompiler
   let ordinary := pairFst stepPayload
   let stepTail := pairSnd stepPayload
@@ -440,9 +445,10 @@ noncomputable def ICfg.localStepCompiler :
   let channels := ICfg.channelsStepCompiler.comp
     ((ICfg.channelsCompiler.comp commandCfgCompiler).pair
       ((pairFst stepTail).pair (pairSnd stepTail)))
-  refine (control.pair (movedInput.pair (movedWork.pair (output.pair channels)))).ofOutputEq ?_
-  rintro ⟨_, _, _, action⟩
-  cases action <;> rfl
+  (control.pair (movedInput.pair (movedWork.pair (output.pair channels)))).ofOutputEq
+    fun input => by
+      rcases input with ⟨_, _, _, action⟩
+      cases action <;> rfl
 
 /-- Retained validated query path. Invalid description counts, operation tags and successor tags
 emit the exact locally halted command word. -/
@@ -460,7 +466,7 @@ private noncomputable def ICfg.queryCommandWordCompiler (r : ℕ) :
             else false :: eICfg cfg.halt
           else false :: eICfg cfg.halt
         else false :: eICfg cfg.halt)
-      eCommandInput encBits := by
+      eCommandInput encBits :=
   let operation := pairFst commandQueryPayloadCompiler
   let next := pairSnd commandQueryPayloadCompiler
   let request := Channel.queryCompiler.comp
@@ -471,7 +477,7 @@ private noncomputable def ICfg.queryCommandWordCompiler (r : ℕ) :
   let haltWord := prefixEncodedBit false (ICfg.haltCompiler.comp commandCfgCompiler)
   let countEqual : NativeCompiler (fun input : ℕ × ℕ => decide (input.1 = input.2))
       (encProd encUnary encUnary) encTest :=
-    (NativeCompiler.wordEqTest encUnary).ofOutputEq fun input => by
+    (NativeCompiler.wordEqTest encUnary).ofOutputEq fun _ => by
       simp only [encUnary.injective.eq_iff]
   let countMatches := countEqual.comp
     ((Desc.operationsCompiler.comp commandDescCompiler).pair
@@ -483,12 +489,12 @@ private noncomputable def ICfg.queryCommandWordCompiler (r : ℕ) :
   let assembled := NativeCompiler.ite countMatches
     (NativeCompiler.ite operationInRange
       (NativeCompiler.ite nextInRange queryWord haltWord) haltWord) haltWord
-  refine assembled.ofOutputEq ?_
-  rintro ⟨description, word, cfg, action⟩
-  by_cases h1 : description.operations = r <;>
-    by_cases h2 : (Act.queryPayload action).1 < r <;>
-    by_cases h3 : (Act.queryPayload action).2 < description.states <;>
-    simp [h1, h2, h3]
+  assembled.ofOutputEq fun input => by
+    rcases input with ⟨description, _, _, action⟩
+    by_cases h1 : description.operations = r <;>
+      by_cases h2 : (Act.queryPayload action).1 < r <;>
+      by_cases h3 : (Act.queryPayload action).2 < description.states <;>
+      simp [h1, h2, h3]
 
 /-- Retained action-constructor dispatch test on the complete command input. -/
 private noncomputable def ICfg.isQueryCompiler :
@@ -508,33 +514,33 @@ noncomputable def ICfg.commandCompiler (r : ℕ) :
       (fun input : Desc × (List ℕ × (ICfg × Act)) =>
         let (description, word, cfg, action) := input
         cfg.command r description word action)
-      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) (eCommand r) := by
+      (encProd eDesc (encProd (encList encUnary) (encProd eICfg eAct))) (eCommand r) :=
   let assembled := NativeCompiler.ite ICfg.isQueryCompiler
     (ICfg.queryCommandWordCompiler r) (prefixEncodedBit false ICfg.localStepCompiler)
-  refine assembled.ofOutputEq ?_
-  rintro ⟨description, input, cfg, action⟩
-  cases action with
-  | step ordinary querySymbols answerMoves => rfl
-  | query operation next =>
-      by_cases h1 : description.operations = r <;>
-        by_cases h2 : operation < r <;>
-        by_cases h3 : next < description.states <;>
-        simp [ICfg.command, Act.queryPayload, h1, h2, h3, eCommand, Command.equivSum, eOperation]
+  assembled.ofOutputEq fun input => by
+    rcases input with ⟨description, _, _, action⟩
+    cases action with
+    | step ordinary querySymbols answerMoves => rfl
+    | query operation next =>
+        by_cases h1 : description.operations = r <;>
+          by_cases h2 : operation < r <;>
+          by_cases h3 : next < description.states <;>
+          simp [ICfg.command, Act.queryPayload, h1, h2, h3, eCommand, Command.equivSum, eOperation]
 
 /-- Retained selection of one explicitly stored probabilistic branch. -/
 private noncomputable def Branches.getCompiler :
     NativeCompiler (fun input : Branches × Bool => input.1.get input.2)
-      (encProd eBranches encBool) eAct := by
+      (encProd eBranches encBool) eAct :=
   let branches := NativeCompiler.first eBranches encBool
   let coin := NativeCompiler.second eBranches encBool
   let falseBranch := (NativeCompiler.first eAct eAct).ofInputEq (encIn := eBranches)
     (fun b : Branches => (b.falseBranch, b.trueBranch)) fun _ => rfl
   let trueBranch := (NativeCompiler.second eAct eAct).ofInputEq (encIn := eBranches)
     (fun b : Branches => (b.falseBranch, b.trueBranch)) fun _ => rfl
-  refine (NativeCompiler.ite (NativeCompiler.boolToTest.comp coin)
-    (trueBranch.comp branches) (falseBranch.comp branches)).ofOutputEq ?_
-  rintro ⟨branches, coin⟩
-  cases coin <;> rfl
+  (NativeCompiler.ite (NativeCompiler.boolToTest.comp coin)
+    (trueBranch.comp branches) (falseBranch.comp branches)).ofOutputEq fun input => by
+      rcases input with ⟨_, coin⟩
+      cases coin <;> rfl
 
 /-- Retained active-control key construction on the complete `commandAt` input layout. -/
 private noncomputable def ICfg.commandAtKeyCompiler :
@@ -542,14 +548,14 @@ private noncomputable def ICfg.commandAtKeyCompiler :
       (fun input : CommandAtInput =>
         let (_description, word, cfg, _coin) := input
         cfg.key word ((cfg.control.getD none).getD 0))
-      eCommandAtInput eKey := by
+      eCommandAtInput eKey :=
   let tail := NativeCompiler.second eDesc
     (encProd (encList encUnary) (encProd eICfg encBool))
   let cfg := pairFst (pairSnd tail)
   let inner := (NativeCompiler.optionGetD none Turing.MultiTapeTM.Universal.eSym).comp
     (ICfg.controlCompiler.comp cfg)
   let state := (NativeCompiler.optionGetD 0 encUnary).comp inner
-  exact ICfg.keyCompiler.comp ((pairFst tail).pair (cfg.pair state))
+  ICfg.keyCompiler.comp ((pairFst tail).pair (cfg.pair state))
 
 /-- Retained first-match lookup stage on the complete `commandAt` input layout. -/
 noncomputable opaque ICfg.commandAtLookupCompiler :
@@ -558,11 +564,11 @@ noncomputable opaque ICfg.commandAtLookupCompiler :
         let (description, word, cfg, _coin) := input
         NativeCompiler.firstMatch
           (description.table, cfg.key word ((cfg.control.getD none).getD 0)))
-      eCommandAtInput (encSilentOption eBranches) := by
+      eCommandAtInput (encSilentOption eBranches) :=
   let description := NativeCompiler.first eDesc
     (encProd (encList encUnary) (encProd eICfg encBool))
   let table := Desc.tableCompiler.comp description
-  exact (NativeCompiler.firstMatchCompiler eKey eBranches).comp
+  (NativeCompiler.firstMatchCompiler eKey eBranches).comp
     (table.pair ICfg.commandAtKeyCompiler)
 
 /-- One `commandAt` input paired with its already-computed first-match result. -/
@@ -614,18 +620,18 @@ private noncomputable def ICfg.commandAtActionCompiler :
       (fun input : CommandAtLookupInput =>
         let ((_description, _word, _cfg, coin), lookup) := input
         lookup.getD default |>.get coin)
-      eCommandAtLookupInput eAct := by
+      eCommandAtLookupInput eAct :=
   let coin := pairSnd (pairSnd (pairSnd
     (NativeCompiler.first eCommandAtInput (encSilentOption eBranches))))
   let branches := (NativeCompiler.optionGetD default eBranches).comp
     (NativeCompiler.second eCommandAtInput (encSilentOption eBranches))
-  exact Branches.getCompiler.comp (branches.pair coin)
+  Branches.getCompiler.comp (branches.pair coin)
 
 /-- Retained tag/coin/command stages after lookup has been captured. This machine performs no key
 construction or table scan. -/
 noncomputable def ICfg.commandAtFromLookupCompiler (r : ℕ) :
     NativeCompiler (commandAtFromLookup r)
-      eCommandAtLookupInput (eCommand r) := by
+      eCommandAtLookupInput (eCommand r) :=
   let original := NativeCompiler.first eCommandAtInput (encSilentOption eBranches)
   let lookup := NativeCompiler.second eCommandAtInput (encSilentOption eBranches)
   let originalTail := pairSnd original
@@ -640,25 +646,29 @@ noncomputable def ICfg.commandAtFromLookupCompiler (r : ℕ) :
   let encQuery := encProd (eOperation r)
     (encProd (encList encUnary) (encProd encUnary eICfg))
   let keepCommand : NativeCompiler
-      (fun input : CommandAtLookupInput => Command.local input.1.2.2.1)
+      (fun input : CommandAtLookupInput =>
+        let ((_, _, cfg, _), _) := input
+        Command.local cfg)
       eCommandAtLookupInput (eCommand r) :=
-    ((NativeCompiler.sumInl eICfg encQuery).comp cfg).ofOutputEq fun _ => rfl
+    ((NativeCompiler.sumInl eICfg encQuery).comp cfg).ofOutputEq fun ((_, _, _, _), _) => rfl
   let haltCommand : NativeCompiler
-      (fun input : CommandAtLookupInput => Command.local input.1.2.2.1.halt)
+      (fun input : CommandAtLookupInput =>
+        let ((_, _, cfg, _), _) := input
+        Command.local cfg.halt)
       eCommandAtLookupInput (eCommand r) :=
     ((NativeCompiler.sumInl eICfg encQuery).comp (ICfg.haltCompiler.comp cfg)).ofOutputEq
-      fun _ => rfl
+      fun ((_, _, _, _), _) => rfl
   let assembled := NativeCompiler.ite hasControl
     (NativeCompiler.ite hasState (NativeCompiler.ite hasEntry activeCommand haltCommand)
       haltCommand) keepCommand
-  refine assembled.ofOutputEq ?_
-  rintro ⟨⟨description, input, cfg, coin⟩, lookup⟩
-  cases hcontrol : cfg.control with
-  | none => simp [commandAtFromLookup, hcontrol]
-  | some control =>
-      cases control with
-      | none => simp [commandAtFromLookup, hcontrol]
-      | some state => cases lookup <;> simp [commandAtFromLookup, hcontrol]
+  assembled.ofOutputEq fun input => by
+    rcases input with ⟨⟨_, _, cfg, _⟩, lookup⟩
+    cases hcontrol : cfg.control with
+    | none => simp [commandAtFromLookup, hcontrol]
+    | some control =>
+        cases control with
+        | none => simp [commandAtFromLookup, hcontrol]
+        | some state => cases lookup <;> simp [commandAtFromLookup, hcontrol]
 
 /-- Retained complete table/action interpreter with exactly one first-match table scan. The lookup
 stage and the post-lookup tag/coin/local-command stage remain separately chargeable. -/
@@ -675,41 +685,40 @@ noncomputable def ICfg.commandAtCompiler (r : ℕ) :
 explicit trap control `some none`. -/
 private noncomputable def ICfg.initControlCompiler :
     NativeCompiler (fun d : Desc => some ((Fin.ofNat? d.states d.q₀).map Fin.val))
-      eDesc (encSilentOption (encSilentOption encUnary)) := by
+      eDesc (encSilentOption (encSilentOption encUnary)) :=
   let initialAndStates := Desc.initialCompiler.pair Desc.statesCompiler
   let inRange := NativeCompiler.unaryLtTest.comp initialAndStates
   let valid := (NativeCompiler.optionSome encUnary).comp Desc.initialCompiler
   let invalid := NativeCompiler.const eDesc (encSilentOption encUnary) none
   let inner := NativeCompiler.ite inRange valid invalid
-  refine ((NativeCompiler.optionSome (encSilentOption encUnary)).comp inner).ofOutputEq ?_
-  intro d
-  by_cases h : d.q₀ < d.states
-  · simp [h, Fin.ofNat?_eq_some_of_lt]
-  · simp [h, Fin.ofNat?_eq_none_of_not_lt]
+  ((NativeCompiler.optionSome (encSilentOption encUnary)).comp inner).ofOutputEq fun d => by
+    by_cases h : d.q₀ < d.states
+    · simp [h, Fin.ofNat?_eq_some_of_lt]
+    · simp [h, Fin.ofNat?_eq_none_of_not_lt]
 
 /-- Retained initialization of the blank work-tape list. -/
 private noncomputable def ICfg.initWorkTapesCompiler :
     NativeCompiler (fun d : Desc => List.replicate d.tapes blankTape)
-      eDesc (encList Turing.MultiTapeTM.Universal.eTape) := by
+      eDesc (encList Turing.MultiTapeTM.Universal.eTape) :=
   let blank := NativeCompiler.const eDesc Turing.MultiTapeTM.Universal.eTape blankTape
-  exact (NativeCompiler.replicateUnaryCompiler Turing.MultiTapeTM.Universal.eTape).comp
+  (NativeCompiler.replicateUnaryCompiler Turing.MultiTapeTM.Universal.eTape).comp
     (blank.pair Desc.tapesCompiler)
 
 /-- Retained initialization of the blank channel list. -/
 private noncomputable def ICfg.initChannelsCompiler :
     NativeCompiler (fun d : Desc => List.replicate d.operations Channel.blank)
-      eDesc (encList eChannel) := by
+      eDesc (encList eChannel) :=
   let blank := NativeCompiler.const eDesc eChannel Channel.blank
-  exact (NativeCompiler.replicateUnaryCompiler eChannel).comp
+  (NativeCompiler.replicateUnaryCompiler eChannel).comp
     (blank.pair Desc.operationsCompiler)
 
 /-- Retained exact initialization from a probabilistic description to first-order storage. -/
-noncomputable def ICfg.initCompiler : NativeCompiler ICfg.init eDesc eICfg := by
+noncomputable def ICfg.initCompiler : NativeCompiler ICfg.init eDesc eICfg :=
   let inputPos := NativeCompiler.const eDesc encNat 1
   let output := NativeCompiler.const eDesc (encList encUnary) []
   let fields := ICfg.initControlCompiler.pair
     (inputPos.pair (ICfg.initWorkTapesCompiler.pair
       (output.pair ICfg.initChannelsCompiler)))
-  exact fields.ofOutputEq fun _ => rfl
+  fields.ofOutputEq fun _ => rfl
 
 end Turing.MultiTapePTM.Universal

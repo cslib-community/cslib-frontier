@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.HealRt
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctStepSpec
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Internal
 import CslibFrontier.Tactic.Realize
 
@@ -261,8 +262,8 @@ theorem bpPrefixLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → ℕ}
           simp only [hlo_hi, hcf, ↓reduceIte]
           dsimp only [m1]; rw [hbp1_same]
           exact (StepSpec.writePackedGen hw hgk hidx_ev hbm_b).bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨show b + 1 = _ by omega, rfl, fun x (hx : x ≤ b + 1) => ?_,
         fun idx hidx hmod => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
@@ -442,8 +443,8 @@ private theorem fillBackPtrInnerLoop_spec {c U V w n_max base b remBack bp_b : �
         · simp only [hkr, ↓reduceIte]
           dsimp only [m1, vVal]; simp only [hkr, ↓reduceIte]
           exact (StepSpec.writePackedGen hw hgk hidx hbp_b_seg).bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨rfl, fun j hj => ?_, fun b' hb' hne j hj => ?_, fun a ha => ?_, hfr⟩
       · dsimp only [m1]
         rcases Nat.lt_succ_iff_lt_or_eq.mp hj with hlt | rfl
@@ -664,8 +665,8 @@ theorem fillBackPtrOuterLoop_spec {c U V w n_max base : ℕ} {fbStart : ℕ → 
           dsimp only [inProg] at hin_step
           rw [hrem0] at hin_step
           exact hin_step.bind (StepSpec.pure _ _)
-      refine ⟨trivial, hs1.2.2, ?_⟩
-      rw [hs1.1, hs1.2.1]
+      refine ⟨trivial, hs1.valid, ?_⟩
+      rw [hs1.state_eq, hs1.result_eq]
       refine ⟨by omega, fun b' hb' j hj => ?_, fun a ha => (hin_out a ha).trans (hout a ha),
         hin_f.trans hfr⟩
       rcases Nat.lt_succ_iff_lt_or_eq.mp hb' with hlt | rfl

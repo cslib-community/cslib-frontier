@@ -6,13 +6,24 @@ Authors: Erik Demaine
 
 module
 
+-- Evaluate reedSolomonColumnBasisWords and reedSolomonRowBasisWords.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedBasis
+-- Replay sampleReedSolomonEncodedPath through the private advance and extend.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
+-- Replay sampleReedSolomonPathStep and evaluate the deterministic reedSolomonPathStep.
 import all CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
+-- Replay the assembled reedSolomonEncodedOracleCheck and its leaf continuation.
+import all CslibFrontier.Computability.PCP.ReedSolomonEncodedVerifier
+import all CslibFrontier.Computability.PCP.ReedSolomonLeafCheck -- Unfold reedSolomonLeafOracleCheck.
+-- Evaluate ofSourceRows and ofPathFrames and replay the plan's read and assemble.
 import all CslibFrontier.Computability.PCP.ReedSolomonLeafRequests
-import all CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck
+-- Evaluate the codec, reedSolomonWordProofOracle and the word-routing functions.
 import all CslibFrontier.Computability.PCP.ReedSolomonWordOracle
+-- Evaluate subspaceEvalWords through its private subspaceEvalStep.
 import all CslibFrontier.Computability.PolyTime.SubspacePolynomial
-import all CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Basic
+import CslibFrontier.Languages.Probabilistic.Simulation
 import Mathlib.Data.Finset.Sort
 
 -- This module only supplies regression tests.
@@ -132,6 +143,27 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
       (true, false :: false :: (List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.1 i)) ++
         List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.2 i)))) := rfl
 
+-- A legacy row address prefixes the same row tag and field word to its child payload.
+example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) (h : 7 ≤ finrank (ZMod 2) L)
+    (label : (reedSolomonSplitOfSubmodule bases L h).rowLabels)
+    (a : AdditiveReedSolomonProofAddress bases
+      ((reedSolomonSplitOfSubmodule bases L h).rowSpace label)) :
+    let child := (reedSolomonOracleCodec B bases _).encodeQuery (.inr a)
+    (reedSolomonOracleCodec B bases L).encodeQuery (.inr (.row h label a)) =
+      (true, [false, true] ++ List.ofFn (BinaryField.basisEquivBits B label.val) ++ child.2) :=
+  rfl
+
+-- The four explicit coefficients of X³ + X + 1 select the width-three verifier.
+example (basisWords : List (List Bool)) :
+    (⟨[true, true, false, true], basisWords⟩ : ReedSolomonModulusInput).verify =
+      reedSolomonEncodedOracleCheck 3 (BinaryField.fieldTable 3) basisWords := by
+  have hmodulus : BinaryField.modulusBits 3 = [true, true, false, true] := by
+    decide +kernel
+  rw [← hmodulus]
+  exact ReedSolomonModulusInput.verify_modulusBits (by decide) basisWords
+
 -- The proof channel returns a stored row in bit order and the empty reply for a missing address.
 example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
     (bases : ReedSolomonBases F) {L : Submodule (ZMod 2) F} (word : L → F) :
@@ -243,6 +275,55 @@ example :
     interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
   decide +kernel
 
+-- At rank eight the column step reaches a leaf before the two-round clock expires.
+-- The spare round must preserve both the path and the unused random tape.
+example :
+    let parent := List.replicate 8 [true]
+    let mask := [true, false, false, false, false, false]
+    let suffix := [true, false]
+    (OracleComp.interpret tapeOracle (sampleReedSolomonEncodedPath 1 [] parent)).run
+        (false :: (mask ++ suffix)) =
+      (⟨[⟨parent, false, [true]⟩], List.replicate 4 []⟩, suffix) := by
+  dsimp only
+  unfold sampleReedSolomonEncodedPath
+  rw [show Nat.clog 2 ((List.replicate 8 [true]).length - 5) = 1 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind,
+    ReedSolomonEncodedPath.advance, ite_eq_left (by decide : 6 < (List.replicate 8 [true]).length),
+    OracleComp.interpret_bind, StateT.run_bind, OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false _ _ (by decide)]
+  dsimp only [Bind.bind, Id.instMonad, ReedSolomonEncodedPath.extend]
+  rw [ReedSolomonEncodedPath.advance, ite_eq_right (by decide), OracleComp.interpret_pure]
+  rfl
+
+-- At rank seven, choose the column labelled by x over the table for x^7 + x + 1.
+-- The complete run must read both its graph input and a specific off-graph proof cell.
+example :
+    let word := fun i : Fin 7 => List.ofFn fun j : Fin 7 => decide (j = i)
+    let table := BinaryField.powerMulTable [true, true, false, false, false, false, false, true]
+    let logRequest (q : Bool × List Bool) :
+        StateT (List (Bool × List Bool)) (StateM (List Bool)) (List Bool) :=
+      fun log => pure ([], q :: log)
+    let replay := OracleComp.sumHandler (fun n => StateT.lift (tapeOracle n)) logRequest
+    let mask := [false, true, false, false, false]
+    let tape := false :: (mask ++ [true])
+    let run := ((OracleComp.interpret replay
+      (reedSolomonEncodedOracleCheck 7 table (List.ofFn word))).run []).run tape
+    let height := [true, true, false, false, true, true, false]
+    (false, word 1) ∈ run.1.2 ∧
+      (true, [false, false] ++ word 1 ++ height) ∈ run.1.2 ∧ run.2 = [true] := by
+  dsimp only
+  rw [reedSolomonEncodedOracleCheck, OracleComp.run_interpret_bind, ProbOracleComp.interpret_sample,
+    OracleComp.run_interpret_lift, StateT.run_bind, StateT.run_map]
+  unfold sampleReedSolomonEncodedPath
+  simp only [List.length_ofFn]
+  rw [show Nat.clog 2 (7 - 5) = 0 + 1 by decide,
+    OracleComp.iterate_succ, OracleComp.iterate_zero, pure_bind, ReedSolomonEncodedPath.advance,
+    ite_eq_left (by decide), OracleComp.interpret_map, StateT.run_map,
+    interpret_sampleReedSolomonPathStep _ _ _ false [false, true, false, false, false] [true]
+      (by decide)]
+  dsimp only [Bind.bind, Pure.pure, Id.instMonad, ReedSolomonEncodedPath.extend]
+  decide +kernel
+
 -- With a three-vector basis, the router uses only the first vector for the vertical map.
 -- At the second basis vector, the vertical coordinate is nonzero.
 example :
@@ -285,6 +366,40 @@ example :
     reedSolomonPathRequest table frames point =
       (true, [false, true] ++ rootLabel ++ [false, false] ++ childColumn ++ point) := by
   decide +kernel
+
+-- A row followed by a column keeps the branch tags and labels in root-to-cell order.
+example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))
+    (rowLabel columnLabel x y : BinaryField w) :
+    let bits := fun v => List.ofFn (BinaryField.basisEquivBits B v)
+    reedSolomonProofCellRequest B [.inl rowLabel, .inr columnLabel] x y =
+      (true, [false, true] ++ bits rowLabel ++ ([true, false] ++ bits columnLabel ++
+        ([false, false] ++ bits x ++ bits y))) := by
+  rfl
+
+-- The rank-seven root can read an off-graph cell, while its chosen row needs no proof.
+example :
+    let basis := (BinaryField.basis (by decide : 7 ≠ 0)).map Submodule.topEquiv.symm
+    let v := Subtype.val ∘ basis
+    let split := reedSolomonSplitOfBasis v (by decide)
+    (0, split.vertical.eval (v 6)) ∈ reedSolomonBasisProofCells basis [] ∧
+      reedSolomonBasisProofCells basis [.inl (v 6)] = ∅ := by
+  classical
+  intro basis v split
+  have hv := basis.linearIndependent.map' (Submodule.subtype _) (Submodule.ker_subtype _)
+  have hlabel : v 6 ∈ split.rowLabels :=
+    Submodule.subset_span ⟨6, Finset.mem_Ici.mpr (by decide), rfl⟩
+  have hinj := (reedSolomon_row_column_domains_of_basis v hv (by decide)).1
+  constructor
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    refine ⟨⟨v 6, hlabel, zero_mem _, rfl⟩, ?_⟩
+    intro hgraph
+    exact hv.ne_zero 6 (hinj hlabel (zero_mem _) hgraph.2)
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    change (if v 6 ∈ split.rowLabels then
+      reedSolomonBasisProofCells (reedSolomonRowBasis v hv (by decide) (v 6)) []
+      else ∅) = ∅
+    rw [ite_eq_left hlabel]
+    exact reedSolomonBasisProofCells_of_small _ (by decide : 7 / 2 + 3 ≤ 6) []
 
 -- Enumerating the two column points gives an off-graph proof request, then a graph request.
 example :

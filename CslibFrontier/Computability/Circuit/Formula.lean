@@ -37,18 +37,22 @@ formulas is decidable, constructively, when equality of operation symbols is
 The *leaf size* `Formula.leafSize` counts the input leaves, the measure of formula lower bounds
 [Jukna, Chapter 6][Jukna2012]. Nullary operations, such as constants, are not counted: constants
 can be eliminated from a formula for a nonconstant function, so this changes no lower bound, and
-it gives constant functions leaf size zero. `Formula.size` counts the operation nodes, constants
-included. A formula of depth `d` whose operation nodes have arity at most `r`
-(`Formula.FanInAtMost`) has at most `r ^ d` leaves (`Formula.leafSize_le_pow_depth`) and, for
+it gives constant functions leaf size zero. The *leaf count* `Formula.leafCount` counts a nullary
+operation as a leaf too, for bounds that charge for constants (`Formula.leafSize_le_leafCount`).
+`Formula.size` counts the operation nodes, constants included. A formula of depth `d` whose
+operation nodes have arity at most `r` (`Formula.FanInAtMost`) has at most `r ^ d` leaves
+(`Formula.leafSize_le_pow_depth`) and, for
 `r ≥ 2`, fewer than `r ^ d` operation nodes (`Formula.size_lt_pow_depth`); with operations of
 arity at most `r` and `s` operation nodes it has at most `(r - 1) s + 1` leaves
-(`Formula.leafSize_le`). The least depth of a formula computing a function, with given costs of the
+(`Formula.leafSize_le`, and `Formula.leafCount_le` for the leaf count). The least depth of a
+formula computing a function, with given costs of the
 operations, is `Formula.minDepthWith`; it is `⊤` when no formula computes the function, as happens
 for monotone formulas. A formula is a circuit with one gate for each operation node and at most
 its depth (`Formula.toCircuit`). Counting only the leaves labelled by inputs of a set `Y`
 (`Formula.leafSizeIn`) splits the leaf size among disjoint blocks of inputs
 (`Formula.sum_leafSizeIn_le_leafSize`), and a formula with no leaf in `Y` depends only on the
-inputs outside `Y` (`Formula.dependsOn_eval_of_leafSizeIn_eq_zero`). An operation of arity two
+inputs outside `Y` (`Formula.dependsOn_eval_of_leafSizeIn_eq_zero`), so a formula with one leaf
+depends on one input (`Formula.exists_dependsOn_eval_of_leafSize_eq_one`). An operation of arity two
 folds a list of `k` formulas into a balanced tree (`Formula.balanced`, by `List.balancedFold`) of
 depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded fan-in.
 
@@ -59,6 +63,7 @@ depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded 
 * `Cslib.Circuits.Formula.leafSize`, `Cslib.Circuits.Formula.size`,
   `Cslib.Circuits.Formula.depth`: the number of input leaves, the number of operation nodes, and
   the depth.
+* `Cslib.Circuits.Formula.leafCount`: the number of input leaves and nullary operations.
 * `Cslib.Circuits.Formula.leafSizeIn`: the number of input leaves in a set of inputs.
 * `Cslib.Circuits.Formula.FanInAtMost`: every operation node has arity at most `r`.
 * `Cslib.Circuits.Formula.cost`: the sum of operation weights, with input leaves free.
@@ -80,6 +85,8 @@ depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded 
   depth, which is attained when some formula computes the function.
 * `Cslib.Circuits.Formula.leafSize_le_pow_depth`, `Cslib.Circuits.Formula.leafSize_le`: leaf size
   under bounded fan-in.
+* `Cslib.Circuits.Formula.leafSize_le_leafCount`, `Cslib.Circuits.Formula.leafCount_le`: the leaf
+  count is at least the leaf size, and under bounded fan-in at most `(r - 1) s + 1`.
 * `Cslib.Circuits.Formula.size_lt_pow_depth`: size under bounded fan-in.
 * `Cslib.Circuits.Formula.depth_bind_le`, `Cslib.Circuits.Formula.size_bind_le`: depth and size
   after substitution.
@@ -164,10 +171,18 @@ theorem computes_iff {F : Formula σ n} {I : Interpretation σ U} {f : (Fin n �
   funext_iff.symm
 
 /-- The leaf size: the number of input leaves. Nullary operations, such as constants, are not
-counted. -/
+counted (`Cslib.Circuits.Formula.leafCount` counts them). -/
 def leafSize : Formula σ n → ℕ
   | input _ => 1
   | gate _ args => ∑ j, (args j).leafSize
+
+/-- The leaf count: the number of leaves of the tree, input leaves and nullary operations (such as
+constants) alike. An operation of positive arity has the leaves of its arguments. Unlike
+`Cslib.Circuits.Formula.leafSize`, which counts the input leaves only, it charges for constants:
+`F.leafSize ≤ F.leafCount` (`Cslib.Circuits.Formula.leafSize_le_leafCount`). -/
+def leafCount : Formula σ n → ℕ
+  | input _ => 1
+  | gate op args => if σ.Arity op = 0 then 1 else ∑ j, (args j).leafCount
 
 /-- The number of operation nodes, nullary ones included. -/
 def size : Formula σ n → ℕ
@@ -192,6 +207,16 @@ def depth : Formula σ n → ℕ
 /-- The leaf size of an operation node is the sum of the leaf sizes of its arguments. -/
 @[simp] theorem leafSize_gate (op : σ.Op) (args : Fin (σ.Arity op) → Formula σ n) :
     (gate op args).leafSize = ∑ j, (args j).leafSize :=
+  rfl
+
+/-- An input leaf has leaf count `1`. -/
+@[simp] theorem leafCount_input (i : Fin n) : (input i : Formula σ n).leafCount = 1 :=
+  rfl
+
+/-- A nullary operation has leaf count `1`, and any other operation node has the sum of the leaf
+counts of its arguments. -/
+@[simp] theorem leafCount_gate (op : σ.Op) (args : Fin (σ.Arity op) → Formula σ n) :
+    (gate op args).leafCount = if σ.Arity op = 0 then 1 else ∑ j, (args j).leafCount :=
   rfl
 
 /-- An input leaf has `0` operation nodes. -/
@@ -288,23 +313,54 @@ theorem size_lt_pow_depth {r : ℕ} {F : Formula σ n} (hF : F.FanInAtMost r) (h
         _ ≤ σ.Arity op * r ^ d := hsum
         _ ≤ r * r ^ d := Nat.mul_le_mul_right _ hk
 
-/-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
-`(r - 1) s + 1` leaves. -/
-theorem leafSize_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
-    F.leafSize ≤ (r - 1) * F.size + 1 := by
+/-- The leaf count is at least the leaf size: it counts the nullary operations too. -/
+theorem leafSize_le_leafCount (F : Formula σ n) : F.leafSize ≤ F.leafCount := by
   induction F with
   | input i => simp
   | gate op args ih =>
-    rw [leafSize_gate, size_gate]
-    calc ∑ j, (args j).leafSize ≤ ∑ j, ((r - 1) * (args j).size + 1) :=
-          Finset.sum_le_sum fun j _ => ih j
-      _ = (r - 1) * ∑ j, (args j).size + σ.Arity op := by
-          rw [Finset.sum_add_distrib, Finset.mul_sum]
-          simp
-      _ ≤ (r - 1) * ((∑ j, (args j).size) + 1) + 1 := by
-          have := hr op
-          rw [Nat.mul_succ]
-          omega
+    rw [leafSize_gate, leafCount_gate]
+    split_ifs with h
+    · rw [Finset.sum_eq_zero fun j _ => absurd j.isLt (by omega)]
+      exact Nat.zero_le _
+    · exact Finset.sum_le_sum fun j _ => ih j
+
+/-- A formula has at least one leaf. -/
+theorem one_le_leafCount (F : Formula σ n) : 1 ≤ F.leafCount := by
+  induction F with
+  | input i => simp
+  | gate op args ih =>
+    rw [leafCount_gate]
+    split_ifs with h
+    · exact le_rfl
+    · exact (ih ⟨0, by omega⟩).trans (Finset.single_le_sum (f := fun j => (args j).leafCount)
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ _))
+
+/-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
+`(r - 1) s + 1` leaves, nullary operations counted. With `r = 2`, `F.leafCount ≤ F.size + 1`. -/
+theorem leafCount_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
+    F.leafCount ≤ (r - 1) * F.size + 1 := by
+  induction F with
+  | input i => simp
+  | gate op args ih =>
+    rw [leafCount_gate, size_gate]
+    split_ifs with h
+    · exact Nat.le_add_left _ _
+    · calc ∑ j, (args j).leafCount ≤ ∑ j, ((r - 1) * (args j).size + 1) :=
+            Finset.sum_le_sum fun j _ => ih j
+        _ = (r - 1) * ∑ j, (args j).size + σ.Arity op := by
+            rw [Finset.sum_add_distrib, Finset.mul_sum]
+            simp
+        _ ≤ (r - 1) * ((∑ j, (args j).size) + 1) + 1 := by
+            have := hr op
+            rw [Nat.mul_succ]
+            omega
+
+/-- With operations of arity at most `r`, a formula with `s` operation nodes has at most
+`(r - 1) s + 1` leaves. This is `Cslib.Circuits.Formula.leafCount_le`, since the leaf size is at
+most the leaf count (`Cslib.Circuits.Formula.leafSize_le_leafCount`). -/
+theorem leafSize_le {r : ℕ} (hr : ∀ op, σ.Arity op ≤ r) (F : Formula σ n) :
+    F.leafSize ≤ (r - 1) * F.size + 1 :=
+  (leafSize_le_leafCount F).trans (leafCount_le hr F)
 
 /-- The number of input leaves labelled by inputs in `Y`. -/
 def leafSizeIn (Y : Finset (Fin n)) : Formula σ n → ℕ
@@ -401,6 +457,17 @@ theorem eval_eq_of_leafSize_eq_zero {F : Formula σ n} (hF : F.leafSize = 0) (I 
     (x y : Fin n → U) : F.eval I x = F.eval I y :=
   DependsOn.empty (by
     simpa using dependsOn_eval_of_leafSizeIn_eq_zero (Y := Finset.univ) (by simpa using hF) I) x y
+
+/-- A formula with exactly one input leaf depends on a single input. -/
+theorem exists_dependsOn_eval_of_leafSize_eq_one {F : Formula σ n} (hF : F.leafSize = 1)
+    (I : Interpretation σ U) : ∃ i, DependsOn (F.eval I) {i} := by
+  obtain ⟨i, -, hi⟩ := Finset.exists_ne_zero_of_sum_ne_zero (s := Finset.univ)
+    (f := fun i => F.leafSizeIn {i})
+    (by rw [sum_leafSizeIn_singleton, leafSizeIn_univ, hF]; exact one_ne_zero)
+  have hrest : F.leafSizeIn {i}ᶜ = 0 := by
+    have := F.leafSizeIn_add_leafSizeIn_compl {i}
+    omega
+  exact ⟨i, by simpa using dependsOn_eval_of_leafSizeIn_eq_zero hrest I⟩
 
 /-- The depth when an operation node costs `cost op` levels instead of one: `depthWith 1` is the
 depth, and charging nothing for negations gives the depth of formulas with free negations. -/

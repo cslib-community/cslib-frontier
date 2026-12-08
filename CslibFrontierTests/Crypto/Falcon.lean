@@ -76,30 +76,6 @@ private def frontendSignedMessage : ByteString :=
 private def frontendXof (input : ByteString) : ByteString :=
   if input = List.replicate 40 0 ++ [7, 8] then [0, 2, 0, 0] else []
 
-private def hexNibble (c : Char) : Option ℕ :=
-  if '0' ≤ c ∧ c ≤ '9' then
-    some (c.toNat - '0'.toNat)
-  else if 'A' ≤ c ∧ c ≤ 'F' then
-    some (10 + c.toNat - 'A'.toNat)
-  else
-    none
-
-private def parseHexChars : List Char → Option ByteString
-  | [] => some []
-  | high :: low :: rest => do
-      let highValue ← hexNibble high
-      let lowValue ← hexNibble low
-      let value := 16 * highValue + lowValue
-      if hvalue : value < 256 then
-        let tail ← parseHexChars rest
-        some (⟨value, hvalue⟩ :: tail)
-      else
-        none
-  | _ => none
-
-private def parseHex (hex : String) : Option ByteString :=
-  parseHexChars hex.toList
-
 /-- The coefficients `(1, 0)` occupy 18 bits; the six unused bits in the final byte are zero. -/
 example : decompressCoefficients 2 [1, 128, 64] = some [1, 0] := by decide
 
@@ -130,20 +106,19 @@ example : hashToPointCoefficients 12289 1 [255, 255] = none ∧
     hashToPointCoefficients 12289 0 [] = none := by decide
 
 /- The first 20 compressed-signature bytes in `falcon512-KAT.rsp`, `count = 0`, encode its first
-16 coefficients and end exactly at a byte boundary. The scoped depth covers hex and bit decoding. -/
-set_option maxRecDepth 4096 in
-example : (parseHex "0765843D1E460D17A527D2BCA405BD55BBC7DA09").bind
-    (decompressCoefficients 16) =
-      some [135, -406, 143, 158, 280, -34, -233, 39, -165, -357, 129, -189, 86, -350,
-        -118, 4] := by decide
+16 coefficients and end exactly at a byte boundary. -/
+example : decompressCoefficients 16
+      [0x07, 0x65, 0x84, 0x3D, 0x1E, 0x46, 0x0D, 0x17, 0xA5, 0x27,
+       0xD2, 0xBC, 0xA4, 0x05, 0xBD, 0x55, 0xBB, 0xC7, 0xDA, 0x09] =
+    some [135, -406, 143, 158, 280, -34, -233, 39, -165, -357, 129, -189, 86, -350,
+      -118, 4] := by decide +kernel
 
 /- Python's standard SHAKE-256 applied to `falcon512-KAT.rsp`, `count = 0`'s `salt ++ message`
-begins with this prefix; Algorithm 3 maps its first ten pairs to these ten coefficients. The scoped
-depth covers the hexadecimal fixture parser. -/
-set_option maxRecDepth 4096 in
-example : (parseHex "16E055C90162B5FA1D15A88E88E0E19000556F02").bind
-    (hashToPointCoefficients 12289 10) =
-      some [5856, 9672, 354, 9719, 7445, 6283, 10462, 8588, 85, 3840] := by decide
+begins with this prefix; Algorithm 3 maps its first ten pairs to these ten coefficients. -/
+example : hashToPointCoefficients 12289 10
+      [0x16, 0xE0, 0x55, 0xC9, 0x01, 0x62, 0xB5, 0xFA, 0x1D, 0x15,
+       0xA8, 0x8E, 0x88, 0xE0, 0xE1, 0x90, 0x00, 0x55, 0x6F, 0x02] =
+    some [5856, 9672, 354, 9719, 7445, 6283, 10462, 8588, 85, 3840] := by decide +kernel
 
 /-- The parsed `(1, 0)` and hash point `(2, 0)` have squared norm `5` for zero public key, so the
 encoded frontend reaches the algebraic verifier and accepts at the bound. -/

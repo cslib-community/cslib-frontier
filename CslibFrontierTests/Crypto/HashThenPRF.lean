@@ -7,8 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test suite)
 
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.HashThenPRF
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 import CslibFrontier.Probability.HashFamily.Polynomial
+import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
@@ -26,7 +27,8 @@ Checks the finite and word PRF composition APIs as a `module` client:
 - the real composition keeps both keys fixed across repeated queries and rejects bad words;
 - the ideal collector stores a repeated valid query once and skips a rejected query of the same
   length;
-- the ideal games have zero advantage when only one word is valid.
+- the ideal games have zero advantage when only one word is valid;
+- encrypted CBC uses independent keys, accepts the empty word, and rejects an over-cap word.
 -/
 
 namespace Cslib.Crypto.PRF.Tests
@@ -233,5 +235,26 @@ example (T : BitString 1 → BitString 1) (msg : List Bool) :
   interpret_hashThenPRFWordReduction_eq_hashReduction (keyLen := fun _ => 2)
     (inLen := fun _ => 1) (outLen := fun _ => 1) (valid := fun _ word => word.length == 1)
     (H := fun _ _ word => word) 1 (fun _ _ _ hv => beq_iff_eq.mp hv) T (readFirstReply msg)
+
+private def ecbcKeyCheck : OracleDistinguisher := fun _ _ => do
+  let empty ← ProbOracleComp.query ((), [])
+  let block ← ProbOracleComp.query ((), [true])
+  let overCap ← ProbOracleComp.query ((), [true, true])
+  return (empty == [true]) && (block == [false]) && overCap.isEmpty
+
+/-- With the toy evaluator `F(k, x) = k XOR x`, the empty reply is the outer key, and the reply
+to `[true]` is the XOR of both keys and `[true]`. The observed pair has probability `1/4` with
+independent one-bit keys and would be impossible with a reused key. -/
+example :
+    ProbComp.eval (hashThenPRFWordRealGame id (lpBlockValid (fun _ => 1))
+      (fun _ => cbcMacFamily (List.zipWith xor)) (List.zipWith xor) ecbcKeyCheck 1) true =
+      1 / 4 := by
+  simp only [hashThenPRFWordRealGame, ecbcKeyCheck, ProbOracleComp.run_bind,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, ProbComp.eval_bind,
+    ProbComp.eval_pure, id_eq, BitString.eval_sampleList, BitString.uniformList_succ,
+    BitString.uniformList_zero, PMF.bind_bind, PMF.bind_map, PMF.pure_bind, Function.comp_def]
+  norm_num [PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype,
+    Fintype.sum_bool, hashThenPRF, lpBlockValid, cbcMacFamily, cbcMacWord,
+    BitString.listRows, BitString.listRow, BitString.ofFn_ofList_eq_take, ← ENNReal.mul_inv]
 
 end Cslib.Crypto.PRF.Tests

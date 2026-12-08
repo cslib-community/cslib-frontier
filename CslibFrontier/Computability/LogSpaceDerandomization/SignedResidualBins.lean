@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.RoutedHierarchyBins
 import Mathlib.Tactic.Linarith
+import CslibFrontier.Computability.LogSpaceDerandomization.TrueSampleMeans
 
 /-!
 # Signed residuals and bounded routed-bin evaluation

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Heap
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Computability.WordRAM.Notation
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Time
@@ -143,7 +144,7 @@ theorem subCost_recurrence {m : ℕ} (hm : 2 ≤ m) :
 
 /-- Read the subarray `mem[a .. b)` as a list of length `b - a`. -/
 def memSlice (a b : ℕ) (mem : ℕ → ℕ) : List ℕ :=
-  (List.range (b - a)).map fun i => mem (a + i)
+  readMemSlice mem a (b - a)
 
 @[simp]
 theorem length_memSlice (a b : ℕ) (mem : ℕ → ℕ) :
@@ -152,28 +153,23 @@ theorem length_memSlice (a b : ℕ) (mem : ℕ → ℕ) :
 
 theorem getElem_memSlice {a b : ℕ} {mem : ℕ → ℕ} {i : ℕ} (hi : i < b - a) :
     (memSlice a b mem)[i]'(by simp [hi]) = mem (a + i) := by
-  simp [memSlice]
+  simp [memSlice, getElem_readMemSlice]
 
 theorem mem_memSlice_iff {a b v : ℕ} {mem : ℕ → ℕ} :
     v ∈ memSlice a b mem ↔ ∃ addr, a ≤ addr ∧ addr < b ∧ mem addr = v := by
-  simp only [memSlice, List.mem_map, List.mem_range]
-  constructor
-  · rintro ⟨i, hi, rfl⟩
-    exact ⟨a + i, by omega, by omega, rfl⟩
-  · rintro ⟨addr, hlo, hhi, rfl⟩
-    exact ⟨addr - a, by omega, by congr 1; omega⟩
+  rw [memSlice, mem_readMemSlice_iff]
+  exact ⟨fun ⟨i, hi, heq⟩ => ⟨a + i, by omega, by omega, heq⟩,
+    fun ⟨addr, hlo, hhi, heq⟩ => ⟨addr - a, by omega, by rwa [Nat.add_sub_cancel' hlo]⟩⟩
 
 theorem memSlice_congr {a b : ℕ} {m₁ m₂ : ℕ → ℕ}
     (h : ∀ addr, a ≤ addr → addr < b → m₁ addr = m₂ addr) :
     memSlice a b m₁ = memSlice a b m₂ :=
-  List.map_congr_left fun i hi => h (a + i) (by omega) (by rw [List.mem_range] at hi; omega)
+  readMemSlice_congr fun i hi => h (a + i) (by omega) (by omega)
 
 theorem memSlice_append {a b c : ℕ} (hab : a ≤ b) (hbc : b ≤ c) (mem : ℕ → ℕ) :
     memSlice a c mem = memSlice a b mem ++ memSlice b c mem := by
-  unfold memSlice
-  rw [show c - a = (b - a) + (c - b) by omega, List.range_add, List.map_append, List.map_map]
-  congr 1
-  exact List.map_congr_left fun i _ => by dsimp only [Function.comp_apply]; congr 1; omega
+  rw [memSlice, memSlice, memSlice, show c - a = (b - a) + (c - b) by omega,
+    readMemSlice_add, Nat.add_sub_cancel' hab]
 
 /-- Swapping two addresses inside `[a, b)` preserves `List.Perm` on `memSlice a b`. -/
 theorem memSlice_swap_perm {a b p q : ℕ} (hp : a ≤ p ∧ p < b) (hq : a ≤ q ∧ q < b)
@@ -182,7 +178,8 @@ theorem memSlice_swap_perm {a b p q : ℕ} (hp : a ≤ p ∧ p < b) (hq : a ≤ 
       (memSlice a b mem) := by
   let σ : Equiv.Perm (Fin (b - a)) := Equiv.swap ⟨p - a, by omega⟩ ⟨q - a, by omega⟩
   have hof : ∀ l : ℕ → ℕ, memSlice a b l = (List.finRange (b - a)).map (fun i => l (a + i.val)) :=
-    fun l => List.ext_getElem (by simp [memSlice]) fun i h₁ _ => by simp [memSlice]
+    fun l => List.ext_getElem (by simp [memSlice]) fun i h₁ _ => by
+      simp [memSlice, getElem_readMemSlice]
   have hfun : (fun i : Fin (b - a) =>
       Function.update (Function.update mem p (mem q)) q (mem p) (a + i.val)) =
       (fun i : Fin (b - a) => mem (a + (σ i).val)) := by

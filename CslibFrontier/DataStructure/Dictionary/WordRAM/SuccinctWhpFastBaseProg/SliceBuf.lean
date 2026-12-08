@@ -63,7 +63,7 @@ theorem fastStep_of_bufEpFrame {base c U V w n_max ep : ℕ} {θ : SeedWhp c U n
     intro a ha hne
     refine hbfr.mem_outside hep (Or.inl ⟨ha, ?_, ?_⟩) <;>
       (rcases hep with rfl | rfl <;>
-        (dsimp only [mkBufRt, brHdrNA, brHdrIA, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
+        (dsimp only [mkBufRt, hdrBuf0NodeAlloc, hdrBuf0ItemAlloc,
           hdrBuf1NodeAlloc, hdrBuf1ItemAlloc];
          exact hne _ (by decide) (by decide)))
   have hout : ∀ a, (a < base ∨ base + largeSpaceWhp c U V w n_max ≤ a) → s'.mem a = s.mem a :=

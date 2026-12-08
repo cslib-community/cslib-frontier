@@ -101,16 +101,16 @@ theorem eval_run_askGlobal_id :
     ((globalWorld (fun _ : Fin 2 => Machine.id bitSpec) (bitPkg true)).run askGlobal).eval =
       PMF.pure true := by
   rw [globalWorld, Machine.run_comp]
-  simp [Machine.run, Machine.link, askGlobal, par, parFin, Machine.id, bitPkg, StateT.run,
-    stateT_pure_apply]
+  simp [Machine.run, Machine.link, askGlobal, par, parFin, prodOfDep, parFinDep, Machine.id,
+    bitPkg, StateT.run, stateT_pure_apply]
 
 /-- The sessions of `falsePkg` answer `false` without consulting the global package. -/
 theorem eval_run_askGlobal_false :
     ((globalWorld (fun _ : Fin 2 => falsePkg) (bitPkg true)).run askGlobal).eval =
       PMF.pure false := by
   rw [globalWorld, Machine.run_comp]
-  simp [Machine.run, Machine.link, askGlobal, par, parFin, falsePkg, bitPkg, StateT.run,
-    pmf_map_fun_const, PMF.bind_const]
+  simp [Machine.run, Machine.link, askGlobal, par, parFin, prodOfDep, parFinDep, falsePkg,
+    bitPkg, StateT.run, pmf_map_fun_const, PMF.bind_const]
 
 /-- `askGlobal` tells the forwarding sessions from the sessions of `falsePkg` with certainty. -/
 theorem advantage_askGlobal :
@@ -162,8 +162,8 @@ theorem eval_run_askSharedCounter_id :
     ((globalWorld (fun _ : Fin 2 => Machine.id counterSpec) counterPkg).run askSharedCounter).eval =
       PMF.pure true := by
   rw [globalWorld, Machine.run_comp]
-  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, Machine.id, counterPkg,
-    StateT.run]
+  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, prodOfDep, parFinDep, Machine.id,
+    counterPkg, StateT.run]
 
 /-- When sessions ignore `counterPkg` (`zeroCounterPkg`), session `1` sees `0 ≠ 1` and the direct
 query sees `0 ≠ 2`, so `askSharedCounter` outputs `false`. -/
@@ -171,8 +171,8 @@ theorem eval_run_askSharedCounter_zero :
     ((globalWorld (fun _ : Fin 2 => zeroCounterPkg) counterPkg).run askSharedCounter).eval =
       PMF.pure false := by
   rw [globalWorld, Machine.run_comp]
-  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, zeroCounterPkg, counterPkg,
-    StateT.run, pmf_map_fun_const, PMF.bind_const]
+  simp [Machine.run, Machine.link, askSharedCounter, par, parFin, prodOfDep, parFinDep,
+    zeroCounterPkg, counterPkg, StateT.run, pmf_map_fun_const, PMF.bind_const]
 
 /-- `askSharedCounter` separates shared-counter forwarding sessions from `zeroCounterPkg` with
 advantage `1`, exercising both sessions and direct global access in one run. -/
@@ -191,5 +191,98 @@ example : (1 : ℝ≥0) ≤ ∑ j : Fin 2, advantage
       askSharedCounter j)
     (eucWorld (Machine.id counterSpec) counterPkg) (eucWorld zeroCounterPkg counterPkg) :=
   advantage_askSharedCounter.symm.trans_le (advantage_globalWorld_le_sum _ _ _ _)
+
+/-! ### Heterogeneous dependent sessions (`parFinDep` and `advantage_parFinDep_le_sum`) -/
+
+/-- Query types for two heterogeneous sessions: session `0` takes `Option Bool`, session `1` takes
+`Option ℕ`. -/
+abbrev hetQuery : Fin 2 → Type
+  | 0 => Option Bool
+  | 1 => Option ℕ
+
+/-- Response types for two heterogeneous sessions: session `0` returns `Bool`, session `1` returns
+`ℕ`. -/
+abbrev hetSpec : (j : Fin 2) → hetQuery j → Type
+  | 0, _ => Bool
+  | 1, _ => ℕ
+
+/-- Stateful boolean cell for session `0`: `some b` writes `b`, `none` reads the current state. -/
+def boolCellPkg : Machine OracleSpec.empty (hetSpec 0) where
+  State := Bool
+  init := pure false
+  handle
+    | some b, _ => pure (b, b)
+    | none, s => pure (s, s)
+
+/-- Constant boolean package returning `false` on every query. -/
+def constBoolPkg : Machine OracleSpec.empty (hetSpec 0) where
+  State := Unit
+  init := pure ()
+  handle _ s := pure (false, s)
+
+/-- Stateful additive counter for session `1`: `some d` adds `d`, `none` reads the current sum. -/
+def addCellPkg : Machine OracleSpec.empty (hetSpec 1) where
+  State := ℕ
+  init := pure 10
+  handle
+    | some d, s => pure (s + d, s + d)
+    | none, s => pure (s, s)
+
+/-- Constant additive package returning `10` on every query. -/
+def constAddPkg : Machine OracleSpec.empty (hetSpec 1) where
+  State := Unit
+  init := pure ()
+  handle _ s := pure (10, s)
+
+/-- Heterogeneous real session family `(boolCellPkg, addCellPkg)`. -/
+def hetRealPkg : (j : Fin 2) → Machine OracleSpec.empty (hetSpec j)
+  | 0 => boolCellPkg
+  | 1 => addCellPkg
+
+/-- Heterogeneous constant baseline `(constBoolPkg, constAddPkg)`. -/
+def hetConstPkg : (j : Fin 2) → Machine OracleSpec.empty (hetSpec j)
+  | 0 => constBoolPkg
+  | 1 => constAddPkg
+
+/-- Boundary witness issuing repeated interleaved queries across sessions `0` (`Option Bool → Bool`)
+and `1` (`Option ℕ → ℕ`), verifying that mutating session `0` leaves session `1` at `10`, mutating
+session `1` leaves session `0` at `true`, and both updated states persist across subsequent
+reads. -/
+def askHetInterleaved : ProbOracleComp (depSessionSpec hetSpec) Bool := do
+  let b₀ ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨0, some true⟩
+  let n₀ ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨1, none⟩
+  let n₁ ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨1, some 5⟩
+  let b₁ ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨0, none⟩
+  let n₂ ← ProbOracleComp.query (spec := depSessionSpec hetSpec) ⟨1, none⟩
+  pure (decide (b₀ = true ∧ n₀ = 10 ∧ n₁ = 15 ∧ b₁ = true ∧ n₂ = 15))
+
+/-- Against `parFinDep hetRealPkg`, interleaved writes and reads observe `(true, 10, 15, true, 15)`
+with certainty. -/
+theorem eval_run_askHetInterleaved_real :
+    ((parFinDep hetRealPkg).run askHetInterleaved).eval = PMF.pure true := by
+  simp [Machine.run, Machine.link, askHetInterleaved, hetRealPkg, boolCellPkg, addCellPkg,
+    parFinDep, OracleComp.pi, StateT.run, Function.update_of_ne]
+
+/-- Against `parFinDep hetConstPkg`, the constant packages return `false` and `10`, so
+`askHetInterleaved` outputs `false`. -/
+theorem eval_run_askHetInterleaved_const :
+    ((parFinDep hetConstPkg).run askHetInterleaved).eval = PMF.pure false := by
+  simp [Machine.run, Machine.link, askHetInterleaved, hetConstPkg, constBoolPkg, constAddPkg,
+    parFinDep, OracleComp.pi, StateT.run]
+
+/-- `askHetInterleaved` distinguishes `(boolCellPkg, addCellPkg)` from `(constBoolPkg, constAddPkg)`
+with advantage `1`. -/
+theorem advantage_askHetInterleaved :
+    advantage askHetInterleaved (parFinDep hetRealPkg) (parFinDep hetConstPkg) = 1 := by
+  rw [advantage, Experiment.advantage, eval_run_askHetInterleaved_real,
+    eval_run_askHetInterleaved_const, Game.advantage_pure_false]
+  simp [Game.succProbability, PMF.pure_apply]
+
+/-- The heterogeneous hybrid bound splits the advantage `1` of `askHetInterleaved` across the two
+differently typed sessions. -/
+example : (1 : ℝ≥0) ≤ ∑ j : Fin 2, advantage
+    (hybridDistinguisherDep hetRealPkg hetConstPkg askHetInterleaved j)
+    (hetRealPkg j) (hetConstPkg j) :=
+  advantage_askHetInterleaved.symm.trans_le (advantage_parFinDep_le_sum _ _ _)
 
 end CslibFrontierTests.Crypto.SSP

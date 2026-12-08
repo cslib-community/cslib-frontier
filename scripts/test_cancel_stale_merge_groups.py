@@ -42,8 +42,8 @@ class StaleRuns(unittest.TestCase):
         self.assertEqual(self.stale([run()], {BRANCH: "aaa"}), [])
 
     def test_runs_younger_than_the_minimum_age_are_kept(self):
-        self.assertEqual(self.stale([run(created_at="2026-11-13T07:25:00Z")]), [1])
-        for young in ("2026-11-13T07:25:01Z", "2026-11-13T07:30:00Z", "2026-11-13T07:31:00Z"):
+        self.assertEqual(self.stale([run(created_at="2026-11-13T07:29:00Z")]), [1])
+        for young in ("2026-11-13T07:29:01Z", "2026-11-13T07:30:00Z", "2026-11-13T07:31:00Z"):
             with self.subTest(created_at=young):
                 self.assertEqual(self.stale([run(created_at=young)]), [])
 

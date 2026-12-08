@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.H
 # The invariant of the one-time-pad simulation
 
 This module relates the states of the two executions that the realization statement for
-`padProtocol` compares: the execution of the protocol over the key exchange `fke`, and the
-execution of `fsmt` with the simulator `padSim`.
+`padProtocol` compares: the execution of the `(fke, fauth)`-hybrid protocol `padHybridProtocol`
+and the execution of `fsmt` with the simulator `padSim`.
 
 A state of the ideal execution is a pair of the simulator's copies and the state of `fsmt`.
 `PadInv` is the invariant such states satisfy between activations. `padReal` assigns to an ideal
@@ -52,7 +52,8 @@ section Definitions
 
 variable (P : PadScheme) (κ : ℕ) (C : Finset (Fin 2))
 
-/-- The invariant of the simulator's copies of the embedded channel and of the key exchange. -/
+/-- The invariant of the simulator's copies of the authenticated channel `fauth` and of the key
+exchange `fke`. -/
 structure PadCopyInv (s : PadSimState) : Prop where
   /-- The channel copy stores the security parameter. -/
   authParam : s.auth.secParam = κ
@@ -126,19 +127,18 @@ the key `k` that the key exchange drew when no party is corrupted. An honest sen
 the message of `fsmt`, has asked for the key once it holds a message, and has submitted the masked
 message once the message is live; an honest receiver has asked for the key once it was activated;
 everything a corrupted party or the adversary controls is read from the simulator's copies. -/
-def padReal (k : List Bool) : PadSimState × SmtState → PadState × KeState
+def padReal (k : List Bool) : PadSimState × SmtState → PadState × AuthState × KeState
   | (s, f) =>
-    ( { auth :=
-          { secParam := κ
-            slot :=
-              if (0 : Fin 2) ∈ C then s.auth.slot
-              else
-                { msg :=
-                    if f.live then (padRealKey C k s).bind fun k' => f.msg.map (P.mask κ k')
-                    else none
-                  released := s.auth.slot.released } }
-        pending := if (0 : Fin 2) ∈ C then none else f.msg
+    ( { pending := if (0 : Fin 2) ∈ C then none else f.msg
         sent := if (0 : Fin 2) ∈ C then false else f.live },
+      { secParam := κ
+        slot :=
+          if (0 : Fin 2) ∈ C then s.auth.slot
+          else
+            { msg :=
+                if f.live then (padRealKey C k s).bind fun k' => f.msg.map (P.mask κ k')
+                else none
+              released := s.auth.slot.released } },
       { secParam := κ
         external := decide (C ≠ ∅)
         key := padRealKey C k s
@@ -149,12 +149,12 @@ def padReal (k : List Bool) : PadSimState × SmtState → PadState × KeState
 
 /-- The state of the protocol execution whose channel and key exchange are the simulator's
 copies, with the key `k` when no party is corrupted. It is `padReal` on synchronised states. -/
-private def padEmbed (k : List Bool) : PadSimState × SmtState → PadState × KeState
+private def padEmbed (k : List Bool) : PadSimState × SmtState → PadState × AuthState × KeState
   | (s, f) =>
-    ({ auth := s.auth
-       pending := if (0 : Fin 2) ∈ C then none else f.msg
+    ({ pending := if (0 : Fin 2) ∈ C then none else f.msg
        sent := if (0 : Fin 2) ∈ C then false else f.live },
-      { s.ke with key := padRealKey C k s })
+     s.auth,
+     { s.ke with key := padRealKey C k s })
 
 /-- The key `k` is consistent with an ideal state: when no party is corrupted it is a valid key
 under which the recorded message masks to the word of the channel copy. -/
@@ -197,12 +197,13 @@ theorem padRealKey_of_ne (hC : C ≠ ∅) (k : List Bool) (s : PadSimState) :
     padRealKey C k s = s.ke.key := by
   simp [padRealKey, hC]
 
-private theorem padIdealNet_eq (c : List Bool) (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
-    (s : PadSimState) (f : SmtState) :
-    padIdealNet P κ C c a (s, f) =
-      (((padSync P κ C c (s, f)).1.stepP P C a).1,
-        ((padSync P κ C c (s, f)).1.stepP P C a).2,
-        padPush P κ C ((padSync P κ C c (s, f)).1.stepP P C a).2 (padSync P κ C c (s, f)).2) :=
+private theorem padIdealNet_eq (c : List Bool) (j : Fin 2)
+    (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) (s : PadSimState) (f : SmtState) :
+    padIdealNet P κ C c j a (s, f) =
+      (((padSync P κ C c (s, f)).1.stepSubP P C j a).1,
+        ((padSync P κ C c (s, f)).1.stepSubP P C j a).2,
+        padPush P κ C ((padSync P κ C c (s, f)).1.stepSubP P C j a).2
+          (padSync P κ C c (s, f)).2) :=
   rfl
 
 private theorem padDraws_iff (s : PadSimState) (f : SmtState) :
@@ -241,80 +242,67 @@ private inductive PadMove (P : PadScheme) (C : Finset (Fin 2)) (s : PadSimState)
       (hd : P.keyDom s.ke.secParam k = true) :
       PadMove P C s { s with ke := { s.ke with key := some k } }
 
-private theorem PadSimState.stepP_move (s : PadSimState)
-    (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) : PadMove P C s (s.stepP P C a).2 := by
+private theorem PadSimState.stepSubP_move (s : PadSimState) (j : Fin 2)
+    (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) : PadMove P C s (s.stepSubP P C j a).2 := by
   have hstay : PadMove P C s s := PadMove.stay
-  rcases a with (⟨i, x⟩ | q) | (⟨i, u⟩ | q)
-  · revert i
-    refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-    · by_cases h0 : (0 : Fin 2) ∈ C
-      · cases x with
-        | send w =>
+  fin_cases j
+  · rcases a with ⟨i, u⟩ | q
+    · fin_cases i
+      · by_cases h0 : (0 : Fin 2) ∈ C
+        · simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.input, KeState.setReq, h0]
+            using PadMove.req0 (P := P) (C := C) (s := s) h0
+        · simpa [PadSimState.stepSubP, keRouted, routedPure, h0] using hstay
+      · by_cases h1 : (1 : Fin 2) ∈ C
+        · simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.input, KeState.setReq, h1]
+            using PadMove.req1 (P := P) (C := C) (s := s) h1
+        · simpa [PadSimState.stepSubP, keRouted, routedPure, h1] using hstay
+    · cases q with
+      | status => exact hstay
+      | deliver i =>
+        cases hk : s.ke.key with
+        | none =>
+          simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.backdoor, hk] using hstay
+        | some k =>
+          fin_cases i
+          · simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.backdoor, KeState.setOut, hk]
+              using PadMove.out0 (P := P) (C := C) (s := s) k hk
+          · simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.backdoor, KeState.setOut, hk]
+              using PadMove.out1 (P := P) (C := C) (s := s) k hk
+      | setKey k =>
+        cases hb : (s.ke.external && s.ke.key.isNone && P.keyDom s.ke.secParam k) with
+        | false =>
+          simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.backdoor, -Bool.and_eq_true,
+            hb] using hstay
+        | true =>
+          simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
+          simpa [PadSimState.stepSubP, keRouted, routedPure, KeState.backdoor, hb.1.1, hb.1.2, hb.2]
+            using PadMove.key (P := P) (C := C) (s := s) k hb.1.1 hb.1.2 hb.2
+  · rcases a with ⟨i, x⟩ | q
+    · fin_cases i
+      · by_cases h0 : (0 : Fin 2) ∈ C <;> cases x
+        case pos.send w =>
           cases hb : (s.auth.slot.msg.isNone && P.ctDom s.auth.secParam w) with
           | false =>
-            simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, AuthSlot.submit, h0,
-              -Bool.and_eq_true, hb] using hstay
+            simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.input, AuthSlot.submit,
+              h0, -Bool.and_eq_true, hb] using hstay
           | true =>
             simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
-            have h := PadMove.submit (P := P) (C := C) (s := s) h0 w hb.2 hb.1
-            simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, AuthSlot.submit, h0,
-              hb.1, hb.2] using h
-        | recv =>
-          simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, h0] using hstay
-      · simpa [PadSimState.stepP, authRouted, routedPure, h0] using hstay
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · cases x with
-        | send w =>
-          simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, h1] using hstay
-        | recv =>
-          simpa [PadSimState.stepP, authRouted, routedPure, AuthState.input, h1] using hstay
-      · simpa [PadSimState.stepP, authRouted, routedPure, h1] using hstay
-  · cases q with
-    | leak => exact hstay
-    | release =>
-      cases hm : s.auth.slot.msg with
-      | none =>
-        simpa [PadSimState.stepP, authRouted, routedPure, AuthState.backdoor, AuthSlot.release,
-          hm] using hstay
-      | some c =>
-        have h := PadMove.release (P := P) (C := C) (s := s) c hm
-        simpa [PadSimState.stepP, authRouted, routedPure, AuthState.backdoor, AuthSlot.release,
-          hm] using h
-  · revert i
-    refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-    · by_cases h0 : (0 : Fin 2) ∈ C
-      · have h := PadMove.req0 (P := P) (C := C) (s := s) h0
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.input, KeState.setReq, h0] using h
-      · simpa [PadSimState.stepP, keRouted, routedPure, h0] using hstay
-    · by_cases h1 : (1 : Fin 2) ∈ C
-      · have h := PadMove.req1 (P := P) (C := C) (s := s) h1
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.input, KeState.setReq, h1] using h
-      · simpa [PadSimState.stepP, keRouted, routedPure, h1] using hstay
-  · cases q with
-    | status => exact hstay
-    | deliver i =>
-      cases hk : s.ke.key with
-      | none =>
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor, hk] using hstay
-      | some k =>
-        revert i
-        refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-        · have h := PadMove.out0 (P := P) (C := C) (s := s) k hk
-          simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor, KeState.setOut,
-            hk] using h
-        · have h := PadMove.out1 (P := P) (C := C) (s := s) k hk
-          simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor, KeState.setOut,
-            hk] using h
-    | setKey k =>
-      cases hb : (s.ke.external && s.ke.key.isNone && P.keyDom s.ke.secParam k) with
-      | false =>
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor,
-          -Bool.and_eq_true, hb] using hstay
-      | true =>
-        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hb
-        have h := PadMove.key (P := P) (C := C) (s := s) k hb.1.1 hb.1.2 hb.2
-        simpa [PadSimState.stepP, keRouted, routedPure, KeState.backdoor, hb.1.1, hb.1.2,
-          hb.2] using h
+            simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.input, AuthSlot.submit,
+              h0, hb.1, hb.2] using PadMove.submit (P := P) (C := C) (s := s) h0 w hb.2 hb.1
+        all_goals
+          simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.input, h0] using hstay
+      · by_cases h1 : (1 : Fin 2) ∈ C <;> cases x <;>
+          simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.input, h1] using hstay
+    · cases q with
+      | leak => exact hstay
+      | release =>
+        cases hm : s.auth.slot.msg with
+        | none =>
+          simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.backdoor, AuthSlot.release,
+            hm] using hstay
+        | some c =>
+          simpa [PadSimState.stepSubP, authRouted, routedPure, AuthState.backdoor, AuthSlot.release,
+            hm] using PadMove.release (P := P) (C := C) (s := s) c hm
 
 /-- What every move preserves. -/
 private structure PadMoveFacts (C : Finset (Fin 2)) (s s' : PadSimState) : Prop where
@@ -831,23 +819,6 @@ private theorem padEmbed_congr (k : List Bool) (s : PadSimState) {f f' : SmtStat
   · simp [padEmbed, h0]
   · simp [padEmbed, h0, (h h0).1, (h h0).2]
 
-private theorem padEmbed_clean {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
-    (k : List Bool) : (padEmbed C k (s, f)).1.clean P κ = (padEmbed C k (s, f)).1 := by
-  obtain ⟨⟨c1, -, -, -, -, -, c7, -⟩, ⟨-, f2, -⟩, -⟩ := hx
-  obtain ⟨⟨κa, ⟨am, ar⟩⟩, e⟩ := s
-  obtain ⟨κf, fm, fa, fl, fr, fd⟩ := f
-  by_cases h0 : (0 : Fin 2) ∈ C <;> cases am <;> cases fm <;>
-    simp_all [padEmbed, PadState.clean]
-
-private theorem padRealNet_auth (q : PadNetQ) (pe : PadState × KeState)
-    (h : pe.1.clean P κ = pe.1) :
-    padRealNet P κ C (.inl q) pe =
-      (.inl (authRouted P.ctDom C q pe.1.auth).1,
-        ({ pe.1 with auth := (authRouted P.ctDom C q pe.1.auth).2 }, pe.2)) := by
-  obtain ⟨p, e⟩ := pe
-  have h' : p.clean P κ = p := h
-  simp only [padRealNet, h']
-
 private theorem keRouted_padRealKey {s : PadSimState} (hs : PadCopyInv P κ C s) (k : List Bool)
     (b : RoutedNetQ 2 Unit KeBackdoor) :
     keRouted P.keyDom C b { s.ke with key := padRealKey C k s } =
@@ -869,15 +840,13 @@ private theorem keRouted_padRealKey {s : PadSimState} (hs : PadCopyInv P κ C s)
     · simp [keRouted, routedPure, padRealKey, KeState.backdoor, hext, hk₀]
   · rw [padRealKey_of_ne hC, padRealKey_of_ne hC]
 
-/-- A network activation of the protocol on a state that holds the simulator's copies is the
-simulator's step on the copies. -/
 private theorem padRealNet_padEmbed {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
-    (k : List Bool) (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) :
-    padRealNet P κ C a (padEmbed C k (s, f)) =
-      ((s.stepP P C a).1, padEmbed C k ((s.stepP P C a).2, f)) := by
-  rcases a with q | b
-  · exact (padRealNet_auth q _ (padEmbed_clean hx k)).trans rfl
-  · simp only [padRealNet, padEmbed, PadSimState.stepP, keRouted_padRealKey hx.copy k b]
+    (k : List Bool) (j : Fin 2) (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j)) :
+    padRealNet P C j a (padEmbed C k (s, f)) =
+      ((s.stepSubP P C j a).1, padEmbed C k ((s.stepSubP P C j a).2, f)) := by
+  fin_cases j
+  · simp only [padRealNet, padEmbed, PadSimState.stepSubP, keRouted_padRealKey hx.copy k a]
+  · rfl
 
 /-! ### Network activations -/
 
@@ -887,26 +856,29 @@ and for every key `k` consistent with the state (and with `c`, when the simulato
 network activation of the protocol from the corresponding state gives the same reply and the
 state corresponding to `(s', f')`. Without corruption the word of the channel copy becomes `c`
 exactly when the simulator draws, and the message of `fsmt` does not change. -/
-theorem padIdealNet_spec (c : List Bool) (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
+theorem padIdealNet_spec (c : List Bool) (j : Fin 2)
+    (a : RoutedNetQ 2 (padSubIn j) (padSubBackQ j))
     {s : PadSimState} {f : SmtState} (hx : PadInv P κ C s f)
     (hc : padDraws C (s, f) = true → P.ctDom κ c = true) :
-    ∃ s' f', (padIdealNet P κ C c a (s, f)).2 = (s', f') ∧ PadInv P κ C s' f' ∧
+    ∃ s' f', (padIdealNet P κ C c j a (s, f)).2 = (s', f') ∧ PadInv P κ C s' f' ∧
       (∀ k, PadKey P κ C k s f →
         (padDraws C (s, f) = true → ∀ m, f.msg = some m → c = P.mask κ k m) →
-          padRealNet P κ C a (padReal P κ C k (s, f)) =
-            ((padIdealNet P κ C c a (s, f)).1, padReal P κ C k (s', f'))) ∧
+          padRealNet P C j a (padReal P κ C k (s, f)) =
+            ((padIdealNet P κ C c j a (s, f)).1, padReal P κ C k (s', f'))) ∧
       (C = ∅ →
         s'.auth.slot.msg = (if padDraws C (s, f) = true then some c else s.auth.slot.msg) ∧
           f'.msg = f.msg) := by
   obtain ⟨s₂, f₁, hsync, hspec⟩ := padSync_spec c hx hc
-  have hm : PadMove P C s₂ (s₂.stepP P C a).2 := s₂.stepP_move a
+  have hm : PadMove P C s₂ (s₂.stepSubP P C j a).2 := s₂.stepSubP_move j a
   obtain ⟨hinv', hsyn', hfr0, -⟩ := padInv_push hspec.inv hspec.synced hm
-  have hnet : padIdealNet P κ C c a (s, f) =
-      ((s₂.stepP P C a).1, (s₂.stepP P C a).2, padPush P κ C (s₂.stepP P C a).2 f₁) := by
+  have hnet : padIdealNet P κ C c j a (s, f) =
+      ((s₂.stepSubP P C j a).1, (s₂.stepSubP P C j a).2,
+        padPush P κ C (s₂.stepSubP P C j a).2 f₁) := by
     rw [padIdealNet_eq, hsync]
   refine ⟨_, _, congrArg Prod.snd hnet, hinv', fun k hk hdraw => ?_, fun hC => ?_⟩
   · obtain ⟨hk₂, hreal⟩ := hspec.real k hk hdraw
-    have hk' : PadKey P κ C k (s₂.stepP P C a).2 (padPush P κ C (s₂.stepP P C a).2 f₁) := by
+    have hk' : PadKey P κ C k (s₂.stepSubP P C j a).2
+        (padPush P κ C (s₂.stepSubP P C j a).2 f₁) := by
       intro hC
       have h0 : (0 : Fin 2) ∉ C := ((finTwo_eq_empty_iff C).mp hC).1
       refine ⟨(hk₂ hC).1, fun c' m' hc' hm' => (hk₂ hC).2 c' m' ?_ ?_⟩
@@ -917,11 +889,11 @@ theorem padIdealNet_spec (c : List Bool) (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBa
     have e1 : padReal P κ C k (s, f) = padEmbed C k (s₂, f₁) :=
       hreal.symm.trans (padReal_eq_padEmbed hspec.inv hspec.synced hk₂)
     have e2 : padReal P κ C k
-          ((s₂.stepP P C a).2, padPush P κ C (s₂.stepP P C a).2 f₁) =
-        padEmbed C k ((s₂.stepP P C a).2, f₁) :=
+          ((s₂.stepSubP P C j a).2, padPush P κ C (s₂.stepSubP P C j a).2 f₁) =
+        padEmbed C k ((s₂.stepSubP P C j a).2, f₁) :=
       (padReal_eq_padEmbed hinv' hsyn' hk').trans (padEmbed_congr k _ hfr0)
     rw [e1, e2, hnet]
-    exact padRealNet_padEmbed hspec.inv k a
+    exact padRealNet_padEmbed hspec.inv k j a
   · have h0 : (0 : Fin 2) ∉ C := ((finTwo_eq_empty_iff C).mp hC).1
     refine ⟨?_, ?_⟩
     · rw [hm.facts.honestWord h0]

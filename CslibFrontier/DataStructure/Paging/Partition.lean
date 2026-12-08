@@ -13,6 +13,7 @@ public import CslibFrontier.DataStructure.Paging.Basic
 public import CslibFrontier.DataStructure.Paging.RandomizedLowerBound
 public import Mathlib.NumberTheory.Harmonic.Defs
 import CslibFrontier.Foundations.NumberTheory.Harmonic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -20,7 +21,6 @@ import CslibFrontier.Probability.PMF.UniformPowerset
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -832,13 +832,12 @@ private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : �
       obtain ⟨res, hres, rfl⟩ := hm'
       obtain ⟨hraw, hpages, hout_mem, hlast, hout_iff⟩ :=
         promoteLevels_spec hm.1 (Finset.empty_subset _) (Finset.notMem_empty p) hp_lvs hres
+      set lvs' := dropZeroQuota PartLevel.quota res.1
       have hdrop_valid := validLevelsRaw_dropZeroQuota hraw
-      have hdrop_last : lastMarks (dropZeroQuota PartLevel.quota res.1) =
-          (lastMarks m.levels).erase res.2 := by
+      have hdrop_last : lastMarks lvs' = (lastMarks m.levels).erase res.2 := by
         rw [lastMarks_dropZeroQuota res.1 (validLevelsRaw_marks_card hraw)]
         exact hlast
-      have hdisj_new : Disjoint (insert p m.top)
-          (levelsPages (dropZeroQuota PartLevel.quota res.1)) := by
+      have hdisj_new : Disjoint (insert p m.top) (levelsPages lvs') := by
         refine (Finset.disjoint_insert_left.mpr ⟨Finset.notMem_erase p _,
           hm.2.1.mono_right (Finset.erase_subset p _)⟩).mono_right ?_
         rw [← hpages]
@@ -847,28 +846,24 @@ private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : �
         intro hempty
         simp [hempty, levelsPages] at hp_lvs
       have hsum_k : m.top.card + (lastMarks m.levels).card = k := hm.2.2.2 hm_ne
-      have hsum_new : (insert p m.top).card +
-          (lastMarks (dropZeroQuota PartLevel.quota res.1)).card = k := by
-        have hout_last : res.2 ∈ lastMarks m.levels := hout_mem
-        rw [hdrop_last, Finset.card_insert_of_notMem hp_top, Finset.card_erase_of_mem hout_last]
-        have hpos : 0 < (lastMarks m.levels).card := Finset.card_pos.mpr ⟨res.2, hout_last⟩
-        omega
+      have hout_last : res.2 ∈ lastMarks m.levels := hout_mem
+      have hsum_new : (insert p m.top).card + (lastMarks lvs').card = k := by
+        rw [hdrop_last]
+        finset_card
       refine ⟨⟨hdrop_valid, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
       by_cases hp_cache : p ∈ m.cache
       · have hp_last : p ∈ lastMarks m.levels :=
           (Finset.mem_union.mp hp_cache).resolve_left hp_top
         have heq_p : res.2 = p := hout_iff.mpr hp_last
-        have hcache_eq : (⟨dropZeroQuota PartLevel.quota res.1, insert p m.top⟩ : PartMem α).cache
-            = m.cache := by
-          simp only [PartMem.cache, hdrop_last, heq_p, Finset.insert_union]
-          rw [← Finset.union_comm ((lastMarks m.levels).erase p) m.top, ← Finset.insert_union,
-            Finset.insert_erase hp_last, Finset.union_comm]
+        have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache = m.cache := by
+          ext x
+          by_cases hxp : x = p <;> simp [PartMem.cache, hdrop_last, heq_p, hxp, hp_last]
         rw [hcache_eq]
         exact validStep_hit hle_k hp_cache
       · have hout_not_top : res.2 ∉ m.top :=
           Finset.disjoint_right.mp hdisj_top_last hout_mem
-        have hcache_eq : (⟨dropZeroQuota PartLevel.quota res.1, insert p m.top⟩ : PartMem α).cache
-            = insert p (m.cache.erase res.2) := by
+        have hcache_eq : (⟨lvs', insert p m.top⟩ : PartMem α).cache =
+            insert p (m.cache.erase res.2) := by
           simp only [PartMem.cache, hdrop_last, Finset.insert_union, Finset.erase_union_distrib,
             Finset.erase_eq_of_notMem hout_not_top]
         rw [hcache_eq]
@@ -899,7 +894,9 @@ private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : �
         simp only [hlt, ↓reduceIte, dite_eq_left hCne, PMF.mem_support_map_iff,
           mem_support_uniformOfFinset_iff] at hm'
         obtain ⟨e, he_cache, rfl⟩ := hm'
-        have hraw : ValidLevelsRaw k ∅ ∅ (m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]) := by
+        set rawLvs := m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]
+        set lvs' := dropZeroQuota PartLevel.quota rawLvs
+        have hraw : ValidLevelsRaw k ∅ ∅ rawLvs := by
           refine validLevelsRaw_append_singleton (validLevelsFrom_toRaw hm.1) ?_ (by dsimp; omega)
             ?_ ?_ ?_
           · simpa only [Finset.union_empty] using hm.2.1
@@ -910,28 +907,19 @@ private theorem validPartMem_step {k : ℕ} (hk : 0 < k) {m : PartMem α} (p : �
           · exact Finset.erase_subset e m.cache
           · dsimp only
             rw [Finset.card_erase_of_mem he_cache, hCcard]
-        have hdrop_valid := validLevelsRaw_dropZeroQuota hraw
-        have hdrop_last :
-            lastMarks (dropZeroQuota PartLevel.quota
-              (m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩])) = m.cache.erase e := by
+        have hdrop_last : lastMarks lvs' = m.cache.erase e := by
           rw [lastMarks_dropZeroQuota _ (validLevelsRaw_marks_card hraw)]
-          simp [lastMarks, lastMarksFrom_append, lastMarksFrom]
-        have hdisj_new : Disjoint ({p} : Finset α)
-            (levelsPages (dropZeroQuota PartLevel.quota
-              (m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]))) := by
+          simp [rawLvs, lastMarks, lastMarksFrom_append, lastMarksFrom]
+        have hdisj_new : Disjoint ({p} : Finset α) (levelsPages lvs') := by
           refine (Finset.disjoint_singleton_left.mpr ?_).mono_right
             (levelsPages_dropZeroQuota_subset _)
           rw [levelsPages_append]
           simp [levelsPages, hp_lvs, hp_top]
-        have hsum_new : ({p} : Finset α).card +
-            (lastMarks (dropZeroQuota PartLevel.quota
-              (m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]))).card = k := by
+        have hsum_new : ({p} : Finset α).card + (lastMarks lvs').card = k := by
           rw [hdrop_last, Finset.card_singleton, Finset.card_erase_of_mem he_cache, hCcard]
           omega
-        refine ⟨⟨hdrop_valid, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
-        have hcache_eq : (⟨dropZeroQuota PartLevel.quota
-            (m.levels ++ [⟨m.top, k - 1, m.cache.erase e⟩]), {p}⟩ : PartMem α).cache =
-            insert p (m.cache.erase e) := by
+        refine ⟨⟨validLevelsRaw_dropZeroQuota hraw, hdisj_new, hsum_new.le, fun _ => hsum_new⟩, ?_⟩
+        have hcache_eq : (⟨lvs', {p}⟩ : PartMem α).cache = insert p (m.cache.erase e) := by
           rw [PartMem.cache, hdrop_last, Finset.singleton_union]
         rw [hcache_eq]
         exact validStep_replace hle_k hp_cache he_cache
@@ -1243,6 +1231,29 @@ theorem partLaw_initPartTracker (s₀ : Finset α) :
     partLaw (initPartTracker s₀) = PMF.pure ⟨[], s₀⟩ := by
   simp [partLaw, initPartTracker, levelsLaw]
 
+private theorem elig_card_and_nonempty {seen prev : Finset α} {b : PartBlock α}
+    (hd : Disjoint b.pages seen) (hprev : prev ⊆ seen)
+    (hqeq : b.quota + 1 = b.pages.card + prev.card) :
+    (b.pages ∪ prev).card = b.quota + 1 ∧ ((b.pages ∪ prev).powersetCard b.quota).Nonempty := by
+  have hcard : (b.pages ∪ prev).card = b.quota + 1 := by
+    rw [Finset.card_union_of_disjoint (hd.mono_right hprev)]
+    omega
+  exact ⟨hcard, Finset.powersetCard_nonempty.mpr (by omega)⟩
+
+private theorem levelsLaw_cons {b : PartBlock α} {bs : List (PartBlock α)} {prev : Finset α}
+    (hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty) :
+    levelsLaw (b :: bs) prev =
+      (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
+        (levelsLaw bs M).map fun rest => ⟨b.pages, b.quota, M⟩ :: rest := by
+  simp only [levelsLaw, dite_eq_left hne]
+
+private theorem mem_support_uniformPowerset_elig {seen prev M : Finset α} {b : PartBlock α}
+    {hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty} (hprev : prev ⊆ seen)
+    (hM : M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support) :
+    M ⊆ b.pages ∪ prev ∧ M ⊆ b.pages ∪ seen ∧ M.card = b.quota := by
+  rw [mem_support_uniformOfFinset_iff, Finset.mem_powersetCard] at hM
+  exact ⟨hM.1, hM.1.trans (Finset.union_subset_union_right hprev), hM.2⟩
+
 private theorem levelsLaw_support_props {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} (hbs : ValidBlocksRaw k seen prev.card bs) (hprev : prev ⊆ seen)
     {lvs : List (PartLevel α)} (hlvs : lvs ∈ (levelsLaw bs prev).support) :
@@ -1257,17 +1268,10 @@ private theorem levelsLaw_support_props {k : ℕ} {seen prev : Finset α}
     exact ⟨rfl, rfl, rfl, by simp [lastMarksFrom, blocksPages]⟩
   | cons b bs ih =>
     obtain ⟨hd, _, hqeq, hrest⟩ := hbs
-    have hdisj : Disjoint b.pages prev := hd.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
-    simp only [levelsLaw, dite_eq_left hne, PMF.mem_support_bind_iff, PMF.mem_support_map_iff,
-      mem_support_uniformOfFinset_iff] at hlvs
+    obtain ⟨_, hne⟩ := elig_card_and_nonempty hd hprev hqeq
+    simp only [levelsLaw_cons hne, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hlvs
     obtain ⟨M, hM, rest, hrest_supp, rfl⟩ := hlvs
-    obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-    have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
+    obtain ⟨hMsub, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
     obtain ⟨hmap, hpages, hlast_card, hlast_sub⟩ := ih (hMcard.symm ▸ hrest) hMseen hrest_supp
     refine ⟨by simp [hmap], by simp [levelsPages, blocksPages, hpages], by
       simpa [lastMarksFrom, lastQuotaFrom, hMcard] using hlast_card, ?_⟩
@@ -1285,69 +1289,60 @@ private theorem hitOrPick_map_erase {M : Finset α} {x : α} :
     · have hMe : M = ∅ := Finset.not_nonempty_iff_eq_empty.mp hM
       simp [hMe]
 
-private theorem uniformOfFinset_bind_hitOrPick_propagate {seen prev pages' elig' : Finset α}
+private theorem uniformOfFinset_bind_hitOrPick_propagate {seen prev pages' prev' : Finset α}
     {b : PartBlock α} {bs : List (PartBlock α)} {x : α}
-    (hqpos : 0 < b.quota) (helig_card : (b.pages ∪ prev).card = b.quota + 1)
-    (hprev : prev ⊆ seen) (hx_elig : x ∈ b.pages ∪ prev)
-    (herase_elig : (b.pages ∪ prev).erase x = elig')
+    (hqpos : 0 < b.quota) (hprev : prev ⊆ seen) (hx_elig : x ∈ b.pages ∪ prev)
+    (herase_elig : (b.pages ∪ prev).erase x = pages' ∪ prev')
     (hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty)
-    (hne' : (elig'.powersetCard (b.quota - 1)).Nonempty)
     (hprop : ∀ M, M ⊆ b.pages ∪ seen → M.card = b.quota → ∀ e ∈ M,
       (levelsLaw bs M).bind (fun rest => (propagateLevels rest e).map Prod.fst) =
         levelsLaw (decQuotas bs) (M.erase e)) :
     (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
       (levelsLaw bs M).bind fun rest =>
-        ((hitOrPick M x).bind fun e =>
+        (hitOrPick M x).bind fun e =>
           (propagateLevels rest e).map fun res =>
-            (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-    (uniformOfFinset (elig'.powersetCard (b.quota - 1)) hne').bind fun M' =>
-      (levelsLaw (decQuotas bs) M').map fun rest' => ⟨pages', b.quota - 1, M'⟩ :: rest' := by
-  have hstep :
-      (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
+            ⟨pages', b.quota - 1, M.erase e⟩ :: res.1) =
+    levelsLaw (⟨pages', b.quota - 1⟩ :: decQuotas bs) prev' := by
+  have hle : b.quota ≤ (b.pages ∪ prev).card := Finset.powersetCard_nonempty.mp hne
+  have hne' : ((pages' ∪ prev').powersetCard (b.quota - 1)).Nonempty :=
+    Finset.powersetCard_nonempty.mpr (by
+      rw [← herase_elig, Finset.card_erase_of_mem hx_elig]
+      omega)
+  calc
+    (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
         (levelsLaw bs M).bind fun rest =>
-          ((hitOrPick M x).bind fun e =>
+          (hitOrPick M x).bind fun e =>
             (propagateLevels rest e).map fun res =>
-              (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-      (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
-        (hitOrPick M x).bind fun e =>
-          (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-            ⟨pages', b.quota - 1, M.erase e⟩ :: rest') := by
-    refine bind_congr_on_support _ _ _ fun M hM => ?_
-    rw [mem_support_uniformOfFinset_iff] at hM
-    obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-    have hMne : M.Nonempty := Finset.card_pos.mp (hMcard ▸ hqpos)
-    have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-    have hcomm :
-        ((levelsLaw bs M).bind fun rest =>
-          ((hitOrPick M x).bind fun e =>
-            (propagateLevels rest e).map fun res =>
-              (⟨pages', b.quota - 1, M.erase e⟩ :: res.1, res.2)).map Prod.fst) =
-        ((hitOrPick M x).bind fun e =>
-          ((levelsLaw bs M).bind fun rest =>
-            (propagateLevels rest e).map Prod.fst).map fun rest' =>
+              ⟨pages', b.quota - 1, M.erase e⟩ :: res.1)
+      = (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind (fun M =>
+          (hitOrPick M x).bind fun e =>
+            (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
               ⟨pages', b.quota - 1, M.erase e⟩ :: rest') := by
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      rw [PMF.bind_comm]
-    rw [hcomm]
-    refine bind_congr_on_support _ _ _ fun e he => ?_
-    rw [hprop M hMseen hMcard e (mem_support_hitOrPick hMne he).1]
-  rw [hstep]
-  have hcollapse :
-      ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-        (hitOrPick M x).bind fun e =>
-          (levelsLaw (decQuotas bs) (M.erase e)).map fun rest' =>
-            ⟨pages', b.quota - 1, M.erase e⟩ :: rest') =
-      ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
-        if x ∈ M then PMF.pure (M.erase x) else uniformErase M).bind fun M' =>
+        refine bind_congr_on_support _ _ _ fun M hM => ?_
+        obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
+        have hMne : M.Nonempty := Finset.card_pos.mp (hMcard ▸ hqpos)
+        rw [PMF.bind_comm]
+        refine bind_congr_on_support _ _ _ fun e he => ?_
+        simpa only [pmf_norm] using
+          congrArg (PMF.map fun rest' => ⟨pages', b.quota - 1, M.erase e⟩ :: rest')
+            (hprop M hMseen hMcard e (mem_support_hitOrPick hMne he).1)
+    _ = ((uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).bind fun M =>
+          if x ∈ M then PMF.pure (M.erase x) else uniformErase M).bind fun M' =>
+            (levelsLaw (decQuotas bs) M').map fun rest' =>
+              ⟨pages', b.quota - 1, M'⟩ :: rest' := by
+        rw [PMF.bind_bind]
+        refine bind_congr_on_support _ _ _ fun M _ => ?_
+        rw [← hitOrPick_map_erase]
+        simp only [pmf_norm]
+    _ = (uniformOfFinset ((pages' ∪ prev').powersetCard (b.quota - 1)) hne').bind fun M' =>
           (levelsLaw (decQuotas bs) M').map fun rest' =>
             ⟨pages', b.quota - 1, M'⟩ :: rest' := by
-    rw [PMF.bind_bind]
-    refine bind_congr_on_support _ _ _ fun M _ => ?_
-    rw [← hitOrPick_map_erase, PMF.bind_map]
-    rfl
-  rw [hcollapse, uniformOfFinset_powersetCard_hitOrErase hx_elig hqpos (by omega : b.quota ≤ _)]
-  congr 1
-  simp only [herase_elig]
+        congr 1
+        rw [uniformOfFinset_powersetCard_hitOrErase hx_elig hqpos hle]
+        congr 1
+        simp only [herase_elig]
+    _ = levelsLaw (⟨pages', b.quota - 1⟩ :: decQuotas bs) prev' :=
+        (levelsLaw_cons (b := ⟨pages', b.quota - 1⟩) hne').symm
 
 private theorem levelsLaw_bind_propagate {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} {x : α}
@@ -1358,23 +1353,14 @@ private theorem levelsLaw_bind_propagate {k : ℕ} {seen prev : Finset α}
   | nil => simp [levelsLaw, decQuotas, propagateLevels]
   | cons b bs ih =>
     obtain ⟨hd, hqpos, _, hqeq, hrest⟩ := hbs
-    have hdisj : Disjoint b.pages prev := hd.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
+    obtain ⟨_, hne⟩ := elig_card_and_nonempty hd hprev hqeq
     have hx_elig : x ∈ b.pages ∪ prev := Finset.mem_union_right _ hx
-    have hx_not_pages : x ∉ b.pages := Finset.disjoint_right.mp hdisj hx
+    have hx_not_pages : x ∉ b.pages := Finset.disjoint_right.mp (hd.mono_right hprev) hx
     have herase_elig : (b.pages ∪ prev).erase x = b.pages ∪ prev.erase x := by
       rw [Finset.erase_union_distrib, Finset.erase_eq_of_notMem hx_not_pages]
-    have hne' : ((b.pages ∪ prev.erase x).powersetCard (b.quota - 1)).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by
-        rw [← herase_elig, Finset.card_erase_of_mem hx_elig]; omega)
-    simp only [levelsLaw, decQuotas, dite_eq_left hne, dite_eq_left hne', PMF.bind_bind,
-      PMF.bind_map, Function.comp_def, propagateLevels]
-    exact uniformOfFinset_bind_hitOrPick_propagate hqpos helig_card hprev hx_elig herase_elig
-      hne hne' fun M hMseen hMcard e heM => ih (hMcard.symm ▸ hrest) hMseen heM
+    simp only [levelsLaw_cons hne, decQuotas, propagateLevels, pmf_norm]
+    exact uniformOfFinset_bind_hitOrPick_propagate hqpos hprev hx_elig herase_elig hne
+      fun M hMseen hMcard e heM => ih (hMcard.symm ▸ hrest) hMseen heM
 
 private theorem levelsLaw_bind_promote {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} {p : α}
@@ -1386,42 +1372,23 @@ private theorem levelsLaw_bind_promote {k : ℕ} {seen prev : Finset α}
   | nil => simp [blocksPages] at hp_bs
   | cons b bs ih =>
     obtain ⟨hd, hqpos, _, hqeq, hrest⟩ := hbs
-    have hdisj : Disjoint b.pages prev := hd.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
+    obtain ⟨_, hne⟩ := elig_card_and_nonempty hd hprev hqeq
     by_cases hp_b : p ∈ b.pages
     · have hp_elig : p ∈ b.pages ∪ prev := Finset.mem_union_left _ hp_b
       have hp_not_prev : p ∉ prev := fun h => hp_seen (hprev h)
       have herase_elig : (b.pages ∪ prev).erase p = b.pages.erase p ∪ prev := by
         rw [Finset.erase_union_distrib, Finset.erase_eq_of_notMem hp_not_prev]
-      have hne' : ((b.pages.erase p ∪ prev).powersetCard (b.quota - 1)).Nonempty :=
-        Finset.powersetCard_nonempty.mpr (by
-          rw [← herase_elig, Finset.card_erase_of_mem hp_elig]; omega)
-      simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw, dite_eq_left hne, dite_eq_left hne',
-        PMF.bind_bind, PMF.bind_map, Function.comp_def, promoteLevels]
-      exact uniformOfFinset_bind_hitOrPick_propagate hqpos helig_card hprev hp_elig herase_elig
-        hne hne' fun M hMseen hMcard e heM =>
-          levelsLaw_bind_propagate (hMcard.symm ▸ hrest) hMseen heM
+      simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw_cons hne, promoteLevels, pmf_norm]
+      exact uniformOfFinset_bind_hitOrPick_propagate hqpos hprev hp_elig herase_elig hne
+        fun M hMseen hMcard e heM => levelsLaw_bind_propagate (hMcard.symm ▸ hrest) hMseen heM
     · have hp_rest : p ∈ blocksPages bs := (Finset.mem_union.mp hp_bs).resolve_left hp_b
       have hp_seen' : p ∉ b.pages ∪ seen := by simp [hp_b, hp_seen]
-      simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw, dite_eq_left hne, PMF.bind_bind,
-        PMF.bind_map, Function.comp_def, promoteLevels]
+      simp only [promoteBlocks, hp_b, ↓reduceIte, levelsLaw_cons hne, promoteLevels, pmf_norm]
       refine bind_congr_on_support _ _ _ fun M hM => ?_
-      rw [mem_support_uniformOfFinset_iff] at hM
-      obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-      have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-      have hih := ih (hMcard.symm ▸ hrest) hMseen hp_seen' hp_rest
-      have hmap :
-          ((levelsLaw bs M).bind fun rest =>
-            ((promoteLevels rest p).map fun res => (⟨b.pages, b.quota, M⟩ :: res.1, res.2)).map
-              Prod.fst) =
-          ((levelsLaw bs M).bind fun rest => (promoteLevels rest p).map Prod.fst).map
-            fun rest' => ⟨b.pages, b.quota, M⟩ :: rest' := by
-        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-      rw [hmap, hih]
+      obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
+      simpa only [pmf_norm] using
+        congrArg (PMF.map fun rest' => ⟨b.pages, b.quota, M⟩ :: rest')
+          (ih (hMcard.symm ▸ hrest) hMseen hp_seen' hp_rest)
 
 private theorem levelsLaw_map_dropZeroQuota_of_any {k : ℕ} {seen prev : Finset α}
     {bs : List (PartBlock α)} (hbs : ValidBlocksRaw k seen prev.card bs) (hprev : prev ⊆ seen)
@@ -1432,43 +1399,24 @@ private theorem levelsLaw_map_dropZeroQuota_of_any {k : ℕ} {seen prev : Finset
   | nil => simp at hzero
   | cons b bs ih =>
     obtain ⟨hd, _, hqeq, hrest⟩ := hbs
-    have hdisj : Disjoint b.pages prev := hd.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
-    simp only [dropZeroQuota, levelsLaw, dite_eq_left hne, PMF.map_bind, PMF.map_comp]
+    obtain ⟨_, hne⟩ := elig_card_and_nonempty hd hprev hqeq
+    simp only [dropZeroQuota, levelsLaw_cons hne, pmf_norm]
     by_cases hr : bs.any (fun x => decide (x.quota = 0)) = true
     · simp only [hr, ↓reduceIte]
-      have hconst : ∀ M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support,
-          (levelsLaw bs M).map (dropZeroQuota PartLevel.quota ∘
-            fun rest => ⟨b.pages, b.quota, M⟩ :: rest) =
-          levelsLaw (dropZeroQuota PartBlock.quota bs) ∅ := by
-        intro M hM
-        rw [mem_support_uniformOfFinset_iff] at hM
-        obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-        have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-        have hcongr :
-            (levelsLaw bs M).map (dropZeroQuota PartLevel.quota ∘
-              fun rest => ⟨b.pages, b.quota, M⟩ :: rest) =
-            (levelsLaw bs M).map (dropZeroQuota PartLevel.quota) := by
-          rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-          refine bind_congr_on_support _ _ _ fun rest hrest_supp => ?_
-          have hqmap := (levelsLaw_support_props (hMcard.symm ▸ hrest) hMseen hrest_supp).1
-          have hr_lvs : rest.any (fun lv => decide (lv.quota = 0)) = true := by
-            rw [dropZeroQuota_any_eq hqmap, hr]
-          simp [Function.comp_apply, dropZeroQuota, hr_lvs]
-        rw [hcongr]
-        exact ih (hMcard.symm ▸ hrest) hMseen hr
-      rw [bind_congr_on_support _ _
-        (fun _ => levelsLaw (dropZeroQuota PartBlock.quota bs) ∅) hconst]
-      simp [PMF.bind_const]
+      rw [← PMF.bind_const (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne)
+        (levelsLaw (dropZeroQuota PartBlock.quota bs) ∅)]
+      refine bind_congr_on_support _ _ _ fun M hM => ?_
+      obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
+      rw [← ih (hMcard.symm ▸ hrest) hMseen hr, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
+      refine bind_congr_on_support _ _ _ fun rest hrest_supp => ?_
+      have hqmap := (levelsLaw_support_props (hMcard.symm ▸ hrest) hMseen hrest_supp).1
+      have hr_lvs : rest.any (fun lv => decide (lv.quota = 0)) = true := by
+        rw [dropZeroQuota_any_eq hqmap, hr]
+      simp only [Function.comp_apply, hr_lvs, ↓reduceIte]
     · have hr' : bs.any (fun x => decide (x.quota = 0)) = false := Bool.eq_false_iff.mpr hr
       have hb0 : b.quota = 0 := dropZeroQuota_head_zero hzero hr'
       simp only [hr', Bool.false_eq_true, hb0, ↓reduceIte]
-      have hpure : uniformOfFinset ((b.pages ∪ prev).powersetCard 0)
-          (by simp) = PMF.pure ∅ := by
+      have hpure : uniformOfFinset ((b.pages ∪ prev).powersetCard 0) (by simp) = PMF.pure ∅ := by
         ext M
         by_cases hM : M = ∅ <;> simp [Finset.powersetCard_zero, uniformOfFinset_apply, hM,
           PMF.pure_apply]
@@ -1479,7 +1427,7 @@ private theorem levelsLaw_map_dropZeroQuota_of_any {k : ℕ} {seen prev : Finset
         hrest_supp).1
       have hr_lvs : rest.any (fun lv => decide (lv.quota = 0)) = false := by
         rw [dropZeroQuota_any_eq hqmap, hr']
-      simp [Function.comp_apply, dropZeroQuota, hr_lvs]
+      simp only [Function.comp_apply, hr_lvs, Bool.false_eq_true, ↓reduceIte]
 
 private theorem levelsLaw_map_dropZeroQuota {k : ℕ} {bs : List (PartBlock α)}
     (hbs : ValidBlocksRaw k ∅ 0 bs) :
@@ -1510,15 +1458,13 @@ private theorem levelsLaw_append_singleton (bs : List (PartBlock α)) (bnew : Pa
         drawM.map fun M => lvs ++ [⟨bnew.pages, bnew.quota, M⟩] := by
   induction bs generalizing prev with
   | nil =>
-    simp only [List.nil_append, levelsLaw, PMF.pure_bind, lastMarksFrom, PMF.pure_map]
+    simp only [List.nil_append, levelsLaw, lastMarksFrom, pmf_norm]
     rfl
   | cons b bs ih =>
-    simp only [List.cons_append, levelsLaw, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-      lastMarksFrom]
+    simp only [List.cons_append, levelsLaw, lastMarksFrom, pmf_norm]
     refine congrArg (PMF.bind _) (funext fun M => ?_)
-    rw [ih M, PMF.map_bind]
-    refine congrArg (PMF.bind _) (funext fun lvs => ?_)
-    simp only [PMF.map_comp, Function.comp_def]
+    rw [ih M]
+    simp only [pmf_norm]
     rfl
 
 /-- **Exact distribution invariant of McGeoch–Sleator Partition.** Stepping `partLaw tr` by
@@ -1528,77 +1474,71 @@ theorem partLaw_bind_partitionStep {k : ℕ} (hk : 0 < k) {tr : PartTracker α}
     (partLaw tr).bind (fun m => partitionStep k m p) = partLaw (stepPartTracker k tr p) := by
   obtain ⟨hblocks, hdisj, hsum_le, hfull⟩ := htr
   by_cases hp_top : p ∈ tr.top
-  · simp only [stepPartTracker, hp_top, ↓reduceIte, partLaw]
-    rw [PMF.bind_map]
+  · simp only [stepPartTracker, hp_top, ↓reduceIte, partLaw, pmf_norm]
     conv_rhs => rw [← PMF.bind_pure_comp]
     refine bind_congr_on_support _ _ _ fun lvs _ => ?_
     simp [Function.comp_apply, partitionStep, hp_top]
   · by_cases hp_bs : p ∈ blocksPages tr.blocks
-    · simp only [stepPartTracker, hp_top, hp_bs, ↓reduceIte, partLaw, PMF.bind_map,
-        Function.comp_def]
-      have h1 :
-          ((levelsLaw tr.blocks ∅).bind fun lvs =>
-            partitionStep k ⟨lvs, tr.top⟩ p) =
-          (((levelsLaw tr.blocks ∅).bind fun lvs =>
-            (promoteLevels lvs p).map Prod.fst).map (dropZeroQuota PartLevel.quota)).map
-              fun lvs' => ⟨lvs', insert p tr.top⟩ := by
-        simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-        refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
-        have hpages := (levelsLaw_support_props (validBlocksFrom_toRaw hblocks)
-          (Finset.empty_subset _) hlvs).2.1
-        simp only [partitionStep, hp_top, hpages, hp_bs, ↓reduceIte]
-      rw [h1, levelsLaw_bind_promote hblocks (Finset.empty_subset _) (Finset.notMem_empty p) hp_bs]
+    · simp only [stepPartTracker, hp_top, hp_bs, ↓reduceIte, partLaw, pmf_norm]
       obtain ⟨hraw, _, _, _⟩ := promoteBlocks_spec hblocks (Finset.notMem_empty p) hp_bs
-      rw [levelsLaw_map_dropZeroQuota hraw]
-    · by_cases hlt : tr.top.card + lastQuota tr.blocks < k
-      · simp only [stepPartTracker, hp_top, hp_bs, hlt, ↓reduceIte, partLaw]
-        rw [PMF.bind_map]
-        conv_rhs => rw [← PMF.bind_pure_comp]
-        refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
+      rw [← levelsLaw_map_dropZeroQuota hraw,
+        ← levelsLaw_bind_promote hblocks (Finset.empty_subset _) (Finset.notMem_empty p) hp_bs]
+      simp only [pmf_norm]
+      refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
+      have hpages := (levelsLaw_support_props (validBlocksFrom_toRaw hblocks)
+        (Finset.empty_subset _) hlvs).2.1
+      simp only [partitionStep, hp_top, hpages, hp_bs, ↓reduceIte]
+    · have hsupp_card : ∀ lvs ∈ (levelsLaw tr.blocks ∅).support,
+          levelsPages lvs = blocksPages tr.blocks ∧
+            (⟨lvs, tr.top⟩ : PartMem α).cache.card = tr.top.card + lastQuota tr.blocks := by
+        intro lvs hlvs
         obtain ⟨_, hpages, hlast_card, hlast_sub⟩ :=
           levelsLaw_support_props (validBlocksFrom_toRaw hblocks) (Finset.empty_subset _) hlvs
-        have hdisj_lvs : Disjoint tr.top (lastMarks lvs) :=
-          hdisj.mono_right (by simpa [lastMarks] using hlast_sub)
-        have hccard : (⟨lvs, tr.top⟩ : PartMem α).cache.card =
-            tr.top.card + lastQuota tr.blocks := by
-          change (tr.top ∪ lastMarks lvs).card = tr.top.card + lastQuota tr.blocks
-          rw [Finset.card_union_of_disjoint hdisj_lvs, lastMarks, hlast_card, Finset.card_empty]
-          rfl
+        refine ⟨hpages, ?_⟩
+        change (tr.top ∪ lastMarks lvs).card = tr.top.card + lastQuota tr.blocks
+        rw [Finset.card_union_of_disjoint (hdisj.mono_right (by simpa [lastMarks] using hlast_sub)),
+          lastMarks, hlast_card, Finset.card_empty]
+        rfl
+      by_cases hlt : tr.top.card + lastQuota tr.blocks < k
+      · simp only [stepPartTracker, hp_top, hp_bs, hlt, ↓reduceIte, partLaw, pmf_norm]
+        conv_rhs => rw [← PMF.bind_pure_comp]
+        refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
+        obtain ⟨hpages, hccard⟩ := hsupp_card lvs hlvs
         simp [Function.comp_apply, partitionStep, hp_top, hpages, hp_bs, hccard, hlt]
-      · simp only [stepPartTracker, hp_top, hp_bs, hlt, ↓reduceIte, partLaw, PMF.bind_map,
-          Function.comp_def]
+      · simp only [stepPartTracker, hp_top, hp_bs, hlt, ↓reduceIte, partLaw, pmf_norm]
         have hsum_eq : tr.top.card + lastQuota tr.blocks = k :=
           le_antisymm hsum_le (Nat.not_lt.mp hlt)
         have hraw := validBlocksRaw_append_top hk hblocks hdisj hsum_eq
-        rw [← levelsLaw_map_dropZeroQuota hraw, levelsLaw_append_singleton, PMF.map_comp,
-          PMF.map_bind]
+        rw [← levelsLaw_map_dropZeroQuota hraw, levelsLaw_append_singleton]
+        simp only [pmf_norm]
         refine bind_congr_on_support _ _ _ fun lvs hlvs => ?_
-        obtain ⟨_, hpages, hlast_card, hlast_sub⟩ :=
-          levelsLaw_support_props (validBlocksFrom_toRaw hblocks) (Finset.empty_subset _) hlvs
-        have hdisj_lvs : Disjoint tr.top (lastMarks lvs) :=
-          hdisj.mono_right (by simpa [lastMarks] using hlast_sub)
-        have hccard : (⟨lvs, tr.top⟩ : PartMem α).cache.card = k := by
-          change (tr.top ∪ lastMarks lvs).card = k
-          rw [Finset.card_union_of_disjoint hdisj_lvs, lastMarks, hlast_card, Finset.card_empty]
-          exact hsum_eq
-        have hCne : (⟨lvs, tr.top⟩ : PartMem α).cache.Nonempty :=
-          Finset.card_pos.mp (hccard ▸ hk)
+        obtain ⟨hpages, hccard'⟩ := hsupp_card lvs hlvs
+        have hccard : (⟨lvs, tr.top⟩ : PartMem α).cache.card = k := hccard'.trans hsum_eq
+        have hCne : (⟨lvs, tr.top⟩ : PartMem α).cache.Nonempty := Finset.card_pos.mp (hccard ▸ hk)
         have hne_pc : ((tr.top ∪ lastMarksFrom ∅ lvs).powersetCard (k - 1)).Nonempty :=
           Finset.powersetCard_nonempty.mpr (by
-            change (⟨lvs, tr.top⟩ : PartMem α).cache.card ≥ k - 1; omega)
+            change (⟨lvs, tr.top⟩ : PartMem α).cache.card ≥ k - 1
+            omega)
         simp only [partitionStep, hp_top, hpages, hp_bs, hccard, lt_irrefl, ↓reduceIte,
-          dite_eq_left hCne, dite_eq_left hne_pc, PMF.map_comp, Function.comp_def]
-        have herase := uniformOfFinset_powersetCard_sub_one hk hccard
-        have hfun : (fun e : α => (⟨dropZeroQuota PartLevel.quota
-            (lvs ++ [⟨tr.top, k - 1, (⟨lvs, tr.top⟩ : PartMem α).cache.erase e⟩]), {p}⟩ :
-              PartMem α)) =
-            (fun M : Finset α => (⟨dropZeroQuota PartLevel.quota
-              (lvs ++ [⟨tr.top, k - 1, M⟩]), {p}⟩ : PartMem α)) ∘
-            (fun e : α => (⟨lvs, tr.top⟩ : PartMem α).cache.erase e) := rfl
-        rw [hfun, ← PMF.map_comp, herase]
-        rfl
+          dite_eq_left hCne, dite_eq_left hne_pc]
+        rw [← uniformOfFinset_powersetCard_sub_one (S := tr.top ∪ lastMarksFrom ∅ lvs) hk hccard]
+        simp only [pmf_norm, PartMem.cache, lastMarks]
 
 /-! ### Exact rational single-step and multi-step expected cost -/
+
+private theorem tsum_indicator_add_compl {β : Type*} (μ : PMF β) (P : β → Prop)
+    [DecidablePred P] :
+    (∑' x, μ x * if P x then (1 : ℝ≥0∞) else 0) +
+    (∑' x, μ x * if P x then (0 : ℝ≥0∞) else 1) = 1 := by
+  rw [← tsum_add]
+  exact (tsum_congr fun x => by by_cases hx : P x <;> simp [hx]).trans μ.tsum_coe
+
+private theorem tsum_levelsLaw_cons {b : PartBlock α} {bs : List (PartBlock α)} {prev : Finset α}
+    (hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty) (f : Finset α → ℝ≥0∞) :
+    (∑' lvs, levelsLaw (b :: bs) prev lvs * f (lastMarksFrom prev lvs)) =
+      ∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
+        ∑' rest, levelsLaw bs M rest * f (lastMarksFrom M rest) := by
+  simp only [levelsLaw_cons hne, tsum_bind_mul, tsum_map_mul, lastMarksFrom]
 
 private theorem sum_uniform_powersetCard_mem {S : Finset α} {p : α} {q : ℕ}
     (hp : p ∈ S) (hcard : S.card = q + 1) :
@@ -1606,22 +1546,12 @@ private theorem sum_uniform_powersetCard_mem {S : Finset α} {p : α} {q : ℕ}
         if p ∈ M then (1 : ℝ≥0∞) else 0) =
       ENNReal.ofReal ((q : ℝ) / ((q : ℝ) + 1)) := by
   have hne : (S.powersetCard q).Nonempty := Finset.powersetCard_nonempty.mpr (by omega)
-  have htot :
-      (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∈ M then (1 : ℝ≥0∞) else 0) +
-      (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∉ M then (1 : ℝ≥0∞) else 0) = 1 := by
-    rw [← tsum_add]
-    have h1 : ∀ M,
-        uniformOfFinset (S.powersetCard q) hne M * (if p ∈ M then (1 : ℝ≥0∞) else 0) +
-        uniformOfFinset (S.powersetCard q) hne M * (if p ∉ M then (1 : ℝ≥0∞) else 0) =
-        uniformOfFinset (S.powersetCard q) hne M := fun M => by
-      by_cases hpM : p ∈ M <;> simp [hpM]
-    simp_rw [h1]
-    exact (uniformOfFinset _ hne).tsum_coe
+  have htot := tsum_indicator_add_compl (uniformOfFinset (S.powersetCard q) hne) (p ∈ ·)
   have hnotmem :
-      (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∉ M then (1 : ℝ≥0∞) else 0) =
+      (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∈ M then (0 : ℝ≥0∞) else 1) =
         ((q + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
     have hind :
-        (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∉ M then (1 : ℝ≥0∞) else 0) =
+        (∑' M, uniformOfFinset (S.powersetCard q) hne M * if p ∈ M then (0 : ℝ≥0∞) else 1) =
           (uniformOfFinset (S.powersetCard q) hne).toOuterMeasure {M | p ∉ M} := by
       rw [PMF.toOuterMeasure_apply]
       exact tsum_congr fun M => by by_cases hpM : p ∈ M <;> simp [hpM]
@@ -1649,56 +1579,30 @@ private theorem toOuterMeasure_levelsLaw_mem_cons {k : ℕ} {seen prev : Finset 
       (∑' rest, levelsLaw bs M rest *
           if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
         ENNReal.ofReal (tailHitProb bs)) :
-    (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota)
-          (Finset.powersetCard_nonempty.mpr (by
-            have := Finset.card_union_of_disjoint (hbs.1.mono_right hprev)
-            have := hbs.2.2.2.1
-            omega)) M *
-        ∑' rest, levelsLaw bs M rest *
-          if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
+    (∑' lvs, levelsLaw (b :: bs) prev lvs *
+        if p ∈ lastMarksFrom prev lvs then (1 : ℝ≥0∞) else 0) =
       ENNReal.ofReal (tailHitProb (b :: bs)) := by
   obtain ⟨hd, _, _, hqeq, hrest⟩ := hbs
-  have hdisj : Disjoint b.pages prev := hd.mono_right hprev
-  have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-    rw [Finset.card_union_of_disjoint hdisj]
-    omega
-  have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-    Finset.powersetCard_nonempty.mpr (by omega)
+  obtain ⟨helig_card, hne⟩ := elig_card_and_nonempty hd hprev hqeq
+  rw [tsum_levelsLaw_cons hne (fun s => if p ∈ s then 1 else 0)]
   have hinner : ∀ M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support,
       (∑' rest, levelsLaw bs M rest *
           if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
-        if p ∈ M then ENNReal.ofReal (tailHitProb bs) else 0 := by
+        (if p ∈ M then (1 : ℝ≥0∞) else 0) * ENNReal.ofReal (tailHitProb bs) := by
     intro M hM
-    rw [mem_support_uniformOfFinset_iff] at hM
-    obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-    have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
+    obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
     by_cases hpM : p ∈ M
-    · simp only [hpM, ↓reduceIte]
-      exact hrec M hMseen hMcard hpM
-    · simp only [hpM, ↓reduceIte, tsum_eq_zero_iff]
-      intro rest
-      by_cases hrest_supp : rest ∈ (levelsLaw bs M).support
-      · have hsub := (levelsLaw_support_props (validBlocksFrom_toRaw (hMcard.symm ▸ hrest))
-          hMseen hrest_supp).2.2.2
-        have hp_not_last : p ∉ lastMarksFrom M rest := fun h => by
-          rcases Finset.mem_union.mp (hsub h) with h1 | h2
-          · exact hp_not_bs h1
-          · exact hpM h2
-        simp [hp_not_last]
-      · rw [(PMF.apply_eq_zero_iff _ _).mpr hrest_supp, zero_mul]
-  have hsum_eq :
-      (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-          ∑' rest, levelsLaw bs M rest *
-            if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
-      (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-          if p ∈ M then (1 : ℝ≥0∞) else 0) * ENNReal.ofReal (tailHitProb bs) := by
-    rw [← ENNReal.tsum_mul_right]
-    refine tsum_congr fun M => ?_
-    by_cases hM : M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support
-    · rw [hinner M hM]
-      by_cases hpM : p ∈ M <;> simp [hpM]
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr hM, zero_mul, zero_mul, zero_mul]
-  rw [hsum_eq, sum_uniform_powersetCard_mem hp_elig helig_card,
+    · simpa only [hpM, ↓reduceIte, one_mul] using hrec M hMseen hMcard hpM
+    · simp only [hpM, ↓reduceIte, zero_mul]
+      refine tsum_mul_eq_const_of_support (levelsLaw bs M) fun rest hrest_supp => ?_
+      have hsub := (levelsLaw_support_props (validBlocksFrom_toRaw (hMcard.symm ▸ hrest))
+        hMseen hrest_supp).2.2.2
+      have hp_not_last : p ∉ lastMarksFrom M rest := fun h =>
+        (Finset.mem_union.mp (hsub h)).elim hp_not_bs hpM
+      simp [hp_not_last]
+  rw [tsum_mul_congr_support _ hinner]
+  simp_rw [← mul_assoc]
+  rw [ENNReal.tsum_mul_right, sum_uniform_powersetCard_mem hp_elig helig_card,
     ← ENNReal.ofReal_mul (by positivity)]
   simp [tailHitProb]
 
@@ -1713,23 +1617,6 @@ private theorem toOuterMeasure_levelsLaw_mem_of_mem_prev {k : ℕ} {seen prev : 
     rw [levelsLaw, tsum_pure_mul]
     simp [lastMarksFrom, hp, tailHitProb]
   | cons b bs ih =>
-    have hdisj : Disjoint b.pages prev := hbs.1.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      have := hbs.2.2.2.1
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
-    simp only [levelsLaw, dite_eq_left hne, tsum_bind_mul, tsum_map_mul]
-    have hclean :
-        (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-            ∑' rest, levelsLaw bs M rest *
-              if p ∈ lastMarksFrom prev (⟨b.pages, b.quota, M⟩ :: rest) then (1 : ℝ≥0∞) else 0) =
-        (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-            ∑' rest, levelsLaw bs M rest *
-              if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) :=
-      tsum_congr fun M => congrArg (HMul.hMul _) (tsum_congr fun rest => rfl)
-    rw [hclean]
     have hp_not_bs : p ∉ blocksPages bs := fun h =>
       Finset.disjoint_left.mp (validBlocksFrom_disjoint_seen hbs.2.2.2.2) h
         (Finset.mem_union_right _ (hprev hp))
@@ -1748,74 +1635,27 @@ private theorem toOuterMeasure_levelsLaw_notMem {k : ℕ} {seen prev : Finset α
     rw [levelsLaw, tsum_pure_mul]
     simp [lastMarksFrom, hp_prev, blocksMissProb]
   | cons b bs ih =>
-    have hdisj : Disjoint b.pages prev := hbs.1.mono_right hprev
-    have helig_card : (b.pages ∪ prev).card = b.quota + 1 := by
-      rw [Finset.card_union_of_disjoint hdisj]
-      have := hbs.2.2.2.1
-      omega
-    have hne : ((b.pages ∪ prev).powersetCard b.quota).Nonempty :=
-      Finset.powersetCard_nonempty.mpr (by omega)
-    simp only [levelsLaw, dite_eq_left hne, tsum_bind_mul, tsum_map_mul, blocksMissProb]
-    have hclean :
-        (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-            ∑' rest, levelsLaw bs M rest *
-              if p ∈ lastMarksFrom prev (⟨b.pages, b.quota, M⟩ :: rest) then (0 : ℝ≥0∞) else 1) =
-        (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-            ∑' rest, levelsLaw bs M rest *
-              if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1) :=
-      tsum_congr fun M => congrArg (HMul.hMul _) (tsum_congr fun rest => rfl)
-    rw [hclean]
+    simp only [blocksMissProb]
     by_cases hp_b : p ∈ b.pages
     · simp only [hp_b, ↓reduceIte]
       have hp_not_bs : p ∉ blocksPages bs := fun h =>
         Finset.disjoint_left.mp (validBlocksFrom_disjoint_seen hbs.2.2.2.2) h
           (Finset.mem_union_left _ hp_b)
-      have hhit_total := toOuterMeasure_levelsLaw_mem_cons hbs hprev
-        (Finset.mem_union_left _ hp_b) hp_not_bs
-        fun M hMseen hMcard hpM =>
+      have hhit := toOuterMeasure_levelsLaw_mem_cons hbs hprev (Finset.mem_union_left _ hp_b)
+        hp_not_bs fun M hMseen hMcard hpM =>
           toOuterMeasure_levelsLaw_mem_of_mem_prev (hMcard.symm ▸ hbs.2.2.2.2) hMseen hpM
-      have hsum_one :
-          (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              ∑' rest, levelsLaw bs M rest *
-                if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1) +
-          (∑' M, uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              ∑' rest, levelsLaw bs M rest *
-                if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) = 1 := by
-        rw [← tsum_add]
-        have hstep : ∀ M,
-            uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              (∑' rest, levelsLaw bs M rest *
-                if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1) +
-            uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M *
-              (∑' rest, levelsLaw bs M rest *
-                if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
-            uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne M := fun M => by
-          rw [← mul_add, ← tsum_add]
-          have h2 : ∀ rest,
-              levelsLaw bs M rest * (if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1) +
-              levelsLaw bs M rest * (if p ∈ lastMarksFrom M rest then (1 : ℝ≥0∞) else 0) =
-              levelsLaw bs M rest := fun rest => by
-            by_cases hp' : p ∈ lastMarksFrom M rest <;> simp [hp']
-          simp_rw [h2]
-          rw [(levelsLaw bs M).tsum_coe, mul_one]
-        simp_rw [hstep]
-        exact (uniformOfFinset _ hne).tsum_coe
-      rw [hhit_total] at hsum_one
-      have hres := ENNReal.eq_sub_of_add_eq ENNReal.ofReal_ne_top hsum_one
-      rw [hres, Rat.cast_sub, Rat.cast_one,
+      have hsum := tsum_indicator_add_compl (levelsLaw (b :: bs) prev)
+        (fun lvs => p ∈ lastMarksFrom prev lvs)
+      rw [hhit, add_comm] at hsum
+      rw [ENNReal.eq_sub_of_add_eq ENNReal.ofReal_ne_top hsum, Rat.cast_sub, Rat.cast_one,
         ENNReal.ofReal_sub 1 (by exact_mod_cast tailHitProb_nonneg (b :: bs)), ENNReal.ofReal_one]
     · simp only [hp_b, ↓reduceIte]
+      obtain ⟨_, hne⟩ := elig_card_and_nonempty hbs.1 hprev hbs.2.2.2.1
+      rw [tsum_levelsLaw_cons hne (fun s => if p ∈ s then 0 else 1)]
       have hp_seen' : p ∉ b.pages ∪ seen := by simp [hp_b, hp_seen]
-      have hinner : ∀ M ∈ (uniformOfFinset ((b.pages ∪ prev).powersetCard b.quota) hne).support,
-          (∑' rest, levelsLaw bs M rest *
-              if p ∈ lastMarksFrom M rest then (0 : ℝ≥0∞) else 1) =
-            ENNReal.ofReal (blocksMissProb p bs) := by
-        intro M hM
-        rw [mem_support_uniformOfFinset_iff] at hM
-        obtain ⟨hMsub, hMcard⟩ := Finset.mem_powersetCard.mp hM
-        have hMseen : M ⊆ b.pages ∪ seen := hMsub.trans (Finset.union_subset_union_right hprev)
-        exact ih (hMcard.symm ▸ hbs.2.2.2.2) hMseen hp_seen'
-      exact Cslib.Probability.PMF.tsum_mul_eq_const_of_support _ hinner
+      refine tsum_mul_eq_const_of_support _ fun M hM => ?_
+      obtain ⟨_, hMseen, hMcard⟩ := mem_support_uniformPowerset_elig hprev hM
+      exact ih (hMcard.symm ▸ hbs.2.2.2.2) hMseen hp_seen'
 
 /-- Single-step expected fault cost of `partitionStrategy` under `partLaw tr` equals
 `ENNReal.ofReal (stepPartCost tr p)`. -/
