@@ -9,30 +9,26 @@ module
 
 import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
 import Mathlib.Tactic.NormNum
 
 /-!
-# Concrete security instantiations and non-vacuity checks for Sigma protocols and Chaum–Pedersen
+# Concrete security checks for Sigma protocols and Chaum–Pedersen
 
-Standalone private concrete tests separating unconditional bounds from checked conditional transfer
-clients:
-
-* **Interactive Sigma protocols (`SigmaProtocol.Concrete`)**:
-  - Concrete `ZMod 3` linear protocol `zmod3Protocol` on `(ZMod 3) × (ZMod 3)` using a
-    non-`Inhabited` witness struct `ZMod3Witness`: `k`-fold parallel soundness `(1 / 3) ^ (k n)`
-    in both plain-model `SigmaProtocol.soundGame` and word `acceptanceGame`, 1-round
-    `succWithin_acceptanceGame`, plus `AND` and `parallelRepetition` Attack Game 20.4 SHVZK on
-    the satisfiable instance `zmod3ValidProtocol`.
-  - Non-vacuity boundary refutations: `Unit` challenge space (`|C| = 1`) with `constantProver` and
-    `k = 0` parallel repetition with `zeroRepProver` both refute `Game.SuccWithin ... (1 / 2)`.
-* **Chaum–Pedersen in `schnorrGroups` (`ChaumPedersenProtocol.Concrete`)**:
-  - Explicit Schnorr group `d23` of prime order `11` modulo `23`: concrete
-    `2 * (k n) * (1 / 2) ^ n` parallel-repetition Attack Game 20.4 SHVZK, concrete
-    `(1 / 11) ^ (k n)` parallel soundness on false DH triple `d23BadTriple`, strict PPT certificate
-    and non-zero challenge `c₀ = 1` tightness refutation at `((1 / 11) ^ (k 0)) / 2` via
-    `chaumPedersenZeroProver`, and a concrete conditional PoK transfer client over a two-triple
-    statement mixture `d23StmtMix` separating `(WithinAcc, WithinExt, mapRes)`.
+* **Interactive Sigma protocols (`SigmaProtocol.Concrete`)**, on a linear protocol over `ZMod 3`
+  whose witness type `ZMod3Witness` is not inhabited by instance: `k`-fold parallel soundness
+  `(1 / 3) ^ k` in `SigmaProtocol.soundGame` and in `acceptanceGame`, one-round soundness `1 / 3`,
+  exact SHVZK under `AND` and parallel repetition on a satisfiable instance, and the two boundary
+  refutations (`constantProver` at `|C| = 1`, `zeroRepProver` at `k = 0`).
+* **Chaum–Pedersen (`ChaumPedersenProtocol.Concrete`)**, in the Schnorr group `d23` of order `11`
+  modulo `23`, with a valid triple `d23GoodTriple` and an invalid one `d23BadTriple`:
+  - SHVZK of the 3-fold repetition at security parameter `4`, with advantage at most `3 / 8`;
+  - soundness `(1 / 11) ^ (k n)` on `d23BadTriple`, and its tightness: `chaumPedersenZeroProver`
+    is strict PPT and refutes every bound below `(1 / 11) ^ 2` at `k = 2`;
+  - the conditional PoK transfer with every hypothesis discharged on the mixture `d23StmtMix`,
+    where an extractor succeeds with probability at most `1 / 2`, giving an acceptance bound below
+    `1` at security parameter `4`.
 -/
 
 set_option linter.privateModule false
@@ -137,15 +133,15 @@ private noncomputable def zmod3ValidSimComp (_ : Unit) (c : ZMod 3) :
 /-- Unconditional exact concrete Attack Game 20.4 SHVZK (`ε = 0`) for `AND`-composed and
 `k`-fold parallel-repeated `zmod3ValidProtocol` on the non-empty relation `zmod3Map () x = (1, 0)`
 (witnessed by `1`). -/
-example (k : ℕ → ℕ) {σ Resource : Type}
+example (k : ℕ) {σ Resource : Type}
     (WithinAnd : ℕ → Resource →
       CHVZKAdversary Unit (fun _ => ZMod 3 × ZMod 3) (fun _ => Unit × Unit)
         (fun _ => (ZMod 3 × ZMod 3) × (ZMod 3 × ZMod 3)) (fun _ => ZMod 3)
         (fun _ => ZMod 3 × ZMod 3) σ → Prop)
     (WithinPar : ℕ → Resource →
       CHVZKAdversary Unit (fun _ => ZMod 3) (fun _ => Unit)
-        (fun _ => Fin (k 0) → ZMod 3 × ZMod 3) (fun _ => Fin (k 0) → ZMod 3)
-        (fun _ => Fin (k 0) → ZMod 3) σ → Prop) :
+        (fun _ => Fin k → ZMod 3 × ZMod 3) (fun _ => Fin k → ZMod 3)
+        (fun _ => Fin k → ZMod 3) σ → Prop) :
     zmod3Map () (1 : ZMod 3) = (1, 0) ∧
       Game.IndistinguishableWithin
         (chvzkRealGame (fun _ => zmod3ValidProtocol.andProof zmod3ValidProtocol)
@@ -155,10 +151,10 @@ example (k : ℕ → ℕ) {σ Resource : Type}
             (fun _ => zmod3ValidSimComp)))
         WithinAnd (fun _ _ => 0) ∧
       Game.IndistinguishableWithin
-        (chvzkRealGame (fun _ => zmod3ValidProtocol.parallelRepetition (k 0))
+        (chvzkRealGame (fun _ => zmod3ValidProtocol.parallelRepetition k)
           (fun _ x _ => zmod3Map () x = (1, 0)) (fun _ => PMF.pure ()))
         (chvzkSimGame (fun _ x _ => zmod3Map () x = (1, 0)) (fun _ => PMF.pure ())
-          (parallelSimulator (fun _ => zmod3ValidSimComp) (fun _ => k 0)))
+          (parallelSimulator (fun _ => zmod3ValidSimComp) (fun _ => k)))
         WithinPar (fun _ _ => 0) := by
   have hreal : SimulatorRealizedBy
       (fun _ : Unit => linearSimulate zmod3Map (fun _ => (1, 0)) (Function.Embedding.refl _))
@@ -172,7 +168,7 @@ example (k : ℕ → ℕ) {σ Resource : Type}
       hreal hreal (fun _ _ _ _ _ _ _ _ => CloseTo.refl _) (fun _ _ _ _ _ _ _ _ => CloseTo.refl _)
       (fun _ _ _ _ => le_rfl) (fun _ _ _ _ => le_rfl) (Within := WithinAnd)).mono fun _ _ => ?_
     simp
-  · refine (indistinguishableWithin_chvzkGame_parallelRepetition (fun _ => k 0) (fun _ => k 0)
+  · refine (indistinguishableWithin_chvzkGame_parallelRepetition (fun _ => k) (fun _ => k)
       (fun _ => linear_specialHVZK zmod3Map (fun _ => (1, 0)) (Function.Embedding.refl _))
       hreal (fun _ _ _ => le_rfl) (fun _ _ _ _ _ _ _ _ => CloseTo.refl _)
       (fun _ _ _ _ => le_rfl) (Within := WithinPar)).mono fun _ _ => ?_
@@ -231,6 +227,19 @@ private noncomputable def d23GoodTriple :
 
 private lemma d23_order_eq : schnorrGroups.order d23 = 11 := rfl
 
+/-- `d23GoodTriple` is a Diffie–Hellman triple, with witness `3`. -/
+private lemma d23GoodTriple_dh :
+    (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 = d23GoodTriple.2.1 ∧
+      (3 : ZMod (schnorrGroups.order d23)) • d23GoodTriple.1 = d23GoodTriple.2.2 := by
+  have h : (3 * 2 : ZMod (schnorrGroups.order d23)) = 6 := by
+    change (3 * 2 : ZMod 11) = 6
+    decide
+  refine ⟨rfl, ?_⟩
+  change (3 : ZMod (schnorrGroups.order d23)) •
+      ((2 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23) =
+    (6 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23
+  rw [smul_smul, h]
+
 private lemma d23BadTriple_not_dh :
     ¬ ∃ β : ZMod (schnorrGroups.order d23),
       β • schnorrGroups.generator d23 = d23BadTriple.2.1 ∧
@@ -251,28 +260,32 @@ private lemma d23BadTriple_not_dh :
     decide
   exact (schnorrGroups.generator_ne_zero d23) ((smul_eq_zero.mp h2).resolve_left hne)
 
-/-- Unconditional concrete Attack Game 20.4 SHVZK `2 * (k n) * (1 / 2) ^ n` for `k`-fold parallel
-fair-coin Chaum–Pedersen over `d23`. -/
-example (k : ℕ → ℕ) {σ Resource : Type}
-    (Within : ℕ → Resource →
-      CHVZKAdversary (ℕ × schnorrGroups.Desc) (fun i => ZMod (schnorrGroups.order i.2))
-        (fun i =>
-          schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
-        (fun i => Fin (k i.1) → schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
-        (fun i => Fin (k i.1) → ZMod (schnorrGroups.order i.2))
-        (fun i => Fin (k i.1) → ZMod (schnorrGroups.order i.2)) σ → Prop) :
-    Game.IndistinguishableWithin
-      (chvzkRealGame
-        (fun i => (schnorrGroups.chaumPedersenProbFamily i).parallelRepetition (k i.1))
-        (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w)
-        (fun n => (PMF.pure d23).map (n, ·)))
-      (chvzkSimGame
-        (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w)
-        (fun n => (PMF.pure d23).map (n, ·))
-        (parallelSimulator schnorrGroups.chaumPedersenSimulator fun i => k i.1))
-      Within (fun n _ => 2 * (k n : ℝ≥0) * (1 / 2 : ℝ≥0) ^ n) :=
-  schnorrGroups.indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
-    (fun _ => PMF.pure d23) k
+/-- Attack Game 20.4 SHVZK for the 3-fold parallel repetition of fair-coin Chaum–Pedersen over
+`d23` at security parameter `4`: every adversary has advantage at most
+`2 * 3 * (1 / 2) ^ 4 = 3 / 8`, which is below `1`. The relation holds at `d23GoodTriple`. -/
+example {σ : Type}
+    (A : CHVZKAdversary (ℕ × schnorrGroups.Desc) (fun i => ZMod (schnorrGroups.order i.2))
+      (fun i => schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+      (fun i => Fin 3 → schnorrGroups.Carrier i.2 × schnorrGroups.Carrier i.2)
+      (fun i => Fin 3 → ZMod (schnorrGroups.order i.2))
+      (fun i => Fin 3 → ZMod (schnorrGroups.order i.2)) σ) :
+    Game.advantage
+        (chvzkRealGame
+          (fun i => (schnorrGroups.chaumPedersenProbFamily i).parallelRepetition 3)
+          (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w)
+          (fun n => (PMF.pure d23).map (n, ·)) A 4)
+        (chvzkSimGame
+          (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w)
+          (fun n => (PMF.pure d23).map (n, ·))
+          (parallelSimulator schnorrGroups.chaumPedersenSimulator fun _ => 3) A 4) ≤ 3 / 8 ∧
+      (3 / 8 : ℝ≥0) < 1 ∧
+      (3 : ZMod (schnorrGroups.order d23)) • schnorrGroups.generator d23 = d23GoodTriple.2.1 ∧
+      (3 : ZMod (schnorrGroups.order d23)) • d23GoodTriple.1 = d23GoodTriple.2.2 := by
+  refine ⟨?_, by norm_num, d23GoodTriple_dh⟩
+  refine (schnorrGroups.indistinguishableWithin_chvzkGame_chaumPedersenProb_parallelRepetition
+    (fun _ => PMF.pure d23) (fun _ => 3) (Within := fun _ (_ : Unit) _ => True) 4 () A
+    trivial).trans_eq ?_
+  norm_num
 
 /-- Unconditional concrete `k`-fold parallel soundness `(1 / 11) ^ (k n)` for fair-coin
 Chaum–Pedersen on the explicit false DH triple `d23BadTriple`. -/
@@ -344,33 +357,55 @@ private noncomputable def d23StmtMix (_ : ℕ) :
     PMF (schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23 × schnorrGroups.Carrier d23) :=
   (PMF.uniformOfFintype Bool).map fun b => if b then d23GoodTriple else d23BadTriple
 
-/-- Checked conditional PoK transfer client for Chaum–Pedersen over `d23` on the concrete two-triple
-distribution `d23StmtMix`: separates `WithinAcc` and `WithinExt` via `mapRes := fun _ q => 2 * q`,
-yielding `1 / 11 + 2 * (1 / 2) ^ n + √(ε_ext n (2 * q))` from an extractor assumption `hext`. -/
-example
-    {WithinAcc : ℕ → ℕ → MaliciousProver (ℕ × schnorrGroups.Desc) → Prop}
-    {WithinExt : ℕ → ℕ → ((ℕ × schnorrGroups.Desc) × List Bool → ProbComp (List Bool)) → Prop}
-    {ε_ext : ℕ → ℕ → ℝ≥0}
-    (hmap : ∀ n q A, WithinAcc n q A →
-      WithinExt n (2 * q)
-        (knowledgeExtractor schnorrGroups.chaumPedersenEncoding
-          schnorrGroups.schnorrSampleChallenge schnorrGroups.schnorrExtractWord A))
-    (hext : Game.SuccWithin
-      (fun E n => (d23StmtMix n).bind fun y =>
-        extractionGame schnorrGroups.chaumPedersenEncoding
-          (fun i => schnorrGroups.encScalar i.2)
-          (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w)
-          E (n, d23) y)
-      WithinExt ε_ext) :
-    Game.SuccWithin
-      (fun A n => (d23StmtMix n).bind fun y =>
+/-- An extractor succeeds on `d23StmtMix` with probability at most `1 / 2`: the invalid triple
+has mass `1 / 2` and no witness. -/
+private lemma succProbability_extractionGame_d23StmtMix_le
+    (E : (ℕ × schnorrGroups.Desc) × List Bool → ProbComp (List Bool)) (n : ℕ) :
+    Game.succProbability ((d23StmtMix n).bind fun y =>
+        extractionGame schnorrGroups.chaumPedersenEncoding (fun i => schnorrGroups.encScalar i.2)
+          (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w) E (n, d23) y) ≤
+      1 / 2 := by
+  have hbad : Game.succProbability
+      (extractionGame schnorrGroups.chaumPedersenEncoding (fun i => schnorrGroups.encScalar i.2)
+        (fun i β (u, v, w) => β • schnorrGroups.generator i.2 = v ∧ β • u = w) E (n, d23)
+        d23BadTriple) = 0 := by
+    have hno (w : List Bool) : ¬ ∃ x : ZMod (schnorrGroups.order d23),
+        schnorrGroups.encScalar d23 x = w ∧
+          (x • schnorrGroups.generator d23 = d23BadTriple.2.1 ∧
+            x • d23BadTriple.1 = d23BadTriple.2.2) :=
+      fun ⟨x, _, hx⟩ => d23BadTriple_not_dh ⟨x, hx⟩
+    simp only [extractionGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, hno, decide_false,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      ENNReal.toNNReal_zero]
+  rw [d23StmtMix, PMF.bind_map, Game.succProbability_uniform]
+  simp only [Function.comp_apply, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true, hbad,
+    add_zero, Fintype.card_bool, Nat.cast_ofNat]
+  exact div_le_div_of_nonneg_right (Game.succProbability_le_one _) zero_le_two
+
+/-- The conditional PoK transfer for Chaum–Pedersen over `d23` with every hypothesis discharged:
+on `d23StmtMix`, with all provers and extractors admitted and the extractor bound `1 / 2` of
+`succProbability_extractionGame_d23StmtMix_le`, every prover is accepted at security parameter `4`
+with probability at most `1 / 11 + 2 * (1 / 2) ^ 4 + √(1 / 2)`, which is below `1`. -/
+example (A : MaliciousProver (ℕ × schnorrGroups.Desc)) :
+    Game.succProbability ((d23StmtMix 4).bind fun y =>
         acceptanceGame schnorrGroups.chaumPedersenProbFamily
-          schnorrGroups.chaumPedersenEncoding A (n, d23) y
-          (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23))))
-      WithinAcc (fun n q =>
-        (1 / 11 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ n + ⟨√(ε_ext n (2 * q)), Real.sqrt_nonneg _⟩) := by
-  simpa only [d23_order_eq, Nat.cast_ofNat] using
-    schnorrGroups.succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within
-      (fun _ => d23) d23StmtMix (fun _ q => 2 * q) hmap hext
+          schnorrGroups.chaumPedersenEncoding A (4, d23) y
+          (PMF.uniformOfFintype (ZMod (schnorrGroups.order d23)))) ≤
+        (1 / 11 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ 4 +
+          ⟨√((1 / 2 : ℝ≥0) : ℝ), Real.sqrt_nonneg _⟩ ∧
+      (1 / 11 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ 4 +
+        ⟨√((1 / 2 : ℝ≥0) : ℝ), Real.sqrt_nonneg _⟩ < 1 := by
+  refine ⟨?_, ?_⟩
+  · have h := schnorrGroups.succWithin_bind_acceptanceGame_chaumPedersenProb_of_reduction_within
+      (fun _ => d23) d23StmtMix (fun _ (_ : Unit) => ()) (WithinAcc := fun _ _ _ => True)
+      (WithinExt := fun _ _ _ => True) (ε_ext := fun _ _ => 1 / 2) (fun _ _ _ _ => trivial)
+      (fun n _ E _ => succProbability_extractionGame_d23StmtMix_le E n) 4 () A trivial
+    simpa only [d23_order_eq, Nat.cast_ofNat] using h
+  · have hs : √((1 : ℝ) / 2) < 69 / 88 := (Real.sqrt_lt' (by norm_num)).mpr (by norm_num)
+    have h4 : (2 : ℝ) * (1 / 2) ^ 4 = 1 / 8 := by norm_num
+    rw [← NNReal.coe_lt_coe]
+    change (1 / 11 + 2 * (1 / 2) ^ 4 + √((1 : ℝ) / 2) : ℝ) < 1
+    rw [h4]
+    linarith
 
 end CslibFrontierTests.Crypto.ConcreteSigmaZK

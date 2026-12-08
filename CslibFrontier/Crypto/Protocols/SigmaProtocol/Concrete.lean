@@ -26,7 +26,8 @@ This module packages interactive Sigma protocol security into `Game.Indistinguis
 * **Concrete `k`-fold parallel soundness amplification**:
   `succWithin_soundGame_parallelRepetition` packages `k`-fold parallel repetition over
   `SigmaProtocol.soundGame` in the plain model to `(1 / |C n|) ^ (k n)` without requiring an
-  inhabited witness type. `succWithin_acceptanceGame` and
+  inhabited witness type: `parallelRepetition_specialSoundness` is applied with witnesses in
+  `Option W`. `succWithin_acceptanceGame` and
   `succWithin_acceptanceGame_parallelRepetition` prove the corresponding `1 / |C (idx n)|` and
   `(1 / |C (idx n)|) ^ (k (idx n))` bounds against `MaliciousProver` in `acceptanceGame` directly
   from `SpecialSoundness` and encoding injectivity, without requiring an extractor certificate or
@@ -47,6 +48,9 @@ This module packages interactive Sigma protocol security into `Game.Indistinguis
   fixed encoded commitment and response word.
 * `Cslib.Crypto.Protocols.SigmaProtocol.zeroRepProver`: an empty-tuple `MaliciousProver` returning
   zero-repetition commitments and responses whenever `k i = 0`.
+
+Both provers are opaque; `constantProver_commit`, `constantProver_respond`, `zeroRepProver_commit`
+and `zeroRepProver_respond` state what their two stages return.
 
 ## Main results
 
@@ -160,27 +164,14 @@ end ConcreteSHVZK
 
 section ConcreteSoundness
 
-private def parallelExtractPos {Y T C Z W : Type} [DecidableEq C]
-    (extract : Y → T → C → Z → C → Z → W) (k : ℕ) (hk : 0 < k)
-    (y : Y) (t : Fin k → T) (c : Fin k → C) (z : Fin k → Z)
-    (c' : Fin k → C) (z' : Fin k → Z) : W :=
-  match (List.finRange k).find? (fun j => c j != c' j) with
-  | some j => extract y (t j) (c j) (z j) (c' j) (z' j)
-  | none => extract y (t ⟨0, hk⟩) (c ⟨0, hk⟩) (z ⟨0, hk⟩) (c' ⟨0, hk⟩) (z' ⟨0, hk⟩)
-
-private theorem parallelRepetition_specialSoundness_pos {X Y T C Z W : Type} [DecidableEq C]
-    {P : SigmaProtocol X Y T C Z} {R : W → Y → Prop}
-    {extract : Y → T → C → Z → C → Z → W}
-    (h : P.SpecialSoundness R extract) {k : ℕ} (hk : 0 < k) :
-    (P.parallelRepetition k).SpecialSoundness R (parallelExtractPos extract k hk) := by
-  intro y t c z c' z' hc hz hz'
-  rw [parallelRepetition_accepts_iff] at hz hz'
-  rcases hfind : (List.finRange k).find? (fun j => c j != c' j) with _ | j <;>
-    simp only [parallelExtractPos, hfind]
-  · exact absurd (funext fun j => by
-      simpa using List.find?_eq_none.mp hfind j (List.mem_finRange j)) hc
-  · exact h y (t j) (c j) (z j) (c' j) (z' j)
-      (by simpa using List.find?_some hfind) (hz j) (hz' j)
+/-- A special-soundness extractor, read with witnesses in `Option W`: the relation holds at
+`some w` when `R w y` does. `Option W` is inhabited, so `parallelRepetition_specialSoundness`
+applies to the result at every repetition count, with no hypothesis on `W`. -/
+private theorem SpecialSoundness.some {X Y T C Z W : Type} {P : SigmaProtocol X Y T C Z}
+    {R : W → Y → Prop} {extract : Y → T → C → Z → C → Z → W} (h : P.SpecialSoundness R extract) :
+    P.SpecialSoundness (fun ow y => ∃ w, ow = some w ∧ R w y)
+      fun y t c z c' z' => some (extract y t c z c' z') :=
+  fun y t c z c' z' hc hz hz' => ⟨_, rfl, h y t c z c' z' hc hz hz'⟩
 
 /-- Concrete exponential `Game.SuccWithin` soundness bound `(1 / |C n|) ^ (k n)` for `k`-fold
 `parallelRepetition` over `SigmaProtocol.soundGame` in the plain model on false statements
@@ -202,13 +193,10 @@ theorem succWithin_soundGame_parallelRepetition
       Within (fun n _ => (1 / (Fintype.card (C n) : ℝ≥0)) ^ (k n)) := by
   classical
   intro n _ A _
-  rcases Nat.eq_zero_or_pos (k n) with hk0 | hkpos
-  · simp only [hk0, pow_zero, Game.succProbability]
-    simpa using ENNReal.toNNReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ true)
-  · have hpar := parallelRepetition_specialSoundness_pos (hsound n) hkpos
-    refine (hpar.succWithin_soundGame
-      (Within := fun _ (_ : Unit) _ => True) (hy n) n () (fun _ => A n) trivial).trans_eq ?_
-    simp [Fintype.card_fin, one_div]
+  have hpar := parallelRepetition_specialSoundness (k := k n) (hsound n).some
+  refine (hpar.succWithin_soundGame (Within := fun _ (_ : Unit) _ => True)
+    (fun ⟨_, w, _, hw⟩ => hy n ⟨w, hw⟩) n () (fun _ => A n) trivial).trans_eq ?_
+  simp [Fintype.card_fin, one_div]
 
 private theorem succProbability_acceptanceGame_le
     {I : Type} {X Y T C Z W : I → Type}
@@ -296,13 +284,11 @@ theorem succWithin_acceptanceGame_parallelRepetition
       Within (fun n _ => (1 / (Fintype.card (C (idx n)) : ℝ≥0)) ^ (k (idx n))) := by
   classical
   intro n _ A _
-  rcases Nat.eq_zero_or_pos (k (idx n)) with hk0 | hkpos
-  · simp only [hk0, pow_zero, Game.succProbability]
-    simpa using ENNReal.toNNReal_mono ENNReal.one_ne_top (PMF.coe_le_one _ true)
-  · have hpar := parallelRepetition_specialSoundness_pos (hsound (idx n)) hkpos
-    refine (succProbability_acceptanceGame_le (P := fun i => (P i).parallelRepetition (k i))
-      (enc := enc.parallelRepetition k) (i := idx n) hpar (hy n) A).trans_eq ?_
-    simp [Fintype.card_fin, one_div]
+  have hpar := parallelRepetition_specialSoundness (k := k (idx n)) (hsound (idx n)).some
+  refine (succProbability_acceptanceGame_le (P := fun i => (P i).parallelRepetition (k i))
+    (enc := enc.parallelRepetition k) (R := fun i ow y => ∃ w, ow = some w ∧ R i w y)
+    (i := idx n) hpar (fun ⟨_, w, _, hw⟩ => hy n ⟨w, hw⟩) A).trans_eq ?_
+  simp [Fintype.card_fin, one_div]
 
 /-- Conditional Rule-2 PoK algebraic transfer step (not a standalone cited headline; tracked in
 `#4088`, `#5285`, `#5293`; see `policy/statements.md`, "Faithful headlines"): over a statement
@@ -381,6 +367,42 @@ def zeroRepProver {I : Type} {Y T C Z : I → Type}
       pure ((enc.parallelRepetition k).response i fun j => Fin.elim0 (hk ▸ j))
     else pure []
 
+/-- The first stage of `constantProver` returns the encoded commitment `t i` and an empty state,
+whatever the statement word. -/
+@[simp] theorem constantProver_commit {I : Type} {Y T C Z : I → Type}
+    (enc : Encoding I Y T C Z) (t : ∀ i, T i) (z : ∀ i, Z i) (i : I) (yWord : List Bool) :
+    (constantProver enc t z).commit i yWord = pure (enc.commitment i (t i), []) := by
+  rfl
+
+/-- The second stage of `constantProver` returns the encoded response `z i`, whatever the state
+and challenge words. -/
+@[simp] theorem constantProver_respond {I : Type} {Y T C Z : I → Type}
+    (enc : Encoding I Y T C Z) (t : ∀ i, T i) (z : ∀ i, Z i) (i : I) (sWord cWord : List Bool) :
+    (constantProver enc t z).respond i sWord cWord = pure (enc.response i (z i)) := by
+  rfl
+
+/-- At an index with `k i = 0`, the first stage of `zeroRepProver` returns the encoding of every
+commitment tuple `t`, all of which are empty, and an empty state. -/
+theorem zeroRepProver_commit {I : Type} {Y T C Z : I → Type}
+    (enc : Encoding I Y T C Z) {k : I → ℕ} {i : I} (hk : k i = 0) (t : Fin (k i) → T i)
+    (yWord : List Bool) :
+    (zeroRepProver enc k).commit i yWord =
+      pure ((enc.parallelRepetition k).commitment i t, []) := by
+  simp only [zeroRepProver, hk, ↓reduceDIte]
+  exact congrArg (fun t => pure ((enc.parallelRepetition k).commitment i t, []))
+    (funext fun j => Fin.elim0 (hk ▸ j))
+
+/-- At an index with `k i = 0`, the second stage of `zeroRepProver` returns the encoding of every
+response tuple `z`, all of which are empty. -/
+theorem zeroRepProver_respond {I : Type} {Y T C Z : I → Type}
+    (enc : Encoding I Y T C Z) {k : I → ℕ} {i : I} (hk : k i = 0) (z : Fin (k i) → Z i)
+    (sWord cWord : List Bool) :
+    (zeroRepProver enc k).respond i sWord cWord =
+      pure ((enc.parallelRepetition k).response i z) := by
+  simp only [zeroRepProver, hk, ↓reduceDIte]
+  exact congrArg (fun z => pure ((enc.parallelRepetition k).response i z))
+    (funext fun j => Fin.elim0 (hk ▸ j))
+
 open Classical in
 private theorem succProbability_acceptanceGame_of_word
     {I : Type} {X Y T C Z : I → Type}
@@ -420,7 +442,8 @@ theorem not_succWithin_acceptanceGame_of_card_one
   have hprob : Game.succProbability
       (acceptanceGame P enc (constantProver enc t z) (idx n₀) (y n₀)
         (PMF.uniformOfFintype (C (idx n₀)))) = 1 :=
-    succProbability_acceptanceGame_of_word P enc (constantProver enc t z) rfl (fun _ => rfl)
+    succProbability_acceptanceGame_of_word P enc (constantProver enc t z)
+      (constantProver_commit ..) (fun _ => constantProver_respond ..)
       fun c => ⟨t (idx n₀), z (idx n₀), rfl, rfl, (Subsingleton.elim c c₀) ▸ hacc⟩
   rw [hprob] at h1
   exact hlt.not_ge h1
@@ -446,27 +469,13 @@ theorem not_succWithin_acceptanceGame_parallelRepetition_zero
   have h1 := hsucc n₀ r₀ (zeroRepProver enc k) hw
   let t₀ : Fin (k (idx n₀)) → T (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
   let z₀ : Fin (k (idx n₀)) → Z (idx n₀) := fun j => Fin.elim0 (hk0 ▸ j)
-  have hcommit :
-      (zeroRepProver enc k).commit (idx n₀) ((enc.parallelRepetition k).statement (idx n₀) (y n₀)) =
-        pure ((enc.parallelRepetition k).commitment (idx n₀) t₀, []) := by
-    dsimp only [zeroRepProver]
-    split_ifs
-    exact congrArg (fun t => pure ((enc.parallelRepetition k).commitment (idx n₀) t, []))
-      (funext fun j => Fin.elim0 (hk0 ▸ j))
-  have hrespond : ∀ c,
-      (zeroRepProver enc k).respond (idx n₀) []
-          ((enc.parallelRepetition k).challenge (idx n₀) c) =
-        pure ((enc.parallelRepetition k).response (idx n₀) z₀) := fun _ => by
-    dsimp only [zeroRepProver]
-    split_ifs
-    exact congrArg (fun z => pure ((enc.parallelRepetition k).response (idx n₀) z))
-      (funext fun j => Fin.elim0 (hk0 ▸ j))
   have hprob : Game.succProbability
       (acceptanceGame (fun i => (P i).parallelRepetition (k i))
         (enc.parallelRepetition k) (zeroRepProver enc k) (idx n₀) (y n₀)
         (PMF.uniformOfFintype (Fin (k (idx n₀)) → C (idx n₀)))) = 1 :=
     succProbability_acceptanceGame_of_word (fun i => (P i).parallelRepetition (k i))
-      (enc.parallelRepetition k) (zeroRepProver enc k) hcommit hrespond fun c =>
+      (enc.parallelRepetition k) (zeroRepProver enc k) (zeroRepProver_commit enc hk0 t₀ _)
+      (fun _ => zeroRepProver_respond enc hk0 z₀ _ _) fun c =>
         ⟨t₀, z₀, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => Fin.elim0 (hk0 ▸ j)⟩
   rw [hprob] at h1
   exact hlt.not_ge h1

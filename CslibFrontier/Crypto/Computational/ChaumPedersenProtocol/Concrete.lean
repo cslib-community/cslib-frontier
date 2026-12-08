@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.ChaumPedersenProtocol
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Concrete
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete security for the Chaum–Pedersen protocol
@@ -207,84 +208,6 @@ def chaumPedersenZeroProver (k : ℕ → ℕ)
   respond i _ _ :=
     pure (encList encBits (List.replicate (k i.1) (encNat 0)))
 
-private theorem isPPT_chaumPedersenZeroProver_commit {k : ℕ → ℕ}
-    {c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2)}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hc₀ : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × ℕ => if h : p.2 < k p.1.1 then (c₀ p.1 ⟨p.2, h⟩).val else 0)
-      (encProd F.chaumPedersenEncoding.index encUnary) encNat) :
-    IsPPTOn (encProd F.chaumPedersenEncoding.index encBits) (encProd encBits encBits)
-      fun (i, yWord) => (F.chaumPedersenZeroProver k c₀).commit i yWord := by
-  let encIn := encProd F.chaumPedersenEncoding.index encBits
-  let encPar := encProd F.chaumPedersenEncoding.index (encProd encBits encBits)
-  let step : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ → List Bool := fun q =>
-    let e := F.order q.1.1.2 - if h : q.2 < k q.1.1.1 then (c₀ q.1.1 ⟨q.2, h⟩).val else 0
-    encProd encBits encBits (F.smul (q.1.1.2, e, q.1.2.1), F.smul (q.1.1.2, e, q.1.2.2))
-  change IsPPTOn encIn (encProd encBits encBits) fun p : (ℕ × F.Desc) × List Bool =>
-    pure (encList encBits ((List.range (k p.1.1)).map fun j => step
-      ((p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2)), j)),
-      ([] : List Bool))
-  have hpar : ComputableInPolyTime (fun p : (ℕ × F.Desc) × List Bool =>
-      (p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2))) encIn encPar := by
-    dsimp only [encIn, encPar, chaumPedersenEncoding]; fun_prop
-  have hrng : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool => List.range (k p.1.1)) encIn (encList encUnary) := by
-    refine ComputableInPolyTime.range.comp (hk.comp ?_)
-    dsimp only [encIn, chaumPedersenEncoding]; fun_prop
-  have hq : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => (q.1.1, q.2))
-      (encProd encPar encUnary) (encProd F.chaumPedersenEncoding.index encUnary) := by
-    dsimp only [encPar, chaumPedersenEncoding]; fun_prop
-  have hc₀' : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ =>
-        if h : q.2 < k q.1.1.1 then (c₀ q.1.1 ⟨q.2, h⟩).val else 0)
-      (encProd encPar encUnary) encNat :=
-    hc₀.comp hq
-  have hd : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.1.2)
-      (encProd encPar encUnary) F.encDesc := by
-    dsimp only [encPar, chaumPedersenEncoding]; fun_prop
-  have hexp := ComputableInPolyTime.binary_sub' (F.computableInPolyTime_order_comp hd) hc₀'
-  have hv : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.2.1)
-      (encProd encPar encUnary) encBits := by
-    dsimp only [encPar, chaumPedersenEncoding]; fun_prop
-  have hw : ComputableInPolyTime
-      (fun q : ((ℕ × F.Desc) × List Bool × List Bool) × ℕ => q.1.2.2)
-      (encProd encPar encUnary) encBits := by
-    dsimp only [encPar, chaumPedersenEncoding]; fun_prop
-  have hstep : ComputableInPolyTime step (encProd encPar encUnary) encBits :=
-    (ComputableInPolyTime.of_eq (f := encProd encBits encBits) (encOut := encBits)
-      fun _ => rfl).comp
-      ((F.computableInPolyTime_smul_comp hd hexp hv).prod
-        (F.computableInPolyTime_smul_comp hd hexp hw))
-  have hcomm : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool => encList encBits ((List.range (k p.1.1)).map fun j =>
-        step ((p.1, undelimit (dropDelimited p.2), dropDelimited (dropDelimited p.2)), j)))
-      encIn encBits :=
-    (ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits)
-      fun _ => rfl).comp (ComputableInPolyTime.mapWith hstep hpar hrng)
-  exact (hcomm.prod (ComputableInPolyTime.const [])).isPPTOn
-
-private theorem isPPT_chaumPedersenZeroProver_respond {k : ℕ → ℕ}
-    (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
-    (hk : ComputableInPolyTime k encUnary encUnary) :
-    IsPPTOn (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encBits
-      fun (i, s, cWord) => (F.chaumPedersenZeroProver k c₀).respond i s cWord := by
-  change IsPPTOn (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encBits
-    fun p : (ℕ × F.Desc) × List Bool × List Bool =>
-      pure (encList encBits (List.replicate (k p.1.1) (encNat 0)))
-  have hk' : ComputableInPolyTime
-      (fun p : (ℕ × F.Desc) × List Bool × List Bool => k p.1.1)
-      (encProd F.chaumPedersenEncoding.index (encProd encBits encBits)) encUnary := by
-    refine hk.comp ?_
-    dsimp only [chaumPedersenEncoding]
-    fun_prop
-  have hrep := ComputableInPolyTime.replicate hk'
-    (ComputableInPolyTime.const (encOut := encBits) (encNat 0))
-  exact ((ComputableInPolyTime.of_eq (f := encList encBits) (encOut := encBits)
-    fun _ => rfl).comp hrep).isPPTOn
-
 /-- When the repetition count `k` and challenge schedule `c₀` are computable in polynomial time,
 `F.chaumPedersenZeroProver k c₀` is uniform strict PPT. -/
 theorem isPPT_chaumPedersenZeroProver {k : ℕ → ℕ}
@@ -293,8 +216,9 @@ theorem isPPT_chaumPedersenZeroProver {k : ℕ → ℕ}
     (hc₀ : ComputableInPolyTime
       (fun p : (ℕ × F.Desc) × ℕ => if h : p.2 < k p.1.1 then (c₀ p.1 ⟨p.2, h⟩).val else 0)
       (encProd F.chaumPedersenEncoding.index encUnary) encNat) :
-    (F.chaumPedersenZeroProver k c₀).IsPPT F.chaumPedersenEncoding.index :=
-  ⟨F.isPPT_chaumPedersenZeroProver_commit hk hc₀, F.isPPT_chaumPedersenZeroProver_respond c₀ hk⟩
+    (F.chaumPedersenZeroProver k c₀).IsPPT F.chaumPedersenEncoding.index where
+  commit := by realize_ppt [chaumPedersenZeroProver, chaumPedersenEncoding]
+  respond := by realize_ppt [chaumPedersenZeroProver, chaumPedersenEncoding]
 
 private theorem chaumPedersenZeroProver_commit_eq (k : ℕ → ℕ)
     (c₀ : ∀ i : ℕ × F.Desc, Fin (k i.1) → ZMod (F.order i.2))
@@ -370,9 +294,10 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
   classical
   let encP := F.chaumPedersenEncoding.parallelRepetition fun j => k j.1
   let Ppar := fun j => (F.chaumPedersenProbFamily j).parallelRepetition (k j.1)
-  let tWord := encP.commitment i fun j => (-c₀ i j • y.2.1, -c₀ i j • y.2.2)
-  let zWord := encP.response i 0
-  have hwin : AcceptsWord Ppar encP i y tWord (c₀ i) zWord := by
+  have hwin : AcceptsWord Ppar encP i y
+      ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i fun j =>
+        (-c₀ i j • y.2.1, -c₀ i j • y.2.2))
+      (c₀ i) ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := by
     refine ⟨_, _, rfl, rfl, parallelRepetition_accepts_iff.mpr fun j => ?_⟩
     simp only [Accepts, chaumPedersenProbFamily, linearProbFamily, decide_eq_true_eq,
       LinearMap.prod_apply, Pi.zero_apply, Function.Embedding.refl_apply]
@@ -392,12 +317,7 @@ theorem le_succProbability_acceptanceGame_chaumPedersenZeroProver
     rw [PMF.bind_apply]
     refine le_trans ?_ (le_tsum _ (c₀ i))
     rw [chaumPedersenZeroProver_respond_eq, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_apply]
-    have hacc : AcceptsWord Ppar encP i y
-        ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).commitment i fun j =>
-          (-c₀ i j • y.2.1, -c₀ i j • y.2.2))
-        (c₀ i)
-        ((F.chaumPedersenEncoding.parallelRepetition fun i => k i.1).response i 0) := hwin
-    rw [decide_eq_true hacc]
+    rw [decide_eq_true hwin]
     simp
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal]
   simpa [one_div, ENNReal.inv_pow] using hle
