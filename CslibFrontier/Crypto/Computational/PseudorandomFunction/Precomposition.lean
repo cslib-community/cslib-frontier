@@ -30,8 +30,19 @@ An efficiently computable injection into the valid query domain of a secure word
 pseudorandomness. The reduction forwards valid queries and rejects malformed requests. Its
 ideal oracle rekeys the memo table, preserving the answers to repeated queries.
 
+## Main definitions
+
+* `Cslib.Crypto.PRF.reduction`: explicit query-translating word-oracle precomposition reduction.
+* `Cslib.Crypto.PRF.boundedBitWordValid`, `Cslib.Crypto.PRF.boundedBlockWordValid`: bit-length
+  and aligned block-count word domain predicates.
+
 ## Main results
 
+* `Cslib.Crypto.PRF.isQueryBounded_reduction`, `Cslib.Crypto.PRF.isPrefixFreeOn_reduction`,
+  `Cslib.Crypto.PRF.isOraclePPT_reduction`, `Cslib.Crypto.PRF.ideal_reduction`,
+  `Cslib.Crypto.PRF.real_reduction`: query-budget preservation, prefix-free query certificate,
+  uniform strict oracle-PPT certificate, and real/ideal game identities for `PRF.reduction`.
+* `Cslib.Crypto.PRF.boundedBlockWordValid_pad10star`: padding validity into aligned blocks.
 * `Cslib.Crypto.PseudorandomFunctionOn.precompose_injective`: security over a general word domain.
 * `Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFreeEncoding`:
   deterministic prefix-free encoding composition.
@@ -145,9 +156,24 @@ private theorem runWith_injective_cachedDistOracle_take {α : Type}
   · simp
 
 
-private def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
+/-- Query-translating word-oracle precomposition reduction: forwards valid requests via
+`encode n` (truncating replies to `outLen n` bits) and answers invalid requests with `[]`. -/
+def reduction (valid : ℕ → List Bool → Bool) (encode : ℕ → List Bool → List Bool)
     (outLen : ℕ → ℕ) (A : OracleDistinguisher) : OracleDistinguisher := fun n aux =>
   ProbOracleComp.simulate (forward (valid n) (encode n) (outLen n)) (A n aux)
+
+/-- `reduction` preserves every per-call external query bound `q`. -/
+theorem isQueryBounded_reduction (valid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ) (A : OracleDistinguisher)
+    {n q : ℕ} {aux : List Bool} (hq : (A n aux).IsQueryBounded q) :
+    (reduction valid encode outLen A n aux).IsQueryBounded q := by
+  refine ProbOracleComp.IsQueryBounded.simulate (fun req => ?_) hq
+  unfold forward
+  split_ifs
+  · simpa only [OracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff] using
+      ProbOracleComp.IsQueryBounded.query (spec := fun _ : Unit × List Bool => List Bool)
+        ((), encode n req.2)
+  · exact .pure _ 1
 
 private theorem queriesSatisfy_forward (valid : List Bool → Bool)
     (encode : List Bool → List Bool) (width : ℕ) (request : Unit × List Bool) :
@@ -159,6 +185,20 @@ private theorem queriesSatisfy_forward (valid : List Bool → Bool)
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr
       (ProbOracleComp.QueriesSatisfy.query ⟨request.2, hvalid, rfl⟩)
   next => exact OracleComp.QueriesSatisfy.pure []
+
+/-- When `encode n` is prefix-free on `{w | valid n w = true}`, `reduction` issues only
+prefix-free valid queries on `targetValid n`, unconditionally for any adversary `A`. -/
+theorem isPrefixFreeOn_reduction (valid targetValid : ℕ → List Bool → Bool)
+    (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ) (A : OracleDistinguisher)
+    (n : ℕ) (aux : List Bool)
+    (henc : IsPrefixFreeEncoding (fun q : {w // valid n w = true} => encode n q.val)) :
+    IsPrefixFreeOn (targetValid n) (outLen n) (reduction valid encode outLen A n aux) := by
+  intro oracle _ _ result hr x hx _ y hy _ hne hpre
+  have hQueries := ProbOracleComp.queriesSatisfy_simulate
+    (queriesSatisfy_forward (valid n) (encode n) (outLen n)) (A n aux)
+  obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
+  obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
+  exact hne (henc.isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
 
 private theorem eval_prfIdealGameOn_runWith (valid : ℕ → List Bool → Bool) (outLen : ℕ → ℕ)
     (A : OracleDistinguisher) (n : ℕ) :
@@ -172,24 +212,28 @@ private theorem eval_prfIdealGameOn_runWith (valid : ℕ → List Bool → Bool)
   simp only [ProbOracleComp.eval_runState, cachedRandomFunctionOracle,
     eval_cachedSamplerOracle, BitString.eval_sampleList]
 
-private theorem ideal_reduction (valid targetValid : ℕ → List Bool → Bool)
+/-- Under domain inclusion and injectivity on `{q | valid n q = true}`, the ideal PRF game on
+`valid` equals the target ideal game against `reduction`. -/
+theorem ideal_reduction (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ)
-    (hi : ∀ n, Set.InjOn (encode n) {q | valid n q = true})
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) (n : ℕ)
+    (hi : Set.InjOn (encode n) {q | valid n q = true})
+    (ht : ∀ query, valid n query = true → targetValid n (encode n query) = true) :
     ProbComp.eval (prfIdealGameOn valid outLen A n) =
       ProbComp.eval (prfIdealGameOn targetValid outLen (reduction valid encode outLen A) n) := by
   simp only [eval_prfIdealGameOn_runWith, reduction]
   exact runWith_injective_cachedDistOracle_take (encode n) (valid n) (targetValid n)
     (BitString.uniformList (outLen n)) (outLen n)
-    (fun _ h => BitString.length_of_mem_support_uniformList h) (hi n) (ht n) (A n [])
+    (fun _ h => BitString.length_of_mem_support_uniformList h) hi ht (A n [])
 
-private theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
+/-- Under domain inclusion and target output-length fit at key length `n`, the real PRF game of a
+precomposed family equals the target real PRF game against `reduction`. -/
+theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
     (encode : ℕ → List Bool → List Bool) (outLen : ℕ → ℕ) (F : List Bool → List Bool → List Bool)
-    (ht : ∀ n query, valid n query = true → targetValid n (encode n query) = true)
-    (hF : ∀ key query, targetValid key.length query = true →
-      (F key query).length = outLen key.length)
-    (A : OracleDistinguisher) (n : ℕ) :
+    (A : OracleDistinguisher) (n : ℕ)
+    (ht : ∀ query, valid n query = true → targetValid n (encode n query) = true)
+    (hF : ∀ key query, key.length = n → valid n query = true →
+      (F key (encode n query)).length ≤ outLen n) :
     ProbComp.eval (prfRealGameOn valid (fun key q => F key (encode key.length q)) A n) =
       ProbComp.eval (prfRealGameOn targetValid F (reduction valid encode outLen A) n) := by
   simp only [prfRealGameOn, reduction, ProbOracleComp.run_simulate, ProbComp.eval_bind,
@@ -198,16 +242,17 @@ private theorem real_reduction (valid targetValid : ℕ → List Bool → Bool)
   have hkey := BitString.length_of_mem_support_uniformList hkeyMem
   refine congrArg (fun oracle => ProbComp.eval ((A n []).run oracle)) (funext fun req => ?_)
   by_cases hq : valid n req.2 = true
-  · have htarget := ht n req.2 hq
+  · have htarget := ht req.2 hq
     have htarget' : targetValid key.length (encode n req.2) = true := by
       rwa [hkey]
-    have hwidth := (hF key _ htarget').trans (congrArg outLen hkey)
+    have hwidth := hF key req.2 hkey hq
     simp only [prfOracleOn, forward, hq, htarget, hkey, ite_true, ProbOracleComp.run_map,
-      ProbOracleComp.run_query, map_pure, List.take_of_length_le hwidth.le]
+      ProbOracleComp.run_query, map_pure, List.take_of_length_le hwidth]
   · simp only [prfOracleOn, forward, ite_eq_right hq, ProbOracleComp.run_pure]
 
-
-private theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
+/-- Polynomial-time domain checking, encoding, and output width certify `reduction` as uniform
+strict `IsOraclePPT`. -/
+theorem isOraclePPT_reduction {valid : ℕ → List Bool → Bool}
     {encode : ℕ → List Bool → List Bool} {outLen : ℕ → ℕ}
     (hvalid : ComputableInPolyTime (fun p => valid p.1 p.2) (encProd encUnary encBits) encBool)
     (hencode : ComputableInPolyTime (fun p => encode p.1 p.2) (encProd encUnary encBits) encBits)
@@ -262,8 +307,11 @@ private theorem precompose {Admissible : OracleDistinguisher → Prop}
   secure := by
     intro A hA
     refine negligible_of_le (hsecure _ (hB A hA)) fun n => ?_
-    simp only [real_reduction valid targetValid encode outLen F ht hlen A n,
-      ideal_reduction valid targetValid encode outLen hi ht A n, le_refl]
+    dsimp only
+    rw [real_reduction valid targetValid encode outLen F A n (ht n)
+        (fun key query hkey hq => by
+          simpa only [← hkey] using (hlen key _ (by simpa only [← hkey] using ht n query hq)).le),
+      ideal_reduction valid targetValid encode outLen A n (hi n) (ht n)]
 
 /-- An efficient injection from a recognized word domain to the valid query domain of a PRF
 preserves pseudorandomness. The strict oracle-PPT simulation rejects invalid queries with empty
@@ -305,13 +353,8 @@ theorem _root_.Cslib.Crypto.PrefixFreePseudorandomFunctionOn.precompose_prefixFr
       (hprefix n).injective heq
     exact congrArg Subtype.val hxy
   · intro A hA
-    refine ⟨isOraclePPT_reduction hvalid hencode houtLen hA, ?_⟩
-    intro n oracle _ _ result hr x hx _ y hy _ hne hpre
-    have hQueries := ProbOracleComp.queriesSatisfy_simulate
-      (queriesSatisfy_forward (valid n) (encode n) (outLen n)) (A n [])
-    obtain ⟨a, ha, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hx
-    obtain ⟨b, hb, rfl⟩ := mem_wordQueryRunDist_of_queriesSatisfy oracle hQueries hr hy
-    exact hne ((hprefix n).isPrefixFree_range _ ⟨⟨a, ha⟩, rfl⟩ _ ⟨⟨b, hb⟩, rfl⟩ hpre)
+    exact ⟨isOraclePPT_reduction hvalid hencode houtLen hA,
+      fun n => isPrefixFreeOn_reduction valid targetValid encode outLen A n [] (hprefix n)⟩
 
 /-- Test whether the bit length fits the block limit. At width zero all words are rejected. -/
 @[expose] def boundedBitWordValid (blockWidth maxBlocks : ℕ → ℕ) (n : ℕ)
@@ -350,7 +393,9 @@ theorem boundedBlockWordValid_append {width ℓ : ℕ → ℕ} {n : ℕ} {word b
     Nat.add_mul, Nat.one_mul]
   exact Nat.add_le_add_right hBlocks _
 
-private theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
+/-- `BitString.pad10star` maps valid bounded bit words into `boundedBlockWordValid` with one
+extra block. -/
+theorem boundedBlockWordValid_pad10star {blockWidth maxBlocks : ℕ → ℕ} {n : ℕ}
     {word : List Bool} (hword : boundedBitWordValid blockWidth maxBlocks n word = true) :
     boundedBlockWordValid blockWidth (fun n => maxBlocks n + 1) n
       (BitString.pad10star (blockWidth n) word) = true := by
