@@ -25,8 +25,8 @@ import Mathlib.Tactic.Ring
 
 Defines the six-region packed Word-RAM memory layout `BlockPoolLayout`, its 14-field validity
 invariant `BlockPoolLayout.Valid`, the representation relation `BlockPoolRep`, caller-slot
-preservation predicate `BktMetaOtherFrame`, and shared `FramedTriple` / `RealizesBounded` packed
-array access primitives.
+preservation predicate `BktMetaOtherFrame`, `encOptSwap` encoding, and shared
+`FramedTriple` / `RealizesBounded` packed array access primitives.
 -/
 
 public section
@@ -546,6 +546,25 @@ theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : Blo
     bp.bktCount b ≤ bp.nSide := by
   rw [← hcv.sum_bktCount_eq_nSide]
   exact Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (hrep.M_eq ▸ hb))
+
+/-- Evaluates `actCur` against `K = bp.K`, unifying `BlockPoolLayout` lookups with `bp.actCur`. -/
+theorem BlockPoolState.actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
+    (if bp.actCode b = 0 then 0
+      else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
+  rw [BlockPoolState.actCur, hK]
+
+/-- Bound check for both entries (`2 * tIdx` and `2 * tIdx + 1`) of a tail-owner slot. -/
+theorem BlockPoolLayout.tailOwner_idx_lt {L : BlockPoolLayout} {tIdx : ℕ}
+    (ht : tIdx < 8 * L.M * L.K) :
+    2 * tIdx < 16 * L.M * L.K ∧ 2 * tIdx + 1 < 16 * L.M * L.K := by
+  have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
+  rw [h16]
+  exact ⟨by omega, by omega⟩
+
+/-- Encodes `Option PhysSwap` into `ℕ × (ℕ × ℕ)` (`0` for `none`, `(1, (p₁, p₂))` for `some`). -/
+@[expose] def encOptSwap : Option PhysSwap → ℕ × (ℕ × ℕ)
+  | none => (0, (0, 0))
+  | some sw => (1, (sw.p₁, sw.p₂))
 
 private theorem BlockPoolRep.congr_bkt {wM : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m₁ m₂ : ℕ → ℕ} (hval : L.Valid wM) (hcv : bp.CoreValid)

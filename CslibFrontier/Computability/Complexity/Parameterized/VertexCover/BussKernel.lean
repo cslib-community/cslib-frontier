@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -316,13 +316,8 @@ theorem graph_mem_iff (hk : cap x = x.k) (hh : (high x).length ≤ cap x) :
         exact Finset.mem_filter.2 ⟨h, hi⟩
       · refine Or.inr (Finset.mem_union_right _ (Finset.mem_image.2 ⟨_, ?_, hgj⟩))
         exact Finset.mem_filter.2 ⟨h, hj⟩
-    · calc _ ≤ (high ⟨G, k⟩).toFinset.card + ((S'.filter (· < a.length)).image (a.getD · 0)).card :=
-            Finset.card_union_le _ _
-        _ ≤ (high ⟨G, k⟩).length + S'.card := Nat.add_le_add (List.toFinset_card_le _)
-            (Finset.card_image_le.trans (Finset.card_filter_le _ _))
-        _ ≤ k := by
-          dsimp only at hcard' ⊢
-          omega
+    · dsimp only at hcard' ⊢
+      finset_card [List.toFinset_card_le (high ⟨G, k⟩)]
   · rintro ⟨S, -, hS, hcard⟩
     have hhS : ∀ v ∈ high ⟨G, k⟩, v ∈ S := fun v hv =>
       mem_of_isHigh (x := ⟨G, k⟩) hS hcard ((mem_high _).1 hv).1 ((mem_high _).1 hv).2
@@ -355,10 +350,9 @@ theorem graph_mem_iff (hk : cap x = x.k) (hh : (high x).length ≤ cap x) :
         rw [h₁] at h₂
         exact Bool.noConfusion h₂
       have := Finset.card_le_card_of_injOn _ hmaps hinj
-      rw [Finset.card_sdiff_of_subset hsub, List.toFinset_card_of_nodup (nodup_high _)] at this
       dsimp only at hcard this ⊢
       rw [hparam]
-      omega
+      finset_card [List.toFinset_card_of_nodup (nodup_high _)]
 
 end VertexCover.Buss
 

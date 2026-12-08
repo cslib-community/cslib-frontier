@@ -16,9 +16,9 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -757,16 +757,13 @@ theorem advantage_chvzk_witnessLeak_sum_ge_one
       chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n := by
     simp only [pmf_norm, chvzkSimGame, chvzkExperiment, simulatedConversation,
       conversationPredAdversary]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun i hi => by
-      simp only [hxy₀ i hi, hxy₁ i hi, ↓reduceIte]
-  have htri := Game.advantage_triangle (PMF.pure true)
-    (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n)
-    (PMF.pure false)
+    peel_binds i
+    simp only [hxy₀ i i_mem, hxy₁ i i_mem, ↓reduceIte]
   have hpure : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
     simp [Game.succProbability]
-  rw [hpure] at htri
-  rw [hr₀, hr₁, hsim, Game.advantage_comm (PMF.pure false)]
-  exact htri
+  rw [hr₀, hr₁, hsim, ← hpure]
+  game_trans [chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n]
+    using [le_rfl, le_rfl]
 
 /-- Any protocol whose conversations allow distinguishing two witnesses `x₀, x₁` of `y₀` across
 `(setup κ).support` fails `Game.IndistinguishableWithin` below `1 / 2` for *every* simulator

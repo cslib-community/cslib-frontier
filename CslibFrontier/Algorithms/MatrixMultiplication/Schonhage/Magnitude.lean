@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.ThinProduct
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Magnitudes of specified integer values and auxiliary counts
@@ -128,9 +129,8 @@ theorem minutiae_total_le (m N : ℕ) (W : Finset (Fin N × Fin N)) (hN : D m ^ 
     mod_cast padN_le_two_mul_of_D_pow_le m N hN
   have hsq : saving m * (padN (19 * m) m N : ℝ) ^ 2 ≤ saving m * (2 * (N : ℝ)) ^ 2 := by gcongr
   rw [← saving_eq_D_rpow]
-  push_cast
   -- `K + |tiles| + |W| ≤ c N² + 4 c (2N)² + c N² = 18 c N²` with `c = 2^{-m/9}`.
-  linarith [hK, hT, hW', hsq]
+  cast_linarith only [hK, hT, hW', hsq]
 
 /-! ### Bounds on specified integer values -/
 

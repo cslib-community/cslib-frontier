@@ -32,6 +32,8 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 ## Main results
 
 * `Cslib.BinaryField.fieldOfBits_modulusBasis`: decoding uses the modulus-degree prefix.
+* `Cslib.BinaryField.map_fieldOfBits_of_canonical_modulus`: the two power-basis decoders agree
+  under the quotient equivalence when the supplied modulus is canonical.
 * `Cslib.BinaryField.isMulTable_modulusBasis`: the computed table multiplies in this basis.
 * `Cslib.BinaryField.isMulTable_powerMulTable`: correctness for any power basis and monic modulus
   vanishing at its generator.
@@ -196,6 +198,20 @@ theorem fieldOfBits_modulusBasis_of_length_le (l word : List Bool)
     fieldOfBits (modulusBasis l) word = AdjoinRoot.mk (polyOfBits (l ++ [true]))
       (polyOfBits word) := by
   rw [fieldOfBits_modulusBasis, List.take_of_length_le h]
+
+/-- For a supplied modulus equal to the canonical one, the quotient equivalence preserves the
+decoding of every word, including short and overlong words. -/
+theorem map_fieldOfBits_of_canonical_modulus {l : List Bool} (hl : l.length ≠ 0)
+    (hmod : polyOfBits (l ++ [true]) = leastIrreducible l.length) (word : List Bool) :
+    let e := AdjoinRoot.algEquivOfEq (ZMod 2) _ _ hmod
+    e (fieldOfBits (modulusBasis l) word) = fieldOfBits (basis hl) word := by
+  intro e
+  rw [fieldOfBits_eq_aeval_listRow_of_powers _ _ (modulusBasis_apply l),
+    fieldOfBits_eq_aeval_listRow_of_powers _ _ (basis_apply hl)]
+  have he := DFunLike.congr_fun (aeval_algEquiv e (AdjoinRoot.root (polyOfBits (l ++ [true]))))
+    (polyOfBits (listRow l.length 0 word))
+  simpa only [e, AdjoinRoot.algEquivOfEq_root, AlgHom.comp_apply, AlgEquiv.coe_toAlgHom]
+    using he.symm
 
 /-- The executable table multiplies in the supplied modulus's basis when the modulus is
 irreducible. -/

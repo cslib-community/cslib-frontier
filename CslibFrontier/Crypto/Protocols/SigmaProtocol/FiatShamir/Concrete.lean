@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Composition
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Tactic.GameHop
 
 /-!
 # Query-bounded concrete bounds for Fiat–Shamir NIZK and parallel repetition
@@ -215,13 +216,8 @@ theorem advantage_fiatShamirNIZKRealGame_simGame_closeTo_le {X Y T C Z : Type}
     Game.closeTo_iff_advantage_le.mp (by
       simpa only [ENNReal.coe_mul, ENNReal.coe_natCast] using
         closeTo_fiatShamirNIZKSimGame simulate simulate' valid hclose hD.1)
-  have htri := Game.advantage_triangle (fiatShamirNIZKRealGame P valid D)
-    (fiatShamirNIZKSimGame simulate valid D) (fiatShamirNIZKSimGame simulate' valid D)
-  have hadd : nizkZKError Qp Qro δ + (Qp : ℝ≥0) * δsim =
-      ((Qp : ℝ≥0) * ((Qp : ℝ≥0) + (Qro : ℝ≥0)) * δ) + (Qp : ℝ≥0) * δsim := by
-    simp [nizkZKError]
-  rw [hadd]
-  exact htri.trans (add_le_add h₁ h₂)
+  simp only [nizkZKError, Nat.cast_mul, Nat.cast_add]
+  game_trans [fiatShamirNIZKSimGame simulate valid D] using [h₁, h₂]
 
 /-- Concrete `(Qp, Qro)` `Game.IndistinguishableWithin` zero-knowledge step toward [BonehShoup2023],
 Section 20.3.5 (Theorem 20.3, not the cited result; query-only with no simulator efficiency claim,

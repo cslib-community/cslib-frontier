@@ -92,6 +92,13 @@ private theorem isPPTOn_advance {γ : Type} {input : γ ↪ List Bool}
 
 end ReedSolomonEncodedPath
 
+open ComputableInPolyTime in
+/-- Compute the encoded verifier's tape width from the unary root rank. -/
+@[fun_prop]
+theorem computableInPolyTime_reedSolomonTapeBudget :
+    ComputableInPolyTime reedSolomonTapeBudget encUnary encUnary :=
+  unary_add' id' (unary_mul' (const 4) ((unary_clog_const 2).comp (unary_sub' id' (const 5))))
+
 /-- Sample encoded path frames and a terminal basis using a logarithmic number of rounds.
 An input basis with at most six words is returned unchanged with no frames or draws. -/
 noncomputable def sampleReedSolomonEncodedPath (width : ℕ) (table : List (List (List Bool)))
@@ -110,8 +117,8 @@ private theorem encodedBranch_budget_le (width : ℕ) (table : List (List (List 
     (parent : List (List Bool)) (row : Bool) (mask : List Bool) (h : 6 < parent.length) :
     let k := parent.length
     let d := (reedSolomonPathStep width table parent row mask).child.length
-    reedSolomonMaskLength k row + (d + 4 * Nat.clog 2 (d - 5)) ≤
-      k + 4 * Nat.clog 2 (k - 5) - 1 := by
+    reedSolomonMaskLength k row + reedSolomonTapeBudget d ≤
+      reedSolomonTapeBudget k - 1 := by
   intro k d
   apply AdditiveReedSolomonPath.label_add_child_budget_le h
   · simp only [d, length_reedSolomonPathStep_child]
@@ -125,12 +132,11 @@ of each request is `cost 1`. No validity assumption on the encoding is needed. -
 theorem isCostBounded_sampleReedSolomonEncodedPath (cost : ℕ → ℕ) (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) :
     OracleComp.IsCostBounded cost (sampleReedSolomonEncodedPath width table parent)
-      ((parent.length + 4 * Nat.clog 2 (parent.length - 5)) * cost 1) := by
-  let budget (k : ℕ) := k + 4 * Nat.clog 2 (k - 5)
+      (reedSolomonTapeBudget parent.length * cost 1) := by
   have loop (rounds : ℕ) (path : ReedSolomonEncodedPath) :
       OracleComp.IsCostBounded cost
         (OracleComp.iterate rounds (ReedSolomonEncodedPath.advance width table) path)
-        (budget path.basis.length * cost 1) := by
+        (reedSolomonTapeBudget path.basis.length * cost 1) := by
     induction rounds generalizing path with
     | zero => exact .pure _ _
     | succ rounds ih =>
@@ -143,8 +149,9 @@ theorem isCostBounded_sampleReedSolomonEncodedPath (cost : ℕ → ℕ) (width :
         let childCount (row : Bool) :=
           (reedSolomonPathStep width table path.basis row []).child.length
         refine (isCostBounded_bind_sampleReedSolomonPathStep cost width table path.basis
-          (budget := (budget k - 1) * cost 1)
-          (tailCost := fun row => budget (childCount row) * cost 1) ?_ ?_).mono ?_
+          (budget := (reedSolomonTapeBudget k - 1) * cost 1)
+          (tailCost := fun row => reedSolomonTapeBudget (childCount row) * cost 1)
+          ?_ ?_).mono ?_
         · intro row
           rw [← Nat.add_mul]
           exact Nat.mul_le_mul_right _ (encodedBranch_budget_le width table path.basis row [] hk)
@@ -155,8 +162,9 @@ theorem isCostBounded_sampleReedSolomonEncodedPath (cost : ℕ → ℕ) (width :
               (length_reedSolomonPathStep_child _ _ _ _ _).symm
           simpa only [ReedSolomonEncodedPath.extend, hlen] using
             ih (path.extend (reedSolomonPathStep width table path.basis row mask))
-        · have hbudget : 1 + (budget k - 1) ≤ budget k := by
-            dsimp only [budget]
+        · have hbudget : 1 + (reedSolomonTapeBudget k - 1) ≤
+              reedSolomonTapeBudget k := by
+            dsimp only [reedSolomonTapeBudget]
             omega
           simpa only [Nat.add_mul, Nat.one_mul] using Nat.mul_le_mul_right (cost 1) hbudget
       · rename_i hterminal
@@ -210,7 +218,7 @@ def replayReedSolomonEncodedPath (width : ℕ) (table : List (List (List Bool)))
 
 private theorem eval_iterate_advance_eq_replay (width : ℕ) (table : List (List (List Bool)))
     (rounds : ℕ) (path : ReedSolomonEncodedPath) {tapeLength : ℕ}
-    (hbudget : path.basis.length + 4 * Nat.clog 2 (path.basis.length - 5) ≤ tapeLength) :
+    (hbudget : reedSolomonTapeBudget path.basis.length ≤ tapeLength) :
     ProbComp.eval (OracleComp.iterate rounds (ReedSolomonEncodedPath.advance width table) path) =
       (BitString.uniformList tapeLength).map (fun tape =>
         ((replayAdvance width table)^[rounds] (path, tape)).1) := by
@@ -220,7 +228,8 @@ private theorem eval_iterate_advance_eq_replay (width : ℕ) (table : List (List
     exact (PMF.map_const _ _).symm
   | succ rounds ih =>
     by_cases hactive : 6 < path.basis.length
-    · obtain ⟨rest, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : tapeLength ≠ 0)
+    · have hrank : path.basis.length ≤ tapeLength := (Nat.le_add_right _ _).trans hbudget
+      obtain ⟨rest, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : tapeLength ≠ 0)
       rw [OracleComp.iterate_succ_bind, ReedSolomonEncodedPath.advance, ite_eq_left hactive,
         bind_map_left, ProbComp.eval_bind, BitString.uniformList_succ, PMF.map_bind]
       simp only [eval_sampleReedSolomonPathStep, PMF.bind_map, PMF.bind_bind, PMF.map_comp]
@@ -266,7 +275,7 @@ Only the path is returned by the sampler, so the law discards the unused suffix.
 theorem eval_sampleReedSolomonEncodedPath_eq_replay (width : ℕ)
     (table : List (List (List Bool))) (parent : List (List Bool)) :
     ProbComp.eval (sampleReedSolomonEncodedPath width table parent) =
-      (BitString.uniformList (parent.length + 4 * Nat.clog 2 (parent.length - 5))).map
+      (BitString.uniformList (reedSolomonTapeBudget parent.length)).map
         (fun tape => ((replayReedSolomonEncodedPath width table parent).run tape).1) :=
   eval_iterate_advance_eq_replay width table _ ⟨[], parent⟩ le_rfl
 

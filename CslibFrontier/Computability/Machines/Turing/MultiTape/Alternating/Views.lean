@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Reachability
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Alternating acceptance on views
@@ -221,14 +222,9 @@ theorem viewAcceptsWithin_length {found : List (FiniteCfg k Bool State)}
     have hgrow (i : ℕ) (hi : i ≤ found.length + 1) : i ≤ (S i).card := by
       induction i with
       | zero => exact Nat.zero_le _
-      | succ i ih =>
-        have hlt : (S i).card < (S (i + 1)).card := Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨hmono (Nat.le_succ i), hne i (by omega)⟩)
-        exact Nat.succ_le_of_lt (Nat.lt_of_le_of_lt (ih (by omega)) hlt)
+      | succ i ih => finset_card [hmono (Nat.le_succ i), hne i (by omega), ih (by omega)]
     have := hgrow (found.length + 1) le_rfl
-    have : (S (found.length + 1)).card ≤ found.length :=
-      (Finset.card_filter_le _ _).trans (List.toFinset_card_le found)
-    omega
+    finset_card [List.toFinset_card_le found]
   obtain ⟨i, hi, heq⟩ := hfix
   have hmem : v ∈ S (max n found.length) :=
     Finset.mem_filter.mpr ⟨List.mem_toFinset.mpr hv, h.mono (le_max_left _ _)⟩

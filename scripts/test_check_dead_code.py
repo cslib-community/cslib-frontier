@@ -507,6 +507,7 @@ class UnusedTacticImportTests(unittest.TestCase):
             ("Mathlib.Tactic.Zify", "by zify"),
             ("Mathlib.Tactic.Zify", "by qify"),
             ("CslibFrontier.Tactic.OptionMatch", "by option_match_to_elim"),
+            ("CslibFrontier.Tactic.SumMatch", "by sum_match_to_elim"),
             ("CslibFrontier.Tactic.StrideOmega", "by stride_omega"),
             ("CslibFrontier.Tactic.StrideOmega", "@[wram_arith] def x : Nat := 1"),
             ("CslibFrontier.Tactic.StrideOmega", "by exact mul_add_le_of_lt"),
@@ -549,6 +550,7 @@ class UnusedTacticImportTests(unittest.TestCase):
             [
                 "CslibFrontier.Tactic.OptionMatch",
                 "CslibFrontier.Tactic.StrideOmega",
+                "CslibFrontier.Tactic.SumMatch",
                 "CslibFrontier.Tactic.UpdateSimp",
                 "CslibFrontier.Tactic.WramOmega",
             ],
@@ -570,6 +572,7 @@ class UnusedTacticImportTests(unittest.TestCase):
         text = (
             "module\n"
             "import CslibFrontier.Tactic.OptionMatch\n"
+            "import CslibFrontier.Tactic.SumMatch\n"
             "import CslibFrontier.Tactic.WramOmega\n"
             "import CslibFrontier.Tactic.GameHop\n"
             "import CslibFrontier.Tactic.FinIndex\n"
@@ -577,7 +580,7 @@ class UnusedTacticImportTests(unittest.TestCase):
             "import CslibFrontier.Tactic.PolyTime\n"
             "import CslibFrontier.Tactic.PPT\n"
             "import CslibFrontier.Tactic.PositivityLemma\n\n"
-            "-- by option_match_to_elim; wram_omega\n"
+            "-- by option_match_to_elim; sum_match_to_elim; wram_omega\n"
             "theorem t : True := trivial\n"
         )
         found = self.check(text)
@@ -585,7 +588,8 @@ class UnusedTacticImportTests(unittest.TestCase):
             [(f.line, f.kind, f.name) for f in found],
             [
                 (2, "import", "CslibFrontier.Tactic.OptionMatch"),
-                (3, "import", "CslibFrontier.Tactic.WramOmega"),
+                (3, "import", "CslibFrontier.Tactic.SumMatch"),
+                (4, "import", "CslibFrontier.Tactic.WramOmega"),
             ],
         )
 

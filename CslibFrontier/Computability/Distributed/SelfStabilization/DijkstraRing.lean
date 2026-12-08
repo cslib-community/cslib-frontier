@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Distributed.SelfStabilization.Basic
 public import Mathlib.Data.Finset.Card
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.BigOperators.Intervals
@@ -950,14 +951,7 @@ private theorem exists_missing_of_priv_zero {n K : ℕ} [NeZero n]
     · rw [hil, ← hpriv0]
       exact Finset.mem_image.mpr ⟨0, Finset.mem_erase.mpr ⟨hlast_ne0.symm, Finset.mem_univ _⟩, rfl⟩
     · exact Finset.mem_image.mpr ⟨i, Finset.mem_erase.mpr ⟨hil, Finset.mem_univ _⟩, rfl⟩
-  have hcard_lt : (Finset.univ.image s).card < (Finset.univ : Finset (Fin K)).card := by
-    have h1 := Finset.card_le_card himg_sub
-    have h2 : ((Finset.univ.erase last).image s).card ≤ (Finset.univ.erase last).card :=
-      Finset.card_image_le
-    simp only [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, Fintype.card_fin]
-      at h2 ⊢
-    omega
-  obtain ⟨v, _, hv⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard_lt
+  obtain ⟨v, hv⟩ : ∃ v : Fin K, v ∉ Finset.univ.image s := by finset_card
   exact ⟨v, fun i hi => hv (hi ▸ Finset.mem_image_of_mem s (Finset.mem_univ i))⟩
 
 private theorem mTr_split_first_bottom {n K : ℕ} [NeZero n] [NeZero K]

@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -482,11 +482,9 @@ private theorem advantage_bind_hmqv_sampleExp_le (F : PrimeOrderGroupFamily)
             (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
               (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
                 k d a b x y) ≤
-      2 / 2 ^ n :=
-  Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal (ProbComp.eval (F.sampleExp n d)) _ _ fun a =>
-      Game.advantage_bind_le_nnreal (ProbComp.eval (F.sampleExp n d)) _ _ fun b =>
-        F.advantage_bind_sampleExp_pair_le n d (k d a b)
+      2 / 2 ^ n := by
+  peel_binds d a b
+  exact F.advantage_bind_sampleExp_pair_le n d (k d a b)
 
 /-- Passive eavesdropping advantage against `hmqvKeyExchangeProb` is bounded by DDH advantage
 via `hmqvEavToDDH` plus `4 / 2 ^ n` fair-coin ephemeral sampling loss. -/
@@ -524,29 +522,25 @@ theorem advantage_eavGame_hmqvKeyExchangeProb_le (F : PrimeOrderGroupFamily) {Id
       F.ddhRealGame setup (hmqvEavToDDH F H idA idB adversary) n := by
     simp only [hmqvHybridReal, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup,
       eval_ddhRealExperiment, hmqvEavToDDH, pmf_norm]
-    congr 1 with d : 1
+    peel_binds d
     pmf_swap with x y a b
     rw [initiatorKey_eq_sharedKey, sharedKey_eq_add_ddhShift]
   have hmidRand : hmqvHybridIdeal F setup adversary n =
       F.ddhRandomGame setup (hmqvEavToDDH F H idA idB adversary) n := by
     simp only [hmqvHybridIdeal, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup,
       eval_ddhRandomExperiment, hmqvEavToDDH, pmf_norm]
-    congr 1 with d : 1
-    pmf_hoist (ProbComp.eval (F.sampleExp n d))
-    congr 1 with a : 1
-    congr 1 with b : 1
-    congr 1 with x : 1
-    congr 1 with y : 1
+    peel_binds d a b x y
     exact (F.uniform_smul_generator_add d
       (hmqvDDHShift (F.generator d) (H d) idA idB a b (x • F.generator d) (y • F.generator d))
       fun w => ProbComp.eval (adversary n
         ⟨⟨d, (a : ZMod (F.order d)) • F.generator d, (b : ZMod (F.order d)) • F.generator d,
           x • F.generator d, y • F.generator d⟩, w⟩)).symm
-  have h4 := Game.advantage_four_hop_le hreal hideal
-  rw [hmidReal, hmidRand] at h4
-  refine h4.trans_eq (NNReal.eq ?_)
-  push_cast
-  ring
+  game_trans
+    [hmqvHybridReal F H idA idB setup adversary n,
+      F.ddhRealGame setup (hmqvEavToDDH F H idA idB adversary) n,
+      F.ddhRandomGame setup (hmqvEavToDDH F H idA idB adversary) n,
+      hmqvHybridIdeal F setup adversary n]
+    using [hreal, hmidReal, le_rfl, hmidRand, hideal]
 
 /-- Under DDH and efficient challenge maps `H`, `hmqvKeyExchangeProb` is passively secure against
 uniform strict PPT eavesdroppers relative to the uniform group-element ideal key. -/

@@ -29,7 +29,6 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -43,6 +42,7 @@ import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Uniform
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -667,10 +667,9 @@ theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDe
       (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice)
     ProbComp.eval (adversary.guess n (ChoiceOut.state choice) ct)
   have hideal_eq : idealGame false = idealGame true := by
-    dsimp only [idealGame]; simp only [PMF.monad_bind_eq_bind]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun y => ?_))
+    dsimp only [idealGame]
+    peel_binds d y choice
     have hy_sq : IsSquare y.val := (Finset.mem_filter.mp y.property).2
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
     have htrue := idealEncrypt_of_isSquare (d.p * d.q) hy_sq true
     cases ChoiceOut.msg₀ choice <;> cases ChoiceOut.msg₁ choice <;>
       simp only [↓reduceIte, Bool.false_eq_true, htrue]
@@ -679,13 +678,9 @@ theorem advantage_publicKeyGame_qrPublicKeyLaw_le {setup : ℕ → PMF ModulusDe
         (idealGame bit) ≤ 5 / 2 ^ n := by
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, qrPublicKeyLaw,
       idealGame, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun y =>
-        Game.advantage_bind_le_nnreal _ _ _ fun _ =>
-          advantage_encrypt_idealEncrypt_le d n (hsize d hd) y.val _ _
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  rw [hideal_eq, Game.advantage_self, add_zero] at h4
-  exact h4.trans_eq (by ring)
+    peel_binds d y _
+    exact advantage_encrypt_idealEncrypt_le d n (hsize d d_mem) y.val _ _
+  game_trans [idealGame false, idealGame true] using [hhop false, hideal_eq, hhop true]
 
 /-- Ideal-key-law step toward `indcpa_textbookGoldwasserMicali` and #5293 (after
 [KatzLindell2020], Section 15.4.4, Theorem 15.29, locator not verified; not the cited result):
@@ -859,10 +854,9 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
     rw [Encryption.eval_game_eq_publicKeyGame]
     simp only [Encryption.publicKeyGame, Encryption.publicKeyGameOn, ↓reduceIte, blumKeyGen, ideal,
       idealBody, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds d choice
     rw [blumPublicKey_eq d]
-    exact advantage_encrypt_idealEncrypt_le d n (hsize d hd) (-1) _ _
+    exact advantage_encrypt_idealEncrypt_le d n (hsize d d_mem) (-1) _ _
   -- On a challenge `y = (-1) ^ b * s ^ 2`, the reduction is within `5 / 2 ^ n` of `idealBody d b`.
   have hbody (d : ModulusDesc) (hd : d ∈ (ProbComp.eval (gen n)).support) (b : Bool)
       (y s : (ZMod (d.p * d.q))ˣ) (hy : y = (if b then -1 else 1) * s ^ 2) :
@@ -870,7 +864,7 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
         (ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val)))
         (idealBody d b) ≤ 5 / 2 ^ n := by
     simp only [blumQRDistinguisher, idealBody, ProbComp.eval_bind, PMF.monad_bind_eq_bind]
-    refine Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds choice
     have : Fact (1 < d.p * d.q) := ⟨d.one_lt_mul⟩
     -- The multiplier is `(-1) ^ (b && c) * s' ^ 2`, which adds `b && c` to the plaintext `m₀`.
     have hw : (if ChoiceOut.msg₀ choice ^^ ChoiceOut.msg₁ choice then y.val.val else 1) =
@@ -889,33 +883,32 @@ theorem advantage_blumGame_le_qr {gen : ℕ → ProbComp ModulusDesc} {n : ℕ}
   have hreal : Game.advantage
       (qrRealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n)
       (ideal false) ≤ 5 / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-    simpa only [PMF.bind_const, PMF.monad_bind_eq_bind] using
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (quadResidueSet d.p d.q))
-        (fun y => ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val.val)))
-        (fun _ => idealBody d false) fun y => by
-          obtain ⟨s, hs⟩ := (Finset.mem_filter.mp y.property).2
-          exact hbody d hd false y.val s
-            (by simp only [hs, Bool.false_eq_true, ↓reduceIte, one_mul, pow_two])
+    dsimp only [qrRealGame, ideal]
+    peel_binds d
+    rw [← PMF.bind_const (PMF.uniformOfFintype (quadResidueSet d.p d.q)) (idealBody d false)]
+    peel_binds y
+    obtain ⟨s, hs⟩ := (Finset.mem_filter.mp y.property).2
+    exact hbody d d_mem false y.val s
+      (by simp only [hs, Bool.false_eq_true, ↓reduceIte, one_mul, pow_two])
   have hideal : Game.advantage
       (qrIdealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n)
       (ideal true) ≤ 5 / 2 ^ n := by
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd => ?_
-    simpa only [PMF.bind_const, PMF.monad_bind_eq_bind] using
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (positiveNonresidues d.p d.q))
-        (fun y => ProbComp.eval (blumQRDistinguisher adversary n (d.p * d.q, y.val.val.val)))
-        (fun _ => idealBody d true) fun y => by
-          -- `QNR_N^{+1}` is the coset of `QR_N` containing `-1`.
-          obtain ⟨s, hs⟩ := isSquare_mul_of_mem_positiveNonresidues d.p d.q d.ne_pq d.two_lt_p
-            d.two_lt_q (neg_one_mem_positiveNonresidues d.p d.q (hblum d hd)) y.property
-          refine hbody d hd true y.val s ?_
-          simp only [↓reduceIte, pow_two]
-          rw [← hs, ← mul_assoc, neg_one_mul, neg_neg, one_mul]
-  exact (Game.advantage_four_hop_le
-    ((Game.advantage_triangle _ (ideal false) _).trans
-      (add_le_add (hgame false) ((Game.advantage_comm _ _).le.trans hreal)))
-    ((Game.advantage_triangle _ (ideal true) _).trans
-      (add_le_add (hgame true) ((Game.advantage_comm _ _).le.trans hideal)))).trans_eq (by ring)
+    dsimp only [qrIdealGame, ideal]
+    peel_binds d
+    rw [← PMF.bind_const (PMF.uniformOfFintype (positiveNonresidues d.p d.q)) (idealBody d true)]
+    peel_binds y
+    -- `QNR_N^{+1}` is the coset of `QR_N` containing `-1`.
+    obtain ⟨s, hs⟩ := isSquare_mul_of_mem_positiveNonresidues d.p d.q d.ne_pq d.two_lt_p
+      d.two_lt_q (neg_one_mem_positiveNonresidues d.p d.q (hblum d d_mem)) y.property
+    refine hbody d d_mem true y.val s ?_
+    simp only [↓reduceIte, pow_two]
+    rw [← hs, ← mul_assoc, neg_one_mul, neg_neg, one_mul]
+  game_trans
+    [ideal false,
+      qrRealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n,
+      qrIdealGame (fun n => ProbComp.eval (gen n)) (blumQRDistinguisher adversary) n,
+      ideal true]
+    using [hgame false, hreal, le_rfl, hideal, hgame true]
 
 /-- **IND-CPA security of Blum-modulus Goldwasser–Micali from quadratic residuosity.** Let `gen`
 draw Blum moduli `N = p * q` (`p ≡ q ≡ 3 (mod 4)`) with `n`-bit primes. If quadratic residuosity
@@ -1140,14 +1133,13 @@ theorem advantage_encryptBits_idealEncryptBits_le (d : ModulusDesc) (n : ℕ)
       PMF.monad_pure_eq_pure, PMF.pure_bind, List.length_nil, Nat.cast_zero, zero_mul,
       Game.advantage_self, le_refl]
   | cons b bs ih =>
-    simp only [encryptBits, idealEncryptBits, List.mapM_cons, pmf_norm]
+    simp only [encryptBits, idealEncryptBits, List.mapM_cons, List.length_cons, Nat.cast_add,
+      Nat.cast_one, pmf_norm]
     let mid : Game := (idealEncrypt (d.p * d.q) y b).bind fun ct =>
       (ProbComp.eval (encryptBits n (encProd encNat encNat (d.p * d.q, y.val.val)) bs)).bind
         fun cts => k (ct :: cts)
-    refine (Game.advantage_triangle _ mid _).trans
-      ((add_le_add (advantage_encrypt_idealEncrypt_le d n hsize y b _)
-        (Game.advantage_bind_le_nnreal _ _ _ fun ct => ih fun cts => k (ct :: cts))).trans_eq ?_)
-    simp only [List.length_cons, Nat.cast_add, Nat.cast_one]; ring
+    game_trans [mid] using [advantage_encrypt_idealEncrypt_le d n hsize y b _,
+      by peel_binds ct; exact ih fun cts => k (ct :: cts)]
 
 /-- Chosen-message experiment for `encryptWord` under a given public-key `PMF` law and
 `Encryption.validBoundedWords maxLen`. -/
@@ -1207,10 +1199,9 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
     else
       pure false
   have hideal_eq : idealWordGame false = idealWordGame true := by
-    dsimp only [idealWordGame]; simp only [PMF.monad_bind_eq_bind]
-    refine congrArg (PMF.bind _) (funext fun d => congrArg (PMF.bind _) (funext fun y => ?_))
+    dsimp only [idealWordGame]
+    peel_binds d y choice
     have hy_sq : IsSquare y.val := (Finset.mem_filter.mp y.property).2
-    refine congrArg (PMF.bind _) (funext fun choice => ?_)
     refine ite_congr rfl (fun hv => ?_) fun _ => rfl
     simp only [validBoundedWords, Bool.and_eq_true, beq_iff_eq] at hv
     simp only [↓reduceIte, Bool.false_eq_true,
@@ -1221,20 +1212,17 @@ theorem advantage_idealPublicKeyWordGame_le_qr (maxLen : ℕ → ℕ) {setup : �
         (idealWordGame bit) ≤ (maxLen n : ℝ≥0) * (5 / 2 ^ n) := by
     simp only [publicKeyWordGame, Encryption.publicKeyGameOn, qrPublicKeyLaw, idealWordGame,
       encryptWord, pmf_norm]
-    refine Game.advantage_bind_le_of_support _ _ _ fun d hd =>
-      Game.advantage_bind_le_nnreal _ _ _ fun y =>
-        Game.advantage_bind_le_nnreal _ _ _ fun choice => ?_
+    peel_binds d y choice
     split <;> rename_i hv
     · have hle : (if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice).length ≤
           maxLen n := by
         simp only [validBoundedWords, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hv
         cases bit <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
-      exact (advantage_encryptBits_idealEncryptBits_le d n (hsize d hd) y.val _ _).trans
+      exact (advantage_encryptBits_idealEncryptBits_le d n (hsize d d_mem) y.val _ _).trans
         (by gcongr)
     · simp only [Game.advantage_self, zero_le]
-  have h4 := Game.advantage_four_hop_le (hhop false) (hhop true)
-  rw [hideal_eq, Game.advantage_self, add_zero] at h4
-  exact hrep.trans (add_le_add le_rfl (h4.trans_eq (by ring)))
+  refine hrep.trans (add_le_add le_rfl ?_)
+  game_trans [idealWordGame false, idealWordGame true] using [hhop false, hideal_eq, hhop true]
 
 /-! ### Necessity of `J_N(z) = +1`: polynomial-time Jacobi-symbol attack on `jacobiNegSet` -/
 
