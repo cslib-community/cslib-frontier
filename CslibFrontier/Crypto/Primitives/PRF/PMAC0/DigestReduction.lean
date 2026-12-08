@@ -30,6 +30,7 @@ forwarding position-tagged blocks to its challenge oracle.
 
 * `Cslib.Crypto.PRF.isOraclePPT_pmac0DigestReduction`: uniform strict oracle PPT.
 * `Cslib.Crypto.PRF.isQueryBounded_pmac0DigestReduction`: at most `Q * ℓ` tagged calls.
+* `Cslib.Crypto.PRF.queriesSatisfy_pmac0DigestReduction`: preserve tagged request invariants.
 * `Cslib.Crypto.PRF.run_pmac0DigestReduction_randomFunctionOracle`: exact fixed-table simulation.
 -/
 
@@ -72,6 +73,24 @@ theorem isQueryBounded_pmac0DigestReduction
   · rw [OracleComp.isCostBounded_map_iff]
     exact UHF.isQueryBounded_xorHashWordQueries _ _ _
   · exact OracleComp.IsCostBounded.pure _ _
+
+/-- A request property preserved by digest evaluation on valid words is preserved by
+the reduction on all adversary traces. -/
+theorem queriesSatisfy_pmac0DigestReduction
+    (p ℓ width digestWidth outWidth : ℕ → ℕ) (outer : List Bool → List Bool → List Bool)
+    (A : OracleDistinguisher) (n : ℕ) (aux : List Bool) {valid : List Bool → Prop}
+    (hvalid : ∀ word, pmac0MessageWordValid (p n) (ℓ n) (width n) word = true →
+      (pmac0DigestQueries (ℓ n) (width n) (digestWidth n) word).QueriesSatisfy
+        (fun q => valid q.2)) :
+    (pmac0DigestReduction p ℓ width digestWidth outWidth outer A n aux).QueriesSatisfy
+      (fun q => valid q.2) := by
+  rw [pmac0DigestReduction]
+  refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun key => ?_
+  refine ProbOracleComp.queriesSatisfy_simulate (fun request => ?_) _
+  unfold pmac0DigestHandler
+  split_ifs with h
+  · exact (OracleComp.queriesSatisfy_map_iff _ _).mpr (hvalid request.2 h)
+  · exact OracleComp.QueriesSatisfy.pure _
 
 /-- Polynomial-time schedules, a polynomial-time outer evaluator and a strict oracle-PPT
 test give a strict oracle-PPT reduction, including against arbitrary inner reply lengths. -/
@@ -137,8 +156,8 @@ theorem run_pmac0DigestReduction_randomFunctionOracle (p ℓ width digestWidth o
   congr 1 with key
   congr 1 with request
   unfold pmac0DigestHandler
-  split_ifs with h
-  · simp [run_pmac0DigestQueries_randomFunctionOracle h table, prfOracle]
+  split_ifs
+  · simp [run_pmac0DigestQueries_randomFunctionOracle table, prfOracle]
   · exact ProbOracleComp.run_pure _ _
 
 end Cslib.Crypto.PRF

@@ -56,6 +56,7 @@ For Exercise 7.28, the direct multi-query wrapper retains at most `Q` messages, 
 * `Cslib.Crypto.UHF.isQueryBounded_xorHashWordMultiQueryReduction`: its `Q * ℓ` query budget.
 * `Cslib.Crypto.UHF.succProbability_multiQueryGame_xorHashWordFamily_le`: the direct
   multi-query advantage bound with an unordered-pair ideal term (Boneh–Shoup Exercise 7.28).
+* `Cslib.Crypto.UHF.randomFunctionOracle_xorHashTaggedWord`: the table reply on a tagged block.
 -/
 
 public section
@@ -240,15 +241,29 @@ private def decodeWordMessage (ℓ blockWidth : ℕ) (m : List (List Bool)) :
   ⟨(m.take ℓ).map (BitString.ofList blockWidth), by
     simpa only [List.length_map] using List.length_take_le ℓ m⟩
 
+private theorem xorHashWordValid_spec {ℓ blockWidth : ℕ}
+    {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) :
+    m.length ≤ ℓ ∧ ∀ b ∈ m, b.length = blockWidth := by
+  simpa only [xorHashWordValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] using hm
+
+private theorem xorHashWordValid_widths_take {ℓ blockWidth : ℕ}
+    {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) :
+    ∀ b ∈ m.take ℓ, b.length = blockWidth :=
+  fun b hb => (xorHashWordValid_spec hm).2 b (List.mem_of_mem_take hb)
+
+private theorem decodeWordMessage_map_ofFn {ℓ blockWidth : ℕ}
+    {m : List (List Bool)} (hm : ∀ b ∈ m.take ℓ, b.length = blockWidth) :
+    (decodeWordMessage ℓ blockWidth m).val.map List.ofFn = m.take ℓ := by
+  simp only [decodeWordMessage, List.map_map]
+  calc
+    _ = (m.take ℓ).map id := List.map_congr_left fun b hb => BitString.ofFn_ofList (hm b hb)
+    _ = m.take ℓ := List.map_id _
+
 private theorem decode_encode_xorHashWord {ℓ blockWidth : ℕ}
     {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true) :
     (decodeWordMessage ℓ blockWidth m).val.map List.ofFn = m := by
-  have hv : m.length ≤ ℓ ∧ ∀ b ∈ m, b.length = blockWidth := by
-    simpa only [xorHashWordValid, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] using hm
-  simp only [decodeWordMessage, List.take_of_length_le hv.1, List.map_map]
-  calc
-    _ = m.map id := List.map_congr_left fun b hb => BitString.ofFn_ofList (hv.2 b hb)
-    _ = m := List.map_id m
+  rw [decodeWordMessage_map_ofFn (xorHashWordValid_widths_take hm),
+    List.take_of_length_le (xorHashWordValid_spec hm).1]
 
 private theorem eq_of_decodeWordMessage_eq {ℓ blockWidth : ℕ} {m m' : List (List Bool)}
     (hm : xorHashWordValid ℓ blockWidth m = true) (hm' : xorHashWordValid ℓ blockWidth m' = true)
@@ -260,10 +275,10 @@ private theorem eq_of_decodeWordMessage_eq {ℓ blockWidth : ℕ} {m m' : List (
       congrArg (fun x => x.val.map List.ofFn) heq
     _ = m' := decode_encode_xorHashWord hm'
 
-/-- On valid block lists, running the XOR-digest program with fixed-width table replies
-returns the encoding of the table digest. Only replies at tagged blocks matter. -/
-theorem run_xorHashWordQueries_of_valid {ℓ blockWidth width : ℕ}
-    {m : List (List Bool)} (hm : xorHashWordValid ℓ blockWidth m = true)
+/-- The word XOR digest agrees with the table digest when every block in the first
+`ℓ` entries has the declared width and the oracle agrees on the tagged blocks. -/
+theorem run_xorHashWordQueries_of_blockWidth {ℓ blockWidth width : ℕ}
+    {m : List (List Bool)} (hm : ∀ b ∈ m.take ℓ, b.length = blockWidth)
     (table : List Bool → BitString width) (oracle : List Bool → List Bool)
     (h : ∀ (b : BitString blockWidth) (i : Fin ℓ),
       oracle (xorHashTaggedWord ℓ (List.ofFn b) i.val) =
@@ -272,8 +287,9 @@ theorem run_xorHashWordQueries_of_valid {ℓ blockWidth width : ℕ}
       pure (List.ofFn (xorHashWordFromTable ℓ blockWidth table m)) := by
   have hrun := run_xorHashWordQueries (decodeWordMessage ℓ blockWidth m) List.ofFn
     (fun (block, i) => table (xorHashTaggedWord ℓ (List.ofFn block) i.val)) oracle h
-  rw [decode_encode_xorHashWord hm] at hrun
-  exact hrun
+  rw [decodeWordMessage_map_ofFn hm] at hrun
+  simpa only [xorHashWordQueries, List.take_take, Nat.min_self, xorHashWordFromTable,
+    decodeWordMessage] using hrun
 
 /-- With fixed-width matching replies on valid requests, the word reduction checks the
 same event as the bounded-block collision game. -/
@@ -295,8 +311,9 @@ theorem run_xorHashWordCollisionReduction (ℓ blockWidth width : ℕ → ℕ)
   refine bind_congr fun guess => ?_
   by_cases hfirst : xorHashWordValid (ℓ n) (blockWidth n) guess.first = true
   · by_cases hsecond : xorHashWordValid (ℓ n) (blockWidth n) guess.second = true
-    · simp [hfirst, hsecond, run_xorHashWordQueries_of_valid hfirst table oracle h,
-        run_xorHashWordQueries_of_valid hsecond table oracle h, List.ofFn_injective.eq_iff]
+    · simp [hfirst, hsecond, List.ofFn_injective.eq_iff,
+        run_xorHashWordQueries_of_blockWidth (xorHashWordValid_widths_take hfirst) table oracle h,
+        run_xorHashWordQueries_of_blockWidth (xorHashWordValid_widths_take hsecond) table oracle h]
     · simp [hfirst, hsecond]
   · simp [hfirst]
 
@@ -322,7 +339,8 @@ private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ
     | nil => rfl
     | cons m ms ih =>
       simp only [List.mapM_cons, ProbOracleComp.run_bind, ProbOracleComp.run_pure,
-        run_xorHashWordQueries_of_valid (hm m List.mem_cons_self) table oracle h, pure_bind,
+        run_xorHashWordQueries_of_blockWidth
+          (xorHashWordValid_widths_take (hm m List.mem_cons_self)) table oracle h, pure_bind,
         ih (fun m hm' => hm m (List.mem_cons_of_mem _ hm')), List.map_cons,
         Function.comp_def, digest]
   simp only [xorHashWordMultiQueryReduction, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
@@ -340,6 +358,16 @@ private theorem run_xorHashWordMultiQueryReduction (ℓ blockWidth width Q : ℕ
 private theorem taggedRequest_length {ℓ blockWidth : ℕ} (p : BitString blockWidth × Fin ℓ) :
     (xorHashTaggedWord ℓ (List.ofFn p.1) p.2.val).length = ℓ + blockWidth := by
   rw [length_xorHashTaggedWord p.2.isLt.le, List.length_ofFn]
+
+/-- A position-tagged block has the table's input width, so the word oracle returns
+the encoded table entry for that block. -/
+theorem randomFunctionOracle_xorHashTaggedWord {ℓ blockWidth width : ℕ}
+    (table : BitString (ℓ + blockWidth) → BitString width)
+    (block : BitString blockWidth) (i : Fin ℓ) :
+    let req := xorHashTaggedWord ℓ (List.ofFn block) i.val
+    randomFunctionOracle (ℓ + blockWidth) table req =
+      List.ofFn (table (BitString.ofList (ℓ + blockWidth) req)) := by
+  simp only [randomFunctionOracle, taggedRequest_length (block, i), ite_true]
 
 private theorem prfOracle_xorHashTaggedWord {ℓ blockWidth width : ℕ}
     (family : List Bool → List Bool → List Bool) (key : List Bool)
@@ -437,7 +465,7 @@ theorem interpret_xorHashWordCollisionReduction_eq_xorHashCollisionReduction
   have hrun := run_xorHashWordCollisionReduction ℓ blockWidth width A n []
     (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
     (randomFunctionOracle (ℓ n + blockWidth n) T)
-    (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+    (randomFunctionOracle_xorHashTaggedWord T)
   rw [hrun]
   simp only [xorHashCollisionReduction, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, run_xorHashQueries, ProbOracleComp.run_pure, pure_bind,
@@ -482,7 +510,7 @@ theorem interpret_xorHashWordMultiQueryReduction_eq_xorHashMultiQueryReduction
   have hrun := run_xorHashWordMultiQueryReduction ℓ blockWidth width Q A n
     (fun q => T (BitString.ofList (ℓ n + blockWidth n) q))
     (randomFunctionOracle (ℓ n + blockWidth n) T)
-    (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+    (randomFunctionOracle_xorHashTaggedWord T)
   rw [hrun]
   simp only [xorHashMultiQueryReduction, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_mapM, ProbOracleComp.run_map,
@@ -556,7 +584,7 @@ private theorem eval_prfIdealGame_xorHashWordCollisionReduction_le
     run_xorHashWordCollisionReduction ℓ blockWidth width A n []
       (fun q => f (BitString.ofList (ℓ n + blockWidth n) q))
       (randomFunctionOracle (ℓ n + blockWidth n) f)
-      (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+      (randomFunctionOracle_xorHashTaggedWord f)
   simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, hrun, ProbComp.eval_pure]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_apply_le_on_support _ fun guess _ => ?_
@@ -581,7 +609,7 @@ private theorem eval_prfIdealGame_xorHashWordMultiQueryReduction_le
     run_xorHashWordMultiQueryReduction ℓ blockWidth width Q A n
       (fun q => f (BitString.ofList (ℓ n + blockWidth n) q))
       (randomFunctionOracle (ℓ n + blockWidth n) f)
-      (fun b i => by simp only [randomFunctionOracle, taggedRequest_length (b, i), ite_true])
+      (randomFunctionOracle_xorHashTaggedWord f)
   simp only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, hrun, ProbComp.eval_pure]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_apply_le_on_support _ fun gs _ => ?_

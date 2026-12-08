@@ -160,7 +160,7 @@ private theorem ekFullMain_realizes :
     try assumption
     try wram_omega
   · exact iterationSafe_of_stepInv _ _ w _ (fun rem (p : ℕ × ℕ) _ => p.1 + rem = d.1 * d.1)
-      (fun _ _ _ hsum => ⟨⟨by wram_omega, by wram_omega, by wram_omega⟩,
+      (fun _ _ _ hsum => ⟨by wram_omega,
         by rw [clientResult_ekMaxStep_fst]; dsimp only; omega⟩) (Nat.zero_add _)
   · have hal : ∀ i < d.1 * d.1,
         ((Memory.spec 0).clientState s (Memory.alloc (ekScratch d.1))).mem (4 + i) ≤ B :=

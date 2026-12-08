@@ -24,13 +24,17 @@ last, as in the semantic affine proximity check.
 
 * `Cslib.PCP.eval_run_binaryAffineRandomCheck_of_subcheck_agreement`: the executable program
   has the typed semantic outcome law when the two subchecks agree on their tape prefixes.
+* `Cslib.PCP.binaryAffineRandomCheck_rejection_ge_of_subcheck_agreement`: carries the semantic
+  rejection bound to the executable program given agreement and rejection bounds for the
+  two supplied subchecks.
 -/
 
 public section
 
 namespace Cslib.PCP
 
-open BinaryField OracleComp Probability
+open BinaryField Code OracleComp Probability
+open scoped Polynomial
 
 section
 
@@ -122,6 +126,69 @@ theorem eval_run_binaryAffineRandomCheck_of_subcheck_agreement
       List.getD_eq_getElem _ _ hj]
     simp only [labels, List.getElem_map]
     rw [hslot]
+
+/-- Transfer the semantic affine rejection bound to the executable verifier with fixed
+raw replies. The constraint and outcomes of the two supplied subchecks must agree with
+the decoded verifier. Each subcheck's distance guarantee uses its own uniform prefix,
+and a prefix at least as wide as the basis samples the entire evaluation field. -/
+theorem binaryAffineRandomCheck_rejection_ge_of_subcheck_agreement
+    [Fintype F] {d : ℕ} {sLabel sQuotient : ℝ}
+    (constraint : MvPolynomial (Fin ((P).slots.length + 1)) F)
+    (hconstraint : polynomialOfTerms B (P).terms = MvPolynomial.rename Fin.val constraint)
+    (hroots : ((P).roots.map (AdjoinRoot.mk g ∘ polyOfBits)).Nodup)
+    (hwidth : (P).modulusTail.length ≤ (P).pointWidth)
+    (reply : Op × List Bool → List Bool) (labelAccept quotientAccept : List Bool → Bool)
+    (hlabel : ∀ seed, seed.length = (P).labelingWidth →
+      ProbComp.eval ((checkLabeling (a, seed)).run (fun q => pure (reply q))) =
+        PMF.pure (labelAccept seed))
+    (hquotient : ∀ seed, seed.length = (P).quotientWidth →
+      ProbComp.eval ((checkQuotient (a, seed)).run (fun q => pure (reply q))) =
+        PMF.pure (quotientAccept seed)) :
+    let k := (P).slots.length
+    let word (op : Op) (x : F) := fieldOfBits B (reply (op, fieldBits B x))
+    let scale (i : Fin k) := AdjoinRoot.mk g (polyOfBits (P).slots[i.val].scale)
+    let offset (i : Fin k) := AdjoinRoot.mk g (polyOfBits (P).slots[i.val].offset)
+    let H := ((P).roots.map (AdjoinRoot.mk g ∘ polyOfBits)).toFinset
+    (∀ i, scale i ≠ 0) →
+    constraint.degreeOf (Fin.last k) ≤ H.card - 1 →
+    (∀ i : Fin k, constraint.degreeOf i.castSucc ≤ d) →
+    100 * ((k * d + 1) * (H.card - 1)) < Fintype.card F →
+    (∀ A : F[X], A.natDegree ≤ H.card - 1 → ∃ x ∈ H,
+      affineConstraintEval constraint scale offset A.eval x ≠ 0) →
+    ((∀ w ∈ reedSolomon id H.card,
+        Fintype.card F < 10 * (k * hammingDist (word labelChannel) w)) →
+      sLabel ≤ ((BitString.uniformList (P).labelingWidth).toOuterMeasure
+        {seed | labelAccept seed = false}).toReal) →
+    ((∀ w ∈ reedSolomon id (k * d * (H.card - 1)),
+        (1 : ℝ) / 200 ≤ (hammingDist (word quotientChannel) w : ℝ) / Fintype.card F) →
+      sQuotient ≤ ((BitString.uniformList (P).quotientWidth).toOuterMeasure
+        {seed | quotientAccept seed = false}).toReal) →
+    min sLabel (min sQuotient (1 / 200)) ≤
+      ((ProbComp.eval ((binaryAffineRandomCheck labelChannel comparisonChannel quotientChannel
+        prepare checkLabeling checkQuotient a).run (fun q => pure (reply q)))).toOuterMeasure
+          {b | b = false}).toReal := by
+  intro k word scale offset H hscale haddress hanswer hfield hunsat hfarLabel hfarQuotient
+  rw [eval_run_binaryAffineRandomCheck_of_subcheck_agreement labelChannel comparisonChannel
+    quotientChannel prepare checkLabeling checkQuotient a constraint hconstraint hroots
+    reply labelAccept quotientAccept hlabel hquotient, PMF.toOuterMeasure_map_apply]
+  have huniform := uniformList_map_decodeBinaryEvaluationPoint_modulus (P).modulusTail hwidth
+    (le_max_of_le_right (le_max_right (P).quotientWidth (P).pointWidth) :
+      (P).pointWidth ≤ max (P).labelingWidth (max (P).quotientWidth (P).pointWidth))
+  refine affineProximityCheck_rejection_ge_of_reedSolomonChecks constraint scale offset hscale
+    H haddress hanswer hfield hunsat _ _ huniform _ _ (word labelChannel) (word comparisonChannel)
+    (word quotientChannel) () () ?_ ?_
+  · intro h
+    have bound := hfarLabel h
+    have hwidth := le_max_left (P).labelingWidth (max (P).quotientWidth (P).pointWidth)
+    rw [← BitString.uniformList_take hwidth, PMF.toOuterMeasure_map_apply] at bound
+    exact bound
+  · intro h
+    have bound := hfarQuotient h
+    have hwidth : (P).quotientWidth ≤
+        max (P).labelingWidth (max (P).quotientWidth (P).pointWidth) :=
+      le_max_of_le_right (le_max_left ..)
+    rw [← BitString.uniformList_take hwidth, PMF.toOuterMeasure_map_apply] at bound
+    exact bound
 
 end
 

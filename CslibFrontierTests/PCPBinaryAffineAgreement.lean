@@ -151,4 +151,61 @@ example : true ∈ shiftedRun.support := by
   change AdjoinRoot.mk modulus (polyOfBits [true, false]) = 1
   simp
 
+private abbrev rejectionInput : BinaryAffineVerifierInput :=
+  { shiftedInput with
+    terms := [⟨[true], []⟩]
+    labelingWidth := 1
+    quotientWidth := 1
+    pointWidth := 3 }
+
+noncomputable instance : Fintype (AdjoinRoot modulus) :=
+  Fintype.ofEquiv (Fin 2 → Bool) (basisEquivBits (modulusBasis input.modulusTail)).symm.toEquiv
+
+private theorem oneBitRejection :
+    (1 : ℝ) / 200 ≤ ((BitString.uniformList 1).toOuterMeasure
+      {seed | seed.headD false = false}).toReal := by
+  have hhead : (BitString.uniformList 1).map (·.headD false) = PMF.uniformOfFintype Bool := by
+    rw [show 1 = 0 + 1 from rfl, BitString.uniformList_succ, PMF.map_bind]
+    simp only [BitString.uniformList_zero, PMF.pure_map, List.headD_cons, PMF.bind_pure]
+  have hmass := congrArg (fun m : PMF Bool => (m.toOuterMeasure {false}).toReal) hhead
+  rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton,
+    PMF.uniformOfFintype_apply] at hmass
+  change ((BitString.uniformList 1).toOuterMeasure
+    {seed | seed.headD false = false}).toReal = _ at hmass
+  rw [hmass]
+  norm_num
+
+-- Both callbacks read a fair bit and sometimes accept. The constant constraint 1
+-- is unsatisfiable at the single root, and the three-bit point prefix exceeds the basis width.
+example :
+    (1 : ℝ) / 200 ≤ ((ProbComp.eval ((binaryAffineRandomCheck (0 : Fin 3) 1 2
+      (fun _ : Unit => rejectionInput) (fun p => pure (p.2.headD false))
+      (fun p => pure (p.2.headD false)) ()).run (fun _ => pure []))).toOuterMeasure
+        {b | b = false}).toReal := by
+  let constraint : MvPolynomial (Fin 2) (AdjoinRoot modulus) := 1
+  have hterms : polynomialOfTerms (modulusBasis input.modulusTail) rejectionInput.terms =
+      MvPolynomial.rename Fin.val constraint := by
+    rw [polynomialOfTerms_eq_sum]
+    simp [constraint, oneCoordinate]
+  have hroots : (rejectionInput.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).Nodup := by
+    change [AdjoinRoot.mk modulus (polyOfBits [true])].Nodup
+    exact List.nodup_singleton _
+  have hroot : (rejectionInput.roots.map (AdjoinRoot.mk modulus ∘ polyOfBits)).toFinset = {1} := by
+    change [AdjoinRoot.mk modulus (polyOfBits [true])].toFinset = {1}
+    simp
+  have hbound := binaryAffineRandomCheck_rejection_ge_of_subcheck_agreement (0 : Fin 3) 1 2
+    (fun _ : Unit => rejectionInput) (fun p => pure (p.2.headD false))
+    (fun p => pure (p.2.headD false)) () (d := 0) (sLabel := 1 / 200) (sQuotient := 1 / 200)
+    constraint hterms hroots (by decide) (fun _ => []) (·.headD false) (·.headD false)
+    (fun _ _ => by simp only [ProbOracleComp.run_pure, ProbComp.eval_pure])
+    (fun _ _ => by simp only [ProbOracleComp.run_pure, ProbComp.eval_pure])
+    (fun _ => by simpa only [List.getElem_singleton, oneResidue] using
+      (one_ne_zero : (1 : AdjoinRoot modulus) ≠ 0))
+    (by simp [constraint]) (fun _ => by simp [constraint])
+    (by simpa only [hroot, Finset.card_singleton, Nat.sub_self, Nat.mul_zero] using
+      (Fintype.card_pos : 0 < Fintype.card (AdjoinRoot modulus)))
+    (fun _ _ => ⟨1, by simp, by simp [affineConstraintEval, constraint]⟩)
+    (fun _ => oneBitRejection) (fun _ => oneBitRejection)
+  simpa only [min_self] using hbound
+
 end CslibFrontierTests.PCPBinaryAffineAgreement

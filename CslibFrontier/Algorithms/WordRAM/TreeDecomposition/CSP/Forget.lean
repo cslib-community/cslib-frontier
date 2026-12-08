@@ -193,7 +193,6 @@ private theorem forgetInnerProg_realizes :
         · simpa only [hm1, ↓reduceIte] using hacc_next hm1
         · simp only [hm1, ↓reduceIte] at hacc_bound ⊢
           split_ifs <;> omega
-    · simp only [iterationWork_zero]; exact le_rfl
   · unfold forgetInnerProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetInnerStep x) m := fun ⟨a', d', acc'⟩ m => by
@@ -356,7 +355,6 @@ private theorem forgetFillProg_realizes :
           hfit_tbl.of_le (by omega), hfit_tbl.of_le (by omega)⟩
       · rw [hst_ev]
         exact holdsIn_write_outside hcTbl_t (.inr (by rw [hcTbl_len]; omega))
-    · simp only [iterationWork_zero]; exact le_rfl
   · unfold forgetFillProg
     rw [memoryCost_bind', memoryCost_pure, Nat.add_zero]
     have hquery : ∀ x m, 1 ≤ memoryCost (forgetOuterStep x) m := fun ⟨a', m'⟩ st => by
