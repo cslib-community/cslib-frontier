@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Foundations.Control.Monad.MapM
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Tactic.PolyTime
 
@@ -73,6 +74,8 @@ challenge message to the oracle in one list traversal, certified by
   semantic security (§4.1.4, pp. 102, 104).
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbEncrypt`: equation (4.3) on words.
 * `Cslib.Crypto.BlockCipher.isOraclePPT_ecbToPrpDistinguisher`: efficiency of the reduction.
+* `Cslib.Crypto.BlockCipher.isQueryBounded_ecbToPrpDistinguisher`: the reduction makes at most
+  `ℓ n` block-cipher queries.
 * `Cslib.Crypto.BlockCipher.isPPT_ecbTwoBlockAdversary`: efficiency of `ecbTwoBlockAdversary`.
 * `Cslib.Crypto.BlockCipher.advantage_demKeyGameOn_ecbTwoBlockAdversary`: the two-block attack has
   advantage `1` when `2 ≤ ℓ n` and `1 ≤ E.blockLen n`.
@@ -414,6 +417,46 @@ theorem isOraclePPT_ecbToPrpDistinguisher {ℓ : ℕ → ℕ}
     (second := fun i b => do
       let c ← ProbOracleComp.sample (A.choose i.1 [])
       E.ecbChallenge ℓ A i.1 b c) hstage).isOraclePPT
+
+private theorem isQueryBounded_mapM_query {D : Type} (xs : List D) :
+    (List.mapM (fun x : D => ProbOracleComp.query (spec := fun _ : D => D) x) xs).IsQueryBounded
+      xs.length := by
+  induction xs with
+  | nil => simp only [List.mapM_nil, List.length_nil]; exact .pure _ 0
+  | cons x xs ih =>
+    simp only [List.mapM_cons, List.length_cons]
+    refine (OracleComp.IsCostBounded.bind (n := 1) (m := xs.length)
+      (ProbOracleComp.IsQueryBounded.query x) fun _ => ?_).mono (by omega)
+    exact (OracleComp.IsCostBounded.bind (n := xs.length) (m := 0) ih fun _ =>
+      .pure _ 0).mono (by omega)
+
+/-- **Query count of the distinguisher.** Regardless of the one-time adversary `A`,
+`ecbToPrpDistinguisher E ℓ A` makes at most `ℓ n` block-cipher queries at parameter `n`: it
+encrypts at most one admissible message of at most `ℓ n` blocks. -/
+theorem isQueryBounded_ecbToPrpDistinguisher (ℓ : ℕ → ℕ)
+    (A : Encryption.AdversaryOf (List Bool)) (n : ℕ) (aux : List Bool) :
+    (E.ecbToPrpDistinguisher ℓ A n aux).IsQueryBounded (ℓ n) := by
+  dsimp only [ecbToPrpDistinguisher]
+  refine ProbOracleComp.IsQueryBounded.simulate (fun x =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)) ?_
+  dsimp only [ECB.reduction]
+  refine (OracleComp.IsCostBounded.bind (n := 0) (m := ℓ n)
+    (ProbOracleComp.IsQueryBounded.sample _) fun b => ?_).mono (by omega)
+  refine (OracleComp.IsCostBounded.bind (n := 0) (m := ℓ n)
+    (ProbOracleComp.IsQueryBounded.sample _) fun p => ?_).mono (by omega)
+  by_cases hadm : ECB.distinctAdmissible (ℓ n) p.1.msg₀ p.1.msg₁ = true
+  · simp only [hadm, ↓reduceIte]
+    have hadm' := hadm
+    simp only [ECB.distinctAdmissible, decide_eq_true_eq] at hadm'
+    have hselLen : (p.1.select b).length ≤ ℓ n := by
+      rcases p with ⟨⟨m₀, m₁⟩, _⟩
+      simp only [MessagePair.select]
+      cases b <;> [exact hadm'.2.1; exact hadm'.1 ▸ hadm'.2.1]
+    refine (OracleComp.IsCostBounded.bind (n := (p.1.select b).length) (m := 0)
+      (isQueryBounded_mapM_query _) fun _ => ?_).mono hselLen
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.sample _)
+  · simp only [hadm, Bool.false_eq_true, ↓reduceIte]
+    exact .pure _ (ℓ n)
 
 /-! ### Theorem 4.1 on words -/
 
