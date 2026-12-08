@@ -11,8 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Computability.WordRAM.Realization.Structure
 
 /-!
 # Page-Arena Directory Physical Page Swap (`PageArenaOpsProg`)
@@ -60,49 +58,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Section 1: Directory Packed-Write Bridge Lemmas -/
 
-private theorem extractPageUnperm_of_dir {L : PageArenaLayout} {m₁ m₂ : ℕ → ℕ}
-    (hh : ∀ k < 14, m₁ (L.hdrBase + k) = m₂ (L.hdrBase + k))
-    {po : Bool → ℕ → ℕ} {os : ℕ → Bool} {ov : ℕ → ℕ}
-    (hdir : (extractPagePair L m₁).pageOf = po ∧
-      (extractPagePair L m₁).ownerSide = os ∧ (extractPagePair L m₁).ownerVp = ov)
-    (htail : ∀ t < 16 * L.pgB,
-      readPacked (L.metaBase + L.offTail) L.ptrB L.w m₁ t =
-        readPacked (L.metaBase + L.offTail) L.ptrB L.w m₂ t) :
-    extractPageUnperm L m₁ =
-      { cleanPhase := m₂ (L.hdrBase + 0)
-        cleanVp := m₂ (L.hdrBase + 1)
-        cleanOff := m₂ (L.hdrBase + 12)
-        st := { extractPagePair L m₂ with
-          pageOf := po, ownerSide := os, ownerVp := ov } } := by
-  unfold extractPageUnperm
-  unfold extractPagePair at hdir ⊢
-  dsimp only at hdir ⊢
-  rw [PageUnpermState.mk.injEq]
-  refine ⟨?_, hh 0 (by decide), hh 1 (by decide), hh 12 (by decide)⟩
-  rw [PagePairState.mk.injEq]
-  refine ⟨hh 2 (by decide), ?_, ?_, ?_, hdir.1, hdir.2.1, hdir.2.2, ?_, ?_, ?_,
-    by rw [hh 9 (by decide), hh 10 (by decide), hh 11 (by decide)]⟩
-  · ext s
-    cases s <;> exact hh _ (by decide)
-  · ext s
-    cases s <;> exact hh _ (by decide)
-  · ext s
-    cases s <;> exact hh _ (by decide)
-  · ext s k
-    split_ifs with hk
-    · cases s <;> exact htail _ (by
-        dsimp only [Bool.rec]
-        omega)
-    · rfl
-  · ext res
-    split_ifs with hr
-    · rw [htail _ (by omega)]
-    · rfl
-  · ext res
-    split_ifs with hr
-    · exact congrArg (· / 2) (htail _ (by omega))
-    · rfl
-
 private theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Valid L.w)
     (mem : ℕ → ℕ) (side : Bool) {vp val : ℕ} (hvp : vp < L.maxPages)
     (hval : val < 2 ^ L.ptrB) :
@@ -119,7 +74,7 @@ private theorem extractPageUnperm_writePageOf {L : PageArenaLayout} (hvL : L.Val
   exact extractPageUnperm_of_dir
     (fun k hk => writePacked_outside hw mem hidx val fun hmem =>
       Set.disjoint_right.mp hvL.hdisjHdrDir hmem ⟨Nat.le_add_right _ _, by omega⟩)
-    (extractPagePair_writePageOf hvL mem side hvp hval)
+    (extractPagePair_writePageOf hw mem side hvp hval)
     fun _ ht => readPacked_writePacked_disjoint hw ht hidx (Or.inr (by
       have := hvL.hdirTail
       omega))
@@ -143,7 +98,7 @@ private theorem extractPageUnperm_writeOwner {L : PageArenaLayout} (hvL : L.Vali
           Set.disjoint_right.mp hvL.hdisjHdrDir hm ⟨Nat.le_add_right _ _, by omega⟩,
         writePacked_outside hw _ hi2 sb fun hm =>
           Set.disjoint_right.mp hvL.hdisjHdrDir hm ⟨Nat.le_add_right _ _, by omega⟩])
-    (extractPagePair_writeOwner hvL mem hP hsb hvp)
+    (extractPagePair_writeOwner hw mem hP hsb hvp)
     fun _ ht =>
       (readPacked_writePacked_disjoint hw ht hi3 (Or.inr (by
         have := hvL.hdirTail
@@ -208,8 +163,7 @@ theorem realizesBounded_pageSwapPhysPagesDir :
     obtain ⟨hv, hfr⟩ := h
     have hw := hv.hw_pos
     have hcs_ro : ∀ P s', (Memory.spec 0).clientState s' (pageReadOwnerProg (L, P)) = s' :=
-      fun P s' =>
-        (rwConfined_pageReadOwnerProg (hv.hwEq ▸ hw) Set.Subset.rfl).clientState_eq_of_empty
+      fun P s' => clientState_pageReadOwnerProg (L, P) s'
     have hf_wp : ∀ o v s',
         ((Memory.spec 0).clientState s' (pageWritePageOfProg ((L, o), v))).frontier = s'.frontier :=
       fun o v s' =>
@@ -254,9 +208,9 @@ private theorem swapPhysPages_extract_eq {L : PageArenaLayout} (hvL : L.Valid L.
       { extractPageUnperm L mem with st := (extractPagePair L mem).swapPhysPages p₁ p₂ } := by
   dsimp only [swapPhysMemChain]
   set st := extractPagePair L mem
-  have ⟨_, _, _, h32⟩ := hvL.tailBounds
   have h1p : (1 : ℕ) < 2 ^ L.ptrB := by
-    have := hvL.hpgTail
+    have := hvL.hmaxPages
+    have := hvL.hmaxPagesCap
     omega
   have hvp_lt : ∀ v, v < L.maxPages → v < 2 ^ L.ptrB := fun v _ => by
     have := hvL.hmaxPagesCap

@@ -291,9 +291,12 @@ private theorem pageInitDirStep_framed {L : PageArenaLayout} {s : Memory.State} 
     rw [show (if (0 : ℕ) = 0 then 0 else 1) = 0 from rfl] at hw1
     rw [show (if (1 : ℕ) = 0 then 0 else 1) = 1 from rfl] at hw2
     framed_triple
-    obtain ⟨hwo_po, hwo_os, hwo_ov⟩ := extractPagePair_writeOwner hvL m2 hc h0_p hcur_p
-    obtain ⟨hwp2_po, hwp2_os, hwp2_ov⟩ := extractPagePair_writePageOf hvL m1 true hc h0_p
-    obtain ⟨hwp1_po, hwp1_os, hwp1_ov⟩ := extractPagePair_writePageOf hvL s.mem false hc hcur_p
+    obtain ⟨hwo_po, hwo_os, hwo_ov⟩ :=
+      extractPagePair_writeOwner hvL.hw_pos m2 hc h0_p hcur_p
+    obtain ⟨hwp2_po, hwp2_os, hwp2_ov⟩ :=
+      extractPagePair_writePageOf hvL.hw_pos m1 true hc h0_p
+    obtain ⟨hwp1_po, hwp1_os, hwp1_ov⟩ :=
+      extractPagePair_writePageOf hvL.hw_pos s.mem false hc hcur_p
     refine ⟨by omega, hwf_wp (hwf_wp hwf2), rfl, fun vp _ hne => ?_, fun _ => ?_⟩
     · simp only [m2, m1] at hwo_po hwo_os hwo_ov hwp2_po hwp2_os hwp2_ov hwp1_po hwp1_os hwp1_ov ⊢
       rw [hwo_po, hwp2_po, hwp1_po, hwo_os, hwp2_os, hwp1_os, hwo_ov, hwp2_ov, hwp1_ov]
