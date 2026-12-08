@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 
 namespace CslibFrontierTests.PseudorandomFunction
@@ -58,8 +59,19 @@ example :
     ProbComp.eval (prfIdealGameOn (fun _ _ => true) (fun _ => 2)
       (fun n aux => ProbOracleComp.simulate
         (guardWordOracleQuery (guard n) (List.take 2)) (A n aux)) 1) =
-      ProbComp.eval (prfIdealGameOn guard (fun _ => 2) A 1) :=
-  eval_prfIdealGameOn_simulate_guard (fun _ _ => rfl) _
+      PMF.pure true := by
+  intro guard A
+  rw [eval_prfIdealGameOn_simulate_guard (fun _ _ => rfl), prfIdealGameOn, ProbComp.eval_map]
+  change (ProbComp.eval (((A 1 []).runState
+    fun req => cachedRandomFunctionOracle (guard 1) 2 req.2).run [])).map Prod.fst = _
+  simp only [ProbOracleComp.eval_runState, cachedRandomFunctionOracle, eval_cachedSamplerOracle,
+    BitString.eval_sampleList, A, guard, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
+    PMF.map_bind]
+  refine PMF.bind_eq_pure_of_forall_mem_support fun first hfirst => ?_
+  change first ∈ ((BitString.uniformList 2).map
+    (fun reply => (reply, [([false], reply)]))).support at hfirst
+  obtain ⟨reply, hreply, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hfirst
+  simp [cachedDistOracle, memoize, BitString.length_of_mem_support_uniformList hreply]
 
 private noncomputable def repeatQuery (n : ℕ) (_ : List Bool) : WordOracleComp Unit Bool := do
   let word ← ProbOracleComp.sample (BitString.sampleList n)
