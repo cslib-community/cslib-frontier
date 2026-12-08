@@ -90,9 +90,8 @@ theorem exists_size_add_one_pow_le_mul_rpow (d : ℕ) {ε : ℝ} (hε : 0 < ε) 
   have h1 : (1 : ℝ) ≤ ((n : ℝ) + 1) ^ ε :=
     Real.one_le_rpow (by cast_linarith) hε.le
   by_cases hn : n < M
-  · have hle : ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B := by
-      exact_mod_cast Finset.le_sup (f := fun n => (Nat.size n + 1) ^ d) (Finset.mem_range.mpr hn)
-    calc ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B + 1 := by linarith
+  · calc ((Nat.size n + 1 : ℕ) : ℝ) ^ d ≤ B + 1 := by
+          cast_linarith [Finset.le_sup (f := fun k => (k.size + 1) ^ d) (Finset.mem_range.2 hn)]
       _ ≤ (B + 1) * ((n : ℝ) + 1) ^ ε := le_mul_of_one_le_right (by positivity) h1
   · have h := hM n (not_lt.mp hn)
     simp only [Nat.add_zero, one_mul, Nat.cast_ofNat] at h

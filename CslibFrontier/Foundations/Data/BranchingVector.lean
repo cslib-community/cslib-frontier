@@ -457,7 +457,7 @@ theorem nodeCount_le_mul_pow {r : ℝ} (hr : 1 ≤ r) (hchar : charSum T.steps r
       refine List.sum_le_sum fun c hc => ?_
       have hlt : T.measure c < m := hm ▸ T.measure_child_lt hleaf hc
       exact (nodeCount_le_mul_pow hr hchar c).trans
-        (mul_le_mul_of_nonneg_right (by cast_linarith) (by positivity))
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hlt) (by positivity))
     have hsum2 := T.sum_children_pow_le hr (hm ▸ hrel) (f := fun c => r ^ T.measure c)
       fun _ _ => le_rfl
     have hchar' : charSum steps' r ≤ 1 := (charSum_sublist hsub (by linarith)).trans hchar

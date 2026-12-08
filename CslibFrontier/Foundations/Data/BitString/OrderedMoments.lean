@@ -94,7 +94,7 @@ private theorem cutoffPolynomial_sign (cuts : List (Fin (n + 1))) (i : Fin n) :
         · simp only [h, decide_true, signVal_true]
           cast_linarith
         · simp only [h, decide_false, signVal_false, one_mul]
-          cast_linarith [show i.val + 1 ≤ c.val by omega]
+          cast_linarith
       simpa only [cutoffWord, cutoffPolynomial, signVal_xor, eval_mul, eval_sub, eval_C,
         eval_X, mul_mul_mul_comm] using mul_pos hfactor ih
 

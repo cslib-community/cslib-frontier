@@ -71,9 +71,7 @@ private theorem card_filter_dotProduct_eq_zero_mul_two {x : ι → ZMod 2} (hx :
   have hsplit := card_filter_add_card_filter_not (s := (univ : Finset (ι → ZMod 2)))
     fun r => r ⬝ᵥ x = 0
   rw [card_univ, Fintype.card_fun, ZMod.card] at hsplit
-  have hR : (#{r : ι → ZMod 2 | r ⬝ᵥ x = 0} : ℝ) * 2 = 2 ^ Fintype.card ι := by
-    have := congrArg (Nat.cast (R := ℝ)) hsplit
-    cast_linarith
+  have hR : (#{r : ι → ZMod 2 | r ⬝ᵥ x = 0} : ℝ) * 2 = 2 ^ Fintype.card ι := by cast_linarith
   exact_mod_cast hR
 
 omit [DecidableEq ι] in

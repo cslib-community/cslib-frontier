@@ -184,7 +184,7 @@ theorem sum_choose_le_two_rpow_div {C Γ M B : ℕ} (hC : 4 ≤ C) (hΓ : 4 ≤ 
   let h := Nat.clog 2 (4 * C * M)
   have hT : 1 ≤ T := by
     apply (le_div_iff₀ hΓ0).mpr
-    cast_nlinarith [show 1 ≤ C by omega]
+    cast_nlinarith
   have hT0 : 0 < T := lt_of_lt_of_le zero_lt_one hT
   have ha : 0 ≤ a := by dsimp only [a]; positivity
   have hradius : ((Γ * N / M : ℕ) : ℝ) ≤ a := by
@@ -305,11 +305,10 @@ theorem logb_add_choose_le {n m : ℕ} (hm₀ : 1 ≤ m) (hmn : m ≤ n) :
   have hm_pos : (0 : ℝ) < (m : ℝ) := by exact_mod_cast hm₀
   have hn_pos : (0 : ℝ) < (n : ℝ) := lt_of_lt_of_le hm_pos (by exact_mod_cast hmn)
   have h1 := logb_choose_le_mul_logb_exp_mul_div (Nat.le_add_left m n)
-  have hnm : ((n + m : ℕ) : ℝ) ≤ 2 * (n : ℝ) := by cast_linarith
   have h2 := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by positivity)
     (show Real.exp 1 * ((n + m : ℕ) : ℝ) / (m : ℝ) ≤ 8 * ((n : ℝ) / (m : ℝ)) by
       rw [← mul_div_assoc]; exact div_le_div_of_nonneg_right
-        (by nlinarith [Real.exp_pos 1, Real.exp_one_lt_d9]) hm_pos.le)
+        (by cast_nlinarith [Real.exp_pos 1, Real.exp_one_lt_d9]) hm_pos.le)
   rw [show (8 : ℝ) * ((n : ℝ) / (m : ℝ)) = (2 : ℝ) ^ (3 : ℕ) * ((n : ℝ) / (m : ℝ)) by ring,
     Real.logb_mul (by positivity) (div_pos hn_pos hm_pos).ne', Real.logb_pow,
     Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)] at h2; nlinarith
