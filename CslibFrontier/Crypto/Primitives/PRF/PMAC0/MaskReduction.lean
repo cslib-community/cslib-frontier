@@ -60,7 +60,8 @@ theorem pmac0MaskWordHash_width_and_residue {p ℓ width : ℕ → ℕ} {n : ℕ
     (pmac0MaskWordHash p ℓ width n key word).length = width n ∧
       BitString.binaryValue (pmac0MaskWordHash p ℓ width n key word) < p n := by
   refine ⟨length_pmac0MaskedWord _ hp hfit, ?_⟩
-  simp only [pmac0MaskWordHash, pmac0MaskedWord, BitString.binaryValue_binaryWord]
+  simp only [pmac0MaskWordHash, pmac0MaskedWord, pmac0MaskedBlockWord,
+    BitString.binaryValue_binaryWord]
   exact Nat.mod_lt _ hp
 
 /-- The deterministic hash for the scheduled PMAC0 mask is polynomial time in the
