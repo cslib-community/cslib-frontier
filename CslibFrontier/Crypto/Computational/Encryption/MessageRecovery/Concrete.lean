@@ -9,28 +9,25 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.MessageRecovery
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Probability.BitString
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Bounds and Recovery Attacks for Message Recovery
 
-Quantitative bounds and deterministic recovery attacks complementing
+Quantitative bounds and exact recovery attacks complementing
 `CslibFrontier.Crypto.Computational.Encryption.MessageRecovery` ([BonehShoup2023], Section 2.2.3.1,
 Attack Game 2.2, Theorem 2.7, pp. 18–20):
 
 * **Explicit winning-probability bounds** (`succProbability_messageRecoveryExperiment_le`,
   `succProbability_messageRecoveryWordExperiment_le`):
   `Pr[W] ≤ MRadv[A, E] + |M|⁻¹` and the word-level variant with `|M| = 2^(msgLen n)`.
-* **Deterministic recovery attacks** (`detRecoveryAdversary`,
-  `succProbability_messageRecoveryWordExperiment_detRecoveryAdversary`,
-  `messageRecoveryWordAdvantage_detRecoveryAdversary`,
-  `advantage_demKeyGameOn_detRecoveryAdversary`): when a deterministic decoder `dec n` recovers
-  every `msgLen n`-bit message from supported ciphertexts, `detRecoveryAdversary dec` wins
-  `messageRecoveryWordExperiment` with probability `1` and achieves both message-recovery
-  advantage and `demKeyGameOn` advantage `1 - 2 ^ (-msgLen n)` (yielding concrete refutations
-  via `Game.IndistinguishableWithin.not_of_lt`).
+* **Exact recovery attacks** (`succProbability_messageRecoveryWordExperiment_of_recovery`,
+  `messageRecoveryWordAdvantage_of_recovery`, `advantage_demKeyGameOn_of_recovery`): whenever
+  every supported output of `A n ct` equals `m` on supported ciphertexts of `msgLen n`-bit
+  messages, `A` wins `messageRecoveryWordExperiment` with probability `1` and achieves both
+  message-recovery advantage and `demKeyGameOn` advantage `1 - 2 ^ (-msgLen n)` (yielding
+  concrete refutations via `Game.IndistinguishableWithin.not_of_lt`).
 
 ## Model notes
 
@@ -48,12 +45,6 @@ open scoped NNReal
 
 section ConcreteBoundsAndAttacks
 
-private theorem succProbability_le_nnDist_add {p : Game} (baseline : ℝ≥0) :
-    Game.succProbability p ≤ nnDist (Game.succProbability p) baseline + baseline := by
-  apply NNReal.coe_le_coe.mp
-  rw [NNReal.coe_add, coe_nnDist, NNReal.dist_eq]
-  linarith [le_abs_self ((Game.succProbability p : ℝ) - baseline)]
-
 /-- On any finite nonempty message type `M`, message-recovery winning probability is at most
 `messageRecoveryAdvantage E sampleKey A + |M|⁻¹`. -/
 theorem succProbability_messageRecoveryExperiment_le {K M C : Type} (E : Cipher K M C)
@@ -61,7 +52,7 @@ theorem succProbability_messageRecoveryExperiment_le {K M C : Type} (E : Cipher 
     (sampleKey : ProbComp K) (A : C → ProbComp M) :
     Game.succProbability (ProbComp.eval (messageRecoveryExperiment E sampleKey A)) ≤
       messageRecoveryAdvantage E sampleKey A + (Fintype.card M : ℝ≥0)⁻¹ :=
-  succProbability_le_nnDist_add _
+  (NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)
 
 /-- On `{0, 1}^{msgLen n}`, word-level message-recovery winning probability is at most
 `messageRecoveryWordAdvantage msgLen keyLen encryptSym A n + (2 ^ msgLen n)⁻¹`. -/
@@ -72,56 +63,49 @@ theorem succProbability_messageRecoveryWordExperiment_le (msgLen keyLen : ℕ �
         (ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym A n)) ≤
       messageRecoveryWordAdvantage msgLen keyLen encryptSym A n +
         (2 ^ msgLen n : ℝ≥0)⁻¹ :=
-  succProbability_le_nnDist_add _
+  (NNReal.le_add_nnDist _ _).trans_eq (add_comm _ _)
 
-/-- Deterministic message-recovery adversary running `dec n ct`. -/
-@[expose] def detRecoveryAdversary (dec : ℕ → List Bool → List Bool) :
-    ℕ → List Bool → ProbComp (List Bool) :=
-  fun n ct => pure (dec n ct)
-
-private theorem eval_messageRecoveryWordExperiment_detRecoveryAdversary
+private theorem eval_messageRecoveryWordExperiment_of_recovery
     (msgLen keyLen : ℕ → ℕ) (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (dec : ℕ → List Bool → List Bool) {n : ℕ}
+    (A : ℕ → List Bool → ProbComp (List Bool)) {n : ℕ}
     (hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList (keyLen n))).support,
       ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
-        dec n ct = m) :
-    ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym
-      (detRecoveryAdversary dec) n) = PMF.pure true := by
-  simp only [messageRecoveryWordExperiment, detRecoveryAdversary, ProbComp.eval_bind,
-    ProbComp.eval_pure]
+        ∀ mHat ∈ (ProbComp.eval (A n ct)).support, mHat = m) :
+    ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym A n) = PMF.pure true := by
+  simp only [messageRecoveryWordExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun m hm => ?_
   have hmLen : m.length = msgLen n :=
     BitString.length_of_mem_support_uniformList (BitString.eval_sampleList (msgLen n) ▸ hm)
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ct hct => ?_
-  simp [hrec k hk m hmLen ct hct]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun mHat hmHat => ?_
+  simp [hrec k hk m hmLen ct hct mHat hmHat]
 
-/-- Exact winning probability `1` for `detRecoveryAdversary dec` whenever `dec n` recovers every
-`msgLen n`-bit message from supported ciphertexts. -/
-theorem succProbability_messageRecoveryWordExperiment_detRecoveryAdversary
+/-- Exact winning probability `1` whenever every supported output of `A n ct` recovers the
+`msgLen n`-bit plaintext on supported ciphertexts. -/
+theorem succProbability_messageRecoveryWordExperiment_of_recovery
     (msgLen keyLen : ℕ → ℕ) (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (dec : ℕ → List Bool → List Bool) {n : ℕ}
+    (A : ℕ → List Bool → ProbComp (List Bool)) {n : ℕ}
     (hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList (keyLen n))).support,
       ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
-        dec n ct = m) :
-    Game.succProbability (ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym
-      (detRecoveryAdversary dec) n)) = 1 := by
-  rw [eval_messageRecoveryWordExperiment_detRecoveryAdversary msgLen keyLen encryptSym dec hrec]
+        ∀ mHat ∈ (ProbComp.eval (A n ct)).support, mHat = m) :
+    Game.succProbability
+      (ProbComp.eval (messageRecoveryWordExperiment msgLen keyLen encryptSym A n)) = 1 := by
+  rw [eval_messageRecoveryWordExperiment_of_recovery msgLen keyLen encryptSym A hrec]
   simp [Game.succProbability]
 
-/-- Exact message-recovery advantage `1 - 2 ^ (-msgLen n)` for `detRecoveryAdversary dec` when
-`dec n` recovers every `msgLen n`-bit message from supported ciphertexts. -/
-theorem messageRecoveryWordAdvantage_detRecoveryAdversary
+/-- Exact message-recovery advantage `1 - 2 ^ (-msgLen n)` whenever every supported output of
+`A n ct` recovers the `msgLen n`-bit plaintext on supported ciphertexts. -/
+theorem messageRecoveryWordAdvantage_of_recovery
     (msgLen keyLen : ℕ → ℕ) (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (dec : ℕ → List Bool → List Bool) {n : ℕ}
+    (A : ℕ → List Bool → ProbComp (List Bool)) {n : ℕ}
     (hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList (keyLen n))).support,
       ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
-        dec n ct = m) :
-    messageRecoveryWordAdvantage msgLen keyLen encryptSym (detRecoveryAdversary dec) n =
+        ∀ mHat ∈ (ProbComp.eval (A n ct)).support, mHat = m) :
+    messageRecoveryWordAdvantage msgLen keyLen encryptSym A n =
       1 - (2 ^ msgLen n : ℝ≥0)⁻¹ := by
   rw [messageRecoveryWordAdvantage,
-    succProbability_messageRecoveryWordExperiment_detRecoveryAdversary msgLen keyLen encryptSym
-      dec hrec]
+    succProbability_messageRecoveryWordExperiment_of_recovery msgLen keyLen encryptSym A hrec]
   apply NNReal.eq
   have hle : ((2 ^ msgLen n : ℝ≥0)⁻¹ : ℝ) ≤ 1 := by
     have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ msgLen n := one_le_pow₀ (by norm_num)
@@ -130,38 +114,74 @@ theorem messageRecoveryWordAdvantage_detRecoveryAdversary
   rw [NNReal.coe_sub hle, coe_nnDist, NNReal.dist_eq, NNReal.coe_one]
   exact abs_of_nonneg (sub_nonneg.mpr hle)
 
-/-- Exact semantic-security advantage `1 - 2 ^ (-msgLen n)` for the Theorem 2.7 reduction on
-`detRecoveryAdversary dec` whenever `dec` outputs `msgLen`-bit strings (`hdec_len`) and `dec n`
-recovers every `msgLen n`-bit message from supported ciphertexts (`hrec`). Callers obtain concrete
-`Game.IndistinguishableWithin` refutations directly via `Game.IndistinguishableWithin.not_of_lt`.
--/
-theorem advantage_demKeyGameOn_detRecoveryAdversary
+/-- Exact semantic-security advantage `1 - 2 ^ (-msgLen n)` for the Theorem 2.7 reduction on `A`
+whenever every supported output of `A n ct` recovers the `msgLen n`-bit plaintext on supported
+ciphertexts (`hrec`). Callers obtain concrete `Game.IndistinguishableWithin` refutations directly
+via `Game.IndistinguishableWithin.not_of_lt`. -/
+theorem advantage_demKeyGameOn_of_recovery
     (msgLen keyLen : ℕ → ℕ) (encryptSym : ℕ → List Bool → List Bool → ProbComp (List Bool))
-    (dec : ℕ → List Bool → List Bool)
-    (hdec_len : ∀ m ct, (dec m ct).length = msgLen m) {n : ℕ}
+    (A : ℕ → List Bool → ProbComp (List Bool)) {n : ℕ}
     (hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList (keyLen n))).support,
       ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
-        dec n ct = m) :
+        ∀ mHat ∈ (ProbComp.eval (A n ct)).support, mHat = m) :
     Game.advantage
         (ProbComp.eval (demKeyGameOn
           (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-          keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen (detRecoveryAdversary dec))
-          false n))
+          keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) false n))
         (ProbComp.eval (demKeyGameOn
           (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
-          keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen (detRecoveryAdversary dec))
-          true n)) =
+          keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) true n)) =
       1 - (2 ^ msgLen n : ℝ≥0)⁻¹ := by
-  have hlen : ∀ m ct mHat,
-      mHat ∈ (ProbComp.eval (detRecoveryAdversary dec m ct)).support → mHat.length = msgLen m := by
+  let A' : ℕ → List Bool → ProbComp (List Bool) := fun m ct => do
+    let mHat ← A m ct
+    return if mHat.length == msgLen m then mHat else List.replicate (msgLen m) false
+  have hA'_len : ∀ m ct mHat,
+      mHat ∈ (ProbComp.eval (A' m ct)).support → mHat.length = msgLen m := by
     intro m ct mHat hmHat
-    simp only [detRecoveryAdversary, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hmHat
-    subst hmHat
-    exact hdec_len m ct
-  rw [← messageRecoveryWordAdvantage_eq_demKeyGameOn msgLen keyLen encryptSym
-    (detRecoveryAdversary dec) hlen n]
-  exact messageRecoveryWordAdvantage_detRecoveryAdversary msgLen keyLen encryptSym dec hrec
+    simp only [A', ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmHat
+    obtain ⟨raw, -, rfl⟩ := hmHat
+    split_ifs with hlen
+    · exact beq_iff_eq.mp hlen
+    · simp
+  have hrec' : ∀ k ∈ (ProbComp.eval (BitString.sampleList (keyLen n))).support,
+      ∀ m, m.length = msgLen n → ∀ ct ∈ (ProbComp.eval (encryptSym n k m)).support,
+        ∀ mHat ∈ (ProbComp.eval (A' n ct)).support, mHat = m := by
+    intro k hk m hm ct hct mHat hmHat
+    simp only [A', ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff] at hmHat
+    obtain ⟨raw, hraw, rfl⟩ := hmHat
+    obtain rfl := hrec k hk m hm ct hct raw hraw
+    simp [hm]
+  have hgame : ∀ bit : Bool,
+      ProbComp.eval (demKeyGameOn
+        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
+        keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A) bit n) =
+      ProbComp.eval (demKeyGameOn
+        (fun n _ m₀ m₁ => m₀.length == msgLen n && m₁.length == msgLen n)
+        keyLen encryptSym (messageRecoveryWordToDEMAdversary msgLen A') bit n) := by
+    intro bit
+    simp only [demKeyGameOn, messageRecoveryWordToDEMAdversary, messageRecoveryReduction,
+      ChoiceOut.msg₀, ChoiceOut.msg₁, ProbComp.eval_bind, ProbComp.eval_pure, Bool.and_eq_true,
+      beq_iff_eq, PMF.bind_bind, PMF.pure_bind, A']
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun k hk => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun m₀ hm₀ => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun m₁ hm₁ => ?_
+    have hm₀Len : m₀.length = msgLen n :=
+      BitString.length_of_mem_support_uniformList (BitString.eval_sampleList (msgLen n) ▸ hm₀)
+    have hm₁Len : m₁.length = msgLen n :=
+      BitString.length_of_mem_support_uniformList (BitString.eval_sampleList (msgLen n) ▸ hm₁)
+    simp only [hm₀Len, hm₁Len, and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ct hct => ?_
+    have hselLen : (if bit = true then m₁ else m₀).length = msgLen n := by
+      cases bit <;> simp [hm₀Len, hm₁Len]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun mHat hmHat => ?_
+    have hmEq := hrec k hk (if bit = true then m₁ else m₀) hselLen ct hct mHat hmHat
+    simp [hmEq, hselLen]
+  rw [hgame false, hgame true, ← messageRecoveryWordAdvantage_eq_demKeyGameOn msgLen keyLen
+    encryptSym A' hA'_len n]
+  exact messageRecoveryWordAdvantage_of_recovery msgLen keyLen encryptSym A' hrec'
 
 end ConcreteBoundsAndAttacks
 

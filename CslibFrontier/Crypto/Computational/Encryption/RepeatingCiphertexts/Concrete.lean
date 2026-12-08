@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 
@@ -23,10 +22,10 @@ Query-bounded concrete reduction and deterministic collision attack complementin
 Exercise 5.12, printed p. 211):
 
 * **Concrete `Game.WithinQueries` reduction** (`repeatCiphertextGame_withinQueries_of_cpa`):
-  `Game.WithinQueries` CPA indistinguishability at advantage bound `ε n q` together with a
-  ciphertext length bound `ctBound` yields `Game.SuccWithin` security in `repeatCiphertextGame`
-  with error `if 1 ≤ n then 2 * ε n q else 1` (at `n = 0`, `|M| = 1`, so any two `0`-bit queries
-  collide trivially with probability `1` while CPA advantage is `0`). Because `Game.WithinQueries`
+  `Game.WithinQueries` CPA indistinguishability at advantage bound `ε n q` yields
+  `Game.SuccWithin` security in `repeatCiphertextGame` with error
+  `if 1 ≤ n then 2 * ε n q else 1` (at `n = 0`, `|M| = 1`, so any two `0`-bit queries collide
+  trivially with probability `1` while CPA advantage is `0`). Because `Game.WithinQueries`
   constrains only oracle query count (independently of machine description size), this reduction
   is unaffected by runtime-without-size collapse (#5285).
 * **Deterministic repeated-ciphertext attack** (`twoZeroRepeatAdversary`,
@@ -52,21 +51,21 @@ indistinguishability ([BonehShoup2023], Exercise 5.12, printed p. 211): for ever
 budget `q`, an adversary making at most `q` encryption queries has collision probability at most
 `if 1 ≤ n then 2 * ε n q else 1`. -/
 theorem repeatCiphertextGame_withinQueries_of_cpa {α : Type} (E : SymmetricCipher)
-    (ctBound : ℕ → ℕ) {ε : ℕ → ℕ → ℝ≥0}
+    {ε : ℕ → ℕ → ℝ≥0}
     (hcpa : Game.IndistinguishableWithin
       (fun B n => ProbComp.eval (E.cpaGame B false n))
       (fun B n => ProbComp.eval (E.cpaGame B true n))
-      Game.WithinQueries ε)
-    (hct : ∀ n, 1 ≤ n → E.CiphertextLengthLE n (ctBound n)) :
+      Game.WithinQueries ε) :
     Game.SuccWithin (E.repeatCiphertextGame (α := α)) Game.WithinQueries
       (fun n q => if 1 ≤ n then 2 * ε n q else 1) := by
+  obtain ⟨ctBound, _, hct⟩ := E.exists_ciphertext_length_bound_of_length_eq
   intro n q A hq
   dsimp only
   split_ifs with hn
   · have hq' : Game.WithinQueries n q (repeatToCPAAdversary ctBound A) :=
-      isQueryBounded_repeatToCPAAdversary ctBound hq
+      isQueryBounded_repeatToCPAAdversary ctBound [] hq
     exact (succProbability_repeatCiphertextGame_le_two_mul_advantage E ctBound A hn
-      (hct n hn)).trans (mul_le_mul_of_nonneg_left (hcpa n q _ hq') (by positivity))
+      (hct n)).trans (mul_le_mul_of_nonneg_left (hcpa n q _ hq') (by positivity))
   · exact Game.succProbability_le_one _
 
 end QueryBoundedReduction
@@ -138,10 +137,7 @@ theorem le_advantage_cpaGame_repeatToCPAAdversary_twoZeroRepeat
   have hle := succProbability_repeatCiphertextGame_le_two_mul_advantage
     E ctBound twoZeroRepeatAdversary hn hct
   rw [succProbability_repeatCiphertextGame_twoZeroRepeatAdversary E n hdet] at hle
-  apply NNReal.coe_le_coe.mp
-  have hcoe := NNReal.coe_le_coe.mpr hle
-  push_cast at hcoe ⊢
-  linarith
+  exact (div_le_iff₀' (by norm_num : (0 : ℝ≥0) < 2)).mpr hle
 
 end DeterministicAttackAndCPAbound
 

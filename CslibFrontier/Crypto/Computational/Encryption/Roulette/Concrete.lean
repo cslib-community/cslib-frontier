@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.Roulette
-import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
@@ -49,13 +48,6 @@ open scoped NNReal
 
 section ConcreteBoundsAndAttacks
 
-private theorem succProbability_roulette_le_nnDist_add {p : Game} :
-    Game.succProbability p ≤
-      nnDist (Game.succProbability p) (18 / 37 : ℝ≥0) + (18 / 37 : ℝ≥0) := by
-  apply NNReal.coe_le_coe.mp
-  rw [NNReal.coe_add, coe_nnDist, NNReal.dist_eq]
-  linarith [le_abs_self ((Game.succProbability p : ℝ) - ((18 / 37 : ℝ≥0) : ℝ))]
-
 /-- Concrete roulette winning probability is at most `rouletteAdvantage E sampleKey A + 18 / 37`. -/
 theorem succProbability_rouletteExperiment_le {K C : Type}
     (E : Cipher K (Fin 37) C) (sampleKey : ProbComp K) (A : C → ProbComp RouletteBet) :
@@ -67,7 +59,8 @@ theorem succProbability_rouletteExperiment_le {K C : Type}
     rw [rouletteAdvantage, coe_nnDist, coe_nnDist, Real.dist_eq, NNReal.dist_eq,
       Game.coe_succProbability]
     norm_num
-  exact succProbability_roulette_le_nnDist_add.trans_eq (congrArg (· + (18 / 37 : ℝ≥0)) hEq)
+  exact (NNReal.le_add_nnDist _ (18 / 37 : ℝ≥0)).trans_eq
+    ((add_comm _ _).trans (congrArg (· + (18 / 37 : ℝ≥0)) hEq))
 
 /-- Concrete DEM roulette winning probability is at most
 `rouletteDEMAdvantage keyLen encryptSym A n + 18 / 37`. -/
@@ -75,15 +68,8 @@ theorem succProbability_rouletteDEMExperiment_le (keyLen : ℕ → ℕ)
     (encryptSym : ℕ → List Bool → Fin 37 → ProbComp (List Bool))
     (A : ℕ → List Bool → ProbComp RouletteBet) (n : ℕ) :
     Game.succProbability (ProbComp.eval (rouletteDEMExperiment keyLen encryptSym A n)) ≤
-      rouletteDEMAdvantage keyLen encryptSym A n + (18 / 37 : ℝ≥0) := by
-  have hEq : nnDist (Game.succProbability
-      (ProbComp.eval (rouletteDEMExperiment keyLen encryptSym A n))) (18 / 37 : ℝ≥0) =
-      rouletteDEMAdvantage keyLen encryptSym A n := by
-    apply NNReal.eq
-    rw [rouletteDEMAdvantage, coe_nnDist, coe_nnDist, Real.dist_eq, NNReal.dist_eq,
-      Game.coe_succProbability]
-    norm_num
-  exact succProbability_roulette_le_nnDist_add.trans_eq (congrArg (· + (18 / 37 : ℝ≥0)) hEq)
+      rouletteDEMAdvantage keyLen encryptSym A n + (18 / 37 : ℝ≥0) :=
+  succProbability_rouletteExperiment_le _ _ _
 
 /-- Deterministic winning bet against a known roulette outcome `r : Fin 37`: bets `.low` on
 `r ≤ 18` and `.high` on `19 ≤ r`, winning on all `36` nonzero pockets and losing only on `0`. -/

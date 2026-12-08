@@ -13,12 +13,7 @@ import CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concre
 import CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete
 import CslibFrontierTests.Crypto.RepeatingCiphertexts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Checked Tests for MessageRecovery, ParityPrediction, RepeatingCiphertexts, and Roulette
@@ -31,10 +26,10 @@ Standalone private test module exercising:
   `otpKeyWordEncrypt` plus `prependParityEncrypt` attack, input-reading `IsPPTOn`, and concrete
   refutation via `Game.IndistinguishableWithin.not_of_lt`),
 * `CslibFrontier.Crypto.Computational.Encryption.RepeatingCiphertexts.Concrete` (concrete
-  `Game.WithinQueries` reduction bound `repeatCiphertextGame_withinQueries_of_cpa` applied to
-  `expandingOtpCipher` under the 1-query schedule `fun _ q => if q ≤ 1 then 0 else 1` giving
-  `0 < 1` at `n ≥ 1, q ≤ 1`, plus concrete 2-query `Game.WithinQueries` refutations for both
-  `repeatCiphertextGame` and `cpaGame` on `expandingOtpCipher`),
+  `Game.WithinQueries` reduction bound `repeatCiphertextGame_withinQueries_of_cpa` instantiated
+  for any `E : SymmetricCipher` under an assumed 2-query CPA schedule `fun _ q => if q ≤ 2 then
+  1 / 8 else 1` giving `1 / 4 < 1` at `n = 1, q = 2`, plus concrete 2-query `Game.WithinQueries`
+  refutations for both `repeatCiphertextGame` and `cpaGame` on `expandingOtpCipher`),
 * `CslibFrontier.Crypto.Computational.Encryption.Roulette.Concrete` (bound
   `74 / 256 + 18 / 37 < 1` on `constIdealEncrypt` plus `spinUnaryEncrypt` attack, input-reading
   `IsPPT`, and concrete refutation via `Game.IndistinguishableWithin.not_of_lt`).
@@ -76,31 +71,24 @@ private noncomputable def keyTagLeakEncrypt (_n : ℕ) (k m : List Bool) : ProbC
   pure (k ++ m)
 
 private def prefixDecoder (n : ℕ) (ct : List Bool) : List Bool :=
-  if (ct.drop n).length == 4 then ct.drop n else List.replicate 4 false
+  ct.drop n
 
 private theorem isPPTOn_prefixRecoveryAdversary :
     IsPPTOn (encProd encUnary encBits) encBits
-      (fun p => detRecoveryAdversary prefixDecoder p.1 p.2) := by
-  have hdrop : ComputableInPolyTime (fun p : ℕ × List Bool => p.2.drop p.1)
-      (encProd encUnary encBits) encBits :=
-    ComputableInPolyTime.bitsDropWithInput
-      (ComputableInPolyTime.snd encUnary encBits)
-      (ComputableInPolyTime.fst encUnary encBits)
-  have hcond : ComputableInPolyTime (fun p : ℕ × List Bool => (p.2.drop p.1).length == 4)
-      (encProd encUnary encBits) encBool :=
-    ComputableInPolyTime.unary_beq
-      (ComputableInPolyTime.length_bits_comp hdrop) (ComputableInPolyTime.const 4)
-  exact (ComputableInPolyTime.ite' hcond hdrop
-    (ComputableInPolyTime.const (List.replicate 4 false))).isPPTOn
+      (fun p => (pure (prefixDecoder p.1 p.2) : ProbComp (List Bool))) :=
+  (ComputableInPolyTime.bitsDropWithInput
+    (ComputableInPolyTime.snd encUnary encBits)
+    (ComputableInPolyTime.fst encUnary encBits)).isPPTOn
 
 private theorem keyTagLeak_attack_and_refutation :
     Game.succProbability (ProbComp.eval (messageRecoveryWordExperiment
         (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt
-        (detRecoveryAdversary prefixDecoder) 4)) = 1 ∧
+        (fun n ct => pure (prefixDecoder n ct)) 4)) = 1 ∧
       messageRecoveryWordAdvantage (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt
-        (detRecoveryAdversary prefixDecoder) 4 = 15 / 16 ∧
+        (fun n ct => pure (prefixDecoder n ct)) 4 = 15 / 16 ∧
       AdversaryOf.IsPPT encBits
-        (messageRecoveryWordToDEMAdversary (fun _ => 4) (detRecoveryAdversary prefixDecoder)) ∧
+        (messageRecoveryWordToDEMAdversary (fun _ => 4)
+          (fun n ct => pure (prefixDecoder n ct))) ∧
       ¬ Game.IndistinguishableWithin
         (fun B m => ProbComp.eval (demKeyGameOn
           (fun _ _ m₀ m₁ => m₀.length == 4 && m₁.length == 4)
@@ -109,36 +97,32 @@ private theorem keyTagLeak_attack_and_refutation :
           (fun _ _ m₀ m₁ => m₀.length == 4 && m₁.length == 4)
           (fun _ => 4) keyTagLeakEncrypt B true m))
         (fun m (_ : Unit) B => m = 4 ∧
-          B = messageRecoveryWordToDEMAdversary (fun _ => 4) (detRecoveryAdversary prefixDecoder))
+          B = messageRecoveryWordToDEMAdversary (fun _ => 4)
+            (fun n ct => pure (prefixDecoder n ct)))
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hrec : ∀ k ∈ (ProbComp.eval (BitString.sampleList 4)).support,
       ∀ m, m.length = 4 → ∀ ct ∈ (ProbComp.eval (keyTagLeakEncrypt 4 k m)).support,
-        prefixDecoder 4 ct = m := by
-    intro k hk m hm ct hct
+        ∀ mHat ∈ (ProbComp.eval (pure (prefixDecoder 4 ct) : ProbComp (List Bool))).support,
+          mHat = m := by
+    intro k hk m hm ct hct mHat hmHat
     rw [BitString.eval_sampleList] at hk
     have hkLen : k.length = 4 := BitString.length_of_mem_support_uniformList hk
     simp only [keyTagLeakEncrypt, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hct
-    subst hct
-    simp [prefixDecoder, hkLen, hm]
-  have hlen : ∀ m ct, (prefixDecoder m ct).length = 4 := by
-    intro m ct
-    dsimp only [prefixDecoder]
-    split_ifs with h
-    · exact beq_iff_eq.mp h
-    · simp
+      Set.mem_singleton_iff] at hct hmHat
+    subst hct hmHat
+    simp [prefixDecoder, hkLen]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact succProbability_messageRecoveryWordExperiment_detRecoveryAdversary
-      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt prefixDecoder hrec
-  · rw [messageRecoveryWordAdvantage_detRecoveryAdversary
-      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt prefixDecoder hrec]
+  · exact succProbability_messageRecoveryWordExperiment_of_recovery
+      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt (fun n ct => pure (prefixDecoder n ct)) hrec
+  · rw [messageRecoveryWordAdvantage_of_recovery
+      (fun _ => 4) (fun _ => 4) keyTagLeakEncrypt (fun n ct => pure (prefixDecoder n ct)) hrec]
     apply NNReal.coe_injective
     rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
     norm_num
   · exact isPPT_messageRecoveryWordToDEMAdversary
       (ComputableInPolyTime.const 4) isPPTOn_prefixRecoveryAdversary
-  · have hadv := advantage_demKeyGameOn_detRecoveryAdversary (fun _ => 4) (fun _ => 4)
-      keyTagLeakEncrypt prefixDecoder hlen hrec
+  · have hadv := advantage_demKeyGameOn_of_recovery (fun _ => 4) (fun _ => 4)
+      keyTagLeakEncrypt (fun n ct => pure (prefixDecoder n ct)) hrec
     refine Game.IndistinguishableWithin.not_of_lt 4 () _ ⟨rfl, rfl⟩ ?_
     rw [hadv]
     apply NNReal.coe_lt_coe.mp
@@ -180,17 +164,17 @@ private def headParityPred (_n : ℕ) (ct : List Bool) : Bool :=
 
 private theorem isPPTOn_headParityAdversary :
     IsPPTOn (encProd encUnary encBits) encBool
-      (fun p => parityPredictor headParityPred p.1 p.2) :=
+      (fun p => (pure (headParityPred p.1 p.2) : ProbComp Bool)) :=
   ((ComputableInPolyTime.headD false).comp (ComputableInPolyTime.snd encUnary encBits)).isPPTOn
 
 private theorem prependParity_attack_and_refutation :
     Game.succProbability (ProbComp.eval (parityWordExperiment
         (fun _ => 3) (fun _ => 3) prependParityEncrypt
-        (parityPredictor headParityPred) 1)) = 1 ∧
+        (fun n ct => pure (headParityPred n ct)) 1)) = 1 ∧
       parityWordAdvantage (fun _ => 3) (fun _ => 3) prependParityEncrypt
-        (parityPredictor headParityPred) 1 = 1 / 2 ∧
+        (fun n ct => pure (headParityPred n ct)) 1 = 1 / 2 ∧
       AdversaryOf.IsPPT encBits
-        (parityWordToDEMAdversary (fun _ => 3) (parityPredictor headParityPred)) ∧
+        (parityWordToDEMAdversary (fun _ => 3) (fun n ct => pure (headParityPred n ct))) ∧
       ¬ Game.IndistinguishableWithin
         (fun B m => ProbComp.eval (demKeyGameOn
           (fun _ _ m₀ m₁ => m₀.length == 3 && m₁.length == 3)
@@ -199,47 +183,45 @@ private theorem prependParity_attack_and_refutation :
           (fun _ _ m₀ m₁ => m₀.length == 3 && m₁.length == 3)
           (fun _ => 3) prependParityEncrypt B true m))
         (fun m (_ : Unit) B => m = 1 ∧
-          B = parityWordToDEMAdversary (fun _ => 3) (parityPredictor headParityPred))
+          B = parityWordToDEMAdversary (fun _ => 3) (fun n ct => pure (headParityPred n ct)))
         (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hpar : ∀ k ∈ (ProbComp.eval (BitString.sampleList 3)).support,
       ∀ m, m.length = 3 → ∀ ct ∈ (ProbComp.eval (prependParityEncrypt 1 k m)).support,
-        headParityPred 1 ct = BitString.wordParity m := by
-    intro k _ m _ ct hct
+        ∀ b ∈ (ProbComp.eval (pure (headParityPred 1 ct) : ProbComp Bool)).support,
+          b = BitString.wordParity m := by
+    intro k _ m _ ct hct b hb
     simp only [prependParityEncrypt, ProbComp.eval_pure, PMF.support_pure,
-      Set.mem_singleton_iff] at hct
-    subst hct
+      Set.mem_singleton_iff] at hct hb
+    subst hct hb
     rfl
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact succProbability_parityWordExperiment_parityPredictor
-      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred hpar
-  · exact parityWordAdvantage_parityPredictor
-      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred hpar
+  · exact succProbability_parityWordExperiment_of_predict
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt (fun n ct => pure (headParityPred n ct)) hpar
+  · exact parityWordAdvantage_of_predict
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt (fun n ct => pure (headParityPred n ct)) hpar
   · exact isPPT_parityWordToDEMAdversary (ComputableInPolyTime.const 3) isPPTOn_headParityAdversary
-  · have hadv := advantage_demKeyGameOn_parityPredictor
-      (fun _ => 3) (fun _ => 3) prependParityEncrypt headParityPred (n := 1) (by decide) hpar
+  · have hadv := advantage_demKeyGameOn_of_predict
+      (fun _ => 3) (fun _ => 3) prependParityEncrypt
+      (fun n ct => pure (headParityPred n ct)) (n := 1) (by decide) hpar
     exact Game.IndistinguishableWithin.not_of_lt 1 () _ ⟨rfl, rfl⟩ (by rw [hadv]; norm_num)
 
 end ParityPredictionConcreteTests
 
 section RepeatingCiphertextsConcreteTests
 
-/-- Query-bounded reduction `repeatCiphertextGame_withinQueries_of_cpa` applied to
-`expandingOtpCipher` (reusing `expandingOtpCipher` and `expandingOtpCipher_ciphertextLength` from
-`CslibFrontierTests.Crypto.RepeatingCiphertexts`): a satisfiable 1-query CPA schedule
-`fun _ q => if q ≤ 1 then 0 else 1` yields `repeatCiphertextGame` bound `0 < 1` at `n ≥ 1, q ≤ 1`
-(and `1` at `n = 0`). -/
-private theorem expandingOtp_withinQueries_bound
+/-- Query-bounded reduction `repeatCiphertextGame_withinQueries_of_cpa` instantiated for any
+symmetric cipher `E` assuming a 2-query CPA hypothesis `hcpa` with schedule
+`fun _ q => if q ≤ 2 then (1 / 8 : ℝ≥0) else 1`, giving non-trivial `q = 2` collision bound
+`2 * (1 / 8) = 1 / 4 < 1` at `n = 1, q = 2` (and `1` at `n = 0`). -/
+private theorem symmetricCipher_withinQueries_bound (E : SymmetricCipher)
     (hcpa : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B false n))
-      (fun B n => ProbComp.eval (expandingOtpCipher.cpaGame B true n))
-      Game.WithinQueries (fun _ q => if q ≤ 1 then (0 : ℝ≥0) else 1)) :
-    Game.SuccWithin (expandingOtpCipher.repeatCiphertextGame (α := Unit)) Game.WithinQueries
-        (fun n q => if 1 ≤ n then 2 * (if q ≤ 1 then (0 : ℝ≥0) else 1) else 1) ∧
-      (if 1 ≤ (1 : ℕ) then 2 * (if (1 : ℕ) ≤ 1 then (0 : ℝ≥0) else 1) else 1) < 1 :=
-  ⟨repeatCiphertextGame_withinQueries_of_cpa expandingOtpCipher (fun n => n + 1) hcpa
-    (fun n _ k hk m hm ct hct =>
-      (expandingOtpCipher_ciphertextLength n k hk m hm ct hct).le),
-    by norm_num⟩
+      (fun B n => ProbComp.eval (E.cpaGame B false n))
+      (fun B n => ProbComp.eval (E.cpaGame B true n))
+      Game.WithinQueries (fun _ q => if q ≤ 2 then (1 / 8 : ℝ≥0) else 1)) :
+    Game.SuccWithin (E.repeatCiphertextGame (α := Unit)) Game.WithinQueries
+        (fun n q => if 1 ≤ n then 2 * (if q ≤ 2 then (1 / 8 : ℝ≥0) else 1) else 1) ∧
+      (if 1 ≤ (1 : ℕ) then 2 * (if (2 : ℕ) ≤ 2 then (1 / 8 : ℝ≥0) else 1) else 1) < 1 :=
+  ⟨repeatCiphertextGame_withinQueries_of_cpa E hcpa, by norm_num⟩
 
 /-- Concrete 2-query `Game.WithinQueries` refutations for both `repeatCiphertextGame` and
 `cpaGame` on `expandingOtpCipher`. -/
@@ -263,7 +245,7 @@ private theorem expandingOtp_repeat_and_cpa_withinQueries_refutations :
     isQueryBounded_twoZeroRepeatAdversary 1 []
   have hqCPA : Game.WithinQueries 1 2
       (repeatToCPAAdversary (fun n => n + 1) twoZeroRepeatAdversary) :=
-    isQueryBounded_repeatToCPAAdversary (fun n => n + 1) hqRep
+    isQueryBounded_repeatToCPAAdversary (fun n => n + 1) [] hqRep
   have hcpaLB := le_advantage_cpaGame_repeatToCPAAdversary_twoZeroRepeat
     expandingOtpCipher (fun n => n + 1) (n := 1) le_rfl
     (fun k hk m hm ct hct =>

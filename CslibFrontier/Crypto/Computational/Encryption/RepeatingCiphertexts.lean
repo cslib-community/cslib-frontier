@@ -15,7 +15,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Proj
 import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Probability.PMF.Bind
@@ -182,12 +181,12 @@ theorem isOraclePPT_repeatToCPAAdversary {α : Type} {encOut : α ↪ List Bool}
     ((polyTime_hasDistinctCollision encBits encBits).comp
       (ComputableInPolyTime.snd _ _))).isOraclePPT
 
-/-- `repeatToCPAAdversary ctBound A` makes at most `q` CPA oracle queries on empty auxiliary
-input whenever `A n []` makes at most `q` encryption oracle queries. -/
+/-- `repeatToCPAAdversary ctBound A` makes at most `q` CPA oracle queries on every auxiliary
+input `aux` whenever `A n []` makes at most `q` encryption oracle queries. -/
 theorem isQueryBounded_repeatToCPAAdversary {α : Type} (ctBound : ℕ → ℕ)
-    {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ}
+    {A : ℕ → List Bool → WordOracleComp Unit α} {n q : ℕ} (aux : List Bool)
     (hq : (A n []).IsQueryBounded q) :
-    (repeatToCPAAdversary ctBound A n []).IsQueryBounded q := by
+    (repeatToCPAAdversary ctBound A n aux).IsQueryBounded q := by
   have hstep : ∀ req (seen : List (List Bool × List Bool)),
       ((repeatWrapperStep n (ctBound n) req).run seen).IsQueryBounded 1 := by
     intro req seen
