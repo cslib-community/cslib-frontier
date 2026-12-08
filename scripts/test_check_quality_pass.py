@@ -298,7 +298,7 @@ class RecognizedTemplateTests(unittest.TestCase):
 
     def test_unclosed_html_comment_does_not_close_on_fenced_marker(self):
         # An unclosed `<!--` above `Quality pass:` followed by `-->` inside a later fenced code
-        # block must NOT swallow the `Quality pass:` block.
+        # block (closed or unclosed) must NOT swallow the `Quality pass:` block.
         for opener, closer in (("```html", "```"), ("~~~xml", "~~~"), ("````markdown", "````")):
             with self.subTest(opener=opener):
                 body = (
@@ -307,6 +307,27 @@ class RecognizedTemplateTests(unittest.TestCase):
                     + f"\n{opener}\n<!-- example -->\n{closer}\n"
                 )
                 self.assertFalse(cqp.check_body(body).needs_notice)
+
+        for label, body in (
+            ("unclosed_fence_mid", "Intro <!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n<!-- x -->\n"),
+            ("unclosed_fence_col0", "<!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n<!-- x -->\n"),
+            ("unclosed_fence_bare", "<!-- unclosed\n\n" + CLEAN_BODY + "\n```html\n-->\n"),
+        ):
+            with self.subTest(label=label):
+                self.assertFalse(cqp.check_body(body).needs_notice, label)
+
+        # A closed HTML comment containing a lone/unclosed fence opener followed by a real fenced
+        # block later in the description must still close at its own `-->` (never pairing its
+        # commented-out opener with the later real fence).
+        for label, body in (
+            ("bash_after", "<!-- example:\n```\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```bash\necho ok\n```\n"),
+            ("plain_after", "<!-- example:\n```\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```\necho ok\n```\n"),
+            ("plain_before", "<!--\n```\n-->\n```\nfoo\n```\n\n" + CLEAN_BODY),
+            ("lean_after", "<!--\n```lean\nfoo\n-->\n\n" + CLEAN_BODY + "\n## Validation\n```lean\nbar\n```\n"),
+            ("tilde_after", "<!--\n~~~\n-->\n\n" + CLEAN_BODY + "\n~~~\nok\n~~~\n"),
+        ):
+            with self.subTest(label=label):
+                self.assertFalse(cqp.check_body(body).needs_notice, label)
 
         # A closed HTML comment containing a complete fenced block still closes at the outer `-->`.
         outer_closed = (
@@ -386,6 +407,10 @@ class PlaceholderAndStatusTests(unittest.TestCase):
             "- Q1 Reuse: checked — skipped",
             "- Q1 Reuse: checked — TBD later",
             "- Q1 Reuse: checked — TODO check imports",
+            "- Q1 Reuse: checked — TODO: fill in",
+            "- Q1 Reuse: checked — **TODO**: fill in",
+            "- Q1 Reuse: checked — (TBD later)",
+            "- Q1 Reuse: `TODO`",
             "- Q1 Reuse: checked — FIXME verify callers",
             "- Q1 Reuse: checked — TBA after CI",
             "- Q1 Reuse: checked — XXX follow up",
@@ -403,6 +428,11 @@ class PlaceholderAndStatusTests(unittest.TestCase):
             "- Q1 Reuse: checked — 0 unused.",
             "- Q1 Reuse: checked — removed stale TODO comments.",
             "- Q1 Reuse: checked — no FIXME left.",
+            "- Q1 Reuse: checked — TODO-free (removed all TODOs in Foo.lean).",
+            "- Q1 Reuse: checked — `TODO` comments removed from `Bar.lean`.",
+            "- Q1 Reuse: checked — TODO/FIXME markers removed from Foo.lean.",
+            "- Q1 Reuse: checked — `tbd` field removed.",
+            "- Q1 Reuse: checked — XXX-encoded lemma renamed.",
             "- Q1 Reuse: checked — `todo_helper` reused.",
             "- Q1 Reuse: checked — `checked_todo` handles it.",
             "- Q1 Reuse: checked: n/a — internal refactor.",
@@ -528,6 +558,9 @@ class LinearTimeTests(unittest.TestCase):
             "checked_slash": "Quality pass:\n- Q1: " + "checked/" * 7_500,
             "checked_colon": "Quality pass:\n- Q1: " + "checked: " * 7_500,
             "fenced_closes": "<!--\n```html\n<!-- x -->\n```\n" * 2_000,
+            "fenced_closes_blank": "<!--\n\n```html\n<!-- x -->\n```\n" * 1_500,
+            "inline_unclosed_fence": "a <!--\n" * 8_000 + "```html\n<!-- x -->\n```\n",
+            "closed_comment_fences": "<!--\n```\n-->\n" * 3_000,
             "dup_q1_lines": "Quality pass:\n" + "- Q1: checked — reused `Foo`.\n" * 3_000,
             "hr_stars": "Quality pass:\n- Q1: checked — reused `Foo`.\n" + "*" * 60_000 + "!",
             "q1_reuse_label": "Quality pass:\n- Q1: " + "Reuse " * 10_000 + "!",

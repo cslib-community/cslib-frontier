@@ -140,6 +140,9 @@ MIN_SUBSTANTIVE = 3
 MAX_GAP = 1
 MIN_DISTINCT = 3
 DEFAULT_LOCAL_MAX_RENAMED = 6
+# Cap recorded spots per `(proof, window)` (keeping first/last halves) so periodic proofs with
+# period >= 2 cannot trigger O(L^3) pair/diagonal blowup while retaining distinct-proof recall.
+MAX_SPOTS_PER_PROOF = 4
 
 ADVICE = ("These are candidates, not findings. If both blocks make the same argument and a "
           "lemma would make both proofs clearer, prove it once (private if it is plumbing) and "
@@ -508,30 +511,33 @@ def diagonals(proofs: list[Proof], window: int, max_copies: int,
     """Windows of `window` alike lines in two places, grouped by `(proof a, proof b, j - i)`, as
     the lists of their starts `i` in proof `a`. Windows occurring in more than `max_copies`
     distinct proofs are skipped (as are constant single-shape windows when `window >= 2` and
-    overlapping windows of one proof). When `allowed` is given, only windows in `allowed` are
-    indexed (preserving global `max_copies` filtering on a subset of proofs)."""
+    overlapping windows of one proof); per-proof occurrences are capped at `MAX_SPOTS_PER_PROOF`
+    (first and last halves) so periodic proofs stay linear-time. When `allowed` is given, only
+    windows in `allowed` are indexed (preserving global `max_copies` filtering on a subset of
+    proofs)."""
     index: dict[tuple[int, ...], list[tuple[int, int]]] = defaultdict(list)
+    proof_counts: dict[tuple[int, ...], int] = defaultdict(int)
+    half = MAX_SPOTS_PER_PROOF // 2
     for p, proof in enumerate(proofs):
         shapes = [line.shape for line in proof.lines]
+        per_proof: dict[tuple[int, ...], list[int]] = defaultdict(list)
         for i in range(len(shapes) - window + 1):
             w = tuple(shapes[i:i + window])
             if window >= 2 and _is_constant_window(w):
                 continue
             if allowed is None or w in allowed:
-                index[w].append((p, i))
+                per_proof[w].append(i)
+        for w, pos_list in per_proof.items():
+            proof_counts[w] += 1
+            if proof_counts[w] > max_copies:
+                index.pop(w, None)
+                continue
+            if len(pos_list) > MAX_SPOTS_PER_PROOF:
+                pos_list = pos_list[:half] + pos_list[-half:]
+            index[w].extend((p, i) for i in pos_list)
     found: dict[tuple[int, int, int], list[int]] = defaultdict(list)
-    for spots in index.values():
-        if len(spots) < 2:
-            continue
-        proof_count = 1
-        prev_p = spots[0][0]
-        for p, _ in spots[1:]:
-            if p != prev_p:
-                proof_count += 1
-                if proof_count > max_copies:
-                    break
-                prev_p = p
-        if proof_count > max_copies:
+    for w, spots in index.items():
+        if len(spots) < 2 or proof_counts[w] > max_copies:
             continue
         for x, (p, i) in enumerate(spots):
             for q, j in spots[x + 1:]:
@@ -607,6 +613,8 @@ def copies(proofs: list[Proof], window: int, max_copies: int,
                 runs.append([lo, hi, 0])
         for i, end, gaps in runs:
             n = min(end - i, d) if p == q else end - i
+            if p == q and end - i > d:
+                gaps = sum(lines_a[i + k].shape != lines_b[i + d + k].shape for k in range(n))
             found.append(score(Copy(proofs[p], proofs[q], i, i + d, n, gaps)))
     return found
 

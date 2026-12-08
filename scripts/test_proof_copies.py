@@ -10,6 +10,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -210,10 +211,11 @@ class DetectionTests(unittest.TestCase):
 
     def test_subset_repo_scan_matches_full_scan_when_bg_precedes_exam(self) -> None:
         # When `bg_file < exam_file` alphabetically and one side binds `V` locally while the
-        # other uses a section `variable`, `score()` is asymmetric in `(copy.a, copy.b)` and
-        # `Copy.swapped()` reverses `renamed` without re-sorting. Sorting `exam_proofs + bg_proofs`
-        # by path keeps subset `--base` mode identical to full-repo scanning in `weight`,
-        # `substantive`, `renamed` ordering, and `reportable()` boundary decisions.
+        # other uses a section `variable`, `score()` is symmetric in `weight` and `substantive`
+        # while `Copy.swapped()` reverses `renamed` without re-sorting. Sorting
+        # `exam_proofs + bg_proofs` by path keeps subset `--base` mode identical to full-repo
+        # scanning in `weight`, `substantive`, `renamed` ordering, and `reportable()` boundary
+        # decisions.
         def body(lem1: str, lem2: str) -> str:
             return (f"  have h1 := accepts_mono V (Nat.le_of_lt_succ h)\n"
                     f"  rw [accepts_def V, {lem1}, Nat.add_sub_cancel] at h1\n"
@@ -417,6 +419,45 @@ class DetectionTests(unittest.TestCase):
         ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
         self.write("CslibFrontier/Rep/R.lean", theorem("rep_a", alt), theorem("rep_b", alt))
         self.assertIn(("rep_a", "rep_b"), self.pairs(scope="repo", max_copies=12))
+
+    def test_periodic_alternating_proofs_stay_fast(self) -> None:
+        # Per-proof spot capping prevents O(L^3) blowup on long periodic proofs (period >= 2)
+        # while still catching genuine two-proof copies.
+        body_1000 = "".join(
+            f"  have ha{k} := Nat.le_trans (Nat.le_add_right n {k}) (Nat.le_succ (n + {k}))\n"
+            f"  rw [Nat.add_comm, Nat.mul_one] at ha{k}\n"
+            for k in range(500)
+        ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
+        p1 = pc.scan_file(HEADER + theorem("per1", body_1000), "CslibFrontier/Per/P1.lean")
+        t0 = time.perf_counter()
+        pc.select(p1, {"CslibFrontier/Per/P1.lean"}, None)
+        self.assertLess(time.perf_counter() - t0, 0.5)
+
+        body_600 = "".join(
+            f"  have ha{k} := Nat.le_trans (Nat.le_add_right n {k}) (Nat.le_succ (n + {k}))\n"
+            f"  rw [Nat.add_comm, Nat.mul_one] at ha{k}\n"
+            for k in range(300)
+        ) + "  exact Nat.succ_le_succ (Nat.zero_le (List.length (List.replicate n true)))\n"
+        p2 = pc.scan_file(
+            HEADER + theorem("per_a", body_600) + theorem("per_b", body_600),
+            "CslibFrontier/Per/P2.lean",
+        )
+        t1 = time.perf_counter()
+        found = pc.select(p2, {"CslibFrontier/Per/P2.lean"}, None)
+        self.assertLess(time.perf_counter() - t1, 0.5)
+        self.assertEqual([(c.a.name, c.b.name) for c in found], [("per_a", "per_b")])
+
+    def test_self_copy_truncation_recomputes_gaps(self) -> None:
+        # When a within-proof (`p == q`) run merges across a gap that lies past `i + d`,
+        # truncating `n = min(end - i, d)` must NOT retain the out-of-span gap in `copy.gaps`.
+        b = block()
+        diff_line = "  apply le_of_eq (Nat.add_zero n)\n"
+        src = HEADER + theorem("self_trunc", b + b + diff_line + b)
+        proofs = pc.scan_file(src, "CslibFrontier/Self/S.lean")
+        found = pc.select(proofs, {"CslibFrontier/Self/S.lean"}, None)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].gaps, 0)
+        self.assertNotIn("differ", found[0].text())
 
     def test_repeated_line_pattern_is_not_reported(self) -> None:
         facts = "".join(f"  have h{i} : Fits w {i} := Fits.of_le hfit (Nat.le_of_lt (by decide))\n"

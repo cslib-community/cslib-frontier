@@ -76,7 +76,9 @@ _TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*(?:\[[ xX]\][ \t]+)?")
 _LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
 _LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
 _ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
-_PLACEHOLDER_PREFIX_RE = re.compile(rf"(?:todo|tbd|tba|fixme|xxx){_BOUND}", re.I)
+_PLACEHOLDER_PREFIX_RE = re.compile(
+    r"(?:todo|tbd|tba|fixme|xxx)[*_]*(?:(?=\s|[:,.;!?—–)\]}])|\Z)", re.I
+)
 _DECOR = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
 _STATUS_LEAD = " \t\r\n*_`[(<\"'…."
 _PLACEHOLDERS = frozenset({
@@ -149,52 +151,84 @@ def _fence_marker(line: str) -> tuple[str, int, str] | None:
     return None
 
 
-def _unfenced_comment_closes(text: str) -> list[int]:
-    """Offsets of `-->` outside closed fenced code blocks, in ascending order, in linear time."""
-    closed_fences: list[tuple[int, int]] = []
-    fence: tuple[str, int, int] | None = None
-    pos, n = 0, len(text)
-    while pos < n:
-        line_end = text.find("\n", pos)
-        if line_end == -1:
-            line_end = n
-        if (fm := _fence_marker(text[pos:line_end])) is not None:
-            ch, width, tail = fm
-            if fence is None:
-                if ch == "~" or "`" not in tail:
-                    fence = (ch, width, pos)
-            elif ch == fence[0] and width >= fence[1] and not tail.strip(" \t"):
-                closed_fences.append((fence[2], line_end))
-                fence = None
-        pos = line_end + 1
-    closes: list[int] = []
-    fi, search = 0, 0
-    while (idx := text.find("-->", search)) != -1:
-        while fi < len(closed_fences) and closed_fences[fi][1] <= idx:
-            fi += 1
-        if fi < len(closed_fences) and closed_fences[fi][0] <= idx:
-            search = closed_fences[fi][1]
-            continue
-        closes.append(idx)
-        search = idx + 3
-    return closes
-
-
 def strip_fences_and_comments(text: str) -> str:
     """Strip fenced code blocks and closed HTML comments in linear time."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    closes = _unfenced_comment_closes(text)
-    ci = 0
+    n = len(text)
+    last_raw_close = text.rfind("-->")
+    # Monotonic watermarks guaranteeing linear O(n) total lookahead on unclosed `<!--` markers:
+    # `no_unfenced_from` marks where no unfenced `-->` exists at/after; `no_block_until` marks
+    # a contiguous block-comment span already proven to have no valid closing `-->`.
+    no_unfenced_from = n
+    no_block_until = -1
+
+    def find_close(start: int, line_start: int, line_end: int) -> int | None:
+        nonlocal no_unfenced_from, no_block_until
+        if start + 4 > last_raw_close:
+            return None
+        same_line = text.find("-->", start + 4, line_end)
+        if same_line != -1:
+            return same_line
+        lead = text[line_start:start]
+        block_comment = len(lead) <= 3 and not lead.strip(" ")
+        if block_comment and start < no_block_until:
+            return None
+        if not block_comment and line_end + 1 >= no_unfenced_from:
+            return None
+
+        cur = line_end + 1
+        saw_blank = False
+        first_blank = n
+        inner_fence: tuple[str, int] | None = None
+        while cur < n:
+            if (saw_blank or not block_comment) and inner_fence is None \
+                    and cur >= no_unfenced_from:
+                break
+            nl = text.find("\n", cur)
+            end = n if nl == -1 else nl
+            line = text[cur:end]
+            if inner_fence is None:
+                if not line.strip():
+                    if not saw_blank:
+                        saw_blank = True
+                        first_blank = cur
+                elif (fm := _fence_marker(line)) is not None \
+                        and (fm[0] == "~" or "`" not in fm[2]):
+                    inner_fence = (fm[0], fm[1])
+                elif (idx := line.find("-->")) != -1:
+                    return cur + idx
+            else:
+                fm = _fence_marker(line)
+                if fm is not None and fm[0] == inner_fence[0] and fm[1] >= inner_fence[1] \
+                        and not fm[2].strip(" \t"):
+                    inner_fence = None
+                elif block_comment and not saw_blank:
+                    if not line.strip():
+                        saw_blank = True
+                        first_blank = cur
+                    elif (idx := line.find("-->")) != -1 and line.find("<!--", 0, idx) == -1:
+                        return cur + idx
+            cur = end + 1
+
+        if block_comment:
+            no_block_until = max(no_block_until, first_blank)
+            no_unfenced_from = min(no_unfenced_from, first_blank)
+        else:
+            no_unfenced_from = min(no_unfenced_from, line_end + 1)
+        return None
+
     out: list[str] = []
     fence: tuple[str, int] | None = None
     pos = 0
+    line_start = 0
     line_end = -1
-    while pos < len(text):
+    while pos < n:
         # Keep the line boundary when skipping multiple comments on the same line.
         if pos > line_end:
+            line_start = pos
             line_end = text.find("\n", pos)
             if line_end == -1:
-                line_end = len(text)
+                line_end = n
         in_fence = fence is not None
         if pos == 0 or text[pos - 1] == "\n":
             if (fm := _fence_marker(text[pos:line_end])) is not None:
@@ -209,10 +243,8 @@ def strip_fences_and_comments(text: str) -> str:
         else:
             start = text.find("<!--", pos, line_end)
             if start != -1:
-                while ci < len(closes) and closes[ci] < start + 4:
-                    ci += 1
-                if ci < len(closes):
-                    end = closes[ci]
+                end = find_close(start, line_start, line_end)
+                if end is not None:
                     out.append(text[pos:start])
                     if text.find("\n", start, end) != -1:
                         out.append("\n")
@@ -336,14 +368,16 @@ def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
 def _is_bare_placeholder(text: str) -> bool:
     stripped = text.strip()
     if (bul := _LEAD_BULLET_RE.match(stripped)) is not None:
-        stripped = stripped[bul.end():]
-    trimmed = stripped.strip().strip("*_`")
+        stripped = stripped[bul.end():].strip()
+    trimmed = stripped.strip("*_`")
     if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
         return True
     s = trimmed.strip(_DECOR)
-    if not s or _PLACEHOLDER_PREFIX_RE.match(s) is not None:
+    if not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS):
         return True
-    return len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS
+    # Check placeholder prefixes without unwrapping inline backtick code spans (e.g. `` `TODO` ``).
+    pref = stripped.lstrip(" \t\r\n*_([\"'")
+    return _PLACEHOLDER_PREFIX_RE.match(pref) is not None
 
 
 def is_placeholder(answer: str) -> bool:

@@ -129,34 +129,72 @@ class RuleTests(unittest.TestCase):
                    "    IsPPTOn encIn out (fun x => adv x.1.1 x.2) := sorry\n"), [])
 
     def test_efficiency_depth_zero_span_is_bounded(self) -> None:
-        # Conjunction (`∧`) and biconditional (`↔`) end a depth-0 efficiency span.
+        # Conjunction (`∧`), disjunction (`∨`), biconditional (`↔`), and implication (`→`) end a
+        # depth-0 efficiency span.
         self.assertEqual(
             chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ∧ g q.2.1 = 0 := sorry\n"),
             [".2.1"])
         self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ∨ g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        self.assertEqual(
             chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) ↔ g q.2.1 = 0 := sorry\n"),
             [".2.1"])
-        # Subsequent structure fields, `def ... where` fields, and `inductive` arms are NOT
-        # exempted by an earlier field's depth-0 efficiency predicate.
+        self.assertEqual(
+            chains("theorem t : IsPPTOn e1 e2 (fun p => f p.1.2) → g q.2.1 = 0 := sorry\n"),
+            [".2.1"])
+        # Subsequent structure fields (including lambda field types and multi-line signatures),
+        # `def ... where` fields (including chains in binders and after ASCII `<-`), and
+        # `inductive` constructor arms are NOT exempted by an earlier depth-0 efficiency predicate.
         self.assertEqual(
             chains("structure S where\n"
                    "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
                    "  b (x : (ℕ × ℕ) × ℕ) : x.2.1 = 0\n"), [".2.1"])
         self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b : (fun x : (ℕ × ℕ) × ℕ => x.2.1) = g\n"), [".2.1"])
+        self.assertEqual(
+            chains("structure S where\n"
+                   "  a : IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  b (x : (ℕ × ℕ) × ℕ)\n"
+                   "      : x.2.1 = 0\n"), [".2.1"])
+        self.assertEqual(
             chains("def d : S where\n"
                    "  init := IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  handle := g x.2.1\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 (fun p => f p.1.2)\n"
+                   "  handle (h : c.2.1 = 0) := True\n"), [".2.1"])
+        self.assertEqual(
+            chains("def d : S where\n"
+                   "  init := IsPPTOn e1 e2 fun p => do let x <- act p.1.2; pure x\n"
                    "  handle := g x.2.1\n"), [".2.1"])
         self.assertEqual(
             chains("inductive I\n"
                    "  | a : IsPPTOn e1 e2 (fun p => f p.1.2) → I\n"
                    "  | b : g x.2.1 = 0 → I\n"), [".2.1"])
+        self.assertEqual(
+            chains("inductive I\n"
+                   "  | a : IsPPTOn e1 e2 f → g x.2.1 = 0 → I\n"), [".2.1"])
         # Direct `chains()` also stops a depth-0 efficiency span at `:=`.
         self.assertEqual(
             [ch for _, ch in c.chains("def f : IsPPTOn e1 e2 (fun p => g p.1.2) := h x.2.1")],
             [".2.1"])
-        # Negative control: an unparenthesized `fun` with a `let` inside `IsPPTOn` stays exempt.
+        # Negative controls: unparenthesized `fun` with `let`, `match ... with | ...`, `fun | ...`,
+        # or arrow-typed binder `fun x : ℕ → ℕ => ...` inside `IsPPTOn` stay exempt.
         self.assertEqual(
             chains("theorem t : IsPPTOn e1 e2 fun p => let r := p.2; r.1 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x =>\n"
+                   "    match x with\n"
+                   "    | a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun\n"
+                   "    | a => a.1.2 := sorry\n"), [])
+        self.assertEqual(
+            chains("theorem foo : IsPPTOn e1 e2 fun x : ℕ → ℕ => f x.1.2 := sorry\n"), [])
 
     def test_nested_and_mixed_prod_projections_count(self) -> None:
         self.assertEqual(

@@ -123,6 +123,7 @@ _NON_FIELD_STARTS = frozenset({
     "by", "do", "in", "forall", "exists", "show", "from", "return", "suffices",
 })
 _LET_HAVE_AT = re.compile(r"(?<![\w'.!?])(?:let|have)(?![\w'!?])")
+_FUN_AT = re.compile(r"(?<![\w'.!?])(?:fun|λ)(?![\w'!?])")
 # The body of a named accessor: `:= c.1.2` or `:= fun c => c.1.2`, optionally parenthesized.
 ACCESSOR = re.compile(r"\s*:=\s*(?:fun\s+\w+\s*=>\s*)?\(?\s*[\w'.]+?(?:\." + COMPONENT
                       + r"){2,}\s*\)?\s*")
@@ -865,19 +866,14 @@ def _efficiency_scan_start(text: str) -> int:
     return after_name
 
 
-def _is_field_decl_line(line: str) -> bool:
-    """Whether `line` (stripped of leading indentation) begins a structure/class field
-    declaration (`name ... : Type`, excluding `let`/`fun`/`=>`/`↦` expressions)."""
-    pos = 0
-    while m := re.match(r"(?:private|protected|noncomputable)\s+", line[pos:]):
-        pos += m.end()
-    name = re.match(r"([A-Za-z_][\w'!?]*)(?![\w'!?.])", line[pos:])
-    if not name or name[1] in _NON_FIELD_STARTS:
-        return False
-    pos += name.end()
+def _is_constructor_arm(text: str, bar_pos: int) -> bool:
+    """Whether a depth-0 `|` at `bar_pos` begins an `inductive` constructor arm rather than a
+    `match` / `fun` pattern arm (`| pat => ...`)."""
     depth = 0
-    while pos < len(line):
-        ch = line[pos]
+    n = len(text)
+    i = bar_pos + 1
+    while i < n:
+        ch = text[i]
         if ch in OPEN:
             depth += 1
         elif ch in CLOSE:
@@ -885,20 +881,87 @@ def _is_field_decl_line(line: str) -> bool:
                 return False
             depth -= 1
         elif depth == 0:
-            if ch == ":" and not line.startswith((":=", "::"), pos):
-                return "=>" not in line[pos:] and "↦" not in line[pos:]
-            if line.startswith((":=", "=>", "∧", "↔", "→"), pos) or ch in "↦,;=|":
+            if ch == "=" and i + 1 < n and text[i + 1] == ">":
                 return False
-        pos += 1
+            if ch == ":" and not text.startswith((":=", "::"), i):
+                return True
+            if ch == "\n":
+                j = i + 1
+                while j < n and text[j] in " \t":
+                    j += 1
+                if j < n and text[j] == "|" and not text.startswith(("|>", "||"), j):
+                    return True
+        i += 1
+    return True
+
+
+def _starts_field_decl(text: str, pos: int, at_field_indent: bool) -> bool:
+    """Whether `text[pos:]` (at the first non-space char of a line) begins a structure/class
+    field (`name ... : Type`, including multi-line signatures) or a `where` field
+    (`name ... := ...` at `<=` the efficiency line's indent)."""
+    n = len(text)
+    while m := re.match(r"(?:private|protected|noncomputable)\s+", text[pos:]):
+        pos += m.end()
+    name = re.match(r"([^\W\d][\w'!?]*)(?![\w'!?.])", text[pos:])
+    if not name or name[1] in _NON_FIELD_STARTS:
+        return False
+    pos += name.end()
+    only_binders = True
+    while pos < n:
+        pos = _skip_ws(text, pos, n)
+        if pos >= n:
+            return False
+        ch = text[pos]
+        if ch in OPEN:
+            close = _group_end(text, pos + 1)
+            if close >= n:
+                return False
+            inner = _skip_ws(text, pos + 1, close)
+            if inner < close and (
+                kw := re.match(r"([^\W\d][\w'!?]*)(?![\w'!?])", text[inner:close])
+            ):
+                if kw[1] in _NON_FIELD_STARTS:
+                    only_binders = False
+            pos = close + 1
+            continue
+        if ch == ":" and not text.startswith((":=", "::"), pos):
+            # Reject lambda binder lines (`x : T => ...`) where `=>`/`↦` occurs at depth 0 on
+            # the same line before any `fun`/`λ` keyword (allowing `b : (fun x => ...) = g`).
+            eol = text.find("\n", pos)
+            tail = text[pos + 1:] if eol < 0 else text[pos + 1:eol]
+            depth = 0
+            for k, tch in enumerate(tail):
+                if tch in OPEN:
+                    depth += 1
+                elif tch in CLOSE:
+                    if depth == 0:
+                        break
+                    depth -= 1
+                elif depth == 0:
+                    if tch in "fλ" and _FUN_AT.match(tail, k):
+                        return True
+                    if tch == "↦" or (tch == "=" and k + 1 < len(tail) and tail[k + 1] == ">"):
+                        return False
+            return True
+        if text.startswith(":=", pos):
+            return at_field_indent and only_binders
+        bm = re.match(r"(?:_|[^\W\d][\w'!?]*)(?![\w'!?.])", text[pos:])
+        if bm and bm[0] not in _NON_FIELD_STARTS:
+            pos += bm.end()
+            continue
+        return False
     return False
 
 
-def _efficiency_end(text: str, pos: int) -> int:
+def _efficiency_end(text: str, pos: int, first_line_col: int = 0) -> int:
     """Bound an efficiency-predicate exemption starting at `pos`: stop at the closing bracket of
-    an enclosing group, or at depth 0 on `:=` (outside `let`/`have`), `∧`, `↔`, a new structure
-    field declaration, or a new constructor arm `|`."""
+    an enclosing group, or at depth 0 on `:=` (outside `let`/`have`), `∧`, `∨`, `↔`, `→`
+    (outside unparenthesized `fun`/`let` binders), a new structure/`where` field declaration,
+    or an `inductive` constructor arm `|` (not a `match`/`fun` pattern arm)."""
     depth = 0
     pending_let = 0
+    pending_fun = 0
+    eff_indent = _line_indent(text, pos, first_line_col)
     n = len(text)
     for i in range(pos, n):
         ch = text[i]
@@ -909,9 +972,15 @@ def _efficiency_end(text: str, pos: int) -> int:
                 return i
             depth -= 1
         elif depth == 0:
-            if ch in "∧↔":
+            if ch in "∧∨↔":
                 return i
-            if ch == "←" and pending_let > 0:
+            if ch == "→" and pending_let == 0 and pending_fun == 0:
+                return i
+            if ch == "↦" or (ch == "=" and i + 1 < n and text[i + 1] == ">"):
+                if pending_fun > 0:
+                    pending_fun -= 1
+            elif (ch == "←" or (ch == "<" and i + 1 < n and text[i + 1] == "-")) \
+                    and pending_let > 0:
                 pending_let -= 1
             elif ch == ":" and i + 1 < n and text[i + 1] == "=":
                 if pending_let > 0:
@@ -920,17 +989,21 @@ def _efficiency_end(text: str, pos: int) -> int:
                     return i
             elif ch in "lh" and _LET_HAVE_AT.match(text, i):
                 pending_let += 1
+            elif ch in "fλ" and (fm := _FUN_AT.match(text, i)):
+                nxt = _skip_ws(text, fm.end(), n)
+                if nxt < n and text[nxt] != "|":
+                    pending_fun += 1
             elif ch == "\n":
                 j = i + 1
                 while j < n and text[j] in " \t":
                     j += 1
                 if j < n:
                     if text[j] == "|" and not text.startswith(("|>", "||"), j):
-                        return i
-                    if text[j] != "\n":
-                        eol = text.find("\n", j)
-                        line = text[j:] if eol < 0 else text[j:eol]
-                        if _is_field_decl_line(line):
+                        if _is_constructor_arm(text, j):
+                            return i
+                    elif text[j] != "\n":
+                        col = _line_col(text, j, first_line_col)
+                        if _starts_field_decl(text, j, col <= eff_indent):
                             return i
     return n
 
@@ -944,7 +1017,7 @@ def chains(text: str, first_line_col: int = 0) -> list[tuple[int, str]]:
         # A binder or field named like an efficiency predicate (`IsPPT : ...`) is not an application.
         if nxt < len(text) and text[nxt] == ":" and not text.startswith((":=", "::"), nxt):
             continue
-        exempt.append((m.start(), _efficiency_end(text, m.end())))
+        exempt.append((m.start(), _efficiency_end(text, m.end(), first_line_col)))
     prod_hits, consumed_prods, consumed_dots = _prod_chains(text, exempt, first_line_col)
     dot_hits = [(m.start(), m[1]) for m in CHAIN.finditer(text)
                 if m.start() not in consumed_dots
