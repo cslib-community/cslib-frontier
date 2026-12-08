@@ -9,13 +9,12 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedOpsCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
-import CslibFrontier.Computability.WordRAM.Call
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Word-RAM code for the scans of the packed `4n - 9d` refuter
@@ -114,13 +113,10 @@ private theorem exec_scanTail {w N K F L : ℕ} (b : Bool) (z : Data 32)
   refine WP.exists_execWithin ?_
   cases b <;> by_cases hFN : F = N
   all_goals
-    wram_exec [hres, hone, hK, hF, hL, hN, hfit, hFN, Bool.toNat_false, Bool.toNat_true]
-    refine ⟨rfl, by wram_simp, by wram_simp; simp [hFN, hF],
+    wram_exec * [hres, hone, hK, hF, hL, hN, hFN, Bool.toNat_false, Bool.toNat_true]
+    exact ⟨rfl, by wram_simp, by wram_simp; simp [hFN, hF],
       by first | (wram_simp; done) | (wram_simp; simp),
-      fun i hi => ?_⟩
-    obtain ⟨h₁, h₂, h₃⟩ := hi
-    fin_cases i <;> first | exact absurd rfl h₁ | exact absurd rfl h₂ | exact absurd rfl h₃ |
-      wram_simp
+      fun i ⟨h₁, h₂, h₃⟩ => by wram_simp⟩
 
 /-- **A scan over a range.** Let the caller's state `x` hold the bound `N` in `Reg.passLen`, and
 let `test` be a routine that, from any state with the memory of `x`, the registers from `14` on of
@@ -142,49 +138,38 @@ theorem exec_scanCode {w N T : ℕ} (test : Code .standard 32) (p : ℕ → Bool
       (∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i) ∧
       y.regs Reg.wT = ((List.range N).find? p).getD N ∧
       y.regs Reg.wQ = (List.range N).foldl (fun a K => if p K then K + 1 else a) 0 := by
-  obtain ⟨y₀, e₀, m₀, k₀, f₀, l₀, o₀, r₀⟩ : ∃ y, ExecWithin w
-      (ram[ Reg.scanIdx ← #0; Reg.wT ← Reg.passLen; Reg.wQ ← #0;
-        Reg.wS ← #1 ] : Code .standard 32) x y 4 ∧ y.mem = x.mem ∧
-      y.regs Reg.scanIdx = 0 ∧ y.regs Reg.wT = N ∧ y.regs Reg.wQ = 0 ∧
-      y.regs Reg.wS = 1 ∧ ∀ i : Fin 32, 14 ≤ i.val → y.regs i = x.regs i := by
-    have h1 : Fits w 1 := hfit.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [hN, h1]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-  let Inv (k : ℕ) (z : Data 32) : Prop :=
-    z.mem = x.mem ∧ (∀ i : Fin 32, 14 ≤ i.val → z.regs i = x.regs i) ∧ z.regs Reg.wS = 1 ∧
-      z.regs Reg.wT = ((List.range k).find? p).getD N ∧
-      z.regs Reg.wQ = (List.range k).foldl (fun a K => if p K then K + 1 else a) 0
-  have hbody (z : Data 32) (hz : Inv (z.regs Reg.scanIdx) z) (hlt : z.regs Reg.scanIdx < N) :
-      ∃ z', ExecWithin w (.seq test (ram[
-        if Reg.result = Reg.wS then [
-          if Reg.wT = Reg.passLen then [ Reg.wT ← Reg.scanIdx ]
-            else [ Reg.wQ ← Reg.wQ ];
-          Reg.wQ ← Reg.scanIdx + Reg.wS ] else [ Reg.wQ ← Reg.wQ ];
-        Reg.scanIdx ← Reg.scanIdx + Reg.wS ])) z z' (T + 6) ∧
-        Inv (z.regs Reg.scanIdx + 1) z' ∧ z'.regs Reg.scanIdx = z.regs Reg.scanIdx + 1 := by
-    obtain ⟨hm, hr, ho, hF, hL⟩ := hz
-    set K := z.regs Reg.scanIdx with hK
-    obtain ⟨z₁, e₁, m₁, s₁, r₁⟩ := htest z hm hr hlt ho
-    obtain ⟨z₂, e₂, m₂, k₂, F₂, L₂, r₂⟩ := exec_scanTail (p K) z₁ s₁
-      ((r₁ _ (by decide)).trans ho) (r₁ _ (by decide)) ((r₁ _ (by decide)).trans hF)
-      ((r₁ _ (by decide)).trans hL) ((r₁ _ (by decide)).trans ((hr _ (by decide)).trans hN))
-      (hfit.of_le (by omega))
-    refine ⟨z₂, (e₁.seq e₂).mono le_rfl, ⟨by rw [m₂, m₁, hm], fun i hi => ?_, ?_, ?_, ?_⟩, k₂⟩
+  let Inv (z : Data 32) : Prop :=
+    z.regs Reg.scanIdx ≤ N ∧ z.mem = x.mem ∧
+      (∀ i : Fin 32, 14 ≤ i.val → z.regs i = x.regs i) ∧ z.regs Reg.wS = 1 ∧
+      z.regs Reg.wT = ((List.range (z.regs Reg.scanIdx)).find? p).getD N ∧
+      z.regs Reg.wQ =
+        (List.range (z.regs Reg.scanIdx)).foldl (fun a K => if p K then K + 1 else a) 0
+  refine WP.exists_execWithin ?_
+  wram_exec * [scanCode, hN]
+  refine WP.loop_invariant (T := T + 6) Inv (fun z => N - z.regs Reg.scanIdx)
+    ⟨by wram_simp [Nat.zero_le], rfl, fun i hi => by have := not_mem_lowRegs hi; wram_simp,
+      by wram_simp, by wram_simp; rfl, by wram_simp; rfl⟩ ?_ ?_
+  · intro v mem ⟨hle, hm, hr, ho, hF, hL⟩ hlt
+    rw [Cond.holds_lt, hr Reg.passLen (by decide), hN] at hlt
+    wram_call (htest _ hm hr hlt ho) with z₁ ⟨m₁, s₁, r₁⟩
+    wram_call (exec_scanTail _ z₁ s₁ ((r₁ _ (by decide)).trans ho) (r₁ _ (by decide))
+        ((r₁ _ (by decide)).trans hF) ((r₁ _ (by decide)).trans hL)
+        ((r₁ _ (by decide)).trans ((hr _ (by decide)).trans hN)) (by fits))
+      with z₂ ⟨m₂, k₂, F₂, L₂, r₂⟩
+    refine ⟨by omega, ⟨by omega, by rw [m₂, m₁, hm], fun i hi => ?_, ?_, ?_, ?_⟩, by omega⟩
     · rw [r₂ i ⟨fun h => by subst h; exact absurd hi (by decide),
         fun h => by subst h; exact absurd hi (by decide),
         fun h => by subst h; exact absurd hi (by decide)⟩, r₁ i (.inr (.inr (.inr (.inr hi)))),
         hr i hi]
-    · rw [r₂ _ ⟨by decide, by decide, by decide⟩, r₁ _ (by decide)]; exact ho
-    · rw [F₂, List.find?_range_succ_getD p hlt]
-    · rw [L₂, foldl_range_succ]
-  obtain ⟨y₁, e₁, ⟨m₁, r₁, -, F₁, L₁⟩, -⟩ := ExecWithin.loop_count (index := Reg.scanIdx)
-    (limit := Reg.passLen) Inv (fun z hz => (hz.2.1 _ (by decide)).trans hN) hbody
-    (by rw [k₀]; omega) ⟨m₀, r₀, o₀, by rw [f₀, k₀]; rfl, by rw [l₀, k₀]; rfl⟩
-  refine ⟨y₁, (e₀.seq e₁).mono ?_, m₁, r₁, F₁, L₁⟩
-  rw [k₀, Nat.sub_zero, show T + 6 + 2 = T + 8 by omega]
-  omega
+    · rw [r₂ _ ⟨by decide, by decide, by decide⟩, r₁ _ (by decide)]
+      exact ho
+    · rw [k₂, F₂, List.find?_range_succ_getD p hlt]
+    · rw [k₂, L₂, foldl_range_succ]
+  · intro v mem ⟨hle, hm, hr, _, hF, hL⟩ hstop
+    rw [Cond.holds_lt, hr Reg.passLen (by decide), hN] at hstop
+    have hK : _ = N := Nat.le_antisymm hle (Nat.not_lt.mp hstop)
+    rw [hK] at hF hL
+    exact ⟨by wram_simp [Nat.add_assoc, le_rfl], hm, hr, hF, hL⟩
 
 /-! ### The fresh equation name -/
 
@@ -221,42 +206,34 @@ theorem exec_freshEqnCode {w b N E n : ℕ} {P : PackedState} (x : Data 32)
       y.regs Reg.wQ = pFreshEqn N E P ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen →
         y.regs i = x.regs i := by
-  obtain ⟨y₀, e₀, m₀, p₀, l₀, r₀⟩ : ∃ y, ExecWithin w (ram[ wT ← Reg.argN + Reg.argN;
-      wT ← wT + Reg.argN; wT ← Reg.base + wT; wQ ← #5; Reg.passBase ← wT + wQ;
-      Reg.passLen ← Reg.numE ] : Code .standard 32) x y 6 ∧ y.mem = x.mem ∧
-      y.regs Reg.passBase = b + 5 + 3 * N ∧ y.regs Reg.passLen = E ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.passBase → i ≠ Reg.passLen →
-        y.regs i = x.regs i := by
-    have hf : Fits w (b + 5 + 3 * N) := haddr.of_le (by omega)
+  refine WP.exists_execWithin ?_
+  wram_exec * [freshEqnCode, hb, hN, hE]
+  wram_call (exec_scanCode (T := 5) aliveTest (fun e => (P.eqnRows.getD e 0).testBit (N + 1))
+      (N := E))
+    with y₁ ⟨m₁, r₁, -, L₁⟩
+  · refine ⟨by omega, by wram_simp [m₁], L₁, fun i hi h₁ h₂ => ?_⟩
+    have := not_mem_lowRegs hi
+    wram_simp [r₁ i hi]
+  · intro z hm hr hlt ho
+    have hp : z.regs Reg.passBase = b + (N + N + N) + 5 := (hr _ (by decide)).trans (by wram_simp)
+    have hNz : z.regs Reg.argN = N := (hr _ (by decide)).trans (by wram_simp [hN])
+    have hv : z.mem (b + (N + N + N) + 5 + z.regs Reg.scanIdx) =
+        P.eqnRows.getD (z.regs Reg.scanIdx) 0 := by
+      rw [hm]
+      wram_simp
+      rw [show b + (N + N + N) + 5 + z.regs Reg.scanIdx =
+        b + 5 + 3 * N + z.regs Reg.scanIdx by omega]
+      exact hI.eqnRow (e := z.regs Reg.scanIdx) (by omega)
+    have hfv := heq _ hlt
+    have hbit := Bool.toNat_le ((P.eqnRows.getD (z.regs Reg.scanIdx) 0).testBit (N + 1))
+    have hfN : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
+      (Nat.pow_le_pow_right (by decide) (by omega))
     refine WP.exists_execWithin ?_
-    wram_exec [hb, hN, hE, hf]
-    exact ⟨rfl, by wram_simp; omega, by wram_simp, fun i hi h₁ h₂ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | wram_simp⟩
-  have hN₀ : y₀.regs Reg.argN = N := (r₀ _ (by decide) (by decide) (by decide)).trans hN
-  obtain ⟨y₁, e₁, m₁, r₁, -, L₁⟩ := exec_scanCode (T := 5) aliveTest
-    (fun e => (P.eqnRows.getD e 0).testBit (N + 1)) y₀ l₀ (haddr.of_le (by omega))
-    (fun z hm hr hlt ho => by
-      have hp : z.regs Reg.passBase = b + 5 + 3 * N := (hr _ (by decide)).trans p₀
-      have hNz : z.regs Reg.argN = N := (hr _ (by decide)).trans hN₀
-      have hv : z.mem (b + 5 + 3 * N + z.regs Reg.scanIdx) =
-          P.eqnRows.getD (z.regs Reg.scanIdx) 0 := by
-        rw [hm, m₀]; exact hI.eqnRow (e := z.regs Reg.scanIdx) (by omega)
-      have hfv := heq _ hlt
-      have hbit := Bool.toNat_le ((P.eqnRows.getD (z.regs Reg.scanIdx) 0).testBit (N + 1))
-      have h1 : Fits w 1 := haddr.of_le (by omega)
-      have hf : Fits w (b + 5 + 3 * N + z.regs Reg.scanIdx) := haddr.of_le (by omega)
-      have hfN : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-        (Nat.pow_le_pow_right (by decide) (by omega))
-      refine WP.exists_execWithin ?_
-      wram_exec [aliveTest, hp, hNz, hv, hfv, hf, ho, hfN, Nat.shiftRight_and_one]
-      exact ⟨rfl, by wram_simp, fun i hi => by
-        rcases hi with rfl | rfl | rfl | rfl | hi
-        all_goals first | wram_simp |
-          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
-  refine ⟨y₁, (e₀.seq e₁).mono (by omega), by rw [m₁, m₀], ?_, fun i hi h₁ h₂ => ?_⟩
-  · rw [L₁]; rfl
-  · rw [r₁ i hi, r₀ i hi h₁ h₂]
+    wram_exec * [aliveTest, hp, hNz, hv, ho, Nat.shiftRight_and_one]
+    exact ⟨rfl, by wram_simp, fun i hi => by
+      rcases hi with rfl | rfl | rfl | rfl | hi
+      all_goals try (have := not_mem_lowRegs hi)
+      all_goals wram_simp⟩
 
 /-! ### The term searches of the constraint deletion -/
 
@@ -284,15 +261,15 @@ theorem exec_bothBitsCode {w N W A : ℕ} (x : Data 32) (hW : x.regs Reg.argA = 
     (fun i => W.testBit i && A.testBit i) x hN hfit (fun z _ hr _ ho => by
       have hWz : z.regs Reg.argA = W := (hr _ (by decide)).trans hW
       have hAz : z.regs Reg.argD = A := (hr _ (by decide)).trans hA
-      have hb : ∀ b : Bool, Fits w b.toNat := fun b =>
-        (hfit.of_le (by omega : 1 ≤ N + 1)).of_le (Bool.toNat_le b)
+      have hb₁ := Bool.toNat_le (W.testBit (z.regs Reg.scanIdx))
+      have hb₂ := Bool.toNat_le (A.testBit (z.regs Reg.scanIdx))
+      have hb₃ := Bool.toNat_le (W.testBit (z.regs Reg.scanIdx) && A.testBit (z.regs Reg.scanIdx))
       refine WP.exists_execWithin ?_
-      wram_exec [bothBitsTest, hWz, hAz, ho, hfW, hfA, hb, Nat.shiftRight_and_one,
-        Bool.toNat_and_toNat]
+      wram_exec * [bothBitsTest, hWz, hAz, ho, Nat.shiftRight_and_one, Bool.toNat_and_toNat]
       exact ⟨rfl, by wram_simp, fun i hi => by
         rcases hi with rfl | rfl | rfl | rfl | hi
-        all_goals first | wram_simp |
-          (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp)⟩)
+        all_goals try (have := not_mem_lowRegs hi)
+        all_goals wram_simp⟩)
   exact ⟨y, hy.mono (by omega), hm, hr, hF⟩
 
 open Reg in
@@ -320,23 +297,23 @@ theorem exec_otherBitCode {w N W v : ℕ} (x : Data 32) (hW : x.regs Reg.argA = 
     (fun i => W.testBit i && i != v) x hN hfit (fun z _ hr _ ho => by
       have hWz : z.regs Reg.argA = W := (hr _ (by decide)).trans hW
       have hvz : z.regs Reg.argB = v := (hr _ (by decide)).trans hv
-      have h1 : Fits w 1 := hfit.of_le (by omega)
-      have hb : ∀ b : Bool, Fits w b.toNat := fun b => h1.of_le (Bool.toNat_le b)
-      refine WP.exists_execWithin ?_
+      have hb := Bool.toNat_le (W.testBit (z.regs Reg.scanIdx))
+      have hbv := Bool.toNat_le (W.testBit v)
       have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
         simpa using Bool.toNat_and_toNat a true
+      refine WP.exists_execWithin ?_
       unfold otherBitTest
       by_cases hK : z.regs Reg.scanIdx = v
       all_goals
-        wram_exec [hWz, hvz, ho, hfW, h1, hb, hK, Nat.shiftRight_and_one, hand1, Nat.and_zero]
+        wram_exec * [hWz, hvz, ho, hK, Nat.shiftRight_and_one, hand1, Nat.and_zero]
         refine ⟨rfl, ?_, fun i hi => ?_⟩
         · wram_simp
           first
             | (rw [hK, bne_self_eq_false, Bool.and_false]; rfl)
             | rw [bne_iff_ne.mpr hK, Bool.and_true]
         · rcases hi with rfl | rfl | rfl | rfl | hi
-          all_goals first | wram_simp |
-            (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
+          all_goals try (have := not_mem_lowRegs hi)
+          all_goals wram_simp)
   exact ⟨y, hy.mono (by omega), hm, hr, hF⟩
 
 /-! ### The reader search -/
@@ -371,15 +348,7 @@ theorem exec_gateReadsCode {w G K p gates : ℕ} {r : GateRow} (z : Data 32)
       ∀ i : Fin 32, (i = Reg.scanIdx ∨ i = Reg.wS ∨ i = Reg.wQ ∨
         i = Reg.wT ∨ 14 ≤ i.val) → z'.regs i = z.regs i := by
   obtain ⟨-, hl, hr⟩ := hrow.words
-  have hf₁ : Fits w (G + (K + K + K) + 1 + 1) := hf.of_le (by omega)
-  have hf₂ : Fits w (G + (K + K + K) + 1) := hf.of_le (by omega)
-  have hf₃ : Fits w (G + (K + K + K)) := hf.of_le (by omega)
-  have hf₄ : Fits w (K + K + K) := hf.of_le (by omega)
-  have hf₅ : Fits w (K + K) := hf.of_le (by omega)
-  have h1 : Fits w 1 := hfp.of_le (by omega)
-  have h2 : Fits w 2 := hfp.of_le (by omega)
-  have h11 : (1 : ℕ) + 1 = 2 := rfl
-  have hb : ∀ c : Bool, Fits w c.toNat := fun c => h1.of_le (Bool.toNat_le c)
+  have hb := Bool.toNat_le (gates.testBit K)
   have hand1 : ∀ a : Bool, a.toNat &&& 1 = a.toNat := fun a => by
     simpa using Bool.toNat_and_toNat a true
   have ht : (gates.testBit K && rowReads r p) =
@@ -389,14 +358,13 @@ theorem exec_gateReadsCode {w G K p gates : ℕ} {r : GateRow} (z : Data 32)
   refine WP.exists_execWithin ?_
   unfold gateReadsCode
   by_cases hL : r.left = p + 2 <;> by_cases hR : r.right = p + 2 <;>
-    wram_exec [hK, hA, hG, hp, ho, hl, hr, hf₁, hf₂, hf₃, hf₄, hf₅, hfp, h1, h2, h11, hb, hgates,
-      hL, hR, Nat.shiftRight_and_one, Bool.toNat_and_toNat, hand1, Nat.and_zero,
-      Bool.toNat_le] <;>
+    wram_exec * [hK, hA, hG, hp, ho, hl, hr, hL, hR, Nat.shiftRight_and_one, Bool.toNat_and_toNat,
+      hand1, Nat.and_zero] <;>
     refine ⟨rfl, ?_, fun i hi => ?_⟩ <;>
     first
       | (rcases hi with rfl | rfl | rfl | rfl | hi
-         all_goals first | wram_simp |
-           (fin_cases i <;> first | exact absurd hi (by decide) | wram_simp))
+         all_goals try (have := not_mem_lowRegs hi)
+         all_goals wram_simp)
       | (wram_simp; simp_all)
 
 open Reg in
@@ -426,54 +394,40 @@ theorem exec_readerCode {w b N E n G : ℕ} {P : PackedState} (x : Data 32)
       y.regs Reg.wT = (pFindReader N G P).getD N ∧
       ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.passBase → i ≠ Reg.passLen →
         y.regs i = x.regs i := by
-  have hg : x.mem (b + 2) = P.gates := hI.gates
-  obtain ⟨y₀, e₀, m₀, a₀, p₀, l₀, r₀⟩ : ∃ y, ExecWithin w (ram[ wT ← #2; wT ← Reg.base + wT;
-      Reg.argA ← *wT; wQ ← #5; Reg.passBase ← Reg.base + wQ; Reg.passLen ← Reg.argN ] :
-      Code .standard 32) x y 6 ∧ y.mem = x.mem ∧ y.regs Reg.argA = P.gates ∧
-      y.regs Reg.passBase = b + 5 ∧ y.regs Reg.passLen = N ∧
-      ∀ i : Fin 32, 14 ≤ i.val → i ≠ Reg.argA → i ≠ Reg.passBase → i ≠ Reg.passLen →
-        y.regs i = x.regs i := by
-    have hf : Fits w (b + 5) := haddr.of_le (by omega)
-    refine WP.exists_execWithin ?_
-    wram_exec [hb, hN, hg, hf]
-    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, fun i hi h₁ h₂ h₃ => by
-      fin_cases i <;> first | exact absurd hi (by decide) | exact absurd rfl h₁ |
-        exact absurd rfl h₂ | exact absurd rfl h₃ | wram_simp⟩
-  have hG₀ : y₀.regs Reg.argB = G := (r₀ _ (by decide) (by decide) (by decide) (by decide)).trans hG
   have hNw : Fits w (N + 1) := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
     (Nat.pow_le_pow_right (by decide) (by omega))
-  obtain ⟨y₁, e₁, m₁, r₁, F₁, -⟩ := exec_scanCode (T := 20) readerTest
-    (fun K => P.gates.testBit K && (decide (K ≠ G) &&
-      (decide ((P.gateRows.getD K ⟨0, 0, 0⟩).left = G + 2) ||
-        decide ((P.gateRows.getD K ⟨0, 0, 0⟩).right = G + 2)))) y₀ l₀ hNw
-    (fun z hm hr hlt ho => by
-      have hAz : z.regs Reg.argA = P.gates := (hr _ (by decide)).trans a₀
-      have hPz : z.regs Reg.passBase = b + 5 := (hr _ (by decide)).trans p₀
-      have hGz : z.regs Reg.argB = G := (hr _ (by decide)).trans hG₀
-      have hrow : GateRowAt (b + 5) (z.regs Reg.scanIdx)
-          (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) z.mem := by
-        rw [hm, m₀]; exact hI.gateRow (by omega)
-      by_cases hKG : z.regs Reg.scanIdx = G
-      · have hc : (Cond.eq Reg.scanIdx Reg.argB).Holds z := by rw [Cond.holds_eq, hKG, hGz]
-        have h0 : Fits w 0 := fits_zero w
-        obtain ⟨z', e, m, t, k⟩ : ∃ y, ExecWithin w (ram[ Reg.result ← #0 ] : Code .standard 32) z
-            y 1 ∧ y.mem = z.mem ∧ y.regs Reg.result = 0 ∧
-            ∀ i : Fin 32, i ≠ Reg.result → y.regs i = z.regs i := by
-          refine WP.exists_execWithin ?_
-          wram_exec [h0]
-          exact ⟨rfl, by wram_simp, fun i h₁ => by
-            fin_cases i <;> first | exact absurd rfl h₁ | wram_simp⟩
-        refine ⟨z', (ExecWithin.branch_pos hc e).mono (by omega), m, ?_, fun i hi => k i ?_⟩
-        · rw [t, hKG]; simp
-        · rintro rfl
-          rcases hi with h | h | h | h | h <;> exact absurd h (by decide)
-      · have hc : ¬ (Cond.eq Reg.scanIdx Reg.argB).Holds z := by
-          rw [Cond.holds_eq, hGz]; exact hKG
-        obtain ⟨z', e, m, t, k⟩ := exec_gateReadsCode z rfl ho hAz hPz hGz hrow
-          (haddr.of_le (by omega)) (hNw.of_le (by omega)) hgates
-        refine ⟨z', (ExecWithin.branch_neg hc e).mono (by omega), m, ?_, k⟩
-        rw [t]; simp [hKG, rowReads])
-  refine ⟨y₁, (e₀.seq e₁).mono (by omega), by rw [m₁, m₀], F₁, fun i hi h₁ h₂ h₃ => ?_⟩
-  rw [r₁ i hi, r₀ i hi h₁ h₂ h₃]
+  refine WP.exists_execWithin ?_
+  wram_exec * [readerCode, hb, hN, hI.gates]
+  wram_call (exec_scanCode (T := 20) readerTest
+      (fun K => P.gates.testBit K && (decide (K ≠ G) &&
+        (decide ((P.gateRows.getD K ⟨0, 0, 0⟩).left = G + 2) ||
+          decide ((P.gateRows.getD K ⟨0, 0, 0⟩).right = G + 2)))) (N := N)) [hNw]
+    with y₁ ⟨m₁, r₁, F₁, -⟩
+  · refine ⟨by omega, by wram_simp [m₁], F₁, fun i hi h₁ h₂ h₃ => ?_⟩
+    have := not_mem_lowRegs hi
+    wram_simp [r₁ i hi]
+  · intro z hm hr hlt ho
+    have hAz : z.regs Reg.argA = P.gates := (hr _ (by decide)).trans (by wram_simp)
+    have hPz : z.regs Reg.passBase = b + 5 := (hr _ (by decide)).trans (by wram_simp)
+    have hGz : z.regs Reg.argB = G := (hr _ (by decide)).trans (by wram_simp [hG])
+    have hrow : GateRowAt (b + 5) (z.regs Reg.scanIdx)
+        (P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩) z.mem := by
+      rw [hm]
+      wram_simp
+      exact hI.gateRow (by omega)
+    refine WP.exists_execWithin ?_
+    unfold readerTest
+    by_cases hKG : z.regs Reg.scanIdx = G
+    · wram_exec * [hKG, hGz]
+      exact ⟨rfl, by wram_simp [hKG]; simp, fun i hi => by
+        rcases hi with rfl | rfl | rfl | rfl | hi
+        all_goals try (have := not_mem_lowRegs hi)
+        all_goals wram_simp⟩
+    · wram_exec * [hKG, hGz]
+      wram_call (exec_gateReadsCode (G := b + 5) (K := z.regs Reg.scanIdx) (p := G)
+          (gates := P.gates) (r := P.gateRows.getD (z.regs Reg.scanIdx) ⟨0, 0, 0⟩))
+          [hrow, hgates]
+        with z' ⟨m, t, k⟩
+      exact ⟨by omega, m, by rw [t]; simp [hKG, rowReads], k⟩
 
 end Cslib.Algorithms.WordRAM.Refuter4n

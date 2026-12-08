@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.PropagationTime.Layout
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 
 /-!
@@ -262,20 +263,17 @@ private theorem prepend_adjChain {L : ℕ} {g : Graph (Fin L → Fin L)} {mem : 
   have hnb : headBase g + slots g ≤ top := htop_lo
   have hfr : ∀ a, nodeBase g ≤ a → a < top → mem' a = mem a := fun a ha1 ha2 => by
     have : headBase g + slots g ≤ a := ha1
-    simp only [mem', Function.update_apply]
-    split_ifs <;> omega
+    update_simp [mem']
   by_cases hvu : v = u
   · subst hvu
     rw [List.getD_set_self (hlen ▸ hu)]
     simp only [mem', Function.update_self]
     refine .cons hj htop_lo (le_refl _) ?_ ?_
-    · simp only [Function.update_apply]
-      split_ifs <;> omega
-    · rw [Function.update_of_ne (by omega), Function.update_self]
+    · update_simp
+    · update_simp
       exact (hbs v hv).frame (by omega) hfr
   · have hhd : mem' (headBase g + v) = mem (headBase g + v) := by
-      simp only [mem', Function.update_apply]
-      split_ifs <;> omega
+      update_simp [mem']
     simpa only [List.getD_set_ne (Ne.symm hvu), hhd] using (hbs v hv).frame (by omega) hfr
 
 private theorem prependToSlot_spec {L w : ℕ} (g : Graph (Fin L → Fin L)) (slotReg : Fin 34)

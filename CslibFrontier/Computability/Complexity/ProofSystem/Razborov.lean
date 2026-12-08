@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Sum
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Razborov's canonical-pair completeness theorem for optimal proof systems
@@ -164,10 +165,8 @@ theorem IsOptimal.canonicalPair_disjointNPComplete {P : ProofSystem encCNF UNSAT
     have hQπ₀ : Q π₀ = f_B x :=
       auxProofSystem_inr_delimit_append P X hf_B hf_B_iff hV_A hVA_ver hw hVw
     have hlen₀ : π₀.length = r.eval x.length := by
-      simp only [π₀, r, encSum_inr, encBits_apply, List.length_cons, List.length_append,
-        length_delimit, hw, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
+      enc_len [π₀, r, hw, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_ofNat,
         Polynomial.eval_X]
-      omega
     obtain ⟨π', hπ', hlen'⟩ := hq π₀
     refine ⟨π', hπ'.trans hQπ₀, ?_⟩
     dsimp only

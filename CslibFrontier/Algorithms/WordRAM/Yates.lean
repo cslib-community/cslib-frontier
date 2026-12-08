@@ -18,6 +18,7 @@ import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Computability.WordRAM.Realization.Signed
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Ring
 
@@ -238,22 +239,13 @@ private theorem hiIdx_eq_block (step p : ℕ) :
 
 private theorem hiIdx_lt_two_pow {n i p : ℕ} (hi : i < n) (hp : p < 2 ^ (n - 1)) :
     hiIdx (2 ^ i) p < 2 ^ n := by
-  have hpos : 0 < 2 ^ i := Nat.two_pow_pos i
   have hpow_half : 2 ^ (n - 1) = 2 ^ i * 2 ^ (n - 1 - i) := by
     rw [← pow_add, show i + (n - 1 - i) = n - 1 by omega]
-  have hq : p / 2 ^ i < 2 ^ (n - 1 - i) :=
-    Nat.div_lt_of_lt_mul (by rw [← hpow_half]; exact hp)
-  have hj : p % 2 ^ i < 2 ^ i := Nat.mod_lt p hpos
   have hpow_full : 2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 ^ n := by
-    calc
-      2 ^ i * (2 * 2 ^ (n - 1 - i)) = 2 * (2 ^ i * 2 ^ (n - 1 - i)) := by ring
-      _ = 2 * 2 ^ (n - 1) := by rw [← hpow_half]
-      _ = 2 ^ n := by rw [← pow_succ', show n - 1 + 1 = n by omega]
-  have hblock : 2 ^ i * (2 * (p / 2 ^ i) + 2) ≤ 2 ^ n := by
-    rw [← hpow_full]
-    exact Nat.mul_le_mul_left _ (by omega)
+    rw [← Nat.mul_left_comm, ← hpow_half, ← pow_succ', show n - 1 + 1 = n by omega]
   rw [hiIdx_eq_block]
-  linarith [show 2 ^ i * (2 * (p / 2 ^ i) + 2) = 2 ^ i * (2 * (p / 2 ^ i) + 1) + 2 ^ i by ring]
+  stride_omega [show 2 ^ i * (2 * (p / 2 ^ i) + 1) = 2 ^ i * (2 * (p / 2 ^ i)) + 2 ^ i by ring,
+    show 2 ^ i * (2 * (p / 2 ^ i)) = 2 * (2 ^ i * (p / 2 ^ i)) by ring]
 
 private theorem loIdx_lt_hiIdx {step : ℕ} (hpos : 0 < step) (p : ℕ) :
     loIdx step p < hiIdx step p := by
@@ -278,9 +270,7 @@ private theorem hiIdx_xor_two_pow (i p : ℕ) :
 private theorem hiIdx_strictMono (step : ℕ) : StrictMono (hiIdx step) := by
   intro p₁ p₂ hp
   unfold hiIdx loIdx
-  have hle : (p₁ / step) * step ≤ (p₂ / step) * step :=
-    Nat.mul_le_mul_right step (Nat.div_le_div_right hp.le)
-  omega
+  stride_omega [Nat.div_le_div_right (c := step) hp.le]
 
 private theorem exists_hiIdx_iff_testBit {n i m : ℕ} (hi : i < n) (hm : m < 2 ^ n) :
     (∃ p < 2 ^ (n - 1), hiIdx (2 ^ i) p = m) ↔ m.testBit i = true := by
@@ -310,16 +300,9 @@ private theorem exists_hiIdx_iff_testBit {n i m : ℕ} (hi : i < n) (hm : m < 2 
       Nat.div_lt_of_lt_mul (by rw [hpow_full]; exact hm)
     have hq_lt : q < 2 ^ (n - 1 - i) := by omega
     refine ⟨2 ^ i * q + j, ?_, ?_⟩
-    · have hq1 : 2 ^ i * (q + 1) ≤ 2 ^ (n - 1) := by
-        rw [← hpow_half]
-        exact Nat.mul_le_mul_left _ hq_lt
-      linarith [show 2 ^ i * (q + 1) = 2 ^ i * q + 2 ^ i by ring]
-    · have hp_div : (2 ^ i * q + j) / 2 ^ i = q := by
-        rw [show 2 ^ i * q + j = j + q * 2 ^ i by ring,
-          Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hj, zero_add]
-      have hp_mod : (2 ^ i * q + j) % 2 ^ i = j := by
-        rw [show 2 ^ i * q + j = j + q * 2 ^ i by ring,
-          Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hj]
+    · stride_omega [hpow_half, hq_lt]
+    · have hp_div : (2 ^ i * q + j) / 2 ^ i = q := by stride_omega
+      have hp_mod : (2 ^ i * q + j) % 2 ^ i = j := by stride_omega
       rw [hiIdx_eq_block, hp_div, hp_mod, ← hb_eq, hm_eq]
 
 /-! ## `Memory.Prog` butterfly client and `Realizes` certificates -/
@@ -608,7 +591,7 @@ private theorem butterflyLoop_spec {w base n : ℕ}
           t.frontier = s₀.frontier ∧
           ∀ k : Fin (2 ^ n), t.mem (base + k.val) =
             (List.finRange n).foldl (tablePass opWord) t₀ k := by
-  have hfit_2n : Fits w (2 ^ n) := hfit_addr.of_le (Nat.le_add_left _ _)
+  have hfit_2n : Fits w (2 ^ n) := by fits
   let half := 2 ^ n / 2
   refine Memory.FramedTriple.iterate (body := outerStep opProg)
     (safe := OuterStepSafe opProg opSafe) (d := ⟨base, half⟩) (n := n) (c := 3 * 2 ^ (n - 1))
@@ -652,8 +635,8 @@ private theorem butterflyProg_spec {w n : ℕ}
     ButterflyProgSafe opProg opSafe w n s₀ ∧
       Memory.FramedTriple w s₀ (butterflyProg opProg n) (3 * n * 2 ^ n + 1) {x | 1 ≤ x}
         fun r t => outputList t.mem r = outWords ∧ Fits w (r + outWords.length) := by
-  have hfit_2n : Fits w (2 ^ n) := hfit_addr.of_le (Nat.le_add_left _ _)
-  have hfit_2 : Fits w 2 := hfit_addr.of_le (Nat.le_add_right _ _)
+  have hfit_2n : Fits w (2 ^ n) := by fits
+  have hfit_2 : Fits w 2 := by fits
   obtain ⟨hp_safe, hp⟩ := pow2Prog_spec n s₀ hfit_2n
   let s₂ : Memory.State := ⟨Function.update s₀.mem 1 (2 ^ n), s₀.frontier⟩
   obtain ⟨hit_safe, hloop⟩ := butterflyLoop_spec (w := w) (base := 2) opWord Pval t₀ hop_exec
@@ -682,7 +665,7 @@ private theorem butterflyProg_spec {w n : ℕ}
       (List.ofFn ((List.finRange n).foldl (tablePass opWord) t₀))[k.val]
     rw [show 1 + 1 + k.val = 2 + k.val by omega, List.getElem_ofFn, h.2 ⟨k.val, hk_lt⟩]
   · rw [List.length_ofFn]
-    exact hfit_addr.of_le (by omega)
+    fits
 
 /-! ## Pure Yates intermediate-value bounds -/
 
@@ -976,10 +959,10 @@ theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) �
     (opProg := natAddProg) (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d)) (· + ·)
     (fun v => v ≤ bound) t₀
     (fun s u v hu hv => by
-      have hfit_uv : Fits w (u + v) := hfit_bound.of_le (by omega)
+      have hfit_uv : Fits w (u + v) := by fits
       exact ⟨hfit_uv, hfit_uv, Memory.FramedTriple.pure ⟨rfl, rfl⟩⟩)
     hP_fold s₀ hfr hfit_addr harr
-  have hfit1 : Fits w 1 := hfit_addr.of_le (by have := Nat.one_le_two_pow (n := n); omega)
+  have hfit1 : Fits w 1 := by fits
   refine ⟨⟨hfit1, hsafe⟩, ?_⟩
   unfold natZetaAtProg
   refine (Memory.FramedTriple.call hloop subset_rfl fun _ t ht _ =>

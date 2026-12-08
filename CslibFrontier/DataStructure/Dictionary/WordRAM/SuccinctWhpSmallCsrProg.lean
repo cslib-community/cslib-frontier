@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpHashProg
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Certified `Memory.Prog` Subroutines for the Small Regime and CSR Fallback Operations
@@ -57,6 +58,9 @@ open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
+
+attribute [local irreducible] ValidProg
+attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
 
 /-! ## Section 1: Canonical Operation / Result Word Encodings and Packed Helpers -/
 
@@ -263,9 +267,7 @@ private def SmallScanStepPre (w : ℕ) (d : (SmallRt × ℕ) × (ℕ × (ℕ × 
 private theorem memoryCost_smallScanStepProg (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ)))
     (s : Memory.State) :
     memoryCost (smallScanStepProg d) s = 4 := by
-  unfold smallScanStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readPackedGen]
-  split_ifs <;> rfl
+  prog_cost [smallScanStepProg, memoryCost_readPackedGen, ite_self]
 
 private theorem memoryCost_smallScanStepProg_pos (d : (SmallRt × ℕ) × (ℕ × (ℕ × ℕ)))
     (s : Memory.State) :
@@ -382,9 +384,7 @@ private theorem smallScanLoop_invariant {c U V w n_max base u_val : ℕ}
       refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hi_lt, hf, hfr⟩, ?_, ?_⟩
       · unfold smallScanStepProg
         simp only [pure_bind]
-        refine validProg_bind (validProg_readPacked hw hi_lt hsegb.1) ?_
-        refine validProg_bind (validProg_readPacked hw hi_lt hsegb.2.1) ?_
-        split_ifs <;> exact validProg_pure _
+        valid_prog [validProg_readPacked hw hi_lt hsegb.1, validProg_readPacked hw hi_lt hsegb.2.1]
       · rw [hst1, hres1]
         refine ⟨rfl, Nat.add_assoc i k 1, ?_⟩
         dsimp only
@@ -878,10 +878,7 @@ private def CsrScanStepPre (w : ℕ) (d : (CsrRt × (ℕ × ℕ)) × (ℕ × ℕ
 private theorem memoryCost_csrScanStepProg (d : (CsrRt × (ℕ × ℕ)) × (ℕ × ℕ))
     (s : Memory.State) :
     memoryCost (csrScanStepProg d) s = 2 := by
-  unfold csrScanStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind]
-  change 2 + _ = 2
-  split_ifs <;> rfl
+  prog_cost [csrScanStepProg, memoryCost_readPackedGen, ite_self]
 
 private theorem memoryCost_csrScanStepProg_pos (d : (CsrRt × (ℕ × ℕ)) × (ℕ × ℕ))
     (s : Memory.State) :
@@ -977,8 +974,7 @@ private theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
       refine ⟨⟨⟨c, U, V, w, n_max, base, henv, rfl⟩, hpos, hf⟩, ?_, ?_⟩
       · unfold csrScanStepProg
         simp only [pure_bind]
-        refine validProg_bind (validProg_readPacked hw hpos hsegb.1) ?_
-        split_ifs <;> exact validProg_pure _
+        valid_prog [validProg_readPacked hw hpos hsegb.1]
       · rw [hst1, hres1]
         refine ⟨rfl, Nat.add_assoc k j 1, by dsimp only; split_ifs <;> omega, fun hf_eq => ?_⟩
         change _ = csrScanRange qMem lo q_val (k + j + 1)
@@ -1022,11 +1018,7 @@ private def CsrShiftStepPre (w : ℕ) (d : (CsrRt × (ℕ × ℕ)) × ℕ) (_s :
 
 private theorem memoryCost_csrShiftStepProg_pos (d : (CsrRt × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (csrShiftStepProg d) s := by
-  unfold csrShiftStepProg
-  simp only [pure_bind]
-  split_ifs <;>
-    simp only [← PFunctor.FreeM.bind_eq_bind, memoryCost_bind, memoryCost_readPackedGen] <;>
-    omega
+  prog_cost [csrShiftStepProg, memoryCost_readPackedGen]
 
 private theorem realizes_csrShiftStep :
     Realizes .exact csrShiftStepProg
@@ -1189,10 +1181,7 @@ private def CsrAdjustStepPre (w : ℕ) (d : (CsrRt × (ℕ × ℕ)) × ℕ) (_s 
 private theorem memoryCost_csrAdjustStepProg_pos (d : (CsrRt × (ℕ × ℕ)) × ℕ)
     (s : Memory.State) :
     1 ≤ memoryCost (csrAdjustStepProg d) s := by
-  unfold csrAdjustStepProg
-  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind, memoryCost_bind,
-    memoryCost_readPackedGen]
-  omega
+  prog_cost [csrAdjustStepProg, memoryCost_readPackedGen]
 
 private theorem realizes_csrAdjustStep :
     Realizes .exact csrAdjustStepProg

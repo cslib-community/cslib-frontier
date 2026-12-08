@@ -12,9 +12,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
+import CslibFrontier.Tactic.Space
 
 /-!
 # Native numeric queries on bounded AuxPDA surfaces
@@ -35,7 +35,7 @@ open MultiTapeNTM.ConfigurationGraph (inputMove_budget outputStep_budget symbolC
 private theorem workTapeRadix_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun x => 3 ^ (2 * s x + 1)) enc encNat budget :=
-  budget_natPow_constBase 3 (budget_natSucc (budget_natMul (budget_const 2) hs))
+  budget_natPow_constBase 3 (by space)
     (BigOLe.trans (.of_le_linear 2 1 fun _ => le_rfl) hRadius)
 
 private theorem boundedWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -46,7 +46,7 @@ private theorem boundedWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
       enc encNat budget := by
   have hwords := workTapeRadix_inSpace hs hRadius
   simp only [boundedWorkTapeWord, Cslib.Radix.digit_eq_div_pow_mod]
-  fun_prop
+  space
 
 /-- Compute the exact surface count with a budget covering the radius and the binary input
 length. The tape count, state count and stack alphabet size are fixed. -/
@@ -57,8 +57,7 @@ theorem boundedSurfaceCard_inSpace {α : Type} {enc : α ↪ List Bool}
     ComputableInSpace (fun x => boundedSurfaceCard stackSize stateCount tapes (n x) (s x))
       enc encNat budget := by
   have hwords := workTapeRadix_inSpace hs hRadius
-  unfold boundedSurfaceCard
-  fun_prop
+  space [boundedSurfaceCard]
 
 /-- Compute the initial surface index within the budget of the window radius. -/
 theorem boundedSurfaceStartIndex_inSpace {α : Type} {enc : α ↪ List Bool} {s budget : α → ℕ}
@@ -66,10 +65,8 @@ theorem boundedSurfaceStartIndex_inSpace {α : Type} {enc : α ↪ List Bool} {s
     (hRadius : s ≼ budget) :
     ComputableInSpace (fun x => boundedSurfaceStartIndex mStack mState k (s x) stateCode)
       enc encNat budget := by
-  have hpositions := budget_natPow (budget_natSucc (budget_natMul (budget_const 2) hs)) k
-  have hcontents := budget_natPow (workTapeRadix_inSpace hs hRadius) k
-  simp only [boundedSurfaceStartIndex]
-  fun_prop
+  have hwords := workTapeRadix_inSpace hs hRadius
+  space [boundedSurfaceStartIndex]
 
 /-- Framed binary encodings of the six surface digits. -/
 enc_structure encBoundedSurfaceDigits : BoundedSurfaceDigits where
@@ -84,8 +81,7 @@ theorem boundedSurfaceDigits_inSpace {α : Type} {enc : α ↪ List Bool}
     ComputableInSpace (fun x => boundedSurfaceDigits stackSize stateCount tapes (s x) (index x))
       enc encBoundedSurfaceDigits budget := by
   have hwords := workTapeRadix_inSpace hs hRadius
-  simp only [boundedSurfaceDigits]
-  apply encBoundedSurfaceDigits_mk_budget <;> fun_prop
+  space [boundedSurfaceDigits]
 
 /-- Read the original input at the head position stored in a numbered bounded surface. -/
 @[expose] def boundedSurfaceInputSymbol (mStack mState k s index : ℕ)
@@ -122,10 +118,7 @@ theorem boundedSurfaceDigits_acceptsEmpty_inSpace {α : Type} {enc : α ↪ List
       (fun x => (boundedSurfaceDigits stackSize stateCount tapes (s x) (index x)).acceptsEmpty)
       enc encBool budget := by
   have hd := boundedSurfaceDigits_inSpace stackSize stateCount tapes hi hs hRadius
-  have hstate := budget_natIsZero (encBoundedSurfaceDigits_state_budget hd)
-  have hstack := budget_natIsZero (encBoundedSurfaceDigits_top_budget hd)
-  have hout := budget_natEq (encBoundedSurfaceDigits_output_budget hd) (budget_const 1)
-  exact budget_boolAnd (budget_boolAnd hstate hstack) hout
+  space [BoundedSurfaceDigits.acceptsEmpty]
 
 /-- Read a selected work-head offset within the supplied workspace budget. -/
 theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -133,9 +126,8 @@ theorem BoundedSurfaceDigits.workHead_inSpace {α : Type} {enc : α ↪ List Boo
     (hd : ComputableInSpace d enc encBoundedSurfaceDigits budget)
     (hs : ComputableInSpace s enc encNat budget) :
     ComputableInSpace (fun x => (d x).workHead k (s x) i.val) enc encNat budget := by
-  have hpos := encBoundedSurfaceDigits_workPositions_budget hd
   simp only [BoundedSurfaceDigits.workHead, Cslib.Radix.digit_eq_div_pow_mod]
-  fun_prop
+  space
 
 private theorem workCellWeight_inSpace {α : Type} {enc : α ↪ List Bool}
     {d : α → BoundedSurfaceDigits} {s budget : α → ℕ} {k : ℕ} (i : Fin k)
@@ -144,7 +136,7 @@ private theorem workCellWeight_inSpace {α : Type} {enc : α ↪ List Bool}
     ComputableInSpace (fun x => 3 ^ (2 * s x - (d x).workHead k (s x) i.val))
       enc encNat budget := by
   have hhead := BoundedSurfaceDigits.workHead_inSpace i hd hs
-  exact budget_natPow_constBase 3 (budget_natSub (budget_natMul (budget_const 2) hs) hhead)
+  exact budget_natPow_constBase 3 (by space)
     (BigOLe.trans (.of_le_linear 2 0 fun x => by
       simpa only [Nat.add_zero] using Nat.sub_le (2 * s x) ((d x).workHead k (s x) i.val)) hRadius)
 
@@ -159,7 +151,7 @@ theorem BoundedSurfaceDigits.workSymbol_inSpace {α : Type} {enc : α ↪ List B
     (encBoundedSurfaceDigits_workContents_budget hd) hs hRadius
   have hpow := workCellWeight_inSpace i hd hs hRadius
   simp only [BoundedSurfaceDigits.workSymbol, Cslib.Radix.digit_eq_div_pow_mod]
-  exact budget_natMod (budget_natDiv htape hpow) (budget_const 3)
+  space
 
 /-- Compute the selected work tape's ternary word after a write within the supplied budget. -/
 theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -174,7 +166,7 @@ theorem BoundedSurfaceDigits.writtenWorkTapeWord_inSpace {α : Type} {enc : α �
   have hcell := workCellWeight_inSpace i hd hs hRadius
   simp only [BoundedSurfaceDigits.writtenWorkTapeWord, Cslib.Radix.replaceDigit,
     Cslib.Radix.digit_eq_div_pow_mod]
-  fun_prop
+  space
 
 private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}
     {s head budget : α → ℕ} (step : SignType)
@@ -182,14 +174,7 @@ private theorem boundedWorkHeadMove_inSpace {α : Type} {enc : α ↪ List Bool}
     (hs : ComputableInSpace s enc encNat budget) :
     ComputableInSpace (fun x => boundedWorkHeadMove (s x) (head x) step)
       enc (encSilentOption encNat) budget := by
-  cases step with
-  | zero => exact budget_optionSome hh
-  | neg =>
-    exact budget_iteProp (budget_natIsZero hh) (budget_const none)
-      (budget_optionSome (budget_natPred hh))
-  | pos =>
-    exact budget_iteProp (budget_natLt hh (budget_natMul (budget_const 2) hs))
-      (budget_optionSome (budget_natSucc hh)) (budget_const none)
+  cases step <;> space [boundedWorkHeadMove]
 
 /-- Test a fixed work-tape action against two decoded surface IDs within the same workspace. -/
 theorem BoundedSurfaceDigits.matchesWorkTape_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -201,20 +186,18 @@ theorem BoundedSurfaceDigits.matchesWorkTape_inSpace {α : Type} {enc : α ↪ L
     ComputableInSpace
       (fun x => (before x).matchesWorkTape (after x) k (s x) i.val write step)
       enc encBool budget := by
-  have hmove := budget_decideEq
-    (boundedWorkHeadMove_inSpace step (BoundedSurfaceDigits.workHead_inSpace i hb hs) hs)
-    (budget_optionSome (BoundedSurfaceDigits.workHead_inSpace i ha hs))
-  have hafter := boundedWorkTapeWord_inSpace i
-    (encBoundedSurfaceDigits_workContents_budget ha) hs hRadius
+  have := boundedWorkHeadMove_inSpace step (BoundedSurfaceDigits.workHead_inSpace i hb hs) hs
+  have := BoundedSurfaceDigits.workHead_inSpace i ha hs
+  have := boundedWorkTapeWord_inSpace i (encBoundedSurfaceDigits_workContents_budget ha) hs hRadius
   cases write with
   | none =>
-    have hbefore := boundedWorkTapeWord_inSpace i
+    have := boundedWorkTapeWord_inSpace i
       (encBoundedSurfaceDigits_workContents_budget hb) hs hRadius
-    exact budget_boolAnd hmove (budget_natEq hbefore hafter)
+    space [BoundedSurfaceDigits.matchesWorkTape]
   | some value =>
-    have hwrite := BoundedSurfaceDigits.writtenWorkTapeWord_inSpace i hb hs hRadius
+    have := BoundedSurfaceDigits.writtenWorkTapeWord_inSpace i hb hs hRadius
       (budget_const (symbolCode value))
-    exact budget_boolAnd hmove (budget_natEq hwrite hafter)
+    space [BoundedSurfaceDigits.matchesWorkTape]
 
 /-- Test all work-tape components of a fixed action within the same workspace. -/
 private theorem BoundedSurfaceDigits.matchesWorkTapes_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -239,15 +222,11 @@ theorem BoundedSurfaceDigits.matchesObservation_inSpace {α : Type} {enc : α �
     (hs : ComputableInSpace s enc encNat budget) (hRadius : s ≼ budget) :
     ComputableInSpace (fun x => (d x).matchesObservation (s x) state top work eStack eState)
       enc encBool budget := by
-  have hstate := budget_natEq (encBoundedSurfaceDigits_state_budget hd)
-    (budget_const (optionEquivFin eState (some state)).val)
-  have htop := budget_natEq (encBoundedSurfaceDigits_top_budget hd)
-    (budget_const (optionEquivFin eStack top).val)
   have hwork := budget_listAll (List.ofFn fun i : Fin k => i) fun i =>
     budget_natEq (BoundedSurfaceDigits.workSymbol_inSpace i hd hs hRadius)
       (budget_const (symbolCode (work i)))
-  refine (budget_boolAnd (budget_boolAnd hstate htop) hwork).of_enc_eq fun x => ?_
-  simp only [BoundedSurfaceDigits.matchesObservation, List.map_ofFn, Function.comp_def]
+  simp only [List.map_ofFn, Function.comp_def] at hwork
+  space [BoundedSurfaceDigits.matchesObservation]
 
 /-- Test a fixed tape action and destination stack top within the same workspace budget. -/
 theorem BoundedSurfaceDigits.matchesTapeAction_inSpace {α : Type} {enc : α ↪ List Bool}
@@ -262,19 +241,10 @@ theorem BoundedSurfaceDigits.matchesTapeAction_inSpace {α : Type} {enc : α ↪
     ComputableInSpace
       (fun x => (before x).matchesTapeAction (after x) (n x) (s x) act newTop eStack eState)
       enc encBool budget := by
-  have hpos := budget_natEq (encBoundedSurfaceDigits_inputPos_budget ha)
-    (inputMove_budget act.inputTape hn
-      (encBoundedSurfaceDigits_inputPos_budget hb))
-  have hout := budget_natEq (encBoundedSurfaceDigits_output_budget ha)
-    (outputStep_budget act.output
-      (encBoundedSurfaceDigits_output_budget hb))
-  have hstate := budget_natEq (encBoundedSurfaceDigits_state_budget ha)
-    (budget_const (optionEquivFin eState act.state).val)
-  have htop := budget_natEq (encBoundedSurfaceDigits_top_budget ha)
-    (budget_const (optionEquivFin eStack newTop).val)
-  exact budget_boolAnd
-    (budget_boolAnd (budget_boolAnd (budget_boolAnd hpos hstate) htop) hout)
-    (BoundedSurfaceDigits.matchesWorkTapes_inSpace act.workTapes hb ha hs hRadius)
+  have := inputMove_budget act.inputTape hn (encBoundedSurfaceDigits_inputPos_budget hb)
+  have := outputStep_budget act.output (encBoundedSurfaceDigits_output_budget hb)
+  have := BoundedSurfaceDigits.matchesWorkTapes_inSpace act.workTapes hb ha hs hRadius
+  space [BoundedSurfaceDigits.matchesTapeAction]
 
 section TransitionQueries
 
@@ -356,13 +326,12 @@ private theorem transitionWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool
     ComputableInSpace (fun x =>
       transitionWithSymbol eStack eState M (n x) (s x) (before x) (after x)
         (symbol x) op oldTop newTop) enc encBool budget :=
-  budget_listAny (instructions M op oldTop) fun t =>
-    budget_boolAnd
-      (budget_boolAnd (budget_decideEq hSymbol (budget_const t.input))
-        (BoundedSurfaceDigits.matchesObservation_inSpace t.state t.top t.work eStack eState
-          hb hs hRadius))
-      (BoundedSurfaceDigits.matchesTapeAction_inSpace t.action.tape newTop eStack eState
-        hb ha hn hs hRadius)
+  budget_listAny (instructions M op oldTop) fun t => by
+    have := BoundedSurfaceDigits.matchesObservation_inSpace t.state t.top t.work eStack eState
+      hb hs hRadius
+    have := BoundedSurfaceDigits.matchesTapeAction_inSpace t.action.tape newTop eStack eState
+      hb ha hn hs hRadius
+    space
 
 /-- Test a stay edge between numbered surfaces using the symbol read at the source input head. -/
 noncomputable def boundedStayWithSymbol (M : AuxPDA k Bool StackSym State)
@@ -434,11 +403,9 @@ theorem boundedStayWithSymbol_inSpace {α : Type} {enc : α ↪ List Bool}
       enc encBool budget := by
   have hb := boundedSurfaceDigits_inSpace mStack mState k hu hs hRadius
   have ha := boundedSurfaceDigits_inSpace mStack mState k hv hs hRadius
-  have hhalt := budget_boolAnd (budget_natIsZero (encBoundedSurfaceDigits_state_budget hb))
-    (budget_natEq hv hu)
-  have hsteps := budget_listAny (Finset.univ.toList : List (Option StackSym)) fun top =>
+  have := budget_listAny (Finset.univ.toList : List (Option StackSym)) fun top =>
     transitionWithSymbol_inSpace eStack eState M .stay top top hb ha hSymbol hn hs hRadius
-  exact budget_boolOr hhalt hsteps
+  space [boundedStayWithSymbol]
 
 /-- Both halves of the numbered push-pop query preserve the common workspace budget. -/
 theorem boundedPushPopWithSymbols_inSpace {α : Type} {enc : α ↪ List Bool}

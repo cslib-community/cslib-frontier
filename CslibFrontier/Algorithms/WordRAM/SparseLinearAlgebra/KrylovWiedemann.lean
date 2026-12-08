@@ -27,6 +27,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Data.List.GetD
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Finrank
@@ -5384,9 +5385,8 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
     holdsPoly_frame hF (Block.disj_right (by dsimp only [outBase]; omega)) hmod_all, ?_⟩
   rw [hy_out, outputList_eq_iff]
   refine ⟨?_, fun ⟨idx, hidx⟩ => ?_⟩
-  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-      Function.update_of_ne (by dsimp only [outBase]; omega),
-      Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
+  · rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
+    update_simp
     simp only [List.length_cons, List.length_append, List.length_map,
       List.length_finRange, List.length_range]
     dsimp only [f]
@@ -5394,18 +5394,15 @@ private theorem packAdaptiveOutput_exec {w status : ℕ} (S : SparseModPSystem)
   · cases idx with
     | zero =>
       dsimp only [Block.read]
-      rw [show outBase + 1 + 0 = outBase + 1 by omega,
-        hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-        Function.update_of_ne (by dsimp only [outBase]; omega), Function.update_self]
-      rfl
+      rw [hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega))]
+      update_simp
     | succ i1 =>
       cases i1 with
       | zero =>
         dsimp only [Block.read]
-        rw [show outBase + 1 + 1 = outBase + 2 by omega,
-          hmod2 _ (Block.notMem_footprint (by omega)), hmod1 _ (Block.notMem_footprint (by omega)),
-          Function.update_self]
-        rfl
+        rw [hmod2 _ (Block.notMem_footprint (by omega)),
+          hmod1 _ (Block.notMem_footprint (by omega))]
+        update_simp
       | succ k =>
         have hk_lt : k < S.dim + (f.natDegree + 1) := by
           simp only [List.length_cons, List.length_append, List.length_map,

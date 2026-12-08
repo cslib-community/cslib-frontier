@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentPRF
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.BlockDomain
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.Precomposition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -68,39 +68,20 @@ private theorem prefixFree_cascade_extended
     (hHops.unary_add' (.const 1)) hWidth (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).1)
     (fun _ _ h => (PRF.boundedBlockWordValid_spec.mp h).2)
 
-/-- The collision reductions require positive width on every admitted word. -/
-private def positiveBlockDomain (width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (n : ℕ) (word : List Bool) : Bool :=
-  decide (0 < width n) && valid n word
-
-private theorem computableInPolyTime_positiveBlockDomain
-    {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
-    (hIn : ComputableInPolyTime width encUnary encUnary)
-    (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encProd encUnary encBits) encBool) :
-    ComputableInPolyTime (fun p : ℕ × List Bool => positiveBlockDomain width valid p.1 p.2)
-      (encProd encUnary encBits) encBool :=
-  ((ComputableInPolyTime.const 0).unary_lt' (hIn.comp (.fst _ _))).bool_and' hValid
-
-private theorem positiveBlockDomain_spec {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool}
-    {n : ℕ} {word : List Bool} (h : positiveBlockDomain width valid n word = true) :
-    0 < width n ∧ valid n word = true :=
-  ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp h).1, (Bool.and_eq_true_iff.mp h).2⟩
-
 private theorem cascade_collision_extend_of_positive
     {width : ℕ → ℕ} {valid : ℕ → List Bool → Bool} {family : List Bool → List Bool → List Bool}
     (hF : PseudorandomFunctionOver width id family)
     (hAligned : ∀ n word, valid n word = true → width n ∣ word.length)
     {n : ℕ} {key left right block : List Bool} (hk : key.length = n)
-    (hl : positiveBlockDomain width valid n left = true)
-    (hr : positiveBlockDomain width valid n right = true) (hb : block.length = width n)
+    (hl : PRF.positiveBlockDomain width valid n left = true)
+    (hr : PRF.positiveBlockDomain width valid n right = true) (hb : block.length = width n)
     (heq : cascadeFamily width family key left = cascadeFamily width family key right) :
     cascadeFamily width family key (left ++ block) =
       cascadeFamily width family key (right ++ block) := by
   subst n
-  exact cascade_collision_extend hF.length_eq (positiveBlockDomain_spec hl).1
-    (hAligned _ _ (positiveBlockDomain_spec hl).2)
-    (hAligned _ _ (positiveBlockDomain_spec hr).2) hb heq
+  exact cascade_collision_extend hF.length_eq (PRF.positiveBlockDomain_spec hl).1
+    (hAligned _ _ (PRF.positiveBlockDomain_spec hl).2)
+    (hAligned _ _ (PRF.positiveBlockDomain_spec hr).2) hb heq
 
 /-- The single-pair cascade case of [BonehShoup2023], v0.6, Corollary 7.5 (printed p. 260),
 via Theorem 7.3 (printed pp. 258–259). A secure base PRF maps whole bit blocks to `n`-bit keys.
@@ -122,17 +103,18 @@ theorem PseudorandomFunctionOver.isComputationalUHF_cascade
       (fun _ d (key : BitString d) => cascadeFamily width family (List.ofFn key)) := by
   have hSecure := UHF.isComputationalUHF_of_extendable_prefixFreePRF
     (prefixFree_cascade_extended hF hIn hHops hWidth) hIn
-    (computableInPolyTime_positiveBlockDomain hIn hValid)
-    (fun n word hw => ⟨(positiveBlockDomain_spec hw).1,
-      hAligned n word (positiveBlockDomain_spec hw).2⟩)
-    (fun hw hb => PRF.boundedBlockWordValid_append (hAligned _ _ (positiveBlockDomain_spec hw).2)
-      (hBlocks _ _ (positiveBlockDomain_spec hw).2) hb)
+    (PRF.computableInPolyTime_positiveBlockDomain hIn hValid)
+    (fun n word hw => ⟨(PRF.positiveBlockDomain_spec hw).1,
+      hAligned n word (PRF.positiveBlockDomain_spec hw).2⟩)
+    (fun hw hb => PRF.boundedBlockWordValid_append
+      (hAligned _ _ (PRF.positiveBlockDomain_spec hw).2)
+      (hBlocks _ _ (PRF.positiveBlockDomain_spec hw).2) hb)
     (cascade_collision_extend_of_positive hF hAligned) negligible_inv_two_pow
   apply Game.Indistinguishable.of_negligible_succProbability
   intro guess hGuess
   apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
   filter_upwards [hWidth] with n hn
-  simp [UHF.collisionGame, positiveBlockDomain, hn]
+  simp [UHF.collisionGame, PRF.positiveBlockDomain, hn]
 
 /-- Multi-query cascade universality via the large-alphabet route to [BonehShoup2023],
 v0.6, Corollary 7.5 (printed p. 260). The hash domain contains aligned words of
@@ -162,14 +144,14 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
     Filter.Eventually.of_forall fun n =>
       PRF.boundedBlockWordValid_append (word := []) (Nat.dvd_zero _) (Nat.zero_le _)
         (List.length_replicate (a := false))
-  have hValidOfPositive {n word} (h : positiveBlockDomain width valid n word = true) :
+  have hValidOfPositive {n word} (h : PRF.positiveBlockDomain width valid n word = true) :
       valid n word = true :=
-    (positiveBlockDomain_spec h).2
-  have hPositiveAligned n word (h : positiveBlockDomain width valid n word = true) :
+    (PRF.positiveBlockDomain_spec h).2
+  have hPositiveAligned n word (h : PRF.positiveBlockDomain width valid n word = true) :
       0 < width n ∧ width n ∣ word.length :=
-    ⟨(positiveBlockDomain_spec h).1, hAligned n word (hValidOfPositive h)⟩
+    ⟨(PRF.positiveBlockDomain_spec h).1, hAligned n word (hValidOfPositive h)⟩
   have hSecure := UHF.isMultiQueryUHF_of_extendable_prefixFreePRF hPRF hIn
-    (computableInPolyTime_positiveBlockDomain hIn hValid)
+    (PRF.computableInPolyTime_positiveBlockDomain hIn hValid)
     hPositiveAligned (fun n word hw => Nat.div_le_of_le_mul (by
       simpa only [Nat.mul_comm] using hBlocks n word (hValidOfPositive hw)))
     hHops.polynomiallyBounded
@@ -180,7 +162,7 @@ theorem PseudorandomFunctionOver.isMultiQueryUHF_cascade
   intro guess hGuess
   apply negligible_of_eventually_le (hSecure.negligible_succProbability guess hGuess)
   filter_upwards [hWidth] with n hn
-  simp [UHF.multiQueryGame, positiveBlockDomain, hn]
+  simp [UHF.multiQueryGame, PRF.positiveBlockDomain, hn]
 
 namespace UHF
 

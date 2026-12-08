@@ -15,7 +15,9 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 public import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.Nilpotent
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -352,9 +354,8 @@ private theorem exists_linear_pivot {K : Type*} [Field K] {n : Nat}
       exact hua0 (by simp [hne])
     exact hu_ne (hba ▸ rfl)
   have hR_deg : R.totalDegree ≤ 1 := by
-    refine le_trans (MvPolynomial.totalDegree_sub L (C c * X a)) (max_le (by omega) ?_)
-    rw [MvPolynomial.C_mul_X_eq_monomial]
-    exact le_trans (MvPolynomial.totalDegree_monomial_le _ _) (by simp [Finsupp.sum_single_index])
+    dsimp only [R]
+    total_degree
   exact ⟨a, c, R, hc, hR_no_a, hR_deg, by simp [R]⟩
 
 /-- Every degree-1 polynomial in `MvPolynomial (Fin n) K` is prime. -/
@@ -454,20 +455,11 @@ private theorem substLinear_isHomogDeg_one {K : Type*} [Field K] {n : Nat}
 private theorem totalDegree_substLinear_le {K : Type*} [Field K] {n : Nat}
     {a : Fin n} {A : MvPolynomial (Fin n) K} (hA : A.totalDegree ≤ 1)
     (p : MvPolynomial (Fin n) K) :
-    (substLinear a A p).totalDegree ≤ p.totalDegree := by
-  classical
-  conv_lhs => rw [p.as_sum]
-  rw [map_sum]
-  refine MvPolynomial.totalDegree_finsetSum_le fun m hm => ?_
-  rw [substLinear, MvPolynomial.aeval_monomial, MvPolynomial.algebraMap_eq]
-  refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-  rw [MvPolynomial.totalDegree_C, zero_add]
-  refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
-  refine le_trans (Finset.sum_le_sum fun x _ => (MvPolynomial.totalDegree_pow _ _).trans ?_)
-    (monoDeg_le_totalDegree hm)
-  by_cases hxa : x = a
-  · simpa [hxa] using Nat.mul_le_mul_left (m x) hA
-  · simp [hxa, MvPolynomial.totalDegree_X]
+    (substLinear a A p).totalDegree ≤ p.totalDegree :=
+  MvPolynomial.totalDegree_aeval_le (fun j => by
+    split_ifs
+    · exact hA
+    · total_degree) p
 
 /-- Extracting the coefficient of `X i * X j` in `X u * X v`. -/
 theorem coeff_pair_X_mul_X {K : Type*} [CommSemiring K] {n : Nat}
@@ -1034,13 +1026,10 @@ theorem homog_linear_k3_sylvester_gallai {K : Type*} [Field K] {n : Nat}
     rw [map_sub, map_mul, algHom_C, algebraMap_eq, hγ, ← mul_assoc, ← map_mul,
       inv_mul_cancel₀ hγ_ne0, map_one, one_mul, sub_self]
   have hdiff_deg : (Q - C γ⁻¹ * R).totalDegree ≤ 1 := by
-    refine (MvPolynomial.totalDegree_sub _ _).trans (max_le ?_ ?_)
-    · exact le_of_eq (totalDegree_eq_of_isHomogDeg
-        ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ))
-    · refine (MvPolynomial.totalDegree_mul _ _).trans ?_
-      rw [MvPolynomial.totalDegree_C, zero_add]
-      exact le_of_eq (totalDegree_eq_of_isHomogDeg
-        ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem))
+    have := totalDegree_eq_of_isHomogDeg ((I.terms j).factors_quad Q hQ).1.ne_zero (hhom j Q hQ)
+    have := totalDegree_eq_of_isHomogDeg
+      ((I.terms r).factors_quad R hR_mem).1.ne_zero (hhom r R hR_mem)
+    total_degree
   obtain ⟨β, hβ⟩ := exists_C_mul_of_dvd_deg_le_one hP_deg hdiff_deg ((hker _).mp hφ_diff)
   exact ⟨R, hR_mem, γ⁻¹, β, inv_ne_zero hγ_ne0, by linear_combination hβ⟩
 
@@ -1214,9 +1203,8 @@ theorem quad_k3_linear_pivot_dichotomy {K : Type*} [Field K] {n : Nat}
   obtain ⟨a, c, L0, hc, hL0_no, hL0_deg, hL_eq⟩ := exists_linear_pivot hLdeg
   let A : MvPolynomial (Fin n) K := -(C c⁻¹ * L0)
   have hA_deg : A.totalDegree ≤ 1 := by
-    rw [MvPolynomial.totalDegree_neg]
-    exact (MvPolynomial.totalDegree_mul _ _).trans
-      (by rw [MvPolynomial.totalDegree_C, zero_add]; exact hL0_deg)
+    dsimp only [A]
+    total_degree
   let φ := substLinear a A
   have hker : ∀ f, φ f = 0 ↔ L ∣ f := substLinear_eq_zero_iff_dvd hc hL0_no hL_eq
   have hdiff_L : ∀ f, ∃ M, f - φ f = L * M := dvd_sub_substLinear hc hL_eq

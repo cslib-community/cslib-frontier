@@ -24,6 +24,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.List.GetD
 
@@ -216,9 +217,7 @@ theorem mem_support_kilianAmplifiedExtractor_passes
     {T R : ℕ → ℕ} {num den n : ℕ} {ext : KilianExtractedTable α}
     (hmem : some ext ∈ (ProbComp.eval (kilianAmplifiedExtractor H V P T R num den n)).support) :
     kilianTablePassesFrac V num den ext = true := by
-  simp only [kilianAmplifiedExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨cands, -, hcands⟩ := hmem
+  supp_cases hmem [kilianAmplifiedExtractor] with ⟨cands, _, hcands⟩
   exact List.find?_some hcands.symm
 
 /-- Every `some ext` emitted by `kilianAmplifiedExtractor` inherits any first-stage statement
@@ -230,15 +229,11 @@ theorem mem_support_kilianAmplifiedExtractor_stmt
     {ext : KilianExtractedTable α}
     (hmem : some ext ∈ (ProbComp.eval (kilianAmplifiedExtractor H V P T R num den n)).support) :
     Q ext.stmt := by
-  simp only [kilianAmplifiedExtractor, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
-  obtain ⟨cands, hcands, hfind⟩ := hmem
+  supp_cases hmem [kilianAmplifiedExtractor] with ⟨cands, hcands, hfind⟩
   have hext_cands : ext ∈ cands := List.mem_of_find?_eq_some hfind.symm
   rw [ProbComp.mem_support_replicate_iff] at hcands
   have hext_trial := hcands.2 ext hext_cands
-  simp only [ProbComp.eval_bind, kilianTableExtractor, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hext_trial
-  obtain ⟨k, hk, cm, hcm, runs, -, rfl⟩ := hext_trial
+  supp_cases hext_trial [kilianTableExtractor] with ⟨k, hk, cm, hcm, runs, _, rfl⟩
   have hklen : k.length = n := by
     simpa only [BitString.length_of_mem_support_uniformList] using
       BitString.length_of_mem_support_uniformList (by simpa using hk)

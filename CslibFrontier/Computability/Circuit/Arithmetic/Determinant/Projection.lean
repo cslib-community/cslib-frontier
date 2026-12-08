@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.SubstMatrix
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BranchingProgramDeterminant
+import CslibFrontier.Tactic.FinIndex
 
 /-!
 # Specialization matrices, branching programs and projections of the determinant
@@ -204,12 +205,9 @@ private theorem abpCombine_eq_zero_of_le {R : Type*} [Zero R] {k₁ k₂ : ℕ}
     Fin.val_cast] at hji
   rcases x with a | b <;> rcases y with a' | b'
   · exact hN₁ a a' (by simpa using hji)
-  · simp only [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right, Fin.val_castAdd,
-      Fin.val_natAdd] at hji
-    omega
+  · fin_index [finSumFinEquiv_apply_left, finSumFinEquiv_apply_right]
   · rfl
-  · exact hN₂ b.succ b'.succ (Fin.le_iff_val_le_val.mpr (by
-      simp only [finSumFinEquiv_apply_right, Fin.val_natAdd, Fin.val_succ] at hji ⊢; omega))
+  · exact hN₂ b.succ b'.succ (by fin_index [finSumFinEquiv_apply_right])
 
 private theorem pathSum_abpCombine {R : Type*} [CommRing R] {k₁ k₂ : ℕ}
     {N₁ : Matrix (Fin (k₁ + 2)) (Fin (k₁ + 2)) R}

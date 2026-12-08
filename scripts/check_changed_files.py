@@ -19,14 +19,18 @@ REF itself.
    (and `lake test`); stale outputs are refused unless `--no-build-check` is given.
    This is a post-build audit; the default freshness probe invokes Lake and may materialize
    dependencies.
-2. New test files. A new file under `CslibFrontierTests/` (or another test library in
+2. Test files. A new file under `CslibFrontierTests/` (or another test library in
    `TEST_DIRS`) must start with a `module` header (or carry a standalone
    `-- module: exempt (<reason>)` line comment for intentional internal, metaprogramming or axiom
    tests per `CONTRIBUTING.md`), carry a standalone `-- upstream: local-only (<reason>)` marker
    (such as `-- upstream: local-only (tests)`), and must not have examples where every one of them
-   is `example … := name` (or `:= by exact name`) for a name other than `rfl`, `trivial` and the
-   like (`EVALUATION`): such a line only restates a signature, which is not a test (CONTRIBUTING,
-   review criterion 8).
+   only restates a declaration (`example … := name`, `:= by exact/apply name`, `:= name x y` /
+   `:= name _` applied solely to binder variables/wildcards, or syntactic `x = x := rfl`
+   tautologies) without any concrete test, `#guard`/`run_cmd` check, or non-restatement theorem
+   (CONTRIBUTING, review criterion 8). Legitimate API-signature checks alongside a concrete test,
+   definitional-equality `rfl` checks (`LHS ≠ RHS`), and typeclass-synthesis checks
+   (`inferInstance`) are accepted. Modified test files apply the same restatement check strictly
+   to newly added `example` blocks in diff hunks so pre-existing tests are never flagged.
 3. Section-level `@[expose]`. A new or changed library or test file fails when an
    `@[expose] … section` header has nothing to expose: no public defining command (or command that
    may generate one, `DEFINING_COMMANDS`) appears inside that section's scope, so the attribute
@@ -46,7 +50,7 @@ import json
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +59,7 @@ TEST_DIRS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
 sys.path.insert(0, str(ROOT / "scripts"))
 import lean_outputs as lo  # noqa: E402
 from check_hygiene import extract_docstrings  # noqa: E402
-from proof_lengths import command_starts, masks, signature_end  # noqa: E402
+from proof_lengths import CHAR_LITERAL, command_starts, masks, signature_end  # noqa: E402
 from upstream import comment_spans, upstream_markers  # noqa: E402
 
 try:
@@ -85,10 +89,11 @@ SYNTAX_ATOM = re.compile(
 RULE_SETS = re.compile(_SYNTAX_PREFIX + r"declare_aesop_rule_sets[ \t]*\[([^\]\n]*)\]", re.M)
 SIMP_ATTR = re.compile(_SYNTAX_PREFIX + r"register_simp_attr[ \t]+(\S+)", re.M)
 
-EXAMPLE = re.compile(r"(?:@\[[^\]\n]*\]\s*)*(?:(?:private|noncomputable)\s+)*example\b")
-RESTATEMENT = re.compile(rf"(?:by\s+exact\s+)?@?({NAME.pattern})")
-# Bodies that check the statement by evaluation, or prove it outright: concrete tests.
-EVALUATION = {"rfl", "Eq.refl", "Iff.rfl", "HEq.rfl", "le_rfl", "trivial", "True.intro"}
+# Bodies that check the statement by evaluation, typeclass synthesis, or trivial proof.
+EVALUATION = {
+    "rfl", "Eq.refl", "Iff.rfl", "Iff.refl", "HEq.rfl", "HEq.refl", "le_rfl", "le_refl",
+    "trivial", "True.intro", "inferInstance", "inferInstanceAs",
+}
 
 
 # --- Changed files ------------------------------------------------------------------------------
@@ -296,29 +301,703 @@ def has_module_exempt_marker(text: str) -> bool:
     return False
 
 
+_CONCRETE_CHECK_RE = re.compile(
+    r"^[ \t]*(?:#guard(?:_msgs)?|run_(?:cmd|elab|meta))(?![\w'!?])", re.M
+)
+_DECL_PREFIX_HEAD = re.compile(
+    r"(?:open(?:[ \t]+scoped)?|set_option|unset_option|attribute|universe|variable|"
+    r"include|omit|#[A-Za-z_]\w*)(?![\w'!?])"
+)
+_DECL_PREFIX_SCAN = re.compile(
+    r"(?P<open>[(\[{⟨⦃])|(?P<close>[)\]}⟩⦄])"
+    r"|(?<![\w'!?«.`])(?P<in>in)(?![\w'!?»])"
+    r"|(?<![\w'!?«.`])(?P<stop>example|theorem|lemma|def|abbrev|structure|class|"
+    r"inductive|coinductive|instance|opaque|axiom|namespace|section|end|mutual)(?![\w'!?»])"
+)
+_DECL_MOD_RE = re.compile(
+    r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
+    r"scoped(?:\s*\[[^\]]*\])?|local|meta)(?![\w'!?])\s+"
+)
+_IDENT_RE = re.compile(rf"[{_ID_FIRST}][{_ID_REST}]*")
+_PLAIN_ARG_RE = re.compile(rf"^(?:_|[{_ID_FIRST}][{_ID_REST}]*|«[^»\n]*»)$")
+_HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", re.M)
+_BINDER_STOP_WORDS = frozenset({
+    "fun", "let", "have", "by", "match", "with", "if", "then", "else", "do",
+    "Type", "Prop", "Sort", "where", "in", "at", "as", "forall", "exists", "return",
+})
+# `(rel_kind, plain_max_arg_count, at_max_arg_count)` for reflexive proof heads.
+_REFL_SPEC: dict[str, tuple[str, int, int]] = {
+    "rfl": ("eq", 0, 2),
+    "Eq.refl": ("eq", 1, 2),
+    "HEq.rfl": ("heq", 0, 2),
+    "HEq.refl": ("heq", 1, 2),
+    "Iff.rfl": ("iff", 0, 1),
+    "Iff.refl": ("iff", 1, 1),
+    "le_rfl": ("le", 0, 3),
+    "le_refl": ("le", 1, 3),
+}
+
+
+def _skip_ws(s: str, pos: int) -> int:
+    n = len(s)
+    while pos < n and s[pos].isspace():
+        pos += 1
+    return pos
+
+
+def _skip_bracket_group(s: str, pos: int) -> int:
+    """Advance past a bracket group starting at `pos` in linear time (stopping at EOF if unclosed)."""
+    n = len(s)
+    depth = 0
+    while pos < n:
+        ch = s[pos]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth -= 1
+            if depth <= 0:
+                return pos + 1
+        pos += 1
+    return n
+
+
+def _decl_kind_and_offset(cmd: str) -> tuple[str | None, int]:
+    """Return `(kind, offset)` for `example`, `theorem`, or `lemma` commands in masked `cmd`,
+    skipping leading `@[...]` attributes, `open/set_option/... in` prefixes, and modifiers in
+    strictly linear time."""
+    n = len(cmd)
+    pos = _skip_ws(cmd, 0)
+    while pos < n:
+        if cmd.startswith("@[", pos):
+            pos = _skip_ws(cmd, _skip_bracket_group(cmd, pos + 1))
+            continue
+        if _DECL_PREFIX_HEAD.match(cmd, pos):
+            depth = 0
+            in_end: int | None = None
+            for tok in _DECL_PREFIX_SCAN.finditer(cmd, pos):
+                grp = tok.lastgroup
+                if grp == "open":
+                    depth += 1
+                elif grp == "close":
+                    depth = max(0, depth - 1)
+                elif depth:
+                    continue
+                elif grp == "in":
+                    in_end = tok.end()
+                    break
+                elif grp == "stop":
+                    break
+            if in_end is not None:
+                pos = _skip_ws(cmd, in_end)
+                continue
+        break
+    while m_mod := _DECL_MOD_RE.match(cmd, pos):
+        pos = m_mod.end()
+    m_kw = _IDENT_RE.match(cmd, pos)
+    if m_kw and m_kw.group(0) in ("example", "theorem", "lemma"):
+        return m_kw.group(0), pos
+    return None, pos
+
+
+def _collect_group_binders(s: str, start: int) -> tuple[set[str], int]:
+    """Scan one bracketed binder group `(x y : T)`, `{x : T}`, `⦃x : T⦄`, or `[h : C]` starting
+    at `start`, returning `(binder_names, end_pos)` in linear time."""
+    n = len(s)
+    opener = s[start]
+    depth = 1
+    j = start + 1
+    colon = -1
+    while j < n and depth > 0:
+        ch = s[j]
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth -= 1
+        elif ch == ":" and depth == 1 and colon == -1:
+            colon = j
+        j += 1
+    end_inner = colon if colon != -1 else (j - 1 if depth == 0 else j)
+    names: set[str] = set()
+    if opener != "[" or colon != -1:
+        for tok in _IDENT_RE.findall(s[start + 1 : end_inner]):
+            if tok not in _BINDER_STOP_WORDS:
+                names.add(tok)
+    return names, j
+
+
+def _sig_return_colon(sig: str) -> tuple[set[str], int]:
+    """Parse header binder variable names before the top-level return-type `:` of `sig`,
+    returning `(binder_vars, colon_pos)` (`colon_pos == -1` if none) in linear time."""
+    n = len(sig)
+    m_kw = _IDENT_RE.match(sig, 0)
+    pos = m_kw.end() if m_kw else 0
+    if m_kw and m_kw.group(0) in ("theorem", "lemma"):
+        pos = _skip_ws(sig, pos)
+        m_name = NAME.match(sig, pos)
+        if m_name:
+            pos = m_name.end()
+    if sig.startswith(".{", pos):
+        pos = _skip_bracket_group(sig, pos + 1)
+    vars_: set[str] = set()
+    while pos < n:
+        ch = sig[pos]
+        if ch.isspace():
+            pos += 1
+            continue
+        if ch == ":":
+            if pos + 1 < n and sig[pos + 1] == "=":
+                return vars_, -1
+            return vars_, pos
+        if ch in "({[⦃":
+            grp_vars, pos = _collect_group_binders(sig, pos)
+            vars_ |= grp_vars
+            continue
+        m_id = _IDENT_RE.match(sig, pos)
+        if m_id:
+            tok = m_id.group(0)
+            if tok not in _BINDER_STOP_WORDS:
+                vars_.add(tok)
+            pos = m_id.end()
+        else:
+            pos += 1
+    return vars_, -1
+
+
+def _extract_forall_binders(ret: str) -> tuple[set[str], int]:
+    """Collect binder names from leading top-level `∀ ...,` / `forall ...,` quantifiers in `ret`
+    and return `(vars, body_start_offset)` in strictly single-pass linear time."""
+    n = len(ret)
+    pos = 0
+    vars_: set[str] = set()
+    while pos < n:
+        q_pos = _skip_ws(ret, pos)
+        if q_pos >= n:
+            break
+        if ret[q_pos] == "∀":
+            q_end = q_pos + 1
+        elif ret.startswith("forall", q_pos) and (
+            q_pos + 6 >= n or not _IDENT_RE.match(ret[q_pos + 6 : q_pos + 7])
+        ):
+            q_end = q_pos + 6
+        else:
+            break
+        cur = _skip_ws(ret, q_end)
+        q_vars: set[str] = set()
+        found_comma = False
+        while cur < n:
+            ch = ret[cur]
+            if ch.isspace():
+                cur += 1
+                continue
+            if ch == ",":
+                found_comma = True
+                cur += 1
+                break
+            if ch in "({[⦃":
+                grp_vars, cur = _collect_group_binders(ret, cur)
+                q_vars |= grp_vars
+                continue
+            if ch == ":":
+                # Typed bare quantifier `∀ x : T, ...`: skip type expression to depth-0 `,`.
+                depth = 0
+                cur += 1
+                while cur < n:
+                    c2 = ret[cur]
+                    if c2 in "([{⟨⦃":
+                        depth += 1
+                    elif c2 in ")]}⟩⦄":
+                        depth = max(0, depth - 1)
+                    elif c2 == "," and depth == 0:
+                        found_comma = True
+                        cur += 1
+                        break
+                    cur += 1
+                break
+            m_id = _IDENT_RE.match(ret, cur)
+            if m_id:
+                tok = m_id.group(0)
+                if tok not in _BINDER_STOP_WORDS:
+                    q_vars.add(tok)
+                cur = m_id.end()
+                continue
+            # Unexpected punctuation before `,`: stop scanning quantifiers linearly.
+            return vars_, pos
+        if not found_comma:
+            return vars_, pos
+        vars_ |= q_vars
+        pos = cur
+    return vars_, pos
+
+
+def _split_top_rel_pos(expr: str, rel_kind: str) -> int | None:
+    """Return the index of the first depth-0 relation (`=`, `≍`, `↔`, or `≤`) in `expr`."""
+    n = len(expr)
+    depth = 0
+    for i, ch in enumerate(expr):
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            if rel_kind == "eq" and ch == "=":
+                if (i == 0 or expr[i - 1] not in ":!<>=≠≤≥") and (
+                    i + 1 >= n or expr[i + 1] not in "=>"
+                ):
+                    return i
+            elif rel_kind == "heq" and ch == "≍":
+                return i
+            elif rel_kind == "iff" and ch == "↔":
+                return i
+            elif rel_kind == "le" and ch == "≤":
+                return i
+    return None
+
+
+def _normalize_code_outside_literals(syn: str, code: str) -> str:
+    """Collapse runs of whitespace outside string/raw-string/char/guillemet literals (and strip
+    outer whitespace) in O(n), using aligned `(syn, code)` from `masks` so literal contents stay
+    exact."""
+    n = len(code)
+    out: list[str] = []
+    pending_ws = False
+    i = 0
+    while i < n:
+        ch = code[i]
+        if syn[i] != ch:
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            if ch == '"':
+                j = i + 1
+                while j < n:
+                    if code[j] == "\\" and j + 1 < n:
+                        j += 2
+                    elif code[j] == '"':
+                        j += 1
+                        break
+                    else:
+                        j += 1
+            elif ch == "r":
+                j = i + 1
+                while j < n and code[j] == "#":
+                    j += 1
+                if j < n and code[j] == '"':
+                    close = '"' + "#" * (j - i - 1)
+                    end = code.find(close, j + 1)
+                    j = n if end < 0 else end + len(close)
+                else:
+                    j = i + 1
+            elif ch == "'":
+                m_char = CHAR_LITERAL.match(code, i)
+                j = m_char.end() if m_char else i + 1
+            else:
+                j = i + 1
+            out.append(code[i:j])
+            i = j
+        elif ch == "«":
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            close = code.find("»", i + 1)
+            j = n if close < 0 else close + 1
+            out.append(code[i:j])
+            i = j
+        elif ch.isspace():
+            pending_ws = True
+            i += 1
+        else:
+            if pending_ws and out:
+                out.append(" ")
+            pending_ws = False
+            j = i + 1
+            while j < n and syn[j] == code[j] and code[j] != "«" and not code[j].isspace():
+                j += 1
+            out.append(code[i:j])
+            i = j
+    return "".join(out)
+
+
+def _is_reflexive_tautology(sig_syn: str, sig_code: str, rel_kind: str) -> bool:
+    """Whether `sig`'s return type has syntactically identical LHS and RHS (e.g. `x = x`),
+    splitting on `sig_syn` (literals masked) and comparing `sig_code` with literal contents
+    preserved verbatim."""
+    _, colon = _sig_return_colon(sig_syn)
+    if colon < 0:
+        return False
+    ret_syn = sig_syn[colon + 1 :]
+    ret_code = sig_code[colon + 1 :]
+    _, body_start = _extract_forall_binders(ret_syn)
+    body_syn = ret_syn[body_start:]
+    rel_pos = _split_top_rel_pos(body_syn, rel_kind)
+    if rel_pos is None:
+        return False
+    body_code = ret_code[body_start:]
+    lhs = _normalize_code_outside_literals(body_syn[:rel_pos], body_code[:rel_pos])
+    rhs = _normalize_code_outside_literals(body_syn[rel_pos + 1 :], body_code[rel_pos + 1 :])
+    return bool(lhs) and lhs == rhs
+
+
+def _strip_fun_or_by_prefix(body: str) -> tuple[str, set[str], bool] | None:
+    """Strip optional `fun ... =>` or `by [intro(s) ... ;/nl] (exact|apply|rfl)` prefix from
+    `body` in linear time. Returns `(rest, intro_vars, is_by_rfl)` or `None` if `body` is a
+    non-restatement tactic proof."""
+    n = len(body)
+    pos = _skip_ws(body, 0)
+    intro_vars: set[str] = set()
+    # 1. Term-mode `fun <binders> => ...` (possibly chained).
+    while True:
+        m = _IDENT_RE.match(body, pos)
+        if not (m and m.group(0) == "fun"):
+            break
+        cur = _skip_ws(body, m.end())
+        depth = 0
+        arrow = -1
+        while cur < n:
+            ch = body[cur]
+            if ch in "([{⟨⦃":
+                depth += 1
+            elif ch in ")]}⟩⦄":
+                depth = max(0, depth - 1)
+            elif depth == 0 and body.startswith("=>", cur):
+                arrow = cur
+                break
+            cur += 1
+        if arrow < 0:
+            return None
+        # Collect binder vars between `fun` and `=>`.
+        p = _skip_ws(body, m.end())
+        while p < arrow:
+            if body[p] in "({[⦃":
+                gv, p = _collect_group_binders(body, p)
+                intro_vars |= gv
+            elif body[p].isspace():
+                p += 1
+            else:
+                mi = _IDENT_RE.match(body, p)
+                if mi:
+                    if mi.group(0) not in _BINDER_STOP_WORDS:
+                        intro_vars.add(mi.group(0))
+                    p = mi.end()
+                else:
+                    p += 1
+        pos = _skip_ws(body, arrow + 2)
+    # 2. Tactic-mode `by ...`.
+    m = _IDENT_RE.match(body, pos)
+    if m and m.group(0) == "by":
+        cur = _skip_ws(body, m.end())
+        m2 = _IDENT_RE.match(body, cur)
+        if not m2:
+            return None
+        # Zero or more `intro`/`intros` steps separated by `;` or newline.
+        while m2.group(0) in ("intro", "intros"):
+            p = m2.end()
+            sep = -1
+            while p < n:
+                if body[p] in ";\n":
+                    sep = p
+                    break
+                p += 1
+            if sep < 0:
+                return None
+            for tok in _IDENT_RE.findall(body[m2.end() : sep]):
+                if tok not in _BINDER_STOP_WORDS:
+                    intro_vars.add(tok)
+            cur = _skip_ws(body, sep + 1)
+            m2 = _IDENT_RE.match(body, cur)
+            if not m2:
+                return None
+        tac = m2.group(0)
+        if tac == "rfl":
+            return ("rfl", intro_vars, True) if not body[m2.end() :].strip() else None
+        if tac in ("exact", "apply"):
+            return body[_skip_ws(body, m2.end()) :].strip(), intro_vars, False
+        return None
+    return body[pos:].strip(), intro_vars, False
+
+
+def _is_restatement_parts(sig_syn: str, sig_code: str, body_code: str | None) -> bool:
+    """Whether an `example`/`theorem`/`lemma` `(sig, body)` only restates a declaration or states
+    a syntactic reflexive tautology (`x = x := rfl`), in linear time."""
+    if body_code is None:
+        return False
+    parsed = _strip_fun_or_by_prefix(body_code)
+    if parsed is None:
+        return False
+    rest, intro_vars, is_by_rfl = parsed
+    if is_by_rfl:
+        return any(
+            _is_reflexive_tautology(sig_syn, sig_code, k) for k in ("eq", "heq", "iff", "le")
+        )
+    if not rest:
+        return False
+    head_start = 1 if rest.startswith("@") else 0
+    m_head = NAME.match(rest, head_start)
+    if not m_head:
+        return False
+    head = m_head.group(0)
+    tail = rest[m_head.end() :].strip()
+    args = tail.split() if tail else []
+    if any(not _PLAIN_ARG_RE.fullmatch(arg) for arg in args):
+        return False
+    refl_spec = _REFL_SPEC.get(head)
+    if refl_spec is not None:
+        rel_kind, plain_max_arity, at_max_arity = refl_spec
+        if len(args) <= (at_max_arity if head_start else plain_max_arity):
+            return _is_reflexive_tautology(sig_syn, sig_code, rel_kind)
+        return False
+    if head in EVALUATION:
+        return False
+    if not args:
+        return True
+    sig_vars, colon = _sig_return_colon(sig_syn)
+    forall_vars = _extract_forall_binders(sig_syn[colon + 1 :])[0] if colon >= 0 else set()
+    binder_vars = sig_vars | forall_vars | intro_vars
+    if not binder_vars:
+        return False
+    return all(arg == "_" or arg in binder_vars for arg in args)
+
+
+def _iter_decl_commands(
+    code: str, syntax: str
+) -> list[tuple[str, int, int, str, str, str | None, str | None]]:
+    """Return `(kind, decl_line, end_line, sig_syn, sig_code, body_syn, body_code)` for every
+    `example`, `theorem`, and `lemma` command in comment/literal-masked `(code, syntax)`."""
+    starts = command_starts(syntax)
+    out: list[tuple[str, int, int, str, str, str | None, str | None]] = []
+    # Compute line numbers monotonically in O(n) total instead of rescanning from 0.
+    line_cursor = 0
+    line_no = 1
+    for start, end in zip(starts, starts[1:] + [len(syntax)]):
+        cmd_syn = syntax[start:end]
+        kind, decl_off = _decl_kind_and_offset(cmd_syn)
+        if kind is None:
+            continue
+        cmd_code = code[start:end]
+        abs_decl = start + decl_off
+        line_no += syntax.count("\n", line_cursor, abs_decl)
+        line_cursor = abs_decl
+        decl_line = line_no
+        cmd_rstrip = cmd_code.rstrip()
+        end_line = decl_line + cmd_rstrip.count("\n", decl_off)
+        sub_syn = cmd_syn[decl_off:]
+        sub_code = cmd_code[decl_off:]
+        try:
+            stop, body_off = signature_end(sub_syn)
+        except ValueError:
+            out.append((kind, decl_line, end_line, sub_syn, sub_code, None, None))
+            continue
+        sig_syn = sub_syn[:stop]
+        sig_code = sub_code[:stop]
+        if sub_syn[stop:body_off] == ":=":
+            body_syn: str | None = sub_syn[body_off:].strip()
+            body_code: str | None = sub_code[body_off:].strip()
+        else:
+            body_syn = None
+            body_code = None
+        out.append((kind, decl_line, end_line, sig_syn, sig_code, body_syn, body_code))
+    return out
+
+
 def example_bodies(text: str) -> list[str | None]:
     """The body of each `example` in a source file, after its top-level `:=`, with comments
     and literals masked; `None` for an example written with `where` or equation clauses."""
-    syntax = masks(text)[1]
-    starts = command_starts(syntax)
-    bodies: list[str | None] = []
-    for start, end in zip(starts, starts[1:] + [len(syntax)]):
-        if not EXAMPLE.match(syntax, start):
-            continue
-        command = syntax[start:end]
-        try:
-            stop, body = signature_end(command)
-        except ValueError:
-            bodies.append(None)
-            continue
-        bodies.append(command[body:].strip() if command[stop:body] == ":=" else None)
-    return bodies
+    code, syntax = masks(text)
+    return [body_syn for kind, _, _, _, _, body_syn, _ in _iter_decl_commands(code, syntax)
+            if kind == "example"]
 
 
 def restatement_only(text: str) -> bool:
-    """Whether a test file has examples and each only restates a declaration's signature."""
-    matches = [body and RESTATEMENT.fullmatch(body) for body in example_bodies(text)]
-    return bool(matches) and all(m and m[1] not in EVALUATION for m in matches)
+    """Whether a test file has examples and every example only restates a declaration or states
+    a reflexive tautology, with no `#guard`/`run_cmd` check or concrete theorem alongside."""
+    code, syntax = masks(text)
+    if _CONCRETE_CHECK_RE.search(syntax):
+        return False
+    examples: list[tuple[str, str, str | None]] = []
+    for kind, _, _, sig_syn, sig_code, _, body_code in _iter_decl_commands(code, syntax):
+        if kind == "example":
+            examples.append((sig_syn, sig_code, body_code))
+        elif not _is_restatement_parts(sig_syn, sig_code, body_code):
+            return False
+    return bool(examples) and all(
+        _is_restatement_parts(sig_syn, sig_code, body_code)
+        for sig_syn, sig_code, body_code in examples
+    )
+
+
+def _parse_git_hunks(diff_text: str) -> list[tuple[int, int, int, int]]:
+    """Parse `(old_start, old_count, new_start, new_count)` 1-based hunks from `git diff -U0`."""
+    hunks: list[tuple[int, int, int, int]] = []
+    for m in _HUNK_HEADER_RE.finditer(diff_text):
+        old_start = int(m.group(1))
+        old_count = 1 if m.group(2) is None else int(m.group(2))
+        new_start = int(m.group(3))
+        new_count = 1 if m.group(4) is None else int(m.group(4))
+        hunks.append((old_start, old_count, new_start, new_count))
+    return hunks
+
+
+def _example_key(sig_code: str, body_code: str | None) -> tuple[str, str | None]:
+    return (" ".join(sig_code.split()), None if body_code is None else " ".join(body_code.split()))
+
+
+def check_modified_tests(root: Path, modified: list[str], base: str) -> list[str]:
+    """Check genuinely newly added `example` blocks in modified test files for restatement-only
+    additions, without flagging in-place refactors/renames of pre-existing examples."""
+    mod_tests = [rel for rel in modified if rel.startswith(TEST_DIRS) and rel.endswith(".lean")]
+    if not mod_tests:
+        return []
+    errors: list[str] = []
+    for rel in mod_tests:
+        diff = git(root, "diff", "--no-ext-diff", "-U0", base, "--", rel)
+        if diff.returncode != 0:
+            continue
+        all_hunks = _parse_git_hunks(diff.stdout)
+        hunks = [h for h in all_hunks if h[3] > 0]
+        if not hunks:
+            continue
+        old_hunks = [(old_start, old_count) for old_start, old_count, _, _ in all_hunks if old_count > 0]
+        added_lines: set[int] = set()
+        for _, _, new_start, new_count in hunks:
+            added_lines.update(range(new_start, new_start + new_count))
+        text = (root / rel).read_text(encoding="utf-8")
+        try:
+            code, syntax = masks(text)
+        except ValueError:
+            continue
+        # If the diff added any `#guard` / `#guard_msgs` / `run_cmd` / `run_elab` / `run_meta`
+        # check, the diff tests concrete behavior.
+        added_concrete_cmd = False
+        line_cursor, line_no = 0, 1
+        for m in _CONCRETE_CHECK_RE.finditer(syntax):
+            line_no += syntax.count("\n", line_cursor, m.start())
+            line_cursor = m.start()
+            if line_no in added_lines:
+                added_concrete_cmd = True
+                break
+        if added_concrete_cmd:
+            continue
+        base_show = git(root, "show", f"{base}:{rel}")
+        # Only credit base examples whose lines were ALL deleted/replaced by a single old hunk
+        # (symmetric with head full-containment), so untouched or partially edited multiline
+        # examples never enter `remaining_base_keys` or `base_restatement_spans`.
+        remaining_base_keys: Counter[tuple[str, str | None]] = Counter()
+        base_restatement_spans: list[tuple[int, int, tuple[str, str | None]]] = []
+        if base_show.returncode == 0:
+            try:
+                base_code, base_syntax = masks(base_show.stdout)
+            except ValueError:
+                base_code, base_syntax = "", ""
+            oi = 0
+            for kind, b_decl, b_end, bsig_syn, bsig_code, _, bbody_code in _iter_decl_commands(
+                base_code, base_syntax
+            ):
+                if kind != "example":
+                    continue
+                while oi < len(old_hunks) and old_hunks[oi][0] + old_hunks[oi][1] <= b_decl:
+                    oi += 1
+                if (
+                    oi < len(old_hunks)
+                    and old_hunks[oi][0] <= b_decl
+                    and b_end < old_hunks[oi][0] + old_hunks[oi][1]
+                ):
+                    b_key = _example_key(bsig_code, bbody_code)
+                    remaining_base_keys[b_key] += 1
+                    if _is_restatement_parts(bsig_syn, bsig_code, bbody_code):
+                        base_restatement_spans.append((b_decl, b_end, b_key))
+
+        head_decls = _iter_decl_commands(code, syntax)
+        # First pass (O(decls + hunks)): collect working-tree examples fully contained in a single
+        # added hunk (skipping untouched and partially-edited examples symmetrically with base).
+        hunk_examples: list[list[tuple[int, str, str, str | None]]] = [[] for _ in hunks]
+        added_concrete_decl = False
+        hi = 0
+        for kind, decl_line, end_line, sig_syn, sig_code, _, body_code in head_decls:
+            while hi < len(hunks) and hunks[hi][2] + hunks[hi][3] <= decl_line:
+                hi += 1
+            hunk_idx = (
+                hi
+                if hi < len(hunks)
+                and hunks[hi][2] <= decl_line
+                and end_line < hunks[hi][2] + hunks[hi][3]
+                else -1
+            )
+            if kind == "example":
+                if hunk_idx >= 0:
+                    hunk_examples[hunk_idx].append((decl_line, sig_syn, sig_code, body_code))
+            elif hunk_idx >= 0 and not _is_restatement_parts(sig_syn, sig_code, body_code):
+                added_concrete_decl = True
+        if added_concrete_decl:
+            continue
+
+        # Second pass (O(hunks + base_spans)): per hunk, conserve `remaining_base_keys` so each
+        # fully-replaced base restatement can exempt at most one head restatement (via in-hunk
+        # match, verbatim move, or in-place rename/refactor, never double-counted).
+        net_new_restatement_lines: list[int] = []
+        bi = 0
+        for (old_start, old_count, _, _), exs in zip(hunks, hunk_examples):
+            if not exs:
+                continue
+            local_replaced: Counter[tuple[str, str | None]] = Counter()
+            if old_count > 0:
+                old_end = old_start + old_count - 1
+                while (
+                    bi < len(base_restatement_spans) and base_restatement_spans[bi][1] < old_start
+                ):
+                    bi += 1
+                bj = bi
+                while (
+                    bj < len(base_restatement_spans) and base_restatement_spans[bj][0] <= old_end
+                ):
+                    b_decl, b_end, b_key = base_restatement_spans[bj]
+                    if (
+                        old_start <= b_decl
+                        and b_end <= old_end
+                        and local_replaced[b_key] < remaining_base_keys[b_key]
+                    ):
+                        local_replaced[b_key] += 1
+                    bj += 1
+            local_budget = sum(local_replaced.values())
+            unmatched_restatements: list[tuple[int, tuple[str, str | None]]] = []
+            for decl_line, sig_syn, sig_code, body_code in exs:
+                key = _example_key(sig_code, body_code)
+                if not _is_restatement_parts(sig_syn, sig_code, body_code):
+                    if remaining_base_keys[key] > 0:
+                        remaining_base_keys[key] -= 1
+                        continue
+                    added_concrete_decl = True
+                    break
+                if local_replaced[key] > 0:
+                    local_replaced[key] -= 1
+                    local_budget -= 1
+                    remaining_base_keys[key] -= 1
+                else:
+                    unmatched_restatements.append((decl_line, key))
+            if added_concrete_decl:
+                break
+            fresh_restatements: list[int] = []
+            for decl_line, key in unmatched_restatements:
+                if remaining_base_keys[key] > 0:
+                    remaining_base_keys[key] -= 1
+                else:
+                    fresh_restatements.append(decl_line)
+            if len(fresh_restatements) > local_budget:
+                net_new_restatement_lines.append(fresh_restatements[0])
+            to_consume = min(len(fresh_restatements), local_budget)
+            for b_key, cnt in local_replaced.items():
+                if to_consume == 0:
+                    break
+                take = min(cnt, to_consume)
+                remaining_base_keys[b_key] -= take
+                to_consume -= take
+        if added_concrete_decl or not net_new_restatement_lines:
+            continue
+        first_line = min(net_new_restatement_lines)
+        errors.append(
+            f"{rel}:{first_line}: newly added example(s) only restate a declaration or "
+            "tautology; test a concrete instance instead: a small input, a run or a "
+            "counterexample"
+        )
+    return errors
 
 
 def check_new_tests(root: Path, added: list[str]) -> list[str]:
@@ -662,7 +1341,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         lo.check_outputs(lo.DEFAULT_BUILD_DIR, args.no_build_check)
         return lo.load_ileans(lo.DEFAULT_BUILD_DIR)
 
-    errors = check_new_tests(root, added) + check_expose_sections(root, added + modified)
+    base = comparison_base(root, args.base)
+    errors = (
+        check_new_tests(root, added)
+        + check_modified_tests(root, modified, base)
+        + check_expose_sections(root, added + modified)
+    )
     if args.source_only:
         print("Skipped the module-doc name lint (--source-only); the full check and CI run it.")
     else:

@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.Scan
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.UpdateSimp
 import CslibFrontier.Tactic.WramOmega
 import Mathlib.Algebra.BigOperators.Intervals
 
@@ -394,8 +395,7 @@ theorem initNodesProg_spec {w : ℕ} (inst : MWISInstance) {s₀ : Memory.State}
       let st₁ : Memory.State := ⟨m4, t.frontier + tblLen⟩
       have hp_writes : ∀ addr, (addr < dAddr ∨ dAddr + 4 ≤ addr) →
           st₁.mem addr = clear t.mem t.frontier tblLen addr := fun addr _ => by
-        dsimp only [st₁, m4, m3, m2, m1]
-        repeat rw [Function.update_of_ne (by omega)]
+        update_simp [st₁, m4, m3, m2, m1]
       have hp_a : PreservesBelow t.frontier t
           ⟨clear t.mem t.frontier tblLen, t.frontier + tblLen⟩ := preservesBelow_alloc t tblLen
       have hmem_lt : ∀ a < dAddr, st₁.mem a = t.mem a := fun a ha =>
@@ -533,8 +533,7 @@ theorem initNodesProg_realizes :
       wram_omega
     · simp only [hst_ev, hres_ev, hmem_len]
       refine ⟨hrest_raw.1.trans (Nat.le_add_right _ _), hrest_raw.2.frame fun a _ ha => ?_⟩
-      dsimp only
-      repeat rw [Function.update_of_ne (by omega)]
+      update_simp
       exact clear_of_not_owns (by wram_omega)
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

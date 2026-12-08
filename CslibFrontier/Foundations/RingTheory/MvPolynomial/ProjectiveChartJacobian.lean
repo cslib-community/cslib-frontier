@@ -12,6 +12,7 @@ public import Mathlib.Algebra.MvPolynomial.PDeriv
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
+import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -214,13 +215,10 @@ theorem totalDegree_clearedDeformationJacobian_le (δ : MvPolynomial I k)
     · exact Nat.add_le_add ((hr _).trans hδ) ((hr _).trans ((hd _ _).trans (hP i)))
     · rw [add_comm dδ]
       exact Nat.add_le_add ((hr _).trans (hP i)) ((hr _).trans ((hd _ _).trans hδ))
-  refine totalDegree_det_le _ _ fun i j => (totalDegree_add _ _).trans (max_le ?_ ?_)
-  · rw [Matrix.smul_apply, smul_eq_mul]
-    refine (totalDegree_mul _ _).trans ?_
-    have := hentry u du hu i j
-    have hX : (X none : MvPolynomial (Option I) k).totalDegree ≤ 1 :=
-      (totalDegree_monomial_le _ _).trans_eq (by simp)
-    omega
-  · exact (hentry N dN hN i j).trans (by omega)
+  refine totalDegree_det_le _ _ fun i j => ?_
+  rw [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+  have := hentry u du hu i j
+  have := hentry N dN hN i j
+  total_degree
 
 end MvPolynomial

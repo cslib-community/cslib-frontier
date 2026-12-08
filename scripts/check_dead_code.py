@@ -120,10 +120,19 @@ from proof_lengths import (  # noqa: E402
     scope_prefixes,
     signature_end,
 )
+from upstream import comment_spans  # noqa: E402
 try:
-    from ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
+    from ci.select_guide import (  # noqa: E402
+        AmbiguousHeader,
+        parse_header_details_text,
+        parse_header_spans_text,
+    )
 except ModuleNotFoundError:
-    from scripts.ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
+    from scripts.ci.select_guide import (  # noqa: E402
+        AmbiguousHeader,
+        parse_header_details_text,
+        parse_header_spans_text,
+    )
 
 LIBRARY_ROOT = "CslibFrontier/"
 TEST_ROOTS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
@@ -261,17 +270,22 @@ _PREFIX_SCAN = re.compile(
 )
 _PLAIN_IDENT = re.compile(rf"^[{_ID_FIRST}][{_ID_REST}]*$")
 
+_IMPORT_MOD_PAT = rf"[{_ID_FIRST}][{_ID_REST}]*(?:\.[{_ID_FIRST}][{_ID_REST}]*)*"
 _IMPORT_LINE_RE = re.compile(
-    r"^[ \t]*(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>[A-Za-z0-9_.]+)",
+    rf"^[ \t]*(?P<pub>public\s+)?(?:private\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>{_IMPORT_MOD_PAT})",
     re.M,
 )
 _IMPORT_ALL_RE = re.compile(
-    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+all\s+([A-Za-z0-9_.]+)",
+    rf"^[ \t]*(?:(?:public|private)\s+)?(?:meta\s+)?import\s+all\s+({_IMPORT_MOD_PAT})",
     re.M,
 )
-_MODULE_LINE_RE = re.compile(r"^[ \t]*module\b[^\n]*$", re.M)
-_SHAKE_KEEP_ALL_RE = re.compile(r"--\s*shake:\s*keep-all\b")
-_SHAKE_KEEP_LINE_RE = re.compile(r"--\s*shake:\s*keep(?![-\w])")
+_IMPORT_ALL_GIT_GREP_RE = (
+    r"(^|[^[:alnum:]_'!?])import"
+    r"([[:space:]]+all([[:space:]]|«|$|--|/-)|[[:space:]]*($|--|/-))"
+)
+_MODULE_LINE_RE = re.compile(r"^[ \t]*(?:module|prelude)\b[^\n]*$", re.M)
+_SHAKE_KEEP_ALL_RE = re.compile(r"(?:^|[^-\w])shake:\s*keep-all\b")
+_SHAKE_KEEP_LINE_RE = re.compile(r"(?:^|[^-\w])shake:\s*keep(?![-\w])")
 
 
 def _tactic_pat(*tokens: str, extra: str | None = None) -> re.Pattern[str]:
@@ -447,11 +461,146 @@ TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
     for mod, (hint, tokens, extra) in _TACTIC_IMPORT_SPECS.items()
 }
 
-_TACTIC_IMPORT_PREFIXES = ("Mathlib.Tactic.", "CslibFrontier.Tactic.")
+_TACTIC_IMPORT_PREFIXES = ("Tactic.", "«Tactic»")
 
 
 def _has_tracked_tactic_prefix(text: str) -> bool:
     return any(prefix in text for prefix in _TACTIC_IMPORT_PREFIXES)
+
+
+def _has_shake_keep_all(text: str, code: str | None = None) -> bool:
+    """Whether `text` carries a `-- ... shake: keep-all` pragma in an actual Lean line comment."""
+    if "keep-all" not in text:
+        return False
+    if code is None:
+        try:
+            code = masks(text)[0]
+        except ValueError:
+            return False
+    return any(
+        text.startswith("--", s) and _SHAKE_KEEP_ALL_RE.search(text, s + 2, e) is not None
+        for s, e in comment_spans(text, code)
+    )
+
+
+def _line_comment_spans(text: str, code: str) -> list[tuple[int, int]]:
+    """Sorted `(start, end)` spans of `-- ...` line comments in `text`."""
+    return [(s, e) for s, e in comment_spans(text, code) if text.startswith("--", s)]
+
+
+def _has_shake_keep_on_span(
+    text: str,
+    line_comments: list[tuple[int, int]],
+    start: int,
+    end: int,
+    *,
+    next_start: int | None = None,
+) -> bool:
+    """Whether any `--` line comment within `[start, line_end)` (before any following import on
+    the same line) carries `shake: keep`."""
+    if not line_comments:
+        return False
+    nl = text.find("\n", end)
+    line_end = len(text) if nl == -1 else nl
+    if next_start is not None and next_start < line_end:
+        line_end = next_start
+    idx = bisect.bisect_left(line_comments, (start, 0))
+    while idx < len(line_comments):
+        cs, ce = line_comments[idx]
+        if cs >= line_end:
+            break
+        if _SHAKE_KEEP_LINE_RE.search(text, cs + 2, ce):
+            return True
+        idx += 1
+    return False
+
+
+def _skip_header_ws_and_comments(text: str, pos: int) -> int:
+    """Advance past header whitespace, `--` line comments, and nested `/- -/` block comments."""
+    n = len(text)
+    while pos < n:
+        ch = text[pos]
+        if ch.isspace():
+            pos += 1
+            continue
+        if ch == "-" and pos + 1 < n and text[pos + 1] == "-":
+            nl = text.find("\n", pos + 2)
+            pos = n if nl < 0 else nl + 1
+            continue
+        if ch == "/" and pos + 1 < n and text[pos + 1] == "-":
+            depth = 1
+            pos += 2
+            while pos < n and depth > 0:
+                if text[pos] == "/" and pos + 1 < n and text[pos + 1] == "-":
+                    depth += 1
+                    pos += 2
+                elif text[pos] == "-" and pos + 1 < n and text[pos + 1] == "/":
+                    depth -= 1
+                    pos += 2
+                else:
+                    pos += 1
+            continue
+        break
+    return pos
+
+
+def _consume_module_ident(text: str, pos: int) -> int:
+    """Advance past a `.`-separated Lean module identifier (including `«...»`) in unmasked `text`."""
+    n = len(text)
+    while pos < n:
+        if text[pos] == "«":
+            close = text.find("»", pos + 1)
+            if close < 0:
+                return n
+            pos = close + 1
+        else:
+            start = pos
+            while (
+                pos < n
+                and not text[pos].isspace()
+                and text[pos] not in ".«"
+                and not text.startswith(("--", "/-"), pos)
+            ):
+                pos += 1
+            if pos == start:
+                break
+        if pos < n and text[pos] == ".":
+            pos += 1
+            continue
+        break
+    return pos
+
+
+def _parse_header_import_spans(
+    text: str,
+) -> tuple[list[tuple[int, int, bool, bool, bool, str]], int] | None:
+    """Parse header import spans `(start, end, is_pub, is_meta, is_all, mod)` and `body_off`
+    using `parse_header_spans_text` (preserving 1-to-1 character offsets even with tabs and
+    guillemet-quoted `--` / `/-` components)."""
+    for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
+        try:
+            _, spans = parse_header_spans_text(candidate, resolve_module_paths=False)
+        except AmbiguousHeader:
+            continue
+        parsed: list[tuple[int, int, bool, bool, bool, str]] = []
+        body_off = 0
+        for stmt_start, imp in spans:
+            pos = stmt_start
+            if imp.is_public and candidate.startswith("public", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 6)
+            elif not imp.is_public and candidate.startswith("private", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 7)
+            if imp.is_meta and candidate.startswith("meta", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 4)
+            if candidate.startswith("import", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 6)
+            if imp.is_all and candidate.startswith("all", pos):
+                pos = _skip_header_ws_and_comments(candidate, pos + 3)
+            stmt_end = _consume_module_ident(candidate, pos)
+            parsed.append((stmt_start, stmt_end, imp.is_public, imp.is_meta, imp.is_all, imp.module))
+            body_off = max(body_off, stmt_end)
+        return parsed, body_off
+    return None
 
 
 @dataclass(frozen=True)
@@ -504,7 +653,14 @@ def ext_command_starts(syntax: str) -> list[int]:
         while syntax.startswith("@[", header_end):
             header_end = _skip_brackets(syntax, header_end + 1)
             header_end = _skip_space(syntax, header_end)
-        if not starts or not COMMAND_PREFIX.search(syntax[starts[-1]:start].rstrip()):
+        if not starts:
+            starts.append(start)
+            continue
+        prev = starts[-1]
+        k = start
+        while k > prev and syntax[k - 1].isspace():
+            k -= 1
+        if not COMMAND_PREFIX.search(syntax[max(prev, k - 4):k]):
             starts.append(start)
     return starts
 
@@ -653,9 +809,11 @@ def orphaned_private_decls(
         if ref_pat.search(code, 0, start) or ref_pat.search(code, end):
             continue
         name_end = start + name_end_off
-        if any(
-            _has_intervening_command(syntax, name_end, m.start(), code=code)
-            for m in ref_pat.finditer(code, name_end, end)
+        last_hit: int | None = None
+        for m in ref_pat.finditer(code, name_end, end):
+            last_hit = m.start()
+        if last_hit is not None and _has_intervening_command(
+            syntax, name_end, last_hit, code=code
         ):
             continue
         if listed is None:
@@ -686,8 +844,13 @@ def orphaned_private_decls(
     return findings
 
 
-def _is_import_only_hub(syntax: str) -> bool:
-    """Whether `syntax` (comments/strings masked) contains only `module` and `import` lines."""
+def _is_import_only_hub(syntax: str, body_off: int | None = None) -> bool:
+    """Whether `syntax` (comments/strings masked) contains only `module`/`prelude` and `import`s."""
+    if body_off is not None:
+        tail = syntax[body_off:]
+        if body_off == 0:
+            tail = _MODULE_LINE_RE.sub("", tail)
+        return not tail.strip()
     stripped = _IMPORT_LINE_RE.sub("", syntax)
     stripped = _MODULE_LINE_RE.sub("", stripped)
     return not stripped.strip()
@@ -697,38 +860,58 @@ def unused_tactic_imports(
     text: str,
     rel: str,
     *,
+    code: str | None = None,
     syntax: str | None = None,
 ) -> list[Finding]:
     """Return clearly unused single-tactic imports (`Mathlib.Tactic.*` / `CslibFrontier.Tactic.*`)."""
     if not _has_tracked_tactic_prefix(text):
         return []
-    if _SHAKE_KEEP_ALL_RE.search(text):
-        return []
-    if syntax is None:
+    if code is None or syntax is None:
         try:
-            _, syntax = masks(text)
+            code, syntax = masks(text)
         except ValueError:
             return []
-    if _is_import_only_hub(syntax):
+    if _has_shake_keep_all(text, code):
         return []
+    parsed_header = _parse_header_import_spans(text)
+    if parsed_header is not None:
+        header_imports, body_off = parsed_header
+        if _is_import_only_hub(syntax, body_off):
+            return []
+        body = syntax[body_off:]
+    else:
+        if _is_import_only_hub(syntax):
+            return []
+        header_imports = [
+            (
+                m.start(),
+                m.end(),
+                bool(m.group("pub")),
+                bool(m.group("meta")),
+                bool(m.group("all")),
+                m.group("mod"),
+            )
+            for m in _IMPORT_LINE_RE.finditer(syntax)
+        ]
+        body = _IMPORT_LINE_RE.sub("", syntax)
+    line_comments = _line_comment_spans(text, code) if "keep" in text else []
+    keep_marked: set[str] = set()
     private_tactics: list[tuple[int, str]] = []
-    for match in _IMPORT_LINE_RE.finditer(syntax):
-        if match.group("pub") or match.group("meta") or match.group("all"):
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
+        if is_pub or is_meta or is_all:
             continue
-        mod = match.group("mod")
         if mod in TACTIC_IMPORTS:
-            line_end = text.find("\n", match.start())
-            raw_line = text[match.start():] if line_end == -1 else text[match.start():line_end]
-            if _SHAKE_KEEP_LINE_RE.search(raw_line):
+            next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+            if _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start):
+                keep_marked.add(mod)
                 continue
-            private_tactics.append((match.start(), mod))
+            private_tactics.append((start, mod))
     if not private_tactics:
         return []
-    body = _IMPORT_LINE_RE.sub("", syntax)
     findings: list[Finding] = []
     seen_mods: set[str] = set()
     for offset, mod in private_tactics:
-        if mod in seen_mods:
+        if mod in seen_mods or mod in keep_marked:
             continue
         seen_mods.add(mod)
         hint, pattern = TACTIC_IMPORTS[mod]
@@ -1152,8 +1335,10 @@ def _extract_public_namespaces(syntax: str) -> frozenset[str]:
 def _has_open_scoped_violation(text: str) -> bool:
     """Whether `scoped` appears outside `open scoped` (handles multi-space separation)."""
     for match in re.finditer(r"(?<![\w'.!?`«])scoped(?![\w'!?»])", text):
-        before = text[: match.start()].rstrip()
-        if not re.search(r"(?<![\w'.!?`«])open\Z", before):
+        k = match.start()
+        while k > 0 and text[k - 1].isspace():
+            k -= 1
+        if not re.search(r"(?<![\w'.!?`«])open\Z", text[max(0, k - 6):k]):
             return True
     return False
 
@@ -1474,7 +1659,11 @@ def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
     for sm in _SCOPED_BRACKET_RE.finditer(body_syntax):
         tokens.update(_IDENT_TOKEN_RE.findall(sm.group(1)))
     size = len(body_syntax)
+    covered_end: dict[str, int] = {"open": 0, "export": 0}
     for om in _OPEN_OR_EXPORT_RE.finditer(body_syntax):
+        kind = om.group(0)
+        if om.start() < covered_end[kind]:
+            continue
         start = om.end()
         end = size
         depth = 0
@@ -1496,11 +1685,12 @@ def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
                 stripped = line.lstrip(" \t")
                 if not stripped:
                     continue
-                if (om.group(0) == "open" and line[0] not in " \t") or _OPEN_STOP_LINE_RE.match(
+                if (kind == "open" and line[0] not in " \t") or _OPEN_STOP_LINE_RE.match(
                     stripped
                 ):
                     end = tok.start()
                     break
+        covered_end[kind] = max(covered_end[kind], end)
         tokens.update(_IDENT_TOKEN_RE.findall(body_syntax[start:end]))
     return frozenset(tokens)
 
@@ -1545,33 +1735,29 @@ def unused_pure_lemma_imports(
     exclude_mods: set[str] | frozenset[str] = frozenset(),
 ) -> list[Finding]:
     """Return unused plain private `import CslibFrontier.<M>` lines for pure-lemma leaf modules."""
-    if (
-        _LIB_MOD_PREFIX not in text
-        or _SHAKE_KEEP_ALL_RE.search(text)
-        or _has_unsafe_lex_syntax(text)
-    ):
+    if _LIB_MOD_PREFIX not in text or _has_unsafe_lex_syntax(text):
         return []
     if code is None or syntax is None:
         try:
             code, syntax = masks(text)
         except ValueError:
             return []
-    if _is_import_only_hub(syntax):
+    if _has_shake_keep_all(text, code) or _is_import_only_hub(syntax):
         return []
     is_mod, header_imports, _ = _iter_header_imports(syntax)
     if not is_mod or not header_imports:
         return []
 
+    line_comments = _line_comment_spans(text, code) if "keep" in text else []
     kept_fixed: set[str] = set()
     keep_marked: set[str] = set()
     cand_offsets: dict[str, int] = {}
     cand_info: dict[str, PureLemmaInfo] = {}
-    for start, _end, is_pub, is_meta, is_all, mod in header_imports:
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
         if is_meta:
             continue
-        line_end = text.find("\n", start)
-        raw_line = text[start:] if line_end == -1 else text[start:line_end]
-        has_keep = bool(_SHAKE_KEEP_LINE_RE.search(raw_line))
+        next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+        has_keep = _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start)
         if has_keep:
             keep_marked.add(mod)
             cand_offsets.pop(mod, None)
@@ -1758,7 +1944,6 @@ def public_pure_lemma_imports(
         not rel.startswith(LIBRARY_ROOT)
         or _LIB_MOD_PREFIX not in text
         or "public" not in text
-        or _SHAKE_KEEP_ALL_RE.search(text)
         or _has_unsafe_lex_syntax(text)
     ):
         return []
@@ -1767,22 +1952,22 @@ def public_pure_lemma_imports(
             code, syntax = masks(text)
         except ValueError:
             return []
-    if _is_import_only_hub(syntax):
+    if _has_shake_keep_all(text, code) or _is_import_only_hub(syntax):
         return []
     is_mod, header_imports, body_off = _iter_header_imports(syntax)
     if not is_mod or not header_imports:
         return []
 
+    line_comments = _line_comment_spans(text, code) if "keep" in text else []
     pub_kept_fixed: set[str] = set()
     keep_marked: set[str] = set()
     cand_offsets: dict[str, int] = {}
     cand_info: dict[str, PureLemmaInfo] = {}
-    for start, _end, is_pub, is_meta, is_all, mod in header_imports:
+    for idx, (start, end, is_pub, is_meta, is_all, mod) in enumerate(header_imports):
         if not is_pub or is_meta:
             continue
-        line_end = text.find("\n", start)
-        raw_line = text[start:] if line_end == -1 else text[start:line_end]
-        has_keep = bool(_SHAKE_KEEP_LINE_RE.search(raw_line))
+        next_start = header_imports[idx + 1][0] if idx + 1 < len(header_imports) else None
+        has_keep = _has_shake_keep_on_span(text, line_comments, start, end, next_start=next_start)
         if has_keep or is_all:
             keep_marked.add(mod)
             cand_offsets.pop(mod, None)
@@ -1904,12 +2089,15 @@ def public_pure_lemma_imports(
 
 def _extract_import_all_targets(text: str) -> set[str]:
     """Return module names imported via uncommented `import all` in the blocking scan."""
-    if "import all" not in text:
+    if "import" not in text or "all" not in text:
         return set()
+    parsed = _advisory_import_all_targets(text)
+    if parsed is not None:
+        return parsed
     try:
         _, syntax = masks(text)
     except ValueError:
-        syntax = text
+        return set()
     return {m.group(1) for m in _IMPORT_ALL_RE.finditer(syntax)}
 
 
@@ -1926,21 +2114,82 @@ def _advisory_import_all_targets(text: str) -> set[str] | None:
     return None
 
 
+def _find_import_all_targets_at_ref(
+    root: Path,
+    git_ref: str,
+    candidates: set[str] | None,
+    *,
+    advisory: bool,
+) -> set[str] | None:
+    """Find `import all` targets in the git tree at `git_ref` without reading the working tree."""
+    rels: set[str] = set()
+    ls_root = ccf.git(root, "ls-tree", "-z", git_ref)
+    if ls_root.returncode == 0:
+        for entry in ls_root.stdout.split("\0"):
+            if not entry or "\t" not in entry:
+                continue
+            meta, name = entry.split("\t", 1)
+            mode = meta.split(" ", 1)[0]
+            if mode in ("100644", "100755") and name.endswith(".lean"):
+                rels.add(name)
+    grep = ccf.git(
+        root,
+        "grep",
+        "-l",
+        "-I",
+        "-z",
+        "-E",
+        _IMPORT_ALL_GIT_GREP_RE,
+        git_ref,
+        "--",
+        *[f"{top}/*.lean" for top in IMPORT_ALL_SCAN_ROOTS],
+    )
+    if grep.returncode in (0, 1):
+        prefix = f"{git_ref}:"
+        for item in grep.stdout.split("\0"):
+            if item:
+                rels.add(item.removeprefix(prefix))
+    elif grep.returncode > 1:
+        return None if advisory else set()
+    extract_targets = _advisory_import_all_targets if advisory else _extract_import_all_targets
+    targets: set[str] = set()
+    for rel in sorted(rels):
+        show = ccf.git(root, "show", f"{git_ref}:{rel}")
+        if show.returncode != 0:
+            continue
+        text = show.stdout
+        if "import" in text and "all" in text:
+            found = extract_targets(text)
+            if found is None:
+                return None
+            targets |= found
+    if candidates is not None:
+        return targets & candidates
+    return targets
+
+
 def find_import_all_targets(
-    root: Path, candidates: set[str] | None = None, *, advisory: bool = False,
+    root: Path,
+    candidates: set[str] | None = None,
+    *,
+    advisory: bool = False,
+    git_ref: str | None = None,
 ) -> set[str] | None:
     """Find exemptions for the blocking scan or the optional pure-import notice.
 
-    Both modes check tracked and untracked Lean files. The advisory also considers root-level
-    modules and parses their headers so that comments do not create exemptions. Only the
-    advisory can return None, which means its import-all coverage is incomplete.
+    Both modes check tracked, untracked, and root-level Lean files and parse Lean module headers
+    so that comments do not create exemptions while multi-space, tab, multiline, comment-interleaved,
+    and guillemet-quoted `import all` directives are recognized. Only the advisory can return None,
+    which means its import-all coverage is incomplete. Pass `git_ref` to inspect a historical commit.
     """
     if candidates is not None and not candidates:
         return set()
-    candidate_paths: set[Path] = set()
-    if advisory:
-        candidate_paths.update(p for p in root.iterdir()
-                               if p.is_file() and not p.is_symlink() and p.suffix == ".lean")
+    if git_ref is not None:
+        return _find_import_all_targets_at_ref(root, git_ref, candidates, advisory=advisory)
+    candidate_paths: set[Path] = {
+        p for p in root.iterdir()
+        if p.is_file() and not p.is_symlink() and p.suffix == ".lean"
+    }
     existing_roots = [top for top in IMPORT_ALL_SCAN_ROOTS if (root / top).is_dir()]
     if not existing_roots and not candidate_paths:
         return set()
@@ -1953,12 +2202,7 @@ def find_import_all_targets(
             "-I",
             "-z",
             "-E",
-            (
-                r"(^|[^[:alnum:]_'!?])import"
-                r"([[:space:]]+all([[:space:]]|«|$|--|/-)|[[:space:]]*($|--|/-))"
-                if advisory else
-                r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+"
-            ),
+            _IMPORT_ALL_GIT_GREP_RE,
             "--",
             *[f"{top}/*.lean" for top in existing_roots],
         )
@@ -2019,19 +2263,16 @@ def scan_text(
 ) -> list[Finding]:
     """Run enabled dead-code checks on a single file's source text."""
     need_private = check_private and rel.startswith(LIBRARY_ROOT) and "private" in text
-    has_keep_all = _SHAKE_KEEP_ALL_RE.search(text) is not None
     need_tactic_imports = (
         check_imports
         and rel.startswith(CHECKED_ROOTS)
         and _has_tracked_tactic_prefix(text)
-        and not has_keep_all
     )
     need_pure_imports = (
         check_pure_imports
         and module_index is not None
         and rel.startswith(CHECKED_ROOTS)
         and _LIB_MOD_PREFIX in text
-        and not has_keep_all
     )
     if not need_private and not need_tactic_imports and not need_pure_imports:
         return []
@@ -2039,12 +2280,15 @@ def scan_text(
         code, syntax = masks(text)
     except ValueError:
         return []
+    if _has_shake_keep_all(text, code):
+        need_tactic_imports = False
+        need_pure_imports = False
     findings: list[Finding] = []
     if need_private:
         findings.extend(orphaned_private_decls(text, rel, code=code, syntax=syntax))
     tactic_flagged: set[str] = set()
     if need_tactic_imports or (need_pure_imports and _has_tracked_tactic_prefix(text)):
-        tac_findings = unused_tactic_imports(text, rel, syntax=syntax)
+        tac_findings = unused_tactic_imports(text, rel, code=code, syntax=syntax)
         if need_tactic_imports:
             findings.extend(tac_findings)
         tactic_flagged = {f.name for f in tac_findings}
@@ -2281,6 +2525,28 @@ def check_against_base(
     for finding in current:
         by_path[finding.path].append(finding)
 
+    mod_private_cands = {
+        _module_name(rel)
+        for rel, path_findings in by_path.items()
+        if rel not in added_set and any(f.kind == "private" for f in path_findings)
+    }
+    mod_pure_cands = {
+        _module_name(rel)
+        for rel, path_findings in by_path.items()
+        if rel not in added_set
+        and any(f.kind in ("pure_import", "public_pure_import") for f in path_findings)
+    }
+    base_private_exempt = (
+        find_import_all_targets(root, mod_private_cands, advisory=False, git_ref=base) or set()
+        if mod_private_cands
+        else set()
+    )
+    base_pure_exempt = (
+        find_import_all_targets(root, mod_pure_cands, advisory=True, git_ref=base)
+        if mod_pure_cands
+        else set()
+    )
+
     base_index: ModuleIndex | None = None
     new_findings: list[Finding] = []
     preexisting: list[Finding] = []
@@ -2292,8 +2558,14 @@ def check_against_base(
         if show.returncode != 0:
             new_findings.extend(path_findings)
             continue
-        need_base_pure = check_pure_imports and any(
-            f.kind in ("pure_import", "public_pure_import") for f in path_findings
+        mod = _module_name(rel)
+        # If `rel` was exempted by `import all` at `base`, its `private` declarations and
+        # pure-lemma imports were NOT dead at `base` (tactic imports are never `import all`-exempt).
+        need_base_private = check_private and mod not in base_private_exempt
+        need_base_pure = (
+            check_pure_imports
+            and (base_pure_exempt is None or mod not in base_pure_exempt)
+            and any(f.kind in ("pure_import", "public_pure_import") for f in path_findings)
         )
         if need_base_pure and base_index is None:
             assert current_index is not None
@@ -2303,7 +2575,7 @@ def check_against_base(
             for f in scan_text(
                 show.stdout,
                 rel,
-                check_private=check_private,
+                check_private=need_base_private,
                 check_imports=check_imports,
                 check_pure_imports=need_base_pure,
                 module_index=base_index if need_base_pure else None,

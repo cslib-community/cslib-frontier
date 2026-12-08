@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Overflow-Free Paged Bit-Slice Addressing
@@ -215,10 +216,7 @@ private theorem pageSliceCoord_arith {w : ℕ} (hw2 : 2 ≤ w) {pageBits pageIdx
   have h1 : (pageIdx % w) * (pageBits % w) < 2 ^ w :=
     mod_mul_lt_two_pow hw (Nat.mod_lt _ hw).le pageIdx
   have h2w : 2 * w ≤ 2 ^ w := Nat.mul_le_pow (a := 2) (by decide) w
-  have h2 : ((pageIdx % w) * (pageBits % w)) % w + bitInPage % w < 2 ^ w := by
-    have := Nat.mod_lt ((pageIdx % w) * (pageBits % w)) hw
-    have := Nat.mod_lt bitInPage hw
-    omega
+  have h2 : ((pageIdx % w) * (pageBits % w)) % w + bitInPage % w < 2 ^ w := by stride_omega
   have hwo : pageSliceWordOff w pageBits pageIdx bitInPage < 2 ^ w := hfit
   unfold pageSliceWordOff at hwo
   dsimp only at hwo

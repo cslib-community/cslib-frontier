@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.UpdateSimp
+import CslibFrontier.Tactic.ValidProg
 
 /-!
 # Out-arborescence transpose loader and `edmondsOutProg` entry (internal)
@@ -157,20 +158,15 @@ private theorem fillTransposeRowProg_spec {w n ws : ℕ} (uFin : Fin n)
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold transposeRowStep
         dsimp only [ra]
-        exact validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
-          (validHistory_read_bind (by dsimp only [wsSize] at hf hfr_r ⊢; omega)
-            (validHistory_write_bind
-              (by dsimp only [wsSize, curAdjBase] at hf hfr_r ⊢; omega)
-              (by rw [ha_cu]; split_ifs <;> first | exact h1 | exact fits_zero w)
-              (validHistory_write_bind
-                (by dsimp only [wsSize, curCostBase] at hf hfr_r ⊢; omega)
-                (hc_cu ▸ hfit_c colFin uFin) (validHistory_pure w _ _))))
-      · unfold transposeRowStep
-        dsimp only [ra]
-        rw [memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_read, clientResult_read, clientState_read,
-          memoryCost_bind', memoryCost_write, memoryCost_bind', memoryCost_write]
-        simp [client_simps]
+        valid_prog
+        · simp only [wsSize] at hf hfr_r ⊢; omega
+        · simp only [wsSize] at hf hfr_r ⊢; omega
+        · simp only [wsSize, curAdjBase] at hf hfr_r ⊢; omega
+        · rw [ha_cu]
+          split_ifs <;> first | exact h1 | exact fits_zero w
+        · simp only [wsSize, curCostBase] at hf hfr_r ⊢; omega
+        · exact hc_cu ▸ hfit_c colFin uFin
+      · prog_cost [transposeRowStep, ra]
       · simp [transposeRowStep, ra, client_simps, hfr_r]
       · intro addr haddr
         simp only [transposeRowStep, ra, client_simps]
@@ -242,15 +238,10 @@ private theorem transposeProg_spec {w n ws : ℕ} (hpos : 0 < n)
           (by dsimp only [wsSize]; nlinarith), hrow.1⟩,
         ?_, ?_, ?_, ?_, ?_⟩
       · unfold transposeOuterStep
-        dsimp only
-        exact validHistory_read_bind (by omega)
-          (validHistory_bind_step hrow.2.1 (validHistory_pure w _ _))
-      · unfold transposeOuterStep
-        dsimp only
-        rw [memoryCost_bind', memoryCost_read, clientState_read, memoryCost_bind']
-        have hc_r : memoryCost (fillTransposeRowProg ⟨n, m, ws⟩) s ≤ 4 * n := hrow.2.2.1
-        simp only [client_simps]
+        valid_prog [hrow.2.1]
         omega
+      · have hc_r : memoryCost (fillTransposeRowProg ⟨n, m, ws⟩) s ≤ 4 * n := hrow.2.2.1
+        prog_cost [transposeOuterStep]
       · unfold transposeOuterStep
         dsimp only
         have hrow_fr := hrow.2.2.2.1

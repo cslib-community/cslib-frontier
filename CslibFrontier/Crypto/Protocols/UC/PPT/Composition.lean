@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
 # Strict polynomial time for UC machine composition
@@ -355,14 +356,12 @@ def PPTCertificate.compOfBoundedState :
     (by unfold encHandlerCall; realize_ppt)
     (fun x _ _ _ => RepliesFitOn.of_global _ _ _ _ _ _ (returned x.1) _ _ _)
     growth
-    (((PolyBounded.const 2).mul (a.growth_poly.comp
-        (by unfold inner; realize_ppt :
-          ComputableInPolyTime (fun x : PPTParam n × List Bool => (inner x.1, x.2))
-            (encProd (encPPTParam n) encBits)
-            (encProd (encPPTParam n) encBits)).polyBounded_length)).add
-      (hB.comp (by realize_ppt :
-        ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1)
-          (encProd (encPPTParam n) encBits) (encPPTParam n)).polyBounded_length))
+    (by
+      have hinner : ComputableInPolyTime (fun x : PPTParam n × List Bool => (inner x.1, x.2))
+          (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
+        unfold inner
+        realize_ppt
+      growth_poly [a.growth_poly])
     (fun p req st r hr => by
       let q := iE.decodeQuery req.1 req.2
       simp only [wordHandle, Machine.comp, StateT.run,
@@ -612,12 +611,8 @@ theorem PPTCertificate.isPPT_comp_of_steady_budget (a : PPTCertificate A iJ iE)
     have := initialWord_poly (iE := iE) d
     unfold cap callEnc encHandlerCall at *
     realize_ppt
-  have hunary : ∀ k : ℕ, k ≤ (encUnary k).length := fun k => by simp
   let growth : PPTParam n → List Bool → ℕ := fun p w => 2 * a.growth p w + K p w * budget p w
-  refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_ growth
-    (((PolyBounded.const 2).mul a.growth_poly).add
-      ((hK.polyBounded_length.mono fun x => hunary _).mul
-        (hbudget.polyBounded_length.mono fun x => hunary _))) ?_⟩
+  refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_ growth (by growth_poly [a.growth_poly]) ?_⟩
   · rintro ⟨p, ⟨channel, request⟩, stateWord⟩ σ o t
     exact repliesFitOn_of_cost (D p.secParam p.corrupted) iI iJ p.replyBound (K p request)
       (budget p request) _ (fun s => ((d.codec p.secParam p.corrupted).enc s).length)
@@ -850,8 +845,7 @@ theorem PPTCertificate.isPPT_comp_of_stepRel (a : PPTCertificate A iJ iE)
     unfold cap callEnc encHandlerCall at *
     realize_ppt
   refine ⟨PPTCertificate.compOfReachable a d cap hcap ?_
-    (fun p w => 2 * a.growth p w + stateGrowth p w)
-    (((PolyBounded.const 2).mul a.growth_poly).add hstateGrowth) ?_⟩
+    (fun p w => 2 * a.growth p w + stateGrowth p w) (by growth_poly [a.growth_poly]) ?_⟩
   · rintro ⟨p, req, sw⟩ _ o t
     exact repliesFitOn_of_stepRel (rel := rel p req)
       (s₀ := (d.codec p.secParam p.corrupted).decode (dropDelimited sw))

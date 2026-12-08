@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 public import CslibFrontier.Algorithms.ExactTriangle.Witnesses
 public import Mathlib.Data.Nat.Count
 import CslibFrontier.Algorithms.WordRAM.ExactTriangle.MatrixSpec
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Actual record products detect the existing modular graph
@@ -103,11 +104,7 @@ theorem product_ne_zero_iff {m n g p : ℕ} (values : ℕ → ℤ)
   · rintro ⟨⟨⟨c, hc⟩, label⟩, hleft, hright⟩
     obtain ⟨hv, hlen⟩ := piece_coordinate hD hg c hc
     let v : Fin A.length := ⟨c.val % pieceSize (D m) g, hlen⟩
-    have hj : v.val * p + label.val < D m := by
-      have hm := Nat.mul_le_mul_right p v.isLt
-      rw [Nat.succ_mul] at hm
-      have hl := label.isLt
-      omega
+    have hj : v.val * p + label.val < D m := by stride_omega [v.isLt, label.isLt]
     let j : Fin (D m) := ⟨v.val * p + label.val, hj⟩
     obtain ⟨heL, heR⟩ := edges c hc v label j hv rfl
     exact ⟨j, heL.mpr hleft, heR.mpr hright⟩

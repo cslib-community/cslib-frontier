@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedPairCode
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.PreservesMask
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec.MemFrame
 
@@ -102,7 +101,7 @@ private theorem xor_bias_toNat (a b : Bool) : (a.toNat ^^^ b.toNat) ^^^ 1 = (!(a
 /-- Shared word-width and bit-bound hypotheses for the bias-XOR step in `c3Eqn` and `c3Br3`. -/
 private theorem c3BiasBounds (fb sb : Bool) {w N : ℕ} (hw : N + 2 ≤ w) :
     Fits w (N + 2) ∧ fb.toNat ≤ 1 ∧ sb.toNat ≤ 1 ∧ (!(fb ^^ sb)).toNat ≤ 1 :=
-  ⟨(fits_self w).of_le hw, Bool.toNat_le _, Bool.toNat_le _, Bool.toNat_le _⟩
+  ⟨Fits.mono Nat.lt_two_pow_self hw, Bool.toNat_le _, Bool.toNat_le _, Bool.toNat_le _⟩
 
 open Reg in
 /-- `rowPhi` of the row `Reg.argD`, with the indicators `kLa`, `kRa` of the arguments equal to
@@ -122,14 +121,14 @@ private theorem exec_phiCode {w t : ℕ} {r : GateRow} {A B : Bool} (a b o : Fin
   have h15 : Fits w 15 := Fits.mono (by decide : 15 < 2 ^ 4) h4
   have hq0 : r.tt &&& 1 = (r.tt.testBit 0).toNat := by simpa using Nat.shiftRight_and_one r.tt 0
   have hb : ∀ k, Fits w (r.tt.testBit k).toNat := fun k =>
-    h15.of_le ((Bool.toNat_le _).trans (by omega))
+    Fits.mono (by cases r.tt.testBit k <;> decide : (r.tt.testBit k).toNat < 2 ^ 4) h4
   have hb0 := hb 0; have hb1 := hb 1; have hb2 := hb 2; have hb3 := hb 3
   by_cases hl : r.left = t + 2 <;> by_cases hr : r.right = t + 2 <;> cases A <;> cases B <;>
     simp only [hl, hr, decide_true, decide_false, Bool.toNat_true,
       Bool.toNat_false] at hla hra ha hb <;>
     refine WP.exists_execWithin ?_ <;>
     unfold phiCode <;>
-    wram_exec [ha, hb, htt, hla, hra, hone, hq0, Nat.shiftRight_and_one, Nat.shiftRight_zero,
+    wram_exec * [ha, hb, htt, hla, hra, hone, hq0, Nat.shiftRight_and_one, Nat.shiftRight_zero,
       Nat.xor_self, Nat.zero_xor, Nat.xor_zero, Nat.and_self, Nat.and_zero, Nat.zero_and] <;>
     exact ⟨rfl, by wram_simp; simp [rowPhi, hl, hr, idx], fun i h₁ h₂ h₃ h₄ => by wram_simp⟩
 
@@ -152,25 +151,19 @@ private theorem exec_c3Prep {w N f s : ℕ} {fb sb : Bool} {r : GateRow} (z : Da
       z'.regs kNS = (!sb).toNat ∧ z'.regs kLa = (decide (r.left = f + 2)).toNat ∧
       z'.regs kRa = (decide (r.right = f + 2)).toNat ∧
       ∀ i : Fin 32, 14 ≤ i.val → z'.regs i = z.regs i := by
-  have hNw : Fits w (N + 2) := (fits_self w).of_le hw
+  have hNw : Fits w (N + 2) := Fits.mono Nat.lt_two_pow_self hw
   have hfb := Bool.toNat_le fb
   have hsb := Bool.toNat_le sb
   have hns := Bool.toNat_le (!sb)
-  obtain ⟨z', he, h0, h1', hF, hFB, hS, hSB, hNS, hLa, hRa⟩ :
-      ∃ z', ExecWithin w c3Prep z z' 15 ∧ z'.regs kZ = 0 ∧ z'.regs kO = 1 ∧
-        z'.regs kF = f ∧ z'.regs kFB = fb.toNat ∧ z'.regs kS = s ∧ z'.regs kSB = sb.toNat ∧
-        z'.regs kNS = (!sb).toNat ∧ z'.regs kLa = (decide (r.left = f + 2)).toNat ∧
-        z'.regs kRa = (decide (r.right = f + 2)).toNat := by
-    by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
-      simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false] <;>
-      refine WP.exists_execWithin ?_ <;>
-      unfold c3Prep <;>
-      wram_exec [h₁, h₂, hl, hr, encodeBias_shiftRight_one, encodeBias_and_one,
-        Bool.toNat_xor_one, el, er] <;>
-      exact ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-        by wram_simp, by wram_simp, by wram_simp⟩
-  exact ⟨z', he, he.mem_eq (by decide), h0, h1', hF, hFB, hS, hSB, hNS, hLa, hRa,
-    fun i hi => he.regs_eq (Code.preserves_of_writeEnd (by decide) hi)⟩
+  by_cases el : r.left = f + 2 <;> by_cases er : r.right = f + 2 <;>
+    simp only [el, er, eq_self, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false] <;>
+    refine WP.exists_execWithin ?_ <;>
+    unfold c3Prep <;>
+    wram_exec * [h₁, h₂, hl, hr, encodeBias_shiftRight_one, encodeBias_and_one,
+      Bool.toNat_xor_one, el, er] <;>
+    exact ⟨rfl, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+      by wram_simp, by wram_simp, by wram_simp,
+      fun i hi => by have := not_mem_lowRegs hi; wram_simp⟩
 
 open Reg in
 /-- Fix `Reg.passVar` to the literal `Reg.argB`, `Reg.argC` (`restrictCode`), then delete the gate
@@ -191,8 +184,7 @@ private theorem exec_c3Tail {w b N E n xv la ln G c : ℕ} {P : PackedState} (z 
         i ≠ Reg.passWord → i ≠ Reg.argA → i ≠ Reg.argB → i ≠ Reg.argC → i ≠ Reg.argD →
         y.regs i = z.regs i) ∧
       ∀ c', (c' < b ∨ b + 5 + 3 * N + E + n + 2 * P.pairs.length ≤ c') → y.mem c' = z.mem c' := by
-  have haddrL : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) :=
-    haddr.of_le (by dsimp only [Layout.phiAddr]; omega)
+  have haddrL : Fits w (Layout.phiAddr ⟨b, N, E, n⟩ 0) := by dsimp only [Layout.phiAddr]; fits
   refine WP.exists_execWithin ?_
   unfold c3Tail
   wram_call (exec_restrictCode_of_codeOK (L := ⟨b, N, E, n⟩) z hb hN hE hn hx hla hln hxN haN hln1
@@ -200,8 +192,7 @@ private theorem exec_c3Tail {w b N E n xv la ln G c : ℕ} {P : PackedState} (z 
     with x₁ ⟨I₁, r₁, f₁⟩
   dsimp only [Set.EqOn, Layout.pairAddr, Nat.add_zero] at r₁ f₁
   have hP₁ := hP.restrictAvoid hxN haN hln1
-  have h0 : Fits w 0 := fits_zero w
-  wram_exec * [h0]
+  wram_exec *
   wram_call (exec_deleteGateCode_of_codeOK (L := ⟨b, N, E, n⟩) (la := c) (ln := 0))
       [haddrL, I₁, hP₁]
     with y ⟨Iy, ry, my⟩
@@ -473,7 +464,7 @@ theorem exec_partnersShareChildCode {w p : ℕ} {L : Layout} {P : PackedState} (
       have hGN : G < N := lt_of_child_inl hmH
       have hc₄ : x₄.regs Reg.argC = G := by
         simp only [c₄, hLp, List.map_cons, List.head?_cons, Option.getD_some]; rfl
-      have haddrT : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := haddr.of_le (by omega)
+      have haddrT : Fits w (b + 5 + 3 * N + E + n + 2 * P.pairs.length) := by fits
       wram_exec * [hc₄, show G ≠ N + E by omega]
       wram_call (exec_c3Gate (b := b) (N := N) (E := E) (n := n) (G := G)
           (pr := pairCand p Q) (P := P) (mem₀ := x.mem))

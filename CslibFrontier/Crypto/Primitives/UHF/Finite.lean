@@ -11,16 +11,13 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.HashFamily
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.HashFamily.Collisions
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
 
@@ -222,36 +219,16 @@ noncomputable def collisionPairReduction (fallback : M) (A : ProbComp (List M)) 
   let ms ← A
   sampleCollisionPair fallback ms
 
-open ComputableInPolyTime in
 /-- Bounded sampling and unary list access preserve strict PPT for a multi-query adversary.
 The certificate charges the framed input list and uses at most its length in attempts. -/
 theorem isPPTOn_collisionPairReduction {I : Type} {encI : I ↪ List Bool}
     {encM : M ↪ List Bool} {A : I → ProbComp (List M)}
     (hA : IsPPTOn encI (encList encM) A) (fallback : M) :
     IsPPTOn encI (encCollisionGuess encM) (fun x => collisionPairReduction fallback (A x)) := by
-  let encL := encList encM
-  let encO := encProd encL (encSilentOption encUnary)
-  have hlen := length_list encM
-  have hbound := hlen.unary_mul' (hlen.unary_sub' (.const 1))
-  have hdecode : ComputableInPolyTime (fun p : List M × ℕ => decodeCollisionPair fallback p.1 p.2)
-      (encProd encL encUnary) (encCollisionGuess encM) := by
-    let encQR := encProd encUnary encUnary
-    have hqr := snd encL encQR
-    have hi := (fst encUnary encUnary).comp hqr
-    have hj := (snd encUnary encUnary).comp hqr
-    have hlookup := encCollisionGuess_mk_polyTime encM
-      (listGetDWithInput (fst encL encQR) hi fallback)
-      (listGetDWithInput (fst encL encQR) ((unary_lt' hj hi).ite hj (hj.unary_add' (.const 1)))
-        fallback)
-    have hdivMod := unary_divMod.comp
-      ((snd encL encUnary).prod ((hlen.comp (fst encL encUnary)).unary_sub' (.const 1)))
-    exact (hlookup.comp ((fst encL encUnary).prod hdivMod)).of_enc_eq fun p => by
-      simp only [decodeCollisionPair, Function.comp_apply, decide_eq_true_eq]
-  exact hA.bind ((isPPTOn_sampleUniformInterval hbound hlen).map_with
-    (optionElimWithInput (snd encL (encSilentOption encUnary))
-      (.const (CollisionGuess.mk fallback fallback))
-      (hdecode.comp (((fst encL (encSilentOption encUnary)).comp (fst encO encUnary)).prod
-        (snd encO encUnary)))))
+  have _ := isPPTOn_sampleUniformInterval (input := encList encM)
+    (bound := fun ms : List M => ms.length * (ms.length - 1))
+    (attempts := fun ms : List M => ms.length) (by realize_ppt) (by realize_ppt)
+  realize_ppt [collisionPairReduction, sampleCollisionPair, decodeCollisionPair]
 
 private def pairSlot (s i j : ℕ) : ℕ :=
   i * (s - 1) + if j < i then j else j - 1

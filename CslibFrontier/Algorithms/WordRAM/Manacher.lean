@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.WordRAM.ListOutput
 import CslibFrontier.Computability.WordRAM.Copy
 import CslibFrontier.Computability.WordRAM.MemoryView
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # Manacher's Algorithm in Linear Time on the Word RAM
@@ -406,14 +407,12 @@ private theorem radiiCode_inv_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * x
       omega
     · wram_simp [Data.set_mem, Data.write_mem]
       ram_keep hs_init
-    · wram_simp [Data.set_mem, Data.write_mem]
-      rw [Function.update_of_ne (by omega), Function.update_self]
+    · update_simp
     · intro j hj
       wram_simp at hj
       obtain rfl : j = 0 := by omega
       have := radius_le_half xs 0
-      wram_simp [Data.set_mem, Data.write_mem]
-      rw [show xs.length + 2 + 0 = xs.length + 1 + 1 by omega, Function.update_self]
+      update_simp
       omega
   · intro v m hinv hc
     exact manacherBody_spec xs hw _ (by regs_frame) hinv hc
