@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.Basic
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Multiset.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import Mathlib.Logic.Function.Basic
 
 /-!
@@ -358,11 +359,7 @@ theorem tr_detach_iff {P : Type*} [DecidableEq P] {root : P} {s s' : State P} {p
 /-- Multi-step transitions in `lts root` coincide with executable `runTrace?` evaluation. -/
 theorem mtr_iff_runTrace?_eq_some {P : Type*} [DecidableEq P] {root : P} {s s' : State P}
     {tr : List (Action P)} :
-    (lts root).MTr s tr s' ↔ runTrace? root s tr = some s' := by
-  induction tr generalizing s with
-  | nil => simp [runTrace?, eq_comm]
-  | cons a tr ih =>
-    simp only [LTS.MTr.cons_iff, ih]
-    simp only [runTrace?, lts, List.foldlM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff]
+    (lts root).MTr s tr s' ↔ runTrace? root s tr = some s' :=
+  (LTS.foldlM_eq_some_iff_mTr (step? root) s s' tr).symm
 
 end Cslib.Distributed.DijkstraScholten

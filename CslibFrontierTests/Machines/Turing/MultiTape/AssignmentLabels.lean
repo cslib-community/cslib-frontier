@@ -25,7 +25,6 @@ namespace CslibFrontierTests.AssignmentLabels
 open Cslib Cslib.TreeEval.Ary.Packed Turing.MultiTapeTM
 open Turing.MultiTapePTM.BlockComputation
 open QueryReplay
-open Turing.MultiTapeNTM.ChoiceTable
 open NativeBlockCodec
 
 -- Named records retain the former binary field order and all framing exactly.

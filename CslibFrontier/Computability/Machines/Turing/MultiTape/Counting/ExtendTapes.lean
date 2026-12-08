@@ -38,7 +38,7 @@ variable {k k' : ℕ} {Symbol State : Type} {input : List Symbol}
 theorem Nonblocking.extendTapes {machine : MultiTapeCTM k Symbol State}
     (h : machine.Nonblocking) (e : Fin k ↪ Fin k') : Nonblocking (machine.extendTapes e) := by
   intro state symbol work
-  simpa [MultiTapeMachine.extendTapes] using h state symbol (fun i => work (e i))
+  simpa [MultiTapeMachine.extendTapes, adapt] using h state symbol (fun i => work (e i))
 
 /-- Tape extension preserves the entire List, including unused tape contents and heads. -/
 theorem runList_embed (machine : MultiTapeCTM k Symbol State) (e : Fin k ↪ Fin k')

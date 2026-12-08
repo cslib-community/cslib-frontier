@@ -31,11 +31,15 @@ instance decodes to a well-formed De Morgan circuit with exactly `inputLen` inpu
 outputs (`Cslib.Complexity.RangeAvoidanceInstance.toCircuit`,
 `Cslib.Complexity.RangeAvoidance_iff_toCircuit`) without silent padding of malformed codes.
 
-The class **`APEPP`** (*Abundant Polynomial Empty Pigeonhole Principle*) consists of the search
-problems polynomial-time search-reducible to `RangeAvoidance`
+The class **`APEPP`** (*Abundant Polynomial Empty Pigeonhole Principle*) consists of the
+`TFΣ₂^P` search problems polynomial-time search-reducible to `RangeAvoidance`
 [Kleinberg, Korten, Mitropolsky and Papadimitriou][KleinbergKortenMitropolskyPapadimitriou2021],
-[Korten, Section 2][Korten2021]. Defining `APEPP` directly by reduction to `RangeAvoidance`
-makes `RangeAvoidance` complete for `APEPP` immediately by reflexivity; the companion module
+[Korten, Section 2][Korten2021]. The search problems of Korten's Section 2 are those associated
+with `TFΣ₂^P` relations (Definition 1), so the ambient class is part of the definition, as for
+`PLS`, `PPP`, `PPAD` and `PPA` with `TFNP`. Without it, a relation that always accepts the
+empty word, but accepts other words according to an arbitrary undecidable predicate, would
+search-reduce to `RangeAvoidance` by constant maps. Since `RangeAvoidance ∈ TFΣ₂^P`, it is
+complete for `APEPP` by reflexivity; the companion module
 `CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.Uniform` compiles uniform
 polynomial-time stretching families into admitted `RangeAvoidanceInstance` values with exact
 widths and explicit polynomial circuit-size bounds, characterizing `APEPP` via uniform stretching
@@ -57,7 +61,8 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
   De Morgan circuits `Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature n m`.
 * `Cslib.Complexity.RangeAvoidance`: the canonical circuit-presented range-avoidance search
   problem (`Empty` in [Korten][Korten2021]).
-* `Cslib.Complexity.APEPP`: search problems polynomial-time search-reducible to `RangeAvoidance`.
+* `Cslib.Complexity.APEPP`: `TFΣ₂^P` search problems polynomial-time search-reducible to
+  `RangeAvoidance`.
 
 ## Main results
 
@@ -71,9 +76,10 @@ No algorithmic upper bound (`APEPP ⊆ FPSearch`) or circuit lower bound is clai
 * `Cslib.Complexity.RangeAvoidance_iff_toCircuit`, `Cslib.Complexity.RangeAvoidance_ofCircuit_iff`:
   characterization via `Cslib.Circuits.Circuit.eval` on every admitted instance and on typed
   stretching De Morgan circuits.
-* `Cslib.Complexity.SearchReducible.mem_APEPP`, `Cslib.Complexity.RangeAvoidance_mem_APEPP`,
-  `Cslib.Complexity.APEPP.isTotalSearch`, `Cslib.Complexity.RangeAvoidance_searchComplete_APEPP`:
-  closure, totality, and completeness of `RangeAvoidance` for `APEPP`.
+* `Cslib.Complexity.SearchReducible.mem_APEPP`, `Cslib.Complexity.APEPP_subset_TFSigma2P`,
+  `Cslib.Complexity.RangeAvoidance_mem_APEPP`, `Cslib.Complexity.APEPP.isTotalSearch`,
+  `Cslib.Complexity.RangeAvoidance_searchComplete_APEPP`: closure, the ambient class `TFΣ₂^P`,
+  totality, and completeness of `RangeAvoidance` for `APEPP`.
 
 ## References
 
@@ -267,36 +273,45 @@ theorem RangeAvoidance_ofCircuit_iff {n m : ℕ} (h : n < m) (c : Circuit signat
 
 /-! ### `APEPP` -/
 
-/-- **APEPP** (*Abundant Polynomial Empty Pigeonhole Principle*): the class of search problems
-polynomial-time search-reducible to `RangeAvoidance`
+/-- **APEPP** (*Abundant Polynomial Empty Pigeonhole Principle*): the class of `TFΣ₂^P` search
+problems polynomial-time search-reducible to `RangeAvoidance`
 [Kleinberg, Korten, Mitropolsky and Papadimitriou][KleinbergKortenMitropolskyPapadimitriou2021],
-[Korten, Section 2][Korten2021]. -/
+[Korten, Section 2][Korten2021]. Korten defines `APEPP` as "the class of search problems
+polynomial-time reducible to Empty", where a search problem is the one associated with a
+`TFΣ₂^P` relation (Definition 1); his introduction describes `APEPP` as consisting of "the `Σ₂^P`
+total search problems" whose totality follows from the abundant empty pigeonhole principle. -/
 def APEPP (enc : α ↪ List Bool) : Set (α → List Bool → Prop) :=
-  {R | SearchReducible enc encRangeAvoidance R RangeAvoidance}
+  {R | R ∈ TFSigma2P enc ∧ SearchReducible enc encRangeAvoidance R RangeAvoidance}
 
 theorem mem_APEPP {enc : α ↪ List Bool} {R : α → List Bool → Prop} :
-    R ∈ APEPP enc ↔ SearchReducible enc encRangeAvoidance R RangeAvoidance :=
+    R ∈ APEPP enc ↔
+      R ∈ TFSigma2P enc ∧ SearchReducible enc encRangeAvoidance R RangeAvoidance :=
   Iff.rfl
 
-/-- `APEPP` is closed downward under polynomial-time search reductions. -/
+/-- `APEPP ⊆ TFΣ₂^P`. -/
+theorem APEPP_subset_TFSigma2P {enc : α ↪ List Bool} : APEPP enc ⊆ TFSigma2P enc :=
+  fun _ hR => hR.1
+
+/-- `APEPP` is closed downward under polynomial-time search reductions from `TFΣ₂^P` problems. -/
 theorem SearchReducible.mem_APEPP {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {R : α → List Bool → Prop} {T : β → List Bool → Prop}
-    (hRT : SearchReducible encA encB R T) (hT : T ∈ APEPP encB) : R ∈ APEPP encA :=
-  hRT.trans hT
+    (hRT : SearchReducible encA encB R T) (hR : R ∈ TFSigma2P encA) (hT : T ∈ APEPP encB) :
+    R ∈ APEPP encA :=
+  ⟨hR, hRT.trans hT.2⟩
 
 /-- Every search problem in `APEPP` is total. -/
 theorem APEPP.isTotalSearch {enc : α ↪ List Bool} {R : α → List Bool → Prop}
     (hR : R ∈ APEPP enc) : IsTotalSearch R :=
-  hR.isTotalSearch isTotalSearch_RangeAvoidance
+  TFSigma2P.isTotalSearch hR.1
 
 /-- `RangeAvoidance` belongs to `APEPP`. -/
 theorem RangeAvoidance_mem_APEPP : RangeAvoidance ∈ APEPP encRangeAvoidance :=
-  SearchReducible.refl encRangeAvoidance RangeAvoidance
+  ⟨RangeAvoidance_mem_TFSigma2P, SearchReducible.refl encRangeAvoidance RangeAvoidance⟩
 
 /-- `RangeAvoidance` is complete for `APEPP` under polynomial-time search reductions (directly
-from the reduction-based definition of `APEPP`). -/
+from the reduction-based definition of `APEPP` and `RangeAvoidance ∈ TFΣ₂^P`). -/
 theorem RangeAvoidance_searchComplete_APEPP :
     SearchComplete @APEPP encRangeAvoidance RangeAvoidance :=
-  ⟨RangeAvoidance_mem_APEPP, fun _ _ _ hR => hR⟩
+  ⟨RangeAvoidance_mem_APEPP, fun _ _ _ hR => hR.2⟩
 
 end Cslib.Complexity

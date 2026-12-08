@@ -47,7 +47,8 @@ columns. Cut ranks of a symmetric matrix are symmetric under complementation.
 * `Matrix.blockRank_eq_rank`: block ranks are ranks of submatrices.
 * `Matrix.blockRank_mono`, `Matrix.blockRank_le_add_ncard_sdiff`, `Matrix.blockRank_transpose`,
   `Matrix.blockRank_submatrix`, `Matrix.add_blockRank_le_of_disjoint`: the algebra of block ranks.
-* `Matrix.cutRank_le_add_ncard_sdiff`, `Matrix.IsSymm.cutRank_compl`: the algebra of cut ranks.
+* `Matrix.cutRank_le_add_ncard_sdiff`, `Matrix.IsSymm.cutRank_compl`,
+  `Matrix.cutRank_biUnion_le_sum`: the algebra of cut ranks.
 * `Matrix.dotProduct_mulVec_self_eq_add`: a quadratic form across a cut.
 
 ## References
@@ -244,6 +245,50 @@ theorem IsSymm.cutRank_compl [Finite ι] {M : Matrix ι ι K} (hM : M.IsSymm) (X
 /-- The cut rank is at most the size of the set. -/
 theorem cutRank_le_ncard [Finite ι] (X : Set ι) : M.cutRank X ≤ X.ncard :=
   M.blockRank_le_ncard X Xᶜ
+
+private theorem blockRank_biUnion_left_le {m n α : Type*} [Finite n] (M : Matrix m n K)
+    (s : Finset α) (S : α → Set m) (T : Set n) :
+    M.blockRank (⋃ i ∈ s, S i) T ≤ ∑ i ∈ s, M.blockRank (S i) T := by
+  classical
+  induction s using Finset.induction with
+  | empty =>
+    simp only [Finset.notMem_empty, Set.iUnion_of_empty, Set.iUnion_empty, Finset.sum_empty]
+    have hbot : span K (range (M.submatrix ((↑) : (∅ : Set m) → m) ((↑) : T → n)).row) = ⊥ := by
+      rw [Submodule.span_eq_bot]
+      rintro _ ⟨⟨_, hi⟩, _⟩
+      exact False.elim hi
+    rw [blockRank, hbot, finrank_bot]
+  | @insert i s' his ih =>
+    rw [Finset.sum_insert his]
+    have hun : (⋃ j ∈ insert i s', S j) = S i ∪ ⋃ j ∈ s', S j := by
+      ext x
+      simp only [Set.mem_iUnion, Finset.mem_insert, Set.mem_union, exists_prop]
+      exact ⟨fun ⟨j, hj, hxj⟩ => hj.elim (fun h => Or.inl (h ▸ hxj)) fun h => Or.inr ⟨j, h, hxj⟩,
+        fun h => h.elim (fun h => ⟨i, Or.inl rfl, h⟩) fun ⟨j, hj, hxj⟩ => ⟨j, Or.inr hj, hxj⟩⟩
+    have hspan :
+        span K (range (M.submatrix ((↑) : ↥(S i ∪ ⋃ j ∈ s', S j) → m) ((↑) : T → n)).row) ≤
+        span K (range (M.submatrix ((↑) : S i → m) ((↑) : T → n)).row) ⊔
+          span K (range (M.submatrix ((↑) : ↥(⋃ j ∈ s', S j) → m) ((↑) : T → n)).row) := by
+      rw [Submodule.span_le]
+      rintro _ ⟨⟨x, hx⟩, rfl⟩
+      rcases hx with hx1 | hx2
+      · exact Submodule.mem_sup_left (Submodule.subset_span ⟨⟨x, hx1⟩, rfl⟩)
+      · exact Submodule.mem_sup_right (Submodule.subset_span ⟨⟨x, hx2⟩, rfl⟩)
+    have hadd := Submodule.finrank_add_le_finrank_add_finrank
+      (span K (range (M.submatrix ((↑) : S i → m) ((↑) : T → n)).row))
+      (span K (range (M.submatrix ((↑) : ↥(⋃ j ∈ s', S j) → m) ((↑) : T → n)).row))
+    rw [← blockRank, ← blockRank] at hadd
+    rw [hun, blockRank]
+    exact ((Submodule.finrank_mono hspan).trans hadd).trans (Nat.add_le_add_left ih _)
+
+/-- Union subadditivity of `Matrix.cutRank` over finite families of index sets. -/
+theorem cutRank_biUnion_le_sum [Finite ι] {α : Type*} (s : Finset α) (S : α → Set ι) :
+    M.cutRank (⋃ i ∈ s, S i) ≤ ∑ i ∈ s, M.cutRank (S i) := by
+  have h1 := blockRank_biUnion_left_le M s S (⋃ i ∈ s, S i)ᶜ
+  have h2 : (∑ i ∈ s, M.blockRank (S i) (⋃ j ∈ s, S j)ᶜ) ≤ ∑ i ∈ s, M.cutRank (S i) :=
+    Finset.sum_le_sum fun i hi => M.blockRank_mono_right _ <|
+      Set.compl_subset_compl.mpr fun _ hx => Set.mem_iUnion.mpr ⟨i, Set.mem_iUnion.mpr ⟨hi, hx⟩⟩
+  exact h1.trans h2
 
 end CutRank
 

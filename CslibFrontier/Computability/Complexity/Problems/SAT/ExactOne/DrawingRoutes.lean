@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Geome
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import CslibFrontier.Foundations.Geometry.Orthogonal.Join
 
 /-!
 # Continuous local and exterior routes of the positive drawing compiler

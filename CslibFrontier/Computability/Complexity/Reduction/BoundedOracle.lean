@@ -8,18 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 public import CslibFrontier.Computability.Complexity.FineGrained
 public import CslibFrontier.Computability.Complexity.FineGrained.DisjointInstances
-public import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 public import CslibFrontier.Computability.Complexity.Reduction.Turing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Simulation
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
+import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
@@ -88,12 +87,14 @@ proving:
   and answer length accounting.
 * `Cslib.Complexity.BoundedOracleReduction`: language oracle reduction with explicit query and
   answer length accounting.
-* `Cslib.Complexity.PWithWordOracle`: polynomial time with replies that are words.
+* `Cslib.Complexity.PWithWordOracle`, `Cslib.Complexity.NPWithWordOracle`: polynomial time and
+  nondeterministic polynomial time with replies that are words.
 
 ## Main results
 
 * `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_wordOracle`,
-  `Cslib.Complexity.PWithWordOracle_subset_PWithOracle`: a word oracle computable in polynomial
+  `Cslib.Complexity.PWithWordOracle_subset_PWithOracle`,
+  `Cslib.Complexity.NPWithWordOracle_subset_NPWithOracle`: a word oracle computable in polynomial
   time relative to an oracle language can be replaced by that language.
 
 * `Turing.MultiTapePTM.computableInPolyTime_run_word`,
@@ -986,6 +987,24 @@ theorem PWithWordOracle_subset_PWithOracle {α : Type} {A : Set (List Bool)}
     (enc : α ↪ List Bool) : PWithWordOracle V enc ⊆ PWithOracle A enc := by
   rintro L ⟨program, hprogram, hL⟩
   exact ⟨_, .of_wordOracle hV hprogram, hL⟩
+
+/-- The problems with verifiers decidable in polynomial time when each request is answered by the
+word that the function `V` assigns to the requested word, and polynomially long certificates:
+`Cslib.Complexity.NPWithOracle` with replies that are words rather than single bits. -/
+@[expose]
+def NPWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ (p : Polynomial ℕ) (v : α × List Bool → Bool),
+    {x | v x = true} ∈ PWithWordOracle V (encProd enc encBits) ∧ IsVerifier enc p v L}
+
+/-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
+nothing beyond nondeterministic polynomial time relative to `A`. -/
+theorem NPWithWordOracle_subset_NPWithOracle {α : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    (enc : α ↪ List Bool) : NPWithWordOracle V enc ⊆ NPWithOracle A enc := by
+  rintro L ⟨p, v, hv, hL⟩
+  obtain ⟨f, hf, h⟩ := PWithWordOracle_subset_PWithOracle hV _ hv
+  have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (h x).symm
+  exact ⟨p, v, e ▸ hf, hL⟩
 
 /-! ### `BoundedOracleReduction`: language oracle reductions with explicit call profiles -/
 

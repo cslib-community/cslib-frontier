@@ -212,16 +212,16 @@ and the bit fetched so far. -/
 abbrev PassState (σ : Type*) := σ × ℕ × Option Bool
 
 /-- Scanning one input bit: count the position, and fetch the bit if it is the queried one. -/
-def passNext (p : PassState σ × Bool) : PassState σ :=
-  (p.1.1, p.1.2.1 + 1, if decide (p.1.2.1 = M.query p.1.1) then some p.2 else p.1.2.2)
+def passNext : PassState σ × Bool → PassState σ
+  | ((s, pos, fd), b) => (s, pos + 1, if decide (pos = M.query s) then some b else fd)
 
 /-- The word emitted at the end of a pass: that of the simulated step. -/
-def passEmit (q : PassState σ) : List Bool :=
-  if M.halted q.1 then [] else M.emit (q.1, q.2.2)
+def passEmit : PassState σ → List Bool
+  | (s, _, fd) => if M.halted s then [] else M.emit (s, fd)
 
 /-- The end of a pass: the simulated step, with the counter and the fetched bit reset. -/
-def passEnd (q : PassState σ) : PassState σ :=
-  (if M.halted q.1 then q.1 else M.next (q.1, q.2.2), 0, none)
+def passEnd : PassState σ → PassState σ
+  | (s, _, fd) => (if M.halted s then s else M.next (s, fd), 0, none)
 
 /-- Another pass follows while the machine has not halted. -/
 def passCont (q : PassState σ) : Bool := !M.halted q.1
@@ -324,7 +324,8 @@ open MultiTapeTM
 /-! ### Logarithmic space -/
 
 theorem length_encPass_le {τ : Type} (encS : τ ↪ List Bool) (q : PassState τ) :
-    (encPass encS q).length ≤ 2 * (encS q.1).length + 2 * (encNat q.2.1).length + 4 := by
+    let (s, j, _) := q
+    (encPass encS q).length ≤ 2 * (encS s).length + 2 * (encNat j).length + 4 := by
   obtain ⟨s, j, fd⟩ := q
   have : (encSilentOption encBool fd).length ≤ 2 := by cases fd <;> simp
   enc_len
@@ -403,10 +404,9 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     refine (length_encPass_le encS _).trans ?_
     have h₁ := hS' a i
     have h₂ := (length_encNat_le_log2 hj).trans (hlog a)
-    have := hS1 a
     simp only at h₂ ⊢
     rw [hK]
-    nlinarith
+    nlinarith only [h₁, h₂, hS1 a]
   have hlenP (a : α) (i : ℕ) :
       (encPass encS (passState (initial a) (passNext M) (passEnd M)
         (enc a) i)).length ≤ K * S a := by
@@ -493,7 +493,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   · intro a i hi j hj
     have h := hlenQ a i hj.le
     simp only [length_encProd, encBool_apply, List.length_singleton] at h ⊢
-    nlinarith
+    nlinarith only [h, hS1 a]
   · intro a i hi
     refine le_trans ?_ (Finset.single_le_sum (fun _ _ => Nat.zero_le _)
       (Finset.mem_range.mpr (Nat.lt_succ_of_le hi)))
@@ -501,16 +501,14 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
   · intro a i hi
     have h₁ := hlenQ a i (le_refl (enc a).length)
     have h₂ := hlenP a (i + 1)
-    have := hS1 a
-    nlinarith
+    nlinarith only [h₁, h₂, hS1 a]
   · intro a i hi j hj
     exact (hlenQ a i hj).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
   · intro a
     exact (hlenP a _).trans (Nat.mul_le_mul_right _ (Nat.le_succ K))
   · intro a j hj
-    have := hS1 a
     simp only [encBool_apply, List.length_singleton]
-    nlinarith
+    nlinarith only [hS1 a]
   obtain ⟨c, h⟩ := key
   refine ⟨_, c * (2 * cI + cF * (K + 1) +
       (2 * cN + cPE + cPN + cC + 4) * (2 * K + 3) + (K + 1) + 1),
@@ -524,7 +522,7 @@ theorem computableInSpaceFrom {α β : Type} {enc : α ↪ List Bool} {encOut : 
     (enc a) (time a - 1 + 1))).length = E at *
   rw [Nat.mul_assoc]
   refine Nat.mul_le_mul_left c ?_
-  nlinarith
+  nlinarith only [h₁, hL, hInit]
 
 /-- The fixed-start case of `computableInSpaceFrom` uses the machine's own initial state. -/
 theorem computableInSpace {α β : Type} {enc : α ↪ List Bool} {encOut : β ↪ List Bool}

@@ -120,9 +120,46 @@ example : run { doubled with labels := [false] } = none := by decide
 example : run { doubled with labels := doubled.labels ++ [false] } = none := by decide
 
 -- Step 4b compares the original constraint even when the copied expansions differ in time.
-example : scan [0] [((0, 0, 0), [(0, 1, 1)])] (0, 2, 2) [] [(0, 1, 1)] =
-    ([], none) := by decide
-example : parentConstraint [((0, 0, 0), [(0, 1, 1)])] 1 = some 0 := by decide
+example : scan [0] [⟨(0, 0, 0), [(0, 1, 1)]⟩] (0, 2, 2) [] [(0, 1, 1)] =
+    ⟨[], none⟩ := by decide
+example : parentConstraint [⟨(0, 0, 0), [(0, 1, 1)]⟩] 1 = some 0 := by decide
+
+-- Migrated record encodings preserve the exact former right-nested tuple wire layouts.
+example (a : Cslib.Complexity.CSP.EdgeAugmenting.Record)
+    (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+    encWorkExpansion ⟨a, os⟩ =
+      Turing.MultiTapeTM.encProd Cslib.Complexity.CSP.EdgeAugmenting.encRecord
+        (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord) (a, os) :=
+  rfl
+
+example (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record)
+    (m : Option Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+    encScanState ⟨os, m⟩ =
+      Turing.MultiTapeTM.encProd
+        (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
+        (Turing.MultiTapeTM.encSilentOption Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
+        (os, m) :=
+  rfl
+
+example (a b : Cslib.Complexity.CSP.EdgeAugmenting.Record)
+    (os : List Cslib.Complexity.CSP.EdgeAugmenting.Record) :
+    encEvent ⟨a, os, b⟩ =
+      Turing.MultiTapeTM.encProd Cslib.Complexity.CSP.EdgeAugmenting.encRecord
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
+          Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
+        (a, os, b) :=
+  rfl
+
+example (log : WorkLog) (rem : List Cslib.Complexity.CSP.EdgeAugmenting.Record)
+    (status : Option (Option Event)) :
+    encState ⟨log, rem, status⟩ =
+      Turing.MultiTapeTM.encProd encWorkLog
+        (Turing.MultiTapeTM.encProd
+          (Turing.MultiTapeTM.encList Cslib.Complexity.CSP.EdgeAugmenting.encRecord)
+          (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encSilentOption encEvent)))
+        (log, rem, status) :=
+  rfl
 
 -- Invalid positions reject in exhausted logs, partial current copies and meeting outputs.
 example : decode doubled.body (.inl [⟨2 ^ 100, []⟩]) = none := by decide

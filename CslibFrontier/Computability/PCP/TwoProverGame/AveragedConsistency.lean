@@ -60,7 +60,7 @@ uniform dummy string. The verifier reads only the answer coordinate for the chos
 
 variable [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜] [Algebra ℂ 𝒜]
   [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
   [Module ℚ≥0 𝒜]
 
 /-- The decoded observable averaged over the dummy string at a fixed basis and checked string. -/
