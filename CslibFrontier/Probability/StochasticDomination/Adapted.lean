@@ -13,6 +13,7 @@ public import Mathlib.Probability.Kernel.IonescuTulcea.Traj
 public import Mathlib.Probability.Process.Filtration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.PullOut
 import Mathlib.MeasureTheory.Function.ConditionalExpectation.Real
 import Mathlib.Probability.Process.Adapted
@@ -301,8 +302,8 @@ private theorem pbValue_zero_Ici_eq_real (ps : List I) (r : ℕ) :
         (Set.Ici r).indicator (⇑(PMF.poissonBinomial ps)) j :=
     tsum_eq_sum fun j hj => by
       simp [PMF.poissonBinomial_eq_zero_of_lt (by simpa using hj : ps.length < j)]
-  rw [hfin, ENNReal.toReal_sum fun j _ => by
-    dsimp only [Set.indicator]; split_ifs <;> simp [PMF.apply_ne_top]]
+  rw [hfin]
+  ennreal_to_real
   refine Finset.sum_congr rfl fun j _ => ?_
   by_cases hj : r ≤ j <;> simp [hj]
 
@@ -333,8 +334,7 @@ private theorem Ici_le_of_measureReal_le {μ ν : Measure ℕ} [IsFiniteMeasure 
     {r : ℕ} (h : μ.real (Set.Ici r) ≤ ν.real (Set.Ici r)) :
     μ (Set.Ici r) ≤ ν (Set.Ici r) := by
   rw [measureReal_def, measureReal_def] at h
-  exact (ENNReal.ofReal_toReal (measure_ne_top _ _)).symm.trans_le
-    ((ENNReal.ofReal_le_ofReal h).trans_eq (ENNReal.ofReal_toReal (measure_ne_top _ _)))
+  ennreal_to_real using h
 
 /-- **Adapted Poisson-binomial domination (lower envelope)**: if `A t` is `ℱ (t + 1)`-measurable
 and `P[A t | ℱ t] ≥ ps[t]` a.e. for all `t < ps.length`, then the law of `adaptedCount A ps.length`
@@ -839,10 +839,8 @@ private theorem abs_tsum_pmf_mul_le_one {α : Type*} (p : PMF α) (F : α → �
 
 private theorem tsum_indicator_pmf_toReal {α : Type*} (p : _root_.PMF α) (s : Set α) :
     (∑' a : α, s.indicator (fun a => (p a).toReal) a) = (p.toOuterMeasure s).toReal := by
-  classical
-  rw [PMF.toOuterMeasure_apply, ENNReal.tsum_toReal_eq fun a => by
-    by_cases ha : a ∈ s <;> simp [ha, PMF.apply_ne_top]]
-  exact tsum_congr fun a => by by_cases ha : a ∈ s <;> simp [ha]
+  rw [PMF.toOuterMeasure_apply]
+  ennreal_to_real
 
 private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α : Type*}
     (step : ∀ t : ℕ, (Fin t → α) → PMF α) (E : ∀ t : ℕ, (Fin t → α) → Set α)
@@ -854,11 +852,7 @@ private theorem seqCount_stochasticallyDominates_poissonBinomial_of_length {α :
   subst hlen
   rw [stochasticallyDominates_nat_iff_Ici]
   intro r
-  rw [← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top (poissonBinomial ps) (Set.Ici r)),
-    ← ENNReal.ofReal_toReal
-      (PMF.toOuterMeasure_ne_top ((seqProcess step ps.length).map (seqCount E ps.length))
-        (Set.Ici r))]
-  refine ENNReal.ofReal_le_ofReal ?_
+  ennreal_to_real
   let f : ℕ → ℝ := (Set.Ici r).indicator (fun _ => 1)
   have hf_mono : Monotone f := Cslib.Probability.monotone_indicator_Ici r
   have hC : ∀ j, |f j| ≤ 1 := Cslib.Probability.abs_indicator_Ici_le_one r
