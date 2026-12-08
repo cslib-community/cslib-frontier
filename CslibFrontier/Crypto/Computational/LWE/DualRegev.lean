@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Decoding
 public import CslibFrontier.Crypto.Computational.LWE.KeyGen
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Probability.BitString.SubsetSum.Matrix
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Dual-Regev public-key encryption and preimage-sampleable trapdoors
@@ -191,18 +192,14 @@ noncomputable def encrypt {n m w : ℕ} (η : ℕ) (pk : PublicKey n m w) (μ : 
 theorem mem_support_keyGen {n m w : ℕ} {pk : PublicKey n m w} {e : Fin m → ℤ}
     (hkeys : (pk, e) ∈ (ProbComp.eval (keyGen n m w)).support) :
     pk = publicKeyOf pk.matrix e ∧ ∀ i, (e i).natAbs ≤ 1 := by
-  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, Prod.mk.injEq] at hkeys
-  obtain ⟨A, -, bits, -, rfl, rfl⟩ := hkeys
+  supp_cases hkeys [keyGen] with ⟨A, _, bits, _, rfl, rfl⟩
   exact ⟨rfl, fun i => by simpa using Bool.toNat_le (bits i)⟩
 
 /-- Supported ciphertexts are encryptions with errors bounded by `η`. -/
 theorem mem_support_encrypt {n m w η : ℕ} {pk : PublicKey n m w} {μ : Bool} {c : Ciphertext m w}
     (hc : c ∈ (ProbComp.eval (encrypt η pk μ)).support) :
     ∃ s x x₀, (∀ i, (x i).natAbs ≤ η) ∧ x₀.natAbs ≤ η ∧ c = encryptWithCoins pk μ s x x₀ := by
-  simp only [encrypt, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
-    PMF.mem_support_pure_iff, ProbComp.mem_support_replicateFin_iff] at hc
-  obtain ⟨s, -, x, hx, x₀, hx₀, rfl⟩ := hc
+  supp_cases hc [encrypt, ProbComp.mem_support_replicateFin_iff] with ⟨s, _, x, hx, x₀, hx₀, rfl⟩
   exact ⟨s, x, x₀, fun i => (ProbComp.mem_support_sampleCenteredBinomial_iff η (x i)).mp (hx i),
     (ProbComp.mem_support_sampleCenteredBinomial_iff η x₀).mp hx₀, rfl⟩
 
