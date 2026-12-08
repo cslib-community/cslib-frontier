@@ -73,7 +73,7 @@ example [CommSemiring R] (p : MvPolynomial σ R) (h : ∀ q : MvPolynomial σ R,
     p.totalDegree ≤ 0 := by
   total_degree
 
-example [CommRing R] {n d k : ℕ} (i : σ) (s : Finset σ) (f : σ → MvPolynomial τ R)
+example [CommRing R] {n d k : ℕ} (i j : σ) (s : Finset σ) (f : σ → MvPolynomial τ R)
     (hf : ∀ a ∈ s, (f a).totalDegree ≤ k) (g : ℕ → MvPolynomial σ R)
     (hg : ∀ r, (g r).totalDegree ≤ r) (p : MvPolynomial σ R) (hp : p.totalDegree ≤ d) :
     (p - C (0 : R)).totalDegree ≤ d ∧
@@ -88,6 +88,12 @@ example [CommRing R] {n d k : ℕ} (i : σ) (s : Finset σ) (f : σ → MvPolyno
   let q := p - C (0 : R)
   let shift (a : MvPolynomial σ R) := a - C (0 : R)
   have _ : (shift p).totalDegree ≤ d := by total_degree
+  let z : MvPolynomial σ R := X j - X j
+  let r := p + 0
+  have _ : z.totalDegree ≤ z.totalDegree ∧ (z + 0).totalDegree ≤ z.totalDegree ∧
+      (X i * z).totalDegree ≤ 1 + z.totalDegree ∧ (z ^ k).totalDegree ≤ k * z.totalDegree ∧
+      (X i * r).totalDegree ≤ 1 + r.totalDegree :=
+    ⟨by total_degree, by total_degree, by total_degree, by total_degree, by total_degree⟩
   change q.totalDegree ≤ d
   total_degree
 

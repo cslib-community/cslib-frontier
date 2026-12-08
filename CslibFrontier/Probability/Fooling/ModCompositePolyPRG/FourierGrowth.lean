@@ -500,8 +500,6 @@ private theorem totalDegree_shift_sub_le {R : Type*} [CommRing R] {ι : Type*} {
       set Qp := ∏ i ∈ T, (MvPolynomial.X i : MvPolynomial ι R) ^ s i
       have hid : A * P - B * Qp = (A - B) * P + B * (P - Qp) := by ring
       rw [hid]
-      have hdegP : P.totalDegree ≤ ∑ i ∈ T, s i := by dsimp only [P]; total_degree
-      have hdegB : B.totalDegree ≤ s a := by dsimp only [B]; total_degree
       refine (MvPolynomial.totalDegree_add _ _).trans (max_le ?_ ?_)
       · rcases Nat.eq_zero_or_pos (s a) with h0 | hpos
         · have : A - B = 0 := by simp [A, B, h0]

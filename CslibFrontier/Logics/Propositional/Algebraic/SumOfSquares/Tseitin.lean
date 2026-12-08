@@ -740,6 +740,8 @@ private theorem eqIdealDeg_pmLit_mul_pmMix (F : List (MvPolynomial E R))
       (pmLit (R := R) a i * pmMix a B T - if i ∈ T then C (2 : R) * pmMix a B T else 0) := by
   have hBpos : 1 ≤ #B := card_pos.2 ⟨i, hi⟩
   have hcs := card_sdiff_add_card_eq_card hT
+  have := totalDegree_pmLit_le (R := R) a
+  have := totalDegree_pmDual_le (R := R) a
   by_cases hiT : i ∈ T
   · simp only [hiT, ↓reduceIte]
     let rest : MvPolynomial E R :=
@@ -756,11 +758,9 @@ private theorem eqIdealDeg_pmLit_mul_pmMix (F : List (MvPolynomial E R))
         _ = (1 * (X i ^ 2 - 1)) * rest := by rw [pmLit_sq_sub_two]
         _ = rest * (X i ^ 2 - 1) := by ring
     rw [hid]
-    have h1 := totalDegree_prod_pmLit_le (R := R) a (T.erase i)
-    have h2 := totalDegree_prod_pmDual_le (R := R) a (B \ T)
     have hce := card_erase_of_mem hiT
     have hpos : 1 ≤ #T := card_pos.2 ⟨i, hiT⟩
-    exact eqIdealDeg_of_mem rest (X i ^ 2 - 1) (hX i) (by dsimp only [rest]; total_degree)
+    exact eqIdealDeg_of_mem rest (X i ^ 2 - 1) (hX i) (by total_degree)
   · simp only [hiT, ↓reduceIte, sub_zero]
     have hiBT : i ∈ B \ T := mem_sdiff.2 ⟨hi, hiT⟩
     let rest : MvPolynomial E R :=
@@ -776,11 +776,9 @@ private theorem eqIdealDeg_pmLit_mul_pmMix (F : List (MvPolynomial E R))
         _ = ((-1) * (X i ^ 2 - 1)) * rest := by rw [pmLit_mul_pmDual]
         _ = (-rest) * (X i ^ 2 - 1) := by ring
     rw [hid]
-    have h1 := totalDegree_prod_pmLit_le (R := R) a T
-    have h2 := totalDegree_prod_pmDual_le (R := R) a ((B \ T).erase i)
     have hce := card_erase_of_mem hiBT
     have hpos : 1 ≤ #(B \ T) := card_pos.2 ⟨i, hiBT⟩
-    exact eqIdealDeg_of_mem (-rest) (X i ^ 2 - 1) (hX i) (by dsimp only [rest]; total_degree)
+    exact eqIdealDeg_of_mem (-rest) (X i ^ 2 - 1) (hX i) (by total_degree)
 
 private theorem eqIdealDeg_sum_pmLit_mul_pmMix (F : List (MvPolynomial E R))
     (hX : ∀ i, X i ^ 2 - 1 ∈ F) (a : E → Bool) {B T : Finset E} (hT : T ⊆ B) :

@@ -174,7 +174,6 @@ private lemma exists_polyBSMProtocol_block {n t m : ℕ} (ht : 1 ≤ t)
       else
         MvPolynomial.C coeffS
   have hblock_deg : ∀ side a r, (blockPoly side a r).totalDegree ≤ 1 := fun side a r => by
-    dsimp only [blockPoly]
     total_degree
     split_ifs <;> total_degree
   have hblock_eval : ∀ (side : Fin m → Fin m ⊕ Fin m) (env : Fin m ⊕ Fin m → R)

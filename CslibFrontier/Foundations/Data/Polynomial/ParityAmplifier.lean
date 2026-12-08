@@ -14,7 +14,6 @@ public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Polynomial.BigOperators
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.Data.Int.ModEq
-import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -622,7 +621,9 @@ theorem totalDegree_evalInt_of_natDegree_le_one {σ R : Type*} [CommRing R] {q :
     (evalInt y q).totalDegree ≤ d := by
   rw [evalInt, eq_X_add_C_of_natDegree_le_one hq, eval₂_add, eval₂_mul, eval₂_X, eval₂_C, eval₂_C]
   simp only [eq_intCast, ← zsmul_one, smul_mul_assoc, one_mul]
-  total_degree
+  exact (MvPolynomial.totalDegree_add _ _).trans (max_le
+    ((MvPolynomial.totalDegree_smul_le _ _).trans hy)
+    ((MvPolynomial.totalDegree_smul_le _ _).trans (by simp)))
 
 /-- Evaluating `hPoly = X ^ 2 - X` at `y : MvPolynomial σ R` of total degree at most `d` gives
 a polynomial of total degree at most `2 * d`. -/
@@ -630,7 +631,8 @@ theorem totalDegree_evalInt_hPoly_le {σ R : Type*} [CommRing R] {y : MvPolynomi
     (hy : y.totalDegree ≤ d) :
     (evalInt y hPoly).totalDegree ≤ 2 * d := by
   rw [evalInt_hPoly]
-  total_degree
+  refine (MvPolynomial.totalDegree_sub (y ^ 2) y).trans (max_le ?_ (hy.trans (by omega)))
+  exact (MvPolynomial.totalDegree_pow y 2).trans (Nat.mul_le_mul_left 2 hy)
 
 /-- For `y : MvPolynomial σ R` of total degree at most `d`, the `V ^ s`-coefficient of
 `parityFactor ℓ y` has total degree at most `d + 2 * d * s`. -/

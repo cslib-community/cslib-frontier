@@ -64,8 +64,9 @@ private meta def inAtoms (atoms : Array Expr) (p : Expr) : MetaM Bool :=
   atoms.anyM fun a => withNewMCtxDepth <| withTransparency .reducible (isDefEq a p)
 
 /-- Expand one layer of core beta/`letE` reduction or a local `let`/`set` binding, without
-unfolding global definitions. -/
-private meta def expandNonAtom? (p : Expr) : MetaM (Option Expr) := do
+unfolding global definitions or terms in `avoid`. -/
+private meta def expandNonAtom? (avoid : Array Expr) (p : Expr) : MetaM (Option Expr) := do
+  if ← inAtoms avoid p then return none
   let p' := (← whnfCore p).consumeMData
   if p' != p then return some p'
   if let .fvar id := p.getAppFn then
@@ -172,8 +173,7 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (useHypBounds a
         return (b, pf, true, (totalDegreeInfo? b).isSome)
     let td ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p]
     return (td, ← mkAppM ``le_refl #[td], false, false)
-  if allowAtom then
-    if ← inAtoms atoms p then return ← mkAtom
+  if allowAtom && ((← inAtoms atoms p) || (← inAtoms avoid p)) then return ← mkAtom
   if let some (a, comb, h) ← peelUnary? p then
     let (R', σ', inst') :=
       match (← inferType h).le?.bind fun (_, _, rhs) => totalDegreeInfo? rhs with
@@ -188,7 +188,7 @@ private meta partial def boundOf (atoms avoid seen : Array Expr) (useHypBounds a
   let fallback : MetaM (Expr × Expr × Bool × Bool) := do
     if let some (b, pf) ← lookupLocalBound? p avoid allowTdRhs seen then
       return (b, pf, true, (totalDegreeInfo? b).isSome)
-    if let some p' ← expandNonAtom? p then
+    if let some p' ← expandNonAtom? avoid p then
       return ← boundOf atoms avoid seen useHypBounds allowTdRhs R σ inst true p'
     mkAtom
   match_expr p with
@@ -289,7 +289,7 @@ private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (allowAtom
   let some (R, σ, inst, p) := totalDegreeInfo? lhs | return ([g], false)
   let finish (g : MVarId) : TacticM (List MVarId × Bool) := do
     let rem ← tryCloseNatGoal g; return (rem, rem.isEmpty)
-  if ← inAtoms atoms p then
+  if (← inAtoms atoms p) || (← inAtoms avoid p) then
     let (rem, done) ← finish g
     if done || allowAtom then return (rem, done)
   let recurse (gs : List MVarId) : TacticM (List MVarId × Bool) := do
@@ -305,7 +305,7 @@ private meta partial def reduceLeGoal (atoms avoid seen : Array Expr) (allowAtom
     let gs ← g.applyConst ``MvPolynomial.totalDegree_finsetSum_le
     recurse (← gs.mapM fun sg => return (← sg.introN 2).2)
   | _ =>
-    if let some p' ← expandNonAtom? p then
+    if let some p' ← expandNonAtom? avoid p then
       let s ← saveState
       let newTd ← mkAppOptM ``MvPolynomial.totalDegree #[some R, some σ, some inst, some p']
       let g' ← g.replaceTargetDefEq (← mkAppM ``LE.le #[newTd, rhs])

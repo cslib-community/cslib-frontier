@@ -196,12 +196,10 @@ private theorem prod_add_C_eq_prod_add_rem {K : Type*} [CommRing K] {ι σ : Typ
   induction s using Finset.induction_on with
   | empty => exact ⟨0, by simp, Or.inl rfl⟩
   | @insert a s ha ih =>
-    obtain ⟨R, hprod, hR⟩ := ih fun x hx => hf x (Finset.mem_insert_of_mem hx)
+    have hfs : ∀ x ∈ s, (f x).totalDegree ≤ 1 := fun x hx => hf x (Finset.mem_insert_of_mem hx)
+    obtain ⟨R, hprod, hR⟩ := ih hfs
     have hfa : (f a).totalDegree ≤ 1 := hf a (Finset.mem_insert_self a s)
-    have hprod_deg : (∏ x ∈ s, f x).totalDegree ≤ s.card := by
-      total_degree
-      exact (Finset.sum_le_card_nsmul s _ 1 fun x hx =>
-        hf x (Finset.mem_insert_of_mem hx)).trans_eq (by simp)
+    have hprod_deg : (∏ x ∈ s, f x).totalDegree ≤ s.card := by total_degree
     refine ⟨f a * R + MvPolynomial.C (c a) * (∏ x ∈ s, f x) + MvPolynomial.C (c a) * R, ?_, ?_⟩
     · rw [Finset.prod_insert ha, Finset.prod_insert ha, hprod]
       ring
