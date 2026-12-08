@@ -10,14 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.State
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Data.List.GetD
 
 /-!
 # Forbidden Merkle digests, out-of-order Fiat–Shamir targets, and bad-state bounds for `bcsMemoize`
