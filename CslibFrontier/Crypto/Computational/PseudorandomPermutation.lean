@@ -20,7 +20,6 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Primitives.PRP.Finite
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Sum.Lift
-import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 
@@ -378,8 +377,7 @@ theorem isPPTOn_prpRealGame {adversary : OracleDistinguisher}
     (hadversary : IsOraclePPT encBool adversary) :
     IsPPTOn encUnary encBool (E.prpRealGame adversary) :=
   isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
-    (fun n key request => E.encrypt n key request.2)
-    (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
+    (fun n key request => E.encrypt n key request.2) (by polytime)
     fun n key _ hkey hq => E.length_encrypt n key _ hkey hq
 
 /-- The real chosen-ciphertext experiment is uniformly strict PPT for every oracle-PPT
@@ -389,10 +387,7 @@ theorem isPPTOn_strongPRPRealGame {adversary : StrongPRPDistinguisher}
     IsPPTOn encUnary encBool (E.strongPRPRealGame adversary) :=
   isPPTOn_keyedOracleGame hadversary E.keyLen_polyTime E.blockLen_polyTime
     (fun n key request =>
-      if request.1 then E.decrypt n key request.2 else E.encrypt n key request.2)
-    (ComputableInPolyTime.ite (by fun_prop)
-      (E.computableInPolyTime_decrypt_comp (by fun_prop) (by fun_prop) (by fun_prop))
-      (E.computableInPolyTime_encrypt_comp (by fun_prop) (by fun_prop) (by fun_prop)))
+      if request.1 then E.decrypt n key request.2 else E.encrypt n key request.2) (by polytime)
     fun n key ⟨inverse, _⟩ hkey hq => by
       cases inverse
       · exact E.length_encrypt n key _ hkey hq

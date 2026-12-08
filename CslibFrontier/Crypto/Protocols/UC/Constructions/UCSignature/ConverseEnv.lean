@@ -331,7 +331,8 @@ private theorem isOraclePPTOn_envWord {forger : Forger}
   have hBody : IsOraclePPTOn (encProd encEnvParam encBits) encBool (envBody forger) :=
     (isOraclePPTOn_envRun hforger).bind_with
       (second := fun a out => envPost (a, out)) isOraclePPTOn_envPost
-  have _ := computable_replyHasKey; have _ := computable_replyGetKey
+  have _ := computable_replyHasKey
+  have _ := computable_replyGetKey
   have hKey := isOraclePPTOn_handshake (encIn := encEnvParam)
     (q1 := fun _ : EnvParam => ((0 : Fin 2), SigInput.keyGen)) .tickKeyGen (0, .pollKey)
     (limit := fun e : EnvParam => e.replyBound) (.const _) (by polytime)

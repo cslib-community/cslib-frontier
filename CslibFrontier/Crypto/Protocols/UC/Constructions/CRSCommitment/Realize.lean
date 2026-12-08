@@ -416,11 +416,11 @@ private theorem computable_netReply (F : PrimeOrderGroupFamily) (C : Finset (Fin
   let eCRS := encSum (encSilentOption encCRSTriple) encCRSTriple
   have hraw {r : α → CRSCommitNetR} (hr : ComputableInPolyTime r enc crsCommitRawNetPort.reply) :
       ComputableInPolyTime (fun a => crsCommitRealNetPort.reply (.inr (.inl (r a)))) enc encBits :=
-    (by dsimp only [crsCommitRealNetPort, WordPort.sum]; polytime : ComputableInPolyTime
+    (by polytime [crsCommitRealNetPort, WordPort.sum] : ComputableInPolyTime
       (fun a => (Sum.inr (.inl (r a)) : _)) enc crsCommitRealNetPort.reply).encoding_comp
   have hcrsR {r : α → Option CRSTriple ⊕ CRSTriple} (hr : ComputableInPolyTime r enc eCRS) :
       ComputableInPolyTime (fun a => crsCommitRealNetPort.reply (.inr (.inr (r a)))) enc encBits :=
-    (by dsimp only [crsCommitRealNetPort, WordPort.sum]; polytime : ComputableInPolyTime
+    (by polytime [crsCommitRealNetPort, WordPort.sum] : ComputableInPolyTime
       (fun a => (Sum.inr (.inr (r a)) : _)) enc crsCommitRealNetPort.reply).encoding_comp
   have hmem : ComputableInPolyTime (fun a => decide (i a ∈ C)) enc encBool :=
     (ComputableInPolyTime.of_finite (fun j : Fin 2 => decide (j ∈ C))).comp hi
@@ -639,10 +639,10 @@ private theorem isPPTOn_fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (
       (by polytime [eH, encHandlerCall]) fun c => ?_
     rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
     · exact computable_partyStep F C hdesc hcrs
-        (by dsimp only [WordInterface.net]; polytime [eH, encHandlerCall])
+        (by polytime [WordInterface.net, eH, encHandlerCall])
         (by polytime [eH, encHandlerCall]) (by polytime [eH, encHandlerCall])
     · exact computable_netStep F C hdesc hcrs
-        (by dsimp only [WordInterface.net]; polytime [eH, encHandlerCall])
+        (by polytime [WordInterface.net, eH, encHandlerCall])
         (by polytime [eH, encHandlerCall])
   exact (F.isPPTOn_sampleExp (F.encDDHInput_secParam_polyTime hx)
     (F.encDDHInput_groupParameters_polyTime hx)).map_with hstep
@@ -744,10 +744,10 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
     (hdraw : IsPPTOn encUnary encBits draw) :
     (fixedCRSRun F C Z draw).IsPPT := by
   let pairEnc := encProd F.encDDHInput encBits
-  have hsec := F.encDDHInput_secParam_polyTime (by polytime :
-    ComputableInPolyTime (Prod.fst : F.DDHInput × List Bool → F.DDHInput) pairEnc F.encDDHInput)
-  have hdesc := F.encDDHInput_groupParameters_polyTime (by polytime :
-    ComputableInPolyTime (Prod.fst : F.DDHInput × List Bool → F.DDHInput) pairEnc F.encDDHInput)
+  have hfst : ComputableInPolyTime (Prod.fst : F.DDHInput × List Bool → F.DDHInput)
+      pairEnc F.encDDHInput := by polytime
+  have hsec := F.encDDHInput_secParam_polyTime hfst
+  have hdesc := F.encDDHInput_groupParameters_polyTime hfst
   have hB := F.computableInPolyTime_elemLenBound hdesc
   have hqLen : ComputableInPolyTime (fun a : F.DDHInput × List Bool =>
       (encNat (F.order a.1.groupParameters)).length) pairEnc encUnary :=
@@ -761,14 +761,11 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
   have hres : ComputableInPolyTime
       (fun p : (F.DDHInput × List Bool) × List Bool => ddhResources F p.1.1 p.2)
       (encProd pairEnc encBits) encUnary := by
-    have hfst : ComputableInPolyTime
-        (Prod.fst : (F.DDHInput × List Bool) × List Bool → F.DDHInput × List Bool)
-        (encProd pairEnc encBits) pairEnc := by polytime
-    have hB' := hB.comp hfst
-    have hq' := hqLen.comp hfst
-    have hw : ComputableInPolyTime (fun p : (F.DDHInput × List Bool) × List Bool => p.2.length)
-        (encProd pairEnc encBits) encUnary := by polytime
-    dsimp only [Function.comp_def] at hB' hq'
+    have hB' := hB.comp (ComputableInPolyTime.fst pairEnc encBits)
+    have hq' := hqLen.comp (ComputableInPolyTime.fst pairEnc encBits)
+    have hw : ComputableInPolyTime
+        (fun p : (F.DDHInput × List Bool) × List Bool => p.2.length)
+        (encProd pairEnc encBits) encUnary := by fun_prop
     unfold ddhResources
     fun_prop
   have hrun := hZ.isPPTOn_runState (oracle := fixedCRSOracle F C)

@@ -132,22 +132,22 @@ private theorem isOraclePPTOn_route
           x.2.2.parents ++ [parent] else x.2.2.parents
       (cascadeFamily inLen family reply ((x.2.1.2.drop cut).drop (inLen x.1.1.1)),
         { x.2.2 with parents })
+    have hupdated : ComputableInPolyTime
+        (fun x : RouterCall =>
+          let parent := x.2.1.2.take (x.1.2 * inLen x.1.1.1)
+          if x.2.2.parents.idxOf parent = x.2.2.parents.length then
+            x.2.2.parents ++ [parent] else x.2.2.parents)
+        encRouterCall (encList encBits) :=
+      ComputableInPolyTime.ite_decide
+        (ComputableInPolyTime.unary_decide_eq hchannel (by polytime)) (by polytime) (by polytime)
     have hfinish : ComputableInPolyTime (fun p => finish p.1 p.2)
         (encProd encRouterCall encBits) (encProd encBits encRouterState) := by
       dsimp only [finish]
-      have hch : ComputableInPolyTime
-          (fun p : RouterCall × List Bool =>
-            p.1.2.2.parents.idxOf (p.1.2.1.2.take (p.1.1.2 * inLen p.1.1.1.1)))
-          (encProd encRouterCall encBits) encUnary := by polytime
-      have hpair : ComputableInPolyTime
-          (fun p : RouterCall × List Bool =>
-            (p.2, (p.1.2.1.2.drop (p.1.1.2 * inLen p.1.1.1.1)).drop (inLen p.1.1.1.1)))
-          (encProd encRouterCall encBits) (encProd encBits encBits) := by polytime
-      exact (hCascade.comp hpair).prod
-        (encRouterState_mk_polyTime
-          (ComputableInPolyTime.ite_decide
-            (ComputableInPolyTime.unary_decide_eq hch (by polytime)) (by polytime) (by polytime))
+      refine ComputableInPolyTime.prod (hCascade.comp (g := fun p : RouterCall × List Bool =>
+          (p.2, (p.1.2.1.2.drop (p.1.1.2 * inLen p.1.1.1.1)).drop (inLen p.1.1.1.1)))
           (by polytime))
+        (encRouterState_mk_polyTime
+          (hupdated.comp (ComputableInPolyTime.fst encRouterCall encBits)) (by polytime))
     simpa only [forwardChild, finish, bind_pure_comp, Functor.map_map, Function.comp_def] using
       (IsOraclePPTOn.query_take (input := encRouterCall) () hword
         (limit := fun x => x.1.1.1) (by polytime)).map_with (f := finish) hfinish

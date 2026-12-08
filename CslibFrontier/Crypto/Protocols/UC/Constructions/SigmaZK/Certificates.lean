@@ -195,11 +195,9 @@ private noncomputable def sigmaZKSimCertificate (cfg : SigmaZKParams W X T E Z)
   { codec _ _ := wc
     init := (ComputableInPolyTime.const (wc.enc {})).isPPTOn.congr fun _ => by
       simp [sigmaZKSim]; rfl
-    normalize := by
-      have _ := computable_rawToPadded (encX := encX) (encT := encT) (encE := encE) (encZ := encZ)
-        B.padK B.ds
-      have _ := computable_decodeToRaw B.padK B.ds decX decT decE decZ
-      polytime
+    normalize := (computable_rawToPadded B.padK B.ds).comp
+      ((computable_decodeToRaw B.padK B.ds decX decT decE decZ).comp
+        (ComputableInPolyTime.snd (encPPTParam 2) encBits))
     handle := by
       have _ := realP.queryDecoder.computableInPolyTime
       have _ := computable_decodeToRaw B.padK B.ds decX decT decE decZ

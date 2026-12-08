@@ -140,18 +140,16 @@ private theorem isOraclePPT_prefixFreeCollisionReduction {width outLen : ℕ →
     have _ := PRF.computableInPolyTime_separatingWordBlock
     have hrun := hguess.preprocess (input := encProd encUnary encBits)
       (prepare := fun p : ℕ × List Bool => (p.1, p.1)) (by polytime)
-    have hleft : IsOraclePPTOn encStage encBits fun p =>
-        List.take (cap p.1.1 (p.2.first ++
-          PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second)) <$>
-          ProbOracleComp.query ((),
-            p.2.first ++ PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second) :=
+    let mkQuery (pick : CollisionGuess (List Bool) → List Bool)
+        (hpick : ComputableInPolyTime (fun p : (ℕ × List Bool) × CollisionGuess (List Bool) =>
+          pick p.2) encStage encBits) : IsOraclePPTOn encStage encBits fun p =>
+          List.take (cap p.1.1 (p.2.first ++
+            PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second)) <$>
+            ProbOracleComp.query ((),
+              pick p.2 ++ PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second) :=
       IsOraclePPTOn.query_take () (by polytime) (by polytime)
-    have hright : IsOraclePPTOn encStage encBits fun p =>
-        List.take (cap p.1.1 (p.2.first ++
-          PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second)) <$>
-          ProbOracleComp.query ((),
-            p.2.second ++ PRF.separatingWordBlock (width p.1.1) p.2.first p.2.second) :=
-      IsOraclePPTOn.query_take () (by polytime) (by polytime)
+    have hleft := mkQuery (·.first) (by polytime)
+    have hright := mkQuery (·.second) (by polytime)
     refine hrun.isOraclePPTOn.bind_with
       (IsOraclePPTOn.cond (by polytime) ?_ (ComputableInPolyTime.const false).isOraclePPTOn)
     apply hleft.bind_with

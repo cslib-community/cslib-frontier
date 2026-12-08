@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTabl
 import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Set.Finite.List

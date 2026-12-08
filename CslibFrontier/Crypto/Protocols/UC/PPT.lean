@@ -552,7 +552,7 @@ theorem IdealFunctionality.IsPPT.toProtocol {n : ℕ} {In Out BackQ BackR : Type
     codec := codec
     init := ?_
     handle := ?_
-    normalize := by have _ := cert.normalize; polytime
+    normalize := cert.normalize.comp (ComputableInPolyTime.snd (encPPTParam n) encBits)
     growth := fun _ w => cert.growth w
     growth_poly := ?_
     preserve := ?_ }⟩
