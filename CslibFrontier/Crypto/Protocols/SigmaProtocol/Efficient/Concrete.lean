@@ -541,8 +541,7 @@ theorem succWithin_wordAcceptanceGame_of_not_exists {Resource : Type*} {W : Type
     rw [PMF.uniformOfFintype_apply]
     by_cases hc : c ∈ E
     · simp only [hc, ↓reduceIte]
-      refine mul_le_of_le_one_right zero_le ?_
-      exact Probability.PMF.bind_apply_le_on_support _ fun _ _ => PMF.coe_le_one _ _
+      exact mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _)
     · simp only [hc, ↓reduceIte]
       have hzero : ∀ z, ¬ AcceptsWord P enc i y t c z := fun z ⟨t', z', ht', _, ha'⟩ =>
         hc (Finset.mem_filter.mpr ⟨Finset.mem_univ _, t', z', ht', ha'⟩)

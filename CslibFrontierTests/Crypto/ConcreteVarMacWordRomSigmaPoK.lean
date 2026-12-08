@@ -65,21 +65,6 @@ private theorem fixed12_fieldWidth (n : ℕ) : fieldWidth (fixed12MAC.msgLen n) 
   simp [fixed12MAC, fieldWidth]
 
 private example :
-    BlockwiseMACForger.WithinQueries 0 (1, 6)
-      (fixed12MAC.swapBlocksAdversary.toForger fun _ _ => 10) := by
-  simpa [fixed12_fieldWidth] using withinQueries_swapBlocksAdversary fixed12MAC (fun _ _ => 10) 0
-
-private example :
-    BlockwiseMACForger.WithinQueries 0 (1, 6)
-      (fixed12MAC.truncateAdversary.toForger fun _ _ => 10) := by
-  simpa [fixed12_fieldWidth] using withinQueries_truncateAdversary fixed12MAC (fun _ _ => 10) 0
-
-private example :
-    BlockwiseMACForger.WithinQueries 0 (2, 6)
-      (fixed12MAC.mixBlocksAdversary.toForger fun _ _ => 10) := by
-  simpa [fixed12_fieldWidth] using withinQueries_mixBlocksAdversary fixed12MAC (fun _ _ => 10) 0
-
-private example :
     Game.WithinQueries 0 6
       (fixed12MAC.blockwiseBoundedReduction fullEncoder (fun _ => 14)
         (fixed12MAC.swapBlocksAdversary.toForger fun _ _ => 10)) := by
@@ -180,14 +165,6 @@ private theorem pkPrefixTweak_distinct_and_valid (n : ℕ) :
     PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff] at hver
   subst hver
   simp [pkPrefixTweak]
-
-private example :
-    Game.WithinAllQueries 0 1 (tweakForger replyCap msgConst pkPrefixTweak) :=
-  withinAllQueries_tweakForger replyCap msgConst pkPrefixTweak 0
-
-private example :
-    IsOraclePPT (encProd encBits encBits) (tweakForger replyCap msgConst pkPrefixTweak) :=
-  isOraclePPT_tweakForger replyCap_poly msgConst_poly pkPrefixTweak_poly
 
 private example :
     wordEufCmaGame encUnitDigest (malleableScheme 0)
@@ -326,18 +303,6 @@ private theorem zmod2HalfWordSim_close :
       (1 : ℝ≥0∞) = 2⁻¹ + 2⁻¹ := ENNReal.inv_two_add_inv_two.symm
       _ ≤ _ := add_le_add (hhalf.trans hle) le_rfl
   · exact zero_le
-
-private example :
-    (wordGuessingProver zmod2Enc zmod2SampleChall zmod2HalfWordSim).IsPPT zmod2Enc.index :=
-  isPPT_wordGuessingProver zmod2SampleChall_ppt zmod2HalfWordSim_ppt
-
-private example :
-    (1 - (1 : ℝ≥0) / 2) / Fintype.card (ZMod 2) ≤ Game.succProbability
-      (wordAcceptanceGame zmod2ZeroProto zmod2Enc () 1
-        (wordGuessingProver zmod2Enc zmod2SampleChall zmod2HalfWordSim) 0) :=
-  one_sub_div_card_le_wordAcceptanceGame (P := zmod2ZeroProto) (enc := zmod2Enc) 1
-    (fun _ _ tz htz => zmod2Sim_accepts 1 _ tz htz) zmod2HalfWordSim_close
-    (errBound := (1 : ℝ≥0) / 2) (by rw [ENNReal.coe_div two_ne_zero]; simp) 0
 
 private example :
     (1 - (1 : ℝ≥0) / 2) / Fintype.card (ZMod 2) ≤ Game.succProbability

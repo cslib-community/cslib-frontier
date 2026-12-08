@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.MAC.VariableLength
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-import CslibFrontier.Languages.Probabilistic.QueryCount
+import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
@@ -67,34 +67,6 @@ queries, each of message length at most `r.2`. -/
     Prop :=
   (F n []).IsQueryBounded r.1 ∧ (F n []).QueriesSatisfy fun req => req.2.length ≤ r.2
 
-private theorem isCostBounded_of_isQueryBounded_queriesSatisfy {Query α : Type}
-    {spec : Query → Type} {sat : Query → Prop} (cost : Query → ℕ)
-    {program : ProbOracleComp spec α} {q maxCost : ℕ}
-    (hbound : program.IsQueryBounded q) (hsat : program.QueriesSatisfy sat)
-    (hcost : ∀ req, sat req → cost req ≤ maxCost) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) program (q * maxCost) := by
-  induction program generalizing q with
-  | pure a => exact .pure a (q * maxCost)
-  | liftBind qry cont ih =>
-    obtain ⟨hq0, hq⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hbound
-    obtain ⟨hsatReq, hs⟩ := OracleComp.QueriesSatisfy.liftBind_iff.mp hsat
-    cases qry with
-    | inl m =>
-      refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le _, fun a => ?_⟩
-      simpa using ih a (by simpa using hq a) (by simpa using hs a)
-    | inr req =>
-      have hsatReq' : sat req := by simpa using hsatReq
-      refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨?_, fun a => ?_⟩
-      · have h1 : 1 ≤ q := by simpa using hq0
-        exact (hcost req hsatReq').trans (Nat.le_mul_of_pos_left maxCost h1)
-      · have h1 : 1 ≤ q := by simpa using hq0
-        have hreqCost : cost req ≤ maxCost := hcost req hsatReq'
-        have hstep := ih a (by simpa using hq a) (by simpa using hs a)
-        refine hstep.mono ?_
-        calc
-          (q - 1) * maxCost = q * maxCost - maxCost := Nat.sub_one_mul q maxCost
-          _ ≤ q * maxCost - cost req := Nat.sub_le_sub_left hreqCost (q * maxCost)
-
 private theorem isQueryBounded_blockwiseBoundedSimulator (M : MACScheme) (E : Encoder)
     (tagBound : ℕ → ℕ) (n : ℕ) (req : Unit × List Bool) (log : List (List Bool × Tag)) :
     ProbOracleComp.IsQueryBounded
@@ -118,8 +90,9 @@ theorem isQueryBounded_blockwiseBoundedReduction (M : MACScheme) (E : Encoder)
   have hcost :
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun req : Unit × List Bool => req.2.length)
         (F n []) (q * maxLen) :=
-    isCostBounded_of_isQueryBounded_queriesSatisfy (fun req => req.2.length) hF.1 hF.2
-      fun _ hlen => hlen
+    hF.1.mul_of_le_of_queriesSatisfy hF.2 fun
+      | .inl _, _ => Nat.zero_le _
+      | .inr _, hlen => (Nat.one_mul maxLen).symm ▸ hlen
   have hrun := ProbOracleComp.IsCostBounded.run_interpret
     (handler := M.blockwiseBoundedSimulator E tagBound n)
     (cost' := fun _ => 1)
