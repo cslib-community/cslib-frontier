@@ -313,7 +313,7 @@ private noncomputable def wiringRows {m : ℕ} (vs : List (Vertex (Fin m))) (col
       (fun v => crossingRow vs color hw ownerRow
         (crossingOrigin Cell.expand _ (routing vs color hw).noGens v))
       ((Sources.vertexLabels vs).map ownerRow)
-      ((Sinks.pairLabels (List.finRange m)).map ownerRow) := by
+      ((Sinks.pairLabels (List.finRange m)).map ownerRow) :=
   let W := routing vs color hw
   let L := relabel W.labeling ownerRow
   have hl : CrossNear W.diagram L.label := by
@@ -343,7 +343,7 @@ private noncomputable def wiringRows {m : ℕ} (vs : List (Vertex (Fin m))) (col
         (ownerRow ((W.diagram.crossingPairs W.labeling.label).get i).2)
     rw [crossingPairs_map]
     exact atRow_map_get _ _ i
-  exact hr ▸ R
+  hr ▸ R
 
 section Layout
 variable {m : ℕ} (vs : List (Vertex (Fin m)))
@@ -358,7 +358,7 @@ variable {m : ℕ} (vs : List (Vertex (Fin m)))
       vertexRow i ≤ ownerRow p.port.edge + 1 ∧ ownerRow p.port.edge ≤ vertexRow i + 1)
 
 private noncomputable def planeRows :
-    RowLabeling (planeDiagram vs hw) (planeVertexRow vs hw vertexRow ownerRow) [] [] := by
+    RowLabeling (planeDiagram vs hw) (planeVertexRow vs hw vertexRow ownerRow) [] [] :=
   let source := sourceRows (fun p => color vs p.edge) (fun p => ownerRow p.edge) vs vertexRow hports
   let middle := wiringRows vs (color vs) hw srcRow (fun p => ownerRow p.edge) hxs hys hrow
   let sink := capRows (color vs) ownerRow (List.finRange m)
@@ -371,7 +371,7 @@ private noncomputable def planeRows :
           (ownerRow ∘ capVertexOrigin (color vs) (List.finRange m))) := by
     funext v
     rcases v with v | v | v <;> rfl
-  exact hr.symm ▸ total
+  hr.symm ▸ total
 
 include hxs hys hrow hports in
 /-- Every actual planarized edge joins vertices in rows at distance at most two. -/
