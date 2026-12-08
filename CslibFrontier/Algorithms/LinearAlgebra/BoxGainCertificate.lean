@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Gain bounds over a box of parameters, by first-order dominance on cells
@@ -1159,8 +1160,7 @@ theorem pieceOk_sound {F : Frame} {X Y : ParPoly} {m : ℕ} {γ : ℚ}
         rwa [ev_add, ev_smul] at h'
       · have h' := ev_nonneg_of_nonnegOn h hω
         rw [ev_smul] at h'
-        push_cast at h'
-        linarith)
+        cast_linarith only [h'])
     hEr
     (by
       convert hTr using 2

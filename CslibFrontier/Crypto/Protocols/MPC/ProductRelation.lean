@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformBound
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Verifying Additive-Share Product Relations (Protocol 23.5 and Lemma 23.1)
@@ -218,21 +219,15 @@ Lemma 23.1. -/
 
 theorem discrepancyPoly_natDegree_le (d₁ d₂ : PartyDeal q m) (hm : 2 * m < q) :
     (discrepancyPoly d₁ d₂).natDegree ≤ 2 * m := by
-  refine le_trans (Polynomial.natDegree_sub_le _ _) (max_le ?_ ?_)
-  · calc ((d₁.polyA + d₂.polyA) * (d₁.polyB + d₂.polyB)).natDegree
-        ≤ (d₁.polyA + d₂.polyA).natDegree + (d₁.polyB + d₂.polyB).natDegree :=
-          Polynomial.natDegree_mul_le
-      _ ≤ m + m := add_le_add
-          (le_trans (Polynomial.natDegree_add_le _ _)
-            (max_le (interpPoly_natDegree_le d₁.a (by omega))
-              (interpPoly_natDegree_le d₂.a (by omega))))
-          (le_trans (Polynomial.natDegree_add_le _ _)
-            (max_le (interpPoly_natDegree_le d₁.b (by omega))
-              (interpPoly_natDegree_le d₂.b (by omega))))
-      _ = 2 * m := by omega
-  · exact le_trans (Polynomial.natDegree_add_le _ _)
-      (max_le (interpPoly_natDegree_le d₁.c (by omega))
-        (interpPoly_natDegree_le d₂.c (by omega)))
+  have := interpPoly_natDegree_le d₁.a (by omega)
+  have := interpPoly_natDegree_le d₂.a (by omega)
+  have := interpPoly_natDegree_le d₁.b (by omega)
+  have := interpPoly_natDegree_le d₂.b (by omega)
+  have := interpPoly_natDegree_le d₁.c (by omega)
+  have := interpPoly_natDegree_le d₂.c (by omega)
+  dsimp only [discrepancyPoly, PartyDeal.polyA, PartyDeal.polyB, PartyDeal.polyC]
+  compute_degree
+  omega
 
 theorem discrepancyPoly_ne_zero_of_not_productRelations {d₁ d₂ : PartyDeal q m} (hm : 2 * m < q)
     (hnot : ¬ ProductRelations d₁.triples d₂.triples) :

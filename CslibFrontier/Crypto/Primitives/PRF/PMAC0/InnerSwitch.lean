@@ -54,7 +54,7 @@ theorem queriesSatisfy_pmac0DigestReduction_tagged
   rw [Nat.zero_add] at hidx
   have hi := hidx.trans_le (List.length_take_le _ _)
   have hwidth := BitString.length_of_mem_listRows hmem
-  refine ⟨?_, (UHF.length_xorHashTaggedWord hi.le block).trans (congrArg (ℓ n + ·) hwidth)⟩
+  refine ⟨?_, length_xorHashTaggedWord_of_mem_pmac0Rows hpair⟩
   simp only [pmac0MessageWordValid, Bool.and_eq_true] at hword
   have hres := of_decide_eq_true (List.all_eq_true.mp hword.2 block hmem)
   have hblock : BitString.binaryWord (width n) (BitString.binaryValue block) = block := by

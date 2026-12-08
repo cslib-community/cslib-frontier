@@ -12,9 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shared binary codecs, polytime transitions, and strict-PPT certificate for `fauth`
@@ -129,13 +127,8 @@ theorem computable_authSlot_submit {dom : ℕ → List Bool → Bool}
       (encProd encUnary encBits) encBool) :
     ComputableInPolyTime
       (fun x : (ℕ × List Bool) × AuthSlot => x.2.submit (dom x.1.1) x.1.2)
-      (encProd (encProd encUnary encBits) encAuthSlot) encAuthSlot :=
-  (ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.optionIsNone
-      (by fun_prop : ComputableInPolyTime (fun x : (ℕ × List Bool) × AuthSlot => x.2.msg) _
-        (encSilentOption encBits)))
-    (hdom.comp (ComputableInPolyTime.fst _ _))).ite'
-    (by fun_prop) (ComputableInPolyTime.snd _ _)
+      (encProd (encProd encUnary encBits) encAuthSlot) encAuthSlot := by
+  realize_ppt [AuthSlot.submit]
 
 /-- `AuthSlot.release` is computable in polynomial time under `encAuthSlot`. -/
 theorem computable_authSlot_release :
@@ -146,8 +139,8 @@ theorem computable_authSlot_release :
 
 /-- `AuthSlot.read` is computable in polynomial time under `encAuthSlot`. -/
 theorem computable_authSlot_read :
-    ComputableInPolyTime AuthSlot.read encAuthSlot (encSilentOption encBits) :=
-  (encAuthSlot_released_polyTime .id').ite' (encAuthSlot_msg_polyTime .id') (.const none)
+    ComputableInPolyTime AuthSlot.read encAuthSlot (encSilentOption encBits) := by
+  realize_ppt [AuthSlot.read]
 
 /-- `AuthState.input dom` is computable in polynomial time over `authPartyPort.query` and
 `encAuthState`. -/
@@ -158,51 +151,24 @@ theorem computable_authState_input {dom : ℕ → List Bool → Bool}
       (fun x : (Fin 2 × AuthInput) × AuthState => AuthState.input dom x.1.1 x.1.2 x.2)
       (encProd authPartyPort.query encAuthState)
       (encProd authPartyPort.reply encAuthState) := by
-  let encIn := encProd authPartyPort.query encAuthState
-  have hi : ComputableInPolyTime (fun x : (Fin 2 × AuthInput) × AuthState => x.1.1) encIn
-      (encFinEnum (Fin 2)) :=
-    (ComputableInPolyTime.fst (encFinEnum (Fin 2)) authIn.query).comp
-      (ComputableInPolyTime.fst authPartyPort.query encAuthState)
-  have hopt : ComputableInPolyTime
-      (fun x : (Fin 2 × AuthInput) × AuthState => AuthInput.equivOption x.1.2) encIn
-      (encSilentOption encBits) :=
-    (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime AuthInput.equivOption authIn.query (encSilentOption encBits)).comp
-      ((ComputableInPolyTime.snd (encFinEnum (Fin 2)) authIn.query).comp
-        (ComputableInPolyTime.fst authPartyPort.query encAuthState))
-  have hs : ComputableInPolyTime (fun x : (Fin 2 × AuthInput) × AuthState => x.2) encIn
-      encAuthState :=
-    ComputableInPolyTime.snd authPartyPort.query encAuthState
-  have hi1 : ComputableInPolyTime (fun x : (Fin 2 × AuthInput) × AuthState => decide (x.1.1 = 1))
-      encIn encBool :=
-    (ComputableInPolyTime.of_finite fun i : Fin 2 => decide (i = 1)).comp hi
-  have hrecv : ComputableInPolyTime
-      (fun x : (Fin 2 × AuthInput) × AuthState => AuthState.input dom x.1.1 .recv x.2)
-      encIn (encProd authPartyPort.reply encAuthState) :=
-    ((hi1.ite' (computable_authSlot_read.comp (encAuthState_slot_polyTime hs))
-      (.const none)).prod hs).of_enc_eq fun x => congrArg
-        (encProd authPartyPort.reply encAuthState)
-        (by by_cases h1 : x.1.1 = 1 <;> simp [AuthState.input, h1])
-  have hs' := hs.comp (ComputableInPolyTime.fst encIn encBits)
-  have hi0 : ComputableInPolyTime
-      (fun p : ((Fin 2 × AuthInput) × AuthState) × List Bool => decide (p.1.1.1 = 0))
-      (encProd encIn encBits) encBool :=
-    ((ComputableInPolyTime.of_finite fun i : Fin 2 => decide (i = 0)).comp hi).comp
-      (ComputableInPolyTime.fst encIn encBits)
-  have hsub := (computable_authSlot_submit hdom).comp
-    (((encAuthState_secParam_polyTime hs').prod (ComputableInPolyTime.snd encIn encBits)).prod
-      (encAuthState_slot_polyTime hs'))
-  have hsend : ComputableInPolyTime
-      (fun p : ((Fin 2 × AuthInput) × AuthState) × List Bool =>
-        AuthState.input dom p.1.1.1 (.send p.2) p.1.2)
-      (encProd encIn encBits) (encProd authPartyPort.reply encAuthState) :=
-    ((ComputableInPolyTime.const (encOut := authPartyPort.reply) none).prod
-      (hi0.ite' (encAuthState_mk_polyTime (encAuthState_secParam_polyTime hs') hsub)
-        hs')).of_enc_eq fun p => congrArg (encProd authPartyPort.reply encAuthState)
-      (by by_cases h0 : p.1.1.1 = 0 <;> simp [AuthState.input, h0])
-  exact (hopt.optionElimWithInput
-    (body := fun x w => AuthState.input dom x.1.1 (.send w) x.2)
-    hrecv hsend).of_enc_eq fun x => by cases x.1.2 <;> rfl
+  have _ : ComputableInPolyTime AuthInput.equivOption authIn.query (encSilentOption encBits) :=
+    .of_eq fun _ => rfl
+  have _ := computable_authSlot_read
+  have _ := computable_authSlot_submit hdom
+  have helim : ComputableInPolyTime
+      (fun x : (Fin 2 × AuthInput) × AuthState =>
+        (AuthInput.equivOption x.1.2).elim
+          (if x.1.1 = 1 then x.2.slot.read else none, x.2)
+          fun w =>
+            (none, if x.1.1 = 0 then { x.2 with slot := x.2.slot.submit (dom x.2.secParam) w }
+              else x.2))
+      (encProd authPartyPort.query encAuthState)
+      (encProd authPartyPort.reply encAuthState) := by
+    realize_ppt
+  refine helim.of_enc_eq fun x => congrArg (encProd authPartyPort.reply encAuthState) ?_
+  cases x.1.2 with
+  | recv => by_cases h1 : x.1.1 = 1 <;> simp [AuthState.input, AuthInput.equivOption, h1]
+  | send w => by_cases h0 : x.1.1 = 0 <;> simp [AuthState.input, AuthInput.equivOption, h0]
 
 /-- `AuthState.backdoor` is computable in polynomial time over `authBack.query` and
 `encAuthState`. -/
@@ -211,25 +177,17 @@ theorem computable_authState_backdoor :
       (fun x : AuthBackdoor × AuthState => AuthState.backdoor x.1 x.2)
       (encProd authBack.query encAuthState)
       (encProd authBack.reply encAuthState) := by
-  let E := encProd authBack.query encAuthState
-  have hbool : ComputableInPolyTime
-      (fun x : AuthBackdoor × AuthState => AuthBackdoor.equivBool x.1) E encBool :=
-    (ComputableInPolyTime.of_eq fun _ => rfl :
-      ComputableInPolyTime AuthBackdoor.equivBool authBack.query encBool).comp
-      (ComputableInPolyTime.fst authBack.query encAuthState)
-  have hs : ComputableInPolyTime (fun x : AuthBackdoor × AuthState => x.2) E encAuthState :=
-    ComputableInPolyTime.snd authBack.query encAuthState
-  have hrelease : ComputableInPolyTime
-      (fun x : AuthBackdoor × AuthState => AuthState.backdoor .release x.2)
-      E (encProd authBack.reply encAuthState) :=
-    (ComputableInPolyTime.const (encOut := authBack.reply) none).prod
-      (encAuthState_mk_polyTime (encAuthState_secParam_polyTime hs)
-        (computable_authSlot_release.comp (encAuthState_slot_polyTime hs)))
-  have hleak : ComputableInPolyTime
-      (fun x : AuthBackdoor × AuthState => AuthState.backdoor .leak x.2)
-      E (encProd authBack.reply encAuthState) :=
-    ((encAuthSlot_msg_polyTime (encAuthState_slot_polyTime hs)).of_enc_eq fun _ => rfl).prod hs
-  exact (hbool.ite' hrelease hleak).of_enc_eq fun x => by cases x.1 <;> rfl
+  have _ : ComputableInPolyTime AuthBackdoor.equivBool authBack.query encBool :=
+    .of_eq fun _ => rfl
+  have _ := computable_authSlot_release
+  have h : ComputableInPolyTime
+      (fun x : AuthBackdoor × AuthState =>
+        if AuthBackdoor.equivBool x.1 then
+          ((none : Option (List Bool)), { x.2 with slot := x.2.slot.release })
+        else (x.2.slot.msg, x.2))
+      (encProd authBack.query encAuthState) (encProd authBack.reply encAuthState) := by
+    realize_ppt
+  exact h.of_enc_eq fun x => by cases x.1 <;> rfl
 
 /-! ### Uniform strict-PPT theorem for `fauth` -/
 
@@ -244,7 +202,7 @@ theorem fauth_isPPT {dom : ℕ → List Bool → Bool}
   have hdec := authStateDecoder.computableInPolyTime
   have hinit : ComputableInPolyTime
       (fun p : ℕ × Finset (Fin 2) => ({ secParam := p.1 } : AuthState))
-      (encProd encUnary (encFinite (Finset (Fin 2)))) encAuthState := by polytime
+      (encProd encUnary (encFinite (Finset (Fin 2)))) encAuthState := by realize_ppt
   have hin : ComputableInPolyTime
       (fun p : List Bool × List Bool =>
         (fun r : Option (List Bool) × AuthState => (authPartyPort.reply r.1, encAuthState r.2))

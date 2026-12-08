@@ -38,8 +38,7 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -1396,15 +1395,7 @@ theorem negligible_crtDecoupleWordGame_of_hiding_binding (setup : WordG85Setup)
     (isPPT_badH5HidingReductionWord setup adv hadv)
   have hBind := hbind (badH5BindingReductionWord setup adv)
     (isPPTOn_badH5BindingReductionWord setup adv hadv)
-  have hqPoly : PolynomiallyBounded setup.qTok := by
-    obtain ⟨c, d, h⟩ := setup.qTok_polyTime.polyBounded_length.exists_le
-    exact polynomiallyBounded_iff_le.mpr ⟨c, d, by
-      simpa only [encUnary_apply, List.length_replicate] using h⟩
-  have hdyadPoly : PolynomiallyBounded (fun n => dyadicSize (setup.qTok n)) := by fun_prop
-  have hdom := ((hHide.add_fun hBind).polynomiallyBounded_mul hdyadPoly).add_fun hivColl
-  refine negligible_of_le hdom fun n => ?_
-  rw [← NNReal.coe_le_coe]
-  exact (crtDecoupleWordGame_advantage_le setup adv n).trans_eq (by
-    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast])
+  have _ := setup.qTok_polyTime
+  negligible using crtDecoupleWordGame_advantage_le setup adv
 
 end Cslib.Crypto.AnonymousToken.CRTDecoupling

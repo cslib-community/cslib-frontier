@@ -12,6 +12,7 @@ public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Probability.PMF.TailQuantile
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # The prophet inequality
@@ -547,13 +548,10 @@ theorem exists_tightLaws_lt {c : ℝ≥0∞} (hc : 1 < 2 * c) :
     simp
   lift c to ℝ≥0 using hct
   have hc1 : (1 : ℝ≥0) < 2 * c := by exact_mod_cast hc
-  have hc' : (1 : ℝ) < 2 * c := by exact_mod_cast hc1
   obtain ⟨k, hk⟩ := exists_nat_gt ((1 - c) / (2 * c - 1) : ℝ)
   refine ⟨k, ?_⟩
-  rw [div_lt_iff₀ (by linarith)] at hk
-  have h1 : ((k : ℝ) + 1) < c * (2 * k + 1) := by nlinarith
-  have h2 : ((k : ℝ≥0) + 1) < c * (2 * k + 1) := by
-    rw [← NNReal.coe_lt_coe]; push_cast; exact h1
+  rw [div_lt_iff₀ (by cast_linarith only [hc1])] at hk
+  have h2 : ((k : ℝ≥0) + 1) < c * (2 * k + 1) := by cast_linarith only [hk]
   have h3 : ((k : ℝ≥0∞) + 1) < c * (2 * k + 1) := by exact_mod_cast h2
   rw [expectedMax_tightLaws, ← mul_div_assoc,
     ENNReal.lt_div_iff_mul_lt (Or.inl (by positivity)) (Or.inl (by finiteness)), one_mul]

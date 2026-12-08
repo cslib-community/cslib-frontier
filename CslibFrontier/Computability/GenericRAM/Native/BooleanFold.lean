@@ -11,10 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.GenericRAM.Native.IndexFold
 public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeNatFrontends
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListToBits
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 
 /-!
@@ -46,17 +44,12 @@ The actual machine has polynomial time and charged workspace in their complete p
 theorem decoder_polyTime :
     ComputableInPolyTime (fun p : ℕ × ℕ => lowBits p.1 p.2)
       (encProd encUnary encNat) encBits := by
-  have hw := ComputableInPolyTime.fst encUnary encNat
-  have hv := ComputableInPolyTime.snd encUnary encNat
-  have hl := ComputableInPolyTime.range.comp hw
-  have hf : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2.testBit p.2)
+  have _ : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => p.1.2.testBit p.2)
       (encProd (encProd encUnary encNat) encUnary) encBool :=
-    ComputableInPolyTime.binary_testBit
-      (hv.comp (ComputableInPolyTime.fst (encProd encUnary encNat) encUnary))
-      (ComputableInPolyTime.snd (encProd encUnary encNat) encUnary)
-  have hm := ComputableInPolyTime.mapWithInput (f := fun p i => p.2.testBit i)
-    (encB := encBool) hl hf
-  simpa only [lowBits, Function.comp_def] using ComputableInPolyTime.listToBits.comp hm
+    ComputableInPolyTime.binary_testBit (by polytime) (by polytime)
+  exact ComputableInPolyTime.listToBits.comp (by polytime :
+    ComputableInPolyTime (fun p : ℕ × ℕ => (List.range p.1).map fun i => p.2.testBit i)
+      (encProd encUnary encNat) (encList encBool))
 
 /-- Bounds selected from the direct fixed decoder machine; the machine is uniform in both
 runtime width and index. This is not a separate finite machine for every width. -/
@@ -202,10 +195,8 @@ theorem prepare_polyTime :
     ComputableInPolyTime (fun p : ℕ × (ℕ × β) =>
       ((p.2.1, lowBits p.2.1 p.1), p.2.2))
       (encStreamState encB) (encCallbackInput encB) := by
-  have hs := ComputableInPolyTime.snd encNat (encProd encUnary encB)
-  have hn := hs.fst'
-  have hi := ComputableInPolyTime.fst encNat (encProd encUnary encB)
-  exact (hn.prod (decoder_polyTime.comp (hn.prod hi))).prod hs.snd'
+  have _ := decoder_polyTime
+  polytime [encStreamState, encCallbackInput]
 
 /-- Construct the actual native captured callback, retaining width outside the user body.
 Only the supplied body's certificate is assumed; decoder/preparation efficiency is proved here. -/

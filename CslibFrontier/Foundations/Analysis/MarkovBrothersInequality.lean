@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.HasseDeriv
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
@@ -101,10 +102,9 @@ private theorem injOn_chebyshevZero (n : ℕ) : Set.InjOn (chebyshevZero n) (ran
 /-- The angle of a zero of `T n` lies in `[π / 2n, π]`. -/
 private theorem angle_mem {n k : ℕ} (hk : k < n) :
     π / (2 * n) ≤ (2 * k + 1) * π / (2 * n) ∧ (2 * k + 1) * π / (2 * n) ≤ π := by
-  have hn : (0 : ℝ) < 2 * n := by exact_mod_cast (by omega : 0 < 2 * n)
-  have hk' : (2 * k + 1 : ℝ) ≤ 2 * n := by exact_mod_cast (by omega : 2 * k + 1 ≤ 2 * n)
-  exact ⟨(div_le_div_iff_of_pos_right hn).2 (by nlinarith [pi_pos]),
-    (div_le_iff₀ hn).2 (by nlinarith [pi_pos])⟩
+  have hn : (0 : ℝ) < 2 * n := by cast_linarith
+  exact ⟨(div_le_div_iff_of_pos_right hn).2 (by cast_nlinarith [pi_pos]),
+    (div_le_iff₀ hn).2 (by cast_nlinarith [pi_pos])⟩
 
 /-- `T n = 2ⁿ⁻¹ ∏ₖ (X - ηₖ)` over the zeros `ηₖ` of `T n`. -/
 private theorem T_eq_C_mul_nodal (n : ℕ) :
@@ -179,11 +179,10 @@ private theorem abs_eval_le_mul_of_cos_le {n : ℕ} (hn : 0 < n) {q : ℝ[X]} (h
   have hsum : ∑ k ∈ s, ∏ j ∈ s.erase k, (x - v j) = (derivative (Lagrange.nodal s v)).eval x := by
     rw [Lagrange.derivative_nodal, eval_finsetSum]
     exact sum_congr rfl fun k _ => Lagrange.eval_nodal.symm
-  have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
   have hπ0 : (0 : ℝ) ≤ π / (2 * n) := by positivity
   have hcos : 0 ≤ cos (π / (2 * n)) := cos_nonneg_of_mem_Icc
     ⟨by linarith [pi_pos],
-      div_le_div_of_nonneg_left pi_pos.le two_pos (by linarith)⟩
+      div_le_div_of_nonneg_left pi_pos.le two_pos (by cast_linarith)⟩
   have hTx : (derivative (Chebyshev.T ℝ n)).eval x ≤ n ^ 2 := by
     have h := Chebyshev.abs_iterate_derivative_T_real_le n 1 (abs_le.2 ⟨by linarith, hx₂⟩)
     simp only [Function.iterate_one, Chebyshev.derivative_T_eval_one] at h
@@ -223,11 +222,10 @@ theorem abs_eval_le_mul_of_sqrt_mul_abs_eval_le {n : ℕ} (hn : 0 < n) {q : ℝ[
       (le_neg.1 h') (neg_le.1 hx.1)
   · -- here `√(1 - x²) ≥ sin (π / 2n) ≥ 1 / n`
     have hnR : (0 : ℝ) < n := by exact_mod_cast hn
-    have hn1 : (1 : ℝ) ≤ n := by exact_mod_cast hn
     have hsin : 1 / n ≤ sin (π / (2 * n)) :=
       calc 1 / (n : ℝ) = 2 / π * (π / (2 * n)) := by field_simp
         _ ≤ sin (π / (2 * n)) := mul_le_sin (by positivity)
-          (div_le_div_of_nonneg_left pi_pos.le two_pos (by linarith))
+          (div_le_div_of_nonneg_left pi_pos.le two_pos (by cast_linarith))
     have h1 : 1 / n ≤ √(1 - x ^ 2) := by
       have h1n : (0 : ℝ) ≤ 1 / n := by positivity
       have hsq : x ^ 2 < cos (π / (2 * n)) ^ 2 := sq_lt_sq' (by linarith) h
@@ -450,7 +448,7 @@ theorem sub_mul_abs_eval_le_of_forall_nat {d N : ℕ} {q : ℝ[X]} (hq : q.natDe
   have hq' : |q.eval x| ≤ (B - -B + c) / 2 := by simpa using hval x hx
   have h0 : 0 ≤ c := (abs_nonneg _).trans (hc x hx)
   rcases le_or_gt ((N : ℝ) - d ^ 2) 0 with h | h <;>
-    nlinarith [abs_nonneg (q.eval x), (Nat.cast_nonneg N : (0 : ℝ) ≤ N)]
+    cast_nlinarith [abs_nonneg (q.eval x)]
 
 /-- **The Nisan–Szegedy lemma**: a real polynomial `q` of degree at most `d` whose values at the
 integers `0, …, N` lie in `[b₁, b₂]`, and with `|q'(ξ)| ≥ c ≥ 0` at some `ξ ∈ [0, N]`, satisfies

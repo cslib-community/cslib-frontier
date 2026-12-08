@@ -27,7 +27,7 @@ namespace Turing.MultiTapePTM.BlockComputation.ScheduleRead
 open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- Read a target block's port in another interval's window from streamed digit counts. -/
-@[expose] def port (k c : ℕ) : WindowArgs → Fin 3 := fun (σ, i, δ, j) =>
+@[expose] def port (k c : ℕ) : WindowArgs → Fin 3 := fun ⟨σ, i, δ, j⟩ =>
   let pi := read k c 2 (σ, i)
   let ni := read k c 0 (σ, i)
   let pj := read k c 2 (σ, j)
@@ -36,54 +36,50 @@ open MultiTapeTM MultiTapeTM.ComputableInSpace
 
 /-- The streamed port agrees with the existing numeric port convention. -/
 theorem val_port_eq_portOfNum (k c σ i δ j : ℕ) :
-    (port k c (σ, i, δ, j)).val = portOfNum k σ c i j δ := by
+    (port k c ⟨σ, i, δ, j⟩).val = portOfNum k σ c i j δ := by
   simp only [port, read_eq_digitCount, portOfNum]
 
 /-- The selected port is computed in native space linear in actual binary input storage. -/
 theorem port_inSpace (k c : ℕ) :
     ComputableInSpace (port k c) encWindowArgs (encFinite (Fin 3))
       (fun a => (encWindowArgs a).length) := by
-  have hs := fst encNat (encProd encNat (encProd encNat encNat))
-  have ht := snd encNat (encProd encNat (encProd encNat encNat))
-  have hdj := budget_comp_linear (snd encNat (encProd encNat encNat)) ht
-  have hsi := budget_prod hs (budget_comp_linear (fst encNat (encProd encNat encNat)) ht)
-  have hsj := budget_prod hs (budget_comp_linear (snd encNat encNat) hdj)
+  have hid := budget_id (enc := encWindowArgs) (.refl _)
+  have hs := encWindowArgs_schedule_budget hid
+  have hsi := budget_prod hs (encWindowArgs_target_budget hid)
+  have hsj := budget_prod hs (encWindowArgs_candidate_budget hid)
   exact (budget_finite (encC := encFinite (Fin 3)) id (budget_finMod (by decide : 0 < 3)
     (budget_natSub (budget_natAdd (budget_natAdd (budget_comp_linear (read_inSpace k c 2) hsi)
-      (budget_comp_linear (read_inSpace k c 0) hsj)) (budget_comp_linear (fst encNat encNat) hdj))
+      (budget_comp_linear (read_inSpace k c 0) hsj)) (encWindowArgs_port_budget hid))
       (budget_natAdd (budget_comp_linear (read_inSpace k c 0) hsi)
         (budget_comp_linear (read_inSpace k c 2) hsj))))).of_enc_eq fun ⟨σ, i, δ, j⟩ => rfl
 
 /-- Locate the last earlier provider, returning its port or absence for a blank target block. -/
 @[expose] def providerPort (k c : ℕ) (a : SearchArgs) : Option (Fin 3) :=
-  let (σ, i, δ) := a
-  (search k c a).map fun j => port k c (σ, i, δ, j)
+  (search k c a).map fun j => port k c ⟨a.schedule, a.target, a.port, j⟩
 
 /-- Native optional provider ports include the predecessor search and use only actual binary
 argument storage. A missing predecessor remains absent. -/
 theorem providerPort_inSpace (k c : ℕ) :
     ComputableInSpace (providerPort k c) encSearchArgs (encSilentOption (encFinite (Fin 3)))
       (fun a => (encSearchArgs a).length) := by
-  have hs := fst encNat (encProd encNat encNat)
-  have ht := snd encNat (encProd encNat encNat)
-  have hi := ht.fst'
-  have hd := ht.snd'
+  have hid := budget_id (enc := encSearchArgs) (.refl _)
   have hsearch := search_inSpace k c
   have hj := budget_optionGetD 0 hsearch
   have hp := budget_comp_linear (port_inSpace k c)
-    (budget_prod hs (budget_prod hi (budget_prod hd hj)))
+    (encWindowArgs_mk_budget (encSearchArgs_schedule_budget hid)
+      (encSearchArgs_target_budget hid) (encSearchArgs_port_budget hid) hj)
   have hsome := budget_finite (encC := encSilentOption (encFinite (Fin 3))) some hp
   have hnone :=
     budget_const (encIn := encSearchArgs) (Bs := fun a => (encSearchArgs a).length)
       (encB := encSilentOption (encFinite (Fin 3))) none
   refine (budget_ite (budget_optionIsSome hsearch) hsome hnone).of_enc_eq ?_
   rintro ⟨σ, i, δ⟩
-  cases ht : search k c (σ, i, δ) <;> simp [providerPort, ht]
+  cases ht : search k c ⟨σ, i, δ⟩ <;> simp [providerPort, ht]
 
 /-- The native optional port is exactly the one supplied to the functional entering-window
 assembler by the same numbered schedule. -/
 theorem providerPort_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (δ : Fin 3) :
-    providerPort k (h + 1) (σ, i, δ) =
+    providerPort k (h + 1) ⟨σ, i, δ⟩ =
       QueryReplay.Providers.portMap (scheduleOfNat k q σ) i h δ := by
   rw [providerPort, search_eq_lastBefore]
   unfold QueryReplay.Providers.portMap
@@ -99,7 +95,7 @@ theorem providerPort_eq_portMap {k q : ℕ} (σ : ℕ) (i : Fin q) (h : Fin k) (
 /-- Compute every fixed work-head/neighbor port from the actual binary schedule and interval. -/
 @[expose] def providerMap (k : ℕ) (a : ℕ × ℕ) : QueryReplay.Providers.PortMap k :=
   let (σ, i) := a
-  fun h δ => providerPort k (h + 1) (σ, i, δ)
+  fun h δ => providerPort k (h + 1) ⟨σ, i, δ⟩
 
 /-- All provider ports can be computed natively; their fixed family size depends only on the
 simulated machine's number of work tapes. -/
@@ -110,7 +106,7 @@ theorem providerMap_inSpace (k : ℕ) :
   have hi := snd encNat encNat
   have hentry (h : Fin k) (δ : Fin 3) :=
     budget_comp_linear (providerPort_inSpace k (h + 1))
-      (budget_prod hs (budget_prod hi (budget_const (encB := encNat) δ.val)))
+      (encSearchArgs_mk_budget hs hi (budget_const (encB := encNat) δ.val))
   exact pi_linear fun h => pi_linear fun δ => hentry h δ
 
 /-- The complete native provider map is the existing functional assembler's map. -/

@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.LinearAlgebra.Basis.Defs
 import Mathlib.LinearAlgebra.Trace
 import Mathlib.RingTheory.Finiteness.Nilpotent
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # The Wronskian of a derivative-closed space
@@ -54,8 +55,7 @@ variable {F : Type*} [Field F] [CharZero F] {n : ℕ}
 omit [CharZero F] in
 private theorem natDegree_one_add_C_mul_X_le (a : F) :
     (1 + Polynomial.C a * Polynomial.X : F[X]).natDegree ≤ 1 := by
-  refine (Polynomial.natDegree_add_le _ _).trans (max_le (by simp) ?_)
-  exact (Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le
+  compute_degree!
 
 omit [CharZero F] in
 private theorem natDegree_logDenom_le : (logDenom F n).natDegree ≤ n :=
@@ -74,19 +74,15 @@ private theorem natDegree_coeff_logDeriv_le {g : MvPolynomial (Fin n) F[X]} {k :
     ((logDeriv F n g).coeff μ).natDegree ≤ k + n := by
   rw [coeff_logDeriv]
   refine Polynomial.natDegree_add_le_of_degree_le ?_ ?_
-  · refine Polynomial.natDegree_mul_le.trans ?_
-    have := (Polynomial.natDegree_derivative_le (g.coeff μ)).trans (Nat.sub_le _ _)
+  · have := (Polynomial.natDegree_derivative_le (g.coeff μ)).trans (Nat.sub_le _ _)
     have := h μ
     have := natDegree_logDenom_le (F := F) (n := n)
+    compute_degree
     omega
   · refine Polynomial.natDegree_sum_le_of_forall_le _ _ fun i _ => ?_
-    have hcast : ((μ i : F[X]) + 1).natDegree = 0 := by
-      rw [← Nat.cast_succ, Polynomial.natDegree_natCast]
-    refine Polynomial.natDegree_mul_le.trans ?_
-    have h₁ := Polynomial.natDegree_mul_le (p := g.coeff (μ + Finsupp.single i 1))
-      (q := (μ i : F[X]) + 1)
     have := h (μ + Finsupp.single i 1)
     have := natDegree_logCoeff_le (F := F) i
+    compute_degree
     omega
 
 omit [CharZero F] in

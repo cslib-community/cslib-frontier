@@ -25,6 +25,7 @@ import Mathlib.Combinatorics.Nullstellensatz
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.RingTheory.AdjoinRoot
+import Mathlib.Tactic.ComputeDegree
 
 /-!
 # Exponential lower bounds for unrestricted depth-3 circuits over finite fields
@@ -1110,19 +1111,10 @@ private theorem irreducible_quadratic_of_no_root {K : Type u} [Field K] (b c : K
       (Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X + Polynomial.C c).eval r ≠ 0) :
     Irreducible (Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X + Polynomial.C c) := by
   let P : Polynomial K := Polynomial.X ^ 2 + Polynomial.C b * Polynomial.X + Polynomial.C c
-  have hP_deg_lt : (Polynomial.C b * Polynomial.X + Polynomial.C c : Polynomial K).degree <
-      (Polynomial.X ^ 2 : Polynomial K).degree := by
-    rw [Polynomial.degree_X_pow]
-    refine (Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · exact (Polynomial.degree_C_mul_X_le b).trans_lt (by decide)
-    · exact Polynomial.degree_C_le.trans_lt (by decide)
-  have hP_deg_eq : P.degree = 2 := by
-    have hadd : P = Polynomial.X ^ 2 + (Polynomial.C b * Polynomial.X + Polynomial.C c) := by
-      simp [P, add_assoc]
-    rw [hadd, Polynomial.degree_add_eq_left_of_degree_lt hP_deg_lt, Polynomial.degree_X_pow]
-    rfl
-  have hP_natDeg : P.natDegree = 2 := Polynomial.natDegree_eq_of_degree_eq_some hP_deg_eq
-  have hP_ne : P ≠ 0 := fun h => by simp [h] at hP_deg_eq
+  have hP_natDeg : P.natDegree = 2 := by
+    dsimp only [P]
+    compute_degree!
+  have hP_ne : P ≠ 0 := Polynomial.ne_zero_of_natDegree_gt (n := 0) (by omega)
   have isUnit_of_deg0 : ∀ {A : Polynomial K}, A ≠ 0 → A.natDegree = 0 → IsUnit A := fun hne h0 => by
     rw [Polynomial.eq_C_of_natDegree_eq_zero h0]
     exact Polynomial.isUnit_C.mpr (isUnit_iff_ne_zero.mpr fun hc => hne (by
@@ -1182,29 +1174,14 @@ private theorem irreducible_quadPoly (K : Type u) [Field K] [Fintype K] :
     Irreducible (quadPoly K) :=
   Classical.choose_spec (Classical.choose_spec (exists_irreducible_quadratic K))
 
-private theorem degree_bc_lt_quadPoly (K : Type u) [Field K] [Fintype K] :
-    (Polynomial.C (quadB0 K) * Polynomial.X + Polynomial.C (quadC0 K)).degree <
-      (Polynomial.X ^ 2 : Polynomial K).degree := by
-  rw [Polynomial.degree_X_pow]
-  refine (Polynomial.degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-  · exact (Polynomial.degree_C_mul_X_le _).trans_lt (by decide)
-  · exact (Polynomial.degree_C_le).trans_lt (by decide)
-
 private theorem monic_quadPoly (K : Type u) [Field K] [Fintype K] : (quadPoly K).Monic := by
-  have hadd : quadPoly K =
-      Polynomial.X ^ 2 + (Polynomial.C (quadB0 K) * Polynomial.X + Polynomial.C (quadC0 K)) := by
-    simp [quadPoly, add_assoc]
-  rw [hadd]
-  exact (Polynomial.monic_X_pow 2).add_of_left (degree_bc_lt_quadPoly K)
+  dsimp only [quadPoly]
+  monicity!
 
 private theorem natDegree_quadPoly (K : Type u) [Field K] [Fintype K] :
     (quadPoly K).natDegree = 2 := by
-  have hadd : quadPoly K =
-      Polynomial.X ^ 2 + (Polynomial.C (quadB0 K) * Polynomial.X + Polynomial.C (quadC0 K)) := by
-    simp [quadPoly, add_assoc]
-  apply Polynomial.natDegree_eq_of_degree_eq_some
-  rw [hadd, Polynomial.degree_add_eq_left_of_degree_lt (degree_bc_lt_quadPoly K),
-    Polynomial.degree_X_pow]
+  dsimp only [quadPoly]
+  compute_degree!
 
 /-- The quadratic field extension `K[α] = AdjoinRoot (quadPoly K)` of cardinality `|K| ^ 2`. -/
 private noncomputable abbrev QuadExt (K : Type u) [Field K] [Fintype K] : Type u :=
@@ -1678,9 +1655,7 @@ private theorem lagrange_interp_quad_spec (K : Type u) [Field K] [Fintype K]
   classical
   have hq : 2 ≤ Fintype.card K := Fintype.one_lt_card
   refine ⟨Polynomial.natDegree_sum_le_of_forall_le _ _ fun a₀ _ => ?_, fun a => ?_⟩
-  · refine (Polynomial.natDegree_C_mul_le _ _).trans ((Polynomial.natDegree_sub_le _ _).trans ?_)
-    simp only [Polynomial.natDegree_one, Nat.zero_max]
-    exact Polynomial.natDegree_pow_le.trans (by rw [Polynomial.natDegree_X_sub_C, mul_one])
+  · compute_degree!
   · rw [eval_finset_sum_poly]
     simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_sub, Polynomial.eval_one,
       Polynomial.eval_pow, Polynomial.eval_X]

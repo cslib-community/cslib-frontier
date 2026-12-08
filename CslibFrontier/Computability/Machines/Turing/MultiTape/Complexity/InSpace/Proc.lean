@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.RawProc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Procedures
@@ -572,12 +573,11 @@ theorem saves_loop {p : Proc (encRound encP encR encI) encQ encB encR} {noop q :
   have hlen : (encSilentOption (encProd (encProd encR encI) (encSilentOption p.enc))
       (some ((r, i), o))).length = 4 * (encR r).length + 2 * (encI i).length +
         (encSilentOption p.enc o).length + 4 := by
-    simp only [encSilentOption_some, List.length_cons, length_encProd]
-    omega
+    enc_len
   refine ⟨r, i, hy, hr, ?_⟩
   rcases h with ⟨rfl, rfl⟩ | ⟨z', rfl, h⟩
   · exact .inl ⟨rfl, hlen⟩
-  · exact .inr ⟨z', h, hlen.trans (by rw [encSilentOption_some, List.length_cons]; omega)⟩
+  · exact .inr ⟨z', h, hlen.trans (by enc_len)⟩
 
 /-- A frame that a loop over a range saves: between two rounds, or at a request of a round. -/
 theorem saves_forRange_cases {hI : ∀ x, Inv x (lo x) (init x)}
@@ -651,15 +651,13 @@ theorem saves_seq {p : Proc encP encQ encB encR} {k : Proc (encProd encP encR) e
   · obtain ⟨hr, h⟩ := h
     have hlen : (encSum p.enc (encProd encR (encSilentOption k.enc)) (.inr (r, o))).length =
         2 * (encR r).length + (encSilentOption k.enc o).length + 2 := by
-      rw [encSum_inr, List.length_cons, length_encProd]
-      dsimp only
-      omega
+      enc_len
     refine .inr ⟨r, hr, ?_⟩
     rcases h with ⟨h₁, rfl⟩ | ⟨z', h₁, h⟩
     · obtain rfl : o = none := h₁
       exact .inl ⟨rfl, hlen⟩
     · obtain rfl : o = some z' := h₁
-      exact .inr ⟨z', h, hlen.trans (by rw [encSilentOption_some, List.length_cons]; omega)⟩
+      exact .inr ⟨z', h, hlen.trans (by enc_len)⟩
 
 end Saves
 

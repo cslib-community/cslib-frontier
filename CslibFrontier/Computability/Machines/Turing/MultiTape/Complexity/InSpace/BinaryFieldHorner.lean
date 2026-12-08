@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.ListSlice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Tactic.EncLen
 
 /-!
 # Binary-label Horner evaluation with a supplied modulus
@@ -85,10 +86,7 @@ private theorem coefficient_inSpace :
       fun p => (encProd encHornerInput encNat p).length := .of_le fun p => by
     have hm := encHornerInput_modulus_length_le p.1
     have hl := length_le_length_encList encBool p.1.modulus
-    change p.1.modulus.length - 1 ≤ (encProd encHornerInput encNat p).length
-    rw [length_encProd]
-    change (encList encBool p.1.modulus).length ≤ (encHornerInput p.1).length at hm
-    omega
+    enc_len [encCoefficients] at hm ⊢
   exact (lowBits_inSpace.comp hpair).weaken
     ((BigOLe.refl _).add (hwidth.add hpair.length_le))
 
@@ -149,12 +147,8 @@ private theorem horner_state_length (p : HornerInput) (k : ℕ) :
   have hw := horner_word_length p k
   have hm := encHornerInput_modulus_length_le p
   have hn := encHornerInput_count_length_le p
-  simp only [encCoefficients, length_encList, encBool_apply, List.length_singleton,
-    List.map_const', List.sum_replicate, smul_eq_mul] at hm
-  simp only [encHornerState, length_encProd, horner_input, encCoefficients,
-    length_encList, encBool_apply, List.length_singleton, List.map_const', List.sum_replicate,
-    smul_eq_mul]
-  omega
+  enc_len [encHornerState, horner_input, encCoefficients, length_encList, List.map_const',
+    List.sum_replicate, smul_eq_mul] at hm ⊢
 
 private theorem horner_agrees (p : HornerInput) :
     (hornerAdvance^[p.count] (p, p.count, [])).2.2 = p.evaluate := by

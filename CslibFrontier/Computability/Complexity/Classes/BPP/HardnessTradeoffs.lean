@@ -40,6 +40,7 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
@@ -359,10 +360,7 @@ private theorem computableInPolyTime_encodedProgramAt
   have h2pad : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
       (fun x => 2 ^ padLength x) := by
     refine (PolyBounded.self.add (.const 1)).mono fun x => ?_
-    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by
-      simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append,
-        List.length_replicate, length_delimit]
-      omega
+    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by enc_len
     rcases Nat.eq_zero_or_pos x.2 with h0 | hpos
     · simp [padLength, h0]
     · exact (Nat.pow_le_pow_right two_pos (min_le_right _ _)).trans
@@ -576,10 +574,7 @@ private theorem computableInO_scheduled_nwGenerator
       (ComputableInPolyTime.binary_two_pow.comp hnwA_pt)
       (bound := fun p => p.2 + 1) (by fun_prop) fun p =>
         (Nat.pow_le_pow_right two_pos (hnwA_le_pad p)).trans (h2pad p)
-  have hp2_le (p : List Bool × ℕ) : p.2 ≤ (encProd encBits encUnary p).length := by
-    simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append,
-      List.length_replicate, length_delimit]
-    omega
+  have hp2_le (p : List Bool × ℕ) : p.2 ≤ (encProd encBits encUnary p).length := by enc_len
   have hseedB : PolyBounded (fun p : List Bool × ℕ => (encProd encBits encUnary p).length)
       (fun p => 2 ^ padLength p) :=
     (PolyBounded.self.add (.const 1)).mono fun p => (h2pad p).trans (by have := hp2_le p; omega)
@@ -1263,10 +1258,7 @@ private theorem shiftLanguage_mem_E {L : Language Bool}
   have h2log : PolyBounded (fun x : List Bool × ℕ => (encProd encBits encUnary x).length)
       (fun x => 2 ^ (k * Nat.log 2 x.2)) := by
     refine ((PolyBounded.self.add (.const 1)).pow k).mono fun x => ?_
-    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by
-      simp only [encProd_apply, encBits_apply, encUnary_apply, List.length_append,
-        List.length_replicate, length_delimit]
-      omega
+    have hx2 : x.2 ≤ (encProd encBits encUnary x).length := by enc_len
     have h2 : 2 ^ Nat.log 2 x.2 ≤ x.2 + 1 := by
       rcases Nat.eq_zero_or_pos x.2 with h | h
       · simp [h]
@@ -1778,8 +1770,7 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
       (encProd enc encBits) encUnary :=
     (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   have hlen_le (z : α × List Bool) : (enc z.1).length ≤ (encProd enc encBits z).length := by
-    simp only [encProd_apply, encBits_apply, List.length_append, length_delimit]
-    omega
+    enc_len
   obtain ⟨f, hf, hfreq⟩ := exists_io_nw_decider hL hγ hard (encProd enc encBits)
     (fun z => (enc z.1).length) hlen_pt hlen_le
     (fun z => z.2.length = q.eval (enc z.1).length) p hV' Tc hTcpoly

@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockTrace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedHonest
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Tactic.EncLen
 import Mathlib.Data.Nat.Size
 
 /-!
@@ -181,10 +182,7 @@ private theorem nextW_inO (d : Desc) : ComputableInO (fun q => (nextW d q, true)
   all_goals
     refine ⟨20, fun q => ?_⟩
     rcases q with ⟨p, _ | s, bw⟩ <;>
-    · simp only [Tn, Function.comp_apply, Option.elim_none, Option.elim_some, length_encProd,
-        encSilentOption_none, encSilentOption_some, List.length_cons, List.length_nil,
-          encBits_apply]
-      omega
+    · enc_len [Tn, Function.comp_apply, Option.elim_none, Option.elim_some]
 
 /-- **The final test**, in linear time. -/
 private theorem goalW_inO : ComputableInO goalW (encProd (encList encUnary) eVS) encBool
@@ -201,9 +199,7 @@ private theorem goalW_inO : ComputableInO goalW (encProd (encList encUnary) eVS)
   · rcases q with ⟨p, _ | s⟩ <;> rfl
   all_goals
     rcases q with ⟨p, _ | s⟩ <;>
-    · simp only [Option.elim_none, Option.elim_some, length_encProd, encSilentOption_none,
-        encSilentOption_some, List.length_cons, List.length_nil]
-      omega
+    · enc_len [Option.elim_none, Option.elim_some]
 
 private lemma length_eQ (p : List ℕ) (o : VState) (bw : List Bool) :
     (encProd (encList encUnary) (encProd eVS encBits) (p, o, bw)).length =

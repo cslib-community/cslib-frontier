@@ -14,10 +14,10 @@ import CslibFrontier.Computability.Complexity.Classes.IP.Reduction
 import CslibFrontier.Computability.Complexity.Classes.IP.TQBF
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Delegating a uniform circuit's wiring extension
@@ -68,20 +68,19 @@ theorem wiringValueLanguage_mem_PSPACE (hu : LayeredCircuit.IsLogSpaceUniform en
   have hs := computableInPolySpace_evalWiringByEnumeration hu hw
   let encQ := encWiringMLEQuery I encI encUnary
   have hq := ComputableInPolyTime.fst encQ encNat
-  have hval := ComputableInPolyTime.snd encQ encNat
-  have hi := encWiringMLEQuery_layer_polyTime I encI encUnary hq
-  have hdepth := hu.depth_polyTime.comp (encWiringMLEQuery_index_polyTime I encI encUnary hq)
-  have hp0 := encWiringMLEQuery_modulus_polyTime I encI encUnary hq
-  have hvalid := ComputableInPolyTime.bool_and.comp
-    ((ComputableInPolyTime.unary_lt.comp (hi.prod hdepth)).prod
-      (ComputableInPolyTime.binary_lt' (ComputableInPolyTime.const 0) hp0))
-  have heq := (ComputableInPolySpace.of_polyTime
-    (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.fst encNat encNat)
-      (ComputableInPolyTime.snd encNat encNat))).comp
-      ((ComputableInPolySpace.of_polyTime hval).prod (hs.comp (.of_polyTime hq)))
+  have _ := encWiringMLEQuery_layer_polyTime I encI encUnary hq
+  have _ := hu.depth_polyTime.comp' (encWiringMLEQuery_index_polyTime I encI encUnary hq)
+  have _ := ComputableInPolyTime.binary_lt' (.const 0)
+    (encWiringMLEQuery_modulus_polyTime I encI encUnary hq)
+  have hvalid : ComputableInPolyTime (fun u : WiringMLEQuery I × ℕ =>
+      decide (u.1.layer < (C u.1.index).depth) && decide (0 < u.1.modulus))
+      (encProd encQ encNat) encBool := by polytime
+  have heq := (ComputableInPolySpace.of_polyTime (by polytime : ComputableInPolyTime
+      (fun p : ℕ × ℕ => decide (p.1 = p.2)) (encProd encNat encNat) encBool)).comp
+    ((ComputableInPolySpace.of_polyTime (ComputableInPolyTime.snd encQ encNat)).prod
+      (hs.comp (.of_polyTime hq)))
   refine ⟨_, (ComputableInPolySpace.of_polyTime ComputableInPolyTime.bool_and).comp
-    ((ComputableInPolySpace.of_polyTime hvalid).prod heq), ?_⟩
-  rintro ⟨q, v⟩
+    ((ComputableInPolySpace.of_polyTime hvalid).prod heq), fun ⟨q, v⟩ => ?_⟩
   change (q.layer < (C q.index).depth ∧ 0 < q.modulus ∧ _) ↔
     (decide (q.layer < (C q.index).depth) && decide (0 < q.modulus) &&
     decide (v = evalWiringByEnumeration C wiring q)) = true

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Negligible.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -93,20 +94,15 @@ noncomputable def error (n : ℕ) : ℝ≥0 :=
 
 /-- The explicit extraction error is negligible. -/
 theorem error_negligible : Negligible error := by
-  apply negligible_iff_coe.mpr
-  have hgeom : Asymptotics.SuperpolynomialDecay Filter.atTop (fun n : ℕ => (n : ℝ))
-      (fun n => Real.exp (-4 : ℝ) ^ n) := negligible_iff_coe.mp (negligible_geometric
-    (ratio := ⟨Real.exp (-4), (Real.exp_pos _).le⟩)
-    (by change Real.exp (-4) < 1; rw [Real.exp_lt_one_iff]; norm_num))
-  have hexp (n : ℕ) : Real.exp (-4 * ((n : ℝ) + 1)) =
-      Real.exp (-4) ^ n * Real.exp (-4) := by
-    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring,
-      Real.exp_add, Real.exp_natCast_mul]
-  apply (((hgeom.mul_const (Real.exp (-4))).const_mul 2).add
-    (negligible_iff_coe.mp (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)))).congr
-  intro n
-  change 2 * (Real.exp (-4) ^ n * Real.exp (-4)) + (1 / 2 : ℝ) ^ n = _
-  exact congrArg (fun x => 2 * x + (1 / 2 : ℝ) ^ n) (hexp n).symm
+  let r : ℝ≥0 := ⟨Real.exp (-4), (Real.exp_pos _).le⟩
+  have hr : r < 1 := NNReal.coe_lt_coe.mp (Real.exp_lt_one_iff.mpr (by norm_num))
+  have hle (n : ℕ) : (error n : ℝ) ≤ 2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n := by
+    change 2 * Real.exp (-4 * ((n : ℝ) + 1)) + (1 / 2 : ℝ) ^ n ≤
+      2 * (r : ℝ) ^ n * (r : ℝ) + (1 / 2 : ℝ) ^ n
+    rw [show -4 * ((n : ℝ) + 1) = n * (-4) + (-4) by ring, Real.exp_add, Real.exp_natCast_mul,
+      ← mul_assoc]
+    exact le_rfl
+  negligible using hle
 
 private theorem slack_ge (n sourceBits inverseSlack : ℕ) :
     2 * n + 1 ≤ slack n sourceBits inverseSlack := by

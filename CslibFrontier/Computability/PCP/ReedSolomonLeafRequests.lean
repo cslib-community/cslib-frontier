@@ -17,14 +17,12 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Data.List.EraseDupsBy
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.Basic
 import Mathlib.Data.List.GetD
 
@@ -60,7 +58,6 @@ theorem length_reedSolomonLeafPointWords_le (width : ℕ) (vectors : List (List 
   simp only [reedSolomonLeafPointWords, List.length_map, BitString.length_enumList]
   exact Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _)
 
-open ComputableInPolyTime in
 /-- Enumerating the encoded leaf points is polynomial in the unary width and framed basis list. -/
 theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α ↪ List Bool}
     {width : α → ℕ} {vectors : α → List (List Bool)}
@@ -68,15 +65,13 @@ theorem computableInPolyTime_reedSolomonLeafPointWords {α : Type} {input : α �
     (hvectors : ComputableInPolyTime vectors input (encList encBits)) :
     ComputableInPolyTime (fun x => reedSolomonLeafPointWords (width x) (vectors x))
       input (encList encBits) := by
-  have hcount := unary_min.comp (((length_list encBits).comp hvectors).prod (.const 6))
-  have hmask := bitsEnumList_of_polyBounded hcount <|
+  have _ := ComputableInPolyTime.bitsEnumList_of_polyBounded
+    (by polytime : ComputableInPolyTime (fun x => min (vectors x).length 6) input encUnary) <|
     (PolyBounded.const 64).mono fun x => by
       simpa only [Function.comp_apply, reedSolomonLeafPointWords, List.length_map,
         BitString.length_enumList] using length_reedSolomonLeafPointWords_le (width x) (vectors x)
-  have hprefix := listTakeWithInput hvectors (.const 6)
-  let base := fst input encBits
-  exact mapWith (bitsXorSelected.comp
-    ((hwidth.comp base).prod ((snd input encBits).prod (hprefix.comp base)))) .id' hmask
+  have _ := ComputableInPolyTime.bitsXorSelected
+  polytime [reedSolomonLeafPointWords]
 
 /-- With a basis of rank at most six, the executable words are exactly its coordinate
 enumeration in the ambient basis. The mask order is the order of `BitString.enum`. -/
@@ -206,45 +201,37 @@ theorem run_read_congr (p : ReedSolomonLeafRequestPlan)
     exact congrArg (BitString.ofList p.width [] :: ·) (List.map_congr_left h)
   simp only [run_read, ← List.getD_map, hviews]
 
+open scoped ReedSolomonLeafRoutingRow in
 private theorem polyTime_assemble :
     ComputableInPolyTime (Function.uncurry assemble)
       (encProd enc (encList encBits)) (encList (encProd encBits encBits)) := by
-  let input := encProd enc (encList encBits)
-  let row := ReedSolomonLeafRoutingRow.enc
-  have hwidth : ComputableInPolyTime
+  have _ : ComputableInPolyTime
       (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-        x.1.1.width) (encProd input row) encUnary := by
-    dsimp [input, row]
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
-        (x.2.point, BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex [])))
-      (encProd input row) (encProd encBits encBits) := by
-    have hrow := ComputableInPolyTime.snd input row
-    have hget := ComputableInPolyTime.listGetDWithInput
-      (encIn := encProd input row) (encA := encBits) (list := fun x => [] :: x.1.2)
-      (by dsimp [input, row]; fun_prop) (ReedSolomonLeafRoutingRow.enc_replyIndex_polyTime hrow) []
-    exact (ReedSolomonLeafRoutingRow.enc_point_polyTime hrow).prod
-      (ComputableInPolyTime.bitsRowWithInput hwidth (.const 0) hget)
-  exact ComputableInPolyTime.mapWith hstep .id' (by dsimp [input, row]; fun_prop)
+        BitString.listRow x.1.1.width 0 (([] :: x.1.2).getD x.2.replyIndex []))
+      (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) encBits := by
+    have hcons : ComputableInPolyTime
+        (fun x : (ReedSolomonLeafRequestPlan × List (List Bool)) × ReedSolomonLeafRoutingRow =>
+          ([] : List Bool) :: x.1.2)
+        (encProd (encProd enc (encList encBits)) ReedSolomonLeafRoutingRow.enc) (encList encBits) :=
+      (ComputableInPolyTime.const (encOut := encBits) []).cons' (by polytime)
+    exact ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime)
+      (ComputableInPolyTime.listGetDWithInput hcons (by polytime) [])
+  polytime [Function.uncurry, assemble]
 
 /-- Collecting a supplied encoded plan's replies and assembling the leaf word is strict oracle
 PPT, including for arbitrary reply lengths. The unary width caps the prefix consumed. -/
 theorem isOraclePPTOn_read :
     IsOraclePPTOn enc (encList (encProd encBits encBits)) read := by
-  have hwidth : ComputableInPolyTime width enc encUnary := by fun_prop
   have hreads : IsOraclePPTOn enc (encList encBits) (fun p : ReedSolomonLeafRequestPlan =>
       p.requests.mapM fun request =>
-        List.take p.width <$> ProbOracleComp.query request) := by
-    let requestEncoding := encProd encBool encBits
-    have hrequest := ComputableInPolyTime.snd enc requestEncoding
-    exact IsOraclePPTOn.mapM_with_of_bounded_output (false, []) (item := requestEncoding)
-      (by dsimp [requestEncoding]; fun_prop)
-      (IsOraclePPTOn.query_take_with ((ComputableInPolyTime.fst encBool encBits).comp hrequest)
-        ((ComputableInPolyTime.snd encBool encBits).comp hrequest)
-        (hwidth.comp (.fst enc requestEncoding))) hwidth (fun _ _ _ hresult => by
-          obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
-          exact List.length_take_le _ _)
+        List.take p.width <$> ProbOracleComp.query request) :=
+    IsOraclePPTOn.mapM_with_of_bounded_output (false, []) (item := encProd encBool encBits)
+      (by polytime)
+      (IsOraclePPTOn.query_take_with (by polytime) (by polytime) (by polytime))
+      (bound := width) (by polytime)
+      (fun _ _ _ hresult => by
+        obtain ⟨_, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
+        exact List.length_take_le _ _)
   exact hreads.map_with polyTime_assemble
 
 private def sourceRequests (rows : List ReedSolomonLeafSourceRow) : List (Bool × List Bool) :=
@@ -257,7 +244,7 @@ def ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRow) : ReedSolo
   ⟨width, requests, rows.map fun row =>
     ⟨row.point, row.source.elim 0 fun a => requests.idxOf a + 1⟩⟩
 
-open ComputableInPolyTime in
+open scoped ReedSolomonLeafRoutingRow ReedSolomonLeafSourceRow in
 /-- Build the plan in deterministic polynomial time from its unary width and encoded source rows. -/
 theorem computableInPolyTime_ofSourceRows {γ : Type} {input : γ ↪ List Bool}
     {width : γ → ℕ} {rows : γ → List ReedSolomonLeafSourceRow}
@@ -265,27 +252,24 @@ theorem computableInPolyTime_ofSourceRows {γ : Type} {input : γ ↪ List Bool}
     (hrows : ComputableInPolyTime rows input (encList ReedSolomonLeafSourceRow.enc)) :
     ComputableInPolyTime (fun x => ofSourceRows (width x) (rows x)) input enc := by
   let request := encProd encBool encBits
-  let row := ReedSolomonLeafSourceRow.enc
-  have hsource := ReedSolomonLeafSourceRow.enc_source_polyTime (.id' (encIn := row))
-  have hget := optionGetDWithInput hsource (.const (false, []))
-  have hfiltered := ((map hget).comp (filter (optionIsSome hsource))).comp hrows
-  have hrequests : ComputableInPolyTime (sourceRequests ∘ rows) input (encList request) := by
+  have _ : ComputableInPolyTime (fun x => sourceRequests (rows x)) input (encList request) := by
     unfold sourceRequests
     simp only [List.filterMap_eq_map_filter _ _ (false, [])]
-    exact eraseDupsByWithInput hfiltered (decide_eq' (fst _ _).snd' (snd _ _))
-  have hstep : ComputableInPolyTime
-      (fun x : List (Bool × List Bool) × ReedSolomonLeafSourceRow =>
-        (⟨x.2.point, x.2.source.elim 0 fun a => x.1.idxOf a + 1⟩ :
-          ReedSolomonLeafRoutingRow)) (encProd (encList request) row)
-      ReedSolomonLeafRoutingRow.enc := by
-    have hrow := snd (encList request) row
-    have hindex := unary_succ.comp ((idxOf request).comp
-      (((fst (encList request) row).comp (fst _ _)).prod (snd _ _)))
-    refine ReedSolomonLeafRoutingRow.enc_mk_polyTime
-      (ReedSolomonLeafSourceRow.enc_point_polyTime hrow)
-      (optionElimWithInput (ReedSolomonLeafSourceRow.enc_source_polyTime hrow) (.const 0) ?_)
-    simpa only [Function.comp_def, List.idxOf, Bool.beq_eq_decide_eq] using hindex
-  exact enc_mk_polyTime hwidth hrequests (mapWith hstep hrequests hrows)
+    exact ComputableInPolyTime.eraseDupsByWithInput (by polytime) (by polytime)
+  have _ : ComputableInPolyTime
+      (fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+        (sourceRequests (rows x.1.1)).idxOf x.2)
+      (encProd (encProd input ReedSolomonLeafSourceRow.enc) request) encUnary := by
+    have hidx := (ComputableInPolyTime.idxOf request).comp'
+      (g := fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+        (sourceRequests (rows x.1.1), x.2))
+      (by polytime : ComputableInPolyTime
+        (fun x : (γ × ReedSolomonLeafSourceRow) × (Bool × List Bool) =>
+          (sourceRequests (rows x.1.1), x.2))
+        (encProd (encProd input ReedSolomonLeafSourceRow.enc) request)
+        (encProd (encList request) request))
+    simpa only [Function.comp_def, List.idxOf, Bool.beq_eq_decide_eq] using hidx
+  polytime [ofSourceRows]
 
 /-- Compiling and reading routes every fixed reply to its source row in point order. -/
 theorem run_read_ofSourceRows (width : ℕ) (rows : List ReedSolomonLeafSourceRow)
@@ -337,7 +321,7 @@ theorem length_requests_ofPathFrames_le (width : ℕ) (table : List (List (List 
     ((List.length_filterMap_le _ _).trans
       ((List.length_map ..).trans_le (length_reedSolomonLeafPointWords_le width terminal)))
 
-open ComputableInPolyTime in
+open scoped ReedSolomonLeafSourceRow in
 /-- Compiling the encoded query plan is polynomial time in the unary width, multiplication
 table, framed path and terminal basis. -/
 theorem computableInPolyTime_ofPathFrames {γ : Type} {input : γ ↪ List Bool}
@@ -349,14 +333,12 @@ theorem computableInPolyTime_ofPathFrames {γ : Type} {input : γ ↪ List Bool}
     (hterminal : ComputableInPolyTime terminal input (encList encBits)) :
     ComputableInPolyTime (fun x => ofPathFrames (width x) (table x) (frames x) (terminal x))
       input enc := by
-  have hbase := fst input encBits
-  have hpoint := snd input encBits
-  have hreq := computableInPolyTime_reedSolomonPathRequest
-    (htable.comp hbase) (hframes.comp hbase) hpoint
-  have hrow := ReedSolomonLeafSourceRow.enc_mk_polyTime hpoint
-    ((optionSome (encProd encBool encBits)).comp hreq)
-  exact computableInPolyTime_ofSourceRows hwidth
-    (mapWith hrow id' (computableInPolyTime_reedSolomonLeafPointWords hwidth hterminal))
+  have _ := computableInPolyTime_reedSolomonLeafPointWords hwidth hterminal
+  have _ : ComputableInPolyTime
+      (fun p : γ × List Bool => reedSolomonPathRequest (table p.1) (frames p.1) p.2)
+      (encProd input encBits) (encProd encBool encBits) :=
+    computableInPolyTime_reedSolomonPathRequest (by polytime) (by polytime) (by polytime)
+  exact computableInPolyTime_ofSourceRows hwidth (by polytime)
 
 section TypedPlan
 

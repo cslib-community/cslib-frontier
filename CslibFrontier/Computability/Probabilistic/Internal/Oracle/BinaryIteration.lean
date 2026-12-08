@@ -22,12 +22,12 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Linarith
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Binary-counter exponential iteration on fair-coin multitape machines
@@ -229,13 +229,10 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
     if pair.1 = 0 then pure []
     else (fun next => encode (pair.1 - 1, (pair.2.1, next))) <$> ostep pair.2
   have hbody : IsTidyOraclePPTOn encode encBits body := by
-    apply IsTidyOraclePPTOn.ite (ComputableInPolyTime.decide_eq'
-      (ComputableInPolyTime.fst encNat packedEnc) (.const 0))
-    · exact IsTidyOraclePPTOn.of_computableInPolyTime (.const [])
-    · apply (hostep.preprocess (ComputableInPolyTime.snd encNat packedEnc)).map_with
-      have hpair := ComputableInPolyTime.fst encode stateEncoding
-      exact ((ComputableInPolyTime.binary_sub' hpair.fst' (.const 1)).prod
-        (hpair.snd'.fst'.prod (ComputableInPolyTime.snd encode stateEncoding))).encoding_comp
+    apply IsTidyOraclePPTOn.ite (by polytime)
+    · exact IsTidyOraclePPTOn.of_computableInPolyTime (by polytime)
+    · exact (hostep.preprocess (prepare := Prod.snd) (by polytime)).map_with
+        (ComputableInPolyTime.encoding_comp (output := encode) (by polytime))
   obtain ⟨_, kB, Body, hfiniteB, bodyM, cB, dB, hbodyM⟩ := hbody
   let wordStep : List Bool → WordOracleComp Empty (List Bool) :=
     Function.extend encode body (fun _ => pure [])
@@ -250,11 +247,12 @@ theorem IsPPTOn.exists_multiTapePTM_iterateWith_binary {initial : α → σ} {co
         simp only [body, Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel]) c r s
   obtain ⟨_, kp, Prepare, hfiniteP, prepM, cp, dp, hprepM⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty)
-      ((ComputableInPolyTime.of_eq (encIn := encode) (encOut := encBits) (f := encode)
-        fun _ => rfl).comp (hcount.prod (ComputableInPolyTime.id'.prod hinitial)))
+      (ComputableInPolyTime.encoding_comp (output := encode)
+        (by polytime : ComputableInPolyTime (fun a => (count a, (a, initial a))) input encode))
   obtain ⟨_, ke, Extract, hfiniteE, extM, ce, de, hextM⟩ :=
     IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty)
-      (ComputableInPolyTime.snd encNat packedEnc).snd'.encoding_comp
+      (ComputableInPolyTime.encoding_comp (output := stateEncoding)
+        (by polytime : ComputableInPolyTime (fun p : ℕ × (α × σ) => p.2.2) encode stateEncoding))
   let tp (a : α) : ℕ := cp * ((input a).length + 1) ^ dp
   let bound (a : α) : ℕ :=
     2 * (encNat (count a)).length + 1 + (2 * (input a).length + 1 + size a)
@@ -426,7 +424,7 @@ theorem IsPPTOn.exists_multiTapePTM_iterate_binary {initial : α → σ} {count 
       ∀ a state, state ∈ (ProbComp.eval (OracleComp.iterate (count a) step (initial a))).support →
         invariant a (count a) state :=
   IsPPTOn.exists_multiTapePTM_iterateWith_binary hcount hinitial
-    (hstep.preprocess (ComputableInPolyTime.snd input stateEncoding))
+    (hstep.preprocess (prepare := Prod.snd) (by polytime))
     invariant hbase hpreserve hsize hbound
 
 end BinaryIterate

@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomSh
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -62,8 +61,7 @@ private theorem expect_decode_sum_eq_one {Y : Type*} [Fintype Y] [Nonempty Y]
             (if decode y = some true then (1 : ℚ≥0) else 0)) := by
           rw [← Finset.expect_add_distrib, ← Finset.expect_add_distrib]
       _ = 1 := by simp_rw [hpoint]; exact Fintype.expect_const _
-  have hsumR : (p : ℝ) + (q : ℝ) + (q : ℝ) = 1 := by exact_mod_cast hsum
-  linarith
+  cast_linarith only [hsum]
 
 private theorem expect_decode_fiber_eq_rpWeight {n : ℕ} {Y : Type*} [Fintype Y] [Nonempty Y]
     (decode : Y → Option Bool) {p q : ℚ≥0}
@@ -192,12 +190,6 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
       (2 * (12001 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) +
         8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) =
       24010 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) := by ring
-  have hfinR :
-      ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-          ℝ) ≤
-        (((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k) * formulaSize f + 2 : ℚ≥0) : ℝ) := by
-    push_cast
-    linarith [hind, hmul, hsum_eq]
-  exact_mod_cast hfinR
+  cast_linarith only [hind, hmul, hsum_eq]
 
 end Cslib.Circuits.Boolean

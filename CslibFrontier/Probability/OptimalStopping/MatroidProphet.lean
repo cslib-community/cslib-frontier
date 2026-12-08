@@ -14,6 +14,7 @@ public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Matroid.Circuit
 import Mathlib.Combinatorics.Matroid.IndepAxioms
 
@@ -438,10 +439,8 @@ private theorem marginalLoss_le_insert [DecidableEq E] {M : Matroid E} {A : Fins
   have hle₂ : residualOpt M (insert e (insert f A)) w ≤ residualOpt M (insert f A) w :=
     residualOpt_anti hind (Finset.subset_insert e (insert f A)) w
   rw [← NNReal.coe_le_coe, NNReal.coe_sub hle₁, NNReal.coe_sub hle₂]
-  have hsub' : (residualOpt M A w : ℝ) + (residualOpt M (insert e (insert f A)) w : ℝ) ≤
-      (residualOpt M (insert e A) w : ℝ) + (residualOpt M (insert f A) w : ℝ) := by
-    exact_mod_cast hsub
-  linarith
+  dsimp only [residualOpt]
+  cast_linarith only [hsub]
 
 /-- Marginal loss is monotone in the contracted independent set `A ⊆ B`. -/
 private theorem marginalLoss_mono [DecidableEq E] {M : Matroid E} {A B : Finset E} {e : E}
