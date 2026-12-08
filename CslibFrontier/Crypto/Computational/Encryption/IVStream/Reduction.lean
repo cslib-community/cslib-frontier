@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Foundations.Data.BitString.List.Operations
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -127,27 +128,6 @@ private theorem isOraclePPTOn_ivModePrfHandler
         ivModePrfHandler bodyQueries pair.1.1 bit pair.2) := by
   cases bit <;> realize_ppt [ivModePrfHandler, blockPairValid]
 
-/-- If no output of the body queries is longer than the message, every answer of the handler has
-at most `n` bits more than the request. -/
-private theorem length_le_of_mem_support_ivModePrfHandler
-    {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
-    (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
-      reply.length ≤ msg.length)
-    {n : ℕ} {bit : Bool} {request : Unit × List Bool} {reply : List Bool}
-    (hreply : reply ∈ OracleComp.support (ivModePrfHandler bodyQueries n bit request)) :
-    reply.length ≤ n + request.2.length := by
-  unfold ivModePrfHandler at hreply
-  dsimp only at hreply
-  split at hreply
-  · supp_cases hreply with ⟨iv, hiv, body, hbody, rfl⟩
-    rw [← OracleComp.support, ProbOracleComp.support_sample, BitString.eval_sampleList] at hiv
-    have hmsg : (if bit then dropDelimited request.2 else undelimit request.2).length ≤
-        request.2.length := by cases bit <;> simp [length_undelimit_le, length_dropDelimited_le]
-    have := hbodyLen _ _ _ _ hbody
-    simp only [List.length_append, BitString.length_of_mem_support_uniformList hiv]
-    omega
-  · simp [OracleComp.eq_of_mem_supportWith_pure hreply]
-
 /-- **Efficiency of the reduction at a reindexed block length.** When `blockLen` is computable in
 polynomial time in unary, running `ivModeToPrfDistinguisher` at block width `blockLen n` on
 `adversary n []` is uniform strict oracle PPT whenever `adversary` is. -/
@@ -156,25 +136,18 @@ theorem isOraclePPT_ivModeToPrfDistinguisher_blockLen
     {bodyQueries : ℕ → List Bool → List Bool → WordOracleComp Unit (List Bool)}
     (hbody : IsOraclePPTOn (encProd encUnary (encProd encBits encBits)) encBits
       (fun ((n, iv, msg) : ℕ × List Bool × List Bool) => bodyQueries n iv msg))
-    (hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
+    (_hbodyLen : ∀ n iv msg reply, reply ∈ OracleComp.support (bodyQueries n iv msg) →
       reply.length ≤ msg.length)
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool fun n aux =>
-      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux := by
-  change IsOraclePPTOn (encProd encUnary encBits) encBool
-    (fun caller : ℕ × List Bool => ProbOracleComp.simulate
-      (ivModePrfHandler bodyQueries (blockLen caller.1) bit) (adversary caller.1 []))
-  simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  exact IsOraclePPTOn.interpret_preprocess_open' (operationEncoding := encFinEnum Unit)
+      ivModeToPrfDistinguisher bodyQueries (fun _ _ => adversary n []) bit (blockLen n) aux :=
+  (hadversary.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
     (handler := fun caller : ℕ × List Bool => ivModePrfHandler bodyQueries (blockLen caller.1) bit)
     (prepare := fun caller : ℕ × List Bool => (caller.1, ([] : List Bool)))
-    (resources := fun caller request => blockLen caller.1 + request.length)
-    hadversary (by realize_ppt)
+    (by realize_ppt)
     ((isOraclePPTOn_ivModePrfHandler hbody bit).preprocess
       (prepare := fun p : (ℕ × List Bool) × (Unit × List Bool) => ((blockLen p.1.1, p.1.2), p.2))
-      (by realize_ppt))
-    (by realize_ppt)
-    fun _ _ _ hreply => length_le_of_mem_support_ivModePrfHandler hbodyLen hreply
+      (by realize_ppt))).isOraclePPT
 
 /-- **Efficiency of the reduction.** If the body queries are strict oracle PPT on
 `(1ⁿ, iv, msg)` and none of their outputs is longer than the message, then for every uniform

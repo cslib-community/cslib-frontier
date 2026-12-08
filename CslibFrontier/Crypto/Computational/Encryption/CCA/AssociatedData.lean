@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Malleability
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -512,12 +513,9 @@ private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ L
   have hhandler : IsOraclePPTOn (encProd input (encProd (encFinEnum Unit) encBits)) encBits
       (fun p => handler p.1 p.2) :=
     IsOraclePPTOn.query_take () (by polytime) (by polytime)
-  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).interpret_preprocess_open'
+  have hsim := (IsOraclePPTOn.of_machine (input := input) machine c d).isOraclePPTOn_simulate
     (operationEncoding := encFinEnum Unit) (handler := handler) (prepare := id)
-    (resources := fun a _ => fuel a) ComputableInPolyTime.id' hhandler
-    (by polytime) fun _ _ _ hr => by
-      obtain ⟨r, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      exact List.length_take_le _ _
+    ComputableInPolyTime.id' hhandler
   refine IsOraclePPTOn.iff_encoded.mpr (hsim.congr fun a State oracle s => ?_)
   let normOracle : Unit × List Bool → StateT State PMF (List Bool) :=
     fun req => oracle ((), encProd encBits encBits (req.2, encAD ad₀))
@@ -526,7 +524,6 @@ private theorem isOraclePPTOn_frameADProgram {γ α AD : Type} {input : γ ↪ L
         (List.take (fuel a) <$> ProbOracleComp.query req)) := by
     funext req t
     simp only [handler, normOracle, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
-  rw [← OracleComp.substitute_eq_interpret]
   change ProbOracleComp.runWith oracle
       (ProbOracleComp.simulate (handler a) (machine.runOracle (fuel a) (input a))) s = _
   rw [ProbOracleComp.runWith_simulate, hstep, ← ProbOracleComp.runWith_simulate,
