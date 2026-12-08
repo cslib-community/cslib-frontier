@@ -19,12 +19,21 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Computing Nash equilibria in tree and acyclic graphical games
+# Nash equilibrium table semantics for tree and acyclic graphical games
 
-This module formalizes the two-pass dynamic programming algorithm **`TreeNash`** and its
-`τ`-grid approximation **`ApproximateTreeNash`** from [Kearns2007], §7.3 (Figure 7.1, Theorem 7.3,
-Lemma 7.4, and the equilibrium correctness/completeness step of Theorem 7.5, pp. 164–168), together
-with the forest extension to arbitrary finite acyclic graphs.
+This module proves the table invariant and output characterization underlying **`TreeNash`**
+([Kearns2007], §7.3, Figure 7.1 and Theorem 7.3, pp. 164–166). The source assumes a finite
+table representation and leaves witness selection nondeterministic. Here tables and witnesses
+are predicates over real-valued strategies, and selection of one output uses classical choice.
+An executable finite realization remains open under #7789. The semantics generalize the
+source's binary-action, `[0, 1]`-payoff convention to arbitrary finite action sets and real payoffs,
+and extend to finite acyclic graphs via their connected components.
+
+The module also proves the `τ`-grid rounding bound of Lemma 7.4 and the correctness and
+per-player `L₁`-closeness steps for **`ApproximateTreeNash`** ([Kearns2007], §7.3.1, pp. 166–168).
+Theorem 7.5 bounds the number of upstream parents per vertex by `d` and describes closeness in
+`L₁`. The Lean steps bound graph degree by `d` and prove closeness separately for each player's
+strategy.
 
 ## Orientation and subtree semantics
 
@@ -38,7 +47,7 @@ at the bottom and the leaves at the top ([Kearns2007], §7.3, p. 164):
   `SimpleGraph.IsTree.eq_of_mem_treeSide_of_adj_notMem`), made of `v` and the subtrees
   `hT.treeSide c.1 v` of its upstream neighbors (`mem_treeSide_parent_iff`).
 
-## Parameterized two-pass dynamic program
+## Parameterized two-pass table semantics
 
 Both exact `TreeNash` and discretized `ApproximateTreeNash` are instances of one parameterized
 two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive best-response slack `ε : ℝ`:
@@ -59,9 +68,9 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
 ## Main results
 
 * `Cslib.GameTheory.GraphicalGame.isTreeNashOutput_iff_isMixedNash`,
-  `Cslib.GameTheory.GraphicalGame.treeNash_isMixedNash`: **[Kearns2007], Theorem 7.3 (p. 166)** —
-  exact `TreeNash` computes a mixed Nash equilibrium of any finite tree graphical game with nonempty
-  action sets, and its downstream tables and witness sets represent *all* mixed Nash equilibria.
+  `Cslib.GameTheory.GraphicalGame.treeNash_isMixedNash`: semantic steps underlying [Kearns2007],
+  Theorem 7.3 (p. 166). The downstream table and witness predicates characterize *all* mixed Nash
+  equilibria. With nonempty action sets, classical choice gives an output satisfying the predicates.
 * `Cslib.GameTheory.GraphicalGame.acyclicNash_isMixedNash`,
   `Cslib.GameTheory.GraphicalGame.isMixedNash_iff_component_treeNash`: extension of `TreeNash` to
   arbitrary finite acyclic graphical games (forests) via connected tree components.
@@ -72,10 +81,11 @@ two-pass recurrence over `(allowed : ∀ i, Set (S i → ℝ))` and additive bes
   (p. 167)** — rounding an exact Nash equilibrium of a degree-`d`, `[0, 1]`-payoff binary graphical
   game to the `L₁`-nearest strategy on the `(τ = 1 / m)`-grid yields a `(d * τ)`-Nash equilibrium.
 * `Cslib.GameTheory.GraphicalGame.approxTreeNash_isApproxNash`,
-  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium
-  correctness and `L₁`-closeness completeness step of **[Kearns2007], Theorem 7.5 (pp. 167–168)**
-  (formalizing the mathematical equilibrium guarantees of `ApproximateTreeNash`; machine
-  running-time bounds remain separate).
+  `Cslib.GameTheory.GraphicalGame.exists_approxTreeNashOutput_of_isMixedNash`: equilibrium steps
+  underlying [Kearns2007], Theorem 7.5 (pp. 167–168). With `ε > 0` and at most `d` neighbors
+  per vertex, the noncomputable selection is a grid `ε`-Nash equilibrium. Each exact equilibrium
+  has a grid `ε`-Nash equilibrium among the specified outputs within `τ` in each player's `L₁`
+  distance, at the spacing `τ` chosen so that `d * τ ≤ ε`.
 
 ## References
 
@@ -467,7 +477,7 @@ theorem isTreePassOutput_iff_isApproxNash {M : GraphicalGame ι S} {hT : M.graph
     · simpa only [assembleRootNeighbors_restrict] using hp_loc r
     · simpa only [assembleNeighbors_restrict] using hp_loc v
 
-/-! ### Constructive upstream pass -/
+/-! ### Upstream pass by classical choice -/
 
 private structure NodeChoice (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (allowed : ∀ i, Set (S i → ℝ)) (ε : ℝ) (i : ι) where
@@ -508,9 +518,9 @@ decreasing_by
   have hstep := hT.length_pathTo_parent r hi
   omega
 
-/-- Constructive upstream pass ([Kearns2007], Figure 7.1 Step (iii), p. 165): given a valid root
-entry `xr` (`rootPassTable M hT r allowed ε xr`), recursively assigns strategies from `r` to the
-leaves using chosen witnesses at each vertex. -/
+/-- Given a valid root entry `xr` (`rootPassTable M hT r allowed ε xr`), recursively assign
+strategies from `r` to the leaves by choosing witnesses with `Classical.choose`. This models
+[Kearns2007], Figure 7.1 Step (iii), p. 165. -/
 noncomputable def treePassUpstream {M : GraphicalGame ι S} (hT : M.graph.IsTree) {r : ι}
     {allowed : ∀ i, Set (S i → ℝ)} {ε : ℝ} {xr : S r → ℝ}
     (hroot : rootPassTable M hT r allowed ε xr) (i : ι) : S i → ℝ :=
@@ -551,20 +561,22 @@ theorem treePassUpstream_isApproxNash {M : GraphicalGame ι S} (hT : M.graph.IsT
       M.IsApproxNash ε (treePassUpstream hT hroot) :=
   isTreePassOutput_iff_isApproxNash.mp (isTreePassOutput_treePassUpstream hT hroot)
 
-/-! ### Exact `TreeNash` on trees ([Kearns2007], Theorem 7.3, p. 166) -/
+/-! ### Exact `TreeNash` semantics ([Kearns2007], §7.3, pp. 165–166) -/
 
-/-- Exact root table `T(z)` of algorithm `TreeNash` ([Kearns2007], §7.3, p. 166). -/
+/-- Exact root table predicate `T(z)` from [Kearns2007], §7.3, p. 166. -/
 @[expose] def treeNashRootTable (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (xr : S r → ℝ) : Prop :=
   rootPassTable M hT r (fun i => {x : S i → ℝ | IsMixedStrategy x}) 0 xr
 
-/-- Nondeterministic output predicate of exact `TreeNash` ([Kearns2007], Theorem 7.3, p. 166). -/
+/-- Nondeterministic output predicate for the exact table semantics of [Kearns2007], §7.3,
+pp. 165–166. -/
 @[expose] def IsTreeNashOutput (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     (p : ∀ i, S i → ℝ) : Prop :=
   IsTreePassOutput M hT r (fun i => {x : S i → ℝ | IsMixedStrategy x}) 0 p
 
-/-- **`TreeNash` completeness** ([Kearns2007], Theorem 7.3, second sentence, p. 166): the downstream
-tables and witness sets of `TreeNash` represent *all* mixed Nash equilibria of `(G, M)`. -/
+/-- Output characterization underlying [Kearns2007], Theorem 7.3 (p. 166). A profile satisfies the
+exact table and witness predicates if and only if it is a mixed Nash equilibrium. The finite
+realization of the predicates is a separate step. -/
 theorem isTreeNashOutput_iff_isMixedNash {M : GraphicalGame ι S} (hT : M.graph.IsTree) (r : ι)
     {p : ∀ i, S i → ℝ} :
     M.IsTreeNashOutput hT r p ↔ M.toCostGame.IsMixedNash p := by
@@ -580,22 +592,22 @@ theorem exists_treeNashRootTable (M : GraphicalGame ι S) (hT : M.graph.IsTree) 
   exact ⟨p r, rootPassTable_iff_exists_isApproxNash.mpr
     ⟨p, rfl, hp.1, M.isApproxNash_zero_iff.mpr hp⟩⟩
 
-/-- Algorithm **`TreeNash`** ([Kearns2007], Figure 7.1 & Theorem 7.3, pp. 165–166): computes an
-exact mixed Nash equilibrium of a finite tree graphical game by running the downstream table pass to
-root `r` followed by the upstream witness pass. -/
+/-- Noncomputable selection of a profile from the exact `TreeNash` table and witness predicates.
+It chooses a valid root strategy and each successive upstream witness by classical choice
+([Kearns2007], §7.3, pp. 165–166). -/
 noncomputable def treeNash (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ :=
   treePassUpstream hT (Classical.choose_spec (M.exists_treeNashRootTable hT r))
 
-/-- **`TreeNash` soundness** ([Kearns2007], Theorem 7.3, first sentence, p. 166): `M.treeNash hT r`
-is a mixed Nash equilibrium of `(G, M)` (and is produced by `TreeNash`'s tables and witnesses). -/
+/-- The profile `M.treeNash hT r` selected by classical choice satisfies the exact table and witness
+predicates. -/
 theorem treeNash_isTreeNashOutput (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] :
     M.IsTreeNashOutput hT r (M.treeNash hT r) :=
   isTreePassOutput_treePassUpstream hT (Classical.choose_spec (M.exists_treeNashRootTable hT r))
 
-/-- **`TreeNash` soundness** ([Kearns2007], Theorem 7.3, p. 166): `M.treeNash hT r` is an exact
-mixed Nash equilibrium of `M.toCostGame`. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.3 (p. 166). The profile
+`M.treeNash hT r` selected by classical choice is a mixed Nash equilibrium of `M.toCostGame`. -/
 theorem treeNash_isMixedNash (M : GraphicalGame ι S) (hT : M.graph.IsTree) (r : ι)
     [∀ i, Nonempty (S i)] :
     M.toCostGame.IsMixedNash (M.treeNash hT r) :=
@@ -672,8 +684,9 @@ theorem isApproxNash_iff_forall_componentGame {M : GraphicalGame ι S} {ε : ℝ
   have hi : i ∈ C.supp := (SimpleGraph.ConnectedComponent.mem_supp_iff C i).mpr rfl
   simpa only [hpay C ⟨i, hi⟩] using h C ⟨i, hi⟩
 
-/-- On an acyclic graphical game `M` (`hA : M.graph.IsAcyclic`), running `TreeNash` independently on
-each connected tree component characterizes *all* mixed Nash equilibria of `M`. -/
+/-- On an acyclic graphical game `M` (`hA : M.graph.IsAcyclic`), a profile is a mixed Nash
+equilibrium if and only if it satisfies the exact table and witness predicates on every connected
+component. -/
 theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.graph.IsAcyclic)
     (rootOf : ∀ C : M.graph.ConnectedComponent, C.supp) {p : ∀ i, S i → ℝ} :
     M.toCostGame.IsMixedNash p ↔
@@ -687,8 +700,8 @@ theorem isMixedNash_iff_component_treeNash {M : GraphicalGame ι S} (hA : M.grap
   rw [(M.componentGame C).isApproxNash_zero_iff,
     (M.componentGame C).isTreeNashOutput_iff_isMixedNash (M.isTree_componentGame hA C) (rootOf C)]
 
-/-- Two-pass **`TreeNash` on acyclic graphical games (forests)**: runs `treeNash` independently on
-every connected tree component of `M.graph`. -/
+/-- Noncomputable profile assembled by applying `treeNash` independently on each connected tree
+component of `M.graph`. -/
 noncomputable def acyclicNash (M : GraphicalGame ι S) (hA : M.graph.IsAcyclic)
     [∀ i, Nonempty (S i)] : ∀ i, S i → ℝ := by
   classical
@@ -1017,12 +1030,12 @@ theorem isApproxNash_nearestGridStrategy {ι : Type*} [Fintype ι] [DecidableEq 
     (q : ι → Bool → ℝ) : Prop :=
   IsTreePassOutput M hT r (fun _ => binaryTauGrid m) ε q
 
-/-- Equilibrium completeness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): with grid resolution `m = max 1 ⌈(d : ℝ) / ε⌉₊` (`τ = 1 / m ≤ ε / d`), for
-every exact mixed Nash equilibrium `p` of a degree-`d`, `[0, 1]`-payoff binary tree graphical game
-`M`, the `τ`-grid tables and witnesses of `ApproximateTreeNash` contain an `ε`-Nash equilibrium `q`
-within `L₁` distance `1 / m` of `p`. -/
+/-- Grid rounding step underlying [Kearns2007], Theorem 7.5 (pp. 167–168). For a binary tree game
+with payoffs in `[0, 1]`, at most `d` neighbors per vertex, and `ε > 0`, set
+`m = max 1 ⌈(d : ℝ) / ε⌉₊` and `τ = 1 / m`, so that `d * τ ≤ ε`. Every exact mixed Nash
+equilibrium `p` has a grid `ε`-Nash equilibrium `q` satisfying `IsApproxTreeNashOutput` and
+`∑ b : Bool, |p i b - q i b| ≤ τ` for each player `i`. The source bounds upstream parent count and
+describes closeness in `L₁`. -/
 theorem exists_approxTreeNashOutput_of_isMixedNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)
@@ -1062,9 +1075,8 @@ theorem exists_approxTreeNashRootTable {ι : Type*} [Fintype ι] [DecidableEq ι
   obtain ⟨q, hq_out, _, _⟩ := M.exists_approxTreeNashOutput_of_isMixedNash hT r hε hpay hdeg hp
   exact ⟨q r, fun c => q c.val, hq_out.1⟩
 
-/-- Discretized algorithm **`ApproximateTreeNash`** ([Kearns2007], §7.3.1, p. 167): runs the
-two-pass dynamic program restricted to `binaryTauGrid (max 1 ⌈(d : ℝ) / ε⌉₊)` with `ε`-best
-responses. -/
+/-- Noncomputable selection from the **`ApproximateTreeNash`** predicates ([Kearns2007], §7.3.1,
+p. 167), restricted to `binaryTauGrid (max 1 ⌈(d : ℝ) / ε⌉₊)` with `ε`-best responses. -/
 noncomputable def approxTreeNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)
@@ -1074,9 +1086,10 @@ noncomputable def approxTreeNash {ι : Type*} [Fintype ι] [DecidableEq ι]
   treePassUpstream hT
     (Classical.choose_spec (M.exists_approxTreeNashRootTable hT r hε hpay hdeg))
 
-/-- Equilibrium correctness step, not the full polynomial-time endpoint, for discretized
-`ApproximateTreeNash` (a step of [Kearns2007], Theorem 7.5, pp. 167–168, without the machine
-running-time bound): `approxTreeNash` outputs a `τ`-grid `ε`-Nash equilibrium of `M`. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.5 (pp. 167–168).
+When each vertex of the binary tree game has at most `d` neighbors, payoffs lie in `[0, 1]`, and
+`ε > 0`, the profile selected by `approxTreeNash` is an `ε`-Nash equilibrium on the `τ`-grid, with
+`τ = 1 / max 1 ⌈(d : ℝ) / ε⌉₊`. -/
 theorem approxTreeNash_isApproxNash {ι : Type*} [Fintype ι] [DecidableEq ι]
     (M : GraphicalGame ι (fun _ => Bool)) [DecidableRel M.graph.Adj]
     (hT : M.graph.IsTree) (r : ι) {d : ℕ} {ε : ℝ} (hε : 0 < ε)

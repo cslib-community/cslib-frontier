@@ -510,9 +510,8 @@ theorem isOraclePPT_ucToAEAdversary {Q R : Type} (control : WordPort Q R) (ctBou
     (hCap : Computational.AdversaryCap aePartyPort aeRealNetPort control A ∅ Z)
     (draw : Computational.Sampler) (hdraw : IsPPTOn encUnary encBits draw) :
     IsOraclePPT encBool (ucToAEAdversary ctBound A Z draw) := by
-  rcases hCap with ⟨cap, hcap, hreach⟩
   have hZ' : Environment.IsPPT (absorbAdversary ∅ A Z) aePartyPort aeRealNetPort :=
-    hZ.link_of_reachable (hA.liftAdversary (party := aePartyPort)) ∅ cap hcap hreach
+    hZ.absorbAdversary_of_reachable hA ∅ hCap
   have hHandler : IsOraclePPTOn (Operation := Bool) encRedCall (encProd encBits encAERedState)
       (fun x => aeReductionHandler x.1.1 (ctBound x.1.1) x.2.1 x.2.2) :=
     IsOraclePPTOn.finite_cases (tagEncoding := encFinite aeExecWire.Channel)

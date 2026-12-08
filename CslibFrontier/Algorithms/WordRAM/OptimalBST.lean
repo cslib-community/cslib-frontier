@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Knuth
 public import CslibFrontier.Computability.WordRAM.Function
-import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Foundations.Data.List.RowMajor
 import Mathlib.Data.List.MinMax
 import Mathlib.Tactic.Linarith
@@ -228,49 +227,6 @@ theorem inputAdmissible_knuthValid :
 
 end OptimalBSTInstance
 
-/-! ## Variable-cost counting loop helper -/
-
-private theorem loop_count_sum_aux {B : Basis} {r w N : ℕ} {index limit : Fin r}
-    {body : Code B r} (P : ℕ → Data r → Prop) (cost : ℕ → ℕ)
-    (hlimit : ∀ y, P (y.regs index) y → y.regs limit = N)
-    (hbody : ∀ y, P (y.regs index) y → y.regs index < N →
-      ∃ z, ExecWithin w body y z (cost (y.regs index)) ∧ P (y.regs index + 1) z ∧
-        z.regs index = y.regs index + 1) :
-    ∀ m k (x : Data r), k + m = N → x.regs index = k → P k x →
-      ∃ y, ExecWithin w (.loop (.lt index limit) body) x y
-        ((∑ t ∈ range m, (cost (k + t) + 2)) + 2) ∧ P N y ∧ y.regs index = N
-  | 0, k, x, hkm, hxk, hPx => by
-    subst hkm
-    have hstop : ¬Cond.Holds (.lt index limit) x := by
-      simp [Cond.holds_lt, hxk, hlimit x (hxk.symm ▸ hPx)]
-    simpa [sum_range_zero] using ⟨x, ExecWithin.loop_exit hstop, hPx, hxk⟩
-  | m + 1, k, x, hkm, hxk, hPx => by
-    have hkN : k < N := by omega
-    have hgo : Cond.Holds (.lt index limit) x := by
-      simp [Cond.holds_lt, hxk, hlimit x (hxk.symm ▸ hPx), hkN]
-    obtain ⟨z, hz, hPz, hzk⟩ := hbody x (hxk.symm ▸ hPx) (hxk.symm ▸ hkN)
-    rw [hxk] at hz hPz hzk
-    obtain ⟨y, hy, hPy, hyN⟩ :=
-      loop_count_sum_aux P cost hlimit hbody m (k + 1) z (by omega) hzk hPz
-    refine ⟨y, (ExecWithin.loop_iter hgo hz hy).mono ?_, hPy, hyN⟩
-    rw [sum_range_succ']
-    have hsum : ∑ t ∈ range m, (cost (k + (t + 1)) + 2) =
-        ∑ t ∈ range m, (cost (k + 1 + t) + 2) :=
-      sum_congr rfl fun t _ => by congr 1; congr 1; omega
-    have hk0 : cost (k + 0) = cost k := congrArg cost (Nat.add_zero k)
-    omega
-
-private theorem loop_count_sum {B : Basis} {r w N : ℕ} {index limit : Fin r}
-    {body : Code B r} (P : ℕ → Data r → Prop) (cost : ℕ → ℕ)
-    (hlimit : ∀ y, P (y.regs index) y → y.regs limit = N)
-    (hbody : ∀ y, P (y.regs index) y → y.regs index < N →
-      ∃ z, ExecWithin w body y z (cost (y.regs index)) ∧ P (y.regs index + 1) z ∧
-        z.regs index = y.regs index + 1)
-    {x : Data r} (hx0 : x.regs index = 0) (hx : P 0 x) :
-    ∃ y, ExecWithin w (.loop (.lt index limit) body) x y
-      ((∑ i ∈ range N, (cost i + 2)) + 2) ∧ P N y ∧ y.regs index = N := by
-  simpa using loop_count_sum_aux P cost hlimit hbody N 0 x (Nat.zero_add N) hx0 hx
-
 /-! ## Registers and shared Word-RAM DP engine -/
 
 private abbrev regN : Fin 22 := 0
@@ -310,14 +266,6 @@ private structure FixedRegs (I : OptimalBSTInstance) (st : Data 22) : Prop where
   rb : st.regs regRootBase = rootBase I
   one : st.regs regOne = 1
   zero : st.regs regZero = 0
-
-private theorem fixedRegs_of_regs_eq {I : OptimalBSTInstance} {s₁ s₂ : Data 22}
-    (h : FixedRegs I s₁) (hr : ∀ idx : Fin 22, idx.val < 7 → s₂.regs idx = s₁.regs idx) :
-    FixedRegs I s₂ :=
-  ⟨(hr _ (by decide)).trans h.n, (hr _ (by decide)).trans h.str,
-   (hr _ (by decide)).trans h.wb, (hr _ (by decide)).trans h.cb,
-   (hr _ (by decide)).trans h.rb, (hr _ (by decide)).trans h.one,
-   (hr _ (by decide)).trans h.zero⟩
 
 private def bstSetup : Code .standard 22 :=
   ram[
@@ -551,7 +499,8 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
   intro mem'
   have hoff_ij := offset_lt_sq I hi hj
   have hcr_ne : costAddr I i j ≠ rootAddr I i j := by
-    dsimp only [costAddr, rootAddr, rootBase]; omega
+    dsimp only [costAddr, rootAddr, rootBase]
+    omega
   refine ⟨?_, fun a b hne => ?_⟩
   · rw [memTable_in_bounds I mem' hi hj]
     dsimp only [mem']
@@ -562,17 +511,11 @@ private theorem memTable_write_cell (I : OptimalBSTInstance) (mem : ℕ → ℕ)
       have hoff_ne : a * stride I + b ≠ i * stride I + j := fun heq => by
         obtain ⟨rfl, rfl⟩ := offset_inj I hab.2 hj heq
         rcases hne with h | h <;> exact h rfl
-      have hc1 : costAddr I a b ≠ rootAddr I i j := by
-        dsimp only [costAddr, rootAddr, rootBase]; omega
-      have hc2 : costAddr I a b ≠ costAddr I i j := by
-        dsimp only [costAddr]; omega
-      have hr1 : rootAddr I a b ≠ rootAddr I i j := by
-        dsimp only [rootAddr]; omega
-      have hr2 : rootAddr I a b ≠ costAddr I i j := by
-        dsimp only [costAddr, rootAddr, rootBase]; omega
       dsimp only [mem']
-      rw [Function.update_of_ne hc1, Function.update_of_ne hc2,
-        Function.update_of_ne hr1, Function.update_of_ne hr2]
+      rw [Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega),
+        Function.update_of_ne (by dsimp only [costAddr]; omega),
+        Function.update_of_ne (by dsimp only [rootAddr]; omega),
+        Function.update_of_ne (by dsimp only [costAddr, rootAddr, rootBase]; omega)]
     · rfl
 
 private theorem midDiagMem_step (I : OptimalBSTInstance) {d i : ℕ}
@@ -609,325 +552,157 @@ private theorem exec_bstSetup {w : ℕ} (I : OptimalBSTInstance) (hwAddr : Fits 
   refine ⟨?_, by wram_simp *, rfl⟩
   constructor <;> wram_simp *
 
-private theorem set5_regs_lt18 (s : Data 22) {r1 r2 r3 r4 r5 : Fin 22} {v1 v2 v3 v4 v5 : ℕ}
-    (h1 : 18 ≤ r1.val) (h2 : 18 ≤ r2.val) (h3 : 18 ≤ r3.val) (h4 : 18 ≤ r4.val)
-    (h5 : 18 ≤ r5.val) {idx : Fin 22} (hidx : idx.val < 18) :
-    (((((s.set r1 v1).set r2 v2).set r3 v3).set r4 v4).set r5 v5).regs idx = s.regs idx := by
-  rw [Data.set_regs_of_ne (by omega), Data.set_regs_of_ne (by omega),
-    Data.set_regs_of_ne (by omega), Data.set_regs_of_ne (by omega),
-    Data.set_regs_of_ne (by omega)]
-
 private theorem exec_evalCandCode {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound) (hwVal : Fits w I.valueBound)
-    {d i j k : ℕ} (hd : d < I.numKeys) (hj_eq : j = i + d + 1) (hj : j ≤ I.numKeys)
-    (hik : i < k) (hkj : k ≤ j)
+    {d i k : ℕ} (hi_lt : i < I.numKeys - d)
+    (hik : i < k) (hkj : k ≤ i + d + 1)
     (st : Data 22) (hfix : FixedRegs I st)
-    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = j) (hk_r : st.regs regK = k)
+    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1) (hk_r : st.regs regK = k)
     (hT : Agrees I.weightFn I.numKeys d (memTable I st.mem)) :
     ∃ st', ExecWithin w evalCandCode st st' 10 ∧
       st'.mem = st.mem ∧
-      (∀ idx : Fin 22, idx.val < 18 → st'.regs idx = st.regs idx) ∧
-      st'.regs regCand = (memTable I st.mem).candidate i j k := by
+      st'.regs regCand = (memTable I st.mem).candidate i (i + d + 1) k := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   dsimp only [OptimalBSTInstance.valueBound] at hwVal
   have hlen := I.length_encode
-  have hstr : stride I = I.numKeys + 1 := rfl
-  have hcb : costBase I = I.encode.length + 1 := rfl
   have hoff1 : i * (I.numKeys + 1) + (k - 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
     offset_lt_sq I (by omega) (by omega)
-  have hoff2 : k * (I.numKeys + 1) + j < (I.numKeys + 1) * (I.numKeys + 1) :=
-    offset_lt_sq I (by omega) hj
-  have hmul1 : i * (I.numKeys + 1) ≤ (I.numKeys + 1) * (I.numKeys + 1) := by omega
-  have hmul2 : k * (I.numKeys + 1) ≤ (I.numKeys + 1) * (I.numKeys + 1) := by omega
-  have ht1_orig := hT i (k - 1) (by omega) (by omega)
-  have ht1 := ht1_orig
-  rw [memTable_in_bounds I st.mem (by omega) (by omega)] at ht1
+  have hoff2 : k * (I.numKeys + 1) + (i + d + 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
+    offset_lt_sq I (by omega) (by omega)
+  have ht1 := hT i (k - 1) (by omega) (by omega)
+  have ht2 := hT k (i + d + 1) (by omega) (by omega)
   have hm_left : st.mem (costBase I + (i * stride I + (k - 1))) = optCost I.weightFn i (k - 1) := by
-    simpa only [costAddr, Nat.add_assoc] using congrArg Entry.cost ht1
-  have ht2_orig := hT k j hj (by omega)
-  have ht2 := ht2_orig
-  rw [memTable_in_bounds I st.mem (by omega) hj] at ht2
-  have hm_right : st.mem (costBase I + (k * stride I + j)) = optCost I.weightFn k j := by
-    simpa only [costAddr, Nat.add_assoc] using congrArg Entry.cost ht2
-  have hc1 := optCost_le_mul_maxWeight I i (k - 1)
-  have hc2 := optCost_le_mul_maxWeight I k j
-  have hsum_le : optCost I.weightFn i (k - 1) + optCost I.weightFn k j ≤
-      (I.numKeys + 1) * I.maxWeight := by
-    have hsub : (k - 1 - i) + (j - k) ≤ I.numKeys + 1 := by omega
-    nlinarith
-  have hfit_cand : Fits w (optCost I.weightFn i (k - 1) + optCost I.weightFn k j) :=
-    hwVal.of_le hsum_le
-  have hleft : ∃ s1, ExecWithin w evalCandLeft st s1 5 ∧
-      s1.mem = st.mem ∧
-      (∀ idx : Fin 22, idx.val < 18 → s1.regs idx = st.regs idx) ∧
-      s1.regs regTmp0 = optCost I.weightFn i (k - 1) := by
-    wram_exec * [evalCandLeft, hm_left]
-    · exact ⟨rfl, fun _ hidx =>
-        set5_regs_lt18 _ (by decide) (by decide) (by decide) (by decide) (by decide) hidx,
-        by wram_simp * [hm_left]⟩
-    all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
-  obtain ⟨s1, he1, hm1, hr1, ht0_s1⟩ := hleft
-  have hfix1 : FixedRegs I s1 := fixedRegs_of_regs_eq hfix fun _ h => hr1 _ (by omega)
-  have hk_s1 : s1.regs regK = k := (hr1 _ (by decide)).trans hk_r
-  have hj_s1 : s1.regs regJ = j := (hr1 _ (by decide)).trans hj_r
-  have hm_right1 : s1.mem (costBase I + (k * stride I + j)) = optCost I.weightFn k j := by
-    rw [hm1]; exact hm_right
-  have hright : ∃ s2, ExecWithin w evalCandRight s1 s2 5 ∧
-      s2.mem = s1.mem ∧
-      (∀ idx : Fin 22, idx.val < 18 → s2.regs idx = s1.regs idx) ∧
-      s2.regs regCand = optCost I.weightFn i (k - 1) + optCost I.weightFn k j := by
-    wram_exec * [evalCandRight, hm_right1, hfit_cand]
-    · exact ⟨rfl, fun _ hidx =>
-        set5_regs_lt18 _ (by decide) (by decide) (by decide) (by decide) (by decide) hidx,
-        by wram_simp * [hm_right1]⟩
-    all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
-  obtain ⟨s2, he2, hm2, hr2, hcand2⟩ := hright
-  unfold evalCandCode
-  refine ⟨s2, (he1.seq he2).mono (by omega), hm2.trans hm1,
-    fun idx hidx => (hr2 idx hidx).trans (hr1 idx hidx), ?_⟩
-  rw [hcand2, Table.candidate, ht1_orig, ht2_orig]
+    simpa only [costAddr, Nat.add_assoc] using
+      congrArg Entry.cost ((memTable_in_bounds I st.mem (by omega) (by omega)).symm.trans ht1)
+  have hm_right : st.mem (costBase I + (k * stride I + (i + d + 1))) =
+      optCost I.weightFn k (i + d + 1) := by
+    simpa only [costAddr, Nat.add_assoc] using
+      congrArg Entry.cost ((memTable_in_bounds I st.mem (by omega) (by omega)).symm.trans ht2)
+  have hfit_cand : Fits w (optCost I.weightFn i (k - 1) + optCost I.weightFn k (i + d + 1)) :=
+    hwVal.of_le (by
+      have hsub : (k - 1 - i) + (i + d + 1 - k) ≤ I.numKeys + 1 := by omega
+      nlinarith [optCost_le_mul_maxWeight I i (k - 1),
+        optCost_le_mul_maxWeight I k (i + d + 1)])
+  wram_exec * [evalCandCode, evalCandLeft, evalCandRight, hm_left, hm_right, hfit_cand]
+  · refine ⟨rfl, ?_⟩
+    wram_simp * [hm_left, hm_right, Table.candidate, ht1, ht2]
+  all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
 
 private theorem exec_scanInitCode {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound) (hwVal : Fits w I.valueBound)
-    {d i j lo hi : ℕ} (hd : d < I.numKeys) (hj_eq : j = i + d + 1) (hj : j ≤ I.numKeys)
-    (hlo : i < lo) (hlohi : lo ≤ hi) (hhi : hi ≤ j)
+    {d i lo hi : ℕ} (hi_lt : i < I.numKeys - d)
+    (hlo : i < lo) (hlohi : lo ≤ hi) (hhi : hi ≤ i + d + 1)
     (st : Data 22) (hfix : FixedRegs I st)
-    (hd_r : st.regs regD = d) (hlen_r : st.regs regLen = d + 1)
-    (hilim_r : st.regs regILim = I.numKeys - d)
-    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = j)
+    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1)
     (hlo_r : st.regs regLo = lo) (hhi_r : st.regs regHi = hi)
     (hT : Agrees I.weightFn I.numKeys d (memTable I st.mem)) :
     ∃ st', ExecWithin w scanInitCode st st' 15 ∧
-      st'.mem = st.mem ∧ FixedRegs I st' ∧
-      st'.regs regD = d ∧ st'.regs regLen = d + 1 ∧ st'.regs regILim = I.numKeys - d ∧
-      st'.regs regI = i ∧ st'.regs regJ = j ∧
-      st'.regs regLo = lo ∧ st'.regs regHi = hi ∧
+      st'.mem = st.mem ∧
       st'.regs regK = lo + 1 ∧ st'.regs regKLim = hi + 1 ∧
       (⟨st'.regs regBestCost, st'.regs regBestRoot⟩ : Entry ℕ) =
-        ⟨(memTable I st.mem).candidate i j lo, lo⟩ := by
+        ⟨(memTable I st.mem).candidate i (i + d + 1) lo, lo⟩ := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   have hlen := I.length_encode
-  let st0 := st.set regK lo
-  have he0 : ExecWithin w (ram[ regK ← regLo ] : Code .standard 22) st st0 1 := by
-    dsimp only [st0]; rw [← hlo_r]; exact Exec.copy.within
-  have hr0 : ∀ idx : Fin 22, idx ≠ regK → st0.regs idx = st.regs idx :=
-    fun idx hne => Data.set_regs_of_ne hne _
-  have hfix0 : FixedRegs I st0 :=
-    fixedRegs_of_regs_eq hfix fun _ h => hr0 _ (Fin.ne_of_val_ne (by dsimp only [regK]; omega))
-  obtain ⟨st1, he1, hm1, hr1, hcand1⟩ :=
-    exec_evalCandCode I hwAddr hwVal hd hj_eq hj hlo (hlohi.trans hhi) st0 hfix0
-      ((hr0 _ (by decide)).trans hi_r) ((hr0 _ (by decide)).trans hj_r)
-      (Data.set_regs_self st regK lo) hT
-  have hcand1' : st1.regs regCand = (memTable I st.mem).candidate i j lo := hcand1
-  have hr01 : ∀ idx : Fin 22, idx.val < 14 → st1.regs idx = st.regs idx := fun _ h =>
-    (hr1 _ (by omega)).trans
-      (hr0 _ (Fin.ne_of_val_ne (by dsimp only [regK]; omega)))
-  have hfix1 : FixedRegs I st1 := fixedRegs_of_regs_eq hfix fun _ h => hr01 _ (by omega)
-  have hd1 : st1.regs regD = d := (hr01 _ (by decide)).trans hd_r
-  have hlen1 : st1.regs regLen = d + 1 := (hr01 _ (by decide)).trans hlen_r
-  have hilim1 : st1.regs regILim = I.numKeys - d := (hr01 _ (by decide)).trans hilim_r
-  have hi1 : st1.regs regI = i := (hr01 _ (by decide)).trans hi_r
-  have hj1 : st1.regs regJ = j := (hr01 _ (by decide)).trans hj_r
-  have hlo1 : st1.regs regLo = lo := (hr01 _ (by decide)).trans hlo_r
-  have hhi1 : st1.regs regHi = hi := (hr01 _ (by decide)).trans hhi_r
-  have hetail : ∃ st2, ExecWithin w (ram[
-        regBestCost ← regCand;
-        regBestRoot ← regLo;
-        regK ← regLo + regOne;
-        regKLim ← regHi + regOne ]) st1 st2 4 ∧
-      st2.mem = st1.mem ∧ FixedRegs I st2 ∧
-      st2.regs regD = d ∧ st2.regs regLen = d + 1 ∧ st2.regs regILim = I.numKeys - d ∧
-      st2.regs regI = i ∧ st2.regs regJ = j ∧
-      st2.regs regLo = lo ∧ st2.regs regHi = hi ∧
-      st2.regs regK = lo + 1 ∧ st2.regs regKLim = hi + 1 ∧
-      (⟨st2.regs regBestCost, st2.regs regBestRoot⟩ : Entry ℕ) =
-        ⟨(memTable I st.mem).candidate i j lo, lo⟩ := by
-    wram_exec *
-    refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-      by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *,
-      by wram_simp *, ?_⟩
-    ext <;> wram_simp *
-  obtain ⟨st2, he2, hm2, hrest⟩ := hetail
-  unfold scanInitCode
-  exact ⟨st2, (he0.seq (he1.seq he2)).mono (by omega), hm2.trans hm1, hrest⟩
+  refine WP.exists_execWithin ?_
+  wram_exec * [scanInitCode]
+  wram_call (exec_evalCandCode I hwAddr hwVal hi_lt hlo (hlohi.trans hhi)
+      _ (by regs_frame) ..) framed [hi_r, hj_r, hT] with v m ⟨hm, hcand⟩
+  wram_exec * [hcand]
+  refine ⟨by wram_simp [Data.set_mem, hm], by wram_simp *, by wram_simp *, ?_⟩
+  ext <;> wram_simp *
 
 private theorem exec_scanUpdateCode {w : ℕ} (c : ℕ → ℕ) (e : Entry ℕ) (k : ℕ) (st : Data 22)
     (hbc : st.regs regBestCost = e.cost) (hbr : st.regs regBestRoot = e.root)
     (hcand : st.regs regCand = c k) (hk : st.regs regK = k) :
     ∃ st', ExecWithin w scanUpdateCode st st' 4 ∧
       st'.mem = st.mem ∧
-      (∀ idx : Fin 22, idx ≠ regBestCost → idx ≠ regBestRoot → st'.regs idx = st.regs idx) ∧
       (⟨st'.regs regBestCost, st'.regs regBestRoot⟩ : Entry ℕ) = bestStep c e k := by
   wram_exec * [scanUpdateCode]
-  · refine ⟨rfl, fun idx h1 _ => Data.set_regs_of_ne h1 _, ?_⟩
+  · refine ⟨rfl, ?_⟩
     wram_simp *
     rw [bestStep, ite_eq_right (by omega)]
-  · refine ⟨rfl, fun idx h1 h2 => ?_, ?_⟩
-    · rw [Data.set_regs_of_ne h2, Data.set_regs_of_ne h1]
-    · ext <;> wram_simp * <;> rw [bestStep, ite_eq_left (by omega)]
+  · refine ⟨rfl, ?_⟩
+    ext <;> wram_simp * <;> rw [bestStep, ite_eq_left (by omega)]
 
 private theorem exec_scanLoop {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound) (hwVal : Fits w I.valueBound)
-    {d i j lo hi : ℕ} (hd : d < I.numKeys) (hj_eq : j = i + d + 1) (hj : j ≤ I.numKeys)
-    (hlo : i < lo) (hlohi : lo ≤ hi) (hhi : hi ≤ j)
+    {d i lo hi : ℕ} (hi_lt : i < I.numKeys - d)
+    (hlo : i < lo) (hlohi : lo ≤ hi) (hhi : hi ≤ i + d + 1)
     (st₀ : Data 22) (hfix₀ : FixedRegs I st₀)
-    (hd₀ : st₀.regs regD = d) (hlen₀ : st₀.regs regLen = d + 1)
-    (hilim₀ : st₀.regs regILim = I.numKeys - d)
-    (hi₀ : st₀.regs regI = i) (hj₀ : st₀.regs regJ = j)
-    (hlo₀ : st₀.regs regLo = lo) (hhi₀ : st₀.regs regHi = hi)
+    (hi₀ : st₀.regs regI = i) (hj₀ : st₀.regs regJ = i + d + 1)
     (hk₀ : st₀.regs regK = lo + 1) (hklim₀ : st₀.regs regKLim = hi + 1)
     (hbest₀ : (⟨st₀.regs regBestCost, st₀.regs regBestRoot⟩ : Entry ℕ) =
-      ⟨(memTable I st₀.mem).candidate i j lo, lo⟩)
+      ⟨(memTable I st₀.mem).candidate i (i + d + 1) lo, lo⟩)
     (hT : Agrees I.weightFn I.numKeys d (memTable I st₀.mem)) :
     ∃ stf, ExecWithin w (.loop (.lt regK regKLim) scanStepCode) st₀ stf
         (17 * (hi - lo) + 2) ∧
-      stf.mem = st₀.mem ∧ FixedRegs I stf ∧
-      stf.regs regD = d ∧ stf.regs regLen = d + 1 ∧ stf.regs regILim = I.numKeys - d ∧
-      stf.regs regI = i ∧ stf.regs regJ = j ∧
+      stf.mem = st₀.mem ∧
       (⟨stf.regs regBestCost, stf.regs regBestRoot⟩ : Entry ℕ) =
-        scan ((memTable I st₀.mem).candidate i j) lo hi := by
+        scan ((memTable I st₀.mem).candidate i (i + d + 1)) lo hi := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   have hlen := I.length_encode
-  let c := (memTable I st₀.mem).candidate i j
+  let c := (memTable I st₀.mem).candidate i (i + d + 1)
   let P (k : ℕ) (st : Data 22) : Prop :=
-    lo + 1 ≤ k ∧ st.mem = st₀.mem ∧ FixedRegs I st ∧
-      st.regs regD = d ∧ st.regs regLen = d + 1 ∧ st.regs regILim = I.numKeys - d ∧
-      st.regs regI = i ∧ st.regs regJ = j ∧ st.regs regKLim = hi + 1 ∧
+    lo + 1 ≤ k ∧ st.mem = st₀.mem ∧
       (⟨st.regs regBestCost, st.regs regBestRoot⟩ : Entry ℕ) =
         (List.range' (lo + 1) (k - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩
-  have hbody : ∀ st, P (st.regs regK) st → st.regs regK < hi + 1 →
-      ∃ st', ExecWithin w scanStepCode st st' 15 ∧
-        P (st.regs regK + 1) st' ∧ st'.regs regK = st.regs regK + 1 := by
-    intro st ⟨hk_ge, hmem, hfix, hd_r, hlen_r, hilim_r, hi_r, hj_r, hklim_r, hbest⟩ hk_lt
-    set k := st.regs regK with hk_def
-    have hk_reg : st.regs regK = k := hk_def.symm
-    let curBest := (List.range' (lo + 1) (k - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩
-    have hbc : st.regs regBestCost = curBest.cost := congrArg Entry.cost hbest
-    have hbr : st.regs regBestRoot = curBest.root := congrArg Entry.root hbest
-    obtain ⟨st1, he1, hm1, hr1, hcand1⟩ :=
-      exec_evalCandCode I hwAddr hwVal hd hj_eq hj (by omega) (by omega) st hfix
-        hi_r hj_r hk_reg (hmem ▸ hT)
-    rw [hmem] at hcand1
-    obtain ⟨st2, he2, hm2, hr2, hbest2⟩ :=
-      exec_scanUpdateCode c curBest k st1
-        ((hr1 _ (by decide)).trans hbc) ((hr1 _ (by decide)).trans hbr)
-        hcand1 ((hr1 _ (by decide)).trans hk_reg)
-    have hr12 : ∀ idx : Fin 22, idx.val < 16 → st2.regs idx = st.regs idx := fun _ h =>
-      (hr2 _ (Fin.ne_of_val_ne (by dsimp only [regBestCost]; omega))
-        (Fin.ne_of_val_ne (by dsimp only [regBestRoot]; omega))).trans
-        (hr1 _ (by omega))
-    have hfix2 : FixedRegs I st2 := fixedRegs_of_regs_eq hfix fun _ h => hr12 _ (by omega)
-    have hk2 : st2.regs regK = k := (hr12 _ (by decide)).trans hk_reg
-    have hd2 : st2.regs regD = d := (hr12 _ (by decide)).trans hd_r
-    have hlen2 : st2.regs regLen = d + 1 := (hr12 _ (by decide)).trans hlen_r
-    have hilim2 : st2.regs regILim = I.numKeys - d := (hr12 _ (by decide)).trans hilim_r
-    have hi2 : st2.regs regI = i := (hr12 _ (by decide)).trans hi_r
-    have hj2 : st2.regs regJ = j := (hr12 _ (by decide)).trans hj_r
-    have hklim2 : st2.regs regKLim = hi + 1 := (hr12 _ (by decide)).trans hklim_r
-    have hbc2 : st2.regs regBestCost = (bestStep c curBest k).cost := congrArg Entry.cost hbest2
-    have hbr2 : st2.regs regBestRoot = (bestStep c curBest k).root := congrArg Entry.root hbest2
-    have hfold_step : bestStep c curBest k =
-        (List.range' (lo + 1) (k + 1 - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩ := by
-      have hm_eq : k + 1 - (lo + 1) = (k - (lo + 1)) + 1 := by omega
-      have hidx : lo + 1 + 1 * (k - (lo + 1)) = k := by omega
-      rw [hm_eq, List.range'_concat, List.foldl_append, List.foldl_cons, List.foldl_nil, hidx]
-    have hinc : ∃ st3, ExecWithin w (ram[ regK ← regK + regOne ]) st2 st3 1 ∧
-        st3.mem = st2.mem ∧ FixedRegs I st3 ∧
-        st3.regs regD = d ∧ st3.regs regLen = d + 1 ∧ st3.regs regILim = I.numKeys - d ∧
-        st3.regs regI = i ∧ st3.regs regJ = j ∧ st3.regs regKLim = hi + 1 ∧
-        st3.regs regK = k + 1 ∧
-        (⟨st3.regs regBestCost, st3.regs regBestRoot⟩ : Entry ℕ) =
-          (List.range' (lo + 1) (k + 1 - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩ := by
-      wram_exec *
-      refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-        by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *, ?_⟩
-      rw [← hfold_step]
-      ext <;> wram_simp *
-    obtain ⟨st3, he3, hm3, hfix3, hd3, hlen3, hilim3, hi3, hj3, hklim3, hk3, hbest3⟩ := hinc
-    unfold scanStepCode
-    exact ⟨st3, (he1.seq (he2.seq he3)).mono (by omega),
-      ⟨by omega, hm3.trans (hm2.trans (hm1.trans hmem)), hfix3, hd3, hlen3, hilim3, hi3, hj3,
-       hklim3, hbest3⟩,
-      hk3⟩
-  have hP0 : P (st₀.regs regK) st₀ := by
-    dsimp only [P]
+  refine WP.exists_execWithin ?_
+  refine WP.loop_count (N := hi + 1) (T := 15) P (by decide) hklim₀ (by omega) ?_ ?_ ?_
+  · dsimp only [P]
     rw [hk₀, Nat.sub_self, List.range'_zero, List.foldl_nil]
-    exact ⟨le_rfl, rfl, hfix₀, hd₀, hlen₀, hilim₀, hi₀, hj₀, hklim₀, hbest₀⟩
-  obtain ⟨stf, hexec, ⟨_, hmemf, hfixf, hdf, hlenf, hilimf, hif, hjf, _, hbestf⟩, _⟩ :=
-    ExecWithin.loop_count P (fun _ hp => hp.2.2.2.2.2.2.2.2.1) hbody
-      (by rw [hk₀]; omega) hP0
-  rw [hk₀, show (hi + 1 - (lo + 1)) * (15 + 2) + 2 = 17 * (hi - lo) + 2 by omega] at hexec
-  rw [show hi + 1 - (lo + 1) = hi - lo by omega] at hbestf
-  exact ⟨stf, hexec, hmemf, hfixf, hdf, hlenf, hilimf, hif, hjf, hbestf⟩
+    exact ⟨le_rfl, rfl, hbest₀⟩
+  · intro k hk_lt v m hk_r ⟨hk_ge, hmem, hbest⟩
+    wram_simp [Data.havoc_mem] at hk_r hmem hbest
+    subst hmem
+    let curBest := (List.range' (lo + 1) (k - (lo + 1))).foldl (bestStep c) ⟨c lo, lo⟩
+    have hbc : v regBestCost = curBest.cost := congrArg Entry.cost hbest
+    have hbr : v regBestRoot = curBest.root := congrArg Entry.root hbest
+    unfold scanStepCode
+    apply WP.seq
+    wram_call (exec_evalCandCode I hwAddr hwVal hi_lt (k := k) (by omega) (by omega)
+        _ (by regs_frame) ..) framed [hi₀, hj₀, hk_r, hT] with v₁ m₁ ⟨rfl, hcand₁⟩
+    apply WP.seq
+    wram_call (exec_scanUpdateCode c curBest k ..) framed
+      [c, hbc, hbr, hcand₁, hk_r] with v₂ m₂ ⟨rfl, hbest₂⟩
+    wram_exec *
+    refine ⟨by wram_simp * [hk_r], by omega, by wram_simp [Data.set_mem], ?_⟩
+    rw [show k + 1 - (lo + 1) = (k - (lo + 1)) + 1 by omega, List.range'_concat, List.foldl_append,
+      List.foldl_cons, List.foldl_nil, show lo + 1 + 1 * (k - (lo + 1)) = k by omega, ← hbest₂]
+    ext <;> wram_simp *
+  · intro v m _ ⟨_, hmemf, hbestf⟩
+    rw [hk₀]
+    rw [show hi + 1 - (lo + 1) = hi - lo by omega] at hbestf
+    exact ⟨by omega, hmemf, hbestf⟩
 
 private theorem exec_cellWriteCode {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound) (hwVal : Fits w I.valueBound)
-    {d i j : ℕ} (hi_lt : i < I.numKeys - d) (hj_eq : j = i + d + 1)
+    {d i : ℕ} (hi_lt : i < I.numKeys - d)
     (st : Data 22) (hfix : FixedRegs I st)
-    (hd_r : st.regs regD = d) (hlen_r : st.regs regLen = d + 1)
-    (hilim_r : st.regs regILim = I.numKeys - d)
-    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = j)
+    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1)
     (hbest_opt :
-      I.weightFn i j + st.regs regBestCost = optCost I.weightFn i j ∧
-        st.regs regBestRoot = optRoot I.weightFn i j)
+      I.weightFn i (i + d + 1) + st.regs regBestCost = optCost I.weightFn i (i + d + 1) ∧
+        st.regs regBestRoot = optRoot I.weightFn i (i + d + 1))
     (hm : MidDiagMem I d i st.mem) :
     ∃ st', ExecWithin w cellWriteCode st st' 10 ∧
-      FixedRegs I st' ∧
-      st'.regs regD = d ∧ st'.regs regLen = d + 1 ∧ st'.regs regILim = I.numKeys - d ∧
       st'.regs regI = i + 1 ∧
       MidDiagMem I d (i + 1) st'.mem := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   dsimp only [OptimalBSTInstance.valueBound] at hwVal
   have hlen := I.length_encode
-  have hstr : stride I = I.numKeys + 1 := rfl
-  have hcb : costBase I = I.encode.length + 1 := rfl
-  have hrb : rootBase I = costBase I + stride I * stride I := rfl
-  have hi_le : i ≤ I.numKeys := by omega
-  have hj_le : j ≤ I.numKeys := by omega
-  have hoff : i * (I.numKeys + 1) + j < (I.numKeys + 1) * (I.numKeys + 1) :=
-    offset_lt_sq I hi_le hj_le
-  have hmul : i * (I.numKeys + 1) ≤ (I.numKeys + 1) * (I.numKeys + 1) := by omega
-  have hread_w : st.mem (2 + (i * stride I + j)) = I.weightFn i j := by
-    have hlt_cb : 2 + (i * (I.numKeys + 1) + j) < I.encode.length + 1 := by omega
-    rw [hm.1 _ hlt_cb]
-    exact bst_read_weight I hi_le hj_le
-  have hopt_le : optCost I.weightFn i j ≤ (I.numKeys + 1) * I.maxWeight := by
-    have hc := optCost_le_mul_maxWeight I i j
-    have hsub : j - i ≤ I.numKeys + 1 := by omega
-    nlinarith
-  have hfit_sum : Fits w (I.weightFn i j + st.regs regBestCost) := by
-    rw [hbest_opt.1]; exact hwVal.of_le hopt_le
-  obtain ⟨hbc_opt, hbr_opt⟩ := hbest_opt
-  have hpart1 : ∃ s1, ExecWithin w cellAddWeight st s1 5 ∧
-      s1.mem = st.mem ∧ FixedRegs I s1 ∧
-      s1.regs regD = d ∧ s1.regs regLen = d + 1 ∧ s1.regs regILim = I.numKeys - d ∧
-      s1.regs regI = i ∧ s1.regs regTmp0 = i * stride I + j ∧
-      s1.regs regBestCost = optCost I.weightFn i j ∧
-      s1.regs regBestRoot = optRoot I.weightFn i j := by
-    wram_exec * [cellAddWeight, hread_w, hfit_sum]
-    · refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-        by wram_simp *, by wram_simp *, ?_, by wram_simp *⟩
-      wram_simp * [hread_w]; exact hbc_opt
-    all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
-  obtain ⟨s1, he1, hm1, hfix1, hd1, hlen1, hilim1, hi1, htmp0_1, hbc1, hbr1⟩ := hpart1
-  have hpart2 : ∃ s2, ExecWithin w cellStoreBoth s1 s2 5 ∧
-      FixedRegs I s2 ∧
-      s2.regs regD = d ∧ s2.regs regLen = d + 1 ∧ s2.regs regILim = I.numKeys - d ∧
-      s2.regs regI = i + 1 ∧
-      s2.mem = Function.update
-        (Function.update s1.mem (costAddr I i j) (optCost I.weightFn i j))
-        (rootAddr I i j) (optRoot I.weightFn i j) := by
-    wram_exec * [cellStoreBoth]
-    · refine ⟨by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *, by wram_simp *, ?_⟩
-      rw [Data.set_mem, Data.write_mem, Data.set_mem, Data.write_mem, Data.set_mem]
-      dsimp only [costAddr, rootAddr]
-      simp only [Nat.add_assoc]
-    all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
-  obtain ⟨s2, he2, hfix2, hd2, hlen2, hilim2, hi2, hm2⟩ := hpart2
-  unfold cellWriteCode
-  refine ⟨s2, (he1.seq he2).mono (by omega), hfix2, hd2, hlen2, hilim2, hi2, ?_⟩
-  rw [hm2, hm1, hj_eq]
-  exact midDiagMem_step I hi_lt hm
+  have hoff : i * (I.numKeys + 1) + (i + d + 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
+    offset_lt_sq I (by omega) (by omega)
+  have hread_w : st.mem (2 + (i * stride I + (i + d + 1))) = I.weightFn i (i + d + 1) := by
+    rw [hm.1 _ (by dsimp only [stride, costBase]; omega)]
+    exact bst_read_weight I (by omega) (by omega)
+  have hfit_sum : Fits w (I.weightFn i (i + d + 1) + st.regs regBestCost) := by
+    rw [hbest_opt.1]
+    have hsub : i + d + 1 - i ≤ I.numKeys + 1 := by omega
+    exact hwVal.of_le (by nlinarith [optCost_le_mul_maxWeight I i (i + d + 1)])
+  wram_exec * [cellWriteCode, cellAddWeight, cellStoreBoth, hread_w, hfit_sum]
+  · refine ⟨by wram_simp *, ?_⟩
+    wram_simp * [Data.set_mem, Data.write_mem, hread_w, hbest_opt.1, hbest_opt.2]
+    simpa only [costAddr, rootAddr, Nat.add_assoc] using midDiagMem_step I hi_lt hm
+  all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
 
 /-! ## Parameterized execution of `bstCode` -/
 
@@ -942,174 +717,129 @@ private theorem exec_bstCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidt
     (hsum : ∀ d (T : Table ℕ), d < I.numKeys → Agrees I.weightFn I.numKeys d T →
       ∑ i ∈ range (I.numKeys - d),
         (W.hi T i (i + d + 1) - W.lo T i (i + d + 1) + 1) ≤ diagWinSumBound)
-    (hwin : ∀ d i, d < I.numKeys → i < I.numKeys - d → ∀ (st : Data 22),
-      FixedRegs I st →
-      st.regs regD = d → st.regs regLen = d + 1 → st.regs regILim = I.numKeys - d →
-      st.regs regI = i → st.regs regJ = i + d + 1 →
-      Agrees I.weightFn I.numKeys d (memTable I st.mem) →
+    (hwin_pres : ∀ r : Fin 22, r.val < 12 → winCode.Preserves r)
+    (hwin : ∀ d i, i < I.numKeys - d → ∀ (st : Data 22),
+      FixedRegs I st → st.regs regD = d → st.regs regI = i → st.regs regJ = i + d + 1 →
       ∃ st', ExecWithin w winCode st st' Tw ∧
-        st'.mem = st.mem ∧ FixedRegs I st' ∧
-        st'.regs regD = d ∧ st'.regs regLen = d + 1 ∧ st'.regs regILim = I.numKeys - d ∧
-        st'.regs regI = i ∧ st'.regs regJ = i + d + 1 ∧
+        st'.mem = st.mem ∧
         st'.regs regLo = W.lo (memTable I st.mem) i (i + d + 1) ∧
         st'.regs regHi = W.hi (memTable I st.mem) i (i + d + 1)) :
     ∃ xf, ExecWithin w (bstCode winCode) (.init I.encode) xf
         (I.numKeys * (17 * diagWinSumBound + (Tw + 13) * I.numKeys + 8) + 15) ∧
       xf.regs regOut = optCost I.weightFn 0 I.numKeys := by
   obtain ⟨hwAddr, hwVal⟩ := hw
-  obtain ⟨x₀, hsetup, hfix₀, hd₀, hmem₀⟩ := exec_bstSetup I hwAddr
+  have hc : (∀ r : Fin 22, r.val < 10 →
+        (ram[ regJ ← regI + regLen ] : Code .standard 22).Preserves r ∧
+          scanInitCode.Preserves r ∧ scanStepCode.Preserves r ∧ cellWriteCode.Preserves r) ∧
+      (∀ r : Fin 22, r.val < 7 →
+        diagPreCode.Preserves r ∧
+          (ram[ regD ← regD + regOne ] : Code .standard 22).Preserves r) := by
+    decide
+  have hpres_cell (r : Fin 22) (hr : r.val < 10) : (cellBody winCode).Preserves r :=
+    ⟨(hc.1 r hr).1, hwin_pres r (by omega), (hc.1 r hr).2.1, (hc.1 r hr).2.2.1, (hc.1 r hr).2.2.2⟩
+  have hpres_diag (r : Fin 22) (hr : r.val < 7) : (diagBody winCode).Preserves r :=
+    ⟨(hc.2 r hr).1, hpres_cell r (by omega), (hc.2 r hr).2⟩
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   have hlen := I.length_encode
-  have hstr_def : stride I = I.numKeys + 1 := rfl
-  let Pdiag (d : ℕ) (st : Data 22) : Prop :=
-    FixedRegs I st ∧ DiagBoundaryMem I d st.mem
-  have hdiagBody : ∀ st, Pdiag (st.regs regD) st → st.regs regD < I.numKeys →
-      ∃ st', ExecWithin w (diagBody winCode) st st'
-          (17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6) ∧
-        Pdiag (st.regs regD + 1) st' ∧ st'.regs regD = st.regs regD + 1 := by
-    intro st ⟨hfix, hdb⟩ hd_lt
-    set d := st.regs regD with hd_def
-    have hd_reg : st.regs regD = d := hd_def.symm
-    let T₀ := memTable I st.mem
-    have hT₀ : Agrees I.weightFn I.numKeys d T₀ := hdb.2
-    have hpre : ∃ st1, ExecWithin w diagPreCode st st1 3 ∧
-        st1.mem = st.mem ∧ FixedRegs I st1 ∧
-        st1.regs regD = d ∧ st1.regs regLen = d + 1 ∧
-        st1.regs regILim = I.numKeys - d ∧ st1.regs regI = 0 := by
-      wram_exec * [diagPreCode]
-      refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, ?_, by wram_simp *⟩
-      wram_simp *; omega
-    obtain ⟨st1, hpre_ex, hm1, hfix1, hd1, hlen1, hilim1, hi1⟩ := hpre
-    let cellCost (i : ℕ) : ℕ :=
-      17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + Tw + 11
-    let Pcell (i : ℕ) (q : Data 22) : Prop :=
-      FixedRegs I q ∧ q.regs regD = d ∧ q.regs regLen = d + 1 ∧
-        q.regs regILim = I.numKeys - d ∧ MidDiagMem I d i q.mem
-    have hcellBody : ∀ q, Pcell (q.regs regI) q → q.regs regI < I.numKeys - d →
-        ∃ q', ExecWithin w (cellBody winCode) q q' (cellCost (q.regs regI)) ∧
-          Pcell (q.regs regI + 1) q' ∧ q'.regs regI = q.regs regI + 1 := by
-      intro q ⟨hq_fix, hq_d, hq_len, hq_ilim, hq_mem⟩ hi_lt
-      set i := q.regs regI with hi_def
-      have hi_reg : q.regs regI = i := hi_def.symm
-      let j := i + d + 1
-      have hj_le : j ≤ I.numKeys := by omega
-      have hsetJ : ∃ q1, ExecWithin w (ram[ regJ ← regI + regLen ]) q q1 1 ∧
-          q1.mem = q.mem ∧ FixedRegs I q1 ∧
-          q1.regs regD = d ∧ q1.regs regLen = d + 1 ∧ q1.regs regILim = I.numKeys - d ∧
-          q1.regs regI = i ∧ q1.regs regJ = j := by
-        wram_exec *
-        exact ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-          by wram_simp *, by wram_simp *; omega⟩
-      obtain ⟨q1, heJ, hmJ, hfixJ, hdJ, hlenJ, hilimJ, hiJ, hjJ⟩ := hsetJ
-      have hTq1 : Agrees I.weightFn I.numKeys d (memTable I q1.mem) := hmJ ▸ hq_mem.2.1
-      obtain ⟨q2, heW, hmW, hfixW, hdW, hlenW, hilimW, hiW, hjW, hloW, hhiW⟩ :=
-        hwin d i hd_lt hi_lt q1 hfixJ hdJ hlenJ hilimJ hiJ hjJ hTq1
-      obtain ⟨hlo_eq, hhi_eq⟩ := hW_congr d (memTable I q1.mem) T₀ i hTq1 hT₀ hj_le
-      rw [hlo_eq] at hloW
-      rw [hhi_eq] at hhiW
-      obtain ⟨h₁, h₂, h₃, h₄⟩ := hW d T₀ i hT₀ hj_le
-      have hTq2 : Agrees I.weightFn I.numKeys d (memTable I q2.mem) := hmW ▸ hTq1
-      obtain ⟨q3, heInit, hmInit, hfix3, hd3, hlen3, hilim3, hi3, hj3, hlo3, hhi3, hk3, hklim3,
-          hbest3⟩ :=
-        exec_scanInitCode I hwAddr hwVal hd_lt rfl hj_le h₁ (h₂.trans h₃) h₄
-          q2 hfixW hdW hlenW hilimW hiW hjW hloW hhiW hTq2
-      rw [← hmInit] at hbest3
-      have hTq3 : Agrees I.weightFn I.numKeys d (memTable I q3.mem) := hmInit ▸ hTq2
-      obtain ⟨q4, heLoop, hmLoop, hfix4, hd4, hlen4, hilim4, hi4, hj4, hbest4⟩ :=
-        exec_scanLoop I hwAddr hwVal hd_lt rfl hj_le h₁ (h₂.trans h₃) h₄
-          q3 hfix3 hd3 hlen3 hilim3 hi3 hj3 hlo3 hhi3 hk3 hklim3 hbest3 hTq3
-      obtain ⟨hlo_q3, hhi_q3⟩ := hW_congr d T₀ (memTable I q3.mem) i hT₀ hTq3 hj_le
-      have hcell_eq := cell_eq_opt hTq3 hj_le
-        (hlo_q3 ▸ h₁) (hlo_q3 ▸ h₂) (hhi_q3 ▸ h₃) (hhi_q3 ▸ h₄)
-      unfold cell at hcell_eq
-      rw [← hlo_q3, ← hhi_q3, ← hbest4] at hcell_eq
-      have hbest_opt :
-          I.weightFn i j + q4.regs regBestCost = optCost I.weightFn i j ∧
-            q4.regs regBestRoot = optRoot I.weightFn i j :=
-        ⟨congrArg Entry.cost hcell_eq, congrArg Entry.root hcell_eq⟩
-      have hm4_mid : MidDiagMem I d i q4.mem := by
-        rw [hmLoop, hmInit, hmW, hmJ]; exact hq_mem
-      obtain ⟨q5, heWr, hfix5, hd5, hlen5, hilim5, hi5, hm5⟩ :=
-        exec_cellWriteCode I hwAddr hwVal hi_lt rfl q4 hfix4 hd4 hlen4 hilim4 hi4 hj4
-          hbest_opt hm4_mid
-      unfold cellBody
-      have hcost_le :
-          1 + (Tw + (15 + (17 * (W.hi T₀ i j - W.lo T₀ i j) + 2 + 10))) ≤ cellCost i := by
-        dsimp only [cellCost, j]
-        have hlohi : W.lo T₀ i (i + d + 1) ≤ W.hi T₀ i (i + d + 1) := h₂.trans h₃
-        omega
-      exact ⟨q5, (heJ.seq (heW.seq (heInit.seq (heLoop.seq heWr)))).mono hcost_le,
-        ⟨hfix5, hd5, hlen5, hilim5, hm5⟩, hi5⟩
-    have hPcell0 : Pcell 0 st1 := ⟨hfix1, hd1, hlen1, hilim1, hm1 ▸ midDiagMem_zero I hdb⟩
-    obtain ⟨st2, hmidLoop, ⟨hfix2, hd2, _, _, hm2⟩, _⟩ :=
-      loop_count_sum Pcell cellCost (fun _ hp => hp.2.2.2.1) hcellBody hi1 hPcell0
-    have hincD : ∃ st3, ExecWithin w (ram[ regD ← regD + regOne ]) st2 st3 1 ∧
-        st3.mem = st2.mem ∧ FixedRegs I st3 ∧ st3.regs regD = d + 1 := by
-      wram_exec *
-      exact ⟨rfl, by regs_frame, by wram_simp *⟩
-    obtain ⟨st3, heIncD, hm3, hfix3, hd3⟩ := hincD
-    have hsum_bound :
-        (∑ i ∈ range (I.numKeys - d), (cellCost i + 2)) + 2 ≤
-          17 * diagWinSumBound + (Tw + 13) * I.numKeys + 2 := by
-      have hsplit : ∑ i ∈ range (I.numKeys - d), (cellCost i + 2) =
-          17 * (∑ i ∈ range (I.numKeys - d),
-            (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1)) +
-          (I.numKeys - d) * (Tw + 13) := by
-        dsimp only [cellCost]
-        have hcongr : ∑ i ∈ range (I.numKeys - d),
-            (17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + Tw + 11 + 2) =
-            ∑ i ∈ range (I.numKeys - d),
-              (17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + (Tw + 13)) :=
-          sum_congr rfl fun _ _ => by omega
-        rw [hcongr, sum_add_distrib, ← mul_sum, sum_const, card_range, Nat.nsmul_eq_mul]
-      have hw_le := hsum d T₀ hd_lt hT₀
-      have hnd_le : I.numKeys - d ≤ I.numKeys := Nat.sub_le _ _
-      rw [hsplit]
-      nlinarith
-    unfold diagBody
-    exact ⟨st3, (hpre_ex.seq (hmidLoop.seq heIncD)).mono (by omega),
-      ⟨hfix3, hm3 ▸ midDiagMem_finish I hm2⟩, hd3⟩
-  have hPdiag0 : Pdiag (x₀.regs regD) x₀ := by
-    dsimp only [Pdiag]
-    rw [hd₀, hmem₀]
-    exact ⟨hfix₀, diagBoundaryMem_init I⟩
-  obtain ⟨x₁, houterLoop, ⟨hfix₁, hdb₁⟩, _⟩ :=
-    ExecWithin.loop_count Pdiag (fun _ hp => hp.1.n) hdiagBody
-      (by rw [hd₀]; exact Nat.zero_le _) hPdiag0
-  rw [hd₀, Nat.sub_zero] at houterLoop
-  have hcb_def : costBase I = I.encode.length + 1 := rfl
-  have hfin_cell := hdb₁.2 0 I.numKeys le_rfl (by omega)
-  rw [memTable_in_bounds I x₁.mem (Nat.zero_le _) le_rfl] at hfin_cell
-  have hmem_out : x₁.mem (costBase I + I.numKeys) = optCost I.weightFn 0 I.numKeys := by
-    simpa only [costAddr, Nat.zero_mul, Nat.add_zero] using congrArg Entry.cost hfin_cell
-  have hfinal : ∃ xf, ExecWithin w bstFinalRead x₁ xf 2 ∧
-      xf.regs regOut = optCost I.weightFn 0 I.numKeys := by
-    wram_exec * [bstFinalRead, hmem_out]
-    wram_simp * [hmem_out]
-  obtain ⟨xf, hfin_ex, hres⟩ := hfinal
+  refine WP.exists_execWithin ?_
   unfold bstCode
-  exact ⟨xf, (hsetup.seq (houterLoop.seq hfin_ex)).mono (by nlinarith), hres⟩
+  wram_call (exec_bstSetup I hwAddr) with x₀ ⟨hfix₀, hd₀, hmem₀⟩
+  have hstr_def : stride I = I.numKeys + 1 := rfl
+  have hcb_def : costBase I = I.encode.length + 1 := rfl
+  have hfix_diag v m : FixedRegs I (x₀.havoc (diagBody winCode) v m) := by
+    have (r : Fin 22) (hr : r.val < 7) := Data.havoc_regs_of_preserves (hpres_diag r hr) x₀ v m
+    regs_frame
+  apply WP.seq
+  refine WP.loop_count (N := I.numKeys)
+    (T := 17 * diagWinSumBound + (Tw + 13) * I.numKeys + 6)
+    (fun d st => DiagBoundaryMem I d st.mem) (hpres_diag regN (by decide)) hfix₀.n
+    (by omega) (by simpa only [hd₀, hmem₀] using diagBoundaryMem_init I) ?_ ?_
+  · intro d hd_lt v₁ m₁ hd_r hdb
+    have hfix_st := hfix_diag v₁ m₁
+    generalize x₀.havoc (diagBody winCode) v₁ m₁ = st at hd_r hdb hfix_st ⊢
+    let T₀ := memTable I st.mem
+    let cellCost i := 17 * (W.hi T₀ i (i + d + 1) - W.lo T₀ i (i + d + 1) + 1) + (Tw + 13)
+    wram_exec * [diagBody, diagPreCode]
+    set st1 := ((st.set regLen (d + 1)).set regILim (stride I - (d + 1))).set regI 0
+    have hst1_ilim : st1.regs regILim = I.numKeys - d := by
+      wram_simp [st1]
+      omega
+    have hcell_st v m : let s := st1.havoc (cellBody winCode) v m
+        FixedRegs I s ∧ s.regs regD = d ∧
+          s.regs regLen = d + 1 ∧ s.regs regILim = I.numKeys - d := by
+      have (r : Fin 22) (hr : r.val < 10) := Data.havoc_regs_of_preserves (hpres_cell r hr) st1 v m
+      regs_frame
+    let Φ (q : Data 22) : ℕ := ∑ t ∈ Ico (q.regs regI) (I.numKeys - d), cellCost t
+    refine WP.loop_potential
+      (fun q => q.regs regI ≤ I.numKeys - d ∧ MidDiagMem I d (q.regs regI) q.mem) Φ
+      ⟨by wram_simp [st1, Nat.zero_le],
+        by simpa only [st1, Data.set_mem, Data.set_regs_self] using midDiagMem_zero I hdb⟩ ?_ ?_
+    · intro v₂ m₂ ⟨hle, hq_mem⟩ hc
+      obtain ⟨hfix_q, hd_q, hlen_q, hilim_q⟩ := hcell_st v₂ m₂
+      generalize st1.havoc (cellBody winCode) v₂ m₂ = q
+        at hle hq_mem hc hfix_q hd_q hlen_q hilim_q ⊢
+      generalize hi_r : q.regs regI = i at hle hq_mem hc
+      have hi_lt : i < I.numKeys - d := by simpa only [Cond.holds_lt, hilim_q, hi_r] using hc
+      wram_exec * [cellBody]
+      wram_call (hwin d i hi_lt _ (by regs_frame) ..) framed with v₃ m₃ ⟨rfl, hloW, hhiW⟩
+      have hfr_win (r : Fin 22) (hr : r.val < 12) :=
+        Data.havoc_regs_of_preserves (hwin_pres r hr) (q.set regJ (i + (d + 1))) v₃ q.mem
+      obtain ⟨hlo_eq, hhi_eq⟩ := hW_congr d (memTable I q.mem) T₀ i hq_mem.2.1 hdb.2 (by omega)
+      obtain ⟨h₁, h₂, h₃, h₄⟩ := hW d T₀ i hdb.2 (by omega)
+      apply WP.seq
+      wram_call (exec_scanInitCode I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
+        framed [hfr_win, hi_r, hloW, hhiW, hlo_eq, hhi_eq, hq_mem.2.1]
+        with v₄ m₄ ⟨rfl, hk4, hklim4, hbest4⟩
+      apply WP.seq
+      wram_call (exec_scanLoop I hwAddr hwVal hi_lt h₁ (h₂.trans h₃) h₄ _ (by regs_frame) ..)
+        framed [hfr_win, hi_r, hk4, hklim4, hbest4, hq_mem.2.1] with v₅ m₅ ⟨rfl, hbest5⟩
+      have hcell_eq := cell_eq_opt hq_mem.2.1 (by omega) (hlo_eq.symm ▸ h₁) (hlo_eq.symm ▸ h₂)
+        (hhi_eq.symm ▸ h₃) (hhi_eq.symm ▸ h₄)
+      rw [cell, hlo_eq, hhi_eq, ← hbest5] at hcell_eq
+      wram_call (exec_cellWriteCode I hwAddr hwVal hi_lt _ (by regs_frame) ..) framed
+        [hfr_win, hi_r, hq_mem] with v₆ m₆ ⟨hi6, hm6⟩
+      · refine ⟨⟨by omega, by simpa only [hi6] using hm6⟩, ?_⟩
+        wram_simp [Φ, cellCost, hi_r, hi6]
+        rw [Finset.sum_eq_sum_Ico_succ_bot hi_lt]
+        omega
+      · exact ⟨congrArg Entry.cost hcell_eq, congrArg Entry.root hcell_eq⟩
+    · intro v₂ m₂ ⟨hle, hm2⟩ hstop
+      obtain ⟨hfix_q, hd_q, _, hilim_q⟩ := hcell_st v₂ m₂
+      have hi_end : (st1.havoc (cellBody winCode) v₂ m₂).regs regI = I.numKeys - d := by
+        simp only [Cond.holds_lt, hilim_q] at hstop
+        omega
+      wram_exec *
+      refine ⟨?_, by wram_simp *,
+        by simpa only [Data.set_mem] using midDiagMem_finish I (hi_end ▸ hm2)⟩
+      dsimp only [Φ, cellCost]
+      rw [show st1.regs regI = 0 by wram_simp [st1], Nat.Ico_zero_eq_range,
+        sum_add_distrib, ← mul_sum, sum_const, card_range, Nat.nsmul_eq_mul]
+      nlinarith [hsum d T₀ hd_lt hdb.2, Nat.sub_le I.numKeys d]
+  · intro v₁ m₁ _ hdb₁
+    have hfix_st := hfix_diag v₁ m₁
+    wram_simp [Data.havoc_mem] at hdb₁
+    have hmem_out : m₁ (costBase I + I.numKeys) = optCost I.weightFn 0 I.numKeys := by
+      simpa only [costAddr, Nat.zero_mul, Nat.add_zero] using
+        congrArg Entry.cost ((memTable_in_bounds I m₁ (Nat.zero_le _) le_rfl).symm.trans
+          (hdb₁.2 0 I.numKeys le_rfl (by omega)))
+    wram_exec * [bstFinalRead, hmem_out]
+    refine ⟨?_, by wram_simp * [hmem_out]⟩
+    rw [hd₀, Nat.sub_zero]
+    nlinarith
 
 /-! ## Cubic algorithm (`plainBSTProgram`) and Knuth's quadratic algorithm (`knuthBSTProgram`) -/
 
 private theorem exec_plainWindowCode {w : ℕ} (I : OptimalBSTInstance)
-    (hwAddr : Fits w I.addrBound)
-    (d i : ℕ) (hd : d < I.numKeys) (hi : i < I.numKeys - d) (st : Data 22)
-    (hfix : FixedRegs I st) (hd_r : st.regs regD = d) (hlen_r : st.regs regLen = d + 1)
-    (hilim_r : st.regs regILim = I.numKeys - d)
-    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1)
-    (_hT : Agrees I.weightFn I.numKeys d (memTable I st.mem)) :
+    (hwAddr : Fits w I.addrBound) {i j : ℕ} (hi : i < I.numKeys) (st : Data 22)
+    (hfix : FixedRegs I st) (hi_r : st.regs regI = i) (hj_r : st.regs regJ = j) :
     ∃ st', ExecWithin w plainWindowCode st st' 2 ∧
-      st'.mem = st.mem ∧ FixedRegs I st' ∧
-      st'.regs regD = d ∧ st'.regs regLen = d + 1 ∧ st'.regs regILim = I.numKeys - d ∧
-      st'.regs regI = i ∧ st'.regs regJ = i + d + 1 ∧
-      st'.regs regLo = (Window.plain : Window ℕ).lo (memTable I st.mem) i (i + d + 1) ∧
-      st'.regs regHi = (Window.plain : Window ℕ).hi (memTable I st.mem) i (i + d + 1) := by
+      st'.mem = st.mem ∧
+      st'.regs regLo = (Window.plain : Window ℕ).lo (memTable I st.mem) i j ∧
+      st'.regs regHi = (Window.plain : Window ℕ).hi (memTable I st.mem) i j := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   have hlen := I.length_encode
   wram_exec * [plainWindowCode]
-  exact ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-    by wram_simp *, by wram_simp *, by wram_simp *; rfl, by wram_simp *; rfl⟩
+  exact ⟨rfl, by wram_simp * [Window.plain], by wram_simp * [Window.plain]⟩
 
 private theorem exec_plainBSTCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.FitsWidth w) :
     ∃ xf, ExecWithin w (bstCode plainWindowCode) (.init I.encode) xf
@@ -1127,7 +857,8 @@ private theorem exec_plainBSTCode {w : ℕ} (I : OptimalBSTInstance) (hw : I.Fit
               sum_congr rfl fun i _ => by simp only [Window.plain]; omega
           _ = (I.numKeys - d) * (d + 1) := by rw [sum_const, card_range, Nat.nsmul_eq_mul]
           _ ≤ I.numKeys * I.numKeys := Nat.mul_le_mul (Nat.sub_le _ _) (by omega))
-      (exec_plainWindowCode I hw.1)
+      (by decide)
+      (fun d i hi st hfix _ hi_r hj_r => exec_plainWindowCode I hw.1 (by omega) st hfix hi_r hj_r)
   rw [plainBST_eq]
   exact ⟨xf, hexec.mono (le_of_eq (by ring)), hres⟩
 
@@ -1155,49 +886,35 @@ theorem uniformComputableInTime_plainBST :
 
 private theorem exec_knuthWindowCode {w : ℕ} (I : OptimalBSTInstance)
     (hwAddr : Fits w I.addrBound)
-    (d i : ℕ) (hd : d < I.numKeys) (hi : i < I.numKeys - d) (st : Data 22)
-    (hfix : FixedRegs I st) (hd_r : st.regs regD = d) (hlen_r : st.regs regLen = d + 1)
-    (hilim_r : st.regs regILim = I.numKeys - d)
-    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1)
-    (_hT : Agrees I.weightFn I.numKeys d (memTable I st.mem)) :
+    (d i : ℕ) (hi : i < I.numKeys - d) (st : Data 22)
+    (hfix : FixedRegs I st) (hd_r : st.regs regD = d)
+    (hi_r : st.regs regI = i) (hj_r : st.regs regJ = i + d + 1) :
     ∃ st', ExecWithin w knuthWindowCode st st' 11 ∧
-      st'.mem = st.mem ∧ FixedRegs I st' ∧
-      st'.regs regD = d ∧ st'.regs regLen = d + 1 ∧ st'.regs regILim = I.numKeys - d ∧
-      st'.regs regI = i ∧ st'.regs regJ = i + d + 1 ∧
+      st'.mem = st.mem ∧
       st'.regs regLo = (Window.knuth : Window ℕ).lo (memTable I st.mem) i (i + d + 1) ∧
       st'.regs regHi = (Window.knuth : Window ℕ).hi (memTable I st.mem) i (i + d + 1) := by
   dsimp only [OptimalBSTInstance.addrBound] at hwAddr
   have hlen := I.length_encode
-  have hstr : stride I = I.numKeys + 1 := rfl
-  have hrb : rootBase I = I.encode.length + 1 + stride I * stride I := rfl
   unfold knuthWindowCode
   by_cases hd0 : 0 < d
   · have hoff1 : i * (I.numKeys + 1) + (i + d + 1 - 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
       offset_lt_sq I (by omega) (by omega)
     have hoff2 : (i + 1) * (I.numKeys + 1) + (i + d + 1) < (I.numKeys + 1) * (I.numKeys + 1) :=
       offset_lt_sq I (by omega) (by omega)
-    have hmul1 : i * (I.numKeys + 1) ≤ (I.numKeys + 1) * (I.numKeys + 1) := by omega
-    have hmul2 : (i + 1) * (I.numKeys + 1) ≤ (I.numKeys + 1) * (I.numKeys + 1) := by omega
-    have hmt1 := memTable_in_bounds I st.mem (a := i) (b := i + d + 1 - 1) (by omega) (by omega)
+    have hmt1 := memTable_in_bounds I st.mem (a := i) (b := i + d) (by omega) (by omega)
     have hmt2 := memTable_in_bounds I st.mem (a := i + 1) (b := i + d + 1) (by omega) (by omega)
     wram_exec * [knuthWindowPos, hd0]
-    · refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-        by wram_simp *, by wram_simp *, ?_, ?_⟩
-      · wram_simp *
-        simp only [Window.knuth, show i + 1 < i + d + 1 by omega, ↓reduceIte, hmt1]
-        dsimp only [rootAddr]
-        congr 1; omega
-      · wram_simp *
-        simp only [Window.knuth, show i + 1 < i + d + 1 by omega, ↓reduceIte, hmt2]
-        dsimp only [rootAddr]
-        congr 1; omega
+    · refine ⟨rfl, ?_, ?_⟩
+      · wram_simp * [Window.knuth, show i + 1 < i + d + 1 by omega, hmt1, rootAddr]
+        congr 1
+        omega
+      · wram_simp * [Window.knuth, show i + 1 < i + d + 1 by omega, hmt2, rootAddr]
+        congr 1
+        omega
     all_goals exact hwAddr.of_le (by dsimp only [stride, costBase, rootBase]; omega)
   · have hd_zero : d = 0 := by omega
     wram_exec * [hd0]
-    refine ⟨rfl, by regs_frame, by wram_simp *, by wram_simp *, by wram_simp *,
-      by wram_simp *, by wram_simp *, ?_, ?_⟩
-    · wram_simp *; simp [Window.knuth, hd_zero]
-    · wram_simp *; simp [Window.knuth, hd_zero]
+    exact ⟨rfl, by wram_simp * [Window.knuth, hd_zero], by wram_simp * [Window.knuth, hd_zero]⟩
 
 private theorem exec_knuthBSTCode {w : ℕ} (I : OptimalBSTInstance)
     (hqi : QuadrangleIneq I.weightFn) (hmono : MonotoneOnIntervals I.weightFn)
@@ -1222,6 +939,7 @@ private theorem exec_knuthBSTCode {w : ℕ} (I : OptimalBSTInstance)
         have hsub : I.numKeys + 1 - (d + 1) = I.numKeys - d := by omega
         rw [hsub] at htel
         simpa only [Nat.add_assoc] using htel)
+      (by decide)
       (exec_knuthWindowCode I hw.1)
   rw [knuthBST_eq hqi hmono]
   exact ⟨xf, hexec.mono (le_of_eq (by ring)), hres⟩

@@ -252,9 +252,9 @@ private theorem phase_preserves {n w : ℕ} {input : List ℕ} {S : List (ℕ ×
     exact hcounts
 
 private noncomputable def pendingRanges {n : ℕ} (input : List ℕ) (x : SortState n) :
-    List (ℕ × ℕ) := by
-  classical
-  exact if h : ∃ S, StackRealizes x (input.length + 2) S then h.choose else []
+    List (ℕ × ℕ) :=
+  open Classical in
+  if h : ∃ S, StackRealizes x (input.length + 2) S then h.choose else []
 
 private theorem pending_eq {n : ℕ} {input : List ℕ} {x : SortState n} {S : List (ℕ × ℕ)}
     (h : StackRealizes x (input.length + 2) S) : pendingRanges input x = S := by

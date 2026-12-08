@@ -24,6 +24,12 @@ private def wAB (a b : Fin 16) : ℤ := values.getD (pairIndex (a, b)) 0
 private def wBC (b c : Fin 16) : ℤ := values.getD (256 + pairIndex (b, c)) 0
 private def wAC (a c : Fin 16) : ℤ := values.getD (512 + pairIndex (a, c)) 0
 
+private theorem values_length : values.length = 3 * (16 * 16) :=
+  List.length_ofFn
+
+private theorem values_getD {i : ℕ} (hi : i < 768) : values.getD i 0 = weightAt ⟨i, hi⟩ := by
+  rw [values, List.getD_ofFn_of_lt weightAt hi]
+
 private theorem values_bound : ∀ z ∈ values, z.natAbs ≤ 1 := by
   intro z hz
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hz
@@ -69,8 +75,7 @@ private theorem first_index : (⟨0, 0, 0⟩ : InstanceIndex 3) ∈ instanceIndi
     norm_num [Nat.ceilDiv_eq_add_pred_div]
   · norm_num [numPieces, piece_size, Nat.ceilDiv_eq_add_pred_div]
 
-set_option maxRecDepth 4096 in
--- The actual initialized 768-weight memory witness exceeds the default expression depth.
+attribute [local irreducible] values in
 /-- Signed asymmetric input gives two actual adjacent cells and two padded zeros in the
 same initialized run. The client supplies neither a run nor a padding/coordinate premise. -/
 example : ∃ y t, t ≤ 2826240 ∧
@@ -88,7 +93,7 @@ example : ∃ y t, t ≤ 2826240 ∧
     Nat.mem_sqrtPrimeWindow_iff_sq.mpr ⟨by decide, by decide, by decide⟩
   obtain ⟨y, t, ht, hr, he, hout, -, -⟩ := PreparationBounds.runs_input
     (n := 16) (D := 16) (g := 1) (p := 3) (A := 1) values
-    (by simp only [values, List.length_ofFn])
+    values_length
     (by decide) (by decide) (by decide) hp values_bound le_rfl
   obtain ⟨hactive, hzero⟩ := PreparationSpec.instance_adjacency
     (fun q => values.getD q 0) wAB wBC wAC
@@ -100,11 +105,11 @@ example : ∃ y t, t ≤ 2826240 ∧
     decide
   have hAC : wAC 0 1 = -1 := by
     change values.getD 513 0 = -1
-    rw [values, List.getD_ofFn_of_lt weightAt (by decide)]
+    rw [values_getD (by decide)]
     rfl
   have hBC : wBC 1 1 = 1 := by
     change values.getD 273 0 = 1
-    rw [values, List.getD_ofFn_of_lt weightAt (by decide)]
+    rw [values_getD (by decide)]
     rfl
   have ha := hactive 0 1 1 hc 2
   norm_num [ChunkCatalogue.before, piece_size] at ha

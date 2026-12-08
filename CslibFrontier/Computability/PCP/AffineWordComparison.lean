@@ -1,0 +1,124 @@
+/-
+Copyright (c) 2026 Erik Demaine. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Erik Demaine
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Computability.PCP.AffineLabelReads
+public import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+
+/-!
+# The affine consistency comparison on word oracles
+
+Read the labeling values at the affine addresses in slot order, then read the comparison
+value at the supplied point. The constraint's variables are the labeling values followed
+by the point. The checker compares the resulting fixed-width field word with the normalized
+comparison reply. This is the consistency phase of the affine verifier from #12028.
+
+## Main results
+
+* `Cslib.PCP.AffineWordComparison.run_check`: the fixed-reply comparison in the decoded field.
+* `Cslib.PCP.AffineWordComparison.isOraclePPTOn_check`: strict oracle polynomial time for
+  the word queries and the final comparison.
+-/
+
+public section
+
+namespace Cslib.PCP
+
+open BinaryField BitString Module Probability Turing.MultiTapeTM ComputableInPolyTime
+
+/-- The word inputs to the fixed-point affine comparison. -/
+structure AffineWordComparison where
+  /-- Lower coefficients of the monic binary modulus, in increasing degree order. -/
+  modulusTail : List Bool
+  /-- The multiplication table for field words in the basis used by the oracles. -/
+  table : List (List (List Bool))
+  /-- The affine labeling queries, in constraint variable order. -/
+  slots : List AffineLabelSlot
+  /-- The constraint polynomial, with the point indexed immediately after the slots. -/
+  terms : List PolynomialTerm
+  /-- The supplied point word, used as the comparison channel's request payload. -/
+  point : List Bool
+
+namespace AffineWordComparison
+
+/-- The delimited modulus tail, table, slots, and terms, followed by the raw point word.
+Each table, slot, and term list frames its entries individually. -/
+enc_structure enc : AffineWordComparison where
+  modulusTail : encBits, table : encTable, slots : (encList AffineLabelSlot.enc),
+  terms : (encList PolynomialTerm.enc), point : encBits
+
+private def agrees (p : AffineWordComparison) (labels : List (List Bool))
+    (comparison : List Bool) : Bool :=
+  evalPolynomialWords p.table p.terms (labels ++ [p.point]) ==
+    listRow p.table.length 0 comparison
+
+/-- Run the affine consistency comparison using the supplied labeling and comparison channels.
+The comparison reply is read to the table width, with any missing bits filled by zero. -/
+def check {Op : Type} (labelChannel comparisonChannel : Op) (p : AffineWordComparison) :
+    WordOracleComp Op Bool := do
+  let labels ← readAffineLabels labelChannel p.slots p.modulusTail p.point
+  p.agrees labels <$> (List.take p.table.length <$>
+    ProbOracleComp.query (comparisonChannel, p.point))
+
+/-- For fixed raw replies and a correct multiplication table, the check compares the decoded
+comparison symbol with the constraint evaluated on the decoded labeling replies and point.
+The labeling replies use the same capped prefixes as `readAffineLabels`. -/
+theorem run_check {Op F : Type} [Field F] [DecidableEq F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Basis (Fin n) (ZMod 2) F} (labelChannel comparisonChannel : Op)
+    (p : AffineWordComparison) (htable : IsMulTable B p.table)
+    (reply : Op × List Bool → List Bool) :
+    let labels := p.slots.map fun slot =>
+      (reply (labelChannel, slot.address p.modulusTail p.point)).take p.modulusTail.length
+    let values := labels ++ [p.point]
+    (p.check labelChannel comparisonChannel).run (fun q => pure (reply q)) =
+      pure (decide (fieldOfBits B (reply (comparisonChannel, p.point)) =
+        MvPolynomial.eval (fun i => fieldOfBits B (values.getD i []))
+          (polynomialOfTerms B p.terms))) := by
+  dsimp only
+  simp only [check, ProbOracleComp.run_bind, run_readAffineLabels, pure_bind,
+    ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure]
+  apply congrArg pure
+  apply Bool.eq_iff_iff.mpr
+  have houtput (values : List (List Bool)) :
+      (evalPolynomialWords p.table p.terms values).length = n :=
+    (length_evalPolynomialWords _ _ _).trans htable.1
+  have hcomparison (word : List Bool) : (listRow p.table.length 0 word).length = n :=
+    (length_listRow _ _ _).trans htable.1
+  rw [agrees, beq_iff_eq, decide_eq_true_eq,
+    ← fieldOfBits_eq_iff_of_length B (houtput _) (hcomparison _),
+    fieldOfBits_evalPolynomialWords htable]
+  rw [htable.1, listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm,
+    basisEquivBits_symm_apply, ofList_take]
+  exact eq_comm
+
+attribute [local fun_prop] computableInPolyTime_evalPolynomialWords
+
+/-- The complete fixed-point comparison is strict multitape oracle polynomial time in the
+explicit encoded data, including the cost of making requests and reading the bounded replies. -/
+theorem isOraclePPTOn_check {Op : Type} [DecidableEq Op] [Finite Op]
+    (labelChannel comparisonChannel : Op) :
+    IsOraclePPTOn enc encBool (check labelChannel comparisonChannel) := by
+  let labels := encList encBits
+  have hread := isOraclePPTOn_readAffineLabels labelChannel
+    (enc_slots_polyTime id') (enc_modulusTail_polyTime id') (enc_point_polyTime id')
+  have hquery : IsOraclePPTOn (encProd enc labels) encBits (fun p =>
+      List.take p.1.table.length <$> ProbOracleComp.query (comparisonChannel, p.1.point)) :=
+    IsOraclePPTOn.query_take comparisonChannel (by fun_prop) (by fun_prop)
+  have hagrees : ComputableInPolyTime
+      (fun p : (AffineWordComparison × List (List Bool)) × List Bool =>
+        p.1.1.agrees p.1.2 p.2) (encProd (encProd enc labels) encBits) encBool := by
+    unfold agrees
+    fun_prop
+  exact IsOraclePPTOn.bind_with hread (hquery.map_with hagrees)
+
+end AffineWordComparison
+
+end Cslib.PCP

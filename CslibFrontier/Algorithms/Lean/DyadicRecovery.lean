@@ -118,19 +118,6 @@ private def cellCandidates (M k : ℕ) : List ℚ :=
   (k : ℚ) / M :: (List.range (gcdCount midpoint + 1)).map
     (fun i => euclidConvergent i midpoint)
 
-private theorem length_cellCandidates (M k : ℕ) :
-    (cellCandidates M k).length = (2 * k + 1).size + (2 * M).size + 3 := by
-  simp only [cellCandidates, List.length_cons, List.length_map, List.length_range,
-    gcdCount, Nat.size_eq_bits_len]
-
-private theorem length_cellCandidates_pow_le (bits k : ℕ) :
-    (cellCandidates (2 ^ bits) k).length ≤ k.size + bits + 6 := by
-  have hk : (2 * k + 1).size ≤ k.size + 1 := by
-    rw [Nat.size_le, pow_succ]
-    linarith [Nat.lt_size_self k]
-  rw [length_cellCandidates, ← pow_succ', Nat.size_pow]
-  omega
-
 private theorem quotient_height_size (p : ℕ × ℕ) :
     ((p.1 / p.2 : ℕ) : ℚ).height.size ≤ (max p.1 p.2).size + 1 := by
   simp only [height_def, Rat.num_natCast, Rat.den_natCast, Int.natAbs_natCast]

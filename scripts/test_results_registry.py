@@ -430,6 +430,205 @@ register_result "no-spoof" where
             with self.assertRaisesRegex(ValueError, "valid JSON"):
                 registry.load_lean_registry(self.root)
 
+    def test_reviewed_entries_require_verified_locators_with_legacy_allowlist(self):
+        note = "Non-author agent reviewer-jetski on PR #10 against Example2026 p. 3."
+
+        # Explicit non-recorded review tiers reject `unverified` (`None`) theorem or locator.
+        for tier, rev_note in (
+            ("agent_reviewed", note),
+            ("external_agent_reviewed", note),
+            ("human_reviewed", "Jane Doe, 2026-12-07, checked against published PDF p. 3."),
+        ):
+            for field in ("source_theorem", "locator"):
+                entry = copy.deepcopy(self.entry)
+                entry["source_review"] = tier
+                entry["review_note"] = rev_note
+                entry["sources"][0][field] = None
+                with self.subTest(tier=tier, field=field), self.assertRaisesRegex(
+                    ValueError, "unverified source theorem/locator.*Example2026"
+                ):
+                    registry.validate([entry], self.root)
+
+        # Inline `unverified` / `not verified` caveats inside `locator` or `source_theorem` fail.
+        for field, bad_val in (
+            ("locator", "MIT manuscript, Sec. 2.2.1, p. 4 (STOC pagination unverified)"),
+            ("locator", "Section 3 (journal pagination not verified)"),
+            ("source_theorem", "Theorem 1 (numbering unverified)"),
+        ):
+            entry = copy.deepcopy(self.entry)
+            entry["source_review"] = "agent_reviewed"
+            entry["review_note"] = note
+            entry["sources"][0][field] = bad_val
+            with self.subTest(field=field, bad_val=bad_val), self.assertRaisesRegex(
+                ValueError, "pagination unverified"
+            ):
+                registry.validate([entry], self.root)
+
+        # Legacy `Outside-fleet source check:` prose in `scope` also triggers the ratchet
+        # on both raw and enriched entries.
+        inferred_bad = copy.deepcopy(self.entry)
+        inferred_bad["scope"] = "Bound holds. Outside-fleet source check: https://example.invalid/pr/1."
+        inferred_bad["sources"][0]["locator"] = None
+        for label, candidate in (
+            ("raw", inferred_bad),
+            ("enriched", registry.enrich_entry(inferred_bad)),
+        ):
+            with self.subTest(form=label), self.assertRaisesRegex(
+                ValueError, "external_agent_reviewed.*Example2026"
+            ):
+                registry.validate([candidate], self.root)
+
+        # Reviewed entry with verified `sources` and paywalled/historical caveats only in
+        # `scope` / `review_note` passes cleanly.
+        clean_reviewed = copy.deepcopy(self.entry)
+        clean_reviewed["source_review"] = "agent_reviewed"
+        clean_reviewed["review_note"] = (
+            note + " Historical credit (Paywalled1971) and journal pagination unverified."
+        )
+        clean_reviewed["scope"] = (
+            "One bounded model; Paywalled1971 historical credit unverified."
+        )
+        registry.validate([clean_reviewed], self.root)
+
+        # Original reviewed entry with empty `sources` passes cleanly.
+        orig_reviewed = dict(
+            self.entry,
+            id="orig-reviewed",
+            original=True,
+            sources=[],
+            source_review="agent_reviewed",
+            review_note=note,
+        )
+        registry.validate([orig_reviewed], self.root)
+
+        # `.recorded` entries (including pending check prose) may still carry unverified sources.
+        for scope in (
+            "One bounded model.",
+            "One bounded model. Awaits outside-fleet source check on the PR.",
+        ):
+            for patch_src in (
+                lambda r: r.update(source_theorem=None, locator=None),
+                lambda r: r.update(locator="Preprint p. 2 (STOC pagination unverified)"),
+            ):
+                rec = copy.deepcopy(self.entry)
+                rec["scope"] = scope
+                patch_src(rec["sources"][0])
+                registry.validate([rec], self.root)
+
+        # Legacy allowlisted IDs still pass when unverified AND pass without editing the
+        # allowlist once their locators are fixed.
+        legacy_id = sorted(registry.LEGACY_UNVERIFIED_REVIEWED_IDS)[0]
+        legacy_unverified = copy.deepcopy(self.entry)
+        legacy_unverified["id"] = legacy_id
+        legacy_unverified["source_review"] = "agent_reviewed"
+        legacy_unverified["review_note"] = note
+        legacy_unverified["sources"][0]["source_theorem"] = None
+        legacy_unverified["sources"][0]["locator"] = None
+        registry.validate([legacy_unverified], self.root)
+
+        legacy_fixed = copy.deepcopy(self.entry)
+        legacy_fixed["id"] = legacy_id
+        legacy_fixed["source_review"] = "agent_reviewed"
+        legacy_fixed["review_note"] = note
+        registry.validate([legacy_fixed], self.root)
+
+    def test_collect_from_source_validates_locators_and_cli_flags(self):
+        entries_dir = self.root / "CslibFrontierResults/Entries"
+        entries_dir.mkdir(parents=True)
+        reg_file = entries_dir / "SourceCheck.lean"
+        reg_file.write_text(
+            """import CslibFrontierResults.Registry
+import CslibFrontier.Example
+import CslibFrontier.Corollary
+
+register_result "recorded-unverified" where
+  title := "Recorded entry"
+  topic := "counting classes"
+  sources := [{ paper := Example2026, theorem := unverified, locator := unverified }]
+  theorems := [Cslib.example]
+  scope := "Recorded only."
+
+register_result "reviewed-verified" where
+  title := "Verified entry"
+  topic := "counting classes"
+  sources := [
+    -- { paper := Example2026, theorem := unverified, locator := unverified },
+    { paper := Example2026, theorem := "Theorem 1", locator := "Section 2, p. 3" }
+  ]
+  theorems := [Cslib.example]
+  review := .agentReviewed
+  reviewNote := "Non-author agent reviewer-jetski on PR #10 (journal pagination unverified)."
+  scope := "Verified against Example2026; historical credit unverified."
+""",
+            encoding="utf-8",
+        )
+        entries = registry.collect_from_source(self.root)
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(entries[1]["locators_verified"])
+
+        stdout = io.StringIO()
+        with patch.object(registry, "ROOT", self.root), contextlib.redirect_stdout(stdout):
+            self.assertEqual(registry.main(["--from-source"]), 0)
+        self.assertIn("2 result groups", stdout.getvalue())
+
+        # Adding an unverified reviewed entry fails both `collect_from_source` and CLI.
+        for bad_locator in ("unverified", '"Preprint p. 4 (STOC pagination unverified)"'):
+            reg_file.write_text(
+                f"""import CslibFrontierResults.Registry
+import CslibFrontier.Example
+
+register_result "bad-reviewed" where
+  title := "Bad reviewed entry"
+  topic := "counting classes"
+  sources := [{{ paper := Example2026, theorem := "Theorem 1", locator := {bad_locator} }}]
+  theorems := [Cslib.example]
+  review := .agentReviewed
+  reviewNote := "Non-author agent reviewer-jetski on PR #10."
+  scope := "Claims review despite unverified locator."
+""",
+                encoding="utf-8",
+            )
+            with self.subTest(bad_locator=bad_locator):
+                with self.assertRaisesRegex(ValueError, "bad-reviewed"):
+                    registry.collect_from_source(self.root)
+                err = io.StringIO()
+                with patch.object(registry, "ROOT", self.root), contextlib.redirect_stderr(
+                    err
+                ), self.assertRaises(SystemExit) as cm:
+                    registry.main(["--from-source"])
+                self.assertEqual(cm.exception.code, 1)
+                self.assertIn("bad-reviewed", err.getvalue())
+
+        # Strict source parsing fails closed on an unparseable `register_result` block.
+        reg_file.write_text(
+            """import CslibFrontierResults.Registry
+import CslibFrontier.Example
+
+register_result "malformed-entry" where
+  title := "Missing theorems and scope"
+  topic := "counting classes"
+""",
+            encoding="utf-8",
+        )
+        self.assertEqual(registry.parse_source_registry(self.root), [])
+        with self.assertRaisesRegex(ValueError, "Could not parse register_result"):
+            registry.collect_from_source(self.root)
+
+        # Incompatible flags with `--from-source` fail with argparse error (exit 2).
+        for bad_flag in ("--compiled", "--markdown", "--papers"):
+            err = io.StringIO()
+            with self.subTest(flag=bad_flag), contextlib.redirect_stderr(err), self.assertRaises(
+                SystemExit
+            ) as cm:
+                registry.main(["--from-source", bad_flag])
+            self.assertEqual(cm.exception.code, 2)
+
+    def test_live_registry_passes_source_validation(self):
+        # Runs in `source-checks` without Lean so new unverified reviewed entries fail fast
+        # before `lean-checks` runs `results_registry.py --compiled`.
+        entries = registry.collect_from_source(registry.ROOT)
+        self.assertGreater(len(entries), 0)
+
     def test_indexes_resolve_declaration_and_bibliography_targets(self):
         text = registry.markdown([self.entry], self.root)
         self.assertIn("CslibFrontier/Example.html#Cslib.example", text)

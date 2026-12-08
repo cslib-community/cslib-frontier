@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Header
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Meaning
-public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Copy
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame

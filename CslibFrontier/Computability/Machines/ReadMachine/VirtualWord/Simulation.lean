@@ -93,28 +93,22 @@ theorem run_initializing (p : Runtime.Input) {t : ℕ}
     (ht : t ≤ 2 * (encData p.data).length + 2) :
     (machine M).run (Runtime.encInput p) t =
       ⟨Runtime.machine.run (Runtime.encInput p) t, M.init⟩ := by
-  induction t with
-  | zero => rfl
-  | succ t ih =>
-    rw [QueryMachine.run_succ, ih (by omega)]
-    have h := (Runtime.first_halt p).2 t (by omega)
-    simp only [QueryMachine.step, machine, h, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte, QueryMachine.read, QueryMachine.run_succ]
+  refine Runtime.run_initializing (machine M) p (fun s => ⟨s, M.init⟩) rfl ?_ ht
+  intro s hs
+  simp only [QueryMachine.step, machine, hs, Bool.false_and, Bool.false_eq_true,
+    ↓reduceIte, QueryMachine.read]
 
 /-- The loaded simulator queries precisely the unchanged original-input tail. -/
 theorem read_loaded (p : Runtime.Input) (s : σ) :
-    (machine M).read (Runtime.encInput p) ⟨Evaluator.loaded p, s⟩ = p.original[M.query s]? := by
-  change (delimit (encData p.data) ++ p.original)[(machine M).query ⟨Evaluator.loaded p, s⟩]? = _
-  simp only [machine, Evaluator.loaded, Runtime.machine, Option.isSome_some, ↓reduceIte]
-  rw [List.getElem?_append_right (by simp)]
-  simp
+    (machine M).read (Runtime.encInput p) ⟨Runtime.loaded p, s⟩ = p.original[M.query s]? := by
+  exact Runtime.getElem?_loaded p (M.query s)
 
 /-- The translated symbol is the exact optional read, including the virtual end. -/
 theorem symbol_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (s : σ) :
-    symbol M ⟨Evaluator.loaded p, s⟩ (p.original[M.query s]?) =
+    symbol M ⟨Runtime.loaded p, s⟩ (p.original[M.query s]?) =
       M.read (word p.original p.data.cut p.data.suffix) s := by
-  have hd : data ⟨Evaluator.loaded p, s⟩ = p.data := by
-    simp only [data, Evaluator.loaded, List.reverse_reverse, Runtime.decode_encData]
+  have hd : data ⟨Runtime.loaded p, s⟩ = p.data := by
+    simp only [data, Runtime.loaded, List.reverse_reverse, Runtime.decode_encData]
   rw [symbol, hd]
   rw [← List.getD_eq_getElem?_getD, answer_eq_getD p.original p.data.cut p.data.suffix _ hc]
   have hl := length_word p.original p.data.cut p.data.suffix hc
@@ -128,26 +122,26 @@ theorem symbol_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length
 
 /-- A resumed step preserves the header/cursor and exactly advances the arbitrary outer state. -/
 theorem step_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (s : σ) :
-    (machine M).step (Runtime.encInput p) ⟨Evaluator.loaded p, s⟩ =
-      ⟨Evaluator.loaded p, M.step (word p.original p.data.cut p.data.suffix) s⟩ := by
-  have hr : Runtime.machine.halted (Evaluator.loaded p) = true := rfl
+    (machine M).step (Runtime.encInput p) ⟨Runtime.loaded p, s⟩ =
+      ⟨Runtime.loaded p, M.step (word p.original p.data.cut p.data.suffix) s⟩ := by
+  have hr : Runtime.machine.halted (Runtime.loaded p) = true := rfl
   simp only [QueryMachine.step]
-  have hh : (machine M).halted ⟨Evaluator.loaded p, s⟩ = M.halted s := by
+  have hh : (machine M).halted ⟨Runtime.loaded p, s⟩ = M.halted s := by
     simp only [machine, hr, Bool.true_and]
   rw [hh]
   split <;> rename_i h
   · rfl
   · rw [read_loaded]
-    change (if Runtime.machine.halted (Evaluator.loaded p) then
-      State.mk (Evaluator.loaded p)
-        (M.next (s, symbol M ⟨Evaluator.loaded p, s⟩ (p.original[M.query s]?)))
-      else State.mk (Runtime.machine.next (Evaluator.loaded p, p.original[M.query s]?)) s) = _
+    change (if Runtime.machine.halted (Runtime.loaded p) then
+      State.mk (Runtime.loaded p)
+        (M.next (s, symbol M ⟨Runtime.loaded p, s⟩ (p.original[M.query s]?)))
+      else State.mk (Runtime.machine.next (Runtime.loaded p, p.original[M.query s]?)) s) = _
     rw [hr, ite_eq_left rfl, symbol_loaded M p hc]
 
 /-- Any number of resumed steps, from any saved state, preserves the loaded runtime data. -/
 theorem resume (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (s : σ) (k : ℕ) :
-    ((machine M).step (Runtime.encInput p))^[k] ⟨Evaluator.loaded p, s⟩ =
-      ⟨Evaluator.loaded p, (M.step (word p.original p.data.cut p.data.suffix))^[k] s⟩ := by
+    ((machine M).step (Runtime.encInput p))^[k] ⟨Runtime.loaded p, s⟩ =
+      ⟨Runtime.loaded p, (M.step (word p.original p.data.cut p.data.suffix))^[k] s⟩ := by
   induction k with
   | zero => rfl
   | succ k ih =>
@@ -157,24 +151,23 @@ theorem resume (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (s : 
 /-- After initialization the outer run is simulated step for step, even after halting. -/
 theorem run_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (k : ℕ) :
     (machine M).run (Runtime.encInput p) (2 * (encData p.data).length + 2 + k) =
-      ⟨Evaluator.loaded p, M.run (word p.original p.data.cut p.data.suffix) k⟩ := by
+      ⟨Runtime.loaded p, M.run (word p.original p.data.cut p.data.suffix) k⟩ := by
   rw [QueryMachine.run, Nat.add_comm, Function.iterate_add_apply]
   change ((machine M).step (Runtime.encInput p))^[k]
     ((machine M).run (Runtime.encInput p) (2 * (encData p.data).length + 2)) = _
   rw [run_initializing M p le_rfl]
-  rcases p with ⟨d, x⟩
   rw [Runtime.run_halted]
-  exact resume M ⟨d, x⟩ hc M.init k
+  exact resume M p hc M.init k
 
 /-- Emission resumes the unrestricted outer output continuation with the exact symbol. -/
 theorem emit_loaded (p : Runtime.Input) (hc : p.data.cut ≤ p.original.length) (s : σ) :
-    (machine M).emit (⟨Evaluator.loaded p, s⟩,
-      (machine M).read (Runtime.encInput p) ⟨Evaluator.loaded p, s⟩) =
+    (machine M).emit (⟨Runtime.loaded p, s⟩,
+      (machine M).read (Runtime.encInput p) ⟨Runtime.loaded p, s⟩) =
       M.emit (s, M.read (word p.original p.data.cut p.data.suffix) s) := by
-  have hr : Runtime.machine.halted (Evaluator.loaded p) = true := rfl
+  have hr : Runtime.machine.halted (Runtime.loaded p) = true := rfl
   rw [read_loaded]
-  change (if Runtime.machine.halted (Evaluator.loaded p) then
-    M.emit (s, symbol M ⟨Evaluator.loaded p, s⟩ (p.original[M.query s]?)) else []) = _
+  change (if Runtime.machine.halted (Runtime.loaded p) then
+    M.emit (s, symbol M ⟨Runtime.loaded p, s⟩ (p.original[M.query s]?)) else []) = _
   rw [hr, ite_eq_left rfl, symbol_loaded M p hc]
 
 /-- Saved outer state adds to the charged header and binary cursor, without a virtual word. -/
@@ -190,16 +183,13 @@ theorem length_resume_le (enc : σ ↪ List Bool) (p : Runtime.Input)
     (hc : p.data.cut ≤ p.original.length) (s : σ) (k B : ℕ)
     (hB : (enc ((M.step (word p.original p.data.cut p.data.suffix))^[k] s)).length ≤ B) :
     (encState enc (((machine M).step (Runtime.encInput p))^[k]
-      ⟨Evaluator.loaded p, s⟩)).length ≤
+      ⟨Runtime.loaded p, s⟩)).length ≤
         32 * ((encData p.data).length + Nat.log2 (Runtime.encInput p).length + 1) + 1 + B := by
   rw [resume M p hc s k]
   simp only [encState_apply, encStateFields, length_encProd]
   have hr := Runtime.length_run_le p (t := 2 * (encData p.data).length + 2) le_rfl
-  rcases p with ⟨d, x⟩
-  dsimp only at hr hB ⊢
   rw [Runtime.run_halted] at hr
-  dsimp only [Evaluator.loaded] at hr hB ⊢
-  omega
+  lia
 
 /-- Decoding the retained header uses native space linear in the charged state. -/
 theorem data_inSpace (enc : σ ↪ List Bool) :
@@ -354,11 +344,8 @@ theorem length_run_le (enc : σ ↪ List Bool) (p : Input) (T B : ℕ)
     simp only [encState_apply, encStateFields, length_encProd]
     have hr := Runtime.length_run_le p.val (t := 2 * (encData p.val.data).length + 2) le_rfl
     have hb := hB (t - (2 * (encData p.val.data).length + 2)) (by omega)
-    rcases p with ⟨⟨d, x⟩, hp⟩
-    dsimp only at hr hb ⊢
     rw [Runtime.run_halted] at hr
-    dsimp only [Evaluator.loaded] at hr hb ⊢
-    omega
+    lia
 
 /-- Generic native virtual-input substitution for a certified query transducer. Constants are
 shared across all runtime headers and original inputs. The only semantic premises are the outer

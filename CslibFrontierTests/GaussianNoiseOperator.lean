@@ -4,8 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
 
-import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.NoiseOperator
+import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 
 /-! # Tests for the Gaussian noise operator
 
@@ -29,7 +29,7 @@ theorem memLp_two_eval {ι : Type*} [Fintype ι] (i : ι) :
 theorem integrable_eval {ι : Type*} [Fintype ι] (i : ι) :
     Integrable (fun x : ι → ℝ => x i) (Measure.pi fun _ : ι => gaussianReal 0 1) := by
   classical
-  simpa using integrable_dotProduct_pi_gaussianReal (Pi.single i (1 : ℝ))
+  simpa using integrable_dotProduct_pi_gaussianReal 0 1 (Pi.single i (1 : ℝ))
 
 /-- The noise operator scales a coordinate by `ρ`. -/
 theorem gaussianNoiseOp_eval {ι : Type*} [Fintype ι] (ρ : ℝ) (i : ι) (z : ι → ℝ) :
@@ -92,7 +92,7 @@ example {ρ : ℝ} (hρ : |ρ| ≤ 1) :
 example {ρ : ℝ} (hρ : |ρ| ≤ 1) (a : Fin 3 → ℝ) :
     ∫ z, gaussianNoiseOp ρ (fun x => a ⬝ᵥ x) z ∂Measure.pi (fun _ : Fin 3 => gaussianReal 0 1) =
       ∫ z, a ⬝ᵥ z ∂Measure.pi fun _ : Fin 3 => gaussianReal 0 1 :=
-  integral_gaussianNoiseOp hρ (integrable_dotProduct_pi_gaussianReal a)
+  integral_gaussianNoiseOp hρ (integrable_dotProduct_pi_gaussianReal 0 1 a)
 
 /-- The noise operator does not increase the `L²` norm. -/
 example (f : (Fin 2 → ℝ) → ℝ)

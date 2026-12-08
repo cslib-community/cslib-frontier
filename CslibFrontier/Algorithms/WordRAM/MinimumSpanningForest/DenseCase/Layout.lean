@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Contraction
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.CSR
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Reset
 import CslibFrontier.Foundations.Data.List.Subperm
 import Mathlib.Algebra.BigOperators.Fin
@@ -449,7 +450,7 @@ def visitedSet (auxBase n sLim : ℕ) (mem : ℕ → ℕ) : Finset (Fin n) :=
 
 /-- List of the first `touchedLen` entries written to `touched`. -/
 def touchedList (auxBase n touchedLen : ℕ) (mem : ℕ → ℕ) : List ℕ :=
-  (List.range touchedLen).map fun i => mem (auxBase + 4 * n + i)
+  readMemSlice mem (auxBase + 4 * n) touchedLen
 
 /-- Per-vertex potential credit paying for scanning `v`, inserting/decreasing/extracting `v`, and
 later resetting `v`. -/
@@ -489,14 +490,13 @@ def phasePot (ctx : FTCtx) (n mRef sLim : ℕ) (mem : ℕ → ℕ) : ℕ :=
 theorem touchedList_eq (auxBase n touchedLen : ℕ) (mem : ℕ → ℕ) :
     touchedList auxBase n touchedLen mem =
       (List.range touchedLen).map fun i => mem (auxBase + 4 * n + i) := by
-  simp only [touchedList]
+  rw [touchedList, readMemSlice]
 
 /-- Congruence for `touchedList` under agreement on `[auxBase + 4 * n, auxBase + 4 * n + tl)`. -/
 theorem touchedList_congr {auxBase n tl : ℕ} {m₁ m₂ : ℕ → ℕ}
     (h : ∀ i < tl, m₁ (auxBase + 4 * n + i) = m₂ (auxBase + 4 * n + i)) :
-    touchedList auxBase n tl m₁ = touchedList auxBase n tl m₂ := by
-  simp only [touchedList_eq]
-  exact List.map_congr_left fun i hi => h i (List.mem_range.mp hi)
+    touchedList auxBase n tl m₁ = touchedList auxBase n tl m₂ :=
+  readMemSlice_congr h
 
 /-- Definitional equation for `vertexPot`. -/
 theorem vertexPot_eq (ctx : FTCtx) (n mRef : ℕ) (v : Fin n) (mem : ℕ → ℕ) :

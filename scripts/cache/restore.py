@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Try ordered native Lake cache endpoints with a deadline per origin."""
+"""Try ordered native Lake cache endpoints with a deadline per origin.
+
+By default the candidates are ancestors of `HEAD` and the origins are the configured ones
+(`origins`). `COMPLEXITYLIB_CACHE_EXTRA_URLS` puts further origins in front of that list; Lean CI
+sets it to the `bump/next` bucket for runs on that branch and pull requests into it.
+
+`--origin URL --from-branch NAME` asks the given origins instead for the newest first-parent
+commits of `origin/NAME` that have exactly this checkout's pins (`same_pins`). The first build of
+`main` on new pins uses it to read what CI on `bump/next` published: the commit that lands a bump
+is a new revision, so no ancestor of it has a mapping on the new pins. See
+scripts/cache/README.md, "The bump/next bucket".
+"""
 
 import argparse
 from collections import deque
@@ -29,14 +40,23 @@ INPUT_HASH = re.compile(r"[0-9a-f]{16}")
 ARCHIVE_NAME = re.compile(r"[0-9a-f]{16}\.ltar")
 # Exit status of an origin attempt that found no ancestor worth asking any origin for.
 NO_COMPATIBLE_ANCESTOR = 3
+# The files that fix the toolchain and every dependency revision.
+PIN_FILES = ("lean-toolchain", "lake-manifest.json")
+BRANCH_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*")
+# How many first-parent commits of `--from-branch` are fetched and asked for.
+BRANCH_DEPTH = 5
 
 
-def origins(env):
+def origins(env, explicit=None):
+    """The origins to try, in order. `explicit` (from `--origin`) replaces the configuration."""
     # The old single-URL override remains authoritative, including empty=disable.
-    if "COMPLEXITYLIB_CACHE_URL" in env:
+    if explicit:
+        values = list(explicit)
+    elif "COMPLEXITYLIB_CACHE_URL" in env:
         values = [env["COMPLEXITYLIB_CACHE_URL"]] if env["COMPLEXITYLIB_CACHE_URL"] else []
     else:
         values = env.get("COMPLEXITYLIB_CACHE_URLS", "").split() or list(DEFAULT_URLS)
+        values = env.get("COMPLEXITYLIB_CACHE_EXTRA_URLS", "").split() + values
     if len(values) > 8:
         raise ValueError("At most eight cache origins may be configured")
     for value in values:
@@ -191,6 +211,37 @@ def same_mathlib(root, revisions):
     return kept
 
 
+def same_pins(root, revisions):
+    """Keep the revisions whose `PIN_FILES` are byte-identical to this checkout's.
+
+    Stricter than `same_mathlib`, and a revision that cannot be read is dropped: the candidates of
+    another branch are not ancestors, so only an exact match of the pins says that the branch is
+    the one this checkout came from.
+    """
+    kept = []
+    for revision in revisions:
+        try:
+            if all(subprocess.run(["git", "cat-file", "blob", f"{revision}:{name}"], cwd=root,
+                                  check=True, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL).stdout
+                   == (root / name).read_bytes() for name in PIN_FILES):
+                kept.append(revision)
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return kept
+
+
+def branch_ref(branch):
+    return f"refs/cache-candidates/{branch}"
+
+
+def branch_revisions(root, branch):
+    """The newest first-parent commits of the fetched `branch`, newest first."""
+    return subprocess.check_output(
+        ["git", "rev-list", "--first-parent", f"--max-count={BRANCH_DEPTH}", branch_ref(branch)],
+        cwd=root, text=True, stderr=subprocess.DEVNULL).split()
+
+
 def read_output_mapping(path):
     """Validate the published module-output format before handing it to Lake."""
     with path.open("rb") as stream:
@@ -216,18 +267,25 @@ def read_output_mapping(path):
     return header, entries
 
 
-def one_origin(root, origin, work, missing):
+def one_origin(root, origin, work, missing, branch=None):
     """This worker and all curl/Lake children share the parent's supervised group."""
     env = {**os.environ, "LAKE_CACHE_ARTIFACT_ENDPOINT": origin + "/a0",
            "LAKE_CACHE_REVISION_ENDPOINT": origin + "/r0"}
     toolchain = (root / "lean-toolchain").read_text().strip().replace("/", "--").replace(":", "---")
     try:
-        ancestors = candidate_revisions(root)
+        ancestors = branch_revisions(root, branch) if branch else candidate_revisions(root)
     except subprocess.CalledProcessError as error:
         print(f"Could not list candidate revisions for {origin}: {error}", flush=True)
         return 1
-    revisions = same_mathlib(root, ancestors)
-    if len(revisions) < len(ancestors):
+    if branch:
+        revisions = same_pins(root, ancestors)
+        if not revisions:
+            print(f"None of the {len(ancestors)} newest commits of {branch} has this checkout's "
+                  "pins: their outputs cannot match this checkout.", flush=True)
+            return NO_COMPATIBLE_ANCESTOR
+    else:
+        revisions = same_mathlib(root, ancestors)
+    if not branch and len(revisions) < len(ancestors):
         print(f"Skipping {len(ancestors) - len(revisions)} of {len(ancestors)} candidate ancestors "
               "that pin another Mathlib revision: their outputs cannot match this checkout.",
               flush=True)
@@ -293,11 +351,11 @@ def one_origin(root, origin, work, missing):
     return subprocess.run(args, cwd=root, env=env).returncode
 
 
-def restore(root, env, missing=False):
+def restore(root, env, missing=False, explicit=None, branch=None):
     if disabled(env):
         print("DISABLE_CACHE_RESTORE is set; skipping optional cache restoration.", flush=True)
         return False
-    urls = origins(env)
+    urls = origins(env, explicit)
     timeout = seconds(env, "COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT", 180)
     if not urls:
         print("COMPLEXITYLIB_CACHE_URL is empty; skipping the cslib-frontier cache.", flush=True)
@@ -311,6 +369,14 @@ def restore(root, env, missing=False):
                             head.stdout.strip()], timeout=30, cwd=root, env=env)
             if deepened.returncode:
                 print("warning: could not deepen clone; using available history", file=sys.stderr)
+    if branch:
+        # The branch's commits are not ancestors of this checkout, so fetch its newest ones.
+        fetched = run(["git", "fetch", "--quiet", "--no-tags", f"--depth={BRANCH_DEPTH}", "origin",
+                       f"+refs/heads/{branch}:{branch_ref(branch)}"], timeout=60, cwd=root, env=env)
+        if fetched.returncode:
+            print(f"note: could not fetch {branch}; lake build will compile missing outputs",
+                  flush=True)
+            return False
     for index, origin in enumerate(urls, 1):
         print(f"cslib-frontier cache origin {index}/{len(urls)}: {origin}", flush=True)
         started = time.monotonic()
@@ -319,6 +385,8 @@ def restore(root, env, missing=False):
                     "--work", temporary, "--checkout", str(root)]
             if missing:
                 args.append("--missing")
+            if branch:
+                args += ["--from-branch", branch]
             result = run(args, timeout=timeout, cwd=root, env=env)
         outcome = ("completed" if result.returncode == 0 else "timed out"
                    if result.returncode == 124 else "skipped"
@@ -331,7 +399,9 @@ def restore(root, env, missing=False):
         if result.returncode == NO_COMPATIBLE_ANCESTOR:
             # The answer depends on the checkout alone, so no other origin can do better.
             print("note: no candidate ancestor shares this checkout's Mathlib revision; "
-                  "lake build will compile missing outputs", flush=True)
+                  "lake build will compile missing outputs" if not branch else
+                  f"note: {branch} is not on this checkout's pins; lake build will compile "
+                  "missing outputs", flush=True)
             return False
         print("note: origin missed, failed or timed out; trying the next configured origin", flush=True)
     print("note: no configured origin completed restoration; lake build will compile missing outputs",
@@ -344,14 +414,24 @@ def main():
     parser.add_argument("--missing", action="store_true")
     parser.add_argument("--checkout", type=Path,
                         default=Path(os.environ.get("COMPLEXITYLIB_CACHE_CHECKOUT") or ROOT))
+    parser.add_argument("--origin", action="append", metavar="URL",
+                        help="ask this origin instead of the configured ones (repeatable)")
+    parser.add_argument("--from-branch", metavar="NAME",
+                        help="ask for the newest commits of origin/NAME that have this checkout's "
+                             "pins, instead of ancestors of HEAD; needs --origin")
     parser.add_argument("--one", help=argparse.SUPPRESS)
     parser.add_argument("--work", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.from_branch is not None and not BRANCH_NAME.fullmatch(args.from_branch):
+        parser.error("--from-branch must be a plain branch name")
     if args.one is not None:
-        return one_origin(args.checkout, args.one, args.work, args.missing)
+        return one_origin(args.checkout, args.one, args.work, args.missing, args.from_branch)
+    if args.from_branch is not None and not args.origin:
+        # Another branch's outputs come only from the origin the caller names for them.
+        parser.error("--from-branch needs --origin")
     try:
         with interruptible():
-            restore(args.checkout, os.environ, args.missing)
+            restore(args.checkout, os.environ, args.missing, args.origin, args.from_branch)
     except UnsafeShutdown as error:
         print(f"error: {error}", file=sys.stderr)
         return 125
